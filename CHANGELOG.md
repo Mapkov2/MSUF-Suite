@@ -1,5 +1,30 @@
 # MSUF Suite Changelog
 
+## 0.6 Alpha - 2026-11-28
+
+Changes since 0.5 Alpha, including improvements from the 0.55 Alpha CurseForge build. Requires Midnight Simple Unit Frames. Supports WoW Retail 12.1.5 and 12.1.7 and WoW Forever 1.60.1.
+
+### Quests, travel and combat
+
+- Added optional **Quest Progress Notices** under HUD, with a movable preview and controls for objective text, quest titles, counts and progress bars. Improved objective count formatting and quest watch actions.
+- **WoW Forever** gains a separate world map option to show undiscovered flight points, plus updated flight point labels and flight timer estimates.
+- Added an opt-in Shadow Protection reminder for Forever Priests, with support for ranked buffs and Prayer of Shadow Protection.
+- Improved confirmation-key handling for game dialogs and suppressed zero-value absorb messages in self combat text.
+
+### Layout and customization
+
+- Aligned Cooldown Manager attachments with the visible outlines of MSUF unit frames and improved icon spacing when a skin adds an outer border.
+- Action Bar previews show the selected media border, and Buff Reminder borders and text align more consistently at different UI scales.
+- Refined the Retail and Forever Pre-Midnight presets and the Dark Raid preset, including their installer previews.
+- Added guild login message and Blizzard system message color controls to the Chat settings.
+- Added a skin for Forever Dungeon Journal and expanded RestedXP skin coverage.
+
+### Bags, panels and performance
+
+- Improved item-set details in the bank and refined currency displays, damage meter controls and item comparison tooltips.
+- Reduced repeat work in data texts, the minimap and item tooltips. Developer Mode can contribute Suite event and timer timings to the MSUF stutter monitor on compatible hosts.
+- Updated the Suite translation packs.
+
 ## 0.5 Alpha - 2026-11-26
 
 Changes since 0.46 Alpha. Requires Midnight Simple Unit Frames. Features that integrate with MSUF unit frames or Edit Mode can require a current MSUF 7.0 build. Supports WoW Retail 12.1.5 and 12.1.7 and WoW Forever 1.60.1.
