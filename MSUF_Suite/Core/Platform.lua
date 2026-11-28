@@ -15,6 +15,19 @@ do
     end
 end
 
+-- Adopt only Suite-owned regions at creation. Older hosts can still use the
+-- native flag on the new region when the shared host helper is unavailable.
+function Suite.PixelLayoutRegion(region, policy, ...)
+    local host = MSUF.PublicGlobals and MSUF.PublicGlobals.MSUF_PixelLayoutRegion
+    if host then return host(region, policy, ...) end
+    if type(policy) == "string" then return region[policy](region, ...) end
+    if policy ~= true and region and region.SetRoundLayoutToNearestPixel
+        and not (region.IsProtected and region:IsProtected() and Suite.InCombat()) then
+        region:SetRoundLayoutToNearestPixel(true)
+    end
+    return region
+end
+
 -- Only Suite-owned surfaces use the shared 0..30 MSUF layer slots. Auto (-1)
 -- preserves their existing levels, including older profiles and clients.
 function Suite.ApplyOwnedLayer(frame, layer, detail)
@@ -324,6 +337,43 @@ function Suite.SharedMedia()
     return type(stub) == "table" and type(stub.GetLibrary) == "function" and stub:GetLibrary("LibSharedMedia-3.0", true) or nil
 end
 
+function Suite.ResolveActionBarMediaBorder(key)
+    if not key or key == "" then return nil end
+    local media = Suite.SharedMedia()
+    local path = media and media:Fetch("border", key, true)
+    return Public(path) and type(path) == "string" and path ~= "" and path or nil
+end
+
+-- The preview can draw the configured bar even when the action bar module is disabled.
+function Suite.PaintActionBarMediaBorder(record, button, path, config, r, g, b)
+    local frame = record.mediaBorderFrame
+    if not path then
+        if frame then frame:Hide() end
+        return
+    end
+    if not frame then
+        frame = Suite.PixelLayoutRegion(CreateFrame("Frame", nil, button, "BackdropTemplate"))
+        frame:EnableMouse(false)
+        record.mediaBorderFrame = frame
+    end
+    local level = button:GetFrameLevel()
+    if Finite(level) then frame:SetFrameLevel(level + 8) end
+    local padding = config.mediaBorderPadding
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", button, "TOPLEFT", -padding, padding)
+    frame:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", padding, -padding)
+    -- SetBackdrop retains this descriptor. Mutating it in place would make
+    -- Blizzard treat the changed material or thickness as already installed.
+    local backdrop = record.mediaBackdrop
+    if not backdrop or backdrop.edgeFile ~= path or backdrop.edgeSize ~= config.mediaBorderSize then
+        backdrop = { edgeFile = path, edgeSize = config.mediaBorderSize }
+        Suite.PixelLayoutRegion(frame, "SetBackdrop", backdrop)
+        record.mediaBackdrop = backdrop
+    end
+    frame:SetBackdropBorderColor(r, g, b, 1)
+    frame:Show()
+end
+
 -- Font keys are MSUF/SharedMedia font keys; "" delegates to the caller's default.
 -- Shared by the module runtime (S.ResolveFont) and the menu previews.
 function Suite.ResolveFont(key)
@@ -445,6 +495,15 @@ end
 
 function Suite.Safety.IsForbidden(frame)
     return frame and type(frame.IsForbidden) == "function" and frame:IsForbidden() == true
+end
+
+-- Reads a public member from a native frame or a plain data table.
+function Suite.Safety.Field(owner, key)
+    if not Public(owner) or type(owner) ~= "table" or not canaccesstable(owner) then return nil end
+    if Suite.Safety.IsForbidden(owner) then return nil end
+    local value = owner[key]
+    if Public(value) then return value end
+    return nil
 end
 
 -- 12.x geometry getters can return secret anchors that stay writable. A region whose anchoring

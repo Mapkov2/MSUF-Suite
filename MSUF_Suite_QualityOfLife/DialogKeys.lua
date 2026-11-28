@@ -175,6 +175,8 @@ function Keys:Enable()
         RegisterStateDriver(owner, "msufdialog", "[combat][petbattle][vehicleui] blocked; normal")
         RegisterStateDriver(owner, "visibility", "[combat][petbattle][vehicleui] hide; show")
     end
+    local panel = NS.Safety.Field(GossipFrame, "GreetingPanel")
+    self.scroll = NS.Safety.Field(panel, "ScrollBox")
     if not self.hooked then
         local function Refresh() if self.active then Changed(self) end end
         local function Closed() if self.active then Clear(self) end end
@@ -186,8 +188,6 @@ function Keys:Enable()
         hooksecurefunc("QuestInfoItem_OnClick", Refresh)
         hooksecurefunc("ChatEdit_ActivateChat", Closed)
         hooksecurefunc("ChatEdit_DeactivateChat", Refresh)
-        local panel = NS.Safety.Field(GossipFrame, "GreetingPanel")
-        self.scroll = panel and panel.ScrollBox
         self.hooked = true
     end
     if self.scroll then
