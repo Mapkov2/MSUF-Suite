@@ -26,7 +26,7 @@ R.STATE = {
     -- newAlert: a newly shown reminder still owes its sound; dismissed: the
     -- reminders the player hid until the next reload (Alerts).
     view = { "host", "buttons", "preview", "previewShown", "previewing", "mask", "layout", "newAlert",
-        "dismissed", "allowed", "afterUpdate", "selfBuffButton", "buffKeyEnabled" },
+        "dismissed", "allowed", "borderInset", "borderScaleChanged", "afterUpdate", "selfBuffButton", "buffKeyEnabled" },
     -- Following the cursor (Cursor): the OnUpdate driver (it runs while the
     -- host follows) and whether the host left its saved anchor.
     cursor = { "driver", "displaced" },
@@ -48,8 +48,8 @@ R.STATE = {
     -- set and the member events' unit filter ("player" first); classes: the
     -- classes in the group; manaUnits: Forever members who benefit from
     -- Intellect and Spirit; listChanged: the member events need the new
-    -- list; presence and extraPresence: the main buff and Divine Spirit
-    -- per member; soulstonePresence,
+    -- list; presence: main buff per member; extraPresence: extra buffs per
+    -- aura family and member; soulstonePresence,
     -- beaconLightPresence and beaconFaithPresence: the player's own aura per
     -- member, with soulstoneKnown, beaconLightKnown and beaconFaithKnown;
     -- allies: an ally class reminder reads the members' auras (last roster
@@ -57,7 +57,7 @@ R.STATE = {
     -- reminder, by catalog key; dirty, rosterDirty and pass (a context job):
     -- the coalesced member pass. range: readable range results by ally token,
     -- present only while the range filter is listening.
-    group = { "settings", "buffers", "units", "unitList", "classes", "listChanged", "presence", "extraPresence", "extraBuff", "manaUnits",
+    group = { "settings", "buffers", "units", "unitList", "classes", "listChanged", "presence", "extraPresence", "extraBuffs", "manaUnits",
         "soulstonePresence", "beaconLightPresence", "beaconFaithPresence", "soulstoneKnown",
         "beaconLightKnown", "beaconFaithKnown", "allies", "allyStates", "dirty", "rosterDirty", "pass", "range", "buff" },
     -- The notice lines below the buttons (Special, Group): one field per

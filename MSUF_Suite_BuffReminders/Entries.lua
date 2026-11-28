@@ -1,6 +1,7 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
 local R = P.BuffReminders
+local NO_RANKS = {}
 -- The reminder list: class buff, class reminders, Rogue poisons, the configured
 -- spells, items and weapon enchants, then the first owned consumable of each
 -- enabled category. Selection runs on configuration, spell, spec, equipment and bag
@@ -753,6 +754,7 @@ local function AddRaidBuff(c, buff)
             entry.spellName = R.RankName(cast)
             entry.groupTarget = entry.group and not (entry.castBuff or groupCast or buff.selfCast)
             entry.manaOnly = buff.manaOnly
+            for _, spellID in ipairs(buff.dedupeRanks and buff.casts or NO_RANKS) do seenAuras[spellID] = true end
         end
     end
 end
@@ -778,7 +780,7 @@ function R.BuildEntries(self, previewBuffer)
     stock.food, stock.potion, stock.sleepingBag = nil, nil, nil
     if c.classBuff or c.groupBuff then
         AddRaidBuff(c, R.ClassBuff(class))
-        if NS.Client.isForever then AddRaidBuff(c, R.ExtraClassBuff(class)) end
+        for _, extra in ipairs(R.ExtraClassBuffs(class, c)) do AddRaidBuff(c, extra) end
     end
     if c.otherClassBuffs then
         for _, other in ipairs(R.BUFF_CLASSES) do

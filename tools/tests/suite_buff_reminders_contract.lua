@@ -1835,19 +1835,44 @@ do
     UnitIsDeadOrGhost, IsInRaid = function() return false end, function() return false end
     GetNumSubgroupMembers = function() return 2 end
     UnitIsUnit = function(a, b) return a == b end
-    knownSpell = function(id) return id == 10938 or id == 27841 end
-    local owner = Owner({ config = { classBuff = true, groupBuff = true, spellIDs = "", items = "", mainHandItem = "", offHandItem = "" } })
+    knownSpell = function(id) return id == 10938 or id == 27841 or id == 10958 or id == 976 end
+    local owner = Owner({ config = { classBuff = true, groupBuff = true, spellIDs = "", items = "",
+        mainHandItem = "", offHandItem = "" } })
+    assert(#BR.BuildEntries(owner) == 2, "an existing priest profile cannot gain the situational reminder by default")
+    owner.config.foreverShadowProtection = true
+    owner.config.spellIDs = "10957, 27683"
     local entries = BR.BuildEntries(owner)
-    local fortitude, spirit = entries[1], entries[2]
+    local fortitude, spirit, protection = entries[1], entries[2], entries[3]
+    assert(#entries == 3 and protection and protection.id == 10958 and protection.group,
+        "Shadow Protection must use the highest known rank and deduplicate manually tracked ranks and Prayer")
     assert(fortitude and fortitude.id == 10938, "learned high-rank Fortitude retired the reminder")
     assert(spirit and spirit.id == 27841 and spirit.group, "learned Divine Spirit did not get its own group reminder")
-    local prayerName = BR.RankName(27681)
+    local prayerName, shadowPrayer = BR.RankName(27681), BR.RankName(27683)
+    local shadowRank, rogueProtected = BR.RankName(976), false
     C_UnitAuras.GetAuraDataBySpellName = function(unit, name)
         if unit ~= "party2" and name == prayerName then return { spellId = 27681 } end
+        if (unit == "player" or unit == "party2" and rogueProtected) and name == shadowPrayer then return { spellId = 27683 } end
+        if unit == "party1" and name == shadowRank then return { spellId = 976 } end
     end
     BR.RefreshGroup(owner)
     assert(not BR.GroupPresent(owner, fortitude) and fortitude.missingCount == 3, "Spirit counted as Fortitude")
     assert(BR.GroupPresent(owner, spirit), "Prayer of Spirit did not satisfy the mana users while skipping a Rogue")
+    local protected, missingTarget = BR.GroupPresent(owner, protection)
+    assert(protected == false and protection.missingCount == 1 and missingTarget == "party2",
+        "the missing Rogue must receive Shadow Protection without requesting Spirit")
+    owner.config.raidBuffOverview = true
+    BR.BuildRaidOverview(owner, true)
+    local rows = owner.raid.rows
+    assert(rows[#rows - 1].id == 14752 and rows[#rows].id == 976, "raid preview did not keep both priest extras in order")
+    owner.config.foreverShadowProtection = false
+    BR.BuildRaidOverview(owner, true)
+    assert(rows[#rows].id == 14752, "disabled Shadow Protection left a raid overview row")
+    owner.config.foreverShadowProtection = true
+    owner.config.raidBuffOverview = false
+    rogueProtected = true
+    BR.RefreshGroup(owner, "party2")
+    assert(BR.GroupPresent(owner, protection), "Prayer of Shadow Protection did not complete the same group aura family")
+    owner.config.spellIDs = ""
     C_UnitAuras.GetAuraDataBySpellName = function(unit, name)
         if unit == "player" and name == prayerName then return { spellId = 27681 } end
     end
@@ -1866,6 +1891,14 @@ do
     entries = BR.BuildEntries(owner)
     assert(#entries == 1 and entries[1].id == 27681 and not entries[1].groupTarget,
         "group rank must remain a self-targeted cast without the single-target spell")
+    knownSpell = function(id) return id == 27683 end
+    entries = BR.BuildEntries(owner)
+    assert(#entries == 1 and entries[1].id == 27683 and not entries[1].groupTarget,
+        "Prayer alone must provide the Shadow Protection family with the existing group target rules")
+    NS.Client.isForever = false
+    entries = BR.BuildEntries(owner)
+    assert(#entries == 0, "the Forever Shadow Protection family escaped to Retail")
+    NS.Client.isForever = true
 end
 
 do

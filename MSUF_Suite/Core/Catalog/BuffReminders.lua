@@ -166,6 +166,7 @@ B.Section(id, "tracking", "What to remind", {
     B.Tooltip(Bool("selfBuffKey", "Enable next missing self-buff key", false),
         "Set Cast next missing self-buff in Keybindings > MSUF Suite. Each press casts one missing self-buff outside combat."),
     Bool("classBuff", "Remind me of my known class raid buff", true),
+    Bool("foreverShadowProtection", "Shadow Protection reminders", false),
     Bool("groupBuff", "Remind me when others need my group buff", false),
     B.Tooltip(Bool("castGroupBuffs", "Cast missing group buffs", false),
         "Outside combat, click a group buff reminder or use Cast next missing self-buff in Keybindings > MSUF Suite. "
@@ -340,6 +341,8 @@ rules.foreverFindTreasure.hidden = rules.foreverSleepingBag.hidden
 rules.classDemonicSacrifice.hidden = rules.foreverSleepingBag.hidden
 rules.classDemonicSacrifice.enableKey = "classReminders"
 rules.classDemonicSacrifice.foreverClass = "WARLOCK"
+rules.foreverShadowProtection.hidden = rules.foreverSleepingBag.hidden
+rules.foreverShadowProtection.foreverClass = "PRIEST"
 rules.keystoneMinutes.requiresChoice = { key = "keystoneCover", values = { [3] = true } }
 -- Presentation dependencies for the menu: a setting that only matters while
 -- its switch is on (or a sound is chosen) is greyed otherwise. Greying never

@@ -61,6 +61,13 @@ local FOREVER_CLASS_BUFF = {
 }
 R.DIVINE_SPIRIT = { cast = 14752, casts = { 27841, 14819, 14818, 14752 },
     groupCasts = { 27681 }, auras = { 14752, 27681 }, manaOnly = true }
+-- Single-target ranks share the same localized aura name. Prayer has its own.
+local SHADOW_PROTECTION = { cast = 976, casts = { 10958, 10957, 976 },
+    groupCasts = { 27683 }, auras = { 976, 27683 }, dedupeRanks = true }
+local NO_EXTRA_BUFFS = {}
+local PRIEST_SPIRIT = { R.DIVINE_SPIRIT }
+local PRIEST_EXTRA_BUFFS = { R.DIVINE_SPIRIT, SHADOW_PROTECTION }
+R.EXTRA_CLASS_AURAS = { [R.DIVINE_SPIRIT.auras] = true, [SHADOW_PROTECTION.auras] = true }
 local MANA_CLASSES = { DRUID = true, HUNTER = true, MAGE = true, PALADIN = true, PRIEST = true, SHAMAN = true, WARLOCK = true }
 
 function R.ManaClass(class)
@@ -70,10 +77,12 @@ function R.ClassBuff(class)
     return (P.NS.Client.isForever and FOREVER_CLASS_BUFF or CLASS_BUFF)[class]
 end
 
--- A priest's second family is talent-gated. A roster class token alone
--- cannot establish that a different priest can provide it.
-function R.ExtraClassBuff(class)
-    if P.NS.Client.isForever and class == "PRIEST" then return R.DIVINE_SPIRIT end
+-- A roster class token alone does not establish which extra buffs a priest knows.
+function R.ExtraClassBuffs(class, config)
+    if P.NS.Client.isForever and class == "PRIEST" then
+        return config.foreverShadowProtection == true and PRIEST_EXTRA_BUFFS or PRIEST_SPIRIT
+    end
+    return NO_EXTRA_BUFFS
 end
 -- A class reminder's behaviour on this client (the catalog's
 -- NS.BuffReminderClassReminders); nil where the reminder does not exist.

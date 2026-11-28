@@ -7,7 +7,7 @@ local CLASSES = { "DRUID", "MAGE", "PRIEST", "SHAMAN", "WARRIOR", "EVOKER" }
 R.BUFF_CLASSES = CLASSES
 -- Settings whose change forces a full group refresh.
 local GROUP_OPTIONS = { "groupBuff", "classBuff", "otherClassBuffs", "healthstoneFromWarlock",
-    "soulstoneOnAlly", "beaconOnAlly", "onlyInRange" }
+    "soulstoneOnAlly", "beaconOnAlly", "onlyInRange", "foreverShadowProtection" }
 -- Member events arrive in bursts (buffing before a pull, a busy city, a
 -- roster storm). They only mark their unit; one pass this much later
 -- refreshes the marked units and the display once, without item counts.
@@ -115,8 +115,16 @@ function R.GroupRoster(self)
     local class = self.config.groupBuff and R.PlayerClass()
     local buff = class and R.ClassBuff(class)
     group.buff = buff and R.RaidBuffCast(buff) and buff or nil
-    local extra = NS.Client.isForever and class and R.ExtraClassBuff(class)
-    group.extraBuff = extra and R.RaidBuffCast(extra) and extra or nil
+    local extras = R.ExtraClassBuffs(class, self.config)
+    local activeExtras = group.extraBuffs
+    if activeExtras then Clear(activeExtras) end
+    if #extras > 0 then
+        activeExtras = activeExtras or {}
+        for _, extra in ipairs(extras) do
+            if R.RaidBuffCast(extra) then activeExtras[#activeExtras + 1] = extra end
+        end
+        group.extraBuffs = activeExtras
+    end
 end
 
 -- Combat end after a roster change in combat (Controller.lua
@@ -434,9 +442,16 @@ function R.RefreshGroup(self, changedUnit)
         end
     end
     if not config.groupBuff then return end
-    local buff, extra = group.buff, group.extraBuff
+    local buff, extras = group.buff, group.extraBuffs
     if buff then group.presence = RefreshBuff(self, buff, group.presence, changedUnit) end
-    if extra then group.extraPresence = RefreshBuff(self, extra, group.extraPresence, changedUnit) end
+    if extras and #extras > 0 then
+        local presence = group.extraPresence or {}
+        group.extraPresence = presence
+        for _, extra in ipairs(extras) do
+            local aliases = extra.auras
+            presence[aliases] = RefreshBuff(self, extra, presence[aliases], changedUnit)
+        end
+    end
 end
 
 -- The advance warning (remindBeforeMinutes) of the group buff entry follows
@@ -494,7 +509,9 @@ function R.GroupPresent(self, entry)
     end
     local group = self.group
     local presence = group.presence
-    if entry.aliases == R.DIVINE_SPIRIT.auras then presence = group.extraPresence end
+    if R.EXTRA_CLASS_AURAS[entry.aliases] then
+        presence = group.extraPresence and group.extraPresence[entry.aliases]
+    end
     local manaUnits = entry.manaOnly and group.manaUnits
     local missing = 0
     if presence then

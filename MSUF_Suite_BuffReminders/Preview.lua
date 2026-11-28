@@ -79,7 +79,7 @@ local function ClassSample(state, sample, config)
     return entries
 end
 
-function S.BuffRemindersDrawPreview(stage, config, dirty, open, classSample)
+function S.BuffRemindersDrawPreview(stage, config, dirty, open, classSample, fitWidth)
     local state = State(stage)
     state.config = config
     if state.menuPreview.activeClass ~= classSample then
@@ -97,6 +97,9 @@ function S.BuffRemindersDrawPreview(stage, config, dirty, open, classSample)
         R.LayoutRaidOverview(state, open)
         R.DrawRaidOverview(state, true, true)
     end
+    if not NS.IsCombatLocked() then
+        R.RefreshBorderScale(state, fitWidth and math.min(1, fitWidth / width))
+    end
     stage:SetSize(width, height)
     local shape, look = R.IconLook(config)
     for index = 1, math.max(#entries, #view.buttons) do
@@ -104,7 +107,7 @@ function S.BuffRemindersDrawPreview(stage, config, dirty, open, classSample)
         local entry = entries[index]
         if not button then
             button = CreateFrame("Button", nil, stage)
-            R.CreateIcon(button)
+            R.CreateIcon(button, view.borderInset)
             button:SetScript("OnClick", open)
             view.buttons[index] = button
         end

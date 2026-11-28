@@ -64,12 +64,15 @@ local function FindGroupCast(buff)
     end
 end
 
-local function NextGroupBuff()
+local function NextGroupBuff(self)
     local class = R.PlayerClass()
     if not class then return end
     local spell, unit = FindGroupCast(R.ClassBuff(class))
     if spell then return spell, unit end
-    return FindGroupCast(R.ExtraClassBuff(class))
+    for _, extra in ipairs(R.ExtraClassBuffs(class, self.config)) do
+        spell, unit = FindGroupCast(extra)
+        if spell then return spell, unit end
+    end
 end
 
 local function PrepareBuffKey(self, button, mouseButton, down)
@@ -78,7 +81,7 @@ local function PrepareBuffKey(self, button, mouseButton, down)
     if not self.active or not self.view.buffKeyEnabled or S.editMode then return end
     if SecureCmdOptionParse("[petbattle][vehicleui] blocked") then return end
     local spell, unit
-    if GroupCastAllowed(self) then spell, unit = NextGroupBuff() end
+    if GroupCastAllowed(self) then spell, unit = NextGroupBuff(self) end
     if not spell and self.config.selfBuffKey and self.view.allowed then spell, unit = NextSelfBuff(self), "player" end
     if spell then ArmBuffClick(button, spell, unit) end
 end

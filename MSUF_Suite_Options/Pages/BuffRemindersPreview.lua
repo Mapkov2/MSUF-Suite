@@ -32,6 +32,16 @@ local function PreviewLayout(ui, content, viewport, footer)
     end
 end
 
+local function BindPreviewEvents(viewport, stage, Activate, Changed)
+    viewport:SetScript("OnShow", Activate)
+    viewport:SetScript("OnHide", function()
+        viewport:UnregisterAllEvents()
+        if S.BuffRemindersWatchScale then S.BuffRemindersWatchScale(viewport, nil) end
+        if S.BuffRemindersReleasePreview then S.BuffRemindersReleasePreview(stage) end
+    end)
+    viewport:SetScript("OnEvent", Changed)
+end
+
 function P.MenuSamples.Reminders(ui)
     if not ui then return end
     local width = ui.width - 54
@@ -51,6 +61,10 @@ function P.MenuSamples.Reminders(ui)
     local dirty, settings, previousScale = true, {}, nil
     local Layout = PreviewLayout(ui, content, viewport, footer)
     local function OpenAppearance() ui:Focus("suite_buffReminders_appearance") end
+    local function ScaleChanged()
+        dirty = true
+        M.RequestRefresh(ui.ctx, "suite-buff-preview")
+    end
     local function Refresh()
         if not viewport:IsVisible() then return end
         local config = S.Config("buffReminders")
@@ -61,7 +75,8 @@ function P.MenuSamples.Reminders(ui)
         local height = 76
         if EnsureRuntime() then
             local w, h, count = S.BuffRemindersDrawPreview(stage, config, dirty,
-                OpenAppearance, ui.previewClass)
+                OpenAppearance, ui.previewClass, width / nativeScale)
+            if S.BuffRemindersWatchScale then S.BuffRemindersWatchScale(viewport, ScaleChanged) end
             dirty = false
             -- Match the live UIParent size despite the menu's own scale. Only
             -- a row wider than the panel is fitted; its scale stays explicit.
@@ -92,13 +107,7 @@ function P.MenuSamples.Reminders(ui)
         for _, event in ipairs(EVENTS) do viewport:RegisterEvent(event) end
         Refresh()
     end
-    viewport:SetScript("OnShow", Activate)
-    viewport:SetScript("OnHide", function()
-        viewport:UnregisterAllEvents()
-        if S.BuffRemindersReleasePreview then S.BuffRemindersReleasePreview(stage) end
-    end)
-    viewport:SetScript("OnEvent", function() dirty = true
-        M.RequestRefresh(ui.ctx, "suite-buff-preview") end)
+    BindPreviewEvents(viewport, stage, Activate, ScaleChanged)
     ui.reminderPreview = { stage = stage, viewport = viewport, title = title, status = status }
     ui.layoutTabContent = Layout
     ui.refreshPreview = Refresh

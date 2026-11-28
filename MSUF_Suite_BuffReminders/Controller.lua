@@ -159,7 +159,7 @@ local function MakeButton(self, index)
     -- The left click is the secure cast or use (type1 in BindButton); a right or
     -- middle click has no secure action and only dismisses the reminder.
     button:RegisterForClicks("LeftButtonDown", "LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
-    R.CreateIcon(button)
+    R.CreateIcon(button, self.view.borderInset)
     button:SetScript("OnEnter", Tooltip)
     button:SetScript("OnLeave", HideTooltip)
     button:SetScript("PreClick", function(_, mouseButton, down) R.PrepareGroupBuffClick(self, button, mouseButton, down) end)
@@ -737,6 +737,7 @@ function M:Enable()
         view.preview:SetPoint("CENTER", host, "CENTER")
         view.preview:SetText(S.Text("Buff reminders"))
     end
+    R.WatchBorderScale(self, true)
     view.host:Show()
     self.food.known = nil
     self.listen.suspended = false
@@ -747,6 +748,7 @@ function M:Enable()
 end
 
 function M:Refresh()
+    R.RefreshBorderScale(self)
     R.WatchAnchor(self, true)
     NS.HostBridge.WatchIconSkins("buffReminders", self.config.iconSkin ~= "CUSTOM")
     ReadInstance(self)
@@ -762,6 +764,7 @@ function M:Refresh()
 end
 
 function M:Disable()
+    R.WatchBorderScale(self, false)
     R.WatchAnchor(self, false)
     NS.HostBridge.WatchIconSkins("buffReminders", false)
     R.StopCursor(self)

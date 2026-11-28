@@ -192,6 +192,20 @@ end
 Check(false)
 Check(true)
 
+class, cast, nearby = "PRIEST", 10958, "party3"
+member, range, phase = { player = true, party1 = true, party2 = true }, { party3 = true }, {}
+Start(true)
+local shadowKey = module.view.selfBuffButton
+assert(not Click(shadowKey, "LeftButton", false), "the group key cast Shadow Protection before opt-in")
+module.config.foreverShadowProtection = true
+module:Refresh()
+local shadow, target = Click(shadowKey, "LeftButton", false)
+assert(shadow == C_Spell.GetSpellName(10958) and target == "party3", "the group key missed a non-mana class")
+cast = 27683
+shadow, target = Click(shadowKey, "LeftButton", false)
+assert(shadow == C_Spell.GetSpellName(27683) and target == "player", "Prayer must cast around the player")
+module:Disable()
+
 class, cast = "MAGE", 23028
 member, nearby = { player = true, party1 = true }, "party2"
 Start(true)

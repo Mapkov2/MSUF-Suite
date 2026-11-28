@@ -4,10 +4,15 @@ local R = P.BuffReminders
 local SQUARE = "RECTANGLE"
 -- The secure runtime buttons and the menu's ordinary buttons share regions,
 -- crop, typography and layout. Action attributes remain in the controller.
-function R.CreateIcon(button)
+local function PlaceIconArt(button, width)
+    button.icon:SetPoint("TOPLEFT", button, "TOPLEFT", width, -width)
+    button.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -width, width)
+end
+
+function R.CreateIcon(button, width)
     button.icon = S.CreateTexture(button, nil, "ARTWORK")
-    button.icon:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)
-    button.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
+    button.reminderEdgeWidth = width or 1
+    PlaceIconArt(button, button.reminderEdgeWidth)
     button.icon:SetTexCoord(.08, .92, .08, .92)
     button.border = S.CreateTexture(button, nil, "BACKGROUND")
     button.border:SetAllPoints(button)
@@ -27,6 +32,13 @@ local function SquareColor(frame, r, g, b)
     for i = 1, 4 do frame.edges[i]:SetColorTexture(r, g, b, 1) end
 end
 
+local function SizeSquareBorder(frame, width)
+    frame.edges[1]:SetHeight(width)
+    frame.edges[2]:SetHeight(width)
+    frame.edges[3]:SetWidth(width)
+    frame.edges[4]:SetWidth(width)
+end
+
 local function SquareBorder(button)
     if button.reminderSquareBorder then return button.reminderSquareBorder end
     local frame = CreateFrame("Frame", nil, button)
@@ -36,19 +48,91 @@ local function SquareBorder(button)
     for i, edge in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
         local texture = S.CreateTexture(frame, nil, "OVERLAY", nil, 7)
         frame.edges[i] = texture
-        if i <= 2 then
-            texture:SetPoint("TOPLEFT", frame, edge == "TOP" and "TOPLEFT" or "BOTTOMLEFT", 0, edge == "TOP" and 0 or 1)
-            texture:SetPoint("TOPRIGHT", frame, edge == "TOP" and "TOPRIGHT" or "BOTTOMRIGHT", 0, edge == "TOP" and 0 or 1)
-            texture:SetHeight(1)
-        else
-            texture:SetPoint("TOPLEFT", frame, edge == "LEFT" and "TOPLEFT" or "TOPRIGHT", edge == "LEFT" and 0 or -1, 0)
-            texture:SetPoint("BOTTOMLEFT", frame, edge == "LEFT" and "BOTTOMLEFT" or "BOTTOMRIGHT", edge == "LEFT" and 0 or -1, 0)
-            texture:SetWidth(1)
-        end
+        local first = edge == "BOTTOM" and "BOTTOMLEFT" or edge == "RIGHT" and "TOPRIGHT" or "TOPLEFT"
+        local last = edge == "TOP" and "TOPRIGHT" or edge == "LEFT" and "BOTTOMLEFT" or "BOTTOMRIGHT"
+        texture:SetPoint(first, frame, first)
+        texture:SetPoint(last, frame, last)
     end
+    SizeSquareBorder(frame, button.reminderEdgeWidth)
     frame:Hide()
     button.reminderSquareBorder = frame
     return frame
+end
+
+local function SetBorderWidth(buttons, width)
+    for _, button in ipairs(buttons) do
+        button.reminderEdgeWidth = width
+        if not button.reminderStyleLook and (not button.reminderStyleShape or button.reminderStyleShape == SQUARE) then
+            button.icon:ClearAllPoints()
+            PlaceIconArt(button, width)
+        end
+        if button.reminderSquareBorder then SizeSquareBorder(button.reminderSquareBorder, width) end
+    end
+end
+
+-- One layout unit is the authored border. At small scales native rounding can
+-- hide every side, including the missing-buff alert. Keep one pixel in that case.
+function R.RefreshBorderScale(self, fit)
+    local read = NS.HostBridge and NS.HostBridge.ScreenPixelUnit
+    local pixel = read and read() or S.PixelUnit and S.PixelUnit()
+    if not pixel or fit and fit <= 0 then return end
+    pixel = pixel / (fit or 1)
+    local width = pixel > 2 and pixel or 1
+    if (self.view.borderInset or 1) == width then return end
+    self.view.borderInset = width
+    SetBorderWidth(self.view.buttons, width)
+    if self.raid.buttons then SetBorderWidth(self.raid.buttons, width) end
+end
+
+-- Core's global scale changes UIParent directly. One unscaled frame measuring
+-- a UIParent-scaled square sees that native resize, even without a display event.
+local scaleListeners, scaleProbe = {}, nil
+local function NotifyScale()
+    for _, refresh in pairs(scaleListeners) do refresh() end
+end
+
+function S.BuffRemindersWatchScale(owner, callback)
+    if scaleListeners[owner] == callback then return end
+    scaleListeners[owner] = callback
+    if not scaleProbe and callback and UIParent and UIParent.SetScale then
+        local marker = CreateFrame("Frame", nil, UIParent)
+        marker:SetSize(100, 100)
+        marker:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT")
+        scaleProbe = CreateFrame("Frame", nil, UIParent)
+        scaleProbe:SetIgnoreParentScale(true)
+        scaleProbe:SetAllPoints(marker)
+        scaleProbe:SetScript("OnEvent", NotifyScale)
+    end
+    if not scaleProbe then return end
+    if next(scaleListeners) then
+        scaleProbe:SetScript("OnSizeChanged", NotifyScale)
+        scaleProbe:RegisterEvent("UI_SCALE_CHANGED")
+        scaleProbe:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    else
+        scaleProbe:SetScript("OnSizeChanged", nil)
+        scaleProbe:UnregisterAllEvents()
+    end
+end
+
+local function ApplyDisplayScale(self)
+    if NS.IsCombatLocked() then
+        S.Queue("buffReminders")
+        return
+    end
+    R.RefreshBorderScale(self)
+end
+
+function R.WatchBorderScale(self, enabled)
+    if not enabled then
+        S.BuffRemindersWatchScale(self, nil)
+        return
+    end
+    local changed = self.view.borderScaleChanged
+    if not changed then
+        changed = function() ApplyDisplayScale(self) end
+        self.view.borderScaleChanged = changed
+    end
+    S.BuffRemindersWatchScale(self, changed)
 end
 
 local function ShapeBorder(button, shape)
@@ -72,11 +156,9 @@ function R.StyleIcon(button, config, look, shape)
     local previous = button.reminderStyleSize ~= nil
     local shaped = shape ~= SQUARE or button.reminderStyleShape and button.reminderStyleShape ~= SQUARE
     local skinChanged = look ~= nil or button.reminderSkinned
-    if skinChanged then
+    if skinChanged or shaped and button.reminderEdgeWidth ~= 1 then
         button.icon:ClearAllPoints()
-        local inset = look and 0 or 1
-        button.icon:SetPoint("TOPLEFT", button, "TOPLEFT", inset, -inset)
-        button.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -inset, inset)
+        PlaceIconArt(button, look and 0 or shape == SQUARE and button.reminderEdgeWidth or 1)
     end
     local actual = shape
     if shaped or skinChanged then

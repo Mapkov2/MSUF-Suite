@@ -34,11 +34,12 @@ function R.BuildRaidOverview(self, sample)
             end
         end
     end
-    if self.config.raidBuffOverview and NS.Client.isForever then
-        local extra = R.ExtraClassBuff(R.PlayerClass())
-        if extra and (sample or #self.group.unitList > 1) and R.RaidBuffCast(extra) then
-            count = count + 1
-            if AddRow(raid, count, extra) then changed = true end
+    if self.config.raidBuffOverview and NS.Client.isForever and (sample or #self.group.unitList > 1) then
+        for _, extra in ipairs(R.ExtraClassBuffs(R.PlayerClass(), self.config)) do
+            if R.RaidBuffCast(extra) then
+                count = count + 1
+                if AddRow(raid, count, extra) then changed = true end
+            end
         end
     end
     if count ~= #rows then changed = true end
@@ -161,7 +162,7 @@ function R.LayoutRaidOverview(self, open)
         if row then
             if not button then
                 button = CreateFrame("Button", nil, self.view.host)
-                R.CreateIcon(button)
+                R.CreateIcon(button, self.view.borderInset)
                 button:SetScript("OnEnter", Tooltip)
                 button:SetScript("OnLeave", Leave)
                 buttons[index] = button
