@@ -1,7 +1,8 @@
 local _, Private = ...
 local S, NS = Private.Suite, Private.NS
 local Dispatch, Finite, PublicText = S.Dispatch, S.Finite, S.PublicText
-local max, abs = math.max, math.abs
+local max, abs, floor = math.max, math.abs, math.floor
+local MIN_TICK_DELAY = 0.05
 local HasSecret = hasanysecretvalues
 
 -- All Suite information displays share one deadline timer. A display owns one
@@ -54,7 +55,7 @@ local function ArmTimer()
     end
     if not due then return end
     timerDue = due
-    timer = C_Timer.NewTimer(max(0.05, due - GetTime()), FireTimer)
+    timer = C_Timer.NewTimer(max(MIN_TICK_DELAY, due - GetTime()), FireTimer)
 end
 
 -- The signal map runs a due task alone (isolated, like FireTimer's batch).
@@ -114,7 +115,7 @@ function S.ScheduleDataTick(owner, delay, callback)
         taskPool[owner] = task
     end
     task.generation = task.generation + 1
-    task.due = GetTime() + max(0.05, delay)
+    task.due = GetTime() + max(MIN_TICK_DELAY, delay)
     task.callback = callback
     tasks[owner] = task
     if not dispatching then Arm(task) end
@@ -304,6 +305,12 @@ local readers = {
         return level, current, maximum
     end,
 }
+
+-- Equal FPS intervals use the same deadlines even when displays show at
+-- different times. Skip grid points the scheduler cannot reach in time.
+function S.NextFPSDeadline(now, interval)
+    return (floor((now + MIN_TICK_DELAY) / interval) + 1) * interval
+end
 
 function S.ReadInfoSource(key)
     if key == "memory" then return memoryTotal end

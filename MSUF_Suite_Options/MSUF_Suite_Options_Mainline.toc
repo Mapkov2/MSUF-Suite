@@ -96,6 +96,7 @@ Pages\HUDWorkspace.lua
 Pages\HUDPreview.lua
 Pages\HUDPreviewSamples.lua
 Pages\HUDPreviewViews.lua
+Pages\HUDQuestProgressPreview.lua
 Pages\HUDAFKPreview.lua
 Pages\HUD.lua
 Pages\BuffRemindersVisibility.lua

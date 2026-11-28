@@ -33,8 +33,9 @@ assert(loadfile(root .. "/MSUF_Suite_Modules/ObjectivesDetails.lua"))("MSUF_Suit
     NS = { IsCombatLocked = function() return combat end, HUDTextArgs = function() end }, Suite = S, Objectives = O,
 })
 local module = { active = true, config = {}, sources = {
-    quests = { count = 2, { group = "quests", itemLink = "item:1" }, { group = "focused", itemLink = "item:2" } },
-    world = { count = 1, { group = "world", itemLink = "item:3" } },
+    quests = { count = 2, focus = 2,
+        { id = 1, group = "quests", itemLink = "item:1" }, { id = 2, group = "focused", itemLink = "item:2" } },
+    world = { count = 1, { id = 3, group = "world", itemLink = "item:3" } },
 } }
 O.UpdateQuestItem(module)
 local button = module.questItemShortcut
@@ -43,6 +44,10 @@ assert(created == 1 and button.attributes.type1 == "item" and button.attributes.
 local priorWrites = writes
 O.UpdateQuestItem(module)
 assert(writes == priorWrites and created == 1, "unchanged selection must not rewrite protected state")
+module.sources.quests[2].group = "complete"
+O.UpdateQuestItem(module)
+assert(button.attributes.item1 == "item:2" and writes == priorWrites,
+    "a focused turn-in must keep the focused shortcut after moving to the complete group")
 combat = true
 module.sources.quests[2].itemLink = "item:4"
 O.UpdateQuestItem(module)

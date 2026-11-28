@@ -170,6 +170,21 @@ local function QuestLogButton()
     if S.Public(shown) and shown == true and S.Public(enabled) and enabled == true then return button end
 end
 
+-- Progress notices share the native quest buttons with tracker rows. A notice
+-- can also outlive its native tracker block, in which case it opens the log.
+function O.QuestProgressButton(questID)
+    if NS.IsCombatLocked() then return nil end
+    if Finite(questID) and not WatchTogglePressed() then
+        local row = { questID = questID }
+        local header = NativeQuestHeader(row, "LeftButton")
+        if header then return header end
+        row.group = "world"
+        header = NativeQuestHeader(row, "LeftButton")
+        if header then return header end
+    end
+    return QuestLogButton()
+end
+
 local function WindowButton(row)
     if row.kind == "header" then return QuestLogButton() end
     if Finite(row.questID) then

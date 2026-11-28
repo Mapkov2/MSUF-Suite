@@ -72,7 +72,7 @@ local function New(forever)
 end
 
 local function Collection(forever)
-    local fixture = New(forever)
+    local fixture, owner = New(forever)
     local quest, bonus, reads = fixture.Collect(false)
     assert(quest.lines.count == 4 and bonus.lines.count == 2, "the default must retain all objective lines")
     local item, deadline = quest.itemLink, quest.timerEnd
@@ -88,6 +88,11 @@ local function Collection(forever)
     quest, bonus, reads = fixture.Collect(false)
     assert(quest.lines.count == 4 and bonus.lines.count == 2 and reads == 3,
         "turning the filter off must restore lines without another API scan per collection")
+    assert(quest.group == "focused", "focus should take priority with separate turn-ins off")
+    owner.config.groupReadyQuests = true
+    quest = fixture.Collect(false)
+    assert(quest.group == "complete" and owner.sources.quests.focus == quest.id,
+        "a focused turn-in belongs in the complete group and must remain the focused quest")
 end
 
 local function ProgressReuse(forever)
@@ -97,7 +102,9 @@ local function ProgressReuse(forever)
     owner.config.questProgressColumn = true
     local splits = 0
     debug.sethook(function()
-        if debug.getinfo(2, "n").name == "gsub" and debug.getinfo(3, "n").name == "SplitQuestProgress" then splits = splits + 1 end
+        if debug.getinfo(2, "n").name == "gsub" and debug.getinfo(3, "n").name == "ObjectiveProgressLabel" then
+            splits = splits + 1
+        end
     end, "c")
     local quest = fixture.Collect(false)
     assert(quest.lines[1].text == "Wolf" and quest.lines[1].progressText == "1/3")
@@ -142,10 +149,11 @@ local function Colors(forever)
 end
 
 local function Preview(forever)
-    local labels = {}
+    local labels, positions = {}, {}
     local function Noop() end
-    local V = { Label = function(_, text, _, _, _, _, color)
+    local V = { Label = function(_, text, _, y, _, _, color)
         labels[text] = color
+        positions[text] = y
         return { SetJustifyH = Noop }
     end, Fill = function() return { SetDrawLayer = Noop } end,
         Color = function(c, key, fallback) return unpack(c[key] or fallback) end }
@@ -170,6 +178,12 @@ local function Preview(forever)
     V.Render.objectives(ui, "focused")
     assert(labels["Collect supplies"] and labels["3/8"] and not labels["3/8  Collect supplies"],
         "the preview must separate progress when the tracker uses a column")
+    c.compactQuestRows, c.questProgressColumn = true, false
+    c.sectionSize, c.entrySize, c.objectiveSize = 12, 12, 11
+    c.mutedColor = { .4, .5, .6 }
+    V.Render.objectives(ui, "focused")
+    assert(positions["2:34"] == positions["Example Quest"], "the compact preview must keep the timer beside the quest")
+    assert(labels["3/8  Collect supplies"][1] == .4, "unfinished objectives must use their detail color")
 end
 
 local function Signature(forever)

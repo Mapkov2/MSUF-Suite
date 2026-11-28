@@ -103,6 +103,7 @@ Core\HUDVisibility.lua
 Core\CDMInspection.lua
 Core\SpellRange.lua
 Core\FontBridge.lua
+Core\QuestProgressArt.lua
 Core\Compass.lua
 Core\CharacterHeader.lua
 Core\WindowCaption.lua

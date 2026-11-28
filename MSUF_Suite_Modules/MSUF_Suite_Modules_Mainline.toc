@@ -43,5 +43,7 @@ Objectives.lua
 RunSummaryParty.lua
 RunSummary.lua
 Announcements.lua
+QuestProgressData.lua
+QuestProgress.lua
 NativeCooldownVisibility.lua
 AFKScreen.lua

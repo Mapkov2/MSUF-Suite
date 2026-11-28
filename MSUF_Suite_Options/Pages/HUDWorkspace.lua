@@ -8,6 +8,7 @@ local FEATURES = {
     { id = "objectives", label = "Objective Tracker" },
     { id = "runSummary", label = "Run Summaries" },
     { id = "announcements", label = "Announcements" },
+    { id = "questProgress", label = "Quest Progress Notices" },
     { id = "afkScreen", label = "AFK Screen" },
     { id = "planningTools", label = "Adventure planner" },
     { id = "characterPanel", label = "Character Panel" },

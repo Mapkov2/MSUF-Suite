@@ -211,12 +211,10 @@ function O.UpdateQuestItem(self, disabled)
             if list then
                 for j = 1, list.count do
                     local entry = list[j]
-                    if entry.itemLink and (not link or entry.group == "focused") then
-                        link = entry.itemLink
-                        if entry.group == "focused" then
-                            focused = true
-                            break
-                        end
+                    if entry.itemLink then
+                        focused = entry.id == list.focus
+                        if not link or focused then link = entry.itemLink end
+                        if focused then break end
                     end
                 end
             end

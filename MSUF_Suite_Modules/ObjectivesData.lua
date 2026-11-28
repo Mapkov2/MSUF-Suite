@@ -151,14 +151,12 @@ local function QuestTimeLeft(questID, task)
     end
 end
 
-local function SplitQuestProgress(row, text, objective)
-    local current, required = objective.numFulfilled, objective.numRequired
-    if not (Finite(current) and current >= 0 and current % 1 == 0
-        and Finite(required) and required > 0 and required % 1 == 0) then return text end
-    if row.splitSource == text and row.fulfilled == current and row.required == required then
-        return row.splitLabel, row.splitCount
-    end
-    -- Match the label and counters once per public value on this pooled row.
+local function ValidObjectiveCount(current, required)
+    return Finite(current) and current >= 0 and current % 1 == 0
+        and Finite(required) and required > 0 and required % 1 == 0
+end
+
+local function ObjectiveProgressLabel(text, current, required)
     local count = tostring(current) .. "/" .. tostring(required)
     local pattern = count:gsub("(%p)", "%%%1")
     local label = text:match("^(.-):%s*" .. pattern .. "%s*$")
@@ -167,7 +165,22 @@ local function SplitQuestProgress(row, text, objective)
         or text:match("^(.-)%s+" .. pattern .. "%s*$")
         or text:match("^" .. pattern .. "%s+(.+)$")
     label = label and label:match("^%s*(.-)%s*$")
-    if not label or label == "" then label, count = text, nil end
+    if label and label ~= "" then return label, count end
+end
+
+function O.ObjectiveProgressLabel(text, current, required)
+    if ValidObjectiveCount(current, required) then return ObjectiveProgressLabel(text, current, required) end
+end
+
+local function SplitQuestProgress(row, text, objective)
+    local current, required = objective.numFulfilled, objective.numRequired
+    if not ValidObjectiveCount(current, required) then return text end
+    if row.splitSource == text and row.fulfilled == current and row.required == required then
+        return row.splitLabel, row.splitCount
+    end
+    -- Match the label and counters once per public value on this pooled row.
+    local label, count = ObjectiveProgressLabel(text, current, required)
+    label = label or text
     row.splitSource, row.fulfilled, row.required = text, current, required
     row.splitLabel, row.splitCount = label, count
     return label, count
@@ -367,7 +380,7 @@ local function CollectQuests(list, c)
                 local title = QuestTitle(id)
                 if title then
                     local complete = Detail(C_QuestLog.IsComplete, id) == true
-                    local group = QuestGroup(id, focused, not (c.groupReadyQuests and complete) and zone, complete)
+                    local group = c.groupReadyQuests and complete and "complete" or QuestGroup(id, focused, zone, complete)
                     AddQuest(list, c, id, title, group, true, false, complete)
                     if presentation then O.ApplyQuestLog(list, list[list.count], c) end
                 else

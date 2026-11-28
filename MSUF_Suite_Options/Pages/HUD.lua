@@ -46,7 +46,7 @@ local function BuildFeature(ctx, builder, id, title, actions, specs)
     for index, spec in ipairs(specs) do
         -- Exact search reveals the feature once the controls exist.
         P.RuleSection(ctx, builder, PAGE, id, spec.id, spec.title, spec.rules,
-            { help = spec.help, open = index == 1, onBuilt = P.HUDMenu.Prepare })
+            { help = spec.help, open = index == 1, onBuilt = P.HUDMenu.Prepare, editWhileOff = id == "questProgress" })
     end
 end
 
@@ -152,6 +152,29 @@ local function BuildSummary(ctx, b)
     BuildFeature(ctx, b, "runSummary", "Run Summaries", summaryActions, sections)
 end
 
+local function BuildQuestProgress(ctx, b)
+    local id, sections = "questProgress", {}
+    local actions = {
+        { "Preview quest progress", function()
+            local module = S.instances and S.instances[id]
+            if module and module.active and not P.Combat() then
+                if P.M.frame and P.M.frame.Hide then P.M.frame:Hide() end
+                module:Preview()
+            end
+        end, key = "preview" },
+        { "Move in Edit Mode", function() P.MoveOnScreen(id, "notices") end, key = "edit" },
+    }
+    AddSection(sections, "suite_hud_questProgress_type",
+        Tr("Quest progress appearance"), P.SectionRules(id, "type"), {})
+    AddSection(sections, "suite_hud_questProgress_content",
+        Tr("Quest progress behavior"), P.SectionRules(id, "content"), {
+            help = "Outside combat, left-click opens the quest or quest log. Right-click dismisses the notice.",
+        })
+    AddSection(sections, "suite_hud_questProgress_layout",
+        Tr("Quest progress timing and position"), P.SectionRules(id, "layout"), {})
+    BuildFeature(ctx, b, id, "Quest Progress Notices", actions, sections)
+end
+
 local function BuildAnnouncements(ctx, b)
     local sections = {}
     local actions = {
@@ -197,6 +220,7 @@ local function Build(ctx)
     BuildObjectives(ctx, b)
     BuildSummary(ctx, b)
     BuildAnnouncements(ctx, b)
+    BuildQuestProgress(ctx, b)
     P.BuildHUDPlanner(ctx, b)
     P.BuildHUDCharacterPanel(ctx, b)
     local reputationActions = {
@@ -212,6 +236,7 @@ P.RegisterPage({ key = PAGE, label = "HUD", title = "HUD", build = Build, icon =
     resetTargets = P.HUDMenu.ResetTargets, resolveResetKey = P.HUDMenu.ResetKey,
     aliases = {
         "objectives", "objective tracker", "run summary", "mythic plus", "raid kill", "announcements", "events", "afk", "hud",
+        "quest progress", "quest notices",
         "suite_characterPanel", "character", "character panel", "inspect", "paperdoll", "reputation", "currency",
         "suite_planningTools", "planner", "adventure", "weekly", "preparation", "loadouts", "runs", "raid", "goals", "lfg", "notes",
     } })

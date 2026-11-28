@@ -11,6 +11,7 @@ V.Choices = {
     runSummary = { { "raid", "Preview raid result" } },
     announcements = { { "zone", "Zone and subzone" }, { "quest", "Quest accepted and completed" }, { "achievement", "Achievements" },
         { "level", "Level up" }, { "scenario", "Scenario complete" }, { "notice", "Other events" } },
+    questProgress = { { "progress", "Progress" }, { "complete", "Completed objectives" }, { "stack", "Multiple notices" } },
     afkScreen = { { "character", "Character" } },
 }
 if not P.Suite.Client.isForever then
@@ -72,10 +73,12 @@ end
 -- under the heading.
 local function Group(ui, group, y)
     local c, width = ui.config, ui.config.width
+    local compact = c.compactQuestRows
     local color = { Color(c, group[2], group[3]) }
     local top = y
-    DrawText(ui, Tr(group[1]), 11, y, width - 22, c.sectionSize, color)
-    y = y - c.sectionSize - 14
+    DrawText(ui, Tr(group[1]), 11, y, width - (compact and 42 or 22), c.sectionSize, color)
+    if compact then DrawText(ui, "-", width - 26, y, 10, c.sectionSize, color) end
+    y = y - (compact and math.max(18, c.sectionSize + 6) or c.sectionSize + 14)
     if c.groupUnderlines then
         Fill(ui, 13, y + UNDERLINE_HEIGHT, width - 17, UNDERLINE_HEIGHT, { P.RGB(c.dividerColor) }, .55)
     end
@@ -83,19 +86,27 @@ local function Group(ui, group, y)
     local symbol = c.questIconStyle == 1 and "" or c.questIconStyle == 2 and "! "
         or "|TInterface\\GossipFrame\\AvailableQuestIcon:16:16|t "
     local titleColor = group == TRACKER_GROUPS.focused and c.focusedTitleColor and color or text
-    DrawText(ui, symbol .. Tr("Example Quest"), 18, y, width - 36, c.entrySize, titleColor)
-    y = y - c.entrySize - 9
+    local hasInlineTimer = compact and c.showTimers
+    local inset = (compact and 52 or 36) + (hasInlineTimer and 52 or 0)
+    DrawText(ui, symbol .. Tr("Example Quest"), 18, y, width - inset, c.entrySize, titleColor)
+    if compact then DrawText(ui, "-", width - (hasInlineTimer and 78 or 26), y, 10, c.entrySize, color) end
+    if hasInlineTimer then
+        DrawText(ui, "2:34", width - 58, y, 44, c.objectiveSize, { Color(c, "mutedColor", MUTED, "muted") })
+            :SetJustifyH("RIGHT")
+    end
+    y = y - (compact and math.max(23, c.entrySize + 8) or c.entrySize + 9)
     local entryBottom = y
-    DrawQuestObjective(ui, Tr("Collect supplies"), "3/8", y, text)
-    y = y - c.objectiveSize - 7
+    local lineHeight = compact and math.max(16, c.objectiveSize + 5) or c.objectiveSize + 7
+    DrawQuestObjective(ui, Tr("Collect supplies"), "3/8", y, { Color(c, "mutedColor", MUTED, "muted") })
+    y = y - lineHeight
     if not c.hideCompletedObjectives then
         DrawQuestObjective(ui, Tr("Defeat enemies"), "5/5", y,
             { Color(c, "completeColor", { .49, .75, .53 }) })
-        y = y - c.objectiveSize - 7
+        y = y - lineHeight
     end
-    if c.showTimers then
+    if c.showTimers and not hasInlineTimer then
         DrawText(ui, "2:34", 28, y, width - 42, c.objectiveSize, { Color(c, "mutedColor", MUTED, "muted") })
-        y = y - c.objectiveSize - 7
+        y = y - lineHeight
     end
     if not c.groupUnderlines then
         Fill(ui, 2, top + 2, 2, top + 2 - entryBottom, color, .95)

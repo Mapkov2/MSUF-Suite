@@ -3,7 +3,8 @@ local Suite, S, M, Tr, HM = P.Suite, P.S, P.M, P.Tr, P.HM
 local Art = Suite.AnnouncementArt
 local Preview = {}
 P.HUDPreview = Preview
-local modes = { objectives = "quests", runSummary = "raid", announcements = "zone", afkScreen = "character" }
+local modes = { objectives = "quests", runSummary = "raid", announcements = "zone",
+    questProgress = "progress", afkScreen = "character" }
 -- What a click on the banner sample selects: section names a settings
 -- accordion of the HUD workspace (HUDWorkspace.lua).
 local ARTWORK = { label = "Banner artwork", section = "artwork" }
@@ -32,6 +33,7 @@ local function OpenLevelDetails(owner)
 end
 
 function Preview.Stop(ui)
+    if ui.questProgress then Preview.QuestProgress.Stop(ui.questProgress) end
     if ui.dismissTimer then
         ui.dismissTimer:Cancel()
         ui.dismissTimer = nil
@@ -73,6 +75,10 @@ local function Animation(ui)
 end
 
 function Preview.Play(ui, withSound)
+    if ui.id == "questProgress" and ui.host:IsVisible() then
+        Preview.QuestProgress.Play(ui, withSound)
+        return
+    end
     if ui.id ~= "announcements" or not ui.host:IsVisible() then return end
     Preview.Stop(ui)
     local config = S.Config("announcements")
@@ -169,7 +175,10 @@ local function Paint(ui)
     for i = ui.used + 1, #ui.labels do ui.labels[i]:Hide() end
     for i = ui.fillsUsed + 1, #ui.fills do ui.fills[i]:Hide() end
     ui.canvas:SetSize(width, height)
-    ui.canvas:SetScale(math.min((ui.config.scale or 100) / 100, ui.width / width, 182 / height))
+    -- A single notice is small inside the preview, particularly at Menu2's
+    -- lower zoom levels. Keep its hit targets readable while fitting stacks.
+    local zoom = ui.id == "questProgress" and 1.35 or 1
+    ui.canvas:SetScale(math.min((ui.config.scale or 100) / 100 * zoom, ui.width / width, 182 / height))
     if not ui.playing then ui.canvas:SetAlpha(ui.finished and 0 or 1) end
     if ui.id == "announcements" then
         local duration = ui.config.duration
@@ -179,7 +188,7 @@ local function Paint(ui)
     SyncBanner(ui)
 end
 
-local function Focus(ui, target)
+function Preview.Focus(ui, target)
     local workspace = ui.ctx._msufSuiteHUDWorkspace
     local group = workspace.groups[ui.id]
     local body = target and target.sectionId and workspace.sections[target.sectionId]
@@ -187,7 +196,7 @@ local function Focus(ui, target)
         P.EnsureSectionContent(body)
         local bridge = M.SearchBridge
         if bridge and bridge.OpenSearchTarget then
-            local exact = P.Meta("suite_hud", "announcements", target.control, "setting", target.sectionId)
+            local exact = P.Meta("suite_hud", ui.id, target.control, "setting", target.sectionId)
             local called, opened, focused = bridge.OpenSearchTarget("suite_hud", "", nil, nil, {}, exact)
             if called and opened and focused then return end
         end
@@ -212,10 +221,11 @@ end
 -- banner marks its own parts, so the bar only names the selection there.
 local function SelectTarget(ui, target, marked)
     local banner = ui.id == "announcements"
-    target = target or (banner and ARTWORK or { label = P.catalog[ui.id].title })
+    local label = ui.id == "questProgress" and "Click for settings. Right-click for colors." or P.catalog[ui.id].title
+    target = target or (banner and ARTWORK or { label = label })
     ui.target, ui.marked = target, banner and marked == true
-    P.PreviewInteraction.Select(ui.selection, ui.canvas, target.label, function() Focus(ui, target) end,
-        banner and 0 or nil)
+    P.PreviewInteraction.Select(ui.selection, ui.canvas, target.label, function() Preview.Focus(ui, target) end,
+        (banner or ui.id == "questProgress") and 0 or nil)
     if banner then MarkBanner(ui) end
 end
 
@@ -225,6 +235,7 @@ local function Select(ui, id)
     local wasAdditional = ui.additional == true
     ui.id, ui.additional = id, id == nil
     local announcements = id == "announcements"
+    Preview.QuestProgress.SetShown(ui, id == "questProgress")
     for _, target in ipairs(ui.bannerTargets) do target:SetShown(announcements) end
     if not id then
         ui.host:Hide()
@@ -241,7 +252,7 @@ local function Select(ui, id)
         ui.selection:Show()
     end
     SelectTarget(ui, same and ui.target or nil, same and ui.marked)
-    ui.playButton:SetShown(announcements)
+    ui.playButton:SetShown(announcements or id == "questProgress")
     P.W.SetControlShown(ui.artPicker, announcements)
     if ui.framePicker then P.W.SetControlShown(ui.framePicker, announcements) end
     for key, picker in pairs(ui.pickers) do P.W.SetControlShown(picker, key == id) end
@@ -371,7 +382,7 @@ local function ClickBannerPart(ui, region, moved)
     if region.textKey == "subtitle" and modes.announcements == "level" then
         OpenLevelDetails(region)
     else
-        Focus(ui, region.target)
+        Preview.Focus(ui, region.target)
     end
 end
 
@@ -383,7 +394,7 @@ local function BannerEditor(ui)
         select = function(region) if region then SelectTarget(ui, region.target, true) end end,
         click = function(region, _, moved) ClickBannerPart(ui, region, moved) end,
         drag = function(region, phase)
-            if phase == "done" then Focus(ui, region.textKey == "subtitle" and SUBTITLE or region.target) end
+            if phase == "done" then Preview.Focus(ui, region.textKey == "subtitle" and SUBTITLE or region.target) end
         end,
         escape = function() ui.handles:Release() end,
     })
@@ -426,7 +437,7 @@ local function Pickers(ui, parent)
         for _, choice in ipairs(choices) do
             values[#values + 1] = { value = choice[1], text = Tr(choice[2]) }
         end
-        local width = id == "announcements" and announcementWidth or math.min(300, ui.width)
+        local width = (id == "announcements" or id == "questProgress") and announcementWidth or math.min(300, ui.width)
         local picker = M.BindDropdownAt(ui.ctx, parent, "Preview", 16, -42, values, width,
             function() return modes[feature] end, function(value)
                 modes[feature] = value
@@ -436,6 +447,7 @@ local function Pickers(ui, parent)
         ui.pickers[id] = picker
     end
     local artworkX = 28 + announcementWidth
+    Preview.QuestProgress.BuildPicker(ui, parent, artworkX, announcementWidth)
     ui.artPicker = DecorationPicker(ui, parent, artworkX, announcementWidth,
         { key = "artStyle", switch = "showBoxArt", section = "suite_hud_announcements_artwork", view = "view.artwork" })
     if withFrame then
@@ -461,7 +473,7 @@ function Preview.Build(ctx, parent, width)
         -- its arrow keys.
         ui.handles:Select(nil)
         SelectTarget(ui, nil, true)
-        Focus(ui, ui.target)
+        Preview.Focus(ui, ui.target)
     end)
     ui.Select, ui.Paint = Select, Paint
     -- The kit host opens with the preview; the AFK events repaint once a frame.

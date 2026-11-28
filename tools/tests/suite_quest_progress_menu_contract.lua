@@ -1,0 +1,90 @@
+local root = assert(arg[1], "repository root required")
+SUITE_OPTIONS_FIXTURE = true
+local F = dofile(root .. "/tools/tests/suite_options_menu_contract.lua")
+local ctx = { key = "suite_hud", width = 720, refreshers = {}, widgets = {}, sections = {},
+    pageItems = {}, entry = { sections = {} } }
+F.SetCurrent(ctx)
+F.M.pages.suite_hud.build(ctx)
+for _, refresh in ipairs(ctx.refreshers) do refresh() end
+local ui = assert(ctx._msufSuiteHUDWorkspace)
+local progress = assert(ui.sections.suite_hud_questProgress_module)
+local settings = assert(ui.sections.suite_hud_questProgress_content)
+assert(ui.groups.questProgress and ui.selected == "objectives")
+progress._msufSuiteHUDReveal()
+assert(ui.selected == "questProgress" and ui.groups.questProgress.frame:IsShown()
+    and not ui.groups.announcements.frame:IsShown())
+assert(settings._msufSuiteHUDID == "questProgress" and not F.S.Config("questProgress").enabled)
+assert(F.S.Config("questProgress").replaceBlizzard and F.S.Config("questProgress").clickable)
+assert(not F.S.catalog.questProgress.follows, "quest notices must work with the tracker and banners off")
+local preview = assert(ui.preview)
+local state = assert(preview.questProgress)
+local row = assert(state.rows[1])
+assert(preview.playButton:IsShown() and preview.questStylePicker:IsShown() and row.count.text == "3 / 6")
+
+local function Refresh()
+    for _, refresh in ipairs(ctx.refreshers) do refresh() end
+end
+preview.questStylePicker.set(3)
+Refresh()
+assert(F.S.Config("questProgress").cardStyle == 3 and not row.background:IsShown() and not row.bar:IsShown())
+preview.questStylePicker.set(2)
+Refresh()
+assert(row.background:IsShown() and row.bar:IsShown())
+assert(F.S.Set("questProgress", "maxNotices", 4))
+preview.pickers.questProgress.set("stack")
+assert(#state.rows == 4 and state.rows[4]:IsShown())
+preview.pickers.questProgress.set("complete")
+assert(row.count.text == "6 / 6" and not state.rows[4]:IsShown())
+
+local focused
+F.M.SearchBridge = { OpenSearchTarget = function(page, _, _, _, _, target)
+    assert(page == "suite_hud")
+    focused = target
+    return true, true, true
+end }
+local countHit = assert(row.targets[6])
+countHit.scripts.OnClick(countHit, "LeftButton")
+assert(focused.sectionId == "suite_hud_questProgress_type" and focused.settingKey == "msufsuite.questProgress.countSize")
+assert(F.Suite.Menu.FocusOwnedTool("questProgress") and focused.sectionId == "suite_hud_questProgress_module")
+local palette
+F.optionsNS.OpenRuleColors = function(_, _, id, rules)
+    assert(id == "questProgress")
+    palette = rules
+end
+countHit.scripts.OnClick(countHit, "RightButton")
+assert(palette and palette[1].key == "completeColor", "the completed sample needs the completion palette")
+assert(F.S.Set("questProgress", "showCount", false))
+Refresh()
+assert(not countHit:IsShown() and not row.count:IsShown())
+assert(F.S.Set("questProgress", "showCount", true))
+Refresh()
+
+local timer
+C_Timer = { NewTimer = function(_, callback)
+    timer = { run = callback, Cancel = function(self) self.cancelled = true end }
+    return timer
+end }
+Enum.StatusBarInterpolation = { ExponentialEaseOut = 1 }
+preview.playButton.scripts.OnClick()
+assert(row.count.text == "1 / 6")
+for _ = 1, 3 do timer.run() end
+assert(row.count.text == "6 / 6" and not state.timer)
+preview.playButton.scripts.OnClick()
+local abandoned = timer
+ui.select("announcements")
+assert(abandoned.cancelled and not preview.questStylePicker:IsShown() and not row:IsShown())
+abandoned.run()
+assert(preview.id == "announcements" and not row:IsShown(), "a cancelled timer repainted the old tab")
+
+local narrow = { key = "suite_hud", width = 520, refreshers = {}, widgets = {}, sections = {},
+    pageItems = {}, entry = { sections = {} } }
+F.SetCurrent(narrow)
+F.M.pages.suite_hud.build(narrow)
+local narrowUI = assert(narrow._msufSuiteHUDWorkspace)
+narrowUI.select("questProgress")
+assert(F.S.Set("questProgress", "width", 520))
+narrowUI.preview.pickers.questProgress.set("stack")
+local canvas = narrowUI.preview.canvas
+assert(canvas:GetWidth() * canvas.scale <= narrowUI.preview.host:GetWidth())
+assert(canvas:GetHeight() * canvas.scale <= narrowUI.preview.host:GetHeight(), "stack clipped at narrow width")
+print("Suite quest progress settings and HUD routing passed")

@@ -1,8 +1,7 @@
 local _, Private = ...
 local Suite = assert(_G.MSUFSuite, "MSUF_Suite is required")
 local S = Suite.Suite
--- Classic MSUF exports its pixel layout helper; Main MSUF does not. Without it,
--- suite surfaces keep the client's native layout rounding.
+-- Core's owned-region policy carries the template exclusions for runtime surfaces.
 local PixelLayoutRegion = _G.MSUF_PixelLayoutRegion or function(region, policy, ...)
     if type(policy) == "string" then return region[policy](region, ...) end
     return region

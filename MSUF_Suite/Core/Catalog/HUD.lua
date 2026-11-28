@@ -338,8 +338,65 @@ end
 -- the frame alone (MSUF_Suite_Options/Menu/Bridge.lua, P.Set).
 NS.SuiteCatalog.announcements.look.visualKeys.frameColor = nil
 
--- This screen has deliberately no appearance or layout rules. The HUD page
--- exposes only the module's standard enable switch.
+B.Module("questProgress", {
+    title = "Quest Progress Notices", page = "suite_hud", defaultEnabled = false, optIn = true,
+    conflicts = { "QuestRoll" },
+    description = "Show quest objective progress in clickable notices.",
+})
+B.Section("questProgress", "content", "Quest progress behavior", {
+    B.Tooltip(B.Bool("replaceBlizzard", "Replace Blizzard's quest progress text", true),
+        "Replaces yellow objective updates for kills, items, discoveries and objective completion."),
+    B.Bool("showCompleted", "Show objective completion notices", true),
+    B.Bool("animate", "Animate quest progress notices", true),
+    B.Bool("clickable", "Click to open the quest or dismiss the notice", true),
+    B.Choice("sound", "Quest progress sound", 1, { "Off", "Completion only", "Progress and completion" }),
+})
+B.Section("questProgress", "layout", "Quest progress timing and position", {
+    B.Number("duration", "Quest notice duration (seconds)", 4, 1, 12, .5),
+    B.Number("maxNotices", "Maximum quest notices on screen", 3, 1, 4),
+    B.Number("spacing", "Spacing between notices", 5, 0, 20),
+    B.Number("width", "Quest notice width", 320, 220, 520, 5),
+    B.Number("scale", "Scale (percent)", 100, 60, 160, 5),
+    B.Number("x", "Horizontal position", 0, -4000, 4000),
+    B.Number("y", "Vertical position", -238, -2500, 2500),
+})
+B.Section("questProgress", "type", "Quest progress appearance", {
+    B.Choice("cardStyle", "Style preset", 1, { "Card", "Compact", "Text only" }),
+    B.Bool("showAccent", "Show accent line", true),
+    B.Font("font", "Font"),
+    B.Number("textSize", "Quest notice text size", 15, 10, 24),
+    B.Bool("showQuestTitle", "Show the quest title when identified", true),
+    B.Number("questTitleSize", "Quest title size", 12, 9, 24),
+    B.Bool("showCount", "Show objective counter", true),
+    B.Number("countSize", "Count size", 15, 10, 30),
+    B.Bool("showBar", "Show a quest progress bar", true),
+    B.Number("barHeight", "Bar height", 3, 1, 12),
+    B.Bool("showBorder", "Show border", false),
+    B.Number("borderSize", "Border thickness", 1, 1, 4),
+    B.Number("backgroundOpacity", "Background opacity (percent)", 88, 0, 100),
+    B.Number("borderOpacity", "Border opacity (percent)", 75, 0, 100),
+    B.Color("backgroundColor", "Background", "0f1318"),
+    B.Color("borderColor", "Border color", "5b6674"),
+    B.Color("textColor", "Objective", "ffffff"),
+    B.Color("questTitleColor", "Quest titles", "b8c4d4"),
+    B.Color("barTrackColor", "Progress bar background", "343b45"),
+    B.Color("progressColor", "Quest progress accent", "edc979"),
+    B.Color("completeColor", "Quest completion accent", "88d5bb"),
+})
+B.TextStyle("questProgress", "type", "Quest progress appearance")
+local progressRules = NS.SuiteCatalog.questProgress.rules
+local cardStyles = { key = "cardStyle", values = { [1] = true, [2] = true } }
+for _, key in ipairs({ "showAccent", "showBar", "barHeight", "barTrackColor", "showBorder",
+    "borderSize", "borderOpacity", "borderColor", "backgroundColor", "backgroundOpacity" }) do
+    progressRules[key].requiresChoice = cardStyles
+end
+progressRules.questTitleSize.enableKey = "showQuestTitle"
+progressRules.countSize.enableKey = "showCount"
+progressRules.barHeight.enableKey = "showBar"
+progressRules.borderSize.enableKey = "showBorder"
+progressRules.borderOpacity.enableKey = "showBorder"
+
+-- The AFK screen has only its standard enable switch.
 B.Module("afkScreen", {
     title = "AFK Screen", page = "suite_hud", core = true,
     defaultEnabled = true,
