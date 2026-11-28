@@ -56,6 +56,7 @@ local P = {
     },
     RegisterPage = function(page) spec = page end,
     Description = function() return { GetStringHeight = function() return 14 end } end,
+    Text = function() return { GetStringHeight = function() return 14 end } end,
     Button = function(_, _, label, _, _, _, click)
         actions[label] = click
         return { GetHeight = function() return 26 end }

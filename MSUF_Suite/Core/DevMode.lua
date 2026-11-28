@@ -172,11 +172,84 @@ function Dev.GetTaintReport()
     if host and host.TaintReport then return host.TaintReport() end
 end
 
+------------------------------------------------------------------ stutter monitor
+-- MSUF's stutter monitor times these Suite slots only while it runs and puts
+-- them back when it stops. Both are looked up where they are called:
+-- RouteEvent and DirectEvent (MSUF_Suite_Modules/Runtime.lua) read
+-- ctx.callbacks[event] per event, and a context timer (Timers.lua) runs
+-- handle.fn when it fires; its C_Timer ticks keep their own tick closure.
+local STUTTER_MODULES = { bags = "Bags", cooldownManager = "Cooldown Manager" }
+local stutterProbes
+
+local function CollectStutterProbes(add)
+    -- MSUF_Suite/Core/Suite.lua made this table before any monitor can run.
+    local modules = Suite.Suite.instances
+    for id, name in pairs(STUTTER_MODULES) do
+        local instance = modules[id]
+        local context = type(instance) == "table" and instance.context
+        if type(context) == "table" then
+            local callbacks, timers = context.callbacks, context.timers
+            if type(callbacks) == "table" then
+                for event in pairs(callbacks) do add(callbacks, event, name .. ": " .. event) end
+            end
+            if type(timers) == "table" then
+                for _, handle in pairs(timers) do add(handle, "fn", name .. ": deferred work") end
+            end
+        end
+    end
+end
+
+-- MSUFSuite.API.GetStutterProbes: made on the monitor's first start.
+function Dev.StutterProbes()
+    stutterProbes = stutterProbes or { version = 1, Collect = CollectStutterProbes,
+        addons = { "MSUF_Suite", "MSUF_Suite_Modules", "MSUF_Suite_Bags", "MSUF_Suite_CooldownManager" } }
+    return stutterProbes
+end
+
+function Dev.GetStutterMonitor(load)
+    local host = Suite.HostBridge
+    if host and host.StutterMonitor then return host.StutterMonitor(load) end
+end
+
+local function StutterUnavailable()
+    return false, Suite.InCombat() and "combat" or "unsupported"
+end
+
+function Dev.SetStutter(enabled)
+    local monitor = Dev.GetStutterMonitor(enabled == true)
+    if not monitor then return StutterUnavailable() end
+    if enabled then return monitor.Start() end
+    monitor.Stop()
+    return true
+end
+
+-- Reports the monitor's state after the change, read at that moment, so a
+-- control that still showed a run the monitor ended by itself is corrected.
+function Dev.ToggleStutter(enable)
+    local ok, reason = Dev.SetStutter(enable)
+    Dev.Report(ok, reason)
+    if not ok then return end
+    local monitor = Dev.GetStutterMonitor()
+    if monitor and monitor.IsRunning() then
+        Suite.Print(Suite.Text("Stutter monitor on. Use /msufdev stutter to stop it and /msufdev stutter report to see the report."))
+    else
+        Suite.Print(Suite.Text("Stutter monitor off."))
+    end
+end
+
+function Dev.ShowStutterReport()
+    local monitor = Dev.GetStutterMonitor(true)
+    if monitor then return monitor.ShowReport() end
+    Dev.Report(StutterUnavailable())
+end
+
 function Dev.SetAll(enabled)
     if not enabled then
         Animation.Stop()
         local report = Dev.GetTaintReport()
         if report then report.Stop() end
+        local monitor = Dev.GetStutterMonitor()
+        if monitor then monitor.Stop() end
     end
     local value = enabled and "1" or "0"
     local any, failure, failedKey = false
@@ -258,10 +331,21 @@ function Dev.Report(ok, reason, key)
     end
 end
 
+local function StutterCommand(value)
+    if value == "report" then return Dev.ShowStutterReport() end
+    local monitor = Dev.GetStutterMonitor()
+    local running = monitor ~= nil and monitor.IsRunning()
+    local enable = value == "on" or (value == "" and not running)
+    if not enable and value ~= "off" and value ~= "" then return false end
+    Dev.ToggleStutter(enable)
+    return true
+end
+
 local function Command(message)
     if Suite.IsSecret(message) or type(message) ~= "string" then return end
     local command, value = message:lower():match("^%s*(%S*)%s*(%S*)%s*$")
     if command == "" and Suite.Menu.Open("suite_devMode") then return end
+    if command == "stutter" and StutterCommand(value) ~= false then return end
     if command == "quest" then
         if Suite.Client.isForever then Suite.DevQuestTurnIn.Command(value)
         else Dev.Report(false, "unsupported") end
@@ -291,6 +375,7 @@ local function Command(message)
     end
     Suite.Print(Suite.Text("Use /msufdev to open Dev Mode, /msufdev on or off, or /msufdev taint 0, 1 or 2."))
     Suite.Print("/msufdev log (" .. Suite.Text("Taint logging") .. ")")
+    Suite.Print("/msufdev stutter on | off | report (" .. Suite.Text("Stutter monitor") .. ")")
     if Suite.Client.isForever then Suite.Print("/msufdev quest on | off | capture | report | latest") end
 end
 

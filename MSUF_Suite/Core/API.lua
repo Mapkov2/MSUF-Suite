@@ -30,6 +30,8 @@ local _, Suite = ...
 --   IsSkinAddOnEnabled() -> bool
 --   HasNameplateKickReady() -> bool          the nameplates draw MSUF's interrupt
 --                                             indicator (added 2026-10-07, version 1)
+--   GetStutterProbes() -> table              Suite slots for MSUF's stutter monitor,
+--                                             used only while it runs (added 2026-11-28, version 1)
 local API = { version = 1 }
 Suite.API = API
 
@@ -132,5 +134,6 @@ end
 -- MSUF_Suite_Nameplates draws MSUF's interrupt-ready indicator (MSUF.KickReady)
 -- while MSUF's "Show on enemy nameplates" switch is on.
 function API.HasNameplateKickReady() return Suite.SuiteCatalog.nameplates ~= nil end
+function API.GetStutterProbes() return Suite.DevMode.StutterProbes() end
 
 return API

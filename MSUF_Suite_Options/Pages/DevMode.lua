@@ -82,6 +82,35 @@ local function BuildRestrictions(ctx, builder)
     P.FinishBody(builder, body, y - stop:GetHeight() - 12)
 end
 
+local STUTTER_SECTION = PAGE .. "_stutter"
+
+-- One stateless action: it reads the monitor at the click, so a run that
+-- ended by itself never leaves a control showing a stale state.
+local function ToggleStutter()
+    local monitor = Dev.GetStutterMonitor()
+    Dev.ToggleStutter(not (monitor and monitor.IsRunning()))
+end
+
+-- MSUF 7.0 hosts the monitor; an older host gets a note instead of controls.
+local function BuildStutter(ctx, builder)
+    local body = builder:Section(Tr("Stutter monitor"), 120)
+    local width = math.max(208, (P.HM.GetSectionWidth(body) or builder.width or 720) - 64)
+    local y = Help(body,
+        "Watches for frame spikes and times a few MSUF and Suite functions. It stops after 10 minutes or 25 spikes and uploads nothing.",
+        width)
+    if not Dev.GetStutterMonitor() then
+        local note = P.Text(body, "Update MSUF to use the stutter monitor.", 16, y, width)
+        P.FinishBody(builder, body, y - 10 - math.ceil(note:GetStringHeight()))
+        return
+    end
+    local toggle = P.Button(ctx, body, "Start or stop stutter monitor", 16, y, width, ToggleStutter, nil,
+        P.Meta(PAGE, "devMode", "stutterMonitor", "ephemeral", STUTTER_SECTION))
+    y = y - toggle:GetHeight() - 8
+    local report = P.Button(ctx, body, "Stutter Report", 16, y, width, Dev.ShowStutterReport, nil,
+        P.Meta(PAGE, "devMode", "stutterReport", "ephemeral", STUTTER_SECTION))
+    P.FinishBody(builder, body, y - report:GetHeight() - 12)
+end
+
 local barKind, oneAtATime = "all", false
 local BAR_SECTION = PAGE .. "_bars"
 
@@ -142,6 +171,7 @@ local function Build(ctx)
     local builder = P.W.PageBuilder(ctx)
     BuildLogging(ctx, builder)
     BuildRestrictions(ctx, builder)
+    BuildStutter(ctx, builder)
     BuildBarAnimation(ctx, builder)
 end
 

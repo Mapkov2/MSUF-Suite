@@ -863,13 +863,17 @@ function HostBridge.ProfileWorkbench()
     local api = CoreAPI()
     return api and api.GetProfileWorkbench and api.GetProfileWorkbench() or nil
 end
-function HostBridge.TaintReport()
+-- Optional host diagnostics (v1 tables, nil on hosts without the getter):
+-- the taint report and MSUF 7.0's stutter monitor (load loads its options addon).
+local function HostDiagnostic(name, ...)
     local api = HostTable()
-    local get = api and api.GetTaintReport
+    local get = api and api[name]
     if type(get) ~= "function" then return nil end
-    local report = get()
-    if type(report) == "table" and report.version == 1 then return report end
+    local diagnostic = get(...)
+    if type(diagnostic) == "table" and diagnostic.version == 1 then return diagnostic end
 end
+function HostBridge.TaintReport() return HostDiagnostic("GetTaintReport") end
+function HostBridge.StutterMonitor(load) return HostDiagnostic("GetStutterMonitor", load == true) end
 function HostBridge.NameplateSettingsGetter()
     local api = HostTable()
     return api and api.GetNameplateSettings
