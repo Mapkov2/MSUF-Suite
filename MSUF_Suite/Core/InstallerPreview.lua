@@ -1,4 +1,5 @@
 local _, Suite = ...
+local PixelLayoutRegion = Suite.PixelLayoutRegion or function(region) return region end
 local Preview = {}
 Suite.InstallerPreview = Preview
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -8,13 +9,13 @@ local ICONS = { "Interface\\Icons\\Spell_Holy_WordFortitude", "Interface\\Icons\
     "Interface\\Icons\\Spell_Frost_FrostNova", "Interface\\Icons\\Spell_Nature_Lightning" }
 
 local function Texture(parent, layer)
-    local texture = parent:CreateTexture(nil, layer or "ARTWORK")
+    local texture = PixelLayoutRegion(parent:CreateTexture(nil, layer or "ARTWORK"))
     texture:SetTexture(WHITE)
     return texture
 end
 
 local function Region(canvas)
-    local frame = CreateFrame("Button", nil, canvas)
+    local frame = PixelLayoutRegion(CreateFrame("Button", nil, canvas))
     frame.edge = Texture(frame, "BACKGROUND")
     frame.edge:SetAllPoints(frame)
     frame.shaped = false
@@ -131,7 +132,7 @@ function Preview.Build(window, profile, frames, navigate)
     local panel = Appearance.Panel(window, 564, 58, 340, 390)
     panel.title = Appearance.Label(panel, "GameFontNormal", 14, -12, 312, 24, "section")
     panel.title:SetText(Text("Layout preview"))
-    panel.canvas = CreateFrame("Frame", nil, panel)
+    panel.canvas = PixelLayoutRegion(CreateFrame("Frame", nil, panel))
     panel.canvas:SetPoint("TOPLEFT", panel, "TOPLEFT", 14, -44)
     panel.canvas:SetSize(312, 175.5)
     panel.canvas:SetClipsChildren(true)

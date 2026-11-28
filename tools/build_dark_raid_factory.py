@@ -31,6 +31,20 @@ def dungeon_bars():
     return {b"v": 1, b"specs": {577: {b"uti": uti}}, b"hidden": {}, b"replace": {577: {b"uti": True}}, b"shared": {}}
 
 
+def frame_text(db):
+    player = db[b"player"]
+    put(player, showPowerText=True, powerTextCenter="CURRENT", powerTextCenterFontSize=10,
+        powerOffsetX=0, powerOffsetY=0, directPowerCenterOffsetX=0, directPowerCenterOffsetY=0)
+    target = db[b"target"]
+    put(target, showPowerText=True, powerTextRight="PERCENT", powerTextRightFontSize=10,
+        directPowerRightPoint="BOTTOMRIGHT", directPowerRightRelativePoint="BOTTOMRIGHT",
+        directPowerRightOffsetX=-6, directPowerRightOffsetY=2)
+    # Leave room above the threat text's one-pixel background padding.
+    for unit in (b"target", b"focus", b"boss"):
+        put(db[unit], threatIndicatorSize=9)
+    put(db[b"focus"], directNameOffsetY=4)
+
+
 def frames():
     envelope = decode(literal(CORE / "ModernDarkFactory.lua", "Suite.ModernDarkFramesCompact"), "MSUF3:")
     put(envelope, profile="Dark Raid")
@@ -134,7 +148,7 @@ def frames():
         powerTextLeft="NONE", powerTextRight="NONE", powerFontSize=10,
         showPowerBar=True, powerBarDetached=True,
         detachedPowerBarAnchorToClassPower=True, detachedPowerBarSyncClassPower=True,
-        detachedPowerBarWidth=314, detachedPowerBarHeight=3,
+        detachedPowerBarWidth=314, detachedPowerBarHeight=11,
         detachedPowerBarOffsetX=0, detachedPowerBarOffsetY=0, detachedPowerBarTextOnBar=True)
     put(db[b"focus"], width=156, height=30, offsetX=-486, offsetY=-115,
         directNameWidth=146, nameFontSize=11, showHP=False, textRight="NONE",
@@ -143,6 +157,7 @@ def frames():
     put(db[b"boss"], width=192, height=36, point="RIGHT", relativePoint="RIGHT",
         offsetX=-470, offsetY=102, spacing=-58, bossLayoutMode="VERTICAL_DOWN",
         directNameWidth=92, nameFontSize=11, hpTextRightFontSize=10)
+    frame_text(db)
     for key, owner, edge in ((b"pet", "player", "LEFT"), (b"targettarget", "target", "RIGHT")):
         put(db[key], width=112, height=16, anchorFrameName="", anchorToUnitframe=owner,
             point="TOP" + edge, relativePoint="BOTTOM" + edge, offsetX=0, offsetY=-42,

@@ -1,4 +1,5 @@
 local _, Suite = ...
+local PixelLayoutRegion = Suite.PixelLayoutRegion or function(region) return region end
 local Shot = {}
 Suite.InstallerScreenshot = Shot
 local A, Text = Suite.InstallerAppearance, Suite.Text
@@ -20,7 +21,7 @@ local function Paint(texture, spec)
 end
 
 local function Picture(parent)
-    local texture = parent:CreateTexture(nil, "ARTWORK")
+    local texture = PixelLayoutRegion(parent:CreateTexture(nil, "ARTWORK"))
     texture:SetAllPoints(parent)
     return texture
 end
@@ -29,7 +30,7 @@ local function Enlarge(panel)
     local spec, zoom = panel.screenshotSpec, panel.screenshotZoom
     if not spec then return end
     if not zoom then
-        zoom = CreateFrame("Frame", "MSUFSuiteScreenshotFrame", UIParent)
+        zoom = PixelLayoutRegion(CreateFrame("Frame", "MSUFSuiteScreenshotFrame", UIParent))
         panel.screenshotZoom = zoom
         zoom:SetFrameStrata("DIALOG")
         zoom:SetFrameLevel(600)
@@ -38,7 +39,7 @@ local function Enlarge(panel)
         zoom.chrome = A.Panel(zoom, 0, 0, 1, 1)
         zoom.chrome:SetAllPoints(zoom)
         zoom.title = A.Label(zoom, "GameFontNormal", 16, -12, 500, 24, "section")
-        zoom.picture = CreateFrame("Frame", nil, zoom)
+        zoom.picture = PixelLayoutRegion(CreateFrame("Frame", nil, zoom))
         zoom.picture:SetPoint("TOPLEFT", zoom, "TOPLEFT", 16, -44)
         zoom.art = Picture(zoom.picture)
         zoom.close = A.Button(zoom, 16, 12, 140, Text("Close"), function() zoom:Hide() end)
@@ -66,7 +67,7 @@ function Shot.Build(panel, refresh, window)
     window:HookScript("OnHide", function()
         if panel.screenshotZoom then panel.screenshotZoom:Hide() end
     end)
-    panel.screenshot = CreateFrame("Button", nil, panel)
+    panel.screenshot = PixelLayoutRegion(CreateFrame("Button", nil, panel))
     panel.screenshot:SetPoint("TOPLEFT", panel, "TOPLEFT", 14, -44)
     panel.screenshot.art = Picture(panel.screenshot)
     panel.screenshot:SetScript("OnClick", function() Enlarge(panel) end)

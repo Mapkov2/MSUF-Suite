@@ -1,5 +1,5 @@
 local _, Suite = ...
-
+local PixelLayoutRegion = Suite.PixelLayoutRegion or function(region) return region end
 local Installer = {}
 Suite.Installer = Installer
 local DB = Suite.Database
@@ -72,8 +72,8 @@ end
 
 local function SkinPreset()
     if selected == "wayfarer" then return Suite.WayfarerSkinCompact end
-    if selected == "preMidnight" and Suite.Client.isForever then return Suite.PreMidnightForeverSkinCompact end
-    if selected == "darkRaid" or selected == "preMidnight" then return Suite.DarkRaidSkinCompact end
+    if selected == "preMidnight" then return Suite.Client.isForever and Suite.PreMidnightForeverSkinCompact or Suite.PreMidnightSkinCompact end
+    if selected == "darkRaid" then return Suite.DarkRaidSkinCompact end
     if selected == "blizzard" then return Suite.BlizzardSkinCompact end
     if selected == "modernDark" then return Suite.ModernDarkSkinCompact end
     if selected == "classic" then return Suite.RetailProfileSkinCompact end
@@ -384,7 +384,7 @@ end
 -- The steps below create the window's regions in their original order, so
 -- stacking and layout stay unchanged.
 local function CreateWindow()
-    local window = CreateFrame("Frame", "MSUFSuiteInstallFrame", _G.UIParent, "BackdropTemplate")
+    local window = PixelLayoutRegion(CreateFrame("Frame", "MSUFSuiteInstallFrame", _G.UIParent, "BackdropTemplate"))
     window:SetSize(580, 500)
     window:SetPoint("CENTER")
     window:SetFrameStrata("DIALOG")
@@ -478,7 +478,7 @@ local SCALE_PRESETS = {
 }
 
 local function BuildScaleSlider(window)
-    local slider = CreateFrame("Slider", "MSUFSuiteInstallScaleSlider", window, "OptionsSliderTemplate")
+    local slider = PixelLayoutRegion(CreateFrame("Slider", "MSUFSuiteInstallScaleSlider", window, "OptionsSliderTemplate"))
     slider:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 86, 110)
     slider:SetSize(346, 18)
     slider:SetMinMaxValues(0.3, 1.15)

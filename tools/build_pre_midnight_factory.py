@@ -1,4 +1,4 @@
-"""Build the Pre-Midnight layout on top of the authored Dark Raid profile."""
+"""Build Pre-Midnight and optionally update the shared factory Nameplates setup."""
 
 import argparse
 from copy import deepcopy
@@ -11,9 +11,13 @@ from build_modern_dark_factory import CORE, assignment, literal, put, read_host_
 NAME = "Pre-Midnight"
 FRAME_PREFIX = "MSUF3:"
 SUITE_PREFIX = "MSUFM1:MSUF3:"
+MODULE_PREFIX = "MSUFM2:MSUF3:"
+SKIN_PREFIX = "MSKIN1:"
 DARK_RAID = CORE / "DarkRaidFactory.lua"
+STANDARD_FACTORIES = ("RetailFactory", "ForeverFactory")
 HOST = CORE.parents[2] / "MidnightSimpleUnitFrames-7.0"
 GROUP_SCOPES = (b"gf_party", b"gf_raid", b"gf_mythicraid")
+AURA_PRODUCTS = (b"buff", b"debuff", b"playerDefensives", b"targetDots", b"externals")
 INDICATOR_DATA = """(function()
     local indicators = world.core.GF.SpellIndicators
     local result = {}
@@ -27,11 +31,6 @@ INDICATOR_DATA = """(function()
     end
     return result
 end)()"""
-NAMEPLATE_NAMES = {
-    b"fontOverride": True, b"fontSize": 10, b"nameFontSize": 10,
-    b"nameColorMode": b"CLASS", b"nameClassColor": True, b"npcNameRed": True,
-    b"nameNpcClassColor": False, b"nameFormat": b"FULL",
-}
 # Each pair is an aura ID and the known cast that applies it. This keeps
 # missing-aura slots for spells the current specialization can actually use.
 TARGET_DOTS = {
@@ -52,7 +51,54 @@ def update_settings(parent, key, values):
     current.update(values)
 
 
-def frames():
+def read_nameplates(source):
+    setup = decode(source.read_text(encoding="utf-8-sig").strip(), MODULE_PREFIX)
+    if (setup.get(b"addon"), setup.get(b"format"), setup.get(b"module")) != (b"MSUF_Suite", 2, b"nameplates"):
+        raise ValueError("Expected a Suite Nameplates module export")
+    settings = setup[b"settings"]
+    for key in (b"protectImport", b"nativeProfileMode"):
+        settings.pop(key, None)
+    put(settings, enemyNameColorEnabled=True, enemyNameColor="ffffff",
+        neutralNameColorEnabled=False, friendlyNameColorEnabled=False,
+        friendlyNameClassColor=2, enemyPlateNameClassColor=False,
+        enemyPlateNameTypeColor=False, neutralPlateNameTypeColor=False, friendlyNpcPlateNameTypeColor=False,
+        threatNameColor=False)
+    put(setup[b"nameplateCVars"], nameplateUseClassColorForFriendlyPlayerUnitNames="1")
+    put(setup[b"nameplateShared"][b"nameplates"], nameColorMode="CLASS", nameClassColor=True,
+        nameNpcClassColor=False, npcNameRed=True)
+    return setup
+
+
+def apply_nameplates(profile, setup):
+    profile[b"suite"][b"modules"][b"nameplates"] = deepcopy(setup[b"settings"])
+    for key in (b"nameplateCVars", b"nameplateShared"):
+        profile[key] = deepcopy(setup[key])
+
+
+def factory_nameplates(factory, update=None, check=False):
+    file = CORE / (factory + ".lua")
+    original = literal(file, "Suite." + factory + "ModuleCompact")
+    envelope = decode(original, SUITE_PREFIX)
+    profile = envelope[b"profile"]
+    if update is not None:
+        apply_nameplates(profile, update)
+        compact = encode(envelope, SUITE_PREFIX)
+        if compact != original:
+            if check:
+                raise SystemExit("Factory Nameplates differ: " + str(file))
+            file.write_bytes(file.read_bytes().replace(original.encode(), compact.encode(), 1))
+    return {b"settings": profile[b"suite"][b"modules"][b"nameplates"],
+            b"nameplateCVars": profile[b"nameplateCVars"], b"nameplateShared": profile[b"nameplateShared"]}
+
+
+def aura_borders(auras):
+    styles = auras[b"shared"].setdefault(b"appearanceIconStyles", {})
+    for product in AURA_PRODUCTS:
+        put(styles.setdefault(product, {}), styleSkin="CUSTOM", styleBorderEnabled=True,
+            styleBorderStyle="SOLID", styleBorderThickness=1, styleBorderColor=[0, 0, 0, 1])
+
+
+def frames(nameplates):
     envelope = decode(literal(DARK_RAID, "Suite.DarkRaidFramesCompact"), FRAME_PREFIX)
     put(envelope, profile=NAME)
     db = envelope[b"payload"]
@@ -81,8 +127,7 @@ def frames():
     })
     update_settings(general, b"classPowerBgColorOverrides", {b"COMBO_POINTS": [0.12, 0.12, 0.12]})
     update_settings(general, b"powerColorOverrides", {b"ENERGY": [0.76, 0.72, 0.31]})
-    update_settings(db, b"nameplates", NAMEPLATE_NAMES)
-    db[b"nameplates"].pop(b"fontKey", None)
+    update_settings(db, b"nameplates", nameplates[b"nameplateShared"][b"nameplates"])
     db[b"gf_priority"].pop(b"fontKey", None)
     for unit, x in ((b"player", 0), (b"target", -1)):
         put(db[unit], width=209, height=33, offsetX=x, offsetY=-.5,
@@ -91,7 +136,7 @@ def frames():
             showLevelIndicator=False)
     put(db[b"player"], detachedPowerBarWidth=290, detachedPowerBarHeight=13,
         detachedPowerBarSyncClassPower=False, detachedPowerBarAnchorToClassPower=True,
-        detachedPowerBarOffsetY=-1, powerFontSize=12, powerOffsetX=0, powerOffsetY=0,
+        detachedPowerBarOffsetY=-1, powerFontSize=12, powerTextCenterFontSize=15, powerOffsetX=0, powerOffsetY=0,
         powerTextCenterOffsetX=0, powerTextCenterOffsetY=0,
         directPowerCenterPoint="CENTER", directPowerCenterRelativePoint="CENTER",
         directPowerCenterOffsetX=0, directPowerCenterOffsetY=0, hpBgAlpha=.83)
@@ -100,10 +145,15 @@ def frames():
         nameTextAnchor="TOPLEFT", nameOffsetX=4,
         directNameOffsetX=4, directNameOffsetY=-2, directNameWidth=200, directHealthRightPoint="BOTTOMLEFT",
         directHealthRightRelativePoint="BOTTOMLEFT", directHealthRightOffsetX=4,
-        directHealthRightOffsetY=3, nameColorMode="CLASS", nameClassColor=True, npcNameRed=True)
+        directHealthRightOffsetY=3, nameColorMode="CLASS", nameClassColor=True, npcNameRed=True, showPowerText=False)
+    for key in (b"powerTextRightFontSize", b"directPowerRightPoint", b"directPowerRightRelativePoint",
+                b"directPowerRightOffsetX", b"directPowerRightOffsetY"):
+        db[b"target"].pop(key, None)
+    for unit in (b"target", b"focus", b"boss"):
+        db[unit].pop(b"threatIndicatorSize", None)
     put(db[b"focus"], width=156, height=28, anchorFrameName="", anchorToUnitframe="player",
         point="TOPLEFT", relativePoint="TOPLEFT", offsetX=-193.5, offsetY=138.5,
-        directNameWidth=146, nameFontSize=12,
+        directNameWidth=146, nameFontSize=12, directNameOffsetY=0,
         showHP=True, textRight="PERCENT", nameColorMode="CLASS", nameClassColor=True, npcNameRed=True)
     put(db[b"boss"], anchorFrameName="", anchorToUnitframe="target", offsetX=118.5, offsetY=271)
     put(db[b"arena"], anchorFrameName="", anchorToUnitframe="target", offsetX=343, offsetY=-75)
@@ -119,6 +169,7 @@ def frames():
         size=18, max=2, perRow=2)
     defense = db[b"auras3"][b"customContainers"][b"perUnit"][b"player"][b"items"][4]
     put(db[b"auras3"][b"shared"], animateNewIcons=True)
+    aura_borders(db[b"auras3"])
     put(defense, enabled=True, playerDefensives=True, sourceUnit="player", portraitIcon=False,
         autoBlacklistPlayerBuffs=True)
     # The first icon touches the Player Frame; active icons fill to its left.
@@ -331,37 +382,30 @@ def panels(entries):
     put(entries[b"playerAuras"], enabled=True, iconWidth=24, iconHeight=24, perRow=12,
         spacing=1, rowSpacing=1, x=15, y=0, debuffX=-15, debuffOffset=138,
         debuffIconWidth=28, debuffIconHeight=28, timerAnchor=2, fontSize=10,
-        buffSkin="CUSTOM", debuffSkin="CUSTOM", borderSize=1, borderColor="242424")
-    put(entries[b"objectives"], enabled=True, x=-2, y=-211, width=220,
-        titleSize=12, sectionSize=11, entrySize=11, objectiveSize=11)
+        buffSkin="CUSTOM", debuffSkin="CUSTOM", borderSize=1, borderColor="000000")
 
 
-def nameplates(config):
-    # Only the cosmetic options of the native Blizzard skin belong here.
-    put(config, enabled=True, look=3, nativeStyle=2, nativeSize=3, targetScaleEnabled=False,
-        nativeHealthFillTexture="Solid", nativeHealthBackgroundTexture="Solid",
-        nativeCastFillTexture="Solid", nativeCastBackgroundTexture="Solid",
-        nativeCastFillColor="a62e33", nativeCastLockedColor="676767",
-        enemyTextMode=4, enemyTextEnabled=True,
-        enemyNameSize=10, enemyHealthTextSize=10, enemyCastSize=10,
-        enemyBorderSize=1, enemyBorderColor="262626", enemyTargetMarker=False,
-        highlightTarget=True, highlightFocus=False, highlightBorderSize=1,
-        selectionBorder=2, selectionTargetColor="ffffff",
-        enemyRoleColors=True, enemyColorsInDungeons=True, enemyColorsOutside=True,
-        enemyMeleeEnabled=True, enemyMeleeColor="4e498d", enemyCasterEnabled=True,
-        enemyCasterColor="466782", enemyMinibossEnabled=True, enemyMinibossColor="6050ab",
-        enemyBossEnabled=True, enemyBossColor="8a536b", enemyTrivialEnabled=True,
-        enemyTrivialColor="7d5a58", enemyNeutralEnabled=True, enemyNeutralColor="8b8056",
-        classColors=2, friendlyNameClassColor=2, enemyNameColorEnabled=False,
-        neutralNameColorEnabled=False, friendlyNameColorEnabled=False,
-        enemyCastHeight=16, enemyCastIconSize=16, enemyCastSpellIcon=True,
-        enemyCastSpellTarget=True, auraScaleMode=2, auraScalePercent=80)
+def objective_tracker(entries):
+    minimap = entries[b"minimap"]
+    gap = 18
+    put(entries[b"objectives"], enabled=True, pauseInRaidCombat=False, dockBelowMinimap=True, minimapDockGap=gap,
+        x=minimap[b"x"], y=minimap[b"y"] - minimap[b"size"] - gap,
+        width=260, height=330, scale=100, showHeader=False, compactQuestRows=True,
+        font="", titleSize=14, sectionSize=12, entrySize=12, objectiveSize=11,
+        fontRendering=1, fontOutline=2, fontShadow=True, fontShadowOpacity=70, fontShadowDistance=1,
+        groupUnderlines=True, groupQuestsByHeader=True, groupQuestsByZone=False,
+        questCurrentZoneFirst=True, questZoneSort=2,
+        groupReadyQuests=True, questProgressColumn=False, focusedTitleColor=True,
+        questIconStyle=3, showQuestItems=True, showTimers=True, hideCompletedObjectives=False,
+        colorStyle=2, backgroundOpacity=68, backgroundColor="101010",
+        titleColor="f1f1ed", questsColor="e3e1da", dividerColor="666762",
+        textColor="e4c87a", focusedColor="ffda70", campaignColor="e9bc62",
+        mutedColor="d8d9d5", completeColor="83c592", completeGroupColor="9cdaab")
 
 
-def modules():
+def modules(nameplates):
     envelope = decode(literal(DARK_RAID, "Suite.DarkRaidModuleCompact"), SUITE_PREFIX)
     profile = envelope[b"profile"]
-    profile[b"nameplateShared"] = {b"version": 1, b"nameplates": NAMEPLATE_NAMES}
     suite = profile[b"suite"]
     entries = suite[b"modules"]
     cooldowns(entries[b"cooldownManager"])
@@ -370,7 +414,8 @@ def modules():
     suite[b"moduleLooks"][b"actionbars"] = suite[b"globalLook"]
     meters(entries[b"damageMeter"])
     panels(entries)
-    nameplates(entries[b"nameplates"])
+    objective_tracker(entries)
+    menu_data_text(entries)
     for config in entries.values():
         for key, value in config.items():
             if isinstance(value, bytes) and (key == b"font" or key.endswith(b"Font") or key.startswith(b"bubbleFont")):
@@ -379,24 +424,65 @@ def modules():
         put(entries[b"actionbars"], **{f"{role}FontOverride": False})
     for role in ("names", "values", "header", "details", "timer"):
         put(entries[b"damageMeter"], **{f"{role}FontCustom": False})
+    apply_nameplates(profile, nameplates)
     return encode(envelope, SUITE_PREFIX)
 
 
-def forever_profiles(source):
+def use_native_system_chat_color(profile):
+    profile[b"payload"][b"theme"][b"nativeSystemChatColor"] = True
+    return encode(profile, SKIN_PREFIX)
+
+
+def menu_data_text(entries):
+    meter, tracker = entries[b"damageMeter"], entries[b"actionTracker"]
+    meter_top = max(meter[f"w{window}Y".encode()] + meter[f"w{window}Height".encode()]
+                    for window in (1, 3))
+    data = entries[b"dataTexts"]
+    # The authored DataTexts bar 1 is disabled. Reuse it for the localized
+    # Menu button and leave enough room above the horizontal Action Tracker.
+    put(data, bar1Name="Micro menu", bar1Enabled=True, bar1Point=9,
+        bar1X=meter[b"w3X"], bar1Y=meter_top + tracker[b"rowHeight"] + 4,
+        bar1Width=180, bar1Height=22, bar1FullScreen=False, bar1Dock=1,
+        bar1MinimapDock=False, bar1Vertical=False, bar1Layout=1, bar1Visibility=1,
+        bar1Slot1=24, bar1Slot1MenuLabel="",  # DataTextSourceIndex.microMenu
+        bar1StyleOverride=True, bar1Look=5, bar1CustomColors=True,
+        bar1BackgroundEnabled=True, bar1BackgroundColor="101010", bar1BackgroundOpacity=92,
+        bar1BackgroundGradient=False, bar1BackgroundTexture="",
+        bar1BorderEnabled=True, bar1BorderSize=1, bar1BorderColor="000000",
+        bar1AccentEnabled=False, bar1SeparatorEnabled=False, bar1BagBadge=False,
+        bar1TextAlign=2, bar1Font="", bar1FontSize=11, bar1ValueColor="f1f1ed")
+
+
+def forever_profiles(source, nameplates):
     frames, modules, skin = source.read_text(encoding="utf-8-sig").strip().splitlines()
     if not frames.startswith("MSUFS3:MSUF3:"):
         raise ValueError("Expected a complete Pre-Midnight export")
     profile = decode(modules, SUITE_PREFIX)
     if profile[b"addon"] != b"MSUF_Suite" or profile[b"client"] != b"forever":
         raise ValueError("Expected a Suite profile exported on Forever")
-    steady_cooldown_icons(profile[b"profile"][b"suite"][b"modules"])
-    skin_profile = decode(skin, "MSKIN1:")
-    forever_skin = decode(literal(CORE / "ForeverFactory.lua", "Suite.ForeverFactorySkinCompact"), "MSKIN1:")
+    frame_profile = decode(frames.removeprefix("MSUFS3:"), FRAME_PREFIX)
+    # The authored Forever string carries both a compatibility snapshot and
+    # the MSUF 7 payload, which the normal importer prefers.
+    aura_borders(frame_profile[b"payload"][b"auras2"])
+    aura_borders(frame_profile[b"msuf6"][b"payload"][b"auras3"])
+    for frames_data in (frame_profile[b"payload"], frame_profile[b"msuf6"][b"payload"]):
+        update_settings(frames_data, b"nameplates", nameplates[b"nameplateShared"][b"nameplates"])
+    entries = profile[b"profile"][b"suite"][b"modules"]
+    steady_cooldown_icons(entries)
+    apply_nameplates(profile[b"profile"], nameplates)
+    put(entries[b"playerAuras"], buffSkin="CUSTOM", debuffSkin="CUSTOM", borderSize=1, borderColor="000000")
+    objective_tracker(entries)
+    menu_data_text(entries)
+    skin_profile = decode(skin, SKIN_PREFIX)
+    forever_skin = decode(literal(CORE / "ForeverFactory.lua", "Suite.ForeverFactorySkinCompact"), SKIN_PREFIX)
     menu = forever_skin[b"payload"][b"icons"][b"microMenu"]
-    # Clear the meter and its Action Tracker, keeping the horizontal Forever bar.
-    put(menu, visibility="always", layoutX=-2, layoutY=206)
+    # Leave the dark symbol style available when the player enables the bar again.
+    put(menu, visibility="never", layoutX=-2, layoutY=206,
+        preset="custom", barMaterial="theme", iconStyle="line", tint="monochrome",
+        buttonSize=24, iconSize=18, scale=.85, padding=3, radius=4)
     skin_profile[b"payload"][b"icons"][b"microMenu"] = menu
-    return frames.removeprefix("MSUFS3:"), encode(profile, SUITE_PREFIX), encode(skin_profile, "MSKIN1:")
+    return (encode(frame_profile, FRAME_PREFIX), encode(profile, SUITE_PREFIX),
+            use_native_system_chat_color(skin_profile))
 
 
 def main():
@@ -404,9 +490,19 @@ def main():
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--export-dir", type=Path)
     parser.add_argument("--forever-source", type=Path, help="Build the Forever layout from an authored MSUFS3 bundle")
+    parser.add_argument("--nameplate-source", type=Path, help="Update the shared factory Nameplates setup from an MSUFM2 export")
     args = parser.parse_args()
+    if args.nameplate_source:
+        setup = read_nameplates(args.nameplate_source)
+        for factory in STANDARD_FACTORIES:
+            factory_nameplates(factory, setup, args.check)
+        if args.export_dir:
+            args.export_dir.mkdir(parents=True, exist_ok=True)
+            (args.export_dir / "Nameplates-Standard.txt").write_text(
+                encode(setup, MODULE_PREFIX) + "\n", encoding="ascii")
+    nameplates = factory_nameplates(STANDARD_FACTORIES[1 if args.forever_source else 0])
     if args.forever_source:
-        frames_text, modules_text, skin_text = forever_profiles(args.forever_source)
+        frames_text, modules_text, skin_text = forever_profiles(args.forever_source, nameplates)
         write(CORE / "PreMidnightForeverFactory.lua", "local _, Suite = ...\n"
               "-- Pre-Midnight layout authored on WoW Forever.\n"
               "if not Suite.Client.isForever then return end\n"
@@ -418,14 +514,15 @@ def main():
             (args.export_dir / "Pre-Midnight-Forever.txt").write_text(
                 "MSUFS3:" + "\n".join((frames_text, modules_text, skin_text)) + "\n", encoding="ascii")
         return
-    frame_profile, suite_profile = frames(), modules()
+    frame_profile, suite_profile = frames(nameplates), modules(nameplates)
+    skin = use_native_system_chat_color(decode(literal(DARK_RAID, "Suite.DarkRaidSkinCompact"), SKIN_PREFIX))
     write(CORE / "PreMidnightFactory.lua", "local _, Suite = ...\n"
           "-- Optional Pre-Midnight layout for the full Suite installer.\n"
           + assignment("Suite.PreMidnightFramesCompact", frame_profile)
-          + assignment("Suite.PreMidnightModuleCompact", suite_profile), args.check)
+          + assignment("Suite.PreMidnightModuleCompact", suite_profile)
+          + assignment("Suite.PreMidnightSkinCompact", skin), args.check)
     if args.export_dir:
         args.export_dir.mkdir(parents=True, exist_ok=True)
-        skin = literal(DARK_RAID, "Suite.DarkRaidSkinCompact")
         bundle = "MSUFS3:" + "\n".join((frame_profile, suite_profile, skin))
         (args.export_dir / "Pre-Midnight-Komplett.txt").write_text(bundle + "\n", encoding="utf-8")
         for label, profile in (("Core", frame_profile), ("Suite", suite_profile), ("Skin", skin)):

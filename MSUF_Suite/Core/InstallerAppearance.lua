@@ -1,4 +1,8 @@
 local _, Suite = ...
+local PixelLayoutRegion = Suite.PixelLayoutRegion or function(region, policy, ...)
+    if type(policy) == "string" then return region[policy](region, ...) end
+    return region
+end
 
 -- Only the installer's chrome lives here. Profile samples and palette
 -- swatches remain owned by InstallerProfiles and describe the staged install.
@@ -52,7 +56,7 @@ local function PaintPanel(record)
     local edge = selected and (record.accent or Color("pillEdgeActive", "accent"))
         or Color(record.shell and "border" or "borderSoft", "border")
     if record.button or not Bridge.MenuMaterial(record.frame, record.shell and "popup" or "card") then
-        record.frame:SetBackdrop(BACKDROP)
+        PixelLayoutRegion(record.frame, "SetBackdrop", BACKDROP)
         record.frame:SetBackdropColor(unpack(fill))
         record.frame:SetBackdropBorderColor(unpack(edge))
     end
@@ -67,7 +71,7 @@ end
 function A.Panel(parent, x, y, width, height, button)
     local panel = button and Bridge.MenuButton(parent, width, height) or nil
     local nativeButton = panel ~= nil
-    panel = panel or CreateFrame(button and "Button" or "Frame", nil, parent, "BackdropTemplate")
+    panel = panel or PixelLayoutRegion(CreateFrame(button and "Button" or "Frame", nil, parent, "BackdropTemplate"))
     panel:SetSize(width, height)
     panel:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x, y)
     local record = { frame = panel, button = button, nativeButton = nativeButton }
@@ -75,7 +79,7 @@ function A.Panel(parent, x, y, width, height, button)
     if button then
         -- Ordinary skin buttons share their idle and active material. Keep
         -- the installer's staged choice visible independently of that skin.
-        local marker = panel:CreateTexture(nil, "ARTWORK")
+        local marker = PixelLayoutRegion(panel:CreateTexture(nil, "ARTWORK"))
         marker:SetPoint("TOPLEFT", panel, "TOPLEFT", 4, -4)
         marker:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 4, 4)
         marker:SetWidth(2)
@@ -115,7 +119,7 @@ local function PaintLabel(record)
 end
 
 function A.Label(parent, template, x, y, width, height, role)
-    local label = parent:CreateFontString(nil, "OVERLAY", template)
+    local label = PixelLayoutRegion(parent:CreateFontString(nil, "OVERLAY", template))
     label:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
     label:SetSize(width, height)
     label:SetJustifyH("LEFT")

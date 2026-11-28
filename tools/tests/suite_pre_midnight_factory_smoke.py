@@ -16,7 +16,22 @@ CHECK = r'''
 local root = arg[1]
 local fixtures = FIXTURES
 local bundledSkin = BUNDLED_SKIN
+local retailSkinProfile = RETAIL_SKIN_PROFILE
 local H = assert(loadfile(root .. "/tools/tests/suite_installer_harness.lua"))()
+local function CheckAuraBorders(profile, modules)
+    for _, frames in ipairs({ profile.payload, profile.msuf6 and profile.msuf6.payload }) do
+        local styles = (frames.auras3 or frames.auras2).shared.appearanceIconStyles
+        for _, kind in ipairs({ "buff", "debuff", "playerDefensives", "targetDots", "externals" }) do
+            local style = assert(styles[kind], kind .. " has no icon style")
+            local color = style.styleBorderColor
+            assert(style.styleSkin == "CUSTOM" and style.styleBorderEnabled and style.styleBorderStyle == "SOLID"
+                and style.styleBorderThickness == 1 and color[1] == 0 and color[2] == 0 and color[3] == 0 and color[4] == 1,
+                kind .. " has no thin black aura border")
+        end
+    end
+    local auras = modules.playerAuras
+    assert(auras.borderSize == 1 and auras.borderColor == "000000" and auras.buffSkin == "CUSTOM" and auras.debuffSkin == "CUSTOM")
+end
 local function CheckCooldownBorders(Suite, profile, source)
     local cdm = profile.suite.modules.cooldownManager
     for _, slot in ipairs(Suite.CDM.SLOTS) do
@@ -32,6 +47,61 @@ local function CheckCooldownTint(modules)
     end
     assert(modules.hudVisibility.cooldownManager == false, "HUD visibility still dims the Cooldown Manager")
     assert(cd.animateNewIcons and cd.ess_desat and cd.showGCD == false, "CDM animation or cooldown feedback changed")
+end
+local function CheckMenuDataText(Suite, modules, skin)
+    local data, meter, tracker = modules.dataTexts, modules.damageMeter, modules.actionTracker
+    assert(data.enabled and data.bar1Enabled and data.bar1Slot1 == Suite.DataTextSourceIndex.microMenu
+        and data.bar1Slot1MenuLabel == "", "Pre-Midnight must show the localized Micro Menu DataText")
+    assert(skin.icons.microMenu.visibility == "never", "The standalone Micro Bar duplicates the DataText")
+    for slot = 2, Suite.DataTextSlotLimit do
+        local source = data["bar1Slot" .. slot] or Suite.DataTextSourceIndex.none
+        assert(source == Suite.DataTextSourceIndex.none, "Only the menu belongs in the bar")
+    end
+    assert(data.bar1Point == 9 and data.bar1X == meter.w3X and data.bar1X == meter.w2X
+        and data.bar1Y == math.max(meter.w1Y + meter.w1Height, meter.w3Y + meter.w3Height) + tracker.rowHeight + 4
+        and data.bar1Dock == Suite.DataTextDock.FREE and not data.bar1MinimapDock,
+        "The menu should align with the right edge of the meters and clear the Action Tracker")
+    local style = Suite.DataTextEffectiveStyle(data, 1)
+    assert(data.bar1Width == 180 and data.bar1Height == 22 and not data.bar1FullScreen
+        and style.backgroundEnabled and style.backgroundColor == "101010"
+        and style.borderEnabled and style.borderColor == "000000" and style.borderSize == 1)
+end
+local function CheckObjectiveTracker(modules)
+    local tracker, map = modules.objectives, modules.minimap
+    assert(tracker.enabled and not tracker.showHeader and tracker.compactQuestRows and tracker.focusedTitleColor,
+        "Pre-Midnight must start with the quest sections instead of a separate tracker heading")
+    assert(not tracker.pauseInRaidCombat, "Pre-Midnight should keep collecting objectives during raid combat")
+    assert(tracker.dockBelowMinimap and tracker.minimapDockGap == 18 and tracker.width == 260 and tracker.height == 330
+        and tracker.x == map.x and tracker.y == map.y - map.size - tracker.minimapDockGap)
+    assert(tracker.font == "" and tracker.titleSize == 14 and tracker.entrySize == 12 and tracker.objectiveSize == 11)
+    assert(tracker.colorStyle == 2 and tracker.backgroundColor == "101010" and tracker.backgroundOpacity == 68
+        and tracker.textColor == "e4c87a" and tracker.focusedColor == "ffda70" and tracker.groupUnderlines)
+    assert(tracker.groupReadyQuests and tracker.groupQuestsByHeader and tracker.questCurrentZoneFirst
+        and tracker.questZoneSort == 2 and not tracker.groupQuestsByZone, "Pre-Midnight needs turn-ins and named zones")
+    assert(tracker.questIconStyle == 3 and tracker.showQuestItems and tracker.showTimers and not tracker.questProgressColumn)
+end
+local function CheckNameplates(profile)
+    local settings = profile.suite.modules.nameplates
+    local text = profile.nameplateShared.nameplates
+    assert(text.fontOverride and text.fontSize == 10 and text.nameFontSize == 10
+        and (text.fontKey or ""):match("Expressway Bold%.ttf$") and text.fontSlug and text.nameFormat == "ABBREV")
+    assert(text.nameColorMode == "CLASS" and text.nameClassColor and text.npcNameRed and not text.nameNpcClassColor,
+        "friendly names must use class and reaction colors")
+    assert(settings.enemyNameColorEnabled and settings.enemyNameColor == "ffffff"
+        and not settings.neutralNameColorEnabled and not settings.friendlyNameColorEnabled)
+    assert(settings.friendlyNameClassColor == 2 and settings.enemyQuestMarker and not settings.enemyRoleColors)
+    assert(profile.nameplateCVars.nameplateUseClassColorForFriendlyPlayerUnitNames == "1")
+end
+local function MockNameplateCVars()
+    local values = { nameplateUseClassColorForFriendlyPlayerUnitNames = "0" }
+    C_CVar.GetCVar = function(key) return values[key] or "0" end
+    C_CVar.SetCVar = function(key, value) values[key] = tostring(value); return true end
+end
+local function CheckStandardNameplates(Suite)
+    local profile = Suite.Database.CreateFactoryProfile()
+    CheckNameplates(profile)
+    assert(profile.nameplateSharedPending.nameplates and profile.nameplateSharedPending.general,
+        "the factory must provision Nameplates on first activation")
 end
 local function CheckSpellIcons(scope, topLimit)
     local si = scope.spellIndicators
@@ -117,6 +187,8 @@ for _, forever in ipairs({ false }) do
     end
     assert(factories >= 8, "bundled profile coverage fell")
     local prior = Suite.DB
+    MockNameplateCVars()
+    CheckStandardNameplates(Suite)
     prior.suite.modules.cooldownManager.listsData = "personal-lists"
     assert(Suite.Installer.Open())
     local window = MSUFSuiteInstallFrame
@@ -140,7 +212,8 @@ for _, forever in ipairs({ false }) do
     assert(frames.player.showLeaderIcon and frames.player.showRaidMarker
         and frames.player.showIncomingResIndicator and frames.player.showPvpIndicator)
     assert(frames.general.fontKey and frames.general.menuFontKey == "GLOBAL")
-    assert(not frames.nameplates.fontKey and not frames.gf_priority.fontKey)
+    assert((frames.nameplates.fontKey or ""):match("Expressway Bold%.ttf$")
+        and frames.nameplates.nameColorMode == "CLASS" and not frames.gf_priority.fontKey)
     assert(frames.bars.showBarBorder and frames.bars.barOutlineThickness == 1
         and not frames.bars.barOutlineClassColor and frames.bars.barOutlineTexture == "")
     assert(frames.general.barOutlineColorR == 0 and frames.general.barOutlineColorG == 0
@@ -291,13 +364,23 @@ for _, forever in ipairs({ false }) do
     H.combat = true
     assert(not Suite.Installer.Apply() and MSUF_ActiveProfile == "Default")
     H.combat = false
+    H.addons.MSUF_Suite_Skin = true
+    local skin = H.FakeSkin()
+    skin.ProfileIO.PrepareProfile = function(text)
+        assert(text == bundledSkin, "Retail installer must use its own Pre-Midnight skin")
+        return Suite.CopyValue(retailSkinProfile)
+    end
     local ok, why = Suite.Installer.Apply()
     assert(ok, tostring(why))
     assert(installedCompact == Suite.PreMidnightFramesCompact and MSUF_ActiveProfile == "Pre-Midnight")
+    assert(skin.Database.GetProfile("Pre-Midnight").theme.nativeSystemChatColor)
     assert(Suite.RootDB.installation.profile == "preMidnight")
     assert(Suite.RootDB.profiles.Default.suite.modules.cooldownManager.listsData == "personal-lists")
     local m = Suite.DB.suite.modules
     CheckCooldownTint(m)
+    CheckAuraBorders(fixtures[installedCompact], m)
+    CheckMenuDataText(Suite, m, skin.Database.GetProfile("Pre-Midnight"))
+    CheckObjectiveTracker(m)
     for id, config in pairs(m) do
         for key, value in pairs(config) do
             if key == "font" or key:match("Font$") then
@@ -305,7 +388,8 @@ for _, forever in ipairs({ false }) do
             end
         end
     end
-    assert(not preset.nameplateShared.nameplates.fontKey)
+    CheckNameplates(preset)
+    CheckNameplates(Suite.DB)
     assert(not m.targetDistance.enabled)
     assert(m.chat.tabPanel and m.chat.tabHeight == 18 and m.chat.tabPanelGap == 0 and m.chat.hideTabArt
         and not m.chat.headerToolbar and not m.chat.tabAccent and not m.chat.tabIndividualPanels
@@ -344,10 +428,8 @@ for _, forever in ipairs({ false }) do
     assert(m.nameplates.enemyTextMode == 4 and m.nameplates.nativeHealthFillTexture == "Solid")
     assert(m.nameplates.highlightTarget and not m.nameplates.highlightFocus and not m.nameplates.enemyTargetMarker
         and m.nameplates.selectionTargetColor == "ffffff")
-    assert(m.nameplates.enemyRoleColors and m.nameplates.enemyColorsInDungeons and m.nameplates.enemyColorsOutside
-        and m.nameplates.enemyMeleeEnabled and m.nameplates.enemyCasterEnabled)
-    assert(preset.nameplateShared.nameplates.nameClassColor and preset.nameplateShared.nameplates.npcNameRed
-        and not m.nameplates.enemyNameColorEnabled and not m.nameplates.friendlyNameColorEnabled)
+    assert(m.nameplates.barGeometry == 2 and m.nameplates.enemyCastHeight == 16
+        and m.nameplates.enemyCastIconSize == 16 and m.nameplates.enemyHealthWidthDelta == 0)
     assert(m.playerAuras.x == 15 and m.playerAuras.debuffX == -15 and m.playerAuras.perRow == 12
         and m.playerAuras.timerAnchor == 2 and m.playerAuras.buffSkin == "CUSTOM")
     assert(m.actionbars.bar4Visibility == 1 and m.actionbars.bar4Size == 22
@@ -363,13 +445,6 @@ for _, forever in ipairs({ false }) do
         and map.infoClockX + map.infoClockWidth < map.size + map.infoFPSX - map.infoFPSWidth
         and map.infoFPSX < map.infoLatencyX - map.infoLatencyWidth)
 
-    H.addons.MSUF_Suite_Skin = true
-    local skin = H.FakeSkin()
-    local prepare = skin.ProfileIO.PrepareProfile
-    skin.ProfileIO.PrepareProfile = function(text)
-        assert(text == bundledSkin, "incorrect skin in the combined import")
-        return prepare(text)
-    end
     assert(Suite.Skin.EnsureEngine())
     local bundle = "MSUFS3:" .. Suite.PreMidnightFramesCompact .. "\n"
         .. Suite.PreMidnightModuleCompact .. "\n" .. bundledSkin
@@ -384,6 +459,13 @@ for _, forever in ipairs({ false }) do
     assert(activeCDM[border] == true, "an explicit border choice must survive normalization")
     assert(Suite.Database.StageFactoryReset())
     CheckCooldownBorders(Suite, Suite.DB, "Factory reset")
+    CheckNameplates(Suite.DB)
+    local applied
+    Suite.HostBridge.HasNameplateSettings = function() return true end
+    Suite.HostBridge.HasNameplateFontSettings = function() return true end
+    Suite.HostBridge.ApplyNameplateSettings = function(shared) applied = shared.nameplates; return true, {} end
+    assert(Suite.ProfileIO.ActivateNameplatePending(Suite.DB) and applied and applied.nameColorMode == "CLASS"
+        and not Suite.DB.nameplateSharedPending, "Factory reset must apply the typography on first activation")
 end
 
 do
@@ -391,9 +473,7 @@ do
     local Suite = H.Setup({ root = root, forever = true, uiWidth = 1920, uiHeight = 1080,
         addons = { MSUF_Suite_Skin = true }, frameFactory = function() return {} end })
     assert(loadfile(root .. "/MSUF_Suite/Core/API.lua"))("MSUF_Suite", Suite)
-    local cvars = {}
-    C_CVar.GetCVar = function(key) return cvars[key] or "0" end
-    C_CVar.SetCVar = function(key, value) cvars[key] = tostring(value) return true end
+    MockNameplateCVars()
     local skin = H.FakeSkin()
     skin.ProfileIO.PrepareProfile = function(text)
         assert(text == Suite.PreMidnightForeverSkinCompact, "Forever installer must use its own Skin profile")
@@ -403,6 +483,7 @@ do
         local fixture = assert(fixtures[text], "unexpected Forever compact factory")
         return Suite.CopyValue(fixture)
     end
+    CheckStandardNameplates(Suite)
     local Import, installed
     Import = MSUF_Profiles_ImportIntoNewProfile
     MSUF_Profiles_ImportIntoNewProfile = function(name, compact, ...)
@@ -423,15 +504,18 @@ do
     assert(ok, tostring(why))
     assert(installed == Suite.PreMidnightForeverFramesCompact and MSUF_ActiveProfile == "Pre-Midnight")
     local modules = Suite.DB.suite.modules
+    CheckNameplates(Suite.DB)
     CheckCooldownTint(modules)
+    CheckAuraBorders(fixtures[installed], modules)
+    assert(modules.nameplates.enabled and modules.nameplates.enemy and modules.nameplates.enemyQuestMarker,
+        "Forever Pre-Midnight must enable the enemy quest marker on install")
     local config = modules.hudVisibility
     assert(config.enabled and config.actionBars and config.dataTexts and not config.cooldownManager,
         "Forever should dim its other HUD elements without dimming the Cooldown Manager")
-    local micro = skin.Database.GetProfile("Pre-Midnight").icons.microMenu
-    assert(micro.visibility == "always" and micro.layoutMode == "owned" and micro.preset == "forever"
-        and micro.barMaterial == "forever" and micro.layoutPoint == "BOTTOMRIGHT" and micro.layoutX == -2)
-    local meter, tracker = modules.damageMeter, modules.actionTracker
-    assert(micro.layoutY > meter.w1Y + meter.w1Height + tracker.rowHeight, "Micro Bar overlaps the meter/Action Tracker")
+    local appliedSkin = skin.Database.GetProfile("Pre-Midnight")
+    assert(appliedSkin.theme.nativeSystemChatColor)
+    CheckMenuDataText(Suite, modules, appliedSkin)
+    CheckObjectiveTracker(modules)
 
     local hud, timer, events = nil, nil, {}
     local runtime = { Public = Suite.Public, Install = function(_, module) hud = module end }
@@ -459,7 +543,8 @@ do
     events.PLAYER_TARGET_CHANGED(hud, "PLAYER_TARGET_CHANGED")
     assert(Suite.HUDVisibility.Factor("cooldownManager", false) == 1)
     local bundle = "MSUFS3:" .. installed .. "\n" .. Suite.PreMidnightForeverModuleCompact .. "\n" .. Suite.PreMidnightForeverSkinCompact
-    assert(Suite.SuiteProfiles.WorkbenchPrepareBundle(bundle), "the Forever export must go through normal bundle import")
+    local staged = assert(Suite.SuiteProfiles.WorkbenchPrepareBundle(bundle), "the Forever export must go through normal bundle import")
+    assert(staged.modules.nameplates.enemyQuestMarker, "Forever bundle import must keep the enemy quest marker enabled")
 end
 '''
 
@@ -484,11 +569,16 @@ def main():
                     / "MSUF_Defaults_FactoryData.lua")
     default = literal(host_factory, "MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT")
     fixtures[default] = decode(default, "MSUF3:")
-    bundled_skin = literal(root / "MSUF_Suite/Core/DarkRaidFactory.lua", "Suite.DarkRaidSkinCompact")
-    assert decode(bundled_skin, "MSKIN1:")[b"payload"][b"enabled"]
+    bundled_skin = literal(root / "MSUF_Suite/Core/PreMidnightFactory.lua", "Suite.PreMidnightSkinCompact")
+    profile = decode(bundled_skin, "MSKIN1:")[b"payload"]
+    original = decode(literal(root / "MSUF_Suite/Core/DarkRaidFactory.lua", "Suite.DarkRaidSkinCompact"), "MSKIN1:")[b"payload"]
+    assert profile[b"theme"][b"nativeSystemChatColor"] is True
+    original[b"theme"][b"nativeSystemChatColor"] = True
+    assert profile == original
     forever_skin = literal(root / "MSUF_Suite/Core/PreMidnightForeverFactory.lua", "Suite.PreMidnightForeverSkinCompact")
     forever_skin_profile = decode(forever_skin, "MSKIN1:")[b"payload"]
     source = (CHECK.replace("FIXTURES", lua_literal(fixtures), 1).replace("BUNDLED_SKIN", lua_literal(bundled_skin), 1)
+              .replace("RETAIL_SKIN_PROFILE", lua_literal(profile), 1)
               .replace("FOREVER_SKIN_PROFILE", lua_literal(forever_skin_profile), 1))
     return subprocess.run([LUA, "-", str(root)], input=source, text=True, cwd=root).returncode
 
