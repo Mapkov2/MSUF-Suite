@@ -6,6 +6,9 @@ local GROUPS = {
         aliases = { "waypoint", "navigation", "navigator", "pinpoint", "route", "wegpunkt", "zielfuehrung" } },
     { id = "navigationHUD", title = "Map overlay & compass", switch = "enabled", sections = { "navigation_hud" },
         aliases = { "overlay map", "compass", "minimap", "map keybind", "kartenoverlay", "kompass", "übersichtskarte" } },
+    { id = "foreverFlightPoints", title = "Show all flight points (Forever)", switch = "enabled",
+        sections = { "forever_flight_points" },
+        aliases = { "flight paths", "flight masters", "undiscovered flight points", "flugpunkte", "flugmeister" } },
     { id = "foreverWorldMap", title = "World map information (Forever)", switch = "enabled",
         sections = { "forever_world_map" }, aliases = { "zone levels", "travel markers", "world map" } },
     { id = "foreverPartyMap", title = "Party members on the world map (Forever)", switch = "enabled",
@@ -205,7 +208,7 @@ return {
     { id = "travel", title = "Travel", subgroups = {
         Subgroup("travel", "Map & Travel",
             "navigationHUD navigation mapLandingShortcuts skyriding waypoints flightTimer glimmer waypointLists "
-                .. "dungeonPortals foreverWorldMap foreverPartyMap"),
+                .. "dungeonPortals foreverFlightPoints foreverWorldMap foreverPartyMap"),
     } },
     { id = "interface", title = "Interface", subgroups = {
         Subgroup("interface", "Interface", "dailyComfort soundProfiles"),

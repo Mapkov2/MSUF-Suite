@@ -110,6 +110,7 @@ hooksecurefunc = function(region, method, fn)
     region[method] = function(self, ...) old(self, ...); fn(self, ...) end
 end
 local exact, nativeFlights, filter, waypoint, tracked = {}, false, false, nil, false
+local clientFlights, nativeFlightPins = {}, {}
 C_Map = {
     GetMapInfo = function(id)
         calls = calls + 1
@@ -137,7 +138,10 @@ C_Map = {
 UiMapPoint = { CreateFromCoordinates = function(...) return { ... } end }
 C_SuperTrack = { SetSuperTrackedUserWaypoint = function(value) tracked = value end }
 C_EncounterJournal = { GetDungeonEntrancesForMap = function() calls = calls + 1; return exact end }
-C_TaxiMap = { ShouldMapShowTaxiNodes = function() calls = calls + 1; return nativeFlights end }
+C_TaxiMap = {
+    ShouldMapShowTaxiNodes = function() calls = calls + 1; return nativeFlights end,
+    GetTaxiNodesForMap = function() calls = calls + 1; return clientFlights end,
+}
 C_Texture = { GetAtlasInfo = function() return true end }
 GetCVarBool = function() return filter end
 UnitFactionGroup = function() return "Alliance" end
@@ -178,6 +182,10 @@ function WorldMapFrame:GetCanvasZoomPercent() return self.zoom or 0 end
 function WorldMapFrame:GetGlobalPinScale() return self.globalPinScale or 1 end
 function WorldMapFrame:GetPinFrameLevelsManager() return levels end
 function WorldMapFrame:GetHoveredPin() return nativeHover end
+function WorldMapFrame:EnumeratePinsByTemplate(template)
+    assert(template == "FlightPointPinTemplate", "read only the native flight pin pool")
+    return next, nativeFlightPins
+end
 function WorldMapFrame:UpdateGamepadCursor() end
 function WorldMapFrame:ClickHoveredPins() end
 function WorldMapFrame:SetGlobalPinScale(value) self.globalPinScale = value end
@@ -606,6 +614,80 @@ module.active = true
 module:Enable()
 Flush()
 Check(module.map == WorldMapFrame and #WorldMapFrame.activePins > 0, "re-enable repaints the marker layer")
+
+do
+    local flights = assert(modules.foreverFlightPoints)
+    flights.config = { enabled = true }
+    flights.context = {
+        Event = function(_, event, callback) events[event] = callback end,
+        RemoveEvent = function(_, event) events[event] = nil end,
+    }
+    local function FindFlight(id)
+        for _, p in ipairs(WorldMapFrame.activePins) do
+            if p.kind == 1 and p.record[7] == id then return p end
+        end
+    end
+    local function NativePin(id, shown)
+        return { IsShown = function() return shown end, GetSuperTrackData = function() return 1, id end }
+    end
+    local function ClientNode(id, name)
+        return { nodeID = id, name = name, position = { GetXY = function() return .2, .3 end } }
+    end
+    WorldMapFrame.id = 1425
+    module.active = false
+    module:Disable()
+    flights.active = true
+    flights:Enable()
+    local hordePin = NativePin(76, true)
+    nativeFlightPins = { [hordePin] = true, [NativePin(43, false)] = true }
+    clientFlights = { ClientNode(76, "Visible native"), ClientNode(998, "New client flight"),
+        ClientNode(998, "Duplicate client flight") }
+    Flush()
+    Check(#WorldMapFrame.activePins == 2 and FindFlight(43), "standalone switch shows unlearned Aerie Peak")
+    Check(not FindFlight(76) and nativeFlightPins[hordePin], "visible Blizzard pins keep priority without being modified")
+    Check(FindFlight(998).title == "New client flight", "client-only node is shown once with the native name")
+    Check(not module.filters:IsShown() and not events.PLAYER_LEVEL_UP and events.TAXI_NODE_STATUS_CHANGED,
+        "standalone switch only activates flight markers")
+
+    nativeFlightPins = { [secret] = true }
+    clientFlights = secret
+    combat = true
+    events.TAXI_NODE_STATUS_CHANGED(flights, "TAXI_NODE_STATUS_CHANGED")
+    Flush()
+    Check(FindFlight(76) and FindFlight(43), "private client data falls back to flight points from both factions")
+    combat = false
+    nativeFlightPins, clientFlights = {}, {}
+
+    module.active = true
+    module:Enable()
+    Flush()
+    Check(FindFlight(43) and module.filters:IsShown(), "enabling map information keeps the shared flight markers")
+    flights.active = false
+    flights:Disable()
+    Flush()
+    Check(not HasPin(1) and module.filters:IsShown(), "turning off only all-flight mode restores map information")
+
+    flights.active = true
+    flights:Enable()
+    module.active = false
+    module:Disable()
+    WorldMapFrame.id = 1415
+    WorldMapFrame:OnMapChanged()
+    clientFlights = {}
+    Flush()
+    Check(FindFlight(43) and FindFlight(76), "continent map projects the underlying zone's flight points")
+    Check(not HasPin(7) and not module.filters:IsShown(), "map information cleanup leaves independent flight points")
+    flights.active = false
+    flights:Disable()
+    Flush()
+    Check(#WorldMapFrame.activePins == 0 and not events.TAXI_NODE_STATUS_CHANGED,
+        "turning off both switches clears Suite pins and unregisters the taxi refresh")
+
+    WorldMapFrame.id = 1429
+    module.active = true
+    module:Enable()
+    Flush()
+end
 
 do
     local Strict = dofile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua")

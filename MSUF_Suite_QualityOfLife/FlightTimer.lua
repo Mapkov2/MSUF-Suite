@@ -33,10 +33,11 @@ local BAR_LOOKS = {
 local function AddRoute(self, index)
     local route = self.active and self.config.routePreview and self.routes[index]
     if route and not NS.Safety.IsForbidden(GameTooltip) then
-        local estimate = Flight.Estimate(self, route)
+        local estimate, approximate = Flight.Estimate(self, route)
         local line = route.key
         if estimate then
-            line = string.format("%s (%d:%02d)", line, math.floor(estimate / 60), math.floor(estimate % 60))
+            line = string.format("%s (%s%d:%02d)", line, approximate and "~" or "",
+                math.floor(estimate / 60), math.floor(estimate % 60))
         end
         GameTooltip:AddLine(line, 1, .85, .4, true)
         GameTooltip:Show()
@@ -149,14 +150,23 @@ end
 
 -- The Timer bar shows the time left as a clock (1:42), with the breakpoint
 -- the battle resurrection timer and the cooldown manager's countdowns use.
-local function ClockFormatter(self)
-    if self.clockFormatter then return self.clockFormatter end
+local function ClockFormatter(self, approximate)
+    local key = approximate and "approximateClockFormatter" or "clockFormatter"
+    if self[key] then return self[key] end
     local down = Enum.NumericRuleFormatRounding.Down
     local formatter = C_StringUtil.CreateNumericRuleFormatter()
-    formatter:SetBreakpoints({ { threshold = 0, format = "%d:%02d", rounding = down,
+    formatter:SetBreakpoints({ { threshold = 0, format = approximate and "~%d:%02d" or "%d:%02d", rounding = down,
         components = { { div = 60, rounding = down }, { mod = 60, rounding = down } } } })
-    self.clockFormatter = formatter
+    self[key] = formatter
     return formatter
+end
+
+local function SetCountdownFormatter(self, approximate)
+    local formatter = self.barStyle and ClockFormatter(self, approximate) or self.formatter
+    if self.countdownFormatter == formatter then return end
+    self.countdownFormatter = formatter
+    self.binding:SetFormatter(formatter)
+    return true
 end
 
 -- Texture, look, height and spark of the Timer bar. A running fill keeps
@@ -269,15 +279,6 @@ local function Layout(self)
         host.background:SetColorTexture(CARD_PANEL[1], CARD_PANEL[2], CARD_PANEL[3], CARD_PANEL[4])
         host.sheen:Hide()
         S.PlaceEdges(host.edges, host, 0)
-    end
-    -- The countdown of the chosen layout; a running one keeps its duration.
-    local formatter = bar and ClockFormatter(self) or self.formatter
-    if self.countdownFormatter ~= formatter then
-        self.countdownFormatter = formatter
-        if not self.elapsedClock then
-            self.binding:SetFormatter(formatter)
-            if self.countdownStart then self.binding:UpdateFontString() end
-        end
     end
 end
 
@@ -402,10 +403,31 @@ local function StartElapsed(self)
     self.binding:UpdateFontString()
 end
 
+local function ApproximateTimeExpired(self)
+    self:TaxiState()
+end
+
 local function StopCountdown(self)
     if not self.countdownStart then return end
-    self.countdownStart, self.countdownDuration = nil, nil
+    if self.countdownApproximate then self.context:Cancel(ApproximateTimeExpired) end
+    self.countdownStart, self.countdownDuration, self.countdownApproximate = nil, nil, nil
     self.binding:SetEnabled(false)
+end
+
+local function StartCountdown(self, finish, estimate, remaining)
+    local approximate = remaining ~= nil
+    local reformat = SetCountdownFormatter(self, approximate)
+    if self.countdownStart ~= self.departed or self.countdownDuration ~= estimate
+        or self.countdownApproximate ~= approximate then
+        StopCountdown(self)
+        self.duration:SetTimeFromEnd(finish, estimate)
+        self.binding:SetDuration(self.duration)
+        self.binding:SetEnabled(true)
+        self.countdownStart, self.countdownDuration, self.countdownApproximate = self.departed, estimate, approximate
+        if approximate then self.context:After(remaining, ApproximateTimeExpired) end
+        reformat = true
+    end
+    if reformat then self.binding:UpdateFontString() end
 end
 
 -- UNIT_FLAGS and the control events fire for much more than flights; the
@@ -426,6 +448,7 @@ local function Update(self, taxi, force)
     StopElapsed(self)
     if not visible then
         StopCountdown(self)
+        SetCountdownFormatter(self)
         PaintBar(self)
         return
     end
@@ -436,21 +459,18 @@ local function Update(self, taxi, force)
     self.host.title:SetText(title)
     self.host.route:SetText(route and #route.names > 2 and table.concat(route.names, " > ", 2, #route.names - 1)
         or S.editMode and S.Text("Select a destination at the flight master.") or "")
-    local estimate = route and Flight.Estimate(self, route)
-    if estimate and self.departed then
-        if self.countdownStart ~= self.departed or self.countdownDuration ~= estimate then
-            self.duration:SetTimeFromEnd(self.departed + estimate, estimate)
-            self.binding:SetDuration(self.duration)
-            self.binding:SetEnabled(true)
-            self.binding:UpdateFontString()
-            self.countdownStart, self.countdownDuration = self.departed, estimate
-        end
-        PaintBar(self, self.departed + estimate, estimate)
-        self.host.status:SetText(S.Text(self.earlyLanding and "Estimated time" or "Remaining time"))
+    local estimate, approximate = Flight.Estimate(self, route)
+    local finish = estimate and self.departed and self.departed + estimate
+    local remaining = approximate == true and finish and finish - GetTime() or nil
+    if finish and (not remaining or remaining > 0) then
+        StartCountdown(self, finish, estimate, remaining)
+        PaintBar(self, finish, estimate)
+        self.host.status:SetText(S.Text((self.earlyLanding or approximate) and "Estimated time" or "Remaining time"))
     else
         StopCountdown(self)
+        SetCountdownFormatter(self)
         PaintBar(self, nil, nil, S.editMode and not taxi and PREVIEW_FILL or nil)
-        local learning = route and not self.earlyLanding and not self.resumed
+        local learning = route and not estimate and not self.earlyLanding and not self.resumed
         self.host.status:SetText(S.Text(learning and "Learning flight time" or "Elapsed time"))
         if taxi and self.departed then
             StartElapsed(self)

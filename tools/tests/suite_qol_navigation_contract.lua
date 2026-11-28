@@ -158,6 +158,19 @@ else
         "the Forever party map must stay unavailable on Retail")
 end
 
+local flightFeature = assert(V.FindFeature("foreverFlightPoints"))
+local flightRow = assert(travel.rows[V.FeatureSectionId(flightFeature)])
+if F.Suite.Client.isForever then
+    assert(flightRow.row:IsShown() and not flightRow.toggle.get(), "all flight points is a standalone opt-in travel toggle")
+    flightRow.toggle.set(true)
+    assert(F.S.Config("foreverFlightPoints").enabled and not F.S.Config("foreverWorldMap").enabled,
+        "enabling all flight points must not enable world map information")
+    flightRow.toggle.set(false)
+else
+    assert(not P.Available("foreverFlightPoints") and not flightRow.row:IsShown(),
+        "all flight points is hidden on Retail")
+end
+
 local hints = assert(V.FindFeature("professionHints"))
 assert(hints.category == "questsProfessions" and hints.tab == "professions", "profession hints menu placement")
 travel:SetFilter("all")

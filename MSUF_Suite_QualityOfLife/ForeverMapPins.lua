@@ -42,7 +42,7 @@ function Pin:OnAcquired(owner, record, x, y, title, kind)
         if atlas then self.icon:SetAtlas(atlas) else self.icon:SetTexture("Interface\\Icons\\INV_Misc_Map_01") end
         self.appliedAtlas = atlas
     end
-    local size = owner.config.pinSize
+    local size = owner.config.pinSize or 20
     if self.appliedSize ~= size then
         self:SetSize(size, size)
         self.appliedSize = size

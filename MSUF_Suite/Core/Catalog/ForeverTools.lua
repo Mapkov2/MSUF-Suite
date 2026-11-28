@@ -6,6 +6,12 @@ local function Forever()
     return false, "Available only in WoW Forever"
 end
 
+B.Module("foreverFlightPoints", {
+    title = "Show all flight points (Forever)",
+    description = "Show discovered and undiscovered flight points from both factions on zone and continent maps.",
+    optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", available = Forever,
+})
+
 B.Module("foreverWorldMap", {
     title = "World map information (Forever)",
     description = "Zone levels and travel markers on the world map. Click a marker to place a map pin.",

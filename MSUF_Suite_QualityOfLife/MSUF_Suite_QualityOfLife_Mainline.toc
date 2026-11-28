@@ -151,6 +151,7 @@ BattleRes.lua
 Skyriding.lua
 ThreatMeter.lua
 ForeverFlightTimes.lua
+ForeverFlightDistances.lua
 FlightTimerData.lua
 FlightTimer.lua
 GlimmerVisuals.lua

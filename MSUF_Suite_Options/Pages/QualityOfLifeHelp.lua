@@ -9,6 +9,7 @@ local HELP = {
         .. "Left-click starts the normal countdown; right-click starts the short countdown. Click again to cancel. "
         .. "Closing the window cancels your countdown when Blizzard allows it. Start the keystone with Blizzard's Start button.",
     forever_world_map = "Show known travel stops and roads on the world map. Click a marker to place a waypoint.",
+    forever_flight_points = "Show discovered and undiscovered flight points from both factions on zone and continent maps.",
     gathering_tooltips = "Red means your skill is too low. The other colors show how far you are above the requirement.",
     profession_hints = "Hover over a profession skill bar for recipes, gathering zones, and where to learn the next rank.",
     castbar_art = "Adds a thin castbar frame and a dark spell-name panel below it. The Blizzard setup enables this artwork. "

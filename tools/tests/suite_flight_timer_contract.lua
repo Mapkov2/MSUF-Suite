@@ -614,13 +614,16 @@ end
 local manifest=assert(io.open(qol.."MSUF_Suite_QualityOfLife_Mainline.toc","rb"))
 local contents=manifest:read("*a"):gsub("\r\n","\n")
 manifest:close()
-assert(contents:find("ForeverFlightTimes.lua\nFlightTimerData.lua\nFlightTimer.lua",1,true),
+assert(contents:find("ForeverFlightTimes.lua\nForeverFlightDistances.lua\nFlightTimerData.lua\nFlightTimer.lua",1,true),
     "flight timer dependencies are missing from the load graph")
 local loadTimes=assert(loadfile(qol.."ForeverFlightTimes.lua"))
+local loadDistances=assert(loadfile(qol.."ForeverFlightDistances.lua"))
 loadTimes("test",private)
-assert(not private.ForeverFlightTimes,"Forever flight data loaded on Retail")
+loadDistances("test",private)
+assert(not private.ForeverFlightTimes and not private.LoadForeverFlightDistances,"Forever flight data loaded on Retail")
 private.NS.Client.isForever=true
 loadTimes("test",private)
+loadDistances("test",private)
 
 -- Slots are per map, and labels are localized. Only native taxi IDs match
 -- the bundled routes. Capture a modern map without legacy enumeration.
@@ -790,7 +793,7 @@ Fire("PLAYER_ENTERING_WORLD",false,true)
 assert(m.departed==2400 and m.host.bar.timer and m.host.bar.timer.finish==2660 and m.host.bar.timer.length==260
     and m.host.time.text=="233" and m.host.title.text=="Zoramgar-Außenposten",
     "reload reset the flight's native countdown or bar")
-assert(not state.flight and not m.flightTimes and Running()==0 and not m.host.OnUpdate,
+assert(not state.flight and not m.flightTimes and not m.flightDistances and Running()==0 and not m.host.OnUpdate,
     "reload kept its snapshot, loaded static data eagerly or started Lua updates")
 local reloadTimeReads=timeReads
 for _=1,1000 do Fire("UNIT_FLAGS","player") end
@@ -850,6 +853,63 @@ assert(m.departed==2858,"a later untracked flight adopted the expired reload rec
 Landed(2860)
 m.config.displayStyle=1
 m:Refresh()
+
+do
+    local previousEntries, previousCount=entries,NumTaxiNodes
+    expectedMap=101
+    NumTaxiNodes=function() return 0 end
+    local ids={45,12,5,3276,8,16,43}
+    local names={"Nethergarde Keep","Darkshire","Lakeshire","Farholde Keep","Thelsamar","Refuge Pointe","Aerie Peak"}
+    local key=table.concat(names," > ")
+    entries={}
+    for i,id in ipairs(ids) do
+        entries[i]={slotIndex=i,nodeID=id,name=names[i],state=i==1 and 0 or 1}
+    end
+    UnitFactionGroup=function() return "Alliance" end
+    m.flightTimes=nil
+    events.TAXIMAP_OPENED(m,"TAXIMAP_OPENED",Enum.UIMapSystem.Adventure)
+    GameTooltip.owner={pinTemplate="FlightMap_FlightPointPinTemplate",taxiNodeData=entries[7]}
+    GameTooltip.scripts.OnShow(GameTooltip)
+    assert(GameTooltip.line==key.." (~11:31)","the route via Farholde Keep had no first-trip estimate")
+    assert(m.flightTimes[5][3276]==131,"the latest recorded Lakeshire–Farholde time was not used")
+    assert(m.routes[4].estimate==282 and not m.routes[4].approximate,
+        "a complete chain of recorded legs was replaced by a distance estimate")
+    now=2900;hooks.TakeTaxiNode(7);taxi=true;Fire("UNIT_FLAGS","player")
+    assert(m.duration.finish==3591 and m.host.status.text=="Estimated time" and Running()==0,
+        "the first trip did not start an estimated native countdown")
+    saved=SaveForReload(2920)
+    Boot(2930,saved,"reload",true)
+    assert(m.duration.finish==3591 and m.host.status.text=="Estimated time" and Running()==0,
+        "reload lost the estimated countdown")
+    now=3200;TaxiRequestEarlyLanding()
+    assert(not m.binding.enabled and m.host.status.text=="Elapsed time",
+        "a rough leg estimate was used to guess the early landing point")
+    Landed(3300)
+    assert(not state.timings[key] and not next(deadlines),"early landing retained the ETA or taught a partial time")
+
+    m.config.displayStyle=2
+    m:Refresh()
+    events.TAXIMAP_OPENED(m,"TAXIMAP_OPENED",Enum.UIMapSystem.Adventure)
+    now=4000;hooks.TakeTaxiNode(7);taxi=true;Fire("UNIT_FLAGS","player")
+    assert(m.host.bar.timer.finish==4691 and m.binding.formatter.points[1].format=="~%d:%02d",
+        "the Timer bar did not mark its first-trip countdown as estimated")
+    clockFormat={{property=2}}
+    now=4692;FlushDeadlines()
+    assert(not m.host.bar.timer and m.duration.start==4000 and m.binding.textFormat=="{}" and Running()==0,
+        "an overrun stayed on the expired countdown or started polling")
+    clockFormat=nil
+    Landed(4720)
+    assert(state.timings[key]==720 and not next(deadlines),"the overrun prevented learning the completed route")
+    now=4800;hooks.TakeTaxiNode(7);taxi=true;Fire("UNIT_FLAGS","player")
+    assert(m.duration.finish==5520 and m.binding.formatter.points[1].format=="%d:%02d",
+        "the learned route did not replace the distance estimate")
+    Landed(5520)
+    m.config.displayStyle=1
+    m:Refresh()
+    UnitFactionGroup=function() return "Horde" end
+    m.flightTimes=nil
+    entries,NumTaxiNodes=previousEntries,previousCount
+end
 
 local Strict=dofile(root.."/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua")
 Strict.Install()

@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 local S, K, Tr = P.S, P.PreviewCanvas, P.Tr
 local EXPORTS = {
     glimmer = "DrawGlimmerPreview", xpBar = "DrawExperienceBarPreview", skyriding = "DrawSkyridingPreview",
@@ -81,7 +82,7 @@ end
 local function SampleSlider(ui, parent, key, label, maximum, step, y)
     local title = P.Text(parent, label, 16, y, ui.width)
     y = y - math.max(16, math.ceil(title:GetStringHeight() or 16)) - 6
-    local slider = CreateFrame("Slider", nil, parent)
+    local slider = PixelLayoutRegion(CreateFrame("Slider", nil, parent))
     slider:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y)
     slider:SetSize(ui.width - 60, 20)
     slider:SetOrientation("HORIZONTAL")

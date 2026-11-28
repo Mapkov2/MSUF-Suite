@@ -4,7 +4,8 @@ if not NS.Client.isForever then return end
 local Data, Pins, Labels, Locations = P.ForeverMapData, P.ForeverMapPins, P.ForeverMapLabels, P.ForeverMapLocations
 local Layer = P.ForeverMapLayer
 local M = { mapNames = {}, areaNames = {}, titles = {}, rects = {} }
-local hookedMap, refreshQueued
+local Flights = {}
+local hookedMap, refreshQueued, mapContext
 local FLIGHT, FIRST_TRANSPORT, LAST_TRANSPORT, ROAD, APPROACH, ENTRANCE = 1, 2, 4, 6, 7, 8
 local KIND_TEXT = { "Flight point", "Boat", "Zeppelin", "Skycutter", [APPROACH] = "Dungeon approach" }
 local IN_COMBAT = { inCombat = true }
@@ -66,7 +67,8 @@ local function Project(record, shownMap, mapType)
     local rect = M.rects[record[1]]
     if rect == nil then
         local left, right, top, bottom = C_Map.GetMapRectOnMap(record[1], shownMap)
-        if S.Finite(left) and S.Finite(right) and S.Finite(top) and S.Finite(bottom) then
+        if S.Finite(left) and S.Finite(right) and S.Finite(top) and S.Finite(bottom)
+            and right > left and bottom > top then
             rect = { left, right - left, top, bottom - top }
         else
             rect = false
@@ -81,10 +83,60 @@ end
 local function Wanted(record, mapType, faction)
     local kind, config = record[4], M.config
     if config.onlyOwnFaction and record[6] ~= 3 and record[6] ~= faction then return false end
-    if kind == FLIGHT then return config.flightPoints and mapType == Enum.UIMapType.Zone end
+    if kind == FLIGHT then return not Flights.active and config.flightPoints and mapType == Enum.UIMapType.Zone end
     if kind == ROAD then return config.zoneRoutes and mapType == Enum.UIMapType.Zone end
     if kind == APPROACH then return config.dungeonEntrances end
     return config.transports
+end
+
+-- The map-level taxi flag does not say which nodes Blizzard actually renders.
+local function VisibleTaxiNodes(map)
+    local seen = {}
+    for pin in map:EnumeratePinsByTemplate("FlightPointPinTemplate") do
+        if S.Public(pin) and pin:IsShown() then
+            local _, id = pin:GetSuperTrackData()
+            if S.Finite(id) then seen[id] = true end
+        end
+    end
+    return seen
+end
+
+local function AddClientFlights(owner, mapID, seen)
+    local nodes = C_TaxiMap.GetTaxiNodesForMap(mapID)
+    if not S.Public(nodes) or type(nodes) ~= "table" or not canaccesstable(nodes) then return end
+    for i = 1, #nodes do
+        local node = nodes[i]
+        if S.Public(node) and type(node) == "table" and canaccesstable(node) then
+            local id, position = node.nodeID, node.position
+            if S.Finite(id) and not seen[id] and S.Public(position) and position then
+                local x, y = position:GetXY()
+                if S.Finite(x) and S.Finite(y) and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+                    local record = { mapID, x, y, FLIGHT, 0, 3, id }
+                    local name = S.PublicText(node.name) or S.Text("Flight point")
+                    Pins.Add(owner, record, x, y, name, FLIGHT)
+                    seen[id] = true
+                end
+            end
+        end
+    end
+end
+
+local function AddAllFlights(map, mapID, mapType)
+    if mapType ~= Enum.UIMapType.Zone and mapType ~= Enum.UIMapType.Continent then return end
+    local owner = M.active and M or Flights
+    local seen = VisibleTaxiNodes(map)
+    AddClientFlights(owner, mapID, seen)
+    for i = 1, #Data.pins do
+        local record = Data.pins[i]
+        local id = record[7]
+        if record[4] == FLIGHT and not seen[id] then
+            local x, y = Project(record, mapID, mapType)
+            if x then
+                Pins.Add(owner, record, x, y, Title(record), FLIGHT)
+                seen[id] = true
+            end
+        end
+    end
 end
 
 local function NativeEntrances(mapID)
@@ -110,20 +162,7 @@ local function NativeEntrances(mapID)
     return true
 end
 
-local function RefreshVisible()
-    refreshQueued = false
-    local map = M.map
-    if not M.active or not map or not map:IsShown() then return end
-    Pins.Release()
-    local mapID = map:GetMapID()
-    local info = S.Finite(mapID) and C_Map.GetMapInfo(mapID)
-    if not S.Public(info) or type(info) ~= "table" or not canaccesstable(info) then return end
-    local mapType = info.mapType
-    if not S.Finite(mapType) then return end
-    if M.projectedMap ~= mapID then
-        M.projectedMap = mapID
-        wipe(M.rects)
-    end
+local function AddWorldMarkers(mapID, mapType)
     local factionName = S.PublicText(UnitFactionGroup("player"))
     local faction = factionName == "Alliance" and 1 or factionName == "Horde" and 2 or 3
     local entrances = NativeEntrances(mapID)
@@ -139,22 +178,42 @@ local function RefreshVisible()
             if x then Pins.Add(M, record, x, y, Title(record), record[4]) end
         end
     end
+end
+
+local function RefreshVisible()
+    refreshQueued = false
+    local map = M.map
+    if not mapContext or not map or not map:IsShown() then return end
+    Pins.Release()
+    local mapID = map:GetMapID()
+    local info = S.Finite(mapID) and C_Map.GetMapInfo(mapID)
+    if not S.Public(info) or type(info) ~= "table" or not canaccesstable(info) then return end
+    local mapType = info.mapType
+    if not S.Finite(mapType) then return end
+    if M.projectedMap ~= mapID then
+        M.projectedMap = mapID
+        wipe(M.rects)
+    end
+    if Flights.active then AddAllFlights(map, mapID, mapType) end
+    if M.active then
+        AddWorldMarkers(mapID, mapType)
+        Labels.Attach(M)
+    end
     Pins.Layout(map)
-    Labels.Attach(M)
 end
 
 -- Blizzard iterates its providers inside the protected quest-pin refresh.
 -- Paint after that pass in Suite's own callback and keep its tables untouched.
 local function QueueRefresh(map)
-    if not M.active or map ~= M.map or refreshQueued then return end
+    if not mapContext or map ~= M.map or refreshQueued then return end
     refreshQueued = true
     C_Timer.After(0, RefreshVisible)
 end
 
-local function MapEvent(self, event, name)
+local function MapEvent(_, event, name)
     if event == "CVAR_UPDATE" and (not S.Public(name)
         or name ~= "showDungeonEntrancesOnMap" and name ~= "showdungeonentrancesonmap") then return end
-    if event == "PLAYER_LEVEL_UP" then Labels.Refresh(self) else QueueRefresh(self.map) end
+    if event == "PLAYER_LEVEL_UP" then Labels.Refresh(M) else QueueRefresh(M.map) end
 end
 
 local FILTERS = {
@@ -292,40 +351,42 @@ local function ButtonCombat(_, event)
 end
 
 local function MapShown(map)
-    if not M.active or map ~= M.map then return end
-    ShowMapButtons(map)
-    M.context:Event("PLAYER_REGEN_DISABLED", ButtonCombat, IN_COMBAT)
-    M.context:Event("PLAYER_REGEN_ENABLED", ButtonCombat, IN_COMBAT)
-    M.context:Event("TAXI_NODE_STATUS_CHANGED", MapEvent, IN_COMBAT)
-    M.context:Event("PLAYER_LEVEL_UP", MapEvent, IN_COMBAT)
-    M.context:Event("CVAR_UPDATE", MapEvent, IN_COMBAT)
-    Layer.Sync(M)
+    if not mapContext or map ~= M.map then return end
+    mapContext:Event("TAXI_NODE_STATUS_CHANGED", MapEvent, IN_COMBAT)
+    if M.active then
+        ShowMapButtons(map)
+        mapContext:Event("PLAYER_REGEN_DISABLED", ButtonCombat, IN_COMBAT)
+        mapContext:Event("PLAYER_REGEN_ENABLED", ButtonCombat, IN_COMBAT)
+        mapContext:Event("PLAYER_LEVEL_UP", MapEvent, IN_COMBAT)
+        mapContext:Event("CVAR_UPDATE", MapEvent, IN_COMBAT)
+        Layer.Sync(M)
+    end
     QueueRefresh(map)
 end
 
 local function MapHidden(map)
-    if map ~= M.map then return end
-    M.context:RemoveEvent("PLAYER_REGEN_DISABLED")
-    M.context:RemoveEvent("PLAYER_REGEN_ENABLED")
+    if not mapContext or map ~= M.map then return end
+    mapContext:RemoveEvent("PLAYER_REGEN_DISABLED")
+    mapContext:RemoveEvent("PLAYER_REGEN_ENABLED")
     HideMapButtons()
-    M.context:RemoveEvent("TAXI_NODE_STATUS_CHANGED")
-    M.context:RemoveEvent("PLAYER_LEVEL_UP")
-    M.context:RemoveEvent("CVAR_UPDATE")
+    mapContext:RemoveEvent("TAXI_NODE_STATUS_CHANGED")
+    mapContext:RemoveEvent("PLAYER_LEVEL_UP")
+    mapContext:RemoveEvent("CVAR_UPDATE")
     Layer.Stop(M)
     Pins.Release()
     if M.label then M.label:Hide() end
 end
 
 local function LayoutChanged(map)
-    if M.active and map == M.map then Pins.Layout(map) end
+    if map == M.map then Pins.Layout(map) end
 end
 
 local function GamepadCursorChanged(map)
-    if M.active and map == M.map then Pins.UpdateGamepadCursor(map) end
+    if map == M.map then Pins.UpdateGamepadCursor(map) end
 end
 
 local function GamepadClicked(map)
-    if M.active and map == M.map and S.GamepadUI() then Pins.ClickHovered() end
+    if map == M.map and S.GamepadUI() then Pins.ClickHovered() end
 end
 
 local function ObserveMap(map)
@@ -346,35 +407,42 @@ local function ObserveMap(map)
     hooksecurefunc(map, "ClickHoveredPins", GamepadClicked)
 end
 
-local function Attach(self)
+local function Attach()
     -- Blizzard_WorldMap loads its native canvas before ADDON_LOADED.
-    if self.map or not NS.Client.IsAddOnLoaded("Blizzard_WorldMap") then return end
-    self.map = WorldMapFrame
-    ObserveMap(self.map)
-    self.context:RemoveEvent("ADDON_LOADED")
-    if self.map:IsShown() then MapShown(self.map) end
+    if M.map or not mapContext or not NS.Client.IsAddOnLoaded("Blizzard_WorldMap") then return end
+    M.map = WorldMapFrame
+    ObserveMap(M.map)
+    mapContext:RemoveEvent("ADDON_LOADED")
+    if M.map:IsShown() then MapShown(M.map) end
 end
 
-local function MapLoaded(self, _, addon)
-    if addon == "Blizzard_WorldMap" then Attach(self) end
+local function MapLoaded(_, _, addon)
+    if addon == "Blizzard_WorldMap" then Attach() end
 end
 
-function M:Enable()
-    Attach(self)
-    if not self.map then self.context:Event("ADDON_LOADED", MapLoaded, IN_COMBAT) end
+-- Both switches share one pin pool. Let the active module own the map events
+-- so its context can release them normally when the profile changes.
+local function SyncMap()
+    local context = M.active and M.context or Flights.active and Flights.context or nil
+    if context ~= mapContext then
+        if M.map then MapHidden(M.map) end
+        if mapContext then mapContext:RemoveEvent("ADDON_LOADED") end
+        M.map, M.labelRaw, mapContext = nil, nil, context
+    end
+    if not context then return end
+    Attach()
+    if M.map then QueueRefresh(M.map) else context:Event("ADDON_LOADED", MapLoaded, IN_COMBAT) end
 end
 
 function M:Refresh()
-    if not self.map then return Attach(self) end
+    SyncMap()
+    if not self.map then return end
     self.labelRaw = nil
     Layer.Sync(self)
-    QueueRefresh(self.map)
     if not self.config.zoneLevels and self.label then self.label:Hide() end
 end
 
-function M:Disable()
-    if self.map then MapHidden(self.map) end
-    self.map, self.labelRaw = nil, nil
-end
-
+M.Enable, M.Disable = SyncMap, SyncMap
+Flights.Enable, Flights.Refresh, Flights.Disable = SyncMap, SyncMap, SyncMap
 S.Install("foreverWorldMap", M)
+S.Install("foreverFlightPoints", Flights)

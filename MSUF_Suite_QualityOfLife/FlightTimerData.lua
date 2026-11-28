@@ -2,6 +2,8 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 local MAX_ROUTE_LEGS = 32
 local MAX_FLIGHT_AGE = 60 * 60
+-- Median of measured direct-leg speeds on Forever is about 30 yards per second.
+local TAXI_YARDS_PER_SECOND = 30
 
 local function Text(value) return S.Public(value) and type(value) == "string" and value ~= "" end
 local function PublicTable(value)
@@ -9,7 +11,7 @@ local function PublicTable(value)
 end
 
 local function ReadNodeIDs(self, system)
-    if not self.flightTimes then return end
+    if not self.flightTimes and not self.flightDistances then return end
     -- FlightMapFrame uses GetTaxiMapID. The legacy TaxiFrame has no UiMap,
     -- so query the map of the flight master the player is talking to.
     local mapID = S.Public(system) and system ~= Enum.UIMapSystem.Taxi and GetTaxiMapID()
@@ -38,23 +40,30 @@ local function ReadNodeIDs(self, system)
     end
 end
 
-local function PairTime(times, from, to)
-    local row = from and times[from]
+local function PairValue(values, from, to)
+    local row = values and from and values[from]
     return row and row[to]
 end
 
+local function LegEstimate(self, from, to)
+    local measured = PairValue(self.flightTimes, from, to)
+    if measured then return measured end
+    local yards = PairValue(self.flightDistances, from, to)
+    if yards then return math.max(1, math.floor(yards / TAXI_YARDS_PER_SECOND + .5)), true end
+end
+
 local function BuildRoute(self, index, node, segments)
-    local start, times = self.startNode, self.flightTimes
+    local start = self.startNode
     local names = { start and start.name or S.Text("Unknown") }
     local legs = {}
     local previous = start and start.id
-    local total = times and previous and 0
+    local total, approximate = previous and 0, false
     for part = 1, segments do
         -- Both native taxi maps use exact segment slots; positions can overlap.
         local slot = TaxiGetNodeSlot(index, part, false)
         local stop = S.Finite(slot) and self.nodes[slot]
         local nextID = stop and stop.id
-        local seconds = times and PairTime(times, previous, nextID)
+        local seconds, estimated = LegEstimate(self, previous, nextID)
         if stop and stop.name ~= names[#names] then
             names[#names + 1] = stop.name
             local isDestination, isLastLeg = stop == node, part == segments
@@ -64,16 +73,18 @@ local function BuildRoute(self, index, node, segments)
             end
         end
         total = total and seconds and total + seconds
+        approximate = approximate or estimated == true
         previous = nextID
     end
     if node.name ~= names[#names] then names[#names + 1] = node.name end
-    -- Prefer the selected legs when all are known. The endpoint measurement
-    -- can still give an estimate when the table is missing an intermediate leg.
-    local estimate = total and total > 0 and previous == node.id and total
-        or times and start and PairTime(times, start.id, node.id)
+    local complete = total and total > 0 and previous == node.id
+    local endpointTime = start and PairValue(self.flightTimes, start.id, node.id)
+    -- Retain measured timings before using a distance estimate for missing legs.
+    local estimate = complete and not approximate and total or endpointTime or complete and total or nil
     return {
         names = names, key = table.concat(names, " > "), destination = node.name, estimate = estimate,
         legs = legs, segments = segments, startID = start and start.id,
+        approximate = complete and approximate and not endpointTime or nil,
     }
 end
 
@@ -90,6 +101,9 @@ local function ReadRoutes(self, system)
     wipe(self.routes)
     self.startNode = nil
     LoadFlightTimes(self)
+    if NS.Client.isForever and not self.flightDistances then
+        self.flightDistances = P.LoadForeverFlightDistances()
+    end
     local count = NumTaxiNodes()
     count = S.Finite(count) and math.min(256, count) or 0
     for i = 1, count do
@@ -115,7 +129,10 @@ local function LearnedTime(self, key)
 end
 
 local function Estimate(self, route)
-    return LearnedTime(self, route.key) or route.estimate
+    if not route then return end
+    local learned = LearnedTime(self, route.key)
+    if learned then return learned end
+    return route.estimate, route.approximate
 end
 
 -- The native request exposes no updated destination or ETA. Use the first
@@ -132,9 +149,10 @@ local function EarlyLandingRoute(self)
         local stop = part + 1
         local final = part == route.segments
         local key = final and route.key or table.concat(names, " > ", 1, stop)
-        local seconds = times and PairTime(times, previousID, leg.id)
+        local seconds = PairValue(times, previousID, leg.id)
         local legTime = seconds or LearnedTime(self, names[part] .. " > " .. names[stop])
-        local estimate = LearnedTime(self, key) or (final and route.estimate) or (legTime and arrival + legTime)
+        local estimate = LearnedTime(self, key) or (final and not route.approximate and route.estimate)
+            or (legTime and arrival + legTime)
         if not estimate or estimate <= arrival then return end
         if estimate > elapsed and (final or leg.reachable ~= false) then
             if not final and not leg.reachable then return end
@@ -176,6 +194,8 @@ local function ValidRoute(route, earlyLanding)
     end
     local estimate = route.estimate
     if not S.Public(estimate) or estimate and (not S.Finite(estimate) or estimate <= 0) then return false end
+    local approximate = route.approximate
+    if not S.Public(approximate) or approximate ~= nil and type(approximate) ~= "boolean" then return false end
     if earlyLanding then return true end
     if not PublicTable(legs) or not S.Finite(segments) or segments < 0 or segments > MAX_ROUTE_LEGS
         or #legs > segments or #legs >= #names then return false end

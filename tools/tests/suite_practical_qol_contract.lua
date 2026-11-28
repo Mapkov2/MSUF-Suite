@@ -1,10 +1,21 @@
 local root = assert(arg[1])
 local inventory = dofile(root .. "/tools/tests/suite_inventory_tools_fixture.lua")
-local function Field(owner, key) return owner and owner[key] end
+
+local function UseRuntimeSafety(env)
+    local platform = assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))
+    setfenv(platform, setmetatable({
+        _G = { MSUF_NS = { Client = { Flavor = "Mainline", IsForever = env.NS.Client.isForever } } },
+        issecretvalue = function(value) return value == env.secret end,
+        canaccesstable = function(value) return value ~= env.inaccessible end,
+    }, { __index = _G }))
+    local suite = {}
+    platform("MSUF_Suite", suite)
+    env.NS.Safety = suite.Safety
+end
 
 local function Restock(forever)
     local env = inventory.New(root, forever)
-    env.NS.Safety = { Field = Field }
+    UseRuntimeSafety(env)
     local supply, price, money, merchant = 50, 100, 10000, "vendor"
     local purchased = {}
     MerchantFrame = env.S.CreateFrame("Frame")
@@ -126,8 +137,8 @@ local function Receipts(forever)
 end
 
 
-local function DialogKeys()
-    local env = inventory.New(root, false)
+local function DialogKeys(forever)
+    local env = inventory.New(root, forever)
     local bindings, attrs = {}, {}
     local create = env.S.CreateFrame
     local function Frame(kind, name, parent)
@@ -148,24 +159,35 @@ local function DialogKeys()
     end
     env.S.CreateFrame, env.S.CreateFontString = Frame, Frame
     env.S.GamepadUI = function() return false end
-    env.NS.Safety = { Field = Field, IsForbidden = function() return false end }
+    UseRuntimeSafety(env)
+    canaccesstable = function(value) return value ~= env.inaccessible end
     UIParent = Frame("Frame")
     QuestFrame, GossipFrame = Frame("Frame"), Frame("Frame")
     QuestFrame:Hide()
     local first, second = Frame("Button"), Frame("Button")
     first.y, second.y = 100, 80
+    local scrollUpdate
     local scroll = {
         ForEachFrame = function(_, visit)
             visit(second, { index = 2, buttonType = "Option", info = {} })
             visit(first, { index = 1, buttonType = "Option", info = {} })
         end,
-        RegisterCallback = function() end,
-        UnregisterCallback = function() end,
+        RegisterCallback = function(_, event, callback)
+            assert(event == "update" and not scrollUpdate)
+            scrollUpdate = callback
+        end,
+        UnregisterCallback = function(_, event)
+            assert(event == "update" and scrollUpdate)
+            scrollUpdate = nil
+        end,
     }
     GossipFrame.GreetingPanel = { ScrollBox = scroll }
     ScrollBoxListMixin = { Event = { OnUpdate = "update" } }
     local hooks = {}
-    hooksecurefunc = function(name, callback) hooks[name] = callback end
+    hooksecurefunc = function(name, callback)
+        assert(not hooks[name], "native hooks must be registered only once")
+        hooks[name] = callback
+    end
     SecureHandlerWrapScript = function() end
     SecureHandlerSetFrameRef = function() end
     RegisterStateDriver = function() end
@@ -177,6 +199,8 @@ local function DialogKeys()
 
     env:Load("MSUF_Suite_QualityOfLife/DialogKeys.lua")
     local keys = env:Start("dialogKeys", { useSpace = true, numberChoices = true })
+    assert(scrollUpdate, "enable listens for freshly rendered gossip rows")
+    assert((keys.context.events.INPUT_DEVICE_INTERFACE_TRANSITION ~= nil) == forever)
     assert(attrs[bindings.SPACE].clickbutton1 == first, "advance delegates to the visible first native row")
     assert(attrs[bindings["1"]].clickbutton1 == first and attrs[bindings["2"]].clickbutton1 == second,
         "number keys follow the rendered row order")
@@ -197,10 +221,21 @@ local function DialogKeys()
     GetNumQuestChoices = function() return 2 end
     env:Emit(keys, "QUEST_COMPLETE")
     assert(not bindings.SPACE and bindings["1"], "choose a reward before offering to complete the quest")
+    QuestInfoFrame.itemChoice = env.secret
+    hooks.QuestInfoItem_OnClick()
+    assert(not bindings.SPACE and bindings["1"], "an unreadable selection must not complete the quest")
+    env.inaccessible = QuestInfoRewardsFrame
+    env:Emit(keys, "QUEST_COMPLETE")
+    assert(not bindings.SPACE and not bindings["1"], "an inaccessible rewards frame must not provide choices")
+    env.inaccessible = nil
     QuestInfoFrame.itemChoice = 1
     hooks.QuestInfoItem_OnClick()
     assert(attrs[bindings.SPACE].clickbutton1 == QuestFrameCompleteQuestButton,
         "choosing the reward immediately enables keyboard completion")
+    keys:Disable()
+    assert(not scrollUpdate and not bindings.SPACE, "disable releases the callback and bindings")
+    keys:Enable()
+    assert(scrollUpdate and bindings.SPACE, "re-enabling reconnects the scroll callback and restores bindings")
 end
 
 
@@ -212,7 +247,7 @@ local function BagDetails(forever)
         texture.SetAtlas = function(self, atlas) self.atlas = atlas end
         return texture
     end
-    env.NS.Safety = { Field = Field }
+    UseRuntimeSafety(env)
     env.NS.BagsSort, env.NS.BagsView, env.NS.BagsBankView = { ITEM_LEVEL = 1 }, {}, {}
     local post
     Enum.TooltipDataType = { Item = 1 }
@@ -246,7 +281,7 @@ end
 
 local function BonusRoll()
     local env = inventory.New(root, false)
-    env.NS.Safety = { Field = Field }
+    UseRuntimeSafety(env)
     local create = env.S.CreateFrame
     local function Frame(...)
         local frame = create(...)
@@ -301,6 +336,7 @@ local function SelfBuffKey()
         return frame
     end
     RegisterStateDriver = function() end
+    SecureCmdOptionParse = function() end
     local api = { SyncCursor = function() end }
     local private = { NS = env.NS, Suite = env.S, BuffReminders = api }
     assert(loadfile(root .. "/MSUF_Suite_BuffReminders/Special.lua"))("Test", private)
@@ -312,28 +348,35 @@ local function SelfBuffKey()
         { id = 13, kind = "spell", present = false },
         { id = 14, kind = "spell", present = false },
     }
-    local owner = { config = { selfBuffKey = true }, view = { allowed = true }, list = { entries = entries } }
+    local owner = { active = true, config = { selfBuffKey = true }, view = { allowed = true }, list = { entries = entries }, environment = {} }
     api.RefreshSpecialControls(owner)
-    owner.view.afterUpdate(owner)
-    local attrs = owner.view.selfBuffButton.attrs
+    local handle = owner.view.selfBuffButton
+    local attrs = handle.attrs
+    assert(not attrs.type1, "the idle binding is unarmed")
+    handle.scripts.PreClick(handle, "LeftButton", false)
     assert(attrs.spell1 == 13 and attrs.unit == "player" and attrs.type1 == "spell",
         "choose the first definitely missing self spell and omit allies and unreadable buffs")
+    handle.scripts.PostClick(handle, "LeftButton")
+    assert(not attrs.type1, "release the action after the native click")
     entries[4].present = true
-    owner.view.afterUpdate(owner)
+    handle.scripts.PreClick(handle, "LeftButton", false)
     assert(attrs.spell1 == 14, "after the first buff is cast, select the next")
-    local handle = owner.view.selfBuffButton
-    setfenv(assert(loadstring(attrs["_onstate-msufbuff"])), { self = handle, newstate = "blocked" })()
-    assert(not attrs.type1, "combat clears the secure action")
+    handle.scripts.PostClick(handle, "LeftButton")
+    env.combat = true
+    handle.scripts.PreClick(handle, "LeftButton", false)
+    assert(not attrs.type1, "combat cannot arm the action")
+    env.combat = false
     entries[5].present = true
-    owner.view.afterUpdate(owner)
-    assert(not attrs.spell1 and not attrs.type1, "all present leaves the binding inert")
+    handle.scripts.PreClick(handle, "LeftButton", false)
+    assert(not attrs.type1, "all present leaves the binding inert")
 end
 
+DialogKeys(false)
+DialogKeys(true)
 Restock(false)
 Restock(true)
 Receipts(false)
 Receipts(true)
-DialogKeys()
 BagDetails(false)
 BagDetails(true)
 BonusRoll()
