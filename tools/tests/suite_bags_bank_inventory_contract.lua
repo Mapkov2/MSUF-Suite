@@ -199,6 +199,44 @@ do
     collectgarbage("restart")
     assert(grown <= 164.2, "100 unchanged bank passes allocated " .. grown .. " KB (budget 164.2)")
 end
+do
+    local reads, setAvailable, locationsAvailable = 0, false, false
+    C_EquipmentSet = {
+        GetEquipmentSetIDs = function() reads = reads + 1; return setAvailable and { 7 } or {} end,
+        GetEquipmentSetInfo = function() return "Resto" end,
+        GetItemLocations = function() return locationsAvailable and { 710, 711 } or nil end,
+    }
+    EquipmentManager_GetLocationData = function(location)
+        if location == 710 then return { isBank = true, isBags = true, bag = 12, slot = 1 } end
+        return { isBank = true, isBags = false, slot = 1 }
+    end
+    local function Sets(expected)
+        for _, item in ipairs(B.index.items) do
+            local matches = expected and item.bag == 12 and item.slot == 1
+            assert(item.setName == (matches and "Resto" or nil), "bank assigned set membership to the wrong tab or slot")
+        end
+    end
+    c.showEquipmentSetNames = true
+    P.InventoryDetails.Invalidate()
+    M:Refresh(); Flush()
+    Sets(false)
+    setAvailable = true
+    Fire("BANK_TABS_CHANGED")
+    Fire("BAG_UPDATE_DELAYED") -- May arrive before the coalesced bank paint.
+    Flush()
+    assert(reads == 2, "native bank tabs arriving did not invalidate the empty set list")
+    Sets(false)
+    locationsAvailable = true
+    assert(B.events.events.BAG_UPDATE_DELAYED, "the open bank did not watch deferred bag readiness")
+    Fire("BAG_UPDATE_DELAYED"); Flush()
+    Sets(true)
+    Fire("BAG_UPDATE_DELAYED")
+    assert(reads == 3 and #timers == 0, "unchanged banks repeatedly retried equipment sets")
+    c.showEquipmentSetNames = false
+    P.InventoryDetails.Invalidate()
+    M:Refresh(); Flush()
+    Sets(false)
+end
 local bank2
 for _, button in ipairs(B.buttons) do if button.record.bankType == 2 then bank2 = button; break end end
 assert(bank2)

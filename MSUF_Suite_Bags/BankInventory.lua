@@ -11,7 +11,7 @@ P.BankInventory = BankInventory
 local Request, Flush, Render
 local MODES = { [BANK_VIEW.TABS] = "Bank tabs", [BANK_VIEW.CHARACTER] = "Combined bank",
     [BANK_VIEW.WARBANK] = "Combined warbank", [BANK_VIEW.CATEGORIES] = "Bank categories" }
-local WATCH_EVENTS = { "BAG_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
+local WATCH_EVENTS = { "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
     "GET_ITEM_INFO_RECEIVED", "BANK_TABS_CHANGED", "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", "INVENTORY_SEARCH_UPDATE",
     "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "BANK_TAB_SETTINGS_UPDATED", "EQUIPMENT_SETS_CHANGED", "PLAYER_EQUIPMENT_CHANGED" }
 local GRID_TOP = NS.Client.isForever and 68 or 40
@@ -23,6 +23,7 @@ end
 local function WatchBank(watching)
     if BankInventory.watching == watching then return end
     BankInventory.watching = watching
+    BankInventory.retrySets = watching or nil
     if watching then
         Index.Retry(BankInventory.index)
         P.InventoryDetails.Invalidate()
@@ -463,7 +464,16 @@ local function Event(_, event, value, success)
         end
         return
     end
-    if event == "BAG_UPDATE" or event == "EQUIPMENT_SETS_CHANGED" or event == "PLAYER_EQUIPMENT_CHANGED" then
+    if event == "BANK_TABS_CHANGED" then BankInventory.retrySets = true end
+    if event == "BAG_UPDATE_DELAYED" then
+        -- The first bank paint can precede the set data. Retry once per
+        -- bank load, including on characters with no saved equipment sets.
+        local details = P.InventoryDetails
+        if not BankInventory.retrySets or details.dirty or not details.awaitingSets then return end
+        BankInventory.retrySets = nil
+    end
+    if event == "BAG_UPDATE" or event == "BAG_UPDATE_DELAYED" or event == "BANK_TABS_CHANGED"
+        or event == "EQUIPMENT_SETS_CHANGED" or event == "PLAYER_EQUIPMENT_CHANGED" then
         P.InventoryDetails.Invalidate()
     end
     if event == "BANKFRAME_CLOSED" or event == "PLAYER_REGEN_DISABLED" then

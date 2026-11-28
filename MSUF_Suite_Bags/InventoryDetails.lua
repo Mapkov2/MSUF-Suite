@@ -15,6 +15,11 @@ local function ReadSets()
     Details.dirty = false
     for key in pairs(Details.sets) do Details.sets[key] = nil end
     local ids = C_EquipmentSet.GetEquipmentSetIDs()
+    if not S.Public(ids) or type(ids) ~= "table" then
+        Details.awaitingSets = true
+        return
+    end
+    Details.awaitingSets = #ids == 0
     table.sort(ids)
     for i = 1, #ids do
         local name = C_EquipmentSet.GetEquipmentSetInfo(ids[i])
@@ -41,6 +46,8 @@ local function ReadSets()
                     end
                 end
             end
+        else
+            Details.awaitingSets = true
         end
     end
     for _, names in pairs(Details.sets) do names.label = table.concat(names, " / ") end
