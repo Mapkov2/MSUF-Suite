@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 local Page = P.MacroPage
 local PAGE_SIZE = 10
 
@@ -216,7 +217,7 @@ Page.initializers[#Page.initializers + 1] = function()
         frame.rows, frame.createButtons = {}, {}
         frame.title = P.Text(frame, "Choose a spell or item", 14, -13, 325, T.colors.text)
         Helpers.Action(frame, "Close", 350, -10, 58, function() frame:Hide() end)
-        frame.search = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+        frame.search = PixelLayoutRegion(CreateFrame("EditBox", nil, frame, "InputBoxTemplate"))
         frame.search:SetPoint("TOPLEFT", 18, -43)
         frame.search:SetSize(384, 25)
         frame.search:SetAutoFocus(false)

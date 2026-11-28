@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 local Suite, Tr = P.S, P.Tr
 local ID = "navigation"
 local SCENES = { "Far destination", "Near destination", "Off-screen destination", "No destination" }
@@ -63,7 +64,7 @@ local function Handles(ui)
     ui.targets = {}
     for _, item in ipairs({ { "card", "cardWidth" }, { "beam", "beamHeight" }, { "distance", "fontSize" } }) do
         local key = item[2]
-        item.button = CreateFrame("Button", nil, ui.stage)
+        item.button = PixelLayoutRegion(CreateFrame("Button", nil, ui.stage))
         item.button:SetFrameLevel(ui.stage:GetFrameLevel() + 22)
         item.button:SetScript("OnClick", function() Select(ui, key) end)
         item.button:SetScript("OnEnter", function(button) P.PreviewInteraction.Outline(button, true) end)
@@ -98,7 +99,7 @@ function P.BuildNavigationPreview(ctx, parent, width, select)
             end, nil, P.Meta("suite_qualityOfLife", ID, "preview." .. index, "action"))
     end
     local y = -320 - math.ceil(4 / columns) * 32
-    local slider = CreateFrame("Slider", nil, parent)
+    local slider = PixelLayoutRegion(CreateFrame("Slider", nil, parent))
     ui.slider = slider
     slider:SetPoint("TOPLEFT", 24, y - 12)
     slider:SetSize(ui.width - 95, 18)

@@ -1,6 +1,9 @@
 local _, Private = ...
 local NS, O = Private.NS, Private.Options
 local L = NS.L
+local suite = NS.SuiteCore and NS.SuiteCore()
+local PixelLayoutRegion = suite and suite.PixelLayoutRegion or function(region) return region end
+O.PixelLayoutRegion = PixelLayoutRegion
 
 O.Layout = {
     width = 1060,
@@ -23,7 +26,7 @@ function O.SetTextColor(fontString, colorKey)
 end
 
 function O.CreateText(parent, text, size, colorKey, justify)
-    local fontString = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local fontString = PixelLayoutRegion(parent:CreateFontString(nil, "OVERLAY", "GameFontNormal"))
     local fontPath, inheritedSize = fontString:GetFont()
     if fontPath then
         local minimum = colorKey == "accent" and 11 or 13
@@ -36,7 +39,7 @@ function O.CreateText(parent, text, size, colorKey, justify)
 end
 
 function O.CreatePanel(parent, role, inset)
-    local frame = CreateFrame("Frame", nil, parent)
+    local frame = PixelLayoutRegion(CreateFrame("Frame", nil, parent))
     NS.Surface.Attach(frame, {
         role = role or "panel",
         inset = inset or 0,

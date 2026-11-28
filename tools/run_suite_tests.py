@@ -46,6 +46,8 @@ EXTRA = {
     "suite_nameplates_friendly_rollback_contract.lua": [[], ["Forever"]],
     "suite_nameplate_extras_contract.lua": [[], ["Forever"]],
     "suite_dev_bar_animation_contract.lua": [[str(MSUF_70 / "tools/tests/classpower_secrets.lua")]],
+    # The monitor engine lives in MSUF 7.0's Options addon.
+    "suite_dev_stutter_contract.lua": [[str(MSUF_70)]],
     "suite_trainer_learn_all_contract.lua": [[str(MSUF_70 / "tools/tests/classpower_secrets.lua")]],
     "suite_bags_audit_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_bags_editor_style_contract.lua": [[flavor] for flavor in FLAVORS],
@@ -159,6 +161,7 @@ EXTRA = {
     "suite_preview_quality_contract.lua": [[], ["Forever"]],
     "suite_preview_interaction_contract.lua": [[], ["Forever"]],
     "suite_options_pages_contract.lua": [[flavor] for flavor in FLAVORS],
+    "suite_quest_progress_menu_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_search_provider_contract.lua": [[], ["Forever"], ["Mainline", str(MSUF_LEGACY)]],
     # Every kick-glow lifecycle/strict case runs in the routine gate.
     "suite_cdm_kick_glow_contract.lua": [[str(MSUF_70), mode]
@@ -187,6 +190,7 @@ EXTRA = {
     "suite_datatexts_security_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_datatexts_load_conditions_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_actionbars_contract.lua": [[], ["native"], ["forever"]],
+    "suite_actionbar_preview_geometry_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_actionbar_snapshots_contract.lua": [["Mainline"], ["Forever"]],
     # Icon skins: a recording host, then MSUF 7.0's real skin engine.
     "suite_icon_skins_contract.lua": [[], [str(MSUF_70)]],

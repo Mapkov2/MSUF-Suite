@@ -1,4 +1,6 @@
 local _, P = ...
+local suite = P.Suite
+local PixelLayoutRegion = suite and suite.PixelLayoutRegion or function(region) return region end
 -- Selection feedback belongs to the preview, never to the saved settings.
 -- Navigation previews share a small selection bar; movable previews retain
 -- the host's exact X/Y bar and its existing keyboard/drag ownership.
@@ -17,7 +19,7 @@ function Interaction.Outline(handle, selected, thickness)
     if not edges then
         edges = {}
         for index = 1, 4 do
-            local edge = handle:CreateTexture(nil, "OVERLAY")
+            local edge = PixelLayoutRegion(handle:CreateTexture(nil, "OVERLAY"))
             edge:SetTexture(WHITE)
             if index <= 2 then
                 local point = index == 1 and "TOP" or "BOTTOM"
@@ -139,7 +141,7 @@ function Interaction.LayoutSelectionBar(bar, width)
 end
 
 function Interaction.Bar(ctx, parent, width, help, hideOpenWhenIdle)
-    local bar = CreateFrame("Frame", nil, parent)
+    local bar = PixelLayoutRegion(CreateFrame("Frame", nil, parent))
     bar.hideOpenWhenIdle = hideOpenWhenIdle
     bar:EnableMouse(true)
     local chrome = P.M.PreviewHelpers
@@ -174,7 +176,8 @@ function Interaction.LayerRailTitle(rail)
     if helpers and helpers.ApplyPreviewLayerRail then
         helpers.ApplyPreviewLayerRail(rail)
     elseif rail.SetBackdrop then
-        rail:SetBackdrop(LAYER_BACKDROP)
+        if suite and suite.PixelLayoutRegion then PixelLayoutRegion(rail, "SetBackdrop", LAYER_BACKDROP)
+        else rail:SetBackdrop(LAYER_BACKDROP) end
         rail:SetBackdropColor(0.04, 0.06, 0.09, 0.96)
         rail:SetBackdropBorderColor(0.62, 0.60, 0.50, 1)
     end
@@ -196,7 +199,7 @@ end
 
 -- The availability callback returns the setting that keeps a layer off.
 function Interaction.BuildLayerRail(owner, parent, specs, toggle, open, blocked)
-    local chips = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    local chips = PixelLayoutRegion(CreateFrame("Frame", nil, parent, "BackdropTemplate"))
     owner.chips, owner.layerButtons = chips, {}
     local H = P.M.PreviewHelpers or {}
     local title = Interaction.LayerRailTitle(chips)

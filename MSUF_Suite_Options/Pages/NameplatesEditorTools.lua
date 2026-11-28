@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 -- The nameplate preview's tool rows: zoom, snap and guides under the canvas,
 -- the sample switches on it, the target and focus samples and the raid mark
 -- palette. NameplatesEditor.lua builds them through Tools.Build and
@@ -328,7 +329,7 @@ function Tools.BuildRaidPalette(ui)
     title:SetPoint("BOTTOMRIGHT", strip, "TOPRIGHT", 0, 1)
     ui.raidChoices = {}
     for index = 1, 8 do
-        local button = CreateFrame("Button", nil, strip)
+        local button = PixelLayoutRegion(CreateFrame("Button", nil, strip))
         button:SetSize(18, 18)
         button:SetPoint("LEFT", strip, "LEFT", (index - 1) * 21, 0)
         button:RegisterForClicks("LeftButtonUp", "RightButtonUp")

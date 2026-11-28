@@ -1,5 +1,6 @@
 local _, Private = ...
 local NS, O = Private.NS, Private.Options
+local PixelLayoutRegion = O.PixelLayoutRegion
 
 -- Shared widget parts: buttons, row layout, the history and refresh glue,
 -- the popup combat watcher and the value rows without a popup (toggle,
@@ -43,7 +44,7 @@ local function ButtonClick(self, mouseButton)
 end
 
 function O.CreateButton(parent, text, width, height, callback, role)
-    local button = CreateFrame("Button", nil, parent)
+    local button = PixelLayoutRegion(CreateFrame("Button", nil, parent))
     button:SetSize(width or 120, height or 28)
     local state = NS.Surface.SkinOwnedButton(button, {
         role = role or "button",
@@ -142,10 +143,10 @@ local WINDOW_ACTION_ATLAS = {
 function O.SeedWindowActionTextures(button, kind)
     local atlas = WINDOW_ACTION_ATLAS[kind]
     if not atlas then return false end
-    local normal = button:CreateTexture(nil, "ARTWORK")
-    local pushed = button:CreateTexture(nil, "ARTWORK")
-    local disabled = button:CreateTexture(nil, "ARTWORK")
-    local highlight = button:CreateTexture(nil, "HIGHLIGHT")
+    local normal = PixelLayoutRegion(button:CreateTexture(nil, "ARTWORK"))
+    local pushed = PixelLayoutRegion(button:CreateTexture(nil, "ARTWORK"))
+    local disabled = PixelLayoutRegion(button:CreateTexture(nil, "ARTWORK"))
+    local highlight = PixelLayoutRegion(button:CreateTexture(nil, "HIGHLIGHT"))
     normal:SetAtlas(atlas)
     pushed:SetAtlas(atlas .. "-Pressed")
     disabled:SetAtlas(atlas .. "-Disabled")
@@ -211,7 +212,7 @@ end
 ------------------------------------------------------------------ layout helpers
 -- Small accent heading between groups of rows.
 function O.CreateSubheading(parent, text, width)
-    local row = CreateFrame("Frame", nil, parent)
+    local row = PixelLayoutRegion(CreateFrame("Frame", nil, parent))
     row:SetSize(width or 484, 26)
     local label = O.CreateText(row, text, 10, "accent")
     label:SetPoint("BOTTOMLEFT", 4, 3)
@@ -222,7 +223,7 @@ end
 -- the page title, down to the bottom. Returns the scroll frame and its
 -- content (see O.CreateScrollContainer).
 function O.CreateLeftColumn(page, hostWidth, contentHeight, contentWidth)
-    local host = CreateFrame("Frame", nil, page)
+    local host = PixelLayoutRegion(CreateFrame("Frame", nil, page))
     host:SetPoint("TOPLEFT", 4, -70)
     host:SetPoint("BOTTOMLEFT", 4, 4)
     host:SetWidth(hostWidth)
@@ -258,10 +259,10 @@ end
 -- A thin accent thumb on an ink track, shared by the dropdown and the page
 -- scroll containers.
 function O.CreateScrollThumb(slider, thumbHeight)
-    local track = slider:CreateTexture(nil, "BACKGROUND")
+    local track = PixelLayoutRegion(slider:CreateTexture(nil, "BACKGROUND"))
     track:SetAllPoints()
     track:SetColorTexture(NS.Theme.GetColor("ink"))
-    local thumb = slider:CreateTexture(nil, "ARTWORK")
+    local thumb = PixelLayoutRegion(slider:CreateTexture(nil, "ARTWORK"))
     thumb:SetSize(8, thumbHeight)
     thumb:SetTexture(NS.path .. "Media\\Shapes\\pill_h24_fill.png")
     thumb:SetTextureSliceMargins(12, 0, 12, 0)
@@ -272,7 +273,7 @@ end
 
 -- The text field of the dropdown search, text rows and color rows.
 local function CreateInputBox(parent, insets)
-    local input = CreateFrame("EditBox", nil, parent)
+    local input = PixelLayoutRegion(CreateFrame("EditBox", nil, parent))
     input:SetAutoFocus(false)
     input:SetFontObject(ChatFontNormal)
     input:SetTextInsets(insets, insets, 0, 0)
@@ -351,14 +352,14 @@ end)
 
 ------------------------------------------------------------------ toggle, cycle, segmented
 function O.CreateToggle(parent, labelText, getter, setter, width, options)
-    local button = CreateFrame("Button", nil, parent)
+    local button = PixelLayoutRegion(CreateFrame("Button", nil, parent))
     button:SetSize(width or 430, 38)
     NS.Surface.SkinOwnedButton(button, { role = "card", useControlShape = false })
 
     local label = O.CreateText(button, labelText, 14, "text")
     label:SetPoint("LEFT", 12, 0)
 
-    local track = CreateFrame("Frame", nil, button)
+    local track = PixelLayoutRegion(CreateFrame("Frame", nil, button))
     track:SetSize(42, 20)
     track:SetPoint("RIGHT", -9, 0)
     NS.Surface.Attach(track, {
@@ -368,7 +369,7 @@ function O.CreateToggle(parent, labelText, getter, setter, width, options)
         pillHeight = 20,
     })
 
-    local knob = CreateFrame("Frame", nil, track)
+    local knob = PixelLayoutRegion(CreateFrame("Frame", nil, track))
     knob:SetSize(14, 14)
     NS.Surface.Attach(knob, { role = "popup", shape = "round", radius = 8, border = 1, slice = false })
 

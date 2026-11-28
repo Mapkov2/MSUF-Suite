@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 local NS, Tr = P.Suite, P.Tr
 local function IDs(text, limit)
     limit = limit or 32
@@ -292,7 +293,7 @@ local function PortalPopup()
     P.HM.SkipHistoryCheckpoint(close)
     close:SetScript("OnClick", function() frame:Hide() end)
     PortalControls(frame)
-    frame.search = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+    frame.search = PixelLayoutRegion(CreateFrame("EditBox", nil, frame, "InputBoxTemplate"))
     frame.search:SetPoint("TOPLEFT", frame, "TOPLEFT", 18, -104)
     frame.search:SetSize(PORTAL_WIDTH - 36, 25)
     frame.search:SetAutoFocus(false)

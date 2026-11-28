@@ -1,5 +1,6 @@
 local _, Private = ...
 local NS, O = Private.NS, Private.Options
+local PixelLayoutRegion = O.PixelLayoutRegion
 local L = NS.L
 local SuiteClient = assert(_G.MSUFSuite, "MSUF_Suite is required").Client
 
@@ -21,18 +22,18 @@ end
 
 ------------------------------------------------------------------ scroll container
 function O.CreateScrollContainer(parent, contentHeight, contentWidth)
-    local scroll = CreateFrame("ScrollFrame", nil, parent)
+    local scroll = PixelLayoutRegion(CreateFrame("ScrollFrame", nil, parent))
     scroll:SetPoint("TOPLEFT", 0, 0)
     scroll:SetPoint("BOTTOMRIGHT", -16, 0)
     scroll:EnableMouseWheel(true)
     scroll:SetClipsChildren(true)
 
-    local child = CreateFrame("Frame", nil, scroll)
+    local child = PixelLayoutRegion(CreateFrame("Frame", nil, scroll))
     child:SetWidth(contentWidth or 790)
     child:SetHeight(contentHeight or 800)
     scroll:SetScrollChild(child)
 
-    local bar = CreateFrame("Slider", nil, parent)
+    local bar = PixelLayoutRegion(CreateFrame("Slider", nil, parent))
     bar:SetOrientation("VERTICAL")
     bar:SetPoint("TOPRIGHT", -2, -4)
     bar:SetPoint("BOTTOMRIGHT", -2, 4)
@@ -83,7 +84,7 @@ local GROUP_LABELS = {
 }
 
 local function BuildFrame(layout)
-    local window = CreateFrame("Frame", "MapkoSkinOptionsFrame", UIParent)
+    local window = PixelLayoutRegion(CreateFrame("Frame", "MapkoSkinOptionsFrame", UIParent))
     window:SetSize(layout.width, layout.height)
     window:SetPoint("CENTER")
     window:SetFrameStrata("DIALOG")
@@ -107,7 +108,7 @@ end
 -- Accent line, brand title, combat notice, close and mode buttons.
 local function BuildHeader(state)
     local window = state.window
-    local topAccent = window:CreateTexture(nil, "OVERLAY")
+    local topAccent = PixelLayoutRegion(window:CreateTexture(nil, "OVERLAY"))
     topAccent:SetPoint("TOPLEFT", 12, -2)
     topAccent:SetPoint("TOPRIGHT", -12, -2)
     topAccent:SetHeight(2)
@@ -184,14 +185,14 @@ local function BuildContent(state)
     state.pageContext = O.CreateText(content, "", 9, "dim")
     state.pageContext:SetPoint("TOPLEFT", state.pageTitle, "BOTTOMLEFT", 0, -3)
 
-    local divider = content:CreateTexture(nil, "ARTWORK")
+    local divider = PixelLayoutRegion(content:CreateTexture(nil, "ARTWORK"))
     divider:SetPoint("TOPLEFT", 12, -45)
     divider:SetPoint("TOPRIGHT", -12, -45)
     divider:SetHeight(1)
     divider:SetColorTexture(NS.Theme.GetColor("borderSoft"))
     state.divider = divider
 
-    local pageHost = CreateFrame("Frame", nil, content)
+    local pageHost = PixelLayoutRegion(CreateFrame("Frame", nil, content))
     pageHost:SetPoint("TOPLEFT", 16, -59)
     pageHost:SetPoint("BOTTOMRIGHT", -16, 16)
     pageHost:SetClipsChildren(true)
@@ -274,7 +275,7 @@ local function ShowWindowPage(state, key, focusLabel)
     end
     local page = state.pageFrames[key]
     if not page then
-        page = CreateFrame("Frame", nil, state.pageHost)
+        page = PixelLayoutRegion(CreateFrame("Frame", nil, state.pageHost))
         page:SetAllPoints()
         if not O.BuildPage(page, state.window, definition.builder) then return false end
         state.pageFrames[key] = page

@@ -20,6 +20,7 @@ local function PrepareModuleActions()
         runSummary = { { "edit", "Move in Edit Mode" }, { "preview_raid", "Preview raid result" },
             { "last", "Show last result" }, { "colors", "Summary colors" } },
         announcements = { { "edit", "Move in Edit Mode" }, { "colors", "Announcement colors" } },
+        questProgress = { { "preview", "Preview quest progress" }, { "edit", "Move in Edit Mode" } },
     }
 end
 
@@ -50,6 +51,8 @@ local function PrepareEditorActions()
         { "dataTexts", "sources", "chooseCrestCurrencies", "Choose crest currencies" },
         { "bags", "finance", "action.clearGold", "Clear saved character gold" },
         { "chat", "tools", "clearHistory", "Clear saved chat history" },
+        { "chat", "tools", "guildMemberNotify", "Guild login messages", "setting", "toggle" },
+        { "chat", "tools", "nativeSystemChatColor", "Blizzard color for system messages", "setting", "toggle" },
         { "chat", "tools", "timestamp", "Timestamps (Blizzard setting)", nil, "dropdown" },
         { "cooldownManager", "cooldownManager_module", "editor.selected", "Bar to edit", "ephemeral", "dropdown" },
         { "cooldownManager", "cooldownManager_module", "editor.add", "+ Add bar" },

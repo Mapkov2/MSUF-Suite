@@ -12,8 +12,10 @@ local CreateInputBox = Widgets.CreateInputBox
 
 ------------------------------------------------------------------ slider
 -- The slider with its track and thumb; Refresh paints their colors.
+local PixelLayoutRegion = O.PixelLayoutRegion
+
 local function CreateSliderBar(row, minimum, maximum, step)
-    local slider = CreateFrame("Slider", nil, row)
+    local slider = PixelLayoutRegion(CreateFrame("Slider", nil, row))
     slider:SetPoint("BOTTOMLEFT", 14, 10)
     slider:SetPoint("BOTTOMRIGHT", -14, 10)
     slider:SetHeight(14)
@@ -22,12 +24,12 @@ local function CreateSliderBar(row, minimum, maximum, step)
     slider:SetValueStep(step)
     slider:SetObeyStepOnDrag(true)
 
-    local track = slider:CreateTexture(nil, "BACKGROUND")
+    local track = PixelLayoutRegion(slider:CreateTexture(nil, "BACKGROUND"))
     track:SetPoint("LEFT", 0, 0)
     track:SetPoint("RIGHT", 0, 0)
     track:SetHeight(3)
 
-    local thumb = slider:CreateTexture(nil, "ARTWORK")
+    local thumb = PixelLayoutRegion(slider:CreateTexture(nil, "ARTWORK"))
     thumb:SetSize(16, 16)
     thumb:SetTexture(NS.path .. "Media\\Shapes\\continuous_r8_fill.png")
     slider:SetThumbTexture(thumb)

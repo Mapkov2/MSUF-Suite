@@ -1,4 +1,6 @@
 local _, P = ...
+local suite = P.Suite
+local PixelLayoutRegion = suite and suite.PixelLayoutRegion or function(region) return region end
 local T, W, HM = P.T, P.W, P.HM
 local Controller = P.Suite.Client
 local WIDTH, ROW_HEIGHT, PAGE_SIZE = 320, 30, 8
@@ -30,7 +32,7 @@ local function Confirm(self)
 end
 
 local function MakeRow(self, index)
-    local row = CreateFrame("Frame", nil, self)
+    local row = PixelLayoutRegion(CreateFrame("Frame", nil, self))
     row:SetPoint("TOPLEFT", self, "TOPLEFT", 12, -38 - (index - 1) * ROW_HEIGHT)
     row:SetSize(WIDTH - 24, ROW_HEIGHT)
     row.toggle = W.ToggleAt(row, "", 0, 0, WIDTH - 62)
@@ -117,7 +119,7 @@ local function Ensure()
     self.apply:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 14, 12)
     self.apply:SetScript("OnClick", function() Confirm(self) end)
     HM.SkipHistoryCheckpoint(self.apply)
-    self.pager = CreateFrame("Frame", nil, self)
+    self.pager = PixelLayoutRegion(CreateFrame("Frame", nil, self))
     self.pager:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 14, 44)
     self.pager:SetSize(WIDTH - 28, 24)
     self.previous = Button(self.pager, "<", 40, function() ShowPage(self, self.page - 1) end)

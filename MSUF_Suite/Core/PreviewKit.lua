@@ -1,4 +1,5 @@
 local _, NS = ...
+local PixelLayoutRegion = NS.PixelLayoutRegion or function(region) return region end
 -- The Suite's own preview kit: one lifecycle and one handle controller for
 -- the options previews, so each preview keeps only its painting. It names no
 -- MSUF host function; what a page needs from its host (secure arrow
@@ -33,7 +34,7 @@ function Kit.NewHost(parent, opts)
         if host.queued then host:Paint(host.reason) end
     end
     if not host.frame and parent then
-        host.frame, host.owned = CreateFrame("Frame", nil, parent), true
+        host.frame, host.owned = PixelLayoutRegion(CreateFrame("Frame", nil, parent)), true
         host.frame:Hide()
     end
     return host

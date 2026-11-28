@@ -30,6 +30,8 @@ local POPUP_WIDTH, POPUP_HEIGHT, POPUP_GAP = 430, 350, 4
 -- value buttons, still inside the unchanged 42-unit row.
 local VALUE_HEIGHT = 30
 
+local PixelLayoutRegion = O.PixelLayoutRegion
+
 local function CloseDropdown()
     if dropdown.blocker then dropdown.blocker:Hide() end
     dropdown.owner = nil
@@ -186,7 +188,7 @@ local function CreateDropdownRows(frame)
 end
 
 local function CreateDropdownSlider(frame)
-    local slider = CreateFrame("Slider", nil, frame)
+    local slider = PixelLayoutRegion(CreateFrame("Slider", nil, frame))
     slider:SetOrientation("VERTICAL")
     slider:SetPoint("TOPRIGHT", -9, -48)
     slider:SetPoint("BOTTOMRIGHT", -9, 28)
@@ -317,7 +319,7 @@ function O.CreateDropdown(parent, labelText, values, getter, setter, width, form
     valueButton.caption = caption
     valueButton.fieldLabel = label
     SingleLine(caption)
-    local arrow = valueButton:CreateTexture(nil, "OVERLAY")
+    local arrow = PixelLayoutRegion(valueButton:CreateTexture(nil, "OVERLAY"))
     arrow:SetTexture("Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\msuf_dropdown_chevron_down.tga")
     arrow:SetSize(12, 12)
     arrow:SetPoint("RIGHT", -10, 0)

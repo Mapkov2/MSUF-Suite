@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, O = P.NS, P.Options
+local PixelLayoutRegion = O.PixelLayoutRegion
 local L = NS.L
 
 -- The MSUF left navigation has one Skinning entry. This second rail exposes
@@ -16,7 +17,7 @@ local function ShowEmbeddedPage(host, key)
     if host.key and host.pages[host.key] then host.pages[host.key]:Hide() end
     local page = host.pages[key]
     if not page then
-        page = CreateFrame("Frame", nil, host.content)
+        page = PixelLayoutRegion(CreateFrame("Frame", nil, host.content))
         page:SetAllPoints(host.content)
         if not O.BuildPage(page, host, definition.builder) then return false end
         host.pages[key] = page
@@ -134,13 +135,13 @@ local function BuildSearch(host)
 end
 
 local function CreateHost(parent)
-    local host = CreateFrame("Frame", nil, parent)
+    local host = PixelLayoutRegion(CreateFrame("Frame", nil, parent))
     host.pages, host.buttons = {}, {}
     host.ShowPage = ShowEmbeddedPage
     O.embeddedHost = host
     BuildRail(host)
     BuildSearch(host)
-    host.content = CreateFrame("Frame", nil, host)
+    host.content = PixelLayoutRegion(CreateFrame("Frame", nil, host))
     host.content:SetPoint("TOPLEFT", host.rail, "TOPRIGHT", 10, -46)
     host.content:SetClipsChildren(true)
     -- A hidden host skips page refreshers; showing it again repaints the

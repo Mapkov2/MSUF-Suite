@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 local Page = {}
 P.MacroPage = Page
 Page.AUTO_ICON = 134400
@@ -131,7 +132,7 @@ Page.initializers[#Page.initializers + 1] = function()
     function Page.Edit(ui, key, label, value, x, y, width, callback, multiline)
         if label ~= "" then Page.Label(ui, key .. ":label", Tr(label), x, y, width, T.colors.muted) end
         local edit = Helpers.Remember(ui, "edit", key, function()
-            local result = CreateFrame("EditBox", nil, ui.body, "InputBoxTemplate")
+            local result = PixelLayoutRegion(CreateFrame("EditBox", nil, ui.body, "InputBoxTemplate"))
             result:SetAutoFocus(false)
             result:SetMultiLine(multiline == true)
             result:SetMaxLetters(multiline and 4096 or 255)

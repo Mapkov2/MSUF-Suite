@@ -1,4 +1,6 @@
 local _, P = ...
+local suite = P.Suite
+local PixelLayoutRegion = suite and suite.PixelLayoutRegion or function(region) return region end
 -- Pixel-perfect snapping for the Suite's movable previews, by the rule MSUF
 -- Edit Mode uses for frames (Shell/EditMode/MSUF_EditMode_Layout_Snap.lua):
 -- on each axis the dragged region's three edges (min, center, max) are tried
@@ -161,7 +163,7 @@ local function PlaceGuide(guides, index, frame, edge, origin, scale, pixel)
         return
     end
     if not guide then
-        guide = frame:CreateTexture(nil, "OVERLAY", nil, 7)
+        guide = PixelLayoutRegion(frame:CreateTexture(nil, "OVERLAY", nil, 7))
         guides[index] = guide
     end
     local offset = floor(edge / pixel + 0.5) * pixel / scale - origin

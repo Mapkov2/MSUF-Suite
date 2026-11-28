@@ -11,6 +11,8 @@ local popups = Widgets.popups
 local WatchCombat = Widgets.WatchCombat
 
 -- Cancels our color picker if it is still the one Blizzard shows.
+local PixelLayoutRegion = O.PixelLayoutRegion
+
 local function CancelColorPicker()
     local cancel = popups.pickerCancel
     popups.pickerCancel = nil
@@ -163,7 +165,7 @@ local function ParseHex(value, fallbackAlpha)
 end
 
 local function CreateSwatch(row, colorKey)
-    local swatch = CreateFrame("Button", nil, row)
+    local swatch = PixelLayoutRegion(CreateFrame("Button", nil, row))
     swatch:SetSize(52, 24)
     swatch:SetPoint("RIGHT", -10, 0)
     NS.Surface.SkinOwnedButton(swatch, {
@@ -173,7 +175,7 @@ local function CreateSwatch(row, colorKey)
         border = 1,
         useControlShape = false,
     })
-    local color = swatch:CreateTexture(nil, "BACKGROUND", nil, -6)
+    local color = PixelLayoutRegion(swatch:CreateTexture(nil, "BACKGROUND", nil, -6))
     color:SetPoint("TOPLEFT", 4, -4)
     color:SetPoint("BOTTOMRIGHT", -4, 4)
     swatch:SetScript("OnClick", function() OpenColorPicker(colorKey, row) end)

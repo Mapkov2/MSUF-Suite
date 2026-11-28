@@ -66,6 +66,13 @@ end
 local function NewProfile()
     local function StyleFactory(profile)
         Suite.Suite.StyleProfile(profile, "cleanModern")
+        local shared = profile.nameplateShared
+        if shared then
+            profile.nameplateSharedPending = {
+                nameplates = shared.nameplates ~= nil or nil,
+                general = shared.general ~= nil or nil,
+            }
+        end
         return profile
     end
     local compact = Suite.Client.isForever and Suite.ForeverFactoryModuleCompact

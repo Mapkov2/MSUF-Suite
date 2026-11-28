@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 local ID = "nameplates"
 local T, Tr = P.T, P.Tr
 local Text, Auras, Style = P.Suite.NameplateText, P.Suite.NameplateAuraDisplay, P.Suite.NameplateStyle
@@ -123,7 +124,7 @@ local function Field(ui, row, body, index)
     caption:SetWidth(14)
     local minus = T.Button(group, "-", 16, 18)
     minus:SetPoint("LEFT", caption, "RIGHT", 2, 0)
-    local edit = CreateFrame("EditBox", nil, group, "InputBoxTemplate")
+    local edit = PixelLayoutRegion(CreateFrame("EditBox", nil, group, "InputBoxTemplate"))
     edit:SetSize(38, 18)
     edit:SetPoint("LEFT", minus, "RIGHT", 2, 0)
     edit:SetAutoFocus(false)

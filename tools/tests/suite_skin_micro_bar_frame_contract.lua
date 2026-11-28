@@ -13,6 +13,42 @@ local function Check(value, message)
     checks = checks + 1
 end
 
+local function CheckProfileUpgrade()
+    local ns = { Client = { isForever = forever, isMainline = not forever },
+        FontFaces = { "friz", "arial", "morpheus", "skurri", "sharedMedia", "custom" } }
+    for _, name in ipairs({ "Defaults", "DefaultsLooks", "Database" }) do
+        assert(loadfile(root .. "/MSUF_Suite_Skin/Core/" .. name .. ".lua"))("MSUF_Suite_Skin", ns)
+    end
+    assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite_Skin", ns)
+    local old = ns.CopyValue(ns.Defaults)
+    old.revision, old.theme.look = 53, "custom"
+    local menu = old.icons.microMenu
+    for key, value in pairs(ns.MicroMenuPresetValues.forever) do menu[key] = value end
+    menu.preset, menu.visibility, menu.positionPreset = "forever", "always", "custom"
+    menu.layoutPoint, menu.layoutRelativePoint, menu.layoutX, menu.layoutY = "BOTTOMRIGHT", "BOTTOMRIGHT", -2, 206
+    menu.orientation, menu.growth, menu.buttonsPerLine = "horizontal", "LEFT_UP", 14
+    local migrated = ns.Database.SanitizeProfile(old)
+    local bar = migrated.icons.microMenu
+    if not forever then
+        Check(bar.barMaterial == "forever", "Retail profile received the Forever Pre-Midnight change")
+        return
+    end
+    Check(bar.preset == "custom" and bar.barMaterial == "theme" and bar.iconStyle == "line"
+        and bar.tint == "monochrome" and bar.buttonSize == 24 and bar.iconSize == 18 and bar.scale == .85,
+        "the original Forever Pre-Midnight profile kept the blue and gold bar")
+    Check(bar.layoutX == -2 and bar.layoutY == 206 and bar.visibility == "always" and bar.buttonsPerLine == 14,
+        "migration changed the position, visibility or count")
+    local custom = ns.CopyValue(old)
+    custom.icons.microMenu.scale = .9
+    Check(ns.Database.SanitizeProfile(custom).icons.microMenu.barMaterial == "forever", "a custom scale was overwritten")
+    custom = ns.CopyValue(old)
+    custom.theme.look = "foreverGlass"
+    Check(ns.Database.SanitizeProfile(custom).icons.microMenu.barMaterial == "forever", "the Forever factory look was overwritten")
+    old.revision = migrated.revision
+    Check(ns.Database.SanitizeProfile(old).icons.microMenu.barMaterial == "forever", "the one-time migration ran again")
+end
+CheckProfileUpgrade()
+
 local file = assert(io.open(root .. "/tools/tests/suite_skin_micro_bar_combat_end_contract.lua", "rb"))
 local source = file:read("*a")
 file:close()
@@ -145,6 +181,31 @@ Check(Owned.Relayout(menu) and bar:GetWidth() == 272 and menu:GetScale() == 1,
     "a narrower grid changed the outside width or kept stale scaling")
 Check(NS.MicroMenuSkin.SetOption("layoutWidth", 0) and bar:GetWidth() == 206,
     "clearing the preset width did not restore the automatic width")
+
+if forever then
+    settings.preset, settings.barMaterial, settings.iconStyle, settings.tint = "custom", "theme", "line", "monochrome"
+    settings.scale, settings.padding, settings.radius = .85, 3, 4
+    settings.barFrame, settings.barBackground = true, true
+    settings.buttonSize, settings.iconSize, settings.barBorder = 24, 18, 1
+    settings.layoutPoint, settings.layoutRelativePoint, settings.layoutX, settings.layoutY = "BOTTOMRIGHT", "BOTTOMRIGHT", -2, 206
+    local position, setPoint = nil, bar.SetPoint
+    bar.SetPoint = function(self, ...)
+        position = { ... }
+        setPoint(self, ...)
+    end
+    Check(Skin.RefreshActive(), "the compact Pre-Midnight bar did not apply")
+    bar.SetPoint = setPoint
+    local point, parent, relative, x, y = unpack(assert(position))
+    Check(point == "BOTTOMRIGHT" and parent == UIParent and relative == point and x == -2 and y == 206,
+        "the compact bar moved from its HUD anchor")
+    spec = Surface(bar)
+    Check(spec and spec.role == "microBar" and spec.fillVisible and spec.border == 1 and spec.radius == 4,
+        "the compact bar did not use the profile material")
+    Check(not bar._msufForeverPortrait:IsShown() and not bar._msufForeverPortraitRing:IsShown()
+        and not topRule:IsShown() and not bottomRule:IsShown(), "the compact bar retained the stock ornamentation")
+    Check(menu.BorderArt:GetAlpha() == 0 and menu.BackgroundArt:GetAlpha() == 0
+        and math.abs(menu:GetScale() - .85) < .01, "the compact bar kept native chrome or full scale")
+end
 
 Skin.Disable()
 Check(menu.BorderArt:GetAlpha() == 1 and menu.BackgroundArt:GetAlpha() == 1, "disabling the skin kept Blizzard's art faded")

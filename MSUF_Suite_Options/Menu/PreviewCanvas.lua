@@ -1,4 +1,6 @@
 local _, P = ...
+local suite = P.Suite
+local PixelLayoutRegion = suite and suite.PixelLayoutRegion or function(region) return region end
 local K = {}
 P.PreviewCanvas = K
 
@@ -6,7 +8,7 @@ function K.Text(parent, text, x, y, width)
     return P.Text(parent, text, x, y, width, P.T.colors.text)
 end
 function K.Button(parent, x, y, width, height, open)
-    local button = CreateFrame("Button", nil, parent)
+    local button = PixelLayoutRegion(CreateFrame("Button", nil, parent))
     button:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
     button:SetSize(width, height)
     if open then button:SetScript("OnClick", open) end
@@ -28,7 +30,7 @@ function K.FitToolbarButton(button)
 end
 
 function K.Jump(ui, region, parent, section)
-    local button = CreateFrame("Button", nil, parent)
+    local button = PixelLayoutRegion(CreateFrame("Button", nil, parent))
     button:SetAllPoints(region)
     button:SetFrameLevel(parent:GetFrameLevel() + 6)
     button:SetScript("OnClick", function() ui:Focus(section) end)

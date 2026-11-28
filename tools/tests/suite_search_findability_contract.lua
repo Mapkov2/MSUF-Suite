@@ -176,6 +176,8 @@ local function Expect(query, pageKey, label, limit)
         flavor, query, pageKey, label, tostring(rank), limit, Got(results)))
 end
 Expect("Timestamps (Blizzard setting)", "suite_chat", "Timestamps (Blizzard setting)", 1)
+Expect("Guild login messages", "suite_chat", "Guild login messages", 1)
+Expect("Blizzard color for system messages", "suite_chat", "Blizzard color for system messages", 1)
 Expect("arrange addon buttons", "suite_minimap", "Arrange individual addon buttons", 1)
 Expect("Add this map to the potion maps", "suite_buffReminders", "Add this map to the potion maps", 1)
 Expect("Clear saved character gold", "suite_bags", "Clear saved character gold", PALETTE)

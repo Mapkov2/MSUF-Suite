@@ -1,4 +1,6 @@
 local _, P = ...
+local suite = P.Suite
+local PixelLayoutRegion = suite and suite.PixelLayoutRegion or function(region) return region end
 local W, M, HM, Tr = P.W, P.M, P.HM, P.Tr
 local Workspace, selections = {}, {}
 P.MenuWorkspace = Workspace
@@ -77,7 +79,7 @@ end
 
 local function Child(ui, id)
     if ui.groups[id] then return ui.groups[id].builder end
-    local panel = CreateFrame("Frame", nil, ui.body)
+    local panel = PixelLayoutRegion(CreateFrame("Frame", nil, ui.body))
     panel:SetPoint("TOPLEFT")
     panel:SetWidth(ui.width)
     panel:SetShown(id == ui.selected)
@@ -238,7 +240,7 @@ end
 -- Both supported hosts get visible measured-label wrapping, including older
 -- Menu2 versions whose segmented control only offers a single fixed row.
 function Workspace.WrappingTabs(ui, values, apply)
-    local row = CreateFrame("Frame", nil, ui.header)
+    local row = PixelLayoutRegion(CreateFrame("Frame", nil, ui.header))
     row.owner, row.items, row.widthHint = ui.header, {}, ui.width
     row:SetPoint("TOPLEFT", ui.header, "TOPLEFT", 16, -12)
     local function RefreshSelected()

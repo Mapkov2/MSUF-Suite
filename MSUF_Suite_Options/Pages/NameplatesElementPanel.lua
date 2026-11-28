@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 -- The element panel left of the nameplate preview: every element of the
 -- sample in its group, with the preview square (shows or hides it in the
 -- preview only, as the old layer chips did) and the plate switch (- takes it
@@ -20,7 +21,7 @@ local function Accent() return T.colors.accent or T.colors.coreGlow or T.colors.
 
 -- The preview square: filled while the element is on in the preview.
 local function Eye(parent, ui, key, color)
-    local eye = CreateFrame("Button", nil, parent)
+    local eye = PixelLayoutRegion(CreateFrame("Button", nil, parent))
     eye:SetSize(SQUARE + 6, SQUARE + 6)
     local frame = eye:CreateTexture(nil, "BORDER")
     frame:SetPoint("CENTER")
@@ -87,7 +88,7 @@ end
 local function Row(content, ui, def)
     local layer = Layers.Def(def.key)
     local label = layer and layer.label or def.key
-    local row = CreateFrame("Button", nil, content)
+    local row = PixelLayoutRegion(CreateFrame("Button", nil, content))
     row:SetHeight(ROW)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.def, row.label = def, label
