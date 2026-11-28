@@ -237,10 +237,11 @@ local function Capture(state, region)
         paint = { spec = fillSpec, original = {}, applied = {} }
         state.regions[region] = paint
     end
-    if not Safety.ColorMatches(paint.applied, r, g, b, a, Safety.COLOR_OWN) then
+    local applied = Safety.ColorMatches(paint.applied, r, g, b, a, Safety.COLOR_OWN)
+    if not applied then
         SaveColor(paint.original, r, g, b, a)
     end
-    return paint
+    return paint, applied
 end
 
 local function RevealSlice(state, keep)
@@ -341,10 +342,13 @@ local function Paint(frame, state)
     -- live handle before using its retained original and applied colors.
     for index = 1, #borderPieces do
         local region = Safety.Field(slice, borderPieces[index])
-        local paint = Capture(state, region)
+        local paint, owned = Capture(state, region)
         if paint then
-            region:SetVertexColor(r, g, b, alpha)
-            SaveColor(paint.applied, r, g, b, alpha)
+            local applied = paint.applied
+            if not owned or applied[1] ~= r or applied[2] ~= g or applied[3] ~= b or applied[4] ~= alpha then
+                region:SetVertexColor(r, g, b, alpha)
+                SaveColor(applied, r, g, b, alpha)
+            end
         end
     end
     return true

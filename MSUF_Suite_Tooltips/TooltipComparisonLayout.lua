@@ -196,6 +196,13 @@ local function OwnerShown(frame)
     if frame == owner and not running and ActiveComparisons() and OwnerVisible() and Arrange() == false then Queue() end
 end
 
+-- Moving an already open item can clamp its comparisons without a show or resize event.
+function Layout.OwnerMoved(frame)
+    if frame ~= owner or running or not ActiveComparisons() then return end
+    if OwnerVisible() then Arrange() end
+    Queue()
+end
+
 local function Watch(frame, onShow)
     if watched[frame] or not Safety.HasMethod(frame, "HookScript") or not Safety.CanControl(frame) then return end
     frame:HookScript("OnSizeChanged", Resized)

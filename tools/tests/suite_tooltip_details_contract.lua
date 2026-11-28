@@ -190,6 +190,10 @@ IsAltKeyDown = function() return alt end
 local mountReaderPath = root .. "/MSUF_Suite/Core/UnitMount.lua"
 assert(loadfile(mountReaderPath))("test", NS)
 local private = {}
+local comparisonMoves = 0
+private.TooltipComparisonLayout = { OwnerMoved = function(frame)
+    if frame == tooltip then comparisonMoves = comparisonMoves + 1 end
+end }
 NS.Suite = S
 NS.AppearancePrimitives = { CombatGate = { Initialize = function() return {} end } }
 NS.TooltipAppearance = { defaults = {} }
@@ -625,12 +629,14 @@ tooltip:SetOwner(owner, "ANCHOR_RIGHT")
 local primary = { id = 4 }
 tooltip.primary = primary
 local ownerCalls = tooltip.ownerCalls
+local beforeMove = comparisonMoves
 tooltips.Run(Enum.TooltipDataType.Item, tooltip, primary)
 Check(tooltip.anchor == "ANCHOR_NONE" and tooltip.points[1][1] == "BOTTOMLEFT"
     and tooltip.ownerCalls == ownerCalls and tooltip.owner == owner, "an explicit owner or stale unit marker bypassed the shared anchor")
+Check(comparisonMoves == beforeMove + 1, "the new fixed item position did not notify the comparison layout")
 local placements = tooltip.points
 tooltips.Run(Enum.TooltipDataType.Item, tooltip, primary)
-Check(tooltip.points == placements, "a stable fixed anchor rewrote geometry")
+Check(tooltip.points == placements and comparisonMoves == beforeMove + 1, "a stable fixed anchor rewrote geometry")
 tooltip:SetPoint("TOPRIGHT", owner, "BOTTOMLEFT", 0, 0)
 tooltips.Run(Enum.TooltipDataType.Item, tooltip, primary)
 Check(#tooltip.points == 1 and tooltip.points[1][1] == "BOTTOMLEFT", "an extra native point survived the shared anchor")

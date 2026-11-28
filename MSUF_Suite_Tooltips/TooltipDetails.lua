@@ -11,6 +11,7 @@ local M = { health = {} }
 local Lines, Border, HiddenLines = S.TooltipLines, S.TooltipBorder, S.TooltipHiddenLines
 local Positions = NS.TooltipPositions
 local UnitDetails, DetailText = P.TooltipUnitDetails, P.TooltipDetailText
+local ComparisonLayout = P.TooltipComparisonLayout
 
 local function Detail(t, label, value, selfTarget)
     if value == nil then return end
@@ -445,6 +446,7 @@ local function FixedPoint(frame, point, relativePoint, x, y, nativeAnchor, relat
     if reset then frame:SetAnchorType("ANCHOR_NONE") end
     frame:ClearAllPoints()
     frame:SetPoint(point, relativeTo, relativePoint, x, y)
+    ComparisonLayout.OwnerMoved(frame)
     return true
 end
 

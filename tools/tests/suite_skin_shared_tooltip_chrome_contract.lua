@@ -71,6 +71,7 @@ local function Test(forever)
             GetVertexColor = function() return unpack(values.rgba) end,
             SetVertexColor = function(_, ...)
                 NoNativeWrite()
+                values.vertexWrites = (values.vertexWrites or 0) + 1
                 values.rgba = { ... }
                 if forever then values.alpha = values.rgba[4] end
             end,
@@ -230,8 +231,10 @@ local function Test(forever)
     Check(fill.rgba[1] == 0.12 and #timers == 0, "style reset left the tooltip native or kept polling")
     Check(materialReads == reads, "a native style reset resolved immutable popup materials")
     ns.ItemTooltipCard = { HasVisibleHeader = function() return true end }
+    local edgeWrites = edge.vertexWrites
     nativeStyle(tooltip, fill, 0.19)
     Check(fill.rgba[1] == 0.12 and #timers == 0, "a visible card flashed native chrome before the next frame")
+    Check(edge.vertexWrites == edgeWrites, "a center-only reset rewrote an unchanged native border")
     local slice = tooltip.NineSlice
     Check(chrome.SetCardBacking(tooltip, "all") and slice:GetAlpha() == 0,
         "unified card still composites the native slice under its background")

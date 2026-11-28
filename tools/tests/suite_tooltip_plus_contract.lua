@@ -193,6 +193,7 @@ Load("TooltipHiddenLines.lua")
 Load("TooltipIDs.lua")
 Load("TooltipDetailText.lua")
 Load("TooltipUnitDetails.lua")
+Load("TooltipComparisonLayout.lua")
 Load("TooltipDetails.lua")
 Load("TooltipVisibility.lua")
 local tooltipIDConfig = { idModifier = 4 }

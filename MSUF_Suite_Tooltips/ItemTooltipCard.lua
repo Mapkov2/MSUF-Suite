@@ -481,10 +481,12 @@ end
 
 local function Flush(view)
     view.queued = false
+    local refreshItem = view.refreshItem
+    view.refreshItem = nil
     if view.vitalsPending then FinishVitalsClear(view) end
     if not active then return end
     if not view.ready then Hide(view)
-    elseif view.retryLayout then Paint(view, false, true) end
+    elseif view.retryLayout or refreshItem then Paint(view, false, true) end
 end
 
 local function QueueSettlement(view)
@@ -501,6 +503,7 @@ end
 local function PaintNow(view)
     if not active then return end
     view.ready = true
+    view.refreshItem = nil
     RetryIfLayoutMissing(view, Paint(view))
 end
 
@@ -531,6 +534,8 @@ local function OnComparisonsAnchored(manager, primaryShown, secondaryShown)
     if active and appliedStyle[ITEM] then
         Safety.Dispatch(FinishComparison, primary)
         Safety.Dispatch(FinishComparison, secondary)
+        local ownerView = views[owner]
+        if ownerView and ownerView.refreshItem and HasComparison(owner) then PaintNow(ownerView) end
     end
     ComparisonLayout.Update(manager, owner, primary, secondary, StyledHeader, primaryShown, secondaryShown)
 end
@@ -542,17 +547,19 @@ end
 
 local function Cleared(view)
     view.ready, view.retryLayout, view.nativeKind = false, false, nil
+    view.refreshItem = nil
     view.vitalsPending = nil
     Hide(view)
 end
 
 local function NativeCleared(view)
     view.ready, view.retryLayout, view.nativeKind = false, false, nil
+    view.refreshItem = nil
     if Vitals and Vitals.Enabled and view.tip == GameTooltip then view.vitalsPending = Vitals.NativeCleared() end
+    if view.queued then return end
     -- ClearLines also runs during in-place rebuilds. A replacement title can
     -- take over in the same native call without dropping the visible art.
-    if view.vitalsPending or active and Safety.Read(view.tip, "IsShown") == true
-        and (view.header.frame:IsShown() or view.outline.frame:IsShown()) then
+    if view.vitalsPending or active and (view.header.frame:IsShown() or view.outline.frame:IsShown()) then
         QueueSettlement(view)
     else
         Hide(view)
@@ -613,6 +620,25 @@ local function IsPrimaryBuild(tooltip, data)
     return type(processing) == "table" and rawequal(processing, Safety.Read(tooltip, "GetPrimaryTooltipInfo"))
 end
 
+-- The visible item already has its card. Repeated ClearLines/item post-calls
+-- only need the final geometry pass when the public item and title stay put.
+local function CanSettleSameItem(view, data)
+    if not view.queued or view.comparison or view.retryLayout or view.kind ~= ITEM
+        or not view.header.frame:IsShown() or type(view.key) ~= "string" or not view.text then return false end
+    if not Safety.Public(data) or type(data) ~= "table" or not canaccesstable(data) then return false end
+    if not Safety.Public(data.type) or data.type ~= ITEM then return false end
+    local link = data.hyperlink
+    if not Safety.Public(link) or link ~= view.key then return false end
+    local title = _G[view.titleName]
+    if not Safety.Public(title) or Safety.Read(title, "GetText") ~= view.text then return false end
+    if view.nativeTitle then
+        return title == view.nativeTitle and Safety.CanDecorate(title)
+            and (Safety.Read(title, "GetAlpha") == 0 or NS.Cosmetics.Fade(title, view))
+    end
+    local chrome = NS.TooltipChrome
+    return not unifiedCard or not chrome or not chrome.IsActive(view.tip)
+end
+
 local function NativePostCall(tooltip, data, kind)
     if not Safety.Public(tooltip) then return end
     local vitalsEnabled = Vitals and Vitals.Enabled and tooltip == GameTooltip
@@ -630,7 +656,8 @@ local function NativePostCall(tooltip, data, kind)
     end
     if not active or not view then return end
     view.ready, view.nativeKind, view.titleDirty = true, kind, true
-    RetryIfLayoutMissing(view, Paint(view, true, nil, data))
+    view.refreshItem = kind == ITEM and CanSettleSameItem(view, data) or nil
+    if not view.refreshItem then RetryIfLayoutMissing(view, Paint(view, true, nil, data)) end
     if NS.TooltipChrome and view.header.frame:IsShown() then NS.TooltipChrome.SettleBackdrop(tooltip) end
 end
 

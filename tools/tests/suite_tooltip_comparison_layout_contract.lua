@@ -129,6 +129,32 @@ assert(Right(first) < item.x and not pending, "single comparison missed the avai
 Update()
 assert(first.writes == 1, "a settled single comparison was reanchored")
 
+-- Loot-roll item data compares at the native owner first. The Suite moves
+-- the already visible item to its fixed corner without a size or show event.
+Setup(2235, 924, 218, 297, 278, 237)
+NativeSingleRight()
+Update()
+assert(first.writes == 0 and not pending, "the original loot-roll anchors should fit")
+item.x = Right(UIParent) - item.w - 2
+NativeSingleRight()
+assert(Intersects(first, item), "the fixed corner did not reproduce the loot-roll overlap")
+if Layout.OwnerMoved then Layout.OwnerMoved(item) end
+AssertSingleRepaired("the fixed loot-roll position changed without a size event")
+assert(Right(first) < item.x, "the equipped tooltip did not move to the free side")
+Layout.OwnerMoved(item)
+Flush()
+assert(first.writes == 1 and not pending, "stable positions were rewritten during settlement")
+
+Setup(2235, 924, 218, 297, 278, 237)
+NativeSingleRight()
+Update()
+Layout.OwnerMoved(item)
+assert(first.writes == 0, "the comparison moved before the new position was measurable")
+item.x = Right(UIParent) - item.w - 2
+NativeSingleRight()
+Flush()
+AssertSingleRepaired("the fixed position settled after the comparison was checked")
+
 Setup(1632, 906, 1310, 60, 325, 550)
 for _ = 1, 3 do
     NativeSingleRight()

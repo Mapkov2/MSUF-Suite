@@ -217,6 +217,7 @@ GameTooltip.scripts.OnShow()
 assert(card.anchor[1] == "BOTTOMRIGHT" and card.anchor[2] == GameTooltip and card.anchor[3] == "TOPRIGHT"
     and card.anchor[4] == 0 and card.anchor[5] == -28 and reads == 1 and not timer,
     "the card does not follow the native tooltip edges")
+local beforeRepeat = pairedReads
 for _ = 1, 30 do
     GameTooltip.scripts.OnTooltipCleared()
     assert(card:IsShown() and outline:IsShown(), "ClearLines dropped the displayed header during a rebuild")
@@ -224,7 +225,9 @@ for _ = 1, 30 do
     assert(card:IsShown(), "an item rebuild showed a native frame between cards")
 end
 assert(reads == 1 and queued == 1, "unchanged rebuilds fetched metadata or queued redundant work")
+assert(pairedReads == beforeRepeat, "repeated visible item post-calls queried header geometry before settlement")
 Flush()
+assert(pairedReads == beforeRepeat + 3, "repeated item post-calls did not apply one final geometry pass")
 function GameTooltip:GetWidth() return 0 end
 GameTooltip.scripts.OnSizeChanged()
 assert(card:IsShown() and timer, "a transient native width dropped the current header")
@@ -546,6 +549,15 @@ assert(backing and backing:IsShown() and backing:GetFrameLevel() == GameTooltip:
     "unified card did not replace both paints")
 for _ = 1, 20 do Build(1, data) end
 assert(createCount == 1 and restoreCount == 0 and backing:IsShown(), "an in-place rebuild recreated or dropped the surface")
+Flush()
+GameTooltip:Hide()
+GameTooltip.scripts.OnTooltipCleared()
+assert(timer and restoreCount == 0 and backing:IsShown(), "a same-frame owner rebuild released its hidden backing")
+callbacks[1](GameTooltip, data)
+GameTooltip:Show()
+GameTooltip.scripts.OnShow()
+Flush()
+assert(restoreCount == 0 and backing:IsShown(), "settlement repainted an unchanged backing through native chrome")
 local rightEdge = 930
 function UIParent:GetRight() return 1000 end
 function UIParent:GetLeft() return 0 end
@@ -558,8 +570,20 @@ assert(card.anchor[4] == 66 and outline.anchor[2] == backing,
 rightEdge = 990
 GameTooltip.scripts.OnSizeChanged()
 assert(card.anchor[4] == 10, "the custom card extends past the right edge of the screen")
+local canDecorateTitle = NS.Safety.CanDecorate
+NS.Safety.CanDecorate = function(region, ...)
+    return region ~= GameTooltipTextLeft1 and canDecorateTitle(region, ...)
+end
+GameTooltipTextLeft1:SetAlpha(.8)
+Build(1, data)
+assert(not backing:IsShown() and GameTooltipTextLeft1:GetAlpha() == .8,
+    "a retained item card covered its newly protected native title")
+NS.Safety.CanDecorate = canDecorateTitle
+Build(1, data)
+assert(backing:IsShown() and GameTooltipTextLeft1:GetAlpha() == 0, "a writable title did not regain its backing")
+local previousRestores = restoreCount
 assert(API.Set("borderMode", "native") and coverMode == "fill", "Keep must keep the native border")
-assert(API.Set("cardSurface", "split") and restoreCount == 1 and not coverMode and not backing:IsShown()
+assert(API.Set("cardSurface", "split") and restoreCount == previousRestores + 1 and not coverMode and not backing:IsShown()
     and GameTooltipTextLeft1:GetAlpha() == .8 and card.fillVisible == true, "split did not restore native regions")
 assert(API.Set("cardSurface", "unified"))
 assert(API.SetTypeStyle("item", "suite") and GameTooltipTextLeft1:GetAlpha() == .8 and not backing:IsShown(),
@@ -623,6 +647,15 @@ ShowComparison(first, firstTitle, firstBadge)
 assert(card.anchor[4] == 0, "the main tooltip still overlaps its comparison")
 ShowComparison(second, secondTitle, secondBadge)
 ShowComparison(reference, refTitle, refBadge)
+
+local oldBottom = GameTooltipTextLeft1.GetBottom
+local oldOffset = card.anchor[5]
+function GameTooltipTextLeft1:GetBottom() return oldBottom(self) - 2 end
+Build(1, GameTooltip.current)
+assert(card.anchor[5] == oldOffset, "the unchanged item refreshed before comparison layout requested it")
+manager:AnchorShoppingTooltips(true, true)
+assert(card.anchor[5] == oldOffset - 2, "comparison positioning read the pending owner card's old geometry")
+GameTooltipTextLeft1.GetBottom = oldBottom
 
 -- Rebuilds of the two equipped items retain the Suite card while the
 -- client's final layout can restore the original title after the item post-call.
