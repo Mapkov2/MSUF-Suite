@@ -143,6 +143,7 @@ Rendering\CollapseCollections.lua
 Rendering\MenuMotion.lua
 Rendering\TabMotion.lua
 Adapters\AddonSkinVisuals.lua
+Adapters\AddonSkinDungeonJournal.lua
 Adapters\AddonSkinCompendium.lua
 Adapters\AddonSkinRestedXP.lua
 Adapters\AddonSkinProfiler.lua

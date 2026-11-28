@@ -55,6 +55,7 @@ local function Frame(kind, parent, source)
     function frame:UnregisterEvent(key) self.events[key] = nil end
     function frame:Show() self.shown = true if self.scripts.OnShow then self.scripts.OnShow(self) end end
     function frame:Hide() self.shown = false end
+    function frame:SetShown(shown) if shown then self:Show() else self:Hide() end end
     return frame
 end
 CreateFrame = function(kind, _, parent) return Frame(kind, parent) end
@@ -83,7 +84,10 @@ local NS = {
     LabelStyle = { CanStyle = function(label) return type(label) == "table" and label.kind == "FontString" end,
         Apply = function(label, owner) labels[label] = owner end,
         Release = function(label, owner) if labels[label] == owner then labels[label] = nil end end },
-    Surface = { Attach = function(frame, spec) surfaces[frame] = { role = spec.role, visible = true } return frame end,
+    Surface = { Attach = function(frame, spec)
+            surfaces[frame] = { role = spec.role, visible = true, opaque = spec.opaqueFill, interactive = spec.interactive }
+            return frame
+        end,
         SetVisible = function(frame, value) if surfaces[frame] then surfaces[frame].visible = value end end },
     ControlSkin = { ApplyButton = function(frame) paints[frame] = "button" end,
         ApplySearchBox = function(frame) paints[frame] = "input" end,
@@ -92,10 +96,12 @@ local NS = {
     MenuMotion = { Release = Noop, OwnerFor = Noop },
     WindowActionSkin = { ApplyExplicit = function(button) paints[button] = "close" return {} end,
         IsApplied = function() return false end, DisableOwner = Noop },
-    Checkmarks = { GetWindowAction = function(frame) return frame.action end },
+    Checkmarks = { GetWindowAction = function(frame) return frame.action end, TrackButton = Noop },
+    WindowControls = { Attach = Noop },
     ContentMotion = { Watch = Noop, Unwatch = Noop, Play = Noop }, Motion = {},
     PublicAPI = {}, AddonSettings = { IsApplied = function() return false end, ReleaseAddon = Noop },
 }
+NS.Surface.Ensure = NS.Surface.Attach
 NS.Registry.NotifyListeners = function(domain, key)
     for owner, callback in pairs(listeners) do callback(owner, domain, key) end
 end
@@ -122,6 +128,7 @@ NS.GenericWindows = {
         return true
     end,
     Disable = Noop,
+    TrackMenuMotion = Noop,
 }
 local gui = { RegisterAsWidget = Noop, RegisterAsContainer = Noop, Release = Noop }
 local dialog = { OpenFrames = {}, Open = function(self, name, widget) self.OpenFrames[name] = widget end }
@@ -135,6 +142,7 @@ LibStub = { GetLibrary = function(_, name)
     if name == "LibDataBroker-1.1" then return broker end
 end }
 Load("Adapters/AddonSkinVisuals.lua")
+Load("Adapters/AddonSkinDungeonJournal.lua")
 Load("Adapters/AddonSkinCompendium.lua")
 Load("Adapters/AddonSkinRestedXP.lua")
 Load("Adapters/AddonSkinProfiler.lua")
@@ -173,10 +181,12 @@ Check(NS.DB.addonSkins.enabled == false, "addon skins must start opt-in")
 Check(#NS.AddonSkinDefinitions >= 35, "the requested addon catalog is incomplete")
 local windows = {}
 for _, entry in ipairs(NS.AddonSkinDefinitions) do
-    local window = Frame("Frame", UIParent, "@Interface/AddOns/" .. entry.addons[1] .. "/Settings.lua:10")
-    window.backdrop, window.Center = {}, Frame("Texture")
-    if entry.exact and entry.roots[1] then _G[entry.roots[1]] = window end
-    if not entry.exact or entry.roots[1] then windows[entry.id] = window end
+    if entry.id ~= "dungeonJournal" or not NS.Client.isForever then
+        local window = Frame("Frame", UIParent, "@Interface/AddOns/" .. entry.addons[1] .. "/Settings.lua:10")
+        window.backdrop, window.Center = {}, Frame("Texture")
+        if entry.exact and entry.roots[1] then _G[entry.roots[1]] = window end
+        if not entry.exact or entry.roots[1] then windows[entry.id] = window end
+    end
 end
 Event("PLAYER_LOGIN") Flush()
 Check(not next(paints), "disabled addon skins painted a foreign window")
@@ -701,7 +711,11 @@ end
 RXPFrame = Frame("Frame", UIParent, "@Interface/AddOns/RXPGuides/GuideWindow.lua:24")
 RXPFrame.protected, RXPFrame.implicit, RXPFrame.name = true, true, "RXPFrame"
 RXPFrame.backdrop, RXPFrame.Center = {}, Frame("Texture")
-function RXPFrame:UpdateVisuals() self.Center.alpha = 1 end
+function RXPFrame:UpdateVisuals()
+    self.Center:SetAlpha(1)
+    self.GuideName.bg:SetAlpha(1)
+    self.Footer.bg:SetAlpha(1)
+end
 local scrollChild = Frame("Frame", RXPFrame)
 RXPFrame.ScrollChild, scrollChild.framePool = scrollChild, {}
 RXP = {}
@@ -710,6 +724,31 @@ function RXP:LoadGuide()
     row.backdrop, row.Center = {}, Frame("Texture")
     scrollChild.framePool[#scrollChild.framePool + 1] = row
     return row
+end
+do
+    local function Backdrop(parent)
+        local frame = Frame("Frame", parent)
+        frame.backdrop, frame.Center = {}, Frame("Texture", frame)
+        return frame
+    end
+    RXPFrame.CurrentStepFrame = Frame("Frame", RXPFrame)
+    RXPFrame.CurrentStepFrame.framePool = {}
+    function RXP.SetStep()
+        local active = RXPFrame.CurrentStepFrame
+        local card = Backdrop(active)
+        card.number = Backdrop(card)
+        active.framePool[#active.framePool + 1] = card
+        return card
+    end
+    RXPFrame.BottomFrame = Backdrop(RXPFrame)
+    RXPFrame.GuideName = Backdrop(RXPFrame)
+    RXPFrame.Footer = Backdrop(RXPFrame)
+    RXPFrame.GuideName.bg = Frame("Texture", RXPFrame.GuideName)
+    RXPFrame.GuideName.icon = Frame("Texture", RXPFrame.GuideName)
+    RXPFrame.Footer.bg = Frame("Texture", RXPFrame.Footer)
+    RXPFrame.Footer.cog = Frame("Button", RXPFrame)
+    RXPFrame.Footer.cog.scripts.OnClick = Noop
+    RXP.SetStep()
 end
 local questAction = Frame("Button", RXPFrame)
 questAction.protected, questAction.backdrop, questAction.Center = true, {}, Frame("Texture")
@@ -736,6 +775,28 @@ function RXPV2GuideWindow.guideSteps:SetRows(rows)
 end
 NS.AddonSkins.SetOption("restedXP", true) Flush()
 Check(paints[RXPFrame] == "shell" and RXPFrame.Center.alpha == 0, "RestedXP legacy shell was skipped")
+do
+    local guide, footer, list = RXPFrame.GuideName, RXPFrame.Footer, RXPFrame.BottomFrame
+    local current = RXPFrame.CurrentStepFrame.framePool[1]
+    Check(surfaces[current].opaque and surfaces[current.number].opaque and surfaces[list].opaque,
+        "RestedXP legacy step, number badge or list still lets the world show through")
+    Check(surfaces[guide].opaque and surfaces[footer].opaque and guide.bg.alpha == 0 and footer.bg.alpha == 0,
+        "RestedXP legacy header or footer still uses the native banner")
+    Check(guide.icon.alpha == 1 and footer.cog.scripts.OnClick == Noop and current.alpha == 1,
+        "RestedXP legacy skin altered the guide icon, settings action or card visibility")
+
+    local rootPaints = paintCounts[RXPFrame]
+    combat = true
+    local nextCard = RXP.SetStep()
+    Flush()
+    Check(not surfaces[nextCard] and nextCard.Center.alpha == 1, "RestedXP painted a legacy step in combat")
+    combat = false
+    Flush()
+    local nextSurface, badgeSurface = surfaces[nextCard], surfaces[nextCard.number]
+    Check(nextSurface and nextSurface.opaque and badgeSurface and badgeSurface.opaque and nextCard.Center.alpha == 0,
+        "RestedXP missed a late legacy active card or its badge")
+    Check(paintCounts[RXPFrame] == rootPaints, "RestedXP repainted the whole guide on a step change")
+end
 Check(paints[RXPV2GuideWindow.frame] == "shell", "RestedXP V2 widget frame was missed")
 Check(questAction.Center.alpha == 1 and questAction.scripts.OnClick == nativeQuestClick,
     "RestedXP skin changed a secure quest action")
@@ -744,9 +805,13 @@ Check(NS.AddonSkins.ResolveApp("RestedXP Guides/Guide Options") == "restedXP", "
 -- without a theme update or an AceGUI widget acquisition.
 local loadedRow = RXP:LoadGuide()
 Flush()
-Check(loadedRow.Center.alpha == 0, "late RestedXP legacy guide row retained native chrome")
+Check(loadedRow.Center.alpha == 0 and not loadedRow.Center:IsShown() and surfaces[loadedRow].interactive,
+    "late RestedXP legacy guide row retained native chrome or lost hover affordance")
+loadedRow.Center:SetVertexColor(0.2, 0.1, 0.5, 1)
+Check(not loadedRow.Center:IsShown(), "the native purple row fill reappeared on hover")
 RXPFrame:UpdateVisuals() Flush()
-Check(RXPFrame.Center.alpha == 0, "RestedXP theme rebuild retained native chrome")
+Check(RXPFrame.Center.alpha == 0 and RXPFrame.GuideName.bg.alpha == 0 and RXPFrame.Footer.bg.alpha == 0,
+    "RestedXP theme rebuild retained native chrome")
 RXPV2GuideWindow:UpdateTheme() Flush()
 Check(RXPV2GuideWindow.frame.Center.alpha == 0, "RestedXP V2 UpdateTheme retained native chrome")
 local painted = paintCounts[RXPV2GuideWindow.frame]
@@ -805,6 +870,8 @@ for at = #children, 1, -1 do if children[at] == pooled.frame then table.remove(c
 pooled.frame.parent = UIParent -- AceGUI.Release removes it from the native window.
 NS.AddonSkins.SetOption("restedXP", false) Flush()
 Check(RXPFrame.Center.alpha == 1, "RestedXP disable did not restore native chrome")
+Check(RXPFrame.GuideName.bg.alpha == 1 and RXPFrame.Footer.bg.alpha == 1 and loadedRow.Center:IsShown()
+    and not surfaces[RXPFrame.CurrentStepFrame.framePool[1]].visible, "RestedXP disable did not restore the legacy guide")
 Check(pooled.frame.rxpBackground.textures[1].alpha == 1, "RXP disable lost a detached pooled card")
 NS.AddonSkins.SetOption("restedXP", true) Flush()
 Check(pooled.frame.rxpBackground.textures[1].alpha == 1, "RXP enable scanned detached unused pool objects")
@@ -1093,6 +1160,91 @@ local offLabel = profiler.PinContainer.pinnedAddons.Example:CreateFontString()
 Check(not labels[offLabel], "disabled profiler construction still received a skin")
 NS.AddonSkins.SetOption("addonProfiler", true) Flush()
 Check(labels[offLabel] and profiler.PinContainer.regions[1].alpha == 0, "profiler re-enable missed its existing pool")
+
+local function DungeonJournal()
+    local journal = Frame("Frame", UIParent)
+    journal.backdrop, journal.Center = {}, Frame("Texture", journal)
+    journal.mainTitle = Frame("FontString", journal)
+    journal.mainTitle:SetTextColor(0.96, 0.79, 0.25, 1)
+    journal.homePanel = Frame("Frame", journal)
+    journal.homePanel.backdrop, journal.homePanel.Center = {}, Frame("Texture", journal.homePanel)
+    journal.homeParchment = Frame("Texture", journal.homePanel)
+    journal.homeCardsContent = Frame("Frame", journal.homePanel)
+    local card = Frame("Button", journal.homeCardsContent)
+    card.backdrop, card.Center = {}, Frame("Texture", card)
+    card.art, card.TopEdge = Frame("Texture", card), Frame("Texture", card)
+    local article = Frame("Frame", journal)
+    journal.questTextInset = article
+    article.backdrop, article.Center, article.TopEdge = {}, Frame("Texture", article), Frame("Texture", article)
+    journal.questParchment = Frame("Texture", article)
+    journal.searchEditBox = Frame("EditBox", journal)
+    journal.searchEditBox.backdrop = {}
+    journal.homeScroll = Frame("ScrollFrame", journal)
+    journal.homeScroll.ScrollBar = Frame("Slider", journal.homeScroll)
+    local protected = Frame("Button", journal.homeCardsContent)
+    protected.protected, protected.backdrop = true, {}
+    journal:Hide()
+    return journal, card, protected
+end
+
+local function JournalContract()
+    local journal, card, protected = DungeonJournal()
+    ForeverDungeonJournalFrame = journal
+    ForeverDungeonJournal_NS = {
+        ToggleJournal = function() journal:Show() end,
+        RefreshHomeCards = function() journal.homePanel.Center:SetVertexColor(.3, .2, .1, .5) end,
+        ToggleLootFilterWindow = function()
+            local window = Frame("Frame", journal)
+            window.backdrop, window.Center = {}, Frame("Texture", window)
+            ForeverDungeonJournalLootFilter = window
+        end,
+        ToggleBugReportWindow = function() journal.bugReportWindow = Frame("Frame", journal) end,
+        ShowModeChooser = function()
+            local chooser = Frame("Frame", UIParent)
+            local option = Frame("Button", chooser)
+            option.Center, option.TopEdge = Frame("Texture", option), Frame("Texture", option)
+            option.title = Frame("FontString", option)
+            chooser.gamer = option
+            ForeverDungeonJournalModeChooser = chooser
+        end,
+    }
+    NS.AddonSkins.SetOption("dungeonJournal", true) Flush()
+    Check(not surfaces[journal], "hidden DungeonJournal was painted")
+    ForeverDungeonJournal_NS.ToggleJournal() Flush()
+    Check(surfaces[journal].role == "shell" and surfaces[card].role == "panel" and not surfaces[protected],
+        "DungeonJournal did not apply its shell and cards safely")
+    Check(not journal.Center:IsShown() and not journal.homeParchment:IsShown() and not journal.homePanel.Center:IsShown(),
+        "DungeonJournal native panel chrome covered the themed surfaces")
+    Check(card.art:IsShown() and card.TopEdge:IsShown() and not card.Center:IsShown(),
+        "DungeonJournal lost the picture or state edge of an illustrated card")
+    Check(journal.questParchment:IsShown() and journal.questTextInset.Center:IsShown()
+        and not journal.questTextInset.TopEdge:IsShown(), "DungeonJournal lost the quest reading surface or retained its trim")
+    Check(surfaces[journal.searchEditBox].role == "input" and paints[journal.homeScroll.ScrollBar] == "scrollbar",
+        "DungeonJournal did not skin its search and home scrollbar")
+    combat = true
+    ForeverDungeonJournal_NS.ToggleLootFilterWindow() Flush()
+    local filter = ForeverDungeonJournalLootFilter
+    Check(not surfaces[filter], "DungeonJournal styled a newly created dialog in combat")
+    combat = false
+    Flush()
+    Check(surfaces[filter].role == "shell" and not filter.Center:IsShown(), "late DungeonJournal filter missed the skin")
+    ForeverDungeonJournal_NS.ToggleBugReportWindow() Flush()
+    Check(surfaces[journal.bugReportWindow].role == "shell", "anonymous DungeonJournal report window was missed")
+    ForeverDungeonJournal_NS.ShowModeChooser() Flush()
+    local modeCard = ForeverDungeonJournalModeChooser.gamer
+    Check(surfaces[modeCard].role == "panel" and not modeCard.Center:IsShown() and modeCard.TopEdge:IsShown(),
+        "DungeonJournal mode card did not preserve its hover edge over the themed fill")
+    local late = Frame("FontString", card)
+    card.regions[#card.regions + 1] = late
+    ForeverDungeonJournal_NS.RefreshHomeCards() Flush()
+    Check(labels[late] and not journal.homePanel.Center:IsShown(), "DungeonJournal's native refresh exposed chrome or missed late text")
+    NS.AddonSkins.SetOption("dungeonJournal", false) Flush()
+    Check(journal.Center:IsShown() and journal.homeParchment:IsShown() and filter.Center:IsShown() and not labels[late]
+        and journal.homePanel.Center.vertex[4] == .5 and journal.mainTitle.textColor[1] == .96,
+        "DungeonJournal disable did not restore the current native artwork and colors")
+end
+
+if NS.Client.isForever then JournalContract() end
 
 local protected = Frame()
 protected.protected = true

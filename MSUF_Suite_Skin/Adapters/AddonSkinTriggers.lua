@@ -110,10 +110,20 @@ local function RestedChanged()
     if Skins.IsEnabled("restedXP") then Skins.RefreshAddon("restedXP") end
 end
 
+local function RestedLegacyStepChanged()
+    if Skins.IsEnabled("restedXP") and not Skins.cooperative.restedXP then
+        NS.Registry.QueueJob(NS.RestedXPSkin.RefreshLegacySteps)
+    end
+end
+
 function Skins.ObserveRestedXP()
     if not Skins.IsEnabled("restedXP") then return end
     -- Restoring or switching a guide builds legacy rows without UpdateVisuals.
-    Hook(rawget(_G, "RXP"), "LoadGuide", RestedChanged)
+    local addon = rawget(_G, "RXP")
+    Hook(addon, "LoadGuide", RestedChanged)
+    -- SetStep creates legacy cards and badges. UpdateText can run for
+    -- objective progress without constructing any frames.
+    Hook(addon, "SetStep", RestedLegacyStepChanged)
     Hook(rawget(_G, "RXPFrame"), "UpdateVisuals", RestedChanged)
     local window = rawget(_G, "RXPV2GuideWindow")
     Hook(window, "UpdateTheme", RestedChanged)
@@ -145,6 +155,7 @@ end
 local function InstallEntry(entry)
     if not Skins.IsEnabled(entry.id) or Skins.cooperative[entry.id] then return end
     if entry.id == "questie" then NS.AddonSkinQuestie.Install() end
+    if entry.id == "dungeonJournal" then NS.AddonSkinDungeonJournal.Install() end
     local callback = callbacks[entry.id]
     if callback then
         for _, key in ipairs(entry.slash or {}) do Hook(SlashCmdList, key, callback) end

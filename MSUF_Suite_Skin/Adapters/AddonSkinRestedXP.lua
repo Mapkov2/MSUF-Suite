@@ -9,6 +9,56 @@ local known, pending = setmetatable({}, { __mode = "k" }), setmetatable({}, { __
 local collected = setmetatable({}, { __mode = "k" })
 local generation = 1
 local PaintNewWidgets
+-- Legacy active steps sit above the guide and can contain paragraphs of rich
+-- text. They and the list need their own solid backing even in glass themes.
+local legacyShell = { role = "shell", radius = 6, opaqueFill = true, allowImplicitProtected = true, motion = false }
+local legacyBand = { role = "card", radius = 4, opaqueFill = true, allowImplicitProtected = true, motion = false }
+local legacyBadge = { role = "input", radius = 4, opaqueFill = true, allowImplicitProtected = true, motion = false }
+local legacyRow = { role = "card", radius = 4, keepGlassFill = true, interactive = true, allowImplicitProtected = true, motion = false }
+
+local function PaintLegacySteps(root, owner)
+    local active = Safety.Field(root, "CurrentStepFrame")
+    local pool = Safety.Field(active, "framePool")
+    if type(pool) ~= "table" or Safety.Read(active, "IsVisible") ~= true then return true end
+    for _, card in ipairs(pool) do
+        if Visuals.Backdrop(card, owner, legacyShell, true) then
+            Visuals.Backdrop(Safety.Field(card, "number"), owner, legacyBadge, true)
+        end
+    end
+    return true
+end
+
+local function PaintLegacyBand(band, owner)
+    if Visuals.Backdrop(band, owner, legacyBand, true) then
+        Visuals.Fade(Safety.Field(band, "bg"), owner, true)
+    end
+end
+
+local function PaintLegacy(root, owner)
+    Visuals.Backdrop(Safety.Field(root, "BottomFrame"), owner, legacyShell, true)
+    PaintLegacyBand(Safety.Field(root, "GuideName"), owner)
+    PaintLegacyBand(Safety.Field(root, "Footer"), owner)
+    PaintLegacySteps(root, owner)
+
+    local pool = Safety.Field(Safety.Field(root, "ScrollChild"), "framePool")
+    if type(pool) ~= "table" then return end
+    for _, row in ipairs(pool) do
+        if Visuals.Backdrop(row, owner, legacyRow, true) then
+            -- Legacy row hover retints Center through SetBackdropColor.
+            local center = Safety.Field(row, "Center")
+            if Safety.CanDecorate(center, true) then NS.Cosmetics.FadeDecoration(center, owner) end
+        end
+    end
+end
+
+function Skin.RefreshLegacySteps()
+    local skins = NS.AddonSkins
+    if not skins.IsEnabled("restedXP") or skins.cooperative.restedXP or NS.IsCombatLocked() then return end
+    local root = Safety.Field(_G, "RXPFrame")
+    local state = Safety.Public(root) and root and skins.roots[root]
+    if state and state.applied then skins.RunTask("restedXP", "window", PaintLegacySteps, root, state.owner) end
+end
+
 local leafMode = { rootSurface = false, allowImplicitProtected = true, maxDepth = 4, maxNodes = 96 }
 local rootTypes = { RXPV2GuideWindow = true, RXPV2ActiveStepsFrame = true,
     RXPV2ActivePartyStepsFrame = true, RXPV2Popup = true }
@@ -66,6 +116,7 @@ function Skin.Paint(frame, owner)
     -- GetGuideWindow publishes its global only after AceGUI's OnAcquire.
     NS.AddonSkins.ObserveRestedXP()
     Visit(frame, owner, 640, 0)
+    if frame == Safety.Field(_G, "RXPFrame") then PaintLegacy(frame, owner) end
     if next(pending) then NS.Registry.QueueJob(PaintNewWidgets) end
 end
 

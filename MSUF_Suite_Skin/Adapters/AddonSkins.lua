@@ -89,6 +89,16 @@ local function Paint(state)
     state.blocked = false
     state.releasePending = nil
     if Visuals.UseLook then Visuals.UseLook(state.owner, Skins.GetLook(state.id)) end
+    if state.id == "dungeonJournal" and NS.Client.isForever then
+        local wasApplied = state.applied
+        state.applied = NS.AddonSkinDungeonJournal.Paint(state.frame, state.owner)
+        state.dirty = not state.applied
+        if state.applied and not wasApplied then
+            NS.GenericWindows.TrackMenuMotion(state.frame, state.owner, true)
+            NS.WindowControls.Attach(state.frame, state.owner)
+        end
+        return
+    end
     if state.embedded or state.chrome then
         local applied = state.embedded and NS.GenericWindows.ApplyDescendant(state.frame, state.owner, embeddedMode)
         if state.chrome then applied = Visuals.ApplyDiscovered(state.frame, state.owner) end

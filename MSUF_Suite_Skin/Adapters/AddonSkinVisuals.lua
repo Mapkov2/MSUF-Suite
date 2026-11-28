@@ -49,10 +49,14 @@ function Visuals.Surface(target, owner, role, allowImplicitProtected)
     if NS.WindowActionSkin.IsApplied(target) then return NS.WindowActionSkin.GetOwner(target) == owner end
     local styles = allowImplicitProtected and implicitSpecs or specs
     local look = looks[owner]
-    local style = role == "shell" and look and look.softerWindow and not allowImplicitProtected
-        and softerShell or styles[role] or styles.panel
-    if not NS.Surface.Attach(target, style) then return false end
-    NS.Surface.SetVisible(target, true)
+    if type(role) == "table" then
+        if not NS.Surface.Ensure(target, role) then return false end
+    else
+        local style = role == "shell" and look and look.softerWindow and not allowImplicitProtected
+            and softerShell or styles[role] or styles.panel
+        if not NS.Surface.Attach(target, style) then return false end
+        NS.Surface.SetVisible(target, true)
+    end
     Owned(owner).surfaces[target] = true
     return true
 end
