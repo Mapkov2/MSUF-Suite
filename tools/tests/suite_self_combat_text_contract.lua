@@ -17,6 +17,20 @@ local secret = setmetatable({}, {
 })
 local healSecret = setmetatable({}, getmetatable(secret))
 local firstPayload, secondPayload = secret, healSecret
+local secretZero = setmetatable({}, getmetatable(secret))
+local nativeZero, nativeDamage = {}, {}
+if arg[2] ~= "fallback" then
+    C_StringUtil = {
+        TruncateWhenZero = function(value)
+            assert(rawequal(value, secret) or rawequal(value, secretZero), "unexpected native absorb formatting input")
+            return rawequal(value, secretZero) and nativeZero or nativeDamage
+        end,
+        WrapString = function(value, prefix, suffix)
+            assert(prefix == "-" and suffix == "", "native formatter must own the damage sign")
+            return value == nativeZero and "" or "-12"
+        end,
+    }
+end
 local Widget
 Widget = function()
     local w = { scripts = {}, events = {}, shown = false }
@@ -95,7 +109,9 @@ C_CVar = {
 }
 local function Dispatch(callback, ...) dispatches = dispatches + 1; return callback(...) end
 local NS = {
-    Public = function(value) return not rawequal(value, secret) and not rawequal(value, healSecret) end,
+    Public = function(value)
+        return not rawequal(value, secret) and not rawequal(value, healSecret) and not rawequal(value, secretZero)
+    end,
     Client = { SupportsEvent = function() return validEvent end },
     IsCombatLocked = function() return locked end,
     Safety = { IsForbidden = function() return false end },
@@ -180,11 +196,37 @@ firstPayload, secondPayload = secret, healSecret
 Event("COMBAT_TEXT_UPDATE", "RESIST")
 assert(rawequal(M.slots[M.cursor].text.value, secret) and M.slots[M.cursor].text.format == "-%s",
     "partial mitigation did not send its secret damage directly to the native sink")
--- Absorb amounts can be private; the display never filters any amount for
--- zero. A non-nil partial marker preserves that native text behavior.
+for _, kind in ipairs({ "ABSORB", "SPELL_ABSORB" }) do
+    local before = M.cursor
+    firstPayload, secondPayload = 0, 37
+    Event("COMBAT_TEXT_UPDATE", kind)
+    assert(M.cursor == before, "a full absorb made a -0 damage number")
+    firstPayload, secondPayload = 12, nil
+    Event("COMBAT_TEXT_UPDATE", kind)
+    assert(M.cursor == before, "an absorb notice without partial damage showed a number")
+    secondPayload = 37
+    Event("COMBAT_TEXT_UPDATE", kind)
+    assert(M.cursor ~= before and M.slots[M.cursor].text.format == "-%s"
+        and M.slots[M.cursor].text.value == 12, "a partial absorb lost its damage")
+end
+if C_StringUtil then
+    firstPayload = secretZero
+    Event("COMBAT_TEXT_UPDATE", "ABSORB")
+    assert(M.slots[M.cursor].text.format == "%s" and M.slots[M.cursor].text.value == "",
+        "a secret zero must not leave a damage sign")
+    firstPayload = secret
+    Event("COMBAT_TEXT_UPDATE", "SPELL_ABSORB")
+    assert(M.slots[M.cursor].text.format == "%s" and M.slots[M.cursor].text.value == "-12",
+        "positive secret damage must keep its sign")
+else
+    firstPayload = secret
+    Event("COMBAT_TEXT_UPDATE", "SPELL_ABSORB")
+    assert(M.slots[M.cursor].text.format == "-%s" and rawequal(M.slots[M.cursor].text.value, secret),
+        "absorb should keep forwarding a secret when native formatters are unavailable")
+end
 firstPayload = 0
-Event("COMBAT_TEXT_UPDATE", "ABSORB")
-assert(M.slots[M.cursor].text.value == 0, "absorb amount was filtered in Lua")
+Event("COMBAT_TEXT_UPDATE", "BLOCK")
+assert(M.slots[M.cursor].text.value == 0, "the absorb guard changed BLOCK handling")
 firstPayload = secret
 local before = reads
 M.config.showHealing = false

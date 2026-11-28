@@ -9,6 +9,9 @@ local IN_COMBAT = { inCombat = true }
 -- with a Dispatch before.
 local DIRECT = { inCombat = true, direct = true }
 local M = {}
+local ABSORB = 6
+local StringUtil = C_StringUtil or {}
+local TruncateWhenZero, WrapString = StringUtil.TruncateWhenZero, StringUtil.WrapString
 
 -- Blizzard_CombatText/Shared/CombatText.lua on live and forever reads this
 -- synchronous event immediately. Its payload is a public message type;
@@ -16,7 +19,7 @@ local M = {}
 local KINDS = {
     DAMAGE = 1, SPELL_DAMAGE = 1, DAMAGE_SHIELD = 1, SPLIT_DAMAGE = 1,
     DAMAGE_CRIT = 2, SPELL_DAMAGE_CRIT = 2,
-    BLOCK = 5, SPELL_BLOCK = 5, RESIST = 5, SPELL_RESIST = 5, ABSORB = 5, SPELL_ABSORB = 5,
+    BLOCK = 5, SPELL_BLOCK = 5, RESIST = 5, SPELL_RESIST = 5, ABSORB = ABSORB, SPELL_ABSORB = ABSORB,
     HEAL = 3, PERIODIC_HEAL = 3, HEAL_ABSORB = 3, PERIODIC_HEAL_ABSORB = 3,
     HEAL_CRIT = 4, PERIODIC_HEAL_CRIT = 4, HEAL_CRIT_ABSORB = 4,
 }
@@ -115,7 +118,7 @@ end
 
 -- slot.normalKind and slot.critKind: the colour (1 damage, 3 heal) each
 -- string has; nil after Layout.
-local function Paint(self, slot, kind, amount)
+local function Paint(self, slot, kind, amount, format)
     local heal, crit = kind >= 3, kind == 2 or kind == 4
     local text = crit and slot.crit or slot.normal
     if slot.text ~= text then
@@ -138,7 +141,7 @@ local function Paint(self, slot, kind, amount)
     -- The frame's own alpha is never anything but 1: the fade is an Alpha
     -- animation (no final alpha kept), which leaves it when the animation
     -- stops or finishes.
-    text:SetFormattedText(heal and "+%s" or "-%s", amount)
+    text:SetFormattedText(format or (heal and "+%s" or "-%s"), amount)
     slot.frame:Show()
 end
 
@@ -150,17 +153,25 @@ local function CombatText(self, _, messageType)
     if (heal and not self.config.showHealing) or (not heal and not self.config.showDamage) then return end
     -- This getter is meaningful only inside COMBAT_TEXT_UPDATE: never defer it.
     local first, second = self.api.GetCurrentEventInfo()
-    if kind == 5 then
-        -- Partial mitigation carries damage in the first field. Blizzard
-        -- uses the second field (arg3) to distinguish full block/resist
-        -- notices; a public nil there carries no damage message.
+    local format
+    if kind >= 5 then
         if S.Public(second) and second == nil then return end
+        -- Blizzard's absorb event also requires positive damage. With a
+        -- secret amount, the native formatters omit both the zero and sign.
+        if kind == ABSORB then
+            if S.Public(first) then
+                if type(first) ~= "number" or first <= 0 then return end
+            elseif TruncateWhenZero and WrapString then
+                first = WrapString(TruncateWhenZero(first), "-", "")
+                format = "%s"
+            end
+        end
         kind = 1
     end
     self.cursor = self.cursor % self.config.maxMessages + 1
     local slot = self.slots[self.cursor]
     if slot.playing then slot.animation:Stop() end
-    if heal then Paint(self, slot, kind, second) else Paint(self, slot, kind, first) end
+    if heal then Paint(self, slot, kind, second) else Paint(self, slot, kind, first, format) end
     slot.animation:Play()
     slot.playing = true
 end
