@@ -154,6 +154,7 @@ Global({ "assistStyle", "assistColor", "assistAlpha", "assistExpansion", "assist
 Global({ "showOnPanels" }, { panels = true })
 Global({ "rangeColor", "usableColor", "noPowerColor", "unusableColor" }, { style = true, tint = true })
 Global({ "castHighlight" }, { state = true, native = true })
+Global({ "castAnimations", "cooldownReadyFlash" }, { style = true })
 Global({ "hideEmptyCharges" }, { count = true, native = true })
 Global({ "desaturateCooldown", "cooldownAlpha" }, { curves = true, cooldown = true, native = true })
 Global({ "rangeColoring" }, { events = true, repaint = true, native = true })

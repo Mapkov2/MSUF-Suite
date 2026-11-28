@@ -132,7 +132,7 @@ local EVENTS = { "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BON
     "SPELL_UPDATE_ICON", "UPDATE_SUMMONPETS_ACTION",
     "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_FORM", "UPDATE_SHAPESHIFT_COOLDOWN",
     "PET_BAR_UPDATE", "PET_UI_UPDATE", "PET_BAR_UPDATE_COOLDOWN", "UNIT_PET",
-    "MODIFIER_STATE_CHANGED", "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD" }
+    "MODIFIER_STATE_CHANGED", "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }
 -- The kit host registers the events while the preview shows and repaints once
 -- a frame however many arrive; the events themselves stay here.
 function Preview.Watch(ui)
@@ -143,6 +143,7 @@ function Preview.Watch(ui)
     end
     ui.kit = Suite.PreviewKit.NewHost(nil, { frame = host, paint = function() ui.Paint() end,
         activate = function(kit)
+            ui.buttonMetrics = nil
             for _, nativeEvent in ipairs(EVENTS) do host:RegisterEvent(nativeEvent) end
             EventRegistry:RegisterCallback(event, ActionsChanged, kit)
             kit:Paint("show")
@@ -153,6 +154,7 @@ function Preview.Watch(ui)
         end })
     host:SetScript("OnEvent", function(_, event, unit)
         if event == "UNIT_PET" and (IsSecret(unit) or unit ~= "player") then return end
+        if event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then ui.buttonMetrics = nil end
         ui.kit:Request("event")
     end)
     host:SetScript("OnShow", function() ui.kit:Activate() end)

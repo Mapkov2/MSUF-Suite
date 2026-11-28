@@ -209,6 +209,8 @@ B.Section(id, "appearance", "Button appearance", {
     Color("interactionColor", "Highlight color", initial.interactionColor),
     Bool("interactionClassColor", "Class-colored highlights", initial.interactionClassColor),
     Bool("castHighlight", "Highlight the spell being cast", true),
+    Bool("castAnimations", "Show spellcast animations", true),
+    Bool("cooldownReadyFlash", "Flash when cooldown ends", true),
     Choice("procGlow", "Spell alert glow", ENUM.PROC_GLOW.BLIZZARD, { "Blizzard glow", "Pixel border", "None" }),
     -- MSUF's icon skin of every button, chosen on MSUF's Icon Skins page:
     -- DEFAULT follows its default skin, CUSTOM keeps the look above.

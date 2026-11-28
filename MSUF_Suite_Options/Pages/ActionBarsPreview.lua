@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 local Suite, S, M, W, T, Tr, HM = P.Suite, P.S, P.M, P.W, P.T, P.Tr, P.HM
 local Preview = P.ActionBarPreview
 local ID, PAGE = "actionbars", "suite_actionbars"
@@ -84,7 +85,8 @@ local function NewCooldown(tile)
     return cooldown
 end
 local function NewTile(ui, ordinal)
-    local tile = CreateFrame("Button", nil, ui.canvas)
+    local tile = PixelLayoutRegion(CreateFrame("Button", nil, ui.canvas))
+    tile.mediaBorder = false
     tile.ordinal = ordinal
     tile.fill = tile:CreateTexture(nil, "BACKGROUND")
     tile.icon = tile:CreateTexture(nil, "ARTWORK")
@@ -207,6 +209,7 @@ local form = {}
 local function TileForm(c)
     form.shape, form.ring, form.legacy = TileShape(c)
     form.skin = Suite.HostBridge.IconSkinLook(c.iconSkin, form.shape)
+    form.mediaBorder = Suite.ResolveActionBarMediaBorder(c.mediaBorder)
     form.glow = ClassColor(c, "interactionClassColor", "interactionColor")
     return form
 end
@@ -244,8 +247,7 @@ local function StyleTile(tile, c, p, bar, size, height, color, look)
     -- MSUF's icon skin as the bars draw it (Style.lua, Decorations.lua), in
     -- place of the border, the frame art and a shaped button's ring.
     local skin = look.skin
-    local border, zoom = skin and 0 or c.borderSize, c.iconZoom / 100
-    tile:SetSize(size, height)
+    local border, zoom = (skin or look.mediaBorder) and 0 or c.borderSize, c.iconZoom / 100
     tile.icon:ClearAllPoints()
     tile.icon:SetPoint("TOPLEFT", border, -border)
     tile.icon:SetPoint("BOTTOMRIGHT", -border, border)
@@ -259,6 +261,10 @@ local function StyleTile(tile, c, p, bar, size, height, color, look)
     ShapeTile(tile, shape, legacy)
     local fancy = round or (c.borderArt == Suite.ActionBarEnum.BORDER_ART.BLIZZARD and not skin)
     Border(tile.edges, tile, border, color, not fancy)
+    if look.mediaBorder or tile.mediaBorder then
+        tile.mediaBorder = tile.mediaBorder or {}
+        Suite.PaintActionBarMediaBorder(tile.mediaBorder, tile, look.mediaBorder, c, P.RGB(color))
+    end
     if skin or tile.skinned then tile.skinned = Suite.HostBridge.PaintIconSkin(tile, skin, size, height) or nil end
     tile.art:SetShown(fancy and border > 0 and not skin)
     if fancy then
@@ -502,19 +508,56 @@ local function ReadTiles(ui, bar, count, c)
     return shown
 end
 
+-- Match the live bar's root-pixel steps before fitting the sample to the menu.
+-- Keep the result across paints for cooldowns, charges and action updates.
+local function ButtonMetrics(ui, size, gap, percent)
+    local m = ui.buttonMetrics
+    if m and m.size == size and m.gap == gap and m.percent == percent then
+        return m
+    end
+    m = { size = size, gap = gap, percent = percent, width = size, spacing = gap, height = size * percent / 100 }
+    local factor, scale = PixelUtil.GetPixelToUIUnitFactor(), UIParent:GetEffectiveScale()
+    if Suite.Finite(factor) and factor > 0 and Suite.Finite(scale) and scale > 0 then
+        local pixel = factor / scale
+        m.width = math.floor(size / pixel + .5) * pixel
+        m.spacing = math.floor(gap / pixel + .5) * pixel
+        m.height = math.floor(m.height / pixel + .5) * pixel
+        ui.buttonMetrics = m
+    end
+    return m
+end
+
+local function LayoutTiles(ui, m, slots, columns, rows, r, vertical, start)
+    if m.slots == slots and m.rowLimit == r and m.vertical == vertical and m.start == start then return end
+    m.slots, m.rowLimit, m.vertical, m.start = slots, r, vertical, start
+    local dx, dy = m.width + m.spacing, m.height + m.spacing
+    for i = 1, slots do
+        local tile = ui.tiles[i]
+        local col, row = Suite.ActionBarCell(i - 1, columns, rows, r, vertical, start)
+        tile:SetSize(m.width, m.height)
+        tile:ClearAllPoints()
+        tile:SetPoint("TOPLEFT", ui.canvas, "TOPLEFT", col * dx, -row * dy)
+        -- A shared grid edge stays closed when the menu fits the sample at a fractional scale.
+        tile:SetPoint("BOTTOMRIGHT", ui.canvas, "TOPLEFT", (col + 1) * dx - m.spacing, -(row + 1) * dy + m.spacing)
+    end
+end
+
 local function Paint(ui)
     if not ui.canvas:IsVisible() then return end
     Preview.RefreshScope(ui)
     local bar, c = ui.selected(), S.Config(ID)
     local p = "bar" .. bar
-    local count, size, gap = c[p .. "Buttons"], c[p .. "Size"], c[p .. "Spacing"]
-    local buttonHeight = bar <= 10 and c.buttonShape == Suite.ActionBarEnum.BUTTON_SHAPE.SQUARE
-        and math.floor(size * (c[p .. "HeightPercent"] or 100) / 100 + .5) or size
-    local columns, rows, r = Suite.ActionBarGrid(count, c[p .. "Rows"], c[p .. "Vertical"])
+    local count = c[p .. "Buttons"]
+    local shown = ReadTiles(ui, bar, count, c)
+    local gridCount = bar == Suite.ActionBarEnum.BAR.STANCE and shown or count
+    local percent = bar <= Suite.ActionBarEnum.BAR.LAST_ACTION and c.buttonShape == Suite.ActionBarEnum.BUTTON_SHAPE.SQUARE
+        and c[p .. "HeightPercent"] or 100
+    local metrics = ButtonMetrics(ui, c[p .. "Size"], c[p .. "Spacing"], percent)
+    local size, gap, buttonHeight = metrics.width, metrics.spacing, metrics.height
+    local columns, rows, r = Suite.ActionBarGrid(gridCount, c[p .. "Rows"], c[p .. "Vertical"])
     local width, height = columns * size + (columns - 1) * gap, rows * buttonHeight + (rows - 1) * gap
     local arrowSide = Preview.PageArrowSide(bar, c)
     local left, right, bottom, top = Bounds(c, p, width, height, size, buttonHeight, arrowSide)
-    local shown = ReadTiles(ui, bar, count, c)
     Preview.Sample(ui.displayed, shown, bar, c)
     local flyoutTile, direction, entrySize = FlyoutSample(ui, c, p, bar, shown, columns, rows, size)
     ui.flyoutTile, ui.flyoutBar = flyoutTile, bar
@@ -534,13 +577,11 @@ local function Paint(ui)
     local color = ClassColor(c, "borderClassColor", "borderColor")
     Background(ui, c, p, width, height, color)
     local look = TileForm(c)
+    LayoutTiles(ui, metrics, gridCount, columns, rows, r, c[p .. "Vertical"], c[p .. "Start"])
     for i, tile in ipairs(ui.tiles) do
         local shown = i <= count
         if shown then
             StyleTile(tile, c, p, bar, size, buttonHeight, color, look)
-            local col, row = Suite.ActionBarCell(i - 1, columns, rows, r, c[p .. "Vertical"], c[p .. "Start"])
-            tile:ClearAllPoints()
-            tile:SetPoint("TOPLEFT", ui.canvas, "TOPLEFT", col * (size + gap), -row * (buttonHeight + gap))
             shown = tile.filled or c[p .. "ShowEmpty"]
         end
         tile:SetShown(shown)
@@ -562,14 +603,14 @@ function Preview.Build(ctx, parent, y, width, height, selected)
     ui.canvas = CreateFrame("Frame", nil, host)
     ui.canvas:SetPoint("CENTER", host, "CENTER", 0, 2)
     ui.arrows = NewArrows(ui.canvas)
-    ui.background = CreateFrame("Button", nil, ui.canvas)
+    ui.background = PixelLayoutRegion(CreateFrame("Button", nil, ui.canvas))
     ui.background.fill = ui.background:CreateTexture(nil, "BACKGROUND")
     ui.background.fill:SetAllPoints()
     ui.background.edges = Edges(ui.background)
     Target(ui, ui.background, "background", "bar_background")
     for i = 1, 12 do ui.tiles[i] = NewTile(ui, i) end
     for _, side in ipairs({ "Left", "Right" }) do
-        local cap = CreateFrame("Button", nil, ui.canvas)
+        local cap = PixelLayoutRegion(CreateFrame("Button", nil, ui.canvas))
         cap.pieces = {}
         for i = 1, 4 do cap.pieces[i] = cap:CreateTexture(nil, "ARTWORK") end
         ui.caps[side] = cap

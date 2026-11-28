@@ -20,6 +20,7 @@ local STYLE_BORDER, STYLE_FILL, STYLE_BLIZZARD = AB.ENUM.HIGHLIGHT.BORDER, AB.EN
 local PROC_BLIZZARD = AB.ENUM.PROC_GLOW.BLIZZARD
 -- Cooldown frames beside the main swipe that follow the icon.
 local EXTRA_COOLDOWNS = { "chargeCooldown", "lossOfControlCooldown" }
+local CAST_EFFECTS = { "SpellCastAnimFrame", "InterruptDisplay", "TargetReticleAnimFrame" }
 AB.styleGen = 0
 
 local function Class()
@@ -343,6 +344,37 @@ local function StyleCooldowns(rec, size, fontScale)
     end
 end
 
+local function StyleEffect(context, frame, enabled)
+    if not frame then return end
+    if enabled then
+        context:RestoreProperty(frame, "SetAlpha")
+    else
+        context:Alpha(frame, 0)
+    end
+end
+
+local function StyleAnimations(rec)
+    local button = rec.button
+    local context, config = M.context, M.config
+    -- Keep Blizzard's animation callbacks running. The cast frame's OnHide
+    -- restores the cooldown swipe, and the finish animation clears cast state.
+    if rec.native then
+        for _, key in ipairs(CAST_EFFECTS) do
+            StyleEffect(context, button[key], config.castAnimations)
+        end
+    end
+    StyleEffect(context, button.CooldownFlash, config.cooldownReadyFlash)
+    -- The main swipe already has bling disabled; charge recharges have their own cooldown.
+    local charges = button.chargeCooldown
+    if charges then
+        if config.cooldownReadyFlash then
+            context:RestoreProperty(charges, "SetDrawBling")
+        else
+            context:Property(charges, "GetDrawBling", "SetDrawBling", false)
+        end
+    end
+end
+
 -- Applies the static look to one button; all writes are idempotent and
 -- nothing here runs from events. A button Masque skins (Masque.lua) keeps
 -- only the Suite's texts and cooldowns: icon, frame, interaction art, shape
@@ -359,6 +391,7 @@ function AB.StyleButton(rec)
     end
     StyleTexts(rec, size, border, fontScale)
     StyleCooldowns(rec, math.min(size, bar.height or size), fontScale)
+    StyleAnimations(rec)
     if AB.style.mediaBorder or rec.mediaBorderFrame then AB.StyleMediaBorder(rec) end
     -- The skin's layers are textures of the button around its icon, under
     -- the cooldown swipe and texts; drawn here only (out of combat, like the

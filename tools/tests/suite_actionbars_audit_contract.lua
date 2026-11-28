@@ -45,10 +45,15 @@ assert(config.pageArrows == false and config.pagingModifiers == false and config
     and config.pickupModifier == rules.pickupModifier.default, "the Behavior reset left visible settings behind")
 -- Button appearance keeps its hidden icon skin in the reset (no other control
 -- offers the way back), so the page filters only Behavior.
+assert(config.castAnimations and config.cooldownReadyFlash, "older profiles should keep the default animations")
+assert(Control("castAnimations").meta.sectionId == "suite_actionbars_appearance")
+assert(Control("cooldownReadyFlash").meta.sectionId == "suite_actionbars_appearance")
 assert(rules.iconSkin.hidden and S.SetMany("actionbars", { iconSkin = "CUSTOM", buttonShape = ENUM.BUTTON_SHAPE.CIRCLE }))
+assert(S.SetMany("actionbars", { castAnimations = false, cooldownReadyFlash = false }))
 Reset("appearance")
 assert(config.iconSkin == rules.iconSkin.default and config.buttonShape == rules.buttonShape.default,
     "the Button appearance reset no longer restores the icon skin")
+assert(config.castAnimations and config.cooldownReadyFlash, "Button appearance reset kept animations off")
 -- The generic reset still resets the hidden rules it is handed: the Damage
 -- Meter's gradient D-pad and the icon skins of other pages depend on it.
 assert(S.SetMany("actionbars", { imported = true }))
