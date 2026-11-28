@@ -685,20 +685,28 @@ function D.ApplyMouse(win)
 end
 
 local function Round(value) return floor(value + .5) end
-function D.SaveGeometry(win, sized)
-    local frame, keys = win.frame, D.KEYS[win.index]
+function D.ScreenOffsets(frame)
     local right, bottom = frame:GetRight(), frame:GetBottom()
     local parentRight, parentBottom = UIParent:GetRight(), UIParent:GetBottom()
     -- The frame's edges are in its own scale, UIParent's in the screen's: the
     -- offsets are saved in the window's scale (see D.ApplyScale).
-    local ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
-    if not (Finite(right) and Finite(bottom) and Finite(parentRight) and Finite(parentBottom) and Finite(ratio)) then
+    local screenScale, frameScale = UIParent:GetEffectiveScale(), frame:GetEffectiveScale()
+    if not (Finite(right) and Finite(bottom) and Finite(parentRight) and Finite(parentBottom)
+        and Finite(screenScale) and Finite(frameScale) and frameScale > 0) then return end
+    local ratio = screenScale / frameScale
+    return right - parentRight * ratio, bottom - parentBottom * ratio
+end
+
+function D.SaveGeometry(win, sized)
+    local frame, keys = win.frame, D.KEYS[win.index]
+    local x, y = D.ScreenOffsets(frame)
+    if not x then
         D.PlaceWindow(win)
         return
     end
     local values = {}
     if not D.AnchorParent(win.index) then
-        values[keys.X], values[keys.Y] = Round(right - parentRight * ratio), Round(bottom - parentBottom * ratio)
+        values[keys.X], values[keys.Y] = Round(x), Round(y)
     end
     if sized then
         local width, height = frame:GetWidth(), frame:GetHeight()

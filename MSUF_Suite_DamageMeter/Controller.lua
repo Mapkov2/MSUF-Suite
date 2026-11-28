@@ -723,8 +723,25 @@ local function Movers()
                 local win = D.windows[index]
                 return win and win.frame
             end,
-            isEnabled = function() return index <= M.config.windowCount and not D.AnchorParent(index) end,
-            historyKeys = { keys.Width, keys.Height },
+            isEnabled = function() return index <= M.config.windowCount end,
+            -- On release the moved window anchors to the screen. Begin at its
+            -- visible corner and keep its old anchor in the undo state.
+            capture = function(origin)
+                local win = D.windows[index]
+                if not win or not D.AnchorParent(index) then return end
+                local x, y = D.ScreenOffsets(win.frame)
+                if x then origin[keys.X], origin[keys.Y] = x, y end
+            end,
+            move = function(_, _, request)
+                local win = D.windows[index]
+                if win and (request.deltaX or 0) == 0 and (request.deltaY or 0) == 0 and D.AnchorParent(index) then
+                    D.PlaceWindow(win)
+                    return true
+                end
+            end,
+            moveValues = { [keys.AnchorWindow] = 1 },
+            resetKeys = { keys.AnchorWindow },
+            historyKeys = { keys.Width, keys.Height, keys.AnchorWindow },
             extraControls = {
                 { id = "width", label = "Width", kind = "number", min = 150, max = 900, step = 1,
                     get = function() return S.Config("damageMeter")[keys.Width] end,

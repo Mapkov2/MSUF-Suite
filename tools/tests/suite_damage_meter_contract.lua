@@ -57,7 +57,8 @@ function Region:SetHeight(height) self.height=height end
 function Region:GetWidth() return self.width end
 function Region:GetHeight() return self.height end
 function Region:GetParent() return self.parent end
-function Region:GetEffectiveScale() return 1 end
+function Region:GetScale() return self.fixtureScale or 1 end
+function Region:GetEffectiveScale() return self:GetScale() end
 function Region:GetRight() return self.right end
 function Region:GetBottom() return self.bottom end
 function Region:SetAlpha(alpha) self.alpha=alpha end
@@ -770,6 +771,37 @@ assert(elements.window1.extraControls[1].id=="w1X" and elements.window1.extraCon
     and c.w1Width==windowState.values.w1Width and c.w1Height==windowState.values.w1Height,
     "meter popup dimensions did not apply and restore")
 assert(elements.window1.label=="Damage Meter 1" and elements.window1.isEnabled() and not elements.window2.isEnabled())
+do
+    local before={windowCount=c.windowCount,w2AnchorWindow=c.w2AnchorWindow,w3AnchorWindow=c.w3AnchorWindow,
+        w3Scale=c.w3Scale,w3X=c.w3X,w3Y=c.w3Y}
+    assert(S.SetMany("damageMeter",{windowCount=3,w2AnchorWindow=2,w3AnchorWindow=3,w3Scale=75,w3X=-700,w3Y=450}))
+    S.SetEditMode(true)
+    local second,third=elements.window2,elements.window3
+    assert(second.isEnabled() and third.isEnabled(),"anchored meter windows have no individual Edit Mode mover")
+    local secondFrame,thirdFrame=D.windows[2].frame,D.windows[3].frame
+    thirdFrame.right,thirdFrame.bottom,thirdFrame.fixtureScale=2460,54,.75
+    local state=third.captureState()
+    assert(state.origin.w3X==-100 and state.origin.w3Y==54 and state.values.w3AnchorWindow==3,
+        "drag did not start at the scaled visible anchor or preserve it for Undo")
+    local move={state=state,deltaX=30,deltaY=-15,phase="preview"}
+    assert(third.movePosition(move))
+    local point=thirdFrame.points[1]
+    assert(point[2]==UIParent and point[4]==-60 and point[5]==34 and c.w3AnchorWindow==3,
+        "preview jumped to stale saved coordinates or changed the profile before release")
+    assert(third.movePosition({state=state,deltaX=0,deltaY=0,phase="commit"})
+        and thirdFrame.points[1][2]==secondFrame and c.w3AnchorWindow==3,"a drag back to the origin detached the meter")
+    assert(third.movePosition(move))
+    assert(third.restoreState(state) and thirdFrame.points[1][2]==secondFrame,"cancelling failed to restore the anchor")
+    move.phase="commit"
+    assert(third.movePosition(move))
+    assert(c.w3AnchorWindow==1 and c.w3X==-60 and c.w3Y==34 and c.w2AnchorWindow==2
+        and D.windows[2].frame.points[1][2]==frame,"moving one meter changed the other windows")
+    assert(third.restoreState(state) and c.w3AnchorWindow==3 and c.w3X==-700 and c.w3Y==450,
+        "Undo did not restore the original anchor and offsets")
+    thirdFrame.fixtureScale=nil
+    S.SetEditMode(false)
+    assert(S.SetMany("damageMeter",before))
+end
 assert(elements.timer and not elements.timer.isEnabled(),"timer mover must follow the timer setting")
 assert(S.Set("damageMeter","timer",true))
 assert(M.timerFrame and elements.timer.isEnabled() and elements.timer.captureState().values.timerX==0)

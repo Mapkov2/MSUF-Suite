@@ -246,6 +246,26 @@ ui.refreshPreview()
 assert(not floating:IsShown(), "disabled timer left a hit area")
 local selectedIndex = preview.selected
 do
+    local section = "suite_damageMeter_windows"
+    local count, anchor, move, open = c.windowCount, c.w2AnchorWindow, P.MoveOnScreen, P.S.OpenEditMode
+    c.windowCount, c.w2AnchorWindow = 2, 2
+    debug.setupvalue(selectedIndex, 1, 2)
+    P.S.OpenEditMode = function() return true end
+    local moved
+    P.MoveOnScreen = function(id, element, popup)
+        assert(id == "damageMeter" and popup)
+        moved = element
+    end
+    assert(ui:Focus(section))
+    local _, button = M.RuntimeControlCatalog.ResolveExactTarget("suite_damageMeter",
+        P.Meta("suite_damageMeter", "damageMeter", "window.move", "action", section))
+    assert(button and button:IsVisible() and button:IsEnabled(), "anchored meter cannot use Move this window")
+    button:GetScript("OnClick")(button, "LeftButton")
+    assert(moved == "window2", "anchored meter did not open its own Edit Mode mover")
+    c.windowCount, c.w2AnchorWindow, P.MoveOnScreen, P.S.OpenEditMode = count, anchor, move, open
+    debug.setupvalue(selectedIndex, 1, 1)
+end
+do
     local section = "suite_damageMeter_loadConditions"
     local savedCount, savedVisibility = c.windowCount, c.visibility
     c.windowCount, c.visibility = 2, 2

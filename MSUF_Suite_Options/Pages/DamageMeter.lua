@@ -40,6 +40,22 @@ local function SelectWindow(value)
     selected = index
     P.Refresh()
 end
+
+local function WindowIsAnchored(index)
+    local anchor = P.Get(ID, "w" .. index .. "AnchorWindow") or 1
+    return anchor > 1 and anchor <= index
+end
+
+local function MoveSelectedWindow(ui)
+    local index = SelectedWindow()
+    if WindowIsAnchored(index) then
+        P.MoveOnScreen(ID, "window" .. index, true)
+        return
+    end
+    local preview = ui and ui.meterPreview
+    if preview then preview.showScreen(true, preview.screen.window) end
+end
+
 P.ChoiceGates[ID] = { w1AnchorWindow = function(value) return value <= SelectedWindow() end }
 P.SearchPreparers[ID] = SelectedWindow
 local function WindowKey(key)
@@ -147,14 +163,9 @@ local function BuildWindows(ctx, b, ui)
         finish = function(body, y)
             local width = math.max(240, (HM.GetSectionWidth(body) or b.width or 720) - 32)
             P.Button(ctx, body, "Move this window", 16, y - 4, math.floor((width - 12) / 2),
+                function() MoveSelectedWindow(ui) end,
                 function()
-                    local preview = ui and ui.meterPreview
-                    if preview then preview.showScreen(true, preview.screen.window) end
-                end,
-                function()
-                    local index = SelectedWindow()
-                    local anchor = P.Get(ID, "w" .. index .. "AnchorWindow") or 1
-                    return P.Get(ID, "enabled") and (anchor == 1 or anchor > index)
+                    return P.Get(ID, "enabled") and (not WindowIsAnchored(SelectedWindow()) or P.EditModeReady())
                 end,
                 P.Meta(PAGE, ID, "window.move", "action", "suite_damageMeter_windows"))
             P.FinishBody(b, body, y - 40)
@@ -227,10 +238,7 @@ local function Build(ctx)
     P.ModuleCard(ctx, b, PAGE, ID, {
         { "Reset combat data", function() if S.DamageMeterReset then S.DamageMeterReset() end end,
           function() return S.DamageMeterReset ~= nil and P.Get(ID, "enabled") end, key = "reset_data" },
-        { "Move on screen", function()
-            local preview = ui and ui.meterPreview
-            if preview then preview.showScreen(true, preview.screen.window) end
-        end, nil, key = "move" },
+        { "Move on screen", function() MoveSelectedWindow(ui) end, nil, key = "move" },
     })
     P.MenuWorkspace.Rules(ctx, b, PAGE, ID, "suite_damageMeter_look", Tr("Choose a look"),
         P.SectionRules(ID, "look"), {
