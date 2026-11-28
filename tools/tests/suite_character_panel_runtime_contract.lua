@@ -35,7 +35,10 @@ function equipmentSets.Menu(list)
             return equipmentSets.Menu(children)
         end,
         CreateRadio = function(_, text, selected, pick, data)
-            list[#list + 1] = { text = text, selected = selected, pick = pick, data = data }
+            local entry = { text = text, selected = selected, pick = pick, data = data }
+            function entry:SetEnabled(enabled) self.enabled = enabled end
+            list[#list + 1] = entry
+            return entry
         end,
         CreateCheckbox = function(_, text, selected, pick, data)
             list[#list + 1] = { text = text, selected = selected, pick = pick, data = data }
@@ -100,7 +103,7 @@ C_EquipmentSet = {
 function GetCursorInfo()
     if equipmentSets.setCursor ~= nil then return "equipmentset", equipmentSets.setCursor end
 end
-function GetNumSpecializations() return 2 end
+function GetNumSpecGroups() return equipmentSets.specGroups end
 function GetInventoryItemTexture(_, slot) if slot == 1 then return 135001 end end
 function EquipmentManager_EquipSet(id)
     assert(not locked, "equipment sets bypassed the combat gate")
@@ -367,9 +370,11 @@ local function Run(forever)
     STAT_CRITICAL_STRIKE, STAT_HASTE, STAT_MASTERY, STAT_VERSATILITY = "Crit", "Haste", "Mastery", "Versatility"
     STAT_ARMOR, STAT_DODGE, STAT_AVOIDANCE = "Armor", "Dodge", "Avoidance"
     MELEE, RANGED, SPELLS, MANA_REGEN = "Melee", "Ranged", "Spells", "Mana Regen"
+    local classSpecs = forever and { "Priest" } or { "Discipline", "Holy", "Shadow" }
+    function GetNumSpecializations() return #classSpecs end
     C_SpecializationInfo = {
         GetSpecialization = function() return nil end,
-        GetSpecializationInfo = function(index) return index, index == 1 and "Holy" or "Shadow" end,
+        GetSpecializationInfo = function(index) return 100 + index, classSpecs[index] end,
     }
     function UnitHealthMax() return 595 end
     function UnitPowerType() return 0, "MANA" end
@@ -1174,9 +1179,35 @@ local function Run(forever)
     Pick(equipmentSets.FindMenu(savedSet, "Pick up for action bar"))
     assert(equipmentSets.setCursor == 0, "native equipment-set ID zero was not picked up")
     equipmentSets.setCursor = nil
-    local specs = equipmentSets.FindMenu(savedSet, "Assign specialization").children
-    Pick(equipmentSets.FindMenu(specs, "Shadow"))
-    assert(equipmentSets.sets[0].spec == 2, "set was not assigned to the native spec index")
+    local function SpecOptions(menu)
+        return equipmentSets.FindMenu(menu, "Assign specialization").children
+    end
+    local specs = SpecOptions(savedSet)
+    if forever then
+        equipmentSets.specGroups = 1
+        specs = SpecOptions(OpenSetOptions(resumed.rows[1]))
+        assert(#specs == 3 and specs[1].text == "None" and specs[2].text == "Primary"
+            and specs[3].text == "Secondary" and specs[3].enabled == false,
+            "Forever must show both talent groups and disable the locked secondary group")
+        Pick(specs[2])
+        assert(equipmentSets.sets[0].spec == 1, "Primary did not use talent group index 1")
+
+        equipmentSets.specGroups = 2
+        specs = SpecOptions(OpenSetOptions(resumed.rows[1]))
+        assert(specs[2].selected(specs[2].data) and specs[3].enabled ~= false,
+            "Forever did not reflect the Primary assignment and the Secondary unlock")
+        Pick(specs[3])
+        assert(equipmentSets.sets[0].spec == 2, "Secondary did not use talent group index 2")
+        specs = SpecOptions(OpenSetOptions(resumed.rows[1]))
+        assert(specs[3].selected(specs[3].data), "Forever did not reflect the Secondary assignment")
+    else
+        assert(#specs == 4 and specs[1].text == "None" and specs[2].text == "Discipline"
+            and specs[3].text == "Holy" and specs[4].text == "Shadow", "Retail did not show the class specializations")
+        Pick(specs[4])
+        assert(equipmentSets.sets[0].spec == 3, "Retail did not use the native specialization index")
+        specs = SpecOptions(OpenSetOptions(resumed.rows[1]))
+        assert(specs[4].selected(specs[4].data), "Retail did not reflect the Shadow assignment")
+    end
     Pick(equipmentSets.FindMenu(specs, "None"))
     assert(equipmentSets.sets[0].spec == nil, "native spec assignment was not removed")
 

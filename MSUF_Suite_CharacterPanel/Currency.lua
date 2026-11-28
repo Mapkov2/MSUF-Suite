@@ -4,6 +4,7 @@ NS.Currency = Currency
 
 local API = C_CurrencyInfo
 local Suite, Host = NS.Suite, NS.Host
+local Forever = Host.Client.isForever
 local Number, String, Public, Text = NS.Number, NS.String, NS.Public, NS.Text
 local ALL, WARBAND, CHARACTER = 1, 2, 3
 local CATEGORY, NAME, QUANTITY = 1, 2, 3
@@ -50,7 +51,7 @@ local function Walk(tx, snapshot)
                 snapshot.ids[id] = true
                 snapshot.rows[#snapshot.rows + 1] = { id = id, name = name, group = group,
                     icon = Number(info.iconFileID), quantity = Number(info.quantity), inactive = Yes(info.isTypeUnused),
-                    cap = Number(info.maxQuantity), earnedCap = Yes(info.useTotalEarnedForMaxQty),
+                    cap = Number(info.maxQuantity), earnedCap = Yes(info.useTotalEarnedForMaxQty), discovered = Yes(info.discovered),
                     transferable = Yes(info.isAccountTransferable) and not Yes(info.isAccountWide) }
             end
         end
@@ -60,15 +61,15 @@ local function Walk(tx, snapshot)
 end
 
 local function Read(state, target)
-    local previous = Number(API.GetCurrencyFilter())
-    if not previous or not target or state.scanning or Host.InCombat() then return end
-    if previous ~= target and state.refused[target] then return end
+    if state.scanning or Host.InCombat() then return end
+    local previous = target and Number(API.GetCurrencyFilter())
+    if target and (not previous or previous ~= target and state.refused[target]) then return end
     local snapshot = { rows = {}, ids = {} }
     local tx = { previous = previous, target = target }
     state.scanning = true
     local finished, read = Suite.Dispatch(Suite.Finish, Walk, tx, snapshot)
     for i = #tx, 1, -1 do Suite.Dispatch(API.ExpandCurrencyList, tx[i], false) end
-    if Number(API.GetCurrencyFilter()) ~= previous then Suite.Dispatch(API.SetCurrencyFilter, previous) end
+    if target and Number(API.GetCurrencyFilter()) ~= previous then Suite.Dispatch(API.SetCurrencyFilter, previous) end
     state.scanning = nil
     if tx.refused then state.refused[target] = true end
     if finished and read then return snapshot end
@@ -94,11 +95,29 @@ local function RefreshQuantities(snapshot)
     end
 end
 
+local function RefreshForever(state, mode, ready)
+    -- The native filter is protected. Read whichever list Blizzard exposes and
+    -- apply the Suite's filters to the snapshot.
+    local filter = Number(API.GetCurrencyFilter())
+    if filter ~= state.nativeFilter then
+        state.nativeFilter, state.nativeList = filter, nil
+    end
+    if not state.nativeList then state.nativeList = Read(state) end
+    if state.quantitiesDirty then
+        RefreshQuantities(state.nativeList)
+        state.quantitiesDirty = nil
+    end
+    state.loading = mode ~= CHARACTER and state.waiting == true
+    state.unavailable = mode ~= CHARACTER and not state.loading and (not ready or not state.nativeList)
+    if mode ~= WARBAND or ready then return state.nativeList end
+end
+
 local function Refresh(state, mode)
     local ready = Yes(API.IsAccountCharacterCurrencyDataReady())
     local wantsAccount = mode ~= CHARACTER
     if ready then state.waiting = nil
     elseif wantsAccount and not state.requested then RequestAccount(state) end
+    if Forever then return RefreshForever(state, mode, ready) end
     local filters = Enum.CurrencyFilterType
     if mode == CHARACTER or not ready then
         if not state.character then state.character = Read(state, filters.DiscoveredOnly) end
@@ -125,7 +144,7 @@ function Currency.Invalidate(state, event, id)
         state.quantitiesDirty = true
         return true
     end
-    state.account = nil
+    state.account, state.nativeList = nil, nil
     if event ~= ACCOUNT_EVENT then state.character = nil end
     if event == RESTRICTION_EVENT then wipe(state.refused) end
     if event == "CURRENCY_TRANSFER_SUCCESS" then state.requested = nil end
@@ -134,6 +153,7 @@ end
 
 function Currency.Reload(state)
     state.account, state.character, state.requested, state.waiting = nil, nil, nil, nil
+    state.nativeList = nil
     wipe(state.refused)
     Currency.Paint(state.module, false, true)
 end
@@ -220,13 +240,15 @@ local function Project(state, config, snapshot)
     local pinned = { title = Text("Favorites"), key = "\031favorites" }
     local sort = config.currencySort or CATEGORY
     local favorites = "," .. (config.currencyFavorites or "") .. ","
+    local mode = config.currencyView
+    local discoveredOnly = Forever and (mode == CHARACTER or state.loading or state.unavailable)
     if snapshot then
         for _, entry in ipairs(snapshot.rows) do
             local name = entry.name
-            if (config.currencyView ~= WARBAND or entry.transferable)
+            if (not discoveredOnly or entry.discovered) and (mode ~= WARBAND or entry.transferable)
                 and (config.currencyShowInactive or not entry.inactive) and Matches(entry, name, state.query) then
                 local amount = entry.quantity
-                if config.currencyView == WARBAND and state.account == snapshot then
+                if mode == WARBAND and (Forever or state.account == snapshot) then
                     entry.other = entry.other or Roster(entry.id)
                     if amount then amount = amount + entry.other end
                 end
@@ -237,9 +259,9 @@ local function Project(state, config, snapshot)
                     if not (target.collapsed or target.hidden) then
                         local icon = config.currencyIcons ~= false and entry.icon
                         if icon and icon > 0 then name = ("|T%d:13:13|t %s"):format(icon, name) end
-                        local row = { label = name, value = Display(entry, config.currencyView, config, amount),
+                        local row = { label = name, value = Display(entry, mode, config, amount),
                             action = entry, tooltip = Tooltip, name = entry.name, amount = amount or -1, id = entry.id,
-                            warband = config.currencyView == WARBAND }
+                            warband = mode == WARBAND }
                         row.tooltipArgument = row
                         target.rows[#target.rows + 1] = row
                     end

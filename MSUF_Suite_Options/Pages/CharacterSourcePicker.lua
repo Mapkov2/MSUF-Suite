@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 local Suite, T, Tr, HM = P.Suite, P.T, P.Tr, P.HM
 local Model = Suite.CharacterTabs
 local WIDTH, HEIGHT = 350, 392
@@ -260,7 +261,7 @@ local function New(pick)
     local close = Button(frame, "x", 24, 22, function() frame:Hide() end)
     close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -6)
     P.Text(frame, "Search data sources", 12, -37, WIDTH - 24, T.colors.muted)
-    local input = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+    local input = PixelLayoutRegion(CreateFrame("EditBox", nil, frame, "InputBoxTemplate"))
     input:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -58)
     input:SetSize(WIDTH - 30, 25)
     input:SetAutoFocus(false)

@@ -10,15 +10,18 @@ end
 
 local function Row(id, name, quantity, transferable, inactive)
     return { currencyID = id, name = name, quantity = quantity, isAccountTransferable = transferable,
-        isTypeUnused = inactive, iconFileID = 13 }
+        isTypeUnused = inactive, iconFileID = 13, discovered = true }
 end
 
 local function Client(forever)
     local ns, state, shown, noCombat, calls, failRead = {}, nil, nil, true, {}, false
-    local filter, ready, open, requests, rosterReads, refuse = 0, false, {}, 0, 0, nil
+    local defaultFilter = forever and 1 or 0
+    local filter, ready, open, requests, rosterReads, refuse = defaultFilter, false, {}, 0, 0, nil
+    local blockedWrites = 0
     local outer, inner = Header("Expansion", 0), Header("Season", 1)
     local current = Row(1, "Crests", 4, true)
     local alt = Row(2, "Badges", 0, true)
+    alt.discovered = false
     local bound = Row(3, "Überreste", 1, false)
     local inactive = Row(4, "Coins", 0, false, true)
     local restricted = Row(5, "Secret amount", secret, secret)
@@ -47,6 +50,10 @@ local function Client(forever)
         GetCurrencyFilter = function() return filter end,
         SetCurrencyFilter = function(new)
             assert(noCombat)
+            if forever then
+                blockedWrites = blockedWrites + 1
+                error("ADDON_ACTION_BLOCKED: SetCurrencyFilter")
+            end
             calls[#calls + 1] = "filter " .. new
             if new ~= refuse then filter = new end
             Echo()
@@ -109,10 +116,12 @@ local function Client(forever)
     currency.Paint(module, false)
     assert(requests == 1 and shown[1].title == "Loading currency data")
     assert(Value("Crests") == "4" and not Value("Badges"))
-    assert(filter == 0 and next(open) == nil)
-    assert(table.concat(calls, "|") == "filter 1|Expansion+|Season+|Season-|Expansion-|filter 0")
+    assert(filter == defaultFilter and next(open) == nil)
+    local expectedWrites = forever and "Expansion+|Season+|Season-|Expansion-"
+        or "filter 1|Expansion+|Season+|Season-|Expansion-|filter 0"
+    assert(table.concat(calls, "|") == expectedWrites)
     currency.Paint(module, false)
-    assert(requests == 1 and #calls == 6, "pending data ignored cached rows")
+    assert(requests == 1 and #calls == (forever and 4 or 6), "pending data ignored cached rows")
     module.context.timeout()
     assert(shown[1].title == "Warband currency data unavailable" and Value("Crests") == "4")
     module.config.currencyView = 2
@@ -129,6 +138,19 @@ local function Client(forever)
     ready = true
     assert(currency.Invalidate(state, accountEvent))
     currency.Paint(module, false)
+    assert(blockedWrites == 0, "opening Forever Currency with account data ready tried to change Blizzard's protected filter")
+    if forever then
+        assert(Value("Crests") == "4" and not Value("Badges"), "the native character list did not load")
+        module.config.currencyView = 2
+        currency.Paint(module, false)
+        assert(Value("Crests") == "10" and not Value("Badges"), "Warband totals vanished under the native character filter")
+        assert(rosterReads == 1)
+        rosterReads = 0
+        filter = 2 -- The player changes the filter from Blizzard's own menu.
+        assert(currency.Invalidate(state, "CURRENCY_DISPLAY_UPDATE"))
+        module.config.currencyView = 1
+        currency.Paint(module, false)
+    end
     assert(Value("Badges") == "0" and Value("Überreste") == "1" and Value("Secret amount") == "—")
     state.query = currency.Query("  UBER  ")
     currency.Paint(module, false)
@@ -168,10 +190,22 @@ local function Client(forever)
     assert(currency.Invalidate(state, "CURRENCY_DISPLAY_UPDATE", 1))
     open[outer], failRead = true, true
     currency.Paint(module, false)
-    assert(filter == 0 and open[outer] and not open[inner], "failed scan left a native mutation behind")
+    local nativeFilter = forever and 2 or defaultFilter
+    assert(filter == nativeFilter and open[outer] and not open[inner], "failed scan left a native mutation behind")
     failRead = false
     currency.Paint(module, false)
-    assert(Value("Crests") == "8" and filter == 0 and open[outer] and not open[inner])
+    assert(Value("Crests") == "8" and filter == nativeFilter and open[outer] and not open[inner])
+
+    if forever then
+        filter = defaultFilter
+        assert(currency.Invalidate(state, "CURRENCY_DISPLAY_UPDATE"))
+        module.config.currencyView = 2
+        currency.Paint(module, false)
+        assert(Value("Crests") == "14" and not Value("Badges"), "Forever kept rows from the old native filter")
+        currency.Reload(state)
+        assert(blockedWrites == 0 and filter == defaultFilter, "Forever changed Blizzard's protected filter")
+        return
+    end
 
     module.config.currencyView, refuse = 2, 2
     currency.Reload(state)

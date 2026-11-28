@@ -9,6 +9,7 @@ local QUESTION = "character-equipment-set"
 local DEFAULT_ICON = 134400
 local NAME_LIMIT = 16
 local NO_SPEC = 0
+local PRIMARY_SPEC_GROUP, SECONDARY_SPEC_GROUP = 1, 2
 
 local function EquipmentSetIDs()
     local ids = Equipment.GetEquipmentSetIDs()
@@ -218,18 +219,7 @@ local function IconMenu(menu, entry)
     end
 end
 
-local function SpecNames()
-    local names = {}
-    local count = Number(GetNumSpecializations(false, false)) or 0
-    for index = 1, count do
-        local _, name = C_SpecializationInfo.GetSpecializationInfo(index)
-        name = String(name)
-        if name then names[#names + 1] = { index = index, name = name } end
-    end
-    return names
-end
-
-local function SpecMenu(menu, entry, names)
+local function SpecMenu(menu, entry)
     local assigned = Number(Equipment.GetEquipmentSetAssignedSpec(entry.id)) or NO_SPEC
     local specs = menu:CreateButton(String(EQUIPMENT_SET_ASSIGN_TO_SPEC) or Text("Assign specialization"))
     local function Selected(index) return index == assigned end
@@ -239,7 +229,18 @@ local function SpecMenu(menu, entry, names)
         else Equipment.AssignSpecToEquipmentSet(entry.id, index) end
     end
     specs:CreateRadio(String(NONE) or Text("None"), Selected, Assign, NO_SPEC)
-    for _, spec in ipairs(names) do specs:CreateRadio(spec.name, Selected, Assign, spec.index) end
+    if NS.Host.Client.isForever then
+        specs:CreateRadio(String(DUAL_SPEC_PRIMARY) or Text("Primary"), Selected, Assign, PRIMARY_SPEC_GROUP)
+        local secondary = specs:CreateRadio(String(DUAL_SPEC_SECONDARY) or Text("Secondary"), Selected, Assign, SECONDARY_SPEC_GROUP)
+        secondary:SetEnabled((Number(GetNumSpecGroups()) or 0) >= SECONDARY_SPEC_GROUP)
+        return
+    end
+    local count = Number(GetNumSpecializations()) or 0
+    for index = 1, count do
+        local _, name = C_SpecializationInfo.GetSpecializationInfo(index)
+        name = String(name)
+        if name then specs:CreateRadio(name, Selected, Assign, index) end
+    end
 end
 
 local function AddSlotChoices(slots, entry)
@@ -431,7 +432,7 @@ local function ManageSet(_, root, entry)
     root:CreateTitle(entry.name)
     root:CreateButton(String(RENAME) or Text("Rename"), AskName, entry)
     IconMenu(root, entry)
-    SpecMenu(root, entry, SpecNames())
+    SpecMenu(root, entry)
     root:CreateButton(Text("Pick up for action bar"), Pickup, entry)
     root:CreateButton(String(DELETE) or Text("Delete"), AskDelete, entry)
 end
