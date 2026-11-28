@@ -32,6 +32,35 @@ local function CraftingWindowRow()
     return row
 end
 
+local function GuildMemberAlertRow()
+    local key = "guildMemberNotify"
+    local function Current()
+        local value = C_CVar.GetCVar(key)
+        if P.Suite.Public(value) and type(value) == "string" then return value == "1" end
+    end
+    local row = P.Meta(PAGE, ID, key, "setting", PAGE .. "_tools")
+    row.id, row.label, row.kind = key, Tr("Guild login messages"), "toggle"
+    row.historyMode, row.get = "none", Current
+    row.set = function(value)
+        if P.Combat() then return end
+        local current = Current()
+        if current ~= nil and current ~= value then C_CVar.SetCVar(key, value and "1" or "0") end
+    end
+    return row
+end
+
+local function SystemMessageColorRow()
+    local key = "nativeSystemChatColor"
+    local skin = P.Suite.Skin
+    local row = P.Meta(PAGE, ID, key, "setting", PAGE .. "_tools")
+    row.id, row.label, row.kind = key, Tr("Blizzard color for system messages"), "toggle"
+    row.historyMode = "none"
+    row.get = function() return skin.GetNativeSystemChatColor() == true end
+    row.set = skin.SetNativeSystemChatColor
+    row.isEnabled = function() return skin.GetNativeSystemChatColor() ~= nil and not P.Combat() end
+    return row
+end
+
 -- Build native timestamps and history controls only when Chat tools opens.
 local function ToolsExtra(ctx, body, y, width)
     local function TimestampValues()
@@ -65,9 +94,16 @@ local function ToolsExtra(ctx, body, y, width)
     row.get = function() return C_CVar.GetCVar("showTimestamps") or "none" end
     row.set = function(value) if type(value) == "string" then C_CVar.SetCVar("showTimestamps", value) end end
     row.settingKey = "showTimestamps"
+    local guildAlert, systemColor = GuildMemberAlertRow(), SystemMessageColorRow()
     local grid = P.W.SettingsRows(ctx, body, {
-        x = 16, y = y, width = width, columns = 2, rows = { row, CraftingWindowRow() },
+        x = 16, y = y, width = width, columns = 2,
+        rows = { guildAlert, systemColor, row, CraftingWindowRow() },
     })
+    if OPTION_TOOLTIP_GUILDMEMBER_ALERT then
+        M.AddTooltip(grid.controls[guildAlert.id], guildAlert.label, OPTION_TOOLTIP_GUILDMEMBER_ALERT, { hook = true })
+    end
+    M.AddTooltip(grid.controls[systemColor.id], systemColor.label,
+        Tr("Uses Blizzard yellow for system messages, including guild login messages."), { hook = true })
     P.Button(ctx, body, "Clear saved chat history", 16, grid.bottomY, width, function()
         P.Confirm("clear-chat-history",
             Tr("Clear the saved chat history of this character in every chat window? This cannot be undone."), function() History(true) end)

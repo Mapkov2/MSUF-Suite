@@ -216,10 +216,10 @@ local function ApplyMessageColor(state, chatType)
     local current = ReadMessageColor(chatType)
     shown[chatType] = current
     if not current then return false end
-    local r, g, b = NS.Theme.GetColor(role)
-    local theme = Color(r, g, b)
+    local native = chatType == "SYSTEM" and NS.DB and NS.DB.theme.nativeSystemChatColor
+    local theme = native and DefaultColor(chatType) or Color(NS.Theme.GetColor(role))
     if not theme then return false end
-    r, g, b = StoredByte(r) / 255, StoredByte(g) / 255, StoredByte(b) / 255
+    local r, g, b = StoredByte(theme[1]) / 255, StoredByte(theme[2]) / 255, StoredByte(theme[3]) / 255
     local colorState = state.messageColors[chatType]
     if not colorState then
         colorState = CaptureMessageColor(chatType, current)
@@ -735,7 +735,7 @@ end
 function ChatFramesSkin:OnThemeChanged(domain, key)
     if domain == "color" and key ~= "title" and key ~= "text"
         and key ~= "blizzardYellow" then return end
-    if domain ~= "color" and domain ~= "theme" and domain ~= "profile" then return end
+    if domain ~= "color" and domain ~= "theme" and domain ~= "profile" and domain ~= "chatColor" then return end
     if domain ~= "color" or key == "blizzardYellow" then messageColorsQueued = true end
     NS.Registry.QueueJob(RefreshThemeColors)
 end

@@ -123,6 +123,7 @@ local function Frame(name)
     function frame:SetSize(width, height) self.width, self.height = width, height end
     function frame:GetWidth() return self.width or 64 end
     function frame:GetHeight() return self.height or 32 end
+    function frame:GetRect() return unpack(self.fixtureRect or {}) end
     function frame:GetSize() return self:GetWidth(), self:GetHeight() end
     function frame:SetAllPoints(owner)
         assert(self.template ~= "SecureActionButtonTemplate" or not owner.rejectsProtectedAnchor,
@@ -146,6 +147,10 @@ local function Frame(name)
     function frame:GetFrameLevel() return self.level or 1 end
     function frame:EnableMouse(enabled) self.mouse = enabled end
     function frame:IsMouseEnabled() return self.mouse end
+    function frame:SetMouseClickEnabled(enabled) self.mouseClicks = enabled end
+    function frame:IsMouseClickEnabled() return self.mouseClicks ~= false end
+    function frame:SetMouseMotionEnabled(enabled) self.mouseMotion = enabled end
+    function frame:IsMouseMotionEnabled() return self.mouseMotion ~= false end
     function frame:SetMovable(value) self.movable = value end
     function frame:RegisterForDrag(button) self.dragButton = button end
     function frame:StartMoving() self.moving = true end
@@ -550,6 +555,50 @@ assert(module.visuals[ChatFrame1] and module.visuals[ChatFrame1].input,
 inCombat, NS.startingBeforeLockdown = false, nil
 FlushWindowUpdates()
 assert(#messageTicks == 0, "idle chat scheduled another timer")
+do
+    local chat, input = ChatFrame1, ChatFrame1EditBox
+    local clickAnywhere = Frame("ChatFrame1ClickAnywhereButton")
+    chat.clickAnywhereButton = clickAnywhere
+    chat.fixtureRect, input.fixtureRect = { 5, 5, 294, 157 }, { 2, 6, 300, 32 }
+    module.config.inputY = 38
+    module:Refresh()
+    FlushWindowUpdates()
+    local point, relative, edge, x, y = input:GetPoint(1)
+    assert(module.config.inputKeepLinksClear and not input:IsMouseClickEnabled() and not clickAnywhere:IsMouseClickEnabled(),
+        "an idle input or the IM click surface still takes the chat link's click")
+    assert(not input:IsMouseMotionEnabled() and not clickAnywhere:IsMouseMotionEnabled(),
+        "chat link hover still belongs to the input surface")
+    assert(point == "TOPLEFT" and relative == chat and edge == "BOTTOMLEFT" and x == -4 and y == 32,
+        "link protection changed the saved input placement")
+    Report("box", "focus", input)
+    assert(not input:IsMouseClickEnabled(), "focus report wrote the native edit box inline")
+    input:SetFocus()
+    FlushWindowUpdates()
+    assert(input:HasFocus() and input:IsMouseClickEnabled() and input:IsMouseMotionEnabled(),
+        "mouse editing did not return after keyboard focus")
+    Report("box", "release", input)
+    input:ClearFocus()
+    local originalQueue, queued = S.Queue, false
+    S.Queue = function(moduleID) queued = moduleID == "chat" end
+    inCombat = true
+    FlushWindowUpdates()
+    assert(queued and input:IsMouseClickEnabled(), "click protection changed the native editor in combat")
+    inCombat = false
+    S.Queue = originalQueue
+    Report("geometry", chat)
+    FlushWindowUpdates()
+    assert(not input:IsMouseClickEnabled(), "click protection did not return after focus was lost")
+    input.fixtureRect[2] = -32
+    Report("geometry", chat)
+    FlushWindowUpdates()
+    assert(input:IsMouseClickEnabled(), "an editor outside the messages must remain clickable")
+    module.config.inputKeepLinksClear, module.config.inputY = false, 0
+    module:Refresh()
+    FlushWindowUpdates()
+    assert(clickAnywhere:IsMouseClickEnabled(), "disabling link protection did not return the native click surface")
+    chat.clickAnywhereButton, chat.fixtureRect, input.fixtureRect = nil, nil, nil
+    module.config.inputKeepLinksClear = true
+end
 -- Modern Dark's panel geometry must not depend on a previous native layout.
 local nativeChatPoints, otherChatPoints = ChatFrame1.points, ChatFrame1Tab.points
 module.config.lockWindowPosition, module.config.windowX, module.config.windowY = true, 12, 12

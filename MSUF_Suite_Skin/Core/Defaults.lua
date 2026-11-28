@@ -170,7 +170,7 @@ NS.BaseColors = midnightColors
 NS.MicroMenuMaxButtonsPerLine = NS.Client.isForever and 14 or 13
 
 NS.Defaults = {
-    revision = 53,
+    revision = 54,
     enabled = true,
     blizzardWindowsEnabled = true,
     characterDetails = { view = "modern", enabled = true, expanded = true, styleEQoL = true, inlineGear = true, wideLayout = true },
@@ -179,6 +179,7 @@ NS.Defaults = {
     questLog = { layout = "blizzard" },
     theme = {
         colors = darkColors,
+        nativeSystemChatColor = false,
         gradient = false,
         gradientStrength = 1,
         materialDepth = 0.14,

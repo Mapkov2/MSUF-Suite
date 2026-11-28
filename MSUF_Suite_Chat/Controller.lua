@@ -46,14 +46,55 @@ local function ForEachChatFrame(callback, arg)
     end
 end
 
+local function SetMouseThrough(self, region, through)
+    if not S.Public(region) or not region or NS.Safety.IsForbidden(region) then return end
+    if through then
+        self.context:Property(region, "IsMouseClickEnabled", "SetMouseClickEnabled", false)
+        self.context:Property(region, "IsMouseMotionEnabled", "SetMouseMotionEnabled", false)
+    else
+        self.context:RestoreProperty(region, "SetMouseClickEnabled")
+        self.context:RestoreProperty(region, "SetMouseMotionEnabled")
+    end
+end
+
+local function InputOverlapsMessages(frame, input)
+    local x, y, width, height = frame:GetRect()
+    local inputX, inputY, inputWidth, inputHeight = input:GetRect()
+    local scale, inputScale = frame:GetEffectiveScale(), input:GetEffectiveScale()
+    local finite = S.Finite
+    if not (finite(x) and finite(y) and finite(width) and finite(height) and finite(scale) and scale > 0
+        and finite(inputX) and finite(inputY) and finite(inputWidth) and finite(inputHeight)
+        and finite(inputScale) and inputScale > 0) then return false end
+    return inputX * inputScale < (x + width) * scale and (inputX + inputWidth) * inputScale > x * scale
+        and inputY * inputScale < (y + height) * scale and (inputY + inputHeight) * inputScale > y * scale
+end
+
+local function UpdateInputClicks(self, frame)
+    if NS.Safety.IsForbidden(frame) then return end
+    local protect = self.config.inputKeepLinksClear
+    -- The native IM button covers the whole transcript when its editor is inactive.
+    SetMouseThrough(self, frame.clickAnywhereButton, protect)
+    local input = frame.editBox
+    if not S.Public(input) or not input or NS.Safety.IsForbidden(input) then return end
+    local through = protect and not C.InputHasFocus(frame) and InputOverlapsMessages(frame, input)
+    SetMouseThrough(self, input, through)
+end
+
+local function ReconcileWindow(self, frame)
+    C.ApplyMessages(self, frame)
+    UpdateInputClicks(self, frame)
+end
+
 -- Window events can fire inside Blizzard's pop-out/whisper setup, before the
--- native copy loop finishes. Reconcile message hooks after that stack unwinds.
-local function RefreshMessageWindows(self)
-    if C.LayoutLocked() then
+-- native copy loop finishes. Reconcile hooks and mouse input after that stack unwinds.
+local function ReconcileWindows(self, pending)
+    local full = pending.full
+    pending.full = nil
+    if NS.InCombat() then
         S.Queue("chat")
         return
     end
-    ForEachChatFrame(C.ApplyMessages, self)
+    ForEachChatFrame(full and ReconcileWindow or UpdateInputClicks, self)
 end
 
 local function ApplyNativeWindow(self, frame) ApplyWindow(self, frame, true) end
@@ -87,7 +128,7 @@ local function ApplyAll(self, nativeRefresh)
     self.selectedChat = _G.SELECTED_CHAT_FRAME
     self.selectedDock = DockSelection()
     C.RefreshClocks()
-    self.messageWindows:Request()
+    self.windowUpdates:Add("full")
     NS.ChatState.RequestGeometry()
 end
 
@@ -176,6 +217,7 @@ local function LayoutReported(self)
     C.DockGeometry()
     RestyleTabs(self)
     C.CheckWindowPosition()
+    if self.config.inputKeepLinksClear then self.windowUpdates:Request() end
 end
 
 local function MovedReported(self, frame)
@@ -183,6 +225,7 @@ local function MovedReported(self, frame)
     if self.active then
         if self.nativeDragRefreshPending then ApplyAll(self, true) end
         C.CheckWindowGeometry()
+        if self.config.inputKeepLinksClear then self.windowUpdates:Request() end
     end
 end
 
@@ -190,11 +233,14 @@ local function ResizedReported(self, frame)
     if self.active then
         C.ResizeInput(frame)
         C.CheckWindowGeometry(frame)
+        if self.config.inputKeepLinksClear then self.windowUpdates:Request() end
     end
 end
 
 local function GeometryReported(self, frame)
-    if self.active then C.CheckWindowGeometry(frame) end
+    if not self.active then return end
+    C.CheckWindowGeometry(frame)
+    if self.config.inputKeepLinksClear then self.windowUpdates:Request() end
 end
 
 local function HoverReported(self, frame, hovered)
@@ -207,6 +253,8 @@ local function BoxReported(self, kind, box)
     C.FadeInput(kind, box)
     C.InputAnimationEvent(kind, box)
     C.HistoryBox(kind, box)
+    -- Blizzard publishes focus and visibility during its own edit-box updates.
+    if self.config.inputKeepLinksClear then self.windowUpdates:Request() end
 end
 
 local function KeyReported(self, box, key)
@@ -227,7 +275,7 @@ end
 
 function M:Enable()
     self.geometry = true
-    self.messageWindows = self.context:Coalesce(0, RefreshMessageWindows)
+    self.windowUpdates = self.context:Coalesce(0, ReconcileWindows)
     self.context:Event("UPDATE_CHAT_WINDOWS", NativeWindowsUpdated)
     self.context:Event("UPDATE_FLOATING_CHAT_WINDOWS", NativeWindowsUpdated)
     for _, event in ipairs(FRIEND_EVENTS) do C.ListenInCombat(self.context, event, UpdateFriendsCount) end
@@ -255,7 +303,7 @@ function M:Disable()
     if self.toolbar or self.toolbarDockOwned then C.ReleaseToolbar() end
     C.StopInputAnimations()
     C.DisableClock()
-    self.messageWindows:Cancel()
+    self.windowUpdates:Cancel()
     C.MessagesDisable()
     C.SpamFilterDisable()
     -- Faded alpha goes back before the context restores the tabs it owns.

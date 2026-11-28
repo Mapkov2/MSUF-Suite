@@ -184,6 +184,7 @@ local THEME = { THEMES[1][1], THEMES[1][2], THEMES[1][3] }
 
 local function LoadSkin()
     local NS = {
+        DB = { theme = { nativeSystemChatColor = world.nativeSystemChatColor } },
         IsCombatLocked = function() return S.locked end,
         SuiteCore = function() return MSUFSuite end,
         Theme = { GetColor = function(role)
@@ -493,8 +494,8 @@ EVENTS.restore = function()
     return true
 end
 
-local function Start(skinOn)
-    world = { chat = DeepCopy(DEFAULTS), saved = nil, skinOn = skinOn }
+local function Start(skinOn, nativeSystemChatColor)
+    world = { chat = DeepCopy(DEFAULTS), saved = nil, skinOn = skinOn, nativeSystemChatColor = nativeSystemChatColor }
     model = { writer = {}, residue = {}, restoring = {} }
     for _, chatType in ipairs(CATEGORIES) do model.writer[chatType] = "blizzard" end
     THEME[1], THEME[2], THEME[3] = THEMES[1][1], THEMES[1][2], THEMES[1][3]
@@ -541,6 +542,27 @@ if arg[2] == "--trace" then
     Logout(false)
     Show("closing logout")
     return
+end
+
+do
+    Start(true, true)
+    assert(SameBytes(world.chat.SYSTEM, DEFAULTS.SYSTEM), "native system color did not survive skin startup")
+    assert(not SameBytes(world.chat.MONSTER_SAY, DEFAULTS.MONSTER_SAY), "native NPC speech was reapplied with system color")
+    Logout(false)
+    Start(true)
+    assert(not SameBytes(world.chat.SYSTEM, DEFAULTS.SYSTEM))
+    local npcColor = world.chat.MONSTER_SAY
+    _G.MapkoSkin.DB.theme.nativeSystemChatColor = true
+    S.chat:OnThemeChanged("chatColor", "nativeSystemChatColor")
+    RunJobs()
+    assert(SameBytes(world.chat.SYSTEM, DEFAULTS.SYSTEM) and SameBytes(world.chat.MONSTER_SAY, npcColor))
+    PlayerWrite("SYSTEM", GREEN[1], GREEN[2], GREEN[3])
+    _G.MapkoSkin.DB.theme.nativeSystemChatColor = false
+    S.chat:OnThemeChanged("chatColor", "nativeSystemChatColor")
+    RunJobs()
+    assert(SameBytes(world.chat.SYSTEM, Bytes(GREEN[1], GREEN[2], GREEN[3])), "skin overwrote a user-set system color")
+    Logout(false)
+    assert(not failure, failure)
 end
 
 local failures, checked, skipped = {}, 0, 0

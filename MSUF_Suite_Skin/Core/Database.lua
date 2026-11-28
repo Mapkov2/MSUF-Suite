@@ -616,6 +616,20 @@ local function AlignRetailPanelMicroBar(_, microMenu, revision)
     NS.AlignRetailPanelMicroBar(microMenu)
 end
 
+-- Pre-Midnight briefly shipped the Forever factory artwork at its own HUD
+-- position. Update that layout's original style, preserving customized bars.
+local function RestyleForeverPreMidnightBar(db, microMenu, revision)
+    if revision ~= 53 or not IsForever() or db.theme.look ~= "custom"
+        or microMenu.preset ~= "forever" or microMenu.positionPreset ~= "custom"
+        or microMenu.visibility ~= "always" or microMenu.orientation ~= "horizontal"
+        or microMenu.buttonsPerLine ~= 14 or microMenu.layoutWidth ~= 0 or microMenu.barFrame ~= true
+        or not IsPlacedAt(microMenu, "BOTTOMRIGHT", -2, 206)
+        or not Matches(microMenu, NS.MicroMenuPresetValues.forever) then return end
+    microMenu.preset, microMenu.barMaterial, microMenu.iconStyle = "custom", "theme", "line"
+    microMenu.tint, microMenu.buttonSize, microMenu.iconSize = "monochrome", 24, 18
+    microMenu.scale, microMenu.padding, microMenu.radius = .85, 3, 4
+end
+
 local MICRO_MENU_MIGRATIONS = {
     MoveForeverBarOffChat,
     RestoreForever38Strip,
@@ -628,6 +642,7 @@ local MICRO_MENU_MIGRATIONS = {
     TightenForeverBoldStrip,
     MapLegacyMicroPresets,
     AlignRetailPanelMicroBar,
+    RestyleForeverPreMidnightBar,
 }
 
 local function NormalizeMicroMenu(microMenu)

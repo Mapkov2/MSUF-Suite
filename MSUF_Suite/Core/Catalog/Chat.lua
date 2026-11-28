@@ -214,6 +214,8 @@ B.Section(id, "sidebar", "Button sidebar", {
     B.Bool("sidebarClassColor", "Use class color for sidebar icons", false),
 })
 B.Section(id, "input", "Input line", {
+    B.Tooltip(B.Bool("inputKeepLinksClear", "Keep chat links clickable", true),
+        "Lets chat links receive clicks through an inactive input. Press Enter to type."),
     B.Bool("animateInput", "Animate the chat input", false),
     B.Tooltip(B.Bool("inputPushMessages", "Move messages above the input", false),
         "Slides chat messages up while the bottom input is open and back down when it closes."),

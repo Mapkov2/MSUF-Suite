@@ -557,6 +557,17 @@ end
 -- equal to the skin's counts as the skin's. Returns a list of
 -- { chatType = , color = rgb, recorded = true|nil }.
 local CHAT_TYPES = { "SYSTEM", "MONSTER_SAY", "MONSTER_PARTY" }
+function Skin.GetNativeSystemChatColor()
+    local engine = LoadedEngine()
+    if engine and engine.DB then return engine.DB.theme.nativeSystemChatColor == true end
+end
+
+function Skin.SetNativeSystemChatColor(value)
+    local engine = LoadedEngine()
+    if not (engine and engine.DB and engine.Theme) then return false end
+    return engine.Theme.SetAppearance("nativeSystemChatColor", value)
+end
+
 function Skin.ChatColorRestorePlan()
     local colors = ChatLedger()
     local plan = {}

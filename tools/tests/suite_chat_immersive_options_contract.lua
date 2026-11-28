@@ -41,12 +41,74 @@ CreateFrame = function(...)
 end
 if SUITE_CHAT_OPTIONS_FIXTURE then return F end
 assert(P.Set("chat", "look", 2))
+OPTION_TOOLTIP_GUILDMEMBER_ALERT = "Blizzard guild login tooltip"
 local ctx = { key = "suite_chat", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
 F.SetCurrent(ctx)
 F.M.pages.suite_chat.build(ctx)
 if ctx.fixedPreview.record.onActivate then ctx.fixedPreview.record.onActivate() end
 local function Refresh() for _, fn in ipairs(ctx.refreshers) do fn() end end
 Refresh()
+do
+    local guildAlert
+    for _, widget in ipairs(ctx.widgets) do
+        local row = rawget(widget, "row")
+        if row and row.id == "guildMemberNotify" then guildAlert = widget end
+    end
+    assert(guildAlert and guildAlert.rowKind == "toggle" and guildAlert.meta.sectionId == "suite_chat_tools",
+        "the native guild notification switch must be in Chat tools")
+    assert(guildAlert.row.label == "Guild login messages"
+        and guildAlert.tooltip.title == guildAlert.row.label and guildAlert.tooltip.body == OPTION_TOOLTIP_GUILDMEMBER_ALERT)
+    local native, previous = "0", C_CVar
+    C_CVar = {
+        GetCVar = function(key) return key == "guildMemberNotify" and native or nil end,
+        SetCVar = function(key, value) assert(key == "guildMemberNotify") native = value end,
+    }
+    assert(guildAlert.get() == false)
+    guildAlert.set(true)
+    assert(native == "1" and guildAlert.get() == true and S.Config("chat").guildMemberNotify == nil)
+    guildAlert.set(false)
+    assert(native == "0")
+    native = nil
+    guildAlert.set(true)
+    assert(native == nil, "opening Chat settings must not set up an unsupported CVar")
+    C_CVar = previous
+end
+do
+    local control
+    for _, widget in ipairs(ctx.widgets) do
+        local row = rawget(widget, "row")
+        if row and row.id == "nativeSystemChatColor" then control = widget end
+    end
+    assert(control and control.rowKind == "toggle" and control.meta.sectionId == "suite_chat_tools")
+    assert(control.tooltip.body == "Uses Blizzard yellow for system messages, including guild login messages.")
+    local previous, theme = _G.MapkoSkin, { nativeSystemChatColor = false }
+    _G.MapkoSkin = { addonName = "MSUF_Suite_Skin", DB = { theme = theme }, Theme = {
+        SetAppearance = function(key, value) theme[key] = value end,
+    } }
+    assert(control.get() == false)
+    control.set(true)
+    assert(control.get() == true and theme.nativeSystemChatColor == true)
+    _G.MapkoSkin = previous
+end
+do
+    local controls = {}
+    for index, widget in ipairs(ctx.widgets) do
+        local row = rawget(widget, "row")
+        if row and row.id then controls[row.id] = { widget = widget, index = index } end
+    end
+    assert(controls.guildMemberNotify.index + 1 == controls.nativeSystemChatColor.index
+        and controls.nativeSystemChatColor.index < controls.timestamp.index)
+    local searchRows = {}
+    P.AppendSearchActionRows(searchRows, F.M.pages)
+    for _, row in ipairs(searchRows) do
+        local entry = row.controlId and controls[row.controlId:match("([^.]+)$")]
+        if entry and (row.label == "Guild login messages" or row.label == "Blizzard color for system messages") then
+            assert(row.controlId == entry.widget.meta.controlId and row.settingKey == entry.widget.meta.settingKey)
+            entry.found = true
+        end
+    end
+    assert(controls.guildMemberNotify.found and controls.nativeSystemChatColor.found)
+end
 local button = assert(F.registeredControls["menu2.suite_chat.chat.look.7"], "Immersive has no exact button target")
 assert(button.registeredMeta.sectionId == "suite_chat_look", "Immersive points to another accordion")
 button.scripts.OnClick(button)

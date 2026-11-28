@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 local Paint, ID = {}, "chat"
 P.ChatPreviewPaint = Paint
 
@@ -68,14 +69,14 @@ function Paint.Build(ui)
     parts.text = SampleText()
     parts.sidebar = CreateFrame("Frame", nil, ui.stage)
     for index = 1, 5 do
-        local icon = CreateFrame("Button", nil, parts.sidebar)
+        local icon = PixelLayoutRegion(CreateFrame("Button", nil, parts.sidebar))
         icon:SetSize(24, 24)
         parts.icons[index] = icon
     end
     parts.input = CreateFrame("Frame", nil, sample)
     parts.prompt = Font(parts.input, "GameFontHighlightSmall", "Say:")
     parts.prompt:SetPoint("LEFT", 15, 0)
-    parts.copy = CreateFrame("Button", nil, sample)
+    parts.copy = PixelLayoutRegion(CreateFrame("Button", nil, sample))
     parts.copy:SetSize(46, 19)
     parts.copy.label = Font(parts.copy, "GameFontNormalSmall", "Copy")
     parts.copy.label:SetPoint("CENTER")
