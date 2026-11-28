@@ -6,15 +6,14 @@ local CLOCK, LATENCY = NS.MinimapClockSource, NS.MinimapLatencySource
 local MinimapStyle = NS.MinimapStyle
 local TEXT_ANCHOR, BOX = NS.MinimapTextAnchor, NS.MinimapTextBox
 -- Information texts on the map. One cancellable timer serves every timed text
--- (clock, calendar day, coordinates); durability, location, weather, difficulty
--- and the calendar invite mark are event-driven. Hidden texts do no work and only
+-- (clock, calendar day, coordinates, FPS); durability, location, weather,
+-- difficulty and the calendar invite mark are event-driven. Hidden texts do no work and only
 -- remember that they are stale; coordinates stop sampling while no position
 -- exists and resume on the next zone change.
--- FPS and latency retain their last reading between player and pointer events.
--- The configured intervals bound automatic movement and combat samples.
+-- Latency reads on player and pointer events.
 local keys = { "CalendarDay", "Clock", "FPS", "Latency", "Coordinates", "Durability", "Location", "Weather" }
 local timedEntries, eventEntries = {}, {}
-local eventFields = { Durability = true, Location = true, Weather = true, FPS = true, Latency = true }
+local eventFields = { Durability = true, Location = true, Weather = true, Latency = true }
 local TELEMETRY_EVENTS = { "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_DISABLED",
     "PLAYER_REGEN_ENABLED", "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING" }
 local DURABILITY_EVENTS = { "UPDATE_INVENTORY_DURABILITY", "PLAYER_EQUIPMENT_CHANGED" }
@@ -344,15 +343,18 @@ Tick = function()
     for i = 1, #timedEntries do
         local entry = timedEntries[i]
         if entry.button:IsShown() then
-            if entry.due == nil or (entry.due and entry.due <= now) then
-                local delay = Sample(entry, entry.button.infoKey)
-                entry.due = delay and now + delay or false
+            local at = entry.due
+            if at == nil or at and (at <= now or entry.button.infoKey == "FPS" and at <= now + 0.001) then
+                local key = entry.button.infoKey
+                local delay = Sample(entry, key)
+                if key == "FPS" then entry.due = S.NextFPSDeadline(now, entry.interval)
+                else entry.due = delay and now + delay or false end
             end
             if entry.due and (not soonest or entry.due < soonest) then soonest = entry.due end
         end
     end
     if M.difficultyDirty then UpdateDifficulty() end
-    if soonest then M.infoTimer = S.ScheduleDataTick("minimap", math.max(.05, soonest - now), Tick) end
+    if soonest then M.infoTimer = S.ScheduleDataTick("minimap", soonest - GetTime(), Tick) end
 end
 
 function MM.UpdateInfoVisibility()
@@ -366,6 +368,8 @@ function MM.UpdateInfoVisibility()
     M.infoVisible = true
     for i = 1, #eventEntries do eventEntries[i].dirty = true end
     if M.difficultyActive then M.difficultyDirty = true end
+    local fps = M.infoEntries and M.infoEntries.FPS
+    if fps then fps.due = nil end
     if not M.infoTimer then Tick() end
     if previewListener then NS.Dispatch(previewListener) end
 end
@@ -409,26 +413,17 @@ local function ZoneChanged()
     Rearm()
     UpdateDifficulty()
 end
--- One handler for every event and pointer entry that reads FPS and latency.
--- The DataTexts read the same shared values (S.ReadInfoSource) on the same
--- events, so the two displays cost one client call per value.
-local function ReadTelemetry(key, now, onDemand)
-    local entry = M.infoEntries[key]
-    if not entry or not entry.active then return end
+local function RefreshLatency(onDemand)
+    if not M.infoLatency or not Visible() then return end
+    local entry = M.infoEntries.Latency
+    local now = GetTime()
     if not onDemand and entry.telemetryAt and now - entry.telemetryAt < entry.interval then return end
     entry.telemetryAt = now
-    Sample(entry, key)
-end
-
-local function RefreshTelemetry(onDemand)
-    if not M.infoTelemetry or not Visible() then return end
-    local now = GetTime()
-    ReadTelemetry("FPS", now, onDemand)
-    ReadTelemetry("Latency", now, onDemand)
+    Sample(entry, "Latency")
 end
 
 local function TelemetryChanged(_, event)
-    RefreshTelemetry(event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA")
+    RefreshLatency(event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA")
 end
 local function DifficultyChanged() UpdateDifficulty() end
 local function WeatherChanged() EventField("Weather") end
@@ -456,10 +451,9 @@ local function WorldChanged()
     end
 end
 
--- The pointer on the FPS or latency text reads both before the tooltip
--- (InfoInput.lua) shows the text.
+-- Refresh latency before showing its tooltip.
 local function TelemetryEnter(button)
-    RefreshTelemetry(true)
+    RefreshLatency(true)
     MM.InfoScripts.OnEnter(button)
 end
 
@@ -469,7 +463,7 @@ local function CreateEntry(key)
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     -- Clicks, tooltips and the secure window overlay: InfoInput.lua.
     for script, handler in pairs(MM.InfoScripts) do button:SetScript(script, handler) end
-    if key == "FPS" or key == "Latency" then button:SetScript("OnEnter", TelemetryEnter) end
+    if key == "Latency" then button:SetScript("OnEnter", TelemetryEnter) end
     local label = S.CreateFontString(button, nil, "OVERLAY", "GameFontNormalSmall")
     label:SetAllPoints(button)
     label:SetWordWrap(false)
@@ -638,8 +632,8 @@ local function SyncTextEvents(c)
     Listen(ZONE_EVENTS, ZoneChanged, location or coordinates or difficulty or weather)
     ListenOne("WEATHER_CHANGED", WeatherChanged, weather)
     Listen(DIFFICULTY_EVENTS, DifficultyChanged, difficulty)
-    M.infoTelemetry = c.infoFPS or c.infoLatency
-    Listen(TELEMETRY_EVENTS, TelemetryChanged, M.infoTelemetry, "infoTelemetry")
+    M.infoLatency = c.infoLatency and S.CanShowMinimapInfo("Latency")
+    Listen(TELEMETRY_EVENTS, TelemetryChanged, M.infoLatency, "infoTelemetry")
     ListenOne(INVITE_EVENT, UpdateInvite, M.inviteWanted)
     ListenOne("PLAYER_ENTERING_WORLD", WorldChanged,
         durability or location or coordinates or weather or difficulty or M.inviteWanted)
@@ -778,7 +772,7 @@ end
 
 MM.OnHover(function(shown)
     if not M.active then return end
-    if shown then RefreshTelemetry(true) end
+    if shown then RefreshLatency(true) end
     local entries, woken = M.infoEntries, false
     if entries then
         for _, key in ipairs(keys) do
@@ -787,6 +781,8 @@ MM.OnHover(function(shown)
                 entry.button:SetShown(shown)
                 if shown then
                     entry.due, entry.dirty, woken = nil, true, true
+                elseif key == "FPS" then
+                    woken = true
                 end
             end
         end

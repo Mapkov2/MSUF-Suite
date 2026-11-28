@@ -64,7 +64,11 @@ local function GateHealth(bar)
     bar.visual:SetAlpha(alpha)
     -- At full health (alpha 0) the bar lets the pointer through. A secret
     -- reading cannot be compared: the bar keeps taking the pointer then.
-    SetBarMouse(bar, not Finite(alpha) or alpha > 0)
+    local enabled = not Finite(alpha) or alpha > 0
+    if bar.mouseEnabled ~= enabled then
+        SetBarMouse(bar, enabled)
+        return true
+    end
 end
 
 local function RefreshHealthAlpha(config, bar)
@@ -145,13 +149,22 @@ function Visibility.PaintAlpha(config, bar)
     local alpha = shown and 1 or 0
     if HUD and shown and not S.editMode then alpha = HUD.Factor("dataTexts", bar.hover) end
     bar.frame:SetAlpha(alpha)
+    if not bar.hasFPS then return false end
+    local visible = alpha > 0
+    local changed = bar.fpsAlphaVisible ~= visible
+    bar.fpsAlphaVisible = visible
+    return changed
 end
 
 if HUD then
     HUD.Register("dataTexts", function()
         local module = P.DataTexts
         if not module.active then return end
-        for _, bar in pairs(module.bars) do Visibility.PaintAlpha(module.config, bar) end
+        local changed
+        for _, bar in pairs(module.bars) do
+            if Visibility.PaintAlpha(module.config, bar) then changed = true end
+        end
+        if changed then module:Rebind() end
     end)
 end
 

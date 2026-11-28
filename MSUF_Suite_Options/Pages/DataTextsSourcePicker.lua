@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 local Suite, M, T, Tr, HM = P.Suite, P.M, P.T, P.Tr, P.HM
 local Picker = {}
 P.DataTextsSourcePicker = Picker
@@ -152,7 +153,7 @@ function P.MenuPopupPanel(width, height)
 end
 
 local function SearchBox(frame)
-    local input = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+    local input = PixelLayoutRegion(CreateFrame("EditBox", nil, frame, "InputBoxTemplate"))
     input:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -42)
     input:SetSize(WIDTH - 34, 25)
     input:SetAutoFocus(false)

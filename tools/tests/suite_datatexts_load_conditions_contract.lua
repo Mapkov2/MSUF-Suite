@@ -136,6 +136,27 @@ do
     assert(first.visibilityDriver == "[mounted] hide; show", "cached visibility expression changed")
 end
 
+-- Full health fades the visuals without hiding the bar frame. The FPS
+-- source must leave the active set until the health curve reveals the bar.
+do
+    local reads, fps = 0, 64
+    G.GetFramerate = function() reads = reads + 1; return fps end
+    health = 0
+    assert(S.Set("dataTexts", "bar1Slot1", W.Suite.DataTextSourceIndex.fps))
+    W.Advance(2)
+    assert(reads == 0 and not M.due.fps, "a health-hidden FPS place kept sampling")
+    health = 1
+    W.Event("UNIT_HEALTH", "player")
+    assert(reads == 1 and M.due.fps and first.slots[1].text == "FPS: 64", "health reveal did not start FPS")
+    fps = 39
+    W.Advance(1)
+    assert(reads == 2 and first.slots[1].text == "FPS: 39", "the revealed FPS place did not stay live")
+    health = 0
+    W.Event("UNIT_HEALTH", "player")
+    W.Advance(2)
+    assert(reads == 2 and not M.due.fps, "the health gate did not stop FPS")
+end
+
 local reads, heading = 0, 90
 G.GetPlayerFacing = function()
     reads = reads + 1

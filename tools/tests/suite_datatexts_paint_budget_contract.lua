@@ -1,7 +1,7 @@
 -- DataTexts paint cost budget, against the client model of
 -- suite_minimap_harness.lua with the real Suite core and the FULL DataTexts
 -- TOC loaded. One repaint per event (gold, bag space, durability) and per
--- FPS reading (a movement event since 2026-11-16; FPS has no timer) is pinned
+-- scheduled FPS reading is pinned
 -- with two deterministic measures, never wall-clock time:
 --   * Lua VM instructions per repaint (count hook on every instruction);
 --   * kilobytes allocated per repaint, with the collector stopped.
@@ -28,7 +28,7 @@ local BUDGETS = {
     { name = "gold", instructions = 3025, kilobytes = 2.68 },
     { name = "bag space", instructions = 1410, kilobytes = 0.91 },
     { name = "durability", instructions = 4856, kilobytes = 2.71 },
-    { name = "FPS movement event", instructions = 3555, kilobytes = 2.90 },
+    { name = "FPS deadline", instructions = 3555, kilobytes = 2.90 },
     -- The account total (trackAltGold) also records this character's gold.
     { name = "gold with account total", instructions = 3168, kilobytes = 2.75, altGold = true },
     -- A bar shown only below full health follows every player health event
@@ -101,11 +101,9 @@ local REPAINTS = {
         state.durability = step % 2 == 0 and 70 or 80
         W.Event("UPDATE_INVENTORY_DURABILITY")
     end,
-    -- The shared reading lasts 0.05 s: the clock moves before the event.
-    ["FPS movement event"] = function(step)
+    ["FPS deadline"] = function(step)
         state.fps = step % 2 == 0 and 41 or 59
-        W.Advance(.1)
-        W.Event("PLAYER_STOPPED_MOVING")
+        W.Advance(1)
     end,
 }
 REPAINTS["gold with account total"] = REPAINTS.gold

@@ -20,7 +20,7 @@ local PrepareProgress, PaintProgress = NS.PrepareDataTextProgress, NS.PaintDataT
 local SOURCES, SAMPLED, INTERVAL = Standard.SOURCES, Standard.SAMPLED, Standard.INTERVAL
 local READER, EVENT_SOURCES = Standard.READER, Standard.EVENT_SOURCES
 local SAMPLES, SampleText = Standard.SAMPLES, Standard.SampleText
-local TELEMETRY, TELEMETRY_KEYS = Standard.TELEMETRY, Standard.TELEMETRY_KEYS
+local FPS, TELEMETRY, LATENCY_KEYS = Standard.FPS, Standard.TELEMETRY, Standard.LATENCY_KEYS
 local NO_VALUE = P.NO_VALUE
 local floor = math.floor
 local Finite = S.Finite
@@ -88,7 +88,7 @@ local function PaintSlot(bar, button, key, label, value, severity, alternate, re
     end
     if button.extra then
         Extra.Paint(button)
-    elseif changed and previousWidth and M.config[bar.layoutKey] == LAYOUT.FIT then
+    elseif changed and previousWidth and not M.paused and M.config[bar.layoutKey] == LAYOUT.FIT then
         return P.DataTextGeometry.TextWidth(button) ~= previousWidth
     end
     return changed
@@ -100,13 +100,13 @@ end
 -- whole numbers it shows and its severity, before any text exists: a reading
 -- that finds both unchanged builds no string. The 2026-11-15 standing trace
 -- formatted and compared the text of every tick.
-function M:UpdateSource(key, force)
+function M:UpdateSource(key, force, refresh)
     local list = targets[key]
     if not list or key == "compass" then return end
     local record, sample = self.values[key], SAMPLES[key]
     -- One call site: a sample returns its two numbers and severity into
     -- label, value, severity; they become texts only past the gate.
-    local label, value, severity, alternate, rested = (sample or Format)(key)
+    local label, value, severity, alternate, rested = (sample or Format)(key, refresh)
     if sample then
         if not record then
             record = {}
@@ -138,7 +138,7 @@ function M:UpdateSource(key, force)
             button.text = bar.display(label, value, severity, bar.style, key, alternate)
         elseif PaintSlot(bar, button, key, label, value, severity, alternate, rested)
             and self.config[bar.layoutKey] == LAYOUT.FIT then
-            relayout = bar
+            if self.paused then bar.fpsLayoutDirty = true else relayout = bar end
         end
     end
     if relayout then Layout(relayout, true) end
@@ -150,6 +150,7 @@ local function NextClock()
 end
 
 local function NextSample(key, now)
+    if FPS[key] then return S.NextFPSDeadline(now, 1) end
     if key == "clock" then return now + (M.config.clockSeconds and 1 or NextClock()) end
     return now + (key == "date" and NextClock() or INTERVAL[key])
 end
@@ -182,7 +183,7 @@ function M:Tick()
         if SAMPLED[key] then
             local at = due[key] or 0
             if at <= now + .001 then
-                self:UpdateSource(key)
+                self:UpdateSource(key, nil, FPS[key] and "fps" or nil)
                 at = NextSample(key, now)
                 due[key] = at
             end
@@ -198,9 +199,8 @@ end
 
 TickDataTexts = function() M:Tick() end
 
--- Frame rate and latency keep their shared reading (S.ReadSharedData holds it
--- for 0.05 s): the Minimap texts answer the same events, and whichever display
--- comes second in a frame reuses the client call of the first.
+-- Preserve the shared FPS and latency samples so the Minimap and DataTexts
+-- can reuse the same client read.
 local invalidated, invalidationMark = {}, 0
 local function Invalidate(key)
     if TELEMETRY[key] then return end
@@ -214,18 +214,18 @@ end
 local function EnteredWorld(self)
     invalidationMark = invalidationMark + 1
     for key in pairs(self.activeSources or {}) do Invalidate(key) end
-    for key in pairs(self.activeSources or {}) do self:UpdateSource(key) end
+    for key in pairs(self.activeSources or {}) do
+        if key ~= "fps" then self:UpdateSource(key, nil, "latency") end
+    end
 end
 
-local function OnCompassHealth(self, event, unit, ...)
+local function OnGatedBarHealth(self, event, unit, ...)
     Extra.Changed(self, event, unit, ...)
     if unit ~= "player" then return end
     local changed
     for i = 1, #healthBars do
         local bar = healthBars[i]
-        local wasVisible = bar.mouseEnabled
-        GateHealth(bar)
-        if bar.hasCompass and wasVisible ~= bar.mouseEnabled then changed = true end
+        if GateHealth(bar) and (bar.hasCompass or bar.hasFPS) then changed = true end
     end
     if changed then self:Rebind() end
 end
@@ -260,7 +260,7 @@ local function OnEvent(self, event, unit, ...)
     for i = 1, #keys do
         local key = keys[i]
         if active[key] then
-            self:UpdateSource(key)
+            self:UpdateSource(key, nil, "latency")
             if key == "coordinates" then
                 self.due[key] = GetTime() + INTERVAL.coordinates
                 self:Schedule()
@@ -269,15 +269,13 @@ local function OnEvent(self, event, unit, ...)
     end
 end
 
--- The pointer entered a bar or a frame rate or latency place (Bars.lua): the
--- player is looking, so those places read again. They have no timer; a reading
--- that shows the same numbers writes nothing (M:UpdateSource).
+-- Latency refreshes before its tooltip; FPS uses the visible bar's deadline.
 function M:SampleTelemetry()
     local active = self.activeSources
     if not active or self.paused then return end
-    for i = 1, #TELEMETRY_KEYS do
-        local key = TELEMETRY_KEYS[i]
-        if active[key] then self:UpdateSource(key) end
+    for i = 1, #LATENCY_KEYS do
+        local key = LATENCY_KEYS[i]
+        if active[key] then self:UpdateSource(key, nil, "latency") end
     end
 end
 
@@ -319,8 +317,8 @@ local function SyncEvents(self, active)
     WantBarEvents(self)
     local healthHandler = OnEvent
     for i = 1, #healthBars do
-        if healthBars[i].hasCompass then
-            healthHandler = OnCompassHealth
+        if healthBars[i].hasCompass or healthBars[i].hasFPS then
+            healthHandler = OnGatedBarHealth
             break
         end
     end
@@ -343,50 +341,72 @@ local function PaintToday(self)
     self:UpdateSource("todayGold")
 end
 
--- Recomputes which sources visible bars show. Timed sources that stay
--- active keep their deadlines, so the shared timer is re-armed only when
--- the timed set changes. Frame rate and latency are read here once (a bar
--- showed, was rebuilt or combat ended) and arm nothing.
+local function BindBar(self, active, bar)
+    if not Visible(bar) then return end
+    local fpsVisible
+    if bar.hasFPS and bar.mouseEnabled ~= false then
+        local alpha = bar.frame:GetEffectiveAlpha()
+        fpsVisible = Finite(alpha) and alpha > 0
+    end
+    if not self.paused then
+        if bar.fpsLayoutDirty then
+            bar.fpsLayoutDirty = nil
+            Layout(bar, true)
+        end
+        if bar.badge:IsShown() then BindTarget(active, "bags", bar.badge) end
+    end
+    for i = 1, #bar.slots do
+        local button = bar.slots[i]
+        local key = button.source
+        if FPS[key] then
+            if fpsVisible and button:IsShown() then BindTarget(active, key, button) end
+        elseif key and not self.paused and (key ~= "compass" or bar.mouseEnabled ~= false) then
+            BindTarget(active, key, button)
+        end
+    end
+end
+
+-- Retain deadlines for sources that remain visible after a visibility change.
+-- During combat the same timer services only the FPS places.
 function M:Rebind(resample)
-    if not self.active or self.styling or self.paused then return end
+    if not self.active or self.styling then return end
     local previous = self.activeSources
     local active = previous == activeSetA and activeSetB or activeSetA
     Clear(active)
     for _, list in pairs(targets) do Clear(list) end
     for _, bar in pairs(self.bars) do
-        if Visible(bar) then
-            if bar.badge:IsShown() then BindTarget(active, "bags", bar.badge) end
-            local slots = bar.slots
-            for i = 1, #slots do
-                local button = slots[i]
-                if button.source and (button.source ~= "compass" or bar.mouseEnabled ~= false) then
-                    BindTarget(active, button.source, button)
-                end
-            end
-        end
+        if not self.paused or bar.hasFPS then BindBar(self, active, bar) end
     end
     RecycleTargets(active)
     self.activeSources = active
-    CompassSlots.Bind(targets.compass)
-    Gold.WatchToday(self, active.todayGold and PaintToday or nil)
-    Extra.PruneConfigured(self, SOURCES)
-    Extra.Rebind(self, resample)
-    SyncEvents(self, active)
+    if not self.paused then
+        CompassSlots.Bind(targets.compass)
+        Gold.WatchToday(self, active.todayGold and PaintToday or nil)
+        Extra.PruneConfigured(self, SOURCES)
+        Extra.Rebind(self, resample)
+        SyncEvents(self, active)
+    end
     if resample then
         invalidationMark = invalidationMark + 1
         for key in pairs(active) do Invalidate(key) end
     end
     local now, sampledChanged = GetTime(), false
     for key in pairs(active) do
-        self:UpdateSource(key, true)
-        if SAMPLED[key] and not (previous and previous[key]) then
+        local wasActive = previous and previous[key]
+        local refresh
+        if FPS[key] then
+            if wasActive then refresh = key == "fpsLatency" and resample and not self.paused and "latency" or "cached"
+            elseif self.paused then refresh = "fps" end
+        end
+        self:UpdateSource(key, true, refresh)
+        if SAMPLED[key] and not wasActive then
             self.due[key] = NextSample(key, now)
             sampledChanged = true
         end
     end
-    for key in pairs(previous or self.values) do
+    for key in pairs(previous or (not self.paused and self.values) or active) do
         if not active[key] then
-            self.values[key] = nil
+            if not self.paused or FPS[key] then self.values[key] = nil end
             if SAMPLED[key] then
                 self.due[key] = nil
                 sampledChanged = true
@@ -492,7 +512,6 @@ local function RefreshBar(index, mapAnchor)
     local strata = (layer == nil or layer < 0) and c[bar.prefix .. "FullScreen"] and "LOW" or "MEDIUM"
     if frame:GetFrameStrata() ~= strata then frame:SetFrameStrata(strata) end
     local restored = S.ApplyOwnedLayer(frame, layer)
-    Bars.SetVisibilityCallbacks(bar, not M.paused)
     S.ApplyOwnedChildLayer(bar.visual, frame, layer, 1, restored)
     S.ApplyOwnedChildLayer(bar.badge, frame, layer, 2, restored)
     PlaceBar(bar, c, mapAnchor)
@@ -501,13 +520,15 @@ local function RefreshBar(index, mapAnchor)
     Appearance.Paint(bar)
     local style = bar.style
     local font = S.ResolveFont(style.font) or S.GlobalFontPath()
-    bar.hasCompass = nil
+    bar.hasCompass, bar.hasFPS, bar.fpsLayoutDirty = nil, nil, nil
     for slot = 1, #bar.slots do
         local button = bar.slots[slot]
         S.ApplyOwnedChildLayer(button, frame, layer, 2, restored)
         RefreshSlot(button, c, index, slot, style, font)
         if button.source == "compass" then bar.hasCompass = true end
+        if FPS[button.source] then bar.hasFPS = true end
     end
+    Bars.SetVisibilityCallbacks(bar, not M.paused or bar.hasFPS)
     Layout(bar)
     Visibility.Cache(c, bar)
 end
@@ -522,7 +543,8 @@ local function PrimeCombatBars(self, initialSnapshot)
             and (c[bar.visibilityKey] == VISIBILITY.IN_COMBAT or c[prefix .. "HideOutOfCombat"]
                 or c[prefix .. "HideOutOfCombatNoTarget"])) then
             for _, button in ipairs(bar.slots) do
-                if button.source and button.source ~= "compass" then PaintSlot(bar, button, button.source, Format(button.source)) end
+                local key = button.source
+                if key and key ~= "compass" and not FPS[key] then PaintSlot(bar, button, key, Format(key)) end
             end
             Layout(bar)
         end
@@ -630,10 +652,6 @@ local function Pause(self)
     self.paused = true
     Actions.Release()
     P.DataTextCombatMenu.Sync(self)
-    if self.timer then
-        self.timer:Cancel()
-        self.timer = nil
-    end
     self.context:CancelTimers()
     for event in pairs(self.events) do
         self.context:RemoveEvent(event)
@@ -643,14 +661,12 @@ local function Pause(self)
     self.context:RemoveEvent("DISPLAY_SIZE_CHANGED")
     Extra.Disable()
     CompassSlots.Bind()
-    RecycleTargets()
-    self.activeSources = nil
-    Clear(self.due)
     local owner = GameTooltip:GetOwner()
     for _, bar in pairs(self.bars) do
-        Bars.SetVisibilityCallbacks(bar, false)
+        Bars.SetVisibilityCallbacks(bar, bar.hasFPS)
         if owner and owner.bar == bar then Bars.HideTooltip(owner) end
     end
+    self:Rebind()
 end
 
 local function Resume(self)
@@ -680,6 +696,7 @@ function M:Enable()
         if NS.startingBeforeLockdown and not NS.IsCombatLocked() then
             RefreshLayout(self)
             Visibility.Apply(self)
+            self:Rebind()
             PrimeCombatBars(self, true)
             P.DataTextCombatMenu.Sync(self)
             self.clockSeconds = self.config.clockSeconds == true

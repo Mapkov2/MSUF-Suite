@@ -23,13 +23,12 @@ Standard.SOURCES = {
     fps = true, latency = true, coordinates = true, location = true, xp = true,
     date = true, fpsLatency = true, memory = true, homeLatency = true, progressBar = true, compass = true,
 }
-Standard.SAMPLED = { clock = true, coordinates = true, date = true }
+Standard.SAMPLED = { clock = true, coordinates = true, date = true, fps = true, fpsLatency = true }
 Standard.INTERVAL = { coordinates = 0.5 }
--- Frame rate and latency retain the last reading between player and pointer
--- events. World and combat visibility routes also sample when a bar shows.
+Standard.FPS = { fps = true, fpsLatency = true }
 Standard.TELEMETRY = { fps = true, latency = true, homeLatency = true, fpsLatency = true }
-local TELEMETRY_KEYS = { "fps", "latency", "homeLatency", "fpsLatency" }
-Standard.TELEMETRY_KEYS = TELEMETRY_KEYS
+local LATENCY_KEYS = { "latency", "homeLatency", "fpsLatency" }
+Standard.LATENCY_KEYS = LATENCY_KEYS
 -- Displays that read another shared data source.
 Standard.READER = { clock = "clockTime", sessionGold = "gold", homeLatency = "latency", progressBar = "xp" }
 Standard.EVENT_SOURCES = {
@@ -39,9 +38,9 @@ Standard.EVENT_SOURCES = {
     PLAYER_EQUIPMENT_CHANGED = { "durability" },
     ZONE_CHANGED = { "location", "coordinates" },
     ZONE_CHANGED_INDOORS = { "location", "coordinates" },
-    ZONE_CHANGED_NEW_AREA = { "location", "coordinates", "fps", "latency", "homeLatency", "fpsLatency" },
-    PLAYER_STARTED_MOVING = TELEMETRY_KEYS,
-    PLAYER_STOPPED_MOVING = TELEMETRY_KEYS,
+    ZONE_CHANGED_NEW_AREA = { "location", "coordinates", "latency", "homeLatency", "fpsLatency" },
+    PLAYER_STARTED_MOVING = LATENCY_KEYS,
+    PLAYER_STOPPED_MOVING = LATENCY_KEYS,
     PLAYER_XP_UPDATE = { "xp", "progressBar" },
     PLAYER_LEVEL_UP = { "xp", "progressBar" },
     UPDATE_EXHAUSTION = { "xp", "progressBar" },
@@ -169,16 +168,14 @@ local FORMATTERS = {
     end,
 }
 
--- The frame rate and latency places are read on player events and the pointer
--- (Standard.TELEMETRY) and often find the number they already show. Each reader returns the whole numbers its
--- place shows and the severity, and nothing while the client gives no value.
--- The raw values decide the severity (a rate of 29.6 shows 30 and still warns
--- below 30), so the numbers alone do not say it. No text is built here:
--- DataTexts.lua compares numbers and severity first (M:UpdateSource).
+-- Retain the two parts of the combined place so its FPS tick and its latency
+-- events can each refresh only their own value. Compare the displayed whole
+-- numbers and severity before building a string.
+local fpsRate, worldLatency
 local SAMPLES = {
-    fps = function()
-        local rate = S.ReadInfoSource("fps")
-        if Finite(rate) then return floor(rate + .5), nil, rate < fpsLimit and "bad" or nil end
+    fps = function(_, refresh)
+        if refresh ~= "cached" then fpsRate = S.ReadInfoSource("fps") end
+        if Finite(fpsRate) then return floor(fpsRate + .5), nil, fpsRate < fpsLimit and "bad" or nil end
     end,
     latency = function()
         local _, world = S.ReadInfoSource("latency")
@@ -188,11 +185,18 @@ local SAMPLES = {
         local home = S.ReadInfoSource("latency")
         if Finite(home) then return floor(home + .5), nil, home >= latencyLimit and "bad" or nil end
     end,
-    fpsLatency = function()
-        local rate = S.ReadInfoSource("fps")
-        local _, world = S.ReadInfoSource("latency")
-        if Finite(rate) and Finite(world) then
-            return floor(rate + .5), floor(world + .5), (rate < fpsLimit or world >= latencyLimit) and "bad" or nil
+    fpsLatency = function(_, refresh)
+        if refresh ~= "cached" then
+            if refresh ~= "latency" then fpsRate = S.ReadInfoSource("fps") end
+            if refresh ~= "fps" then
+                local _, world = S.ReadInfoSource("latency")
+                worldLatency = world
+            end
+        end
+        if Finite(fpsRate) then
+            local validLatency = Finite(worldLatency)
+            return floor(fpsRate + .5), validLatency and floor(worldLatency + .5) or nil,
+                (fpsRate < fpsLimit or validLatency and worldLatency >= latencyLimit) and "bad" or nil
         end
     end,
 }
@@ -202,7 +206,7 @@ Standard.SAMPLES = SAMPLES
 function Standard.SampleText(key, first, second)
     if first == nil then return LABELS[key], NO_VALUE end
     if key == "fps" then return LABELS[key], tostring(first) end
-    if key == "fpsLatency" then return LABELS[key], first .. " / " .. Milliseconds(second) end
+    if key == "fpsLatency" then return LABELS[key], first .. " / " .. (second and Milliseconds(second) or NO_VALUE) end
     return LABELS[key], Milliseconds(first)
 end
 

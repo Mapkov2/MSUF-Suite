@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 local Suite, S, M, T, Tr, HM = P.Suite, P.S, P.M, P.T, P.Tr, P.HM
 local Data = P.DataTextsPreviewData
 local Compass = Suite.Compass
@@ -147,7 +148,7 @@ local function ResetClick(button, key)
 end
 
 local function NewSlot(ui, index)
-    local button = CreateFrame("Button", nil, ui.sample)
+    local button = PixelLayoutRegion(CreateFrame("Button", nil, ui.sample))
     button.slot, button.dataProgress = index, false
     button.fill = button:CreateTexture(nil, "BACKGROUND")
     button.fill:SetAllPoints(button)

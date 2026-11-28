@@ -116,20 +116,21 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
 
     assert(M.timer and M.context.callbacks.PLAYER_XP_UPDATE)
     W.SetCombat(true)
-    assert(not M.timer and not next(M.events) and W.ContextPending(M.context) == 0,
-        "a DataTexts timer or data event stayed armed in combat")
+    assert(M.timer and M.activeSources.fps and not M.activeSources.progressBar
+        and not next(M.events) and W.ContextPending(M.context) == 0,
+        "combat did not keep only the visible FPS timer")
     for event in pairs(M.context.callbacks) do
         assert(event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED", event .. " stayed registered")
     end
-    assert(not bar.frame.scripts.OnShow and not bar.frame.scripts.OnHide, "visibility still dispatches Lua in combat")
+    assert(bar.frame.scripts.OnShow and bar.frame.scripts.OnHide, "the FPS bar lost its visibility callbacks in combat")
     local xpBefore = xpReads
     xp, fps = 80, 91
     W.Event("PLAYER_XP_UPDATE", "player")
     W.Event("PLAYER_MONEY")
     W.Event("UPDATE_FACTION")
     W.Advance(70)
-    assert(xpReads == xpBefore and progress.text == "57% to level 21" and bar.slots[7].text == "120 fps",
-        "DataTexts read or painted data in combat")
+    assert(xpReads == xpBefore and progress.text == "57% to level 21" and bar.slots[7].text == "91 fps",
+        "combat stopped FPS or updated another DataText")
     W.SetCombat(false)
     assert(M.timer and M.context.callbacks.PLAYER_XP_UPDATE and bar.frame.scripts.OnShow,
         "combat exit did not restore sampling and visibility")

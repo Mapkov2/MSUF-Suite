@@ -110,11 +110,10 @@ local function SetHover(bar, hovered)
     M:Rebind()
 end
 
--- Frame rate and latency have no timer: the pointer on their place or on a
--- bar reads them (M:SampleTelemetry), before the tooltip shows the value.
+-- Read latency before the tooltip shows its value. FPS follows the bar's timer.
 local function SlotEnter(button)
     SetHover(button.bar, true)
-    if TELEMETRY[button.source] then M:SampleTelemetry() end
+    if button.source ~= "fps" and TELEMETRY[button.source] then M:SampleTelemetry() end
     Actions.hovered = button
     Actions.Attach(button)
     Tooltip(button)

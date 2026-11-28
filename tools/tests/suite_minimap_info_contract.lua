@@ -130,8 +130,7 @@ do
 end
 
 -- Timed texts share one timer, hidden texts do no work, coordinates park
--- without a position, and event-only texts never poll. FPS and latency have
--- no timer (2026-11-16): player events and the pointer read them.
+-- without a position. FPS shares the timer; latency uses events and the pointer.
 do
     local reads = { clock = 0, fps = 0, latency = 0, coordinates = 0, durability = 0, zone = 0 }
     local fps, home, world, mapID, x, y, inside = 80, 30, 50, 1, .5234, .4801, false
@@ -226,11 +225,11 @@ do
     local writes = entries.Coordinates.label.textWrites
     fps, world = 20, 400
     W.Advance(30)
-    check(reads.clock == clockReads and reads.fps == fpsReads and reads.latency == latencyReads
-        and entries.FPS.label.text == "80 BpS" and entries.Latency.label.text == "50 Ms",
-        "FPS or latency was read while idle")
+    check(reads.clock == clockReads and reads.fps == fpsReads + 1 and reads.latency == latencyReads
+        and entries.FPS.label.text == "20 BpS" and entries.Latency.label.text == "50 Ms",
+        "only visible FPS should sample on the idle deadline")
     W.Event("PLAYER_STOPPED_MOVING")
-    check(reads.fps == fpsReads + 1 and reads.latency == latencyReads + 1, "one read per value and event")
+    check(reads.fps == fpsReads + 1 and reads.latency == latencyReads + 1, "movement should only read latency")
     check(entries.FPS.label.text == "20 BpS" and entries.FPS.label.textColor[1] == 1, "status colour")
     check(entries.Latency.label.text == "400 Ms" and entries.Latency.label.textColor[1] == 1, "latency status colour")
     local fpsWrites, latencyWrites = entries.FPS.label.textWrites, entries.Latency.label.textWrites
@@ -278,8 +277,6 @@ do
     check(entries.Coordinates.label.text == "--", "secret position")
     fps = W.secret
     W.Advance(1)
-    check(entries.FPS.label.text == "33 BpS", "FPS was read without an event")
-    W.Event("PLAYER_STARTED_MOVING")
     check(entries.FPS.label.text == "--", "secret framerate")
     left, right = fpsButton:GetHitRectInsets()
     check(left == 0 and right == c.infoFPSWidth - entries.FPS.label:GetStringWidth() - 2,
@@ -294,22 +291,23 @@ do
     fpsReads, latencyReads = reads.fps, reads.latency
     W.Fire(MM.catcher, "OnEnter")
     check(entries.Coordinates.button.shown and reads.coordinates == coordinateReads + 1, "hover did not sample coordinates")
-    check(entries.FPS.label.text == "60 BpS" and reads.fps == fpsReads + 1 and reads.latency == latencyReads + 1,
-        "the pointer on the map did not read FPS and latency once")
+    check(entries.FPS.label.text == "60 BpS" and reads.fps == fpsReads and reads.latency == latencyReads + 1,
+        "the pointer on the map should only refresh latency")
     W.Fire(MM.catcher, "OnLeave"); W.Advance(.2)
     check(not entries.Coordinates.button.shown, "coordinates stayed after leave")
-    check(reads.fps == fpsReads + 1 and reads.latency == latencyReads + 1, "leaving the map read FPS or latency")
-    -- The pointer on the text reads before its tooltip shows the text.
+    check(reads.fps == fpsReads and reads.latency == latencyReads + 1, "leaving the map read FPS or latency")
+    -- A visible FPS tooltip uses the last scheduled sample.
     fps = 61
     W.Advance(.1)
     W.Fire(fpsButton, "OnEnter")
-    check(entries.FPS.label.text == "61 BpS" and reads.fps == fpsReads + 2 and G.GameTooltip.shown
-        and G.GameTooltip.lines[2] == "61 BpS", "the pointer on the FPS text did not read before its tooltip")
+    check(entries.FPS.label.text == "60 BpS" and reads.fps == fpsReads and G.GameTooltip.shown
+        and G.GameTooltip.lines[2] == "60 BpS", "hover added an off-cadence FPS read")
     W.Fire(fpsButton, "OnLeave")
-    fps = 60
-    W.Advance(.1)
     W.Event("ZONE_CHANGED_NEW_AREA")
-    check(entries.FPS.label.text == "60 BpS", "a new zone did not read FPS")
+    check(reads.fps == fpsReads, "a new zone added an off-cadence FPS read")
+    W.Advance(1)
+    check(entries.FPS.label.text == "61 BpS", "FPS did not recover on its deadline")
+    fps = 60
     assert(S.Set("minimap", "infoCoordinatesMode", 2))
     -- Formats and anchors: above/below the map sit outside the border.
     assert(S.SetMany("minimap", { infoClockSource = 3, infoClockSeconds = true, infoCoordinatesDecimals = 2, infoLatencySource = 3 }))
@@ -375,7 +373,36 @@ do
     check(not M.infoTimer and W.ContextPending(M.context) == 0 and not frame.shown and not frame.scripts.OnUpdate,
         "disable left sampling work")
     check(not events.PLAYER_STOPPED_MOVING and not events.PLAYER_STARTED_MOVING, "disable left FPS and latency events")
-    print("Minimap information: shared scheduling, event-driven FPS/latency, visibility, parking, mouseover, anchors, boxes, clicks and disable passed")
+    print("Minimap information: shared scheduling, live FPS, event-driven latency, visibility, parking, anchors, boxes, clicks and disable passed")
+end
+
+-- The map may be visible while its FPS text needs mouseover. Only the text's
+-- actual reveal starts the timer, and hiding it cancels the last task.
+do
+    local fps, reads = 60, 0
+    local W = H.New(root, "Forever", { beforeModules = function(world)
+        world.G.GetFramerate = function() reads = reads + 1; return fps end
+    end })
+    H.Enable(W, { infoFPS = true, infoFPSReveal = 1, infoFPSInterval = .5, infoLatency = false,
+        infoClock = false, infoCalendarDay = false, infoCoordinates = false, infoLocation = false,
+        infoWeather = false, infoDurability = false, infoDifficulty = false })
+    local entry = W.M.infoEntries.FPS
+    W.Advance(1)
+    W.Event("PLAYER_STARTED_MOVING")
+    check(not entry.button:IsShown() and reads == 0 and W.Pending() == 0, "hidden FPS owned a timer or sampled")
+    W.Fire(W.MM.catcher, "OnEnter")
+    check(entry.button:IsShown() and entry.label.text == "60 FPS" and reads == 1 and W.Pending() == 1,
+        "revealing FPS did not sample immediately and schedule it")
+    fps = 24
+    W.Advance(.49)
+    check(reads == 1, "FPS ignored its half-second deadline")
+    W.Advance(.02)
+    check(reads == 2 and entry.label.text == "24 FPS", "visible FPS missed its half-second deadline")
+    W.Fire(W.MM.catcher, "OnLeave")
+    W.Advance(.2)
+    check(not entry.button:IsShown() and W.Pending() == 0, "mouseout did not cancel the FPS task")
+    W.Advance(2)
+    check(reads == 2, "mouseover-only FPS sampled after hiding")
 end
 
 -- Event-only texts (durability, location), difficulty text and the invite mark.

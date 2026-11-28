@@ -213,87 +213,86 @@ assert(S.states.dataTexts.active and M.bars[1].frame:IsShown()
     "starter bar did not render its selected sources")
 assert(M.bars[1].slots[1].label.font[1] == MEDIA_FONT,
     "DataTexts did not take MSUF's font from the shared media table")
--- 2026-11-16 (Suite owner): FPS and latency have no timer in the DataTexts or
--- the Minimap texts. They are read on player events (world entry, new zone,
--- starting and stopping to move, combat end, a bar that shows) and when the
--- pointer enters a bar, a place or the text. Idle, nothing wakes up for them.
+-- Visible FPS places use aligned deadlines, one native reading, and no
+-- movement, combat or pointer event reads.
 local mapFPS = W.M.infoEntries.FPS
 local fpsSlot = M.bars[1].slots[3]
--- Beyond the default minimap interval, one client read serves both displays.
-local function Moved(event)
-    W.Advance(1.1)
-    W.Event(event or "PLAYER_STOPPED_MOVING")
+local function TickFPS()
+    W.Advance(math.floor(W.now) + 1.001 - W.now)
 end
-assert(reads.fps == before and W.Pending() == 0,
-    "minimap and DataTexts did not reuse the FPS sample, or an FPS display armed a timer")
-assert(not M.timer and not W.M.infoTimer, "an FPS display holds a data tick")
+assert(reads.fps == before and W.Pending() == 1 and M.timer and W.M.infoTimer,
+    "minimap and DataTexts did not share the sample and native timer")
 local fpsRecord = M.values.fps
 fps = 40
-W.Advance(600)
-assert(reads.fps == before and fpsSlot.text == "FPS: 80" and mapFPS.label.text == "80 FPS" and W.Pending() == 0,
-    "an idle FPS display read the frame rate or armed a timer")
-for _, context in ipairs({ M.context, W.M.context }) do
-    assert(context.callbacks.PLAYER_STOPPED_MOVING and context.callbacks.PLAYER_STARTED_MOVING
-        and context.callbacks.ZONE_CHANGED_NEW_AREA and context.callbacks.PLAYER_ENTERING_WORLD,
-        "an FPS display lacks one of its refresh events")
-    assert(not context.callbacks.UNIT_AURA and not context.frame.scripts.OnUpdate,
-        "an FPS display listens to an event flood or runs per frame")
-end
-Moved()
-assert(reads.fps == before + 1 and fpsSlot.text == "FPS: 40" and mapFPS.label.text == "40 FPS" and W.Pending() == 0,
-    "the next movement event did not read FPS once for both displays")
+TickFPS()
+assert(reads.fps == before + 1 and fpsSlot.text == "FPS: 40" and mapFPS.label.text == "40 FPS",
+    "both displays did not update from one idle sample")
 assert(M.values.fps == fpsRecord, "a changed sample allocated a new value record")
-for index, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_STARTED_MOVING",
-    "PLAYER_STOPPED_MOVING" }) do
-    local samples = reads.fps
-    fps = 40 + index
-    Moved(event)
-    assert(reads.fps == samples + 1 and fpsSlot.text == "FPS: " .. fps and mapFPS.label.text == fps .. " FPS",
-        event .. " did not read FPS once for both displays")
+for _, context in ipairs({ M.context, W.M.context }) do
+    assert(not context.callbacks.PLAYER_STOPPED_MOVING and not context.callbacks.PLAYER_STARTED_MOVING
+        and not context.callbacks.UNIT_AURA and not context.frame.scripts.OnUpdate,
+        "an FPS display listens to unneeded events or runs per frame")
 end
--- Combat pauses the DataTexts as before; the fight's end reads again.
 do
     local samples = reads.fps
     fps = 50
-    Moved("PLAYER_REGEN_DISABLED")
-    W.combat = true
-    assert(reads.fps == samples + 1 and mapFPS.label.text == "50 FPS" and fpsSlot.text == "FPS: 44",
-        "combat start did not read FPS for the minimap alone")
+    W.Advance(.1)
+    W.Event("PLAYER_STARTED_MOVING")
+    W.Event("PLAYER_STOPPED_MOVING")
+    W.Event("ZONE_CHANGED_NEW_AREA")
+    assert(reads.fps == samples and fpsSlot.text == "FPS: 40", "an event sampled visible FPS ahead of its deadline")
+    TickFPS()
+    assert(reads.fps == samples + 1 and fpsSlot.text == "FPS: 50" and mapFPS.label.text == "50 FPS",
+        "both displays did not update while moving")
+
+    -- Other sources pause. FPS stays on its existing shared deadline.
+    W.Advance(.2)
     fps = 51
-    W.Advance(30)
-    assert(reads.fps == samples + 1, "FPS was read during the fight without an event")
+    W.Event("PLAYER_REGEN_DISABLED")
+    W.combat = true
+    assert(reads.fps == samples + 1, "combat start read FPS before its deadline")
+    TickFPS()
+    assert(reads.fps == samples + 2 and fpsSlot.text == "FPS: 51" and mapFPS.label.text == "51 FPS",
+        "visible FPS places did not keep sampling together during combat")
+    assert(M.activeSources.fps and not M.activeSources.durability, "combat resumed other DataText sources")
     W.combat = false
     W.Event("PLAYER_REGEN_ENABLED")
-    assert(reads.fps == samples + 2 and fpsSlot.text == "FPS: 51" and mapFPS.label.text == "51 FPS",
-        "combat end did not read FPS once for both displays")
+    assert(reads.fps == samples + 2, "combat end re-read a current FPS snapshot")
 end
--- The pointer: a bar, an FPS place (before its tooltip) and the minimap text
--- read; another place does not.
 do
     local samples, tip = reads.fps, W.G.GameTooltip
     fps = 60
     W.Advance(.1)
     W.Fire(M.bars[1].frame, "OnEnter")
-    assert(reads.fps == samples + 1 and fpsSlot.text == "FPS: 60", "the pointer on a bar did not read FPS")
-    fps = 61
-    W.Advance(.1)
     W.Fire(fpsSlot, "OnEnter")
-    assert(reads.fps == samples + 2 and fpsSlot.text == "FPS: 61" and tip.lines[2] == "FPS: 61",
-        "the pointer on the FPS place did not read FPS before its tooltip")
+    assert(reads.fps == samples and fpsSlot.text == "FPS: 51" and tip.lines[2] == "FPS: 51",
+        "hovering a DataText read FPS ahead of its deadline")
     W.Fire(fpsSlot, "OnLeave")
-    fps = 62
-    W.Advance(.1)
-    W.Fire(M.bars[1].slots[1], "OnEnter")
-    W.Fire(M.bars[1].slots[1], "OnLeave")
-    assert(reads.fps == samples + 2 and fpsSlot.text == "FPS: 61", "the pointer on the gold place read FPS")
     W.Fire(mapFPS.button, "OnEnter")
-    assert(reads.fps == samples + 3 and mapFPS.label.text == "62 FPS", "the pointer on the minimap FPS text did not read")
+    assert(reads.fps == samples and mapFPS.label.text == "51 FPS",
+        "hovering the minimap read FPS ahead of its deadline")
     W.Fire(mapFPS.button, "OnLeave")
     W.Fire(M.bars[1].frame, "OnLeave")
-    W.Advance(600)
-    assert(reads.fps == samples + 3 and W.Pending() == 0, "a pointer reading left a timer behind")
+    fps = W.secret
+    TickFPS()
+    assert(reads.fps == samples + 1 and mapFPS.label.text == "--" and fpsSlot.text == "FPS: —",
+        "unavailable FPS did not clear visible counters")
     fps = 40
-    Moved()
+    TickFPS()
+    assert(reads.fps == samples + 2 and mapFPS.label.text == "40 FPS" and fpsSlot.text == "FPS: 40",
+        "an unavailable reading parked the FPS timer")
+
+    local bar = M.bars[1].frame
+    bar:Hide()
+    W.Advance(.3)
+    bar:Show()
+    samples = reads.fps
+    fps = 41
+    TickFPS()
+    assert(reads.fps == samples + 1 and mapFPS.label.text == "41 FPS" and fpsSlot.text == "FPS: 41",
+        "a bar shown between minimap ticks lost the shared deadline")
+    fps = 40
+    TickFPS()
 end
 -- 2026-11-15: a read rate is compared by the whole number it shows and its severity before any
 -- text is built (Standard.SAMPLES, M:UpdateSource). The same number with the same severity formats
@@ -309,29 +308,29 @@ do
     local samples, shown = reads.fps, slot.display
     local labelWrites, mapWrites = slot.label.textWrites, mapFPS.label.textWrites
     fps = 40.3
-    Moved()
-    assert(reads.fps == samples + 1, "the FPS event did not sample once")
-    assert(displays == 0 and slot.display == shown and M.values.fps.first == 40 and W.Pending() == 0,
-        "an FPS event that shows the same number formatted its text again or armed a timer")
+    TickFPS()
+    assert(reads.fps == samples + 1, "the FPS deadline did not sample once")
+    assert(displays == 0 and slot.display == shown and M.values.fps.first == 40 and W.Pending() == 1,
+        "an unchanged FPS sample formatted its text again or scheduled another timer")
     assert(slot.label.textWrites == labelWrites and mapFPS.label.textWrites == mapWrites,
         "an FPS event that shows the same number wrote a text again")
     fps = 29.6
-    Moved()
+    TickFPS()
     local warned = slot.display
     assert(slot.text == "FPS: 30" and displays == 1 and warned ~= shown, "a rate below the warning did not repaint")
     fps = 30.2
-    Moved()
+    TickFPS()
     assert(slot.text == "FPS: 30" and displays == 2 and slot.display ~= warned,
         "the same whole number above the warning kept the warning colour")
     fps = 30.4
-    Moved()
-    assert(displays == 2 and W.Pending() == 0, "an unchanged FPS event formatted its text again or armed a timer")
+    TickFPS()
+    assert(displays == 2 and W.Pending() == 1, "an unchanged FPS sample formatted its text again or scheduled another timer")
     M:UpdateSource("fps", true)
     assert(displays == 3 and slot.text == "FPS: 30", "a forced update skipped an unchanged sampled value")
     fpsBar.display = display
     fps = 40
-    Moved()
-    assert(slot.text == "FPS: 40" and reads.fps == samples + 5, "the FPS place did not follow its next event")
+    TickFPS()
+    assert(slot.text == "FPS: 40" and reads.fps == samples + 5, "the FPS place did not follow its next deadline")
 end
 local bar = M.bars[1]
 local textureWrites, fontWrites = 0, 0
@@ -401,11 +400,11 @@ W.Event("UI_SCALE_CHANGED")
 assert(S.SetMany("dataTexts", pixelBefore))
 local styledTextureWrites, styledFontWrites = textureWrites, fontWrites
 fps = 41
-Moved()
+TickFPS()
 assert(M.bars[1].slots[3].text == "FPS: 41" and textureWrites == styledTextureWrites
     and fontWrites == styledFontWrites, "sampled data update repeated cold-path texture or font styling")
 fps = 40
-Moved()
+TickFPS()
 local dataMover = assert(W.movers["MSUFSuite.dataTexts/bar1"], "DataTexts bar is missing in Edit Mode")
 assert(not dataMover.centerPopup, "DataTexts popup must leave the centered bar accessible for dragging")
 assert(#dataMover.extraControls == 4
@@ -543,13 +542,13 @@ assert(not M.context.callbacks.PLAYER_STOPPED_MOVING and not M.context.callbacks
     and not W.M.context.callbacks.PLAYER_STOPPED_MOVING and not W.M.context.callbacks.PLAYER_REGEN_ENABLED,
     "hidden FPS displays kept their refresh events")
 fps = 45
-Moved()
-Moved("ZONE_CHANGED_NEW_AREA")
+TickFPS()
+W.Event("ZONE_CHANGED_NEW_AREA")
 assert(reads.fps == hiddenReads, "a hidden FPS place was read")
 W.Fire(M.bars[1].frame, "OnEnter")
-assert(M.bars[1].frame.alpha == 1 and W.Pending() == 0 and reads.fps == hiddenReads + 1
-    and M.bars[1].slots[3].text == "FPS: 45" and M.context.callbacks.PLAYER_STOPPED_MOVING,
-    "mouse entry did not read the frame rate once or armed a timer")
+assert(M.bars[1].frame.alpha == 1 and W.Pending() == 1 and reads.fps == hiddenReads + 1
+    and M.bars[1].slots[3].text == "FPS: 45" and not M.context.callbacks.PLAYER_STOPPED_MOVING,
+    "mouse entry did not read the frame rate once and arm the timer")
 local rebinds, rebind = 0, M.Rebind
 M.Rebind = function(...) rebinds = rebinds + 1; return rebind(...) end
 M.bars[1].frame.mouseOver = true
@@ -559,7 +558,7 @@ W.Fire(M.bars[1].slots[2], "OnEnter")
 W.Fire(M.bars[1].slots[2], "OnLeave")
 M.bars[1].frame.mouseOver = nil
 M.Rebind = rebind
-assert(rebinds == 0 and M.bars[1].frame.alpha == 1 and W.Pending() == 0,
+assert(rebinds == 0 and M.bars[1].frame.alpha == 1 and W.Pending() == 1,
     "moving between slots of a hovered bar rebound its data sources")
 W.Fire(M.bars[1].frame, "OnLeave")
 assert(M.bars[1].frame.alpha == 0 and W.Pending() == 0 and not M.context.callbacks.PLAYER_STOPPED_MOVING,
@@ -598,6 +597,15 @@ do
     S.InvalidateSharedData("fps")
     M:UpdateSource("fps")
     assert(moves == 1 and readsWidth == 1, "a new width failed to move the slot or was measured twice")
+    moves, readsWidth, size = 0, 0, 250
+    W.Event("PLAYER_REGEN_DISABLED")
+    W.combat = true
+    fps = 105
+    TickFPS()
+    assert(button.text == "FPS: 105" and moves == 0 and readsWidth == 0, "the combat tick changed layout or froze FPS")
+    W.combat = false
+    W.Event("PLAYER_REGEN_ENABLED")
+    assert(moves == 1 and readsWidth == 1, "combat end did not apply the pending FPS width")
     button.SetPoint, button.label.GetUnboundedStringWidth = setPoint, width
     fps = savedFPS
     S.InvalidateSharedData("fps")
@@ -656,7 +664,7 @@ assert(not M.bars[1].frame:IsShown() and not M.bars[2].frame:IsShown()
     "disabling DataTexts left a frame or money event active")
 assert(W.Pending() == 0, "disabled information displays kept a timer")
 -- New choices append to the existing index table so saved slot selections
--- retain their meaning. The date keeps its timer; FPS / World adds none.
+-- retain their meaning. The date and combined place share one timer.
 G.date = function(format)
     assert(format == "*t", "the Date place did not read the local date parts")
     return { day = 26, month = 9, year = 2026, hour = 15, min = 3, sec = 20 }
@@ -668,6 +676,18 @@ assert(M.bars[1].slots[1].text == "Date: 26.09.2026"
     and M.bars[1].slots[2].text == "FPS / World: 40 / 50 ms"
     and M.bars[1].style.valueColor == "3366cc"
     and W.Pending() == 1, "date, combined FPS/latency or class-color DataText failed")
+do
+    local netReads, fpsReads = reads.latency, reads.fps
+    fps, worldLatency = 52, 65
+    TickFPS()
+    assert(reads.fps == fpsReads + 1 and reads.latency == netReads
+        and M.bars[1].slots[2].text == "FPS / World: 52 / 50 ms", "the combined counter did not refresh FPS alone")
+    W.Event("PLAYER_STARTED_MOVING")
+    assert(reads.fps == fpsReads + 1 and reads.latency == netReads + 1
+        and M.bars[1].slots[2].text == "FPS / World: 52 / 65 ms", "a latency event also sampled FPS")
+    fps, worldLatency = 40, 50
+    W.Advance(.1)
+end
 assert(S.Set("dataTexts", "enabled", false) and W.Pending() == 0,
     "new sampled sources remained active after disable")
 -- The optional antique strip owns its style and values without changing the
@@ -782,11 +802,11 @@ do
     local netReads, fpsReads, limit = reads.latency, reads.fps, S.Config("dataTexts").latencyWarning
     homeLatency, worldLatency = limit - 1, limit
     W.Advance(600)
-    assert(reads.latency == netReads and reads.fps == fpsReads and strip[1].text == "30 ms" and W.Pending() == 0,
-        "idle latency places read the client or armed a timer")
+    assert(reads.latency == netReads and reads.fps == fpsReads + 1 and strip[1].text == "30 ms" and W.Pending() == 1,
+        "idle latency places read the client alongside the FPS deadline")
     W.Event("PLAYER_STARTED_MOVING")
     assert(reads.latency == netReads + 1 and reads.fps == fpsReads + 1,
-        "a movement event did not read latency and FPS once each for every place")
+        "a movement event did not read only one latency sample for every latency place")
     assert(strip[1].text == (limit - 1) .. " ms" and strip[2].text == limit .. " ms"
         and M.values.homeLatency.severity == nil and M.values.latency.severity == "bad",
         "latency places did not follow the event or lost their own warning")
@@ -918,8 +938,8 @@ if flavor == "Forever" then
     local bar = module.bars[1]
     assert(bar and bar.frame:IsShown() and bar.slots[1].text and bar.slots[1].text:find(tostring(fps), 1, true),
         "combat reload did not lay out and paint DataTexts")
-    assert(module.paused and not module.activeSources and not module.timer and cold.Pending() == 0,
-        "combat reload started DataTexts background work")
+    assert(module.paused and module.activeSources.fps and module.timer and cold.Pending() == 1,
+        "combat reload did not start only the visible FPS timer")
     local targetBar = module.bars[2]
     assert(not targetBar.frame:IsShown(), "no-target fixture did not hide its bar")
     cold.combat = true
@@ -935,12 +955,12 @@ if flavor == "Forever" then
     cold.combat = false
     local shownFPS = fps
     fps = fps + 7
-    cold.Advance(.1)
+    cold.Advance(1)
     cold.Event("PLAYER_REGEN_ENABLED")
     assert(not module.paused and module.activeSources.fps and module.timer and clears == 0,
         "DataTexts did not resume live samples from the first layout")
-    assert(bar.slots[1].text:find(tostring(fps), 1, true) and module.context.callbacks.PLAYER_STOPPED_MOVING
-        and not module.due.fps, "combat end did not read FPS or gave it a deadline")
+    assert(bar.slots[1].text:find(tostring(fps), 1, true) and not module.context.callbacks.PLAYER_STOPPED_MOVING
+        and module.due.fps, "combat visibility did not keep the FPS deadline")
     fps = shownFPS
 end
 
@@ -1000,4 +1020,4 @@ do
     local _, hideKeys = code:gsub('%.%. "LoadCondHideIn', "")
     assert(enabledKeys == 1 and hideKeys == 2, "DataTexts concatenates per-bar setting keys outside BAR_KEYS")
 end
-print("Suite DataTexts: starter bars, event-driven FPS/latency, shared samples, events, secrets, Edit Mode and disable passed: " .. flavor)
+print("Suite DataTexts: starter bars, live FPS, event-driven latency, shared samples, combat, Edit Mode and disable passed: " .. flavor)
