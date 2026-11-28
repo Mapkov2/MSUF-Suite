@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 -- Cooldown manager page, pooled editor: the per-spell popover. Its sound rows
 -- open the sound picker of CooldownManagerSounds.lua.
 local Page = P.CDMPage
@@ -243,7 +244,7 @@ local function SoundClick(self)
 end
 local function PlayClick(self) Page.PlaySound(Page.SpellField(pop.key, self.row.field.key)) end
 local function NewSwatch(row, size, onClick)
-    local swatch = CreateFrame("Button", nil, row)
+    local swatch = PixelLayoutRegion(CreateFrame("Button", nil, row))
     swatch:SetSize(size, size)
     swatch.edge = swatch:CreateTexture(nil, "BACKGROUND")
     swatch.edge:SetAllPoints(swatch)
@@ -359,7 +360,7 @@ end
 -- A text box of a row: kind "spell", "icon" or "number" (the box a value
 -- click opens). CooldownManagerPopoverInputs.lua stores what is typed.
 function Page.NewPopoverEdit(row, kind, width)
-    local edit = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
+    local edit = PixelLayoutRegion(CreateFrame("EditBox", nil, row, "InputBoxTemplate"))
     edit:SetSize(width, 20)
     edit:SetAutoFocus(false)
     edit:SetNumeric(kind == "icon")

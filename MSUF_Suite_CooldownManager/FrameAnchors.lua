@@ -11,14 +11,74 @@ local C = P.CDM
 -- rectangle is read once and kept, so relayouts of bars on these frames make
 -- no geometry reads. Layout.lua asks; it is the only caller.
 local Public = S.Public
+local UnitFrameOutlineBounds = NS.HostBridge and NS.HostBridge.UnitFrameOutlineBounds
 local Frames = { gen = 0 }
 C.Frames = Frames
+local scalePending
+function Frames.PixelUnit()
+    local read = NS.HostBridge and NS.HostBridge.ScreenPixelUnit
+    if read then
+        if NS.IsCombatLocked() then
+            scalePending = true
+        else
+            return read() or S.PixelUnit()
+        end
+    end
+    return S.PixelUnit()
+end
+
 local WEAK = { __mode = "k" }
-local watched, rects = setmetatable({}, WEAK), setmetatable({}, WEAK)
+local watched, rects = setmetatable({}, { __mode = "kv" }), setmetatable({}, WEAK)
 -- Something waits for the combat end: a frame that appeared (it is probed and
 -- judged then) or an add-on loaded in the fight.
 local pending = false
+local deferredRounding = {}
 local follow
+
+-- Remember only flags this owner changed, including through pooled reuse.
+local function RoundRegion(region, exact)
+    if not region.GetRoundLayoutToNearestPixel then return end
+    if exact then
+        if region.cdmRestoreRounding then return end
+        local enabled = region:GetRoundLayoutToNearestPixel()
+        if Public(enabled) and enabled == true then
+            region:SetRoundLayoutToNearestPixel(false)
+            region.cdmRestoreRounding = true
+        end
+    elseif region.cdmRestoreRounding then
+        region:SetRoundLayoutToNearestPixel(true)
+        region.cdmRestoreRounding = nil
+    end
+end
+
+-- Icons and aura cells have a manually solved width and pitch. Their pools
+-- already retain every region; only newly created members need enrolling.
+function Frames.GridRegion(bar, region, pool)
+    if pool then bar.gridPool = pool end
+    if bar.exactCorner then
+        if NS.IsCombatLocked() then deferredRounding[bar] = true else RoundRegion(region, true) end
+    end
+    return region
+end
+
+-- Only absolute corners already solved on both axes opt out. A free bar
+-- or a centered/relative anchor keeps its original client rounding policy.
+function Frames.MatchAnchorRounding(bar, absoluteCorner)
+    if not bar.frame.GetRoundLayoutToNearestPixel then return end
+    if absoluteCorner == (bar.exactCorner == true) and not bar.roundingDirty then return end
+    if NS.IsCombatLocked() then
+        deferredRounding[bar] = true
+        return
+    end
+    bar.exactCorner, bar.roundingDirty = absoluteCorner, nil
+    RoundRegion(bar.frame, absoluteCorner)
+    for i = 1, #bar.cells do RoundRegion(bar.cells[i], absoluteCorner) end
+    local pool = bar.gridPool
+    if pool then
+        for _, icon in pairs(pool.byKey) do RoundRegion(icon, absoluteCorner) end
+        for i = 1, #pool.free do RoundRegion(pool.free[i], absoluteCorner) end
+    end
+end
 
 -- Layout's walk over the bars that sit on frames (bars on any frame wake).
 function Frames.OnMoved(callback) follow = callback end
@@ -47,17 +107,19 @@ function Frames.Rect(frame)
     local kept = rects[frame]
     if kept and kept.gen == Frames.gen then return kept[1], kept[2], kept[3], kept[4] end
     if type(frame) ~= "table" or NS.Safety.IsForbidden(frame) then return nil end
-    if not watched[frame] then
+    local source = watched[frame]
+    if not source then
         if NS.IsCombatLocked() then
-            pending = true
+            pending, source = true, frame
         else
-            watched[frame] = true
-            Probe(frame, "BOTTOMLEFT")
-            Probe(frame, "TOPRIGHT")
+            source = UnitFrameOutlineBounds and UnitFrameOutlineBounds(frame) or frame
+            watched[frame] = source
+            Probe(source, "BOTTOMLEFT")
+            Probe(source, "TOPRIGHT")
         end
     end
-    local left, bottom, width, height = frame:GetRect()
-    local scale, ui = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    local left, bottom, width, height = source:GetRect()
+    local scale, ui = source:GetEffectiveScale(), UIParent:GetEffectiveScale()
     if not (Num(left) and Num(bottom) and Num(width) and Num(height) and Num(scale) and Num(ui)) or ui <= 0 then
         return nil
     end
@@ -73,6 +135,64 @@ function Frames.Rect(frame)
         kept[1], kept[2], kept[3], kept[4] = left, bottom, right, top
     end
     return left, bottom, right, top
+end
+
+-- A skin on an aura timer belongs to the square icon inside the row border.
+-- A cooldown timer's square icon fills the height of its row.
+local function SkinOutsets(view, skin)
+    local K = C.Const
+    local w, h = K.IconSize(view)
+    local auraTimer = view.kind == K.KIND.AURA_BAR
+    local timer = auraTimer or (view.kind == K.KIND.COOLDOWN and view.cooldownDuration)
+    local inset = 0
+    if auraTimer then
+        inset = view.showIconBorder ~= false and math.floor(view.border or 1) * K.Px() or 0
+        h = math.max(0, K.Snap(view.barHeight or 18) - 2 * inset)
+        if view.barIcon == false then skin = nil end
+    end
+    local x, y = NS.HostBridge.IconSkinOutset(skin, timer and h or w, h)
+    x, y = math.max(0, x - inset), math.max(0, y - inset)
+    if timer then
+        if view.barIconSide == K.BAR_ICON_SIDE.RIGHT then return 0, x, y end
+        return x, 0, y
+    end
+    return x, x, y
+end
+
+-- Only bars with actual protruding art need a separate attachment surface;
+-- the three anchors exported to the host already have one.
+local function FitSurface(bar, left, right, y)
+    local frame = bar.frame
+    local anchor = bar.anchorFrame or bar.skinAnchor
+    local expanded = left > 0 or right > 0 or y > 0
+    if expanded then
+        if not anchor then
+            anchor = S.CreateFrame("Frame", nil, frame)
+            bar.skinAnchor = anchor
+        end
+        anchor:ClearAllPoints()
+        anchor:SetPoint("TOPLEFT", frame, "TOPLEFT", -left, y)
+        anchor:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", right, -y)
+    elseif anchor then
+        anchor:ClearAllPoints()
+        anchor:SetAllPoints(frame)
+    end
+    bar.attachSurface = expanded and anchor or frame
+    bar.outsetL, bar.outsetR, bar.outsetY = left, right, y
+end
+
+-- Refit at settings/scale time. A skin or its old surface waits for combat
+-- end; callers can still place the row using the last known footprint.
+function Frames.FitBar(bar, view)
+    if not bar or not view then return end
+    local skin = not C.Const.Iconless(view) and view.skin or nil
+    if not (bar.anchorFrame or skin or bar.skinAnchor) then return end
+    if (skin or bar.attachSurface ~= bar.frame) and NS.IsCombatLocked() then return false, true end
+    local left, right, y = SkinOutsets(view, skin)
+    if bar.outsetL == left and bar.outsetR == right and bar.outsetY == y then return end
+    FitSurface(bar, left, right, y)
+    bar.matchSource, bar.aPoint = false, nil
+    return true
 end
 
 ------------------------------------------------------------------ other frames
@@ -182,7 +302,19 @@ end
 
 -- Combat end: watch the frames that appeared during combat.
 function Frames.CombatEnded()
-    if not pending then return end
-    pending = false
-    Frames.Moved()
+    if pending then
+        pending = false
+        Frames.Moved()
+    end
+    if next(deferredRounding) and not NS.IsCombatLocked() then
+        for bar in pairs(deferredRounding) do
+            deferredRounding[bar], bar.aPoint, bar.roundingDirty = nil, nil, true
+            C.Layout.Request(bar.key)
+        end
+    end
+    if scalePending and not NS.IsCombatLocked() then
+        scalePending = false
+        local previous = C.state.px
+        return C.Layout.InvalidateScale() ~= previous
+    end
 end

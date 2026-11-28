@@ -59,7 +59,7 @@ local px
 -- (UI_SCALE_CHANGED / DISPLAY_SIZE_CHANGED).
 function Layout.PixelScale()
     if px then return px end
-    local value = S.PixelUnit() or 1
+    local value = Frames.PixelUnit() or 1
     px = value
     C.state.px = value
     return value
@@ -103,7 +103,7 @@ function Layout.EnsureBar(slot)
     frame:SetClampedToScreen(true)
     frame:Hide()
     -- out: offsets scratch; laid/spare: icons of the last two passes.
-    bar = { key = slot, frame = frame, cells = {}, out = {}, laid = {}, spare = {}, pass = 0, shown = false }
+    bar = { key = slot, frame = frame, attachSurface = frame, cells = {}, out = {}, laid = {}, spare = {}, pass = 0, shown = false }
     if ANCHORED[slot] then
         -- MSUF's anchor: same rectangle as the bar, never a restricted frame.
         local anchor = S.CreateFrame("Frame", nil, frame)
@@ -113,8 +113,8 @@ function Layout.EnsureBar(slot)
     C.bars[slot] = bar
     -- A bar made after its flush (a deferred first aura build) starts at its
     -- footprint all the same.
-    if bar.anchorFrame then Layout.FitAnchor(slot) end
     local view = C.views[slot]
+    if bar.anchorFrame or (view and view.skin) then Layout.FitAnchor(slot) end
     if view and AURA_KINDS[view.kind] then Host(bar) end
     -- A driver may have reported before the bar existed.
     C.Visibility.Paint(slot)
@@ -212,10 +212,16 @@ local function SetAnchor(bar, point, rel, relPoint, x, y)
     if bar.aPoint == point and bar.aRel == rel and bar.aRelPoint == relPoint then
         if bar.aX == x and bar.aY == y then return end
     else
+        Frames.MatchAnchorRounding(bar, rel == UIParent and relPoint == "BOTTOMLEFT" and POINT_X[point] ~= 0 and POINT_Y[point] ~= 0)
         frame:ClearAllPoints()
         bar.aPoint, bar.aRel, bar.aRelPoint = point, rel, relPoint
     end
     bar.aX, bar.aY = x, y
+    if bar.attachSurface ~= frame and relPoint ~= "CENTER" then
+        local side = POINT_X[point]
+        x = x + (side < 0 and bar.outsetL or side > 0 and -bar.outsetR or (bar.outsetL - bar.outsetR) * 0.5)
+        y = y - POINT_Y[point] * bar.outsetY
+    end
     frame:SetPoint(point, rel, relPoint, x, y)
 end
 
@@ -341,7 +347,7 @@ local function Anchor(slot)
     local ox, oy = Round(vx / unit) * unit, Round(vy / unit) * unit
     bar.parent = parent
     if parent then
-        SetAnchor(bar, attach[1], Layout.EnsureBar(parent).frame, attach[2], SIDE_X[side] * gap + ox, SIDE_Y[side] * gap + oy)
+        SetAnchor(bar, attach[1], Layout.EnsureBar(parent).attachSurface, attach[2], SIDE_X[side] * gap + ox, SIDE_Y[side] * gap + oy)
         return
     end
     local target = Layout.FrameTarget(slot, standIn)
@@ -637,7 +643,7 @@ function Layout.Cell(slot, i)
     if type(cap) == "number" and cap > 0 and want > cap then want = cap end
     if want < i then want = i end
     for index = #cells + 1, want do
-        cell = S.CreateFrame("Frame", nil, host)
+        cell = Frames.GridRegion(bar, S.CreateFrame("Frame", nil, host))
         cell:Hide()
         cell.layShown = false
         cells[index] = cell
@@ -646,48 +652,39 @@ function Layout.Cell(slot, i)
     return cells[i]
 end
 
--- MSUF measures its "Width mode" bars on the anchor frame: a skin's frame
--- reaches past the icons, so the anchor grows by its outset where it draws
--- (every side of an icon grid; above, below and on the icon's side of timer
--- bars; none without the icon: K.Iconless). Anchored bars (ess, uti, buf) are
--- cooldown or buff icon bars. Settled by EnsureBar, the settings read and a
--- scale change while a skin draws (FitAnchors; Events.WatchScale), never by
--- the flush's units or a bar without a skin.
+-- A bar's width changed: the bars that match it follow.
+local function WidthChanged(slot)
+    for i = 1, #SLOTS do
+        local other = SLOTS[i].key
+        local view = C.views[other]
+        if view and view.barW and other ~= slot and Layout.Parent(other) == slot then Layout.Request(other) end
+    end
+end
+
+-- The settings, scale change and first creation settle each visible skin
+-- footprint. FrameAnchors also updates the three anchors exported to MSUF.
 local fitLater = false
 function Layout.FitAnchor(slot)
-    local bar, view = C.bars[slot], C.views[slot]
-    local anchor = bar and bar.anchorFrame
-    if not (anchor and view) then return end
-    local K = C.Const
-    local w, h = K.IconSize(view)
-    local timer = view.kind == K.KIND.COOLDOWN and view.cooldownDuration
-    local skin = not K.Iconless(view) and view.skin or nil
-    -- With a skin, MSUF measures it: in combat (a new bar, a scale change)
-    -- that waits for the combat end (Layout.SettleAnchors).
-    if skin and NS.IsCombatLocked() then
-        fitLater = true
-        return
+    local bar = C.bars[slot]
+    local changed, deferred = Frames.FitBar(bar, C.views[slot])
+    if deferred then fitLater = true end
+    if not changed then return end
+    seenPx = nil
+    if bar.frame.layW then
+        for _, child in pairs(C.bars) do child.matchSource = false end
+        WidthChanged(slot)
     end
-    local x, y = NS.HostBridge.IconSkinOutset(skin, timer and h or w, h)
-    local left, right = x, x
-    if timer and view.barIconSide == K.BAR_ICON_SIDE.RIGHT then left = 0 elseif timer then right = 0 end
-    if bar.outsetL == left and bar.outsetR == right and bar.outsetY == y then return end
-    bar.outsetL, bar.outsetR, bar.outsetY = left, right, y
-    anchor:ClearAllPoints()
-    if left == 0 and right == 0 and y == 0 then
-        anchor:SetAllPoints(bar.frame)
-    else
-        anchor:SetPoint("TOPLEFT", bar.frame, "TOPLEFT", -left, y)
-        anchor:SetPoint("BOTTOMRIGHT", bar.frame, "BOTTOMRIGHT", right, -y)
-    end
-    C.AnchorChanged()
+    Layout.Request(slot)
+    if bar.anchorFrame then C.AnchorChanged() end
 end
 function Layout.FitAnchors()
     local skinned = false
-    for slot in pairs(ANCHORED) do
-        Layout.FitAnchor(slot)
+    for i = 1, #SLOT_KEYS do
+        local slot = SLOT_KEYS[i]
         local view = C.views[slot]
+        local bar = C.bars[slot]
         if view and view.skin then skinned = true end
+        if ANCHORED[slot] or (view and view.skin) or (bar and bar.attachSurface ~= bar.frame) then Layout.FitAnchor(slot) end
     end
     return skinned
 end
@@ -725,7 +722,7 @@ local function AttachWidth(slot)
     local parent = Layout.Parent(slot)
     if parent then
         local bar = C.bars[parent]
-        return bar and bar.frame.layW
+        return bar and bar.frame.layW, bar
     end
     local _, off = Direct(slot)
     local target = Layout.FrameTarget(slot, off)
@@ -733,21 +730,18 @@ local function AttachWidth(slot)
     local left, _, right = Rect(target, C.views[off or slot])
     return left and right - left
 end
-local function MatchWidth(slot, view)
+local function MatchWidth(slot, view, bar)
     local kind = view.kind
     if not (kind == C.Const.KIND.AURA_BAR or kind == C.Const.KIND.COOLDOWN and view.cooldownDuration) then return end
-    local width = AttachWidth(slot)
-    C.Settings.MatchWidth(slot, width and max(px or Layout.PixelScale(), Layout.Snap(width)))
-end
--- A bar's width changed: the bars that match it follow.
-local function WidthChanged(slot)
-    for i = 1, #SLOTS do
-        local other = SLOTS[i].key
-        local view = C.views[other]
-        if view and view.barW and other ~= slot and Layout.Parent(other) == slot then Layout.Request(other) end
+    local width, parent = AttachWidth(slot)
+    local unit = px or Layout.PixelScale()
+    if bar.matchSource ~= width or bar.matchUnit ~= unit or bar.matchParent ~= parent then
+        bar.matchSource, bar.matchUnit, bar.matchParent = width, unit, parent
+        if width and parent then width = width + (parent.outsetL or 0) + (parent.outsetR or 0) end
+        bar.matchInner = width and max(unit, Round((width - (bar.outsetL or 0) - (bar.outsetR or 0)) / unit) * unit)
     end
+    C.Settings.MatchWidth(slot, bar.matchInner)
 end
-
 function Layout.Apply(slot)
     Layout.dirty[slot] = nil
     local view, plan = C.views[slot], C.plans[slot]
@@ -759,7 +753,7 @@ function Layout.Apply(slot)
         local restored = S.ApplyOwnedLayer(bar.frame, view.layer)
         if bar.auraHost then S.ApplyOwnedChildLayer(bar.auraHost, bar.frame, view.layer, 1, restored) end
         local width, height
-        if view.barW then MatchWidth(slot, view) end
+        if view.barW then MatchWidth(slot, view, bar) end
         if AURA_KINDS[view.kind] then
             Host(bar)
             width, height = PlaceAuras(bar, view, plan)

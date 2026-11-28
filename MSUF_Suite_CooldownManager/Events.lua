@@ -616,7 +616,7 @@ local function OnCombatEnd()
     C.Visibility.FlushPending()
     C.Auras.FlushPending()
     C.ActionGlows.Refresh()
-    C.Layout.CombatEnded()
+    if C.Layout.CombatEnded() then OnScale() end
     -- MSUF's skin work a scale change in combat deferred (anchor footprint,
     -- icon decorations).
     C.Layout.SettleAnchors()

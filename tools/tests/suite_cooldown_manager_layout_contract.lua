@@ -71,6 +71,8 @@ end
 function Frame:ClearAllPoints() Count("ClearAllPoints"); self.points={} end
 function Frame:SetAllPoints(target) Count("SetAllPoints"); self.allPoints=target end
 function Frame:SetSize(w,h) Count("SetSize"); self.w,self.h=w,h end
+function Frame:SetRoundLayoutToNearestPixel(enabled) self.layoutRound=enabled end
+function Frame:GetRoundLayoutToNearestPixel() return self.layoutRound~=false end
 function Frame:SetAlpha(alpha) Count("SetAlpha"); self.alpha=alpha end
 function Frame:GetAlpha() return self.alpha end
 function Frame:Show() Count("Show"); self.shown=true end
@@ -161,7 +163,7 @@ INVSLOT_TRINKET1,INVSLOT_TRINKET2=13,14
 MSUF_EncodeCompactTable=function() return "" end
 MSUF_TryDecodeCompactString=function() return nil end
 local NS={}
-for _,file in ipairs({"Core/Platform.lua","Core/Database.lua","Core/SuiteCatalog.lua","Core/HostBridge.lua"}) do
+for _,file in ipairs({"Core/Platform.lua","Core/Database.lua","Core/SuiteCatalog.lua","Core/HostBridge.lua","Core/HostBridgeAnchors.lua"}) do
     assert(loadfile(root.."/MSUF_Suite/"..file))("MSUF_Suite",NS)
 end
 -- moduleAddons lacks the module until integration; register it locally.
@@ -1656,6 +1658,105 @@ player.rect[4]=40
 probes[1].scripts.OnSizeChanged(probes[1],1,1)
 L.Flush(Direct)
 CheckPoint(defBar.frame,"BOTTOMRIGHT",UIParent,"BOTTOMLEFT",420,344,"def back in place")
+
+-- Both directions of subpixel drift: the painted normal outline stays the
+-- authoritative edge, even when a style edit does not move the unit root.
+do
+    local root = UnitFrame("MSUF_player", 101.49, 160, 200, 40, 1)
+    local edge = CreateFrame("Frame",nil,root)
+    edge.rect,edge.scale={98,158,206,44},1
+    root.MSUFSpec={}
+    local oldNamespace, oldAccessible=_G.MSUF_NS,canaccesstable
+    local asks=0
+    canaccesstable=function() return true end
+    _G.MSUF_NS={UF={GetNormalOutlineBounds=function(owner)
+        assert(not combat and owner==root,"only the actual unit requests a painted rectangle outside combat")
+        asks=asks+1
+        return edge
+    end}}
+    combat=true
+    L.Apply("ext")
+    assert(asks==0 and #Probes(root)==0,"new unit never requests geometry in combat")
+    combat=false
+    L.CombatEnded()
+    L.Flush(Direct)
+    L.Apply("ext")
+    CheckPoint(C.bars.ext.frame,"TOPLEFT",UIParent,"BOTTOMLEFT",98,136,"attached bar uses visible left edge and same saved gap")
+    assert(#Probes(edge)==2 and #Probes(root)==0,"watch the border's two corners")
+    local extFrame=C.bars.ext.frame
+    assert(not extFrame:GetRoundLayoutToNearestPixel(),"the solved absolute corner is drawn once")
+    local grid=C.bars.ext
+    local icon,cell=CreateFrame("Frame"),CreateFrame("Frame")
+    local pool={byKey={entry=icon},free={}}
+    grid.cells[#grid.cells+1]=C.Frames.GridRegion(grid,cell)
+    C.Frames.GridRegion(grid,icon,pool)
+    assert(not icon:GetRoundLayoutToNearestPixel() and not cell:GetRoundLayoutToNearestPixel(),"new grid regions keep their solved size")
+    local anchored=C.views.ext.anchor
+    C.views.ext.anchor=C.Const.ANCHOR.FREE
+    Touch("ext")
+    L.Apply("ext")
+    assert(extFrame:GetRoundLayoutToNearestPixel(),"free placement restores native rounding")
+    assert(icon:GetRoundLayoutToNearestPixel() and cell:GetRoundLayoutToNearestPixel(),"free placement restores pooled regions")
+    C.views.ext.anchor=anchored
+    Touch("ext")
+    L.Apply("ext")
+    edge.rect[1],edge.rect[3]=102,201
+    Moved(edge)
+    L.Flush(Direct)
+    CheckPoint(C.bars.ext.frame,"TOPLEFT",UIParent,"BOTTOMLEFT",102,136,"only the outline moved")
+    local kept=C.views.ext.skin
+    local measure=NS.HostBridge.IconSkinOutset
+    NS.HostBridge.IconSkinOutset=function(look) return look and 3 or 0,look and 2 or 0 end
+    C.views.ext.skin={signature="frame-art"}
+    L.FitAnchor("ext")
+    L.Apply("ext")
+    CheckPoint(C.bars.ext.frame,"TOPLEFT",UIParent,"BOTTOMLEFT",105,134,"configured skin's outer left and top align")
+    combat=true
+    ResetCalls()
+    for _=1,100 do L.Apply("ext") end
+    assert((calls.GetRect or 0)==0 and Writes()==0,"steady combat queried or wrote visual bounds")
+    combat=false
+    local settings=C.Settings
+    C.Settings={MatchWidth=function(_,width) C.views.ext.barW=width end}
+    C.views.ext.cooldownDuration,C.views.ext.barW=true,201
+    L.FitAnchor("ext")
+    L.Apply("ext")
+    assert(C.views.ext.barW==198,"matched timer row includes the three pixels outside its left icon: "..tostring(C.views.ext.barW))
+    C.views.ext.barIconSide=C.Const.BAR_ICON_SIDE.RIGHT
+    L.FitAnchor("ext")
+    L.Apply("ext")
+    CheckPoint(C.bars.ext.frame,"TOPLEFT",UIParent,"BOTTOMLEFT",102,134,"right-side skin shifts only the right edge")
+    C.views.ext.cooldownDuration,C.views.ext.barW,C.views.ext.barIconSide=nil,nil,nil
+    C.Settings=settings
+    C.views.ext.skin=kept
+    L.FitAnchor("ext")
+    NS.HostBridge.IconSkinOutset=measure
+    assert(asks==1,"unit footprint is resolved once")
+    local calibrated=0
+    _G.MSUF_NS.UF.GetScreenPixelSize=function()
+        assert(not combat,"screen calibration must stay outside combat")
+        calibrated=calibrated+1
+        return .75
+    end
+    assert(L.InvalidateScale()==.75,"CDM shares the owner's physical screen step")
+    edge.rect[1],edge.rect[2]=100.5,159.75
+    Moved(edge)
+    L.Flush(Direct)
+    CheckPoint(C.bars.ext.frame,"TOPLEFT",UIParent,"BOTTOMLEFT",100.5,138,"native screen corner survives CDM placement")
+    combat=true
+    for _=1,100 do assert(L.PixelScale()==.75); L.Apply("ext") end
+    assert(calibrated==1,"combat never reread the screen step")
+    L.InvalidateScale()
+    assert(calibrated==1,"a screen change in combat deferred host calibration")
+    combat=false
+    assert(L.CombatEnded() and L.PixelScale()==.75,"restore the calibrated layout at combat end")
+    grid.cells[#grid.cells],grid.gridPool=nil,nil
+    _G.MSUF_NS,canaccesstable=oldNamespace,oldAccessible
+    L.InvalidateScale()
+    _G.MSUF_player=player
+    Moved(player)
+    L.Flush(Direct)
+end
 
 -- every side and alignment on the target frame: UIParent at scale .8 (1.25
 -- UI units per pixel), frame at 1.2, so 1.5 UI units per frame unit

@@ -628,13 +628,13 @@ local function Pool(slotKey)
     return pool
 end
 
-local function Acquire(pool, parent)
+local function Acquire(pool, bar)
     local free = pool.free
     local icon = free[#free]
     if icon then
         free[#free] = nil
     else
-        icon = CreateIcon(parent, true)
+        icon = C.Frames.GridRegion(bar, CreateIcon(bar.frame, true), pool)
     end
     icon:Show()
     return icon
@@ -715,7 +715,7 @@ function Icons.Sync(slotKey)
         local entry = entries[i]
         local icon = byKey[entry.key]
         if not icon then
-            icon = Acquire(pool, bar.frame)
+            icon = Acquire(pool, bar)
             byKey[entry.key] = icon
             if masqued then C.Masque.Join(pool, icon) end
         end

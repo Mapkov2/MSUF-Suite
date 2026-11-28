@@ -9,6 +9,28 @@ local function Exports()
     return host and (host.PublicGlobals or host) or EMPTY
 end
 
+-- A unit's normal painted border is a stable, lazily built frame. The
+-- owner validates its frame and handles disabled or nonrectangular styles.
+-- Older hosts expose only the unit root.
+function Bridge.UnitFrameOutlineBounds(frame)
+    local host = Bridge.Namespace()
+    local uf = host and host.UF
+    if uf and uf.GetNormalOutlineBounds and Suite.Safety.Field(frame, "MSUFSpec") then
+        return uf.GetNormalOutlineBounds(frame)
+    end
+end
+
+-- UIParent children use the same physical step as the host's screen-space
+-- frame outlines. CDM asks only on a cold scale-cache miss.
+function Bridge.ScreenPixelUnit()
+    local host = Bridge.Namespace()
+    local uf = host and host.UF
+    if not (uf and uf.GetScreenPixelSize) then return end
+    local pixel = uf.GetScreenPixelSize()
+    local scale = UIParent:GetEffectiveScale()
+    if Suite.Finite(pixel) and pixel > 0 and Suite.Finite(scale) and scale > 0 then return pixel / scale end
+end
+
 local function Registry()
     local em = Exports().MSUF_EM2
     return em and em.Registry

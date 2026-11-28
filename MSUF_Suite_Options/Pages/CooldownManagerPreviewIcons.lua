@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 -- Shared icon interactions for the docked editor and the live Suite bars.
 -- A pooled button handles each drawn entry, plus one button adds spells.
 local Page = P.CDMPage
@@ -331,7 +332,7 @@ local function PlusClick(self)
     Page.TogglePicker(self)
 end
 local function NewPlus(ui)
-    local plus = CreateFrame("Button", nil, ui.canvas)
+    local plus = PixelLayoutRegion(CreateFrame("Button", nil, ui.canvas))
     plus:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     plus.ui, plus.plus = ui, true
     local fill = plus:CreateTexture(nil, "BACKGROUND")

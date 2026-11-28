@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 -- Pooled sound picker for CDM spell alerts and fixed lists of Suite sounds.
 local Page = P.CDMPage
 local Tr = P.Tr
@@ -60,7 +61,7 @@ local function SoundRowLeave(self) self.hover:Hide() end
 local function SoundRow(index)
     local row = sounds.rows[index]
     if row then return row end
-    row = CreateFrame("Button", nil, sounds.content)
+    row = PixelLayoutRegion(CreateFrame("Button", nil, sounds.content))
     row:SetSize(SOUND_W - 40, 22)
     row:RegisterForClicks("LeftButtonUp")
     row.hover = row:CreateTexture(nil, "BACKGROUND")

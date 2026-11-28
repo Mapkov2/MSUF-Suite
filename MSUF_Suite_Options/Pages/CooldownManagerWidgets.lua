@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 -- Cooldown manager page, pooled editors: popups (they close with the menu, on
 -- combat and on a click elsewhere) and the spell tiles. The spell picker is
 -- in CooldownManagerPicker.lua.
@@ -209,7 +210,7 @@ end
 local function ClearFocus(self) self:ClearFocus() end
 Page.ClearFocusScript = ClearFocus
 function Page.SearchBox(parent, width, placeholder, onChange)
-    local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    local box = PixelLayoutRegion(CreateFrame("EditBox", nil, parent, "InputBoxTemplate"))
     box:SetSize(width, 22)
     box:SetAutoFocus(false)
     box:SetMaxLetters(60)
@@ -339,7 +340,7 @@ local function TileClick(self, button)
 end
 
 local function NewTile(grid, index, plus)
-    local tile = CreateFrame("Button", nil, grid.host)
+    local tile = PixelLayoutRegion(CreateFrame("Button", nil, grid.host))
     tile:SetSize(TILE, TILE)
     tile:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
     tile.grid, tile.index, tile.plus = grid, index, plus

@@ -1,4 +1,5 @@
 local _, P = ...
+local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
 -- Cooldown manager page, spell picker: Blizzard's cooldowns or buffs for the
 -- selected bar, totem slots, equipment slots with a use and custom spell,
 -- item and aura IDs. A pooled popup (CooldownManagerWidgets.lua) that stays
@@ -170,7 +171,7 @@ end
 local function PickerRow(index)
     local row = picker.rows[index]
     if row then return row end
-    row = CreateFrame("Button", nil, picker.content)
+    row = PixelLayoutRegion(CreateFrame("Button", nil, picker.content))
     row:SetSize(PICK_W - 40, 24)
     row:RegisterForClicks("LeftButtonUp")
     row.hover = row:CreateTexture(nil, "BACKGROUND")
