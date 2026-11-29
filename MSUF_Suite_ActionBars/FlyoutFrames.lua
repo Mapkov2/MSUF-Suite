@@ -9,6 +9,10 @@ local NS, S = P.NS, P.Suite
 -- buttons whose attributes change out of combat only. A closed flyout costs
 -- nothing: no events, no OnUpdate, no hooks on shared code. An open flyout
 -- paints its counts and cooldowns once, when it opens.
+-- The entries' art is drawn out of combat only (when a flyout is built,
+-- restyled, resized or opened there): the regions of a protected button
+-- cannot move or resize in the lockdown. A combat open lays the entries out at
+-- the size they were drawn at ("drawnSize"), so it writes no art at all.
 local AB = P.ActionBars
 local Frames = {}
 AB.FlyoutFrames = Frames
@@ -20,15 +24,22 @@ Frames.OPENER = "MSUFSuiteFlyouts"
 local COMBAT_WAIT = 4
 local SECURE_ATTRIBUTES = { "spell", "item", "toy", "macro" }
 local TOOLTIP = AB.ENUM.TOOLTIP
-local opener, openCountBox
+local opener, openCountBox, candidates
 local boxes = {}
 
+-- `fixed`: the drawn size a combat open keeps. Otherwise the size follows
+-- the anchor (its width within 16..80, times the flyout scale) and becomes
+-- the size Lua draws the entries at.
 local LAYOUT = [[
 local dir=anchor:GetAttribute("flyoutDirection") or "UP"
-local size=anchor:GetWidth()
-if size<2 then size=36 elseif size<16 then size=16 elseif size>80 then size=80 end
-size=floor(size*(box:GetAttribute("entryScale") or 1)+0.5)
-if size<16 then size=16 end
+local size=fixed
+if not size then
+    size=anchor:GetWidth()
+    if size<2 then size=36 elseif size<16 then size=16 elseif size>80 then size=80 end
+    size=floor(size*(box:GetAttribute("entryScale") or 1)+0.5)
+    if size<16 then size=16 end
+    box:SetAttribute("drawnSize",size)
+end
 local per=box:GetAttribute("perline") or 12
 local step=size+4
 local lines=floor((count-1)/per)+1
@@ -61,6 +72,7 @@ local REFLOW = [[
 local box=self
 local anchor=self:GetFrameRef("layoutAnchor")
 local count=self:GetAttribute("count") or 0
+local fixed
 ]] .. LAYOUT
 
 -- The opener's click handler (SecureHandlerClickTemplate): the mouse button
@@ -103,6 +115,7 @@ for i=1,self:GetAttribute("candidates") or 0 do
     end
 end
 anchor=anchor or first or self
+local fixed=combat and box:GetAttribute("drawnSize")
 ]] .. LAYOUT .. [[
 self:SetAttribute("openid",id)
 box:Show()
@@ -157,13 +170,11 @@ local function StyleIcon(button, style, size)
     end
 end
 
--- The secure layout sets an entry's actual width on open. Reuse its art
--- until the width or the compiled action-bar look changes.
-local function Style(button)
-    local style = AB.style or AB.BuildStyle()
-    local width = button:GetWidth()
-    local size = Finite(width) and width or button.styledWidth or 36
+-- Draws an entry at the secure layout's size. Reuse its art until the size
+-- or the compiled action-bar look changes.
+local function Style(button, size)
     if button.styleGen == AB.styleGen and button.styledWidth == size then return end
+    local style = AB.style or AB.BuildStyle()
     StyleIcon(button, style, size)
     button.hover:SetColorTexture(style.ir, style.ig, style.ib, .25)
     button.press:SetColorTexture(style.ir, style.ig, style.ib, .45)
@@ -211,9 +222,15 @@ end
 local function Paint(button)
     local entry = button.entry
     if not entry then return end
-    Style(button)
     PaintCount(button, entry)
     ShowCooldown(button, entry)
+end
+
+-- Out of combat only; a combat open keeps this size (see OPEN).
+local function Fit(box)
+    local size = box:GetAttribute("drawnSize")
+    if not size or NS.IsCombatLocked() then return end
+    for index = 1, box.count do S.Dispatch(Style, box.entries[index], size) end
 end
 
 ------------------------------------------------------------------ tooltips
@@ -245,8 +262,10 @@ local function Anchor(box)
     return relative
 end
 
-local function Reflow(box)
-    local anchor = Anchor(box)
+-- Lays the flyout out at `anchor` (default: where it last opened) and sets
+-- the size it draws at; also on a closed flyout, out of combat.
+local function Reflow(box, anchor)
+    anchor = anchor or Anchor(box)
     if not anchor then return end
     SecureHandlerSetFrameRef(box, "layoutAnchor", anchor)
     SecureHandlerExecute(box, REFLOW)
@@ -265,8 +284,11 @@ end
 
 local function Shown(box)
     box.tooltip = TooltipMode(box)
+    Fit(box)
     for index = 1, box.count or 0 do S.Dispatch(Paint, box.entries[index]) end
     if not NS.InCombat() then
+        -- This open measured the flyout at its actual launcher.
+        box.atLauncher = true
         openCountBox = box.hasItemCounts and box or nil
         AB.Flyouts.WatchOpen(box.flyoutID, box.hasItemCounts)
         AB.FlyoutEdit.FlyoutOpened(box)
@@ -429,6 +451,52 @@ function Frames.Candidates(records)
     local frame = Opener()
     for i, rec in ipairs(records) do SecureHandlerSetFrameRef(frame, "b" .. i, rec.button) end
     frame:SetAttribute("candidates", #records)
+    candidates = records
+end
+
+-- The flyout id a Suite button's macro opens, tested as OPEN tests it.
+local function HeldFlyout(button)
+    local slot, macro = button:GetAttribute("action"), nil
+    if slot then
+        local kind, index, subtype = GetActionInfo(slot)
+        if Public(kind) and kind == "macro" and Public(subtype) and subtype ~= "spell" and subtype ~= "item" then
+            macro = index
+        end
+    elseif button:GetAttribute("type") == "macro" then
+        macro = button:GetAttribute("macro")
+    end
+    if macro == nil or not Public(macro) then return nil end
+    return opener:GetAttribute("m" .. macro)
+end
+
+-- Where the flyouts not yet laid out at a launcher are drawn: each one's
+-- first visible holder in bar order (OPEN's pick without the mouse), else
+-- its first hidden one (a bar shown in combat only). A flyout on no Suite
+-- button yet is guessed at the first visible one, where it usually goes next.
+-- One pass over the buttons, and none while every flyout has its launcher.
+function Frames.FirstHolders(list)
+    local wanted = false
+    for _, flyout in ipairs(list) do
+        local box = boxes[flyout.id]
+        if not (box and box.atLauncher) then
+            wanted = true
+            break
+        end
+    end
+    if not wanted or not candidates then return nil end
+    local visible, hidden, any = {}, {}, nil
+    for _, rec in ipairs(candidates) do
+        local button = rec.button
+        local shown = button:IsVisible()
+        any = any or shown and button or nil
+        local id = HeldFlyout(button)
+        if id then
+            local found = shown and visible or hidden
+            found[id] = found[id] or button
+        end
+    end
+    for id, button in pairs(hidden) do visible[id] = visible[id] or button end
+    return { held = visible, any = any }
 end
 
 function Frames.SetEnabled(on)
@@ -471,29 +539,29 @@ function Frames.Marker(rec, shown)
     end
 end
 
--- The opener owns the currently open id. A skin edit only paints the
--- visible entries, without refreshing their actions, counts or watches.
+-- A skin edit redraws every flyout now, so none has to draw in combat. It
+-- refreshes no actions, counts or watches.
 function Frames.RefreshStyle()
-    local box = opener and boxes[opener:GetAttribute("openid")]
-    if not box or not box:IsShown() then return end
-    for index = 1, box.count do S.Dispatch(Style, box.entries[index]) end
+    for _, box in pairs(boxes) do Fit(box) end
 end
 
+-- The flyout scale, stack counts or a bar's size changed: every flyout is
+-- laid out at its anchor again and drawn at that size; an open one also
+-- repaints its counts.
 function Frames.RefreshAppearance()
     local scale = EntryScale()
     for _, box in pairs(boxes) do
-        local changed = box:GetAttribute("entryScale") ~= scale
-        if changed then box:SetAttribute("entryScale", scale) end
-        if box:IsShown() then
-            if changed then Reflow(box) end
-            Shown(box)
-        end
+        if box:GetAttribute("entryScale") ~= scale then box:SetAttribute("entryScale", scale) end
+        Reflow(box)
+        if box:IsShown() then Shown(box) else Fit(box) end
     end
 end
 
 -- A flyout's shown entries (resolved by Flyouts.lua: type, attribute, value,
--- icon and the item or spell its count and cooldown follow).
-function Frames.Apply(id, entries)
+-- icon and the item or spell its count and cooldown follow). A closed flyout
+-- is laid out at its launcher from `holders` (Frames.FirstHolders) and drawn
+-- right away, so even its first open can come in combat.
+function Frames.Apply(id, entries, holders)
     local box = boxes[id] or NewBox(id)
     local oldCount = box.count
     local hasItemCounts = false
@@ -504,9 +572,16 @@ function Frames.Apply(id, entries)
     for index = #entries + 1, #box.entries do Assign(box.entries[index], nil) end
     box.count, box.hasItemCounts = #entries, hasItemCounts
     if oldCount ~= box.count then box:SetAttribute("count", box.count) end
-    if not box:IsShown() then return end
-    if oldCount ~= box.count then Reflow(box) end
-    Shown(box)
+    if box:IsShown() then
+        if oldCount ~= box.count then Reflow(box) end
+        return Shown(box)
+    end
+    local holder = holders and not box.atLauncher and holders.held[id]
+    if holder or not box:GetAttribute("drawnSize") then
+        Reflow(box, holder or holders and holders.any or opener)
+        box.atLauncher = holder and true or nil
+    end
+    Fit(box)
 end
 
 function Frames.Remove(id)

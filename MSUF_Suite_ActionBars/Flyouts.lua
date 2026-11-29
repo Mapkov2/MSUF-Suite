@@ -276,18 +276,19 @@ local function Shown(flyout)
 end
 
 ------------------------------------------------------------------ sync
-local function Apply(flyout)
+local function Apply(flyout, holders)
     local id = flyout.id
     local entries, tracksBags, tracksSeason = Shown(flyout)
     shownCount[id], bagDependencies[id] = #entries, tracksBags or nil
     seasonDependencies[id] = tracksSeason or nil
-    Frames.Apply(id, entries)
+    Frames.Apply(id, entries, holders)
 end
 
 local function ApplyAll()
-    local current = {}
-    for _, flyout in ipairs(Store().list) do
-        Apply(flyout)
+    local current, list = {}, Store().list
+    local holders = Frames.FirstHolders(list)
+    for _, flyout in ipairs(list) do
+        Apply(flyout, holders)
         current[flyout.id] = true
     end
     for id in pairs(shownCount) do

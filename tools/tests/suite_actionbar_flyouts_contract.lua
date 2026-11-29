@@ -31,6 +31,29 @@ local function Sink()
     end })
 end
 
+-- The regions of a protected (Secure template) frame inherit its protection:
+-- in the lockdown they cannot move or resize (SimpleScriptRegionResizing and
+-- SimpleRegion mark these IsProtectedFunction).
+local LAYOUT_WRITES = { SetPoint = true, ClearAllPoints = true, SetAllPoints = true, SetSize = true, SetWidth = true,
+    SetHeight = true, SetScale = true }
+local function Protected(frame)
+    return type(frame) == "table" and type(frame.template) == "string" and frame.template:find("Secure") ~= nil
+end
+local function InLockdown(owner)
+    return World.lockdown and Protected(owner)
+end
+local function Region(parent)
+    return setmetatable({ parent = parent }, { __index = function(t, key)
+        local method = function(self, ...)
+            assert(not (LAYOUT_WRITES[key] and InLockdown(self.parent)),
+                "moved or resized a protected button's region in combat: " .. key)
+            rawset(self, "last" .. key, { ... })
+        end
+        rawset(t, key, method)
+        return method
+    end })
+end
+
 local function NewFrame(kind, name, parent, template)
     local frame = setmetatable({ kind = kind, name = name, parent = parent, template = template or "", attrs = {},
         shown = true, points = {}, scripts = {}, hooks = {}, refs = {}, width = 0, height = 0, events = {},
@@ -45,7 +68,7 @@ function Frame:SetHeight(h) self.height = h end
 function Frame:GetWidth() return self.width end
 function Frame:GetHighlightTexture() return self.lastSetHighlightTexture[1] end
 function Frame:GetPushedTexture() return self.lastSetPushedTexture[1] end
-function Frame:CreateMaskTexture() return Sink() end
+function Frame:CreateMaskTexture() return Region(self) end
 function Frame:GetHeight() return self.height end
 function Frame:SetFrameLevel(level) self.level = level end
 function Frame:GetFrameLevel() return self.level or 1 end
@@ -105,7 +128,7 @@ for _, name in ipairs({ "RegisterForClicks", "EnableMouse", "SetFrameStrata", "S
     "RegisterForDrag", "AddLine" }) do
     Frame[name] = function(self, ...) self["last" .. name] = { ... } end
 end
-function Frame:CreateTexture() return Sink() end
+function Frame:CreateTexture() return Region(self) end
 function Frame:CreateFontString() return Sink() end
 
 local function Fire(event, ...)
@@ -369,13 +392,16 @@ local function Load(forever)
     end
     S.Confirm = function(_, data) World.confirmDelete = data.callback end
     S.CreateFrame = function(kind, name, parent, template) return NewFrame(kind, name, parent, template) end
-    S.CreateTexture = function() return Sink() end
+    S.CreateTexture = function(parent) return Region(parent) end
     S.CreateFontString = function(parent)
         local region = Sink()
         region.parent = parent
         return region
     end
-    S.PlaceEdges = function(edges, _, width) edges.width = width end
+    S.PlaceEdges = function(edges, owner, width)
+        assert(not InLockdown(owner), "placed a protected button's edges in combat")
+        edges.width = width
+    end
     S.SetStyledFont = function() end
     S.Dispatch = function(fn, ...) return fn(...) end
     local AB = {
@@ -416,11 +442,13 @@ local function Load(forever)
         MenuMaterial = function() return false end,
         MenuButton = function() return nil end,
         PaintIconSkin = function(button, look, width, height)
+            assert(not InLockdown(button), "painted a protected button's icon skin in combat")
             button.skinPaints = (button.skinPaints or 0) + 1
             button.skinLook, button.skinWidth, button.skinHeight = look, width, height
             return look ~= nil
         end,
         ApplyIconShape = function(button, shape, anchor, cooldowns, icon, slot, hover, press)
+            assert(not InLockdown(button), "shaped a protected button in combat")
             assert(anchor == button.icon and cooldowns[1] == button.cooldown and icon == anchor
                 and slot == button.slot and hover == button.hover and press == button.press,
                 "flyout shape was not applied to its icon, fills and cooldown")
@@ -1029,9 +1057,13 @@ local function IconSkinCases(AB, API)
     assert(API.Place(id, 1))
     local box = AB.Diagnostics.Flyouts.Box(id)
     local button = box.entries[1]
-    assert(not button.skinPaints, "a closed flyout painted a skin")
+    -- Drawn once out of combat for its launcher, so the first open can come
+    -- in combat and write no art there (the region model refuses it).
+    assert(button.skinPaints == 1 and button.skinWidth == 40,
+        "a new flyout was not drawn for its launcher before its first open")
     EnterCombat()
     Click("MSUFSuiteFlyouts", tostring(id))
+    assert(box:IsShown() and button.skinPaints == 1, "the first open in combat drew its entries")
     assert(button.skinLook == rectangle and button.skinWidth == 40 and button.skinHeight == 40,
         "the first open in combat did not use the action-bar icon skin")
     assert(button.edges.width == 0 and button.icon.lastSetPoint[4] == 0,
@@ -1078,7 +1110,63 @@ local function IconSkinCases(AB, API)
     style.skin, style.border = rectangle, 0
     AB.styleGen = AB.styleGen + 1
     AB.FlyoutFrames.RefreshStyle()
-    assert(button.skinPaints == paints + 1 and #Listening() == 0, "closed flyout painted or started listening")
+    -- A skin edit redraws a closed flyout right away (no listener), so the
+    -- next combat open draws nothing.
+    assert(button.skinPaints == paints + 2 and button.skinLook == rectangle and #Listening() == 0,
+        "a skin edit left a closed flyout to draw in combat, or started listening")
+    EnterCombat()
+    Click("MSUFSuiteFlyouts", tostring(id))
+    assert(box:IsShown() and button.skinPaints == paints + 2, "a combat open after a skin edit drew its entries")
+    Click("MSUFSuiteFlyouts", tostring(id))
+    LeaveCombat()
+end
+
+-- A flyout is drawn out of combat for its launcher, a hidden bar's too, and
+-- again when that launcher is resized; a combat open keeps the drawn size,
+-- also at a launcher of another size, and draws nothing.
+local function DrawnSizeCases(AB, API)
+    local bar = AB.bars[3]
+    bar.header.shown = false
+    for _, rec in ipairs(bar.buttons) do rec.button.width = 30 end
+    local id = assert(API.Create("Hidden bar"))
+    assert(API.SetOwned(id, false))
+    assert(API.AddEntry(id, { kind = "item", id = 4540 }))
+    local box = AB.Diagnostics.Flyouts.Box(id)
+    local button = box.entries[1]
+    assert(not box:IsShown() and button.styledWidth == 40,
+        "a flyout on no button yet was not drawn at the first visible Suite button")
+    assert(API.Place(id, 3))
+    assert(button.styledWidth == 30 and box.attrs.drawnSize == 30, "a flyout was not drawn for its hidden-bar launcher")
+    bar.header.shown = true
+    local holder = bar.buttons[1].button
+    EnterCombat()
+    Click("MSUFSuiteFlyouts", tostring(id))
+    assert(box:IsShown() and box.points[1][2] == holder and box.refs.e1.width == 30,
+        "the combat open did not keep the drawn size at its launcher")
+    Click("MSUFSuiteFlyouts", tostring(id))
+    LeaveCombat()
+    -- The action-bar refresh after a bar resize (Controller.lua).
+    for _, rec in ipairs(bar.buttons) do rec.button.width = 36 end
+    AB.FlyoutFrames.RefreshAppearance()
+    assert(not box:IsShown() and button.styledWidth == 36 and box.attrs.drawnSize == 36,
+        "a resized launcher left the closed flyout drawn at its old size")
+    -- A second launcher of another size under the mouse: in combat the
+    -- entries keep the drawn size there; out of combat they take its size.
+    World.actions[1] = World.actions[49]
+    local other = AB.bars[1].buttons[1].button
+    other.width, other.mouse = 44, true
+    EnterCombat()
+    Click("MSUFSuiteFlyouts", tostring(id))
+    assert(box:IsShown() and box.points[1][2] == other and box.refs.e1.width == 36 and button.styledWidth == 36,
+        "a combat open at a launcher of another size resized or redrew its entries")
+    Click("MSUFSuiteFlyouts", tostring(id))
+    LeaveCombat()
+    Click("MSUFSuiteFlyouts", tostring(id))
+    assert(box.refs.e1.width == 44 and button.styledWidth == 44 and box.attrs.drawnSize == 44,
+        "an open out of combat did not draw its entries at the launcher's size")
+    Click("MSUFSuiteFlyouts", tostring(id))
+    other.mouse = false
+    assert(#Listening() == 0, "a drawn closed flyout left a listener running")
 end
 
 local function MacroIndexCase(Suite, S, AB)
@@ -1152,6 +1240,10 @@ for _, forever in ipairs({ false, true }) do
     AB.Flyouts.Start()
     AB.BuildStyle()
     IconSkinCases(AB, S.ActionBarFlyouts)
+    Suite, S, AB = Load(forever)
+    AB.Flyouts.Start()
+    AB.BuildStyle()
+    DrawnSizeCases(AB, S.ActionBarFlyouts)
     Suite, S, AB = Load(forever)
     AB.Flyouts.Start()
     AB.BuildStyle()

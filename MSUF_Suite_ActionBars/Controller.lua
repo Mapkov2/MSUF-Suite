@@ -479,7 +479,9 @@ function M:Refresh()
     ApplyLayout()
     ApplyStyle()
     if work.flyoutMarkerAppearance then AB.Flyouts.RefreshMarkerAppearance() end
-    if work.flyoutAppearance then
+    -- Flyouts are drawn at their launcher's size before a fight
+    -- (FlyoutFrames.lua); a bar's size changes with its style work.
+    if work.flyoutAppearance or work.allGeometry or AnyBarWork("style") then
         AB.FlyoutFrames.RefreshAppearance()
     elseif work.style then
         AB.FlyoutFrames.RefreshStyle()
