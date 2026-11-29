@@ -1,5 +1,39 @@
 # MSUF Suite Changelog
 
+## 0.61 Alpha - 2026-11-29
+
+Changes since 0.6 Alpha. Requires Midnight Simple Unit Frames. Features that integrate with MSUF unit frames or Edit Mode can require a current MSUF 7.0 build. Supports WoW Retail 12.1.5 and 12.1.7 and WoW Forever 1.60.1.
+
+### Quests and HUD
+
+- **Quest focus:** pin up to five quests from the quest menus. Pinned quests lead the tracker, stay listed when Blizzard's watch list rotates them out, and a left click supertracks them. With Gamepad UI the tracker header offers the same actions.
+- Quest progress notices can announce quests that are ready to turn in, offer selectable tones for progress and completion, fade in and out with animations on, and can be moved in Edit Mode from the HUD preview.
+- Data texts are no longer dimmed with the HUD by default. Installed Pre-Midnight profiles that still use the original preset values are repaired once, out of combat.
+
+### Quality of Life
+
+- Optional clickable **/way** coordinates in chat, **loot goals** for the filtered loot notice (item ID:amount, with a sound when reached), **manual roll rounds** (/msufrolls) and quest-item marks at merchants.
+- Optional milestone screenshots (level-up, achievement, boss kill), world map view memory, and on Forever a warning when logging out outside a rest area. All are off by default.
+
+### Character panel and equipment
+
+- Equipment sets can carry a Suite profile, and an MSUF profile variant, that is applied when the set is equipped. Use **Assign profile** in the gear sets menu.
+- The skinned character panel matches Blizzard's tabs, tab sounds and paper doll chrome more closely, including the Forever slot borders.
+
+### Tooltips, meter and bars
+
+- New **Fit bars to tooltip width** option (on by default) sizes the unit tooltip health and resource bars to the visible tooltip card, edge to edge. Fixed the overlapping **Tooltip content order** section in the settings.
+- The damage meter header has a Current / Overall toggle, and linked meter windows snap to physical pixels at every UI scale.
+- Action Bars gain a favorite mounts flyout preset. Cast animations scale with the button size, and flyouts opened for the first time in combat draw at the correct size.
+- Opt-in illustrated combo point dots for the Forever target frame, and a live cast demo in the nameplate preview.
+
+### Data texts, presets and performance
+
+- DataText menus can play Blizzard's menu open and close sounds. A second left click on the Menu DataText closes its popup, and panels docked to the minimap stay in Edit Mode with a position lock on supported hosts.
+- Refreshed the Pre-Midnight presets, and Wayfarer turns on ember health loss and heal highlights with a current MSUF 7.0 build.
+- The setup presets and the HUD modules now load on demand as **MSUF_Suite_Presets** and **MSUF_Suite_HUD**, so profiles that do not use them load less at login. Keep both folders installed with the rest of the Suite.
+- Updated the Suite translation packs.
+
 ## 0.6 Alpha - 2026-11-28
 
 Changes since 0.5 Alpha, including improvements from the 0.55 Alpha CurseForge build. Requires Midnight Simple Unit Frames. Supports WoW Retail 12.1.5 and 12.1.7 and WoW Forever 1.60.1.
