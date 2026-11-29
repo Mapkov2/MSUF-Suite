@@ -177,6 +177,16 @@ local function AppearanceChanged()
     C_Timer.After(0, FinishRepaint)
 end
 
+-- A window the player drags anywhere on screen (installer, update notice).
+function A.Movable(window)
+    window:EnableMouse(true)
+    window:SetMovable(true)
+    window:SetClampedToScreen(true)
+    window:RegisterForDrag("LeftButton")
+    window:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    window:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+end
+
 -- Another window in the installer's chrome (UpdateNotice.lua), painted once.
 function A.Shell(frame)
     local record = { frame = frame, shell = true }
