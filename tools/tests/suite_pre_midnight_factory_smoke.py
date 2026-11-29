@@ -32,6 +32,23 @@ local function CheckAuraBorders(profile, modules)
     local auras = modules.playerAuras
     assert(auras.borderSize == 1 and auras.borderColor == "000000" and auras.buffSkin == "CUSTOM" and auras.debuffSkin == "CUSTOM")
 end
+local function CheckTargetPower(profile, forever)
+    for _, frames in ipairs({ profile.payload, profile.msuf6 and profile.msuf6.payload }) do
+        local target = frames.target
+        assert(target.showPowerBar and target.embedPowerBarIntoHealth and not target.powerBarDetached
+            and target.showPowerText and target.powerTextRight == "PERCENT" and not target.powerTextMouseover,
+            "Pre-Midnight must show the embedded target power bar and text")
+        assert(target.directHealthRightPoint == "BOTTOMLEFT" and target.directPowerRightPoint == "BOTTOMRIGHT"
+            and target.directPowerRightOffsetY == target.directHealthRightOffsetY
+            and target.directPowerRightOffsetY > target.powerBarHeight,
+            "target HP and power text need separate ends of the row above the resource strip")
+        if forever then
+            assert(target.showThreatIndicator and target.threatIndicatorAnchor == "TOPRIGHT"
+                and target.width + target.threatIndicatorOffsetX - target.directNameOffsetX - target.directNameWidth >= 45,
+                "Forever target threat needs its own area at the right of the title")
+        end
+    end
+end
 local function CheckCooldownBorders(Suite, profile, source)
     local cdm = profile.suite.modules.cooldownManager
     for _, slot in ipairs(Suite.CDM.SLOTS) do
@@ -49,7 +66,8 @@ local function CheckCooldownTint(modules)
     assert(cd.animateNewIcons and cd.ess_desat and cd.showGCD == false, "CDM animation or cooldown feedback changed")
 end
 local function CheckMenuDataText(Suite, modules, skin)
-    local data, meter, tracker = modules.dataTexts, modules.damageMeter, modules.actionTracker
+    local data = modules.dataTexts
+    assert(modules.hudVisibility.dataTexts == false, "Pre-Midnight must opt data texts out of HUD dimming")
     assert(data.enabled and data.bar1Enabled and data.bar1Slot1 == Suite.DataTextSourceIndex.microMenu
         and data.bar1Slot1MenuLabel == "", "Pre-Midnight must show the localized Micro Menu DataText")
     assert(skin.icons.microMenu.visibility == "never", "The standalone Micro Bar duplicates the DataText")
@@ -57,14 +75,66 @@ local function CheckMenuDataText(Suite, modules, skin)
         local source = data["bar1Slot" .. slot] or Suite.DataTextSourceIndex.none
         assert(source == Suite.DataTextSourceIndex.none, "Only the menu belongs in the bar")
     end
-    assert(data.bar1Point == 9 and data.bar1X == meter.w3X and data.bar1X == meter.w2X
-        and data.bar1Y == math.max(meter.w1Y + meter.w1Height, meter.w3Y + meter.w3Height) + tracker.rowHeight + 4
+    assert(data.bar1Point == 8 and data.bar1X == 0
         and data.bar1Dock == Suite.DataTextDock.FREE and not data.bar1MinimapDock,
-        "The menu should align with the right edge of the meters and clear the Action Tracker")
+        "The menu should be centered over the action bars")
     local style = Suite.DataTextEffectiveStyle(data, 1)
     assert(data.bar1Width == 180 and data.bar1Height == 22 and not data.bar1FullScreen
         and style.backgroundEnabled and style.backgroundColor == "101010"
         and style.borderEnabled and style.borderColor == "000000" and style.borderSize == 1)
+end
+local function CheckFlightTimer(modules)
+    local flight = modules.flightTimer
+    assert(flight.enabled and not flight.hideDisplay and flight.displayStyle == 2 and flight.barLook == 1,
+        "Forever Pre-Midnight must show the Modern flight timer bar")
+    assert(flight.width == 340 and flight.x == 1 and flight.y == 187 and flight.scale == 100
+        and flight.fontSize == 12 and flight.fontOutline == 2 and flight.fontRendering == 1 and not flight.fontShadow,
+        "the flight timer geometry and typography must match the preset")
+    assert(flight.barColor == "4a98f5" and flight.barHeight == 4 and flight.barTexture == ""
+        and not flight.classColor and flight.barSpark and flight.routePreview and flight.replaceXPBar,
+        "the flight timer must use the blue bar and replace the experience bar during flights")
+end
+local function CheckMeterTypography(Suite, modules)
+    local meter, tracker = modules.damageMeter, modules.objectives
+    assert(not modules.navigation.enabled and tracker.enabled, "Pre-Midnight must turn off world navigation")
+    assert(meter.font == "" and meter.rendering == Suite.FontRendering.SMOOTH
+        and meter.outline == Suite.DamageMeterTextStyle.SHADOW
+        and meter.shadowOpacity == 50 and meter.shadowDistance == 1,
+        "the meter should use the shared smooth font with the lighter shadow")
+    assert(meter.classColors and meter.barAlpha == 50, "the meter should use the tested class-colored fill")
+    assert(meter.leftSize == 12 and meter.titleSize == 12 and meter.headerFontSize == 12 and meter.rightSize == 11,
+        "the meter should keep names and titles readable without enlarging the value column")
+    for _, role in ipairs({ "names", "values", "header", "details", "timer" }) do
+        assert(not meter[role .. "FontCustom"], role .. " must inherit the shared meter font style")
+    end
+end
+local function CheckTooltip(modules)
+    local tooltip = modules.tooltipAppearance
+    local layout = tooltip.tooltipLayout
+    assert(tooltip.enabled and tooltip.configured and tooltip.itemTooltipStyle == "card" and layout.palette)
+    for _, field in ipairs({ "itemStyle", "spellStyle", "unitStyle", "questStyle", "lootStyle" }) do
+        assert(layout[field] == "custom", field .. " falls back to default tooltips")
+    end
+    assert(layout.cardSurface == "unified" and layout.lootSurface == "match" and not layout.paletteGradient
+        and layout.borderMode == "custom" and layout.borderWidth == 1)
+    assert(layout.unitHealth == "show" and layout.unitHealthTexture == "Solid" and layout.unitHealthBackground == "Solid",
+        "Pre-Midnight must use a solid custom health bar on unit tooltips")
+end
+local function CheckUpperRightLayout(Suite, profile, frames)
+    assert(frames.boss.anchorFrameName == "UIParent" and frames.boss.point == "TOPRIGHT"
+        and frames.boss.relativePoint == "TOPRIGHT" and not frames.boss.screenPositionHeight)
+    for _, viewport in ipairs({ { width = 1024, height = 768 }, { width = 1920, height = 1080 },
+        { width = 2560, height = 1440 } }) do
+        local scene = Suite.InstallerPreviewModel.Build(profile, frames, "preMidnight", nil, viewport)
+        local boss, menu, left, right = scene.boss, scene.data1, scene.bar1, scene.bar2
+        assert(menu.x + menu.width / 2 == (left.x + right.x + right.width) / 2
+            and menu.y + menu.height + 6 == math.min(left.y, right.y), "the menu must clear the centered top action row")
+        local auras = profile.suite.modules.playerAuras
+        local debuffBottom = scene.minimap.y - auras.y + auras.debuffOffset + auras.debuffIconHeight
+        assert(boss.y >= debuffBottom + 6 and boss.y < scene.quests.y and boss.x + boss.width + 139 + 10 == scene.quests.x,
+            "the boss stack must clear player debuffs and reserve room for its buff row beside the quest tracker")
+        assert(boss.y + boss.height + math.abs(frames.boss.spacing) * 4 < menu.y)
+    end
 end
 local function CheckObjectiveTracker(modules)
     local tracker, map = modules.objectives, modules.minimap
@@ -79,6 +149,9 @@ local function CheckObjectiveTracker(modules)
     assert(tracker.groupReadyQuests and tracker.groupQuestsByHeader and tracker.questCurrentZoneFirst
         and tracker.questZoneSort == 2 and not tracker.groupQuestsByZone, "Pre-Midnight needs turn-ins and named zones")
     assert(tracker.questIconStyle == 3 and tracker.showQuestItems and tracker.showTimers and not tracker.questProgressColumn)
+    local progress = modules.questProgress
+    assert(progress.enabled and progress.cardStyle == 3 and progress.animate and progress.showCount and progress.showQuestTitle,
+        "Pre-Midnight must show animated Quest Progress Notices in Text only mode")
 end
 local function CheckNameplates(profile)
     local settings = profile.suite.modules.nameplates
@@ -267,13 +340,7 @@ for _, forever in ipairs({ false }) do
         "announcements should use compact text in the global font")
     local chat = modules.chat
     assert(chat.inputPushMessages and not chat.inputTop and chat.inputY == 38 and chat.inputHeight == 32)
-    local tooltip = modules.tooltipAppearance
-    local layout = tooltip.tooltipLayout
-    assert(tooltip.enabled and tooltip.configured and tooltip.itemTooltipStyle == "card" and layout.palette)
-    for _, field in ipairs({ "itemStyle", "spellStyle", "unitStyle", "questStyle", "lootStyle" }) do
-        assert(layout[field] == "custom", field .. " falls back to default tooltips")
-    end
-    assert(layout.lootSurface == "match" and layout.borderMode == "custom" and layout.borderWidth == 1)
+    CheckTooltip(modules)
     local minimap = modules.minimap
     local shortcuts = modules.mapLandingShortcuts
     assert(shortcuts.enabled and shortcuts.showLandingPage and shortcuts.showVault and shortcuts.showJournal
@@ -290,7 +357,8 @@ for _, forever in ipairs({ false }) do
     local scene = Suite.InstallerPreviewModel.Build(preset, frames, "preMidnight", nil, {width = 1920, height = 1080})
     assert(scene.player.width == 209 and scene.player.x + scene.player.width + 20 == scene.cooldowns.x)
     assert(scene.target.x == scene.cooldowns.x + scene.cooldowns.width + 19)
-    assert(scene.player.y == 692.5 and scene.focus.x == scene.player.x - 193.5 and scene.focus.y == 554 and scene.boss.y == 420)
+    assert(scene.player.y == 692.5 and scene.focus.x == scene.player.x - 193.5 and scene.focus.y == 554)
+    CheckUpperRightLayout(Suite, preset, frames)
     assert(scene.cooldowns.count == 9 and scene.cooldowns.y == 692)
     assert(scene.utilityCooldowns.width == 144 and scene.playerCast.x == scene.utilityCooldowns.x
         and scene.playerCast.width == scene.utilityCooldowns.width
@@ -352,9 +420,9 @@ for _, forever in ipairs({ false }) do
     for _, key in ipairs({"player", "focus", "party1", "playerDefensives", "defensiveCooldowns"}) do
         assert(movedScene[key].x == scene[key].x + 37 + shrink and movedScene[key].y == scene[key].y + 24, key)
     end
-    for _, key in ipairs({"target", "boss"}) do
-        assert(movedScene[key].x == scene[key].x + 37 - shrink and movedScene[key].y == scene[key].y + 24, key)
-    end
+    assert(movedScene.target.x == scene.target.x + 37 - shrink and movedScene.target.y == scene.target.y + 24)
+    assert(movedScene.boss.x == scene.boss.x and movedScene.boss.y == scene.boss.y,
+        "moving the central HUD must leave the boss stack in its upper-right lane")
     for _, key in ipairs({"resource", "playerPower"}) do
         assert(movedScene[key].x == movedScene.cooldowns.x and movedScene[key].width == movedScene.cooldowns.width
             and movedScene[key].y == scene[key].y + 24, key)
@@ -379,8 +447,12 @@ for _, forever in ipairs({ false }) do
     local m = Suite.DB.suite.modules
     CheckCooldownTint(m)
     CheckAuraBorders(fixtures[installedCompact], m)
+    CheckTargetPower(fixtures[installedCompact], false)
     CheckMenuDataText(Suite, m, skin.Database.GetProfile("Pre-Midnight"))
     CheckObjectiveTracker(m)
+    CheckMeterTypography(Suite, m)
+    assert(not m.actionbars.castAnimations and m.actionbars.procGlow == Suite.ActionBarEnum.PROC_GLOW.BLIZZARD,
+        "Pre-Midnight must turn off cast and channel animations while keeping spell alerts")
     for id, config in pairs(m) do
         for key, value in pairs(config) do
             if key == "font" or key:match("Font$") then
@@ -507,15 +579,23 @@ do
     CheckNameplates(Suite.DB)
     CheckCooldownTint(modules)
     CheckAuraBorders(fixtures[installed], modules)
+    CheckTargetPower(fixtures[installed], true)
     assert(modules.nameplates.enabled and modules.nameplates.enemy and modules.nameplates.enemyQuestMarker,
         "Forever Pre-Midnight must enable the enemy quest marker on install")
     local config = modules.hudVisibility
-    assert(config.enabled and config.actionBars and config.dataTexts and not config.cooldownManager,
-        "Forever should dim its other HUD elements without dimming the Cooldown Manager")
+    assert(config.enabled and config.actionBars and not config.dataTexts and not config.cooldownManager,
+        "Forever should dim action bars and leave data texts and the Cooldown Manager at full opacity")
     local appliedSkin = skin.Database.GetProfile("Pre-Midnight")
     assert(appliedSkin.theme.nativeSystemChatColor)
     CheckMenuDataText(Suite, modules, appliedSkin)
+    CheckFlightTimer(modules)
+    CheckTooltip(modules)
+    CheckUpperRightLayout(Suite, Suite.DB, fixtures[installed].msuf6.payload)
+    CheckUpperRightLayout(Suite, Suite.DB, fixtures[installed].payload)
     CheckObjectiveTracker(modules)
+    CheckMeterTypography(Suite, modules)
+    assert(not modules.actionbars.castAnimations and modules.actionbars.procGlow == Suite.ActionBarEnum.PROC_GLOW.BLIZZARD,
+        "Forever Pre-Midnight must turn off cast and channel animations while keeping spell alerts")
 
     local hud, timer, events = nil, nil, {}
     local runtime = { Public = Suite.Public, Install = function(_, module) hud = module end }
@@ -533,11 +613,13 @@ do
     assert(timer, "the authored HUD delay is missing")
     timer()
     assert(Suite.HUDVisibility.Factor("cooldownManager", false) == 1
-        and Suite.HUDVisibility.Factor("actionBars", false) == 0.25, "the configured idle fade reached CDM")
+        and Suite.HUDVisibility.Factor("dataTexts", false) == 1
+        and Suite.HUDVisibility.Factor("actionBars", false) == 0.25, "the idle fade reached an excluded HUD module")
     hud.config = Suite.CopyValue(config)
-    hud.config.cooldownManager = true
+    hud.config.cooldownManager, hud.config.dataTexts = true, true
     hud:Refresh()
-    assert(Suite.HUDVisibility.Factor("cooldownManager", false) == 0.25, "the original HUD setting must reproduce the fade")
+    assert(Suite.HUDVisibility.Factor("cooldownManager", false) == 0.25
+        and Suite.HUDVisibility.Factor("dataTexts", false) == 0.25, "the original HUD setting must reproduce the fade")
     hud.config = config
     hud:Refresh()
     events.PLAYER_TARGET_CHANGED(hud, "PLAYER_TARGET_CHANGED")
@@ -545,6 +627,7 @@ do
     local bundle = "MSUFS3:" .. installed .. "\n" .. Suite.PreMidnightForeverModuleCompact .. "\n" .. Suite.PreMidnightForeverSkinCompact
     local staged = assert(Suite.SuiteProfiles.WorkbenchPrepareBundle(bundle), "the Forever export must go through normal bundle import")
     assert(staged.modules.nameplates.enemyQuestMarker, "Forever bundle import must keep the enemy quest marker enabled")
+    CheckFlightTimer(staged.modules)
 end
 '''
 

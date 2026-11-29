@@ -98,6 +98,26 @@ def aura_borders(auras):
             styleBorderStyle="SOLID", styleBorderThickness=1, styleBorderColor=[0, 0, 0, 1])
 
 
+def target_power_and_threat(target, forever=False):
+    put(target, showPowerBar=True, embedPowerBarIntoHealth=True, powerBarDetached=False, powerBarHeight=4,
+        showPowerText=True, powerTextRight="PERCENT", powerTextRightFontSize=10, powerTextMouseover=False,
+        directPowerRightPoint="BOTTOMRIGHT", directPowerRightRelativePoint="BOTTOMRIGHT",
+        directPowerRightOffsetX=-4, directPowerRightOffsetY=6, directHealthRightOffsetY=6)
+    if forever:
+        # Reserve the right side of the title row for the threat percentage.
+        put(target, showThreatIndicator=True, threatIndicatorAnchor="TOPRIGHT", threatIndicatorSize=10,
+            threatIndicatorOffsetX=-4, threatIndicatorOffsetY=-3, directNameWidth=target[b"width"] - 55)
+
+
+def boss_placement(config):
+    # Reserve 262 units for the quest tracker and 139 for the four boss buffs.
+    # Keep a gap below the player debuff row and beside the tracker.
+    put(config, anchorFrameName="UIParent", anchorToUnitframe="FREE",
+        point="TOPRIGHT", relativePoint="TOPRIGHT", offsetX=-411, offsetY=-174)
+    config.pop(b"screenPositionMode", None)
+    config.pop(b"screenPositionHeight", None)
+
+
 def frames(nameplates):
     envelope = decode(literal(DARK_RAID, "Suite.DarkRaidFramesCompact"), FRAME_PREFIX)
     put(envelope, profile=NAME)
@@ -145,17 +165,15 @@ def frames(nameplates):
         nameTextAnchor="TOPLEFT", nameOffsetX=4,
         directNameOffsetX=4, directNameOffsetY=-2, directNameWidth=200, directHealthRightPoint="BOTTOMLEFT",
         directHealthRightRelativePoint="BOTTOMLEFT", directHealthRightOffsetX=4,
-        directHealthRightOffsetY=3, nameColorMode="CLASS", nameClassColor=True, npcNameRed=True, showPowerText=False)
-    for key in (b"powerTextRightFontSize", b"directPowerRightPoint", b"directPowerRightRelativePoint",
-                b"directPowerRightOffsetX", b"directPowerRightOffsetY"):
-        db[b"target"].pop(key, None)
+        nameColorMode="CLASS", nameClassColor=True, npcNameRed=True)
+    target_power_and_threat(db[b"target"])
     for unit in (b"target", b"focus", b"boss"):
         db[unit].pop(b"threatIndicatorSize", None)
     put(db[b"focus"], width=156, height=28, anchorFrameName="", anchorToUnitframe="player",
         point="TOPLEFT", relativePoint="TOPLEFT", offsetX=-193.5, offsetY=138.5,
         directNameWidth=146, nameFontSize=12, directNameOffsetY=0,
         showHP=True, textRight="PERCENT", nameColorMode="CLASS", nameClassColor=True, npcNameRed=True)
-    put(db[b"boss"], anchorFrameName="", anchorToUnitframe="target", offsetX=118.5, offsetY=271)
+    boss_placement(db[b"boss"])
     put(db[b"arena"], anchorFrameName="", anchorToUnitframe="target", offsetX=343, offsetY=-75)
     put(db[b"targettarget"], enabled=False, showToTInTargetName=True, totInlineColorMode="TOT_NAME",
         totInlineSeparator="__CUSTOM__", totInlineCustomSeparator="»",
@@ -306,13 +324,16 @@ def steady_cooldown_icons(entries):
     # Keep the spell texture bright when usability or range changes.
     for slot in ("ess", "uti", "def", "ext", "c1", "c2", "c3", "c4", "c5", "c6"):
         put(cooldowns, **{f"{slot}_usable": False, f"{slot}_range": False})
-    put(entries.setdefault(b"hudVisibility", {}), cooldownManager=False)
+
+
+def hud_visibility(entries):
+    put(entries.setdefault(b"hudVisibility", {}), cooldownManager=False, dataTexts=False)
 
 
 def action_bars(config):
     put(config, enabled=True, look=4, buttonShape=1, borderArt=1, iconSkin="CUSTOM",
         borderSize=1, borderColor="0b0b0b", borderClassColor=False, mediaBorder="",
-        slotColor="090909", slotAlpha=100, iconZoom=8, masque=False,
+        slotColor="090909", slotAlpha=100, iconZoom=8, masque=False, castAnimations=False,
         keybindColor="ffffff", macroColor="dedede", countColor="ffffff", cooldownColor="ffffff")
     for slot, (x, y) in enumerate(((-138, 25), (138, 25), (-138, 2), (138, 2)), 1):
         put(config, **{f"bar{slot}{key}": value for key, value in dict(
@@ -332,8 +353,28 @@ def meters(config):
         headerHeight=15, headerOutside=False, headerMouseover=True, headerButtonStyle=2,
         headerSelectors=False, headerTimer=False, headerAlpha=100,
         overallTitlePrefix=False, titleOffsetX=2, barHeight=17, barSpacing=1,
-        leftSize=11, rightSize=11, titleSize=11, barTexture="Solid", bgAlpha=78,
+        barTexture="Solid", bgAlpha=78,
         gradientEnabled=False, numberFormat=1, englishNumbers=True)
+
+
+def meter_appearance(config):
+    # Keep the shared font with a light shadow and leave the class colors visible behind it.
+    put(config, font="", rendering=1, outline=1, shadowOpacity=50, shadowDistance=1,
+        leftSize=12, rightSize=11, titleSize=12, headerFontSize=12, classColors=True, barAlpha=50)
+
+
+def tooltip_appearance(entries):
+    tooltip = entries.setdefault(b"tooltipAppearance", {})
+    put(tooltip, enabled=True, configured=True, itemTooltipStyle="card")
+    put(tooltip.setdefault(b"tooltipLayout", {}), preset="custom",
+        itemStyle="custom", spellStyle="custom", unitStyle="custom",
+        questStyle="custom", lootStyle="custom", lootSurface="match",
+        cardSurface="unified", iconSize=24, height=40, x=8, rule=True,
+        palette=True, paletteGradient=False,
+        fillColor=[0.035, 0.039, 0.039, 0.98], endColor=[0.035, 0.039, 0.039, 0.98],
+        titleColor=[0.945, 0.945, 0.929, 1], accentColor=[0.64, 0.65, 0.61, 0.85],
+        borderMode="custom", borderWidth=1, borderColor=[0, 0, 0, 1],
+        unitHealth="show", unitHealthTexture="Solid", unitHealthBackground="Solid")
 
 
 def panels(entries):
@@ -352,16 +393,7 @@ def panels(entries):
     put(entries.setdefault(b"buffReminders", {}), enabled=True, anchorTarget="", point=2, x=0, y=-208)
     put(entries.setdefault(b"bnetToast", {}), enabled=True, moved=True, point=7, x=22, y=212, look=3)
     put(entries.setdefault(b"mapLandingShortcuts", {}), enabled=True, size=24, offsetX=4, offsetY=24)
-    tooltip = entries.setdefault(b"tooltipAppearance", {})
-    put(tooltip, enabled=True, configured=True, itemTooltipStyle="card")
-    put(tooltip.setdefault(b"tooltipLayout", {}), preset="custom",
-        itemStyle="custom", spellStyle="custom", unitStyle="custom",
-        questStyle="custom", lootStyle="custom", lootSurface="match",
-        cardSurface="unified", iconSize=24, height=40, x=8, rule=True,
-        palette=True, paletteGradient=False,
-        fillColor=[0.035, 0.039, 0.039, 0.98], endColor=[0.035, 0.039, 0.039, 0.98],
-        titleColor=[0.945, 0.945, 0.929, 1], accentColor=[0.64, 0.65, 0.61, 0.85],
-        borderMode="custom", borderWidth=1, borderColor=[0.22, 0.23, 0.22, 1])
+    tooltip_appearance(entries)
     put(entries[b"targetDistance"], enabled=False)
     put(entries[b"actionTracker"], enabled=True, displayPreset=2, growth=3,
         rows=5, rowHeight=26, rowGap=0, scale=100, anchorTarget=2, point=9, x=-173, y=162,
@@ -385,7 +417,7 @@ def panels(entries):
         buffSkin="CUSTOM", debuffSkin="CUSTOM", borderSize=1, borderColor="000000")
 
 
-def objective_tracker(entries):
+def quest_hud(entries):
     minimap = entries[b"minimap"]
     gap = 18
     put(entries[b"objectives"], enabled=True, pauseInRaidCombat=False, dockBelowMinimap=True, minimapDockGap=gap,
@@ -401,6 +433,7 @@ def objective_tracker(entries):
         titleColor="f1f1ed", questsColor="e3e1da", dividerColor="666762",
         textColor="e4c87a", focusedColor="ffda70", campaignColor="e9bc62",
         mutedColor="d8d9d5", completeColor="83c592", completeGroupColor="9cdaab")
+    put(entries.setdefault(b"questProgress", {}), enabled=True, cardStyle=3, animate=True)
 
 
 def modules(nameplates):
@@ -410,11 +443,13 @@ def modules(nameplates):
     entries = suite[b"modules"]
     cooldowns(entries[b"cooldownManager"])
     steady_cooldown_icons(entries)
+    hud_visibility(entries)
     action_bars(entries[b"actionbars"])
     suite[b"moduleLooks"][b"actionbars"] = suite[b"globalLook"]
     meters(entries[b"damageMeter"])
+    meter_appearance(entries[b"damageMeter"])
     panels(entries)
-    objective_tracker(entries)
+    quest_hud(entries)
     menu_data_text(entries)
     for config in entries.values():
         for key, value in config.items():
@@ -434,14 +469,12 @@ def use_native_system_chat_color(profile):
 
 
 def menu_data_text(entries):
-    meter, tracker = entries[b"damageMeter"], entries[b"actionTracker"]
-    meter_top = max(meter[f"w{window}Y".encode()] + meter[f"w{window}Height".encode()]
-                    for window in (1, 3))
+    bars = entries[b"actionbars"]
+    top = max(bars[b"bar1Y"] + bars[b"bar1Size"], bars[b"bar2Y"] + bars[b"bar2Size"])
     data = entries[b"dataTexts"]
-    # The authored DataTexts bar 1 is disabled. Reuse it for the localized
-    # Menu button and leave enough room above the horizontal Action Tracker.
-    put(data, bar1Name="Micro menu", bar1Enabled=True, bar1Point=9,
-        bar1X=meter[b"w3X"], bar1Y=meter_top + tracker[b"rowHeight"] + 4,
+    # The upper action row has one bar on each side of screen center.
+    put(data, bar1Name="Micro menu", bar1Enabled=True, bar1Point=8,
+        bar1X=0, bar1Y=top + 6,
         bar1Width=180, bar1Height=22, bar1FullScreen=False, bar1Dock=1,
         bar1MinimapDock=False, bar1Vertical=False, bar1Layout=1, bar1Visibility=1,
         bar1Slot1=24, bar1Slot1MenuLabel="",  # DataTextSourceIndex.microMenu
@@ -467,11 +500,20 @@ def forever_profiles(source, nameplates):
     aura_borders(frame_profile[b"msuf6"][b"payload"][b"auras3"])
     for frames_data in (frame_profile[b"payload"], frame_profile[b"msuf6"][b"payload"]):
         update_settings(frames_data, b"nameplates", nameplates[b"nameplateShared"][b"nameplates"])
+        target_power_and_threat(frames_data[b"target"], forever=True)
+        boss_placement(frames_data[b"boss"])
     entries = profile[b"profile"][b"suite"][b"modules"]
     steady_cooldown_icons(entries)
+    hud_visibility(entries)
+    put(entries.setdefault(b"actionbars", {}), castAnimations=False)
+    # Use the Modern timer bar with its blue fill and the authored free position.
+    put(entries[b"flightTimer"], displayStyle=2, barLook=1, barColor="4a98f5", x=1, y=187)
     apply_nameplates(profile[b"profile"], nameplates)
     put(entries[b"playerAuras"], buffSkin="CUSTOM", debuffSkin="CUSTOM", borderSize=1, borderColor="000000")
-    objective_tracker(entries)
+    put(entries[b"navigation"], enabled=False)
+    meter_appearance(entries[b"damageMeter"])
+    tooltip_appearance(entries)
+    quest_hud(entries)
     menu_data_text(entries)
     skin_profile = decode(skin, SKIN_PREFIX)
     forever_skin = decode(literal(CORE / "ForeverFactory.lua", "Suite.ForeverFactorySkinCompact"), SKIN_PREFIX)
