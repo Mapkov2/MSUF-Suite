@@ -403,7 +403,9 @@ function HostBridge.NameplateRoleHex(config, role)
     local kind, general = config.enemyUnitFrameColors and ROLE_KIND[role], HostBridge.NPCColoring()
     if kind and general then
         local typed = general.npcColorMode == "type" and general.npcTypeColorBar ~= false
-        if kind:find("^npc") and not typed or kind == "tapped" and general.tapDeniedGray == false then kind = "enemy" end
+        local host = HostBridge.Namespace()
+        local tapping = general.tapDeniedGray ~= false and not (host and host.Client and host.Client.SupportsTapDenied == false)
+        if kind:find("^npc") and not typed or kind == "tapped" and not tapping then kind = "enemy" end
         local hex = HostBridge.NPCKindHex(kind)
         if hex then return hex end
     end
