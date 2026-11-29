@@ -1,6 +1,6 @@
 -- Exercises the real Copy To selection/write functions without constructing Menu2.
 local root = assert(arg[1], "repository root required")
-local file = assert(io.open(root .. "/MSUF_Suite_Options/Pages/ActionBars.lua", "rb"))
+local file = assert(io.open(root .. "/MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua", "rb"))
 local source = file:read("*a"); file:close()
 local prefix = assert(source:find("local function Preset", 1, true))
 local first = assert(source:find("local TARGET_WIDTHS", 1, true))

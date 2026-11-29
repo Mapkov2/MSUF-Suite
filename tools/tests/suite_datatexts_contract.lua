@@ -897,7 +897,7 @@ end
 -- The shared painter keeps the preview's already-formatted bag percentage.
 do
     local preview = { Suite = W.Suite, Tr = function(text) return text end }
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DataTextsPreviewData.lua"))("MSUF_Suite_Options", preview)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DataTexts/DataTextsPreviewData.lua"))("MSUF_Suite_Options", preview)
     local style = W.Suite.DataTextEffectiveStyle(S.Config("dataTexts"), 1)
     style.bagsPercent = true
     local text = preview.DataTextsPreviewData.Text("bags", style, {}, "bar1Slot1")

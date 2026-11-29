@@ -9,7 +9,7 @@ local P = {
     M = { PreviewSelectionBar = {} }, W = {},
     Suite = { Public = function(value) return value ~= "secret" end },
 }
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesPreviewLayout.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewLayout.lua"))("MSUF_Suite_Options", P)
 local Layout = assert(P.NameplatesPreviewLayout)
 
 -- nameAnchor (1 inside, 2 above, 3 centered above), Forever's inside flag,
@@ -96,7 +96,7 @@ assert(Layout.HealthValue(53) == "1855000 K" and Layout.HealthValue(53) == "1855
 assert(Layout.HealthValue(100) == "3500000 K" and #calls == 2)
 
 -- The preview renders through these helpers and invents no number format.
-local file = assert(io.open(root .. "/MSUF_Suite_Options/Pages/NameplatesPreview.lua", "rb"))
+local file = assert(io.open(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreview.lua", "rb"))
 local source = file:read("*a")
 file:close()
 assert(source:find("P.NameplatesPreviewLayout.PlaceHealthText(s, m, SetupToggle, Place)", 1, true)

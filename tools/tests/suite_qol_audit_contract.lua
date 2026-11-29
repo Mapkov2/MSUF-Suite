@@ -94,7 +94,7 @@ local function TextStyleCatalog()
             id .. " starts with another shadow strength")
         Check(rules.fontShadow.requiresChoice and rules.fontShadowOpacity.enableKey == "fontShadow",
             id .. " offers a shadow that rendering cannot draw")
-        local source = Read("MSUF_Suite_QualityOfLife/" .. id:sub(1, 1):upper() .. id:sub(2) .. ".lua")
+        local source = Read(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", id:sub(1, 1):upper() .. id:sub(2) .. ".lua"):sub(#root + 2))
         Check(source:find("S.QoLStyleText", 1, true) and not source:find('"OUTLINE"', 1, true),
             id .. " still styles its text by hand")
     end
@@ -103,7 +103,7 @@ end
 -- The help text of each settings section, read from the page's own file.
 local function HelpTexts(forever)
     local page = { Tr = function(text) return text end, Suite = { Client = { isForever = forever } } }
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/QualityOfLifeHelp.lua"))("MSUF_Suite_Options", page)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeHelp.lua"))("MSUF_Suite_Options", page)
     return setmetatable({}, { __index = function(_, key) return page.QoLHelpText(key) end })
 end
 
@@ -112,7 +112,7 @@ end
 local function PageSections()
     local listed = {}
     for _, page in ipairs({ "QualityOfLifeCatalog", "QualityOfLifeComfort", "EverydayTools", "InventoryTools" }) do
-        local source = Read("MSUF_Suite_Options/Pages/" .. page .. ".lua")
+        local source = Read(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", page .. ".lua"):sub(#root + 2))
         for id, _, list in source:gmatch('{ id = "(%w+)"([^{}]*)sections = (%b{})') do
             if catalog[id] and catalog[id].page == "suite_qualityOfLife" then
                 for section in list:gmatch('"([%w_]+)"') do listed[section] = id end
@@ -149,7 +149,7 @@ local function HelpCatalog()
         end
         return y, {}
     end
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/QualityOfLifeComfort.lua"))("MSUF_Suite_Options", page)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeComfort.lua"))("MSUF_Suite_Options", page)
     page.BuildQoLComfortActions({}, {}, "dailyComfort", "daily_comfort", 0, 500)
     local sections = 0
     for section, id in pairs(listed) do
@@ -246,7 +246,7 @@ local function World()
         if file == "LoadoutReminder" then
             assert(loadfile(root .. "/MSUF_Suite_Modules/LoadoutSnapshot.lua"))("MSUF_Suite_Modules", { Suite = S })
         end
-        assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))(
+        assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))(
             "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
     end
     function w:Start(id, file, config)

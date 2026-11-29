@@ -42,7 +42,7 @@ loadfile = function(path)
     if path:find("MSUF_Suite_Options/Menu/Workspace.lua", 1, true) then
         return function(addon, namespace) P = namespace; return chunk(addon, namespace) end
     end
-    if path:find("MSUF_Suite_Options/Pages/Appearance.lua", 1, true) then
+    if path:find("MSUF_Suite_Options/Pages/Appearance/Appearance.lua", 1, true) then
         return function(addon, namespace)
             local register = namespace.RegisterPage
             namespace.RegisterPage = function(spec)
@@ -304,7 +304,7 @@ do
     local before = Serialize(P.S.Config("buffReminders"))
     P.Combat = function() return locked end
     P.S.BuffRemindersDrawPreview, P.S.BuffRemindersReleasePreview = nil, nil
-    Chunk(root .. "/MSUF_Suite_Options/Pages/BuffRemindersPreview.lua")("test", P)
+    Chunk(root .. "/MSUF_Suite_Options/Pages/BuffReminders/BuffRemindersPreview.lua")("test", P)
     C_AddOns.LoadAddOn = function(name)
         assert(name == "MSUF_Suite_BuffReminders")
         loads = loads + 1

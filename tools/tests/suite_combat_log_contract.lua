@@ -32,7 +32,7 @@ function suite.Install(id, module)
 end
 local owner = { Print = function(message) messages[#messages + 1] = message end,
     Dispatch = function(callback, ...) return callback(...) end }
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/CombatLog.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Combat/CombatLog.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = owner, Suite = suite })
 local module = assert(suite.instances.combatLog)
 module.active = true
@@ -162,7 +162,7 @@ module:Disable()
 assert(#messages == delveCalls and #calls == delveCalls)
 -- Retail and WoW Forever always have the APIs combat logging calls.
 for _, name in ipairs({ "CombatLog" }) do
-    local file = assert(io.open(root .. "/MSUF_Suite_QualityOfLife/" .. name .. ".lua", "rb"))
+    local file = assert(io.open(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", name) .. ".lua", "rb"))
     local source = file:read("*a")
     file:close()
     local guarded = source:match("type%(([^)]*)%)%s*[~=]=%s*\"function\"") or source:match("(C_%w+) and C_%w+%.")

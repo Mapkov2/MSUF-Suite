@@ -87,7 +87,7 @@ P.Meta = function(_, _, key) return key end
 P.SetButtonText = function(control, name) control.text = name end
 P.T, P.Button, P.Text, P.SetTranslatedText = { colors = {} }, function() end, function() end, function() end
 GetProfessions = function() return nil, nil, nil, 3 end
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/QualityOfLifeComfort.lua"))("options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeComfort.lua"))("options", P)
 P.BuildQoLComfortActions({}, {}, "fishingComfort", "fishing", -18, 520)
 for _, refresh in ipairs(refreshers) do refresh() end
 local rod = assert(controls["Choose fishing rod from bags"], "fishing rod picker is not a dropdown")

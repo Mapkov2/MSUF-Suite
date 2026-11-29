@@ -44,7 +44,7 @@ function context:Event(name, callback, _, unit)
 end
 function context:RemoveEvent(name) self.events[name] = nil end
 
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/ProfessionAppearance.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Professions/ProfessionAppearance.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
 module.context, module.active = context, true
 module.config = { herbalism = true, mining = true, skinning = true,

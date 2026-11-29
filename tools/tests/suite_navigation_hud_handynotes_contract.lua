@@ -46,7 +46,7 @@ LibStub = { GetLibrary = function(_, name, optional)
     if name == "HereBeDragons-Migrate" then return migrate end
 end }
 local private = { Suite = S }
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationHUDHandyNotes.lua"))("QoL", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationHUDHandyNotes.lua"))("QoL", private)
 local Provider = assert(private.NavigationHUDHandyNotes)
 local function Add(output, x, y, label, atlas, source, texture, left, right, top, bottom, native)
     assert(not atlas and source == "handynotes")

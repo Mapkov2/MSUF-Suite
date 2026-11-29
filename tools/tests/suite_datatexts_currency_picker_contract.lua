@@ -24,7 +24,7 @@ MSUFSuite, MSUF2 = NS, {Widgets={},Theme={}}
 local bridge = {}
 assert(loadfile(root..'/MSUF_Suite_Options/Menu/Bridge.lua'))('Options',bridge)
 P.ProfileGuard = bridge.ProfileGuard
-assert(loadfile(root..'/MSUF_Suite_Options/Pages/DataTexts.lua'))('Options',P)
+assert(loadfile(root..'/MSUF_Suite_Options/Pages/DataTexts/DataTexts.lua'))('Options',P)
 local function Upvalue(callback,wanted)
  for i=1,50 do
   local name,value=debug.getupvalue(callback,i)

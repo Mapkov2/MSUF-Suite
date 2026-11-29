@@ -104,7 +104,7 @@ local runtime = { Public = NS.Public, Number = NS.Number, Finite = NS.Finite,
     Availability = F.S.Availability, Text = function(text) return text end,
     InventoryProtection = { HasProtectedJunk = function() return false end } }
 runtime.Install = function(id, module) assert(id == "qol"); merchant = module end
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Merchant.lua"))("Test", {
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Merchant/Merchant.lua"))("Test", {
     NS = { IsCombatLocked = function() return false end, Print = function() end }, Suite = runtime })
 merchant.config = { repair = true, autoJunk = true, repairLimit = 100 }
 merchant.context = { events = {} }

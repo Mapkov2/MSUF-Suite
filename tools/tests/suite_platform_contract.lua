@@ -203,7 +203,7 @@ end
 assert(not sources["MSUF_Suite/Core/Platform.lua"]:find("ReportError", 1, true), "Suite.ReportError is back")
 local runtime = sources["MSUF_Suite_Modules/Runtime.lua"]
 assert(not runtime:find("local function Dispatch(", 1, true), "the runtime's event router shadows S.Dispatch")
-for _, file in ipairs({ "MSUF_Suite_Modules/Runtime.lua", "MSUF_Suite_Options/Pages/Chat.lua" }) do
+for _, file in ipairs({ "MSUF_Suite_Modules/Runtime.lua", "MSUF_Suite_Options/Pages/Chat/Chat.lua" }) do
     assert(not sources[file]:find("[^_%.]GetCVar") and not sources[file]:find("[^_%.]SetCVar")
         and not sources[file]:find("_G.GetCVar", 1, true), file .. " falls back to the global CVar functions")
 end

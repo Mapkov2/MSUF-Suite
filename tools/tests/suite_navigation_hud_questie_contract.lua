@@ -14,7 +14,7 @@ function hooksecurefunc(owner, key, callback)
 end
 local P = { NS = { Client = { isForever = false } }, Suite = { Public = Public, Finite = Finite, PublicText = Text,
     Dispatch = function(callback) callback() end } }
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationHUDQuestie.lua"))("Suite", P)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationHUDQuestie.lua"))("Suite", P)
 local Q = P.NavigationHUDQuestie
 local function Changed() callbackCount = callbackCount + 1 end
 local function Read(map)

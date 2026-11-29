@@ -513,7 +513,7 @@ do
     config.hideHealthBarBorders, config.look = false, 3
 
     local preview = { Suite = NS, Get = function(_, key) return config[key] end, RGB = NS.RGB }
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesPreviewDecor.lua"))("Options", preview)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewDecor.lua"))("Options", preview)
     local draw = preview.NameplatesPreviewDecor
     local editor = { LayerOn = function() return true end }
     local sample = { prefix = "enemy", bar = {}, state = { target = true },
@@ -643,7 +643,7 @@ P.W = {
     FocusCollapsibleSection = function(body) focused = body end,
 }
 P.M = { AddTooltip = function() end, TrackRefresh = function() end }
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesWorkspace.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesWorkspace.lua"))("MSUF_Suite_Options", P)
 local gate = P.Gates.nameplates
 assert(gate(rules.enemyNameSize, "enemyNameSize") == true and gate(rules.plateShowAll, "plateShowAll") == true,
     "a skinned look greyed a live control")
@@ -729,20 +729,20 @@ assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateExtensions.lua"))("MS
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateAuraDisplay.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateAuras.lua"))("MSUF_Suite", NS)
 P.Suite.NameplateAuraDisplay = NS.NameplateAuraDisplay
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua"))("Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua"))("Options", P)
 P.Suite.NameplateExtensions = NS.NameplateExtensions
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesExtensions.lua"))("Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesExtensions.lua"))("Options", P)
 P.NameplatesHostOptions = { Build = function() end }
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateText.lua"))("Core", NS)
 P.Suite.NameplateText = NS.NameplateText
 P.Suite.HostBridge.NameFormatter = function() end
 P.Suite.HostBridge.HasNameplateFontsMenu = function() return false end
 P.NameplatesHostOptions.registered = true
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplateBarTextures.lua"))("Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplateFonts.lua"))("Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesStatus.lua"))("Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesSectionsLayout.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplateBarTextures.lua"))("Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplateFonts.lua"))("Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesStatus.lua"))("Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesSectionsLayout.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/Nameplates.lua"))("MSUF_Suite_Options", P)
 P.NameplateSearchTarget(rules.look)
 local where = {}
 local function See(key, place)
@@ -785,7 +785,7 @@ P.Set = function(_, key, value) stored[key], settings[key] = value, value end
 P.SetMany = function(id, values) for key, value in pairs(values) do P.Set(id, key, value) end end
 P.Suite.Public = NS.Public
 P.ChoiceGates = {}
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua"))("Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua"))("Options", P)
 local function Control(key) return assert(P.RuleRow("suite_nameplates", "nameplates", rules[key])) end
 assert(not spec.controlAvailable(rules.plateEnemies) and not spec.controlAvailable(rules.plateFriendlyPlayers),
     "legacy Show switches are still discoverable")

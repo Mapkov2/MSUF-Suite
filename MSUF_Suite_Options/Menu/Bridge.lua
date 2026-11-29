@@ -311,7 +311,7 @@ end
 -- or Cyrillic name the box takes is one they take. The box belongs to
 -- Blizzard's shared dialog frame, whose own code never sets a byte limit:
 -- the limit is set after it shows and the previous one comes back when it
--- hides, however it closes (as MSUF_Suite_QualityOfLife/MerchantList.lua
+-- hides, however it closes (as MSUF_Suite_QualityOfLife/Merchant/MerchantList.lua
 -- does with SetNumeric).
 function P.AskText(key, text, onAccept, maxLetters, maxBytes)
     CloseQuestion(key)

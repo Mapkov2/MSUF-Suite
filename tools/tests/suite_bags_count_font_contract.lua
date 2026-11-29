@@ -35,7 +35,7 @@ assert(loadfile(root.."/MSUF_Suite_Options/Menu/PreviewCanvas.lua"))("Options",P
 local ui={width=720,selected="bags",ctx={wrapper=CreateFrame("Frame",nil,UIParent),refreshers={}},
  header=CreateFrame("Frame",nil,UIParent),Focus=function() return true end}
 ui.header:SetSize(720,220);ui.header:SetPoint("TOPLEFT",UIParent,"TOPLEFT",0,0)
-assert(loadfile(root.."/MSUF_Suite_Options/Pages/BagsPreview.lua"))("Options",P)
+assert(loadfile(root.."/MSUF_Suite_Options/Pages/Bags/BagsPreview.lua"))("Options",P)
 P.BuildBagsMenuPreview(ui)
 local path,size,flags=actual:GetFont()
 local ppath,psize,pflags=ui.bagsPreview.slots[4].count:GetFont()

@@ -126,7 +126,7 @@ local function CheckOptimizer()
         function context:RemoveEvent(event) events[event] = nil end
         function context:After(delay, callback) scheduled[callback] = now + delay end
         function context:Cancel(callback) scheduled[callback] = nil end
-        assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/ExperienceOptimizer.lua"))("test", p)
+        assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Experience/ExperienceOptimizer.lua"))("test", p)
         p.ExperienceOptimizer.Start(owner, options.level or 21)
         local function Advance(target)
             local iterations = 0

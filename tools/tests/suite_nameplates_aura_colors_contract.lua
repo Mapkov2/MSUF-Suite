@@ -655,7 +655,7 @@ CreateFrame = function()
     watcher = r
     return r
 end
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesAuraDraft.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesAuraDraft.lua"))("MSUF_Suite_Options", P)
 local D = P.NameplatesAuraDraft
 spec = 101
 combat = true
@@ -823,7 +823,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
     config.auraColorsEnabled = false
     config.auraColorsData = A.Encode({ [101] = { saved[101][1] }, [102] = saved[102] })
     local baseline, before = config.auraColorsData, changes
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesAuraColors.lua"))("MSUF_Suite_Options", P)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesAuraColors.lua"))("MSUF_Suite_Options", P)
     P.NameplatesAuraUI.Build({ key = "suite_nameplates", refreshers = {} }, Widget(), 688, function() end)
     assert(#fonts > 1, host .. ": nameplate labels bypassed the real theme")
     for _, font in ipairs(fonts) do

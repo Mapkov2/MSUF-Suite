@@ -220,7 +220,7 @@ do
         local P = { HUDPreview = V, Tr = function(text) return text end, Suite = { Client = client },
             RGB = function(hex) return Rgb(hex) end }
         for _, file in ipairs({ "HUDPreviewSamples", "HUDPreviewViews" }) do
-            assert(loadfile(root .. "/MSUF_Suite_Options/Pages/" .. file .. ".lua"))("MSUF_Suite_Options", P)
+            assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", file) .. ".lua"))("MSUF_Suite_Options", P)
         end
         return V, calls, { config = config }
     end
@@ -428,7 +428,7 @@ do
         local P = { HUDPreview = V, Tr = function(text) return text end,
             Suite = { AFKSlots = ns.AFKSlots, AFKSlotCount = ns.AFKSlotCount, AFK_RANGED_ROW = ns.AFK_RANGED_ROW,
                 AFK_AMMO_ROW = ns.AFK_AMMO_ROW, IsSecret = function() return false end } }
-        assert(loadfile(root .. "/MSUF_Suite_Options/Pages/HUDAFKPreview.lua"))("MSUF_Suite_Options", P)
+        assert(loadfile(root .. "/MSUF_Suite_Options/Pages/HUD/HUDAFKPreview.lua"))("MSUF_Suite_Options", P)
         local ui = { canvas = Widget() }
         V.Render.afkScreen(ui)
         local count, textures = 0, {}
@@ -639,7 +639,7 @@ end
 
 ------------------------------------------------------------------ 16. tracker help text
 do
-    local help = Read("MSUF_Suite_Options/Pages/HUD.lua")
+    local help = Read("MSUF_Suite_Options/Pages/HUD/HUD.lua")
     for _, group in ipairs({ "zone event progress", "collectibles", "Traveler's Log", "Housing endeavors", "tracked recipes" }) do
         Check(help:find(group, 1, true), "the tracker help does not name " .. group)
     end

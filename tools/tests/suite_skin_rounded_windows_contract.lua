@@ -241,7 +241,7 @@ local P = setmetatable({
     Meta = function() return {} end,
     SummaryPriority = function() return nil end,
 }, { __index = function() return Noop end })
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/AppearanceKit.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Appearance/AppearanceKit.lua"))("MSUF_Suite_Options", P)
 local rows = {}
 local skin = { DB = NS.DB, Theme = Theme, WindowRadii = NS.WindowRadii }
 P.SkinPageKit.AddWindowRoundingRows(rows, skin)
@@ -252,7 +252,7 @@ geometry.roundWindows = false
 Check(rows[2].unavailable() ~= nil and rows[1].get() == false, "radius row is available while rounding is off")
 geometry.roundWindows = true
 Check(rows[2].unavailable() == nil and rows[2].get() == geometry.windowRadius, "radius row did not follow the setting")
-local source = assert(io.open(root .. "/MSUF_Suite_Options/Pages/Appearance.lua", "rb")):read("*a")
+local source = assert(io.open(root .. "/MSUF_Suite_Options/Pages/Appearance/Appearance.lua", "rb")):read("*a")
 Check(source:find("Kit.AddWindowRoundingRows(shape, skin)", 1, true), "the shape section does not list the rounding rows")
 
 print(("suite_skin_rounded_windows_contract%s: %d checks passed"):format(forever and " (Forever)" or "", checks))

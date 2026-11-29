@@ -220,7 +220,7 @@ end
 ------------------------------------------------------------------ load the module as the TOC does
 local addon = { NS = NS, Suite = S }
 for _, file in ipairs({ "MPlusKeystoneSources", "MPlusKeystoneTeleport", "MPlusKeystoneShare" }) do
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("MSUF_Suite_QualityOfLife", addon)
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", addon)
 end
 local keys = Check(installed and installed.id == "mythicKeyShare" and installed.module, "the module did not install")
 keys.active, keys.config, keys.context = true, {}, Context()
@@ -263,7 +263,7 @@ Check(Row("Alice-Realm") == "Skyreach +12" and notices[#notices] == "Alice-Realm
 Check(keys.status.text == "Page 1/1 - Players who answered: 1 (Suite 1)", keys.status.text)
 Answer("Bob-Realm", "Q")
 Check(#messages == 2 and messages[2][2] == "K:161:12" and messages[2][3] == "PARTY", "the MSUFKEY1 answer changed")
-local shareSource = assert(io.open(root .. "/MSUF_Suite_QualityOfLife/MPlusKeystoneShare.lua", "rb")):read("*a")
+local shareSource = assert(io.open(root .. "/MSUF_Suite_QualityOfLife/MythicPlus/MPlusKeystoneShare.lua", "rb")):read("*a")
 for _, literal in ipairs({ 'PREFIX = "MSUFKEY1"', 'string.format("K:%d:%d"', '"^K:(%d+):(%d+)$"',
     'SendAddonMessage(PREFIX, "Q", channel)' }) do
     Check(shareSource:find(literal, 1, true), "the wire format literal is gone: " .. literal)

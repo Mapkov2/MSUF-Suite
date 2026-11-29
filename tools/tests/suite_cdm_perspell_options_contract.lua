@@ -19,7 +19,7 @@ local NEW = { "usableOnly", "procOnly", "missingGlow", "activeBorder", "itemAura
 
 -- The rows of the popover file: the new ones only inside the function that
 -- makes them on the first open or search.
-local handle = assert(io.open(root .. "/MSUF_Suite_Options/Pages/CooldownManagerPopoverFields.lua", "rb"))
+local handle = assert(io.open(root .. "/MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua", "rb"))
 local text = handle:read("*a"):gsub("\r", "")
 handle:close()
 local lazy = assert(text:match("\nlocal function MoreFields%(%)\n(.-)\nend\n"), "the lazy rows")

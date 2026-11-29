@@ -28,7 +28,7 @@ suite.AnchorPoints, suite.ResolveFont = {}, noop
 local preview = {}
 local p = { Suite = suite, ActionBarPreview = preview, RGB = function() return .2, .4, .6 end,
     StylePreviewFont = noop }
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/ActionBarsPreview.lua"))("Options", p)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreview.lua"))("Options", p)
 local function up(fn, name)
     for i = 1, 100 do
         local key, value = debug.getupvalue(fn, i)

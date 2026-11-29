@@ -14,7 +14,7 @@ end
 local function LoadHints(ns, s)
     local state = { NS = ns, Suite = s }
     for _, file in ipairs({ "ProfessionHintRecipes", "ProfessionHintData", "ProfessionHintAdvice", "ProfessionHints" }) do
-        Load("MSUF_Suite_QualityOfLife/" .. file .. ".lua", state)
+        Load(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file .. ".lua"):sub(#root + 2), state)
     end
     return state
 end

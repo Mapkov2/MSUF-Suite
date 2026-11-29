@@ -260,7 +260,7 @@ do
             Watch = function(_, fn) paint = fn end },
         catalog = { bags = { rules = rules } } }
     C_Item = { GetItemQualityColor = function() return 1, 1, 1 end }
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/BagsPreview.lua"))("MSUF_Suite_Options", P)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Bags/BagsPreview.lua"))("MSUF_Suite_Options", P)
     local create = CreateFrame
     CreateFrame = function() return Region() end
     local ui = { header = Region(), width = 600, selected = "bank", Focus = Noop }

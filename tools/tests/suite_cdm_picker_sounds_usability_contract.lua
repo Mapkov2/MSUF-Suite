@@ -6,7 +6,7 @@ loadfile = function(path)
     local chunk = assert(originalLoad(path))
     return function(addon, ns)
         if path:find("MSUF_Suite_Options/Menu/Bridge.lua", 1, true) then P = ns end
-        if path:find("MSUF_Suite_Options/Pages/CooldownManagerData.lua", 1, true) then
+        if path:find("MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerData.lua", 1, true) then
             local media = ns.Suite.SharedMedia()
             local fetch = media.Fetch
             media.Fetch = function(self, kind, name, silent)
@@ -221,7 +221,7 @@ local function SpellSearch()
     P.M.RegisterSearchTargetResolver = function(_, fn) resolver = fn; return true end
     P.AppendToolSearchActions, P.AppendGraphicsSearchRows = function() end, function() end
     P.QualityOfLifeSearchFeatures = {}
-    assert(originalLoad(root .. "/MSUF_Suite_Options/Pages/DamageMeterPreviewProperties.lua"))("test", P)
+    assert(originalLoad(root .. "/MSUF_Suite_Options/Pages/DamageMeter/DamageMeterPreviewProperties.lua"))("test", P)
     assert(originalLoad(root .. "/MSUF_Suite_Options/Menu/SearchActions.lua"))("test", P)
     local rows, pages = {}, {}
     for _, page in ipairs(P.pages) do pages[page.key] = page end

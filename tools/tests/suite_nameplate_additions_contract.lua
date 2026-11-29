@@ -210,7 +210,7 @@ assert(prd.HealthBarsContainer.height == 13 and prd.PowerBar.height == 13
 
 NS.NameplateExtensions = {}
 local options = { Suite = NS, Gates = {}, Get = function() return 2 end, Tr = function(value) return value end }
-Module("MSUF_Suite_Options/Pages/NameplatesExtensions.lua", options)
+Module("MSUF_Suite_Options/Pages/Nameplates/NameplatesExtensions.lua", options)
 local sections, byKey = {}, {}
 options.NameplatesExtensions.Append(sections)
 for _, section in ipairs(sections) do byKey[section.key] = section end

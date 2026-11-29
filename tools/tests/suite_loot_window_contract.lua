@@ -1,4 +1,4 @@
--- Minimal loot window (MSUF_Suite_QualityOfLife/LootWindow.lua and
+-- Minimal loot window (MSUF_Suite_QualityOfLife/Loot/LootWindow.lua and
 -- LootWindowView.lua): the catalog with its preview layers, the session
 -- decision on LOOT_READY (own window, gamepad, master loot, unreadable slots), Blizzard's
 -- window muted only while hidden or owned, rows from every slot kind, a
@@ -218,7 +218,7 @@ function context:Unmute(frame)
 end
 local P = { NS = NS, Suite = S }
 for _, file in ipairs({ "LootWindowView", "LootWindow" }) do
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("MSUF_Suite_QualityOfLife", P)
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", P)
 end
 local M = S.instances.lootWindow
 NewContext("lootWindow", M, context)

@@ -18,7 +18,7 @@ while at <= #arg do
 end
 if options.root then
     if not (options.source or options.baseline or options.candidate) then
-        options.source = options.root .. "/MSUF_Suite_QualityOfLife/GroupBloodlust.lua"
+        options.source = options.root .. "/MSUF_Suite_QualityOfLife/Group/GroupBloodlust.lua"
     end
     options.budgets = options.budgets or options.root .. "/tools/tests/helperbloodlust_query_budgets.lua"
     if not options.measure then options.strict = true end

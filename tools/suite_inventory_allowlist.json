@@ -732,7 +732,7 @@
       "category": "locale",
       "item": "Chat, map and sound",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/QualityOfLife.lua daily_cvars and MSUF_Suite_Options/Pages/QualityOfLifeHelp.lua; both replacements are translated in all Suite locale packs.",
+      "evidence": "MSUF_Suite/Core/Catalog/QualityOfLife.lua daily_cvars and MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeHelp.lua; both replacements are translated in all Suite locale packs.",
       "reason": "The section name and help now describe the map, screen and sound choices after the four chat settings moved.",
       "date": "2026-11-07"
     },
@@ -740,7 +740,7 @@
       "category": "locale",
       "item": "Optional Blizzard settings for chat, map, sound and low-health or alternate screen flashes. MSUF restores the previous value when you turn a choice or this helper off. Changes you make yourself in Blizzard settings while this helper runs are respected.",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/QualityOfLife.lua daily_cvars and MSUF_Suite_Options/Pages/QualityOfLifeHelp.lua; both replacements are translated in all Suite locale packs.",
+      "evidence": "MSUF_Suite/Core/Catalog/QualityOfLife.lua daily_cvars and MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeHelp.lua; both replacements are translated in all Suite locale packs.",
       "reason": "The section name and help now describe the map, screen and sound choices after the four chat settings moved.",
       "date": "2026-11-07"
     },
@@ -820,7 +820,7 @@
       "category": "locale",
       "item": "restores",
       "basis": "moved",
-      "evidence": "f34d0d485c20a614e0eb1715c78ab45a58d8bfcc; git log -S on the quoted old literal; MSUF_Suite_Options/Pages/ActionBars.lua: 'restores' becomes 'Off - restores %s'.",
+      "evidence": "f34d0d485c20a614e0eb1715c78ab45a58d8bfcc; git log -S on the quoted old literal; MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua: 'restores' becomes 'Off - restores %s'.",
       "reason": "Existing text retained as one translatable format string.",
       "date": "2026-10-02"
     },
@@ -829,7 +829,7 @@
       "item": "S.ActionBarPreviewInfo",
       "basis": "dead",
       "evidence": "d43207262433cac3fb3924950c5fff815b5c4180; git log -S S.ActionBarPreviewInfo; git grep ActionBarPreviewInfo d432072^ -- product paths finds only its definition in MSUF_Suite_ActionBars/Bars.lua. Commit records the cross-addon and string-dispatch audit.",
-      "reason": "Unused preview description; active options preview uses P.ActionBarGrid in MSUF_Suite_Options/Pages/ActionBars.lua.",
+      "reason": "Unused preview description; active options preview uses P.ActionBarGrid in MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua.",
       "date": "2026-10-02"
     },
     {
@@ -844,7 +844,7 @@
       "category": "locale",
       "item": "Lv",
       "basis": "moved",
-      "evidence": "21f0a620b8250f9d17c6b273041c485f1c3e117f; git log -S on the quoted old literal; MSUF_Suite_QualityOfLife/ExperienceBar.lua: 'Lv' becomes 'Lv %d  %s / %s'.",
+      "evidence": "21f0a620b8250f9d17c6b273041c485f1c3e117f; git log -S on the quoted old literal; MSUF_Suite_QualityOfLife/Experience/ExperienceBar.lua: 'Lv' becomes 'Lv %d  %s / %s'.",
       "reason": "Existing text retained through its replacement English key.",
       "date": "2026-10-03"
     },
@@ -852,7 +852,7 @@
       "category": "locale",
       "item": "XP/h",
       "basis": "moved",
-      "evidence": "21f0a620b8250f9d17c6b273041c485f1c3e117f; git log -S on the quoted old literal; MSUF_Suite_QualityOfLife/ExperienceBar.lua: 'XP/h' becomes 'XP/h %s'.",
+      "evidence": "21f0a620b8250f9d17c6b273041c485f1c3e117f; git log -S on the quoted old literal; MSUF_Suite_QualityOfLife/Experience/ExperienceBar.lua: 'XP/h' becomes 'XP/h %s'.",
       "reason": "Existing text retained through its replacement English key.",
       "date": "2026-10-03"
     },
@@ -860,7 +860,7 @@
       "category": "locale",
       "item": "To level",
       "basis": "moved",
-      "evidence": "21f0a620b8250f9d17c6b273041c485f1c3e117f; git log -S on the quoted old literal; MSUF_Suite_QualityOfLife/ExperienceBar.lua: 'To level' becomes 'To level %s'.",
+      "evidence": "21f0a620b8250f9d17c6b273041c485f1c3e117f; git log -S on the quoted old literal; MSUF_Suite_QualityOfLife/Experience/ExperienceBar.lua: 'To level' becomes 'To level %s'.",
       "reason": "Existing text retained through its replacement English key.",
       "date": "2026-10-03"
     },
@@ -876,7 +876,7 @@
       "category": "locale",
       "item": "Reset cooldown manager",
       "basis": "owner",
-      "evidence": "2762bcf; git log -S on the quoted old literal; MSUF_Suite_Options/Pages/CooldownManager.lua: the page reset now runs through Menu2's standard Reset (Menu/Register.lua), whose history entry is 'Reset <page>'.",
+      "evidence": "2762bcf; git log -S on the quoted old literal; MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua: the page reset now runs through Menu2's standard Reset (Menu/Register.lua), whose history entry is 'Reset <page>'.",
       "reason": "Owner decision 2026-10-02: the Cooldown Manager page resets like every page; the reset itself is kept, only its private history label is gone.",
       "date": "2026-10-03"
     },
@@ -892,7 +892,7 @@
       "category": "exports",
       "item": "S.HoldsCharacter",
       "basis": "dead",
-      "evidence": "c883b22444af0c09f09735b4f0afd95e809244d1; git grep at its parent finds only the definition (MSUF_Suite_QualityOfLife/CharacterPanel.lua:61); no reference in the Classic, Retail or MapkoSkin trees.",
+      "evidence": "c883b22444af0c09f09735b4f0afd95e809244d1; git grep at its parent finds only the definition (MSUF_Suite_QualityOfLife/Character/CharacterPanel.lua:61); no reference in the Classic, Retail or MapkoSkin trees.",
       "reason": "Dead export with no caller in any MSUF addon.",
       "date": "2026-10-03"
     },
@@ -2332,7 +2332,7 @@
       "category": "locale",
       "item": "Switch each bar on or off here. Turning it back on restores its previous visibility mode. Open Customize a bar below for layout and other options.",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/ActionBars.lua retains every independent quick switch and layout control. ActionBarsWorkspace.lua routes layout to its own tab; suite_options_menu_contract.lua checks selected-bar mapping, original section identities, exact detail reveal and old/narrow host selection. Replacement text points to Layout and the fixed selected-bar header.",
+      "evidence": "MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua retains every independent quick switch and layout control. ActionBarsWorkspace.lua routes layout to its own tab; suite_options_menu_contract.lua checks selected-bar mapping, original section identities, exact detail reveal and old/narrow host selection. Replacement text points to Layout and the fixed selected-bar header.",
       "reason": "Updates the navigation hint after grouping only the action bar menu; no feature, switch or layout setting is removed.",
       "date": "2026-10-04"
     },
@@ -2340,7 +2340,7 @@
       "category": "locale",
       "item": "Choose a bar to adjust its layout below. The preview uses sample buttons; empty slots and stances can differ in game.",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/ActionBarsPreviewData.lua reads current action icons, counts, bindings and cooldown duration objects; ActionBarsPreview.lua renders the selected bar and its configured style. suite_options_menu_contract.lua checks live changes, layout and subscription cleanup. The editor retains Select a bar to adjust its layout and visibility. and adds Click the preview to open the matching settings.",
+      "evidence": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreviewData.lua reads current action icons, counts, bindings and cooldown duration objects; ActionBarsPreview.lua renders the selected bar and its configured style. suite_options_menu_contract.lua checks live changes, layout and subscription cleanup. The editor retains Select a bar to adjust its layout and visibility. and adds Click the preview to open the matching settings.",
       "reason": "Replaces the obsolete sample-only hint with live preview navigation; no action bar option is removed.",
       "date": "2026-10-04"
     },
@@ -2404,7 +2404,7 @@
       "category": "locale",
       "item": "Choose your bars",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/ActionBars.lua BuildQuick now builds within Enable action bars; suite_options_menu_contract preserves quick switches and resume visibility on both clients.",
+      "evidence": "MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua BuildQuick now builds within Enable action bars; suite_options_menu_contract preserves quick switches and resume visibility on both clients.",
       "reason": "User requested removing the separate accordion and placing its individual switches inside Enable action bars. No setting removed.",
       "date": "2026-10-04"
     },
@@ -2460,7 +2460,7 @@
       "category": "locale",
       "item": "Timers",
       "basis": "moved",
-      "evidence": "git log -S'Timers %d' -- MSUF_Suite_Options/Pages/CooldownManagerBars.lua; MSUF_Suite_Options/Pages/CooldownManagerBars.lua DEFAULT_NAMES now translates the whole format 'Timers %d'.",
+      "evidence": "git log -S'Timers %d' -- MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerBars.lua; MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerBars.lua DEFAULT_NAMES now translates the whole format 'Timers %d'.",
       "reason": "Same text in English; the fragment that was joined to another part became a whole format key so translators can order the parts.",
       "date": "2026-10-05"
     },
@@ -2484,7 +2484,7 @@
       "category": "locale",
       "item": "hidden",
       "basis": "moved",
-      "evidence": "git log -S'%s (hidden)' -- MSUF_Suite_Options/Pages/ActionBarsPreview.lua; MSUF_Suite_Options/Pages/ActionBarsPreview.lua Preview.RefreshScope now translates the whole format '%s (hidden)'.",
+      "evidence": "git log -S'%s (hidden)' -- MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreview.lua; MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreview.lua Preview.RefreshScope now translates the whole format '%s (hidden)'.",
       "reason": "Same text in English; the fragment that was joined to another part became a whole format key so translators can order the parts.",
       "date": "2026-10-05"
     },
@@ -2492,7 +2492,7 @@
       "category": "locale",
       "item": "not available on this client",
       "basis": "moved",
-      "evidence": "git log -S'%s (not available on this client)' -- MSUF_Suite_Options/Pages/ActionBarsPreview.lua; MSUF_Suite_Options/Pages/ActionBarsPreview.lua Preview.RefreshScope now translates the whole format '%s (not available on this client)'.",
+      "evidence": "git log -S'%s (not available on this client)' -- MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreview.lua; MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreview.lua Preview.RefreshScope now translates the whole format '%s (not available on this client)'.",
       "reason": "Same text in English; the fragment that was joined to another part became a whole format key so translators can order the parts.",
       "date": "2026-10-05"
     },
@@ -2500,7 +2500,7 @@
       "category": "locale",
       "item": "(off)",
       "basis": "moved",
-      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManager.lua: name .. ' ' .. Tr('(off)') becomes Tr('%s (off)'):format(name).",
+      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua: name .. ' ' .. Tr('(off)') becomes Tr('%s (off)'):format(name).",
       "reason": "Existing text retained through its replacement English key; each language orders the parts.",
       "date": "2026-10-05"
     },
@@ -2508,7 +2508,7 @@
       "category": "locale",
       "item": "Sound kit",
       "basis": "moved",
-      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManagerData.lua: Tr('Sound kit') .. ' ' .. kit becomes format(Tr('Sound kit %s'), kit).",
+      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerData.lua: Tr('Sound kit') .. ' ' .. kit becomes format(Tr('Sound kit %s'), kit).",
       "reason": "Existing text retained through its replacement English key; each language orders the parts.",
       "date": "2026-10-05"
     },
@@ -2516,7 +2516,7 @@
       "category": "locale",
       "item": "Sound file",
       "basis": "moved",
-      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManagerData.lua: Tr('Sound file') .. ' ' .. file becomes format(Tr('Sound file %s'), file).",
+      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerData.lua: Tr('Sound file') .. ' ' .. file becomes format(Tr('Sound file %s'), file).",
       "reason": "Existing text retained through its replacement English key; each language orders the parts.",
       "date": "2026-10-05"
     },
@@ -2524,7 +2524,7 @@
       "category": "locale",
       "item": "Welcome to MSUF.",
       "basis": "moved",
-      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/Chat.lua: the joined sample line becomes Tr('|cff9fc3e7[Guild]|r %s: Welcome to MSUF.'):format('Mapko').",
+      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/Chat/Chat.lua: the joined sample line becomes Tr('|cff9fc3e7[Guild]|r %s: Welcome to MSUF.'):format('Mapko').",
       "reason": "Existing text retained through its replacement English key; each language orders the parts.",
       "date": "2026-10-05"
     },
@@ -2532,7 +2532,7 @@
       "category": "locale",
       "item": "Chat links and channels stay native.",
       "basis": "moved",
-      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/Chat.lua: the joined sample line becomes Tr('|cffc9d4dd[Party]|r Chat links and channels stay native.').",
+      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/Chat/Chat.lua: the joined sample line becomes Tr('|cffc9d4dd[Party]|r Chat links and channels stay native.').",
       "reason": "Existing text retained through its replacement English key; each language orders the parts.",
       "date": "2026-10-05"
     },
@@ -2540,7 +2540,7 @@
       "category": "locale",
       "item": "Click a spell for its settings",
       "basis": "moved",
-      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManagerPreview.lua: the DOT-joined hint becomes the one key 'Click a spell for its settings · drag to reorder or onto a bar above · middle-click removes · + adds'.",
+      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua: the DOT-joined hint becomes the one key 'Click a spell for its settings · drag to reorder or onto a bar above · middle-click removes · + adds'.",
       "reason": "Existing text retained through its replacement English key; each language orders the parts.",
       "date": "2026-10-05"
     },
@@ -2548,7 +2548,7 @@
       "category": "locale",
       "item": "drag to reorder or onto a bar above",
       "basis": "moved",
-      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManagerPreview.lua: the DOT-joined hint becomes the one key 'Click a spell for its settings · drag to reorder or onto a bar above · middle-click removes · + adds'.",
+      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua: the DOT-joined hint becomes the one key 'Click a spell for its settings · drag to reorder or onto a bar above · middle-click removes · + adds'.",
       "reason": "Existing text retained through its replacement English key; each language orders the parts.",
       "date": "2026-10-05"
     },
@@ -2556,7 +2556,7 @@
       "category": "locale",
       "item": "middle-click removes",
       "basis": "moved",
-      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManagerPreview.lua: the DOT-joined hint becomes the one key 'Click a spell for its settings · drag to reorder or onto a bar above · middle-click removes · + adds'.",
+      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua: the DOT-joined hint becomes the one key 'Click a spell for its settings · drag to reorder or onto a bar above · middle-click removes · + adds'.",
       "reason": "Existing text retained through its replacement English key; each language orders the parts.",
       "date": "2026-10-05"
     },
@@ -2564,7 +2564,7 @@
       "category": "locale",
       "item": "+ adds",
       "basis": "moved",
-      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManagerPreview.lua: the DOT-joined hint becomes the one key 'Click a spell for its settings · drag to reorder or onto a bar above · middle-click removes · + adds'.",
+      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua: the DOT-joined hint becomes the one key 'Click a spell for its settings · drag to reorder or onto a bar above · middle-click removes · + adds'.",
       "reason": "Existing text retained through its replacement English key; each language orders the parts.",
       "date": "2026-10-05"
     },
@@ -2572,7 +2572,7 @@
       "category": "locale",
       "item": "Click: settings",
       "basis": "moved",
-      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManagerPreview.lua: the DOT-joined tip becomes the one key 'Click: settings · Drag: reorder · Middle-click: remove'.",
+      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua: the DOT-joined tip becomes the one key 'Click: settings · Drag: reorder · Middle-click: remove'.",
       "reason": "Existing text retained through its replacement English key; each language orders the parts.",
       "date": "2026-10-05"
     },
@@ -2580,7 +2580,7 @@
       "category": "locale",
       "item": "Drag: reorder",
       "basis": "moved",
-      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManagerPreview.lua: the DOT-joined tip becomes the one key 'Click: settings · Drag: reorder · Middle-click: remove'.",
+      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua: the DOT-joined tip becomes the one key 'Click: settings · Drag: reorder · Middle-click: remove'.",
       "reason": "Existing text retained through its replacement English key; each language orders the parts.",
       "date": "2026-10-05"
     },
@@ -2588,7 +2588,7 @@
       "category": "locale",
       "item": "Middle-click: remove",
       "basis": "moved",
-      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManagerPreview.lua: the DOT-joined tip becomes the one key 'Click: settings · Drag: reorder · Middle-click: remove'.",
+      "evidence": "57dda18 (fix/SLC); MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua: the DOT-joined tip becomes the one key 'Click: settings · Drag: reorder · Middle-click: remove'.",
       "reason": "Existing text retained through its replacement English key; each language orders the parts.",
       "date": "2026-10-05"
     },
@@ -2596,7 +2596,7 @@
       "category": "locale",
       "item": "Type /msufguildprivacy or use the small ON/OFF button above the main chat window. Any chat window containing Guild or Officer is covered in full, including other channels in a mixed window. Click a cover to reveal the windows again. Messages keep arriving underneath.",
       "basis": "moved",
-      "evidence": "Owner request 2026-10-07 (guild chat cover for the Guild & Communities window, chosen reveal click); MSUF_Suite_Options/Pages/QualityOfLife.lua: the guild_privacy help becomes the key 'Type /msufguildprivacy ... The guild chat in the Guild & Communities window can be covered as well; other communities stay visible. Reveal the chat again with the click chosen here. Messages keep arriving underneath.'",
+      "evidence": "Owner request 2026-10-07 (guild chat cover for the Guild & Communities window, chosen reveal click); MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLife.lua: the guild_privacy help becomes the key 'Type /msufguildprivacy ... The guild chat in the Guild & Communities window can be covered as well; other communities stay visible. Reveal the chat again with the click chosen here. Messages keep arriving underneath.'",
       "reason": "Existing help text retained through its replacement English key; all ten locales carry the reworded text.",
       "date": "2026-10-07"
     },
@@ -2820,7 +2820,7 @@
       "category": "locale",
       "item": "Blizzard's entry",
       "basis": "moved",
-      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
+      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
       "reason": "Replaces sentence fragments with complete format strings so each language controls its word order; all ten language packs include replacements.",
       "date": "2026-10-08"
     },
@@ -2828,7 +2828,7 @@
       "category": "locale",
       "item": "attached %s %s",
       "basis": "moved",
-      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
+      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
       "reason": "Replaces sentence fragments with complete format strings so each language controls its word order; all ten language packs include replacements.",
       "date": "2026-10-08"
     },
@@ -2836,7 +2836,7 @@
       "category": "locale",
       "item": "follows %s",
       "basis": "moved",
-      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
+      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
       "reason": "Replaces sentence fragments with complete format strings so each language controls its word order; all ten language packs include replacements.",
       "date": "2026-10-08"
     },
@@ -2844,7 +2844,7 @@
       "category": "locale",
       "item": "left of",
       "basis": "moved",
-      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
+      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
       "reason": "Replaces sentence fragments with complete format strings so each language controls its word order; all ten language packs include replacements.",
       "date": "2026-10-08"
     },
@@ -2852,7 +2852,7 @@
       "category": "locale",
       "item": "placed freely",
       "basis": "moved",
-      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
+      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
       "reason": "Replaces sentence fragments with complete format strings so each language controls its word order; all ten language packs include replacements.",
       "date": "2026-10-08"
     },
@@ -2860,7 +2860,7 @@
       "category": "locale",
       "item": "right of",
       "basis": "moved",
-      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
+      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
       "reason": "Replaces sentence fragments with complete format strings so each language controls its word order; all ten language packs include replacements.",
       "date": "2026-10-08"
     },
@@ -2868,7 +2868,7 @@
       "category": "locale",
       "item": "takes the place of %s",
       "basis": "moved",
-      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
+      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
       "reason": "Replaces sentence fragments with complete format strings so each language controls its word order; all ten language packs include replacements.",
       "date": "2026-10-08"
     },
@@ -2876,7 +2876,7 @@
       "category": "locale",
       "item": "the attachments form a loop, so it is placed freely",
       "basis": "moved",
-      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
+      "evidence": "MSUF_Suite_CooldownManager/Settings.lua and MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerLists.lua full-format labels; suite_locale_tool.py extract and suite-locale-integration.json local audit.",
       "reason": "Replaces sentence fragments with complete format strings so each language controls its word order; all ten language packs include replacements.",
       "date": "2026-10-08"
     },
@@ -2892,7 +2892,7 @@
       "category": "locale",
       "item": "LAYERS",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesEditorLayers.lua and MinimapPreview.lua retain the layer rails with the explicit Preview Layers title; suite_minimap_preview_layers_contract and suite_nameplates_preview_layout_contract preserve their switches.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesEditorLayers.lua and MinimapPreview.lua retain the layer rails with the explicit Preview Layers title; suite_minimap_preview_layers_contract and suite_nameplates_preview_layout_contract preserve their switches.",
       "reason": "Owner-requested rename from LAYERS to Preview Layers clarifies preview scope without removing a control.",
       "date": "2026-10-10"
     },
@@ -3636,7 +3636,7 @@
       "category": "locale",
       "item": "The settings you change most. Attach the bar to another bar or to your player frame to keep them together; the gap is the space between them. Center keeps the first cooldown icon in the middle and adds the next icons right, left, right, left. Visible buffs stay compact; on a horizontal mixed bar, player and target buffs grow outward from the center on one row.",
       "basis": "moved",
-      "evidence": "Owner clarification 2026-10-11: center the whole visible row like CDMC. MSUF_Suite_Options/Pages/CooldownManager.lua HELP.basics now starts with Center keeps the whole visible cooldown row centered. Catalog centerFirst retains the former first-icon mode; attachment settings and native compact buffs remain. suite_cooldown_manager_layout_contract and suite_cooldown_manager_options_contract cover both layouts and drag order; all ten locale packs verify.",
+      "evidence": "Owner clarification 2026-10-11: center the whole visible row like CDMC. MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua HELP.basics now starts with Center keeps the whole visible cooldown row centered. Catalog centerFirst retains the former first-icon mode; attachment settings and native compact buffs remain. suite_cooldown_manager_layout_contract and suite_cooldown_manager_options_contract cover both layouts and drag order; all ten locale packs verify.",
       "reason": "Replacement of the outdated alignment help key after the requested Center semantics change; existing layout choices and settings remain available.",
       "date": "2026-10-11"
     },
@@ -3876,7 +3876,7 @@
       "category": "locale",
       "item": "Buff present",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/CooldownManagerPopover.lua retains actionGlowMode=1 and actionGlowSpell; Aura present and unit-aware help replace player-buff-only wording.",
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopover.lua retains actionGlowMode=1 and actionGlowSpell; Aura present and unit-aware help replace player-buff-only wording.",
       "reason": "Same saved glow behavior and controls; text now covers the optional own target debuff source.",
       "date": "2026-10-14"
     },
@@ -3884,7 +3884,7 @@
       "category": "locale",
       "item": "Enter a spell name or ID on MSUF action bars. Its buttons glow from this buff on you. A page change in combat pauses the glow until combat ends.",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/CooldownManagerPopover.lua retains actionGlowMode=1 and actionGlowSpell; Aura present and unit-aware help replace player-buff-only wording.",
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopover.lua retains actionGlowMode=1 and actionGlowSpell; Aura present and unit-aware help replace player-buff-only wording.",
       "reason": "Same saved glow behavior and controls; text now covers the optional own target debuff source.",
       "date": "2026-10-14"
     },
@@ -3988,7 +3988,7 @@
       "category": "locale",
       "item": "Learned dungeon portals use secure buttons. Group suggestions require a verified dungeon map or an exact destination match. Unknown destinations show no suggestion; buttons hide in combat.",
       "basis": "owner",
-      "evidence": "Owner request 2026-10-29 (Dungeon portals: current season or a custom set): MSUF_Suite_Options/Pages/QualityOfLife.lua HELP.dungeon_portals keeps every sentence of the old text and adds the new Portals to show choice (dungeonPortals.portalSet, customPortals); suite_dungeon_portals_contract keeps the secure buttons, verified suggestions and combat hiding, translated in all ten packs.",
+      "evidence": "Owner request 2026-10-29 (Dungeon portals: current season or a custom set): MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLife.lua HELP.dungeon_portals keeps every sentence of the old text and adds the new Portals to show choice (dungeonPortals.portalSet, customPortals); suite_dungeon_portals_contract keeps the secure buttons, verified suggestions and combat hiding, translated in all ten packs.",
       "reason": "The help text was reworded to explain the new portal sets; the retired wording's translations went with it.",
       "date": "2026-10-29"
     },
@@ -4156,7 +4156,7 @@
       "category": "locale",
       "item": "The Suite draws its own tracker and hides Blizzard's while it runs. Entries are sorted into groups: the focused quest, campaign and important quests, quests ready to hand in, regular quests, world quests, nearby bonus objectives, scenario and delve steps, and tracked achievements. In a raid it can hide completely, only while a boss is engaged, or pause the regular list during any raid fight; the encounter view keeps running then. Quest symbols come as Suite letters or as Blizzard's icons, and the heading line can be switched off. The key binding Use tracked quest item uses the focused quest's item, else the first usable one, and picks a new item only outside combat. Left-click a group name to fold it or a quest to open its log entry; right-click for more actions.",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/HUD.lua keeps this tracker help text; suite_modules_audit_contract.lua pins the added group names.",
+      "evidence": "MSUF_Suite_Options/Pages/HUD/HUD.lua keeps this tracker help text; suite_modules_audit_contract.lua pins the added group names.",
       "reason": "Existing text retained, now also naming the zone events, collectibles, Traveler's Log, Endeavors and recipes groups the tracker gained.",
       "date": "2026-10-29"
     },
@@ -4228,7 +4228,7 @@
       "category": "locale",
       "item": "Copies buttons, rows, size, spacing, growth direction and empty slots. Position is never copied.",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/ActionBars.lua retains the controls and now translates the complete replacement key: Copies buttons, rows, size, spacing, growth direction, empty slots and flyout direction. Position is never copied.",
+      "evidence": "MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua retains the controls and now translates the complete replacement key: Copies buttons, rows, size, spacing, growth direction, empty slots and flyout direction. Position is never copied.",
       "reason": "The copy-layout help adds flyout direction; the same buttons, rows, size, spacing, growth and empty-slot controls remain copied, while position remains excluded.",
       "date": "2026-10-30"
     },
@@ -4236,7 +4236,7 @@
       "category": "locale",
       "item": "Copies when the bar is shown, its opacity, fade and click-through.",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/ActionBars.lua retains the controls and now translates the complete replacement key: Copies when the bar is shown, its opacity, fade, tooltips and click-through.",
+      "evidence": "MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua retains the controls and now translates the complete replacement key: Copies when the bar is shown, its opacity, fade, tooltips and click-through.",
       "reason": "The copy-visibility help adds tooltips; visibility, opacity, fade and click-through controls remain copied.",
       "date": "2026-10-30"
     },
@@ -4244,7 +4244,7 @@
       "category": "locale",
       "item": "Keep Blizzard grid, or choose one Suite grid, physical bag groups or categories. Use Edit categories in the bag window to create, rename, reorder or disable your categories; drop items onto a sidebar category to assign them. Scroll or use Previous and Next for larger inventories; in combat every slot is shown at once. Combined stack counts are visual only; physical stacks are always restored at the bank, guild bank, mail, trade, auction house and merchant.",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/Bags.lua retains the controls and now translates the complete replacement key: Keep Blizzard grid, or choose one Suite grid, physical bag groups or categories. Use Edit categories in the bag window to create, rename, reorder or disable your categories; drop items onto a sidebar category to assign them. Sort items by orders every Suite view; Name keeps the order each view has always had. Click a category header to hide or show its items. The footer counts free slots, and Mark items that beat what you wear puts a small arrow on equipment that beats what you wear in its slot. Scroll or use Previous and Next for larger inventories; in combat every slot is shown at once. Combined stack counts are visual only; physical stacks are always restored at the bank, guild bank, mail, trade, auction house and merchant.",
+      "evidence": "MSUF_Suite_Options/Pages/Bags/Bags.lua retains the controls and now translates the complete replacement key: Keep Blizzard grid, or choose one Suite grid, physical bag groups or categories. Use Edit categories in the bag window to create, rename, reorder or disable your categories; drop items onto a sidebar category to assign them. Sort items by orders every Suite view; Name keeps the order each view has always had. Click a category header to hide or show its items. The footer counts free slots, and Mark items that beat what you wear puts a small arrow on equipment that beats what you wear in its slot. Scroll or use Previous and Next for larger inventories; in combat every slot is shown at once. Combined stack counts are visual only; physical stacks are always restored at the bank, guild bank, mail, trade, auction house and merchant.",
       "reason": "The expanded help retains every existing bag view/category/stack safety action and explains sorting, folding, free slots and the opt-in upgrade marker.",
       "date": "2026-10-30"
     },
@@ -4252,7 +4252,7 @@
       "category": "locale",
       "item": "Switch between native tabs, combined bank, combined warbank and shared categories with the button below the bank window. Shared categories include accessible character and warbank tabs. Manage bank tabs returns to Blizzard purchases, deposits and tab settings. Every slot keeps its own item action and bank stacks are never merged; clicking a warband item selects Blizzard's Warband Bank tab first, and a refundable item asks before it enters the warband bank.",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/Bags.lua retains the controls and now translates the complete replacement key: Switch between native tabs, combined bank, combined warbank and shared categories with the button below the bank window. Shared categories include accessible character and warbank tabs. Manage bank tabs returns to Blizzard purchases, deposits and tab settings. The bank views have the same smart search, free slot count and collapsible category headers. Every slot keeps its own item action and bank stacks are never merged; clicking a warband item selects Blizzard's Warband Bank tab first, and a refundable item asks before it enters the warband bank.",
+      "evidence": "MSUF_Suite_Options/Pages/Bags/Bags.lua retains the controls and now translates the complete replacement key: Switch between native tabs, combined bank, combined warbank and shared categories with the button below the bank window. Shared categories include accessible character and warbank tabs. Manage bank tabs returns to Blizzard purchases, deposits and tab settings. The bank views have the same smart search, free slot count and collapsible category headers. Every slot keeps its own item action and bank stacks are never merged; clicking a warband item selects Blizzard's Warband Bank tab first, and a refundable item asks before it enters the warband bank.",
       "reason": "The expanded help retains every native/combined bank action and refundable-item safety rule, adding search/free-slot/folding descriptions.",
       "date": "2026-10-30"
     },
@@ -4428,7 +4428,7 @@
       "category": "locale",
       "item": "Timestamps use Blizzard's chat setting across all chat windows. Copy is off by default; when enabled, move its button with X/Y, choose a message, then press Ctrl+C. The displayed timestamp is included when timestamps are on. The message tools leave the Combat Log alone (its own settings can add a timestamp to every line); its lines still wake the idle fade. Saved history belongs to this character.",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/Chat.lua replaces only the copy-position instruction with drag its button in the preview; all ten locale packs carry the replacement. tools/tests/suite_chat_preview_contract.lua covers all 20 coordinate targets, preview movement, history and section resets.",
+      "evidence": "MSUF_Suite_Options/Pages/Chat/Chat.lua replaces only the copy-position instruction with drag its button in the preview; all ten locale packs carry the replacement. tools/tests/suite_chat_preview_contract.lua covers all 20 coordinate targets, preview movement, history and section resets.",
       "reason": "Owner requested removal of duplicate accordion X/Y fields; the same copy action and settings remain available through the interactive preview. This exact help key was renamed to describe its current editing surface.",
       "date": "2026-10-31"
     },
@@ -6020,7 +6020,7 @@
       "category": "locale",
       "item": "Character & Gear",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/QualityOfLifeCatalog.lua defines the replacement categories; QualityOfLifeNavigation.lua retains legacy section aliases. Module IDs and settings are unchanged.",
+      "evidence": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeCatalog.lua defines the replacement categories; QualityOfLifeNavigation.lua retains legacy section aliases. Module IDs and settings are unchanged.",
       "reason": "Approved QoL navigation reorganization replaces this category label while preserving its features.",
       "date": "2026-11-03"
     },
@@ -6028,7 +6028,7 @@
       "category": "locale",
       "item": "Combat & Alerts",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/QualityOfLifeCatalog.lua defines the replacement categories; QualityOfLifeNavigation.lua retains legacy section aliases. Module IDs and settings are unchanged.",
+      "evidence": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeCatalog.lua defines the replacement categories; QualityOfLifeNavigation.lua retains legacy section aliases. Module IDs and settings are unchanged.",
       "reason": "Approved QoL navigation reorganization replaces this category label while preserving its features.",
       "date": "2026-11-03"
     },
@@ -6036,7 +6036,7 @@
       "category": "locale",
       "item": "Everyday & Automation",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/QualityOfLifeCatalog.lua defines the replacement categories; QualityOfLifeNavigation.lua retains legacy section aliases. Module IDs and settings are unchanged.",
+      "evidence": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeCatalog.lua defines the replacement categories; QualityOfLifeNavigation.lua retains legacy section aliases. Module IDs and settings are unchanged.",
       "reason": "Approved QoL navigation reorganization replaces this category label while preserving its features.",
       "date": "2026-11-03"
     },
@@ -6044,7 +6044,7 @@
       "category": "locale",
       "item": "Group Finder & Mythic+",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/QualityOfLifeCatalog.lua defines the replacement categories; QualityOfLifeNavigation.lua retains legacy section aliases. Module IDs and settings are unchanged.",
+      "evidence": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeCatalog.lua defines the replacement categories; QualityOfLifeNavigation.lua retains legacy section aliases. Module IDs and settings are unchanged.",
       "reason": "Approved QoL navigation reorganization replaces this category label while preserving its features.",
       "date": "2026-11-03"
     },
@@ -6052,7 +6052,7 @@
       "category": "locale",
       "item": "Interface & Chat",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/QualityOfLifeCatalog.lua defines the replacement categories; QualityOfLifeNavigation.lua retains legacy section aliases. Module IDs and settings are unchanged.",
+      "evidence": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeCatalog.lua defines the replacement categories; QualityOfLifeNavigation.lua retains legacy section aliases. Module IDs and settings are unchanged.",
       "reason": "Approved QoL navigation reorganization replaces this category label while preserving its features.",
       "date": "2026-11-03"
     },
@@ -6060,7 +6060,7 @@
       "category": "locale",
       "item": " - Unavailable",
       "basis": "owner",
-      "evidence": "MSUF_Suite_Options/Pages/QualityOfLifeAccordions.lua RefreshTitle uses %s: %s; no module, setting or availability gate removed.",
+      "evidence": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeAccordions.lua RefreshTitle uses %s: %s; no module, setting or availability gate removed.",
       "reason": "The native feature header displays its precise unavailable reason through the existing whole-sentence format.",
       "date": "2026-11-04"
     },
@@ -6068,7 +6068,7 @@
       "category": "locale",
       "item": "%d/%d enabled",
       "basis": "owner",
-      "evidence": "MSUF_Suite_Options/Pages/QualityOfLifeNavigation.lua retains category selection and enabled/disabled filters; all feature switches and defaults retained.",
+      "evidence": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeNavigation.lua retains category selection and enabled/disabled filters; all feature switches and defaults retained.",
       "reason": "Owner selected compact native MSUF accordions without the redundant enabled-count banner.",
       "date": "2026-11-04"
     },
@@ -6236,7 +6236,7 @@
       "category": "locale",
       "item": "Enemy Player",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesPreview.lua RenderTitle uses Core/NameplateText.lua Text.Sample for the player preview. Both enemy-player and personal preview modes still render names.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesPreview.lua RenderTitle uses Core/NameplateText.lua Text.Sample for the player preview. Both enemy-player and personal preview modes still render names.",
       "reason": "The name preview displays a representative character name so the configured abbreviation and truncation are visible.",
       "date": "2026-11-10"
     },
@@ -6244,7 +6244,7 @@
       "category": "locale",
       "item": "Your Character",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesPreview.lua RenderTitle uses Core/NameplateText.lua Text.Sample for the player preview. Both enemy-player and personal preview modes still render names.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesPreview.lua RenderTitle uses Core/NameplateText.lua Text.Sample for the player preview. Both enemy-player and personal preview modes still render names.",
       "reason": "The name preview displays a representative character name so the configured abbreviation and truncation are visible.",
       "date": "2026-11-10"
     },
@@ -6260,7 +6260,7 @@
       "category": "choices",
       "item": "[\"forever:nameplates.personalAuras\",3,\"Blizzard filter\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Filtered. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6268,7 +6268,7 @@
       "category": "choices",
       "item": "[\"retail:nameplates.personalAuras\",3,\"Blizzard filter\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Filtered. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6276,7 +6276,7 @@
       "category": "labels",
       "item": "[\"forever:nameplates.auraScaleMode\",\"Blizzard aura icon size\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Aura icon size. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6284,7 +6284,7 @@
       "category": "labels",
       "item": "[\"forever:nameplates.enemyCastDisplay\",\"Blizzard castbar details\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Castbar details. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6292,7 +6292,7 @@
       "category": "labels",
       "item": "[\"forever:nameplates.enemyCastEnabled\",\"Show Blizzard nameplate castbars\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Show nameplate castbars. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6300,7 +6300,7 @@
       "category": "labels",
       "item": "[\"forever:nameplates.nativeSize\",\"Blizzard plate size (health bar + elements)\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Nameplate size. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6308,7 +6308,7 @@
       "category": "labels",
       "item": "[\"forever:nameplates.nativeStyle\",\"Blizzard plate style\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Nameplate style. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6316,7 +6316,7 @@
       "category": "labels",
       "item": "[\"forever:nameplates.personalAuras\",\"Blizzard personal auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Personal auras. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6324,7 +6324,7 @@
       "category": "labels",
       "item": "[\"forever:nameplates.threatSignalMode\",\"Blizzard aggro signals\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Aggro indicators. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6332,7 +6332,7 @@
       "category": "labels",
       "item": "[\"retail:nameplates.auraScaleMode\",\"Blizzard aura icon size\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Aura icon size. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6340,7 +6340,7 @@
       "category": "labels",
       "item": "[\"retail:nameplates.enemyCastDisplay\",\"Blizzard castbar details\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Castbar details. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6348,7 +6348,7 @@
       "category": "labels",
       "item": "[\"retail:nameplates.enemyCastEnabled\",\"Show Blizzard nameplate castbars\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Show nameplate castbars. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6356,7 +6356,7 @@
       "category": "labels",
       "item": "[\"retail:nameplates.nativeSize\",\"Blizzard plate size (health bar + elements)\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Nameplate size. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6364,7 +6364,7 @@
       "category": "labels",
       "item": "[\"retail:nameplates.nativeStyle\",\"Blizzard plate style\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Nameplate style. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6372,7 +6372,7 @@
       "category": "labels",
       "item": "[\"retail:nameplates.personalAuras\",\"Blizzard personal auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Personal auras. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6380,7 +6380,7 @@
       "category": "labels",
       "item": "[\"retail:nameplates.threatSignalMode\",\"Blizzard aggro signals\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Aggro indicators. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6388,7 +6388,7 @@
       "category": "locale",
       "item": "Blizzard aggro signals",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Aggro indicators. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6396,7 +6396,7 @@
       "category": "locale",
       "item": "Blizzard aura icon size",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Aura icon size. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6404,7 +6404,7 @@
       "category": "locale",
       "item": "Blizzard castbar details",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Castbar details. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6412,7 +6412,7 @@
       "category": "locale",
       "item": "Blizzard filter",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Filtered. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6420,7 +6420,7 @@
       "category": "locale",
       "item": "Blizzard owns the aura icons and updates. Choose Keep Blizzard setting or Customize for each unit type. Buffs, debuffs and control effects can be selected and dragged separately in the preview. Aura size uses Blizzard's own setting.",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/Nameplates.lua and NameplatesSectionsLayout.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/Nameplates.lua and NameplatesSectionsLayout.lua.",
       "reason": "The matching Auras, Castbar or Friendly help now describes the direct controls in the unit-type tabs.",
       "date": "2026-11-13"
     },
@@ -6428,7 +6428,7 @@
       "category": "locale",
       "item": "Blizzard personal auras",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Personal auras. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6436,7 +6436,7 @@
       "category": "locale",
       "item": "Blizzard plate size (health bar + elements)",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Nameplate size. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6444,7 +6444,7 @@
       "category": "locale",
       "item": "Blizzard plate style",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Nameplate style. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6452,7 +6452,7 @@
       "category": "locale",
       "item": "Blizzard supplies the castbar texture, colors, progress and interrupts. Customize its text and details here. Select and move each cast element in the preview; positions apply outside combat.",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/Nameplates.lua and NameplatesSectionsLayout.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/Nameplates.lua and NameplatesSectionsLayout.lua.",
       "reason": "The matching Auras, Castbar or Friendly help now describes the direct controls in the unit-type tabs.",
       "date": "2026-11-13"
     },
@@ -6460,7 +6460,7 @@
       "category": "locale",
       "item": "Drag to move; click for Blizzard settings",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesWorkspace.lua, NameplatesEditor.lua and NameplatesSectionsLayout.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesWorkspace.lua, NameplatesEditor.lua and NameplatesSectionsLayout.lua.",
       "reason": "The top-level unit selector and Edit in preview actions share one preview. Personal power opens its sample from Shared.",
       "date": "2026-11-13"
     },
@@ -6468,7 +6468,7 @@
       "category": "locale",
       "item": "Enemy / Friendly / Personal",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesWorkspace.lua, NameplatesEditor.lua and NameplatesSectionsLayout.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesWorkspace.lua, NameplatesEditor.lua and NameplatesSectionsLayout.lua.",
       "reason": "The top-level unit selector and Edit in preview actions share one preview. Personal power opens its sample from Shared.",
       "date": "2026-11-13"
     },
@@ -6476,7 +6476,7 @@
       "category": "locale",
       "item": "Enemy plate",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesWorkspace.lua, NameplatesEditor.lua and NameplatesSectionsLayout.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesWorkspace.lua, NameplatesEditor.lua and NameplatesSectionsLayout.lua.",
       "reason": "The top-level unit selector and Edit in preview actions share one preview. Personal power opens its sample from Shared.",
       "date": "2026-11-13"
     },
@@ -6484,7 +6484,7 @@
       "category": "locale",
       "item": "Friendly plate",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesWorkspace.lua, NameplatesEditor.lua and NameplatesSectionsLayout.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesWorkspace.lua, NameplatesEditor.lua and NameplatesSectionsLayout.lua.",
       "reason": "The top-level unit selector and Edit in preview actions share one preview. Personal power opens its sample from Shared.",
       "date": "2026-11-13"
     },
@@ -6492,7 +6492,7 @@
       "category": "locale",
       "item": "Friendly player display chooses Blizzard's setting, names for all friendly players, names for party / raid only, or health bars. Names only hides Blizzard bars, casts and auras for friendly players; it does not change NPC or enemy plates. Group / outsider in the preview only changes the sample. Blizzard can forbid changes to friendly plates in instances; those frames stay under Blizzard's control.",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/Nameplates.lua and NameplatesSectionsLayout.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/Nameplates.lua and NameplatesSectionsLayout.lua.",
       "reason": "The matching Auras, Castbar or Friendly help now describes the direct controls in the unit-type tabs.",
       "date": "2026-11-13"
     },
@@ -6500,7 +6500,7 @@
       "category": "locale",
       "item": "Personal plate",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesWorkspace.lua, NameplatesEditor.lua and NameplatesSectionsLayout.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesWorkspace.lua, NameplatesEditor.lua and NameplatesSectionsLayout.lua.",
       "reason": "The top-level unit selector and Edit in preview actions share one preview. Personal power opens its sample from Shared.",
       "date": "2026-11-13"
     },
@@ -6508,7 +6508,7 @@
       "category": "locale",
       "item": "Player / elite NPC",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesWorkspace.lua, NameplatesEditor.lua and NameplatesSectionsLayout.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesWorkspace.lua, NameplatesEditor.lua and NameplatesSectionsLayout.lua.",
       "reason": "The top-level unit selector and Edit in preview actions share one preview. Personal power opens its sample from Shared.",
       "date": "2026-11-13"
     },
@@ -6516,7 +6516,7 @@
       "category": "locale",
       "item": "Show Blizzard nameplate castbars",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua; MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua.",
       "reason": "Renamed to Show nameplate castbars. The setting key and stored values are preserved.",
       "date": "2026-11-13"
     },
@@ -6540,7 +6540,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.auraScaleMode\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6548,7 +6548,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.auraScalePercent\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6556,7 +6556,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.enemyNpcAuraMode\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6564,7 +6564,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.enemyNpcBuffs\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6572,7 +6572,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.enemyNpcControl\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6580,7 +6580,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.enemyNpcDebuffs\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6588,7 +6588,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.enemyPlayerAuraMode\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6596,7 +6596,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.enemyPlayerBuffs\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6604,7 +6604,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.enemyPlayerControl\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6612,7 +6612,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.enemyPlayerDebuffs\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6620,7 +6620,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.friendlyNpcDebuffs\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6628,7 +6628,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.friendlyPlayerAuraMode\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6636,7 +6636,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.friendlyPlayerBuffs\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6644,7 +6644,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.friendlyPlayerControl\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6652,7 +6652,7 @@
       "category": "sections",
       "item": "[\"forever:nameplates.friendlyPlayerDebuffs\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6660,7 +6660,7 @@
       "category": "rule_metadata",
       "item": "[\"forever:nameplates.enemyNpcAuraMode\",\"choice\",false,1,2,1,\"\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua and tools/tests/suite_nameplates_lazy_tabs_contract.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua and tools/tests/suite_nameplates_lazy_tabs_contract.lua.",
       "reason": "Hide the legacy selector. The direct toggles still use its stored values to distinguish inherited and explicit visibility.",
       "date": "2026-11-13"
     },
@@ -6668,7 +6668,7 @@
       "category": "rule_metadata",
       "item": "[\"forever:nameplates.enemyPlayerAuraMode\",\"choice\",false,1,2,1,\"\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua and tools/tests/suite_nameplates_lazy_tabs_contract.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua and tools/tests/suite_nameplates_lazy_tabs_contract.lua.",
       "reason": "Hide the legacy selector. The direct toggles still use its stored values to distinguish inherited and explicit visibility.",
       "date": "2026-11-13"
     },
@@ -6676,7 +6676,7 @@
       "category": "rule_metadata",
       "item": "[\"forever:nameplates.friendlyPlayerAuraMode\",\"choice\",false,1,2,1,\"\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua and tools/tests/suite_nameplates_lazy_tabs_contract.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua and tools/tests/suite_nameplates_lazy_tabs_contract.lua.",
       "reason": "Hide the legacy selector. The direct toggles still use its stored values to distinguish inherited and explicit visibility.",
       "date": "2026-11-13"
     },
@@ -6684,7 +6684,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.auraScaleMode\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6692,7 +6692,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.auraScalePercent\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6700,7 +6700,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.enemyNpcAuraMode\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6708,7 +6708,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.enemyNpcBuffs\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6716,7 +6716,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.enemyNpcControl\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6724,7 +6724,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.enemyNpcDebuffs\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6732,7 +6732,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.enemyPlayerAuraMode\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6740,7 +6740,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.enemyPlayerBuffs\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6748,7 +6748,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.enemyPlayerControl\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6756,7 +6756,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.enemyPlayerDebuffs\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6764,7 +6764,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.friendlyNpcDebuffs\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6772,7 +6772,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.friendlyPlayerAuraMode\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6780,7 +6780,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.friendlyPlayerBuffs\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6788,7 +6788,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.friendlyPlayerControl\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6796,7 +6796,7 @@
       "category": "sections",
       "item": "[\"retail:nameplates.friendlyPlayerDebuffs\",\"auras\",\"Blizzard auras\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua.",
       "reason": "The section is named Auras. The setting key, values and native behavior are retained.",
       "date": "2026-11-13"
     },
@@ -6804,7 +6804,7 @@
       "category": "rule_metadata",
       "item": "[\"retail:nameplates.enemyNpcAuraMode\",\"choice\",false,1,2,1,\"\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua and tools/tests/suite_nameplates_lazy_tabs_contract.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua and tools/tests/suite_nameplates_lazy_tabs_contract.lua.",
       "reason": "Hide the legacy selector. The direct toggles still use its stored values to distinguish inherited and explicit visibility.",
       "date": "2026-11-13"
     },
@@ -6812,7 +6812,7 @@
       "category": "rule_metadata",
       "item": "[\"retail:nameplates.enemyPlayerAuraMode\",\"choice\",false,1,2,1,\"\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua and tools/tests/suite_nameplates_lazy_tabs_contract.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua and tools/tests/suite_nameplates_lazy_tabs_contract.lua.",
       "reason": "Hide the legacy selector. The direct toggles still use its stored values to distinguish inherited and explicit visibility.",
       "date": "2026-11-13"
     },
@@ -6820,7 +6820,7 @@
       "category": "rule_metadata",
       "item": "[\"retail:nameplates.friendlyPlayerAuraMode\",\"choice\",false,1,2,1,\"\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua and tools/tests/suite_nameplates_lazy_tabs_contract.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua and tools/tests/suite_nameplates_lazy_tabs_contract.lua.",
       "reason": "Hide the legacy selector. The direct toggles still use its stored values to distinguish inherited and explicit visibility.",
       "date": "2026-11-13"
     },
@@ -6828,7 +6828,7 @@
       "category": "locale",
       "item": "Blizzard auras",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua and NameplatesEditorLayers.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua and NameplatesEditorLayers.lua.",
       "reason": "The Auras accordion and Control effects tab present these controls.",
       "date": "2026-11-13"
     },
@@ -6836,7 +6836,7 @@
       "category": "locale",
       "item": "Crowd control",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua and NameplatesEditorLayers.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua and NameplatesEditorLayers.lua.",
       "reason": "The Auras accordion and Control effects tab present these controls.",
       "date": "2026-11-13"
     },
@@ -7004,7 +7004,7 @@
       "category": "labels",
       "item": "[\"forever:nameplates.enemyRaidIcon\",\"Blizzard raid target icon on enemy plates\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesStatus.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesStatus.lua.",
       "reason": "The raid marker switch now uses the Status icons selector. Castbar options have their own accordion.",
       "date": "2026-11-13"
     },
@@ -7052,7 +7052,7 @@
       "category": "labels",
       "item": "[\"retail:nameplates.enemyRaidIcon\",\"Blizzard raid target icon on enemy plates\"]",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesStatus.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesStatus.lua.",
       "reason": "The raid marker switch now uses the Status icons selector. Castbar options have their own accordion.",
       "date": "2026-11-13"
     },
@@ -7260,7 +7260,7 @@
       "category": "locale",
       "item": "Blizzard owns these elements. The rarity icon setting applies to all nameplates; raid target icons are hidden only on enemy plates. Castbar details control Blizzard's own castbar. The preview and live plates use the same switches.",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesStatus.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesStatus.lua.",
       "reason": "The raid marker switch now uses the Status icons selector. Castbar options have their own accordion.",
       "date": "2026-11-13"
     },
@@ -7268,7 +7268,7 @@
       "category": "locale",
       "item": "Blizzard raid target icon on enemy plates",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/NameplatesStatus.lua.",
+      "evidence": "MSUF_Suite/Core/Catalog/Nameplates.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesStatus.lua.",
       "reason": "The raid marker switch now uses the Status icons selector. Castbar options have their own accordion.",
       "date": "2026-11-13"
     },
@@ -7332,7 +7332,7 @@
       "category": "locale",
       "item": "PERSONAL / PLAYER",
       "basis": "owner",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesEditor.lua and MSUF_Suite_Options/Pages/NameplatesPreview.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesEditor.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesPreview.lua.",
       "reason": "The owner explicitly removed the personal power bar and its preview.",
       "date": "2026-11-13"
     },
@@ -7340,7 +7340,7 @@
       "category": "locale",
       "item": "Personal power bar",
       "basis": "owner",
-      "evidence": "MSUF_Suite_Options/Pages/NameplatesEditor.lua and MSUF_Suite_Options/Pages/NameplatesPreview.lua.",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesEditor.lua and MSUF_Suite_Options/Pages/Nameplates/NameplatesPreview.lua.",
       "reason": "The owner explicitly removed the personal power bar and its preview.",
       "date": "2026-11-13"
     },
@@ -7348,7 +7348,7 @@
       "category": "locale",
       "item": "Maintenance",
       "basis": "owner",
-      "evidence": "MSUF_Suite_Options/Pages/Appearance.lua builds a header refresh, utility actions in Basics, and Style and Blizzard windows tabs.",
+      "evidence": "MSUF_Suite_Options/Pages/Appearance/Appearance.lua builds a header refresh, utility actions in Basics, and Style and Blizzard windows tabs.",
       "reason": "The owner requested removal of the Maintenance tab and a refresh at the top of Skinning.",
       "date": "2026-11-14"
     },
@@ -8308,7 +8308,7 @@
       "category": "locale",
       "item": "Shows your most recent successful spells. Standard rows have an icon, name and marker; Icons only is a compact vertical icon column. Display width applies to standard rows; icon width follows row height in the icon preset. Position and anchor are set in MSUF Edit Mode, which shows sample actions. The list stops listening while disabled. Spells whose details the client keeps private cannot appear.",
       "basis": "moved",
-      "evidence": "MSUF_Suite_Options/Pages/QualityOfLifeHelp.lua action_tracker and tools/tests/suite_action_tracker_contract.lua",
+      "evidence": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeHelp.lua action_tracker and tools/tests/suite_action_tracker_contract.lua",
       "reason": "Update the existing help for horizontal and vertical growth and the native icon-only cast display.",
       "date": "2026-11-27"
     },

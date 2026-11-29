@@ -177,7 +177,7 @@ assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Navigation.lua"))("MSUF_Suite"
 local config = {}
 for key, rule in pairs(NS.SuiteCatalog.navigation.rules) do config[key] = rule.default end
 for _, file in ipairs({ "NavigationModel", "NavigationVisuals", "NavigationSources", "NavigationTargets", "Navigation" }) do
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("MSUF_Suite_QualityOfLife", private)
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", private)
 end
 local navigation, module = Suite.Navigation, modules.navigation
 navigation.RefreshMap, navigation.RefreshMapInput = function() end, function() end
@@ -1141,7 +1141,7 @@ do
     local translations = { ["%d yd"] = "%d Yards", ["%.1f kyd"] = "%.1f Tsd. Yards", ["%.1f km"] = "%.1f Kilometer",
         ["%d sec"] = "%d Sek.", ["%d min %02d sec"] = "%d Min. %02d Sek.", ["%s · %s"] = "%s | %s" }
     local translated = setmetatable({ Text = function(text) return translations[text] or text end }, { __index = Suite })
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationModel.lua"))("MSUF_Suite_QualityOfLife", { NS = NS, Suite = translated })
+    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationModel.lua"))("MSUF_Suite_QualityOfLife", { NS = NS, Suite = translated })
     local readout, model = translated.Navigation.Readout, {}
     local function Reads(distance, speed, units, showDistance, showETA, expected)
         model.rounded = nil

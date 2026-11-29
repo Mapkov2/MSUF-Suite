@@ -43,7 +43,7 @@ options.Get = function(id, key) return S.Config(id)[key] end
 options.SetMany, options.Set = S.SetMany, S.Set
 options.Meta = function() return {} end
 for _, name in ipairs({ "CooldownManagerData", "CooldownManagerLists", "CooldownManagerBars", "CooldownManagerFrames" }) do
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/" .. name .. ".lua"))("MSUF_Suite_Options", options)
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", name) .. ".lua"))("MSUF_Suite_Options", options)
 end
 local Page = options.CDMPage
 Page.CommitFocus, Page.ClosePopups = function() end, function() end

@@ -212,8 +212,8 @@ local function Test(initialPreview)
     local customSelection, contentOpened, actionsOpened
     local restoring, restoreStock, offeredStock
     local customCancels = 0
-    Load("MSUF_Suite_Options/Pages/CharacterPreviewContent.lua", P)
-    Load("MSUF_Suite_Options/Pages/CharacterCustomTabs.lua", P)
+    Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPreviewContent.lua", P)
+    Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterCustomTabs.lua", P)
     P.CharacterCustomTabs.Create = function(_, changed)
         return {
             Add = function(_, _, hidden, restore)
@@ -252,9 +252,9 @@ local function Test(initialPreview)
     P.PreviewCanvas = { Runtime = function(_, key) return P.S[key] ~= nil end }
     Load("MSUF_Suite_Options/Menu/PreviewInteraction.lua", P)
     P.SkinPageKit = { BuildCharacter = function() end } -- skin controls have a separate contract
-    Load("MSUF_Suite_Options/Pages/CharacterPanelEditor.lua", P)
-    Load("MSUF_Suite_Options/Pages/CharacterPanel.lua", P)
-    Load("MSUF_Suite_Options/Pages/HUD.lua", P)
+    Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPanelEditor.lua", P)
+    Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPanel.lua", P)
+    Load("MSUF_Suite_Options/Pages/HUD/HUD.lua", P)
     P.BuildHUDCharacterPanel(ctx, {})
     assert(rules.showFullStats and rules.showFullStats.default == true, "full Overview stats must default on")
     local appearance = {}

@@ -119,7 +119,7 @@ local config = {}
 for key, rule in pairs(NS.SuiteCatalog.navigation.rules) do config[key] = rule.default end
 assert(config.flightMapPins == true, "the flight map markers are not a setting that starts switched on")
 for _, file in ipairs({ "NavigationModel", "NavigationSources", "NavigationRoutes", "NavigationTaxi" }) do
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("MSUF_Suite_QualityOfLife", private)
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", private)
 end
 local navigation = Suite.Navigation
 local events, requests, deferred = {}, 0, nil

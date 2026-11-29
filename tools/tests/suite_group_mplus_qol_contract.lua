@@ -82,7 +82,7 @@ suite.Dispatch = function(fn, ...)
     local results = { pcall(fn, ...) }
     if results[1] then return unpack(results, 2) end
 end
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/GroupFinderDoubleClick.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Group/GroupFinderDoubleClick.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 local finder = assert(installed.groupFinderDoubleClick)
 finder.context, finder.active, finder.config = context(), true, { note = "" }
@@ -220,7 +220,7 @@ assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SlashCommands.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 local keysAddon = { NS = ns, Suite = suite }
 for _, file in ipairs({ "MPlusKeystoneSources", "MPlusKeystoneTeleport", "MPlusKeystoneShare" }) do
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("MSUF_Suite_QualityOfLife", keysAddon)
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", keysAddon)
 end
 local keys = assert(installed.mythicKeyShare)
 keys.active, keys.context = true, context()
@@ -345,7 +345,7 @@ UIParent = {}
 IsInGroup = function() return grouped end
 -- RestrictedActionsConstantsDocumentation.lua: Inactive 0, Activating 1, Active 2.
 Enum.AddOnRestrictionState = { Inactive = 0, Activating = 1, Active = 2 }
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/GroupBloodlust.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Group/GroupBloodlust.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 local lust = assert(installed.groupBloodlust)
 lust.host, lust.cooldown, lust.title, lust.status = widget(), widget(), widget(), widget()
@@ -521,7 +521,7 @@ C_PlayerChoice = {
     GetCurrentPlayerChoiceInfo = function() return choice end,
     SendPlayerChoiceResponse = function(id) chosen[#chosen + 1] = id end,
 }
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/GroupDelvePower.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Group/GroupDelvePower.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 local delve = assert(installed.delveSolePower)
 delve.active, delve.context = true, context()
@@ -553,7 +553,7 @@ delve:Disable()
 assert(not delve.context.events.PLAYER_CHOICE_UPDATE and not delve.context.events.PLAYER_CHOICE_CLOSE)
 
 -- A reset produces a local notice and never sends automated group chat.
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/MPlusResetReminder.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/MythicPlus/MPlusResetReminder.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 local reset = assert(installed.mythicResetReminder)
 reset.active, reset.context = true, context()
@@ -584,7 +584,7 @@ UnitIsDeadOrGhost = function(unit) return unitDead[canonical(unit)] == true end
 UnitName = function(unit) return canonical(unit) == "player" and "Self" or "Teammate" end
 UnitGUID = function(unit) return UnitExists(unit) and "Player-1-" .. canonical(unit) or nil end
 UnitIsFeignDeath = function() return false end
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/GroupDeathAlert.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Group/GroupDeathAlert.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 local death = assert(installed.groupDeathAlert)
 death.active, death.context, death.config = true, context(),

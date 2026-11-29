@@ -1,6 +1,6 @@
 local root = assert(arg[1], "repository root required")
-local viewPath = arg[2] or root .. "/MSUF_Suite_QualityOfLife/LootRollView.lua"
-local dataPath = arg[3] or root .. "/MSUF_Suite_QualityOfLife/LootRollData.lua"
+local viewPath = arg[2] or root .. "/MSUF_Suite_QualityOfLife/Loot/LootRollView.lua"
+local dataPath = arg[3] or root .. "/MSUF_Suite_QualityOfLife/Loot/LootRollData.lua"
 local writes, nativeReads, subscriptions = 0, 0, 0
 local anchors, fonts, colors = 0, 0, 0
 
@@ -145,7 +145,7 @@ assert(loadfile(root .. "/MSUF_Suite/Appearance/Bootstrap.lua"))("MSUF_Suite", n
 assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite", namespace.NS)
 assert(loadfile(dataPath))("MSUF_Suite_QualityOfLife", namespace)
 assert(loadfile(viewPath))("MSUF_Suite_QualityOfLife", namespace)
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/LootRollList.lua"))("MSUF_Suite_QualityOfLife", namespace)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Loot/LootRollList.lua"))("MSUF_Suite_QualityOfLife", namespace)
 local View = assert(namespace.LootRollView)
 local List = assert(namespace.LootRollList)
 

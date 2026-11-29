@@ -3715,7 +3715,7 @@ end
 -- picked out of a table at runtime, so such a label stays English in every
 -- language. The talent and spell condition rows are translated everywhere.
 do
-    local handle = assert(io.open(root .. "/MSUF_Suite_Options/Pages/CooldownManagerPopoverFields.lua", "rb"))
+    local handle = assert(io.open(root .. "/MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua", "rb"))
     local text = handle:read("*a")
     handle:close()
     assert(not text:find("label%s*=%s*%(") and not text:find("Label%s*=%s*%("),
@@ -3750,7 +3750,7 @@ end
 -- Each page file keeps real headroom below Lua 5.1's 200 locals per chunk.
 for _, file in ipairs({ "CooldownManagerData", "CooldownManagerBars", "CooldownManagerWidgets", "CooldownManagerPicker", "CooldownManagerPopover",
     "CooldownManagerPreviewIcons", "CooldownManagerScreen", "CooldownManagerPreview", "CooldownManager" }) do
-    local handle = assert(io.open(root .. "/MSUF_Suite_Options/Pages/" .. file .. ".lua", "rb"))
+    local handle = assert(io.open(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", file) .. ".lua", "rb"))
     local names = 0
     for line in handle:read("*a"):gmatch("[^\r\n]+") do
         local list = line:match("^local function ([%w_]+)") or line:match("^local ([%w_, ]+)=") or line:match("^local ([%w_]+)%s*$")

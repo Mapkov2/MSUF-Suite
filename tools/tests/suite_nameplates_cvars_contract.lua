@@ -212,9 +212,9 @@ do
     local values = Config({ friendlyNPCs = 4, friendlyNamesOnly = 2, friendlyTextEnabled = true })
     local preview = { M = {}, Tr = NS.Text, Get = function(_, key) return values[key] end,
         S = { Config = function() return values end }, Suite = NS }
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesEditorLayers.lua"))("Options", preview)
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesPreviewDecor.lua"))("Options", preview)
-    assert(loadfile(arg[3] or root .. "/MSUF_Suite_Options/Pages/NameplatesPreview.lua"))("Options", preview)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesEditorLayers.lua"))("Options", preview)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewDecor.lua"))("Options", preview)
+    assert(loadfile(arg[3] or root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreview.lua"))("Options", preview)
     local render = Upvalue(Upvalue(preview.BuildNameplatesPreview, "Sample"), "Render")
     local metrics, visibility = Upvalue(render, "Metrics"), Upvalue(render, "RenderVisibility")
     local raid, details = Upvalue(render, "RenderRaid"), Upvalue(render, "RenderCastAndAuras")
@@ -494,7 +494,7 @@ assert(loadfile(root .. "/MSUF_Suite_Options/Menu/MediaValues.lua"))("MSUF_Suite
 assert(loadfile(root .. "/MSUF_Suite_Options/Menu/Controls.lua"))("MSUF_Suite_Options", P)
 -- The page hands each accordion's rule list to P.RuleSection.
 P.RuleSection = function(_, _, _, _, sectionId, _, shown) built[sectionId] = shown; return {} end
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesWorkspace.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesWorkspace.lua"))("MSUF_Suite_Options", P)
 -- The page registers a cold exact-target preparer through the host adapter.
 P.Suite.HostBridge.RegisterSearchTargetResolver = function(_, name, resolver)
     assert(name == "MSUF_Suite.NameplatesTabs" and type(resolver) == "function")
@@ -506,17 +506,17 @@ assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateExtensions.lua"))("MS
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateAuraDisplay.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateAuras.lua"))("MSUF_Suite", NS)
 P.Suite.NameplateAuraDisplay = NS.NameplateAuraDisplay
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua"))("Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua"))("Options", P)
 P.NameplatesAdvancedAuras.Build = function() end
 P.Suite.NameplateExtensions = NS.NameplateExtensions
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesExtensions.lua"))("Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesExtensions.lua"))("Options", P)
 P.NameplateFonts = { TargetForSetting = function() return "opt_fonts" end }
 P.NameplateBarTextures = { Target = function(key) return key == "hideHealthBarBorders" or key == "selectionBorder" end,
     LegacyRule = function() return false end,
     BarDetailKeys = function() return {} end }
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesStatus.lua"))("Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesSectionsLayout.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesStatus.lua"))("Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesSectionsLayout.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/Nameplates.lua"))("MSUF_Suite_Options", P)
 page.build({})
 local function Keys(sectionId)
     local keys = {}

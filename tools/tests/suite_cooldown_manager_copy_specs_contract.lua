@@ -1,6 +1,6 @@
 -- Cooldown manager "Copy to all specializations" (one entry, or a bar's whole
 -- list) through the real catalog, list codec and list editing
--- (MSUF_Suite_Options/Pages/CooldownManagerLists.lua). A specialization whose
+-- (MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerLists.lua). A specialization whose
 -- target bar is full keeps the entry where it already is: one home per entry
 -- is kept by moving it, never by dropping it.
 local root = assert(arg[1], "repository root required")
@@ -45,8 +45,8 @@ P.SetMany = function(id, values)
     for key, value in pairs(values) do P.Set(id, key, value) end
     return true
 end
-Load("MSUF_Suite_Options/Pages/CooldownManagerData.lua", P)
-Load("MSUF_Suite_Options/Pages/CooldownManagerLists.lua", P)
+Load("MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerData.lua", P)
+Load("MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerLists.lua", P)
 local Page, key = P.CDMPage, "s1953"
 assert(CDM.ValidEntryKey(key))
 

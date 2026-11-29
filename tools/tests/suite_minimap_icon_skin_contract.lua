@@ -72,7 +72,7 @@ local function CreatePreview(W)
     F.CreateMaskTexture = F.CreateTexture
     function R:AddMaskTexture(mask) self.mask = mask end
     local P = { Suite = W.Suite, S = W.S, catalog = W.Suite.SuiteCatalog, RGB = W.S.RGB }
-    local chunk = assert(loadfile(root .. "/MSUF_Suite_Options/Pages/MinimapPreviewArt.lua"))
+    local chunk = assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Minimap/MinimapPreviewArt.lua"))
     setfenv(chunk, W.G)("MSUF_Suite_Options", P)
     return P.CreateMinimapPreviewArt(frame)
 end

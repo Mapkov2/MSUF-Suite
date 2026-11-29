@@ -41,7 +41,7 @@ P.WithHistory=function(_,_,fn) return fn() end
 assert(loadfile(root..'/MSUF_Suite_Options/Menu/MediaValues.lua'))('MSUF_Suite_Options',P)
 assert(loadfile(root..'/MSUF_Suite_Options/Menu/Controls.lua'))('MSUF_Suite_Options',P)
 assert(loadfile(root..'/MSUF_Suite_Options/Menu/Colors.lua'))('MSUF_Suite_Options',P)
-assert(loadfile(root..'/MSUF_Suite_Options/Pages/AppearanceKit.lua'))('MSUF_Suite_Options',P)
+assert(loadfile(root..'/MSUF_Suite_Options/Pages/Appearance/AppearanceKit.lua'))('MSUF_Suite_Options',P)
 local host=root:gsub('/MSUF%-Suite$','/MidnightSimpleUnitFrames')
 assert(loadfile(host..'/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Widgets_ContextColors.lua'))(
     'MidnightSimpleUnitFrames',{MSUF2=M})

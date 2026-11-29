@@ -111,7 +111,7 @@ local function Run(isForever)
     end
     P.Set = function(id, key, value) return P.SetMany(id, { [key] = value }) end
     Load("MSUF_Suite_Options/Menu/PreviewInteraction.lua", P)
-    Load("MSUF_Suite_Options/Pages/CharacterPreviewHandles.lua", P)
+    Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPreviewHandles.lua", P)
 
     local parent = Frame("Frame")
     local frame = Frame("Frame", nil, parent)

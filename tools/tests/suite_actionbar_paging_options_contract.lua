@@ -33,7 +33,7 @@ end
 local function Option(widget, page)
     for _, choice in ipairs(widget.values()) do if choice.value == page then return choice end end
 end
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/ActionBarsPaging.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/ActionBars/ActionBarsPaging.lua"))("MSUF_Suite_Options", P)
 P.ActionBarPagingPage.Build({}, {}, function() return selected end)
 local trigger, target = widgets["paging.trigger"], widgets["paging.destination"]
 assert(trigger.get() == "[mod:shift]" and target.get() == 0 and target.enabled, "the empty bar should offer a guided setup")

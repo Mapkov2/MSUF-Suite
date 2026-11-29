@@ -1314,8 +1314,8 @@ do
         P.RGB = function() return 1, 1, 1 end
         P.S = { Config = function() return config end }
         P.NameplatesEditorLayers = { AuraGroup = function(_, side) return side .. "Npc" end }
-        load(out .. "/MSUF_Suite_Options/Pages/NameplatesSectionsLayout.lua", "MSUF_Suite_Options", P)
-        load(out .. "/MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua", "MSUF_Suite_Options", P)
+        load(out .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesSectionsLayout.lua", "MSUF_Suite_Options", P)
+        load(out .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua", "MSUF_Suite_Options", P)
         return P, config
     end
 

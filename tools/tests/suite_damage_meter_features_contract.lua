@@ -279,7 +279,7 @@ D.HideTypeMenu()
 do
     local options = { S = S, Tr = function(value) return value end, T = {} }
     assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewInteraction.lua"))("Options", options)
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DamageMeterPreviewLayers.lua"))("Options", options)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DamageMeter/DamageMeterPreviewLayers.lua"))("Options", options)
     local targets = { buttons = {}, rows = {} }
     for key in pairs(win.buttons) do targets.buttons[key] = CreateFrame("Frame") end
     for i in ipairs(win.rows) do targets.rows[i] = {} end

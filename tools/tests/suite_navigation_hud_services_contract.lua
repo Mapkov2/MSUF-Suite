@@ -39,7 +39,7 @@ C_AddOns = { GetAddOnMetadata = function(name, key)
     return flavor
 end }
 
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationHUDServices.lua"))("MSUF_Suite_QualityOfLife", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationHUDServices.lua"))("MSUF_Suite_QualityOfLife", private)
 local read = private.NavigationHUDServices.Read
 local function Add(output, x, y, label, atlas, kind)
     output[#output + 1] = { x = x, y = y, label = label, atlas = atlas, kind = kind }

@@ -86,7 +86,7 @@ for _, file in ipairs({ "Surfaces", "Runtime", "Timers" }) do
 end
 local quality = {}
 for _, file in ipairs({ "Bootstrap", "SharedItems", "TrustedPartyInvites", "AutoResponses", "SoundProfiles" }) do
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("MSUF_Suite_QualityOfLife", quality)
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", quality)
 end
 local S = Suite.Suite
 -- The CVar and instance helpers belong to other tests; no volume changes here.

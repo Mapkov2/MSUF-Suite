@@ -95,7 +95,7 @@ local function Receipts(forever)
     GetSendMailCOD = function() return 0 end
     local mailbox = MailFrame
     MailFrame = nil
-    env:Load("MSUF_Suite_QualityOfLife/MailReceipts.lua")
+    env:Load("MSUF_Suite_QualityOfLife/Mail/MailReceipts.lua")
     local module = env:Start("mailReceipts", {})
     assert(not module.mailOpen and not module.button, "activation works before the mailbox exists")
 

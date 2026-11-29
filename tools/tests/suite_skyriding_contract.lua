@@ -109,7 +109,7 @@ MSUFSuite = suite
 local private = {}
 for _, file in ipairs({ "Bootstrap", "Skyriding" }) do
     local path = file == "Skyriding" and arg[2] or nil
-    assert(loadfile(path or root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("MSUF_Suite_QualityOfLife", private)
+    assert(loadfile(path or dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", private)
 end
 local module = S.instances.skyriding
 module.active = true
@@ -355,7 +355,7 @@ assert(not source:find(":CreateTexture%(") and not source:find(":CreateFontStrin
     "the Skyriding HUD creates regions without S.CreateTexture/S.CreateFontString")
 -- Retail and WoW Forever always have the APIs the Skyriding HUD calls.
 for _, name in ipairs({ "Skyriding" }) do
-    local file = assert(io.open(root .. "/MSUF_Suite_QualityOfLife/" .. name .. ".lua", "rb"))
+    local file = assert(io.open(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", name) .. ".lua", "rb"))
     local source = file:read("*a")
     file:close()
     local guarded = source:match("type%(([^)]*)%)%s*[~=]=%s*\"function\"") or source:match("(C_%w+) and C_%w+%.")

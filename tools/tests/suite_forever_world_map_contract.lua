@@ -210,7 +210,7 @@ function WorldMapFrame:Hide()
     self.shown = false
     mapHooks.OnHide(self)
 end
-local function Load(name) assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. name))("MSUF_Suite_QualityOfLife", private) end
+local function Load(name) assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", name)))("MSUF_Suite_QualityOfLife", private) end
 Load("ForeverMapData.lua")
 Load("ForeverMapPins.lua")
 Load("ForeverMapLabels.lua")
@@ -748,7 +748,7 @@ do
     Check(layer.text == "Observed layer ID: unknown", "shard transfer cancels a pending sample from the old world")
 
     Strict.Install()
-    local stop = Strict.Watch(root .. "/MSUF_Suite_QualityOfLife/ForeverMapLayer.lua", { strict = true })
+    local stop = Strict.Watch(root .. "/MSUF_Suite_QualityOfLife/Forever/ForeverMapLayer.lua", { strict = true })
     guids.target = Strict.New("string")
     Fire("PLAYER_TARGET_CHANGED")
     local previousReads = guidCalls
@@ -781,7 +781,7 @@ do
         "turning off the setting removes the display and its subscriptions")
     coordLevel = Strict.New("number")
     local fresh = { map = WorldMapFrame, config = { layerID = true }, context = module.context }
-    stop = Strict.Watch(root .. "/MSUF_Suite_QualityOfLife/ForeverMapLayer.lua", { strict = true })
+    stop = Strict.Watch(root .. "/MSUF_Suite_QualityOfLife/Forever/ForeverMapLayer.lua", { strict = true })
     private.ForeverMapLayer.Sync(fresh)
     violations = stop()
     Check(#violations == 0 and not fresh.layerLabel and not events.SHARD_TRANSFER,
@@ -811,7 +811,7 @@ for _, record in ipairs(private.ForeverMapData.pins) do
 end
 Check(kinds[1] >= 60 and kinds[2] >= 10 and kinds[3] >= 4 and kinds[4] >= 2 and kinds[6] >= 20 and kinds[7] >= 20,
     "compiled data covers flights, ships, zeppelins, skycutters, roads and dungeon approaches")
-local file = assert(io.open(root .. "/MSUF_Suite_QualityOfLife/ForeverMapPins.xml", "rb"))
+local file = assert(io.open(root .. "/MSUF_Suite_QualityOfLife/Forever/ForeverMapPins.xml", "rb"))
 local xml = file:read("*a"); file:close()
 Check(xml:find('enableMouseMotion="true"', 1, true) and xml:find('enableMouseClicks="true"', 1, true)
     and not xml:find("<OnLoad", 1, true), "the Suite owns script installation and creation lifecycle")

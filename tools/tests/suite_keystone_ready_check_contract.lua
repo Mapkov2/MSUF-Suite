@@ -19,7 +19,7 @@ Check(spec.rules.countdownSeconds.default == 10 and spec.rules.shortCountdownSec
     "normal and short countdown defaults")
 Check(spec.rules.countdownSeconds.min == 1 and spec.rules.countdownSeconds.max == 60, "bounded countdown")
 local page = { Tr = function(value) return value end, Suite = { Client = { isForever = false } } }
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/QualityOfLifeHelp.lua"))("options", page)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeHelp.lua"))("options", page)
 local help = page.QoLHelpText("keystone_preparation")
 Check(help and help:find("right%-click") and help:find("Blizzard's Start button", 1, true), "help describes both clicks and manual start")
 

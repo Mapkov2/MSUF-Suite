@@ -28,7 +28,7 @@ local P = {
     end,
     Combat = function() return combat end,
 }
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesAuraDraft.lua"))("Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesAuraDraft.lua"))("Options", P)
 D = P.NameplatesAuraDraft
 assert(D.ShowsFlameShockSetup() and D.TrackFlameShock())
 assert(changed.auraColorsEnabled and changed.auraColorsNoneEnabled)

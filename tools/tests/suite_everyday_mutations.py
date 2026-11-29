@@ -22,7 +22,9 @@ mutations = [
 ]
 files = [test, "tools/tests/comfort_fixture.lua", "MSUF_Suite_Modules/SuiteNotices.lua",
          "MSUF_Suite_QualityOfLife/SharedItems.lua"]
-files += ["MSUF_Suite_QualityOfLife/" + name for name in {entry[0] for entry in mutations}]
+# Quality of Life groups its files in domain folders; copy each from where it lives.
+files += [next((root / "MSUF_Suite_QualityOfLife").rglob(name)).relative_to(root).as_posix()
+          for name in sorted({entry[0] for entry in mutations})]
 with tempfile.TemporaryDirectory(prefix="suite-everyday-mutations-") as directory:
     tree = Path(directory)
     for name in files:
@@ -34,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix="suite-everyday-mutations-") as director
     baseline = run()
     assert baseline.returncode == 0, baseline.stdout + baseline.stderr
     for name, old, new, reason in mutations:
-        path = tree / "MSUF_Suite_QualityOfLife" / name
+        path = next((tree / "MSUF_Suite_QualityOfLife").rglob(name))
         original = path.read_bytes()
         text = original.decode("utf-8")
         assert old in text, reason + ": mutation anchor changed"

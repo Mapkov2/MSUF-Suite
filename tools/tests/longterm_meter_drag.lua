@@ -30,7 +30,7 @@ P.HM.SkipHistoryCheckpoint = function() end
 P.MeterPreviewProperties = { Build = function() end, Refresh = function() end }
 P.PreviewInteraction = { Outline = function() end, Handles = function(host, opts) return Suite.PreviewKit.Handles(host, opts) end }
 GetCursorPosition = function() return cursorX, cursorY end
-assert(loadfile(root .. '/MSUF_Suite_Options/Pages/DamageMeterPreviewEditor.lua'))('MSUF_Suite_Options', P)
+assert(loadfile(root .. '/MSUF_Suite_Options/Pages/DamageMeter/DamageMeterPreviewEditor.lua'))('MSUF_Suite_Options', P)
 local E = P.MeterPreviewEditor
 -- Selection only paints unrelated chrome. Build, Handle, Refresh and the kit's drag stay real,
 -- with the actual Bridge/Registry owner guard.

@@ -61,7 +61,7 @@ slots[0][1] = { guid = "old", info = { itemID = 10, hasLoot = true, isLocked = f
 -- GUID and item-data helpers.
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SharedItems.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/LootContainers.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Loot/LootContainers.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
 module.context, module.active = context, true
 S.instances.lootContainers = module

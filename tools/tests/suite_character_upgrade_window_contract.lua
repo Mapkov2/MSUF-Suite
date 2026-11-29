@@ -57,9 +57,9 @@ local context = { events = {} }
 function context:Event(name, callback) self.events[name] = callback end
 function context:RemoveEvent(name) self.events[name] = nil end
 
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/CharacterPanel.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Character/CharacterPanel.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/CharacterUpgradeWindow.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Character/CharacterUpgradeWindow.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
 -- Ownership shows through the window closing; no caller asked for a query (HoldsCharacter was dead).
 assert(S.HoldsCharacter == nil and S.OpenCharacterFor and S.CloseCharacterFor)

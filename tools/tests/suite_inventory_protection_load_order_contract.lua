@@ -4,9 +4,10 @@ local E = F.New(root)
 E.S.InventoryData = nil
 local loaded = {}
 for line in io.lines(root .. "/MSUF_Suite_QualityOfLife/MSUF_Suite_QualityOfLife_Mainline.toc") do
-    line = line:gsub("\r$", "")
-    if line == "InventoryProtection.lua" or line == "InventoryData.lua" then
-        loaded[#loaded + 1] = line
+    line = line:gsub("\r$", ""):gsub("\\", "/")
+    local name = line:match("([^/]+)$")
+    if name == "InventoryProtection.lua" or name == "InventoryData.lua" then
+        loaded[#loaded + 1] = name
         E:Load("MSUF_Suite_QualityOfLife/" .. line)
     end
 end

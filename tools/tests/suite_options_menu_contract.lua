@@ -1087,7 +1087,7 @@ do
     -- disabledCategories was read but never written; per-category switches cover it.
     assert(S.catalog.bags.rules.disabledCategories == nil, "the dead disabledCategories setting returned")
     -- The look help names every preset of the look choice.
-    local page = assert(io.open(root .. "/MSUF_Suite_Options/Pages/Bags.lua", "rb")):read("*a")
+    local page = assert(io.open(root .. "/MSUF_Suite_Options/Pages/Bags/Bags.lua", "rb")):read("*a")
     local lookHelp = page:match('"suite_bags_look".-help = "(.-)"')
     for _, name in ipairs(S.catalog.bags.rules.look.choices) do
         assert(name == "Custom" or (lookHelp and lookHelp:find(name, 1, true)),
@@ -3482,7 +3482,7 @@ do
     S.Config("bags").enabled, OpenAllBags = bagsEnabled, openAll
     RefreshBags()
     current = previous
-    local handle = assert(io.open(root .. "/MSUF_Suite_Options/Pages/ActionBars.lua", "rb"))
+    local handle = assert(io.open(root .. "/MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua", "rb"))
     local source = handle:read("*a")
     handle:close()
     assert(not source:find("ShowUIPanel", 1, true) and not source:find("SetParent", 1, true),
@@ -6105,7 +6105,7 @@ do
     assert(edit.maxBytes == 0, "the shared dialog edit box kept the Suite's byte limit")
     asked.data.callback("Raid setup")
     assert(saved == "Raid setup", "Save setup as did not save the setup under the name")
-    local appearance = assert(io.open(root .. "/MSUF_Suite_Options/Pages/Appearance.lua", "rb"))
+    local appearance = assert(io.open(root .. "/MSUF_Suite_Options/Pages/Appearance/Appearance.lua", "rb"))
     local source = appearance:read("*a")
     appearance:close()
     assert(source:find("P.SaveSetupAs", 1, true), "the Skinning page lost the Save setup as button")
@@ -6178,7 +6178,7 @@ do
     rc.asked = nil
     assert(not optionsNS.RestoreChatColors() and not rc.asked, "Restore chat colors asked in combat")
     -- Both actions are built in Basics and on the Skin addon's notice.
-    local appearance = assert(io.open(root .. "/MSUF_Suite_Options/Pages/Appearance.lua", "rb"))
+    local appearance = assert(io.open(root .. "/MSUF_Suite_Options/Pages/Appearance/Appearance.lua", "rb"))
     rc.source = appearance:read("*a"):gsub("\r\n", "\n")
     appearance:close()
     rc.buttons = select(2, rc.source:gsub("\n%s+[%w%s=]-SkinUtilityButtons%(ctx, ", ""))

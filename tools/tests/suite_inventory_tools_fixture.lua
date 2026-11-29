@@ -2,7 +2,7 @@ local F = {}
 function F.DisabledProtection(root, NS, S)
     local install = S.Install
     S.Install = function(id, module) assert(id == "inventoryProtection"); module.active = false end
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/InventoryProtection.lua"))("Test", { NS = NS, Suite = S })
+    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Inventory/InventoryProtection.lua"))("Test", { NS = NS, Suite = S })
     S.Install = install
 end
 function F.New(root, forever)
@@ -175,7 +175,7 @@ function F.New(root, forever)
     E:Load("MSUF_Suite_Modules/ToolListWindow.lua")
     E:Load("MSUF_Suite_QualityOfLife/SharedItems.lua")
     for _, name in ipairs({ "InventoryData", "InventoryToolsUI", "InventoryProtection", "InventoryArchive", "RestockPlanner",
-        "CraftShopping", "InventoryTransfers", "MailTemplates" }) do E:Load("MSUF_Suite_QualityOfLife/" .. name .. ".lua") end
+        "CraftShopping", "InventoryTransfers", "MailTemplates" }) do E:Load(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", name .. ".lua"):sub(#root + 2)) end
     return E
 end
 return F

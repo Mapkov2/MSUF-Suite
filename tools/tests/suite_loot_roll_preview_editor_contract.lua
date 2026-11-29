@@ -165,13 +165,13 @@ local Suite = {
 }
 assert(loadfile(root .. "/MSUF_Suite/Core/PreviewKit.lua"))("MSUF_Suite", Suite)
 local qol = { NS = { AnchorPoints = { "CENTER" }, AnchorLabels = {} }, Suite = Suite, LootRollData = {} }
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/LootRollList.lua"))("MSUF_Suite_QualityOfLife", qol)
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/LootRollView.lua"))("MSUF_Suite_QualityOfLife", qol)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Loot/LootRollList.lua"))("MSUF_Suite_QualityOfLife", qol)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Loot/LootRollView.lua"))("MSUF_Suite_QualityOfLife", qol)
 local loadedRuntime = false
 C_AddOns = { LoadAddOn = function(name)
     assert(name == "MSUF_Suite_QualityOfLife" and not loadedRuntime)
     loadedRuntime = true
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/LootRolls.lua"))("MSUF_Suite_QualityOfLife", qol)
+    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Loot/LootRolls.lua"))("MSUF_Suite_QualityOfLife", qol)
 end }
 
 local combat, opened, tooltips, writes, profile = false, nil, {}, 0, 1

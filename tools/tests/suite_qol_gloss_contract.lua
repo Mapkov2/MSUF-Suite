@@ -99,13 +99,13 @@ local function World(test, file, id)
                 return install(module, value)
             end
             if before and (not onlyBefore or onlyBefore == file) then
-                path = before .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"
+                path = dofile(before .. "/tools/tests/addon_file.lua")(before, "MSUF_Suite_QualityOfLife", file) .. ".lua"
             end
             return Chunk(path)(addon, part)
         end
     end
     env.loadfile = function(path)
-        if path:match("/MSUF_Suite_QualityOfLife/" .. file .. "%.lua$") then return LoadRuntime(path) end
+        if path:match("/MSUF_Suite_QualityOfLife/") and path:match("/" .. file .. "%.lua$") then return LoadRuntime(path) end
         return Chunk(path)
     end
     env.dofile = function(path) return env.loadfile(path)() end

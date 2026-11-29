@@ -86,7 +86,7 @@ local function File(path, addon, ns)
         axisProfile = { "ChatPreview.lua", 'if Valid() then return handler(...) end', 'if true then return handler(...) end' },
     }
     local patch = patches[mutation]
-    if mutation == "original" and path == "MSUF_Suite_Options/Pages/Chat.lua" or patch and path:sub(-#patch[1]) == patch[1] then
+    if mutation == "original" and path == "MSUF_Suite_Options/Pages/Chat/Chat.lua" or patch and path:sub(-#patch[1]) == patch[1] then
         local sourcePath = mutation == "original" and assert(arg[5]) .. "/" .. path or root .. "/" .. path
         local sourceFile = assert(io.open(sourcePath, "rb"))
         local source = sourceFile:read("*a") sourceFile:close()

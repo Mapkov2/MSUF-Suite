@@ -214,7 +214,7 @@ assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Bootstrap.lua"))("MSUF_Suite_
 local function Start(id, file, config)
     S.catalog[id] = { rules = {} }
     S.states[id] = { active = true }
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file))("MSUF_Suite_QualityOfLife", qol)
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file)))("MSUF_Suite_QualityOfLife", qol)
     local module = assert(S.instances[id], id .. " did not install")
     module.config, module.active = config, true
     module.context = S.NewContext(id)
@@ -596,8 +596,8 @@ end
 -- Context:Event's options are named ({ inCombat = true }); the positional
 -- true is legacy. These hot-path files pass the named option.
 for _, file in ipairs({ "MSUF_Suite_DamageMeter/Controller.lua", "MSUF_Suite_ActionBars/Events.lua",
-    "MSUF_Suite_CooldownManager/Events.lua", "MSUF_Suite_QualityOfLife/GroupBloodlust.lua",
-    "MSUF_Suite_QualityOfLife/GroupDeathAlert.lua", "MSUF_Suite_QualityOfLife/ActionTracker.lua",
+    "MSUF_Suite_CooldownManager/Events.lua", "MSUF_Suite_QualityOfLife/Group/GroupBloodlust.lua",
+    "MSUF_Suite_QualityOfLife/Group/GroupDeathAlert.lua", "MSUF_Suite_QualityOfLife/ActionTracker.lua",
     "MSUF_Suite_HUD/Raid.lua" }) do
     local handle = assert(io.open(root .. "/" .. file, "rb"))
     local source = handle:read("*a")

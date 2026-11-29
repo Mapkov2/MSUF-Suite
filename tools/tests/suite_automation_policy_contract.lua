@@ -197,21 +197,21 @@ local CONFIRMED = {
     ["MSUF_Suite_Chat/Messenger.lua SendChatMessage"] =
         "sending a composed reply from the Suite edit box; received events never send a message",
     ["MSUF_Suite_QualityOfLife/TrainerLearnAll.lua BuyTrainerService"] = "learns after the cost confirmation",
-    ["MSUF_Suite_QualityOfLife/LootVendorRules.lua UseContainerItem"] = "sells after the sale confirmation",
+    ["MSUF_Suite_QualityOfLife/Loot/LootVendorRules.lua UseContainerItem"] = "sells after the sale confirmation",
     ["MSUF_Suite/Core/Macros/Native.lua CreateMacro"] =
         "the explicit Create button; managed refresh requires an existing fingerprint and only replaces that macro",
-    ["MSUF_Suite_QualityOfLife/FlightTimer.lua TaxiRequestEarlyLanding"] = "the explicit Land button",
+    ["MSUF_Suite_QualityOfLife/Navigation/FlightTimer.lua TaxiRequestEarlyLanding"] = "the explicit Land button",
     ["MSUF_Suite_Minimap/Specialization.lua SetLootSpecialization"] = "the explicit menu choice",
-    ["MSUF_Suite_QualityOfLife/MerchantList.lua BuyMerchantItem"] =
+    ["MSUF_Suite_QualityOfLife/Merchant/MerchantList.lua BuyMerchantItem"] =
         "the player's click on a Suite merchant row; currency, item and high-price purchases ask first, like Blizzard's rows",
     ["MSUF_Suite_QualityOfLife/RestockPurchase.lua BuyMerchantItem"] =
         "the explicit order confirmation authorizes the quoted quantity; each batch rechecks the offer and observed payment",
     ["MSUF_Suite_Bags/BankActions.lua UseContainerItem"] = "the player's right click on a Suite bank slot withdraws it",
-    ["MSUF_Suite_QualityOfLife/InventoryTransfers.lua UseContainerItem"] =
+    ["MSUF_Suite_QualityOfLife/Inventory/InventoryTransfers.lua UseContainerItem"] =
         "the explicit Move stack click or confirmation of matching stacks; events only observe results, suite_inventory_tools_contract",
     ["MSUF_Suite_ActionBars/Flyouts.lua CreateMacro"] =
         "the player's placement or pickup of a flyout; gameplay events never create macros, suite_actionbar_flyouts_contract",
-    ["MSUF_Suite_QualityOfLife/LootWindow.lua LootSlot"] =
+    ["MSUF_Suite_QualityOfLife/Loot/LootWindow.lua LootSlot"] =
         "the player's click on a row of the minimal loot window; loot events only read slots, suite_loot_window_contract",
 }
 -- Addons whose files all belong to one catalog module.

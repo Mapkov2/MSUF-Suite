@@ -114,7 +114,7 @@ C_Map = { GetBestMapForUnit = function() return 84 end, GetPlayerMapPosition = f
 UiMapPoint = { CreateFromCoordinates = function(map, x, y) return { map = map, x = x, y = y } end }
 C_SuperTrack = { SetSuperTrackedUserWaypoint = function(value) tracked = value end }
 EventRegistry = { TriggerEvent = function(_, event) assert(event == "MSUF_Suite.SavedWaypointsChanged") end }
-E:Load("MSUF_Suite_QualityOfLife/WaypointLists.lua")
+E:Load("MSUF_Suite_QualityOfLife/Navigation/WaypointLists.lua")
 local waypoints = E:Start("waypointLists", { superTrack = true })
 waypoints:Open(); window.spec.actions[1].run(waypoints, nil, window)
 assert(window.edit.onSave(waypoints, "Bank"))

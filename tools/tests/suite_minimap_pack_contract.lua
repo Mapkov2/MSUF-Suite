@@ -286,7 +286,7 @@ do
     function P.SetTranslatedText(target, text) target.text = text end
     function P.SetButtonText(target, text) target.text = text end
     function P.FinishBody(_, _, bottom) finished = bottom end
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/MinimapButtonList.lua"))("MSUF_Suite_Options", P)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Minimap/MinimapButtonList.lua"))("MSUF_Suite_Options", P)
 
     local bottom = P.MinimapKeptButtons({}, "builder")({}, -18, 600)
     Refresh()

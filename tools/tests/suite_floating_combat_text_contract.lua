@@ -165,9 +165,9 @@ end
 local P = {}
 assert(loadfile(root .. "/MSUF_Suite_Modules/Runtime.lua"))("MSUF_Suite_Modules", P)
 assert(loadfile(root .. "/MSUF_Suite_Modules/Timers.lua"))("MSUF_Suite_Modules", P)
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/FloatingTextDisplay.lua"))("MSUF_Suite_QualityOfLife", P)
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/FloatingTextGains.lua"))("MSUF_Suite_QualityOfLife", P)
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/FloatingCombatText.lua"))("MSUF_Suite_QualityOfLife", P)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/CombatText/FloatingTextDisplay.lua"))("MSUF_Suite_QualityOfLife", P)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/CombatText/FloatingTextGains.lua"))("MSUF_Suite_QualityOfLife", P)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/CombatText/FloatingCombatText.lua"))("MSUF_Suite_QualityOfLife", P)
 local M = assert(S.instances[id])
 assert(frames == 0 and fontWrites == 0 and cvar == "1", "Inactive module performed work")
 M.config = {}
@@ -272,8 +272,8 @@ for _ = 1, 32 do Hit("nameplate1") end
 -- previously 231 (shifted row search, Stop plus Play, Lua secret wrapper).
 local WARM_HIT_INSTRUCTIONS = 184
 local owned = {
-    ["@" .. root .. "/MSUF_Suite_QualityOfLife/FloatingCombatText.lua"] = true,
-    ["@" .. root .. "/MSUF_Suite_QualityOfLife/FloatingTextDisplay.lua"] = true,
+    ["@" .. root .. "/MSUF_Suite_QualityOfLife/CombatText/FloatingCombatText.lua"] = true,
+    ["@" .. root .. "/MSUF_Suite_QualityOfLife/CombatText/FloatingTextDisplay.lua"] = true,
 }
 local instructions = 0
 debug.sethook(function()

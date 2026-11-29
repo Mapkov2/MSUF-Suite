@@ -66,7 +66,7 @@ local ns = { IsCombatLocked = function() return combat end,
     IsSecret = function(value) return value == "secret" end }
 ns.InCombat = assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().InCombat(root,
     function() return combat end)
-assert(loadfile(arg[2] or root .. "/MSUF_Suite_QualityOfLife/GroupDeathAlert.lua"))(
+assert(loadfile(arg[2] or root .. "/MSUF_Suite_QualityOfLife/Group/GroupDeathAlert.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 assert(module)
 module.active, module.context, module.config = true, context,

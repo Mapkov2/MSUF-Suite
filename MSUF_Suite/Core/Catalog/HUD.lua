@@ -298,7 +298,7 @@ B.Section("announcements", "type", "Announcement text", {
     B.Number("titleSize", "Headline size", 31, 20, 42),
     B.Number("subtitleSize", "Subtitle size", 16, 10, 24),
     -- Moves from each row's usual place: right and up are positive. The menu
-    -- preview drags the rows (MSUF_Suite_Options/Pages/HUDPreview.lua).
+    -- preview drags the rows (MSUF_Suite_Options/Pages/HUD/HUDPreview.lua).
     B.Number("titleOffsetX", "Headline horizontal offset", 0, -250, 250, 1),
     B.Number("titleOffsetY", "Headline vertical offset", 0, -60, 60, 1),
     B.Number("subtitleOffsetX", "Subtitle horizontal offset", 0, -250, 250, 1),

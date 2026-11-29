@@ -26,7 +26,7 @@ local P = {
     Get = function() return look end,
     Gates = { nameplates = function() legacyGates = legacyGates + 1 return true end },
 }
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesExtensions.lua"))("Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesExtensions.lua"))("Options", P)
 local sections, help = {}, {}
 P.NameplatesExtensions.Append(sections, help)
 local placed = {}

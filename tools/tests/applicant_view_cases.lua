@@ -67,8 +67,8 @@ S.Text=function(v) return v end
 S.CreateFrame=New;S.CreateFontString=New;S.CreateTexture=New
 S.Confirm=function(key,data) confirmations[#confirmations+1]=data end
 S.Install=function(_,module) P.module=module end
-assert(loadfile(root.."/MSUF_Suite_QualityOfLife/GroupFinderApplicantView.lua"))("MSUF_Suite_QualityOfLife",P)
-local sorter=assert(io.open(root.."/MSUF_Suite_QualityOfLife/GroupFinderApplicantSort.lua","rb"))
+assert(loadfile(root.."/MSUF_Suite_QualityOfLife/Group/GroupFinderApplicantView.lua"))("MSUF_Suite_QualityOfLife",P)
+local sorter=assert(io.open(root.."/MSUF_Suite_QualityOfLife/Group/GroupFinderApplicantSort.lua","rb"))
 local sorterText=sorter:read("*a");sorter:close()
 if mutant=="without_view_events" then
     for _,event in ipairs({"LFG_LIST_APPLICANT_UPDATED","LFG_LIST_ACTIVE_ENTRY_UPDATE","GROUP_ROSTER_UPDATE"}) do

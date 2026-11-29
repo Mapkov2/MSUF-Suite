@@ -38,7 +38,7 @@ local P = setmetatable({
     Get = function(_, key) return values[key] end,
     RegisterPage = function(page) registered = page end,
 }, { __index = function() return Any end })
-assert(originalLoad(root .. "/MSUF_Suite_Options/Pages/DamageMeter.lua"))("MSUF_Suite_Options", P)
+assert(originalLoad(root .. "/MSUF_Suite_Options/Pages/DamageMeter/DamageMeter.lua"))("MSUF_Suite_Options", P)
 assert(registered and registered.key == "suite_damageMeter", "the page did not register")
 registered.build(Any)
 local gate = assert(P.Gates[ID], "the page registered no gate")

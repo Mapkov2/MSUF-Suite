@@ -108,7 +108,7 @@ function P.M.CreateMenuPopupPanel(parent)
     return panels[#panels]
 end
 -- The shared menu popup (P.MenuPopupPanel) comes from the data source picker.
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DataTextsSourcePicker.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DataTexts/DataTextsSourcePicker.lua"))("MSUF_Suite_Options", P)
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/ComfortPickers.lua"))("MSUF_Suite_Options", P)
 
 local anchor = Widget("Button")

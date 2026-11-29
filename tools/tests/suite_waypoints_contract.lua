@@ -28,7 +28,7 @@ end }
 C_SuperTrack = { SetSuperTrackedUserWaypoint = function(value) tracked = value end }
 ToggleWorldMap = function() mapOpened = true end
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SlashCommands.lua"))("MSUF_Suite_QualityOfLife", { Suite = suite })
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Waypoints.lua"))("MSUF_Suite_QualityOfLife",
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/Waypoints.lua"))("MSUF_Suite_QualityOfLife",
     { Suite = suite, NS = { InCombat = function() return combat end } })
 local events = {}
 module.context = {
@@ -166,7 +166,7 @@ EventRegistry = { TriggerEvent = function(_, event)
     assert(event == "MSUF_Suite.SavedWaypointsChanged")
     changes = changes + 1
 end }
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/WaypointLists.lua"))("MSUF_Suite_QualityOfLife",
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/WaypointLists.lua"))("MSUF_Suite_QualityOfLife",
     { NS = { InCombat = function() return combat end }, Suite = suite })
 module.active = true
 module:Open()

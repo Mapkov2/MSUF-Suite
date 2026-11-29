@@ -117,7 +117,7 @@ local junkCalls = 0
 IsShiftKeyDown = function() return false end
 C_MerchantFrame = { IsSellAllJunkEnabled = function() return true end, GetNumJunkItems = function() return 1 end,
     SellAllJunkItems = function() junkCalls = junkCalls + 1 end }
-E:Load("MSUF_Suite_QualityOfLife/Merchant.lua")
+E:Load("MSUF_Suite_QualityOfLife/Merchant/Merchant.lua")
 local merchant = E:Start("qol", { autoJunk = true, repair = false })
 E:Emit(merchant, "MERCHANT_SHOW")
 eq(junkCalls, 0, "native bulk sale cannot bypass protection")

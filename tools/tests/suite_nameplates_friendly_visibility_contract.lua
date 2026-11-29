@@ -392,7 +392,7 @@ do
         return { kind = "dropdown", get = function() return S.Config(id)[rule.key] end,
             set = function(value) return S.Set(id, rule.key, value) end }
     end
-    Load(root .. "/MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua", "Options", page)
+    Load(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua", "Options", page)
     local playerPets = page.RuleRow("suite_nameplates", "nameplates", rules.plateFriendlyPets)
     local enemyPets = page.RuleRow("suite_nameplates", "nameplates", rules.plateEnemyPets)
     Check(playerPets.kind == "dropdown" and enemyPets.kind == "dropdown"

@@ -596,7 +596,7 @@ end
 
 ------------------------------------------------------------------ page: the visibility section and dependent controls
 do
-    local file = assert(io.open(root .. "/MSUF_Suite_Options/Pages/CooldownManager.lua", "rb"))
+    local file = assert(io.open(root .. "/MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua", "rb"))
     local text = file:read("*a"):gsub("\r", ""); file:close()
     local list = text:match('{ id = "visibility", title = "Visibility", suffixes = (%b{}) }')
     local order = {}
@@ -612,7 +612,7 @@ do
     local P = { Suite = { CDM = CDM, Public = S.Public }, S = {}, T = {}, Tr = function(t) return t end,
         catalog = { cooldownManager = { rules = rules } }, Gates = {}, SearchPreparers = {},
         Get = function(_, key) return config[key] end }
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/CooldownManagerData.lua"))("MSUF_Suite_Options", P)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerData.lua"))("MSUF_Suite_Options", P)
     local Page, Gate = P.CDMPage, P.Gates.cooldownManager
     Page.selected = "ess"
     local function Allowed(suffix) return Gate({ key = CDM.KEYS.c1[suffix], suffix = suffix }) end

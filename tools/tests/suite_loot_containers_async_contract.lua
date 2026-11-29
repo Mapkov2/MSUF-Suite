@@ -38,7 +38,7 @@ local context = Support.ModuleTimers(root, S, NS)("lootContainers", nil, { event
 function context:Event(event, callback, options) self.events[event], self.options[event] = callback, options end
 function context:RemoveEvent(event) self.events[event], self.options[event] = nil, nil end
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SharedItems.lua"))("MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/LootContainers.lua"))("MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Loot/LootContainers.lua"))("MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
 module.context, S.instances.lootContainers = context, module
 local function Event(event, ...)
     local handler = context.events[event]

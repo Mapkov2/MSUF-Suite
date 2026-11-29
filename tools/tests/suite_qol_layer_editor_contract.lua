@@ -181,7 +181,7 @@ P.PreviewInteraction = {
     end,
 }
 for _, file in ipairs({ "QoLLayerEditor", "BattleResEditor", "LootWindowEditor" }) do
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/" .. file .. ".lua"))("MSUF_Suite_Options", P)
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", file) .. ".lua"))("MSUF_Suite_Options", P)
 end
 
 ------------------------------------------------------------------ loot window editor
@@ -321,15 +321,15 @@ local function Read(path)
     file:close()
     return text
 end
-local page = Read("MSUF_Suite_Options/Pages/QualityOfLifeCatalog.lua")
+local page = Read("MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeCatalog.lua")
 Check(page:find('{ id = "lootWindow", title = "Minimal loot window", switch = "enabled", sections = { "loot_window", "loot_feed" }',
     1, true) and page:find("loot.quickLoot lootWindow lootRolls", 1, true), "the loot window is not on the Loot page")
 Check(page:find("spec and spec.layers", 1, true) and not page:find("P.catalog.battleRes.layers", 1, true),
     "the page must list every layer editor's sections")
-local details = Read("MSUF_Suite_Options/Pages/QualityOfLife.lua")
+local details = Read("MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLife.lua")
 Check(details:find("if P.QoLLayerSection(group.id, section.key) then break end", 1, true),
     "the feature grid must leave layer sections to the editor")
-local preview = Read("MSUF_Suite_Options/Pages/QualityOfLifePreview.lua")
+local preview = Read("MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifePreview.lua")
 Check(preview:find('lootWindow = "DrawLootWindowPreview"', 1, true) and preview:find("ui.stage[ui.editor.view]", 1, true),
     "the preview must draw the loot window and bind any editor to its own view")
 local toc = Read("MSUF_Suite_Options/MSUF_Suite_Options_Mainline.toc")

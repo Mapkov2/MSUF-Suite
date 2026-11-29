@@ -26,7 +26,7 @@ local combat = false
 local Page = { PAGE = "suite_cooldownManager", ID = "cooldownManager", selected = "c1" }
 local P = { CDMPage = Page, Suite = { CDM = CDM }, Combat = function() return combat end }
 function Page.Select(slot) Page.selected = slot; return true end
-assert(loadfile(source .. "/MSUF_Suite_Options/Pages/CooldownManagerInspection.lua"))("test", P)
+assert(loadfile(source .. "/MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerInspection.lua"))("test", P)
 local saved = rows[2].target
 local page, exact = P.ResolveCDMInspectionTarget("suite_cooldownManager", saved)
 assert(page == Page.PAGE and exact ~= saved and exact.prepareKind == nil and exact.prepareValue == nil and Page.selected == "c2", "saved target did not restore its bar")

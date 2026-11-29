@@ -746,8 +746,8 @@ local function Run(flavor)
             historyKey, historyCount = key, historyCount + 1
             return callback()
         end }
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/AppearanceKit.lua"))("MSUF_Suite_Options", P)
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/AppearanceQuests.lua"))("MSUF_Suite_Options", P)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Appearance/AppearanceKit.lua"))("MSUF_Suite_Options", P)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Appearance/AppearanceQuests.lua"))("MSUF_Suite_Options", P)
     local ctx = { searchRows = {} }
     P.BuildSkinQuestLogSection(ctx, {}, NS)
     local setting = ctx.searchRows[2]

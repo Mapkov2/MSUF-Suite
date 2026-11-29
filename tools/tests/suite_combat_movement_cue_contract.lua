@@ -89,7 +89,7 @@ for key, value in pairs({
 }) do suite[key] = value end
 
 assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().QoLStyleFixture(root, suite)
-local chunk = assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/CombatMovementCue.lua"))
+local chunk = assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Combat/CombatMovementCue.lua"))
 chunk("MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 local cue = assert(installed)
 cue:Enable()

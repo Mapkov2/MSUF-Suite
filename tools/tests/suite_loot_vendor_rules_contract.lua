@@ -97,7 +97,7 @@ function context:RemoveEvent(name) self.events[name] = nil end
 -- GUID and item-data helpers.
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SharedItems.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/LootVendorRules.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Loot/LootVendorRules.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
 module.config = { itemIDs = "100, 200; 100 bad", maxQuality = 2, includeGear = false }
 module.context, module.active = context, true

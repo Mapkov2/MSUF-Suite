@@ -164,7 +164,7 @@ local function Run(forever)
             return true
         end,
     }
-    Load("MSUF_Suite_Options/Pages/CharacterPanelBindings.lua", P)
+    Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPanelBindings.lua", P)
     local editor = assert(P.CharacterPanelBindings)
     editor.Build(ctx, {})
     assert(not next(controls), "accordion created input controls before opening")

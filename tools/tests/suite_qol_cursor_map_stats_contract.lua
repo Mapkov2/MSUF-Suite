@@ -149,7 +149,7 @@ assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().QoLStyleFixtur
 assert(loadfile(root .. "/MSUF_Suite_Modules/PlayerReaders.lua"))("MSUF_Suite_Modules", { NS = ns, Suite = suite })
 for _, filename in ipairs({ "CursorEffects.lua",
     "CombatStatsHUD.lua", "CombatPetStatus.lua", "MapLandingShortcuts.lua" }) do
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. filename))(
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", filename)))(
         "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 end
 

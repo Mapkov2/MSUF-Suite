@@ -26,7 +26,7 @@ LFGListFrame = { HookScript = function(self, script, fn)
     assert(script == "OnHide" and not self.onHide, "the listing frame was hooked twice")
     self.onHide = fn
 end }
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/GroupFinderExitReminder.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Group/GroupFinderExitReminder.lua"))(
     "MSUF_Suite_QualityOfLife", { Suite = suite })
 local finder = assert(installed.groupFinderExitReminder)
 finder.active, finder.context = true, context()
@@ -121,7 +121,7 @@ C_PartyInfo = {
 DoReadyCheck = function() error("deprecated DoReadyCheck shim used") end
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SlashCommands.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/GroupRaidShortcuts.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Group/GroupRaidShortcuts.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 local raidTools = assert(installed.groupRaidShortcuts)
 raidTools.active, raidTools.config = true, { tankMarker = 4, healerMarker = 6 }

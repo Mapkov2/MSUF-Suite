@@ -1,5 +1,5 @@
 local root = assert(arg[1], "repository root required")
-local runtime = arg[2] or root .. "/MSUF_Suite_QualityOfLife/MPlusAutoQueue.lua"
+local runtime = arg[2] or root .. "/MSUF_Suite_QualityOfLife/MythicPlus/MPlusAutoQueue.lua"
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local SECRET = {}
 local function Public(value) return value ~= SECRET end

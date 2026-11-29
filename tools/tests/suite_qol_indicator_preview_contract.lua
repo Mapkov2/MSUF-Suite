@@ -100,7 +100,7 @@ C_AddOns = { LoadAddOn = function(name)
     S.HideGlimmerPreview = function() glimmerHides = glimmerHides + 1 end
 end }
 assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewCanvas.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/QualityOfLifePreview.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifePreview.lua"))("MSUF_Suite_Options", P)
 -- A first open in combat may close before the LoD renderer exists.
 do
     local context = { refresh = {} }

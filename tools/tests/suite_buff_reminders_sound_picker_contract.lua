@@ -1,6 +1,6 @@
 local root = assert(arg[1], "repository root required")
 local function Load(file, P)
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/" .. file .. ".lua"))("MSUF_Suite_Options", P)
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", file) .. ".lua"))("MSUF_Suite_Options", P)
 end
 local function noop() end
 local Widget = {}

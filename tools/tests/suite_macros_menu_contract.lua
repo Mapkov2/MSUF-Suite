@@ -184,7 +184,7 @@ function P.W.ToggleAt(parent, label)
 end
 function P.RegisterPage(spec) P.registered = spec end
 for _, file in ipairs({ "MacrosWidgets", "MacrosPicker", "MacrosRules", "MacrosConsumables", "MacrosLibrary", "Macros" }) do
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/" .. file .. ".lua"))("MSUF_Suite_Options", P)
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", file) .. ".lua"))("MSUF_Suite_Options", P)
 end
 assert(P.registered.key == "suite_macros" and P.registered.nav == "general", "native menu route")
 local search = { searchRows = {} }

@@ -449,21 +449,21 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", bridge)
         P.HM = bridge.HostBridge.Menu2(M)
         P.Suite.HostBridge = bridge.HostBridge
-        assert(loadfile(arg[2] or root .. "/MSUF_Suite_Options/Pages/NameplatesPreviewLayout.lua"))("Options", P)
+        assert(loadfile(arg[2] or root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewLayout.lua"))("Options", P)
         CheckCastClock(P.NameplatesPreviewLayout)
         assert(loadfile(arg[4] or root .. "/MSUF_Suite_Options/Menu/PreviewInteraction.lua"))("Options", P)
         assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewSnap.lua"))("Options", P)
-        assert(loadfile(arg[3] or root .. "/MSUF_Suite_Options/Pages/NameplatesEditorLayers.lua"))("Options", P)
+        assert(loadfile(arg[3] or root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesEditorLayers.lua"))("Options", P)
         P.catalog = { nameplates = { rules = {} } }
         P.RuleEnabled = function() return true end
         for _, file in ipairs({ "NameplatesElements", "NameplatesElementPanel", "NameplatesLayoutTemplates", "NameplatesInspector",
             "NameplatesEditorGhosts", "NameplatesEditorTools" }) do
-            assert(loadfile(root .. "/MSUF_Suite_Options/Pages/" .. file .. ".lua"))("Options", P)
+            assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", file) .. ".lua"))("Options", P)
         end
-        assert(loadfile(arg[5] or root .. "/MSUF_Suite_Options/Pages/NameplatesEditor.lua"))("Options", P)
+        assert(loadfile(arg[5] or root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesEditor.lua"))("Options", P)
         assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewCanvas.lua"))("Options", P)
-        assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesMultiPreview.lua"))("Options", P)
-        assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesPreviewDecor.lua"))("Options", P)
+        assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesMultiPreview.lua"))("Options", P)
+        assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewDecor.lua"))("Options", P)
         CheckCenteredNames(P)
         local ui = P.NameplatesEditor.Create(ctx, builder, {})
         local sample = { cell = Frame(ui.stage), bar = Frame(ui.stage), cast = Frame(ui.stage), progress = Frame(ui.stage) }
@@ -641,7 +641,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         ui:ShowSample("friendly", "friendly")
         ui:ShowSample("enemy", "enemy")
         ui:Edit("anchor")
-        assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesPreview.lua"))("Options", P)
+        assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreview.lua"))("Options", P)
         local RenderTitle = Upvalue(P.NameplatesPreview.Render, "RenderTitle")
         local titleSample = { prefix = "enemy", state = { target = false }, title = Frame(), name = Frame(), nameText = Frame() }
         local titleMetrics = { descriptor = { label = "Caster", sample = "Example caster" } }

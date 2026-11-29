@@ -42,7 +42,7 @@ local owner = { Safety = { IsForbidden = function() return false end }, IsCombat
     Dispatch = function(callback, ...) return callback(...) end }
 local TimerContext = dofile(root .. "/tools/tests/suite_test_support.lua").ModuleTimers(root, suite, owner)
 local function Load(file)
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))(
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))(
         "MSUF_Suite_QualityOfLife", { NS = owner, Suite = suite })
 end
 local function Fire(module, event, ...)

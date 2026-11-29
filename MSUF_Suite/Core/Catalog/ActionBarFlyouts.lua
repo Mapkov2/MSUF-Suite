@@ -54,7 +54,7 @@ local RAID_BOOKS = { { 242, "TWW Raids" }, { 231, "DF Raids" }, { 222, "SL Raids
 -- WoW Forever cooked food and drinks with a food bonus, best first (nominal
 -- recovery, then item ID). Verified 2026-10-31:
 -- https://www.wowhead.com/forever/news/all-cooking-food-that-currently-gives-xp-buffs-in-wow-forever-382928
--- The consumable macros read the same list (MSUF_Suite_QualityOfLife/MacroConsumableData.lua).
+-- The consumable macros read the same list (MSUF_Suite_QualityOfLife/Macros/MacroConsumableData.lua).
 NS.ForeverCookedFood = {
     249870, 249876, 13928, 13929, 13932, 13933, 13934, 13935, 20452, 250066, 250067, 250068, 250069, 250070, 250071,
     250072, 250075, 267341, 249869, 249875, 8957, 12212, 12218, 13927, 13930, 13931, 17222, 18045, 18254, 250065,

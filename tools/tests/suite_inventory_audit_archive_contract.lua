@@ -135,7 +135,7 @@ local junkCalls = 0
 IsShiftKeyDown = function() return false end
 C_MerchantFrame = { IsSellAllJunkEnabled = function() return true end, GetNumJunkItems = function() return 1 end,
     SellAllJunkItems = function() junkCalls = junkCalls + 1 end }
-E:Load("MSUF_Suite_QualityOfLife/Merchant.lua")
+E:Load("MSUF_Suite_QualityOfLife/Merchant/Merchant.lua")
 local protection = E:Start("inventoryProtection", { items = "12=1", sets = true })
 local merchant = E:Start("qol", { autoJunk = true, repair = false })
 -- One visit at the vendor: how many native sales it requested, and the notice.

@@ -757,19 +757,19 @@ IDENTIFIER_PARAMETERS = {
     ("MSUF_Suite/Core/SuiteCatalog.lua", "Build.Section"): {"section"},
     ("MSUF_Suite/Core/SuiteCatalog.lua", "Build.TextStyle"): {"section"},
     ("MSUF_Suite/Core/PreviewKit.lua", "Host:Paint"): {"reason"},
-    ("MSUF_Suite_Options/Pages/DamageMeterPreviewEditor.lua", "E.Handle"): {"controlKey"},
-    ("MSUF_Suite_Options/Pages/MinimapSections.lua", "BuildMinimapGroup"): {"sources"},
+    ("MSUF_Suite_Options/Pages/DamageMeter/DamageMeterPreviewEditor.lua", "E.Handle"): {"controlKey"},
+    ("MSUF_Suite_Options/Pages/Minimap/MinimapSections.lua", "BuildMinimapGroup"): {"sources"},
     ("MSUF_Suite/Core/ProfileIO.lua", "IO.EncodeNameplateProfile"): {"settings", "native", "shared", "options"},
 }
 # Dropdown option tuples carry an internal value followed by the rendered
 # caption. Their value-returning callbacks do not display the value as prose.
 PARAMETER_PROJECTIONS = {
-    ("MSUF_Suite_Options/Pages/NameplatesHostOptions.lua", "Choice", "options"): LIST(IDX(2, STR)),
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesHostOptions.lua", "Choice", "options"): LIST(IDX(2, STR)),
 }
 # AppearanceKit.Values maps these native enums through CHOICE_LABELS before
 # the dropdown translates them. Follow that mapping at its values argument.
 DISPLAY_ENUM_LABELS = {
-    ("MSUF_Suite_Options/Pages/Appearance.lua", "ConfigRow#7"): {
+    ("MSUF_Suite_Options/Pages/Appearance/Appearance.lua", "ConfigRow#7"): {
         "HORIZONTAL": "Horizontal", "VERTICAL": "Vertical",
     },
 }

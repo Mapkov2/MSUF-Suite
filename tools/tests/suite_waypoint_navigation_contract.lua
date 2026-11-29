@@ -163,7 +163,7 @@ assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Navigation.lua"))("MSUF_Suite"
 local config = {}
 for key, rule in pairs(NS.SuiteCatalog.navigation.rules) do config[key] = rule.default end
 for _, file in ipairs({ "NavigationModel", "NavigationVisuals", "NavigationSources", "NavigationTargets", "Navigation" }) do
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("MSUF_Suite_QualityOfLife", private)
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", private)
 end
 local navigation, module = Suite.Navigation, modules.navigation
 navigation.RefreshMap, navigation.RefreshMapInput = function() end, function() end
@@ -352,7 +352,7 @@ world.kind = Enum.SuperTrackingType.Quest
 context.pending(module)
 assert(world.kind == Enum.SuperTrackingType.Quest, "deferred route stole a newer native quest target")
 navigation.owner = module
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationRoutes.lua"))("MSUF_Suite_QualityOfLife", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationRoutes.lua"))("MSUF_Suite_QualityOfLife", private)
 local planned = 0
 FarstriderLib_API = { FindTrailTo = function(map, x, y)
     planned = planned + 1
@@ -379,7 +379,7 @@ function context:Ticker(interval, fn)
     assert(interval ~= .5, "an absent guide started polling")
     return clockTicker(self, interval, fn)
 end
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationGuides.lua"))("MSUF_Suite_QualityOfLife", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationGuides.lua"))("MSUF_Suite_QualityOfLife", private)
 config.guideTomTom, config.replaceManual = true, false
 navigation.RefreshGuides(module)
 assert(world.x == points[2].x, "a guide replaced a locked manual destination")
@@ -418,7 +418,7 @@ context.Ticker = function(self, interval, fn)
     end
     return clockTicker(self, interval, fn)
 end
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationMap.lua"))("MSUF_Suite_QualityOfLife", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationMap.lua"))("MSUF_Suite_QualityOfLife", private)
 config.minimapPlacement, config.autoTrackPins = true, false
 navigation.EnableMap(module)
 navigation.RefreshMap(module)
@@ -584,7 +584,7 @@ do
 end
 -- The sleeping bag follows quest progress rather than arrival or mere turn-in.
 do
-    local guide = assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationSleepingBag.lua"))
+    local guide = assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationSleepingBag.lua"))
     guide("MSUF_Suite_QualityOfLife", private)
     assert(not navigation.OpenSleepingBag, "the Forever guide loaded on Retail")
     NS.Client.isForever = true

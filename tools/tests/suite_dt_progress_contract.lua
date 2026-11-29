@@ -68,7 +68,7 @@ do
             end
             return true
         end }
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DataTextsEditor.lua"))("MSUF_Suite_Options", P)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DataTexts/DataTextsEditor.lua"))("MSUF_Suite_Options", P)
     assert(P.DataTextEditor.ResetBar(2))
     eq(written.bar2Enabled, nil, "a bar reset must keep Show bar")
     eq(written.bar2Width, 390, "the bar's other settings reset")

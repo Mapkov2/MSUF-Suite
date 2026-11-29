@@ -30,7 +30,7 @@ local S = { Public = function(value) return value ~= secret end, Finite = functi
 }
 local NS = { InCombat = function() return combat end }
 local function Load(name)
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. name .. ".lua"))(
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", name) .. ".lua"))(
         "MSUF_Suite_QualityOfLife", { Suite = S, NS = NS })
 end
 

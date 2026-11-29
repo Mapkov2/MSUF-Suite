@@ -63,7 +63,7 @@ local function New(gamepad)
             return state.button
         end,
     }
-    setfenv(assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DataTextsSourcePicker.lua")), W.G)("Options", P)
+    setfenv(assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DataTexts/DataTextsSourcePicker.lua")), W.G)("Options", P)
     P.DataTextsSourcePicker.BuildDetails({}, W.UIParent, 1, 1, "test", 0, 300)
     function state:Open() W.Click(self.button) end
     function state:Row(text)

@@ -48,7 +48,7 @@ C_QuestInfoSystem = { GetQuestClassification = function(id)
     return 1
 end }
 local private = { Suite = { Public = Public, Finite = Finite, PublicText = PublicText } }
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationHUDQuestOffers.lua"))("Suite", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationHUDQuestOffers.lua"))("Suite", private)
 local Offers = assert(private.NavigationHUDQuestOffers)
 local output
 local function Read(map)

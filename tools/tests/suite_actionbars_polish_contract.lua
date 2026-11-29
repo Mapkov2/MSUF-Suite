@@ -416,7 +416,7 @@ assert(AB.BAR_WORK.FlyoutDirection.layout and AB.BAR_WORK.FadeDuration.visible a
 ------------------------------------------------------------------ options page wiring
 -- Every per-bar setting belongs to one group of the page: that group's section
 -- builds, resets and copies it (and the search finds it there).
-local page=assert(io.open(root.."/MSUF_Suite_Options/Pages/ActionBars.lua","rb")):read("*a")
+local page=assert(io.open(root.."/MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua","rb")):read("*a")
 local stop=assert(page:find("local function Preset",1,true))
 local values={}
 local P={Suite=Suite,S={},M={},W={},T={},Tr=function(text) return text end,

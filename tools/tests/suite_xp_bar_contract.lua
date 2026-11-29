@@ -192,7 +192,7 @@ local function Load(kind, forever)
     local private = {}
     for _, file in ipairs({ "Bootstrap", "NativeExperienceBar", "ExperienceTrack", "ExperienceBarText", "ExperienceOptimizer",
         "ExperienceBar", "ExperienceBarSlot" }) do
-        assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("MSUF_Suite_QualityOfLife", private)
+        assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", private)
     end
     local module = runtime.instances.xpBar
     local sync = private.NativeExperienceBar.Sync
@@ -440,14 +440,14 @@ nextRuntime.editMode = true
 nextLogin:Refresh()
 assert(nextLogin.host:IsShown(), "Edit Mode still previews the bar")
 -- Suite-created regions go through the shared S.CreateTexture/S.CreateFontString.
-local sourceFile = assert(io.open(root .. "/MSUF_Suite_QualityOfLife/ExperienceBar.lua", "rb"))
+local sourceFile = assert(io.open(root .. "/MSUF_Suite_QualityOfLife/Experience/ExperienceBar.lua", "rb"))
 local source = sourceFile:read("*a")
 sourceFile:close()
 assert(not source:find(":CreateTexture%(") and not source:find(":CreateFontString%("),
     "the XP bar creates regions without S.CreateTexture/S.CreateFontString")
 -- Retail and WoW Forever always have the APIs the XP bar calls.
 for _, name in ipairs({ "ExperienceBar" }) do
-    local file = assert(io.open(root .. "/MSUF_Suite_QualityOfLife/" .. name .. ".lua", "rb"))
+    local file = assert(io.open(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", name) .. ".lua", "rb"))
     local source = file:read("*a")
     file:close()
     local guarded = source:match("type%(([^)]*)%)%s*[~=]=%s*\"function\"") or source:match("(C_%w+) and C_%w+%.")
@@ -1021,7 +1021,7 @@ do
     secrets.Install()
     secrets.GUARD_NAMES.falsy.Public = true
     local secret = secrets.New
-    local optimizerPath = root .. "/MSUF_Suite_QualityOfLife/ExperienceOptimizer.lua"
+    local optimizerPath = root .. "/MSUF_Suite_QualityOfLife/Experience/ExperienceOptimizer.lua"
     local stopWatching = secrets.Watch(optimizerPath, { strict = true })
     level, xp, maximum, rested = 21, 100, 1000, 10
     now = 200000

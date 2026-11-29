@@ -116,7 +116,7 @@ local function QualityOfLife(W, config)
     assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/InventoryTools.lua"))("MSUF_Suite", W.NS)
     local private = { NS = W.NS, Suite = W.S }
     for _, file in ipairs({ "SharedItems", "InventoryProtection", "CheapestItem" }) do
-        W.Insecure(assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua")), "MSUF_Suite_QualityOfLife", private)
+        W.Insecure(assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua")), "MSUF_Suite_QualityOfLife", private)
     end
     -- Never sell items (Quality of Life) protects the Old Coin.
     local protection = W.S.InventoryProtection

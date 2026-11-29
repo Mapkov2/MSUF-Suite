@@ -13,7 +13,7 @@ spec = importlib.util.spec_from_file_location("suite_locale_tool", ROOT / "tools
 tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
-source = (ROOT / "MSUF_Suite_Options/Pages/CooldownManagerPopoverFields.lua").read_text(encoding="utf-8")
+source = (ROOT / "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopoverFields.lua").read_text(encoding="utf-8")
 with tempfile.TemporaryDirectory() as directory:
     addon = Path(directory) / "MSUF_Suite_Options"
     addon.mkdir()

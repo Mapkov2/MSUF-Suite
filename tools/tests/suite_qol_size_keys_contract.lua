@@ -25,7 +25,7 @@ local catalog = assert(Suite.SuiteCatalog, "the Suite catalog did not load")
 local checked = 0
 for _, file in ipairs(Support.TocFiles(root, "MSUF_Suite_QualityOfLife")) do
     if file:match("%.lua$") then
-        local handle = assert(io.open(root .. "/MSUF_Suite_QualityOfLife/" .. file, "rb"))
+        local handle = assert(io.open(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file), "rb"))
         local source = handle:read("*a"):gsub("\r\n", "\n")
         handle:close()
         local fileID = source:match('\nlocal ID%s*=%s*"([%w_]+)"') or source:match('\nlocal ID%s*,[^=\n]*=%s*"([%w_]+)"')

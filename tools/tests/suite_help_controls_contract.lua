@@ -1,6 +1,6 @@
 -- Help belongs to the native feature header, with a body fallback on old hosts.
 local root = assert(arg[1])
-local file = assert(io.open(root .. "/MSUF_Suite_Options/Pages/QualityOfLife.lua", "rb"))
+local file = assert(io.open(root .. "/MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLife.lua", "rb"))
 local source = file:read("*a"):gsub("\r\n", "\n")
 file:close()
 local body = assert(source:match("local function AddFeatureHelp%b().-\nend"), "feature help missing")

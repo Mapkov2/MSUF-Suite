@@ -41,7 +41,7 @@ local owner = {
 }
 dofile(root .. "/tools/tests/suite_inventory_tools_fixture.lua").DisabledProtection(root, owner, suite)
 for _, file in ipairs({ "Merchant", "QuestHelpers" }) do
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))(
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))(
         "MSUF_Suite_QualityOfLife", { NS = owner, Suite = suite })
 end
 

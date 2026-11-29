@@ -1,5 +1,5 @@
 local root = assert(arg[1], "repository root required")
-local source = root .. "/MSUF_Suite_QualityOfLife/ForeverPartyMap.lua"
+local source = root .. "/MSUF_Suite_QualityOfLife/Forever/ForeverPartyMap.lua"
 local secret = setmetatable({}, { __index = function() error("restricted map data read") end })
 local sealed = setmetatable({}, getmetatable(secret))
 local function Public(value) return value ~= secret end

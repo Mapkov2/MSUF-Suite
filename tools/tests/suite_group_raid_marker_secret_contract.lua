@@ -65,7 +65,7 @@ SetRaidTarget = function(unit, index)
     marks[unit] = index ~= 0 and index or nil
 end
 
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/GroupRaidShortcuts.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Group/GroupRaidShortcuts.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 local tools = assert(installed.groupRaidShortcuts)
 local events = {}

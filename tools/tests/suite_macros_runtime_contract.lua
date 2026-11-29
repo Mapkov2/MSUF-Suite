@@ -132,7 +132,7 @@ local function Run(flavor)
     -- The Forever cooked food list belongs to the core (action bar flyouts share it).
     assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/ActionBarFlyouts.lua"))("MSUF_Suite", NS)
     for _, file in ipairs({ "MacroConsumableData", "MacroConsumables", "MacroBuilder" }) do
-        assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("QoL", { NS = NS, Suite = S })
+        assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("QoL", { NS = NS, Suite = S })
     end
     Check(next(NS.RootDB) == nil and scans == 0 and #frames == 0, "load time touched profile or allocated runtime")
     local Store, Model = NS.Macros.Store, NS.Macros.Model

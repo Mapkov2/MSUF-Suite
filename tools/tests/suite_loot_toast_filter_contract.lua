@@ -88,7 +88,7 @@ assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().QoLStyleFixtur
 -- GUID and item-data helpers.
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SharedItems.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/LootToastFilter.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Loot/LootToastFilter.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
 module.context, module.active = context, true
 S.instances.lootToastFilter = module

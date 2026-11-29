@@ -230,7 +230,7 @@ Case("group-note-profile", function()
     LFGListApplicationDialog = { IsShown = function() return true end,
         HookScript = function(_, _, callback) opened = callback end }
     hooksecurefunc = function() end
-    Load("MSUF_Suite_QualityOfLife/GroupFinderDoubleClick.lua", { NS = ns, Suite = suite })
+    Load("MSUF_Suite_QualityOfLife/Group/GroupFinderDoubleClick.lua", { NS = ns, Suite = suite })
     module.active, module.config = true, { showNote = true, note = "First" }
     module.context = { RemoveEvent = function() end }
     module:Enable(); module:Refresh()

@@ -20,7 +20,7 @@ local S = { Install = function(_, m) module = m end, Public = function(v) return
     PublicText = function(v) return type(v) == "string" and v or nil end,
     Print = function(v) notices[#notices + 1] = v end,
     Text = function(v) return v end }
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/MPlusResetReminder.lua"))("test", { NS = NS, Suite = S })
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/MythicPlus/MPlusResetReminder.lua"))("test", { NS = NS, Suite = S })
 module.active, module.config = true, { announceReset = true }
 module.context = { events = {}, Event = function(self, event, fn) self.events[event] = fn end,
     RemoveEvent = function(self, event) self.events[event] = nil end }

@@ -195,15 +195,15 @@ local private = { Suite = S, NS = NS }
 assert(loadfile(root .. "/MSUF_Suite/Core/Compass.lua"))("Core", NS)
 assert(loadfile(root .. "/MSUF_Suite_Modules/DataSources.lua"))("Modules", private)
 assert(loadfile(root .. "/MSUF_Suite_Modules/CompassHeading.lua"))("Modules", private)
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationHUDMap.lua"))("QoL", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationHUDMap.lua"))("QoL", private)
 S.PublicText = function(value) return Public(value) and type(value) == "string" and value ~= "" and value or nil end
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationHUDQuestOffers.lua"))("QoL", private)
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationHUDServices.lua"))("QoL", private)
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationHUDHandyNotes.lua"))("QoL", private)
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationHUDQuestie.lua"))("QoL", private)
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationHUDPoints.lua"))("QoL", private)
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationHUDMarkers.lua"))("QoL", private)
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationHUD.lua"))("QoL", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationHUDQuestOffers.lua"))("QoL", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationHUDServices.lua"))("QoL", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationHUDHandyNotes.lua"))("QoL", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationHUDQuestie.lua"))("QoL", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationHUDPoints.lua"))("QoL", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationHUDMarkers.lua"))("QoL", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationHUD.lua"))("QoL", private)
 local dataText = { Suite = S, NS = NS }
 assert(loadfile(root .. "/MSUF_Suite_DataTexts/Compass.lua"))("DataTexts", dataText)
 ctx = { events = {}, eventUnits = {}, deferred = {}, callbacks = {} }
@@ -501,7 +501,7 @@ world.combat = false
 BindingEvent("PLAYER_REGEN_ENABLED")
 assert(not world.bindingOwner and not next(hud.driver.events))
 local config = hud.config
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NavigationHUD.lua"))("QoL", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationHUD.lua"))("QoL", private)
 hud.context, hud.active, hud.config = ctx, true, config
 failNextFontString = true
 local enabled, failure = pcall(hud.Enable, hud)

@@ -222,7 +222,7 @@ end
 -- The Suite's questions (S.Confirm, S.AskText) live in MSUF_Suite_Modules/Dialogs.lua.
 assert(loadfile(root .. "/MSUF_Suite_Modules/Dialogs.lua"))("MSUF_Suite_Modules", { Suite = S })
 for _, file in ipairs({ "MerchantWatch", "SharedItems", "MerchantQuestNeeds", "MerchantList" }) do
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("test", { NS = NS, Suite = S })
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("test", { NS = NS, Suite = S })
 end
 local list = modules.merchantList
 list.active, list.context, list.config = true, TimerContext("merchantList", list, Context()), { rowHeight = 44 }
@@ -379,7 +379,7 @@ cursorItem = { IsBagAndSlot = function() return true end, GetBagAndSlot = functi
 assert(loadfile(root .. "/MSUF_Suite/Core/InventoryLists.lua"))("MSUF_Suite", NS)
 S.InventoryData = {}
 S.ToolListWindow = { Refresh = function() end }
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/InventoryProtection.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Inventory/InventoryProtection.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
 local protection = S.InventoryProtection
 protection.active, protection.config = true, { items = "500=1", sets = false }

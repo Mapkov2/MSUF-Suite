@@ -54,7 +54,7 @@ for _,file in ipairs({'Surfaces','Runtime','Timers'}) do
 end
 local quality={}
 for _,file in ipairs({'Bootstrap','Merchant','QuestHelpers','Loot'}) do
-    assert(loadfile(root..'/MSUF_Suite_QualityOfLife/'..file..'.lua'))('MSUF_Suite_QualityOfLife',quality)
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file)..'.lua'))('MSUF_Suite_QualityOfLife',quality)
 end
 local S=Suite.Suite
 local module=S.instances.loot
@@ -178,7 +178,7 @@ clock.Advance(1)
 assert(frame:IsShown() and not module.context.callbacks.ADDON_LOADED,'releasing history management kept its timer')
 -- Retail and WoW Forever always have the APIs the loot, merchant and quest helpers calls.
 for _, name in ipairs({ "Loot", "Merchant", "QuestHelpers" }) do
-    local file = assert(io.open(root .. "/MSUF_Suite_QualityOfLife/" .. name .. ".lua", "rb"))
+    local file = assert(io.open(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", name) .. ".lua", "rb"))
     local source = file:read("*a")
     file:close()
     local guarded = source:match("type%(([^)]*)%)%s*[~=]=%s*\"function\"") or source:match("(C_%w+) and C_%w+%.")

@@ -19,7 +19,7 @@ ADDONS = ("MSUF_Suite_QualityOfLife", "MSUF_Suite_Modules", "MSUF_Suite_Bags", "
           "MSUF_Suite_Minimap", "MSUF_Suite_Nameplates", "MSUF_Suite_BuffReminders", "MSUF_Suite_Chat",
           "MSUF_Suite_ActionBars", "MSUF_Suite_CooldownManager")
 SKIP = {
-    "MSUF_Suite_QualityOfLife/GroupBloodlust.lua", "MSUF_Suite_QualityOfLife/GroupDeathAlert.lua",
+    "MSUF_Suite_QualityOfLife/Group/GroupBloodlust.lua", "MSUF_Suite_QualityOfLife/Group/GroupDeathAlert.lua",
     "MSUF_Suite_QualityOfLife/ActionTracker.lua", "MSUF_Suite_HUD/Raid.lua",
     "MSUF_Suite_Nameplates/Text.lua", "MSUF_Suite_Chat/Messages.lua",
     "MSUF_Suite_ActionBars/Paint.lua", "MSUF_Suite_ActionBars/Events.lua", "MSUF_Suite_ActionBars/Flush.lua",

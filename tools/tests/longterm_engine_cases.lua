@@ -265,7 +265,7 @@ assert(bar.style.performanceLabels==true and bar.style.colorMemoryUnit==true and
 assert(bar.slots[1].text=='FPS: 80 MS: 50','runtime separate performance labels were ignored')
 assert(bar.slots[2].text:find('|cff123456MB|r',1,true),'runtime memory unit color was ignored')
 local P={Suite=NS,Tr=function(value) return value end}
-assert(loadfile(root..'/MSUF_Suite_Options/Pages/DataTextsPreviewData.lua'))('MSUF_Suite_Options',P)
+assert(loadfile(root..'/MSUF_Suite_Options/Pages/DataTexts/DataTextsPreviewData.lua'))('MSUF_Suite_Options',P)
 local preview=P.DataTextsPreviewData
 assert(preview.Text('fpsLatency',bar.style,M.config,'bar1Slot1'):find('MS: ',1,true),
     'preview separate performance labels were ignored')
@@ -394,7 +394,7 @@ P.PreviewCanvas = { Button=function() return Region() end, Text=function() retur
 P.SetTranslatedText=Noop
 P.MenuWorkspace={FitHeader=Noop}
 C_Item={GetItemQualityColor=function() return 1,1,1 end}
-assert(loadfile(root.."/MSUF_Suite_Options/Pages/BagsPreview.lua"))("MSUF_Suite_Options",P)
+assert(loadfile(root.."/MSUF_Suite_Options/Pages/Bags/BagsPreview.lua"))("MSUF_Suite_Options",P)
 local originalCreate,originalParent=CreateFrame,UIParent
 UIParent={GetWidth=function() return 1366 end,GetHeight=function() return 768 end}
 CreateFrame=function() return Region() end

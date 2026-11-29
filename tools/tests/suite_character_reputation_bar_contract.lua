@@ -336,7 +336,7 @@ assert(toggle.get(), "reset failed to restore the default link")
 local shared = {}
 Load("MSUF_Suite/Core/ExperienceBarLayout.lua", shared)
 local qol = { NS = shared, Suite = S }
-Load("MSUF_Suite_QualityOfLife/ExperienceBarText.lua", qol)
+Load("MSUF_Suite_QualityOfLife/Experience/ExperienceBarText.lua", qol)
 local textStates = {}
 for _, spec in ipairs(shared.ExperienceBarLayout.Texts) do textStates[spec.id] = {} end
 textStates.eta = { enabled = true, point = "TOPRIGHT", relative = "BOTTOMRIGHT", y = -60, size = 18 }

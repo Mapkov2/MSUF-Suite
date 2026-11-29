@@ -280,7 +280,7 @@ with tempfile.TemporaryDirectory() as directory:
 # Native-setting dropdown values stay internal while their captions translate.
 with tempfile.TemporaryDirectory() as directory:
     tree = Path(directory)
-    page = tree / "MSUF_Suite_Options/Pages/NameplatesHostOptions.lua"
+    page = tree / "MSUF_Suite_Options/Pages/Nameplates/NameplatesHostOptions.lua"
     page.parent.mkdir(parents=True)
     page.write_text('''local _, P = ...
 local function Choice(state, section, key, label, options)
@@ -301,7 +301,7 @@ P.Tr(P.row.get())
 # Appearance's native orientation enums are mapped to their display labels.
 with tempfile.TemporaryDirectory() as directory:
     tree = Path(directory)
-    page = tree / "MSUF_Suite_Options/Pages/Appearance.lua"
+    page = tree / "MSUF_Suite_Options/Pages/Appearance/Appearance.lua"
     page.parent.mkdir(parents=True)
     page.write_text('''local _, P = ...
 local Kit = P.SkinPageKit
@@ -322,7 +322,7 @@ end
           "native orientation enums were treated as their visible labels")
     check("Horizontal" in extractor.found and "Vertical" in extractor.found,
           "mapped orientation labels disappeared")
-    real_kit = (ROOT / "MSUF_Suite_Options/Pages/AppearanceKit.lua").read_text(encoding="utf-8-sig")
+    real_kit = (ROOT / "MSUF_Suite_Options/Pages/Appearance/AppearanceKit.lua").read_text(encoding="utf-8-sig")
     for native, label in tool.DISPLAY_ENUM_LABELS[(page.relative_to(tree).as_posix(), "ConfigRow#7")].items():
         check(native + ' = "' + label + '"' in real_kit, "orientation mapping no longer matches AppearanceKit")
 

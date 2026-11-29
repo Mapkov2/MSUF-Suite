@@ -34,7 +34,7 @@ local uiWidth=tonumber(arg[3]) or 720
 local ui={width=uiWidth,selected="bags",spec={height=220},ctx={wrapper=CreateFrame("Frame",nil,UIParent),refreshers={}},
  header=CreateFrame("Frame",nil,UIParent),Focus=function(_,section) focused=section;return true end}
 ui.header:SetSize(uiWidth,220);ui.header:SetPoint("TOPLEFT",UIParent,"TOPLEFT",0,0)
-assert(loadfile(root.."/MSUF_Suite_Options/Pages/BagsPreview.lua"))("Options",P)
+assert(loadfile(root.."/MSUF_Suite_Options/Pages/Bags/BagsPreview.lua"))("Options",P)
 P.BuildBagsMenuPreview(ui)
 local preview=ui.bagsPreview
 assert(loads==0 and paints==0 and ui.header:GetHeight()>=406,

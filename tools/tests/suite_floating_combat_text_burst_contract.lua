@@ -80,7 +80,7 @@ local menu = {
         return button
     end },
 }
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/FloatingCombatTextPreview.lua"))("MSUF_Suite_QualityOfLife", { Suite = S })
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/CombatText/FloatingCombatTextPreview.lua"))("MSUF_Suite_QualityOfLife", { Suite = S })
 local parent = New()
 local _, preview = S.BuildFloatingCombatTextPreview(menu, {}, parent, 640, 0, true)
 preview.BuildSamples(parent, "hits", -500)

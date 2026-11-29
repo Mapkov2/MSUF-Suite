@@ -159,7 +159,7 @@ local combat = false
 local NS = { Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return combat end,
     Finish = function(callback, ...) return true, callback(...) end,
     Dispatch = function(callback, ...) return callback(...) end }
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/CharacterExtras.lua"))("test", { NS = NS, Suite = S })
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Character/CharacterExtras.lua"))("test", { NS = NS, Suite = S })
 local m = modules.characterExtras
 m.active, m.events = true, {}
 -- Context:Tuple and Context:HideControl as MSUF_Suite_Modules/Runtime.lua runs

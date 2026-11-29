@@ -14,7 +14,7 @@ LONG_OPEN = re.compile(r"\[(=*)\[")
 
 
 def scope(root):
-    files = sorted((root / "MSUF_Suite_QualityOfLife").glob("*.lua"))
+    files = sorted((root / "MSUF_Suite_QualityOfLife").rglob("*.lua"))
     files += sorted((root / "MSUF_Suite_Modules").glob("*.lua"))
     files.append(root / "MSUF_Suite_Chat" / "Copy.lua")
     return files

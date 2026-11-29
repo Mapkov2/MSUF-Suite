@@ -160,7 +160,7 @@ local function Preview(forever)
         Color = function(c, key, fallback) return unpack(c[key] or fallback) end }
     local P = { HUDPreview = V, Tr = function(text) return text end,
         Suite = { Client = { isForever = forever } } }
-    Load("MSUF_Suite_Options/Pages/HUDPreviewSamples.lua", P)
+    Load("MSUF_Suite_Options/Pages/HUD/HUDPreviewSamples.lua", P)
     local c = { width = 310, height = 570, showHeader = true, titleSize = 18, sectionSize = 14,
         entrySize = 15, objectiveSize = 13, questIconStyle = 1, showTimers = true, backgroundOpacity = 0,
         focusedColor = { .2, .3, .4 }, textColor = { .9, .9, .9 } }

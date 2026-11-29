@@ -36,7 +36,7 @@ local RETIRED = { "enemyCastSkin", "enemyCastFollowMSUF", "enemyCastTexture", "e
     "enemyCastInterruptedColor" }
 local pages = {}
 for _, name in ipairs({ "Nameplates", "NameplatesPreview", "NameplatesPreviewDecor" }) do
-    local file = assert(io.open(root .. "/MSUF_Suite_Options/Pages/" .. name .. ".lua", "rb"))
+    local file = assert(io.open(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", name) .. ".lua", "rb"))
     pages[name] = file:read("*a")
     file:close()
 end

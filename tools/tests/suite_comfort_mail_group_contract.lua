@@ -7,7 +7,7 @@ local mythic = true
 C_LFGList = { GetSearchResultInfo = function(id) return results[id] end,
     GetActivityInfoTable = function(id) return { isMythicPlusActivity = id == 20 and mythic } end,
     GetApplications = function() return {} end }
-e:Load("MSUF_Suite_QualityOfLife/GroupFinderStatistics.lua")
+e:Load("MSUF_Suite_QualityOfLife/Group/GroupFinderStatistics.lua")
 local stats = e.P.GroupFinderStatistics
 assert(stats.Changed(1, "applied", "none")); assert(not stats.Changed(1, "applied", "none"))
 assert(stats.Changed(1, "invited", "applied")); assert(not stats.Changed(1, "invited", "applied"))
@@ -37,7 +37,7 @@ GameRulesUtil = { IsPlayerAtEffectiveMaxLevel = function() return true end }
 LFGListFrame = { SearchPanel = e.Frame(), CategorySelection = { selectedCategory = 2 } }
 e.modules.groupFinderTools = { active = true, config = { filters = true, difficulty = 5, minimumRating = 1700,
     activities = "7,7,8", needsRole = true, hasTank = false, hasHealer = true } }
-e:Load("MSUF_Suite_QualityOfLife/GroupFinderFilters.lua")
+e:Load("MSUF_Suite_QualityOfLife/Group/GroupFinderFilters.lua")
 local filters = e.P.GroupFinderFilters
 assert(filters.Apply() and searches == 0, "saving the filter must leave the search to the player")
 assert(saved.futureField == 77 and saved.generalPlaystyle3 and saved.needsMyClass, "native unrelated filters must survive")
@@ -86,7 +86,7 @@ records.far = { name = "Far00", realm = "FarRealm", level = 60, visited = 1, reg
 records.home = { name = "Home00", realm = "Realm", level = 60, visited = 1, region = "US" }
 C_AutoComplete = { GetAutoCompleteRealms = function() return { "OtherRealm" } end }
 e.NS.RootDB.suiteMailRecipients = records
-e:Load("MSUF_Suite_QualityOfLife/MailRecipients.lua")
+e:Load("MSUF_Suite_QualityOfLife/Mail/MailRecipients.lua")
 local m = e:Start("mailRecipients", { rows = 8, sort = 1, minimumLevel = 1, showHidden = false })
 assert(not m.frame, "native mail may load after Suite")
 SendMailFrame = e.Frame(); e:Emit(m, "MAIL_SHOW"); e:Flush()
@@ -118,7 +118,7 @@ do
     local full = {}
     for i = 1, 128 do full["g" .. i] = { name = "Old" .. i, realm = "Realm", level = 60, visited = i, region = "US" } end
     e.NS.RootDB.suiteMailRecipients = full
-    e:Load("MSUF_Suite_QualityOfLife/MailRecipients.lua")
+    e:Load("MSUF_Suite_QualityOfLife/Mail/MailRecipients.lua")
     e:Start("mailRecipients", { rows = 8, sort = 1, minimumLevel = 1, showHidden = false })
     local count = 0; for _ in pairs(full) do count = count + 1 end
     assert(full.self and full.self.name == "Own" and not full.g1 and full.g2 and count == 128,
@@ -130,9 +130,9 @@ print("comfort mail: bounded recipient list keeps the newest characters")
 e = F.New(root, false); UIParent = e.Frame(); LFGListFrame = nil
 local categoryChanged
 hooksecurefunc = function(name, fn) assert(name == "LFGListSearchPanel_SetCategory"); categoryChanged = fn end
-e:Load("MSUF_Suite_QualityOfLife/GroupFinderStatistics.lua")
-e:Load("MSUF_Suite_QualityOfLife/GroupFinderFilters.lua")
-e:Load("MSUF_Suite_QualityOfLife/GroupFinderTools.lua")
+e:Load("MSUF_Suite_QualityOfLife/Group/GroupFinderStatistics.lua")
+e:Load("MSUF_Suite_QualityOfLife/Group/GroupFinderFilters.lua")
+e:Load("MSUF_Suite_QualityOfLife/Group/GroupFinderTools.lua")
 m = e:Start("groupFinderTools", { filters = true, statistics = false, scope = 1 })
 assert(not m.frame, "finder can load after Suite")
 LFGListFrame = { SearchPanel = e.Frame(), CategorySelection = { selectedCategory = 3 } }

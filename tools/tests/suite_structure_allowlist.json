@@ -1649,127 +1649,127 @@
    "symbol": "W.FocusCollapsibleSection"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBars.lua",
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 dock export; older hosts without fixed preview headers use the normal scrolling section and have no header to relayout. The native dock height override is covered by suite_options_menu_contract.",
    "symbol": "M.RelayoutPageHeaderHost"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBars.lua",
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "M.ShowStatusFeedback"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBars.lua",
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.OpenQuickKeybind"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBars.lua",
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua",
    "kind": "lod",
    "reason": "MSUF_Suite_ActionBars/Controller.lua exports pending first-import preservation only while the runtime addon is loaded; options can configure saved positions without loading it.",
    "symbol": "S.KeepActionBarPosition"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBars.lua",
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: older hosts can lack RegisterControlMetadata. The header action still works without optional search metadata registration.",
    "symbol": "M.RegisterControlMetadata"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBars.lua",
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "W.RoleButton"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBarsPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreview.lua",
    "kind": "lod",
    "reason": "MSUF_Suite_ActionBars/Bars.lua exports availability only when the runtime addon is loaded. Preview remains available to configure a disabled module without loading or enabling it.",
    "symbol": "S.ActionBarAvailable"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBarsPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreview.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export that scrolls to and highlights an accordion. Older hosts still select the corresponding actionbar category without this optional focus helper.",
    "symbol": "W.FocusCollapsibleSection"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBarsPreviewData.lua",
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreviewData.lua",
    "kind": "lod",
    "reason": "MSUF_Suite_ActionBars/Bars.lua exports the current owned-button slot only when its runtime is loaded. Disabled-module preview instead reads the native action button or the shared default slot map.",
    "symbol": "S.ActionBarPreviewSlot"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBarsPreviewData.lua",
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreviewData.lua",
    "kind": "lod",
    "reason": "MSUF_Suite_ActionBars/Bars.lua exports the usability or range color setting a button paints with only when its runtime is loaded. Disabled-module preview shows the usable color instead.",
    "symbol": "S.ActionBarPreviewTint"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBarsPreviewData.lua",
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreviewData.lua",
    "kind": "lod",
    "reason": "MSUF_Suite_ActionBars/Bindings.lua exports the live compact binding formatter only when the runtime is loaded. Disabled-module preview uses Blizzard GetBindingText instead.",
    "symbol": "S.KeyText"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Appearance.lua",
+   "file": "MSUF_Suite_Options/Pages/Appearance/Appearance.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "M.InvalidatePage"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Appearance.lua",
+   "file": "MSUF_Suite_Options/Pages/Appearance/Appearance.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "M.RebuildPageKeepingScroll"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Appearance.lua",
+   "file": "MSUF_Suite_Options/Pages/Appearance/Appearance.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "M.SelectPage"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Appearance.lua",
+   "file": "MSUF_Suite_Options/Pages/Appearance/Appearance.lua",
    "kind": "lod",
    "reason": "export of MSUF_Suite_Skin, which loads on demand",
    "symbol": "skin.Client"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Appearance.lua",
+   "file": "MSUF_Suite_Options/Pages/Appearance/Appearance.lua",
    "kind": "lod",
    "reason": "export of MSUF_Suite_Skin, which loads on demand",
    "symbol": "skin.OwnedMicroBar"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/AppearanceKit.lua",
+   "file": "MSUF_Suite_Options/Pages/Appearance/AppearanceKit.lua",
    "kind": "lod",
    "reason": "export of MSUF_Suite_Skin, which loads on demand",
    "symbol": "skin.Theme"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Bags.lua",
+   "file": "MSUF_Suite_Options/Pages/Bags/Bags.lua",
    "kind": "lod",
    "reason": "The native currency picker is exported only after the optional Bags addon has loaded.",
    "symbol": "S.BagCurrencyMenu"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Bags.lua",
+   "file": "MSUF_Suite_Options/Pages/Bags/Bags.lua",
    "kind": "lod",
    "reason": "export of MSUF_Suite_Modules (Dialogs.lua), which loads on demand; the options addon does not depend on it",
    "symbol": "S.GamepadUI"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Bags.lua",
+   "file": "MSUF_Suite_Options/Pages/Bags/Bags.lua",
    "kind": "lod",
    "reason": "The existing category editor is exported by MSUF_Suite_Bags, which loads on demand and is not an options dependency; the button is disabled until its editor is available.",
    "symbol": "S.OpenBagCategoryEditor"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/BuffRemindersPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/BuffReminders/BuffRemindersPreview.lua",
    "kind": "lod",
    "reason": "The BuffReminders LoD renderer can be absent when the menu closes after a cold combat open or failed addon load; the preview lifecycle contract covers release with and without the renderer.",
    "symbol": "S.BuffRemindersReleasePreview"
@@ -1799,259 +1799,259 @@
    "symbol": "T.StyleScrollFrame"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManager.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.CooldownManagerBlizzardSnapshot"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManager.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.CooldownManagerConvertAnchor"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManager.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.CooldownManagerStatus"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManager.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "W.DividerAt"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManager.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "input.SetMaxBytes"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManager.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "picker.SetValue"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManager.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua",
    "kind": "state",
    "reason": "page UI built lazily: the preview or popup part exists only after its section was opened",
    "symbol": "ui.PaintPreviewNote"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerBars.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerBars.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "M.frame.Hide"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerBars.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerBars.lua",
    "kind": "state",
    "reason": "page UI built lazily: the preview or popup part exists only after its section was opened",
    "symbol": "Page.ui.PaintNote"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerBars.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerBars.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.CooldownManagerConvertAnchor"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerBars.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerBars.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "W.FocusCollapsibleSection"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerBars.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerBars.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "input.HighlightText"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerBars.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerBars.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "task.Cancel"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerBars.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerBars.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "timer.After"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerData.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerData.lua",
    "kind": "client",
    "reason": "not in the UI source: no Blizzard code calls PlaySoundFile, so its presence on every client is unproven",
    "symbol": "PlaySoundFile"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerData.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerData.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "input.HasFocus"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerData.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerData.lua",
    "kind": "addon",
    "reason": "LibSharedMedia, an optional library from another addon",
    "symbol": "lsm.Fetch"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerPopover.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopover.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "T.MeasureButtonWidth"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerPopover.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopover.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "T.SkinEditBox"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "M.ShouldExpandFixedPreview"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.CooldownManagerReleasePreview"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.CooldownManagerSetPreview"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.CooldownManagerSimulate"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.CooldownManagerStatus"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "T.MeasureButtonWidth"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "bar.SetShown"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "chip.RegisterForClicks"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "chrome.ApplyPreviewChrome"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "ui.selectionBar.Refresh"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerSounds.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerSounds.lua",
    "kind": "addon",
    "reason": "LibSharedMedia, an optional library from another addon",
    "symbol": "lsm.List"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerWidgets.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWidgets.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "M.CreateMenuPopupPanel"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerWidgets.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWidgets.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "T.CenterButtonLabel"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerWidgets.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWidgets.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "T.SkinEditBox"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerWidgets.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWidgets.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "T.StyleScrollFrame"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerWidgets.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWidgets.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "W.CloseDropdown"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerWidgets.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWidgets.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "frame.IsMouseOver"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerWidgets.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWidgets.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "frame.IsShown"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerWidgets.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWidgets.lua",
    "kind": "state",
    "reason": "page UI built lazily: the preview or popup part exists only after its section was opened",
    "symbol": "self.OnClosed"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerWidgets.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWidgets.lua",
    "kind": "state",
    "reason": "page UI built lazily: the preview or popup part exists only after its section was opened",
    "symbol": "ui.PaintHitMarks"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DamageMeter.lua",
+   "file": "MSUF_Suite_Options/Pages/DamageMeter/DamageMeter.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.DamageMeterReset"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DamageMeter.lua",
+   "file": "MSUF_Suite_Options/Pages/DamageMeter/DamageMeter.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "T.CenterButtonLabel"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DamageMeter.lua",
+   "file": "MSUF_Suite_Options/Pages/DamageMeter/DamageMeter.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "picker.SetValue"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DamageMeterPreviewEditor.lua",
+   "file": "MSUF_Suite_Options/Pages/DamageMeter/DamageMeterPreviewEditor.lua",
    "kind": "addon",
    "reason": "Optional foreign MSUF host preview API varies between old and current Menu2 hosts. suite_preview_quality_contract covers the legacy fallback; suite_meter_preview_editor_contract exercises the current shared keyboard, chip and selection APIs on Mainline and Forever.",
    "symbol": "chrome.RefreshSelectedLayerButtons"
@@ -2063,49 +2063,49 @@
    "symbol": "button.Refresh"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DataTextsPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsPreview.lua",
    "kind": "lod",
    "reason": "MSUF_Suite_Modules/Surfaces.lua exports PixelUnit only after runtime loads. A disabled-module preview remains available with a one-unit fallback without loading gameplay modules.",
    "symbol": "S.PixelUnit"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DataTextsPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsPreview.lua",
    "kind": "addon",
    "reason": "Retail and Forever Menu2 preview theme is optional on older MSUF hosts. The owned preview canvas and information remain usable without this decorative background.",
    "symbol": "chrome.ApplyPreviewChrome"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DataTextsSourcePicker.lua",
+   "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsSourcePicker.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export that Main and Classic MSUF both provide; older MSUF menus lack it, so the Suite checks it before use",
    "symbol": "M.ApplyPopupFramePriority"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DataTextsSourcePicker.lua",
+   "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsSourcePicker.lua",
    "kind": "addon",
    "reason": "Retail and Forever Menu2 expose a skinned menu panel; older hosts use the owned fallback popup frame and preserve source selection.",
    "symbol": "M.CreateMenuPopupPanel"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DataTextsSourcePicker.lua",
+   "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsSourcePicker.lua",
    "kind": "addon",
    "reason": "Retail and Forever Menu2 theme may skin the native search edit box. Older hosts keep the functional native input without this cosmetic helper.",
    "symbol": "T.SkinEditBox"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DataTextsSourcePicker.lua",
+   "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsSourcePicker.lua",
    "kind": "addon",
    "reason": "Retail and Forever Menu2 theme may style the native scroll frame. Older hosts retain its native scroll behavior without this cosmetic helper.",
    "symbol": "T.StyleScrollFrame"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DataTextsWorkspace.lua",
+   "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsWorkspace.lua",
    "kind": "addon",
    "reason": "Retail and Forever Menu2 cache export discards hidden or unrebuildable pages after a bar-list change; no cache mutation is attempted on older hosts without the export.",
    "symbol": "M.InvalidatePage"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/DataTextsWorkspace.lua",
+   "file": "MSUF_Suite_Options/Pages/DataTexts/DataTextsWorkspace.lua",
    "kind": "addon",
    "reason": "Retail and Forever Menu2 navigation export rebuilds an active page after its effective bar list changes, including undo. Older hosts invalidate it for the next visit instead.",
    "symbol": "M.RebuildPageKeepingScroll"
@@ -2117,247 +2117,247 @@
    "symbol": "P.M.InvalidateSearchProvider"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/HUD.lua",
+   "file": "MSUF_Suite_Options/Pages/HUD/HUD.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "M.ColorsSetPainterCategory"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/HUD.lua",
+   "file": "MSUF_Suite_Options/Pages/HUD/HUD.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "M.SelectPage"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/HUD.lua",
+   "file": "MSUF_Suite_Options/Pages/HUD/HUD.lua",
    "kind": "addon",
    "reason": "P.M is the external MSUF2 menu export assigned by Menu/Bridge.lua. Explicit result previews dismiss its window when available, as MoveOnScreen does; suite_hud_preview_menu_contract covers hosts without the frame or Hide method.",
    "symbol": "P.M.frame.Hide"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/HUD.lua",
+   "file": "MSUF_Suite_Options/Pages/HUD/HUD.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "P.W.FocusCollapsibleSection"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/HUDPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/HUD/HUDPreview.lua",
    "symbol": "P.W.FocusCollapsibleSection",
    "kind": "addon",
    "reason": "Retail/Forever Menu2 exports this focus helper; older hosts retain preview and manually opened appearance accordions."
   },
   {
-   "file": "MSUF_Suite_Options/Pages/HUDPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/HUD/HUDPreview.lua",
    "symbol": "provider.GetAPI",
    "kind": "addon",
    "reason": "The optional Suite skin or legacy MapkoSkin provider may be unloaded. Preview reads its public palette only when available and never loads or activates it."
   },
   {
-   "file": "MSUF_Suite_Options/Pages/HUDWorkspace.lua",
+   "file": "MSUF_Suite_Options/Pages/HUD/HUDWorkspace.lua",
    "symbol": "M.RelayoutPageHeaderHost",
    "kind": "addon",
    "reason": "Retail/Forever current Menu2 can refresh the preview dock layout; older hosts use the normal page builder layout."
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Minimap.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/Minimap.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.CanShapeMinimap"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Minimap.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/Minimap.lua",
    "kind": "lod",
    "reason": "The direct button-position menu is exported only after the optional Minimap addon has loaded.",
    "symbol": "S.MinimapButtonLayoutMenu"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Minimap.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/Minimap.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.MinimapElementAvailable"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Minimap.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/Minimap.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.MinimapRescanButtons"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/MinimapPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/MinimapPreview.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "M.PreviewSelectionBar.Refresh"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/MinimapPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/MinimapPreview.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "M.SetPreviewArrowBindings"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/MinimapPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/MinimapPreview.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "M.ShouldExpandFixedPreview"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/MinimapPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/MinimapPreview.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export: the Retail (Main) and Classic MSUF menus do not provide the same widgets",
    "symbol": "W.FocusCollapsibleSection"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/MinimapPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/MinimapPreview.lua",
    "kind": "addon",
    "reason": "MSUF host preview helpers vary by host version; keep the existing plain-button fallback and optional selection/chrome support for older hosts. The minimap preview layer contract exercises the legacy host.",
    "symbol": "button.Refresh"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/MinimapPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/MinimapPreview.lua",
    "kind": "addon",
    "reason": "MSUF host preview helpers vary by host version; keep the existing plain-button fallback and optional selection/chrome support for older hosts. The minimap preview layer contract exercises the legacy host.",
    "symbol": "chrome.RefreshSelectedLayerButtons"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/MinimapPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/MinimapPreview.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "handle.IsShown"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/MinimapPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/MinimapPreview.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "ui.chrome.ApplyPreviewChrome"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/MinimapPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/MinimapPreview.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "ui.chrome.ShowPreviewMoveCue"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/MinimapPreviewPaint.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/MinimapPreviewPaint.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.MinimapDifficultyPreviewSource"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/MinimapPreviewPaint.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/MinimapPreviewPaint.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.MinimapElementAvailable"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/MinimapPreviewPaint.lua",
+   "file": "MSUF_Suite_Options/Pages/Minimap/MinimapPreviewPaint.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.MinimapDrawerPreviewSource"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Nameplates.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/Nameplates.lua",
    "kind": "addon",
    "reason": "P.M is MSUF2 (Menu/Bridge.lua). RegisterControlMetadata (Shell/Menu2/MSUF_Menu2_ControlCatalog.lua on the Main and Classic hosts) adds search and keyboard metadata to the enemy tabs; without it the tabs work unregistered.",
    "symbol": "P.M.RegisterControlMetadata"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Nameplates.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/Nameplates.lua",
    "kind": "addon",
    "reason": "P.W is MSUF2's widget table. SegmentTabs is a Menu2 widget (Shell/Menu2/MSUF_Menu2_Widgets.lua on the Main and Classic hosts); an MSUF build without it gets the enemy design and the Blizzard elements as two ordinary sections.",
    "symbol": "P.W.SegmentTabs"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesEditorGhosts.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesEditorGhosts.lua",
    "kind": "addon",
    "reason": "Optional Menu2 tooltip export. The inactive preview handle still displays and can be selected on a host without tooltips.",
    "symbol": "P.M.AddTooltip"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesEditorTools.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesEditorTools.lua",
    "kind": "addon",
    "reason": "Optional Menu2 preview chrome. The selected-element toolbar retains its controls and layout on legacy hosts.",
    "symbol": "H.ApplyPreviewChrome"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesEditorTools.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesEditorTools.lua",
    "kind": "addon",
    "reason": "Optional Menu2 tooltip export. Snap and guide controls work without hover help on a host missing AddTooltip.",
    "symbol": "M.AddTooltip"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesElementPanel.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesElementPanel.lua",
    "kind": "addon",
    "reason": "Optional Menu2 tooltip export. Element list selection, visibility and profile controls work without hover help.",
    "symbol": "M.AddTooltip"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesElementPanel.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesElementPanel.lua",
    "kind": "addon",
    "reason": "Optional Menu2 preview chrome. The element list retains its layout and controls on legacy hosts.",
    "symbol": "chrome.ApplyPreviewChrome"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesInspector.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesInspector.lua",
    "kind": "addon",
    "reason": "Optional Menu2 preview chrome. The inspector retains its layout and actions on legacy hosts.",
    "symbol": "chrome.ApplyPreviewChrome"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesLayoutTemplates.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesLayoutTemplates.lua",
    "kind": "addon",
    "reason": "Optional Menu2 status feedback. The confirmed settings batch and Undo do not rely on the toast.",
    "symbol": "P.M.ShowStatusFeedback"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesLayoutTemplates.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesLayoutTemplates.lua",
    "kind": "addon",
    "reason": "Legacy context-menu descriptions can lack a tooltip setter. The template label and confirmation remain available.",
    "symbol": "row.SetTooltip"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesEditor.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesEditor.lua",
    "kind": "addon",
    "reason": "H is MSUF2.PreviewHelpers (Shell/Menu2/MSUF_Menu2_PreviewHelpers.lua on the Main and Classic hosts, {} without it). ApplyPreviewChrome gives the canvas the shared preview frame; without it the canvas stays plain.",
    "symbol": "H.ApplyPreviewChrome"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesEditor.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesEditor.lua",
    "kind": "addon",
    "reason": "MSUF2 widget export (Shell/Menu2/MSUF_Menu2_Widgets.lua on the Main and Classic hosts) that opens and flashes a section; without it a right-click only opens the setting.",
    "symbol": "W.FocusCollapsibleSection"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesEditor.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesEditor.lua",
    "kind": "state",
    "reason": "NameplatesSize.Build adds it only when MSUF2's PreviewSelectionBar exists (BuildSelection); without that bar there is no size row to refresh.",
    "symbol": "self.RefreshSizeSelection"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesPreviewLayout.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewLayout.lua",
    "kind": "addon",
    "reason": "MSUF2.PreviewSelectionBar (Shell/Menu2/MSUF_Menu2_PreviewSelectionBar.lua on the Main and Classic hosts); without it the preview has no selection bar to show or hide.",
    "symbol": "SB (= P.M.PreviewSelectionBar)"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesSize.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesSize.lua",
    "kind": "addon",
    "reason": "MSUF2 theme export (Shell/Menu2/MSUF_Menu2_Theme.lua on the Main and Classic hosts); without it the size fields keep the default edit box look.",
    "symbol": "T.SkinEditBox"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesWorkspace.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesWorkspace.lua",
    "kind": "addon",
    "reason": "P.M is MSUF2 (Menu/Bridge.lua). BindSegment (Shell/Menu2/MSUF_Menu2_Bindings.lua on the Classic host) registers the area selector for search and keyboard; without it the selector works unregistered.",
    "symbol": "P.M.BindSegment"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesWorkspace.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesWorkspace.lua",
    "kind": "addon",
    "reason": "W is MSUF2's widget table. AttachStickyPageHeader (Shell/Menu2/MSUF_Menu2_Widgets_PageBuilder.lua on the Classic host) keeps the area header fixed while the page scrolls, as on Class Resources; without it the header scrolls with the page.",
    "symbol": "W.AttachStickyPageHeader"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/QualityOfLife.lua",
+   "file": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLife.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.ResetXPSession"
@@ -2375,13 +2375,13 @@
    "reason": "Suite Bags supplies the callback to update its search row when the tool changes availability."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/CharacterExtras.lua",
+   "file": "MSUF_Suite_QualityOfLife/Character/CharacterExtras.lua",
    "kind": "addon",
    "reason": "Blizzard_InspectUI loads on demand, so InspectFrame and its gear slots exist only after the first inspect; slot icon cropping waits for its ADDON_LOADED and then crops on every InspectFrame show.",
    "symbol": "InspectFrame"
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/CharacterUpgradeWindow.lua",
+   "file": "MSUF_Suite_QualityOfLife/Character/CharacterUpgradeWindow.lua",
    "kind": "addon",
    "reason": "Blizzard_ItemUpgradeUI is load on demand; ItemUpgradeFrame exists only after it loads, so the helper waits for its ADDON_LOADED.",
    "symbol": "ItemUpgradeFrame"
@@ -2393,7 +2393,7 @@
    "symbol": "AuctionHouseFrame"
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/GroupRaidShortcuts.lua",
+   "file": "MSUF_Suite_QualityOfLife/Group/GroupRaidShortcuts.lua",
    "kind": "addon",
    "reason": "The native Raid Manager can be absent until Blizzard raid UI is loaded or enabled",
    "symbol": "frame (= CompactRaidFrameManager)"
@@ -2417,19 +2417,19 @@
    "symbol": "gf.UnregisterFrameRegistryObserver"
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/MPlusKeystoneShare.lua",
+   "file": "MSUF_Suite_QualityOfLife/MythicPlus/MPlusKeystoneShare.lua",
    "kind": "addon",
    "reason": "ChallengesKeystoneFrame belongs to native Blizzard_ChallengesUI, which may not be loaded until the player opens the pedestal.",
    "symbol": "frame (= ChallengesKeystoneFrame)"
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/MPlusKeystoneSources.lua",
+   "file": "MSUF_Suite_QualityOfLife/MythicPlus/MPlusKeystoneSources.lua",
    "kind": "addon",
    "reason": "optional library from another addon (LibStub, LibKeystone, LibOpenRaid): the keystone window reads their public API when an addon loaded them; the Suite bundles neither. suite_keys_interop_contract covers the library absent, present and raising.",
    "symbol": "stub (= LibStub)"
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/MPlusKeystoneSources.lua",
+   "file": "MSUF_Suite_QualityOfLife/MythicPlus/MPlusKeystoneSources.lua",
    "kind": "addon",
    "reason": "optional library from another addon (LibStub, LibKeystone, LibOpenRaid): the keystone window reads their public API when an addon loaded them; the Suite bundles neither. suite_keys_interop_contract covers the library absent, present and raising.",
    "symbol": "stub.GetLibrary (= LibStub)"
@@ -2465,7 +2465,7 @@
    "symbol": "manager (= StatusTrackingBarManager)"
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/ExperienceBar.lua",
+   "file": "MSUF_Suite_QualityOfLife/Experience/ExperienceBar.lua",
    "kind": "lod",
    "reason": "The Character Panel addon may be absent when the experience bar changes layout or visibility.",
    "symbol": "S.SyncReputationBarPlacement"
@@ -3305,13 +3305,13 @@
    "reason": "An older MSUF Suite core may lack the host bridge capability when paired with a newer skin addon. The A7 menu lifecycle contract removes the capability and proves that hidden host controls retain eager art instead of waiting for an unsupported visibility policy."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/MailRecipients.lua",
+   "file": "MSUF_Suite_QualityOfLife/Mail/MailRecipients.lua",
    "symbol": "SendMailFrame",
    "kind": "lod",
    "reason": "Retail Blizzard_MailFrame loads on demand; MAIL_SHOW builds the owned recipient panel only after the native send-mail pane exists. The comfort mail regression starts without it and opens it later."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/GroupFinderTools.lua",
+   "file": "MSUF_Suite_QualityOfLife/Group/GroupFinderTools.lua",
    "symbol": "LFGListFrame",
    "kind": "lod",
    "reason": "Retail Blizzard_GroupFinder can load after the Suite; ADDON_LOADED retries building the owned companion view without creating or replacing native frames."
@@ -3347,19 +3347,19 @@
    "reason": "The player names a global frame: it may hold any value (a number, a table of another add-on), and only a frame has GetRect. Frames.Named refuses everything else (suite_cdm_layout_extras_contract)."
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerFrames.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerFrames.lua",
    "symbol": "S.CooldownManagerConvertAnchor",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerPicker.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPicker.lua",
    "kind": "lod",
    "reason": "MSUF_Suite_CooldownManager/Exports.lua exports WoW Forever's spell rank families only while the cooldown manager runtime is loaded; without it the picker files the typed spell ID itself.",
    "symbol": "ranks (= P.S.CooldownManagerSpellRanks)"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManagerPicker.lua",
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPicker.lua",
    "kind": "lod",
    "reason": "MSUF_Suite_CooldownManager/Exports.lua names totem and equipment slots (WoW Forever's Shaman: by element) only while the cooldown manager runtime is loaded; without it the picker names them by number.",
    "symbol": "get (= P.S.CooldownManagerSlotLabel)"
@@ -3368,70 +3368,70 @@
    "file": "MSUF_Suite/Core/Macros/Store.lua",
    "symbol": "Macros.Consumables",
    "kind": "lod",
-   "reason": "The resolver is exported by the load-on-demand MSUF_Suite_QualityOfLife/MacroConsumables.lua and is absent before that addon loads or when disabled. Core rules and raw drafts remain usable; consumable compilation returns its not-ready error. Covered by suite_macros_runtime_contract."
+   "reason": "The resolver is exported by the load-on-demand MSUF_Suite_QualityOfLife/Macros/MacroConsumables.lua and is absent before that addon loads or when disabled. Core rules and raw drafts remain usable; consumable compilation returns its not-ready error. Covered by suite_macros_runtime_contract."
   },
   {
    "file": "MSUF_Suite/Core/Macros/Store.lua",
    "symbol": "Store.OnChange",
    "kind": "lod",
-   "reason": "The change subscriber is installed only by the load-on-demand MSUF_Suite_QualityOfLife/MacroBuilder.lua runtime. Core draft writes are valid before it loads and need no subscriber. Covered by suite_macros_runtime_contract."
+   "reason": "The change subscriber is installed only by the load-on-demand MSUF_Suite_QualityOfLife/Macros/MacroBuilder.lua runtime. Core draft writes are valid before it loads and need no subscriber. Covered by suite_macros_runtime_contract."
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ChatPreview.lua",
+   "file": "MSUF_Suite_Options/Pages/Chat/ChatPreview.lua",
    "kind": "addon",
    "reason": "2026-10-31: MSUF host accordion navigation is optional on older hosts. Chat preview opens the original section before requesting exact search; the no-SearchBridge integration case covers this fallback.",
    "symbol": "P.W.FocusCollapsibleSection"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ChatPreviewPaint.lua",
+   "file": "MSUF_Suite_Options/Pages/Chat/ChatPreviewPaint.lua",
    "kind": "lod",
    "reason": "2026-10-31: ChatPaintMenuPreview is exported by the optional MSUF_Suite_Chat addon, not Options. Cold combat can defer that addon; the preview retries after combat and never enables the module.",
    "symbol": "painter (= P.S.ChatPaintMenuPreview)"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/QualityOfLifePreview.lua",
+   "file": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifePreview.lua",
    "kind": "lod",
    "reason": "The Glimmer LoD renderer may be absent when a cold combat preview closes before the QoL addon loads; the preview contract covers cleanup both before and after loading.",
    "symbol": "S.HideGlimmerPreview"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ChatPreviewLinks.lua",
+   "file": "MSUF_Suite_Options/Pages/Chat/ChatPreviewLinks.lua",
    "kind": "addon",
    "reason": "Host Menu2 accordion navigation is optional on older hosts. Exact search still opens the target when the helper is absent; the no-SearchBridge preview case exercises the independent local fallback.",
    "symbol": "P.W.FocusCollapsibleSection"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ChatPreviewLinks.lua",
+   "file": "MSUF_Suite_Options/Pages/Chat/ChatPreviewLinks.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 exact-search bridge is absent on older hosts. ChatPreview falls back to persistent local accordion focus; suite_chat_preview_contract exercises the absent bridge.",
    "symbol": "bridge (= P.M.SearchBridge)"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ChatPreviewLinks.lua",
+   "file": "MSUF_Suite_Options/Pages/Chat/ChatPreviewLinks.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 exact-search bridge method can be absent on older hosts. The preview falls back to local section focus without changing values; covered by suite_chat_preview_contract.",
    "symbol": "bridge.OpenSearchTarget (= P.M.SearchBridge)"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ChatPreviewWindows.lua",
+   "file": "MSUF_Suite_Options/Pages/Chat/ChatPreviewWindows.lua",
    "kind": "addon",
    "reason": "Older Menu2 hosts can omit the status feedback helper. Native rename validation works on either host.",
    "symbol": "P.M.ShowStatusFeedback"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ChatPreviewWindows.lua",
+   "file": "MSUF_Suite_Options/Pages/Chat/ChatPreviewWindows.lua",
    "kind": "addon",
    "reason": "The Chat preview can build while its optional load-on-demand runtime is absent. The native action remains disabled and the detached preview remains hidden until the provider is available.",
    "symbol": "S.ChatCanCreateTab"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ChatPreviewWindows.lua",
+   "file": "MSUF_Suite_Options/Pages/Chat/ChatPreviewWindows.lua",
    "kind": "addon",
    "reason": "The Delete Chat Tabs action stays disabled while the optional Chat runtime is absent.",
    "symbol": "S.ChatDeletableTabs"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ChatPreviewWindows.lua",
+   "file": "MSUF_Suite_Options/Pages/Chat/ChatPreviewWindows.lua",
    "kind": "addon",
    "reason": "The Chat preview can build while its optional load-on-demand runtime is absent. The native action remains disabled and the detached preview remains hidden until the provider is available.",
    "symbol": "S.ChatDetachedWindows"
@@ -3479,7 +3479,7 @@
    "symbol": "KEYRING_CONTAINER"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBarsFlyouts.lua",
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsFlyouts.lua",
    "kind": "addon",
    "reason": "MSUF Menu2 export that Main and Classic MSUF both provide; older MSUF menus lack it, so the Suite checks it before use",
    "symbol": "M.ShowStatusFeedback"
@@ -3653,13 +3653,13 @@
    "symbol": "skin.RegisterMenu"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBarsPreviewData.lua",
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreviewData.lua",
    "kind": "lod",
    "reason": "The options preview opens before the independent action bar addon loads. VirtualPaint exports the live virtual-slot preview when that addon is available.",
    "symbol": "S.ActionBarPreviewVirtual"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBarsSnapshots.lua",
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsSnapshots.lua",
    "kind": "addon",
    "reason": "The 6.5 host creates this callback while building its window toolbar. Embedded operations can run before that window exists.",
    "symbol": "M.ShowStatusFeedback"
@@ -3677,133 +3677,133 @@
    "symbol": "measureWidth (= P.T.MeasureTabWidth)"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Macros.lua",
+   "file": "MSUF_Suite_Options/Pages/Macros/Macros.lua",
    "kind": "addon",
    "reason": "The 7.0 MSUF theme provides tab width measurement and layout tracking. The 6.5 and frozen 6.22 hosts use the existing fixed-width layout.",
    "symbol": "P.T.TrackTabLayout"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Macros.lua",
+   "file": "MSUF_Suite_Options/Pages/Macros/Macros.lua",
    "kind": "addon",
    "reason": "The 7.0 MSUF theme provides tab width measurement and layout tracking. The 6.5 and frozen 6.22 hosts use the existing fixed-width layout.",
    "symbol": "T.MeasureTabWidth"
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/InventoryArchive.lua",
+   "file": "MSUF_Suite_QualityOfLife/Inventory/InventoryArchive.lua",
    "kind": "lod",
    "reason": "The archive listens before the native auction house and guild bank load-on-demand windows exist. Read only a visible window.",
    "symbol": "AuctionHouseFrame"
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/InventoryArchive.lua",
+   "file": "MSUF_Suite_QualityOfLife/Inventory/InventoryArchive.lua",
    "kind": "lod",
    "reason": "The archive listens before the native auction house and guild bank load-on-demand windows exist. Read only a visible window.",
    "symbol": "GuildBankFrame"
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/Navigation.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/Navigation.lua",
    "symbol": "native (= SuperTrackedFrame)",
    "kind": "addon",
    "reason": "Blizzard_WorldMap and Blizzard_QuestNavigation are load-on-demand. Wait for their native frames and never construct a replacement native owner."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationGuides.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationGuides.lua",
    "symbol": "tomtom.RegisterCallback (= TomTom)",
    "kind": "addon",
    "reason": "TomTom is optional. Version 4.4 uses public RegisterCallback; older releases use SetCrazyArrow. The 4.4.1 private current-target getter is only an optional seed."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationGuides.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationGuides.lua",
    "symbol": "internal.GetCrazyArrowTarget",
    "kind": "addon",
    "reason": "TomTom is optional. Version 4.4 uses public RegisterCallback; older releases use SetCrazyArrow. The 4.4.1 private current-target getter is only an optional seed."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationGuides.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationGuides.lua",
    "symbol": "tomtom.SetCrazyArrow (= TomTom)",
    "kind": "addon",
    "reason": "TomTom is optional. Version 4.4 uses public RegisterCallback; older releases use SetCrazyArrow. The 4.4.1 private current-target getter is only an optional seed."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationGuides.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationGuides.lua",
    "symbol": "apr.Arrow.SetArrowActive (= APR)",
    "kind": "addon",
    "reason": "Azeroth Pilot Reloaded is optional. Its source-verified Arrow SetArrowActive accepts active, world x/y and an optional non-coordinate action."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationGuides.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationGuides.lua",
    "symbol": "guide.Start",
    "kind": "addon",
    "reason": "Mapzeroth is optional. The source-verified Navigation Start/Stop and Journey PlanFromHere contracts belong to that addon and may be absent."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationGuides.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationGuides.lua",
    "symbol": "guide.Stop",
    "kind": "addon",
    "reason": "Mapzeroth is optional. The source-verified Navigation Start/Stop and Journey PlanFromHere contracts belong to that addon and may be absent."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationGuides.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationGuides.lua",
    "symbol": "arrow (= RXPG_ARROW)",
    "kind": "addon",
    "reason": "RestedXP is optional. Its named arrow exists only after the guide addon loads; no timer is started for an absent or hidden arrow."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationGuides.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationGuides.lua",
    "symbol": "rxp (= RXPG_ARROW)",
    "kind": "addon",
    "reason": "RestedXP is optional. Its named arrow exists only after the guide addon loads; no timer is started for an absent or hidden arrow."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationHUDPoints.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationHUDPoints.lua",
    "symbol": "stub.GetLibrary (= LibStub)",
    "kind": "addon",
    "reason": "LibStub is supplied by other addons. Use it only when an existing library can be queried without loading an addon."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationHUDPoints.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationHUDPoints.lua",
    "symbol": "ace.GetAddon",
    "kind": "addon",
    "reason": "AceAddon is optional and only resolves GatherMate2 when it has already initialized."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationHUDPoints.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationHUDPoints.lua",
    "symbol": "addon.GetNodesForZone",
    "kind": "addon",
    "reason": "Read known coordinates through the optional GatherMate2 API when the installed version exposes it."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationMap.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationMap.lua",
    "symbol": "WorldMapFrame",
    "kind": "addon",
    "reason": "Blizzard_WorldMap and Blizzard_QuestNavigation are load-on-demand. Wait for their native frames and never construct a replacement native owner."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationRoutes.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationRoutes.lua",
    "symbol": "provider (= FarstriderLib_API)",
    "kind": "addon",
    "reason": "FarstriderLib is an optional external addon. Its documented versioned API exposes FindTrailTo with normalized map coordinates."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationRoutes.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationRoutes.lua",
    "symbol": "provider.FindTrailTo (= FarstriderLib_API)",
    "kind": "addon",
    "reason": "FarstriderLib is an optional external addon. Its documented versioned API exposes FindTrailTo with normalized map coordinates."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationRoutes.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationRoutes.lua",
    "symbol": "addon (= MapzerothAddon)",
    "kind": "addon",
    "reason": "Mapzeroth is optional. The source-verified Navigation Start/Stop and Journey PlanFromHere contracts belong to that addon and may be absent."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationRoutes.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationRoutes.lua",
    "symbol": "addon.Journey (= MapzerothAddon)",
    "kind": "addon",
    "reason": "Mapzeroth is optional. The source-verified Navigation Start/Stop and Journey PlanFromHere contracts belong to that addon and may be absent."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/NavigationRoutes.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/NavigationRoutes.lua",
    "symbol": "addon.Journey.PlanFromHere (= MapzerothAddon)",
    "kind": "addon",
    "reason": "Mapzeroth is optional. The source-verified Navigation Start/Stop and Journey PlanFromHere contracts belong to that addon and may be absent."
@@ -3815,13 +3815,13 @@
    "reason": "Retail and Forever expose native world navigation; the catalog leaves the optional module unavailable on clients without C_Navigation."
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Navigation.lua",
+   "file": "MSUF_Suite_Options/Pages/Navigation/Navigation.lua",
    "symbol": "navigation (= P.S.Navigation)",
    "kind": "lod",
    "reason": "Options can load before the optional QualityOfLife navigation runtime. Import actions require its live owner."
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/Waypoints.lua",
+   "file": "MSUF_Suite_QualityOfLife/Navigation/Waypoints.lua",
    "symbol": "S.Navigation",
    "kind": "lod",
    "reason": "The standalone numeric /way owner also works without the optional Navigation parser; retain its existing command fallback."
@@ -3845,31 +3845,31 @@
    "reason": "Older MSUF hosts can omit the read-only portable typography resolver. Updated 6.5 and 7.0 providers resolve live inherited font groups, while absent providers retain the portable fallback."
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Nameplates.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/Nameplates.lua",
    "kind": "addon",
    "reason": "Hosts without the optional Menu2 SectionSwitch widget display the toggle in the section body.",
    "symbol": "headerSwitch (= P.W.SectionSwitch)"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Nameplates.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/Nameplates.lua",
    "kind": "addon",
    "reason": "Menu2 hosts without SectionSwitch display the Basics switch in the body of the accordion.",
    "symbol": "P.W.SectionSwitch"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Nameplates.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/Nameplates.lua",
    "kind": "addon",
    "reason": "Menu2 supplies SetOpenImmediate on newer collapsible entries; older entries still build their panel when the section is opened.",
    "symbol": "entry.SetOpenImmediate"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesAdvancedAuras.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua",
    "kind": "addon",
    "reason": "The MSUF ScopeOverrideBar widget is optional. Aura container and tool selectors use settings rows on older hosts.",
    "symbol": "P.W.ScopeOverrideBar"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/NameplatesWorkspace.lua",
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesWorkspace.lua",
    "kind": "state",
    "reason": "Menu2 owns the current page scroll frame. Reset scroll when the native frame is available after switching nameplate type.",
    "symbol": "scroll.SetVerticalScroll"

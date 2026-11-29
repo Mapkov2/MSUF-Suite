@@ -4,7 +4,7 @@ local Loads, Grid, Model = P.ItemLoads, P.GridView, P.InventoryModel
 local VIEW = NS.BagsView
 -- The offline view of the bag window: another character's recorded bags or
 -- bank, or the warband bank (Retail), from Quality of Life's Inventory
--- archive (MSUF_Suite_QualityOfLife/InventoryArchive.lua). The archive keeps
+-- archive (MSUF_Suite_QualityOfLife/Inventory/InventoryArchive.lua). The archive keeps
 -- item counts only; this file reads them through its read-only calls and
 -- keeps nothing beyond display records of the shown snapshot (one per item
 -- type, reused while the snapshot is unchanged). The view only shows: no row

@@ -315,7 +315,7 @@ end
 -- Blizzard's spot above the chat; point, x and y stay for its mover, profile
 -- import and undo. Look, font, scale and layer are set once outside combat
 -- (MSUF_Suite_QualityOfLife/BattleNetToast.lua). Its settings show on the
--- Skinning page (MSUF_Suite_Options/Pages/QualityOfLifeOwners.lua).
+-- Skinning page (MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeOwners.lua).
 B.Module("bnetToast", {
     title = "Battle.net toast",
     description = "Move Blizzard's Battle.net toast in MSUF Edit Mode and give it a Suite look and font. Nothing of it runs in combat unless the toast shows.",

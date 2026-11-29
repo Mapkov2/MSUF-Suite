@@ -23,7 +23,7 @@ local function Readout(sample)
 end
 local config = { showDistance = true, showETA = true, units = 1, display = 2, hideDistance = 10 }
 local function Sample()
-    Load("MSUF_Suite_QualityOfLife/NavigationModel.lua", modelNamespace)
+    Load("MSUF_Suite_QualityOfLife/Navigation/NavigationModel.lua", modelNamespace)
     return modelNamespace.Navigation.Sample({}, config, 1, 450)
 end
 local yards, minutes = locale["%d yd"], locale["%d min %02d sec"]

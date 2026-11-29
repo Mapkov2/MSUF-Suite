@@ -1,5 +1,5 @@
 local root = assert(arg[1], "repository root required")
-local source = arg[2] or root .. "/MSUF_Suite_QualityOfLife/GroupDeathAlert.lua"
+local source = arg[2] or root .. "/MSUF_Suite_QualityOfLife/Group/GroupDeathAlert.lua"
 local selected = arg[3]
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local SECRET = {}

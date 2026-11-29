@@ -446,7 +446,7 @@ do
     local previewOptions = { Suite = setmetatable({
         ResolveTexture = function(key) return key ~= "" and key or nil end,
     }, { __index = private.NS }) }
-    local path = (arg and arg[3]) or root .. "/MSUF_Suite_Options/Pages/NameplatesPreviewDecor.lua"
+    local path = (arg and arg[3]) or root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewDecor.lua"
     assert(loadfile(path))("Options", previewOptions)
     local values = { look = 1, enemy = true, nativeCastFillTexture = "cast" }
     local function Get(_, key) return values[key] end
@@ -733,7 +733,7 @@ local P = {
 }
 for key in pairs(config) do P.catalog.nameplates.rules[key] = { key = key, default = "" } end
 P.catalog.nameplates.rules.nativeFocusHealthFillTexture = { key = "nativeFocusHealthFillTexture", default = "" }
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplateBarTextures.lua"))("Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplateBarTextures.lua"))("Options", P)
 P.NameplateBarTextures.Register()
 assert(P.NameplateBarTextures.Target("nativeHealthBackgroundTexture").page == "opt_bars")
 assert(P.NameplateBarTextures.Target("nativeFocusHealthFillTexture").page == "opt_bars")

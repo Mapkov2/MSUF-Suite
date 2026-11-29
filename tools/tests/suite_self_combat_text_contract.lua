@@ -145,7 +145,7 @@ S.RGB = function(hex) return tonumber(hex:sub(1, 2), 16)/255, tonumber(hex:sub(3
 S.Queue = function() error("combat text must not defer its payload") end
 local private = {}
 assert(loadfile(root .. "/MSUF_Suite_Modules/Runtime.lua"))("MSUF_Suite_Modules", private)
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SelfCombatText.lua"))("MSUF_Suite_QualityOfLife", private)
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/CombatText/SelfCombatText.lua"))("MSUF_Suite_QualityOfLife", private)
 local M = assert(S.instances.selfCombatText)
 assert(created == 0 and fontCount == 0 and reads == 0 and writes == 0, "disabled module did work")
 M.config = {}

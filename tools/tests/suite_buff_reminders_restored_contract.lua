@@ -308,7 +308,7 @@ do
 end
 -- The options page shows every demon, learned or not.
 do
-    local source = assert(io.open(root .. "/MSUF_Suite_Options/Pages/BuffReminders.lua", "rb")):read("*a")
+    local source = assert(io.open(root .. "/MSUF_Suite_Options/Pages/BuffReminders/BuffReminders.lua", "rb")):read("*a")
     assert(not source:find("IsSpellKnown", 1, true) and not source:find("IsSpellInSpellBook", 1, true),
         "the demon picker hides or blocks demons the character has not learned")
 end

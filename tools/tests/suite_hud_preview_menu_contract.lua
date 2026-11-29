@@ -35,7 +35,7 @@ P.S.PlanningTools = { Active = function() return true end, Window = {
     Open = function(tab) plannerTab = tab return true end,
 } }
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/PlanningTools.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/HUD.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/HUD/HUD.lua"))("MSUF_Suite_Options", P)
 page.build({})
 actions["planner.runs"]()
 assert(plannerTab == "runs" and menu.shown, "HUD planner link must retain its exact archive tab")

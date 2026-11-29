@@ -1,6 +1,6 @@
 local root = assert(arg[1], "repository root required")
-local runtimePath = arg[2] or root .. "/MSUF_Suite_QualityOfLife/LootRolls.lua"
-local dataPath = arg[3] or root .. "/MSUF_Suite_QualityOfLife/LootRollData.lua"
+local runtimePath = arg[2] or root .. "/MSUF_Suite_QualityOfLife/Loot/LootRolls.lua"
+local dataPath = arg[3] or root .. "/MSUF_Suite_QualityOfLife/Loot/LootRollData.lua"
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local checks = 0
 local function Check(value, message)
@@ -155,7 +155,7 @@ local function Setup(forever, prepare)
         ToggleHistory = function() state.historyOpened = true end,
     } }
     assert(loadfile(dataPath))("MSUF_Suite_QualityOfLife", P)
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/LootRollHistory.lua"))("MSUF_Suite_QualityOfLife", P)
+    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Loot/LootRollHistory.lua"))("MSUF_Suite_QualityOfLife", P)
     assert(loadfile(runtimePath))("MSUF_Suite_QualityOfLife", P)
     state.historyAPI = P.LootRollHistory
     local M = assert(state.module)

@@ -430,7 +430,7 @@ C_ChatInfo = {
 }
 local keysAddon = { NS = NS, Suite = S }
 for _, file in ipairs({ "MPlusKeystoneSources", "MPlusKeystoneTeleport", "MPlusKeystoneShare" }) do
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("MSUF_Suite_QualityOfLife", keysAddon)
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", keysAddon)
 end
 local m = assert(installed.mythicKeyShare)
 m.active, m.config = true, {}
@@ -670,7 +670,7 @@ end
 -- The Suite's questions (S.Confirm, S.AskText) live in MSUF_Suite_Modules/Dialogs.lua.
 assert(loadfile(root .. "/MSUF_Suite_Modules/Dialogs.lua"))("MSUF_Suite_Modules", { Suite = S })
 for _, file in ipairs({ "MerchantWatch", "SharedItems", "MerchantQuestNeeds", "MerchantList" }) do
-    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("test", { NS = NS, Suite = S })
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("test", { NS = NS, Suite = S })
 end
 local list = modules.merchantList
 list.active, list.context, list.config = true, TimerContext("merchantList", list, Context()), { rowHeight = 44 }
@@ -967,7 +967,7 @@ local P={Suite=Suite,HM={SkipHistoryCheckpoint=function() end},M={frame=UIParent
 P.S={Config=function() return current end}
 P.Get=function(_,key) return current[key] end
 P.Set=function(_,key,value) writes=writes+1;current[key]=value;return true end
-assert(loadfile(root..'/MSUF_Suite_Options/Pages/DataTextsSourcePicker.lua'))('MSUF_Suite_Options',P)
+assert(loadfile(root..'/MSUF_Suite_Options/Pages/DataTexts/DataTextsSourcePicker.lua'))('MSUF_Suite_Options',P)
 local anchor=Widget()
 assert(P.DataTextsSourcePicker.Open(anchor,1,1))
 local popup
@@ -1030,7 +1030,7 @@ if scenario:match('^save_') then
     else assert(writes==0,'old Save as dialog saved a different profile session') end
     return
 end
-assert(loadfile(root..'/MSUF_Suite_Options/Pages/ActionBars.lua'))('MSUF_Suite_Options',P)
+assert(loadfile(root..'/MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua'))('MSUF_Suite_Options',P)
 local found,seen={},{}
 local function Visit(fn)
     if type(fn)~='function' or seen[fn] then return end
@@ -1089,7 +1089,7 @@ Suite.InCombat=P.Combat
 local bridge={}
 assert(loadfile(root..'/MSUF_Suite_Options/Menu/Bridge.lua'))('MSUF_Suite_Options',bridge)
 P.ProfileGuard=bridge.ProfileGuard
-assert(loadfile(root..'/MSUF_Suite_Options/Pages/DataTexts.lua'))('MSUF_Suite_Options',P)
+assert(loadfile(root..'/MSUF_Suite_Options/Pages/DataTexts/DataTexts.lua'))('MSUF_Suite_Options',P)
 local found,seen={},{}
 local function Visit(fn)
     if type(fn)~='function' or seen[fn] then return end

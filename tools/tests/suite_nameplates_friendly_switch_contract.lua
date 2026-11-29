@@ -67,8 +67,8 @@ P.Suite.SetFriendlyNameplates = function(scope, on, values)
     config[skinKeys[scope]], native[scope] = on, on
     return true
 end
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesDirectSettings.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(arg[2] or root .. "/MSUF_Suite_Options/Pages/NameplatesSectionsLayout.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(arg[2] or root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesSectionsLayout.lua"))("MSUF_Suite_Options", P)
 local Layout = P.NameplatesSectionsLayout
 local function Header(scope)
     local body = {}

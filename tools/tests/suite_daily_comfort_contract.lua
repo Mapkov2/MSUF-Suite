@@ -148,7 +148,7 @@ local function ReportChatWindows()
     report()
 end
 
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/CharacterPanel.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Character/CharacterPanel.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/DailyComfort.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
