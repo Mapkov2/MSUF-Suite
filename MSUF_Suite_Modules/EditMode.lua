@@ -223,6 +223,10 @@ end
 
 local function Element(id, elementID, spec)
     local function Frame() return SpecFrame(spec) end
+    local positionLock = spec.isPositionLocked
+    local api = positionLock and API()
+    local capabilities = api and api.GetCapabilities and api.GetCapabilities()
+    local supportsPositionLock = capabilities and capabilities.positionLock == true
     local element = {
         id = elementID,
         label = S.Text(spec.label),
@@ -232,10 +236,12 @@ local function Element(id, elementID, spec)
         getFrame = Frame,
         isEnabled = function()
             return S.states[id].active and (not spec.isEnabled or spec.isEnabled())
+                and (supportsPositionLock or not positionLock or not positionLock())
                 and (not spec.visible or spec.visible()) and Frame() ~= nil
         end,
         openSettings = spec.openSettings or function() return S.Open(id) end,
     }
+    if supportsPositionLock then element.isPositionLocked = positionLock end
     -- false drops the popup's W/H readout (hosts without the field show it).
     if spec.sizeSummary == false then element.sizeSummary = false end
     if spec.nativePosition then

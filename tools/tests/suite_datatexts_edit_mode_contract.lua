@@ -93,6 +93,22 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     options.MoveOnScreen(ID, BAR, true)
     assert(hidden == 2, "a host without popup support must still open Edit Mode")
 
+    local anchor = world.MM.host
+    local oldAnchor = S.MinimapDock.Anchor
+    S.MinimapDock.Anchor = function() return anchor end
+    config.bar42MinimapDock = true
+    assert(not mover.isEnabled(), "older host accepted a movable minimap panel")
+    api.GetCapabilities = function() return { positionLock = true, relativePositionSteps = true, positionFields = true } end
+    S.UnregisterEditElements(ID)
+    S.instances[ID]:RegisterMovers()
+    local attached = assert(world.movers[OWNER .. "/" .. BAR])
+    assert(attached.isEnabled() and attached.getFrame() == bar.frame, "minimap panel did not join Edit Mode")
+    assert(attached.isPositionLocked(), "minimap panel allowed direct movement")
+    anchor = nil
+    assert(attached.isEnabled() and not attached.isPositionLocked(), "lost minimap anchor kept panel locked")
+    S.MinimapDock.Anchor = oldAnchor
+    config.bar42MinimapDock = false
+
     world.combat = true
     api.EnterEditMode = function() error("Edit Mode entered in combat") end
     options.MoveOnScreen(ID, BAR, true)
