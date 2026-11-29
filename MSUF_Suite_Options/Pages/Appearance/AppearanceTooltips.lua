@@ -291,7 +291,11 @@ local function UnitVitalsRows(skin, id, rows)
         end
         Texture("Texture", "Bar texture")
         Texture("Background", "Bar background")
-        Label(Add("slider", "Bar width", field .. "Width"), "Bar width")
+        local width = Add("slider", "Bar width", field .. "Width")
+        Label(width, "Bar width")
+        width.unavailable = function()
+            if card and card.Setting("unitBarsFit") then return Tr("Off while the bars fit the tooltip width.") end
+        end
         Label(Add("slider", "Bar height", field .. "Height"), "Bar height")
         Color("Color", "Bar color")
         Color("BackgroundColor", "Bar background color")
@@ -299,6 +303,8 @@ local function UnitVitalsRows(skin, id, rows)
     Add("dropdown", "Health bar", "unitHealth",
         Kit.Values({ "native", "show", "hide" }, { native = "Blizzard", show = "Custom", hide = "Disabled" }))
     Add("toggle", "Resource Bar", "unitPower")
+    Add("toggle", "Fit bars to tooltip width", "unitBarsFit").tooltip =
+        Tr("Health and resource bars always span the full tooltip width.")
     Add("toggle", "Show bar values", "unitValueText")
     Add("dropdown", "Health text", "unitHealthTextFormat", HealthTextFormats())
     local font = Add("dropdown", "Font", "unitHealthTextFont",

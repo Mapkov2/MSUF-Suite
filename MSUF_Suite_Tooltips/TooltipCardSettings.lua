@@ -8,7 +8,7 @@ local limits = { iconSize = { 16, 38 }, x = { 4, 64 }, y = { -14, 14 }, height =
     borderWidth = { 1, 4 }, unitHealthHeight = { 8, 36 }, unitPowerHeight = { 8, 36 },
     unitHealthTextSize = { 0, 32 }, unitHealthTextX = { -150, 150 }, unitHealthTextY = { -100, 100 } }
 local unitFields = { "unitHealth", "unitPower", "unitValueText", "unitHealthTextFormat", "unitHealthTextFont",
-    "unitHealthTextSize", "unitHealthTextColor", "unitHealthTextX", "unitHealthTextY" }
+    "unitHealthTextSize", "unitHealthTextColor", "unitHealthTextX", "unitHealthTextY", "unitBarsFit" }
 local unitBars = { unitHealth = true, unitPower = true }
 local unitColors = { unitHealthTextColor = true }
 for prefix in pairs(unitBars) do

@@ -257,6 +257,20 @@ vitals.NativeResized(0)
 assert(unitBar.points[1][4] == -4 and unitBar.points[2][4] == -20, "a transient zero width moved the bars")
 vitals.NativeResized(204, 0, 0)
 combat = false
+config.unitBarsFit = true
+vitals.Refresh()
+assert(unitBar.points[1][4] == 0 and unitBar.points[2][4] == 0 and unitBar.points[1][5] == -3
+    and powerBar.points[1][4] == 0 and powerBar.points[2][4] == 0,
+    "fitted bars did not span the tooltip edge to edge")
+local fittedWrites = unitBar.pointWrites
+vitals.NativeResized(260)
+assert(unitBar.pointWrites == fittedWrites, "a fitted bar did Lua work when only the tooltip width changed")
+vitals.NativeResized(94, -56, 10)
+assert(unitBar.points[1][4] == -56 and unitBar.points[2][4] == 10, "fitted bars ignored the widened card edges")
+vitals.NativeResized(204, 0, 0)
+config.unitBarsFit = nil
+vitals.Refresh()
+assert(unitBar.points[1][4] == 63, "turning off the fit did not restore the bar geometry")
 vitals.MediaRegistered("Unrelated")
 assert(mediaRefreshes == 0)
 media["Missing pack"] = "Late.tga"

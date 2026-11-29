@@ -30,7 +30,7 @@ local defaults = {
     unitHealthTextColor = { 1, 1, 1, 1 }, unitHealthTextX = 0, unitHealthTextY = 0,
     unitHealthHeight = 12, unitPowerHeight = 10,
     unitHealthColor = { .24, .75, .36, 1 }, unitPowerColor = { .29, .58, .94, 1 },
-    unitHealthWidth = 100, unitPowerWidth = 100,
+    unitHealthWidth = 100, unitPowerWidth = 100, unitBarsFit = true,
     unitHealthX = 0, unitHealthY = 0, unitPowerX = 0, unitPowerY = 0,
     unitHealthTexture = "", unitPowerTexture = "",
     unitHealthBackground = "", unitPowerBackground = "",

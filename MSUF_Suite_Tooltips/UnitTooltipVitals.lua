@@ -74,13 +74,16 @@ local function Place(view, shape)
     if not shape.shown then return end
     local cardLeft, cardRight = view.cardLeft, view.cardRight
     if view.native and config.mode == "native" then cardLeft, cardRight = 0, 0 end
-    local inset = 2
-    if view.width and view.width > 0 and shape.width ~= 100 then
+    -- Fitted bars span the visible card edge to edge. Both anchors follow
+    -- the tooltip, so later size changes need no Lua work.
+    local fit = config.fit
+    local x, inset = fit and 0 or shape.x, fit and 0 or 2
+    if not fit and view.width and view.width > 0 and shape.width ~= 100 then
         local width = view.width + cardRight - cardLeft
         if width > 4 then inset = (width - (width - 4) * shape.width / 100) / 2 end
     end
-    local left = cardLeft + shape.x + inset
-    local right = cardRight + shape.x - inset
+    local left = cardLeft + x + inset
+    local right = cardRight + x - inset
     local y = shape.y - shape.offset
     if shape.left ~= left or shape.right ~= right or shape.top ~= y then
         bar:ClearAllPoints()
@@ -100,8 +103,9 @@ local function Resize(view, width, left, right)
     if not resized and not shifted then return end
     if resized then view.width = width end
     if shifted then view.cardLeft, view.cardRight = left, right end
-    if shifted or view.healthShape.width ~= 100 then Place(view, view.healthShape) end
-    if shifted or view.powerShape.width ~= 100 then Place(view, view.powerShape) end
+    local scaled = resized and not config.fit
+    if shifted or scaled and view.healthShape.width ~= 100 then Place(view, view.healthShape) end
+    if shifted or scaled and view.powerShape.width ~= 100 then Place(view, view.powerShape) end
 end
 
 local function Create(parent, native)
@@ -508,6 +512,7 @@ local function ReadConfig(suite)
     local resolve = suite and suite.ResolveTexture or DefaultTexture
     local mode, power = Card.Setting("unitHealth"), Card.Setting("unitPower")
     config.mode, config.power, config.text = mode, power, Card.Setting("unitValueText")
+    config.fit = Card.Setting("unitBarsFit")
     config.health = ReadStyle("unitHealth", resolve)
     config.resource = ReadStyle("unitPower", resolve)
     config.healthText = ReadHealthText(suite, config.text)

@@ -50,7 +50,7 @@ local function Body(ctx, body, width)
     P.Button(ctx, body, "Reset content order", 16, y - 6, math.min(216, width), function()
         P.SetMany(MODULE, { unitContentOrder = "", creatureContentOrder = "", itemContentOrder = "" })
     end)
-    return -y + 44
+    return y - 32
 end
 
 function P.BuildTooltipContentOrder(ctx, builder)
@@ -65,5 +65,6 @@ function P.BuildTooltipContentOrder(ctx, builder)
             local width = math.max(250, (P.HM.GetSectionWidth(body) or builder.width or 720) - 32)
             return Body(ctx, body, width)
         end,
+        finish = function(body, y) P.FinishBody(builder, body, y) end,
     })
 end
