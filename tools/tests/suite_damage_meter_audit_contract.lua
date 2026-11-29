@@ -322,6 +322,10 @@ if forever then
     D.SetWindowType(win, D.THREAT)
     assert(win.meterType == D.THREAT and win.styleGen == M.styleGen, "the window did not switch to threat in place")
     assert(not buttons.session.shown and not buttons.session.configuredShown, "a threat window must not offer fights")
+    assert(not buttons.sessionToggle.configuredShown, "Threat must not have a fight toggle")
+    D.OpenTypeMenu(win, win.header)
+    assert(not D.typePanel.sessionButtons[1].shown and not D.typePanel.sessionButtons[2].shown)
+    D.HideTypeMenu()
     assert(buttons.settings.shown and buttons.reset.shown and buttons.type.shown and not buttons.target.shown,
         "a threat window keeps settings, reset and the meter picker")
     assert(X(buttons.settings) == Slot(1) and X(buttons.reset) == Slot(2) and X(buttons.type) == Slot(3),
@@ -360,7 +364,12 @@ do
     Settings({headerVisible = true, headerSelectors = false, headerOutside = true, headerMouseover = true,
         headerTimer = false, combatTime = true, headerButtonStyle = 2, titleOffsetX = 0, showTitle = true})
     local c = S.Config(ID)
-    local visibleRight = -5 - 2 * (math.min(c.headerIconSize, c.headerHeight) + 2)
+    local visibleRight = -5 - 2 * (math.min(c.headerIconSize, c.headerHeight) + 2) - 12
+    local toggle = assert(win.buttons.sessionToggle, "the header must have one C/O toggle")
+    assert(not win.buttons.current and not win.buttons.overall, "the old pair of header buttons is still present")
+    D.SetWindowSession(win, D.SESSION.CURRENT)
+    assert(toggle.label.text == "C" and toggle.alpha == 0 and toggle.shown,
+        "the compact header must keep the toggle ready for hover")
     CheckControls(0, -5)
     assert(glyph.desaturated and glyph.tint[1] == glyph.tint[2] and glyph.tint[2] == glyph.tint[3] and glyph.tint[3] < 1,
         "Midnight Dark must desaturate and tint the existing atlas glyphs")
@@ -372,6 +381,26 @@ do
 
     D.HoverEnter(win.header)
     CheckControls(1, visibleRight)
+    assert(toggle.alpha == 1)
+    toggle.scripts.OnClick(toggle)
+    assert(win.cfgSession == D.SESSION.OVERALL and toggle.label.text == "O")
+    toggle.scripts.OnClick(toggle)
+    assert(win.cfgSession == D.SESSION.CURRENT and toggle.label.text == "C")
+    D.SetWindowSession(win, D.SESSION.CURRENT, 7, 65)
+    assert(win.sessionID == 7 and win.buttons.session.label.text == "#" and toggle.label.text == "C",
+        "the pinned fight must remain identifiable")
+    toggle.scripts.OnClick(toggle)
+    assert(not win.sessionID and win.cfgSession == D.SESSION.OVERALL and toggle.label.text == "O",
+        "the toggle did not leave the pinned fight")
+    toggle.scripts.OnClick(toggle)
+    D.HeaderClick(win.header, "RightButton")
+    local currentTile, overallTile = unpack(D.typePanel.sessionButtons)
+    assert(currentTile.shown and currentTile.arrow.text == "C" and overallTile.shown and overallTile.arrow.text == "O",
+        "right-click meter picker must include both session shortcuts")
+    overallTile.scripts.OnClick(overallTile)
+    assert(win.cfgSession == D.SESSION.OVERALL and toggle.label.text == "O" and not D.typePanel:IsShown(),
+        "the menu choice did not update the header toggle")
+    toggle.scripts.OnClick(toggle)
     win.header.IsMouseOver = function() return true end
     D.HoverLeave(settings)
     CheckControls(1, visibleRight)
@@ -387,6 +416,14 @@ do
     CheckControls(0, -5)
     assert(glyph.desaturated == false and glyph.tint[1] == 1 and glyph.tint[2] == 1 and glyph.tint[3] == 1,
         "selecting the default style must restore the original atlas colors")
+    Settings({headerSelectors = true})
+    assert(win.buttons.session.shown and win.buttons.session.label.text == "v" and toggle.label.text == "C",
+        "the fight dropdown must remain available without duplicating the C/O glyph")
+    Settings({headerSessionShortcuts = false})
+    assert(not toggle.shown and win.buttons.session.label.text == "C")
+    D.HeaderClick(win.header, "RightButton")
+    assert(currentTile.shown and overallTile.shown, "disabling the header shortcuts hid the picker entries")
+    D.HideTypeMenu()
 end
 
 print("Damage meter audit: Delves, reports, Mythic+ reset, header timer and buttons, threat fights and search aliases passed")

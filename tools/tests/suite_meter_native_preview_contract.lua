@@ -124,6 +124,17 @@ Visible()
 assert(paints > 0 and preview.selected() == 1, "first open needed a picker change")
 assert(not win.timer:IsShown() and not win.sampleTimer, "disabled timer appeared in the initial sample")
 do
+    local toggle = assert(win.buttons.sessionToggle)
+    assert(toggle:IsVisible() and toggle.label:GetText() == "C", "the preview must show the active mode on the toggle")
+    toggle:GetScript("OnClick")(toggle)
+    assert(win.overall and win.cfgSession == D.SESSION.OVERALL and config.w1Session == D.SESSION.CURRENT,
+        "the preview toggle changed the live profile or failed to change its sample")
+    assert(toggle.label:GetText() == "O", "the preview toggle did not display Overall")
+    toggle:GetScript("OnClick")(toggle)
+    assert(not win.overall and win.cfgSession == D.SESSION.CURRENT and toggle.label:GetText() == "C",
+        "the preview toggle did not return to Current")
+end
+do
     local picker = assert(ui.ctx.meterWindowPicker, "missing preview window picker")
     local function OpenChoices(count)
         picker:GetScript("OnClick")(picker)

@@ -89,5 +89,5 @@ function D.LayoutFavorites(panel)
         Position(button, button.groupIndex, button.baseY - shift)
         button.arrow:SetText(favorites[button.meterType] and "*" or ">")
     end
-    panel:SetHeight(panel.baseHeight + shift + 36)
+    panel:SetHeight(panel.baseHeight + shift + 36 + (panel.sessionHeight or 0))
 end

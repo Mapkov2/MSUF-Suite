@@ -28,15 +28,21 @@ local function Hits(ui, win)
     local buttonKeys = { settings = "windowCount", reset = "action.reset_data", session = "w1Session", type = "w1Type", target = "targetSelector" }
     for key, button in pairs(win.buttons) do
         button:SetFrameLevel(win.header:GetFrameLevel() + 8)
-        local section = "suite_damageMeter_" .. sections[key]
-        button:SetScript("OnClick", function() ui:Focus(section) end)
-        local target = K.Jump(ui, button, win.header, section)
-        target:SetFrameLevel(win.header:GetFrameLevel() + 9)
-        targets.buttons[key] = target
-        E.Handle(preview, target, button, key .. "Offset", buttonLabels[key], "buttons", section, buttonKeys[key])
-        Properties(target, key .. "Size", nil, "headerIconSize")
-        if key == "session" then
-            target.openSample = function(owner) P.S.DamageMeterOpenPreviewFight(win, owner, ui.refreshPreview) end
+        if key == "sessionToggle" then
+            button:SetScript("OnClick", function()
+                P.S.DamageMeterTogglePreviewSession(win, ui.refreshPreview)
+            end)
+        else
+            local section = "suite_damageMeter_" .. sections[key]
+            button:SetScript("OnClick", function() ui:Focus(section) end)
+            local target = K.Jump(ui, button, win.header, section)
+            target:SetFrameLevel(win.header:GetFrameLevel() + 9)
+            targets.buttons[key] = target
+            E.Handle(preview, target, button, key .. "Offset", buttonLabels[key], "buttons", section, buttonKeys[key])
+            Properties(target, key .. "Size", nil, "headerIconSize")
+            if key == "session" then
+                target.openSample = function(owner) P.S.DamageMeterOpenPreviewFight(win, owner, ui.refreshPreview) end
+            end
         end
         P.HM.SkipHistoryCheckpoint(button)
     end

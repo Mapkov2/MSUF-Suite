@@ -107,6 +107,12 @@ function D.SelectPreviewSession(win, value, sessionID, duration)
     if win.refreshFightPreview then win.refreshFightPreview() end
 end
 
+function S.DamageMeterTogglePreviewSession(win, refresh)
+    if not win.menuPreview or win.meterType == D.THREAT then return end
+    win.refreshFightPreview = refresh
+    D.ToggleWindowSession(win)
+end
+
 function S.DamageMeterDrawMenuPreview(parent, index, details)
     Style()
     local win = parent.damageMeterMenuPreview or Create(parent, index)

@@ -94,6 +94,14 @@ function D.SetWindowSession(win, value, sessionID, duration)
     end
 end
 
+local function NextSession(win)
+    return win.overall and D.SESSION.CURRENT or D.SESSION.OVERALL
+end
+
+function D.ToggleWindowSession(win)
+    if win.meterType ~= D.THREAT then D.SetWindowSession(win, NextSession(win)) end
+end
+
 local TYPE_WIDTH, TYPE_PAD, TYPE_GAP, TYPE_ROW, TYPE_HEADING = 376, 10, 6, 24, 20
 local TYPE_TILE = (TYPE_WIDTH - TYPE_PAD * 2 - TYPE_GAP) / 2
 local function MixColor(first, second, amount)
@@ -183,14 +191,10 @@ local function TypeFontString(parent)
     S.SetFont(fontString, nil, 11, "")
     return fontString
 end
--- One meter type tile: the index-th of its group, two per row below y.
-local function TypeTile(panel, index, meterType, y, collection)
+
+local function PickerButton(panel, label, glyph)
     local button = S.CreateFrame("Button", nil, panel)
-    button.meterType, button.groupIndex, button.baseY = meterType, index, y
-    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:SetSize(TYPE_TILE, TYPE_ROW)
-    button:SetPoint("TOPLEFT", panel, "TOPLEFT", TYPE_PAD + ((index - 1) % 2) * (TYPE_TILE + TYPE_GAP),
-        y - math.floor((index - 1) / 2) * (TYPE_ROW + TYPE_GAP))
     button.bg = S.CreateTexture(button, nil, "BACKGROUND")
     button.bg:SetAllPoints(button)
     button.accent = S.CreateTexture(button, nil, "ARTWORK")
@@ -202,10 +206,20 @@ local function TypeTile(panel, index, meterType, y, collection)
     button.label:SetPoint("RIGHT", button, "RIGHT", -14, 0)
     button.label:SetJustifyH("LEFT")
     button.label:SetWordWrap(false)
-    button.label:SetText(D.TypeName(meterType))
+    button.label:SetText(label)
     button.arrow = TypeFontString(button)
     button.arrow:SetPoint("RIGHT", button, "RIGHT", -5, 0)
-    button.arrow:SetText(">")
+    button.arrow:SetText(glyph)
+    return button
+end
+
+-- One meter type tile: the index-th of its group, two per row below y.
+local function TypeTile(panel, index, meterType, y, collection)
+    local button = PickerButton(panel, D.TypeName(meterType), ">")
+    button.meterType, button.groupIndex, button.baseY = meterType, index, y
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    button:SetPoint("TOPLEFT", panel, "TOPLEFT", TYPE_PAD + ((index - 1) % 2) * (TYPE_TILE + TYPE_GAP),
+        y - math.floor((index - 1) / 2) * (TYPE_ROW + TYPE_GAP))
     button:SetScript("OnClick", TypePicked)
     button:SetScript("OnEnter", TypeEntered)
     button:SetScript("OnLeave", TypeLeft)
@@ -214,6 +228,35 @@ local function TypeTile(panel, index, meterType, y, collection)
     return button
 end
 D.CreateTypeTile, D.StyleTypeTile = TypeTile, TypeTileStyle
+
+local function SessionLabel(value)
+    if value == D.SESSION.OVERALL then return S.BlizzardText("DAMAGE_METER_OVERALL_SESSION", "Overall") end
+    return S.BlizzardText("DAMAGE_METER_CURRENT_SESSION", "Current fight")
+end
+
+local function PaintSessionChoice(button, hovered)
+    local panel = button:GetParent()
+    local win = panel.win
+    if win then TypeTileStyle(button, panel.palette, not win.sessionID and win.cfgSession == button.sessionChoice, hovered) end
+end
+
+local function ChooseSession(button)
+    local win = button:GetParent().win
+    if not win then return end
+    D.HideTypeMenu()
+    D.SetWindowSession(win, button.sessionChoice)
+end
+
+local function SessionTile(panel, value, glyph, x)
+    local button = PickerButton(panel, SessionLabel(value), glyph)
+    button.sessionChoice = value
+    button:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", x, 36)
+    button:RegisterForClicks("LeftButtonUp")
+    button:SetScript("OnClick", ChooseSession)
+    button:SetScript("OnEnter", function(tile) PaintSessionChoice(tile, true) end)
+    button:SetScript("OnLeave", function(tile) PaintSessionChoice(tile, false) end)
+    return button
+end
 
 -- Blizzard's three groups, each a heading above its tiles; returns the
 -- height they take.
@@ -243,6 +286,10 @@ local function EnsureTypePanel()
     panel:SetScript("OnEvent", TypeOutside)
     panel:SetScript("OnHide", function(self) self:UnregisterEvent("GLOBAL_MOUSE_DOWN") end)
     panel.buttons, panel.headings = {}, {}
+    panel.sessionButtons = {
+        SessionTile(panel, D.SESSION.CURRENT, "C", TYPE_PAD),
+        SessionTile(panel, D.SESSION.OVERALL, "O", TYPE_PAD + TYPE_TILE + TYPE_GAP),
+    }
     panel.bg = S.CreateTexture(panel, nil, "BACKGROUND")
     panel.bg:SetAllPoints(panel)
     panel.bg:SetColorTexture(.055, .062, .067, .97)
@@ -279,6 +326,17 @@ function D.OpenTypeMenu(win, owner)
     for meterType, button in pairs(panel.buttons) do
         TypeTileStyle(button, panel.palette, win.meterType == meterType, false)
         button.arrow:SetTextColor(unpack(panel.palette.accent))
+    end
+    local sessions = win.meterType ~= D.THREAT
+    panel.sessionHeight = sessions and TYPE_ROW + TYPE_GAP or 0
+    for _, button in ipairs(panel.sessionButtons) do
+        button:SetShown(sessions)
+        if sessions then
+            D.FontStyle(button.label, 11, "details")
+            D.FontStyle(button.arrow, 11, "details")
+            button.arrow:SetTextColor(unpack(panel.palette.accent))
+            PaintSessionChoice(button, false)
+        end
     end
     D.LayoutFavorites(panel)
     panel:ClearAllPoints()
@@ -327,9 +385,8 @@ local function SessionMenu(_, root, win)
         root:CreateDivider()
     end
     local data = Choices(win)
-    root:CreateRadio(S.BlizzardText("DAMAGE_METER_CURRENT_SESSION", "Current fight"), SessionSelected, SessionChosen,
-        data.current)
-    root:CreateRadio(S.BlizzardText("DAMAGE_METER_OVERALL_SESSION", "Overall"), SessionSelected, SessionChosen, data.overall)
+    root:CreateRadio(SessionLabel(D.SESSION.CURRENT), SessionSelected, SessionChosen, data.current)
+    root:CreateRadio(SessionLabel(D.SESSION.OVERALL), SessionSelected, SessionChosen, data.overall)
 end
 
 -- Every per-window key of the catalog (window 1 section) moves on close.
@@ -449,6 +506,11 @@ end
 local menus = { session = SessionMenu, settings = SettingsMenu }
 function D.HeaderButtonClick(button)
     local win, kind = button.win, button.kind
+    if kind == "sessionToggle" then
+        D.ToggleWindowSession(win)
+        if GameTooltip:GetOwner() == button then GameTooltip:SetText(SessionLabel(NextSession(win))) end
+        return
+    end
     if kind == "reset" then
         S.DamageMeterReset(false)
         return
@@ -472,7 +534,7 @@ end
 function D.HeaderButtonEnter(button)
     D.HoverEnter(button)
     GameTooltip:SetOwner(button, "ANCHOR_TOP")
-    GameTooltip:SetText(ButtonLabel(button.kind))
+    GameTooltip:SetText(button.kind == "sessionToggle" and SessionLabel(NextSession(button.win)) or ButtonLabel(button.kind))
     GameTooltip:Show()
 end
 

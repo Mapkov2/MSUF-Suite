@@ -51,6 +51,10 @@ do
         "sample fight did not update the preview")
     assert(config.w1Session == D.SESSION.OVERALL, "sample selection saved over the real fight")
     choices.Overall.choose(choices.Overall.data)
+    S.DamageMeterTogglePreviewSession(preview, function() refreshes = refreshes + 1 end)
+    assert(preview.cfgSession == D.SESSION.CURRENT and not preview.sessionID and refreshes == 3
+        and config.w1Session == D.SESSION.OVERALL, "the C shortcut must change only the isolated sample")
+    S.DamageMeterTogglePreviewSession(preview)
     C_DamageMeter.GetAvailableCombatSessions, S.ContextMenu = available, contextMenu
 end
 local layouts, layout = 0, D.StyleWindowLayout
@@ -107,9 +111,10 @@ Point(preview.buttons.settings, 1, 40, 44, "header buttons did not move together
 local targetSlot = preview.buttons.target.configuredShown and 20 or 0
 -- A threat window has no Session button: the buttons after it and the timer take its slot.
 local sessionSlot = preview.buttons.session.configuredShown and 0 or 20
-Point(preview.timer, 1, -34 - targetSlot + sessionSlot, 53, "button movement pulled the header timer")
+local shortcutWidth = preview.buttons.sessionToggle.configuredShown and 12 or 0
+Point(preview.timer, 1, -34 - targetSlot + sessionSlot - shortcutWidth, 53, "button movement pulled the header timer")
 Point(preview.title, 1, 37, 33, "title offset did not reach native header")
-Point(preview.title, 2, -91 - targetSlot + sessionSlot, 33, "timer movement pulled or stretched the title field")
+Point(preview.title, 2, -91 - targetSlot + sessionSlot - shortcutWidth, 33, "timer movement pulled or stretched the title field")
 -- Exercise the actual cold runtime layout after individual editor settings change.
 local order = { "settings", "reset", "session", "type" }
 if sessionSlot > 0 then table.remove(order, 3) end

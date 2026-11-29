@@ -172,6 +172,7 @@ B.Section(id, "window", "Window and header", {
     Bool("headerOutside", "Place header above the window", false),
     Bool("overallTitlePrefix", "Show Overall before the meter name", false),
     Bool("headerSelectors", "Show session and meter selectors", true),
+    Bool("headerSessionShortcuts", "Show Current / Overall toggle", true),
     Number("headerHeight", "Header height", 22, 14, 40),
     Color("headerColor", "Header color", initial.headerColor),
     Number("headerAlpha", "Header opacity (percent)", initial.headerAlpha, 0, 100, 5),

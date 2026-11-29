@@ -77,6 +77,7 @@ function D.NewWindow(parent, index)
     win.timer = S.CreateFontString(header, nil, "OVERLAY")
     win.timer:SetJustifyH("RIGHT")
     for _, kind in ipairs(ORDER) do win.buttons[kind] = HeaderButton(win, kind) end
+    win.buttons.sessionToggle = HeaderButton(win, "sessionToggle")
     local body = S.CreateFrame("Frame", nil, frame)
     body.win, win.body = win, body
     body:SetFrameLevel(frame:GetFrameLevel() + 1)
@@ -248,11 +249,15 @@ local function HeaderSlots(c, meterType)
     return meterType == D.THREAT and slots - 1 or slots
 end
 
+local function SessionToggleWidth(win)
+    return M.config.headerSessionShortcuts and win.meterType ~= D.THREAT and 12 or 0
+end
+
 local function PositionHeaderText(win, buttonsShown)
     local c = M.config
     local size = min(c.headerIconSize, c.headerHeight)
-    local slots = buttonsShown and HeaderSlots(c, win.meterType) or 0
-    local timerRight = -5 - slots * (size + 2)
+    local occupied = buttonsShown and (HeaderSlots(c, win.meterType) * (size + 2) + SessionToggleWidth(win)) or 0
+    local timerRight = -5 - occupied
     local timerSize = c.headerTimerSize > 0 and c.headerTimerSize or c.headerFontSize
     local titleSpace = M.style.headerClock and (timerSize * 3 + 4) or 0
     win.title:ClearAllPoints()
@@ -283,6 +288,21 @@ local function PaintHeaderAtlas(button, dark)
     button.icon:SetVertexColor(tint, tint, tint)
 end
 
+local function StyleSessionToggle(win, occupied, r, g, b)
+    local c, width = M.config, SessionToggleWidth(win)
+    local button = win.buttons.sessionToggle
+    button.configuredShown = c.headerVisible ~= false and width > 0
+    button:SetShown(button.configuredShown)
+    if not button.configuredShown then return end
+    button:SetSize(width - 1, min(c.headerIconSize, c.headerHeight))
+    button:ClearAllPoints()
+    button:SetPoint("RIGHT", win.header, "RIGHT", -3 - occupied + c.buttonsOffsetX, c.buttonsOffsetY)
+    D.FontStyle(button.label, max(8, c.headerFontSize - 1), "header")
+    button.label:SetTextColor(r, g, b)
+    button.label:ClearAllPoints()
+    button.label:SetPoint("CENTER", button, "CENTER", 0, M.style.baseline)
+end
+
 function D.StyleHeader(win)
     local c = M.config
     local size = min(c.headerIconSize, c.headerHeight)
@@ -290,7 +310,6 @@ function D.StyleHeader(win)
     local dark = c.headerButtonStyle == DARK_HEADER
     local glyphR, glyphG, glyphB = r, g, b
     if dark then glyphR, glyphG, glyphB = DARK_GLYPH, DARK_GLYPH, DARK_GLYPH end
-    local previous
     local slots, gap = HeaderSlots(c, win.meterType), 0
     for index, kind in ipairs(ORDER) do
         local button = win.buttons[kind]
@@ -307,7 +326,6 @@ function D.StyleHeader(win)
         -- its siblings, the title or the combat timer through an anchor chain.
         button:SetPoint("RIGHT", win.header, "RIGHT", -3 - (slot - 1) * (size + 2)
             + c.buttonsOffsetX + c[kind .. "OffsetX"], c.buttonsOffsetY + c[kind .. "OffsetY"])
-        previous = button
         if button.iconScale then
             button.icon:SetSize(elementSize * button.iconScale, elementSize * button.iconScale)
             PaintHeaderAtlas(button, dark)
@@ -328,7 +346,7 @@ function D.StyleHeader(win)
             end
         end
     end
-    win.firstButton = previous
+    StyleSessionToggle(win, slots * (size + 2), glyphR, glyphG, glyphB)
     D.FontStyle(win.title, c.titleSize > 0 and c.titleSize or c.headerFontSize, "header")
     win.title:SetTextColor(r, g, b)
     win.title:SetShown(c.showTitle ~= false)
@@ -418,10 +436,18 @@ function D.UpdateTitle(win)
     local label = win.buttons.session.label
     if win.sessionID then
         label:SetText("#")
+    elseif SessionToggleWidth(win) > 0 then
+        label:SetText("v")
     elseif win.overall then
         label:SetText(S.BlizzardText("DAMAGE_METER_OVERALL_SESSION_SHORT", "O"))
     else
         label:SetText(S.BlizzardText("DAMAGE_METER_CURRENT_SESSION_SHORT", "C"))
+    end
+    local toggle = win.buttons.sessionToggle
+    local glyph = win.overall and "O" or "C"
+    if toggle.glyph ~= glyph then
+        toggle.glyph = glyph
+        toggle.label:SetText(glyph)
     end
 end
 
