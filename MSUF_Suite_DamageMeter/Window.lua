@@ -106,6 +106,7 @@ function D.NewWindow(parent, index)
     grip:SetHighlightTexture(GRIP .. "Highlight")
     grip:SetPushedTexture(GRIP .. "Down")
     for script, handler in pairs(D.gripScripts) do grip:SetScript(script, handler) end
+    if S.WindowGrip then S.WindowGrip.Bind(grip) end
     grip:Hide()
     return win
 end

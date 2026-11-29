@@ -486,6 +486,8 @@ local function PruneLayoutEntries(entries, isValid)
 end
 
 local function NormalizeWindowControls(windowControls)
+    local grip = NS.SuiteCore and NS.SuiteCore().WindowGrip
+    windowControls.gripStyle = grip and grip.Normalize(windowControls.gripStyle) or "automatic"
     windowControls.enabled = windowControls.enabled ~= false
     if type(windowControls.scales) ~= "table" then windowControls.scales = {} end
     PruneLayoutEntries(windowControls.scales, ValidLayoutScale)

@@ -297,6 +297,7 @@ local function ScaleGrip(window)
     grip:SetScript("OnMouseDown", ScalePressed)
     grip:SetScript("OnMouseUp", function() EndScaleDrag(window, true) end)
     grip:SetScript("OnHide", function() EndScaleDrag(window, false) end)
+    if S.WindowGrip then S.WindowGrip.Bind(grip) end
 end
 
 local function Create()

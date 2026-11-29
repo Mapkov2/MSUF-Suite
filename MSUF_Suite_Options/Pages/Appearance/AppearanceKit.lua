@@ -73,6 +73,18 @@ local function Meta(key, section)
     return meta
 end
 
+Kit.GripLabels = {
+    automatic = "Automatic",
+    classic = "Classic stripes",
+    angles = "Character angles",
+    diagonals = "Thin diagonals",
+}
+
+function Kit.SetGripStyle(skin, style)
+    return Change(skin, "Resize grip style", "windowControls.gripStyle",
+        function() return skin.WindowControlChrome.SetGripStyle(style) end)
+end
+
 local CHOICE_LABELS = {
     VERTICAL = "Vertical", HORIZONTAL = "Horizontal",
     RIGHT_DOWN = "Right, then down", LEFT_DOWN = "Left, then down",
@@ -343,6 +355,24 @@ local function SkinColorRow(skin, key, label)
 end
 
 -- A row bound to skin.DB[path][key], written through `setter(key, value)`.
+function Kit.GripRows(skin)
+    local renderer, chrome = P.S.WindowGrip, skin.WindowControlChrome
+    if not renderer or not chrome or not chrome.SetGripStyle then return {} end
+    return { Row("dropdown", "Resize grip style", "windowControls.gripStyle", "icons",
+        function() return skin.DB.windowControls.gripStyle end,
+        function(style) return Kit.SetGripStyle(skin, style) end,
+        Values(renderer.Choices, Kit.GripLabels)) }
+end
+
+function Kit.ResetWindowButtons(skin)
+    local ok = skin.WindowActionSkin.ResetRecommended()
+    local chrome = skin.WindowControlChrome
+    if ok and P.S.WindowGrip and chrome and chrome.SetGripStyle then
+        return chrome.SetGripStyle("automatic")
+    end
+    return ok
+end
+
 local function ConfigRow(skin, rows, section, label, path, key, kind, values, min, max, step, setter)
     local id = path .. "." .. key
     rows[#rows + 1] = Row(kind, label, id, section,

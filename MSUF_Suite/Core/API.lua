@@ -28,6 +28,7 @@ local _, Suite = ...
 --                ImportModuleIntoNew }        MSUF's profile import/export
 --   GetProfileModules() -> { { id, title }, ... }   in Suite order (new table)
 --   IsSkinAddOnEnabled() -> bool
+--   BindWindowGrip(button)                   track the host resize artwork
 --   HasNameplateKickReady() -> bool          the nameplates draw MSUF's interrupt
 --                                             indicator (added 2026-10-07, version 1)
 --   GetStutterProbes() -> table              Suite slots for MSUF's stutter monitor,
@@ -119,6 +120,8 @@ function API.GetProfileModules()
     end
     return modules
 end
+
+function API.BindWindowGrip(button) Suite.WindowGrip.Bind(button) end
 
 function API.IsSkinAddOnEnabled() return Suite.Client.AddOnEnabled("MSUF_Suite_Skin") == true end
 

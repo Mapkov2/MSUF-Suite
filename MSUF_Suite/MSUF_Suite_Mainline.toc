@@ -103,6 +103,7 @@ Core\QuestProgressArt.lua
 Core\Compass.lua
 Core\CharacterHeader.lua
 Core\WindowCaption.lua
+Core\WindowGrip.lua
 Core\MinimizedWindows.lua
 Integrations\MapkoSkin.lua
 Core\HostBridge.lua

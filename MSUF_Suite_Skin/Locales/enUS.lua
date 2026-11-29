@@ -1,7 +1,12 @@
 local _, NS = ...
 
 NS.RegisterLocale("enUS", {
+    ["Character angles"] = "Character angles",
+    ["Classic stripes"] = "Classic stripes",
+    ["Click to choose a style. Drag to resize the preview."] = "Click to choose a style. Drag to resize the preview.",
+    ["Resize grip style"] = "Resize grip style",
     ["Spells to Learn"] = "Spells to Learn",
+    ["Thin diagonals"] = "Thin diagonals",
     ["Trainer reminders on level-up"] = "Trainer reminders on level-up",
     ["Check your class trainer for %s."] = "Check your class trainer for %s.",
     ["All"] = "All",

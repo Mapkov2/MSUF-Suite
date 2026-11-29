@@ -441,6 +441,8 @@ local function CreateNativeBackpack(ui, preview)
     scaleGrip.icon = Texture(scaleGrip, "ARTWORK")
     scaleGrip.icon:SetAllPoints(scaleGrip)
     scaleGrip.icon:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    local grip = P.S.WindowGrip
+    if grip then grip.Bind(scaleGrip, { scaleGrip.icon }) end
     return { frame = frame, slots = slots, scaleGrip = scaleGrip }
 end
 

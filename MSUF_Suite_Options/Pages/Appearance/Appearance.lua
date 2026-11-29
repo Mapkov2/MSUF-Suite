@@ -512,7 +512,7 @@ local function WindowActionUnavailable(skin, key)
 end
 
 local function BuildIcons(ctx, b, skin)
-    local icons = {}
+    local icons = Kit.GripRows(skin)
     for _, spec in ipairs({
         { "Window action style", "style", "dropdown", skin.WindowActionStyles },
         { "Close X style", "closeStyle", "dropdown", skin.WindowCloseStyles },
@@ -554,7 +554,7 @@ local function BuildIcons(ctx, b, skin)
         function(body, y, width)
             Button(ctx, body, "Reset window buttons", 16, y, width, function()
                 Change(skin, "Reset window buttons", "icons.windowActions.reset",
-                    skin.WindowActionSkin.ResetRecommended)
+                    function() return Kit.ResetWindowButtons(skin) end)
             end, nil, P.Meta(PAGE, "skin", "icons.windowActions.reset", "action", "suite_skin_icons"))
             return y - 40
         end)

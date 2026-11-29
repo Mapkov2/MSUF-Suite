@@ -277,6 +277,7 @@ function Resize.Create(parent, native)
     button:SetScript("OnHide", Resize.Cancel)
     button:SetScript("OnEnter", Enter)
     button:SetScript("OnLeave", Leave)
+    if S.WindowGrip then S.WindowGrip.Bind(button, { grip }, grip) end
     return button
 end
 

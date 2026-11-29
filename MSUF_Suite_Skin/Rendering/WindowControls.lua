@@ -384,19 +384,13 @@ local function CreateGrip(state)
     grip:SetFrameLevel(Chrome.Level(state) + GRIP_LEVEL_OFFSET)
     if state.name == "BankFrame" then grip:SetClampedToScreen(true) end
     Chrome.PlaceGrip(grip, state)
-    if state.name == "WorldMapFrame" or state.name == "BankFrame" then
-        Chrome.StyleGrip(grip)
-    else
-        grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-        grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
-        grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
-    end
     grip:RegisterForClicks("LeftButtonUp")
     grip:SetScript("OnMouseDown", OnGripMouseDown)
     grip:SetScript("OnMouseUp", OnGripRelease)
     grip:SetScript("OnHide", OnGripRelease)
     grip:SetScript("OnEnter", OnGripEnter)
     grip:SetScript("OnLeave", OnGripLeave)
+    Chrome.StyleWindowGrip(grip, state.name)
     return grip
 end
 

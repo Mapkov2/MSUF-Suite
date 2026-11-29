@@ -299,6 +299,10 @@ local function Refresh(preview, skin)
     PaintCorners(preview, skin)
     for _, frame in ipairs(preview.surfaces) do skin.Surface.Refresh(frame) end
     for _, cell in ipairs(preview.titleButtons) do P.S.WindowCaption.Paint(cell) end
+    if preview.gripChoices and preview.chooseGrip then
+        local style = skin.DB.windowControls.gripStyle
+        for _, choice in ipairs(preview.gripChoices) do Interaction.Outline(choice.button, choice.style == style) end
+    end
     if preview.item and skin.IconSkin then skin.IconSkin.Repaint(preview.item) end
     local font = PreviewFont(skin)
     for _, row in ipairs(preview.labels) do
@@ -320,6 +324,7 @@ local function SetLayers(preview)
     preview.hoverSample:SetShown(layers.controls)
     preview.item:SetShown(layers.item)
     if preview.actionBar then preview.actionBar:SetShown(layers.actions) end
+    if preview.grip then preview.grip:SetShown(not preview.minimized and not preview.wide) end
 end
 
 local function RevealSample(preview, layer)
@@ -343,6 +348,7 @@ local function AddWindowDemo(preview, skin)
         if not preview.section:IsVisible() or P.Combat() then return end
         preview.shell:Show()
         preview.minimized, preview.wide, preview.menuOpen = false, false, false
+        preview.testGripWidth, preview.testGripHeight = nil, nil
         preview.focused = true
         SetLayers(preview)
         preview.Layout()
@@ -386,6 +392,8 @@ local function AddWindowDemo(preview, skin)
     end)
     preview.maximize = TitleButton(-38, "maximize", "Maximize window", function()
         preview.wide = not preview.wide
+        preview.testGripWidth, preview.testGripHeight = nil, nil
+        SetLayers(preview)
         preview.Layout()
     end)
     TitleButton(-10, "close", "Close", function()
@@ -403,11 +411,105 @@ local function AddActionSamples(preview, skin)
     SampleAction(preview, skin, bar, 58, "close")
 end
 
+local function StopGripDrag(preview, grip)
+    grip:SetScript("OnUpdate", nil)
+    preview.gripDrag = nil
+end
+
+local function SampleSize(stageWidth, width, height)
+    width = math.min(stageWidth, math.max(238, width or math.floor(stageWidth * .85)))
+    local baseHeight = width < 270 and 228 or 182
+    return width, math.max(baseHeight - 10, math.min(baseHeight + 54, height or baseHeight))
+end
+
+local function TestGripDrag(preview)
+    local drag = preview.gripDrag
+    if not drag or P.Combat() then return end
+    local x, y = GetCursorPosition()
+    local dx, dy = x - drag.x, drag.y - y
+    if not drag.moved then
+        if math.max(math.abs(dx), math.abs(dy)) < 4 then return end
+        drag.moved = true
+    end
+    local width, height = SampleSize(preview.laidOutWidth,
+        math.floor(drag.width + dx / drag.scale + .5), math.floor(drag.height + dy / drag.scale + .5))
+    if preview.testGripWidth == width and preview.testGripHeight == height then return end
+    preview.testGripWidth, preview.testGripHeight = width, height
+    preview.Layout()
+end
+
+local function BindGripGesture(preview, grip)
+    local function WhilePressed()
+        if IsMouseButtonDown("LeftButton") and not P.Combat() then TestGripDrag(preview)
+        else StopGripDrag(preview, grip) end
+    end
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or P.Combat() then return end
+        local scale = preview.section:GetEffectiveScale()
+        if scale <= 0 then return end
+        local x, y = GetCursorPosition()
+        preview.gripDrag = { x = x, y = y, width = preview.shell:GetWidth(),
+            height = preview.shell:GetHeight(), scale = scale }
+        grip:SetScript("OnUpdate", WhilePressed)
+    end)
+    grip:SetScript("OnMouseUp", function(_, button)
+        local drag = preview.gripDrag
+        if button ~= "LeftButton" or not drag then return end
+        TestGripDrag(preview)
+        StopGripDrag(preview, grip)
+        if drag.moved or P.Combat() or not grip:IsMouseOver() then return end
+        preview.chooseGrip = not preview.chooseGrip
+        preview.Layout()
+        preview.Paint()
+    end)
+    grip:SetScript("OnHide", function() StopGripDrag(preview, grip) end)
+end
+
+local function AddGripDemo(preview, skin)
+    local renderer, kit, chrome = P.S.WindowGrip, P.SkinPageKit, skin.WindowControlChrome
+    if not renderer or not kit or not chrome or not chrome.SetGripStyle then return end
+    local grip = K.Button(preview.shell, 0, 0, 20, 20)
+    grip:ClearAllPoints()
+    grip:SetPoint("BOTTOMRIGHT", preview.shell, "BOTTOMRIGHT", -3, 3)
+    grip:SetFrameLevel(preview.panel:GetFrameLevel() + 6)
+    BindGripGesture(preview, grip)
+    renderer.Sample(grip)
+    if P.M.AddTooltip then
+        P.M.AddTooltip(grip, Tr("Resize grip style"), Tr("Click to choose a style. Drag to resize the preview."), { hook = true })
+    end
+    preview.grip, preview.gripChoices = grip, {}
+    for index, style in ipairs(renderer.Choices) do
+        local option = Box(preview, skin, preview.section, 0, 0, 120, 26, "button")
+        Label(preview, option, kit.GripLabels[style], 8, -6, 26)
+        local glyph = CreateFrame("Frame", nil, option)
+        glyph:SetSize(20, 20)
+        glyph:SetPoint("RIGHT", option, "RIGHT", -4, 0)
+        renderer.Sample(option, style, glyph)
+        option:SetScript("OnClick", function() kit.SetGripStyle(skin, style) end)
+        option:Hide()
+        preview.gripChoices[index] = { button = option, style = style }
+    end
+end
+
+local function LayoutGripChoices(preview, width, y)
+    local choices = preview.gripChoices
+    if not choices then return y end
+    local columns = width >= 560 and 4 or width >= 256 and 2 or 1
+    local cellWidth = math.min(142, math.floor((width - (columns - 1) * 6) / columns))
+    for index, choice in ipairs(choices) do
+        choice.button:SetShown(preview.chooseGrip == true)
+        if preview.chooseGrip then
+            local row, col = math.floor((index - 1) / columns), (index - 1) % columns
+            Place(choice.button, preview.section, 16 + col * (cellWidth + 6), y - row * 30, cellWidth, 26)
+        end
+    end
+    return preview.chooseGrip and y - math.ceil(#choices / columns) * 30 - 4 or y
+end
+
 local function LayoutWindow(preview, width)
     local shell, panel = preview.shell, preview.panel
-    local shellWidth = preview.wide and width or math.min(width, math.max(238, math.floor(width * .85)))
+    local shellWidth, height = SampleSize(width, preview.wide and width or preview.testGripWidth, preview.testGripHeight)
     local stacked = shellWidth < 270
-    local height = stacked and 228 or 182
     local left = stacked and shellWidth - 36 or math.floor(math.min(164, (shellWidth - 20) * .34))
     local x, y = stacked and 8 or left + 16, stacked and -62 or -8
     local room = shellWidth - x - 28
@@ -444,13 +546,22 @@ local function Layout(preview, fallbackWidth)
     local sidebar = width >= 680
     local controlsWidth = sidebar and math.floor(width * .37) or width
     local stageWidth = sidebar and width - controlsWidth - 12 or width
-    if preview.laidOutWidth ~= stageWidth or preview.laidOutWide ~= preview.wide then
+    if preview.laidOutWidth and preview.laidOutWidth ~= stageWidth then
+        preview.testGripWidth, preview.testGripHeight = nil, nil
+        if preview.gripDrag then StopGripDrag(preview, preview.grip) end
+    end
+    local testWidth, testHeight = preview.testGripWidth, preview.testGripHeight
+    if preview.laidOutWidth ~= stageWidth or preview.laidOutWide ~= preview.wide
+        or preview.laidOutTestWidth ~= testWidth or preview.laidOutTestHeight ~= testHeight then
         preview.laidOutWidth, preview.laidOutWide = stageWidth, preview.wide
+        preview.laidOutTestWidth, preview.laidOutTestHeight = testWidth, testHeight
         LayoutWindow(preview, stageWidth)
     end
     local x = sidebar and 16 + stageWidth + 12 or 16
     local footerHeight = preview.actionBar and controlsWidth < 290 and 55 or 26
-    local cornersBottom = LayoutCorners(preview, stageWidth, -STAGE_TOP - preview.shellHeight - CORNER_SAMPLE_GAP)
+    local belowWindow = -STAGE_TOP - preview.shellHeight - CORNER_SAMPLE_GAP
+    belowWindow = LayoutGripChoices(preview, stageWidth, belowWindow)
+    local cornersBottom = LayoutCorners(preview, stageWidth, belowWindow)
     local footerY = sidebar and -STAGE_TOP or cornersBottom - CORNER_SAMPLE_GAP
     Place(preview.footer, section, x, footerY, controlsWidth, footerHeight + 32)
     local available = controlsWidth - (preview.actionBar and footerHeight == 26 and 92 or 0)
@@ -579,6 +690,7 @@ function P.BuildSkinMenuPreview(ctx, b, skin)
     }
     Contents(preview, skin)
     AddWindowDemo(preview, skin)
+    AddGripDemo(preview, skin)
     if preview.forever and skin.WindowActionSkin and skin.WindowActionSkin.PaintCaption then
         AddActionSamples(preview, skin)
     end

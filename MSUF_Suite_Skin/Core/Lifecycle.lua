@@ -25,6 +25,8 @@ local function InitializeDatabase()
     NS.Database.Initialize()
     NS.PublicAPI.OnDatabaseReady()
     initialized = true
+    local grip = NS.SuiteCore().WindowGrip
+    if grip then NS.Registry.QueueJob(grip.Refresh) end
 end
 
 -- LoadAddOn exposes the provider before its ADDON_LOADED notification reaches

@@ -488,6 +488,7 @@ function Window.CreateGrip(view, tooltip, paint)
     grip:SetSize(20, 20)
     grip:SetPoint("BOTTOMRIGHT", -1, 1)
     tooltip(grip, NS.Text("Scale window"))
+    local art = {}
     for i = 1, 3 do
         local length, offset = i * 4, 3 + (3 - i) * 3
         local horizontal = NS.Suite.CreateTexture(grip, nil, "OVERLAY")
@@ -498,12 +499,16 @@ function Window.CreateGrip(view, tooltip, paint)
         vertical:SetSize(1, length)
         vertical:SetPoint("BOTTOMRIGHT", -offset, offset)
         paint(vertical)
+        art[#art + 1] = horizontal
+        art[#art + 1] = vertical
     end
-    if view.embedded then return end
-    if view.nativeLayout then BindNativeGrip(view, grip) else Window.BindGrip(state, grip) end
-    grip:HookScript("OnMouseUp", function(_, button)
-        if NS.Public(button) and button == "LeftButton" then ScaleSettled(view) end
-    end)
+    if not view.embedded then
+        if view.nativeLayout then BindNativeGrip(view, grip) else Window.BindGrip(state, grip) end
+        grip:HookScript("OnMouseUp", function(_, button)
+            if NS.Public(button) and button == "LeftButton" then ScaleSettled(view) end
+        end)
+    end
+    if NS.Suite.WindowGrip then NS.Suite.WindowGrip.Bind(grip, art) end
 end
 
 Window.CaptionActions = {

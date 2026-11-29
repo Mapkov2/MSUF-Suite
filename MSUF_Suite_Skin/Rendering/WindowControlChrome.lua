@@ -4,6 +4,7 @@ local _, NS = ...
 local Chrome = {}
 NS.WindowControlChrome = Chrome
 local Safety, Policy = NS.Safety, NS.WindowControlPolicy
+local WindowGrip = NS.SuiteCore and NS.SuiteCore().WindowGrip
 local function PublicNumber(value) return Safety.Public(value) and type(value) == "number" end
 local fills = setmetatable({}, { __mode = "k" })
 
@@ -171,6 +172,34 @@ function Chrome.StyleGrip(grip)
         end
     end
     Chrome.RecolorGrip(grip)
+    return lines
+end
+
+function Chrome.StyleWindowGrip(grip, name)
+    local original
+    if name == "WorldMapFrame" or name == "BankFrame" then
+        original = Chrome.StyleGrip(grip)
+    else
+        grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+        grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+        grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    end
+    if WindowGrip then WindowGrip.Bind(grip, original) end
+end
+
+function Chrome.SetGripStyle(style)
+    if NS.IsCombatLocked() or not Safety.Public(style) or WindowGrip.Normalize(style) ~= style then return false end
+    if NS.DB.windowControls.gripStyle == style then return true end
+    NS.DB.windowControls.gripStyle = style
+    return NS.Registry.NotifyListeners("windowGrip", "gripStyle")
+end
+
+if WindowGrip then
+    NS.Registry.AddListener(Chrome, function(_, domain)
+        if domain == "windowGrip" or domain == "profile" or domain == "theme" or domain == "color" then
+            NS.Registry.QueueJob(WindowGrip.Refresh)
+        end
+    end)
 end
 
 local function TitleRegion(frame)

@@ -26,6 +26,7 @@ local function Frame(kind, parent)
     function frame:SetEnabled(enabled) self.enabled = enabled end
     function frame:SetAlpha(alpha) self.alpha = alpha end
     function frame:GetFrameLevel() return self.level or 1 end
+    function frame:IsMouseOver() return true end
     function frame:SetFrameLevel(level) self.level = level end
     function frame:SetShown(shown) if shown then self:Show() else self:Hide() end end
     function frame:GetLeft() return 0 end
@@ -45,7 +46,17 @@ local function Frame(kind, parent)
         function texture:SetShown(shown) if shown then self:Show() else self:Hide() end end
         function texture:SetWidth(width) self.width = width end
         function texture:SetHeight(height) self.height = height end
+        function texture:SetSize(width, height) self.width, self.height = width, height end
+        frame.art = frame.art or {}
+        frame.art[#frame.art + 1] = texture
         return texture
+    end
+    function frame:CreateLine()
+        local line = self:CreateTexture()
+        function line:SetStartPoint(...) self.start = { ... } end
+        function line:SetEndPoint(...) self.finish = { ... } end
+        function line:SetThickness(value) self.thickness = value end
+        return line
     end
     function frame:CreateFontString()
         local label = Frame("FontString", self)
@@ -77,7 +88,11 @@ for _, path in ipairs({ "../MSUF_Suite/Appearance/Cosmetics.lua", "Rendering/Ico
 end
 skin.Typography = { GetSelection = function() return "font" end,
     GetSelectionPath = function() return "Alternate.ttf" end }
-local core = { Suite = {}, Skin = { GetWindowCaptionMode = function() return skin.DB.icons.windowActions.glyphMode end } }
+local core = { Suite = {}, Skin = {
+    GetWindowCaptionMode = function() return skin.DB.icons.windowActions.glyphMode end,
+    GetWindowGripStyle = function() return skin.DB.windowControls.gripStyle end,
+    GetWindowGripColor = function() return 1, 1, 1 end,
+}, AppearancePrimitives = { IsCombatLocked = function() return false end } }
 local target
 core.HostBridge = { OpenExactMenuSetting = function(_, page, section, key)
     target = { page, section, key }
@@ -85,6 +100,20 @@ core.HostBridge = { OpenExactMenuSetting = function(_, page, section, key)
 end }
 PixelUtil = { GetPixelToUIUnitFactor = function() return 1 end }
 assert(loadfile(install .. "/MSUF_Suite/Core/WindowCaption.lua"))("MSUF_Suite", core)
+assert(loadfile(install .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", core)
+local cursorX, cursorY, pressed = 100, 100, false
+GetCursorPosition = function() return cursorX, cursorY end
+IsMouseButtonDown = function() return pressed end
+skin.SuiteCore = function() return core end
+local queueJob = skin.Registry.QueueJob
+function skin.Registry.QueueJob(job)
+    if job == core.WindowGrip.Refresh then return job() end
+    return queueJob(job)
+end
+for _, path in ipairs({ "WindowControlNativeArt.lua", "WindowControlChrome.lua" }) do
+    assert(loadfile(install .. "/MSUF_Suite_Skin/Rendering/" .. path))("MSUF_Suite_Skin", skin)
+end
+assert(not skin.WindowControlChrome.SetGripStyle("invalid"), "invalid artwork should be refused")
 local P = { Suite = core, S = core.Suite, Tr = function(value) return value end, Combat = function() return false end,
     HM = { GetSectionWidth = function() return 340 end, SkipHistoryCheckpoint = function() end,
         GetControlLabel = function(button) return button.fs end,
@@ -107,6 +136,9 @@ function P.Text(parent, text)
     return label
 end
 function P.SetTranslatedText(label, text) label:SetText(text) end
+function P.RegisterSummary() end
+function P.Refresh() end
+function P.WithHistory(_, _, change) return change() end
 function P.W.FixedPreviewSection()
     local section = Frame("Frame")
     return section, Frame("Frame", section)
@@ -114,6 +146,7 @@ end
 for _, path in ipairs({ "Menu/PreviewCanvas.lua", "Menu/PreviewInteraction.lua", "Pages/Appearance/AppearancePreview.lua" }) do
     assert(loadfile(install .. "/MSUF_Suite_Options/" .. path))("MSUF_Suite_Options", P)
 end
+assert(loadfile(install .. "/MSUF_Suite_Options/Pages/Appearance/AppearanceKit.lua"))("MSUF_Suite_Options", P)
 local ctx = {}
 P.BuildSkinMenuPreview(ctx, { width = 340 }, skin)
 local preview = ctx.skinPreview
@@ -123,6 +156,47 @@ for _, frame in ipairs(frames) do
     if frame.caption then captions[frame.caption.kind] = frame end
 end
 assert(tracked and preview.panel:IsShown() and not preview.menu:IsShown())
+local grip = assert(preview.grip)
+assert(skin.DB.windowControls.gripStyle == "automatic", "fresh profiles must use their windows' own artwork")
+assert(not preview.gripChoices[1].button:IsShown())
+local live = Frame("Button")
+live:SetSize(20, 20)
+local originalGrip = live:CreateTexture()
+originalGrip:SetAlpha(.6)
+core.WindowGrip.Bind(live, { originalGrip })
+assert(originalGrip:GetAlpha() == .6 and #live.art == 1, "automatic modified the existing artwork")
+grip:Fire("OnMouseDown", "LeftButton")
+grip:Fire("OnMouseUp", "LeftButton")
+assert(preview.gripChoices[1].button:IsShown() and preview.gripChoices[4].button:IsShown(), "click must open all four grip choices")
+preview.gripChoices[3].button:Fire("OnClick", "LeftButton")
+assert(skin.DB.windowControls.gripStyle == "angles" and originalGrip:GetAlpha() == 0)
+assert(#live.art == 7 and live.art[7]:IsShown() and grip.art[7]:IsShown(), "live and preview grips did not switch together")
+preview.gripChoices[4].button:Fire("OnClick", "LeftButton")
+assert(skin.DB.windowControls.gripStyle == "diagonals" and live.art[9]:IsShown() and not live.art[7]:IsShown())
+preview.gripChoices[2].button:Fire("OnClick", "LeftButton")
+assert(skin.DB.windowControls.gripStyle == "classic" and live.art[10]:IsShown() and not live.art[9]:IsShown())
+preview.gripChoices[1].button:Fire("OnClick", "LeftButton")
+assert(skin.DB.windowControls.gripStyle == "automatic" and originalGrip:GetAlpha() == .6 and not live.art[10]:IsShown())
+skin.DB.windowControls.gripStyle = "diagonals"
+skin.Registry.NotifyListeners("profile")
+assert(live.art[9]:IsShown() and originalGrip:GetAlpha() == 0, "switching profiles kept the previous grip")
+assert(skin.WindowControlChrome.SetGripStyle("automatic"))
+local oldWidth, oldHeight = preview.shell:GetWidth(), preview.shell:GetHeight()
+grip:Fire("OnMouseDown", "LeftButton")
+cursorX, cursorY, pressed = 125, 60, true
+grip:Fire("OnUpdate")
+assert(preview.shell:GetWidth() > oldWidth and preview.shell:GetHeight() > oldHeight, "drag must grow the sample")
+cursorX, cursorY = 90, 130
+grip:Fire("OnUpdate")
+assert(preview.shell:GetWidth() < oldWidth and preview.shell:GetHeight() < oldHeight, "drag must shrink the sample")
+pressed = false
+grip:Fire("OnMouseUp", "LeftButton")
+assert(not grip:GetScript("OnUpdate") and preview.gripChoices[1].button:IsShown(), "drag release toggled the chooser")
+assert(skin.DB.windowControls.gripStyle == "automatic", "testing the corner changed the style")
+grip:Fire("OnMouseDown", "LeftButton")
+grip:Hide()
+assert(not preview.gripDrag and not grip:GetScript("OnUpdate"), "closing the sample left its drag active")
+grip:Show()
 local shell = skin.Registry.GetSurface(preview.shell)
 local initialOpacity = select(4, shell.fill:GetVertexColor())
 skin.Theme.SetAppearance("shellOpacity", .4)
@@ -333,4 +407,4 @@ preview.section:Hide()
 assert(not skin.Registry.listeners[preview], "a hidden preview retained its settings listener")
 preview.section:Show()
 assert(skin.Registry.listeners[preview], "the preview stopped listening after reopening")
-print("Forever skin preview: corner samples, live materials, exact settings, scroll, dimming, flat symbols and action radius passed")
+print("Forever skin preview: grip click, drag, artwork, corner samples, materials, exact settings, dimming and captions passed")

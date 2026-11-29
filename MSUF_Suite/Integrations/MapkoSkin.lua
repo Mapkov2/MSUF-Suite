@@ -76,6 +76,18 @@ function Skin.GetWindowCaptionMode()
     return icons and icons.windowActions and icons.windowActions.glyphMode or "windows"
 end
 
+function Skin.GetWindowGripStyle()
+    local engine = LoadedEngine()
+    local controls = engine and engine.DB and engine.DB.windowControls
+    return Suite.WindowGrip.Normalize(controls and controls.gripStyle)
+end
+
+function Skin.GetWindowGripColor()
+    local engine = LoadedEngine()
+    if engine and engine.DB and engine.Theme then return engine.Theme.GetColor("text") end
+    return 1, 1, 1
+end
+
 function Skin.LoadLegacyDatabase()
     if type(_G.MapkoSkinDB) == "table" then return true end
     if type(_G.MapkoSkin) == "table" and not _G.MapkoSkin.migrationOnly then return false end

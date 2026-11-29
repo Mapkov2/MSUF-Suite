@@ -103,6 +103,7 @@ function C.PaintChatResizeGrip(button)
     label:SetPoint("CENTER", button, "CENTER")
     label:SetText("/")
     button.grip = label
+    if S.WindowGrip then S.WindowGrip.Bind(button, { label }) end
 end
 
 local function ControlEnter(button) C.ToolbarHover(button, true) end
@@ -117,7 +118,10 @@ local function Control(resize)
     button:SetScript("OnMouseUp", Released)
     button:SetScript("OnEnter", ControlEnter)
     button:SetScript("OnLeave", ControlLeave)
-    if resize then C.PaintChatResizeGrip(button) end
+    if resize then
+        button:SetSize(16, 16)
+        C.PaintChatResizeGrip(button)
+    end
     return button
 end
 
@@ -138,7 +142,6 @@ function C.ApplyToolbarGeometry()
     drag:SetFrameLevel(GENERAL_CHAT_DOCK:GetFrameLevel())
     resize:ClearAllPoints()
     resize:SetPoint("BOTTOMRIGHT", ChatFrame1, "BOTTOMRIGHT", M.config.padding, -M.config.padding)
-    resize:SetSize(16, 16)
     resize:SetFrameLevel(M.toolbar:GetFrameLevel())
     drag:Show()
     resize:Show()
