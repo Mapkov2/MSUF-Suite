@@ -10,6 +10,22 @@ local LAST_BAG = NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
 local CONSUMABLE, KEY = 0, 13 -- Enum.ItemClass
 local SUBCLASSES = { food = 5, potion = 1, bandage = 7 } -- Enum.ItemConsumableSubclass
 
+function Sources.FavoriteMounts()
+    local mounts = {}
+    local ids = C_MountJournal.GetMountIDs()
+    if not Public(ids) or type(ids) ~= "table" or not canaccesstable(ids) then return mounts end
+    for _, id in ipairs(ids) do
+        if Finite(id) and id > 0 then
+            local name, spell, icon, _, _, _, favorite, _, _, hidden, collected = C_MountJournal.GetMountInfoByID(id)
+            if Finite(spell) and spell > 0 and Public(favorite) and favorite == true
+                and Public(hidden) and hidden == false and Public(collected) and collected == true then
+                mounts[#mounts + 1] = { id = id, spell = spell, icon = icon, name = S.PublicText(name) }
+            end
+        end
+    end
+    return mounts
+end
+
 local function Rank(id)
     local _, _, _, level, minimum = C_Item.GetItemInfo(id)
     return (Finite(minimum) and minimum or 0) * 10000 + (Finite(level) and level or 0)

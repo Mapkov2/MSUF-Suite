@@ -36,7 +36,8 @@ function Flyouts.PositionArrow(arrow, anchor, direction)
 end
 
 -- Bag and spellbook entries follow the character instead of saving a snapshot.
-Flyouts.KINDS = { spell = true, item = true, toy = true, mount = true, macro = true, bag = true, spellbook = true }
+Flyouts.KINDS = { spell = true, item = true, toy = true, mount = true, macro = true, bag = true, spellbook = true,
+    favoriteMounts = true }
 Flyouts.BAGS = { food = true, potion = true, bandage = true, keys = true, keystone = true }
 Flyouts.MAGE_BOOKS = { magePortals = { 12, 11 }, mageTeleports = { 8, 1 } }
 Flyouts.SHAMAN_BOOK = "shamanUtility"
@@ -124,6 +125,8 @@ local COMMON_PRESETS = {
         "Potions", "Shows what you can use from your bags."),
     Preset({ key = "bandages", iconItem = 14530, entries = Bag("bandage") },
         "Bandages", "Shows what you can use from your bags."),
+    Preset({ key = "favoriteMounts", icon = 413588, entries = { { kind = "favoriteMounts", id = 1 } } },
+        "Favorite mounts", "Shows the mounts you marked as favorites in the mount journal."),
 }
 
 Flyouts.PRESETS = {
@@ -216,6 +219,7 @@ end
 function Flyouts.CleanEntry(entry)
     if type(entry) ~= "table" or not Flyouts.KINDS[entry.kind] then return nil end
     local kind, id = entry.kind, entry.id
+    if kind == "favoriteMounts" then return id == 1 and { kind = kind, id = id } or nil end
     if kind == "bag" then return Flyouts.BAGS[id] and { kind = kind, id = id } or nil end
     if kind == "spellbook" then
         if not Flyouts.MAGE_BOOKS[id] and id ~= Flyouts.SHAMAN_BOOK and id ~= "dungeonSeason"

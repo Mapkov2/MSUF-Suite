@@ -918,6 +918,22 @@ local function UtilityPresetCases(S, AB, forever)
         "the engineering teleporter used the wrong action type for the client")
 end
 
+local function FavoriteMountCases(S, AB)
+    local favorites = { [11] = true, [12] = false, [13] = true }
+    canaccesstable = function(value) return value ~= SECRET end
+    C_MountJournal.GetMountIDs = function() return { 11, 12, 13, 14 } end
+    C_MountJournal.GetMountInfoByID = function(id)
+        return "Mount " .. id, 1000 + id, 2000 + id, false, true, 1,
+            favorites[id] or false, false, nil, id == 13, id ~= 14
+    end
+    local id = assert(S.ActionBarFlyouts.AddPreset("favoriteMounts"))
+    local box = AB.Diagnostics.Flyouts.Box(id)
+    assert(box.count == 1 and box.entries[1].attrs.spell == 1011)
+    favorites[11], favorites[12], favorites[14] = false, true, true
+    AB.Flyouts.Prepare(id)
+    assert(box.count == 1 and box.entries[1].attrs.spell == 1012, "favorite mount list did not follow the journal")
+end
+
 local function BagWorkCases(AB, API)
     local id = assert(API.Create("Static items"))
     assert(API.SetOwned(id, false))
@@ -1148,6 +1164,7 @@ for _, forever in ipairs({ false, true }) do
     AB.Flyouts.Start()
     AB.BuildStyle()
     UtilityPresetCases(S, AB, forever)
+    FavoriteMountCases(S, AB)
     KeyPresetCases(S, AB, forever)
     if not forever then SeasonalPresetCases(S, AB) end
 end
