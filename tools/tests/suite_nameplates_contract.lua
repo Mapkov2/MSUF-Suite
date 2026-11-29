@@ -2160,6 +2160,10 @@ do
     unitLevel = -1
     events.UNIT_LEVEL(module, "UNIT_LEVEL", "nameplate1")
     assert(label.text == "??", "unknown unit level was shown as a negative number")
+    -- Level 0 (quest objects, script helpers) has no level to show: no "??".
+    unitLevel = 0
+    events.UNIT_LEVEL(module, "UNIT_LEVEL", "nameplate1")
+    assert(not label:IsShown(), "a unit without a level showed a level text")
     unitLevel = "secret"
     events.UNIT_LEVEL(module, "UNIT_LEVEL", "nameplate1")
     assert(label.text == "secret" and label:IsShown(),
