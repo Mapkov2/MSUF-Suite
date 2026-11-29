@@ -8,6 +8,7 @@ from suite_factory_profile_smoke import LUA, lua_literal
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_forever_factory_preview import decode
 from build_modern_dark_factory import literal
+from factory_sources import factory_file
 
 CHECK = r"""
 local root, host = arg[1], arg[2]
@@ -34,7 +35,8 @@ for _, forever in ipairs({ false, true }) do
     assert(loadfile(root .. "/MSUF_Suite/Core/API.lua"))("MSUF_Suite", Suite)
     Copy = Suite.CopyValue
     local previous = MSUF_DB
-    local frameCompact = Suite.WayfarerFramesCompact
+    -- The setup presets load on first use (Core/Presets.lua).
+    local frameCompact = Suite.Presets.Get("WayfarerFramesCompact")
     local frames = assert(Suite.HostBridge.FactoryFramePreview("wayfarer"))
     local offered
     for _, preset in ipairs(Suite.API.GetSetupFramePresets()) do
@@ -367,18 +369,18 @@ def main():
     )
     fixtures = {}
     for file, name in factories:
-        compact = literal(core / file, f"Suite.{name}Compact")
+        compact = literal(factory_file(root, file), f"Suite.{name}Compact")
         fixtures[compact[7:]] = decode(compact, "MSUFM1:MSUF3:")
         if name == "WayfarerModule":
             assert b"actionBarKeys" not in fixtures[compact[7:]]
-    frames = literal(core / "WayfarerFactory.lua", "Suite.WayfarerFramesCompact")
+    frames = literal(factory_file(root, "WayfarerFactory.lua"), "Suite.WayfarerFramesCompact")
     fixtures[frames] = decode(frames, "MSUF3:")
     for payload in (fixtures[frames][b"payload"], fixtures[frames][b"msuf6"][b"payload"]):
         general = payload[b"general"]
         assert general[b"UIScale"][b"Enabled"] is False
         assert general[b"globalUiScalePreset"] == b"auto" and b"globalUiScaleValue" not in general
         assert b"screenPositionHeight" not in payload[b"player"]
-    skin = literal(core / "WayfarerFactory.lua", "Suite.WayfarerSkinCompact")
+    skin = literal(factory_file(root, "WayfarerFactory.lua"), "Suite.WayfarerSkinCompact")
     fixtures[skin] = decode(skin, "MSKIN1:")
     host = root.parent / "MidnightSimpleUnitFrames-7.0"
     defaults = host / "MidnightSimpleUnitFrames/State/Defaults"

@@ -16,6 +16,8 @@ from build_forever_factory_preview import decode, encode
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "MSUF_Suite/Core"
+# Optional installer layouts load on demand from their own addon (Core/Presets.lua).
+PRESETS = ROOT / "MSUF_Suite_Presets"
 FRAME_PATH = "MidnightSimpleUnitFrames_Options/State/MSUF_Defaults_ModernDark.lua"
 FONT = "Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\Fonts\\Expressway Regular.ttf"
 
@@ -442,7 +444,7 @@ def main():
     header = "-- Opt-in Modern Dark design. Factory data is read only until explicitly installed.\n"
     write(args.classic_root / FRAME_PATH, "local _, MSUF = ...\n" + header
           + assignment("MSUF.MSUF_MODERN_DARK_PROFILE_COMPACT", frame), args.check)
-    write(CORE / "ModernDarkFactory.lua", "local _, Suite = ...\n" + header
+    write(PRESETS / "ModernDarkFactory.lua", "local _, Suite = ...\n" + header
           + assignment("Suite.ModernDarkFramesCompact", frame)
           + assignment("Suite.ModernDarkUnitFramesCompact", unit_frames(frame))
           + assignment("Suite.ModernDarkModuleCompact", modules())

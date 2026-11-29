@@ -10,7 +10,7 @@ from suite_factory_profile_smoke import LUA, lua_literal
 from build_modern_dark_factory import literal
 from build_forever_factory_preview import decode
 
-factory = SUITE / 'MSUF_Suite/Core/DarkRaidFactory.lua'
+factory = SUITE / 'MSUF_Suite_Presets/DarkRaidFactory.lua'
 envelope = decode(literal(factory, 'Suite.DarkRaidModuleCompact'), 'MSUFM1:MSUF3:')
 config = envelope[b'profile'][b'suite'][b'modules'][b'cooldownManager']
 encoded = config[b'listsData'].decode()

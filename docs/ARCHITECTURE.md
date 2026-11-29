@@ -58,6 +58,24 @@ avoids persisting temporary teardown zeroes while retaining a real zero balance.
 Window and accordion animation groups stop on hide; resizing uses a transient
 mouse-held driver. Reduced motion bypasses transitions.
 
+## Setup presets
+
+The optional installer layouts (Modern Dark, MSUF Blizzard, Dark Raid,
+Pre-Midnight and Wayfarer) are encoded frame, module and skin profiles in the
+load-on-demand `MSUF_Suite_Presets` addon. Only setup reads them, so they no
+longer load with the core at every login. `Core/Presets.lua` owns the access:
+`Presets.Layout(layout, part)` and `Presets.Get(name)` load the addon on first
+use, and its `Register.lua` hands the strings over. A missing or disabled
+addon leaves those layouts unavailable; it never falls back to other frames.
+The standard Suite and Forever factories stay in the core because every new
+profile starts from them, and so do Dark Raid's dungeon lists
+(`Core/DarkRaidDungeonLists.lua`), which profile variants read at runtime.
+
+The presets are generated data. `tools/build_*_factory.py` write them into
+`MSUF_Suite_Presets/`; a new, changed or temporary preset only needs its file
+there, a line in that TOC and its id in the `LAYOUTS` table of
+`Core/Presets.lua`. `suite_presets_lod_contract.lua` pins the load boundary.
+
 ## Embedded skin
 
 `MSUF_Suite_Skin/Core` owns the database, theme, safety, registry and public API.

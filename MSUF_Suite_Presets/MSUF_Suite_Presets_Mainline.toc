@@ -1,0 +1,18 @@
+## Interface: 120100, 120105, 120107, 16001
+## Title: MSUF Suite - Setup presets
+## Notes: Setup layouts for the MSUF Suite installer. Loads only when setup reads them.
+## Author: Mapko
+## Version: 0.6-alpha
+## Dependencies: MSUF_Suite
+## Group: MSUF_Suite
+## LoadOnDemand: 1
+## IconTexture: Interface\AddOns\MSUF_Suite\Media\SuiteIcon.tga
+
+Bootstrap.lua
+ModernDarkFactory.lua
+BlizzardFactory.lua
+DarkRaidFactory.lua
+PreMidnightFactory.lua
+PreMidnightForeverFactory.lua
+WayfarerFactory.lua
+Register.lua

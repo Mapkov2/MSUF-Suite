@@ -28,12 +28,8 @@ Core\ClassicFramesFactory.lua
 Core\RetailFactory.lua
 Core\RetailSkinFactory.lua
 Core\RetailProfile.lua
-Core\ModernDarkFactory.lua
-Core\BlizzardFactory.lua
-Core\DarkRaidFactory.lua
-Core\PreMidnightFactory.lua
-Core\PreMidnightForeverFactory.lua
-Core\WayfarerFactory.lua
+Core\Presets.lua
+Core\DarkRaidDungeonLists.lua
 Core\ProfileStorage.lua
 Core\Database.lua
 Core\SessionGold.lua

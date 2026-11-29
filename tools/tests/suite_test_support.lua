@@ -516,6 +516,18 @@ function Support.LoadLocaleAddon(root, addon, environment)
     return true
 end
 
+-- Native LoadAddOn fixture for the load-on-demand setup presets: the addon's
+-- files run with their own private table, as in the client, after the Suite
+-- core published itself as _G.MSUFSuite (Core/Presets.lua takes the strings).
+function Support.LoadPresetsAddon(root, addon)
+    if addon ~= "MSUF_Suite_Presets" then return false end
+    local private = {}
+    for _, file in ipairs(Support.TocFiles(root, addon)) do
+        assert(loadfile(root .. "/" .. addon .. "/" .. file))(addon, private)
+    end
+    return true
+end
+
 -- Loads the addon's Lua files up to and including `through` (for example
 -- "Core/Suite.lua"). Files listed in `skip` are left out.
 function Support.Load(root, addon, namespace, through, skip, flavor)

@@ -11,7 +11,8 @@ from build_suite_release import tracked_files, validate_preset_media
 # independent release test also covers the ZIP and its metadata.
 sources = {"MSUF_Suite_Modules/ObjectivesVoice.lua", "MSUF_Suite_Nameplates/SlantedHealth.lua"}
 payload = {path: (root / path).read_bytes() for path in tracked_files(root)
-           if (path.startswith("MSUF_Suite/Core/") or "/Media/" in path or path in sources)
+           if (path.startswith(("MSUF_Suite/Core/", "MSUF_Suite_Presets/")) or "/Media/" in path
+               or path in sources)
            and (root / path).is_file()}
 validate_preset_media(payload)
 

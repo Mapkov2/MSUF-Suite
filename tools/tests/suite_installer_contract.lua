@@ -353,6 +353,9 @@ ReloadUI = function() end
 GetLocale = function() return "enUS" end
 UISpecialFrames = {}
 
+-- The fake Suite carries its preset strings itself: the setup presets count as loaded.
+assert(loadfile(root .. "/MSUF_Suite/Core/Presets.lua"))("MSUF_Suite", Suite)
+Suite.Presets.Publish({})
 -- The scale goes through the Suite's host bridge; this MSUF has no host API v1.
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", Suite)

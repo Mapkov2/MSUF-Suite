@@ -660,11 +660,3 @@ Suite.DarkRaidSkinCompact =
         [[n3oyVwvvptubhajGuFYv77rD5ndLae67s69yWx4rIXwJuyUn+PTp8WF2g7BYyuCb2dOG4QqIxvDJ/3sRTQmPnb1cy+t6w9zH2Yd/TA3N5mbmvpb2infPtZAPVFlpQZj3]] ..
         [[1Yf/STE/wM=]]
     )
--- Havoc's seven dungeon utilities, the bars the Dungeon meter variant fills
--- (variantLists); ProfileVariants.lua converts the whole lists older
--- installs recorded into these.
-Suite.DarkRaidDungeonLists =
-    (
-        [[MSUF3:W+pYxuhaXJCaXLxQkslxoXNpSWa7e7GhhbG5qRGQNrc0MDV3LzYyMDezMAHShuYWxkBxIxBlBlJnamhkDKQtTQ3MjdwyMlNSUvMWuBelFuQkJqfCTfzqVpyRWJ]] ..
-        [[SasgAA]]
-    )

@@ -5,7 +5,7 @@
  "files": {
   "MSUF_Suite/Core/API.lua": [93, 8, 3, 1, 0, 0, 0, 0, 0, 0],
   "MSUF_Suite/Core/Bindings.lua": [56, 9, 18, 1, 0, 0, 0, 0, 0, 0],
-  "MSUF_Suite/Core/BlizzardFactory.lua": [571, 0, 2, 0, 0, 0, 0, 0, 0, 0],
+  "MSUF_Suite_Presets/BlizzardFactory.lua": [571, 0, 2, 0, 0, 0, 0, 0, 0, 0],
   "MSUF_Suite/Core/CDMInspection.lua": [78, 28, 7, 3, 0, 0, 0, 0, 0, 0],
   "MSUF_Suite/Core/Catalog/ActionBars.lua": [369, 12, 92, 1, 0, 0, 0, 1, 0, 0],
   "MSUF_Suite/Core/Catalog/Bags.lua": [205, 10, 23, 1, 0, 0, 0, 1, 0, 0],
@@ -57,7 +57,7 @@
   "MSUF_Suite/Core/Menu.lua": [93, 19, 9, 5, 1, 1, 0, 0, 0, 0],
   "MSUF_Suite/Core/MinimapElements.lua": [73, 20, 8, 3, 3, 0, 0, 0, 0, 0],
   "MSUF_Suite/Core/MinimapStyle.lua": [333, 32, 29, 8, 0, 0, 0, 0, 0, 0],
-  "MSUF_Suite/Core/ModernDarkFactory.lua": [565, 0, 2, 0, 0, 0, 0, 0, 0, 0],
+  "MSUF_Suite_Presets/ModernDarkFactory.lua": [565, 0, 2, 0, 0, 0, 0, 0, 0, 0],
   "MSUF_Suite/Core/ModernDarkMinimap.lua": [69, 22, 6, 3, 0, 0, 0, 0, 0, 0],
   "MSUF_Suite/Core/NameplateAuraColors.lua": [161, 30, 7, 4, 0, 0, 0, 0, 0, 0],
   "MSUF_Suite/Core/NameplateStyle.lua": [630, 40, 47, 6, 4, 2, 0, 0, 0, 0],

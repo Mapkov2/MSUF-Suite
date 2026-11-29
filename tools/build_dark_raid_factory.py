@@ -3,7 +3,7 @@ import argparse
 from pathlib import Path
 
 from build_forever_factory_preview import decode, encode
-from build_modern_dark_factory import CORE, assignment, literal, put, write
+from build_modern_dark_factory import CORE, PRESETS, assignment, literal, put, write
 
 
 FONT = "Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\Fonts\\Expressway Bold.ttf"
@@ -46,7 +46,7 @@ def frame_text(db):
 
 
 def frames():
-    envelope = decode(literal(CORE / "ModernDarkFactory.lua", "Suite.ModernDarkFramesCompact"), "MSUF3:")
+    envelope = decode(literal(PRESETS / "ModernDarkFactory.lua", "Suite.ModernDarkFramesCompact"), "MSUF3:")
     put(envelope, profile="Dark Raid")
     db = envelope[b"payload"]
     # The second meter shows overall damage in dungeons, healing elsewhere.
@@ -233,7 +233,7 @@ def frames():
 
 
 def modules():
-    envelope = decode(literal(CORE / "ModernDarkFactory.lua", "Suite.ModernDarkModuleCompact"), "MSUFM1:MSUF3:")
+    envelope = decode(literal(PRESETS / "ModernDarkFactory.lua", "Suite.ModernDarkModuleCompact"), "MSUFM1:MSUF3:")
     entries = envelope[b"profile"][b"suite"][b"modules"]
     cd = entries[b"cooldownManager"]
     put(cd, font=FONT)
@@ -345,7 +345,7 @@ def modules():
 
 
 def skin():
-    envelope = decode(literal(CORE / "ModernDarkFactory.lua", "Suite.ModernDarkSkinCompact"), "MSKIN1:")
+    envelope = decode(literal(PRESETS / "ModernDarkFactory.lua", "Suite.ModernDarkSkinCompact"), "MSKIN1:")
     # The reference has no visible micro strip. Keep access through the minimap menu.
     # A later edit-mode reveal sits clear of the two action-bar rows.
     put(envelope[b"payload"][b"icons"][b"microMenu"], visibility="never", layoutY=64)
@@ -359,13 +359,16 @@ def main():
     args = parser.parse_args()
     frame, module = frames(), modules()
     skin_profile = skin()
-    write(CORE / "DarkRaidFactory.lua", "local _, Suite = ...\n-- Optional Dark Raid layout; applied only by the installer.\n"
+    write(PRESETS / "DarkRaidFactory.lua", "local _, Suite = ...\n-- Optional Dark Raid layout; applied only by the installer.\n"
           + assignment("Suite.DarkRaidFramesCompact", frame)
           + assignment("Suite.DarkRaidModuleCompact", module)
-          + assignment("Suite.DarkRaidSkinCompact", skin_profile)
-          + "-- Havoc's seven dungeon utilities, the bars the Dungeon meter variant fills\n"
-          + "-- (variantLists); ProfileVariants.lua converts the whole lists older\n"
-          + "-- installs recorded into these.\n"
+          + assignment("Suite.DarkRaidSkinCompact", skin_profile), args.check)
+    # Profile variants read the dungeon bars at runtime, so they load with the core.
+    write(CORE / "DarkRaidDungeonLists.lua", "local _, Suite = ...\n"
+          + "-- Havoc's seven dungeon utilities, the bars Dark Raid's Dungeon meter variant\n"
+          + "-- fills (variantLists). ProfileVariants.lua converts the whole lists older\n"
+          + "-- installs recorded into these at runtime, so they load with the core.\n"
+          + "-- Written by tools/build_dark_raid_factory.py with the Dark Raid presets.\n"
           + assignment("Suite.DarkRaidDungeonLists", encode(dungeon_bars(), "MSUF3:")), args.check)
     if args.export_dir:
         args.export_dir.mkdir(parents=True, exist_ok=True)

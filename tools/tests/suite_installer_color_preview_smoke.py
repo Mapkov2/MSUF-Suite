@@ -13,6 +13,7 @@ from suite_factory_profile_smoke import HARNESS as SETUP, LUA, lua_literal
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_forever_factory_preview import decode
 from build_modern_dark_factory import literal
+from factory_sources import factory_file
 
 
 CHECK = r"""
@@ -170,12 +171,12 @@ def main():
     forever_compact = re.search(r"Suite.ForeverFactoryModuleCompact = \[\[(.*?)\]\]",
         forever_source, re.S).group(1)
     modern, forever = [decode(text, "MSUFM1:MSUF3:") for text in (modern_compact, forever_compact)]
-    dark = decode(literal(core / "ModernDarkFactory.lua", "Suite.ModernDarkModuleCompact"), "MSUFM1:MSUF3:")
-    blizzard = decode(literal(core / "BlizzardFactory.lua", "Suite.BlizzardModuleCompact"), "MSUFM1:MSUF3:")
+    dark = decode(literal(factory_file(root, "ModernDarkFactory.lua"), "Suite.ModernDarkModuleCompact"), "MSUFM1:MSUF3:")
+    blizzard = decode(literal(factory_file(root, "BlizzardFactory.lua"), "Suite.BlizzardModuleCompact"), "MSUFM1:MSUF3:")
     setup = SETUP.split("local S, defaults")[0].replace("ENVELOPE", lua_literal(modern), 1)
-    raid = decode(literal(core / "DarkRaidFactory.lua", "Suite.DarkRaidModuleCompact"), "MSUFM1:MSUF3:")
-    wayfarer = decode(literal(core / "WayfarerFactory.lua", "Suite.WayfarerModuleCompact"), "MSUFM1:MSUF3:")
-    video = decode(literal(core / "PreMidnightFactory.lua", "Suite.PreMidnightModuleCompact"), "MSUFM1:MSUF3:")
+    raid = decode(literal(factory_file(root, "DarkRaidFactory.lua"), "Suite.DarkRaidModuleCompact"), "MSUFM1:MSUF3:")
+    wayfarer = decode(literal(factory_file(root, "WayfarerFactory.lua"), "Suite.WayfarerModuleCompact"), "MSUFM1:MSUF3:")
+    video = decode(literal(factory_file(root, "PreMidnightFactory.lua"), "Suite.PreMidnightModuleCompact"), "MSUFM1:MSUF3:")
     for client in ("retail", "forever"):
         for character in ("WARLOCK", "PALADIN"):
             color = "r = 0.58, g = 0.51, b = 0.79" if character == "WARLOCK" else "r = 0.96, g = 0.55, b = 0.73"

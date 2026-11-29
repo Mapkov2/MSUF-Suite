@@ -8,6 +8,7 @@ from suite_factory_profile_smoke import LUA, lua_literal
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_modern_dark_factory import literal
 from build_forever_factory_preview import decode
+from factory_sources import factory_file
 
 CHECK = r'''
 local root, host = arg[1], arg[2]
@@ -565,11 +566,11 @@ def main():
         ('DarkRaidFactory.lua', ['DarkRaidModuleCompact']),
         ('PreMidnightFactory.lua', ['PreMidnightFramesCompact', 'PreMidnightModuleCompact'])):
         for name in names:
-            text = literal(core / filename, 'Suite.' + name)
+            text = literal(factory_file(root, filename), 'Suite.' + name)
             module = 'Module' in name
             fixtures[text[7:] if module else text] = decode(text, 'MSUFM1:MSUF3:' if module else 'MSUF3:')
-    frame = decode(literal(core / 'BlizzardFactory.lua', 'Suite.BlizzardFramesCompact'), 'MSUF3:')
-    skin = decode(literal(core / 'BlizzardFactory.lua', 'Suite.BlizzardSkinCompact'), 'MSKIN1:')
+    frame = decode(literal(factory_file(root, 'BlizzardFactory.lua'), 'Suite.BlizzardFramesCompact'), 'MSUF3:')
+    skin = decode(literal(factory_file(root, 'BlizzardFactory.lua'), 'Suite.BlizzardSkinCompact'), 'MSKIN1:')
     for name in ('MidnightSimpleUnitFrames-7.0',):
         path = root.parent / name / 'MidnightSimpleUnitFrames/State/Defaults/MSUF_Defaults_Shell.lua'
         if path.exists() and 'MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT =' in path.read_text(encoding='utf-8-sig'):
@@ -577,7 +578,7 @@ def main():
             fixtures[text] = decode(text, 'MSUF3:')
     script = CHECK.replace('FIXTURES', lua_literal(fixtures), 1).replace('FRAMES', lua_literal(frame), 1)
     script = script.replace('SKIN', lua_literal(skin), 1)
-    script = script.replace('SuiteModuleKey', lua_literal(literal(core / 'BlizzardFactory.lua', 'Suite.BlizzardModuleCompact')[7:]))
+    script = script.replace('SuiteModuleKey', lua_literal(literal(factory_file(root, 'BlizzardFactory.lua'), 'Suite.BlizzardModuleCompact')[7:]))
     for name in ('MidnightSimpleUnitFrames-7.0',):
         host = root.parent / name
         if not host.exists():

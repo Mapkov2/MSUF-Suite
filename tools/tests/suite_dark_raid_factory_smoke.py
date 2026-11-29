@@ -8,6 +8,7 @@ from suite_factory_profile_smoke import LUA, lua_literal
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_modern_dark_factory import literal
 from build_forever_factory_preview import decode
+from factory_sources import factory_file
 
 CHECK = r'''
 local root, host = arg[1], arg[2]
@@ -441,14 +442,14 @@ def main():
                 fixtures[value] = decode(value, 'MSUF3:')
     default = literal(root.parent / 'MidnightSimpleUnitFrames-7.0/MidnightSimpleUnitFrames/State/Defaults/MSUF_Defaults_Shell.lua', 'MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT')
     fixtures[default] = decode(default, 'MSUF3:')
-    skin = decode(literal(core / 'DarkRaidFactory.lua', 'Suite.DarkRaidSkinCompact'), 'MSKIN1:')[b'payload']
+    skin = decode(literal(factory_file(root, 'DarkRaidFactory.lua'), 'Suite.DarkRaidSkinCompact'), 'MSKIN1:')[b'payload']
     micro = skin[b'icons'][b'microMenu']
     assert skin[b'enabled'] and skin[b'skins'][b'microMenu'] and micro[b'layoutMode'] == b'owned'
     assert micro[b'visibility'] == b'never' and micro[b'layoutY'] == 64
-    module = decode(literal(core / 'DarkRaidFactory.lua', 'Suite.DarkRaidModuleCompact'), 'MSUFM1:MSUF3:')
+    module = decode(literal(factory_file(root, 'DarkRaidFactory.lua'), 'Suite.DarkRaidModuleCompact'), 'MSUFM1:MSUF3:')
     lists = module[b'profile'][b'suite'][b'modules'][b'cooldownManager'][b'listsData'].decode()
     fixtures[lists] = decode(lists, 'MSUF3:')
-    frame = decode(literal(core / 'DarkRaidFactory.lua', 'Suite.DarkRaidFramesCompact'), 'MSUF3:')
+    frame = decode(literal(factory_file(root, 'DarkRaidFactory.lua'), 'Suite.DarkRaidFramesCompact'), 'MSUF3:')
     script = CHECK.replace('FIXTURES', lua_literal(fixtures), 1).replace('FRAMES', lua_literal(frame), 1)
     host = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else root.parent / 'MidnightSimpleUnitFrames-7.0'
     result = subprocess.run([LUA, '-', str(root), str(host)], input=script,

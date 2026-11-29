@@ -8,6 +8,7 @@ from suite_factory_profile_smoke import LUA, lua_literal
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_modern_dark_factory import literal
 from build_forever_factory_preview import decode
+from factory_sources import factory_file
 
 CHECK = r'''
 local root, fixtures = arg[1], FIXTURES
@@ -100,7 +101,7 @@ def main():
         ("WayfarerFactory.lua", "WayfarerModuleCompact"),
         ("PreMidnightFactory.lua", "PreMidnightModuleCompact"),
     ):
-        text = literal(core / filename, "Suite." + name)
+        text = literal(factory_file(root, filename), "Suite." + name)
         module = "Module" in name
         fixtures[text[7:] if module else text] = decode(text, "MSUFM1:MSUF3:" if module else "MSUF3:")
     script = CHECK.replace("FIXTURES", lua_literal(fixtures), 1)

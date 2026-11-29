@@ -115,7 +115,9 @@ def validate_preset_media(payload):
     import cbor2
 
     for path, content in payload.items():
-        if not path.startswith("MSUF_Suite/Core/") or not path.endswith(".lua"):
+        # The standard factories load with the core; the optional layouts are
+        # the load-on-demand setup presets addon.
+        if not path.startswith(("MSUF_Suite/Core/", "MSUF_Suite_Presets/")) or not path.endswith(".lua"):
             continue
         for name, literal in _PRESET.findall(content):
             compact = b"".join(re.findall(rb"\[\[(.*?)\]\]", literal, re.DOTALL))

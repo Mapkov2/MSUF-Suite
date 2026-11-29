@@ -6,7 +6,7 @@ from build_modern_dark_factory import literal
 from build_forever_factory_preview import decode
 
 root = Path(__file__).resolve().parents[2]
-path = root / 'MSUF_Suite/Core/ModernDarkFactory.lua'
+path = root / 'MSUF_Suite_Presets/ModernDarkFactory.lua'
 frames = decode(literal(path, 'Suite.ModernDarkFramesCompact'), 'MSUF3:')[b'payload']
 modules = decode(literal(path, 'Suite.ModernDarkModuleCompact'), 'MSUFM1:MSUF3:')[b'profile'][b'suite'][b'modules']
 skin = decode(literal(path, 'Suite.ModernDarkSkinCompact'), 'MSKIN1:')[b'payload']

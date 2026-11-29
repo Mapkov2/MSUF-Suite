@@ -650,7 +650,7 @@ end
 
 function HostBridge.ModernDarkFrameCompact()
     local host = HostNamespace()
-    return host and host.MSUF_MODERN_DARK_PROFILE_COMPACT or Suite.ModernDarkFramesCompact
+    return host and host.MSUF_MODERN_DARK_PROFILE_COMPACT or Suite.Presets.Get("ModernDarkFramesCompact")
 end
 
 local function FrameEnvelope(compact)
@@ -684,14 +684,11 @@ function HostBridge.StyleFrameFactory(compact, modes)
     return type(encoded) == "string" and encoded:match("^MSUF3:") and encoded or nil
 end
 
+-- The optional layouts come from the setup presets (Core/Presets.lua); the
+-- standard Suite and Forever frames stay in the core.
 function HostBridge.LayoutFrameCompact(layout)
-    if layout == "wayfarer" then return Suite.WayfarerFramesCompact end
-    if layout == "preMidnight" then
-        return Suite.Client.isForever and Suite.PreMidnightForeverFramesCompact or Suite.PreMidnightFramesCompact
-    end
-    if layout == "darkRaid" then return Suite.DarkRaidFramesCompact end
-    if layout == "blizzard" then return Suite.BlizzardFramesCompact end
     if layout == "modernDark" then return HostBridge.ModernDarkFrameCompact() end
+    if Suite.Presets.IsLayout(layout) then return Suite.Presets.Layout(layout, "Frames") end
     return HostBridge.FactoryFrameCompact(layout == "forever")
 end
 

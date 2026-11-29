@@ -135,7 +135,7 @@ end
 def main():
     root = Path(sys.argv[1]).resolve()
     host = root.parent / "MidnightSimpleUnitFrames-7.0"
-    factory = root / "MSUF_Suite/Core/ModernDarkFactory.lua"
+    factory = root / "MSUF_Suite_Presets/ModernDarkFactory.lua"
     fallback = literal(factory, "Suite.ModernDarkFramesCompact")
     host_factory = host / "MidnightSimpleUnitFrames_Options/State/MSUF_Defaults_ModernDark.lua"
     assert literal(host_factory, "MSUF.MSUF_MODERN_DARK_PROFILE_COMPACT") == fallback

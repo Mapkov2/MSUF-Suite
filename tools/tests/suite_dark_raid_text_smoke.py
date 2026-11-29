@@ -77,7 +77,7 @@ print(arg[2] .. " Dark Raid power text and threat layout passed")
 def main():
     root = Path(sys.argv[1]).resolve()
     host = root.parent / "MidnightSimpleUnitFrames-7.0"
-    source = root / "MSUF_Suite/Core/DarkRaidFactory.lua"
+    source = root / "MSUF_Suite_Presets/DarkRaidFactory.lua"
     profile = decode(literal(source, "Suite.DarkRaidFramesCompact"), "MSUF3:")[b"payload"]
     script = CHECK.replace("PROFILE", lua_literal(profile), 1)
     for client in ("Mainline", "Forever"):

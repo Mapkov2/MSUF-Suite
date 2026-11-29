@@ -149,6 +149,11 @@ function H.Setup(options)
                 H.loaded[name] = true
                 return true
             end
+            -- The setup presets ship with the Suite; addons = { MSUF_Suite_Presets = false } removes them.
+            if H.addons[name] ~= false and support.LoadPresetsAddon(options.root, name) then
+                H.loaded[name] = true
+                return true
+            end
             if name == "MSUF_Suite_Skin" and H.addons[name] and H.skin then
                 _G.MapkoSkin = H.skin
                 H.loaded[name] = true

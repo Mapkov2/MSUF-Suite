@@ -5,9 +5,9 @@ from copy import deepcopy
 from pathlib import Path
 
 from build_forever_factory_preview import decode, encode
-from build_modern_dark_factory import CORE, assignment, literal, write
+from build_modern_dark_factory import CORE, PRESETS, assignment, literal, write
 
-FACTORY = CORE / "WayfarerFactory.lua"
+FACTORY = PRESETS / "WayfarerFactory.lua"
 BUNDLE_PREFIX = "MSUFS3:"
 PARTS = (("Frames", "MSUF3:"), ("Module", "MSUFM1:MSUF3:"), ("Skin", "MSKIN1:"))
 AURA_CLIENTS = b"_msufAuraClients"

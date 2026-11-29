@@ -71,11 +71,7 @@ local function AppliedLook()
 end
 
 local function SkinPreset()
-    if selected == "wayfarer" then return Suite.WayfarerSkinCompact end
-    if selected == "preMidnight" then return Suite.Client.isForever and Suite.PreMidnightForeverSkinCompact or Suite.PreMidnightSkinCompact end
-    if selected == "darkRaid" then return Suite.DarkRaidSkinCompact end
-    if selected == "blizzard" then return Suite.BlizzardSkinCompact end
-    if selected == "modernDark" then return Suite.ModernDarkSkinCompact end
+    if Suite.Presets.IsLayout(selected) then return Suite.Presets.Layout(selected, "Skin") end
     if selected == "classic" then return Suite.RetailProfileSkinCompact end
     return (selected == "forever" or Suite.Client.isForever)
         and Suite.ForeverFactorySkinCompact or Suite.RetailFactorySkinCompact
@@ -91,13 +87,7 @@ local function FactoryProfile(layout, authored)
     local compact = layout == "classic" and Suite.RetailProfileModuleCompact
         or (Suite.Client.isForever or layout == "forever")
             and Suite.ForeverFactoryModuleCompact or Suite.RetailFactoryModuleCompact
-    if layout == "modernDark" then compact = Suite.ModernDarkModuleCompact end
-    if layout == "blizzard" then compact = Suite.BlizzardModuleCompact end
-    if layout == "darkRaid" then compact = Suite.DarkRaidModuleCompact end
-    if layout == "preMidnight" then
-        compact = Suite.Client.isForever and Suite.PreMidnightForeverModuleCompact or Suite.PreMidnightModuleCompact
-    end
-    if layout == "wayfarer" then compact = Suite.WayfarerModuleCompact end
+    if Suite.Presets.IsLayout(layout) then compact = Suite.Presets.Layout(layout, "Module") end
     if type(compact) ~= "string" then return nil, "Suite factory profile unavailable" end
     local cacheKey = layout .. (look or "authored") .. compact
     local profile = decodedFactories[cacheKey]

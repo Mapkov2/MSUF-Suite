@@ -5,7 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from build_forever_factory_preview import decode, encode
-from build_modern_dark_factory import CORE, assignment, literal, put, read_host_defaults, write
+from build_modern_dark_factory import CORE, PRESETS, assignment, literal, put, read_host_defaults, write
 
 
 NAME = "Pre-Midnight"
@@ -13,7 +13,7 @@ FRAME_PREFIX = "MSUF3:"
 SUITE_PREFIX = "MSUFM1:MSUF3:"
 MODULE_PREFIX = "MSUFM2:MSUF3:"
 SKIN_PREFIX = "MSKIN1:"
-DARK_RAID = CORE / "DarkRaidFactory.lua"
+DARK_RAID = PRESETS / "DarkRaidFactory.lua"
 STANDARD_FACTORIES = ("RetailFactory", "ForeverFactory")
 HOST = CORE.parents[2] / "MidnightSimpleUnitFrames-7.0"
 GROUP_SCOPES = (b"gf_party", b"gf_raid", b"gf_mythicraid")
@@ -545,7 +545,7 @@ def main():
     nameplates = factory_nameplates(STANDARD_FACTORIES[1 if args.forever_source else 0])
     if args.forever_source:
         frames_text, modules_text, skin_text = forever_profiles(args.forever_source, nameplates)
-        write(CORE / "PreMidnightForeverFactory.lua", "local _, Suite = ...\n"
+        write(PRESETS / "PreMidnightForeverFactory.lua", "local _, Suite = ...\n"
               "-- Pre-Midnight layout authored on WoW Forever.\n"
               "if not Suite.Client.isForever then return end\n"
               f"Suite.PreMidnightForeverFramesCompact = [[{frames_text}]]\n"
@@ -558,7 +558,7 @@ def main():
         return
     frame_profile, suite_profile = frames(nameplates), modules(nameplates)
     skin = use_native_system_chat_color(decode(literal(DARK_RAID, "Suite.DarkRaidSkinCompact"), SKIN_PREFIX))
-    write(CORE / "PreMidnightFactory.lua", "local _, Suite = ...\n"
+    write(PRESETS / "PreMidnightFactory.lua", "local _, Suite = ...\n"
           "-- Optional Pre-Midnight layout for the full Suite installer.\n"
           + assignment("Suite.PreMidnightFramesCompact", frame_profile)
           + assignment("Suite.PreMidnightModuleCompact", suite_profile)

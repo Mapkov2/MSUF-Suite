@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from build_forever_factory_preview import decode, encode
-from build_modern_dark_factory import CORE, assignment, literal, put, write
+from build_modern_dark_factory import CORE, PRESETS, assignment, literal, put, write
 
 CHASSIS = "Interface\\AddOns\\MSUF_Suite\\Media\\BlizzardFrames\\UnitFrame.tga"
 HEALTH_FILL = "Interface\\AddOns\\MSUF_Suite\\Media\\BlizzardFrames\\HealthFill.tga"
@@ -33,7 +33,7 @@ def frame_chassis(config, right=False, boss=False):
 
 
 def frames():
-    envelope = decode(literal(CORE / "ModernDarkFactory.lua", "Suite.ModernDarkFramesCompact"), "MSUF3:")
+    envelope = decode(literal(PRESETS / "ModernDarkFactory.lua", "Suite.ModernDarkFramesCompact"), "MSUF3:")
     put(envelope, profile="MSUF Blizzard")
     db = envelope[b"payload"]
     put(db[b"general"], barMode="class", useClassColors=True, darkMode=False,
@@ -309,7 +309,7 @@ def modules():
 
 
 def skin():
-    envelope = decode(literal(CORE / "ModernDarkFactory.lua", "Suite.ModernDarkSkinCompact"), "MSKIN1:")
+    envelope = decode(literal(PRESETS / "ModernDarkFactory.lua", "Suite.ModernDarkSkinCompact"), "MSKIN1:")
     db = envelope[b"payload"]
     put(db, enabled=True)
     put(db[b"icons"][b"microMenu"], preset="custom", layoutMode="owned", tint="native",
@@ -343,7 +343,7 @@ def main():
     source = "local _, Suite = ...\n-- Optional Blizzard-inspired installer design; applied only on Install.\n"
     for name, value in (("Frames", frames()), ("Module", modules()), ("Skin", skin())):
         source += assignment("Suite.Blizzard" + name + "Compact", value)
-    write(CORE / "BlizzardFactory.lua", source, args.check)
+    write(PRESETS / "BlizzardFactory.lua", source, args.check)
     print("Blizzard frame, module and Skin factories " + ("match" if args.check else "written"))
 
 

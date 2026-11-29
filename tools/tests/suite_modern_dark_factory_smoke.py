@@ -8,6 +8,7 @@ from suite_factory_profile_smoke import LUA, lua_literal
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_modern_dark_factory import literal
 from build_forever_factory_preview import decode
+from factory_sources import factory_file
 
 CHECK = r'''
 local root, classic, fixtures, frameData, skinData = arg[1], arg[2], FIXTURES, FRAME, SKIN
@@ -316,10 +317,10 @@ def main():
                            ("DarkRaidFactory.lua", "DarkRaidModuleCompact"),
                            ("WayfarerFactory.lua", "WayfarerModuleCompact"),
                            ("PreMidnightFactory.lua", "PreMidnightModuleCompact")):
-        value = literal(core / filename, "Suite." + name)
+        value = literal(factory_file(root, filename), "Suite." + name)
         is_module = "Module" in name
         fixtures[value[7:] if is_module else value] = decode(value, "MSUFM1:MSUF3:" if is_module else "MSUF3:")
-    value = literal(core / "ModernDarkFactory.lua", "Suite.ModernDarkFramesCompact")
+    value = literal(factory_file(root, "ModernDarkFactory.lua"), "Suite.ModernDarkFramesCompact")
     frame = fixtures[value]
     classic = root.parent / "MidnightSimpleUnitFrames-7.0"
     native_path = classic / "MidnightSimpleUnitFrames_Options/State/MSUF_Defaults_ModernDark.lua"
@@ -329,7 +330,7 @@ def main():
     if native_path.exists():
         native = literal(native_path, "MSUF.MSUF_MODERN_DARK_PROFILE_COMPACT")
         assert native == value, "Classic and bundled fallback must have identical bytes"
-    skin = decode(literal(core / "ModernDarkFactory.lua", "Suite.ModernDarkSkinCompact"), "MSKIN1:")
+    skin = decode(literal(factory_file(root, "ModernDarkFactory.lua"), "Suite.ModernDarkSkinCompact"), "MSKIN1:")
     script = CHECK.replace("FIXTURES", lua_literal(fixtures), 1).replace("FRAME", lua_literal(copy.deepcopy(frame)), 1)
     script = script.replace("SKIN", lua_literal(skin), 1)
     run = subprocess.run([LUA, "-", str(root), str(classic)], input=script, text=True, capture_output=True, cwd=root)

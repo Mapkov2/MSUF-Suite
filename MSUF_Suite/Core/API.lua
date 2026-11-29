@@ -44,14 +44,14 @@ function API.GetChangelog() return Suite.Changelog end
 function API.OpenInstaller() return Suite.Installer.Open() end
 function API.OpenAfterUnitFrameSetup(onBack) return Suite.Installer.Open(onBack) end
 function API.GetSetupFramePresets()
-    local host = Suite.HostBridge
+    local host, presets = Suite.HostBridge, Suite.Presets
     return {
         { name = "Modern MSUF Suite", compact = host.FactoryFrameCompact(false) },
         { name = "MSUF Suite Forever", compact = host.FactoryFrameCompact(true) },
-        { name = "Modern Dark", compact = Suite.ModernDarkUnitFramesCompact },
-        { name = "MSUF Blizzard", compact = Suite.BlizzardFramesCompact },
-        { name = "Dark Raid", compact = Suite.DarkRaidFramesCompact },
-        { name = "Wayfarer", compact = Suite.WayfarerFramesCompact },
+        { name = "Modern Dark", compact = presets.Get("ModernDarkUnitFramesCompact") },
+        { name = "MSUF Blizzard", compact = presets.Layout("blizzard", "Frames") },
+        { name = "Dark Raid", compact = presets.Layout("darkRaid", "Frames") },
+        { name = "Wayfarer", compact = presets.Layout("wayfarer", "Frames") },
         { name = "Pre-Midnight", compact = host.LayoutFrameCompact("preMidnight") },
     }
 end

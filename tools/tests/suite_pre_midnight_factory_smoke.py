@@ -635,7 +635,8 @@ end
 def main():
     root = Path(sys.argv[1]).resolve()
     fixtures = {}
-    for path in (root / "MSUF_Suite/Core").glob("*.lua"):
+    bundled = [*(root / "MSUF_Suite/Core").glob("*.lua"), *(root / "MSUF_Suite_Presets").glob("*.lua")]
+    for path in bundled:
         source = path.read_text(encoding="utf-8-sig")
         for name in re.findall(r"Suite\.(\w+Compact)\s*=", source):
             value = literal(path, "Suite." + name)
@@ -652,13 +653,13 @@ def main():
                     / "MSUF_Defaults_FactoryData.lua")
     default = literal(host_factory, "MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT")
     fixtures[default] = decode(default, "MSUF3:")
-    bundled_skin = literal(root / "MSUF_Suite/Core/PreMidnightFactory.lua", "Suite.PreMidnightSkinCompact")
+    bundled_skin = literal(root / "MSUF_Suite_Presets/PreMidnightFactory.lua", "Suite.PreMidnightSkinCompact")
     profile = decode(bundled_skin, "MSKIN1:")[b"payload"]
-    original = decode(literal(root / "MSUF_Suite/Core/DarkRaidFactory.lua", "Suite.DarkRaidSkinCompact"), "MSKIN1:")[b"payload"]
+    original = decode(literal(root / "MSUF_Suite_Presets/DarkRaidFactory.lua", "Suite.DarkRaidSkinCompact"), "MSKIN1:")[b"payload"]
     assert profile[b"theme"][b"nativeSystemChatColor"] is True
     original[b"theme"][b"nativeSystemChatColor"] = True
     assert profile == original
-    forever_skin = literal(root / "MSUF_Suite/Core/PreMidnightForeverFactory.lua", "Suite.PreMidnightForeverSkinCompact")
+    forever_skin = literal(root / "MSUF_Suite_Presets/PreMidnightForeverFactory.lua", "Suite.PreMidnightForeverSkinCompact")
     forever_skin_profile = decode(forever_skin, "MSKIN1:")[b"payload"]
     source = (CHECK.replace("FIXTURES", lua_literal(fixtures), 1).replace("BUNDLED_SKIN", lua_literal(bundled_skin), 1)
               .replace("RETAIL_SKIN_PROFILE", lua_literal(profile), 1)
