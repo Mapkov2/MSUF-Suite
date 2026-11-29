@@ -50,7 +50,7 @@ local private={}
 -- Blizzard builds its shared font objects at startup on every client.
 GameFontHighlightSmall = { GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end }
 for _,file in ipairs({'Surfaces','Runtime','Timers'}) do
-    assert(loadfile(root..'/MSUF_Suite_Modules/'..file..'.lua'))('MSUF_Suite_Modules',private)
+    assert(loadfile(dofile(root .. "/tools/tests/runtime_files.lua")(root, file)..'.lua'))('MSUF_Suite_Modules',private)
 end
 local quality={}
 for _,file in ipairs({'Bootstrap','Merchant','QuestHelpers','Loot'}) do

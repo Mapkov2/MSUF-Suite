@@ -108,7 +108,7 @@ Case("announcements", function()
         Install = function(_, value) module = value end }
     local NS = { Safety = { IsForbidden = function() return false end } }
     Load("MSUF_Suite/Core/AnnouncementArt.lua", NS)
-    Load("MSUF_Suite_Modules/Announcements.lua", { Suite = suite, NS = NS })
+    Load("MSUF_Suite_HUD/Announcements.lua", { Suite = suite, NS = NS })
     local event, alert = Upvalue(module.Enable, "Event"), Upvalue(module.ApplyNative, "OnShowAlert")
     -- Every method a no-op: this case checks the queue, not the drawing.
     local region = setmetatable({}, { __index = function() return function() end end })
@@ -139,7 +139,8 @@ Case("objective-deadline", function()
         PublicText = function(v) return v end, Finite = function(v) return type(v) == "number" end,
         SetStyledFont = function() end, ClockText = function(v) return tostring(math.ceil(v)) end }
     local private = { Suite = suite, NS = { Client = { isForever = false }, HUDTextArgs = function() end } }
-    Load("MSUF_Suite_Modules/ObjectivesData.lua", private)
+    Load("MSUF_Suite_Modules/QuestObjectiveLabel.lua", private)
+    Load("MSUF_Suite_HUD/ObjectivesData.lua", private)
     local objectives = private.Objectives
     local collectors = assert(Upvalue(objectives.CollectDirty, "COLLECTORS"))
     collectors.quests = function(list) list.count = 1; list[1] = { timeLeft = 60 } end
@@ -147,9 +148,9 @@ Case("objective-deadline", function()
     objectives.CollectDirty(owner)
     local cached = owner.sources.quests[1]
     assert(cached.timerEnd == 160, "source did not capture one absolute deadline")
-    Load("MSUF_Suite_Modules/ObjectivesRows.lua", private)
-    Load("MSUF_Suite_Modules/ObjectivesVoice.lua", private)
-    Load("MSUF_Suite_Modules/ObjectivesTracker.lua", private)
+    Load("MSUF_Suite_HUD/ObjectivesRows.lua", private)
+    Load("MSUF_Suite_HUD/ObjectivesVoice.lua", private)
+    Load("MSUF_Suite_HUD/ObjectivesTracker.lua", private)
     local paint = assert(Upvalue(objectives.Render, "PaintRowWidgets"))
     local timer = { Show = function(self) self.shown = true end, Hide = function(self) self.shown = false end,
         ClearAllPoints = function() end, SetPoint = function() end, SetWidth = function() end,

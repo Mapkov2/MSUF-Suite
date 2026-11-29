@@ -202,7 +202,8 @@ end
 -- MSUFSuite.API.GetStutterProbes: made on the monitor's first start.
 function Dev.StutterProbes()
     stutterProbes = stutterProbes or { version = 1, Collect = CollectStutterProbes,
-        addons = { "MSUF_Suite", "MSUF_Suite_Modules", "MSUF_Suite_Bags", "MSUF_Suite_CooldownManager" } }
+        addons = { "MSUF_Suite", "MSUF_Suite_Modules", "MSUF_Suite_HUD", "MSUF_Suite_Bags",
+            "MSUF_Suite_CooldownManager" } }
     return stutterProbes
 end
 

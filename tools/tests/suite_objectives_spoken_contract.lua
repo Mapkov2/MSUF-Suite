@@ -33,7 +33,7 @@ GameTooltip = {
     IsOwned = function(tooltip, owner) return tooltip.owner == owner end,
     Hide = function(tooltip) tooltip.owner = nil end,
 }
-assert(loadfile(root .. "/MSUF_Suite_Modules/ObjectivesVoice.lua"))("MSUF_Suite_Modules",
+assert(loadfile(root .. "/MSUF_Suite_HUD/ObjectivesVoice.lua"))("MSUF_Suite_Modules",
     { Objectives = objectives, Suite = suite, NS = { Safety = safety } })
 local function Paint() return objectives.PaintQuestVoice(row, item, 20, color) end
 assert(Paint() == 20 and not row.voiceButton, "missing Spoken built a button")

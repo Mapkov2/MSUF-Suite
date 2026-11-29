@@ -87,8 +87,9 @@ local ns = { Safety = { IsForbidden = function() return false end }, InCombat = 
 assert(loadfile(root .. "/MSUF_Suite/Core/QuestProgressArt.lua"))("MSUF_Suite", ns)
 local P = { NS = ns, Suite = S }
 local function Load(file)
-    assert(loadfile(root .. "/MSUF_Suite_Modules/" .. file .. ".lua"))("MSUF_Suite_Modules", P)
+    assert(loadfile(dofile(root .. "/tools/tests/runtime_files.lua")(root, file) .. ".lua"))("MSUF_Suite_Modules", P)
 end
+Load("QuestObjectiveLabel")
 Load("ObjectivesData")
 local function True() return true end
 QuestLogMicroButton = { IsShown = True, IsEnabled = True }

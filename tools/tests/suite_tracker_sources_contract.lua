@@ -298,9 +298,9 @@ suite.Dispatch = S.Dispatch
 MSUFSuite = suite
 local TimerContext = Support.ModuleTimers(root, S, suite)
 local private = { NS = suite, Suite = S }
-for _, file in ipairs({ "ObjectivesData", "ObjectivesQuestLog", "ObjectivesArrangement", "ObjectivesContent", "ObjectivesDetails",
+for _, file in ipairs({ "QuestObjectiveLabel", "ObjectivesData", "ObjectivesQuestLog", "ObjectivesArrangement", "ObjectivesContent", "ObjectivesDetails",
     "ObjectivesActions", "ObjectivesContentActions", "ObjectivesRows", "ObjectivesVoice", "ObjectivesTracker", "Objectives" }) do
-    assert(loadfile(sourceRoot .. "/MSUF_Suite_Modules/" .. file .. ".lua"))("MSUF_Suite_Modules", private)
+    assert(loadfile(dofile(sourceRoot .. "/tools/tests/runtime_files.lua")(sourceRoot, file) .. ".lua"))("MSUF_Suite_Modules", private)
 end
 local O = private.Objectives
 local tracker = S.instances.objectives

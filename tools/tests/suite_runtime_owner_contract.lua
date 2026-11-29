@@ -88,14 +88,28 @@ local private = {}
 GameFontHighlightSmall = { GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end }
 Support.Load(root, "MSUF_Suite_Modules", private)
 assert(private.NS == Suite and #frames == 0 and pixelVisits == 0)
-local shared = 0
+-- The shared runtime registers only the modules that run there by design
+-- (Core/Catalog: ForAddon("MSUF_Suite_Modules")); the HUD modules belong to
+-- MSUF_Suite_HUD, which loads after it.
+local SHARED = { notificationHistory = true, worldQuestTab = true, nativeCooldownVisibility = true }
+local HUD = { afkScreen = true, objectives = true, runSummary = true, announcements = true, questProgress = true }
+local shared, hud = {}, {}
 for id in pairs(Suite.Suite.instances) do
-    assert(id == "afkScreen" or id == "objectives" or id == "runSummary" or id == "announcements"
-        or id == "notificationHistory",
-        "shared runtime registered a module it does not own: " .. id)
-    shared = shared + 1
+    assert(SHARED[id], "shared runtime registered a module it does not own: " .. id)
+    shared[#shared + 1] = id
 end
-assert(shared == 5 and Suite.Suite.MythicPlus == nil, "Forever loaded the Mythic+ view or lost a shared module")
+assert(not Suite.Suite.instances.objectives, "the HUD modules ran with the shared runtime")
+Support.Load(root, "MSUF_Suite_HUD", {})
+for id in pairs(Suite.Suite.instances) do
+    if not SHARED[id] then
+        assert(HUD[id], "the HUD registered a module it does not own: " .. id)
+        hud[#hud + 1] = id
+    end
+end
+table.sort(shared)
+table.sort(hud)
+print("shared: " .. table.concat(shared, ", ") .. " | hud: " .. table.concat(hud, ", "))
+assert(Suite.Suite.MythicPlus == nil, "Forever loaded the Mythic+ view")
 Support.Load(root, "MSUF_Suite_QualityOfLife", {})
 assert(not Suite.SuiteCatalog.partyEffects and not Suite.Suite.instances.partyEffects,
     "retired Celebrations still registered from an enabled legacy profile")

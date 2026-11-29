@@ -58,6 +58,21 @@ avoids persisting temporary teardown zeroes while retaining a real zero balance.
 Window and accordion animation groups stop on hide; resizing uses a transient
 mouse-held driver. Reduced motion bypasses transitions.
 
+## HUD
+
+`MSUF_Suite_HUD` holds the modules of `Core/Catalog/HUD.lua`: the objective
+tracker with its raid and Mythic+ views, run summary, announcements, quest
+progress and the AFK screen. Like other feature addons it loads on demand
+after the shared runtime, so a profile without HUD modules never compiles
+them. `MSUF_Suite_Modules` keeps the code several addons share (surfaces,
+timers, dialogs, edit mode, data sources and the like) plus the small modules
+that run there by design (notice history, world quests, native cooldown
+visibility). The quest objective label split (`Modules/QuestObjectiveLabel.lua`)
+stays shared because Quality of Life's merchant quest needs read it. Neither
+addon owns SavedVariables; HUD records stay in the core's character data.
+Tests that load runtime or HUD files by name resolve them with
+`tools/tests/runtime_files.lua`.
+
 ## Setup presets
 
 The optional installer layouts (Modern Dark, MSUF Blizzard, Dark Raid,

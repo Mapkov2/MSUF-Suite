@@ -29,7 +29,7 @@ S.CreateFrame = function(kind, name, parent, template)
 end
 S.CreateFontString, S.CreateTexture = Widget, Widget
 S.SetStyledFont = function() end
-assert(loadfile(root .. "/MSUF_Suite_Modules/ObjectivesDetails.lua"))("MSUF_Suite_Modules", {
+assert(loadfile(root .. "/MSUF_Suite_HUD/ObjectivesDetails.lua"))("MSUF_Suite_Modules", {
     NS = { IsCombatLocked = function() return combat end, HUDTextArgs = function() end }, Suite = S, Objectives = O,
 })
 local module = { active = true, config = {}, sources = {

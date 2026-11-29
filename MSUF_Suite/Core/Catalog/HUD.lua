@@ -1,5 +1,5 @@
 local _, NS = ...
-local B = NS.CatalogBuild.ForAddon("MSUF_Suite_Modules")
+local B = NS.CatalogBuild.ForAddon("MSUF_Suite_HUD")
 
 -- The two HUDs own their frames. The tracker hides Blizzard's, so another
 -- addon that replaces it (Kaliel's Tracker, CurseForge folder !KalielsTracker)

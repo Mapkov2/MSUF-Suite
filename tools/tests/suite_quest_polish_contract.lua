@@ -31,7 +31,8 @@ end
 
 local function New(forever)
     local fixture = dofile(root .. "/tools/tests/comfort_fixture.lua").New(root, forever)
-    Load("MSUF_Suite_Modules/ObjectivesData.lua", fixture.P)
+    Load("MSUF_Suite_Modules/QuestObjectiveLabel.lua", fixture.P)
+    Load("MSUF_Suite_HUD/ObjectivesData.lua", fixture.P)
     local reads = 0
     Enum = { QuestClassification = { Campaign = 1, Important = 2, Legendary = 3 } }
     GetTime = function() return 100 end
@@ -126,8 +127,8 @@ end
 local function Colors(forever)
     local fixture, owner = New(forever)
     local O = fixture.P.Objectives
-    Load("MSUF_Suite_Modules/ObjectivesRows.lua", fixture.P)
-    Load("MSUF_Suite_Modules/ObjectivesTracker.lua", fixture.P)
+    Load("MSUF_Suite_HUD/ObjectivesRows.lua", fixture.P)
+    Load("MSUF_Suite_HUD/ObjectivesTracker.lua", fixture.P)
     local paint = assert(Upvalue(O.Render, "PaintRowState"))
     local actual
     local row = { text = { SetTextColor = function(_, ...) actual = { ... } end },
@@ -190,7 +191,7 @@ local function Signature(forever)
     local fixture = New(forever)
     local O = fixture.P.Objectives
     O.CONTENT_EVENTS, O.COLLECTED_EVENTS = {}, {}
-    Load("MSUF_Suite_Modules/Objectives.lua", fixture.P)
+    Load("MSUF_Suite_HUD/Objectives.lua", fixture.P)
     local signature = assert(Upvalue(O.M.Refresh, "ContentSignature"))
     local c = { hideCompletedObjectives = false }
     local before = signature(c)

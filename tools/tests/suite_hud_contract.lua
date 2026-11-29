@@ -430,11 +430,11 @@ PROFESSIONS_TRACKER_REAGENT_RANGE_FORMAT = "%d-%d"
 PROFESSIONS_TRACKING_VIEW_RECIPE, PROFESSIONS_UNTRACK_RECIPE = "View Recipe", "Untrack Recipe"
 Enum.CraftingReagentType = { Basic = 0, Modifying = 1, Finishing = 2 }
 -- Dialogs.lua and MicroMenu.lua: S.ContextMenu, S.GamepadUI and S.CanOpenNativeWindow.
-for _, file in ipairs({ "Dialogs", "MicroMenu", "MythicPlusPull", "MythicPlus", "RaidRecords", "Raid", "ObjectivesData",
+for _, file in ipairs({ "Dialogs", "MicroMenu", "MythicPlusPull", "MythicPlus", "RaidRecords", "Raid", "QuestObjectiveLabel", "ObjectivesData",
     "ObjectivesQuestLog", "ObjectivesArrangement", "ObjectivesContent", "ObjectivesDetails", "ObjectivesActions",
     "ObjectivesContentActions", "ObjectivesRows",
     "ObjectivesVoice", "ObjectivesTracker", "Objectives", "Announcements" }) do
-    assert(loadfile(root .. "/MSUF_Suite_Modules/" .. file .. ".lua"))("MSUF_Suite_Modules", private)
+    assert(loadfile(dofile(root .. "/tools/tests/runtime_files.lua")(root, file) .. ".lua"))("MSUF_Suite_Modules", private)
 end
 local tracker = S.instances.objectives
 tracker.context = Context("objectives", tracker)

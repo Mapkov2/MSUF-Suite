@@ -3,8 +3,9 @@ local source = arg[2] or root
 local fixture = dofile(root .. "/tools/tests/comfort_fixture.lua").New(root, true)
 fixture.S.BlizzardText = fixture.NS.BlizzardText
 local function Load(file)
-    assert(loadfile(source .. "/MSUF_Suite_Modules/" .. file))("MSUF_Suite_Modules", fixture.P)
+    assert(loadfile(dofile(source .. "/tools/tests/runtime_files.lua")(source, file)))("MSUF_Suite_Modules", fixture.P)
 end
+Load("QuestObjectiveLabel.lua")
 Load("ObjectivesData.lua")
 Load("ObjectivesQuestLog.lua")
 Load("ObjectivesRows.lua")

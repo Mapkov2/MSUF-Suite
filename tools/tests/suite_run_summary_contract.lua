@@ -87,7 +87,7 @@ S.Config = function() return S.instances.runSummary.config end
 S.Set = function(_, key, value) S.Config()[key] = value; return true end
 local private = { NS = NS, Suite = S }
 for _, file in ipairs({ "RunSummaryParty", "RaidRecords", "RunSummary" }) do
-    assert(loadfile(root .. "/MSUF_Suite_Modules/" .. file .. ".lua"))("MSUF_Suite_Modules", private)
+    assert(loadfile(dofile(root .. "/tools/tests/runtime_files.lua")(root, file) .. ".lua"))("MSUF_Suite_Modules", private)
 end
 local summary = S.instances.runSummary
 summary.active = true

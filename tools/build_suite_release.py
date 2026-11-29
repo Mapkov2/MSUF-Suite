@@ -140,7 +140,7 @@ def validate_preset_media(payload):
     preset_renderers = (
         "MSUF_Suite/Core/InstallerScreenshot.lua",
         "MSUF_Suite/Core/Catalog/ActionBars.lua",
-        "MSUF_Suite_Modules/ObjectivesVoice.lua",
+        "MSUF_Suite_HUD/ObjectivesVoice.lua",
         "MSUF_Suite_Nameplates/SlantedHealth.lua",
     )
     addon_path = r"Interface\\\\AddOns\\\\[^\"\r\n]+"

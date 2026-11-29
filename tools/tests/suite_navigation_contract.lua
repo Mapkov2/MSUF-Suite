@@ -316,7 +316,7 @@ do
     local notice = "You need to turn on the module in Blizzard's AddOn list"
     local addonForPage = {
         suite_bags = "MSUF_Suite_Bags", suite_qualityOfLife = "MSUF_Suite_QualityOfLife",
-        suite_hud = "MSUF_Suite_Modules", suite_skin = "MSUF_Suite_Skin",
+        suite_hud = "MSUF_Suite_HUD", suite_skin = "MSUF_Suite_Skin",
         suite_nameplates = "MSUF_Suite_Nameplates", suite_minimap = "MSUF_Suite_Minimap",
         suite_actionbars = "MSUF_Suite_ActionBars", suite_chat = "MSUF_Suite_Chat",
         suite_dataTexts = "MSUF_Suite_DataTexts", suite_damageMeter = "MSUF_Suite_DamageMeter",
@@ -424,8 +424,8 @@ do
         states[id] = S.Config(id).enabled
         S.Config(id).enabled = false
     end
-    local wasRuntimeLoaded, wasCharacterLoaded = loaded.MSUF_Suite_Modules, loaded.MSUF_Suite_CharacterPanel
-    loaded.MSUF_Suite_Modules = true
+    local wasRuntimeLoaded, wasCharacterLoaded = loaded.MSUF_Suite_HUD, loaded.MSUF_Suite_CharacterPanel
+    loaded.MSUF_Suite_HUD = true
     assert(rows.suite_hud.availability() == false, "fully disabled HUD appears active")
     S.Config("afkScreen").enabled = true
     assert(rows.suite_hud.availability() == true, "one enabled HUD module must keep its destination active")
@@ -433,7 +433,7 @@ do
     S.Config("characterPanel").enabled, loaded.MSUF_Suite_CharacterPanel = true, true
     assert(rows.suite_hud.availability() == true, "the Character Panel module must keep its HUD destination active")
     for id, enabled in pairs(states) do S.Config(id).enabled = enabled end
-    loaded.MSUF_Suite_Modules, loaded.MSUF_Suite_CharacterPanel = wasRuntimeLoaded, wasCharacterLoaded
+    loaded.MSUF_Suite_HUD, loaded.MSUF_Suite_CharacterPanel = wasRuntimeLoaded, wasCharacterLoaded
     -- Catalog ownership includes every QoL feature, including those added
     -- after the older page-reset list was written.
     local qolStates, wasQolLoaded = {}, loaded.MSUF_Suite_QualityOfLife

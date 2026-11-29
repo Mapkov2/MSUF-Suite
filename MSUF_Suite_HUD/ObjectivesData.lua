@@ -151,26 +151,10 @@ local function QuestTimeLeft(questID, task)
     end
 end
 
-local function ValidObjectiveCount(current, required)
-    return Finite(current) and current >= 0 and current % 1 == 0
-        and Finite(required) and required > 0 and required % 1 == 0
-end
-
-local function ObjectiveProgressLabel(text, current, required)
-    local count = tostring(current) .. "/" .. tostring(required)
-    local pattern = count:gsub("(%p)", "%%%1")
-    local label = text:match("^(.-):%s*" .. pattern .. "%s*$")
-        or text:match("^(.-)：%s*" .. pattern .. "%s*$")
-        or text:match("^(.-)%s*%(" .. pattern .. "%)%s*$")
-        or text:match("^(.-)%s+" .. pattern .. "%s*$")
-        or text:match("^" .. pattern .. "%s+(.+)$")
-    label = label and label:match("^%s*(.-)%s*$")
-    if label and label ~= "" then return label, count end
-end
-
-function O.ObjectiveProgressLabel(text, current, required)
-    if ValidObjectiveCount(current, required) then return ObjectiveProgressLabel(text, current, required) end
-end
+-- Objective counters and labels are shared with Quality of Life
+-- (MSUF_Suite_Modules/QuestObjectiveLabel.lua).
+local ValidObjectiveCount, ObjectiveProgressLabel = S.ValidQuestObjectiveCount, S.SplitQuestObjective
+O.ObjectiveProgressLabel = S.QuestObjectiveLabel
 
 local function SplitQuestProgress(row, text, objective)
     local current, required = objective.numFulfilled, objective.numRequired

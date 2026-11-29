@@ -23,7 +23,7 @@ if not P.Suite.Client.isForever then
 end
 V.Choices.objectives[#V.Choices.objectives + 1] = { "raid", "RAID" }
 -- The heading, color setting, default color and show setting of each group;
--- the colors match MSUF_Suite_Modules/ObjectivesTracker.lua. Tracked recipes
+-- the colors match MSUF_Suite_HUD/ObjectivesTracker.lua. Tracked recipes
 -- are headed by Blizzard's own profession tracker header there.
 local TRACKER_GROUPS = {
     quests = { "QUESTS", "questsColor", { .91, .92, .95 } },

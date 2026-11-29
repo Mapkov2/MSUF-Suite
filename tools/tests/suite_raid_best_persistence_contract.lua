@@ -102,8 +102,8 @@ local function Session(saved, options)
     assert(ns.Database.Initialize(stored))
     env.MSUFSuiteDB = ns.RootDB -- The startup publication the client writes at logout/reload.
     local private = { NS = ns, Suite = S }
-    Load("MSUF_Suite_Modules/RaidRecords.lua", "MSUF_Suite_Modules", private)
-    Load("MSUF_Suite_Modules/Raid.lua", "MSUF_Suite_Modules", private)
+    Load("MSUF_Suite_HUD/RaidRecords.lua", "MSUF_Suite_Modules", private)
+    Load("MSUF_Suite_HUD/Raid.lua", "MSUF_Suite_Modules", private)
     local context = { events = {}, ticker = false }
     function context:Coalesce() return { Request = function(job) job.pending = true end } end
     function context:Event(event, handler) self.events[event] = handler end

@@ -133,7 +133,7 @@ function native:ShowAlert(id)
     return true
 end
 assert(loadfile(root .. "/MSUF_Suite/Core/AnnouncementArt.lua"))("MSUF_Suite", NS)
-assert(loadfile(sourceOverride or root..'/MSUF_Suite_Modules/Announcements.lua'))('MSUF_Suite_Modules', { NS = NS, Suite = S })
+assert(loadfile(sourceOverride or root..'/MSUF_Suite_HUD/Announcements.lua'))('MSUF_Suite_Modules', { NS = NS, Suite = S })
 local m = S.module
 m.context = context
 m.config = { achievements=true, zone=false, eventToasts=false, quests=false, scenario=false, level=false,

@@ -31,7 +31,7 @@ local private={}
 GameFontHighlightSmall = { GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end }
 assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", MSUFSuite)
 for _,file in ipairs({"Surfaces","Runtime","EditMode"}) do
-    assert(loadfile(root.."/MSUF_Suite_Modules/"..file..".lua"))("MSUF_Suite_Modules",private)
+    assert(loadfile(dofile(root .. "/tools/tests/runtime_files.lua")(root, file)..".lua"))("MSUF_Suite_Modules",private)
 end
 local files={"Bootstrap","Bars","Decorations","Blizzard","Paging","VirtualActions","Visibility",
     "Bindings","Style","VirtualPaint","Paint","NativeButtons","Flush","Events","Controller"}

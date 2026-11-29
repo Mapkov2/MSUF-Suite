@@ -104,7 +104,7 @@ do
     NS.Client = {}
     local private = { NS = NS, Suite = S, Objectives = { M = tracker, CONTENT_EVENTS = {}, COLLECTED_EVENTS = {} } }
     for _, file in ipairs({ "ObjectivesTracker", "Objectives" }) do
-        assert(loadfile(root .. "/MSUF_Suite_Modules/" .. file .. ".lua"))("test", private)
+        assert(loadfile(dofile(root .. "/tools/tests/runtime_files.lua")(root, file) .. ".lua"))("test", private)
     end
     tracker:RegisterMovers()
     local mover = records["MSUFSuite.objectives/tracker"]

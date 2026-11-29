@@ -175,7 +175,7 @@ GameFontHighlightSmall={GetFont=function() return "Fonts\\FRIZQT__.TTF",12,"" en
 local private={}
 assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", MSUFSuite)
 for _,file in ipairs({"Surfaces","Runtime","Timers","EditMode","Dialogs","MicroMenu"}) do
-    assert(loadfile(root.."/MSUF_Suite_Modules/"..file..".lua"))("MSUF_Suite_Modules",private)
+    assert(loadfile(dofile(root .. "/tools/tests/runtime_files.lua")(root, file)..".lua"))("MSUF_Suite_Modules",private)
 end
 for _,file in ipairs(Support.TocFiles(root,"MSUF_Suite_DamageMeter")) do
     if file~="Bootstrap.lua" then assert(loadfile(root.."/MSUF_Suite_DamageMeter/"..file))("MSUF_Suite_DamageMeter",private) end

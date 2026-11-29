@@ -14,7 +14,7 @@ local function NewFixture(forever)
     fixture.S.BlizzardText = fixture.NS.BlizzardText
     fixture.S.CharacterData = fixture.NS.CharacterData
     function fixture.Module(file)
-        assert(loadfile(source .. "/MSUF_Suite_Modules/" .. file))("MSUF_Suite_Modules", fixture.P)
+        assert(loadfile(dofile(source .. "/tools/tests/runtime_files.lua")(source, file)))("MSUF_Suite_Modules", fixture.P)
     end
     return fixture
 end
@@ -22,6 +22,7 @@ end
 ------------------------------------------------------------------ 1. the collection pass
 do
     local fixture = NewFixture(true)
+    fixture.Module("QuestObjectiveLabel.lua")
     fixture.Module("ObjectivesData.lua")
     fixture.Module("ObjectivesQuestLog.lua")
     local O, mapReads = fixture.P.Objectives, 0
@@ -79,6 +80,7 @@ local function Run(forever)
     local flavor = forever and "Forever" or "Retail"
     local fixture = NewFixture(forever)
     local P, S, NS, secret = fixture.P, fixture.S, fixture.NS, fixture.secret
+    fixture.Module("QuestObjectiveLabel.lua")
     fixture.Module("ObjectivesData.lua")
     fixture.Module("ObjectivesQuestLog.lua")
     fixture.Module("ObjectivesArrangement.lua")

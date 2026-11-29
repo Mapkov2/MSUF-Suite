@@ -106,7 +106,7 @@ hooksecurefunc = function(object, key, hook)
     end
 end
 assert(loadfile(root .. "/MSUF_Suite/Core/AnnouncementArt.lua"))("MSUF_Suite", NS)
-assert(loadfile(arg[2] or root .. "/MSUF_Suite_Modules/Announcements.lua"))("MSUF_Suite_Modules", { Suite = S, NS = NS })
+assert(loadfile(arg[2] or root .. "/MSUF_Suite_HUD/Announcements.lua"))("MSUF_Suite_Modules", { Suite = S, NS = NS })
 local banner = S.instances.announcements
 local ctx = Context("announcements", banner, { events = {} })
 function ctx:Event(event, callback, options)

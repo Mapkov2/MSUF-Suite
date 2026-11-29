@@ -82,7 +82,7 @@ Support.Load(root, "MSUF_Suite", Suite, "Core/Suite.lua")
 assert(Suite.Database.Initialize(nil))
 local private = {}
 for _, file in ipairs({ "Surfaces", "Runtime", "Timers" }) do
-    assert(loadfile(root .. "/MSUF_Suite_Modules/" .. file .. ".lua"))("MSUF_Suite_Modules", private)
+    assert(loadfile(dofile(root .. "/tools/tests/runtime_files.lua")(root, file) .. ".lua"))("MSUF_Suite_Modules", private)
 end
 local quality = {}
 for _, file in ipairs({ "Bootstrap", "SharedItems", "TrustedPartyInvites", "AutoResponses", "SoundProfiles" }) do

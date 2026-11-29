@@ -165,7 +165,7 @@ end
 local TimerContext = dofile(root .. "/tools/tests/suite_test_support.lua").ModuleTimers(root, suite, NS)
 local InCombatOption = dofile(root .. "/tools/tests/suite_test_support.lua").InCombatOption
 local private = { NS = NS, Suite = suite }
-assert(loadfile(root .. "/MSUF_Suite_Modules/AFKScreen.lua"))("MSUF_Suite_Modules", private)
+assert(loadfile(root .. "/MSUF_Suite_HUD/AFKScreen.lua"))("MSUF_Suite_Modules", private)
 local module = assert(installed)
 module.active = true
 local eventUnits = {}
@@ -289,7 +289,7 @@ assert(not module.host:IsShown() and cameraStops == 4,
 assert(UIParent.alpha == .85, "disabling should restore the UI")
 portraitFails = false
 installed = nil
-assert(loadfile(root .. "/MSUF_Suite_Modules/AFKScreen.lua"))("MSUF_Suite_Modules", private)
+assert(loadfile(root .. "/MSUF_Suite_HUD/AFKScreen.lua"))("MSUF_Suite_Modules", private)
 local combatModule = assert(installed)
 local combatEvents = {}
 combatModule.active = true
@@ -362,7 +362,7 @@ combatModule:Disable()
 assert(UIParent.alpha == .85, "combat lifecycle must leave the UI restored")
 
 installed = nil
-assert(loadfile(root .. "/MSUF_Suite_Modules/AFKScreen.lua"))("MSUF_Suite_Modules", private)
+assert(loadfile(root .. "/MSUF_Suite_HUD/AFKScreen.lua"))("MSUF_Suite_Modules", private)
 local ownerModule = assert(installed)
 local ownerEvents = {}
 ownerModule.active = true
@@ -384,7 +384,7 @@ UIParent.alpha = .85
 
 formMode, afk, actor.fileID, formActor.fileID = "paired", true, 12345, 0
 installed = nil
-assert(loadfile(root .. "/MSUF_Suite_Modules/AFKScreen.lua"))("MSUF_Suite_Modules", private)
+assert(loadfile(root .. "/MSUF_Suite_HUD/AFKScreen.lua"))("MSUF_Suite_Modules", private)
 local paired = assert(installed)
 paired.active = true
 paired.context = TimerContext("afkScreen", paired,
@@ -397,7 +397,7 @@ paired:Disable()
 
 formMode, formActor.fileID = "only", 23456
 installed = nil
-assert(loadfile(root .. "/MSUF_Suite_Modules/AFKScreen.lua"))("MSUF_Suite_Modules", private)
+assert(loadfile(root .. "/MSUF_Suite_HUD/AFKScreen.lua"))("MSUF_Suite_Modules", private)
 local formOnly = assert(installed)
 formOnly.active = true
 formOnly.context = TimerContext("afkScreen", formOnly,
@@ -417,7 +417,7 @@ do
         NS.Client.isForever, rangedShown = forever, shown
         createdFrames = {}
         installed = nil
-        assert(loadfile(root .. "/MSUF_Suite_Modules/AFKScreen.lua"))("MSUF_Suite_Modules", private)
+        assert(loadfile(root .. "/MSUF_Suite_HUD/AFKScreen.lua"))("MSUF_Suite_Modules", private)
         local screen = assert(installed)
         local screenEvents = {}
         screen.active = true
@@ -480,7 +480,7 @@ do
 end
 
 installed = nil
-assert(loadfile(root .. "/MSUF_Suite_Modules/AFKScreen.lua"))("MSUF_Suite_Modules", private)
+assert(loadfile(root .. "/MSUF_Suite_HUD/AFKScreen.lua"))("MSUF_Suite_Modules", private)
 local exitModule = assert(installed)
 local exitEvents = {}
 exitModule.active = true

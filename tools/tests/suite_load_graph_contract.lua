@@ -13,6 +13,7 @@ Constants = { InventoryConstants = { NumBagSlots = 4 } }
 C_SpellBook = {}
 EventRegistry = { RegisterCallback = function() end }
 local frames, loads, featureLoads, optionLoads, loaded = {}, 0, 0, 0, {}
+local hudLoads = 0
 local tooltipLoads, tooltipEnabled = 0, false
 Enum.TooltipDataType = { Item = 1, Spell = 2, Unit = 3, UnitAura = 4, PetAction = 5, Totem = 6, Flyout = 7, Macro = 8 }
 Enum.TooltipDataLineType = { UnitName = 1 }
@@ -78,6 +79,13 @@ C_AddOns = {
             loaded[name] = true
             -- Forever can return a diagnostic even though the addon ran.
             return nil, "FOREVER_DIAGNOSTIC"
+        end
+        if name == "MSUF_Suite_HUD" then
+            assert(loaded.MSUF_Suite_Modules, "the HUD loaded before the shared runtime")
+            hudLoads = hudLoads + 1
+            Support.Load(root, name, {})
+            loaded[name] = true
+            return true
         end
         if name == "MSUF_Suite_QualityOfLife" then
             featureLoads = featureLoads + 1
@@ -218,8 +226,12 @@ assert(owner.Suite.Config("chat").enabled == true
     "chat must start enabled with the client look")
 assert(frames[5].events.PLAYER_LOGOUT and not frames[5].events.PLAYER_REGEN_ENABLED,
     "successful startup must retain only its profile save event")
-assert(#frames == 5 and loads == 1 and featureLoads == 1
+assert(#frames == 5 and loads == 1 and featureLoads == 1 and hudLoads == 0
     and not next(frames[1].events) and not next(frames[2].events))
+-- Quality of Life alone never loads the HUD (not installed here); with it,
+-- the Mythic+ view runs on Retail only.
+assert(owner.Suite.MythicPlus == nil, "the HUD loaded without an available HUD module")
+Support.Load(root, "MSUF_Suite_HUD", {})
 assert((owner.Suite.MythicPlus ~= nil) == (flavor == "Mainline"),
     "Mythic+ runtime must be available only on Retail")
 frames[3]:callback("ADDON_LOADED", "SomeOtherAddon")

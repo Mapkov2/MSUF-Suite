@@ -29,31 +29,31 @@
    "symbol": "Suite.QoLShowCopy"
   },
   {
-   "file": "MSUF_Suite_Modules/ObjectivesVoice.lua",
+   "file": "MSUF_Suite_HUD/ObjectivesVoice.lua",
    "kind": "addon",
    "reason": "Spoken publishes VoiceOver only when its Quests addon loads.",
    "symbol": "voice (= VoiceOver)"
   },
   {
-   "file": "MSUF_Suite_Modules/ObjectivesVoice.lua",
+   "file": "MSUF_Suite_HUD/ObjectivesVoice.lua",
    "kind": "addon",
    "reason": "Optional Spoken Quests tracker API checks pack coverage and the player setting.",
    "symbol": "overlay.ShowsTrackerButton"
   },
   {
-   "file": "MSUF_Suite_Modules/ObjectivesVoice.lua",
+   "file": "MSUF_Suite_HUD/ObjectivesVoice.lua",
    "kind": "addon",
    "reason": "Optional Spoken Quests API binds playback to a Suite-owned button.",
    "symbol": "overlay.BindPlayButton"
   },
   {
-   "file": "MSUF_Suite_Modules/ObjectivesVoice.lua",
+   "file": "MSUF_Suite_HUD/ObjectivesVoice.lua",
    "kind": "addon",
    "reason": "Optional Spoken Quests API reports the active quest playback state.",
    "symbol": "overlay.FollowQueue"
   },
   {
-   "file": "MSUF_Suite_Modules/ObjectivesVoice.lua",
+   "file": "MSUF_Suite_HUD/ObjectivesVoice.lua",
    "kind": "addon",
    "reason": "Optional Spoken Quests API handles its localized playback tooltip.",
    "symbol": "overlay.ShowPlayTip"
@@ -1223,31 +1223,31 @@
    "symbol": "C_Weather.GetCurrentWeather"
   },
   {
-   "file": "MSUF_Suite_Modules/AFKScreen.lua",
+   "file": "MSUF_Suite_HUD/AFKScreen.lua",
    "kind": "client",
    "reason": "not in the UI source: these C functions only back key bindings, so their presence on every client is unproven",
    "symbol": "MoveViewLeftStart"
   },
   {
-   "file": "MSUF_Suite_Modules/AFKScreen.lua",
+   "file": "MSUF_Suite_HUD/AFKScreen.lua",
    "kind": "client",
    "reason": "not in the UI source: these C functions only back key bindings, so their presence on every client is unproven",
    "symbol": "MoveViewLeftStop"
   },
   {
-   "file": "MSUF_Suite_Modules/Announcements.lua",
+   "file": "MSUF_Suite_HUD/Announcements.lua",
    "kind": "addon",
    "reason": "Blizzard toast and alert objects; hooksecurefunc raises when the hooked method is missing",
    "symbol": "frame.DisplayToast"
   },
   {
-   "file": "MSUF_Suite_Modules/Announcements.lua",
+   "file": "MSUF_Suite_HUD/Announcements.lua",
    "kind": "addon",
    "reason": "Blizzard toast and alert objects; hooksecurefunc raises when the hooked method is missing",
    "symbol": "pool.EnumerateActive"
   },
   {
-   "file": "MSUF_Suite_Modules/Announcements.lua",
+   "file": "MSUF_Suite_HUD/Announcements.lua",
    "kind": "addon",
    "reason": "Blizzard toast and alert objects; hooksecurefunc raises when the hooked method is missing",
    "symbol": "system.ShowAlert"
@@ -1325,73 +1325,73 @@
    "symbol": "sessionAPI.UnregisterSessionListener"
   },
   {
-   "file": "MSUF_Suite_Modules/ObjectivesActions.lua",
+   "file": "MSUF_Suite_HUD/ObjectivesActions.lua",
    "kind": "client",
    "reason": "WoW Forever loads Blizzard_AchievementUI's bootstrap only for the game types its TOC allows",
    "symbol": "ShowAchievementFrameForAchievement"
   },
   {
-   "file": "MSUF_Suite_Modules/ObjectivesActions.lua",
+   "file": "MSUF_Suite_HUD/ObjectivesActions.lua",
    "kind": "client",
    "reason": "WoW Forever loads Blizzard_EncounterJournal's bootstrap only for the game types its TOC allows",
    "symbol": "ToggleEncounterJournal"
   },
   {
-   "file": "MSUF_Suite_Modules/ObjectivesActions.lua",
+   "file": "MSUF_Suite_HUD/ObjectivesActions.lua",
    "kind": "state",
    "reason": "Blizzard's scenario stage block creates its find-group button on first use",
    "symbol": "stageButton (= ScenarioObjectiveTracker.StageBlock.findGroupButton)"
   },
   {
-   "file": "MSUF_Suite_Modules/Raid.lua",
+   "file": "MSUF_Suite_HUD/Raid.lua",
    "kind": "addon",
    "reason": "BigWigs is optional; current stage is read only when its core is loaded",
    "symbol": "bigWigs (= BigWigs)"
   },
   {
-   "file": "MSUF_Suite_Modules/Raid.lua",
+   "file": "MSUF_Suite_HUD/Raid.lua",
    "kind": "addon",
    "reason": "BigWigs is optional; its active module iterator is read once at encounter start when available",
    "symbol": "bigWigs.IterateBossModules (= BigWigs)"
   },
   {
-   "file": "MSUF_Suite_Modules/Raid.lua",
+   "file": "MSUF_Suite_HUD/Raid.lua",
    "kind": "addon",
    "reason": "DBM is optional; its current stage API is read once at encounter start when available",
    "symbol": "dbm.GetStage"
   },
   {
-   "file": "MSUF_Suite_Modules/Raid.lua",
+   "file": "MSUF_Suite_HUD/Raid.lua",
    "kind": "addon",
    "reason": "DBM is optional and its public phase callback API must be checked before registration",
    "symbol": "dbm.RegisterCallback"
   },
   {
-   "file": "MSUF_Suite_Modules/Raid.lua",
+   "file": "MSUF_Suite_HUD/Raid.lua",
    "kind": "addon",
    "reason": "BigWigs is an optional boss mod; its message loader may be absent",
    "symbol": "loader (= BigWigsLoader)"
   },
   {
-   "file": "MSUF_Suite_Modules/Raid.lua",
+   "file": "MSUF_Suite_HUD/Raid.lua",
    "kind": "addon",
    "reason": "BigWigs is optional and its public stage message API must be checked before registration",
    "symbol": "loader.RegisterMessage (= BigWigsLoader)"
   },
   {
-   "file": "MSUF_Suite_Modules/Raid.lua",
+   "file": "MSUF_Suite_HUD/Raid.lua",
    "kind": "addon",
    "reason": "BigWigs' optional stage message is removed when the raid HUD stops",
    "symbol": "view.bigWigs.UnregisterMessage"
   },
   {
-   "file": "MSUF_Suite_Modules/Raid.lua",
+   "file": "MSUF_Suite_HUD/Raid.lua",
    "kind": "addon",
    "reason": "DBM's optional callback is removed when the raid HUD stops",
    "symbol": "view.dbm.UnregisterCallback"
   },
   {
-   "file": "MSUF_Suite_Modules/RunSummary.lua",
+   "file": "MSUF_Suite_HUD/RunSummary.lua",
    "kind": "lod",
    "reason": "DamageMeter is independently load-on-demand; dungeon summaries omit unavailable native overall-meter deltas.",
    "symbol": "S.ReadDamageMeterTotals"

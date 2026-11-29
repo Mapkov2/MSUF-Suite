@@ -216,7 +216,7 @@ local ALWAYS = { "GetTime", "GetFramerate", "GetNetStats", "GetGameTime", "GetSe
     "GetInventoryItemDurability", "GetMoney", "UnitLevel", "UnitXP", "UnitXPMax", "SetPortraitTexture",
     "GetInventoryItemTexture", "GetInventoryItemLink", "InCombatLockdown", "UnitIsAFK", "C_Timer.After",
     "GetCVar", "SetCVar" }
-for _, file in ipairs({ "MSUF_Suite_Modules/DataSources.lua", "MSUF_Suite_Modules/AFKScreen.lua",
+for _, file in ipairs({ "MSUF_Suite_Modules/DataSources.lua", "MSUF_Suite_HUD/AFKScreen.lua",
     "MSUF_Suite/Core/Catalog/Bags.lua" }) do
     for _, api in ipairs(ALWAYS) do
         assert(not sources[file]:find("type(" .. api .. ")", 1, true)

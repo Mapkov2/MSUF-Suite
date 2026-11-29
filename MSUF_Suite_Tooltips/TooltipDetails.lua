@@ -295,7 +295,7 @@ local function PlainName(unit, nameText, hideRealm)
 end
 
 -- Mythic+ forces: the unit's share of the keystone's enemy forces, the value
--- MSUF_Suite_Modules/MythicPlusPull.lua adds up. Lines examined for a
+-- MSUF_Suite_HUD/MythicPlusPull.lua adds up. Lines examined for a
 -- criteria line of Blizzard's own, which makes ours a second one.
 local FORCES_SCAN = 20
 

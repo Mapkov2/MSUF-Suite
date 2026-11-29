@@ -201,7 +201,7 @@ assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", MSUFSu
 local private = { NS = NS, Suite = S }
 for _, file in ipairs(Support.TocFiles(root, "MSUF_Suite_Modules")) do
     if file == "Surfaces.lua" or file == "Runtime.lua" or file == "Timers.lua" then
-        assert(loadfile(root .. "/MSUF_Suite_Modules/" .. file))("MSUF_Suite_Modules", private)
+        assert(loadfile(dofile(root .. "/tools/tests/runtime_files.lua")(root, file)))("MSUF_Suite_Modules", private)
     end
 end
 S.RegisterOwnedMover = Noop
@@ -598,7 +598,7 @@ end
 for _, file in ipairs({ "MSUF_Suite_DamageMeter/Controller.lua", "MSUF_Suite_ActionBars/Events.lua",
     "MSUF_Suite_CooldownManager/Events.lua", "MSUF_Suite_QualityOfLife/GroupBloodlust.lua",
     "MSUF_Suite_QualityOfLife/GroupDeathAlert.lua", "MSUF_Suite_QualityOfLife/ActionTracker.lua",
-    "MSUF_Suite_Modules/Raid.lua" }) do
+    "MSUF_Suite_HUD/Raid.lua" }) do
     local handle = assert(io.open(root .. "/" .. file, "rb"))
     local source = handle:read("*a")
     handle:close()

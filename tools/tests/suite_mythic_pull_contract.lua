@@ -34,7 +34,7 @@ S.NameplateUnits, S.NameplateUnit = dofile(root .. "/tools/tests/suite_test_supp
 assert(#S.NameplateUnits == 150 and S.NameplateUnits[150] == "nameplate150" and S.NameplateUnit.nameplate150
     and not S.NameplateUnit.nameplate151, "the shared nameplate tokens must run from nameplate1 to nameplate150")
 local NS = { Client = {}, Dispatch = function(callback, ...) return callback(...) end }
-assert(loadfile(root .. "/MSUF_Suite_Modules/MythicPlusPull.lua"))("test", { NS = NS, Suite = S })
+assert(loadfile(root .. "/MSUF_Suite_HUD/MythicPlusPull.lua"))("test", { NS = NS, Suite = S })
 local owner = { active = true, config = {}, mplusActive = true, mplus = { forcesPercent = 25,
     observedPull = { SetText = function(self, value) self.text = value end } } }
 -- The pull paints through a job of its owner's (the objectives module's) context.

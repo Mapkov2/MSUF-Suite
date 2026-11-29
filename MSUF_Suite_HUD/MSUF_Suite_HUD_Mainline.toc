@@ -1,0 +1,32 @@
+## Interface: 120100, 120105, 120107, 16001
+## Title: MSUF Suite - HUD
+## Notes: Objective tracker, run summary, announcements, quest progress and AFK screen for MSUF Suite.
+## Author: Mapko
+## Version: 0.6-alpha
+## Dependencies: MSUF_Suite, MSUF_Suite_Modules
+## Group: MSUF_Suite
+## LoadOnDemand: 1
+## IconTexture: Interface\AddOns\MSUF_Suite\Media\SuiteIcon.tga
+
+Bootstrap.lua
+MythicPlusPull.lua
+MythicPlus.lua
+RaidRecords.lua
+Raid.lua
+ObjectivesData.lua
+ObjectivesQuestLog.lua
+ObjectivesArrangement.lua
+ObjectivesContent.lua
+ObjectivesDetails.lua
+ObjectivesActions.lua
+ObjectivesContentActions.lua
+ObjectivesRows.lua
+ObjectivesVoice.lua
+ObjectivesTracker.lua
+Objectives.lua
+RunSummaryParty.lua
+RunSummary.lua
+Announcements.lua
+QuestProgressData.lua
+QuestProgress.lua
+AFKScreen.lua

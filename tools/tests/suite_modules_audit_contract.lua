@@ -93,7 +93,7 @@ do
     -- No module draws a hard-coded outline and shadow any more.
     for _, file in ipairs({ "ObjectivesTracker", "ObjectivesDetails", "MythicPlus", "Raid", "RunSummary", "RunSummaryParty",
         "Announcements" }) do
-        Check(not Read("MSUF_Suite_Modules/" .. file .. ".lua"):find('"OUTLINE", 1, true', 1, true),
+        Check(not Read(dofile(root .. "/tools/tests/runtime_files.lua")(root, file .. ".lua"):sub(#root + 2)):find('"OUTLINE", 1, true', 1, true),
             file .. ".lua still draws a fixed outline and shadow")
     end
 end
@@ -148,7 +148,8 @@ do
     local function Public(value) return value ~= nil end
     local S = { Public = Public, Finite = function(v) return type(v) == "number" end, PublicText = function(v) return v end }
     local private = { Suite = S, NS = { Client = RETAIL } }
-    assert(loadfile(root .. "/MSUF_Suite_Modules/ObjectivesData.lua"))("MSUF_Suite_Modules", private)
+    assert(loadfile(root .. "/MSUF_Suite_Modules/QuestObjectiveLabel.lua"))("MSUF_Suite_Modules", private)
+    assert(loadfile(root .. "/MSUF_Suite_HUD/ObjectivesData.lua"))("MSUF_Suite_Modules", private)
     local collect = private.Objectives.COLLECTORS.recipes
     collect({ count = 0 }, { showRecipes = false })
     Check(reads == 0, "tracked recipes were read with the switch off")
@@ -161,7 +162,7 @@ do
     local O = { M = {}, SOURCES = {}, Read = function() end, FlatSlot = function() end, EntryBase = function() end,
         AddFlat = function() end, SameItem = function() end, ApplyHeading = function() end }
     local trackerPrivate = { NS = { Client = RETAIL, HUDTextArgs = function() end }, Suite = widgetS, Objectives = O }
-    local chunk = assert(loadstring(Read("MSUF_Suite_Modules/ObjectivesTracker.lua") .. "\nO.TestTheme = Theme"))
+    local chunk = assert(loadstring(Read("MSUF_Suite_HUD/ObjectivesTracker.lua") .. "\nO.TestTheme = Theme"))
     chunk("MSUF_Suite_Modules", trackerPrivate)
     local config = {}
     for key, rule in pairs(retail) do config[key] = rule.default end
@@ -192,8 +193,8 @@ do
             Dispatch = function(fn, ...) return fn(...) end, CharacterData = function() return nil end }
         local private = { NS = { Client = client, IsSecret = function() return false end, Finish = function() end,
             HUDTextArgs = function() end }, Suite = S }
-        assert(loadfile(root .. "/MSUF_Suite_Modules/RaidRecords.lua"))("MSUF_Suite_Modules", private)
-        assert(loadfile(root .. "/MSUF_Suite_Modules/Raid.lua"))("MSUF_Suite_Modules", private)
+        assert(loadfile(root .. "/MSUF_Suite_HUD/RaidRecords.lua"))("MSUF_Suite_Modules", private)
+        assert(loadfile(root .. "/MSUF_Suite_HUD/Raid.lua"))("MSUF_Suite_Modules", private)
         Check(type(S.Raid) == "table" and type(S.Raid.Detect) == "function",
             "the raid encounter view is missing on " .. (client.isForever and "Forever" or "Retail"))
     end
@@ -301,7 +302,7 @@ do
         PublicField = function() end, CreateFontString = Widget, CreateFrame = Widget, CreateTexture = Widget,
         SetStyledFont = function() end }
     local private = { NS = { Client = RETAIL, HUDTextArgs = function() end }, Suite = S }
-    assert(loadfile(root .. "/MSUF_Suite_Modules/MythicPlus.lua"))("MSUF_Suite_Modules", private)
+    assert(loadfile(root .. "/MSUF_Suite_HUD/MythicPlus.lua"))("MSUF_Suite_Modules", private)
     local Bracket = Upvalue(S.MythicPlus.Theme, "BracketColor") or Upvalue(Upvalue(S.MythicPlus.Theme, "ThemeBars"), "BracketColor")
     Check(Bracket, "the Mythic+ bracket color function was not found")
     Check(Bracket({}, 0)[1] == .92, "the default over-time color changed")
@@ -320,7 +321,7 @@ do
     local private = { NS = { Client = RETAIL, AnchorPoints = {}, HUDTextArgs = function() end,
         IsCombatLocked = function() return true end }, Suite = S, RunSummaryParty = {} }
     SlashCmdList = {}
-    assert(loadfile(root .. "/MSUF_Suite_Modules/RunSummary.lua"))("MSUF_Suite_Modules", private)
+    assert(loadfile(root .. "/MSUF_Suite_HUD/RunSummary.lua"))("MSUF_Suite_Modules", private)
     local module = Installed
     -- An inactive module shows nothing (Show returns first), so only the answer is observed.
     local self = setmetatable({ active = false, config = {} }, { __index = module })
@@ -341,7 +342,7 @@ do
     SlashCmdList.MSUFSUITERUNS()
     Check(#printed == 1, "/msufruns answered while the module is off")
     -- The card no longer keeps raid records of its own.
-    Check(not Read("MSUF_Suite_Modules/RunSummary.lua"):find("data.raidRecords", 1, true),
+    Check(not Read("MSUF_Suite_HUD/RunSummary.lua"):find("data.raidRecords", 1, true),
         "the run summary still owns a raid record store")
 end
 
@@ -352,7 +353,7 @@ do
     local data = { objectives = {}, runSummary = {} }
     local S = { Finite = function(v) return type(v) == "number" and v == v end,
         CharacterData = function(owner) return data[owner] end }
-    assert(loadfile(root .. "/MSUF_Suite_Modules/RaidRecords.lua"))("MSUF_Suite_Modules", { NS = {}, Suite = S })
+    assert(loadfile(root .. "/MSUF_Suite_HUD/RaidRecords.lua"))("MSUF_Suite_Modules", { NS = {}, Suite = S })
     local R = S.RaidRecords
     -- Saved data of both former stores moves into the one store, nothing lost.
     data.runSummary.raidRecords = { ["9001:16"] = { best = 120, kills = 2 }, ["9002:15"] = { best = 300, kills = 1 } }
@@ -470,7 +471,7 @@ do
     local target
     C_ContentTracking = { GetCurrentTrackingTarget = function() return target, 5 end }
     for _, file in ipairs({ "ObjectivesActions", "ObjectivesContentActions" }) do
-        assert(loadfile(root .. "/MSUF_Suite_Modules/" .. file .. ".lua"))("MSUF_Suite_Modules", private)
+        assert(loadfile(dofile(root .. "/tools/tests/runtime_files.lua")(root, file) .. ".lua"))("MSUF_Suite_Modules", private)
     end
     -- Every row that opens a window says so once in combat, and opens nothing.
     local rows = { { recipeID = 42, kind = "entry" }, { group = "travelersLog", contentID = 7, kind = "entry" } }
@@ -533,7 +534,7 @@ do
     end
     ObjectiveTrackerFrame = { AddModule = function() end, GetChildren = function() end }
     UIWidgetObjectiveTracker = { MarkDirty = function() end }
-    assert(loadfile(root .. "/MSUF_Suite_Modules/Objectives.lua"))("MSUF_Suite_Modules",
+    assert(loadfile(root .. "/MSUF_Suite_HUD/Objectives.lua"))("MSUF_Suite_Modules",
         { NS = NS, Suite = S, Objectives = O })
     local module = Installed
     local context = { HideControl = function() end, Scale = function() end }
@@ -561,7 +562,7 @@ do
             MakeCombinedID = function(kind, id) return id * 1000 + kind end }
         C_ContentTracking = { IsTracking = function() return tracked end,
             StopTracking = function(kind, id, how) stopped[#stopped + 1] = { kind, id, how } end }
-        assert(loadfile(root .. "/MSUF_Suite_Modules/ObjectivesContent.lua"))("MSUF_Suite_Modules",
+        assert(loadfile(root .. "/MSUF_Suite_HUD/ObjectivesContent.lua"))("MSUF_Suite_Modules",
             { NS = { Client = client }, Suite = S, Objectives = O })
         Check(O.COLLECTED_EVENTS.TRANSMOG_COLLECTION_SOURCE_ADDED, "collected appearances are not heard")
         Check((O.COLLECTED_EVENTS.HOUSE_DECOR_ADDED_TO_CHEST ~= nil) == not client.isForever,
@@ -584,7 +585,7 @@ do
         Install = function(_, module) Installed = module end }
     local O = { M = { dirty = {} }, SOURCES = {}, CONTENT_EVENTS = {},
         COLLECTED_EVENTS = { TRANSMOG_COLLECTION_SOURCE_ADDED = function() end }, NoteCollected = function() end }
-    assert(loadfile(root .. "/MSUF_Suite_Modules/Objectives.lua"))("MSUF_Suite_Modules",
+    assert(loadfile(root .. "/MSUF_Suite_HUD/Objectives.lua"))("MSUF_Suite_Modules",
         { NS = { Client = RETAIL }, Suite = S, Objectives = O })
     local sync = Upvalue(Installed.Refresh, "SyncCollectedEvents")
     local events = {}
@@ -607,7 +608,7 @@ do
         PublicField = function() end, RaidRecords = {}, CharacterData = function() return nil end,
         Install = function(_, module) Installed = module end }
     local private = { NS = { Client = RETAIL, HUDTextArgs = function() end }, Suite = S, RunSummaryParty = {} }
-    assert(loadfile(root .. "/MSUF_Suite_Modules/RunSummary.lua"))("MSUF_Suite_Modules", private)
+    assert(loadfile(root .. "/MSUF_Suite_HUD/RunSummary.lua"))("MSUF_Suite_Modules", private)
     -- SaveRunSplits sits under the run events; find it by walking the closures.
     local function Find(fn, wanted, seen)
         seen = seen or {}

@@ -19,7 +19,7 @@
    "date": "2026-11-12"
   },
   {
-   "file": "MSUF_Suite_Modules/ObjectivesActions.lua",
+   "file": "MSUF_Suite_HUD/ObjectivesActions.lua",
    "metric": "g_reads",
    "max": 8,
    "reason": "QuestLogMicroButton is Blizzard's own quest log button: the tracker clicks it so the quest log opens from Blizzard's code (quest pins' SetPassThroughButtons is blocked in combat when the Suite writes the focused quest). It has no parentKey route; guarded by IsForbidden, IsShown and IsEnabled.",

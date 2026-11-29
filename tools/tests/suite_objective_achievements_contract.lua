@@ -3,7 +3,8 @@
 -- and forever 4cd0ab75 are identical).
 local root = assert(arg[1])
 local fixture = dofile(root .. "/tools/tests/comfort_fixture.lua").New(root, true)
-fixture:Load("MSUF_Suite_Modules/ObjectivesData.lua")
+fixture:Load("MSUF_Suite_Modules/QuestObjectiveLabel.lua")
+fixture:Load("MSUF_Suite_HUD/ObjectivesData.lua")
 local O, secret = fixture.P.Objectives, fixture.secret
 
 Enum = { ContentTrackingType = { Achievement = 2 } }

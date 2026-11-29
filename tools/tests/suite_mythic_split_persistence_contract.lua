@@ -58,7 +58,7 @@ C_ChallengeMode = {
         return completion
     end,
 }
-local path = arg[2] or root .. "/MSUF_Suite_Modules/MythicPlus.lua"
+local path = arg[2] or root .. "/MSUF_Suite_HUD/MythicPlus.lua"
 assert(loadfile(path))("Suite", { NS = NS, Suite = S })
 local H = assert(S.MythicPlus)
 

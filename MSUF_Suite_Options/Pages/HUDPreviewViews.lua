@@ -5,7 +5,7 @@ local TEXT, MUTED = { .95, .96, .98 }, { .78, .81, .85 }
 local COMPLETE, SCENARIO, FOCUSED, LATE = { .39, .86, .54 }, { .39, .64, .90 }, { .98, .84, .42 }, { .92, .36, .36 }
 
 -- The Mythic+ and raid views of the objective tracker preview, drawn from the
--- same settings as MSUF_Suite_Modules/MythicPlus.lua and Raid.lua. They show
+-- same settings as MSUF_Suite_HUD/MythicPlus.lua and Raid.lua. They show
 -- an example key and an example boss pull; each draw function takes the next
 -- free row and returns the one below its last.
 local SAMPLE_LIMIT, SAMPLE_ELAPSED, SAMPLE_LATE_ELAPSED = 1800, 1422, 1890

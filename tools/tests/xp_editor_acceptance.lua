@@ -21,7 +21,7 @@ return function(mw, P, uiFor, settle)
     local suiteRoot = assert(arg[1]):gsub("\\", "/"):gsub("/$", "")
     local runtime = {}
     for _, name in ipairs({ "Surfaces", "Runtime" }) do
-        Load(suiteRoot .. "/MSUF_Suite_Modules/" .. name .. ".lua", "MSUF_Suite_Modules", runtime)
+        Load(dofile(suiteRoot .. "/tools/tests/runtime_files.lua")(suiteRoot, name) .. ".lua", "MSUF_Suite_Modules", runtime)
     end
     S.instances.xpBar = nil
     local private = {}
