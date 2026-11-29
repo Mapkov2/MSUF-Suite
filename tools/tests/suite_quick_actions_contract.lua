@@ -12,14 +12,14 @@ local function VerifyTransferPage()
         M = { RegisterPage = function(key, page) registered[key] = page end },
         W = { PageBuilder = function() return {} end },
         LazySection = function(_, id, title, open) sections[id] = { title = title, open = open } end }
-    assert(loadfile(options .. "ActionBarsSnapshots.lua"))("MSUF_Suite_Options", P)
+    assert(loadfile(options .. "ActionBars/ActionBarsSnapshots.lua"))("MSUF_Suite_Options", P)
     local transfer = assert(registered.suite_actionbar_setups, "the quick action's transfer page is unregistered")
     transfer.build({})
     local section = assert(sections.suite_actionbars_account_transfer, "the page does not offer the transfer controls")
     Check("Account transfer", section.title, "existing transfer section")
     Check(true, section.open, "the tool opens with the transfer section expanded")
 
-    local handle = assert(io.open(options .. "ActionBars.lua", "rb"))
+    local handle = assert(io.open(options .. "ActionBars/ActionBars.lua", "rb"))
     local actionBars = handle:read("*a")
     handle:close()
     assert(not actionBars:find("P.ActionBarSnapshotsPage", 1, true), "the Action Bars page still mounts the transfer tool")

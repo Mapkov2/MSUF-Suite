@@ -247,8 +247,8 @@ local P = {
     catalog = catalog.SuiteCatalog,
     XPBarPreviewEditor = { Bind = function() error("XP editor bound to the loot preview") end },
 }
-for _, file in ipairs({ "Menu/PreviewCanvas.lua", "Menu/PreviewInteraction.lua", "Pages/LootRollPreviewMove.lua",
-    "Pages/LootRollPreviewProperties.lua", "Pages/LootRollPreviewEditor.lua", "Pages/QualityOfLifePreview.lua" }) do
+for _, file in ipairs({ "Menu/PreviewCanvas.lua", "Menu/PreviewInteraction.lua", "Pages/Loot/LootRollPreviewMove.lua",
+    "Pages/Loot/LootRollPreviewProperties.lua", "Pages/Loot/LootRollPreviewEditor.lua", "Pages/QualityOfLife/QualityOfLifePreview.lua" }) do
     assert(loadfile(root .. "/MSUF_Suite_Options/" .. file))("MSUF_Suite_Options", P)
 end
 

@@ -670,14 +670,14 @@ local P = {}
 local strict = setmetatable({}, { __index = _G, __newindex = function(_, key) error("options page wrote global " .. tostring(key), 2) end })
 for _, file in ipairs({ "Menu/Bridge.lua", "Menu/MediaValues.lua", "Menu/Controls.lua", "Menu/PreviewClasses.lua", "Menu/PreviewInteraction.lua", "Menu/SectionActions.lua",
     "Menu/Workspace.lua",
-    "Pages/DataTextsWorkspace.lua",
-    "Pages/CooldownManagerData.lua", "Pages/CooldownManagerLists.lua", "Pages/CooldownManagerTarget.lua",
-    "Pages/CooldownManagerBars.lua", "Pages/CooldownManagerFrames.lua", "Pages/CooldownManagerSections.lua", "Pages/CooldownManagerWidgets.lua",
-    "Pages/CooldownManagerPickerStock.lua", "Pages/CooldownManagerPicker.lua",
-    "Pages/CooldownManagerSounds.lua", "Pages/CooldownManagerPopoverFields.lua",
-    "Pages/CooldownManagerPopoverInputs.lua", "Pages/CooldownManagerPopover.lua",
-    "Pages/CooldownManagerPreviewIcons.lua", "Pages/CooldownManagerScreen.lua", "Pages/CooldownManagerPreview.lua", "Pages/CooldownManagerOverrides.lua", "Pages/CooldownManagerInspection.lua", "Pages/CooldownManager.lua",
-    "Pages/AppearanceKit.lua", "Pages/Appearance.lua", "Pages/Gameplay.lua", "Pages/NameplateFonts.lua", "Pages/QualityOfLifeOwners.lua", "Menu/Register.lua" }) do
+    "Pages/DataTexts/DataTextsWorkspace.lua",
+    "Pages/CooldownManager/CooldownManagerData.lua", "Pages/CooldownManager/CooldownManagerLists.lua", "Pages/CooldownManager/CooldownManagerTarget.lua",
+    "Pages/CooldownManager/CooldownManagerBars.lua", "Pages/CooldownManager/CooldownManagerFrames.lua", "Pages/CooldownManager/CooldownManagerSections.lua", "Pages/CooldownManager/CooldownManagerWidgets.lua",
+    "Pages/CooldownManager/CooldownManagerPickerStock.lua", "Pages/CooldownManager/CooldownManagerPicker.lua",
+    "Pages/CooldownManager/CooldownManagerSounds.lua", "Pages/CooldownManager/CooldownManagerPopoverFields.lua",
+    "Pages/CooldownManager/CooldownManagerPopoverInputs.lua", "Pages/CooldownManager/CooldownManagerPopover.lua",
+    "Pages/CooldownManager/CooldownManagerPreviewIcons.lua", "Pages/CooldownManager/CooldownManagerScreen.lua", "Pages/CooldownManager/CooldownManagerPreview.lua", "Pages/CooldownManager/CooldownManagerOverrides.lua", "Pages/CooldownManager/CooldownManagerInspection.lua", "Pages/CooldownManager/CooldownManager.lua",
+    "Pages/Appearance/AppearanceKit.lua", "Pages/Appearance/Appearance.lua", "Pages/Gameplay.lua", "Pages/Nameplates/NameplateFonts.lua", "Pages/QualityOfLife/QualityOfLifeOwners.lua", "Menu/Register.lua" }) do
     local chunk = assert(loadfile(root .. "/MSUF_Suite_Options/" .. file))
     if file:find("CooldownManager", 1, true) then setfenv(chunk, strict) end
     chunk("MSUF_Suite_Options", P)

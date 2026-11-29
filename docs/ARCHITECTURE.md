@@ -95,6 +95,17 @@ addon owns SavedVariables; HUD records stay in the core's character data.
 Tests that load runtime or HUD files by name resolve them with
 `tools/tests/runtime_files.lua`.
 
+## Folder layout
+
+Quality of Life groups its files by domain and the options pages by feature,
+following the name prefixes the files already carried:
+`MSUF_Suite_QualityOfLife/Navigation/`, `.../Group/`, `.../Loot/` and so on,
+and `MSUF_Suite_Options/Pages/Nameplates/`, `.../Pages/Chat/` and so on. Files
+without a shared prefix stay in the folder root. The TOCs list the paths;
+tests that load a file by name resolve it with `tools/tests/addon_file.lua`.
+The core keeps its flat `Core/` folder because other checkouts and the host
+API notes name its files directly.
+
 ## Setup presets
 
 The optional installer layouts (Modern Dark, MSUF Blizzard, Dark Raid,

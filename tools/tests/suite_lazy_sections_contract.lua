@@ -400,7 +400,7 @@ end
 
 ------------------------------------------------------------------ facades
 -- HUD: every feature panel but the selected one is hidden.
-Load("Pages/HUDWorkspace.lua")
+Load("Pages/HUD/HUDWorkspace.lua")
 do
     local ctx = Ctx()
     local facade = P.HUDMenu.Builder(ctx)
@@ -418,7 +418,7 @@ do
     Check(hiddenEntry.built and hiddenBuilt(), "the hidden HUD section did not build on demand")
 end
 -- Action bars: grouped sections sit in tabs; others stay in the page.
-Load("Pages/ActionBarsWorkspace.lua")
+Load("Pages/ActionBars/ActionBarsWorkspace.lua")
 P.RegisterWorkspaceSearch = function() Log("workspace search") end
 P.RegisterSummary("actionbars", "size shown")
 do
@@ -469,7 +469,7 @@ P.catalog.nameplates.getControls = function() return P.catalog.nameplates.contro
 P.Gates = P.Gates or {}
 -- The area header (NameplatesWorkspace.lua) needs host widgets these stubs
 -- lack: the page then shows every section, as on an older host.
-Load("Pages/NameplatesWorkspace.lua")
+Load("Pages/Nameplates/NameplatesWorkspace.lua")
 -- The page registers a cold exact-target preparer through the host adapter.
 P.Suite.HostBridge.RegisterSearchTargetResolver = function(_, name, resolver)
     assert(name == "MSUF_Suite.NameplatesTabs" and type(resolver) == "function")
@@ -488,12 +488,12 @@ P.Suite.NameplateExtensions = { Kinds = {
 }, Contexts = {}, FirstTextSource = 2, LastTextSource = 1,
     InteractionFields = {}, SkinKeys = { enemy = "enemySkinEnabled", neutral = "neutralSkinEnabled",
         friendly = "friendlySkinEnabled", friendlyNpc = "friendlyNpcSkinEnabled" } }
-Load("Pages/NameplatesExtensions.lua")
-Load("Pages/NameplatesStatus.lua")
-Load("Pages/NameplatesSectionsLayout.lua")
+Load("Pages/Nameplates/NameplatesExtensions.lua")
+Load("Pages/Nameplates/NameplatesStatus.lua")
+Load("Pages/Nameplates/NameplatesSectionsLayout.lua")
 P.NameplatesSectionsLayout.TextCards = function() return -80, {} end
 P.NameplatesSectionsLayout.CastCards = P.NameplatesSectionsLayout.TextCards
-Load("Pages/Nameplates.lua")
+Load("Pages/Nameplates/Nameplates.lua")
 -- Every tabbed nameplate accordion (Pages/Nameplates.lua SECTIONS) saved closed.
 local TABBED = { "enemyMarkers", "neutralMarkers", "friendlyMarkers", "friendlyNpcMarkers",
     "enemyText", "friendlyText", "friendlyCast", "castbar",

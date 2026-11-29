@@ -158,8 +158,8 @@ local private={NS={Client={},Safety={IsForbidden=function(frame) return frame.fo
     MSUFMedia={barTexture="msuf-bar.tga"}},Suite=S}
 canaccesstable=function(value) return not value.restricted end
 local function LoadTimer()
-    assert(loadfile(qol.."FlightTimerData.lua"))("test",private)
-    assert(loadfile(qol.."FlightTimer.lua"))("test",private)
+    assert(loadfile(qol.."Navigation/FlightTimerData.lua"))("test",private)
+    assert(loadfile(qol.."Navigation/FlightTimer.lua"))("test",private)
     return S.module
 end
 local m=LoadTimer()
@@ -616,8 +616,8 @@ local contents=manifest:read("*a"):gsub("\r\n","\n")
 manifest:close()
 assert(contents:find("ForeverFlightTimes.lua\nForeverFlightDistances.lua\nFlightTimerData.lua\nFlightTimer.lua",1,true),
     "flight timer dependencies are missing from the load graph")
-local loadTimes=assert(loadfile(qol.."ForeverFlightTimes.lua"))
-local loadDistances=assert(loadfile(qol.."ForeverFlightDistances.lua"))
+local loadTimes=assert(loadfile(qol.."Forever/ForeverFlightTimes.lua"))
+local loadDistances=assert(loadfile(qol.."Forever/ForeverFlightDistances.lua"))
 loadTimes("test",private)
 loadDistances("test",private)
 assert(not private.ForeverFlightTimes and not private.LoadForeverFlightDistances,"Forever flight data loaded on Retail")
@@ -919,7 +919,7 @@ S.Public=function(value) return not issecretvalue(value) end
 local secretNumber=Strict.New("number")
 local secretBoolean=Strict.New("boolean")
 local secretText=Strict.New("string")
-local stop=Strict.Watch(qol.."FlightTimerData.lua",{strict=true})
+local stop=Strict.Watch(qol.."Navigation/FlightTimerData.lua",{strict=true})
 expectedMap=202
 entries[1].nodeID,entries[3].nodeID=99998,99999
 entries[4]={slotIndex=secretNumber,nodeID=61,name="Restricted slot",state=1}

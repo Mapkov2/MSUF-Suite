@@ -21,7 +21,10 @@ local function LoadNameplatePage(P, root, opened)
         return opened(key, section)
     end }
     for _, file in ipairs({ "NameplateBarTextures", "NameplatesWorkspace", "NameplatesExtensions", "NameplatesStatus", "NameplatesSectionsLayout", "Nameplates", "NameplateFonts" }) do
-        assert(loadfile(root .. file .. ".lua"))("MSUF_Suite_Options", P)
+        -- root is the pages folder; the page files sit in feature subfolders.
+        local repo = root:gsub("/MSUF_Suite_Options/Pages/$", "")
+        assert(loadfile(dofile(repo .. "/tools/tests/addon_file.lua")(repo, "MSUF_Suite_Options/Pages", file .. ".lua")))(
+            "MSUF_Suite_Options", P)
     end
 end
 
@@ -59,14 +62,14 @@ P.Suite = { Client = { isForever = false }, Public = function() return true end,
 P.PreviewInteraction = { Outline = noop, Handles = function(host, opts) return core.PreviewKit.Handles(host, opts) end }
 P.NameplatesEditorMarkers = {}
 LoadNameplatePage(P, ROOT, function(key) opened[#opened+1] = key; return true end)
-assert(loadfile(ROOT .. "NameplatesEditorLayers.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(ROOT .. "NameplatesElements.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(ROOT .. "NameplatesLayoutTemplates.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(ROOT .. "NameplatesInspector.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(ROOT .. "NameplatesPreviewLayout.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(ROOT .. "NameplatesEditorGhosts.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(ROOT .. "NameplatesEditorTools.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(ROOT .. "NameplatesEditor.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(ROOT .. "Nameplates/NameplatesEditorLayers.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(ROOT .. "Nameplates/NameplatesElements.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(ROOT .. "Nameplates/NameplatesLayoutTemplates.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(ROOT .. "Nameplates/NameplatesInspector.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(ROOT .. "Nameplates/NameplatesPreviewLayout.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(ROOT .. "Nameplates/NameplatesEditorGhosts.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(ROOT .. "Nameplates/NameplatesEditorTools.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(ROOT .. "Nameplates/NameplatesEditor.lua"))("MSUF_Suite_Options", P)
 local Editor = P.NameplatesEditor
 
 local function Handle()
@@ -125,7 +128,7 @@ LoadNameplatePage(P, ROOT, function(key, section)
   opened[#opened+1] = key
   return canOpen
 end)
-assert(loadfile(ROOT .. "NameplatesEditorLayers.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(ROOT .. "Nameplates/NameplatesEditorLayers.lua"))("MSUF_Suite_Options", P)
 local L = P.NameplatesEditorLayers
 local ui = { sampleKind = "friendly", layers = {},
   sections = { castbar = "SECTION:castbar", friendlyCast = "SECTION:friendlyCast" } }

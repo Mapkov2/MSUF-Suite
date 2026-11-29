@@ -137,7 +137,7 @@ local function HelpCatalog()
         "trainer help does not describe the action available on each client")
     local at = {}
     for index, file in ipairs(Support.TocFiles(root, "MSUF_Suite_Options")) do at[file] = index end
-    Check(at["Pages/QualityOfLifeHelp.lua"] and at["Pages/QualityOfLifeHelp.lua"] < at["Pages/QualityOfLife.lua"],
+    Check(at["Pages/QualityOfLife/QualityOfLifeHelp.lua"] and at["Pages/QualityOfLife/QualityOfLifeHelp.lua"] < at["Pages/QualityOfLife/QualityOfLife.lua"],
         "the help loads after the page that asks for it")
     local embedded = {}
     local page = { Suite = Suite, catalog = catalog }

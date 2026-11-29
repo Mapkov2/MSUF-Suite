@@ -335,8 +335,8 @@ Check(preview:find('lootWindow = "DrawLootWindowPreview"', 1, true) and preview:
 local toc = Read("MSUF_Suite_Options/MSUF_Suite_Options_Mainline.toc")
 local order = {}
 for line in toc:gmatch("[^\r\n]+") do order[line] = #order + 1 order[#order + 1] = line end
-Check(order["Pages\\QoLLayerEditor.lua"] < order["Pages\\BattleResEditor.lua"]
-    and order["Pages\\LootWindowEditor.lua"] < order["Pages\\QualityOfLifePreview.lua"], "editor load order broken")
+Check(order["Pages\\QualityOfLife\\QoLLayerEditor.lua"] < order["Pages\\BattleResEditor.lua"]
+    and order["Pages\\Loot\\LootWindowEditor.lua"] < order["Pages\\QualityOfLife\\QualityOfLifePreview.lua"], "editor load order broken")
 
 -- Search opens a layer setting on its layer.
 local routing = { catalog = catalog, M = {}, OwnedTools = {}, QoLLayerSection = P.QoLLayerSection,

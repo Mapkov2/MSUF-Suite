@@ -16,7 +16,9 @@ import json
 import sys
 from pathlib import Path
 
-UNREVIEWED_MAX = 7
+# The files that loaded with the core when the rule began; none may join later.
+UNREVIEWED = {"Core/ForeverMailSubject.lua", "Core/CombatRating.lua", "Core/UnitMount.lua", "Core/InventoryLists.lua",
+              "Core/CharacterHeader.lua", "Core/SpellRange.lua", "Core/MinimizedWindows.lua"}
 LARGE_BYTES = 64 * 1024
 
 root = Path(sys.argv[1]).resolve()
@@ -41,9 +43,9 @@ for path in owner:
     if path not in loaded:
         problems.append(f"{path} is in tools/suite_core_manifest.json but not in the core TOC")
 unreviewed = manifest["groups"]["unreviewed"]["files"]
-if len(unreviewed) > UNREVIEWED_MAX:
-    problems.append(f"the unreviewed group grew to {len(unreviewed)} files (at most {UNREVIEWED_MAX}); "
-                    "a new core file needs a reviewed group")
+for path in unreviewed:
+    if path not in UNREVIEWED:
+        problems.append(f"{path} joined the unreviewed group; a new core file needs a reviewed group and reason")
 large = manifest.get("large_files", {})
 for path in loaded:
     size = (root / "MSUF_Suite" / path).stat().st_size

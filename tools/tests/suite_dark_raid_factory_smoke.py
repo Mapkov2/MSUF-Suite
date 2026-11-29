@@ -432,7 +432,8 @@ def main():
     root = Path(sys.argv[1]).resolve()
     core = root / 'MSUF_Suite/Core'
     fixtures = {}
-    for path in core.glob('*.lua'):
+    # The standard factories load with the core, the optional layouts from the presets addon.
+    for path in [*core.glob('*.lua'), *(root / 'MSUF_Suite_Presets').glob('*.lua')]:
         source = path.read_text(encoding='utf-8-sig')
         for name in re.findall(r'Suite\.(\w+Compact)\s*=', source):
             value = literal(path, 'Suite.' + name)

@@ -99,6 +99,8 @@ for id in pairs(Suite.Suite.instances) do
     shared[#shared + 1] = id
 end
 assert(not Suite.Suite.instances.objectives, "the HUD modules ran with the shared runtime")
+for id in pairs(SHARED) do assert(Suite.Suite.instances[id], "the shared runtime lost its module " .. id) end
+-- Each addon registers all of its own modules as it loads, not just a subset.
 Support.Load(root, "MSUF_Suite_HUD", {})
 for id in pairs(Suite.Suite.instances) do
     if not SHARED[id] then
@@ -108,7 +110,8 @@ for id in pairs(Suite.Suite.instances) do
 end
 table.sort(shared)
 table.sort(hud)
-print("shared: " .. table.concat(shared, ", ") .. " | hud: " .. table.concat(hud, ", "))
+for id in pairs(HUD) do assert(Suite.Suite.instances[id], "the HUD lost its module " .. id) end
+assert(#shared == 3 and #hud == 5, "shared: " .. table.concat(shared, ", ") .. " | hud: " .. table.concat(hud, ", "))
 assert(Suite.Suite.MythicPlus == nil, "Forever loaded the Mythic+ view")
 Support.Load(root, "MSUF_Suite_QualityOfLife", {})
 assert(not Suite.SuiteCatalog.partyEffects and not Suite.Suite.instances.partyEffects,
@@ -720,5 +723,5 @@ assert(not death.dead and not death.context.callbacks.UNIT_HEALTH
     "runtime watched deaths outside combat")
 death:Disable()
 death.active = false
-print("Standalone runtime: shared HUD modules and " .. (count - shared)
+print("Standalone runtime: shared HUD modules and " .. (count - #shared - #hud)
     .. " Quality of Life helpers register without skin or frames; event and property cleanup passed")

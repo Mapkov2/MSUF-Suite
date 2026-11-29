@@ -111,7 +111,7 @@ function P.W.FixedPreviewSection()
     local section = Frame("Frame")
     return section, Frame("Frame", section)
 end
-for _, path in ipairs({ "Menu/PreviewCanvas.lua", "Menu/PreviewInteraction.lua", "Pages/AppearancePreview.lua" }) do
+for _, path in ipairs({ "Menu/PreviewCanvas.lua", "Menu/PreviewInteraction.lua", "Pages/Appearance/AppearancePreview.lua" }) do
     assert(loadfile(install .. "/MSUF_Suite_Options/" .. path))("MSUF_Suite_Options", P)
 end
 local ctx = {}

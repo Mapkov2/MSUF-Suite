@@ -1,14 +1,14 @@
 local root = assert(arg[1])
 local originalLoad, P = loadfile
 local mutations = {
-    meterText = { "Pages/DamageMeterPreview.lua", '"suite_damageMeter_valuesFont", "rightSize"', '"suite_damageMeter_bars", "rightSize"' },
-    bank = { "Pages/BagsPreview.lua", 'ui.selected == "bank" and "suite_bags_bank" or "suite_bags_organisation"', '"suite_bags_organisation"' },
-    icons = { "Pages/BagsPreview.lua", 'slot.icon:SetTexture(item.icon)', 'slot.icon:SetTexture(134400)' },
-    warm = { "Pages/BagsPreview.lua", 'if not changed and preview.tab == ui.selected and preview.viewportWidth == width and preview.viewportHeight == height then return end', 'if false then return end' },
-    cdmHidden = { "Pages/CooldownManagerPreview.lua", 'if not ui.previewBody:IsVisible() or P.Combat() then return end', 'if P.Combat() then return end' },
-    skinHidden = { "Pages/AppearancePreview.lua", 'if frame:IsVisible() then refresh(value) end', 'refresh(value)' },
-    chatReady = { "Pages/ChatPreviewPaint.lua", ' and parts.fontReady == ready', '' },
-    chatRegen = { "Pages/ChatPreview.lua", 'K.Watch({ header = ui.parts.sample, ctx = ui.ctx }, function() Refresh(ui) end)', 'M.TrackRefresh(ui.ctx, function() Refresh(ui) end)\n    Refresh(ui)' },
+    meterText = { "Pages/DamageMeter/DamageMeterPreview.lua", '"suite_damageMeter_valuesFont", "rightSize"', '"suite_damageMeter_bars", "rightSize"' },
+    bank = { "Pages/Bags/BagsPreview.lua", 'ui.selected == "bank" and "suite_bags_bank" or "suite_bags_organisation"', '"suite_bags_organisation"' },
+    icons = { "Pages/Bags/BagsPreview.lua", 'slot.icon:SetTexture(item.icon)', 'slot.icon:SetTexture(134400)' },
+    warm = { "Pages/Bags/BagsPreview.lua", 'if not changed and preview.tab == ui.selected and preview.viewportWidth == width and preview.viewportHeight == height then return end', 'if false then return end' },
+    cdmHidden = { "Pages/CooldownManager/CooldownManagerPreview.lua", 'if not ui.previewBody:IsVisible() or P.Combat() then return end', 'if P.Combat() then return end' },
+    skinHidden = { "Pages/Appearance/AppearancePreview.lua", 'if frame:IsVisible() then refresh(value) end', 'refresh(value)' },
+    chatReady = { "Pages/Chat/ChatPreviewPaint.lua", ' and parts.fontReady == ready', '' },
+    chatRegen = { "Pages/Chat/ChatPreview.lua", 'K.Watch({ header = ui.parts.sample, ctx = ui.ctx }, function() Refresh(ui) end)', 'M.TrackRefresh(ui.ctx, function() Refresh(ui) end)\n    Refresh(ui)' },
 }
 loadfile = function(path)
     local chunk = assert(originalLoad(path))

@@ -261,7 +261,7 @@ local options = {
 local pages = root .. "/MSUF_Suite_Options/Pages/"
 assert(loadfile(pages .. "EverydayTools.lua"))("Suite", options)
 assert(loadfile(pages .. "ToolIntegration.lua"))("Suite", options)
-assert(loadfile(arg[4] or pages .. "QualityOfLife.lua"))("Suite", options)
+assert(loadfile(arg[4] or pages .. "QualityOfLife/QualityOfLife.lua"))("Suite", options)
 local group = { id = "worldQuestTab", title = "World quests", switch = "enabled", sections = { "world_quest_tab" } }
 local sections, rules = options.QoLView.FeatureRules(group)
 assert(#rules == 0 and options.QoLView.HasDetails(group, rules), "the action-only world quest group is revealable")

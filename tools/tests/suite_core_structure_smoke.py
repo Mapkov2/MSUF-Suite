@@ -14,7 +14,8 @@ from pathlib import Path
 ROOT = Path(sys.argv[1])
 LUA = os.environ.get("MSUF_LUA51", r"C:\Users\Marco\AppData\Local\Temp\msuf-lua51\portable\lua.exe")
 LUAC = str(Path(LUA).with_name("luac.exe"))
-ADDONS = ("MSUF_Suite", "MSUF_Suite_Modules", "MSUF_Suite_Options")
+# MSUF_Suite_HUD holds the HUD modules that the shared runtime held before 2026-11-29.
+ADDONS = ("MSUF_Suite", "MSUF_Suite_Modules", "MSUF_Suite_HUD", "MSUF_Suite_Options")
 # Files outside this contract, with the reason.
 EXEMPT = {}
 failures = []
@@ -99,15 +100,15 @@ def ordered(addon, files):
 
 ordered("MSUF_Suite", ["Core/Platform.lua", "Core/Database.lua", "Core/SessionGold.lua", "Core/SuiteCatalog.lua",
                        "Core/Catalog/ActionBars.lua", "Core/MinimapStyle.lua", "Core/Suite.lua", "Core/Startup.lua"])
-ordered("MSUF_Suite_Options", ["Pages/MinimapPreviewArt.lua", "Pages/MinimapPreviewPaint.lua",
-                               "Pages/MinimapPreview.lua", "Pages/Minimap.lua"])
-ordered("MSUF_Suite_Options", ["Pages/CooldownManagerData.lua", "Pages/CooldownManagerLists.lua",
-                               "Pages/CooldownManagerBars.lua", "Pages/CooldownManagerWidgets.lua",
-                               "Pages/CooldownManagerPicker.lua", "Pages/CooldownManagerSounds.lua",
-                               "Pages/CooldownManagerPopoverFields.lua", "Pages/CooldownManagerPopoverInputs.lua",
-                               "Pages/CooldownManagerPopover.lua",
-                               "Pages/CooldownManagerPreviewIcons.lua", "Pages/CooldownManagerPreview.lua",
-                               "Pages/CooldownManager.lua"])
+ordered("MSUF_Suite_Options", ["Pages/Minimap/MinimapPreviewArt.lua", "Pages/Minimap/MinimapPreviewPaint.lua",
+                               "Pages/Minimap/MinimapPreview.lua", "Pages/Minimap/Minimap.lua"])
+ordered("MSUF_Suite_Options", ["Pages/CooldownManager/CooldownManagerData.lua", "Pages/CooldownManager/CooldownManagerLists.lua",
+                               "Pages/CooldownManager/CooldownManagerBars.lua", "Pages/CooldownManager/CooldownManagerWidgets.lua",
+                               "Pages/CooldownManager/CooldownManagerPicker.lua", "Pages/CooldownManager/CooldownManagerSounds.lua",
+                               "Pages/CooldownManager/CooldownManagerPopoverFields.lua", "Pages/CooldownManager/CooldownManagerPopoverInputs.lua",
+                               "Pages/CooldownManager/CooldownManagerPopover.lua",
+                               "Pages/CooldownManager/CooldownManagerPreviewIcons.lua", "Pages/CooldownManager/CooldownManagerPreview.lua",
+                               "Pages/CooldownManager/CooldownManager.lua"])
 
 # Shared helpers exist once across the Suite addons (the skin is separate).
 suite_sources = {}
