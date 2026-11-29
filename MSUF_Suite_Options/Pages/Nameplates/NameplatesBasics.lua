@@ -57,7 +57,7 @@ local LISTS = {
     health = function(ui, side, scope)
         local prefix = P.NameplatesSize.HealthScope(ui, side)
         return Keys(SIZE_OVERRIDE[scope], prefix .. "HealthWidthDelta", prefix .. "HealthHeightDelta",
-            side == "enemy" and "enemyRoleColors" or nil,
+            side == "enemy" and "enemyRoleColors" or nil, side == "enemy" and "enemyUnitFrameColors" or nil,
             "nativeHealthFillTexture", "nativeHealthBackgroundTexture")
     end,
     name = function(_, side, scope)
@@ -93,7 +93,7 @@ local LISTS = {
     shadow = function(ui) return Keys(Outline(ui, "EffectSize")) end,
     glow = function(ui) return Keys(Outline(ui, "GlowMode"), Outline(ui, "EffectSize")) end,
     roleFill = function()
-        return Keys("enemyColorsInDungeons", "enemyColorsOutside", "enemyQuestColors", "enemyTankMode")
+        return Keys("enemyUnitFrameColors", "enemyColorsInDungeons", "enemyColorsOutside", "enemyQuestColors", "enemyTankMode")
     end,
     highlightBorders = Highlight, targetBorder = Highlight, focusBorder = Highlight,
     mouseoverBorder = Highlight, aggroBorder = Highlight,

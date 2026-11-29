@@ -481,7 +481,7 @@ local function RenderHealth(editor, s, m)
     s.back:SetShown(not m.skinDisabled and not s.healthBackgroundPath and Get(ID, "look") ~= 2 and editor:LayerOn("backdrop")
         and Get(ID, prefix .. "BackdropEnabled") and Get(ID, prefix .. "BackdropAlpha") > 0)
     local hex = prefix == "enemy" and "c64b52" or "52a873"
-    m.roleFillColor = not m.skinDisabled and RoleColorShown(editor, m) and Get(ID, "enemy" .. m.descriptor.key .. "Color")
+    m.roleFillColor = not m.skinDisabled and RoleColorShown(editor, m) and P.Suite.HostBridge.NameplateRoleHex(P.S.Config(ID), m.descriptor.key)
     hex = m.roleFillColor or hex
     m.healthColor = hex
     if prefix == "enemy" and not m.skinDisabled and Get(ID, "look") ~= 2 then

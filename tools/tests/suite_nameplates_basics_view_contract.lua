@@ -232,6 +232,65 @@ do
         "the first custom aura group has no row with its own switch")
 end
 
+-- Enemy plates share the MSUF unit frames' NPC colors (Colors > NPC colors):
+-- the same kind (tagged, type in type mode, else reaction) and palette for the
+-- health fill, the preview's role fill and the NPC name.
+do
+    local Bridge = P.Suite.HostBridge
+    local general = assert(env.MSUF_DB and env.MSUF_DB.general, "the fixture has no host profile")
+    local saved = { general.npcColorMode, general.npcTypeColorBar, general.npcTypeColorText, general.npcNameRed,
+        general.tapDeniedGray }
+    local api = { "UnitIsPlayer", "UnitReaction", "UnitClassification", "UnitIsTapDenied", "UnitPlayerControlled",
+        "UnitHasPowerType", "UnitEffectiveLevel", "UnitIsDeadOrGhost", "UnitSelectionType", "UnitIsBossMob", "UnitIsLieutenant" }
+    local real = {}
+    for _, name in ipairs(api) do real[name] = env[name] end
+    local mob = { player = false, reaction = 2, classification = "elite", tapped = false, mana = true, level = 60 }
+    env.UnitIsPlayer = function(unit) return unit == "player" or mob.player end
+    env.UnitReaction = function() return mob.reaction end
+    env.UnitClassification = function() return mob.classification end
+    env.UnitIsTapDenied = function() return mob.tapped end
+    env.UnitPlayerControlled = function() return false end
+    env.UnitHasPowerType = function() return mob.mana end
+    env.UnitEffectiveLevel = function(unit) return unit == "player" and 60 or mob.level end
+    env.UnitIsDeadOrGhost = function() return false end
+    env.UnitSelectionType = function() return mob.reaction == 4 and 2 or 0 end
+    env.UnitIsBossMob, env.UnitIsLieutenant = function() return false end, function() return false end
+    general.npcColorMode, general.npcTypeColorBar, general.npcTypeColorText = "reaction", true, true
+    general.npcNameRed, general.tapDeniedGray = false, true
+    assert(Bridge.UnitNPCKind("nameplate1") == "enemy", "reaction mode did not color a hostile NPC as an enemy")
+    assert(Bridge.UnitNPCKind("nameplate1", true) == nil, "an NPC name was colored without Red NPC names")
+    general.npcNameRed = true
+    assert(Bridge.UnitNPCKind("nameplate1", true) == "enemy", "Red NPC names did not reach the nameplate name")
+    general.npcColorMode = "type"
+    assert(Bridge.UnitNPCKind("nameplate1") == "npcCaster", "type mode missed an elite caster")
+    mob.mana, mob.classification = false, "normal"
+    assert(Bridge.UnitNPCKind("nameplate1") == "npcRegular", "type mode missed a regular NPC")
+    mob.reaction = 4
+    assert(Bridge.UnitNPCKind("nameplate1") == "neutral", "a neutral NPC took a type color")
+    mob.reaction, mob.tapped = 2, true
+    local host = Bridge.Namespace()
+    local tapping = not (host and host.Client and host.Client.SupportsTapDenied == false)
+    assert(Bridge.UnitNPCKind("nameplate1") == (tapping and "tapped" or "npcRegular"), "a tagged mob did not read gray")
+    mob.tapped, mob.player = false, true
+    assert(Bridge.UnitNPCKind("nameplate1") == nil, "a player plate took an NPC color")
+    mob.player = false
+    -- The preview's role fill and the plates' fill read the same palette.
+    local config = { enemyUnitFrameColors = true, enemyCasterColor = "123456" }
+    assert(Bridge.NameplateRoleHex(config, "Caster") == Bridge.NPCKindHex("npcCaster"),
+        "the preview's caster fill is not the unit frames' caster color")
+    general.npcColorMode = "reaction"
+    assert(Bridge.NameplateRoleHex(config, "Caster") == Bridge.NPCKindHex("enemy"),
+        "reaction mode kept a type color in the preview")
+    config.enemyUnitFrameColors = false
+    assert(Bridge.NameplateRoleHex(config, "Caster") == "123456", "the plates' own caster color no longer applies")
+    local r, g, b = P.Suite.NameplateText.NPCNameColor({}, "nameplate1")
+    local er, eg, eb = Bridge.NPCKindColor("enemy")
+    assert(r == er and g == eg and b == eb, "the nameplate name did not take the unit frames' enemy color")
+    for _, name in ipairs(api) do env[name] = real[name] end
+    general.npcColorMode, general.npcTypeColorBar, general.npcTypeColorText, general.npcNameRed, general.tapDeniedGray =
+        unpack(saved, 1, 5)
+end
+
 -- MSUF's nameplate font: on the plate and its text elements, edited through
 -- the host's portable settings, which turns that scope's font override on.
 local Fonts = P.NameplateFonts

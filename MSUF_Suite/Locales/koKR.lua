@@ -8488,3 +8488,5 @@ T("Compare every nameplate type, or choose what the sample shows.", "모든 이�
 T("Search elements", "요소 검색")
 T("No matching elements.", "일치하는 요소가 없습니다.")
 T("Copy settings to", "설정 복사 대상")
+T("Use MSUF unit frame NPC colors", "MSUF 유닛 프레임 NPC 색상 사용")
+T("Enemy and neutral NPC health and names use your MSUF unit frame NPC colors (by reaction or type). Focus, quest and threat colors stay.", "적대 및 중립 NPC의 생명력과 이름에 MSUF 유닛 프레임의 NPC 색상(반응 또는 유형별)을 사용합니다. 주시 대상, 퀘스트, 위협 색상은 유지됩니다.")

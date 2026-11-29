@@ -85,7 +85,7 @@ function X.NameOnlyNPCColor(config, scope, npcType)
         return 0, 1, 0 -- Core's default friendly reaction on hosts without the palette provider.
     end
     local role = scope == "neutral" and "Neutral" or npcType
-    local hex = role and config["enemy" .. role .. "Color"]
+    local hex = role and NS.HostBridge.NameplateRoleHex(config, role)
     if hex then return NS.RGB(hex) end
 end
 X.SkinKeys = { enemy = "enemySkinEnabled", neutral = "neutralSkinEnabled",

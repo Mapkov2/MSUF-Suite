@@ -70,7 +70,24 @@ function Text.Compile(config, prefix, scope)
     return { enabled = formatting and (mode == MODE_CUT or mode == "ABBREV_CUT"),
         displayName = nativeScope and shared and shared.characterNameParts and provider.DisplayName,
         max = maxChars,
-        customColor = color, r = r, g = g, b = b, shared = shared, colorPainter = shared and provider }
+        customColor = color, r = r, g = g, b = b, shared = shared, colorPainter = shared and provider,
+        -- NPC names as the MSUF unit frames color them (enemyUnitFrameColors).
+        npcNames = prefix == "enemy" and config.look ~= 2 and config.enemyRoleColors == true
+            and config.enemyUnitFrameColors == true }
+end
+
+-- The unit frames' NPC name color for a plate (or the preview's NPC sample),
+-- or nil where they leave the name alone (players, names without NPC colors).
+function Text.NPCNameColor(state, unit)
+    local kind
+    if unit then
+        kind = NS.HostBridge.UnitNPCKind(unit, true)
+    elseif state.sampleNPC then
+        local general = NS.HostBridge.NPCColoring()
+        local typed = general and general.npcColorMode == "type" and general.npcTypeColorText ~= false
+        kind = typed and "npcCaster" or general and general.npcNameRed == true and "enemy" or nil
+    end
+    if kind then return NS.HostBridge.NPCKindColor(kind) end
 end
 
 function Text.CustomNameColor(look)
@@ -91,9 +108,20 @@ function Text.Format(state, value, look)
     return value
 end
 
+-- The unit frames' NPC name color (look.npcNames); false where they leave it.
+local function PaintNPCName(label, state, look, unit)
+    local r, g, b = Text.NPCNameColor(state, unit)
+    if not (NS.Finite(r) and NS.Finite(g) and NS.Finite(b)) then return false end
+    local shared = look.shared
+    label:SetTextColor(r, g, b, shared and shared.textColor.a or 1)
+    return true
+end
+
 function Text.PaintColor(label, state, look, unit)
     if look.customColor then
         label:SetTextColor(look.r, look.g, look.b, look.shared and look.shared.textColor.a or 1)
+    elseif look.npcNames and PaintNPCName(label, state, look, unit) then
+        return true
     elseif look.shared and look.colorPainter.NameColor then
         state.nameText, state.MSUFSpec, state.MSUFUnitKey = label, look.shared, unit
         state._msufPortraitSampleClass = unit == nil and "WARRIOR" or nil

@@ -301,6 +301,115 @@ function HostBridge.HasFriendlyNPCColor()
     return db and db.npcColors and db.npcColors.friendly ~= nil
 end
 
+-- MSUF unit frame NPC coloring (Colors > NPC colors) for nameplates that share
+-- it (enemyUnitFrameColors). UnitNPCKind mirrors the unit frames' bar and name
+-- rule (MSUF_UF_Elements_BarsCommon UnitNPCKind): a mob someone else tagged
+-- reads "tapped", a non-neutral NPC its type in type mode, any other NPC its
+-- reaction. Nil for players, and for a name the unit frames leave uncolored.
+local NPC_TYPE = { normal = "npcRegular", trivial = "npcRegular", minus = "npcRegular", worldboss = "npcBoss" }
+local npcReference, npcInstance, npcLieutenant
+
+local function ReadPublic(api, ...)
+    local value = api(...)
+    if Suite.Public(value) then return value end
+end
+
+-- The level an elite is measured against: the expansion's maximum in a
+-- dungeon, else the player's. A lieutenant level is kept per context.
+local function NPCReferenceLevel()
+    local inInstance, instanceType = IsInInstance()
+    if not Suite.Public(inInstance) or not inInstance or not Suite.Public(instanceType) then instanceType = nil end
+    local level
+    if instanceType == "party" and GetMaxLevelForExpansionLevel and GetMaximumExpansionLevel then
+        level = ReadPublic(GetMaxLevelForExpansionLevel, GetMaximumExpansionLevel())
+    end
+    if not Suite.Finite(level) then level = ReadPublic(UnitEffectiveLevel, "player") end
+    if not Suite.Finite(level) then level = nil end
+    if level ~= npcReference or instanceType ~= npcInstance then
+        npcReference, npcInstance, npcLieutenant = level, instanceType, nil
+    end
+    return level
+end
+
+local function NPCEliteKind(unit)
+    if UnitIsBossMob and ReadPublic(UnitIsBossMob, unit) == true then return "npcBoss" end
+    local level = ReadPublic(UnitEffectiveLevel, unit)
+    if not Suite.Finite(level) then level = nil end
+    if level == -1 then return "npcBoss" end
+    local reference = NPCReferenceLevel()
+    if UnitIsLieutenant and ReadPublic(UnitIsLieutenant, unit) == true
+        or level and reference and level == reference + 1 then
+        npcLieutenant = level
+        return "npcMiniboss"
+    end
+    if level and (reference and level == reference + 2 or npcLieutenant and level == npcLieutenant + 1) then
+        return "npcBoss"
+    end
+    local mana = Enum.PowerType.Mana
+    local caster = UnitHasPowerType and ReadPublic(UnitHasPowerType, unit, mana)
+    if caster == nil then caster = ReadPublic(UnitPowerType, unit) == mana end
+    return caster and "npcCaster" or "npcMelee"
+end
+
+function HostBridge.NPCColoring()
+    local db = HostBridge.CurrentFrameProfile()
+    return db and db.general
+end
+
+function HostBridge.UnitNPCKind(unit, forText)
+    local general = HostBridge.NPCColoring()
+    if not general or not Suite.Public(unit) or ReadPublic(UnitIsPlayer, unit) ~= false then return nil end
+    local typeMode = general.npcColorMode == "type" and general[forText and "npcTypeColorText" or "npcTypeColorBar"] ~= false
+    if forText and not typeMode and general.npcNameRed ~= true then return nil end
+    local host = HostBridge.Namespace()
+    local client = host and host.Client
+    if general.tapDeniedGray ~= false and not (client and client.SupportsTapDenied == false)
+        and ReadPublic(UnitIsTapDenied, unit) == true and ReadPublic(UnitPlayerControlled, unit) ~= true then
+        return "tapped"
+    end
+    local reaction = ReadPublic(UnitReaction, unit, "player")
+    local selection = UnitSelectionType and ReadPublic(UnitSelectionType, unit)
+    local neutral = selection == 2 or selection == nil and reaction == 4
+    if typeMode and not neutral then
+        local classification = ReadPublic(UnitClassification, unit)
+        local kind = classification == "elite" and NPCEliteKind(unit) or NPC_TYPE[classification]
+        if kind then return kind end
+    end
+    if ReadPublic(UnitIsDeadOrGhost, unit) == true then return "dead" end
+    if Suite.Finite(reaction) and reaction >= 5 then return "friendly" end
+    return reaction == 4 and "neutral" or "enemy"
+end
+
+-- The unit frames' color of a kind, as their bars read it.
+function HostBridge.NPCKindColor(kind)
+    local host = HostBridge.Namespace()
+    local fast = host and host.PublicGlobals and host.PublicGlobals.MSUF_UFCore_GetNPCReactionColorFast
+    if fast then return fast(kind) end
+    local colors = HostBridge.NPCColors()
+    if colors and colors.GetNPCColor then return colors.GetNPCColor(kind) end
+end
+
+function HostBridge.NPCKindHex(kind)
+    local r, g, b = HostBridge.NPCKindColor(kind)
+    if not (Suite.Finite(r) and Suite.Finite(g) and Suite.Finite(b)) then return nil end
+    return ("%02x%02x%02x"):format(math.floor(r * 255 + .5), math.floor(g * 255 + .5), math.floor(b * 255 + .5))
+end
+
+-- A nameplate role's fill color for a sample (the preview): the unit frames'
+-- color of that kind of NPC when the plates share it, else the role's own.
+local ROLE_KIND = { Melee = "npcMelee", Caster = "npcCaster", Miniboss = "npcMiniboss", Boss = "npcBoss",
+    Trivial = "npcRegular", Neutral = "neutral", Tapped = "tapped" }
+function HostBridge.NameplateRoleHex(config, role)
+    local kind, general = config.enemyUnitFrameColors and ROLE_KIND[role], HostBridge.NPCColoring()
+    if kind and general then
+        local typed = general.npcColorMode == "type" and general.npcTypeColorBar ~= false
+        if kind:find("^npc") and not typed or kind == "tapped" and general.tapDeniedGray == false then kind = "enemy" end
+        local hex = HostBridge.NPCKindHex(kind)
+        if hex then return hex end
+    end
+    return config["enemy" .. role .. "Color"]
+end
+
 function HostBridge.HasNameplateFontsMenu(M)
     local formatter = HostBridge.NameFormatter()
     local bridge = M.SearchBridge

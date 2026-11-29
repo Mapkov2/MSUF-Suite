@@ -198,8 +198,9 @@ local function Paint(uf, state, label, look, freshNativeColor)
         state.look = look
         return
     end
-    if state.colorDirty and (look.customColor or look.shared) then CaptureColor(state, label) end
-    if (look.customColor or look.shared) and state.r then
+    local colored = look.customColor or look.shared or look.npcNames
+    if state.colorDirty and colored then CaptureColor(state, label) end
+    if colored and state.r then
         PaintTint(state, label, look, freshNativeColor)
     else
         state.tintRevision = nil
@@ -293,7 +294,7 @@ function Names.FlushRestores()
 end
 
 local function Owning(look, side)
-    if not (look.displayName or look.customColor or look.shared ~= nil) then return end
+    if not (look.displayName or look.customColor or look.shared ~= nil or look.npcNames) then return end
     look.visualSide = side
     return look
 end

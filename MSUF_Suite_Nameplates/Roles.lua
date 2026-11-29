@@ -21,6 +21,8 @@ end
 
 function Roles.Configure(config)
     Roles.config = config
+    -- The unit frames' NPC colors stand in for the type roles (enemyUnitFrameColors).
+    Roles.npcColors = config.enemyUnitFrameColors == true and private.NS.HostBridge.NPCColoring() ~= nil
     Roles.RefreshContext()
 end
 
@@ -284,6 +286,11 @@ function Roles.Base(facts, unit, uf, kind)
     if S.Public(controlled) and controlled == true then return end
     if Read(UnitIsDead, unit) == true or Read(UnitIsConnected, unit) == false then return end
     facts.eligible = true
+    -- The type roles' fill when the plates share the unit frames' NPC colors.
+    if Roles.npcColors then
+        local npcKind = private.NS.HostBridge.UnitNPCKind(unit)
+        facts.npcHex = npcKind and private.NS.HostBridge.NPCKindHex(npcKind) or nil
+    end
     if c.enemyFocusEnabled ~= false and Read(UnitIsUnit, unit, "focus") == true then
         facts.focus = true
     elseif Read(UnitIsTapDenied, unit) == true then

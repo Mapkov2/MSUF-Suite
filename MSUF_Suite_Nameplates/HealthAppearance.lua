@@ -22,6 +22,11 @@ local function PaintMarker(texture, health, kind, enabled, size, x, y, color, an
     ShowVisual(texture, true)
 end
 
+-- Roles the unit frames' NPC colors stand in for (enemyUnitFrameColors,
+-- Roles.Base); focus, quest and threat keep the plates' own colors.
+local UNIT_FRAME_ROLES = { Melee = true, Caster = true, Miniboss = true, Boss = true, Trivial = true,
+    Neutral = true, Tapped = true }
+
 local function RoleFillColor(health, prefix)
     local c = M.config
     local role = prefix == "enemy" and c.enemyRoleColors and M.roles[health]
@@ -30,7 +35,8 @@ local function RoleFillColor(health, prefix)
     if role == "Quest" and c.questReactionColors then
         return c[M.facts[health].questNeutral and "questNeutralColor" or "questHostileColor"]
     end
-    return c[keys.color]
+    local facts = UNIT_FRAME_ROLES[role] and c.enemyUnitFrameColors and M.facts[health]
+    return facts and facts.npcHex or c[keys.color]
 end
 
 local function PaintFill(uf, health, visual, prefix)

@@ -8487,3 +8487,5 @@ T("Compare every nameplate type, or choose what the sample shows.", "对比所�
 T("Search elements", "搜索元素")
 T("No matching elements.", "没有匹配的元素。")
 T("Copy settings to", "复制设置到")
+T("Use MSUF unit frame NPC colors", "使用 MSUF 单位框体的 NPC 颜色")
+T("Enemy and neutral NPC health and names use your MSUF unit frame NPC colors (by reaction or type). Focus, quest and threat colors stay.", "敌对和中立 NPC 的生命值与名字使用你的 MSUF 单位框体 NPC 颜色（按反应或类型）。焦点、任务和威胁颜色保持不变。")

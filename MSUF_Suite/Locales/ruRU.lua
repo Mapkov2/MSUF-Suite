@@ -8479,3 +8479,5 @@ T("Compare every nameplate type, or choose what the sample shows.", "Сравн�
 T("Search elements", "Искать элементы")
 T("No matching elements.", "Нет подходящих элементов.")
 T("Copy settings to", "Копировать настройки в")
+T("Use MSUF unit frame NPC colors", "Цвета НИП из рамок юнитов MSUF")
+T("Enemy and neutral NPC health and names use your MSUF unit frame NPC colors (by reaction or type). Focus, quest and threat colors stay.", "Здоровье и имена враждебных и нейтральных НИП используют цвета НИП ваших рамок юнитов MSUF (по реакции или типу). Цвета фокуса, заданий и угрозы сохраняются.")

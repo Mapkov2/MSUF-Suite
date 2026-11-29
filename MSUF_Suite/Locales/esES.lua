@@ -8480,3 +8480,5 @@ T("Compare every nameplate type, or choose what the sample shows.", "Compara tod
 T("Search elements", "Buscar elementos")
 T("No matching elements.", "No hay elementos coincidentes.")
 T("Copy settings to", "Copiar ajustes a")
+T("Use MSUF unit frame NPC colors", "Usar colores de PNJ de los marcos de unidad de MSUF")
+T("Enemy and neutral NPC health and names use your MSUF unit frame NPC colors (by reaction or type). Focus, quest and threat colors stay.", "La salud y los nombres de PNJ enemigos y neutrales usan los colores de PNJ de tus marcos de unidad de MSUF (por reacción o tipo). Los colores de foco, misión y amenaza se mantienen.")

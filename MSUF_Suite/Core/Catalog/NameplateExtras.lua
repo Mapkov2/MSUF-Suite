@@ -40,6 +40,12 @@ local frameStyle = B.Tooltip(B.Choice("targetUnitFrameResourceStyle", "Target fr
     "Illustrated dots flash briefly as combo points are gained or spent and light their rims while all points are full.")
 frameStyle.enableKey, frameStyle.hidden = "targetUnitFrameResource", not NS.Client.isForever or nil
 rules[#rules + 1] = frameStyle
+-- The type colors from MSUF's unit frames (HostBridge.UnitNPCKind): one NPC
+-- palette for frames and plates. Focus, quest and threat colors stay.
+local unitFrameColors = B.Tooltip(B.Bool("enemyUnitFrameColors", "Use MSUF unit frame NPC colors", true),
+    "Enemy and neutral NPC health and names use your MSUF unit frame NPC colors (by reaction or type). Focus, quest and threat colors stay.")
+unitFrameColors.enableKey = "enemyRoleColors"
+rules[#rules + 1] = unitFrameColors
 local scopes = { enemy = "Enemy", neutral = "Neutral", friendly = "Friendly", friendlyNpc = "Friendly NPC" }
 for _, scope in ipairs(NS.NameplateExtensions.OpacityScopes) do
     local label = NS.Text("%s: automatic class range spell"):format(NS.Text(scopes[scope]))

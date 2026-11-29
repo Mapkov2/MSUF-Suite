@@ -84,7 +84,7 @@ local function BaseSections()
         { key = "castbar", area = "casts", catalog = "castbar", positions = "castbar" },
         { key = "enemyPower", area = "enemies", catalog = "enemyPower", positions = "enemyPower" },
         { key = "roleColors", area = "colors", title = "Enemy color rules", open = true, colors = ROLE_COLORS, tabs = {
-            { id = "rules", label = "Rules", help = "roleColors", keys = { "enemyRoleColors", "enemyColorsInDungeons",
+            { id = "rules", label = "Rules", help = "roleColors", keys = { "enemyRoleColors", "enemyUnitFrameColors", "enemyColorsInDungeons",
                 "enemyColorsOutside", "enemyQuestColors", "enemyTankMode", "enemyPreviewRole" } },
             { id = "types", label = "Types", keys = ROLE_SWITCHES },
         } },
