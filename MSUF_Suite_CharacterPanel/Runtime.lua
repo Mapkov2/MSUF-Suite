@@ -533,8 +533,14 @@ local function WindowAction(action, control)
     end
 end
 
+local function ClickTab(tab)
+    local previous = Module.tab
+    SelectTab(tab)
+    if Module.kind == PLAYER and Module.tab ~= previous then PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB) end
+end
+
 local CALLBACKS = {
-    frameName = FRAME_NAME, tab = SelectTab, slot = ClickSlot, close = Close, group = GroupClick,
+    frameName = FRAME_NAME, tab = ClickTab, slot = ClickSlot, close = Close, group = GroupClick,
     enter = OnEnter, leave = OnLeave,
     minimized = OnMinimized,
     contextAction = ContextAction, windowAction = WindowAction,

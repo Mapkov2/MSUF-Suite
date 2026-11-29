@@ -22,11 +22,13 @@ local function Texture(atlas)
         GetAtlas = function(self) return self.atlas end,
         GetVertexColor = function(self) return unpack(self.vertex) end,
         SetVertexColor = function(self, ...) self.vertex = { ... } end,
+        GetAlpha = function(self) return self.alpha or 1 end,
         SetAlpha = function(self, alpha) self.alpha = alpha end,
         ClearAllPoints = function(self) self.points = {} end,
         SetPoint = function(self, ...) self.points = self.points or {}; self.points[#self.points + 1] = { ... } end,
         SetHeight = function() end,
         SetColorTexture = function() end,
+        IsShown = function(self) return self.shown ~= false end,
         Show = function(self) self.shown = true end,
         Hide = function(self) self.shown = false end,
         SetShown = function(self, shown) self.shown = shown end }
@@ -34,6 +36,8 @@ end
 local function Frame(regions)
     return { points = {}, width = 646, height = 540,
         frameStrata = "MEDIUM", frameLevel = 0,
+        GetAlpha = function(self) return self.alpha or 1 end,
+        SetAlpha = function(self, alpha) self.alpha = alpha end,
         GetFrameStrata = function(self) return self.frameStrata end,
         SetFrameStrata = function(self, value)
             assert(not issecretvalue(value), "character skin restored a secret strata")
@@ -66,6 +70,9 @@ local rightArt = Texture("UI-Character-Info-Stat-BG")
 local left, right = Frame({ leftArt }), Frame({ rightArt })
 left.width = 398
 right.StoneBg = Texture("UI-Character-Info-Stat-StoneBG")
+local dividerArt = Texture("common-framedivider")
+local divider = Frame({ dividerArt })
+function right:GetChildren() return divider end
 local tabs = {}
 for index = 1, 6 do
     tabs[index] = Frame()
@@ -78,6 +85,12 @@ for index = 1, 6 do
 end
 local character = Frame()
 character.LeftPaneHost, character.RightPaneHost = left, right
+local metal = Texture("_UI-Frame-Metal-EdgeTop")
+local portrait = Texture()
+character.NineSlice, character.PortraitContainer = Frame({ metal }), Frame({ portrait })
+character.FrameGlow, character.TitleContainer = Frame(), Frame()
+character.NineSlice.TopEdge, character.PortraitContainer.portrait = metal, portrait
+character.NineSlice:SetAlpha(.8)
 local reputation = Frame()
 reputation.parent = character
 reputation.ScrollBox = Frame()
@@ -98,7 +111,42 @@ function character:SetSelectedModeTabByFrame(index) self.selectedTab = index end
 function character:ShowSubFrame() end
 character.TitleText = Texture()
 CharacterFrame = character
+local stripArt, stripEdge = Texture(), Texture()
+PaperDollFrame = { TopBackgroundStripHost = { TopBackgroundStrip = stripArt, TopBackgroundStripBottomEdge = stripEdge } }
+ScrollBoxListMixin = { Event = { OnInitializedFrame = "initialized" } }
+local function StatRow(atlas)
+    local row = Frame()
+    row.Background = Texture(atlas)
+    return row
+end
+local function StatsList()
+    local pane, box = Frame(), Frame()
+    pane.parent, pane.ScrollBox, pane.ScrollBar = character, box, Frame()
+    pane.Border, pane.ClassBackground = Texture(), Texture()
+    local scrollLine = Texture("UI-Character-Info-ScrollLine")
+    pane.scrollLine = scrollLine
+    function pane:GetRegions() return scrollLine end
+    pane.ScrollBar.thumb, pane.ScrollBar.thumbTexture = Frame(), Texture()
+    box.rows = { StatRow("UI-Character-Info-Title"), StatRow("UI-Character-Info-Line-Bounce2") }
+    function box:HasView() return true end
+    function box:ForEachFrame(callback)
+        self.scans = (self.scans or 0) + 1
+        for _, row in ipairs(self.rows) do callback(row) end
+    end
+    function box:RegisterCallback(event, callback, owner)
+        assert(event == ScrollBoxListMixin.Event.OnInitializedFrame and not self.callback)
+        self.callback, self.callbackOwner = callback, owner
+    end
+    function box:UnregisterCallback(event, owner)
+        assert(event == ScrollBoxListMixin.Event.OnInitializedFrame and self.callbackOwner == owner)
+        self.callback, self.callbackOwner = nil, nil
+    end
+    return pane
+end
+CharacterStatsPaneScrollBox, CharacterStatsPanePetScrollBox = StatsList(), StatsList()
+local playerStats = CharacterStatsPaneScrollBox.ScrollBox
 CharacterModelScene = Frame()
+CharacterModelScene.BackgroundOverlay = Texture("UI-Character-Info-RaceBG-Overlay")
 -- Blizzard_UIPanels_Game creates the stat pane with CharacterFrame.
 CharacterStatsPane = Frame()
 -- PaperDollFrame_SetItemLevel wrote Blizzard's own item-level text; the
@@ -138,6 +186,8 @@ PaperDollItemSlotButton_Update = function() end
 PaperDollFrame_UpdateStats = function() end
 local headSlot = Frame()
 headSlot.Icon, headSlot.IconBorder = Texture(), Texture()
+local slotGold = Texture("UI-Character-Info-GearSlot")
+headSlot.BorderFrame = Frame({ slotGold })
 CharacterHeadSlot = headSlot
 -- Forever's ranged and ammo slots (Blizzard_UIPanels_Game/Camelot/PaperDollFrame.xml:863, :868).
 local rangedSlot, ammoSlot = Frame(), Frame()
@@ -147,8 +197,11 @@ CharacterRangedSlot, CharacterAmmoSlot = rangedSlot, ammoSlot
 PAPERDOLL_SIDEBARS = { "Stats", "Equipment", "Titles", "Pet" }
 PaperDollSidebarTabs = Frame()
 for index = 1, #PAPERDOLL_SIDEBARS do
-    local tab = Frame()
+    local background = Texture("UI-Character-Info-StatTab")
+    local tab = Frame({ background })
     tab.TabBg, tab.Hider, tab.Highlight = Texture(), Texture(), Texture()
+    tab.foreverBackground, tab.checkedArt = background, Texture("UI-Character-Info-StatTab-Selected")
+    function tab:GetCheckedTexture() return self.checkedArt end
     _G["PaperDollSidebarTab" .. index] = tab
 end
 PaperDollFrame_UpdateSidebarTabs = function() end
@@ -174,7 +227,7 @@ local paint = { generation = 1, attaches = 0, ensures = 0, buttons = 0 }
 local reusableControlSpecs = {}
 local function AttachSurface(target, spec)
     paint.attaches = paint.attaches + 1
-    target.surface, target.paintedFor = spec, paint.generation
+    target.surface, target.paintedFor, target.surfaceVisible = spec, paint.generation, true
     return spec
 end
 themeListeners.surfaceGeneration = function() paint.generation = paint.generation + 1 end
@@ -185,16 +238,11 @@ local ns = {
     Registry = { AddListener = function(owner, callback) themeListeners[owner] = callback end, QueueJob = QueueJob },
     IsCombatLocked = function() return combatLocked end,
     Safety = assert(loadfile(rootPath .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite_Skin", {}),
-    Cosmetics = {
-        Fade = function(region) region.alpha = 0; return true end,
-        Restore = function(region) region.alpha = 1; return true end,
-        FadeNineSlice = function() return true end,
-    },
     Surface = {
         Attach = AttachSurface,
         Ensure = function(target, spec)
             paint.ensures = paint.ensures + 1
-            if target.surface == spec and target.paintedFor == paint.generation then return spec end
+            if target.surface == spec and target.surfaceVisible and target.paintedFor == paint.generation then return spec end
             return AttachSurface(target, spec)
         end,
         SetActive = function(target, active) target.active = active; return true end,
@@ -217,7 +265,16 @@ local ns = {
     CharacterDetails = { Apply = function() end, Disable = function() end, views = {} },
     EQoLCharacter = { Apply = function() end, Disable = function() end },
     GenericWindows = { IsCategoryEnabled = function() return true end, ApplyDescendant = function(list) list.skinnedRows = true return true end },
-    ScrollBarSkin = { Apply = function(bar) if bar then bar.skinned = true end end },
+    ScrollBarSkin = {
+        PublicParts = function(bar)
+            return { bar.thumb, bar.thumbTexture }, { kind = "minimal", thumb = bar.thumb, thumbRegions = { bar.thumbTexture } }
+        end,
+        Apply = function(bar, _, parts)
+            if parts then assert(parts[bar.thumb] and parts[bar.thumbTexture], "the stats bar did not use the static visual contract") end
+            bar.skinned = true
+            return {}
+        end,
+    },
     CombatGate = { RunOrDefer = function(_, callback) callback(); return true end,
         Cancel = function() end },
     IconSkin = { Apply = function(_, _, spec)
@@ -225,6 +282,7 @@ local ns = {
         return {}
     end },
 }
+assert(loadfile(rootPath .. "/MSUF_Suite/Appearance/Cosmetics.lua"))("MSUF_Suite", ns)
 for _, file in ipairs({ "AdapterKit", "SharedChrome", "PaperDollChrome", "CharacterTabViews", "CharacterPanel" }) do
     assert(loadfile(rootPath .. "/MSUF_Suite_Skin/Adapters/" .. file .. ".lua"))("MSUF_Suite_Skin", ns)
 end
@@ -233,6 +291,37 @@ if secretCase then
     tabs[2].frameStrata = secretStrata
 end
 assert(ns.CharacterPanel.Apply("blizzardWindows"))
+assert(character.NineSlice:GetAlpha() == 0 and character.PortraitContainer:GetAlpha() == 0
+    and character.FrameGlow:GetAlpha() == 1 and character.TitleContainer:GetAlpha() == 1,
+    "Forever's native gold shell or portrait still covered the skin, or the title was hidden")
+assert(metal:GetAlpha() == 1 and portrait:GetAlpha() == 1,
+    "native changes to individual art pieces could bypass host-level suppression")
+assert(dividerArt:GetAlpha() == 0 and headSlot.BorderFrame:GetAlpha() == 0
+    and slotGold:GetAlpha() == 1 and headSlot.Icon:GetAlpha() == 1,
+    "Forever's divider or decorative gear frame was retained, or the item icon was hidden")
+assert(PaperDollSidebarTab1.foreverBackground:GetAlpha() == 0 and PaperDollSidebarTab1.checkedArt:GetAlpha() == 0,
+    "the Forever sidebar retained Blizzard's gold tab frame")
+for _, pane in ipairs({ CharacterStatsPaneScrollBox, CharacterStatsPanePetScrollBox }) do
+    assert(pane.surface and pane.Border.alpha == 0 and pane.ClassBackground.alpha == 0 and pane.ScrollBar.skinned,
+        "the visible Forever stats list retained its native chrome")
+    assert(pane.scrollLine:GetAlpha() == 0 and pane.ScrollBar.thumb.surface
+        and pane.ScrollBar.thumbTexture:GetAlpha() == 0, "the stat scrollbar retained native brown art")
+    for _, row in ipairs(pane.ScrollBox.rows) do
+        assert(row.surface and row.Background.alpha == 0, "a visible Forever stat header or row stayed unskinned")
+    end
+end
+assert(stripArt.alpha == 0 and stripEdge.alpha == 0, "Forever's native PaperDoll header strip stayed visible")
+assert(CharacterModelScene.BackgroundOverlay.alpha == 0, "Forever's model overlay retained the native art")
+local recycled = playerStats.rows[2]
+recycled.Background:Hide()
+playerStats.callback(playerStats.callbackOwner, recycled)
+assert(recycled.surfaceVisible == false, "recycling a row did not preserve the unstriped background")
+recycled.Background:Show()
+playerStats.callback(playerStats.callbackOwner, recycled)
+assert(recycled.surfaceVisible == true, "a recycled striped row did not get its skin again")
+local newRow = StatRow("UI-Character-Info-Line-Bounce2")
+playerStats.callback(playerStats.callbackOwner, newRow)
+assert(newRow.surface and newRow.Background.alpha == 0, "scrolling created an unskinned stat row")
 assert(PaperDollSidebarTab4.surface, "70170 pet sidebar tab was not skinned")
 assert(rangedSlot.surface and ammoSlot.surface, "Forever's ranged and ammo slots stayed unskinned (FV-10)")
 rangedSlot.surface = nil
@@ -274,7 +363,7 @@ assert(character.ModeTabs.points[1][2] == character
     and tabs[2].points[1][4] > 0
     and Parts(2).label.shown == true
     and Parts(2).label.text == "Reputation"
-    and tabs[2].Icon.alpha == 0 and character.TitleText.alpha == 1
+    and tabs[2].Icon.alpha == 0 and character.TitleText:GetAlpha() == 1
     and Parts(2).rule.shown
     and not Parts(1).rule.shown,
     "Forever tabs did not form a visible, labelled row above the content")
@@ -361,7 +450,7 @@ reputation.ReputationDetailFrame.ViewRenownButton = Frame()
 local tab1 = PaperDollSidebarTab1
 function tab1:GetChecked() return self.checked end
 clock = clock + 1
-local attaches, ensures, buttons = paint.attaches, paint.ensures, paint.buttons
+local attaches, ensures, buttons, statScans = paint.attaches, paint.ensures, paint.buttons, playerStats.scans
 hooks.SetSelectedModeTabByFrame()
 local firstEnsures, firstButtons = paint.ensures, paint.buttons
 hooks.SetSelectedModeTabByFrame()
@@ -370,6 +459,7 @@ assert(paint.attaches == attaches, "a warm mode-tab refresh repainted current su
 assert(firstEnsures > ensures and firstButtons > buttons
     and paint.ensures == firstEnsures and paint.buttons == firstButtons,
     "a repeated mode-tab refresh in the same frame skinned the tabs and native panes again")
+assert(playerStats.scans == statScans, "ordinary tab refreshes rescanned the stats list")
 assert(reusableControlSpecs[reputation.ReputationDetailFrame.ViewRenownButton.surface],
     "the character action button did not opt in to reuse of its current paint")
 hooks.PaperDollFrame_UpdateSidebarTabs()
@@ -420,7 +510,9 @@ attaches = paint.attaches
 themeListener(nil, "profile", nil)
 NextFrame()
 assert(paint.attaches > attaches and tabs[3].paintedFor == paint.generation
-    and reputation.ScrollBox.paintedFor == paint.generation,
+    and reputation.ScrollBox.paintedFor == paint.generation
+    and CharacterStatsPaneScrollBox.paintedFor == paint.generation
+    and playerStats.rows[1].paintedFor == paint.generation,
     "a settings change did not repaint the warm character surfaces")
 tab1.checked = nil
 
@@ -459,7 +551,25 @@ assert(ns.CharacterPanel.Disable("blizzardWindows")
     and Parts(2).label.shown == false
     and modelBackgrounds[1].vertex[1] == 1,
     "disabling the character skin left its materials visible")
+-- GenericWindows.Disable releases the shared Blizzard Windows cosmetics owner
+-- after CharacterPanel.Disable hides and unregisters the specialized surfaces.
+ns.Cosmetics.RestoreOwner("blizzardWindows")
+assert(character.NineSlice:GetAlpha() == .8 and character.PortraitContainer:GetAlpha() == 1
+    and character.FrameGlow:GetAlpha() == 1 and headSlot.BorderFrame:GetAlpha() == 1 and dividerArt:GetAlpha() == 1,
+    "disabling Character and equipment did not restore its native frame or slot art")
+assert(CharacterStatsPaneScrollBox.ScrollBar.thumb.surfaceVisible == false
+    and CharacterStatsPaneScrollBox.ScrollBar.thumbTexture:GetAlpha() == 1,
+    "disabling Character and equipment did not restore the scrollbar thumb")
 assert(itemLevelValue.text == "612", "disabling the character skin did not give back Blizzard's item level")
+assert(not playerStats.callback and not CharacterStatsPanePetScrollBox.ScrollBox.callback
+    and playerStats.rows[1].surfaceVisible == false and newRow.surfaceVisible == false
+    and CharacterStatsPaneScrollBox.surfaceVisible == false,
+    "disabling the character skin left a Forever stat surface or scroll callback active")
+local categoryEnabled = ns.GenericWindows.IsCategoryEnabled
+ns.GenericWindows.IsCategoryEnabled = function() return false end
+assert(ns.CharacterPanel.Apply("blizzardWindows") and not playerStats.callback,
+    "disabled Character and equipment reattached the native skin")
+ns.GenericWindows.IsCategoryEnabled = categoryEnabled
 -- Runtime state lives in side tables, not in fields on Blizzard's frames.
 local blizzardFrames = { character, character.ModeTabs, CharacterModelScene, CharacterStatsPane }
 for _, tab in ipairs(tabs) do blizzardFrames[#blizzardFrames + 1] = tab end

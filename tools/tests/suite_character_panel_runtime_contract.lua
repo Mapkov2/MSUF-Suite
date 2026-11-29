@@ -10,7 +10,7 @@ local locked, pad, disabled = false, false, false
 local requests, nativeToggles, nativeHides, gearReads = 0, 0, 0, 0
 local snapshotReads, missingLinks = 0, false
 local appearancePaints = 0
-local openSounds = 0
+local openSounds, tabSounds = 0, 0
 local screenFits, cancelledGestures = 0, 0
 local lastSlot, lastTab, lastKind, lastUnit, lastGroup, actions
 local usedSlot, pickedSlot, modifiedClick, linkedItem
@@ -51,10 +51,14 @@ local externalKeys, otherKeys, overrideKeys, bindingOwner, bindingWrites
 UIParent, UISpecialFrames = { GetEffectiveScale = function() return 2 end }, {}
 C_GameRules = { IsGameRuleActive = function() return disabled end }
 Enum = { PowerType = { Mana = 0 }, GameRule = { CharacterPanelDisabled = 1 }, AddOnRestrictionState = { Inactive = 0, Activating = 1 } }
-SOUNDKIT = { IG_CHARACTER_INFO_OPEN = 839 }
+SOUNDKIT = { IG_CHARACTER_INFO_OPEN = 839, IG_CHARACTER_INFO_TAB = 841 }
 function PlaySound(kit)
-    assert(kit == SOUNDKIT.IG_CHARACTER_INFO_OPEN, "incorrect window opening sound")
-    openSounds = openSounds + 1
+    if kit == SOUNDKIT.IG_CHARACTER_INFO_TAB then
+        tabSounds = tabSounds + 1
+    else
+        assert(kit == SOUNDKIT.IG_CHARACTER_INFO_OPEN, "incorrect character window sound")
+        openSounds = openSounds + 1
+    end
 end
 C_CurrencyInfo = { GetCurrencyListSize = function() return 2 end }
 C_EquipmentSet = {
@@ -782,7 +786,7 @@ local function Run(forever)
     Flush()
     assert(appearancePaints == closedAppearance, "a settings refresh painted the closed hosted view")
     armorReads = 0
-    local beforeSounds, beforeOpenReads = openSounds, gearReads
+    local beforeSounds, beforeOpenReads, beforeTabSounds = openSounds, gearReads, tabSounds
     Press("C")
     assert(runtime.view == hostedView and runtime.view.frame:IsShown() and lastTab == "overview"
         and lastKind == "character" and lastWithModel)
@@ -812,7 +816,9 @@ local function Run(forever)
     NativeSlot(13, "OnClick")
     assert(usedSlot == 13 and not runtime.slot, "original right-click did not reach equipped trinket")
     usedSlot = nil
+    assert(tabSounds == beforeTabSounds, "opening or refreshing Character played the tab sound")
     actions.tab("gear")
+    assert(tabSounds == beforeTabSounds + 1, "switching to Equipment did not play Blizzard's character tab sound")
     actions.group(1)
     assert(runtime.slot == 1 and lastRail[1].title == "Helm" and not lastWithModel,
         "wide gear lost its read-only details or distinct renderer")
@@ -821,6 +827,7 @@ local function Run(forever)
     Flush()
     assert(armorReads == 2, "hidden Overview stats were read behind an equipment detail")
     actions.tab("overview")
+    assert(tabSounds == beforeTabSounds + 2, "switching back to Overview did not play the character tab sound")
     assert(callbacks[statEvent] and armorReads == 3 and FindRow("Armor") == 55,
         "returning from equipment details did not refresh stats")
     local beforeStatsToggle = gearReads
@@ -1024,7 +1031,9 @@ local function Run(forever)
         InstallCustom(audit)
     end
 
+    local soundsBeforeOverview, wasOverview = tabSounds, runtime.tab == "overview"
     actions.tab("overview")
+    assert(tabSounds == soundsBeforeOverview + (wasOverview and 0 or 1), "Overview played the wrong number of tab sounds")
     assert(FindRow("Active set", lastRail) == "Dungeons" and callbacks.EQUIPMENT_SETS_CHANGED,
         "Overview did not show the equipped set by default")
     setMenu = nil

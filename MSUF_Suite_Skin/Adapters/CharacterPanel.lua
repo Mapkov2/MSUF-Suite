@@ -132,13 +132,6 @@ local function IsShown(region)
     return shown == true
 end
 
-local function FadeAtlasRegions(state, atlas, ...)
-    for index = 1, select("#", ...) do
-        local region = select(index, ...)
-        if Call(region, "GetAtlas") == atlas then Fade(state, region) end
-    end
-end
-
 local function ForeverLook()
     return NS.Client.isForever and NS.DB and NS.DB.theme
         and NS.DB.theme.look == "foreverGlass"
@@ -346,11 +339,27 @@ local function SkinForeverPanes(state, root)
     local left = Field(root, "LeftPaneHost")
     local right = Field(root, "RightPaneHost")
     if Attach(state, left, PANE_SPEC) then
-        FadeAtlasRegions(state, "UI-Character-Info-General-BG", Call(left, "GetRegions"))
+        NS.AdapterKit.FadeAtlas(state, left, "UI-Character-Info-General-BG")
     end
     if Attach(state, right, PANE_SPEC) then
-        FadeAtlasRegions(state, "UI-Character-Info-Stat-BG", Call(right, "GetRegions"))
+        NS.AdapterKit.FadeAtlas(state, right, "UI-Character-Info-Stat-BG")
         Fade(state, Field(right, "StoneBg"))
+        local divider = Safety.Read(right, "GetChildren")
+        NS.AdapterKit.FadeAtlas(state, divider, "common-framedivider")
+    end
+    local strip = Field(_G.PaperDollFrame, "TopBackgroundStripHost")
+    Fade(state, Field(strip, "TopBackgroundStrip"))
+    Fade(state, Field(strip, "TopBackgroundStripBottomEdge"))
+end
+
+local function SkinWindowArt(state, root)
+    -- Forever's PortraitFrameBaseTemplate gives the native metal frame and
+    -- portrait dedicated art hosts. Suppress the hosts so a refreshed native
+    -- piece cannot show above the Suite shell. The title and controls are siblings.
+    local forever = NS.Client.isForever
+    if not forever or not Fade(state, Field(root, "NineSlice")) then Chrome.FadeNineSlice(state, root) end
+    if not forever or not Fade(state, Field(root, "PortraitContainer")) then
+        Chrome.FadePortraits(state, root, _G.CharacterFramePortrait)
     end
 end
 
@@ -525,6 +534,7 @@ local function SkinModelArt(state)
     for index = foreverLook and MODEL_BACKGROUND_COUNT + 1 or 1, #modelArtNames do
         Fade(state, _G[modelArtNames[index]])
     end
+    if NS.Client.isForever then Fade(state, Field(model, "BackgroundOverlay")) end
 end
 
 local function SkinModel(state)
@@ -536,6 +546,10 @@ end
 local function SkinSidebarTab(state, tab)
     if NS.Safety.CanControl(tab, not NS.IsCombatLocked())
         and NS.ControlSkin.ApplyButton(tab, state.owner, sidebarControlSpecs[Chrome.SidebarActive(tab)]) then
+        if NS.Client.isForever then
+            NS.AdapterKit.FadeAtlas(state, tab, "UI-Character-Info-StatTab")
+            Fade(state, Safety.Read(tab, "GetCheckedTexture"))
+        end
         Track(state, tab)
         return true
     end
@@ -569,9 +583,14 @@ end
 local function CharacterRoot() return _G.CharacterFrame end
 local function StatsPane() return _G.CharacterStatsPane end
 local function CharacterView() return NS.CharacterDetails.views[CharacterRoot()] end
-local function SkinTabsAndViews(state) SkinModeTabs(state, CharacterRoot()) SkinTabViews(state, CharacterRoot()) end
+local function SkinTabsAndViews(state) SkinModeTabs(state, CharacterRoot()) SkinTabViews.Apply(state, CharacterRoot()) end
 local function RepositionForeverTabs(state) SkinModeTabs(state, CharacterRoot()) end
-local function RefreshForeverLook(state) SkinTabsAndViews(state) SkinModel(state) end
+local function RefreshForeverLook(state)
+    local root = CharacterRoot()
+    SkinModeTabs(state, root)
+    SkinTabViews.Apply(state, root, true)
+    SkinModel(state)
+end
 
 -- UpdateSize finishes the native PaperDoll resize. ShowSubFrame assigns
 -- activeSubframe AFTER showing the PaperDoll child, so reflow the existing
@@ -615,22 +634,21 @@ local function ApplyNow(state)
         return false, "geometry"
     end
     Chrome.Window(state, root)
-    Chrome.FadeNineSlice(state, root)
+    SkinWindowArt(state, root)
     Fade(state, Field(root, "Background"))
     Chrome.Action(state, Field(root, "RightPaneToggleButton"))
-    Chrome.FadePortraits(state, root, _G.CharacterFramePortrait)
     Chrome.SkinInset(state, Field(root, "Inset"))
     Chrome.SkinInset(state, Field(root, "InsetRight") or _G.CharacterFrameInsetRight)
     SkinForeverPanes(state, root)
 
     SkinModeTabs(state, root)
+    SkinTabViews.Apply(state, root, true)
     NS.CharacterDetails.Apply(root, "character", state.owner)
 
     SkinModel(state)
     SkinStats(state)
     panel:SkinAllSlots(state)
     SkinSidebar(state)
-    SkinTabViews(state, root)
     if not NS.IsCombatLocked() then NS.EQoLCharacter.Apply(state.owner) end
     InstallHooks()
     return true, "applied"
@@ -745,6 +763,7 @@ function CharacterPanel.Disable(owner)
 
     state.active = false
     state.nativeLists = nil
+    SkinTabViews.Disable(state)
     RestoreModelColors(_G.CharacterModelScene)
     RestoreForeverTabs(state, CharacterRoot())
     NS.EQoLCharacter.Disable(owner)

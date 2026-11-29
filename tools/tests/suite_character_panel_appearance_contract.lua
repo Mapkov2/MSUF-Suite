@@ -241,6 +241,7 @@ assert(loadfile(root .. "/MSUF_Suite/Core/WindowCaption.lua"))("MSUF_Suite", ns)
 suite.WindowCaption.PixelFactor = function() return nil end
 ns.GearActions = {
     Select = function(session, row) session.selected, session.selectedID = row, row.id end,
+    HasProfile = function() return false end,
     Equip = function(session, row) session.used = row.id end,
     Save = Noop, Manage = Noop, Pickup = Noop, EditSlots = Noop, NewSlots = Noop,
     BeginEditor = function(session, row)

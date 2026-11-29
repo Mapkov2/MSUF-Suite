@@ -330,6 +330,9 @@ function Chrome:SkinSlot(state, slot)
         return false
     end
     Chrome.Attach(state, slot, SLOT_SPEC, true)
+    if self.rootName == "CharacterFrame" and NS.Client.isForever then
+        Chrome.Fade(state, Field(slot, "BorderFrame"))
+    end
     if icon and border then
         -- The kit's scratch spec: slot updates allocate no table.
         Kit.SkinItemIcon(slot, state.owner, icon, border, not combat)
