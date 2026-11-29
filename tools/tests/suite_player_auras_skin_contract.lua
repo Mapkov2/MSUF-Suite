@@ -140,6 +140,7 @@ local NS = { IsCombatLocked = function() return combat end, IsSecret = function(
     Safety = { IsForbidden = function() return false end },
     MSUFMedia = { font = "msuf.ttf" } }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
 for key, callback in pairs(bridge) do NS.HostBridge[key] = callback end
 -- The skin-only piece (PlayerAuraSkins.lua) lets go of the buttons while this
 -- module runs: yields records its calls.

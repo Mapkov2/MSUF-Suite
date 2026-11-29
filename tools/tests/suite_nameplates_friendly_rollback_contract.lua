@@ -87,6 +87,7 @@ _G.MSUFSuite = Suite
 -- The skin boundary loads right after the controller (no skin is installed).
 assert(loadfile(root .. "/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", Suite)
 S = Suite.Suite
 assert(Suite.Database.Initialize(nil))
 for _, id in ipairs(Suite.SuiteOrder) do S.Config(id).enabled = false end

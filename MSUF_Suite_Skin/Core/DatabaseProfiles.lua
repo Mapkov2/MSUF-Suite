@@ -86,7 +86,7 @@ end
 local function CreateFactoryProfile()
     local suite = _G.MSUFSuite
     local encoded = suite and suite.ForeverFactorySkinCompact
-    local decode = _G.MSUF_TryDecodeCompactString
+    local decode = suite and suite.HostBridge.CompactCodec()
     if IsForever() and type(encoded) == "string" and type(decode) == "function" then
         local envelope = decode("MSUF3:" .. encoded:sub(8))
         if type(envelope) == "table"

@@ -274,6 +274,7 @@ end
 local engineHost = MSUF_HostAPI
 MSUF_HostAPI = { version = 1 }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
 Kick.Configure()
 unitCast.kind, unitCast.duration = "cast", Duration(10, 13)
 Paint()
@@ -282,6 +283,7 @@ assert(NS.HostBridge.KickReady() == nil and created == 0 and not engine.HasConsu
     "an old host without the engine got an overlay or a registration")
 MSUF_HostAPI = engineHost
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
 assert(NS.HostBridge.KickReady() == engine, "the HostBridge did not resolve the host's engine")
 
 -- The running module registers; MSUF's nameplate switch is still off.

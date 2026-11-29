@@ -213,6 +213,7 @@ MSUF_ClassPowerContainer = Owner({ GetChildren = function() return class, classT
 MSUF_SwingTimer_main = swingOwner
 
 Load("MSUF_Suite/Core/HostBridge.lua", Suite)
+Load("MSUF_Suite/Core/HostBridgeRuntime.lua", Suite)
 local bridge = Load("MSUF_Suite/Core/HostBridgeBars.lua", Suite)
 local renderText = Load("MSUF_Suite/Core/DevBarAnimationText.lua", Suite)
 local feature = Load("MSUF_Suite/Core/DevBarAnimation.lua", Suite)

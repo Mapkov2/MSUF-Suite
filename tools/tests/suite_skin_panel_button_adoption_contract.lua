@@ -240,6 +240,7 @@ function SuiteRoot.Public(value)
     return readable
 end
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", SuiteRoot)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", SuiteRoot)
 local HostBridge = SuiteRoot.HostBridge
 Check(HostBridge ~= nil and Suite.HostBridge == nil, "the host bridge was not published on the Suite root")
 MSUFSuite = SuiteRoot

@@ -160,6 +160,7 @@ local secretSize = {}
 local NS = { IsCombatLocked = function() return combat end, IsSecret = function(value) return value == secretSize end,
     Safety = { IsForbidden = function(region) return region.forbidden == true end } }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
 for key, callback in pairs(bridge) do NS.HostBridge[key] = callback end
 local P = { NS = NS, Suite = S }
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/PlayerAuraSkins.lua"))("MSUF_Suite_QualityOfLife", P)

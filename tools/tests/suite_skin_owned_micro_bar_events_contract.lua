@@ -154,6 +154,10 @@ local function Session(forever)
         RefreshButtonStates = function() return true end,
         RefreshActive = function() return NS.OwnedMicroBar.Apply(MicroMenu, settings) end,
     }
+    -- The host bridge's getters read MSUF's globals at call time, as in the client.
+    local suiteCore = {}
+    dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, suiteCore)
+    NS.SuiteCore = NS.SuiteCore or function() return suiteCore end
     for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "Adapters/AdapterKit.lua", "Adapters/OwnedMicroBarLayout.lua",
         "Adapters/OwnedMicroBarVisibility.lua", "Adapters/OwnedMicroBarEditMode.lua", "Adapters/OwnedMicroBar.lua" }) do
         assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file))("MSUF_Suite_Skin", NS)

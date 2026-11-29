@@ -76,6 +76,8 @@ S.RegisterOwnedMover = function(id, element, spec) assert(id == "targetDistance"
 local combat = false
 local NS = { Client = {}, IsCombatLocked = function() return combat end,
     Dispatch = function(callback, ...) return callback(...) end }
+    -- The host bridge's getters read MSUF's globals at call time, as in the client.
+    dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, NS)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/TargetDistance.lua"))("test", { NS = NS, Suite = S })
 module.active, module.config = true, { x = 0, y = -160, attachX = 0, attachY = -8 }
 module.context = dofile(root .. "/tools/tests/suite_test_support.lua").ModuleTimers(root, S, NS)("targetDistance",

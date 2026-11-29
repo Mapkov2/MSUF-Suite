@@ -694,7 +694,7 @@ function M:Refresh()
     local border, shape = Private.BagAppearance.DefaultBorder(c), Private.BagAppearance.WindowShape()
     windowChanged = windowChanged or self.defaultBorder ~= border or self.windowShape ~= shape
     self.defaultBorder, self.windowShape = border, shape
-    local fontPath, fontEpoch = S.ResolveFont(c.font) or S.GlobalFontPath(), _G.MSUF_FontApplyEpoch
+    local fontPath, fontEpoch = S.ResolveFont(c.font) or S.GlobalFontPath(), NS.HostBridge.FontApplyEpoch()
     local readable = S.ReadableValues and S.ReadableValues() or false
     if self.fontPath ~= fontPath or self.fontEpoch ~= fontEpoch or self.readableValues ~= readable then
         self.readableValues = readable

@@ -38,7 +38,7 @@ local function ProfileEpoch()
 end
 
 local function EditAPI()
-    local api = _G.MSUF_EditModeAPI
+    local api = NS.SuiteCore().HostBridge.EditModeAPI()
     if type(api) == "table" and type(api.RegisterElement) == "function" then
         return api
     end

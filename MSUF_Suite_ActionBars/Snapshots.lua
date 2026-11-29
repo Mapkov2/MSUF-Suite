@@ -181,7 +181,7 @@ function Transfers.Decode(value)
     if type(value) ~= "string" or #value > MAX_BYTES or value:sub(1, #PREFIX) ~= PREFIX then
         return nil, "invalid"
     end
-    local decode = _G.MSUF_TryDecodeCompactString
+    local decode = NS.HostBridge.CompactCodec()
     if not decode then return nil, "codec" end
     return CleanPacket(decode("MSUF3:" .. value:sub(#PREFIX + 1)))
 end
@@ -197,7 +197,7 @@ function Transfers.Capture()
 end
 
 function Transfers.Export()
-    local encode = _G.MSUF_EncodeCompactTable
+    local _, encode = NS.HostBridge.CompactCodec()
     if not encode then return nil, "codec" end
     local ok, reason = Transfers.Capture()
     local data = Store()

@@ -63,6 +63,7 @@ C_AddOns = {
 }
 Support.Load(root, "MSUF_Suite", Suite, "Core/Suite.lua")
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/ProfileVariants.lua"))("MSUF_Suite", Suite)
 for _, id in ipairs({ "cursorEffects", "mapLandingShortcuts",
     "combatStatsHUD", "combatPetStatus", "combatMovementCue", "burningRushCue",

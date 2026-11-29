@@ -133,6 +133,7 @@ MSUF_EM2 = { ExternalElements = { GetRecord = function(key)
     return nativeRecord
 end } }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("test", ns)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("test", ns)
 assert(loadfile(root .. "/MSUF_Suite_Modules/EditMode.lua"))("test", { NS = ns, Suite = suite })
 
 -- Window handling is the Window.lua file's business; the controller only

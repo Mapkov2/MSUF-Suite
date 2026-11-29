@@ -221,6 +221,7 @@ end
 local function Bridge(hostAPI)
     MSUF_HostAPI = hostAPI
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
+    assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", NS)
     return NS.HostBridge
 end

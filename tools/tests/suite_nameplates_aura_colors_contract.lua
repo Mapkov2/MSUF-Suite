@@ -46,6 +46,7 @@ NS.Client = {
     end,
 }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateAuraColors.lua"))("MSUF_Suite", NS)
 local A = NS.NameplateAuraColors
 MSUF_NS = { MSUF_Auras3 = { TargetDotData = { PRIEST = { { 589 }, { 34914 }, { 335467 }, { secret }, { "bad" } } } } }

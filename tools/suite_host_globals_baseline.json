@@ -1,0 +1,31 @@
+{
+ "about": "Direct MSUF global reads (_G.MSUF_*) outside MSUF_Suite/Core/HostBridge*.lua, frozen on 2026-11-29. Checked by tools/tests/suite_host_globals_contract.py: a count may only shrink (lower it when it does), a file not listed may read none, and a file outside the core needs a reason. New callers ask a named getter of the host bridge (MSUF_Suite/Core/HostBridgeRuntime.lua).",
+ "files": {
+  "MSUF_Suite/Core/Catalog/CooldownManager.lua": 2,
+  "MSUF_Suite/Core/Catalog/CooldownManagerData.lua": 2,
+  "MSUF_Suite/Core/Database.lua": 2,
+  "MSUF_Suite/Core/FontBridge.lua": 3,
+  "MSUF_Suite/Core/NameplateStyle.lua": 4,
+  "MSUF_Suite/Core/Platform.lua": 7,
+  "MSUF_Suite/Core/ProfileClients.lua": 2,
+  "MSUF_Suite/Core/ProfileIO.lua": 5,
+  "MSUF_Suite/Locales/deDE.lua": 1,
+  "MSUF_Suite/Locales/esES.lua": 1,
+  "MSUF_Suite/Locales/esMX.lua": 1,
+  "MSUF_Suite/Locales/frFR.lua": 1,
+  "MSUF_Suite/Locales/itIT.lua": 1,
+  "MSUF_Suite/Locales/koKR.lua": 1,
+  "MSUF_Suite/Locales/ptBR.lua": 1,
+  "MSUF_Suite/Locales/ruRU.lua": 1,
+  "MSUF_Suite/Locales/zhCN.lua": 1,
+  "MSUF_Suite/Locales/zhTW.lua": 1,
+  "MSUF_Suite_Modules/EditMode.lua": 4,
+  "MSUF_Suite_Modules/Runtime.lua": 1,
+  "MSUF_Suite_Modules/Surfaces.lua": 1
+ },
+ "reasons": {
+  "MSUF_Suite_Modules/EditMode.lua": "Shared runtime: about 40 test fixtures load it with a stand-in Suite whose host bridge lacks the getters (Runtime.lua and Surfaces.lua read while loading; EditMode.lua whenever a module registers a mover). Moving these reads to getters needs those fixtures updated with them.",
+  "MSUF_Suite_Modules/Runtime.lua": "Shared runtime: about 40 test fixtures load it with a stand-in Suite whose host bridge lacks the getters (Runtime.lua and Surfaces.lua read while loading; EditMode.lua whenever a module registers a mover). Moving these reads to getters needs those fixtures updated with them.",
+  "MSUF_Suite_Modules/Surfaces.lua": "Shared runtime: about 40 test fixtures load it with a stand-in Suite whose host bridge lacks the getters (Runtime.lua and Surfaces.lua read while loading; EditMode.lua whenever a module registers a mover). Moving these reads to getters needs those fixtures updated with them."
+ }
+}

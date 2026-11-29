@@ -110,6 +110,7 @@ Core\HostBridgeTooltip.lua
 Core\HostBridgeAnchors.lua
 Core\HostBridgeBars.lua
 Core\HostBridgeNameplateExtras.lua
+Core\HostBridgeRuntime.lua
 Core\NameplateHostSettings.lua
 Core\NameplatePortableText.lua
 Core\GlossMaterial.lua

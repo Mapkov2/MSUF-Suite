@@ -40,6 +40,7 @@ local S = { Public = function(v) return not (type(v)=="table" and v.secret) end,
     Config = function() return config end }
 NS.Text = S.Text
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("test", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("test", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeAnchors.lua"))("test", NS)
 assert(loadfile(root .. "/MSUF_Suite_Modules/EditMode.lua"))("test", { NS = NS, Suite = S })
 local R = { ScreenPoint = function(c) return ({"CENTER", "TOP"})[c.point] end }

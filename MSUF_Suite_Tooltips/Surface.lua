@@ -84,7 +84,7 @@ local media = {}
 
 local function ResolveMedia(key, library)
     if key == "" then return end
-    local builtins = _G.MSUF_BUILTIN_BAR_TEXTURES
+    local builtins = Suite.HostBridge.BuiltinBarTextures()
     if (builtins and builtins[key]) or (library and library:Fetch("statusbar", key, true)) then
         return Suite.ResolveTexture(key)
     end

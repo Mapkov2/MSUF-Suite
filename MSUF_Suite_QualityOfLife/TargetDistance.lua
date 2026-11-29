@@ -107,7 +107,7 @@ end
 -- work (Refresh and Edit Mode); a target change copies only while no rect
 -- was available yet (a target frame that was never shown).
 local function TargetOrigin(self)
-    local frame = _G.MSUF_target or TargetFrame
+    local frame = NS.HostBridge.TargetUnitFrame() or TargetFrame
     local x = frame:GetCenter()
     local bottom, scale, own = frame:GetBottom(), frame:GetEffectiveScale(), self.host:GetEffectiveScale()
     if not (Finite(x) and Finite(bottom) and Finite(scale) and Finite(own) and own > 0) then return nil end
@@ -144,7 +144,7 @@ Place = function(self, x, y)
     local c = self.config
     self.host:ClearAllPoints()
     self.placePending = nil
-    Watch(self, c.attachTarget and (_G.MSUF_target or TargetFrame) or nil)
+    Watch(self, c.attachTarget and (NS.HostBridge.TargetUnitFrame() or TargetFrame) or nil)
     if c.attachTarget then
         local originX, originY = TargetOrigin(self)
         if originX then

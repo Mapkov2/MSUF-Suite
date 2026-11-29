@@ -101,6 +101,8 @@ runtime.ReputationProgress = function() return watched end
 runtime.HonorProgress = function() if honor then return honor.current, honor.maximum, honor.level end end
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", suite)
 MSUFSuite = suite
+-- The host bridge's getters read MSUF's globals at call time, as in the client.
+dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, suite)
 local private = {}
 assert(loadfile(root .. "/MSUF_Suite/Core/ExperienceBarLayout.lua"))("MSUF_Suite", suite)
 for _, file in ipairs({ "Bootstrap", "NativeExperienceBar", "ExperienceTrack", "ExperienceBarText", "ExperienceOptimizer", "ExperienceBar" }) do

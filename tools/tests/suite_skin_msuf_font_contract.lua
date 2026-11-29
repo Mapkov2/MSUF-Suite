@@ -46,6 +46,7 @@ local NS = {
 }
 local core = { Public = NS.Safety.Public }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", core)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", core)
 NS.SuiteCore = function() return core end
 local typography = assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Typography.lua"))("MSUF_Suite_Skin", NS)
 

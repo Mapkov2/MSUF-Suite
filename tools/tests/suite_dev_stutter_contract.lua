@@ -31,6 +31,7 @@ assert(loadfile(root .. "/MSUF_Suite/Core/DevBarAnimationText.lua"))("MSUF_Suite
 assert(loadfile(root .. "/MSUF_Suite/Core/DevBarAnimation.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/DevMode.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/API.lua"))("MSUF_Suite", Suite)
 local Dev, Run = Suite.DevMode, assert(SlashCmdList.MSUFSUITEDEVMODE)
 

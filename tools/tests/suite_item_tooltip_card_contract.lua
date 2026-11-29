@@ -459,6 +459,7 @@ assert(not timer, "a released tooltip still schedules card work")
 -- An already released Core may publish its first panel only on hover.
 local bridgeSuite = { Public = NS.Safety.Public, Dispatch = function(fn, ...) return fn(...) end }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", bridgeSuite)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", bridgeSuite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeTooltip.lua"))("MSUF_Suite", bridgeSuite)
 local discovered, hooked = 0, 0
 MSUF_NS = { Tooltips = { ShowUnit = function()

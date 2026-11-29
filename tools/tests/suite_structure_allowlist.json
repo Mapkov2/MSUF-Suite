@@ -2489,12 +2489,6 @@
    "symbol": "owner (= ItemSocketingFrame)"
   },
   {
-   "file": "MSUF_Suite_QualityOfLife/TargetDistance.lua",
-   "kind": "addon",
-   "reason": "The MSUF target frame may be disabled or not yet constructed; the optional anchor falls back to the native TargetFrame.",
-   "symbol": "MSUF_target"
-  },
-  {
    "file": "MSUF_Suite_QualityOfLife/TooltipDetails.lua",
    "kind": "client",
    "reason": "Retail 12.1.0 has no UnitCriteriaProgress tooltip line type (Retail 12.1.5 and Forever do). A missing type is nil and matches no row, so on 12.1.0 the check finds no native criteria line and the forces line is added; suite_tooltip_plus_contract covers both.",
@@ -2931,12 +2925,6 @@
    "kind": "addon",
    "reason": "foreign object (a Blizzard or other addon's frame, pool or color); per the Suite's safety rule a method is checked with type(obj.Method) before it is called on a foreign object",
    "symbol": "region.SetVertexColor"
-  },
-  {
-   "file": "MSUF_Suite_Skin/Core/DatabaseProfiles.lua",
-   "kind": "addon",
-   "reason": "MSUF export: the Retail (Main) and Classic MSUF builds do not provide the same functions",
-   "symbol": "decode (= MSUF_TryDecodeCompactString)"
   },
   {
    "file": "MSUF_Suite_Skin/Core/DatabaseProfiles.lua",
@@ -3471,18 +3459,6 @@
    "kind": "lod",
    "reason": "MSUF_Suite_Modules/Runtime.lua supplies baseline capture and restoration after its load-on-demand package loads. Profile export and import also operate from the base addon alone.",
    "symbol": "runtime.RestoreSaved"
-  },
-  {
-   "file": "MSUF_Suite_ActionBars/Snapshots.lua",
-   "kind": "addon",
-   "reason": "Action bar import and export use the host compact codec when available. Older host versions can lack the codec; report the existing codec error in that case.",
-   "symbol": "decode (= MSUF_TryDecodeCompactString)"
-  },
-  {
-   "file": "MSUF_Suite_ActionBars/Snapshots.lua",
-   "kind": "addon",
-   "reason": "Action bar import and export use the host compact codec when available. Older host versions can lack the codec; report the existing codec error in that case.",
-   "symbol": "encode (= MSUF_EncodeCompactTable)"
   },
   {
    "file": "MSUF_Suite_ActionBars/VirtualActions.lua",

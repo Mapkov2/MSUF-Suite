@@ -26,6 +26,7 @@ end
 Case("host-suppression-boundary", function()
     local ns, suite = {}, {}
     Load("MSUF_Suite/Core/HostBridge.lua", ns)
+    Load("MSUF_Suite/Core/HostBridgeRuntime.lua", ns)
     local record = { isEnabled = function() return true end }
     MSUF_EM2 = { ExternalElements = { GetRecord = function(key) assert(key == "Blizzard.Minimap"); return record end } }
     local bridge, calls = ns.HostBridge, 0

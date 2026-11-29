@@ -516,6 +516,15 @@ function Support.LoadLocaleAddon(root, addon, environment)
     return true
 end
 
+-- Adds the host bridge's named getters (MSUF_Suite/Core/HostBridgeRuntime.lua)
+-- to a stand-in Suite's bridge, creating the bridge when it has none. They
+-- read MSUF's globals at call time, as in the client. Returns the bridge.
+function Support.HostBridgeGetters(root, suite)
+    suite.HostBridge = suite.HostBridge or {}
+    assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", suite)
+    return suite.HostBridge
+end
+
 -- Native LoadAddOn fixture for the load-on-demand setup presets: the addon's
 -- files run with their own private table, as in the client, after the Suite
 -- core published itself as _G.MSUFSuite (Core/Presets.lua takes the strings).

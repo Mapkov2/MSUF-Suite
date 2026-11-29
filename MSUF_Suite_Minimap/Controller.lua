@@ -76,7 +76,7 @@ local function Dirty(self)
         end
         dirty[category.name], force[category.name] = changed, nil
     end
-    local fontPath, fontEpoch = S.GlobalFontPath(), _G.MSUF_FontApplyEpoch
+    local fontPath, fontEpoch = S.GlobalFontPath(), NS.HostBridge.FontApplyEpoch()
     if applied.__fontPath ~= fontPath or applied.__fontEpoch ~= fontEpoch then
         dirty.texts = true
     end
@@ -84,7 +84,7 @@ local function Dirty(self)
 end
 local function Commit(self)
     for key, value in pairs(self.config) do self.applied[key] = value end
-    self.applied.__fontPath, self.applied.__fontEpoch = S.GlobalFontPath(), _G.MSUF_FontApplyEpoch
+    self.applied.__fontPath, self.applied.__fontEpoch = S.GlobalFontPath(), NS.HostBridge.FontApplyEpoch()
 end
 
 local function AddonLoaded(_, _, name)

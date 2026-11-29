@@ -796,6 +796,7 @@ for _,file in ipairs(coreFiles) do
         end
         if file=="Core/Suite.lua" then
             assert(loadfile(root.."/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite",Suite)
+            assert(loadfile(root.."/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite",Suite)
             break
         end
     end

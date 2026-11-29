@@ -1503,6 +1503,8 @@ function H.New(root, options)
         MenuButton=function() end, MenuCloseButton=function() end, MenuCheckbox=function() end, MenuInput=function() return false end, EnsureMenuTheme=function() return false end,
         WatchMenuAppearance=function() end,
     }
+    -- The host bridge's getters read MSUF's globals at call time, as in the client.
+    dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, NS)
     ---------------------------------------------------------------- the Bags addon
     W.P = {}
     for _, file in ipairs(Support.TocFiles(root, "MSUF_Suite_Bags", "Mainline")) do

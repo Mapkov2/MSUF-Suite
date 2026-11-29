@@ -187,6 +187,8 @@ local function Load(kind, forever)
     assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", suite)
     assert(loadfile(root .. "/MSUF_Suite/Core/ExperienceBarLayout.lua"))("MSUF_Suite", suite)
     MSUFSuite = suite
+    -- The host bridge's getters read MSUF's globals at call time, as in the client.
+    dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, suite)
     local private = {}
     for _, file in ipairs({ "Bootstrap", "NativeExperienceBar", "ExperienceTrack", "ExperienceBarText", "ExperienceOptimizer",
         "ExperienceBar", "ExperienceBarSlot" }) do

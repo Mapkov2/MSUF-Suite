@@ -104,6 +104,7 @@ skin.Database.SanitizeProfile = function(profile) return type(profile) == "table
 MapkoSkin = skin
 assert(loadfile(root .. "/MSUF_Suite_Skin/Core/DatabaseProfiles.lua"))("MSUF_Suite_Skin", skin)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/Profiles.lua"))("MSUF_Suite", suite)
 -- The Suite API (MSUFSuite.API) the host's link prefers.
 suite.Suite = { instances = {} }

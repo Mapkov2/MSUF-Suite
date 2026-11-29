@@ -57,6 +57,9 @@ local runtime = {
     HideQuestion = function() end,
 }
 suite.Suite = runtime
+-- The host bridge's getters read MSUF's codec globals at call time, as in the client.
+suite.HostBridge = {}
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", suite)
 local bar = { M = { active = true } }
 local native = {}
 bar.SnapshotNative = native

@@ -233,6 +233,10 @@ NS.MicroMenuSkin = {
     end,
 }
 NS.MicroMenuSkin.RefreshNativeReset = NS.MicroMenuSkin.RefreshActive
+-- The host bridge's getters read MSUF's globals at call time, as in the client.
+local suiteCore = {}
+dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, suiteCore)
+NS.SuiteCore = NS.SuiteCore or function() return suiteCore end
 for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "Adapters/AdapterKit.lua", "Adapters/OwnedMicroBarLayout.lua",
     "Adapters/OwnedMicroBarVisibility.lua", "Adapters/OwnedMicroBarEditMode.lua", "Adapters/OwnedMicroBar.lua" }) do
     local path = file == "Adapters/OwnedMicroBarLayout.lua" and arg[2] or root .. "/MSUF_Suite_Skin/" .. file

@@ -114,6 +114,7 @@ do
         m:Refresh()
     end }
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
+    assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
     NS.HostBridge.IconSkins()
     m.config.iconSkin, m.config.iconShape = "CUSTOM", 1
     m:Enable()

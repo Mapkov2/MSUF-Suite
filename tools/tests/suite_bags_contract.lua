@@ -345,6 +345,8 @@ state.Finite = S.Finite
 state.IsSecret = function() return false end
 state.Safety = {IsForbidden=function() return false end}
 state.PublicText = function(value) return S.Public(value) and type(value) == "string" and value ~= "" and value or nil end
+-- The host bridge's getters (font epoch) read MSUF's globals at call time.
+dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, state)
 assert(loadfile(root .. "/MSUF_Suite/Core/SessionGold.lua"))("MSUF_Suite", state)
 local bagsPrivate = { NS = state, Suite = S, BagWidgets = {Refresh=function() end}, BagResize = {active=false}, BagWindowMotion = {active=false},
     ChildFrame = dofile(root .. "/tools/tests/suite_test_support.lua").BagsChildFrame(root, S) }

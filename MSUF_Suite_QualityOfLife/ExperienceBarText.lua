@@ -110,7 +110,7 @@ local function Configure(view, state, path, epoch)
 end
 
 function Text.Layout(view)
-    local path, epoch = S.GlobalFontPath(), _G.MSUF_FontApplyEpoch
+    local path, epoch = S.GlobalFontPath(), NS.HostBridge.FontApplyEpoch()
     for _, spec in ipairs(Shared.Texts) do Configure(view, view.xpTexts[spec.id], path, epoch) end
     if view.detailFont ~= path or view.detailFontEpoch ~= epoch then
         S.SetFont(view.details, path, 11, "")

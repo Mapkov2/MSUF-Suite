@@ -92,6 +92,7 @@ local NS = {
     IsCombatLocked = function() return locked end, Dispatch = S.Dispatch,
 }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().QoLStyleFixture(root, S)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/InnervateCue.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })

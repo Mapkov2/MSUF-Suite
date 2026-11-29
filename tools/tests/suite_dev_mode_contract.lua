@@ -40,6 +40,7 @@ assert(loadfile(root .. "/MSUF_Suite/Core/DevMode.lua"))("MSUF_Suite", Suite)
 local Dev, Run = Suite.DevMode, assert(SlashCmdList.MSUFSUITEDEVMODE)
 local report, reportShown, reportStopped
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", Suite)
 
 local spec, switches, actions, dropdown
 local P = {

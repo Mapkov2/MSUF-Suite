@@ -8,6 +8,7 @@ local Suite = { Public = function(value) return not rawequal(value, secret) end 
 CreateFrame = function() error("host service lookup created a frame") end
 C_AddOns = { LoadAddOn = function() error("host service lookup loaded Options") end }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", Suite)
 local bridge = Suite.HostBridge
 Check(type(bridge.HostFontPath) == "function" and type(bridge.WithMenuHistory) == "function",

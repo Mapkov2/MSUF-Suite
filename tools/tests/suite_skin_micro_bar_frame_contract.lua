@@ -64,6 +64,10 @@ return { NS = NS, menu = menu, settings = settings, Load = Load, Owned = Owned, 
 local textures = setmetatable({}, { __mode = "k" })
 local H = assert(loadstring(fixture, "@micro_bar_frame_fixture"))()
 local NS, menu, settings, Owned, Skin = H.NS, H.menu, H.settings, H.Owned, H.Skin
+-- The host bridge's getters read MSUF's globals at call time, as in the client.
+local suiteCore = {}
+dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, suiteCore)
+NS.SuiteCore = NS.SuiteCore or function() return suiteCore end
 local createFrame = CreateFrame
 CreateFrame = function(...)
     local frame = createFrame(...)

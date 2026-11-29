@@ -8,6 +8,7 @@ local combat = false
 local Suite = { IsSecret = function(value) return type(value) == "table" and value.secret == true end,
     InCombat = function() return combat end, IsCombatLocked = function() return combat end }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeBars.lua"))("MSUF_Suite", Suite)
 assert(loadfile(arg[2] or root .. "/MSUF_Suite/Core/NameplateHostSettings.lua"))("MSUF_Suite", Suite)
 local bridge = Suite.HostBridge

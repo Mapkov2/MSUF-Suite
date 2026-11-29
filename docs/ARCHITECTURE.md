@@ -34,9 +34,16 @@ selected locale is supplied by one locale companion addon.
   value of the Suite snapshot.
 - `Core/HostBridge.lua` and `HostBridgeMenu.lua` provide the shared boundary for
   host settings and Menu2 services, including late Options loading. New callers
-  belong here. Existing compatibility reads in platform, font and nameplate
-  helpers still need case-by-case migration; moving them must preserve their
-  optional-provider behavior and fallback.
+  belong here. Feature addons read MSUF globals only through the bridge's
+  named getters (`Core/HostBridgeRuntime.lua`: font epoch, profile codec,
+  edit mode API, target frame, bar textures), which read the same globals at
+  call time. Existing compatibility reads in platform, font and nameplate
+  helpers, and the shared runtime's edit mode, runtime and surface reads
+  (many test fixtures load it with a stand-in Suite that has no bridge), still
+  need case-by-case migration; moving them must preserve their
+  optional-provider behavior and fallback. `suite_host_globals_contract.py`
+  freezes those reads (`tools/suite_host_globals_baseline.json`) and keeps new
+  ones out.
 - `MSUF_Suite_Options/Menu` owns shared navigation, metadata and controls;
   `Pages` owns feature-specific layout. Search and resets use the same settings
   definitions and keep saved source and choice identities stable.

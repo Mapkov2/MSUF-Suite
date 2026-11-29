@@ -308,7 +308,7 @@ local function Collect(config)
         Merge(work, FULL)
         for index = 1, AB.BAR_COUNT do Merge(barWork[index], FULL_BAR) end
     end
-    local fontPath, fontEpoch = S.ResolveFont(config.font) or S.GlobalFontPath(), _G.MSUF_FontApplyEpoch
+    local fontPath, fontEpoch = S.ResolveFont(config.font) or S.GlobalFontPath(), NS.HostBridge.FontApplyEpoch()
     if applied.__fontPath ~= fontPath or applied.__fontEpoch ~= fontEpoch then
         applied.__fontPath, applied.__fontEpoch = fontPath, fontEpoch
         work.style = true

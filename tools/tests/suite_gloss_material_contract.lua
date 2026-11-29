@@ -38,6 +38,7 @@ local NS = { Suite = { Apply = function() end } }
 local function Load(provider)
     MSUF_HostAPI = provider and { version = 1, GetIconSkins = function() return provider end } or nil
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
+    assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
     assert(loadfile(arg[4] or root .. "/MSUF_Suite/Core/GlossMaterial.lua"))("MSUF_Suite", NS)
     if mutant == "drop-bar" then NS.GlossMaterial.Bar = function() return false end end
     if mutant == "drop-icon" then NS.GlossMaterial.Icon = function() return false end end
