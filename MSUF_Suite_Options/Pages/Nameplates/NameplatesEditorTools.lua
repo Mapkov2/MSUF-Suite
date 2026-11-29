@@ -166,12 +166,16 @@ local function BuildSampleArea(ui)
     PixelLayoutRegion(samples)
 end
 
+-- The interactive preview shows the target arrows, focus diamond and shield
+-- until their switch is turned off (ui.showAll): the switch reads them as on.
 local function Target(ui)
+    if ui.showAll and ui.targetSample ~= false then return true end
     return ui.highlightSample == "target" or (not ui.highlightSample or ui.highlightSample == "aggro")
         and (ui.targetSample == true or ui.targetSample == nil and ui.sampleKind == "enemy")
 end
 
 local function Focus(ui)
+    if ui.showAll and ui.focusSample ~= false then return true end
     return ui.highlightSample == "focus" or (not ui.highlightSample or ui.highlightSample == "aggro") and ui.focusSample == true
 end
 
@@ -185,7 +189,8 @@ local function Casting(ui)
     return ui.castSample ~= nil or ui.castingSample ~= false
 end
 local function Uninterruptible(ui)
-    return Casting(ui) and (ui.castSample == "CastShield" or ui.uninterruptible == true)
+    return Casting(ui) and (ui.castSample == "CastShield" or ui.uninterruptible == true
+        or ui.showAll and ui.uninterruptible ~= false)
 end
 
 local function EnemySample(ui) return ui.sampleKind == "enemy" and ui.scope ~= "neutral" end
