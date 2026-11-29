@@ -6,7 +6,7 @@ local Layers = P.NameplatesEditorLayers
 local AURA_KIND = Layers.AURA_KIND
 local AURA_ELEMENT = Layers.AuraElement
 local Register, OpenSetting = Layers.Register, Layers.OpenSetting
-local Kit = P.Suite.PreviewKit
+local Kit, PixelLayoutRegion = P.Suite.PreviewKit, P.Suite.PixelLayoutRegion or function(region) return region end
 local Snap = P.PreviewSnap
 local Tools = P.NameplatesEditorTools
 local Elements = P.NameplatesElements
@@ -36,6 +36,8 @@ P.ShowNameplatesAuraSample = NoPreview
 P.PreviewNameplateStatus, P.PreviewNameplateOpacity, P.PreviewNameplateHighlight = NoPreview, NoPreview, NoPreview
 P.SelectNameplateStatusPreview = NoPreview
 
+-- The expanded editor opens at 200%: the plate is big enough to edit.
+local START_ZOOM = 2
 local function Clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 local function Round(v) return math.floor(v + 0.5) end
 
@@ -236,7 +238,7 @@ function Editor:Bind(handle, id, label, keyX, keyY, section)
     handle.previewUI, handle._key, handle._label = self, id, label
     handle._color, handle.keyX, handle.keyY, handle.section = { 0.3, 0.74, 1 }, keyX, keyY, section
     BindSetting(handle, id)
-    local border = P.Suite.NameplateStyle.CreateBorder(handle)
+    local border = Tools.PixelBorder(handle)
     handle.outline = function(size, color) P.Suite.NameplateStyle.PaintBorder(border, handle, size, color) end
     self.kit:Add(id, handle, function() return Read(handle) end, function(x, y, dragged) return Write(self, handle, x, y, dragged) end,
         { can = CanEdit, follow = FollowHandle })
@@ -668,14 +670,17 @@ function Editor.Create(ctx, builder, sections)
     local section, toolbar, record = W.FixedPreviewSection(ctx, builder, { title = Tr("Nameplate preview"), height = 162, gap = 8 })
     if not section then return end
     local ui = setmetatable({ ctx = ctx, sections = sections, renderers = {}, layers = {},
-        sampleKind = "enemy", zoom = 1, panX = 0, panY = 0, compact = true, layerContext = "anchor",
+        sampleKind = "enemy", zoom = START_ZOOM, panX = 0, panY = 0, compact = true, layerContext = "anchor",
         softTargetSample = true, aggroSample = true,
         help = Tr("Select an element for X/Y and available size · Drag or arrow keys: move · Tab: select · Ctrl+wheel: zoom", true),
     }, { __index = Editor })
     ui.previewRole, ui.previewRoleSource = nil, P.Get(ID, "enemyPreviewRole")
+    -- The interactive preview shows every element that is on the plate, so each
+    -- can be moved; a sample switch turned off hides its part (Compare all menu).
+    ui.showAll = true
     ui.title = section.title
     BindPreviewActions(ui)
-    local body = CreateFrame("Frame", nil, section)
+    local body = PixelLayoutRegion(CreateFrame("Frame", nil, section))
     body:SetPoint("TOPLEFT", section, "TOPLEFT", 14, -38)
     body:SetPoint("TOPRIGHT", section, "TOPRIGHT", -14, -38)
     body:SetHeight(116)
@@ -689,7 +694,8 @@ function Editor.Create(ctx, builder, sections)
     canvas:EnableMouse(true)
     ui.canvas = canvas
     if H.ApplyPreviewChrome then H.ApplyPreviewChrome(canvas, "canvas", T) end
-    local stage = CreateFrame("Frame", nil, canvas)
+    PixelLayoutRegion(canvas) -- after the chrome: its backdrop pieces round too.
+    local stage = PixelLayoutRegion(CreateFrame("Frame", nil, canvas))
     stage:SetSize(1, 1)
     stage:SetPoint("CENTER", canvas, "CENTER")
     ui.stage = stage

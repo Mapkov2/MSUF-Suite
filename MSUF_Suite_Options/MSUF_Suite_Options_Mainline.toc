@@ -119,6 +119,7 @@ Pages\Nameplates\NameplatesEditorLayers.lua
 Pages\Nameplates\NameplatesElements.lua
 Pages\Nameplates\NameplatesElementPanel.lua
 Pages\Nameplates\NameplatesLayoutTemplates.lua
+Pages\Nameplates\NameplatesBasics.lua
 Pages\Nameplates\NameplatesInspector.lua
 Pages\Nameplates\NameplatesPreviewLayout.lua
 Pages\Nameplates\NameplatesEditorGhosts.lua

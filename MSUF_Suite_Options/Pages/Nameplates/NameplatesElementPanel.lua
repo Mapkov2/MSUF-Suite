@@ -11,8 +11,8 @@ local Elements, Layers = P.NameplatesElements, P.NameplatesEditorLayers
 local Panel = {}
 P.NameplatesElementPanel = Panel
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local ROW, HEADER, TITLE, PAD, SQUARE = 22, 20, 28, 6, 12
-local POSITION_LABEL = { power = "Power Text", auras = "Position", icons = "Position" }
+local ROW, HEADER, TITLE, PAD, SQUARE, SEARCH = 22, 20, 28, 6, 12, 20
+local POSITION_LABEL = { power = "Power Text" }
 local ROW_HELP = "Click: show and select. Right-click: settings."
 local EYE_HELP = "Click: show or hide preview; right-click: settings"
 local PLATE_HELP = "- takes the element off your nameplates, + puts it back. Its settings are kept."
@@ -135,15 +135,18 @@ local function Header(content, title)
 end
 
 -- The status word on the right of a row.
+-- A row is on the plate only while the element shows there (Elements.On);
+-- its -/+ switch shows while that switch is what turns it on or off.
 local function RowState(ui, row)
     local def, key = row.def, row.def.key
     local presenceKey, on = Elements.Presence(ui, def)
+    local active = Elements.On(ui, def)
     local status = ""
     if presenceKey == nil and def.presence then status = Tr("Blizzard") end
     if not ui:LayerOn(key) then status = Tr("Hidden")
-    elseif not ui:LayerActive(key) and on ~= false then status = Tr("Not in sample") end
+    elseif active and not ui:LayerActive(key) then status = Tr("Not in sample") end
     P.SetTranslatedText(row.status, status)
-    row.action:SetShown(presenceKey ~= nil and not def.locked)
+    row.action:SetShown(presenceKey ~= nil and not def.locked and (active or not on))
     if presenceKey then
         P.SetButtonText(row.action, on and "-" or "+")
         row.action:SetEnabled(Elements.Locked(ui, def) == nil)
@@ -151,10 +154,10 @@ local function RowState(ui, row)
     local accent = Accent()
     local selected = Elements.Current(ui) == def
     row.selected:SetColorTexture(accent[1], accent[2], accent[3], selected and 0.14 or 0)
-    local color = selected and accent or (on == false and T.colors.muted or T.colors.text)
+    local color = selected and accent or (not active and T.colors.muted or T.colors.text)
     row.text:SetTextColor(color[1], color[2], color[3], 1)
     row.eye:Refresh()
-    return presenceKey ~= nil and on == false
+    return not active and not def.locked
 end
 
 local function Place(region, content, y, width)
@@ -165,6 +168,15 @@ local function Place(region, content, y, width)
     return y + region:GetHeight()
 end
 
+-- The search above the list matches an element's name or its group's.
+local function Matches(query, row, group)
+    if not query then return true end
+    for _, text in ipairs({ Tr(row.label), row.label, Tr(group.title) }) do
+        if text:lower():find(query, 1, true) then return true end
+    end
+    return false
+end
+
 -- Lays the rows out for the sample shown: on-plate rows in their groups,
 -- the rest under "Not on the plate".
 local function LayoutRows(ui)
@@ -173,18 +185,20 @@ local function LayoutRows(ui)
     if not width or width < 1 then return end
     local selected = Elements.Current(ui)
     local y, off, onCount = 0, {}, 0
+    panel.firstMatch = nil
     for _, group in ipairs(Elements.GROUPS) do
         local header, shown, total = panel.headers[group.id], 0, 0
         local positions = panel.positions[group.id]
         local start = y
         y = y + HEADER
         for _, row in ipairs(panel.groupRows[group.id]) do
-            if Elements.Applies(ui, row.def) then
+            if Elements.Applies(ui, row.def) and Matches(panel.query, row, group) then
                 total = total + 1
                 if RowState(ui, row) then
                     off[#off + 1] = row
                 else
                     shown, y = shown + 1, Place(row, panel.content, y, width)
+                    panel.firstMatch = panel.firstMatch or row
                 end
             else
                 row:Hide()
@@ -209,8 +223,11 @@ local function LayoutRows(ui)
         y = Place(panel.offHeader, panel.content, y + 6, width)
         panel.offHeader.count:SetText(#off)
         for _, row in ipairs(off) do y = Place(row, panel.content, y, width) end
+        panel.firstMatch = panel.firstMatch or off[1]
     end
-    P.SetTranslatedText(panel.summary, Tr("%d on the plate"):format(onCount))
+    panel.noMatch:SetShown(panel.query ~= nil and panel.firstMatch == nil)
+    if panel.query and not panel.firstMatch then y = HEADER + 4 end
+    if not panel.query then P.SetTranslatedText(panel.summary, Tr("%d on the plate"):format(onCount)) end
     panel.contentHeight = y
     Panel.Scroll(ui, panel.offset or 0)
 end
@@ -226,6 +243,50 @@ function Panel.Scroll(ui, offset)
     panel.content:SetHeight(math.max(1, panel.contentHeight or 1))
 end
 
+-- A small filter above the list: Enter selects the first match, Escape or
+-- the x clears it.
+local function BuildSearch(ui, panel)
+    local box = PixelLayoutRegion(CreateFrame("EditBox", nil, panel, "InputBoxTemplate"))
+    box:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + 2, -TITLE)
+    box:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD - 2, -TITLE)
+    box:SetHeight(SEARCH)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(40)
+    if T.SkinEditBox then T.SkinEditBox(box) end
+    box:SetTextInsets(6, 22, 0, 0)
+    local hint = T.Font(box, "GameFontDisableSmall", "", T.colors.muted)
+    P.SetTranslatedText(hint, Tr("Search elements"))
+    hint:SetPoint("LEFT", box, "LEFT", 6, 0)
+    local clear = T.Button(box, "x", 18, 16)
+    clear:SetPoint("RIGHT", box, "RIGHT", -2, 0)
+    HM.SkipHistoryCheckpoint(clear)
+    local function Filter()
+        local text = box:GetText() or ""
+        local query = text:match("^%s*(.-)%s*$"):lower()
+        panel.query = query ~= "" and query or nil
+        hint:SetShown(text == "" and not box.focused)
+        clear:SetShown(text ~= "")
+        panel.offset = 0
+        LayoutRows(ui)
+    end
+    local function Clear()
+        box:SetText("")
+        box:ClearFocus()
+    end
+    box:SetScript("OnTextChanged", Filter)
+    box:SetScript("OnEditFocusGained", function() box.focused = true hint:Hide() end)
+    box:SetScript("OnEditFocusLost", function() box.focused = nil Filter() end)
+    box:SetScript("OnEscapePressed", Clear)
+    box:SetScript("OnEnterPressed", function()
+        box:ClearFocus()
+        local row = panel.firstMatch
+        if row and not P.Combat() then Elements.Inspect(ui, row.def, true) end
+    end)
+    clear:SetScript("OnClick", Clear)
+    clear:Hide()
+    panel.search, panel.searchHint, panel.searchClear = box, hint, clear
+end
+
 function Panel.Build(ui)
     local panel = CreateFrame("Frame", nil, ui.body, "BackdropTemplate")
     ui.elementPanel = panel
@@ -235,8 +296,9 @@ function Panel.Build(ui)
     panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + 2, -8)
     panel.summary = T.Font(panel, "GameFontDisableSmall", "", T.colors.muted)
     panel.summary:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD - 2, -10)
+    BuildSearch(ui, panel)
     panel.clip = CreateFrame("Frame", nil, panel)
-    panel.clip:SetPoint("TOPLEFT", panel, "TOPLEFT", 1, -TITLE)
+    panel.clip:SetPoint("TOPLEFT", panel, "TOPLEFT", 1, -(TITLE + SEARCH + 6))
     panel.clip:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -1, 4)
     panel.clip:SetClipsChildren(true)
     panel.clip:EnableMouseWheel(true)
@@ -265,6 +327,10 @@ function Panel.Build(ui)
         ui.layerButtons[#ui.layerButtons + 1] = row.eye
     end
     panel.offHeader = Header(panel.content, "Not on the plate")
+    panel.noMatch = T.Font(panel.content, "GameFontDisableSmall", "", T.colors.muted)
+    P.SetTranslatedText(panel.noMatch, Tr("No matching elements."))
+    panel.noMatch:SetPoint("TOPLEFT", panel.content, "TOPLEFT", PAD, -6)
+    panel.noMatch:Hide()
     -- Icons and markers keep the old "Status icons" switch on their header.
     local status = Eye(panel.headers.icons, ui, "status", Layers.Def("status").color)
     status:SetPoint("RIGHT", panel.headers.icons.count, "LEFT", -4, 0)

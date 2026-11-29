@@ -117,6 +117,24 @@ function Status.Configure(spec, side, identity, target, tab, signals, threshold)
     return spec
 end
 
+-- The status item that shows element on one plate kind (its Status icons
+-- section), or nil. The sections exist once the page is built.
+local itemsByScope = {}
+function Status.Item(scope, element)
+    local items = itemsByScope[scope]
+    if not items then
+        for _, spec in ipairs(P.NameplateSections or {}) do
+            if spec.plateScope == scope and spec.statusItems then
+                items = {}
+                for _, item in ipairs(spec.statusItems) do items[item.element] = item end
+                itemsByScope[scope] = items
+                break
+            end
+        end
+    end
+    return items and items[element]
+end
+
 function Status.PreviewItems(menu, scope, select)
     for _, spec in ipairs(P.NameplateSections) do
         if spec.plateScope == scope and spec.statusItems then

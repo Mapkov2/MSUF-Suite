@@ -130,6 +130,17 @@ function P.RuleRow(page, id, rule, ...)
         row.default = math.max(1, row.default)
     end
     if rule.key == "barsOverride" then row.set = function(value) return SetOverride(value) end end
+    -- Inspector bar settings (rule.autoOverride) turn "Use custom settings for this
+    -- scope" on from the shared values, as that switch does; Bars keeps the switch.
+    if rule.autoOverride and inherited[rule.key] and not rule.color and not side then
+        local set = row.set
+        row.set = function(value)
+            if P.Get(ID, "barsOverride") or not Shared() then return set(value) end
+            if type(rule.default) == "number" then value = tonumber(value) or rule.default
+            elseif type(rule.default) == "string" then value = value or "" end
+            return SetOverride(true, { [rule.key] = value })
+        end
+    end
     if inherited[rule.key] and not rule.color then
         row.get = function()
             local value = Value(rule.key)
@@ -152,7 +163,7 @@ do
         if key == "barsOverride" and not shared and not P.Get(ID, "barsOverride") then
             return false, "Unavailable on this client."
         end
-        if inherited[key] and shared and shared[key] ~= nil
+        if inherited[key] and shared and shared[key] ~= nil and not rule.autoOverride
             and key ~= "enemyOutlineMode" and key ~= "friendlyOutlineMode"
             and (key ~= "highlightAggroColor" or not P.Get(ID, "highlightAggroOverride")) then
             return false, P.Tr("Turn on \"%s\" to change this."):format(P.Tr("Use custom settings for this scope"))

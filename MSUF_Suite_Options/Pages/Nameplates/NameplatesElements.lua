@@ -15,6 +15,7 @@ Elements.GROUPS = {
     { id = "power", title = "Resource Bar" },
     { id = "auras", title = "Auras" },
     { id = "icons", title = "Icons and markers", layer = "status" },
+    { id = "status", title = "Status icons", layer = "status" },
     { id = "frame", title = "Frame and highlights" },
 }
 Elements.GROUP_TITLE = {}
@@ -92,6 +93,55 @@ Elements.LIST = {
     { key = "threatHighlight", group = "frame", side = "enemy", status = "Aggro", presence = Threat("threatHighlight") },
     { key = "targetScale", group = "frame" },
 }
+
+-- The rest of each plate kind's Status icons section (status texts and icons,
+-- the extra text lines) and the custom aura groups: rows like the ones above,
+-- inside their parent preview layer. Their switch is the kind's own setting.
+local Style, Auras, X = P.Suite.NameplateStyle, P.Suite.NameplateAuraDisplay, P.Suite.NameplateExtensions
+local function StatusItem(ui, element) return P.NameplatesStatus.Item(ui.scope or ui.sampleKind, element) end
+local function AddStatus(element, label, nameOnly)
+    Layers.AddChild(element, "status", label, nameOnly)
+    Elements.LIST[#Elements.LIST + 1] = { key = element, group = "status", status = element, label = label, statusItem = true,
+        presence = {
+            key = function(ui) local item = StatusItem(ui, element) return item and (item.toggle or item.mode) end,
+            off = function(ui) local item = StatusItem(ui, element) return item and not item.toggle and 1 or false end,
+        } }
+end
+for _, item in ipairs(Style.Status or {}) do AddStatus(item.key, item.label) end
+AddStatus("identity", "Player identity icons")
+local texts = X.TextIndicators or {}
+Elements.NPC_TITLE = X.NPCTitleSource and texts[X.NPCTitleSource].element
+for source = X.FirstTextSource or 1, X.LastTextSource or 0 do
+    local text = texts[source]
+    AddStatus(text.element, text.label, text.element == Elements.NPC_TITLE)
+end
+for _, container in ipairs(Auras and Auras.Containers or {}) do
+    Layers.AddChild(container.element, "auras", container.label)
+    Elements.LIST[#Elements.LIST + 1] = { key = container.element, group = "auras", handle = container.element,
+        context = "auras", label = container.label, auraContainer = container, enableKey = "auraDisplayEnabled",
+        presence = { off = false,
+            key = function(ui) return Auras.Prefix(Auras.Scope(ui.sampleKind), container) .. "Visible" end } }
+end
+-- The aura text placement the custom groups share, shown on the first one.
+local SHARED_TEXT = {}
+for _, text in ipairs({ { "auraCountdown", "Time", "Aura countdown position" }, { "auraStacks", "Stack", "Aura stack position" } }) do
+    local key, part, label = unpack(text)
+    Layers.AddChild(key, "auras", label)
+    SHARED_TEXT["CustomOne" .. part] = key
+    Elements.LIST[#Elements.LIST + 1] = { key = key, group = "auras", context = "auras", textHandle = "CustomOne" .. part,
+        sharedText = part, label = label, presence = Bool("aura" .. part .. "Text"), enableKey = "auraDisplayEnabled" }
+end
+-- The shared text shows on the custom aura groups only: with none of them on,
+-- it is not on the plate, and the first group's switch puts one there.
+local function NoAuraGroup(ui)
+    local first
+    for _, container in ipairs(Auras and Auras.Containers or {}) do
+        local key = Auras.Prefix(Auras.Scope(ui.sampleKind), container) .. "Visible"
+        if P.Get(ID, key) == true then return nil end
+        first = first or key
+    end
+    return first
+end
 Elements.BY_KEY = {}
 for _, def in ipairs(Elements.LIST) do Elements.BY_KEY[def.key] = def end
 
@@ -106,7 +156,8 @@ end
 function Elements.ForHandle(handle)
     local id = handle and handle._key
     local element = id and id:match("^%a+%.(%a+)$")
-    return element and Elements.BY_KEY[HANDLE_ELEMENT[element]] or nil
+    local shared = element and handle.previewUI and handle.previewUI.sharedAuraText and SHARED_TEXT[element]
+    return element and Elements.BY_KEY[shared or HANDLE_ELEMENT[element]] or nil
 end
 
 function Elements.Current(ui)
@@ -117,7 +168,7 @@ end
 
 function Elements.Label(def, handle)
     local layer = def and Layers.Def(def.key)
-    return layer and layer.label or handle and handle._label or ""
+    return layer and layer.label or def and def.label or handle and handle._label or ""
 end
 
 function Elements.OpenSettings(ui)
@@ -132,6 +183,18 @@ function Elements.Applies(ui, def)
     if def.side and def.side ~= ui.sampleKind then return false end
     if def.key == "aggroBorder" and ui.scope == "neutral" then return false end
     if def.notFriendlyNpc and ui.scope == "friendlyNpc" then return false end
+    -- Players are never elite or quest mobs: these markers are NPC plates' only.
+    if (def.key == "eliteMarker" or def.key == "questMarker") and ui.sampleKind == "friendly" and not ui.friendlyElite then
+        return false
+    end
+    if def.statusItem then
+        local scope = ui.scope or ui.sampleKind
+        local item = StatusItem(ui, def.key)
+        if not item or item.player and (scope == "neutral" or scope == "friendlyNpc")
+            or def.key == Elements.NPC_TITLE and scope == "friendly" then return false end
+        local style = Style.StatusByKey[def.key]
+        if style and not Style.StatusSupported(style, ui.sampleKind) then return false end
+    end
     return not Layers.NPCWorldNames(ui) or def.key == "name"
 end
 
@@ -139,6 +202,25 @@ local function Value(spec, field, ui)
     local value = spec[field]
     if type(value) == "function" then return value(ui) end
     return value
+end
+
+-- "Keep Blizzard setting" (choice 1) shows the element only while Blizzard's
+-- own setting does: the same reading as the setting's switch row
+-- (NameplatesDirectSettings), cached per key.
+local INHERIT = 1
+local inheritedReads = {}
+local function Inherits(rule)
+    local first = rule.choices and rule.choices[INHERIT]
+    return first == "Keep Blizzard setting" or first == "Keep Blizzard settings"
+end
+local function InheritedOn(key, rule)
+    local read = inheritedReads[key]
+    if read == nil then
+        local row = P.RuleRow("suite_nameplates", ID, rule)
+        read = row and row.kind == "toggle" and row.get or false
+        inheritedReads[key] = read
+    end
+    if read then return read() == true end
 end
 
 -- The presence setting and whether the element is on the plate. Nil key: the
@@ -149,7 +231,31 @@ function Elements.Presence(ui, def)
     local key = spec.key(ui)
     local rule = key and P.catalog[ID].rules[key]
     if not rule then return nil end
-    return key, P.Get(ID, key) ~= Value(spec, "off", ui), rule
+    local value = P.Get(ID, key)
+    local on = value ~= Value(spec, "off", ui)
+    if on and value == INHERIT and Inherits(rule) then
+        local inherited = InheritedOn(key, rule)
+        if inherited ~= nil then on = inherited end
+    end
+    return key, on, rule
+end
+
+-- Whether the element shows on these nameplates: its switch is on and no
+-- other setting (or Blizzard) hides it (NameplatesEditorLayers.Blocked).
+-- The second result names the setting that hides it, when one does.
+function Elements.On(ui, def)
+    local key, on = Elements.Presence(ui, def)
+    if key and not on then return false, key end
+    if def.enableKey and P.Get(ID, def.enableKey) == false then return false, def.enableKey end
+    if def.sharedText then
+        local group = NoAuraGroup(ui)
+        if group then return false, group end
+    end
+    -- Blizzard's NPC world names are exactly the name these plates show.
+    if def.key == "name" and Layers.NPCWorldNames(ui) then return true end
+    local blocked = Layers.Blocked(ui, def.key)
+    if blocked then return false, type(blocked) == "string" and blocked or nil end
+    return true
 end
 
 -- Why the switch cannot change now, or nil.
@@ -179,6 +285,8 @@ function Elements.SetPresence(ui, def, on)
             if off == false then value = true
             else value = remembered and remembered[key] or (rule.default ~= off and rule.default) or 2 end
         end
+        -- Blizzard keeps it off: only an explicit "Show" (choice 2) puts it on the plate.
+        if value == INHERIT and Inherits(rule) then value = 2 end
     end
     local before = not on and type(off) == "number" and P.Get(ID, key)
     if P.Set(ID, key, value) == false then return false end
@@ -195,13 +303,12 @@ function Elements.Show(ui, def)
     if P.Combat() then return end
     if def.highlight then return ui:SampleHighlight(def.highlight) end
     if def.status then return P.PreviewNameplateStatus(def.status) end
-    if def.context then return ui:Edit(def.context, def.handle) end
+    if def.context then return ui:Edit(def.context, def.handle or def.textHandle, false, def.sharedText ~= nil) end
 end
 
 function Elements.Inspect(ui, def, show)
     if P.Combat() then return end
-    local _, on = Elements.Presence(ui, def)
-    if show and on ~= false then
+    if show and Elements.On(ui, def) then
         Layers.SetShown(ui, def.key, true)
         local entry = def.handle or def.status
         local handle = entry and ui.kit.entries[ui.sampleKind .. "." .. entry]

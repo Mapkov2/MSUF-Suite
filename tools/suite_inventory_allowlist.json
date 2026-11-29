@@ -8319,6 +8319,22 @@
       "evidence": "tools/tests/suite_meter_native_preview_contract.lua opens the Menu2 picker on both clients and checks that its choices follow the window count.",
       "reason": "The picker only selects active windows, so a warning about selecting an inactive window can no longer appear.",
       "date": "2026-11-27"
+    },
+    {
+      "category": "locale",
+      "item": "Soft: enemy / interact",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesEditorTools.lua SAMPLE_STATES (softType, friendlyGroup) and tools/tests/suite_nameplates_preview_layout_contract.lua, which drives them through the Compare all menu.",
+      "reason": "The owner moved the nameplate sample chips into the Compare all menu; the soft target switch there is the checkbox \"Interact soft target icon\".",
+      "date": "2026-11-29"
+    },
+    {
+      "category": "locale",
+      "item": "Group / outsider",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/Nameplates/NameplatesEditorTools.lua SAMPLE_STATES (softType, friendlyGroup) and tools/tests/suite_nameplates_preview_layout_contract.lua, which drives them through the Compare all menu.",
+      "reason": "The owner moved the nameplate sample chips into the Compare all menu; the friendly group switch there is the checkbox \"Outside your group\".",
+      "date": "2026-11-29"
     }
   ]
 }

@@ -7,8 +7,10 @@ P.NameplatesPreviewLayout = Layout
 local TOOL_HEIGHT, TOOL_GAP = 20, 6
 -- Expanded preview columns: element panel | canvas, tools, selection | inspector.
 -- Narrow menus drop the inspector first, then the panel.
-local PANEL_WIDTH, INSPECTOR_WIDTH, COLUMN_GAP = 212, 236, 8
+local PANEL_WIDTH, INSPECTOR_WIDTH, COLUMN_GAP = 212, 320, 8
 local PANEL_MIN_WIDTH, INSPECTOR_MIN_WIDTH = 640, 960
+-- The expanded editor's height; MSUF grows the menu window when it lacks room.
+local EXPANDED_HEIGHT = 600
 local LABEL_INSET = 8
 local ZOOM_STEPS = { 0.35, 0.50, 0.75, 1, 1.25, 1.50, 2, 3, 4 }
 local FIT_PADDING, MIN_FIT_ZOOM = 20, 0.05
@@ -284,27 +286,17 @@ local function LayoutSelectedTools(bar, width)
     return bar:GetHeight() + 6
 end
 
+-- The sample switches live in the Compare all menu; the canvas keeps the
+-- selected element's pill (left of the background picker) and the raid marks.
 function Layout.Samples(ui)
     Layout.Tools(ui)
     local width, height = ui.canvas:GetWidth(), ui.canvas:GetHeight()
     if not width or width <= 24 or not height or height <= 0 then return end
-    local firstRow = width - (ui.backgroundButton and ui.backgroundButton:GetWidth() + 22 or 16)
-    local x, y, available = 0, 0, firstRow
-    for _, button in ipairs(ui.sampleButtons) do
-        if button:IsShown() then
-            local size = Layout.FitButton(button, width - 16, 20)
-            if x + size > available then
-                x, y, available = 0, y - 24, width - 16
-            end
-            button:ClearAllPoints()
-            button:SetPoint("TOPLEFT", ui.samples, "TOPLEFT", x, y)
-            x = x + size + 5
-        end
-    end
-    ui.samples:SetSize(width - 16, 20 - y)
+    local room = width - (ui.backgroundButton and ui.backgroundButton:GetWidth() + 22 or 16)
+    ui.samples:SetSize(width - 16, 1)
     ui.raidPalette:ClearAllPoints()
     ui.raidPalette:SetPoint("BOTTOMRIGHT", ui.canvas, "BOTTOMRIGHT", -8, 8)
-    ui.fitTop = 8 + ui.samples:GetHeight() + LayoutSelectedTools(ui.selectedTools, width - 16)
+    ui.fitTop = 8 + LayoutSelectedTools(ui.selectedTools, room)
     ui.fitBottom = 21 + ui.raidPalette:GetHeight()
 end
 
@@ -328,6 +320,11 @@ function Layout.Apply(self)
     panel:SetShown(showPanel)
     self.elementPicker:SetShown(editing and not showPanel)
     inspector:SetShown(showInspector)
+    -- The sections hide behind the inspector's basics only while it shows.
+    if self.inspectorShown ~= showInspector then
+        self.inspectorShown = showInspector
+        if self.workspace then P.NameplatesWorkspace.Refresh(self.workspace) end
+    end
     canvas:ClearAllPoints()
     canvas:SetPoint("TOPLEFT", body, "TOPLEFT", left, 0)
     tools:SetShown(editing)
@@ -363,9 +360,12 @@ function Layout.Apply(self)
 end
 
 -- Canvas offsets are in unscaled canvas units; SetPoint offsets are local
--- to the scaled stage. Keep zoom from multiplying a user's pan.
+-- to the scaled stage. Keep zoom from multiplying a user's pan. The compact
+-- strip always shows the plate 1:1 and centered; zoom and pan wait for the
+-- expanded editor.
 local function PositionStage(ui, x, y)
     local stage, zoom = ui.stage, ui.zoom
+    if ui.compact then zoom, x, y = 1, 0, 0 end
     stage:SetScale(zoom)
     stage:ClearAllPoints()
     stage:SetPoint("CENTER", ui.canvas, "CENTER", x / zoom, y / zoom)
@@ -555,7 +555,7 @@ function Layout.Attach(ui, section, toolbar, record)
         expander = W.AttachFixedPreviewExpander(section, toolbar, body, {
             pageKey = ctx.key, wrapper = ctx.wrapper,
             compactHeight = 116, compactTop = -38,
-            expandedHeight = 480, expandedTop = -38, expandedSectionHeight = 526,
+            expandedHeight = EXPANDED_HEIGHT, expandedTop = -38, expandedSectionHeight = EXPANDED_HEIGHT + 46,
             refreshPreview = Refresh,
         })
     end

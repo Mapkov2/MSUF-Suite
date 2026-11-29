@@ -15,6 +15,13 @@ local Layout = P.NameplatesPreviewLayout
 local Snap = P.PreviewSnap
 local Tools = {}
 P.NameplatesEditorTools = Tools
+
+-- Runtime border edges made after a sample's one-time pixel layout walk.
+function Tools.PixelBorder(owner)
+    local border = P.Suite.NameplateStyle.CreateBorder(owner)
+    for _, edge in ipairs(border.edges or {}) do PixelLayoutRegion(edge) end
+    return border
+end
 local RAID_MARK_NAMES = { [0] = "Off", [1] = "Star", [2] = "Circle", [3] = "Diamond",
     [4] = "Triangle", [5] = "Moon", [6] = "Blue square", [7] = "Cross", [8] = "Skull" }
 local SNAP_HELP = "While dragging, elements snap to the edges and centers of the other elements and of the plate. Hold Alt to place freely."
@@ -72,6 +79,7 @@ local function BuildZoomTools(ui)
     ui.zoomControls = { { fit, fit:GetWidth() }, { actual, actual:GetWidth() }, { zoomOut, zoomOut:GetWidth() },
         { ui.zoomLabel, 40 }, { zoomIn, zoomIn:GetWidth() }, { snap, snap:GetWidth() }, { guides, guides:GetWidth() },
         { inactive, inactive:GetWidth() }, { templates, templates:GetWidth() } }
+    PixelLayoutRegion(tools)
 end
 
 local SCENARIOS = {
@@ -130,26 +138,6 @@ local function SelectScenario(ui, scenario)
     ui:Paint()
 end
 
-local function OpenType(ui, button)
-    P.AnchoredContextMenu(button, function(_, menu)
-        local roles = P.Suite.NameplateStyle.Roles
-        for index, role in ipairs(roles) do
-            menu:CreateButton(Tr(role.label), function()
-                if P.Combat() then return end
-                BeginCustomSample(ui)
-                SetType(ui, index)
-                ui:Paint()
-            end)
-        end
-        menu:CreateButton(Tr("Player"), function()
-            if P.Combat() then return end
-            BeginCustomSample(ui)
-            SetType(ui, nil, true)
-            ui:Paint()
-        end)
-    end)
-end
-
 local function SampleButton(ui, parent, key, label, action)
     local button = Button(parent, key, label, 20, function(self)
         if P.Combat() then return end
@@ -159,46 +147,14 @@ local function SampleButton(ui, parent, key, label, action)
     return button
 end
 
-local function Toggle(ui, parent, key, label, action)
-    return SampleButton(ui, parent, key, label, function()
-        -- Capture toggle intent before releasing a settings-specific sample.
-        local active = action(true)
-        BeginCustomSample(ui)
-        action(false, not active)
-        ui:Paint()
-    end)
-end
-
-local function StateButton(ui, parent, key, label, field, effective, after)
-    return Toggle(ui, parent, key, label, function(read, on)
-        if read then
-            if effective then return effective(ui) end
-            return ui[field]
-        end
-        ui[field] = on
-        if after then after(ui, on) end
-    end)
-end
-
-local function BuildSampleButtons(ui)
+-- The sample's anchor on the canvas: the selected element's pill hangs
+-- below it. Its switches live in the Compare all menu (Tools.OpenPreviewMenu).
+local function BuildSampleArea(ui)
     local body, canvas = ui.body, ui.canvas
     local samples = CreateFrame("Frame", nil, body)
     ui.samples = samples
     samples:SetPoint("TOPLEFT", canvas, "TOPLEFT", 8, -8)
-    samples:SetSize(540, 20)
-    ui.softTypeButton = SampleButton(ui, samples, "softType", "Soft: enemy / interact", function()
-        ui.softInteract = not ui.softInteract
-        ui:Select(nil)
-        ui:Paint()
-    end)
-    ui.friendlyButtons = {}
-    ui.friendlyButtons[1] = SampleButton(ui, samples, "friendlyMode", "Friendly player display", function()
-        OpenSetting("friendlyNamesOnly")
-    end)
-    ui.friendlyButtons[2] = SampleButton(ui, samples, "friendlyGroup", "Group / outsider", function()
-        ui.friendlyOutsider = not ui.friendlyOutsider
-        ui:Paint()
-    end)
+    samples:SetSize(540, 1)
     if H.EnsurePreviewBackgroundButton then
         local background = H.EnsurePreviewBackgroundButton(body, samples)
         if background then
@@ -207,6 +163,7 @@ local function BuildSampleButtons(ui)
             ui.backgroundButton = background
         end
     end
+    PixelLayoutRegion(samples)
 end
 
 local function Target(ui)
@@ -231,48 +188,139 @@ local function Uninterruptible(ui)
     return Casting(ui) and (ui.castSample == "CastShield" or ui.uninterruptible == true)
 end
 
-local function BuildSampleStates(ui)
-    local samples = ui.samples
-    ui.targetStateButton = StateButton(ui, samples, "targetSample", "Target", "targetSample", Target)
-    ui.focusStateButton = StateButton(ui, samples, "focusSample", "Focus", "focusSample", Focus)
-    ui.castingButton = StateButton(ui, samples, "castingSample", "Casting", "castingSample", Casting,
-        function(_, on)
-            if on then ShowCastDemo(ui) else ui.uninterruptible, ui.forceCastDemo = false, nil end
+local function EnemySample(ui) return ui.sampleKind == "enemy" and ui.scope ~= "neutral" end
+local function FriendlySample(ui) return ui.sampleKind == "friendly" and ui.scope ~= "friendlyNpc" end
+local function CanCast(ui)
+    local cell = SampleCell(ui)
+    return not (cell and cell.previewCastBlocked)
+end
+local function Field(field, after)
+    return function(ui, on)
+        ui[field] = on
+        if after then after(ui, on) end
+    end
+end
+
+-- The sample switches of the Compare all menu. read: whether the sample
+-- shows it; write: the new choice. A "custom" switch first releases a
+-- settings-specific sample (BeginCustomSample), as the old canvas chips did.
+local SAMPLE_STATES = {
+    { key = "targetSample", label = "Target", read = Target, write = Field("targetSample"), custom = true },
+    { key = "focusSample", label = "Focus", read = Focus, write = Field("focusSample"), custom = true },
+    { key = "castingSample", label = "Casting", read = Casting, enabled = CanCast, custom = true,
+      write = Field("castingSample", function(ui, on)
+          if on then ShowCastDemo(ui) else ui.uninterruptible, ui.forceCastDemo = false, nil end
+      end) },
+    { key = "uninterruptibleSample", label = "Uninterruptible", read = Uninterruptible, enabled = CanCast, custom = true,
+      write = Field("uninterruptible", function(ui, on)
+          if not on then return end
+          ui.castingSample = true
+          ShowCastDemo(ui)
+      end) },
+    { key = "aggroSample", label = "Aggro", shown = EnemySample, custom = true, write = Field("aggroSample"),
+      read = function(ui) return ui.highlightSample == "aggro" or ui.aggroSample == true end },
+    { key = "questSample", label = "Quest", read = Quest, shown = EnemySample, custom = true,
+      write = Field("questSample", function(ui, on)
+          if on then ui.enemyPlayer = false
+          elseif (ui.previewRole or P.Get(ID, "enemyPreviewRole")) == 5 then SetType(ui, 1) end
+      end) },
+    { key = "raidSample", label = "Raid mark", custom = true, write = SetRaid,
+      read = function(ui)
+          return ui.raidMarked == true or ui.showAll and ui.raidMarked ~= false or ui.statusSample == "RaidIcon"
+      end },
+    { key = "softType", label = "Interact soft target icon", shown = function(ui) return ui.sampleKind == "enemy" end,
+      read = function(ui) return ui.softInteract == true end,
+      write = function(ui, on)
+          ui.softInteract = on
+          ui:Select(nil)
+      end },
+    { key = "friendlyGroup", label = "Outside your group", shown = FriendlySample, write = Field("friendlyOutsider"),
+      read = function(ui) return ui.friendlyOutsider == true end },
+}
+local SAMPLE_BY_KEY = {}
+for _, state in ipairs(SAMPLE_STATES) do SAMPLE_BY_KEY[state.key] = state end
+Tools.SAMPLE_STATES = SAMPLE_STATES
+
+function Tools.SampleShown(ui, key)
+    local state = SAMPLE_BY_KEY[key]
+    return state ~= nil and (not state.shown or state.shown(ui)) and (not state.enabled or state.enabled(ui))
+end
+function Tools.SampleActive(ui, key) return SAMPLE_BY_KEY[key].read(ui) == true end
+
+-- Turns one sample switch over, as its menu entry does.
+function Tools.ToggleSample(ui, key)
+    local state = SAMPLE_BY_KEY[key]
+    if not state or P.Combat() or not Tools.SampleShown(ui, key) then return false end
+    local active = state.read(ui) == true
+    if state.custom then BeginCustomSample(ui) end
+    state.write(ui, not active)
+    ui:Paint()
+    return true
+end
+
+local function TypeCaption(ui)
+    local role = P.Suite.NameplateStyle.Roles[ui.previewRole or P.Get(ID, "enemyPreviewRole")]
+    local typeName = ui.enemyPlayer and "Player" or ui.questSample and "Quest" or role and role.label
+    return typeName and Tr("Type: %s"):format(Tr(typeName)) or Tr("Type")
+end
+
+local function TypeMenu(ui, menu)
+    local entry = menu:CreateButton(TypeCaption(ui))
+    for index, role in ipairs(P.Suite.NameplateStyle.Roles) do
+        entry:CreateRadio(Tr(role.label), function()
+            return not ui.enemyPlayer and (ui.previewRole or P.Get(ID, "enemyPreviewRole")) == index
+        end, function()
+            if P.Combat() then return end
+            BeginCustomSample(ui)
+            SetType(ui, index)
+            ui:Paint()
         end)
-    ui.uninterruptibleButton = StateButton(ui, samples, "uninterruptibleSample", "Uninterruptible", "uninterruptible",
-        Uninterruptible, function(_, on)
-            if not on then return end
-            ui.castingSample = true
-            ShowCastDemo(ui)
-        end)
-    ui.aggroButton = StateButton(ui, samples, "aggroSample", "Aggro", "aggroSample",
-        function() return ui.highlightSample == "aggro" or ui.aggroSample == true end)
-    ui.questButton = StateButton(ui, samples, "questSample", "Quest", "questSample", Quest, function(_, on)
-        if on then ui.enemyPlayer = false
-        elseif (ui.previewRole or P.Get(ID, "enemyPreviewRole")) == 5 then SetType(ui, 1) end
+    end
+    entry:CreateRadio(Tr("Player"), function() return ui.enemyPlayer == true end, function()
+        if P.Combat() then return end
+        BeginCustomSample(ui)
+        SetType(ui, nil, true)
+        ui:Paint()
     end)
-    ui.raidButton = Toggle(ui, samples, "raidSample", "Raid mark", function(read, on)
-        if read then return ui.raidMarked or ui.statusSample == "RaidIcon" end
-        SetRaid(ui, on)
-    end)
-    ui.typeButton = SampleButton(ui, samples, "enemyType", "Type", function(button) OpenType(ui, button) end)
-    ui.scenarioButton = SampleButton(ui, samples, "sampleScenario", "Scenario", function(button)
-        P.AnchoredContextMenu(button, function(_, menu)
-            menu:CreateButton(Tr("Custom"), function() SelectScenario(ui) end)
-            for _, scenario in ipairs(SCENARIOS) do
-                menu:CreateButton(Tr(scenario.label), function() SelectScenario(ui, scenario) end)
+end
+
+local function ScenarioMenu(ui, menu)
+    local entry = menu:CreateButton(Tr("Scenario: %s"):format(Tr(ui.sampleScenario and ui.sampleScenario.label or "Custom")))
+    entry:CreateRadio(Tr("Custom"), function() return ui.sampleScenario == nil end, function() SelectScenario(ui) end)
+    for _, scenario in ipairs(SCENARIOS) do
+        entry:CreateRadio(Tr(scenario.label), function() return ui.sampleScenario == scenario end,
+            function() SelectScenario(ui, scenario) end)
+    end
+end
+
+-- Compare all, then what the single sample shows. The menu replaced the
+-- sample chips on the canvas, so the preview keeps its room.
+function Tools.OpenPreviewMenu(ui, owner)
+    if P.Combat() then return end
+    P.AnchoredContextMenu(owner, function(_, menu)
+        menu:CreateCheckbox(Tr("Compare all"), function() return ui.groupPreviewEnabled == true end,
+            function() P.NameplatesMultiPreview.Set(ui, not ui.groupPreviewEnabled) end)
+        if ui.groupPreviewEnabled or ui.compact then return end
+        menu:CreateDivider()
+        menu:CreateTitle(Tr("Sample"))
+        for _, state in ipairs(SAMPLE_STATES) do
+            if not state.shown or state.shown(ui) then
+                local entry = menu:CreateCheckbox(Tr(state.label), function() return state.read(ui) == true end,
+                    function() Tools.ToggleSample(ui, state.key) end)
+                if state.enabled and not state.enabled(ui) then entry:SetEnabled(false) end
             end
-        end)
+        end
+        if EnemySample(ui) then TypeMenu(ui, menu) end
+        ScenarioMenu(ui, menu)
+        if FriendlySample(ui) then
+            menu:CreateButton(Tr("Friendly player display"), function() OpenSetting("friendlyNamesOnly") end)
+        end
     end)
-    ui.sampleButtons = { ui.targetStateButton, ui.focusStateButton, ui.castingButton, ui.uninterruptibleButton,
-        ui.aggroButton, ui.questButton, ui.raidButton, ui.typeButton, ui.scenarioButton,
-        ui.softTypeButton, ui.friendlyButtons[1], ui.friendlyButtons[2] }
 end
 
 function Tools.Build(ui)
     BuildZoomTools(ui)
-    BuildSampleButtons(ui)
-    BuildSampleStates(ui)
+    BuildSampleArea(ui)
 end
 
 function Tools.BuildSelection(ui)
@@ -302,7 +350,14 @@ function Tools.BuildSelection(ui)
         local key, on = Elements.Presence(ui, def)
         if key then P.NameplatesElementPanel.SetPresence(ui, def, not on) end
     end)
-    bar.buttons = { bar.settings, bar.reset, bar.eye, bar.plate }
+    -- An aura group's own text positions, as its section's Position tab has them.
+    local function AuraText(key, label, suffix)
+        return Action(key, label, function(def) if def and def.auraContainer then ui:Edit("auras", def.handle .. suffix) end end)
+    end
+    bar.auraTime = AuraText("selectedAuraTime", "Cooldown text", "Time")
+    bar.auraStack = AuraText("selectedAuraStack", "Stack Count", "Stack")
+    bar.buttons = { bar.settings, bar.reset, bar.eye, bar.plate, bar.auraTime, bar.auraStack }
+    PixelLayoutRegion(bar) -- after the chrome, title and actions exist.
     bar:Hide()
 end
 
@@ -314,12 +369,17 @@ function Tools.RefreshSelection(ui)
     if not bar:IsShown() then return end
     P.SetTranslatedText(bar.title, Tr(Elements.Label(def, handle)))
     bar.reset:SetShown(handle ~= nil and ui:CanMoveHandle(handle))
+    -- The inspector's "Open in all settings" leads there while it shows.
+    bar.settings:SetShown(not ui.inspector:IsShown())
     local useList = ui.elementPanel:IsShown()
     bar.eye:SetShown(not useList and def ~= nil)
     if bar.eye:IsShown() then P.SetButtonText(bar.eye, Tr(ui:LayerOn(def.key) and "Hide" or "Show")) end
     local key, on
     if def then key, on = Elements.Presence(ui, def) end
     bar.plate:SetShown(not useList and key ~= nil and not def.locked)
+    local auraGroup = def ~= nil and def.auraContainer ~= nil and Elements.On(ui, def) == true
+    bar.auraTime:SetShown(auraGroup)
+    bar.auraStack:SetShown(auraGroup)
     if bar.plate:IsShown() then
         P.SetButtonText(bar.plate, Tr(on and "Remove" or "Add"))
         bar.plate:SetEnabled(Elements.Locked(ui, def) == nil)
@@ -330,24 +390,6 @@ function Tools.RefreshSamples(ui)
     if not ui.samples then return end
     P.PreviewInteraction.RefreshLayerButton(ui.inactiveButton, ui.showInactive ~= false)
     ui.templatesButton:SetEnabled(Templates.Available(ui))
-    local enemy = ui.sampleKind == "enemy" and ui.scope ~= "neutral"
-    local friendly = ui.sampleKind == "friendly" and ui.scope ~= "friendlyNpc"
-    ui.typeButton:SetShown(enemy)
-    ui.questButton:SetShown(enemy)
-    ui.aggroButton:SetShown(enemy)
-    ui.softTypeButton:SetShown(ui.sampleKind == "enemy")
-    for _, button in ipairs(ui.friendlyButtons) do button:SetShown(friendly) end
-    local cell = SampleCell(ui)
-    local canCast = not (cell and cell.previewCastBlocked)
-    ui.castingButton:SetEnabled(canCast)
-    ui.uninterruptibleButton:SetEnabled(canCast)
-    local role = P.Suite.NameplateStyle.Roles[ui.previewRole or P.Get(ID, "enemyPreviewRole")]
-    local typeName = ui.enemyPlayer and "Player" or ui.questSample and "Quest" or role and role.label
-    P.SetButtonText(ui.typeButton, typeName and Tr("Type: %s"):format(Tr(typeName)) or Tr("Type"))
-    P.SetButtonText(ui.scenarioButton, Tr("Scenario: %s"):format(Tr(ui.sampleScenario and ui.sampleScenario.label or "Custom")))
-    local states = { Target(ui), Focus(ui), Casting(ui), Uninterruptible(ui),
-        ui.highlightSample == "aggro" or ui.aggroSample == true, Quest(ui), ui.raidMarked or ui.statusSample == "RaidIcon" }
-    for index = 1, 7 do P.PreviewInteraction.RefreshLayerButton(ui.sampleButtons[index], states[index] == true) end
 end
 
 function Tools.BuildRaidPalette(ui)
@@ -364,10 +406,10 @@ function Tools.BuildRaidPalette(ui)
         button:SetPoint("LEFT", strip, "LEFT", (index - 1) * 21, 0)
         button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         button.index = index
-        local icon = button:CreateTexture(nil, "ARTWORK")
+        local icon = PixelLayoutRegion(button:CreateTexture(nil, "ARTWORK"))
         icon:SetAllPoints(button)
         icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. index)
-        local border = P.Suite.NameplateStyle.CreateBorder(button)
+        local border = Tools.PixelBorder(button)
         button.outline = function(size, color)
             P.Suite.NameplateStyle.PaintBorder(border, button, size, color)
         end
@@ -390,5 +432,6 @@ function Tools.BuildRaidPalette(ui)
         Register(button, "raidMark." .. index, Tr("Raid mark: %s"):format(Tr(RAID_MARK_NAMES[index])))
         ui.raidChoices[index] = button
     end
+    PixelLayoutRegion(strip)
 end
 

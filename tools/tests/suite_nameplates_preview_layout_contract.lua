@@ -415,12 +415,25 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         local core = { IsSecret = function() return false end, Number = function(v) return type(v) == "number" end,
             InCombat = function() return false end }
         assert(loadfile(root .. "/MSUF_Suite/Core/PreviewKit.lua"))("MSUF_Suite", core)
-        local opened, menuActions
-        local function Menu()
-            return { CreateButton = function(_, label, action)
-                if action then menuActions[label] = action end
-                return Menu()
-            end }
+        local opened, menuActions, menuChecked, menuDisabled
+        local inspectorGrids = {}
+        local function Menu(label)
+            local entry = { label = label }
+            local function Add(_, text, isSelected, setSelected)
+                local child = Menu(text)
+                -- A submenu may repeat a label (the Focus type); the first entry wins.
+                if menuActions[text] then return child end
+                if type(isSelected) == "function" and setSelected then
+                    menuActions[text], menuChecked[text] = setSelected, isSelected
+                elseif isSelected then
+                    menuActions[text] = isSelected
+                end
+                return child
+            end
+            entry.CreateButton, entry.CreateCheckbox, entry.CreateRadio = Add, Add, Add
+            entry.CreateDivider, entry.CreateTitle = Noop, Noop
+            function entry:SetEnabled(enabled) menuDisabled[self.label] = enabled == false or nil end
+            return entry
         end
         local P = { M = M, W = W, T = T, Tr = function(v) return v end,
             Get = function(_, key) if values[key] ~= nil then return values[key] end; return 1 end,
@@ -431,17 +444,43 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             SetButtonText = function(button, text) button._msuf2Label:SetText(text) end,
             Suite = { NameplateStyle = style, Client = {}, Public = function() return true end,
                 PreviewKit = core.PreviewKit, NameplateExtensions = { SkinEnabled = function() return true end,
+                    CustomNameOnly = function() return false end,
                     SkinKeys = { enemy = "enemy", neutral = "neutralSkinEnabled", friendly = "friendly", friendlyNpc = "friendlyNpcSkinEnabled" } } },
             S = { Config = function() return values end },
             NameplatesEditorMarkers = { TargetActive = function() return false end },
-            NameplatesSize = { Build = Noop },
+            NameplatesSize = { Build = Noop, HealthScope = function(_, side) return side end },
+            NameplatesWorkspace = { Label = function(kind) return kind end, Refresh = Noop },
+            NameplatesStatus = { IsOffset = function() return false end, Item = function() return nil end },
+            NameplateFonts = { HostTypography = function() return false end, TurnsOnItself = function() return false end,
+                HostRows = function() return nil end },
             OpenNameplateSetting = function(key) opened = key return true end,
             OpenNameplateStatusSection = function(side) opened = side .. ".status" end,
             OpenNameplateStatusItem = Noop, NameplateStatusTarget = Noop,
             OpenNameplateCastDetail = function(side, tab) opened = side .. "." .. tab return true end,
             AnchoredContextMenu = function(button, populate)
-                menuActions = {}
+                menuActions, menuChecked, menuDisabled = {}, {}, {}
                 populate(button, Menu())
+            end,
+            -- The section rows, as Menu/Controls.lua builds them (identity included).
+            RuleRows = function(_, _, rules)
+                local rows = {}
+                for _, rule in ipairs(rules) do
+                    rows[#rows + 1] = { id = rule.key, label = rule.key, controlId = "menu2." .. rule.key,
+                        settingKey = "msufsuite.nameplates." .. rule.key, sectionId = "suite_nameplates_enemyText" }
+                end
+                return { rows = rows, pending = rules, strings = {} }
+            end,
+            RuleGrid = function(_, parent, _, _, rules, y, _, _, _, columns, built)
+                local entries = {}
+                for _, rule in ipairs(rules) do
+                    local widget = Frame(parent)
+                    widget:SetSize(200, 30)
+                    widget:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y)
+                    entries[#entries + 1] = { rule = rule, widget = widget }
+                    y = y - 36
+                end
+                inspectorGrids[#inspectorGrids + 1] = { built = built, entries = entries, columns = columns }
+                return y, entries
             end,
         }
         assert(loadfile(root .. "/MSUF_Suite/Core/NameplateAuraDisplay.lua"))("MSUF_Suite", P.Suite)
@@ -456,8 +495,8 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         assert(loadfile(arg[3] or root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesEditorLayers.lua"))("Options", P)
         P.catalog = { nameplates = { rules = {} } }
         P.RuleEnabled = function() return true end
-        for _, file in ipairs({ "NameplatesElements", "NameplatesElementPanel", "NameplatesLayoutTemplates", "NameplatesInspector",
-            "NameplatesEditorGhosts", "NameplatesEditorTools" }) do
+        for _, file in ipairs({ "NameplatesElements", "NameplatesElementPanel", "NameplatesLayoutTemplates", "NameplatesBasics",
+            "NameplatesInspector", "NameplatesEditorGhosts", "NameplatesEditorTools" }) do
             assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", file) .. ".lua"))("Options", P)
         end
         assert(loadfile(arg[5] or root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesEditor.lua"))("Options", P)
@@ -578,6 +617,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         assert(section:GetHeight() == 162, "compact preview kept the expanded 416px reservation")
         assert(not ui.elementPanel:IsShown() and not ui.inspector:IsShown() and not ui.samples:IsShown()
             and not ui.raidPalette:IsShown(), "compact preview retained expanded controls")
+        assert(ui.zoom == 2 and ui.stage.scale == 1, "the compact strip did not show the plate 1:1")
         CheckInside(ui.canvas, body, "compact canvas escaped its body")
         fixed:Activate(headerHost, 0)
         if host == "MidnightSimpleUnitFrames-7.0" then
@@ -604,7 +644,8 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         fixed.onActivate()
         assert(ui.compact, "global preference overrode the compact nameplate default")
         ui:Edit("anchor")
-        assert(expander.expanded and section:GetHeight() == 526 and not ui.compact,
+        assert(ui.zoom == 2 and ui.stage.scale == 2, "the expanded editor did not open at 200%")
+        assert(expander.expanded and section:GetHeight() == 646 and not ui.compact,
             "Edit in preview did not expand the fixed header")
         assert(Layer("castTarget"):IsVisible() and Layer("enemyPower"):IsVisible() and Layer("status"):IsVisible(),
             "editable layers are hidden behind a context filter")
@@ -613,30 +654,52 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         ui:ShowSample("enemy", "enemy")
         ui:Edit("anchor")
         ui.aggroSample = false
-        Click(ui.targetStateButton)
+        -- The sample switches moved off the canvas into the Compare all menu.
+        assert(not ui.sampleButtons and not ui.targetStateButton, "the canvas still carries sample chips")
+        local function PreviewMenu()
+            Click(ui.groupPreviewButton)
+            assert(menuChecked["Compare all"] and not menuChecked["Compare all"](),
+                "the Compare all menu lost its Compare all switch")
+        end
+        local function MenuToggle(label)
+            PreviewMenu()
+            assert(menuActions[label], "the Compare all menu has no " .. label)()
+        end
+        MenuToggle("Target")
         assert(ui.targetSample == false, "Target did not switch the default enemy target off")
-        Click(ui.focusStateButton)
+        PreviewMenu()
+        assert(menuChecked.Target() == false, "the menu does not show Target as off")
+        MenuToggle("Focus")
         assert(ui.focusSample == true, "Focus did not change the sample")
-        Click(ui.castingButton)
+        MenuToggle("Casting")
         assert(ui.castingSample == false and not ui.uninterruptible, "Casting did not stop the sample cast")
-        Click(ui.uninterruptibleButton)
+        MenuToggle("Uninterruptible")
         assert(ui.castingSample and ui.uninterruptible, "Uninterruptible did not start a guarded cast")
-        Click(ui.aggroButton)
+        MenuToggle("Aggro")
         assert(ui.aggroSample == true, "Aggro did not change the sample")
-        Click(ui.questButton)
+        MenuToggle("Quest")
         assert(ui.questSample and not ui.enemyPlayer, "Quest did not choose the quest NPC")
-        Click(ui.raidButton)
+        -- The interactive preview shows every element on the plate: the raid
+        -- mark is on until its switch takes it off, and back on with a mark.
+        PreviewMenu()
+        assert(menuChecked["Raid mark"]() and ui:LayerActive("raidIcon"), "the preview hid an active raid mark")
+        MenuToggle("Raid mark")
+        assert(ui.raidMarked == false and not ui:LayerActive("raidIcon"), "Raid mark did not take the mark off")
+        MenuToggle("Raid mark")
         assert(ui.raidMarked and ui.raidIndex ~= 0 and ui:LayerOn("raidIcon"), "Raid mark did not show a mark")
-        Click(ui.typeButton)
-        assert(menuActions.Player)()
+        MenuToggle("Player")
         assert(ui.enemyPlayer and not ui.questSample, "Type did not replace the quest NPC with the player sample")
-        Click(ui.scenarioButton)
-        assert(menuActions["Boss with aggro"])()
+        MenuToggle("Boss with aggro")
         assert(ui.sampleScenario.label == "Boss with aggro" and ui.previewRole == 4 and ui.targetSample and ui.aggroSample
             and ui.raidMarked and not ui.enemyPlayer and not ui.castingSample, "the boss scenario did not apply together")
-        Click(ui.scenarioButton)
-        assert(menuActions.Custom)()
+        MenuToggle("Custom")
         assert(not ui.sampleScenario and writes == beforeSampleTools, "sample controls wrote to the profile")
+        -- Comparing all types offers only the way back (the real-host contract toggles it).
+        ui.groupPreviewEnabled = true
+        Click(ui.groupPreviewButton)
+        assert(menuChecked["Compare all"]() and not menuActions.Target and not menuActions["Boss with aggro"],
+            "Compare all still offers single-sample switches")
+        ui.groupPreviewEnabled = nil
         -- Clear the custom example before checking the other entry points below.
         ui:ShowSample("friendly", "friendly")
         ui:ShowSample("enemy", "enemy")
@@ -678,7 +741,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         ui.layers.castTime = false
         ui:Paint()
         assert(not castSample.cast:IsShown(), "default sample ignored the hidden Blizzard castbar")
-        Click(ui.castingButton)
+        MenuToggle("Casting")
         assert(metrics.castDemo and castSample.cast:IsShown() and castSample.castTime:IsShown() and writes == beforeSampleTools,
             "Casting did not reveal a demo and countdown through the preview layers without changing settings")
         local progress = castSample.castProgress
@@ -692,8 +755,8 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         nativeCast = "0"
         ui:Paint()
         assert(not castSample.cast:IsShown(), "expired demo override outlived a change to the native castbar setting")
-        Click(ui.castingButton)
-        Click(ui.castingButton)
+        MenuToggle("Casting")
+        MenuToggle("Casting")
         assert(not castSample.cast:IsShown() and not progress:GetScript("OnUpdate"), "Casting did not stop the explicit demonstration")
         ui.castSample, ui.interruptedSample = "Cast", true
         ui:Paint()
@@ -702,7 +765,9 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         ui.castSample, ui.interruptedSample = nil, nil
         metrics.namesOnly = true
         ui:Paint()
-        assert(ui.castingButton.enabled == false, "names-only sample offered a cast it cannot display")
+        PreviewMenu()
+        assert(menuDisabled.Casting and menuDisabled.Uninterruptible and not P.NameplatesEditorTools.ToggleSample(ui, "castingSample"),
+            "names-only sample offered a cast it cannot display")
         ui.renderers[#ui.renderers] = nil
         C_CVar, values.look, ui.sampleCells, ui.castingSample, ui.layers.castTime = previousCVar, previousLook, nil, nil, nil
         NamePlateConstants, GetCVarNumberOrDefault = previousConstants, previousPadding
@@ -772,7 +837,9 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         local offY, rowY = select(5, panel.offHeader:GetPoint(1)), select(5, nameRow:GetPoint(1))
         assert(rowY < offY, "an element off the plate is listed above Not on the plate")
         nameRow.action.scripts.OnClick(nameRow.action)
-        assert(values.enemyNameVisible == true and not panel.offHeader:IsShown(), "+ did not put the name back")
+        -- Other elements this fixture hides stay under Not on the plate; the name is back above it.
+        assert(values.enemyNameVisible == true and (not panel.offHeader:IsShown()
+            or select(5, nameRow:GetPoint(1)) > select(5, panel.offHeader:GetPoint(1))), "+ did not put the name back")
         castRow.action.scripts.OnClick(castRow.action)
         assert(values.enemyCastEnabled == 3, "- did not hide the castbar")
         castRow.action.scripts.OnClick(castRow.action)
@@ -799,11 +866,16 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         end
         values.enemyStyleOutlineOverride = false
         Click(Row("auras"))
-        assert(panel.positions.auras:IsShown() and not panel.positions.icons:IsShown(),
-            "position actions outside the selected group clutter the list")
-        Click(panel.positions.auras)
-        assert(menuActions["Aura countdown position"] and menuActions["Aura stack position"],
-            "docked list lost the shared aura position actions")
+        assert(not panel.positions.auras and not panel.positions.icons,
+            "a position menu came back next to the element rows")
+        -- The shared aura text placement is a row of its own now. It shows on
+        -- the custom aura groups, so it is on the plate with one of them.
+        values.auraEnemyCustom1Visible = true
+        Click(Row("auraCountdown"))
+        assert(ui.sharedAuraText == true and ui.auraSample == "CustomOneTime",
+            "the shared aura countdown row did not edit the shared placement")
+        assert(Row("auraStacks").label == "Aura stack position", "docked list lost the shared aura stack position")
+        values.auraEnemyCustom1Visible = nil
         nameRow.scripts.OnClick(nameRow, "LeftButton")
         assert(ui.inspectedKey == "name", "a row click did not inspect its element")
         local selectionTools = assert(ui.selectedTools)
@@ -836,7 +908,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             click()
             assert(ui.compact and section:GetHeight() == 162 and not section:DoesClipChildren())
             click()
-            assert(not ui.compact and section:GetHeight() == 526 and not section:DoesClipChildren())
+            assert(not ui.compact and section:GetHeight() == 646 and not section:DoesClipChildren())
             assert(select(4, Rect(section)) == anchorY, "toggling the preview moved the fixed header")
         end
         for _, width in ipairs({ 280, 360, 525, 640, 885, 1120, 360 }) do
@@ -844,22 +916,16 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             fixed.originalWidth = width + 28
             expander:Open()
             body.scripts.OnSizeChanged(body)
-            local targetCaption, focusCaption = "Target", "Focus"
             local fit = ui.zoomControls[1][1]
             handle._label = "Enemy Name"
             for _, fontScale in ipairs({ 1, 1.35 }) do
                 body._selectedHandle = nil
                 ui:RefreshSelection()
-                for _, button in ipairs({ ui.elementPicker, ui.targetStateButton, ui.focusStateButton, fit }) do
+                for _, button in ipairs({ ui.elementPicker, fit }) do
                     button._msuf2Label.charWidth = 6 * fontScale
                 end
                 local fitCaption = fontScale > 1 and "Einpassen" or "Fit"
                 fit._msuf2Label:SetText(fitCaption)
-                if fontScale > 1 then
-                    targetCaption, focusCaption = "Bersaglio / altro", "Aperçu de focalisation"
-                    ui.targetStateButton._msuf2Label:SetText(targetCaption)
-                    ui.focusStateButton._msuf2Label:SetText(focusCaption)
-                end
                 body._selectedHandle = handle
                 ui:RefreshSelection()
                 assert(ui.elementPicker:IsShown() == not panel:IsShown(), "the picker and list compete after resizing")
@@ -870,8 +936,6 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
                 local label = Layer("health").fs
                 if label then label:SetText(fontScale > 1 and "Langer lokalisierter Lebensbalken" or "Blizzard health") end
                 ui:Paint()
-                CheckButtonLabel(ui.targetStateButton, targetCaption)
-                CheckButtonLabel(ui.focusStateButton, focusCaption)
                 CheckButtonLabel(fit, fitCaption)
                 CheckPanels(width)
                 CheckInside(ui.canvas, body, "canvas escaped preview at width " .. width)
@@ -915,27 +979,64 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
                 end
                 if ui.inspector:IsShown() then
                     assert(ui.inspector.title:GetText() == "Enemy Name", "the inspector does not show the selected element")
+                    CheckInside(ui.inspector.allSettings, ui.inspector, "the inspector's all settings link clips")
                 end
-                for index, button in ipairs(ui.sampleButtons) do
-                    if button:IsShown() then
-                        CheckInside(button, ui.samples, "sample toolbar clipped")
-                        for i = index + 1, #ui.sampleButtons do
-                            local other = ui.sampleButtons[i]
-                            if other:IsShown() then CheckSeparate(button, other, "sample buttons overlap") end
-                        end
-                    end
+                -- One way to the section: the pill keeps Settings only without the inspector.
+                assert(selectionTools.settings:IsShown() == not ui.inspector:IsShown(),
+                    "the pill and the inspector both lead to the settings at width " .. width)
+                if ui.backgroundButton and ui.backgroundButton:IsShown() then
+                    CheckSeparate(selectionTools, ui.backgroundButton, "selection toolbar overlaps the background picker")
                 end
             end
-            ui.targetStateButton._msuf2Label:SetText("Target")
-            ui.focusStateButton._msuf2Label:SetText("Focus")
             body._selectedHandle = nil
+            if panel:IsShown() then
+                -- The search above the list filters by element or group name.
+                local search = panel.search
+                search.ClearFocus = Noop
+                search:SetText("cast")
+                search.scripts.OnTextChanged(search)
+                assert(Row("castTime"):IsShown() and Row("castIcon"):IsShown() and not Row("name"):IsShown()
+                    and not Row("health"):IsShown() and panel.searchClear:IsShown(), "the element search did not filter the list")
+                local first = assert(panel.firstMatch, "the element search found no first match")
+                search.scripts.OnEnterPressed(search)
+                assert(P.NameplatesElements.Current(ui) == first.def, "Enter did not select the first match")
+                search:SetText("zzz")
+                search.scripts.OnTextChanged(search)
+                assert(panel.noMatch:IsShown() and not Row("castTime"):IsShown(), "an empty search result shows no hint")
+                search.scripts.OnEscapePressed(search)
+                search.scripts.OnTextChanged(search)
+                assert(Row("name"):IsShown() and not panel.noMatch:IsShown() and not panel.searchClear:IsShown(),
+                    "Escape did not clear the element search")
+                ui.kit.opts.escape()
+            end
             if ui.inspector:IsShown() then
                 rules.enemyNameVisible = { key = "enemyNameVisible", default = true }
+                rules.enemyNameSize = { key = "enemyNameSize", default = 0 }
                 Click(nameRow)
                 local inspector = ui.inspector
                 assert(not inspector.plate and not inspector.settings and not inspector.reset and not inspector.templates,
                     "the inspector repeats actions already on the list or selection toolbar")
-                rules.enemyNameVisible = nil
+                -- The name's basics: its switch first, built once as the section's rows without
+                -- their search identity, and kept out of search as a part of the inspector.
+                local grid = inspectorGrids[#inspectorGrids]
+                assert(grid and grid.columns == 1 and grid.entries[1].rule.key == "enemyNameVisible"
+                    and grid.entries[2].rule.key == "enemyNameSize", "the inspector did not show the name's basics")
+                for _, row in ipairs(grid.built.rows) do
+                    assert(row.catalog == false and not row.controlId and not row.settingKey and not row.sectionId,
+                        "an inspector row kept the section's search identity: " .. row.id)
+                end
+                for _, entry in ipairs(grid.entries) do
+                    assert(entry.widget._msuf2ControlPartOf == inspector, "an inspector control joined the search catalog")
+                end
+                assert(inspector.current and inspector.current:IsShown() and inspector.contentHeight > 0
+                    and not inspector.empty:IsShown(), "the name's basics are not on show")
+                local built = #inspectorGrids
+                Click(nameRow)
+                assert(#inspectorGrids == built, "the inspector rebuilt the same basics")
+                body._selectedHandle = nil
+                ui.kit.opts.escape()
+                assert(inspector.title:GetText() == "Whole plate", "an empty selection does not show the whole plate")
+                rules.enemyNameVisible, rules.enemyNameSize = nil, nil
             end
             expander:Close()
             CheckInside(ui.canvas, body, "collapse retained expanded canvas anchors")

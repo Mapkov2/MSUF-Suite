@@ -745,10 +745,10 @@ local function PaintTextHandle(record, sample, plan, c, facts, previewText)
 end
 
 local function PaintContainer(record, sample, plan, c, facts, visible)
-    local previewText = facts.element == c.element .. "Time" and "Time"
-        or facts.element == c.element .. "Stack" and "Stack"
+    local previewText = facts.element == c.element .. "Time" and "Time" or facts.element == c.element .. "Stack" and "Stack"
     local selected = previewText or facts.element == c.element
     local shown = (c.enabled or selected) and facts.show ~= false and (c.kind ~= "dots" or facts.target == true or selected)
+        and (not facts.editor or facts.editor:LayerOn(c.element))
     record.frame:SetShown(shown)
     for _, handle in pairs(record.textHandles or EMPTY) do handle:Hide() end
     if not shown then return end
@@ -800,7 +800,7 @@ end
 function UI.Render(editor, sample, metrics)
     local facts = sample.auraPreviewFacts or {}
     sample.auraPreviewFacts = facts
-    facts.target = sample.state and sample.state.target
+    facts.target = sample.state and sample.state.target or not sample.static and editor.showAll
     facts.show = not (metrics.namesOnly or metrics.skinDisabled) and editor:LayerOn("auras")
     facts.element = not sample.static and sample.prefix == editor.sampleKind and editor.auraSample or nil
     facts.editor, facts.sharedText = not sample.static and editor or nil, editor.sharedAuraText

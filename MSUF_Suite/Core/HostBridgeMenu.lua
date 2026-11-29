@@ -205,6 +205,16 @@ local function DropdownFieldStyler(M)
     end
 end
 
+-- A second view of a page's controls (the nameplate inspector) is part of its
+-- panel: no search hit or catalog record, so search keeps the section's control.
+local function SearchExclusion(M)
+    return function(widget, owner)
+        if M.MarkRuntimeControlComponent then M.MarkRuntimeControlComponent(widget, owner)
+        else widget._msuf2ControlPartOf = owner end
+        if M.UnregisterSearchWidget then M.UnregisterSearchWidget(widget) end
+    end
+end
+
 ------------------------------------------------------------------ resolution
 local function HasMenuAPI(M)
     if type(M.HOST_API_VERSION) ~= "number" or M.HOST_API_VERSION < MENU_API_VERSION then return false end
@@ -222,12 +232,13 @@ local function Build(M)
         adapter.MarkSegmentChoice = markSegmentChoice
         adapter.AddNavIcon = function(pageKey, spec) return LegacyNavIcon(T, pageKey, spec) end
         adapter.StyleDropdownField = DropdownFieldStyler(M)
+        adapter.ExcludeFromSearch = SearchExclusion(M)
         return adapter
     end
     local adapter = { mode = "host", SetFixedPreviewCompactHeight = L.SetFixedPreviewCompactHeight,
         TrackControlInteraction = L.TrackControlInteraction,
         MarkSegmentChoice = markSegmentChoice, HookToggleHover = HookToggleHover,
-        StyleDropdownField = DropdownFieldStyler(M) }
+        StyleDropdownField = DropdownFieldStyler(M), ExcludeFromSearch = SearchExclusion(M) }
     for index = 1, #NAMES do adapter[NAMES[index]] = M[NAMES[index]] end
     return adapter
 end

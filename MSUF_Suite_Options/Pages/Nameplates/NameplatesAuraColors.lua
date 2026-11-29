@@ -299,6 +299,7 @@ UI.ResetColors = D.ResetColors
 
 function P.BuildNameplatesAuraSamples(editor)
     local bar = CreateFrame("Frame", nil, editor.canvas)
+    if P.Suite.PixelLayoutRegion then P.Suite.PixelLayoutRegion(bar) end
     bar:SetSize(234, 26)
     bar:SetPoint("BOTTOMLEFT", editor.canvas, "BOTTOMLEFT", 6, 4)
     for i, spec in ipairs({ { "none", "No DoTs" }, { "partial", "Some DoTs" }, { "all", "All DoTs" } }) do

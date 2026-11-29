@@ -89,6 +89,7 @@ end
 
 function Workspace.Side() return SIDES[current] end
 function Workspace.Kind() return current end
+function Workspace.Label(kind) return LABELS[kind] or LABELS[current] end
 
 local function CopyCategory(rule, field, scope)
     local section = rule.section or ""
@@ -307,6 +308,36 @@ P.Gates[ID] = function(rule, key)
     return true
 end
 
+-- Basics view: while the inspector next to the preview shows the selected
+-- element's basics, the sections stay hidden. All settings (kept with the
+-- menu's state) shows them; a search hit or an "Open in all settings" jump
+-- shows them for this visit. Without the inspector (compact preview,
+-- narrow menu) every section shows.
+local VIEW_STATE = "MSUF_Suite_NameplatesSettingsView"
+local function ViewState() return P.Suite.HostBridge.GetPersistentMenuState(P.M, VIEW_STATE) end
+
+local function HasInspector(ui)
+    local inspector = ui.preview and ui.preview.inspector
+    return inspector ~= nil and inspector:IsShown()
+end
+
+function Workspace.ShowsAllSettings(ui)
+    return ui.revealAll == true or ViewState().all == true or not HasInspector(ui)
+end
+
+local STRIP_TEXT = {
+    basics = "The panel next to the preview shows the basics of the selected part. All settings lists every option.",
+    all = "Every option is listed below. Basics keeps only the panel next to the preview.",
+}
+
+local function PaintStrip(ui, all)
+    local strip = ui.viewStrip
+    if not strip then return end
+    P.SetTranslatedText(strip.text, Tr(all and STRIP_TEXT.all or STRIP_TEXT.basics))
+    P.SetButtonText(strip.button, Tr(all and "Show basics only" or "Show all settings"))
+    P.PreviewCanvas.FitToolbarButton(strip.button)
+end
+
 -- Shows the sections of one area and hides the rest (the host's Class
 -- Resources workspace does the same: MSUF_Menu2_ClassPowerWorkspace.lua).
 function Workspace.Select(ui, kind, fromFocus)
@@ -315,10 +346,11 @@ function Workspace.Select(ui, kind, fromFocus)
     local changed = current ~= kind
     current = kind
     for rows, scope in pairs(ui.nameOptionRows) do rows:SetShown(kind == scope) end
+    local all = Workspace.ShowsAllSettings(ui)
     local visible = {}
     for _, record in ipairs(ui.sections) do
-        local rank = record.scopes[kind]
-        record.entry.outer:SetShown(rank ~= nil)
+        local rank = all and record.scopes[kind]
+        record.entry.outer:SetShown(rank and true or false)
         if rank then visible[#visible + 1] = record end
     end
     table.sort(visible, function(a, b)
@@ -328,6 +360,15 @@ function Workspace.Select(ui, kind, fromFocus)
         return ar < br
     end)
     for i, record in ipairs(visible) do visible[i] = record.entry end
+    local strip = ui.viewStrip
+    if strip then
+        local shown = HasInspector(ui)
+        strip.frame:SetShown(shown)
+        if shown then
+            table.insert(visible, 1, strip.entry)
+            PaintStrip(ui, all)
+        end
+    end
     ui.builder.layoutEntries = visible
     ui.builder:RequestRelayoutCollapsibles()
     if ui.selector then ui.selector:Refresh() end
@@ -382,16 +423,66 @@ function Workspace.Track(ui, body, scopes, key)
     ui.sections[index] = { entry = entry, scopes = scopes, index = index, group = group, accent = accent,
         groupOrder = EDITOR_GROUP_ORDER[group] or 7 }
     HM.SetSectionEnsureVisible(entry, function()
-        if scopes[current] then return end
+        local reveal = not Workspace.ShowsAllSettings(ui)
+        if reveal then ui.revealAll = true end
+        if scopes[current] then
+            if reveal then Workspace.Select(ui, current, true) end
+            return
+        end
         for _, kind in ipairs(ORDER) do
             if scopes[kind] then Workspace.Select(ui, kind, true) return end
         end
     end)
 end
 
--- Copy To keeps its translated caption whole (German "Kopieren nach" is wider
--- than the English button); the type selector wraps left of it.
-local COPY_MIN_WIDTH, COPY_PADDING = 94, 26
+-- The Basics / All settings choice; Basics returns to the top of the page.
+function Workspace.SetAllSettings(ui, all)
+    if not ui then return end
+    ViewState().all = all == true or nil
+    ui.revealAll = nil
+    Workspace.Select(ui, current, true)
+    local scroll = not all and P.M.scrollFrame
+    if scroll and scroll.SetVerticalScroll then scroll:SetVerticalScroll(0) end
+end
+
+-- Shows every section of the current plate kind for this visit.
+function Workspace.Reveal(ui)
+    ui.revealAll = true
+    Workspace.Select(ui, current, true)
+end
+
+-- The preview's inspector came or went (expander, menu width).
+function Workspace.Refresh(ui)
+    if ui and not ui.building and not ui.selecting then Workspace.Select(ui, current, true) end
+end
+
+-- The line under the preview that switches between Basics and All settings.
+-- A flow entry: Select lays it out first, above the sections.
+local STRIP_HEIGHT, STRIP_BUTTON = 40, 150
+local function BuildViewStrip(ui)
+    local builder = ui.builder
+    local frame = P.Suite.HostBridge.MenuFlowSection(builder, STRIP_HEIGHT, 8)
+    local entry = builder.layoutEntries[#builder.layoutEntries]
+    local button = P.T.Button(frame, "Show all settings", STRIP_BUTTON, 24)
+    button:SetPoint("RIGHT", frame, "RIGHT", -16, 0)
+    HM.SkipHistoryCheckpoint(button)
+    button:SetScript("OnClick", function() Workspace.SetAllSettings(ui, not Workspace.ShowsAllSettings(ui)) end)
+    if P.M.RegisterControlMetadata then
+        P.M.RegisterControlMetadata(button, P.Meta(PAGE, ID, "view.allSettings", "ephemeral"), "Show all settings", "button")
+    end
+    local text = P.T.Font(frame, "GameFontHighlightSmall", "", P.T.colors.muted)
+    text:SetPoint("LEFT", frame, "LEFT", 16, 0)
+    text:SetPoint("RIGHT", button, "LEFT", -12, 0)
+    text:SetJustifyH("LEFT")
+    text:SetWordWrap(true)
+    text:SetMaxLines(2)
+    ui.viewStrip = { frame = frame, entry = entry, button = button, text = text }
+    PaintStrip(ui, Workspace.ShowsAllSettings(ui))
+end
+
+-- Copy settings to keeps its translated caption whole (the German caption is
+-- wider than the English one); the type selector wraps left of it.
+local COPY_LABEL, COPY_MIN_WIDTH, COPY_PADDING = "Copy settings to", 120, 26
 local function CopyButtonWidth()
     local probe = Workspace.copyMeasure
     if not probe then
@@ -402,12 +493,12 @@ local function CopyButtonWidth()
     if not (P.T.ApplyMenuFont and P.T.ApplyMenuFont(probe, nil, "card") ~= false and probe:GetFont()) then
         probe:SetFontObject("GameFontHighlightSmall")
     end
-    probe:SetText(Tr("Copy To"))
+    probe:SetText(Tr(COPY_LABEL))
     local measure = probe.GetUnboundedStringWidth or probe.GetStringWidth
     return math.max(COPY_MIN_WIDTH, math.ceil(measure(probe) or 0) + COPY_PADDING)
 end
 
--- The fixed header with the type selector and Copy To. Returns nil on a
+-- The fixed header with the type selector and Copy settings to. Returns nil on a
 -- host without the selector or section filtering: the page then shows every
 -- section as before.
 function Workspace.Header(ctx, builder)
@@ -428,7 +519,9 @@ function Workspace.Header(ctx, builder)
     ui.selector = W.ScopeOverrideBar(ctx, head, opts)
     local theme = P.T
     if theme.Button then
-        ui.copy = P.T.Button(head, "Copy To", copyWidth, 24)
+        -- Green like the ActionBars copy: it is the page's main action.
+        ui.copy = W.RoleButton and W.RoleButton(head, COPY_LABEL, "success", copyWidth, 24)
+            or P.T.Button(head, COPY_LABEL, copyWidth, 24)
         local label = HM.GetControlLabel(ui.copy)
         if label then label:SetWordWrap(false) end
         local measure = label and (label.GetUnboundedStringWidth or label.GetStringWidth)
@@ -448,7 +541,10 @@ end
 -- After every section exists: show the area chosen last.
 function Workspace.Finish(ui, preview)
     if not ui then return end
-    if preview then preview.workspace = ui end
+    if preview then
+        preview.workspace, ui.preview = ui, preview
+        BuildViewStrip(ui)
+    end
     Workspace.Select(ui, current)
     ui.building = nil
 end

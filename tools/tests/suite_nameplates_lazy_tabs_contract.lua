@@ -720,7 +720,9 @@ do
     assert(preview.body._selectedHandle._key == "enemy.StatusDND", "DND text has no draggable preview handle")
     Open({ "enemyStatusCombatSize" })
     StatusAction("basic", "Preview current")
-    assert(not samples.StatusDND or not samples.StatusDND.frame:IsShown(), "current displayed another enabled icon")
+    -- The interactive preview shows every enabled indicator; "Preview current" selects its own.
+    assert(preview.body._selectedHandle._key == key and samples.StatusDND.frame:IsShown(),
+        "Preview current did not select its indicator next to the other enabled ones")
     StatusAction("basic", "Show all")
     assert(samples.StatusDND.frame:IsShown() and samples.StatusCombat.frame:IsShown(),
         "show all did not show both enabled NPC and player indicators")
@@ -742,7 +744,8 @@ do
     StatusAction("basic", "Preview current")
     assert(preview.body._selectedHandle._key == "enemy.identity", "identity preview has no editable handle")
     P.EditNameplatesPreview("text", "Name")
-    assert(not samples.StatusDND.frame:IsShown(), "leaving the status preview kept forced player samples")
+    -- Enabled player indicators stay on the interactive preview to be moved.
+    assert(samples.StatusDND.frame:IsShown(), "leaving the status preview hid an enabled indicator")
     P.SetMany("nameplates", { enemyStatusCombat = false, enemyStatusDND = false, enemyFocusMarker = false, enemyIdentityIcons = 1 })
 end
 
@@ -1786,8 +1789,25 @@ do
     assert(not preview.groupPreview, "six-plate sample eagerly allocated")
     local handles = #preview.handles
     preview.zoom, preview.panX, preview.panY = 1.3, 11, -7
-    local toggle = assert(preview.groupPreviewButton):GetScript("OnClick")
-    toggle(preview.groupPreviewButton)
+    -- Compare all is the first entry of the button's menu (with the sample switches).
+    local function CompareAll()
+        local anchored, picked = P.AnchoredContextMenu, nil
+        P.AnchoredContextMenu = function(owner, generate)
+            local menu = {}
+            function menu:CreateCheckbox(text, _, set)
+                if text == P.Tr("Compare all") then picked = set end
+                return menu
+            end
+            function menu:CreateButton() return menu end
+            menu.CreateRadio, menu.CreateDivider, menu.CreateTitle = menu.CreateButton, function() end, function() end
+            menu.SetEnabled = function() end
+            generate(owner, menu)
+        end
+        assert(preview.groupPreviewButton):GetScript("OnClick")(preview.groupPreviewButton)
+        P.AnchoredContextMenu = anchored
+        assert(picked, "the Compare all menu has no Compare all switch")()
+    end
+    CompareAll()
     local group = assert(preview.groupPreview)
     assert(group.frame:IsVisible() and #group.samples == 4 and #preview.handles == handles,
         "comparison omitted a nameplate type or duplicated editing handles")
@@ -1833,13 +1853,13 @@ do
     for _ = 1, 25 do preview:Paint() end
     env.CreateFrame = create
     assert(created == 0, "warm group paints allocate new frames")
-    toggle(preview.groupPreviewButton)
+    CompareAll()
     assert(not group.frame:IsVisible() and preview.sampleCells.enemy:IsVisible()
         and preview.zoom == 1.3 and preview.panX == 11 and preview.panY == -7,
         "leaving group mode lost the original single-plate view")
-    toggle(preview.groupPreviewButton)
+    CompareAll()
     assert(preview.groupPreview == group and #preview.handles == handles, "group toggle rebuilt its samples")
-    toggle(preview.groupPreviewButton)
+    CompareAll()
     assert(P.SetMany("nameplates", previous))
     preview.zoom, preview.panX, preview.panY = 1, 0, 0
     preview:Paint()

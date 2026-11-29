@@ -25,6 +25,7 @@ local function AddSegment(ghost, number, x, y, width, height)
     local dash = ghost.dashes[number]
     if not dash then
         dash = ghost:CreateTexture(nil, "OVERLAY")
+        if P.Suite and P.Suite.PixelLayoutRegion then P.Suite.PixelLayoutRegion(dash) end
         dash:SetColorTexture(.68, .76, .84, .75)
         ghost.dashes[number] = dash
     end

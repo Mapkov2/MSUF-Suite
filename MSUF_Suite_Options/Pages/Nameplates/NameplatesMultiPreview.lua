@@ -23,6 +23,7 @@ end
 -- editors carry independent sample facts while sharing the current settings.
 local function Build(ui)
     local frame = CreateFrame("Frame", nil, ui.stage)
+    if P.Suite and P.Suite.PixelLayoutRegion then P.Suite.PixelLayoutRegion(frame) end
     frame:SetSize(WIDTH, HEIGHT)
     frame:SetPoint("CENTER", ui.stage, "CENTER", 0, 0)
     local group = { frame = frame, samples = {} }
@@ -76,8 +77,12 @@ function Multi.Attach(ui)
     P.PreviewCanvas.FitToolbarButton(button)
     P.SetButtonText(button, P.Tr("Compare all"))
     P.PreviewCanvas.FitToolbarButton(button)
-    button:SetScript("OnClick", function() Multi.Set(ui, not ui.groupPreviewEnabled) end)
+    -- Compare all and the sample switches share one menu.
+    button:SetScript("OnClick", function(self) P.NameplatesEditorTools.OpenPreviewMenu(ui, self) end)
     P.NameplatesEditorLayers.Register(button, "groupPreview", "Compare all")
+    if P.M.AddTooltip then
+        P.M.AddTooltip(button, "Compare all", "Compare every nameplate type, or choose what the sample shows.", { hook = true })
+    end
     ui.groupPreviewButton = button
 end
 

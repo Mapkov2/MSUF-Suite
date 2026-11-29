@@ -1,6 +1,6 @@
 local _, P = ...
-local AURA_SAMPLE_IDS = { debuff = { 1714, 34914, 589 }, buff = { 21562, 139 } }
-local Style = P.Suite.NameplateStyle
+local AURA_SAMPLE_IDS = { debuff = { 1714, 172, 589 }, buff = { 21562, 139 } }
+local Style, PixelLayoutRegion = P.Suite.NameplateStyle, P.Suite.PixelLayoutRegion or function(region) return region end
 local Draw = Style.Decor
 local Preview = {}
 P.NameplatesPreviewDecor = Preview
@@ -20,7 +20,7 @@ local function ExtraTextFrame(editor, sample, scope, item, key)
             key .. "X", key .. "Y", scope .. "Markers")
         frame._npSettingKey = key
     end
-    return { frame = frame, label = label }
+    return { frame = PixelLayoutRegion(frame), label = label }
 end
 function Preview.ExtraText(editor, sample, metrics)
     local scope = editor.scope or sample.prefix
@@ -42,8 +42,8 @@ function Preview.ExtraText(editor, sample, metrics)
         local subtitle = title and metrics.nameOnlyScope
         local layer = subtitle and "name" or not metrics.nameOnlyScope and "status"
         local visual = labels and labels[source]
-        if shown and (not title or npc) and layer and editor:LayerOn(layer)
-            and (selected or not editor.statusSample and P.Get(ID, key)) then
+        if shown and (not title or npc) and layer and editor:LayerOn(layer) and editor:LayerOn(item.element)
+            and (selected or (editor.showAll or not editor.statusSample) and P.Get(ID, key)) then
             if not visual then
                 labels = labels or {}
                 visual = ExtraTextFrame(editor, sample, scope, item, key)
@@ -151,7 +151,7 @@ function Preview.PaintOpacity(editor, s, m)
     end
     if editor.layerContext == "opacity" and not m.namesOnly and editor.sampleKind == s.prefix then
         if not s.absorbSample then
-            s.absorbSample = s.bar:CreateTexture(nil, "OVERLAY")
+            s.absorbSample = PixelLayoutRegion(s.bar:CreateTexture(nil, "OVERLAY"))
             s.absorbSample:SetColorTexture(.5, .78, 1, .7)
         end
         local absorb = s.absorbSample
@@ -355,7 +355,7 @@ local function StatusSample(editor, s, item)
         editor:Bind(frame, s.prefix .. "." .. item.key, P.Tr(item.label),
             key .. "OffsetX", key .. "OffsetY", s.prefix .. "Markers")
     end
-    visual = { frame = frame, content = content }
+    visual = { frame = PixelLayoutRegion(frame), content = content }
     s.statusSamples[item.key] = visual
     return visual
 end
@@ -363,13 +363,14 @@ end
 local function PaintIdentity(editor, s, player, get)
     local key = s.prefix .. "IdentityIcon"
     local mode = get(ID, key .. "s") or 1
-    if (editor.statusSample and editor.statusSample ~= "identity") or not player then
+    if (not editor.showAll and editor.statusSample and editor.statusSample ~= "identity") or not player then
         mode = 1
     end
     if mode == 1 and editor.statusOffsetSample == "identity" and player then mode = 4 end
     if mode == 1 and not s.identitySamples then return end
     if not s.identitySamples then
-        s.identitySamples = { s.cell:CreateTexture(nil, "OVERLAY"), s.cell:CreateTexture(nil, "OVERLAY") }
+        s.identitySamples = { PixelLayoutRegion(s.cell:CreateTexture(nil, "OVERLAY")),
+            PixelLayoutRegion(s.cell:CreateTexture(nil, "OVERLAY")) }
         s.identitySamples[1]:SetAtlas("classicon-warrior")
         s.identitySamples[2]:SetAtlas(P.Suite.Client.isForever and "UI-HUD-UnitFrame-SmallCircle-Horde"
             or "UI-HUD-UnitFrame-Player-PVP-HordeIcon")
@@ -435,14 +436,15 @@ function Preview.PaintStatus(editor, s, m, get)
         return
     end
     local player = s.prefix == "friendly" and not m.friendlyNPC or s.prefix == "enemy" and editor.enemyPlayer == true
-    local forcePlayers = editor.allStatusSamples and editor.scope ~= "neutral" and editor.scope ~= "friendlyNpc"
+    local forcePlayers = (editor.allStatusSamples or editor.showAll) and editor.scope ~= "neutral" and editor.scope ~= "friendlyNpc"
     local playerScope = editor.scope ~= "neutral" and editor.scope ~= "friendlyNpc"
-    PaintIdentity(editor, s, player or forcePlayers or playerScope and editor.statusSample == "identity", get)
+    PaintIdentity(editor, s, editor:LayerOn("identity")
+        and (player or forcePlayers or playerScope and editor.statusSample == "identity"), get)
     for _, item in ipairs(Style.Status) do
         local key = s.prefix .. item.key
         local available = Style.StatusSupported(item, s.prefix)
         local selected = editor.statusSample == item.key
-        local visible = available and (not editor.statusSample or selected)
+        local visible = available and (editor.showAll or not editor.statusSample or selected) and editor:LayerOn(item.key)
             and (get(ID, key) or editor.statusOffsetSample == item.key)
             and (not item.player or player or forcePlayers or playerScope and selected)
         if visible then
@@ -590,7 +592,7 @@ end
 
 local function PaintCastOutline(sample, style)
     local size = style and style.outlineSize or 0
-    if size > 0 and not sample.castOutline then sample.castOutline = Style.CreateBorder(sample.castProgress) end
+    if size > 0 and not sample.castOutline then sample.castOutline = P.NameplatesEditorTools.PixelBorder(sample.castProgress) end
     local outline = sample.castOutline
     if outline then Style.PaintCastOutline(outline, sample.castProgress, size, style) end
 end
@@ -637,7 +639,7 @@ function Preview.InterruptedCast(editor, sample, metrics, get)
         fill:SetAllPoints(frame)
         local text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         text:SetPoint("CENTER", frame, "CENTER")
-        preview = { frame = frame, fill = fill, text = text }
+        preview = { frame = PixelLayoutRegion(frame), fill = fill, text = text }
         sample.interruptPreview = preview
     end
     if not preview then return end
@@ -663,7 +665,7 @@ function Preview.CastIcon(sample, place, get)
     local inset = (1 - 100 / zoom) / 2
     if sample.castIconFill then sample.castIconFill:SetTexCoord(inset, 1 - inset, inset, 1 - inset) end
     local border = styled and get(ID, prefix .. "CastIconBorder")
-    if border and not sample.castIconBorder then sample.castIconBorder = Style.CreateBorder(sample.castIcon) end
+    if border and not sample.castIconBorder then sample.castIconBorder = P.NameplatesEditorTools.PixelBorder(sample.castIcon) end
     if sample.castIconBorder then
         Style.PaintBorder(sample.castIconBorder, sample.castIcon, border and get(ID, prefix .. "CastIconBorderSize") or 0,
             get(ID, prefix .. "CastIconBorderColor"))
@@ -741,6 +743,7 @@ function Preview.Power(editor, s, m)
         handle = CreateFrame("Button", nil, s.cell)
         bar = painter.Create(handle)
         bar:SetAllPoints(handle)
+        PixelLayoutRegion(handle) -- the power StatusBar keeps its fill unrounded.
         bar:SetMinMaxValues(0, 100)
         bar:Show()
         s.enemyPowerHandle, s.enemyPower = handle, bar
@@ -785,14 +788,14 @@ function Preview.Paint(editor, s, m)
     if not editor:LayerOn("outerFrame") then p.outer = false end
     if not editor:LayerOn("shadow") then p.shadow = false end
     if not editor:LayerOn("glow") then p.glow = 1 end
-    if not editor:LayerOn("threshold") or editor.statusSample and editor.statusSample ~= "Threshold" then
+    if not editor:LayerOn("threshold") or not editor.showAll and editor.statusSample and editor.statusSample ~= "Threshold" then
         p.threshold = false
     end
     if editor.statusOffsetSample == "focusMarker" then p.focus = true end
     local focusSample = s.state.focus == true
-    if not editor:LayerOn("focusMarker") or editor.statusSample and editor.statusSample ~= "focusMarker" then
+    if not editor:LayerOn("focusMarker") or not editor.showAll and editor.statusSample and editor.statusSample ~= "focusMarker" then
         p.focus = false
-    elseif editor.statusSample == "focusMarker" or editor.allStatusSamples then
+    elseif editor.statusSample == "focusMarker" or editor.allStatusSamples or editor.showAll and editor.focusSample ~= false then
         focusSample = true
     end
     local scale = s.state.target and Draw.TargetScale(CONFIG, NativeScale()) or 1

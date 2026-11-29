@@ -56,6 +56,16 @@ local function LegacyTextKey(key)
         or key == "enemyCastOutline" or key == "friendlyCastOutline"
 end
 Fonts.IsTypography = LegacyTextKey
+function Fonts.HostTypography() return NativeScope() end
+-- A font picked in the inspector (rule.autoOverride) turns on the switches it
+-- needs to show at once: the side's text customization and its font override.
+local FONT_SWITCHES = {
+    enemyNameFont = { "enemyTextEnabled", "enemyCustomFont" },
+    friendlyNameFont = { "friendlyTextEnabled", "friendlyCustomFont" },
+    enemyCastFont = { "enemyCastTextEnabled", "enemyCastCustomFont" },
+    friendlyCastFont = { "friendlyCastTextEnabled", "friendlyCastCustomFont" },
+}
+function Fonts.TurnsOnItself(key) return FONT_SWITCHES[key] ~= nil end
 P.Gates.nameplates = function(rule, key)
     if NativeScope() and LegacyTextKey(key) then return false, "Configure this in Fonts > Nameplates." end
     if oldGate then return oldGate(rule, key) end
@@ -85,8 +95,85 @@ function P.RuleRow(page, id, rule, ...)
                 return set(value)
             end
         end
+        local switches = rule.autoOverride and FONT_SWITCHES[rule.key]
+        if switches then
+            row.set = function(value)
+                local values = { [rule.key] = value or "" }
+                for _, key in ipairs(switches) do values[key] = true end
+                return P.SetMany(id, values)
+            end
+        end
     end
     return row
+end
+
+-- On a host with a nameplate font scope (NativeScope) MSUF's Fonts page owns
+-- the nameplate font. The inspector edits it through MSUF's portable
+-- nameplate settings (MSUF_NameplateSettings: Capture/Apply, host API
+-- GetNameplateSettings), never MSUF_DB: the first edit turns that scope's
+-- font override on, starting from the font the plates show now.
+local function HostSettings()
+    local get = Bridge.NameplateSettingsGetter()
+    local settings = get and get()
+    if type(settings) == "table" and settings.Capture and settings.Apply then return settings end
+end
+
+local function HostText()
+    local settings = HostSettings()
+    local payload, _, snapshot
+    if settings then payload, _, snapshot = settings.Capture() end
+    return payload and payload.nameplates or {}, snapshot and snapshot.nameplates
+end
+
+local function WriteHostText(changes)
+    local settings = HostSettings()
+    if not settings or P.Combat() then return false end
+    local current, stored = HostText()
+    local values = { fontOverride = true }
+    if not (stored and stored.fontOverride == true) then
+        for key, value in pairs(current) do values[key] = value end
+        values.fontOverride = true
+    end
+    for key, value in pairs(changes) do values[key] = value end
+    local ok
+    P.WithHistory(P.Tr("Nameplate font"), "suite:nameplates.hostFont", function()
+        ok = settings.Apply({ version = 1, nameplates = values })
+        return ok
+    end)
+    P.Refresh()
+    return ok
+end
+
+local OUTLINE_CHOICES = { "Outline", "Thick outline", "None" }
+
+-- The inspector's rows for that font: the face and its outline.
+function Fonts.HostRows()
+    if not NativeScope() or not HostSettings() then return nil end
+    local outlines = {}
+    for index, label in ipairs(OUTLINE_CHOICES) do outlines[index] = { value = index, text = P.Tr(label) } end
+    local function Faces()
+        local faces = {}
+        for _, entry in ipairs(P.FontValues(HostText().fontKey)) do
+            if entry.value ~= "" then faces[#faces + 1] = entry end
+        end
+        return faces
+    end
+    return {
+        { id = "hostNameplateFont", kind = "dropdown", label = P.Tr("Font"), values = Faces,
+          get = function() return HostText().fontKey end,
+          set = function(value)
+              if type(value) == "string" and value ~= "" then return WriteHostText({ fontKey = value }) end
+          end },
+        { id = "hostNameplateOutline", kind = "dropdown", label = P.Tr("Outline"), values = outlines,
+          get = function()
+              local text = HostText()
+              return text.noOutline and 3 or text.boldText and 2 or 1
+          end,
+          set = function(value)
+              value = tonumber(value)
+              return WriteHostText({ noOutline = value == 3, boldText = value == 2 })
+          end },
+    }
 end
 local SHORTEN = "fonts_name_shortening"
 

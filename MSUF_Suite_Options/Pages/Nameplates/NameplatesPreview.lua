@@ -1,13 +1,11 @@
 local _, P = ...
-local NATIVE_TEXT_FONT = _G.STANDARD_TEXT_FONT
-local M, Tr = P.M, P.Tr
+local M, Tr, NATIVE_TEXT_FONT = P.M, P.Tr, _G.STANDARD_TEXT_FONT
 local Style = P.Suite.NameplateStyle
 local NativeBit = Style.NativeBit
-local ID, PAGE = "nameplates", "suite_nameplates"
-local WHITE = "Interface\\Buttons\\WHITE8X8"
+local ID, PAGE, WHITE = "nameplates", "suite_nameplates", "Interface\\Buttons\\WHITE8X8"
 local AURA_SAMPLES = {
     debuffs = { "Interface\\Icons\\Spell_Shadow_CurseOfTounges",
-        "Interface\\Icons\\Spell_Shadow_VampiricEmbrace",
+        "Interface\\Icons\\Spell_Shadow_AbominationExplosion",
         "Interface\\Icons\\Spell_Shadow_ShadowWordPain" },
     buffs = { "Interface\\Icons\\Spell_Holy_WordFortitude",
         "Interface\\Icons\\Spell_Holy_Renew" },
@@ -549,8 +547,9 @@ local function RenderTarget(editor, s, m)
     local leftGap = level:IsShown() and (m.levelMode == "number" and m.forever and level:GetWidth() + 4
         or m.levelMode == "badge" and not m.forever and level:GetWidth() + 4) or 0
     local status = editor.statusSample
-    local targeted = not (m.npcWorldName or m.nameOnlyScope) and editor:LayerOn("target") and (not status or status == "target")
-        and (s.state.target or status == "target" or editor.allStatusSamples)
+    local all = editor.showAll and editor.targetSample ~= false
+    local targeted = not (m.npcWorldName or m.nameOnlyScope) and editor:LayerOn("target") and (all or not status or status == "target")
+        and (all or s.state.target or status == "target" or editor.allStatusSamples)
     local ghosts = not s.static and not editor.compact and editor.showInactive ~= false and not m.skinDisabled and not m.namesOnly
     Markers.PaintTarget(s, not m.skinDisabled and targeted, rightGap, leftGap, editor.statusOffsetSample, m.barSettings, ghosts)
 end
@@ -568,8 +567,8 @@ local function RenderMarkers(editor, s, m)
         marker.handle:SetShown(not (m.skinDisabled or m.npcWorldName or m.nameOnlyScope) and editor:LayerOn(marker.kind .. "Marker")
             and Get(ID, "look") ~= 2
             and (Get(ID, marker.enabledKey) or editor.statusOffsetSample == marker.kind)
-            and (not status or status == marker.kind)
-            and (status == marker.kind or editor.allStatusSamples == true or prefix == "friendly" and m.friendlyNPC or marker.roles[m.role] == true))
+            and (editor.showAll or not status or status == marker.kind) and (status == marker.kind or editor.showAll
+                or editor.allStatusSamples == true or prefix == "friendly" and m.friendlyNPC or marker.roles[m.role] == true))
         marker.handle:EnableMouse(not s.static)
         marker.back:Hide()
     end
@@ -629,7 +628,7 @@ local function RenderCastAndAuras(editor, s, m)
     local status = editor.statusSample
     local softTargetOn = NativeToggle("softTargetIconGate", "SoftTargetNameplateSize")
         and NativeToggle("softTarget" .. softKind, "SoftTargetIcon" .. softKind)
-    local softSample = status == "SoftTarget" or not status and (editor.softTargetSample or editor.allStatusSamples)
+    local softSample = status == "SoftTarget" or editor.showAll or not status and (editor.softTargetSample or editor.allStatusSamples)
     s.softTarget:SetShown(not m.npcWorldName and editor:LayerOn("softTarget") and softSample
         and (softTargetOn or editor.statusOffsetSample == "SoftTarget"))
 end
@@ -639,7 +638,7 @@ local function RenderRaid(editor, s, m)
     local styled = not m.skinDisabled and Get(ID, "look") ~= 2 and Get(ID, prefix)
     P.NameplatesPreviewDecor.PlaceRaid(s, m, styled, Get, Place)
     local status = editor.statusSample
-    local marked = status == "RaidIcon" or not status and (editor.allStatusSamples == true or editor.raidMarked == true)
+    local marked = status == "RaidIcon" or editor.showAll and editor.raidMarked ~= false or not status and (editor.allStatusSamples or editor.raidMarked)
     local index = editor.raidMarked and editor.raidIndex or 8
     s.raidTexture:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. index)
     raid:SetShown(not (m.npcWorldName or m.nameOnlyScope) and editor:LayerOn("raidIcon") and marked
@@ -656,9 +655,9 @@ local function RenderRaid(editor, s, m)
     else s.nativeElite:SetAtlas("nameplates-icon-elite-gold") end
     local rarityMode = Get(ID, "look") == 2 and 1 or Get(ID, "enemyRarityIcon")
     local showRarity = rarityMode == 2 or rarityMode == 1 and NativeBit("nameplateInfoDisplay", 3, true)
-    local classificationSample = status == "Classification"
+    local classificationSample = status == "Classification" or editor.showAll
         or not status and (editor.allStatusSamples or prefix == "enemy" and (role == 3 or role == 4) or m.friendlyNPC)
-    local showClassification = classificationSample and not (m.npcWorldName or m.nameOnlyScope) and not marked
+    local showClassification = classificationSample and not (m.npcWorldName or m.nameOnlyScope) and (editor.showAll or not marked)
         and editor:LayerOn("classification") and (showRarity or editor.statusOffsetSample == "Classification")
     s.classification:SetShown(showClassification)
     s.classificationBase:SetWidth(showClassification and 20 or 0) -- Blizzard ClassificationFrame collapsesLayout.
@@ -680,7 +679,8 @@ local function RenderCastDetails(editor, s, m)
         s.shield:SetSize(SetupNumber("castBarShieldWidth", m.iconWidth), SetupNumber("castBarShieldHeight", m.iconHeight))
         Place(s, s.shield, "RIGHT", cast, relative, m.iconWidth, m.castInside and 0 or -m.iconHeight / 2, "CastShield")
     end
-    s.shield:SetShown(m.showCast and editor:LayerOn("castShield") and (editor.castSample == "CastShield" or editor.uninterruptible))
+    s.shield:SetShown(m.showCast and editor:LayerOn("castShield") and (editor.castSample == "CastShield" or editor.uninterruptible
+        or editor.showAll and editor.uninterruptible ~= false))
     s.castIcon:SetShown(m.showCast and editor:LayerOn("castIcon") and (editor.castSample == "CastIcon"
         or (not editor.uninterruptible or m.classicCast) and NativeCastDetail("enemyCastSpellIcon", 2, false)))
     Place(s, s.castTarget, "TOPRIGHT", cast, "BOTTOMRIGHT", 0, -1, "CastTarget")
@@ -734,7 +734,7 @@ local function Render(editor, s)
     s.title:SetShown(editor:LayerOn("guides"))
     local m = Metrics(editor, s, s.metrics)
     m.barSettings = Style.ScopeBars(editor.barSettings or P.S.Config(ID), m.scope)
-    if editor.statusSample and editor.statusSample ~= "Level" then m.levelMode = nil end
+    if not editor.showAll and editor.statusSample and editor.statusSample ~= "Level" then m.levelMode = nil end
     local sample = editor.highlightSample
     local normalSelection = not sample or sample == "aggro"
     s.state.target = sample == "target" or normalSelection
@@ -780,8 +780,7 @@ local function Sample(editor, prefix, x)
     local cell = CreateFrame("Frame", nil, editor.stage)
     cell:SetSize(260, 124)
     cell:SetPoint("CENTER", editor.stage, "CENTER", x, 0)
-    editor.sampleCells[prefix] = cell
-    s.cell = cell
+    editor.sampleCells[prefix], s.cell = cell, cell
     s.title = Text(cell, prefix == "enemy" and Tr("ENEMY / TARGET") or Tr("FRIENDLY"), 10, { 0.7, 0.75, 0.8 })
     s.title:SetPoint("TOP", cell, "TOP", 0, 0)
     BuildBar(editor, s, cell)
@@ -792,6 +791,7 @@ local function Sample(editor, prefix, x)
     BuildRaidAndDetails(s, cell)
     P.NameplatesPreviewDecor.Build(editor, s)
     BindElements(editor, s)
+    if P.Suite.PixelLayoutRegion then P.Suite.PixelLayoutRegion(cell) end -- Blizzard pixel layout for all of the above.
     editor.renderers[#editor.renderers + 1] = function() Render(editor, s) end
     return s
 end

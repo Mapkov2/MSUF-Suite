@@ -3807,8 +3807,11 @@ do
     raritySetting.set(true)
     assert(elite:IsShown(), "preview elite icon did not return after re-enabling it")
     elite.previewUI.raidMarked = false
-    local raidSample = elite.previewUI.raidButton
-    raidSample.scripts.OnClick(raidSample)
+    -- The raid mark sample is a switch of the Compare all menu.
+    local function ToggleRaidSample()
+        assert(optionsNS.NameplatesEditorTools.ToggleSample(elite.previewUI, "raidSample"), "the raid mark sample did not switch")
+    end
+    ToggleRaidSample()
     assert(raid:IsShown() and not elite:IsShown(),
         "Blizzard hides the classification icon on raid-marked nameplates")
     PickIndicator("target")
@@ -3818,7 +3821,7 @@ do
     assert(not raid:IsShown(), "preview raid icon did not follow its runtime switch")
     raidSetting.set(true)
     assert(raid:IsShown(), "preview raid icon did not return after re-enabling it")
-    raidSample.scripts.OnClick(raidSample)
+    ToggleRaidSample()
     assert(not raid:IsShown() and elite:IsShown(), "removing the raid mark did not restore the elite icon")
     local skullChoice = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.raidMark.8"])
     local squareChoice = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.raidMark.6"])
