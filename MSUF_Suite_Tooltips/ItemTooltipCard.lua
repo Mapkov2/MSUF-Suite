@@ -171,7 +171,18 @@ local function ReleaseBacking(view)
     view.nativeTitle = nil
 end
 
+-- The backing can extend past either native edge while sharing its baseline.
+local function SetVitalsBounds(view, width, left, right)
+    if Vitals and Vitals.Enabled and view.tip == GameTooltip then
+        view.vitalsExpanded = left ~= 0 or right ~= 0 or nil
+        Vitals.NativeResized(width, left, right)
+    else
+        view.vitalsExpanded = nil
+    end
+end
+
 local function Hide(view)
+    if view.vitalsExpanded then SetVitalsBounds(view, nil, 0, 0) end
     Caption.Release(view)
     if view.header.frame:IsShown() then view.header.frame:Hide() end
     if view.outline.frame:IsShown() then view.outline.frame:Hide() end
@@ -380,9 +391,9 @@ local function Present(view, title, width, offset, changed, ratio)
     local level = Safety.Read(tip, "GetFrameLevel")
     if type(level) ~= "number" then Hide(view) return end
     local unified
+    local left, right = 0, 0
     if offset ~= nil then
         unified = PaintBacking(view, title, level)
-        local left, right = 0, 0
         if unified and cardBackingMode == "all" and width < MIN_CARD_WIDTH and not view.comparison and not HasComparison(tip) then
             left, right = HeaderInsets(tip, width, ratio)
         end
@@ -409,6 +420,8 @@ local function Present(view, title, width, offset, changed, ratio)
         Card.PaintOutline(outline, top, bottom, r, g, b)
     end
     header.offset = offset
+    if view.kind ~= UNIT then left, right = 0, 0 end
+    if view.vitalsExpanded or left ~= 0 or right ~= 0 then SetVitalsBounds(view, width, left, right) end
 end
 
 local function Paint(view, allowHidden, settled, data)
@@ -594,8 +607,8 @@ local function AddView(tip, titleName, aurasOnly, comparison)
         if comparison then RefitOwner(tip) end
     end)
     tip:HookScript("OnSizeChanged", function(_, width)
-        if unitVitals and unitVitals.Enabled then unitVitals.NativeResized(width) end
         if view.ready then PaintNow(view) end
+        if unitVitals and unitVitals.Enabled then unitVitals.NativeResized(width) end
     end)
     tip:HookScript("OnTooltipCleared", function() NativeCleared(view) end)
     return view

@@ -51,7 +51,11 @@ local function Frame(parent)
     function frame:SetTexture(path) self.path = path end
     function frame:SetVertexColor(...) self.tint = { ... } end
     function frame:SetWordWrap() end
-    function frame:SetPoint(...) self.points = self.points or {}; self.points[#self.points + 1] = { ... } end
+    function frame:SetPoint(...)
+        self.pointWrites = (self.pointWrites or 0) + 1
+        self.points = self.points or {}
+        self.points[#self.points + 1] = { ... }
+    end
     function frame:ClearAllPoints() self.points = nil end
     function frame:GetWidth() return self.width end
     function frame:SetHeight(height) self.height = height end
@@ -182,6 +186,7 @@ assert(not vitals.Refresh() and #frames == 2 and unitCalls == 0, "factory settin
 mode, combat = "hide", true
 assert(vitals.Refresh() and deferred and not HostBridge.TooltipOwnsHealth and releases == 0 and #frames == 2,
     "a deferred bind claimed the native health bar before it could be skinned")
+vitals.NativeResized(244, -20, 0)
 combat = false
 deferred()
 assert(GameTooltip.StatusBar.alpha == 0 and unitCalls == 0 and HostBridge.TooltipOwnsHealth and releases == 1)
@@ -194,6 +199,9 @@ assert(GameTooltip.StatusBar.alpha == 1)
 mode, power, text = "show", true, true
 assert(vitals.Refresh() and observer and HostBridge.TooltipOwnsHealth)
 assert(unitBar.shown and powerBar.shown and unitBar.height == 14 and powerBar.height == 10)
+assert(unitBar.points[1][4] == -18 and powerBar.points[1][4] == -18,
+    "the first bars missed card edges published while creation was deferred")
+vitals.NativeResized(244, 0, 0)
 assert(unitBar.value == health and unitBar.max == healthMax and unitBar.text.raw == health)
 assert(powerBar.value == resource and powerBar.max == resourceMax and powerBar.text.format == "%d / %d")
 assert(event.events.UNIT_HEALTH == "target" and event.events.UNIT_POWER_UPDATE == "target" and not event.scripts.OnUpdate)
@@ -212,6 +220,26 @@ assert(preview.health.texture == "Fill.tga" and unitBar.texture == "Fill.tga")
 assert(preview.healthShape.bg.path == "Track.tga" and frames[4].path == "Track.tga")
 assert(preview.power.solidFill[1] == 1 and powerBar.solidFill[1] == 1)
 assert(preview.healthShape.bg.tint[3] == frames[4].tint[3])
+do
+    vitals.NativeResized(94, 0, 66)
+    assert(unitBar.points[1][4] == 2 and unitBar.points[2][4] == 64
+        and powerBar.points[1][4] == 2 and powerBar.points[2][4] == 64,
+        "full-width bars do not reach the painted card edges")
+    vitals.NativeResized(94, -56, 10)
+    assert(unitBar.points[1][4] == -54 and unitBar.points[2][4] == 8
+        and powerBar.points[1][4] == -54 and powerBar.points[2][4] == 8,
+        "the bars missed a shift in visible edges at the same width")
+    local hpPoints, powerPoints = unitBar.pointWrites, powerBar.pointWrites
+    local hpWrites, powerWrites, reads = unitBar.valueWrites, powerBar.valueWrites, unitCalls
+    for _ = 1, 100 do vitals.NativeResized(94, -56, 10) end
+    assert(unitBar.pointWrites == hpPoints and powerBar.pointWrites == powerPoints
+        and unitBar.valueWrites == hpWrites and powerBar.valueWrites == powerWrites and unitCalls == reads,
+        "unchanged card bounds did bar work")
+    vitals.NativeResized(244, 0, 0)
+    assert(unitBar.points[1][4] == 2 and unitBar.points[2][4] == -2
+        and powerBar.points[1][4] == 2 and powerBar.points[2][4] == -2,
+        "the bars retained a previous card extension")
+end
 local draft = { unitHealth = { x = 11, y = -2, width = 50, height = 20 } }
 vitals.PaintPreview(preview, true, false, false, true, true, draft)
 assert(preview.health.points[1][4] == 73 and preview.health.points[1][5] == -3 and preview.health.height == 20)
@@ -222,6 +250,12 @@ assert(unitBar.points[1][4] == 73 and unitBar.points[1][5] == -3 and unitBar.hei
 GameTooltip.width = 204
 vitals.NativeResized(204)
 assert(unitBar.points[1][4] == 63, "relative width did not update with the tooltip width")
+vitals.NativeResized(94, -56, 10)
+assert(unitBar.points[1][4] == -4 and unitBar.points[2][4] == -20 and unitBar.points[1][5] == -3,
+    "half-width HP did not keep its offset and width relative to the painted card")
+vitals.NativeResized(0)
+assert(unitBar.points[1][4] == -4 and unitBar.points[2][4] == -20, "a transient zero width moved the bars")
+vitals.NativeResized(204, 0, 0)
 combat = false
 vitals.MediaRegistered("Unrelated")
 assert(mediaRefreshes == 0)
@@ -424,6 +458,16 @@ GameTooltip.width = 284
 CheckSingleBar("show", false, powerBar)
 assert(unitBar.points[1][4] == 83, "enabling health used the old tooltip width")
 CheckSingleBar("native", true, unitBar)
+vitals.NativeResized(94, -56, 10)
+vitals.Native(GameTooltip, unitData)
+GameTooltip:Show()
+assert(powerBar.shown and powerBar.points[1][4] == 2 and powerBar.points[2][4] == -2,
+    "power separated from the unmodified Blizzard health bar")
+mode = "show"
+vitals.Refresh()
+assert(powerBar.shown and powerBar.points[1][4] == -54 and powerBar.points[2][4] == 8,
+    "switching to Suite health did not move power to the card edges")
+GameTooltip:Hide()
 -- The options can load the renderer before the controller enables it.
 local cold = setmetatable({}, { __index = NS })
 assert(loadfile(root .. "/MSUF_Suite_Tooltips/UnitTooltipVitals.lua"))("Tooltips", cold)

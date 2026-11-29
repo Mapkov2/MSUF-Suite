@@ -8,6 +8,7 @@ local NATIVE_FILL = "Interface\\TargetingFrame\\UI-TargetingFrame-BarFill"
 local UNIT = Enum.TooltipDataType.Unit
 local UNIT_NAME = Enum.TooltipDataLineType.UnitName
 local nativeView, panelView
+local pendingCardLeft, pendingCardRight
 local active
 local config = {}
 local UnitHealthPercent = UnitHealthPercent
@@ -71,12 +72,16 @@ end
 local function Place(view, shape)
     local bar = shape.bar
     if not shape.shown then return end
-    local width = view.width
+    local cardLeft, cardRight = view.cardLeft, view.cardRight
+    if view.native and config.mode == "native" then cardLeft, cardRight = 0, 0 end
     local inset = 2
-    if width and width > 4 and shape.width ~= 100 then
-        inset = (width - (width - 4) * shape.width / 100) / 2
+    if view.width and view.width > 0 and shape.width ~= 100 then
+        local width = view.width + cardRight - cardLeft
+        if width > 4 then inset = (width - (width - 4) * shape.width / 100) / 2 end
     end
-    local left, right, y = shape.x + inset, shape.x - inset, shape.y - shape.offset
+    local left = cardLeft + shape.x + inset
+    local right = cardRight + shape.x - inset
+    local y = shape.y - shape.offset
     if shape.left ~= left or shape.right ~= right or shape.top ~= y then
         bar:ClearAllPoints()
         bar:SetPoint("TOPLEFT", view.parent, "BOTTOMLEFT", left, y)
@@ -89,17 +94,21 @@ local function Place(view, shape)
     end
 end
 
-local function Resize(view, width)
-    if not Safety.Public(width) or type(width) ~= "number" or width == view.width then return end
-    view.width = width
-    if view.healthShape.width ~= 100 then Place(view, view.healthShape) end
-    if view.powerShape.width ~= 100 then Place(view, view.powerShape) end
+local function Resize(view, width, left, right)
+    local resized = Safety.Public(width) and type(width) == "number" and width > 0 and width ~= view.width
+    local shifted = left ~= nil and (view.cardLeft ~= left or view.cardRight ~= right)
+    if not resized and not shifted then return end
+    if resized then view.width = width end
+    if shifted then view.cardLeft, view.cardRight = left, right end
+    if shifted or view.healthShape.width ~= 100 then Place(view, view.healthShape) end
+    if shifted or view.powerShape.width ~= 100 then Place(view, view.powerShape) end
 end
 
 local function Create(parent, native)
     local health, healthText, healthBg = Bar(parent)
     local power, powerText, powerBg = Bar(parent)
     local view = { parent = parent, health = health, healthText = healthText, power = power, powerText = powerText,
+        cardLeft = 0, cardRight = 0,
         healthShape = { bar = health, bg = healthBg, text = healthText, fill = FILL },
         powerShape = { bar = power, bg = powerBg, text = powerText, fill = FILL } }
     view.width = Safety.Read(parent, "GetWidth")
@@ -415,8 +424,13 @@ local function ClearNative()
 end
 Vitals.NativeHidden = ClearNative
 
-function Vitals.NativeResized(width)
-    if nativeView then Resize(nativeView, width) end
+function Vitals.NativeResized(width, left, right)
+    if nativeView then
+        Resize(nativeView, width, left, right)
+    elseif left ~= nil then
+        -- First creation may be deferred in combat while the card is visible.
+        pendingCardLeft, pendingCardRight = left, right
+    end
 end
 
 function Vitals.NativeCleared()
@@ -508,6 +522,10 @@ function Vitals.Refresh()
         NS.CombatGate.RunOrDefer(Vitals, Vitals.Refresh)
     elseif wanted and GameTooltip and not nativeView then
         nativeView = Bind(GameTooltip, true)
+        if nativeView then
+            Resize(nativeView, nil, pendingCardLeft, pendingCardRight)
+            pendingCardLeft, pendingCardRight = nil, nil
+        end
     end
     local previouslyActive = active
     active = wanted == true
@@ -526,9 +544,11 @@ function Vitals.Refresh()
     end
     if not watchPanel then Stop(panelView)
     elseif panelView and panelView.unit then Watch(panelView, panelView.unit) end
-    if not active then ClearNative()
+    if not active then
+        pendingCardLeft, pendingCardRight = nil, nil
+        ClearNative()
     elseif nativeView then
-        if not previouslyActive then Resize(nativeView, Safety.Read(GameTooltip, "GetWidth")) end
+        if not previouslyActive then Resize(nativeView, Safety.Read(GameTooltip, "GetWidth"), 0, 0) end
         local data = Safety.Read(GameTooltip, "GetPrimaryTooltipData")
         if nativeView.unitShown or Readable(data) and Safety.Public(data.type) and data.type == UNIT then
             Vitals.Native(GameTooltip, data)

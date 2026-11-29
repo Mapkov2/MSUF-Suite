@@ -842,3 +842,35 @@ assert(API.Set("iconSize", 34, "spell") and API.TypeStyle("spell") == "custom" a
     "resizing the spell example did not activate its live layout")
 assert(API.SetPreset("detailed", true, true) and API.TypeStyleChoice("spell") == "inherit"
     and API.Setting("x") == 10 and API.Setting("unitHealthWidth") == 100, "reapplying a preset did not restore its geometry")
+
+do
+    local left, right
+    vitals.Native = Noop
+    vitals.NativeResized = function(width, cardLeft, cardRight)
+        if cardLeft ~= nil then
+            assert(width == nil or width == 94)
+            left, right = cardLeft, cardRight
+        end
+    end
+    function GameTooltipTextLeft1:GetTop() return 800 end
+    function GameTooltipTextLeft1:GetBottom() return 782 end
+    function GameTooltip:GetWidth() return 94 end
+    GameTooltip.shoppingTooltips = nil
+    rightEdge = 930
+    assert(API.Set("cardSurface", "unified") and API.Set("borderMode", "custom"))
+    assert(API.SetTypeStyle("unit", "custom"))
+    GameTooltip:Show()
+    Build(3, { type = 3 })
+    assert(backing:IsShown() and card.anchor[4] == 66 and left == 0 and right == 66,
+        "the widened unit card did not publish its visible edges")
+    rightEdge = 990
+    GameTooltip.scripts.OnSizeChanged(GameTooltip, 94)
+    assert(card.anchor[4] == 10 and left == -56 and right == 10,
+        "clamping the card moved its edges without moving the vitals")
+    assert(API.Set("cardSurface", "split") and left == 0 and right == 0,
+        "losing the widened backing did not restore native vitals edges")
+    assert(API.Set("cardSurface", "unified") and left == -56 and right == 10)
+    GameTooltip:Hide()
+    GameTooltip.scripts.OnHide()
+    assert(left == 0 and right == 0, "hiding the card leaked its vitals extension")
+end
