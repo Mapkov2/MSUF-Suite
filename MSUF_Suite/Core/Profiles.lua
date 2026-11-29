@@ -237,32 +237,42 @@ function P.EnsureModernDarkPetBar()
     return ok
 end
 
-local function OriginalPreMidnightCooldownVisibility(profile)
+local function OriginalPreMidnightHUDVisibility(profile, scope)
     local modules = profile and profile.suite and profile.suite.modules
     local hud = modules and modules.hudVisibility
-    return hud and hud.enabled == true and hud.cooldownManager == true and hud.mode == 3
+    return hud and hud.enabled == true and hud[scope] == true and hud.mode == 3
         and hud.opacity == 25 and hud.delay == 2 and hud.worldOnly == true and hud.onTaxi == false
-        and hud.hover == true and hud.actionBars == true and hud.dataTexts == true and hud.procAlerts == false
+        and hud.hover == true and hud.actionBars == true and hud.procAlerts == false
+        and (scope ~= "cooldownManager" or hud.dataTexts == true)
 end
 
-function P.EnsurePreMidnightCooldownVisibility()
+local function RepairPreMidnightHUDVisibility(scope, revision)
     local receipt, name = Suite.RootDB and Suite.RootDB.installation, DB.GetActiveProfileName()
-    if not Suite.Client.isForever or Suite.InCombat() or not receipt or receipt.status ~= "complete"
+    if Suite.InCombat() or not receipt or receipt.status ~= "complete"
         or receipt.profile ~= "preMidnight" or receipt.frameProfileName ~= name
-        or receipt.preMidnightCooldownVisibilityRevision == 1 then return false end
+        or receipt[revision] == 1 then return false end
     local variants = Suite.ProfileVariants
     local base = variants.BaseProfile(name)
     if not base then return false end
-    if not OriginalPreMidnightCooldownVisibility(base) then
-        receipt.preMidnightCooldownVisibilityRevision = 1
+    if not OriginalPreMidnightHUDVisibility(base, scope) then
+        receipt[revision] = 1
         return false
     end
     if not variants.BeforeMutation(name) then return false end
-    local original = OriginalPreMidnightCooldownVisibility(DB.GetProfile(name))
-    local ok = original and Suite.Suite.Set("hudVisibility", "cooldownManager", false) == true or false
+    local original = OriginalPreMidnightHUDVisibility(DB.GetProfile(name), scope)
+    local ok = original and Suite.Suite.Set("hudVisibility", scope, false) == true or false
     variants.AfterMutation(name)
-    if ok or not original then receipt.preMidnightCooldownVisibilityRevision = 1 end
+    if ok or not original then receipt[revision] = 1 end
     return ok
+end
+
+function P.EnsurePreMidnightCooldownVisibility()
+    if not Suite.Client.isForever then return false end
+    return RepairPreMidnightHUDVisibility("cooldownManager", "preMidnightCooldownVisibilityRevision")
+end
+
+function P.EnsurePreMidnightDataTextVisibility()
+    return RepairPreMidnightHUDVisibility("dataTexts", "preMidnightDataTextVisibilityRevision")
 end
 
 -- A deliberate account default counts as setup only after both profile

@@ -880,11 +880,11 @@ do
         modules = { hudVisibility = { enabled = true } } } }
     Suite.Suite.Normalize(default)
     local newHUD = default.suite.modules.hudVisibility
-    assert(not newHUD.cooldownManager and newHUD.actionBars and newHUD.dataTexts,
-        "enabling HUD visibility dims the CDM without opting in")
-    newHUD.cooldownManager = true
+    assert(not newHUD.cooldownManager and newHUD.actionBars and not newHUD.dataTexts,
+        "enabling HUD visibility must leave the CDM and data texts at full opacity by default")
+    newHUD.cooldownManager, newHUD.dataTexts = true, true
     Suite.Suite.Normalize(default)
-    assert(newHUD.cooldownManager, "normalization removed an explicit CDM dimming opt-in")
+    assert(newHUD.cooldownManager and newHUD.dataTexts, "normalization removed an explicit HUD dimming opt-in")
     local name = DB.GetActiveProfileName()
     local hud = Suite.DB.suite.modules.hudVisibility
     hud.enabled, hud.cooldownManager = true, true
@@ -910,6 +910,25 @@ do
     receipt.preMidnightCooldownVisibilityRevision, hud.opacity = nil, 45
     assert(not P.EnsurePreMidnightCooldownVisibility() and hud.cooldownManager and hud.opacity == 45,
         "custom HUD dimming was overwritten")
+
+    hud.opacity, hud.cooldownManager = 25, false
+    receipt.frameProfileName = "other profile"
+    assert(not P.EnsurePreMidnightDataTextVisibility() and hud.dataTexts,
+        "data-text repair touched a different profile")
+    receipt.frameProfileName = name
+    combat = true
+    assert(not P.EnsurePreMidnightDataTextVisibility() and hud.dataTexts
+        and receipt.preMidnightDataTextVisibilityRevision == nil, "data-text repair did not defer in combat")
+    combat = false
+    assert(P.EnsurePreMidnightDataTextVisibility() and not hud.dataTexts,
+        "Pre-Midnight still dims data texts after the CDM was already repaired")
+    assert(hud.enabled and hud.actionBars and not hud.cooldownManager and hud.opacity == 25 and hud.delay == 2,
+        "data-text repair changed another HUD scope")
+    hud.dataTexts = true
+    assert(not P.EnsurePreMidnightDataTextVisibility() and hud.dataTexts, "a later data-text dimming opt-in was overwritten")
+    receipt.preMidnightDataTextVisibilityRevision, hud.opacity = nil, 45
+    assert(not P.EnsurePreMidnightDataTextVisibility() and hud.dataTexts and hud.opacity == 45,
+        "data-text repair overwrote custom HUD dimming")
 end
 do
     Suite.Client.isForever = false

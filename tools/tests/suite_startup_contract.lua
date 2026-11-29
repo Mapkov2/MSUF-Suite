@@ -31,7 +31,7 @@ local settled = 0
 local function Settle() settled = settled + 1 end
 local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDemand, reloading, failing, combatBeforeDeferred, hostPending, staleRegenFlag)
     local frame, loginFrame, starts, messages = nil, nil, 0, 0
-    local cdmRepairs = 0
+    local cdmRepairs, dataTextRepairs = 0, 0
     local afterWorldEntry, opened, fighting, tooltipRepairs, minimapRepairs = {}, 0, false, 0, 0
     C_Timer = { After = function(delay, callback)
         assert(delay == 0, "first login must defer once to the next frame")
@@ -82,6 +82,10 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
             EnsurePreMidnightCooldownVisibility = function()
                 assert(starts == 1 and not fighting, "Pre-Midnight repair ran before startup or while in combat")
                 cdmRepairs = cdmRepairs + 1
+            end,
+            EnsurePreMidnightDataTextVisibility = function()
+                assert(starts == 1 and not fighting, "data-text repair ran before startup or while in combat")
+                dataTextRepairs = dataTextRepairs + 1
             end,
             EnsureRetailForeverCooldownLayout = Noop, EnsureModernPanelLayout = Noop, EnsureRetailResourceStack = Noop },
         Menu = { Watch = Noop },
@@ -156,7 +160,8 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
         frame:callback("PLAYER_REGEN_ENABLED")
         FlushTimers()
         if staleRegenFlag then
-            assert(cdmRepairs == 0, "Pre-Midnight repair did not defer for a stale combat flag")
+            assert(cdmRepairs == 0 and dataTextRepairs == 0,
+                "Pre-Midnight HUD repair did not defer for a stale combat flag")
             fighting = false
             FlushTimers()
         end
@@ -184,6 +189,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
     assert(tooltipRepairs == starts, "tooltip repair did not run exactly once after module startup")
     assert(minimapRepairs == starts, "minimap repair did not run exactly once after module startup")
     assert(cdmRepairs == starts, "Pre-Midnight repair did not run exactly once after module startup")
+    assert(dataTextRepairs == starts, "data-text repair did not run exactly once after module startup")
     owner.autoOpened = opened
     assert(not next(frame.events), "startup left idle events registered")
     return owner, starts, messages

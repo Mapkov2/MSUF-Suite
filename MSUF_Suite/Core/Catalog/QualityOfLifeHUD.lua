@@ -17,7 +17,7 @@ B.Section("hudVisibility", "hud_visibility", "HUD visibility", {
     Number("delay", "Delay before dimming (seconds)", 2, 0, 20),
     Bool("actionBars", "Include Suite action bars", true),
     Bool("cooldownManager", "Include the Cooldown Manager", false),
-    Bool("dataTexts", "Include data bars", true),
+    Bool("dataTexts", "Include data bars", false),
     Bool("procAlerts", "Include proc alerts", false),
 })
 
