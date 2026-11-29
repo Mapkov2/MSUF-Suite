@@ -65,6 +65,7 @@ InventoryTransfers.lua
 MailTemplates.lua
 MailReceipts.lua
 LootToastFilter.lua
+ManualRolls.lua
 QuestHelpers.lua
 DialogKeys.lua
 QuestRewardValue.lua
@@ -74,6 +75,7 @@ GroupFinderFilters.lua
 GroupFinderTools.lua
 FishingComfort.lua
 MerchantItemLevel.lua
+MerchantQuestNeeds.lua
 VaultSpec.lua
 SocketGemSuggestions.lua
 MacroConsumableData.lua

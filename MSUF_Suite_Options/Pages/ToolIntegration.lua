@@ -111,6 +111,13 @@ end
 
 function P.BuildNewToolActions(ctx, details, id, section, y, width)
     if id == "navigationHUD" then return NavigationHUDActions(ctx, details, id, section, y, width) end
+    if id == "manualRolls" then
+        P.Button(ctx, details, "Open manual rolls", 16, y, width,
+            function() S.instances.manualRolls:Open() end,
+            function() return not P.Combat() and S.Status(id) == "Active" end,
+            P.Meta("suite_qualityOfLife", id, "action.open", "action", section))
+        return y - 38
+    end
     if id == "autoUprank" then
         local function Running()
             local helper = S.instances.autoUprank
@@ -225,5 +232,6 @@ function P.AppendToolSearchActions(Add)
     Add("mailReceipts", "action.open", "Recently sent mail", "suite_qualityOfLife_mailReceipts_mailReceipts")
     Add("waypointLists", "action.open", "Open saved waypoint lists", "suite_qualityOfLife_waypointLists_saved_waypoints")
     Add("notificationHistory", "action.open", "Open notice history", "suite_qualityOfLife_notificationHistory_notice_history")
+    Add("manualRolls", "action.open", "Open manual rolls", "suite_qualityOfLife_manualRolls_manual_rolls")
     Add("worldQuestTab", "action.open", "Open world quests", "suite_qualityOfLife_worldQuestTab_world_quest_tab")
 end

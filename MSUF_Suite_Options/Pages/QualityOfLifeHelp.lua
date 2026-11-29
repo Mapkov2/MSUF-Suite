@@ -90,6 +90,10 @@ local HELP = {
     collection = "Adds automatic collection on top of Blizzard's own Auto Loot setting, which stays unchanged. Locked slots and confirmations stay manual.",
     history = "Hides or briefly shows the loot history window. Need, Greed and Pass popups stay available.",
     loot_rolls = "Manual rolls with player counts and results. Identical drops have separate results. Gamepad uses Blizzard's window.",
+    manual_rolls = "Start a local 30-second round in the window, or type /msufrolls followed by an item link in chat. "
+        .. "The first standard roll per group member counts.",
+    merchant_quest_needs = "The exclamation mark and number appear only when a collection objective matches the "
+        .. "merchant item's name and the quest count matches the number you carry.",
     open_containers = "Only containers newly acquired after enabling this helper are opened. It waits for combat to end, opens one at a time, and leaves them to you while you hold Shift or a loot window or a window that gives item use another meaning is open: merchant, bank, guild bank, mail, trade, auction house, scrapper, socket, upgrade and similar. Warbound containers stay unopened unless you allow them; profiles that used this helper before keep opening them. Midnight Artisan payouts can wait while your Shard of Dundun is capped.",
     marked_sales = "Enter up to 200 item IDs. A button appears only at a merchant and previews eligible stacks; clicking it opens a confirmation. The helper checks item identity, quality, value, quest status and bag position again before requesting sales. Equippable items require a separate opt-in.",
     filtered_loot = "Shows up to three extra compact notices for Blizzard personal item-loot toasts. Filter by minimum quality, mount or pet items, and optionally up to 100 item IDs. Native Blizzard notices remain visible; ordinary bag additions without a toast are not included.",

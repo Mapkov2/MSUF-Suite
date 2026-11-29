@@ -279,6 +279,10 @@ local function RowEnter(row)
     if not row.index or NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     GameTooltip:SetMerchantItem(row.index)
+    if row.questNeed then
+        GameTooltip:AddLine(S.Text("Still needed for a quest: %d", true):format(row.questNeed), 1, .82, .33)
+        GameTooltip:Show()
+    end
     GameTooltip_ShowCompareItem(GameTooltip)
     SetCursor(CanAffordMerchantItem(row.index) == false and "BUY_ERROR_CURSOR" or "BUY_CURSOR")
 end
@@ -390,7 +394,9 @@ local function Fill(row, index, info)
     local link, itemID = S.PublicText(GetMerchantItemLink(index)), GetMerchantItemID(index)
     row.index, row.link = index, link
     row.icon:SetTexture(texture)
-    row.name:SetText(S.PublicText(name) or "")
+    name = S.PublicText(name) or ""
+    row.questNeed = S.MerchantQuestNeed(itemID)
+    row.name:SetText(row.questNeed and S.Text("%s · need %d for a quest", true):format(name, row.questNeed) or name)
     local stack = S.Finite(info.stackCount) and info.stackCount or 1
     row.count:SetText(stack > 1 and stack or "")
     row.stock:SetText(S.Finite(available) and available > 0 and string.format("(%d)", available) or "")

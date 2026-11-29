@@ -230,7 +230,7 @@ local function Context()
 end
 -- The Suite's questions (S.Confirm, S.AskText) live in MSUF_Suite_Modules/Dialogs.lua.
 assert(loadfile(root .. "/MSUF_Suite_Modules/Dialogs.lua"))("MSUF_Suite_Modules", { Suite = S })
-for _, file in ipairs({ "MerchantWatch", "SharedItems", "MerchantList" }) do
+for _, file in ipairs({ "MerchantWatch", "SharedItems", "MerchantQuestNeeds", "MerchantList" }) do
     assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("test", { NS = NS, Suite = S })
 end
 local list = modules.merchantList

@@ -106,10 +106,12 @@ local GROUPS = {
         sections = { "loadout_reminder", "loadout_expectation" } },
     { id = "lootRolls", title = "Loot roll window", switch = "enabled", sections = { "loot_rolls" },
         aliases = { "loot rolls", "need greed pass", "roll window", "würfelfenster", "beute würfeln" } },
+    { id = "manualRolls", title = "Manual rolls", switch = "enabled", sections = { "manual_rolls" } },
     { id = "loot", title = "Loot history", switch = "manageHistory", other = "quickLoot", sections = { "history" } },
     { id = "durabilityAlert", title = "Low durability warning", switch = "enabled",
         sections = { "durability_warning" } },
     { id = "merchantLevel", title = "Merchant item levels (Retail)", switch = "enabled", sections = { "merchant_level" } },
+    { id = "merchantQuestNeeds", title = "Quest items at merchants", switch = "enabled", sections = { "merchant_quest_needs" } },
     { id = "lootWindow", title = "Minimal loot window", switch = "enabled", sections = { "loot_window", "loot_feed" },
         aliases = { "loot window", "loot frame", "loot list", "loot feed", "looted items", "beutefenster", "plünderfenster" } },
     { id = "lootContainers", title = "Open new containers (Retail)", switch = "enabled",
@@ -192,8 +194,8 @@ return {
         Subgroup("gear", "Gear", "characterUpgradeWindow socketGemSuggestions durabilityAlert"),
     } },
     { id = "lootMerchants", title = "Loot & Merchants", subgroups = {
-        Subgroup("loot", "Loot", "loot.quickLoot lootWindow lootRolls lootToastFilter vaultSpec loot.manageHistory lootContainers cheapestItem"),
-        Subgroup("merchants", "Merchants", "merchantLevel qol.repair qol.autoJunk lootVendorRules merchantList inventoryProtection"),
+        Subgroup("loot", "Loot", "loot.quickLoot lootWindow lootRolls manualRolls lootToastFilter vaultSpec loot.manageHistory lootContainers cheapestItem"),
+        Subgroup("merchants", "Merchants", "merchantLevel qol.repair qol.autoJunk lootVendorRules merchantList merchantQuestNeeds inventoryProtection"),
     } },
     { id = "questsProfessions", title = "Quests & Professions", subgroups = {
         Subgroup("quests", "Quests", "quests dialogKeys questRewardValue worldQuestTab"),

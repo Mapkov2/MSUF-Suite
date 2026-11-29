@@ -55,6 +55,10 @@ for _, element in ipairs(NS.LootRollElements) do
     B.Add("lootRolls", size, "loot_rolls", "Loot roll window")
 end
 local rules = NS.SuiteCatalog.lootRolls.rules
+B.Module("manualRolls", {
+    title = "Manual rolls", page = "suite_qualityOfLife", defaultEnabled = false, optIn = true,
+    description = "Run a local round for standard /roll results that the game makes available.",
+})
 rules.resultSeconds.enableKey = "showResults"
 rules.urgentSeconds.enableKey = "urgentTimer"
 for _, key in ipairs({ "point", "x", "y" }) do rules[key].hidden = true end

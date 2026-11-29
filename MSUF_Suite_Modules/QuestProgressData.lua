@@ -2,6 +2,7 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 local D = {}
 P.QuestProgressData = D
+S.QuestObjectiveLabel = P.Objectives.ObjectiveProgressLabel
 
 local Finite, Public, Text = S.Finite, S.Public, S.PublicText
 local MESSAGE_NAMES = {

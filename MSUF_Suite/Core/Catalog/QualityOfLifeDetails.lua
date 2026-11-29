@@ -170,6 +170,11 @@ B.Section("merchantList", "merchant_list", "Merchant list", {
     Number("rowHeight", "Offer row height", 44, 36, 72),
     Bool("hideKnownOffers", "Hide already known recipes and collectibles", false),
 })
+B.Module("merchantQuestNeeds", {
+    title = "Quest items at merchants",
+    description = "Mark offers that match an unfinished collection objective and show how many are still needed.",
+    optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
+})
 -- inspectHovered sends inspect requests for hovered players, so the module
 -- counts as automation for profile imports.
 Tooltips.Module("tooltipDetails", {
