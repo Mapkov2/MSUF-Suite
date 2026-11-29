@@ -24,6 +24,35 @@ assert(preview.playButton:IsShown() and preview.questStylePicker:IsShown() and r
 local function Refresh()
     for _, refresh in ipairs(ctx.refreshers) do refresh() end
 end
+local mover = assert(preview.moveQuestProgressButton, "the Quest Progress preview needs a visible Edit Mode action")
+assert(mover:IsShown() and not mover:IsEnabled(), "the shortcut is disabled while notices are off")
+assert(F.S.Set("questProgress", "enabled", true))
+local selected, menuHidden, allowEntry
+local openEditMode, hasOwnedMover, menu = F.S.OpenEditMode, F.S.HasOwnedMover, F.M.frame
+F.S.HasOwnedMover = function(id, element) return id == "questProgress" and element == "notices" end
+F.S.OpenEditMode = function(id, element)
+    selected = id == "questProgress" and element == "notices"
+    return selected and allowEntry
+end
+F.M.frame = { Hide = function() menuHidden = true end }
+Refresh()
+assert(mover:IsEnabled(), "the registered mover must be available from the preview")
+local combat = InCombatLockdown
+InCombatLockdown = function() return true end
+Refresh()
+assert(not mover:IsEnabled(), "combat must disable the shortcut")
+mover.scripts.OnClick()
+assert(not selected and not menuHidden, "combat must block Edit Mode entry")
+InCombatLockdown = combat
+Refresh()
+assert(mover:IsEnabled(), "leaving combat must restore the shortcut")
+mover.scripts.OnClick()
+assert(selected and not menuHidden, "a refused Edit Mode entry must keep the options window open")
+allowEntry = true
+mover.scripts.OnClick()
+assert(selected and menuHidden, "the shortcut must select the Quest Progress mover and clear the options window")
+F.S.OpenEditMode, F.S.HasOwnedMover, F.M.frame = openEditMode, hasOwnedMover, menu
+
 preview.questStylePicker.set(3)
 Refresh()
 assert(F.S.Config("questProgress").cardStyle == 3 and not row.background:IsShown() and not row.bar:IsShown())
@@ -89,7 +118,7 @@ assert(F.S.Set("questProgress", "animate", true))
 preview.playButton.scripts.OnClick()
 local abandoned = timer
 ui.select("announcements")
-assert(abandoned.cancelled and not preview.questStylePicker:IsShown() and not row:IsShown())
+assert(abandoned.cancelled and not preview.questStylePicker:IsShown() and not row:IsShown() and not mover:IsShown())
 abandoned.run()
 assert(preview.id == "announcements" and not row:IsShown(), "a cancelled timer repainted the old tab")
 
@@ -99,6 +128,9 @@ F.SetCurrent(narrow)
 F.M.pages.suite_hud.build(narrow)
 local narrowUI = assert(narrow._msufSuiteHUDWorkspace)
 narrowUI.select("questProgress")
+local narrowMove, narrowPlay = narrowUI.preview.moveQuestProgressButton, narrowUI.preview.playButton
+assert(narrowMove:IsShown() and narrowMove.points[1][3] - 26 >= narrowPlay.points[1][3],
+    "the narrow Quest Progress toolbar must leave Play preview clear")
 assert(F.S.Set("questProgress", "width", 520))
 narrowUI.preview.pickers.questProgress.set("stack")
 local canvas = narrowUI.preview.canvas

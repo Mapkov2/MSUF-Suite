@@ -235,7 +235,9 @@ local function Select(ui, id)
     local wasAdditional = ui.additional == true
     ui.id, ui.additional = id, id == nil
     local announcements = id == "announcements"
-    Preview.QuestProgress.SetShown(ui, id == "questProgress")
+    local questProgress = id == "questProgress"
+    Preview.QuestProgress.SetShown(ui, questProgress)
+    ui.moveQuestProgressButton:SetShown(questProgress)
     for _, target in ipairs(ui.bannerTargets) do target:SetShown(announcements) end
     if not id then
         ui.host:Hide()
@@ -252,7 +254,7 @@ local function Select(ui, id)
         ui.selection:Show()
     end
     SelectTarget(ui, same and ui.target or nil, same and ui.marked)
-    ui.playButton:SetShown(announcements or id == "questProgress")
+    ui.playButton:SetShown(announcements or questProgress)
     P.W.SetControlShown(ui.artPicker, announcements)
     if ui.framePicker then P.W.SetControlShown(ui.framePicker, announcements) end
     for key, picker in pairs(ui.pickers) do P.W.SetControlShown(picker, key == id) end
@@ -454,7 +456,7 @@ local function Pickers(ui, parent)
         ui.framePicker = DecorationPicker(ui, parent, artworkX + announcementWidth + 12, announcementWidth,
             { key = "frameStyle", switch = "showFrame", section = "suite_hud_announcements_frame", view = "view.frame" })
     end
-    return artworkX
+    return artworkX, announcementWidth
 end
 
 function Preview.Build(ctx, parent, width)
@@ -485,13 +487,25 @@ function Preview.Build(ctx, parent, width)
             Preview.Stop(ui)
         end })
     BannerEditor(ui)
-    local detailsX = Pickers(ui, parent)
+    local detailsX, pickerWidth = Pickers(ui, parent)
     local playX = width - 130
     ui.playButton = P.T.Button(parent, "Play preview", 146, 26)
     ui.playButton:SetPoint("TOPLEFT", playX, -66)
     HM.SkipHistoryCheckpoint(ui.playButton)
     HM.AllowCombatClick(ui.playButton)
     ui.playButton:SetScript("OnClick", function() Preview.Play(ui, true) end)
+    local move = P.Button(ctx, parent, "Move in Edit Mode", 0, 0, 146,
+        function() P.MoveOnScreen("questProgress", "notices") end,
+        function() return P.EditModeReady() and S.HasOwnedMover("questProgress", "notices") end)
+    local moveLabel = HM.GetControlLabel(move)
+    local moveWidth = math.max(146, math.ceil(moveLabel and moveLabel:GetUnboundedStringWidth() or 0) + 20)
+    local besidePlay = playX - moveWidth - 24 >= detailsX + pickerWidth
+    move:ClearAllPoints()
+    move:SetPoint("TOPLEFT", besidePlay and playX - moveWidth - 12 or width + 16 - moveWidth, besidePlay and -66 or -36)
+    move:SetWidth(moveWidth)
+    HM.SkipHistoryCheckpoint(move)
+    move:Hide()
+    ui.moveQuestProgressButton = move
     -- The level sample hides the artwork picker and uses its slot for details.
     ui.levelDetailsButton = P.T.Button(parent, "Level-up details", math.min(160, playX - detailsX - 12), 26)
     ui.levelDetailsButton:SetPoint("TOPLEFT", detailsX, -66)
