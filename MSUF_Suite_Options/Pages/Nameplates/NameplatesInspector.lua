@@ -164,7 +164,13 @@ local function BuildFooter(ui, inspector)
         -- The whole plate: every section of this plate kind, without leaving it.
         if not def and not handle and ui.workspace then return P.NameplatesWorkspace.Reveal(ui.workspace) end
         local first = inspector.rules and inspector.rules[1]
-        if first and P.OpenNameplateSetting(first.key) then return end
+        if first then
+            -- Status settings: this plate kind's own Status icons section.
+            if P.OpenNameplateStatusItem(ui.sampleKind, first.key, ui.scope) then return end
+            -- Never switch the plate kind for a setting another kind's section lists.
+            local _, side = P.NameplateSearchTarget(first)
+            if (not side or side == P.NameplatesWorkspace.Kind()) and P.OpenNameplateSetting(first.key) then return end
+        end
         if def and def.key == "castShield" then return P.OpenNameplateCastDetail(ui.sampleKind, "general") end
         if def or handle then return Elements.OpenSettings(ui) end
         P.OpenNameplateSetting("look")
