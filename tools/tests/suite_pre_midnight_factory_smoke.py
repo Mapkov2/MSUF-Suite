@@ -108,6 +108,22 @@ local function CheckMeterTypography(Suite, modules)
         assert(not meter[role .. "FontCustom"], role .. " must inherit the shared meter font style")
     end
 end
+local function CheckMinimapInfoRow(Suite, map)
+    local anchors = Suite.MinimapAnchorPoints
+    assert(map.infoClock and map.infoFPS and map.infoLatency
+        and anchors[map.infoClockAnchor] == "BOTTOMLEFT" and anchors[map.infoFPSAnchor] == "BOTTOM"
+        and anchors[map.infoLatencyAnchor] == "BOTTOMRIGHT", "the minimap info row must use left, center and right anchors")
+    assert(map.infoClockSize == map.infoFPSSize and map.infoFPSSize == map.infoLatencySize
+        and map.infoClockY == 26 and map.infoFPSY == map.infoClockY and map.infoLatencyY == map.infoClockY,
+        "the minimap info row needs a shared baseline above the bottom marker")
+    local clockRight = map.infoClockX + map.infoClockWidth
+    local fpsCenter = map.size / 2 + map.infoFPSX
+    local latencyLeft = map.size + map.infoLatencyX - map.infoLatencyWidth
+    local leftGap = fpsCenter - map.infoFPSWidth / 2 - clockRight
+    local rightGap = latencyLeft - (fpsCenter + map.infoFPSWidth / 2)
+    assert(map.infoClockX == -map.infoLatencyX and fpsCenter == map.size / 2
+        and leftGap >= 4 and leftGap == rightGap, "minimap info columns must have matching insets and gaps")
+end
 local function CheckTooltip(modules)
     local tooltip = modules.tooltipAppearance
     local layout = tooltip.tooltipLayout
@@ -512,10 +528,8 @@ for _, forever in ipairs({ false }) do
     assert(meter.w2Type == 10 and meter.w3Type == 3 and meter.headerMouseover and meter.headerButtonStyle == 2
         and not meter.headerSelectors and not meter.headerTimer)
     local map = m.minimap
-    assert(map.buttonMailX == 29 and map.buttonMailY == -2
-        and map.infoClockAnchor == 7 and map.infoFPSAnchor == 9 and map.infoLatencyAnchor == 9
-        and map.infoClockX + map.infoClockWidth < map.size + map.infoFPSX - map.infoFPSWidth
-        and map.infoFPSX < map.infoLatencyX - map.infoLatencyWidth)
+    assert(map.buttonMailX == 29 and map.buttonMailY == -2)
+    CheckMinimapInfoRow(Suite, map)
 
     assert(Suite.Skin.EnsureEngine())
     local bundle = "MSUFS3:" .. Suite.PreMidnightFramesCompact .. "\n"
@@ -594,6 +608,7 @@ do
     CheckUpperRightLayout(Suite, Suite.DB, fixtures[installed].payload)
     CheckObjectiveTracker(modules)
     CheckMeterTypography(Suite, modules)
+    CheckMinimapInfoRow(Suite, modules.minimap)
     assert(not modules.actionbars.castAnimations and modules.actionbars.procGlow == Suite.ActionBarEnum.PROC_GLOW.BLIZZARD,
         "Forever Pre-Midnight must turn off cast and channel animations while keeping spell alerts")
 

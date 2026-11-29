@@ -363,6 +363,14 @@ def meter_appearance(config):
         leftSize=12, rightSize=11, titleSize=12, headerFontSize=12, classColors=True, barAlpha=50)
 
 
+def minimap_info_row(config):
+    # Keep the bottom edge free for the existing minimap indicators.
+    for field, anchor, x in (("Clock", 7, 6), ("FPS", 8, 0), ("Latency", 9, -6)):
+        prefix = f"info{field}"
+        put(config, **{prefix + key: value for key, value in
+                       dict(Anchor=anchor, X=x, Y=26, Width=48, Size=10).items()})
+
+
 def tooltip_appearance(entries):
     tooltip = entries.setdefault(b"tooltipAppearance", {})
     put(tooltip, enabled=True, configured=True, itemTooltipStyle="card")
@@ -407,10 +415,8 @@ def panels(entries):
         showLanding=1, landingX=2, landingY=34,
         queueStatusEnabled=True, queueStatusHidden=False, queueStatusSize=26,
         queueStatusX=147, queueStatusY=-50,
-        infoLocation=False, infoClockAnchor=7,
-        infoClockX=12, infoClockY=3, infoClockWidth=56, infoClockSize=10,
-        infoFPSAnchor=9, infoFPSX=-49, infoFPSY=3, infoFPSWidth=40, infoFPSSize=10,
-        infoLatencyAnchor=9, infoLatencyX=-6, infoLatencyY=3, infoLatencyWidth=40, infoLatencySize=10)
+        infoLocation=False)
+    minimap_info_row(entries[b"minimap"])
     put(entries[b"playerAuras"], enabled=True, iconWidth=24, iconHeight=24, perRow=12,
         spacing=1, rowSpacing=1, x=15, y=0, debuffX=-15, debuffOffset=138,
         debuffIconWidth=28, debuffIconHeight=28, timerAnchor=2, fontSize=10,
@@ -512,6 +518,7 @@ def forever_profiles(source, nameplates):
     put(entries[b"playerAuras"], buffSkin="CUSTOM", debuffSkin="CUSTOM", borderSize=1, borderColor="000000")
     put(entries[b"navigation"], enabled=False)
     meter_appearance(entries[b"damageMeter"])
+    minimap_info_row(entries[b"minimap"])
     tooltip_appearance(entries)
     quest_hud(entries)
     menu_data_text(entries)
