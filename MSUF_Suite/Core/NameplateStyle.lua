@@ -626,7 +626,8 @@ function Style.PlaceMarker(region, owner, kind, x, y, anchor)
 end
 
 function Style.PaintMarker(texture, kind, size, color, variant)
-    local atlas = variant == "boss" and "worldquest-icon-boss" or Style.Markers[kind].atlas
+    -- Only the boss and rare marker has a boss variant; a quest marker stays a quest marker.
+    local atlas = kind == "elite" and variant == "boss" and "worldquest-icon-boss" or Style.Markers[kind].atlas
     if kind == "elite" then color = variant == "elite" and "ffd45e" or "ffffff" end
     if kind == "quest" then color = "ffffff" end
     if texture._msufMarkerAtlas ~= atlas then
