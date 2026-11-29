@@ -60,9 +60,9 @@ local function Options(world, client)
     Load(world, "MSUF_Suite/Core/HostBridgeMenu", Suite)
     local P = {}
     Load(world, "MSUF_Suite_Options/Menu/Bridge", P)
-    Load(world, "MSUF_Suite_Options/Pages/DataTextsSourcePicker", P)
+    Load(world, "MSUF_Suite_Options/Pages/DataTexts/DataTextsSourcePicker", P)
     Load(world, "MSUF_Suite_Options/Menu/DeletePicker", P)
-    Load(world, "MSUF_Suite_Options/Pages/DataTextsWorkspace", P)
+    Load(world, "MSUF_Suite_Options/Pages/DataTexts/DataTextsWorkspace", P)
     return P, function() return close or fallback end, function() return outline end
 end
 

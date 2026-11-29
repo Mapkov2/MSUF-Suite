@@ -5,7 +5,7 @@ loadfile = function(path)
     local baseline, file = os.getenv("MINIMAP_LAYER_BASELINE"), os.getenv("MINIMAP_LAYER_FILE")
     if baseline and path == root .. "/" .. file then target = baseline .. "/" .. file end
     local chunk = assert(original(target))
-    if path:match("/Pages/MinimapPreview%.lua$") then
+    if path:match("/Pages/Minimap/MinimapPreview%.lua$") then
         return function(addon, namespace)
             P = namespace
             local register = P.M.RegisterControlMetadata

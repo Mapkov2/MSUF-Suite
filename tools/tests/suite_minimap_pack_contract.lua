@@ -340,7 +340,7 @@ do
     local original, ui, P = loadfile
     loadfile = function(path)
         local chunk = assert(original(path))
-        if path:match("/Pages/MinimapPreview%.lua$") then
+        if path:match("/Pages/Minimap/MinimapPreview%.lua$") then
             return function(addon, ns)
                 P = ns
                 local register = P.M.RegisterControlMetadata
@@ -352,7 +352,7 @@ do
                 chunk(addon, ns)
             end
         end
-        if path:match("/Pages/Minimap%.lua$") then
+        if path:match("/Pages/Minimap/Minimap%.lua$") then
             return function(addon, ns)
                 chunk(addon, ns)
                 for _, spec in ipairs(ns.pages) do

@@ -125,6 +125,8 @@ cases = [
 for filename, before, after, test, expected in cases:
     folder = "Menu" if filename in ("Workspace.lua", "PreviewCanvas.lua") else "Pages"
     target = f"MSUF_Suite_Options/{folder}/{filename}" if filename not in ("Rows.lua", "Window.lua") else f"MSUF_Suite_DamageMeter/{filename}"
+    if folder == "Pages":  # options pages sit in feature subfolders
+        target = next((Path(root) / "MSUF_Suite_Options/Pages").rglob(filename)).relative_to(root).as_posix()
     script = f'''
 arg = {{ {json.dumps(root)}, "Mainline" }}
 local original = loadfile

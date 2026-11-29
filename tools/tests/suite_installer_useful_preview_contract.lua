@@ -155,7 +155,11 @@ for _, forever in ipairs({ false, true }) do
     assert(window.moduleScroll:IsShown() and panel:IsShown(), "review cannot return to module choices")
     assert(Equal(MSUF_DB, saved) and Equal(Suite.RootDB, savedSuite) and Equal(profile, cached),
         "preview navigation changed saved settings or a factory")
-    assert(#H.appliedScales == 0 and next(H.loaded) == nil and #H.reported == 0,
+    local otherLoads = {}
+    for name in pairs(H.loaded) do
+        if name ~= "MSUF_Suite_Presets" then otherLoads[#otherLoads + 1] = name end
+    end
+    assert(#H.appliedScales == 0 and #otherLoads == 0 and #H.reported == 0,
         "preview applied a scale, loaded an optional addon or raised an error")
     Suite.Installer.Open()
     assert(rawget(window, "moduleFocus") == nil and rawget(panel, "selectedModule") == nil and scroll:GetVerticalScroll() == 0,

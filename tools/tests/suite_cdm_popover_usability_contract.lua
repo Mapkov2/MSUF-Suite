@@ -393,7 +393,7 @@ function tests.SPLIT()
     local toc = handle:read("*a")
     handle:close()
     local files = {}
-    for file in toc:gmatch("(Pages\\CooldownManagerPopover%w*%.lua)") do files[#files + 1] = file:gsub("\\", "/") end
+    for file in toc:gmatch("(Pages\\CooldownManager\\CooldownManagerPopover%w*%.lua)") do files[#files + 1] = file:gsub("\\", "/") end
     assert(#files == 3, "SPLIT: the TOC must list the popover and its two helper files")
     if Page.popover then Page.popover:Hide() end
     for _, name in ipairs(SPLIT_EXPORTS) do Page[name] = nil end

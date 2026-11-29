@@ -14,7 +14,7 @@ local spies = {
 }
 loadfile = function(path)
     local chunk = assert(original(path))
-    if path:match("/Pages/MinimapPreview%.lua$") then
+    if path:match("/Pages/Minimap/MinimapPreview%.lua$") then
         return function(addon, namespace)
             P = namespace
             local register = P.M.RegisterControlMetadata

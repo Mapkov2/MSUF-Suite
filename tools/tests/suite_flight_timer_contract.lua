@@ -614,7 +614,8 @@ end
 local manifest=assert(io.open(qol.."MSUF_Suite_QualityOfLife_Mainline.toc","rb"))
 local contents=manifest:read("*a"):gsub("\r\n","\n")
 manifest:close()
-assert(contents:find("ForeverFlightTimes.lua\nForeverFlightDistances.lua\nFlightTimerData.lua\nFlightTimer.lua",1,true),
+assert(contents:find("Forever\\ForeverFlightTimes.lua\nForever\\ForeverFlightDistances.lua\n"
+        .. "Navigation\\FlightTimerData.lua\nNavigation\\FlightTimer.lua",1,true),
     "flight timer dependencies are missing from the load graph")
 local loadTimes=assert(loadfile(qol.."Forever/ForeverFlightTimes.lua"))
 local loadDistances=assert(loadfile(qol.."Forever/ForeverFlightDistances.lua"))

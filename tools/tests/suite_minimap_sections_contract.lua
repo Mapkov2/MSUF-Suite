@@ -2,7 +2,7 @@ local root = assert(arg[1])
 local originalLoad, override = loadfile, os.getenv("MINIMAP_SECTIONS_SOURCE")
 if override then
     loadfile = function(path)
-        return originalLoad(path:match("/Pages/MinimapSections%.lua$") and override or path)
+        return originalLoad(path:match("/Pages/Minimap/MinimapSections%.lua$") and override or path)
     end
 end
 SUITE_OPTIONS_FIXTURE = true

@@ -2,7 +2,7 @@ local root=assert(arg[1])
 local original,ui,P=loadfile
 loadfile=function(path)
     local chunk=assert(original(path))
-    if path:match("/Pages/MinimapPreview%.lua$") then
+    if path:match("/Pages/Minimap/MinimapPreview%.lua$") then
         return function(addon,ns)
             P=ns
             local register=P.M.RegisterControlMetadata
