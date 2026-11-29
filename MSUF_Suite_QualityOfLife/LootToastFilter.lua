@@ -120,10 +120,39 @@ local function SetQuantity(frame, quantity)
     frame.count:SetText(quantity > 1 and "x" .. quantity or "")
 end
 
-local function MergeToast(self, itemLink, quantity)
+local function ReadGoals(source)
+    local goals, count = {}, 0
+    if not S.PublicText(source) then return goals end
+    for entry in source:gmatch("[^,;\n]+") do
+        local id, amount = entry:match("^%s*(%d+)%s*:%s*(%d+)%s*$")
+        id, amount = tonumber(id), tonumber(amount)
+        if id and id > 0 and id <= 2147483647 and amount > 0 and amount <= 1000000 then
+            if not goals[id] then count = count + 1 end
+            goals[id] = amount
+            if count == MAX_IDS then break end
+        end
+    end
+    return goals
+end
+
+local function PaintGoal(self, frame, itemID, gained)
+    local goal = self.goals[itemID]
+    if not goal then return end
+    local total = C_Item.GetItemCount(itemID)
+    if not S.Finite(total) or total < 0 then return end
+    frame.count:SetText(S.Text("%d / %d", true):format(total, goal))
+    if not self.config.goalSound or total < goal or total - gained >= goal then return end
+    local now, last = GetTime(), self.goalSoundAt[itemID]
+    if last and now - last < 1 then return end
+    self.goalSoundAt[itemID] = now
+    PlaySound(SOUNDKIT.UI_WORLDQUEST_COMPLETE)
+end
+
+local function MergeToast(self, itemLink, quantity, itemID)
     for _, frame in ipairs(self.toasts) do
         if frame.link == itemLink and frame.quantity then
             SetQuantity(frame, frame.quantity + quantity)
+            PaintGoal(self, frame, itemID, quantity)
             self.context:After(POPUP_SECONDS, frame.expire)
             return true
         end
@@ -132,17 +161,18 @@ local function MergeToast(self, itemLink, quantity)
 end
 
 local function ShowToast(self, itemLink, quantity, arrived)
-    if MergeToast(self, itemLink, quantity) then return end
+    local itemID, _, _, _, _, classID = C_Item.GetItemInfoInstant(itemLink)
+    if not S.Finite(itemID) then return end
+    local goal = self.goals[itemID]
+    if MergeToast(self, itemLink, quantity, itemID) then return end
     local name, _, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemLink)
     if not arrived and S.Public(name) and name == nil then return Wait(self, itemLink, quantity) end
     local minQuality = self.config.minQuality
     if not S.Finite(minQuality) then minQuality = 4 end
-    if not S.PublicText(name) or not S.Finite(quality)
-        or quality < minQuality or not S.Finite(icon) then return end
-    local itemID, _, _, _, _, classID = C_Item.GetItemInfoInstant(itemLink)
-    if not S.Finite(itemID) or (next(self.ids) and not self.ids[itemID]) then return end
+    if not S.PublicText(name) or not S.Finite(icon) then return end
+    if not goal and (not S.Finite(quality) or quality < minQuality or next(self.ids) and not self.ids[itemID]) then return end
     local filter = self.config.kindFilter or ALL_ITEMS
-    if filter ~= ALL_ITEMS then
+    if not goal and filter ~= ALL_ITEMS then
         local mount, pet = false, false
         if filter ~= PETS_ONLY then
             local mountID = C_MountJournal.GetMountFromItem(itemID)
@@ -165,8 +195,39 @@ local function ShowToast(self, itemLink, quantity, arrived)
     frame.icon:SetTexture(icon)
     frame.name:SetText(name)
     SetQuantity(frame, quantity)
+    PaintGoal(self, frame, itemID, quantity)
     frame:Show()
     self.context:After(POPUP_SECONDS, frame.expire)
+end
+
+-- Retail can report the same drop through both the native toast and chat.
+-- A bag update settles the carried count; the one-shot timer covers loot
+-- with no delayed bag event. Only an item with a configured goal uses this.
+local function FlushGoals(self)
+    self.context:RemoveEvent("BAG_UPDATE_DELAYED")
+    self.context:Cancel(FlushGoals)
+    local pending = self.pendingGoals
+    self.pendingGoals = {}
+    for _, drop in pairs(pending) do
+        ShowToast(self, drop.link, math.max(drop.native, drop.chat))
+    end
+end
+
+local function ReceiveLoot(self, itemLink, quantity, native)
+    local id = C_Item.GetItemInfoInstant(itemLink)
+    if not S.Finite(id) then return end
+    if not self.goals[id] then
+        if native or NS.Client.isForever then ShowToast(self, itemLink, quantity) end
+        return
+    end
+    if not next(self.pendingGoals) then
+        self.context:Event("BAG_UPDATE_DELAYED", FlushGoals)
+        self.context:After(.3, FlushGoals)
+    end
+    local drop = self.pendingGoals[id] or { link = itemLink, native = 0, chat = 0 }
+    local channel = native and "native" or "chat"
+    drop[channel] = drop[channel] + quantity
+    self.pendingGoals[id] = drop
 end
 
 ItemArrived = function(self, _, itemID, success)
@@ -207,7 +268,7 @@ local function LootToast(self, _, kind, itemLink, quantity, _, _, personal)
         or not S.Public(personal) or personal ~= true
         or not S.PublicText(itemLink) or not S.Finite(quantity)
         or quantity < 1 then return end
-    ShowToast(self, itemLink, quantity)
+    ReceiveLoot(self, itemLink, quantity, true)
 end
 
 local function Escape(text)
@@ -243,7 +304,22 @@ local function ChatLoot(self, _, message)
         end
     end
     if not link and self.lootSingle then link, count = message:match(self.lootSingle), 1 end
-    if link and count and count > 0 then ShowToast(self, link, count) end
+    if link and count and count > 0 then ReceiveLoot(self, link, count, false) end
+end
+
+local function SyncGoals(self)
+    if self.pendingGoals and next(self.pendingGoals) then
+        self.context:RemoveEvent("BAG_UPDATE_DELAYED")
+        self.context:Cancel(FlushGoals)
+    end
+    self.goals, self.goalSoundAt, self.pendingGoals = ReadGoals(self.config.itemGoals), {}, {}
+    if NS.Client.isForever or next(self.goals) then
+        self.lootSingle = LootPattern(LOOT_ITEM_SELF)
+        self.lootMultiple, self.lootLinkIndex = LootPattern(LOOT_ITEM_SELF_MULTIPLE)
+        self.context:Event("CHAT_MSG_LOOT", ChatLoot)
+    else
+        self.context:RemoveEvent("CHAT_MSG_LOOT")
+    end
 end
 
 function M:Enable()
@@ -251,18 +327,14 @@ function M:Enable()
     self.host:SetSize(TOAST_WIDTH, (MAX_TOASTS - 1) * TOAST_STEP + TOAST_HEIGHT)
     S.PlaceHost(self.host, self.config)
     self.ids = S.QoLParseIDs(self.config.itemIDs, MAX_IDS)
-    if NS.Client.isForever then
-        self.lootSingle = LootPattern(LOOT_ITEM_SELF)
-        self.lootMultiple, self.lootLinkIndex = LootPattern(LOOT_ITEM_SELF_MULTIPLE)
-        self.context:Event("CHAT_MSG_LOOT", ChatLoot)
-    else
-        self.context:Event("SHOW_LOOT_TOAST", LootToast)
-    end
+    SyncGoals(self)
+    if not NS.Client.isForever then self.context:Event("SHOW_LOOT_TOAST", LootToast) end
     if S.editMode then ShowSamples(self) end
 end
 
 function M:Refresh()
     self.ids = S.QoLParseIDs(self.config.itemIDs, MAX_IDS)
+    SyncGoals(self)
     S.PlaceHost(self.host, self.config)
     local style = S.QoLStyle(self.config)
     for _, frame in ipairs(self.toasts) do PaintToast(frame, style) end
@@ -276,7 +348,11 @@ function M:HideEditPreview()
 end
 
 function M:Disable()
-    self.context:RemoveEvent(NS.Client.isForever and "CHAT_MSG_LOOT" or "SHOW_LOOT_TOAST")
+    self.context:RemoveEvent("CHAT_MSG_LOOT")
+    self.context:RemoveEvent("SHOW_LOOT_TOAST")
+    self.context:RemoveEvent("BAG_UPDATE_DELAYED")
+    if self.pendingGoals and next(self.pendingGoals) then self.context:Cancel(FlushGoals) end
+    self.pendingGoals = {}
     HideAll(self)
     StopWaiting(self)
     self.ids = {}

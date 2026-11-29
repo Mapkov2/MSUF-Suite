@@ -14,6 +14,11 @@ if NS.Client.isForever then
     B.Add("dailyComfort", Bool("restedLogout", "Warn when logging out outside a rest area"),
         "daily_moments", "Screenshots and logout")
 end
+B.Section("lootToastFilter", "filtered_loot", "Filtered loot notice", {
+    B.Tooltip(B.String("itemGoals", "Loot goals by item ID and amount", "", 800),
+        "Enter item ID:amount pairs separated by commas, for example 4304:20. These items always show a notice."),
+    Bool("goalSound", "Play a sound when a loot goal is reached", true),
+})
 
 B.Module("threatMeter", {
     title = "Threat meter (Forever)", description = "Your group's threat on the enemy you watch, read from Blizzard's own threat data, with an optional second window for your focus.",

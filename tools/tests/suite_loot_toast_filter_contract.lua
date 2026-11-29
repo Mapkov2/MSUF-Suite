@@ -220,4 +220,23 @@ assert(shows == before + 1 and item and item.count.text == "x4",
     "Forever drops and localized stacked count did not merge")
 module:Disable()
 assert(not context.events.CHAT_MSG_LOOT, "Forever left its loot listener active")
+
+NS.Client.isForever = false
+local carried, sounds = 18, 0
+C_Item.GetItemCount = function(id) assert(id == 101); return carried end
+S.Text = function(value) return value end
+SOUNDKIT = { UI_WORLDQUEST_COMPLETE = 12 }
+PlaySound = function(sound) assert(sound == 12); sounds = sounds + 1 end
+module.config.itemGoals, module.config.goalSound = "bad, 101:20", true
+module:Enable()
+link = "|Hitem:101|h[Rare item]|h"
+Toast("item", link, 2, true)
+Chat("2 times: " .. link .. ".")
+assert(context.events.BAG_UPDATE_DELAYED and sounds == 0)
+carried = 20
+context.events.BAG_UPDATE_DELAYED(module, "BAG_UPDATE_DELAYED")
+for _, frame in ipairs(frames) do if frame.link == link then item = frame end end
+assert(item and item.count.text == "20 / 20" and item.quantity == 2 and sounds == 1)
+assert(not context.events.BAG_UPDATE_DELAYED)
+module:Disable()
 print("suite_loot_toast_filter_contract: ok")
