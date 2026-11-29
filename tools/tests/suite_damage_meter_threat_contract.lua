@@ -113,6 +113,7 @@ C_Spell={GetSpellName=function() return "Spell" end,GetSpellTexture=function() r
 local afters={}
 C_Timer={NewTimer=function() return {Cancel=function() end} end,After=function(delay,callback) afters[#afters+1]={delay=delay,callback=callback} end}
 UIParent=NewRegion("Frame");UIParent:SetSize(1920,1080)
+GetPhysicalScreenSize=function() return 1920,768 end
 GetCursorPosition=function() return 700,500 end
 GameTooltip=NewRegion("Frame")
 function GameTooltip:SetOwner(owner) self.owner=owner end

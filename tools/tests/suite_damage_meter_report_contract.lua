@@ -394,8 +394,8 @@ do
     assert(frame.scale == 1.5, "the window frame did not take its scale")
     assert(c.w1X == -67 and c.w1Y == 33, "a new scale must keep the corner in place: " .. c.w1X .. "," .. c.w1Y)
     local point = frame.points[1]
-    assert(point[1] == "BOTTOMRIGHT" and point[4] == -67 and point[5] == 33, "the window was not re-anchored")
-    assert(math.abs(point[4] * 1.5 + 100) <= 1 and math.abs(point[5] * 1.5 - 50) <= 1, "the window moved on screen")
+    assert(point[1] == "BOTTOMRIGHT" and point[4] * 1.5 == -100 and point[5] * 1.5 == 50,
+        "the scaled window did not re-anchor to its original screen pixels")
     Settings({ w1Scale = 100 })
     assert(frame.scale == 1 and c.w1X == -100 and c.w1Y == 50, "scale back to 100% must restore the position")
     -- A change that brings its own offsets (profile, reset, import) keeps them.

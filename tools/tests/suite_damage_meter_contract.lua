@@ -206,6 +206,8 @@ local function RunAfters(delay)
 end
 UIParent=NewRegion("Frame");UIParent.right,UIParent.bottom=1920,0
 UIParent:SetSize(1920,1080)
+local physicalHeight=768
+GetPhysicalScreenSize=function() return 1920,physicalHeight end
 GetCursorPosition=function() return 700,500 end
 GameTooltip=NewRegion("Frame")
 function GameTooltip:SetOwner(owner) self.owner=owner end
@@ -771,6 +773,45 @@ assert(elements.window1.extraControls[1].id=="w1X" and elements.window1.extraCon
     and c.w1Width==windowState.values.w1Width and c.w1Height==windowState.values.w1Height,
     "meter popup dimensions did not apply and restore")
 assert(elements.window1.label=="Damage Meter 1" and elements.window1.isEnabled() and not elements.window2.isEnabled())
+do
+    local layout={windowCount=3,w1X=-152,w1Y=2,w1Width=150,w1Height=160,w1Scale=100,
+        w2Width=150,w2Height=52,w2Scale=100,w2AnchorWindow=2,w2AnchorSide=3,w2AnchorGap=0,
+        w3Width=150,w3Height=107,w3Scale=100,w3AnchorWindow=3,w3AnchorSide=2,w3AnchorGap=1}
+    local prior={}
+    for key in pairs(layout) do prior[key]=c[key] end
+    assert(S.SetMany("damageMeter",layout))
+    local function Pixels(units, index)
+        return math.floor(units * D.windows[index].cfgScale * physicalHeight / 768 + .5)
+    end
+    local a,b,d=D.windows[1].frame,D.windows[2].frame,D.windows[3].frame
+    local function CheckEdges()
+        assert(b.points[1][2]==a and d.points[1][2]==b, "linked meters lost their window anchors")
+        assert(Pixels(b.points[1][4],2)==0 and Pixels(d.points[1][4],3)==0
+            and Pixels(b:GetWidth(),2)==Pixels(d:GetWidth(),3), "right column does not share both vertical edges")
+        assert(Pixels(a:GetHeight(),1)==Pixels(b:GetHeight(),2)+Pixels(d.points[1][5],3)+Pixels(d:GetHeight(),3),
+            "linked meter headers land on different physical pixels")
+    end
+    physicalHeight=1008
+    for i=1,3 do D.PlaceWindow(D.windows[i]) end
+    CheckEdges()
+    for _,height in ipairs({768,900,1080,1440,2160}) do
+        physicalHeight=height
+        Event("DISPLAY_SIZE_CHANGED")
+        CheckEdges()
+    end
+    physicalHeight=768
+    Event("UI_SCALE_CHANGED")
+    CheckEdges()
+    assert(c.w1Height==160 and c.w2Height==52 and c.w3Height==107 and c.w3AnchorGap==1,
+        "pixel alignment rewrote the saved window geometry")
+    assert(S.SetMany("damageMeter",{w2Width=200,w3Width=300,w2Scale=75,w3Scale=50,w2Height=72,
+        w3Height=210,w3AnchorGap=2}))
+    physicalHeight=1008
+    Event("DISPLAY_SIZE_CHANGED")
+    CheckEdges()
+    physicalHeight=768
+    assert(S.SetMany("damageMeter",prior))
+end
 do
     local before={windowCount=c.windowCount,w2AnchorWindow=c.w2AnchorWindow,w3AnchorWindow=c.w3AnchorWindow,
         w3Scale=c.w3Scale,w3X=c.w3X,w3Y=c.w3Y}

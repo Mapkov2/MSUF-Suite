@@ -21,6 +21,67 @@ local UV = {
     { .1328125, .0625, .1328125, .9375, .2421875, .0625, .2421875, .9375 },
 }
 
+local anchors = {
+    { "TOPRIGHT", "BOTTOMRIGHT", 0, -1 }, { "BOTTOMRIGHT", "TOPRIGHT", 0, 1 },
+    { "BOTTOMLEFT", "BOTTOMRIGHT", 1, 0 }, { "BOTTOMRIGHT", "BOTTOMLEFT", -1, 0 },
+}
+
+function D.WindowHeight(win)
+    local rows, style = D.RaidRows(win), M.style
+    local height = rows and (style.headerSpace + 2 + rows * style.barHeight + (rows - 1) * style.spacing)
+        or M.config[D.KEYS[win.index].Height]
+    return height, rows
+end
+
+-- Resolve the unsnapped edges in UIParent units. Rounding each window's
+-- height separately lets two stacked windows drift from an equal-height
+-- neighbor. Snap the edges of the composed layout before taking differences.
+local function WindowRect(win)
+    local c, keys = M.config, D.KEYS[win.index]
+    local scale = c[keys.Scale] / 100
+    local width, height = c[keys.Width] * scale, D.WindowHeight(win) * scale
+    local parent = D.AnchorParent(win.index)
+    if not parent then return c[keys.X] * scale, c[keys.Y] * scale, width, height, scale end
+    local anchor, gap = anchors[c[keys.AnchorSide]] or anchors[1], c[keys.AnchorGap] or 8
+    local x, y, parentWidth, parentHeight = WindowRect(parent)
+    local dx, dy = anchor[3], anchor[4]
+    return x + dx * gap * scale + (dx > 0 and width or dx < 0 and -parentWidth or 0),
+        y + dy * gap * scale + (dy > 0 and parentHeight or dy < 0 and -height or 0),
+        width, height, scale, parent, anchor, gap
+end
+
+local function Snap(value, pixel)
+    return pixel and math.floor(value / pixel + .5) * pixel or value
+end
+
+function D.PlaceWindow(win)
+    local c, keys, frame = M.config, D.KEYS[win.index], win.frame
+    local x, y, width, height, scale, parent, anchor, gap = WindowRect(win)
+    local pixel = S.PixelUnit()
+    local right, bottom = Snap(x, pixel), Snap(y, pixel)
+    win.placing = true
+    frame:SetSize((right - Snap(x - width, pixel)) / scale, (Snap(y + height, pixel) - bottom) / scale)
+    frame:ClearAllPoints()
+    if parent then
+        local dx, dy = anchor[3] * gap * scale, anchor[4] * gap * scale
+        local edgeX, edgeY = dx > 0 and x - width or x, dy < 0 and y + height or y
+        frame:SetPoint(anchor[1], parent.frame, anchor[2],
+            (Snap(edgeX, pixel) - Snap(edgeX - dx, pixel)) / scale,
+            (Snap(edgeY, pixel) - Snap(edgeY - dy, pixel)) / scale)
+    else
+        frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", right / scale, bottom / scale)
+    end
+    win.placing = nil
+    win.placedConfig, win.placedX, win.placedY = c, c[keys.X], c[keys.Y]
+end
+
+function D.PlaceWindows()
+    for index = 1, M.config.windowCount do
+        local win = D.windows[index]
+        if win and not win.moving and not win.sizing then D.PlaceWindow(win) end
+    end
+end
+
 local function BorderSpec(c, prefix, size, color)
     local r, g, b = S.RGB(c[color])
     return { style = c[prefix .. "Style"] or 1, size = c[size], r = r, g = g, b = b,

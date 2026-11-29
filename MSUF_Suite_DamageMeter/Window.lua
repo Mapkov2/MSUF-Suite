@@ -180,6 +180,7 @@ function D.SyncWindow(win)
         win.offset, win.dirty = 0, true
     end
     D.ApplyScale(win)
+    D.PlaceWindow(win)
 end
 
 -- A lower-numbered parent makes all saved and imported anchor graphs acyclic.
@@ -187,25 +188,6 @@ function D.AnchorParent(index)
     local value = M.config[D.KEYS[index].AnchorWindow]
     local parent = Finite(value) and value - 1 or 0
     if parent > 0 and parent < index then return D.windows[parent] end
-end
-
-local anchorPoints = {
-    { "TOPRIGHT", "BOTTOMRIGHT", 0, -1 }, { "BOTTOMRIGHT", "TOPRIGHT", 0, 1 },
-    { "BOTTOMLEFT", "BOTTOMRIGHT", 1, 0 }, { "BOTTOMRIGHT", "BOTTOMLEFT", -1, 0 },
-}
-
-function D.PlaceWindow(win)
-    local c, keys = M.config, D.KEYS[win.index]
-    local parent = D.AnchorParent(win.index)
-    win.frame:ClearAllPoints()
-    if parent then
-        local point = anchorPoints[c[keys.AnchorSide]] or anchorPoints[1]
-        local gap = c[keys.AnchorGap] or 8
-        win.frame:SetPoint(point[1], parent.frame, point[2], gap * point[3], gap * point[4])
-    else
-        win.frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", c[keys.X], c[keys.Y])
-    end
-    win.placedConfig, win.placedX, win.placedY = c, c[keys.X], c[keys.Y]
 end
 
 -- The saved offsets are in the window's own scale (MSUF Edit Mode divides its
@@ -371,14 +353,10 @@ end
 
 -- Layout pass: runs when the style generation changed (after Refresh).
 function D.StyleWindowLayout(win)
-    local c, keys = M.config, D.KEYS[win.index]
+    local c = M.config
     local frame, header, body = win.frame, win.header, win.body
     win.styleGen = M.styleGen
-    local rows = D.RaidRows(win)
-    local style = M.style
-    local height = rows and (style.headerSpace + 2 + rows * style.barHeight + (rows - 1) * style.spacing)
-        or c[keys.Height]
-    frame:SetSize(c[keys.Width], height)
+    local height, rows = D.WindowHeight(win)
     header:ClearAllPoints()
     local headerPoint = c.headerVisible ~= false and c.headerOutside and "BOTTOM" or "TOP"
     header:SetPoint(headerPoint .. "LEFT", frame, "TOPLEFT", 0, 0)
@@ -410,7 +388,6 @@ end
 
 function D.StyleWindow(win)
     D.StyleWindowLayout(win)
-    D.PlaceWindow(win)
     local keys, rules = D.KEYS[win.index], S.catalog[M.id].rules
     win.frame:SetResizeBounds(rules[keys.Width].min, rules[keys.Height].min,
         rules[keys.Width].max, rules[keys.Height].max)
@@ -777,7 +754,7 @@ end
 -- Live resizing: recompute how many rows fit and repaint from the cache.
 function D.WindowSized(frame, _, height)
     local win = frame.win
-    if win.styleGen ~= M.styleGen or not Finite(height) then return end
+    if win.placing or win.styleGen ~= M.styleGen or not Finite(height) then return end
     local capacity = D.Capacity(height)
     if capacity == win.capacity then return end
     win.capacity = capacity

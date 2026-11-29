@@ -129,6 +129,7 @@ function S.DamageMeterDrawMenuPreview(parent, index, details)
         win.index, win.meterType = index, c[keys.Type] - 1
         -- The page fits the stage to the window at its own scale.
         win.previewZoom = c[keys.Scale] / 100
+        win.frame:SetSize(c[keys.Width], (D.WindowHeight(win)))
         D.StyleWindowLayout(win)
         D.LayoutMenuTimer(win, parent)
         PreviewFight(win)

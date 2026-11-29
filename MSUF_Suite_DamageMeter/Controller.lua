@@ -445,11 +445,11 @@ local function Roster()
             local win, rows = D.windows[i], M.config[D.KEYS[i].RaidRows]
             if win and rows and rows > 0 then
                 D.StyleWindowLayout(win)
-                D.PlaceWindow(win)
                 win.dirty, resized = true, true
             end
         end
     end
+    if resized then D.PlaceWindows() end
     D.ClearIdentities()
     D.SnapshotIdentities()
     D.PruneRemoteSpecs()
@@ -551,6 +551,8 @@ function D.UpdateEvents()
     Want("PLAYER_SPECIALIZATION_CHANGED", roles or remoteSpecs, SpecChanged, not remoteSpecs and "player" or nil)
     Want("INSPECT_READY", M.remoteSpecs, D.RemoteSpecReady)
     Want("ZONE_CHANGED_NEW_AREA", possible, World)
+    Want("UI_SCALE_CHANGED", possible, D.PlaceWindows)
+    Want("DISPLAY_SIZE_CHANGED", possible, D.PlaceWindows)
     Want("GROUP_ROSTER_UPDATE", (possible and M.load.group) or (shown and D.WantsGroupDetails())
         or threat or M.remoteSpecs or possible and WantsRaidRows(c), Roster)
     local mythic = D.WantsMythicEvents()
