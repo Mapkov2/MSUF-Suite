@@ -192,12 +192,32 @@ local function NativeColor(rec)
     end
 end
 
+-- Spellbook item hover starts the native pulse after opening its tooltip.
+-- Intercept only this animation so a native repaint cannot restart it.
+local function NativeSpellBookHighlightHook(animation, texture)
+    if not M.active or NS.Safety.IsForbidden(GameTooltip) then return end
+    local Field = NS.Safety.Field
+    local owner = GameTooltip:GetOwner()
+    local getParent = Field(owner, "GetParent")
+    if not getParent then return end
+    local row = getParent(owner)
+    local hasValidData = Field(SpellBookItemMixin, "HasValidData")
+    if hasValidData and Field(row, "HasValidData") == hasValidData and Field(row, "Button") == owner then
+        texture:Hide()
+        animation:Stop()
+    end
+end
+
 local function RefreshNativeButton(rec)
     InvalidateFeedback(rec)
     if not rec.nativeHooks then
         rec.nativeHooks = true
         hooksecurefunc(rec.button, "UpdateUsable", NativeUsableHook)
         hooksecurefunc(rec.button, "UpdateState", NativeStateHook)
+        local animation, texture = rec.button.SpellHighlightAnim, rec.button.SpellHighlightTexture
+        if animation and texture then
+            hooksecurefunc(animation, "Play", function(group) NativeSpellBookHighlightHook(group, texture) end)
+        end
     end
     if not AB.directDuration then
         cooldownOwners[rec.button.cooldown] = rec

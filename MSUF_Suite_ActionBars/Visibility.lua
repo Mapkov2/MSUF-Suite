@@ -71,12 +71,15 @@ function AB.AnyGamepadHidden()
     for index = 1, AB.BAR_COUNT do if M.config[AB.KEYS[index].HideGamepad] then return true end end
     return false
 end
-function AB.GamepadHideActive()
-    if not NS.Client.isForever or not AB.AnyGamepadHidden() then return false end
-    -- Forever's gamepad interface state (upstream/forever Blizzard_SharedXML/
-    -- Mainline/InputUtil.lua); 12.1.0 and 12.1.5 have no IsGamepadUIEnabled.
+-- Forever's gamepad interface state (Blizzard_SharedXML/Mainline/InputUtil.lua).
+-- Retail has no IsGamepadUIEnabled; both callers gate on the Forever client.
+local function GamepadUI()
     local enabled = InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()
-    if not S.Public(enabled) or enabled ~= true then return false end
+    if S.Public(enabled) and type(enabled) == "boolean" then return enabled end
+end
+
+function AB.GamepadHideActive()
+    if not NS.Client.isForever or not AB.AnyGamepadHidden() or GamepadUI() ~= true then return false end
     local devices = C_GamePad.GetAllDeviceIDs()
     return S.Public(devices) and type(devices) == "table" and next(devices) ~= nil
 end
@@ -492,6 +495,101 @@ function S.ToggleActionBar(index)
     return SwitchBar(index)
 end
 
+-- The spellbook's status uses Blizzard's bar visibility, even when those
+-- buttons are displayed by the Suite. Bar 10 has no Blizzard action slots.
+-- Correct just the rendered status line on the spellbook's own hover path.
+local SPELLBOOK_PAGE = "PlayerSpellsFrame.SpellBookFrame.DisplayedSpellsChanged"
+local spellBookRows = {}
+local watchingSpellBook
+
+local function EnabledSpellBar(index)
+    local bar = AB.bars[index]
+    if bar and NS.ActionBarVisibilityMode(M.config, index) ~= VIS.NEVER then return bar end
+end
+
+local function HasDirectSpell(info, actionID)
+    local bar = EnabledSpellBar(BAR.INDEPENDENT)
+    if not bar then return false end
+    local spellID = NS.Safety.Field(info, "spellID")
+    for index = 1, AB.Count(bar, M.config) do
+        local action = bar.buttons[index].virtualAction
+        if action and action.kind == "spell" and (action.id == actionID or action.id == spellID) then return true end
+    end
+    return false
+end
+
+local function HasSpellBookAction(info)
+    local actionID = NS.Safety.Field(info, "actionID")
+    if not S.Finite(actionID) or actionID <= 0 then return false end
+    if HasDirectSpell(info, actionID) then return true end
+    -- Like Blizzard's hover highlight, query by spell and intersect with the
+    -- current slots. The Suite's buttons use keyboard/mouse storage slots.
+    local slots = C_ActionBar.FindSpellActionButtons(actionID)
+    if not S.Public(slots) or type(slots) ~= "table" or not canaccesstable(slots) or #slots == 0 then return false end
+    local found = {}
+    for index = 1, #slots do
+        local slot = slots[index]
+        if S.Finite(slot) then found[slot] = true end
+    end
+    for barIndex = BAR.MAIN, BAR.INDEPENDENT - 1 do
+        local bar = EnabledSpellBar(barIndex)
+        if bar then
+            for index = 1, AB.Count(bar, M.config) do
+                local slot = S.ActionBarPreviewSlot(barIndex, index)
+                if slot and found[slot] then return true end
+            end
+        end
+    end
+    return false
+end
+
+local function CorrectSpellBookTooltip(row)
+    if not M.active or NS.InCombat() or (NS.Client.isForever and GamepadUI() ~= false) then return end
+    local Field = NS.Safety.Field
+    local tooltip = GameTooltip
+    local button = Field(row, "Button")
+    if not button or NS.Safety.IsForbidden(tooltip) or not tooltip:IsShown() then return end
+    local owner = tooltip:GetOwner()
+    if not S.Public(owner) or owner ~= button then return end
+    local status = Field(row, "actionBarStatus")
+    if not S.Finite(status) then return end
+    local warning = S.PublicText(SpellSearchUtil.GetTooltipForActionBarStatus(status))
+    if not warning or warning == "" then return end
+    local info = Field(row, "spellBookItemInfo")
+    if Field(info, "itemType") ~= Enum.SpellBookItemType.Spell or not HasSpellBookAction(info) then return end
+    for index = tooltip:NumLines(), 2, -1 do
+        local line = tooltip:GetLeftLine(index)
+        if line and S.PublicText(line:GetText()) == warning then
+            line:SetText("")
+            tooltip:Show()
+            return
+        end
+    end
+end
+
+local function WatchSpellBookRows()
+    if not M.active or not PlayerSpellsFrame then return end
+    local Field = NS.Safety.Field
+    local book = Field(PlayerSpellsFrame, "SpellBookFrame")
+    local paged = Field(book, "PagedSpellsFrame")
+    local getFrames = Field(paged, "GetFrames")
+    if not getFrames then return end
+    if not watchingSpellBook then
+        EventRegistry:RegisterCallback(SPELLBOOK_PAGE, WatchSpellBookRows, spellBookRows)
+        watchingSpellBook = true
+    end
+    local frames = getFrames(paged)
+    if not S.Public(frames) or type(frames) ~= "table" or not canaccesstable(frames) then return end
+    for index = 1, #frames do
+        local row = frames[index]
+        if Field(row, "OnIconEnter") and not spellBookRows[row] then
+            hooksecurefunc(row, "OnIconEnter", CorrectSpellBookTooltip)
+            spellBookRows[row] = true
+            CorrectSpellBookTooltip(row)
+        end
+    end
+end
+
 local panelHooks = {}
 local function PanelChanged()
     if M.active then AB.SyncPanelReveal() end
@@ -519,6 +617,7 @@ function AB.SyncPanelReveal()
     -- Retail and Forever keep the spellbook in Blizzard_PlayerSpells, which
     -- loads on demand.
     local spellbook = PlayerSpellsFrame and PlayerSpellsFrame.SpellBookFrame
+    WatchSpellBookRows()
     local spellbookOpen, macroOpen = WatchPanel(spellbook), WatchPanel(MacroFrame)
     local open = quickOpen or (M.config.showOnPanels and (spellbookOpen or macroOpen)) or false
     if open == AB.panelsOpen then return end
