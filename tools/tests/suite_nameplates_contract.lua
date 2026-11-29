@@ -818,7 +818,8 @@ do
     -- 2026-11-16: 118. The unit route tests the plate map once more for a
     -- mapped plate; a token without a plate (79 % of the raid trace) ends
     -- there (budget in the unit event route block at the end of this file).
-    local PLATE_ADDED_BUDGET, THREAT_BUDGET = 1828, 118
+    -- +8 (2026-11-30): the type roles' unit frame NPC color lookup (Roles.Base, HealthAppearance).
+    local PLATE_ADDED_BUDGET, THREAT_BUDGET = 1836, 118
     -- Setting keys come from the per-prefix tables: built once, then plain reads.
     assert(private.Key.enemy.BackdropColor == "enemyBackdropColor"
         and rawget(private.Key.friendly, "BackdropColor") == nil
