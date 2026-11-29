@@ -71,9 +71,10 @@ function Text.Compile(config, prefix, scope)
         displayName = nativeScope and shared and shared.characterNameParts and provider.DisplayName,
         max = maxChars,
         customColor = color, r = r, g = g, b = b, shared = shared, colorPainter = shared and provider,
-        -- NPC names as the MSUF unit frames color them (enemyUnitFrameColors).
+        -- NPC names as the MSUF unit frames color them (enemyUnitFrameColors). MSUF's
+        -- own nameplate text (shared) already does, and keeps its Fonts > Nameplates choices.
         npcNames = prefix == "enemy" and config.look ~= 2 and config.enemyRoleColors == true
-            and config.enemyUnitFrameColors == true }
+            and config.enemyUnitFrameColors == true and shared == nil }
 end
 
 -- The unit frames' NPC name color for a plate (or the preview's NPC sample),

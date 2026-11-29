@@ -46,6 +46,10 @@ local unitFrameColors = B.Tooltip(B.Bool("enemyUnitFrameColors", "Use MSUF unit 
     "Enemy and neutral NPC health and names use your MSUF unit frame NPC colors (by reaction or type). Focus, quest and threat colors stay.")
 unitFrameColors.enableKey = "enemyRoleColors"
 rules[#rules + 1] = unitFrameColors
+-- While it is on, the plates' own type colors give way (HealthAppearance.lua).
+for _, role in ipairs({ "Melee", "Caster", "Miniboss", "Boss", "Trivial", "Neutral", "Tapped" }) do
+    spec.rules["enemy" .. role .. "Color"].disabledBy = "enemyUnitFrameColors"
+end
 local scopes = { enemy = "Enemy", neutral = "Neutral", friendly = "Friendly", friendlyNpc = "Friendly NPC" }
 for _, scope in ipairs(NS.NameplateExtensions.OpacityScopes) do
     local label = NS.Text("%s: automatic class range spell"):format(NS.Text(scopes[scope]))
