@@ -34,6 +34,12 @@ for _, index in ipairs({ 5, 6, 7 }) do rules[index].enableKey = "targetClassReso
 for _, index in ipairs({ 9, 10 }) do rules[index].enableKey = "castHealthColors" end
 for _, index in ipairs({ 11, 12 }) do rules[index].enableKey = "enemyRoleColors" end
 for _, index in ipairs({ 16, 17, 18 }) do rules[index].enableKey = "targetUnitFrameResource" end
+-- Forever only: an opt-in dot row for the target frame's combo points.
+local frameStyle = B.Tooltip(B.Choice("targetUnitFrameResourceStyle", "Target frame combo point style", 1,
+    { "Segmented bars", "Illustrated dots" }),
+    "Illustrated dots flash briefly as combo points are gained or spent and light their rims while all points are full.")
+frameStyle.enableKey, frameStyle.hidden = "targetUnitFrameResource", not NS.Client.isForever or nil
+rules[#rules + 1] = frameStyle
 local scopes = { enemy = "Enemy", neutral = "Neutral", friendly = "Friendly", friendlyNpc = "Friendly NPC" }
 for _, scope in ipairs(NS.NameplateExtensions.OpacityScopes) do
     local label = NS.Text("%s: automatic class range spell"):format(NS.Text(scopes[scope]))

@@ -40,18 +40,137 @@ end
 
 local function UpdateRow(row, value)
     if not row or not Accessible(row) then return end
-    for index = 1, row.count do row.bars[index]:SetValue(value) end
+    local sinks = row.sinks or row.bars
+    for index = 1, row.count do sinks[index]:SetValue(value) end
 end
 
-local function Update()
+-- Forever only, opt-in: the target frame's combo points as illustrated dots.
+-- Values reach every dot through its StatusBar sink; only a public count drives
+-- the gain/spend flashes and the full rims. A secret count stays neutral.
+local DOT_SPACING, DOT_FULL_RIM, DOT_RIM, DOT_SPEND = 2, { 1, .82, .25, 1 }, { 0, 0, 0, .85 }, { 1, 1, 1 }
+local dotFill, dotBack, dotEdge
+
+local function DotStyle(row)
+    return row.unitFrame and NS.Client.isForever and config.targetUnitFrameResourceStyle == 2
+        and powerToken == "COMBO_POINTS"
+end
+
+local function MakeDot(row)
+    if not dotFill then dotFill, dotBack, dotEdge = NS.HostBridge.TargetResourceDotMedia() end
+    local dot = CreateFrame("Frame", nil, row)
+    dot:EnableMouse(false)
+    local back = dot:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints(dot)
+    back:SetTexture(dotBack)
+    back:SetVertexColor(.08, .08, .08, .9)
+    local fill = CreateFrame("StatusBar", nil, dot)
+    fill:EnableMouse(false)
+    fill:SetAllPoints(dot)
+    fill:SetStatusBarTexture(dotFill)
+    local rim = fill:CreateTexture(nil, "OVERLAY")
+    rim:SetAllPoints(dot)
+    rim:SetTexture(dotEdge)
+    local flash = fill:CreateTexture(nil, "OVERLAY", nil, 1)
+    flash:SetAllPoints(dot)
+    flash:SetTexture(dotFill)
+    flash:SetBlendMode("ADD")
+    flash:SetAlpha(0)
+    local pulse = flash:CreateAnimationGroup()
+    local fade = pulse:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(0)
+    fade:SetDuration(.35)
+    dot.fill, dot.rim, dot.flash, dot.pulse = fill, rim, flash, pulse
+    return dot
+end
+
+local function SetFull(row, full)
+    row.full = full
+    local rim = full and DOT_FULL_RIM or DOT_RIM
+    for index = 1, row.count do row.dots[index].rim:SetVertexColor(rim[1], rim[2], rim[3], rim[4]) end
+end
+
+local function Flash(dot, color)
+    dot.flash:SetVertexColor(color[1], color[2], color[3])
+    dot.pulse:Stop()
+    dot.pulse:Play()
+end
+
+-- Target, form and combo-target changes, restricted counts and hiding start
+-- the next count without feedback.
+local function ResetDots(row)
+    if not row or not row.dots then return end
+    row.last = nil
+    for index = 1, #row.dots do row.dots[index].pulse:Stop() end
+    if row.full and row.sinks then SetFull(row, false) end
+end
+
+local function DotFeedback(row, value, feedback)
+    if not NS.Finite(value) then
+        ResetDots(row)
+        return
+    end
+    if not feedback then ResetDots(row) end
+    local last, count = row.last, row.count
+    row.last = value
+    local full = value >= count
+    local filling = full and full ~= (row.full == true) and last ~= nil
+    if filling then
+        -- Reaching full flashes every dot once, the gained ones included.
+        for index = 1, count do Flash(row.dots[index], row.color) end
+    elseif last ~= nil and value ~= last then
+        local low, high, color = last, value, row.color
+        if value < last then low, high, color = value, last, DOT_SPEND end
+        if high > count then high = count end
+        for index = low + 1, high do Flash(row.dots[index], color) end
+    end
+    if full ~= (row.full == true) then SetFull(row, full) end
+end
+
+local function Update(feedback)
     if not read or not owner.active or not (current or frameActive) then return end
     local value = read("player", power)
     UpdateRow(current, value)
-    if frameActive then UpdateRow(frameRow, value) end
+    if frameActive then
+        UpdateRow(frameRow, value)
+        -- Same access gate as the sinks; a reset also stops in-flight flashes
+        -- when the target (usually the same frame object) changes identity.
+        if frameRow.sinks and Accessible(frameRow) then DotFeedback(frameRow, value, feedback) end
+    end
+end
+
+local function LayoutDots(row, count, width, height, colors)
+    local slot = (width - (count - 1) * DOT_SPACING) / count
+    local size = math.max(4, math.min(slot, height * 2))
+    row:SetHeight(size)
+    row.color = row.color or {}
+    row.color[1], row.color[2], row.color[3] = colors.r, colors.g, colors.b
+    for index = 1, #row.bars do row.bars[index]:Hide() end
+    for index = 1, math.max(count, #row.dots) do
+        local dot = row.dots[index]
+        if index <= count then
+            if not dot then
+                dot = MakeDot(row)
+                row.dots[index], row.dotSinks[index] = dot, dot.fill
+            end
+            dot:SetSize(size, size)
+            dot:ClearAllPoints()
+            dot:SetPoint("LEFT", row, "LEFT", (index - 1) * (slot + DOT_SPACING) + (slot - size) / 2, 0)
+            dot.fill:SetMinMaxValues(index - 1, index)
+            dot.fill:SetStatusBarColor(colors.r, colors.g, colors.b)
+            dot.rim:SetVertexColor(DOT_RIM[1], DOT_RIM[2], DOT_RIM[3], DOT_RIM[4])
+            dot.pulse:Stop()
+            dot:Show()
+        else
+            dot:Hide()
+        end
+    end
+    row.sinks, row.full, row.last = row.dotSinks, false, nil
 end
 
 local function Layout(row, health, count)
-    if row.revision ~= revision or row.count ~= count or row.power ~= power then
+    local dots = DotStyle(row) == true
+    if row.revision ~= revision or row.count ~= count or row.power ~= power or row.dotStyle ~= dots then
         local key = row.unitFrame and "targetUnitFrameResource" or "targetClassResource"
         local width, height = config[key .. "Width"], config[key .. "Height"]
         row:SetSize(width, height)
@@ -63,6 +182,12 @@ local function Layout(row, health, count)
         end
         local size = (width - (count - 1) * 2) / count
         local colors = PowerBarColor[powerToken] or PowerBarColor.COMBO_POINTS or { r = 1, g = .8, b = 0 }
+        row.revision, row.count, row.power, row.dotStyle = revision, count, power, dots
+        if dots then return LayoutDots(row, count, width, height, colors) end
+        if row.dots then
+            for index = 1, #row.dots do row.dots[index]:Hide() end
+            row.sinks, row.full, row.last = nil, nil, nil
+        end
         for index = 1, math.max(count, #row.bars) do
             local bar = row.bars[index]
             if index <= count then
@@ -85,7 +210,6 @@ local function Layout(row, health, count)
                 bar:Hide()
             end
         end
-        row.revision, row.count, row.power = revision, count, power
     end
 end
 
@@ -93,11 +217,15 @@ local function MakeRow(parent, unitFrame)
     local row = CreateFrame("Frame", nil, parent)
     row:EnableMouse(false)
     row.bars, row.unitFrame = {}, unitFrame
+    if unitFrame and NS.Client.isForever then row.dots, row.dotSinks = {}, {} end
     return row
 end
 
 local function HideFrameRow()
-    if frameRow and Accessible(frameRow) then frameRow:SetAlpha(0) end
+    if frameRow and Accessible(frameRow) then
+        frameRow:SetAlpha(0)
+        ResetDots(frameRow)
+    end
     frameActive = nil
 end
 
@@ -111,7 +239,8 @@ local function RefreshFrameRow()
     local parent = frameRow and frameRow:GetParent()
     local moving = not NS.Public(parent) or parent ~= target
     if NS.InCombat() then
-        if moving or frameRow.revision ~= revision or frameRow.power ~= power or frameRow.count ~= count then
+        if moving or frameRow.revision ~= revision or frameRow.power ~= power or frameRow.count ~= count
+            or frameRow.dotStyle ~= (DotStyle(frameRow) == true) then
             return HideFrameRow()
         end
     else
@@ -174,7 +303,10 @@ end
 
 local function OnEvent(_, event, unit, token)
     if event == "UNIT_POWER_UPDATE" and NS.Public(token) and token ~= powerToken then return end
-    if event == "UNIT_POWER_UPDATE" or event == "RUNE_POWER_UPDATE" or event == "COMBO_TARGET_CHANGED" then
+    if event == "UNIT_POWER_UPDATE" or event == "RUNE_POWER_UPDATE" then
+        Update(true)
+    elseif event == "COMBO_TARGET_CHANGED" then
+        -- The points moved to another target: show them without feedback.
         Update()
     elseif event == "PLAYER_REGEN_ENABLED" then
         RefreshFrameRow()

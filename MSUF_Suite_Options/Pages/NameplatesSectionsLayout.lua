@@ -651,10 +651,12 @@ local function PlaceEnemy(sections, by)
     local options = { "enemyThresholdEnabled", "enemyThresholdPercent", "enemyThresholdWidth", "enemyThresholdColor" }
     StatusSections(sections, by, "enemy", by.plateIdentity.tabs[1].keys, target.keys, options)
     ResourceSection(Relocate(by, "enemyPower", "Resource Bar", ENEMY, 50))
+    local frameResource = { "targetUnitFrameResource", "targetUnitFrameResourceWidth", "targetUnitFrameResourceHeight",
+        "targetUnitFrameResourceY" }
+    if P.Suite.Client.isForever then frameResource[#frameResource + 1] = "targetUnitFrameResourceStyle" end
     Add(sections, "classResources", "Class Resources", { enemy = true }, 55, { tabs = {
         Tab("plate", "Nameplates", { "targetClassResource", "targetClassResourceWidth", "targetClassResourceHeight", "targetClassResourceY" }),
-        Tab("frame", "Target", { "targetUnitFrameResource", "targetUnitFrameResourceWidth", "targetUnitFrameResourceHeight",
-            "targetUnitFrameResourceY" }),
+        Tab("frame", "Target", frameResource),
     } })
     local cast = Relocate(by, "castbar", "Castbar", ENEMY, 60)
     cast.switch, cast.castCards = "enemyCastEnabled", true

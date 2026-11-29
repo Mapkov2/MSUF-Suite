@@ -39,6 +39,12 @@ function Bridge.NameplateRangeSpell(friendly)
     return 0
 end
 
+-- MSUF's own Class Resources circle pip art: fill, background and rim.
+local DOT_MEDIA = "Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\ClassPower\\pip_circle_"
+function Bridge.TargetResourceDotMedia()
+    return DOT_MEDIA .. "fill.tga", DOT_MEDIA .. "bg.tga", DOT_MEDIA .. "edge.tga"
+end
+
 function Bridge.TargetResourceFrame()
     local host = Bridge.Namespace()
     local frames = host and host.UF and host.UF.frames

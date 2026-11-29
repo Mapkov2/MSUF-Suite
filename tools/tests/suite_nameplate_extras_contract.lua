@@ -227,6 +227,121 @@ do
     owner.active = false
     p.TargetResource.Configure(owner)
     assert(unitFrameRow.alpha == 0 and not next(watcher.events))
+
+    -- Forever only: the opt-in illustrated dots on the target frame.
+    local plays = 0
+    local function Animated(region)
+        function region:CreateAnimationGroup()
+            local group = { playing = false }
+            function group:CreateAnimation()
+                local animation = {}
+                for _, name in ipairs({ "SetFromAlpha", "SetToAlpha", "SetDuration" }) do animation[name] = function() end end
+                return animation
+            end
+            function group:Play() self.playing, plays = true, plays + 1 end
+            function group:Stop() self.playing = false end
+            return group
+        end
+        return region
+    end
+    local createTexture = targetFrame.CreateTexture
+    local baseCreate = CreateFrame
+    CreateFrame = function(kind, name, parent)
+        local frame = baseCreate(kind, name, parent)
+        local make = frame.CreateTexture
+        function frame:CreateTexture(...) return Animated(make(self, ...)) end
+        return frame
+    end
+    ns.HostBridge.TargetResourceDotMedia = function() return "fill", "back", "rim" end
+    maximum, value, combat = 5, 0, false
+    owner.active, config.targetUnitFrameResourceStyle = true, 2
+    p.TargetResource.Configure(owner)
+    local dots = unitFrameRow.dots
+    if not ns.Client.isForever then
+        assert(not dots and #unitFrameRow.bars == 6 and unitFrameRow.bars[1].shown, "dots must stay Forever-only")
+    else
+        assert(dots and #dots == 5 and not unitFrameRow.bars[1].shown, "the dot row did not replace the segments")
+        assert(dots[1].fill.min == 0 and dots[5].fill.max == 5 and dots[1].width == dots[1].height, "dots are not round sinks")
+        local function Count(e) watcher.scripts.OnEvent(watcher, e or "UNIT_POWER_UPDATE", "player", "COMBO_POINTS") end
+        local function Rim(i) return dots[i].rim.color[1] end
+        assert(plays == 0 and dots[1].fill.value == 0, "laying out the row flashed")
+        value = 2
+        Count()
+        assert(plays == 2 and dots[1].pulse.playing and dots[2].pulse.playing and dots[1].fill.value == 2,
+            "gaining two points did not flash both")
+        dots[1].pulse:Stop()
+        dots[2].pulse:Stop()
+        value = 3
+        Count()
+        assert(plays == 3 and dots[3].pulse.playing and not dots[2].pulse.playing
+            and dots[3].flash.color[2] == .8, "a gained point did not flash in the combo color")
+        value = 1
+        Count()
+        assert(plays == 5 and dots[2].pulse.playing and dots[3].flash.color[1] == 1
+            and dots[3].flash.color[3] == 1 and not dots[1].pulse.playing, "spent points did not flash")
+        local beforeFill = plays
+        value = 5
+        Count()
+        assert(unitFrameRow.full and Rim(1) == 1 and Rim(5) == 1, "a full row did not light every rim")
+        assert(plays == beforeFill + 5, "reaching full played a gained dot twice")
+        local function Playing()
+            for i = 1, 5 do if dots[i].pulse.playing then return true end end
+        end
+        assert(Playing(), "harness: the full flash should still be running")
+        -- A native target swap keeps the same target frame: running flashes stop.
+        value = 1
+        p.TargetResource.Selection()
+        assert(not Playing() and not unitFrameRow.full and Rim(1) == 0 and plays == beforeFill + 5,
+            "a target swap left a pulse running or replayed feedback")
+        value = 3
+        Count()
+        assert(Playing(), "harness: a gain flash should be running")
+        value = 0
+        Count("COMBO_TARGET_CHANGED")
+        assert(not Playing() and dots[1].fill.value == 0, "moving combo points to a new target kept a pulse running")
+        value = 5
+        Count()
+        assert(unitFrameRow.full and Playing())
+        -- An inaccessible row takes no sink writes and no dot writes.
+        local beforeSealed = plays
+        unitFrameRow.sealed = true
+        value = 2
+        Count()
+        assert(plays == beforeSealed and unitFrameRow.full and dots[1].fill.value == 5,
+            "an inaccessible row still received dot feedback")
+        unitFrameRow.sealed = nil
+        value = 5
+        Count()
+        local beforeFull = plays
+        value = secret
+        Count()
+        assert(rawequal(dots[4].fill.value, secret) and plays == beforeFull and Rim(1) == 0 and not unitFrameRow.full,
+            "a secret count must reach the sinks and stay neutral")
+        value = 5
+        Count()
+        assert(plays == beforeFull and unitFrameRow.full, "the count after a secret one flashed")
+        value = 2
+        p.TargetResource.Selection()
+        assert(plays == beforeFull and not unitFrameRow.full and Rim(5) == 0, "a target change replayed feedback")
+        value = 4
+        Count("COMBO_TARGET_CHANGED")
+        assert(plays == beforeFull and dots[4].fill.value == 4, "combo points moving to a new target flashed")
+        combat = true
+        config.targetUnitFrameResourceStyle = 1
+        p.TargetResource.Configure(owner)
+        assert(unitFrameRow.alpha == 0, "a style change during combat rebuilt the row")
+        combat = false
+        watcher.scripts.OnEvent(watcher, "PLAYER_REGEN_ENABLED")
+        assert(unitFrameRow.alpha == 1 and unitFrameRow.bars[1].shown and not dots[1].shown
+            and not unitFrameRow.sinks, "the default segmented style did not come back")
+        Count()
+        assert(unitFrameRow.bars[1].value == 4 and plays == beforeFull)
+    end
+    CreateFrame = baseCreate
+    targetFrame.CreateTexture = createTexture
+    config.targetUnitFrameResourceStyle = nil
+    owner.active = false
+    p.TargetResource.Configure(owner)
 end
 
 do
