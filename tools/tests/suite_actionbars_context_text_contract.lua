@@ -151,6 +151,8 @@ S.RGB = function() return 1, 1, 1 end
 UnitClass = function() return "Warrior", "WARRIOR" end
 NS.HostBridge = { IconSkinLook = function() end }
 AB.ResolveShape = function(style) style.shape = "RECTANGLE" end
+local function Noop() end
+S.PlaceEdges = Noop
 assert(loadfile(root .. "/MSUF_Suite_ActionBars/Style.lua"))("MSUF_Suite_ActionBars", { NS = NS, Suite = S, ActionBars = AB })
 c.font, c.fontOutline = "Base", 2
 AB.BuildStyle()
@@ -164,4 +166,44 @@ assert(AB.style.texts.macro.font == "Base.ttf" and AB.style.texts.macro.flags ==
 c.keybindFontOverride = false
 AB.BuildStyle()
 assert(AB.style.texts.keybind.font == "Base.ttf" and AB.style.texts.keybind.flags == "THICKOUTLINE", "font inheritance did not restore")
+
+-- The normal styling path uses actual Context ownership for the native effect.
+NS.Suite, NS.Public, NS.Dispatch = S, S.Public, S.Dispatch
+NS.Safety = { IsForbidden = function() return false end }
+NS.Skin, S.RestoreSaved = { Release = Noop }, Noop
+MSUFSuite = NS
+assert(loadfile(root .. "/MSUF_Suite_Modules/Runtime.lua"))("MSUF_Suite_Modules", {})
+local context = S.NewContext("actionbars")
+AB.M.context = context
+local art = { ClearAllPoints = Noop, SetPoint = Noop, SetColorTexture = Noop, SetShown = Noop }
+S.CreateTexture, S.CreateFontString = function() return art end, Noop
+AB.DecorationHost = function(rec) return rec.button end
+AB.HoverRing, AB.StyleDecoration, AB.RecolorGlow, AB.HookPress = Noop, Noop, Noop, Noop
+local function CastButton(native)
+    local fx = { scale = 1, alpha = .8, scaleWrites = 0 }
+    function fx:GetScale() return self.scale end
+    function fx:SetScale(value) self.scale, self.scaleWrites = value, self.scaleWrites + 1 end
+    function fx:GetAlpha() return self.alpha end
+    function fx:SetAlpha(value) self.alpha = value end
+    local button = { SpellCastAnimFrame = fx, GetNormalTexture = Noop, GetHighlightTexture = Noop,
+        GetPushedTexture = Noop, GetCheckedTexture = Noop }
+    return { button = button, bar = bar, native = native, owned = true }, fx
+end
+local reused, reusedFx = CastButton(true)
+local owned, ownedFx = CastButton(false)
+bar.buttons, bar.styleGen, bar.size, bar.height = { reused, owned }, 1, 22, 22
+AB.StyleAll()
+assert(reusedFx.scale == 22 / 45 and ownedFx.scale == 22 / 45, "channel art kept Blizzard's full-size geometry")
+bar.styleGen, bar.size, bar.height = 2, 40, 24
+c.castAnimations = false
+AB.StyleAll()
+assert(reusedFx.scale == 24 / 45 and ownedFx.scale == 24 / 45, "the effect must fit the short side after resizing")
+assert(reusedFx.alpha == 0 and ownedFx.alpha == 0, "disabled cast FX must be transparent on both kinds of buttons")
+c.castAnimations = true
+AB.StyleAll(true)
+assert(reusedFx.alpha == .8 and ownedFx.alpha == .8 and reusedFx.scale == 24 / 45,
+    "re-enabling must restore alpha without compounding the scale")
+assert(reusedFx.scaleWrites == 2 and ownedFx.scaleWrites == 2, "the style pass rewrote unchanged scales")
+context:Release()
+assert(reusedFx.scale == 1 and ownedFx.scale == 1, "release must return the cast art to its native scale")
 print("Action bars: global/context rules, isolated unit selectors, optional cast lifecycle and text range modes passed")

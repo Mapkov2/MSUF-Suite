@@ -21,6 +21,7 @@ local PROC_BLIZZARD = AB.ENUM.PROC_GLOW.BLIZZARD
 -- Cooldown frames beside the main swipe that follow the icon.
 local EXTRA_COOLDOWNS = { "chargeCooldown", "lossOfControlCooldown" }
 local CAST_EFFECTS = { "SpellCastAnimFrame", "InterruptDisplay", "TargetReticleAnimFrame" }
+local NATIVE_CAST_BUTTON_SIZE = 45
 AB.styleGen = 0
 
 local function Class()
@@ -353,12 +354,18 @@ local function StyleEffect(context, frame, enabled)
     end
 end
 
-local function StyleAnimations(rec)
+local function StyleAnimations(rec, size)
     local button = rec.button
     local context, config = M.context, M.config
     -- Keep Blizzard's animation callbacks running. The cast frame's OnHide
     -- restores the cooldown swipe, and the finish animation clears cast state.
-    if rec.native then
+    if rec.owned then
+        local cast = button.SpellCastAnimFrame
+        if cast then
+            -- The centered art, masks and translation offsets were authored
+            -- for a 45-unit button. Scale the entire effect as one.
+            context:Scale(cast, size / NATIVE_CAST_BUTTON_SIZE)
+        end
         for _, key in ipairs(CAST_EFFECTS) do
             StyleEffect(context, button[key], config.castAnimations)
         end
@@ -382,6 +389,7 @@ end
 function AB.StyleButton(rec)
     local button, bar = rec.button, rec.bar
     local size = bar.size or M.config[bar.key.Size]
+    local shortSide = math.min(size, bar.height or size)
     local masqued = rec.masqued == true
     local border = masqued and 0 or AB.style.border
     local fontScale = rec.owned and 0 or 2
@@ -390,8 +398,8 @@ function AB.StyleButton(rec)
         StyleInteractions(rec, size, border)
     end
     StyleTexts(rec, size, border, fontScale)
-    StyleCooldowns(rec, math.min(size, bar.height or size), fontScale)
-    StyleAnimations(rec)
+    StyleCooldowns(rec, shortSide, fontScale)
+    StyleAnimations(rec, shortSide)
     if AB.style.mediaBorder or rec.mediaBorderFrame then AB.StyleMediaBorder(rec) end
     -- The skin's layers are textures of the button around its icon, under
     -- the cooldown swipe and texts; drawn here only (out of combat, like the
