@@ -472,7 +472,9 @@ function P.OnLifecycle(kind, source, target)
         or WITH_TARGET[kind] and not DB.IsProfileName(target) then
         return false, "invalid-profile-name"
     end
-    return handler(source, target, skin)
+    local ok, reason = handler(source, target, skin)
+    if ok and Suite.EquipmentProfiles then Suite.EquipmentProfiles.ProfileChanged(kind, source, target) end
+    return ok, reason
 end
 Suite.OnMSUFProfileLifecycle = P.OnLifecycle
 

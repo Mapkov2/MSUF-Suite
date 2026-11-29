@@ -2,6 +2,7 @@ local _, NS = ...
 local Suite, Text = NS.Suite, NS.Text
 local Number, String, Public = NS.Number, NS.String, NS.Public
 local Equipment = C_EquipmentSet
+local Profiles = Suite.EquipmentProfiles
 local Actions = { BagEvents = { "BAG_UPDATE_DELAYED" } }
 NS.GearActions = Actions
 
@@ -52,7 +53,10 @@ end
 local function Equip(entry)
     if not CanUse(entry) then return end
     local _, equipped = SetInfo(entry.id)
-    if equipped then return end
+    if equipped then
+        if Profiles and Profiles.Get(entry.id, entry.name) then Profiles.Equipped(entry.id) end
+        return
+    end
     local locked, casting = Equipment.EquipmentSetContainsLockedItems(entry.id), UnitCastingInfo("player")
     if not Public(locked) or not Public(casting) then return end
     if locked or casting ~= nil then
@@ -164,6 +168,7 @@ function Actions.SubmitEditor(entry, input, icon)
     if entry.id then
         if name ~= entry.name or icon ~= entry.icon then
             Equipment.ModifyEquipmentSet(entry.id, name, icon and tostring(icon))
+            if Profiles and name ~= entry.name then Profiles.RenameSet(entry.id, entry.name, name) end
         end
         return true
     end
@@ -380,6 +385,10 @@ function Actions.Equip(session, row)
     Equip(EntryFor(session, row))
 end
 
+function Actions.HasProfile(row)
+    return Profiles and Profiles.Get(row.id, row.name) ~= nil
+end
+
 function Actions.Pickup(session, row)
     Pickup(EntryFor(session, row))
 end
@@ -428,11 +437,39 @@ function Actions.EditSlots(owner, session, row)
     if entry and entry.ignored then Suite.ContextMenu(owner, SlotChoices, entry) end
 end
 
+local function ProfileMenu(root, entry)
+    if not Profiles then return end
+    local names = Suite.SuiteProfiles.Names()
+    local current = Profiles.Get(entry.id, entry.name)
+    if #names == 0 and not current then return end
+    local menu = root:CreateButton(Text("Assign profile"))
+    local function Choice(parent, label, name, variant)
+        parent:CreateRadio(label, function()
+            return current and current.profile == name and current.variant == variant or not current and not name
+        end, function()
+            if CanUse(entry) then Profiles.Assign(entry.id, entry.name, name, variant) end
+        end)
+    end
+    Choice(menu, String(NONE) or Text("None"))
+    for _, name in ipairs(names) do
+        local variants = Suite.HostBridge.EquipmentVariantNames(name)
+        if #variants == 0 then
+            Choice(menu, name, name)
+        else
+            local profile = menu:CreateButton(name)
+            Choice(profile, Text("Automatic"), name)
+            for _, variant in ipairs(variants) do Choice(profile, variant, name, variant) end
+        end
+    end
+end
+
 local function ManageSet(_, root, entry)
     root:CreateTitle(entry.name)
+    root:CreateButton(String(EQUIPSET_EQUIP) or "Equip", Equip, entry)
     root:CreateButton(String(RENAME) or Text("Rename"), AskName, entry)
     IconMenu(root, entry)
     SpecMenu(root, entry)
+    ProfileMenu(root, entry)
     root:CreateButton(Text("Pick up for action bar"), Pickup, entry)
     root:CreateButton(String(DELETE) or Text("Delete"), AskDelete, entry)
 end

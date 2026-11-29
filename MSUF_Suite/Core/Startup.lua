@@ -153,6 +153,7 @@ local function PrepareProfiles(transition)
     Step(Suite.ProfileVariants,"Register")
     Step(profiles, "SyncActive", Suite.HostBridge.ActiveFrameProfileName() or "Default")
     Step(Suite.ProfileVariants,"Start")
+    if Suite.EquipmentProfiles then Step(Suite.EquipmentProfiles, "Start") end
     Step(profiles, "EnsureRetailForeverCooldownLayout")
     profilesPrepared = true
     return true

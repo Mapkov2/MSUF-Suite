@@ -57,7 +57,7 @@
    ]
   },
   "profiles": {
-   "reason": "Profile storage, transfer, variants and per-character data. SavedVariables load with the core, and every module reads its settings through them.",
+   "reason": "Profile storage, transfer, variants and per-character data. SavedVariables load with the core, and every module reads its settings through them; equipment profiles switch the Suite profile when an equipment set changes (Profiles.lua, Startup.lua).",
    "files": [
     "Core/ProfileStorage.lua",
     "Core/Database.lua",
@@ -69,7 +69,8 @@
     "Core/ProfileWorkbenchBridge.lua",
     "Core/ProfileVariants.lua",
     "Core/NameplateProfiles.lua",
-    "Core/ModernDarkMinimap.lua"
+    "Core/ModernDarkMinimap.lua",
+    "Core/EquipmentProfiles.lua"
    ]
   },
   "factories": {

@@ -20,7 +20,7 @@ local function PaintControls(pane)
     local list = pane.list
     local selected = list.session.selected
     list.style.Visible(pane.selectedActions, selected ~= nil)
-    Enabled(pane.equip, selected ~= nil and selected.equipped == false)
+    Enabled(pane.equip, selected ~= nil and (selected.equipped == false or Actions.HasProfile(selected)))
 end
 
 local PaintRows
@@ -30,12 +30,12 @@ local function ClickRow(button, mouse)
     Actions.Select(list.session, button.set)
     PaintControls(list.pane)
     PaintRows(list, list.rowOffset)
-    if mouse == "RightButton" then Actions.Manage(button, list.session, button.set) end
+    if mouse == "LeftButton" then Actions.Manage(button, list.session, button.set) end
 end
 
 local function EquipRow(button, mouse)
     local session = button.list.session
-    if mouse == "LeftButton" and session and button.set then Actions.Equip(session, button.set) end
+    if mouse == "RightButton" and session and button.set then Actions.Equip(session, button.set) end
 end
 
 local function PickupRow(button)

@@ -120,6 +120,7 @@ Core\ProfileClients.lua
 Core\ProfileIO.lua
 Core\InstallerLayout.lua
 Core\Profiles.lua
+Core\EquipmentProfiles.lua
 Core\ProfileImports.lua
 Core\ProfileWorkbenchBridge.lua
 Core\ProfileVariants.lua

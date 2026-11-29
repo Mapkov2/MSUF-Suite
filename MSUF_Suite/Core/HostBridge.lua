@@ -779,6 +779,35 @@ function HostBridge.ProfileVariantServices()
     return host.ProfileFields, host.ProfileVariants, host.ProfileSync, host.ProfileRuntime
 end
 
+function HostBridge.EquipmentVariantNames(profile)
+    local _, variants = HostBridge.ProfileVariantServices()
+    if not variants or not variants.ApplyEquipmentVariant then return {} end
+    local frames = HostBridge.FrameProfile(profile)
+    local schema = type(frames) == "table" and frames.profileVariants
+    local entries = type(schema) == "table" and schema.entries
+    local names = {}
+    if type(entries) == "table" then
+        for _, entry in ipairs(entries) do
+            if type(entry) == "table" and entry.enabled ~= false and type(entry.name) == "string" then
+                names[#names + 1] = entry.name
+            end
+        end
+    end
+    table.sort(names)
+    return names
+end
+
+function HostBridge.ApplyEquipmentVariant(name)
+    local _, variants = HostBridge.ProfileVariantServices()
+    if variants and variants.ApplyEquipmentVariant then return variants.ApplyEquipmentVariant(name) end
+    return name == nil
+end
+
+function HostBridge.ManualProfileVariant()
+    local _, variants = HostBridge.ProfileVariantServices()
+    if variants and variants.GetManual then return variants.GetManual() end
+end
+
 -- Data-only handoff; rendering and settings belong entirely to MSUF.
 function HostBridge.MigrateLegacyCastbarArtwork(root)
     local host = HostNamespace()
