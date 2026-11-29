@@ -157,8 +157,13 @@ local manager, owner, primary, secondary, hiddenComparison, headerFor
 local running, queued
 local watched = setmetatable({}, { __mode = "k" })
 
+-- Combat is no reason to refuse. The Suite's own anchor moves an unprotected
+-- item tooltip in combat too (TooltipDetails.lua FixedPoint), for example a
+-- loot roll right after a boss, and leaves the native comparisons clamped
+-- onto it. CanAnchor and CanMove refuse protected, forbidden and restricted
+-- frames in and out of combat, so no protected anchor is written here.
 local function ActiveComparisons()
-    if not owner or not NS.DB.enabled or Suite.InCombat() then return end
+    if not owner or not NS.DB.enabled then return end
     local tooltip, anchor = Safety.Field(manager, "tooltip"), Safety.Field(manager, "anchorFrame")
     return Safety.Public(tooltip) and tooltip == owner and Safety.Public(anchor) and anchor == owner
         and Safety.Read(primary, "IsShown") == true and (not secondary or Safety.Read(secondary, "IsShown") == true)

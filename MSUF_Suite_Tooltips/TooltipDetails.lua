@@ -545,6 +545,8 @@ local function ApplyAnchor(t, source, owner, hostUnit)
             and anchorX == x and anchorY == y then return end
         if anchor ~= "ANCHOR_CURSOR_RIGHT" then t:ClearAllPoints() end
         t:SetAnchorType("ANCHOR_CURSOR_RIGHT", x, y)
+        -- Blizzard placed the comparisons beside the native owner already.
+        ComparisonLayout.OwnerMoved(t)
     elseif mode == 3 then
         relativeOwners[t] = nil
         AnchorCorner(t, anchor, source)

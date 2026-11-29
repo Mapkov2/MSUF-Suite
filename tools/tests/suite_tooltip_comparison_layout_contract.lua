@@ -290,11 +290,20 @@ manager.anchorFrame = Frame(0, 0, 400, 400, 1)
 Update()
 assert(not pending and first.writes == 0, "an embedded or externally anchored comparison was moved")
 manager.anchorFrame = item
-Delay()
+-- The Suite's own anchor moves an unprotected item tooltip in combat as well
+-- (a loot roll right after a boss), so its clamped comparisons need the same
+-- repair there. A protected item tooltip keeps Blizzard's anchors.
 combat = true
+Delay()
 Flush()
+AssertRepaired("comparisons clamped onto an unprotected item in combat")
+Setup(1280, 900, 146, 426, 790, 300)
+NativeRight()
+item.protected = true
 Update()
-assert(not pending and first.writes == 0 and second.writes == 0, "comparison anchoring ran at the combat boundary")
+if pending then Flush() end
+assert(first.writes == 0 and second.writes == 0, "moved comparisons beside a protected item tooltip in combat")
+item.protected = nil
 combat = false
 Delay()
 private.DB.enabled = false

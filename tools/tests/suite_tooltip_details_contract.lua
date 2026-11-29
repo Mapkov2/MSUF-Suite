@@ -650,6 +650,17 @@ tooltip.protected = false
 tooltips.Run(Enum.TooltipDataType.Item, tooltip, primary)
 Check(tooltip.anchor == "ANCHOR_NONE", "an unprotected tooltip lost the shared anchor in combat")
 combat = false
+-- The cursor anchor also moves an item whose comparisons Blizzard placed
+-- beside the native owner, so the comparison layout must hear about it.
+m.config.anchor = 2
+tooltip:SetOwner(owner, "ANCHOR_RIGHT")
+beforeMove = comparisonMoves
+tooltips.Run(Enum.TooltipDataType.Item, tooltip, primary)
+Check(tooltip.anchor == "ANCHOR_CURSOR_RIGHT" and comparisonMoves == beforeMove + 1,
+    "the cursor anchor moved an item without notifying the comparison layout")
+tooltips.Run(Enum.TooltipDataType.Item, tooltip, primary)
+Check(comparisonMoves == beforeMove + 1, "a stable cursor anchor notified the comparison layout again")
+m.config.anchor = 3
 BuffFrameTooltip:SetOwner(owner, "ANCHOR_BOTTOMLEFT")
 BuffFrameTooltip.primary = { id = 8 }
 tooltips.Run(7, BuffFrameTooltip, BuffFrameTooltip.primary)
