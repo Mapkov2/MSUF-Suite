@@ -16,6 +16,7 @@ local function FlatSlot(flat, index, kind)
     item.progressText = nil
     item.findGroup, item.questGroupSearch, item.dungeonBadge = nil, nil, nil
     item.questIcon, item.questIconAtlas = nil, nil
+    item.focusPinned = nil
     item.scenarioHeaderSetID = nil
     item.timerEnd, item.hasLines, item.collapseKey = nil, nil, nil
     item.questID, item.achievementID, item.scenarioID = nil, nil, nil
@@ -49,12 +50,14 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
     index = index + 1
     local section = FlatSlot(flat, index, "section")
     local groupKey = zone and zone.key or group
+    local focusPinned = groupKey == "questFocus" or nil
     section.key, section.kind, section.group = zone and zone.rowKey or sectionKeys[group], "section", group
     section.collapseKey, section.collapsed = groupKey, collapsedGroups[groupKey] == true
+    if focusPinned then section.collapsed = zone.compact end
     section.text = zone and zone.title or groups[group][1]
     local compact = c.compactQuestRows
     section.height = math.max(compact and 18 or 23, (c.sectionSize or 14) + (compact and 6 or 12))
-    if section.collapsed then return index end
+    if section.collapsed and not focusPinned then return index end
     local entryHeight = math.max(compact and 23 or 32, (c.entrySize or 15) + (compact and 8 or 19))
     local objectiveSize = c.objectiveSize or 13
     local objectiveHeight = compact and math.max(16, objectiveSize + 5) or math.max(24, objectiveSize + 13)
@@ -71,6 +74,7 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
         local item = flat[index]
         if not item or item.kind ~= "entry" then item = FlatSlot(flat, index) end
         item.key, item.kind, item.group = entry.entryKey, "entry", group
+        item.focusPinned = focusPinned
         item.text, item.height = entry.questLabel or entry.title, entryHeight
         item.dungeonBadge = entry.dungeonBadge
         item.menuTitle, item.tracked = entry.title, entry.tracked
@@ -119,11 +123,105 @@ local function SameItem(a, b, ignoreDeadline)
         or a.scenarioID ~= b.scenarioID then return false end
     if a.kind == "line" then return a.done == b.done and a.percent == b.percent and a.progressText == b.progressText end
     return a.itemIcon == b.itemIcon and a.itemLink == b.itemLink
+        and a.focusPinned == b.focusPinned
         and (a.timerEnd == b.timerEnd or (ignoreDeadline and a.timerEnd and b.timerEnd))
         and a.questIcon == b.questIcon and a.questIconAtlas == b.questIconAtlas
         and a.scenarioHeaderSetID == b.scenarioHeaderSetID
         and a.findGroup == b.findGroup and a.questGroupSearch == b.questGroupSearch and a.dungeonBadge == b.dungeonBadge
         and a.hasLines == b.hasLines and a.collapsed == b.collapsed and a.collapseKey == b.collapseKey
+end
+
+-- Projection uses just the rows already read for the watched quests.
+local SHOW_ALL = S.Text("Show all objectives")
+local SHOW_PINNED = S.Text("Show pinned quests only")
+local function ProjectPins(self)
+    local pins = self.questFocus
+    if not pins or #pins == 0 then return end
+    local descriptor = self.pinSection or { key = "questFocus", rowKey = "section:questFocus", entries = {} }
+    self.pinSection = descriptor
+    local entries, count = descriptor.entries, 0
+    local list = self.sources.quests
+    for _, id in ipairs(pins) do
+        for i = 1, list and list.count or 0 do
+            local entry = list[i]
+            if entry.id == id then
+                count = count + 1
+                entries[count] = entry
+                break
+            end
+        end
+    end
+    for i = #entries, count + 1, -1 do entries[i] = nil end
+    if count == 0 then return end
+    local compact = pins.compact == true
+    -- Edit Mode still displays the full layout.
+    if S.editMode then compact = false end
+    descriptor.title, descriptor.compact = compact and SHOW_ALL or SHOW_PINNED, compact
+    return compact, descriptor
+end
+
+local function WithoutPins(self, entries)
+    local remaining = self.unpinnedSection or {}
+    self.unpinnedSection = remaining
+    local count = 0
+    for i = 1, #entries do
+        local entry = entries[i]
+        if not self.questPinOrder[entry.id] then
+            count = count + 1
+            remaining[count] = entry
+        end
+    end
+    for i = #remaining, count + 1, -1 do remaining[i] = nil end
+    return remaining
+end
+
+-- The rows to show, in order, from the grouped entries (an Edit Mode preview
+-- line while nothing is tracked). Returns the list, its length and the
+-- number of entries.
+function O.BuildFlat(self, c, grouped, closingKey, order, groups, sectionKeys)
+    local flat, flatCount, totalEntries = self.flatWork or {}, 0, 0
+    local questSource = self.sources.quests
+    local named = questSource and questSource.namedSections
+    local focus = O.CombatFocus(self, questSource, c)
+    if focus then
+        flatCount = AddFlat(flat, flatCount, "focused", focus, c, self.collapsedGroups,
+            self.collapsedEntries, groups, sectionKeys, closingKey)
+        for i = #flat, flatCount + 1, -1 do flat[i] = nil end
+        return flat, flatCount, 1
+    end
+    local compact, pinnedRows = ProjectPins(self)
+    local pinnedCount = pinnedRows and #pinnedRows.entries or 0
+    if pinnedCount > 0 then
+        flatCount = AddFlat(flat, 0, "focused", pinnedRows.entries, c, self.collapsedGroups,
+            self.collapsedEntries, groups, sectionKeys, closingKey, pinnedRows)
+        totalEntries = pinnedCount
+        if compact then
+            for i = #flat, flatCount + 1, -1 do flat[i] = nil end
+            return flat, flatCount, totalEntries
+        end
+    end
+    for i = 1, #order do
+        local group = order[i]
+        if named and group == "quests" then
+            for _, section in ipairs(named) do
+                local entries = pinnedCount > 0 and WithoutPins(self, section.entries) or section.entries
+                flatCount = AddFlat(flat, flatCount, group, entries, c, self.collapsedGroups,
+                    self.collapsedEntries, groups, sectionKeys, closingKey, section)
+                totalEntries = totalEntries + #entries
+            end
+        end
+        flatCount = AddFlat(flat, flatCount, group, grouped[group], c, self.collapsedGroups,
+            self.collapsedEntries, groups, sectionKeys, closingKey)
+        totalEntries = totalEntries + #grouped[group]
+    end
+    if flatCount == 0 and S.editMode then
+        flatCount = 1
+        local preview = FlatSlot(flat, 1)
+        preview.key, preview.kind, preview.group = "preview", "line", "quests"
+        preview.text, preview.height = S.Text("Tracked objectives appear here"), 24
+    end
+    for i = #flat, flatCount + 1, -1 do flat[i] = nil end
+    return flat, flatCount, totalEntries
 end
 
 function O.StyleRowText(self, text, size)

@@ -95,11 +95,35 @@ local function AddToSection(list, entry, level)
     section.entries[#section.entries + 1] = entry
 end
 
+-- A complete list can keep its rows across subzone changes while the player,
+-- focused quest and individual quest groups still match. Incomplete reads
+-- retry on every zone event so newly public objectives reappear.
+function O.QuestGroupsChanged(self, PlayerZone, ZoneGroup)
+    local list = self.sources.quests
+    if not list or not list.known then return true end
+    local zone = PlayerZone(self.config)
+    if self.config.groupQuestsByHeader and self.config.questCurrentZoneFirst
+        and O.QuestZoneMap(Read(C_Map.GetBestMapForUnit, "player")) ~= list.localZone then return true end
+    if zone ~= list.zone or Read(C_SuperTrack.GetSuperTrackedQuestID) ~= list.focus then return true end
+    if not zone then return false end
+    for i = 1, list.count do
+        local entry = list[i]
+        local group = entry.group
+        if group ~= "focused" and not (self.config.groupReadyQuests and group == "complete") then
+            local collected = (group == "localQuests" or group == "otherQuests") and group or nil
+            if ZoneGroup(entry.id, zone) ~= collected then return true end
+        end
+    end
+    return false
+end
+
 function O.ApplyQuestLog(list, entry, c)
     local id = entry.id
     local readLevel = c.showQuestLevel or c.questDifficultyColor or c.groupQuestsByHeader and c.questZoneSort == 3
     local level = readLevel and Read(C_QuestLog.GetQuestDifficultyLevel, id)
-    if c.groupQuestsByHeader and not (c.groupReadyQuests and entry.group == "complete") then AddToSection(list, entry, level) end
+    if c.groupQuestsByHeader and entry.tracked and not (c.groupReadyQuests and entry.group == "complete") then
+        AddToSection(list, entry, level)
+    end
     if c.showQuestLevel or c.questDifficultyColor then
         if Finite(level) and level > 0 then
             local label = c.showQuestLevel and ("[%d] %s"):format(level, entry.title) or entry.title

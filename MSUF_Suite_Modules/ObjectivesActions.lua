@@ -211,7 +211,8 @@ function O.RowPreClick(row, mouseButton)
     row.chatLinkClick = mouseButton == "LeftButton" and Finite(row.questID)
         and Read(IsModifiedClick, "CHATLINK") == true and Read(ChatFrameUtil.GetActiveWindow) ~= nil or nil
     local target
-    if not row.chatLinkClick and row.kind ~= "section" and not NS.IsCombatLocked()
+    local pinNavigate = row.focusPinned and mouseButton == "LeftButton" and not WatchTogglePressed()
+    if not row.chatLinkClick and not pinNavigate and row.kind ~= "section" and not NS.IsCombatLocked()
         and not O.IsQuestCollapseClick(row, mouseButton) then
         if S.GamepadUI() then
             if mouseButton == "LeftButton" then
@@ -244,12 +245,21 @@ function O.ClickButton(parent, onClick)
     return button
 end
 
-function O.OnHeaderClick(header)
+function O.OnHeaderClick(header, mouseButton)
     if header.secureWindow then
         header.secureWindow = nil
         return
     end
-    OpenQuestWindow()
+    if mouseButton == "RightButton" then
+        O.ShowQuestPinMenu(O.M, header)
+    else
+        OpenQuestWindow()
+    end
+end
+
+function O.NavigatePinnedQuest(questID)
+    if not Finite(questID) or NS.InCombat() then return end
+    C_SuperTrack.SetSuperTrackedQuestID(questID)
 end
 
 ------------------------------------------------------------------ group finder
@@ -365,6 +375,7 @@ end
 local function BuildQuestMenu(root, button)
     local questID, group = button.questID, button.group
     local task = group == "world" or group == "bonus"
+    if not task then O.AddQuestPinAction(O.M, root, questID) end
     local windows = S.CanOpenNativeWindow()
     if button.findGroup then root:CreateButton(Tr("Open group finder"), OpenGroupFinder):SetEnabled(windows) end
     local current = Read(C_SuperTrack.GetSuperTrackedQuestID)

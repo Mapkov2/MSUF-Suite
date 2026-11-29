@@ -2,6 +2,105 @@ local _, P = ...
 -- Sorting and user moves operate on headers from the existing quest snapshot.
 local O, S, NS = P.Objectives, P.Suite, P.NS
 local ALPHABET, LEVEL, CUSTOM = 2, 3, 4
+local PIN_LIMIT = 5
+
+-- Character data keeps the pins when a layout profile or specialization changes.
+function O.LoadQuestFocus(self)
+    if self.questFocus then return end
+    local data = S.CharacterData("objectives")
+    if not data then return end
+    local saved = type(data.questFocus) == "table" and data.questFocus or {}
+    local pins, order = {}, {}
+    for i = 1, PIN_LIMIT do
+        local id = saved[i]
+        if S.Finite(id) and id > 0 and id == math.floor(id) and not order[id] then
+            pins[#pins + 1], order[id] = id, #pins + 1
+        end
+    end
+    pins.compact = #pins > 0 and saved.compact == true or nil
+    data.questFocus = pins
+    self.questFocus, self.questPinOrder = pins, order
+end
+
+function O.RemoveQuestPin(self, id)
+    local order = self.questPinOrder
+    if not order or not S.Finite(id) or not order[id] then return false end
+    local pins = self.questFocus
+    table.remove(pins, order[id])
+    order[id] = nil
+    for i = 1, #pins do order[pins[i]] = i end
+    if #pins == 0 then pins.compact = nil end
+    return true
+end
+
+function O.QuestFocusEvent(self, event, ...)
+    if event == "PLAYER_ENTERING_WORLD" then
+        self.questLogUpdated = nil
+        O.LoadQuestFocus(self)
+    elseif event == "QUEST_LOG_UPDATE" then
+        self.questLogUpdated = true
+    elseif event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" then
+        O.RemoveQuestPin(self, ...)
+    end
+end
+
+-- Pins remain tracked by the Suite if Blizzard's watch list rotates them out.
+-- A normal quest-log update confirms pins left behind while the tracker was off.
+function O.CollectQuestPins(list, c, self, seen, add)
+    local pins = self and self.questFocus
+    if not pins or #pins == 0 then return end
+    for i = #pins, 1, -1 do
+        local id = pins[i]
+        if not seen[id] then
+            local onQuest = C_QuestLog.IsOnQuest(id)
+            if S.Public(onQuest) then
+                if onQuest == true then
+                    add(list, c, id, false)
+                elseif onQuest == false and self.questLogUpdated and not NS.InCombat() then
+                    O.RemoveQuestPin(self, id)
+                end
+            end
+        end
+    end
+end
+
+local function ToggleQuestPin(self, id)
+    if not self.active or NS.InCombat() then return end
+    if not O.RemoveQuestPin(self, id) then
+        local pins, source = self.questFocus, self.sources.quests
+        if not pins or #pins >= PIN_LIMIT or not source then return end
+        for i = 1, source.count do
+            if source[i].id == id then
+                pins[#pins + 1], self.questPinOrder[id] = id, #pins + 1
+                break
+            end
+        end
+    end
+    O.Render(self)
+end
+
+function O.AddQuestPinAction(self, root, id)
+    local pins = self.questFocus
+    if not pins then return end
+    local pinned = self.questPinOrder[id] ~= nil
+    local action = root:CreateButton(pinned and S.Text("Unpin quest") or S.Text("Pin quest"),
+        function() ToggleQuestPin(self, id) end)
+    action:SetEnabled(pinned or #pins < PIN_LIMIT)
+end
+
+-- The tracker header provides the same actions when Gamepad UI delegates a
+-- quest row's context menu to Blizzard.
+function O.ShowQuestPinMenu(self, button)
+    local source = self.sources.quests
+    if NS.InCombat() or not self.questFocus or not source or source.count == 0 then return end
+    S.ContextMenu(button, function(_, root)
+        root:CreateTitle(S.Text("Quest focus"))
+        for i = 1, source.count do
+            local entry = source[i]
+            O.AddQuestPinAction(self, root:CreateButton(entry.title), entry.id)
+        end
+    end)
+end
 
 local function CustomOrder(config)
     local names, positions = {}, {}

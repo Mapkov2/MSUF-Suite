@@ -334,30 +334,19 @@ local function PlayerZone(c)
     return not c.groupQuestsByHeader and c.groupQuestsByZone and ZoneMap(Read(C_Map.GetBestMapForUnit, "player"))
 end
 
--- A complete list can keep its rows across subzone changes while the player,
--- focused quest and individual quest groups still match. Incomplete reads
--- retry on every zone event so newly public objectives reappear.
-local function QuestGroupsChanged(self)
-    local list = self.sources.quests
-    if not list or not list.known then return true end
-    local zone = PlayerZone(self.config)
-    if self.config.groupQuestsByHeader and self.config.questCurrentZoneFirst
-        and ZoneMap(Read(C_Map.GetBestMapForUnit, "player")) ~= list.localZone then return true end
-    if zone ~= list.zone or Read(C_SuperTrack.GetSuperTrackedQuestID) ~= list.focus then return true end
-    if not zone then return false end
-    for i = 1, list.count do
-        local entry = list[i]
-        local group = entry.group
-        if group ~= "focused" and not (self.config.groupReadyQuests and group == "complete") then
-            local collected = (group == "localQuests" or group == "otherQuests") and group or nil
-            if ZoneGroup(entry.id, zone) ~= collected then return true end
-        end
+local seen = {}
+local function AddWatchedQuest(list, c, id, tracked)
+    local title = QuestTitle(id)
+    if not title then partial = true return end
+    local complete = Detail(C_QuestLog.IsComplete, id) == true
+    local group = c.groupReadyQuests and complete and "complete" or QuestGroup(id, list.focus, list.zone, complete)
+    AddQuest(list, c, id, title, group, tracked, false, complete)
+    if c.groupQuestsByHeader or c.showQuestLevel or c.questDifficultyColor or c.showDungeonBadge then
+        O.ApplyQuestLog(list, list[list.count], c)
     end
-    return false
 end
 
-local seen = {}
-local function CollectQuests(list, c)
+local function CollectQuests(list, c, self)
     for id in pairs(seen) do seen[id] = nil end
     local focused = Read(C_SuperTrack.GetSuperTrackedQuestID)
     local zone = PlayerZone(c)
@@ -369,7 +358,6 @@ local function CollectQuests(list, c)
     else
         list.logUsage, list.namedSections, list.sectionByName, list.questHeaders = nil, nil, nil, nil
     end
-    local presentation = c.groupQuestsByHeader or c.showQuestLevel or c.questDifficultyColor or c.showDungeonBadge
     local count = C_QuestLog.GetNumQuestWatches()
     if not Finite(count) then return end
     for i = 1, math.min(count, 40) do
@@ -377,20 +365,13 @@ local function CollectQuests(list, c)
         if Finite(id) and id > 0 then
             if not seen[id] then
                 seen[id] = true
-                local title = QuestTitle(id)
-                if title then
-                    local complete = Detail(C_QuestLog.IsComplete, id) == true
-                    local group = c.groupReadyQuests and complete and "complete" or QuestGroup(id, focused, zone, complete)
-                    AddQuest(list, c, id, title, group, true, false, complete)
-                    if presentation then O.ApplyQuestLog(list, list[list.count], c) end
-                else
-                    partial = true
-                end
+                AddWatchedQuest(list, c, id, true)
             end
         else
             partial = true
         end
     end
+    if self and self.questFocus and #self.questFocus > 0 then O.CollectQuestPins(list, c, self, seen, AddWatchedQuest) end
     if O.SortQuestGroups then O.SortQuestGroups(list, c) end
     list.known = not partial
 end
@@ -788,7 +769,7 @@ local COLLECTORS = {
             end
         end
     end,
-    quests = function(list, c) CollectQuests(list, c) end,
+    quests = CollectQuests,
     world = function(list, c) if c.showWorldQuests then CollectWorld(list, c) end end,
     bonus = function(list, c) if c.showBonus then CollectBonus(list, c) end end,
     achievements = function(list, c) if c.showAchievements then CollectAchievements(list) end end,
@@ -808,14 +789,14 @@ function O.CollectDirty(self)
     -- A zone event: the quests are collected unless their list is known and its groups still hold.
     if self.dirty.questZones then
         self.dirty.questZones = nil
-        if not self.dirty.quests and QuestGroupsChanged(self) then self.dirty.quests = true end
+        if not self.dirty.quests and O.QuestGroupsChanged(self, PlayerZone, ZoneGroup) then self.dirty.quests = true end
     end
     local now = GetTime()
     for i = 1, #SOURCES do
         local key = SOURCES[i]
         if self.dirty[key] then
             local list = ResetSource(self, key)
-            COLLECTORS[key](list, self.config)
+            COLLECTORS[key](list, self.config, self)
             for index = 1, list.count do
                 local entry = list[index]
                 entry.timerEnd = Finite(entry.timeLeft) and entry.timeLeft > 0 and now + entry.timeLeft or nil

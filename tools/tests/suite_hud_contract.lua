@@ -431,7 +431,8 @@ PROFESSIONS_TRACKING_VIEW_RECIPE, PROFESSIONS_UNTRACK_RECIPE = "View Recipe", "U
 Enum.CraftingReagentType = { Basic = 0, Modifying = 1, Finishing = 2 }
 -- Dialogs.lua and MicroMenu.lua: S.ContextMenu, S.GamepadUI and S.CanOpenNativeWindow.
 for _, file in ipairs({ "Dialogs", "MicroMenu", "MythicPlusPull", "MythicPlus", "RaidRecords", "Raid", "ObjectivesData",
-    "ObjectivesQuestLog", "ObjectivesContent", "ObjectivesDetails", "ObjectivesActions", "ObjectivesContentActions", "ObjectivesRows",
+    "ObjectivesQuestLog", "ObjectivesArrangement", "ObjectivesContent", "ObjectivesDetails", "ObjectivesActions",
+    "ObjectivesContentActions", "ObjectivesRows",
     "ObjectivesVoice", "ObjectivesTracker", "Objectives", "Announcements" }) do
     assert(loadfile(root .. "/MSUF_Suite_Modules/" .. file .. ".lua"))("MSUF_Suite_Modules", private)
 end

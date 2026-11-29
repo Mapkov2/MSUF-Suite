@@ -211,6 +211,7 @@ local function ScaleChanged(self)
 end
 
 local function Event(self, event, ...)
+    O.QuestFocusEvent(self, event, ...)
     if event == "ENCOUNTER_START" or event == "ENCOUNTER_END" then
         EncounterEvent(self, event, ...)
         return
@@ -554,6 +555,7 @@ function M:Enable()
     self.active = true
     self.retheme = true
     LoadCollapseState(self)
+    O.LoadQuestFocus(self)
     self.pausedForRaidCombat = false
     self.context:Event("PLAYER_ENTERING_WORLD", Event, IN_COMBAT)
     self.context:Event("ZONE_CHANGED_NEW_AREA", Event, IN_COMBAT)

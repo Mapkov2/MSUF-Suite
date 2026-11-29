@@ -11,6 +11,8 @@ local function Budget(ok, message)
 end
 local function NewFixture(forever)
     local fixture = dofile(root .. "/tools/tests/comfort_fixture.lua").New(root, forever)
+    fixture.S.BlizzardText = fixture.NS.BlizzardText
+    fixture.S.CharacterData = fixture.NS.CharacterData
     function fixture.Module(file)
         assert(loadfile(source .. "/MSUF_Suite_Modules/" .. file))("MSUF_Suite_Modules", fixture.P)
     end
@@ -21,6 +23,7 @@ end
 do
     local fixture = NewFixture(true)
     fixture.Module("ObjectivesData.lua")
+    fixture.Module("ObjectivesQuestLog.lua")
     local O, mapReads = fixture.P.Objectives, 0
     local maps = { [20] = { mapType = 5, parentMapID = 2 }, [2] = { mapType = 3 }, [3] = { mapType = 3 } }
     local current = 20
@@ -77,6 +80,8 @@ local function Run(forever)
     local fixture = NewFixture(forever)
     local P, S, NS, secret = fixture.P, fixture.S, fixture.NS, fixture.secret
     fixture.Module("ObjectivesData.lua")
+    fixture.Module("ObjectivesQuestLog.lua")
+    fixture.Module("ObjectivesArrangement.lua")
     local O = P.Objectives
     local calls, renders = {}, 0
     local function Counted(name, fn)

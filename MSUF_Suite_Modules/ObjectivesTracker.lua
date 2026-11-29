@@ -5,7 +5,7 @@ local M, SOURCES, Read = O.M, O.SOURCES, O.Read
 local MythicPlus = S.MythicPlus
 local Raid = S.Raid
 local Finite = S.Finite
-local FlatSlot, EntryBase, AddFlat, SameItem = O.FlatSlot, O.EntryBase, O.AddFlat, O.SameItem
+local EntryBase, BuildFlat, SameItem = O.EntryBase, O.BuildFlat, O.SameItem
 local Tr = S.Text
 
 -- The objective tracker's frame: rows, clicks and context menus, countdowns,
@@ -67,7 +67,7 @@ local function Create(self)
     headerClick:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
     headerClick:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, 0)
     headerClick:SetHeight(34)
-    headerClick:RegisterForClicks("LeftButtonUp")
+    headerClick:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local count = S.CreateFontString(host, nil, "OVERLAY")
     count:SetPoint("TOPRIGHT", -11, -10)
     local divider = S.CreateTexture(host, nil, "ARTWORK")
@@ -102,7 +102,13 @@ local Render
 
 -- Collapse state is module-owned runtime state (S.ModuleState), never a setting.
 local function ToggleGroup(self, group)
-    self.collapsedGroups[group] = not self.collapsedGroups[group] or nil
+    if group == "questFocus" then
+        if NS.InCombat() or S.editMode then return end
+        self.questFocus.compact = not self.questFocus.compact or nil
+        self.scroll:SetVerticalScroll(0)
+    else
+        self.collapsedGroups[group] = not self.collapsedGroups[group] or nil
+    end
     Render(self)
 end
 
@@ -139,6 +145,10 @@ local function OnRowClick(button, mouseButton)
     end
     if WatchTogglePressed() and (Finite(button.questID) or Finite(button.achievementID)) then
         Untrack(button)
+        return
+    end
+    if mouseButton == "LeftButton" and button.focusPinned then
+        O.NavigatePinnedQuest(button.questID)
         return
     end
     if Finite(button.questID) and O.CanCompleteQuest(button.questID) then
@@ -508,12 +518,17 @@ local function GroupEntries(self)
     end
     for key in pairs(liveEntries) do liveEntries[key] = nil end
     for s = 1, #SOURCES do
-        local source = self.sources[SOURCES[s]]
+        local key = SOURCES[s]
+        local source = self.sources[key]
+        local pinOrder = key == "quests" and self.questFocus and #self.questFocus > 0 and self.questPinOrder
         for i = 1, source and source.count or 0 do
             local entry = source[i]
             local list = grouped[entry.group]
             if list then
-                if not entry.questHeader then list[#list + 1] = entry end
+                local pinned = pinOrder and pinOrder[entry.id]
+                if not entry.questHeader and not pinned and (key ~= "quests" or entry.tracked) then
+                    list[#list + 1] = entry
+                end
                 liveEntries[EntryBase(entry, entry.group)] = true
             end
         end
@@ -585,7 +600,7 @@ local function PaintRowState(self, row, item, color)
     else
         row.text:SetTextColor(unpack(self.textRGB))
     end
-    row.questID = item.questID
+    row.questID, row.focusPinned = item.questID, item.focusPinned
     row.achievementID, row.scenarioID = item.achievementID, item.scenarioID
     row.recipeID, row.isRecraft = item.recipeID, item.isRecraft
     row.contentID, row.contentType = item.contentID, item.contentType
@@ -674,43 +689,6 @@ local function Scratch(self, key)
     return scratch
 end
 
--- The rows to show, in order, from the grouped entries (an Edit Mode preview
--- line while nothing is tracked). Returns the list, its length and the
--- number of entries.
-local function BuildFlat(self, c, grouped, closingKey)
-    local flat, flatCount, totalEntries = self.flatWork or {}, 0, 0
-    local questSource = self.sources.quests
-    local named = questSource and questSource.namedSections
-    local focus = O.CombatFocus and O.CombatFocus(self, questSource, c)
-    if focus then
-        flatCount = AddFlat(flat, flatCount, "focused", focus, c, self.collapsedGroups,
-            self.collapsedEntries, GROUP, SECTION_KEYS, closingKey)
-        for i = #flat, flatCount + 1, -1 do flat[i] = nil end
-        return flat, flatCount, 1
-    end
-    for i = 1, #ORDER do
-        local group = ORDER[i]
-        if named and group == "quests" then
-            for _, section in ipairs(named) do
-                flatCount = AddFlat(flat, flatCount, group, section.entries, c, self.collapsedGroups,
-                    self.collapsedEntries, GROUP, SECTION_KEYS, closingKey, section)
-                totalEntries = totalEntries + #section.entries
-            end
-        end
-        flatCount = AddFlat(flat, flatCount, group, grouped[group], c, self.collapsedGroups,
-            self.collapsedEntries, GROUP, SECTION_KEYS, closingKey)
-        totalEntries = totalEntries + #grouped[group]
-    end
-    if flatCount == 0 and S.editMode then
-        flatCount = 1
-        local preview = FlatSlot(flat, 1)
-        preview.key, preview.kind, preview.group = "preview", "line", "quests"
-        preview.text, preview.height = Tr("Tracked objectives appear here"), 24
-    end
-    for i = #flat, flatCount + 1, -1 do flat[i] = nil end
-    return flat, flatCount, totalEntries
-end
-
 -- Whether the rows differ from the previous layout; an unchanged tracker
 -- stops there.
 local function LayoutChanged(self, c, flat, flatCount, previous, themeChanged, motion)
@@ -776,7 +754,7 @@ Render = function(self, finishMotion)
     local motion = not finishMotion and body and body.owner and body
     local closingKey = motion and body.targetHeight == 0 and body.owner.collapseKey
     local grouped = GroupEntries(self)
-    local flat, flatCount, totalEntries = BuildFlat(self, c, grouped, closingKey)
+    local flat, flatCount, totalEntries = BuildFlat(self, c, grouped, closingKey, ORDER, GROUP, SECTION_KEYS)
     local previous = self.previousFlat
     local themeChanged = self.retheme or not self.font
     local questSource = c.showQuestLogCount and self.sources.quests
@@ -789,7 +767,7 @@ Render = function(self, finishMotion)
     if body and body.owner then
         O.StopQuestMotion(self, true)
         if closingKey and self.collapsedEntries[closingKey] then
-            flat, flatCount, totalEntries = BuildFlat(self, c, grouped)
+            flat, flatCount, totalEntries = BuildFlat(self, c, grouped, nil, ORDER, GROUP, SECTION_KEYS)
         end
     end
     self.previousFlat, self.flatWork = flat, previous or {}

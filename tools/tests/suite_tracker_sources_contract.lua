@@ -1,5 +1,6 @@
 local root = assert(arg[1], "repository root required")
 local flavor = arg[2] or "Mainline"
+local sourceRoot = arg[3] or root
 assert(flavor == "Mainline" or flavor == "Forever")
 local forever = flavor == "Forever"
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
@@ -36,6 +37,7 @@ local function Widget(parent, fontString)
     function w:EnableMouse(value) self.mouse = value end
     function w:EnableMouseWheel() end
     function w:RegisterForClicks() end
+    function w:RegisterForDrag() end
     function w:SetScript(key, fn) self[key] = fn end
     function w:GetScript(key) return self[key] end
     function w:HookScript(key, fn)
@@ -236,6 +238,7 @@ function UIWidgetObjectiveTracker:MarkDirty() end
 local secret = {}
 local suite = { Client = { isMainline = true, isForever = forever }, Suite = { instances = {}, editMode = false },
     Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return combat end,
+    InCombat = function() return combat end,
     IsSecret = function(value) return value == secret end, RestrictedNotice = function() return "restricted" end,
     HUDTextArgs = function() end }
 local S = suite.Suite
@@ -264,17 +267,28 @@ S.GamepadUI = function() return gamepad end
 S.CanOpenNativeWindow = function() return not combat and not gamepad end
 S.Print = function(text) opened.notice = text end
 S.ContextMenu = function(owner, build)
-    local menu = { buttons = {}, enabled = {} }
-    function menu:CreateTitle(title) self.title = title end
-    function menu:CreateButton(label, action)
-        self.buttons[#self.buttons + 1] = label
-        self.buttons[label] = action
-        return { SetEnabled = function(_, value) menu.enabled[label] = value end }
+    local function Menu()
+        local menu = { buttons = {}, enabled = {}, submenus = {} }
+        function menu:CreateTitle(title) self.title = title end
+        function menu:CreateButton(label, action)
+            self.buttons[#self.buttons + 1] = label
+            self.buttons[label] = action
+            local child = Menu()
+            self.submenus[label] = child
+            child.SetEnabled = function(_, value) self.enabled[label] = value end
+            return child
+        end
+        return menu
     end
+    local menu = Menu()
     build(owner, menu)
     lastMenu = menu
 end
-local moduleStates = {}
+local moduleStates, character = {}, {}
+S.CharacterData = function(id)
+    character[id] = character[id] or {}
+    return character[id]
+end
 S.ModuleState = function(id)
     moduleStates[id] = moduleStates[id] or {}
     return moduleStates[id]
@@ -284,9 +298,9 @@ suite.Dispatch = S.Dispatch
 MSUFSuite = suite
 local TimerContext = Support.ModuleTimers(root, S, suite)
 local private = { NS = suite, Suite = S }
-for _, file in ipairs({ "ObjectivesData", "ObjectivesQuestLog", "ObjectivesContent", "ObjectivesDetails",
+for _, file in ipairs({ "ObjectivesData", "ObjectivesQuestLog", "ObjectivesArrangement", "ObjectivesContent", "ObjectivesDetails",
     "ObjectivesActions", "ObjectivesContentActions", "ObjectivesRows", "ObjectivesVoice", "ObjectivesTracker", "Objectives" }) do
-    assert(loadfile(root .. "/MSUF_Suite_Modules/" .. file .. ".lua"))("MSUF_Suite_Modules", private)
+    assert(loadfile(sourceRoot .. "/MSUF_Suite_Modules/" .. file .. ".lua"))("MSUF_Suite_Modules", private)
 end
 local O = private.Objectives
 local tracker = S.instances.objectives
@@ -721,6 +735,119 @@ do
     tracker:Refresh()
     assert(Row("section:quests") and not Row("section:questLog:The Stockade"))
     assert(not Entry("quests", 42).questBadge or not Entry("quests", 42).questBadge.shown)
+end
+
+------------------------------------------------------------------ quest focus (Retail and Forever)
+do
+    local quests, watches = {}, { 101, 102, 103, 104, 105, 106 }
+    local reads, focused = 0, 0
+    for _, id in ipairs(watches) do quests[id] = true end
+    C_QuestLog.GetNumQuestWatches = function() reads = reads + 1 return #watches end
+    C_QuestLog.GetQuestIDForQuestWatchIndex = function(index) return watches[index] end
+    C_QuestLog.IsOnQuest = function(id) return quests[id] == true end
+    C_QuestLog.GetTitleForQuestID = function(id) return quests[id] and ("Quest " .. id) end
+    C_QuestLog.GetQuestObjectives = function() return {} end
+    C_QuestLog.GetInfo = function() return { title = "Shared quest log" } end
+    C_QuestLog.GetNumQuestLogEntries = function() return 0, #watches end
+    C_QuestLog.GetLogIndexForQuestID = function() end
+    C_QuestLog.CanAbandonQuest = function() return false end
+    C_QuestLog.IsPushableQuest = function() return false end
+    C_QuestLog.GetQuestDifficultyLevel = function() return 18 end
+    QuestUtil.CanRemoveQuestWatch = function() return false end
+    C_SuperTrack.GetSuperTrackedQuestID = function() return focused end
+    C_SuperTrack.SetSuperTrackedQuestID = function(id) assert(not combat) focused = id end
+    SUPER_TRACK_QUEST, STOP_SUPER_TRACK_QUEST = "Track quest", "Stop tracking quest"
+    local config = tracker.config
+    config.groupQuestsByHeader, config.showQuestItems, config.questIconStyle = false, false, 1
+    tracker:Refresh()
+    Fire("QUEST_LOG_UPDATE")
+
+    local function Pin(id)
+        Click(Entry("quests", id), "RightButton")
+        assert(lastMenu.enabled["Pin quest"])
+        lastMenu.buttons["Pin quest"]()
+    end
+    local before = reads
+    Pin(102)
+    Pin(101)
+    local control = assert(Row("section:questFocus"))
+    assert(control.text.text == "Show pinned quests only")
+    assert(Entry("quests", 102).layoutY < Entry("quests", 101).layoutY)
+    assert(Entry("quests", 101).layoutY < Row("section:quests").layoutY)
+    Click(control)
+    assert(control.text.text == "Show all objectives" and not Row("section:quests"))
+    assert(Row("entry:quests:101") and Row("entry:quests:102") and not Row("entry:quests:103"))
+    Click(control.collapse)
+    assert(Row("entry:quests:103") and reads == before, "pinning and folding must only project the cached list")
+
+    local log = { { isHeader = true, title = "Test zone" } }
+    for _, id in ipairs(watches) do log[#log + 1] = { questID = id, title = "Quest " .. id } end
+    C_QuestLog.GetNumQuestLogEntries = function() return #log, #watches end
+    C_QuestLog.GetInfo = function(index) return log[index] end
+    config.groupQuestsByHeader = true
+    tracker:Refresh()
+    assert(Row("section:questLog:Test zone"))
+    local pinnedRows = 0
+    for _, item in ipairs(tracker.previousFlat) do
+        if item.kind == "entry" and item.questID == 101 then pinnedRows = pinnedRows + 1 end
+    end
+    assert(pinnedRows == 1, "zone grouping must not duplicate pinned rows")
+    config.groupQuestsByHeader = false
+    tracker:Refresh()
+
+    -- Pinned clicks supertrack without forwarding to Blizzard's quest-window button.
+    local pinned = Entry("quests", 101)
+    pinned.PreClick(pinned, "LeftButton")
+    assert(not pinned.secureWindow)
+    Click(pinned)
+    assert(focused == 101)
+    Fire("SUPER_TRACKING_CHANGED")
+    combat = true
+    Click(Entry("quests", 102))
+    Click(control)
+    assert(focused == 101 and Row("entry:quests:103"))
+    combat = false
+
+    gamepad = forever
+    Click(tracker.headerClick, "RightButton")
+    assert(lastMenu.title == "Quest focus" and lastMenu.submenus["Quest 103"].enabled["Pin quest"])
+    lastMenu.submenus["Quest 103"].buttons["Pin quest"]()
+    gamepad = false
+    Pin(104)
+    Pin(105)
+    Click(Entry("quests", 106), "RightButton")
+    assert(lastMenu.enabled["Pin quest"] == false and #character.objectives.questFocus == 5)
+
+    table.remove(watches, 2)
+    Fire("QUEST_WATCH_LIST_CHANGED", 102, false)
+    assert(Entry("quests", 102).focusPinned and not Entry("quests", 102).tracked)
+    local isOnQuest = C_QuestLog.IsOnQuest
+    C_QuestLog.IsOnQuest = function(id) if id == 102 then return secret end return isOnQuest(id) end
+    Fire("QUEST_LOG_UPDATE")
+    assert(not Row("entry:quests:102") and #character.objectives.questFocus == 5, "a secret answer dropped a pin")
+    C_QuestLog.IsOnQuest = isOnQuest
+    Fire("QUEST_LOG_UPDATE")
+    assert(Entry("quests", 102).focusPinned)
+    quests[102] = nil
+    Fire("QUEST_REMOVED", 102)
+    assert(not Row("entry:quests:102") and #character.objectives.questFocus == 4)
+    focused = 0
+    quests[101] = nil
+    table.remove(watches, 1)
+    Fire("QUEST_TURNED_IN", 101)
+    assert(not Row("entry:quests:101") and #character.objectives.questFocus == 3)
+    assert(character.objectives.questFocus[1] == 103 and Row("entry:quests:106"))
+
+    Click(control)
+    tracker:Disable()
+    tracker.questFocus, tracker.questPinOrder = nil, nil
+    tracker:Enable()
+    assert(Row("entry:quests:103") and not Row("entry:quests:106"), "reload must restore the focused view")
+    for id = 103, 105 do
+        Click(Entry("quests", id), "RightButton")
+        lastMenu.buttons["Unpin quest"]()
+    end
+    assert(not Row("section:questFocus") and Row("entry:quests:106"), "removing the last pin must restore other rows")
 end
 
 ------------------------------------------------------------------ disable
