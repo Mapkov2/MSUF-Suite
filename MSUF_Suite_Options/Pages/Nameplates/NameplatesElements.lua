@@ -243,18 +243,25 @@ end
 -- Whether the element shows on these nameplates: its switch is on and no
 -- other setting (or Blizzard) hides it (NameplatesEditorLayers.Blocked).
 -- The second result names the setting that hides it, when one does.
+-- What hides the element apart from its own switch: a setting key, true
+-- (no single setting), or nil.
+function Elements.Blocker(ui, def)
+    if def.enableKey and P.Get(ID, def.enableKey) == false then return def.enableKey end
+    if def.sharedText then
+        local group = NoAuraGroup(ui)
+        if group then return group end
+    end
+    -- Blizzard's NPC world names are exactly the name these plates show.
+    if def.key == "name" and Layers.NPCWorldNames(ui) then return nil end
+    local blocked = Layers.Blocked(ui, def.key)
+    if blocked then return blocked end
+end
+
 function Elements.On(ui, def)
     local key, on = Elements.Presence(ui, def)
     if key and not on then return false, key end
-    if def.enableKey and P.Get(ID, def.enableKey) == false then return false, def.enableKey end
-    if def.sharedText then
-        local group = NoAuraGroup(ui)
-        if group then return false, group end
-    end
-    -- Blizzard's NPC world names are exactly the name these plates show.
-    if def.key == "name" and Layers.NPCWorldNames(ui) then return true end
-    local blocked = Layers.Blocked(ui, def.key)
-    if blocked then return false, type(blocked) == "string" and blocked or nil end
+    local blocker = Elements.Blocker(ui, def)
+    if blocker then return false, type(blocker) == "string" and blocker or nil end
     return true
 end
 

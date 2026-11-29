@@ -146,7 +146,10 @@ local function RowState(ui, row)
     if not ui:LayerOn(key) then status = Tr("Hidden")
     elseif active and not ui:LayerActive(key) then status = Tr("Not in sample") end
     P.SetTranslatedText(row.status, status)
-    row.action:SetShown(presenceKey ~= nil and not def.locked and (active or not on))
+    -- "+" only where this switch alone keeps it off: a write behind another
+    -- setting would change nothing visible and lose its way back.
+    local other = presenceKey ~= nil and not on and Elements.Blocker(ui, def)
+    row.action:SetShown(presenceKey ~= nil and not def.locked and (active or not on and (not other or other == presenceKey)))
     if presenceKey then
         P.SetButtonText(row.action, on and "-" or "+")
         row.action:SetEnabled(Elements.Locked(ui, def) == nil)

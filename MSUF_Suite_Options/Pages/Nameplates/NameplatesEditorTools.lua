@@ -381,7 +381,8 @@ function Tools.RefreshSelection(ui)
     if bar.eye:IsShown() then P.SetButtonText(bar.eye, Tr(ui:LayerOn(def.key) and "Hide" or "Show")) end
     local key, on
     if def then key, on = Elements.Presence(ui, def) end
-    bar.plate:SetShown(not useList and key ~= nil and not def.locked)
+    local other = key ~= nil and not on and Elements.Blocker(ui, def)
+    bar.plate:SetShown(not useList and key ~= nil and not def.locked and (on or not other or other == key))
     local auraGroup = def ~= nil and def.auraContainer ~= nil and Elements.On(ui, def) == true
     bar.auraTime:SetShown(auraGroup)
     bar.auraStack:SetShown(auraGroup)
