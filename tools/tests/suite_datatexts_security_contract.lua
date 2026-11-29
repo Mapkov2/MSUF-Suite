@@ -53,8 +53,6 @@ local W = H.New(root, flavor, { clientSecurity = true, beforeModules = function(
         end
     end
     G.ShowUIPanel, G.HideUIPanel = Panel(true), Panel(false)
-    G.SOUNDKIT = { IG_MAINMENU_OPEN = 850, IG_MAINMENU_QUIT = 851 }
-    G.PlaySound = function(sound) world.sounds = (world.sounds or 0) + 1; world.lastSound = sound end
     G.GameMenuFrame = world.New("Frame", "GameMenuFrame", world.UIParent)
     G.GameMenuFrame:Hide()
     -- The minimap's zone text button opens the world map
@@ -99,6 +97,7 @@ assert(S.SetMany("dataTexts", { enabled = true, bar1Enabled = true, bar1Layout =
     bar1Slot4 = Choice("audio"), bar1Slot5 = Choice("portals"), bar1Slot6 = Choice("microMenu"), bar1Slot6Scale = 75,
     bar2Enabled = true, bar2Visibility = 2, bar2Slot1 = Choice("fps"), bar2Slot2 = Choice("microMenu"), bar2Slot3 = 1,
     bar3Enabled = true, bar3Visibility = 3, bar3Slot1 = Choice("gold"), bar3Slot2 = Choice("microMenu"), bar3Slot3 = 1,
+    bar2Slot2MenuSound = false, bar3Slot2MenuSound = false,
     bar4Enabled = true, bar4Slot1 = Choice("durability"), bar4Slot2 = Choice("coordinates"),
     bar4Slot3 = Choice("location"), bar4Slot4 = Choice("currency") }))
 local bar = assert(M.bars[1])
@@ -181,7 +180,10 @@ function M.context:Skin() return skin end
 G.GuildMicroButton.enabled = false
 W.Fire(micro, "OnEnter")
 assert(G.GameTooltip:IsOwned(micro) and G.GameTooltip.shown, "the micro place tooltip fixture did not open")
+local sounds = W.sounds or 0
 W.HardwareClick(micro, "LeftButton")
+assert(W.sounds == sounds + 1 and W.lastSound == G.SOUNDKIT.IG_MAINMENU_OPEN,
+    "opening the Menu DataText did not play Blizzard's open sound by default")
 local popup = assert(A.popup, "the micro menu did not open its popup")
 assert(popup.shown and popup:IsProtected() and popup.parent == W.UIParent, "the micro menu popup is not secure")
 local expected = flavor == "Forever"
@@ -227,19 +229,27 @@ micro.mouseOver = true
 W.Fire(popup, "OnLeave")
 W.Advance(.2)
 assert(popup:IsShown(), "moving back to the Menu DataText closed its popup")
+assert(W.sounds == sounds + 1, "an open Menu DataText replayed its sound while idle")
 W.HardwareClick(micro, "LeftButton")
 assert(not popup:IsShown() and not popup.owner and #popup.points == 0,
     "a second left click on the Menu DataText did not close its popup")
+assert(W.sounds == sounds + 2 and W.lastSound == G.SOUNDKIT.IG_MAINMENU_QUIT,
+    "closing the Menu DataText did not play Blizzard's close sound")
+local otherMicro = M.bars[2].slots[2]
+W.HardwareClick(otherMicro, "LeftButton")
+assert(popup:IsShown() and popup.owner == otherMicro, "the muted Menu DataText did not open its popup")
+W.HardwareClick(otherMicro, "LeftButton")
+assert(not popup:IsShown() and W.sounds == sounds + 2, "the disabled sound setting still played a menu sound")
 W.HardwareClick(micro, "LeftButton")
 assert(popup:IsShown() and popup.owner == micro, "the Menu DataText did not reopen its popup")
 W.HardwareClick(micro, "RightButton")
 assert(popup:IsShown() and popup.owner == micro, "a right click changed the Menu DataText's existing open behavior")
 micro.mouseOver = false
-local otherMicro = M.bars[2].slots[2]
 W.HardwareClick(otherMicro, "LeftButton")
 assert(popup:IsShown() and popup.owner == otherMicro, "a different Menu DataText did not take over the popup")
 W.HardwareClick(micro, "LeftButton")
 assert(popup:IsShown() and popup.owner == micro, "the first Menu DataText did not take back the popup")
+assert(W.sounds == sounds + 3, "moving or repainting the open popup replayed the open sound")
 G.GuildMicroButton.enabled = true
 W.Click(first)
 assert(#microClicks == beforeMicro + 1 and microClicks[#microClicks].name == "CharacterMicroButton"
@@ -248,10 +258,11 @@ assert(#microClicks == beforeMicro + 1 and microClicks[#microClicks].name == "Ch
 -- S3.2: the game menu row opens the game menu out of combat through
 -- Blizzard's panel manager, and closes it again; the popup closes either way.
 W.Click(micro)
+sounds = W.sounds
 W.Click(popup.rows[#expected])
 local opened = W.panelCalls[#W.panelCalls]
 assert(G.GameMenuFrame.shown and opened and opened.frame == G.GameMenuFrame and opened.shown
-    and W.lastSound == G.SOUNDKIT.IG_MAINMENU_OPEN and not popup.shown,
+    and W.sounds == sounds + 1 and W.lastSound == G.SOUNDKIT.IG_MAINMENU_OPEN and not popup.shown,
     "the game menu row did not open the game menu (S3.2)")
 skinEnabled = false
 W.Click(micro)
@@ -336,6 +347,7 @@ assert(#W.opened == 0, "a currency place opened its window from the addon's code
 -- P2-1: the portal popup stays open while the pointer moves onto and between
 -- its rows, and closes once the pointer rests outside.
 if flavor == "Mainline" then
+    local portalSounds = W.sounds
     S.LearnedDungeonPortals = function()
         return { { id = 11, name = "Path A", icon = 1 }, { id = 12, name = "Path B", icon = 2 } }
     end
@@ -364,6 +376,7 @@ if flavor == "Mainline" then
     S.LearnedDungeonPortals = function() return { { id = 11, name = "Path A", icon = 1 } } end
     W.Click(portals)
     assert(popup.shown, "the portal popup did not reopen")
+    assert(W.sounds == portalSounds, "portal popup interactions played the menu sound")
 end
 
 -- P1-4: "Out of combat" and "In combat" bars follow the client's combat
@@ -415,13 +428,22 @@ local function CheckCombatMicro()
     W.Click(micro)
     W.Click(launcher)
     assert(not combatMenu:IsShown(), "a programmatic click opened a protected menu in combat")
+    local sounds = W.sounds
     W.HardwareClick(launcher)
     assert(combatMenu:IsShown() and combatMenu.points[1][2] == launcher and Centered(combatMenu.rows[1])
         and combatMenu.autoHide and combatMenu.autoHide.owners[launcher],
         "the hardware click did not open a centered, auto-hiding menu at its launcher")
+    assert(W.sounds == sounds + 1 and W.lastSound == G.SOUNDKIT.IG_MAINMENU_OPEN,
+        "the secure combat launcher did not play Blizzard's open sound")
     W.HardwareClick(launcher, "LeftButton")
     assert(not combatMenu:IsShown() and not combatMenu.autoHide,
         "a second left click on the combat launcher did not close its popup")
+    assert(W.sounds == sounds + 2 and W.lastSound == G.SOUNDKIT.IG_MAINMENU_QUIT,
+        "the secure combat launcher did not play Blizzard's close sound")
+    W.HardwareClick(alternate, "LeftButton")
+    assert(combatMenu:IsShown(), "the muted combat launcher did not open its popup")
+    W.HardwareClick(alternate, "LeftButton")
+    assert(not combatMenu:IsShown() and W.sounds == sounds + 2, "the muted combat launcher played a menu sound")
     W.HardwareClick(launcher, "LeftButton")
     assert(UsesSkin(combatMenu), "combat micro menu did not use the same Suite skin")
     local clicks, panels = #microClicks, #W.panelCalls
@@ -435,10 +457,13 @@ local function CheckCombatMicro()
     local gameMenu = combatMenu.rows[#expected]
     if gameMenu and gameMenu.label.text == "Game menu" then
         assert(gameMenu.label.textColor[1] == palette.muted[1], "the Game Menu row was not dimmed in combat")
+        local gameMenuSounds = W.sounds
         W.HardwareClick(gameMenu)
+        assert(W.sounds == gameMenuSounds, "the disabled Game Menu row played a sound in combat")
     end
     assert(#W.panelCalls == panels and not G.GameMenuFrame:IsShown(), "the Game Menu fallback tried to open in combat")
     if not combatMenu:IsShown() then W.HardwareClick(launcher) end
+    sounds = W.sounds
     W.HardwareClick(alternate)
     assert(combatMenu:IsShown() and combatMenu.points[1][2] == alternate and combatMenu.autoHide.owners[alternate],
         "another launcher did not move the open micro menu")
@@ -446,6 +471,7 @@ local function CheckCombatMicro()
     assert(combatMenu:IsShown(), "hiding the old launcher closed another launcher's popup")
     W.Blizzard(function() alternate:Hide() end)
     assert(not combatMenu:IsShown() and not combatMenu.autoHide, "a hidden launcher kept its combat popup open")
+    assert(W.sounds == sounds, "changing the combat popup owner did not respect the new owner's muted setting")
     assert(fillWrites == 0, "opening a prepared combat popup restyled its background")
     combatMenu.fill.SetColorTexture = originalSetColor
 end

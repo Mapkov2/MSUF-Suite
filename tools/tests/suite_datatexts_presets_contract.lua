@@ -153,7 +153,8 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     assert(S.SetMany("dataTexts", values))
     assert(not visual.track.shown, "switching presets left a stale progress track")
     assert(S.SetMany("dataTexts", { bar1Slot12 = NS.DataTextSourceIndex.microMenu, bar1Slot12Scale = 125,
-        bar1Slot12MenuLabel = "Character", bar1Slot12Broker = "Keep me", bar1Slot12Currency = 202, bar1Slot12MaxWidth = 410,
+        bar1Slot12MenuLabel = "Character", bar1Slot12MenuSound = false, bar1Slot12Broker = "Keep me",
+        bar1Slot12Currency = 202, bar1Slot12MaxWidth = 410,
         bar1Slot12Placement = 3, bar1Slot12Padding = 9, bar1Slot12Background = "123456",
         bar1Slot12Alpha = 70, bar1Slot12IconColor = "abcdef" }))
     assert(#bar.slots == 12 and bar.slots[12].text == "Character", "the twelfth slot lost its caption")
@@ -164,6 +165,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     end
     assert(S.SetMany("dataTexts", moved))
     assert(bar.slots[1].text == "Character", "reordering lost the menu caption")
+    assert(bar.slots[1].extra.menuSound == false, "reordering lost the muted menu sound setting")
     local removed = NS.DataTextRemoveSlotValues(c, 1, 1)
     for _, suffix in ipairs(NS.DataTextSlotSuffixes) do
         assert(removed["bar1Slot1" .. suffix] == c["bar1Slot2" .. suffix], "remove lost following slot field " .. suffix)

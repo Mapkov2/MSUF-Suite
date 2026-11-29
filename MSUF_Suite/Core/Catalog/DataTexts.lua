@@ -321,6 +321,9 @@ local function AddBar(bar, add)
         local menu = B.String(block .. "MenuLabel", "Button label", "", 64)
         menu.requiresChoice = { key = block, values = { [NS.DataTextSourceIndex.microMenu] = true } }
         add(menu, target, title)
+        local sound = Bool(block .. "MenuSound", "Sound effects", true)
+        sound.requiresChoice = menu.requiresChoice
+        add(sound, target, title)
         local stat = Choice(block .. "Stat", Label("Place %d stat"), NS.DataTextStat.CRIT, NS.DataTextStatLabels)
         stat.requiresChoice = { key = block, values = { [NS.DataTextSourceIndex.secondaryStat] = true } }
         add(stat, target, title)
@@ -351,7 +354,7 @@ end)
 -- Keep the six legacy slots physically registered. Further slots share
 -- templates and are materialized only for bars whose controls are requested.
 NS.DataTextSlotSuffixes = { "", "Broker", "Currency", "MaxWidth", "Placement", "Weight", "Padding",
-    "Background", "Alpha", "IconColor", "Scale", "Stat", "MenuLabel" }
+    "Background", "Alpha", "IconColor", "Scale", "Stat", "MenuLabel", "MenuSound" }
 for slot = 7, NS.DataTextSlotLimit do
     for _, field in ipairs(NS.DataTextSlotSuffixes) do
         local suffix = "Slot" .. slot .. field

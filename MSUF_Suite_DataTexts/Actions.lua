@@ -163,11 +163,18 @@ function Actions.Refresh()
 end
 
 ------------------------------------------------------------------ secure popup
-local function ClosePopup()
+local function PlayMenuSound(open)
+    PlaySound(open and SOUNDKIT.IG_MAINMENU_OPEN or SOUNDKIT.IG_MAINMENU_QUIT)
+end
+
+local function ClosePopup(silent)
     if not popup or Locked() then return end
+    local binding = popup.owner and popup.owner.extra
+    local sound = not silent and binding and binding.menuSound and popup:IsShown()
     popup.owner = nil
     popup:Hide()
     popup:ClearAllPoints()
+    if sound then PlayMenuSound(false) end
 end
 Actions.ClosePopup = ClosePopup
 
@@ -189,7 +196,7 @@ end
 -- own action runs here, after the popup closed.
 local function RowPostClick(row)
     local action = row.action
-    ClosePopup()
+    ClosePopup(action ~= nil)
     if action and not NS.InCombat() then action() end
 end
 
@@ -544,10 +551,14 @@ Actions.MicroMenuPanel = MicroMenuPanel
 function Actions.MicroMenu(button)
     if NS.InCombat() then return end
     if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+    local sound = button.extra.menuSound
+    local owner = sound and popup and popup:IsShown() and popup.owner
+    local wasMicroMenu = owner and owner.extra and owner.extra.kind == "microMenu"
     local frame = OpenPopup(button, S.MicroMenuEntries(micro, true), FillStyledMicro, false, MicroMenuPanel(button))
     if frame then
         MicroBorder(frame)
         PaintMicro(frame, PopupSkin())
+        if sound and not wasMicroMenu then PlayMenuSound(true) end
     end
 end
 
@@ -575,6 +586,14 @@ local function CombatLookChanged(frame, skin)
     return dirty
 end
 
+local function CombatMenuSound(frame, open)
+    -- Ancestor visibility changes do not open or dismiss the popup.
+    if open == frame.soundOpen or not open and frame:IsShown() then return end
+    frame.soundOpen = open
+    local launcher = Actions.combatMicroLaunchers[frame:GetAttribute("launcherID")]
+    if launcher and launcher.menuSound then PlayMenuSound(open) end
+end
+
 local CLOSE_MICRO = [[ control:UnregisterAutoHide(); control:Hide() ]]
 function Actions.PrepareCombatMicro()
     local count = S.MicroMenuEntries(micro, true)
@@ -583,6 +602,8 @@ function Actions.PrepareCombatMicro()
     if not frame then
         frame = CreatePopup("SecureHandlerBaseTemplate")
         Actions.combatMicroPopup = frame
+        frame:SetScript("OnShow", function(self) CombatMenuSound(self, true) end)
+        frame:SetScript("OnHide", function(self) CombatMenuSound(self, false) end)
         MicroBorder(frame)
         frame.combatLook = {}
     end
@@ -590,6 +611,7 @@ function Actions.PrepareCombatMicro()
     local styleDirty = CombatLookChanged(frame, skin)
     local height = math.min(26, math.max(1, math.floor((UIParent:GetHeight() - 8) / count)))
     frame:Hide()
+    frame.soundOpen = false
     local countChanged, heightChanged = frame.microCount ~= count, frame.microRowHeight ~= height
     if countChanged or heightChanged then frame:SetHeight(count * height + 8) end
     for i = 1, count do

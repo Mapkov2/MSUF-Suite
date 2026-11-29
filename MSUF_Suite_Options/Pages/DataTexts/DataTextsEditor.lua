@@ -40,14 +40,18 @@ local function MicroMenuControls(ctx, builder, body, prefix, section, y, width, 
         if shown and not panel then
             panel = CreateFrame("Frame", nil, body)
             panel:SetPoint("TOPLEFT", body, "TOPLEFT", 0, y)
-            panel:SetSize(width + 32, 100)
-            local rule = P.catalog[ID].rules[prefix .. "MenuLabel"]
-            local nextY, entries = P.RuleGrid(ctx, panel, PAGE, ID, { rule }, -4, width, nil, section)
+            local rules = P.catalog[ID].rules
+            local soundRule = rules[prefix .. "MenuSound"]
+            local menuRules = { soundRule, rules[prefix .. "MenuLabel"] }
+            local nextY, entries = P.RuleGrid(ctx, panel, PAGE, ID, menuRules, -4, width, nil, section, 1)
+            -- This lazy grid can be built halfway through the host's refresh.
+            entries[1].widget:SetChecked(P.Get(ID, soundRule.key) == true)
             Page.Prepare(entries, section, reveal)
             Page.Button(ctx, panel, "Style the Blizzard Micro Bar", 16, nextY, width, Page.OpenMicroMenuSkin,
                 prefix .. ".microSkin", section, reveal, function()
                     return P.Suite.Client.AddOnEnabled("MSUF_Suite_Skin")
                 end)
+            panel:SetSize(width + 32, 38 - nextY)
             bottom = y + nextY - 38
         end
         if panel then panel:SetShown(shown) end
@@ -96,7 +100,8 @@ local function SlotDetails(ctx, builder, bar, slot, reveal, select)
     local prefix = "bar" .. bar .. "Slot" .. slot
     local section = PAGE .. "_bar" .. bar .. "_slot" .. slot .. "_details"
     local rules = Rules(bar, function(rule)
-        return rule.key:match("^bar%d+Slot%d+") == prefix and rule.key ~= prefix and rule.key ~= prefix .. "MenuLabel"
+        return rule.key:match("^bar%d+Slot%d+") == prefix and rule.key ~= prefix
+            and rule.key ~= prefix .. "MenuLabel" and rule.key ~= prefix .. "MenuSound"
     end)
     Page.Rules(ctx, builder, section, Tr("Data settings"), rules, reveal, {
         open = true, extra = function(body, y, width)

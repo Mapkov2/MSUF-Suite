@@ -254,7 +254,8 @@ function P.DataTextSearchTarget(rule)
     local bar, slot = rule.key:match("^bar(%d+)Slot(%d+)")
     if bar then
         local block = "bar" .. bar .. "Slot" .. slot
-        local suffix = (rule.key == block or rule.key == block .. "MenuLabel") and "" or "_details"
+        local selectedData = rule.key == block or rule.key == block .. "MenuLabel" or rule.key == block .. "MenuSound"
+        local suffix = selectedData and "" or "_details"
         return PAGE .. "_bar" .. bar .. "_slot" .. slot .. suffix
     end
     bar = rule.key:match("^bar(%d+)")

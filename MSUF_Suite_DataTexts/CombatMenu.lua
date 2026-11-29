@@ -69,6 +69,7 @@ local function ConfigureLauncher(index, menu, button, driver)
     if not ax then ax, ay, ah = x, y, height end
     local below = ay > UIParent:GetHeight() - ay - ah
     local launcher = launchers[index] or CreateLauncher(index, menu)
+    launcher.menuSound = button.extra.menuSound
     local _, _, relative = button.bar.frame:GetPoint()
     relative = relative or "BOTTOMLEFT"
     local left = x - UIParent:GetWidth() * (X[relative] or 0)

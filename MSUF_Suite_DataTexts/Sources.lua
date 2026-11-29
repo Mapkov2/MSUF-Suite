@@ -90,7 +90,10 @@ function Sources.Bind(button, config, index, slot, kind)
     binding.maxWidth = config[prefix .. "MaxWidth"] or 180
     binding.padding = config[prefix .. "Padding"] or 5
     binding.iconR, binding.iconG, binding.iconB = S.RGB(config[prefix .. "IconColor"] or "ffffff")
-    if kind == "microMenu" then binding.caption = NS.DataTextMenuCaption(config[prefix .. "MenuLabel"]) end
+    if kind == "microMenu" then
+        binding.caption = NS.DataTextMenuCaption(config[prefix .. "MenuLabel"])
+        binding.menuSound = config[prefix .. "MenuSound"] ~= false
+    end
     Sources.bindings[key] = binding
     button.source, button.extra = key, binding
     return key

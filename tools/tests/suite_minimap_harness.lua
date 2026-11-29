@@ -55,6 +55,11 @@ function H.New(root, client, options)
     G.CreateColor = function(r, g, b, a) return { r, g, b, a } end
     local W = { G = G, combat = false, secure = false, now = 0, timers = {}, frames = {}, drivers = {},
         hooks = 0, movers = {}, hostRecords = {}, cvars = { rotateMinimap = "0" }, calls = {} }
+    G.SOUNDKIT = { IG_MAINMENU_OPEN = 850, IG_MAINMENU_QUIT = 851 }
+    function G.PlaySound(sound)
+        W.sounds = (W.sounds or 0) + 1
+        W.lastSound = sound
+    end
     assert(client == "Mainline" or client == "Forever", "the Suite supports Retail and WoW Forever only")
     local reports = options.dispatchErrors
     if reports then

@@ -155,4 +155,17 @@ editor.preview:Refresh()
 local previewSlot = editor.preview.slots[1]
 assert(previewSlot.dataCompass.showing and not previewSlot.label:IsShown(), "the panel preview lost the compass strip")
 assert(P.Suite.Compass.SlotText(previewSlot) == "90\194\176", "the preview did not use the static sample")
+
+Workspace().choose(created, "content", 1)
+local slotSection = PAGE .. "_bar" .. created .. "_slot1"
+local slot = assert(M.cache[PAGE].sections[slotSection])
+local soundKey = prefix .. "Slot1MenuSound"
+assert(not FindSetting(slot, soundKey), "the compass slot offered the menu sound setting")
+assert(P.S.Set("dataTexts", prefix .. "Slot1", P.Suite.DataTextSourceIndex.microMenu))
+mw:RunTimers(1000)
+local sound = assert(FindSetting(slot, soundKey), "the selected Micro Menu slot did not offer its sound setting")
+assert(config[soundKey] == true and sound:GetChecked(), "the menu sound option was not checked by default")
+assert(P.DataTextSearchTarget({ key = soundKey }) == slotSection, "search did not point to the menu sound option")
+sound:Click()
+assert(config[soundKey] == false, "the sound option did not save the disabled value")
 print("DataTexts gallery navigation, window controls and responsive card layout PASS")
