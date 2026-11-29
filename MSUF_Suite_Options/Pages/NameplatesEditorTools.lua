@@ -101,15 +101,29 @@ local function SetRaid(ui, on)
     end
 end
 
+local function SampleCell(ui)
+    return ui.sampleCells and ui.sampleCells[ui.sampleKind]
+end
+
+local function ShowCastDemo(ui)
+    local cell = SampleCell(ui)
+    ui.forceCastDemo = cell and cell.previewCastAllowed == false or nil
+    Layers.SetShown(ui, "cast", true)
+    Layers.SetShown(ui, "castTime", true)
+    if ui.uninterruptible then Layers.SetShown(ui, "castShield", true) end
+end
+
 local function SelectScenario(ui, scenario)
     if P.Combat() then return end
     if scenario and ui.scope ~= "enemy" then P.NameplatesWorkspace.Open("enemy") end
     BeginCustomSample(ui)
+    ui.forceCastDemo = nil
     if scenario then
         ui.sampleScenario = scenario
         SetType(ui, scenario.role, scenario.player)
         ui.targetSample, ui.focusSample = scenario.target == true, false
         ui.castingSample, ui.uninterruptible = scenario.casting == true, scenario.uninterruptible == true
+        if ui.castingSample then ShowCastDemo(ui) end
         ui.aggroSample, ui.questSample = scenario.aggro == true, scenario.quest == true
         SetRaid(ui, scenario.raid == true)
     end
@@ -208,17 +222,29 @@ local function Quest(ui)
     return not ui.enemyPlayer and (ui.questSample or (ui.previewRole or P.Get(ID, "enemyPreviewRole")) == 5)
 end
 
-local function Casting(ui) return ui.castSample ~= nil or ui.castingSample ~= false end
-local function Uninterruptible(ui) return ui.castSample == "CastShield" or ui.uninterruptible == true end
+local function Casting(ui)
+    local cell = SampleCell(ui)
+    if cell then return cell.previewCastShown == true end
+    return ui.castSample ~= nil or ui.castingSample ~= false
+end
+local function Uninterruptible(ui)
+    return Casting(ui) and (ui.castSample == "CastShield" or ui.uninterruptible == true)
+end
 
 local function BuildSampleStates(ui)
     local samples = ui.samples
     ui.targetStateButton = StateButton(ui, samples, "targetSample", "Target", "targetSample", Target)
     ui.focusStateButton = StateButton(ui, samples, "focusSample", "Focus", "focusSample", Focus)
     ui.castingButton = StateButton(ui, samples, "castingSample", "Casting", "castingSample", Casting,
-        function(_, on) if not on then ui.uninterruptible = false end end)
+        function(_, on)
+            if on then ShowCastDemo(ui) else ui.uninterruptible, ui.forceCastDemo = false, nil end
+        end)
     ui.uninterruptibleButton = StateButton(ui, samples, "uninterruptibleSample", "Uninterruptible", "uninterruptible",
-        Uninterruptible, function(_, on) if on then ui.castingSample = true end end)
+        Uninterruptible, function(_, on)
+            if not on then return end
+            ui.castingSample = true
+            ShowCastDemo(ui)
+        end)
     ui.aggroButton = StateButton(ui, samples, "aggroSample", "Aggro", "aggroSample",
         function() return ui.highlightSample == "aggro" or ui.aggroSample == true end)
     ui.questButton = StateButton(ui, samples, "questSample", "Quest", "questSample", Quest, function(_, on)
@@ -311,6 +337,10 @@ function Tools.RefreshSamples(ui)
     ui.aggroButton:SetShown(enemy)
     ui.softTypeButton:SetShown(ui.sampleKind == "enemy")
     for _, button in ipairs(ui.friendlyButtons) do button:SetShown(friendly) end
+    local cell = SampleCell(ui)
+    local canCast = not (cell and cell.previewCastBlocked)
+    ui.castingButton:SetEnabled(canCast)
+    ui.uninterruptibleButton:SetEnabled(canCast)
     local role = P.Suite.NameplateStyle.Roles[ui.previewRole or P.Get(ID, "enemyPreviewRole")]
     local typeName = ui.enemyPlayer and "Player" or ui.questSample and "Quest" or role and role.label
     P.SetButtonText(ui.typeButton, typeName and Tr("Type: %s"):format(Tr(typeName)) or Tr("Type"))

@@ -252,6 +252,7 @@ end
 
 function Editor:Paint()
     if self.dragging or self.panning then return end
+    if self.compact or self.groupPreviewEnabled then self.forceCastDemo = nil end
     self.inDungeon = InDungeon()
     local config = P.S.Config(ID)
     local style = P.Suite.NameplateStyle
@@ -348,6 +349,7 @@ local function BuildInput(ui)
     -- Combat start ends a drag and drops the selection. Only a shown preview
     -- holds either, so the event is registered while it shows (TrackCombat).
     body:SetScript("OnHide", function(self)
+        ui.forceCastDemo = nil
         self:UnregisterEvent("PLAYER_REGEN_DISABLED")
         Release()
         ui.host:Deactivate()
@@ -380,7 +382,8 @@ function Editor:ShowSample(kind, scope)
     self.statusOffsetSample = nil
     if self.highlightSample == "aggro" and scope ~= "enemy" then self.highlightSample = nil end
     self.auraSample, self.sharedAuraText, self.textSample = nil, nil, nil
-    self.castSample, self.interruptedSample, self.sampleScenario, self.questSample = nil, nil, nil, nil
+    self.castSample, self.interruptedSample, self.forceCastDemo = nil, nil, nil
+    self.sampleScenario, self.questSample = nil, nil
     self.editFullPlate = nil
     self.enemyPlayer = false
     self.previewRole = scope == "neutral" and 8 or nil
@@ -416,6 +419,7 @@ local CAST_LAYERS = { CastText = "castText", CastTime = "castTime", CastIcon = "
 
 function Editor:Edit(context, element, interrupted, sharedAuraText)
     if P.Combat() then return end
+    self.forceCastDemo = nil
     self.interruptedSample = interrupted == true
     self.castSample = context == "cast" and (element or "Cast") or nil
     self.auraSample = context == "auras" and element or nil

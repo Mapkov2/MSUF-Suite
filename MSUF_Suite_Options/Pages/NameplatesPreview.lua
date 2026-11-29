@@ -5,7 +5,6 @@ local Style = P.Suite.NameplateStyle
 local NativeBit = Style.NativeBit
 local ID, PAGE = "nameplates", "suite_nameplates"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local SAMPLE_CAST_TIME = "1.3s" .. "/" .. "2.0s"
 local AURA_SAMPLES = {
     debuffs = { "Interface\\Icons\\Spell_Shadow_CurseOfTounges",
         "Interface\\Icons\\Spell_Shadow_VampiricEmbrace",
@@ -246,8 +245,7 @@ local function BuildCast(s, cell)
     s.castBack = castBack
     castBack:SetAllPoints(s.cast)
     castBack:SetAtlas("ui-castingbar-background")
-    -- A real StatusBar owns preview fill geometry, as it does on live plates.
-    -- Keep the drag handle separate so editing never changes cast behavior.
+    -- Keep the StatusBar separate from the drag handle.
     local castProgress = CreateFrame("StatusBar", nil, s.cast)
     castProgress:SetAllPoints(s.cast)
     castProgress:EnableMouse(false)
@@ -417,11 +415,12 @@ end
 local function RenderTitle(editor, s, m)
     local prefix, descriptor = s.prefix, m.descriptor
     if descriptor then
-        s.title:SetText(Tr(editor.scope == "neutral" and "Neutral" or "ENEMY / TARGET") .. " - " .. Tr(descriptor.label)
+        local title = editor.scope == "neutral" and "Neutral" or s.state.target and "ENEMY / TARGET" or "Enemy"
+        s.title:SetText(Tr(title) .. " - " .. Tr(descriptor.label)
             .. (editor.raidMarked and " - " .. Tr("Raid marked") or ""))
         s.nameText:SetText(Tr(descriptor.sample))
     elseif prefix == "enemy" then
-        s.title:SetText(Tr("ENEMY PLAYER / TARGET"))
+        s.title:SetText(s.state.target and Tr("ENEMY PLAYER / TARGET") or Tr("Enemy player"))
         P.SetTranslatedText(s.nameText, P.Suite.NameplateText.Sample("friendly"))
     end
     local visible = m.skinDisabled or Get(ID, "look") == 2 or Get(ID, prefix .. "NameVisible") ~= false or m.npcWorldName
@@ -442,8 +441,11 @@ local function RenderVisibility(editor, s, m)
     local castMode = Get(ID, "look") == 2 and 1 or Get(ID, "enemyCastEnabled")
     local nativeCast = C_CVar.GetCVar("nameplateShowCastBars")
     s.cell.previewCastAllowed = not namesOnly and castMode ~= 3 and (castMode ~= 1 or not P.Suite.Public(nativeCast) or nativeCast ~= "0")
+    if not s.static and prefix == editor.sampleKind and s.cell.previewCastAllowed then editor.forceCastDemo = nil end
+    m.castDemo = prefix == editor.sampleKind and editor.forceCastDemo == true and not (s.static or editor.compact or namesOnly or m.skinDisabled)
     m.showCast = editor:LayerOn("cast") and ((editor.castSample and not m.npcWorldName and not m.nameOnlyScope)
-        or s.cell.previewCastAllowed and s.state.cast and editor.castingSample ~= false)
+        or (s.cell.previewCastAllowed or m.castDemo) and s.state.cast and editor.castingSample ~= false)
+    s.cell.previewCastShown, s.cell.previewCastBlocked = m.showCast and not m.skinDisabled, m.skinDisabled or namesOnly or not s.state.cast
     s.cast:SetShown(m.showCast)
     local group = P.NameplatesEditorLayers.AuraGroup(editor, prefix)
     local model, config = P.Suite.NameplateAuraDisplay, P.S.Config(ID)
@@ -610,12 +612,11 @@ local function RenderCastAndAuras(editor, s, m)
     Place(s, s.castTime, "LEFT", cast, "RIGHT", 4, 0, "CastTime")
     local elapsed = Get(ID, prefix .. "CastTimeFormat") == 2
     s.castTime:SetWidth(elapsed and 90 or 38)
-    s.castTimeText:SetText(elapsed and SAMPLE_CAST_TIME or "2.3s")
     s.castTime:SetShown(m.showCast and not m.skinDisabled and editor:LayerOn("castTime")
-        and (editor.castSample == "CastTime" or Get(ID, "look") ~= 2 and Get(ID, prefix .. "CastTimeEnabled")))
-    -- Blizzard's DebuffListFrame starts at HealthBarsContainer.LEFT, not
-    -- at the middle of the visible bar. Its BOTTOM follows bar/name TOP;
-    -- the Suite name offset is compensated independently at runtime.
+        and (m.castDemo or editor.castSample == "CastTime" or Get(ID, "look") ~= 2 and Get(ID, prefix .. "CastTimeEnabled")))
+    P.NameplatesPreviewLayout.PaintCastTime(s, m.showCast == true and not (s.static or editor.compact or editor.castSample), elapsed)
+    -- DebuffListFrame starts at HealthBarsContainer.LEFT, with its bottom above the bar or name.
+    -- Suite compensates for the name offset independently at runtime.
     Place(s, s.auras, "BOTTOMLEFT", s.bar, "TOPLEFT", m.classic and -3.5 * m.horizontal or 0,
         DebuffPadding() + (m.nameAnchor == 1 and 0 or m.nameSpacing + s.name:GetHeight()), "Auras")
     Place(s, s.buffs, "RIGHT", s.classificationBase, "LEFT", -5, 0, "Buffs")
@@ -631,7 +632,6 @@ local function RenderCastAndAuras(editor, s, m)
     local softSample = status == "SoftTarget" or not status and (editor.softTargetSample or editor.allStatusSamples)
     s.softTarget:SetShown(not m.npcWorldName and editor:LayerOn("softTarget") and softSample
         and (softTargetOn or editor.statusOffsetSample == "SoftTarget"))
-
 end
 
 local function RenderRaid(editor, s, m)

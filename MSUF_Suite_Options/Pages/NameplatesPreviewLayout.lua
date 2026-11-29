@@ -192,6 +192,64 @@ function Layout.Tools(ui)
     tools:SetHeight(TOOL_HEIGHT - y)
 end
 
+local CAST_DURATION, CAST_END_HOLD = 3, 0.35
+
+local function PaintCastReadout(sample, elapsed)
+    local time = sample.castTimeElapsed and elapsed or CAST_DURATION - elapsed
+    local tenths = math.floor(time * 10 + 0.5)
+    if sample.castTime:IsShown() and sample.castTenths ~= tenths then
+        sample.castTenths = tenths
+        local format = sample.castTimeElapsed and "%.1fs/%.1fs" or "%.1fs"
+        sample.castTimeText:SetFormattedText(format, tenths / 10, CAST_DURATION)
+    end
+end
+
+local function TickCast(bar, delta)
+    local sample = bar.previewCastSample
+    sample.castElapsed = (sample.castElapsed + delta) % (CAST_DURATION + CAST_END_HOLD)
+    local elapsed = math.min(sample.castElapsed, CAST_DURATION)
+    bar:SetValue(elapsed * 100 / CAST_DURATION)
+    PaintCastReadout(sample, elapsed)
+end
+
+local function StartCast(bar)
+    local sample = bar.previewCastSample
+    if not sample.animateCast then return end
+    sample.castElapsed, sample.castTenths = 0, nil
+    bar:SetScript("OnUpdate", TickCast)
+    TickCast(bar, 0)
+end
+
+local function StopCast(bar)
+    bar:SetScript("OnUpdate", nil)
+end
+
+function Layout.PaintCastTime(sample, animate, showElapsed)
+    local bar, wasAnimated = sample.castProgress, sample.animateCast
+    if not sample.static and not bar.previewCastSample then
+        bar.previewCastSample = sample
+        bar:SetScript("OnShow", StartCast)
+        bar:SetScript("OnHide", StopCast)
+    end
+    if sample.castTimeElapsed ~= showElapsed then sample.castTenths = nil end
+    sample.animateCast, sample.castTimeElapsed = animate, showElapsed
+    if animate then
+        if bar:IsVisible() then
+            if bar:GetScript("OnUpdate") then
+                PaintCastReadout(sample, math.min(sample.castElapsed, CAST_DURATION))
+            else
+                StartCast(bar)
+            end
+        end
+    else
+        if wasAnimated then
+            StopCast(bar)
+            bar:SetValue(65)
+        end
+        sample.castTimeText:SetText(showElapsed and "1.3s/2.0s" or "2.3s")
+    end
+end
+
 function Layout.PrioritizeHandles(s)
     if s.static then return end
     -- Overlapping text and icons should win a click over the bar they decorate.

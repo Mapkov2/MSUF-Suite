@@ -70,6 +70,8 @@ Frame = function(parent)
         return x + width / 2, y + height / 2
     end
     function f:SetText(t) self.text = t end
+    function f:SetFormattedText(format, ...) self:SetText(string.format(format, ...)) end
+    function f:SetEnabled(enabled) self.enabled = enabled end
     function f:GetText() return self.text or "" end
     function f:GetStringWidth() return #self:GetText() * (self.charWidth or 6) end
     function f:GetStringHeight() return 14 * math.max(1, math.ceil(self:GetStringWidth() / math.max(1, self:GetWidth()))) end
@@ -142,6 +144,36 @@ local function RenderedNameCenter(sample)
     local justify = sample.nameText.justify
     local inset = justify == "CENTER" and (width - text) / 2 or justify == "RIGHT" and width - text or 0
     return left + inset + text / 2, centerY
+end
+
+local function CheckCastClock(layout)
+    local sample = { castProgress = Frame(), castTime = Frame(), castTimeText = Frame() }
+    local bar, text = sample.castProgress, sample.castTimeText
+    bar:SetMinMaxValues(0, 100)
+    assert(layout.PaintCastTime, "cast preview has no running clock")
+    layout.PaintCastTime(sample, true, false)
+    local tick = assert(bar:GetScript("OnUpdate"), "shown cast did not start")
+    assert(bar:GetValue() == 0 and text:GetText() == "3.0s", "cast did not start at full time")
+    tick(bar, 0.75)
+    assert(bar:GetValue() == 25 and text:GetText() == "2.3s", "fill and countdown did not advance together")
+    layout.PaintCastTime(sample, true, true)
+    assert(bar:GetValue() == 25 and text:GetText() == "0.8s/3.0s", "format repaint reset or desynchronized the cast")
+    tick(bar, 2.3)
+    assert(bar:GetValue() == 100 and text:GetText() == "3.0s/3.0s", "cast did not hold at completion")
+    tick(bar, 0.5)
+    assert(bar:GetValue() > 0 and bar:GetValue() < 10, "cast did not loop")
+    bar:Hide()
+    assert(not bar:GetScript("OnUpdate"), "hidden cast retained a running update")
+    bar:Show()
+    assert(bar:GetScript("OnUpdate") and bar:GetValue() == 0, "reshown cast did not restart")
+    layout.PaintCastTime(sample, false, false)
+    assert(not bar:GetScript("OnUpdate") and bar:GetValue() == 65, "layout example did not return to a static fill")
+    sample = { static = true, castProgress = Frame(), castTimeText = Frame() }
+    sample.castProgress:SetMinMaxValues(0, 100)
+    sample.castProgress:SetValue(57)
+    layout.PaintCastTime(sample, false, false)
+    assert(sample.castProgress:GetValue() == 57 and not sample.castProgress:GetScript("OnUpdate"),
+        "comparison plate changed its static fill or installed a timer")
 end
 
 local function CheckCenteredNameEdits(P, config, s, m, Render)
@@ -418,6 +450,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         P.HM = bridge.HostBridge.Menu2(M)
         P.Suite.HostBridge = bridge.HostBridge
         assert(loadfile(arg[2] or root .. "/MSUF_Suite_Options/Pages/NameplatesPreviewLayout.lua"))("Options", P)
+        CheckCastClock(P.NameplatesPreviewLayout)
         assert(loadfile(arg[4] or root .. "/MSUF_Suite_Options/Menu/PreviewInteraction.lua"))("Options", P)
         assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewSnap.lua"))("Options", P)
         assert(loadfile(arg[3] or root .. "/MSUF_Suite_Options/Pages/NameplatesEditorLayers.lua"))("Options", P)
@@ -609,6 +642,71 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         ui:ShowSample("enemy", "enemy")
         ui:Edit("anchor")
         assert(loadfile(root .. "/MSUF_Suite_Options/Pages/NameplatesPreview.lua"))("Options", P)
+        local RenderTitle = Upvalue(P.NameplatesPreview.Render, "RenderTitle")
+        local titleSample = { prefix = "enemy", state = { target = false }, title = Frame(), name = Frame(), nameText = Frame() }
+        local titleMetrics = { descriptor = { label = "Caster", sample = "Example caster" } }
+        local titleEditor = { LayerOn = function() return true end }
+        RenderTitle(titleEditor, titleSample, titleMetrics)
+        assert(titleSample.title:GetText() == "Enemy - Caster", "title claimed the inactive target state")
+        titleSample.state.target = true
+        RenderTitle(titleEditor, titleSample, titleMetrics)
+        assert(titleSample.title:GetText() == "ENEMY / TARGET - Caster", "title lost the active target state")
+
+        local RenderVisibility = Upvalue(P.NameplatesPreview.Render, "RenderVisibility")
+        local RenderCastAndAuras = Upvalue(P.NameplatesPreview.Render, "RenderCastAndAuras")
+        local castSample = { prefix = "enemy", state = { cast = true }, cell = Frame(ui.stage),
+            bar = Frame(), cast = Frame(), buffs = Frame(), auras = Frame(), control = Frame(), softTarget = Frame() }
+        castSample.castProgress = Frame(castSample.cast)
+        castSample.castProgress:SetMinMaxValues(0, 100)
+        castSample.castTime, castSample.castName = Frame(castSample.castProgress), Frame(castSample.castProgress)
+        castSample.castTimeText = Frame(castSample.castTime)
+        local metrics = { castX = 0, nativeBarHeight = 20, castSpacing = 2, iconWidth = 14, iconHeight = 14,
+            nameAnchor = 1, reserve = 0 }
+        castSample.metrics = metrics
+        local previousCVar, previousLook = C_CVar, values.look
+        local previousConstants, previousPadding = NamePlateConstants, GetCVarNumberOrDefault
+        local nativeCast = "0"
+        C_CVar = { GetCVar = function(key) return key == "nameplateShowCastBars" and nativeCast or nil end }
+        NamePlateConstants, GetCVarNumberOrDefault = {}, function() return 0 end
+        values.look, ui.castingSample = 2, nil
+        ui.sampleCells = { enemy = castSample.cell }
+        local function RenderCast()
+            RenderVisibility(ui, castSample, metrics)
+            RenderCastAndAuras(ui, castSample, metrics)
+        end
+        ui.renderers[#ui.renderers + 1] = RenderCast
+        ui.layers.castTime = false
+        ui:Paint()
+        assert(not castSample.cast:IsShown(), "default sample ignored the hidden Blizzard castbar")
+        Click(ui.castingButton)
+        assert(metrics.castDemo and castSample.cast:IsShown() and castSample.castTime:IsShown() and writes == beforeSampleTools,
+            "Casting did not reveal a demo and countdown through the preview layers without changing settings")
+        local progress = castSample.castProgress
+        local update = assert(progress:GetScript("OnUpdate"), "the renderer did not run the demo clock")
+        update(progress, 1.5)
+        assert(progress:GetValue() == 50 and castSample.castTimeText:GetText() == "1.5s", "rendered demo lost synchronization")
+        nativeCast = "1"
+        ui:Paint()
+        assert(not metrics.castDemo and castSample.cast:IsShown() and not castSample.castTime:IsShown(),
+            "an ordinary visible cast continued to override Blizzard's settings")
+        nativeCast = "0"
+        ui:Paint()
+        assert(not castSample.cast:IsShown(), "expired demo override outlived a change to the native castbar setting")
+        Click(ui.castingButton)
+        Click(ui.castingButton)
+        assert(not castSample.cast:IsShown() and not progress:GetScript("OnUpdate"), "Casting did not stop the explicit demonstration")
+        ui.castSample, ui.interruptedSample = "Cast", true
+        ui:Paint()
+        assert(castSample.cast:IsShown() and progress:GetValue() == 65 and not progress:GetScript("OnUpdate"),
+            "the interrupted layout sample started an ordinary cast loop")
+        ui.castSample, ui.interruptedSample = nil, nil
+        metrics.namesOnly = true
+        ui:Paint()
+        assert(ui.castingButton.enabled == false, "names-only sample offered a cast it cannot display")
+        ui.renderers[#ui.renderers] = nil
+        C_CVar, values.look, ui.sampleCells, ui.castingSample, ui.layers.castTime = previousCVar, previousLook, nil, nil, nil
+        NamePlateConstants, GetCVarNumberOrDefault = previousConstants, previousPadding
+        ui:Paint()
         local RenderTarget = Upvalue(P.NameplatesPreview.Render, "RenderTarget")
         local targetSample = { level = Frame(), state = { target = true } }
         local targeted
