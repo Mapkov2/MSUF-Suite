@@ -177,6 +177,13 @@ local function AppearanceChanged()
     C_Timer.After(0, FinishRepaint)
 end
 
+-- Another window in the installer's chrome (UpdateNotice.lua), painted once.
+function A.Shell(frame)
+    local record = { frame = frame, shell = true }
+    panels[frame], panelOrder[#panelOrder + 1] = record, record
+    PaintPanel(record)
+end
+
 function A.Window(frame)
     window = frame
     local record = { frame = frame, shell = true }

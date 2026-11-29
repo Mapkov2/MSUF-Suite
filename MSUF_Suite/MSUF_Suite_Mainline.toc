@@ -134,6 +134,7 @@ Core\InstallerScreenshot.lua
 Core\InstallerPreviewModel.lua
 Core\InstallerPreview.lua
 Core\Installer.lua
+Core\UpdateNotice.lua
 Core\Macros\Model.lua
 Core\Macros\Compile.lua
 Core\Macros\Templates.lua

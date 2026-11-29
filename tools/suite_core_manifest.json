@@ -102,7 +102,7 @@
    ]
   },
   "installer": {
-   "reason": "First-run setup opens from the core before any module addon loads; it previews and installs every module's settings.",
+   "reason": "First-run setup opens from the core before any module addon loads; it previews and installs every module's settings. The update notice reuses its window chrome.",
    "files": [
     "Core/InstallerLayout.lua",
     "Core/InstallerProfiles.lua",
@@ -112,7 +112,8 @@
     "Core/InstallerScreenshot.lua",
     "Core/InstallerPreviewModel.lua",
     "Core/InstallerPreview.lua",
-    "Core/Installer.lua"
+    "Core/Installer.lua",
+    "Core/UpdateNotice.lua"
    ]
   },
   "entry": {
