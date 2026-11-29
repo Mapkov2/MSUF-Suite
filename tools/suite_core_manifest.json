@@ -1,0 +1,187 @@
+{
+ "about": "Why each file loads with the MSUF_Suite core at every login (docs/ARCHITECTURE.md, Core load rule). Checked by tools/tests/suite_core_manifest_contract.py: every core TOC file is in one group, groups give a reason, unreviewed may only shrink, large_files names the runtime reader of any core file over 64 KB.",
+ "groups": {
+  "platform": {
+   "reason": "Safety primitives, client facts, the combat gate and owned-surface cosmetics that every Suite addon and module uses from its first line.",
+   "files": [
+    "Core/Platform.lua",
+    "Appearance/Bootstrap.lua",
+    "Appearance/Safety.lua",
+    "Appearance/CombatGate.lua",
+    "Appearance/Cosmetics.lua"
+   ]
+  },
+  "settings": {
+   "reason": "The one settings schema and the module lifecycle: the menu, search, resets, profiles and migrations read every module's catalog before (or without) its runtime addon, and the controller loads each runtime from it. Key bindings must exist at login.",
+   "files": [
+    "Core/SuiteCatalog.lua",
+    "Core/SuiteMigrations.lua",
+    "Core/Suite.lua",
+    "Core/Bindings.lua",
+    "Core/CharacterBindings.lua",
+    "Core/Catalog/ActionBars.lua",
+    "Core/Catalog/ActionBarConditions.lua",
+    "Core/Catalog/ActionBarFlyouts.lua",
+    "Core/Catalog/Minimap.lua",
+    "Core/Catalog/DamageMeter.lua",
+    "Core/Catalog/Bags.lua",
+    "Core/Catalog/CharacterPanel.lua",
+    "Core/Catalog/QualityOfLife.lua",
+    "Core/Catalog/Tooltips.lua",
+    "Core/Catalog/LootRolls.lua",
+    "Core/Catalog/QualityOfLifeIndicators.lua",
+    "Core/Catalog/LootWindow.lua",
+    "Core/Catalog/ExperienceBar.lua",
+    "Core/Catalog/QualityOfLifeDetails.lua",
+    "Core/Catalog/QualityOfLifeHUD.lua",
+    "Core/Catalog/QualityOfLifeCombatText.lua",
+    "Core/Catalog/QualityOfLifeDistance.lua",
+    "Core/Catalog/QualityOfLifeGroup.lua",
+    "Core/Catalog/QualityOfLifeComfort.lua",
+    "Core/Catalog/ForeverTools.lua",
+    "Core/Catalog/InventoryTools.lua",
+    "Core/Catalog/PlanningTools.lua",
+    "Core/Catalog/EverydayTools.lua",
+    "Core/Catalog/Navigation.lua",
+    "Core/Catalog/HUD.lua",
+    "Core/Catalog/DataTexts.lua",
+    "Core/Catalog/BuffReminders.lua",
+    "Core/Catalog/Chat.lua",
+    "Core/Catalog/Nameplates.lua",
+    "Core/Catalog/NameplateAuras.lua",
+    "Core/Catalog/NameplateExtensions.lua",
+    "Core/Catalog/NameplateExtras.lua",
+    "Core/Catalog/NameplateProfiles.lua",
+    "Core/Catalog/CooldownManager.lua",
+    "Core/Catalog/CooldownManagerData.lua"
+   ]
+  },
+  "profiles": {
+   "reason": "Profile storage, transfer, variants and per-character data. SavedVariables load with the core, and every module reads its settings through them.",
+   "files": [
+    "Core/ProfileStorage.lua",
+    "Core/Database.lua",
+    "Core/CharacterData.lua",
+    "Core/ProfileClients.lua",
+    "Core/ProfileIO.lua",
+    "Core/Profiles.lua",
+    "Core/ProfileImports.lua",
+    "Core/ProfileWorkbenchBridge.lua",
+    "Core/ProfileVariants.lua",
+    "Core/NameplateProfiles.lua",
+    "Core/ModernDarkMinimap.lua"
+   ]
+  },
+  "factories": {
+   "reason": "The standard Suite and Forever factories every new profile starts from (Database.CreateFactoryProfile, the host's first setup), Dark Raid's dungeon lists that profile variants read, and the loader of the optional setup presets. The presets themselves load on demand (MSUF_Suite_Presets).",
+   "files": [
+    "Core/ForeverFactory.lua",
+    "Core/ForeverFrames.lua",
+    "Core/ClassicFramesFactory.lua",
+    "Core/RetailFactory.lua",
+    "Core/RetailSkinFactory.lua",
+    "Core/RetailProfile.lua",
+    "Core/Presets.lua",
+    "Core/DarkRaidDungeonLists.lua"
+   ]
+  },
+  "host": {
+   "reason": "The only boundary to MSUF and to the legacy MapkoSkin integration (docs/ARCHITECTURE.md, Ownership). Host callbacks such as font changes arrive before any module loads.",
+   "files": [
+    "Core/HostBridge.lua",
+    "Core/HostBridgeTooltip.lua",
+    "Core/HostBridgeAnchors.lua",
+    "Core/HostBridgeBars.lua",
+    "Core/HostBridgeNameplateExtras.lua",
+    "Core/HostBridgeRuntime.lua",
+    "Core/HostBridgeMenu.lua",
+    "Core/FontBridge.lua",
+    "Core/NameplateHostSettings.lua",
+    "Integrations/MapkoSkin.lua"
+   ]
+  },
+  "installer": {
+   "reason": "First-run setup opens from the core before any module addon loads; it previews and installs every module's settings.",
+   "files": [
+    "Core/InstallerLayout.lua",
+    "Core/InstallerProfiles.lua",
+    "Core/InstallerModules.lua",
+    "Core/InstallerAppearance.lua",
+    "Core/InstallerFrameColors.lua",
+    "Core/InstallerScreenshot.lua",
+    "Core/InstallerPreviewModel.lua",
+    "Core/InstallerPreview.lua",
+    "Core/Installer.lua"
+   ]
+  },
+  "entry": {
+   "reason": "Slash commands, the menu loader, the versioned public API, extension registration, macro storage, developer tools and startup: the ways into the Suite before a module loads.",
+   "files": [
+    "Core/Menu.lua",
+    "Core/API.lua",
+    "Core/Extensions.lua",
+    "Core/PlannerCommand.lua",
+    "Core/QuickActionsCommand.lua",
+    "Core/Startup.lua",
+    "Core/DevMode.lua",
+    "Core/DevBarAnimation.lua",
+    "Core/DevBarAnimationText.lua",
+    "Core/DevQuestTurnIn.lua",
+    "Core/Macros/Model.lua",
+    "Core/Macros/Compile.lua",
+    "Core/Macros/Templates.lua",
+    "Core/Macros/Native.lua",
+    "Core/Macros/Store.lua"
+   ]
+  },
+  "shared": {
+   "reason": "One owner shared by several addons, or by a module runtime and its menu preview (which renders without the runtime addon); its header says which. Catalog files that read them at load (Catalog/NameplateAuras.lua, Catalog/NameplateExtensions.lua) need them first.",
+   "files": [
+    "Core/PreviewKit.lua",
+    "Core/DisclosureMotion.lua",
+    "Core/MinimapStyle.lua",
+    "Core/MinimapElements.lua",
+    "Core/DataTextAppearance.lua",
+    "Core/ExperienceBarLayout.lua",
+    "Core/AnnouncementArt.lua",
+    "Core/QuestProgressArt.lua",
+    "Core/WindowCaption.lua",
+    "Core/GlossMaterial.lua",
+    "Core/TooltipScale.lua",
+    "Core/SessionGold.lua",
+    "Core/WeeklyRewards.lua",
+    "Core/DungeonPortalBook.lua",
+    "Core/AddonSkinCatalog.lua",
+    "Core/CDMInspection.lua",
+    "Core/InventoryRules.lua",
+    "Core/HUDVisibility.lua",
+    "Core/Compass.lua",
+    "Core/ChatState.lua",
+    "Core/CharacterTabs.lua",
+    "Core/TooltipContent.lua",
+    "Core/NameplateStyle.lua",
+    "Core/NameplateShape.lua",
+    "Core/NameplateGradient.lua",
+    "Core/NameplatePowerStyle.lua",
+    "Core/NameplateText.lua",
+    "Core/NameplateAuraColors.lua",
+    "Core/NameplateAuraDisplay.lua",
+    "Core/NameplateExtensions.lua",
+    "Core/NameplatePortableText.lua"
+   ]
+  },
+  "unreviewed": {
+   "reason": "Loaded with the core when this rule began (2026-11-29) and not yet reviewed against it. Each needs a reason in another group or a move to the addon that uses it (UnitMount.lua: Tooltips only; InventoryLists.lua: Quality of Life only). This group may only shrink (suite_core_manifest_contract.py).",
+   "files": [
+    "Core/ForeverMailSubject.lua",
+    "Core/CombatRating.lua",
+    "Core/UnitMount.lua",
+    "Core/InventoryLists.lua",
+    "Core/CharacterHeader.lua",
+    "Core/SpellRange.lua",
+    "Core/MinimizedWindows.lua"
+   ]
+  }
+ },
+ "large_files": {}
+}

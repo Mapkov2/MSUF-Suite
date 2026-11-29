@@ -6,6 +6,21 @@ their runtime through their own manifests. `MSUF_Suite_Options` also depends on
 the host's load-on-demand Options addon. English text is the fallback, and a
 selected locale is supplied by one locale companion addon.
 
+## Core load rule
+
+The core loads at every login, before any module. A file belongs in
+`MSUF_Suite/` only when its code must exist before a module addon loads: the
+platform and safety primitives, the settings schema and catalogs, profiles and
+the factories new profiles start from, the host bridge, first-run setup, the
+entry points (commands, public API, startup) and owners shared by several
+addons or by a module runtime and its menu preview, which renders without the
+runtime. Everything else lives in its feature addon.
+`tools/suite_core_manifest.json` gives every core file a group and that
+group's reason. `suite_core_manifest_contract.py` fails on an unclassified or
+stale core file, on a growing `unreviewed` group (files that predate the rule
+and still need a reason or a move) and on core data over 64 KB without a
+named runtime reader.
+
 ## Ownership
 
 - `Core/Platform.lua` owns public-value readers and the shared safety primitives.
