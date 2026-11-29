@@ -476,4 +476,55 @@ do
     chat.active = false
     chat:Disable()
 end
+local shots, restMessages = 0, 0
+local zone, zoom, x, y = 11, .5, .3, .4
+local scroll = {
+    GetCanvasZoomPercent = function() return zoom end,
+    GetCurrentScrollX = function() return x end,
+    GetCurrentScrollY = function() return y end,
+    GetScaleForMinZoom = function() return 1 end,
+    GetScaleForMaxZoom = function() return 3 end,
+    InstantPanAndZoom = function(_, scale, panX, panY) zoom, x, y = scale, panX, panY end,
+}
+WorldMapFrame = Frame()
+WorldMapFrame.ScrollContainer = scroll
+WorldMapFrame.GetMapID = function() return zone end
+MapUtil = { GetDisplayableMapForPlayer = function() return zone end }
+Screenshot = function() shots = shots + 1 end
+local resting, popup
+StaticPopup_Show = function(which) popup = which end
+StaticPopup_FindVisible = function(which) return popup == which and {} or nil end
+IsResting = function() return resting end
+suite.Print = function() restMessages = restMessages + 1 end
+ns.Client.isForever = true
+module.active = true
+module.config = { rememberMapView = true, screenshotBoss = true, screenshotLevel = true, restedLogout = true }
+module.context = Context()
+function module.context:After(_, callback) self.timer = callback end
+function module.context:Cancel() self.timer = nil end
+module:Enable()
+WorldMapFrame.hooks.OnHide(WorldMapFrame)
+zoom, x, y = 0, .5, .5
+WorldMapFrame.hooks.OnShow(WorldMapFrame)
+assert(zoom == 2 and x == .3 and y == .4, "reopening the map lost the saved view")
+zone, zoom, x, y = 12, 0, .5, .5
+WorldMapFrame.hooks.OnShow(WorldMapFrame)
+assert(zoom == 0 and x == .5 and y == .5, "restored a different zone's view")
+local event = module.context.events
+event.ENCOUNTER_END(module, "ENCOUNTER_END", 31, "Boss", 2, 5, 0)
+assert(not module.context.timer)
+event.ENCOUNTER_END(module, "ENCOUNTER_END", 31, "Boss", 2, 5, 1)
+event.BOSS_KILL(module, "BOSS_KILL", 31, "Boss")
+event.PLAYER_LEVEL_UP(module, "PLAYER_LEVEL_UP", 25)
+module.context.timer(module)
+assert(shots == 1, "milestone events did not combine into one screenshot")
+resting = true
+StaticPopup_Show("CAMP")
+resting = false
+StaticPopup_Show("DELETE_GOOD_ITEM")
+assert(restMessages == 0)
+StaticPopup_Show("CAMP")
+assert(restMessages == 1)
+module.active = false
+module:Disable()
 print("Suite daily and chat comfort lifecycles passed")

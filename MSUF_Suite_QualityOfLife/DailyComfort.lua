@@ -40,6 +40,114 @@ local function SetScreenshotNotice(self)
     end
 end
 
+local SHOT_EVENTS = {
+    PLAYER_LEVEL_UP = "screenshotLevel", ACHIEVEMENT_EARNED = "screenshotAchievement",
+    ENCOUNTER_END = "screenshotBoss", BOSS_KILL = "screenshotBoss",
+}
+
+local function TakeScreenshot(self)
+    local reasons = self.shotReasons
+    self.shotReasons = nil
+    if not self.active or not reasons then return end
+    for key in pairs(reasons) do
+        if self.config[key] then
+            Screenshot()
+            return
+        end
+    end
+end
+
+local function Moment(self, event, id, alreadyEarned, _, _, success)
+    if event == "ENCOUNTER_END" and (not S.Finite(success) or success ~= 1) then return end
+    if event == "ACHIEVEMENT_EARNED" and (not S.Public(alreadyEarned) or alreadyEarned == true) then return end
+    if SHOT_EVENTS[event] == "screenshotBoss" and S.Finite(id) then
+        local now = GetTime()
+        if self.lastBoss == id and self.lastBossAt and now - self.lastBossAt < 3 then return end
+        self.lastBoss, self.lastBossAt = id, now
+    end
+    if not self.shotReasons then
+        self.shotReasons = {}
+        self.context:After(.75, TakeScreenshot)
+    end
+    self.shotReasons[SHOT_EVENTS[event]] = true
+end
+
+local function SyncScreenshots(self)
+    for event, key in pairs(SHOT_EVENTS) do
+        if self.config[key] and NS.Client.SupportsEvent(event) then
+            self.context:Event(event, Moment, { inCombat = true })
+        else
+            self.context:RemoveEvent(event)
+        end
+    end
+    if self.shotReasons and not (self.config.screenshotLevel or self.config.screenshotAchievement or self.config.screenshotBoss) then
+        self.context:Cancel(TakeScreenshot)
+        self.shotReasons = nil
+    end
+end
+
+-- On both clients Blizzard resets its canvas after showing the player map.
+-- Store only the last view of the player's own map and restore after OnShow.
+local function SaveMapView(map)
+    if not M.active or not M.config.rememberMapView then return end
+    M.mapView = nil
+    local zone, mapID = MapUtil.GetDisplayableMapForPlayer(), map:GetMapID()
+    if not S.Finite(zone) or not S.Finite(mapID) or mapID ~= zone then return end
+    local scroll = map.ScrollContainer
+    local zoom = scroll:GetCanvasZoomPercent()
+    local x, y = scroll:GetCurrentScrollX(), scroll:GetCurrentScrollY()
+    if S.Finite(zoom) and S.Finite(x) and S.Finite(y) and zoom >= 0 and zoom <= 1 then
+        M.mapView = { mapID = mapID, zoom = zoom, x = x, y = y }
+    end
+end
+
+local function RestoreMapView(map)
+    local view = M.mapView
+    if not M.active or not M.config.rememberMapView or not view or NS.InCombat() then return end
+    local zone, mapID = MapUtil.GetDisplayableMapForPlayer(), map:GetMapID()
+    if not S.Finite(zone) or not S.Finite(mapID) or zone ~= mapID or view.mapID ~= mapID then
+        M.mapView = nil
+        return
+    end
+    local scroll = map.ScrollContainer
+    local minimum, maximum = scroll:GetScaleForMinZoom(), scroll:GetScaleForMaxZoom()
+    if S.Finite(minimum) and S.Finite(maximum) and minimum > 0 and maximum >= minimum then
+        scroll:InstantPanAndZoom(minimum + (maximum - minimum) * view.zoom, view.x, view.y, true)
+    end
+end
+
+local function AttachMap(self)
+    local map = WorldMapFrame
+    if self.mapHook == map or NS.Safety.IsForbidden(map) then return end
+    self.mapHook = map
+    map:HookScript("OnHide", SaveMapView)
+    map:HookScript("OnShow", RestoreMapView)
+end
+
+local function LogoutPopup(which)
+    if not M.active or not M.config.restedLogout or not S.Public(which)
+        or (which ~= "CAMP" and which ~= "QUIT") or not StaticPopup_FindVisible(which) then return end
+    local resting = IsResting()
+    if S.Public(resting) and resting == false then
+        S.Print(S.Text("You are logging out outside a rest area. Rested experience builds more slowly here."))
+    end
+end
+
+local function SyncMoments(self)
+    SyncScreenshots(self)
+    if self.config.rememberMapView then
+        AttachMap(self)
+        self.context:Event("PLAYER_ENTERING_WORLD", AttachMap)
+    else
+        self.mapView = nil
+        self.context:RemoveEvent("PLAYER_ENTERING_WORLD")
+    end
+    if NS.Client.isForever and self.config.restedLogout and not self.logoutHook then
+        hooksecurefunc("StaticPopup_Show", LogoutPopup)
+        self.logoutHook = true
+    end
+end
+
 -- The character window at merchants (CharacterPanel.lua owns the window).
 local function MerchantShown(self)
     if self.config.vendorCharacter then S.OpenCharacterFor(self) end
@@ -194,6 +302,7 @@ local function Sync(self)
     end
     InstallDeleteHooks(self)
     SetScreenshotNotice(self)
+    SyncMoments(self)
     SyncCinematics(self)
     SyncAuction(self)
     if self.config.vendorCharacter then
@@ -219,6 +328,8 @@ function M:Disable()
     S.CloseCharacterFor(self)
     if self.auctionHint then self.auctionHint:Hide() end
     self.appliedCVars = nil
+    self.mapView, self.shotReasons = nil, nil
+    self.lastBoss, self.lastBossAt = nil, nil
     if self.screenshotWasRegistered then ActionStatus:RegisterEvent("SCREENSHOT_SUCCEEDED") end
     self.screenshotWasRegistered = nil
 end

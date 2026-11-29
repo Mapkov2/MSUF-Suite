@@ -3,6 +3,18 @@ local Tooltips = NS.CatalogBuild.ForAddon("MSUF_Suite_Tooltips")
 local B = NS.CatalogBuild.ForAddon("MSUF_Suite_QualityOfLife")
 local Number, Bool, Choice = B.Number, B.Bool, B.Choice
 
+B.Add("dailyComfort", Bool("rememberMapView", "Restore the last world map view in the same zone"),
+    "daily_cvars", "Map, screen and sound")
+B.Section("dailyComfort", "daily_moments", "Screenshots and logout", {
+    Bool("screenshotLevel", "Take a screenshot on level-up"),
+    Bool("screenshotAchievement", "Take a screenshot on earning an achievement"),
+    Bool("screenshotBoss", "Take a screenshot on defeating a boss"),
+})
+if NS.Client.isForever then
+    B.Add("dailyComfort", Bool("restedLogout", "Warn when logging out outside a rest area"),
+        "daily_moments", "Screenshots and logout")
+end
+
 B.Module("threatMeter", {
     title = "Threat meter (Forever)", description = "Your group's threat on the enemy you watch, read from Blizzard's own threat data, with an optional second window for your focus.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
