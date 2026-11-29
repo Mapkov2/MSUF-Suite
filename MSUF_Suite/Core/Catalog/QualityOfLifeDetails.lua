@@ -3,6 +3,8 @@ local Tooltips = NS.CatalogBuild.ForAddon("MSUF_Suite_Tooltips")
 local B = NS.CatalogBuild.ForAddon("MSUF_Suite_QualityOfLife")
 local Number, Bool, Choice = B.Number, B.Bool, B.Choice
 
+B.Add("waypoints", Bool("chatLinks", "Make /way coordinates clickable in chat"),
+    "waypoint_command", "Waypoint command")
 B.Add("dailyComfort", Bool("rememberMapView", "Restore the last world map view in the same zone"),
     "daily_cvars", "Map, screen and sound")
 B.Section("dailyComfort", "daily_moments", "Screenshots and logout", {

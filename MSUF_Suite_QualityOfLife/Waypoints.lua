@@ -1,8 +1,14 @@
 local _, P = ...
-local S = P.Suite
+local NS, S = P.NS, P.Suite
 
 local M = {}
 local COMMAND, ALIAS = "MSUFSUITEWAY", "/way"
+local LINK = "msufway"
+local CHAT_EVENTS = {
+    "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID",
+    "CHAT_MSG_RAID_LEADER", "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER", "CHAT_MSG_GUILD",
+    "CHAT_MSG_OFFICER", "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_CHANNEL",
+}
 
 -- False once a piece is no number or a fourth value appears.
 local function Add(words, text)
@@ -69,6 +75,42 @@ local function Place(message)
     if M.config.openMap and not mapShown and S.CanOpenNativeWindow() then ToggleWorldMap() end
 end
 
+local function MakeChatLink(command, explicitMap, x, y)
+    local mapID = explicitMap ~= "" and tonumber(explicitMap) or C_Map.GetBestMapForUnit("player")
+    local nx, ny = tonumber((x:gsub(",", "."))), tonumber((y:gsub(",", ".")))
+    if not S.Finite(mapID) or mapID < 1 or mapID > 2147483647 or mapID % 1 ~= 0
+        or not S.Finite(nx) or nx > 100 or not S.Finite(ny) or ny > 100 then return command end
+    return ("|H%s:%d %s %s|h[%s]|h"):format(LINK, mapID, x, y, command)
+end
+
+local function LinkChat(_, _, message, ...)
+    message = S.PublicText(message)
+    if not message or #message > 512 or not message:find("/way", 1, true) or message:find("|", 1, true) then return end
+    local lineID = select(10, ...)
+    if not S.Finite(lineID) or lineID <= 0 then return end
+    local censored = C_ChatInfo.IsChatLineCensored(lineID)
+    if not S.Public(censored) or censored ~= false then return end
+    local linked = message:gsub("(%f[/%w_]/way%s+#(%d+)%s+(%d+[.,]?%d*),?%s+(%d+[.,]?%d*)%f[%W])", MakeChatLink)
+    linked = linked:gsub("(%f[/%w_]/way%s+(%d+[.,]?%d*),?%s+(%d+[.,]?%d*)%f[%W])",
+        function(command, x, y) return MakeChatLink(command, "", x, y) end)
+    if linked ~= message then return false, linked, ... end
+end
+
+local function ClickLink(_, _, coordinates)
+    if M.active and M.config.chatLinks and not NS.InCombat() then Place(coordinates) end
+end
+
+local function SyncChat(self, enabled)
+    if self.chatLinks == enabled then return end
+    if enabled and not self.registeredLink then
+        LinkUtil.RegisterLinkHandler(LINK, ClickLink)
+        self.registeredLink = true
+    end
+    local apply = enabled and ChatFrameUtil.AddMessageEventFilter or ChatFrameUtil.RemoveMessageEventFilter
+    for _, event in ipairs(CHAT_EVENTS) do apply(event, LinkChat) end
+    self.chatLinks = enabled
+end
+
 -- /way stays with a waypoint addon (TomTom and others) whenever one owns it.
 local function Register()
     M.aliased = S.SlashAliasFree(ALIAS, COMMAND, Place)
@@ -86,12 +128,19 @@ local function AddonLoaded()
 end
 
 function M:Enable()
-    Register()
+    self:Refresh()
     self.context:Event("ADDON_LOADED", AddonLoaded)
 end
 
-function M:Refresh() Register() end
+function M:Refresh()
+    Register()
+    local enabled = self.config.chatLinks == true
+    if enabled or self.chatLinks then SyncChat(self, enabled) end
+end
 
-function M:Disable() S.UnregisterSlash(COMMAND, Place) end
+function M:Disable()
+    S.UnregisterSlash(COMMAND, Place)
+    if self.chatLinks then SyncChat(self, false) end
+end
 
 S.Install("waypoints", M)

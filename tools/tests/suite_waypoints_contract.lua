@@ -28,7 +28,8 @@ end }
 C_SuperTrack = { SetSuperTrackedUserWaypoint = function(value) tracked = value end }
 ToggleWorldMap = function() mapOpened = true end
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SlashCommands.lua"))("MSUF_Suite_QualityOfLife", { Suite = suite })
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Waypoints.lua"))("MSUF_Suite_QualityOfLife", { Suite = suite })
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Waypoints.lua"))("MSUF_Suite_QualityOfLife",
+    { Suite = suite, NS = { InCombat = function() return combat end } })
 local events = {}
 module.context = {
     Event = function(_, event, callback) events[event] = callback end,
@@ -123,6 +124,34 @@ module.active = false
 module:Disable()
 assert(slash.Type("/way 44 44") and tomtomRuns == 5 and not slash.Type("/msufway 5 5"),
     "disable did not leave exactly the other addon's /way")
+
+local filters, linkHandler = {}, nil
+ChatFrameUtil = {
+    AddMessageEventFilter = function(event, filter) filters[event] = filter end,
+    RemoveMessageEventFilter = function(event) filters[event] = nil end,
+}
+LinkUtil = { RegisterLinkHandler = function(kind, callback) assert(kind == "msufway"); linkHandler = callback end }
+C_ChatInfo = { IsChatLineCensored = function(id) return id == 99 end }
+module.active, module.config.chatLinks = true, true
+module:Enable()
+local function Chat(text, lineID)
+    return filters.CHAT_MSG_PARTY(nil, "CHAT_MSG_PARTY", text, nil, nil, nil, nil, nil, nil, nil, nil, nil, lineID)
+end
+local _, linked = Chat("Try /way 42.6, 31.8 here", 1)
+assert(linked and linked:find("|Hmsufway:22 42.6 31.8|h", 1, true))
+local _, explicit = Chat("/way #11 12,5 30", 2)
+assert(explicit and explicit:find("|Hmsufway:11 12,5 30|h", 1, true))
+assert(Chat("/way 150 30", 3) == nil and Chat("/way 30 30", 99) == nil)
+assert(Chat("|Hitem:1|h[Item]|h /way 30 30", 4) == nil)
+linkHandler(nil, nil, "11 12,5 30")
+assert(placed and placed.mapID == 11 and placed.x == .125 and placed.y == .3)
+oldPoint = placed
+combat = true
+linkHandler(nil, nil, "22 10 10")
+assert(placed == oldPoint)
+combat, module.active = false, false
+module:Disable()
+assert(not next(filters))
 
 local points, opened, editor, changes = {}, nil, nil, 0
 local character = { points = points }
