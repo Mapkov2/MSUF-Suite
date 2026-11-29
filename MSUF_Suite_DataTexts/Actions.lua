@@ -671,7 +671,11 @@ function Actions.Click(button, mouse)
     elseif kind == "portals" then
         Actions.PortalMenu(button)
     elseif kind == "microMenu" then
-        Actions.MicroMenu(button)
+        if mouse == "LeftButton" and popup and popup.owner == button and popup:IsShown() then
+            ClosePopup()
+        else
+            Actions.MicroMenu(button)
+        end
     elseif kind == "travel" then
         Actions.TravelMenu(button)
     else

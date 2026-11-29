@@ -181,7 +181,7 @@ function M.context:Skin() return skin end
 G.GuildMicroButton.enabled = false
 W.Fire(micro, "OnEnter")
 assert(G.GameTooltip:IsOwned(micro) and G.GameTooltip.shown, "the micro place tooltip fixture did not open")
-W.Click(micro)
+W.HardwareClick(micro, "LeftButton")
 local popup = assert(A.popup, "the micro menu did not open its popup")
 assert(popup.shown and popup:IsProtected() and popup.parent == W.UIParent, "the micro menu popup is not secure")
 local expected = flavor == "Forever"
@@ -223,6 +223,23 @@ local function UsesSkin(menu)
 end
 assert(UsesSkin(popup) and guild.label.textColor[1] == palette.muted[1], "micro menu did not apply the Suite skin")
 assert(not G.GameTooltip:IsOwned(micro) or not G.GameTooltip.shown, "the place tooltip covers the micro menu")
+micro.mouseOver = true
+W.Fire(popup, "OnLeave")
+W.Advance(.2)
+assert(popup:IsShown(), "moving back to the Menu DataText closed its popup")
+W.HardwareClick(micro, "LeftButton")
+assert(not popup:IsShown() and not popup.owner and #popup.points == 0,
+    "a second left click on the Menu DataText did not close its popup")
+W.HardwareClick(micro, "LeftButton")
+assert(popup:IsShown() and popup.owner == micro, "the Menu DataText did not reopen its popup")
+W.HardwareClick(micro, "RightButton")
+assert(popup:IsShown() and popup.owner == micro, "a right click changed the Menu DataText's existing open behavior")
+micro.mouseOver = false
+local otherMicro = M.bars[2].slots[2]
+W.HardwareClick(otherMicro, "LeftButton")
+assert(popup:IsShown() and popup.owner == otherMicro, "a different Menu DataText did not take over the popup")
+W.HardwareClick(micro, "LeftButton")
+assert(popup:IsShown() and popup.owner == micro, "the first Menu DataText did not take back the popup")
 G.GuildMicroButton.enabled = true
 W.Click(first)
 assert(#microClicks == beforeMicro + 1 and microClicks[#microClicks].name == "CharacterMicroButton"
@@ -402,6 +419,10 @@ local function CheckCombatMicro()
     assert(combatMenu:IsShown() and combatMenu.points[1][2] == launcher and Centered(combatMenu.rows[1])
         and combatMenu.autoHide and combatMenu.autoHide.owners[launcher],
         "the hardware click did not open a centered, auto-hiding menu at its launcher")
+    W.HardwareClick(launcher, "LeftButton")
+    assert(not combatMenu:IsShown() and not combatMenu.autoHide,
+        "a second left click on the combat launcher did not close its popup")
+    W.HardwareClick(launcher, "LeftButton")
     assert(UsesSkin(combatMenu), "combat micro menu did not use the same Suite skin")
     local clicks, panels = #microClicks, #W.panelCalls
     W.Click(combatMenu.rows[1])
