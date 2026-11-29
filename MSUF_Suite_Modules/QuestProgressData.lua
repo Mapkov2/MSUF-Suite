@@ -123,6 +123,30 @@ function D.Quests(hints)
     return quests
 end
 
+-- QuestLogDocumentation.lua exposes ReadyForTurnIn on Retail and Forever.
+-- An unreadable value must never turn a completed quest into a new transition.
+function D.ReadyStates(previous, notify)
+    local count = C_QuestLog.GetNumQuestLogEntries()
+    if not Finite(count) then return previous end
+    local states = {}
+    for index = 1, count do
+        local info = C_QuestLog.GetInfo(index)
+        if Public(info) and type(info) == "table" and canaccesstable(info) then
+            local id = info.questID
+            local task, hidden = info.isTask, info.isHidden
+            if Finite(id) and id > 0 and Public(task) and task ~= true and Public(hidden) and hidden ~= true then
+                local ready = C_QuestLog.ReadyForTurnIn(id)
+                if not Public(ready) or type(ready) ~= "boolean" then ready = previous[id] end
+                states[id] = ready
+                if ready == true and previous[id] == false and notify then
+                    notify(id, Text(info.title))
+                end
+            end
+        end
+    end
+    return states
+end
+
 local function MatchQuest(notice, quest, types)
     for index = 1, #quest.objectives do
         local matched, current, required = MatchObjective(notice, quest.objectives[index], types)

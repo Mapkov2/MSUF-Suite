@@ -19,17 +19,35 @@ end
 
 local function Remove(self, index)
     local row = table.remove(self.visible, index)
-    row.item = nil
+    row.item, row.fading = nil, nil
+    row.enter:Stop()
+    row.leave:Stop()
     row.pulse:Stop()
     row:Hide()
+    row:SetAlpha(1)
 end
 
 local ScheduleExpiry
+local function Dismiss(self, index)
+    local row = self.visible[index]
+    if row.fading then return end
+    if not self.config.animate or S.editMode then
+        Remove(self, index)
+        return
+    end
+    row.fading = true
+    row.enter:Stop()
+    row.pulse:Stop()
+    row:EnableMouse(false)
+    row.leave:Play()
+end
+
 local function Expire(self)
     local now = GetTime()
     for i = #self.visible, 1, -1 do
-        local deadline = self.visible[i].item.deadline
-        if deadline and deadline <= now then Remove(self, i) end
+        local row = self.visible[i]
+        local deadline = row.item.deadline
+        if not row.fading and deadline and deadline <= now then Dismiss(self, i) end
     end
     Reflow(self)
     ScheduleExpiry(self)
@@ -39,7 +57,7 @@ ScheduleExpiry = function(self)
     local deadline
     for _, row in ipairs(self.visible) do
         local due = row.item.deadline
-        if due and (not deadline or due < deadline) then deadline = due end
+        if not row.fading and due and (not deadline or due < deadline) then deadline = due end
     end
     if deadline then
         self.context:After(math.max(0, deadline - GetTime()), Expire)
@@ -50,7 +68,7 @@ end
 
 local function PreClick(row, button)
     local item, target = row.item
-    if button == "LeftButton" and item and not item.preview and not NS.InCombat() then
+    if button == "LeftButton" and item and not row.fading and not item.preview and not NS.InCombat() then
         target = O.QuestProgressButton(item.questID)
     end
     row:SetAttribute("type", target and "click" or nil)
@@ -65,19 +83,27 @@ local function MakeRow(self)
     row:HookScript("OnClick", function(button, mouseButton)
         if mouseButton ~= "RightButton" or S.editMode then return end
         for i, visible in ipairs(self.visible) do
-            if visible == button then Remove(self, i) break end
+            if visible == button then Dismiss(self, i) break end
         end
         Reflow(self)
         ScheduleExpiry(self)
     end)
     row:SetScript("OnEnter", function(button)
         local item = button.item
-        if item and item.deadline then
+        if item and item.deadline and not button.fading then
             item.deadline = math.max(item.deadline, GetTime() + 2)
             ScheduleExpiry(self)
         end
     end)
     Art.Build(row, S.CreateTexture, S.CreateFontString, S.CreateFrame)
+    row.enter, row.leave = Art.CreateFades(row, function()
+        if not row.fading then return end
+        for i, visible in ipairs(self.visible) do
+            if visible == row then Remove(self, i) break end
+        end
+        Reflow(self)
+        ScheduleExpiry(self)
+    end)
     local highlight = S.CreateTexture(row, nil, "HIGHLIGHT")
     highlight:SetAllPoints()
     highlight:SetColorTexture(1, 1, 1, .09)
@@ -87,13 +113,17 @@ local function MakeRow(self)
 end
 
 local function Paint(self, row, motion, previous)
+    if not self.config.animate then
+        row.enter:Stop()
+        row:SetAlpha(1)
+    end
     Art.Paint(row, self.config, row.item, motion, previous)
-    row:EnableMouse(self.config.clickable and not S.editMode)
+    row:EnableMouse(self.config.clickable and not S.editMode and not row.fading)
     row:Show()
 end
 
 local function SameObjective(a, b)
-    if a.preview ~= b.preview or a.questID ~= b.questID then return false end
+    if a.preview ~= b.preview or a.questID ~= b.questID or a.ready ~= b.ready then return false end
     if a.objectiveIndex and b.objectiveIndex then return a.objectiveIndex == b.objectiveIndex end
     return a.label == b.label and (not a.required or not b.required or a.required == b.required)
 end
@@ -109,6 +139,11 @@ local function Display(self, item)
     local _, existing = Find(self, item)
     if existing then
         local previous = existing.item
+        if existing.fading then
+            existing.fading = nil
+            existing.leave:Stop()
+            existing:SetAlpha(1)
+        end
         if item.complete and not item.required then item.current, item.required = previous.current, previous.required end
         existing.item = item
         Paint(self, existing, motion, previous.current)
@@ -120,6 +155,7 @@ local function Display(self, item)
             row.item = item
             self.visible[#self.visible + 1] = row
             Paint(self, row, motion)
+            if motion then row.enter:Play() end
             return
         end
     end
@@ -131,24 +167,49 @@ local function Flush(self)
     if S.editMode or #pending == 0 then return end
     local now = GetTime()
     local hints = now - self.lastHint <= .35 and self.hints or {}
-    local quests, complete, visible
+    local quests, complete, visible, ready
     for _, item in ipairs(pending) do
         if item.parsed then
             quests = quests or D.Quests(hints)
             D.Associate(item, quests, hints, self.types)
         end
-        if self.config.showCompleted or not item.complete then
+        if item.ready and self.config.showReady or not item.ready and (self.config.showCompleted or not item.complete) then
             item.deadline = now + self.config.duration
             Display(self, item)
             visible, complete = true, complete or item.complete
+            ready = ready or item.ready
         else
             local index = Find(self, item)
-            if index then Remove(self, index) end
+            if index then Dismiss(self, index) end
         end
     end
-    if visible then Art.PlaySound(self.config, complete) end
+    if visible then Art.PlaySound(self.config, complete, ready) end
     Reflow(self)
     ScheduleExpiry(self)
+end
+
+local function ScanReady(self)
+    self.readyStates = D.ReadyStates(self.readyStates, function(id, title)
+        if S.editMode or not title then return end
+        self.pending[#self.pending + 1] = {
+            ready = true, complete = true, questID = id,
+            label = S.Text("Ready to turn in: %s", true):format(title),
+        }
+    end)
+    if #self.pending > 0 then self.flush:Request() end
+end
+
+local function SyncReady(self)
+    if self.config.showReady then
+        if self.readyStates then return end
+        self.readyStates = D.ReadyStates({})
+        self.readyJob = self.context:Coalesce(0, ScanReady)
+        self.context:Event("QUEST_LOG_UPDATE", self.readyJob, IN_COMBAT)
+    elseif self.readyStates then
+        self.context:RemoveEvent("QUEST_LOG_UPDATE")
+        self.readyJob:Cancel()
+        self.readyStates, self.readyJob = nil, nil
+    end
 end
 
 local function OnMessage(self, _, id, message)
@@ -178,12 +239,23 @@ local function Sample(self, count)
     ScheduleExpiry(self)
 end
 
+local function ReadyPreview(self)
+    if S.editMode then return end
+    Display(self, { ready = true, complete = true, preview = true,
+        label = S.Text("Ready to turn in: %s", true):format(S.Text("A Supply Run")),
+        deadline = GetTime() + self.config.duration })
+    Reflow(self)
+    ScheduleExpiry(self)
+    Art.PlaySound(self.config, true, true)
+end
+
 local function FinishPreview(self)
     if S.editMode then return end
     for _, row in ipairs(self.visible) do
         if row.item.preview then
             Sample(self, 6)
             Art.PlaySound(self.config, true)
+            if self.config.showReady then self.context:After(.8, ReadyPreview) end
             return
         end
     end
@@ -210,13 +282,16 @@ function M:Refresh()
     self.host:ClearAllPoints()
     self.host:SetPoint("TOP", UIParent, "TOP", c.x, c.y)
     D.SyncFilter(self)
+    SyncReady(self)
     if S.editMode then
         for i = #self.visible, 1, -1 do Remove(self, i) end
         Sample(self, 4)
     else
         for i = #self.visible, 1, -1 do
-            local item = self.visible[i].item
-            if not item.deadline or (item.complete and not item.preview and not c.showCompleted) then Remove(self, i) end
+            local row = self.visible[i]
+            local item = row.item
+            if not item.deadline or row.fading and not c.animate or item.ready and not c.showReady
+                or not item.ready and item.complete and not item.preview and not c.showCompleted then Remove(self, i) end
         end
         while #self.visible > c.maxNotices do Remove(self, 1) end
         for _, row in ipairs(self.visible) do Paint(self, row) end
@@ -242,6 +317,7 @@ end
 
 function M:Disable()
     D.ReleaseFilter(self)
+    self.readyStates, self.readyJob = nil, nil
     if not self.visible then return end
     for i = #self.visible, 1, -1 do Remove(self, i) end
     self.host:Hide()

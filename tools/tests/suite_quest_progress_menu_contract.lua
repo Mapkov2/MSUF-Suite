@@ -60,15 +60,32 @@ assert(F.S.Set("questProgress", "showCount", true))
 Refresh()
 
 local timer
-C_Timer = { NewTimer = function(_, callback)
-    timer = { run = callback, Cancel = function(self) self.cancelled = true end }
+C_Timer = { NewTimer = function(delay, callback)
+    timer = { delay = delay, run = callback, Cancel = function(self) self.cancelled = true end }
     return timer
 end }
 Enum.StatusBarInterpolation = { ExponentialEaseOut = 1 }
 preview.playButton.scripts.OnClick()
 assert(row.count.text == "1 / 6")
+assert(state.enter.playing and state.enter._animations[1].fromAlpha == 0
+    and state.enter._animations[1].toAlpha == 1 and state.enter._animations[1].duration == .22,
+    "Play preview must fade the notice in like announcements")
+state.enter.scripts.OnFinished()
+assert(preview.canvas.alpha == 1)
 for _ = 1, 3 do timer.run() end
-assert(row.count.text == "6 / 6" and not state.timer)
+assert(row.count.text == "6 / 6" and timer.delay == F.S.Config("questProgress").duration)
+timer.run()
+assert(state.leave.playing and not state.timer and state.leave._animations[1].fromAlpha == 1
+    and state.leave._animations[1].toAlpha == 0 and state.leave._animations[1].duration == .36,
+    "Play preview must fade the notice out like announcements")
+state.leave.scripts.OnFinished()
+assert(preview.finished and preview.canvas.alpha == 0)
+assert(F.S.Set("questProgress", "animate", false))
+preview.playButton.scripts.OnClick()
+assert(preview.canvas.alpha == 1 and not state.enter.playing, "playback must respect the animation setting")
+for _ = 1, 4 do timer.run() end
+assert(preview.finished and not state.leave.playing)
+assert(F.S.Set("questProgress", "animate", true))
 preview.playButton.scripts.OnClick()
 local abandoned = timer
 ui.select("announcements")

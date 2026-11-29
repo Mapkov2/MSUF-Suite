@@ -130,8 +130,29 @@ function Art.Paint(row, c, item, motion, previous)
     if motion and row.count:IsShown() then row.pulse:Play() end
 end
 
-function Art.PlaySound(config, completed)
-    if config.sound == 1 or (config.sound == 2 and not completed) then return end
-    local kit = completed and SOUNDKIT.UI_WORLDQUEST_COMPLETE or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON
+local function CreateFade(frame, from, to, duration, finished)
+    local group = frame:CreateAnimationGroup()
+    group:SetToFinalAlpha(true)
+    local alpha = group:CreateAnimation("Alpha")
+    alpha:SetFromAlpha(from)
+    alpha:SetToAlpha(to)
+    alpha:SetDuration(duration)
+    group:SetScript("OnFinished", finished)
+    return group
+end
+
+function Art.CreateFades(frame, onLeave)
+    local enter = CreateFade(frame, 0, 1, .22, function() frame:SetAlpha(1) end)
+    return enter, CreateFade(frame, 1, 0, .36, onLeave)
+end
+
+function Art.PlaySound(config, completed, ready)
+    if not ready and (config.sound == 1 or (config.sound == 2 and not completed)) then return end
+    local choice = ready and config.readyTone or completed and config.objectiveTone or config.progressTone
+    if choice == 2 then return end
+    local key = choice == 3 and "IG_MAINMENU_OPTION_CHECKBOX_ON" or choice == 4 and "UI_WORLDQUEST_COMPLETE"
+        or choice == 5 and "READY_CHECK" or ready and "READY_CHECK" or completed and "UI_WORLDQUEST_COMPLETE"
+        or "IG_MAINMENU_OPTION_CHECKBOX_ON"
+    local kit = SOUNDKIT[key]
     if NS.Finite(kit) then PlaySound(kit) end
 end

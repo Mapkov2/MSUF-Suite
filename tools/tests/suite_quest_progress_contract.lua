@@ -39,7 +39,7 @@ local function Noop() end
 for _, name in ipairs({
     "SetAllPoints", "SetPoint", "ClearAllPoints", "SetFrameStrata", "SetScale", "SetClampedToScreen",
     "SetStatusBarTexture", "SetStatusBarColor", "SetMinMaxValues", "SetColorTexture", "SetTextColor",
-    "SetValue", "SetJustifyH", "SetWordWrap", "RegisterForClicks", "SetFromAlpha", "SetToAlpha", "SetDuration",
+    "SetValue", "SetJustifyH", "SetWordWrap", "RegisterForClicks", "SetFromAlpha", "SetToAlpha", "SetDuration", "SetToFinalAlpha",
 }) do frameMethods[name] = Noop end
 local function Frame()
     return setmetatable({ scripts = {}, attributes = {} }, { __index = frameMethods })
@@ -53,6 +53,7 @@ function frameMethods:Hide() self.shown = false end
 function frameMethods:SetShown(shown) self.shown = shown end
 function frameMethods:EnableMouse(enabled) self.mouse = enabled end
 function frameMethods:SetText(text) self.text = text end
+function frameMethods:SetAlpha(alpha) self.alpha = alpha end
 function frameMethods:GetStringWidth() return #(self.text or "") * 7 end
 function frameMethods:IsShown() return self.shown end
 function frameMethods:SetAttribute(key, value) self.attributes[key] = value end
@@ -103,7 +104,8 @@ local context = { events = {} }
 function context:Event(event, handler) self.events[event] = handler end
 function context:RemoveEvent(event) self.events[event] = nil end
 function context:Coalesce(_, fn)
-    return { Request = function() self.flush = fn end }
+    return { Request = function() self.flush = fn end,
+        Cancel = function() if self.flush == fn then self.flush = nil end end }
 end
 function context:After(delay, fn)
     if delay == .8 then self.previewStep = fn else self.expiry = fn end
@@ -141,6 +143,7 @@ Event("UI_INFO_MESSAGE", 42, "3/6: Reed")
 Flush()
 assert(scans == 1 and #module.visible == 2 and sound == 12)
 local wolf, reed = module.visible[1], module.visible[2]
+assert(wolf.enter.playing and reed.enter.playing, "fresh notices must fade in")
 assert(wolf.label.text == "Wolf" and wolf.count.text == "2 / 6" and wolf.quest.text == "Quest 71")
 assert(reed.label.text == "Reed" and reed.count.text == "3 / 6" and reed.quest.text == "Quest 72")
 module.config.cardStyle, module.config.showBorder, module.config.countSize = 2, true, 21
@@ -164,6 +167,8 @@ Click(wolf, "LeftButton")
 assert(wolf.attributes.clickbutton == nil)
 combat = false
 Click(reed, "RightButton")
+assert(#module.visible == 2 and reed.shown and reed.leave.playing and not reed.mouse)
+reed.leave.scripts.OnFinished()
 assert(#module.visible == 1 and not reed.shown and not reed.attributes.clickbutton)
 
 local data = P.QuestProgressData
@@ -179,14 +184,28 @@ Event("UI_INFO_MESSAGE", 41, "Wolf slain: 6/6")
 Event("UI_INFO_MESSAGE", 44, "Wolf (Complete)")
 Flush()
 assert(#module.visible == 1 and wolf.item.complete and wolf.count.text == "6 / 6" and sound == 11)
+now = 14
+context.expiry(module)
+assert(wolf.shown and wolf.leave.playing and not context.expiry, "expiry must start one fade while the notice stays visible")
+Event("UI_INFO_MESSAGE", 41, "Wolf slain: 6/6")
+Flush()
+assert(wolf.shown and not wolf.fading and not wolf.leave.playing and wolf.alpha == 1)
+wolf.leave.scripts.OnFinished()
+assert(wolf.shown and #module.visible == 1, "a cancelled fade removed a refreshed notice")
+now = 18
+context.expiry(module)
+wolf.leave.scripts.OnFinished()
+assert(not module.host.shown and not context.expiry, "the final fade must release its notice")
+Event("UI_INFO_MESSAGE", 41, "Wolf slain: 6/6")
+Flush()
 module.config.animate = false
 module.config.showBar = false
 module:Refresh()
-assert(not wolf.pulse.playing and not wolf.bar.shown)
+assert(not wolf.enter.playing and not wolf.pulse.playing and not wolf.bar.shown)
 module.config.clickable = false
 module:Refresh()
 assert(not wolf.mouse)
-now = 15
+now = 22
 context.expiry(module)
 assert(not module.host.shown and not context.expiry, "expired notice stayed on screen")
 
@@ -219,5 +238,26 @@ module:HideEditPreview()
 assert(not module.host.shown, "the placement preview remained after leaving Edit Mode")
 module:Refresh()
 assert(not native[41], "leaving Edit Mode did not restore the active filter")
+SOUNDKIT.READY_CHECK = 13
+local ready = { [71] = false, [72] = true }
+C_QuestLog.ReadyForTurnIn = function(id) return ready[id] end
+module.config.showReady = true
+module.config.showCompleted = false
+module:Refresh()
+local scanner = assert(context.events.QUEST_LOG_UPDATE)
+scanner:Request()
+Flush()
+assert(not module.host.shown and not context.flush, "already-ready quest fired a notice on enable")
+ready[71] = true
+scanner:Request()
+Flush()
+Flush()
+assert(#module.visible == 1 and module.visible[1].label.text == "Ready to turn in: Quest 71" and sound == 13)
+scanner:Request()
+Flush()
+assert(not context.flush, "repeated quest log event announced the same ready quest")
+module.config.showReady = false
+module:Refresh()
+assert(not module.host.shown and not context.events.QUEST_LOG_UPDATE)
 module:Disable()
 print("Suite quest progress notice and native filter lifecycle passed")

@@ -94,6 +94,10 @@ function Q.Stop(state)
         state.timer:Cancel()
         state.timer = nil
     end
+    if state.enter then
+        state.enter:Stop()
+        state.leave:Stop()
+    end
     state.count, state.previous = nil, nil
     for _, row in ipairs(state.rows) do row.pulse:Stop() end
 end
@@ -145,21 +149,39 @@ end
 function Q.Play(ui, withSound)
     local state = ui.questProgress
     if not state then return end
-    Q.Stop(state)
+    V.Stop(ui)
+    ui.playing = true
+    local function Finish()
+        if ui.id ~= ID or not ui.playing then return end
+        ui.playing, ui.finished = false, true
+        ui.canvas:SetAlpha(0)
+    end
+    local function After(delay, callback)
+        local timer
+        timer = C_Timer.NewTimer(delay, function()
+            if state.timer ~= timer then return end
+            state.timer = nil
+            if ui.playing and ui.id == ID and ui.host:IsVisible() then callback() end
+        end)
+        state.timer = timer
+    end
     local function Step(index)
         state.previous, state.count = state.count or 0, STEPS[index]
         ui:Paint()
         if withSound then Art.PlaySound(ui.config, index == #STEPS) end
-        if index == #STEPS or (index == #STEPS - 1 and not ui.config.showCompleted) then return end
-        local timer
-        timer = C_Timer.NewTimer(.42, function()
-            if state.timer ~= timer then return end
-            state.timer = nil
-            if ui.id == ID and ui.host:IsVisible() then Step(index + 1) end
-        end)
-        state.timer = timer
+        if index == #STEPS or (index == #STEPS - 1 and not ui.config.showCompleted) then
+            After(ui.config.duration, function()
+                if ui.config.animate and state.leave then state.leave:Play() else Finish() end
+            end)
+        else
+            After(.42, function() Step(index + 1) end)
+        end
     end
     Step(1)
+    if ui.config.animate then
+        if not state.enter then state.enter, state.leave = Art.CreateFades(ui.canvas, Finish) end
+        state.enter:Play()
+    end
 end
 
 function Q.BuildPicker(ui, parent, x, width)

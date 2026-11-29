@@ -350,6 +350,10 @@ B.Section("questProgress", "content", "Quest progress behavior", {
     B.Bool("animate", "Animate quest progress notices", true),
     B.Bool("clickable", "Click to open the quest or dismiss the notice", true),
     B.Choice("sound", "Quest progress sound", 1, { "Off", "Completion only", "Progress and completion" }),
+    B.Bool("showReady", "Show when a quest is ready to turn in"),
+    B.Choice("progressTone", "Objective progress tone", 1, { "Default", "Off", "Soft click", "Quest chime", "Ready check" }),
+    B.Choice("objectiveTone", "Objective completion tone", 1, { "Default", "Off", "Soft click", "Quest chime", "Ready check" }),
+    B.Choice("readyTone", "Ready to turn in tone", 1, { "Default", "Off", "Soft click", "Quest chime", "Ready check" }),
 })
 B.Section("questProgress", "layout", "Quest progress timing and position", {
     B.Number("duration", "Quest notice duration (seconds)", 4, 1, 12, .5),
@@ -385,6 +389,7 @@ B.Section("questProgress", "type", "Quest progress appearance", {
 })
 B.TextStyle("questProgress", "type", "Quest progress appearance")
 local progressRules = NS.SuiteCatalog.questProgress.rules
+progressRules.readyTone.enableKey = "showReady"
 local cardStyles = { key = "cardStyle", values = { [1] = true, [2] = true } }
 for _, key in ipairs({ "showAccent", "showBar", "barHeight", "barTrackColor", "showBorder",
     "borderSize", "borderOpacity", "borderColor", "backgroundColor", "backgroundOpacity" }) do
