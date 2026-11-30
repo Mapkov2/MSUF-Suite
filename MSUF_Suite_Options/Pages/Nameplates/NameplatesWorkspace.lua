@@ -422,6 +422,10 @@ function Workspace.Track(ui, body, scopes, key)
     if accent then accent:SetShown(ui.highlightedGroup == group) end
     ui.sections[index] = { entry = entry, scopes = scopes, index = index, group = group, accent = accent,
         groupOrder = EDITOR_GROUP_ORDER[group] or 7 }
+    if key then
+        ui.scopesBySection = ui.scopesBySection or {}
+        ui.scopesBySection[PAGE .. "_" .. key] = scopes
+    end
     HM.SetSectionEnsureVisible(entry, function()
         local reveal = not Workspace.ShowsAllSettings(ui)
         if reveal then ui.revealAll = true end
@@ -443,6 +447,12 @@ function Workspace.SetAllSettings(ui, all)
     Workspace.Select(ui, current, true)
     local scroll = not all and P.M.scrollFrame
     if scroll and scroll.SetVerticalScroll then scroll:SetVerticalScroll(0) end
+end
+
+-- Whether the current plate kind lists the section (unknown sections: yes).
+function Workspace.Lists(ui, sectionId)
+    local scopes = ui and ui.scopesBySection and sectionId and ui.scopesBySection[sectionId]
+    return not scopes or scopes[current] ~= nil
 end
 
 -- Shows every section of the current plate kind for this visit.

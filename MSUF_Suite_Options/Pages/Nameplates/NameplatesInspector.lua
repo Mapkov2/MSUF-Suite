@@ -167,9 +167,10 @@ local function BuildFooter(ui, inspector)
         if first then
             -- Status settings: this plate kind's own Status icons section.
             if P.OpenNameplateStatusItem(ui.sampleKind, first.key, ui.scope) then return end
-            -- Never switch the plate kind for a setting another kind's section lists.
-            local _, side = P.NameplateSearchTarget(first)
-            if (not side or side == P.NameplatesWorkspace.Kind()) and P.OpenNameplateSetting(first.key) then return end
+            -- A setting only another plate kind's section lists: the element's own
+            -- way to its settings below knows this kind's section where it has one.
+            if P.NameplatesWorkspace.Lists(ui.workspace, (P.NameplateSearchTarget(first)))
+                and P.OpenNameplateSetting(first.key) then return end
         end
         if def and def.key == "castShield" then return P.OpenNameplateCastDetail(ui.sampleKind, "general") end
         if def or handle then return Elements.OpenSettings(ui) end
