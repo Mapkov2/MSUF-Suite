@@ -1,5 +1,30 @@
 # MSUF Suite Changelog
 
+## 0.7 Alpha - 2026-11-30
+
+Changes since 0.61 Alpha. Requires Midnight Simple Unit Frames. Features that integrate with MSUF unit frames or Edit Mode can require a current MSUF 7.0 build. Supports WoW Retail 12.1.5 and 12.1.7 and WoW Forever 1.60.1.
+
+### Nameplates
+
+- Rebuilt the **Nameplates** menu. Click a part of the preview or pick it in the searchable **Elements** list to edit its basics beside the plate. **Show all settings** opens the full settings for the selected plate type. The inspector jumps to sections available for that plate type.
+- The preview shows enabled elements together. **Compare all** lets you compare plate types and switch sample states, including casts, target, focus and raid markers. Added pixel alignment to the preview artwork and kept the menu switches in sync with the sample.
+- Enemy and neutral NPCs can use the reaction and creature-type colors configured in **MSUF > Colors**. Focus, quest and threat colors retain their nameplate settings. Fixed quest marker artwork on bosses and hid level labels for units that have no level.
+- Existing Suite users get a one-time prompt with a shortcut to the rebuilt Nameplates menu.
+
+### Skinning and window controls
+
+- Choose a **Resize grip style** in Appearance. Click the grip in the preview to try a style, or drag it to resize the sample. The choice applies to supported windows, including Bags, Chat, Character, Adventure Planner and the Damage Meter. **Automatic** keeps each window's usual grip.
+
+### Action Bars and tooltips
+
+- Spellbook tooltips recognize spells on enabled Suite bars, including direct spell assignments on Bar 10. Fixed the oversized native pulse when hovering a spellbook entry.
+- Item comparisons follow moved tooltips more reliably, including cursor-anchored tooltips and unprotected loot tooltips in combat.
+
+### Presets and translations
+
+- The Retail and Forever **Pre-Midnight** presets place Clock, FPS and Latency on an aligned row above the bottom edge of the minimap.
+- Updated all ten translation packs for the Nameplates editor, resize grip styles and update notice.
+
 ## 0.61 Alpha - 2026-11-29
 
 Changes since 0.6 Alpha. Requires Midnight Simple Unit Frames. Features that integrate with MSUF unit frames or Edit Mode can require a current MSUF 7.0 build. Supports WoW Retail 12.1.5 and 12.1.7 and WoW Forever 1.60.1.
