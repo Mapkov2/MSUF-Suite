@@ -191,10 +191,26 @@ for _, locale in ipairs(LOCALES) do
         Run(locale, { LOCALE = locale, L = plain })
         Check(#keys == 0 or rawget(plain, keys[1]) ~= nil, locale .. ": the pack ignored MSUF.L without RegisterLocale")
 
+        -- Search reads these unspaced language dictionaries with rawget. Each feature
+        -- has semicolon-separated concept groups, with localized alternatives in each.
+        local dictionaries = {}
+        if locale == "koKR" or locale == "zhCN" or locale == "zhTW" then
+            for _, feature in ipairs({ "particles", "groupDeathAlert", "actionTracker", "battleRes", "groupBloodlust", "cursorEffects" }) do
+                local key = "msufsuite.search." .. feature
+                dictionaries[key] = true
+                local value = rawget(entries, key)
+                local scripts = Scripts(value or "")
+                Check(type(value) == "string" and (locale == "koKR" and scripts.hangul or locale ~= "koKR" and scripts.han),
+                    locale .. ": missing localized search terms for " .. feature)
+                if feature ~= "particles" then
+                    Check(type(value) == "string" and value:find(";", 1, true), locale .. ": missing concept groups for " .. feature)
+                end
+            end
+        end
         for _, english in ipairs(keys) do
             if strings[english] then
                 CheckEntry(locale, english, rawget(entries, english))
-            else
+            elseif not dictionaries[english] then
                 Check(false, locale .. ": " .. string.format("%q", english):sub(1, 70)
                     .. " is no current Suite string (removed or renamed? run tools/suite_locale_tool.py verify)")
             end

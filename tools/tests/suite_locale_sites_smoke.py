@@ -92,7 +92,7 @@ for path in sorted((root / "MSUF_Suite_Options").glob("**/*.lua")):
 METADATA = re.compile(r"RegisterControlMetadata\(")
 METADATA_COMPOSED = {
     ("MSUF_Suite_Options/Pages/DataTexts/DataTextsPreview.lua", 'Tr("Choose data for place %d"):format(slot)'),
-    ("MSUF_Suite_Options/Pages/Minimap/Minimap.lua", 'Tr("%s minimap style"):format(Tr(spec[2]))'),
+    ("MSUF_Suite_Options/Pages/Minimap/MinimapEditors.lua", 'Tr("%s minimap style"):format(Tr(spec[2]))'),
     ("MSUF_Suite_Options/Pages/Minimap/MinimapPreview.lua", 'Tr("%s preview layer"):format(Tr(entry[2]))'),
     ("MSUF_Suite_Options/Pages/Navigation/Navigation.lua", 'Tr("%s Colors"):format(Tr(group.title))'),
     ("MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLife.lua", 'Tr("%s Colors"):format(Tr(group.title))'),

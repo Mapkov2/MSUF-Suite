@@ -408,6 +408,124 @@ RenderChild(written.items)
     for value in ("Private enum payload", "Private setting key", "Internal identity argument", "Internal multi-return argument"):
         check(value not in extractor.found, "an unrelated global field tainted " + value)
 
+# Sinks that feed each other wrap one more level per pass: a recursive walk
+# hands an element of its parameter back to itself, and same-named fields pass
+# a value around (selected -> region -> view -> selected). Both never reached
+# a fixed point; the scan must finish and keep the captions they show.
+with tempfile.TemporaryDirectory() as directory:
+    tree = Path(directory)
+    walker = tree / "MSUF_Suite/Core/Walker.lua"
+    walker.parent.mkdir(parents=True)
+    walker.write_text('''local _, NS = ...
+local function Walk(node)
+    NS.Text(node[1])
+    for _, child in ipairs(node) do Walk(child) end
+end
+Walk({ "Visible walked caption" })
+''', encoding="utf-8")
+    page = tree / "MSUF_Suite_Options/Pages/Selection.lua"
+    page.parent.mkdir(parents=True)
+    page.write_text('''local _, P = ...
+local state = P.state
+P.Tr(state.selected)
+state.selected = state.region
+state.region = state.view[1]
+state.view = state.selected
+P.state = { selected = "Visible selected caption", view = { "Visible view caption" } }
+''', encoding="utf-8")
+    try:
+        extractor = tool.Extractor(tree).run()
+    except ValueError as exc:
+        check(False, "sinks that feed each other did not reach a fixed point: %s" % exc)
+    else:
+        check(set(extractor.found) == {"Visible walked caption", "Visible selected caption", "Visible view caption"},
+              "a growth cycle lost or invented captions: %s" % sorted(extractor.found))
+        check(extractor.cycles >= 2 and len(extractor.seen) < 30, "growth cycles expanded translation shapes without a bound")
+
+# A recursive return flow wraps one more level per pass: the shell's Presence
+# returns keys[1] of mod.rows.Presence(), a bound row whose last name also
+# names model.Presence, which returns Presence() again (keys[1][1]...). The
+# shape-keyed memo never repeats, so the scan recursed without a bound; each
+# result must follow such a flow once and keep the reason it shows.
+with tempfile.TemporaryDirectory() as directory:
+    tree = Path(directory)
+    menu = tree / "MSUF_Suite_Options/Menu"
+    menu.mkdir(parents=True)
+    (menu / "Registry.lua").write_text('''local _, P = ...
+local Registry = {}
+function Registry.Bind(impl, mod)
+    local obj = {}
+    for name, value in pairs(impl) do
+        obj[name] = function(...) return value(mod, ...) end
+    end
+    return obj
+end
+P.Registry = Registry
+''', encoding="utf-8")
+    (menu / "Rows.lua").write_text('''local _, P = ...
+local Impl = {}
+function Impl.Presence(mod, part)
+    return { "Visible presence reason" }, part.on
+end
+function P.AttachRows(mod) mod.rows = P.Registry.Bind(Impl, mod) end
+''', encoding="utf-8")
+    (menu / "Shell.lua").write_text('''local _, P = ...
+local function Presence(mod, def)
+    local keys, on = mod.rows.Presence(def.part)
+    local key = keys[1]
+    if not key then return nil end
+    return key, on == true
+end
+function P.Model(mod)
+    local model = {}
+    function model.Presence(_, def) return Presence(mod, def) end
+    function model.On(_, def)
+        local key, on = Presence(mod, def)
+        if key and not on then return false, key end
+        return true
+    end
+    return model
+end
+''', encoding="utf-8")
+    try:
+        extractor = tool.Extractor(tree).run()
+    except (RecursionError, ValueError) as exc:
+        check(False, "a recursive return flow did not finish: %s" % type(exc).__name__)
+    else:
+        check(set(extractor.found) == {"Visible presence reason"},
+              "a recursive return flow lost or invented text: %s" % sorted(extractor.found))
+        check(extractor.cycles >= 1 and not any(extractor.returning.values()),
+              "a recursive return flow was not refused once or stayed in progress")
+
+# A local that reads itself one level deeper (value = value[part], a path
+# walk) feeds its own binding a list-wrapped shape on every pass, so the
+# shape-keyed memo never repeats and the scan recursed without a bound; the
+# binding must follow such a flow once and keep the text its value shows.
+with tempfile.TemporaryDirectory() as directory:
+    tree = Path(directory)
+    page = tree / "MSUF_Suite_Options/Pages/Walk.lua"
+    page.parent.mkdir(parents=True)
+    page.write_text('''local _, P = ...
+local function Default(id, defaults)
+    local value = defaults
+    for part in id:gmatch("[^.]+") do
+        if type(value) ~= "table" then return "Visible missing default" end
+        value = value[part]
+    end
+    return value
+end
+P.Tr(Default("a.b", P.defaults))
+''', encoding="utf-8")
+    try:
+        extractor = tool.Extractor(tree).run()
+    except (RecursionError, ValueError) as exc:
+        check(False, "a self-indexing local did not finish: %s" % type(exc).__name__)
+    else:
+        check(set(extractor.found) == {"Visible missing default"},
+              "a self-indexing local lost or invented text: %s" % sorted(extractor.found))
+        check(extractor.cycles >= 1 and not any(extractor.resolving.values()),
+              "a self-indexing local was not refused once or stayed in progress")
+
 # File-level checks run against a temporary locale folder.
 with tempfile.TemporaryDirectory() as folder:
     saved = tool.LOCALE_DIR, tool.LOCALES
@@ -447,6 +565,32 @@ records, _ = tool.extract(ROOT)
 extracted = {record.english for record in records}
 for english in ("Reload the UI to restore Blizzard's action bars", "Reload the UI to restore Blizzard's minimap layout"):
     check(english in extracted, "the module status %r is not extracted for translation" % english)
+
+for english in ("MYTHIC+ OVER TIME", "At full health the bar is hidden and takes no clicks.",
+                "Turning it on starts from a copy of the shared style.", "Show result rows", "No matching loot"):
+    check(english in extracted, "displayed editor text missing from locale extraction: " + english)
+for token in ("\\x1fglobal", "\\x1fnone", "/msufraid", "GameFontNormalSmall", "BackgroundPaddingX", "[%H:%M]"):
+    check(token not in extracted, "runtime identifier or timestamp example included in locale packs: " + token)
+
+# The editor pages' data tables reach the translation sinks with their keys too:
+# keys, key paths, hint ids, search words and preview-tool notes are no text,
+# while words through a translator and preview labels are.
+META = "MSUF_Suite_Options/Pages/HUD/HUDPreviewMeta.lua"
+for text, sink, rel in (("skin:color.accent", "field:SkinningRegistryData", "x.lua"), ("*Alpha", "field:presence", "x.lua"),
+                        ("point:*CountPoint [BOTTOMRIGHT]", "field:handles", "x.lua"), ("bar1", "Family#0", "x.lua"),
+                        ("alchemy", "Bool#0", "x.lua"), ("actionBar look", "field:look", "x.lua"),
+                        ("WINDOW", "field:hint", "x.lua"), ("BOTTOMLEFT", "Text#4", "x.lua"),
+                        ("only while surgeAutoSize is off", "field:note", META)):
+    check(tool.not_text(text, sink, rel), "%r (%s) is extracted as text" % (text, sink))
+for text, sink, rel in (("above", "S.Text#0", "x.lua"), ("off", "Tr#0", "x.lua"), ("Hover a bar", "field:label", META),
+                        ("Hide in combat", "field:label", "x.lua"), ("Not loaded", "field:reason", "x.lua")):
+    check(not tool.not_text(text, sink, rel), "%r (%s) is no longer extracted" % (text, sink))
+# Registry part labels the data flow cannot follow (HUD tabs) and tooltip content groups.
+for english in ("Whole tracker", "Second Wind", "Aura countdown", "Guild details"):
+    check(english in extracted, "the part label %r is not extracted for translation" % english)
+for english in ("skin:color.accent", "WINDOW", "alchemy", "BugSack"):
+    check(english not in extracted, "the key %r is extracted for translation" % english)
+check(tool.proper_noun_like("Questie") and tool.proper_noun_like("Pre-Midnight"), "addon or profile names count as prose")
 
 # A squircle is a rounded square; prior packs called it a squirrel or a circle.
 shape_labels = {"deDE": "Abgerundetes Quadrat", "esES": "Cuadrado redondeado",

@@ -55,11 +55,11 @@ SINKS = [
     ("Installation failed", CORE + "Installer.lua"),
     ("not loaded", CORE + "Menu.lua"),
     ("not installed", CORE + "Suite.lua"),
-    ("%d FPS", OPTIONS + "MinimapPreviewPaint.lua"),
-    ("%d ms", OPTIONS + "MinimapPreviewPaint.lua"),
-    # Menu2's M.BindDropdownAt translates its label (through W.Dropdown).
-    ("Selected data", OPTIONS + "DataTextsEditor.lua"),
-    ("MSUF style", OPTIONS + "DataTextsPresets.lua"),
+    ("%d FPS", OPTIONS + "Minimap/MinimapPreviewPaint.lua"),
+    ("%d ms", OPTIONS + "Minimap/MinimapPreviewPaint.lua"),
+    # The source picker uses the editor button's label before showing the selected source.
+    ("Change data", OPTIONS + "DataTexts/DataTextsShellEditors.lua"),
+    ("MSUF style", OPTIONS + "DataTexts/DataTextsPresets.lua"),
     ("Set a hostile focus", "MSUF_Suite_Nameplates/ExtensionEffects.lua"),
     ("Interrupted by %s", "MSUF_Suite_Nameplates/ExtensionEffects.lua"),
 ]
@@ -78,7 +78,7 @@ helper = platform[platform.find("function Suite.Client.LoadReasonText("):]
 check(re.search(r'type\(reason\) == "string" and _G\["ADDON_" \.\. reason\]', helper[:400]) is not None,
       "Suite.Client.LoadReasonText no longer reads Blizzard's ADDON_<reason> text")
 for rel, statement in ((CORE + "Menu.lua", "Menu.error ="), (CORE + "Suite.lua", "local reason ="),
-                       (OPTIONS + "CooldownManagerData.lua", "Page.loadFailed =")):
+                       (OPTIONS + "CooldownManager/CooldownManagerData.lua", "Page.loadFailed =")):
     source = (ROOT / rel).read_text(encoding="utf-8")
     at = source.find(statement)
     check(at >= 0 and re.match(r"\s*\w+\.Client\.LoadReasonText\(", source[at + len(statement):]) is not None,
@@ -133,16 +133,14 @@ for path in sorted((ROOT / "MSUF_Suite_Options").glob("**/*.lua")):
 
 # ------------------------------------------------------------ whole format strings
 FORMATS = [
-    ("|cff9fc3e7[Guild]|r %s: Welcome to MSUF.", OPTIONS + "ChatPreviewPaint.lua"),
-    ("|cffc9d4dd[Party]|r Chat links and channels stay native.", OPTIONS + "ChatPreviewPaint.lua"),
-    ("|cffc9d4dd[Raid]|r %s: Pull when %s is ready.", OPTIONS + "ChatPreviewPaint.lua"),
-    ("%s (off)", OPTIONS + "CooldownManager.lua"),
-    ("Sound kit %s", OPTIONS + "CooldownManagerData.lua"),
-    ("Sound file %s", OPTIONS + "CooldownManagerData.lua"),
-    ("Trinket slot %d: %s", OPTIONS + "CooldownManagerPicker.lua"),
-    ("Click a spell for its settings · drag to reorder or onto a bar above · middle-click removes"
-     " · + adds", OPTIONS + "CooldownManagerPreview.lua"),
-    ("Click: settings · Drag: reorder · Middle-click: remove", OPTIONS + "CooldownManagerPreview.lua"),
+    ("%s has come online.", OPTIONS + "Chat/ChatPreviewText.lua"),
+    ("Guide is up at %s, bring %s.", OPTIONS + "Chat/ChatPreviewText.lua"),
+    ("Ready when you are, %s.", OPTIONS + "Chat/ChatPreviewText.lua"),
+    ("%s (off)", OPTIONS + "CooldownManager/CooldownManager.lua"),
+    ("Sound kit %s", OPTIONS + "CooldownManager/CooldownManagerData.lua"),
+    ("Sound file %s", OPTIONS + "CooldownManager/CooldownManagerData.lua"),
+    ("Trinket slot %d: %s", OPTIONS + "CooldownManager/CooldownManagerPicker.lua"),
+    ("Click: settings · Drag: reorder · Middle-click: remove", OPTIONS + "CooldownManager/CooldownManagerPreview.lua"),
 ]
 packs = {locale: tool.read_locale(locale) for locale in tool.LOCALES}
 for english, rel in FORMATS:

@@ -51,8 +51,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Field and parameter inference can keep generating new projections for a cycle.
-# Bound retained states and fail before any command can emit a partial result.
+# Field and parameter inference can keep generating new projections for a cycle;
+# Extractor.admits stops such growth cycles. Bound retained states anyway and
+# fail before any command can emit a partial result.
 MAX_PROJECTIONS = 750_000
 MAX_PROJECTION_ROUNDS = 41
 
@@ -716,6 +717,26 @@ def RET(n, shape):
 LIT = ("t",)
 
 
+def levels(shape):
+    """A shape's levels, outermost first (("l",), ("f", name), ...), and its base."""
+    out = []
+    while len(shape) > 1:
+        out.append(shape[:-1])
+        shape = shape[-1]
+    return out, shape
+
+
+def grows(shape, held):
+    """True when `shape` keeps every level of `held` in order and adds more
+    (held I:3/s, shape L/I:2/L/I:3/s): a pass wrapped or inserted levels."""
+    outer, base = levels(shape)
+    inner, held_base = levels(held)
+    if base != held_base or len(inner) >= len(outer):
+        return False
+    rest = iter(outer)
+    return all(level in rest for level in inner)
+
+
 # Translation sinks outside the Suite's own helpers: (resolved callee
 # pattern, translated argument indexes). Menu2 widgets translate the labels
 # they are given (MSUF's Menu2: T.Font's SetText, W.Dropdown, the accordion
@@ -753,6 +774,43 @@ BASE_SINKS = [
 # These declarations carry an identifier beside the corresponding visible label.
 # A fuzzy method/field match must not reinterpret their saved setting or section keys.
 IDENTIFIER_PARAMETERS = {
+    ("MSUF_Suite_Options/Menu/Bridge.lua", "P.Meta"): {"sectionId"},
+    ("MSUF_Suite_Options/Menu/Controls.lua", "P.RuleRow"): {"sectionId"},
+    ("MSUF_Suite_Options/Menu/AnchorGrid.lua", "P.RuleRow"): {"sectionId"},
+    ("MSUF_Suite_Options/Pages/Appearance/TooltipsAdapter.lua", "P.RuleRow"): {"sectionId"},
+    ("MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua", "LayoutButtons"): {"sectionId"},
+    ("MSUF_Suite_Options/Menu/Colors.lua", "P.EditorColorsNote"): {"sectionId"},
+    ("MSUF_Suite_Options/Menu/Controls.lua", "P.RuleSection"): {"sectionId"},
+    ("MSUF_Suite_Options/Menu/Controls.lua", "ModuleSwitch"): {"sectionId"},
+    ("MSUF_Suite_Options/Menu/Controls.lua", "P.RuleRows"): {"sectionId"},
+    ("MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua", "RuleGrid"): {"sectionId"},
+    ("MSUF_Suite_Options/Menu/Controls.lua", "P.LazySection"): {"sectionId"},
+    ("MSUF_Suite_Options/Menu/EditorNav.lua", "SwitchKind"): {"kind"},
+    ("MSUF_Suite_Options/Menu/SearchActions.lua", "Add"): {"sectionId"},
+    ("MSUF_Suite_Options/Menu/ToolRouting.lua", "RememberLegacyAction"): {"section"},
+    ("MSUF_Suite_Options/Menu/ToolRouting.lua", "RelocatedTarget"): {"section"},
+    ("MSUF_Suite_Options/Menu/Controls.lua", "P.SkinSearchRow"): {"section"},
+    ("MSUF_Suite_Options/Pages/ToolIntegration.lua", "P.Suite.Menu.FocusSection"): {"section"},
+    ("MSUF_Suite_Options/Pages/ActionBars/ActionBarsAdapter.lua", "TriggerPageData"): {"section"},
+    ("MSUF_Suite_Options/Pages/Appearance/AppearanceTooltipPositions.lua", "NewDetailHandle"): {"name"},
+    ("MSUF_Suite_Options/Pages/Appearance/TooltipsRegistryData.lua", "Line"): {"key"},
+    ("MSUF_Suite_Options/Pages/DataTexts/DataTextsShellChips.lua", "Action"): {"meta"},
+    ("MSUF_Suite_Options/Pages/DataTexts/DataTextsShellEditors.lua", "PositionData"): {"sectionId"},
+    ("MSUF_Suite_Options/Pages/DataTexts/DataTextsShellEditors.lua", "Editors.OwnStyleRow"): {"sectionId"},
+    ("MSUF_Suite_Options/Pages/DataTexts/DataTextsWorkspace.lua", "OpenMenuTarget"): {"section"},
+    ("MSUF_Suite_Options/Pages/Minimap/MinimapPreview.lua", "Target"): {"key"},
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesElements.lua", "Stored"): {"name"},
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesElements.lua", "Bool"): {"key"},
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesEditor.lua", "Editor:Bind"): {"id", "section"},
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesSectionsLayout.lua", "Layout.TextShortcuts"): {"sectionId"},
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesSectionsLayout.lua", "Tab"): {"keys"},
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesSectionsLayout.lua", "TextTab"): {"appearance", "position"},
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesSectionsLayout.lua", "CastCard"): {"colors"},
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesSize.lua", "Stored"): {"name"},
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesSize.lua", "FontKey"): {"name", "enableName"},
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesSize.lua", "SizeField"): {"key"},
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesStatus.lua", "Own"): {"name"},
+    ("MSUF_Suite_Tooltips/ItemTooltipCard.lua", "AddView"): {"titleName"},
     ("MSUF_Suite/Core/SuiteCatalog.lua", "Build.Add"): {"section"},
     ("MSUF_Suite/Core/SuiteCatalog.lua", "Build.Section"): {"section"},
     ("MSUF_Suite/Core/SuiteCatalog.lua", "Build.TextStyle"): {"section"},
@@ -826,7 +884,9 @@ def is_translatable(text):
     specifiers are removed; paths, media files and separators are not."""
     if "\\" in text or re.search(r"\.(?:tga|blp|ttf|otf|png|ogg|mp3)$", text, re.I):
         return False
-    stripped = re.sub(r"\|c[0-9a-fA-F]{0,8}|\|r|%[-+ #0]*\d*(?:\.\d+)?[sdifgxXcq%]", "", text)
+    # An inline native icon and a substituted currency name contain no authored words.
+    plain = re.sub(r"\|T[^|]*\|t|\|A[^|]*\|a", "", text)
+    stripped = re.sub(r"\|c[0-9a-fA-F]{0,8}|\|r|%[-+ #0]*\d*(?:\.\d+)?[sdifgxXcq%]", "", plain)
     return sum(1 for ch in stripped if ch.isalpha()) >= 2
 
 
@@ -837,6 +897,122 @@ def identifier_like(text):
         return bool(re.match(r"^\[", text))
     return bool(re.fullmatch(r"[a-z]+[A-Z]\w*|\w*_\w*|[A-Z][a-z]+(?:[A-Z][a-z0-9]+)+|[a-z0-9]+(?:-[a-z0-9]+)*"
                              r"|[0-9a-fA-F]{6}", text))
+
+
+# The editor pages' data tables (registry rows, preview metadata, legacy
+# section maps, search words) share field names with displayed text, and a
+# registry key falls back to a label, so the data flow reaches their keys too.
+# not_text() names what never reads as prose:
+# - a wildcard key (*Alpha, point:*CountPoint) or a key path without spaces
+#   (skin:color.accent, nameplates.fontKey, slots[#].label, mode=2, bar1);
+# - WoW's anchor points and class file tokens;
+# - a lowercase word handed straight to a Suite helper (Bool("alchemy", ...),
+#   Tab("clicks")): the helper's key; words reach a translator or Menu2 widget;
+# - lowercase text in a data field: legacy section maps ("actionBar look"),
+#   English search words (QoL aliases, Elements.WORDS), key lists;
+# - an ALL-CAPS hint id or profile prefix (hint = "WINDOW", "MSUFM1:");
+# - preview metadata (Pages/*/<Page>PreviewMeta.lua) apart from its labels:
+#   maintainer notes for the preview tools;
+# - NOT_TEXT: frame, atlas, saved-variable and part names, search-only keywords.
+WILDCARD_KEY = re.compile(r"\*[A-Za-z]")
+KEY_PATH = re.compile(r"[A-Za-z_\]][.:=\[][A-Za-z0-9_*#<%]|^[a-z]+\d\w*$")
+NATIVE_TOKENS = {"TOP", "BOTTOM", "LEFT", "RIGHT", "CENTER", "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT",
+                 "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "DEATHKNIGHT", "SHAMAN", "MAGE", "WARLOCK",
+                 "MONK", "DRUID", "DEMONHUNTER", "EVOKER"}
+NOT_TEXT = {"<custom tab id>", "<secret>", "BuffFrameTooltipTextLeft1", "GameTooltipTextLeft1", "CastShield",
+            "LFDMicroButton", "LeftEndcap", "RightEndcap", "MapkoSkinDB", "Power PowerText", "RAIDsettingsEnabled",
+            "RXPV2GuideWindow", "GarrLanding-MinimapIcon-Alliance-Up", "UI-HUD-Minimap-CraftingOrder-Up", "SCT"}
+PREVIEW_META_TEXT = {"field:label", "field:title", "field:text"}
+
+
+def not_text(text, sink, rel):
+    if text.startswith("\x1f") or re.fullmatch(r"/[a-z][a-z0-9]*", text) or re.fullmatch(r"GameFont[A-Za-z]+", text):
+        return True
+    if rel.endswith(("/ChangelogData.lua", "/ChangelogArchive.lua")) and re.fullmatch(r"\d+(?:\.\d+)* (?:Alpha|Beta)(?: \d+)?", text):
+        return True  # The host uses the literal release version as its selection and search identity.
+    if sink == "field:placeholder" and not re.search(r"[A-Za-z]", re.sub(r"%[A-Za-z]", "", text)):
+        return True
+    if sink == "field:shared" and rel.endswith("/NameplatesRegistryData2.lua"):
+        return True  # Space-separated part keys that share this control.
+    if sink == "SlotText#4" and rel.endswith("/BagsPreviewMeta.lua"):
+        return True  # Source location for the drag contract, never displayed.
+    if sink == "Sort#0" and rel.endswith("/CooldownManagerPopoverFields.lua") and all(
+        re.fullmatch(r"[a-z][A-Za-z0-9]*", key) for key in text.split()
+    ):
+        return True  # Sort receives section records. Their keys list uses catalog identifiers.
+    if sink == "field:fontKey" and rel.endswith("/NameplateProfiles.lua"):
+        return True
+    if sink == "field:tooltipLayout" and text in {"HORIZONTAL", "VERTICAL"}:
+        return True
+    if sink == "field:QualityOfLifeSearchFeatures" and text == "FCT":
+        return True
+    if sink == "field:text" and rel.endswith("/ActionBars.lua") and re.fullmatch(r"(?:Keybind|Macro|Count|Cooldown)[XY]", text):
+        return True  # COPY_GROUPS.text lists saved coordinate suffixes. Its caption belongs to COPY_CATEGORIES.
+    if sink == "field:background" and rel.endswith("/ActionBars.lua") and (identifier_like(text) or re.fullmatch(r"Background(?:Padding)?[XY]", text)):
+        return True
+    if WILDCARD_KEY.search(text) or text in NATIVE_TOKENS or text in NOT_TEXT:
+        return True
+    plain = re.sub(r"%[-+ #0]*\d*(?:\.\d+)?[a-zA-Z%]", "", text)
+    if not re.search(r"\s", text) and KEY_PATH.search(plain):
+        return True
+    if re.fullmatch(r"[a-z]+", text) and not translator_sink(sink):
+        return True
+    field = sink.startswith("field:")
+    if field and (re.match(r"[a-z]", text) or rel.endswith("PreviewMeta.lua") and sink not in PREVIEW_META_TEXT):
+        return True
+    return sink in ("field:hint", "field:prefix") and bool(re.fullmatch(r"[A-Z][A-Z0-9]+:?", text))
+
+
+# The options index also reads structured editor metadata. It carries storage keys and
+# geometry in the same nested arrays as labels. Only the identifier-shaped entries in
+# these specific producers are non-text; a human caption in any of them still counts.
+SCHEMA_DYNAMIC_FIELDS = {
+    "Core/Catalog/Tooltips.lua": {"mode", "direction", "side"},
+    "Core/Macros/Native.lua": {"button"},
+    "Core/NameplateAuraDisplay.lua": {"prefix", "all", "anyFilter", "filter"},
+    "Menu/EditorOverlay.lua": {"current"},
+    "Menu/EditorRegistry.lua": {"page", "plan"},
+    "Menu/EditorSettingRows.lua": {"plan"},
+    "Menu/GraphicsPerformance.lua": {"plan"},
+    "Appearance/SkinningRegistryData.lua": {"presence"},
+    "Appearance/TooltipsRegistryData.lua": {"TooltipsRegistryData", "presence"},
+    "Appearance/AppearanceTooltipRows.lua": {"basicsSection"},
+    "CharacterPanel/CharacterPanelRegistryData.lua": {"characterPanel"},
+    "Chat/ChatPreviewPositions.lua": {"control", "prefix"},
+    "Chat/ChatPreviewExtras.lua": {"control"},
+    "Chat/ChatRegistryData.lua": {"ChatRegistryData"},
+    "DataTexts/DataTextsRegistry.lua": {"scopes"},
+    "DataTexts/DataTextsShell.lua": {"scope"},
+    "Nameplates/Nameplates.lua": {"tabs", "colors"},
+    "Nameplates/NameplatesElements.lua": {"textHandle"},
+    "Nameplates/NameplatesInspector.lua": {"layer"},
+    "Nameplates/NameplatesPreview.lua": {"size", "x", "y"},
+    "Nameplates/NameplatesSectionsLayout.lua": {"tabs"},
+    "Nameplates/NameplatesStatus.lua": {"mode"},
+    "QualityOfLife/QualityOfLifeOwners.lua": {"prepareValue"},
+}
+
+
+def schema_identifier(f, sink, literals):
+    if not literals or any(not re.fullmatch(r"[a-zA-Z0-9_.*:|]+", value) for value in literals):
+        return False
+    if sink.startswith("field:"):
+        field = sink[6:]
+        if field == "sectionId" or f.rel.endswith("PreviewMeta.lua") and sink not in PREVIEW_META_TEXT:
+            return True
+        return any(f.rel.endswith("/" + suffix) and field in fields for suffix, fields in SCHEMA_DYNAMIC_FIELDS.items())
+    # These functions return or register editor lookup identities. Some return false
+    # and a key, which a source-only scan otherwise interprets as a refusal message.
+    if sink == "reason":
+        return f.rel.endswith(("/NameplateKinds.lua", "/ActionBarsAdapter.lua", "/CharacterPanelEditors.lua", "/MinimapPreviewLayers.lua"))
+    return False
+
+
+def translator_sink(sink):
+    """A sink that translates its argument itself (Tr, Suite.Text, a Menu2
+    widget), not the parameter of a Suite helper."""
+    callee = sink.rsplit("#", 1)[0]
+    return any(pattern.search(callee) for _, pattern, _ in BASE_SINKS)
 
 
 class Extractor:
@@ -875,6 +1051,18 @@ class Extractor:
         self.seen = set()
         self.active_call_projections = set()
         self.current = None
+        # Growth cycles (admits): the sink shape run() projects now and its
+        # resolved sink, which sinks each sink's projections reached, and the
+        # groups of sinks that feed each other.
+        self.projecting = None
+        self.projecting_sink = None
+        self.sink_edges = {}
+        self.sink_group = {}
+        self.cycles = 0
+        # Return flows in progress: (definition, result index, id(call)) -> shapes.
+        self.returning = {}
+        # Local reads in progress: (file, scope owner, name, token) -> shapes.
+        self.resolving = {}
 
     # registration
     @staticmethod
@@ -886,7 +1074,7 @@ class Extractor:
             return
         shape = PARAMETER_PROJECTIONS.get((d.file.rel, d.name, d.params[index]), shape)
         slot = self.param_sinks.setdefault(d, {}).setdefault(index, set())
-        if shape not in slot:
+        if self.admits(("param", d, index), shape, slot):
             slot.add(shape)
             self.changed = True
             self.why.setdefault(("param", d.name, index, shape), self.current)
@@ -899,10 +1087,100 @@ class Extractor:
         # the core too; a module addon's fields stay in that addon.
         for scope in {addon, CORE} if addon == OPTIONS else {addon}:
             slot = self.field_sinks.setdefault(scope, {}).setdefault(field, set())
-            if shape not in slot:
+            if self.admits(("field", scope, field), shape, slot):
                 slot.add(shape)
                 self.changed = True
                 self.why.setdefault(("field", scope, field, shape), self.current)
+
+    def admits(self, sink, shape, slot):
+        """True when `shape` is new to the sink's slot and no growth cycle.
+        Sinks feed each other: a recursive walk passes an element of its
+        parameter back to itself (Copy(item) in a pairs loop over value), and
+        same-named fields pass a value around (selected -> region -> view ->
+        selected). Each pass wraps or inserts a list, index or field level, so
+        such a group of sinks never reaches a fixed point. Inside a group, a
+        sink takes no shape that holds one of its shapes plus more levels; its
+        shapes then never contain each other, which bounds them (Higman's
+        lemma) and lets the scan finish."""
+        source = self.source_sink()
+        if source is not None:
+            self.sink_edges.setdefault(source, set()).add(sink)
+        if shape in slot:
+            return False
+        group = self.sink_group.get(sink)
+        if source is not None and (source == sink or group is not None and group == self.sink_group.get(source)):
+            if any(grows(shape, held) for held in slot):
+                self.cycles += 1
+                return False
+        return True
+
+    def source_sink(self):
+        """The parameter or field whose shape run() projects now; None for a
+        fixed sink (a translator, Menu2 widget or refusal reason)."""
+        if self.projecting_sink is None:
+            self.projecting_sink = self.resolve_source() or ()
+        return self.projecting_sink or None
+
+    def resolve_source(self):
+        source = self.projecting
+        if source is None:
+            return None
+        if source[0] == "field":
+            _, addon, field, shape = source
+            # The addon's own field, the shared module runtime's, then the core's.
+            for scope in (addon, RUNTIME, CORE):
+                if shape in self.field_sinks.get(scope, {}).get(field, ()):
+                    return "field", scope, field
+            return None
+        _, f, call, index, shape = source
+        if shape in self.base_call_sinks(f, call).get(index, ()):
+            return None
+        shift = 1 if call.method else 0
+        for d in self.call_targets_of(f, call):
+            if shape in self.param_sinks.get(d, {}).get(index + shift, ()):
+                return "param", d, index + shift
+        return None
+
+    def group_sinks(self):
+        """Groups of sinks that reach each other through sink_edges: the
+        strongly connected components (Tarjan, iterative). A sink outside
+        every loop gets no group."""
+        order, low, stack, on_stack, group = {}, {}, [], set(), {}
+        for start in list(self.sink_edges):
+            if start in order:
+                continue
+            order[start] = low[start] = len(order)
+            stack.append(start)
+            on_stack.add(start)
+            work = [(start, iter(self.sink_edges.get(start, ())))]
+            while work:
+                node, targets = work[-1]
+                for target in targets:
+                    if target not in order:
+                        order[target] = low[target] = len(order)
+                        stack.append(target)
+                        on_stack.add(target)
+                        work.append((target, iter(self.sink_edges.get(target, ()))))
+                        break
+                    if target in on_stack:
+                        low[node] = min(low[node], order[target])
+                else:
+                    work.pop()
+                    if work:
+                        parent = work[-1][0]
+                        low[parent] = min(low[parent], low[node])
+                    if low[node] == order[node]:
+                        members = []
+                        while True:
+                            member = stack.pop()
+                            on_stack.discard(member)
+                            members.append(member)
+                            if member == node:
+                                break
+                        if len(members) > 1:
+                            for member in members:
+                                group[member] = node
+        self.sink_group = group
 
     def collect(self, f, k, sink, direct, text=None):
         if text is None:
@@ -916,7 +1194,7 @@ class Extractor:
         if not direct and identifier_like(text) and not wording:
             return
         # Keys never read as prose, even when passed straight to a sink.
-        if re.fullmatch(r"[a-z]+[A-Z]\w*|\w*_\w*|[a-z0-9]+(?:-[a-z0-9]+)+", text):
+        if re.fullmatch(r"[a-z]+[A-Z]\w*|\w*_\w*|[a-z0-9]+(?:-[a-z0-9]+)+", text) or not_text(text, sink, f.rel):
             return
         entry = (f.rel, f.tokens[k].line, sink)
         uses = self.found.setdefault(text, [])
@@ -925,6 +1203,40 @@ class Extractor:
 
     # call targets
     def call_sinks(self, f, call):
+        sinks = self.base_call_sinks(f, call)
+        # Parameter p of a definition is argument p of a `.` call and
+        # argument p - 1 of a `:` call (self comes first).
+        shift = 1 if call.method else 0
+        for d in self.call_targets_of(f, call):
+            for index, shapes in self.param_sinks.get(d, {}).items():
+                sinks.setdefault(index - shift, set()).update(shapes)
+        if self.catalog_rule(f, call):
+            sinks.pop(0, None)
+        # Editor adapters assign callbacks to fields. Name matching alone also finds
+        # unrelated Register/Add/Bind methods: read the actual interface at these calls.
+        if f.addon == OPTIONS:
+            name = call.callee
+            if name == "panel.model.Register":
+                sinks.pop(1, None)  # widget, control identity, caption
+                sinks[2] = {STR}
+            elif name == "sink:Layer":
+                sinks[0] = {FIELD("label", STR)}  # descriptor.id is its stable route
+            elif name == "mod.overlay.Open":
+                sinks.pop(3, None)  # bound Impl.Open(ui, overlay, part, scope)
+            elif name == "mod.adapter.SetScope":
+                sinks.pop(0, None)  # bar and plate scope identifiers
+            elif name == "ui.handles:Add":
+                sinks.pop(0, None)  # Handles:Add(key, region, read, write, info)
+            elif name == "ui.addHandle" and "/Pages/Chat/" in f.rel:
+                sinks[2] = {FIELD("label", STR)}
+            elif name == "editor:Bind" and "/Pages/Nameplates/" in f.rel:
+                sinks.pop(1, None)  # Editor:Bind(handle, id, label, keyX, keyY, section, opts)
+                sinks.pop(5, None)
+                sinks[2] = {STR}
+        return sinks
+
+    def base_call_sinks(self, f, call):
+        """The fixed sinks of a call: catalog builders, Menu2 and translators."""
         sinks = {}
         resolved = call.resolved
         if f.rel.startswith("MSUF_Suite/Core/Catalog/") and call.callee in ("Color", "Texture"):
@@ -935,22 +1247,19 @@ class Extractor:
             if pattern.search(resolved) or pattern.search(call.callee):
                 for index, shape in indexes.items():
                     sinks.setdefault(index, set()).add(SHAPES.get(shape, shape))
-        # Parameter p of a definition is argument p of a `.` call and
-        # argument p - 1 of a `:` call (self comes first).
-        shift = 1 if call.method else 0
-        targets = self.call_targets.get(id(call))
-        if targets is None:
-            targets = self.call_targets[id(call)] = self.targets(f, call)
-        for d in targets:
-            for index, shapes in self.param_sinks.get(d, {}).items():
-                sinks.setdefault(index - shift, set()).update(shapes)
-        # Catalog Font's first argument is always a saved key, even when a
-        # same-named renderer helper made the fallback resolver mark it as text.
-        if f.rel.startswith("MSUF_Suite/Core/Catalog/") and (resolved in ("B.Font", "Build.Font")
-                or call.callee in ("B.Font", "Build.Font")):
+        if self.catalog_rule(f, call):
             sinks.pop(0, None)
             sinks.setdefault(1, set()).add(STR)
         return sinks
+
+    @staticmethod
+    def catalog_rule(f, call):
+        """Catalog rules take a saved key and then the visible label. An unqualified
+        constructor is an alias of the local catalog builder in these files."""
+        if not f.rel.startswith("MSUF_Suite/Core/Catalog/"):
+            return False
+        return any(re.fullmatch(r"(?:B|Build|NS\.CatalogBuild)\.(?:Bool|Choice|Number|Color|Texture|Font)", name)
+                   for name in (call.resolved, call.callee))
 
     def targets(self, f, call):
         """Suite functions a call may reach."""
@@ -1036,6 +1345,9 @@ class Extractor:
             # A dynamic concatenation cannot translate as a whole; report English
             # literal parts that are left outside a translation.
             if shape in (STR, LIT):
+                literals = [tokens[a].value for a, b in pieces if b - a == 1 and tokens[a].kind == "str"]
+                if schema_identifier(f, sink, literals):
+                    return
                 kind = None
                 for piece in f.split(start, end, ("..",)):
                     first_token = tokens[piece[0]]
@@ -1138,6 +1450,24 @@ class Extractor:
     def apply_returns(self, d, index, shape, sink, caller=None, call=None):
         if (d.file.rel, d.name) in NON_TEXT_RESULTS:
             return
+        # A recursive return flow: a function's result reaches the same call
+        # of that function again, one level deeper each pass (Presence returns
+        # keys[1] of mod.rows.Presence(...), whose last name also names
+        # model.Presence, which returns Presence(...)). The shape-keyed memo
+        # never repeats, so follow such a flow once: refuse a shape that grows
+        # one this result of this call is already following. Other calls of the
+        # function stay open (Field(Field(root, "child"), "label")).
+        active = self.returning.setdefault((d, index, id(call)), [])
+        if any(grows(shape, held) for held in active):
+            self.cycles += 1
+            return
+        active.append(shape)
+        try:
+            self.follow_returns(d, index, shape, sink, caller, call)
+        finally:
+            active.pop()
+
+    def follow_returns(self, d, index, shape, sink, caller, call):
         copy_arg = VALUE_COPY_RESULTS.get((d.file.rel, d.name))
         if index == 0 and copy_arg is not None and call is not None:
             argument = copy_arg - int(call.method)
@@ -1222,18 +1552,22 @@ class Extractor:
             if name in scope.params and scope_owner is not None:
                 self.add_param_sink(scope_owner, scope.params[name], shape)
                 return
-            if name in scope.loops:
-                loops = scope.loops[name]
-                around = [loop for loop in loops if loop[1] <= at <= loop[2]] or loops
-                for expression, _, _ in around:
-                    self.apply(LIST(shape), f, expression, scope_owner, sink, direct=False)
-                return
-            if name in scope.locals or name in scope.elements:
-                for value in scope.locals.get(name, ()):
-                    self.apply(shape, f, value, scope_owner, sink, direct=False)
-                if shape[0] == "l":
-                    for value in scope.elements.get(name, ()):
-                        self.apply(shape[1], f, value, scope_owner, sink, direct=False)
+            if name in scope.loops or name in scope.locals or name in scope.elements:
+                # A local that reads itself one level deeper (value = value[part]
+                # walking a path) feeds its own binding a wrapped shape on every
+                # pass, so the shape-keyed memo never repeats. Follow such a flow
+                # once: refuse a shape that grows one this read of the binding
+                # already follows. Other reads stay open (bar = bar() reaches
+                # bar again at the call; apply_result bounds that one).
+                active = self.resolving.setdefault((f.rel, scope_owner, name, at), [])
+                if any(grows(shape, held) for held in active):
+                    self.cycles += 1
+                    return
+                active.append(shape)
+                try:
+                    self.follow_local(shape, f, name, scope, scope_owner, sink, at)
+                finally:
+                    active.pop()
                 return
             if shape[0] == "r":
                 found = [d for d in f.defs if d.local and d.name == name and d.parent is scope_owner]
@@ -1244,6 +1578,19 @@ class Extractor:
             if name in scope.declared or scope_owner is None:
                 return
             scope_owner = scope_owner.parent
+
+    def follow_local(self, shape, f, name, scope, scope_owner, sink, at):
+        if name in scope.loops:
+            loops = scope.loops[name]
+            around = [loop for loop in loops if loop[1] <= at <= loop[2]] or loops
+            for expression, _, _ in around:
+                self.apply(LIST(shape), f, expression, scope_owner, sink, direct=False)
+            return
+        for value in scope.locals.get(name, ()):
+            self.apply(shape, f, value, scope_owner, sink, direct=False)
+        if shape[0] == "l":
+            for value in scope.elements.get(name, ()):
+                self.apply(shape[1], f, value, scope_owner, sink, direct=False)
 
     def apply_table(self, shape, f, open_, owner, sink):
         if shape == STR:
@@ -1274,9 +1621,14 @@ class Extractor:
                 self.apply(shape[2], f, (start, end), owner, sink, direct=False)
 
     # the fixed point
+    def project(self, source):
+        """Starts a projection of a sink shape: a call argument, a field or a reason."""
+        self.projecting, self.projecting_sink = source, None
+
     def run(self):
         for _ in range(MAX_PROJECTION_ROUNDS):
             self.changed = False
+            self.group_sinks()
             for f in self.files:
                 for call in f.calls:
                     sinks = self.call_sinks(f, call)
@@ -1284,7 +1636,10 @@ class Extractor:
                         if 0 <= index < len(call.args):
                             sink = "%s#%d" % (call.callee, index)
                             self.current = (f.rel, f.tokens[call.open].line, sink)
-                            for shape in list(shapes):
+                            # Sorted: refusing a growth cycle depends on what a
+                            # slot holds, so keep the order free of string hashing.
+                            for shape in sorted(shapes):
+                                self.project(("call", f, call, index, shape))
                                 self.apply(shape, f, call.args[index], call.owner, sink)
                 table = self.field_sinks.get(f.addon, {})
                 if f.addon not in (OPTIONS, CORE, RUNTIME) and RUNTIME in self.field_sinks:
@@ -1306,17 +1661,20 @@ class Extractor:
                     if field == "label" and f.rel == "MSUF_Suite/Core/AddonSkinCatalog.lua":
                         continue  # Addon product names retain their authors' spelling in every locale.
                     self.current = (f.rel, f.tokens[rng[0]].line, "field:" + field)
-                    for shape in list(table.get(field, ())):
+                    for shape in sorted(table.get(field, ())):
+                        self.project(("field", f.addon, field, shape))
                         self.apply(shape, f, rng, owner, "field:" + field, direct=False)
                 for field, rng, owner in f.field_elements:
                     self.current = (f.rel, f.tokens[rng[0]].line, "field:" + field)
-                    for shape in list(table.get(field, ())):
+                    for shape in sorted(table.get(field, ())):
                         if shape[0] == "l":
+                            self.project(("field", f.addon, field, shape))
                             self.apply(shape[1], f, rng, owner, "field:" + field, direct=False)
                 # `return false, reason`: refusal reasons are shown translated
                 # (Suite.StatusText) wherever a caller displays them.
                 for rng, owner in f.reasons:
                     self.current = (f.rel, f.tokens[rng[0]].line, "reason")
+                    self.project(None)
                     self.apply(STR, f, rng, owner, "reason", direct=False)
             if not self.changed:
                 return self
@@ -1350,7 +1708,60 @@ def skin_strings(root):
     return out
 
 
+# Rows whose label the data flow cannot follow (a registry function stored in
+# a per-tab table, a label looked up by key for a Menu2 SetText): (glob, sink,
+# shape). "part": a registry part row { id, "Label", group, scope, ... } (a
+# dropped-setting row has string keys where a part row has its scope);
+# "group": a tooltip content group { id, "Label", { fields } }.
+ROW_LABELS = (
+    ("MSUF_Suite_Options/Pages/*/*RegistryData*.lua", "registry part", "part"),
+    ("MSUF_Suite/Core/TooltipContent.lua", "content group", "group"),
+)
+
+
+def row_labels(root):
+    """(label, rel, line, sink) of the ROW_LABELS rows."""
+    out = []
+    for pattern, sink, shape in ROW_LABELS:
+        for path in sorted(root.glob(pattern)):
+            tokens, rel = lex(read_source(path)), path.relative_to(root).as_posix()
+            for k in range(len(tokens) - 8):
+                a, c1, b, c2, c, c3, d = tokens[k + 1:k + 8]
+                if not (tokens[k].op("{") and a.kind == "str" and c1.op(",") and b.kind == "str" and c2.op(",")):
+                    continue
+                part = shape == "part" and c.kind == "str" and c3.op(",") and d.kind != "str" and not d.op("{")
+                if part or shape == "group" and c.op("{"):
+                    out.append((b.value, rel, b.line, sink))
+    return out
+
+
 # ---------------------------------------------------------------- records
+def editor_text(root):
+    """Recover displayed editor data that flows through registry tables or sample lists."""
+    out = []
+    for path in sorted(root.glob("MSUF_Suite_Options/Pages/**/*Registry*.lua")):
+        rel, tokens = path.relative_to(root).as_posix(), lex(read_source(path))
+        for i in range(len(tokens) - 8):
+            row = tokens[i:i + 8]
+            if (row[0].op("{") and row[1].kind == "str" and re.fullmatch(r"[A-Z][0-9]+", row[1].value)
+                    and row[2].op(",") and row[3].kind == "str" and " " in row[3].value):
+                text, j = row[3].value, i + 4
+                while j + 1 < len(tokens) and tokens[j].op("..") and tokens[j + 1].kind == "str":
+                    text += tokens[j + 1].value
+                    j += 2
+                out.append((text, rel, row[3].line, "dropped-setting reason"))
+            elif (row[0].value == "kind" and row[1].op("=") and row[2].kind == "str" and row[3].op(",")
+                  and row[4].value == "text" and row[5].op("=") and row[6].kind == "str"):
+                out.append((row[6].value, rel, row[6].line, "registry hint"))
+    rel = "MSUF_Suite_Options/Pages/HUD/HUDPreviewSamples.lua"
+    path = root / rel
+    if path.is_file():
+        for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+            for label in re.findall(r'\{\s*"[a-zA-Z]+"\s*,\s*"([A-Z][A-Z0-9 +\'\-]+)"\s*\}', line):
+                out.append((label, rel, number, "HUD sample"))
+    return out
+
+
 def string_id(english):
     return hashlib.sha1(english.encode("utf-8")).hexdigest()[:10]
 
@@ -1388,6 +1799,12 @@ def extract(root=ROOT):
             uses = ex.found.setdefault(text, [])
             if (SKIN_STRINGS, line, "skin") not in uses:
                 uses.append((SKIN_STRINGS, line, "skin"))
+    for text, rel, line, sink in row_labels(root) + editor_text(root):
+        # Addon names in CamelCase (BugSack, RareScanner) stay as they are.
+        if is_translatable(text) and not identifier_like(text):
+            uses = ex.found.setdefault(text, [])
+            if (rel, line, sink) not in uses:
+                uses.append((rel, line, sink))
     coverage = msuf_coverage()
     records = []
     for english in sorted(ex.found):
@@ -1431,8 +1848,17 @@ def host_pack_source(host, locale):
         return path.read_bytes().decode("latin-1") if path.is_file() else None
     if not (HOST_MAIN / ".git").exists():
         return None
-    run = subprocess.run(["git", "-C", str(HOST_MAIN), "show", "HEAD:" + rel], capture_output=True)
-    return run.stdout.decode("latin-1") if run.returncode == 0 else None
+    commit = subprocess.run(["git", "-C", str(HOST_MAIN), "rev-parse", "--verify", "HEAD"],
+                            check=True, capture_output=True).stdout.decode("ascii").strip()
+    # The frozen checkout can borrow objects from a production checkout that has moved.
+    # Both local repositories share its history; always resolve the same frozen commit.
+    for repository in (HOST_MAIN, HOST_CLASSIC):
+        if not (repository / ".git").exists():
+            continue
+        run = subprocess.run(["git", "-C", str(repository), "show", commit + ":" + rel], capture_output=True)
+        if run.returncode == 0:
+            return run.stdout.decode("latin-1")
+    raise RuntimeError(f"Cannot read frozen locale {rel} at {commit} from {HOST_MAIN} or {HOST_CLASSIC}")
 
 
 _COVERAGE = {}
@@ -1447,9 +1873,8 @@ def msuf_coverage():
         sets = []
         for host in ("classic", "main"):
             source = host_pack_source(host, locale)
-            if source is not None:
-                sets.append({key for key, value in pack_entries(source).items()
-                             if value != key or proper_noun_like(key)})
+            sets.append({key for key, value in pack_entries(source).items()
+                         if value != key or proper_noun_like(key)} if source is not None else set())
         _COVERAGE[locale] = set.intersection(*sets) if sets else set()
     return _COVERAGE
 
@@ -1542,6 +1967,8 @@ def write_locale(locale, entries):
     for english in sorted(entries):
         lines.append("T(%s, %s)\n" % (lua_quote(english), lua_quote(entries[english])))
     data = "".join(lines).encode("utf-8")
+    if path.is_file() and b"\r\n" in path.read_bytes():
+        data = data.replace(b"\n", b"\r\n")
     LOCALE_DIR.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
 
@@ -1562,6 +1989,13 @@ PROPER_WORDS = {
     "skada", "recount", "prat", "chattynator", "sexymap", "basicminimap", "minimapbuttonbag", "mapzeroth",
     "midnightcooldownmanager", "cooldownmanagercentered", "mapkoskin", "mapko", "midnightskin", "jundies", "slug",
     "px", "ctrl", "shift", "alt", "wow", "blizzard", "edit", "mode", "datatexts", "antique", "footer",
+}
+# Other addons the Skinning page lists by their own names (SkinningRegistryData.lua).
+ADDON_NAMES = {
+    "Altoholic", "AtlasLoot Continued", "Auctionator", "Camping Kit", "Dialogue UI", "Enhance QoL", "Forever Fishing",
+    "Forever Leveling BiS", "High Fidelity World Map", "Journey Guides", "Keep or Toss", "Kerzo Classic Quest Log",
+    "Kerzo Quest Expansion", "Leatrix Plus", "Mastercraft", "Pawn", "Polestar", "Questie", "RestedXP",
+    "Shortest Path Forever", "Spoken", "Total RP 3",
 }
 
 
@@ -1633,7 +2067,9 @@ def english_problems(english):
 
 
 def proper_noun_like(english):
-    if english in {"MSUF Forever Glass", "MSUF Smooth v2", "Visibility State Driver"}:
+    # Profile and look names (Pre-Midnight sits beside Midnight Blue and Midnight Dark).
+    if english in {"MSUF Forever Glass", "MSUF Smooth v2", "Visibility State Driver", "Pre-Midnight"} \
+            or english in ADDON_NAMES:
         return True
     stripped = re.sub(r"\|c[0-9a-fA-F]{8}|\|r|%[-+ #0]*\d*(?:\.\d+)?[a-zA-Z%]", " ", english)
     for word in re.findall(r"[A-Za-z][A-Za-z0-9']*", stripped):
