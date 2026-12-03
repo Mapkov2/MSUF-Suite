@@ -167,7 +167,7 @@ function M:Refresh()
         Reveal(GameTooltip)
         WatchReveal(false)
     end
-    if c.itemHeaderIcon and not itemIconHooked and C_Item and C_Item.GetItemIconByID then
+    if c.itemHeaderIcon and not itemIconHooked then
         S.TooltipLines.Add(self, "Item", ItemIcon, true)
         itemIconHooked = true
     end

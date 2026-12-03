@@ -12,14 +12,7 @@ local pendingCardLeft, pendingCardRight
 local active
 local config = {}
 local UnitHealthPercent = UnitHealthPercent
-local scaleTo100 = CurveConstants and CurveConstants.ScaleTo100
-if UnitHealthPercent and not scaleTo100 and C_CurveUtil and C_CurveUtil.CreateCurve then
-    scaleTo100 = C_CurveUtil.CreateCurve()
-    local curveType = Enum.LuaCurveType and Enum.LuaCurveType.Linear
-    if curveType and scaleTo100.SetType then scaleTo100:SetType(curveType) end
-    scaleTo100:AddPoint(0, 0)
-    scaleTo100:AddPoint(1, 100)
-end
+local scaleTo100 = CurveConstants.ScaleTo100
 local nativeStyle = { fill = NATIVE_FILL, background = FILL, color = { 0, 1, 0, 1 },
     tint = { .03, .04, .05, .95 }, width = 100, height = 8, x = 0, y = 0 }
 
@@ -353,7 +346,7 @@ local function RequestMirror(view)
 end
 
 local function UpdateHealth(view, unit)
-    local scaled = config.healthText.mode == "percent" and UnitHealthPercent and scaleTo100
+    local scaled = config.healthText.mode == "percent" and UnitHealthPercent
     local maximum = scaled and 100
     if not scaled then maximum = UnitHealthMax(unit) end
     if not ValidMaximum(maximum) then return false end

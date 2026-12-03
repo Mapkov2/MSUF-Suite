@@ -18,7 +18,7 @@ function UnitDetails.Token(tooltip, data)
         if unit then return unit end
     end
     local guid = S.PublicText(data.guid)
-    if guid and UnitTokenFromGUID then return S.PublicText(UnitTokenFromGUID(guid)) end
+    if guid then return S.PublicText(UnitTokenFromGUID(guid)) end
 end
 
 local function Target(tooltip, unit, highlight)
@@ -122,7 +122,7 @@ end
 -- Use the display order and spent currency used by its native talent frame.
 function UnitDetails.OwnTalents()
     local spec, traits = C_SpecializationInfo, C_Traits
-    if not spec or not spec.GetCombatConfigIDForSpecGroup or not traits or not traits.GetGroupCurrencyInfo then return end
+    if not spec.GetCombatConfigIDForSpecGroup or not traits.GetGroupCurrencyInfo then return end
     local active = spec.GetActiveSpecGroup()
     if not S.Finite(active) then return end
     local id = spec.GetCombatConfigIDForSpecGroup(active)

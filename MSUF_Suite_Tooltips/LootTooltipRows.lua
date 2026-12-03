@@ -172,9 +172,8 @@ end
 function Rows.Apply(frame, owner)
     if not root then
         local scrollBox = Safety.Field(frame, "ScrollBox")
-        local events = ScrollBoxListMixin and ScrollBoxListMixin.Event
-        if not events or not events.OnInitializedFrame or not events.OnReleasedFrame
-            or not Safety.HasMethod(scrollBox, "RegisterCallback") then return end
+        local events = ScrollBoxListMixin.Event
+        if not Safety.HasMethod(scrollBox, "RegisterCallback") then return end
         root, box, callbacks, enabled = frame, scrollBox, events, false
         root:HookScript("OnHide", OnHide)
         root:HookScript("OnEvent", OnEvent)

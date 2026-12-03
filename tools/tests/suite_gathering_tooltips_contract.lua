@@ -150,8 +150,8 @@ Check(Paint(4) ~= nil, "restored skill capability resumes tooltip additions")
 
 -- Both catalog entries are unavailable on Retail and retain opt-in defaults.
 local specs, rules = {}, {}
-NS.CatalogBuild = { ForAddon = function()
-    return { Module = function(id, spec) specs[id] = spec end, Section = function(id, _, _, list) rules[id] = list end,
+NS.CatalogBuild = { Forever = function() return NS.Client.isForever end, ForAddon = function()
+    return { Module = function(id, spec) spec.rules = { enabled = {} }; specs[id] = spec; return spec end, Section = function(id, _, _, list) rules[id] = list end,
         Bool = function(key, _, default) return { key = key, default = default == true } end,
         Tooltip = function(rule, tooltip) rule.tooltip = tooltip; return rule end,
         Number = function(key, _, default) return { key = key, default = default } end }

@@ -15,6 +15,7 @@ TooltipCardSettings.lua
 UnitTooltipVitals.lua
 TooltipComparisonLayout.lua
 ItemTooltipCard.lua
+ItemHeaderDrawing.lua
 LootTooltipRows.lua
 TooltipIDs.lua
 TooltipVisibility.lua

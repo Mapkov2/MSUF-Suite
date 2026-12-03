@@ -17,7 +17,7 @@ function Registry.NotifyListeners(domain, field)
     if domain == "tooltipStyle" then private.MarkConfigured() end
     private.Surface.RefreshMedia()
     for owner, callback in pairs(listeners) do Suite.Dispatch(callback, owner, domain, field) end
-    if private.Surface then private.Surface.RefreshAll() end
+    private.Surface.RefreshAll()
     if domain == "tooltipStyle" and (field == "borderMode" or field == "borderColor" or field == "preset") then
         Suite.Skin.TooltipAppearanceChanged()
     end

@@ -173,10 +173,10 @@ local NS = {
     LabelStyle = { Apply = Noop },
     Surface = { Attach = Noop, MediaPath = Noop, SetMediaTexture = Noop },
 }
-local core = { CatalogBuild = { Module = Noop, Add = Noop } }
+local core = { CatalogBuild = { Module = function() return { rules = { enabled = {} } } end, Add = Noop } }
 local readSafety, secretCheck = {}, issecretvalue
 issecretvalue = function(value) return type(value) == "table" and value.secret == true end
-assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite", readSafety)
+assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite", readSafety)
 issecretvalue = secretCheck
 local pairedReads = 0
 NS.Safety.ReadPair = function(...)
@@ -195,6 +195,7 @@ NS.CopyValue = Copy
 assert(loadfile(root .. "/MSUF_Suite_Tooltips/TooltipChrome.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Tooltips/TooltipCardSettings.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Tooltips/ItemTooltipCard.lua"))("MSUF_Suite_Skin", NS)
+assert(loadfile(root .. "/MSUF_Suite_Tooltips/ItemHeaderDrawing.lua"))("MSUF_Suite_Skin", NS)
 NS.ItemTooltipCard.Refresh()
 assert(not next(callbacks) and not timer and not card, "compact style registered item callbacks")
 local API = NS.ItemTooltipCard

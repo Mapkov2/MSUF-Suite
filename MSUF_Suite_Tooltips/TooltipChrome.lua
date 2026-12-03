@@ -382,7 +382,7 @@ end
 -- item hover rebuilds the tooltip. Other chrome can settle once per frame.
 local function OnStyleChanged(frame)
     if not Safety.Public(frame) or type(frame) ~= "table" or not tooltips[frame] then return end
-    if NS.ItemTooltipCard and NS.ItemTooltipCard.HasVisibleHeader(frame) then
+    if NS.ItemTooltipCard.HasVisibleHeader(frame) then
         pending[frame] = true
         TooltipChrome.SettleBackdrop(frame)
     else RequestPaint(frame) end
@@ -423,7 +423,7 @@ function TooltipChrome.Apply(frame, owner)
         tooltips[frame] = state
     end
     state.owners[owner] = true
-    if not styleHooked and type(SharedTooltip_SetBackdropStyle) == "function" then
+    if not styleHooked then
         hooksecurefunc("SharedTooltip_SetBackdropStyle", OnStyleChanged)
         NS.Registry.AddListener(TooltipChrome, OnThemeChanged)
         styleHooked = true
