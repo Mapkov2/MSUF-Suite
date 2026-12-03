@@ -1096,6 +1096,8 @@ function H.New(root, options)
     end
     -- C_Timer on the client clock: a zero delay runs on the next frame
     -- (W.Frame), a longer wait once W.Advance has reached it.
+    SOUNDKIT = { UI_BAG_SORTING_01 = 43937 }
+    PlaySound = function(sound) W.lastSound = sound end
     W.later = {}
     GetTime = function() return W.now end
     C_Timer = {
@@ -1434,8 +1436,10 @@ function H.New(root, options)
     local S = { catalog = NS.SuiteCatalog, instances = {}, states = { bags = { active = false } }, editMode = false,
         queued = 0 }
     NS.Suite = S
+    NS.Skin.GetWindowGripStyle = function() return "automatic" end
+    assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", NS)
     _G.MSUFSuite = NS
-    assert(loadfile(root .. "/MSUF_Suite/Core/WindowCaption.lua"))("MSUF_Suite", NS)
+    assert(loadfile(root .. "/tools/fixtures/window_caption.lua"))("MSUF_Suite", NS)
     S.WindowCaption.PixelFactor = function() return nil end
     local configs = { bags = {}, dataTexts = { enabled = true, trackAltGold = options.trackAltGold == true } }
     for key, rule in pairs(NS.SuiteCatalog.bags.rules) do configs.bags[key] = rule.default end

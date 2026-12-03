@@ -48,26 +48,24 @@ end
 local function Texture(parent, layer, sublevel)
     return parent:CreateTexture(nil, layer or "BACKGROUND", nil, sublevel)
 end
-local function Chrome(window, width)
-    local t = { shell = window, combined = true }
+-- The Suite window look on a sample (BagWindow.lua NewWindowStyle): the bag
+-- window's, or a single bag's (standalone: 40 px header, no footer or gold).
+local function Chrome(window, width, standalone)
+    local t = { shell = window, combined = not standalone }
     t[1] = Texture(window, "BACKGROUND", -8)
     t[2] = Texture(window, "BACKGROUND", -7)
     t[3] = Texture(window, "BORDER", -7)
     t[4] = Texture(window, "ARTWORK", -7)
-    t[5] = Texture(window, "BORDER", -6)
     for i = 6, 9 do t[i] = Texture(window, "ARTWORK", -6) end
     t[1]:SetPoint("TOPLEFT", -3, 3)
     t[1]:SetPoint("BOTTOMRIGHT", 3, -3)
     t[2]:SetAllPoints(window)
     t[3]:SetPoint("TOPLEFT")
     t[3]:SetPoint("TOPRIGHT")
-    t[3]:SetHeight(62)
+    t[3]:SetHeight(standalone and 40 or 62)
     t[4]:SetPoint("TOPLEFT", t[3], "BOTTOMLEFT")
     t[4]:SetPoint("TOPRIGHT", t[3], "BOTTOMRIGHT")
     t[4]:SetHeight(1)
-    t[5]:SetPoint("BOTTOMLEFT")
-    t[5]:SetPoint("BOTTOMRIGHT")
-    t[5]:SetHeight(32)
     t[6]:SetPoint("TOPLEFT")
     t[6]:SetPoint("TOPRIGHT")
     t[6]:SetHeight(1)
@@ -80,6 +78,11 @@ local function Chrome(window, width)
     t[9]:SetPoint("TOPRIGHT")
     t[9]:SetPoint("BOTTOMRIGHT")
     t[9]:SetWidth(1)
+    if standalone then return t end
+    t[5] = Texture(window, "BORDER", -6)
+    t[5]:SetPoint("BOTTOMLEFT")
+    t[5]:SetPoint("BOTTOMRIGHT")
+    t[5]:SetHeight(32)
     t.goldLabel = K.Text(window, "12,345 |cffffd700g|r", width - 144, -328, 132)
     t.goldLabel:SetJustifyH("RIGHT")
     return t
@@ -87,11 +90,12 @@ end
 
 -- The bag window's Windows caption (MSUF_Suite_Bags/BagCaption.lua), drawn
 -- only: minimize, maximize and close cells in the top right corner. Maximize
--- stands for the side panel's full screen height.
+-- stands for the side panel's full screen height. A single bag has the close cell.
 local CAPTION_TEXT, CAPTION_MUTED = { .94, .95, .98, 1 }, { .45, .48, .53, 1 }
-local function Caption(content)
+local CAPTION_KINDS = { "close", "maximize", "minimize" }
+local function Caption(content, kinds)
     local cells = {}
-    for index, kind in ipairs({ "close", "maximize", "minimize" }) do
+    for index, kind in ipairs(kinds or CAPTION_KINDS) do
         local cell = CreateFrame("Frame", nil, content)
         cell:SetSize(30, 24)
         cell:SetPoint("TOPRIGHT", content, "TOPRIGHT", 1 - index * 30, -1)
@@ -113,9 +117,56 @@ local function PaintCaption(preview, c, bank)
     for _, cell in ipairs(preview.caption) do cell:SetShown(not bank) end
 end
 
+-- slot -> { upgrade, setName, transmogBadge, bindBadge, petFood } regions.
+local DETAILS = setmetatable({}, { __mode = "k" })
+
+-- What a click on a slot selects: the part of the detail drawn under the
+-- cursor (the item level text selects Item level, the arrow Upgrade arrow),
+-- else Item slots. Text counts only where its glyphs are drawn.
+local SLOT_PARTS = { { "setName", "setName" }, { "upgrade", "upgradeTrack" }, { "transmogBadge", "transmog" },
+    { "bindBadge", "bindBadge" }, { "petFood", "petFood" }, { "keyLevel", "keystone" }, { "keyMap", "keystone" },
+    { "count", "itemCount" }, { "level", "itemLevel" }, { "arrow", "upgradeMarker" } }
+local function Under(region)
+    if not region or not region:IsVisible() then return false end
+    local left, right, bottom, top = region:GetLeft(), region:GetRight(), region:GetBottom(), region:GetTop()
+    if not (left and right and bottom and top) then return false end
+    if region.GetStringWidth then
+        local text = region:GetText()
+        if not text or text == "" then return false end
+        local width = math.min(right - left, region:GetStringWidth() or 0)
+        local justify = region.GetJustifyH and region:GetJustifyH() or "CENTER"
+        if justify == "RIGHT" then left = right - width
+        elseif justify == "LEFT" then right = left + width
+        else left, right = (left + right - width) / 2, (left + right + width) / 2 end
+    end
+    local scale = region:GetEffectiveScale() or 1
+    local x, y = GetCursorPosition()
+    x, y = x / scale, y / scale
+    return x >= left and x <= right and y >= bottom and y <= top
+end
+
+local function SlotPart(slot)
+    local details = DETAILS[slot]
+    for _, entry in ipairs(SLOT_PARTS) do
+        if Under(slot[entry[1]] or details and details[entry[1]]) then return entry[2], entry[1] end
+    end
+    return "items"
+end
+
 local function Slot(preview, ui, parent)
-    local slot = K.Button(parent or preview.content, 0, 0, 36, 36, function() ui:Focus("suite_bags_itemLevels") end)
+    local slot = K.Button(parent or preview.content, 0, 0, 36, 36)
     GuideTarget(preview, slot)
+    P.M.AddTooltip(slot, Tr("Transmog status"), Tr("! = missing appearance. + = missing source."), { hook = true, enabled = function()
+        local badge = DETAILS[slot] and DETAILS[slot].transmogBadge
+        return badge and badge:IsShown()
+    end })
+    -- After the guide's own click hook: the selection then outlines the part's handle
+    -- (the text clicked: BagsPreviewPane PartFrame).
+    slot:HookScript("OnClick", function()
+        local part, field = SlotPart(slot)
+        preview.lastSlot, preview.lastField = slot, field
+        ui:Focus(part)
+    end)
     slot.border = Texture(slot)
     slot.border:SetAllPoints(slot)
     slot.icon = Texture(slot, "ARTWORK")
@@ -138,7 +189,65 @@ local function BankLook(look, c)
     return look
 end
 
-local function PaintItem(slot, item, c, bank, native)
+-- Details the runtime draws on Suite slots (InventoryDetails.lua:263-294,
+-- TransmogStatus.lua:104-126) and on bag buttons (Bags.lua:248-298), shown
+-- on fixed sample items while their setting is on, at the runtime anchors.
+local SAMPLE_DETAILS = {
+    [1] = { upgrade = "6/8", setName = true }, [2] = { upgrade = "2/8", transmog = "!" },
+    [3] = { upgrade = "6/8", transmog = "+" }, [10] = { bind = "BoE" }, [11] = { petFood = true },
+}
+local function DetailText(slot, field, text, point, x, y, font, size)
+    local regions = DETAILS[slot]
+    local label = regions and regions[field]
+    if not text then
+        if label then label:Hide() end
+        return
+    end
+    if not label then
+        label = slot:CreateFontString(nil, "OVERLAY")
+        label:SetPoint(point, slot, point, x, y)
+        label:SetWidth(36)
+        label:SetWordWrap(false)
+        regions = regions or {}
+        regions[field], DETAILS[slot] = label, regions
+    end
+    S.SetFont(label, font, size, "OUTLINE")
+    label:SetText(text)
+    label:Show()
+    return label
+end
+
+local function PaintDetails(slot, item, c, bank, suite)
+    local detail = SAMPLE_DETAILS[item.itemID] or EMPTY
+    local font = S.ResolveFont(c.font) or S.GlobalFontPath()
+    local forever = P.Suite.Client.isForever
+    DetailText(slot, "upgrade", suite and c.showUpgradeTrack and detail.upgrade or nil, "TOPLEFT", 0, -13, font, c.upgradeTextSize)
+    DetailText(slot, "setName", suite and c.showEquipmentSetNames and detail.setName and (RAID or Tr("Raid")) or nil,
+        "BOTTOM", 0, 1, font, c.equipmentSetNameSize)
+    local keystone = suite and not forever and not bank and c.showKeystoneDetails and item.keyLevel
+    DetailText(slot, "keyLevel", keystone and tostring(keystone) or nil, "CENTER", 0, 2, font, c.keystoneLevelSize)
+    DetailText(slot, "keyMap", keystone and item.keyMap or nil, "BOTTOM", 0, 1, font, c.keystoneDungeonSize)
+    local mark = suite and c.showTransmogStatus and c.showTransmogBadges and detail.transmog or nil
+    local transmog = DetailText(slot, "transmogBadge", mark, "RIGHT", -2, 0, nil, 12)
+    if mark == "!" then transmog:SetTextColor(1, .78, .28) elseif mark == "+" then transmog:SetTextColor(.59, .82, 1) end
+    local bind = DetailText(slot, "bindBadge", not forever and not bank and c.showBindBadge and detail.bind or nil,
+        "BOTTOMLEFT", 2, 2, nil, 10)
+    if bind then bind:SetTextColor(.55, .85, .98) end
+    local food = forever and suite and not P.catalog.bags.rules.showPetFood.hidden and c.showPetFood == true and detail.petFood == true
+    local regions = DETAILS[slot]
+    local icon = regions and regions.petFood
+    if food and not icon then
+        icon = Texture(slot, "OVERLAY", 6)
+        icon:SetSize(13, 13)
+        icon:SetPoint("TOPRIGHT", -1, -1)
+        icon:SetAtlas("UI-PetHappiness")
+        regions = regions or {}
+        regions.petFood, DETAILS[slot] = icon, regions
+    end
+    if icon then icon:SetShown(food) end
+end
+
+local function PaintItem(slot, item, c, bank, native, suite)
     slot.icon:SetTexture(item.icon)
     local itemLevel = item.itemLevel
     slot.level:SetText(itemLevel and itemLevel > 0 and tostring(itemLevel) or "")
@@ -160,47 +269,34 @@ local function PaintItem(slot, item, c, bank, native)
     end
     slot.level:SetTextColor(c.qualityColor and r or 1, c.qualityColor and g or 1, c.qualityColor and b or 1)
     S.SetFont(slot.count, S.ResolveFont(c.font) or S.GlobalFontPath(), c.itemCountSize, "OUTLINE")
+    PaintDetails(slot, item, c, bank, suite)
 end
 
 local function PaintEmpty(slot, c)
     S.BagsPaintPreviewSlot(slot, c, EMPTY)
+    PaintDetails(slot, EMPTY, c, false, false)
     slot.level:Hide()
     slot.count:Hide()
     slot.arrow:Hide()
 end
 
-local function PaintBorderExamples(ui, preview, c, bank)
-    local examples = preview.borderExamples
-    if not examples then
-        examples = CreateFrame("Frame", nil, preview.stage)
-        examples:SetSize(preview.width, 44)
-        examples.item = Slot(preview, ui, examples)
-        examples.empty = Slot(preview, ui, examples)
-        examples.item:SetPoint("TOPLEFT", examples, "TOPLEFT", 0, 0)
-        local half = math.floor(preview.width / 2)
-        examples.empty:SetPoint("TOPLEFT", examples, "TOPLEFT", half, 0)
-        for _, slot in ipairs({ examples.item, examples.empty }) do
-            slot:SetScript("OnClick", function() ui:Focus("suite_bags_appearance") end)
-        end
-        K.Text(examples, "Equipment", 44, -10, half - 48)
-        K.Text(examples, "Empty slots", half + 44, -10, half - 48)
-        preview.borderExamples = examples
-    end
-    examples:SetShown(not bank)
-    if bank then return end
-    examples:ClearAllPoints()
-    examples:SetPoint("TOPLEFT", preview.window, "BOTTOMLEFT", 0, -10)
-    PaintItem(examples.item, preview.snapshot.items[1], c, false)
-    PaintEmpty(examples.empty, c)
-    preview.footer:ClearAllPoints()
-    preview.footer:SetPoint("TOPLEFT", examples, "BOTTOMLEFT", -4, -4)
+-- A group's title as the runtime writes it (GridView.lua GroupLabel; the side panel adds the count).
+local function GroupText(group, c)
+    local text = group.translate and Tr(group.label) or group.label
+    if group.expansionName then text = string.format(Tr("%s - %s"), text, group.expansionName) end
+    if S.BagsPreviewIsPanel(c) then text = string.format(Tr("%s (%d)"), text, #group.rows) end
+    return text
 end
 
-local function Header(preview, number, cell, x, y, width, c)
+local function Header(ui, preview, number, cell, x, y, width, c)
     local header = preview.groups[number]
     if not header then
-        local plate = CreateFrame("Frame", nil, preview.content)
-        plate:EnableMouse(false)
+        -- The group's plate is its click target (Groups and headers), under the slots.
+        local plate = K.Button(preview.content, 0, 0, 1, 1, function()
+            ui:Focus(ui.selected == "bank" and "bank" or "groups")
+        end)
+        plate:SetFrameLevel(preview.content:GetFrameLevel())
+        GuideTarget(preview, plate)
         plate.fill, plate.edge = Texture(plate), Texture(plate, "BORDER")
         plate.fill:SetAllPoints(plate)
         plate.edge:SetPoint("TOPLEFT")
@@ -212,11 +308,7 @@ local function Header(preview, number, cell, x, y, width, c)
     header.label:ClearAllPoints()
     header.label:SetPoint("TOPLEFT", preview.content, "TOPLEFT", x, y - 10)
     header.label:SetWidth(width)
-    local group = cell.group
-    local text = group.translate and Tr(group.label) or group.label
-    if group.expansionName then text = string.format(Tr("%s - %s"), text, group.expansionName) end
-    if S.BagsPreviewIsPanel(c) then text = string.format(Tr("%s (%d)"), text, #group.rows) end
-    header.label:SetText(text)
+    header.label:SetText(GroupText(cell.group, c))
     S.SetFont(header.label, S.ResolveFont(c.font) or S.GlobalFontPath(), 12, "OUTLINE")
     S.BagsPaintPreviewSection(header.plate, preview.content, x, y, width,
         math.min(cell.height, preview.rows - cell.line) * 40 - 5, c, header.label)
@@ -239,21 +331,36 @@ local function Geometry(preview, c, bank, native)
         S.BagsPreviewGeometry(g, c, width / scale, height / scale - 12, 24)
     end
     local layout = EMPTY
-    if not native and not g.nativeBackpack then
+    preview.listed = false
+    if not g.nativeBackpack then
+        -- Bank tabs too: their slots show the bank's sample items (no keystone or reagent bag).
         layout = S.BagsPreviewLayout(preview.snapshot, c, bank, not bank and g or nil)
-        if not bank then S.BagsFitPreviewRows(g, c, preview.snapshot.model.lineCount) end
+        if native then layout = EMPTY end
+    end
+    if layout ~= EMPTY then
+        local lines = P.BagsPreviewList.Lines(preview, c, bank)
+        if not bank then S.BagsFitPreviewRows(g, c, lines) end
     end
     local columns = preview.snapshot.config.inventoryColumns
     local width = native and BANK_WIDTH or bank and preview.snapshot.width or g.width
     preview.rows = g.rows
     preview.content:SetSize(width, g.height)
     local outerWidth, outerHeight = width + (native and 36 or 0), g.height + (native and 28 or 0)
-    local scale = math.min(preview.width / outerWidth, (g.panel and 350 or 304) / outerHeight)
+    local maxHeight = preview.maxHeight or (g.panel and 350 or 304)
+    -- A separate reagent bag window stands left of the bag window (BagsPreviewReagent.lua).
+    local reagentWidth, reagentHeight = P.BagsPreviewReagent.Size(c, bank)
+    local scale = math.min(1, preview.width / (outerWidth + reagentWidth), maxHeight / math.max(outerHeight, reagentHeight))
+    if preview.zoom then scale = preview.zoom:Scale(scale) end
     preview.content:SetScale(scale)
     preview.content:ClearAllPoints()
-    local anchor = native and "TOPLEFT" or "TOPRIGHT"
-    preview.content:SetPoint(anchor, preview.window, anchor)
-    preview.window:SetHeight(math.ceil(outerHeight * scale))
+    -- The sample sits at the pane's left, under the selection bar; the window
+    -- (its click target, outline and grip handle) is exactly the sample.
+    preview.content:SetPoint("TOPLEFT", preview.window, "TOPLEFT")
+    preview.window:SetSize(math.ceil(outerWidth * scale), math.ceil(outerHeight * scale))
+    preview.window:ClearAllPoints()
+    preview.window:SetPoint("TOPLEFT", preview.stage, "TOPLEFT", 12 + reagentWidth * scale,
+        -8 - math.max(0, reagentHeight - outerHeight) * scale)
+    preview.reagentScale = reagentWidth > 0 and scale or nil
     preview.footer:ClearAllPoints()
     preview.footer:SetPoint("TOPLEFT", preview.window, "BOTTOMLEFT", -4, -10)
     return layout, width, columns
@@ -298,6 +405,24 @@ local function PlaceNativeBackpackControls(preview, width)
     PlaceTool(preview.cleanup, "Clean up bags", nil, "bags-button-autosort-up", true, -9, -34, 24)
 end
 
+-- The sidebar rows the runtime lists (InventoryControls.lua:312-331): All
+-- items, Pinned items while on, then every group of the sample model with
+-- its count (GridView.lua:52-60), 25 px apart, as many as fit.
+local function CategoryNames(preview, c, height)
+    local names, rows = { Tr("All items") }, math.max(1, math.floor(height / 25))
+    local model = preview.snapshot.model
+    if c.showPinned and not model.groupsByKey.pinned then names[2] = Tr("Pinned items") end
+    for _, group in ipairs(model.groups or EMPTY) do
+        if #names >= rows then break end
+        if group.key ~= "all" then
+            local label = group.translate and Tr(group.label) or group.label
+            if group.expansionName then label = string.format(Tr("%s - %s"), label, group.expansionName) end
+            names[#names + 1] = string.format(Tr("%s (%d)"), label, #group.rows)
+        end
+    end
+    return table.concat(names, "\n\n")
+end
+
 local function PlaceControls(preview, c, bank, width, native)
     local g = preview.geometry
     local suite = not bank and c.inventoryView ~= VIEW.BLIZZARD_GRID
@@ -313,6 +438,7 @@ local function PlaceControls(preview, c, bank, width, native)
         preview.categories:SetPoint("TOPLEFT", preview.content, "TOPLEFT", g.panel and 8 or 12, g.panel and -224 or -g.top)
         preview.categories:SetSize(g.panel and 88 or 148, g.panel and g.height - 318 or (bank and 260 or g.height - g.top - g.bottom))
         preview.categoryLabel:SetWidth(g.panel and 80 or 140)
+        preview.categoryLabel:SetText(CategoryNames(preview, c, preview.categories:GetHeight()))
     end
     preview.search:ClearAllPoints()
     preview.search:SetShown(bank or not c.hideSearchBar)
@@ -372,7 +498,7 @@ local function CreateNativeBank(ui, preview)
     local frame = CreateFrame("Frame", nil, preview.content)
     frame:SetAllPoints(preview.content)
     local native = { frame = frame, slots = {} }
-    local function Open() ui:Focus("suite_bags_bank") end
+    local function Open() ui:Focus("bank") end
     K.Text(frame, "1", 219, -40, 300):SetJustifyH("CENTER")
     for column = 0, 13 do
         for row = 0, 6 do
@@ -421,28 +547,34 @@ local function PaintNativeBank(ui, preview, c, native)
     for index, slot in pairs(preview.nativeBank.slots) do PaintItem(slot, preview.snapshot.items[index], c, true, true) end
 end
 
--- Blizzard's combined bag packs ten columns of 37px slots from the bottom
--- right, with 5px gaps. Populate the preview with example items only.
+-- Blizzard's bag frames pack their 37px slots from the bottom right, with
+-- 5px gaps: count slots in rows of columns, the first row bottom above the edge.
+local function BottomRightSlots(preview, ui, frame, count, columns, bottom)
+    local slots = {}
+    for index = 1, count do
+        local slot = Slot(preview, ui, frame)
+        local column, row = (index - 1) % columns, math.floor((index - 1) / columns)
+        slot:ClearAllPoints()
+        slot:SetSize(BACKPACK_SLOT_SIZE, BACKPACK_SLOT_SIZE)
+        slot:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -7 - column * BACKPACK_PITCH, bottom + row * BACKPACK_PITCH)
+        slots[index] = slot
+    end
+    return slots
+end
+
+-- Blizzard's combined bag: ten columns. Populate the preview with example items only.
 local function CreateNativeBackpack(ui, preview)
     local frame = CreateFrame("Frame", nil, preview.content)
     frame:SetAllPoints(preview.content)
-    local slots = {}
-    for index = 1, BACKPACK_SLOTS do
-        local slot = Slot(preview, ui, frame)
-        local column, row = (index - 1) % BACKPACK_COLUMNS, math.floor((index - 1) / BACKPACK_COLUMNS)
-        slot:ClearAllPoints()
-        slot:SetSize(BACKPACK_SLOT_SIZE, BACKPACK_SLOT_SIZE)
-        slot:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -7 - column * BACKPACK_PITCH, BACKPACK_BOTTOM + row * BACKPACK_PITCH)
-        slots[index] = slot
-    end
-    local scaleGrip = GuideTarget(preview, K.Button(frame, 0, 0, 20, 20, function() ui:Focus("suite_bags_window") end))
+    local slots = BottomRightSlots(preview, ui, frame, BACKPACK_SLOTS, BACKPACK_COLUMNS, BACKPACK_BOTTOM)
+    local scaleGrip = GuideTarget(preview, K.Button(frame, 0, 0, 20, 20, function() ui:Focus("window") end))
     scaleGrip:ClearAllPoints()
     scaleGrip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
     scaleGrip.icon = Texture(scaleGrip, "ARTWORK")
     scaleGrip.icon:SetAllPoints(scaleGrip)
     scaleGrip.icon:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
     local grip = P.S.WindowGrip
-    if grip then grip.Bind(scaleGrip, { scaleGrip.icon }) end
+    grip.Bind(scaleGrip, { scaleGrip.icon })
     return { frame = frame, slots = slots, scaleGrip = scaleGrip }
 end
 
@@ -471,6 +603,9 @@ local function PaintCells(ui, preview, c, bank, layout, columns)
         header.label:Hide()
         header.plate:Hide()
     end
+    -- With the list view on, the sample draws its lines instead (BagsPreviewList.lua).
+    P.BagsPreviewList.Paint(ui, preview, c, bank)
+    if preview.listed then return end
     local g, headers = preview.geometry, 0
     for _, cell in ipairs(layout) do
         if cell.line < preview.rows then
@@ -484,11 +619,11 @@ local function PaintCells(ui, preview, c, bank, layout, columns)
                 end
                 slot:ClearAllPoints()
                 slot:SetPoint("TOPLEFT", preview.content, "TOPLEFT", x, y)
-                PaintItem(slot, item, c, bank)
+                PaintItem(slot, item, c, bank, false, true)
                 slot:Show()
             else
                 headers = headers + 1
-                Header(preview, headers, cell, x, y, (cell.width or columns) * 40 - 5, c)
+                Header(ui, preview, headers, cell, x, y, (cell.width or columns) * 40 - 5, c)
             end
         end
     end
@@ -501,32 +636,23 @@ local function PaintLayout(ui, preview, c, bank, native)
     PaintCells(ui, preview, c, bank, layout, columns)
     PaintNativeBank(ui, preview, c, native)
     PaintNativeBackpack(ui, preview, c)
-end
-
-local function LayoutPreview(ui, preview)
-    local extra = math.max(0, (ui.tabs and ui.tabs:GetHeight() or 26) - 26)
-    if preview.tabOffset ~= extra then
-        preview.tabOffset = extra
-        preview.stage:SetPoint("TOPLEFT", ui.header, "TOPLEFT", 0, -extra)
-    end
-    local samples = preview.borderExamples and preview.borderExamples:IsShown() and 48 or 0
-    local height = math.max(406, 102 + preview.window:GetHeight()) + samples
-    P.MenuWorkspace.FitHeader(ui, extra + height + math.ceil(preview.footer:GetStringHeight() or 14))
+    P.BagsPreviewReagent.Paint(ui, preview, c)
 end
 
 local function Paint(ui, preview)
     if not K.Runtime("MSUF_Suite_Bags", "BagsNewPreview") then
         P.SetTranslatedText(preview.footer, Tr("Preview is available outside combat."))
-        ui.layoutTabContent()
         return
     end
     local c = S.Config("bags")
     local changed = K.Changed(preview.settings, c, P.catalog.bags.rules)
     local width, height = UIParent:GetWidth(), UIParent:GetHeight()
     local border = S.BagsDefaultBorder and S.BagsDefaultBorder(c)
-    if not changed and preview.tab == ui.selected and preview.defaultBorder == border
-        and preview.viewportWidth == width and preview.viewportHeight == height then return end
-    preview.defaultBorder = border
+    if not changed and preview.tab == ui.selected and preview.defaultBorder == border and preview.paintedWidth == preview.width
+        and preview.paintedHeight == preview.maxHeight and preview.viewportWidth == width and preview.viewportHeight == height then
+        return
+    end
+    preview.defaultBorder, preview.paintedWidth, preview.paintedHeight = border, preview.width, preview.maxHeight
     preview.tab, preview.viewportWidth, preview.viewportHeight = ui.selected, width, height
     local bank = ui.selected == "bank"
     local native = bank and c.bankView == BANK_VIEW.TABS
@@ -540,15 +666,15 @@ local function Paint(ui, preview)
     else title = Tr(title) end
     P.SetTranslatedText(preview.title, title)
     PaintLayout(ui, preview, c, bank, native)
-    PaintBorderExamples(ui, preview, c, bank)
     local showFree = not native and not preview.geometry.nativeBackpack and c.showFreeSlots
     preview.free:SetShown(showFree)
     preview.freeJump:SetShown(showFree)
     preview.free:SetText(string.format(bank and Tr("%d free") or Tr("%d free + %d reagent"), 22, 4))
-    P.SetTranslatedText(preview.footer, Tr("Sample values. Click an element to open its settings."))
-    ui.layoutTabContent()
+    preview.footer:SetText("")
+    if ui.Painted then ui:Painted() end
 end
 
+-- The window sample follows UI scale and screen size changes (its clamps).
 local function WatchViewport(ui)
     local events = CreateFrame("Frame", nil, ui.header)
     local function Activate()
@@ -562,22 +688,92 @@ local function WatchViewport(ui)
     if events:IsVisible() then Activate() end
 end
 
+-- The sample window at the pane's top left, under the sample switch.
 local function CreatePreview(ui)
     local stage = CreateFrame("Frame", nil, ui.header)
+    stage:SetPoint("TOPLEFT", ui.header, "TOPLEFT", 0, -(ui.top or 0))
     stage:SetSize(ui.width, 1)
-    local width = math.min(520, ui.width - 40)
-    local window = K.Button(stage, 20, -76, width, 304, function() ui:Focus("suite_bags_appearance") end)
+    local width = math.max(260, ui.width - 24)
+    local window = K.Button(stage, 12, -8, width, 304, function() ui:Focus("window") end)
     local content = CreateFrame("Frame", nil, window)
     content:SetPoint("TOPLEFT")
-    K.Text(stage, "Preview", 16, -52, ui.width - 32)
-    local footer = K.Text(stage, "", 16, -390, ui.width - 32)
+    local footer = K.Text(stage, "", 16, -330, width)
     return { stage = stage, window = window, content = content, footer = footer, width = width,
-        settings = {}, slots = {}, groups = {}, bankLook = {}, geometry = {} }
+        settings = {}, slots = {}, groups = {}, bankLook = {}, geometry = {}, details = DETAILS }
 end
 
+local function Bank(ui) return ui.selected == "bank" end
+
+local function BuildControls(ui, preview)
+    local content = preview.content
+    preview.search = GuideTarget(preview, K.Button(content, 12, -91, 596, 23, function()
+        ui:Focus(Bank(ui) and "bank" or "search")
+    end))
+    local fill = Texture(preview.search)
+    fill:SetAllPoints(preview.search)
+    fill:SetColorTexture(0, 0, 0, .25)
+    preview.searchLabel = K.Text(preview.search, "Search items", 8, -4, 570)
+    preview.viewButtons = {}
+    for i, title in ipairs({ "All items", "By bag", "Categories" }) do
+        local button = GuideTarget(preview, K.Button(content, 12 + (i - 1) * 92, -62, 88, 22, function()
+            ui:Focus(Bank(ui) and "bank" or "window")
+        end))
+        K.Text(button, title, 4, -4, 84)
+        preview.viewButtons[i] = button
+    end
+    local equipped = K.Button(content, 492, -62, 116, 22, function() ui:Focus("buttons") end)
+    equipped.previewLabel = K.Text(equipped, "Equipped bags", 4, -4, 112)
+    preview.equipped = GuideTarget(preview, equipped)
+    preview.categories = GuideTarget(preview, K.Button(content, 12, -122, 148, 180, function()
+        ui:Focus(Bank(ui) and "bank" or "sidebar")
+    end))
+    preview.categoryLabel = K.Text(preview.categories, "", 4, -6, 140)
+end
+
+-- The window's border edges are the Border part's click targets (4 px bands
+-- over the drawn 1 px edges; the selection then outlines the whole window).
+local BORDER_SIDES = { { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" },
+    { "TOPRIGHT", "BOTTOMRIGHT" } }
+local function BuildBorder(ui, preview)
+    local content, bands = preview.content, {}
+    for index, sides in ipairs(BORDER_SIDES) do
+        local band = K.Button(content, 0, 0, 4, 4, function() ui:Focus(ui.selected == "bank" and "bank" or "border") end)
+        band:ClearAllPoints()
+        band:SetPoint(sides[1])
+        band:SetPoint(sides[2])
+        if index < 3 then band:SetHeight(4) else band:SetWidth(4) end
+        band:SetFrameLevel(content:GetFrameLevel() + 5)
+        bands[index] = GuideTarget(preview, band)
+    end
+    preview.borderBands = bands
+end
+
+local function BuildFooter(ui, preview)
+    local content = preview.content
+    preview.session = K.Text(content, string.format(Tr("Session %s"), "+124 |cffffd700g|r"), 8, 0, 96)
+    preview.session:ClearAllPoints()
+    preview.session:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", 8, 50)
+    preview.session:SetHeight(32)
+    preview.session:SetWordWrap(true)
+    preview.session:Hide()
+    local sessionJump = K.Jump(ui, preview.session, content, "sessionGold")
+    sessionJump:Hide()
+    preview.sessionJump = GuideTarget(preview, sessionJump)
+    preview.free = K.Text(content, "", 12, -328, 220)
+    preview.freeJump = GuideTarget(preview, K.Jump(ui, preview.free, content, "freeSlots"))
+    local cleanup = K.Button(content, 396, -328, 160, 22, function() ui:Focus(Bank(ui) and "bank" or "buttons") end)
+    preview.cleanup = GuideTarget(preview, cleanup)
+    preview.cleanupLabel = K.Text(cleanup, "Clean up bags", 4, -4, 156)
+    cleanup.previewLabel = preview.cleanupLabel
+    preview.goldJump = GuideTarget(preview, K.Jump(ui, preview.chrome.goldLabel, content, "finance"))
+end
+
+-- Builds the sample into the view (BagsPreviewPane.lua: the pane, the sample
+-- switch and the selection). Clicks select the part of what was clicked.
 function P.BuildBagsMenuPreview(ui)
     if not ui then return end
     local preview = CreatePreview(ui)
+    preview.zoom = ui.zoom
     local window, content = preview.window, preview.content
     local guide = CreateFrame("Frame", nil, content)
     guide:SetFrameLevel(content:GetFrameLevel() + 7)
@@ -592,56 +788,22 @@ function P.BuildBagsMenuPreview(ui)
     preview.chrome = Chrome(content, 620)
     preview.caption = Caption(content)
     preview.title = K.Text(content, "Bags", 12, -10, 400)
-    local function FocusOrganisation()
-        ui:Focus(ui.selected == "bank" and "suite_bags_bank" or "suite_bags_organisation")
-    end
-    preview.search = GuideTarget(preview, K.Button(content, 12, -91, 596, 23, function()
-        ui:Focus(ui.selected == "bank" and "suite_bags_bank" or "suite_bags_window")
-    end))
-    local fill = Texture(preview.search)
-    fill:SetAllPoints(preview.search)
-    fill:SetColorTexture(0, 0, 0, .25)
-    preview.searchLabel = K.Text(preview.search, "Search items", 8, -4, 570)
-    preview.viewButtons = {}
-    for i, title in ipairs({ "All items", "By bag", "Categories" }) do
-        local button = GuideTarget(preview, K.Button(content, 12 + (i - 1) * 92, -62, 88, 22, FocusOrganisation))
-        K.Text(button, title, 4, -4, 84)
-        preview.viewButtons[i] = button
-    end
-    local equipped = K.Button(content, 492, -62, 116, 22, function() ui:Focus("suite_bags_window") end)
-    equipped.previewLabel = K.Text(equipped, "Equipped bags", 4, -4, 112)
-    preview.equipped = GuideTarget(preview, equipped)
-    preview.categories = GuideTarget(preview, K.Button(content, 12, -122, 148, 180, function()
-        ui:Focus(ui.selected == "bank" and "suite_bags_bank" or "suite_bags_categories")
-    end))
-    preview.categoryLabel = K.Text(preview.categories, Tr("Equipment") .. "\n\n" .. Tr("Consumables") .. "\n\n" .. Tr("Reagents"), 4, -6, 140)
-    preview.session = K.Text(content, string.format(Tr("Session %s"), "+124 |cffffd700g|r"), 8, 0, 96)
-    preview.session:ClearAllPoints()
-    preview.session:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", 8, 50)
-    preview.session:SetHeight(32)
-    preview.session:SetWordWrap(true)
-    preview.session:Hide()
-    local sessionJump = K.Jump(ui, preview.session, content, "suite_bags_finance")
-    sessionJump:SetScript("OnClick", function()
-        if not P.Suite.HostBridge.OpenExactMenuSetting(P.M, "suite_bags", "suite_bags_finance", "msufsuite.bags.goldPeriod") then
-            ui:Focus("suite_bags_finance")
-        end
-    end)
-    sessionJump:Hide()
-    preview.sessionJump = GuideTarget(preview, sessionJump)
-    preview.free = K.Text(content, "", 12, -328, 220)
-    preview.freeJump = GuideTarget(preview, K.Jump(ui, preview.free, content, "suite_bags_organisation"))
-    local cleanup = K.Button(content, 396, -328, 160, 22, FocusOrganisation)
-    preview.cleanup = GuideTarget(preview, cleanup)
-    preview.cleanupLabel = K.Text(cleanup, "Clean up bags", 4, -4, 156)
-    cleanup.previewLabel = preview.cleanupLabel
-    preview.goldJump = GuideTarget(preview, K.Jump(ui, preview.chrome.goldLabel, content, "suite_bags_finance"))
+    BuildControls(ui, preview)
+    BuildFooter(ui, preview)
+    BuildBorder(ui, preview)
+    preview.RefreshGuide = RefreshGuide
+    -- What the list and reagent window samples share with this one (BagsPreviewList, BagsPreviewReagent).
+    preview.kit = { Chrome = Chrome, Caption = Caption, PaintItem = PaintItem, PaintEmpty = PaintEmpty,
+        GroupText = GroupText, Guide = function(button) return GuideTarget(preview, button) end,
+        Slot = function(parent) return Slot(preview, ui, parent) end,
+        BottomRightSlots = function(frame, count, columns, bottom)
+            return BottomRightSlots(preview, ui, frame, count, columns, bottom)
+        end }
     ui.bagsPreview = preview
-    ui.layoutTabContent = function() LayoutPreview(ui, preview) end
-    ui.layoutTabContent()
     K.Watch(ui, function()
         Paint(ui, preview)
         RefreshGuide(preview)
     end)
     WatchViewport(ui)
+    return preview
 end

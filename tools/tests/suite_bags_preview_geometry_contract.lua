@@ -1,0 +1,192 @@
+-- Bags preview geometry contract (Suite editor pattern v2): size and position
+-- are edited in the preview only. Runs in the real menu world of
+-- suite_bags_inspector_contract.lua (it loads this file with "geometry"):
+--   lua suite_bags_preview_geometry_contract.lua <root> <flavor> <host>
+-- (a) no row at all for any geometry key (16 on Retail, 11 on Forever: owner
+--     rule 3 adds the text sizes and the window sizes, P4 the keystone's two
+--     text sizes) in All settings (owner 2026-12-01: no geometry line); a
+--     reveal of each selects its part's element in the preview, on that
+--     key's field in the selection bar;
+-- (b) "Select in preview" on a geometry key selects its part's handle, shows
+--     the selection bar with that key focused; a typed X/Y also writes the
+--     *Moved flag like an Edit Mode drag; Reset position writes it false;
+-- (c) the grips write as the runtime: items per row / visible rows in 40 px
+--     cells with autoSizeWindow and panelFullHeight off (WindowResize.lua),
+--     Window size on Blizzard's grid, Bank window size on the bank sample;
+-- (d) nothing runs per frame while idle (no OnUpdate on the pane or the grips);
+-- (e) a text size's grip sits on a frame over the drawn text and writes the
+--     size within its limits; a click on a slot's text selects its part; the
+--     keystone's two texts each take the grip of their own size;
+-- (f) a tool whose addon is off has no group and is not searched.
+local shared = ...
+if type(shared) ~= "table" then
+    -- Run directly: the inspector contract owns the world and calls back here.
+    local root = assert(arg[1]):gsub("\\", "/")
+    arg[4] = "geometry"
+    return dofile(root .. "/tools/tests/suite_bags_inspector_contract.lua")
+end
+local P, Suite, mod, ui, Check = shared.P, shared.Suite, shared.mod, shared.ui, shared.Check
+local Registry, Nav, AllSettings = mod.registry, mod.nav, mod.allSettings
+local ID = "bags"
+local view = assert(P.BagsAdapter.preview, "the Bags page has no preview pane")
+local config = Suite.Suite.Config(ID)
+
+------------------------------------------------------------------ (a) no sliders
+local geometry = 0
+for _, part in ipairs(Registry.Parts()) do
+    for _, group in ipairs(Registry.GroupsFor(part)) do
+        for _, key in ipairs(Registry.SettingsFor(part, group)) do
+            local record = Registry.Setting(key)
+            if Registry.PreviewEdited(record) then
+                geometry = geometry + 1
+                Check(Nav.Reveal(key, { quiet = true }), key .. " was not revealed")
+                local row = AllSettings.Current(ui) and AllSettings.Current(ui).rowByKey[key]
+                Check(not row or row.spec.note, key .. " has a row in the inspector (its hint may stay as a note)")
+                Check(view.selectedPart == part.key and view.selectedKey == key,
+                    key .. " did not select its element in the preview (" .. tostring(view.selectedPart) .. ")")
+            end
+        end
+    end
+end
+Check(geometry == (shared.client == "retail" and 16 or 11), "geometry keys on this client: " .. geometry)
+
+------------------------------------------------------------------ (b) selection bar
+config.inventoryView = Suite.BagsView.CATEGORIES
+config.windowMoved, config.windowX = false, 0
+P.Refresh()
+Check(P.BagsAdapter.SelectInPreview("window", "windowX") == true, "windowX did not select in the preview")
+Check(view.selectedPart == "window" and view.preview.clicked == view.preview.window,
+    "windowX did not select the bag window sample")
+local set = view.fieldSets and view.fieldSets.window
+local field = set and set.rows.windowX
+if Check(field and field.box and view.focusedKey == "windowX", "the selection bar did not focus the X field") then
+    field.box:SetText("120")
+    field.box:GetScript("OnEditFocusLost")(field.box)
+    Check(config.windowX == 120 and config.windowMoved == true, "a typed X did not place the window like a drag")
+    local reset
+    for _, frame in ipairs(set.frames) do
+        if frame.GetText and frame:GetText() == "Reset position" then reset = frame end
+    end
+    if Check(reset, "the window has no Reset position") then
+        reset:GetScript("OnClick")(reset)
+        Check(config.windowMoved == false, "Reset position did not clear the moved flag")
+    end
+end
+for _, key in ipairs({ "inventoryColumns", "inventoryRows" }) do
+    Check(set and set.rows[key], "the selection bar has no field for " .. key)
+end
+for _, key in ipairs({ "windowScale" }) do
+    Check(set and set.rows[key], "the selection bar has no field for " .. key)
+end
+-- Text sizes and window sizes are edited in the preview (owner rule 3): no row, their field.
+for _, key in ipairs({ "itemLevelSize", "itemCountSize", "upgradeTextSize", "equipmentSetNameSize", "windowScale" }) do
+    Nav.Reveal(key, { quiet = true })
+    local row = AllSettings.Current(ui) and AllSettings.Current(ui).rowByKey[key]
+    Check((not row or row.spec.note) and view.focusedKey == key, key .. " has a row or no focused field")
+end
+P.BagsAdapter.SelectInPreview("itemLevel", "itemLevelSize")
+local textSet = view.fieldSets and view.fieldSets.itemLevel
+Check(textSet and textSet.rows.itemLevelSize and view.focusedKey == "itemLevelSize",
+    "the selection bar has no focused field for the item level size")
+
+------------------------------------------------------------------ (c) grips
+local Fields = P.BagsPreviewFields
+P.BagsAdapter.SelectInPreview("window", "inventoryColumns")
+local spec = Fields.GripSpec(view, view.preview.window)
+if Check(spec and spec.mode == "wh", "the Suite view window has no cell grips") then
+    local cell = 40 * view.preview.content:GetScale()
+    config.panelFullHeight, config.autoSizeWindow = false, true
+    spec.clamp(14 * cell, 9 * cell)
+    Check(spec.write() ~= false and config.inventoryColumns == 14 and config.inventoryRows == 9
+        and config.autoSizeWindow == false and config.panelFullHeight == false, "the cell grip wrote other keys")
+    local _, _, limit = spec.clamp(99 * cell, 1 * cell)
+    Check(limit == true and spec.columns == P.catalog.bags.rules.inventoryColumns.max, "the cell grip ignores the limits")
+end
+config.inventoryView = Suite.BagsView.BLIZZARD_GRID
+P.Refresh()
+view.refreshPreview()
+-- This world has no Bags runtime to paint the sample (BagsPreview.lua Paint
+-- waits for it): set the flag its Geometry sets for Blizzard's grid.
+view.preview.geometry.nativeBackpack = true
+spec = Fields.GripSpec(view, view.preview.window)
+if Check(spec and spec.mode == "uniform", "Blizzard's grid has no size grip") then
+    local value = spec.clamp(1.234)
+    Check(spec.write(value) ~= false and math.abs(config.windowScale - 1.25) < 0.001, "the size grip wrote " .. tostring(config.windowScale))
+end
+view.preview.geometry.nativeBackpack = nil
+if shared.client == "retail" then
+    P.BagsAdapter.SelectInPreview("bank", "bankWindowScale")
+    Check(view.selected == "bank", "a bank key did not switch to the bank sample")
+    spec = Fields.GripSpec(view, view.preview.window)
+    Check(spec and spec.mode == "uniform" and spec.read() == P.Get(ID, "bankWindowScale"), "the bank sample has no size grip")
+end
+
+------------------------------------------------------------------ (d) idle
+Check(view.frame:GetScript("OnUpdate") == nil, "the preview pane runs per frame")
+for _, grip in ipairs(view.grips.grips or {}) do Check(grip:GetScript("OnUpdate") == nil, "a grip runs while idle") end
+
+------------------------------------------------------------------ (e) text grips
+-- This world paints no sample (no Bags runtime): a slot with a drawn item level stands in.
+local env = shared.env
+local slot = env.CreateFrame("Button", nil, view.preview.content)
+slot:SetSize(36, 36)
+slot:SetPoint("TOPLEFT", view.preview.content, "TOPLEFT", 40, -120)
+slot.level = slot:CreateFontString(nil, "OVERLAY")
+slot.level:SetPoint("TOPLEFT", slot, "TOPLEFT", 2, -2)
+slot.level:SetWidth(32)
+slot.level:SetJustifyH("RIGHT")
+slot.level:SetText("463")
+local handle = P.BagsPreviewMeta.handles.level
+local proxy = Fields.TextProxy(view, slot.level, handle)
+Check(proxy and proxy:IsShown() and not proxy:IsMouseEnabled() and proxy.key == "itemLevelSize",
+    "the item level text has no grip frame over it")
+config.showItemLevel = true
+spec = Fields.GripSpec(view, proxy)
+if Check(spec and spec.mode == "uniform", "the item level text has no size grip") then
+    local rule = P.catalog.bags.rules.itemLevelSize
+    local value, _, limit = spec.clamp(99)
+    Check(value == rule.max and limit == true, "the text grip ignores the size limits")
+    Check(spec.write(14) ~= false and config.itemLevelSize == 14, "the text grip wrote " .. tostring(config.itemLevelSize))
+    Check(spec.text(14) == "Size 14", "the text grip tag reads " .. tostring(spec.text(14)))
+end
+-- A part with two texts (the keystone, Retail) takes the grip on the text of the size
+-- selected, else on the text clicked last (BagsPreviewPane PartFrame).
+if shared.client == "retail" then
+    local key = env.CreateFrame("Button", nil, view.preview.content)
+    key:SetSize(36, 36)
+    key:SetPoint("TOPLEFT", view.preview.content, "TOPLEFT", 80, -120)
+    for field, point in pairs({ keyLevel = "CENTER", keyMap = "BOTTOM" }) do
+        key[field] = key:CreateFontString(nil, "OVERLAY")
+        key[field]:SetPoint(point, key, point, 0, 0)
+        key[field]:SetText(field == "keyLevel" and "10" or "EXA")
+    end
+    key:Show()
+    view.preview.slots[999] = key
+    config.showKeystoneDetails = true
+    P.BagsAdapter.SelectInPreview("keystone", "keystoneDungeonSize")
+    Check(view.textProxy and view.textProxy.key == "keystoneDungeonSize" and view.focusedKey == "keystoneDungeonSize"
+        and view.fieldSets.keystone.rows.keystoneLevelSize, "the dungeon size has no grip on the dungeon tag")
+    P.BagsAdapter.SelectInPreview("keystone", "keystoneLevelSize")
+    Check(view.textProxy.key == "keystoneLevelSize", "the keystone level size has no grip on the level")
+    view.preview.lastField = "keyMap"
+    view:Select("keystone")
+    Check(view.textProxy.key == "keystoneDungeonSize", "a click on the dungeon tag did not keep the grip there")
+    view.preview.slots[999], view.preview.lastField = nil, nil
+end
+Check(Fields.GripSpec(view, nil) == nil, "a grip without a selection")
+
+------------------------------------------------------------------ (f) tools off
+-- Read when the registry builds: rebuilt here with the archive's addon off.
+local available = P.Available
+P.Available = function(id)
+    if id == "inventoryArchive" then return false, "Unavailable on this client." end
+    return available(id)
+end
+mod.index, mod.searchState.index = nil, nil
+Check(Registry.PartOf("inventoryArchive:tooltips") == nil, "a tool whose addon is off still has a group")
+Check(mod.search.EntryFor("inventoryArchive:tooltips") == nil and mod.search.PartFor("inventoryArchive") == nil,
+    "a tool whose addon is off is still searched")
+Check(Registry.PartOf("restockPlanner:merchantPreview") ~= nil, "a tool whose addon is on is hidden")
+P.Available = available
+mod.index, mod.searchState.index = nil, nil
+Check(Registry.PartOf("inventoryArchive:tooltips") ~= nil, "the archive group stays hidden with its addon on")

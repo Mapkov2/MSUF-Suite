@@ -17,7 +17,7 @@ end
 
 B.Module("bags", {
     title = "Bags",
-    description = "One combined bag with a clear Suite background and item levels on equipment. Keep Blizzard's own item grid, or choose a Suite view with pages, bag groups or categories. Using and sorting items stays Blizzard's.",
+    description = "One combined bag window with item levels, categories and a list view.",
     core = true, page = "suite_bags", available = Available,
     conflicts = { "EllesmereUIBags", "ElvUI", "Bagnon", "BetterBags", "AdiBags", "ArkInventory", "Inventorian",
         "Baganator", "Combuctor", "LiteBag" },
@@ -46,7 +46,7 @@ NS.BagsBarConditions = {
     { "bagBarHideInGroup", "In group", "[group] hide" },
 }
 local bagBarRules = {
-    B.Choice("bagBarVisibility", "Blizzard bag buttons", NS.BagsBarVisibility.NEVER,
+    B.Choice("bagBarVisibility", "Show Blizzard bag buttons", NS.BagsBarVisibility.NEVER,
         { "Always", "Out of combat", "In combat", "Mouseover", "Never" }),
 }
 for _, condition in ipairs(NS.BagsBarConditions) do
@@ -54,7 +54,7 @@ for _, condition in ipairs(NS.BagsBarConditions) do
     rule.requiresChoice = { key = "bagBarVisibility", values = { [1] = true, [2] = true, [3] = true, [4] = true } }
     bagBarRules[#bagBarRules + 1] = rule
 end
-B.Section("bags", "bagBar", "Visibility State Driver", bagBarRules)
+B.Section("bags", "bagBar", "Blizzard bag buttons", bagBarRules)
 function NS.BagsPhysicalOrder(config)
     local view = config.inventoryView
     return NS.Client.isForever and (view == NS.BagsView.ALL or NS.BagsViewsWithReagents[view] == true)
@@ -108,10 +108,10 @@ B.Section("bags", "appearance", "Window appearance", {
     B.Color("accentColor", "Accent color", initial.accentColor),
     B.Choice("backpackBorderStyle", "Backpack border", NS.BagsBorderStyle.DEFAULT, { "Default", "Custom" }),
     B.Color("backpackBorderColor", "Border color", "101010"),
-    B.Number("backpackBorderWidth", "Border thickness", 1, 0, 4, 1),
+    B.Number("backpackBorderWidth", "Thickness (px, 0 = skin border, -1 = no border)", 1, 0, 4, 1),
     B.Number("backpackBorderOpacity", "Border opacity (percent)", 100, 0, 100, 1),
-    B.Number("slotBorderWidth", "Item slot border thickness", 1, 0, 4, 1),
-    B.Number("emptySlotBorderWidth", "Empty slot border thickness", 1, 0, 4, 1),
+    B.Number("slotBorderWidth", "Item slot border thickness (px)", 1, 0, 4, 1),
+    B.Number("emptySlotBorderWidth", "Empty slot border thickness (px)", 1, 0, 4, 1),
     B.Choice("animationMode", "Bag animations", NS.BagsAnimation.SIMPLE, { "Off", "Simple", "Full" }),
 })
 
@@ -121,7 +121,7 @@ B.Section("bags", "itemLevels", "Item levels", {
     B.Bool("showBindBadge", "Show BoE and Warbound badges on items"),
     B.Number("itemLevelSize", "Item level text size", 12, 8, 20),
     B.Bool("qualityColor", "Color item levels by quality", true),
-    B.Font("font", "Item level font"),
+    B.Font("font", "Font"),
     B.Choice("fontRendering", "Font rendering", NS.FontRendering.SLUG, { "Smooth", "Sharp / pixel", "Slug" }),
     B.Choice("fontOutline", "Text outline", 1, { "Outline", "Thick outline", "None" }),
     B.Bool("fontShadow", "Text shadow"),
@@ -132,7 +132,8 @@ B.LinkFontShadow(NS.SuiteCatalog.bags.rules)
 
 B.Section("bags", "transmog", "Transmog collection", {
     B.Bool("showTransmogStatus", "Show transmog collection status in item tooltips"),
-    B.Bool("showTransmogBadges", "Mark missing transmog appearances and sources in Suite bag and bank views", true),
+    B.Tooltip(B.Bool("showTransmogBadges", "Mark missing transmog appearances and sources in Suite bag and bank views", true),
+        "\"!\" = appearance missing, \"+\" = appearance known but this source missing."),
 })
 
 B.Section("bags", "window", "Combined bag window", {
@@ -247,7 +248,6 @@ B.Section("bags", "reagentWindow", "Reagent bag window", {
 local rules = NS.SuiteCatalog.bags.rules
 local customBorder = { key = "backpackBorderStyle", values = { [NS.BagsBorderStyle.CUSTOM] = true } }
 rules.backpackBorderColor.requiresChoice = customBorder
-rules.backpackBorderWidth.requiresChoice = customBorder
 rules.backpackBorderOpacity.requiresChoice = customBorder
 rules.markReagentBagOrigin.hidden = NS.Client.isForever
 rules.markReagentBagOrigin.enableKey = "combineReagentBag"
@@ -258,7 +258,7 @@ rules.combineReagentBag.requiresChoice = { key = "inventoryView", values = {
 } }
 rules.category_ammo.hidden = not NS.Client.isForever
 rules.showPetFood.hidden = true
-if NS.Client.isForever and UnitClass and NS.Public then
+if NS.Client.isForever then
     local _, playerClass = UnitClass("player")
     rules.showPetFood.hidden = not NS.Public(playerClass) or playerClass ~= "HUNTER"
 end
@@ -307,4 +307,3 @@ rules.showTransmogBadges.enableKey = "showTransmogStatus"
 rules.showBindBadge.hidden = NS.Client.isForever
 rules.itemLevelSize.enableKey = "showItemLevel"
 rules.qualityColor.enableKey = "showItemLevel"
-rules.font.enableKey = "showItemLevel"

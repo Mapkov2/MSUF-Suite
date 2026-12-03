@@ -10,7 +10,7 @@ P.Text=function(parent,text,x,y,width)
  local r=parent:CreateFontString(nil,"OVERLAY");r:SetText(text);r:SetHeight(12)
  r:SetPoint("TOPLEFT",parent,"TOPLEFT",x,y);r:SetWidth(width);return r
 end
-P.M={TrackRefresh=function(ctx,fn) ctx.refreshers[#ctx.refreshers+1]=fn end}
+P.M={AddTooltip=function(owner, title, description) owner.tooltip = { title, description } end, TrackRefresh=function(ctx,fn) ctx.refreshers[#ctx.refreshers+1]=fn end}
 local exact, exactAvailable = nil, true
 function W.NS.HostBridge.OpenExactMenuSetting(menu, page, section, key)
  assert(menu==P.M,"gold preview used the wrong host menu")
@@ -29,16 +29,23 @@ C_AddOns.LoadAddOn=function(addon)
  loads=loads+1;W.S.BagsNewPreview=createPreview;return true
 end
 local paintWindow=W.S.BagsPaintPreviewWindow
-W.S.BagsPaintPreviewWindow=function(...) paints=paints+1;return paintWindow(...) end
+-- Paints of the bag or bank window's chrome (the reagent bag window's chrome has no gold label).
+W.S.BagsPaintPreviewWindow=function(t,...)
+ if t.goldLabel then paints=paints+1 end
+ return paintWindow(t,...)
+end
 local uiWidth=tonumber(arg[3]) or 720
 local ui={width=uiWidth,selected="bags",spec={height=220},ctx={wrapper=CreateFrame("Frame",nil,UIParent),refreshers={}},
  header=CreateFrame("Frame",nil,UIParent),Focus=function(_,section) focused=section;return true end}
 ui.header:SetSize(uiWidth,220);ui.header:SetPoint("TOPLEFT",UIParent,"TOPLEFT",0,0)
-assert(loadfile(root.."/MSUF_Suite_Options/Pages/Bags/BagsPreview.lua"))("Options",P)
+for _,file in ipairs({"BagsPreview","BagsPreviewList","BagsPreviewReagent"}) do
+ assert(loadfile(root.."/MSUF_Suite_Options/Pages/Bags/"..file..".lua"))("Options",P)
+end
 P.BuildBagsMenuPreview(ui)
 local preview=ui.bagsPreview
-assert(loads==0 and paints==0 and ui.header:GetHeight()>=406,
- "cold-combat fallback extends outside reserved header")
+-- The shell sizes the preview column (pattern v2); a cold combat preview only says why it waits.
+assert(loads==0 and paints==0 and preview.footer:GetText()=="Preview is available outside combat.",
+ "cold-combat fallback painted or loaded the runtime")
 W.config.inventoryView = W.NS.BagsView.BLIZZARD_GRID
 combat=false;W.Fire("PLAYER_REGEN_ENABLED");W.Settle()
 assert(loads==1 and paints==1 and preview.nativeBackpack and preview.nativeBackpack.frame:IsVisible(),
@@ -54,7 +61,7 @@ assert(not preview.search:IsShown(), "Suite bags preview ignores Hide Search Bar
 W.config.hideSearchBar = false;ui.refreshPreview()
 assert(preview.search:IsShown(), "bags preview did not restore search")
 preview.search:GetScript("OnClick")()
-assert(focused == "suite_bags_window", "search preview does not open its window settings")
+assert(focused == "search", "the search sample does not select the Search bar part")
 preview.window:Hide();preview.window:Show()
 assert(next(preview.slots), "switching from the cold Blizzard grid never paints Suite slots")
 assert(not W.M.active and not W.CF:IsShown(),"preview activated bag replacement")
@@ -82,7 +89,34 @@ end
 GuideIs(nil)
 local slot=preview.slots[9]
 slot:GetScript("OnEnter")();GuideIs(slot,1)
-slot:GetScript("OnClick")();assert(focused=="suite_bags_itemLevels","slot misses item levels")
+slot:GetScript("OnClick")();assert(focused=="items","a slot does not select the Item slots part")
+-- A click on a slot's drawn text selects that text's part (every preview element selects its part).
+do
+ local textSlot,label
+ for _,candidate in pairs(preview.slots) do
+  if candidate:IsShown() and candidate.level:IsShown() and (candidate.level:GetText() or "")~="" then
+   textSlot,label=candidate,candidate.level break
+  end
+ end
+ if label then
+  local scale=label:GetEffectiveScale()
+  W.mouseX,W.mouseY=(label:GetRight()-8)*scale,(label:GetTop()-3)*scale
+  textSlot:GetScript("OnClick")();assert(focused=="itemLevel","the item level text does not select the Item level part")
+  assert(preview.lastSlot==textSlot,"the clicked slot is not remembered for the text grip")
+  W.mouseX,W.mouseY=(label:GetLeft()-40)*scale,(label:GetTop()-3)*scale
+  textSlot:GetScript("OnClick")();assert(focused=="items","a click beside the text does not select Item slots")
+  W.mouseX,W.mouseY=nil,nil
+ end
+ assert(label,"fixture: no slot draws an item level")
+ -- Group headers and the window's border edges select their parts too.
+ local plate
+ for _,header in ipairs(preview.groups) do if header.plate:IsShown() then plate=header.plate break end end
+ assert(plate,"fixture: the categories sample draws no group header")
+ plate:GetScript("OnClick")();assert(focused=="groups","a group header does not select Groups and headers")
+ assert(plate:GetFrameLevel()<slot:GetFrameLevel(),"a group plate covers its slots' clicks")
+ preview.borderBands[3]:GetScript("OnClick")();assert(focused=="border","the window border does not select the Border part")
+ slot:GetScript("OnClick")()
+end
 slot:GetScript("OnLeave")();GuideIs(slot,2)
 preview.search:GetScript("OnEnter")();GuideIs(preview.search,1)
 preview.search:GetScript("OnLeave")();GuideIs(slot,2)
@@ -131,7 +165,7 @@ assert(scaleGrip.icon:GetTexture() == "Interface\\ChatFrame\\UI-ChatIM-SizeGrabb
 InsideContent(scaleGrip)
 Disjoint(scaleGrip, preview.goldJump)
 scaleGrip:GetScript("OnClick")()
-assert(focused == "suite_bags_window", "preview grip does not open the layout settings")
+assert(focused == "window", "the preview grip does not select the whole bag window")
 assert(grid.frame:IsShown() and #grid.slots == 66 and not preview.geometry.panel, "Blizzard grid lost its compact shape")
 assert(not preview.slots[9]:IsShown(), "Suite slots remain visible in the Blizzard grid")
 local x, y = W.Rect(grid.slots[1])
@@ -195,9 +229,9 @@ for _,columns in ipairs({8,12,20}) do
   if presentation==2 and view~=4 then
    assert(preview.geometry.panel and preview.chrome.feather:IsShown() and not preview.title:IsShown(), "sample lost panel style")
   else assert(not preview.geometry.panel, "compact/native sample uses panel") end
-  preview.categories:GetScript("OnClick")();assert(focused=="suite_bags_categories","category target misses Categories tab")
-  preview.goldJump:GetScript("OnClick")();assert(focused=="suite_bags_finance","gold target misses finance")
-  preview.cleanup:GetScript("OnClick")();assert(focused=="suite_bags_organisation","bag cleanup target misses bag settings")
+  preview.categories:GetScript("OnClick")();assert(focused=="sidebar","the category sidebar misses its part")
+  preview.goldJump:GetScript("OnClick")();assert(focused=="finance","gold target misses finance")
+  preview.cleanup:GetScript("OnClick")();assert(focused=="buttons","bag cleanup misses the Window buttons part")
  end
 end
 end
@@ -205,11 +239,8 @@ ui.selected="bags";W.config.inventoryView=1;ui.refreshPreview()
 focused=nil
 preview.sessionJump:GetScript("OnEnter")();GuideIs(preview.sessionJump,1)
 preview.sessionJump:GetScript("OnClick")();GuideIs(preview.sessionJump,2)
-assert(exact[1]=="suite_bags" and exact[2]=="suite_bags_finance" and exact[3]=="msufsuite.bags.goldPeriod" and not focused,
- "session gold misses the exact gold period setting")
-exactAvailable=false
-preview.sessionJump:GetScript("OnClick")()
-assert(focused=="suite_bags_finance","session gold misses the finance fallback on older hosts")
+-- A click selects the Gold summary part (its gold period is that part's text setting).
+assert(focused=="sessionGold" and exact==nil,"session gold misses the Gold summary part")
 W.config.goldPeriod=2;ui.refreshPreview()
 assert(preview.session:GetText():match("^Today ") and preview.sessionJump:IsShown(),"Today loses the gold period target")
 W.config.goldPeriod=3;ui.refreshPreview()
@@ -243,30 +274,78 @@ for _,view in ipairs({1,2,3,4}) do
   assert(not preview.nativeBank.frame:IsShown(),"organized view retains the native sample")
   assert(preview.cleanupLabel:GetText()=="Manage bank tabs","organized bank footer shows bag cleanup")
  end
- preview.search:GetScript("OnClick")();assert(focused=="suite_bags_bank","bank search opens bag settings")
+ preview.search:GetScript("OnClick")();assert(focused=="bank","bank search opens bag settings")
  GuideIs(preview.search,2)
- preview.categories:GetScript("OnClick")();assert(focused=="suite_bags_bank","bank categories open bag settings")
- preview.cleanup:GetScript("OnClick")();assert(focused=="suite_bags_bank","bank footer opens bag settings")
+ preview.categories:GetScript("OnClick")();assert(focused=="bank","bank categories open bag settings")
+ preview.cleanup:GetScript("OnClick")();assert(focused=="bank","bank footer opens bag settings")
  InsideContent(preview.search);InsideContent(preview.cleanup)
 end
 before=paints;ui.header:Hide();W.config.accentColor="00ff00";ui.refreshPreview()
 assert(paints==before,"hidden preview repaints")
 ui.header:Show();ui.refreshPreview();assert(paints>before,"reshown preview fails to refresh")
+-- True preview (editor pattern v2): no captioned border example row; the
+-- border widths show on the real sample slots, whose Blizzard grid holds
+-- item and empty slots.
 ui.selected="appearance"
+W.config.inventoryView=W.NS.BagsView.BLIZZARD_GRID
 W.config.slotBorderWidth=0;W.config.emptySlotBorderWidth=0
 ui.refreshPreview()
-local examples=preview.borderExamples
-assert(examples and examples:IsShown(),"border samples are missing")
-for _,sample in ipairs({examples.item,examples.empty}) do
+assert(preview.borderExamples==nil,"the preview draws the captioned border example row")
+assert(preview.footer:GetText()=="","the preview shows a sample caption under the window")
+local itemSlot,emptySlot=grid.slots[1],grid.slots[4]
+assert(itemSlot:IsVisible() and emptySlot:IsVisible() and not emptySlot.icon:IsShown(),"Blizzard grid lacks item and empty samples")
+for _,sample in ipairs({itemSlot,emptySlot}) do
  for _,edge in ipairs(sample.slotEdges) do assert(not edge:IsShown(),"zero border is still drawn in preview") end
 end
-local ix,iy,iw,ih=W.Rect(examples.item.icon)
-local sx,sy,sw,sh=W.Rect(examples.item)
+local ix,iy,iw,ih=W.Rect(itemSlot.icon)
+local sx,sy,sw,sh=W.Rect(itemSlot)
 assert(ix==sx and iy==sy and iw==sw and ih==sh,"zero border preview retains an inset outline")
 W.config.slotBorderWidth=2;W.config.emptySlotBorderWidth=4
 ui.refreshPreview()
-assert(examples.item.slotEdges[1]:GetHeight()==2 and examples.empty.slotEdges[1]:GetHeight()==4,
+assert(itemSlot.slotEdges[1]:GetHeight()==2 and emptySlot.slotEdges[1]:GetHeight()==4,
  "preview ignores independent border widths")
+W.config.inventoryView=1;ui.refreshPreview()
+-- Slot details the runtime draws appear only while their setting is on, at
+-- the runtime anchors and sizes (InventoryDetails.lua:263-294).
+local function Detail(field,on,size)
+ local shown=0
+ for id,slot in pairs(preview.slots) do
+  local label=preview.details[slot] and preview.details[slot][field]
+  if label and label:IsShown() then
+   assert(on and slot:IsShown(),"slot detail "..field.." drawn although off: "..id)
+   assert(not size or select(2,label:GetFont())==size,"slot detail "..field.." ignores its text size")
+   shown=shown+1
+  end
+ end
+ assert(not on or shown>0,"slot detail "..field.." missing although on")
+end
+for _,on in ipairs({true,false}) do
+ W.config.showUpgradeTrack,W.config.showEquipmentSetNames=on,on
+ W.config.showTransmogStatus,W.config.showTransmogBadges=on,on
+ W.config.upgradeTextSize,W.config.equipmentSetNameSize=on and 11 or 9,on and 10 or 8
+ ui.refreshPreview()
+ Detail("upgrade",on,W.config.upgradeTextSize)
+ Detail("setName",on,W.config.equipmentSetNameSize)
+ Detail("transmogBadge",on)
+end
+if not W.NS.Client.isForever then
+ W.config.showBindBadge=true;ui.refreshPreview();Detail("bindBadge",true)
+ W.config.showBindBadge=false;ui.refreshPreview();Detail("bindBadge",false)
+end
+-- The sidebar lists the runtime's rows: All items, Pinned items, then each
+-- model group with its count; a category that is off is not listed.
+local presentation,rows=W.config.windowPresentation,W.config.inventoryRows
+W.config.windowPresentation=W.NS.BagsPresentation.WINDOW
+W.config.inventoryView=W.NS.BagsView.CATEGORIES;W.config.inventoryRows=12;ui.refreshPreview()
+assert(preview.snapshot.model.groupsByKey.consumables,"fixture: the sample has no consumables")
+local sidebar=preview.categoryLabel:GetText()
+assert(sidebar:find("^All items\n\nPinned items\n\n") and sidebar:find("Consumables (4)",1,true),
+ "the sidebar misses the runtime's rows or an enabled category")
+W.config.category_consumables=false;ui.refreshPreview()
+assert(not preview.categoryLabel:GetText():find("Consumables",1,true),"the sidebar lists a category that is off")
+W.config.category_consumables=true
+W.config.windowPresentation,W.config.inventoryRows=presentation,rows
+W.config.inventoryView=1;ui.refreshPreview()
 W.config.combineReagentBag=true;ui.refreshPreview()
 assert(preview.snapshot.model.groupsByKey.reagentBag,"combined reagent section missing from preview")
 W.config.combineReagentBag=false;ui.refreshPreview()
@@ -286,53 +365,58 @@ else
  assert(#groups == 2, "Retail preview showed a keyring")
 end
 
--- The preview can paint before the workspace installs its direct tabs.
-ui.selected = "inventory"
-W.config.inventoryRows = 12
-ui.refreshPreview()
-ui.spec.page = "suite_bags"
-ui.spec.tabs = { { id = "inventory", label = "Inventory organisation" }, { id = "bank", label = "Bank" } }
-ui.sections, ui.groups = {}, {}
-for _, tab in ipairs(ui.spec.tabs) do
-    ui.groups[tab.id] = { frame = CreateFrame("Frame", nil, ui.ctx.wrapper), height = 80 }
+-- The shell's preview column (pattern v2) replaced the workspace's tab row and
+-- fixed header: the sample hangs in its pane, follows the sample switch
+-- (ui.selected) and never lays out tabs or reserves a header height.
+assert(ui.layoutTabContent == nil and P.reservedHeight == nil, "the preview still lays out the old workspace header")
+assert(preview.stage:GetParent() == ui.header, "the sample is not inside its preview pane")
+-- The sample sits at the pane's left edge (never pushed to the far right) and the window, its
+-- click target, outline and grip handle, is exactly the sample, at most 1:1.
+do
+ local point,relative=preview.content:GetPoint(1)
+ local scale=preview.content:GetScale()
+ assert(point=="TOPLEFT" and relative==preview.window and scale<=1,"the sample is not at the pane's left")
+ assert(math.abs(preview.window:GetWidth()-math.ceil(preview.content:GetWidth()*scale))<1
+  and preview.window:GetWidth()<=preview.width+.5,"the window is not exactly the sample")
 end
-ui.body, ui.builder = {}, { FinishSection = function() end }
-P.HM.GetMissingSectionResolver = function() end
-P.HM.SetMissingSectionResolver = function() end
-P.HM.SetSectionCursor = function() end
-P.HideControlTitle = function() end
-P.W.SegmentTabs = function(_, parent, opts)
-    local tabs = CreateFrame("Frame", nil, parent)
-    tabs:SetPoint("TOPLEFT", parent, "TOPLEFT", opts.x, -opts.y)
-    tabs:SetSize(opts.width, 26)
-    return tabs, function() opts.afterRefresh(ui.selected) end, nil, opts.set
-end
-local function CheckPreviewBounds()
-    assert(ui.header:GetHeight() == P.reservedHeight, "the sticky header reserves a different height")
-    assert(preview.footer:GetBottom() >= ui.header:GetBottom() + 8, "Backpack preview overlaps the settings")
-end
-local singleRowHeight, windowTop = ui.header:GetHeight(), preview.window:GetTop()
 before = paints
-P.MenuWorkspace.Finish(ui)
-CheckPreviewBounds()
-assert(ui.header:GetHeight() == singleRowHeight, "installing tabs replaced the measured preview height")
-ui.tabs:SetHeight(56)
-W.RunScript(ui.tabs, "OnSizeChanged", ui.tabs:GetWidth(), 56)
-CheckPreviewBounds()
-assert(ui.header:GetHeight() == singleRowHeight + 30 and preview.window:GetTop() == windowTop - 30,
-    "wrapping the tabs did not move the preview and reserve space for the extra row")
-ui.tabs:SetHeight(26)
-W.RunScript(ui.tabs, "OnSizeChanged", ui.tabs:GetWidth(), 26)
-CheckPreviewBounds()
-assert(ui.header:GetHeight() == singleRowHeight and preview.window:GetTop() == windowTop,
-    "returning to one tab row did not restore the preview layout")
-assert(paints == before, "laying out the tab row repainted the preview")
-ui.chooseTab("bank")
-CheckPreviewBounds()
-assert(not examples:IsShown(), "bank mode shows Backpack border samples")
-ui.chooseTab("inventory")
-CheckPreviewBounds()
-assert(examples:IsShown() and ui.header:GetHeight() == singleRowHeight,
-    "returning to the Backpack did not restore the sample row and its space")
+ui.selected = "bank"; ui.refreshPreview()
+assert(paints == before + 1 and preview.borderExamples == nil, "the Bank sample did not repaint or shows border samples")
+ui.selected = "bags"; ui.refreshPreview()
+assert(paints == before + 2 and preview.borderExamples == nil, "returning to the Bags sample did not repaint")
+-- Live samples (BagsPreviewMotion.lua, as MSUF_Suite_Bags animates the window): the view tab
+-- selection travels to the chosen view, the window eases to a new size, a tab fades on hover;
+-- animations Off snaps every sample.
+assert(loadfile(root.."/MSUF_Suite_Options/Menu/PreviewMotion.lua"))("Options",P)
+assert(loadfile(root.."/MSUF_Suite_Options/Pages/Bags/BagsPreviewMotion.lua"))("Options",P)
+ui.preview,ui.motion=preview,P.PreviewMotion.New(ui.header)
+function ui:Painted() P.BagsPreviewMotion.Painted(self) end
+local ANIM=W.NS.BagsAnimation
+W.config.animationMode=ANIM.SIMPLE;W.config.windowPresentation=W.NS.BagsPresentation.WINDOW
+W.config.inventoryView=1;W.config.inventoryColumns=12;ui.refreshPreview()
+local tabs=assert(ui.tabSelection,"the view tabs have no selection fill")
+assert(tabs.at==preview.viewButtons[1] and tabs.frame:IsShown(),"the selection fill is not on the chosen view")
+W.config.inventoryView=2;ui.refreshPreview()
+assert(ui.motion.groups.tabTravel==tabs.group and tabs.group:IsPlaying() and tabs.at==preview.viewButtons[1]
+ and tabs.move.x==preview.viewButtons[2]:GetLeft()-preview.viewButtons[1]:GetLeft() and tabs.move.valueSetDuration==.12,
+ "the view tab selection does not travel to the chosen view")
+tabs.group:Finish()
+assert(tabs.at==preview.viewButtons[2] and ui.motion.groups.tabTravel==nil,"the selection did not rest on its tab")
+local oldWidth=preview.content:GetWidth()
+W.config.inventoryColumns=16;ui.refreshPreview()
+local ease=ui.motion.movers.resizeEase
+assert(ease and math.abs(preview.content:GetWidth()-oldWidth)<.01,"the window does not ease to its new size")
+assert(ease(.06)==true and ease(.1)==false and preview.content:GetWidth()>oldWidth,"the size ease never arrives")
+local tab=preview.viewButtons[3]
+assert(tab.surface and tab.surface:GetAlpha()==.7,"a view tab has no hover surface")
+tab:GetScript("OnEnter")()
+local hover=ui.motion.groups.hoverFade3
+assert(hover and hover:IsPlaying() and hover.fade.valueSetToAlpha==1,"a view tab does not fade on hover")
+hover:Finish();assert(ui.motion.groups.hoverFade3==nil and tab.surface:GetAlpha()==1,"the hover fade did not arrive")
+W.config.animationMode=ANIM.OFF;W.config.inventoryView=1;W.config.inventoryColumns=12;ui.refreshPreview()
+assert(tabs.at==preview.viewButtons[1] and not ui.motion.groups.tabTravel and not ui.motion.movers.resizeEase,
+ "animations Off still animate the preview")
+tab:GetScript("OnLeave")();assert(tab.surface:GetAlpha()==.7 and not ui.motion.groups.hoverFade3,"Off still fades on hover")
+assert(not ui.motion.armed,"the preview driver runs while nothing moves")
 assert(W.calls.info==0 and W.calls.quest==0,"representative menu preview scans inventory")
 print("independent Bags menu geometry/routing/cold/hidden/provider checks passed: "..(arg[2] or "Mainline"))

@@ -421,3 +421,5 @@ function List.FontChanged(list, path)
 end
 
 List.CELL = CELL
+-- Read by the menu sample (Preview.lua S.BagsPreviewList), which draws these lines as here.
+List.ROW_HEIGHT, List.LEFT_COLUMNS, List.SORT_ARROW = ROW_HEIGHT, LEFT_COLUMNS, SORT_ARROW

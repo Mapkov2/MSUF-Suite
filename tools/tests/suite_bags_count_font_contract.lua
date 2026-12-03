@@ -29,13 +29,15 @@ P.Text=function(parent,text,x,y,width)
  local r=parent:CreateFontString(nil,"OVERLAY");r:SetText(text);r:SetHeight(12)
  r:SetPoint("TOPLEFT",parent,"TOPLEFT",x,y);r:SetWidth(width);return r
 end
-P.M={TrackRefresh=function(ctx,fn) ctx.refreshers[#ctx.refreshers+1]=fn end}
+P.M={AddTooltip=function(owner, title, description) owner.tooltip = { title, description } end, TrackRefresh=function(ctx,fn) ctx.refreshers[#ctx.refreshers+1]=fn end}
 P.MenuWorkspace={FitHeader=function(ui,height) ui.header:SetHeight(height) end}
 assert(loadfile(root.."/MSUF_Suite_Options/Menu/PreviewCanvas.lua"))("Options",P)
 local ui={width=720,selected="bags",ctx={wrapper=CreateFrame("Frame",nil,UIParent),refreshers={}},
  header=CreateFrame("Frame",nil,UIParent),Focus=function() return true end}
 ui.header:SetSize(720,220);ui.header:SetPoint("TOPLEFT",UIParent,"TOPLEFT",0,0)
-assert(loadfile(root.."/MSUF_Suite_Options/Pages/Bags/BagsPreview.lua"))("Options",P)
+for _,file in ipairs({"BagsPreview","BagsPreviewList","BagsPreviewReagent"}) do
+ assert(loadfile(root.."/MSUF_Suite_Options/Pages/Bags/"..file..".lua"))("Options",P)
+end
 P.BuildBagsMenuPreview(ui)
 local path,size,flags=actual:GetFont()
 local ppath,psize,pflags=ui.bagsPreview.slots[4].count:GetFont()
