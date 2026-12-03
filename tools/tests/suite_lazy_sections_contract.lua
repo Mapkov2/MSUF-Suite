@@ -94,6 +94,7 @@ local P = { S = {}, Suite = { Registry = { AddListener = function() end }, RGB =
     NameplateStyle = { Roles = {} } },
     SearchPreparers = {}, ChoiceGates = {} }
 P.Tr = function(text) return text end
+P.OutlineFocus = function() return nil end
 P.M = {
     TrackRefresh = function(ctx, fn) ctx.refreshers[#ctx.refreshers + 1] = fn end,
     AddTooltip = Noop, RegisterControlMetadata = function() Log("metadata") end,
@@ -161,7 +162,12 @@ for _, rule in ipairs(RULES) do P.catalog.demo.rules[rule.key] = rule end
 -- An older Menu2 (no host API v2): the Suite's own field writes.
 local bridge = { HostBridge = {} }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", bridge)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenuPages.lua"))("MSUF_Suite", bridge)
 P.HM = bridge.HostBridge.Menu2(P.M)
+-- The pages reach the same bridge through P.Suite (the section colors' outline gear:
+-- HostBridge.ConsiderOutlineColorShortcut); this host has no MSUF2, so it attaches nothing.
+bridge.HostBridge.KickReady = P.Suite.HostBridge.KickReady
+P.Suite.HostBridge = bridge.HostBridge
 -- Menu/Bridge.lua's helper over the adapter.
 function P.HideControlTitle(widget)
     local title = P.HM.GetControlTitle(widget)
@@ -187,7 +193,7 @@ do
     local ctx = Ctx()
     Clear()
     local body, entries, built = Section(ctx, Builder(ctx), "old", { help = "Help", onEnsureVisible = Noop })
-    Check(table.concat(log, ",") == "section old,description,rows,colors,reset,finish,onBuilt",
+    Check(table.concat(log, ",") == "section old,rows,colors,reset,finish,onBuilt",
         "an old host lost the eager order: " .. table.concat(log, ","))
     Check(entries and #entries == 2 and built().entries == entries and body.summaries == 1,
         "an old host must return its entries, hand them to onBuilt and attach one summary")
@@ -219,7 +225,7 @@ do
     combatLocked = false
     Clear()
     P.EnsureSectionContent(body)
-    Check(table.concat(log, ",") == "ensure,description,rows,colors,finish,onBuilt",
+    Check(table.concat(log, ",") == "ensure,rows,colors,finish,onBuilt",
         "the deferred build lost its order: " .. table.concat(log, ","))
     Check(built() and #built().entries == 2 and body.summaries == 1 and #ctx.refreshers > refreshers,
         "the deferred build must hand over its entries without a second summary")
@@ -254,6 +260,12 @@ end
 do
     local oldCatalog, oldOrder, oldSkin, oldProvider = P.catalog, P.order, P.Suite.Skin, _G.MapkoSkin
     local loads = 0
+    -- No module here has an editor of its own: every palette stays a section. Skinning's palette
+    -- ("Suite skin") is a note with "Edit in Skinning" (its colors live in the Skinning editor).
+    local oldRegistry, oldPages, oldButton, oldTranslated = P.EditorRegistry, P.pages, P.Button, P.SetTranslatedText
+    P.EditorRegistry = { Get = function() return nil end, Module = function(id) return { page = "suite_" .. id } end }
+    P.pages, P.Button = { { key = "suite_skinning", title = "Skinning" } }, function() Log("button") return Frame() end
+    P.SetTranslatedText = Noop
     local function Catalog(count)
         local controls, rules = {}, {}
         for i = 1, count do
@@ -265,6 +277,9 @@ do
     P.catalog = { minimap = Catalog(2), actionbars = Catalog(96), damageMeter = Catalog(96) }
     P.order = { "minimap", "actionbars", "damageMeter" }
     P.ForgetAvailability = Noop
+    -- The Skinning page kit (Pages/Appearance/AppearanceKit.lua) gives the skin palette its engine;
+    -- the shortcut asks for it only when it lists its targets.
+    P.SkinPageKit = P.SkinPageKit or { Engine = function() return _G.MapkoSkin end }
     _G.MapkoSkin = nil
     P.Suite.Skin = { EnsureEngine = function()
         loads = loads + 1
@@ -280,26 +295,20 @@ do
     local beforeFrames = frameCalls
     local coldInstructions = Instructions(function() P.BuildColorsCategory(ctx, b) end)
     local coldFrames = frameCalls - beforeFrames
-    Check(rowAllocations - before == 2 and loads == 0,
+    Check(rowAllocations - before == 0 and loads == 0,
         "cold Colors built closed palettes or loaded the skin engine")
     local sections = {}
     for _, entry in ipairs(b.collapsibles) do sections[entry.sectionId] = entry.body end
     for i = 1, 5 do for _, refresh in ipairs(ctx.refreshers) do refresh() end end
-    Check(rowAllocations - before == 2 and loads == 0, "Colors refresh allocated closed palettes")
+    Check(rowAllocations - before == 0 and loads == 0, "Colors refresh allocated closed palettes")
     P.EnsureSectionContent(sections.colors_suite_damageMeter)
-    Check(rowAllocations - before == 98 and #P.lastRows == 96, "opening a palette lost its declared colors")
+    Check(rowAllocations - before == 96 and #P.lastRows == 96, "opening a palette lost its declared colors")
     P.EnsureSectionContent(sections.colors_suite_damageMeter)
-    Check(rowAllocations - before == 98, "warm palette allocated rows again")
-    combat = true
+    Check(rowAllocations - before == 96, "warm palette allocated rows again")
+    Clear()
     P.EnsureSectionContent(sections.colors_suite_skin)
-    Check(loads == 0, "Colors loaded skin in combat")
-    combat = false
-    P.EnsureSectionContent(sections.colors_suite_skin)
-    Check(loads == 1 and rowAllocations - before == 162 and #P.lastRows == 64,
-        "opening skin did not materialize its complete palette once")
-    Check(select(4, P.lastRows[1].get()) == 0.4, "deferred skin color lost opacity")
-    P.EnsureSectionContent(sections.colors_suite_skin)
-    Check(loads == 1 and rowAllocations - before == 162, "warm skin rebuilt its palette")
+    Check(loads == 0 and rowAllocations - before == 96 and Count("button") == 1,
+        "the Suite skin note loaded the skin engine or built color rows")
     -- Legacy hosts still expose every color without the lazy API.
     lazyHost, _G.MapkoSkin = false, nil
     before = rowAllocations
@@ -309,10 +318,11 @@ do
     local legacyFrames = frameCalls - beforeFrames
     Check(coldInstructions < legacyInstructions and coldFrames < legacyFrames,
         "cold Colors did not reduce VM work and native frame requests")
-    Check(rowAllocations - before == 258 and loads == 2, "legacy Colors lost palette coverage")
+    Check(rowAllocations - before == 194 and loads == 0, "legacy Colors lost palette coverage")
     lazyHost = true
     P.catalog, P.order, P.Suite.Skin, _G.MapkoSkin = oldCatalog, oldOrder, oldSkin, oldProvider
-    print(("Colors budget fixture: cold 2/258 rows, %d/%d VM instructions, %d/%d frame requests; warm 0 new rows")
+    P.EditorRegistry, P.pages, P.Button, P.SetTranslatedText = oldRegistry, oldPages, oldButton, oldTranslated
+    print(("Colors budget fixture: cold 0/194 rows, %d/%d VM instructions, %d/%d frame requests; warm 0 new rows")
         :format(coldInstructions, legacyInstructions, coldFrames, legacyFrames))
 end
 
@@ -328,6 +338,8 @@ P.Text = function(parent)
 end
 P.Button = function() Log("button"); return Frame() end
 P.Available, P.StatusText = function() return true end, function() return "Active" end
+-- Menu/Bridge.lua's last apply result per module (none failed here).
+P.feedback = {}
 P.SetTranslatedText = function(fontString, text) fontString.text = text end
 P.BindSectionSwitch = function(ctx, body, spec)
     Log("switch")
@@ -346,7 +358,7 @@ do
     local ctx = Ctx()
     Clear()
     Card(ctx, Builder(ctx), { open = false, colorSections = { { title = "Extra", rules = RULES } } })
-    Check(table.concat(log, ",") == "section suite_demo_demo_module,switch,text,description,button,reset,buildBody,finish,colors",
+    Check(table.concat(log, ",") == "section suite_demo_demo_module,switch,text,button,reset,buildBody,finish,colors",
         "an old host lost the module card's eager order: " .. table.concat(log, ","))
 end
 lazyHost = true
@@ -366,7 +378,7 @@ do
     local summaries = body.summaries
     Clear()
     P.EnsureSectionContent(body)
-    Check(table.concat(log, ",") == "ensure,text,description,button,rows,colors,buildBody,finish",
+    Check(table.concat(log, ",") == "ensure,text,button,rows,colors,buildBody,finish",
         "the module card's deferred build lost its order: " .. table.concat(log, ","))
     Check(texts[#texts].text == "Active" and body.summaries == summaries, "a module card built late must show its status at once, without a second summary")
     Clear()
@@ -399,54 +411,24 @@ do
 end
 
 ------------------------------------------------------------------ facades
--- HUD: every feature panel but the selected one is hidden.
-Load("Pages/HUD/HUDWorkspace.lua")
-do
-    local ctx = Ctx()
-    local facade = P.HUDMenu.Builder(ctx)
-    Clear()
-    local shown = Section(ctx, facade, "suite_hud_objectives_content", { open = true })
-    local hidden, _, hiddenBuilt = Section(ctx, facade, "suite_hud_announcements_layout", { open = true })
-    local shownEntry, hiddenEntry = shown._msuf2CollapsibleEntry, hidden._msuf2CollapsibleEntry
-    Check(shownEntry.lazyOpts.deferWhileHidden and hiddenEntry.lazyOpts.deferWhileHidden
-        and hiddenEntry.lazyOpts.shell, "the HUD facade must pass deferWhileHidden and keep the shell")
-    Check(shownEntry.built and not hiddenEntry.built and hiddenBuilt() == nil and hidden.resets == 1,
-        "an open HUD section on a hidden feature waits for its first show")
-    Check(hiddenEntry.builder ~= shownEntry.builder and hidden._msufSuiteHUDReveal,
-        "the lazy shell must still route through the facade to the feature builder")
-    P.EnsureSectionContent(hidden)
-    Check(hiddenEntry.built and hiddenBuilt(), "the hidden HUD section did not build on demand")
-end
--- Action bars: grouped sections sit in tabs; others stay in the page.
-Load("Pages/ActionBars/ActionBarsWorkspace.lua")
+-- HUD: the accordion facade (HUDWorkspace.lua) is gone; each tab attaches its editor shell on first show.
+-- suite_hud_basics_view_contract checks that only the shown tab has a shell and that a hidden tab's old
+-- section id builds and opens its tab on demand.
+Load("Menu/BasicsView.lua")
+Check(io.open(root .. "/MSUF_Suite_Options/Pages/HUD/HUDWorkspace.lua") == nil, "the HUD accordion facade came back")
+-- Action bars: the page runs on the shared editor shell (pattern v2) and has no lazy sections or
+-- workspace tabs any more; its parts build on first use (suite_editor_shell_contract.lua "actionbars").
 P.RegisterWorkspaceSearch = function() Log("workspace search") end
 P.RegisterSummary("actionbars", "size shown")
-do
-    local ctx = Ctx()
-    local facade = P.ActionBarMenu.Builder(ctx)
-    Clear()
-    local text = P.ActionBarMenu.Rules(ctx, facade, "suite_actionbars_bar_text", "Text", RULES, {})
-    local look = P.ActionBarMenu.Rules(ctx, facade, "suite_actionbars_look", "Look", RULES, {})
-    local shared, sharedEntries = P.ActionBarMenu.Rules(ctx, facade, "suite_actionbars_cooldowns", "Cooldowns", RULES, {})
-    local free = P.ActionBarMenu.Rules(ctx, facade, "suite_actionbars_custom", "Custom", RULES, { open = true })
-    local textEntry, lookEntry = text._msuf2CollapsibleEntry, look._msuf2CollapsibleEntry
-    Check(textEntry.open and not textEntry.built and text.resets == 1 and text.summaries == 1
-        and text._msufSuiteActionBarSectionId == "suite_actionbars_bar_text",
-        "an open section on a hidden action bar tab needs its header only")
-    Check(lookEntry.open and not lookEntry.built, "the Appearance tab must defer its look controls")
-    Check(shared._msuf2CollapsibleEntry.built and sharedEntries and Count("workspace search") > 0,
-        "the selected tab's first section must build at once with its search reveal")
-    Check(free._msuf2CollapsibleEntry.lazyOpts.deferWhileHidden == false and free._msuf2CollapsibleEntry.built,
-        "a section outside the tabs must not wait for a tab")
-    Clear()
-    P.EnsureSectionContent(text)
-    Check(textEntry.built and Count("rows") == 1 and Count("workspace search") == 2,
-        "the action bar section did not build on demand with its search reveal")
-end
+Check(not io.open(root .. "/MSUF_Suite_Options/Pages/ActionBars/ActionBarsWorkspace.lua", "rb"),
+    "the action bar workspace came back beside the editor shell")
 
 ------------------------------------------------------------------ pages
--- Nameplates: the enemy section opens by default; saved closed it is lazy,
--- and preview handles build it before they select a tab.
+-- Nameplates: the page is the editor (Parts | Inspector | Preview, Menu/EditorShell.lua); its old
+-- tabbed accordion sections (enemy Basics/Style/Text ..., lazy on a lazy host, eager on an old one)
+-- are gone, on every host. The section specs stay for search targets and status items; the old
+-- enemy tab selector (a preview handle's settings tab) routes to the editor's part selection and
+-- builds no section. The editor's own lazy panels: suite_nameplates_lazy_tabs_contract.
 local page
 P.RegisterPage = function(spec) page = spec end
 P.SectionRules = function(_, section)
@@ -486,41 +468,76 @@ P.Suite.NameplateExtensions = { Kinds = {
     { key = "neutralNpc", label = "Neutral" }, { key = "friendlyPlayer", label = "Friendly" },
     { key = "friendlyNpc", label = "Friendly NPC" },
 }, Contexts = {}, FirstTextSource = 2, LastTextSource = 1,
-    InteractionFields = {}, SkinKeys = { enemy = "enemySkinEnabled", neutral = "neutralSkinEnabled",
+    InteractionFields = {}, Patterns = {}, OpacityScopes = { "enemy", "neutral", "friendly", "friendlyNpc" },
+    ContextKeys = { enemy = "enemyContextEnabled", neutral = "neutralContextEnabled",
+        friendly = "friendlyContextEnabled", friendlyNpc = "friendlyNpcContextEnabled" }, SkinKeys = { enemy = "enemySkinEnabled", neutral = "neutralSkinEnabled",
         friendly = "friendlySkinEnabled", friendlyNpc = "friendlyNpcSkinEnabled" } }
+P.Suite.NameplateKinds = { ENEMY = "enemy", List = { "enemy", "neutral", "friendly", "friendlyNpc" } }
+P.NameplateBarTextures.EachStored = function(key, callback) callback(nil, key) end
 Load("Pages/Nameplates/NameplatesExtensions.lua")
 Load("Pages/Nameplates/NameplatesStatus.lua")
 Load("Pages/Nameplates/NameplatesSectionsLayout.lua")
 P.NameplatesSectionsLayout.TextCards = function() return -80, {} end
 P.NameplatesSectionsLayout.CastCards = P.NameplatesSectionsLayout.TextCards
 Load("Pages/Nameplates/Nameplates.lua")
--- Every tabbed nameplate accordion (Pages/Nameplates.lua SECTIONS) saved closed.
-local TABBED = { "enemyMarkers", "neutralMarkers", "friendlyMarkers", "friendlyNpcMarkers",
-    "enemyText", "friendlyText", "friendlyCast", "castbar",
-    "enemyOpacity", "neutralOpacity", "friendlyOpacity", "friendlyNpcOpacity",
-    "enemyBasics", "neutralBasics", "friendlyBasics", "friendlyNpcBasics",
-    "enemyStyle", "neutralStyle", "friendlyStyle", "friendlyNpcStyle",
-    "enemyRange", "neutralRange", "friendlyRange", "friendlyNpcRange" }
-do
+-- The editor parts the page attaches: the shell (Menu/EditorShell.lua), its top bar and the
+-- navigation (Menu/EditorNav.lua) have their own contracts; here they record what the page asks.
+local attached, selected = {}, {}
+local nameplatesMod = { adapter = {} }
+P.EditorShell = { Module = function() return nameplatesMod end,
+    Attach = function(ctx, spec) attached[#attached + 1] = { ctx = ctx, spec = spec } end }
+P.EditorTopBar = { Header = function() Log("top bar") end }
+P.EditorNav = { New = function(mod)
+    local nav = { SelectPart = function(part, opts)
+        if combat then return false end
+        selected[#selected + 1] = { part = part, opts = opts or {} }
+        return true
+    end }
+    mod.nav = nav
+    return nav
+end }
+P.NameplatesRegistry = { Stored = function(_, key) return key end }
+P.BuildNameplatesPreview = function() Log("preview"); return { kind = "preview" } end
+Load("Pages/Nameplates/NameplatesNav.lua")
+-- The old accordion ids, saved closed: none may come back as a lazy or an eager section.
+local TABBED = { "enemyMarkers", "enemyText", "castbar", "enemyOpacity", "enemyBasics", "enemyStyle", "enemyRange",
+    "friendlyBasics", "friendlyStyle", "friendlyNpcBasics" }
+local function NoSections(what)
+    for _, item in ipairs(log) do
+        Check(not item:find("^lazy suite_nameplates") and not item:find("^section suite_nameplates"),
+            what .. " built an accordion section: " .. item)
+    end
+    Check(Count("tabs") == 0 and Count("rows") == 0, what .. " built section tabs or rows")
+end
+for _, lazy in ipairs({ true, false }) do
+    lazyHost = lazy
     local saved = {}
     for _, key in ipairs(TABBED) do saved["suite_nameplates_" .. key] = false end
     local ctx = Ctx(saved)
     Clear()
+    attached = {}
     page.build(ctx)
-    Check(Count("tabs") == 0 and Count("lazy suite_nameplates_enemyBasics") == 1, "a closed enemy section built its tabs")
-    combat = true
-    local body = P.SelectNameplatesEnemyTab("elements")
-    Check(body and body.sectionId == "suite_nameplates_enemyMarkers" and Count("tabs") == 0,
-        "the enemy tab selector must return the section and build nothing in combat")
-    combat = false
-    -- The legacy preview route now opens Basic with the raid marker selected.
-    Check(P.SelectNameplatesEnemyTab("elements") == body and Count("tabs") == 1 and Count("select basic") == 1,
-        "the enemy tab selector must build the section, then select the tab")
-    lazyHost = false
-    Clear()
-    page.build(Ctx())
-    Check(Count("tabs") == #TABBED and P.SelectNameplatesEnemyTab("appearance") and Count("select frame") == 1,
-        "an old host builds the tabbed sections at once")
+    local host = lazy and "the editor page on a lazy host" or "the editor page on an old host"
+    NoSections(host)
+    Check(#attached == 1 and attached[1].ctx == ctx and attached[1].spec.module == "nameplates"
+        and attached[1].spec.ui and attached[1].spec.ui.kind == "preview" and Count("preview") == 1,
+        host .. " did not attach the one editor to its preview")
+    Check(#P.NameplateSections > 0, "the section specs (search targets, status items) were not prepared")
 end
+lazyHost = true
+-- A preview handle's old settings tab selects its part in the editor (All settings), returns no
+-- section to focus and builds nothing; in combat the editor refuses.
+local ROUTES = { elements = "raidIcon", markers = "raidIcon", text = "name", target = "target", appearance = "plate" }
+for tab, part in pairs(ROUTES) do
+    Clear()
+    selected = {}
+    Check(P.SelectNameplatesEnemyTab(tab) == nil and #selected == 1 and selected[1].part == part
+        and selected[1].opts.tab == "all", "the old enemy tab " .. tab .. " did not select the part " .. part)
+    Check(selected[1].opts.group == (part == "plate" and "look" or nil), "the plate tab lost its Look group")
+    NoSections("the old enemy tab selector")
+end
+combat, selected = true, {}
+Check(P.SelectNameplatesEnemyTab("elements") == nil and #selected == 0, "the old enemy tab selector changed the editor in combat")
+combat = false
 
-print("Suite lazy sections: shell/content split, summary before \"...\", onBuilt, lazy Colors budgets, combat refusal, module cards, skin tabs, facades and page selectors passed")
+print("Suite lazy sections: shell/content split, summary before \"...\", onBuilt, lazy Colors budgets, combat refusal, module cards, skin tabs, facades and the editor pages (no accordion sections) passed")

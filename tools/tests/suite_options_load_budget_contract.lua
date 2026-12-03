@@ -39,6 +39,49 @@ source = source:gsub('assert%(Suite.Menu.Attach%(%), "suite menu did not attach"
 ]], 1)
 local run = assert(loadstring(source, "@options-load-world"))
 SUITE_OPTIONS_FIXTURE, A7_CHUNKS = true, chunks
+-- A companion can finish loading after a single page or focus provider was left out of its TOC.
+-- Omit that real chunk for first use. Bound repeated loader calls so a recursive forwarder fails promptly.
+local function CheckPartialEditor(P, declarations, pass)
+    local filename = pass == 1 and "/Pages/Chat/Chat.lua" or "/Pages/QualityOfLife/QualityOfLife.lua"
+    local owner = pass == 1 and declarations.suite_chat or P.Suite.Menu
+    local method = pass == 1 and "build" or "FocusQualityOfLifeModule"
+    local cold, load, restore = owner[method], loadfile
+    loadfile = function(path)
+        if path:sub(-#filename) == filename then
+            return function(addon, namespace)
+                restore = function() assert(load(path))(addon, namespace) end
+            end
+        end
+        return load(path)
+    end
+    local sections = P.NameplateSections
+    loadfile = load
+    assert(restore and cold == owner[method], "partial companion unexpectedly installed " .. method)
+    local loadEditors, calls = P.LoadEditors, 0
+    P.LoadEditors = function()
+        calls = calls + 1
+        assert(calls == 1, method .. " recursed into its own cold forwarder")
+        return loadEditors()
+    end
+    local chat, messages = DEFAULT_CHAT_FRAME, {}
+    DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) messages[#messages + 1] = text end }
+    assert(cold() == false, "missing editor implementation did not refuse " .. method)
+    calls = 0
+    assert(cold() == false and #messages == 1 and messages[1]:find(method, 1, true),
+        "repeated missing editor action did not report its owner once")
+    DEFAULT_CHAT_FRAME = chat
+    P.LoadEditors = loadEditors
+    restore()
+    local supplied = owner[method]
+    assert(type(supplied) == "function" and supplied ~= cold, "reloading the omitted provider did not install " .. method)
+    -- A caller can keep the original function after its owner loads. Preserve arguments and all results.
+    owner[method] = function(a, b) return b, a end
+    local first, second = cold("first", "second")
+    assert(first == "second" and second == "first", "restored editor forwarder lost arguments or results")
+    owner[method] = supplied
+    return sections
+end
+
 local vm, kb, calls, before, native = 0, 0, 0, 0, {}
 for pass = 1, 2 do
     A7_BEGIN = function()
@@ -62,10 +105,42 @@ for pass = 1, 2 do
     end
     local world = run()
     local P = world.optionsNS
-    local sections = P.NameplateSections
+    assert(not C_AddOns.IsAddOnLoaded("MSUF_Suite_EditorContent"), "hidden editors loaded during a bare attach")
+    local declarations, realized = {}, {}
+    for _, spec in ipairs(P.pages) do
+        assert(world.M.pages[spec.key], "cold navigation missed " .. spec.key)
+        declarations[spec.key] = spec
+    end
+    local register = P.RegisterPage
+    P.RegisterPage = function(actual)
+        local stub = assert(declarations[actual.key], "editor added an undeclared navigation page")
+        assert(not realized[actual.key], "editor registered a page twice")
+        realized[actual.key] = true
+        for _, name in ipairs({ "title", "label", "nav", "navOrder", "reset" }) do
+            assert(stub[name] == actual[name], actual.key .. " changed " .. name .. " on first use")
+        end
+        for _, name in ipairs({ "aliases", "icon" }) do
+            local prior, supplied = stub[name] or {}, actual[name] or {}
+            assert(#prior == #supplied, actual.key .. " changed " .. name .. " count")
+            for i = 1, #prior do assert(prior[i] == supplied[i], actual.key .. " changed " .. name) end
+        end
+        local prior, supplied = stub.resetTargets or {}, actual.resetTargets or {}
+        assert(#prior == #supplied, actual.key .. " changed its reset target count")
+        for i = 1, #prior do
+            assert(prior[i].key == supplied[i].key and prior[i].title == supplied[i].title
+                and prior[i].ownerPage == supplied[i].ownerPage, actual.key .. " changed its reset route")
+        end
+        register(actual)
+    end
+    local sections = CheckPartialEditor(P, declarations, pass)
+    assert(C_AddOns.IsAddOnLoaded("MSUF_Suite_EditorContent"), "first editor access did not load the real addon")
+    for key in pairs(declarations) do assert(realized[key], "first use omitted " .. key) end
+    P.RegisterPage = register
     assert(#sections == 0, "hidden nameplate sections were allocated during Options attach")
     local rule = assert(P.catalog.nameplates.rules.auraEnemyDebuffScale)
-    assert(P.NameplateSearchTarget(rule) == "suite_nameplates_auraWorkspace", "cold aura search missed its lazy section")
+    local sectionId, part, exact = P.NameplateSearchTarget(rule)
+    assert(sectionId == "suite_nameplates_auras_size" and part == "Debuffs" and exact == false,
+        "cold aura search missed the Enemy debuff size editor")
     local sectionCount = #sections
     assert(sectionCount > 0 and P.NameplateSections == sections, "lazy nameplate sections changed their shared identity")
     P.NameplateSearchTarget(rule)

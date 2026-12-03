@@ -10,6 +10,7 @@ local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 },
     ItemQuality = { Poor = 0, Common = 1, Uncommon = 2 }, BagIndex = { Backpack = 0 } }
 Constants = { InventoryConstants = { NumBagSlots = 4 } }
+CurveConstants = { ScaleTo100 = {} }
 C_SpellBook = {}
 EventRegistry = { RegisterCallback = function() end }
 local frames, loads, featureLoads, optionLoads, loaded = {}, 0, 0, 0, {}
@@ -239,7 +240,6 @@ assert(optionLoads == 0 and frames[3].events.ADDON_LOADED)
 loaded.MidnightSimpleUnitFrames_Options = true
 frames[3]:callback("ADDON_LOADED", "MidnightSimpleUnitFrames_Options")
 assert(optionLoads == 1 and owner.Menu.attached and not next(frames[3].events))
--- The first enabled module loads the runtime once; disabling releases its events.
 assert(owner.Suite.Set("qol", "enabled", true))
 assert(loads == 1 and featureLoads == 1 and owner.Suite.states.qol.active)
 assert(owner.Suite.Set("quests", "enabled", true))
@@ -271,14 +271,44 @@ assert(exported.tooltipLayout ~= config.tooltipLayout and exported.tooltipLayout
 assert(not owner.TooltipAppearance.ImportLegacy({ tooltipLayout = { x = 4 } }, name), "migration overwrote a saved layout")
 assert(owner.Suite.Set("tooltipAppearance", "enabled", false))
 assert(tooltipLoads == 0, "an off module loaded its addon before the page requested it")
+config.enabled = true
+assert(owner.Suite.Status("tooltipAppearance") == "Loads after /reload", "dormant On was reported as Off")
+config.enabled = false
 local tooltips = assert(owner.TooltipAppearance.Engine(), "configuration did not load without Skinning")
 local card = tooltips.ItemTooltipCard
 assert(not tooltips.DB.enabled and card.Setting("x") == 17 and tooltipLoads == 1)
 assert(card.SetPreset("forever") and card.Setting("height") == 40, "standalone Forever preset was unavailable")
 assert(card.SetPreset("retail") and card.Setting("height") == 48, "standalone Retail preset was unavailable")
+-- A programmatic or imported On preference may precede runtime activation.
+config.enabled = true
 assert(owner.Suite.Set("tooltipAppearance", "enabled", true))
 assert(owner.Suite.states.tooltipAppearance.active and tooltips.DB.enabled and tooltipLoads == 1)
 assert(owner.Suite.Set("tooltipAppearance", "enabled", false))
 assert(not owner.Suite.states.tooltipAppearance.active and not tooltips.DB.enabled and not MapkoSkin)
+
+-- A cold saved-On module starts on the first deliberate On. The shared runtime
+-- is already registered, and the client may return its Forever diagnostic.
+local S = owner.Suite
+local dataAddon = S.catalog.dataTexts.addon
+local exists, nativeLoad, lock = C_AddOns.DoesAddOnExist, C_AddOns.LoadAddOn, InCombatLockdown
+local dataLoads, starts, stops = 0, 0, 0
+C_AddOns.DoesAddOnExist = function(name) return name == dataAddon or exists(name) end
+C_AddOns.LoadAddOn = function(name)
+    if name ~= dataAddon then return nativeLoad(name) end
+    dataLoads, loaded[name] = dataLoads + 1, true
+    S.instances.dataTexts = { Enable = function() starts = starts + 1 end, Refresh = function() end,
+        Disable = function() stops = stops + 1 end }
+    return nil, "FOREVER_DIAGNOSTIC"
+end
+S.Config("dataTexts").enabled = true
+S.states.dataTexts.unavailable = nil
+assert(S.Status("dataTexts") == "Loads after /reload")
+InCombatLockdown = function() return true end
+assert(not S.Set("dataTexts", "enabled", true) and dataLoads == 0)
+InCombatLockdown = lock
+assert(S.Set("dataTexts", "enabled", true) and S.Status("dataTexts") == "Active")
+assert(dataLoads == 1 and starts == 1 and S.Set("dataTexts", "enabled", true) and starts == 1)
+assert(S.Set("dataTexts", "enabled", false) and S.Status("dataTexts") == "Off" and stops == 1)
+C_AddOns.DoesAddOnExist, C_AddOns.LoadAddOn = exists, nativeLoad
 
 print("Standalone TOC boot, menu attach, on-demand activation and disable passed: " .. flavor)

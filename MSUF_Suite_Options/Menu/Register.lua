@@ -64,16 +64,15 @@ end
 local function PageEnabled(key)
     if key == "suite_macros" then return true end
     if not PageAddOnEnabled(key) then return false, P.Tr(ADDON_NOTICE) end
-    if key == "suite_skin" then
-        if P.SkinningEnabled() == true and Suite.Client.IsAddOnLoaded("MSUF_Suite_Skin") then return true end
-        if not PAGE_MODULES[key] then return false, "Off" end
-    end
+    if key == "suite_skin" and P.SkinningEnabled() then return true end
     local modules = PAGE_MODULES[key]
-    if not modules then return true end
-    for _, id in ipairs(modules) do
+    if not modules and key ~= "suite_skin" then return true end
+    local needsRuntime = key == "suite_cooldownManager" or key == "suite_buffReminders"
+    for _, id in ipairs(modules or {}) do
         local addon = P.catalog[id].addon
-        if S.Config(id).enabled == true and Suite.Client.AddOnEnabled(addon)
-            and Suite.Client.IsAddOnLoaded(addon) then return true end
+        if S.Config(id).enabled and Suite.Client.AddOnEnabled(addon) and (not needsRuntime or Suite.Client.IsAddOnLoaded(addon)) then
+            return true
+        end
     end
     return false, P.Tr("Off")
 end
@@ -122,19 +121,31 @@ local function InsertIndex(items, group, after)
 end
 
 -- The page keys of one navigation group, in their declared order.
-local function GroupPages(group)
-    local pages = {}
+local function NavigationGroups()
+    local groups = {}
     for _, page in ipairs(P.pages) do
-        if page.nav == group then pages[#pages + 1] = page end
+        local group = groups[page.nav]
+        if not group then
+            group = {}
+            groups[page.nav] = group
+        end
+        local pos = #group + 1
+        while pos > 1 and group[pos - 1].navOrder > page.navOrder do
+            group[pos] = group[pos - 1]
+            pos = pos - 1
+        end
+        group[pos] = page
     end
-    table.sort(pages, function(a, b) return a.navOrder < b.navOrder end)
-    for i, page in ipairs(pages) do pages[i] = page.key end
-    return pages
+    for _, group in pairs(groups) do
+        for i, page in ipairs(group) do group[i] = page.key end
+    end
+    return groups
 end
 
 -- Navigation rows are inserted in place (other Menu2 files hold references
 -- to these tables).
 local function AddNavigation()
+    local groups = NavigationGroups()
     local items = M.navItems
     if type(items) ~= "table" then return false end
     local pagesByKey = {}
@@ -154,7 +165,7 @@ local function AddNavigation()
             end
         end
     end
-    for _, spec in ipairs(NAV_GROUPS) do Place(spec, GroupPages(spec.id)) end
+    for _, spec in ipairs(NAV_GROUPS) do Place(spec, groups[spec.id] or {}) end
     -- A page without a known group still gets a row, at the end of Interface.
     for _, page in ipairs(P.pages) do
         if not placed[page.key] then Place(NAV_GROUPS[2], { page.key }) end
@@ -177,6 +188,7 @@ end
 -- (Bridge.lua): the first refresher a page registers clears it.
 local function PageBuilder(page)
     return function(ctx, ...)
+        if not P.LoadEditors() then return end
         M.TrackRefresh(ctx, P.ForgetAvailability)
         if not PageAddOnEnabled(page.key) then
             local notice = P.Text(ctx.wrapper, ADDON_NOTICE, 16, -20, math.max(240, (ctx.width or 720) - 32))
@@ -191,9 +203,31 @@ local function PageBuilder(page)
     end
 end
 
+local EDITOR_PAGES = {
+    suite_actionbars = true, suite_bags = true, suite_chat = true, suite_damageMeter = true, suite_dataTexts = true,
+    suite_hud = true, suite_minimap = true, suite_nameplates = true, suite_skin = true, suite_tooltips = true,
+}
+
+-- The preview target is in physical screen pixels. The surrounding controls use the menu's own units.
+function P.EditorPreviewUnits(frame)
+    if not (frame and frame.GetEffectiveScale and GetPhysicalScreenSize and UIParent) then return 420 end
+    local physical = GetPhysicalScreenSize()
+    local logical = UIParent:GetWidth()
+    local scale = frame:GetEffectiveScale()
+    if type(physical) ~= "number" or type(logical) ~= "number" or type(scale) ~= "number"
+        or physical <= 0 or logical <= 0 or scale <= 0 then return 420 end
+    return math.ceil(420 * logical * UIParent:GetEffectiveScale() / (physical * scale))
+end
+
+local function PreferredEditorWidth(frame)
+    -- Minimum rails (160 and 320), two 12-unit gaps, and the host wrapper/section/Nameplates insets.
+    return P.EditorPreviewUnits(frame) + 160 + 320 + 24 + 80
+end
+
 local function RegisterPages()
     for _, page in ipairs(P.pages) do
-        M.RegisterPage(page.key, { title = page.title, build = PageBuilder(page), version = 1 })
+        M.RegisterPage(page.key, { title = page.title, build = PageBuilder(page), version = 1,
+            preferredContentWidth = EDITOR_PAGES[page.key] and PreferredEditorWidth or nil })
     end
 end
 
@@ -280,7 +314,7 @@ end
 AddIcons()
 P.GameplayPage.Register()
 local nameplateTextures = P.NameplateBarTextures
-if nameplateTextures then nameplateTextures.Register(P.NameplateStyleSections) end
+if nameplateTextures then nameplateTextures.Register() end
 local nameplateFonts = P.NameplatesHostOptions
 if nameplateFonts then nameplateFonts.Register() end
 RegisterPages()
@@ -294,57 +328,13 @@ end, function(frame)
     return Suite.Skin.RegisterMenu(frame, "menuContent", true)
 end)
 
--- Menu2 asks for rows only while its layer overview is open. Keep Suite
--- settings in the Suite profile and use its validated/history-aware setter.
-local function SetSuiteLayer(edit, value)
-    return P.Set(edit.module, edit.key, value)
-end
-
+-- Menu2 asks for rows only while its layer overview is open. Menu/LayerProvider.lua lists every layered
+-- Suite part (Suite settings stay in the Suite profile, written through its validated, history-aware setter).
 local function RegisterSuiteLayers()
     if type(M.RegisterLayerOverviewProvider) ~= "function" then return end
-    M.RegisterLayerOverviewProvider("suite-owned-surfaces", function(sink)
-        local function Add(area, scope, label, module, key, enabled)
-            local config = S.Config(module)
-            local value = config and config[key]
-            local automatic = type(value) ~= "number" or value < 0
-            sink:Layer({
-                id = "suite." .. module .. "." .. key,
-                area = area, scope = scope, label = label,
-                value = automatic and 0 or value, default = 0,
-                automatic = automatic, enabled = enabled ~= false,
-                settingKey = "suite." .. module .. "." .. key,
-                edit = { kind = "external", set = SetSuiteLayer, module = module, key = key },
-            })
-        end
-
-        local cooldown = S.Config("cooldownManager")
-        for _, slot in ipairs(Suite.CDM.SLOTS) do
-            local keys = Suite.CDM.KEYS[slot.key]
-            Add("Suite Cooldown Manager", slot.title, "Whole bar", "cooldownManager", keys.layer,
-                cooldown.enabled and cooldown[keys.on])
-        end
-        local data = S.Config("dataTexts")
-        for _, id in ipairs(Suite.DataTextBarIDs(data)) do
-            local prefix = "bar" .. id
-            local name = data[prefix .. "Name"]
-            if type(name) ~= "string" or name == "" then name = P.Tr("Bar %d"):format(id) end
-            Add("Suite DataTexts", name, "Whole bar", "dataTexts", prefix .. "Layer",
-                data.enabled and data[prefix .. "Enabled"])
-        end
-        local meter = S.Config("damageMeter")
-        for i = 1, Suite.DamageMeterMaxWindows do
-            Add("Suite Damage Meter", P.Tr("Window %d"):format(i), "Whole window", "damageMeter", "w" .. i .. "Layer",
-                meter.enabled and i <= meter.windowCount)
-        end
-        local actions = S.Config("actionbars")
-        for i = 1, Suite.ActionBarCount do
-            Add("Suite Action Bars", Suite.ActionBarTitles[i], "Whole bar", "actionbars", "bar" .. i .. "Layer",
-                actions.enabled and actions["bar" .. i .. "Visibility"] ~= Suite.ActionBarEnum.VISIBILITY.NEVER)
-        end
-        local xp = S.Config("xpBar")
-        Add("Suite Quality of Life", "Experience", "Experience bar", "xpBar", "layer", xp.enabled)
-    end)
+    M.RegisterLayerOverviewProvider("suite-owned-surfaces", P.LayerProvider.Rows)
 end
+
 -- MSUF's Icon Skins page (Style > Icon Skins) is the one place where skins
 -- are chosen: "Where It Applies" gets a row per built-in cooldown manager bar,
 -- one for the custom bars and one for all action bars, each the hidden
