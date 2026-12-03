@@ -61,6 +61,61 @@ function Workspace.Rules(ctx, builder, page, module, section, title, rules, opts
     return P.RuleSection(ctx, builder, page, module, section, title, rules, opts)
 end
 
+-- Basics view (opt-in; BasicsView.lua): spec.basicsView = { state, texts,
+-- available(ui), endVisit(ui), refresh(ui, all) }. While the page's inspector
+-- shows (available), the tabs and the settings body stay hidden and the line
+-- under the preview switches to All settings, which shows them as before. A
+-- search hit or a jump into a hidden section shows them for the visit.
+function Workspace.AttachView(ui)
+    local options = ui.spec.basicsView
+    local View, builder = P.BasicsView, ui.builder
+    if not (options and View and builder.layoutEntries) then return ui end
+    View.Attach(ui, { state = options.state, texts = options.texts, available = options.available,
+        endVisit = options.endVisit, apply = Workspace.ApplyView })
+    ui.viewStrip = View.Strip(ui, builder, ui.spec.page, ui.spec.module)
+    return ui
+end
+
+-- The tabs and the body show for All settings; the line shows while Basics
+-- is possible at all.
+function Workspace.ApplyView(ui)
+    if not (ui.view and ui.finished) then return end
+    local View, strip = P.BasicsView, ui.viewStrip
+    local all = View.ShowsAll(ui)
+    ui.viewAll = all
+    local available = ui.view.available == nil or ui.view.available(ui)
+    ui.viewAvailable = available
+    local selector = ui.tabs or ui.selector
+    if selector then selector:SetShown(all) end
+    local divider = ui.toolbar and rawget(ui.toolbar, "divider")
+    if divider then divider:SetShown(all) end
+    ui.body:SetShown(all)
+    local flow = {}
+    strip.frame:SetShown(available)
+    if available then
+        flow[1] = strip.entry
+        View.PaintStrip(ui, strip, all)
+    end
+    if all then flow[#flow + 1] = ui.bodyEntry end
+    P.Suite.HostBridge.SetMenuFlowEntries(ui.builder, flow)
+    if ui.spec.basicsView.refresh then ui.spec.basicsView.refresh(ui, all) end
+end
+
+-- A page refresh: the view changes only when what decides it did. A saved All
+-- choice keeps ShowsAll true while the page's available(ui) changes (a module
+-- switched off or on), and the line follows available(ui).
+function Workspace.RefreshView(ui)
+    if not (ui.view and ui.finished) then return end
+    local available = ui.view.available == nil or ui.view.available(ui)
+    if ui.viewAll ~= P.BasicsView.ShowsAll(ui) or ui.viewAvailable ~= available then Workspace.ApplyView(ui) end
+end
+
+-- Every section for this visit: a jump or a search hit lands in a hidden one.
+function Workspace.Reveal(ui)
+    local View = P.BasicsView
+    if ui.view and ui.finished and not View.ShowsAll(ui) then View.Reveal(ui) end
+end
+
 local function Height(ui)
     local group = ui.groups[ui.selected]
     HM.SetSectionCursor(ui.body, -(group and group.height or 80) + 12)
@@ -97,14 +152,43 @@ local function Child(ui, id)
     return group.builder
 end
 
+-- The tab a section belongs to and its place in the tab list (unlisted
+-- sections join the first tab, after its listed ones).
+local FLAT = "all"
 local function Route(ui, sectionId)
     local suffix = sectionId:sub(#ui.spec.page + 2)
-    for _, tab in ipairs(ui.spec.tabs) do
+    for index, tab in ipairs(ui.spec.tabs) do
+        local position = 0
         for name in tab.sections:gmatch("%S+") do
-            if name == suffix or name == sectionId then return tab.id end
+            position = position + 1
+            if name == suffix or name == sectionId then return tab.id, index * 1000 + position end
         end
     end
-    return ui.spec.tabs[1].id
+    return ui.spec.tabs[1].id, 1999
+end
+
+-- A page with the Basics view has no tabs: All settings is one accordion
+-- list, as on the Nameplates page, in the order the tabs listed them.
+local function OrderFlat(ui)
+    local builder = ui.groups[FLAT].builder
+    local orders, keyed = {}, {}
+    for _, section in pairs(ui.sections) do
+        local entry = HM.GetSectionEntry(section)
+        if entry then orders[entry] = section._suiteWorkspaceOrder end
+    end
+    local last = 0
+    for index, entry in ipairs(builder.layoutEntries) do
+        -- An entry that is no section (a heading block) stays with the one before it.
+        last = orders[entry] or last
+        keyed[index] = { entry = entry, order = last, index = index }
+    end
+    table.sort(keyed, function(a, b)
+        if a.order ~= b.order then return a.order < b.order end
+        return a.index < b.index
+    end)
+    local flow = {}
+    for index, item in ipairs(keyed) do flow[index] = item.entry end
+    P.Suite.HostBridge.SetMenuFlowEntries(builder, flow)
 end
 
 function Workspace.Prepare(body, entries, module)
@@ -115,6 +199,7 @@ function Workspace.Prepare(body, entries, module)
         if widget then
             local before = HM.GetSearchTargetPrepare(widget)
             local function Reveal()
+                Workspace.Reveal(ui)
                 ui.select(body._suiteWorkspaceTab)
                 if before then before() end
                 return true
@@ -146,32 +231,42 @@ function Workspace.Builder(ctx, spec)
     header = header or builder:Section(Tr(spec.title), height)
     HM.SetFixedPreviewHeight(header, height)
     header:SetHeight(height)
+    -- The Basics view's line comes first in the flow (see Workspace.AttachView).
+    ui = Workspace.AttachView({ ctx = ctx, spec = spec, builder = builder, header = header, toolbar = toolbar,
+        groups = {}, sections = {}, selected = selections[spec.page] or spec.tabs[1].id })
     local body = builder:Section(Tr("Settings"), 120)
     if header.title then header.title:Hide() end
     if body.title then body.title:Hide() end
-    ui = { ctx = ctx, spec = spec, builder = builder, body = body, header = header, toolbar = toolbar,
-        width = HM.GetSectionWidth(body) or builder.width or 720, groups = {}, sections = {},
-        selected = selections[spec.page] or spec.tabs[1].id }
+    ui.body, ui.width = body, HM.GetSectionWidth(body) or builder.width or 720
+    if ui.view then ui.bodyEntry = builder.layoutEntries[#builder.layoutEntries] end
+    -- With the Basics view, All settings is one list (OrderFlat).
+    ui.flat = ui.view ~= nil
+    if ui.flat then ui.selected = FLAT end
     ctx.suiteWorkspace = ui
     ui.select = function(key)
+        if ui.flat then return Choose(ui, FLAT) end
         if ui.chooseTab then return ui.chooseTab(key) else return Choose(ui, key) end
     end
     function ui:Focus(sectionId)
         local section = self.sections[sectionId]
         if not section then return false end
+        Workspace.Reveal(self)
         self.select(section._suiteWorkspaceTab)
         P.EnsureSectionContent(section)
         if W.FocusCollapsibleSection then W.FocusCollapsibleSection(section, { flash = true }) end
         return true
     end
-    for _, tab in ipairs(spec.tabs) do Child(ui, tab.id) end
+    if ui.flat then Child(ui, FLAT) else
+        for _, tab in ipairs(spec.tabs) do Child(ui, tab.id) end
+    end
     if not ui.groups[ui.selected] then ui.selected = spec.tabs[1].id end
     local facade = {}
     function facade:CollapsibleSection(sectionId, title, sectionHeight, open)
-        local id = Route(ui, sectionId)
+        local id, order = Route(ui, sectionId)
+        if ui.flat then id = FLAT end
         local owner = Child(ui, id)
         local section = owner:CollapsibleSection(sectionId, title, sectionHeight, open)
-        section._suiteWorkspace, section._suiteWorkspaceTab = ui, id
+        section._suiteWorkspace, section._suiteWorkspaceTab, section._suiteWorkspaceOrder = ui, id, order
         section._suiteWorkspaceSection, section._suiteWorkspaceBuilder = sectionId, owner
         ui.sections[sectionId] = section
         return section
@@ -271,6 +366,18 @@ end
 
 -- Settings inside one accordion keep the preview and section actions above
 -- the tabs. Report only the selected panel's height to the accordion.
+function Workspace.FeatureTabPanels(body, width, tabs)
+    local values, panels = {}, {}
+    for _, tab in ipairs(tabs) do
+        local key = tab[1]
+        local panel = CreateFrame("Frame", nil, body)
+        panel:SetWidth(width + 32)
+        panels[key] = panel
+        values[#values + 1] = { value = key, text = P.Tr(tab[2]) }
+    end
+    return values, panels
+end
+
 function Workspace.FeatureTabs(ctx, body, page, module, width, y, values, panels, resize, selectShared)
     local picker = { ctx = ctx, header = body, width = width + 32, selected = values[1].value,
         spec = { page = page, module = module } }
@@ -313,12 +420,13 @@ function Workspace.Finish(ui)
     HM.SetMissingSectionResolver(entry, function(sectionId)
         local section = ui.sections[sectionId]
         if not section then return previousResolver and previousResolver(sectionId) end
+        Workspace.Reveal(ui)
         ui.select(section._suiteWorkspaceTab)
         P.EnsureSectionContent(section)
         return section
     end)
     local values, panels = {}, {}
-    for _, tab in ipairs(ui.spec.tabs) do
+    for _, tab in ipairs(ui.flat and {} or ui.spec.tabs) do
         values[#values + 1] = { value = tab.id, text = Tr(tab.label) }
         panels[tab.id] = ui.groups[tab.id].frame
     end
@@ -327,13 +435,16 @@ function Workspace.Finish(ui)
         if entry then
             local before = HM.GetSectionEnsureVisible(entry)
             HM.SetSectionEnsureVisible(entry, function(...)
+                Workspace.Reveal(ui)
                 ui.select(body._suiteWorkspaceTab)
                 if before then return before(...) end
             end)
         end
     end
     -- Keep page areas directly selectable; the shared tabs fit the header width.
-    if ui.spec.buildSelector then
+    if ui.flat then
+        OrderFlat(ui)
+    elseif ui.spec.buildSelector then
         ui.tabs, ui.chooseTab = ui.spec.buildSelector(ui, values, function(id) return Choose(ui, id) end)
     elseif W.SegmentTabs then
         local tabs, refresh, _, choose = W.SegmentTabs(ui.ctx, ui.header, {
@@ -365,5 +476,10 @@ function Workspace.Finish(ui)
     end
     ui.finished = true
     Choose(ui, ui.selected)
+    if ui.view then
+        -- A reveal lasts for the visit: leaving the page or closing the menu ends it.
+        P.BasicsView.EndVisitOnHide(ui, ui.ctx.wrapper)
+        Workspace.ApplyView(ui)
+    end
     if M.RelayoutPageHeaderHost then M.RelayoutPageHeaderHost() end
 end

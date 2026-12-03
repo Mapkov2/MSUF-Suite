@@ -60,58 +60,54 @@ local contexts = {}
 for _, page in ipairs({ "suite_bags", "suite_actionbars", "suite_chat", "suite_hud" }) do
     contexts[page] = E.build(page)
 end
-local plannerContext = contexts.suite_hud
-local hud = plannerContext._msufSuiteHUDWorkspace
-local selector = hud.selector or plannerContext.tabControls[1].segment
-local afkPosition
-for pos, choice in ipairs(selector.values) do
-    if choice.value == "afkScreen" then afkPosition = pos end
+-- The HUD page is one editor per tab (Pages/HUD/HUDPage.lua): the planner is its own tab beside AFK Screen,
+-- its old section id and its settings belong to its registry and its navigation opens that tab (this fixture's
+-- tabs have stand-in shells: the landing inside the inspector is suite_hud_basics_view's), and its Actions menu
+-- lists every planner area.
+local hudPage = assert(P.HUDMenu and P.HUDMenu.ui, "the HUD page did not build")
+local hud = { select = function(id) P.HUDMenu.Choose(hudPage, id) end }
+local tabIds, afkPosition = {}, nil
+for pos, tab in ipairs(P.HUDMenu.Tabs()) do
+    tabIds[pos] = tab.id
+    if tab.id == "afkScreen" then afkPosition = pos end
 end
-Check(afkPosition and selector.values[afkPosition + 1].value == "planningTools", "planner is missing beside AFK Screen")
-local plannerSections, sectionCount = {}, 0
-for _, section in ipairs(plannerContext.sections) do
-    if section.sectionId:match("^suite_hud_planningTools_") then
-        plannerSections[section.sectionId] = section
-        sectionCount = sectionCount + 1
-        Check(section.finished, "planner section does not contribute to page scroll height")
-        Check(not section:IsVisible(), "planner settings are shown in another HUD tab")
-    end
-end
-local module = assert(plannerSections.suite_hud_planningTools_module)
-local resolve = assert(P.HM.GetMissingSectionResolver(plannerContext.entry or plannerContext))
-Check(resolve(module.sectionId) == module, "section-only search cannot find the planner card")
-Check(hud.selected == "planningTools" and module:IsVisible() and not hud.preview.host.shown,
-    "focusing the planner card must reveal only the planner settings")
+Check(afkPosition and tabIds[afkPosition + 1] == "planningTools", "planner is missing beside AFK Screen")
+local planner = P.EditorRegistry.Modules().planningTools
 hud.select("afkScreen")
-P.HM.GetSectionEnsureVisible(P.HM.GetSectionEntry(module))()
-Check(hud.selected == "planningTools", "section focus did not reveal the planner card")
-local expectedSections = 1
+Check(planner.registry.LegacySection("suite_hud_planningTools_module") ~= nil, "the planner's old section has no home")
+planner.nav.Ui(true)
+Check(hudPage.selected == "planningTools", "section-only search cannot find the planner tab")
+local actionKeys = {}
+for _, action in ipairs(P.HUDMenu.Actions("planningTools")) do actionKeys[action.key] = true end
+Check(actionKeys.openPlanner, "planner has no direct launch action")
 for _, spec in ipairs(P.PlannerSections) do
     local available = not spec.hidden and not (spec.retail and flavor == "Forever")
-    local section = plannerSections["suite_hud_planningTools_" .. spec.key]
-    Check((section ~= nil) == available, "planner client visibility changed: " .. spec.key)
-    if available then
-        Check(section:IsVisible(), "planner section is hidden behind another topic: " .. spec.key)
-        expectedSections = expectedSections + 1
+    if spec.key ~= "characters" then
+        Check((actionKeys["planner." .. spec.key] == true) == available, "planner client visibility changed: " .. spec.key)
     end
-end
-Check(sectionCount == expectedSections, "planner has extra navigation sections")
-local launcherId = P.Meta("suite_hud", "planningTools", "action.openPlanner", "action").controlId
-Check(E.widgets[launcherId] ~= nil, "planner has no direct launch button in its first card")
-for _, spec in ipairs(P.PlannerSections) do
-    if not spec.hidden and not (spec.retail and flavor == "Forever") then
+    if available then
         for _, key in ipairs(spec.keys) do
-            local widget, meta = FindControl(plannerContext, "planningTools", key)
             hud.select("afkScreen")
-            Check(meta.searchPrepareKind == "hudWorkspace" and meta.searchPrepareValue == key,
-                "planner settings did not register a HUD search route: " .. key)
-            Check(meta.prepareExactSearchTarget(widget) == true and hud.selected == "planningTools",
-                "planner search target cannot reveal its HUD tab: " .. key)
+            Check(planner.registry.PartOf(key) ~= nil, "planner setting has no part: " .. key)
+            planner.nav.Ui(true)
+            Check(hudPage.selected == "planningTools", "planner search target cannot reveal its HUD tab: " .. key)
         end
     end
 end
+-- Bags is an editor shell page (pattern v2): its tool switches are parts of its
+-- registry, built lazily (suite_bags_inspector_contract checks the rows themselves).
+local bagsRegistry = P.EditorRegistry and P.EditorRegistry.Get("bags")
 for id, page in pairs(pages) do
-    if P.Available(id) then
+    if page == "suite_bags" or page == "suite_actionbars" or page == "suite_chat" then
+        local registry = page == "suite_bags" and bagsRegistry or P.EditorRegistry.Get(page == "suite_actionbars" and "actionbars" or "chat")
+        local record = P.Available(id) and registry and registry.Setting(id .. ":enabled")
+        Check(not P.Available(id) or record and registry.PartOf(id .. ":enabled"), "helper switch missing: " .. id)
+    elseif page == "suite_hud" then
+        -- A HUD tab's switch is its registry's presence row (the tab's shell builds it on demand).
+        local registry = P.EditorRegistry.Get(id)
+        Check(not P.Available(id) or registry and registry.Setting("enabled") and registry.PartOf("enabled"),
+            "helper switch missing: " .. id)
+    elseif P.Available(id) then
         local widget, meta = FindControl(contexts[page], id, "enabled")
         Check(widget and meta.sectionId == page .. "_" .. id .. "_module", "helper switch missing: " .. id)
         local row
@@ -124,7 +120,8 @@ for id, page in pairs(pages) do
 end
 for _, row in ipairs(cold) do
     local id = row.suiteModuleId
-    if pages[id] and row.settingKey and row.suiteRuleKey then
+    -- Bags and HUD rows are built lazily by the editor shell; their search identity is suite_editor_shell_contract (h).
+    if pages[id] and pages[id] ~= "suite_bags" and pages[id] ~= "suite_hud" and pages[id] ~= "suite_actionbars" and pages[id] ~= "suite_chat" and row.settingKey and row.suiteRuleKey then
         local _, meta = FindControl(contexts[pages[id]], id, row.suiteRuleKey)
         Check(meta and row.controlId == meta.controlId, "cold search identity differs from actual control: " .. row.settingKey)
     end
@@ -141,8 +138,13 @@ if flavor == "Mainline" then
     end
     Check(found ~= nil or E.widgets[control] ~= nil, "mail template editor has no action without visible rules")
 end
-local _, keyMeta = FindControl(contexts.suite_actionbars, "keyAudit", "onlyIssues")
-Check(keyMeta and keyMeta.sectionId == "suite_actionbars_keyAudit_module", "workspace rewrote the helper setting owner")
+local auditSetting
+for _, row in ipairs(cold) do
+    if row.settingKey == "msufsuite.keyAudit.onlyIssues" then auditSetting = row break end
+end
+local auditRegistry = P.EditorRegistry.Get("actionbars")
+Check(auditSetting and auditSetting.pageKey == "suite_actionbars"
+    and auditRegistry.PartOf("keyAudit:onlyIssues").key == "keyAudit", "workspace rewrote the helper setting owner")
 for id, label in pairs(P.OwnedTools) do
     if P.Available(id) then
         local wanted = P.Meta(pages[id], id, "action.open", "action").controlId
@@ -181,8 +183,8 @@ Check(opened == "raid", "raid link did not open exact tab")
 local skin = C_AddOns.GetAddOnEnableState
 C_AddOns.GetAddOnEnableState = function(name, ...) if name == "MSUF_Suite_Bags" then return 0 end return skin(name, ...) end
 P.ForgetAvailability()
-local ctx = E.build("suite_bags")
-Check(FindControl(ctx, "inventoryArchive", "enabled") ~= nil, "bag styling disabled the independent archive")
+Check(bagsRegistry and bagsRegistry.Setting("inventoryArchive:enabled") ~= nil and P.Available("inventoryArchive"),
+    "bag styling disabled the independent archive")
 C_AddOns.GetAddOnEnableState = skin
 P.ForgetAvailability()
 local warm = P.SearchRows()

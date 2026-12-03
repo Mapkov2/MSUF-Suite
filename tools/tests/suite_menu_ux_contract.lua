@@ -18,8 +18,8 @@ local mutations = {
         "if ui.retained == group and ui.rows[V.FeatureSectionId(group)].hasDetails then return true end" },
     filterTitle = { "Pages/QualityOfLife/QualityOfLifeNavigation.lua", "P.HideControlTitle(ui.filterControl)", "-- visible title" },
     copyWrap = { "Pages/ActionBars/ActionBars.lua", "popup:SetHeight(math.max(340, 264 + (popup.suiteCopySummary:GetStringHeight() or 42)))", "-- missing wrapped height" },
-    meterDefault = { "Pages/DamageMeter/DamageMeter.lua", '{ id = "shared", label = "Basics", sections = "damageMeter_module general details" },',
-        '{ id = "window", label = "Layout", sections = "windows" },\n            { id = "shared", label = "Basics", sections = "damageMeter_module general details" },' },
+    meterDefault = { "Pages/DamageMeter/DamageMeter.lua", "choice:SetShown(index == 1 or index - 1 <= count)",
+        "choice:SetShown(index > 1 and index - 1 <= count)" },
     reminderRelease = { "Pages/BuffReminders/BuffRemindersPreview.lua", "S.BuffRemindersReleasePreview(stage)", "do end" },
     reminderScale = { "Pages/BuffReminders/BuffRemindersPreview.lua", "stage:SetScale(nativeScale * fit)", "stage:SetScale(.25)" },
     reminderIdle = { "Pages/BuffReminders/BuffRemindersPreview.lua", "viewport:UnregisterAllEvents()", "-- kept hidden listeners" },
@@ -110,9 +110,9 @@ W.PageBuilder = function(ctx)
     return builder
 end
 W.EnsureSectionContent = function(body) body._uxBuild() end
-local focused = 0
+local focused
 W.FocusCollapsibleSection = function(body)
-    focused = focused + 1
+    focused = body
     local entry = HM.GetSectionEntry(body)
     if entry then entry.SetOpenByUser(true) else body:Show() end
     if body._uxBuild then body._uxBuild() end
@@ -148,21 +148,14 @@ local function Serialize(config)
     table.sort(rows)
     return table.concat(rows, "|")
 end
-for _, page in ipairs({ "suite_bags", "suite_buffReminders", "suite_damageMeter" }) do
+-- Bags and the Damage meter left the tab workspace (editor shell v2): suite_bags_inspector_contract
+-- and suite_damage_meter_inspector_contract check their lazy rows.
+for _, page in ipairs({ "suite_buffReminders" }) do
     local module = page:sub(7)
     local before = Serialize(P.S.Config(module))
     for _, width in ipairs({ 340, 760 }) do
         local ctx, ui = Build(page, width)
         assert(ui and #ui.spec.tabs >= 2, page .. ": no tab workspace")
-        if page == "suite_damageMeter" and width == 340 then
-            assert(ui.selected == "shared" and ui.spec.tabs[1].id == "shared",
-                "damage meter hid general settings on first open")
-            assert(ui.sections.suite_damageMeter_general._uxBuilt and ui.groups.shared.frame:IsShown(),
-                "damage meter general controls were not visible on first open")
-        end
-        if page == "suite_damageMeter" and width == 760 then
-            assert(ui.selected == "appearance", "damage meter lost the previously selected styling tab")
-        end
         assert(ui.header:GetHeight() >= ui.spec.height, page .. ": fixed preview lost its height")
         assert(ui.chooseTab and not ui.selector, page .. ": workspace must keep direct tabs")
         local tabs = assert(ctx.tabControls and ctx.tabControls[1], page .. ": missing area tabs")
@@ -170,13 +163,19 @@ for _, page in ipairs({ "suite_bags", "suite_buffReminders", "suite_damageMeter"
         for index, tab in ipairs(ui.spec.tabs) do
             assert(tabs.segment.values[index].value == tab.id, page .. ": wrong area tab order")
         end
-        local target = page == "suite_bags" and (ui.sections.suite_bags_bank and "suite_bags_bank" or "suite_bags_categories")
-            or page == "suite_buffReminders" and "suite_buffReminders_personalVisibility" or "suite_damageMeter_bars"
+        local target = page == "suite_buffReminders" and "suite_buffReminders_personalVisibility" or "suite_damageMeter_bars"
         local section = ui.sections[target]
         assert(section and not section._uxBuilt, page .. ": a closed section built eagerly")
-        assert(ui:Focus(target) and section._uxBuilt and ui.groups[section._suiteWorkspaceTab].frame:IsShown(),
+        focused = nil
+        assert(ui:Focus(target) and focused == section and section._uxBuilt and ui.groups[section._suiteWorkspaceTab].frame:IsShown(),
             page .. ": preview navigation did not reveal and build the target")
         Ensure(ctx)
+        local suffix = ".personal_showWorld"
+        local widget = Control(ctx, suffix)
+        ui.select(ui.spec.tabs[1].id)
+        assert(HM.GetSearchTargetPrepare(widget)(), page .. ": exact target preparation failed")
+        assert(ui.selected == ui.sections[widget.meta.sectionId]._suiteWorkspaceTab,
+            page .. ": search left the target in a hidden tab")
         if page == "suite_buffReminders" then
             local checked = 0
             for _, row in ipairs(frames) do
@@ -191,13 +190,6 @@ for _, page in ipairs({ "suite_bags", "suite_buffReminders", "suite_damageMeter"
             assert(ui.selected == "reminders" and Control(ctx, ".composer.kind").get() == "item",
                 "item search left the consumable input hidden")
         end
-        local suffix = page == "suite_bags" and ".showItemLevel"
-            or page == "suite_buffReminders" and ".personal_showWorld" or ".barHeight"
-        local widget = Control(ctx, suffix)
-        ui.select(ui.spec.tabs[1].id)
-        assert(HM.GetSearchTargetPrepare(widget)(), page .. ": exact target preparation failed")
-        assert(ui.selected == ui.sections[widget.meta.sectionId]._suiteWorkspaceTab,
-            page .. ": search left the target in a hidden tab")
         assert(not widget.scripts.OnUpdate and not ui.header.scripts.OnUpdate, "preview started polling")
     end
     assert(Serialize(P.S.Config(module)) == before, page .. ": navigation modified saved settings")
@@ -231,69 +223,55 @@ do
     assert(not next(events._events), "hidden editor kept its item data listener")
     c.items, C_Item = previous, items
 end
-assert(focused == 6, "preview links did not focus their exact sections")
--- Damage Meter master switches are available from collapsed sections and
--- keep their catalog search/reset identity after the body is built.
+-- The Damage Meter editor retains the old exact search destinations and saved preferences.
 do
     local config = P.S.Config("damageMeter")
-    local wasEnabled = config.enabled
+    local saved = { enabled = config.enabled, combatTime = config.combatTime, headerTimer = config.headerTimer, timer = config.timer }
     config.enabled = true
-    local ctx, ui = Build("suite_damageMeter", 340)
-    local expected = {
-        window = "headerVisible", timer = "combatTime", iconBorder = "iconBorder", button_target = "targetSelector",
-        namesFont = "showNames", valuesFont = "showValues", headerFont = "showTitle",
-        detailsFont = "detailsFontCustom", timerFont = "timerFontCustom",
-    }
-    local cold = {}
+    local ctx = Build("suite_damageMeter", 340)
+    local mod = P.EditorRegistry.Module("damageMeter")
+    local ui = assert(mod.nav.ui)
+    assert(mod.registry.Scopes()[1] == "all" and ui.selector.buttons[1]:IsShown() and ui.inspector:IsShown(),
+        "damage meter hid general settings on first open")
     if not P.SearchRows then
         M.RegisterSearchProvider = function() return true end
         Chunk(root .. "/MSUF_Suite_Options/Menu/SearchProvider.lua")("MSUF_Suite_Options", P)
         Chunk(root .. "/MSUF_Suite_Options/Menu/Search.lua")("MSUF_Suite_Options", P)
     end
-    for _, row in ipairs(P.SearchRows()) do cold[row.settingKey or ""] = row.sectionId end
-    for section, key in pairs(expected) do
-        local sectionId = "suite_damageMeter_" .. section
-        local body = assert(ui.sections[sectionId])
-        local entry = HM.GetSectionEntry(body)
-        local switch = Control(ctx, "." .. key)
-        local identity = "msufsuite.damageMeter." .. key
-        assert(not body._uxBuilt and entry.featureSwitch == switch and switch.parent == entry.header,
-            key .. " was missing from the collapsed accordion header")
-        assert(rawget(body, "summary") ~= nil, key .. " did not reserve header space for the switch and actions")
-        assert(switch.meta.settingKey == identity and cold[identity] == sectionId, key .. " lost its exact search target")
-        assert(HM.GetSearchTargetPrepare(switch)() and ui.selected == body._suiteWorkspaceTab,
-            key .. " search left the header hidden")
+    local indexed = {}
+    for _, row in ipairs(P.SearchRows()) do indexed[row.settingKey or ""] = row end
+    for _, key in ipairs({ "headerVisible", "combatTime", "iconBorder", "targetSelector", "showNames", "showValues",
+        "showTitle", "detailsFontCustom", "timerFontCustom" }) do
+        assert(indexed["msufsuite.damageMeter." .. key], key .. " lost its cold search identity")
+        local part = assert(mod.registry.PartOf(key))
+        assert(mod.nav.Reveal(key, { quiet = true }), key .. " did not reveal its editor")
+        assert(ui.inspector.part == (part.checklistParent or part), key .. " revealed the wrong part")
     end
-    assert(not rawget(ui.sections.suite_damageMeter_button_session, "headerSwitch")
-        and not rawget(ui.sections.suite_damageMeter_button_type, "headerSwitch"),
-        "Fight and Meter must not get separate controls for the shared selector preference")
-    Ensure(ctx)
-    for _, widget in ipairs(ctx.widgets) do
-        for _, key in pairs(expected) do
-            if widget.meta and widget.meta.settingKey == "msufsuite.damageMeter." .. key then
-                assert(widget == Control(ctx, "." .. key), key .. " also appeared in the section body")
-            end
+    local header, floating = mod.registry.Part("headerTimer"), mod.registry.Part("floatingTimer")
+    assert(mod.registry.PartOf("combatTime") == header and not mod.registry.PartOf("combatTime").checklistParent)
+    local beforeHeader, beforeFloating = config.headerTimer, config.timer
+    assert(P.Set("damageMeter", "combatTime", false))
+    assert(not mod.adapter.Presence(header) and not mod.adapter.Presence(floating), "timer master did not gate both displays")
+    assert(config.headerTimer == beforeHeader and config.timer == beforeFloating, "master switch erased timer choices")
+    local function Switch(part)
+        assert(mod.nav.SelectPart(part.key))
+        for _, row in ipairs(ui.elementPanel.rows) do
+            if row.def.key == part.key then return assert(row.switch) end
         end
+        error("timer has no switch: " .. part.key)
     end
-    local timer = Control(ctx, ".combatTime")
-    local headerTimer, floatingTimer = Control(ctx, ".headerTimer"), Control(ctx, ".timer")
-    local wasHeaderTimer, wasFloatingTimer, wasCombatTime = config.headerTimer, config.timer, config.combatTime
+    local toggle = Switch(header)
     local combat = P.Combat
     P.Combat = function() return true end
-    M.RequestRefresh()
-    assert(not timer.enabled)
-    timer.set(not wasCombatTime)
-    assert(config.combatTime == wasCombatTime, "timer header wrote in combat")
+    toggle:GetScript("OnClick")(toggle)
+    assert(not config.combatTime and config.headerTimer == beforeHeader, "timer list switch wrote in combat")
     P.Combat = combat
-    M.RequestRefresh()
-    timer.set(false)
-    assert(timer.enabled and not config.combatTime and not headerTimer.enabled and not floatingTimer.enabled,
-        "disabled master did not lock the timer choices")
-    assert(config.headerTimer == wasHeaderTimer and config.timer == wasFloatingTimer, "master switch changed display preferences")
-    assert(ui.sections.suite_damageMeter_timer._msufSuiteSectionReset())
-    assert(config.combatTime == P.catalog.damageMeter.rules.combatTime.default, "section reset skipped the header switch")
-    config.enabled, config.combatTime = wasEnabled, wasCombatTime
-    config.headerTimer, config.timer = wasHeaderTimer, wasFloatingTimer
+    toggle:GetScript("OnClick")(toggle)
+    assert(config.combatTime and config.headerTimer and config.timer == beforeFloating,
+        "enabling the header timer failed to restore its gate or changed the floating timer")
+    assert(mod.rows.Reset({ "combatTime" }) ~= false)
+    assert(config.combatTime == P.catalog.damageMeter.rules.combatTime.default)
+    assert(P.SetMany("damageMeter", saved))
 end
 -- A cold combat open waits for the native combat-end event. The real LoD
 -- renderer is the only drawing provider, including after cached page reuse.
@@ -352,8 +330,11 @@ do
     local preview, focus, relayout, segments = widgets.FixedPreviewSection, widgets.FocusCollapsibleSection,
         M.RelayoutPageHeaderHost, widgets.SegmentTabs
     widgets.FixedPreviewSection, widgets.FocusCollapsibleSection, M.RelayoutPageHeaderHost, widgets.SegmentTabs = nil, nil, nil, nil
-    local _, ui = Build("suite_bags", 340)
-    assert(ui.selector and ui:Focus("suite_bags_appearance"), "legacy host lost navigation")
+    -- Bags is an editor shell page (pattern v2): it builds on an old host and an old
+    -- section id still lands on its part (suite_bags_appearance -> Whole bag window, Look).
+    Build("suite_bags", 340)
+    local part, group = P.EditorRegistry.Module("bags").registry.LegacySection("suite_bags_appearance")
+    assert(part and part.key == "window" and group and group.id == "look", "legacy host lost navigation")
     widgets.FixedPreviewSection, widgets.FocusCollapsibleSection, M.RelayoutPageHeaderHost, widgets.SegmentTabs = preview, focus, relayout, segments
 end
 -- The composer keeps the existing persistence keys. Invalid/duplicate input
@@ -391,16 +372,17 @@ do
         and config.class_showWorld == false, "global inheritance changed another reminder type")
     P.S.Config, P.Set, P.Get, P.SetMany, P.Combat, C_Spell = getConfig, set, get, setMany, combat, spells
 end
--- Switching a meter window updates the original template controls only.
+-- Window tabs reveal controls bound to that window and keep the shared header visible.
 do
-    local ctx, ui = Build("suite_damageMeter", 760)
-    Ensure(ctx)
-    local picker, meter = Control(ctx, ".window.selected"), Control(ctx, ".w1Type")
-    local c = P.S.Config("damageMeter")
-    picker.set(2)
-    M.RequestRefresh()
-    assert(picker.get() == 2 and meter.get() == c.w2Type, "sticky picker and controls disagree")
-    assert(ui.header:IsVisible(), "window picker scrolled into a feature tab")
+    local count = P.Get("damageMeter", "windowCount")
+    assert(P.Set("damageMeter", "windowCount", 2))
+    local ctx = Build("suite_damageMeter", 760)
+    local mod = P.EditorRegistry.Module("damageMeter")
+    assert(mod.nav.Reveal("w2Type", { quiet = true }))
+    local meter = Control(ctx, ".w2Type")
+    assert(mod.scope == "w2" and meter.get() == P.Get("damageMeter", "w2Type"), "window tab and meter control disagree")
+    assert(mod.nav.ui.head:IsVisible(), "window tabs scrolled into the inspector")
+    assert(P.Set("damageMeter", "windowCount", count))
 end
 -- Selected QoL details sit between their row and the following row. The
 -- Filters update built rows without rebuilding; exact search reveals a hidden row.
@@ -470,11 +452,16 @@ end
 if (arg[2] or "Mainline") == "Mainline" then
     assert(skin, "skin fixture missing")
     MapkoSkin = skin
-    local _, ui = Build("suite_skin", 340)
-    assert(ui and #ui.spec.tabs == 2 and ui.chooseTab and not ui.selector and ui.header:GetHeight() >= 240,
-        "skinning lacks direct tabs or preview space")
-    assert(ui:Focus("suite_skin_icons") and ui.selected == "style", "window symbols did not open in Style")
-    assert(ui:Focus("suite_skin_window_controls") and ui.selected == "windows", "window position did not open in Blizzard windows")
+    local ctx = Build("suite_skin", 340)
+    local mod = P.EditorRegistry.Module("skinning")
+    local ui = mod.nav.ui
+    assert(ui.ctx == ctx and ui.skinPreview and ui.preview and ui.preview.frame:IsShown() and ui.previewColumn:IsShown()
+        and table.concat(mod.registry.Scopes(), ",") == "style,windows,addons",
+        "the narrow Skinning page lost a tab or its preview")
+    assert(mod.nav.Reveal("skin:icons.windowActions.style", { quiet = true })
+        and P.EditorRegistry.Scope(mod) == "style", "window symbols did not open in Style")
+    assert(mod.nav.Reveal("skin:windowControls.enabled", { quiet = true })
+        and P.EditorRegistry.Scope(mod) == "windows", "window controls did not open on Blizzard windows")
     MapkoSkin = nil
 end
 -- Override discovery includes shared/current-spec entries only and opens

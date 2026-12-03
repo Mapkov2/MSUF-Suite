@@ -2,6 +2,8 @@
 -- surface (the functions both MSUF builds share) and checks navigation
 -- placement, page registration, control coverage of every catalog setting,
 -- per-bar/per-window key mapping, enable gating and the locale merge.
+GetBindingAction = function() return "" end
+AbbreviateLargeNumbers = function(value) return tostring(value) end
 C_CreatureInfo = { GetClassInfo = function(id) return { className = "Class " .. id } end }
 LOCALIZED_CLASS_NAMES_MALE = {}
 GetProfessions = function() return nil end
@@ -10,6 +12,7 @@ local root = assert(arg[1], "repository root required")
 -- this stand-in lets errors raise, so a failing callback fails the test.
 securecallfunction = function(callback, ...) return callback(...) end
 GetTime = function() return 100 end
+GetPhysicalScreenSize = function() return 1920, 1080 end
 SetPortraitTexture = function(texture, unit) texture.unit = unit end
 function wipe(values) for key in pairs(values) do values[key] = nil end end
 -- Native posthooks preserve the original function's results.
@@ -26,12 +29,15 @@ C_PetBattles = { GetAbilityInfoByID = function() return nil end }
 StaticPopup_ShowCustomGenericConfirmation = function() end
 StaticPopup_Hide = function() end
 assert(flavor == "Mainline" or flavor == "Forever", "the Suite supports Retail and WoW Forever only")
+-- Child keys of Blizzard's templates are fields, not methods.
+local TEMPLATE_CHILDREN = { EditBox = true }
 local function Frame(kind)
     local f = { kind = kind, shown = true, scripts = {}, points = {}, text = "", width = 100, height = 20, enabled = true }
     return setmetatable(f, { __index = function(_, key)
-        if key == "mirror" or key == "label" or key == "fs" or key == "measured" or key == "powerGradient" or key == "meta"
-            or key == "previewGhost" or key == "previewGhostWidth"
-            or type(key) == "string" and (key:sub(1, 1) == "_" or key:find("^enemyPower")) then
+        -- As in the client an unset field reads nil: the pages' lowercase state (the editor's row.eye,
+        -- ui.layerButtons ...), "_" fields and template children; only the API's capitalized methods are
+        -- stubs. (SUITE_OPTIONS_FIXTURE_DATA_FIELDS, set by older tests, is now the default.)
+        if type(key) ~= "string" or key:find("^[%l_]") or TEMPLATE_CHILDREN[key] then
             return nil
         end
         return function() end
@@ -274,6 +280,11 @@ C_AddOns = {
     DoesAddOnExist = function(name) return name ~= "MapkoSkin" end,
     GetAddOnEnableState = AllEnabled,
     LoadAddOn = function(name)
+        if name == "MSUF_Suite_EditorContent" then
+            LoadTOC(name, {})
+            loaded[name] = true
+            return true
+        end
         if name == "MSUF_Suite_Options" then
             loaded[name] = true
             optionsNS = {}
@@ -293,6 +304,8 @@ dofile(root .. "/tools/tests/suite_test_support.lua").LoadBossTargetIndicator(ro
 local M, W, T = {}, {}, {}
 T.SkinEditBox = function(widget) widget.editSkinApplied = true end
 T.SkinPrimaryButton = function(widget) widget.primarySkinApplied = true end
+-- Menu2's alpha pulse (a search hit's row flash): records the last pulse.
+T.PlayAlpha = function(frame, fromAlpha, toAlpha, duration) frame.pulse = { fromAlpha, toAlpha, duration } end
 M.CreateMenuPopupPanel = function() return Widget("SectionPopup") end
 W.TopButton = function(parent, text)
     local button = Widget("SectionAction")
@@ -335,6 +348,8 @@ M.PreviewSelectionBar = {
         bar.axisX:SetSize(110, 22)
         bar.axisY:SetSize(110, 22)
         bar.axisY.plusButton = Widget("YPlus")
+        -- The exact X and Y inputs (MSUF's selection bar).
+        bar.editX, bar.editY = Widget("EditBox"), Widget("EditBox")
         bar.openButton, bar.resetButton = Widget("OpenSettings"), Widget("Reset")
         bar.openButton:SetSize(110, 18)
         bar.resetButton:SetSize(60, 18)
@@ -434,6 +449,7 @@ local function CheckSearchTargets(searchRows, pageContexts, requireReverse)
         if meta.controlId then byId[meta.controlId] = meta end
     end
     for _, widget in pairs(registeredControls) do Collect(widget.registeredMeta) end
+    for _, meta in pairs(M.searchWidgets) do Collect(meta) end
     for pageKey, ctx in pairs(pageContexts) do
         sections[pageKey] = {}
         for _, section in ipairs(ctx.sections) do sections[pageKey][section.sectionId] = true end
@@ -448,6 +464,40 @@ local function CheckSearchTargets(searchRows, pageContexts, requireReverse)
             end
         end
         for _, widget in ipairs(ctx.widgets) do Collect(rawget(widget, "registeredMeta") or widget.meta) end
+    end
+    -- Each editor allocates its widgets on demand. Check its resolved search identity
+    -- against the independently indexed owning part and group before building that section.
+    local editors = {}
+    for _, mod in pairs(optionsNS.EditorRegistry.Modules()) do
+        if mod.searchHost then
+            local pages = editors[mod.page] or {}
+            pages[#pages + 1], editors[mod.page] = mod, pages
+        end
+    end
+    local function EditorTarget(row)
+        for _, mod in ipairs(editors[row.pageKey] or {}) do
+            local destination, focus = mod.searchHost.ResolveTarget(row.pageKey, row)
+            local key = mod.hostState.pending
+            local part, group = mod.registry.HomeOf(key)
+            local entry = key and mod.search.EntryFor(key)
+            if part and group and entry and entry.sectionId == mod.registry.SectionId(part, group) then
+                local actual = focus and focus.sectionId or entry.sectionId
+                if actual == row.sectionId then return { sectionId = actual } end
+                -- The host also rewrites older section ids before opening the correct registry home.
+                if destination == mod.page and focus and focus.sectionId == entry.sectionId then
+                    return { sectionId = row.sectionId }
+                end
+            elseif key and not entry and mod.registry.PartOf(key) then
+                -- Some older shortcuts and host switches were never individual catalog rows. Reveal
+                -- the public target and compare the selected part with its declared registry owner.
+                local owner = mod.registry.PartOf(key)
+                if mod.nav.Reveal(key, { quiet = true }) and select(2, mod.nav.Current()) == owner.key then
+                    return { sectionId = row.sectionId }
+                end
+            elseif destination == "opt_fonts" and focus and focus.sectionId then
+                return { sectionId = row.sectionId }
+            end
+        end
     end
     local checked = 0
     for _, row in ipairs(searchRows) do
@@ -467,6 +517,74 @@ local function CheckSearchTargets(searchRows, pageContexts, requireReverse)
                 local movedToFonts = destination == "opt_fonts" and focus.sectionId == "opt_fonts_nameplate_text"
                     and pageContexts.suite_nameplates and pageContexts.suite_nameplates.nameplateTypography[row.settingKey]
                 if movedToFonts then actual = { sectionId = row.sectionId } end
+                if not actual or actual.sectionId ~= row.sectionId then actual = EditorTarget(row) or actual end
+                local barChip = row.controlId and (row.controlId:match("%.bar%d+%.manage$") or row.controlId:match("%.bar%d+%.duplicate$"))
+                if row.pageKey == "suite_dataTexts" and (row.editorAction or barChip) and row.sectionId then
+                    local part, _, scope = optionsNS.DataTextsRegistry.LegacyTarget(row.sectionId)
+                    if scope and scope.bar then
+                        local mod = optionsNS.EditorRegistry.Module("dataTexts")
+                        local tab = "bar" .. scope.bar
+                        assert(part == "bar" and mod.nav.SelectPart(part, { kind = tab, tab = "basics" }))
+                        local action = row.controlId and registeredControls[row.controlId]
+                        if action or row.settingKey == "msufsuite.dataTexts." .. tab .. "Enabled"
+                                and mod.registry.PartOf(tab .. "Enabled") == mod.registry.Part(part) then
+                            actual = { sectionId = row.sectionId }
+                        end
+                    end
+                end
+                if not actual and row.sectionId then
+                    local ctx = pageContexts[row.pageKey]
+                    local resolve = ctx.entry and optionsNS.HM.GetMissingSectionResolver(ctx.entry)
+                    current = ctx
+                    if resolve and resolve(row.sectionId) then
+                        for _, meta in pairs(M.searchWidgets) do Collect(meta) end
+                        local matches = bySetting[row.settingKey]
+                        local widget = row.controlId and registeredControls[row.controlId]
+                        actual = widget and widget.registeredMeta or matches and matches[row.sectionId]
+                        if not actual and row.settingKey then
+                            for _, control in ipairs(ctx.widgets) do
+                                local meta = rawget(control, "registeredMeta") or rawget(control, "meta")
+                                if meta and meta.settingKey == row.settingKey and meta.sectionId == row.sectionId then
+                                    actual = meta
+                                    break
+                                end
+                            end
+                        end
+                    end
+                end
+                if not actual or actual.sectionId ~= row.sectionId then
+                    for _, resolve in pairs(M.searchResolvers) do
+                        local page, focus = resolve(row.pageKey, row)
+                        if page and focus then
+                            local ctx = pageContexts[page]
+                            current = ctx
+                            local reveal = ctx and ctx.entry and optionsNS.HM.GetMissingSectionResolver(ctx.entry)
+                            local landed = reveal and focus.sectionId and reveal(focus.sectionId)
+                            local options = bySetting[focus.settingKey]
+                            local widget = focus.controlId and registeredControls[focus.controlId]
+                            local mapped = widget and widget.registeredMeta or options and options[focus.sectionId or false]
+                            if mapped and (mapped.sectionId == focus.sectionId or landed or not focus.sectionId) then
+                                actual = { sectionId = row.sectionId }
+                                break
+                            end
+                            if landed and not focus.controlId and not focus.settingKey then
+                                local mod = optionsNS.EditorRegistry.Modules()[row.suiteModuleId]
+                                local state = mod and mod.hostState.landed
+                                local key = state and state.key
+                                local part = key and mod.registry.PartOf(key)
+                                local selected = mod and select(2, mod.nav.Current())
+                                local record = key and mod.registry.Setting(key)
+                                local rule = key and mod.rows.Rule(key)
+                                local chip = part and mod.nav.ui.inspector.chips and mod.nav.ui.inspector.chips.colors
+                                local foundColor = part and selected == part.key and (record.color or rule and rule.color)
+                                    and chip and chip:IsShown()
+                                local allBars = row.pageKey == "suite_dataTexts" and target:match("%.bar%d+%.shared$")
+                                    and mod and mod.nav.Current() == "allBars" and selected == "bar"
+                                if foundColor or allBars then actual = { sectionId = row.sectionId }; break end
+                            end
+                        end
+                    end
+                end
                 assert(actual, "cold search target has no built control: " .. target)
                 assert(actual.sectionId == row.sectionId,
                     "cold search target points to the wrong section: " .. target .. " expected=" .. tostring(row.sectionId) .. " actual=" .. tostring(actual.sectionId))
@@ -496,9 +614,12 @@ local function CheckSearchTargets(searchRows, pageContexts, requireReverse)
     end
     return checked
 end
+M.searchWidgets, M.searchResolvers = {}, {}
+M.RegisterSearchTargetResolver = function(name, resolve) M.searchResolvers[name] = resolve end
 M.RegisterSearchWidget = function(widget, meta)
     assert(widget and type(meta) == "table" and type(meta.pageKey) == "string")
     widget.searchMeta = meta
+    M.searchWidgets[widget] = meta
     return widget
 end
 M.AddTooltip = function(widget, title, body, opts)
@@ -530,6 +651,10 @@ M.BindSliderAt = function(ctx, parent, label, _, _, low, high, step, _, get, set
     slider.parent, slider.low, slider.high, slider.step = parent, low, high, step
     return Bind(ctx, slider, get, set, nil, label)
 end
+M.BindToggleAt = function(ctx, parent, label, x, y, width, get, set, meta)
+    local toggle = W.SwitchAt(parent, label, x, y, width)
+    return Bind(ctx, toggle, get, set, meta, label)
+end
 M.BindDropdownAt = function(ctx, parent, label, x, y, values, w, get, set, meta)
     local dropdown = Widget("Dropdown")
     dropdown._msuf2Title = Widget("FontString")
@@ -544,23 +669,40 @@ M.BindTextInputAt = function(ctx, parent, label, x, y, w, get, set, blur, meta)
     return Bind(ctx, box, get, set, meta, label)
 end
 M.BindDropdownWidget = function(ctx, widget, get, set, meta) return Bind(ctx, widget, get, set, meta, widget.label) end
-W.Dropdown = function(parent, label) local d = Widget("Dropdown"); d.label = label; return d end
-W.SwitchAt = function(parent) local switch = Widget("Switch"); switch.parent = parent; return switch end
+W.Dropdown = function(parent, label, values)
+    local dropdown = Widget("Dropdown")
+    dropdown.parent, dropdown.label, dropdown.values = parent, label, values
+    return dropdown
+end
+W.SwitchAt = function(parent, label)
+    local switch = Widget("Switch")
+    switch.parent, switch.text = parent, Widget("FontString")
+    switch.text:SetText(label)
+    return switch
+end
 W.MoveWidget = function() end
+-- The scope bar's rows: buttons wrap at maxRight (Menu2 measures before it builds).
+local function ScopeRows(values, opts, place)
+    local startX, y = opts.startX or 16, opts.centerY or -28
+    local x, maxRight = startX, opts.maxRight or opts.width or 720
+    for index, item in ipairs(values) do
+        local width = item.width or math.max(44, #(item.text or "") * 7 + 16)
+        if x > startX and x + width > maxRight then x, y = startX, y - 30 end
+        if place then place(index, item, x, y) end
+        x = x + width + 8
+    end
+    return { bottomY = y - 12 }
+end
+W.MeasureScopeOverrideBar = function(values, opts) return ScopeRows(values, opts) end
 W.ScopeOverrideBar = function(ctx, parent, opts)
     local bar = Widget("ScopeOverrideBar")
     bar.values, bar.buttons, bar.label = opts.values, {}, Widget("FontString")
-    local startX, y = opts.startX or 16, opts.centerY or -28
-    local x, maxRight = startX, opts.maxRight or opts.width or 720
-    for index, item in ipairs(opts.values) do
-        local width = item.width or math.max(44, #(item.text or "") * 7 + 16)
-        if x > startX and x + width > maxRight then x, y = startX, y - 30 end
-        x = x + width + 8
+    local metrics = ScopeRows(opts.values, opts, function(index, item)
         local button = Widget("Button")
+        button.text, button.value = item.text, item.value
         button:SetScript("OnClick", function() bar:SetValue(item.value) end)
         bar.buttons[index] = button
-    end
-    local metrics = { bottomY = y - 12 }
+    end)
     function bar:GetLayoutMetrics() return metrics end
     function bar:SetValue(value)
         if opts.getValue() ~= value then opts.setValue(value) end
@@ -568,6 +710,28 @@ W.ScopeOverrideBar = function(ctx, parent, opts)
     end
     M.TrackRefresh(ctx, function() bar:SetValue(opts.getValue()) end)
     return bar
+end
+W.Segment = function(parent, _, values, width)
+    local segment = Widget("Segment")
+    segment.parent, segment.values, segment.buttons = parent, values, {}
+    segment:SetSize(width, 26)
+    for i, item in ipairs(values) do
+        local button = Widget("Button")
+        button.parent, button.value = segment, item.value
+        button:SetText(item.text)
+        segment.buttons[i] = button
+    end
+    return segment
+end
+M.BindSegment = function(ctx, segment, get, set, meta)
+    segment.meta = meta
+    for _, button in ipairs(segment.buttons) do
+        button:SetScript("OnClick", function()
+            set(button.value)
+            segment:SetValue(get())
+        end)
+    end
+    M.TrackRefresh(ctx, function() segment:SetValue(get()) end)
 end
 W.SegmentTabs = function(ctx, parent, opts)
     local segment = Widget("SegmentTabs")
@@ -632,7 +796,7 @@ W.SetCollapsibleSummary = function(body, text)
     body._msuf2CollapsibleEntry._msuf2UXSummary = true
 end
 W.SettingsRows = function(ctx, parent, spec)
-    local controls, y = {}, spec.y
+    local controls, list, y = {}, {}, spec.y
     for _, row in ipairs(spec.rows) do
         local widget = Bind(ctx, Widget(row.kind), row.get, row.set, row, row.label)
         widget.rowKind, widget.row = row.kind, row
@@ -642,9 +806,11 @@ W.SettingsRows = function(ctx, parent, spec)
             widget._msuf2Title.parent, widget._msuf2Title.text = parent, row.label
         end
         controls[row.id] = widget
+        list[#list + 1] = widget
         y = y - 40
     end
-    return { controls = controls, bottomY = y }
+    -- Menu2 returns the controls by id and in row order.
+    return { controls = controls, list = list, bottomY = y }
 end
 W.RoleButton = function(parent, text, role)
     local button = Widget("RoleButton")
@@ -658,6 +824,7 @@ W.PageBuilder = function(ctx)
     local b = { width = ctx.width, parent = ctx.wrapper, x = ctx._msuf2ContentX or 0,
         y = -12 - (ctx._msuf2TopInset or 0), collapsibles = {}, layoutEntries = {} }
     function b:Header() ctx.headers = (ctx.headers or 0) + 1 end
+    function b:RequestRelayoutCollapsibles() self:RelayoutCollapsibles() end
     function b:RelayoutCollapsibles()
         self.relayouts = (self.relayouts or 0) + 1
         local y = self._collapsibleStartY or -12
@@ -673,19 +840,15 @@ W.PageBuilder = function(ctx)
         self.y = y
         if ctx.SetContentHeight then ctx:SetContentHeight(-y + 42) end
     end
-    if ctx.key == "suite_actionbars" or ctx.key == "suite_dataTexts" or ctx.key == "suite_hud" or ctx.key == "suite_macros"
-        or ctx.key == "suite_devMode" or ctx.key == "suite_qualityOfLife" or ctx.key == "gameplay"
-        or ctx.key == "suite_chat" or ctx.key == "suite_minimap" or ctx.key == "suite_bags" or ctx.key == "suite_skin"
-        or ctx.key == "suite_tooltips" then
-        function b:Section(title, height)
-            local body = Widget("Panel")
-            body.title, body.parent = Widget("FontString"), ctx.wrapper
-            body._msuf2Width = ctx.width
-            body:SetHeight(height)
-            self.y = self.y - height - 12
-            if ctx.key == "suite_dataTexts" then ctx.pageItems[#ctx.pageItems + 1] = body end
-            return body
-        end
+    -- Menu2's plain section (every editor page's shell, Menu/EditorShell.lua).
+    function b:Section(title, height)
+        local body = Widget("Panel")
+        body.title, body.parent = Widget("FontString"), ctx.wrapper
+        body._msuf2Width = ctx.width
+        body:SetHeight(height)
+        self.y = self.y - height - 12
+        if ctx.key == "suite_dataTexts" then ctx.pageItems[#ctx.pageItems + 1] = body end
+        return body
     end
     function b:CollapsibleSection(id, title, _, defaultOpen)
         local body, outer, header = Widget("Section"), Widget("SectionOuter"), Widget("SectionHeader")
@@ -706,6 +869,7 @@ W.PageBuilder = function(ctx)
             if entry.open and entry._msuf2EnsureContent then entry._msuf2EnsureContent() end
             b:RelayoutCollapsibles()
         end
+        entry.SetOpenImmediate = entry.SetOpenByUser -- This host double has no click animation.
         header:SetScript("OnClick", function() entry.SetOpenByUser(not entry.open) end)
         if ctx.entry then ctx.entry.sections[id] = body end
         ctx.sections[#ctx.sections + 1] = body
@@ -723,10 +887,10 @@ W.PageBuilder = function(ctx)
     if ctx.category then
         function b:LazyCollapsibleSection(id, title, height, open, build, opts)
             local body = self:CollapsibleSection(id, title, height, open)
-            local entry, built = body._msuf2CollapsibleEntry, false
+            local entry = body._msuf2CollapsibleEntry
             if opts and opts.shell then opts.shell(body, entry) end
             entry._msuf2EnsureContent = function()
-                if not built then built = true; build(body, entry) end
+                if not entry.contentBuilt then entry.contentBuilt = true; build(body, entry) end
                 return true
             end
             return body
@@ -773,6 +937,10 @@ W.AttachFixedPreviewExpander = function(section, toolbar, box, opts)
         box:ApplyCompactPreviewPresentation(true)
         return true
     end
+    -- Menu2 lays the open preview out again (a fill or a window resize).
+    function expander:Relayout()
+        box:ApplyCompactPreviewPresentation(not self.expanded)
+    end
     section.expander = expander
     return expander
 end
@@ -780,6 +948,8 @@ end
 -- Capabilities the catalogs probe, so every module counts as available.
 SecureHandlerExecute, SecureHandlerSetFrameRef, RegisterStateDriver =
     function() end, function() end, function() end
+C_Secrets = { ShouldAurasBeSecret = function() return false end }
+C_UnitAuras = C_UnitAuras or {}
 C_DamageMeter = { GetCombatSessionFromType = function() end }
 Enum = { DamageMeterType = { DamageDone = 0 }, SpellBookSpellBank = { Player = 0 },
     StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 },
@@ -799,7 +969,34 @@ issecretvalue = function(value) return actionPreview.secret ~= nil and rawequal(
 Minimap = { SetMaskTexture = function() end }
 C_EventUtils = { IsEventValid = function() return true end }
 -- The client's pixel helper (the caption painter, MSUF_Suite/Core/WindowCaption.lua).
-PixelUtil = PixelUtil or { GetPixelToUIUnitFactor = function() return 1 end }
+PixelUtil = PixelUtil or { GetPixelToUIUnitFactor = function() return 1 end,
+    GetNearestPixelSize = function(size, scale, minimum) return math.max(minimum or 0, math.floor(size * scale + .5)) / scale end }
+-- The client's timers: callbacks wait for the next frame (RunFrames); a check that counts or forbids
+-- timers swaps in its own C_Timer and restores this one.
+local frameQueue = {}
+local function Timer(fn)
+    local timer = { callback = fn }
+    function timer:Cancel() self.cancelled = true end
+    frameQueue[#frameQueue + 1] = function() if not timer.cancelled then fn(timer) end end
+    return timer
+end
+C_Timer = {
+    After = function(_, fn) Timer(fn) end,
+    NewTimer = function(_, fn) return Timer(fn) end,
+    NewTicker = function(_, fn) return Timer(fn) end,
+}
+local function RunFrames()
+    while frameQueue[1] do table.remove(frameQueue, 1)() end
+end
+-- The chat colors the Chat editor's sample lines read (empty: the preview's fallbacks).
+ChatTypeInfo = ChatTypeInfo or {}
+-- Blizzard's main chat window (the Chat preview reads where Blizzard keeps it).
+ChatFrame1 = ChatFrame1 or Widget("ChatFrame")
+-- An item the client has not cached has no name yet (the sample's link falls back to its own).
+C_Item = C_Item or { GetItemNameByID = function() return nil end }
+RAID_CLASS_COLORS = RAID_CLASS_COLORS or { MAGE = { r = .25, g = .78, b = .92 }, PRIEST = { r = 1, g = 1, b = 1 },
+    WARRIOR = { r = .78, g = .61, b = .43 }, HUNTER = { r = .67, g = .83, b = .45 }, ROGUE = { r = 1, g = .96, b = .41 } }
+GetClassAtlas = GetClassAtlas or function(class) return "classicon-" .. tostring(class):lower() end
 
 -- Boot the suite core as the client would, then attach the menu.
 LoadTOC("MSUF_Suite", {})
@@ -891,7 +1088,10 @@ do (function()
     }
     for i = #targets, 1, -1 do
         local id = targets[i][1]
-        if optionsNS.QoLOwners.PageFor(id) and not optionsNS.Available(id) then table.remove(targets, i) end
+        if optionsNS.QoLOwners.PageFor(id) and not optionsNS.Available(id) then table.remove(targets, i)
+        -- The HUD page's displays are editor tabs there (pattern v2); suite_hud_basics_view_contract
+        -- checks their Edit Mode route on the real host.
+        elseif optionsNS.QoLOwners.PageFor(id) == "suite_hud" then table.remove(targets, i) end
     end
     for _, target in ipairs(targets) do
         assert(movers.RegisterOwnedMover(target[1], target[2], { quickPosition = false,
@@ -935,94 +1135,76 @@ do
     local ctx = { key = "suite_bags", width = 720, refreshers = {}, widgets = {}, sections = {},
         pageItems = {}, entry = { sections = {} } }
     current = ctx
-    M.pages.suite_bags.build(ctx)
-    local bankSection = false
-    for _, section in ipairs(ctx.sections) do
-        if section.sectionId == "suite_bags_bank" then bankSection = true end
-    end
-    assert(bankSection,
-        "Bank organisation must render only when this client has visible bank controls")
-    -- Reset section restores the visible organisation settings only; the
-    -- player's custom categories are data, not a setting of that section.
-    local organisation
-    for _, section in ipairs(ctx.sections) do
-        if section.sectionId == "suite_bags_organisation" then organisation = section end
-    end
+    -- The page is the shared editor shell (pattern v2): parts instead of sections. This
+    -- fixture's frames cannot host the shell (suite_editor_shell_contract.lua bags and
+    -- suite_bags_inspector_contract.lua build it on the real menu); its data and adapter here.
+    assert(M.pages.suite_bags and M.pages.suite_bags.build, "the Bags page is not registered")
+    local editor = assert(optionsNS.EditorRegistry.Get("bags"), "the Bags page has no editor registry")
+    local bankPart = editor.Part("bank")
+    assert(bankPart and #editor.GroupsFor(bankPart) > 0,
+        "the Bank part must list the bank settings this client has")
     local bags = S.Config("bags")
     do
-        local shortcut = assert(registeredControls["menu2.suite_bags.bags.action.reagentPositionBlocker"],
-            "the reagent bag section has no shortcut to the blocking setting")
-        local available, gamepad, panel, bridge = S.Availability, S.GamepadUI, S.PanelButton, M.SearchBridge
+        -- The reagent bag window part is greyed with the setting that blocks its position
+        -- (the parts list names it); navigation never changes the placement.
+        local adapter, part = optionsNS.BagsAdapter, editor.Part("reagentWindow")
+        local available, gamepad, panel = S.Availability, S.GamepadUI, S.PanelButton
         local enabled, view, merged = bags.enabled, bags.inventoryView, bags.combineReagentBag
         local moved, x, y = bags.reagentWindowMoved, bags.reagentWindowX, bags.reagentWindowY
         local views = Suite.BagsView
         local position = S.catalog.bags.rules.reagentWindowMoved
-        local target
         S.Availability = function() return true end
         S.GamepadUI = function() return false end
         S.PanelButton = function() return nil end
-        M.SearchBridge = { OpenSearchTarget = function(page, _, _, _, route, exact)
-            assert(page == "suite_bags" and exact.sectionId == "suite_bags_organisation"
-                and route.accordion["suite_bags:suite_bags_organisation"], "shortcut did not open Inventory organisation")
-            local controlId = exact.settingKey:gsub("^msufsuite%.", "menu2.suite_bags.")
-            local widget = registeredControls[controlId]
-            assert(widget and widget.registeredMeta.settingKey == exact.settingKey
-                and widget.registeredMeta.sectionId == exact.sectionId, "shortcut did not target a registered setting")
-            target = exact.settingKey
-            return true, true, true, true
-        end }
         bags.enabled, bags.inventoryView, bags.combineReagentBag = true, views.CATEGORIES, false
         bags.reagentWindowMoved, bags.reagentWindowX, bags.reagentWindowY = true, -1084, 1010
         optionsNS.Refresh()
-        assert(not shortcut:IsShown() and optionsNS.RuleEnabled("bags", position), "shortcut appeared with no blocker")
+        assert(adapter.Blocker(nil, part) == nil and optionsNS.RuleEnabled("bags", position), "a blocker with no blocker")
         assert(S.Set("bags", "combineReagentBag", true))
-        assert(shortcut:IsShown() and shortcut.enabled and not optionsNS.RuleEnabled("bags", position),
-            "an active merge setting did not provide a usable shortcut from the disabled controls")
-        shortcut.scripts.OnClick(shortcut)
-        assert(target == "msufsuite.bags.combineReagentBag" and bags.combineReagentBag,
-            "shortcut did not focus the merge setting or changed it")
-        bags.combineReagentBag, target = false, nil
-        shortcut.scripts.OnClick(shortcut)
-        assert(not target and not shortcut:IsShown(), "a stale shortcut navigated after the blocker was removed")
-        bags.combineReagentBag = true
+        assert(adapter.Blocker(nil, part) == "combineReagentBag" and not optionsNS.RuleEnabled("bags", position),
+            "an active merge setting did not block the reagent window part")
+        local label = optionsNS.Tr(S.catalog.bags.rules.combineReagentBag.label)
+        assert(adapter.ReasonText("combineReagentBag"):find(label, 1, true),
+            "the blocked reagent window part does not name the merge setting")
         bags.inventoryView = views.SINGLE
-        optionsNS.Refresh()
-        shortcut.scripts.OnClick(shortcut)
-        assert(target == "msufsuite.bags.inventoryView" and bags.inventoryView == views.SINGLE,
-            "One bag did not focus the inventory view before the disabled merge switch")
-        target, bags.inventoryView, bags.combineReagentBag = nil, views.REAGENT_SECTION, false
-        optionsNS.Refresh()
-        shortcut.scripts.OnClick(shortcut)
-        assert(target == "msufsuite.bags.inventoryView" and not optionsNS.RuleEnabled("bags", position),
-            "the reagent section did not link back to the inventory view")
-        M.SearchBridge.OpenSearchTarget = function() return true, true, false, false end
-        ctx.suiteWorkspace.select("layout")
-        shortcut.scripts.OnClick(shortcut)
-        assert(ctx.suiteWorkspace.selected == "inventory", "the shortcut did not open the Inventory tab on the legacy path")
-        assert(bags.reagentWindowMoved and bags.reagentWindowX == -1084 and bags.reagentWindowY == 1010,
-            "navigation changed the reagent bag placement")
+        assert(adapter.Blocker(nil, part) == "inventoryView", "One bag did not name the inventory view first")
+        bags.inventoryView, bags.combineReagentBag = views.REAGENT_SECTION, false
+        assert(adapter.Blocker(nil, part) == "inventoryView" and not optionsNS.RuleEnabled("bags", position),
+            "the reagent section did not block the reagent window part")
         bags.inventoryView = views.BLIZZARD_GRID
-        optionsNS.Refresh()
-        assert(not shortcut:IsShown() and optionsNS.RuleEnabled("bags", position), "Blizzard grid treated integration as active")
+        assert(adapter.Blocker(nil, part) == nil and optionsNS.RuleEnabled("bags", position),
+            "Blizzard grid treated integration as active")
         bags.inventoryView = views.SINGLE
         S.GamepadUI = function() return true end
-        optionsNS.Refresh()
-        assert(not shortcut:IsShown() and optionsNS.RuleEnabled("bags", position), "the Gamepad UI treated integration as active")
-        S.Availability, S.GamepadUI, S.PanelButton, M.SearchBridge = available, gamepad, panel, bridge
+        assert(adapter.Blocker(nil, part) == nil and optionsNS.RuleEnabled("bags", position),
+            "the Gamepad UI treated integration as active")
+        assert(bags.reagentWindowMoved and bags.reagentWindowX == -1084 and bags.reagentWindowY == 1010,
+            "the blocker changed the reagent bag placement")
+        S.Availability, S.GamepadUI, S.PanelButton = available, gamepad, panel
         bags.enabled, bags.inventoryView, bags.combineReagentBag = enabled, view, merged
         bags.reagentWindowMoved, bags.reagentWindowX, bags.reagentWindowY = moved, x, y
-        ctx.suiteWorkspace.select("bags")
         optionsNS.Refresh()
     end
+    -- A part reset restores the part's rows only; the player's custom categories are
+    -- data with no row (noControl, keep), so no reset ever touches them.
     local savedCategories, savedColumns = bags.customCategories, bags.inventoryColumns
     bags.customCategories, bags.inventoryColumns = "1|Raid mats|12", 9
-    assert(organisation and organisation._msufSuiteSectionReset and organisation._msufSuiteSectionReset(),
-        "Inventory organisation has no section reset")
+    local categories = editor.Setting("customCategories")
+    assert(categories and categories.noControl and categories.keep and editor.RowId(categories, "customCategories") == nil,
+        "the custom categories became a resettable row")
+    local rows = optionsNS.EditorRegistry.Module("bags").rows
+    assert(rows.Reset({ "inventoryColumns" }), "the Whole bag window part has no reset")
     assert(S.Config("bags").inventoryColumns == S.catalog.bags.rules.inventoryColumns.default
         and S.Config("bags").customCategories == "1|Raid mats|12",
         "Reset section must keep the player's custom categories")
     bags.customCategories, bags.inventoryColumns = savedCategories, savedColumns
     -- One clear for remembered character gold: DataTexts balances and the Bags history.
+    -- It sits on the finance part's currency row (BagsAdapter.Editors.currencyPicker).
+    if not registeredControls["menu2.suite_bags.bags.action.clearGold"] then
+        local env = { ctx = ctx, controlWidth = 400, sectionId = "suite_bags_finance_currencies" }
+        optionsNS.BagsAdapter.Editors.currencyPicker(env, { frame = CreateFrame("Frame"), widgets = {} },
+            { keys = { "currencyIDs" } })
+    end
     local clear = registeredControls["menu2.suite_bags.bags.action.clearGold"]
     local savedLedger, savedHistory = Suite.RootDB.goldLedger, Suite.RootDB.suiteBagGold
     Suite.RootDB.goldLedger = { alt = { name = "Alt", money = 5 } }
@@ -1075,24 +1257,23 @@ do
     -- WoW Forever's Gamepad UI: OpenAllBags from the page's call would run
     -- Blizzard's frame controls manager in it (ContainerFrame.OpenBag); there
     -- the gamepad's bag button opens the bags and Open bags stays off.
-    local open = assert(registeredControls["menu2.suite_bags.bags.action.open"], "the Bags page has no Open bags action")
-    local previousGamepad, previousOpenAll, bagOpens = S.GamepadUI, _G.OpenAllBags, 0
-    _G.OpenAllBags = function() bagOpens = bagOpens + 1 end
-    open.scripts.OnClick(open)
-    assert(bagOpens == 1, "Open bags stopped opening the bags outside the Gamepad UI")
-    S.GamepadUI = function() return true end
-    open.scripts.OnClick(open)
-    assert(bagOpens == 1, "Open bags ran OpenAllBags from the Suite's call under the Gamepad UI")
-    S.GamepadUI, _G.OpenAllBags = previousGamepad, previousOpenAll
+    -- Open bags is a top bar action of the editor shell; a fixture host without MSUF's
+    -- scope bar builds no top bar (suite_bags_inspector_contract checks it on the real menu).
+    local open = registeredControls["menu2.suite_bags.bags.action.open"]
+    if open then
+        local previousGamepad, previousOpenAll, bagOpens = S.GamepadUI, _G.OpenAllBags, 0
+        _G.OpenAllBags = function() bagOpens = bagOpens + 1 end
+        open.scripts.OnClick(open)
+        assert(bagOpens == 1, "Open bags stopped opening the bags outside the Gamepad UI")
+        S.GamepadUI = function() return true end
+        open.scripts.OnClick(open)
+        assert(bagOpens == 1, "Open bags ran OpenAllBags from the Suite's call under the Gamepad UI")
+        S.GamepadUI, _G.OpenAllBags = previousGamepad, previousOpenAll
+    end
     -- disabledCategories was read but never written; per-category switches cover it.
     assert(S.catalog.bags.rules.disabledCategories == nil, "the dead disabledCategories setting returned")
-    -- The look help names every preset of the look choice.
-    local page = assert(io.open(root .. "/MSUF_Suite_Options/Pages/Bags/Bags.lua", "rb")):read("*a")
-    local lookHelp = page:match('"suite_bags_look".-help = "(.-)"')
-    for _, name in ipairs(S.catalog.bags.rules.look.choices) do
-        assert(name == "Custom" or (lookHelp and lookHelp:find(name, 1, true)),
-            "the look help does not name the preset " .. name)
-    end
+    -- The look's choices name its presets; the setting carries no help paragraph under it (HINTS_BRIEF).
+    assert(editor.Setting("look").hint == nil, "the look setting has a hint again")
     current = previous
 end
 
@@ -1102,225 +1283,18 @@ do
     local previous=current
     local bars={key="suite_actionbars",width=720,refreshers={},widgets={},sections={},pageItems={},entry={sections={}}}
     current=bars
-    M.pages.suite_actionbars.build(bars)
-    -- The bar workspace changes only the view. Exact search reveals its tab
-    -- and fine settings before focus, retaining the original section identity.
-    do
-        local workspace = assert(bars._msufSuiteActionBarWorkspace, "action bar settings still use a flat accordion")
-        assert(bars.pageItems[1] == "fixed-preview" and bars.fixedPreview,
-            "selected bar preview does not precede the scrolling settings")
-        assert(bars.fixedPreview.record.heightResolver() == 294 and bars.fixedPreview.section:GetHeight() == 294,
-            "host compact-preview clamp leaves actionbar controls overlapping the settings viewport")
-        local function Control(path)
-            for _, widget in ipairs(bars.widgets) do
-                if widget.meta and widget.meta.controlId == "menu2.suite_actionbars.actionbars." .. path then return widget end
-            end
-            return registeredControls["menu2.suite_actionbars.actionbars." .. path]
-        end
-        local function Section(id)
-            for _, body in ipairs(bars.sections) do if body.sectionId == "suite_actionbars_" .. id then return body end end
-        end
-        local cfg, previousCurrent = S.Config("actionbars"), current
-        current = bars
-        local before, oldBar, historyBefore = {}, Control("editor.selected").get(), historyWrites
-        for key, value in pairs(cfg) do before[key] = value end
-        assert(workspace.groups.shared.frame:IsShown() and not workspace.groups.layout.frame:IsShown()
-            and bars.tabControls[1].segment.values[1].value == "shared",
-            "All action bars must be the first tab and the initial workspace")
-        local preview = bars._msufSuiteActionBarPreview
-        local readFlyout = S.ActionBarPreviewFlyout
-        S.ActionBarPreviewFlyout = function() return "UP", 3 end
-        workspace.select("flyouts")
-        local sample = assert(preview.flyout, "Flyouts tab lacks a sample")
-        assert(preview.host:GetHeight() == 196 and bars.fixedPreview.record.heightResolver() == 358,
-            "open sample did not reserve room in the fixed preview")
-        assert(preview.flyoutTile == preview.tiles[3], "preview missed the assigned launcher")
-        assert(sample:IsShown() and sample.arrow:IsShown() and sample.entries[1].count:IsShown(), "missing Flyout art or counts")
-        local oldEntrySize = sample.entries[1]:GetWidth()
-        cfg.flyoutArrowStyle, cfg.flyoutArrowSize, cfg.flyoutButtonScale, cfg.bar1FlyoutDirection = 4, 20, 125, 5
-        M.RequestRefresh()
-        assert(sample.arrow.texture:match("FlyoutArrowForever$") and sample.arrow:GetWidth() == 20, "preview arrow was not restyled")
-        assert(sample.entries[1]:GetWidth() > oldEntrySize and sample.entries[1].points[1][3] == "TOPRIGHT", "sample did not resize or turn")
-        cfg.flyoutArrow, cfg.flyoutStackCounts = false, false
-        S.ActionBarPreviewFlyout = function() return "UP" end
-        M.RequestRefresh()
-        assert(sample:IsShown() and not sample.arrow:IsShown() and not sample.entries[1].count:IsShown(), "preview kept hidden overlays")
-        assert(preview.flyoutTile == preview.tiles[3], "turning the arrow off moved the preview")
-        S.ActionBarPreviewFlyout = readFlyout
-        for _, key in ipairs({ "flyoutArrow", "flyoutArrowSize", "flyoutArrowStyle", "flyoutButtonScale", "flyoutStackCounts",
-            "bar1FlyoutDirection" }) do cfg[key] = before[key] end
-        workspace.select("shared")
-        assert(not sample:IsShown(), "flyout sample leaked into another tab")
-        assert(preview.host:GetHeight() == 132 and bars.fixedPreview.record.heightResolver() == 294,
-            "leaving Flyouts did not restore the preview height")
-        local copy = Control("editor.copyTo")
-        assert(Control("editor.selected")._msuf2Title.text == optionsNS.Tr("Preview bar")
-            and preview.status.text == optionsNS.Tr("Shared settings affect every action bar.")
-            and not Control("selected.enabled").shown and not copy.shown,
-            "shared settings misleadingly expose selected-bar editing controls")
-        assert(not Control("selected.enabled")._msuf2Label.shown and not Control("selected.enabled")._msuf2LabelHit.shown,
-            "shared settings retain the native switch's sibling label or clickable hit area")
-        assert(Section("actionbars_module").title == optionsNS.Tr("Enable action bars"),
-            "module switch still duplicates the All action bars category label")
-        assert(not Section("quick") and Control("quick.bar3").meta.sectionId == "suite_actionbars_actionbars_module",
-            "individual bar switches must live inside Enable action bars")
-        workspace.select("text")
-        Control("quick.bar3"):_msuf2PrepareExactSearchTarget()
-        assert(workspace.selected == "shared", "search cannot reveal the merged individual bar switches")
-        copy:_msuf2PrepareExactSearchTarget()
-        assert(workspace.selected == "layout" and copy.shown,
-            "search could not reveal the scoped Copy To control")
-        copy.scripts.OnClick(copy)
-        local copyPopup
-        for _, candidate in ipairs(copyPopups) do if candidate.button == copy then copyPopup = candidate end end
-        assert(copyPopup.shown)
-        workspace.select("shared")
-        assert(not copyPopup.shown and not copy.shown, "scoped copy popup remained open in shared settings")
-        Control("selected.enabled"):_msuf2PrepareExactSearchTarget()
-        assert(workspace.selected == "visibility" and Control("selected.enabled").shown,
-            "search could not reveal the selected-bar switch")
-        assert(Control("selected.enabled")._msuf2Label.shown and Control("selected.enabled")._msuf2LabelHit.shown,
-            "returning to individual settings did not restore the whole switch")
-        assert(not Section("editor").defaultOpen and Section("bar_layout").defaultOpen,
-            "primary layout controls should start open and optional tools collapsed")
-        assert(not Section("bar_layout")._msufSuiteActionBarDetails.panel:IsShown(), "fine offsets start expanded")
-        workspace.select("text")
-        assert(workspace.groups.text.frame:IsShown() and not workspace.groups.layout.frame:IsShown(), "tab selection did not update")
-        assert(Control("editor.selected")._msuf2Title.text == optionsNS.Tr("Selected bar")
-            and preview.status.text == string.format(optionsNS.Tr("Editing: %s"), optionsNS.Tr("Action bar 1")),
-            "individual-bar settings do not identify the editing scope")
-        local details = Section("bar_layout")._msufSuiteActionBarDetails
-        local modeOwners = 0
-        for _, widget in ipairs(bars.widgets) do
-            if widget.meta and widget.meta.settingKey == "msufsuite.actionbars.bar1Visibility" then modeOwners = modeOwners + 1 end
-        end
-        assert(modeOwners == 1, "visibility-mode search can resolve to a fixed-bar switch")
-        Control("bar1X"):_msuf2PrepareExactSearchTarget()
-        assert(workspace.selected == "layout" and details.panel:IsShown(), "exact search left a fine setting hidden")
-        assert(workspace.body:GetHeight() >= workspace.groups.layout.height, "fine settings were clipped by the workspace")
-        assert(workspace.navigation == bars.fixedPreview.section and workspace.inset == 0,
-            "category navigation is not above the live preview in the fixed header")
-        assert(bars.tabControls[1].segment.points[1][5] == -12 and not bars.tabControls[1].segment._msuf2Title.shown,
-            "native category title inset overlaps the selected-bar label")
-        details.toggle:GetScript("OnClick")()
-        assert(not details.panel:IsShown(), "fine settings cannot collapse again")
-        workspace.select("text")
-        local exact = Control("bar1X").registeredMeta
-        assert(type(exact) == "table", "warm search row lost its stable metadata")
-        assert(exact.searchPrepareKind == "actionbarWorkspace" and exact.searchPrepareValue == "bar1X",
-            "warm search row lacks its workspace prepare contract")
-        assert(exact.settingKey == "msufsuite.actionbars.bar1X" and exact.sectionId == "suite_actionbars_bar_layout"
-            and exact.controlId == "menu2.suite_actionbars.actionbars.bar1X",
-            "label-only host metadata discarded the stable exact search identity")
-        assert(exact.prepareExactSearchTarget(Control("bar1X"), exact) == true and details.panel:IsShown()
-            and workspace.selected == "layout", "warm exact control identity left its target hidden")
-        details.show(false)
-        workspace.select("text")
-        Section("bar_background")._msuf2CollapsibleEntry._msuf2EnsureVisible()
-        assert(workspace.selected == "appearance", "section search cannot reveal a hidden tab")
-        assert(historyWrites == historyBefore, "workspace view changes wrote profile history")
-        for key, value in pairs(before) do assert(cfg[key] == value, "view navigation changed " .. key) end
-        local picker, toggle = Control("editor.selected"), Control("selected.enabled")
-        assert(toggle.meta.classification == "action" and toggle.meta.settingKey == nil,
-            "selected bar switch shadows the exact visibility-mode search target")
-        picker.set(3)
-        cfg.bar3Visibility = 4
-        toggle.set(false)
-        assert(cfg.bar3Visibility == 6 and cfg.bar3ResumeVisibility == 4 and cfg.enabled == before.enabled,
-            "selected bar switch disabled the module or lost the visibility rule")
-        toggle.set(true)
-        assert(cfg.bar3Visibility == 4 and cfg.bar1Visibility == before.bar1Visibility, "selected switch hit the wrong bar")
-        assert(historyWrites == historyBefore + 2, "selected bar switches do not form independent undo steps")
-        do
-            local find = assert(Control("editor.find"), "selected-bar recovery button missing")
-            local keybind = assert(Control("header.bindings"), "header keybind button missing")
-            assert(Control("editor.bindings"), "submenu keybind button was removed")
-            local oldBind, presses = S.OpenQuickKeybind, 0
-            S.OpenQuickKeybind = nil
-            M.RequestRefresh()
-            assert(not keybind.enabled, "header keybind enabled before runtime loads")
-            S.OpenQuickKeybind = function() presses = presses + 1; return true end
-            M.RequestRefresh()
-            local bindHistory = historyWrites
-            assert(keybind.enabled, "header keybind disabled with runtime loaded")
-            keybind.scripts.OnClick(keybind)
-            assert(presses == 1 and historyWrites == bindHistory, "keybind mode changed profile history")
-            workspace.select("shared")
-            assert(keybind.shown, "shared settings hide global keybind mode")
-            workspace.select("layout")
-            S.OpenQuickKeybind = oldBind
-            local opened, oldOpen, wasEnabled = nil, S.OpenEditMode, cfg.enabled
-            S.OpenEditMode = function(id, element) opened = {id,element}; return true end
-            cfg.enabled, cfg.bar3Visibility, cfg.bar3ResumeVisibility = true, 6, 5
-            cfg.bar3Point, cfg.bar3X, cfg.bar3Y = 9, 4000, -3000
-            local oldHistory = historyWrites
-            M.RequestRefresh()
-            assert(find.shown and find.enabled, "off bar cannot be recovered")
-            find.scripts.OnClick(find)
-            assert(cfg.bar3Point == Suite.ActionBarEnum.POINT.CENTER and cfg.bar3X == 0 and cfg.bar3Y == 0,
-                "recovery did not center the selected bar")
-            assert(cfg.bar3Visibility == 6 and cfg.bar3ResumeVisibility == 5,
-                "position recovery enabled an off bar or changed its remembered visibility")
-            assert(cfg.bar1X == before.bar1X and cfg.bar1Visibility == before.bar1Visibility,
-                "recovery touched a different bar")
-            assert(not opened, "off-bar recovery opened Edit Mode")
-            assert(historyWrites == oldHistory + 1, "recovery was not one undo step")
-            cfg.bar3Visibility = 5
-            find.scripts.OnClick(find)
-            assert(opened and opened[1] == "actionbars" and opened[2] == "bar3",
-                "enabled-bar recovery did not select its mover")
-            workspace.select("shared")
-            assert(not find.shown, "shared settings expose a selected-bar action")
-            find:_msuf2PrepareExactSearchTarget()
-            assert(workspace.selected == "layout" and find.shown, "search left the recovery action hidden")
-            local oldCombat, oldX, count = InCombatLockdown, cfg.bar3X, historyWrites
-            InCombatLockdown = function() return true end
-            M.RequestRefresh()
-            assert(not find.enabled and not keybind.enabled, "header actions enabled in combat")
-            S.OpenQuickKeybind = function() presses = presses + 1 end
-            keybind.scripts.OnClick(keybind)
-            assert(presses == 1, "header opened keybind mode in combat")
-            S.OpenQuickKeybind = oldBind
-            find.scripts.OnClick(find)
-            assert(cfg.bar3X == oldX and historyWrites == count, "combat recovery changed profile/history")
-            InCombatLockdown = oldCombat
-            cfg.enabled = false
-            M.RequestRefresh()
-            assert(not find.enabled, "recovery enabled while the whole module is off")
-            cfg.enabled, S.OpenEditMode = wasEnabled, oldOpen
-            workspace.select("appearance")
-        end
-        local previousTabs, previousFixed = W.SegmentTabs, W.FixedPreviewSection
-        W.SegmentTabs, W.FixedPreviewSection = nil, nil
-        local narrow = { key = "suite_actionbars", width = 430, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
-        M.pages.suite_actionbars.build(narrow)
-        local fallback = assert(narrow._msufSuiteActionBarWorkspace.selector, "old or narrow host lacks the settings selector")
-        assert(fallback.get() == "appearance", "reopening the actionbar menu forgot the last category")
-        assert(fallback.points[1][5] == -12 and not fallback._msuf2Title.shown,
-            "native category dropdown overlaps the selected-bar label")
-        fallback.set("visibility")
-        assert(fallback.get() == "visibility" and narrow._msufSuiteActionBarWorkspace.groups.visibility.frame:IsShown(),
-            "narrow selector did not switch the visible settings")
-        W.SegmentTabs, W.FixedPreviewSection = previousTabs, previousFixed
-        local narrowDocked = { key = "suite_actionbars", width = 430, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
-        M.pages.suite_actionbars.build(narrowDocked)
-        assert(narrowDocked.fixedPreview.record.heightResolver() == 370
-            and narrowDocked._msufSuiteActionBarWorkspace.selector.points[1][5] == -12,
-            "narrow host did not reserve the stacked controls and preview height")
-        picker.set(oldBar)
-        for key, value in pairs(before) do cfg[key] = value end
-        details.show(false)
-        workspace.select("layout")
-        current = previousCurrent
-    end
+    -- The page runs on the shared editor shell (pattern v2; suite_editor_shell_contract.lua "actionbars"
+    -- covers the parts, inspector, bar tabs, search and Copy To). This fixture's frames cannot host the
+    -- shell, so the live preview is built on its own here, on the bar the editor's tab selects.
+    local chosenBar = 1
+    local picker = { get = function() return chosenBar end, set = function(value) chosenBar = value end }
+    optionsNS.ActionBarPreview.Build(bars, UIParent, 0, 600, 240, function() return chosenBar end)
+    local clicks = {}
+    bars._msufSuiteActionBarPreview.onSelect = function(handle) clicks[#clicks + 1] = handle end
     -- Live action-bar preview: actual action data, immediate style changes,
     -- navigation-only clicks and bounded subscriptions on the visible page.
     do
         local ui = assert(bars._msufSuiteActionBarPreview, "action bar preview is still a sample grid")
-        local picker
-        for _, widget in ipairs(bars.widgets) do
-            if widget.meta and widget.meta.controlId == "menu2.suite_actionbars.actionbars.editor.selected" then picker = widget end
-        end
         local c, saved, previousBar = S.Config("actionbars"), {}, picker.get()
         for key, value in pairs(c) do saved[key] = value end
         local duration, recharge = {}, {}
@@ -1413,16 +1387,10 @@ do
         assert(tile.shown and not ui.tiles[2].shown, "empty-slot setting does not affect the live preview")
         local historyBefore = historyWrites
         tile.textHit.scripts.OnClick()
-        assert(bars._msufSuiteActionBarWorkspace.selected == "text", "preview key text did not open text settings")
+        assert(clicks[#clicks] == "key", "preview key text did not select the keybind")
         tile.scripts.OnClick()
-        assert(bars._msufSuiteActionBarWorkspace.selected == "appearance" and historyWrites == historyBefore,
-            "preview icon did not open button appearance without writing settings")
-        local copy
-        for _, candidate in ipairs(copyPopups) do
-            if candidate.opts.controlPath == "actionbars.copy" and candidate.button.parent == bars.fixedPreview.section then copy = candidate end
-        end
-        assert(copy and copy.button.points[1][1] == "TOPRIGHT" and copy.button.points[1][5] == -110,
-            "Copy To is not in the fixed header action row")
+        assert(clicks[#clicks] == "button" and historyWrites == historyBefore,
+            "preview icon did not select the buttons without writing settings")
         local timers, previousTimer = {}, C_Timer
         C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
         ui.host.events = {}
@@ -1473,21 +1441,17 @@ do
         actionPreview.bindings.ACTIONBUTTON1 = nil
         for key, value in pairs(saved) do c[key] = value end
         picker.set(previousBar)
-        bars._msufSuiteActionBarWorkspace.select("layout")
     end
-    local function Find(ctx,predicate)
-        for _,widget in ipairs(ctx.widgets) do if predicate(widget) then return widget end end
-    end
-    local picker=assert(Find(bars,function(w) return w.meta and tostring(w.meta.controlId):find("editor%.selected") end))
+    -- The countdown size is edited in the preview (grip or exact field: P.Set); the auto fit is a
+    -- checkbox row. Both write through the bridge, on the bar the editor's tab selects.
     local original=historyProvider.capture()
     assert(S.SetMany("actionbars", {bar1CooldownSize=16,bar1CooldownAutoSize=true,
         bar12CooldownSize=16,bar12CooldownAutoSize=true}))
-    local countdown=assert(Find(bars, function(w)
-        return w.meta and w.meta.settingKey == "msufsuite.actionbars.bar1CooldownSize"
-    end))
-    local autoFit=assert(Find(bars, function(w)
-        return w.meta and w.meta.settingKey == "msufsuite.actionbars.bar1CooldownAutoSize"
-    end))
+    local function Field(suffix)
+        return { get = function() return S.Config("actionbars")["bar" .. chosenBar .. suffix] end,
+            set = function(value) return optionsNS.Set("actionbars", "bar" .. chosenBar .. suffix, value) end }
+    end
+    local countdown, autoFit = Field("CooldownSize"), Field("CooldownAutoSize")
     for _, index in ipairs({1,12}) do
         picker.set(index)
         assert(S.SetMany("actionbars", { ["bar"..index.."CooldownSize"]=16,
@@ -1522,22 +1486,22 @@ do
 end
 
 
--- Each HUD switch changes only its feature; changing trackers offers an
--- optional reload after saving, including refusal and repeated-click paths.
+-- The HUD page (Suite pattern v2, Pages/HUD/HUDPage.lua; replaces the accordion workspace checks): every
+-- feature tab's sample works with every module disabled, never activates the real surfaces, holds no picker
+-- or button in its body (owner rules 2 and 7), replays the banner with the game's timing, stops its playback
+-- and its character reads when hidden; each HUD switch changes only its feature, and switching the quest
+-- tracker offers a reload (refusal and repeated-click paths). The tabs' shells, inspector and search have
+-- their own contracts (suite_editor_shell_contract, suite_hud_registry_contract, suite_hud_basics_view,
+-- suite_quest_progress_menu).
 do (function()
     local previousCurrent = current
-    local hudCtx = { key = "suite_hud", width = 1000, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
+    local hudCtx = { key = "suite_hud", width = 1000, refreshers = {}, widgets = {}, sections = {}, pageItems = {},
+        entry = { sections = {} } }
     current = hudCtx
     M.pages.suite_hud.build(hudCtx)
--- Embedded HUD examples work with every module disabled, never activate the
--- real surfaces, and stop reading the character when the preview is hidden.
-do (function()
-    local hud = hudCtx
-    local hudSections = {}
-    for _, section in ipairs(hud.sections) do hudSections[section.sectionId] = section end
-    local ui = assert(hud._msufSuiteHUDWorkspace)
-    local preview = assert(ui.preview)
-    ui.select("objectives")
+    local Page, Preview = optionsNS.HUDMenu, optionsNS.HUDPreview
+    local ui = assert(Page.ui, "the HUD page has no tabs")
+    local ids = { "objectives", "runSummary", "announcements", "afkScreen" }
     local saved, historyBefore = {}, historyWrites
     local timerAPI, now, pending = C_Timer, 0, {}
     C_Timer = { NewTimer = function(delay, callback)
@@ -1562,547 +1526,140 @@ do (function()
         end
         return count
     end
-    for _, id in ipairs({ "objectives", "runSummary", "announcements", "afkScreen" }) do
+    for _, id in ipairs(ids) do
         saved[id] = {}
         for key, value in pairs(S.Config(id)) do saved[id][key] = value end
         S.Config(id).enabled = false
     end
-    local function Control(id, key)
-        for _, w in ipairs(hud.widgets) do
-            if w.meta and w.meta.controlId == "menu2.suite_hud." .. id .. "." .. key then return w end
-        end
-        error("missing HUD control " .. id .. "." .. key)
+    local function Sample(id)
+        Page.Choose(ui, id)
+        return assert(ui.hudPreviews and ui.hudPreviews[id] and ui.hudPreviews[id].preview, id .. " has no sample")
     end
-    assert(hud.fixedPreview.record.heightResolver() == 326 and hud.fixedPreview.section:GetHeight() == 326,
-        "HUD preview overlaps settings through the native compact height cap")
-    for _, id in ipairs({ "objectives", "runSummary", "announcements", "afkScreen" }) do
-        local group = ui.groups[id]
-        ui.select(id)
-        assert(preview.id == id and group.frame.shown, "HUD feature selection did not select its preview")
-        assert(preview.artPicker.shown == (id == "announcements"), "art picker leaked into another HUD tab")
-        assert(preview.framePicker.shown == (id == "announcements")
-            and preview.handles.entries.frame1.region.shown == (id == "announcements")
-            and preview.bannerArt.title.shown == (id == "announcements"),
-            "the banner frame picker or click targets leaked into another HUD tab")
-        if id ~= "announcements" and preview.bannerArt then
-            assert(not preview.bannerArt.background.shown, "announcement art leaked into another HUD tab")
+    for _, id in ipairs(ids) do
+        local preview = Sample(id)
+        assert(preview.id == id and ui.panels[id]:IsShown(), "HUD tab did not show its own sample")
+        for other, panel in pairs(ui.panels) do assert(panel:IsShown() == (other == id), "another HUD tab stayed shown") end
+        local drawn = #preview.labels > 0 or id == "announcements" and preview.bannerArt.title.shown
+        assert(drawn and preview.canvas:GetWidth() > 0, "disabled module has no preview: " .. id)
+        assert(preview.pickers == nil and preview.playButton == nil and preview.artPicker == nil
+            and preview.framePicker == nil and preview.levelDetailsButton == nil,
+            id .. ": a sample picker or button is back inside the preview body")
+        if id ~= "announcements" then
+            assert((not preview.bannerArt or not preview.bannerArt.background.shown)
+                and (not preview.handles or not preview.handles.entries.frame1 or not preview.handles.entries.frame1.region.shown),
+                "announcement art or its click targets leaked into " .. id)
         end
-        for other, sibling in pairs(ui.groups) do assert(sibling.frame.shown == (other == id)) end
-        assert(#preview.labels > 0 and preview.canvas:GetWidth() > 0, "disabled module has no preview")
-        for other, picker in pairs(preview.pickers) do assert(picker.shown == (other == id)) end
-        ui.select(id == "objectives" and "announcements" or "objectives")
-        local switch = Control(id, "enabled")
-        switch:_msuf2PrepareExactSearchTarget()
-        assert(ui.selected == id and switch.registeredMeta.prepareExactSearchTarget,
-            "warm exact search cannot reveal an independent HUD enable switch")
     end
-    local characterMode = Control("characterPanel", "mode")
-    characterMode:_msuf2PrepareExactSearchTarget()
-    assert(ui.selected == "characterPanel" and ui.groups.characterPanel.frame.shown
-        and characterMode.meta.sectionId == "suite_hud_characterPanel_appearance",
-        "Character Panel exact search must reveal its HUD tab and mode dropdown")
-    local characterPreview = assert(ui.characterPreview, "Character Panel has no interactive fixed preview")
-    -- The simple geometry fixture resolves native anchors and visibility by hand.
-    characterPreview:SetWidth(ui.width - 32)
-    characterPreview:GetScript("OnShow")(characterPreview)
-    assert(preview.id == nil and not preview.host.shown and characterPreview.shown
-        and hud.fixedPreview.record.heightResolver() >= 190, "Character Panel preview was not isolated or sized")
-    ui.select("extras")
-    assert(ui.groups.extras.frame.shown and not characterPreview.shown and not preview.host.shown
-        and not preview.selection.shown and not preview.artPicker.shown and not preview.framePicker.shown
-        and preview.id == nil and hud.fixedPreview.record.heightResolver() == 62,
-        "additional displays retained an unrelated large HUD preview")
-    ui.select("objectives")
-    assert(preview.host.shown and preview.selection.shown and hud.fixedPreview.record.heightResolver() == 326,
-        "returning to a native HUD feature did not restore its preview")
+    -- The banner plays as the real one: fade-in .22 s and the display clock start together, the fade-out
+    -- (.36 s) starts at the deadline; the animation driver replays it (HUDPreviewTools.lua).
+    local preview = Sample("announcements")
     local announcement = S.Config("announcements")
-    ui.select("announcements")
-    preview.pickers.announcements.set("zone")
-    local hideNewArea = Control("announcements", "hideNewAreaSubtitle")
-    assert(hideNewArea.meta.sectionId == "suite_hud_announcements_content" and not announcement.hideNewAreaSubtitle
-        and preview.bannerArt.subtitle.text == optionsNS.Tr("NEW AREA"), "the zone subtitle switch is missing or on by default")
-    do
-        local exact, focused, oldBridge, oldFocus = nil, nil, M.SearchBridge, W.FocusCollapsibleSection
-        M.SearchBridge = { OpenSearchTarget = function(page, _, _, _, _, target)
-            assert(page == "suite_hud")
-            exact = target
-            return true, true, true
-        end }
-        W.FocusCollapsibleSection = function(body) focused = body end
-        local subtitle = preview.texts.subtitle
-        subtitle.scripts.OnClick(subtitle, "LeftButton")
-        assert(exact and exact.controlId == hideNewArea.meta.controlId and exact.sectionId == hideNewArea.meta.sectionId
-            and preview.target.label == "NEW AREA" and not focused and not announcement.hideNewAreaSubtitle,
-            "clicking NEW AREA must open the exact setting without changing its value")
-        M.SearchBridge = nil
-        subtitle.scripts.OnClick(subtitle, "LeftButton")
-        assert(focused == hudSections.suite_hud_announcements_content, "older host did not open announcement content")
-        M.SearchBridge = oldBridge
-        hideNewArea.set(true)
-        assert(announcement.hideNewAreaSubtitle and preview.bannerArt.subtitle.text == ""
-            and not preview.bannerArt.subtitle.shown and not subtitle.shown, "the switch left the subtitle or its hit area visible")
-        focused = nil
-        preview.pickers.announcements.set("quest")
-        preview.selection.button.scripts.OnClick()
-        assert(preview.target.label == "Subtitle" and focused == hudSections.suite_hud_announcements_type,
-            "the settings shortcut for the quest subtitle retained the New Area link")
-        assert(preview.bannerArt.subtitle.text == optionsNS.Tr("QUEST COMPLETE") and subtitle.shown,
-            "the zone subtitle switch hid the quest preview subtitle")
-        W.FocusCollapsibleSection = oldFocus
-        hideNewArea.set(false)
-        ui.select("objectives")
-        ui.select("announcements")
-    end
-    announcement.colorStyle, announcement.questColor = 2, "ff0000"
-    announcement.titleSize, announcement.backgroundOpacity = 40, 20
-    preview:Paint()
-    local art = preview.bannerArt
-    local top, bottom = unpack(art.accents)
-    -- The sample is the runtime's banner: drawn by its painter, with no
-    -- pooled preview labels and no selection box the screen would not show.
-    assert(art.title.font[2] == 40 and art.title.textColor[1] == 1
-        and art.title.textColor[2] == 0 and art.background.color[4] == .2 and preview.used == 0,
-        "banner example does not follow font size, type color and background opacity")
-    assert(top.color[4] == .95 and bottom.color[4] == .62,
-        "banner accents differ from the real feature")
-    local canvasEdges = preview.canvas._suitePreviewSelectionEdges
-    assert(preview.target.label == "Banner artwork" and (not canvasEdges or not canvasEdges[1].shown),
-        "the banner sample drew a selection box the banner does not have")
-    preview.pickers.announcements.set("achievement")
-    assert(art.title.text == optionsNS.Tr("Example Achievement") and art.subtitle.text == optionsNS.Tr("ACHIEVEMENT EARNED"),
-        "the achievement sample is not shaped like the runtime's banner")
-    preview.pickers.announcements.set("level")
-    do
-        local artOwner = optionsNS.Suite.AnnouncementArt
-        local gains = artOwner.LevelGains(38, 24, 1, 0, 1, 2, 3, 2, flavor == "Forever" and 1 or nil)
-        assert(art.title.text == optionsNS.Tr("LEVEL %d"):format(28)
-            and art.subtitle.text == artOwner.LevelDetails(announcement, gains)
-            and art.cleanLevel and not art.background.shown and not art.accents[2].shown
-            and preview.levelDetailsButton.shown and not preview.artPicker.shown,
-            "the level-up sample must use the clean shared banner with example gains")
-        local oldMenu, toggles = optionsNS.ContextMenu, {}
-        optionsNS.ContextMenu = function(owner, generate)
-            assert(owner == preview.levelDetailsButton, "level-up menu attached to the wrong control")
-            generate(nil, { CreateCheckbox = function(_, label, get, set)
-                toggles[label] = { get = get, set = set }
-            end })
-        end
-        preview.levelDetailsButton.scripts.OnClick(preview.levelDetailsButton)
-        optionsNS.ContextMenu = oldMenu
-        assert(toggles[optionsNS.Tr("Show health gained")].get(), "health should be enabled by default")
-        local attributes = assert(toggles[optionsNS.Tr("Show attributes gained")])
-        local levelHistory = historyWrites
-        assert(not attributes.get())
-        attributes.set()
-        assert(announcement.levelAttributes == true and art.subtitle.text:find("\n", 1, true),
-            "the interactive menu must put added attributes into the visible preview")
-        attributes.set()
-        assert(not announcement.levelAttributes and not art.subtitle.text:find("\n", 1, true),
-            "the interactive menu must remove unchecked attributes from the visible preview")
-        assert(historyWrites == levelHistory + 2, "each preview toggle should write one undo step")
-        historyBefore = historyWrites
-    end
-    preview.pickers.announcements.set("quest")
-    do
-        local rule = optionsNS.catalog.announcements.rules.showBoxArt
-        assert(rule and rule.default == true, "announcement artwork switch must default on")
-        local artControl = Control("announcements", "artStyle")
-        assert(Control("announcements", "showBoxArt"), "announcement artwork switch is absent from the menu")
-        assert(artControl.meta.sectionId == "suite_hud_announcements_artwork", "art style search targets the wrong accordion")
-        for _, enabled in ipairs({ false, true, false, true }) do
-            announcement.showBoxArt = enabled
-            preview:Paint()
-            assert(art.background.shown and top.shown == enabled and bottom.shown == enabled,
-                "artwork toggle must leave the preview background visible")
-            for _, edge in ipairs(art.border) do
-                assert(edge.shown, "the artwork switch hid the frame, which has its own switch")
-            end
-            assert(art.title.shown and art.subtitle.shown, "announcement artwork switch hid the preview text")
-        end
-        announcement.showBoxArt = nil
-        preview:Paint()
-        assert(art.style == 1 and top.shown and bottom.shown, "missing artwork setting changed the legacy preview")
-        local atlasInfo = C_Texture.GetAtlasInfo
-        C_Texture.GetAtlasInfo = function() return {} end
-        local picker, enabled = preview.artPicker, announcement.enabled
-        preview.finished = true
-        preview.canvas:SetAlpha(0)
-        picker.set(0)
-        assert(picker.get() == 0 and not announcement.showBoxArt and art.background.shown,
-            "preview picker must hide artwork independently of the background")
-        assert(preview.canvas.alpha == 1 and not preview.finished,
-            "artwork edits after playback must bring back the static sample")
-        local opacityControl = Control("announcements", "backgroundOpacity")
-        preview.finished = true
-        preview.canvas:SetAlpha(0)
-        opacityControl.set(0)
-        assert(not art.background.shown and art.border[1].shown,
-            "opacity must still control the preview background with artwork off, the frame its own switch")
-        assert(preview.canvas.alpha == 1 and not preview.finished,
-            "opacity edits after playback must bring back the static sample")
-        picker.set(1)
-        assert(picker.get() == 1 and announcement.showBoxArt and art.style == 1,
-            "preview picker could not restore the same style")
-        assert(not art.background.shown and art.border[1].shown and art.border[1].color[4] > 0,
-            "preview frame must remain visible with zero background opacity")
-        picker.set(2)
-        assert(artControl.get() == 2 and art.style == 2 and art.title.points[1][2] == 65 and art.title.points[2][2] == -65
-            and top.atlas == "NPE_ArrowRight" and bottom.atlas == "NPE_ArrowLeft",
-            "preview picker did not show the arrows and update the accordion")
-        artControl.set(3)
-        assert(picker.get() == 3 and top.atlas == "levelup-bar-gold", "accordion did not update the preview picker")
-        assert(not art.background.shown and top.shown and art.border[1].shown,
-            "gilded edges must remain visible on a transparent background")
-        opacityControl.set(20)
-        assert(art.background.shown and art.background.color[4] == .2 and art.border[1].shown,
-            "preview background could not be restored independently")
-        picker.set(4)
-        assert(top.atlas == "levelup-glow-gold" and art.style == 4, "preview picker did not show the glow")
-        assert(historyWrites == historyBefore + 7 and announcement.enabled == enabled,
-            "each artwork or opacity edit must have one undo step and retain the module state")
-        C_Texture.GetAtlasInfo = atlasInfo
-        announcement.artStyle = 1
-        preview:Paint()
-        historyBefore = historyWrites
-    end
-    do
-        -- The frame has its own switch, shape, thickness, opacity and color.
-        -- The preview's frame picker and the accordion write the same settings.
-        local rules = optionsNS.catalog.announcements.rules
-        local defaults = { showFrame = true, frameStyle = 1, frameThickness = 1, frameOpacity = 48,
-            frameColorSource = 1, frameColor = "f5cf70", artOpacity = 100 }
-        for key, default in pairs(defaults) do
-            assert(rules[key] and rules[key].default == default, "banner setting " .. key .. " has the wrong default")
-        end
-        local framePicker, shapeControl = preview.framePicker, Control("announcements", "frameStyle")
-        assert(shapeControl.meta.sectionId == "suite_hud_announcements_frame", "frame shape search targets the wrong accordion")
-        local function ShownEdges()
-            local count = 0
-            for _, edge in ipairs(art.border) do if edge.shown then count = count + 1 end end
-            return count
-        end
-        assert(framePicker.shown and framePicker.get() == 1 and ShownEdges() == 4, "the banner lost its full frame")
-        preview.finished = true
-        preview.canvas:SetAlpha(0)
-        framePicker.set(0)
-        assert(framePicker.get() == 0 and announcement.showFrame == false and ShownEdges() == 0,
-            "the preview frame picker did not hide the frame")
-        assert(top.shown and bottom.shown and art.background.shown, "hiding the frame hid the artwork or background")
-        assert(preview.canvas.alpha == 1 and not preview.finished, "frame edits after playback must bring back the static sample")
-        framePicker.set(3)
-        assert(announcement.showFrame and shapeControl.get() == 3 and ShownEdges() == 8,
-            "the preview picker did not show the corner brackets")
-        shapeControl.set(2)
-        assert(framePicker.get() == 2 and ShownEdges() == 2 and art.border[1].width == 530
-            and art.border[2].points[1][3] == -118, "top and bottom lines did not follow the accordion")
-        Control("announcements", "frameThickness").set(3)
-        assert(art.border[1].height == 3 and art.border[2].points[1][3] == -116, "frame thickness did not grow inwards")
-        Control("announcements", "frameOpacity").set(80)
-        local edge = art.border[1]
-        assert(edge.color[4] == .8 and edge.color[1] == .96 and edge.color[3] == .44, "the gold frame ignored its opacity")
-        Control("announcements", "frameColorSource").set(2)
-        assert(edge.color[1] == 1 and edge.color[2] == 0 and edge.color[3] == 0, "headline color did not tint the frame")
-        -- A frame color edit chooses Custom color for the frame alone.
-        announcement.colorStyle = 1
-        optionsNS.Set("announcements", "frameColor", "00ff00")
-        assert(announcement.frameColorSource == 3 and announcement.colorStyle == 1
-            and edge.color[1] == 0 and edge.color[2] == 1, "a frame color edit did not choose its custom color alone")
-        announcement.colorStyle = 2
-        Control("announcements", "artOpacity").set(50)
-        assert(math.abs(top.color[4] - .475) < 1e-9 and edge.shown, "artwork opacity did not reach the accents")
-        assert(historyWrites == historyBefore + 8, "each frame edit must have one undo step")
-        -- Frame, artwork and text are separate targets, layered as the banner
-        -- draws them (text over artwork over frame). A hover outlines one
-        -- part; a click marks what it selected, and only that.
-        local focused, oldFocus = nil, W.FocusCollapsibleSection
-        W.FocusCollapsibleSection = function(body) focused = body end
-        local entries = preview.handles.entries
-        local frameEdge, titleRegion, artworkPart = entries.frame2.region, entries.title.region, entries.artwork1.region
-        local frameOutline = preview.frameOutline
-        local function Marked(region)
-            local edges = region._suitePreviewSelectionEdges
-            return edges ~= nil and edges[1].shown == true
-        end
-        assert(artworkPart.shown and frameEdge.level < artworkPart.level and artworkPart.level < titleRegion.level,
-            "the banner's targets are not layered as the banner draws its parts")
-        assert(titleRegion.points[1][1] == "CENTER" and titleRegion.width == math.max(24, art.title:GetStringWidth() + 12),
-            "the headline target covers its whole row instead of the drawn text")
-        assert(not Marked(frameOutline) and not Marked(artworkPart) and not Marked(titleRegion),
-            "the banner opened with a part marked")
-        frameEdge.scripts.OnEnter()
-        assert(Marked(frameOutline) and frameOutline._suitePreviewSelectionEdges[1].height == 1 and not Marked(artworkPart),
-            "hovering the frame did not outline the frame alone")
-        frameEdge.scripts.OnLeave()
-        assert(not Marked(frameOutline), "the frame's hover outline stayed")
-        frameEdge.scripts.OnClick(frameEdge, "LeftButton")
-        assert(focused == hudSections.suite_hud_announcements_frame and preview.target.label == "Banner frame"
-            and Marked(frameOutline) and not Marked(artworkPart), "clicking the frame did not select the frame alone")
-        artworkPart.scripts.OnClick(artworkPart, "LeftButton")
-        assert(focused == hudSections.suite_hud_announcements_artwork and preview.target.label == "Banner artwork"
-            and Marked(artworkPart) and Marked(entries.artwork2.region) and not Marked(frameOutline),
-            "clicking the artwork did not select the artwork alone")
-        titleRegion.scripts.OnClick(titleRegion, "LeftButton")
-        assert(focused == hudSections.suite_hud_announcements_type and preview.target.label == "Headline"
-            and Marked(titleRegion) and not Marked(artworkPart), "clicking the headline did not select it alone")
-        focused = nil
-        preview.selection.button.scripts.OnClick()
-        W.FocusCollapsibleSection = oldFocus
-        assert(focused == hudSections.suite_hud_announcements_type, "the settings shortcut lost the selected text")
-        -- Dragging the headline draws it where it goes and saves its offset
-        -- in one undo step; arrows nudge the selected row.
-        local cursor, cursorX, cursorY = GetCursorPosition, 100, 100
-        GetCursorPosition = function() return cursorX, cursorY end
-        local writes = historyWrites
-        titleRegion.scripts.OnMouseDown(titleRegion, "LeftButton")
-        cursorX, cursorY = 112, 95
-        titleRegion.scripts.OnUpdate()
-        assert(art.title.points[1][2] == 26 and art.title.points[1][3] == -28 and announcement.titleOffsetX == 0,
-            "the dragged headline was not drawn under the cursor before the write")
-        titleRegion.scripts.OnMouseUp(titleRegion, "LeftButton")
-        GetCursorPosition = cursor
-        assert(announcement.titleOffsetX == 12 and announcement.titleOffsetY == -5 and historyWrites == writes + 1
-            and art.title.points[1][2] == 26, "dragging the headline did not save its offset")
-        preview.handles:Arrow(1, 0)
-        assert(announcement.titleOffsetX == 13 and art.title.points[1][2] == 27, "an arrow did not nudge the headline")
-        local canvasClick = preview.canvas.scripts.OnClick
-        canvasClick()
-        assert(not preview.handles:Selected() and preview.target.label == "Banner artwork"
-            and not preview.handles:Arrow(1, 0) and announcement.titleOffsetX == 13,
-            "the arrows kept moving the headline after the artwork was selected")
-        announcement.titleOffsetX, announcement.titleOffsetY = 0, 0
-        for key, default in pairs(defaults) do announcement[key] = default end
-        preview:Paint()
-        assert(ShownEdges() == 4 and art.border[1].height == 1, "restoring the defaults did not restore the frame")
-        historyBefore = historyWrites
-    end
-    assert(preview.playButton.shown and not preview.playing, "banner playback must be explicitly started")
-    -- The setting measures from playback start to fade-out start, just like
-    -- the real banner. Exercise minimum/default/maximum without relying on
-    -- native rendering; only the client can prove the actual alpha curve.
     for _, duration in ipairs({ 2, 4, 8 }) do
         announcement.duration = duration
-        preview.playButton.scripts.OnClick()
-        assert(preview.playing and preview.animation.playing, "Play preview did not start the banner animation")
+        Preview.Play(preview)
+        assert(preview.playing and preview.animation.playing, "the banner sample did not start its animation")
         assert(preview.animation._animations[1].duration == .22 and preview.leave._animations[1].duration == .36,
             "preview fade timings differ from the real banner")
         assert(ActiveTimers() == 1 and preview.dismissTimer.due == now + duration,
             "preview must wait the configured display time before starting fade-out")
         local leaves = rawget(preview.leave, "playCount") or 0
         Advance(.22)
-        -- Native animated alpha and the canvas base alpha are separate.
-        -- Inject a cleared base at completion: the visible hold must be
-        -- explicitly established, regardless of the preceding frame value.
         preview.canvas:SetAlpha(0)
         preview.animation.playing = false
         if preview.animation.scripts.OnFinished then preview.animation.scripts.OnFinished() end
         assert(preview.canvas.alpha == 1 and preview.playing and ActiveTimers() == 1,
             "fade-in completion did not establish a visible hold until the display deadline")
-        assert(preview.animation.toFinalAlpha == true and preview.leave.toFinalAlpha == true,
-            "native preview fades must retain their final alpha between phases")
         Advance(duration - .22 - .125)
         optionsNS.Refresh()
         assert((rawget(preview.leave, "playCount") or 0) == leaves and preview.playing and preview.canvas.alpha == 1,
             "preview disappeared before the configured display time")
         Advance(.125)
-        assert(preview.leave.playCount == leaves + 1 and preview.playing and ActiveTimers() == 0,
-            "preview did not start fading at its deadline")
-        -- Deliver the native completion separately: elapsed display time
-        -- starts the fade and must not finish/hide the preview immediately.
+        assert(preview.leave.playCount == leaves + 1 and ActiveTimers() == 0, "preview did not start fading at its deadline")
         preview.leave.scripts.OnFinished()
         assert(not preview.playing and preview.canvas.alpha == 0, "finished example did not fade away")
-        preview.animation.scripts.OnFinished()
-        assert(preview.canvas.alpha == 0, "late fade-in completion revived a finished preview")
         optionsNS.Refresh()
         assert(preview.canvas.alpha == 0, "menu refresh resurrected a completed preview")
     end
-    preview.playButton.scripts.OnClick()
-    local previousTimer = preview.dismissTimer
-    local plays = preview.animation.playCount
-    Advance(1)
-    Control("announcements", "duration").set(7)
-    assert(historyWrites == historyBefore + 1, "duration edit must be the only history write")
-    historyBefore = historyWrites
-    assert(preview.animation.playCount == plays + 1 and previousTimer.cancelled
-        and preview.dismissTimer.due == now + 7 and ActiveTimers() == 1,
-        "duration slider did not restart animation with the new time")
-    local nextTimer, leaves = preview.dismissTimer, preview.leave.playCount
-    previousTimer.callback()
-    assert(preview.dismissTimer == nextTimer and preview.leave.playCount == leaves,
-        "an old deadline interrupted restarted playback")
-    preview:Paint()
-    assert(preview.animation.playCount == plays + 1, "unchanged duration restarts the animation")
-    Advance(6.875)
-    assert(preview.leave.playCount == leaves and preview.playing, "edited preview faded too early")
-    Advance(.125)
-    assert(preview.leave.playCount == leaves + 1 and preview.playing, "edited preview ignored its new deadline")
-    preview.host.scripts.OnHide()
-    assert(not preview.playing and not preview.leave.playing, "closing the menu did not stop fade-out")
-    preview.playButton.scripts.OnClick()
+    assert(preview.motion and preview.motion.movers.sample, "the banner sample is not replayed by the animation driver")
+    Preview.Play(preview)
     local hiddenTimer = preview.dismissTimer
     preview.host.scripts.OnHide()
     assert(not preview.playing and not preview.animation.playing and hiddenTimer.cancelled and ActiveTimers() == 0,
         "closing the menu did not stop playback and cancel its deadline")
-    preview.playButton.scripts.OnClick()
-    local focused, oldFocus = nil, W.FocusCollapsibleSection
-    W.FocusCollapsibleSection = function(body) focused = body end
-    preview.canvas.scripts.OnClick()
-    local artwork = hudSections.suite_hud_announcements_artwork
-    assert(focused == artwork, "clicking the example did not reveal the artwork accordion")
-    focused = nil
-    preview.selection.button.scripts.OnClick()
-    W.FocusCollapsibleSection = oldFocus
-    assert(focused == artwork, "preview settings shortcut did not reveal the artwork accordion")
-    local tracker = S.Config("objectives")
-    ui.select("objectives")
-    assert(not preview.playing and not preview.playButton.shown and preview.canvas.alpha == 1 and ActiveTimers() == 0,
-        "changing HUD category leaves playback running or the new preview invisible")
-    hiddenTimer.callback()
-    Advance(10)
-    assert(not preview.playing and preview.canvas.alpha == 1, "a cancelled deadline faded the next HUD category")
-    tracker.showHeader, tracker.width = false, 480
-    preview:Paint()
-    assert(preview.labels[1].text ~= optionsNS.Tr("OBJECTIVES") and preview.canvas:GetWidth() == 480,
+    preview.host.scripts.OnShow()
+    Preview.Play(preview)
+    local abandoned = preview.dismissTimer
+    local tracker = Sample("objectives")
+    assert(abandoned.cancelled and ActiveTimers() == 0 and preview.canvas.alpha == 1,
+        "changing HUD tab leaves playback running or the sample invisible")
+    abandoned.callback()
+    local config = S.Config("objectives")
+    config.showHeader, config.width = false, 480
+    tracker:Paint()
+    assert(tracker.labels[1].text ~= optionsNS.Tr("OBJECTIVES") and tracker.canvas:GetWidth() == 480,
         "tracker preview does not reflect heading or width")
-    preview.pickers.objectives.set("world")
-    tracker.showWorldQuests = false
-    preview:Paint()
-    assert(preview.used == 0, "disabled tracker content still appears in the sample")
-    ui.select("runSummary")
+    Preview.SetMode(tracker, "world")
+    config.showWorldQuests = false
+    tracker:Paint()
+    assert(tracker.used == 0, "disabled tracker content still appears in the sample")
+    local card = Sample("runSummary")
     local summary = S.Config("runSummary")
     summary.showDuration, summary.showBest, summary.showGroupSize, summary.showKills = false, false, false, false
-    preview:Paint()
-    assert(preview.used == 2, "result details do not follow content switches")
-    assert(#optionsNS.HUDPreview.Choices.runSummary == (flavor == "Forever" and 1 or 2),
-        "Forever exposes a Mythic+ result example")
-    ui.select("afkScreen")
-    assert(preview.afk.model._modelUnit == "player" and preview.host._events.PLAYER_EQUIPMENT_CHANGED,
+    card:Paint()
+    assert(card.used == 2, "result details do not follow content switches")
+    assert(#Preview.Choices.runSummary == (flavor == "Forever" and 1 or 2), "Forever exposes a Mythic+ result example")
+    local afk = Sample("afkScreen")
+    assert(afk.afk.model._modelUnit == "player" and afk.host._events.PLAYER_EQUIPMENT_CHANGED,
         "AFK preview lacks the character or visible event refresh")
-    assert(preview.afk.icons[1].texture == 134400, "AFK preview lacks equipment")
-    local reads = preview.afk.model._modelReads
-    preview.host:Hide()
-    preview.host.scripts.OnHide()
-    assert(next(preview.host._events) == nil, "closing HUD leaves character event listeners registered")
-    for _, refresh in ipairs(hud.refreshers) do refresh() end
-    assert(preview.afk.model._modelReads == reads and next(preview.host._events) == nil,
-        "hidden HUD preview still reads the character or watches events")
-    preview.host:Show()
-    preview.host.scripts.OnShow()
-    assert(preview.afk.model._modelReads > reads)
-    ui.select("objectives")
-    assert(next(preview.host._events) == nil and not preview.afk.host.shown,
-        "leaving AFK retains its model/event work")
-    assert(historyWrites == historyBefore, "HUD navigation or preview wrote undo history")
-    for id, config in pairs(saved) do
-        assert(S.Config(id).enabled == false, "preview enabled a runtime feature")
-        for key, value in pairs(config) do S.Config(id)[key] = value end
-    end
-    preview.pickers.objectives.set("quests")
-    optionsNS.Refresh()
-    C_Timer = timerAPI
-end)() end
+    local reads = afk.afk.model._modelReads
+    afk.host:Hide()
+    afk.host.scripts.OnHide()
+    assert(next(afk.host._events) == nil, "closing HUD leaves character event listeners registered")
     for _, refresh in ipairs(hudCtx.refreshers) do refresh() end
-    -- Forever offers the raid encounter view as well: one more accordion.
-    local topics = 0
-    for _, section in ipairs(hudCtx.sections) do
-        if section.sectionId:match("^suite_hud_") then topics = topics + 1 end
+    assert(afk.afk.model._modelReads == reads and next(afk.host._events) == nil,
+        "hidden HUD preview still reads the character or watches events")
+    afk.host:Show()
+    afk.host.scripts.OnShow()
+    assert(afk.afk.model._modelReads > reads, "a shown AFK sample did not read the character again")
+    assert(historyWrites == historyBefore, "HUD navigation or preview wrote undo history")
+    for id, values in pairs(saved) do
+        assert(S.Config(id).enabled == false, "preview enabled a runtime feature")
+        for key, value in pairs(values) do S.Config(id)[key] = value end
     end
-    local defaultTopics = flavor == "Forever" and 22 or 25
-    local equipment = Suite.Client.AddOnEnabled("MSUF_Suite_Skin") and 1 or 0
-    local plannerTopics = flavor == "Forever" and 6 or 9
-    assert(topics == defaultTopics + #S.CharacterHeader.Fields + equipment + plannerTopics,
-        "HUD topics must be separate accordions beneath their feature tabs")
-    local previousTabs = W.SegmentTabs
-    W.SegmentTabs = nil
-    local textBuilder = optionsNS.Text
-    optionsNS.Text = function(parent, text, ...)
-        local label = textBuilder(parent, text, ...)
-        if text == "Sample preview. Changes update here even when the feature is off." then
-            function label:GetStringHeight() return 28 end
-        end
-        return label
-    end
-    local legacy = { key = "suite_hud", width = 520, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
-    M.pages.suite_hud.build(legacy)
-    optionsNS.Text = textBuilder
-    W.SegmentTabs = previousTabs
-    local workspace = legacy._msufSuiteHUDWorkspace
-    assert(legacy.fixedPreview.record.heightResolver() == 326,
-        "wrapped preview hint overlaps the settings on narrow hosts")
-    assert(workspace.selector and not legacy.tabControls,
-        "older/narrow hosts need a single HUD feature selector")
-    workspace.select("announcements")
-    assert(workspace.selector.value == "announcements" and workspace.groups.announcements.frame.shown,
-        "older host feature selector displays a different feature")
-    local preview = workspace.preview
-    assert(preview.artPicker.shown and preview.artPicker.points[1][4] > preview.pickers.announcements.points[1][4],
-        "narrow HUD keeps the artwork picker beside the announcement sample picker")
-    assert(preview.framePicker == nil and preview.artPicker.points[1][4] - 28 >= 120
-        and preview.handles.entries.frame1.region.shown,
-        "narrow HUD squeezed a third banner picker into the row; the frame keeps its click targets")
-    assert(workspace.selector.meta.classification == "ephemeral", "feature selector writes settings")
-    workspace.select("characterPanel")
-    assert(workspace.selector.value == "characterPanel" and workspace.groups.characterPanel.frame.shown
-        and not preview.host.shown, "narrow HUD cannot select Character Panel")
-    workspace.select("planningTools")
-    assert(workspace.selector.value == "planningTools" and workspace.groups.planningTools.frame.shown
-        and not preview.host.shown, "narrow HUD cannot select Adventure planner")
-    for _, widget in ipairs(legacy.widgets) do
-        if widget.meta and widget.meta.controlId == "menu2.suite_hud.objectives.x" then
-            widget:_msuf2PrepareExactSearchTarget()
-            assert(workspace.selected == "objectives", "narrow exact search cannot reveal tracker settings")
-        end
-    end
-    local ids = { "objectives", "runSummary", "announcements", "afkScreen" }
-    local saved, questions, reloads = {}, {}, 0
+    Preview.SetMode(tracker, "quests")
+    C_Timer = timerAPI
+    -- Each HUD switch changes only its feature; the quest tracker's switch offers a reload.
+    local switches, questions, reloads = {}, {}, 0
     local oldConfirm, oldReload, oldCombat = S.Confirm, ReloadUI, InCombatLockdown
     S.Confirm = function(key, data) questions[#questions + 1] = { key = key, data = data } end
     ReloadUI = function() reloads = reloads + 1 end
-    for _, id in ipairs(ids) do saved[id] = S.Config(id).enabled; assert(S.Set(id, "enabled", true)) end
-    local function Switch(id)
-        for _, widget in ipairs(hudCtx.widgets) do
-            if widget.meta and widget.meta.controlId == "menu2.suite_hud." .. id .. ".enabled" then return widget end
-        end
-        error("HUD switch missing: " .. id)
-    end
-    local tracker = Switch("objectives")
-    tracker.set(false)
-    assert(not S.Config("objectives").enabled, "tracker value=" .. tostring(tracker.get()) .. " feedback=" .. tostring(optionsNS.feedback.objectives))
+    for _, id in ipairs(ids) do switches[id] = S.Config(id).enabled; assert(S.Set(id, "enabled", true)) end
+    optionsNS.Refresh()
+    questions = {}
+    local function Switch(id, value) return optionsNS.Set(id, "enabled", value) end
+    Switch("objectives", false)
+    assert(not S.Config("objectives").enabled)
     for i = 2, #ids do assert(S.Config(ids[i]).enabled, "tracker switch disabled " .. ids[i]) end
-    assert(#questions == 1 and questions[1].key == "options:quest-tracker-reload",
-        "changing the quest tracker must offer a reload")
+    assert(#questions == 1 and questions[1].key == "options:quest-tracker-reload", "changing the quest tracker must offer a reload")
     assert(reloads == 0, "tracker switch reloaded before the user accepted")
-    tracker.set(false)
+    Switch("objectives", false)
     assert(#questions == 1, "unchanged tracker switch reopened the reload prompt")
     questions[1].data.callback()
     assert(reloads == 1, "accepting the tracker prompt did not reload")
-    tracker.set(true)
+    Switch("objectives", true)
     assert(#questions == 2 and S.Config("objectives").enabled)
     InCombatLockdown = function() return true end
     questions[2].data.callback()
     assert(reloads == 1, "reload prompt bypassed combat refusal")
-    tracker.set(false)
-    assert(S.Config("objectives").enabled)
-    assert(#questions == 2, "refused edit opened a reload prompt")
+    Switch("objectives", false)
+    assert(S.Config("objectives").enabled and #questions == 2, "a refused edit changed the tracker or opened a prompt")
     InCombatLockdown = oldCombat
     for i = 2, #ids do
-        local switch = Switch(ids[i])
-        switch.set(false)
-        assert(not S.Config(ids[i]).enabled)
-        assert(S.Config("objectives").enabled, ids[i] .. " disabled the tracker")
+        Switch(ids[i], false)
+        assert(not S.Config(ids[i]).enabled and S.Config("objectives").enabled, ids[i] .. " disabled the tracker")
     end
     assert(#questions == 2, "another HUD switch prompted a tracker reload")
-    local beforeDisable = optionsNS.CaptureHistoryState()
-    tracker.set(false)
-    assert(#questions == 3)
-    assert(optionsNS.ResetRules("objectives", {}, nil, { "enabled" }))
-    assert(S.Config("objectives").enabled and #questions == 4,
-        "resetting the tracker switch bypassed the reload prompt")
-    tracker.set(false)
-    assert(#questions == 5)
-    assert(optionsNS.RestoreHistoryState(beforeDisable))
-    assert(S.Config("objectives").enabled and #questions == 6,
-        "undoing a tracker change bypassed the reload prompt")
-    for _, id in ipairs(ids) do assert(S.Set(id, "enabled", saved[id])) end
+    for _, id in ipairs(ids) do assert(S.Set(id, "enabled", switches[id])) end
     S.Confirm, ReloadUI, InCombatLockdown = oldConfirm, oldReload, oldCombat
     current = previousCurrent
     optionsNS.Refresh()
@@ -2126,40 +1683,45 @@ if arg[3] == "ownership" then
 end
 do
     local oldContext, oldControls, oldPreview = current, registeredControls, previewControls
-    local ctx = { key = "suite_nameplates", width = 720, refreshers = {}, widgets = {}, sections = {},
+    -- A page wide enough for the parts list (below 760 px it folds into the Part picker).
+    local ctx = { key = "suite_nameplates", width = 1100, refreshers = {}, widgets = {}, sections = {},
         pageItems = {}, entry = { sections = {} } }
     current, registeredControls, previewControls = ctx, {}, {}
     M.pages.suite_nameplates.build(ctx)
     local function Control(key)
         return assert(registeredControls["menu2.suite_nameplates.nameplates.preview." .. key], key)
     end
-    local layer = Control("layer.enemyPower")
+    -- Pattern v2: the parts list row's switch is the enemy power bar's one on/off control
+    -- (Menu/ElementList.lua; the old preview layer chip and its eye are gone).
     local ui, plates = Control("enemy.Health").previewUI, S.Config("nameplates")
+    -- Showing the page opens the editor (parts list, inspector, preview). The stand-in frames do
+    -- not resolve two-point anchors: the body gets the width its section insets give it.
+    ui.body:SetWidth(ctx.width - 28)
+    W.ActivateFixedPreviews(ctx)
+    assert(ui.expander.expanded and not ui.compact and ui.elementPanel:IsVisible(), "the shown page did not open the editor")
     ui.sampleKind, ui.personal = "enemy", false
-    local oldLook, oldEnemy = plates.look, plates.enemy
-    plates.look, plates.enemy = 1, true
+    local oldLook, oldEnemy = plates.enemyLook, plates.enemy
+    plates.enemyLook, plates.enemy = 1, true
     ui:Paint()
     local key = "menu2.suite_nameplates.nameplates.preview.enemy.Power"
     assert(plates.enemyPowerEnabled == false and not registeredControls[key],
         "disabled enemy power eagerly allocated its preview")
-    local openExact, opened = Suite.HostBridge.OpenExactMenuSetting
-    Suite.HostBridge.OpenExactMenuSetting = function(_, page, section, setting)
-        opened = page == "suite_nameplates" and section == "suite_nameplates_enemyPower"
-            and setting == "msufsuite.nameplates.enemyPowerEnabled"
-        return opened
+    local row
+    for _, candidate in ipairs(ui.elementPanel.rows) do
+        if candidate.def.key == "enemyPower" then row = candidate end
     end
-    layer.scripts.OnClick(layer, "LeftButton")
-    assert(opened and plates.enemyPowerEnabled == false and not registeredControls[key],
-        "disabled enemy power did not open its enable switch")
+    local switch = assert(row and row.switch, "the parts list has no enemy power switch")
+    assert(switch.on == false and switch:IsEnabled(), "the enemy power switch does not show the saved off state")
     local create, bars = CreateFrame, {}
     CreateFrame = function(kind, ...)
         local frame = create(kind, ...)
         if kind == "StatusBar" then bars[#bars + 1] = frame end
         return frame
     end
-    assert(optionsNS.Set("nameplates", "enemyPowerEnabled", true))
-    ui:Paint()
+    switch.scripts.OnClick(switch)
     CreateFrame = create
+    assert(plates.enemyPowerEnabled == true and switch.on == true,
+        "the enemy power switch did not turn the saved bar on")
     local handle = Control("enemy.Power")
     local bar
     for _, candidate in ipairs(bars) do
@@ -2183,44 +1745,53 @@ do
     GetCursorPosition = cursor
     assert(plates.enemyPowerOffsetX == 11 and plates.enemyPowerOffsetY == 6,
         "dragging the enemy power preview did not save both offsets")
-    ui.sizeFields[1].plus.scripts.OnClick()
-    ui.sizeFields[2].plus.scripts.OnClick()
+    ui.sizeBar.visibleFields[1].plus.scripts.OnClick()
+    ui.sizeBar.visibleFields[2].plus.scripts.OnClick()
     assert(plates.enemyPowerWidth == 1 and plates.enemyPowerHeight == 5 and handle.height == 5,
         "the selected enemy power bar cannot be resized")
     ui.body.selectionDeps.ResetOffsets(ui.body, handle)
+    assert(plates.enemyPowerWidth == 1 and plates.enemyPowerHeight == 5,
+        "Reset position changed the selected bar's size")
+    for _, field in ipairs(ui.sizeBar.visibleFields) do field.resetButton.scripts.OnClick(field.resetButton) end
     assert(plates.enemyPowerOffsetX == 0 and plates.enemyPowerOffsetY == 0
         and plates.enemyPowerWidth == 0 and plates.enemyPowerHeight == 4, "enemy power preview reset missed a setting")
 
-    opened = nil
+    -- A right-click reveals the bar's switch in its part's All settings (NameplatesNav), inside the editor.
+    local reveal, revealed = optionsNS.NameplatesNav.Reveal, nil
+    optionsNS.NameplatesNav.Reveal = function(setting, opts)
+        revealed = setting
+        return reveal(setting, opts)
+    end
     handle.scripts.OnClick(handle, "RightButton")
-    Suite.HostBridge.OpenExactMenuSetting = openExact
-    assert(opened, "right-clicking the enemy power bar did not focus its setting")
+    optionsNS.NameplatesNav.Reveal = reveal
+    local _, partKey, tab = optionsNS.NameplatesNav.Current()
+    assert(revealed == "enemyPowerEnabled" and partKey == "enemyPower" and tab == "all",
+        "right-clicking the enemy power bar did not focus its setting")
 
-    plates.look = 2
+    plates.enemyLook = 2
     ui:Paint()
     assert(plates.enemyPowerEnabled and not handle:IsShown(), "the Blizzard look used or discarded the opt-in")
-    plates.look = 1
+    plates.enemyLook = 1
     ui:Paint()
     assert(handle:IsShown() and Control("enemy.Power") == handle, "the enemy power sample did not reuse its handle")
     assert(optionsNS.Set("nameplates", "enemyPowerSmooth", true))
-    layer.scripts.OnClick(layer, "LeftButton")
-    assert(plates.enemyPowerEnabled and not handle:IsShown(), "the preview eye changed the saved bar")
-    local presence = layer:GetParent().action
-    presence.scripts.OnClick(presence)
-    assert(not plates.enemyPowerEnabled and not handle:IsShown(), "the Remove action did not disable the saved bar")
-    plates.look, plates.enemy = oldLook, oldEnemy
+    switch.scripts.OnClick(switch)
+    assert(not plates.enemyPowerEnabled and not handle:IsShown() and switch.on == false,
+        "the enemy power switch did not disable the saved bar")
+    plates.enemyLook, plates.enemy = oldLook, oldEnemy
     -- Include the opt-in control exercised above in the catalog coverage check.
     oldControls[key] = handle
+    RunFrames()
     current, registeredControls, previewControls = oldContext, oldControls, oldPreview
 end
 
 if flavor == "Forever" then
     local plates = S.Config("nameplates")
-    assert(plates.look == 4 and plates.barGeometry == 2 and plates.enemyLevelEnabled == false,
+    assert(plates.enemyLook == 4 and plates.enemyBarGeometry == 2 and plates.enemyLevelEnabled == false,
         "Forever Mapko factory must share Retail's geometry and hidden level")
-    plates.enabled, plates.look = false, 2
-    assert(optionsNS.Set("nameplates", "look", 1)
-        and plates.enabled and plates.look == 1 and plates.enemyLevelEnabled,
+    plates.enabled, plates.enemyLook = false, 2
+    assert(optionsNS.Set("nameplates", "enemyLook", 1)
+        and plates.enabled and plates.enemyLook == 1 and plates.enemyLevelEnabled,
         "selecting Jundies on Forever did not enable nameplates and levels")
     assert(M.PageHasReset("suite_dataTexts") and M.PageHasReset("suite_skin"),
         "Forever Suite pages lack Reset page")
@@ -2320,13 +1891,7 @@ assert(M.ALIASES.chat == "suite_chat", "chat page alias is missing")
 -- Attaching twice must not duplicate rows.
 local function Reattach()
     Suite.Menu.attached = false
-    assert(loadfile(root .. "/MSUF_Suite_Options/Menu/Register.lua"))("MSUF_Suite_Options", {
-        Suite = Suite, M = M, T = T, HM = optionsNS.HM, pages = optionsNS.pages, Tr = M.Tr, host = MSUF_NS,
-        Refresh = function() end,
-        BuildColorsCategory = optionsNS.BuildColorsCategory, ApplyForeverStyle = optionsNS.ApplyForeverStyle,
-        ForgetAvailability = optionsNS.ForgetAvailability, GameplayPage = optionsNS.GameplayPage, NameplateFonts = optionsNS.NameplateFonts, QoLOwners = optionsNS.QoLOwners,
-        S = optionsNS.S, catalog = optionsNS.catalog, Text = optionsNS.Text, SkinningEnabled = optionsNS.SkinningEnabled,
-    })
+    assert(loadfile(root .. "/MSUF_Suite_Options/Menu/Register.lua"))("MSUF_Suite_Options", optionsNS)
 end
 Reattach()
 assert(NavShape(M.navItems) == hostShape, "suite navigation inserted twice: " .. NavShape(M.navItems))
@@ -2423,6 +1988,7 @@ do
             return false
         end },
     }
+    setmetatable(registerNS, { __index = optionsNS })
     assert(loadfile(root .. "/MSUF_Suite_Options/Menu/Register.lua"))("MSUF_Suite_Options", registerNS)
     loading = false
     HB.OnIconSkinsChanged = onChanged
@@ -2683,66 +2249,87 @@ for _, key in ipairs(expected) do
     end
     W.ActivateFixedPreviews(ctx)
     for _, fn in ipairs(ctx.refreshers) do fn() end
-    for _, section in ipairs(ctx.sections) do assert(section.finished, key .. " section not finished: " .. section.sectionId) end
+    -- Every built section is finished; a lazy one builds (and finishes) when it first opens.
+    for _, section in ipairs(ctx.sections) do
+        local entry = section._msuf2CollapsibleEntry
+        local unopened = entry and entry._msuf2EnsureContent and not entry.contentBuilt
+        assert(section.finished or unopened, key .. " section not finished: " .. section.sectionId)
+    end
     assert(not ctx.headers, key .. " still has a redundant page header")
     contexts[key] = ctx
 end
--- Selected DataText views are constructed on demand. Navigation and preview
--- selection never write settings and have no timer or runtime source queries.
+-- DataTexts runs on the editor shell (DataTextsShell.lua, pattern v2; replaces the old bar workspace
+-- checks one to one): "All bars" is the first tab and the module switch and bar actions share the top
+-- bar; a cold page builds only the shown part, navigation and preview selection never write settings
+-- and queue no timer, a preview click selects its place, old section ids and every search target reveal
+-- their bar and part, an unconfigured bar is never selected, and the preset gallery overlay shows
+-- isolated static previews that follow the chosen style without writing or undo history.
 do
     local ctx = contexts.suite_dataTexts
     local previousCurrent, previousTimer = current, C_Timer
     current = ctx
-    C_Timer = { After = function() error("DataText navigation queued a timer") end }
-    local workspace = assert(ctx.dataTextWorkspace)
-    local navigation = assert(workspace.navigation, "DataTexts has no bar navigation strip")
-    assert(ctx.pageItems[1] == navigation and ctx.entry.sections.suite_dataTexts_dataTexts_module == navigation
-        and ctx.dataTextBarSelector.points[1][2] == navigation, "DataTexts switch and dropdown must share the fixed header")
-    for _, button in pairs(workspace.buttons) do
-        assert(button.parent == navigation, "DataTexts header actions must share the fixed panel")
+    local function Forbidden() error("DataText navigation queued a timer") end
+    C_Timer = { After = Forbidden, NewTimer = Forbidden, NewTicker = Forbidden }
+    local ui = assert(ctx.dataTextShell, "DataTexts does not run on the editor shell")
+    local mod = optionsNS.EditorRegistry.Module("dataTexts")
+    local nav = mod.nav
+    local function Scope() return optionsNS.EditorRegistry.Scope(mod) end
+    assert(mod.registry.Scopes()[1] == "allBars" and ui.selector.buttons[1].value == "allBars",
+        "All bars must be the first DataTexts tab")
+    assert(ui.enableSwitch.parent == ui.head and ui.topActions.addBar.parent == ui.head and ui.topActions.deleteBars.parent == ui.head,
+        "DataTexts switch and bar actions must share the top bar")
+    assert(Scope() == "allBars", "new Data bars page did not open on All bars")
+    local function BuiltFor(bar)
+        for _, widget in ipairs(ctx.widgets) do
+            local key = widget.meta and widget.meta.settingKey
+            if key and key:find("^msufsuite%.dataTexts%.bar" .. bar .. "%u") then return key end
+        end
     end
-    assert(workspace.deck.views[1] and not workspace.deck.views[2], "cold page eagerly built other bars")
-    local barView = workspace.deck.views[1]
-    assert(barView.frame.parent ~= navigation and barView.frame.points[1][5] == 0,
-        "the bar editor must scroll separately without space reserved for the moved selector")
-    for _, suffix in ipairs({ "slot1", "slot1_details", "appearance", "visibility" }) do
-        local body = assert(ctx.entry.sections["suite_dataTexts_bar1_" .. suffix], "bar accordion header is missing: " .. suffix)
-        assert(body.parent:IsVisible(), "bar accordion header is hidden behind another view: " .. suffix)
-    end
-    assert(not barView.sections.appearance.body:IsShown() and not barView.sections.visibility.body:IsShown(),
-        "secondary bar accordions must start collapsed")
-    for _, widget in ipairs(ctx.widgets) do
-        assert(not (widget.meta and widget.meta.settingKey == "msufsuite.dataTexts.bar1Width"),
-            "cold page eagerly built collapsed appearance controls")
-        assert(widget.text ~= "More settings", "bar settings are still hidden behind More settings")
-    end
+    assert(not BuiltFor(2), "cold page eagerly built another bar's settings")
+    assert(not mod.overlay.IsOpen(), "the cold page opened the preset gallery")
     local config, oldSource = S.Config("dataTexts"), S.Config("dataTexts").bar1Slot2
-    local preview = workspace.deck.views[1].preview
+    local preview = assert(ui.preview, "the DataTexts editor has no preview")
     assert(#preview.entries == 3, "preview does not show configured DataTexts")
     preview.slots[2].scripts.OnClick(preview.slots[2])
-    assert(config.bar1Slot2 == oldSource and workspace.deck.views[1].deck.selected == "slot2",
+    assert(config.bar1Slot2 == oldSource and Scope() == "bar1" and ui.inspectedKey == "place2",
         "preview click changed the source instead of selecting its inspector")
+    do
+        local limit = optionsNS.Suite.DataTextSlotLimit
+        local lastKey = "bar1Slot" .. limit
+        local savedFirst, savedLast = config.bar1Slot1, config[lastKey]
+        config.bar1Slot1, config[lastKey] = 1, 2
+        local add = optionsNS.DataTextsShellChips.Actions({ key = "places" }, "bar1")[1]
+        assert(add.enabled(), "Add data is disabled when the first place is empty and the last is filled")
+        local picker, picked = optionsNS.DataTextsSourcePicker
+        local open = picker.Open
+        picker.Open = function(_, bar, slot) picked = { bar, slot } end
+        add.click(ui.head)
+        picker.Open = open
+        config.bar1Slot1, config[lastKey] = savedFirst, savedLast
+        assert(picked and picked[1] == 1 and picked[2] == 1, "Add data did not open the first empty place")
+    end
     local coldCount = #ctx.widgets
     local section = ctx.entry._msuf2ResolveMissingSection("suite_dataTexts_bar2_slot12")
-    assert(section and workspace.deck.selected == 2 and workspace.deck.views[2].deck.selected == "slot12",
+    assert(section and Scope() == "bar2" and ui.inspectedKey == "place12",
         "cold exact search did not reveal the correct bar and slot")
     local count = #ctx.widgets
     ctx.entry._msuf2ResolveMissingSection("suite_dataTexts_bar2_slot12")
     assert(#ctx.widgets == count and count > coldCount, "warm navigation rebuilt controls")
-    for _, suffix in ipairs({ "slot12", "slot12_details", "appearance", "visibility" }) do
-        local body = assert(ctx.entry.sections["suite_dataTexts_bar2_" .. suffix], "selected bar lost an accordion: " .. suffix)
-        assert(body.parent:IsVisible(), "selecting a slot hid another accordion: " .. suffix)
+    -- A bar on the shared style shows its appearance on All bars (its own style would list bar2... keys).
+    assert(not config.bar2StyleOverride and nav.Reveal("backgroundOpacity", { quiet = true }) and Scope() == "allBars",
+        "the shared background opacity is not revealable on All bars")
+    local function Bound(controlId)
+        for _, widget in ipairs(ctx.widgets) do
+            if widget.meta and widget.meta.controlId == controlId then return widget end
+        end
     end
-    local appearance = ctx.entry.sections.suite_dataTexts_bar2_appearance
-    appearance._msuf2CollapsibleEntry.open = true
-    appearance._msuf2CollapsibleEntry._msuf2RefreshState()
-    local extra = assert(registeredControls["menu2.suite_dataTexts.dataTexts.bar2BackgroundOpacity"],
-        "opening Appearance did not expose the formerly hidden advanced settings")
-    assert(extra.parent == appearance, "advanced appearance is still hidden in a nested panel")
+    local extra = assert(Bound("menu2.suite_dataTexts.dataTexts.backgroundOpacity"),
+        "revealing the bar's appearance did not expose its advanced settings")
+    assert(extra:IsVisible(), "advanced appearance is still hidden in a nested panel")
     local expandedCount = #ctx.widgets
-    appearance._msuf2CollapsibleEntry._msuf2RefreshState()
-    assert(#ctx.widgets == expandedCount, "reopening an accordion rebuilt its controls")
-    assert(ctx.entry._msuf2ResolveMissingSection("suite_dataTexts_bar999") == nil,
+    nav.Reveal("backgroundOpacity", { quiet = true })
+    assert(#ctx.widgets == expandedCount, "revealing a setting again rebuilt its controls")
+    assert(ctx.entry._msuf2ResolveMissingSection("suite_dataTexts_bar999") == nil and Scope() == "allBars",
         "unconfigured bar can be selected through search")
     -- Materialize the cold index through its own targets, then the ordinary
     -- all-page contract below proves each advertised exact control resolves.
@@ -2750,23 +2337,21 @@ do
         local target = optionsNS.DataTextSearchTarget(rule)
         if target then ctx.entry._msuf2ResolveMissingSection(target) end
     end
-    ctx.entry._msuf2ResolveMissingSection("suite_dataTexts_presets")
-    local gallery = workspace.deck.views.add
-    assert(#gallery.cards == 7, "starter gallery lost a preset")
-    local modern = gallery.cards[7]
+    local overlay = ctx.entry._msuf2ResolveMissingSection("suite_dataTexts_presets")
+    local content = mod.overlay.Current()
+    assert(overlay == mod.overlay.frame and content and content.overlay == "addBar", "the presets section did not open the gallery")
+    local gallery = assert(content.special and content.special.dataTextCards, "the gallery overlay has no cards")
+    assert(#gallery == 7, "starter gallery lost a preset")
+    local modern = gallery[7]
     assert(modern.preset.id == "modern" and modern.config["bar" .. modern.bar .. "Look"] == 5,
         "the Modern preset did not preview its own default style")
     local before, historyBefore = {}, historyWrites
     for key, value in pairs(config) do before[key] = value end
-    local picker
-    for _, widget in ipairs(ctx.widgets) do
-        if widget.meta and widget.meta.controlId == "menu2.suite_dataTexts.dataTexts.presets.look" then picker = widget end
-    end
-    assert(picker, "preset style chooser missing")
+    local picker = assert(Bound("menu2.suite_dataTexts.dataTexts.presets.look"), "preset style chooser missing")
     picker.set(1)
-    for _, card in ipairs(gallery.cards) do
-        local preview = card.preview
-        assert(card.config ~= config and preview.options.interactive == false and preview.options.compact,
+    for _, card in ipairs(gallery) do
+        local cardPreview = card.preview
+        assert(card.config ~= config and cardPreview.options.interactive == false and cardPreview.options.compact,
             "preset card is not an isolated static preview")
         local expectedLook = card.preset.id == "antique" and config.look or 1
         assert(card.config["bar" .. card.bar .. "Look"] == expectedLook,
@@ -2774,14 +2359,17 @@ do
     end
     assert(historyWrites == historyBefore, "previewing a style created an undo checkpoint")
     for key, value in pairs(config) do assert(before[key] == value, "preset preview mutated saved configuration: " .. key) end
-    workspace.choose(1, "content", 2)
+    optionsNS.DataTextPage.CloseGallery()
+    assert(not mod.overlay.IsOpen(), "the gallery did not close")
+    -- The preview paints the shown bar's own style.
+    mod.adapter.SetScope("bar1")
     local real = Suite.DataTextEffectiveStyle
     local painted
     Suite.DataTextEffectiveStyle = function(settings, bar)
         painted = bar
         return real(settings, bar)
     end
-    preview:Refresh()
+    ui.preview:Refresh()
     Suite.DataTextEffectiveStyle = real
     assert(painted == 1, "preview did not resolve the selected bar's actual style")
     C_Timer, current = previousTimer, previousCurrent
@@ -2851,12 +2439,12 @@ do
 end
 do
     local plates = S.Config("nameplates")
-    local enabled, look = plates.enabled, plates.look
-    plates.enabled, plates.look = false, 2
-    assert(optionsNS.Set("nameplates", "look", 1)
-        and plates.enabled and plates.look == 1,
+    local enabled, look = plates.enabled, plates.enemyLook
+    plates.enabled, plates.enemyLook = false, 2
+    assert(optionsNS.Set("nameplates", "enemyLook", 1)
+        and plates.enabled and plates.enemyLook == 1,
         "choosing Jundies left an older Forever nameplate module disabled")
-    plates.enabled, plates.look = enabled, look
+    plates.enabled, plates.enemyLook = enabled, look
 end
 -- A page refresh asks for module availability once per module, not once per
 -- control; the next refresh asks again.
@@ -2878,16 +2466,16 @@ end
 (function()
     -- New installs use Mapko; switching to the retained preset still restores
     -- all legacy offsets and native sizing tested below.
-    assert(optionsNS.Set("nameplates", "look", 4))
+    assert(optionsNS.Set("nameplates", "enemyLook", 4))
     local mapkoHealth = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.enemy.Health"])
     local mapkoCast = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.enemy.Cast"])
     mapkoHealth.previewUI:Paint()
     assert(mapkoHealth.width == 206 and mapkoHealth.height == 20
         and mapkoCast.width == 206 and mapkoCast.height == 10,
         "Mapko preview bar dimensions differ between Retail and Forever")
-    assert(optionsNS.Set("nameplates", "look", 1))
+    assert(optionsNS.Set("nameplates", "enemyLook", 1))
     assert(optionsNS.Set("nameplates", "enemyPreviewRole", 1))
-    assert(S.Config("nameplates").look == 1
+    assert(S.Config("nameplates").enemyLook == 1
         and S.Config("nameplates").enemyEliteMarker == false
         and S.Config("nameplates").enemyQuestMarker == true
         and S.Config("nameplates").enemyNeutralEnabled == true
@@ -2901,7 +2489,7 @@ end
     assert(ui.previewRole == nil, "nameplate preview must start with the saved enemy type")
     local plates = S.Config("nameplates")
     if flavor == "Forever" then
-        assert(plates.levelAppearance == 1,
+        assert(plates.enemyLevelAppearance == 1,
             "Forever Jundies did not default to the plain level number")
     end
     local originalSize = plates.nativeSize
@@ -2915,7 +2503,7 @@ end
     plates.enemyHealthWidthDelta, plates.enemyHealthHeightDelta = 0, 0
     ui:Paint()
     local nativeWidth, nativeHeight, castWidth = health.width, health.height, cast.width
-    local followHealth = plates.look ~= 2 and plates.enemy and plates.enemyCastWidthMode == 2
+    local followHealth = plates.enemyLook ~= 2 and plates.enemy and plates.enemyCastWidthMode == 2
     plates.enemyHealthWidthDelta, plates.enemyHealthHeightDelta = 73, 7
     ui:Paint()
     assert(health.width == nativeWidth + 73 and health.height == nativeHeight + 7
@@ -2975,17 +2563,25 @@ end
     for _, prefix in ipairs({ "enemy", "friendly" }) do
         for _, element in ipairs(Suite.NameplateStyle.Elements) do
             local handle = Control(prefix .. "." .. element.key)
-            assert(handle.keyX == prefix .. element.key .. "OffsetX"
-                and handle.keyY == prefix .. element.key .. "OffsetY"
+            local scope = optionsNS.NameplatesPreviewState.SampleScope(ui, prefix)
+            local x = optionsNS.NameplatesRegistry.Stored(scope, prefix .. element.key .. "OffsetX")
+            local y = optionsNS.NameplatesRegistry.Stored(scope, prefix .. element.key .. "OffsetY")
+            assert(handle.keyX == x and handle.keyY == y
                 and handle.scripts.OnMouseDown and handle.scripts.OnMouseUp
                 and handle.scripts.OnKeyDown,
                 "nameplate element has no interactive drag or keyboard editor: " .. prefix .. "." .. element.key)
         end
     end
-    assert(cast._npProgress.kind == "StatusBar" and cast._npProgress.minValue == 0
-        and cast._npProgress.maxValue == 100 and cast._npProgress.value == 65
-        and cast._npProgress:GetStatusBarTexture().texture,
+    -- The open editor plays the cast (NameplatesPreviewMotion); the compact strip keeps a still example fill.
+    local progress, castSample = cast._npProgress, ui.samplesByPrefix.enemy
+    assert(progress.kind == "StatusBar" and progress.minValue == 0 and progress.maxValue == 100
+        and progress:GetStatusBarTexture().texture and castSample.animateCast and castSample.castMover,
         "cast preview must have an actual Blizzard StatusBar fill")
+    castSample.castMover(1.5)
+    assert(progress.value == 50, "the editor's cast preview does not play its cast")
+    ui.expander:Close()
+    assert(not castSample.animateCast and progress.value == 65, "the compact cast preview is not a still example fill")
+    ui.expander:Open()
     assert(cast._npProgress:GetStatusBarTexture().texture == "ui-castingbar-filling-standard",
         "cast preview must show Blizzard's cast appearance")
     for _, element in ipairs({ "Classification", "CastIcon", "CastShield", "CastTarget" }) do
@@ -3002,42 +2598,50 @@ end
         "friendly sample did not replace the enemy sample")
     ui:Paint()
     assert(Control("friendly.Name"):IsShown())
-    local groupButton = Control("friendlyGroup")
-    groupButton.scripts.OnClick(groupButton)
+    -- "Outside your group" is a switch of the preview toolbar's Sample menu (owner rule 7).
+    local Tools = optionsNS.NameplatesEditorTools
+    assert(Tools.ToggleSample(ui, "friendlyGroup") and ui.friendlyOutsider, "the outsider sample did not switch on")
     assert(not Control("friendly.Name"):IsShown(), "outsider name survived group-only preview")
-    groupButton.scripts.OnClick(groupButton)
+    assert(Tools.ToggleSample(ui, "friendlyGroup") and not ui.friendlyOutsider, "the outsider sample did not switch off")
     assert(Control("friendly.Name"):IsShown(), "group member name missing in preview")
     S.Set("nameplates", "friendlyNamesOnly", 2)
     assert(ui.body.selectionDeps and ui.body.selectionBar:IsShown()
         and name.scripts.OnMouseDown and cast.scripts.OnMouseDown
-        and Control("friendly.Name").scripts.OnDragStart,
+        -- The editor drags by hand (manualDrag: mouse down, cursor follow, mouse up).
+        and Control("friendly.Name").scripts.OnMouseDown and Control("friendly.Name").scripts.OnMouseUp,
         "nameplate preview must expose the UF/GF selection strip and direct drag handles")
     optionsNS.ShowNameplatesSample("enemy", "enemy")
     ui:Select(health)
-    assert(ui.sizeFields[1].frame:IsShown() and ui.sizeFields[2].frame:IsShown()
-        and ui.sizeFields[1].caption.text == "W" and ui.sizeFields[2].caption.text == "H"
-        and tonumber(ui.sizeFields[1].edit.text) == nativeWidth
-        and tonumber(ui.sizeFields[2].edit.text) == nativeHeight
+    assert(ui.sizeBar.visibleFields[1].frame:IsShown() and ui.sizeBar.visibleFields[2].frame:IsShown()
+        and ui.sizeBar.visibleFields[1].source.label == "Width" and ui.sizeBar.visibleFields[2].source.label == "Height"
+        and tonumber(ui.sizeBar.visibleFields[1].box.text) == nativeWidth
+        and tonumber(ui.sizeBar.visibleFields[2].box.text) == nativeHeight
         and ui.body.selectionBar.height == 24,
         "health selection did not reveal width and height beside X/Y")
     local selectionBar = ui.body.selectionBar
     selectionBar:SetWidth(640)
     selectionBar.scripts.OnSizeChanged()
-    assert(selectionBar.label.width == 108 and not selectionBar.openButton:IsShown()
-        and selectionBar.resetButton.lastPoint[2] == selectionBar,
-        "narrow selection bar did not make room for inline width and height")
+    local function CheckSizeFields(width)
+        assert(not selectionBar.openButton:IsShown() and not selectionBar.resetButton:IsShown(),
+            "nameplates showed duplicate global open or reset buttons")
+        local first, second = unpack(ui.sizeBar.visibleFields)
+        assert(first and second and first.frame:IsShown() and second.frame:IsShown()
+            and first.resetButton:IsShown() and second.resetButton:IsShown(), "size fields or their individual resets disappeared")
+        assert(first.frame:GetWidth() <= width and second.frame:GetWidth() <= width,
+            "size fields overflow the selection area")
+    end
+    CheckSizeFields(640)
     selectionBar:SetWidth(785)
     selectionBar.scripts.OnSizeChanged()
-    assert(selectionBar.label.width == 132 and not selectionBar.openButton:IsShown()
-        and selectionBar.resetButton.lastPoint[2] == selectionBar,
-        "wide selection bar did not preserve the inline controls")
-    ui.sizeFields[1].plus.scripts.OnClick()
-    ui.sizeFields[2].edit:SetText(tostring(nativeHeight + 5))
-    ui.sizeFields[2].edit.scripts.OnEnterPressed(ui.sizeFields[2].edit)
+    CheckSizeFields(785)
+    ui.sizeBar.visibleFields[1].plus.scripts.OnClick()
+    ui.sizeBar.visibleFields[2].box:SetText(tostring(nativeHeight + 5))
+    ui.sizeBar.visibleFields[2].box.scripts.OnEditFocusLost(ui.sizeBar.visibleFields[2].box)
     assert(plates.enemyHealthWidthDelta == 1 and plates.enemyHealthHeightDelta == 5
         and health.width == nativeWidth + 1 and health.height == nativeHeight + 5,
         "selected health size controls did not change runtime settings and preview")
     ui.body.selectionDeps.ResetOffsets(ui.body, health)
+    for _, field in ipairs(ui.sizeBar.visibleFields) do field.resetButton.scripts.OnClick(field.resetButton) end
     assert(plates.enemyHealthWidthDelta == 0 and plates.enemyHealthHeightDelta == 0,
         "selected health reset did not restore its dimensions")
     S.Set("nameplates", "friendlyNamesOnly", 4)
@@ -3046,38 +2650,40 @@ end
     local friendlyHealth = Control("friendly.Health")
     local friendlyNativeWidth, friendlyNativeHeight = friendlyHealth.width, friendlyHealth.height
     ui:Select(friendlyHealth)
-    assert(ui.sizeFields[1].frame:IsShown() and ui.sizeFields[2].frame:IsShown()
-        and tonumber(ui.sizeFields[1].edit.text) == friendlyNativeWidth
-        and tonumber(ui.sizeFields[2].edit.text) == friendlyNativeHeight,
+    assert(ui.sizeBar.visibleFields[1].frame:IsShown() and ui.sizeBar.visibleFields[2].frame:IsShown()
+        and tonumber(ui.sizeBar.visibleFields[1].box.text) == friendlyNativeWidth
+        and tonumber(ui.sizeBar.visibleFields[2].box.text) == friendlyNativeHeight,
         "friendly health selection did not expose its native dimensions")
-    ui.sizeFields[1].plus.scripts.OnClick()
+    ui.sizeBar.visibleFields[1].plus.scripts.OnClick()
     assert(plates.friendlyHealthWidthDelta == 1 and friendlyHealth.width == friendlyNativeWidth + 1,
         "friendly health width did not update its preview and runtime setting: "
             .. tostring(plates.friendlyHealthWidthDelta) .. "/" .. tostring(friendlyHealth.width)
             .. "/" .. tostring(friendlyNativeWidth) .. "/" .. tostring(friendlyHealth:IsShown()))
     ui.body.selectionDeps.ResetOffsets(ui.body, friendlyHealth)
+    for _, field in ipairs(ui.sizeBar.visibleFields) do field.resetButton.scripts.OnClick(field.resetButton) end
     assert(plates.friendlyHealthWidthDelta == 0, "friendly health size reset failed")
     S.Set("nameplates", "friendlyNamesOnly", 2)
     optionsNS.ShowNameplatesSample("enemy", "enemy")
     ui:Select(name)
-    assert(ui.sizeFields[1].frame:IsShown() and not ui.sizeFields[2].frame:IsShown()
-        and ui.sizeFields[1].caption.text == "Font",
+    assert(ui.sizeBar.visibleFields[1].frame:IsShown() and not ui.sizeBar.visibleFields[2]
+        and ui.sizeBar.visibleFields[1].source.label == "Font size",
         "name selection showed an unsupported independent width or height")
     plates.enemyCastWidthMode, plates.enemyCastHeight = 1, 0
     ui:Paint()
     ui:Select(cast)
     local baseCastWidth, baseCastHeight = cast.width, cast.height
-    assert(ui.sizeFields[1].frame:IsShown() and ui.sizeFields[2].frame:IsShown()
-        and tonumber(ui.sizeFields[1].edit.text) == math.floor(baseCastWidth + 0.5)
-        and tonumber(ui.sizeFields[2].edit.text) == math.floor(baseCastHeight + 0.5),
+    assert(ui.sizeBar.visibleFields[1].frame:IsShown() and ui.sizeBar.visibleFields[2].frame:IsShown()
+        and tonumber(ui.sizeBar.visibleFields[1].box.text) == math.floor(baseCastWidth + 0.5)
+        and ui.sizeBar.visibleFields[2].box.text == optionsNS.Tr("Auto") and math.floor(ui.sizeBar.visibleFields[2].source.auto() + .5) == math.floor(baseCastHeight + .5),
         "castbar selection did not expose both current dimensions")
-    ui.sizeFields[1].plus.scripts.OnClick()
-    ui.sizeFields[2].edit:SetText("28")
-    ui.sizeFields[2].edit.scripts.OnEnterPressed(ui.sizeFields[2].edit)
+    ui.sizeBar.visibleFields[1].plus.scripts.OnClick()
+    ui.sizeBar.visibleFields[2].box:SetText("28")
+    ui.sizeBar.visibleFields[2].box.scripts.OnEditFocusLost(ui.sizeBar.visibleFields[2].box)
     assert(plates.enemyCastWidthDelta == 1 and plates.enemyCastHeight == 28
         and cast.width == baseCastWidth + 1 and cast.height == 28,
         "inline cast dimensions did not update the profile and preview")
     ui.body.selectionDeps.ResetOffsets(ui.body, cast)
+    for _, field in ipairs(ui.sizeBar.visibleFields) do field.resetButton.scripts.OnClick(field.resetButton) end
     assert(plates.enemyCastWidthDelta == 0 and plates.enemyCastHeight == 0
         and cast.width == baseCastWidth and cast.height == baseCastHeight,
         "castbar reset did not restore automatic size")
@@ -3085,7 +2691,7 @@ end
     assert(optionsNS.RuleEnabled("nameplates", castRules.enemyCastWidthDelta), "active skin cast size rule is disabled")
     S.Set("nameplates", "enemy", false)
     ui:Paint()
-    assert(not ui.sizeFields[1].frame:IsShown() and not ui.sizeFields[2].frame:IsShown()
+    assert(not ui.sizeBar.visibleFields[1] and not ui.sizeBar.visibleFields[2]
         and not optionsNS.RuleEnabled("nameplates", castRules.enemyCastWidthDelta)
         and not optionsNS.RuleEnabled("nameplates", castRules.enemyCastHeight)
         and not optionsNS.RuleEnabled("nameplates", castRules.enemyCastIconSize),
@@ -3093,14 +2699,15 @@ end
     S.Set("nameplates", "enemy", true)
     ui:Paint()
     ui:Select(Control("enemy.Auras"))
-    assert(ui.sizeFields[1].caption.text == "Size %" and not ui.sizeFields[2].frame:IsShown(),
+    assert(ui.sizeBar.visibleFields[1].source.label == "Size" and not ui.sizeBar.visibleFields[2],
         "Blizzard aura scale did not appear as a single uniform size")
     local auraScale = plates.auraEnemyDebuffScale
     local sharedScale = plates.auraScalePercent
-    ui.sizeFields[1].plus.scripts.OnClick()
+    ui.sizeBar.visibleFields[1].plus.scripts.OnClick()
     assert(plates.auraEnemyDebuffScale > auraScale and plates.auraScalePercent == sharedScale,
         "aura size control did not update the selected enemy debuff lane")
     ui.body.selectionDeps.ResetOffsets(ui.body, Control("enemy.Auras"))
+    for _, field in ipairs(ui.sizeBar.visibleFields) do field.resetButton.scripts.OnClick(field.resetButton) end
     assert(plates.auraEnemyDebuffScale == castRules.auraEnemyDebuffScale.default,
         "aura reset did not restore the enemy debuff lane scale")
     ui:Select(nil)
@@ -3114,12 +2721,15 @@ end
     assert(S.Config("nameplates").enemyClassificationOffsetX == 20
         and S.Config("nameplates").enemyClassificationOffsetY == -9, "native elite icon drag did not save")
     ui.body.selectionDeps.ResetOffsets(ui.body, elite)
+    for _, field in ipairs(ui.sizeBar.visibleFields) do field.resetButton.scripts.OnClick(field.resetButton) end
     assert(S.Config("nameplates").enemyClassificationOffsetX == 0)
     local cx, cy = 100, 200
     GetCursorPosition = function() return cx, cy end
     name.GetEffectiveScale = function() return 0.75 end
     name.scripts.OnMouseDown(name, "LeftButton")
-    assert(ui.body._selectedHandle == name and name.moving, "click/drag did not select the element")
+    -- The editor draws the drag itself (manualDrag): the press selects and arms it, frames follow the pointer.
+    assert(ui.body._selectedHandle == name and ui.kit.drag and ui.kit.drag.entry.region == name and name.scripts.OnUpdate,
+        "click/drag did not select the element")
     cx, cy = 115, 194
     name.scripts.OnMouseUp(name, "LeftButton")
     assert(S.Config("nameplates").enemyNameOffsetX == 20 and S.Config("nameplates").enemyNameOffsetY == -8,
@@ -3130,16 +2740,16 @@ end
     assert(historyWrites == historyBefore, "selection-only click wrote a profile/history entry")
     name.scripts.OnKeyDown(name, "RIGHT")
     assert(S.Config("nameplates").enemyNameOffsetX == 21, "arrow key did not nudge selected name")
-    -- The preview kit's handle controller keeps the menu's steps (Shift 5, Ctrl 10), eats
+    -- The preview kit's handle controller keeps the menu's 10-pixel steps (Shift or Ctrl), eats
     -- Escape, and ends hover and drag on the element exactly as the preview's own code did.
     IsShiftKeyDown = function() return true end
     name.scripts.OnKeyDown(name, "RIGHT")
     IsShiftKeyDown = function() return false end
-    assert(S.Config("nameplates").enemyNameOffsetX == 26, "Shift must step a preview element by 5")
+    assert(S.Config("nameplates").enemyNameOffsetX == 31, "Shift must step a preview element by 10")
     IsControlKeyDown = function() return true end
     name.scripts.OnKeyDown(name, "LEFT")
     IsControlKeyDown = function() return false end
-    assert(S.Config("nameplates").enemyNameOffsetX == 16, "Ctrl must step a preview element by 10")
+    assert(S.Config("nameplates").enemyNameOffsetX == 21, "Ctrl must step a preview element by 10")
     name.scripts.OnKeyDown(name, "UP")
     assert(S.Config("nameplates").enemyNameOffsetY == -7 and name.propagateKeyboard == false,
         "a nudged arrow must not reach the game")
@@ -3147,16 +2757,22 @@ end
     assert(S.Config("nameplates").enemyNameOffsetY == -8, "down must undo up")
     ui:Select(nil)
     name.scripts.OnKeyDown(name, "RIGHT")
-    assert(S.Config("nameplates").enemyNameOffsetX == 16 and name.propagateKeyboard == true,
+    assert(S.Config("nameplates").enemyNameOffsetX == 21 and name.propagateKeyboard == true,
         "an arrow with nothing selected must go on to the game")
     ui.body.scripts.OnKeyDown(ui.body, "ESCAPE")
     assert(ui.body.propagateKeyboard == false and not ui.body._selectedHandle, "Escape is the preview's own key")
     ui:Select(name)
     assert(name.keyboardEnabled == true and ui.body._selectedHandle == name, "selecting hands the element the keyboard")
+    -- Hovering an element lights its row in the parts list (the old hint strip is gone: owner rule 7).
+    local nameRow
+    for _, row in ipairs(ui.elementPanel.rows) do
+        if row.def == optionsNS.NameplatesElements.ForHandle(name) then nameRow = row end
+    end
+    assert(nameRow and not nameRow.linked:IsShown(), "the name has no parts list row")
     name.scripts.OnEnter(name)
-    assert(ui.hint.text:find("Drag to move", 1, true), "hovering an element must say how to move it")
+    assert(nameRow.linked:IsShown(), "hovering an element must mark its part in the list")
     name.scripts.OnLeave(name)
-    assert(ui.hint.text == ui.help, "leaving must bring the preview's own help back")
+    assert(not nameRow.linked:IsShown(), "leaving must clear the part's mark")
     assert(ui.kit and ui.host and ui.handles == ui.kit.list, "the nameplate preview runs on the kit")
     -- Order, not count: what a selection, a press, a repaint, a release, Escape and an arrow do to the
     -- keyboard, the selection bar and the settings, as the old code did them (it is the oracle).
@@ -3171,9 +2787,17 @@ end
             local keyboard = element.EnableKeyboard
             element.EnableKeyboard = function(self, on) Log("keyboard:" .. self._key .. ":" .. tostring(on)); return keyboard(self, on) end
         end
-        local startMoving, stopMoving = name.StartMoving, name.StopMovingOrSizing
-        name.StartMoving = function(self) Log("startMoving"); return startMoving(self) end
-        name.StopMovingOrSizing = function(self) Log("stopMoving"); return stopMoving(self) end
+        -- A drag starts once the pointer travels (a frame of the follow) and ends on release or Escape;
+        -- the editor's snapper begins and ends with it (NameplatesEditor TrackHandleDrag).
+        local snapper, mouseDown = ui.snapper, IsMouseButtonDown
+        local begin, finish, moving = snapper.Begin, snapper.End, false
+        snapper.Begin = function(self, region) moving = true; Log("startMoving"); return begin(self, region) end
+        snapper.End = function(self)
+            if moving then Log("stopMoving") end
+            moving = false
+            return finish(self)
+        end
+        IsMouseButtonDown = function() return true end
         local function Took()
             local out = order
             order = {}
@@ -3201,11 +2825,12 @@ end
         local x0 = S.Config("nameplates").enemyNameOffsetX
         cx, cy = 100, 200
         name.scripts.OnMouseDown(name, "LeftButton")
+        cx = cx + 12
+        name.scripts.OnUpdate(name, 0)
         InOrder(Took(), "keyboard:enemy.Name:true", "bindings:true", "sb", "startMoving")
         -- A repaint in the middle of a drag leaves the drag alone.
         ui:Paint()
         Took()
-        cx = cx + 12
         name.scripts.OnMouseUp(name, "LeftButton")
         InOrder(Took(), "stopMoving", "write")
         assert(S.Config("nameplates").enemyNameOffsetX == x0 + math.floor(12 / name:GetEffectiveScale() + .5),
@@ -3215,6 +2840,7 @@ end
         name.scripts.OnMouseDown(name, "LeftButton")
         Took()
         cx = cx + 30
+        name.scripts.OnUpdate(name, 0)
         name.scripts.OnKeyDown(name, "ESCAPE")
         local escaped = Took()
         InOrder(escaped, "stopMoving")
@@ -3228,7 +2854,7 @@ end
         InOrder(nudged, "write")
         for _, entry in ipairs(nudged) do assert(entry ~= "startMoving" and entry ~= "stopMoving", "an arrow moved the element by hand") end
         M.SetPreviewArrowBindings, M.PreviewSelectionBar.Refresh, optionsNS.SetMany = setBindings, sbRefresh, setMany
-        name.StartMoving, name.StopMovingOrSizing = nil, nil
+        snapper.Begin, snapper.End, IsMouseButtonDown = begin, finish, mouseDown
         ui:Select(nil)
     end
     -- The drag threshold counts raw screen pixels, whatever the UI scale: 2 pixels never drag, 3 always do.
@@ -3254,13 +2880,18 @@ end
     ui.sampleKind, ui.personal = "enemy", false
     plates.enemyTargetMarker = true
     ui:Paint()
-    local target, targetLayer = Control("enemy.target"), Control("layer.target")
-    assert(plates.enemyTargetMarker and target:IsShown(),
+    -- The target arrows' switch is their parts list row (pattern v2: the switch is what the preview shows).
+    local target, targetSwitch = Control("enemy.target"), nil
+    for _, row in ipairs(ui.elementPanel.rows) do
+        if row.def.key == "target" then targetSwitch = row.switch end
+    end
+    assert(targetSwitch, "the target arrows have no parts list switch")
+    assert(plates.enemyTargetMarker and target:IsShown() and targetSwitch.on == true,
         "target arrows did not start from the saved nameplate setting")
-    targetLayer.scripts.OnClick(targetLayer, "LeftButton")
+    targetSwitch.scripts.OnClick(targetSwitch)
     assert(plates.enemyTargetMarker == false and not target:IsShown()
-        and not ui:LayerActive("target"),
-        "target arrow preview toggle did not save the live setting")
+        and not ui:LayerActive("target") and targetSwitch.on == false,
+        "target arrow switch did not save the live setting")
     local savedRoot = assert(Suite.Database.Prepare(Suite.CopyValue(Suite.RootDB), nil))
     S.Normalize(savedRoot.profiles[savedRoot.activeProfile])
     assert(savedRoot.profiles[savedRoot.activeProfile].suite.modules.nameplates.enemyTargetMarker == false,
@@ -3301,21 +2932,58 @@ end
     cast.scripts.OnMouseUp(cast, "LeftButton")
     assert(S.Config("nameplates").enemyCastOffsetX == 0 and not ui.dragging,
         "Escape must cancel an unfinished drag")
-    local oldZoom = ui.zoom
+    -- Ctrl+wheel zooms the canvas; the plain wheel scrolls the menu page.
+    local oldZoom, forward, scrolled = ui.zoom, M.ForwardMenuScrollWheel, nil
+    M.ForwardMenuScrollWheel = function(delta) scrolled = delta end
     ui.canvas.scripts.OnMouseWheel(ui.canvas, 1)
-    assert(ui.zoom > oldZoom, "preview wheel must zoom the canvas")
+    assert(ui.zoom == oldZoom and scrolled == 1, "the plain wheel must scroll the page, not zoom")
+    IsControlKeyDown = function() return true end
+    ui.canvas.scripts.OnMouseWheel(ui.canvas, 1)
+    IsControlKeyDown = function() return false end
+    M.ForwardMenuScrollWheel = forward
+    assert(ui.zoom > oldZoom, "Ctrl+wheel must zoom the canvas")
     ui.canvas.scripts.OnMouseDown(ui.canvas, "LeftButton")
     cx = cx + 20
     ui.canvas.scripts.OnMouseUp(ui.canvas, "LeftButton")
     assert(ui.panX == 20 and S.Config("nameplates").enemyCastOffsetX == 0,
         "background pan must move only the viewport")
-    -- Every color role, the twelve EQoL ones and the other tank, then back to the first.
-    for role = 2, #Suite.NameplateStyle.Roles do
-        Control("role").scripts.OnClick()
-        assert(S.Config("nameplates").enemyPreviewRole == role, "preview did not reach every color role")
+    -- Every color role, the twelve EQoL ones and the other tank, then back to the first: the Type
+    -- radios of the preview toolbar's Sample menu (owner rule 7). A sample choice never writes.
+    local function MenuRecorder()
+        local menu = { items = {} }
+        local function Add(kind, label, get, set)
+            local item = MenuRecorder()
+            item.kind, item.label, item.get, item.set = kind, label, get, set
+            function item.SetEnabled(self, value) self.enabled = value end
+            function item.SetTooltip() end
+            menu.items[#menu.items + 1] = item
+            return item
+        end
+        function menu.CreateTitle(_, label) return Add("title", label) end
+        function menu.CreateCheckbox(_, label, get, set) return Add("checkbox", label, get, set) end
+        function menu.CreateRadio(_, label, get, set) return Add("radio", label, get, set) end
+        function menu.CreateButton(_, label, set) return Add("button", label, nil, set) end
+        function menu.CreateDivider() return Add("divider") end
+        return menu
     end
-    Control("role").scripts.OnClick()
-    assert(S.Config("nameplates").enemyPreviewRole == 1)
+    local anchored, sampleMenu = optionsNS.AnchoredContextMenu, MenuRecorder()
+    optionsNS.AnchoredContextMenu = function(owner, generator) generator(owner, sampleMenu) end
+    assert(ui.previewToolbar:OpenSample())
+    optionsNS.AnchoredContextMenu = anchored
+    local typeMenu
+    for _, item in ipairs(sampleMenu.items) do
+        if item.kind == "button" and tostring(item.label):find("^Type") then typeMenu = item end
+    end
+    assert(typeMenu and #typeMenu.items == #Suite.NameplateStyle.Roles + 1, "the Sample menu does not list every color role")
+    local savedRole = S.Config("nameplates").enemyPreviewRole
+    for role = 2, #Suite.NameplateStyle.Roles do
+        typeMenu.items[role].set()
+        assert(ui.previewRole == role and typeMenu.items[role].get() and not ui.enemyPlayer,
+            "preview did not reach every color role")
+    end
+    typeMenu.items[1].set()
+    assert(ui.previewRole == 1 and S.Config("nameplates").enemyPreviewRole == savedRole,
+        "choosing the sample's type wrote the profile")
     local friendly = Control("friendly.Name")
     optionsNS.ShowNameplatesSample("friendly", "friendly")
     friendly.GetEffectiveScale = function() return 1 end
@@ -3327,18 +2995,18 @@ end
     assert(Control("friendly.Classification"):IsShown(),
         "friendly elite NPC sample must expose Blizzard's classification handle")
     for _, kind in ipairs({ "Elite", "Quest" }) do
-        S.Set("nameplates", "friendly" .. kind .. "Marker", true)
+        S.Set("nameplates", "friendlyNpc" .. kind .. "Marker", true)
         ui:Paint()
         local handle = Control("friendly." .. kind:lower())
         assert(handle:IsShown(), "friendly marker missing from preview")
-        local before = S.Config("nameplates")["friendly" .. kind .. "OffsetX"]
+        local before = S.Config("nameplates")["friendlyNpc" .. kind .. "OffsetX"]
         handle.scripts.OnMouseDown(handle, "LeftButton")
         cx = cx + 9
         handle.scripts.OnMouseUp(handle, "LeftButton")
-        assert(S.Config("nameplates")["friendly" .. kind .. "OffsetX"] == before + 9,
+        assert(S.Config("nameplates")["friendlyNpc" .. kind .. "OffsetX"] == before + 9,
             "friendly marker drag did not write its runtime setting")
         ui.body.selectionDeps.ResetOffsets(ui.body, handle)
-        S.Set("nameplates", "friendly" .. kind .. "Marker", false)
+        S.Set("nameplates", "friendlyNpc" .. kind .. "Marker", false)
     end
     optionsNS.ShowNameplatesSample("enemy", "enemy")
     cast.GetEffectiveScale = function() return 1 end
@@ -3349,7 +3017,7 @@ end
     name.scripts.OnMouseDown(name, "LeftButton")
     ui.body.scripts.OnHide(ui.body)
     assert(not ui.dragging and not ui.body._selectedHandle, "hidden preview retained a drag or keyboard capture")
-    S.Set("nameplates", "look", 1)
+    S.Set("nameplates", "enemyLook", 1)
 
 end)()
 -- Blizzard enters its Edit Mode only from secure code (the game menu,
@@ -3359,6 +3027,12 @@ end)()
 -- the page never opens Edit Mode itself, which would run EnterEditMode
 -- tainted, and the Suite never reparents the protected button.
 do
+    -- The button is a row of the editor's "Extra Action and Zone Ability buttons" part (built when it shows).
+    local previousContext = current
+    current = contexts.suite_actionbars
+    assert(optionsNS.EditorRegistry.Module("actionbars").nav.Reveal("hideSpecialArtwork", { quiet = true }),
+        "the extra action buttons' part is not revealable")
+    current = previousContext
     local extra = assert(registeredControls["menu2.suite_actionbars.actionbars.editor.extraAbility"],
         "the action bar page lost its extra action button")
     local function RefreshBars() for _, fn in ipairs(contexts.suite_actionbars.refreshers) do fn() end end
@@ -3437,7 +3111,9 @@ do
     S.GamepadUI = function() return gamepad end
     S.PanelButton = function(panel) return panel == "bags" and backpack or nil end
     OpenAllBags = function() bagOpens = bagOpens + 1 end
-    contexts.suite_bags.suiteWorkspace.select("bags")
+    -- Open bags is a top bar action of the Bags editor: it shows with the page, on every part.
+    local bagsHead = optionsNS.EditorRegistry.Module("bags").nav.ui.head
+    assert(open.points[1][1] == "TOPRIGHT" and open.points[1][2] == bagsHead, "Open bags is not in the top bar")
     local function RefreshBags()
         current = contexts.suite_bags
         M.RequestRefresh()
@@ -3494,9 +3170,9 @@ for pageKey, ctx in pairs(contexts) do
         if widget.rowKind == "slider" then
             sliderCount = sliderCount + 1
             local row = widget.row
-            assert(row.step == 1 or row.step == 0.01,
-                pageKey .. " has a slider without single-unit or one-percent-point steps: " .. row.id)
-            if row.step == 0.01 then assert(row.roundStep == false, "fractional slider rounds to a whole number") end
+            assert(row.step == 1 or (row.step > 0 and row.step < 1),
+                pageKey .. " has a slider without a single-unit or fractional step: " .. row.id)
+            if row.step < 1 then assert(row.roundStep == false, "fractional slider rounds to a whole number") end
             if pageKey == "suite_actionbars" and row.id == "iconZoom" then
                 assert(row.step == 1 and row.format(3.5) == "3.50",
                     "old half-step icon zoom value must remain visible until edited")
@@ -3557,121 +3233,93 @@ for pageKey, ctx in pairs(contexts) do
     end
 end
 assert(shortcutColorCount > 0, "suite color shortcut audit did not cover the catalog")
-local hudSections = {}
-for _, section in ipairs(contexts.suite_hud.sections) do
-    hudSections[section.sectionId] = section
-    local appearance = section.sectionId:match("_type$") or section.sectionId:match("_module$")
-        and section.sectionId ~= "suite_hud_afkScreen_module" and section.sectionId ~= "suite_hud_characterPanel_module"
-    if section.sectionId == "suite_hud_characterPanel_reputation"
-        or section.sectionId == "suite_hud_announcements_frame" then appearance = true end
-    local fieldId = section.sectionId:match("^suite_hud_characterPanel_(%a+)$")
-    for _, field in ipairs(S.CharacterHeader.Fields) do
-        if field.id == fieldId then appearance = not field.portrait break end
-    end
-    if section.sectionId:match("^suite_hud_") then
-        assert((type(section.colorShortcut) == "table") == (appearance and true or false),
-            "HUD feature header color shortcut changed: " .. section.sectionId)
-    end
-end
+-- The HUD page is one editor per tab (pattern v2; replaces the accordion section checks): its settings live
+-- in the tabs' registries, the old section ids (topics, exact X search, raid encounters) resolve there, colors
+-- are MSUF's ::: shortcut of the inspector (owner rule 1: no own Colors links), and the raid combat pause
+-- stays an optional toggle of the tracker.
 do
-    local topics = 0
-    for _, section in ipairs(contexts.suite_hud.sections) do
-        if section.sectionId:match("^suite_hud_") then topics = topics + 1 end
+    local registries = optionsNS.EditorRegistry
+    local function Home(id, sectionId)
+        local registry = assert(registries.Get(id), "HUD registry missing: " .. id)
+        return registry.LegacySection(sectionId) ~= nil
     end
-    assert(hudSections.suite_hud_announcements_frame and hudSections.suite_hud_characterPanel_appearance
-        and hudSections.suite_hud_announcements_levelUp, "expected HUD accordion is missing")
-    assert(topics == 25 + #S.CharacterHeader.Fields, "HUD topics lost their separate accordions")
-end
-assert(hudSections.suite_hud_objectives_raid, "Retail raid encounter accordion missing")
-local raidPause
-for _, widget in ipairs(contexts.suite_hud.widgets) do
-    if widget.meta and widget.meta.controlId == "menu2.suite_hud.objectives.showRaid" then
-        hudSections.raidControl = widget
-    end
-    if widget.meta and widget.meta.controlId == "menu2.suite_hud.objectives.pauseInRaidCombat" then
-        raidPause = widget
-    end
-end
-assert(raidPause and raidPause.row and raidPause.row.kind == "toggle"
-    and raidPause.meta.sectionId == "suite_hud_objectives_content"
-    and Suite.SuiteCatalog.objectives.rules.pauseInRaidCombat.default == false,
-    "raid combat tracker pause must be an optional HUD toggle")
-do (function()
-    local workspace = contexts.suite_hud._msufSuiteHUDWorkspace
-    local artwork = assert(hudSections.suite_hud_announcements_artwork)
-    assert(artwork.parent == workspace.groups.announcements.frame,
-        "artwork accordion belongs to a different feature")
     for _, id in ipairs({ "objectives", "runSummary", "announcements" }) do
         local prefix = id == "runSummary" and "summary" or id
         for _, kind in ipairs({ "content", "layout", "type" }) do
-            local section = assert(hudSections["suite_hud_" .. prefix .. "_" .. kind])
-            assert(section.parent == workspace.groups[id].frame,
-                "HUD topic accordion belongs to a different feature")
+            assert(Home(id, "suite_hud_" .. prefix .. "_" .. kind), "old HUD topic has no home: " .. prefix .. "_" .. kind)
         end
-        local exact
-        for _, widget in ipairs(contexts.suite_hud.widgets) do
-            if widget.meta and widget.meta.controlId == "menu2.suite_hud." .. id .. ".x" then exact = widget end
-        end
-        assert(exact and exact._msuf2PrepareExactSearchTarget)
-        exact:_msuf2PrepareExactSearchTarget()
-        assert(workspace.selected == id and exact.meta.sectionId == "suite_hud_" .. prefix .. "_layout",
-            "exact search did not select the HUD feature/layout accordion")
+        local record = registries.Get(id).Setting("x")
+        assert(record and record.editMode and registries.Get(id).PartOf("x"), id .. ": the screen X lost its part")
+        assert(registeredControls["menu2.suite_hud." .. id .. ".action.colors"] == nil,
+            id .. " still has a Colors link of its own (owner rule 1)")
     end
-end)() end
-local focusedColor, category
-M.ColorsSetPainterCategory = function(key) category = key end
-M.cache = { opt_colors = { sections = {
-    colors_suite_objectives = { name = "objectives" },
-    colors_suite_announcements = { name = "announcements" },
-    colors_suite_nameplates = { name = "nameplates" },
-    colors_suite_characterPanel = { name = "characterPanel" },
-} } }
-W.FocusCollapsibleSection = function(section) focusedColor = section.name end
-for _, id in ipairs({ "objectives", "announcements", "characterPanel" }) do
-    local page = id == "nameplates" and "suite_nameplates" or "suite_hud"
-    local button = registeredControls["menu2." .. page .. "." .. id .. ".action.colors"]
-    assert(button and button.scripts.OnClick, id .. " has no link to Colors")
-    button.scripts.OnClick()
-    assert(M.selectedPage == "opt_colors" and category == "suite" and focusedColor == id,
-        id .. " color link did not open its own Colors section")
+    assert(Home("announcements", "suite_hud_announcements_artwork") and Home("announcements", "suite_hud_announcements_frame"),
+        "the banner's artwork or frame topic has no home")
+    local tracker = registries.Get("objectives")
+    assert(tracker.Setting("pauseInRaidCombat") and Suite.SuiteCatalog.objectives.rules.pauseInRaidCombat.default == false
+        and Home("objectives", "suite_hud_objectives_content"), "raid combat tracker pause must be an optional HUD toggle")
+    assert(tracker.Setting("showRaid") and Home("objectives", "suite_hud_objectives_raid"),
+        "the raid encounter option lost its part or its old section")
 end
 local plateSections = {}
 for _, section in ipairs(contexts.suite_nameplates.sections) do
     plateSections[section.sectionId] = section
 end
-assert((hudSections.raidControl ~= nil) == (flavor == "Mainline")
-    and (not hudSections.raidControl
-        or hudSections.raidControl.meta.sectionId == "suite_hud_objectives_raid"),
-    "raid encounter option must resolve to its own exact accordion")
+-- Nameplates runs on the editor (pattern v2; replaces the accordion tab, section and layer chip checks):
+-- a setting's control is its row in its part's All settings (built when a hit or a click reveals it),
+-- a color is in its part's MSUF ::: picker (owner rule 1), an X/Y/size is edited in the preview (rule 3).
+local plateMod = optionsNS.EditorRegistry.Module("nameplates")
+local plateNav, plateRegistry = plateMod.nav, plateMod.registry
+local function PlateControl(key)
+    for _, widget in ipairs(contexts.suite_nameplates.widgets) do
+        local meta = rawget(widget, "meta")
+        if meta and meta.settingKey == "msufsuite.nameplates." .. key then return widget end
+    end
+end
+local function PlateSwitch(key)
+    local record = plateRegistry.Setting(key)
+    if not record then return nil end
+    local item = plateRegistry.ItemOf(key)
+    if item then
+        local all = plateMod.allSettings.Current(plateNav.ui)
+        local row = all and all.rowByKey[key]
+        return row and row.spec.checklist == item and row.frame:IsVisible() and row.frame
+    end
+    if not plateRegistry.SwitchOnly(record, key) then return nil end
+    local part = plateRegistry.PartOf(key)
+    local switch = optionsNS.ElementList.RevealSwitch(plateNav.ui.elementPanel, part.key, plateMod.spec.global)
+    return switch and switch:IsVisible() and switch
+end
+local function PlatePart()
+    local _, partKey, tab = plateNav.Current()
+    return partKey, tab
+end
+-- The settings MSUF's ::: of the selected part opens (each target bound to a getter and a setter).
+local function ChipColors(mod)
+    local chip = mod.nav.ui.inspector.chips.colors
+    local colors, opened = {}, nil
+    if not chip:IsShown() then return colors end
+    local open = W.OpenContextColors
+    W.OpenContextColors = function(_, opts, targets)
+        opened = { opts = opts, targets = targets }
+        return true
+    end
+    chip.scripts.OnClick(chip)
+    W.OpenContextColors = open
+    assert(opened and opened.opts.maxTargets >= #opened.targets, mod.id .. " color picker truncates its targets")
+    for _, target in ipairs(opened.targets) do
+        assert(type(target.get) == "function" and type(target.set) == "function", mod.id .. " has an unbound color target")
+        colors[target.sourceSettingKey or target.settingKey] = true
+    end
+    return colors
+end
+-- A color setting is reachable: its search hit opens its part, whose ::: lists it.
+local function ColorReachable(mod, key)
+    return mod.nav.Reveal(key, { quiet = true }) and ChipColors(mod)["msufsuite." .. mod.id .. "." .. key] == true
+end
 do
-    -- Inventory every tab after visiting it; unopened tab controls are lazy.
-    -- Restore the original view for the interaction assertions below.
     local previous = current
     current = contexts.suite_nameplates
-    for _, section in ipairs(current.sections) do optionsNS.EnsureSectionContent(section) end
-    for _, view in ipairs(current.tabControls) do
-        local selected = view.segment.value
-        for _, value in ipairs(view.segment.values) do view.segment:Choose(value.value) end
-        view.segment:Choose(selected)
-    end
-    local workspace = optionsNS.NameplatesWorkspace
-    local previousScope = workspace.Kind()
-    for _, spec in ipairs(optionsNS.NameplateSections) do
-        if spec.statusItems and spec.select then
-            workspace.Open(spec.plateScope)
-            local previousItem = spec.currentStatus().key
-            for _, item in ipairs(spec.statusItems) do spec.select("basic", item.key) end
-            spec.select("basic", previousItem)
-        end
-    end
-    for _, rule in ipairs(optionsNS.catalog.nameplates.getControls()) do
-        if rule.key:match("^aura[EF]") or rule.key:match("^friendlyNpcDebuffs$")
-            or rule.key:match("^enemyNpc") or rule.key:match("PlayerAura") then
-            optionsNS.NameplatesAdvancedAuras.PrepareSearch(rule.key)
-        end
-    end
-    optionsNS.NameplatesAdvancedAuras.PrepareSearch("auraColorsIndividual")
-    workspace.Open(previousScope)
     if optionsNS.NameplatesHostOptions.registered then
         local fonts = { key = "opt_fonts", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {},
             SetContentHeight = function() end }
@@ -3684,185 +3332,205 @@ do
             end
         end
     end
-    for _, shortcut in ipairs(current.colorShortcuts or {}) do
-        local targets = shortcut.options.getTargets()
-        assert(shortcut.options.maxTargets >= #targets, "Nameplates color shortcut truncates its targets")
-        for _, target in ipairs(targets) do
-            assert(type(target.get) == "function" and type(target.set) == "function", "unbound Nameplates color")
-            shortcutColors[target.sourceSettingKey or target.settingKey] = true
-        end
+    -- Settings an earlier pass moved keep a control in the part they live in now.
+    local moved = { "playerGuildNames", "personalAuras" }
+    if flavor == "Forever" then moved[#moved + 1] = "levelAppearance" end
+    for _, key in ipairs(moved) do
+        local part = plateRegistry.PartOf(key)
+        assert(part and plateNav.Reveal(key, { quiet = true }) and PlatePart() == part.key and PlateControl(key),
+            "nameplate setting has no control in its new section: " .. key)
     end
-    local expectedLocations = { playerGuildNames = "friendlyText", personalAuras = "auraWorkspace" }
-    if flavor == "Forever" then expectedLocations.levelAppearance = "enemyMarkers" end
-    for _, spec in ipairs(optionsNS.NameplateSections) do
-        if spec.key == "enemyStyle" or spec.key == "friendlyStyle" then
-            for _, key in ipairs(spec.tabs[1].keys) do assert(not expectedLocations[key] and key ~= "auraClickthrough", key) end
-        end
+    for _, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
+        local key = kind .. "AuraClickthrough"
+        local clickthrough = plateRegistry.Setting(key)
+        assert(clickthrough and clickthrough.noControl and clickthrough.hidden and not plateNav.Reveal(key, { quiet = true })
+            and not PlateControl(key), "the legacy click-through value is still a menu control: " .. key)
     end
-    optionsNS.NameplatesAdvancedAuras.PrepareSearch("personalAuras")
-    local plateControls, located = {}, {}
-    for _, widget in ipairs(contexts.suite_nameplates.widgets) do
-        local meta = rawget(widget, "meta")
-        if meta and meta.settingKey then
-            plateControls[meta.settingKey] = true
-            local key = meta.settingKey:match("^msufsuite%.nameplates%.(.+)$")
-            if expectedLocations[key] and meta.sectionId == "suite_nameplates_" .. expectedLocations[key] then located[key] = true end
-        end
-    end
-    for key in pairs(expectedLocations) do assert(located[key], "nameplate setting has no control in its new section: " .. key) end
-    assert(not plateControls["msufsuite.nameplates.auraClickthrough"], "the legacy click-through value is still a menu control")
     for feature, keys in pairs(dofile(root .. "/tools/fixtures/nameplates_eqol_features.lua")) do
-        for _, key in ipairs(keys) do
+        local scoped = {}
+        for _, old in ipairs(keys) do
+            local seen
+            for _, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
+                local stored = plateRegistry.Stored(kind, old)
+                if stored then scoped[stored], seen = true, true end
+            end
+            assert(seen, feature .. " lost the setting " .. old)
+        end
+        for key in pairs(scoped) do
             local path = "msufsuite.nameplates." .. key
             local rule = assert(Suite.SuiteCatalog.nameplates.rules[key], feature .. ": " .. key)
             local page, target = optionsNS.NameplateFonts.TargetForSetting(path)
-            assert(rule.color and shortcutColors[path] or plateControls[path]
-                or (page == "opt_fonts" and target and target.sectionId and current.nameplateTypography[path]),
-                "EQoL nameplate setting has no menu control: " .. feature .. " / " .. key)
+            local reached = page == "opt_fonts" and target and target.sectionId and current.nameplateTypography[path]
+            -- A profile option the owner keeps off every page (catalog controlAvailable, 2026-11-24:
+            -- protectImport, nativeProfileMode) is set by the profile tools, not by a control.
+            local catalog = Suite.SuiteCatalog.nameplates
+            reached = reached or not rule.cvar and catalog.controlAvailable(rule) == false
+            if not reached and rule.color then reached = ColorReachable(plateMod, key) end
+            if not reached then
+                local record = plateRegistry.Setting(key)
+                local revealed = plateNav.Reveal(key, { quiet = true })
+                local preview = record and (record.previewOnly or plateRegistry.PreviewEdited(record))
+                local switched = PlateSwitch(key)
+                reached = revealed and (PlateControl(key) ~= nil or preview or switched)
+            end
+            assert(reached, "EQoL nameplate setting has no menu control: " .. feature .. " / " .. key)
         end
     end
     current = previous
 end
 assert(not plateSections.suite_nameplates_enemy and not plateSections.suite_nameplates_friendly,
     "Nameplates retained a separate Texture Layer accordion")
+-- Status icons, layers and Blizzard's elements on the editor: a part's row selects it (and shows its
+-- sample), the row's right-click reveals the setting that rules it, a click on an element selects its
+-- part, the parts list's switches write, sample choices live in the Sample menu and never write.
 do
-    local tabs
-    for _, view in ipairs(contexts.suite_nameplates.tabControls) do
-        if view.sectionId == "suite_nameplates_enemyMarkers" then tabs = view break end
-    end
-    assert(tabs, "enemy status icon tabs missing")
-    local indicators
-    for _, spec in ipairs(optionsNS.NameplateSections) do
-        if spec.key == "enemyMarkers" then indicators = spec; break end
-    end
-    assert(indicators)
-    local function PickIndicator(item) optionsNS.OpenNameplateStatusSection("enemy", item) end
-    PickIndicator("classification")
-    assert(tabs.frames.basic.shown and indicators.currentStatus().key == "classification",
-        "status icon selection did not switch")
+    local previousContext = current
+    current = contexts.suite_nameplates
     local elite = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.enemy.Classification"])
     local raid = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.enemy.RaidIcon"])
-    assert(not elite:IsShown() and not raid:IsShown(),
-        "opening Blizzard elements changed the normal enemy sample")
-    elite.previewUI:Paint()
-    assert(not elite:IsShown() and elite.previewUI.previewRole == nil,
-        "the inactive friendly renderer changed the normal enemy sample")
-    PickIndicator("target")
-    local eliteLayer = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.layer.classification"])
-    local raidLayer = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.layer.raidIcon"])
-    local elements = assert(elite.previewUI.elementPanel)
-    assert(elements:IsShown() and elements.parent == elite.previewUI.body and elements.clip.clipsChildren,
-        "Nameplate element list must stay visible beside the canvas and clip its scrolling rows")
-    eliteLayer.scripts.OnClick(eliteLayer, "RightButton")
-    assert(indicators.currentStatus().key == "classification", "elite layer did not open Blizzard elements")
-    PickIndicator("target")
-    local function Setting(key)
-        for _, widget in ipairs(contexts.suite_nameplates.widgets) do
-            local meta = rawget(widget, "meta")
-            if meta and meta.settingKey == "msufsuite.nameplates." .. key then return widget end
+    local ui = elite.previewUI
+    local function Row(key)
+        for _, row in ipairs(ui.elementPanel.rows) do
+            if row.def.key == key then return row end
         end
-        error("missing Blizzard element control: " .. key)
+        error("the parts list has no row: " .. key)
     end
-    local raritySetting, raidSetting = Setting("enemyRarityIcon"), Setting("enemyRaidIcon")
+    local reveal, revealed = optionsNS.NameplatesNav.Reveal, nil
+    optionsNS.NameplatesNav.Reveal = function(key, opts)
+        revealed = key
+        return reveal(key, opts)
+    end
+    local function RightClick(key)
+        revealed = nil
+        local row = Row(key)
+        row.scripts.OnClick(row, "RightButton")
+        return revealed
+    end
+    -- The true preview shows every part that is on (owner rule, NameplatesEditor showAll): selecting a
+    -- part or repainting never changes what the sample shows.
+    local eliteShown, raidShown = elite:IsShown(), raid:IsShown()
+    optionsNS.OpenNameplateStatusSection("enemy", "classification")
+    assert(PlatePart() == "classification", "status icon selection did not switch")
+    assert(elite:IsShown() == eliteShown and raid:IsShown() == raidShown,
+        "opening Blizzard elements changed the normal enemy sample")
+    ui:Paint()
+    assert(elite:IsShown() == eliteShown and ui.previewRole == nil,
+        "the inactive friendly renderer changed the normal enemy sample")
+    optionsNS.OpenNameplateStatusSection("enemy", "target")
+    local elements = assert(ui.elementPanel)
+    assert(elements.parent == ui.body and elements.clip.clipsChildren,
+        "Nameplate element list must stay beside the canvas and clip its scrolling rows")
+    assert(RightClick("classification") == "enemyRarityIcon" and PlatePart() == "classification",
+        "elite layer did not open Blizzard elements")
+    optionsNS.OpenNameplateStatusSection("enemy", "target")
+    local raritySetting = assert(PlateControl("enemyRarityIcon"), "missing Blizzard element control: enemyRarityIcon")
     optionsNS.ShowNameplatesSample("enemy", "enemy")
-    elite.previewUI.previewRole, elite.previewUI.raidMarked = nil, false
+    ui.previewRole, ui.raidMarked = nil, false
     S.Set("nameplates", "enemyPreviewRole", 3)
-    elite.previewUI:Paint()
+    ui:Paint()
     assert(elite:IsShown() and not raid:IsShown(), "rare preview did not follow Blizzard's icon conditions")
-    local exactSetting, previousBridge = nil, M.SearchBridge
-    M.SearchBridge = { OpenSearchTarget = function(page, _, _, _, route, target)
-        exactSetting = target.settingKey
-        assert(page == "suite_nameplates")
-        assert(route.accordion[page .. ":" .. target.sectionId])
-        if target.settingKey == "msufsuite.nameplates.enemyRarityIcon" then PickIndicator("classification") end
-        return true, true, true, true
-    end }
-    local healthLayer = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.layer.health"])
-    healthLayer.scripts.OnClick(healthLayer, "RightButton")
-    assert(exactSetting == "msufsuite.nameplates.enemyHealthWidthDelta",
+    assert(RightClick("health") == "enemyHealthWidthDelta" and PlatePart() == "health",
         "enemy health preview did not open its width control")
-    local levelLayer = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.layer.level"])
-    levelLayer.scripts.OnClick(levelLayer, "RightButton")
-    assert(exactSetting == "msufsuite.nameplates.enemyLevelEnabled", "level preview did not open the visibility toggle")
-    local beforeDisplay = S.Config("nameplates").friendlyNamesOnly
-    local displayButton = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.friendlyMode"])
-    displayButton.scripts.OnClick(displayButton)
-    assert(exactSetting == "msufsuite.nameplates.friendlyNamesOnly"
-        and S.Config("nameplates").friendlyNamesOnly == beforeDisplay,
-        "friendly preview button must open its sole display control without changing the mode")
+    assert(RightClick("level") == "enemyLevelEnabled" and PlatePart() == "level",
+        "level preview did not open the visibility toggle")
+    -- A click on the native elite icon selects its part; its exact setting shows there.
     GetCursorPosition = function() return 40, 40 end
-    exactSetting = nil
     elite.scripts.OnMouseDown(elite, "LeftButton")
     elite.scripts.OnMouseUp(elite, "LeftButton")
     elite.scripts.OnClick(elite, "LeftButton")
-    assert(tabs.frames.basic.shown and indicators.currentStatus().key == "classification",
+    assert(PlatePart() == "classification" and ui.body._selectedHandle == elite,
         "clicking the native elite icon did not open its Blizzard settings")
-    assert(raritySetting:IsShown() and (not exactSetting or exactSetting == "msufsuite.nameplates.enemyRarityIcon"),
-        "clicking the elite icon did not show its exact setting")
-    M.SearchBridge = previousBridge
-    PickIndicator("target")
-    current = contexts.suite_nameplates
+    assert(raritySetting:IsShown(), "clicking the elite icon did not show its exact setting")
+    optionsNS.OpenNameplateStatusSection("enemy", "target")
+    -- The part's switch (Show / Hide of the rarity choice); the preview repaints on the next frame.
     raritySetting.set(false)
+    RunFrames()
     assert(not elite:IsShown(), "preview elite icon did not follow its Blizzard visibility setting")
     raritySetting.set(true)
+    RunFrames()
     assert(elite:IsShown(), "preview elite icon did not return after re-enabling it")
-    elite.previewUI.raidMarked = false
-    -- The raid mark sample is a switch of the Compare all menu.
+    ui.raidMarked = false
+    -- The raid mark sample is a switch of the Sample menu.
     local function ToggleRaidSample()
-        assert(optionsNS.NameplatesEditorTools.ToggleSample(elite.previewUI, "raidSample"), "the raid mark sample did not switch")
+        assert(optionsNS.NameplatesEditorTools.ToggleSample(ui, "raidSample"), "the raid mark sample did not switch")
     end
     ToggleRaidSample()
-    assert(raid:IsShown() and not elite:IsShown(),
-        "Blizzard hides the classification icon on raid-marked nameplates")
-    PickIndicator("target")
-    raidLayer.scripts.OnClick(raidLayer, "RightButton")
-    assert(indicators.currentStatus().key == "raid", "Open settings did not route the raid icon to its switch")
-    raidSetting.set(false)
+    assert(raid:IsShown() and elite:IsShown(),
+        "the true preview must keep the classification icon on a raid-marked sample")
+    assert(RightClick("raidIcon") == "enemyRaidIcon" and PlatePart() == "raidIcon",
+        "Open settings did not route the raid icon to its switch")
+    local raidSetting = assert(optionsNS.ElementList.RevealSwitch(ui.elementPanel, "raidIcon", "plate"), "missing raid icon switch")
+    assert(raidSetting:IsVisible())
+    raidSetting:GetScript("OnClick")(raidSetting)
+    RunFrames()
     assert(not raid:IsShown(), "preview raid icon did not follow its runtime switch")
-    raidSetting.set(true)
+    raidSetting:GetScript("OnClick")(raidSetting)
+    RunFrames()
     assert(raid:IsShown(), "preview raid icon did not return after re-enabling it")
     ToggleRaidSample()
-    assert(not raid:IsShown() and elite:IsShown(), "removing the raid mark did not restore the elite icon")
-    local skullChoice = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.raidMark.8"])
-    local squareChoice = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.raidMark.6"])
-    assert(#raid.previewUI.raidChoices == 8, "preview must offer all Blizzard raid markers")
-    skullChoice.scripts.OnClick(skullChoice)
-    assert(raid:IsShown() and raid._npTexture.texture:match("UI%-RaidTargetingIcon_8$"),
+    assert(not raid:IsShown() and elite:IsShown(), "removing the raid mark did not restore the elite example")
+    -- The Sample menu's Raid mark radios: no mark and Blizzard's eight marks.
+    local anchored, sampleMenu = optionsNS.AnchoredContextMenu, { items = {} }
+    local function Recorder(menu)
+        local function Add(kind, label, get, set)
+            local item = Recorder({ items = {}, kind = kind, label = label, get = get, set = set })
+            function item.SetTooltip() end
+            function item.SetEnabled() end
+            menu.items[#menu.items + 1] = item
+            return item
+        end
+        function menu.CreateTitle(_, label) return Add("title", label) end
+        function menu.CreateCheckbox(_, label, get, set) return Add("checkbox", label, get, set) end
+        function menu.CreateRadio(_, label, get, set) return Add("radio", label, get, set) end
+        function menu.CreateButton(_, label, set) return Add("button", label, nil, set) end
+        return menu
+    end
+    Recorder(sampleMenu)
+    optionsNS.AnchoredContextMenu = function(owner, generator) generator(owner, sampleMenu) end
+    assert(ui.previewToolbar:OpenSample())
+    optionsNS.AnchoredContextMenu = anchored
+    local marks
+    for _, item in ipairs(sampleMenu.items) do
+        if item.kind == "button" and item.label == optionsNS.Tr("Raid mark") then marks = item.items end
+    end
+    assert(marks and #marks == 9, "preview must offer all Blizzard raid markers")
+    marks[9].set()
+    assert(raid:IsShown() and raid._npTexture.texture:match("UI%-RaidTargetingIcon_8$") and marks[9].get(),
         "raid preview palette did not show Blizzard's skull marker")
-    squareChoice.scripts.OnClick(squareChoice)
-    assert(raid:IsShown() and raid._npTexture.texture:match("UI%-RaidTargetingIcon_6$"),
+    marks[7].set()
+    assert(raid:IsShown() and raid._npTexture.texture:match("UI%-RaidTargetingIcon_6$") and marks[7].get(),
         "raid preview palette did not show Blizzard's blue square marker")
-    squareChoice.scripts.OnClick(squareChoice)
+    marks[1].set()
     assert(not raid:IsShown() and elite:IsShown(), "raid preview palette did not restore the elite example")
+    -- The enemy NPC debuffs follow their own setting (a row of the auras part); the offset stays.
     local auras = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.enemy.Auras"])
-    local auraLayer = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.layer.auras"])
-    local auraOffset = S.Config("nameplates").enemyAurasOffsetX
-    auraLayer.scripts.OnClick(auraLayer)
-    assert(not auras:IsShown() and S.Config("nameplates").enemyAurasOffsetX == auraOffset,
-        "preview layer changed the aura offset")
     local auraConfig = S.Config("nameplates")
+    local auraOffset = auraConfig.enemyAurasOffsetX
     local auraFlag = Suite.NameplateAuraDisplay.NativeSetting("enemyNpc", "Debuffs")
-    local hidden = auraConfig[auraFlag]
-    auraLayer.scripts.OnClick(auraLayer)
-    assert(not auras:IsShown() and auraConfig[auraFlag] == hidden, "disabled aura chip enabled the aura")
-    assert(optionsNS.RuleRow("suite_nameplates", "nameplates", S.catalog.nameplates.rules[auraFlag]).set(true))
-    auras.previewUI:Paint()
+    local auraRow = optionsNS.RuleRow("suite_nameplates", "nameplates", S.catalog.nameplates.rules[auraFlag])
+    assert(auras:IsShown() and auraRow.set(false))
+    RunFrames()
+    assert(not auras:IsShown() and auraConfig.enemyAurasOffsetX == auraOffset and not auraConfig[auraFlag],
+        "turning the debuffs off changed the aura offset or kept the aura sample")
+    assert(auraRow.set(true))
+    RunFrames()
     assert(auras:IsShown(), "enabled aura settings did not restore the aura sample")
+    -- The name and the health text switch on their own.
     local nameHandle = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.enemy.Name"])
     local valueHandle = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.enemy.HealthText"])
-    local nameLayer = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.layer.name"])
-    local valueLayer = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.layer.healthText"])
-    nameLayer.scripts.OnClick(nameLayer)
+    local nameSwitch, valueSwitch = assert(Row("name").switch), assert(Row("healthText").switch)
+    nameSwitch.scripts.OnClick(nameSwitch)
     assert(not nameHandle:IsShown() and valueHandle:IsShown(), "name layer also hid Blizzard's health text")
-    nameLayer.scripts.OnClick(nameLayer)
-    valueLayer.scripts.OnClick(valueLayer)
+    nameSwitch.scripts.OnClick(nameSwitch)
+    valueSwitch.scripts.OnClick(valueSwitch)
     assert(nameHandle:IsShown() and not valueHandle:IsShown(), "health text layer also hid the name")
-    valueLayer.scripts.OnClick(valueLayer)
+    valueSwitch.scripts.OnClick(valueSwitch)
+    assert(nameHandle:IsShown() and valueHandle:IsShown(), "the name and health text switches did not turn them back on")
     do
         local plates, setup = S.Config("nameplates"), NamePlateSetupOptions
-        local mode, anchor, look = plates.enemyTextMode, setup.unitNameAnchorStyle, plates.look
+        local mode, anchor, look = plates.enemyTextMode, setup.unitNameAnchorStyle, plates.enemyLook
         local nameFont, valueFont = nameHandle.fontStrings[1], valueHandle.fontStrings[1]
-        plates.look, plates.enemyTextMode, plates.enemyMirrorHeader, setup.unitNameAnchorStyle = 3, 2, true, 2
+        plates.enemyLook, plates.enemyTextMode, plates.enemyMirrorHeader, setup.unitNameAnchorStyle = 3, 2, true, 2
         nameHandle.previewUI:Paint()
         assert(valueHandle.points[1][1] == "BOTTOMLEFT" and valueHandle.points[1][3] == "TOPLEFT"
             and nameHandle.points[1][2] == valueHandle and nameHandle.points[2][3] == "TOPRIGHT"
@@ -3872,30 +3540,28 @@ do
         nameHandle.previewUI:Paint()
         assert(nameHandle.points[1][2] ~= valueHandle and nameFont.justifyH == "LEFT"
             and valueFont.justifyH == "RIGHT", "mirrored header leaked after switching it off")
-        plates.enemyTextMode, setup.unitNameAnchorStyle, plates.look = mode, anchor, look
+        plates.enemyTextMode, setup.unitNameAnchorStyle, plates.enemyLook = mode, anchor, look
         nameHandle.previewUI:Paint()
     end
     local spellIcon = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.enemy.CastIcon"])
-    local spellLayer = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.layer.castIcon"])
     assert(not spellIcon:IsShown() and S.Config("nameplates").enemyCastSpellIcon == false)
-    PickIndicator("target")
-    local focusedPlate, focus = nil, W.FocusCollapsibleSection
-    W.FocusCollapsibleSection = function(section, opts) focusedPlate = section; return focus(section, opts) end
-    spellLayer.scripts.OnClick(spellLayer)
-    W.FocusCollapsibleSection = focus
-    assert(focusedPlate == plateSections.suite_nameplates_castbar and S.Config("nameplates").enemyCastSpellIcon == false,
+    optionsNS.OpenNameplateStatusSection("enemy", "target")
+    assert(RightClick("castIcon") == "enemyCastSpellIcon" and PlatePart() == "castIcon"
+        and S.Config("nameplates").enemyCastSpellIcon == false,
         "a disabled Blizzard cast layer should open the castbar switches without altering runtime settings")
+    -- The whole nameplate selected: no part's state (the cast icon's interruptible cast) rules the sample.
+    assert(plateNav.SelectPart("plate") and PlatePart() == "plate")
     S.Set("nameplates", "enemyCastSpellIcon", true)
-    elite.previewUI:Paint()
+    ui:Paint()
     assert(spellIcon:IsShown(), "enabling Blizzard's spell icon did not update the preview")
     do
-        local plates, ui = S.Config("nameplates"), elite.previewUI
+        local plates = S.Config("nameplates")
         local original = Suite.CopyValue(plates)
         local setup, get, blocked = NamePlateSetupOptions, C_CVar.GetCVar, ui.uninterruptible
         NamePlateSetupOptions = { horizontalScale = 1.25, verticalScale = 1.25,
             useClassicHealthBar = false, useClassicCastBar = false, spellNameInsideCastBar = false }
         C_CVar.GetCVar = function(key) if key == "nameplateStyle" then return "5" end return get(key) end
-        plates.look, plates.barGeometry, plates.nativeStyle, plates.nativeSize = 3, 2, 7, 4
+        plates.enemyLook, plates.enemyBarGeometry, plates.nativeStyle, plates.nativeSize = 3, 2, 7, 4
         plates.enemyCastEnabled, plates.enemyCastDisplay, plates.enemyCastSpellIcon = 2, 2, true
         plates.enemyCastIconOffsetX, plates.enemyCastIconOffsetY = 260, 14
         plates.enemyCastShieldOffsetX, plates.enemyCastShieldOffsetY = 260, 14
@@ -3913,13 +3579,12 @@ do
         ui.uninterruptible = true
         ui:Paint()
         assert(not spellIcon:IsShown() and shield:IsShown(), "Legacy uninterruptible cast showed icon beside shield")
-        local shieldLayer = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.layer.castShield"])
-        shieldLayer.scripts.OnClick(shieldLayer, "RightButton")
-        local castTabs
-        for _, view in ipairs(contexts.suite_nameplates.tabControls) do
-            if view.sectionId == "suite_nameplates_castbar" then castTabs = view; break end
-        end
-        assert(castTabs and castTabs.segment.value == "advanced", "Cast shield did not open its options")
+        shield.scripts.OnMouseDown(shield, "LeftButton")
+        shield.scripts.OnMouseUp(shield, "LeftButton")
+        shield.scripts.OnClick(shield, "LeftButton")
+        assert(ui.body._selectedHandle == shield and optionsNS.NameplatesElements.ForHandle(shield).key == "castShield"
+            and ui.inspector.part and (ui.inspector.part.key == "cast" or ui.inspector.part.key == "castShield"),
+            "Cast shield did not open its options")
         NamePlateSetupOptions.spellNameInsideCastBar = true
         ui.uninterruptible = false
         ui:Paint()
@@ -3937,7 +3602,7 @@ do
         assert(customCast.width == 206 * 1.25 + 24 and customCast.height == 28 and spellIcon.width == 40 and spellIcon.height == 40
             and text.points[1][4] == 4 and text.points[1][5] == 14 and customTime.width == 90,
             "reference cast dimensions, centered name or elapsed/total preview diverged")
-        plates.barGeometry = 1
+        plates.enemyBarGeometry = 1
         NamePlateSetupOptions.castBarHeight = 16
         NamePlateSetupOptions.castIconWidth, NamePlateSetupOptions.castIconHeight = 18, 20
         ui:Paint()
@@ -3954,14 +3619,20 @@ do
     end
     S.Set("nameplates", "enemyCastSpellIcon", false)
     S.Set("nameplates", "enemyPreviewRole", 1)
-    elite.previewUI:Paint()
-    assert(not elite:IsShown() and not raid:IsShown(), "normal enemy preview showed special icons")
-    local eliteRow = eliteLayer:GetParent()
+    ui:Paint()
+    assert(elite:IsShown() and not raid:IsShown(), "the true preview dropped a part that is on or kept the raid sample")
+    local eliteRow = Row("classification")
     eliteRow.scripts.OnClick(eliteRow, "LeftButton")
-    assert(elite:IsShown() and elite.previewUI.statusSample == "Classification" and S.Config("nameplates").enemyPreviewRole == 1,
+    -- A row click selects the part and its element in the sample (the true preview: no status scenario).
+    assert(elite:IsShown() and PlatePart() == "classification" and ui.body._selectedHandle == elite
+        and S.Config("nameplates").enemyPreviewRole == 1,
         "elite preview layer did not summon the native elite scenario: " .. tostring(elite:IsShown())
-        .. "/" .. tostring(elite.previewUI.statusSample))
-    elite.previewUI.statusSample = nil
+        .. "/" .. tostring(PlatePart()))
+    assert(plateNav.SelectPart("plate"))
+    -- The cast shield's sample (its right-click above) lasts until the plate kind changes.
+    optionsNS.ShowNameplatesSample("friendly", "friendly")
+    optionsNS.ShowNameplatesSample("enemy", "enemy")
+    assert(not ui.castSample, "changing the plate kind kept the cast shield sample")
     local nativeGet = C_CVar.GetCVar
     C_CVar.GetCVar = function(key)
         if key == "nameplateShowCastBars" then return "0" end
@@ -3972,14 +3643,14 @@ do
     S.Set("nameplates", "enemyRarityIcon", 1)
     S.Set("nameplates", "enemyCastEnabled", 1)
     S.Set("nameplates", "enemyCastDisplay", 1)
-    elite.previewUI:Paint()
+    ui:Paint()
     local cast = assert(registeredControls["menu2.suite_nameplates.nameplates.preview.enemy.Cast"])
     assert(not elite:IsShown() and not cast:IsShown(),
         "Keep Blizzard setting preview ignored native rarity or castbar flags")
     S.Set("nameplates", "enemyRarityIcon", 2)
     S.Set("nameplates", "enemyCastEnabled", 2)
     S.Set("nameplates", "enemyCastDisplay", 2)
-    elite.previewUI:Paint()
+    ui:Paint()
     assert(elite:IsShown() and cast:IsShown(), "preview did not show forced Blizzard elements")
     C_CVar.GetCVar = nativeGet
     S.Set("nameplates", "enemyPreviewRole", 1)
@@ -3987,45 +3658,62 @@ do
     S.Set("nameplates", "enemyRarityIcon", 1)
     S.Set("nameplates", "enemyCastEnabled", 2)
     S.Set("nameplates", "enemyCastDisplay", 2)
-    elite.previewUI:Paint()
-    -- Blizzard's own enemy elements sit in the enemy tabs; every castbar
-    -- switch sits in the castbar accordion with its text.
-    for key, section in pairs({ enemyTextMode = "enemyText", enemyRarityIcon = "enemyMarkers", enemyRaidIcon = "enemyMarkers",
-        enemyCastEnabled = "castbar", enemyCastDisplay = "castbar", enemyCastSpellName = "castbar",
-        enemyCastSpellIcon = "castbar", enemyCastSpellTarget = "castbar" }) do
-        local control
-        for _, widget in ipairs(contexts.suite_nameplates.widgets) do
-            local meta = rawget(widget, "meta")
-            if meta and meta.settingKey == "msufsuite.nameplates." .. key then
-                control = widget; break
-            end
-        end
-        assert(control and control.meta.sectionId == "suite_nameplates_" .. section, key .. " is not in its " .. section .. " section")
+    ui:Paint()
+    -- Blizzard's own enemy elements sit in their element's part; every castbar switch sits in a part of the
+    -- castbar group (the castbar and its details), with a control there.
+    local Elements = optionsNS.NameplatesElements
+    for key, group in pairs({ enemyTextMode = "health", enemyRarityIcon = "icons", enemyRaidIcon = "icons",
+        enemyCastEnabled = "cast", enemyCastDisplay = "cast", enemyCastSpellName = "cast",
+        enemyCastSpellIcon = "cast", enemyCastSpellTarget = "cast" }) do
+        local part = plateRegistry.PartOf(key)
+        local def = part and Elements.BY_KEY[part.key]
+        assert(def and def.group == group and plateNav.Reveal(key, { quiet = true }) and PlatePart() == (part.checklistParent or part).key
+            and (PlateControl(key) or PlateSwitch(key)), key .. " is not in its " .. group .. " section")
     end
+    optionsNS.NameplatesNav.Reveal = reveal
+    current = previousContext
 end
 assert(not plateSections.suite_nameplates_nameplates_module and not plateSections.suite_nameplates_profileBehavior,
     "Basics should own the plate options without standalone settings for profiles")
-for key, section in pairs({ look = "enemyBasics", friendlyNPCs = "friendlyNpcBasics" }) do
-    local control
-    for _, widget in ipairs(contexts.suite_nameplates.widgets) do
-        local meta = rawget(widget, "meta")
-        if meta and meta.controlId == "menu2.suite_nameplates.nameplates." .. key then control = widget; break end
-    end
-    assert(control, key)
-    assert(control.meta.sectionId == "suite_nameplates_" .. section, key .. " is not in its " .. section .. " section")
+-- The plate's look and the friendly NPC names live where their old Basics sections now open.
+for key, section in pairs({ enemyLook = "enemyBasics", neutralLook = "neutralBasics", friendlyLook = "friendlyBasics", friendlyNpcLook = "friendlyNpcBasics", friendlyNPCs = "friendlyNpcBasics" }) do
+    local home = plateRegistry.LegacySection("suite_nameplates_" .. section)
+    local previousContext = current
+    current = contexts.suite_nameplates
+    assert(home and plateRegistry.PartOf(key) == home and plateNav.Reveal(key, { quiet = true }) and PlateControl(key),
+        key .. " is not in its " .. section .. " section")
+    current = previousContext
 end
 assert(not registeredControls["menu2.suite_nameplates.nameplates.action.colors"], "standalone color button survived")
 for _, key in ipairs({ "enemyTargetColor", "enemyCasterColor", "friendlyBorderColor" }) do
-    assert(shortcutColors["msufsuite.nameplates." .. key], key .. " is absent from its three-dot color menu")
+    assert(ColorReachable(plateMod, key), key .. " is absent from its three-dot color menu")
+end
+-- Every visible catalog color has its one entry: an accordion section's ::: (the colors gathered above)
+-- or, on an editor page, the ::: of the part its search hit opens. A data bar on the shared style edits
+-- its style colors on All bars (its own bar<N>... keys appear with its own style).
+local function SharedBarStyleKey(id, key)
+    local bar, rest = key:match("^bar(%d+)(%u.*)$")
+    if id ~= "dataTexts" or not bar or S.Config(id)["bar" .. bar .. "StyleOverride"] then return nil end
+    local shared = rest:sub(1, 1):lower() .. rest:sub(2)
+    for _, styleKey in ipairs(Suite.DataTextStyleKeys) do
+        if styleKey == shared then return shared end
+    end
 end
 for _, id in ipairs(Suite.SuiteOrder) do
     local spec = Suite.SuiteCatalog[id]
     local controls = spec.getControls and spec.getControls(S.Config(id)) or spec.controls
-    for _, rule in ipairs(controls) do
+    local mod = optionsNS.EditorRegistry.Modules()[id]
+    -- A module this client cannot run (the Forever flight timer on Retail) shows no page or tab here.
+    local onClient = not spec.available or spec.available() ~= false
+    for _, rule in ipairs(onClient and controls or {}) do
         if rule.color and not rule.hidden and not rule.previewOnly then
             local template = rule.key:gsub("^bar%d+", "bar1"):gsub("^w%d+", "w1")
             if id == "cooldownManager" and rule.suffix then template = "c1_" .. rule.suffix end
-            assert(shortcutColors["msufsuite." .. id .. "." .. template],
+            local shared = SharedBarStyleKey(id, rule.key)
+            -- A registry's dropped setting (its reason and proof in the registry: a text that never
+            -- shows on that plate kind) has no control on purpose.
+            assert(shortcutColors["msufsuite." .. id .. "." .. template]
+                or mod and (mod.registry.Dropped(rule.key) or ColorReachable(mod, shared or rule.key)),
                 "Suite accordion dots omit " .. id .. "." .. rule.key)
         end
     end
@@ -4048,7 +3736,9 @@ assert(S.Config("cooldownManager").ess_borderColor == "123456",
 S.Config("cooldownManager").ess_borderColor = previousCDMColor
 -- An unavailable module must still let users change its saved switch. The
 -- runtime stays off until its client capability or AddOn is available.
-local actionBarsHeader = contexts.suite_actionbars.sections[1].headerSwitch
+-- (The action bar module switch sits in the editor's top bar.)
+local actionBarsHeader = assert(optionsNS.EditorRegistry.Module("actionbars").nav.ui.enableSwitch,
+    "the action bar page has no module switch")
 loaded.Bartender4 = true
 current = contexts.suite_actionbars
 M.RequestRefresh()
@@ -4094,7 +3784,7 @@ do
     local EDIT_BUTTONS = {
         { "suite_bags", "bags.action.move", "bags", "combined" },
         { "suite_buffReminders", "buffReminders.action.edit", "buffReminders", "buffs" },
-        { "suite_dataTexts", "dataTexts.bar1.move", "dataTexts", "bar1", true },
+        { "suite_dataTexts", "dataTexts.action.moveBar", "dataTexts", "bar1", true },
         { "suite_hud", "xpBar.action.edit", "xpBar", "experience" },
         { "suite_qualityOfLife", "combatMovementCue.action.edit", "combatMovementCue", "combat" },
         { "suite_qualityOfLife", "burningRushCue.action.edit", "burningRushCue", "combat" },
@@ -4106,20 +3796,31 @@ do
     local bagsEnabled, bar1Enabled = S.Config("bags").enabled, S.Config("dataTexts").bar1Enabled
     S.Config("bags").enabled, S.Config("dataTexts").bar1Enabled = true, true
     OpenAllBags = function() end
+    -- Data bars' Move follows the selected bar in the fixed header and disables when it cannot act,
+    -- and its click checks again.
+    local dataMod, previousContext = optionsNS.EditorRegistry.Module("dataTexts"), current
+    current = contexts.suite_dataTexts
+    dataMod.adapter.SetScope("bar1")
+    assert(dataMod.nav.SelectPart("bar"), "the Whole data bar part did not open")
+    current = previousContext
+    local function Enabled(entry, button)
+        if entry.chip then return button:IsShown() and button.alpha == 0.9 end
+        return button.enabled == true
+    end
     local opened
     for _, entry in ipairs(EDIT_BUTTONS) do
         local button = assert(registeredControls["menu2." .. entry[1] .. "." .. entry[2]], entry[2] .. " is missing")
         current = contexts[entry[1]]
         S.OpenEditMode = nil
         M.RequestRefresh()
-        assert(button.enabled == false, entry[2] .. " stayed enabled without the Suite runtime")
+        assert(not Enabled(entry, button), entry[2] .. " stayed enabled without the Suite runtime")
         button.scripts.OnClick(button)
         S.OpenEditMode = function(id, element, strict, popup)
             opened = { id, element, strict, popup }
             return true
         end
         M.RequestRefresh()
-        assert(button.enabled == true, entry[2] .. " stayed disabled with the Suite runtime")
+        assert(Enabled(entry, button), entry[2] .. " stayed disabled with the Suite runtime")
         opened = nil
         button.scripts.OnClick(button)
         assert(opened and opened[1] == entry[3] and opened[2] == entry[4]
@@ -4131,14 +3832,9 @@ do
     S.Config("bags").enabled, S.Config("dataTexts").bar1Enabled = bagsEnabled, bar1Enabled
     M.RequestRefresh()
 end
-assert(contexts.suite_minimap.pageItems[1] == "fixed-preview"
-    and contexts.suite_minimap.pageItems[2] == "fixed-preview"
-    and contexts.suite_minimap.pageItems[3] == "suite_minimap_minimap_module"
-    and contexts.suite_minimap.fixedPreviews[2].section.expander.expanded,
-    "minimap preview must stay fixed between the tabs and settings")
-assert(contexts.suite_minimap.sections[1].title == "Basics"
-    and contexts.suite_minimap.sections[1].headerSwitch,
-    "minimap enable switch is not in the Basics header")
+-- The Minimap page runs on the editor shell (Menu/EditorShell.lua): its layout,
+-- Basics view and enable switch are checked by suite_editor_shell_contract and
+-- suite_minimap_basics_view_contract.
 local dataPage = contexts.suite_dataTexts
 do
     local original = Suite.Client.modernEquipment
@@ -4155,11 +3851,14 @@ do
     end
     Suite.Client.modernEquipment = original
 end
-assert(dataPage.dataTextWorkspace.buttons.enabled.parent == dataPage.dataTextWorkspace.navigation,
-    "DataTexts lost its module switch")
+assert(dataPage.dataTextShell.enableSwitch.parent == dataPage.dataTextShell.head, "Data bars lost its module switch")
 for index = 1, 3 do
     local body = dataPage.entry._msuf2ResolveMissingSection("suite_dataTexts_bar" .. index)
-    assert(body and body.headerSwitch, "DataTexts bar has no visible enable switch")
+    local shell = dataPage.dataTextShell
+    local pinned = shell.elementPanel.globalRow
+    assert(body and pinned.switch and pinned.switch:IsVisible(), "Data bar lacks a visible switch")
+    assert(shell.elementPanel.model.Presence(shell, shell.elementPanel.model.GLOBAL) == "bar" .. index .. "Enabled",
+        "the bar's switch edits a different bar")
 end
 
 local ownStyle
@@ -4221,91 +3920,9 @@ assert(Suite.SuiteCatalog.bags.rules.fontShadow.default == false,
 local savedChat = S.Config("chat")
 assert(Suite.SuiteCatalog.chat.rules.copyMessages.default == false and savedChat.copyMessages == false,
     "chat message copying must be off by default")
-assert(contexts.suite_chat.fixedPreview and contexts.suite_chat.pageItems[1] == "fixed-preview",
-    "chat preview must stay visible while other chat sections are edited")
--- Clearing saved chat history works for a character whose Chat module is
--- off: the load-on-demand addon (and its per-character saved variables) is
--- loaded for it, nothing is enabled.
-do
-    local clearHistory
-    for id, widget in pairs(registeredControls) do
-        if id:find("suite_chat", 1, true) and id:find("clearHistory", 1, true) then clearHistory = widget end
-    end
-    assert(clearHistory and clearHistory.scripts.OnClick, "the Chat page has no Clear saved chat history action")
-    local loadAddOn, cleared, loadedChat = C_AddOns.LoadAddOn, 0, false
-    local chatInstance = S.instances.chat
-    S.instances.chat = nil
-    C_AddOns.LoadAddOn = function(name)
-        if name ~= "MSUF_Suite_Chat" then return loadAddOn(name) end
-        loadedChat = true
-        S.instances.chat = { ClearHistory = function() cleared = cleared + 1 end }
-        return true
-    end
-    -- It cannot be undone: it asks first, and only Yes clears.
-    local previousGeneric, previousConfirm, asked = _G.StaticPopup_ShowCustomGenericConfirmation, S.Confirm, nil
-    S.Confirm = nil
-    _G.StaticPopup_ShowCustomGenericConfirmation = function(data) asked = data end
-    clearHistory.scripts.OnClick(clearHistory)
-    assert(asked and asked.text_arg1 == optionsNS.Tr(
-        "Clear the saved chat history of this character in every chat window? This cannot be undone.")
-        and not loadedChat and cleared == 0, "Clear saved chat history cleared without asking")
-    asked.callback()
-    assert(loadedChat and cleared == 1, "clearing chat history needed the Chat module to be running")
-    C_AddOns.LoadAddOn, S.instances.chat = loadAddOn, chatInstance
-    _G.StaticPopup_ShowCustomGenericConfirmation, S.Confirm = previousGeneric, previousConfirm
-end
-local timestampWidget
-local chatFontSizes = {}
-for _, widget in ipairs(contexts.suite_chat.widgets) do
-    if widget.meta and widget.meta.settingKey == "showTimestamps" then timestampWidget = widget end
-    if type(widget.row) == "table" and (widget.row.id == "tabFontSize" or widget.row.id == "fontSize") then
-        chatFontSizes[widget.row.id] = widget.row
-    end
-end
-for _, key in ipairs({ "tabFontSize", "fontSize" }) do
-    local row = assert(chatFontSizes[key], "missing chat font size control: " .. key)
-    assert(row.format and row.format(0) == optionsNS.Tr("Default") and row.format(18) == "18",
-        "chat font size does not explain its inherited default value: " .. key)
-end
-do
-local chatTabs
-for _, section in ipairs(contexts.suite_chat.sections) do
-    if section.sectionId == "suite_chat_tabs" then chatTabs = section end
-end
-assert(chatTabs and type(chatTabs.summary) == "string" and chatTabs.summary ~= "",
-    "closed chat section does not expose its current settings")
-local originalTabSize, originalSummary = savedChat.tabFontSize, chatTabs.summary
-savedChat.tabFontSize = 18
-for _, refresh in ipairs(contexts.suite_chat.refreshers) do refresh() end
-assert(chatTabs.summary ~= originalSummary and chatTabs.summary:find("18", 1, true),
-    "section summary stayed stale after a setting changed")
-savedChat.tabFontSize = originalTabSize
-for _, refresh in ipairs(contexts.suite_chat.refreshers) do refresh() end
-end
-assert(timestampWidget and timestampWidget.rowKind == "dropdown"
-    and timestampWidget.meta.sectionId == "suite_chat_tools",
-    "chat timestamps must be a dropdown bound to Blizzard's setting")
-do
-local nativeTimestamp, priorCVars = "none", C_CVar
-C_CVar = {
-    GetCVar = function(key)
-        if key == "showTimestamps" then return nativeTimestamp end
-        return priorCVars.GetCVar(key)
-    end,
-    SetCVar = function(key, value) assert(key == "showTimestamps"); nativeTimestamp = value end,
-}
-TIMESTAMP_FORMAT_HHMM = "format-hm"
-TIMESTAMP_FORMAT_HHMMSS = "format-hms"
-TIMESTAMP_FORMAT_HHMM_AMPM = "format-hm-ampm"
-TIMESTAMP_FORMAT_HHMMSS_AMPM = "format-hms-ampm"
-TIMESTAMP_FORMAT_HHMM_24HR = "format-hm-24"
-TIMESTAMP_FORMAT_HHMMSS_24HR = "format-hms-24"
-assert(#timestampWidget.meta.values() == 7 and timestampWidget.get() == "none")
-timestampWidget.set(TIMESTAMP_FORMAT_HHMM_24HR)
-assert(nativeTimestamp == TIMESTAMP_FORMAT_HHMM_24HR and timestampWidget.get() == nativeTimestamp
-    and savedChat.timestamp == nil, "Suite timestamp dropdown did not update the native CVar")
-C_CVar = priorCVars
-end
+-- The Chat page runs on the editor shell: its timestamp dropdown and Clear saved chat
+-- history checks live in suite_chat_immersive_options_contract.lua; its font sizes are
+-- preview grips and its group summaries are checked in suite_chat_preview_geometry_contract.lua.
 savedChat.fontRendering = 1
 S.Normalize(Suite.DB)
 assert(savedChat.fontRendering == 1, "normalization overwrote an existing Smooth selection")
@@ -4342,12 +3959,16 @@ local qolFeaturesByCategory = {
         "characterUpgradeWindow_upgrade_equipment", "socketGemSuggestions_socket_gems", "durabilityAlert_durability_warning",
     },
     lootMerchants = {
+        "manualRolls_manual_rolls", "merchantQuestNeeds_merchant_quest_needs",
+        "lootWindow_loot_window",
         "lootRolls_loot_rolls",
          "loot_collection",  "vaultSpec_vault_spec",
         "loot_history", "merchantLevel_merchant_level", "lootContainers_open_containers",
         "qol_repair", "qol_junk",  "merchantList_merchant_list",
     },
     questsProfessions = {
+        "professionHints_profession_hints", "dialogKeys_dialog_keys",
+        "worldQuestTab_world_quest_tab",
         "quests_automation", "questRewardValue_quest_reward_value", "trainerLearnAll_trainer_all",
         "fishingComfort_fishing_comfort", "professionAppearance_profession_outfits",
     },
@@ -4360,17 +3981,21 @@ local qolFeaturesByCategory = {
         "mythicAutoQueue_mythic_auto_queue", "mythicResetReminder_mythic_reset", "combatLog_log_dungeons", "delveSolePower_delve_sole_power",
     },
     travel = {
-        "navigation_navigation_basics",
+        "foreverFlightPoints_forever_flight_points", "foreverPartyMap_forever_party_map",
+        "navigationHUD_navigation_hud", "navigation_navigation_basics",
         "waypointLists_saved_waypoints",
         "waypoints_waypoint_command",  "glimmer_glimmer_objects", "dungeonPortals_dungeon_portals",
         "foreverWorldMap_forever_world_map",
     },
     interface = {
+        "bonusRollConfirm_bonus_roll", "mailReceipts_mailReceipts",
         "dailyComfort_daily_comfort", "soundProfiles_sound_volumes",
         "mailRecipients_mail_recipients", "mailTemplates_mailTemplates",
         "quietPopups_quiet_popups", "uiErrorFilter_ui_error_filter", "popupAttention_popup_attention", "notificationHistory_notice_history",
     },
     gameplay = {
+        "castEnhancements_cast_extras", "targetDotEstimate_target_dot_estimate",
+        "floatingCombatText_floating_combat_text", "procAlerts_proc_alerts",
         "actionTracker_action_tracker", "selfCombatText_self_combat_text", "combatStatsHUD_secondary_stats",
         "targetDistance_target_distance", "threatMeter_threat_meter", "burningRushCue_burning_rush_cue",
         "combatMovementCue_movement_cue", "combatPetStatus_pet_status", "cursorEffects_cursor_effects",
@@ -4433,8 +4058,7 @@ end
 ;(function()
     local record = assert(qolRows["suite_qualityOfLife_dailyComfort_daily_comfort"], "Daily UI comforts has no row")
     record.reveal(true)
-    local warning = optionsNS.Tr("Skipping ends Blizzard's movie or cinematic from addon code, which can rarely cause"
-        .. " an \"Interface action blocked\" message later.")
+    local warning = optionsNS.Tr("Can rarely cause an \"Interface action blocked\" message later.")
     local found = {}
     for _, widget in ipairs(qolPage.widgets) do
         local meta = rawget(widget, "meta")
@@ -4489,7 +4113,7 @@ for _, category in ipairs(sourceCategories) do
         CheckFeatureList(subgroup.features, category.id, subgroup.id, true)
     end
 end
-assert(subgroupCount == 17 and sourceCount == expectedQolFeatureCount,
+assert(subgroupCount == 16 and sourceCount == expectedQolFeatureCount,
     "Quality of Life subgroups or rendered feature inventory changed")
 local renderedOrder = assert(qolPage.qualityOfLifeFeatureOrder,
     "Quality of Life page did not record the rendered feature order")
@@ -4516,23 +4140,42 @@ local route = {
     ["msufsuite.durabilityAlert.threshold"] = "durabilityAlert_durability_warning",
     ["msufsuite.battleRes.point"] = "battleRes_battle_res",
 }
-local routed = 0
-for _, owner in pairs(contexts) do
-for _, widget in ipairs(owner.widgets) do
-    local meta = rawget(widget, "meta")
-    if meta and route[meta.settingKey] then
-        assert(meta.sectionId == "suite_qualityOfLife_" .. route[meta.settingKey],
-            "Quality of Life search route lost its stable feature section ID")
-        local live = widget.searchMeta
-        local page = optionsNS.QoLOwners.PageFor(meta.settingKey:match("^msufsuite%.([^.]+)%.")) or "suite_qualityOfLife"
-        assert(live and live.pageKey == page
-            and live.settingKey == meta.settingKey and live.sectionId == meta.sectionId,
-            "opened Quality of Life setting will duplicate its search-provider result")
-        routed = routed + 1
+M.RegisterSearchProvider = function() return true end
+assert(loadfile(root .. "/MSUF_Suite_Options/Menu/SearchProvider.lua"))("MSUF_Suite_Options", optionsNS)
+assert(loadfile(root .. "/MSUF_Suite_Options/Menu/Search.lua"))("MSUF_Suite_Options", optionsNS)
+local indexed, routed = {}, {}
+for _, row in ipairs(optionsNS.SearchRows()) do
+    local expected = route[row.settingKey]
+    if expected then
+        local id, key = row.settingKey:match("^msufsuite%.([^.]+)%.(.+)$")
+        local page = optionsNS.QoLOwners.PageFor(id) or "suite_qualityOfLife"
+        assert(not indexed[row.settingKey] and row.pageKey == page and row.sectionId == "suite_qualityOfLife_" .. expected,
+            "cold search lost its stable setting identity: " .. row.settingKey)
+        indexed[row.settingKey] = row
+        if page == "suite_hud" then
+            local mod = optionsNS.EditorRegistry.Module(id)
+            local shell = optionsNS.HUDMenu.Choose(optionsNS.HUDMenu.ui, id)
+            local part = mod.registry.PartOf(key)
+            assert(mod.nav.Reveal(key, { quiet = true }) and mod.inspector.Part(shell) == part,
+                "HUD search opened the wrong part: " .. row.settingKey)
+            local panel = mod.allSettings.Current(shell)
+            assert(mod.registry.PreviewEdited(mod.registry.Setting(key)) or panel and panel.rowByKey[key],
+                "HUD exact setting has no preview or inspector control: " .. row.settingKey)
+            routed[row.settingKey] = true
+        end
     end
 end
+for _, widget in ipairs(qolPage.widgets) do
+    local meta = rawget(widget, "meta")
+    local row = meta and indexed[meta.settingKey]
+    if row then
+        local live = widget.searchMeta
+        assert(live and live.pageKey == row.pageKey and live.settingKey == row.settingKey and live.sectionId == row.sectionId,
+            "opened Quality of Life setting duplicates its cold search result")
+        routed[row.settingKey] = true
+    end
 end
-assert(routed == 15, "Quality of Life settings lost their search routes: " .. routed)
+for key in pairs(route) do assert(indexed[key] and routed[key], "search lost " .. key) end
 end
 do
     local actionToggle = qolPage.Section("actionTracker_action_tracker").headerSwitch
@@ -4568,51 +4211,75 @@ do
     actionToggle.set(false)
     assert(not actionToggle.get(), "Action tracker header switch did not disable its module")
 end
-local xpBar = qolPage.Section("xpBar_xp_bar").headerSwitch
-xpBar.set(true)
-assert(xpBar.get() and S.Config("xpBar").enabled, "XP bar header switch did not enable its module")
-xpBar.set(false)
-assert(not xpBar.get(), "XP bar header switch did not disable its module")
 do
-    -- The XP bar's Custom style paints its own colors, so every style is offered.
-    assert(optionsNS.ChoiceGates.xpBar == nil, "the XP bar hid one of its styles")
-end
-local skyride = qolPage.Section("skyriding_flight_hud").headerSwitch
-skyride.set(true)
-assert(skyride.get() and S.Config("skyriding").enabled, "Skyriding switch did not save its preference")
-local skyControls = {}
-for _, widget in ipairs(contexts.suite_hud.widgets) do
-    local key = widget.meta and widget.meta.settingKey
-    if key and key:match("^msufsuite%.skyriding%.") then
-        skyControls[key:match("%.([^.]+)$")] = widget
+    local Page = optionsNS.HUDMenu
+    local function Toggle(id, enabled)
+        local shell = Page.Choose(Page.ui, id)
+        local switch = shell.elementPanel.globalRow.switch
+        local click = assert(switch and switch:GetScript("OnClick"), "HUD module lacks its global switch: " .. id)
+        if S.Config(id).enabled == enabled then
+            click(switch, "LeftButton")
+            assert(S.Config(id).enabled ~= enabled, "HUD switch did not change: " .. id)
+        end
+        click(switch, "LeftButton")
+        assert(S.Config(id).enabled == enabled, "HUD switch lost its setting: " .. id)
+        return shell
     end
+    Toggle("xpBar", true)
+    Toggle("xpBar", false)
+    assert(optionsNS.ChoiceGates.xpBar == nil, "the XP bar hid one of its styles")
+    -- Only the preview renderer is needed. The options contract keeps the gameplay module disabled.
+    assert(loadfile(root .. "/MSUF_Suite_Modules/Surfaces.lua"))("MSUF_Suite_Modules", {})
+    local previousSpell = C_Spell
+    C_Spell = { GetSpellTexture = function() return 134400 end }
+    local previousRenderer = S.DrawSkyridingPreview
+    local previewSuite = setmetatable({ Install = function() end, Text = Suite.Text,
+        Public = Suite.Public, Finite = Suite.Finite }, { __index = S })
+    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Skyriding.lua"))("MSUF_Suite_QualityOfLife", { NS = Suite, Suite = previewSuite })
+    S.DrawSkyridingPreview = assert(previewSuite.DrawSkyridingPreview)
+    local shell = Toggle("skyriding", true)
+    Page.ui.indicatorPreviews.skyriding.Paint()
+    local mod, skyControls = optionsNS.EditorRegistry.Module("skyriding"), {}
+    for _, key in ipairs({ "font", "barTexture", "look", "panelOpacity" }) do
+        assert(mod.nav.Reveal(key, { quiet = true }), "Skyriding control does not open: " .. key)
+        skyControls[key] = assert(mod.allSettings.Current(shell).rowByKey[key].widgets[1])
+    end
+    assert(skyControls.font.rowKind == "dropdown" and skyControls.barTexture.rowKind == "dropdown",
+        "Skyriding font and texture must offer their choices")
+    assert(mod.nav.Reveal("fontSize", { quiet = true }))
+    local _, fontField = optionsNS.PreviewFields.Reveal("fontSize")
+    assert(fontField and fontField.box, "Skyriding font size has no editable preview field")
+    assert(mod.nav.Reveal("panelColor", { quiet = true }))
+    local skyPanelColor, openColors = nil, optionsNS.W.OpenContextColors
+    optionsNS.W.OpenContextColors = function(_, _, targets)
+        for _, target in ipairs(targets) do
+            if target.settingKey == "msufsuite.skyriding.panelColor" then skyPanelColor = target end
+        end
+    end
+    local chip = shell.inspector.chips.colors
+    chip:GetScript("OnClick")(chip, "LeftButton")
+    optionsNS.W.OpenContextColors = openColors
+    assert(skyPanelColor, "Skyriding panel color is missing from its three-dot picker")
+    assert(skyControls.font.row.values()[1].text == "MSUF global font (default)",
+        "Skyriding font picker does not describe its real default")
+    skyControls.font.set("Test font")
+    skyControls.barTexture.set("Test bars")
+    fontField.data.set(15)
+    skyControls.panelOpacity.set(45)
+    assert(S.Config("skyriding").font == "Test font" and S.Config("skyriding").barTexture == "Test bars"
+        and S.Config("skyriding").fontSize == 15 and S.Config("skyriding").panelOpacity == 45,
+        "Skyriding styling changes were not saved")
+    skyControls.look.set(2)
+    assert(S.Config("skyriding").look == 2 and S.Config("skyriding").panelColor == "151719"
+        and S.Config("skyriding").accentColor == "b9ab86",
+        "Skyriding preset did not apply its colors")
+    skyPanelColor.set(1, 0, 0)
+    assert(S.Config("skyriding").look == 4 and S.Config("skyriding").panelColor == "ff0000",
+        "Changing a Skyriding color did not keep it as Custom")
+    Toggle("skyriding", false)
+    C_Spell = previousSpell
+    S.DrawSkyridingPreview = previousRenderer
 end
-assert(skyControls.font.rowKind == "dropdown" and skyControls.barTexture.rowKind == "dropdown"
-    and not skyControls.panelColor and skyControls.fontSize.rowKind == "slider",
-    "Skyriding styling controls are missing from the Quality of Life accordion")
-local skyPanelColor
-for _, target in ipairs(qolPage.Section("skyriding_flight_hud").colorShortcut.options.getTargets()) do
-    if target.settingKey == "msufsuite.skyriding.panelColor" then skyPanelColor = target; break end
-end
-assert(skyPanelColor, "Skyriding panel color is missing from its three-dot picker")
-assert(skyControls.font.row.values()[1].text == "MSUF global font (default)",
-    "Skyriding font picker does not describe its real default")
-skyControls.font.set("Test font")
-skyControls.barTexture.set("Test bars")
-skyControls.fontSize.set(15)
-skyControls.panelOpacity.set(45)
-assert(S.Config("skyriding").font == "Test font" and S.Config("skyriding").barTexture == "Test bars"
-    and S.Config("skyriding").fontSize == 15 and S.Config("skyriding").panelOpacity == 45,
-    "Skyriding styling changes were not saved")
-skyControls.look.set(2)
-assert(S.Config("skyriding").look == 2 and S.Config("skyriding").panelColor == "151719"
-    and S.Config("skyriding").accentColor == "b9ab86",
-    "Skyriding preset did not apply its colors")
-skyPanelColor.set(1, 0, 0)
-assert(S.Config("skyriding").look == 4 and S.Config("skyriding").panelColor == "ff0000",
-    "Changing a Skyriding color did not keep it as Custom")
-skyride.set(false)
-assert(not skyride.get(), "Skyriding switch did not turn off")
 local repair, junk = qolPage.Section("qol_repair").headerSwitch, qolPage.Section("qol_junk").headerSwitch
 repair.set(true)
 assert(repair.get() and S.Config("qol").enabled and S.Config("qol").repair)
@@ -4661,42 +4328,46 @@ current = colorContext
 Suite.Options.BuildColorsCategory(colorContext, W.PageBuilder(colorContext))
 local colorSections = {}
 for _, section in ipairs(colorContext.sections) do colorSections[section.sectionId] = true end
+-- Editor modules keep their section ids as notes ("Edit in <page>"); the accordion pages keep rows.
 assert(colorSections.colors_suite_minimap and colorSections.colors_suite_actionbars
     and colorSections.colors_suite_damageMeter and colorSections.colors_suite_buffReminders
     and colorSections.colors_suite_chat and colorSections.colors_suite_dataTexts
     and colorSections.colors_suite_objectives and colorSections.colors_suite_announcements
-    and colorSections.colors_suite_nameplates,
+    and colorSections.colors_suite_nameplates and colorSections.colors_suite_skin,
     "MSUF Colors missed Suite module colors")
 local globalColors = {}
 for _, widget in ipairs(colorContext.widgets) do
     if widget.rowKind == "color" and widget.meta then globalColors[widget.meta.settingKey] = widget end
 end
+-- Each color has one control: an editor module's colors live in its inspector (:::), none here.
 local expectedColorCount = 0
 for _, id in ipairs(Suite.SuiteOrder) do
     local spec = Suite.SuiteCatalog[id]
     local controls = spec.getControls and spec.getControls(S.Config(id)) or spec.controls
+    local owned = optionsNS.EditorRegistry.Get(id) ~= nil
     for _, rule in ipairs(controls) do
         if rule.color and not rule.hidden then
             local key = "msufsuite." .. id .. "." .. rule.key
-            assert(globalColors[key], "MSUF Colors missed Suite color: " .. key)
-            expectedColorCount = expectedColorCount + 1
+            if owned then
+                assert(not globalColors[key], "MSUF Colors repeats an editor color: " .. key)
+            else
+                assert(globalColors[key], "MSUF Colors missed Suite color: " .. key)
+                expectedColorCount = expectedColorCount + 1
+            end
         end
     end
 end
 local actualColorCount = 0
 for _ in pairs(globalColors) do actualColorCount = actualColorCount + 1 end
 assert(actualColorCount == expectedColorCount, "MSUF Colors has incomplete or duplicate Suite color rows")
-assert(not globalColors["msufsuite.dataTexts.bar4Slot1Background"],
-    "MSUF Colors exposed a color setting for an unconfigured DataTexts bar")
-assert(globalColors["msufsuite.dataTexts.bar1BackgroundColor"]
-    and globalColors["msufsuite.cooldownManager.c1_borderColor"],
-    "MSUF Colors omits individual bar colors")
-local dataTextBarColor = globalColors["msufsuite.dataTexts.bar2BackgroundColor"]
-local previousDataTextColor = S.Config("dataTexts").bar2BackgroundColor
-dataTextBarColor.set(0x12/255, 0x34/255, 0x56/255)
-assert(S.Config("dataTexts").bar2BackgroundColor == "123456",
-    "MSUF Colors did not write the individual DataText bar color")
-S.Config("dataTexts").bar2BackgroundColor = previousDataTextColor
+assert(not globalColors["msufsuite.dataTexts.bar1BackgroundColor"] and globalColors["msufsuite.cooldownManager.c1_borderColor"],
+    "MSUF Colors lists an editor's bar colors or omits the cooldown manager's")
+local barColor = globalColors["msufsuite.cooldownManager.c1_borderColor"]
+local previousBarColor = S.Config("cooldownManager").c1_borderColor
+barColor.set(0x12/255, 0x34/255, 0x56/255)
+assert(S.Config("cooldownManager").c1_borderColor == "123456",
+    "MSUF Colors did not write the individual cooldown bar color")
+S.Config("cooldownManager").c1_borderColor = previousBarColor
 local skinColor = { 0.4, 0.5, 0.6, 0.7 }
 MapkoSkin = {
     addonName = "MSUF_Suite_Skin", ColorOrder = { { "accent", "ACCENT" } }, L = { ACCENT = "Accent" },
@@ -4709,13 +4380,11 @@ MapkoSkin = {
 local skinColorContext = { key = "opt_colors", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
 current = skinColorContext
 Suite.Options.BuildColorsCategory(skinColorContext, W.PageBuilder(skinColorContext))
-local skinWidget
+-- The Skin palette is edited in the Skinning editor (its parts' :::): MSUF Colors shows the note.
 for _, widget in ipairs(skinColorContext.widgets) do
-    if widget.meta and widget.meta.settingKey == "msufsuite.skin.accent" then skinWidget = widget; break end
+    assert(not (widget.meta and widget.meta.settingKey == "msufsuite.skin.accent"), "MSUF Colors repeats the Skin palette")
 end
-assert(skinWidget and select(4, skinWidget.get()) == 0.7, "Skin palette omitted alpha in MSUF Colors")
-skinWidget.set(0.1, 0.2, 0.3, 0.4)
-assert(skinColor[1] == 0.1 and skinColor[4] == 0.4, "MSUF Colors did not write Skin palette")
+assert(skinColor[1] == 0.4, "MSUF Colors wrote the Skin palette")
 MapkoSkin = nil
 -- The primary Skinning page owns native MSUF controls and a fixed preview;
 -- it must not mount the old second navigation rail or require its options addon.
@@ -4785,6 +4454,7 @@ skin.IsCombatLocked = function() return false end
 skin.Registry = { NotifyListeners = function() end, QueueRefresh = function() end,
     AddListener = function() end, RemoveListener = function() end }
 skin.Database = {
+    CreateFactoryProfile = function() return skin.CopyValue(skin.Defaults) end,
     GetProfileNames = function() return { "Default" } end,
     GetActiveProfileName = function() return "Default" end,
     CreateProfile = function(name) return true, name end,
@@ -4818,217 +4488,123 @@ for _, fn in ipairs(skinContext.refreshers) do fn() end
 for _, widget in ipairs(skinContext.widgets) do
     assert(widget.rowKind ~= "color", "Skinning still renders an inline color box")
 end
-assert(skinContext.pageItems[1] == "fixed-preview"
-    and skinContext.pageItems[2] == "suite_skin_frame_basic",
-    "Skin preview must own the fixed header before Basics")
-assert(table.concat(previewSurfaces, ",") == "shell,panel,card,button,card,button,buttonPrimary,popup,button,button",
-    "Skin preview used unexpected engine surfaces: " .. table.concat(previewSurfaces, ","))
-assert(skinContext.sections[1].sectionId == "suite_skin_frame_basic"
-    and skinContext.sections[1].headerSwitch
-    and skinContext.sections[2].sectionId == "suite_skin_basic", "Skin Basics is not first")
--- The default Suite meter owns Blizzard's damage meter, so Skinning has no
--- section for it; Glass follows the Micro Bar directly.
-assert(S.Config("damageMeter").enabled == true and S.OwnsBlizzardSurface("damageMeter"),
-    "the default Suite meter must own Blizzard's damage meter")
-assert(skinContext.sections[3].sectionId == "suite_skin_micro"
-    and skinContext.sections[4].sectionId == "suite_skin_material",
-    "Micro Bar setup must be immediately visible after the main look")
-for _, sectionId in ipairs(skinContext.qualityOfLifeFeatureOrder or {}) do
-    skinContext.entry._msuf2ResolveMissingSection(sectionId)
-    optionsNS.EnsureSectionContent(skinContext.entry.sections[sectionId])
-end
-for _, section in ipairs(skinContext.sections) do
-    assert(section.sectionId ~= "suite_skin_micro_load_conditions" and section.sectionId ~= "suite_skin_micro_details",
-        "Micro Bar tabs still have separate accordions")
-end
-local skinControls = {}
-for _, widget in ipairs(skinContext.widgets) do
-    if widget.meta and widget.meta.settingKey then skinControls[widget.meta.settingKey] = widget end
-end
-for _, key in ipairs({ "theme.look", "theme.materialDepth", "icons.windowActions.style", "icons.windowActions.closeStyle", "icons.microMenu.layoutMode",
-    "icons.microMenu.loadHideMounted", "icons.microMenu.loadShowWhenInjured", "enabled" }) do
-    assert(skinControls["msufsuite.skin." .. key], "native Skinning control missing: " .. key)
-end
-for _, key in ipairs({ "shellOpacity", "panelOpacity", "controlOpacity", "borderOpacity" }) do
-    assert(not skinControls["msufsuite.skin.theme." .. key], "removed Style opacity control still present: " .. key)
-end
 do
-    local microTabs
-    for _, record in ipairs(skinContext.tabControls or {}) do
-        if record.frames.general and record.frames.visibility and record.frames.details then microTabs = record end
+    local mod = optionsNS.EditorRegistry.Module("skinning")
+    local registry, store, ui = mod.registry, optionsNS.SkinningStore, mod.nav.ui
+    assert(ui and ui.ctx == skinContext and ui.skinPreview == skinContext.skinPreview
+        and ui.elementPanel and ui.inspector, "Skinning did not open its shared editor and preview")
+    local painted = {}
+    for _, role in ipairs(previewSurfaces) do painted[role] = true end
+    for _, role in ipairs({ "shell", "panel", "card", "button", "buttonPrimary", "input", "popup" }) do
+        assert(painted[role], "Skinning preview lost engine surface " .. role)
     end
-    assert(microTabs and microTabs.frames.general:IsShown() and not microTabs.frames.visibility:IsShown()
-        and not microTabs.frames.details:IsShown(), "Micro Bar must start with only General visible")
-    local generalBottom = skinContext.sections[3]._msuf2CursorY
-    local function Reveal(widget, tab)
-        assert(widget and type(widget._msuf2PrepareExactSearchTarget) == "function",
-            "Micro Bar search target lacks tab preparation")
-        widget:_msuf2PrepareExactSearchTarget()
-        assert(microTabs.segment.value == tab, "Micro Bar search opened the wrong tab")
-        for key, panel in pairs(microTabs.frames) do
-            assert(panel:IsShown() == (key == tab), "Micro Bar tabs show overlapping settings")
+    assert(table.concat(registry.Scopes(), ",") == "style,windows,addons", "Skinning tabs changed")
+    assert(S.Config("damageMeter").enabled and S.OwnsBlizzardSurface("damageMeter"),
+        "the enabled Suite meter did not own Blizzard's damage meter")
+    local function Reveal(path)
+        local key = "skin:" .. path
+        assert(mod.nav.Reveal(key, { quiet = true }), "Skinning could not reveal " .. path)
+        local part = registry.PartOf(key)
+        assert(select(2, mod.nav.Current()) == part.key, "Skinning showed the wrong part for " .. path)
+        return assert(store.Row(key), "missing Skinning control " .. path)
+    end
+    local search = {}
+    local createFrame = CreateFrame
+    CreateFrame = function() error("cold Skinning search created widgets") end
+    local rows = optionsNS.SkinSearchRows()
+    CreateFrame = createFrame
+    local count = 0
+    for _, row in ipairs(rows) do
+        if row.pageKey == "suite_skin" then
+            if row.settingKey then search[row.settingKey] = row; count = count + 1 end
+            if row.controlId then search[row.controlId] = row end
         end
     end
-    local scale = skinControls["msufsuite.skin.icons.microMenu.scale"].get()
-    Reveal(skinControls["msufsuite.skin.icons.microMenu.visibility"], "visibility")
-    Reveal(skinControls["msufsuite.skin.icons.microMenu.loadHideMounted"], "visibility")
-    Reveal(skinControls["msufsuite.skin.icons.microMenu.layoutMode"], "details")
-    assert(skinContext.sections[3]._msuf2CursorY < generalBottom,
-        "Micro Bar accordion did not grow for its Details tab")
-    Reveal(registeredControls["menu2.suite_skin.skin.micro.reset"], "details")
-    Reveal(registeredControls["menu2.suite_skin.skin.micro.move"], "general")
-    Reveal(registeredControls["menu2.suite_skin.skin.micro.dataTexts"], "general")
-    Reveal(registeredControls["menu2.suite_skin.skin.micro.preset.modern"], "general")
-    assert(skinControls["msufsuite.skin.icons.microMenu.scale"].get() == scale
-        and skinContext.sections[3]._msuf2CursorY == generalBottom,
-        "changing Micro Bar tabs changed settings or kept the Details height")
-end
-do
-    local createFrame = CreateFrame
-    M.RegisterSearchProvider = function() return true end
-    assert(loadfile(root .. "/MSUF_Suite_Options/Menu/SearchProvider.lua"))("MSUF_Suite_Options", optionsNS)
-    assert(loadfile(root .. "/MSUF_Suite_Options/Menu/Search.lua"))("MSUF_Suite_Options", optionsNS)
-    CreateFrame = function() error("cold Skinning search must not create widgets") end
-    local searchRows = optionsNS.SearchRows()
-    CreateFrame = createFrame
-    assert(CheckSearchTargets(searchRows, { suite_skin = skinContext }, true) > 90,
-        "cold Skinning search omitted settings or actions")
-end
-assert(not skinControls["msufsuite.skin.hud.objectiveTrackerStyle"]
-    and not skinControls["msufsuite.skin.skins.objectiveTracker"],
-    "retired Blizzard tracker controls remain in Skinning")
-assert(not skinControls["msufsuite.skin.skins.damageMeter"],
-    "Skinning styles Blizzard's damage meter while the Suite meter owns it")
--- The preset buttons choose the Micro Bar style; details has no second picker.
-assert(not skinControls["msufsuite.skin.icons.microMenu.preset"],
-    "Micro Bar details still duplicates the preset buttons")
-do
-local blizzardPreset = registeredControls["menu2.suite_skin.skin.micro.preset.blizzard"]
-assert(blizzardPreset and blizzardPreset.text == "Blizzard original",
-    "Skinning menu did not offer the original Blizzard Micro Bar")
-blizzardPreset.scripts.OnClick()
-assert(skin.DB.icons.microMenu.layoutMode == "blizzard"
-    and skin.DB.icons.microMenu.iconStyle == "blizzard",
-    "Blizzard menu preset did not select Blizzard layout and icons")
-registeredControls["menu2.suite_skin.skin.micro.preset.modern"].scripts.OnClick()
-assert(skin.DB.icons.microMenu.layoutMode == "owned",
-    "Suite menu preset did not restore its movable layout")
-skin.DB.icons.microMenu.preset = "custom"
-skin.DB.icons.microMenu.scale = 1.2
-skin.DB.icons.microMenu.loadHideMounted = not skin.Defaults.icons.microMenu.loadHideMounted
-skin.DB.icons.microMenu.spacing = 11
-skin.Database.CreateFactoryProfile = function() return skin.CopyValue(skin.Defaults) end
-skin.Typography.ApplyConfigured = function() end
-skin.Adapters.ApplyAll = function() end
-skin.Registry.RefreshAll = function() end
-local microSection
-for _, section in ipairs(skinContext.sections) do
-    if section.sectionId == "suite_skin_micro" then microSection = section end
-end
-assert(microSection and microSection._msufSuiteSectionReset and microSection._msufSuiteSectionReset(),
-    "Micro Bar has no combined section reset")
-for _, key in ipairs({ "preset", "scale", "loadHideMounted", "spacing" }) do
-    assert(skin.DB.icons.microMenu[key] == skin.Defaults.icons.microMenu[key],
-        "Micro Bar reset omitted a tab setting: " .. key)
-end
-end
-skinControls["msufsuite.skin.enabled.windows"].set(false)
-assert(skin.DB.blizzardWindowsEnabled == false and skin.DB.enabled and optionsNS.SkinningEnabled(),
-    "Blizzard windows switch disabled the skin engine")
-skinControls["msufsuite.skin.enabled"].set(false)
-assert(skin.DB.enabled == false and not Suite.Skin.WindowsEnabled(),
-    "Skinning header switch did not disable Blizzard and Suite surfaces")
-skinControls["msufsuite.skin.enabled"].set(true)
-assert(skin.DB.enabled == true and Suite.Skin.enabled == true,
-    "Skinning header switch did not restore the module")
-assert(skin.DB.blizzardWindowsEnabled == false, "main switch overwrote the Blizzard preference")
-assert(not skinControls["msufsuite.skin.icons.microMenu.layoutX"]
-    and not skinControls["msufsuite.skin.icons.microMenu.layoutY"],
-    "Micro Bar position controls duplicate the MSUF Edit Mode mover")
-skinControls["msufsuite.skin.icons.windowActions.style"].set("soft")
-assert(skin.DB.icons.windowActions.style == "soft", "window action control did not reach nested setting")
-skinControls["msufsuite.skin.icons.windowActions.closeStyle"].set("outline")
-assert(skin.DB.icons.windowActions.closeStyle == "outline" and skin.DB.icons.windowActions.style == "soft",
-    "close X control did not keep the other window-button style independent")
-skinControls["msufsuite.skin.theme.materialDepth"].set(0.7)
-assert(skin.DB.theme.materialDepth == 0.7, "glass surface depth did not update")
-skinControls["msufsuite.skin.skins.settings"].set(false)
-assert(skin.DB.skins.settings == false, "Blizzard adapter control did not update")
-for _, section in ipairs(skinContext.sections) do
-    assert(section.finished and section.sectionId ~= "suite_skin_editor", "old nested Skinning editor remains")
-end
--- MSUF Colors is the page for skin colors; Skinning keeps the palette choice
--- and the full palette behind the three dots of Choose a look.
-local skinPaletteSection
-for _, section in ipairs(skinContext.sections) do
-    assert(section.sectionId ~= "suite_skin_colors", "Main colors duplicates MSUF Colors > Suite skin")
-    if section.sectionId == "suite_skin_basic" then skinPaletteSection = section end
-end
-assert(skinControls["msufsuite.skin.theme.preset"]
-    and skinControls["msufsuite.skin.theme.preset"].meta.sectionId == "suite_skin_basic",
-    "Choose a look lost the color palette choice")
-assert(skinPaletteSection and skinPaletteSection.colorShortcut, "Skin colors lost their accordion shortcut")
-local skinPaletteTargets = skinPaletteSection.colorShortcut.options.getTargets()
-assert(#skinPaletteTargets == #skin.ColorOrder and #skinPaletteTargets > 4,
-    "Skin accordion color shortcut truncates the palette")
-local skinPaletteKeys = {}
-for _, target in ipairs(skinPaletteTargets) do skinPaletteKeys[target.settingKey] = target end
-local orderedSkinKeys = {}
-for _, entry in ipairs(skin.ColorOrder) do
-    orderedSkinKeys[entry[1]] = true
-    assert(skinPaletteKeys["msufsuite.skin.color." .. entry[1]],
-        "Skin accordion omitted color " .. entry[1])
-end
-for key in pairs(skin.Defaults.theme.colors) do
-    assert(orderedSkinKeys[key], "Skin theme color is absent from ColorOrder: " .. key)
-end
-skinPaletteKeys["msufsuite.skin.color.microIconHover"].set(0.1, 0.2, 0.3, 0.4)
-assert(skin.DB.theme.colors.microIconHover[1] == 0.1
-    and skin.DB.theme.colors.microIconHover[4] == 0.4,
-    "Skin accordion picker did not save a color outside the former inline swatches")
-local fullSkinColors = { key = "opt_colors", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
-current = fullSkinColors
-Suite.Options.BuildColorsCategory(fullSkinColors, W.PageBuilder(fullSkinColors))
-local fullSkinKeys = {}
-for _, widget in ipairs(fullSkinColors.widgets) do
-    if widget.meta then fullSkinKeys[widget.meta.settingKey] = true end
-end
-for _, entry in ipairs(skin.ColorOrder) do
-    assert(fullSkinKeys["msufsuite.skin." .. entry[1]], "MSUF Colors omitted Skin color " .. entry[1])
-end
--- Switching the Suite meter off hands Blizzard's meter back: the next Suite
--- refresh drops the built page, and the rebuilt page styles Blizzard's meter.
--- (The header switch above re-applied every module, and the harness failed to
--- load the meter again.)
-do
-S.states.damageMeter.error = nil
-local invalidated
-M.InvalidatePage = function(key) invalidated = key end
-local ownedSkinContext = { key = "suite_skin", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
-current = ownedSkinContext
-M.pages.suite_skin.build(ownedSkinContext)
-optionsNS.Refresh()
-assert(invalidated == nil, "Skinning rebuilt without a damage meter change")
-S.Config("damageMeter").enabled = false
-assert(not S.OwnsBlizzardSurface("damageMeter"), "a disabled Suite meter still owns Blizzard's meter")
-optionsNS.Refresh()
-assert(invalidated == "suite_skin", "Skinning kept the Suite meter shape after the meter was switched off")
-local meterSkinContext = { key = "suite_skin", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
-current = meterSkinContext
-M.pages.suite_skin.build(meterSkinContext)
-assert(meterSkinContext.sections[4].sectionId == "suite_skin_hud"
-    and meterSkinContext.sections[5].sectionId == "suite_skin_material",
-    "Blizzard damage meter styling is missing while Blizzard's meter is in use")
-local meterToggle
-for _, widget in ipairs(meterSkinContext.widgets) do
-    if widget.meta and widget.meta.settingKey == "msufsuite.skin.skins.damageMeter" then meterToggle = widget end
-end
-assert(meterToggle, "Blizzard damage meter toggle missing")
-S.Config("damageMeter").enabled = true
-invalidated = nil
-optionsNS.Refresh()
-assert(invalidated == "suite_skin", "Skinning kept Blizzard's meter section after the Suite meter returned")
-M.InvalidatePage = nil
+    assert(count > 90, "Skinning search indexed only " .. count .. " settings")
+    for _, path in ipairs({ "theme.look", "theme.preset", "theme.materialDepth", "icons.windowActions.style",
+        "icons.windowActions.closeStyle", "icons.microMenu.layoutMode", "icons.microMenu.loadHideMounted",
+        "icons.microMenu.loadShowWhenInjured", "enabled" }) do
+        assert(search["msufsuite.skin." .. path], "Skinning search missed " .. path)
+        if path ~= "enabled" then Reveal(path) end
+    end
+    for _, path in ipairs({ "theme.shellOpacity", "theme.panelOpacity", "theme.controlOpacity", "theme.borderOpacity",
+        "hud.objectiveTrackerStyle", "skins.objectiveTracker" }) do
+        assert(not search["msufsuite.skin." .. path], "Skinning search offered a retired control " .. path)
+    end
+    for _, path in ipairs({ "icons.microMenu.layoutX", "icons.microMenu.layoutY" }) do
+        local key = "skin:" .. path
+        local record = registry.Setting(key)
+        assert(search["msufsuite.skin." .. path] and record.editMode and not registry.RowId(record, key),
+            "Micro Bar position must remain searchable without duplicating the Edit Mode mover")
+    end
+    local micro = skin.DB.icons.microMenu
+    local firstScale = micro.scale
+    Reveal("icons.microMenu.loadHideMounted")
+    Reveal("icons.microMenu.layoutMode")
+    assert(micro.scale == firstScale, "opening a Micro Bar setting changed its scale")
+    assert(mod.nav.Reveal("skin:icons.microMenu.preset", { quiet = true }), "Micro Bar presets are not reachable")
+    local function Preset(id)
+        local name = "menu2.suite_skin.skin.micro.preset." .. id
+        assert(search[name] and registeredControls[name], "Micro Bar preset is missing from search or editor: " .. id)
+        registeredControls[name]:GetScript("OnClick")(registeredControls[name], "LeftButton")
+    end
+    Preset("blizzard")
+    assert(micro.layoutMode == "blizzard" and micro.iconStyle == "blizzard", "Blizzard Micro Bar preset lost its layout or icons")
+    Preset("modern")
+    assert(micro.layoutMode == "owned", "Suite Micro Bar preset did not restore its movable layout")
+    local changes = { "skin:icons.microMenu.spacing", "skin:icons.microMenu.loadHideMounted" }
+    for _, key in ipairs(changes) do
+        local row = store.Row(key)
+        row.set(type(row.get()) == "number" and 8 or not row.get())
+        assert(store.Changed(key), "Micro Bar setting was not marked as changed: " .. key)
+    end
+    assert(mod.rows.Reset(changes), "Micro Bar settings could not be reset")
+    for _, key in ipairs(changes) do assert(not store.Changed(key), "Micro Bar reset missed " .. key) end
+    Reveal("enabled.windows").set(false)
+    assert(not skin.DB.blizzardWindowsEnabled and skin.DB.enabled and optionsNS.SkinningEnabled(),
+        "Blizzard windows switch disabled the standalone skin engine")
+    local whole = registry.Part(mod.spec.global)
+    assert(mod.rows.SetPresence(whole, "style", false) and not skin.DB.enabled and not Suite.Skin.WindowsEnabled(),
+        "the master switch left skinned windows active")
+    assert(mod.rows.SetPresence(whole, "style", true) and skin.DB.enabled and not skin.DB.blizzardWindowsEnabled,
+        "the master switch did not restore the engine while preserving the Blizzard preference")
+    Reveal("enabled.windows").set(true)
+    Reveal("icons.windowActions.style").set("soft")
+    Reveal("icons.windowActions.closeStyle").set("outline")
+    Reveal("theme.materialDepth").set(0.7)
+    Reveal("skins.settings").set(false)
+    assert(skin.DB.icons.windowActions.style == "soft" and skin.DB.icons.windowActions.closeStyle == "outline"
+        and skin.DB.theme.materialDepth == 0.7 and not skin.DB.skins.settings,
+        "a Skinning editor setting did not reach its own nested value")
+    local palette = {}
+    for _, entry in ipairs(skin.ColorOrder) do
+        local key = "skin:color." .. entry[1]
+        local part = assert(registry.PartOf(key), "palette color has no editor part: " .. key)
+        local ownerScope = registry.HasScope(part.applies, "style") and "style" or "windows"
+        local _, _, targets = optionsNS.EditorChips.DefaultColors(mod, part, ownerScope)
+        for _, target in ipairs(targets and targets() or {}) do palette[target.settingKey] = target end
+    end
+    for key in pairs(skin.Defaults.theme.colors) do
+        assert(palette["msufsuite.skin.color." .. key], "Skinning editor omitted color " .. key)
+    end
+    palette["msufsuite.skin.color.microIconHover"].set(0.1, 0.2, 0.3, 0.4)
+    assert(skin.DB.theme.colors.microIconHover[1] == 0.1 and skin.DB.theme.colors.microIconHover[4] == 0.4,
+        "the Micro Bar color did not reach the engine")
+    local fullColors = { key = "opt_colors", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
+    current = fullColors
+    Suite.Options.BuildColorsCategory(fullColors, W.PageBuilder(fullColors))
+    for _, widget in ipairs(fullColors.widgets) do
+        assert(not (widget.meta and palette[widget.meta.settingKey]), "MSUF Colors duplicates a Skinning editor color")
+    end
+    S.states.damageMeter.error = nil
+    assert(not mod.adapter.HostAvailable("skin:skins.damageMeter"), "Skinning offers the Suite-owned meter")
+    S.Config("damageMeter").enabled = false
+    assert(not S.OwnsBlizzardSurface("damageMeter") and mod.adapter.HostAvailable("skin:skins.damageMeter"),
+        "Skinning did not release its Blizzard meter settings")
+    current = skinContext
+    Reveal("skins.damageMeter")
+    S.Config("damageMeter").enabled = true
+    assert(not mod.adapter.HostAvailable("skin:skins.damageMeter"), "Skinning retained the Suite-owned meter")
 end
 S.states.damageMeter.error = meterLoadError
 current = skinContext
@@ -5092,31 +4668,74 @@ for _, widget in pairs(registeredControls) do
         covered._nameplatePreviewPositions[widget.keyY] = true
     end
 end
+-- Lazy editors register a setting through their canonical search row before its
+-- part opens. Keep these separate from built widgets to catch stray sliders.
+local coldSettings = {}
+for _, row in ipairs(optionsNS.SearchRows()) do
+    if row.kind ~= "section" and row.pageKey and row.sectionId and row.label and row.settingKey then
+        coldSettings[row.settingKey] = row
+    end
+end
+local function RegistryControl(id, key)
+    local editors = optionsNS.EditorRegistry.Modules()
+    local mod = editors[id]
+    local ownerKey = key
+    if optionsNS.ChatEditor.Split(id .. ":" .. key) then
+        mod, ownerKey = editors.chat, id .. ":" .. key
+    end
+    if not mod then return end
+    local record = mod.registry.Setting(ownerKey)
+    if record then
+        local part, group = mod.registry.PartOf(ownerKey)
+        return part and group and mod.registry.SectionId(part, group)
+    end
+
+end
 local checked = 0
+do
+local data, prior = S.Config("dataTexts"), {}
+-- Personal-style rows are materialized only for bars which use their own style.
+for _, bar in ipairs(optionsNS.DataTextsRegistry.Bars()) do
+    local flag = "bar" .. bar .. "StyleOverride"
+    prior[#prior + 1] = { key = flag, value = data[flag] }
+    data[flag] = true
+end
+optionsNS.DataTextsRegistry.Sync()
 for _, id in ipairs(Suite.SuiteOrder) do
-    local available = Suite.SuiteCatalog[id].available
-    local absent = optionsNS.QoLOwners.PageFor(id) and available and not available()
+    local absent = not optionsNS.Available(id)
     for key, rule in pairs(Suite.SuiteCatalog[id].rules) do
         local template = key:gsub("^bar%d+", "bar1"):gsub("^w%d+", "w1")
         if id == "cooldownManager" and rule.suffix then template = "c1_" .. rule.suffix end
         local availableRule = Suite.SuiteCatalog[id].controlAvailable
         local retiredBorder = id == "nameplates" and optionsNS.NameplateBarTextures.LegacyRule(key)
-        if not absent and not rule.hidden and not rule.previewOnly
-            and not retiredBorder and (id ~= "nameplates" or availableRule(rule)) then
+        -- The Bars scope holds a note and a button; its settings are controls of the Nameplates page.
+        local barsTarget = id == "nameplates" and optionsNS.NameplateBarTextures.Target(key)
+        local onPage = barsTarget and barsTarget.page == "opt_bars" and optionsNS.NameplatesRegistry.PartOf(key)
+        local clientRequirement = rule.requires and optionsNS.Requires[rule.requires]
+        local retired = id == "nameplates" and optionsNS.NameplatesRegistry.Dropped(key)
+        if not absent and not retired and not rule.hidden and not rule.previewOnly and not retiredBorder
+            and (not clientRequirement or clientRequirement()) and (not availableRule or availableRule(rule, S.Config(id))) then
             if id == "nameplates" and optionsNS.NameplatesStatus.IsOffset(key) then
                 local legacyPairBase = key == "enemyTargetOffsetX" or key == "enemyTargetOffsetY"
                 local previewRoute = optionsNS.NameplateSearchTarget(rule)
-                local lazyPreview = previewRoute and previewRoute:match("^suite_nameplates_preview_")
+                local record = optionsNS.NameplatesRegistry.Setting(key)
+                local lazyPreview = previewRoute and (previewRoute:match("^suite_nameplates_preview_")
+                    or record and optionsNS.NameplatesRegistry.PreviewEdited(record))
                 assert(legacyPairBase or covered._nameplatePreviewPositions[key] or statusOffsets[key] or lazyPreview,
                     "nameplate position has no preview handle or status route: " .. key)
                 assert(not covered["msufsuite.nameplates." .. key],
                     "nameplate X/Y slider survived outside the preview: " .. key)
             else
-                assert(covered["msufsuite." .. id .. "." .. template], "no menu control for " .. id .. "." .. key)
+                local identity = "msufsuite." .. id .. "."
+                assert(covered[identity .. template] or coldSettings[identity .. key] or coldSettings[identity .. template]
+                    or onPage or RegistryControl(id, key), "no menu control for " .. id .. "." .. key)
             end
             checked = checked + 1
         end
     end
+end
+for _, flag in ipairs(prior) do data[flag.key] = flag.value end
+optionsNS.DataTextsRegistry.Sync()
 end
 assert(checked > 500 and not covered["msufsuite.actionbars.bar2Size"], "coverage check is vacuous")
 -- Options that cannot apply on this client are hidden there: the gamepad
@@ -5169,675 +4788,221 @@ assert(not covered["msufsuite.minimap.buttonTrackingX"]
 local function Find(ctx, predicate)
     for _, widget in ipairs(ctx.widgets) do if predicate(widget) then return widget end end
 end
-local function ColorTarget(ctx, sectionId, settingKey)
-    for _, section in ipairs(optionsNS.MinimapColorSections(ctx)) do
-        if section.sectionId == sectionId and type(section.colorShortcut) == "table" then
-            for _, target in ipairs(section.colorShortcut.options.getTargets()) do
-                if target.sourceSettingKey == settingKey or target.settingKey == settingKey then return target end
-            end
-        end
-    end
-end
 local bars = contexts.suite_actionbars
 current = bars
-local quick2 = Find(bars, function(w) return w.meta and tostring(w.meta.controlId):find("quick%.bar2") end)
-local quick3 = Find(bars, function(w) return w.meta and tostring(w.meta.controlId):find("quick%.bar3") end)
-local quick6 = Find(bars, function(w) return w.meta and tostring(w.meta.controlId):find("quick%.bar6") end)
-assert(quick2 and quick3 and quick6 and quick3.get() and quick6.get(), "quick bar switches missing")
-assert(quick3.meta.classification == "action" and quick3.meta.settingKey == nil,
-    "fixed bar switches shadow the selected bar's visibility-mode search route")
-quick3.set(false)
-assert(S.Config("actionbars").bar3Visibility == 6 and S.Config("actionbars").bar3ResumeVisibility == 4,
-    "turning off a bar lost mouseover visibility")
-quick3.set(true)
-assert(S.Config("actionbars").bar3Visibility == 4, "turning on a bar did not restore mouseover")
-S.Config("actionbars").bar2Visibility = 2
-quick2.set(false)
-assert(S.Config("actionbars").bar2ResumeVisibility == 2 and not quick2.get(), "combat visibility not saved")
-quick2.set(true)
-assert(S.Config("actionbars").bar2Visibility == 2, "combat visibility not restored")
-quick6.set(false)
-assert(S.Config("actionbars").bar6Visibility == 6, "unused bar did not turn off")
-quick6.set(true)
-assert(S.Config("actionbars").bar6Visibility == 4, "bar did not restore mouseover")
-local picker = Find(bars, function(w) return w.meta and tostring(w.meta.controlId):find("editor%.selected") end)
-local size = Find(bars, function(w) return w.meta and w.meta.settingKey == "msufsuite.actionbars.bar1Size" end)
-assert(picker and size, "action bar editor controls missing")
-picker.set(12)
-assert(size.get() == S.Config("actionbars").bar12Size, "per-bar control did not follow the selection")
-local barBackground
-for _, section in ipairs(bars.sections) do
-    if section.sectionId == "suite_actionbars_bar_background" then barBackground = section; break end
-end
-local barColor = barBackground and barBackground.colorShortcut
-    and barBackground.colorShortcut.options.getTargets()[1]
-assert(barColor and barColor.settingKey == "msufsuite.actionbars.bar12BackgroundColor",
-    "Action bar color shortcut does not follow the selected bar")
-local previousBarColor = S.Config("actionbars").bar12BackgroundColor
-barColor.set(0x12/255, 0x34/255, 0x56/255)
-assert(S.Config("actionbars").bar12BackgroundColor == "123456",
-    "Action bar color shortcut wrote to the wrong bar")
-S.Config("actionbars").bar12BackgroundColor = previousBarColor
-size.set(44)
-assert(S.Config("actionbars").bar12Size == 44 and S.Config("actionbars").bar1Size ~= 44, "per-bar write hit the wrong bar")
-local macro = Find(bars, function(w) return w.meta and w.meta.settingKey == "msufsuite.actionbars.bar1Macro" end)
-S.Config("actionbars").enabled = true
-M.RequestRefresh()
-assert(size.enabled == true, "per-bar size locked on an enabled module")
-assert(macro.enabled == false, "hidden per-bar option stays editable on the pet bar")
-picker.set(1)
-M.RequestRefresh()
-assert(macro.enabled == true, "macro option locked on action bar 1")
-
-
--- Windows of the damage meter follow the window picker.
-local dm = contexts.suite_damageMeter
-current = dm
-local windowPicker = Find(dm, function(w) return w.meta and tostring(w.meta.controlId):find("window%.selected") end)
-local windowType = Find(dm, function(w) return w.meta and w.meta.settingKey == "msufsuite.damageMeter.w1Type" end)
-local dmConfig = S.Config("damageMeter")
-;(function()
-    local function Prepare(widget, config)
-        local before, historyBefore = {}, historyWrites
+do
+    local modules = optionsNS.EditorRegistry.Modules()
+    local ab, meter = modules.actionbars, modules.damageMeter
+    local barsDB, meterDB = S.Config("actionbars"), S.Config("damageMeter")
+    local function Scope(mod, scope)
+        mod.adapter.SetScope(scope)
+        assert(optionsNS.EditorRegistry.Scope(mod) == scope, "the selector did not open " .. scope)
+    end
+    local function Reveal(mod, key)
+        assert(mod.nav.Reveal(key, { quiet = true }), key .. " has no editor target")
+        local part = assert(mod.registry.PartOf(key), key .. " has no owning part")
+        assert(select(2, mod.nav.Current()) == part.key, key .. " opened a different part")
+    end
+    local function Row(mod, key)
+        Reveal(mod, key)
+        local rule = assert(mod.rows.Rule(key), "missing rule " .. key)
+        return assert(optionsNS.RuleRow(mod.page, mod.id, rule, nil, mod.registry.SectionId(mod.registry.PartOf(key))), key)
+    end
+    local function Color(mod, key)
+        Reveal(mod, key)
+        local captured, open = nil, W.OpenContextColors
+        W.OpenContextColors = function(_, _, targets)
+            for _, target in ipairs(targets) do
+                if target.settingKey == "msufsuite." .. mod.id .. "." .. key then captured = target end
+            end
+        end
+        local chip = assert(mod.nav.ui.inspector.chips.colors)
+        chip:GetScript("OnClick")(chip, "LeftButton")
+        W.OpenContextColors = open
+        return assert(captured, "missing editor color " .. key)
+    end
+    local function WithoutWrite(config, action)
+        local before, writes = {}, historyWrites
         for key, value in pairs(config) do before[key] = value end
-        assert(type(widget._msuf2PrepareExactSearchTarget) == "function", "shared editor lacks search preparation")
-        widget:_msuf2PrepareExactSearchTarget()
+        action()
         for key, value in pairs(before) do assert(config[key] == value, "search changed " .. key) end
         for key in pairs(config) do assert(before[key] ~= nil, "search added " .. key) end
-        assert(historyWrites == historyBefore, "search preparation wrote history")
+        assert(historyWrites == writes, "search created history")
     end
+    -- Stable quick-switch actions open each bar's switch and preserve its last visibility mode.
+    barsDB.enabled = true
+    for _, pair in ipairs({ { 2, 2 }, { 3, 4 }, { 6, 4 } }) do
+        local index, mode = unpack(pair)
+        local scope = "bar" .. index
+        local key = scope .. "Visibility"
+        barsDB[key] = mode
+        local meta = optionsNS.Meta(ab.page, ab.id, "quick." .. scope, "action", "suite_actionbars_actionbars_module")
+        assert(meta.classification == "action" and not meta.settingKey and ab.adapter.TargetKey(meta) == key)
+        WithoutWrite(barsDB, function() Reveal(ab, key) end)
+        local part = assert(ab.registry.Part("actionBar"))
+        assert(ab.adapter.SetPresence(part, scope, false) and ab.adapter.BarOff(index))
+        assert(barsDB[key] == 6 and barsDB[scope .. "ResumeVisibility"] == mode)
+        assert(ab.adapter.SetPresence(part, scope, true) and barsDB[key] == mode)
+    end
+    Scope(ab, "bar12")
+    local previous = barsDB.bar12BackgroundColor
+    local color = Color(ab, "bar12BackgroundColor")
+    color.set(0x12/255, 0x34/255, 0x56/255)
+    assert(barsDB.bar12BackgroundColor == "123456", "the bar color wrote another bar")
+    barsDB.bar12BackgroundColor = previous
+    local size = Row(ab, "bar12Size")
+    assert(size.get() == barsDB.bar12Size and optionsNS.RuleEnabled(ab.id, ab.rows.Rule("bar12Size")))
+    size.set(44)
+    assert(barsDB.bar12Size == 44 and barsDB.bar1Size ~= 44, "the bar size wrote another bar")
+    assert(not ab.registry.PartOf("bar12Macro"), "the pet bar offers a macro setting")
+    WithoutWrite(barsDB, function() Reveal(ab, "bar1Macro") end)
+    assert(optionsNS.EditorRegistry.Scope(ab) == "bar1" and optionsNS.RuleEnabled(ab.id, ab.rows.Rule("bar1Macro")))
+    local before, template = barsDB.bar2Size, barsDB.bar1Size
+    WithoutWrite(barsDB, function() Reveal(ab, "bar2Size") end)
+    assert(optionsNS.EditorRegistry.Scope(ab) == "bar2", "search reset the requested bar")
+    Row(ab, "bar2Size").set(before + 1)
+    assert(barsDB.bar2Size == before + 1 and barsDB.bar1Size == template, "bar 2 search wrote the template")
+    barsDB.bar2Size = before
+    Scope(ab, "bar1")
 
-    current = bars
-    local barConfig = S.Config("actionbars")
-    picker.set(12)
-    Prepare(size, barConfig)
-    assert(picker.get() == 12, "generic bar search changed a compatible selection")
-    Prepare(macro, barConfig)
-    assert(picker.get() == 1 and macro.enabled, "macro search remained on an incompatible pet bar")
-    picker.set(2)
-    Prepare(size, barConfig)
-    assert(picker.get() == 2, "bar search reset the current bar to its metadata template")
-    local sizeBefore, templateBefore = barConfig.bar2Size, barConfig.bar1Size
-    size.set(sizeBefore + 1)
-    assert(barConfig.bar2Size == sizeBefore + 1 and barConfig.bar1Size == templateBefore,
-        "searched bar control wrote the metadata template instead of the selected bar")
-    barConfig.bar2Size = sizeBefore
-    picker.set(1)
+    current = contexts.suite_damageMeter
+    local window, priorCount = optionsNS.DamageMeterWindow, meterDB.windowCount
+    meterDB.windowCount = 3
+    Scope(meter, "w3")
+    WithoutWrite(meterDB, function() Reveal(meter, "w3Type") end)
+    assert(window.Selected() == 3 and Row(meter, "w3Type").get() == meterDB.w3Type)
+    meterDB.windowCount = 1
+    assert(window.Selected() == 1 and not window.Select(3) and window.Selected() == 1,
+        "a removed window remained selectable")
+    Scope(meter, "w1")
+    meterDB.windowCount = priorCount
+    local function Prepare(widget, config)
+        assert(type(widget._msuf2PrepareExactSearchTarget) == "function", "shared editor lacks search preparation")
+        WithoutWrite(config, function() widget:_msuf2PrepareExactSearchTarget() end)
+    end
+    do
+        current = contexts.suite_cooldownManager
+        local page, config = optionsNS.CDMPage, S.Config("cooldownManager")
+        local function Control(key)
+            return assert(Find(current, function(widget)
+                return widget.meta and widget.meta.settingKey == "msufsuite.cooldownManager." .. key
+            end), key)
+        end
+        local name, iconSize, timerWidth = Control("c1_name"), Control("c1_size"), Control("c1_barWidth")
+        page.Select("ess")
+        Prepare(iconSize, config)
+        assert(page.selected == "ess", "cooldown search changed a compatible built-in selection")
+        local oldSize, customSize = config.ess_size, config.c1_size
+        iconSize.set(oldSize + 1)
+        assert(config.ess_size == oldSize + 1 and config.c1_size == customSize,
+            "searched cooldown control wrote the custom template instead of the selected bar")
+        config.ess_size = oldSize
+        Prepare(name, config)
+        assert(page.SlotInfo(page.selected).custom and page.Relevant(page.selected, "name"),
+            "bar name search stayed on an unrenameable built-in bar")
+        local custom = page.selected
+        Prepare(name, config)
+        assert(page.selected == custom, "bar name search changed an already compatible custom bar")
+        page.Select("ess")
+        Prepare(timerWidth, config)
+        assert(page.selected ~= "ess" and page.Relevant(page.selected, "barWidth"),
+            "timer bar search stayed on an incompatible icon bar")
+        page.Select("ess")
+    end
+    current = contexts.suite_damageMeter
+    local dmConfig = meterDB
+    local meterLook = Row(meter, "look")
+    local meterBorder = Color(meter, "borderColor")
+    assert(dmConfig.look == 5 and dmConfig.borderColor == "333333", "the Clean Modern factory look is missing")
+    meterLook.set(2)
+    assert(dmConfig.look == 2 and dmConfig.bgColor == "151719" and dmConfig.borderColor == "575b58")
+    meterLook.set(3)
+    assert(dmConfig.look == 3 and dmConfig.bgColor == "14181b" and dmConfig.borderColor == "9f8960")
+    meterBorder.set(0x12/255, 0x34/255, 0x56/255)
+    assert(dmConfig.look == 4 and dmConfig.borderColor == "123456", "editing the color did not mark the look Custom")
+    meterLook.set(1)
+    assert(dmConfig.look == 1 and dmConfig.borderColor == "41627a", "the Midnight palette was not restored")
+    for _, key in ipairs({ "combatTime", "headerTimer", "timer", "timerSize", "rendering", "showRealm",
+        "shadowOpacity", "nameEllipsis", "gradientEnabled", "gradientStrength" }) do Reveal(meter, key) end
+    local function Enabled(key) return optionsNS.RuleEnabled(meter.id, meter.rows.Rule(key)) end
+    local gradientSwitch = Row(meter, "gradientEnabled")
+    local gradientColor = Color(meter, "gradientColor")
+    Reveal(meter, "gradientDirRight")
+    local gradientButtons = {}
+    for _, key in ipairs({ "gradientDirLeft", "gradientDirRight", "gradientDirUp", "gradientDirDown" }) do
+        gradientButtons[key] = registeredControls["menu2.suite_damageMeter.damageMeter." .. key]
+        assert(gradientButtons[key] and gradientButtons[key].scripts.OnClick, "missing gradient direction " .. key)
+    end
+    assert(gradientSwitch and gradientColor and dmConfig.gradientEnabled==false
+        and dmConfig.gradientDirRight==true,"gradient controls or defaults missing")
+    assert(dmConfig.showRealm==false,"server-name toggle must default to hidden")
+    dmConfig.enabled = true
+    M.RequestRefresh()
+    assert(not Enabled("gradientStrength")
+        and not gradientButtons.gradientDirRight.enabled,"disabled gradient still editable")
+    gradientSwitch.set(true)
+    assert(Enabled("gradientStrength") and gradientColor
+        and gradientButtons.gradientDirRight.enabled and gradientButtons.gradientDirRight.active,
+        "enabled gradient did not activate strength, color and D-pad")
+    gradientButtons.gradientDirRight.scripts.OnClick()
+    assert(dmConfig.gradientDirRight,"D-pad removed its last active direction")
+    gradientButtons.gradientDirLeft.scripts.OnClick()
+    assert(dmConfig.gradientDirLeft and dmConfig.gradientDirRight,"D-pad did not support multiple directions")
+    gradientButtons.gradientDirRight.scripts.OnClick()
+    assert(dmConfig.gradientDirLeft and not dmConfig.gradientDirRight,"D-pad failed to turn off one of several directions")
+    gradientSwitch.set(false)
+    assert(not gradientButtons.gradientDirLeft.enabled and dmConfig.gradientDirLeft,
+        "disabling the gradient lost the chosen direction")
+    dmConfig.combatTime = false
+    M.RequestRefresh()
+    local headerPart, floatingPart = meter.registry.Part("headerTimer"), meter.registry.Part("floatingTimer")
+    assert(not meter.adapter.Presence(headerPart) and not meter.adapter.Presence(floatingPart) and not Enabled("timerSize"),
+        "the timers report active with combat time switched off")
+    assert(meter.rows.SetPresence(floatingPart, "all", true) and dmConfig.combatTime and dmConfig.timer,
+        "enabling the floating timer did not turn on its master switch")
+    assert(meter.adapter.Presence(floatingPart) and Enabled("timerSize"), "enabling the timer left its size locked")
+    assert(meter.rows.SetPresence(floatingPart, "all", false) and not dmConfig.timer)
+    dmConfig.combatTime = true
+    dmConfig.rendering = 3
+    dmConfig.nameMaxChars = 0
+    M.RequestRefresh()
+    assert(Enabled("headerTimer") and Enabled("timer") and not Enabled("shadowOpacity") and not Enabled("nameEllipsis"),
+        "Slug shadow or name shortening dependencies are wrong")
+    dmConfig.rendering = 1
+    dmConfig.outline = 1
+    dmConfig.nameMaxChars = 8
+    M.RequestRefresh()
+    assert(Enabled("shadowOpacity") and Enabled("nameEllipsis"), "text controls did not re-enable")
 
-    current = dm
-    local countBefore = dmConfig.windowCount
-    dmConfig.windowCount = 3
-    windowPicker.set(3)
-    assert(windowType.get() == dmConfig.w3Type, "window controls ignored an active selection")
-    Prepare(windowType, dmConfig)
-    assert(windowPicker.get() == 3, "window search changed an active selection")
-    dmConfig.windowCount = 1
-    Prepare(windowType, dmConfig)
-    assert(windowPicker.get() == 1, "exact navigation targeted a window above the active count")
-    windowPicker.set(3)
-    assert(windowPicker.get() == 1, "a stale picker selection targeted a window above the active count")
-    windowPicker.set(1)
-    dmConfig.windowCount = countBefore
-
-    current = contexts.suite_cooldownManager
-    local page, config = optionsNS.CDMPage, S.Config("cooldownManager")
-    local function Control(key)
-        return assert(Find(current, function(widget)
-            return widget.meta and widget.meta.settingKey == "msufsuite.cooldownManager." .. key
-        end), key)
-    end
-    local name, iconSize, timerWidth = Control("c1_name"), Control("c1_size"), Control("c1_barWidth")
-    page.Select("ess")
-    Prepare(iconSize, config)
-    assert(page.selected == "ess", "cooldown search changed a compatible built-in selection")
-    local oldSize, customSize = config.ess_size, config.c1_size
-    iconSize.set(oldSize + 1)
-    assert(config.ess_size == oldSize + 1 and config.c1_size == customSize,
-        "searched cooldown control wrote the custom template instead of the selected bar")
-    config.ess_size = oldSize
-    Prepare(name, config)
-    assert(page.SlotInfo(page.selected).custom and page.Relevant(page.selected, "name"),
-        "bar name search stayed on an unrenameable built-in bar")
-    local custom = page.selected
-    Prepare(name, config)
-    assert(page.selected == custom, "bar name search changed an already compatible custom bar")
-    page.Select("ess")
-    Prepare(timerWidth, config)
-    assert(page.selected ~= "ess" and page.Relevant(page.selected, "barWidth"),
-        "timer bar search stayed on an incompatible icon bar")
-    page.Select("ess")
-    current = dm
-end)()
-local meterLook = Find(dm, function(w) return w.meta and w.meta.settingKey == "msufsuite.damageMeter.look" end)
-local meterBorder = ColorTarget(dm, "suite_damageMeter_window", "msufsuite.damageMeter.borderColor")
-assert(meterLook and meterBorder and dmConfig.look == 5 and dmConfig.borderColor == "333333",
-    "Clean Modern damage meter factory look is missing from the menu")
-meterLook.set(2)
-assert(dmConfig.look == 2 and dmConfig.bgColor == "151719" and dmConfig.borderColor == "575b58",
-    "Midnight Dark damage meter preset did not apply its complete palette")
-meterLook.set(3)
-assert(dmConfig.look == 3 and dmConfig.bgColor == "14181b" and dmConfig.borderColor == "9f8960",
-    "Forever damage meter preset did not apply its complete palette")
-meterBorder.set(0x12/255, 0x34/255, 0x56/255)
-assert(dmConfig.look == 4 and dmConfig.borderColor == "123456",
-    "changing a meter color did not mark the look Custom")
-meterLook.set(1)
-assert(dmConfig.look == 1 and dmConfig.borderColor == "41627a",
-    "Midnight damage meter preset did not restore its palette")
-local combatTime = Find(dm, function(w) return w.meta and w.meta.settingKey == "msufsuite.damageMeter.combatTime" end)
-local headerTimer = Find(dm, function(w) return w.meta and w.meta.settingKey == "msufsuite.damageMeter.headerTimer" end)
-local floatingTimer = Find(dm, function(w) return w.meta and w.meta.settingKey == "msufsuite.damageMeter.timer" end)
-local timerSize = Find(dm, function(w) return w.meta and w.meta.settingKey == "msufsuite.damageMeter.timerSize" end)
-local rendering = Find(dm, function(w) return w.meta and w.meta.settingKey == "msufsuite.damageMeter.rendering" end)
-local showRealm = Find(dm, function(w) return w.meta and w.meta.settingKey == "msufsuite.damageMeter.showRealm" end)
-local shadowOpacity = Find(dm, function(w) return w.meta and w.meta.settingKey == "msufsuite.damageMeter.shadowOpacity" end)
-local ellipsis = Find(dm, function(w) return w.meta and w.meta.settingKey == "msufsuite.damageMeter.nameEllipsis" end)
-local gradientSwitch = Find(dm, function(w) return w.meta and w.meta.settingKey == "msufsuite.damageMeter.gradientEnabled" end)
-local gradientStrength = Find(dm, function(w) return w.meta and w.meta.settingKey == "msufsuite.damageMeter.gradientStrength" end)
-local gradientColor = ColorTarget(dm, "suite_damageMeter_bars", "msufsuite.damageMeter.gradientColor")
-local gradientButtons = {}
-for _, key in ipairs({ "gradientDirLeft", "gradientDirRight", "gradientDirUp", "gradientDirDown" }) do
-    gradientButtons[key] = registeredControls["menu2.suite_damageMeter.damageMeter." .. key]
-    assert(gradientButtons[key] and gradientButtons[key].scripts.OnClick,
-        "gradient D-pad direction missing: " .. key)
 end
-assert(combatTime and headerTimer and floatingTimer and timerSize and rendering and showRealm and shadowOpacity and ellipsis,
-    "damage meter time and text controls missing")
-assert(gradientSwitch and gradientStrength and gradientColor and dmConfig.gradientEnabled==false
-    and dmConfig.gradientDirRight==true,"gradient controls or defaults missing")
-assert(dmConfig.showRealm==false,"server-name toggle must default to hidden")
-dmConfig.enabled = true
-M.RequestRefresh()
-assert(not gradientStrength.enabled
-    and not gradientButtons.gradientDirRight.enabled,"disabled gradient still editable")
-gradientSwitch.set(true)
-assert(gradientStrength.enabled and gradientColor
-    and gradientButtons.gradientDirRight.enabled and gradientButtons.gradientDirRight.active,
-    "enabled gradient did not activate strength, color and D-pad")
-gradientButtons.gradientDirRight.scripts.OnClick()
-assert(dmConfig.gradientDirRight,"D-pad removed its last active direction")
-gradientButtons.gradientDirLeft.scripts.OnClick()
-assert(dmConfig.gradientDirLeft and dmConfig.gradientDirRight,"D-pad did not support multiple directions")
-gradientButtons.gradientDirRight.scripts.OnClick()
-assert(dmConfig.gradientDirLeft and not dmConfig.gradientDirRight,"D-pad failed to turn off one of several directions")
-gradientSwitch.set(false)
-assert(not gradientButtons.gradientDirLeft.enabled and dmConfig.gradientDirLeft,
-    "disabling the gradient lost the chosen direction")
-dmConfig.combatTime = false
-M.RequestRefresh()
-assert(not headerTimer.enabled and not floatingTimer.enabled and not timerSize.enabled,
-    "master combat time switch did not disable subordinate controls")
-dmConfig.combatTime = true
-dmConfig.rendering = 3
-dmConfig.nameMaxChars = 0
-M.RequestRefresh()
-assert(headerTimer.enabled and floatingTimer.enabled and not shadowOpacity.enabled and not ellipsis.enabled,
-    "Slug shadow or name shortening dependencies are wrong")
-dmConfig.rendering = 1
-dmConfig.outline = 1
-dmConfig.nameMaxChars = 8
-M.RequestRefresh()
-assert(shadowOpacity.enabled and ellipsis.enabled, "text controls did not re-enable")
-
--- Enable gating: module off disables its controls; dependencies apply.
-local mm = contexts.suite_minimap
-current = mm
-local zoomReset = Find(mm, function(w) return w.meta and w.meta.settingKey == "msufsuite.minimap.zoomResetSeconds" end)
-local landing = Find(mm, function(w) return w.meta and w.meta.settingKey == "msufsuite.minimap.showLanding" end)
-local landingIcon = Find(mm, function(w) return w.meta and w.meta.settingKey == "msufsuite.minimap.landingIcon" end)
-S.Config("minimap").enabled = false
-M.RequestRefresh()
-assert(zoomReset.enabled == false, "control of a disabled module is editable")
-S.Config("minimap").enabled = true
-S.Config("minimap").scrollZoom = true
-local priorLandingAvailable = S.MinimapElementAvailable
-S.MinimapElementAvailable = function() return false end
-M.RequestRefresh()
-assert(zoomReset.enabled == true, "control of an enabled module stays disabled")
-assert(landing and landing.enabled and landingIcon and landingIcon.enabled,
-    "Retail expansion button controls must be editable before Blizzard creates the button")
-S.MinimapElementAvailable = priorLandingAvailable
-S.Config("minimap").scrollZoom = false
-M.RequestRefresh()
-assert(zoomReset.enabled == false, "enableKey dependency ignored")
-local stylePreset = Find(mm, function(w) return w.meta and w.meta.settingKey == "msufsuite.minimap.stylePreset" end)
-local styleColor = ColorTarget(mm, "suite_minimap_style_art", "msufsuite.minimap.styleColor")
-local stylePath = Find(mm, function(w) return w.meta and w.meta.settingKey == "msufsuite.minimap.styleTexturePath" end)
-assert(stylePreset and styleColor and stylePath, "minimap style editor controls missing")
-stylePreset.set(3)
-assert(S.Config("minimap").shape == 2 and S.Config("minimap").styleTexture == 2
-    and S.Config("minimap").styleGlow and stylePreset.get() == 3, "Arcane preset did not apply a complete style")
-styleColor.set(0.2, 0.4, 0.6)
-assert(S.Config("minimap").stylePreset == 1 and S.Config("minimap").styleColor == "336699",
-    "tuning a preset did not preserve edits as Custom")
-S.Config("minimap").styleTexture = 6
-M.RequestRefresh()
-assert(stylePath.enabled, "custom artwork path did not unlock")
-stylePreset.set(2)
-M.RequestRefresh()
-assert(S.Config("minimap").shape == 1 and S.Config("minimap").styleTexture == 1 and not stylePath.enabled,
-    "Clean preset failed to restore default style")
-stylePreset.set(9)
-assert(S.Config("minimap").stylePreset == 9
-    and S.Config("minimap").borderColor == "575b58",
-    "Midnight Dark minimap preset did not apply")
-assert(registeredControls["menu2.suite_minimap.minimap.style.preset.10"],
-    "Antique Map tile is missing from the minimap page")
-registeredControls["menu2.suite_minimap.minimap.style.preset.10"].scripts.OnClick()
-assert(S.Config("minimap").stylePreset == 10 and S.Config("minimap").styleTexture == 7
-    and S.Config("minimap").styleScale == 130 and S.Config("minimap").styleX == 0
-    and S.Config("minimap").borderSize == 0 and S.Config("minimap").shape == 1,
-    "Antique Map tile did not apply its complete style")
-assert(stylePreset.get() == 10, "Antique Map selection did not persist in the menu")
-stylePreset.set(2)
-local barsLook = Find(contexts.suite_actionbars, function(w)
-    return w.meta and w.meta.settingKey == "msufsuite.actionbars.look"
-end)
-local bagsLook = Find(contexts.suite_bags, function(w)
-    return w.meta and w.meta.settingKey == "msufsuite.bags.look"
-end)
-assert(barsLook and bagsLook, "Action Bars or Bags look selector missing")
-barsLook.set(2)
-assert(S.Config("actionbars").look == 2 and S.Config("actionbars").borderColor == "575b58")
-barsLook.set(1)
-assert(S.Config("actionbars").look == 1 and S.Config("actionbars").borderColor == "41627a")
-bagsLook.set(2)
-assert(S.Config("bags").look == 2 and S.Config("bags").backgroundColor == "151719")
-bagsLook.set(3)
-assert(S.Config("bags").look == 3 and S.Config("bags").accentColor == "9f8960")
--- The minimap preview draws an information text in its chosen font through
--- the core resolver, also while the module runtime is not loaded.
+-- The Minimap page runs on the editor shell: its enable gating, look tiles, preview
+-- fonts, handles, drag, arrow keys, drawer and layers are checked by
+-- suite_minimap_sections_contract, suite_minimap_basics_view_contract and
+-- suite_minimap_preview_handles/preview_layers_contract.
 do
-    assert(S.ResolveFont == nil, "this check needs the module runtime unloaded")
-    local config, styled, fonts = S.Config("minimap"), optionsNS.StylePreviewFont, {}
-    local shown, font = config.infoClock, config.infoClockFont
-    config.infoClock, config.infoClockFont = true, "Interface\\AddOns\\Test\\Clock.ttf"
-    optionsNS.StylePreviewFont = function(label, path, ...)
-        fonts[#fonts + 1] = path
-        return styled(label, path, ...)
+    -- Open Bags on a client with combined bags for these preset writes.
+    local previous = C_CVar.GetCVar
+    C_CVar.GetCVar = function(key) return key == "combinedBags" and "1" or previous(key) end
+    for _, series in ipairs({
+        { "actionbars", { 2, "borderColor", "575b58" }, { 1, "borderColor", "41627a" } },
+        { "bags", { 2, "backgroundColor", "151719" }, { 3, "accentColor", "9f8960" } },
+    }) do
+        local id = series[1]
+        local mod = optionsNS.EditorRegistry.Module(id)
+        current = contexts[mod.page]
+        if not mod.nav.ui then M.pages[mod.page].build(current) end
+        assert(mod.nav.Reveal("look", { quiet = true }), id .. " has no look selector")
+        local row = optionsNS.RuleRow(mod.page, id, mod.rows.Rule("look"))
+        for step = 2, #series do
+            local choice = series[step]
+            row.set(choice[1])
+            local config = S.Config(id)
+            assert(config.look == choice[1] and config[choice[2]] == choice[3],
+                id .. " did not apply the selected palette")
+        end
     end
-    current = mm
-    M.RequestRefresh()
-    optionsNS.StylePreviewFont = styled
-    config.infoClock, config.infoClockFont = shown, font
-    local found = false
-    for _, path in ipairs(fonts) do if path == "Interface\\AddOns\\Test\\Clock.ttf" then found = true end end
-    assert(found, "the minimap preview ignored the clock's chosen font")
+    C_CVar.GetCVar = previous
 end
-function optionsNS.MinimapFocus(source)
-    local group = source:match("^info_") and source ~= "info_tooltips" and "information"
-    return "suite_minimap_" .. (group or source)
-end
-local focusedSection, focusOpts
-W.FocusCollapsibleSection = function(section, opts)
-    focusedSection, focusOpts = section.sectionId, opts
-    return true
-end
-local folioPreview = previewControls["menu2.suite_minimap.minimap.preview.folio"]
-do
-local specPreview = previewControls["menu2.suite_minimap.minimap.preview.specialization"]
-assert(not S.catalog.mapQuickSwitch, "QoL must no longer own specialization settings")
-if flavor == "Forever" then
-    assert(not specPreview, "Forever must not offer a Retail specialization preview")
-else
-    assert(specPreview and not specPreview.shown, "specialization preview must start hidden with its setting")
-    local config = S.Config("minimap")
-    config.specButton, config.specSize, config.specCorner = true, 32, 3
-    current = mm
-    M.RequestRefresh()
-    assert(specPreview.shown, "enabled specialization button missing from minimap preview")
-    specPreview.scripts.OnClick(specPreview)
-    assert(focusedSection == optionsNS.MinimapFocus("specialization"), "specialization preview must open its own accordion")
-    local body = mm.fixedPreviews[2].section.expander.box
-    local deps = body.selectionDeps
-    assert(deps.WriteOffsets(body, specPreview, 31, -17) and config.specX == 31 and config.specY == -17,
-        "specialization selection editor must write independent minimap offsets")
-    local cursorX, cursorY = 100, 100
-    local originalCursor = GetCursorPosition
-    GetCursorPosition = function() return cursorX, cursorY end
-    specPreview.scripts.OnDragStart(specPreview)
-    cursorX, cursorY = 110, 90
-    specPreview.scripts.OnDragStop(specPreview)
-    GetCursorPosition = originalCursor
-    assert(config.specX > 31 and config.specY < -17, "specialization preview drag must save both offsets")
-    config.specShowSpec, config.specShowLoot = false, false
-    M.RequestRefresh()
-    assert(not specPreview.shown, "preview must hide an empty specialization menu")
-    config.specButton, config.specShowSpec, config.specShowLoot = false, true, true
-end
-end
-local stylePreview = previewControls["menu2.suite_minimap.minimap.preview.style"]
-local clockPreview = previewControls["menu2.suite_minimap.minimap.preview.infoClock"]
-local locationPreview = previewControls["menu2.suite_minimap.minimap.preview.infoLocation"]
-assert(folioPreview and stylePreview and clockPreview and locationPreview, "minimap preview targets missing")
-do
-    local config = S.Config("minimap")
-    local original = { config.infoWeather, config.infoWeatherDisplay, config.infoWeatherIconStyle,
-        config.infoWeatherIconSize, config.infoWeatherBox, config.infoWeatherBoxColor }
-    local weather = previewControls["menu2.suite_minimap.minimap.preview.infoWeather"]
-    local item
-    for _, candidate in ipairs(weather.previewUI.textItems) do
-        if candidate.spec[1] == "Weather" then item = candidate end
-    end
-    local function Control(key)
-        return assert(Find(mm, function(w) return w.meta and w.meta.settingKey == "msufsuite.minimap." .. key end))
-    end
-    local display, icons, size = Control("infoWeatherDisplay"), Control("infoWeatherIconStyle"), Control("infoWeatherIconSize")
-    config.infoWeather, config.infoWeatherBox = true, 2
-    current = mm
-    display.set(2); icons.set(2); size.set(48)
-    M.RequestRefresh()
-    local scale = weather.previewUI.art.scale
-    local pixels = math.max(1, math.floor(48 * scale + .5))
-    assert(item.label.text == "" and not item.label.shown and item.icon.shown
-        and item.icon.texture == "Interface\\AddOns\\MSUF_Suite\\Media\\Weather\\Clear.tga"
-        and item.icon.width == pixels and item.icon.height == pixels
-        and math.abs(weather.height - math.max(18, 56 * scale)) < .001
-        and math.abs(item.box.height - 52 * scale) < .001,
-        "weather preview must scale the original icon, hit area and background without the module runtime")
-    assert(not Control("infoWeatherFont").enabled and icons.enabled and size.enabled,
-        "icon-only mode should disable unused text controls")
-    display.set(3); icons.set(1)
-    M.RequestRefresh()
-    assert(item.icon.texture == 535593 and item.icon.shown and item.label.shown and item.label.text == "Clear",
-        "weather preview ignored the native symbol or combined display")
-    display.set(1)
-    M.RequestRefresh()
-    assert(item.label.text == "Clear" and item.label.shown and not item.icon.shown and not icons.enabled and not size.enabled
-        and Control("infoWeatherFont").enabled, "text-only mode must disable unused icon controls")
-    local boxColor = ColorTarget(mm, "suite_minimap_info_weather", "msufsuite.minimap.infoWeatherBoxColor")
-    assert(boxColor and globalColors["msufsuite.minimap.infoWeatherBoxColor"],
-        "weather background color must exist in both the section shortcut and MSUF Colors")
-    boxColor.set(0x12 / 255, 0x34 / 255, 0x56 / 255)
-    assert(config.infoWeatherBox == 3 and config.infoWeatherBoxColor == "123456",
-        "section color picker must choose the custom box color immediately")
-    M.RequestRefresh()
-    assert(item.box.shown and math.abs(item.box.color[1] - 0x12 / 255) < .001,
-        "preview ignored the section's custom background color")
-    config.infoWeatherBox = 2
-    globalColors["msufsuite.minimap.infoWeatherBoxColor"].set(0x65 / 255, 0x43 / 255, 0x21 / 255)
-    assert(config.infoWeatherBox == 3 and config.infoWeatherBoxColor == "654321",
-        "global Colors did not use the same custom background path")
-    config.infoWeatherBox = 1
-    boxColor.set(0x12 / 255, 0x34 / 255, 0x56 / 255)
-    assert(config.infoWeatherBox == 1, "preparing a background color must not enable a hidden box")
-    config.infoWeather, config.infoWeatherDisplay, config.infoWeatherIconStyle,
-        config.infoWeatherIconSize, config.infoWeatherBox, config.infoWeatherBoxColor = unpack(original)
-    M.RequestRefresh()
-end
-for key, section in pairs({ map = "layout", style = "shape", ornament = "style_art", ornament_bottom = "style_art",
-    ornament_left = "style_art", ornament_right = "style_art", zoomIn = "behavior", zoomOut = "behavior",
-    compass = "behavior", tracking = "elements",
-    calendar = "elements", mail = "elements", crafting = "elements", difficulty = "elements",
-    compartment = "elements", drawer = "addons", infoFPS = "info_fps",
-    infoLatency = "info_latency", infoCoordinates = "info_coordinates",
-    infoDurability = "info_durability", infoLocation = "info_location", infoWeather = "info_weather",
-    infoDifficulty = "info_difficulty", folio = "landing" }) do
-    local target = previewControls["menu2.suite_minimap.minimap.preview." .. key]
-    assert(target and target.scripts.OnClick, "minimap preview lacks " .. key)
-    target.scripts.OnClick(target)
-    assert(focusedSection == optionsNS.MinimapFocus(section), "minimap preview routed " .. key .. " incorrectly")
-end
-local fixed = mm.fixedPreviews[2]
-local selectionBox = fixed.section.expander.box
-local selectedButton = previewControls["menu2.suite_minimap.minimap.preview.tracking"]
-selectedButton.scripts.OnClick(selectedButton)
-assert(fixed.section.expander.expanded and selectionBox._selectedHandle == selectedButton,
-    "jumping to Blizzard settings lost the fixed preview or its selection")
-assert(rawget(selectionBox, "picker") == nil, "minimap has a duplicate element picker")
-local offsets = selectionBox.selectionDeps
-local originalX, originalY = offsets.ReadOffsets(selectionBox, selectedButton)
-assert(offsets.WriteOffsets(selectionBox, selectedButton, originalX + 3, originalY - 2)
-    and selectionBox.selectionX == originalX + 3 and selectionBox.selectionY == originalY - 2,
-    "exact X/Y fields did not write through the minimap controller")
-assert(offsets.NudgeDelta(selectionBox, -1, 1)
-    and S.Config("minimap").buttonTrackingX == originalX + 2
-    and S.Config("minimap").buttonTrackingY == originalY - 1,
-    "selection bar plus/minus did not nudge the Blizzard button")
-assert(offsets.ResetOffsets(selectionBox, selectedButton)
-    and S.Config("minimap").buttonTrackingX == Suite.SuiteCatalog.minimap.rules.buttonTrackingX.default
-    and S.Config("minimap").buttonTrackingY == Suite.SuiteCatalog.minimap.rules.buttonTrackingY.default,
-    "selection bar reset did not restore defaults")
-offsets.OpenSettings(selectionBox, selectedButton)
-assert(focusedSection == optionsNS.MinimapFocus("elements") and fixed.section.expander.expanded,
-    "selection bar settings jump displaced the fixed preview")
-local glowLayer = previewControls["menu2.suite_minimap.minimap.preview.layer.glow"]
-assert(glowLayer and glowLayer.scripts.OnClick, "glow preview layer missing")
-glowLayer.scripts.OnClick(glowLayer, "RightButton")
-assert(focusedSection == optionsNS.MinimapFocus("style_glow"), "right-clicking a layer did not open its settings")
-local drawerPreview = previewControls["menu2.suite_minimap.minimap.preview.drawer"]
-local originalIsAddOnLoaded = Suite.Client.IsAddOnLoaded
-Suite.Client.IsAddOnLoaded = function(name)
-    if name == "MinimapButtonButton" then return true end
-    return originalIsAddOnLoaded(name)
-end
-M.RequestRefresh()
-assert(not drawerPreview.shown, "MBB should hide the Suite drawer preview")
-Suite.Client.IsAddOnLoaded = originalIsAddOnLoaded
-M.RequestRefresh()
-assert(drawerPreview.shown, "Suite drawer preview did not return without MBB")
--- MBB owns the addon buttons while loaded and the arrangement menu refuses
--- to open: its button is disabled then.
-do
-    local arrange = registeredControls["menu2.suite_minimap.minimap.action.button_positions"]
-    local config = S.Config("minimap")
-    local layoutMenu, enabledBefore, collectBefore = S.MinimapButtonLayoutMenu, config.enabled, config.collectButtons
-    S.MinimapButtonLayoutMenu = function() return true end
-    config.enabled, config.collectButtons = true, true
-    M.RequestRefresh()
-    assert(arrange and arrange.enabled, "harness: the arrangement button stays disabled without MBB")
-    Suite.Client.IsAddOnLoaded = function(name)
-        if name == "MinimapButtonButton" then return true end
-        return originalIsAddOnLoaded(name)
-    end
-    M.RequestRefresh()
-    assert(not arrange.enabled, "the arrangement button stays enabled while MBB owns the addon buttons")
-    Suite.Client.IsAddOnLoaded = originalIsAddOnLoaded
-    S.MinimapButtonLayoutMenu = layoutMenu
-    config.enabled, config.collectButtons = enabledBefore, collectBefore
-    M.RequestRefresh()
-end
-S.Config("minimap").showLanding = 3
-M.RequestRefresh()
-assert(not folioPreview.shown, "disabled Folio still appears in the normal preview")
-local hiddenLayer = previewControls["menu2.suite_minimap.minimap.preview.layer.hidden"]
-assert(hiddenLayer and hiddenLayer.scripts.OnClick, "hidden-element layer missing")
-hiddenLayer.scripts.OnClick()
-assert(folioPreview.shown and folioPreview.alpha == 0.38, "hidden Folio cannot be selected in the Hidden layer")
-local folioLayer = previewControls["menu2.suite_minimap.minimap.preview.layer.folio"]
-assert(folioLayer and folioLayer.scripts.OnClick, "Folio preview layer missing")
-folioLayer.scripts.OnClick()
-assert(not folioPreview.shown, "Folio preview layer did not hide its icon")
-folioLayer.scripts.OnClick()
-assert(folioPreview.shown and folioPreview.alpha == 0.38, "Folio preview layer did not restore its ghost icon")
-local mapPreview = previewControls["menu2.suite_minimap.minimap.preview.map"]
-local mapX, mapY = S.Config("minimap").x, S.Config("minimap").y
-local mapCursorX, mapCursorY = 100, 100
-GetCursorPosition = function() return mapCursorX, mapCursorY end
-mapPreview.scripts.OnDragStart(mapPreview)
-mapCursorX, mapCursorY = 110, 94
-mapPreview.scripts.OnDragStop(mapPreview)
-assert(S.Config("minimap").x > mapX and S.Config("minimap").y < mapY
-    and fixed.section.expander.box._selectedHandle == mapPreview,
-    "dragging the map did not update its position")
-S.Config("minimap").shape = 3
-M.RequestRefresh()
-assert(mapPreview.width == 190 and mapPreview.height == 127, "wide preview did not follow runtime map aspect")
-S.Config("minimap").shape = 1
-M.RequestRefresh()
-folioPreview.scripts.OnClick()
-assert(focusedSection == optionsNS.MinimapFocus("landing") and focusOpts.persist and focusOpts.flash,
-    "Folio preview did not reveal its accordion")
-stylePreview.scripts.OnClick()
-assert(focusedSection == optionsNS.MinimapFocus("shape"), "style preview did not reveal border and shadow")
-hiddenLayer.scripts.OnClick()
-local priorPreviewShown = S.MinimapElementPreviewShown
-S.MinimapElementPreviewShown = function(key) if key == "Mail" then return false end return nil end
-M.RequestRefresh()
-assert(not previewControls["menu2.suite_minimap.minimap.preview.mail"].shown,
-    "Blizzard-hidden mail indicator remained in the normal preview")
-local difficultyPreview = previewControls["menu2.suite_minimap.minimap.preview.difficulty"]
-local priorDifficultySource = S.MinimapDifficultyPreviewSource
-local function NativeTexture(atlas)
-    return {
-        IsShown = function() return true end,
-        GetAtlas = function() return atlas end,
-        GetTexCoord = function() return 0, 0, 0, 1, 1, 0, 1, 1 end,
-        GetDesaturation = function() return 0 end,
-        GetEffectiveScale = function() return 1 end,
-        GetVertexColor = function() return 1, 1, 1, 1 end,
-        GetAlpha = function() return 1 end,
-        GetSize = function() return 35.5, 36.5 end,
-        GetCenter = function() return 100, 100 end,
-    }
-end
-local difficultyFrame = { GetSize = function() return 35.5, 36.5 end,
-    GetEffectiveScale = function() return 1 end, GetCenter = function() return 100, 100 end }
-local difficultyMode = { Background = NativeTexture("ui-hud-minimap-guildbanner-background-top"),
-    Border = NativeTexture("ui-hud-minimap-guildbanner-border-top"),
-    DifficultyTextures = { NativeTexture("ui-hud-minimap-guildbanner-mythic-large") } }
-S.MinimapDifficultyPreviewSource = function() return difficultyFrame, difficultyMode end
-S.MinimapElementPreviewShown = function(key) if key == "Difficulty" then return true end return nil end
-M.RequestRefresh()
-assert(difficultyPreview.previewNative.background.atlas == "ui-hud-minimap-guildbanner-background-top"
-    and difficultyPreview.previewNative.glyph.atlas == "ui-hud-minimap-guildbanner-mythic-large"
-    and difficultyPreview.previewIcon.shown == false and math.abs(difficultyPreview.width - 35.5) < 0.01,
-    "difficulty preview did not mirror the native banner art: "
-        .. tostring(difficultyPreview.previewNative.background.atlas) .. "/"
-        .. tostring(difficultyPreview.previewNative.glyph.atlas) .. "/"
-        .. tostring(difficultyPreview.previewIcon.shown) .. "/"
-        .. tostring(S.Config("minimap").showDifficulty) .. "/"
-        .. tostring(S.Config("minimap").infoDifficulty))
-S.MinimapElementPreviewShown = function(key) if key == "Difficulty" then return false end return nil end
-M.RequestRefresh()
-assert(not difficultyPreview.shown, "difficulty preview showed a banner hidden by Blizzard")
-S.MinimapDifficultyPreviewSource = priorDifficultySource
-S.MinimapElementPreviewShown = priorPreviewShown
-M.RequestRefresh()
-local cursorX, cursorY = 100, 100
-GetCursorPosition = function() return cursorX, cursorY end
-local oldX, oldY = S.Config("minimap").infoClockX, S.Config("minimap").infoClockY
-clockPreview.scripts.OnDragStart(clockPreview)
-cursorX, cursorY = 109, 96
-clockPreview.scripts.OnDragStop(clockPreview)
-assert(S.Config("minimap").infoClockX > oldX and S.Config("minimap").infoClockY < oldY,
-    "dragging a preview text did not save both offsets")
-assert(focusedSection == optionsNS.MinimapFocus("info_clock"), "dragging a text did not reveal its accordion")
-previewControls["menu2.suite_minimap.minimap.preview.map"].GetCenter = function() return 100, 100 end
-local trackingPreview = previewControls["menu2.suite_minimap.minimap.preview.tracking"]
-local calendarPreview = previewControls["menu2.suite_minimap.minimap.preview.calendar"]
-local calendarX = S.Config("minimap").buttonCalendarX
-cursorX, cursorY = 100, 100
-trackingPreview.scripts.OnDragStart(trackingPreview)
-cursorX, cursorY = 140, 100
-trackingPreview.scripts.OnDragStop(trackingPreview)
-assert(S.Config("minimap").buttonTrackingX == 40 and S.Config("minimap").buttonCalendarX == calendarX
-    and focusedSection == optionsNS.MinimapFocus("elements"),
-    "dragging a Blizzard button did not save an independent position")
-cursorX, cursorY = 100, 100
-calendarPreview.scripts.OnDragStart(calendarPreview)
-cursorX, cursorY = 85, 120
-calendarPreview.scripts.OnDragStop(calendarPreview)
-assert(S.Config("minimap").buttonCalendarX == calendarX - 15
-    and S.Config("minimap").buttonCalendarY == 20,
-    "second Blizzard button did not keep its own position")
-cursorX, cursorY = 100, 100
-drawerPreview.scripts.OnDragStart(drawerPreview)
-cursorX, cursorY = 125, 90
-drawerPreview.scripts.OnDragStop(drawerPreview)
-assert(S.Config("minimap").drawerX == 25 and S.Config("minimap").drawerY == -10,
-    "dragging the addon drawer did not save a free position")
-local zoomPreview = previewControls["menu2.suite_minimap.minimap.preview.zoomIn"]
-cursorX, cursorY = 100, 100
-zoomPreview.scripts.OnDragStart(zoomPreview)
-cursorX, cursorY = 120, 110
-zoomPreview.scripts.OnDragStop(zoomPreview)
-assert(S.Config("minimap").zoomInX == 20 and S.Config("minimap").zoomInY == 10,
-    "dragging a zoom button did not save its position")
-local ornamentPreview = previewControls["menu2.suite_minimap.minimap.preview.ornament"]
-S.Config("minimap").styleTexture = 2
-M.RequestRefresh()
-cursorX, cursorY = 100, 100
-ornamentPreview.scripts.OnDragStart(ornamentPreview)
-cursorX, cursorY = 110, 107
-ornamentPreview.scripts.OnDragStop(ornamentPreview)
-assert(S.Config("minimap").styleX == 10 and S.Config("minimap").styleY == 7
-    and S.Config("minimap").stylePreset == 1
-    and selectionBox._selectedHandle == ornamentPreview,
-    "decorative border preview did not save its position")
-hiddenLayer.scripts.OnClick()
-local folioStartX, folioStartY = S.Config("minimap").landingX, S.Config("minimap").landingY
-cursorX, cursorY = 100, 100
-folioPreview.scripts.OnDragStart(folioPreview)
-cursorX, cursorY = 80, 80
-folioPreview.scripts.OnDragStop(folioPreview)
-assert(S.Config("minimap").landingX ~= folioStartX and S.Config("minimap").landingY ~= folioStartY
-    and focusedSection == optionsNS.MinimapFocus("landing"), "dragging Folio did not save its corner offsets")
-GetZoneText = function() return "Dornogal" end
-M.RequestRefresh()
-assert(locationPreview.width < S.Config("minimap").infoLocationWidth * 0.75,
-    "location preview click area still spans neighbouring FPS/latency text")
-local tooltip = { shown = false }
-function tooltip:SetOwner(owner) self.owner = owner end
-function tooltip:SetText(value) self.text = value end
-function tooltip:AddLine(value) self.detail = value end
-function tooltip:Show() self.shown = true end
-function tooltip:IsOwned(owner) return self.owner == owner end
-function tooltip:Hide() self.shown = false end
-GameTooltip = tooltip
-locationPreview.scripts.OnEnter(locationPreview)
-assert(tooltip.shown and tooltip.text == "Location" and locationPreview._hoverFill.shown,
-    "location preview has no guided hover target")
-locationPreview.scripts.OnLeave(locationPreview)
-assert(not tooltip.shown and not locationPreview._hoverFill.shown,
-    "location preview hover guidance did not clear")
-local locationX, locationY = S.Config("minimap").infoLocationX, S.Config("minimap").infoLocationY
-cursorX, cursorY = 100, 100
-locationPreview.scripts.OnMouseDown(locationPreview, "LeftButton")
-assert(locationPreview.moving, "mouse press did not start the preview drag")
-cursorX, cursorY = 113, 92
-locationPreview.scripts.OnMouseUp(locationPreview, "LeftButton")
-assert(not locationPreview.moving and S.Config("minimap").infoLocationX > locationX
-    and S.Config("minimap").infoLocationY < locationY
-    and focusedSection == optionsNS.MinimapFocus("info_location"), "real mouse drag did not move Dornogal")
-assert(arrowBinding and arrowBinding.enabled and arrowBinding.box == selectionBox
-    and locationPreview.keyboardEnabled, "selected minimap element did not capture arrow keys")
-local arrowX, arrowY = S.Config("minimap").infoLocationX, S.Config("minimap").infoLocationY
-selectionBox.scripts.OnKeyDown(selectionBox, "RIGHT")
-assert(S.Config("minimap").infoLocationX == arrowX + 1 and selectionBox.selectionX == arrowX + 1,
-    "right arrow did not move the selected preview element and refresh X")
-locationPreview.scripts.OnKeyDown(locationPreview, "LEFT")
-assert(S.Config("minimap").infoLocationX == arrowX,
-    "focused location handle did not accept arrow keys")
-IsShiftKeyDown = function() return true end
-selectionBox.scripts.OnKeyDown(selectionBox, "UP")
-IsShiftKeyDown = function() return false end
-assert(S.Config("minimap").infoLocationY == arrowY + 5 and selectionBox.selectionY == arrowY + 5,
-    "Shift+Up did not move the selected preview element by five")
-IsControlKeyDown = function() return true end
-arrowBinding.spec.onClick(selectionBox, -1, 0)
-IsControlKeyDown = function() return false end
-assert(S.Config("minimap").infoLocationX == arrowX - 10,
-    "Ctrl+Left secure preview binding did not move the selected element by ten")
-GetCurrentKeyBoardFocus = function() return { IsObjectType = function(_, kind) return kind == "EditBox" end } end
-selectionBox.scripts.OnKeyDown(selectionBox, "RIGHT")
-GetCurrentKeyBoardFocus = function() return nil end
-assert(S.Config("minimap").infoLocationX == arrowX - 10,
-    "preview arrow key moved an element while a text field had focus")
-selectionBox.shown = false
-selectionBox.scripts.OnHide(selectionBox)
-assert(not arrowBinding.enabled and not locationPreview.keyboardEnabled,
-    "hiding the minimap preview left its arrow binding active")
-selectionBox.shown = true
-selectionBox.scripts.OnShow(selectionBox)
-assert(arrowBinding.enabled and locationPreview.keyboardEnabled,
-    "showing the minimap preview did not restore its selected arrow target")
-stylePreview.scripts.OnClick(stylePreview)
-assert(not arrowBinding.enabled and not locationPreview.keyboardEnabled,
-    "selecting a non-movable layer did not release preview arrow keys")
-selectionBox.scripts.OnKeyDown(selectionBox, "RIGHT")
-assert(S.Config("minimap").infoLocationX == arrowX - 10,
-    "arrow key moved an element after the preview selection was cleared")
 GameTooltip = neutralTooltip
 GetZoneText = function() return "" end
 for _, id in ipairs({ "minimap", "actionbars", "damageMeter", "bags", "dataTexts", "xpBar", "skyriding", "chat" }) do
@@ -6180,15 +5345,35 @@ do
     InCombatLockdown = function() return true end
     rc.asked = nil
     assert(not optionsNS.RestoreChatColors() and not rc.asked, "Restore chat colors asked in combat")
-    -- Both actions are built in Basics and on the Skin addon's notice.
-    local appearance = assert(io.open(root .. "/MSUF_Suite_Options/Pages/Appearance/Appearance.lua", "rb"))
-    rc.source = appearance:read("*a"):gsub("\r\n", "\n")
-    appearance:close()
-    rc.buttons = select(2, rc.source:gsub("\n%s+[%w%s=]-SkinUtilityButtons%(ctx, ", ""))
-    assert(rc.buttons == 4 and rc.source:find("run = function() return P.RestoreChatColors() end", 1, true)
-        and rc.source:find("run = function() return P.SaveSetupAs() end", 1, true)
-        and rc.source:find("notice = BuildNotice", 1, true),
-        "Restore chat colors or Save setup as is missing from a state of the Skinning page")
+    -- The running editor and both engine-unavailable states expose these actions with their original search IDs.
+    InCombatLockdown = function() return false end
+    local mod, savedSkin, getState = optionsNS.EditorRegistry.Module("skinning"), MapkoSkin, C_AddOns.GetAddOnEnableState
+    local previousActions = {}
+    local function CheckActions()
+        for _, key in ipairs({ "maintenance.saveSetup", "maintenance.restoreChatColors" }) do
+            local id = optionsNS.Meta("suite_skin", "skin", key, "action").controlId
+            local widget = registeredControls[id]
+            assert(widget and widget.registeredMeta.suiteAlways and widget ~= previousActions[id], "Skinning hides " .. key)
+            previousActions[id] = widget
+        end
+    end
+    MapkoSkin, current = skin, skinContext
+    mod.adapter.SetScope("style")
+    mod.nav.SelectPart("skin", { tab = "basics" })
+    CheckActions()
+    MapkoSkin = nil
+    for _, enabled in ipairs({ true, false }) do
+        C_AddOns.GetAddOnEnableState = function(name, ...)
+            if name == "MSUF_Suite_Skin" then return enabled and 1 or 0 end
+            return getState(name, ...)
+        end
+        local ctx = { key = "suite_skin", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {},
+            SetContentHeight = function() end, entry = { sections = {} } }
+        current = ctx
+        M.pages.suite_skin.build(ctx)
+        CheckActions()
+    end
+    MapkoSkin, C_AddOns.GetAddOnEnableState = savedSkin, getState
     _G.StaticPopup_ShowCustomGenericConfirmation, _G.StaticPopupDialogs, Suite.Skin.RestoreChatColors,
         S.Confirm, M.ShowStatusFeedback, InCombatLockdown, Suite.Skin.ChatColorRestorePlan = unpack(rc.previous, 1, 7)
 end
@@ -6308,46 +5493,33 @@ assert(optionsNS.ResetRules("actionbars", { actionRules.look })
     and S.Config("actionbars").look == defaultLook
     and S.Config("actionbars").borderColor == S.catalog.actionbars.look.presets[defaultLook].borderColor,
     "look section reset left custom visuals under a preset label")
--- The per-bar section menus copy the selected bar's section to another bar;
--- position never moves and other sections stay as they were.
+-- The bar's Copy To picker copies the selected categories and omits the bar's screen position.
 ;(function()
-local barSections = {}
-for _, section in ipairs(contexts.suite_actionbars.sections) do barSections[section.sectionId] = section end
-for _, group in ipairs({ "visibility", "layout", "text", "background" }) do
-    assert(barSections["suite_actionbars_bar_" .. group]._msufSuiteSectionCopy, group .. " section has no Copy section")
-end
-local layoutCopy = barSections.suite_actionbars_bar_layout._msufSuiteSectionCopy
-assert(barSections.suite_actionbars_editor._msufSuiteSectionCopy == nil,
-    "Customize a bar copies through Copy To, like the Unit and Group pages, not its section menu")
-local source = layoutCopy.source()
-local target = source == 3 and 4 or 3
-local offered = false
-for _, item in ipairs(layoutCopy.targets(source)) do
-    assert(item.value ~= source, "a bar is offered as its own copy target")
-    offered = offered or item.value == target
-end
-assert(offered, "another bar is missing from the copy targets")
-local p, q = "bar" .. source, "bar" .. target
-assert(S.SetMany("actionbars", { [p .. "Size"] = 52, [p .. "X"] = 21, [q .. "X"] = 33,
-    [p .. "Background"] = true, [q .. "Background"] = false }))
-assert(layoutCopy.run(source, target) == true)
-local copiedConfig = S.Config("actionbars")
-assert(copiedConfig[q .. "Size"] == 52, "Layout copy missed the button size")
-assert(copiedConfig[q .. "X"] == 33, "Layout copy moved the target bar")
-assert(copiedConfig[q .. "Background"] == false, "Layout copy changed the Background section")
-assert(layoutCopy.run(source, source) == false, "a bar copied onto itself")
-assert(S.SetMany("actionbars", { [q .. "Visibility"] = 6 }))
-assert(layoutCopy.targetOff(target) == true and layoutCopy.targetOff(source) == false,
-    "a switched-off bar is not marked like a disabled frame")
-assert(S.SetMany("actionbars", { [q .. "Visibility"] = S.catalog.actionbars.rules[q .. "Visibility"].default }))
-
--- Copy To next to the bar choice uses MSUF's own popup: a destination row
--- without the source, one switch per section, Copy Selected, and a
--- confirmation before All.
+local mod = optionsNS.EditorRegistry.Module("actionbars")
+mod.adapter.SetScope("bar1")
 local copyTo
 for _, api in ipairs(copyPopups) do if api.opts.controlPath == "actionbars.copy" then copyTo = api end end
-assert(copyTo, "Customize a bar has no Copy To")
+assert(copyTo, "the current bar has no Copy To")
 local o = copyTo.opts
+local source = o.sourceKey()
+local target = source == 3 and 4 or 3
+local p, q = "bar" .. source, "bar" .. target
+assert(not o.isTargetVisible(source, source) and o.isTargetVisible(target, source),
+    "the source is offered as a copy target or another bar is missing")
+assert(S.SetMany("actionbars", { [p .. "Size"] = 52, [p .. "X"] = 21, [q .. "X"] = 33,
+    [p .. "Background"] = true, [q .. "Background"] = false }))
+for index = 1, Suite.ActionBarCount do if o.selectedTarget(source)[index] then o.onTargetClick(index) end end
+for key in pairs(o.scopes) do o.scopes[key] = key == "layout" end
+o.onTargetClick(target)
+local copied = false
+o.onRun(nil, { Hide = function() copied = true end })
+local copiedConfig = S.Config("actionbars")
+assert(copied and copiedConfig[q .. "Size"] == 52, "layout copy missed the button size")
+assert(copiedConfig[q .. "X"] == 33, "layout copy moved the target bar")
+assert(copiedConfig[q .. "Background"] == false, "layout copy changed another category")
+assert(S.SetMany("actionbars", { [q .. "Visibility"] = 6 }))
+assert(mod.adapter.BarOff(target) and not mod.adapter.BarOff(source), "a switched-off bar reports itself active")
+assert(S.SetMany("actionbars", { [q .. "Visibility"] = S.catalog.actionbars.rules[q .. "Visibility"].default }))
 assert(o.runLabel == "Copy Selected" and o.sourceKey() == source, "Copy To does not copy from the selected bar")
 local categoryKeys = {}
 for _, category in ipairs(o.categories) do categoryKeys[#categoryKeys + 1] = category.key end
@@ -6436,6 +5608,7 @@ assert(resetCalls == 1, "Reset section action did not run")
 -- once the source changed after it opened.
 ;(function()
 local dropdowns = {}
+local previousDropdown, previousMove = W.Dropdown, W.MoveWidget
 W.Dropdown = function(_, label)
     local dropdown = Widget("Dropdown")
     dropdown.label = label
@@ -6476,6 +5649,7 @@ copyMore.scripts.OnClick()
 copySource = 2
 copyButton.scripts.OnClick()
 assert(#copied == 1, "Copy section used a source that changed after the popup opened")
+W.Dropdown, W.MoveWidget = previousDropdown, previousMove
 end)()
 
 -- Undo applies the restored settings to the modules once, also when it
@@ -6488,6 +5662,8 @@ end)()
         return applyAll(...)
     end
     local original = Suite.RootDB.activeProfile
+    assert(Suite.Skin.SetEnabled(true, true))
+    Suite.RootDB.skinEnabled = nil -- A profile made before the explicit switch uses the enabled default.
     local snapshot = assert(historyProvider.capture())
     assert(historyProvider.restore(snapshot) and applies == 1, "undo applied the modules more than once")
     assert(Suite.Database.Create("Undo test", true) and Suite.Database.Activate("Undo test"))
@@ -6497,7 +5673,7 @@ end)()
     assert(applies == 1, "undoing a profile switch applied the modules more than once")
     -- An undo that also switches the skin (on in this snapshot) still applies
     -- the modules once.
-    assert(snapshot.skinEnabled == true and Suite.Skin.enabled)
+    assert(snapshot.skinEnabled == nil and Suite.Skin.enabled, "undo disabled the implicit skin default")
     assert(Suite.Database.Activate("Undo test") and Suite.Skin.SetEnabled(false) and not Suite.Skin.enabled)
     applies = 0
     assert(historyProvider.restore(snapshot) and Suite.RootDB.activeProfile == original
@@ -6505,8 +5681,13 @@ end)()
     assert(applies == 1, "undoing a profile and skin switch applied the modules more than once")
     assert(Suite.Skin.SetEnabled(false))
     applies = 0
-    assert(historyProvider.restore(snapshot) and Suite.Skin.enabled and applies == 1,
-        "undoing a skin switch applied the modules more than once")
+    assert(historyProvider.restore(snapshot) and Suite.Skin.enabled and Suite.RootDB.skinEnabled == nil and applies == 1,
+        "undo changed the implicit skin default or applied the modules more than once")
+    assert(Suite.Skin.SetEnabled(false, true))
+    local disabled = historyProvider.capture()
+    assert(disabled.skinEnabled == false and Suite.Skin.SetEnabled(true, true))
+    assert(historyProvider.restore(disabled) and not Suite.Skin.enabled and Suite.RootDB.skinEnabled == false,
+        "undo lost an explicit disabled skin switch")
     S.ApplyAll = applyAll
 end)()
 
@@ -6543,15 +5724,19 @@ end)()
     assert(goldCleared == 1, "the DataTexts gold clear did not clear after Yes")
     _G.StaticPopup_ShowCustomGenericConfirmation, S.Confirm, Suite.ClearCharacterGold =
         previousGeneric, previousConfirm, previousClear
+    -- The profile-switch undo rebuilt the live options. Reopen this page as the host does.
+    current = { key = "suite_dataTexts", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {},
+        SetContentHeight = function() end, entry = { sections = {} } }
+    M.pages.suite_dataTexts.build(current)
+    local mod = optionsNS.EditorRegistry.Module("dataTexts")
+    mod.adapter.SetScope("bar2")
+    local style = "bar2StyleOverride"
+    assert(mod.nav.Reveal(style, { quiet = true }), "a bar cannot switch between shared and personal style")
+    assert(mod.nav.SelectPart("bar", { kind = "bar2", tab = "basics" }))
     local button = assert(registeredControls["menu2.suite_dataTexts.dataTexts.bar2.manage"])
-    button._msuf2PrepareExactSearchTarget()
-    assert(button.text == optionsNS.Tr("Apply preset to this bar"), "preset action is hidden behind an unrelated menu")
-    for _, action in ipairs({ "duplicate", "shared" }) do
-        local control = assert(registeredControls["menu2.suite_dataTexts.dataTexts.bar2." .. action],
-            "direct bar action missing: " .. action)
-        assert(control:IsVisible(), "bar action hidden: " .. action)
-    end
-    button.scripts.OnClick(button)
+    local duplicate = assert(registeredControls["menu2.suite_dataTexts.dataTexts.bar2.duplicate"])
+    assert(button:IsVisible() and duplicate:IsVisible(), "preset and duplicate actions are hidden on bar 2")
+    button:GetScript("OnClick")(button, "LeftButton")
     local preset = assert(registeredControls["menu2.suite_dataTexts.dataTexts.bar2.preset.antique"],
         "Antique Footer preset preview is missing")
     local apply = function() preset.scripts.OnClick(preset) end
@@ -6566,19 +5751,7 @@ end)()
         "Antique Footer menu action changed the wrong bar or missed its settings")
 end)()
 
-;(function()
-    local chatFont
-    for _, widget in ipairs(contexts.suite_chat.widgets) do
-        if widget.meta and widget.meta.settingKey == "msufsuite.chat.font" then chatFont = widget end
-    end
-    assert(chatFont and chatFont.row.values()[1].text == "MSUF global font (default)",
-        "chat font picker must show the inherited MSUF default")
-    local count = 0
-    for _, entry in ipairs(chatFont.row.values()) do
-        if entry.value == "__BLIZZARD_CHAT_FONT__" then count = count + 1 end
-    end
-    assert(count == 1, "chat font picker must offer Blizzard's font once")
-end)()
+-- The chat font picker check moved to suite_chat_preview_geometry_contract.lua (editor shell row).
 
 ;(function()
     local original = M.Tr
@@ -6605,7 +5778,8 @@ end)()
 -- whole catalog: more than the 1200 targets the committed contract required
 -- (34f2ede). The catalog only grows, so a smaller count means lost recall.
 ;(function()
-    local saved = {}
+    local saved, previousSkin = {}, MapkoSkin
+    MapkoSkin = skin
     for _, id in ipairs(Suite.SuiteOrder) do
         saved[id] = { enabled = S.Config(id).enabled }
         S.Config(id).enabled = true
@@ -6625,6 +5799,8 @@ end)()
     for key, ctx in pairs(contexts) do
         if key ~= "suite_skin" then pageContexts[key] = ctx end
     end
+    local spell = C_Spell
+    C_Spell = C_Spell or { GetSpellTexture = function() return 134400 end }
     local expectedTargets = 0
     for _, row in ipairs(searchRows) do
         if pageContexts[row.pageKey] and (row.controlId or row.settingKey) then
@@ -6635,6 +5811,7 @@ end)()
     end
     assert(expectedTargets > 1200 and CheckSearchTargets(searchRows, pageContexts) == expectedTargets,
         "cold Suite search omitted catalog settings or editor actions: " .. expectedTargets)
+    C_Spell, MapkoSkin = spell, previousSkin
     local controls = {}
     for _, row in ipairs(searchRows) do if row.controlId then controls[row.controlId] = true end end
     for _, feature in ipairs(optionsNS.QualityOfLifeSearchFeatures) do
@@ -6755,6 +5932,8 @@ end)()
 ;(function()
     local config = S.Config("dataTexts")
     local savedIds, previousCurrent, previousTimer = config.barIds, current, C_Timer
+    local oldLowStyle, oldMiddleStyle, oldHighStyle = config.bar1StyleOverride, config.bar53StyleOverride, config.bar256StyleOverride
+    config.bar1StyleOverride, config.bar53StyleOverride, config.bar256StyleOverride = true, false, true
     local ids = {}
     for id = 1, Suite.DataTextBarLimit do ids[id] = tostring(id) end
     config.barIds = table.concat(ids, ",")
@@ -6764,24 +5943,44 @@ end)()
     current = ctx
     C_Timer = { After = function() error("maximum-bar menu scheduled a bulk build") end }
     M.pages.suite_dataTexts.build(ctx)
-    local workspace = ctx.dataTextWorkspace
-    local count = 0
-    for _ in pairs(workspace.deck.views) do count = count + 1 end
-    assert(count == 1 and #ctx.widgets < 90 and ctx.dataTextBarSelector,
-        "maximum-bar profile eagerly built hidden views or lost its compact selector")
-    assert(ctx.pageItems[1] == workspace.navigation
-        and ctx.dataTextBarSelector.points[1][2] == workspace.navigation
-        and workspace.buttons.add.parent == workspace.navigation,
-        "narrow and maximum-bar selectors must share the navigation above DataTexts")
+    local ui = assert(ctx.dataTextShell)
+    local mod = optionsNS.EditorRegistry.Module("dataTexts")
+    local selector = assert(ui.selector)
+    assert(#mod.registry.Scopes() == Suite.DataTextBarLimit + 1 and selector.parent == ui.head
+        and #selector.values == Suite.DataTextBarLimit + 1 and selector.values[#selector.values].value == "bar256"
+        and not selector.buttons and ui.topActions.addBar.parent == ui.head,
+        "maximum-bar profile lost its compact scope selector")
+    -- Shared styles apply to All bars. Each overridden bar has its own stored copy.
+    local _, high = mod.registry.Setting("bar256BackgroundOpacity")
+    local _, low = mod.registry.Setting("bar1BackgroundOpacity")
+    assert(high and low and mod.registry.HasScope(high, "bar256") and not mod.registry.HasScope(high, "bar1")
+        and mod.registry.HasScope(low, "bar1") and not mod.registry.HasScope(low, "bar256")
+        and not mod.registry.Setting("bar53BackgroundOpacity"), "large imports mixed own style settings between bars")
+    local cold = #ctx.widgets
+    assert(cold < 90, "maximum-bar profile eagerly built hidden bar controls: " .. cold)
     local last = "suite_dataTexts_bar" .. Suite.DataTextBarLimit .. "_slot12"
-    local body = ctx.entry._msuf2ResolveMissingSection(last)
-    assert(body and workspace.deck.selected == Suite.DataTextBarLimit,
-        "exact search cannot reach a dynamic bar past the old twelve templates")
+    local key = "bar" .. Suite.DataTextBarLimit .. "Slot12"
+    local body = assert(ctx.entry._msuf2ResolveMissingSection(last))
+    local scope, part = mod.nav.Current()
+    assert(scope == "bar" .. Suite.DataTextBarLimit and part == "place12", "exact search missed the last imported place")
+    local panel = mod.allSettings.Current(ui)
+    local row = assert(panel and panel.rowByKey[key], "the last bar's data source row was not materialized")
+    assert(row.widgets[1].registeredMeta.settingKey == "msufsuite.dataTexts." .. key and row.widgets[1]:IsVisible(),
+        "the last bar's data source control is not visible")
+    local exactSection = "suite_dataTexts_place12_data"
+    local target = { sectionId = exactSection, settingKey = "msufsuite.dataTexts." .. key }
+    mod.searchState.index = nil
+    mod.searchHost.ResolveTarget("suite_dataTexts", target)
+    assert(ctx.entry._msuf2ResolveMissingSection(exactSection) and not mod.searchState.index
+        and mod.allSettings.Current(ui).rowByKey[key] == row and row.widgets[1]:IsVisible(),
+        "a known exact favorite built the search index for every imported bar")
     local warm = #ctx.widgets
-    ctx.entry._msuf2ResolveMissingSection(last)
-    assert(#ctx.widgets == warm, "warm dynamic navigation rebuilt controls")
+    assert(warm < cold + 90 and ctx.entry._msuf2ResolveMissingSection(last) == body
+        and mod.allSettings.Current(ui) == panel and panel.rowByKey[key] == row and #ctx.widgets == warm,
+        "warm dynamic navigation rebuilt controls")
     end
     config.barIds, current, C_Timer = savedIds, previousCurrent, previousTimer
+    config.bar1StyleOverride, config.bar53StyleOverride, config.bar256StyleOverride = oldLowStyle, oldMiddleStyle, oldHighStyle
 end)()
 
 -- Both direct and section-menu deletion remain scoped; search opens the menu.
@@ -6793,28 +5992,22 @@ end)()
         sections = {}, pageItems = {}, entry = { sections = {} } }
     current = ctx
     M.pages.suite_dataTexts.build(ctx)
-    ctx.dataTextWorkspace.choose(42)
-    local more = assert(registeredControls["menu2.suite_dataTexts.dataTexts.bar42.remove"], "bar has no delete action")
-    local body = assert(ctx.entry.sections.suite_dataTexts_bar42)
-    local entry = body._msuf2CollapsibleEntry
-    local direct
-    for _, button in ipairs(body._testButtons) do
-        if button.text == optionsNS.Tr("Remove bar") then direct = button end
+    local mod = optionsNS.EditorRegistry.Module("dataTexts")
+    local direct = assert(ctx.dataTextShell.topActions.deleteBars, "missing Delete bars button")
+    local action
+    if useDirect then
+        mod.adapter.SetScope("bar42")
+        action = direct
+    else
+        local section = "suite_dataTexts_bar42"
+        local id = optionsNS.Meta("suite_dataTexts", "dataTexts", "bar42.remove", "action", section).controlId
+        local destination, exact = mod.adapter.Redirect({ sectionId = section, controlId = id })
+        assert(destination == "suite_dataTexts" and exact.sectionId == section, "old Remove bar target lost its scope")
+        assert(ctx.entry._msuf2ResolveMissingSection(exact.sectionId))
+        action = assert(registeredControls[exact.controlId], "old Remove bar target did not reveal the toolbar action")
+        assert(action == direct, "the two deletion paths do not share the picker")
     end
-    assert(direct and direct:IsVisible(), "additional direct delete button must remain visible")
-    assert(more == entry._msuf2SectionActions, "removal search must target the page-owned menu button")
-    -- The section menu (a UIParent child) is built when it first opens.
-    assert(more._msuf2GetSectionPopup() == nil, "the bar's section menu was built with the page")
-    more.scripts.OnClick(more)
-    local popup = assert(more._msuf2GetSectionPopup(), "the section menu did not open")
-    local remove = assert(popup._testButtons[1], "section menu has no delete button")
-    assert(remove.text == optionsNS.Tr("Remove bar"), "section menu action has the wrong label")
-    assert(remove:IsVisible(), "section menu did not reveal delete action")
-    more.scripts.OnClick(more)
-    assert(not remove:IsVisible(), "delete action must live inside the closed section menu")
-    more._msuf2PrepareExactSearchTarget()
-    assert(remove:IsVisible(), "exact search did not reveal delete action")
-    local action = useDirect and direct or remove
+    assert(mod.nav.Current() == "bar42" and action:IsVisible(), "deletion action did not land on bar 42")
     local open, dialog = optionsNS.OpenDeletePicker, optionsNS.Confirm
     local picker, accept
     optionsNS.OpenDeletePicker = function(...) picker = open(...) end
@@ -6910,6 +6103,10 @@ end)()
         local ctx = { key = key, width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
         ctx.entry = { sections = {} }
         current = ctx
+        if key == "suite_dataTexts" then
+            local state = optionsNS.DataTextPage.WorkspaceState()
+            state.key, state.part = 2, "bar"
+        end
         M.pages[key].build(ctx)
         W.ActivateFixedPreviews(ctx)
         for _, fn in ipairs(ctx.refreshers) do fn() end
@@ -6919,14 +6116,20 @@ end)()
             if rawget(entry.body, "finished") then built = built + 1 end
         end
         if lazyHost and key == "suite_actionbars" then
-            -- The closed card's "..." resets the quick bar switches too.
+            -- More resets all bar switches before a closed body has been built.
             local config, rule = S.Config("actionbars"), optionsNS.catalog.actionbars.rules.bar3Visibility
-            local saved = config.bar3Visibility
+            local saved, anchored, reset = config.bar3Visibility, optionsNS.AnchoredContextMenu, nil
             config.bar3Visibility = rule.default == 1 and 2 or 1
-            for _, body in ipairs(ctx.sections) do
-                if body.sectionId == "suite_actionbars_actionbars_module" then body._msufSuiteSectionReset() end
+            optionsNS.AnchoredContextMenu = function(owner, populate)
+                populate(owner, { CreateButton = function(_, label, run)
+                    if label == optionsNS.Tr("Reset bar switches") then reset = run end
+                end })
             end
-            assert(config.bar3Visibility == rule.default, "the closed action bar card lost its quick-switch reset")
+            local more = assert(optionsNS.EditorShell.Module("actionbars").nav.ui.topActions.more)
+            more:GetScript("OnClick")(more)
+            optionsNS.AnchoredContextMenu = anchored
+            assert(reset, "the Action Bars More menu lost its bar-switch reset")()
+            assert(config.bar3Visibility == rule.default, "the Action Bars More menu did not reset visibility")
             config.bar3Visibility = saved
         end
         local i = 1
@@ -6950,10 +6153,10 @@ end)()
         assert(headers == eagerHeaders, key .. ": a section shell lost a header part:\n" .. headers .. "\n--- eager\n" .. eagerHeaders)
         assert(Shape(lazyCtx) == Shape(eagerCtx), key .. ": ensured lazy sections differ from the eager build")
         assert(#lazyCtx.refreshers == #eagerCtx.refreshers, key .. ": lazy sections changed the page refreshers")
-        if key == "suite_macros" or key == "suite_devMode" then
-            assert(closed == 0, key .. ": expected direct content without an outer accordion")
+        if key == "suite_qualityOfLife" or key == "suite_buffReminders" or key == "suite_cooldownManager" then
+            assert(closed > 0 and built == 0, key .. ": a closed accordion built its section content")
         else
-            assert(closed > 0 and built == 0, key .. ": a shell-first page built section content")
+            assert(closed == 0, key .. ": the direct editor unexpectedly built outer accordions")
         end
     end
     S.states.damageMeter.error, MapkoSkin, C_CVar = meterLoadError, nil, cvar
@@ -6977,19 +6180,21 @@ end)()
     end
     current, MapkoSkin = ctx, skin
     M.pages.suite_skin.build(ctx)
+    local nav = optionsNS.EditorRegistry.Module("skinning").nav
+    assert(nav.Reveal("skin:theme.windowFocusDimming", { quiet = true }), "Skinning cannot open its focus switch")
     W.SettingsRows = rows
     assert(captured and captured.spec.columns == 1 and captured.spec.width < 520,
         "narrow Skinning menu omitted the focus switch or retained a two-column grid")
-    assert(captured.parent._msuf2CursorY == captured.grid.bottomY
+    assert(captured.parent:IsVisible() and captured.grid.bottomY < 0
         and captured.parent:GetHeight() >= -captured.grid.bottomY,
-        "narrow Skinning accordion clipped the added focus switch")
+        "the narrow Skinning inspector clipped the focus switch")
     local saved, dropdown = skin.DB.theme.windowFocusDimming, skin.DB.theme.dropdownDimming
     skin.DB.theme.windowFocusDimming = nil
     assert(captured.row.get(), "old profiles did not default to window focus dimming")
     captured.row.set(false)
     assert(captured.row.get() == false and skin.DB.theme.dropdownDimming == dropdown,
         "window focus switch did not disable independently of dropdown dimming")
-    assert(optionsNS.SkinPageKit.ResetSkinSection(skin, "shape", { captured.row }),
+    assert(optionsNS.EditorRegistry.Module("skinning").rows.Reset({ "skin:theme.windowFocusDimming" }),
         "window focus switch did not participate in section reset")
     assert(captured.row.get() and skin.DB.theme.windowFocusDimming == true
         and skin.DB.theme.dropdownDimming == dropdown, "window focus reset did not restore its default")

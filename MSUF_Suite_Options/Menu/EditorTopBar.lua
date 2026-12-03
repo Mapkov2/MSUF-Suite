@@ -1,0 +1,214 @@
+local _, P = ...
+-- The top bar of an editor page (pattern v2): the scope tabs on the left
+-- (MSUF's scope selector; plate kinds, bars, slots), then the module's own
+-- buttons on the right, in a sticky page header. The page's search lives in
+-- its parts list (ElementListSearch.lua), not here.
+--   TopBar.Header(ctx, builder, mod, opts) -> ui (nil on a host without the
+--     selector or the builder's flow entries). opts: ui (the table to fill),
+--     values ({ value, text } tabs; none without scopes), get(), set(value),
+--     room(width) (px the right side needs), actions(head, ui, width) (the
+--     module's buttons), meta (the selector's P.Meta, optional).
+--   TopBar.Actions(ctx, head, shell, spec) builds the module's own controls at the head's right edge, one
+--     home for every kind of action and the same order on every page, left to right: the buttons
+--     (spec.buttons, a conditional one first), the named "More" menu (spec.more, only for overflow) and
+--     the module switch (spec.switch) at the very edge. spec: page, module (the search identities),
+--     buttons = { { id, label, click(), press(button) (instead of click), enabled() -> bool, role =
+--     "success" | "destructive", meta (the button's P.Meta), shown() -> bool, after(button) } },
+--     more = function(menu) (its entries),
+--     switch = { label, get(), set(value), meta }. TopBar.Room(width, spec) is the px the row needs
+--     (opts.room of the header).
+local M, T, Tr, HM, W = P.M, P.T, P.Tr, P.HM, P.W
+local TopBar = {}
+P.EditorTopBar = TopBar
+-- The action row: the head's edge, the gap between controls, a button's height and its text room, and the
+-- module switch's pill and the gap to its label.
+local EDGE, ACTION_GAP, ACTION_H, ACTION_TOP, BUTTON_PAD, BUTTON_MIN = 12, 6, 24, -14, 22, 60
+local SWITCH_W, SWITCH_TOP, SWITCH_LABEL_GAP = 36, -16, 8
+local MORE_LABEL = "More"
+
+------------------------------------------------------------------ action buttons
+local probe
+
+-- A text's width in the menu's control font (the row is sized before its controls exist).
+function TopBar.TextWidth(text)
+    if not probe then
+        probe = UIParent:CreateFontString(nil, "OVERLAY")
+        probe:Hide()
+    end
+    if not (T.ApplyMenuFont and T.ApplyMenuFont(probe, nil, "control") ~= false and probe:GetFont()) then
+        probe:SetFontObject("GameFontHighlightSmall")
+    end
+    probe:SetText(text)
+    return math.ceil((probe.GetUnboundedStringWidth or probe.GetStringWidth)(probe) or 0)
+end
+
+local function ButtonWidth(label) return math.max(BUTTON_MIN, TopBar.TextWidth(Tr(label)) + BUTTON_PAD) end
+
+function TopBar.Room(width, spec)
+    local total = EDGE
+    for _, item in ipairs(spec.buttons or {}) do total = total + ButtonWidth(item.label) + ACTION_GAP end
+    if spec.more then total = total + ButtonWidth(MORE_LABEL) + ACTION_GAP end
+    if spec.switch then
+        total = total + SWITCH_W + SWITCH_LABEL_GAP + TopBar.TextWidth(Tr(spec.switch.label)) + ACTION_GAP
+    end
+    return math.min(total, math.floor(width * 0.7))
+end
+
+-- One button at `x` px from the head's right edge; returns the next x. press(button) replaces click() for
+-- a button that needs itself (a menu that opens at it).
+local function PlaceButton(ctx, head, shell, item, x)
+    local button = P.Button(ctx, head, item.label, 0, 0, BUTTON_MIN, item.click or function() end, item.enabled,
+        item.meta, { role = item.role, height = ACTION_H })
+    if item.press then
+        button:SetScript("OnClick", function(self) if not P.Combat() then item.press(self) end end)
+    end
+    P.PreviewCanvas.FitToolbarButton(button)
+    button:ClearAllPoints()
+    button:SetPoint("TOPRIGHT", head, "TOPRIGHT", -x, ACTION_TOP)
+    if item.after then item.after(button) end
+    if item.shown then
+        button:SetShown(item.shown() == true)
+        M.TrackRefresh(ctx, function() button:SetShown(item.shown() == true) end)
+    end
+    shell.topActions[item.id] = button
+    return x + button:GetWidth() + ACTION_GAP
+end
+
+local function MoreButton(parent, build)
+    local more = T.Button(parent, MORE_LABEL, BUTTON_MIN, ACTION_H)
+    P.PreviewCanvas.FitToolbarButton(more)
+    HM.SkipHistoryCheckpoint(more)
+    more:SetScript("OnClick", function(self)
+        if not P.Combat() then P.AnchoredContextMenu(self, function(_, menu) build(menu) end) end
+    end)
+    return more
+end
+
+local function PlaceMore(head, shell, spec, x)
+    local more = MoreButton(head, spec.more)
+    more:SetPoint("TOPRIGHT", head, "TOPRIGHT", -x, ACTION_TOP)
+    if M.RegisterControlMetadata then
+        M.RegisterControlMetadata(more, P.Meta(spec.page, spec.module, "view.more", "ephemeral"), MORE_LABEL, "button")
+    end
+    shell.topActions.more = more
+    return x + more:GetWidth() + ACTION_GAP
+end
+
+-- The module switch: the pill at the edge with its label left of it; the label is as wide as its text,
+-- so the controls left of the row never lie under it.
+local function PlaceSwitch(ctx, head, shell, switch, x)
+    local control = W.SwitchAt(head, Tr(switch.label), 0, 0, nil, "LEFT")
+    control:ClearAllPoints()
+    control:SetPoint("TOPRIGHT", head, "TOPRIGHT", -x, SWITCH_TOP)
+    local labelWidth = TopBar.TextWidth(Tr(switch.label)) + 2
+    control.text:SetWidth(labelWidth)
+    M.BindBoolWidget(ctx, control, function() return switch.get() == true end,
+        function(value) if not P.Combat() then switch.set(value == true) end end, switch.meta)
+    M.TrackRefresh(ctx, function() W.SetControlEnabled(control, not P.Combat()) end)
+    shell.enableSwitch, shell.topActions.switch = control, control
+    return x + SWITCH_W + SWITCH_LABEL_GAP + labelWidth + ACTION_GAP
+end
+
+function TopBar.Actions(ctx, head, shell, spec)
+    shell.topActions = {}
+    local x = EDGE
+    if spec.switch then x = PlaceSwitch(ctx, head, shell, spec.switch, x) end
+    if spec.more then x = PlaceMore(head, shell, spec, x) end
+    local buttons = spec.buttons or {}
+    for index = #buttons, 1, -1 do x = PlaceButton(ctx, head, shell, buttons[index], x) end
+end
+
+-- Keep the active scope on the row even when it follows the last tab that fits.
+local function LayoutTabs(bar)
+    local widths, total, selected = bar.tabWidths, 0, bar:GetValue()
+    local current = 1
+    for i, item in ipairs(bar.values) do
+        widths[i] = P.MenuWorkspace.TabWidth(bar.buttons[i], BUTTON_MIN)
+        total = total + widths[i] + (i > 1 and ACTION_GAP or 0)
+        if item.value == selected then current = i end
+    end
+    local room = math.max(1, bar:GetWidth())
+    local overflow = total > room
+    local available = room - (overflow and bar.more:GetWidth() + ACTION_GAP or 0)
+    local remaining = math.max(0, available - widths[current])
+    local x = 0
+    for i, button in ipairs(bar.buttons) do
+        local show = i == current or not overflow or remaining >= widths[i] + ACTION_GAP
+        button:SetShown(show)
+        if show then
+            button:ClearAllPoints()
+            button:SetPoint("LEFT", bar, "LEFT", x, 0)
+            button:SetWidth(math.max(1, math.min(available, widths[i])))
+            if i ~= current then remaining = remaining - widths[i] - ACTION_GAP end
+            x = x + button:GetWidth() + ACTION_GAP
+        end
+    end
+    bar.more:SetShown(overflow)
+    if overflow then
+        bar.more:ClearAllPoints()
+        bar.more:SetPoint("LEFT", bar, "LEFT", x, 0)
+    end
+    bar:SetValue(selected)
+end
+
+local function OneRow(ctx, head, opts, width)
+    local bar = W.Segment(head, "", opts.values, width, { compact = true })
+    bar.tabWidths = {}
+    bar.more = MoreButton(bar, function(menu)
+        for i, item in ipairs(bar.values) do
+            if not bar.buttons[i]:IsShown() then
+                menu:CreateButton(item.text, function() opts.set(item.value) end)
+            end
+        end
+    end)
+    function bar:Refresh()
+        self:SetValue(opts.get())
+        LayoutTabs(self)
+    end
+    local function Fit()
+        local w = head:GetWidth()
+        if not w or w < 1 then w = width end
+        bar:ClearAllPoints()
+        bar:SetPoint("LEFT", head, "TOPLEFT", 16, -27)
+        bar:SetWidth(math.max(1, w - opts.room(w) - 24))
+        bar:Refresh()
+    end
+    M.BindSegment(ctx, bar, opts.get, opts.set, opts.meta)
+    head:HookScript("OnSizeChanged", Fit)
+    P.MenuWorkspace.TrackZoomLayout(bar, function() bar:Refresh() end)
+    Fit()
+    return bar
+end
+
+-- The sticky page header with the scope tabs and the module's buttons.
+function TopBar.Header(ctx, builder, mod, opts)
+    if not (W.ScopeOverrideBar and W.MeasureScopeOverrideBar and builder.RequestRelayoutCollapsibles
+        and builder.layoutEntries) then return nil end
+    local ui = opts.ui or {}
+    ui.builder, ui.building = builder, true
+    local width = builder.width or ctx.width or 720
+    local values = opts.values or {}
+    local selectorOpts = { values = values, width = width, maxRight = width - (opts.room and opts.room(width) or 24),
+        label = "", labelWidth = 0, startX = 16, getValue = opts.get, setValue = opts.set }
+    local metrics = opts.compact and { bottomY = -84 } or not opts.oneRow and #values > 0 and W.MeasureScopeOverrideBar(values, selectorOpts)
+        or { bottomY = -42 }
+    local head = builder:Section(Tr(opts.title or "Settings"), math.max(56, math.abs(metrics.bottomY) + 14))
+    if head.title then head.title:Hide() end
+    ui.head, ui.headOpts = head, selectorOpts
+    if opts.oneRow then
+        ui.selector = OneRow(ctx, head, opts, width)
+    elseif opts.compact then
+        local selector = W.Dropdown(head, "", values, math.min(300, width - 32))
+        W.MoveWidget(selector, head, 16, -42, math.min(300, width - 32))
+        selector.Refresh = function(self) self:SetValue(opts.get()) end
+        M.BindDropdownWidget(ctx, selector, opts.get, opts.set, opts.meta)
+        selector:Refresh()
+        ui.selector = selector
+    elseif #values > 0 then
+        ui.selector = W.ScopeOverrideBar(ctx, head, selectorOpts)
+        if M.BindSegment and opts.meta then M.BindSegment(ctx, ui.selector, opts.get, opts.set, opts.meta) end
+    end
+    if opts.actions then opts.actions(head, ui, width) end
+    if W.AttachStickyPageHeader then W.AttachStickyPageHeader(head, { ctx = ctx, builder = builder, gap = 8 }) end
+    return ui
+end

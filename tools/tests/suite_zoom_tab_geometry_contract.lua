@@ -65,7 +65,9 @@ local function CheckButton(button, page)
     checks = checks + 1
 end
 
-for _, page in ipairs({ "suite_chat", "suite_minimap", "suite_nameplates", "suite_qualityOfLife",
+-- The Minimap page has no tabs (one accordion list), so it has no segment choices to audit here.
+-- The Chat page runs on the editor shell (Basics|All, All|On only); suite_editor_shell_contract audits it.
+for _, page in ipairs({ "suite_nameplates", "suite_qualityOfLife",
     "suite_cooldownManager", "suite_macros", "suite_actionbars", "suite_hud" }) do
     SetZoom(.80, 1)
     contentWidth = page == "suite_actionbars" and 720 or page == "suite_hud" and 950 or 680

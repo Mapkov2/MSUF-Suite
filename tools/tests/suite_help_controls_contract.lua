@@ -24,4 +24,15 @@ for _, native in ipairs({ false, true }) do
         "feature help lost a section's instructions")
     assert(tooltip.opts.hook == true, "help must preserve native header interaction")
 end
-print("feature help: native accordion header and older-host body fallback passed")
+-- A feature without help gets no tooltip that would only repeat its title.
+do
+    local attached = false
+    local P = { M = { AddTooltip = function() attached = true end }, QoLHelpText = function() return nil end }
+    local env = { P = P, HM = { GetSectionEntry = function() return { header = {} } end },
+        Tr = function(text) return text end, ipairs = ipairs, table = table }
+    local chunk = assert(loadstring(body .. "\nreturn AddFeatureHelp"))
+    setfenv(chunk, env)
+    chunk()({}, { title = "Feature" }, { { key = "first" } })
+    assert(not attached, "a feature without help repeats its title in a tooltip")
+end
+print("feature help: native accordion header, older-host body fallback and no title-only tooltip passed")

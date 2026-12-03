@@ -66,7 +66,7 @@ do
 end
 
 do
-    local skin = { L = {}, Theme = { GetColor = function() return 1, 1, 1, 1 end } }
+    local skin = { L = {}, SuiteCore = function() return MSUFSuite end, Theme = { GetColor = function() return 1, 1, 1, 1 end } }
     local options = { textRoles = {}, TrackRefresh = function() end }
     assert(loadfile(root .. "/MSUF_Suite_Skin_Options/Shell/Theme.lua"))("MSUF_Suite_Skin_Options", { NS = skin, Options = options })
     local parent = { CreateFontString = function()
@@ -96,13 +96,17 @@ end
 
 -- Action bars: a copy from the Stance or Pet bar leaves the settings those
 -- bars do not have (macro names are hidden there) on the target bars.
+-- The page runs on the editor shell (its Copy To in the top bar); the fixture cannot host the shell,
+-- so the page's own copy code runs on the loaded options namespace.
 do
-    local ctx = Build("suite_actionbars")
+    local handle = assert(io.open(root .. "/MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua", "rb"))
+    local source = handle:read("*a")
+    handle:close()
+    local stop = assert(source:find("local function BuildCopySummary", 1, true))
+    local CopyBars = assert(loadstring(source:sub(1, stop - 1) .. "return CopyBars"))("MSUF_Suite_Options", F.optionsNS)
     assert(S.SetMany("actionbars", { bar1Macro = true, bar1MacroSize = 14, bar1KeybindSize = 12, bar11KeybindSize = 9 }))
     assert(S.catalog.actionbars.rules.bar11Macro.hidden, "fixture: the Stance bar has no macro names")
-    Control(ctx, "menu2.suite_actionbars.actionbars.editor.selected").set(11)
-    local copy = assert(Section(ctx, "suite_actionbars_bar_text")._msufSuiteSectionCopy, "Text has no Copy section")
-    assert(copy.source() == 11 and copy.run(copy.source(), 1), "the copy was refused")
+    assert(CopyBars("Copy Bar Settings", 11, { 1 }, { text = true }), "the copy was refused")
     local bar = S.Config("actionbars")
     assert(bar.bar1KeybindSize == 9, "the keybind size was not copied")
     assert(bar.bar1Macro == true and bar.bar1MacroSize == 14,
@@ -188,7 +192,7 @@ if not F.Suite.Client.isForever then
         return boxes
     end
     local ctx = Build("suite_dataTexts")
-    ctx.dataTextWorkspace.choose("shared")
+    assert(F.optionsNS.EditorRegistry.Module("dataTexts").nav.Reveal("crestCurrencies", { quiet = true }))
     local button = assert(F.registeredControls["menu2.suite_dataTexts.dataTexts.chooseSeasonStages"])
     assert(S.Set("dataTexts", "crestCurrencies", ""))
     button.scripts.OnClick(button)
@@ -208,26 +212,34 @@ end
 do
     local NS = F.optionsNS
     assert(NS.Set("dataTexts", "bar1Name", ""), "fixture: the name field commits an empty name")
-    local previews, build = {}, NS.DataTextsPreview.Build
-    NS.DataTextsPreview.Build = function(...)
-        local ui = build(...)
-        previews[#previews + 1] = ui
-        return ui
-    end
     local ctx = Build("suite_dataTexts")
-    ctx.dataTextWorkspace.choose(1)
-    NS.DataTextsPreview.Build = build
-    local picker = assert(ctx.dataTextBarSelector)
-    local choices = type(picker.values) == "function" and picker.values() or picker.values
-    assert(choices[1].text == "Bar 1", "the bar's dropdown label is blank")
-    local header = ctx.entry.sections.suite_dataTexts_bar1._msuf2CollapsibleEntry.label
-    assert(header.text == "Bar 1", "the bar's header is blank")
-    local preview
-    for _, ui in ipairs(previews) do if ui.barId == 1 then preview = ui end end
-    assert(preview and preview.status.text:find("^Bar 1"), "the bar's preview title is blank")
+    local mod = NS.EditorRegistry.Module("dataTexts")
+    mod.adapter.SetScope("bar1")
+    local preview = assert(ctx.dataTextShell.preview)
+    local function TabLabel()
+        for _, option in ipairs(ctx.dataTextShell.headOpts.values) do
+            if option.value == "bar1" then return option.text end
+        end
+    end
+    assert(TabLabel() == "Bar 1", "unnamed bar has no readable label in the header")
+    assert(preview.status == nil and preview.empty == nil, "the bar preview kept a name or empty caption")
     assert(NS.Set("dataTexts", "bar1Name", "Raid Status"))
-    assert(header.text == "Raid Status", "renaming the bar left its accordion title stale")
+    ctx = Build("suite_dataTexts")
+    assert(TabLabel() == "Raid Status", "renaming the bar left its selector label stale")
+    preview = ctx.dataTextShell.preview
     assert(NS.Set("dataTexts", "bar1Name", "Bar 1"))
+    -- A bar the game does not show is not drawn: no ghost, no "Hidden" caption; Add data stays.
+    assert(preview.sample:IsShown(), "fixture: Bar 1 is shown")
+    assert(NS.Set("dataTexts", "bar1Enabled", false))
+    preview:Refresh()
+    assert(not preview.sample:IsShown() and not preview.selection._suitePreviewTarget,
+        "a hidden bar is still drawn in the preview")
+    local places = assert(mod.registry.Part("places"))
+    local action = assert(mod.adapter.Actions(places, "bar1")[1])
+    assert(action.id == "add" and action.enabled(), "a hidden bar lost its Add data action")
+    assert(NS.Set("dataTexts", "bar1Enabled", true))
+    preview:Refresh()
+    assert(preview.sample:IsShown(), "showing the bar again did not draw it")
 end
 
 -- The fixed DataTexts controls share one picker with the old per-bar actions.
@@ -242,14 +254,22 @@ do
     config.barIds, config.bar1Enabled = "1,2,3,4,5,6,7,8,9,10", true
     P.DataTextPage.selectedBar = 1
     local ctx = Build("suite_dataTexts")
-    local workspace = ctx.dataTextWorkspace
-    assert(workspace.buttons.enabled.parent == workspace.navigation and workspace.buttons.add.parent == workspace.navigation
-        and workspace.buttons.delete.parent == workspace.navigation, "the master switch and actions must be fixed together")
-    assert(ctx.dataTextBarSelector.values()[1].value == 1, "the bar selector was replaced by tabs")
-    workspace.buttons.add.scripts.OnClick(workspace.buttons.add)
-    assert(workspace.deck.selected == "add", "fixed Add bar did not open presets")
-    ctx.dataTextBarSelector.set(1)
-    assert(workspace.deck.selected == 1, "the bar dropdown could not return from presets")
+    local workspace, mod = ctx.dataTextShell, P.EditorRegistry.Module("dataTexts")
+    local actions = workspace.topActions
+    assert(workspace.enableSwitch.parent == workspace.head and actions.addBar.parent == workspace.head
+        and actions.deleteBars.parent == workspace.head, "the master switch and actions must be fixed together")
+    local choices = workspace.headOpts
+    assert(workspace.selector and #choices.values == 11 and choices.values[1].value == "allBars"
+        and choices.values[2].value == "bar1", "the bar selector lost shared or per-bar settings")
+    choices.setValue("allBars")
+    assert(choices.getValue() == "allBars", "the selector did not open settings shared by every bar")
+    choices.setValue("bar1")
+    assert(choices.getValue() == "bar1", "the selector did not restore the chosen bar")
+    actions.addBar.scripts.OnClick(actions.addBar)
+    assert(mod.overlay.IsOpen(), "fixed Add bar did not open the gallery")
+    P.DataTextPage.CloseGallery()
+    mod.adapter.SetScope("bar1")
+    assert(mod.scope == "bar1" and not mod.overlay.IsOpen(), "could not return from the gallery to the selected bar")
     local open, confirmDialog, set = P.OpenDeletePicker, P.Confirm, P.SetMany
     local picker, confirm, question, saves
     saves = 0
@@ -259,11 +279,11 @@ do
         if id == "dataTexts" then saves = saves + 1 end
         return set(id, values)
     end
-    workspace.buttons.delete.scripts.OnClick(workspace.buttons.delete)
-    assert(picker and picker:IsShown() and #picker.rows == 8 and not picker.apply:IsEnabled(),
-        "the shared picker did not start empty or materialized all ten bars")
+    actions.deleteBars.scripts.OnClick(actions.deleteBars)
+    assert(picker and picker:IsShown() and #picker.rows == 8 and picker.count == 1 and picker.apply:IsEnabled(),
+        "the shared picker did not preselect the displayed bar or materialized all ten bars")
     local first = picker.rows[1].toggle
-    first.scripts.OnClick(first)
+    assert(first:GetChecked(), "the displayed bar was not selected")
     picker.next.scripts.OnClick(picker.next)
     assert(picker.rows[1].toggle == first and picker.rows[1].item == 9 and not first:GetChecked(),
         "the second page did not reuse the checkbox or kept its prior check")
@@ -276,24 +296,26 @@ do
     confirm()
     assert(saves == 1 and config.barIds == "2,3,4,5,6,7,8,10" and config.bar1Enabled == false
         and P.DataTextPage.selectedBar == 2, "batch deletion did not choose the next bar in one write")
-    local current = Build("suite_dataTexts").dataTextWorkspace
-    current.buttons.delete.scripts.OnClick(current.buttons.delete)
-    first.scripts.OnClick(first)
+    local current = Build("suite_dataTexts").dataTextShell
+    current.topActions.deleteBars.scripts.OnClick(current.topActions.deleteBars)
+    assert(first:GetChecked(), "replacement bar was not preselected")
     picker.apply.scripts.OnClick(picker.apply)
     config.bar2Name = "Renamed while confirming"
     confirm()
     assert(saves == 1 and config.barIds:match("^2,"), "a stale confirmation deleted a renamed bar")
-    current.buttons.delete.scripts.OnClick(current.buttons.delete)
-    for _, row in ipairs(picker.rows) do row.toggle.scripts.OnClick(row.toggle) end
+    current.topActions.deleteBars.scripts.OnClick(current.topActions.deleteBars)
+    for _, row in ipairs(picker.rows) do
+        if not row.toggle:GetChecked() then row.toggle.scripts.OnClick(row.toggle) end
+    end
     picker.apply.scripts.OnClick(picker.apply)
     confirm()
     assert(saves == 2 and config.barIds == "0" and #Suite.DataTextBarIDs(config) == 0,
         "removing the last bars repopulated the default list")
     local emptyPage = Build("suite_dataTexts")
-    assert(emptyPage.dataTextWorkspace.buttons.add:IsEnabled() and not emptyPage.dataTextWorkspace.buttons.delete:IsEnabled(),
+    assert(emptyPage.dataTextShell.topActions.addBar:IsEnabled() and not emptyPage.dataTextShell.topActions.deleteBars:IsEnabled(),
         "empty DataTexts page blocked Add or still offered Delete")
-    emptyPage.dataTextBarSelector.set("shared")
-    assert(emptyPage.dataTextWorkspace.deck.selected == "shared", "All bars settings became inaccessible without a bar")
+    mod.adapter.SetScope("allBars")
+    assert(mod.scope == "allBars", "All bars settings became inaccessible without a bar")
     P.OpenDeletePicker, P.Confirm, P.SetMany = open, confirmDialog, set
     Suite.DB.suite.modules.dataTexts = saved
     P.DataTextPage.selectedBar = 1
@@ -307,9 +329,11 @@ do
         bar1Slot4 = source.clock, bar1Slot5 = source.none, bar1Slot6 = source.none,
         bar1Slot1Scale = 125, bar1Slot1Background = "123456", bar1Vertical = false }))
     local ctx = Build("suite_dataTexts")
-    local view = ctx.dataTextWorkspace.choose(1, "content", 1)
+    local view = ctx.dataTextShell
+    F.optionsNS.EditorRegistry.Module("dataTexts").adapter.SetScope("bar1")
+    assert(F.optionsNS.DataTextsShell.SelectPlace(1))
     local preview = view.preview
-    preview.zoomOne:GetScript("OnClick")(preview.zoomOne)
+    preview.toolbar.actions.zoomOne:GetScript("OnClick")(preview.toolbar.actions.zoomOne)
     local first, third, fourth = preview.slots[1], preview.slots[3], preview.slots[4]
     local otherBar = S.Config("dataTexts").bar2Slot1
     local writes, runHistory = 0, M.RunWithHistory
@@ -345,12 +369,12 @@ do
         and config.bar1Slot3 == source.gold, "drop did not reorder the selected bar in one history step")
     assert(config.bar1Slot3Scale == 125 and config.bar1Slot3Background == "123456" and config.bar2Slot1 == otherBar,
         "drop did not move the complete slot record")
-    assert(view.slotPicker.value == 3, "the inspector did not follow the moved data text")
+    assert(view.inspectedKey == "place3", "the inspector did not follow the moved data text")
     first:GetScript("OnClick")(first)
-    assert(view.slotPicker.value == 3, "the drop also clicked the old slot")
+    assert(view.inspectedKey == "place3", "the drop also clicked the old slot")
     fourth:GetScript("OnMouseDown")(fourth, "LeftButton")
     fourth:GetScript("OnClick")(fourth)
-    assert(view.slotPicker.value == 4 and writes == 1, "an ordinary click no longer only selects the slot")
+    assert(view.inspectedKey == "place4" and writes == 1, "an ordinary click no longer only selects the slot")
 
     assert(S.Set("dataTexts", "bar1Vertical", true))
     preview:Refresh()
@@ -384,17 +408,18 @@ do
     Begin(fourth, mouseTarget)
     Drop(fourth)
     assert(writes == 2 and config.bar1Slot2 == source.clock and config.bar1Slot4 == source.gold
-        and view.slotPicker.value == 2, "the vertical preview did not reorder earlier")
+        and view.inspectedKey == "place2", "the vertical preview did not reorder earlier")
     M.RunWithHistory = runHistory
 
-    local gallery = ctx.dataTextWorkspace.choose("add")
-    local thumbnail = gallery.cards[2].preview
+    assert(F.optionsNS.DataTextPage.OpenGallery())
+    local gallery = F.optionsNS.EditorRegistry.Module("dataTexts").overlay.Current()
+    local thumbnail = gallery.special.dataTextCards[2].preview
     assert(not thumbnail.slots[1]:GetScript("OnDragStart") and not thumbnail.viewport,
         "a preset thumbnail gained interactive controls")
 end
 
--- Zoom and pan are view-only. A full-screen bar starts near actual size
--- with the selected data text visible, and Fit can show its entire extent.
+-- Zoom and pan are view-only. A full-screen bar starts fitted to the viewport;
+-- the owner can zoom in, follow either end of the bar and return to Fit.
 do
     local Suite, NS = F.Suite, F.optionsNS
     local oldWidth = UIParent:GetWidth()
@@ -402,14 +427,22 @@ do
     assert(S.SetMany("dataTexts", { bar1FullScreen = true, bar1Vertical = false, bar1Layout = Suite.DataTextLayout.EQUAL,
         bar1Slot1 = Suite.DataTextSourceIndex.gold, bar1Slot12 = Suite.DataTextSourceIndex.clock }))
     local ctx = Build("suite_dataTexts")
-    local view = ctx.dataTextWorkspace.choose(1, "content", 1)
+    local view = ctx.dataTextShell
+    F.optionsNS.EditorRegistry.Module("dataTexts").adapter.SetScope("bar1")
+    assert(F.optionsNS.DataTextsShell.SelectPlace(1))
     local ui = view.preview
     local source = ui.slots[1]
     assert(ui.host:GetHeight() >= 220 and ui.viewport and ui.stage:GetParent() == ui.viewport,
         "the editor did not build a taller, separate viewport")
-    assert(ui.host.points[2][1] == "TOPRIGHT", "the preview does not follow the editor width")
-    assert(ui.viewZoom == .85 and ui.panX > 0 and ui.zoomLabel.text == "85%",
-        "a wide bar did not open at a readable scale near the selected slot")
+    assert(view.preview == ui and ui.frame == ui.host and ui.host:GetWidth() > 0, "the preview has no editor width")
+    local originalWidth = ui.host:GetWidth()
+    ui.host:GetScript("OnSizeChanged")(ui.host, originalWidth + 32, ui.host:GetHeight())
+    assert(ui.width == originalWidth + 32, "the preview did not follow its editor width")
+    ui.host:GetScript("OnSizeChanged")(ui.host, originalWidth, ui.host:GetHeight())
+    local fitZoom = math.min(1, ui.viewWidth / ui.sampleWidth, ui.viewHeight / ui.sampleHeight)
+    assert(math.abs(ui.viewZoom - fitZoom) < .001 and ui.panX == 0 and not ui.canPan
+        and ui.toolbar.actions.zoomLevel.text.text == ("%d%%"):format(math.floor(fitZoom * 100 + .5)),
+        "a full-width bar did not start completely visible at the displayed Fit scale")
     local paints, setText = 0, source.label.SetText
     source.label.SetText = function(self, ...)
         paints = paints + 1
@@ -421,8 +454,11 @@ do
         return history(...)
     end
     local function Click(button) button:GetScript("OnClick")(button) end
-    Click(ui.zoomIn)
-    assert(ui.viewZoom == 1 and ui.sample.scale == 1 and ui.panX > 0, "zoom in lost the visible part of the bar")
+    Click(ui.toolbar.actions.zoomIn)
+    assert(ui.viewZoom > fitZoom and ui.sample.scale == ui.viewZoom and ui.canPan,
+        "zooming in from Fit did not enlarge the full-screen bar")
+    Click(ui.toolbar.actions.zoomOne)
+    assert(ui.viewZoom == 1 and ui.sample.scale == 1, "1:1 did not enlarge the fitted sample to native size")
 
     local control, forward = IsControlKeyDown, M.ForwardMenuScrollWheel
     local wheelDelta
@@ -435,10 +471,10 @@ do
     assert(ui.viewZoom == 1.25 and wheelDelta == -1, "Ctrl + wheel over a data text did not zoom")
     M.ForwardMenuScrollWheel, IsControlKeyDown = forward, control
 
-    Click(ui.zoomFit)
+    Click(ui.toolbar.actions.zoomFit)
     assert(ui.sampleWidth * ui.fit <= ui.viewWidth + .001 and ui.panX == 0 and not ui.canPan,
         "Fit did not recenter the entire full-width bar")
-    Click(ui.zoomOne)
+    Click(ui.toolbar.actions.zoomOne)
     assert(ui.viewZoom == 1 and ui.sample.scale == 1, "1:1 did not restore native scale")
     local cursor, cursorX = GetCursorPosition, 200
     GetCursorPosition = function() return cursorX, 100 end
@@ -452,15 +488,15 @@ do
     assert(not ui.stage.moving and not ui.panStartX, "a hidden preview kept moving")
     GetCursorPosition = cursor
     assert(paints == 0 and writes == 0, "camera input repainted data or wrote settings")
-    view.select("content", 12)
+    assert(F.optionsNS.DataTextsShell.SelectPlace(12))
     assert(ui.panX < 0, "selecting a clipped place did not reveal it")
     ui.host:GetScript("OnSizeChanged")(ui.host, 360, ui.height)
     assert(ui.viewWidth == 320 and ui.panX < 0 and ui.viewZoom == 1, "narrowing the menu reset zoom or lost the selected side")
-    assert(ui.selection:GetWidth() == 194, "the preview footer did not fit the narrower viewport")
+    assert(ui.selection:GetWidth() == 336, "the preview footer did not fit the narrower viewport")
     local effectiveScale = ui.viewport.GetEffectiveScale
     ui.viewport.GetEffectiveScale = function() return .8 end
     ui:Refresh()
-    assert(ui.sample.scale == 1.25 and ui.zoomLabel.text == "100%", "1:1 ignored the difference in menu and UI scales")
+    assert(ui.sample.scale == 1.25 and ui.toolbar.actions.zoomLevel.text.text == "100%", "1:1 ignored the difference in menu and UI scales")
     ui.viewport.GetEffectiveScale = effectiveScale
 
     M.RunWithHistory = history
@@ -475,7 +511,9 @@ do
     local source = Suite.DataTextSourceIndex
     assert(S.SetMany("dataTexts", { bar1Slot1 = source.gold, bar1Slot1MenuLabel = "", bar1Enabled = true }))
     local ctx = Build("suite_dataTexts")
-    local view = ctx.dataTextWorkspace.choose(1, "content", 1)
+    local view = ctx.dataTextShell
+    F.optionsNS.EditorRegistry.Module("dataTexts").adapter.SetScope("bar1")
+    assert(F.optionsNS.DataTextsShell.SelectPlace(1))
     local function CaptionInput()
         for _, widget in ipairs(ctx.widgets) do
             if widget.meta and widget.meta.settingKey == "msufsuite.dataTexts.bar1Slot1MenuLabel" then return widget end
@@ -486,7 +524,7 @@ do
     assert(NS.Set("dataTexts", "bar1Slot1", source.microMenu))
     for _, refresh in ipairs(ctx.refreshers) do refresh() end
     local input = assert(CaptionInput(), "the selected menu slot did not reveal its caption editor")
-    assert(input.maxBytes == 65 and input.meta.sectionId == "suite_dataTexts_bar1_slot1")
+    assert(input.maxBytes == 65 and input.meta.sectionId == "suite_dataTexts_place1_menu")
     input.set("Options")
     view.preview:Refresh()
     assert(config.bar1Slot1MenuLabel == "Options" and view.preview.slots[1].label.text:find("Options", 1, true),
@@ -510,10 +548,11 @@ do
     assert(F.registeredControls[routes[2].controlId] and config.barIds == barIds and config.bar1Slot1MenuLabel == "Options",
         "the preset link did not materialize its card without editing the profile")
     M.SearchBridge = bridge
-    ctx.dataTextWorkspace.choose(1, "content", 1)
+    F.optionsNS.EditorRegistry.Module("dataTexts").adapter.SetScope("bar1")
+    assert(F.optionsNS.DataTextsShell.SelectPlace(1))
     assert(NS.Set("dataTexts", "bar1Slot1", source.gold))
     for _, refresh in ipairs(ctx.refreshers) do refresh() end
-    assert(not skin.parent:IsShown(), "switching sources left the menu-only controls showing")
+    assert(not skin:IsVisible(), "switching sources left the menu-only controls showing")
 end
 
 -- DataTexts source picker: opened from the preview's "Add data" button, it
@@ -537,84 +576,66 @@ do
     end
     local prioritized, priority = {}, M.ApplyPopupFramePriority
     M.ApplyPopupFramePriority = function(frame) prioritized[frame] = #(frame.points or {}) end
-    Build("suite_dataTexts")
+    local ctx = Build("suite_dataTexts")
+    local mod = NS.EditorRegistry.Module("dataTexts")
+    mod.adapter.SetScope("bar1")
+    assert(mod.nav.SelectPart("places"))
     NS.DataTextsPreview.Build = build
-    local preview
-    for _, ui in ipairs(previews) do if ui.barId == 1 then preview = ui end end
-    assert(preview and preview.host.clipsChildren, "fixture: the preview host clips its children")
-    assert(NS.DataTextsSourcePicker.Open(preview.add, 1, 1), "the picker did not open")
+    local preview = ctx.dataTextShell.preview
+    local anchor = assert(ctx.dataTextShell.inspector.actionChips.add)
+    assert(preview.host.clipsChildren and anchor:IsVisible(), "fixture: picker must open from a visible editor control")
+    assert(NS.DataTextsSourcePicker.Open(anchor, 1, 1), "the picker did not open")
     local picker = assert(panels[#panels], "the picker is no menu popup")
     assert(rawget(picker, "createdUnder") == (rawget(M, "frame") or UIParent), "the picker was created under its anchor")
     assert(rawget(picker, "reparentedTo") == nil, "the picker was moved under the clipping preview host")
     assert(prioritized[picker] and prioritized[picker] > 0, "the picker did not take the popup priority after placing")
     -- It still closes with its anchor's page.
-    assert(picker:IsShown() and preview.add.scripts.OnHide, "fixture: the picker is open")
-    preview.add.scripts.OnHide(preview.add)
+    assert(picker:IsShown() and anchor.scripts.OnHide, "fixture: the picker is open")
+    anchor.scripts.OnHide(anchor)
     assert(not picker:IsShown(), "the picker stayed open after its anchor's page closed")
     M.CreateMenuPopupPanel, M.ApplyPopupFramePriority = create, priority
 end
 
--- DataTexts bar headers build their "..." popup (a UIParent child that can
--- never be freed) when it first opens, not with every page build: the page
--- rebuilds whenever a bar is added, duplicated or removed.
+-- Delete bars uses one lazy picker. Opening it from a bar tab preselects only that bar.
 do
-    local popups, create = {}, M.CreateMenuPopupPanel
-    M.CreateMenuPopupPanel = function(parent, opts)
-        local panel = create(parent, opts)
-        if parent == UIParent then popups[#popups + 1] = panel end
+    local panels, create = {}, M.CreateMenuPopupPanel
+    M.CreateMenuPopupPanel = function(...)
+        local panel = create(...)
+        panels[#panels + 1] = panel
         return panel
     end
-    local buttons, button = {}, F.T.Button
-    F.T.Button = function(parent, text, ...)
-        local made = button(parent, text, ...)
-        buttons[#buttons + 1] = { parent = parent, text = text, button = made }
-        return made
-    end
     local ctx = Build("suite_dataTexts")
-    assert(#popups == 0, #popups .. " bar popups were built with the page")
-    local more = assert(F.registeredControls["menu2.suite_dataTexts.dataTexts.bar1.remove"], "bar 1 has no '...'")
-    more.scripts.OnClick(more)
-    local popup = assert(popups[1], "the bar's '...' opened no popup")
-    local remove
-    for _, made in ipairs(buttons) do
-        if made.parent == popup and made.text == "Remove bar" then remove = made.button end
-    end
-    assert(remove and popup:GetHeight() == 114, "the bar popup lost its Remove bar action")
-    local P, direct = F.optionsNS
-    local body = ctx.entry.sections.suite_dataTexts_bar1
-    for _, made in ipairs(buttons) do
-        if made.parent == body and made.text == "Remove bar" then direct = made.button end
-    end
-    local open, count = P.OpenDeletePicker, 0
-    P.OpenDeletePicker = function(anchor, rows)
-        assert(anchor == more or anchor == direct, "legacy remove did not use its actual control as anchor")
-        local selected
+    local mod = F.optionsNS.EditorRegistry.Module("dataTexts")
+    mod.adapter.SetScope("bar1")
+    assert(#panels == 0, "bar picker panels were built with the editor")
+    local button = assert(ctx.dataTextShell.topActions.deleteBars)
+    local open, called = F.optionsNS.OpenDeletePicker, 0
+    F.optionsNS.OpenDeletePicker = function(anchor, rows, ...)
+        assert(anchor == button, "picker opened under the wrong action")
+        local count, selected = 0, nil
         for _, row in ipairs(rows) do
-            if row.selected then
-                assert(not selected, "legacy remove preselected more than one bar")
-                selected = row.bar
-            end
+            if row.selected then count, selected = count + 1, row.bar end
         end
-        assert(selected == 1, "legacy remove did not preselect its bar")
-        count = count + 1
+        assert(count == 1 and selected == 1, "picker failed to preselect only the open bar")
+        called = called + 1
+        return open(anchor, rows, ...)
     end
-    remove.scripts.OnClick(remove)
-    assert(direct, "bar settings lost their Remove bar action")
-    direct.scripts.OnClick(direct)
-    assert(count == 2, "a legacy remove action bypassed the shared picker")
-    P.OpenDeletePicker = open
-    M.CreateMenuPopupPanel, F.T.Button = create, button
+    button:GetScript("OnClick")(button)
+    local built = #panels
+    button:GetScript("OnClick")(button)
+    assert(#panels == built and called == 2, "reopening the picker allocated another panel")
+    F.optionsNS.OpenDeletePicker, M.CreateMenuPopupPanel = open, create
 end
 
 -- Composed labels translate as one format text, so a language can order the
--- parts: a hidden bar in the action bar preview, an unavailable font or
--- texture, a feature's color shortcut (QoL card and search row) and the name
--- of a new cooldown bar. The stand-in translations put the parts in another
--- order than English.
+-- parts: an unavailable font or texture, a feature's color shortcut (QoL card
+-- and search row) and the name of a new cooldown bar. The stand-in
+-- translations put the parts in another order than English. A hidden bar in
+-- the action bar preview has no caption any more (true preview): it draws
+-- nothing.
 do
     local L, NS = F.L, F.optionsNS
     local function Swap(key, text) rawset(L, key, text) end
-    Swap("%s (hidden)", "[hidden] %s")
     Swap("Unavailable font: %s", "%s - font missing")
     Swap("Unavailable texture: %s", "%s - texture missing")
     Swap("%s Colors", "Colors of %s")
@@ -623,13 +644,11 @@ do
     assert(fonts[#fonts].text == "Gone - font missing", "the unavailable font reads " .. fonts[#fonts].text)
     assert(textures[#textures].text == "Gone - texture missing", "the unavailable texture reads " .. textures[#textures].text)
     assert(S.Set("actionbars", "bar3Visibility", 6))
-    local bars = Build("suite_actionbars")
-    Control(bars, "menu2.suite_actionbars.actionbars.editor.selected").set(3)
+    local bars = { key = "suite_actionbars", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
+    NS.ActionBarPreview.Build(bars, UIParent, 0, 600, 240, function() return 3 end)
     local preview = bars._msufSuiteActionBarPreview
-    bars._msufSuiteActionBarWorkspace.selected = "visibility"
-    NS.ActionBarPreview.RefreshScope(preview)
-    bars._msufSuiteActionBarWorkspace.selected = "shared"
-    assert(preview.status.text:find("[hidden] ", 1, true), "the hidden bar reads " .. tostring(preview.status.text))
+    preview.Paint()
+    assert(preview.status == nil and not preview.canvas:IsShown(), "the hidden bar left a caption or a ghost in the preview")
     local labels, register = {}, M.RegisterControlMetadata
     M.RegisterControlMetadata = function(widget, meta, label, ...)
         if meta and meta.controlId then labels[meta.controlId] = label end
@@ -664,7 +683,7 @@ do
     assert(Page.AddBar(F.Suite.CDM.KIND.COOLDOWN), "no cooldown bar was added")
     local name = S.Config("cooldownManager")[Page.selected .. "_name"]
     assert(name == ("No. %d cooldowns"):format(tonumber(Page.selected:sub(2))), "the new bar is named " .. tostring(name))
-    for _, key in ipairs({ "%s (hidden)", "Unavailable font: %s", "Unavailable texture: %s", "%s Colors", "Cooldowns %d" }) do
+    for _, key in ipairs({ "Unavailable font: %s", "Unavailable texture: %s", "%s Colors", "Cooldowns %d" }) do
         rawset(L, key, nil)
     end
     assert(S.Set("actionbars", "bar3Visibility", 1))

@@ -8,8 +8,7 @@ end)
 
 function P.ColorHistoryEpoch() return colorEpoch end
 
--- The Skinning declarations feed the cold search index and visible controls.
--- Collection reads metadata only: callbacks and widget builders never run.
+-- Skinning search reads declarations without running callbacks or building widgets.
 function P.SkinSearchRow(ctx, row, section, title, help)
     if ctx.searchCheckpoint then ctx.searchCheckpoint() end
     local keywords = { "suite", "skinning", "skin", row.searchLabel or row.label, title }
@@ -34,7 +33,6 @@ function P.SkinSearchButton(ctx, parent, label, x, y, width, onClick, enabled, m
     P.SkinSearchRow(ctx, row)
 end
 
--- The skin section's three-dot menu edits its color rows.
 -- The tab panels and their selector inside a skin tab accordion.
 local function SkinTabs(ctx, builder, body, specs, state)
     local width = math.max(240, (HM.GetSectionWidth(body) or builder.width or 720) - 32)
@@ -74,9 +72,7 @@ local function SkinTabs(ctx, builder, body, specs, state)
     refresh()
 end
 
--- Skin tabs share one accordion and exact search targets reveal their panel.
--- The same declarations collect cold search metadata without building widgets.
--- A lazy host builds the tabs on first open; the returned rows are declarations.
+-- Skin tabs share one lazy accordion. Cold search uses its declarations and exact targets reveal the corresponding panel.
 function P.SkinTabbedSection(ctx, builder, sectionId, title, specs, state)
     if ctx.searchRows then
         P.SkinSearchRow(ctx, { kind = "section", label = title }, sectionId, title)
@@ -98,18 +94,15 @@ function P.SkinTabbedSection(ctx, builder, sectionId, title, specs, state)
     return body, allRows
 end
 
--- Slider increments are a UI choice. Keep catalog steps intact so existing
--- fractional profile values are not rounded during database normalization.
-local function Whole(value)
-    return type(value) == "number" and value == math.floor(value)
-end
+local function Whole(value) return type(value) == "number" and value == math.floor(value) end
 
+-- Wide whole ranges step by one. Fractional ranges use the declared step or hundredths.
+local FRACTION_STEP = 0.01
 function P.SliderStep(minimum, maximum, default, declaredStep)
-    if Whole(minimum) and Whole(maximum) and (default == nil or Whole(default))
-        and not ((declaredStep or 1) < 1 and maximum - minimum <= 2) then
-        return 1
-    end
-    return 0.01
+    local declared = tonumber(declaredStep) or 1
+    local whole = Whole(minimum) and Whole(maximum) and (default == nil or Whole(default))
+    if whole and (declared >= 1 or maximum - minimum > 2) then return 1 end
+    return declared > 0 and declared < 1 and declared or FRACTION_STEP
 end
 
 -- Settings store colors as six hex digits (MSUF_Suite/Core/Platform.lua).
@@ -137,8 +130,7 @@ local function RuleHex(rule, r, g, b)
     return value
 end
 
--- rule.choiceOrder lists the stored values in the order the menu shows them
--- (corner pickers read in reading order without renumbering saved values).
+-- rule.choiceOrder orders stored choices for display without renumbering saved values.
 local function ChoiceValues(rule)
     if not rule._suiteMenuValues then
         local values, order = {}, rule.choiceOrder
@@ -168,11 +160,7 @@ local function DecimalFormat(value)
     return tostring(value)
 end
 
--- Only deliberate, useful values appear in a collapsed section. Priority is
--- independent of grid order; offsets, shadows and technical rendering options
--- stay inside the section. Numbered keys share one policy across selected scopes.
--- Each catalog module lists its keys, most important first (spec.summary);
--- the Skinning page registers its own (P.RegisterSummary).
+-- Catalog summary keys are ordered by importance. Skinning supplies its own order through P.RegisterSummary.
 local SUMMARY_KEYS = {}
 function P.RegisterSummary(id, keys)
     SUMMARY_KEYS[id] = keys
@@ -203,7 +191,7 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     local function Key() return keyFn and keyFn(rule.key) or rule.key end
     local row = P.Meta(pageKey, id, rule.key, "setting", sectionId)
     row.id, row.label = rule.key, Tr(rule.label)
-    if keyFn and P.OutlineFocus and P.OutlineFocus(id, rule.key) then
+    if keyFn and P.OutlineFocus(id, rule.key) then
         row.outlineFocus = function() return P.OutlineFocus(id, Key()) end
     end
     row.summary = not rule.font and not rule.texture and not rule.border and not rule.color and P.SummaryPriority(id, rule.key)
@@ -268,7 +256,11 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     return row
 end
 
--- Enables/disables every control of a grid from its rule on each page refresh.
+function P.PaintSettingState(label, data)
+    local value = data.get()
+    local color = value and value ~= data.offStep and T.colors.text or T.colors.muted
+    label:SetTextColor(color[1], color[2], color[3], 1)
+end
 function P.GateControls(ctx, id, entries, keyFn, editWhileOff)
     local prepare = P.SearchPreparers[id]
     if prepare then
@@ -293,7 +285,11 @@ function P.GateControls(ctx, id, entries, keyFn, editWhileOff)
     M.TrackRefresh(ctx, function()
         for i = 1, #entries do
             local entry = entries[i]
-            if entry.widget then W.SetControlEnabled(entry.widget, P.RuleEnabled(id, entry.rule, keyFn, false, editWhileOff)) end
+            if entry.widget then
+                local enabled = P.RuleEnabled(id, entry.rule, keyFn, false, editWhileOff)
+                W.SetControlEnabled(entry.widget, enabled)
+                if enabled and entry.stateLabel then P.PaintSettingState(entry.stateLabel, entry.stateRow) end
+            end
         end
     end)
 end
@@ -317,6 +313,22 @@ function P.RuleRows(pageKey, id, rules, keyFn, sectionId)
     return { rows = rows, pending = pending, strings = strings }
 end
 
+-- Examples occupy only an empty, unfocused Suite menu field. They never enter its value or its undo history.
+function P.SetTextPlaceholder(box, example)
+    if not example then return end
+    local hint = T.Font(box, "GameFontHighlightSmall", "", T.colors.muted)
+    P.SetTranslatedText(hint, Tr(example))
+    hint:SetPoint("LEFT", box, "LEFT", 6, 0)
+    hint:SetPoint("RIGHT", box, "RIGHT", -6, 0)
+    hint:SetJustifyH("LEFT")
+    hint:SetWordWrap(false)
+    local function Refresh() hint:SetShown((box:GetText() or "") == "" and not box:HasFocus()) end
+    box:HookScript("OnTextChanged", Refresh)
+    box:HookScript("OnEditFocusGained", Refresh)
+    box:HookScript("OnEditFocusLost", Refresh)
+    Refresh()
+end
+
 -- Adds a rule grid (two columns) plus full-width text inputs to `parent`,
 -- starting at y. Returns the next free y and the list of {rule, widget}.
 -- `built` (P.RuleRows of the same rules) skips building the rows again.
@@ -333,8 +345,12 @@ function P.RuleGrid(ctx, parent, pageKey, id, rules, y, width, keyFn, sectionId,
         if layoutColors then grid.bottomY = layoutColors(parent, grid.controls, rows, y, width, cols) end
         for index, rule in ipairs(pending) do
             local widget = grid.controls[rule.key]
-            entries[#entries + 1] = { rule = rule, widget = widget, row = id == "nameplates" and rows[index] or nil }
-            -- A rule's note (rule.tooltip, SuiteCatalog.lua) shows on its control.
+            local data = rows[index]
+            if data.offStep then P.MergedRows.FormatOffStep(widget, data.offStep) end
+            local stateful = (data.kind == "toggle" or data.offStep) and pageKey:match("^suite_")
+                and pageKey ~= "suite_cooldownManager" and pageKey ~= "suite_buffReminders"
+            entries[#entries + 1] = { rule = rule, widget = widget, row = id == "nameplates" and data or nil,
+                stateLabel = stateful and widget and (HM.GetControlLabel(widget) or HM.GetControlTitle(widget)), stateRow = stateful and data }
             if rule.tooltip and widget then M.AddTooltip(widget, Tr(rule.label), Tr(rule.tooltip), { hook = true }) end
         end
         y = grid.bottomY
@@ -345,6 +361,7 @@ function P.RuleGrid(ctx, parent, pageKey, id, rules, y, width, keyFn, sectionId,
             function() return P.Get(id, Key()) end, function(value) P.Set(id, Key(), value or "") end, true,
             P.Meta(pageKey, id, rule.key, "setting", sectionId))
         P.StyleMenuControl(input)
+        P.SetTextPlaceholder(input, rule.placeholder)
         -- The setters count bytes (Suite.lua ValidText): a CJK or Cyrillic
         -- text the box takes is one they take. The limit counts the
         -- terminating zero byte too.
@@ -433,11 +450,11 @@ local function RuleColorTarget(id, rule, keyFn, isRelevant, getValue, activate)
     if enableKey then
         target.captureState = function()
             local records = profile and profile.moduleLooks
-            return {
-                values = { [key] = P.Get(id, key), [enableKey] = P.Get(id, enableKey), look = config.look },
-                hadRecords = records ~= nil,
-                record = records and records[id],
-            }
+            local values = { [key] = P.Get(id, key), [enableKey] = P.Get(id, enableKey) }
+            local look = P.catalog[id].look
+            local lookKey = look and P.LookKeyOf(look, key)
+            if lookKey then values[lookKey] = P.Get(id, lookKey) end
+            return { values = values, hadRecords = records ~= nil, record = records and records[id] }
         end
         target.restoreState = function(saved)
             if not Current() or not S.ResetKeys(id, saved.values) then return end
@@ -489,7 +506,7 @@ function P.AttachRuleColors(body, title, id, rules, keyFn, isRelevant, extraTarg
         for _, rule in ipairs(colors) do
             local function Key() return keyFn and keyFn(rule.key) or rule.key end
             local setting = "msufsuite." .. id .. "." .. Key()
-            local focus = P.OutlineFocus and P.OutlineFocus(id, Key())
+            local focus = P.OutlineFocus(id, Key())
                 and function() return P.OutlineFocus(id, Key()) end
             if bridge.ConsiderOutlineColorShortcut(shortcut, setting, rule.label, function()
                 return RuleColorTarget(id, rule, keyFn, isRelevant, getValue)
@@ -499,13 +516,8 @@ function P.AttachRuleColors(body, title, id, rules, keyFn, isRelevant, extraTarg
     return shortcut
 end
 
--- Accordions whose controls a lazy Menu2 host (b:LazyCollapsibleSection)
--- builds when they first open; open sections still build at once. spec:
--- content(body) -> y builds the controls, finish(body, y) sizes the body,
--- shell(body) adds what a closed header shows (actions, header refreshers),
--- head(body) header parts before the content, summary(body) the collapsed
--- line; eager builds at once on every host.
--- Older hosts and test builders build at once: head, content, shell, finish.
+-- Lazy hosts build content on first open. The header, summary and actions also serve a closed section.
+-- Eager hosts run head, content, shell and finish immediately.
 function P.LazySection(b, sectionId, title, open, spec)
     if spec.eager or not b.LazyCollapsibleSection then
         local body = b:CollapsibleSection(sectionId, title, 120, open)
@@ -526,15 +538,12 @@ function P.LazySection(b, sectionId, title, open, spec)
     end })
 end
 
--- Builds a lazy section's controls now, for page resolvers and selectors
--- that need them before the section opens. Never in combat; older hosts
--- have built every section already.
+-- Build a lazy section before a resolver selects its controls. Older hosts build eagerly.
 function P.EnsureSectionContent(body)
     if body and W.EnsureSectionContent and not P.Combat() then W.EnsureSectionContent(body) end
 end
 
--- The ActionBars and HUD facades route sections into tab panels that may be
--- hidden. On a lazy host an open section there builds on its first show.
+-- Action Bars and HUD route sections through tab panels. A hidden panel builds its open section on first show.
 function P.TabLazySection(builder, routed)
     local lazy = builder.LazyCollapsibleSection
     if not lazy then return nil end
@@ -555,10 +564,6 @@ function P.RuleSection(ctx, b, pageKey, id, sectionId, title, rules, opts)
     local function Content(body)
         local width = math.max(240, (HM.GetSectionWidth(body) or b.width or 720) - 32)
         local y = -18
-        if opts.help then
-            local help = P.Description(body, opts.help, 16, y, width, title)
-            y = y - math.max(14, math.ceil(help:GetStringHeight() or 14)) - 12
-        end
         if opts.grid then
             y, entries = opts.grid(body, y, width)
         else
@@ -588,48 +593,29 @@ function P.RuleSection(ctx, b, pageKey, id, sectionId, title, rules, opts)
     return body, entries
 end
 
--- The Suite looks as one-click buttons for a module's "Choose a look"
--- section. Returns an `extra` builder for P.RuleSection; `after(body, y,
--- width)` may add more below the buttons.
-local LOOK_BUTTONS = {
-    { 1, "Midnight Blue" }, { 2, "Midnight Dark" },
-    { 3, "MSUF Forever" }, { 5, "Clean Modern" },
-}
-
-function P.LookPresetButtons(ctx, pageKey, id, sectionId, after)
-    return function(body, y, width)
-        local gap = 8
-        local buttonWidth = math.floor((width - 3 * gap) / 4)
-        local buttons = {}
-        for index, entry in ipairs(LOOK_BUTTONS) do
-            local value, name = entry[1], entry[2]
-            local button = T.Button(body, name, buttonWidth, 26)
-            button:SetPoint("TOPLEFT", body, "TOPLEFT", 16 + (index - 1) * (buttonWidth + gap), y)
-            button:SetScript("OnClick", function()
-                if not P.Combat() then P.Set(id, "look", value) end
-            end)
-            if M.RegisterControlMetadata then
-                M.RegisterControlMetadata(button, P.Meta(pageKey, id, "look." .. value, "action", sectionId),
-                    name, "button")
-            end
-            buttons[index] = button
+-- Resetting a look puts back its whole preset; resetting other settings gives each the value its current look
+-- gives it (the look of its own plate type where the module has one per type).
+local function ApplyLookPresets(id, values)
+    local look = P.catalog[id].look
+    if not look then return end
+    local whole, presets = {}, {}
+    for key in pairs(values) do
+        local lookKey = P.LookKeyOf(look, key)
+        if lookKey and presets[lookKey] == nil then
+            local choice = values[lookKey]
+            whole[lookKey] = choice ~= nil
+            if choice == nil then choice = P.Get(id, lookKey) end
+            presets[lookKey] = look.presets and look.presets[choice] or false
         end
-        M.TrackRefresh(ctx, function()
-            local look = P.Get(id, "look")
-            local enabled = P.RuleEnabled(id, P.catalog[id].rules.look)
-            for index = 1, #buttons do
-                buttons[index]:SetAlpha(look == LOOK_BUTTONS[index][1] and 1 or 0.65)
-                buttons[index]:SetEnabled(enabled)
-            end
-        end)
-        y = y - 38
-        if after then return after(body, y, width) end
-        return y
+    end
+    for lookKey, preset in pairs(presets) do
+        for key, value in pairs(preset or {}) do
+            if (whole[lookKey] or values[key] ~= nil) and P.LookKeyOf(look, key) == lookKey then values[key] = value end
+        end
     end
 end
 
--- A reset writes the exact catalog keys owned by an accordion. Dynamic
--- sections resolve keys on click; nil keys are skipped and adjust adds dependent values.
+-- An accordion reset resolves its catalog keys at click time and can include dependent values.
 function P.ResetRules(id, rules, keyFn, extraKeys, adjust)
     if P.Combat() then return false end
     local values = {}
@@ -643,11 +629,7 @@ function P.ResetRules(id, rules, keyFn, extraKeys, adjust)
         local live = P.catalog[id].rules[key]
         if live then values[key] = live.default end
     end
-    -- Resetting the look applies its preset; a section reset keeps the current preset look's values.
-    local look = P.catalog[id].look
-    local whole = look and values[look.key] ~= nil
-    local preset = look and look.presets and look.presets[whole and values[look.key] or P.Get(id, look.key)]
-    for key, value in pairs(preset or {}) do if whole or values[key] ~= nil then values[key] = value end end
+    ApplyLookPresets(id, values)
     if adjust then adjust(values) end
     if not next(values) then return false end
     local ok = P.WithHistory("Reset section", "suite:" .. id .. ".section-reset", function()
@@ -686,9 +668,7 @@ function P.SectionRules(id, section, filter, checkpoint)
     return out
 end
 
--- The MSUF Colors painter asks for this category lazily. It uses the same
--- bound color rows as Suite pages, so both locations share live values and the
--- native color picker/history path.
+-- The MSUF Colors painter shares the Suite controls and their history. Editor-owned palettes link to the editor (P.EditorColorsNote).
 function P.BuildColorsCategory(ctx, b)
     -- A refresh pass starts with fresh module availability (Bridge.lua).
     M.TrackRefresh(ctx, P.ForgetAvailability)
@@ -703,9 +683,10 @@ function P.BuildColorsCategory(ctx, b)
                 colors[#colors + 1] = entry
             end
         end
-        if #colors > 0 then
-            P.RuleSection(ctx, b, "colors", id, "colors_suite_" .. id,
-                Tr(P.catalog[id].title), colors, { open = id == "minimap" })
+        if #colors > 0 and P.EditorRegistry.Get(id) then
+            P.EditorColorsNote(ctx, b, id, "colors_suite_" .. id, nil, function() return P.ResetRules(id, colors) end)
+        elseif #colors > 0 then
+            P.RuleSection(ctx, b, "colors", id, "colors_suite_" .. id, Tr(P.catalog[id].title), colors)
         end
     end
     P.BuildSkinColors(ctx, b)
@@ -752,14 +733,14 @@ local function RefreshModuleStatus(status, id, available)
     end
 end
 
--- Status line, description, actions, help and rules: the card's body.
+-- Status line, actions and rules: the card's body. No paragraph under the
+-- header: the module's description is the installer's tooltip and search text.
 local function ModuleBody(ctx, b, body, pageKey, id, actions, opts, card)
     local sectionId = pageKey .. "_" .. id .. "_module"
     local title = opts.title or "Basics"
     local width = math.max(240, (HM.GetSectionWidth(body) or b.width or 720) - 32)
     card.status = P.Text(body, "", 16, -18, width, T.colors.text)
-    local description = P.Description(body, P.catalog[id].description, 16, -42, width, title)
-    local y = -42 - math.max(14, math.ceil(description:GetStringHeight() or 14)) - 14
+    local y = -42
     local columns = width >= 560 and 3 or 2
     local buttonWidth = math.floor((width - (columns - 1) * 12) / columns)
     for i, action in ipairs(actions or {}) do
@@ -771,10 +752,6 @@ local function ModuleBody(ctx, b, body, pageKey, id, actions, opts, card)
         if opts.prepareControl then opts.prepareControl(body, button, "action." .. (action.key or i), "action", action[1]) end
     end
     if actions and #actions > 0 then y = y - 38 end
-    if opts.help then
-        local help = P.Description(body, opts.help, 16, y, width, title)
-        y = y - math.max(14, math.ceil(help:GetStringHeight() or 14)) - 12
-    end
     if opts.rules then
         y = P.RuleGrid(ctx, body, pageKey, id, opts.rules, y, width, nil, sectionId, nil, card.built)
         P.AttachRuleColors(body, title, id, opts.rules)

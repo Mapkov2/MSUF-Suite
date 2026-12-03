@@ -1,0 +1,608 @@
+local _, P = ...
+-- The editor registry of a Suite module page (pattern v2): every setting of
+-- the module in exactly one part and group. A page registers its data once
+-- (P.EditorRegistry.Register, the format is in the scratch REGISTRY_FORMAT and
+-- at the top of Menu/EditorShell.lua); the indexes build on the first lookup,
+-- so nothing here runs at load or per frame.
+--
+-- Data rows: a part row, then that part's group rows.
+-- Part row:  { key, label, listGroup, applies, parent =, checklist =, locked =, presence =, handles =, sharedHandle =, client = }
+--            applies: the scopes the part has settings for (bits over spec.scopes; ALL without scopes).
+--            checklistTitle names a parent part's checklist group. checklist = "<parentKey>": a part that is only a switch (its presence setting and, maybe, a
+--            position the preview edits) becomes an item of the parent part's checklist. It has no row in
+--            the parts list; the parent's inspector gets a "Checklist" group (title: spec.groupTitles
+--            "checklist") with one checkbox per item on the scope, in registry order, named by the item's
+--            label (registry.Label); its hint stays under the checkbox. The item keeps its key, groups and
+--            handles, so the page adapter and the preview still know it: where it has an element in the
+--            preview, a click there selects the parent and marks the item's checkbox (drag and grips
+--            work as before), and a search hit on the item's switch lands on the checkbox. Give an item
+--            no parent = of its own, and keep it to its switch: other settings belong to a part.
+-- Group row: { id, setting, setting, ... } in the order size, look, colors, text, shown, then the part's
+--            own groups. A row with the id of the part's last group continues that group.
+-- Setting:   { key, scope, section, flags }
+--            key: a catalog rule key, or a host setting id (it has a dot). A family keeps one template:
+--            key "*Suffix" (or "prefix*Suffix") and scope { token, bits, token, bits, ... }.
+--            section: the old page section (false = none; "offset" = <prefix>status_offset_<key>; a list
+--            gives one section per family member; "*" is the member's scope, spec.memberScope maps tokens).
+--            flags: basics; geometry ("x" | "y" | "size" | "width" | "height" | "layer") or the short
+--            forms position / size / layer (all preview-only: no row and never a slider; the element in
+--            the preview and its selection bar edit them, a hint stays as a note); number (a number field
+--            without a slider: line thickness, a whole-object
+--            scale or size the preview has no frame for); previewOnly; presence (the part's switch; off/on
+--            values when not false/true; gate "key=value", "@" is the scope); hidden (true or the client it
+--            is hidden on); noControl; client; editor ("<id>" or "overlay:<id>"); control (settings sharing
+--            one row); readOnly; requires "key=value"; font ("shared" | "suite": the variant the adapter's
+--            SuiteFont picks); hint (code, HINT_KINDS); searchWords (extra search words, translated, for
+--            the help a setting no longer shows); shared (other parts it affects); color (a host setting
+--            without a catalog rule that is a color: no row, its hit lands on the :::,
+--            adapter.HostColor(key, record) gives the picker its target); topBar = "<ui field>" (a
+--            setting without a row whose control is a top-bar widget of the shell, e.g. the module
+--            switch: its hit flashes ui[topBar]).
+-- A part's own presence setting with two states (a switch, or a choice of two) has no row in the
+-- inspector: the parts list's switch is its one entry (a search hit on it flashes that switch and its
+-- hint becomes a note). A presence with more states (Action bars' "Show this bar") keeps its dropdown.
+-- Part labels: adapter.PartLabel(part, scope) -> a name that follows the data on that scope
+-- (registry.Label(part, scope); the parts list, the breadcrumb and both searches read it).
+local Registry = {}
+P.EditorRegistry = Registry
+Registry.GROUP_ORDER = { "size", "look", "colors", "text", "shown" }
+-- spec.hints: { [code] = { kind = <a HINT_KINDS value>, text = "..." } }. A hint shows under its control only
+-- where the player would otherwise make a mistake: one sentence of at most 80 characters. Any other help is
+-- the catalog rule's tooltip (one short sentence) or nothing.
+-- "tag" is the muted scope line of a setting every instance shares (all nameplates, Blizzard): it shows on every row
+-- that carries it, where the other kinds show once per group.
+Registry.HINT_KINDS = { WARNING = "warning", OVERRIDE = "override", REQUIRES = "requires", TAG = "tag" }
+local INLINE_KINDS = {}
+for _, kind in pairs(Registry.HINT_KINDS) do INLINE_KINDS[kind] = true end
+local CHECKLIST = "checklist"
+local BASE_TITLES = { "size", "Size and position", "look", "Look", "colors", "Colors", "text", "Text",
+    "shown", "When shown", CHECKLIST, "Show" }
+local NO_SCOPES = { "all" }
+local NO_ITEMS = {}
+local modules = {}
+local Impl = {}
+
+-- Binds impl's functions to one module: obj.Name(...) calls impl.Name(mod, ...).
+function Registry.Bind(impl, mod, obj)
+    obj = obj or {}
+    for name, value in pairs(impl) do
+        if type(value) == "function" then
+            obj[name] = function(...) return value(mod, ...) end
+        end
+    end
+    return obj
+end
+
+-- The record every editor part of a module shares, created on the first ask:
+-- id, spec, page, prefix, adapter, registry and the parts the shell attaches
+-- (rows, allSettings, inspector, overlay, nav, search, searchHost, chips).
+function Registry.Module(id)
+    local mod = modules[id]
+    if not mod then
+        mod = { id = id, spec = {}, adapter = {}, page = "suite_" .. id }
+        mod.prefix = mod.page .. "_"
+        modules[id] = mod
+    end
+    return mod
+end
+
+-- The registered modules, by id.
+function Registry.Modules() return modules end
+
+-- The module's catalog entry (P.catalog[id]). A page whose settings live in a
+-- store of its own (Skinning: MapkoSkin.DB) has none: spec.catalog or an empty
+-- one, so its settings have no rule and go through the adapter's hooks.
+local NO_CATALOG = { rules = {} }
+function Registry.Catalog(mod) return P.catalog[mod.id] or mod.spec.catalog or NO_CATALOG end
+
+-- The module's current scope (adapter.Scope(), else the shell's), nil without scopes.
+function Registry.Scope(mod)
+    local hook = mod.adapter.Scope
+    if hook then return hook() end
+    return mod.scope
+end
+
+local function Client() return P.Suite.Client.isForever and "forever" or "retail" end
+local function OnClient(value, client) return type(value) == "string" and value:lower() == client end
+local function Has(bits, bit)
+    if type(bits) == "function" then return bits(bit) end
+    return type(bits) == "number" and bits % (bit + bit) >= bit
+end
+
+local function EveryScope() return true end
+
+local function ScopeList(spec)
+    local scopes = spec.scopes
+    if type(scopes) == "function" then scopes = scopes() end
+    return type(scopes) == "table" and #scopes > 0 and scopes or NO_SCOPES
+end
+
+------------------------------------------------------------------ build
+local function Expand(template, token)
+    local key = template:gsub("%*", token, 1)
+    return key
+end
+
+local function Own(index, key, record, member)
+    if index.owner[key] then
+        index.duplicates[#index.duplicates + 1] = key
+        return
+    end
+    index.owner[key], index.member[key] = record, member
+end
+
+local function AddGroup(index, part, row)
+    local group = part.groupById[row[1]]
+    if not group then
+        group = { id = row[1], title = index.titles[row[1]], part = part, records = {}, keys = {} }
+        part.groups[#part.groups + 1], part.groupById[group.id] = group, group
+    end
+    for i = 2, #row do
+        local record = row[i]
+        record.group = group
+        group.records[#group.records + 1] = record
+        local scope = record[2]
+        if type(scope) == "table" then
+            for member = 1, #scope, 2 do Own(index, Expand(record[1], scope[member]), record, member) end
+        else
+            Own(index, record[1], record, nil)
+        end
+    end
+end
+
+local function AddPart(index, row)
+    local part = { key = row[1], label = row[2], listGroup = row[3], applies = row[4] or index.all, parent = row.parent,
+        locked = row.locked == true, sharedHandle = row.sharedHandle, presenceKey = row.presence, row = row,
+        handles = {}, groups = {}, groupById = {}, counts = {}, groupsFor = {}, itemsFor = {}, checklist = row.checklist }
+    for handle in (row.handles or ""):gmatch("%S+") do part.handles[#part.handles + 1] = handle end
+    -- A part of one client only (row.client): its settings keep their owner, the part is not listed elsewhere.
+    if row.client and not OnClient(row.client, index.client) then return part end
+    index.parts[#index.parts + 1], index.byKey[part.key] = part, part
+    return part
+end
+
+-- Dropped settings: a list of { code, reason, keys..., client = } or a map key -> reason.
+local function DropIndex(index, dropped)
+    for key, entry in pairs(dropped) do
+        if type(key) == "string" then
+            index.dropped[key] = { "", entry }
+        else
+            for i = 3, #entry do
+                for member in entry[i]:gmatch("%S+") do index.dropped[member] = entry end
+            end
+        end
+    end
+end
+
+local function Titles(index, spec)
+    for i = 1, #BASE_TITLES, 2 do index.titles[BASE_TITLES[i]] = BASE_TITLES[i + 1] end
+    local extra = spec.groupTitles
+    if type(extra) == "function" then extra = extra() end
+    for i = 1, #(extra or {}), 2 do index.titles[extra[i]] = extra[i + 1] end
+end
+
+-- An item of a parent's checklist (part row field checklist): the parent keeps the items in order and
+-- gets one "checklist" group, which holds no records of its own (its keys are the items' switches).
+local function AddItem(index, parent, item)
+    item.checklistParent = parent
+    parent.items = parent.items or {}
+    parent.items[#parent.items + 1] = item
+    if parent.checklistGroup then return end
+    local group = { id = CHECKLIST, title = parent.row.checklistTitle or index.titles[CHECKLIST], part = parent, records = {}, keys = {}, checklist = true }
+    parent.checklistGroup = group
+    parent.groups[#parent.groups + 1], parent.groupById[CHECKLIST] = group, group
+end
+
+local function Checklists(index)
+    for _, part in ipairs(index.parts) do
+        local parent = part.checklist and index.byKey[part.checklist]
+        if parent and parent ~= part and not parent.checklist then
+            AddItem(index, parent, part)
+        else
+            part.checklist = nil
+        end
+    end
+end
+
+local function Build(mod)
+    local index = mod.index
+    if index then return index end
+    local spec = mod.spec
+    local scopes = ScopeList(spec)
+    index = { parts = {}, byKey = {}, owner = {}, member = {}, duplicates = {}, dropped = {}, titles = {}, kinds = {},
+        scopes = scopes, bits = {}, all = 0, client = Client(),
+        legacy = spec.legacy and spec.legacy() or {}, hints = spec.hints and spec.hints() or {} }
+    local wide = spec.wideScopes and #scopes > 52
+    for i, scope in ipairs(scopes) do
+        index.bits[scope] = 2 ^ (i - 1)
+        if not wide then index.all = index.all + index.bits[scope] end
+    end
+    if wide then index.all = EveryScope end
+    Titles(index, spec)
+    local part
+    for _, chunk in ipairs(spec.data or {}) do
+        local rows = spec.unpack and chunk(spec.unpack(index.bits, index.all)) or chunk(index.bits, index.all)
+        for _, row in ipairs(rows) do
+            if type(row[2]) == "string" then part = AddPart(index, row) else AddGroup(index, part, row) end
+        end
+    end
+    Checklists(index)
+    DropIndex(index, spec.dropped and spec.dropped() or {})
+    mod.index = index
+    if mod.registry then mod.registry.KINDS = scopes end
+    return index
+end
+
+-- The record, scope bits and old section of one key (nil when unknown).
+local function Member(mod, key)
+    local index = Build(mod)
+    local record = index.owner[key]
+    if not record then return nil end
+    local member, scope, section = index.member[key], record[2], record[3]
+    if not member then
+        if section == "offset" then section = "status_offset_" .. key end
+        return record, scope, section or nil
+    end
+    local token = scope[member]
+    if type(section) == "table" then section = section[(member + 1) / 2] end
+    if section == "offset" then
+        section = "status_offset_" .. key
+    elseif section then
+        local memberScope = mod.spec.memberScope
+        section = section:gsub("%*", memberScope and memberScope[token] or token, 1)
+    end
+    return record, scope[member + 1], section or nil
+end
+
+local function OnThisClient(record, client) return not record.client or OnClient(record.client, client) end
+
+-- The scope a lookup means: the given one, or the module's only scope.
+local function ScopeOf(index, scope)
+    if scope == nil and index.scopes == NO_SCOPES then return "all" end
+    return scope
+end
+
+-- Calls visit(key, record) for every setting of the group on that scope and this client.
+local function EachSetting(index, group, scope, visit)
+    local bit, client = index.bits[scope], index.client
+    if not bit then return end
+    for _, record in ipairs(group.records) do
+        if OnThisClient(record, client) then
+            local members = record[2]
+            if type(members) == "table" and members.byBit then
+                local token = members.byBit[bit]
+                if token then visit(Expand(record[1], token), record) end
+            elseif type(members) == "table" then
+                for member = 1, #members, 2 do
+                    if Has(members[member + 1], bit) then visit(Expand(record[1], members[member]), record) end
+                end
+            elseif Has(members, bit) then
+                visit(record[1], record)
+            end
+        end
+    end
+end
+
+------------------------------------------------------------------ lookups
+-- Part by key (a retired part key gives the part that took it over).
+function Impl.Part(mod, key)
+    if type(key) == "table" then return key end
+    local index = Build(mod)
+    local retired = mod.spec.retired
+    return index.byKey[key] or retired and index.byKey[retired[key]]
+end
+
+-- Every part in list order, the global part first.
+function Impl.Parts(mod) return Build(mod).parts end
+
+-- The part's name on a scope: the module's own (adapter.PartLabel(part, scope), e.g. "Place 2 · Clock"
+-- on a data bar), else its registry label. Read on every paint, so it follows the data.
+function Impl.Label(mod, part, scope)
+    part = Impl.Part(mod, part)
+    if not part then return nil end
+    local hook = mod.adapter.PartLabel
+    return hook and hook(part, scope) or part.label
+end
+
+-- The scopes in order (the module's top-bar tabs; { "all" } without scopes).
+function Impl.Scopes(mod) return Build(mod).scopes end
+function Impl.Bit(mod, scope) return Build(mod).bits[scope] end
+function Impl.AllBits(mod) return Build(mod).all end
+function Impl.HasScope(mod, bits, scope)
+    local bit = Build(mod).bits[scope]
+    return bit ~= nil and Has(bits, bit)
+end
+
+-- The parts of one scope in list order.
+function Impl.PartsFor(mod, scope)
+    local index = Build(mod)
+    scope = ScopeOf(index, scope)
+    local list = index.kinds[scope]
+    if list then return list end
+    list = {}
+    local bit = index.bits[scope]
+    for _, part in ipairs(index.parts) do
+        if bit and Has(part.applies, bit) then list[#list + 1] = part end
+    end
+    index.kinds[scope] = list
+    return list
+end
+
+local function Group(mod, part, group)
+    if type(group) == "table" then return group end
+    part = Impl.Part(mod, part)
+    return part and part.groupById[group]
+end
+
+-- The part's switch settings on one scope (two keys: the switch writes both).
+function Impl.PresenceFor(mod, part, scope)
+    local index = Build(mod)
+    scope = ScopeOf(index, scope)
+    part = Impl.Part(mod, part)
+    local keys = {}
+    for _, group in ipairs(part and part.groups or {}) do
+        EachSetting(index, group, scope, function(key, record)
+            if record.presence then keys[#keys + 1] = key end
+        end)
+    end
+    return keys
+end
+
+-- The items of a part's checklist on one scope (part row field checklist), in registry order: those that
+-- apply there and have a switch.
+function Impl.Checklist(mod, part, scope)
+    local index = Build(mod)
+    scope = ScopeOf(index, scope)
+    part = Impl.Part(mod, part)
+    local bit = part and index.bits[scope]
+    if not (bit and part.items) then return NO_ITEMS end
+    local list = part.itemsFor[scope]
+    if list then return list end
+    list = {}
+    for _, item in ipairs(part.items) do
+        if Has(item.applies, bit) and #Impl.PresenceFor(mod, item, scope) > 0 then list[#list + 1] = item end
+    end
+    part.itemsFor[scope] = list
+    return list
+end
+
+-- The catalog keys (and host setting ids) of a group on one scope, in order. A checklist group lists
+-- its items' switches.
+function Impl.SettingsFor(mod, part, group, scope)
+    local index = Build(mod)
+    scope = ScopeOf(index, scope)
+    group = Group(mod, part, group)
+    if not group or not index.bits[scope] then return {} end
+    local keys = group.keys[scope]
+    if keys then return keys end
+    keys = {}
+    if group.checklist then
+        for _, item in ipairs(Impl.Checklist(mod, group.part, scope)) do
+            for _, key in ipairs(Impl.PresenceFor(mod, item, scope)) do keys[#keys + 1] = key end
+        end
+    else
+        EachSetting(index, group, scope, function(key) keys[#keys + 1] = key end)
+    end
+    group.keys[scope] = keys
+    return keys
+end
+
+-- The groups of a part that hold settings on that scope, in order.
+function Impl.GroupsFor(mod, part, scope)
+    local index = Build(mod)
+    scope = ScopeOf(index, scope)
+    part = Impl.Part(mod, part)
+    if not part or not index.bits[scope] then return {} end
+    local list = part.groupsFor[scope]
+    if list then return list end
+    list = {}
+    for _, group in ipairs(part.groups) do
+        if #Impl.SettingsFor(mod, part, group, scope) > 0 then list[#list + 1] = group end
+    end
+    part.groupsFor[scope] = list
+    return list
+end
+
+-- The part and group that own a setting key (catalog key or host setting id).
+function Impl.PartOf(mod, key)
+    local record = key and Build(mod).owner[key]
+    if record then return record.group.part, record.group end
+end
+
+-- The checklist item whose switch the setting is (nil for any other setting).
+function Impl.ItemOf(mod, key)
+    local record = key and Build(mod).owner[key]
+    local part = record and record.presence and record.group.part
+    return part and part.checklist and part or nil
+end
+
+-- Where the setting's control is: its own part and group, or for a checklist item's switch the
+-- parent part and its checklist group.
+function Impl.HomeOf(mod, key)
+    local item = Impl.ItemOf(mod, key)
+    if item then return item.checklistParent, item.checklistParent.checklistGroup end
+    return Impl.PartOf(mod, key)
+end
+
+-- The setting's record (its flags), scope bits and old section id.
+function Impl.Setting(mod, key) return Member(mod, key) end
+
+------------------------------------------------------------------ geometry
+-- Whether the preview alone edits the setting (X/Y, size, layer): never a slider.
+function Impl.PreviewEdited(_, record)
+    return type(record) == "table" and (record.geometry ~= nil or record.position == true or record.size == true
+        or record.layer == true) or false
+end
+
+-- "x" | "y" | "size" | "width" | "height" | "layer", or nil for other settings.
+function Impl.GeometryKind(_, record, key)
+    if type(record) ~= "table" then return nil end
+    if record.geometry then return record.geometry end
+    if record.layer then return "layer" end
+    if record.size then
+        if type(key) == "string" and (key:find("Width") or key:find("Height")) then
+            return key:find("Height") and "height" or "width"
+        end
+        return "size"
+    end
+    if record.position then return type(key) == "string" and key:find("Y$") and "y" or "x" end
+end
+
+------------------------------------------------------------------ rows
+-- Whether a setting shows on this client and variant at all (hidden, font variants).
+local function Shows(mod, record, variant)
+    local hidden, client = record.hidden, Build(mod).client
+    if (hidden == true or OnClient(hidden, client)) and not record.editor then return false end
+    if record.font == "suite" and variant ~= true then return false end
+    if record.font == "shared" and variant == true then return false end
+    return true
+end
+
+local function RuleOf(mod, key)
+    local rows = mod.rows
+    return rows and rows.Rule(key) or Registry.Catalog(mod).rules[key]
+end
+
+local function TwoStates(rule)
+    local choices = rule.choices
+    if choices then return #choices <= 2 end
+    return type(rule.default) == "boolean"
+end
+
+-- Whether the setting is a part's own presence setting with two states (a switch, a choice of two):
+-- the parts list's switch is its one entry, so it gets no row. A gated one (it decides only while
+-- another setting says so) and one of a locked part (the list shows a lock) keep their row.
+function Impl.IsSwitch(mod, record, key)
+    if not (type(record) == "table" and record.presence and not record.gate and not record.editor) then return false end
+    local rule = RuleOf(mod, key)
+    local group = record.group
+    return rule ~= nil and TwoStates(rule) and not (group and group.part.locked)
+end
+
+-- A part's presence setting without a control of its own in the inspector (IsSwitch, or flagged noControl):
+-- its entry is the parts list's switch (a checklist item's: its checkbox), where a search hit lands.
+function Impl.SwitchOnly(mod, record, key)
+    return type(record) == "table" and record.presence == true and (record.noControl == true or Impl.IsSwitch(mod, record, key))
+end
+
+-- The All settings row a setting gets on this client and variant (nil: none):
+-- one per overlay, one per shared control, else the key itself. A setting the
+-- preview alone edits (X/Y, size, layer) has none: its element in the preview
+-- and the selection bar's exact fields are its one entry (owner, 2026-12-01).
+function Impl.RowId(mod, record, key, variant)
+    -- A host color (flag color) has no row either: the ::: is its entry, as for a catalog color.
+    if record.noControl or record.previewOnly or record.color or Impl.PreviewEdited(mod, record) then return nil end
+    -- A part's own two-state switch has none: the parts list's switch is its entry (an item's: the checklist).
+    if not Shows(mod, record, variant) or Impl.IsSwitch(mod, record, key) then return nil end
+    -- A catalog color has no row: MSUF's color shortcut (:::) in the inspector
+    -- header is its one entry point (EditorChips), as on every Suite page.
+    -- The module's own rules first (a page with a store of its own, Tooltips).
+    local rule = not record.editor and RuleOf(mod, key)
+    if rule and rule.color then return nil end
+    local editor = record.editor
+    if editor and editor:find("^overlay:") then return editor end
+    return record.control or key
+end
+
+-- The note a setting without a row (preview-edited, or a part's own switch) leaves in its group:
+-- the condition its hint names ("note:<code>"), nil without a hint text (Hint: only an inline kind has one).
+function Impl.NoteId(mod, record, variant, key)
+    local rowless = Impl.PreviewEdited(mod, record) or key ~= nil and Impl.IsSwitch(mod, record, key)
+    if not (record.hint and rowless and Shows(mod, record, variant)) then return nil end
+    if not Impl.Hint(mod, record.hint) then return nil end
+    return "note:" .. record.hint
+end
+
+-- The rows "All settings (N)" shows: an overlay and the settings of one
+-- control count once per group; hidden, no-control and preview-edited
+-- settings and the notes do not. variant: the adapter's SuiteFont() (font = "suite" rows).
+function Impl.Count(mod, part, scope, variant)
+    local index = Build(mod)
+    scope = ScopeOf(index, scope)
+    part = Impl.Part(mod, part)
+    if not part or not index.bits[scope] then return 0 end
+    local cacheKey = variant and scope .. ":suite" or scope
+    -- adapter.RowShown(spec, scope) (rows that come and go with a value) counts as All settings shows.
+    local rowShown = mod.adapter.RowShown
+    if part.counts[cacheKey] and not rowShown then return part.counts[cacheKey] end
+    local count = 0
+    for _, group in ipairs(part.groups) do
+        if group.checklist then
+            count = count + #Impl.Checklist(mod, part, scope)
+        else
+            local rows = {}
+            EachSetting(index, group, scope, function(key, record)
+                if mod.registry.Dropped(key) then return end
+                local row = Impl.RowId(mod, record, key, variant)
+                if not row or rows[row] then return end
+                rows[row] = true
+                if not rowShown or rowShown({ record = record, keys = { key } }, scope) ~= false then count = count + 1 end
+            end)
+        end
+    end
+    part.counts[cacheKey] = count
+    return count
+end
+
+-- An old section id (<prefix><id>, a favourite or a link) -> part, group.
+function Impl.LegacySection(mod, sectionId)
+    if type(sectionId) ~= "string" then return nil end
+    local index, prefix = Build(mod), mod.prefix
+    local id = sectionId:sub(1, #prefix) == prefix and sectionId:sub(#prefix + 1) or sectionId
+    local key = id:match("^status_offset_(.+)$")
+    if key then return Impl.PartOf(mod, key) end
+    -- Today's ids name the part and group (<prefix><part>_<group>).
+    local partKey, groupId = id:match("^([^_]+)_([^_]+)$")
+    local own = partKey and index.byKey[partKey]
+    if own and own.groupById[groupId] then return own, own.groupById[groupId] end
+    local home = index.legacy[id] or id:match("^preview_") and index.legacy.preview_current
+    if not home then return nil end
+    local homePart, homeGroup = home:match("^(%S+) (%S+)$")
+    local part = index.byKey[homePart]
+    return part, part and part.groupById[homeGroup]
+end
+
+-- Why a setting has no place on the page (user-facing reason, code), or nil.
+function Impl.Dropped(mod, key)
+    local index = Build(mod)
+    local entry = key and index.dropped[key]
+    if not entry or entry.client and entry.client ~= index.client then return nil end
+    return entry[2], entry[1]
+end
+
+-- The inline text of a hint code (setting field hint) and its kind; nil for a
+-- code without a known kind, so no other text reaches a row.
+function Impl.Hint(mod, code)
+    local hint = code and Build(mod).hints[code]
+    if type(hint) ~= "table" or not INLINE_KINDS[hint.kind] then return nil end
+    return hint.text, hint.kind
+end
+
+-- Keys the data lists twice (the contracts expect none).
+function Impl.Duplicates(mod) return Build(mod).duplicates end
+
+-- The section id of a part and group (<prefix><part>_<group>).
+function Impl.SectionId(mod, part, group)
+    return mod.prefix .. (type(part) == "table" and part.key or part) .. "_" .. (type(group) == "table" and group.id or group)
+end
+
+-- Registers a module's data (spec: REGISTRY_FORMAT; also unpack(bits, all)
+-- for data functions with their own arguments, memberScope, groupTitles).
+-- Returns the module's registry; later lookups build its indexes once. The
+-- editor parts follow on the first menu search or Attach (EditorShell).
+function Registry.Register(id, spec)
+    local mod = Registry.Module(id)
+    mod.spec, mod.index = spec, nil
+    mod.page = spec.page or mod.page
+    mod.prefix = spec.prefix or (mod.page .. "_")
+    local registry = Registry.Bind(Impl, mod)
+    registry.GROUP_ORDER, registry.id, registry.page, registry.prefix = Registry.GROUP_ORDER, id, mod.page, mod.prefix
+    if type(spec.scopes) == "table" then registry.KINDS = spec.scopes end
+    mod.registry = registry
+    return registry
+end
+
+function Registry.Get(id)
+    local mod = modules[id]
+    return mod and mod.registry
+end

@@ -1,0 +1,346 @@
+-- Layout, exact fields and MSUF Colors checks of one editor module page, run by
+-- suite_editor_shell_contract.lua after its own sections (same world, same page):
+--   (i)   columns: at every body width MSUF's window allows (its smallest window leaves
+--         612 px, its largest 1472 px) the parts list (always docked), the preview
+--         and the inspector stand in that order inside the body and never overlap; the
+--         inspector keeps a readable width (320 menu units at least) and builds its panels at that
+--         width (no row wider than the inspector); the preview keeps 420 px until the list
+--         and the inspector are at their floors (160 and 320 menu units: the preview then takes the
+--         rest, Menu/EditorShell.lua Columns);
+--   (ii)  the preview column: a page that declares a taller preview (EditorShell.PreviewHeight)
+--         is clipped to the column and scrolls with the mouse wheel, within its height;
+--   (iii) the exact fields under the preview (Menu/PreviewFields.lua): a geometry key's field
+--         is revealed and flashed, a typed value is one undo step, an unchanged one none, the
+--         limits clamp, a write elsewhere repaints the box, "Auto" shows for an automatic size,
+--         the reset shows the changed state and resets in one step, combat locks the field;
+--   (iv)  MSUF Colors: a module whose editor owns its colors shows a note instead of its color
+--         rows (each color is found once, in the editor) and "Edit in <page>" lands on a part
+--         that offers the colors shortcut (:::).
+local c = ...
+local env, P, M, mod, ui, Check, ID = c.env, c.P, c.M, c.mod, c.ui, c.Check, c.ID
+local Registry, Nav, mw = mod.registry, mod.nav, c.mw
+local WIDTHS, HEIGHT, MIN_INSPECTOR, MIN_PREVIEW, MIN_LIST = { 1472, 1200, 1072, 996, 916, 900, 760, 612 }, 624, 320, 420, 160
+-- Modules whose preview has exact fields under its selection bar (P.PreviewFields) and draws its
+-- elements in this world (the Damage meter's and the Tooltips' samples need their runtime: their
+-- fields are checked by suite_damage_meter_preview_geometry_contract.lua and
+-- suite_tooltips_basics_view_contract.lua).
+local FIELDS = { bags = true, chat = true }
+
+------------------------------------------------------------------ rectangles
+-- The world keeps anchors as data; this resolves a frame's box in body coordinates (y up).
+local function Resolver(body, width, height)
+    local cache = { [body] = { left = 0, right = width, top = 0, bottom = -height } }
+    local function Anchor(rect, point)
+        local x = point:find("LEFT") and rect.left or point:find("RIGHT") and rect.right or (rect.left + rect.right) / 2
+        local y = point:find("TOP") and rect.top or point:find("BOTTOM") and rect.bottom or (rect.top + rect.bottom) / 2
+        return x, y
+    end
+    local function Span(low, high, middle, size)
+        if low and high then return low, high end
+        if not size then return nil end
+        if low then return low, low + size end
+        if high then return high - size, high end
+        if middle then return middle - size / 2, middle + size / 2 end
+    end
+    local Rect
+    function Rect(frame, depth)
+        if not frame or depth > 40 then return nil end
+        if cache[frame] then return cache[frame] end
+        if frame.allPoints then
+            local rect = Rect(frame.allPoints == true and frame:GetParent() or frame.allPoints, depth + 1)
+            cache[frame] = rect
+            return rect
+        end
+        local h, v = {}, {}
+        for _, point in ipairs(frame.points or {}) do
+            local rel = Rect(point.relativeTo or frame:GetParent(), depth + 1)
+            if not rel then return nil end
+            local x, y = Anchor(rel, point.relativePoint or point.point)
+            x, y = x + (point.x or 0), y + (point.y or 0)
+            local name = point.point
+            if name:find("LEFT") then h.low = x elseif name:find("RIGHT") then h.high = x else h.middle = x end
+            if name:find("BOTTOM") then v.low = y elseif name:find("TOP") then v.high = y else v.middle = y end
+        end
+        local left, right = Span(h.low, h.high, h.middle, frame.width)
+        local bottom, top = Span(v.low, v.high, v.middle, frame.height)
+        if not (left and bottom) then return nil end
+        local rect = { left = left, right = right, top = top, bottom = bottom }
+        cache[frame] = rect
+        return rect
+    end
+    return function(frame) return Rect(frame, 0) end
+end
+
+local function Inside(rect, width, height)
+    return rect.left >= -0.5 and rect.right <= width + 0.5 and rect.top <= 0.5 and rect.bottom >= -height - 0.5
+end
+
+------------------------------------------------------------------ (i) columns
+local function Walk(frame, visit, depth)
+    depth = depth or 0
+    if depth > 30 or not frame or not frame.GetChildren then return end
+    visit(frame)
+    for _, child in ipairs({ frame:GetChildren() }) do Walk(child, visit, depth + 1) end
+end
+
+-- The inspector's panels follow its width, and nothing in them is wider.
+local function InspectorFits(width, label)
+    local inspector = ui.inspector
+    local own = math.floor(inspector:GetWidth() + 0.5)
+    if not inspector.panelWidth then return end
+    Check(inspector.panelWidth == own, ("%s: the inspector panels are %s px wide in a %d px inspector"):format(label,
+        tostring(inspector.panelWidth), own))
+    Walk(inspector, function(frame)
+        if frame ~= inspector and frame:IsVisible() and (frame.width or 0) > own + 0.5 then
+            Check(false, ("%s: a %s in the inspector is %d px wide (inspector %d)"):format(label, frame:GetObjectType(),
+                frame.width, own))
+        end
+    end)
+end
+
+-- The frames of the three columns, left to right: the list, the preview column (when the page has a
+-- preview) and the inspector.
+local function ColumnFrames()
+    local frames = { ui.elementPanel }
+    if ui.preview then frames[#frames + 1] = ui.previewColumn end
+    frames[#frames + 1] = ui.inspector
+    return frames
+end
+
+local function CheckOrder(rects, count, width, label)
+    for index = 1, count do
+        if Check(rects[index], label .. ": a column has no place") then
+            Check(Inside(rects[index], width, HEIGHT), label .. ": a column leaves the body")
+        end
+    end
+    for a = 1, count - 1 do
+        Check(rects[a] and rects[a + 1] and rects[a].right <= rects[a + 1].left + 0.5,
+            ("%s: columns %d and %d overlap or stand in the wrong order"):format(label, a, a + 1))
+    end
+end
+
+local function ShellColumns(width)
+    local label = ("%s %d px"):format(ID, width)
+    local columns = ui.columns
+    local Rect = Resolver(ui.body, width, HEIGHT)
+    local frames, rects = ColumnFrames(), {}
+    for index, frame in ipairs(frames) do rects[index] = Rect(frame) end
+    CheckOrder(rects, #frames, width, label)
+    Check(columns.inspector >= MIN_INSPECTOR, label .. ": the inspector is narrower than " .. MIN_INSPECTOR)
+    if ui.preview and rects[2] then
+        local column, frame = rects[2], Rect(ui.preview.frame)
+        local room = column.right - column.left
+        Check(room >= math.min(MIN_PREVIEW, width - MIN_LIST - MIN_INSPECTOR - 8),
+            label .. ": the preview column is too small to use")
+        Check(frame and math.abs((frame.right - frame.left) - room) < 0.5, label .. ": the preview frame does not fill its column")
+    end
+    Check(ui.elementPanel:IsShown(), label .. ": the list is not docked")
+    InspectorFits(width, label)
+end
+
+-- Nameplates lays its editor out itself (NameplatesPreviewLayout.Apply) with the shared rules.
+local function OwnColumns(width)
+    local label = ("%s %d px"):format(ID, width)
+    local columns = ui.columns
+    if not Check(columns and columns.inspector, label .. ": the editor has no columns") then return end
+    Check(columns.list <= columns.previewX and columns.previewX + columns.preview <= columns.inspectorX
+        and columns.inspectorX + columns.inspector <= width + 0.5, label .. ": the columns overlap or leave the body")
+    Check(columns.inspector >= MIN_INSPECTOR, label .. ": the inspector is narrower than " .. MIN_INSPECTOR)
+    Check(columns.preview >= math.min(MIN_PREVIEW, width - MIN_LIST - MIN_INSPECTOR - 8),
+        label .. ": the preview is too narrow")
+    Check(ui.elementPanel:IsShown(), label .. ": the list is not docked")
+end
+
+local saved = { ui.body:GetWidth(), ui.body:GetHeight() }
+-- The world keeps anchors as data: the inspector's scroll areas follow its width as their anchors
+-- make them in the game (EditorInspector.lua: 1 px inside the inspector's sides).
+local inspectorWidth = ui.inspector.SetWidth
+ui.inspector.SetWidth = function(self, width)
+    inspectorWidth(self, width)
+    for _, area in ipairs({ self.clip, self.allHolder, self.allHolder and self.allHolder.clip }) do
+        area:SetSize(width - 2, HEIGHT - 124)
+    end
+end
+
+for _, width in ipairs(WIDTHS) do
+    ui.body:SetSize(width, HEIGHT)
+    ui:Layout()
+    mod.inspector.Refresh(ui, true)
+    if ui.mod == mod then ShellColumns(width) else OwnColumns(width) end
+end
+
+------------------------------------------------------------------ (ii) the preview column scrolls
+if ui.mod == mod and ui.preview then
+    ui.body:SetSize(1072, HEIGHT)
+    ui:Layout()
+    local declared = ui.previewContentHeight
+    local Shell, column, frame = P.EditorShell, ui.previewColumn, ui.preview.frame
+    local visible = ui.columns.visible
+    Shell.PreviewHeight(ui, visible + 300)
+    Check(frame:GetHeight() == visible + 300 and column:DoesClipChildren() and column.mouseWheelEnabled == true,
+        ID .. ": a taller preview is not clipped to a scrolling column")
+    local wheel = column:GetScript("OnMouseWheel")
+    wheel(column, -1)
+    local _, _, _, _, y = frame:GetPoint(1)
+    Check(y == 40 and ui.previewOffset == 40, ID .. ": the mouse wheel did not scroll the preview")
+    for _ = 1, 20 do wheel(column, -1) end
+    Check(ui.previewOffset == 300, ID .. ": the preview scrolled past its end")
+    Shell.PreviewHeight(ui, 0)
+    Check(ui.previewOffset == 0 and not column:DoesClipChildren() and not column.mouseWheelEnabled
+        and frame:GetHeight() == visible, ID .. ": a preview that fits still scrolls")
+    Shell.PreviewHeight(ui, declared)
+    -- Skinning and Tooltips declare their whole sample (a vertical micro bar and a toast, the stage
+    -- and its fields).
+    if ID == "skinning" and ui.skinPreview then ui.skinPreview.Layout() end
+    if ID == "skinning" or ID == "tooltipAppearance" then
+        Check((ui.previewContentHeight or 0) > 0, ID .. ": the preview does not declare its height")
+    end
+end
+ui.inspector.SetWidth = inspectorWidth
+ui.body:SetSize(saved[1] or 1500, saved[2] or 700)
+ui:Layout()
+
+------------------------------------------------------------------ (iii) exact fields
+-- The part's settings the preview edits (registry geometry flags).
+local function GeometryKeys(part, scope)
+    local keys = {}
+    for _, group in ipairs(Registry.GroupsFor(part)) do
+        for _, key in ipairs(Registry.SettingsFor(part, group, scope)) do
+            if Registry.PreviewEdited(Registry.Setting(key)) then keys[#keys + 1] = key end
+        end
+    end
+    return keys
+end
+
+-- The first geometry key whose element, selected in the preview, shows an exact field for it.
+local function FindField()
+    for _, scope in ipairs(Registry.Scopes()) do
+        c.SetScope(scope)
+        for _, part in ipairs(Registry.PartsFor(scope)) do
+            for _, key in ipairs(GeometryKeys(part, scope)) do
+                if mod.adapter.SelectInPreview and mod.adapter.SelectInPreview(part.key, key, ui) then
+                    mw:RunTimers(50)
+                    local box, field = P.PreviewFields.Reveal(key)
+                    if box then return field, key end
+                end
+            end
+        end
+    end
+end
+
+local function History(run)
+    local count, with = 0, P.WithHistory
+    P.WithHistory = function(...)
+        count = count + 1
+        return with(...)
+    end
+    run()
+    P.WithHistory = with
+    return count
+end
+
+local function Type(field, value)
+    field.box:SetText(tostring(value))
+    field.box:GetScript("OnEditFocusLost")(field.box)
+end
+
+local function CheckField(field, key)
+    local data, box, label = field.data, field.box, ID .. " " .. key
+    local before = data.get()
+    Check((field.label and field.label:GetText() or "") ~= "", label .. ": the field has no label")
+    -- A value inside the limits that differs from the shown one.
+    local low, high = data.min or -math.huge, data.max or math.huge
+    local value = math.max(low, math.min(high, before + data.step))
+    if value == before then value = math.max(low, before - data.step) end
+    Check(History(function() Type(field, value) end) == 1 and data.get() == value, label .. ": a typed value is not one undo step")
+    Check(History(function() Type(field, value) end) == 0, label .. ": an unchanged value wrote")
+    if data.max then
+        Type(field, data.max + 1000)
+        Check(data.get() == data.max, label .. ": the field ignores its limit")
+    end
+    data.set(before)
+    P.Refresh()
+    mw:RunTimers(50)
+    Check(field.source.auto and field.source.auto(field) and box:GetText() == P.Tr("Auto") or box:GetText() == tostring(data.get()),
+        label .. ": the box did not follow a write elsewhere: " .. tostring(box:GetText()))
+    if field.source.changed then
+        Type(field, value)
+        P.Refresh()
+        mw:RunTimers(50)
+        Check(field.resetButton:IsShown() == field.source.changed(field), label .. ": the reset does not show the changed state")
+        if field.resetButton:IsShown() then
+            Check(History(function() field.resetButton:GetScript("OnClick")(field.resetButton) end) == 1
+                and not field.source.changed(field), label .. ": the reset did not return the value in one step")
+            mw:RunTimers(50)
+            Check(not field.resetButton:IsShown(), label .. ": the reset still shows after the reset")
+        end
+    end
+    local lockdown = env.InCombatLockdown
+    env.InCombatLockdown = function() return true end
+    local now = data.get()
+    Check(History(function() Type(field, now + data.step) end) == 0 and data.get() == now and not data.enabled(),
+        label .. ": combat did not lock the field")
+    env.InCombatLockdown = lockdown
+    data.set(before)
+    P.Refresh()
+    mw:RunTimers(50)
+end
+
+if FIELDS[ID] then
+    local flashed
+    local play = P.T.PlayAlpha
+    P.T.PlayAlpha = function(region, ...)
+        flashed = region
+        return play(region, ...)
+    end
+    local field, key = FindField()
+    P.T.PlayAlpha = play
+    if Check(field, ID .. ": no geometry key reveals an exact field under the preview") then
+        Check(flashed == field.flash, ID .. ": revealing a field did not flash it")
+        CheckField(field, key)
+    end
+end
+
+------------------------------------------------------------------ (iv) MSUF Colors
+local colorRules = 0
+for _, rule in pairs(P.catalog[ID] and P.catalog[ID].rules or {}) do
+    if rule.color and not rule.hidden then colorRules = colorRules + 1 end
+end
+local sectionId = ID == "skinning" and "colors_suite_skin" or "colors_suite_" .. ID
+if colorRules > 0 or ID == "skinning" then
+    local notes, sections, note, rule = {}, {}, P.EditorColorsNote, P.RuleSection
+    P.EditorColorsNote = function(ctx, b, id, section, ...)
+        notes[section] = id
+        return note(ctx, b, id, section, ...)
+    end
+    P.RuleSection = function(ctx, b, page, id, section, ...)
+        sections[section] = id
+        return rule(ctx, b, page, id, section, ...)
+    end
+    local ctx = { key = "opt_colors", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
+    local b = P.W.PageBuilder(ctx)
+    local built = {}
+    local lazy = b.LazyCollapsibleSection
+    b.LazyCollapsibleSection = function(self, id, ...)
+        local body = lazy(self, id, ...)
+        built[id] = body
+        return body
+    end
+    P.BuildColorsCategory(ctx, b)
+    P.EditorColorsNote, P.RuleSection = note, rule
+    Check(notes[sectionId] and not sections[sectionId], ID .. ": MSUF Colors still lists the module's color rows")
+    local body = built[sectionId]
+    if Check(body, ID .. ": MSUF Colors lost the module's section " .. sectionId) then
+        P.EnsureSectionContent(body)
+        local button
+        Walk(body, function(frame) if frame:GetObjectType() == "Button" and frame:GetScript("OnClick") then button = frame end end)
+        if Check(button, ID .. ": the note has no Edit button") then
+            button:GetScript("OnClick")(button)
+            mw:RunTimers(200)
+            local scope, partKey = Nav.Current()
+            local inspector = (Nav.ui or ui).inspector
+            local offer = P.EditorChips.Offer(mod, inspector, Registry.Part(partKey), scope)
+            Check(offer.colors, ID .. ": Edit in did not land on a part with the colors shortcut: " .. tostring(partKey))
+        end
+    end
+end

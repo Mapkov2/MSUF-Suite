@@ -43,7 +43,8 @@ end
 world.widgets.Methods.GetUnboundedStringWidth = function(self) return self:GetStringWidth() end
 world.widgets.Methods.SetTextHeight = function(self, value) self.textHeight=value end
 world.widgets.Methods.SetPointsOffset = function(self,x,y) self.pointsOffset={x,y} end
-for _,name in ipairs({"SetStartPoint","SetEndPoint","SetThickness"}) do
+-- Lines, and the HUD AFK tab's PlayerModel sample (Pages/HUD/HUDAFKPreview.lua).
+for _,name in ipairs({"SetStartPoint","SetEndPoint","SetThickness","SetUnit","SetPortraitZoom","SetRotation"}) do
     if not world.widgets.Methods[name] then world.widgets.Methods[name]=function(self,...) self[name.."Args"]={...} end end
 end
 env.C_SpecializationInfo = {GetSpecialization=function() return 1 end,
@@ -75,11 +76,20 @@ local function Load(addon, namespace)
     end
 end
 env.C_CVar.GetCVar = function() return "1" end
+-- Blizzard's ScrollFrameTemplate brings its ScrollBar (the HUD Character panel tab's custom tabs scroll).
+local createFrame = env.CreateFrame
+env.CreateFrame = function(frameType, name, parent, template, ...)
+    local frame = createFrame(frameType, name, parent, template, ...)
+    if template == "ScrollFrameTemplate" and not frame.ScrollBar then frame.ScrollBar = createFrame("Slider", nil, frame) end
+    return frame
+end
+world.widgets.Methods.SetHideIfUnscrollable = function(self, value) self.hideIfUnscrollable = value end
 env.C_GameRules = { IsGameRuleActive = function() return false end }
 Load("MSUF_Suite", {})
 local Suite, P = env.MSUFSuite, {}
 assert(Suite.Database.Initialize(nil))
 Suite.Suite.Config("nameplates").enabled = true
+dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
 
 
@@ -88,6 +98,10 @@ env.GameTooltip = {SetOwner=function() end, SetText=function() end, AddLine=func
 local width, checks = 1300, 0
 M.GetContentMetrics=function() return width,900 end
 M.Theme.ReducedMotionEnabled=function() return true end
+-- Reduced motion holds the action bar preview's sample cooldowns still (Cooldown:Pause / Resume), also for
+-- the tests that load this world as a fixture.
+world.widgets.Methods.Pause = world.widgets.Methods.Pause or function() end
+world.widgets.Methods.Resume = world.widgets.Methods.Resume or function() end
 local function Check(ok,message) checks=checks+1; assert(ok,message) end
 local function CheckTabDivider(toolbar, selector)
     local divider = toolbar and toolbar.divider
@@ -101,7 +115,8 @@ end
 local function CheckHeader(entry)
     Check(entry.pageHeaders and #entry.pageHeaders>0, "page has no navigation header")
     local workspace=entry.context.suiteWorkspace
-    if workspace then
+    -- A Basics view page is one accordion list: it has no tabs at all.
+    if workspace and not workspace.flat then
         Check(workspace.chooseTab and not workspace.selector,"workspace replaced direct tabs with dropdown")
         CheckTabDivider(workspace.toolbar, workspace.tabs)
     end
@@ -135,42 +150,26 @@ local function CheckHeader(entry)
             end
         end
     end
-    if workspace then Check(choices==#workspace.spec.tabs,"a workspace area has no visible tab") end
-    local ui=entry.context.dataTextWorkspace
+    if workspace and not workspace.flat then Check(choices==#workspace.spec.tabs,"a workspace area has no visible tab") end
+    -- DataTexts on the editor shell: bar tabs + All bars, "+ Add bar", "Delete bars" and the
+    -- module switch in the sticky header, right of the tabs and inside the page.
+    local ui=entry.context.dataTextShell
     if ui then
-        local panel = ui.navigation
-        local selector = assert(entry.context.dataTextBarSelector)
-        local bar = P.DataTextPage.selectedBar
-        local body = assert(entry.sections["suite_dataTexts_bar" .. bar])
-        local barEntry = P.HM.GetSectionEntry(body)
-        Check(barEntry.label:GetText() == P.DataTextPage.BarName(bar) and barEntry.featureSwitch:IsVisible(),
-            "DataTexts bar accordion lost its name or switch")
-        local shared, toggle = ui.buttons.shared, ui.buttons.enabled
-        Check(shared and shared:IsVisible() and toggle:IsVisible(), "the DataTexts header lost All bars or the module switch")
-        local point, relative, anchor, sharedX, sharedY = shared:GetPoint()
-        local _, _, _, toggleX = toggle:GetPoint()
-        Check(point == "TOPLEFT" and relative == panel and anchor == "TOPLEFT"
-            and sharedX + shared:GetWidth() < panel:GetWidth() + toggleX - toggle:GetWidth(),
-            "All bars overlaps the DataTexts module switch")
-        local function Bounds(widget, name)
-            local point, relative, anchor, x, y = widget:GetPoint()
-            Check(point=="TOPLEFT" and relative==panel and anchor=="TOPLEFT", name.." lost its header anchor")
-            local right, bottom = x+widget:GetWidth(), y-widget:GetHeight()
-            Check(y<=-32 and bottom>=-panel:GetHeight(), name.." clips the DataTexts header vertically")
-            Check(x>=16 and right<=panel:GetWidth()-16+.01, name.." clips the DataTexts header horizontally")
-            return x, y, right, bottom
+        local actions = assert(ui.topActions)
+        local toggle, add, delete = actions.switch, actions.addBar, actions.deleteBars
+        local head = add and add:GetParent()
+        Check(head and ui.selector and toggle and delete and toggle:IsVisible() and add:IsVisible() and delete:IsVisible(),
+            "the DataTexts header lost its bar tabs, Add bar, Delete bars or the module switch")
+        local function Edges(button)
+            local point, parent, relative, x = button:GetPoint()
+            Check(point == "TOPRIGHT" and relative == "TOPRIGHT" and parent == head, "action escaped the DataTexts header")
+            return head:GetWidth() + x - button:GetWidth(), head:GetWidth() + x
         end
-        local _, top, right, bottom = Bounds(selector, "Bar selector")
-        Check(sharedY <= 0 and sharedY - shared:GetHeight() > top, "All bars is not above the bar selector")
-        local addX, addTop, addRight, addBottom = Bounds(ui.buttons.add, "Add bar")
-        local deleteX, deleteTop = Bounds(ui.buttons.delete, "Delete bars")
-        Check(addTop==deleteTop and addRight<deleteX, "DataTexts actions do not share one row")
-        if panel:GetWidth()>=520 then
-            Check(right<addX and math.abs(top+bottom-addTop-addBottom)<.01,
-                "Bar selector is not aligned beside the DataTexts actions")
-        else
-            Check(bottom>addTop, "DataTexts actions overlap the selector at narrow widths")
-        end
+        local left, right = Edges(add)
+        local deleteLeft, deleteRight = Edges(delete)
+        local toggleLeft, toggleRight = Edges(toggle)
+        Check(left >= 0 and right <= deleteLeft and deleteRight <= toggleLeft and toggleRight <= head:GetWidth(),
+            "the DataTexts header buttons overlap or leave the header")
     end
 end
 if arg[4] == "fixture" then
@@ -182,11 +181,11 @@ world.widgets.Methods.GetCountdownFontString = world.widgets.Methods.GetCountdow
     if not self.countdownFont then self.countdownFont = self:CreateFontString(nil, "OVERLAY") end
     return self.countdownFont
 end
--- The two Minimap headers must reserve only their visible height and normal gap.
+-- The Minimap page is on the editor shell (pattern v2): one sticky top bar, then Parts |
+-- Preview | Inspector inside the body at a wide menu; a disabled FPS text reveals its switch
+-- in the inspector without turning it on.
 do
     local page = "suite_minimap"
-    local expanded = M.fixedPreviewExpanded
-    M.fixedPreviewExpanded = false
     for _, size in ipairs({ 370, 1300 }) do
         M.SelectPage("home")
         M.InvalidatePage(page)
@@ -194,62 +193,102 @@ do
         Check(M.SelectPage(page), "could not open Minimap settings")
         mw:RunTimers(1000)
         local entry = M.cache[page]
-        local tabs, preview = unpack(entry.pageHeaders)
-        Check(tabs.section == entry.context.suiteWorkspace.header and preview.previewExpander,
-            "Minimap tabs must sit above the preview")
-        local function CheckGap()
-            local _, tabParent, _, _, tabTop = tabs.section:GetPoint(1)
-            local _, previewParent, _, _, previewTop = preview.section:GetPoint(1)
-            Check(tabParent == previewParent, "Minimap tabs and preview must share the sticky header")
-            local gap = tabTop - tabs.section:GetHeight() - previewTop
-            Check(math.abs(gap - tabs.stickyGap) < .01, ("Minimap preview gap is %.1f, expected %.1f"):format(gap, tabs.stickyGap))
-        end
-        CheckGap()
-        M.RestoreFixedPreview(page, entry)
-        mw:RunTimers(1000)
-        Check(preview.previewExpander.expanded, "Minimap preview did not expand")
-        CheckGap()
+        local mod = P.EditorRegistry.Module("minimap")
+        local ui = mod.nav.ui
+        Check(ui and ui.head and entry.context.suiteWorkspace == nil and entry.context.minimapPreview,
+            "Minimap is not on the editor shell")
         if size == 1300 then
+            ui.body:SetSize(1260, 640)
+            ui:Layout()
+            local columns, body = ui.columns, ui.body:GetWidth()
+            Check(columns and columns.preview > 0 and columns.list + columns.inspector + columns.preview + 16 <= body + 1,
+                "the Minimap editor columns do not fit the body")
             local config = P.S.Config("minimap")
             local savedFPS = config.infoFPS
             config.infoFPS = false
-            local workspace = entry.context.suiteWorkspace
-            local view = preview.previewExpander.box.previewUI
-            workspace.select("appearance")
-            view.Paint()
-            for _, chip in ipairs(view.layerButtons) do
-                if chip.key == "fps" then MenuWorld.FireScript(chip, "OnClick", "LeftButton") break end
-            end
+            Check(mod.nav.Reveal("infoFPS"), "the disabled FPS text did not reveal")
             mw:RunTimers(1000)
-            local exact = P.Meta(page, "minimap", "infoFPS", "setting", "suite_minimap_info_fps")
-            local _, setting = M.RuntimeControlCatalog.ResolveExactTarget(page, exact)
-            local highlight = entry.wrapper._msuf2SearchHighlight
-            Check(workspace.selected == "information" and setting and setting:IsVisible() and highlight and highlight:IsShown(),
-                "disabled Minimap FPS chip did not reveal and highlight its Show FPS control")
-            Check(config.infoFPS == false, "clicking the disabled FPS chip enabled the setting")
+            local part = mod.registry.HomeOf("infoFPS")
+            local switch
+            for _, row in ipairs(ui.elementPanel.rows) do if row.def.key == part.key then switch = row.switch end end
+            Check(select(2, mod.nav.Current()) == part.key and switch and switch:IsVisible() and switch.on == false,
+                "the disabled Minimap FPS settings did not reveal its Show FPS control")
+            Check(config.infoFPS == false, "opening the disabled FPS settings enabled the setting")
             config.infoFPS = savedFPS
         end
     end
-    M.fixedPreviewExpanded = expanded
 end
-for _,page in ipairs({"suite_actionbars", "suite_hud"}) do
-    for _,size in ipairs({1300, 620}) do
-        M.SelectPage("home")
-        M.InvalidatePage(page)
-        width = size
-        assert(M.SelectPage(page), page)
-        mw:RunTimers(1000)
-        local ctx = M.cache[page].context
-        local ui = assert(ctx._msufSuiteActionBarWorkspace or ctx._msufSuiteHUDWorkspace)
-        local selector = ui.selector
-        if not selector then
-            for _, child in ipairs({ (ui.navigation or ui.header):GetChildren() }) do
-                if child._msuf2ControlKind == "segment" then selector = child break end
+-- The HUD page (pattern v2, Pages/HUD/HUDPage.lua): one tab per HUD feature in the editor's sticky
+-- top bar. Wide and narrow, every tab is visible inside the header, a click selects that feature and
+-- shows only its panel with an editor shell (Parts | Inspector). At the wide menu its columns fit the
+-- body (the fixture lays out no anchors: the body gets the wide menu's size, as the Minimap check does).
+local function CheckHUDTabs(hud, wide)
+    local head, selector = hud.head and hud.head.head, hud.head and hud.head.selector
+    Check(head and selector and selector:IsVisible() and selector.buttons and #selector.buttons == #hud.tabs,
+        "the HUD top bar lost its feature tabs")
+    local selected = hud.selected
+    for index, button in ipairs(selector.buttons) do
+        local tab = hud.tabs[index]
+        if button:IsVisible() then
+            local _, relative, _, x, y = button:GetPoint()
+            Check(relative == selector and y == 0 and x + button:GetWidth() <= selector:GetWidth() + .01,
+                "HUD tab " .. tab.id .. " leaves the single visible tab row")
+            MenuWorld.FireScript(button, "OnClick", "LeftButton")
+        else
+            Check(selector.more and selector.more:IsVisible(), "hidden HUD tab " .. tab.id .. " has no More button")
+            local options = env.MSUFSuite.Menu.EditorNamespace
+            local original, choices = options.AnchoredContextMenu, {}
+            options.AnchoredContextMenu = function(owner, populate)
+                Check(owner == selector.more, "HUD overflow menu has the wrong anchor")
+                populate(owner, { CreateButton = function(_, label, choose) choices[label] = choose end })
             end
+            MenuWorld.FireScript(selector.more, "OnClick", "LeftButton")
+            options.AnchoredContextMenu = original
+            local choose = choices[selector.values[index].text]
+            Check(type(choose) == "function", "HUD More omitted " .. tab.id)
+            choose()
         end
-        Check(selector, page .. " has no topic selector")
-        CheckTabDivider(ctx._msufSuiteActionBarToolbar or ui.toolbar, selector)
+        Check(button:IsVisible(), "the selected HUD tab " .. tab.id .. " stayed inside More")
+        mw:RunTimers(1000)
+        Check(hud.selected == tab.id, "the HUD tab click did not select " .. tab.id)
+        for id, panel in pairs(hud.panels) do
+            Check(panel:IsShown() == (id == tab.id), "the HUD tab " .. tab.id .. " showed the panel of " .. id)
+        end
+        local shell = hud.shells[tab.id]
+        Check(shell and shell.elementPanel:IsVisible() and shell.inspector:IsVisible(),
+            "the HUD tab " .. tab.id .. " has no visible Parts | Inspector editor")
+        if wide then
+            shell.body:SetSize(1260, 640)
+            shell:Layout()
+            -- One 8 px gap between the columns, two with a preview (Menu/EditorShell.lua Columns).
+            local columns = shell.columns
+            local gaps = columns and columns.preview > 0 and 16 or 8
+            Check(columns and columns.list + columns.inspector + columns.preview + gaps <= shell.body:GetWidth() + 1,
+                "the HUD tab " .. tab.id .. " editor columns do not fit its body")
+        end
     end
+    P.HUDMenu.Choose(hud, selected)
+end
+for _,size in ipairs({1300, 620}) do
+    M.SelectPage("home")
+    M.InvalidatePage("suite_hud")
+    width = size
+    assert(M.SelectPage("suite_hud"), "suite_hud")
+    mw:RunTimers(1000)
+    local hud = P.HUDMenu.ui
+    Check(hud and hud.ctx == M.cache.suite_hud.context and hud.tabs and #hud.tabs >= 10,
+        "suite_hud is not the HUD editor page at " .. size)
+    CheckHUDTabs(hud, size == 1300)
+end
+-- Action bars runs on the shared editor shell (pattern v2): the bar tabs sit in its sticky top bar, no topic tabs.
+for _,size in ipairs({1300, 620}) do
+    M.SelectPage("home")
+    M.InvalidatePage("suite_actionbars")
+    width = size
+    assert(M.SelectPage("suite_actionbars"), "suite_actionbars")
+    mw:RunTimers(1000)
+    local shell = P.EditorRegistry.Module("actionbars").nav.ui
+    Check(shell and shell.selector and shell.elementPanel and shell.inspector, "suite_actionbars has no editor shell at " .. size)
 end
 for _,page in ipairs({"suite_bags","suite_damageMeter","suite_dataTexts"}) do
     local first
@@ -285,26 +324,56 @@ for _,size in ipairs({1300,680,480,950,620,1300}) do
     mw:RunTimers(1000)
     local entry = M.cache.suite_dataTexts
     if size == 480 then
-        Check(entry.context.dataTextWorkspace.navigation:GetWidth()<520, "fixture did not exercise compact DataTexts")
+        Check(entry.context.dataTextShell.head:GetWidth()<520, "fixture did not exercise compact DataTexts")
     end
     CheckHeader(entry)
 end
 local W=M.Widgets
-local captured={}
-local grid=P.RuleGrid
-P.RuleGrid=function(...)
-    local y,entries=grid(...)
-    for _,entry in ipairs(entries or {}) do if entry.widget then captured[entry.rule.key]=entry.widget end end
-    return y,entries
+local captured = {}
+local toggleAt = W.ToggleAt
+W.ToggleAt = function(parent, label, ...)
+    local control = toggleAt(parent, label, ...)
+    captured[control] = label or "toggle"
+    return control
+end
+local grid = P.RuleGrid
+P.RuleGrid = function(...)
+    local y, entries = grid(...)
+    for _, entry in ipairs(entries or {}) do
+        if entry.widget then captured[entry.widget] = entry.rule.key end
+    end
+    return y, entries
 end
 M.SelectPage("suite_nameplates")
 mw:RunTimers(1000)
-for _,spec in ipairs(P.NameplateSections) do
-    for _,tab in ipairs(spec.tabs or {}) do if spec.select then spec.select(tab.id) end end
+-- The Nameplates editor builds a part's settings when the part is selected (the lazy tabs of the
+-- old page): select every part of every plate kind so their switches exist, then check them all.
+local nameplates=P.EditorRegistry.Module("nameplates")
+for _,scope in ipairs(nameplates.registry.Scopes()) do
+    for _,part in ipairs(nameplates.registry.PartsFor(scope)) do
+        Check(nameplates.nav.SelectPart(part.key,{kind=scope,tab="basics"}) and nameplates.nav.SelectPart(part.key,{kind=scope,tab="all"}),"could not select Nameplates part "..part.key)
+        local opened = {}
+        for _, group in ipairs(nameplates.registry.GroupsFor(part, scope)) do
+            for _, key in ipairs(nameplates.registry.SettingsFor(part, group, scope)) do
+                local record = nameplates.registry.Setting(key)
+                local overlay = record and record.editor and record.editor:match("^overlay:(.+)$")
+                if overlay and not opened[overlay] then
+                    opened[overlay] = true
+                    nameplates.overlay.Open(nameplates.nav.Ui(true), overlay, part, scope)
+                    nameplates.overlay.Close()
+                end
+            end
+        end
+    end
 end
-for key,button in pairs(captured) do
+mw:RunTimers(1000)
+local hovered=0
+W.ToggleAt = toggleAt
+P.RuleGrid = grid
+for button,key in pairs(captured) do
     local hover=button._msuf2ToggleRowHover
     if hover then
+        hovered=hovered+1
         Check(not hover:IsShown(),key.." idle hover artwork is shown")
         local hit=button._msuf2LabelHit
         MenuWorld.FireScript(hit,"OnEnter")
@@ -319,5 +388,10 @@ for key,button in pairs(captured) do
         Check(not hover:IsShown(),key.." disabled hover artwork is shown")
     end
 end
-Check(checks>200,"missing real Nameplates coverage")
+-- 2026-12-01: the Nameplates editor builds 188 (Forever) / 189 (Retail) switches with hover art over all
+-- its parts and plate kinds, about five checks each; the HUD tabs, Minimap, Action bars and the Bags,
+-- Damage meter and Data texts headers add about 500. The floors fail when the part walk stops building
+-- the switches or a page loses its editor checks, not when a part gains or loses a setting.
+Check(hovered>=150,"the Nameplates editor built only "..hovered.." switches with hover artwork")
+Check(checks>1000,"missing real menu geometry coverage: "..checks.." checks")
 print("PASS menu geometry/idle-toggle lifecycle "..flavor.." "..checks.." checks")

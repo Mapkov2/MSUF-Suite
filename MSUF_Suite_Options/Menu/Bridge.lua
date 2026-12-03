@@ -102,8 +102,8 @@ function P.ApplyForeverStyle()
     return P.WithHistory("MSUF Forever suite look", "suite:forever-look", function()
         if not S.ApplyGlobalLook("foreverGlass") then return false end
         if Suite.Skin.EnsureEngine() then
-            local skin = _G.MapkoSkin
-            if skin and skin.addonName == "MSUF_Suite_Skin" and skin.Theme and skin.Theme.ApplyLook then
+            local skin = Suite.Skin.LoadedEngine()
+            if skin and skin.Theme and skin.Theme.ApplyLook then
                 if skin.Theme.ApplyLook("foreverGlass") == false then return false end
             end
         end
@@ -118,28 +118,58 @@ function P.Get(id, key)
     return value
 end
 
+-- The settings the player changed in the options, per module in the profile's module state (never
+-- exported): the editors' "changed" marks and their Reset count only these, so a profile that was
+-- never edited, however it was filled (defaults, installer, import), shows nothing changed.
+local function MarkEdited(id, values)
+    local state = S.ModuleState(id)
+    if not state then return end
+    local edited = state.edited
+    if type(edited) ~= "table" then
+        edited = {}
+        state.edited = edited
+    end
+    for key in pairs(values) do edited[key] = true end
+end
+
+function P.Edited(id, key)
+    local state = S.ModuleState(id)
+    local edited = state and state.edited
+    return type(edited) == "table" and edited[key] == true
+end
+
 -- Every write goes through the controller; the page repaints afterwards. The
 -- last refusal per module is shown in that module's status line.
 P.feedback = {}
 
+-- The look setting a setting follows: the module's one (look.key), or, where the catalog entry names one per setting
+-- (look.keyFor: a plate type's own look), that one. nil: no look governs the setting. A look setting follows itself.
+function P.LookKeyOf(look, key)
+    if look.keyFor then return look.keyFor(key) end
+    return look.key
+end
+
 -- Look rules come from the catalog entry (spec.look, see SuiteCatalog.lua):
--- choosing a preset writes its values, and editing one of its visual
--- settings switches the preset to Custom.
+-- choosing a preset writes its values (those of the look's own settings), and
+-- editing one of its visual settings switches the preset to Custom.
 local function LookEdit(id, key, value)
     local look = P.catalog[id].look
-    if not look or not look.key then return nil end
-    if key == look.key then
+    local lookKey = look and P.LookKeyOf(look, key)
+    if not lookKey then return nil end
+    if key == lookKey then
         local preset = look.presets and look.presets[tonumber(value)]
         if not preset then return nil end
         local values = { [key] = value }
-        for setting, choice in pairs(preset) do values[setting] = choice end
+        for setting, choice in pairs(preset) do
+            if P.LookKeyOf(look, setting) == key then values[setting] = choice end
+        end
         -- Choosing Jundies is an explicit request to use the nameplate skin.
         -- Older Forever profiles started with this optional module disabled.
         if id == "nameplates" and tonumber(value) == 1 then values.enabled = true end
         return values
     end
-    if look.custom and look.visualKeys and look.visualKeys[key] and P.Get(id, look.key) ~= look.custom then
-        return { [key] = value, [look.key] = look.custom }
+    if look.custom and look.visualKeys and look.visualKeys[key] and P.Get(id, lookKey) ~= look.custom then
+        return { [key] = value, [lookKey] = look.custom }
     end
 end
 
@@ -174,6 +204,7 @@ function P.Set(id, key, value)
         ok, reason = S.Set(id, key, value)
         return ok
     end)
+    if ok then MarkEdited(id, { [key] = true }) end
     if ok == nil then ok, reason = false, "Finish combat before editing the suite" end
     P.feedback[id] = not ok and reason or nil
     P.Refresh()
@@ -181,15 +212,20 @@ function P.Set(id, key, value)
 end
 function P.SetMany(id, values)
     local look = P.catalog[id].look
-    if look and look.custom and look.visualKeys and type(values) == "table"
-        and values[look.key] == nil and P.Get(id, look.key) ~= look.custom then
+    if look and look.custom and look.visualKeys and type(values) == "table" then
+        -- Every look whose visual setting is edited (and is not itself chosen in this write) goes to Custom.
+        local custom
         for key in pairs(values) do
-            if look.visualKeys[key] then
-                local custom = { [look.key] = look.custom }
-                for setting, value in pairs(values) do custom[setting] = value end
-                values = custom
-                break
+            local lookKey = look.visualKeys[key] and P.LookKeyOf(look, key)
+            if lookKey and values[lookKey] == nil and (not custom or custom[lookKey] == nil)
+                and P.Get(id, lookKey) ~= look.custom then
+                custom = custom or {}
+                custom[lookKey] = look.custom
             end
+        end
+        if custom then
+            for setting, value in pairs(values) do custom[setting] = value end
+            values = custom
         end
     end
     local ok, reason
@@ -197,6 +233,7 @@ function P.SetMany(id, values)
         ok, reason = S.SetMany(id, values)
         return ok
     end)
+    if ok then MarkEdited(id, values) end
     if ok == nil then ok, reason = false, "Finish combat before editing the suite" end
     P.feedback[id] = not ok and reason or nil
     P.Refresh()
@@ -231,11 +268,12 @@ function P.InvalidateSearch() end
 -- the menu through Suite.Options.RefreshAll (set in Register.lua).
 local trackerEnabled
 function P.Refresh()
-    if P.RefreshMinimapPreview then P.RefreshMinimapPreview() end
+    local repaint = rawget(P, "RefreshMinimapPreview")
+    if repaint then repaint() end
     P.ForgetAvailability()
     P.InvalidateSearch()
-    P.RefreshSkinPageShape()
-    P.RefreshDataTextPageShape()
+    if rawget(P, "RefreshSkinPageShape") then P.RefreshSkinPageShape() end
+    if rawget(P, "RefreshDataTextPageShape") then P.RefreshDataTextPageShape() end
     if M.RequestRefresh then M.RequestRefresh(nil, "suite") end
     local enabled = P.Get("objectives", "enabled") == true
     local changed = trackerEnabled ~= nil and trackerEnabled ~= enabled
@@ -463,7 +501,7 @@ function P.Meta(pageKey, id, key, classification, sectionId)
     if classification == "setting" then exact.settingKey = "msufsuite." .. id .. "." .. key
     else exact.historyMode = "none" end
     if M.ControlMeta then return M.ControlMeta(pageKey, "suite", id .. "." .. key, classification, exact) end
-    exact.classification = classification
+    exact.classification, exact.pageKey = classification, pageKey
     return exact
 end
 
@@ -504,6 +542,47 @@ function P.SetButtonText(button, text)
     local label = HM.GetControlLabel(button)
     if label then return P.SetTranslatedText(label, text) end
     return button:SetText(text or "")
+end
+
+-- The menu fonts (Expressway, Friz Quadrata) lack arrows, triangles and
+-- circles: such glyphs render as boxes, so these marks are textures.
+-- P.FoldArrow paints MSUF's fold caret as the sidebar does (right: closed,
+-- up: open); P.ArrowIcon puts the caret into a button, pointing up, down,
+-- left or right; P.ResetIcon is MSUF's undo mark, in the accent.
+local CARET = "Interface\\ChatFrame\\ChatFrameExpandArrow"
+local TURN = { right = 0, up = math.pi * 0.5, left = math.pi, down = math.pi * 1.5 }
+function P.FoldArrow(arrow, open)
+    if Suite.HostBridge.MenuArrow(arrow, open, "nav") then return arrow end
+    arrow:SetTexture(CARET)
+    arrow:SetRotation(open and TURN.up or TURN.right)
+    local color = open and (T.colors.accent or T.colors.text) or T.colors.muted
+    arrow:SetVertexColor(color[1], color[2], color[3], 1)
+    return arrow
+end
+function P.ArrowIcon(button, direction, size)
+    local icon = button:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(size or 10, size or 10)
+    icon:SetPoint("CENTER", button, "CENTER", 0, 0)
+    icon:SetTexture(T.media and T.media.collapseArrow or CARET)
+    icon:SetRotation(TURN[direction] or 0)
+    local color = T.colors.text
+    icon:SetVertexColor(color[1], color[2], color[3], 1)
+    return icon
+end
+function P.ResetIcon(parent, size)
+    local icon = parent:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(size, size)
+    local undo = T.media and T.media.historyUndo
+    if undo then
+        icon:SetTexture(undo)
+        if icon.SetDesaturated then icon:SetDesaturated(true) end
+    else
+        icon:SetTexture(CARET)
+        icon:SetRotation(TURN.left)
+    end
+    local color = T.colors.accent or T.colors.text
+    icon:SetVertexColor(color[1], color[2], color[3], 1)
+    return icon
 end
 -- Hides the title Menu2 puts above a dropdown or segment control.
 function P.HideControlTitle(widget)
@@ -560,6 +639,7 @@ function P.Button(ctx, parent, label, x, y, width, onClick, enabled, meta, optio
         P.Refresh()
     end)
     if meta and M.RegisterControlMetadata then M.RegisterControlMetadata(button, meta, label, "button") end
+    if label == "Move in Edit Mode" then P.Suite.HostBridge.WatchPageMoveButton(M, button, meta) end
     M.TrackRefresh(ctx, function()
         button:SetEnabled((not enabled or enabled()) and not P.Combat() and true or false)
         P.ReconcileSecure(button)
@@ -718,4 +798,12 @@ end
 -- Opens MSUF Edit Mode with a module's element selected; closes the menu.
 function P.MoveOnScreen(id, element, showPopup)
     if P.OpenEditMode(id, element, showPopup) and M.frame and M.frame.Hide then M.frame:Hide() end
+end
+
+function P.SkinningEnabled()
+    local skin = Suite.Skin.LoadedEngine()
+    if skin and type(skin.DB) == "table" then
+        return skin.DB.enabled == true
+    end
+    return Suite.Skin.enabled == true
 end

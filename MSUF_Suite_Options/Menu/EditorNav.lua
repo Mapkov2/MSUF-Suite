@@ -1,0 +1,268 @@
+local _, P = ...
+-- Navigation of an editor page: every jump to a setting, an old section id
+-- or a part goes through here.
+--   Reveal(settingKey, opts)  switches the scope (opts.kind first), selects the
+--     part, opens All settings and the group, scrolls the control into view,
+--     flashes it and focuses it (opts.quiet: no flash). A setting the preview
+--     edits (X/Y, size, layer) has no row: its element is selected in the
+--     preview, on that setting's exact field (SelectInPreview).
+--   RevealSection(sectionId)   <prefix><part>_<group>, an old section id
+--     (registry legacy), <prefix>preview_<scope>, <prefix>status_offset_<key>.
+--   SelectPart(partKey, opts)  opts.tab "basics" | "all", opts.kind, opts.group;
+--     the part's element is selected in the preview (brought into the sample
+--     when it hides it) unless opts.show == false: a list click, a breadcrumb,
+--     a search hit and a link all select it there (owner, 2026-12-01).
+--     Without opts.kind a part the current scope lacks opens on one that holds
+--     it (adapter.ScopeFor(part), else the first such scope).
+--   SelectInPreview(part, key)  the part's element in the preview, focused on
+--     that setting's exact field (adapter.SelectInPreview(partKey, key, ui));
+--     on a page with P.PreviewFields it also focuses and flashes that field.
+--   A color (catalog rule or registry flag color) lands on the part's :::; a
+--   setting with registry topBar = "<ui field>" flashes that top-bar widget; a
+--   part's own switch (no row: the parts list has it) flashes its switch there,
+--   a checklist item's switch its checkbox in the parent's inspector.
+--   Current() -> scope, partKey, tab.   SearchTarget(rule) -> sectionId, title, exact.
+--   AttachPage(ctx, ui)  the editor and the page's missing-section resolver.
+-- The panels build on demand inside these calls, so search and links land on
+-- a cold page too. P.EditorNav.New(mod) returns mod.nav (P.NameplatesNav).
+-- Module hooks (mod.adapter, optional): Select(ui, part, show) -> true when the
+-- module selected it (an element of its preview), Expand(ui) (open a folded
+-- editor), SetScope(scope) (the top bar's scope), Nav() (the navigation the
+-- search opens through; contracts replace it).
+local M, HM = P.M, P.HM
+local EditorNav = {}
+P.EditorNav = EditorNav
+local Impl = {}
+
+local function Scope(mod) return P.EditorRegistry.Scope(mod) end
+local function GlobalPart(mod) return mod.registry.Part(mod.spec.global or "") or mod.registry.Parts()[1] end
+
+-- The editor, building the page first when it has not been built.
+function Impl.Ui(mod, build)
+    local ui = mod.nav.ui
+    if ui or not build or P.Combat() then return ui end
+    M.SelectPage(mod.page)
+    return mod.nav.ui
+end
+
+local function Expand(mod, ui)
+    local hook = mod.adapter.Expand
+    if hook then hook(ui) end
+end
+
+-- The scope a setting shows on: the wanted one, else the current one, else
+-- the first scope it has.
+local function TargetKind(mod, key, wanted)
+    local registry = mod.registry
+    local _, bits = registry.Setting(key)
+    if wanted and registry.HasScope(bits, wanted) then return wanted end
+    local current = Scope(mod)
+    if current and registry.HasScope(bits, current) then return current end
+    for _, kind in ipairs(registry.Scopes()) do
+        if registry.HasScope(bits, kind) then return kind end
+    end
+end
+
+local function SwitchKind(mod, kind)
+    local hook = mod.adapter.SetScope
+    if kind and hook and kind ~= Scope(mod) and mod.spec.scopes then hook(kind) end
+end
+
+-- The scope a part opens on without a wanted one: none (stay) while the
+-- current scope holds it, else the module's choice, else the first that does.
+local function PartKind(mod, part, wanted)
+    local registry, current = mod.registry, Scope(mod)
+    if wanted or not mod.spec.scopes or current == nil or registry.HasScope(part.applies, current) then return wanted end
+    local hook = mod.adapter.ScopeFor
+    local own = hook and hook(part)
+    if own and registry.HasScope(part.applies, own) then return own end
+    for _, kind in ipairs(registry.Scopes()) do
+        if registry.HasScope(part.applies, kind) then return kind end
+    end
+end
+
+function Impl.Current(mod)
+    local ui = mod.nav.ui
+    local part = ui and mod.inspector.Part(ui)
+    return Scope(mod), part and part.key or GlobalPart(mod).key, ui and mod.inspector.Tab(ui, part) or "basics"
+end
+
+-- Selects a part in the editor (nil: the global part) and shows its tab in
+-- the inspector (no tab: the one remembered for the part, Basics at first).
+function Impl.SelectPart(mod, partKey, opts)
+    opts = opts or {}
+    local part = mod.registry.Part(partKey or GlobalPart(mod).key)
+    local ui = mod.nav.Ui(true)
+    if not (ui and part) or P.Combat() then return false end
+    SwitchKind(mod, PartKind(mod, part, opts.kind))
+    Expand(mod, ui)
+    local open = mod.overlay.Current()
+    if open and open.part ~= part then mod.overlay.Close() end
+    local select = mod.adapter.Select
+    if not (select and select(ui, part, opts.show ~= false)) then
+        -- The global part, or a part without an element of its own: the
+        -- inspector reads it from inspectedKey.
+        ui.inspectedKey = part ~= GlobalPart(mod) and part.key or nil
+        ui:RefreshSelection()
+    end
+    mod.inspector.ShowTab(ui, opts.tab)
+    if opts.group then mod.allSettings.RevealGroup(ui, opts.group) end
+    return true
+end
+
+function Impl.Reveal(mod, key, opts, visited)
+    opts = opts or {}
+    local registry = mod.registry
+    local part = registry.PartOf(key)
+    if not part or registry.Dropped(key) or P.Combat() then return false end
+    local ui = mod.nav.Ui(true)
+    local kind = TargetKind(mod, key, opts.kind)
+    if not (ui and kind) then return false end
+    SwitchKind(mod, kind)
+    local record = registry.Setting(key)
+    local blocker = record and record.showWhen and P.MergedRows.HiddenBy(mod.id, record, key, kind)
+    if blocker and blocker ~= key and registry.PartOf(blocker) then
+        visited = visited or {}
+        if not visited[blocker] then
+            visited[key] = true
+            return Impl.Reveal(mod, blocker, opts, visited)
+        end
+    end
+    local overlay = mod.overlay.Current()
+    if overlay and (not record or record.editor ~= "overlay:" .. overlay.overlay) then mod.overlay.Close() end
+    mod.nav.SelectPart(part.key, { tab = "all" })
+    -- A color (a catalog one, or a host color: flag color) has no row: the hit lands on the part's :::.
+    local rule = record and not record.editor and mod.rows.Rule(key)
+    if record and record.color or rule and rule.color then
+        local inspector = ui.inspector
+        if inspector and inspector.part then P.EditorChips.Paint(mod, inspector, inspector.part, inspector.kind) end
+        if not opts.quiet then P.EditorChips.Flash(inspector, "colors") end
+        return true
+    end
+    -- A setting whose one control is a top-bar widget (registry topBar: the module switch) flashes it.
+    if record and record.topBar then return P.EditorChips.FlashWidget(ui[record.topBar]) end
+    -- A part's own switch has no row: its switch in the parts list flashes (an item's checkbox was marked by the selection).
+    if record and registry.SwitchOnly(record, key) then
+        if not registry.ItemOf(key) then mod.nav.FlashListSwitch(ui, part) end
+        return true
+    end
+    -- Position and size live in the preview: the element, on the setting's exact field when the
+    -- sample can show it; the hit has landed on its part either way.
+    if record and (registry.PreviewEdited(record) or record.previewOnly) then
+        mod.nav.SelectInPreview(part, key)
+        -- A layer setting: MSUF's layer overview opens with that element selected.
+        if registry.GeometryKind(record, key) == "layer" then P.EditorChips.RevealLayer(mod, ui) end
+        return true
+    end
+    if record and record.noControl then return record.hidden ~= true end -- A listed hit lands on its owning part.
+    local row = mod.allSettings.Reveal(ui, key, opts)
+    if row and row.spec.overlay then return mod.overlay.Reveal(ui, key, Scope(mod), opts) ~= nil end
+    return row ~= nil
+end
+
+-- The part's switch in the parts list pulses: the list scrolls to the row. False without a row (a part
+-- the list leaves out).
+function Impl.FlashListSwitch(mod, ui, part)
+    local panel = ui.elementPanel
+    local switch = panel and P.ElementList.RevealSwitch(panel, part.key, GlobalPart(mod))
+    if not switch then return false end
+    return P.EditorChips.FlashWidget(switch)
+end
+
+-- The part's element in the preview, focused on `key`'s exact field when given
+-- (adapter.SelectInPreview), else as a list click selects it.
+function Impl.SelectInPreview(mod, part, key)
+    local ui = mod.nav.ui
+    part = mod.registry.Part(part)
+    if P.Combat() or not (ui and part) then return false end
+    local hook = mod.adapter.SelectInPreview
+    if hook then
+        local landed = hook(part.key, key, ui) ~= false
+        -- The exact fields under the preview (P.PreviewFields) focus and flash the key's field; X/Y stay in MSUF's bar.
+        if landed and key then P.PreviewFields.Reveal(key) end
+        return landed
+    end
+    return mod.nav.SelectPart(part.key) ~= false
+end
+
+local function ParseSection(mod, sectionId)
+    local prefix = mod.prefix
+    local id = sectionId:sub(1, #prefix) == prefix and sectionId:sub(#prefix + 1) or sectionId
+    local partKey, groupId = id:match("^([^_]+)_([^_]+)$")
+    local part = partKey and mod.registry.Part(partKey)
+    local group = part and part.groupById[groupId]
+    if group then return part, group end
+end
+function Impl.ParseSection(mod, sectionId) return ParseSection(mod, sectionId) end
+
+-- An old section id names its scope first (friendlyBasics, enemyStyle).
+local function SectionKind(mod, sectionId)
+    if not mod.spec.scopes then return nil end
+    -- A module whose scopes are not id prefixes names the scope itself (DataTexts: bar2_slot3 -> "bar2").
+    local own = mod.spec.sectionScope and mod.spec.sectionScope(sectionId)
+    if own then return own end
+    local id = sectionId:gsub("^" .. mod.prefix, ""):gsub("^preview_", "")
+    local scopes = {}
+    for _, scope in ipairs(mod.registry.Scopes()) do scopes[#scopes + 1] = scope end
+    table.sort(scopes, function(a, b) return #a > #b end)
+    for _, kind in ipairs(scopes) do
+        if id == kind or id:sub(1, #kind) == kind and id:sub(#kind + 1, #kind + 1):match("%u") then return kind end
+    end
+end
+
+function Impl.RevealSection(mod, sectionId)
+    if type(sectionId) ~= "string" or P.Combat() then return false end
+    local key = sectionId:match("^" .. mod.prefix .. "status_offset_(.+)$")
+    if key then return mod.nav.Reveal(key, { quiet = true }) end
+    local part, group = ParseSection(mod, sectionId)
+    local kind
+    if not part then
+        part, group = mod.registry.LegacySection(sectionId)
+        kind = SectionKind(mod, sectionId)
+    end
+    if not part then return false end
+    if kind and not mod.registry.HasScope(part.applies, kind) then kind = nil end
+    return mod.nav.SelectPart(part.key, { tab = "all", kind = kind, group = group and group.id })
+end
+
+------------------------------------------------------------------ search targets
+-- One section per part group, for search rows and the host's exact lookup.
+-- A preview-edited setting has no exact control (its hit selects the element).
+function Impl.SearchTarget(mod, rule)
+    local key, registry = rule.key, mod.registry
+    local part, group = registry.PartOf(key)
+    if not part or registry.Dropped(key) then return mod.prefix .. "more", nil, false end
+    local record = registry.Setting(key)
+    local exact = not (record.noControl or record.previewOnly or record.color or registry.PreviewEdited(record)
+        or registry.SwitchOnly(record, key))
+    return registry.SectionId(part, group), part.label, exact
+end
+
+-- Section ids the page never builds: MSUF's search rows, old ids of saved
+-- favourites and links, preview_<scope>, status_offset_<key>. The search host
+-- reveals them (once per hit); the frame is the group that shows, the open
+-- overlay, else the inspector.
+local function ResolveMissing(mod, ui, sectionId)
+    if P.Combat() or type(sectionId) ~= "string" then return nil end
+    local handled, shownId = mod.searchHost.ResolveSection(sectionId)
+    if not handled then return nil end
+    if mod.overlay.IsOpen() then return mod.overlay.frame end
+    local panel = mod.allSettings.Current(ui)
+    local part, group = ParseSection(mod, shownId)
+    if not part then part, group = mod.registry.LegacySection(shownId) end
+    local shown = panel and group and panel.groups[group.id]
+    return shown and shown.frame or ui.inspector
+end
+
+-- The page's resolver for section ids that have no host section.
+function Impl.AttachPage(mod, ctx, ui)
+    mod.nav.ui = ui
+    if not (ui and ctx.entry) then return end
+    HM.SetMissingSectionResolver(ctx.entry, function(sectionId) return ResolveMissing(mod, ui, sectionId) end)
+end
+
+function EditorNav.New(mod)
+    local nav = P.EditorRegistry.Bind(Impl, mod)
+    mod.nav = nav
+    return nav
+end
