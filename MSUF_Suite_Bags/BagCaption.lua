@@ -127,7 +127,7 @@ local function PreClick(button, mouseButton)
     local rejects = NS.InCombat() or not owner:IsVisible() or not CursorOver(owner)
     if owner == tab and not rejects then
         -- A bag toggle can close open bags or handle a held item or modifier.
-        local held, modified = CursorHasItem and CursorHasItem(), IsModifiedClick and IsModifiedClick()
+        local held, modified = CursorHasItem(), IsModifiedClick()
         rejects = not tab.state or tab.state.frame:IsShown() or not NS.Public(held) or held
             or not NS.Public(modified) or modified or button:GetAttribute("clickbutton1") ~= Backpack()
     elseif not rejects then

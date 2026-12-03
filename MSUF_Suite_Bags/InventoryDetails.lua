@@ -83,11 +83,9 @@ end
 -- localized map name: the first three letters of its first word longer than
 -- three letters (short articles and particles are passed over); a one-word
 -- name in a script without spaces (Chinese, Korean) gives its first two
--- characters. Punctuation is ignored; UTF-8 characters stay whole.
-local function MapTag(mapID)
-    if Details.maps[mapID] then return Details.maps[mapID] end
-    local name = C_ChallengeMode.GetMapUIInfo(mapID)
-    if not S.Public(name) or type(name) ~= "string" then return nil end
+-- characters. Punctuation is ignored; UTF-8 characters stay whole. The menu
+-- sample's keystone gets its tag the same way (Preview.lua).
+local function NameTag(name)
     local words, chosen, longest, longestLength = 0, nil, nil, 0
     for word in name:gmatch("%S+") do
         word = word:gsub("%p", "")
@@ -102,7 +100,15 @@ local function MapTag(mapID)
     else
         tag = Characters(chosen or longest or name, 3)
     end
-    Details.maps[mapID] = tag:upper()
+    return tag:upper()
+end
+Details.NameTag = NameTag
+
+local function MapTag(mapID)
+    if Details.maps[mapID] then return Details.maps[mapID] end
+    local name = C_ChallengeMode.GetMapUIInfo(mapID)
+    if not S.Public(name) or type(name) ~= "string" then return nil end
+    Details.maps[mapID] = NameTag(name)
     return Details.maps[mapID]
 end
 

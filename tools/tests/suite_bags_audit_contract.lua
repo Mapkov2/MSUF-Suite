@@ -235,6 +235,7 @@ do
             model = {lineCount=2}, config = { inventoryColumns = 12 } } end,
         BagsPaintPreviewSlot = function() end,
         BagsPreviewLayout = function() return {} end,
+        BagsReagentMerged = function() return true end,
         BagsPreviewIsPanel = function() return false end,
         BagsFitPreviewRows = function() end,
         BagsPreviewScale = function() return 1 end,
@@ -254,13 +255,16 @@ do
     function methods:GetFrameLevel() return 1 end
     local paint
     local P = { S = S, Suite = setmetatable({ ResolveFont = function() end }, { __index = catalog }), Tr = function(text) return text end, SetTranslatedText = Noop,
+        M = { AddTooltip = function(owner, title, description) owner.tooltip = { title, description } end },
         StylePreviewFont = Noop, MenuWorkspace = { FitHeader = Noop },
         PreviewCanvas = { Button = function() return Region() end, Text = function() return Region() end, Jump = function() return Region() end,
             Runtime = function() return true end, Changed = function() return true end,
             Watch = function(_, fn) paint = fn end },
         catalog = { bags = { rules = rules } } }
     C_Item = { GetItemQualityColor = function() return 1, 1, 1 end }
-    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Bags/BagsPreview.lua"))("MSUF_Suite_Options", P)
+    for _, file in ipairs({ "BagsPreview", "BagsPreviewList", "BagsPreviewReagent" }) do
+        assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Bags/" .. file .. ".lua"))("MSUF_Suite_Options", P)
+    end
     local create = CreateFrame
     CreateFrame = function() return Region() end
     local ui = { header = Region(), width = 600, selected = "bank", Focus = Noop }
@@ -304,11 +308,21 @@ do
         pageItems = {}, entry = { sections = {} } }
     F.SetCurrent(ctx)
     F.M.pages.suite_bags.build(ctx)
-    local found = false
-    for _, section in ipairs(ctx.sections) do
-        if section.sectionId == "suite_bags_bankWindow" then found = true end
+    -- The page is the editor shell (pattern v2): the Bank part holds the bank window's
+    -- background; its size and position are edited in the preview (never sliders).
+    local registry = assert(P.EditorRegistry.Get("bags"), "the Bags page has no editor registry")
+    local bankPart = registry.PartOf("bankBackground")
+    equal(bankPart and bankPart.key, "bank", "the Bank part is available for its background")
+    for _, key in ipairs({ "bankWindowX", "bankWindowY" }) do
+        local record = registry.Setting(key)
+        equal(record ~= nil and registry.PreviewEdited(record) and registry.PartOf(key) == bankPart, true,
+            key .. " is edited on the Bank part in the preview")
     end
-    equal(found, true, "the Bank window section is available for its background")
+    -- The bank's size has a frame in the preview (owner rule 3): its grip on the bank sample and
+    -- the selection bar edit it, never an inspector control; it stays on the Bank part.
+    local scale = registry.Setting("bankWindowScale")
+    equal(scale ~= nil and registry.PreviewEdited(scale) and registry.PartOf("bankWindowScale") == bankPart, true,
+        "bankWindowScale is edited on the Bank part in the preview")
     local visible = P.SectionRules("bags", "bankWindow", function(rule) return not rule.hidden end)
     local keys = {}
     for _, rule in ipairs(visible) do keys[rule.key] = true end

@@ -187,6 +187,7 @@ C_Container = { GetBagName = function() return "Backpack" end,
 C_NewItems = { IsNewItem = function() return true end }
 assert(loadfile(root .. "/MSUF_Suite_Bags/SlotCache.lua"))("Bags", P)
 assert(loadfile(root .. "/MSUF_Suite_Bags/ItemLoads.lua"))("Bags", P)
+assert(loadfile(root .. "/MSUF_Suite_Bags/ReagentInventory.lua"))("Bags", P)
 assert(loadfile(root .. "/MSUF_Suite_Bags/InventoryIndex.lua"))("Bags", P)
 local Index, index = P.InventoryIndex, P.InventoryIndex.New()
 do
@@ -271,7 +272,8 @@ assert(newChecks == 1, "an unchanged bag asked for the new-item flag of a slot t
 -- categories for good. Index.Recent keeps one list per session, so each
 -- "login" loads the file again.
 local function Login()
-    assert(loadfile(root .. "/MSUF_Suite_Bags/InventoryIndex.lua"))("Bags", P)
+    assert(loadfile(root .. "/MSUF_Suite_Bags/ReagentInventory.lua"))("Bags", P)
+assert(loadfile(root .. "/MSUF_Suite_Bags/InventoryIndex.lua"))("Bags", P)
     Index = P.InventoryIndex
     return Index.Recent()
 end

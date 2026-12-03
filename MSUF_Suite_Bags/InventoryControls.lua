@@ -389,7 +389,7 @@ local function SearchRow(frame, left, y)
     elseif view.sidebarToggle then
         view.sidebarToggle:Hide()
     end
-    local archive = P.BagOffline and P.BagOffline.ToolbarButton(view)
+    local archive = P.BagOffline.ToolbarButton(view)
     if archive then
         Place(archive, frame, "TOPLEFT", left, y, 22, 22)
         left = left + 28
@@ -412,7 +412,7 @@ end
 function S.BagsToolsChanged()
     if InventoryView then InventoryView.controlPanel = nil end
     P.InventoryView.Request()
-    if P.BankInventory then P.BankInventory.Request() end
+    P.BankInventory.Request()
 end
 
 local function Tools(panel)

@@ -167,6 +167,8 @@ do
         return create(kind, name, parent, ...)
     end
 end
+P.NS.Suite, P.NS.Skin = S, { GetWindowGripStyle = function() return "automatic" end }
+assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("Core", P.NS)
 P.ChildFrame = dofile(root .. "/tools/tests/suite_test_support.lua").BagsChildFrame(root, S)
 P.BagWidgets = dofile(root .. "/tools/tests/suite_test_support.lua").BagsWidgetsFixture(P)
 P.BagWindowMotion = {
@@ -195,9 +197,9 @@ Enum = { TooltipDataType = { Item = 0 },
 -- Blizzard_SharedXMLGame defines the tooltip data processor at startup.
 TooltipDataProcessor = { AddTooltipPostCall = function() end }
 assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("Core", P.NS)
-for _, file in ipairs({ "SlotCache", "ItemLoads", "InventoryModel", "InventoryIndex", "PlayerGear", "UpgradeMarker", "Presentation", "Appearance", "GridView", "LayoutSafety",
+for _, file in ipairs({ "SlotCache", "ItemLoads", "InventoryModel", "ReagentInventory", "InventoryIndex", "PlayerGear", "UpgradeMarker", "Presentation", "Appearance", "GridView", "LayoutSafety",
     "InventoryDetails", "SavedSearches", "SmartSearch", "FreeSlots", "InventoryActions", "PhysicalSort", "BagHover", "EquippedBags",
-    "WindowResize", "InventoryControls", "InventoryRendering", "InventoryView" }) do
+    "WindowResize", "OfflineInventory", "InventoryControls", "InventoryRendering", "InventoryView" }) do
     assert(loadfile(root .. "/MSUF_Suite_Bags/" .. file .. ".lua"))("Bags", P)
 end
 -- Bags.lua runs the view from its sub-module list after its own refresh and stop.

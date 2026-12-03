@@ -191,7 +191,7 @@ local function BuildModel(state)
     InventoryView.context.searching = InventoryView.index.filtered > 0
     InventoryView.context.query = InventoryView.smartQuery
     InventoryView.context.hasKeyring = InventoryView.index.hasKeyring
-    InventoryView.context.hasReagent = P.ReagentInventory and P.ReagentInventory.active
+    InventoryView.context.hasReagent = P.ReagentInventory.active
     InventoryView.selected = Grid.Build(Model, InventoryView.model, InventoryView.index.items, config, state, InventoryView.context, InventoryView.selected)
 end
 
@@ -214,7 +214,7 @@ Flush = function(event)
         if InventoryView.layout == "native" then M:UpdatePresentation() end
         return
     end
-    if P.ReagentInventory and (M.config.combineReagentBag or ONE_BAG[M.config.inventoryView]
+    if (M.config.combineReagentBag or ONE_BAG[M.config.inventoryView]
         or P.ReagentInventory.active) then
         P.ReagentInventory.Prepare()
     end
@@ -373,7 +373,7 @@ end
 -- (or while protected) its grid is what shows.
 local function WindowHidden()
     M.resizeCorner = nil
-    if P.ReagentInventory then P.ReagentInventory.Release() end
+    P.ReagentInventory.Release()
     P.PhysicalSort.Stop()
     if Offline then Offline.Leave(true) end
     if Keyring then Keyring.Close() end
@@ -502,7 +502,7 @@ end
 
 -- Blizzard's own layout of the combined bag, from the native methods.
 RestoreLayout = function()
-    if P.ReagentInventory then P.ReagentInventory.Release() end
+    P.ReagentInventory.Release()
     if Keyring then Keyring.Hide() end
     InventoryView.restorePending = false
     if not InventoryView.active and InventoryView.events then InventoryView.events:UnregisterAllEvents() end
@@ -525,7 +525,7 @@ end
 -- also after a module error stopped the view in combat.
 function InventoryView.Release()
     if Recent then Recent.Reset() end
-    if P.ReagentInventory then P.ReagentInventory.Release() end
+    P.ReagentInventory.Release()
     P.PhysicalSort.Stop()
     if Offline then Offline.Leave(true) end
     if InventoryView.list then P.BagList.Hide(InventoryView.list) end

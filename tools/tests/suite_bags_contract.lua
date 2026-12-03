@@ -1332,7 +1332,8 @@ end
 state.Client.isForever = false
 -- WoW Forever shows the bank item level switch like Retail does (FV note).
 do
-    local foreverCatalog = { Client = { isForever = true } }
+    local foreverCatalog = { Client = { isForever = true }, Public = function() return true end }
+    UnitClass = UnitClass or function() return "Hunter", "HUNTER" end
     for _, file in ipairs({ "SuiteCatalog", "Catalog/Bags" }) do
         assert(loadfile(root .. "/MSUF_Suite/Core/" .. file .. ".lua"))("MSUF_Suite", foreverCatalog)
     end

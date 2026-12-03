@@ -619,7 +619,9 @@ local function FragmentPositions(index, text)
     end
     for i = #positions, count + 1, -1 do positions[i] = nil end
     if fragment then fragment.text = text
-    else fragments[index.next] = { text = text, positions = positions } end
+    else
+        fragments[index.next] = { text = text, positions = positions }
+    end
     index.next = index.next % SEARCH_FRAGMENTS + 1
     return positions
 end
@@ -630,7 +632,9 @@ local function QueryItems(model, items, query)
     if query ~= model.query then
         local compiled
         if query == model.typedQuery then compiled = model.typedRule
-        else compiled = rules.Compile(query) end
+        else
+            compiled = rules.Compile(query)
+        end
         model.query, model.queryRule = query, compiled
     end
     local rule = model.queryRule

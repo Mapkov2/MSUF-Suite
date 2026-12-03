@@ -123,7 +123,6 @@ local function BagFamily(bag)
     if bag == Enum.BagIndex.Backpack then return 0 end
     -- Forever permits a missing family. Use the same profession-bag check as
     -- Blizzard before allowing a bag with no family value into the shared group.
-    if not IsInventoryItemProfessionBag then return end
     local inventoryID = C_Container.ContainerIDToInventoryID(bag)
     if not Finite(inventoryID) then return end
     local profession = IsInventoryItemProfessionBag("player", inventoryID)
@@ -504,7 +503,7 @@ local function Start(cleanup)
     end
     if cleanup then
         events:RegisterEvent("BAG_UPDATE")
-        if SOUNDKIT and SOUNDKIT.UI_BAG_SORTING_01 then PlaySound(SOUNDKIT.UI_BAG_SORTING_01) end
+        PlaySound(SOUNDKIT.UI_BAG_SORTING_01)
     end
     Step()
     return true
@@ -536,7 +535,7 @@ function Sort.Cleanup()
     end
     if cleanup then return Start(true) end
     P.SortDirection.Refresh()
-    if SOUNDKIT and SOUNDKIT.UI_BAG_SORTING_01 then PlaySound(SOUNDKIT.UI_BAG_SORTING_01) end
+    PlaySound(SOUNDKIT.UI_BAG_SORTING_01)
     C_Container.SortBags()
     return true
 end

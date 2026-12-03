@@ -43,7 +43,7 @@ end
 
 -- A recorded inventory (OfflineInventory.lua) is shown only: nothing moves.
 local function Recorded(view)
-    return view == P.InventoryView and P.BagOffline and P.BagOffline.Active()
+    return view == P.InventoryView and P.BagOffline.Active()
 end
 
 local function MatchScope(view)

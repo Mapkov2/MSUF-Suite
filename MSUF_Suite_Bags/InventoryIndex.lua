@@ -253,7 +253,7 @@ local function SortButtons(index, frame)
             buttons[key], order[#order + 1] = button, key
         end
     end
-    if P.ReagentInventory then P.ReagentInventory.AppendButtons(buttons, order) end
+    P.ReagentInventory.AppendButtons(buttons, order)
     table.sort(order)
     index.ordered = true
 end
@@ -336,7 +336,7 @@ function Index.ReadContainer(index, frame, recent)
         local info, quest, version = Slots.Get(bag, slot)
         local item = Index.ReadButton(index, index.buttons[key], info, quest, version, bag, slot)
         item.bagName = bagName
-        if bag == REAGENT_BAG then item.reagentBag = P.ReagentInventory and P.ReagentInventory.active or nil end
+        if bag == REAGENT_BAG then item.reagentBag = P.ReagentInventory.active or nil end
         if not item.itemID then
             free = free + 1
         elseif Fresh(item, bag, slot) then

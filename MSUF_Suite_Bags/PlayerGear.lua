@@ -52,7 +52,7 @@ local function Changed(_, event, unit)
     if event == "PLAYER_SPECIALIZATION_CHANGED" and (not S.Public(unit) or unit ~= "player") then return end
     Gear.revision = Gear.revision + 1
     P.InventoryView.Request()
-    if P.BankInventory then P.BankInventory.Request() end
+    P.BankInventory.Request()
 end
 
 function Gear.Refresh()
