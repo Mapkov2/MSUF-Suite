@@ -758,6 +758,10 @@ end
 local waits = 0
 EventUtil = { ContinueOnAddOnLoaded = function() waits = waits + 1 end }
 NS.Client.IsAddOnLoaded = function() return false end
+local platform = {}
+MSUF_NS = MSUF_NS or { Client = { Flavor = "Mainline" } }
+assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", platform)
+MSUFSuite.Safety = platform.Safety
 assert(loadfile(skin .. "Adapters/SemanticHUD.lua"))("MSUF_Suite_Skin", NS)
 suiteOwned.cooldownViewers = true
 local hudApplied, hudState = NS.SemanticHUD.Apply("ownedHud")
@@ -4949,6 +4953,10 @@ Section("hidden windows defer cosmetic work until visible", function()
     InCombatLockdown = previousLockdown
     -- Unprotected HUD roots (EncounterTimeline, the encounter warnings, cooldown
     -- viewers shown in combat) paint at once as well, for the same reason.
+    Expect(NS.BlizzardCatalog.FindByFrame("BossTargetFrameContainer") == nil,
+        "the legacy native Bossframes are still registered for skinning")
+    Expect(NS.BlizzardCatalog.FindByFrame("BossFrameContainer") == nil,
+        "the compact native Bossframes are registered for skinning")
     local hudEntry = NS.BlizzardCatalog.FindByFrame("EncounterTimeline")
     local previousTimeline = _G.EncounterTimeline
     local timeline = Window("EncounterTimeline")

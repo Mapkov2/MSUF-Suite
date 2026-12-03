@@ -1429,7 +1429,7 @@ local entries = {
         addon = "Blizzard_UnitFrame",
         frames = {
             "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame", "PartyFrame",
-            "BossTargetFrameContainer", "EncounterBar", "ComboFrame",
+            "EncounterBar", "ComboFrame",
             "PlayerBuffTimerManager",
         },
         mode = hudAccentMode,
@@ -1826,14 +1826,14 @@ end
 -- tools/tests/suite_skin_generic_windows_contract.lua until this review and
 -- its classification are updated deliberately; in game, CatalogGlass.lua
 -- (loads next) closes only an entry whose roots it cannot classify.
-local REVIEWED_CATALOG_FINGERPRINT = "24b62b11-57c1151d"
+local REVIEWED_CATALOG_FINGERPRINT = "2913d8e3-04606dfb"
 local REVIEWED_CATALOG_ENTRIES = 222
-local REVIEWED_CATALOG_ROOTS = 424
+local REVIEWED_CATALOG_ROOTS = 423
 local REVIEWED_SOURCE_REVISION = "297d7aaaa736f346b3e036f38ee088eaf7f8c07f"
 if NS.Client.isForever then
-    REVIEWED_CATALOG_FINGERPRINT = "3e876e88-013a2cf6"
+    REVIEWED_CATALOG_FINGERPRINT = "252b0847-3105a7f8"
     REVIEWED_CATALOG_ENTRIES = 223
-    REVIEWED_CATALOG_ROOTS = 425
+    REVIEWED_CATALOG_ROOTS = 424
     REVIEWED_SOURCE_REVISION = "bebcb6bf309cf41b41bd74f8ca651e6a105b2676"
 end
 

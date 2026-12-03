@@ -20,6 +20,7 @@ local SemanticHUD = {
 NS.SemanticHUD = SemanticHUD
 
 local Field = NS.Safety.Field
+local Public = NS.Safety.Public
 local Call = NS.Safety.Call
 local HasMethod = NS.Safety.HasMethod
 local Dispatch = NS.Safety.Dispatch
@@ -201,14 +202,17 @@ local function SkinExactIcon(state, button, icon, overlay)
 end
 
 local function SkinIconItem(state, item)
+    if not NS.SuiteCore().Safety.CanAccessFrame(item) then return false end
     return SkinExactIcon(state, item, Field(item, "Icon"), FindIconOverlay(item))
 end
 
 local function SkinBarItem(state, item)
-    local iconFrame = Field(item, "Icon")
+    local canAccessFrame = NS.SuiteCore().Safety.CanAccessFrame
+    if not canAccessFrame(item) then return false end
+    local iconFrame, bar = Field(item, "Icon"), Field(item, "Bar")
+    if not canAccessFrame(iconFrame) or not canAccessFrame(bar) then return false end
     local icon = Field(iconFrame, "Icon")
     local overlay = FindIconOverlay(iconFrame)
-    local bar = Field(item, "Bar")
     local barBackground = Field(bar, "BarBG")
     if not iconFrame or not icon or not overlay or not bar or not barBackground then
         return false
@@ -244,7 +248,7 @@ local function ApplyViewer(state, viewer)
     local iterator, invariant, control = pool:EnumerateActive()
     for _ = 1, MAX_ACTIVE_ITEMS do
         local item = iterator(invariant, control)
-        if item == nil then break end
+        if not Public(item) or item == nil then break end
         control = item
         count = count + 1
         if skinItem(state, item) then styled = styled + 1 end
@@ -325,7 +329,7 @@ end
 -- and Forever). Styling just the acquired item styles each item once per
 -- layout pass. In combat the viewer's single deferred pass covers it.
 local function RequestItemForOwners(viewer, item)
-    if not item or CooldownsOwned(false) then return end
+    if not Public(item) or not item or CooldownsOwned(false) then return end
     local definition = ViewerDefinition(viewer)
     if not definition then return end
     local skinItem = definition.kind == "bar" and SkinBarItem or SkinIconItem
