@@ -616,20 +616,29 @@ function H.New(root, client, options)
         Fire(frame, "OnClick", button, false)
         Fire(frame, "PostClick", button, false)
     end
-    -- A hardware click: an enabled button receives the press and the release
-    -- kinds it registered for, each through PreClick, OnClick and PostClick.
-    -- A mouse button released over the map as the client delivers it: the
-    -- map's OnMouseUp script (the Suite wraps Blizzard's on Retail), then
-    -- GLOBAL_MOUSE_UP with the map holding the pointer (the Suite listens
-    -- there on WoW Forever, Input.lua).
+    function W.MapActionFrame()
+        for _, child in ipairs(W.map.children) do
+            if child.clicks and child.passThrough then return child end
+        end
+    end
+    -- Release over the map canvas, away from its buttons. The click layer
+    -- may target the click while the map still has motion focus.
     function W.MapMouseUp(button)
         local map = W.map
-        local handler = map:GetScript("OnMouseUp")
-        if handler then handler(map, button) end
-        map.motionFocus = true
+        local target = W.MapActionFrame()
+        if target and target:IsVisible() then
+            for _, passed in ipairs(target.passThrough) do
+                if passed == button then target = map; break end
+            end
+        else
+            target = map
+        end
+        if target:IsVisible() then Fire(target, "OnMouseUp", button) end
+        map.motionFocus = map:IsVisible()
         W.Event("GLOBAL_MOUSE_UP", button)
         map.motionFocus = false
     end
+    -- A hardware click runs the press and release kinds a button registered.
     function W.HardwareClick(frame, button)
         button = button or "LeftButton"
         if not frame.enabled or options.clientSecurity and not frame:IsVisible() then return end

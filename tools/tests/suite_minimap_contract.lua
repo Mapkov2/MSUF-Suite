@@ -321,7 +321,7 @@ do
     W.Step()
     local S, MM, map = W.S, W.MM, W.map
     local holder, catcher = MM.zoomHolder, MM.catcher
-    check(MM.overlay == nil and map.mouse and map.wheel, "native map must own clicks and wheel")
+    check(map:GetScript("OnMouseUp") == nativeMouseUp and map.mouse and map.wheel, "native map must own pings and wheel input")
     check(not MM.host.mouse and not MM.clip.mouse and not holder.mouse,
         "passive minimap layers must not intercept clicks")
     check(catcher.level < map.level and #map.hookedScripts.OnEnter == 1,
@@ -383,31 +383,31 @@ do
     assert(S.Set("minimap", "scrollZoom", true))
     check(map.wheel, "wheel not restored")
     -- Middle click: tracking menu, calendar, world map; nothing in combat.
-    local mouseUp = map:GetScript("OnMouseUp")
+    local mouseUp = W.MapMouseUp
     local tracking = W.cluster.Tracking.Button
-    mouseUp(map, "MiddleButton")
+    mouseUp("MiddleButton")
     check(tracking.menuOpen, "tracking menu not opened")
-    mouseUp(map, "MiddleButton")
+    mouseUp("MiddleButton")
     check(not tracking.menuOpen, "tracking menu not toggled")
-    mouseUp(map, "LeftButton")
-    mouseUp(map, "RightButton")
+    mouseUp("LeftButton")
+    mouseUp("RightButton")
     check(not tracking.menuOpen and nativeClicks.LeftButton == 1 and nativeClicks.RightButton == 1,
         "native map clicks were swallowed")
     check(nativeClicks.MiddleButton == nil, "middle action also pinged the map")
-    assert(S.Set("minimap", "middleClick", 3)); mouseUp(map, "MiddleButton")
-    assert(S.Set("minimap", "middleClick", 4)); mouseUp(map, "MiddleButton")
+    assert(S.Set("minimap", "middleClick", 3)); mouseUp("MiddleButton")
+    assert(S.Set("minimap", "middleClick", 4)); mouseUp("MiddleButton")
     check(calendar == 1 and MapCalls() == 1 and W.panelCalls[1].shown and W.G.WorldMapFrame.shown,
         "calendar/world map actions")
-    mouseUp(map, "MiddleButton")
+    mouseUp("MiddleButton")
     check(MapCalls() == 2 and not W.panelCalls[2].shown and not W.G.WorldMapFrame.shown,
         "a second middle click did not close the world map")
     W.gameRules[W.G.Enum.GameRule.WorldMapDisabled] = true
-    mouseUp(map, "MiddleButton")
+    mouseUp("MiddleButton")
     W.gameRules[W.G.Enum.GameRule.WorldMapDisabled] = nil
     check(MapCalls() == 2, "middle click opened a world map the game rules disable")
-    W.SetCombat(true); mouseUp(map, "MiddleButton"); W.SetCombat(false)
+    W.SetCombat(true); mouseUp("MiddleButton"); W.SetCombat(false)
     check(MapCalls() == 2, "middle click acted in combat")
-    assert(S.Set("minimap", "middleClick", 1)); mouseUp(map, "MiddleButton")
+    assert(S.Set("minimap", "middleClick", 1)); mouseUp("MiddleButton")
     check(MapCalls() == 2, "middle click nothing")
     -- Rotation: 1 leaves Blizzard's CVar alone and returns a suite write.
     assert(S.Set("minimap", "rotate", 2))

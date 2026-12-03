@@ -79,25 +79,49 @@ do
 end
 
 -- The right click keeps Blizzard's ping until it gets an action.
-do
-    local W = H.New(root, "Mainline")
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local W = H.New(root, client)
     local calendar, pings = 0, {}
     W.G.ToggleCalendar = function() calendar = calendar + 1 end
-    W.map:SetScript("OnMouseUp", function(_, button) pings[button] = (pings[button] or 0) + 1 end)
-    H.Enable(W, { captured = true })
+    local function NativePing(_, button) pings[button] = (pings[button] or 0) + 1 end
+    W.map:SetScript("OnMouseUp", NativePing)
+    H.Enable(W, { captured = true, shape = W.Suite.MinimapShape.WIDE })
     W.Step()
     local S, map = W.S, W.map
-    local mouseUp = map:GetScript("OnMouseUp")
-    mouseUp(map, "RightButton")
+    check(map:GetScript("OnMouseUp") == NativePing, "a Suite handler takes the protected Minimap:PingLocation path")
+    local clicks = assert(W.MapActionFrame(), "missing map action frame")
+    check(clicks:GetParent() == map and select(2, clicks:GetPoint()) == W.MM.clip and clicks:GetFrameLevel() == map:GetFrameLevel()
+        and not clicks.motion and not clicks.wheel, "map actions must track the visible map below its buttons without taking hover or zoom")
+    W.MapMouseUp("RightButton")
     check(pings.RightButton == 1 and calendar == 0, "the default right click must stay Blizzard's ping")
     assert(S.Set("minimap", "rightClick", 3))
-    mouseUp(map, "RightButton")
+    check(map:GetScript("OnMouseUp") == NativePing, "changing the right action replaced Blizzard's handler")
+    W.MapMouseUp("RightButton")
     check(pings.RightButton == 1 and calendar == 1, "the right click did not open the calendar instead of pinging")
-    W.SetCombat(true); mouseUp(map, "RightButton"); W.SetCombat(false)
+    W.SetCombat(true)
+    W.MapMouseUp("RightButton")
+    W.MapMouseUp("LeftButton")
+    W.SetCombat(false)
     check(calendar == 1 and pings.RightButton == 1, "the right click acted in combat")
-    mouseUp(map, "LeftButton")
-    check(pings.LeftButton == 1, "the left click lost its ping")
-    print("Minimap right-click action and Blizzard ping passed")
+    W.MapMouseUp("LeftButton")
+    W.MapMouseUp("Button4")
+    W.MapMouseUp("Button5")
+    check(pings.LeftButton == 2 and pings.Button4 == 1 and pings.Button5 == 1, "native mouse clicks lost their ping")
+    assert(S.Set("minimap", "rightClick", 1))
+    assert(S.Set("minimap", "middleClick", 1))
+    W.MapMouseUp("RightButton")
+    W.MapMouseUp("MiddleButton")
+    check(pings.RightButton == 2 and not pings.MiddleButton and calendar == 1, "resetting the actions routed a click incorrectly")
+    assert(S.Set("minimap", "middleClick", 3))
+    map:SetParent(W.G.UIParent)
+    check(not clicks:IsShown(), "losing ownership left the minimap action frame active")
+    W.Step()
+    check(clicks:IsShown(), "reclaiming the minimap did not restore its custom clicks")
+    assert(S.Set("minimap", "enabled", false))
+    check(not clicks:IsShown() and map:GetScript("OnMouseUp") == NativePing, "disabling the minimap left an action frame active")
+    W.MapMouseUp("MiddleButton")
+    check(pings.MiddleButton == 1, "disabling did not return the middle button to Blizzard")
+    print(client .. " minimap custom clicks and native ping passed")
 end
 
 -- Information texts on mouseover: hidden until the pointer is over the map,

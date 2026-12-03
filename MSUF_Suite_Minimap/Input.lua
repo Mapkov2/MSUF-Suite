@@ -4,15 +4,13 @@ local MM = P.Minimap
 local M = MM.M
 local VISIBILITY, ZOOM, ROTATE = NS.MinimapVisibility, NS.MinimapZoomButtons, NS.MinimapRotate
 local MIDDLE = NS.MinimapMiddleClick
--- Mouse input lives on Blizzard's map itself. A full-size input overlay can
--- intercept map pings and native buttons even when pass-through is requested.
 -- Blizzard's zoom buttons move into a mouse-transparent suite holder. A
 -- motion-only catcher drives mouseover visibility without taking clicks.
 local Finite = S.Finite
 local weak = { __mode = "k" }
 local holder, catcher
 local zoomOutOverlay, zoomOutGlyph, zoomOutTarget
-local inputMap, inputScripts
+local inputMap, originalWheel, clickArea
 local hoverHooked = setmetatable({}, weak)
 local leaveJob
 local zoomShown, zoomHooked = setmetatable({}, weak), setmetatable({}, weak)
@@ -80,7 +78,7 @@ end
 MM.ClickAction = ClickAction
 
 local function MouseUp(_, button)
-    if not M.active or NS.IsCombatLocked() then return end
+    if not M.active or not M.mapOwned or NS.InCombat() then return end
     local action = ClickAction(button)
     if not action then return end
     if action == MIDDLE.TRACKING then
@@ -110,18 +108,8 @@ local function MouseUp(_, button)
     end
 end
 
--- Under WoW Forever's Gamepad UI the map keeps Blizzard's own OnMouseUp and
--- OnMouseWheel. There SmartNavigation scans the panels the frame controls
--- manager focuses (FrameControlsManager.lua FrameShown returns at once
--- outside the Gamepad UI; Blizzard_GamepadSmartNavigation/Utility.lua
--- SmartNavigation_CanFocusFrame reads GetScript("OnMouseUp") and
--- ("OnMouseDown") of every non-Button it finds): a Suite function there would
--- be a Suite-tainted value in that secure scan. The middle-click then arrives
--- as GLOBAL_MOUSE_UP while the map itself holds the pointer (Blizzard pings
--- on it as well), and the wheel zooms through Blizzard's zoom buttons with
--- their sound; their clicks arm the reset (ZoomClicked). The mode follows
--- INPUT_DEVICE_INTERFACE_TRANSITION (Blizzard_SharedXML/InputUtil.lua, the
--- event Forever's own interface switch listens to).
+-- WoW Forever's Gamepad UI observes custom clicks via GLOBAL_MOUSE_UP and
+-- uses Blizzard's wheel zoom, whose button clicks arm the reset.
 local padInput, modeWatch
 local function MapMouseUp(_, _, button)
     local map = inputMap
@@ -130,18 +118,41 @@ local function MapMouseUp(_, _, button)
     if S.Public(over) and over == true then MouseUp(map, button) end
 end
 
--- Puts back Blizzard's own handlers where the Suite's wrappers still sit.
-local function UnwrapMap()
-    local map, scripts = inputMap, inputScripts
-    if map and scripts and MM.Usable(map) then
-        if map:GetScript("OnMouseUp") == scripts.mouseUp then
-            map:SetScript("OnMouseUp", scripts.originalMouseUp)
+function MM.UpdateMapClickArea()
+    local map = inputMap
+    if not map or not M.mapOwned or padInput then
+        if clickArea then
+            clickArea:Hide()
+            clickArea:SetScript("OnMouseUp", nil)
         end
-        if map:GetScript("OnMouseWheel") == scripts.mouseWheel then
-            map:SetScript("OnMouseWheel", scripts.originalMouseWheel)
-        end
+        return
     end
-    inputScripts = nil
+
+    -- Pings need Blizzard's original OnMouseUp to run directly from hardware.
+    -- The click area sits with the map, below its higher-level buttons.
+    if not clickArea then
+        clickArea = S.CreateFrame("Frame", nil, map)
+        clickArea:SetAllPoints(MM.clip)
+    elseif clickArea:GetParent() ~= map then
+        clickArea:SetParent(map)
+    end
+    clickArea:SetFrameLevel(MM.mapLevel)
+    clickArea:SetScript("OnMouseUp", MouseUp)
+    clickArea:SetMouseClickEnabled(true)
+    clickArea:SetMouseMotionEnabled(false)
+    if ClickAction("RightButton") then
+        clickArea:SetPassThroughButtons("LeftButton", "Button4", "Button5")
+    else
+        clickArea:SetPassThroughButtons("LeftButton", "RightButton", "Button4", "Button5")
+    end
+    clickArea:Show()
+end
+
+local function RestoreWheel()
+    if MM.Usable(inputMap) and inputMap:GetScript("OnMouseWheel") == Wheel then
+        inputMap:SetScript("OnMouseWheel", originalWheel)
+    end
+    originalWheel = nil
 end
 
 local function StopPadInput()
@@ -151,37 +162,11 @@ local function StopPadInput()
 end
 
 local function RestoreMapInput()
-    UnwrapMap()
+    RestoreWheel()
     StopPadInput()
     if modeWatch and M.context then MM.Unlisten("INPUT_DEVICE_INTERFACE_TRANSITION", "mapInput") end
     modeWatch, inputMap = nil, nil
-end
-
--- Elsewhere the map's own OnMouseUp and OnMouseWheel are wrapped, not hooked: Blizzard
--- pings on every mouse button (middle-click is the suite's action) and zooms
--- through its zoom buttons with a sound; a post-hook could not suppress either.
--- Other buttons still reach Blizzard's handler, and disable restores both.
-local function WrapMap(map)
-    if inputMap == map and inputScripts
-        and map:GetScript("OnMouseUp") == inputScripts.mouseUp
-        and map:GetScript("OnMouseWheel") == inputScripts.mouseWheel then
-        return
-    end
-    UnwrapMap()
-    local originalMouseUp = map:GetScript("OnMouseUp")
-    local originalMouseWheel = map:GetScript("OnMouseWheel")
-    local mouseUp = function(self, button, ...)
-        if M.active and ClickAction(button) then return MouseUp(self, button) end
-        if originalMouseUp then return originalMouseUp(self, button, ...) end
-    end
-    map:SetScript("OnMouseUp", mouseUp)
-    map:SetScript("OnMouseWheel", Wheel)
-    inputScripts = {
-        originalMouseUp = originalMouseUp,
-        originalMouseWheel = originalMouseWheel,
-        mouseUp = mouseUp,
-        mouseWheel = Wheel,
-    }
+    MM.UpdateMapClickArea()
 end
 
 local InstallMapInput
@@ -202,18 +187,23 @@ function InstallMapInput(map)
         modeWatch = true
         MM.Listen("INPUT_DEVICE_INTERFACE_TRANSITION", "mapInput", InputModeChanged)
     end
-    if inputMap ~= map then UnwrapMap() end
+    if inputMap ~= map then RestoreWheel() end
     inputMap = map
     if S.GamepadUI() then
-        UnwrapMap()
+        RestoreWheel()
         if not padInput then
             padInput = true
             MM.Listen("GLOBAL_MOUSE_UP", "middleClick", MapMouseUp)
         end
     else
         StopPadInput()
-        WrapMap(map)
+        local currentWheel = map:GetScript("OnMouseWheel")
+        if currentWheel ~= Wheel then
+            originalWheel = currentWheel
+            map:SetScript("OnMouseWheel", Wheel)
+        end
     end
+    MM.UpdateMapClickArea()
     MM.HookHover(map)
 end
 

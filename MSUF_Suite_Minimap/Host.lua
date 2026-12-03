@@ -557,6 +557,7 @@ local mapHooked = setmetatable({}, weak)
 local function MapParentChanged(_, parent)
     if MM.placingMap or not M.active or not M.mapOwned or parent == MM.clip then return end
     M.mapOwned = false
+    MM.UpdateMapClickArea()
     if NS.IsCombatLocked() then S.Queue("minimap") else MM.Queue("claim") end
 end
 function MM.HookMap()
@@ -662,6 +663,7 @@ function MM.Claim()
     M.mapOwned = true
     MM.ApplyDecorations()
     S.MinimapDock.SetMap(MM.host)
+    MM.UpdateMapClickArea()
 end
 flushers.claim = MM.Claim
 

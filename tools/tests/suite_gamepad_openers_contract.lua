@@ -697,10 +697,8 @@ Case("minimap", function()
         W.Fire(MM.infoOverlay, "OnLeave")
         durability.mouseOver = false
         -- Middle-click: tracking menu, calendar and world map.
-        -- WoW Forever's SmartNavigation reads GetScript("OnMouseUp") and
-        -- ("OnMouseDown") of every non-Button it scans (Blizzard_GamepadSmart-
-        -- Navigation/Utility.lua SmartNavigation_CanFocusFrame): there the map
-        -- keeps Blizzard's own handlers.
+        -- Blizzard's map owns pings in both modes and wheel zoom in Gamepad UI.
+        assert(W.map:GetScript("OnMouseUp") == nativeMouseUp, "a Suite handler replaced Blizzard's ping")
         if gamepad then
             assert(W.map:GetScript("OnMouseUp") == nativeMouseUp and W.map:GetScript("OnMouseWheel") == nativeWheel,
                 "Forever's map runs a Suite mouse handler SmartNavigation reads")
@@ -784,13 +782,9 @@ Case("routing", function()
     assert(#offenders == 0, "Blizzard's menu or popup opened directly: " .. table.concat(offenders, ", "))
 end)
 
--- The map's own mouse handlers. Retail and Forever's mouse UI keep the
--- Suite's wrappers (no Blizzard ping on the middle-click, a quiet wheel
--- zoom). SmartNavigation scans only under Forever's Gamepad UI
--- (FrameControlsManager.lua FrameShown returns at once outside it), and
--- there the map keeps Blizzard's handlers, which SmartNavigation_CanFocusFrame
--- reads with GetScript. The switch follows INPUT_DEVICE_INTERFACE_TRANSITION,
--- waits for the end of combat and ends with the module.
+-- Blizzard always owns the ping path. The mouse UI uses a click layer for
+-- custom actions and quiet wheel zoom. Gamepad UI uses native handlers and
+-- GLOBAL_MOUSE_UP. Mode changes wait for the end of combat.
 Case("minimap-input-mode", function()
     local nativeMouseUp, nativeWheel = function() end, function() end
     local W = World("Forever", false, function(world)
@@ -801,13 +795,15 @@ Case("minimap-input-mode", function()
     local S, map = W.S, W.map
     H.Enable(W, { captured = true, middleClick = 3 })
     W.Step()
+    assert(map:GetScript("OnMouseUp") == nativeMouseUp, "the mouse UI replaced Blizzard's protected ping handler")
+    local clicks = assert(W.MapActionFrame(), "missing mouse action frame")
     local function Native()
-        return map:GetScript("OnMouseUp") == nativeMouseUp and map:GetScript("OnMouseWheel") == nativeWheel
+        return map:GetScript("OnMouseUp") == nativeMouseUp and map:GetScript("OnMouseWheel") == nativeWheel and not clicks:IsShown()
     end
-    local function Wrapped()
-        return map:GetScript("OnMouseUp") ~= nativeMouseUp and map:GetScript("OnMouseWheel") ~= nativeWheel
+    local function MouseUI()
+        return map:GetScript("OnMouseUp") == nativeMouseUp and map:GetScript("OnMouseWheel") ~= nativeWheel and clicks:IsShown()
     end
-    assert(Wrapped(), "Forever's mouse UI lost the Suite's own map handlers (Blizzard's ping and zoom sound)")
+    assert(MouseUI(), "Forever's mouse UI lost its click actions or quiet wheel zoom")
     W.MapMouseUp("MiddleButton")
     assert(Calls(W) == "ToggleCalendar", "Forever's mouse UI middle-click no longer opens the calendar")
     W.gamepad = true
@@ -819,14 +815,14 @@ Case("minimap-input-mode", function()
     W.MM.CloseMicroMenu()
     W.gamepad = false
     W.Event("INPUT_DEVICE_INTERFACE_TRANSITION", 0, 1)
-    assert(Wrapped(), "leaving the Gamepad UI did not bring the Suite's map handlers back")
+    assert(MouseUI(), "leaving the Gamepad UI did not restore click actions and quiet wheel zoom")
     W.MapMouseUp("MiddleButton")
     assert(Calls(W) == "ToggleCalendar,ToggleCalendar", "the mouse UI middle-click ran twice or not at all")
     -- In combat the protected map takes no script change: the switch waits.
     W.SetCombat(true)
     W.gamepad = true
     W.Event("INPUT_DEVICE_INTERFACE_TRANSITION", 1, 0)
-    assert(Wrapped(), "the input switch changed the protected map's scripts in combat")
+    assert(MouseUI(), "the input switch changed the protected map's scripts in combat")
     W.SetCombat(false)
     W.Step()
     assert(Native(), "the input switch made in combat was not applied after it")
@@ -839,7 +835,7 @@ Case("minimap-input-mode", function()
     assert(Calls(W) == "ToggleCalendar,ToggleCalendar", "a disabled minimap still answered the middle-click")
     assert(S.Set("minimap", "enabled", true))
     W.Step()
-    assert(Wrapped(), "re-enabling on the mouse UI did not wrap the map again")
+    assert(MouseUI(), "re-enabling on the mouse UI did not restore click actions and wheel zoom")
     assert(S.Set("minimap", "enabled", false))
     W.Step()
     assert(Native(), "disabling on the mouse UI did not give the map its own handlers back")
