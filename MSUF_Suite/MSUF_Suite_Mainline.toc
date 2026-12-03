@@ -1,4 +1,4 @@
-## Interface: 120100, 120105, 120107, 16001
+## Interface: 120100, 120105, 120107, 120200, 16001
 ## Title: MSUF Suite
 ## Notes: Alpha interface modules for Midnight Simple Unit Frames. Requires MSUF 7.0.
 ## Author: Mapko

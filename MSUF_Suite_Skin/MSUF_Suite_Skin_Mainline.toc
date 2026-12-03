@@ -1,4 +1,4 @@
-## Interface: 120100, 120105, 120107, 16001
+## Interface: 120100, 120105, 120107, 120200, 16001
 ## Title: MSUF Suite - Skinning
 ## Notes: Window and addon skinning for MSUF Suite.
 ## Author: Mapko

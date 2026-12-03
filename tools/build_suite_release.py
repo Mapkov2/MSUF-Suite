@@ -45,7 +45,7 @@ def validate_addons(root, files, version):
             if "Menu/EditorContent.lua" in entries:
                 raise ValueError("Suite Options declares its native editor loader but MSUF_Suite_EditorContent is missing")
         interfaces = {value.strip() for value in field(content, "Interface").split(",")}
-        missing = {"120105", "120107", "16001"} - interfaces
+        missing = {"120105", "120107", "120200", "16001"} - interfaces
         if missing:
             raise ValueError(f"Missing release interfaces in {tocs[0]}: {', '.join(sorted(missing))}")
     if dependencies.get("MSUF_Suite") != ["MidnightSimpleUnitFrames"]:
@@ -216,7 +216,7 @@ def build(root, output, curseforge_client_beta=False, release_channel="alpha"):
         raise ValueError("Latest changelog does not match the release version")
     requirements = ("**Alpha build. Requires Midnight Simple Unit Frames (MSUF) 7.0. "
                     "CurseForge installs MSUF as a required dependency.**\n\n"
-                    "Supported clients: WoW Retail 12.1.5 and 12.1.7, and WoW Forever 1.60.1.\n")
+                    "Supported clients: WoW Retail 12.1.5, 12.1.7 and 12.2.0, and WoW Forever 1.60.1.\n")
     notes = "# " + title + "\n\n" + requirements + "\n## " + entry + "\n"
     output.mkdir(parents=True, exist_ok=True)
     payload = {path: (root / path).read_bytes() for path in files if path.split("/")[0] in addons}
@@ -236,13 +236,13 @@ def build(root, output, curseforge_client_beta=False, release_channel="alpha"):
         "CURSEFORGE_METADATA.json": {
             "displayName": title + (" (CurseForge Client)" if curseforge_client_beta else ""),
             "releaseType": release_type, "changelogType": "markdown", "changelog": notes,
-            "gameVersionNames": ["12.1.5", "12.1.7", "1.60.1"],
+            "gameVersionNames": ["12.1.5", "12.1.7", "12.2.0", "1.60.1"],
             "relations": {"projects": [{"slug": "midnightsimpleunitframes", "projectID": 1384660,
                                          "type": "requiredDependency"}]},
         },
         "WAGO_METADATA.json": {
             "label": title, "stability": release_channel, "changelog": notes,
-            "supported_retail_patches": ["12.1.5", "12.1.7"], "supported_forever_patches": ["1.60.1"],
+            "supported_retail_patches": ["12.1.5", "12.1.7", "12.2.0"], "supported_forever_patches": ["1.60.1"],
         },
         "RELEASE_MANIFEST.json": {
             "version": version, "tag": "v" + version, "title": title, "githubPrerelease": False,

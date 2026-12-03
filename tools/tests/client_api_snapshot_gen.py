@@ -31,6 +31,7 @@ KNOWN_CLIENTS = {
     "120100": ("12.1.0", "12.1.0"),
     "120105": ("12.1.5", "12.1.5"),
     "120107": ("12.1.7", "fbb18ce126862cedee284308dec404ff93fa27b1"),
+    "120200": ("12.2.0", "74ed16a8532cde358ea16129af4d0af5678182a6"),
     "16001": ("Forever", "upstream/forever"),
 }
 ROOT = Path(__file__).resolve().parents[2]
