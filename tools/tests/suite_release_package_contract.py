@@ -43,6 +43,9 @@ worktree_files = subprocess.check_output(
 worktree_files = sorted({file for file in worktree_files if file and (root / file).is_file()})
 version = builder.field((root / "MSUF_Suite/MSUF_Suite_Mainline.toc").read_text(encoding="utf-8-sig"), "Version")
 addons = builder.validate_addons(root, worktree_files, version)
+without_editor = [path for path in worktree_files if not path.startswith("MSUF_Suite_EditorContent/")]
+rejects(lambda: builder.validate_addons(root, without_editor, version),
+        "Suite Options declared its editor loader but the release omitted the native editor addon")
 builder.validate_payload({file: (root / file).read_bytes() for file in worktree_files if file.split("/")[0] in addons})
 
 with tempfile.TemporaryDirectory(prefix="suite-release-contract-") as temporary:

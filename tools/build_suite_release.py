@@ -40,6 +40,10 @@ def validate_addons(root, files, version):
         if field(content, "Version") != version:
             raise ValueError(f"Mixed release version in {tocs[0]}")
         dependencies[addon] = [value.strip() for value in field(content, "Dependencies").split(",")]
+        if addon == "MSUF_Suite_Options" and "MSUF_Suite_EditorContent" not in addons:
+            entries = {line.strip().replace("\\", "/") for line in content.splitlines()}
+            if "Menu/EditorContent.lua" in entries:
+                raise ValueError("Suite Options declares its native editor loader but MSUF_Suite_EditorContent is missing")
         interfaces = {value.strip() for value in field(content, "Interface").split(",")}
         missing = {"120105", "120107", "16001"} - interfaces
         if missing:
@@ -141,7 +145,7 @@ def validate_preset_media(payload):
         "MSUF_Suite/Core/InstallerScreenshot.lua",
         "MSUF_Suite/Core/Catalog/ActionBars.lua",
         "MSUF_Suite_HUD/ObjectivesVoice.lua",
-        "MSUF_Suite_Nameplates/SlantedHealth.lua",
+        "MSUF_Suite/Core/NameplateShape.lua",
     )
     addon_path = r"Interface\\\\AddOns\\\\[^\"\r\n]+"
     for path in preset_renderers:

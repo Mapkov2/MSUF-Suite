@@ -1,0 +1,3 @@
+local _, P = ...
+P.NameplateBarTextures.InstallEditorControls()
+P.NameplateFonts.InstallEditorControls()
