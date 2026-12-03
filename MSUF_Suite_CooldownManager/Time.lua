@@ -22,11 +22,6 @@ local issecret = NS.IsSecret
 local Dispatch = S.Dispatch
 local EMPTY = C.EMPTY
 local wipe = C.wipe
-local GetCooldown = C_Spell.GetSpellCooldown
-local GetDuration = C_Spell.GetSpellCooldownDuration
-local GetCharges = C_Spell.GetSpellCharges
-local GetChargeDuration = C_Spell.GetSpellChargeDuration
-local GetDisplayCount = C_Spell.GetSpellDisplayCount
 local GetItemCooldown = C_Item.GetItemCooldown
 local GetCategoryCooldown = C_Spell.GetItemCooldown
 local GetItemCount = C_Item.GetItemCount
@@ -34,60 +29,8 @@ local GetInventoryItemCooldown = GetInventoryItemCooldown
 local GetTotemInfo, GetTotemDuration = GetTotemInfo, GetTotemDuration
 local CreateDuration = C_DurationUtil.CreateDuration
 local GetTime = GetTime
--- Spell state readers are scoped to a flush or an immediate cooldown event.
--- Explicit event readers stay independent of an enclosing deferred flush.
-local LiveReads = {
-    cooldown = GetCooldown, duration = GetDuration, charges = GetCharges,
-    chargeDuration = GetChargeDuration, displayCount = GetDisplayCount,
-}
-Time.LiveReads = LiveReads
-
-local function SharedReader(reader, reads, argument)
-    local seen, values = {}, {}
-    local function Read(spell)
-        if reads.invalidated or issecret(spell) then
-            if argument ~= nil then return reader(spell, argument) end
-            return reader(spell)
-        end
-        if not seen[spell] then
-            local value
-            if argument ~= nil then value = reader(spell, argument) else value = reader(spell) end
-            seen[spell], values[spell] = true, value
-        end
-        return values[spell]
-    end
-    local function Clear()
-        wipe(seen)
-        wipe(values)
-    end
-    return Read, Clear
-end
-
-function Time.NewReads()
-    local reads = {}
-    local cooldown, clearCooldown = SharedReader(GetCooldown, reads)
-    local baseDuration, clearBase = SharedReader(GetDuration, reads, true)
-    local displayDuration, clearDisplay = SharedReader(GetDuration, reads, false)
-    local charges, clearCharges = SharedReader(GetCharges, reads)
-    local chargeDuration, clearRecharge = SharedReader(GetChargeDuration, reads)
-    local displayCount, clearCount = SharedReader(GetDisplayCount, reads)
-    reads.cooldown, reads.charges = cooldown, charges
-    reads.chargeDuration, reads.displayCount = chargeDuration, displayCount
-    reads.duration = function(spell, ignoreGCD)
-        if ignoreGCD then return baseDuration(spell) end
-        return displayDuration(spell)
-    end
-    reads.clear = function()
-        clearCooldown()
-        clearBase()
-        clearDisplay()
-        clearCharges()
-        clearRecharge()
-        clearCount()
-        reads.invalidated = nil
-    end
-    return reads
-end
+local LiveReads = C.QueryReads.LiveReads
+Time.LiveReads, Time.NewReads = LiveReads, C.QueryReads.NewReads
 
 local flushReads = Time.NewReads()
 local activeReads = LiveReads

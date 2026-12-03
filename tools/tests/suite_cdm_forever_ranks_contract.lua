@@ -22,7 +22,7 @@ local root = assert(arg[1], "repository root required")
 --     icon: Forever's Retail rows) stays out of the previews and the picker,
 --     while an unlearned record of a spell the client has still shows there.
 local World = dofile(root .. "/tools/tests/cdm_data_world.lua")
-local DATA = { "RankData.lua", "ForeverPresets.lua", "Presets.lua", "GuideProfiles.lua", "Catalog.lua", "CatalogSlices.lua",
+local DATA = { "RankData.lua", "ForeverPresets.lua", "Presets.lua", "GuideProfiles.lua", "Catalog.lua", "CatalogImport.lua", "CatalogSlices.lua",
     "EntryFill.lua", "Resolve.lua", "ResolveStages.lua", "Index.lua" }
 local checks = 0
 local function Check(value, message)

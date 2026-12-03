@@ -17,7 +17,7 @@ local root = assert(arg[1], "repository root required")
 -- by suite_cooldown_manager_render_contract.lua ("item families") and
 -- suite_cooldown_manager_contract.lua (a category of many ranks).
 local World = dofile(root .. "/tools/tests/cdm_data_world.lua")
-local DATA = { "Presets.lua", "GuideProfiles.lua", "Catalog.lua", "CatalogSlices.lua", "EntryFill.lua", "Resolve.lua",
+local DATA = { "Presets.lua", "GuideProfiles.lua", "Catalog.lua", "CatalogImport.lua", "CatalogSlices.lua", "EntryFill.lua", "Resolve.lua",
     "ResolveStages.lua", "Index.lua" }
 local checks = 0
 local function Check(value, message)

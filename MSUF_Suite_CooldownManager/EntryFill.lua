@@ -144,9 +144,17 @@ function Ranks.Expand(set)
 end
 
 ------------------------------------------------------------------ plain lookups
+-- WoW Forever has no C_Spell.SpellHasRange; its global SpellHasRange takes the spell name.
 local function HasRange(spell)
-    local result = spell and C_Spell.SpellHasRange(spell)
-    return Public(result) and result == true
+    if not spell then return false end
+    if C_Spell.SpellHasRange then
+        local result = C_Spell.SpellHasRange(spell)
+        return Public(result) and result == true
+    end
+    local name = SpellHasRange and C_Spell.GetSpellName(spell)
+    if not (Public(name) and type(name) == "string") then return false end
+    local result = SpellHasRange(name)
+    return Public(result) and (result == true or result == 1)
 end
 -- maxCharges is NeverSecret; checked anyway.
 local function Charged(spell)
