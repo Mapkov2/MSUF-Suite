@@ -134,7 +134,7 @@ local function CanStart()
 end
 
 local SPEC = { title = "Cozy Sleeping Bag", rows = Rows, status = Status,
-    help = "Activate the current waypoint to follow the quest chain. Select a step to read its instructions.",
+    help = "Activate the waypoint to follow the chain; select a step for its instructions.",
     actions = {
         { label = "Activate waypoint", enabled = CanStart, run = Start },
         { label = "Stop navigation", enabled = function() return Navigation.selectedSource == SOURCE end,

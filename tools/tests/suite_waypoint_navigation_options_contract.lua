@@ -7,7 +7,7 @@ local P, M = fixture.optionsNS, fixture.M
 local lastView
 fixture.S.Navigation = { Sample = function(model, _, scene, distance)
     model.scene, model.distance = scene, distance
-end }
+end, Turn = function(view, angle) view.angle = angle end }
 fixture.S.DrawNavigationPreview = function(parent, _, model)
     local view = rawget(parent, "testNavigationView")
     if not view then
@@ -22,6 +22,13 @@ fixture.S.DrawNavigationPreview = function(parent, _, model)
     lastView = view
     return view
 end
+-- The size fields under the preview are edit boxes (QoLPreviewFields.lua).
+local boxes, create = {}, CreateFrame
+CreateFrame = function(kind, ...)
+    local frame = create(kind, ...)
+    if kind == "EditBox" then boxes[#boxes + 1] = frame end
+    return frame
+end
 local ctx = { key = "suite_qualityOfLife", width = 850, refreshers = {}, widgets = {}, sections = {},
     pageItems = {}, entry = { sections = {} } }
 fixture.SetCurrent(ctx)
@@ -32,20 +39,68 @@ local resolver = assert(P.HM.GetMissingSectionResolver(ctx.entry))
 assert(resolver(section), "navigation settings are not discoverable")
 local config = fixture.S.Config("navigation")
 assert(config.enabled == false, "opening the preview enabled live navigation")
-local count, size = 0, nil
+CreateFrame = create
+local count, slider = 0, {}
 for _, widget in ipairs(ctx.widgets) do
     local key = widget.meta and widget.meta.settingKey
     if key and key:find("msufsuite.navigation.", 1, true) then count = count + 1 end
-    if key == "msufsuite.navigation.markerSize" then size = widget end
+    if key then slider[key] = true end
 end
-assert(count > 20, "navigation controls were not registered for search: " .. count)
-assert(size and size.set, "waypoint size setting is missing")
-size.set(42)
+assert(count > 15, "navigation controls were not registered for search: " .. count)
+-- Owner rule 3: sizes and the direction offset are edited in the preview, never in a tab.
+local fields = {}
+for _, box in ipairs(boxes) do
+    local key = box.searchMeta and box.searchMeta.settingKey
+    if key then fields[key] = box end
+end
+for _, key in ipairs({ "markerSize", "beamHeight", "cardWidth", "fontSize", "navigatorX", "navigatorY" }) do
+    assert(not slider["msufsuite.navigation." .. key], key .. " is still a tab control")
+    assert(fields["msufsuite.navigation." .. key], key .. " has no exact field under the preview")
+end
+local size = fields["msufsuite.navigation.markerSize"]
+size:SetText("42")
+size.scripts.OnEditFocusLost(size)
 assert(config.markerSize == 42 and config.enabled == false, "editing the disabled preview changed activation")
 assert(fixture.registeredControls["menu2.suite_qualityOfLife.navigation.action.colors.enabled"], "navigation colors are unreachable")
-assert(lastView and math.abs(lastView.root:GetScale() - .425) < .0001, "preview discarded the painter's distance scale")
-fixture.registeredControls["menu2.suite_qualityOfLife.navigation.preview.4"].scripts.OnClick()
-assert(not lastView.root:IsShown(), "No destination preview retained a marker")
-fixture.registeredControls["menu2.suite_qualityOfLife.navigation.preview.1"].scripts.OnClick()
+local stageWidth = assert(ctx.navigationPreview.width)
+local expectedScale = .5 * math.min(.85, stageWidth / 800 * 1.25)
+assert(lastView and math.abs(lastView.root:GetScale() - expectedScale) < .0001, "preview discarded the painter's distance scale")
+-- Owner rule 7: the sample choice lives in the toolbar; every sample draws a marker.
+assert(not fixture.registeredControls["menu2.suite_qualityOfLife.navigation.preview.4"], "the empty sample is still offered")
+local function ChooseView(index)
+    local button = assert(fixture.registeredControls["menu2.suite_qualityOfLife.navigation.preview." .. index])
+    button:GetScript("OnClick")(button, "LeftButton")
+end
+ChooseView(3)
+assert(lastView.root:IsShown() and config.enabled == false, "the off-screen sample hid the marker")
+ChooseView(1)
 assert(lastView.root:IsShown() and config.enabled == false, "preview recovery enabled live navigation")
-print("PASS navigation settings: real menu builds the preview and searchable controls without enabling navigation")
+-- A click selects an element (no navigation): its fields show and its grips size it.
+local ui = assert(ctx.navigationPreview, "the navigation preview is not reachable")
+local card
+ChooseView(2)
+local cardSpec
+for _, region in ipairs(ui.handles.list) do
+    if region.previewKey == "card" then card = region end
+end
+assert(card and card:IsShown(), "the destination card has no target")
+ui.handles:Select(card)
+assert(ui.sizeShown == "card" and ui.sizeViews.card:IsShown() and not ui.sizeViews.symbol:IsShown(),
+    "selecting the card did not show its width field")
+cardSpec = ui.grips.opts.spec(card)
+assert(cardSpec and cardSpec.mode == "wh" and cardSpec.axes == "x", "the card has no width grips")
+local width = cardSpec.clamp(333, nil)
+assert(width == 330 and cardSpec.write(width, nil) and config.cardWidth == 330, "the card grip did not write its width")
+-- Off-screen: the direction display moves by drag and arrow keys, the arrow turns live.
+ChooseView(3)
+assert(ui.scene == 3 and ui.direction:IsShown(), "the off-screen sample has no movable direction display")
+ui.handles:Select(ui.direction)
+assert(ui.sizeShown == "direction" and ui.handles:Nudge(10, -4) and config.navigatorX == 10 and config.navigatorY == -4,
+    "the direction display did not move by keys")
+assert(ui.motion and ui.motion.movers.turn and ui.motion.movers.turn(.1, ui.motion) and lastView.angle,
+    "the off-screen arrow does not turn")
+ChooseView(1)
+assert(not ui.direction:IsShown() and not ui.motion.movers.turn, "the far sample kept the direction display")
+
+print("PASS navigation settings: real menu builds the preview, its exact fields and searchable controls without enabling navigation")
+

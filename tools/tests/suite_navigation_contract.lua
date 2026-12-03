@@ -149,6 +149,7 @@ C_AddOns = {
 local L = setmetatable({}, { __index = function(_, k) return k end })
 MSUF_NS = { L = L, GetEffectiveLocale = function() return "enUS" end }
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
+Support.InstallEditorLoader(C_AddOns, LoadTOC)
 Support.LoadBossTargetIndicator(root, MSUF_NS)
 local dialogs = Support.StaticPopups()
 
@@ -406,11 +407,13 @@ do
     local wasEnabled, wasLoaded = S.Config("bags").enabled, loaded.MSUF_Suite_Bags
     S.Config("bags").enabled, loaded.MSUF_Suite_Bags = false, nil
     assert(rows.suite_bags.availability() == false, "Frame Basics off does not dim the rail")
-    local ctx = { key = "suite_bags", width = 720, wrapper = Widget("Page"), refreshers = {}, widgets = {}, sections = {} }
-    M.pages.suite_bags.build(ctx)
-    assert(#ctx.sections > 0 and #ctx.widgets > 0 and M.PageHasReset("suite_bags"), "dormant module cannot be configured")
+    -- The page is the shared editor shell (pattern v2): its pinned global part's switch is
+    -- the module's enabled setting, so a dormant module is turned on from its page.
+    local bagsEditor = assert(P.EditorRegistry.Get("bags"), "the Bags page has no editor registry")
+    assert(M.pages.suite_bags and bagsEditor.PresenceFor(bagsEditor.Part("window"))[1] == "enabled"
+        and M.PageHasReset("suite_bags"), "dormant module cannot be configured")
     S.Config("bags").enabled = true
-    assert(rows.suite_bags.availability() == false, "unloaded module appears active")
+    assert(rows.suite_bags.availability() == true, "the rail marked an enabled dormant module Off")
     loaded.MSUF_Suite_Bags = true
     assert(rows.suite_bags.availability() == true, "loaded enabled module stays grey")
     S.Config("bags").enabled = false
@@ -420,9 +423,11 @@ do
 
     -- A multi-module destination stays active while any of its modules is on.
     local states = {}
-    for _, id in ipairs({ "objectives", "runSummary", "announcements", "afkScreen", "characterPanel" }) do
-        states[id] = S.Config(id).enabled
-        S.Config(id).enabled = false
+    for _, id in ipairs(Suite.SuiteOrder) do
+        if (P.QoLOwners.PageFor(id) or P.catalog[id].page) == "suite_hud" then
+            states[id] = S.Config(id).enabled
+            S.Config(id).enabled = false
+        end
     end
     local wasRuntimeLoaded, wasCharacterLoaded = loaded.MSUF_Suite_HUD, loaded.MSUF_Suite_CharacterPanel
     loaded.MSUF_Suite_HUD = true
@@ -438,7 +443,7 @@ do
     -- after the older page-reset list was written.
     local qolStates, wasQolLoaded = {}, loaded.MSUF_Suite_QualityOfLife
     for _, id in ipairs(Suite.SuiteOrder) do
-        if P.catalog[id].page == "suite_qualityOfLife" then
+        if (P.QoLOwners.PageFor(id) or P.catalog[id].page) == "suite_qualityOfLife" then
             qolStates[id] = S.Config(id).enabled
             S.Config(id).enabled = false
         end
@@ -466,7 +471,11 @@ local hudTabs = {
     { id = "announcements", label = "Announcements", modules = { "announcements" } },
     { id = "afkScreen", label = "AFK Screen", modules = { "afkScreen" } },
     { id = "characterPanel", label = "Character Panel", modules = { "characterPanel" } },
-    { id = "extras", label = "Additional displays", modules = { "xpBar", visibleFlightModule, "lootToastFilter" } },
+    -- The additional displays are tabs of their own on the pattern v2 page (Pages/HUD/HUDRegistry.lua).
+    { id = "xpBar", label = "Experience bar", modules = { "xpBar" } },
+    { id = visibleFlightModule, label = flavor == "Forever" and "Flight route timer" or "Skyriding HUD",
+        modules = { visibleFlightModule } },
+    { id = "lootToastFilter", label = "Filtered loot notice", modules = { "lootToastFilter" } },
 }
 local hudSettings = {
     objectives = { key = "width", value = 345 },
@@ -480,6 +489,7 @@ local hudSettings = {
 }
 if P.catalog.reputationBar then hudSettings.reputationBar = { key = "factionID", value = 76 } end
 
+local hudShell
 local function BuildHUD()
     local ctx = { key = "suite_hud", width = 720, wrapper = Widget("Page"), refreshers = {}, widgets = {}, sections = {} }
     function ctx:SetContentHeight(value) self.height = value end
@@ -500,8 +510,14 @@ local function BuildHUD()
     P.HUDPreview.Build = function() return { Select = function() end } end
     P.CharacterPanelEditor.Build = function() return Widget("CharacterPreview") end
     P.QoLView.BuildSelected = function() end
+    -- The tabs' editor shells need the real MSUF host; this contract checks the page's tab and reset
+    -- scope only, so each tab gets a stand-in shell (restored after the HUD block).
+    hudShell = { attach = P.EditorShell.Attach, layout = P.EditorShell.Layout }
+    P.EditorShell.Attach = function(_, spec) return { body = spec.body, module = spec.module } end
+    P.EditorShell.Layout = function() end
     M.pages.suite_hud.build(ctx)
-    local workspace = assert(ctx._msufSuiteHUDWorkspace)
+    local workspace = assert(P.HUDMenu.ui, "the HUD page has no tabs")
+    workspace.selector = { set = function(id) P.HUDMenu.Choose(workspace, id) end }
     workspace.selector.set("characterPanel")
     workspace.selector.set("objectives")
     P.HUDPreview.Build, P.CharacterPanelEditor.Build = preview, character
@@ -582,8 +598,9 @@ do
         return true
     end
     for _, tab in ipairs(hudTabs) do
+        local before = loads
         CheckHUDReset(workspace, tab, nil, skin)
-        assert(loads == ((tab.id == "characterPanel" or tab.id == "extras") and 1 or 0),
+        assert(loads - before == (tab.id == "characterPanel" and 1 or 0),
             tab.label .. " reset loaded the Character Panel skin outside its scope")
     end
     CheckHUDReset(workspace, hudTabs[5], hudTabs[1], skin)
@@ -608,6 +625,7 @@ do
         "failure to load the Character Panel skin started a partial reset")
 
     MapkoSkin, Suite.Skin.EnsureEngine = oldSkin, engineLoad
+    P.EditorShell.Attach, P.EditorShell.Layout = hudShell.attach, hudShell.layout
 end
 
 ------------------------------------------------------------------ overview API
@@ -624,7 +642,7 @@ do
     assert(second ~= first and metadataReads == 1, "overview must return a new table and read the version once")
     Suite.RootDB.installation = { revision = 2, status = "skipped" }
     Suite.Database.SetCharacterInstallationStatus("skipped")
-    assert(Suite.GetOverview().needsSetup == true, "a skipped setup still needs setup")
+    assert(Suite.GetOverview().needsSetup == false, "the dashboard offered skipped setup as unfinished")
     Suite.RootDB.installation = { revision = 2, status = "complete", profile = "suite" }
     Suite.Database.SetCharacterInstallationStatus("complete")
     assert(Suite.GetOverview().needsSetup == false, "a completed setup needs none")
@@ -659,7 +677,7 @@ do
     assert(deferred == 1 and dispatched == 1, "startup must defer world entry and use the guarded installer path")
     loggedIn = true
     Suite.freshInstall, Suite.RootDB.installation = true, nil
-    Suite.RootDB.characterInstallations = nil
+    Suite.RootDB.profileInstallations, Suite.RootDB.characterInstallations = nil, nil
     Suite.Host.build = "Classic"
     local due, asked = true, 0
     local previousFrame = M.frame

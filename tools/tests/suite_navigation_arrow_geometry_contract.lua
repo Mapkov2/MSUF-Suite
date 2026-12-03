@@ -104,6 +104,9 @@ local clock = { now = 100, tickers = {}, fired = false }
 GetTime = function() return clock.now end
 IsInInstance = function() return world.instance == true end
 GetUnitSpeed = function() return world.speed end
+IsPlayerMoving = function() return world.speed > 0 end
+UnitOnTaxi = function() return false end
+UnitInVehicle = function() return false end
 -- The geometry follows a camera held active, even with zero player speed.
 IsMouselooking = function() return true end
 PlaySound, PlaySoundFile = function() end, function() end
@@ -788,8 +791,9 @@ world.clamped = false
 events.SUPER_TRACKING_CHANGED(module, "SUPER_TRACKING_CHANGED")
 assert(module.model.mode == navigation.WAYPOINT, "the on-screen destination is not a waypoint marker")
 local onscreen = 0
--- On screen the ticker runs at the sample interval: every 0.1 s frame is a sample.
-local function SampleFrame() Advance(.1) end
+-- A moving on-screen marker samples once a second. Charge the full sample to its existing instruction budget.
+assert(module.interval == 1, "moving on-screen marker lost its throttle")
+local function SampleFrame() Advance(1) end
 for _ = 1, 1000 do
     count = 0
     Measure(SampleFrame)

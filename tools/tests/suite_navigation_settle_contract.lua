@@ -106,6 +106,9 @@ local clock = { now = 100, tickers = {}, fired = false }
 GetTime = function() return clock.now end
 IsInInstance = function() return world.instance == true end
 GetUnitSpeed = function() return world.speed end
+IsPlayerMoving = function() return world.speed > 0 end
+UnitOnTaxi = function() return false end
+UnitInVehicle = function() return false end
 -- Exercise the existing sample budgets while an input keeps the view moving.
 IsMouselooking = function() return true end
 PlaySound, PlaySoundFile = function() end, function() end
@@ -315,6 +318,7 @@ local function Reset(clamped, distance)
     SuperTrackedFrame.IsProtected = nil
     proj.x, proj.y, main.width = 1400, 300, 1000
     world.kind, world.speed, world.clamped, world.distance = 2, 0, clamped, distance
+    events.PLAYER_STOPPED_MOVING(module, "PLAYER_STOPPED_MOVING")
     module:Refresh()
 end
 

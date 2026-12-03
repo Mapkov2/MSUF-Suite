@@ -1,15 +1,29 @@
 local _, P = ...
 local Tr = P.Tr
 local ID, PAGE = "navigation", "suite_qualityOfLife"
-local KEYS = { markerSize = 2, cardWidth = 2, navigatorX = 2, beamHeight = 2, fontSize = 2 }
+local KEYS = { markerSize = 2, cardWidth = 2, navigatorX = 2, navigatorY = 2, beamHeight = 2, fontSize = 2 }
+-- Sizes and the direction display offset are edited in the preview (grips,
+-- drag, the fields under it: NavigationPreview.lua), never in a tab.
+local IN_PREVIEW = { markerSize = true, cardWidth = true, beamHeight = true, fontSize = true,
+    navigatorX = true, navigatorY = true }
+
+local function TabRules(rules)
+    local list = {}
+    for _, rule in ipairs(rules) do
+        if not IN_PREVIEW[rule.key] then list[#list + 1] = rule end
+    end
+    return list
+end
 local TAB_LABELS = { "Basics", "Appearance", "Destinations", "Sounds", "Guides" }
+-- A column narrower than this lists the action buttons one per row.
+local TWO_BUTTON_COLUMNS_FROM = 440
 
 local function Enabled()
     return P.S.Status(ID) == "Active" and not P.Combat()
 end
 
 local function Import()
-    P.AskText("navigation-import", P.Tr("Paste one /way command per line. Nothing is tracked until you choose a saved place."),
+    P.AskText("navigation-import", P.Tr("Paste one /way command per line; nothing is tracked until you choose a place."),
         function(text)
             local navigation = P.S.Navigation
             if not navigation or not Enabled() then return end
@@ -31,12 +45,14 @@ local function Actions(ctx, parent, section, y, width)
     if P.Suite.Client.isForever then
         buttons[#buttons + 1] = { "Cozy Sleeping Bag", function() P.S.Navigation.OpenSleepingBag() end }
     end
+    local columns = width >= TWO_BUTTON_COLUMNS_FROM and 2 or 1
     for index, button in ipairs(buttons) do
-        local column, row = (index - 1) % 2, math.floor((index - 1) / 2)
-        P.Button(ctx, parent, button[1], 16 + column * width / 2, y - row * 35, width / 2 - 6,
+        local column, row = (index - 1) % columns, math.floor((index - 1) / columns)
+        P.Button(ctx, parent, button[1], 16 + column * width / columns, y - row * 35,
+            columns == 1 and width or width / columns - 6,
             button[2], Enabled, P.Meta(PAGE, ID, "action." .. index, "action", section))
     end
-    return y - math.ceil(#buttons / 2) * 35 - 10
+    return y - math.ceil(#buttons / columns) * 35 - 10
 end
 
 local function NavigationTabs(ctx, parent, sectionId, width, sections, y, selectTab)
@@ -68,51 +84,69 @@ local function NavigationTabs(ctx, parent, sectionId, width, sections, y, select
     return row, choose
 end
 
-function P.BuildNavigationDetails(ctx, parent, group, sectionId, width, sections, allRules, keywords, register, resize)
+-- The tabs of the settings below the action buttons; returns the tab choice and the settings' bottom y.
+local function BuildTabs(ctx, parent, group, sectionId, width, sections, keywords, register, y, onResize)
     local panels, choose = {}, nil
     local function Select(index)
-        if choose then
-            choose(index)
-        end
+        if choose then choose(index) end
     end
-    local function Show(index)
+    local tabs, active, lastBottom
+    local function Bottom()
+        return y - tabs:GetHeight() - 8 - panels[active]:GetHeight()
+    end
+    local function Layout()
+        if not active then return end
+        local bottom = Bottom()
+        if bottom == lastBottom then return end
+        local ready = lastBottom ~= nil
+        lastBottom = bottom
+        if ready then onResize(bottom) end
+    end
+    tabs, choose = NavigationTabs(ctx, parent, sectionId, width, sections, y, function(index)
+        active = index
         for number, panel in ipairs(panels) do panel:SetShown(number == index) end
-    end
-    local y = P.BuildNavigationPreview(ctx, parent, width, function(key) Select(KEYS[key] or 1) end)
-    y = Actions(ctx, parent, sectionId, y, width - 32)
-    local tabs
-    tabs, choose = NavigationTabs(ctx, parent, sectionId, width, sections, y, Show)
+        Layout()
+    end)
     local content = CreateFrame("Frame", nil, parent)
     content:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", -16, -8)
     content:SetSize(width, 1)
-    local maxHeight = 0
     for index, section in ipairs(sections) do
         local panel = CreateFrame("Frame", nil, content)
         panel:SetPoint("TOPLEFT")
         panel:SetSize(width, 32)
         panels[index] = panel
-        local bottom, entries = P.RuleGrid(ctx, panel, PAGE, ID, section.rules, -4, width - 32, nil, sectionId, nil, nil, true)
-        register(group, sectionId, entries, keywords)
-        for _, entry in ipairs(entries or {}) do
-            if entry.widget then
-                P.HM.SetSearchTargetPrepare(entry.widget, function()
-                    local revealed = group.reveal(true)
-                    Select(index)
-                    return revealed ~= nil
-                end)
-            end
-        end
+        local bottom, entries = P.QoLColumns.RuleGrid(ctx, panel, PAGE, ID, TabRules(section.rules), -4, width - 32, sectionId)
+
+        register(group, sectionId, entries, keywords, function() Select(index) end)
         panel:SetHeight(math.max(40, -bottom + 8))
-        maxHeight = math.max(maxHeight, -bottom + 8)
     end
     Select(1)
-    local function Bottom() return y - tabs:GetHeight() - 8 - maxHeight end
-    if resize then tabs:HookScript("OnSizeChanged", function() resize(Bottom()) end) end
+    tabs:HookScript("OnSizeChanged", Layout)
+    return Select, lastBottom
+end
+
+-- The waypoint preview on the left, the action buttons and the settings tabs on the right
+-- (QualityOfLife/QoLPreviewColumns.lua).
+function P.BuildNavigationDetails(ctx, parent, group, sectionId, width, sections, allRules, keywords, register, resize)
+    local chooseTab
+    local bottom = P.QoLColumns.Build(ctx, parent, width, resize, {
+        preview = function(column, y, columnWidth, stageHeight)
+            return P.BuildNavigationPreview(ctx, column, columnWidth, function(key)
+                if chooseTab then chooseTab(KEYS[key] or 1) end
+            end, y, stageHeight)
+        end,
+        settings = function(column, y, columnWidth, onResize)
+            y = Actions(ctx, column, sectionId, y, columnWidth - 32)
+            local tabsBottom
+            chooseTab, tabsBottom = BuildTabs(ctx, column, group, sectionId, columnWidth, sections, keywords, register, y,
+                onResize)
+            return tabsBottom
+        end,
+    })
     local shortcut = P.AttachRuleColors(parent, group.title, ID, allRules)
     if shortcut then
         P.M.RegisterControlMetadata(shortcut, P.Meta(PAGE, ID, "action.colors.enabled", "action", sectionId),
             Tr("%s Colors"):format(Tr(group.title)), "button")
     end
-    local bottom = Bottom()
     return bottom, -bottom + 12, shortcut
 end

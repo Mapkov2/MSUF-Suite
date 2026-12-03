@@ -198,7 +198,7 @@ end
 
 function M:Open()
     return S.ToolListWindow.Open(self, { title = "Saved waypoint lists", rows = Rows,
-        help = "Save your position or a map pin. Search by list or place, then activate one waypoint manually.",
+        help = "Save your position or a map pin, then activate one waypoint.",
         empty = "Save a place to start your first route.", actions = {
             { label = "Save my position", run = Here }, { label = "Save map pin", run = Current },
             { label = "Import waypoints", run = Import },

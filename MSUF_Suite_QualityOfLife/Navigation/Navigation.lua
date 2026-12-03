@@ -606,13 +606,13 @@ end
 -- The movement events were not heard: the next sample reads the speed, and
 -- the screen geometry is read again.
 local function Travel(self)
-    local taxi = UnitOnTaxi and UnitOnTaxi("player")
-    local vehicle = UnitInVehicle and UnitInVehicle("player")
+    local taxi = UnitOnTaxi("player")
+    local vehicle = UnitInVehicle("player")
     self.traveling = (Public(taxi) and taxi == true) or (Public(vehicle) and vehicle == true)
 end
 
 local function ReadMovement(self)
-    local moving = IsPlayerMoving and IsPlayerMoving()
+    local moving = IsPlayerMoving()
     self.moving = Public(moving) and moving == true
     Travel(self)
 end
@@ -672,7 +672,7 @@ function Module:Enable()
         self.driver:SetFrameStrata("BACKGROUND")
         self.driver:SetScript("OnShow", function() Visible(self, true) end)
         self.driver:SetScript("OnHide", function() Visible(self, false) end)
-        if self.driver.EnableGamePadStick and C_GamePad and C_GamePad.GetDeviceMappedState then
+        if self.driver.EnableGamePadStick and C_GamePad.GetDeviceMappedState then
             self.driver:SetScript("OnGamePadStick", function(_, stick, x, y)
                 if Public(stick) and stick == "Camera" and Finite(x) and Finite(y) then
                     CameraInput(self, "GamePad", x ~= 0 or y ~= 0)
@@ -692,7 +692,7 @@ function Module:Enable()
     self.repaint = self.context:Coalesce(0, Repaint)
     self.paused = false
     ReadMovement(self)
-    if self.driver.EnableGamePadStick and C_GamePad and C_GamePad.GetDeviceMappedState then
+    if self.driver.EnableGamePadStick and C_GamePad.GetDeviceMappedState then
         self.driver:EnableGamePadStick(true)
     end
     Listen(self)

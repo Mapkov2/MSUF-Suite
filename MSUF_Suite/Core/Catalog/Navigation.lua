@@ -97,10 +97,10 @@ for _, key in ipairs({ "soundTarget", "soundNear", "soundLeave", "soundDistance"
     spec.rules[key].enableKey = "sound"
 end
 Build.Tooltip(spec.rules.showInCombat,
-    "Applies in the open world. Inside dungeons, raids and other instances, navigation always pauses during combat.")
+    "Applies in the open world; in instances, navigation always pauses in combat.")
 Build.Tooltip(spec.rules.guideTomTom,
-    "Also follows Dugi and SilverDragon when they send their destinations through TomTom. Native map pins use Follow map waypoints.")
-Build.Tooltip(spec.rules.pathfinding, "Optional route providers must be installed separately. Plan the selected destination with Plan current route.")
+    "Also follows Dugi and SilverDragon through TomTom; map pins use Follow map waypoints.")
+Build.Tooltip(spec.rules.pathfinding, "Route providers are separate addons; plan with Plan current route.")
 
 local hud = Build.Module("navigationHUD", {
     title = "Map overlay & compass", page = "suite_qualityOfLife", optIn = true, defaultEnabled = false,
@@ -138,11 +138,11 @@ for _, key in ipairs({ "showWaypoint", "showMapMarkers", "showQuestOffers", "sho
 end
 Build.Tooltip(hud.rules.showQuestOffers, "Shows quest starts available on Blizzard's world map.")
 Build.Tooltip(hud.rules.showMapServices,
-    "Shows known mailbox, auction house, bank, innkeeper and trainer locations where data is available.")
+    "Auction houses, banks, innkeepers and trainers too, where data is available.")
 Build.Tooltip(hud.rules.showHandyNotes,
-    "Adds markers from active HandyNotes plugins for the current map. Requires HandyNotes to be loaded.")
+    "Needs HandyNotes loaded.")
 Build.Tooltip(hud.rules.showQuestie,
-    "Adds visible Questie quest and service markers in WoW Forever. An already loaded QuestieDB also refines known service locations.")
+    "WoW Forever only; a loaded QuestieDB also refines service locations.")
 Build.Tooltip(hud.rules.showNavigationMinimap, "Also shows enabled quest, service and nearby map markers on the minimap.")
-Build.Tooltip(hud.rules.showKnownGathering, "Shows known herb and ore locations and remembers successful gathers.")
-Build.Tooltip(hud.rules.showGatheringMinimap, "Show known herb and ore locations alongside Blizzard's tracking.")
+Build.Tooltip(hud.rules.showKnownGathering, "Also remembers your successful gathers.")
+Build.Tooltip(hud.rules.showGatheringMinimap, "Alongside Blizzard's own tracking.")

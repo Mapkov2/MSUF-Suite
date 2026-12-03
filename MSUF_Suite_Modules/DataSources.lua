@@ -178,7 +178,6 @@ end
 -- fresh projections directly and check for a stationary interval once per second.
 function S.ReadPlayerMapPosition(map, openWorld)
     if not Finite(map) or map <= 0 then return end
-    if not UnitPosition then return Project(map) end
     local now = GetTime()
     if movingUntil and now < movingUntil then return Project(map) end
     if not openWorld then

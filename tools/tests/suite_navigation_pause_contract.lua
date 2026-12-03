@@ -114,6 +114,9 @@ local clock = { now = 100, tickers = {}, fired = false }
 GetTime = function() return clock.now end
 IsInInstance = function() return world.instance == true end
 GetUnitSpeed = function() return world.speed end
+IsPlayerMoving = function() return world.inputMovement ~= false and world.speed > 0 end
+UnitOnTaxi = function() return false end
+UnitInVehicle = function() return false end
 -- Exercise the existing sample budgets while an input keeps the view moving.
 IsMouselooking = function() return world.mouselook ~= false end
 C_GamePad = {
@@ -356,7 +359,7 @@ assert(module.paused == true and not Running() and not view.root.shown and navCa
 config.autoNext = false
 guides = calls.refreshGuides
 -- The end of the fight: the event says so while the player's combat flag may still be set.
-combat, world.fighting = false, true
+combat, world.fighting, world.speed = false, true, 0
 Fire("PLAYER_REGEN_ENABLED")
 world.fighting = false
 assert(module.paused == false, "the end of combat did not end the pause")
@@ -609,10 +612,10 @@ local function Second(frames)
 end
 Start(false, 400)
 assert(module.driver.scripts.OnUpdate == nil, "the marker runs a frame script again")
-assert(Pace() == .1, "a marker on screen is not ticked every 0.1 s")
+assert(Pace() == 1, "a moving on-screen marker lost its one-second sample interval")
 reads = navCalls
-local ticks = Second(120)
-assert(ticks >= 9 and ticks <= 10, "a second of 120 frames ticked a marker on screen " .. ticks .. " times")
+local ticks = Second(100)
+assert(ticks == 1, "a second of 100 frames ticked a marker on screen " .. ticks .. " times")
 assert(navCalls - reads == 4 * ticks, "a marker on screen was read outside its ticks")
 Start(true, 400)
 assert(Pace() == 1 / 30, "an off-screen destination is not ticked at the arrow's pace")
@@ -639,11 +642,11 @@ world.instance = false
 -- The pace follows the marker without an event: the destination leaves the screen and comes back.
 Start(false, 400)
 world.clamped = true
-Advance(.1)
+Advance(1)
 assert(module.model.mode == navigation.DIRECTION and Pace() == 1 / 30, "the tick that found the destination off screen kept the pace")
 world.clamped = false
 for _ = 1, 4 do Advance(1 / 30) end
-assert(module.model.mode == navigation.WAYPOINT and Pace() == .1, "the tick that found the destination on screen kept the arrow's pace")
+assert(module.model.mode == navigation.WAYPOINT and Pace() == 1, "the tick that found the destination on screen kept the arrow's pace")
 -- At the arrow's pace the samples keep the frame script's cadence at 30 frames per second and below:
 -- every third tick at 30 (and every third frame at 22), every second frame at 20 and at 11, every frame
 -- at 10. Above 30 a sample falls on a tick of the ticker: at 100 frames per second a tick is four frames
@@ -666,6 +669,7 @@ assert(fast >= 8.3 and fast <= 8.4, "100 frames per second off screen: " .. fast
 -- the first tick after that is a full sample even if the marker had settled.
 Start(false, 400)
 world.speed = 0
+Fire("PLAYER_STOPPED_MOVING")
 Fire("SUPER_TRACKING_CHANGED")
 assert(module.settled == true, "probe: the still player did not settle the marker")
 UIParent.shown = false
@@ -883,6 +887,7 @@ assert(walk.nav == 4 and walk.speed == 1 and module.settled == true, "a camera t
 SuperTrackedFrame.GetCenter = nil
 -- (d) Movement the client reported no event for (the speed alone): the speed is read on every sample and
 -- the marker does not settle.
+world.inputMovement = false
 world.speed = 7
 Start(false, 900)
 walk = Walk(20, .5, Yards)

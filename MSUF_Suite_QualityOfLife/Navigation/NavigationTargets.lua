@@ -174,7 +174,7 @@ function Navigation.OpenPlaces()
     local owner = Navigation.owner
     if not owner then return end
     return Suite.ToolListWindow.Open(owner, { title = "Saved waypoint lists", rows = Rows,
-        help = "Choose a saved destination or save your position. Route stops follow the order of their list.",
+        help = "Choose a saved destination or save your position; stops follow the list order.",
         empty = "Save a place to start your first route.", actions = {
             { label = "Save my position", run = Navigation.SaveHere },
             { label = "Activate waypoint", enabled = function(_, row) return row ~= nil end, run = Activate },

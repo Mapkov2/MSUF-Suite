@@ -63,9 +63,9 @@ end
 
 local LABELS = { "title", "route", "time", "status", "landText" }
 
-local function Create(self)
+local function Create(self, parent)
     if self.host then return end
-    local host = S.CreateFrame("Frame", nil, UIParent)
+    local host = S.CreateFrame("Frame", nil, parent or UIParent)
     host.background = S.CreateTexture(host, nil, "BACKGROUND")
     host.background:SetAllPoints()
     host.background:SetColorTexture(CARD_PANEL[1], CARD_PANEL[2], CARD_PANEL[3], CARD_PANEL[4])
@@ -251,12 +251,11 @@ end
 
 -- Font/style choices are applied only on Enable and Refresh; taxi events
 -- arrange the text only when the displayed route or flight state changes.
-local function Layout(self)
+local function StyleDisplay(self)
     local c, host = self.config, self.host
     local bar = c.displayStyle == BAR
     if bar then CreateBar(self) end
     self.barStyle = bar
-    Place(self, self.slot)
     local _, class = UnitClass("player")
     local color = c.classColor and S.Public(class) and RAID_CLASS_COLORS[class]
     for i = 1, #LABELS do
@@ -280,6 +279,11 @@ local function Layout(self)
         host.sheen:Hide()
         S.PlaceEdges(host.edges, host, 0)
     end
+end
+
+local function Layout(self)
+    Place(self, self.slot)
+    StyleDisplay(self)
 end
 
 -- The Timer bar: the destination at the left and the time at the right on
@@ -359,6 +363,32 @@ local function Arrange(self)
     local height = host.landText:GetStringHeight() + 10
     host.land:SetSize(c.width - 20, height)
     host:SetSize(c.width, y + height + 8)
+end
+
+-- The options canvas owns this display. It uses the game's two layouts without taking an
+-- experience-bar slot, starting a countdown or requesting a landing.
+function S.DrawFlightTimerPreview(parent, config, route, learning)
+    local sample = parent.suiteFlightTimerSample
+    if not sample then
+        sample = {}
+        parent.suiteFlightTimerSample = sample
+        Create(sample, parent)
+        sample.host.land:EnableMouse(false)
+        sample.host.land:SetScript("OnClick", nil)
+    end
+    sample.config, sample.current = config, route
+    StyleDisplay(sample)
+    local host = sample.host
+    host.title:SetText(sample.barStyle and route.destination or route.names[1] .. " > " .. route.destination)
+    host.route:SetText(table.concat(route.names, " > ", 2, #route.names - 1))
+    host.time:SetText(learning and "0:42" or "1:42")
+    host.status:SetText(S.Text(learning and "Learning flight time" or "Remaining time"))
+    host.land:SetEnabled(false)
+    host.landText:SetAlpha(.45)
+    PaintBar(sample, nil, nil, not learning and PREVIEW_FILL or nil)
+    Arrange(sample)
+    host:SetShown(not config.hideDisplay)
+    return host
 end
 
 local function Elapsed(self)

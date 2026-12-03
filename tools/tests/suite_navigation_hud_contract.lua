@@ -126,6 +126,12 @@ function PlaySound(sound, channel)
     calls.sounds = calls.sounds + 1
 end
 function IsInInstance() return world.instance end
+function GetTime() return world.time or 0 end
+function UnitPosition()
+    local position = world.position
+    if position == secret then return secret end
+    if position then return position.x, position.y, 0, world.map end
+end
 function GetBindingKey(command)
     assert(command == overlay)
     return world.overlayKey
@@ -643,7 +649,7 @@ headings, positionCalls = calls.headings, calls.positions
 world.heading = -math.rad(99)
 Tick()
 MarkerTick()
-assert(eastPin.point == anchor and calls.positions == positionCalls + 1 and calls.headings == headings + 1,
+assert(eastPin.point == anchor and calls.positions == positionCalls and calls.headings == headings + 1,
     "turning alone must reuse position and heading samples and keep the marker anchored")
 local northA, northB = NS.Compass.MarkerOffsets(hud.compass, 0)
 assert(northA < northB and math.abs(northB - northA - hud.compass.periodPixels * hud.compass.unitsPerPixel) < .000001)

@@ -105,6 +105,9 @@ local clock = { now = 100, tickers = {}, fired = false }
 GetTime = function() return clock.now end
 IsInInstance = function() return world.instance == true end
 GetUnitSpeed = function() return world.speed end
+IsPlayerMoving = function() return world.speed > 0 end
+UnitOnTaxi = function() return false end
+UnitInVehicle = function() return false end
 IsMouselooking = function() return true end
 PlaySound, PlaySoundFile = function() end, function() end
 SOUNDKIT = { MAP_PING = 1 }
@@ -236,8 +239,8 @@ module.config, module.context, module.active = config, context, true
 module:Enable()
 assert(module.view.root:IsShown() and SuperTrackedFrame.Icon:GetAlpha() == 0)
 assert(taxi.enabled == 1 and taxi.refreshed > 0, "enabling navigation did not start the flight map markers")
--- Prime Lua's call stack before measuring allocations in a warm loop.
-Advance(.1)
+-- Prime the walking marker's one-second sample before measuring the warm path.
+Advance(1)
 local before, nativeDistanceReads = counters.writes, counters.distance
 collectgarbage("collect")
 collectgarbage("stop")
@@ -246,7 +249,7 @@ local instructions = 0
 local function CountInside() if clock.inside then instructions = instructions + 1 end end
 local memory = collectgarbage("count")
 debug.sethook(CountInside, "", 1)
-for _ = 1, 1000 do Advance(.1) end
+for _ = 1, 1000 do Advance(1) end
 debug.sethook()
 local allocated = collectgarbage("count") - memory
 collectgarbage("restart")
@@ -519,7 +522,7 @@ do
     assert(module.view.root:IsShown() and module.model.mode == navigation.WAYPOINT and SuperTrackedFrame.Icon:GetAlpha() == 0,
         "a placed and measured destination stayed hidden behind the native Invalid state")
     state = Enum.NavigationState.Disabled
-    Advance(.1)
+    Advance(1)
     assert(not module.view.root:IsShown() and SuperTrackedFrame.Icon:GetAlpha() == 1, "disabled navigation kept the marker")
     state, world.distance = Enum.NavigationState.Invalid, 0
     Advance(.25)
