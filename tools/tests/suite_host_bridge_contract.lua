@@ -493,4 +493,33 @@ do
     hooksecurefunc, _G.MSUF_NS = hook, previous
 end
 
+-- The widget protocol owns the host's private selection driver. Loading that protocol installs
+-- nothing; opening the Suite menu adds only its navigation hook.
+do
+    local bridge, hooks, previousHook = {}, {}, hooksecurefunc
+    local menu = { UpdateNav = function() end, activeKey = "suite_tab", navPrimaryForKey = { suite_tab = "suite" } }
+    hooksecurefunc = function(owner, key, callback)
+        Check(owner == menu and key == "UpdateNav" and hooks[key] == nil, "unexpected menu contrast watcher")
+        hooks[key] = callback
+    end
+    assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", { HostBridge = bridge })
+    Check(bridge.InstallNavigationContrast and not next(hooks), "selection contrast belongs to the widget protocol")
+    local driver = { alpha = 0.73, GetAlpha = function(self) return self.alpha end,
+        SetAlpha = function(self, alpha) self.alpha = alpha end }
+    local button = {}
+    local motion = { selected = button, driver = driver }
+    button._msuf2SelectionMotion = motion
+    menu.navButtons = { suite = button }
+    bridge.InstallNavigationContrast(menu, { suite = true })
+    Check(math.abs(driver.alpha - 0.73 * 0.18) < 0.00001, "Suite did not preserve the original fill strength")
+    hooks.UpdateNav("suite")
+    Check(math.abs(driver.alpha - 0.73 * 0.18) < 0.00001, "visiting a Suite tab scaled its fill again")
+    hooks.UpdateNav("core")
+    Check(driver.alpha == 0.73, "the Core page did not recover its actual fill strength")
+    motion.selected = nil
+    hooks.UpdateNav("suite")
+    Check(driver.alpha == 0.73, "a different button owns this selection driver")
+    hooksecurefunc = previousHook
+end
+
 print("Suite host bridge: " .. checks .. " checks passed")

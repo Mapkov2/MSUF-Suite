@@ -394,4 +394,20 @@ end
 -- the switches or a page loses its editor checks, not when a part gains or loses a setting.
 Check(hovered>=150,"the Nameplates editor built only "..hovered.." switches with hover artwork")
 Check(checks>1000,"missing real menu geometry coverage: "..checks.." checks")
+-- Rebuild the actual rail after mounting Suite, as on a fresh game load. Core reuses one
+-- animated selection driver as the user goes between Suite, ordinary Core and protected entries.
+do
+    local rail = env.CreateFrame("Frame", nil, env.UIParent)
+    rail:SetSize(240, 800)
+    M.BuildNavRail(rail)
+    M.UpdateNav("suite_nameplates")
+    local driver = assert(M.navButtons.suite_nameplates._msuf2SelectionMotion.driver)
+    Check(math.abs(driver:GetAlpha() - 0.18) < 0.001, "native Suite selection fill washed out its text")
+    for _, key in ipairs({ "suite_chat", "opt_bars", "suite_nameplates", "suite_cooldownManager", "suite_buffReminders" }) do
+        assert(M.navButtons[key], key)
+        M.UpdateNav(key)
+        local expected = (key == "suite_chat" or key == "suite_nameplates") and 0.18 or 1
+        Check(math.abs(driver:GetAlpha() - expected) < 0.001, key .. " inherited another page's selection fill")
+    end
+end
 print("PASS menu geometry/idle-toggle lifecycle "..flavor.." "..checks.." checks")

@@ -534,6 +534,28 @@ function HostBridge.MenuNavIcon(button, key, cell)
     return true
 end
 
+-- The host's selected rail fill is a shared animated frame. Its foreground remains at full
+-- opacity. Keep ordinary host pages at the driver's original opacity when leaving the Suite.
+function HostBridge.InstallNavigationContrast(menu, pages)
+    if not AppearanceAction(menu, "UpdateNav") then return end
+    local previous, originalAlpha
+    local function Refresh(key)
+        local navKey = menu.navPrimaryForKey and menu.navPrimaryForKey[key] or key
+        local button = pages[navKey] and menu.navButtons and menu.navButtons[navKey]
+        local motion = button and button._msuf2SelectionMotion
+        local driver = motion and motion.selected == button and motion.driver or nil
+        if driver == previous then return end
+        if previous then previous:SetAlpha(originalAlpha) end
+        previous = driver
+        if driver then
+            originalAlpha = driver:GetAlpha()
+            driver:SetAlpha(originalAlpha * 0.18)
+        end
+    end
+    hooksecurefunc(menu, "UpdateNav", Refresh)
+    if menu.activeKey then Refresh(menu.activeKey) end
+end
+
 -- Menu2's caret texture; kind "nav" paints a rail group title, otherwise a
 -- section header. Returns false when Menu2 is absent.
 function HostBridge.MenuArrow(arrow, open, kind)
