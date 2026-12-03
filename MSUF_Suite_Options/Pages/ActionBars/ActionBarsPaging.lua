@@ -1,6 +1,6 @@
 local _, P = ...
-local Suite, S, M, W, Tr, HM = P.Suite, P.S, P.M, P.W, P.Tr, P.HM
-local ID, PAGE, SECTION = "actionbars", "suite_actionbars", "suite_actionbars_bar_paging_guided"
+local Suite, S, M, W, Tr = P.Suite, P.S, P.M, P.W, P.Tr
+local ID, PAGE, SECTION = "actionbars", "suite_actionbars", "suite_actionbars_paging_rules"
 local NO_RULE, LAST_MANUAL_PAGE, LAST_FORM_PAGE = 0, 6, 11
 local TRIGGERS = {
     { value = "[mod:shift]", modifier = "Shift" },
@@ -94,13 +94,17 @@ local function Status(rules, labels, index)
         lines[1] = Tr("Not applied: %s"):format(Tr(why):format(a, b))
     end
     for _, rule in ipairs(rules) do
-        lines[#lines + 1] = labels[rule.trigger] .. " \226\134\146 " .. PageLabel(rule.page, index)
+        -- "›", not an arrow: the menu fonts have no arrow glyphs.
+        lines[#lines + 1] = labels[rule.trigger] .. " \226\128\186 " .. PageLabel(rule.page, index)
     end
     return table.concat(lines, "\n")
 end
 
-local function Editor(ctx, builder, body, selected)
-    local width = math.max(240, (HM.GetSectionWidth(body) or builder.width or 720) - 32)
+-- The guided paging editor in `body` (the Page switching part's inline row,
+-- below the bar's manual paging text). Returns the bottom y; resize(bottom)
+-- follows a status text that grows or shrinks.
+function Page.Editor(ctx, body, selected, width, resize)
+    width = math.max(240, width or 410)
     local title = "Switch the actions on this bar when a condition is met. The first matching rule wins."
     local help = P.Description(body, title, 16, -18, width)
     local y = -30 - math.max(14, math.ceil(help:GetStringHeight() or 14))
@@ -157,15 +161,10 @@ local function Editor(ctx, builder, body, selected)
         local bottom = statusY - math.max(14, math.ceil(status:GetStringHeight() or 14))
         if lastBottom ~= bottom then
             lastBottom = bottom
-            P.FinishBody(builder, body, bottom)
+            if resize then resize(bottom) end
         end
     end
     M.TrackRefresh(ctx, Refresh)
     Refresh()
-end
-
-function Page.Build(ctx, builder, selected)
-    P.LazySection(builder, SECTION, Tr("Paging for the selected bar"), true, {
-        content = function(body) Editor(ctx, builder, body, selected) end,
-    })
+    return lastBottom
 end

@@ -721,3 +721,26 @@ function Steps.MinimapLocationChoice(modules)
     end
     minimap.infoLocationSource = 1
 end
+
+-- The two old switches gated five page choices. Zero now skips just that trigger.
+-- Keep dormant numbers in the profile so migration and export retain every old choice.
+local TARGET_PAGES = { Friendly = 1, Hostile = 2 }
+local MODIFIER_PAGES = { Shift = 2, Ctrl = 3, Alt = 4 }
+local function MigratePageGroup(bars, master, pages)
+    local enabled = bars[master]
+    for suffix, oldDefault in pairs(pages) do
+        local key, saved = "page" .. suffix, "savedPage" .. suffix
+        if bars[saved] == nil and (enabled ~= nil or bars[key] ~= nil) then
+            local oldPage = bars[key] or oldDefault
+            bars[saved] = oldPage
+            bars[key] = enabled == true and oldPage or 0
+        end
+    end
+    bars[master] = nil
+end
+function Steps.ActionBarTriggerPages(modules)
+    local bars = Module(modules, "actionbars")
+    if not bars then return end
+    MigratePageGroup(bars, "pagingTarget", TARGET_PAGES)
+    MigratePageGroup(bars, "pagingModifiers", MODIFIER_PAGES)
+end

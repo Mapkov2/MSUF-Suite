@@ -123,7 +123,8 @@ end
 -- True when bar 1 must not follow Blizzard's native page: its keys then
 -- click the suite buttons instead of the hidden Blizzard ones.
 function AB.CustomPaging(config)
-    if config.pagingTarget or config.pagingModifiers or config.disableFormPaging or config.disableMoonkinPaging
+    if (config.pageFriendly or 0) > 0 or (config.pageHostile or 0) > 0 or (config.pageShift or 0) > 0
+        or (config.pageCtrl or 0) > 0 or (config.pageAlt or 0) > 0 or config.disableFormPaging or config.disableMoonkinPaging
         or SkyridingOptOut(config) or MainCustom(config) then return true end
     for page = FIRST_MANUAL_PAGE, LAST_MANUAL_PAGE do
         if AB.ReservedPage(config, page) then return true end
@@ -132,7 +133,7 @@ function AB.CustomPaging(config)
 end
 
 local function AddPage(driver, condition, page, config)
-    if AB.ReservedPage(config, page) then return driver end
+    if not page or page <= 0 or AB.ReservedPage(config, page) then return driver end
     return driver .. condition .. page .. "; "
 end
 
@@ -144,15 +145,11 @@ end
 -- page keeps its precedence (turning form paging off hands forms to it).
 function AB.PageDriver(config)
     local driver = SPECIAL
-    if config.pagingModifiers then
-        driver = AddPage(driver, "[mod:shift] ", config.pageShift, config)
-        driver = AddPage(driver, "[mod:ctrl] ", config.pageCtrl, config)
-        driver = AddPage(driver, "[mod:alt] ", config.pageAlt, config)
-    end
-    if config.pagingTarget then
-        driver = AddPage(driver, "[help] ", config.pageFriendly, config)
-        driver = AddPage(driver, "[harm] ", config.pageHostile, config)
-    end
+    driver = AddPage(driver, "[mod:shift] ", config.pageShift, config)
+    driver = AddPage(driver, "[mod:ctrl] ", config.pageCtrl, config)
+    driver = AddPage(driver, "[mod:alt] ", config.pageAlt, config)
+    driver = AddPage(driver, "[help] ", config.pageFriendly, config)
+    driver = AddPage(driver, "[harm] ", config.pageHostile, config)
     for page = FIRST_MANUAL_PAGE, LAST_MANUAL_PAGE do
         driver = AddPage(driver, "[bar:" .. page .. "] ", page, config)
     end
@@ -200,6 +197,8 @@ local function ApplyMainPaging(config)
         end
         bar.pageReady = true
     end
+    bar.hasTargetPages = (config.pageFriendly or 0) > 1 or (config.pageHostile or 0) > 1
+    bar.hasModifierPages = (config.pageShift or 0) > 1 or (config.pageCtrl or 0) > 1 or (config.pageAlt or 0) > 1
     bar.customPaging = AB.CustomPaging(config)
     local mirror = not bar.native and not bar.customPaging
     local mirrorChanged = header:GetAttribute("mirror") ~= mirror

@@ -41,8 +41,7 @@ for i = 0, NS.ActionBarCount do
     for _, spec in ipairs(extra) do
         local rule = rules[p .. spec[1]]
         if spec[1] == "CondCasting" or spec[1] == "CondInstance" or spec[1] == "CondSkyriding" then
-            B.Tooltip(rule, [[These conditions fade the bar's visuals while its secure buttons keep their normal input.
-Combine with mouseover to reveal it while pointing at the bar.]])
+            B.Tooltip(rule, "These conditions only fade the bar; its buttons still take clicks and keys.")
         end
         rule.requiresChoice = { key = p .. "Visibility", values = { [VIS.CUSTOM] = true } }
         if i > 0 then rule.disabledBy = p .. "UseGlobalVisibility" end
@@ -51,7 +50,7 @@ Combine with mouseover to reveal it while pointing at the bar.]])
     rules[p .. "CondHousing"].hidden = NS.Client.isForever or nil
     if i > 0 then rules[p .. "Visibility"].disabledBy = p .. "UseGlobalVisibility" end
     if i > 0 then B.Tooltip(rules[p .. "UseGlobalVisibility"],
-        "Follows later changes to Shared visibility rules. Turning this bar off with its quick switch still keeps it hidden.") end
+        "The bar's quick switch can still hide it.") end
 end
 
 function NS.ActionBarVisibilityPrefix(config, index)
@@ -166,9 +165,26 @@ function NS.ActionBarContextPasses(config, index, context)
     return seen and result == true
 end
 
-function NS.ActionBarFades(config, index)
-    local mode = NS.ActionBarVisibilityMode(config, index)
+function NS.ActionBarFades(config, index, mode)
+    mode = mode or NS.ActionBarVisibilityMode(config, index)
     if mode == VIS.MOUSEOVER or mode == VIS.MOUSEOVER_OR_COMBAT then return true end
     local p = NS.ActionBarVisibilityPrefix(config, index)
     return mode == VIS.CUSTOM and (config[p .. "CondMouseover"] == true or NS.ActionBarHasContext(config, index))
+end
+
+-- The preview and secure bar have the same fade and mouseover rules. The live controller
+-- supplies the mode it already resolved for its visibility driver.
+function NS.ActionBarHoverFade(config, index, mode)
+    mode = mode or NS.ActionBarVisibilityMode(config, index)
+    local fade = NS.ActionBarFades(config, index, mode)
+    return fade and (mode ~= VIS.CUSTOM or config[NS.ActionBarVisibilityPrefix(config, index) .. "CondMouseover"] == true), fade
+end
+
+-- Alpha when a linear fade is interrupted, or the held alpha once it finishes.
+function NS.ActionBarFadeAlpha(fade, now, held)
+    if fade.startedAt then
+        local progress = (now - fade.startedAt) / fade.seconds
+        if progress < 1 then return fade.from + (fade.to - fade.from) * progress end
+    end
+    return held
 end

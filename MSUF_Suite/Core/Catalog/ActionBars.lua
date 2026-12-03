@@ -115,7 +115,7 @@ end
 -- state drivers) loads on Retail and on Forever.
 B.Module("actionbars", {
     title = "Action bars",
-    description = "Ten action bars plus stance and pet bars with free layout, paging, visibility rules and button styling. Key bindings keep using Blizzard's commands.",
+    description = "Ten action bars plus stance and pet bars with free layout, paging and visibility rules.",
     core = true, defaultEnabled = true,
     cvars = { AutoPushSpellToActionBar = true },
     page = "suite_actionbars",
@@ -218,9 +218,7 @@ B.Section(id, "appearance", "Button appearance", {
     -- Opt-in: only buttons the Suite creates itself join Masque
     -- (MSUF_Suite_ActionBars/Masque.lua); reused Blizzard buttons never do.
     B.Tooltip(Bool("masque", "Skin Suite-made buttons with Masque", false),
-        "Hands the frame, icon and highlight art of the buttons the Suite creates itself (action bars 9 and 10, and bar 1 "
-            .. "where Blizzard's buttons cannot be reused) to Masque, one Masque group per bar. Bars that reuse Blizzard's "
-            .. "buttons keep the Suite look. Turning it off restores the Suite look at once."),
+        "Bars 9 and 10, and bar 1 when the Suite builds it, join Masque with one group per bar."),
 })
 B.Section(id, "flyouts", "Flyouts", {
     Bool("flyoutArrow", "Show flyout arrow", true),
@@ -277,17 +275,18 @@ B.Section(id, "behavior", "Behavior", {
     Bool("disableSkyridingPaging", "Keep bar 1 on its page while skyriding", false),
     Bool("pageArrows", "Show page arrows beside bar 1", false),
     Choice("pageArrowSide", "Page arrow side", ENUM.PAGE_ARROW_SIDE.RIGHT, { "Left", "Right" }),
-    Bool("pagingTarget", "Page bar 1 by friendly or hostile target", false),
-    Number("pageFriendly", "Page for friendly target", 1, 1, 6),
-    Number("pageHostile", "Page for hostile target", 2, 1, 6),
-    Bool("pagingModifiers", "Page bar 1 with Shift, Ctrl and Alt", false),
-    Number("pageShift", "Page while holding Shift", 2, 1, 6),
-    Number("pageCtrl", "Page while holding Ctrl", 3, 1, 6),
-    Number("pageAlt", "Page while holding Alt", 4, 1, 6),
+    Number("pageFriendly", "Page for friendly target (0 = no change)", 0, 0, 6),
+    Number("savedPageFriendly", "Page for friendly target", 0, 0, 6),
+    Number("pageHostile", "Page for hostile target (0 = no change)", 0, 0, 6),
+    Number("savedPageHostile", "Page for hostile target", 0, 0, 6),
+    Number("pageShift", "Page while holding Shift (0 = no change)", 0, 0, 6),
+    Number("savedPageShift", "Page while holding Shift", 0, 0, 6),
+    Number("pageCtrl", "Page while holding Ctrl (0 = no change)", 0, 0, 6),
+    Number("savedPageCtrl", "Page while holding Ctrl", 0, 0, 6),
+    Number("pageAlt", "Page while holding Alt (0 = no change)", 0, 0, 6),
+    Number("savedPageAlt", "Page while holding Alt", 0, 0, 6),
     B.Tooltip(Bool("profileKeybinds", "Include key bindings in profile exports and imports", true),
-        "While the Suite action bars are on, exports carry the keys of bars 1 to 10, and an import replaces your action "
-            .. "bar keys in the key binding set this character uses. Restore previous setup under Account transfer "
-            .. "(Quick actions > Action bar setups) undoes it."),
+        "An import replaces this character's action bar keys; Restore previous setup undoes it."),
     Bool("imported", "Blizzard layout imported", false),
     -- The other WoW version's action bars from a profile string, parked
     -- for the next export (ProfileClients.lua).
@@ -315,9 +314,7 @@ for _, label in ipairs(NS.AnchorLabels) do TEXT_ANCHORS[#TEXT_ANCHORS + 1] = lab
 local VISIBILITY_LABELS = { "Always", "In combat", "Out of combat", "Mouseover", "Mouseover or combat", "Never",
     "Custom conditions" }
 local CONDITION, TARGET_CONDITION = ENUM.CONDITION, ENUM.TARGET_CONDITION
-local PAGING_TIP = "Macro conditions with page numbers, for example [mod:shift] 2; [@target,harm] 3. Vehicle, override, "
-    .. "possess, pet battle and form paging keep their priority; otherwise the bar returns to its own page. Invalid text is "
-    .. "never applied."
+local PAGING_TIP = "Macro conditions with page numbers, for example [mod:shift] 2; [@target,harm] 3."
 
 for i = 1, BAR_COUNT do
     local p = "bar" .. i
@@ -405,7 +402,7 @@ for _, key in ipairs({ "specialKeybind", "specialKeybindSize", "specialCooldownS
 end
 for _, prefix in ipairs({ "keybind", "macro", "count", "cooldown" }) do
     rules[prefix .. "Font"].enableKey = prefix .. "FontOverride"
-    rules[prefix .. "Font"].defaultLabel = "Shared action bar font"
+    rules[prefix .. "Font"].defaultLabel = "Bar font with its own outline"
     rules[prefix .. "FontOutline"].enableKey = prefix .. "FontOverride"
 end
 rules.imported.hidden = true
@@ -437,8 +434,8 @@ for key in pairs(ASSIST_LOOK) do
     rules[key].requiresChoice = { key = "assistStyle", values = { [ENUM.ASSIST_STYLE.RING] = true, [ENUM.ASSIST_STYLE.FILL] = true,
         [ENUM.ASSIST_STYLE.RING_AND_FILL] = true } }
 end
-for _, key in ipairs({ "pageShift", "pageCtrl", "pageAlt" }) do rules[key].enableKey = "pagingModifiers" end
-for _, key in ipairs({ "pageFriendly", "pageHostile" }) do rules[key].enableKey = "pagingTarget" end
+-- Legacy page choices that were parked behind a disabled switch still travel with the profile.
+for _, suffix in ipairs({ "Friendly", "Hostile", "Shift", "Ctrl", "Alt" }) do rules["savedPage" .. suffix].hidden = true end
 rules.pageArrowSide.enableKey = "pageArrows"
 for i = 1, BAR_COUNT do
     local p = "bar" .. i
@@ -460,6 +457,7 @@ for i = 1, BAR_COUNT do
     end
     -- Paging needs a native page of its own: bars 1 to 9 (bar 10 stores
     -- independent actions; stance and pet buttons have no pages).
+    rules[p .. "Paging"].placeholder = "[mod:shift] 2; [combat] 3"
     rules[p .. "Paging"].hidden = not NS.ActionBarFirstSlots[i] or nil
     -- Blizzard's stance and pet buttons open no spell flyouts.
     rules[p .. "FlyoutDirection"].hidden = i > ENUM.BAR.LAST_ACTION or nil

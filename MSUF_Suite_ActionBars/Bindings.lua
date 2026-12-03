@@ -86,7 +86,7 @@ local function Modified(key)
     return key:find("^ALT%-.") or key:find("^CTRL%-.") or key:find("^SHIFT%-.") or key:find("^META%-.")
 end
 local function PageKey(main, page, modifier)
-    if page == 1 or AB.ReservedPage(M.config, page) then return "" end
+    if not page or page <= 1 or AB.ReservedPage(M.config, page) then return "" end
     local first = (page - 1) * 12
     for i = 1, #main.buttons do
         if spellSlots[first + i] then
@@ -104,11 +104,11 @@ local function PageKey(main, page, modifier)
 end
 local function CustomPagesKey(main, config, current)
     local text = ""
-    if config.pagingTarget and not current then
+    if not current and main.hasTargetPages then
         text = PageKey(main, config.pageFriendly)
         if text == "" then text = PageKey(main, config.pageHostile) end
     end
-    if text == "" and config.pagingModifiers then
+    if text == "" and main.hasModifierPages then
         for i = 1, #MODIFIER_PAGES do
             text = PageKey(main, config[MODIFIER_PAGES[i][1]], MODIFIER_PAGES[i][2])
             if text ~= "" then break end

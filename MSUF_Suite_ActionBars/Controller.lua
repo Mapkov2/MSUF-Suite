@@ -171,8 +171,8 @@ Global({ "flyoutArrow", "flyoutArrowSize", "flyoutArrowStyle" }, { flyoutMarkerA
 Global({ "flyoutStackCounts", "flyoutButtonScale" }, { flyoutAppearance = true })
 -- Masque takes or returns the Suite-made buttons, then the style pass runs.
 Global({ "masque" }, { style = true, masque = true })
-Global({ "disableFormPaging", "disableMoonkinPaging", "disableSkyridingPaging", "pagingModifiers", "pageShift", "pageCtrl",
-    "pageAlt", "pagingTarget", "pageFriendly", "pageHostile" }, { paging = true })
+Global({ "disableFormPaging", "disableMoonkinPaging", "disableSkyridingPaging", "pageShift", "pageCtrl",
+    "pageAlt", "pageFriendly", "pageHostile" }, { paging = true })
 
 -- ResumeVisibility is only read when a bar is switched back on (the switch
 -- writes Visibility too), and Tooltip when the mouse enters a button, so
