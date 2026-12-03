@@ -169,7 +169,7 @@ end
 
 function Dev.GetTaintReport()
     local host = Suite.HostBridge
-    if host and host.TaintReport then return host.TaintReport() end
+    if host then return host.TaintReport() end
 end
 
 ------------------------------------------------------------------ stutter monitor
@@ -209,7 +209,7 @@ end
 
 function Dev.GetStutterMonitor(load)
     local host = Suite.HostBridge
-    if host and host.StutterMonitor then return host.StutterMonitor(load) end
+    if host then return host.StutterMonitor(load) end
 end
 
 local function StutterUnavailable()

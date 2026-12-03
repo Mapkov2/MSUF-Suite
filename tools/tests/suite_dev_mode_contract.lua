@@ -50,6 +50,7 @@ local P = {
     end },
     HM = { GetSectionWidth = function() end },
     M = {
+        AddTooltip = function(widget, title) widget.tooltipTitle = title end,
         BindDropdownAt = function(_, _, label, _, _, _, _, get, set)
             if label == "Taint logging" then dropdown = { get, set } end
         end,

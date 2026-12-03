@@ -41,6 +41,7 @@ local P = {
     W = { PageBuilder = function() return { Section = function() return {} end, width = 720 } end },
     HM = { GetSectionWidth = function() end },
     M = {
+        AddTooltip = function(widget, title) widget.tooltipTitle = title end,
         BindDropdownAt = Noop,
         BindSwitchAt = function(_, _, label, _, _, _, get, set) switches[label] = { get, set } end,
     },

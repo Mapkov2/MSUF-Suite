@@ -304,7 +304,7 @@ local function Report(latest)
     local store = Suite.RootDB.devQuestTurnIn
     local report = type(store) == "table" and store.schema == SCHEMA and (not latest and store.suspect or store.latest)
     if type(report) ~= "table" or type(report.rows) ~= "table" then
-        Suite.Print("QuestDiag report=none")
+        Suite.Print(Suite.Text("No quest diagnostic report is available."))
         return
     end
     local header = "QuestDiag/" .. SCHEMA .. " stored build/suite/quest/skin/reason/settled="
@@ -320,20 +320,20 @@ end
 
 function Diagnostic.Command(command)
     if not Suite.RootDB then
-        Suite.Print("QuestDiag storage=unavailable")
+        Suite.Print(Suite.Text("Quest diagnostic storage is unavailable."))
         return
     end
     if command == "on" or command == "off" then
         Arm(command == "on")
-        Suite.Print("QuestDiag " .. command)
+        Suite.Print(command == "on" and Suite.Text("Quest diagnostics enabled.") or Suite.Text("Quest diagnostics disabled."))
     elseif command == "capture" then
         if not RewardPanelVisible() then
-            Suite.Print("QuestDiag rewardPage=closed")
+            Suite.Print(Suite.Text("Open the quest reward window to capture a report."))
             return
         end
         local attempt = current and Matches(current) and current or NewAttempt()
         Capture(attempt, "manual", attempt.report.settled, true)
-        Suite.Print("QuestDiag saved")
+        Suite.Print(Suite.Text("Quest diagnostic report saved."))
     elseif command == "" or command == "report" or command == "latest" then
         Report(command == "latest")
     else
