@@ -23,7 +23,7 @@ end
 -- report a diagnostic after the addon ran). A missing or disabled addon leaves
 -- the strings unset, which every caller treats as an unavailable preset.
 function Presets.Load()
-    if published or attempted then return published end
+    if published or attempted or Suite.InCombat() then return published end
     attempted = true
     if not Suite.Client.IsAddOnLoaded(Presets.addon) then C_AddOns.LoadAddOn(Presets.addon) end
     return published

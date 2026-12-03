@@ -95,8 +95,9 @@ Check(V.ValidateForProfile(frames, Schema({ { path = { "suiteModules", "objectiv
     "an ordinary Suite variant patch was refused")
 
 ------------------------------------------------------------------ resolved overlay vs. stored settings
-local snapshots, baseSnapshot = 0, V.BaseSnapshot
-V.BaseSnapshot = function(...) snapshots = snapshots + 1; return baseSnapshot(...) end
+local snapshotMethod = V.ProjectBaseRoot and "ProjectBaseRoot" or "BaseSnapshot"
+local snapshots, baseSnapshot = 0, V[snapshotMethod]
+V[snapshotMethod] = function(...) snapshots = snapshots + 1; return baseSnapshot(...) end
 local base = modules.objectives.width
 modules.loot.quickLoot = true
 -- A variant that names automation (stored by an older build) never applies.
@@ -122,7 +123,7 @@ snapshots = 0
 Check(Suite.ProfileVariants.BaseProfile("Default") and snapshots == 0,
     "without an overlay the base profile still took an MSUF profile snapshot")
 frames.profileVariants = nil
-V.BaseSnapshot = baseSnapshot
+V[snapshotMethod] = baseSnapshot
 
 ------------------------------------------------------------------ recording a variant
 frames.profileVariants = Schema({ { path = { "suiteModules", "objectives", "width" }, value = base + 100 } })
@@ -164,6 +165,7 @@ frames.profileVariants = nil
 -- runs. The Suite captures the stored settings and restores them under the
 -- overlay, never the variant's values as the profile's own.
 local P = {}
+dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, LoadAddOn)
 LoadAddOn("MSUF_Suite_Options", P)
 frames.profileVariants = Schema({ { path = { "suiteModules", "objectives", "width" }, value = base + 100 } })
 Check(V.Resolve(frames) and modules.objectives.width == base + 100, "the overlay for the history check is missing")

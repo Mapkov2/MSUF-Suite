@@ -138,11 +138,21 @@ local function RestoreModule(change)
     return ok == true
 end
 
+-- SetMany validates the whole batch. Stored runtime metadata and keys kept by a newer
+-- profile are outside the import and must not prevent restoring its catalog settings.
+function Profiles.CaptureModuleSettings(id)
+    local config, settings = Suite.Suite.Config(id), {}
+    for key in pairs(Suite.Suite.catalog[id].rules) do
+        settings[key] = Suite.CopyValue(config[key])
+    end
+    return settings
+end
+
 local function CaptureAndCommitModule(change)
     local _, sharedSnapshot = IO.CaptureNameplateShared()
-    change.before = Suite.CopyValue(Suite.Suite.Config(change.id))
+    change.before = Profiles.CaptureModuleSettings(change.id)
     local companion = change.companion
-    change.beforeCompanion = companion and Suite.CopyValue(Suite.Suite.Config(companion.id))
+    change.beforeCompanion = companion and Profiles.CaptureModuleSettings(companion.id)
     change.beforeLooks = Suite.CopyValue(Suite.DB.suite.moduleLooks)
     change.beforeNative = change.native and IO.CaptureNameplateCVars()
     change.storedNative = Suite.CopyValue(Suite.DB.nameplateCVars)

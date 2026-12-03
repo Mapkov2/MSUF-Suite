@@ -933,18 +933,17 @@ end
 do
     Suite.Client.isForever = false
     local source = Suite.DB.suite.modules.nameplates
-    source.look, source.protectImport, source.enemyNameOffsetX = 3, false, 44
-    source.neutralStyleOutlineOverride, source.neutralStyleOutlineMode = true, 3
-    source.friendlyNpcStyleTexturesOverride, source.friendlyNpcStyleNativeHealthFillTexture = true, "Solid"
+    source.enemyLook, source.protectImport, source.enemyNameOffsetX = 3, false, 44
+    source.neutralOutlineMode = 3
+    source.friendlyNpcNativeHealthFillTexture = "Solid"
     local plateModule, plateBundle = assert(P.ExportModule("nameplates")), assert(P.Export())
     source.protectImport, source.enemyNameOffsetX = true, 17
-    source.neutralStyleOutlineMode, source.friendlyNpcStyleNativeHealthFillTexture = 4, ""
+    source.neutralOutlineMode, source.friendlyNpcNativeHealthFillTexture = 4, ""
     assert(P.Import("ProtectedNameplates", plateBundle))
     local copied = Suite.DB.suite.modules.nameplates
     assert(not copied.protectImport and copied.enemyNameOffsetX == 44 and copied ~= source,
         "legacy protection still replaced the incoming nameplate module")
-    assert(copied.neutralStyleOutlineOverride and copied.neutralStyleOutlineMode == 3
-        and copied.friendlyNpcStyleTexturesOverride and copied.friendlyNpcStyleNativeHealthFillTexture == "Solid",
+    assert(copied.enemyLook == 3 and copied.neutralOutlineMode == 3 and copied.friendlyNpcNativeHealthFillTexture == "Solid",
         "full import lost the separate Nameplate Style settings")
     assert(P.ImportModule(plateModule) and Suite.DB.suite.modules.nameplates.enemyNameOffsetX == 44,
         "explicit nameplate import was blocked by full-profile protection")

@@ -116,7 +116,7 @@ local function OnEvent(_, event, success, id)
 end
 
 function Profiles.Start()
-    if watching or not C_EquipmentSet or not C_EquipmentSet.GetEquipmentSetInfo then return end
+    if watching then return end
     local data = Data()
     if not data or not next(data) then return end
     if not frame then

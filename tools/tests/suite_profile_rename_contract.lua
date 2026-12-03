@@ -71,8 +71,9 @@ if probe then
     probe:close()
     assert(loadfile(link))("MidnightSimpleUnitFrames", host)
 end
--- Every current Classic TOC loads these real state and utility providers before the profile store.
-assert(loadfile(hostRoot .. "/MidnightSimpleUnitFrames/State/MSUF_GuidedTour.lua"))("MidnightSimpleUnitFrames", host)
+-- Older hosts persist their guided tour against the active profile.
+local legacyTour = loadfile(hostRoot .. "/MidnightSimpleUnitFrames/State/MSUF_GuidedTour.lua")
+if legacyTour then legacyTour("MidnightSimpleUnitFrames", host) end
 assert(loadfile(hostRoot .. "/MidnightSimpleUnitFrames/Kernel/MSUF_Util.lua"))("MidnightSimpleUnitFrames", host)
 assert(loadfile(hostRoot .. "/MidnightSimpleUnitFrames/State/MSUF_Profiles.lua"))("MidnightSimpleUnitFrames", host)
 local RenameProfile = assert(host.ProfilesParts and host.ProfilesParts.MSUF_RenameProfile or MSUF_RenameProfile)
@@ -83,6 +84,7 @@ local suite = {
     IsCombatLocked = InCombatLockdown,
     ProfileIO = { RememberNameplateCVars = noop, ActivateNameplateProfile = function() return true end },
     OnProfileChanged = noop,
+    EquipmentProfiles = { ProfileChanged = noop },
     Client = { AddOnEnabled = function() return false end },
 }
 suite.ProfileVariants = {
@@ -123,11 +125,11 @@ local function Fixture()
         ["Player-Realm"] = { activeProfile = "A", specProfileMap = { [1] = "A" } },
     }, global = { defaultProfileForNewChars = "A" } }
     MSUF_ActiveProfile, MSUF_DB = "A", MSUF_GlobalDB.profiles.A
-    host.GuidedTour6:Start("A")
+    if legacyTour then host.GuidedTour6:Start("A") end
     chat = {}
 end
 local function Unchanged(label)
-    assert(host.GuidedTour6:GetState().profileName == "A",
+    assert(not legacyTour or host.GuidedTour6:GetState().profileName == "A",
         label .. ": a refused rename changed the guided tour profile")
     local frames, char = MSUF_GlobalDB.profiles, MSUF_GlobalDB.char["Player-Realm"]
     assert(frames.A == MSUF_DB and frames.A.player.width == 222 and MSUF_ActiveProfile == "A"
@@ -171,8 +173,8 @@ Unchanged("combat")
 -- 4. A free name: all three stores rename together and stay active.
 Fixture()
 assert(RenameProfile("A", "C") == true, "a rename to a free name failed")
-assert(host.GuidedTour6:GetState().profileName == "C"
-    and MSUF_GlobalDB.global.guidedTour6 == host.GuidedTour6:GetState(),
+assert(not legacyTour or (host.GuidedTour6:GetState().profileName == "C"
+    and MSUF_GlobalDB.global.guidedTour6 == host.GuidedTour6:GetState()),
     "the real guided tour did not rename its active profile in the current saved root")
 local char = MSUF_GlobalDB.char["Player-Realm"]
 assert(MSUF_GlobalDB.profiles.C == MSUF_DB and not MSUF_GlobalDB.profiles.A and MSUF_ActiveProfile == "C"

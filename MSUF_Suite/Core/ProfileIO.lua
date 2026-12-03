@@ -447,10 +447,24 @@ end
 -- A plain value an older string may carry under a key the catalog has
 -- retired since. It stays only until the migrations, which may read it, ran.
 local RETIRED_TEXT_BYTES = 256
-local function PlainValue(value)
+
+-- A nameplate setting every plate type got its own copy of keeps the longest text limit of its copies: the
+-- migration moves its value into each of them.
+local function RetiredTextBytes(spec, key)
+    local Kinds = Suite.NameplateKinds
+    if spec.id ~= NAMEPLATES or not Kinds.BitsOf[key] then return RETIRED_TEXT_BYTES end
+    local limit = RETIRED_TEXT_BYTES
+    for _, kind in ipairs(Kinds.List) do
+        local rule = spec.rules[Kinds.Key(kind, key)]
+        if rule and rule.maxLength and rule.maxLength > limit then limit = rule.maxLength end
+    end
+    return limit
+end
+
+local function PlainValue(spec, key, value)
     local kind = type(value)
     return kind == "boolean" or kind == "number" and Suite.Finite(value)
-        or kind == "string" and #value <= RETIRED_TEXT_BYTES
+        or kind == "string" and #value <= RetiredTextBytes(spec, key)
 end
 
 -- One module's settings: every documented setting with its type checked,
@@ -464,7 +478,7 @@ local function CopySettings(spec, source)
             if type(value) == "number" and not Suite.Finite(value) then return nil, "Invalid module number" end
             if type(value) == "string" and #value > rule.maxLength then return nil, "Module setting is too long" end
             target[key] = rule.copy and rule.copy(value) or value
-        elseif type(key) == "string" and PlainValue(value) then
+        elseif type(key) == "string" and PlainValue(spec, key, value) then
             target[key] = value
         end
     end
@@ -624,7 +638,7 @@ function IO.EncodeNameplateProfile(settings, native, shared, options)
     if not profile then return nil, reason end
     local encoded = EncodeCompact({ addon = "MSUF_Suite", format = 2, module = NAMEPLATES,
         revision = profile.suite.revision,
-        settings = Suite.NameplateProfiles.FilterSettings(profile.suite.modules[NAMEPLATES], selected),
+        settings = Suite.NameplateProfiles.FilterSettings(profile.suite.modules[NAMEPLATES], selected, settings, profile.suite.revision),
         nameplateCVars = (not selected or selected.blizzard) and profile.nameplateCVars or nil,
         nameplateShared = Suite.NameplateProfiles.FilterShared(profile.nameplateShared, selected),
         nameplateSections = selected,
@@ -719,7 +733,7 @@ function IO.PrepareModuleProfile(text, preservePersonal)
             return nil, nil, "Invalid nameplate import selection"
         end
         selected = Suite.NameplateProfiles.Selection({ nameplateSections = envelope.nameplateSections })
-        settings = Suite.NameplateProfiles.FilterSettings(settings, selected)
+        settings = Suite.NameplateProfiles.FilterSettings(settings, selected, envelope.settings, revision)
         shared = Suite.NameplateProfiles.FilterShared(shared, selected)
         if selected and not selected.blizzard then native = nil end
     end

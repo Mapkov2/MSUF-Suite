@@ -158,8 +158,13 @@ local function RestoreSuite(snapshot, name, profile)
     if lifted then Suite.ProfileVariants.LayOverlay() end
     -- The running skin follows the stored switch, as in the Suite's history
     -- restore; the profile listeners then apply both in one pass.
-    local skinEnabled = Suite.RootDB.skinEnabled == true
-    if Suite.Skin.enabled ~= skinEnabled then Suite.Skin.SetEnabled(skinEnabled, true) end
+    local savedSkin = Suite.RootDB.skinEnabled
+    local skinEnabled = savedSkin ~= false
+    if Suite.Skin.enabled ~= skinEnabled then
+        Suite.Skin.SetEnabled(skinEnabled, true)
+        -- SetEnabled persists its boolean. An older profile can store the enabled default implicitly.
+        Suite.RootDB.skinEnabled = savedSkin
+    end
     Suite.OnProfileChanged(name)
 end
 

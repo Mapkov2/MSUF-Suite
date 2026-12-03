@@ -76,7 +76,7 @@ if scenario ~= "skin" then
 end
 
 if scenario ~= "chat" then
-    local skin = { addonName = "MSUF_Suite_Skin", Client = { isForever = false, isMainline = true },
+    local skin = { SuiteCore = function() return Suite end, addonName = "MSUF_Suite_Skin", Client = { isForever = false, isMainline = true },
         IsCombatLocked = function() return false end,
         FontFaces = { "friz", "arial", "morpheus", "skurri", "sharedMedia", "custom" },
         Theme = { RefreshDynamicLook = Noop }, Typography = { Restore = Noop, ApplyConfigured = Noop },

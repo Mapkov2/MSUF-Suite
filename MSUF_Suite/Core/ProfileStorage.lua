@@ -3,13 +3,8 @@ local Storage = { LEGACY_SCHEMA = 2 }
 Suite.ProfileStorage = Storage
 
 local function Codec()
-    local io, api = Suite.ProfileIO, C_EncodingUtil
-    if io and io.StorageCodec and type(api) == "table"
-        and type(api.SerializeCBOR) == "function" and type(api.DeserializeCBOR) == "function"
-        and type(api.CompressString) == "function" and type(api.DecompressString) == "function"
-        and type(api.EncodeBase64) == "function" and type(api.DecodeBase64) == "function" then
-        return io.StorageCodec()
-    end
+    local io = Suite.ProfileIO
+    if io then return io.StorageCodec() end
 end
 
 function Storage.Available()

@@ -79,6 +79,7 @@ assert(Suite.ProfileVariants.Register())
 local baseSettings = Suite.ProfileVariants.BaseSettings
 Suite.ProfileVariants.BaseSettings = function(...) counts.baseSettings = counts.baseSettings + 1; return baseSettings(...) end
 local options = {}
+dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", options)
 local function Reset() for key in pairs(counts) do counts[key] = 0 end end
 local function Print(label)

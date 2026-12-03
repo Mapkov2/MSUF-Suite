@@ -239,8 +239,8 @@ local function SameList(a, b)
     return true
 end
 local function FactoryBars(value)
-    local factory, codec = Suite.DarkRaidDungeonLists, Suite.CDM and Suite.CDM.Codec
-    if type(value) ~= "string" or type(factory) ~= "string" or not codec then return nil end
+    local factory, codec = Suite.DarkRaidDungeonLists, Suite.CDM.Codec
+    if type(value) ~= "string" or type(factory) ~= "string" then return nil end
     local old, bars = codec.DecodeLists(value).specs, codec.DecodeLists(factory).specs
     if next(bars) == nil then return nil end
     for spec, slots in pairs(bars) do
