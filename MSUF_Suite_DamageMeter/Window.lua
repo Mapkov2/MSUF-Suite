@@ -106,7 +106,7 @@ function D.NewWindow(parent, index)
     grip:SetHighlightTexture(GRIP .. "Highlight")
     grip:SetPushedTexture(GRIP .. "Down")
     for script, handler in pairs(D.gripScripts) do grip:SetScript(script, handler) end
-    if S.WindowGrip then S.WindowGrip.Bind(grip) end
+    S.WindowGrip.Bind(grip)
     grip:Hide()
     return win
 end
@@ -219,8 +219,9 @@ function D.Capacity(height)
     return capacity < 0 and 0 or capacity > 40 and 40 or capacity
 end
 
+-- The options preview's "In a raid" sample (win.previewRaid, Preview.lua) counts as a raid.
 function D.RaidRows(win)
-    local rows = M.inRaid and M.config[D.KEYS[win.index].RaidRows]
+    local rows = (M.inRaid or win.previewRaid) and M.config[D.KEYS[win.index].RaidRows]
     return Finite(rows) and rows > 0 and rows or nil
 end
 

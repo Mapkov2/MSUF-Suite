@@ -59,7 +59,7 @@ end
 -- coordinates belong to Edit Mode; here a free timer is shown above the sample.
 function D.LayoutMenuTimer(win, parent)
     local c = M.config
-    local width, height = c[D.KEYS[win.index].Width], c[D.KEYS[win.index].Height]
+    local width, height = c[D.KEYS[win.index].Width], (D.WindowHeight(win))
     local outside = c.headerVisible ~= false and c.headerOutside and c.headerHeight or 0
     local border = M.style.windowBorder
     local pad = border.size > 0 and math.max(0, border.size + border.gap) or 0

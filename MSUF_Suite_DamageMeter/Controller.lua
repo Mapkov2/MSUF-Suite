@@ -333,7 +333,7 @@ local function CurrentUpdated(self)
 end
 local function CloseAnalyses()
     D.ClosePullCompare()
-    if D.CloseFightSummary then D.CloseFightSummary() end
+    D.CloseFightSummary()
 end
 
 local function Reset()

@@ -42,7 +42,7 @@ local function CollectColumn(id, column, rows, byGUID)
 end
 
 function D.ReadFightSummary(id)
-    if M.inCombat or NS.IsCombatLocked() or not (C_DamageMeter and C_DamageMeter.GetCombatSessionFromID) or not S.Finite(id) then return end
+    if M.inCombat or NS.IsCombatLocked() or not S.Finite(id) then return end
     local rows, byGUID = {}, {}
     for column = 1, #COLUMNS do CollectColumn(id, column, rows, byGUID) end
     return rows

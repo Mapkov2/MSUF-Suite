@@ -359,10 +359,8 @@ local previewFights = { { sessionID = 1, durationSeconds = 43 }, { sessionID = 2
 local function SessionMenu(_, root, win)
     if not win.menuPreview and win.meterType ~= D.THREAT then
         local available = not M.inCombat and not NS.IsCombatLocked()
-        if D.OpenFightSummary then
-            local summary = root:CreateButton(S.Text("Fight summary"), D.OpenFightSummary, win)
-            summary:SetEnabled(available)
-        end
+        local summary = root:CreateButton(S.Text("Fight summary"), D.OpenFightSummary, win)
+        summary:SetEnabled(available)
         local compare = root:CreateButton(S.Text("Compare pulls"), D.OpenPullCompare, win)
         compare:SetEnabled(available)
         root:CreateDivider()

@@ -275,7 +275,8 @@ favorite.scripts.OnClick(favorite, "RightButton")
 assert(not D.typePanel.favoriteButtons[0].shown and D.typePanel.buttons[0].shown,
     "removing a favorite removed the actual meter choice")
 D.HideTypeMenu()
--- Preview layers may hide a configured button, but cannot resurrect one disabled by runtime settings.
+-- The true preview never resurrects a button the runtime settings disabled, and draws
+-- mouseover-only buttons only while the pointer is over the sample.
 do
     local options = { S = S, Tr = function(value) return value end, T = {} }
     assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewInteraction.lua"))("Options", options)
@@ -283,8 +284,7 @@ do
     local targets = { buttons = {}, rows = {} }
     for key in pairs(win.buttons) do targets.buttons[key] = CreateFrame("Frame") end
     for i in ipairs(win.rows) do targets.rows[i] = {} end
-    local preview = { layers = { window = true, header = true, title = true, timer = true,
-        buttons = true, bars = true, name = true, value = true, icon = true }, targets = targets, layerButtons = {} }
+    local preview = { targets = targets }
     S.Set("damageMeter", "targetSelector", false)
     options.MeterPreviewLayers.Paint(preview, win)
     assert(not win.buttons.target.shown and not targets.buttons.target.shown, "preview resurrected a disabled target selector")
@@ -295,6 +295,16 @@ do
     options.MeterPreviewLayers.Paint(preview, win)
     assert(not win.buttons.target.shown and not win.buttons.type.shown and not win.buttons.session.shown,
         "preview resurrected compact-header selectors")
+    Settings({ headerSelectors = true, headerMouseover = true })
+    preview.win = win
+    options.MeterPreviewLayers.Paint(preview, win)
+    assert(not win.buttons.settings.shown and not targets.buttons.settings.shown,
+        "mouseover-only header buttons are drawn while the pointer is away")
+    options.MeterPreviewLayers.Hover(preview, true)
+    assert(win.buttons.settings.shown and targets.buttons.settings.shown, "hovering the sample did not show the header buttons")
+    options.MeterPreviewLayers.Hover(preview, false)
+    assert(not win.buttons.settings.shown, "leaving the sample left the mouseover-only buttons drawn")
+    Settings({ headerMouseover = false })
 end
 Settings({ enabled = false })
 assert(not f.Registered("DAMAGE_METER_COMBAT_SESSION_UPDATED"), "disabled feature retained native data events")
