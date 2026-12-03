@@ -39,27 +39,41 @@ end)
 -- native health/texture hooks) only look up the cached settings side.
 local unitKinds = setmetatable({}, { __mode = "k" })
 local Public = private.NS.Public or private.Suite.Public
-local sides = { friendlyNpc = "friendly", friendlyPlayer = "friendly", neutralNpc = "enemy", enemyNpc = "enemy", enemyPlayer = "enemy" }
+local Kinds = private.NS.NameplateKinds
+local ofUnit, views, sides = Kinds.OfUnit, Kinds.Views, {}
+for unit, scope in pairs(ofUnit) do sides[unit] = Kinds.Side[scope] end
 private.UnitKinds = unitKinds
 local forcedNPCHealth = setmetatable({}, { __mode = "k" })
 private.ForcedNPCHealth = forcedNPCHealth
 function private.HealthNameOnly(uf)
     return not forcedNPCHealth[uf] and uf.showOnlyName
 end
-function private.PlatePrefix(uf)
-    local kind = unitKinds[uf]
-    if kind then return sides[kind] end
+local function FriendshipOnly(uf)
     local value = uf.isFriend
     if not Public(value) or type(value) ~= "boolean" then return nil end
     return value and "friendly" or "enemy"
+end
+-- The side (enemy, friendly) whose settings prefixes a plate's keys.
+function private.PlatePrefix(uf)
+    local kind = unitKinds[uf]
+    if kind then return sides[kind] end
+    return FriendshipOnly(uf)
+end
+-- The plate type (enemy, neutral, friendly, friendlyNpc) of a plate and that type's settings: the view
+-- NameplateKinds.Resolve fills when the settings load or change. Plates of one type read one table.
+function private.PlateScope(uf)
+    local kind = unitKinds[uf]
+    if kind then return ofUnit[kind] end
+    return FriendshipOnly(uf)
+end
+function private.PlateConfig(uf)
+    local scope = private.PlateScope(uf)
+    return scope and views[scope]
 end
 
 -- Per-type enable switches share the regular paint path when all are on.
 local NS, S = private.NS, private.Suite
 local X = NS.NameplateExtensions
-function private.AppearanceScope(uf)
-    return X.OpacityScope(unitKinds[uf]) or private.PlatePrefix(uf)
-end
 local scopes = { suppressed = setmetatable({}, { __mode = "k" }) }
 private.SkinScopes = scopes
 local module, restorePlate, active

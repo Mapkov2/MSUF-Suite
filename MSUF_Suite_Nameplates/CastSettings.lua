@@ -3,6 +3,7 @@ local Style = private.NS.NameplateStyle
 local Settings = {}
 private.CastSettings = Settings
 
+-- The castbar style of one plate type: config is its settings view.
 function Settings.Read(config)
     local current = Style.SharedCastbar(config.look)
     local target = config.look ~= 2 and config.castTargetHighlightStyle == 1
@@ -11,10 +12,10 @@ function Settings.Read(config)
     local style = {}
     for key, value in pairs(current or {}) do style[key] = value end
     style.targetHighlight = target == true or nil
-    if style.slanted and Style.SlantedSettings then
+    if style.slanted then
         local _, direction = Style.SlantedSettings(config)
         style.slantedDirection = direction
-    elseif current and Style.RoundedCastMaterial then
+    elseif current then
         local material = Style.RoundedCastMaterial()
         if material then style.slanted, style.slantedDirection = true, material end
     end

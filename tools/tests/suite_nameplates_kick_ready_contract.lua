@@ -197,22 +197,18 @@ CreateFrame = function(kind, _, parent)
 end
 
 ------------------------------------------------------------------ host (Classic MSUF)
--- ExportPublic as Kernel/MSUF_Bootstrap.lua: the global and MSUF.Public
--- (the "MSUF_" prefix dropped), which the engine reads MSUF's colors from.
-local host = { Public = {} }
-host.ExportPublic = function(name, value)
-    _G[name] = value
-    host.Public[(name:gsub("^MSUF_", ""))] = value
-    return value
-end
+-- Use the same shipped dependency registry, castbar configuration and consumer API as the host.
+local coreRoot = classic .. "/.."
+local host = { Client = { IsMainline = true, IsForever = false, IsClassic = false } }
+local castbarFixture = assert(loadfile(coreRoot .. "/tools/tests/castbar_namespace_fixture.lua"))()
+castbarFixture.Attach(coreRoot, host, loadfile, _G)
 host.Scheduler = { ScheduleAfter = function() error("native wakes need no scheduler") end }
-host.Util = { InCombat = function() return false end }
--- Castbars/MSUF_Castbars_Core.lua (not loaded here) owns the castbar texture.
 host.Public.GetCastbarTexture = function() return "Interface\\MSUF\\Lucent" end
 -- The real boundary runs each consumer callback; none may raise here.
 geterrorhandler = function() return function(message) error("unexpected error report: " .. tostring(message), 0) end end
 for _, file in ipairs({ "Kernel/MSUF_Boundary.lua", "Runtime/MSUF_NameplateSettings.lua", "Runtime/MSUF_HostAPI.lua", "Castbars/MSUF_CastbarUtils.lua",
-    "Castbars/MSUF_InterruptReady.lua" }) do
+    "Castbars/MSUF_InterruptReady_Consumers.lua", "Castbars/MSUF_InterruptReady.lua" }) do
+    castbarFixture.PrepareFile(coreRoot, host, _G, loadfile, classic .. "/" .. file)
     assert(loadfile(classic .. "/" .. file))("MidnightSimpleUnitFrames", host)
 end
 C_Timer.After = function() error("native wakes need no Lua timer") end
@@ -229,7 +225,8 @@ local NS = {
     IsSecret = issecretvalue, Public = function(value) return not issecretvalue(value) end, RGB = RGB,
     Safety = { IsForbidden = function(region) return region.forbidden == true end },
 }
-for _, file in ipairs({ "SuiteCatalog", "NameplateStyle", "Catalog/Nameplates", "HostBridge" }) do
+for _, file in ipairs({ "SuiteCatalog", "NameplateStyle", "NameplateExtensions", "Catalog/NameplateKindData",
+    "NameplateKinds", "Catalog/Nameplates", "HostBridge" }) do
     assert(loadfile(root .. "/MSUF_Suite/Core/" .. file .. ".lua"))("MSUF_Suite", NS)
 end
 -- The module runtime's readers (MSUF_Suite_Modules/Runtime.lua aliases Platform.lua's).
@@ -240,6 +237,10 @@ local private = { NS = NS, Suite = { Public = NS.Public, RGB = RGB, Finite = Fin
 for _, file in ipairs({ "Modes.lua", "KickReady.lua" }) do
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/" .. file))("MSUF_Suite_Nameplates", private)
 end
+-- The settings callback asks the two painting owners to refresh their own state.
+local castRefreshes, syncs = 0, 0
+private.Textures = { CastFill = function() end, RefreshCastColors = function() castRefreshes = castRefreshes + 1 end }
+private.CastTime = { SyncEvents = function(module) assert(module.active) syncs = syncs + 1 end }
 local Kick = private.KickReady
 local stopWatch = Secrets.Watch(root .. "/MSUF_Suite_Nameplates/KickReady.lua", { strict = true })
 local config = {}
@@ -249,7 +250,7 @@ local M = { active = true, config = config, kicks = setmetatable({}, { __mode = 
 local repaints = 0
 Kick.Bind(M, function()
     repaints = repaints + 1
-    Kick.Paint(cast, "enemy", "nameplate1")
+    Kick.Paint(cast, "enemy", "nameplate1", config)
 end)
 
 for key in pairs(NS.SuiteCatalog.nameplates.rules) do
@@ -259,9 +260,9 @@ end
 local function Fire(event, ...) frameStamp = frameStamp + 1; eventHandler(nil, event, ...) end
 -- Plate events and paints arrive in later rendered frames than the engine's last read.
 local function OnCast(event) frameStamp = frameStamp + 1; Kick.OnCast(cast, "nameplate1", event) end
-local function Paint(prefix) frameStamp = frameStamp + 1; Kick.Paint(cast, prefix or "enemy", "nameplate1") end
+local function Paint(prefix) frameStamp = frameStamp + 1; Kick.Paint(cast, prefix or "enemy", "nameplate1", config) end
 -- MSUF's settings path: the castbar menu and profile switches end here.
-local function ApplyMSUF() frameStamp = frameStamp + 1; MSUF_KickReady_RefreshAll() end
+local function ApplyMSUF() frameStamp = frameStamp + 1; host.Castbars.KickReady.KickReady_RefreshAll() end
 local function State() return M.kicks[cast] end
 local function RGBA(region) local v = region.vertex; return v[1], v[2], v[3], v[4] end
 local function Is(region, r, g, b)
@@ -410,15 +411,16 @@ assert(unavailable.r == 1 and math.abs(unavailable.g - .494117647) < 1e-6, "a re
 counterspell.remaining = 0
 Fire("SPELL_UPDATE_COOLDOWN", COUNTERSPELL, COUNTERSPELL)
 assert(fill.vertex.r == 0 and fill.vertex.g == .85 and fill.vertex.b == .85, "a ready interrupt is not MSUF's cast color")
--- An uninterruptible cast keeps MSUF's fill in MSUF's non-interruptible color.
+-- Keep the color supplied by the host, including its selected color preset.
+local _, nonInterruptibleColor = engine.FillColors()
 OnCast("UNIT_SPELLCAST_NOT_INTERRUPTIBLE")
-assert(fill.shown and fill.vertex.r == .9 and fill.vertex.g == .1 and not state.showing,
+assert(fill.shown and fill.vertex == nonInterruptibleColor and not state.showing,
     "an uninterruptible cast lost MSUF's non-interruptible fill")
 OnCast("UNIT_SPELLCAST_INTERRUPTIBLE")
 assert(fill.vertex.g == .85 and state.showing)
 unitCast.notInterruptible = Secret(true)
 OnCast("UNIT_SPELLCAST_START")
-assert(fill.vertex.r == .9, "a restricted uninterruptible cast is not MSUF's non-interruptible color")
+assert(fill.vertex == nonInterruptibleColor, "a restricted uninterruptible cast is not MSUF's non-interruptible color")
 unitCast.notInterruptible = false
 OnCast("UNIT_SPELLCAST_START")
 
@@ -543,16 +545,17 @@ end
 local function Has(header, call, source)
     assert(Body(header, source):find(call, 1, true), header .. " must call " .. call)
 end
-Has("local function Paint(uf)", "KickReady.Paint(cast, prefix, unit)")
+Has("local function Paint(uf)", "KickReady.Paint(cast, prefix, unit, config)")
 Has("local function RestorePlate(", "KickReady.Restore(cast)")
 Has("function CastTime.OnChanged(module, event, unit, ...)", "private.KickReady.OnCast(cast, unit, event)", castTime)
-Has("function CastTime.Repaint()", "private.KickReady.Paint(cast, private.PlatePrefix(uf), M.units[health])", castTime)
+Has("function CastTime.Repaint()", "private.KickReady.Paint(cast, private.PlatePrefix(uf), M.units[health], private.PlateConfig(uf))", castTime)
 Has("function M:Disable()", "KickReady.Disable()")
 local refresh = Body("function M:Refresh()")
 assert(refresh:find("KickReady.Configure()", 1, true) < refresh:find("EachPlate(ApplyPlate)", 1, true),
     "the engine registration must precede the plate pass")
 assert(skin:find("\nKickReady.Bind(M, CastTime.Repaint)\n", 1, true), "Skin.lua must bind the readiness module")
 
+assert(castRefreshes > 0 and syncs == castRefreshes, "a settings apply missed the cast owners")
 local violations = stopWatch()
 assert(#violations == 0, "KickReady.lua compares or tests a secret:\n" .. table.concat(violations, "\n"))
 

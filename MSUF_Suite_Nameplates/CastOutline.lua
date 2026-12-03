@@ -106,7 +106,7 @@ local function OnTargetChanged(cast, targeted)
     local known = Public(targeted)
     if known and state.lastTarget == (targeted == true) then return end
     if not Mutable(cast) then
-        if private.Textures then private.Textures.DeferCast(cast) end
+        private.Textures.DeferCast(cast)
         return
     end
     if not known and state.booleanColor then
@@ -166,7 +166,7 @@ end
 function Outline.Paint(cast, settings, reset)
     local width = settings and settings.outlineSize
     local replace = settings and settings.targetHighlight == true
-    local slanted = settings and settings.slanted == true and private.SlantedHealth ~= nil or false
+    local slanted = settings and settings.slanted == true or false
     local state = states[cast]
     if not state then
         if width == nil and not replace and not slanted then return true end

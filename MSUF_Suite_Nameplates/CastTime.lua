@@ -2,6 +2,7 @@ local _, private = ...
 local NS, S = private.NS, private.Suite
 local LOOK_BLIZZARD, HIDE = private.Mode.LOOK_BLIZZARD, private.Mode.HIDE
 local Key, Text = private.Key, private.Text
+local Kinds, PlateScope = NS.NameplateKinds, private.PlateScope
 -- Nameplate casts can carry secret values. Never assign CastTimeText to the
 -- native bar: its Lua formatter then reads secret StatusBar values in tainted
 -- execution. DurationTextBinding formats the opaque duration in the engine.
@@ -173,15 +174,17 @@ local function Create(cast)
 end
 
 local function WantsTime(config, prefix)
-    return prefix and config.look ~= LOOK_BLIZZARD and config.enemyCastEnabled ~= HIDE
+    return prefix and config and config.look ~= LOOK_BLIZZARD and config.enemyCastEnabled ~= HIDE
         and config[prefix] and config[Key[prefix].CastTimeEnabled] ~= false
 end
 
 -- uf: the plate of this castbar; a label combat holds back is made when the
 -- end of combat applies that plate again (Skin.lua OnCombatEnded).
-function CastTime.Paint(cast, prefix, unit, uf)
+function CastTime.Paint(cast, prefix, unit, uf, config, scope)
     if not cast then return end
-    if not unit or not WantsTime(M.config, prefix) then
+    scope = scope or (prefix and uf and PlateScope(uf))
+    config = config or (scope and Kinds.Views[scope])
+    if not unit or not scope or not WantsTime(config, prefix) then
         CastTime.Restore(cast)
         return
     end
@@ -195,7 +198,7 @@ function CastTime.Paint(cast, prefix, unit, uf)
         state = Create(cast)
         M.castTimes[cast] = state
     end
-    local format = M.config[Key[prefix].CastTimeFormat] == 2 and 2 or 1
+    local format = config[Key[prefix].CastTimeFormat] == 2 and 2 or 1
     if state.format ~= format then
         state.format = format
         -- A rejected optional text format must let the castbar layout finish.
@@ -206,7 +209,7 @@ function CastTime.Paint(cast, prefix, unit, uf)
         return
     end
     local styles = Text and Text.styles
-    state.timeStyle = styles and styles[Key[prefix].Cast].time
+    state.timeStyle = styles and styles[Key[scope].Cast].time
     if state.unit ~= unit then
         state.unit = unit
         CastTime.Refresh(state, unit)
@@ -233,8 +236,11 @@ end
 function CastTime.SyncEvents(module)
     if not module.active then return end
     local c = module.config
-    local kick = private.KickReady.castEvents and c.look ~= LOOK_BLIZZARD and c.enemy and c.enemyCastEnabled ~= HIDE
-    local time = WantsTime(c, "enemy") or WantsTime(c, "friendly")
+    local kick = private.KickReady.castEvents and Kinds.Skinned.hostile and c.enemy and c.enemyCastEnabled ~= HIDE
+    local time = false
+    for _, scope in ipairs(Kinds.List) do
+        time = time or WantsTime(Kinds.Views[scope], Kinds.Side[scope])
+    end
     module.kickEvents, module.castTimeEvents = kick, time
     local mode = (kick or time) and 2 or private.Extensions.usesCasts and 1 or 0
     local previous = module.castListening or 0
@@ -261,7 +267,7 @@ function CastTime.Repaint()
         local health = Safe(uf) and uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
         local cast = health and uf.CastBarsContainer and uf.CastBarsContainer.castBar
         if cast and (not private.IsSkinSuppressed or not private.IsSkinSuppressed(uf)) then
-            private.KickReady.Paint(cast, private.PlatePrefix(uf), M.units[health])
+            private.KickReady.Paint(cast, private.PlatePrefix(uf), M.units[health], private.PlateConfig(uf))
         end
     end
 end

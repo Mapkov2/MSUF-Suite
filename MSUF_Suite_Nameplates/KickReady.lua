@@ -114,7 +114,8 @@ local function PaintFill(cast, state, engine, look, notInterruptible)
         state.fill = fill
     end
     local textures = private.Textures
-    local path = textures and textures.castFill or look.texture
+    local asset = textures and textures.CastFill(cast)
+    local path = asset or look.texture
     if state.fillTexture ~= path then
         fill:SetTexture(path)
         state.fillTexture = path
@@ -127,9 +128,7 @@ local function PaintFill(cast, state, engine, look, notInterruptible)
     -- MSUF_CastbarUtils.lua's tint: not interruptible, else the cast color
     -- while an interrupt is ready and the unavailable color while none is.
     local castColor, nonColor, unavailableColor = engine.FillColors()
-    if textures and textures.castFill then
-        castColor, nonColor = textures.CastFillColorObjects()
-    end
+    if asset then castColor, nonColor = textures.CastFillColorObjects(cast) end
     local active = castColor
     if engine.SlotCount() > 0 then active = engine.SelectColor(castColor, unavailableColor) end
     fill:SetVertexColorFromBoolean(notInterruptible, nonColor, active)
@@ -345,10 +344,9 @@ end
 
 -- The skin's paint pass: readiness on enemy castbars while MSUF's switch is
 -- on. Turning it off restored every castbar, so the off state costs one test.
-function Kick.Paint(cast, prefix, unit)
+function Kick.Paint(cast, prefix, unit, c)
     if not shown or not Safe(cast) then return end
-    local c = M.config
-    if not unit or prefix ~= "enemy" or c.look == LOOK_BLIZZARD or not c.enemy
+    if not unit or prefix ~= "enemy" or not c or c.look == LOOK_BLIZZARD or not c.enemy
         or c.enemyCastEnabled == HIDE then
         Kick.Restore(cast)
         return
@@ -386,9 +384,9 @@ local function OnEngineChange(reason)
     local look = engine.Look()
     if reason == "settings" then
         PrepareProjection(look)
-        if private.Textures then private.Textures.RefreshCastColors() end
+        private.Textures.RefreshCastColors()
         SetShown(look.show == true)
-        if private.CastTime then private.CastTime.SyncEvents(M) end
+        private.CastTime.SyncEvents(M)
         if shown then RepaintCasts() else RestoreAll() end
         return
     end
