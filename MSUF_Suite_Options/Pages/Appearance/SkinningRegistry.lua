@@ -1,0 +1,402 @@
+local _, P = ...
+-- The Skinning page's editor registry (pattern v2, suite2/REGISTRY_FORMAT.md):
+-- every setting of the page in exactly one part and group. The rows live in
+-- SkinningRegistryData.lua (data only; the framework, Menu/EditorRegistry.lua,
+-- builds the indexes on the first lookup).
+--
+-- Scopes (the top tabs): style | windows | addons. A part and a setting list
+-- the tabs they belong to; the global part "skin" is each tab's first row
+-- (Whole style, All windows, All addons: adapter.PartLabel).
+-- Keys: "skin:<path>" is a Skin page row (MapkoSkin.DB through the page's Kit
+-- rows; search identity msufsuite.skin.<path>); "bnetToast:<rule>" is a rule of
+-- the Quality of Life catalog module bnetToast, which this page hosts while the
+-- Skin addon is on (QualityOfLifeOwners.lua).
+-- Flags beyond REGISTRY_FORMAT: number (an inspector number field, never a
+-- slider: line thickness, or a size the preview has no frame for), editMode
+-- (placed by MSUF Edit Mode: a read-only "Placed" line and the Move chip),
+-- keep (data the part reset leaves alone), when (a condition code the adapter
+-- evaluates; its text is the hint of the same code). Part rows: client (the
+-- client it exists on), available (a code: the part shows only while the
+-- adapter's Available(code) holds: gripRenderer, blizzardMeter, toastOnSkinPage),
+-- stage (what the preview draws while the part is selected: micro, toast, meter;
+-- default the sample window), subject (the sample window's title) and checklist (a
+-- part of toggle rows, one per window, category or addon: using a row retitles the sample).
+
+-- Scopes: the page's top tabs (SkinningRegistryData.lua).
+local SCOPES = { "style", "windows", "addons" }
+local SCOPE_LABELS = { style = "Style", windows = "Blizzard windows", addons = "Addon skins" }
+local function ScopeLabel(scope) return P.Tr(SCOPE_LABELS[scope] or scope) end
+
+-- Old section ids (suite_skin_<id>, tabs, the QoL toast section, MSUF Colors) -> "part group".
+local function LegacyTable() return {
+    ["frame_basic"] = "skin shown",
+    ["basic"] = "skin look",
+    ["colors"] = "skin colors",
+    ["editor"] = "skin look",
+    ["micro"] = "microBar look",
+    ["micro_load_conditions"] = "microBar shown",
+    ["micro_details"] = "microBar look",
+    ["hud"] = "damageMeter look",
+    ["material"] = "material look",
+    ["shape"] = "window look",
+    ["fonts"] = "fonts text",
+    ["icons"] = "titleButtons look",
+    ["window_controls"] = "skin windowControls",
+    ["windows"] = "windows shown",
+    ["quests"] = "worldMap look",
+    ["coverage"] = "categories shown",
+    ["addon_skins"] = "skin shown",
+    ["style"] = "skin look",
+    ["addons"] = "addons shown",
+    ["notifications"] = "bnetToast look",
+    ["suite_qualityOfLife_bnetToast_bnet_toast"] = "bnetToast look",
+    ["suite_qualityOfLife:suite_qualityOfLife_bnetToast_bnet_toast"] = "bnetToast look",
+    ["opt_colors:colors_suite_skin"] = "skin colors",
+} end
+-- The tab an old section id opened on (EditorNav SectionKind): ids of the old accordion page that now sit on the
+-- Blizzard windows or the Addon skins tab; every other id opens on Style.
+local LEGACY_SCOPES = { micro = "windows", micro_load_conditions = "windows", micro_details = "windows", hud = "windows",
+    window_controls = "windows", windows = "windows", quests = "windows", coverage = "windows", notifications = "windows",
+    suite_qualityOfLife_bnetToast_bnet_toast = "windows", ["suite_qualityOfLife:suite_qualityOfLife_bnetToast_bnet_toast"] = "windows",
+    addon_skins = "addons", addons = "addons" }
+local function SectionScope(sectionId)
+    local id = sectionId:gsub("^suite_skin_", "")
+    return LEGACY_SCOPES[id]
+end
+
+-- Parts that became rows of a checklist or of a tab's global part (old part key -> part): older links, favourites and
+-- the retired section ids <part>_<group> still land.
+local function Camel(id) return (id:gsub("^%l", string.upper):gsub("%-(%l)", string.upper)) end
+local function RetiredParts()
+    local Data, retired = P.SkinningRegistryData, { windowControls = "skin", registeredAddons = "skin", supportedAddons = "addons",
+        blizzardWindows = "skin" }
+    for _, id in ipairs(Data.CATEGORIES) do retired["cat" .. Camel(id)] = "categories" end
+    for _, id in ipairs(Data.WINDOWS) do retired[id] = "windows" end
+    for _, id in ipairs(Data.ADDONS) do
+        if not Data.AddonPart(id) then retired[id == "aceGUI" and id or "addon" .. Camel(id)] = "addons" end
+    end
+    return retired
+end
+
+-- Settings left out: { code, user-facing reason, keys }.
+local function DroppedTable() return {
+    { "L1", "Older window opacity setting; the look and Glass and surfaces set window opacity now. Older profiles keep their value.",
+        "skin:theme.shellOpacity skin:theme.panelOpacity skin:theme.controlOpacity skin:theme.borderOpacity",
+    },
+} end
+-- Condition texts (setting field hint; when-codes reuse them).
+local function HintTable() return {
+    lookAll = { kind = "warning", text = "Choosing a look also restyles every enabled Suite module." },
+    layoutEngine = { kind = "override", text = "Blizzard layout keeps Blizzard's visibility and position." },
+    outlineColor = { kind = "requires", text = "Works only with a window outline that does not follow the tooltip border." },
+    hoverOn = { kind = "requires", text = "Works only while Hover highlight is on." },
+    actionGlyph = { kind = "requires", text = "Choose a custom window action style to change its glyphs." },
+    closeGlyph = { kind = "requires", text = "Choose a custom close X style to change its glyph." },
+    anyGlyph = { kind = "requires", text = "Choose a custom window action style to change its glyphs." },
+    actionSurface = { kind = "requires", text = "Requires the Soft or Outline window action style." },
+    actionRadius = { kind = "requires", text = "Requires rounded action buttons." },
+    iconBorderOn = { kind = "requires", text = "Works only while Item icon border is on." },
+    windowControlsAvailable = { kind = "requires", text = "Works only while Skin Blizzard windows and All Blizzard windows are on." },
+} end
+-- Page buttons: { part, old action id (P.Meta "skin"), label, tab, old section id (else the part's link section) }.
+local function ActionTable() return {
+    { "skin", "maintenance.saveSetup", "Save setup as…", "style" },
+    { "skin", "maintenance.restoreChatColors", "Restore chat colors", "style" },
+    { "skin", "maintenance.refresh", "Refresh Blizzard skins", "style" },
+    { "skin", "look.default", "Reset style to %s", "style" },
+    { "skin", "colors", "All colors", "style" },
+    { "microBar", "micro.preset.modern", "Midnight Blue", "windows", "suite_skin_micro" },
+    { "microBar", "micro.preset.midnightDark", "Midnight Dark", "windows", "suite_skin_micro" },
+    { "microBar", "micro.preset.forever", "MSUF Forever", "windows", "suite_skin_micro" },
+    { "microBar", "micro.preset.blizzard", "Blizzard original", "windows", "suite_skin_micro" },
+    { "microBar", "micro.move", "Move in Edit Mode", "windows", "suite_skin_micro" },
+    { "microBar", "micro.dataTexts", "Open the micro menu button preset", "windows", "suite_skin_micro" },
+    { "microBar", "micro.reset", "Reset Micro Bar to client default", "windows", "suite_skin_micro" },
+    { "titleButtons", "icons.windowActions.reset", "Reset window buttons", "style" },
+    { "skin", "windowControls.layout", "Reset Blizzard window positions and sizes", "windows" },
+    { "skin", "addonSkins.status", "Addon skin status", "addons", "suite_skin_addon_skins" },
+    { "skin", "addonSkins.scan", "Find open addon windows", "addons", "suite_skin_addon_skins" },
+    { "window", "replay.window", "Replay opening", "style" },
+    { "menus", "replay.menu", "Replay opening", "style" },
+    { "bnetToast", "action.edit", "Move in Edit Mode", "windows" },
+} end
+-- Labels of the skin keys (no catalog rule holds them; cold search and rows use them).
+local function Labels1() return {
+    ["skin:theme.look"] = "Style preset",
+    ["skin:theme.preset"] = "Color palette",
+    ["skin:theme.reduceMotion"] = "Reduced motion",
+    ["skin:color.blue"] = "Interaction blue",
+    ["skin:color.accent"] = "Accent",
+    ["skin:color.accentBright"] = "Bright accent",
+    ["skin:color.accentAlt"] = "Secondary accent",
+    ["skin:color.success"] = "Success",
+    ["skin:color.warning"] = "Warning",
+    ["skin:color.danger"] = "Danger",
+    ["skin:enabled"] = "Enable Skinning",
+    ["skin:enabled.windows"] = "Skin Blizzard windows",
+    ["skin:suiteEnabled"] = "Skin Suite windows and buttons",
+    ["skin:geometry.family"] = "Window corners",
+    ["skin:geometry.radius"] = "Corner radius",
+    ["skin:geometry.border"] = "Outline thickness",
+    ["skin:geometry.roundWindows"] = "Round all windows and menus",
+    ["skin:geometry.windowRadius"] = "Window corner radius",
+    ["skin:theme.windowOutline"] = "Window outline",
+    ["skin:theme.windowOutlineMatchTooltip"] = "Match tooltip border",
+    ["skin:theme.windowAnimations"] = "Window animations",
+    ["skin:color.windowOutline"] = "Outline color",
+    ["skin:color.background"] = "Deep background",
+    ["skin:color.ink"] = "Navigation ink",
+    ["skin:color.surface"] = "Surface",
+    ["skin:color.raised"] = "Raised surface",
+    ["skin:color.rim"] = "Structural rim",
+    ["skin:color.border"] = "Border",
+    ["skin:color.borderSoft"] = "Soft border",
+    ["skin:color.card"] = "Card",
+    ["skin:theme.windowFocusDimming"] = "Dim inactive windows",
+    ["skin:theme.materialDepth"] = "Surface depth",
+    ["skin:theme.gradient"] = "Shaded surfaces",
+    ["skin:theme.gradientDirection"] = "Light direction",
+    ["skin:theme.gradientStrength"] = "Shading strength",
+    ["skin:geometry.controlShape"] = "Button corners",
+    ["skin:theme.hoverStyle"] = "Hover highlight",
+    ["skin:theme.hoverIntensity"] = "Hover strength",
+    ["skin:color.buttonFill"] = "Button fill",
+    ["skin:color.buttonFillAlt"] = "Button gradient color",
+    ["skin:color.buttonBorder"] = "Button border",
+    ["skin:color.hover"] = "Hover and Blizzard list hover",
+    ["skin:color.pressed"] = "Pressed",
+    ["skin:color.active"] = "Active and Blizzard selection",
+    ["skin:color.input"] = "Input",
+    ["skin:color.checkmark"] = "Checkmarks and menu ticks",
+    ["skin:color.blizzardArrow"] = "Blizzard dropdown arrows",
+    ["skin:color.blizzardExpand"] = "Blizzard expand and collapse icons",
+    ["skin:color.blizzardExpandPressed"] = "Blizzard expand icons pressed",
+    ["skin:color.blizzardExpandHover"] = "Blizzard expand icons hover",
+    ["skin:icons.windowActions.glyphSize"] = "Maximize/minimize size",
+    ["skin:icons.windowActions.closeGlyphSize"] = "Close X size",
+    ["skin:icons.windowActions.glyphOffsetX"] = "Glyph horizontal offset",
+    ["skin:icons.windowActions.glyphOffsetY"] = "Glyph vertical offset",
+    ["skin:icons.windowActions.style"] = "Window action style",
+    ["skin:icons.windowActions.closeStyle"] = "Close X style",
+    ["skin:icons.windowActions.glyphMode"] = "Maximize/minimize symbols",
+    ["skin:icons.windowActions.weight"] = "Line weight",
+    ["skin:icons.windowActions.opacity"] = "Idle glyph opacity",
+    ["skin:icons.windowActions.surfaceShape"] = "Action button shape",
+} end
+local function Labels2() return {
+    ["skin:icons.windowActions.surfaceRadius"] = "Action corner radius",
+    ["skin:icons.windowActions.surfaceInset"] = "Visual inset",
+    ["skin:color.blizzardClose"] = "Close X",
+    ["skin:color.blizzardClosePressed"] = "Close X pressed",
+    ["skin:color.blizzardCloseHover"] = "Close X hover",
+    ["skin:color.blizzardCloseDisabled"] = "Close X disabled",
+    ["skin:windowControls.gripStyle"] = "Resize grip style",
+    ["skin:theme.menuAnimations"] = "Menu animations",
+    ["skin:color.popup"] = "Popup",
+    ["skin:theme.dropdownDimming"] = "Dim background for dropdowns",
+    ["skin:theme.smoothScrolling"] = "Scroll behavior",
+    ["skin:theme.scrollEdgeBounce"] = "Bounce at list edges",
+    ["skin:font.face"] = "Font",
+    ["skin:font.path"] = "Custom font path",
+    ["skin:font.enabled"] = "Override Blizzard fonts",
+    ["skin:font.applyChat"] = "Chat and Communities",
+    ["skin:font.includeSpecial"] = "Quest, mail and combat text",
+    ["skin:color.text"] = "Primary text",
+    ["skin:color.title"] = "Title text",
+    ["skin:color.muted"] = "Muted text",
+    ["skin:color.dim"] = "Dim text",
+    ["skin:color.disabled"] = "Disabled text",
+    ["skin:color.blizzardYellow"] = "Blizzard yellow and chat system text",
+    ["skin:theme.readableValues"] = "Readable values and status symbols",
+    ["skin:theme.iconBorderStyle"] = "Item icon border",
+    ["skin:theme.iconBorderThickness"] = "Item border thickness",
+    ["skin:theme.iconBorderPadding"] = "Item border padding",
+    ["skin:theme.iconBorderOpacity"] = "Item border opacity",
+    ["skin:color.iconBorder"] = "Icon border",
+    ["skin:icons.microMenu.scale"] = "Scale",
+    ["skin:icons.microMenu.layoutWidth"] = "Width",
+    ["skin:icons.microMenu.layoutPoint"] = "Anchor point",
+    ["skin:icons.microMenu.layoutRelativePoint"] = "Screen anchor",
+    ["skin:icons.microMenu.layoutX"] = "Horizontal position",
+    ["skin:icons.microMenu.layoutY"] = "Vertical position",
+    ["skin:icons.microMenu.locked"] = "Lock position",
+    ["skin:icons.microMenu.positionPreset"] = "Position preset",
+    ["skin:icons.microMenu.orientation"] = "Bar direction",
+    ["skin:icons.microMenu.buttonsPerLine"] = "Buttons per line",
+    ["skin:icons.microMenu.growth"] = "Growth direction",
+    ["skin:icons.microMenu.spacing"] = "Button spacing",
+    ["skin:icons.microMenu.padding"] = "Bar padding",
+    ["skin:icons.microMenu.layoutMode"] = "Layout engine",
+    ["skin:icons.microMenu.preset"] = "Micro Bar style",
+    ["skin:icons.microMenu.barFrame"] = "Micro Bar frame",
+    ["skin:icons.microMenu.barMaterial"] = "Bar material",
+    ["skin:icons.microMenu.barBackground"] = "Bar background",
+    ["skin:icons.microMenu.barBorder"] = "Bar border",
+    ["skin:icons.microMenu.shape"] = "Bar and button shape",
+    ["skin:icons.microMenu.radius"] = "Corner radius",
+    ["skin:color.microBarFill"] = "Micro Bar background",
+    ["skin:color.microBarFillAlt"] = "Micro Bar gradient color",
+    ["skin:color.microBarBorder"] = "Micro Bar border",
+    ["skin:skins.microMenu"] = "Style the Micro Bar",
+    ["skin:icons.microMenu.visibility"] = "Show Micro Bar",
+    ["skin:icons.microMenu.loadHideInHousing"] = "Housing",
+    ["skin:icons.microMenu.loadHideInCombat"] = "In combat",
+    ["skin:icons.microMenu.loadHideInGroup"] = "In group",
+    ["skin:icons.microMenu.loadHideInInstance"] = "In instance",
+    ["skin:icons.microMenu.loadHideInVehicle"] = "In vehicle",
+} end
+local function Labels3() return {
+    ["skin:icons.microMenu.loadHideMounted"] = "Mounted",
+    ["skin:icons.microMenu.loadHideNoTarget"] = "No target",
+    ["skin:icons.microMenu.loadHideOutOfCombat"] = "Out of combat",
+    ["skin:icons.microMenu.loadHideOutOfCombatNoTarget"] = "Out of combat and no target",
+    ["skin:icons.microMenu.loadHideResting"] = "Resting",
+    ["skin:icons.microMenu.loadHideSolo"] = "Solo",
+    ["skin:icons.microMenu.loadHideStealthed"] = "Stealthed",
+    ["skin:icons.microMenu.loadShowWhenInjured"] = "Show only below 100% health",
+    ["skin:icons.microMenu.buttonSize"] = "Button size",
+    ["skin:icons.microMenu.buttonBackground"] = "Button backgrounds",
+    ["skin:icons.microMenu.buttonBorder"] = "Button borders",
+    ["skin:icons.microMenu.hoverStyle"] = "Mouseover effect",
+    ["skin:color.microButtonFill"] = "Micro button background",
+    ["skin:color.microButtonFillAlt"] = "Micro button gradient color",
+    ["skin:color.microButtonBorder"] = "Micro button border",
+    ["skin:icons.microMenu.iconSize"] = "Glyph size",
+    ["skin:icons.microMenu.iconStyle"] = "Icon artwork",
+    ["skin:icons.microMenu.tint"] = "Icon colors",
+    ["skin:icons.microMenu.normalOpacity"] = "Normal icon opacity",
+    ["skin:icons.microMenu.hoverOpacity"] = "Mouseover icon opacity",
+    ["skin:icons.microMenu.pressedOpacity"] = "Pressed icon opacity",
+    ["skin:icons.microMenu.disabledOpacity"] = "Disabled icon opacity",
+    ["skin:color.microIcon"] = "Micro icon normal",
+    ["skin:color.microIconHover"] = "Micro icon hover",
+    ["skin:color.microIconPressed"] = "Micro icon pressed",
+    ["skin:color.microIconDisabled"] = "Micro icon disabled",
+    ["skin:skins.blizzardWindows"] = "All Blizzard windows",
+    ["skin:coverage.character"] = "Character and equipment",
+    ["skin:coverage.inventory"] = "Bags and bank",
+    ["skin:coverage.npc"] = "Merchants and NPCs",
+    ["skin:coverage.quest"] = "Quests and gossip",
+    ["skin:coverage.social"] = "Social, mail and guild",
+    ["skin:coverage.group"] = "Group Finder and PvE",
+    ["skin:coverage.profession"] = "Professions and crafting",
+    ["skin:coverage.economy"] = "Auction and economy",
+    ["skin:coverage.journal"] = "Collections and journals",
+    ["skin:coverage.map"] = "Map interfaces",
+    ["skin:coverage.calendar"] = "Calendar",
+    ["skin:coverage.utility"] = "Utility windows and dialogs",
+    ["skin:coverage.item-service"] = "Item services and upgrades",
+    ["skin:coverage.expansion"] = "Expansion interfaces",
+    ["skin:coverage.housing"] = "Housing interfaces",
+    ["skin:coverage.hud"] = "Blizzard HUD and alerts",
+    ["skin:coverage.tutorial"] = "Tutorials and help overlays",
+    ["skin:skins.colorPicker"] = "Color picker",
+    ["skin:skins.settings"] = "Settings",
+    ["skin:skins.addonList"] = "AddOn list",
+    ["skin:skins.gameMenu"] = "Game menu",
+    ["skin:questLog.layout"] = "Quest list layout",
+    ["skin:skins.worldMap"] = "World Map and Quest Log",
+    ["skin:skins.playerSpells"] = "Spellbook and talents",
+    ["skin:foreverSpellLearning"] = "Spells to Learn",
+    ["skin:foreverTrainerReminder"] = "Trainer reminders on level-up",
+    ["skin:skins.encounterJournal"] = "Adventure Guide",
+    ["skin:skins.chatFrames"] = "Chat windows, tabs and system text",
+    ["skin:skins.editMode"] = "HUD Edit Mode",
+    ["skin:skins.communities"] = "Guild and Communities",
+    ["skin:windowControls.scales"] = "Blizzard window sizes",
+    ["skin:windowControls.positions"] = "Blizzard window positions",
+    ["skin:windowControls.enabled"] = "Move, resize and minimize Blizzard windows",
+} end
+local function Labels4() return {
+    ["skin:hud.damageMeterWindows"] = "Damage meter windows",
+    ["skin:hud.damageMeterRows"] = "Damage meter rows",
+    ["skin:hud.damageMeterDetails"] = "Damage meter details",
+    ["skin:skins.damageMeter"] = "Style Blizzard damage meter",
+    ["skin:addonSkins.registered"] = "Skin registered addons",
+    ["skin:addonSkins.enabled"] = "Skin other addons",
+    ["skin:addonSkins.discovered"] = "Find open addon windows",
+    ["skin:addonSkins.looks"] = "Addon look choices",
+    ["skin:addonSkins.aceGUI"] = "AceGUI / AceConfig windows",
+    ["skin:addonSkins.bugSack"] = "BugSack",
+    ["skin:addonSkins.campingKit"] = "Camping Kit",
+    ["skin:addonSkins.dialogueUI"] = "Dialogue UI",
+    ["skin:addonSkins.doesItDie"] = "DoesItDie",
+    ["skin:addonSkins.dungeonJournal"] = "Dungeon Journal",
+    ["skin:addonSkins.foreverFishing"] = "Forever Fishing",
+    ["skin:addonSkins.foreverLevelingBiS"] = "Forever Leveling BiS",
+    ["skin:addonSkins.journeyGuides"] = "Journey Guides",
+    ["skin:addonSkins.keepOrToss"] = "Keep or Toss",
+    ["skin:addonSkins.layerSwap"] = "LayerSwap",
+    ["skin:addonSkins.lootTriage"] = "LootTriage",
+    ["skin:addonSkins.oneForAll"] = "OneForAll",
+    ["skin:addonSkins.openMap"] = "OpenMap",
+    ["skin:addonSkins.polestar"] = "Polestar",
+    ["skin:addonSkins.questie"] = "Questie",
+    ["skin:addonSkins.rareScanner"] = "RareScanner",
+    ["skin:addonSkins.shortestPath"] = "Shortest Path Forever",
+    ["skin:addonSkins.spoken"] = "Spoken",
+    ["skin:addonSkins.totalRP3"] = "Total RP 3",
+    ["skin:addonSkins.trueshotLodge"] = "TrueshotLodge",
+    ["skin:addonSkins.lfgForever"] = "LFG Forever",
+    ["skin:addonSkins.mastercraft"] = "Mastercraft",
+    ["skin:addonSkins.kerzoQuestLog"] = "Kerzo Classic Quest Log",
+    ["skin:addonSkins.kerzoExpansion"] = "Kerzo Quest Expansion",
+    ["skin:addonSkins.atlasLoot"] = "AtlasLoot Continued",
+    ["skin:addonSkins.highFidelityMap"] = "High Fidelity World Map",
+    ["skin:addonSkins.pawn"] = "Pawn",
+    ["skin:addonSkins.altoholic"] = "Altoholic",
+    ["skin:addonSkins.allTheThings"] = "ALL THE THINGS",
+    ["skin:addonSkins.auctionator"] = "Auctionator",
+    ["skin:addonSkins.details"] = "Details!",
+    ["skin:addonSkins.leatrix"] = "Leatrix Plus",
+    ["skin:addonSkins.enhanceQoL"] = "Enhance QoL",
+    ["skin:addonSkins.restedXP"] = "RestedXP",
+    ["skin:addonSkins.addonProfiler"] = "AddonProfiler",
+} end
+local function LabelTable()
+    local labels = {}
+    for _, chunk in ipairs({ Labels1, Labels2, Labels3, Labels4 }) do
+        for key, label in pairs(chunk()) do labels[key] = label end
+    end
+    for _, entry in ipairs(P.Suite.AddonSkinDefinitions) do
+        if P.SkinningRegistryData.AddonPart(entry.id) then
+            local prefix = "skin:addonSkins.looks." .. entry.id .. "."
+            labels[prefix .. "nativeFont"], labels[prefix .. "softerWindow"] = "Keep the addon's font", "Less opaque window"
+        end
+    end
+    return labels
+end
+
+-- Search identity of a registry key (favourites and exact links keep working).
+local function Identity(key)
+    local store, path = key:match("^(%a+):(.+)$")
+    if store == "skin" then return "msufsuite.skin." .. path end
+    if store == "bnetToast" then return "msufsuite.bnetToast." .. path end
+end
+
+P.SkinningEditor.Register({
+    page = "suite_skin",
+    prefix = "suite_skin_",
+    global = "skin",
+    scopes = SCOPES,
+    scopeLabels = ScopeLabel,
+    sectionScope = SectionScope,
+    retired = RetiredParts(),
+    listGroups = {
+        { id = "global" },
+        { id = "frame", title = "Window" },
+        { id = "controls", title = "Controls" },
+        { id = "text", title = "Text and icons" },
+        { id = "windows", title = "Windows" },
+        { id = "interface", title = "Interface" },
+        { id = "addons", title = "Addons" },
+    },
+    groupTitles = { "windowControls", "Move, resize and minimize" },
+    data = P.SkinningRegistryData,
+    legacy = LegacyTable,
+    dropped = DroppedTable,
+    hints = HintTable,
+    actions = ActionTable,
+    labels = LabelTable,
+    identity = Identity,
+})

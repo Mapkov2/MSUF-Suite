@@ -77,69 +77,72 @@ function P.LayoutColorRows(parent, controls, rows, y, width, columns)
     return y
 end
 
-local function SkinColorRow(skin, entry)
-    local key = entry[1]
-    local row = {
-        id = "skin." .. key,
-        kind = "color",
-        label = Tr(skin.SourceText(entry[2]) or key),
-        get = function()
-            local color = skin.Theme.GetColorTable(key)
-            return color[1], color[2], color[3], color[4]
-        end,
-        set = function(r, g, blue, alpha)
-            skin.Theme.SetColor(key, r, g, blue, alpha)
-            P.Refresh()
-        end,
-        settingKey = "msufsuite.skin." .. key,
-        sectionId = "colors_suite_skin",
-    }
-    row.getColorTargets = function() return { P.SkinColorTarget(skin, row) } end
-    return row
-end
-
--- Loading the skin engine and its palette belongs to opening that section.
-local function SkinColorsProvider()
-    local skin = _G.MapkoSkin
-    if not skin and not P.Combat() then
-        P.Suite.Skin.EnsureEngine()
-        skin = _G.MapkoSkin
+------------------------------------------------------------------ MSUF Colors > Suite
+-- A module whose editor owns its colors (pattern v2: each part's colors behind MSUF's ::: in its
+-- inspector header) keeps its old section on MSUF's Colors page with a note and the way there
+-- instead of a second copy of its color rows: one control per color, and search finds each color
+-- once, in its editor. Skinning's palette ("Suite skin", colors_suite_skin) is one of them.
+local function PageTitle(pageKey)
+    for _, page in ipairs(P.pages) do
+        if page.key == pageKey then return page.title end
     end
-    if not (skin and skin.addonName == "MSUF_Suite_Skin" and skin.Theme and skin.ColorOrder) then return end
-    return skin
+    return pageKey
 end
 
-function P.BuildSkinColors(ctx, b)
-    P.LazySection(b, "colors_suite_skin", Tr("Suite skin"), false, {
-        content = function(section)
-            local skin = SkinColorsProvider()
-            if not skin then return -18 end
-            local width = math.max(240, (HM.GetSectionWidth(section) or b.width or 720) - 32)
-            local rows = {}
-            for _, entry in ipairs(skin.ColorOrder) do rows[#rows + 1] = SkinColorRow(skin, entry) end
-            local grid = W.SettingsRows(ctx, section, { x = 16, y = -18, width = width, columns = 2, rows = rows })
-            for _, row in ipairs(rows) do
-                local widget = grid.controls[row.id]
-                widget:SetScript("OnClick", function()
-                    if not P.Combat() then W.OpenContextColors(widget, { title = row.label, getTargets = row.getColorTargets }) end
-                end)
+-- "Edit in <page>": the page, the first part (parts-list order, every scope) whose ::: holds colors,
+-- that shortcut flashing; a module without one opens on its global part.
+local function EditIn(id)
+    if P.Combat() then return false end
+    local mod = P.EditorShell.Ensure(P.EditorRegistry.Module(id))
+    local ui = mod.nav.Ui(true)
+    if not (ui and ui.inspector) then return false end
+    for _, scope in ipairs(mod.registry.Scopes()) do
+        for _, part in ipairs(mod.registry.PartsFor(scope)) do
+            if P.EditorChips.Offer(mod, ui.inspector, part, scope).colors then
+                mod.nav.SelectPart(part.key, { kind = scope })
+                return P.EditorChips.Flash(ui.inspector, "colors")
             end
-            P.AttachSkinColors(section, "Suite skin", rows)
-            return grid.bottomY
+        end
+    end
+    return mod.nav.SelectPart(nil)
+end
+
+-- reset: the section's Reset (its "..."), as the color section had it.
+function P.EditorColorsNote(ctx, b, id, sectionId, title, reset)
+    local page = PageTitle(P.EditorRegistry.Module(id).page)
+    title = Tr(title or P.catalog[id].title)
+    -- The button's search identity keeps the old notes' ids (action.editInChat, action.editInDamageMeter).
+    local action = "action.editIn" .. page:gsub("(%a)(%w*)", function(first, rest) return first:upper() .. rest end):gsub("%s", "")
+    P.LazySection(b, sectionId, title, false, {
+        content = function(body)
+            local width = math.max(240, (HM.GetSectionWidth(body) or b.width or 720) - 32)
+            local note = P.Text(body, "", 16, -18, width)
+            P.SetTranslatedText(note,
+                Tr("These colors are with their parts on the %s page: select a part, then the three dots (:::) in its header.")
+                    :format(Tr(page)))
+            local y = -18 - math.max(14, math.ceil(note:GetStringHeight() or 14)) - 14
+            local button = P.Button(ctx, body, "", 16, y, math.min(width, 240), function() EditIn(id) end, nil,
+                P.Meta("colors", id, action, "action", sectionId))
+            P.SetButtonText(button, Tr("Edit in %s"):format(Tr(page)))
+            return y - 40
         end,
-        shell = function(section)
-            P.AttachSectionReset(ctx, section, "Suite skin", function()
-                if P.Combat() then return false end
-                local skin = SkinColorsProvider()
-                if not skin or not skin.Theme.ResetColors then return false end
-                local ok = P.WithHistory("Reset Suite skin colors", "suite:skin.colors.reset", function()
-                    skin.Theme.ResetColors()
-                    return true
-                end)
-                if ok then P.Refresh() end
-                return ok
-            end)
-        end,
+        shell = reset and function(section) P.AttachSectionReset(ctx, section, title, reset) end,
         finish = function(section, y) P.FinishBody(b, section, y) end,
     })
+end
+
+-- The Skin palette's reset: the engine loads on demand (never in combat); one undo step.
+local function ResetSkinColors()
+    local Kit = P.SkinPageKit
+    local skin = Kit.Engine()
+    if not skin then return false end
+    return Kit.Change(skin, "Reset Suite skin colors", "colors.reset", function()
+        skin.Theme.ResetColors()
+        return true
+    end)
+end
+
+-- MSUF Colors > Suite skin: the palette is edited in the Skinning editor; its reset stays here.
+function P.BuildSkinColors(ctx, b)
+    return P.EditorColorsNote(ctx, b, "skinning", "colors_suite_skin", "Suite skin", ResetSkinColors)
 end

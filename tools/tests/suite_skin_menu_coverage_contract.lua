@@ -39,6 +39,8 @@ NS.GenericWindows.SetMenuMotionProvider = function(track, release, prepare)
     NS.GenericWindows.prepareWindowMotion = prepare
 end
 Load("Adapters/AdapterKit.lua")
+Load("Adapters/ForeverGroupFinder.lua")
+Load("Adapters/Communities.lua")
 NS.AdapterKit.SetMotionProvider = function(track, watch)
     NS.AdapterKit.track, NS.AdapterKit.watch = track, watch
 end

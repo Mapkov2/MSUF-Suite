@@ -4,11 +4,14 @@ securecallfunction = function(callback, ...) return callback(...) end
 local function Engine(isForever)
     local ns = { Client = { isForever = isForever },
         FontFaces = { "friz", "arial", "morpheus", "skurri", "sharedMedia", "custom" } }
+    local core = { Suite = {} }
+    assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", core)
+    ns.SuiteCore = function() return core end
     assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Defaults.lua"))("MSUF_Suite_Skin", ns)
     assert(loadfile(root .. "/MSUF_Suite_Skin/Core/DefaultsLooks.lua"))("MSUF_Suite_Skin", ns)
     assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Database.lua"))("MSUF_Suite_Skin", ns)
     -- The color migrations compare through Safety.SameColor.
-    assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite_Skin", ns)
+    assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", ns)
     return ns
 end
 

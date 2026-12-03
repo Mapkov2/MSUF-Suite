@@ -37,10 +37,12 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     -- The skin's profile names follow the Suite's rule (MSUF_Suite/Core/Database.lua).
     dofile(root .. "/tools/tests/suite_test_support.lua").SuiteProfileNames(root)
     local ns = {
+        SuiteCore = function() return _G.MSUFSuite end,
         Client = { isMainline = true, isForever = flavor == "Forever" },
         IsCombatLocked = function() return false end,
-        Registry = { QueueRefresh = Noop, NotifyListeners = Noop, RefreshAll = Noop },
+        Registry = { AddListener = Noop, QueueRefresh = Noop, NotifyListeners = Noop, RefreshAll = Noop },
         Safety = { Dispatch = function(callback, ...) return callback(...) end },
+        SpellLearning = { SyncTrainerNotice = Noop },
         Typography = { Restore = Noop, ApplyConfigured = Noop },
         Adapters = { ApplyAll = Noop, PrepareCombatWindows = Noop },
     }

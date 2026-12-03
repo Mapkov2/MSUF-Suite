@@ -134,7 +134,7 @@ end
 -- state stays: the database before ADDON_LOADED (NS.DB, NS.RootDB), the
 -- separate options addon (NS.Options, NS.OptionsReady) and the locale table.
 local STATE = { DB = true, RootDB = true, Options = true, OptionsReady = true, ready = true,
-    migrationOnly = true, L = true }
+    migrationOnly = true, L = true, addonName = true, MaxDiscoveredAddons = true }
 local allSources, modules = {}, {}
 for _, file in ipairs(skinFiles) do
     if not file:match("^Libs/") then
@@ -186,7 +186,8 @@ local MODULE_PROBES = {
     "%f[%w_]not%s+NS%.([%a_][%w_]*)$",
     "%f[%w_]NS%.([%a_][%w_]*)%s+then%f[^%w_]",
     "%f[%w_]NS%.([%a_][%w_]*)%s*[~=]=%s*nil%f[^%w_]",
-    "type%(NS%.([%a_][%w_]*)[%.%)]",
+    "type%(NS%.([%a_][%w_]*)%)",
+    'type%(NS%.([%a_][%w_]*)%.[%a_][%w_]*%)%s*[=~]=%s*"function"',
     "%f[%w_]and%s+NS%.([%a_][%w_]*)%s*$",
     "%f[%w_]NS%.([%a_][%w_]*)%.([%a_][%w_]*)%s+and%s+NS%.%1%.%2[%s%(%.%[]",
     "%f[%w_]NS%.([%a_][%w_]*)[%w_%.]*%s+or%s+{%s*}",
@@ -200,6 +201,17 @@ local function ProbedModule(line)
     -- An option function probed before the call (Options addon).
     return line:match("%f[%w_]O%.([%a_][%w_]*)%s+and%s+O%.%1%s*%(")
 end
+-- Negating a reader result (not adapter.Enabled()) is an ordinary call.
+-- Test the alias itself or an uncalled member before a boolean operator.
+local function NegativeAliasProbe(line, alias)
+    local prefix = "%f[%w_]not%s+" .. alias
+    return line:find(prefix .. "%s*$") or line:find(prefix .. "[%s%);,]")
+        or line:find(prefix .. "%.[%a_][%w_]*%s+then%f[^%w_]")
+        or line:find(prefix .. "%.[%a_][%w_]*%s+or%f[^%w_]")
+end
+assert(NegativeAliasProbe("if not skins then return end", "skins"))
+assert(NegativeAliasProbe("if not skins.IsEnabled then return end", "skins"))
+assert(not NegativeAliasProbe('if not skins.IsEnabled("restedXP") then return end', "skins"))
 for path, text in pairs(allSources) do
     local alias, aliasLine, number, trailing = nil, 0, 0, nil
     for line in (text .. "\n"):gmatch("([^\n]*)\n") do
@@ -217,7 +229,7 @@ for path, text in pairs(allSources) do
                 tostring(probed), line:match("^%s*(.-)%s*$")))
             -- A function-local alias of a module, checked right after.
             if alias and number - aliasLine <= 3 then
-                Check(not line:find("%f[%w_]not%s+" .. alias .. "%f[^%w_]")
+                Check(not NegativeAliasProbe(line, alias)
                     and not line:find("%f[%w_]" .. alias .. "%s*~=%s*nil")
                     and not line:find("%f[%w_]if%s+" .. alias .. "%s+then")
                     and not line:find("%f[%w_]" .. alias .. "%s+and%s+" .. alias .. "[%.:]"),
@@ -421,7 +433,7 @@ do
         },
         GenericWindows = { Disable = function(owner) released[owner] = true end },
     }
-    for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "Core/Checkmarks.lua", "Core/CheckmarksMenus.lua" }) do
+    for _, file in ipairs({ "../tools/fixtures/appearance_safety.lua", "Core/Checkmarks.lua", "Core/CheckmarksMenus.lua", "Core/NativeMenuRows.lua" }) do
         assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file))("MSUF_Suite_Skin", NS)
     end
     local Checkmarks = NS.Checkmarks
@@ -459,7 +471,9 @@ end
 
 -- The shared value helpers keep the semantics of the copies they replace.
 do
-    local NS = { Client = { isForever = false },
+    local values = { Suite = {} }
+    assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", values)
+    local NS = { SuiteCore = function() return values end, Client = { isForever = false },
         FontFaces = { "friz", "arial", "morpheus", "skurri", "sharedMedia", "custom" } }
     assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Defaults.lua"))("MSUF_Suite_Skin", NS)
     assert(loadfile(root .. "/MSUF_Suite_Skin/Core/DefaultsLooks.lua"))("MSUF_Suite_Skin", NS)
@@ -472,7 +486,7 @@ do
     -- untouched factory color through Safety.SameColor and leaves an edited
     -- one alone.
     assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Database.lua"))("MSUF_Suite_Skin", NS)
-    assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite_Skin", NS)
+    assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", NS)
     local function LegacyHover(r)
         local profile = NS.CopyValue(NS.Defaults)
         profile.revision = 47

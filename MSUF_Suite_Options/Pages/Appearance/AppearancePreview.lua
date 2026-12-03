@@ -1,21 +1,59 @@
 local _, P = ...
 local K, Tr, Interaction = P.PreviewCanvas, P.Tr, P.PreviewInteraction
-local STAGE_TOP = 74
-local CORNER_SAMPLE_SCALE = 1.5
-local CORNER_SAMPLE_HEIGHT = 32 * CORNER_SAMPLE_SCALE
-local CORNER_SAMPLE_GAP = 8
-local CORNER_CONTROL_HEIGHT = 24
+-- The Skinning preview: one sample window drawn with the real skin surfaces,
+-- or, for the selected part, the Micro Bar, the Battle.net toast or the
+-- Blizzard damage meter alone (preview.stage; the editor sets it with
+-- preview.SetStage(stage, title): the window's title names the window the
+-- part is about). It shows what is on and nothing else (pattern v2 true
+-- preview): no setting captions, name tags, layer rail or corner samples; the
+-- minimize and maximize cells only on the Blizzard windows tab (preview.scope)
+-- while Blizzard window controls are on; the three window action cells only on
+-- the Style tab; no window while Skinning is off. The toolbar above the stage
+-- (Sample menu) and the exact fields under it are SkinningPreviewGrips.lua's.
+-- Every element is a handle (preview.handles,
+-- ids in SkinningPreviewMeta.lua): a click selects it (outline) and, until the
+-- editor shell replaces preview.OnSelect(id, key, frame), opens its settings; a
+-- click on empty stage space selects the stage (the whole skin). The window
+-- button cells (both clients) show the window action glyph with a glyph frame
+-- (record.glyph) that the editor's grips and drag use. The Micro Bar and
+-- Battle.net toast samples come from SkinningPreviewSamples.lua (preview.samples:
+-- Build, Layout, Paint). The sample states (preview.Samples, preview.SetSample)
+-- are for the preview's Sample button; the two replays (preview.ReplayWindow,
+-- preview.ReplayMenu) for the inspector's Replay opening.
+local STAGE_PAD, STAGE_MAX = 8, 580
+local DEFAULT_TITLE = "Character and equipment"
+local OFF_NOTES = { window = "Skinning is off", micro = "The Micro Bar skin is off",
+    toast = "The Battle.net toast is off", meter = "The Blizzard damage meter skin is off",
+    questList = "The world map skin is off", spells = "Spells to Learn is off", addonLook = "This addon skin is off" }
+
 local function Jump(ctx, section, key)
+    if not section then return end
     local sectionId = "suite_skin_" .. section
     local bridge = P.Suite.HostBridge
-    if key and bridge and bridge.OpenExactMenuSetting
-        and bridge.OpenExactMenuSetting(P.M, "suite_skin", sectionId, "msufsuite.skin." .. key) then return end
+    if key and bridge.OpenExactMenuSetting(P.M, "suite_skin", sectionId, "msufsuite.skin." .. key) then return end
     local ui = ctx.suiteWorkspace
     if ui then ui:Focus(sectionId) end
 end
 
-local function Link(preview, frame, label, section, key, action, actionOnLeft)
-    local function Open() return Jump(preview.ctx, section, key) end
+-- The selected handle keeps the shared selection outline; nothing is saved.
+-- frame: the clicked element of a handle with several frames (a button cell).
+local function Select(preview, id, frame)
+    frame = frame or id and preview.handles[id]
+    local previous = preview.selectedFrame
+    if previous and previous ~= frame then Interaction.Outline(previous, false) end
+    preview.selected, preview.selectedFrame = id, frame
+    if frame then Interaction.Outline(frame, true) end
+end
+
+-- A clickable element: left click selects it and opens its settings; the
+-- optional action (a sample state) runs on the other button.
+local function Handle(preview, frame, id, section, key, action, actionOnLeft)
+    preview.handles[id] = preview.handles[id] or frame
+    local function Open()
+        Select(preview, id, frame)
+        if preview.OnSelect(id, key, frame) then return end
+        return Jump(preview.ctx, section, key)
+    end
     preview.links[frame] = Open
     frame:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     frame:SetScript("OnClick", function(_, mouseButton)
@@ -23,13 +61,6 @@ local function Link(preview, frame, label, section, key, action, actionOnLeft)
         if action and rightClick ~= (actionOnLeft == true) then return action() end
         return Open()
     end)
-    if P.M.AddTooltip then
-        local hint
-        if actionOnLeft then hint = Tr("Right-click to open its settings.")
-        elseif action then hint = Tr("Click for settings. Right-click to try it in the preview.")
-        else hint = Tr("Click an element to open its settings.") end
-        P.M.AddTooltip(frame, Tr(label), hint, { hook = true })
-    end
 end
 
 local function Place(frame, parent, x, y, width, height)
@@ -57,7 +88,7 @@ end
 local function Box(preview, skin, parent, x, y, w, h, role)
     local frame = K.Button(parent, x, y, w, h)
     local button = role == "buttonPrimary" or role == "button"
-    -- The sample window is replayed explicitly by the two preview buttons.
+    -- The sample window is replayed explicitly (preview.ReplayWindow / ReplayMenu).
     local spec = { role = role, ownedArt = true, motion = role ~= "shell", useControlShape = button }
     local state
     if button then
@@ -66,6 +97,7 @@ local function Box(preview, skin, parent, x, y, w, h, role)
     VisibleRefresh(preview, frame, state)
     return frame
 end
+-- Sample content (a character window), never the name of a setting.
 local function Label(preview, frame, text, x, y, right, token)
     local template = token == "title" and "GameFontNormal" or "GameFontHighlightSmall"
     local label = frame:CreateFontString(nil, "OVERLAY", template)
@@ -79,24 +111,51 @@ local function Label(preview, frame, text, x, y, right, token)
     return label
 end
 
+-- Where the skin draws a window action glyph in its cell (WindowActionSkin.lua
+-- GlyphLayout: the size fits the cell, the offset stays inside it): the glyph
+-- frame the editor's grips and drag use follows it.
+local function PlaceGlyph(skin, record)
+    local glyph, cell = record.glyph, record.cell
+    if record.moving then return end
+    local settings = skin.WindowActionSkin.ResolveSettings(record.kind)
+    local width, height = cell:GetWidth(), cell:GetHeight()
+    local size = tonumber(record.kind == "close" and settings.closeGlyphSize or settings.glyphSize) or 12
+    size = math.min(math.floor(size + 0.5), math.min(width, height) / 1.04)
+    local roomX, roomY = (width - size * 1.04) / 2, (height - size * 1.04) / 2
+    local x = math.max(-roomX, math.min(math.floor((tonumber(settings.glyphOffsetX) or 0) + 0.5), roomX))
+    local y = math.max(-roomY, math.min(math.floor((tonumber(settings.glyphOffsetY) or 0) + 0.5), roomY))
+    glyph:SetSize(math.max(1, size), math.max(1, size))
+    glyph:ClearAllPoints()
+    glyph:SetPoint("CENTER", cell, "CENTER", x, y)
+end
+
+-- A window button cell as the game paints it: WoW Forever's caption art, on
+-- Retail the native button's glyph (PaintCaption's nativeLook). Native art
+-- shows while the skin keeps Blizzard's style.
+local ACTION_IDS = { minimize = "actionMinimize", maximize = "actionMaximize", close = "actionClose" }
 local function SampleAction(preview, skin, parent, x, kind)
     local cell = K.Button(parent, x, 0, 24, 24)
-    local template = kind == "close" and "UIPanelCloseButtonNoScripts" or kind == "minimize" and "UIPanelHideButtonNoScripts"
+    local hide = preview.forever and kind == "minimize" and "UIPanelHideButtonNoScripts"
+    local template = kind == "close" and "UIPanelCloseButtonNoScripts" or hide
     local native = CreateFrame("Button", nil, cell, template or nil)
     native:SetAllPoints(cell)
     native:SetFrameLevel(cell:GetFrameLevel() + 1)
     native:EnableMouse(false)
     native:Hide()
     if not template then native:SetNormalTexture("Interface\\Buttons\\UI-Panel-BiggerButton-Up") end
-    local record = { cell = cell, kind = kind }
+    local glyph = CreateFrame("Button", nil, cell)
+    glyph:SetFrameLevel(cell:GetFrameLevel() + 3)
+    local record = { cell = cell, kind = kind, glyph = glyph, id = ACTION_IDS[kind] }
+    local nativeLook = not preview.forever
     local function Paint()
         local state = record.down and "pushed" or record.hover and "highlight" or "normal"
-        local custom = skin.WindowActionSkin.PaintCaption(cell, record.kind, state)
+        local custom = skin.WindowActionSkin.PaintCaption(cell, record.kind, state, nativeLook)
         native:SetShown(not custom)
+        glyph:SetShown(custom == true)
+        PlaceGlyph(skin, record)
     end
     local close = kind == "close"
-    Link(preview, cell, close and "Close X style" or "Maximize/minimize symbols", "icons",
-        close and "icons.windowActions.closeStyle" or "icons.windowActions.glyphMode")
+    Handle(preview, cell, record.id, "icons", close and "icons.windowActions.closeStyle" or "icons.windowActions.glyphMode")
     record.paint = Paint
     cell:HookScript("OnEnter", function() record.hover = true Paint() end)
     cell:HookScript("OnLeave", function() record.hover, record.down = nil, nil Paint() end)
@@ -110,7 +169,7 @@ local function SampleIcon(preview, skin, parent)
     local button = K.Button(parent, 0, 0, 26, 26)
     button:ClearAllPoints()
     button:SetPoint("RIGHT", parent, "RIGHT", -8, 0)
-    Link(preview, button, "Item icon border", "icons", "theme.iconBorderStyle")
+    Handle(preview, button, "item", "icons", "theme.iconBorderStyle")
     local icon = button:CreateTexture(nil, "ARTWORK")
     icon:SetAllPoints()
     icon:SetTexture(135274)
@@ -157,7 +216,7 @@ end
 local SCROLL_ROWS = { "Equipment", "Reputation", "Skills", "Currency", "Statistics", "Character and equipment" }
 local function BuildScroll(preview, skin, parent)
     local list = CreateFrame("Frame", nil, parent, "WowScrollBoxList")
-    list:SetPoint("TOPLEFT", 4, -25)
+    list:SetPoint("TOPLEFT", 4, -6)
     list:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -19, 6)
     local bar = CreateFrame("EventFrame", nil, parent, "MinimalScrollBar")
     bar:SetPoint("TOPLEFT", list, "TOPRIGHT", 3, 0)
@@ -172,6 +231,13 @@ local function BuildScroll(preview, skin, parent)
         P.SetTranslatedText(row.skinPreviewLabel, Tr(item.label))
     end)
     ScrollUtil.InitScrollBoxListWithScrollBar(list, bar, view)
+    -- The scroll bar's own buttons take the click: it still selects the list.
+    local track = type(bar.Track) == "table" and bar.Track or nil
+    for _, child in pairs({ bar, bar.Back or false, bar.Forward or false, track or false, track and track.Thumb or false }) do
+        if type(child) == "table" and child.HookScript then
+            child:HookScript("OnMouseUp", function() preview.links[parent]() end)
+        end
+    end
     local data = {}
     for i, label in ipairs(SCROLL_ROWS) do data[i] = { label = label } end
     list:SetDataProvider(CreateDataProvider(data))
@@ -190,10 +256,38 @@ local function FillVeil(parent, level)
     return shade
 end
 
+-- What the game draws: the Skinning master switch with Blizzard or Suite
+-- windows, and (MSUF_Suite_Skin/Rendering/WindowControls.lua Enabled) the
+-- minimize and maximize cells of Blizzard window controls.
+local function SkinShown(skin)
+    local db = skin.DB
+    return db.enabled ~= false and (db.blizzardWindowsEnabled ~= false or P.Suite.Skin.enabled ~= false)
+end
+
+local function WindowControlsShown(skin)
+    local db = skin.DB
+    local controls, skins = db.windowControls, db.skins
+    return db.enabled ~= false and db.blizzardWindowsEnabled ~= false and controls ~= nil and controls.enabled ~= false
+        and skins ~= nil and skins.blizzardWindows ~= false
+end
+
+-- The stage on screen: the sample window, or one sample alone (its own switch decides).
+local function ApplyPresence(preview, skin)
+    local window = preview.stage == "window"
+    local shown
+    if window then shown = SkinShown(skin) else shown = preview.samples.Shown(preview, skin) end
+    preview.shell:SetShown(window and shown and not preview.closed)
+    preview.offNote:SetShown(not shown)
+    local controls = window and preview.scope ~= "style" and WindowControlsShown(skin)
+    preview.handles.minimize:SetShown(controls)
+    preview.handles.maximize:SetShown(controls)
+    if preview.actionBar then preview.actionBar:SetShown(window and shown and preview.scope == "style") end
+end
+
 local function RefreshInteraction(preview, skin)
     if not preview.menu then return end
     local theme = skin.DB.theme
-    local showMenu = preview.menuOpen == true and preview.panel:IsShown() and preview.layers.controls
+    local showMenu = preview.menuOpen == true and preview.panel:IsShown()
     preview.menu:SetShown(showMenu)
     preview.dropdownVeil:SetShown(showMenu and theme.dropdownDimming ~= false)
     preview.focusVeil:SetShown(not preview.focused and theme.windowFocusDimming ~= false)
@@ -202,140 +296,105 @@ local function RefreshInteraction(preview, skin)
     end
 end
 
-local function Element(preview, skin, parent, role, label, section, key, action, actionOnLeft)
+local function Element(preview, skin, parent, role, id, section, key, action, actionOnLeft)
     local frame = Box(preview, skin, parent, 0, 0, 1, 1, role)
-    Link(preview, frame, label, section, key, action, actionOnLeft)
+    Handle(preview, frame, id, section, key, action, actionOnLeft)
     return frame
 end
 
-local function CaptionLabel(preview, frame, label, token, y, right)
-    Label(preview, frame, label, 8, y or -5, right or 8, token)
-end
-
-local function CornerSample(preview, label, key, useControlShape)
-    local button = K.Button(preview.section, 0, 0, 1, CORNER_SAMPLE_HEIGHT)
-    Link(preview, button, label, "shape", key)
-    local caption = Label(preview, button, label, 12, -17, 12)
-    caption:SetJustifyH("CENTER")
-
-    local swatch = CreateFrame("Frame", nil, button)
-    -- Enlarge the actual nine-slice corners while keeping the label at menu scale.
-    swatch:SetScale(CORNER_SAMPLE_SCALE)
-    if useControlShape then
-        swatch:SetPoint("LEFT", button, "LEFT")
-        swatch:SetPoint("RIGHT", button, "RIGHT")
-        swatch:SetHeight(CORNER_CONTROL_HEIGHT)
-    else
-        swatch:SetAllPoints(button)
-    end
-    local fill = swatch:CreateTexture(nil, "BACKGROUND")
-    local edge = swatch:CreateTexture(nil, "BORDER")
-    fill:SetAllPoints(swatch)
-    edge:SetAllPoints(swatch)
-    return { button = button, fill = fill, edge = edge,
-        spec = { role = useControlShape and "button" or "shell", useControlShape = useControlShape,
-            border = 1, pillHeight = CORNER_CONTROL_HEIGHT } }
-end
-
-local function PaintCorners(preview, skin)
-    local color = P.T.colors.text
-    for _, sample in ipairs(preview.cornerSamples) do
-        local geometry = skin.Geometry.Resolve(sample.spec, sample.geometry)
-        sample.geometry = geometry
-        skin.Geometry.ConfigureShape(sample.fill, geometry.fill, geometry)
-        skin.Geometry.ConfigureShape(sample.edge, geometry.edge, geometry)
-        sample.fill:SetVertexColor(color[1], color[2], color[3], .10)
-        sample.edge:SetVertexColor(color[1], color[2], color[3], .78)
-    end
-end
-
+local MENU_ROWS = { "Statistics", "Currency", "Skills" }
 local function BuildDropdown(preview, skin)
     local shell, panel = preview.shell, preview.panel
     local level = panel:GetFrameLevel() + 5
     preview.dropdownVeil = FillVeil(shell, level + 1)
     preview.focusVeil = FillVeil(panel, level)
-    preview.menu = Element(preview, skin, shell, "popup", "Dim background for dropdowns", "shape", "theme.dropdownDimming")
-    preview.menu:SetFrameLevel(level + 3)
-    CaptionLabel(preview, preview.menu, "Dim background for dropdowns", "title")
-    local close = K.Button(preview.menu, 6, -30, 70, 24, function()
+    preview.menu = Element(preview, skin, shell, "popup", "menu", "shape", "theme.dropdownDimming", function()
         preview.menuOpen = false
         RefreshInteraction(preview, skin)
     end)
-    CaptionLabel(preview, close, "Close")
+    preview.menu:SetFrameLevel(level + 3)
+    for index, text in ipairs(MENU_ROWS) do
+        Label(preview, preview.menu, text, 10, -6 - (index - 1) * 17, 8, index == 1 and "accent" or nil)
+    end
+end
+
+-- A field with a checked box, an expand icon and a dropdown arrow: what Checkboxes, arrows and fields colors.
+local CONTROL_ICONS = { { "Interface\\Buttons\\UI-CheckBox-Check", 14, 6, "checkmark" },
+    { "Interface\\Buttons\\UI-PlusButton-Up", 12, -24, "blizzardExpand" },
+    { "Interface\\Buttons\\Arrow-Down-Up", 12, -6, "blizzardArrow" } }
+local function BuildControls(preview, skin, panel)
+    local field = Element(preview, skin, panel, "input", "controlsSample", "shape", "color.input")
+    preview.controlIcons = {}
+    for index, icon in ipairs(CONTROL_ICONS) do
+        local texture = field:CreateTexture(nil, "OVERLAY")
+        texture:SetSize(icon[2], icon[2])
+        texture:SetPoint(icon[3] > 0 and "LEFT" or "RIGHT", field, icon[3] > 0 and "LEFT" or "RIGHT", icon[3], 0)
+        texture:SetTexture(icon[1])
+        preview.controlIcons[index] = { texture = texture, token = icon[4] }
+    end
+    Label(preview, field, "Search", 26, -5, 44)
+    preview.controls = field
+end
+
+local function PaintControls(preview, skin)
+    for _, icon in ipairs(preview.controlIcons) do icon.texture:SetVertexColor(skin.Theme.GetColor(icon.token)) end
 end
 
 local function Contents(preview, skin)
     local shell = preview.shell
-    local panel = Element(preview, skin, shell, "panel", "Glass and surfaces", "material", "theme.materialDepth")
+    local panel = Element(preview, skin, shell, "panel", "panel", "material", "theme.materialDepth")
     preview.panel = panel
-    local nav = Element(preview, skin, panel, "card", "Scroll behavior", "shape", "theme.smoothScrolling")
-    CaptionLabel(preview, nav, "Scroll", "accent")
+    local nav = Element(preview, skin, panel, "card", "nav", "shape", "theme.smoothScrolling")
     if preview.forever and skin.ScrollMotion then BuildScroll(preview, skin, nav)
     else
-        CaptionLabel(preview, nav, "Bags and bank", nil, -44)
-        CaptionLabel(preview, nav, "Group Finder and PvE", nil, -73)
+        for index = 1, 3 do Label(preview, nav, SCROLL_ROWS[index], 8, -8 - (index - 1) * 22, 8, index == 1 and "accent" or nil) end
     end
-    local search = Element(preview, skin, panel, "button", "Dim background for dropdowns", "shape", "theme.dropdownDimming", function()
+    local search = Element(preview, skin, panel, "button", "search", "shape", "theme.dropdownDimming", function()
         preview.menuOpen = not preview.menuOpen
         RefreshInteraction(preview, skin)
         if preview.menuOpen and skin.ContentMotion then skin.ContentMotion.Play(preview.menu, preview, {}) end
     end)
-    CaptionLabel(preview, search, "Menu")
-    local card = Element(preview, skin, panel, "card", "Readable values and status symbols", "shape", "theme.readableValues")
-    CaptionLabel(preview, card, "Equipment", "title", -6, 42)
+    Label(preview, search, MENU_ROWS[1], 8, -5, 8)
+    local card = Element(preview, skin, panel, "card", "card", "shape", "theme.readableValues")
+    Label(preview, card, "Equipment", 8, -6, 42, "title")
     SampleValue(preview, card)
     SampleIcon(preview, skin, card)
-    local font = Element(preview, skin, panel, "button", "Fonts", "fonts", "font.face")
-    CaptionLabel(preview, font, "Fonts")
-    local hover = Element(preview, skin, panel, "buttonPrimary", "Hover highlight", "shape", "theme.hoverStyle")
-    CaptionLabel(preview, hover, "Hover highlight", "accent")
+    local font = Element(preview, skin, panel, "button", "fontSample", "fonts", "font.face")
+    Label(preview, font, "Skills", 8, -5, 8)
+    local hover = Element(preview, skin, panel, "buttonPrimary", "hoverSample", "shape", "theme.hoverStyle")
+    Label(preview, hover, "Reputation", 8, -5, 8, "accent")
     preview.nav, preview.search, preview.card, preview.fontSample, preview.hoverSample = nav, search, card, font, hover
+    BuildControls(preview, skin, panel)
     BuildDropdown(preview, skin)
 end
 local function Refresh(preview, skin)
     if not preview.section:IsVisible() or P.Combat() then return end
+    ApplyPresence(preview, skin)
     RefreshInteraction(preview, skin)
-    Interaction.RefreshLayerRail(preview)
-    PaintCorners(preview, skin)
     for _, frame in ipairs(preview.surfaces) do skin.Surface.Refresh(frame) end
     for _, cell in ipairs(preview.titleButtons) do P.S.WindowCaption.Paint(cell) end
-    if preview.gripChoices and preview.chooseGrip then
-        local style = skin.DB.windowControls.gripStyle
-        for _, choice in ipairs(preview.gripChoices) do Interaction.Outline(choice.button, choice.style == style) end
-    end
     if preview.item and skin.IconSkin then skin.IconSkin.Repaint(preview.item) end
+    PaintControls(preview, skin)
+    preview.samples.Paint(preview, skin)
+    if preview.toolbar then preview.toolbar:Refresh() end
     local font = PreviewFont(skin)
     for _, row in ipairs(preview.labels) do
-        PaintLabel(row, skin, font)
+        if row.addonFont and preview.nativeAddonFont then PaintLabel(row, skin, nil) else PaintLabel(row, skin, font) end
     end
 end
 
-local LAYERS = {
-    { "content", "Equipment" }, { "controls", "Buttons" }, { "item", "Item icon border" },
-    { "actions", "Window action style" },
-}
-
-local function SetLayers(preview)
-    local layers = preview.layers
+-- The sample's state: minimized collapses it to its title bar, maximized
+-- widens it (the grip hides then).
+local function ApplyState(preview)
     if preview.shellHeight then preview.shell:SetHeight(preview.minimized and 35 or preview.shellHeight) end
-    preview.panel:SetShown(layers.content and not preview.minimized)
-    preview.search:SetShown(layers.controls)
-    preview.fontSample:SetShown(layers.controls)
-    preview.hoverSample:SetShown(layers.controls)
-    preview.item:SetShown(layers.item)
-    if preview.actionBar then preview.actionBar:SetShown(layers.actions) end
+    preview.panel:SetShown(not preview.minimized)
     if preview.grip then preview.grip:SetShown(not preview.minimized and not preview.wide) end
 end
 
-local function RevealSample(preview, layer)
-    preview.shell:Show()
-    if layer then
-        preview.minimized = false
-        preview.layers.content = true
-        preview.layers[layer] = true
-        if layer == "controls" or layer == "item" then preview.menuOpen = false end
-    end
-    SetLayers(preview)
+local function RevealSample(preview, part)
+    preview.closed, preview.minimized = false, false
+    if part == "controls" or part == "item" then preview.menuOpen = false end
+    ApplyState(preview)
 end
 
 local ITEM_BORDER_SETTINGS = {
@@ -343,14 +402,32 @@ local ITEM_BORDER_SETTINGS = {
     iconBorderPadding = true, iconBorderOpacity = true,
 }
 
-local function AddWindowDemo(preview, skin)
+-- Sample states for the editor shell's Sample menu (old footer and right-click demos).
+local SAMPLES = {
+    { id = "active", label = "Active window" }, { id = "inactive", label = "Inactive window" },
+    { id = "dropdown", label = "Open dropdown" }, { id = "minimized", label = "Minimized" },
+    { id = "maximized", label = "Maximized" },
+}
+
+local function SetSample(preview, skin, id)
+    if not preview.section:IsVisible() or P.Combat() then return end
+    preview.sample = id
+    preview.closed, preview.minimized, preview.wide = false, id == "minimized", id == "maximized"
+    preview.menuOpen, preview.focused = id == "dropdown", id ~= "inactive"
+    preview.testGripWidth, preview.testGripHeight = nil, nil
+    ApplyState(preview)
+    preview.Layout()
+    preview.Paint()
+    if id == "dropdown" and skin.ContentMotion then skin.ContentMotion.Play(preview.menu, preview, {}) end
+end
+
+local function AddReplays(preview, skin)
     local function Replay(window)
         if not preview.section:IsVisible() or P.Combat() then return end
-        preview.shell:Show()
-        preview.minimized, preview.wide, preview.menuOpen = false, false, false
+        preview.closed, preview.minimized, preview.wide, preview.menuOpen = false, false, false, false
         preview.testGripWidth, preview.testGripHeight = nil, nil
         preview.focused = true
-        SetLayers(preview)
+        ApplyState(preview)
         preview.Layout()
         preview.Paint()
         if skin.ContentMotion then
@@ -358,53 +435,47 @@ local function AddWindowDemo(preview, skin)
             skin.ContentMotion.Play(preview.shell, preview, {}, window)
         end
     end
-    preview.reopen = Element(preview, skin, preview.footer, "button", "Menu animations", "shape",
-        "theme.menuAnimations", function() Replay(false) end)
-    CaptionLabel(preview, preview.reopen, "Preview")
+    preview.ReplayMenu = function() Replay(false) end
     preview.ReplayWindow = function() Replay(true) end
-    preview.windowReplay = Element(preview, skin, preview.footer, "button", "Window animations", "shape",
-        "theme.windowAnimations", preview.ReplayWindow, true)
-    CaptionLabel(preview, preview.windowReplay, "Preview window animation")
-    preview.focus = Element(preview, skin, preview.footer, "button", "Dim inactive windows", "shape", "theme.windowFocusDimming", function()
-        preview.focused = not preview.focused
-        RefreshInteraction(preview, skin)
-    end)
-    CaptionLabel(preview, preview.focus, "Focus")
+    preview.Samples = SAMPLES
+    preview.SetSample = function(id) SetSample(preview, skin, id) end
+end
+
+local function AddTitleButtons(preview, skin)
     local caption = P.S.WindowCaption
-    local function TitleButton(x, kind, label, action)
+    local function TitleButton(x, kind, section, key, action)
         local cell = K.Button(preview.shell, 0, 0, 24, 24)
         cell:ClearAllPoints()
         cell:SetPoint("TOPRIGHT", preview.shell, "TOPRIGHT", x, -6)
-        if kind == "close" then
-            Link(preview, cell, label, "icons", "icons.windowActions.closeStyle", action)
-        else
-            Link(preview, cell, label, "window_controls", "windowControls.enabled", action)
-        end
+        Handle(preview, cell, kind, section, key, action)
         caption.Dress(cell, kind, function() return skin.Theme.GetColor("text") end)
         preview.titleButtons[#preview.titleButtons + 1] = cell
         return cell
     end
-    TitleButton(-64, "minimize", "Minimize window", function()
+    TitleButton(-64, "minimize", "window_controls", "windowControls.enabled", function()
         preview.minimized = not preview.minimized
         preview.menuOpen = false
-        SetLayers(preview)
+        ApplyState(preview)
         RefreshInteraction(preview, skin)
     end)
-    preview.maximize = TitleButton(-38, "maximize", "Maximize window", function()
+    preview.maximize = TitleButton(-38, "maximize", "window_controls", "windowControls.enabled", function()
         preview.wide = not preview.wide
         preview.testGripWidth, preview.testGripHeight = nil, nil
-        SetLayers(preview)
+        ApplyState(preview)
         preview.Layout()
     end)
-    TitleButton(-10, "close", "Close", function()
+    TitleButton(-10, "close", "icons", "icons.windowActions.closeStyle", function()
         preview.menuOpen = false
         RefreshInteraction(preview, skin)
+        preview.closed = true
         preview.shell:Hide()
     end)
 end
 
+-- The skin paints Blizzard's own window buttons (WindowActionSkin): three
+-- cells under the window show them as the game paints them, on both clients.
 local function AddActionSamples(preview, skin)
-    local bar = CreateFrame("Frame", nil, preview.footer)
+    local bar = CreateFrame("Frame", nil, preview.section)
     preview.actionBar = bar
     SampleAction(preview, skin, bar, 0, "minimize")
     SampleAction(preview, skin, bar, 29, "maximize")
@@ -418,7 +489,7 @@ end
 
 local function SampleSize(stageWidth, width, height)
     width = math.min(stageWidth, math.max(238, width or math.floor(stageWidth * .85)))
-    local baseHeight = width < 270 and 228 or 182
+    local baseHeight = width < 270 and 256 or 206
     return width, math.max(baseHeight - 10, math.min(baseHeight + 54, height or baseHeight))
 end
 
@@ -438,6 +509,7 @@ local function TestGripDrag(preview)
     preview.Layout()
 end
 
+-- Dragging the grip resizes the sample (preview only); a click selects it.
 local function BindGripGesture(preview, grip)
     local function WhilePressed()
         if IsMouseButtonDown("LeftButton") and not P.Combat() then TestGripDrag(preview)
@@ -445,7 +517,7 @@ local function BindGripGesture(preview, grip)
     end
     grip:SetScript("OnMouseDown", function(_, button)
         if button ~= "LeftButton" or P.Combat() then return end
-        local scale = preview.section:GetEffectiveScale()
+        local scale = preview.canvas:GetEffectiveScale()
         if scale <= 0 then return end
         local x, y = GetCursorPosition()
         preview.gripDrag = { x = x, y = y, width = preview.shell:GetWidth(),
@@ -458,52 +530,27 @@ local function BindGripGesture(preview, grip)
         TestGripDrag(preview)
         StopGripDrag(preview, grip)
         if drag.moved or P.Combat() or not grip:IsMouseOver() then return end
-        preview.chooseGrip = not preview.chooseGrip
-        preview.Layout()
-        preview.Paint()
+        preview.links[grip]()
     end)
     grip:SetScript("OnHide", function() StopGripDrag(preview, grip) end)
 end
 
-local function AddGripDemo(preview, skin)
-    local renderer, kit, chrome = P.S.WindowGrip, P.SkinPageKit, skin.WindowControlChrome
-    if not renderer or not kit or not chrome or not chrome.SetGripStyle then return end
+local function AddGrip(preview, skin)
+    local renderer, chrome = P.S.WindowGrip, skin.WindowControlChrome
+    if not chrome or not chrome.SetGripStyle then return end
     local grip = K.Button(preview.shell, 0, 0, 20, 20)
     grip:ClearAllPoints()
     grip:SetPoint("BOTTOMRIGHT", preview.shell, "BOTTOMRIGHT", -3, 3)
     grip:SetFrameLevel(preview.panel:GetFrameLevel() + 6)
+    preview.handles.grip = grip
+    preview.links[grip] = function()
+        Select(preview, "grip")
+        if preview.OnSelect("grip", "windowControls.gripStyle") then return end
+        return Jump(preview.ctx, "icons", "windowControls.gripStyle")
+    end
     BindGripGesture(preview, grip)
     renderer.Sample(grip)
-    if P.M.AddTooltip then
-        P.M.AddTooltip(grip, Tr("Resize grip style"), Tr("Click to choose a style. Drag to resize the preview."), { hook = true })
-    end
-    preview.grip, preview.gripChoices = grip, {}
-    for index, style in ipairs(renderer.Choices) do
-        local option = Box(preview, skin, preview.section, 0, 0, 120, 26, "button")
-        Label(preview, option, kit.GripLabels[style], 8, -6, 26)
-        local glyph = CreateFrame("Frame", nil, option)
-        glyph:SetSize(20, 20)
-        glyph:SetPoint("RIGHT", option, "RIGHT", -4, 0)
-        renderer.Sample(option, style, glyph)
-        option:SetScript("OnClick", function() kit.SetGripStyle(skin, style) end)
-        option:Hide()
-        preview.gripChoices[index] = { button = option, style = style }
-    end
-end
-
-local function LayoutGripChoices(preview, width, y)
-    local choices = preview.gripChoices
-    if not choices then return y end
-    local columns = width >= 560 and 4 or width >= 256 and 2 or 1
-    local cellWidth = math.min(142, math.floor((width - (columns - 1) * 6) / columns))
-    for index, choice in ipairs(choices) do
-        choice.button:SetShown(preview.chooseGrip == true)
-        if preview.chooseGrip then
-            local row, col = math.floor((index - 1) / columns), (index - 1) % columns
-            Place(choice.button, preview.section, 16 + col * (cellWidth + 6), y - row * 30, cellWidth, 26)
-        end
-    end
-    return preview.chooseGrip and y - math.ceil(#choices / columns) * 30 - 4 or y
+    preview.grip = grip
 end
 
 local function LayoutWindow(preview, width)
@@ -513,8 +560,8 @@ local function LayoutWindow(preview, width)
     local left = stacked and shellWidth - 36 or math.floor(math.min(164, (shellWidth - 20) * .34))
     local x, y = stacked and 8 or left + 16, stacked and -62 or -8
     local room = shellWidth - x - 28
-    preview.shellHeight = height
-    Place(shell, preview.section, 16, -STAGE_TOP, shellWidth, preview.minimized and 35 or height)
+    preview.shellHeight, preview.shellWidth = height, shellWidth
+    Place(shell, preview.canvas, 0, 0, shellWidth, preview.minimized and 35 or height)
     Stretch(panel, shell, 10, -36, 10, height - 46)
     Place(preview.nav, panel, 8, -8, left, stacked and 48 or 120)
     Place(preview.search, panel, x, y, room, 24)
@@ -522,20 +569,9 @@ local function LayoutWindow(preview, width)
     local half = math.floor((room - 6) / 2)
     Place(preview.fontSample, panel, x, y - 83, half, 28)
     Place(preview.hoverSample, panel, x + half + 6, y - 83, room - half - 6, 28)
+    Place(preview.controls, panel, x, y - 117, room, 24)
     Place(preview.menu, shell, x + 10, y - 63, room, 62)
     if preview.maximize then P.S.WindowCaption.SetKind(preview.maximize, preview.wide and "restore" or "maximize") end
-end
-
-local function LayoutCorners(preview, width, y)
-    local pairWidth = math.min(width, 440)
-    local stacked = pairWidth < 320
-    local firstWidth = stacked and pairWidth or math.floor((pairWidth - CORNER_SAMPLE_GAP) / 2)
-    local secondWidth = stacked and pairWidth or pairWidth - firstWidth - CORNER_SAMPLE_GAP
-    Place(preview.cornerSamples[1].button, preview.section, 16, y, firstWidth, CORNER_SAMPLE_HEIGHT)
-    local x = stacked and 16 or 16 + firstWidth + CORNER_SAMPLE_GAP
-    local secondY = stacked and y - CORNER_SAMPLE_HEIGHT - CORNER_SAMPLE_GAP or y
-    Place(preview.cornerSamples[2].button, preview.section, x, secondY, secondWidth, CORNER_SAMPLE_HEIGHT)
-    return secondY - CORNER_SAMPLE_HEIGHT
 end
 
 local function Layout(preview, fallbackWidth)
@@ -543,71 +579,88 @@ local function Layout(preview, fallbackWidth)
     if not section:IsShown() then return end
     local actual = section:GetWidth()
     local width = math.min(1000, math.max(120, (actual and actual > 100 and actual or fallbackWidth) - 32))
-    local sidebar = width >= 680
-    local controlsWidth = sidebar and math.floor(width * .37) or width
-    local stageWidth = sidebar and width - controlsWidth - 12 or width
+    local fit = math.min(1.5, width / (preview.samples.NaturalWidth(preview) or STAGE_MAX))
+    local scale = preview.viewZoom and preview.viewZoom:Scale(fit) or 1
+    local stageWidth = math.max(120, math.min(STAGE_MAX, width / scale))
+    preview.inLayout = true
+    -- The toolbar starts 8 px from the left edge and takes the stage's margins.
+    if preview.toolbar then
+        if preview.lastZoom ~= scale then
+            preview.lastZoom = scale
+            preview.toolbar:Refresh()
+        end
+        preview.toolbar:Layout(width + 16)
+    end
+    preview.inLayout = nil
+    local top = preview.stageTop
+    preview.canvas:SetScale(scale)
+    preview.canvas:SetPoint("TOPLEFT", section, "TOPLEFT", 16 / scale, -top / scale)
+    preview.canvas:SetSize(stageWidth, 1)
     if preview.laidOutWidth and preview.laidOutWidth ~= stageWidth then
         preview.testGripWidth, preview.testGripHeight = nil, nil
         if preview.gripDrag then StopGripDrag(preview, preview.grip) end
     end
     local testWidth, testHeight = preview.testGripWidth, preview.testGripHeight
-    if preview.laidOutWidth ~= stageWidth or preview.laidOutWide ~= preview.wide
+    if preview.laidOutWidth ~= stageWidth or preview.laidOutWide ~= preview.wide or preview.laidOutTop ~= top
         or preview.laidOutTestWidth ~= testWidth or preview.laidOutTestHeight ~= testHeight then
-        preview.laidOutWidth, preview.laidOutWide = stageWidth, preview.wide
+        preview.laidOutWidth, preview.laidOutWide, preview.laidOutTop = stageWidth, preview.wide, top
         preview.laidOutTestWidth, preview.laidOutTestHeight = testWidth, testHeight
         LayoutWindow(preview, stageWidth)
     end
-    local x = sidebar and 16 + stageWidth + 12 or 16
-    local footerHeight = preview.actionBar and controlsWidth < 290 and 55 or 26
-    local belowWindow = -STAGE_TOP - preview.shellHeight - CORNER_SAMPLE_GAP
-    belowWindow = LayoutGripChoices(preview, stageWidth, belowWindow)
-    local cornersBottom = LayoutCorners(preview, stageWidth, belowWindow)
-    local footerY = sidebar and -STAGE_TOP or cornersBottom - CORNER_SAMPLE_GAP
-    Place(preview.footer, section, x, footerY, controlsWidth, footerHeight + 32)
-    local available = controlsWidth - (preview.actionBar and footerHeight == 26 and 92 or 0)
-    local buttonWidth = math.floor(math.min(116, (available - 6) / 2))
-    Place(preview.reopen, preview.footer, 0, 0, buttonWidth, 26)
-    Place(preview.focus, preview.footer, buttonWidth + 6, 0, buttonWidth, 26)
-    if preview.actionBar then
-        local below = footerHeight > 26
-        Place(preview.actionBar, preview.footer, below and 0 or controlsWidth - 82, below and -30 or -1, 82, 24)
+    local bottom = top + scale * preview.samples.Layout(preview, 0, stageWidth)
+    if preview.stage == "window" then
+        bottom = top + preview.shellHeight * scale
+        if preview.actionBar and preview.scope == "style" then
+            Place(preview.actionBar, section, 16 + preview.shellWidth * scale - 82, -bottom - 8, 82, 24)
+            bottom = bottom + 32
+        end
     end
-    Place(preview.windowReplay, preview.footer, 0, -footerHeight - 6, math.min(260, controlsWidth), 26)
-    local y = footerY - 38 - footerHeight
-    preview.chips:SetPoint("TOPLEFT", section, "TOPLEFT", x, y)
-    Interaction.LayoutLayerRail(preview, controlsWidth)
-    local height = math.max(-cornersBottom, -y + preview.chips:GetHeight()) + 8
+    preview.offNote:ClearAllPoints()
+    preview.offNote:SetPoint("TOPLEFT", section, "TOPLEFT", 16, -top)
+    if preview.PlaceFields then bottom = bottom + preview.PlaceFields(bottom) end
+    local height = bottom + 8
     local ui = preview.ctx.suiteWorkspace
-    if ui then P.MenuWorkspace.FitHeader(ui, height)
+    -- The editor's preview column (SkinningEditor.lua) scrolls a sample taller than itself.
+    if preview.onHeight then preview.onHeight(height)
+    elseif ui then P.MenuWorkspace.FitHeader(ui, height)
     elseif preview.header:GetHeight() ~= height then
         P.HM.SetFixedPreviewHeight(preview.header, height)
         preview.header:SetHeight(height)
     end
 end
 
-local function BuildControls(preview, skin)
-    local section = preview.section
-    local specs = {}
-    for _, spec in ipairs(LAYERS) do
-        if spec[1] ~= "actions" or preview.actionBar then specs[#specs + 1] = spec end
-    end
-    local targets = { content = preview.panel, controls = preview.hoverSample, item = preview.item,
-        actions = preview.captions[3] and preview.captions[3].cell }
-    Interaction.BuildLayerRail(preview, section, specs, function(key, enabled)
-        preview.layers[key] = enabled
-        SetLayers(preview)
-        preview.Paint()
-        return true
-    end, function(spec)
-        local open = preview.links[targets[spec[1]]]
-        if open then return open() end
-    end, function(key)
-        if key == "item" and skin.DB.theme.iconBorderStyle == "off" then return "theme.iconBorderStyle" end
-    end)
-    if P.M.AddTooltip then
-        for index, button in ipairs(preview.layerButtons) do
-            P.M.AddTooltip(button, Tr(specs[index][2]), Tr("Right-click to open its settings."), { hook = true,
-                enabled = function() return not button._suiteLayerBlocked or not button._suiteLayerBlocked() end })
+-- What a change shows: the window comes back, and the state its part needs.
+local function OnThemeChanged(owner, skin, domain, key)
+    if domain == "windowAction" then
+        if key == "glyphMode" then RevealSample(owner) end
+    elseif key == "hoverStyle" or key == "hoverIntensity" or key == "hover" then
+        RevealSample(owner, "controls")
+        owner.hoverSample:LockHighlight()
+    elseif domain == "readability" then
+        RevealSample(owner, "content")
+    elseif ITEM_BORDER_SETTINGS[key] then
+        RevealSample(owner, "item")
+    elseif domain == "appearance" or domain == "geometry" or domain == "theme" or domain == "color"
+        or domain == "typography" or domain == "profile" then
+        RevealSample(owner, key == "controlShape" and "controls" or "content")
+        owner.hoverSample:UnlockHighlight()
+    elseif domain == "motion" then
+        if key == "dropdownDimming" then
+            RevealSample(owner, "controls")
+            owner.menuOpen = true
+        elseif key == "windowFocusDimming" then
+            RevealSample(owner, "content")
+            owner.focused = false
+        elseif key == "windowAnimations" then
+            skin.Registry.QueueJob(owner.ReplayWindow)
+        elseif key == "menuAnimations" or key == "reduceMotion" then
+            RevealSample(owner, "content")
+            if skin.ContentMotion then
+                skin.ContentMotion.StopOwner(owner, owner.shell)
+                skin.ContentMotion.Play(owner.shell, owner, {})
+            end
+        else
+            RevealSample(owner, "content")
         end
     end
 end
@@ -616,42 +669,9 @@ local function TrackPreview(preview, skin)
     local section, ctx = preview.section, preview.ctx
     local function Paint() Refresh(preview, skin) end
     preview.Paint = Paint
-    local function OnThemeChanged(owner, domain, key)
+    local function OnChanged(owner, domain, key)
         if not section:IsVisible() or P.Combat() then return end
-        if domain == "windowAction" then
-            owner.layers.actions = true
-            SetLayers(owner)
-            if key == "glyphMode" then RevealSample(owner) end
-        elseif key == "hoverStyle" or key == "hoverIntensity" or key == "hover" then
-            RevealSample(owner, "controls")
-            owner.hoverSample:LockHighlight()
-        elseif domain == "readability" then
-            RevealSample(owner, "content")
-        elseif ITEM_BORDER_SETTINGS[key] then
-            RevealSample(owner, "item")
-        elseif domain == "appearance" or domain == "geometry" or domain == "theme" or domain == "color"
-            or domain == "typography" or domain == "profile" then
-            RevealSample(owner, key == "controlShape" and "controls" or "content")
-            owner.hoverSample:UnlockHighlight()
-        elseif domain == "motion" then
-            if key == "dropdownDimming" then
-                RevealSample(owner, "controls")
-                owner.menuOpen = true
-            elseif key == "windowFocusDimming" then
-                RevealSample(owner, "content")
-                owner.focused = false
-            elseif key == "windowAnimations" then
-                skin.Registry.QueueJob(owner.ReplayWindow)
-            elseif key == "menuAnimations" or key == "reduceMotion" then
-                RevealSample(owner, "content")
-                if skin.ContentMotion then
-                    skin.ContentMotion.StopOwner(owner, owner.shell)
-                    skin.ContentMotion.Play(owner.shell, owner, {})
-                end
-            else
-                RevealSample(owner, "content")
-            end
-        end
+        OnThemeChanged(owner, skin, domain, key)
         Paint()
         -- Theme listeners run in arbitrary order. Repaint action surfaces
         -- once the renderer has invalidated their cached geometry.
@@ -660,7 +680,7 @@ local function TrackPreview(preview, skin)
         end
     end
     local function OnShow()
-        skin.Registry.AddListener(preview, OnThemeChanged)
+        skin.Registry.AddListener(preview, OnChanged)
         preview.Layout()
         Paint()
     end
@@ -670,32 +690,82 @@ local function TrackPreview(preview, skin)
     if section:IsVisible() then OnShow() end
 end
 
-function P.BuildSkinMenuPreview(ctx, b, skin)
-    if not P.W.FixedPreviewSection then return end
-    local header, toolbar = P.W.FixedPreviewSection(ctx, b, { title = Tr("Skin preview"), height = 62 })
-    if not header then return end
+-- What the editor tells the preview: the tab (scope), the stage and the sample window's title, and the
+-- toolbar's height (the stage starts under it).
+local function AddStageApi(preview)
+    local function Repaint()
+        preview.Layout()
+        preview.Paint()
+    end
+    preview.SetScope = function(scope)
+        if preview.scope == scope then return end
+        preview.scope = scope
+        Repaint()
+    end
+    preview.SetStage = function(stage, title)
+        title = title or DEFAULT_TITLE
+        if preview.stage == stage and preview.subject == title then return end
+        preview.stage, preview.subject = stage, title
+        P.SetTranslatedText(preview.title, Tr(title))
+        P.SetTranslatedText(preview.offNote, Tr(OFF_NOTES[stage]))
+        if preview.onStage then preview.onStage() end
+        Repaint()
+    end
+    -- A checklist row used: the window it names.
+    preview.SetSubject = function(title)
+        preview.subject = title
+        P.SetTranslatedText(preview.title, Tr(title))
+    end
+    preview.SetToolbarHeight = function(height)
+        local top = (height > 0 and height + P.PreviewToolbar.BELOW or 0) + STAGE_PAD
+        if preview.stageTop == top then return end
+        preview.stageTop = top
+        if not preview.inLayout then preview.Layout() end
+    end
+end
+
+-- The sample in `header` (the editor's preview column, or a page's fixed
+-- preview section); width(section) is the width it lays out for.
+function P.BuildSkinPreview(ctx, header, skin, width)
     local section = CreateFrame("Frame", nil, header)
     section:SetAllPoints(header)
     local preview = { ctx = ctx, header = header, section = section, labels = {}, surfaces = {}, links = {}, titleButtons = {},
-        captions = {}, layers = { content = true, controls = true, item = true, actions = true }, focused = true }
+        captions = {}, handles = { stage = section }, focused = true, sample = "active", stage = "window", scope = "style",
+        stageTop = STAGE_PAD, subject = DEFAULT_TITLE }
+    preview.canvas = CreateFrame("Frame", nil, section)
     preview.forever = skin.Client and skin.Client.isForever
     ctx.skinPreview = preview
-    preview.footer = CreateFrame("Frame", nil, section)
-    preview.Layout = function() Layout(preview, P.HM.GetSectionWidth(section) or b.width or 720) end
-    preview.shell = Element(preview, skin, section, "shell", "Window corners", "shape", "geometry.family")
-    CaptionLabel(preview, preview.shell, "Window shell", "title", -10, 92)
-    preview.cornerSamples = {
-        CornerSample(preview, "Window corners", "geometry.family", false),
-        CornerSample(preview, "Button corners", "geometry.controlShape", true),
-    }
-    Contents(preview, skin)
-    AddWindowDemo(preview, skin)
-    AddGripDemo(preview, skin)
-    if preview.forever and skin.WindowActionSkin and skin.WindowActionSkin.PaintCaption then
-        AddActionSamples(preview, skin)
+    preview.Layout = function() Layout(preview, width(section)) end
+    preview.Select = function(id, frame) Select(preview, id, frame) end
+    -- A handle of a sample built elsewhere (SkinningPreviewSamples.lua), and a surface for it.
+    preview.AddHandle = function(frame, id) Handle(preview, frame, id) end
+    preview.Box = function(parent, x, y, width, height, role) return Box(preview, skin, parent, x, y, width, height, role) end
+    preview.Label = function(frame, text, x, y, right, token) return Label(preview, frame, text, x, y, right, token) end
+    -- The editor shell replaces it (returns true once it selected the part).
+    preview.OnSelect = function() return false end
+    -- Empty stage space selects the stage (the whole skin).
+    section:EnableMouse(true)
+    preview.links[section] = function()
+        Select(preview, "stage")
+        return preview.OnSelect("stage")
     end
-    BuildControls(preview, skin)
-    SetLayers(preview)
+    section:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then preview.links[section]() end end)
+    preview.shell = Element(preview, skin, preview.canvas, "shell", "shell", "shape", "geometry.family")
+    preview.title = Label(preview, preview.shell, DEFAULT_TITLE, 8, -10, 92, "title")
+    preview.offNote = section:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    preview.offNote:SetPoint("TOPLEFT", section, "TOPLEFT", 16, -STAGE_PAD)
+    preview.offNote:SetJustifyH("LEFT")
+    P.SetTranslatedText(preview.offNote, Tr("Skinning is off"))
+    preview.offNote:Hide()
+    Contents(preview, skin)
+    AddReplays(preview, skin)
+    AddTitleButtons(preview, skin)
+    AddGrip(preview, skin)
+    if skin.WindowActionSkin and skin.WindowActionSkin.PaintCaption then AddActionSamples(preview, skin) end
+    preview.samples = P.SkinningPreviewSamples
+    preview.samples.Build(preview, skin)
+    AddStageApi(preview)
+    ApplyState(preview)
     section:HookScript("OnSizeChanged", function(_, width)
         if preview.lastWidth == width then return end
         preview.lastWidth = width
@@ -703,5 +773,14 @@ function P.BuildSkinMenuPreview(ctx, b, skin)
     end)
     TrackPreview(preview, skin)
     if skin.WindowMotion then skin.WindowMotion.WatchPreview(preview.shell, preview) end
+    return preview
+end
+
+-- The sample in a page's fixed preview section (contracts build it this way).
+function P.BuildSkinMenuPreview(ctx, b, skin)
+    if not P.W.FixedPreviewSection then return end
+    local header, toolbar = P.W.FixedPreviewSection(ctx, b, { title = Tr("Skin preview"), height = 62 })
+    if not header then return end
+    P.BuildSkinPreview(ctx, header, skin, function(section) return P.HM.GetSectionWidth(section) or b.width or 720 end)
     return header, toolbar
 end

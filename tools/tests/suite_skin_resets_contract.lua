@@ -1,7 +1,12 @@
--- The Skinning page and the Suite's page resets, as a player meets them:
+-- The Skinning and Tooltips editors (Parts | Inspector | Preview) and the Suite's page resets,
+-- as a player meets them:
 --  * Character Panel owns character view and equipment controls;
---  * "Reset section" on Fonts restores the font choice (followMSUF, face),
---    not just the face, and the Fonts section shows a font problem;
+--  * every addon skin toggle is a part switch, reachable from search, opt-in master;
+--  * the Tooltips layout preset beside the type styles, the title offset and the shared
+--    anchor edited in the preview, the Core tooltip settings and old links on that page;
+--  * the close X under Native window buttons, scroll behavior and its bounce;
+--  * a part's Reset on Fonts restores the font choice (followMSUF, face, custom path),
+--    not just the selection, and the custom path shows a font problem;
 --  * "Reset page" on Skinning restores the factory look for the Suite too and
 --    keeps both Skinning switches as the player set them;
 --  * the run summary repaints when the skin changes, like the other HUDs;
@@ -12,8 +17,42 @@
 -- Usage: lua suite_skin_resets_contract.lua <Suite root>
 local root = assert(arg[1], "Suite root required")
 SUITE_OPTIONS_FIXTURE = true
+-- Skinning is an editor-shell page: its lowercase frame fields read as unset.
+SUITE_OPTIONS_FIXTURE_DATA_FIELDS = true
 local F = dofile(root .. "/tools/tests/suite_options_menu_contract.lua")
 local M, W, T, S, Suite, optionsNS = F.M, F.W, F.T, F.S, F.Suite, F.optionsNS
+-- Menu2's W.SettingsRows also returns its widgets in row order (grid.list); the editor's
+-- plain rows (Menu/EditorSettingRows.lua PlainRows) read that list.
+do
+    local settingsRows = W.SettingsRows
+    W.SettingsRows = function(ctx, parent, spec)
+        local grid = settingsRows(ctx, parent, spec)
+        if grid and not grid.list then
+            grid.list = {}
+            for _, row in ipairs(spec.rows) do grid.list[#grid.list + 1] = grid.controls[row.id] end
+        end
+        return grid
+    end
+    -- Each axis of Menu2's preview selection bar has its caption (title); the Tooltips
+    -- preview names the axis it edits there.
+    local createBar = M.PreviewSelectionBar.Create
+    M.PreviewSelectionBar.Create = function(box, deps)
+        local bar = createBar(box, deps)
+        for _, axis in ipairs({ bar.axisX, bar.axisY }) do
+            if rawget(axis, "title") == nil then axis.title = F.Widget("FontString") end
+        end
+        return bar
+    end
+    -- A frame reads back its scale (the Skinning preview lays out its toast sample by it).
+    local createFrame = CreateFrame
+    CreateFrame = function(...)
+        local frame = createFrame(...)
+        if rawget(frame, "GetScale") == nil then
+            function frame:GetScale() return rawget(self, "scale") or 1 end
+        end
+        return frame
+    end
+end
 
 local checks = 0
 local function Check(value, label)
@@ -75,7 +114,11 @@ skin.CharacterStats = { SetOption = function(key, value) skin.DB.characterStats[
     RefreshFonts = Noop }
 skin.Registry = { NotifyListeners = Noop, RefreshAll = Noop, QueueRefresh = Noop, AddListener = Noop, RemoveListener = Noop }
 local addonWrites = {}
-skin.AddonSkins = { SetOption = function(key, value)
+skin.AddonSkins = {
+    cooperative = {},
+    IsEnabled = function(id) return skin.DB.addonSkins.enabled and skin.DB.addonSkins[id] end,
+    GetLook = function(id) return skin.DB.addonSkins.looks[id] end,
+    SetOption = function(key, value)
     addonWrites[#addonWrites + 1] = key
     skin.DB.addonSkins[key] = value == true
     return true
@@ -113,20 +156,40 @@ MapkoSkin = skin
 -- The default Suite meter owns Blizzard's meter; the harness cannot load its runtime.
 S.states.damageMeter.error = nil
 
+-- Skinning and Tooltips are editor pages (Parts | Inspector | Preview, Menu/EditorShell.lua).
+local Skinning = optionsNS.EditorRegistry.Module("skinning")
+local Tooltips = optionsNS.EditorRegistry.Module("tooltipAppearance")
+local built = {}
 local function BuildSkinPage(key)
     key = key or "suite_skin"
-    local ctx = { key = key, width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
+    local ctx = { key = key, width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {},
+        entry = { sections = {} } }
     F.SetCurrent(ctx)
+    built[#built + 1] = ctx
     M.pages[key].build(ctx)
     for _, refresh in ipairs(ctx.refreshers) do refresh() end
     return ctx
 end
-local function SectionOf(ctx, id)
-    for _, section in ipairs(ctx.sections) do
-        if section.sectionId == id then return section end
+-- The pages repaint (their controls' gates follow the settings).
+local function Repaint()
+    for _, ctx in ipairs(built) do
+        for _, refresh in ipairs(ctx.refreshers) do refresh() end
     end
-    error("no section " .. id)
 end
+-- The newest control of an editor setting: a reveal shows its part's settings (the editor builds a
+-- part's rows on its first show and keeps them). `settingKey` defaults to msufsuite.<store>.<path>.
+local function Control(mod, key, settingKey)
+    Check(mod.nav.Reveal(key, { quiet = true }), "could not reveal " .. key)
+    settingKey = settingKey or "msufsuite." .. key:gsub("^(%w+):", "%1.")
+    for index = #built, 1, -1 do
+        local widgets = built[index].widgets
+        for at = #widgets, 1, -1 do
+            local widget = widgets[at]
+            if widget.meta and widget.meta.settingKey == settingKey then return widget end
+        end
+    end
+end
+local function Part(mod) return select(2, mod.nav.Current()) end
 local function ControlsOf(ctx, sectionId)
     local list = {}
     for _, widget in ipairs(ctx.widgets) do
@@ -238,43 +301,69 @@ do
             Check(skin.DB.characterDetails.view == "list", "Character view did not write through the moved control")
         end
     end
-    local help
+    local equipmentRows, sectionRow = {}, nil
     for _, row in ipairs(optionsNS.SkinSearchRows()) do
-        if row.sectionId == section and row.kind == "section" and row.pageKey == "suite_hud" then help = row.help end
+        if row.sectionId == section and row.pageKey == "suite_hud" then
+            if row.kind == "section" then sectionRow = row else equipmentRows[row.settingKey] = row end
+        end
     end
-    Check(help and help:find("Suite Character Panel", 1, true), "search did not route equipment into Character Panel")
-    Check(#ControlsOf(BuildSkinPage(), section) == 0, "Character controls remain in Skinning")
+    Check(sectionRow and sectionRow.label == optionsNS.Tr("Character and equipment"),
+        "search did not route the equipment section into Character Panel")
+    for _, widget in ipairs(controls) do
+        Check(equipmentRows[widget.meta.settingKey], "Character Panel search missed " .. widget.meta.settingKey)
+    end
+    -- The Skinning editor places none of them (its registry holds every setting it shows).
+    for _, widget in ipairs(controls) do
+        local path = widget.meta.settingKey:match("^msufsuite%.skin%.(.+)$")
+        Check(path and Skinning.registry.PartOf("skin:" .. path) == nil, "Character controls remain in Skinning: " .. path)
+    end
     Suite.Client.modernEquipment, Suite.Client.isForever = retail, forever
 end
 
------------------------------------------------------------------- Addon skins in the actual Suite menu
+------------------------------------------------------------------ Addon skins on the Skinning editor
+-- Every supported addon is a part of its own (the Addons group); its switch in the parts list is
+-- its toggle (the switch is the one truth). "Supported addons" is the master.
 do
     local ctx = BuildSkinPage()
-    local ui = assert(ctx.suiteWorkspace)
-    Check(ui.groups.addons ~= nil, "the Suite Skinning page has no Addon skins tab")
-    local controls, rows = {}, {}
-    for _, widget in ipairs(ControlsOf(ctx, "suite_skin_addon_skins")) do
-        if widget.row then
-            controls[widget.row.id] = widget
-            rows[#rows + 1] = widget.row
-        end
+    local ui = Skinning.nav.ui
+    Check(ctx.suiteWorkspace == nil and ui and ui.elementPanel and ui.inspector, "the Skinning page is not on the editor shell")
+    local panel, registry = ui.elementPanel, Skinning.registry
+    local masterKey = "skin:addonSkins.enabled"
+    local master = assert(Control(Skinning, masterKey))
+    local function On(id)
+        return optionsNS.SkinningStore.Row("skin:addonSkins." .. id).get() == true
     end
-    Check(#rows == 3 + #Suite.AddonSkinDefinitions, "the real Suite page must expose all skin toggles")
-    local master = assert(controls["addonSkins.enabled"])
-    Check(master.get() == false, "the new addon master is not opt-in")
+    Check(not On("enabled"), "the new addon master is not opt-in")
     master.set(true)
     Check(skin.DB.addonSkins.enabled and addonWrites[#addonWrites] == "enabled",
         "the visible master did not call the addon skin owner")
+    local hits = {}
+    for _, row in ipairs(optionsNS.SkinSearchRows()) do
+        if row.settingKey and row.pageKey == Skinning.page then hits[row.settingKey] = row end
+    end
+    local resolve = optionsNS.HM.GetMissingSectionResolver(ctx.entry)
     for _, entry in ipairs(Suite.AddonSkinDefinitions) do
-        local widget = controls["addonSkins." .. entry.id]
-        Check(widget and widget.get() == true, "missing addon toggle: " .. entry.label)
-        widget.set(false)
-        Check(widget.get() == false and addonWrites[#addonWrites] == entry.id,
+        local key = "skin:addonSkins." .. entry.id
+        local part = assert(registry.PartOf(key))
+        Check(On(entry.id), "missing initial addon toggle: " .. entry.label)
+        if part.row.checklist then
+            local control = assert(Control(Skinning, key), "missing checklist switch: " .. entry.label)
+            control.set(false)
+        else
+            Check(Skinning.nav.SelectPart(part.key, { kind = "addons" }), "missing addon part: " .. entry.label)
+            local target
+            for _, row in ipairs(panel.rows) do
+                if row.def.key == part.key and row.switch then target = row.switch break end
+            end
+            Check(target, "missing addon switch: " .. entry.label)
+            target:GetScript("OnClick")(target, "LeftButton")
+        end
+        Check(not On(entry.id) and addonWrites[#addonWrites] == entry.id,
             "an addon toggle did not use the addon skin owner: " .. entry.label)
-        ui.select("style")
-        local prepare = optionsNS.HM.GetSearchTargetPrepare(widget)
-        Check(prepare and prepare() ~= false and ui.selected == "addons",
-            "search did not reveal the Addon skins tab for " .. entry.label)
+        Skinning.nav.SelectPart()
+        local hit = hits["msufsuite.skin.addonSkins." .. entry.id]
+        Check(hit and resolve and resolve(hit.sectionId) and Part(Skinning) == part.key,
+            "search did not reveal the switch of " .. entry.label)
     end
     local current, ensure, create = MapkoSkin, Suite.Skin.EnsureEngine, CreateFrame
     MapkoSkin = nil
@@ -282,25 +371,36 @@ do
     CreateFrame = function() error("cold addon search created a frame") end
     local indexed = {}
     for _, row in ipairs(optionsNS.SkinSearchRows()) do
-        if row.sectionId == "suite_skin_addon_skins" and row.settingKey then indexed[row.settingKey] = true end
+        if row.pageKey == Skinning.page and row.settingKey then indexed[row.settingKey] = true end
     end
     MapkoSkin, Suite.Skin.EnsureEngine, CreateFrame = current, ensure, create
     for _, key in ipairs(addonWrites) do
         Check(indexed["msufsuite.skin.addonSkins." .. key], "cold search lost addon setting: " .. key)
     end
     Check(indexed["msufsuite.skin.addonSkins.aceGUI"], "cold search lost AceGUI")
+    -- The accordion's "Reset section" went with the accordion; an editor part's reset never flips
+    -- its switch (Menu/EditorInspector.lua ChangedKeys leaves switch keys out). Reset page brings
+    -- the factory flags back (also the per-addon looks) and notifies the engine's listeners, where
+    -- AddonSkins.lua compares its master and refreshes discovery and AceGUI ownership.
+    skin.DB.addonSkins.looks = { questie = { nativeFont = true } }
     local notified, notify = {}, skin.Registry.NotifyListeners
     skin.Registry.NotifyListeners = function(domain) notified[domain] = true end
-    Check(optionsNS.SkinPageKit.ResetSkinSection(skin, "addon_skins", rows), "addon section reset failed")
+    Check(optionsNS.ResetSkinPage(), "Reset page failed")
     skin.Registry.NotifyListeners = notify
     Check(not skin.DB.addonSkins.enabled and skin.DB.addonSkins.aceGUI, "addon reset lost factory flags")
     for _, entry in ipairs(Suite.AddonSkinDefinitions) do
-        Check(skin.DB.addonSkins[entry.id], "addon reset lost " .. entry.label)
+        Check(skin.DB.addonSkins[entry.id] and On(entry.id), "addon reset lost " .. entry.label)
     end
-    Check(notified.addonSkins, "addon reset did not refresh discovery and AceGUI ownership")
+    Check(next(skin.DB.addonSkins.looks) == nil and not On("enabled"), "addon reset kept a look or the master")
+    Check(notified.theme, "addon reset did not refresh discovery and AceGUI ownership")
 end
 
------------------------------------------------------------------- Item tooltip previews and selection
+------------------------------------------------------------------ Tooltips editor: preset, routes and positions
+-- The Tooltips page is an editor too. Its preview (kinds and samples, the header and icon grips with
+-- one write each, the selection bar, a click on every element selecting its part, the layer popup) is
+-- suite_tooltips_basics_view_contract.lua's, in the real host world. Kept here on the stand-in card:
+-- the layout preset beside the type styles, the title offset, the restricted sample, loot, the Core
+-- settings the page hosts, old links and the shared anchor's position editing in the preview.
 do
     local unit = { unitTooltipMode = "ALWAYS" }
     local host = { GetUnitFrameTooltipSetting = function(key) return unit[key] end,
@@ -338,6 +438,8 @@ do
             return -5, 5
         end,
         Preset = function() return layoutPreset end,
+        PresetChoice = function() return layoutPreset end,
+        TypeStyleChoice = function(kind) return modes[kind] end,
         TypeStyle = function(kind) return modes[kind] end,
         SetTypeStyle = function(kind, value) modes[kind] = value return true end,
         SetOffsets = function(x, y)
@@ -350,88 +452,85 @@ do
         end,
     }
     local ctx = BuildSkinPage("suite_tooltips")
-    local section = SectionOf(ctx, "suite_skin_tooltips")
-    optionsNS.EnsureSectionContent(section)
-    local controls = ControlsOf(ctx, "suite_skin_tooltips")
-    local preset
-    for _, control in ipairs(ControlsOf(ctx, optionsNS.TooltipBasicsSection)) do
-        if control.meta.settingKey == "msufsuite.skin.theme.itemTooltipStyle" then preset = control break end
-    end
-    Check(preset, "Basics did not build the tooltip preset")
-    local itemMode, spellMode, unitMode = controls[1], controls[2], controls[3]
-    local indexed = false
-    for _, row in ipairs(optionsNS.SkinSearchRows()) do
-        if row.pageKey == "suite_tooltips" and row.sectionId == optionsNS.TooltipBasicsSection
-            and row.settingKey == "msufsuite.skin.theme.itemTooltipStyle" then
+    local Page, Registry = optionsNS.TooltipsPage, Tooltips.registry
+    local preview = assert(Page.preview, "the Tooltips page has no preview")
+    Check(ctx.suiteWorkspace == nil and Tooltips.nav.ui == Page.ui, "the Tooltips page is not on the editor shell")
+    Check(skin.DB.theme.itemTooltipStyle == "compact", "the current tooltip style was not preserved by default")
+    -- The layout preset: a Basics setting of the whole tooltip with its own control, in MSUF's search.
+    local style = "itemTooltipStyle"
+    local stylePart, styleGroup = Registry.PartOf(style)
+    Check(stylePart and stylePart.key == Tooltips.spec.global and Registry.Setting(style).basics,
+        "the tooltip preset is not a Basics setting of the whole tooltip")
+    local preset = Control(Tooltips, style, "msufsuite.skin.theme.itemTooltipStyle")
+    Check(preset and preset.rowKind == "dropdown", "Basics did not build the tooltip preset")
+    local searchRows, indexed = {}, false
+    Check(optionsNS.EditorSearchHost.AppendRows(searchRows, { key = Tooltips.page }, optionsNS.catalog.tooltipAppearance),
+        "MSUF's search took no Tooltips rows")
+    for _, row in ipairs(searchRows) do
+        if row.sectionId == Registry.SectionId(stylePart, styleGroup) and row.label == optionsNS.Tr("Tooltip layout preset") then
             indexed = true
         end
     end
     Check(indexed, "cold search missed the tooltip style chooser")
-    local preview = assert(ctx.suiteWorkspace.tooltipPreview)
-    Check(preview.root:IsShown() and #preview.layerButtons == 7, "the tooltip tab missed its frame layer")
-    for _, button in ipairs(section._testButtons or {}) do
-        Check(button.text ~= "Unitframe tooltips", "the tooltip subsection duplicated its Unit Frame settings link")
+    -- Each kind selects its own card style in the Whole tooltip inspector.
+    preset.set("detailed")
+    for _, kind in ipairs({ "item", "unit" }) do
+        local key = "skin:theme.tooltipLayout." .. kind .. "Style"
+        local control = assert(Control(Tooltips, key), "missing " .. kind .. " tooltip style")
+        control.set("custom")
     end
-    Check(skin.DB.theme.itemTooltipStyle == "compact", "the current tooltip style was not preserved by default")
-    ctx.suiteWorkspace.select("layout")
+    Check(modes.item == "custom" and modes.unit == "custom" and modes.spell == "suite", "type styles were not independent")
+    Check(layoutPreset == "detailed", "selecting a type reset the layout")
+    -- The title offset is edited in the preview (never a slider): a click selects the title, arrows move it.
+    for _, key in ipairs({ "skin:theme.tooltipLayout.x", "skin:theme.tooltipLayout.y" }) do
+        local record = Registry.Setting(key)
+        Check(Registry.PreviewEdited(record) and Control(Tooltips, key) == nil, "title offset slider remained in the menu")
+    end
+    Check(Tooltips.nav.SelectPart(Tooltips.spec.global, { kind = "item" }), "could not select the item tooltip tab")
     local title = preview.handles.title
     title.scripts.OnClick(title, "LeftButton")
-    Check(preview.kit:Selected() == title and preview.header.frame:IsShown() and modes.item == "suite",
-        "the compact title had no preview-only position editor")
-    ctx.suiteWorkspace.select("appearance")
-    Check(not preview.forceCard and not preview.header.frame:IsShown(), "the title editor leaked its sample style to Appearance")
-    ctx.suiteWorkspace.select("layout")
-    preset.set("detailed")
-    itemMode.set("custom")
-    unitMode.set("custom")
-    Check(modes.item == "custom" and modes.unit == "custom" and modes.spell == "suite", "type styles were not independent")
-    Check(spellMode.get() == "suite" and layoutPreset == "detailed", "selecting a type reset the layout")
-    preview.sampleSelector.set(3)
-    Check(preview.selected == 3 and preview.header.frame:IsShown(), "the unit sample missed the selected style")
-    preview.stateSelector.set("combat")
-    Check(preview.header.frame:IsShown() and modes.unit == "custom", "combat lost a supported tooltip style")
-    preview.stateSelector.set("restricted")
-    Check(preview.header.frame:IsShown() and not preview.compact:IsShown() and modes.unit == "custom",
-        "restricted combat hid the selected unit style")
-    preview.stateSelector.set("normal")
-    Check(preview.header.frame:IsShown(), "leaving the combat preview did not clear restrictions")
-    local heightHandle = preview.handles.rule
-    local resize = preview.kit.entries[heightHandle]
-    skin.DB.theme.tooltipLayout.height = 42
-    resize.follow(heightHandle, 0, -5)
-    Check(preview.dragSize.height == 47 and skin.DB.theme.tooltipLayout.height == 42,
-        "following the resize wrote the saved header height")
-    Check(resize.write(0, -47) and skin.DB.theme.tooltipLayout.height == 47,
-        "committing resize did not save the header height")
-    preview.kit.opts.drag(heightHandle, "done")
-    preview.kit:Select(preview.handles.title)
+    Check(preview.kit:Selected() == title and Part(Tooltips) == "title", "a click on the title did not select its part")
+    skin.DB.theme.tooltipLayout.x, skin.DB.theme.tooltipLayout.y = 10, 0
     Check(preview.kit:Nudge(2, 1) and skin.DB.theme.tooltipLayout.x == 12 and skin.DB.theme.tooltipLayout.y == 1,
         "moving the preview did not update the layout coordinates")
-    preview.layerButtons[2].scripts.OnClick(preview.layerButtons[2], "LeftButton")
-    Check(not preview.header.title:IsShown() and skin.DB.theme.tooltipLayout.tint, "the Title layer modified saved settings")
+    -- Combat restrictions keep the selected unit style.
+    Check(Tooltips.nav.SelectPart(Tooltips.spec.global, { kind = "unit" }), "could not select the unit tooltip tab")
+    Check(preview.selected == 3 and preview.header.frame:IsShown(), "the unit sample missed the selected style")
+    optionsNS.TooltipPreview.SetScenario(preview, "restricted")
+    Check(preview.header.frame:IsShown() and not preview.compact:IsShown() and modes.unit == "custom",
+        "restricted combat hid the selected unit style")
+    optionsNS.TooltipPreview.SetScenario(preview, "normal")
+    Check(preview.header.frame:IsShown(), "leaving the combat preview did not clear restrictions")
     preset.set("compact")
     Check(layoutPreset == "compact" and modes.item == "custom" and modes.unit == "custom",
         "resetting the style changed which tooltips use it")
     modes.loot = "custom"
-    preview.sampleSelector.set(5)
+    Check(Tooltips.nav.SelectPart(Tooltips.spec.global, { kind = "loot" }), "could not select the loot tooltip tab")
     Check(preview.header.unified and not preview.lootFill:IsShown(), "loot preview retained the native texture with matching selected")
-    local unitSection = SectionOf(ctx, "suite_skin_unit_tooltips")
-    optionsNS.EnsureSectionContent(unitSection)
-    Check(#ControlsOf(ctx, "suite_skin_unit_tooltips") == 4, "the Suite did not build all four Core tooltip settings")
+    -- MSUF's unit-frame tooltip settings live on the Unit frames part, and Core targets follow them.
+    for _, name in ipairs({ "unitTooltipAnchor", "unitTooltipProvider", "unitTooltipMode", "unitTooltipModifier" }) do
+        Check(Control(Tooltips, "general." .. name, "msufsuite.skin." .. name), "the Suite did not build the Core tooltip setting " .. name)
+    end
     local key, target = optionsNS.QoLOwners.Resolve("opt_misc", { settingKey = "general.unitTooltipMode" })
     Check(key == "suite_tooltips" and target.settingKey == "msufsuite.skin.unitTooltipMode", "a Core search target did not follow the moved control")
     Check(optionsNS.QoLOwners.PageFor("tooltipVisibility") == "suite_tooltips", "tooltip visibility stayed under Miscellaneous")
-    local editor = SectionOf(ctx, "suite_skin_tooltip_builder")
-    optionsNS.EnsureSectionContent(editor)
-    Check(#ControlsOf(ctx, "suite_skin_tooltip_builder") >= 10, "the tooltip editor lost layout or data controls")
+    -- The card's layout and data settings have their controls in the editor.
+    local cardControls = 0
+    for _, entry in ipairs(Tooltips.search.Entries()) do
+        local field = entry.key:match("^skin:theme%.tooltipLayout%.(.+)$")
+        local record = field and Registry.Setting(entry.key)
+        local rule = record and Tooltips.rows.Rule(entry.key)
+        if rule and not rule.color and Registry.RowId(record, entry.key) and not Registry.PreviewEdited(record)
+            and Control(Tooltips, entry.key) then cardControls = cardControls + 1 end
+    end
+    Check(cardControls >= 10, "the tooltip editor lost layout or data controls: " .. cardControls)
+    -- Old links: the title offset lands on the title, whose offset the preview edits.
+    local resolve = optionsNS.HM.GetMissingSectionResolver(ctx.entry)
     local oldPage, oldTarget = optionsNS.QoLOwners.Resolve("suite_skin", {
         sectionId = "suite_skin_tooltip_builder", settingKey = "msufsuite.skin.theme.tooltipLayout.x",
     })
-    Check(oldPage == "suite_tooltips" and oldTarget.sectionId == "suite_tooltips_preview",
+    Check(oldPage == "suite_tooltips" and resolve and resolve(oldTarget.sectionId) and Part(Tooltips) == "title",
         "saved Tooltip X/Y links did not reach the preview")
-    for _, widget in ipairs(ControlsOf(ctx, "suite_skin_tooltip_builder")) do
-        Check(not (widget.meta.settingKey or ""):match("tooltipLayout%.[xy]$"), "title offset slider remained in the menu")
-    end
 
     local available, setMany = optionsNS.Available, optionsNS.SetMany
     local cfg = S.Config("tooltipDetails")
@@ -444,13 +543,15 @@ do
     optionsNS.SetMany = function(id, values)
         if id ~= "tooltipDetails" then return setMany(id, values) end
         writes = writes + 1
-        for key, value in pairs(values) do cfg[key] = value end
+        for name, value in pairs(values) do cfg[name] = value end
         return true
     end
+    -- The shared anchor: with the Default position part selected, the tooltip frame is its handle.
     local function CheckAnchor(mode, xKey, yKey)
         cfg.anchor, cfg.enabled = mode, true
+        Check(Tooltips.nav.SelectPart("position", { kind = "all" }), "Default position cannot be selected")
         preview.host:Paint("test")
-        local button = preview.anchorButton
+        local button = preview.anchorSurface
         Check(button:IsShown(), "the selected shared anchor had no preview handle")
         preview.kit:Select(button)
         Check(preview.kit:Nudge(2, 3), "the preview could not set shared anchor coordinates")
@@ -466,81 +567,91 @@ do
         Check(entry.write(x - 10, y + 10, true) and writes == count + 1,
             "releasing the preview did not commit both coordinates together")
         preview.kit.opts.drag(button, "done")
-        local page, target = optionsNS.QoLOwners.Resolve("suite_tooltips", {
+        local page, link = optionsNS.QoLOwners.Resolve("suite_tooltips", {
             settingKey = "msufsuite.tooltipDetails." .. xKey,
         })
-        Check(page == "suite_tooltips" and target.sectionId == "suite_tooltips_preview",
+        Tooltips.nav.SelectPart()
+        Check(page == "suite_tooltips" and resolve(link.sectionId) and Part(Tooltips) == "position"
+            and Registry.PreviewEdited(Registry.Setting("tooltipDetails:" .. xKey)),
             "saved anchor link did not target the selected preview")
     end
     CheckAnchor(3, "fixedX", "fixedY")
     CheckAnchor(2, "cursorX", "cursorY")
-    local anchorCtx = BuildSkinPage("suite_tooltips")
-    local detailSection = "suite_qualityOfLife_tooltipDetails_tooltip_details"
-    local feature = assert(anchorCtx.qualityOfLifeFeatureRows[detailSection])
-    W.EnsureSectionContent(feature.body)
-    local detailControls = ControlsOf(anchorCtx, detailSection)
-    Check(#detailControls > 1, "the shared anchor settings were not built")
-    for _, widget in ipairs(detailControls) do
-        local key = widget.meta.settingKey or ""
-        Check(not (key:match("tooltipDetails%.cursor[XY]$") or key:match("tooltipDetails%.fixed[XY]$")),
-            "a shared anchor coordinate remained in the menu")
+    Check(Control(Tooltips, "tooltipDetails:anchor"), "the shared anchor settings were not built")
+    for _, name in ipairs({ "cursorX", "cursorY", "fixedX", "fixedY" }) do
+        Check(Control(Tooltips, "tooltipDetails:" .. name) == nil, "a shared anchor coordinate remained in the menu")
     end
     cfg.anchor, cfg.enabled = oldMode, oldEnabled
     cfg.cursorX, cfg.cursorY, cfg.fixedX, cfg.fixedY = nil, nil, nil, nil
     optionsNS.Available, optionsNS.SetMany = available, setMany
-    local style = BuildSkinPage()
-    Check(not style.suiteWorkspace.groups.tooltips, "controls were duplicated on Skinning")
+    -- Skinning places no tooltip setting (no duplicate controls).
+    for _, entry in ipairs(Skinning.search.Entries()) do
+        Check(not (entry.key:find("^skin:theme%.tooltipLayout%.") or entry.key:find("itemTooltipStyle", 1, true)
+            or entry.key:find("unitTooltip", 1, true)), "controls were duplicated on Skinning: " .. entry.key)
+    end
     Suite.Tooltips = previousTooltips
     skin.ItemTooltipCard = nil
     Suite.HostBridge.UnitFrameTooltipAPI = function() end
 end
 
 ------------------------------------------------------------------ The close X remains editable under Native window buttons
+-- The window buttons part: the styles are inspector rows; the glyph sizes are edited with the
+-- preview's grips, which write only while the size's row gate holds (SkinningPreviewGrips.lua
+-- Writable). The stand-in skin draws no caption cells, so the gates are read where the grips read them.
 do
     skin.DB.icons.windowActions.style, skin.DB.icons.windowActions.closeStyle = "native", "bare"
-    local ctx = BuildSkinPage()
-    local controls = {}
-    for _, widget in ipairs(ControlsOf(ctx, "suite_skin_icons")) do
-        if widget.row then controls[widget.row.id] = widget end
+    BuildSkinPage()
+    local Store = optionsNS.SkinningStore
+    local function Editable(key)
+        Check(Skinning.registry.PreviewEdited(Skinning.registry.Setting(key)) and Control(Skinning, key) == nil,
+            key .. " has a control outside the preview")
+        local row = Store.Row(key)
+        return row ~= nil and not (row.unavailable and row.unavailable())
     end
-    local close = assert(controls["icons.windowActions.closeStyle"])
-    Check(close.enabled and close.get() == "bare", "Native actions disabled the independent X style")
-    Check(controls["icons.windowActions.closeGlyphSize"].enabled, "Suite X size is disabled under Native actions")
-    Check(not controls["icons.windowActions.glyphSize"].enabled, "Native maximize/minimize size became editable")
+    local close = Control(Skinning, "skin:icons.windowActions.closeStyle")
+    Check(close and close.enabled and close.get() == "bare", "Native actions disabled the independent X style")
+    Check(Editable("skin:icons.windowActions.closeGlyphSize"), "Suite X size is disabled under Native actions")
+    Check(not Editable("skin:icons.windowActions.glyphSize"), "Native maximize/minimize size became editable")
     close.set("native")
-    Check(not controls["icons.windowActions.closeGlyphSize"].enabled, "Native X still exposes a custom glyph size")
+    Check(not Editable("skin:icons.windowActions.closeGlyphSize"), "Native X still exposes a custom glyph size")
     close.set("soft")
-    Check(controls["icons.windowActions.surfaceInset"].enabled, "a Soft X cannot edit its own surface under Native actions")
-    local rows = {}
-    for _, widget in pairs(controls) do rows[#rows + 1] = widget.row end
-    Check(optionsNS.SkinPageKit.ResetSkinSection(skin, "icons", rows), "window-button section reset failed")
+    local inset = Control(Skinning, "skin:icons.windowActions.surfaceInset")
+    Repaint()
+    Check(inset and inset.enabled, "a Soft X cannot edit its own surface under Native actions")
+    -- The part's Reset (the inspector's status line) restores the Suite X.
+    Check(Skinning.nav.SelectPart("titleButtons"), "the window buttons part cannot be selected")
+    Repaint()
+    local reset = Skinning.nav.ui.inspector.statusReset
+    Check(reset:IsShown(), "the changed window buttons offer no reset")
+    reset:GetScript("OnClick")(reset, "LeftButton")
     Check(skin.DB.icons.windowActions.closeStyle == "bare", "window-button reset did not restore the Suite X")
 end
 
 ------------------------------------------------------------------ Scroll behavior and its independent bounce toggle
 do
-    local ctx = BuildSkinPage()
-    local controls = {}
-    for _, widget in ipairs(ControlsOf(ctx, "suite_skin_shape")) do
-        if widget.row then controls[widget.row.id] = widget end
-    end
-    local mode, bounce = controls["theme.smoothScrolling"], controls["theme.scrollEdgeBounce"]
+    BuildSkinPage()
+    local mode, bounce = Control(Skinning, "skin:theme.smoothScrolling"), Control(Skinning, "skin:theme.scrollEdgeBounce")
+    Repaint()
     Check(mode and mode.rowKind == "dropdown" and mode.get() == "smooth", "default scroll behavior missing")
     Check(bounce and bounce.enabled == false, "bounce is actionable outside adaptive mode")
     mode.set("native")
     Check(mode.get() == "native" and skin.DB.theme.smoothScrolling == false, "native scroll mode was not saved")
     mode.set("adaptive")
-    for _, refresh in ipairs(ctx.refreshers) do refresh() end
+    Repaint()
     Check(mode.get() == "adaptive" and skin.DB.theme.smoothScrolling == true and bounce.enabled,
         "adaptive scroll mode did not enable smoothing and its bounce control")
     bounce.set(false)
     Check(bounce.get() == false and mode.get() == "adaptive", "bounce toggle changed scroll behavior")
-    local reset = rawget(SectionOf(ctx, "suite_skin_shape"), "_msufSuiteSectionReset")
-    Check(reset() and mode.get() == "smooth" and bounce.get() == true,
-        "appearance section reset did not restore scroll defaults")
+    -- The part's Reset (the old Appearance section's reset) restores the scroll defaults.
+    Check(Skinning.nav.SelectPart(Skinning.registry.PartOf("skin:theme.smoothScrolling").key), "the scroll part cannot be selected")
+    Repaint()
+    local reset = Skinning.nav.ui.inspector.statusReset
+    Check(reset:IsShown(), "the changed scroll settings offer no reset")
+    reset:GetScript("OnClick")(reset, "LeftButton")
+    Check(mode.get() == "smooth" and bounce.get() == true, "appearance section reset did not restore scroll defaults")
 end
 
------------------------------------------------------------------- Fonts: section reset and status
+------------------------------------------------------------------ Fonts: the part's reset and its status
 do
     local lines = {}
     local font = T.Font
@@ -550,38 +661,45 @@ do
         return line
     end
     local typography = skin.Typography
-    Check(typography.SetSelection("arial") and typography.GetSelection() == "arial"
-        and skin.DB.typography.followMSUF == false, "fixture: the font choice did not change")
-    skin.DB.typography.customPath = "Interface\\Fonts\\Mine.ttf"
-    local ctx = BuildSkinPage()
-    local reset = rawget(SectionOf(ctx, "suite_skin_fonts"), "_msufSuiteSectionReset")
-    Check(type(reset) == "function" and reset(), "the Fonts section reset did not run")
+    BuildSkinPage()
+    local choice = assert(Control(Skinning, "skin:font.face"))
+    local path = assert(Control(Skinning, "skin:font.path"))
+    choice.set("custom")
+    path.set("Interface\\Fonts\\Mine.ttf")
+    choice.set("arial")
+    Check(typography.GetSelection() == "arial" and skin.DB.typography.followMSUF == false,
+        "the visible font choice did not change")
+    -- The Fonts part's Reset (the old section reset) restores the font choice, not just the face.
+    Check(Control(Skinning, "skin:font.face") and Skinning.nav.SelectPart("fonts"), "the Fonts part cannot be shown")
+    Repaint()
+    local reset = Skinning.nav.ui.inspector.statusReset
+    Check(reset:IsShown(), "the Fonts part offers no reset")
+    reset:GetScript("OnClick")(reset, "LeftButton")
     Check(typography.GetSelection() == "msuf" and skin.DB.typography.followMSUF == true,
         "Reset section left the custom font choice: " .. typography.GetSelection())
     Check(skin.DB.typography.customPath == "" and skin.DB.typography.face == skin.Defaults.typography.face,
         "Reset section left the custom path or face")
-    -- An unusable font is reported on the page (the engine records why).
+    -- An unusable font is reported under the custom font path (the engine records why).
     local function Status()
         for _, line in ipairs(lines) do
             if type(line.text) == "string" and line.text:find("chosen font", 1, true) then return line.text end
         end
     end
-    ctx = BuildSkinPage()
+    Check(Skinning.nav.Reveal("skin:font.path", { quiet = true }), "the custom font path cannot be revealed")
+    Repaint()
     Check(Status() == nil, "the Fonts section shows a problem with a working font")
     Check(typography.SetSelection("custom") and typography.GetStatus().error == "invalid-path", "fixture: no font problem")
-    lines = {}
-    ctx = BuildSkinPage()
+    Repaint()
     Check(Status(), "the Fonts section does not show the font problem")
     T.Font = font
 end
 
 -- Master, Blizzard windows and Suite windows retain distinct preferences.
 do
-    local controls = {}
-    for _, widget in ipairs(BuildSkinPage().widgets) do
-        if widget.meta and widget.meta.settingKey then controls[widget.meta.settingKey] = widget end
-    end
-    controls["msufsuite.skin.enabled.windows"].set(false)
+    BuildSkinPage()
+    local windows = Control(Skinning, "skin:enabled.windows")
+    Check(windows and windows.get() == true, "the Blizzard windows switch has no control")
+    windows.set(false)
     Check(optionsNS.SkinningEnabled() and not skin.DB.blizzardWindowsEnabled, "native switch disabled the engine")
     Suite.Skin.SetEnabled(false)
     optionsNS.SetSkinningEnabled(false)

@@ -8,8 +8,8 @@ local fontScale = 1
 local widths = {
     [pack["Guided"]] = 52, [pack["Addon skins"]] = 135, [pack.Controls] = 137,
 }
-local options = { ui = {}, widgetStates = {} }
-local skin = { ColorOrder = {}, PaletteLabels = {}, IsCombatLocked = function() return false end,
+local options = { ui = {}, widgetStates = {}, TrackRefresh = Noop }
+local skin = { SuiteCore = function() return F.env.MSUFSuite end, ColorOrder = {}, PaletteLabels = {}, IsCombatLocked = function() return false end,
     MenuMotion = { Track = Noop }, ContentMotion = { Play = Noop } }
 local english
 assert(loadfile(root .. "/MSUF_Suite_Skin/Locales/enUS.lua"))("MSUF_Suite_Skin", {
@@ -26,6 +26,7 @@ local function Load(path)
     setfenv(chunk, env)
     chunk("MSUF_Suite_Skin_Options", private)
 end
+Load("Shell/Theme.lua")
 Load("Shell/Widgets.lua")
 local buttons, definitions = {}, {}
 local function Frame(parent) return F.env.CreateFrame("Frame", nil, parent) end

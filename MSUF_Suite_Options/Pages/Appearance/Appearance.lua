@@ -2,10 +2,10 @@ local _, P = ...
 local Suite, M, W, T, Tr, HM = P.Suite, P.M, P.W, P.T, P.Tr, P.HM
 local PAGE = "suite_skin"
 local format = string.format
-local SearchRow, Button = P.SkinSearchRow, P.SkinSearchButton
+local Button = P.SkinSearchButton
 local Kit = P.SkinPageKit
-local Engine, Change, Meta, Values = Kit.Engine, Kit.Change, Kit.Meta, Kit.Values
-local Row, Section, ResetSkinSection = Kit.Row, Kit.Section, Kit.ResetSkinSection
+local Engine, Change, Values = Kit.Engine, Kit.Change, Kit.Values
+local Row, Section = Kit.Row, Kit.Section
 local SkinColorRow, ConfigRow = Kit.SkinColorRow, Kit.ConfigRow
 local SkinUtilityButtons
 
@@ -29,11 +29,8 @@ local BAR_MATERIAL_LABELS = {
     forever = "MSUF Forever", theme = "Follow skin look",
 }
 
-local Preview = P.BuildSkinMenuPreview
-
 ------------------------------------------------------------------ Micro Bar
 local MICRO_PRESETS = { "modern", "midnightDark", "forever", "blizzard" }
-local microTabs = { tab = "general" }
 
 local function MicroOption(skin, label, key)
     return function(value)
@@ -102,8 +99,9 @@ local function MoveMicroBar(skin)
     if skin.OwnedMicroBar then skin.OwnedMicroBar.OpenEditMode() end
 end
 
--- Preset buttons, the selected preset's note and the Edit Mode shortcut.
-local function MicroPresetExtra(ctx, skin)
+-- Preset buttons, the selected preset's note and the Edit Mode shortcut: the
+-- Micro Bar's microPresets editor (SkinningEditors.lua).
+function Kit.MicroPresetExtra(ctx, skin)
     return function(body, y, width, prepare)
         local half = math.floor((width - 12) / 2)
         for index, style in ipairs(MICRO_PRESETS) do
@@ -114,12 +112,6 @@ local function MicroPresetExtra(ctx, skin)
                 end, nil, P.Meta(PAGE, "skin", "micro.preset." .. style, "action", "suite_skin_micro"))
             if button then HM.SetSearchTargetPrepare(button, prepare) end
         end
-        if ctx.searchRows then
-            P.DataTextPage.MicroMenuPresetLink(ctx, body, 0, width)
-            Button(ctx, body, "Move in MSUF Edit Mode", 0, 0, width, nil, nil,
-                P.Meta(PAGE, "skin", "micro.move", "action", "suite_skin_micro"))
-            return y
-        end
         local description = P.Text(body, "", 16, y - 72, width)
         local function RefreshMicroHint()
             description:SetText(MicroHint(skin.DB.icons.microMenu.preset))
@@ -127,17 +119,17 @@ local function MicroPresetExtra(ctx, skin)
         RefreshMicroHint()
         M.TrackRefresh(ctx, RefreshMicroHint)
         local descHeight = math.max(22, math.ceil(description:GetStringHeight() or 22))
-        y = P.DataTextPage.MicroMenuPresetLink(ctx, body, y - 82 - descHeight, width, prepare)
-        local move = Button(ctx, body, "Move in MSUF Edit Mode", 16, y, width,
-            function() MoveMicroBar(skin) end, nil, P.Meta(PAGE, "skin", "micro.move", "action", "suite_skin_micro"))
-        if move then HM.SetSearchTargetPrepare(move, prepare) end
-        return y - 38
+        return P.DataTextPage.MicroMenuPresetLink(ctx, body, y - 82 - descHeight, width, prepare)
     end
 end
 
 -- { label, key, kind, values, min, max, step } of the detail rows.
 local function MicroDetailSpecs(skin)
     return {
+        { "Anchor point", "layoutPoint", "dropdown", skin.MicroMenuPoints },
+        { "Screen anchor", "layoutRelativePoint", "dropdown", skin.MicroMenuPoints },
+        { "Horizontal position", "layoutX", "slider", nil, -4096, 4096, 1 },
+        { "Vertical position", "layoutY", "slider", nil, -4096, 4096, 1 },
         { "Layout engine", "layoutMode", "dropdown", skin.MicroMenuLayoutModes },
         { "Growth direction", "growth", "dropdown", skin.MicroMenuGrowthModes },
         { "Button spacing", "spacing", "slider", nil, -8, 16, 1 },
@@ -187,40 +179,17 @@ local function MicroDetailRows(skin)
     return details
 end
 
-local function BuildMicroBar(ctx, b, skin)
-    local sectionId, title = "suite_skin_micro", Tr("Micro Bar")
-    local specs = {
-        { id = "general", label = "General", title = "Micro Bar", rows = MicroRows(skin),
-            help = "Choose a look and when the Suite bar appears. Visibility rules use the Suite layout; Blizzard layout keeps Blizzard's visibility. MSUF Edit Mode reveals the bar for moving.",
-            extra = MicroPresetExtra(ctx, skin) },
-        { id = "visibility", label = "Visibility", title = "Micro Bar Visibility", rows = MicroLoadRows(skin),
-            help = "Hide the Suite Micro Bar when any selected condition is true. The health condition uses your character's health; at full health the transparent bar can still receive clicks. MSUF Edit Mode shows the bar for placement. Blizzard layout keeps Blizzard's visibility." },
-        { id = "details", label = "Details", title = "Micro Bar details", rows = MicroDetailRows(skin),
-            help = "Optional artwork and spacing controls. Use MSUF Edit Mode for position, nudging, reset, undo and redo.",
-            extra = function(body, y, width, prepare)
-                local reset = Button(ctx, body, "Reset Micro Bar to client default", 16, y, width, function()
-                    Change(skin, "Reset Micro Bar", "micro.reset", skin.MicroMenuSkin.ResetRecommended)
-                end, nil, P.Meta(PAGE, "skin", "micro.reset", "action", sectionId))
-                if reset then HM.SetSearchTargetPrepare(reset, prepare) end
-                return y - 40
-            end },
-    }
-    local body, allRows = P.SkinTabbedSection(ctx, b, sectionId, title, specs, microTabs)
-    if not body then return end
-    P.AttachRowsSummary(ctx, body, allRows)
-    P.AttachSectionReset(ctx, body, title, function() return ResetSkinSection(Engine(), "micro", allRows) end)
+-- The Micro Bar's rows for the editor's store; Reset is a header chip.
+local function BuildMicroBar(ctx, _, skin)
+    ctx.collect("micro", MicroRows(skin))
+    ctx.collect("micro_load_conditions", MicroLoadRows(skin))
+    ctx.collect("micro_details", MicroDetailRows(skin))
 end
+Kit.MicroHint, Kit.MoveMicroBar = MicroHint, MoveMicroBar
 
 ------------------------------------------------------------------ sections
 -- The whole Skinning module: Blizzard windows and Suite windows together.
 -- The Skinning page uses these functions for its switch.
-function P.SkinningEnabled()
-    local skin = _G.MapkoSkin
-    if type(skin) == "table" and skin.addonName == "MSUF_Suite_Skin" and type(skin.DB) == "table" then
-        return skin.DB.enabled == true
-    end
-    return Suite.Skin.enabled == true
-end
 
 function P.SetSkinningEnabled(value)
     local skin = Engine()
@@ -231,31 +200,22 @@ function P.SetSkinningEnabled(value)
     end)
 end
 
-local function BuildFrameBasics(ctx, b, skin)
-    local basics = Section(ctx, b, "frame_basic", "Basics",
-        "Switch the whole Skinning module here, or adjust Blizzard and Suite windows separately below.", {
-            Row("toggle", "Skin Blizzard windows", "enabled.windows", "frame_basic",
-                function() return skin.DB.blizzardWindowsEnabled ~= false end,
-                function(value)
-                    Change(skin, "Skin Blizzard windows", "enabled.windows",
-                        function() return skin.Adapters.SetBlizzardWindowsEnabled(value) end)
-                end),
-            Row("toggle", "Skin Suite windows and buttons", "suiteEnabled", "frame_basic",
-                function() return Suite.Skin.enabled end,
-                function(value)
-                    Change(skin, "Skin Suite windows", "suiteEnabled", function() return Suite.Skin.SetEnabled(value) end)
-                end),
-        }, true, function(body, y, width)
-            return SkinUtilityButtons(ctx, body, y, width, "suite_skin_frame_basic")
-        end)
-    if ctx.searchRows then
-        SearchRow(ctx, Row("toggle", "Enable Skinning", "enabled", "frame_basic"),
-            "suite_skin_frame_basic", Tr("Basics"))
-        return
-    end
-    local enable = P.BindSectionSwitch(ctx, basics, { label = Tr("Enable Skinning"), displayLabel = Tr("Enable"),
-        get = P.SkinningEnabled, set = P.SetSkinningEnabled, meta = Meta("enabled", "frame_basic") })
-    M.TrackRefresh(ctx, function() W.SetControlEnabled(enable, not P.Combat()) end)
+-- The whole skin's switches (the Basics accordion before the editor).
+local function BuildFrameBasics(ctx, _, skin)
+    ctx.collect("frame_basic", {
+        Row("toggle", "Enable Skinning", "enabled", "frame_basic", P.SkinningEnabled, P.SetSkinningEnabled),
+        Row("toggle", "Skin Blizzard windows", "enabled.windows", "frame_basic",
+            function() return skin.DB.blizzardWindowsEnabled ~= false end,
+            function(value)
+                Change(skin, "Skin Blizzard windows", "enabled.windows",
+                    function() return skin.Adapters.SetBlizzardWindowsEnabled(value) end)
+            end),
+        Row("toggle", "Skin Suite windows and buttons", "suiteEnabled", "frame_basic",
+            function() return Suite.Skin.enabled end,
+            function(value)
+                Change(skin, "Skin Suite windows", "suiteEnabled", function() return Suite.Skin.SetEnabled(value) end)
+            end),
+    })
 end
 
 local function BuildLook(ctx, b, skin)
@@ -264,10 +224,15 @@ local function BuildLook(ctx, b, skin)
         looks[#looks + 1] = { value = key, text = Tr(skin.LookPresets[key].label) }
     end
     looks[#looks + 1] = { value = "custom", text = Tr("Custom"), disabled = true }
-    local defaultLook = skin.Defaults.theme.look
-    local defaultLabel = Tr(skin.LookPresets[defaultLook].label)
-    local paletteValues = Values(skin.PaletteOrder, skin.PaletteLabels)
+    -- The palette reads "Same as style" while it is the look's own; a palette picked by hand turns the look
+    -- custom, and a Style preset brings the same palette back (so that choice is shown, not picked).
+    local paletteValues = { { value = "style", text = Tr("Same as style"), disabled = true } }
+    for _, entry in ipairs(Values(skin.PaletteOrder, skin.PaletteLabels)) do paletteValues[#paletteValues + 1] = entry end
     paletteValues[#paletteValues + 1] = { value = "custom", text = Tr("Custom"), disabled = true }
+    local function LookPalette(fallback)
+        local look = skin.LookPresets[skin.DB.theme.look] or fallback and skin.LookPresets[skin.Defaults.theme.look]
+        return look and look.palette
+    end
     -- The section's three dots edit the whole skin palette; MSUF Colors lists
     -- the same colors under Suite skin.
     local paletteRows = {}
@@ -275,30 +240,22 @@ local function BuildLook(ctx, b, skin)
         paletteRows[#paletteRows + 1] = SkinColorRow(skin, entry[1], skin.SourceText(entry[2]) or entry[1])
     end
     Section(ctx, b, "basic", "Choose a look",
-        format(Tr("Choosing a look updates Skinning and every enabled Suite module. Modules enabled later inherit it. New skin profiles start with %s."), defaultLabel), {
+        "Choosing a look also restyles every enabled Suite module.", {
             Row("dropdown", "Style preset", "theme.look", "basic",
                 function() return skin.DB.theme.look end,
                 function(value)
                     Change(skin, "Skin look", "look", function() return skin.Theme.ApplyLook(value) end)
                 end, looks),
             Row("dropdown", "Color palette", "theme.preset", "basic",
-                function() return skin.DB.theme.preset end,
+                function()
+                    local preset = skin.DB.theme.preset
+                    return preset == LookPalette() and "style" or preset
+                end,
                 function(value)
-                    Change(skin, "Skin color palette", "palette", function() return skin.Theme.ApplyPreset(value) end)
+                    local palette = value == "style" and LookPalette(true) or value
+                    Change(skin, "Skin color palette", "palette", function() return skin.Theme.ApplyPreset(palette) end)
                 end, paletteValues),
-        }, true, function(body, y, width)
-            local scope = body and P.Text(body, "Applies to Skinning and all enabled Suite modules.", 16, y, width, T.colors.text)
-            if scope then y = y - math.max(14, scope:GetStringHeight()) - 12 end
-            local half = math.floor((width - 12) / 2)
-            local restore = format(Tr("Restore %s"), defaultLabel)
-            Button(ctx, body, restore, 16, y, half, function()
-                Change(skin, restore, "look.default", function() return skin.Theme.ApplyLook(defaultLook) end)
-            end, nil, P.Meta(PAGE, "skin", "look.default", "action", "suite_skin_basic"))
-            Button(ctx, body, "All skin colors", 28 + half, y, half, function()
-                if M.SelectPage then M.SelectPage("opt_colors") end
-            end, nil, P.Meta(PAGE, "skin", "colors", "navigation", "suite_skin_basic"))
-            return y - 40
-        end, paletteRows)
+        }, true, nil, paletteRows)
 end
 
 local HUD_TOGGLES = {
@@ -349,7 +306,7 @@ local function BuildHUD(ctx, b, skin)
             end)
     end
     Section(ctx, b, "hud", "Blizzard HUD",
-        "Style the Blizzard damage meter. Configure the Suite Objective Tracker and announcements on the HUD page.",
+        "Applies to Blizzard's damage meter.",
         hud, false)
 end
 
@@ -439,7 +396,7 @@ local FONT_PROBLEMS = {
 local FONT_PROBLEM_UNKNOWN = "The chosen font could not be applied."
 
 -- The line under the font controls; blank while the font works.
-local function FontStatusLine(ctx, body, skin, y, width)
+function Kit.FontStatusLine(ctx, body, skin, y, width)
     local line = P.Text(body, "", 16, y, width, T.colors.danger)
     M.TrackRefresh(ctx, function()
         local problem = skin.Typography.GetStatus().error
@@ -475,25 +432,16 @@ local function BuildFonts(ctx, b, skin)
                 Change(skin, label, "font." .. key, function() return skin.Typography[setter](value) end)
             end)
     end
-    Section(ctx, b, "fonts", "Fonts", "Blizzard keeps its text sizes and outlines.", fonts, false,
-        function(body, y, width)
-            if ctx.searchRows then
-                SearchRow(ctx, Row("textinput", "Custom font path", "font.path", "fonts"),
-                    "suite_skin_fonts", Tr("Fonts"))
-                return y
-            end
-            M.BindTextInputAt(ctx, body, Tr("Custom font path"), 16, y, width,
-                function() return skin.DB.typography.customPath or "" end,
-                function(value)
-                    Change(skin, "Custom font path", "font.path",
-                        function() return skin.Typography.SetCustomPath(value or "") end)
-                end,
-                true, Meta("font.path", "fonts"))
-            return FontStatusLine(ctx, body, skin, y - 60, width)
+    -- A text field in the editor (SkinningEditors.lua), with the font status line.
+    fonts[#fonts + 1] = Row("textinput", "Custom font path", "font.path", "fonts",
+        function() return skin.DB.typography.customPath or "" end,
+        function(value)
+            Change(skin, "Custom font path", "font.path", function() return skin.Typography.SetCustomPath(value or "") end)
         end)
+    Section(ctx, b, "fonts", "Fonts", "Blizzard keeps its text sizes and outlines.", fonts, false)
 end
 
-local function WindowActionUnavailable(skin, key)
+function Kit.WindowActionUnavailable(skin, key)
     local options = skin.DB.icons.windowActions
     local style, closeStyle = options.style, options.closeStyle or "bare"
     if closeStyle == "global" then closeStyle = style end
@@ -536,7 +484,7 @@ local function BuildIcons(ctx, b, skin)
             end,
             kind == "dropdown" and Values(spec[4]) or nil, spec[5], spec[6], spec[7])
         if key ~= "style" and key ~= "closeStyle" and key ~= "glyphMode" then
-            row.unavailable = function() return WindowActionUnavailable(skin, key) end
+            row.unavailable = function() return Kit.WindowActionUnavailable(skin, key) end
         end
         icons[#icons + 1] = row
     end
@@ -550,31 +498,19 @@ local function BuildIcons(ctx, b, skin)
             skin.Theme.SetAppearance)
     end
     Section(ctx, b, "icons", "Window buttons and icon borders",
-        "Close, expand and minimize symbols plus item borders.", icons, false,
-        function(body, y, width)
-            Button(ctx, body, "Reset window buttons", 16, y, width, function()
-                Change(skin, "Reset window buttons", "icons.windowActions.reset",
-                    function() return Kit.ResetWindowButtons(skin) end)
-            end, nil, P.Meta(PAGE, "skin", "icons.windowActions.reset", "action", "suite_skin_icons"))
-            return y - 40
-        end)
+        "Close, expand and minimize symbols plus item borders.", icons, false)
 end
 
 local function BuildWindowControls(ctx, b, skin)
     Section(ctx, b, "window_controls", "Window position, size and minimize",
-        "Drag a window by its top edge; drag the bottom-right corner to scale it. The top-right minus button collapses compatible windows to a restore tab. Bags and protected windows keep their native behavior.", {
+        "Drag the top edge to move a window or the bottom-right grip to resize it.", {
             Row("toggle", "Move, resize and minimize Blizzard windows", "windowControls.enabled", "window_controls",
                 function() return skin.DB.windowControls.enabled end,
                 function(value)
                     Change(skin, "Blizzard window controls", "windowControls.enabled",
                         function() return skin.WindowControls.SetEnabled(value) end)
                 end),
-        }, false, function(body, y, width)
-            Button(ctx, body, "Reset Blizzard window positions and sizes", 16, y, width, function()
-                Change(skin, "Reset Blizzard window layout", "windowControls.layout", skin.WindowControls.ResetLayout)
-            end, nil, P.Meta(PAGE, "skin", "windowControls.layout", "action", "suite_skin_window_controls"))
-            return y - 40
-        end)
+        }, false)
 end
 
 -- Micro Bar and damage meter adapters have their own sections above.
@@ -598,11 +534,18 @@ local function BuildWindows(ctx, b, skin)
                         Change(skin, "Spells to Learn", "foreverSpellLearning",
                             function() return skin.SpellLearning.SetEnabled(value) end)
                     end)
+                -- Works also while Spells to Learn is off (its own level-up notice).
+                windows[#windows + 1] = Row("toggle", "Trainer reminders on level-up", "foreverTrainerReminder", "windows",
+                    function() return skin.DB.foreverTrainerReminder == true end,
+                    function(value)
+                        Change(skin, "Trainer reminders on level-up", "foreverTrainerReminder",
+                            function() return skin.SpellLearning.SetTrainerNotice(value) end)
+                    end)
             end
         end
     end
     Section(ctx, b, "windows", "Blizzard windows",
-        "Choose which Blizzard interfaces receive the skin. Blizzard keeps their interactions.", windows, false)
+        "", windows, false)
 end
 
 local function BuildCoverage(ctx, b, skin)
@@ -720,14 +663,15 @@ local function BuildBasicsWithoutEngine(ctx, b, notice)
     end)
 end
 
--- Keep visible controls and indexed metadata in the same section order.
-local function BuildSections(ctx, b, skin)
+-- Every row of the page for the Skinning editor's store (SkinningStore.lua):
+-- ctx.collect(sectionId, rows, contextRows), no widgets. The Blizzard damage
+-- meter's rows are always there; its part shows while Blizzard's meter is in use.
+function Kit.CollectRows(ctx, skin)
+    local b = {}
     BuildFrameBasics(ctx, b, skin)
     BuildLook(ctx, b, skin)
     BuildMicroBar(ctx, b, skin)
-    local blizzardMeter = BlizzardMeterInUse()
-    if not ctx.searchRows then builtForBlizzardMeter = blizzardMeter end
-    if blizzardMeter then BuildHUD(ctx, b, skin) end
+    BuildHUD(ctx, b, skin)
     BuildMaterial(ctx, b, skin)
     BuildShape(ctx, b, skin)
     BuildFonts(ctx, b, skin)
@@ -739,43 +683,27 @@ local function BuildSections(ctx, b, skin)
     P.BuildSkinAddonSection(ctx, b, skin)
 end
 
--- Also while the Skin addon is off: its maintenance actions stay findable
--- (on the notice, outside any section, then).
+-- MSUF's sidebar search: the Character page's skin rows, the editor's rows
+-- from its registry (found before the engine loads), the maintenance actions
+-- (also while the Skin addon is off) and the tooltip rows.
 function P.SkinSearchRows(checkpoint)
     local ctx, b = { searchRows = {}, searchCheckpoint = checkpoint }, {}
     local skin = _G.MapkoSkin
+    local loaded = skin and skin.addonName == "MSUF_Suite_Skin" and skin.DB and skin.Theme
     Kit.BuildCharacter(ctx, b)
-    if not (skin and skin.addonName == "MSUF_Suite_Skin" and skin.DB and skin.Theme) then
-        -- The switch remains discoverable before the optional engine loads.
-        SearchRow(ctx, Row("toggle", "Enable Skinning", "enabled", "frame_basic"),
-            "suite_skin_frame_basic", Tr("Basics"))
-        if Suite.Client.AddOnEnabled("MSUF_Suite_Skin") then
-            BuildBasicsWithoutEngine(ctx, b, nil)
-            P.BuildSkinAddonSection(ctx, b)
-            -- These sections exist when the page loads the engine. Collection
-            -- stays metadata-only and never fabricates a setting identity.
-            for _, section in ipairs(Kit.ColdSections()) do
-                ctx.searchRows[#ctx.searchRows + 1] = {
-                    pageKey = PAGE, kind = "section", label = Tr(section[2]),
-                    sectionId = PAGE .. "_" .. section[1], keywords = { section[2], Tr(section[2]) },
-                }
-            end
-        else
-            SkinUtilityButtons(ctx, nil, 0, 720, nil)
-        end
-        P.BuildTooltipSearchRows(ctx, b)
-        return ctx.searchRows
-    end
-    BuildSections(ctx, b, skin)
-    P.BuildTooltipSearchRows(ctx, b, Suite.Tooltips)
-    Kit.RefreshButton(ctx, nil, skin)
+    local enabled = Suite.Client.AddOnEnabled("MSUF_Suite_Skin")
+    if enabled then P.SkinningEditor.AppendSearchRows(ctx.searchRows, checkpoint) end
+    SkinUtilityButtons(ctx, nil, 0, 720, enabled and "suite_skin_frame_basic" or nil)
+    P.BuildTooltipSearchRows(ctx, b, loaded and Suite.Tooltips or nil)
+    if loaded then Kit.RefreshButton(ctx, nil, skin) end
     return ctx.searchRows
 end
+Kit.SkinUtilityButtons = function(...) return SkinUtilityButtons(...) end
 
 local function Build(ctx)
-    local b = W.PageBuilder(ctx)
     local skin = Engine()
     if not skin then
+        local b = W.PageBuilder(ctx)
         -- The chat colors the skin themes outlive the engine.
         BuildBasicsWithoutEngine(ctx, b,
             P.Combat() and "Open Skinning outside combat to load its settings." or "The Suite skin engine is unavailable.")
@@ -783,31 +711,9 @@ local function Build(ctx)
         P.QoLOwners.Build(ctx, b, PAGE)
         return
     end
-    -- FixedPreviewSection must own the first builder slot so its reserved
-    -- header space contains the preview instead of leaving a blank gap.
-    local header, toolbar = Preview(ctx, b, skin)
-    local workspace, ui = P.MenuWorkspace.Builder(ctx, { page = PAGE, module = "skin", title = "Skinning",
-        builder = b, header = header, toolbar = toolbar, height = 62, tabY = -8, tabs = {
-            { id = "style", label = "Style", sections = "frame_basic basic material shape fonts icons" },
-            { id = "windows", label = "Blizzard windows", sections = "micro hud window_controls windows coverage" },
-            { id = "addons", label = "Addon skins", sections = "addon_skins" },
-        } })
-    local skinPreview = rawget(ctx, "skinPreview")
-    if ui then
-        ui.refreshPreview = function()
-            if skinPreview then
-                skinPreview.Layout()
-                skinPreview.Paint()
-            end
-        end
-    end
-    if header then Kit.RefreshButton(ctx, header, skin) end
-    BuildSections(ctx, workspace, skin)
-    -- Suite modules that style a Blizzard window (QualityOfLifeOwners.lua:
-    -- the Battle.net toast) follow Blizzard's windows on their tab.
-    P.QoLOwners.Build(ctx, ui and ui.groups.windows.builder or workspace, PAGE,
-        ui and function() ui.select("windows") end, "notifications")
-    P.MenuWorkspace.Finish(ui)
+    builtForBlizzardMeter = BlizzardMeterInUse()
+    -- Parts | Preview | Inspector on the shared editor shell (SkinningEditor.lua).
+    return P.SkinningEditor.Build(ctx, skin)
 end
 
 -- The Skin addon is off in Blizzard's AddOn list: below the notice

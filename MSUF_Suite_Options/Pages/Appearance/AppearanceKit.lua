@@ -3,21 +3,13 @@ local Suite, M, W, Tr, HM = P.Suite, P.M, P.W, P.Tr, P.HM
 local PAGE = "suite_skin"
 local SearchRow, Button = P.SkinSearchRow, P.SkinSearchButton
 
--- The toolkit Appearance.lua builds the Skinning page with: the on-demand
--- engine, history-wrapped skin writes, row metadata and dropdown values, the
--- section accordion and its reset to the factory profile.
+-- The toolkit of the Skinning page's row declarations (Appearance.lua; the
+-- editor collects them, SkinningStore.lua): the on-demand engine,
+-- history-wrapped skin writes, row metadata and dropdown values; also the
+-- section accordion (the Character page, the engine-less Skinning Basics)
+-- and its reset to the factory profile.
 local Kit = {}
 P.SkinPageKit = Kit
-
-local coldSections
-function Kit.ColdSections()
-    coldSections = coldSections or {
-        { "basic", "Choose a look" }, { "material", "Glass and surfaces" }, { "shape", "Corners and hover" }, { "fonts", "Fonts" },
-        { "icons", "Window buttons and icon borders" }, { "window_controls", "Window position, size and minimize" },
-        { "windows", "Blizzard windows" }, { "coverage", "Window categories" },
-    }
-    return coldSections
-end
 
 function Kit.RefreshButton(ctx, header, skin)
     local button = Button(ctx, header, "Refresh Blizzard skins", 20, 0, 226, function()
@@ -48,16 +40,41 @@ local function Engine()
     return skin
 end
 
+-- Keep the registry row's identity even when its engine history key uses an older name.
+local writing
+local function TrackSetting(row, path)
+    if not row.get or not row.set then return end
+    local entry = { get = row.get, set = row.set, path = path }
+    row.set = function(...)
+        local previous = writing
+        writing = entry
+        local result, reason = entry.set(...)
+        writing = previous
+        return result, reason
+    end
+end
+
 -- Every skin write is one MSUF history entry; the page repaints afterwards.
 local function Change(skin, label, key, fn)
     if P.Combat() or not skin then return false end
     local reason
     local result = P.WithHistory(label, "suite:skin." .. key, function()
+        local entry = writing
+        local a, b, c, d
+        if entry then a, b, c, d = entry.get() end
         local ok, message = fn()
+        if entry and ok ~= false then
+            local x, y, z, w = entry.get()
+            if a ~= x or b ~= y or c ~= z or d ~= w then
+                local edited = skin.DB.menuEdits or {}
+                skin.DB.menuEdits, edited[entry.path] = edited, true
+            end
+        end
         reason = message
         return ok
     end)
-    P.Refresh()
+    -- A batch (the editor's Reset) repaints once when it ends.
+    if not Kit.batch then P.Refresh() end
     return result, reason
 end
 
@@ -125,6 +142,7 @@ local function Row(kind, label, key, section, get, set, values, min, max, step)
     row.summary = P.SummaryPriority("skin", key)
     row.searchLabel = label
     row.id, row.kind, row.label, row.get, row.set = key, kind, Tr(label), get, set
+    TrackSetting(row, key)
     if kind == "dropdown" then
         row.values = values
     elseif kind == "slider" then
@@ -289,11 +307,14 @@ function Kit.SettingsGrid(ctx, body, visibleRows, y, width)
     return grid.bottomY, entries
 end
 
--- One accordion: help, a settings grid of the non-color rows, an optional
--- `extra(body, y, width) -> y` builder, and the color shortcut. A lazy host
--- builds them when the accordion first opens (P.LazySection); its summary
--- and "..." are in the header at once.
+-- One accordion (the Character page's section): help, a settings grid of the
+-- non-color rows, an optional `extra(body, y, width) -> y` builder, and the
+-- color shortcut. A lazy host builds them when the accordion first opens
+-- (P.LazySection); its summary and "..." are in the header at once. With
+-- ctx.collect (the Skinning editor's store) it only hands over the rows.
 local function Section(ctx, b, id, title, help, rows, open, extra, contextRows, route, reset)
+    -- The Skinning editor (SkinningStore.lua) collects the rows: no widgets.
+    if ctx.collect then return ctx.collect(id, rows, contextRows) end
     local sectionId = route and route.section or "suite_skin_" .. id
     if ctx.searchRows then
         local page = route and route.page or PageForSection(id)
@@ -318,8 +339,7 @@ local function Section(ctx, b, id, title, help, rows, open, extra, contextRows, 
         if #visibleRows > 0 then
             local entries
             y, entries = Kit.SettingsGrid(ctx, body, visibleRows, y, width)
-            if route then P.HUDMenu.Prepare(body, entries)
-            else P.MenuWorkspace.Prepare(body, entries) end
+            if not route then P.MenuWorkspace.Prepare(body, entries) end
         end
         if extra then y = extra(body, y, width) or y end
         P.AttachRowsSummary(ctx, body, visibleRows)
@@ -351,13 +371,14 @@ local function SkinColorRow(skin, key, label)
         Change(skin, label, "color." .. key,
             function() return skin.Theme.SetColor(key, r, g, blue, alpha) end)
     end
+    TrackSetting(row, "color." .. key)
     return row
 end
 
 -- A row bound to skin.DB[path][key], written through `setter(key, value)`.
 function Kit.GripRows(skin)
     local renderer, chrome = P.S.WindowGrip, skin.WindowControlChrome
-    if not renderer or not chrome or not chrome.SetGripStyle then return {} end
+    if not chrome or not chrome.SetGripStyle then return {} end
     return { Row("dropdown", "Resize grip style", "windowControls.gripStyle", "icons",
         function() return skin.DB.windowControls.gripStyle end,
         function(style) return Kit.SetGripStyle(skin, style) end,
@@ -367,7 +388,7 @@ end
 function Kit.ResetWindowButtons(skin)
     local ok = skin.WindowActionSkin.ResetRecommended()
     local chrome = skin.WindowControlChrome
-    if ok and P.S.WindowGrip and chrome and chrome.SetGripStyle then
+    if ok and chrome and chrome.SetGripStyle then
         return chrome.SetGripStyle("automatic")
     end
     return ok
@@ -394,8 +415,8 @@ function Kit.AddWindowRoundingRows(shape, skin)
     end
 end
 
-Kit.Engine, Kit.Change, Kit.Meta, Kit.Values = Engine, Change, Meta, Values
-Kit.Row, Kit.Section, Kit.ResetSkinSection = Row, Section, ResetSkinSection
+Kit.Engine, Kit.LoadedEngine, Kit.Change, Kit.Meta, Kit.Values = Engine, LoadedEngine, Change, Meta, Values
+Kit.Row, Kit.Section, Kit.ResetSkinSection, Kit.SkinDefault = Row, Section, ResetSkinSection, SkinDefault
 Kit.SkinColorRow, Kit.ConfigRow = SkinColorRow, ConfigRow
 
 local CHARACTER_TOGGLES = {
@@ -408,14 +429,14 @@ local CHARACTER_TOGGLES = {
     { "Diminishing returns", "characterStats", "diminishingReturns", "CharacterStats" },
 }
 
-local CHARACTER_HELP = "Choose the detailed character view and its extra information. Changing the view reloads the UI."
+local CHARACTER_HELP = "Changing the character view reloads the UI."
 local function RetailCharacterOption()
     return "This feature is available only in Retail"
 end
 
-function Kit.BuildCharacter(ctx, b)
-    if not Suite.Client.AddOnEnabled("MSUF_Suite_Skin") then return end
-    local route = { page = "suite_hud", section = "suite_hud_characterPanel_equipment" }
+-- The character window skin rows (Character view and the detail toggles), by setting id ("character.view",
+-- "characterDetails.expanded", ...): the HUD page's Character Panel tab shows them as rows of its parts.
+local function CharacterRows()
     local character = {
         Row("dropdown", "Character view", "character.view", "character",
             function()
@@ -434,7 +455,7 @@ function Kit.BuildCharacter(ctx, b)
         if not LoadedEngine() then return "The Suite skin engine is unavailable." end
     end
     local help = Suite.Client.isForever
-        and "Choose the Suite Character Panel layout. Extra details apply to Blizzard's character and inspect windows."
+        and "Extra details also appear in the inspect window."
         or CHARACTER_HELP
     character[1].unavailable = Available
     for _, spec in ipairs(CHARACTER_TOGGLES) do
@@ -451,6 +472,19 @@ function Kit.BuildCharacter(ctx, b)
         row.unavailable = not retail and (key == "wideLayout" or api == "CharacterStats") and RetailCharacterOption or Available
         character[#character + 1] = row
     end
+    return character, help
+end
+
+function Kit.CharacterRow(id)
+    for _, row in ipairs((CharacterRows())) do
+        if row.id == id then return row end
+    end
+end
+
+function Kit.BuildCharacter(ctx, b)
+    if not Suite.Client.AddOnEnabled("MSUF_Suite_Skin") then return end
+    local route = { page = "suite_hud", section = "suite_hud_characterPanel_equipment" }
+    local character, help = CharacterRows()
     for _, row in ipairs(character) do
         local identity = P.Meta(route.page, "skin", row.id, "setting", route.section)
         for key, value in pairs(identity) do row[key] = value end

@@ -7,6 +7,7 @@ local secret, combat = {}, false
 local reportedErrors, dropDispatchResults = 0, false
 local function Check(value, message) assert(value, message) checks = checks + 1 end
 local function Noop() end
+function CreateFrame() return { SetScript = Noop } end
 local function Count(name) native[name] = (native[name] or 0) + 1 end
 wipe = function(values) for key in pairs(values) do values[key] = nil end end
 local scalarChecks = 0
@@ -52,7 +53,7 @@ end
 local function Untrack(owner)
     for frame, value in pairs(tracked) do if value == owner then tracked[frame] = nil end end
 end
-local NS = { Motion = { combat = false }, IsCombatLocked = InCombatLockdown,
+local NS = { Client = { isForever = flavor == "Forever" }, Motion = { combat = false }, IsCombatLocked = InCombatLockdown,
     ContentMotion = { Watch = Watch, Play = Noop, UnwatchOwner = UnwatchOwner, watchers = watches },
     Registry = { QueueJob = function(fn) jobs[fn] = true end,
         CancelJob = function(fn) jobs[fn] = nil end,
@@ -70,8 +71,10 @@ local function Load(path)
         or root .. "/MSUF_Suite_Skin/" .. path
     assert(loadfile(file))("MSUF_Suite_Skin", NS)
 end
-Load("../MSUF_Suite/Appearance/Safety.lua")
+Load("../tools/fixtures/appearance_safety.lua")
 Load("Adapters/AdapterKit.lua")
+Load("Adapters/ForeverGroupFinder.lua")
+Load("Adapters/Communities.lua")
 Load("Rendering/CollapseCollections.lua")
 local collectionTrack = NS.CollapseCollections.Track
 NS.CollapseCollections.Track = function(frame, owner)

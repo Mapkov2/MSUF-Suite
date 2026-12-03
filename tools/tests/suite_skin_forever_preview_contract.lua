@@ -99,7 +99,7 @@ core.HostBridge = { OpenExactMenuSetting = function(_, page, section, key)
     return true
 end }
 PixelUtil = { GetPixelToUIUnitFactor = function() return 1 end }
-assert(loadfile(install .. "/MSUF_Suite/Core/WindowCaption.lua"))("MSUF_Suite", core)
+assert(loadfile(install .. "/tools/fixtures/window_caption.lua"))("MSUF_Suite", core)
 assert(loadfile(install .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", core)
 local cursorX, cursorY, pressed = 100, 100, false
 GetCursorPosition = function() return cursorX, cursorY end
@@ -114,7 +114,7 @@ for _, path in ipairs({ "WindowControlNativeArt.lua", "WindowControlChrome.lua" 
     assert(loadfile(install .. "/MSUF_Suite_Skin/Rendering/" .. path))("MSUF_Suite_Skin", skin)
 end
 assert(not skin.WindowControlChrome.SetGripStyle("invalid"), "invalid artwork should be refused")
-local P = { Suite = core, S = core.Suite, Tr = function(value) return value end, Combat = function() return false end,
+local P = { catalog = {}, Get = function(id, key) return core.Suite.Config and core.Suite.Config(id)[key] end, SkinningStore = { Loaded = function() return skin end }, Suite = core, S = core.Suite, Tr = function(value) return value end, Combat = function() return false end,
     HM = { GetSectionWidth = function() return 340 end, SkipHistoryCheckpoint = function() end,
         GetControlLabel = function(button) return button.fs end,
         AllowCombatClick = function() end, SetCommandAction = function() end, SetFixedPreviewHeight = function() end },
@@ -143,45 +143,66 @@ function P.W.FixedPreviewSection()
     local section = Frame("Frame")
     return section, Frame("Frame", section)
 end
-for _, path in ipairs({ "Menu/PreviewCanvas.lua", "Menu/PreviewInteraction.lua", "Pages/Appearance/AppearancePreview.lua" }) do
+for _, path in ipairs({ "Menu/PreviewCanvas.lua", "Menu/PreviewInteraction.lua", "Pages/Appearance/AppearancePreview.lua",
+    "Pages/Appearance/SkinningPreviewMeta.lua", "Pages/Appearance/SkinningPreviewSamples.lua" }) do
     assert(loadfile(install .. "/MSUF_Suite_Options/" .. path))("MSUF_Suite_Options", P)
 end
 assert(loadfile(install .. "/MSUF_Suite_Options/Pages/Appearance/AppearanceKit.lua"))("MSUF_Suite_Options", P)
 local ctx = {}
 P.BuildSkinMenuPreview(ctx, { width = 340 }, skin)
 local preview = ctx.skinPreview
+local kit = P.SkinPageKit
 local buttons, captions = {}, {}
 for _, frame in ipairs(frames) do
     if frame.kind == "FontString" and frame.parent:GetScript("OnClick") then buttons[frame.text] = frame.parent end
     if frame.caption then captions[frame.caption.kind] = frame end
 end
 assert(tracked and preview.panel:IsShown() and not preview.menu:IsShown())
+-- True preview (pattern v2): sample content only, never the name of a setting,
+-- no layer rail, corner samples, grip choices or demo footer.
+for _, row in ipairs(preview.labels) do
+    for _, name in ipairs({ "Window shell", "Scroll", "Menu", "Fonts", "Hover highlight", "Dim background for dropdowns",
+        "Close", "Window corners", "Button corners", "Preview", "Focus", "Preview window animation" }) do
+        assert(row.region.text ~= name, "the preview still names a setting: " .. name)
+    end
+end
+assert(not preview.layerButtons and not preview.chips and not preview.cornerSamples and not preview.gripChoices
+    and not preview.footer, "a removed preview-only control is back")
+for _, id in ipairs({ "stage", "shell", "panel", "nav", "search", "card", "item", "fontSample", "hoverSample", "menu",
+    "grip", "minimize", "maximize", "close", "actionMinimize", "actionMaximize", "actionClose" }) do
+    assert(preview.handles[id], "preview handle missing: " .. id)
+end
+assert(#preview.Samples == 5 and preview.SetSample and preview.ReplayWindow and preview.ReplayMenu, "sample states are missing")
 local grip = assert(preview.grip)
 assert(skin.DB.windowControls.gripStyle == "automatic", "fresh profiles must use their windows' own artwork")
-assert(not preview.gripChoices[1].button:IsShown())
 local live = Frame("Button")
 live:SetSize(20, 20)
 local originalGrip = live:CreateTexture()
 originalGrip:SetAlpha(.6)
 core.WindowGrip.Bind(live, { originalGrip })
 assert(originalGrip:GetAlpha() == .6 and #live.art == 1, "automatic modified the existing artwork")
-grip:Fire("OnMouseDown", "LeftButton")
-grip:Fire("OnMouseUp", "LeftButton")
-assert(preview.gripChoices[1].button:IsShown() and preview.gripChoices[4].button:IsShown(), "click must open all four grip choices")
-preview.gripChoices[3].button:Fire("OnClick", "LeftButton")
+-- The style is chosen in the inspector (Resize grip); live and preview grips follow it together.
+assert(kit.SetGripStyle(skin, "angles") ~= false)
 assert(skin.DB.windowControls.gripStyle == "angles" and originalGrip:GetAlpha() == 0)
 assert(#live.art == 7 and live.art[7]:IsShown() and grip.art[7]:IsShown(), "live and preview grips did not switch together")
-preview.gripChoices[4].button:Fire("OnClick", "LeftButton")
+kit.SetGripStyle(skin, "diagonals")
 assert(skin.DB.windowControls.gripStyle == "diagonals" and live.art[9]:IsShown() and not live.art[7]:IsShown())
-preview.gripChoices[2].button:Fire("OnClick", "LeftButton")
+kit.SetGripStyle(skin, "classic")
 assert(skin.DB.windowControls.gripStyle == "classic" and live.art[10]:IsShown() and not live.art[9]:IsShown())
-preview.gripChoices[1].button:Fire("OnClick", "LeftButton")
+kit.SetGripStyle(skin, "automatic")
 assert(skin.DB.windowControls.gripStyle == "automatic" and originalGrip:GetAlpha() == .6 and not live.art[10]:IsShown())
 skin.DB.windowControls.gripStyle = "diagonals"
 skin.Registry.NotifyListeners("profile")
 assert(live.art[9]:IsShown() and originalGrip:GetAlpha() == 0, "switching profiles kept the previous grip")
 assert(skin.WindowControlChrome.SetGripStyle("automatic"))
+-- A click selects the grip and opens its style; a drag only resizes the sample.
+target = nil
+grip:Fire("OnMouseDown", "LeftButton")
+grip:Fire("OnMouseUp", "LeftButton")
+assert(target and target[2] == "suite_skin_icons" and target[3] == "msufsuite.skin.windowControls.gripStyle"
+    and preview.selected == "grip", "a grip click did not select the grip")
 local oldWidth, oldHeight = preview.shell:GetWidth(), preview.shell:GetHeight()
+target = nil
 grip:Fire("OnMouseDown", "LeftButton")
 cursorX, cursorY, pressed = 125, 60, true
 grip:Fire("OnUpdate")
@@ -191,7 +212,7 @@ grip:Fire("OnUpdate")
 assert(preview.shell:GetWidth() < oldWidth and preview.shell:GetHeight() < oldHeight, "drag must shrink the sample")
 pressed = false
 grip:Fire("OnMouseUp", "LeftButton")
-assert(not grip:GetScript("OnUpdate") and preview.gripChoices[1].button:IsShown(), "drag release toggled the chooser")
+assert(not grip:GetScript("OnUpdate") and target == nil, "drag release opened the grip settings")
 assert(skin.DB.windowControls.gripStyle == "automatic", "testing the corner changed the style")
 grip:Fire("OnMouseDown", "LeftButton")
 grip:Hide()
@@ -222,54 +243,36 @@ assert(shell.fill.gradient[2] == shell.fill.gradient[3], "the last gradient was 
 for _, name in ipairs({ "Window opacity", "Content opacity", "Controls opacity", "Outline opacity" }) do
     assert(not buttons[name], "removed opacity shortcut rendered in the preview: " .. name)
 end
-local function OpensSetting(sample, section, setting, mouseButton)
+local function OpensSetting(sample, section, setting, mouseButton, handle)
     target = nil
     sample:Fire("OnClick", mouseButton or "LeftButton")
     assert(target and target[1] == "suite_skin" and target[2] == "suite_skin_" .. section
         and target[3] == "msufsuite.skin." .. setting, "preview did not open " .. setting)
+    assert(not handle or preview.selected == handle, "preview did not select " .. tostring(handle))
 end
-OpensSetting(preview.hoverSample, "shape", "theme.hoverStyle")
-OpensSetting(preview.panel, "material", "theme.materialDepth")
-OpensSetting(preview.shell, "shape", "geometry.family")
-assert(preview.cornerSamples, "the corner samples are missing")
-local windowCorners, buttonCorners = unpack(preview.cornerSamples)
-OpensSetting(windowCorners.button, "shape", "geometry.family")
-OpensSetting(buttonCorners.button, "shape", "geometry.controlShape")
+OpensSetting(preview.hoverSample, "shape", "theme.hoverStyle", nil, "hoverSample")
+OpensSetting(preview.panel, "material", "theme.materialDepth", nil, "panel")
+OpensSetting(preview.shell, "shape", "geometry.family", nil, "shell")
+-- The window and its buttons are the corner samples now: the real surfaces follow the geometry.
 local previousFamily, previousButton, previousRadius = skin.DB.geometry.family, skin.DB.geometry.controlShape, skin.DB.geometry.radius
+local shellEdge, buttonEdge = shell.edge.texture, control.edge.texture
 assert(skin.Theme.SetGeometry("family", "round"))
 assert(skin.Theme.SetGeometry("controlShape", "pill"))
 assert(skin.Theme.SetGeometry("radius", 8))
-assert(windowCorners.edge.texture:match("round_r8_edge1%.png$"), "the window sample did not follow the window geometry")
-assert(buttonCorners.edge.texture:match("pill_h24_edge1%.png$"), "the button sample did not follow the button shape")
-assert(windowCorners.edge:IsShown() and select(4, windowCorners.edge:GetVertexColor()) >= .75, "the corner outline is too faint")
+assert(shell.edge.texture ~= shellEdge, "the sample window did not follow the window geometry")
+assert(control.edge.texture ~= buttonEdge, "the sample button did not follow the button shape")
+local pillEdge = control.edge.texture
 assert(skin.Theme.SetGeometry("controlShape", "squircle"))
-assert(buttonCorners.fill.texture:match("squircle_r8_fill%.png$"), "the button sample did not pick up the radius after leaving Pill")
+assert(control.edge.texture ~= pillEdge, "the sample button did not pick up the radius after leaving Pill")
 assert(skin.Theme.SetGeometry("family", previousFamily))
 assert(skin.Theme.SetGeometry("controlShape", previousButton))
 assert(skin.Theme.SetGeometry("radius", previousRadius))
-OpensSetting(preview.nav, "shape", "theme.smoothScrolling")
-OpensSetting(preview.card, "shape", "theme.readableValues")
-OpensSetting(preview.item, "icons", "theme.iconBorderStyle")
-OpensSetting(preview.fontSample, "fonts", "font.face")
-OpensSetting(buttons.Menu, "shape", "theme.dropdownDimming")
-OpensSetting(buttons.Focus, "shape", "theme.windowFocusDimming")
-OpensSetting(buttons.Preview, "shape", "theme.menuAnimations")
-OpensSetting(buttons["Preview window animation"], "shape", "theme.windowAnimations", "RightButton")
+OpensSetting(preview.nav, "shape", "theme.smoothScrolling", nil, "nav")
+OpensSetting(preview.card, "shape", "theme.readableValues", nil, "card")
+OpensSetting(preview.item, "icons", "theme.iconBorderStyle", nil, "item")
+OpensSetting(preview.fontSample, "fonts", "font.face", nil, "fontSample")
+OpensSetting(preview.search, "shape", "theme.dropdownDimming", nil, "search")
 assert(not preview.menu:IsShown() and not preview.focusVeil:IsShown(), "opening settings changed the preview state")
-local layerButtons = {}
-for _, button in ipairs(preview.layerButtons) do layerButtons[button.key] = button end
-OpensSetting(layerButtons.controls, "shape", "theme.hoverStyle", "RightButton")
-assert(preview.hoverSample:IsVisible())
-layerButtons.controls:Fire("OnClick", "LeftButton")
-assert(not preview.hoverSample:IsVisible())
-layerButtons.controls:Fire("OnClick", "LeftButton")
-assert(preview.hoverSample:IsVisible() and preview.layers.controls)
-layerButtons.item:Fire("OnClick", "LeftButton")
-assert(not preview.item:IsVisible() and preview.card:IsVisible())
-layerButtons.item:Fire("OnClick", "LeftButton")
-assert(preview.item:IsVisible())
-layerButtons.content:Fire("OnClick", "LeftButton")
-layerButtons.controls:Fire("OnClick", "LeftButton")
 skin.Theme.SetAppearance("hoverIntensity", 0.6)
 assert(preview.hoverSample:IsVisible() and preview.hoverSample.highlightLocked,
     "the hover slider left its preview hidden")
@@ -277,7 +280,6 @@ skin.Theme.SetAppearance("hoverIntensity", 0.2)
 local lowHover = select(4, control.highlight:GetVertexColor())
 skin.Theme.SetAppearance("hoverIntensity", 0.9)
 assert(select(4, control.highlight:GetVertexColor()) > lowHover, "the hover sample did not follow slider values")
-layerButtons.item:Fire("OnClick", "LeftButton")
 skin.Theme.SetAppearance("iconBorderStyle", "quality")
 local item = skin.IconSkin.GetState(preview.item)
 assert(preview.item:IsVisible() and item.lines[1].color[1] == .64, "the item quality sample did not update")
@@ -285,70 +287,92 @@ for _, opacity in ipairs({ .15, .40, .85 }) do
     skin.Theme.SetAppearance("iconBorderOpacity", opacity)
     assert(item.lines[1].color[4] == opacity, "an icon opacity drag step did not repaint")
 end
+-- What is off is not drawn: minimize and maximize follow Blizzard window
+-- controls; with Skinning off the skinned window gives way to a short note.
+preview.SetScope("windows")
+skin.DB.windowControls.enabled = false
+preview.Paint()
+assert(not captions.minimize:IsShown() and not captions.maximize:IsShown() and captions.close:IsShown(),
+    "window controls off still drew minimize and maximize")
+skin.DB.windowControls.enabled = true
+preview.Paint()
+assert(captions.minimize:IsShown() and captions.maximize:IsShown(), "window controls on lost minimize and maximize")
+skin.DB.enabled = false
+preview.Paint()
+assert(not preview.shell:IsShown() and preview.offNote:IsShown(), "Skinning off still drew the skinned window")
+skin.DB.enabled = true
+preview.Paint()
+assert(preview.shell:IsShown() and not preview.offNote:IsShown(), "Skinning on did not bring the window back")
 
+preview.SetScope("style")
+preview.Paint()
+assert(preview.actionBar:IsShown() and not captions.minimize:IsShown(),
+    "Style should preview window-button styles independently of Blizzard window controls")
 local function CheckLayout(width)
     preview.section:SetWidth(width)
     preview.section:Fire("OnSizeChanged", width)
-    local function Top(frame) return -frame.points.TOPLEFT.y end
-    local function Bottom(frame) return Top(frame) + frame:GetHeight() end
-    local stage = preview.shell
-    local footer, chips = preview.footer, preview.chips
-    local windowSample, buttonSample = windowCorners.button, buttonCorners.button
-    local tabDividerBottom = 8 + 24 + 26 + 3 + 1
-    assert(Top(stage) > tabDividerBottom, "preview overlaps the tabs")
-    if width >= 712 then
-        assert(stage.points.TOPLEFT.x + stage:GetWidth() < footer.points.TOPLEFT.x)
-        assert(buttonSample.points.TOPLEFT.x + buttonSample:GetWidth() < footer.points.TOPLEFT.x)
-    else assert(Bottom(buttonSample) < Top(footer)) end
-    assert(Bottom(stage) < Top(windowSample) and Bottom(buttonSample) < preview.section:GetHeight())
-    if width - 32 < 320 then
-        assert(Bottom(windowSample) < Top(buttonSample), "corner samples overlap at narrow widths")
-    else
-        assert(Top(windowSample) == Top(buttonSample)
-            and windowSample.points.TOPLEFT.x + windowSample:GetWidth() < buttonSample.points.TOPLEFT.x)
-    end
-    assert(Top(chips) == Bottom(footer) + 6)
-    assert(Bottom(chips) < preview.section:GetHeight(), "layer bar exceeds its section")
-    assert(stage.points.TOPLEFT.x + stage:GetWidth() <= width, "the sample window exceeds its section")
-    assert(chips.points.TOPLEFT.x + chips:GetWidth() <= width)
-    for _, button in ipairs(preview.layerButtons) do
-        assert(button.points.TOPLEFT.x + button:GetWidth() <= chips:GetWidth() - 10)
-    end
+    local stage, bar, canvas = preview.shell, preview.actionBar, preview.canvas
+    local origin = canvas.points.TOPLEFT
+    local stagePoint, barPoint = stage.points.TOPLEFT, bar.points.TOPLEFT
+    assert(origin.relative == preview.section and stagePoint.relative == canvas and barPoint.relative == preview.section,
+        "sample coordinates no longer share the preview section")
+    local left, top = origin.x + stagePoint.x, -origin.y - stagePoint.y
+    local barTop = -barPoint.y
+    assert(top >= preview.stageTop and top > 0, "sample overlaps the reserved top of the stage")
+    assert(left >= 0 and left + stage:GetWidth() <= width, "the sample window exceeds its section")
+    assert(barTop > top + stage:GetHeight() and barTop + bar:GetHeight() < preview.section:GetHeight(),
+        "the window buttons sample left its place")
+    assert(barPoint.x + bar:GetWidth() <= left + stage:GetWidth(),
+        "the window buttons sample is outside the window's width")
 end
 CheckLayout(280)
-assert(preview.nav.points.TOPLEFT.x == preview.card.points.TOPLEFT.x and preview.actionBar.points.TOPLEFT.y < -26)
+assert(preview.nav.points.TOPLEFT.x == preview.card.points.TOPLEFT.x)
 CheckLayout(940)
-assert(preview.nav.points.TOPLEFT.x < preview.card.points.TOPLEFT.x and preview.actionBar.points.TOPLEFT.y == -1)
+assert(preview.nav.points.TOPLEFT.x < preview.card.points.TOPLEFT.x)
 CheckLayout(340)
-assert(preview.dropdownVeil:GetFrameLevel() > buttons.Menu:GetFrameLevel()
+assert(preview.dropdownVeil:GetFrameLevel() > preview.search:GetFrameLevel()
     and preview.dropdownVeil:GetFrameLevel() < preview.menu:GetFrameLevel(), "dropdown shade is outside its visual layer")
-buttons.Menu:Fire("OnClick", "RightButton")
+preview.search:Fire("OnClick", "RightButton")
 assert(preview.menu:IsShown() and preview.dropdownVeil:IsShown())
 skin.Theme.SetAppearance("dropdownDimming", false)
 assert(preview.menu:IsShown() and not preview.dropdownVeil:IsShown())
 skin.Theme.SetAppearance("materialDepth", .8)
 assert(preview.menu:IsShown(), "a material change dismissed the active dropdown preview")
-buttons.Focus:Fire("OnClick", "RightButton")
-assert(preview.focusVeil:IsShown())
-OpensSetting(captions.minimize, "window_controls", "windowControls.enabled")
+preview.menu:Fire("OnClick", "RightButton")
+assert(not preview.menu:IsShown(), "the open dropdown sample did not close")
+preview.SetSample("dropdown")
+assert(preview.menu:IsShown() and preview.sample == "dropdown", "the dropdown sample did not open the menu")
+preview.SetSample("inactive")
+assert(preview.focusVeil:IsShown() and not preview.menu:IsShown(), "the inactive window sample did not dim the window")
+preview.SetSample("active")
+assert(not preview.focusVeil:IsShown(), "the active window sample stayed dimmed")
+preview.SetSample("inactive")
+OpensSetting(captions.minimize, "window_controls", "windowControls.enabled", nil, "minimize")
 assert(preview.panel:IsShown())
 captions.minimize:Fire("OnClick", "RightButton")
 assert(not preview.panel:IsShown() and not preview.menu:IsShown() and preview.shell:GetHeight() == 35)
-buttons.Preview:Fire("OnClick", "RightButton")
+preview.ReplayMenu()
 assert(preview.panel:IsShown() and preview.shell:GetHeight() == preview.shellHeight)
+preview.SetSample("minimized")
+assert(not preview.panel:IsShown() and preview.shell:GetHeight() == 35, "the minimized sample did not collapse the window")
+preview.SetSample("maximized")
+assert(preview.panel:IsShown() and captions.maximize.caption.kind == "restore", "the maximized sample did not widen the window")
+preview.SetSample("active")
 OpensSetting(captions.maximize, "window_controls", "windowControls.enabled")
 captions.maximize:Fire("OnClick", "RightButton")
 assert(captions.maximize.caption.kind == "restore")
-OpensSetting(captions.close, "icons", "icons.windowActions.closeStyle")
+OpensSetting(captions.close, "icons", "icons.windowActions.closeStyle", nil, "close")
 assert(preview.shell:IsShown())
 captions.close:Fire("OnClick", "RightButton")
 assert(not preview.shell:IsShown())
-buttons["Preview window animation"]:Fire("OnClick", "LeftButton")
+preview.Paint()
+assert(not preview.shell:IsShown(), "a repaint reopened the closed sample")
+preview.ReplayWindow()
 assert(preview.shell:IsShown() and preview.panel:IsShown())
 local opening = assert(skin.ContentMotion.records[preview.shell], "window preview did not start an opening fade")
 assert(opening.window and skin.ContentMotion.active[opening], "window preview used the menu animation setting")
 assert(skin.Theme.SetAppearance("windowAnimations", "off"))
-buttons["Preview window animation"]:Fire("OnClick", "LeftButton")
+preview.ReplayWindow()
 assert(not skin.ContentMotion.active[opening], "window preview ignored the Off setting")
 assert(skin.Theme.SetAppearance("windowAnimations", "subtle"))
 local value
@@ -374,8 +398,6 @@ assert(value:GetFont() == "Alternate.ttf", "a font change did not repaint the sa
 skin.DB.typography.enabled = false
 skin.Registry.NotifyListeners("typography", "enabled")
 assert(value:GetFont() == "Native.ttf", "the native sample font did not come back")
-layerButtons.actions:Fire("OnClick", "LeftButton")
-assert(not preview.actionBar:IsShown())
 skin.WindowActionSkin.SetOption("style", "soft")
 assert(preview.actionBar:IsVisible(), "a window action setting left the action samples hidden")
 assert(not skin.Registry.GetSurface(captions.close), "the flat caption picked up the action button surface")
@@ -401,10 +423,10 @@ assert(not captions.maximize.caption.bars[3]:IsShown(), "the square glyph remain
 skin.WindowActionSkin.SetOption("glyphMode", "chevrons")
 assert(captions.minimize.caption.bars[3]:IsShown() and captions.maximize.caption.bars[3]:IsShown())
 assert(captions.maximize.caption.fill.color[4] == 0, "the unhovered caption is no longer flat")
-OpensSetting(preview.captions[1].cell, "icons", "icons.windowActions.glyphMode")
-OpensSetting(preview.captions[3].cell, "icons", "icons.windowActions.closeStyle")
+OpensSetting(preview.captions[1].cell, "icons", "icons.windowActions.glyphMode", nil, "actionMinimize")
+OpensSetting(preview.captions[3].cell, "icons", "icons.windowActions.closeStyle", nil, "actionClose")
 preview.section:Hide()
 assert(not skin.Registry.listeners[preview], "a hidden preview retained its settings listener")
 preview.section:Show()
 assert(skin.Registry.listeners[preview], "the preview stopped listening after reopening")
-print("Forever skin preview: grip click, drag, artwork, corner samples, materials, exact settings, dimming and captions passed")
+print("Forever skin preview: true preview, handles, samples, grip drag, artwork, materials, exact settings, dimming and captions passed")

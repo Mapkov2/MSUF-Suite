@@ -139,8 +139,8 @@ local function TruncatedText(label)
 end
 
 local function ShowFullLabel(button)
-    local tooltip = _G.GameTooltip
-    if not tooltip or (NS.IsCombatLocked and NS.IsCombatLocked()) then return end
+    local tooltip = GameTooltip
+    if not tooltip or (NS.IsCombatLocked()) then return end
     local title = TruncatedText(button.fieldLabel)
     local value = TruncatedText(button.caption)
     if not (title or value) then return end
@@ -152,7 +152,7 @@ local function ShowFullLabel(button)
 end
 
 local function HideFullLabel(button)
-    local tooltip = _G.GameTooltip
+    local tooltip = GameTooltip
     if tooltip and tooltip.GetOwner and tooltip:GetOwner() == button then tooltip:Hide() end
 end
 
@@ -247,11 +247,11 @@ local function PlacePopup(frame, owner)
     local horizontal = "RIGHT"
     local root = UIParent
     local ownerScale = owner.GetEffectiveScale and owner:GetEffectiveScale()
-    local rootScale = root and root.GetEffectiveScale and root:GetEffectiveScale()
+    local rootScale = root:GetEffectiveScale()
     local bottom, top = owner.GetBottom and owner:GetBottom(), owner.GetTop and owner:GetTop()
     -- A right-aligned popup reaches POPUP_WIDTH left of the control's right edge.
     local right = owner.GetRight and owner:GetRight()
-    local rootHeight = root and root.GetHeight and root:GetHeight()
+    local rootHeight = root:GetHeight()
     if type(ownerScale) == "number" and type(rootScale) == "number" and rootScale > 0 then
         local ratio = ownerScale / rootScale
         if type(bottom) == "number" and type(top) == "number" and type(rootHeight) == "number" then
@@ -339,8 +339,7 @@ function O.CreateDropdown(parent, labelText, values, getter, setter, width, form
         caption:SetText(text)
         PaintLabelText(caption, path, valueButton.defaultFont)
     end)
-    local gear = O.AttachOutlineControl
-        and O.AttachOutlineControl(row, labelText, options and options.outlineSetting, -16 - valueWidth)
+    local gear = O.AttachOutlineControl(row, labelText, options and options.outlineSetting, -16 - valueWidth)
     label:SetPoint("RIGHT", gear or valueButton, "LEFT", -8, 0)
     return row, valueButton
 end

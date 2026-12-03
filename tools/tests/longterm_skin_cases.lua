@@ -29,9 +29,11 @@ local function PublicWorld()
         end
         return unpack(values, 2, table.maxn(values))
     end
-    C_Timer = { After = function(_, callback) callback() end }
+    C_Timer = { After = function(_, callback) callback() end,
+        NewTimer = function(_, callback) return { Cancel = Noop, callback = callback } end }
     local NS = {
-        publicAPIMajor = 2, publicAPIMinor = 1,
+        publicAPIMajor = 2, publicAPIMinor = 1, Client = { hasSecrets = false },
+        IsSecret = function() return false end, Public = function() return true end,
         IsCombatLocked = function() return false end,
         DB = { enabled = true, theme = {}, geometry = {}, icons = { windowActions = {} } },
         Defaults = { icons = { windowActions = {} } },

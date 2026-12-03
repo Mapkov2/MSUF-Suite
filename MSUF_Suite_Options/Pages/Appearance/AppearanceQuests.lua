@@ -13,6 +13,6 @@ function P.BuildSkinQuestLogSection(ctx, builder, skin)
                 function() return skin.WorldMapQuests.SetLayout(value) end)
         end, values)
     Kit.Section(ctx, builder, "quests", "World map and quest log",
-        "Switch instantly between Blizzard and a compact quest list with level, title and progress. Search, tracking and quest tooltips stay available.",
+        "Compact shows quest level and progress.",
         { row }, false)
 end

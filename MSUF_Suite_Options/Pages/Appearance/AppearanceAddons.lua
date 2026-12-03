@@ -80,14 +80,6 @@ local function EntryMenu(menu, skin, entry, valid)
             Kit.Change(skin, entry.label, "addonSkins.looks", function() return engine.SetLook(id, key, value) end)
         end
     end
-    for _, option in ipairs({ { "nativeFont", "Keep the addon's font" }, { "softerWindow", "Less opaque window" } }) do
-        local key, text = option[1], option[2]
-        local function Selected()
-            local look = engine.GetLook(id)
-            return look and look[key] == true
-        end
-        item:CreateCheckbox(Tr(text), Selected, function() Look(key, not Selected()) end)
-    end
     item:CreateButton(Tr("Follow the Suite look"), function() Look("reset") end)
 end
 
@@ -184,8 +176,25 @@ local function Actions(ctx, body, y, width)
     return y - (columns and 34 or 68)
 end
 
+-- Status and scan: the All addons part's overlay (SkinningEditors.lua).
+Kit.AddonActions = Actions
+
 -- Use the same catalog for the visible controls and cold search metadata.
 -- Search never loads the optional engine or creates the legacy skin editor.
+local function LookOption(skin, id, key, label)
+    local path = "addonSkins.looks." .. id .. "." .. key
+    local row = Kit.Row("toggle", label, path, "addon_skins", function()
+        local look = skin.AddonSkins.GetLook(id)
+        return look and look[key] == true or false
+    end, function(value)
+        return Kit.Change(skin, label, path, function() return skin.AddonSkins.SetLook(id, key, value) end)
+    end)
+    row.unavailable = function()
+        if skin.AddonSkins.cooperative[id] then return "Registered integration" end
+    end
+    return row
+end
+
 function P.BuildSkinAddonSection(ctx, builder, skin)
     local rows = {
         Option(skin, "Skin registered addons", "registered"),
@@ -194,7 +203,11 @@ function P.BuildSkinAddonSection(ctx, builder, skin)
     }
     for _, entry in ipairs(P.Suite.AddonSkinDefinitions) do
         rows[#rows + 1] = Option(skin, entry.label, entry.id)
+        if P.SkinningRegistryData.AddonPart(entry.id) then
+            rows[#rows + 1] = LookOption(skin, entry.id, "nativeFont", "Keep the addon's font")
+            rows[#rows + 1] = LookOption(skin, entry.id, "softerWindow", "Less opaque window")
+        end
     end
     return Kit.Section(ctx, builder, "addon_skins", "Addon skins",
-        "Apply your current skin to supported addon windows. Enable the addons you want to skin.", rows, true, function(...) return Actions(ctx, ...) end)
+        "", rows, true, function(...) return Actions(ctx, ...) end)
 end

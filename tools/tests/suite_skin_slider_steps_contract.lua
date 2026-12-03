@@ -12,6 +12,8 @@ local function Frame()
         if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, value) end
     end
     function frame:GetValue() return self.value end
+    function frame:SetWidth(value) self.width = value end
+    function frame:GetWidth() return self.width or 820 end
     function frame:SetValueStep(value) self.step = value end
     function frame:CreateTexture() return Frame() end
     function frame:SetText(text) self.text = text end
@@ -37,6 +39,7 @@ local function Frame()
         if type(key) == "string" and key:match("^%u") then return function() end end
     end })
 end
+UIParent = { GetEffectiveScale = function() return 1 end, GetHeight = function() return 800 end }
 CreateFrame = function(kind)
     local frame = Frame()
     frame.kind = kind
@@ -47,7 +50,7 @@ end
 local locked = false
 local colors = { accent = { 0.2, 0.4, 0.6, 1 } }
 local setColors = 0
-local NS = {
+local NS = { SuiteCore = function() return { HostBridge = { LoadedMenu = function() end }, PixelLayoutRegion = function(region) return region end } end,
     Database = {GetHistoryEpoch = function() return 0 end},
     path = "",
     IsCombatLocked = function() return locked end,
@@ -89,6 +92,9 @@ local lastText
 local texts = {}
 local panels = {}
 local O = {
+    AttachOutlineControl = function() end,
+    SelectorButtonWidth = function(_, minimum) return minimum end,
+    PixelLayoutRegion = function(region) return region end,
     widgetStates = {},
     CreatePanel = function()
         local panel = Frame()
@@ -444,7 +450,7 @@ point, relative = PlaceAt(40, 1200)
 assert(point == "BOTTOMRIGHT" and relative == "TOPRIGHT", "a bottom-right dropdown did not open upwards")
 point, relative = PlaceAt(500, 200)
 assert(point == "TOPLEFT" and relative == "BOTTOMLEFT", "a dropdown near the left edge clipped its popup")
-UIParent = nil
+UIParent = { GetEffectiveScale = function() return 1 end, GetHeight = function() return 800 end }
 
 -- Setting widgets refuse a click in combat before the click sound plays.
 local sounds = 0

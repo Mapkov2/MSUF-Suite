@@ -57,6 +57,7 @@ local DBRoot={}
 local NS={path='Interface\\AddOns\\MSUF_Suite_Skin\\',Client={isMainline=true,isForever=false},L=setmetatable({}, {__index=function(_,key) return key end}),
     Database={GetRoot=function() return DBRoot end},Registry={AddListener=Void},
     IsCombatLocked=function() return false end,Theme={GetColor=function() return .2,.3,.4,1 end}}
+NS.Theme.GetWindowAnimationMode=function() return NS.DB.theme.windowAnimations or "subtle" end
 local fault, activePage, attachAttempts=false,nil,0
 local priorShell,priorMode
 NS.Surface={Attach=function(frame,spec)
@@ -70,13 +71,15 @@ NS.Surface={Attach=function(frame,spec)
     end
     return frame
 end,SkinOwnedButton=Void,SetActive=Void,SetVisible=Void}
-MSUFSuite={Client={PauseControllerWindow=Void,ResumeControllerWindow=Void}}
+NS.SuiteCore=function() return MSUFSuite end
+MSUFSuite={HostBridge={LoadedMenu=Void,ConsiderOutlineControl=Void,ConsiderOutlineColorShortcut=Void},Client={PauseControllerWindow=Void,ResumeControllerWindow=Void}}
 MapkoSkin=NS
 local private={}
 local function Load(addon,path,space)
     assert(loadfile(root..'/'..addon..'/'..path))(addon,space)
 end
-Load('MSUF_Suite_Skin','Core/Safety.lua',NS)
+NS.IsSecret, NS.Public = function() return false end, function() return true end
+Load('MSUF_Suite','Appearance/Safety.lua',NS)
 Load('MSUF_Suite_Skin','Adapters/AdapterKit.lua',NS)
 Load('MSUF_Suite_Skin','Core/Defaults.lua',NS)
 Load('MSUF_Suite_Skin','Core/DefaultsLooks.lua',NS)

@@ -1,7 +1,7 @@
 local _, Private = ...
 local NS, O = Private.NS, Private.Options
 local L = NS.L
-local suite = NS.SuiteCore and NS.SuiteCore()
+local suite = NS.SuiteCore()
 local PixelLayoutRegion = suite and suite.PixelLayoutRegion or function(region) return region end
 O.PixelLayoutRegion = PixelLayoutRegion
 

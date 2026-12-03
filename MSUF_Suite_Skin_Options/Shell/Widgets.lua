@@ -122,7 +122,7 @@ end
 function O.TrackSelectorLayout(owner, layout)
     owner:HookScript("OnShow", layout)
     owner:HookScript("OnSizeChanged", layout)
-    local menu = _G.MSUF2
+    local menu = NS.SuiteCore().HostBridge.LoadedMenu()
     if menu and menu.Theme and menu.Theme.TrackZoomTabLayout then
         menu.Theme.TrackZoomTabLayout(owner, layout)
     elseif menu then
@@ -397,7 +397,7 @@ function O.CreateToggle(parent, labelText, getter, setter, width, options)
         Refresh()
         CommitWidgetChange(labelText, options, began)
     end)
-    local gear = O.AttachOutlineControl and O.AttachOutlineControl(button, labelText, options and options.outlineSetting, -60)
+    local gear = O.AttachOutlineControl(button, labelText, options and options.outlineSetting, -60)
     label:SetPoint("RIGHT", gear or track, "LEFT", -8, 0)
     return button
 end
@@ -443,7 +443,7 @@ function O.CreateCycle(parent, labelText, values, getter, setter, width, formatt
         painted, hasPainted = value, true
         valueLabel:SetText(formatter and formatter(value) or tostring(value))
     end)
-    local gear = O.AttachOutlineControl and O.AttachOutlineControl(row, labelText, options and options.outlineSetting, -195)
+    local gear = O.AttachOutlineControl(row, labelText, options and options.outlineSetting, -195)
     label:SetPoint("RIGHT", gear or valueButton, "LEFT", -8, 0)
     return row
 end
@@ -500,7 +500,7 @@ function O.CreateSegmented(parent, labelText, values, getter, setter, width, for
         end
     end)
     row.segmentButtons = buttons
-    if O.AttachOutlineControl then O.AttachOutlineControl(row, labelText, options and options.outlineSetting, -12) end
+    O.AttachOutlineControl(row, labelText, options and options.outlineSetting, -12)
     return row
 end
 
