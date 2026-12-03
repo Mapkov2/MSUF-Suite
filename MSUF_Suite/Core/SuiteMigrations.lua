@@ -670,3 +670,19 @@ function Steps.NameplatePerType(modules)
     CopyToKinds(plates, "auraDisplayEnabled", Kinds.ALL, folded)
     RetirePerType(plates)
 end
+
+function Steps.MinimapLocationChoice(modules)
+    -- The location text's source and its zone and subzone switches are one choice now. The fixed sources
+    -- Zone and Zone + subzone become the custom source with the same two switches (the same text); Subzone
+    -- falls back to the zone, which the custom source does not, so it stays a source of its own.
+    local minimap = Module(modules, "minimap")
+    local source = minimap and minimap.infoLocationSource
+    if source == 2 then
+        minimap.infoLocationZone, minimap.infoLocationSubzone = true, false
+    elseif source == 5 then
+        minimap.infoLocationZone, minimap.infoLocationSubzone = true, true
+    else
+        return
+    end
+    minimap.infoLocationSource = 1
+end

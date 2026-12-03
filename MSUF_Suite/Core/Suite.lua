@@ -135,6 +135,7 @@ local MIGRATIONS = {
     { run = Steps.FloatingXP },
     { run = Steps.NameplateHighlightPatterns },
     { run = Steps.NameplatePerType },
+    { run = Steps.MinimapLocationChoice },
 }
 S.MigrationRevision = #MIGRATIONS
 local REPAIRS = {
