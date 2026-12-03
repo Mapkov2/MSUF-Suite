@@ -442,7 +442,33 @@ assert(bar.value == 50, "a reduced cooldown did not move the marker")
 counterspell.endTime = Secret(120)
 Fire("SPELL_UPDATE_COOLDOWN", COUNTERSPELL, COUNTERSPELL)
 assert(Reveal(bar.value) == 120, "a restricted recovery time did not reach the marker's native bar")
+NS.Client.requiresQuantityTag = true
+local originalSetMinMaxValues, originalSetValue = bar.SetMinMaxValues, bar.SetValue
+function bar:SetMinMaxValues(low, high)
+    assert(not issecretvalue(low) and not issecretvalue(high), "PTR rejected untagged cast timestamps")
+    return originalSetMinMaxValues(self, low, high)
+end
+function bar:SetValue(value)
+    assert(not issecretvalue(value), "PTR rejected an untagged cooldown timestamp")
+    return originalSetValue(self, value)
+end
+Fire("SPELL_UPDATE_COOLDOWN", COUNTERSPELL, COUNTERSPELL)
+assert(not bar.shown and not marker.shown and not segment.shown and fill.shown,
+    "a restricted cooldown timestamp disabled normal Kick Ready or kept the projection visible")
 counterspell.endTime = 104
+Fire("SPELL_UPDATE_COOLDOWN", COUNTERSPELL, COUNTERSPELL)
+assert(not bar.shown and fill.shown,
+    "PTR still offered a time projection once the cooldown timestamps became readable")
+unitCast.duration = Duration(Secret(10), 13)
+OnCast("UNIT_SPELLCAST_START")
+assert(not bar.shown and fill.shown, "a restricted cast time did not hide only the projection")
+unitCast.duration = Duration(10, 13)
+OnCast("UNIT_SPELLCAST_START")
+assert(not bar.shown and fill.shown, "PTR rebuilt a hidden time projection for a readable cast")
+NS.Client.requiresQuantityTag = nil
+bar.SetMinMaxValues, bar.SetValue = originalSetMinMaxValues, originalSetValue
+OnCast("UNIT_SPELLCAST_START")
+assert(bar.shown and bar.low == 10, "an older client failed to restore the marker")
 unitCast.notInterruptible = Secret(true)
 OnCast("UNIT_SPELLCAST_START")
 assert(marker.alpha == 0 and segment.alpha == 0, "a restricted uninterruptible cast kept the marker")

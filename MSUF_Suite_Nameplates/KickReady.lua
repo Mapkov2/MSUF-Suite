@@ -30,7 +30,7 @@ local registered, shown = false, false
 local projectionColor
 
 local function PrepareProjection(look)
-    projectionColor = look and (look.marker or look.segment) and {
+    projectionColor = not NS.Client.requiresQuantityTag and look and (look.marker or look.segment) and {
         r = look.readyR, g = look.readyG, b = look.readyB, a = look.readyA, shade = .25 * look.readyA,
     } or nil
 end
@@ -271,7 +271,8 @@ end
 
 local function PaintProjections(cast, state, engine, look, showing, notInterruptible, rawSecret)
     local duration = state.duration
-    local count = showing and (look.marker or look.segment) and duration and engine.SlotCount() or 0
+    local count = not NS.Client.requiresQuantityTag and showing and (look.marker or look.segment)
+        and duration and engine.SlotCount() or 0
     local list = state.projections
     if count > 0 then
         local startTime, endTime = duration:GetStartTime(), duration:GetEndTime()
