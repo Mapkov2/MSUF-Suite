@@ -11,7 +11,7 @@ cases = [
     ("deferred replay", "runtime", "M.pendingPlates[uf], state.look, state.tintRevision = true, nil, nil", "M.pendingPlates[uf], state.tintRevision = true, nil"),
     ("mapped owner", "runtime", "if not module.active or module.activeUnits[state.unit] ~= uf then return end", "if not module.active then return end"),
     ("side switch", "runtime", "if not look or not module.config[look.visualSide] then return end", "if not look then return end"),
-    ("neutral scope", "runtime", 'if kind == "neutralNpc" then scope =', 'if kind == "enemyNpc" then scope ='),
+    ("neutral scope", "runtime", 'Text.Compile(view, side, scope == "neutral" and scope or nil)', 'Text.Compile(view, side, nil)'),
     ("restricted color", "runtime", "if colored and state.r then", "if colored then"),
     ("shared opacity", "helper", "look.shared and look.shared.textColor.a or 1", "1"),
     ("warm work", "runtime", "    if enabled and state and state.unit == unit and state.look == look then return end", ""),

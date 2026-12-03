@@ -14,7 +14,10 @@ local NS = {
     ResolveTexture = function(key, fallback) return key and "lsm:" .. key or fallback end,
     HostBridge = { CurrentFrameProfile = function() return profile end },
 }
-local private = { NS = NS }
+local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+plateSupport.NameplateKinds(root, NS)
+local function Views(config) return plateSupport.NameplateViews(NS, config) end
+local private = { NS = NS, PlateScope = function(uf) return uf.scope end }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeBars.lua"))("Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Absorbs.lua"))("Nameplates", private)
 local absorbs = assert(private.Absorbs)
@@ -51,16 +54,16 @@ local health = {
     overHealAbsorbGlow = Region("heal-absorb-glow", false), myHealPrediction = Region("heal", false),
 }
 function health:IsProtected() return false end
-local uf = { IsProtected = function(self) return self.protected or false end }
+local uf = { scope = "enemy", IsProtected = function(self) return self.protected or false end }
 local function Apply(styled) return absorbs.Apply(uf, health, styled, Writable) end
 local function Near(a, b) return math.abs(a - b) < .0001 end
 local config = { look = 3, nameplateAbsorbMode = 1, nameplateHealAbsorbMode = 1 }
-assert(not absorbs.Configure(config) and not absorbs.inUse and Apply(true) and calls == 0)
+assert(not absorbs.Configure(Views(config)) and not absorbs.inUse and Apply(true) and calls == 0)
 local pos, neg, glow = health.totalAbsorb, health.myHealAbsorb, health.overAbsorbGlow
 local overlay, heals = health.totalAbsorbOverlay, health.myHealPrediction
 local beforeHeal = heals.color
 config.nameplateAbsorbMode, config.nameplateHealAbsorbMode = 2, 2
-assert(absorbs.Configure(config) and absorbs.shared and Apply(true))
+assert(absorbs.Configure(Views(config)) and absorbs.shared and Apply(true))
 assert(pos.path == "lsm:ShieldTexture" and pos.color[1] == .2 and pos.color[2] == .6 and pos.color[4] == .55)
 assert(neg.path == "lsm:SharedHealth" and not neg.tiled and neg.color[1] == .7 and neg.color[4] == .8)
 assert(overlay.color[4] == 0 and Near(glow.color[4], .9 * .55), "retain the native full-health shield cue")
@@ -70,14 +73,14 @@ for _ = 1, 20 do
     pos.shown, pos.width = true, 19 -- Blizzard changes these independently of the appearance.
     assert(Apply(true) and calls == before and pos.shown and pos.width == 19)
 end
-assert(not absorbs.Configure(config))
+assert(not absorbs.Configure(Views(config)))
 profile.general.enableAbsorbBar = false
-assert(absorbs.SharedChanged(config) and absorbs.Configure(config) and Apply(true))
+assert(absorbs.SharedChanged(config) and absorbs.Configure(Views(config)) and Apply(true))
 assert(pos.color[4] == 0 and overlay.color[4] == 0 and glow.color[4] == 0)
 assert(neg.color[4] == .8 and heals.color == beforeHeal)
 
 config.nameplateAbsorbMode, config.nameplateHealAbsorbMode = 1, 3
-assert(absorbs.Configure(config) and Apply(true))
+assert(absorbs.Configure(Views(config)) and Apply(true))
 assert(pos.path == "shield" and pos.color[4] == .9 and overlay.color[4] == .9 and glow.color[4] == .9)
 assert(neg.path == "heal-absorb" and neg.tiled and neg.color[4] == 0)
 assert(health.myHealAbsorbLeftShadow.color[4] == 0 and health.overHealAbsorbGlow.color[4] == 0)
@@ -88,17 +91,17 @@ assert(Apply(false) and neg.color[4] == .9 and health.myHealAbsorbLeftShadow.col
 
 profile.general.enableAbsorbBar = true
 config.nameplateAbsorbMode, config.nameplateHealAbsorbMode = 2, 1
-assert(absorbs.Configure(config))
+assert(absorbs.Configure(Views(config)))
 pos.locked = true
 assert(not Apply(true) and overlay.color[4] ~= 0, "retain native shield art when its base is inaccessible")
 pos.locked = false
 assert(Apply(true) and overlay.color[4] == 0 and pos.path == "lsm:ShieldTexture")
 config.look = 2
-assert(absorbs.Configure(config) and not absorbs.inUse and Apply(true))
+assert(absorbs.Configure(Views(config)) and not absorbs.inUse and Apply(true))
 assert(pos.path == "shield" and overlay.color[4] == .9)
 profile = nil
 config.look = 3
-assert(not absorbs.Configure(config) and not absorbs.inUse, "on a host with no shared settings use native art")
+assert(not absorbs.Configure(Views(config)) and not absorbs.inUse, "on a host with no shared settings use native art")
 
 -- The existing texture lease handles absorb-only setups, shared Bars edits,
 -- combat deferral and recycled plates without a new runtime listener.
@@ -108,6 +111,7 @@ uf.HealthBarsContainer = { healthBar = health }
 NS.NameplateStyle = { UsesNativeOutline = function() return false end }
 NS.Safety = { IsForbidden = function() return false end }
 NS.IsCombatLocked = function() return combat end
+private.FriendlyNames = { UsesHostColor = function() return false end }
 private.Layout = { Observe = function() end }
 local host = { PublicGlobals = { MSUF_UpdateAllBarTextures_Immediate = function() end } }
 host.Public = { Colors = { SetAbsorbOverlayColor = function(r) profile.general.absorbBarColorR = r end } }
@@ -117,19 +121,20 @@ function hooksecurefunc(owner, key, callback)
     local original = assert(owner[key])
     owner[key] = function(...) original(...) callback(...) end
 end
+assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateTextureRegions.lua"))("Nameplates", private)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Textures.lua"))("Nameplates", private)
 local textures = private.Textures
 local refreshed = 0
 private.Suite = { Apply = function(id)
     assert(id == "nameplates")
     refreshed = refreshed + 1
-    textures.Configure(config)
+    textures.Configure(Views(config), {})
     textures.Apply(uf)
 end }
 textures.ObserveHostStyles({ active = true, config = config, context = { Coalesce = function(_, _, run)
     return { Request = function() run({ active = true, config = config }) end }
 end } })
-textures.Configure(config)
+textures.Configure(Views(config), {})
 assert(textures.inUse)
 textures.Apply(uf)
 assert(pos.path == "lsm:ShieldTexture")

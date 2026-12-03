@@ -1,6 +1,7 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
-local Text = NS.NameplateText
+local Text, Kinds = NS.NameplateText, NS.NameplateKinds
+local PlateScope = private.PlateScope
 local IsSecret = NS.IsSecret
 local HasSecret = hasanysecretvalues
 local IsCombatLocked = NS.IsCombatLocked
@@ -12,13 +13,14 @@ local customNameColors = {}
 
 function Names.Bind(module) M = module end
 
-local function NameLimit(config, look, prefix)
-    if not look.enabled or not config[prefix] or config.look == private.Mode.LOOK_BLIZZARD then return end
+-- config: the settings view of one plate type, side: its side prefix.
+local function NameLimit(config, look, side)
+    if not look.enabled or not config[side] or config.look == private.Mode.LOOK_BLIZZARD then return end
     local shared = look.shared
     local max = look.max
     if not NS.Finite(max) or max <= 0 then return end
-    local size = Text.FontStyle(config, prefix, shared).size
-    local healthSize = Text.ResolveSize(config, prefix .. "HealthTextSize", shared)
+    local size = Text.FontStyle(config, side, shared).size
+    local healthSize = Text.ResolveSize(config, side .. "HealthTextSize", shared)
     -- A proportional font has no fixed character width. Use an average
     -- glyph advance and the configured size, with the native size as fallback.
     return { pixels = max * (NS.Finite(size) and size > 0 and size or 10) * 0.6,
@@ -60,7 +62,7 @@ end
 
 -- Keeps the unit mapping, drops the rest. captured marks a Capture that
 -- succeeded since the last Clear (raw alone does not: a label without text
--- captures nil); every field but unit, prefix, look and nativeDirty is
+-- captures nil); every field but unit, scope, look and nativeDirty is
 -- written only after one, so a state without the mark has nothing else to
 -- drop. Secret names take this way on every native update (2026-11-11 raid
 -- trace: 24,911 in 300 s).
@@ -69,9 +71,9 @@ local function ForgetPlain(state)
         state.look, state.nativeDirty = nil, nil
         return
     end
-    local unit, prefix = state.unit, state.prefix
+    local unit, scope = state.unit, state.scope
     Clear(state)
-    state.unit, state.prefix = unit, prefix
+    state.unit, state.scope = unit, scope
 end
 
 local function CaptureColor(state, label)
@@ -192,7 +194,7 @@ local function Paint(uf, state, label, look, freshNativeColor)
         label:SetText(state.raw)
         state.formatted = nil
     end
-    if private.FriendlyNames and private.FriendlyNames.OwnsColor(uf) then
+    if private.FriendlyNames.OwnsColor(uf) then
         -- The name-only painter also follows Blizzard's native refresh. This
         -- hook can be installed later when shared name formatting is enabled.
         state.look = look
@@ -230,8 +232,8 @@ local function OnNativeName(uf)
     if not state then return end
     local module = M
     if not module.active or module.activeUnits[state.unit] ~= uf then return end
-    -- looks holds owning scopes only; this test stands in for Names.inUse.
-    local look = looks[state.prefix]
+    -- looks holds owning plate types only; this test stands in for Names.inUse.
+    local look = looks[state.scope]
     if not look or not module.config[look.visualSide] then return end
     local flag = uf:IsForbidden()
     if IsSecret(flag) or flag then
@@ -299,48 +301,47 @@ local function Owning(look, side)
     return look
 end
 
--- A side that stopped owning gives back what it wrote and loses its unit
+-- A plate type that stopped owning gives back what it wrote and loses its unit
 -- mapping, so the native hook leaves at the mapping test. A restore blocked
 -- by protection keeps the owned values and the unit for the pending-plate
 -- replay (Apply restores and unmaps it then); the hook's side test keeps
 -- that state untouched meanwhile.
 local function ReleaseDormant()
     for uf, state in pairs(states) do
-        local prefix = state.prefix
-        if prefix and not looks[prefix] then
+        local scope = state.scope
+        if scope and not looks[scope] then
             if (state.formatted or state.tinted) and Safe(uf) then Restore(state, uf.name) end
             state.look = nil
-            if not state.formatted and not state.tinted then state.unit, state.prefix = nil, nil end
+            if not state.formatted and not state.tinted then state.unit, state.scope = nil, nil end
         end
     end
 end
 
 function Names.CustomNameColor(scope)
-    local color = customNameColors[scope == "friendlyNpc" and "friendly" or scope]
+    local color = customNameColors[scope]
     return color, color and color.customColor == true
 end
 
-function Names.Configure(config)
-    Names.threatNames = private.EasyFeatures and config.look ~= 2 and config.threatNameColor == true
-    local enemy, friendly = Text.Compile(config, "enemy"), Text.Compile(config, "friendly")
-    Names.limits = {
-        enemy = NameLimit(config, enemy, "enemy"),
-        friendly = NameLimit(config, friendly, "friendly"),
-    }
-    if private.Layout then private.Layout.NameLimits() end
-    local neutral = Text.Compile(config, "enemy", "neutral")
-    local friendlyNeutral = Text.Compile(config, "friendly", "neutral")
-    customNameColors.enemy = Text.CustomNameColor and Text.CustomNameColor(enemy)
-    customNameColors.neutral = Text.CustomNameColor and Text.CustomNameColor(neutral)
-    customNameColors.friendly = Text.CustomNameColor and Text.CustomNameColor(friendly)
-    looks = {
-        enemy = Owning(enemy, "enemy"), neutral = Owning(neutral, "enemy"),
-        friendly = Owning(friendly, "friendly"), friendlyNeutral = Owning(friendlyNeutral, "friendly"),
-    }
+-- Every plate type compiles its own look from its settings view (the color of neutral names has keys of its own).
+function Names.Configure()
+    local limits, threatNames, dormant = {}, false, false
+    looks = {}
+    for _, scope in ipairs(Kinds.List) do
+        local view, side = Kinds.Views[scope], Kinds.Side[scope]
+        local look = Text.Compile(view, side, scope == "neutral" and scope or nil)
+        limits[scope] = NameLimit(view, look, side)
+        customNameColors[scope] = Text.CustomNameColor(look)
+        looks[scope] = Owning(look, side)
+        dormant = dormant or not looks[scope]
+        threatNames = threatNames or Kinds.Skinned[scope] and view.threatNameColor == true
+    end
+    Names.limits = limits
+    Names.threatNames = private.EasyFeatures and threatNames
+    private.Layout.NameLimits()
     Names.inUse = next(looks) ~= nil
     if not Names.inUse then
         RestoreInactive()
-    elseif not looks.enemy or not looks.neutral or not looks.friendly or not looks.friendlyNeutral then
+    elseif dormant then
         ReleaseDormant()
     end
     if Names.inUse and not hooked then
@@ -353,16 +354,15 @@ function Names.Configure(config)
     end
 end
 
-function Names.Apply(uf, prefix, unit, kind)
+function Names.Apply(uf, prefix, unit)
     local state = states[uf]
-    local scope = prefix
-    if kind == "neutralNpc" then scope = prefix == "friendly" and "friendlyNeutral" or "neutral" end
+    local scope = PlateScope(uf)
     local look = scope and looks and looks[scope]
     local enabled = Names.inUse and look and unit and M.config[prefix]
     -- Other skin events do no native text/color work on an unchanged look.
     if enabled and state and state.unit == unit and state.look == look then return end
     if not enabled and (not state or not state.formatted and not state.tinted) then
-        if state and state.prefix ~= scope then state.unit, state.prefix, state.look = nil, nil, nil end
+        if state and state.scope ~= scope then state.unit, state.scope, state.look = nil, nil, nil end
         return
     end
     local label = Safe(uf)
@@ -370,15 +370,15 @@ function Names.Apply(uf, prefix, unit, kind)
     if not enabled then
         Restore(state, label)
         state.look = nil
-        -- A dormant side's replayed restore ends its unit mapping.
-        if scope ~= state.prefix or not look then state.unit, state.prefix = nil, nil end
+        -- A dormant plate type's replayed restore ends its unit mapping.
+        if scope ~= state.scope or not look then state.unit, state.scope = nil, nil end
         return
     end
     -- Blizzard can reveal this label or resolve its name after acquisition.
     -- Remember the binding so its first ordinary native update can paint it.
     if not state then state = {} states[uf] = state end
     if state.unit ~= unit then Clear(state) end
-    state.unit, state.prefix = unit, scope
+    state.unit, state.scope = unit, scope
     if uf.UpdateNameOverride then return end
     local shown = label:IsShown()
     if IsSecret(shown) or not shown then return end

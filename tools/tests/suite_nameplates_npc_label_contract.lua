@@ -14,7 +14,12 @@ local NS = {
     end,
     HostBridge = { NPCNameColor = function() return friendlyR, friendlyG, friendlyB end },
 }
-local P = { NS = NS, Suite = NS }
+dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, NS)
+function UnitIsDead() return false end
+function UnitReaction() return 5 end
+function UnitIsTapDenied() return false end
+NS.GroupActionsRestricted = function() return false end
+local P = { NS = NS, Suite = NS, NameText = { CustomNameColor = function() end, ColorOwnerChanged = function() end }, Layout = { InvalidateName = function() end } }
 local globalHooks = {}
 function hooksecurefunc(object, method, hook)
     if type(object) == "string" then globalHooks[object] = method return end
@@ -67,6 +72,7 @@ local config = { friendly = true, enemy = true, enabled = true, look = 3, friend
     enemyNeutralColor = "e5db00", friendlyNamesOnly = P.Mode.ALL_NAMES_ONLY }
 local owner = { active = true, friendlyNames = {}, activeUnits = {}, pendingPlates = {}, config = config }
 N.Bind(owner)
+dofile(root .. "/tools/tests/suite_test_support.lua").NameplateConfig(NS, config)
 N.ConfigureNameOnly()
 local uf = Region()
 uf.unit, uf.isFriend, uf.isPlayer = "nameplate7", true, false
@@ -100,6 +106,7 @@ bar:SetIsTarget(true)
 CheckRGB(229/255,219/255,0)
 assert(name.a == .56 and name.vertexArgs == 3, "selection changed native opacity")
 config.enemyNeutralColor = "782fd4"
+dofile(root .. "/tools/tests/suite_test_support.lua").NameplateConfig(NS, config)
 N.ConfigureNameOnly()
 assert(Apply("neutralNpc"))
 bar:SetIsTarget(false)
@@ -135,6 +142,7 @@ friendlyR, friendlyG, friendlyB = .7, .4, .9
 N.RefreshFriendlyPalette(true)
 CheckRGB(friendlyR,friendlyG,friendlyB)
 config.friendlyNPCs = P.Mode.SHOW
+dofile(root .. "/tools/tests/suite_test_support.lua").NameplateConfig(NS, config)
 N.ConfigureNameOnly()
 assert(not Apply("friendlyNpc") and uf.HealthBarsContainer.alpha == 1 and name.shown and name.text == "Wheatley")
 name:SetTextColor(.2, .7, .4, .9)
@@ -155,6 +163,7 @@ end
 function uf:ShouldShowName() return not self.widgetsOnlyMode and (not self.isSimplified or self.isTarget) end
 uf.optionTable = {}
 config.friendlyNPCs = 5
+dofile(root .. "/tools/tests/suite_test_support.lua").NameplateConfig(NS, config)
 N.ConfigureNameOnly()
 name:SetText(nil)
 assert(Apply("friendlyNpc"))

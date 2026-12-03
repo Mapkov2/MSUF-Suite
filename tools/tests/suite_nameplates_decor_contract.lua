@@ -61,7 +61,9 @@ local NS = { Client = { isForever = false, isMainline = true }, Text = function(
     RGB = function(hex) return tonumber(hex:sub(1,2),16)/255, tonumber(hex:sub(3,4),16)/255, tonumber(hex:sub(5,6),16)/255 end }
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("Core", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("Core", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("Core", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Nameplates.lua"))("Core", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateDependencies.lua"))("Core", NS)
 local config = {}
 for key, rule in pairs(NS.SuiteCatalog.nameplates.rules) do config[key] = rule.default end
 config.nativeStyle, config.barGeometry = 2, 2
@@ -138,10 +140,14 @@ local pu, pb, pc = Plate("Button")
 local ps = { parent = pu, health = pb, cast = pc }
 Draw.Paint(ps, Draw.Plan(config,"enemy"), true, true, false)
 assert(ps.single.glow.host:IsVisible(), "preview frame lost its glow")
+local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+plateSupport.NameplateKinds(root, NS)
+local function Views(config) return plateSupport.NameplateViews(NS, config) end
 local private = { NS = NS }
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Decor.lua"))("Nameplates", private)
 local owner = { config = config, active = true, pendingPlates = {} }
 local Runtime = private.Decor
+owner.barSettings = Views(owner.config)
 Runtime.Configure(owner)
 combat = true
 local cu, ch, cc = Plate()

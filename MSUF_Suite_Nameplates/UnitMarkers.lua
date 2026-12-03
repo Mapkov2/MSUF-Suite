@@ -1,6 +1,7 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
 local Layout = private.ExtensionLayout
+local Kinds, PlateScope = NS.NameplateKinds, private.PlateScope
 local Markers = {}
 private.UnitMarkers = Markers
 
@@ -19,7 +20,7 @@ local objectiveArt = {
 }
 local objectiveByClassification = {}
 for key, atlas in pairs(objectiveArt) do
-    local classification = Enum and Enum.PvPUnitClassification and Enum.PvPUnitClassification[key]
+    local classification = Enum.PvPUnitClassification[key]
     if classification then objectiveByClassification[classification] = atlas end
 end
 
@@ -44,7 +45,6 @@ end
 local function TotemList(source)
     local totems = {}
     local spellAPI = C_Spell
-    if not spellAPI then return totems end
     local defaults = NS.Client.isForever and "8177, 8143, 2484" or "204336, 8143, 192058, 51485"
     for element in (Text(source) or defaults):gmatch("[^,\r\n]+") do
         local id, seconds = element:match("^%s*(%d+)%s*:%s*(%d+)%s*$")
@@ -61,22 +61,19 @@ local function TotemList(source)
     return totems
 end
 
+-- The marker rules of one plate type, from its settings view. active: the type asks for markers of its own.
 function Markers.Compile(config)
     local hide, dim, icon = Text(config.nameplateNpcHideList), Text(config.nameplateNpcDimList), Text(config.nameplateNpcIconList)
-    local pvp = config.nameplateArenaNumbers == true or config.nameplateArenaSpecs == true
-    local group, objectives = config.nameplateGroupPointer == true, config.nameplateObjectives == true
-    local useTotems = config.nameplateTotemIcons == true
-    if not hide and not dim and not icon and not pvp and not group and not objectives and not useTotems then return end
+    local objectives, useTotems = config.nameplateObjectives == true, config.nameplateTotemIcons == true
     local rules = { ids = {}, names = {} }
     RuleList(rules, hide, actions.hide)
     RuleList(rules, icon, actions.icon)
     RuleList(rules, dim, actions.dim)
-    local npcs = next(rules.ids) ~= nil or next(rules.names) ~= nil
-    local totems = useTotems and TotemList(config.nameplateTotemList)
     return {
-        arena = pvp, arenaNumber = config.nameplateArenaNumbers == true, arenaSpec = config.nameplateArenaSpecs == true,
-        group = group, objectives = objectives, npcs = npcs, rules = rules, totems = totems,
-        totemOnly = config.nameplateTotemIconOnly == true, labels = {}, size = config.nameplateMarkerSize or 18,
+        active = hide or dim or icon or objectives or useTotems, objectives = objectives,
+        npcs = next(rules.ids) ~= nil or next(rules.names) ~= nil, rules = rules,
+        totems = useTotems and TotemList(config.nameplateTotemList),
+        totemOnly = config.nameplateTotemIconOnly == true, size = config.nameplateMarkerSize or 18,
         y = config.nameplateMarkerY or 4, dim = (config.nameplateNpcDimOpacity or 30) / 100,
     }
 end
@@ -87,10 +84,10 @@ function Markers.Context(plan)
     local changed = arena ~= plan.inArena or battle ~= plan.inBattle
     plan.inArena, plan.inBattle = arena, battle
     if not plan.arena or not arena then return changed end
-    local specAPI = GetArenaOpponentSpec or (C_PvP and C_PvP.GetArenaOpponentSpec)
+    local specAPI = GetArenaOpponentSpec or (C_PvP.GetArenaOpponentSpec)
     for i = 1, #arenaUnits do
         local text = plan.arenaNumber and tostring(i) or nil
-        if plan.arenaSpec and specAPI and GetSpecializationInfoByID then
+        if plan.arenaSpec and specAPI then
             local id = specAPI(i)
             if NS.Public(id) and S.Finite(id) and id > 0 then
                 local _, name = GetSpecializationInfoByID(id)
@@ -190,19 +187,19 @@ local function GroupPointer(state, marker, show, size)
     end
     local label = Glyph(marker, "group", 0, size)
     local _, token = UnitClass(state.unit)
-    local color = Text(token) and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    local color = Text(token) and RAID_CLASS_COLORS[token]
     if color then label:SetTextColor(color.r, color.g, color.b) else label:SetTextColor(1, 1, 1) end
     label:SetText("▼")
     label:Show()
 end
 
-local function ArenaLabels(state, marker, plan, show)
+local function ArenaLabels(state, marker, plan, show, size)
     for i, token in ipairs(arenaUnits) do
         local text = show and plan.labels[i]
         local match = text and UnitIsUnit(state.unit, token)
         local restricted = NS.IsSecret(match)
         if text and (restricted or match == true) then
-            local label = Glyph(marker, i, 0, plan.size)
+            local label = Glyph(marker, i, 0, size)
             label:SetText(text)
             if restricted then label:SetAlphaFromBoolean(match, 1, 0) else label:SetAlpha(1) end
             label:Show()
@@ -212,8 +209,8 @@ local function ArenaLabels(state, marker, plan, show)
     end
 end
 
-local function ObjectiveAtlas(state, plan)
-    if not plan.objectives or not plan.inBattle then return end
+local function ObjectiveAtlas(state, plan, own)
+    if not own.objectives or not plan.inBattle then return end
     local classification = UnitPvpClassification(state.unit)
     if not S.Finite(classification) then return end
     local native = state.uf.ClassificationFrame
@@ -306,8 +303,10 @@ local function UnitVisuals(state, plan, player)
     return totem, replace
 end
 
+-- plan: the markers plan of the nameplates plan (Markers.Extend), own: the rules of the plate's type in it.
 function Markers.Paint(state, plan)
-    if not plan then
+    local own = plan and plan.types[PlateScope(state.uf)]
+    if not own then
         if state.markerOpacity then state.markerOpacity = nil end
         if Layout.Mutable(state, state.uf) then Markers.Release(state) end
         return
@@ -319,7 +318,7 @@ function Markers.Paint(state, plan)
     end
     state.markersActive = true
     local player = state.kind == "friendlyPlayer" or state.kind == "enemyPlayer"
-    local totem, replace = UnitVisuals(state, plan, player)
+    local totem, replace = UnitVisuals(state, own, player)
     local parent = state.uf
     if replace then
         local plate = state.plate
@@ -331,7 +330,7 @@ function Markers.Paint(state, plan)
     end
     local group = player and state.prefix == "friendly" and plan.group and GroupMember(state.unit)
     local arena = player and state.prefix == "enemy" and plan.arena and plan.inArena
-    local atlas = player and ObjectiveAtlas(state, plan)
+    local atlas = player and ObjectiveAtlas(state, plan, own)
     local marker = state.unitMarker
     if not group and not arena and not atlas and not totem and not replace then
         if marker then marker.frame:Hide() end
@@ -345,32 +344,46 @@ function Markers.Paint(state, plan)
         marker.frame:SetParent(parent)
         marker.parent, marker.y = parent, nil
     end
-    if marker.y ~= plan.y then
+    if marker.y ~= own.y then
         marker.frame:ClearAllPoints()
         local label = state.uf.name
         local anchor = NS.Public(label) and label and not NS.Safety.IsForbidden(label) and label or state.uf
-        marker.frame:SetPoint("BOTTOM", anchor, "TOP", 0, plan.y)
-        marker.y = plan.y
+        marker.frame:SetPoint("BOTTOM", anchor, "TOP", 0, own.y)
+        marker.y = own.y
     end
-    GroupPointer(state, marker, group, plan.size)
-    if arena or marker.arena then ArenaLabels(state, marker, plan, arena) end
+    GroupPointer(state, marker, group, own.size)
+    if arena or marker.arena then ArenaLabels(state, marker, plan, arena, own.size) end
     marker.arena = arena
     if atlas then
         local indicator = Image(marker, "objective", 20)
-        indicator:SetSize(plan.size, plan.size)
+        indicator:SetSize(own.size, own.size)
         indicator:SetAtlas(atlas)
         indicator:Show()
     elseif marker.objective then
         marker.objective:Hide()
     end
-    Icon(marker, totem and totem.icon or replace and unitIcon, totem, plan.size, state.totemStart)
+    Icon(marker, totem and totem.icon or replace and unitIcon, totem, own.size, state.totemStart)
     marker.frame:Show()
 end
 
+-- Every plate type has its own marker rules (types, by plate type); the arena labels and the group pointer are
+-- one setting of the player plates they belong to, kept here with the context they depend on.
 function Markers.Extend(plan, config)
-    if config.look == private.Mode.LOOK_BLIZZARD then return end
-    local markers = Markers.Compile(config)
-    if not markers then return end
+    if not Kinds.Skinned.any then return end
+    local types, active, objectives, needsNames = {}, false, false, false
+    for _, scope in ipairs(Kinds.List) do
+        local own = Markers.Compile(Kinds.Views[scope])
+        types[scope] = own
+        if Kinds.Skinned[scope] then
+            active, objectives = active or own.active, objectives or own.objectives
+            needsNames = needsNames or own.npcs or (own.totems and next(own.totems) ~= nil)
+        end
+    end
+    local number, spec = config.nameplateArenaNumbers == true, config.nameplateArenaSpecs == true
+    local group = config.nameplateGroupPointer == true
+    if not active and not number and not spec and not group then return end
+    local markers = { types = types, labels = {}, needsNames = needsNames, objectives = objectives, group = group,
+        arena = number or spec, arenaNumber = number, arenaSpec = spec }
     plan.markers = markers
     plan.enabled, plan.questTextOnly = true, false
     Markers.Context(markers)

@@ -71,7 +71,10 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         IsCombatLocked = function() return combat end }
     NS.NameplatePortableText = { Stored = function() end, Resolve = function() end }
     assert(loadfile(os.getenv("SUITE_NAME_TEXT_HELPER_OVERRIDE") or root .. "/MSUF_Suite/Core/NameplateText.lua"))("Suite", NS)
-    local private = { NS = NS, Suite = S, Mode = { LOOK_BLIZZARD = 2 } }
+    local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+    plateSupport.NameplateKinds(root, NS)
+    local function Views(config) return plateSupport.NameplateViews(NS, config) end
+    local private = { NS = NS, FriendlyNames = { OwnsColor = function() return false end }, PlateScope = function(uf) return uf.scope or (uf.isFriend and "friendly" or "enemy") end, Layout = { NameLimits = function() end }, Suite = S, Mode = { LOOK_BLIZZARD = 2 } }
     local callback
     UnitIsPlayer, UnitPlayerControlled, UnitClass = world.env.UnitIsPlayer, world.env.UnitIsPlayer, world.env.UnitClass
     C_Secrets = { ShouldUnitIdentityBeSecret = function() return classSecret end }
@@ -97,7 +100,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     uf.IsForbidden = NS.Safety.IsForbidden
     function uf:IsProtected() return self.protected == true end
     module.activeUnits.nameplate1 = uf
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Names.Apply(uf, "enemy", "nameplate1")
     assert(label.value == "Ravenous Twilight Shadowcaster", "shortening changed a readable name")
     assert(label.r == .2 and label.g == .4 and label.b == .6 and label.a == .8, "Shared custom name color was not inherited: " .. tostring(label.r) .. "," .. tostring(label.g) .. "," .. tostring(label.b) .. "," .. tostring(label.a))
@@ -105,11 +108,11 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     assert(shared.fontSize == 19 and shared.fontShadowAlpha == .35 and shared.fontShadowX == 2,
         "Shared typography getter differs from unit configuration")
     config.enemyNameColorEnabled, config.enemyNameColor = true, "00ff00"
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Names.Apply(uf, "enemy", "nameplate1")
     assert(label.g == 1 and label.a == .8, "local RGB override dropped Shared opacity")
     config.enemyNameColorEnabled = false
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Names.Apply(uf, "enemy", "nameplate1")
     local out = label.value
     reads, writes, checks = 0, 0, 0
@@ -146,13 +149,13 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     config.enemyNameFormat, config.enemyNameMaxChars = 2, 7
     config.enemyNameNoEllipsis = true
     config.enemyNameColorEnabled, config.enemyNameColor = true, "00ff00"
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Names.Apply(uf, "enemy", "nameplate1")
     assert(label.value == "Ancient Twilight Archmage" and label.g == 1, "the shortening setting altered readable text or suppressed color")
     config.enemyNameFormat, config.enemyNameMaxChars = 4, 5
     config.enemyNameClipSide, config.enemyNameNoEllipsis = 2, false
     config.enemyNameMaxWidth = 81
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Names.Apply(uf, "enemy", "nameplate1")
     assert(label.value == "Ancient Twilight Archmage", "legacy options rewrote a readable name")
     do
@@ -163,15 +166,15 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         Native("Ancient Twilight Archmage")
         assert(Names.limits.enemy == limit and label.value == "Ancient Twilight Archmage", "a public name changed the width setting or was rewritten")
         config.enemyNameFormat = 3
-        Names.Configure(config)
+        Names.Configure(Views(config))
         assert(not Names.limits.enemy, "word abbreviation unexpectedly set a name width")
         config.enemyNameFormat = 4
-        Names.Configure(config)
+        Names.Configure(Views(config))
     end
     label.shown = false
     callback(uf)
     config.nameFormattingEnabled, config.enemyNameColorEnabled = false, false
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Names.Apply(uf, "enemy", "nameplate1")
     assert(label.value == "Ancient Twilight Archmage" and label.r == .9, "disabled options failed to restore the native baseline")
     reads, writes, checks = 0, 0, 0
@@ -179,17 +182,17 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     assert(reads == 0 and writes == 0 and checks == 0, "disabled retained states perform native work")
     label.shown = true
     config.nameFormattingEnabled, config.enemyNameColorEnabled = true, true
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Names.Apply(uf, "enemy", "nameplate1")
     label.shown, label.value = false, secret
     callback(uf)
     config.nameFormattingEnabled, config.enemyNameColorEnabled = false, false
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Names.Apply(uf, "enemy", "nameplate1")
     assert(rawequal(label.value, secret) and Names.states[uf].raw == nil, "restoration overwrote/cached a hidden secret name")
     label.shown = true
     config.nameFormattingEnabled = true
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Native(secret)
     assert(Names.states[uf].unit == "nameplate1" and Names.states[uf].raw == nil, "secret lost the public unit mapping")
     Native("Old Native Name")
@@ -204,7 +207,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     Names.Apply(uf, "enemy", "nameplate1")
     assert(label.value == "New Native Wizard", "pooled same-token reuse repainted the old name")
     config.enemyNameColorEnabled = true
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Names.Apply(uf, "enemy", "nameplate1")
     module.config.enemy = false
     Native("Unskinned Enemy")
@@ -213,17 +216,17 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     config.enemyNameColorEnabled = false
     module.config.enemy = true
     provider = nil
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Names.Apply(uf, "enemy", "nameplate1")
     assert(label.value == "Unskinned Enemy", "old host changed an unformatted native name")
     assert(Names.limits.enemy.pixels == 30, "native clipping requires a host text formatter")
     config.enemyNameColorEnabled = true
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Native("Old Host Color")
     Names.Apply(uf, "enemy", "nameplate1")
     assert(label.value == "Old Host Color" and label.g == 1, "old host color support depends on the formatter")
     provider = legacy
-    Names.Configure(config)
+    Names.Configure(Views(config))
     label.value, label.r, label.g, label.b, label.a = "Restricted Color", secret, .7, .5, 1
     callback(uf)
     assert(rawequal(label.r, secret), "a restricted native color was overwritten")
@@ -246,15 +249,19 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     config.neutralNameColorEnabled, config.neutralNameColor = true, "ffff00"
     config.friendlyNameColorEnabled, config.friendlyNameColor = true, "ff00ff"
     config.friendly = true
-    Names.Configure(config)
+    Names.Configure(Views(config))
+    uf.scope = "neutral"
     Names.Apply(uf, "enemy", "nameplate1", "neutralNpc")
     assert(label.r == 1 and label.g == 1 and label.b == 0, "neutral plate inherited the enemy name color")
     Native("Neutral Native Repaint")
     assert(label.r == 1 and label.g == 1 and label.b == 0, "native repaint lost the neutral override")
+    uf.scope = "enemy"
     Names.Apply(uf, "enemy", "nameplate1", "enemyNpc")
     assert(label.r == 0 and label.g == 1 and label.b == 0, "reaction change did not repaint the name")
+    uf.scope = "neutral"
     Names.Apply(uf, "friendly", "nameplate1", "neutralNpc")
     assert(label.r == 1 and label.g == 1 and label.b == 0, "a friendly-routed neutral inherited the friendly color")
+    uf.scope = "friendlyNpc"
     Names.Apply(uf, "friendly", "nameplate1", "friendlyNpc")
     assert(label.r == 1 and label.g == 0 and label.b == 1, "friendly override did not follow a recycled nameplate")
     config.enemyNameColorEnabled, config.neutralNameColorEnabled, config.friendlyNameColorEnabled = false, false, false
@@ -285,7 +292,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     config.nameTextUseCustomSettings, config.nameFormattingEnabled = false, true
     isPlayer = true
     Names.Begin(uf)
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Native("Player Example")
     Names.Apply(uf, "enemy", "nameplate1")
     assert(label.r == .78 and label.g == .61 and label.b == .43, "Shared player class color was not applied: " .. tostring(label.r) .. "," .. tostring(label.g) .. "," .. tostring(label.b))
@@ -326,7 +333,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     playerClass = "WARRIOR"
     isPlayer = false
     Names.Begin(uf)
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Native("NPC Example")
     Names.Apply(uf, "enemy", "nameplate1")
     local state = Names.states[uf]
@@ -338,7 +345,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         tapped = true
         Names.Begin(uf)
         db.general.tapDeniedGray = true
-        Names.Configure(config)
+        Names.Configure(Views(config))
         Native("Tagged Example")
         Names.Apply(uf, "enemy", "nameplate1")
         assert(label.r == .5 and label.g == .5 and label.b == .5, "Shared tagged-mob gray was lost")
@@ -347,7 +354,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     db.general.npcColorMode = "reaction"
     isPlayer, classSecret = true, true
     Names.Begin(uf)
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Native("Restricted Player")
     Names.Apply(uf, "enemy", "nameplate1")
     assert(S.Finite(label.r) and S.Finite(label.g) and S.Finite(label.b), "restricted class color escaped the engine safety policy")
@@ -364,7 +371,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local sample = NS.NameplateText.Sample("friendly")
     assert(sample == (flavor == "Forever" and "Alexandriana Brightwhisper" or "Alexandriana"))
     Names.Begin(uf)
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Native("Warm Native Input")
     Names.Apply(uf, "enemy", "nameplate1")
     Native("Warm Native Input")
@@ -372,7 +379,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     -- The full-name no-write check exercises the legacy Suite settings.
     -- The native provider takes both formatting and color from the host scope.
     provider, config.nameTextUseCustomSettings, config.enemyNameFormat = legacy, true, 1
-    Names.Configure(config)
+    Names.Configure(Views(config))
     Native("Unchanged Full Name")
     writes = 0
     Native("Unchanged Full Name")

@@ -1,6 +1,7 @@
 local _, private = ...
 local NS, S, Style = private.NS, private.Suite, private.NS.NameplateStyle
-local Prefix, Mode, Text, Level = private.PlatePrefix, private.Mode, private.Text, private.Level
+local Mode, Text, Level = private.Mode, private.Text, private.Level
+local Views, Side = NS.NameplateKinds.Views, NS.NameplateKinds.Side
 local LevelBadgeShown = private.Geometry.LevelBadgeShown
 local Key, RoleKey, Textures, Selection = private.Key, private.RoleKey, private.Textures, private.Selection
 local Border = Style.PaintBorder
@@ -27,8 +28,7 @@ end
 local UNIT_FRAME_ROLES = { Melee = true, Caster = true, Miniboss = true, Boss = true, Trivial = true,
     Neutral = true, Tapped = true }
 
-local function RoleFillColor(health, prefix)
-    local c = M.config
+local function RoleFillColor(health, c, prefix)
     local role = prefix == "enemy" and c.enemyRoleColors and M.roles[health]
     local keys = role and RoleKey[role]
     if not keys or c[keys.enabled] == false then return end
@@ -39,8 +39,8 @@ local function RoleFillColor(health, prefix)
     return facts and facts.npcHex or c[keys.color]
 end
 
-local function PaintFill(uf, health, visual, prefix)
-    local hex = RoleFillColor(health, prefix)
+local function PaintFill(uf, health, visual, c, prefix)
+    local hex = RoleFillColor(health, c, prefix)
     if not hex then return ShowVisual(visual.fill, false) end
     local fillTexture = health:GetStatusBarTexture()
     if not Safe(fillTexture) then return ShowVisual(visual.fill, false) end
@@ -49,14 +49,15 @@ local function PaintFill(uf, health, visual, prefix)
         visual.fill:SetAllPoints(fillTexture)
         visual.fillTarget = fillTexture
     end
-    local path = visual.focusFill or Textures.healthFill
-    if M.scopedBars then path = Textures.HealthFill(uf) end
+    local path = Textures.HealthFill(uf)
     if visual.fillColor ~= hex or visual.fillPath ~= path then Textures.TintRole(visual, hex, path) end
     ShowVisual(visual.fill, true)
 end
 
-local function PaintHealth(uf, health, visual, prefix, scope, bars)
-    local c, keys = M.config, Key[prefix]
+-- scope: the plate's type; c, bars and the side's key prefix follow from it.
+local function PaintHealth(uf, health, visual, scope)
+    local c, prefix = Views[scope], Side[scope]
+    local bars, keys = M.barSettings[scope], Key[prefix]
     local backColor = c[keys.BackdropColor]
     local backAlpha = (c[keys.BackdropAlpha] or 100) / 100
     if visual.backColor ~= backColor or visual.backAlpha ~= backAlpha then
@@ -65,10 +66,10 @@ local function PaintHealth(uf, health, visual, prefix, scope, bars)
     end
     local borderSize = outlineSizes[scope]
     local borderColor = bars[keys.BorderColor]
-    if not Selection.highlights then Border(visual, health, borderSize, borderColor) end
-    local customBackground = (M.scopedBars or Textures.healthBack) and Textures.HealthBackground(prefix, scope)
+    if not Selection.highlights[scope] then Border(visual, health, borderSize, borderColor) end
+    local customBackground = Textures.HealthBackground(scope)
     ShowVisual(visual.back, not customBackground and c[keys.BackdropEnabled] ~= false and backAlpha > 0)
-    PaintFill(uf, health, visual, prefix)
+    PaintFill(uf, health, visual, c, prefix)
     local facts = M.facts[health]
     local marker, quest = facts and facts.marker, facts and facts.quest
     PaintMarker(visual.elite, health, "elite", c[keys.EliteMarker] and marker,
@@ -81,11 +82,10 @@ local function PaintHealth(uf, health, visual, prefix, scope, bars)
 end
 
 -- The arrows keep clear of the level badge or number beside the bar.
-local function TargetGaps(uf, unit)
-    local prefix = Prefix(uf)
-    if prefix and M.config[Key[prefix].LevelEnabled] == false then return 0, 0 end
+local function TargetGaps(uf, unit, c, prefix)
+    if c[Key[prefix].LevelEnabled] == false then return 0, 0 end
     local setup = NamePlateSetupOptions
-    local badge = not NS.Client.isForever or M.config.levelAppearance == Mode.LEVEL_BADGE
+    local badge = not NS.Client.isForever or c.levelAppearance == Mode.LEVEL_BADGE
     local classic = badge and S.Public(setup.useClassicHealthBar) and setup.useClassicHealthBar == true
     local width = classic and setup.levelIconWidth
     local rightGap = S.Finite(width) and width + 4 or classic and 19 or 0
@@ -101,23 +101,24 @@ local function TargetGaps(uf, unit)
     return math.max(rightGap, diffGap), number and nativeAnchor and (label._suiteLevelWidth or 24) + 4 or 0
 end
 
-local function PaintTarget(uf, health, visual, prefix)
+local function PaintTarget(uf, health, visual, scope)
+    local c, prefix = Views[scope], Side[scope]
     local unit = M.units[health]
     local target = unit and UnitIsUnit(unit, "target")
-    local visible = M.config.enemyTargetMarker and (prefix == "enemy" or M.config.enemyTargetHideFriendly == false)
+    local visible = c.enemyTargetMarker and (prefix == "enemy" or c.enemyTargetHideFriendly == false)
         and S.Public(target) and target == true
     if visible then M.targetUF = uf elseif M.targetUF == uf then M.targetUF = nil end
     local rightGap, leftGap
-    if visible then rightGap, leftGap = TargetGaps(uf, unit) end
-    local config = prefix == "enemy" and M.targetConfig or M.friendlyTargetConfig
-    Style.PaintTarget(visual, health, visible, config, uf, rightGap, leftGap)
+    if visible then rightGap, leftGap = TargetGaps(uf, unit, c, prefix) end
+    Style.PaintTarget(visual, health, visible, M.targetConfig[scope], uf, rightGap, leftGap)
 end
 
-local function PaintFonts(uf, health, cast, prefix)
-    local nameStyle = Text.styles[prefix]
+-- The name style of a plate type is Text.styles[scope], its castbar style Text.styles[Key[scope].Cast].
+local function PaintFonts(uf, health, cast, scope)
+    local nameStyle = Text.styles[scope]
     Text.Apply(uf.name, nameStyle, nameStyle.size)
     Text.ApplyHealth(health, nameStyle, private.HealthNameOnly(uf))
-    if cast then Text.ApplyCast(cast, Text.styles[Key[prefix].Cast]) end
+    if cast then Text.ApplyCast(cast, Text.styles[Key[scope].Cast]) end
 end
 
 private.HealthAppearance = { RoleFillColor = RoleFillColor }

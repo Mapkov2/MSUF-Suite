@@ -1,7 +1,7 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
 local LOOK_BLIZZARD, LEVEL_BADGE = private.Mode.LOOK_BLIZZARD, private.Mode.LEVEL_BADGE
-local Key = private.Key
+local Key, PlateConfig = private.Key, private.PlateConfig
 local LevelBadgeShown = private.Geometry.LevelBadgeShown
 -- The level number the Suite draws beside the health bar, and the alpha it
 -- applies to Blizzard's own level frames while that number replaces them.
@@ -56,11 +56,12 @@ local function NativeAlpha(uf, frame, hide, locked)
 end
 
 function Level.PaintNative(uf, prefix, maximum)
-    local styled = prefix and M.config.look ~= LOOK_BLIZZARD and M.config[prefix]
+    local config = prefix and PlateConfig(uf)
+    local styled = config and config.look ~= LOOK_BLIZZARD and config[prefix]
     local badge, legacy = uf.PlayerLevelDiffFrame, uf.LevelFrame
     local forever = NS.Client.isForever
-    local off = styled and (maximum or M.config[Key[prefix].LevelEnabled] == false)
-    local hide = off or forever and styled and M.config.levelAppearance ~= LEVEL_BADGE
+    local off = styled and (maximum or config[Key[prefix].LevelEnabled] == false)
+    local hide = off or forever and styled and config.levelAppearance ~= LEVEL_BADGE
     local hideLegacy = off or forever and styled
     if not hide and not hideLegacy and not M.nativeLevelAlphas[badge] and not M.nativeLevelAlphas[legacy] then return end
     -- Keep the native fallback if any part of the handoff is protected.
@@ -110,9 +111,9 @@ function Level.NativeBadgeVisible(uf)
     return shown == true and not NativeHidden(badge)
 end
 
-local function ShowsNumber(uf, prefix, unit)
-    if not prefix or not unit or M.config.look == LOOK_BLIZZARD or not M.config[prefix]
-        or not M.config[Key[prefix].LevelEnabled] then return false end
+local function ShowsNumber(uf, prefix, unit, config)
+    if not prefix or not unit or config.look == LOOK_BLIZZARD or not config[prefix]
+        or not config[Key[prefix].LevelEnabled] then return false end
     local setup = NamePlateSetupOptions
     local classic = S.Public(setup.useClassicHealthBar) and setup.useClassicHealthBar == true
     local namesOnly = private.HealthNameOnly(uf)
@@ -120,7 +121,7 @@ local function ShowsNumber(uf, prefix, unit)
     local forever = NS.Client.isForever
     local badge
     if not forever and not classic then badge = LevelBadgeShown(uf, unit) end
-    local mode = NS.NameplateStyle.LevelMode(forever, classic, true, true, M.config.levelAppearance, badge, namesOnly)
+    local mode = NS.NameplateStyle.LevelMode(forever, classic, true, true, config.levelAppearance, badge, namesOnly)
     return mode == "number" and (not forever or NativeHidden(uf.PlayerLevelDiffFrame) and NativeHidden(uf.LevelFrame))
 end
 
@@ -158,8 +159,8 @@ local function DifficultyColor(unit)
     return GetDifficultyColor(difficulty)
 end
 
-local function Anchor(uf, label, prefix)
-    local choice = M.config[Key[prefix].LevelAnchor] or 1
+local function Anchor(uf, label, prefix, config)
+    local choice = config[Key[prefix].LevelAnchor] or 1
     if label._suiteLevelAnchor == choice then return end
     if NS.IsCombatLocked() and (Protected(uf) or Protected(label)) then
         M.pendingPlates[uf] = true
@@ -176,11 +177,11 @@ local function Anchor(uf, label, prefix)
     label._suiteLevelAnchor = choice
 end
 
-local function AtLevelCap(prefix, unit)
-    if not prefix or not M.config[prefix] or M.config.look == LOOK_BLIZZARD or not unit then return false end
+local function AtLevelCap(prefix, unit, config)
+    if not prefix or not config[prefix] or config.look == LOOK_BLIZZARD or not unit then return false end
     if not levelCap then
-        local cap = GetMaxLevelForPlayerExpansion and GetMaxLevelForPlayerExpansion()
-        if not S.Finite(cap) or cap <= 0 then cap = GetMaxPlayerLevel and GetMaxPlayerLevel() end
+        local cap = GetMaxLevelForPlayerExpansion()
+        if not S.Finite(cap) or cap <= 0 then cap = GetMaxPlayerLevel() end
         if not S.Finite(cap) or cap <= 0 then return false end
         levelCap = cap
     end
@@ -188,10 +189,11 @@ local function AtLevelCap(prefix, unit)
     return S.Finite(level) and level == levelCap
 end
 
-function Level.Paint(uf, prefix, unit)
-    local maximum = M.config.nameplateHideMaxLevel and AtLevelCap(prefix, unit)
+function Level.Paint(uf, prefix, unit, config)
+    config = config or (prefix and PlateConfig(uf))
+    local maximum = config and config.nameplateHideMaxLevel and AtLevelCap(prefix, unit, config)
     Level.PaintNative(uf, prefix, maximum)
-    if maximum or not ShowsNumber(uf, prefix, unit) then
+    if maximum or not ShowsNumber(uf, prefix, unit, config) then
         Level.Hide(uf)
         return
     end
@@ -201,8 +203,8 @@ function Level.Paint(uf, prefix, unit)
         M.pendingPlates[uf] = true
         return
     end
-    Anchor(uf, label, prefix)
-    local customHeight = M.config[Key[prefix].LevelSize]
+    Anchor(uf, label, prefix, config)
+    local customHeight = config[Key[prefix].LevelSize]
     local height = S.Finite(customHeight) and customHeight > 0 and customHeight
         or NamePlateSetupOptions.levelFontHeight or 10
     if S.Finite(height) and label._suiteLevelHeight ~= height then
@@ -226,7 +228,7 @@ function Level.Paint(uf, prefix, unit)
     -- SetText accepts secret text in the engine; never compare or format a
     -- secret level in addon Lua.
     label:SetText(value)
-    local color = prefix == "enemy" and M.config.enemyLevelColor and DifficultyColor(unit) or WHITE
+    local color = prefix == "enemy" and config.enemyLevelColor and DifficultyColor(unit) or WHITE
     if label._suiteLevelColor ~= color then
         label:SetTextColor(color.r, color.g, color.b)
         label._suiteLevelColor = color

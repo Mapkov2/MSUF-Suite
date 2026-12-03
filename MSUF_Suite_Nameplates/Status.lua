@@ -1,6 +1,7 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
-local Style = NS.NameplateStyle
+local Style, Kinds = NS.NameplateStyle, NS.NameplateKinds
+local PlateScope, PlateConfig = P.PlateScope, P.PlateConfig
 local Status = { inUse = false }
 P.Status = Status
 
@@ -117,7 +118,7 @@ end
 -- Blizzard continues to assign the marker and own its visibility. Size uses
 -- the native container so its classification sibling keeps the right gap.
 function Status.Raid(uf, prefix)
-    local config = owner.config
+    local config = prefix and PlateConfig(uf)
     local keys = prefix and P.Key[prefix]
     local styled = keys and owner.active and config.look ~= P.Mode.LOOK_BLIZZARD and config[prefix]
     local hidden = styled and config[keys.RaidIcon] == false
@@ -209,7 +210,7 @@ local function Place(item, uf, plan)
 end
 
 function Status.Apply(uf, prefix, unit)
-    local plan = prefix and plans[prefix]
+    local plan = prefix and plans[PlateScope(uf)]
     if not plan or not next(plan.items) or not unit or not Mutable(uf, uf) then
         Status.Release(uf)
         return
@@ -321,6 +322,7 @@ local function OnEvent(_, event, unit)
     end
 end
 
+-- config: the settings view of one plate type, prefix: its side.
 local function Compile(config, prefix)
     local plan = { items = {}, events = {} }
     if config.look == P.Mode.LOOK_BLIZZARD or not config[prefix] then return plan end
@@ -342,7 +344,7 @@ local function Compile(config, prefix)
 end
 
 local function Paint(uf, prefix, unit)
-    if P.FriendlyNames and P.FriendlyNames.IsNameOnly(uf) then return Restore(uf) end
+    if P.FriendlyNames.IsNameOnly(uf) then return Restore(uf) end
     if raidEnabled or raidTouched[uf] then Status.Raid(uf, prefix) end
     if Status.inUse then Status.Apply(uf, prefix, unit) end
 end
@@ -359,12 +361,14 @@ end
 
 function Status.Configure(module)
     owner = module
-    raidEnabled = module.config.look ~= P.Mode.LOOK_BLIZZARD
-        and (RaidEnabled(module.config, "enemy") or RaidEnabled(module.config, "friendly"))
+    raidEnabled, Status.inUse = false, false
     for event in pairs(wanted) do wanted[event] = nil end
-    plans.enemy = Compile(module.config, "enemy")
-    plans.friendly = Compile(module.config, "friendly")
-    Status.inUse = next(plans.enemy.items) ~= nil or next(plans.friendly.items) ~= nil
+    for _, scope in ipairs(Kinds.List) do
+        local config, side = Kinds.Views[scope], Kinds.Side[scope]
+        raidEnabled = raidEnabled or Kinds.Skinned[scope] and RaidEnabled(config, side)
+        plans[scope] = Compile(config, side)
+        Status.inUse = Status.inUse or next(plans[scope].items) ~= nil
+    end
     Status.EndRefresh()
     if Status.inUse and not events then
         events = CreateFrame("Frame")

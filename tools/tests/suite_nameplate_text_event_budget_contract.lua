@@ -27,7 +27,7 @@ local P = { NS = NS, Suite = { Finite = function(value) return type(value) == "n
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/ExtensionText.lua"))("Nameplates", P)
 local text = P.ExtensionText
 local shape = { sources = {}, slots = {} }
-local state = { unit = "nameplate1", interaction = shape, prefix = "enemy", labels = {} }
+local state = { unit = "nameplate1", interaction = shape, prefix = "enemy", scope = "enemy", labels = {} }
 for _, source in ipairs({ 2, 4, 6, 8, 9 }) do
     shape.sources[source], state.labels[source] = true, Label(source)
     shape.slots[#shape.slots + 1] = { source = source, anchor = 1, x = 0, y = 0 }

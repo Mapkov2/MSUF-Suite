@@ -1,10 +1,15 @@
 local _, private = ...
 local S = private.Suite
 local RoleKey = private.RoleKey
+local Kinds, PlateScope = private.NS.NameplateKinds, private.PlateScope
+local views = Kinds.Views
+-- The plate types whose NPCs take a type role color (Roles.Base): their own switches and context rules.
+local ROLE_SCOPES = { "enemy", "neutral" }
+local allowedFor = {}
 -- lieutenants: the lieutenant levels seen in this context. Lieutenants of
 -- one instance can differ in level, so it is a set; learnedLieutenant tells
 -- the plate owner that a new level arrived (Roles.Classify).
-local Roles = { quests = {}, pendingQuests = {}, lieutenants = {}, learnedLieutenant = false }
+local Roles = { quests = {}, pendingQuests = {}, lieutenants = {}, learnedLieutenant = false, allowedFor = allowedFor }
 private.Roles = Roles
 
 -- The first result of a unit query, or nil while it is restricted.
@@ -19,20 +24,25 @@ local function Level(unit)
     if S.Finite(level) then return level end
 end
 
-function Roles.Configure(config)
-    Roles.config = config
-    -- The unit frames' NPC colors stand in for the type roles (enemyUnitFrameColors).
-    Roles.npcColors = config.enemyUnitFrameColors == true and private.NS.HostBridge.NPCColoring() ~= nil
+function Roles.Configure()
+    -- The unit frames' NPC colors stand in for the type roles (enemyUnitFrameColors of the plate's type).
+    Roles.npcColoring = private.NS.HostBridge.NPCColoring() ~= nil
     Roles.RefreshContext()
 end
 
 local IN_COMBAT = { inCombat = true }
 
+local function WantsQuests()
+    for _, scope in ipairs(Kinds.List) do
+        local c, side = views[scope], Kinds.Side[scope]
+        if Kinds.Skinned[scope] and c[side] and (c[side .. "QuestMarker"] or side == "enemy" and c.enemyRoleColors
+            and c.enemyQuestColors and c.enemyQuestEnabled ~= false) then return true end
+    end
+    return false
+end
+
 function Roles.SyncQuestEvents(module, callback, metadata)
-    local c = module.config
-    local quest = c.look ~= private.Mode.LOOK_BLIZZARD and (c.enemy and (c.enemyQuestMarker
-        or c.enemyRoleColors and c.enemyQuestColors and c.enemyQuestEnabled ~= false)
-        or c.friendly and c.friendlyQuestMarker) and true or false
+    local quest = WantsQuests()
     if module.usesQuests ~= quest then Roles.ClearQuest() end
     module.usesQuests = quest
     local listen = quest or metadata or false
@@ -73,6 +83,7 @@ function Roles.RefreshContext()
     local known, wasInside = Roles.contextKnown, Roles.inInstance
     local wasAllowed, wasInstanced, wasTank, wasGrouped, wasReference, wasTanks =
         Roles.allowed, Roles.instanced, Roles.tank, Roles.grouped, Roles.reference, Roles.otherTanks
+    local wasEnemy, wasNeutral = allowedFor.enemy, allowedFor.neutral
     local _, instanceType = IsInInstance()
     local public = S.Public(instanceType)
     Roles.inInstance = not public or instanceType ~= "none"
@@ -81,15 +92,22 @@ function Roles.RefreshContext()
     local pvp = Read(C_PvP.GetZonePVPInfo)
     -- Zone PvP flags describe the outdoor zone and can remain "combat" while
     -- inside a party/raid/scenario instance. Instance type is authoritative.
-    Roles.allowed = public and instanceType ~= "pvp" and instanceType ~= "arena"
+    local zoneAllowed = public and instanceType ~= "pvp" and instanceType ~= "arena"
         and (Roles.instanced or pvp ~= "arena" and pvp ~= "combat" and pvp ~= "ffapvp")
-    local c = Roles.config
-    Roles.allowed = Roles.allowed and ((Roles.instanced and c.enemyColorsInDungeons ~= false)
-        or (not Roles.instanced and c.enemyColorsOutside ~= false))
-    Roles.tank = Read(PlayerUtil.IsPlayerEffectivelyTank) == true
+    -- Roles.allowed: some plate type takes type roles here; allowedFor holds each type's answer.
+    Roles.allowed, Roles.tank = false, Read(PlayerUtil.IsPlayerEffectivelyTank) == true
     Roles.grouped = Read(UnitInParty, "player") == true or Read(IsInRaid) == true
+    local tankMode = false
+    for _, scope in ipairs(ROLE_SCOPES) do
+        local c = views[scope]
+        local allowed = zoneAllowed and ((Roles.instanced and c.enemyColorsInDungeons ~= false)
+            or (not Roles.instanced and c.enemyColorsOutside ~= false)) or false
+        allowedFor[scope] = allowed
+        Roles.allowed = Roles.allowed or allowed
+        tankMode = tankMode or c.enemyTankMode and c.enemyOtherTankEnabled ~= false
+    end
     -- Only a tank in a group with tank mode on asks for the others.
-    local wantsTanks = Roles.tank and Roles.grouped and c.enemyTankMode and c.enemyOtherTankEnabled ~= false
+    local wantsTanks = Roles.tank and Roles.grouped and tankMode
     Roles.otherTanks = wantsTanks and ReadOtherTanks() or nil
     if not wantsTanks then for i = #otherTanks, 1, -1 do otherTanks[i] = nil end end
     Roles.reference = Level("player")
@@ -107,6 +125,7 @@ function Roles.RefreshContext()
     -- Friendly NPC Name only uses world names inside instances (CVars.lua).
     if known and wasInside ~= Roles.inInstance then private.CVars.InstanceChanged() end
     return not known or wasAllowed ~= Roles.allowed or wasInstanced ~= Roles.instanced
+        or wasEnemy ~= allowedFor.enemy or wasNeutral ~= allowedFor.neutral
         or wasTank ~= Roles.tank or wasGrouped ~= Roles.grouped or wasReference ~= Roles.reference
         or wasTanks ~= Roles.otherTanks
 end
@@ -278,8 +297,9 @@ end
 function Roles.Base(facts, unit, uf, kind)
     facts.eligible, facts.focus, facts.neutral, facts.rest = false, false, false, false
     facts.questNeutral = nil
-    local c = Roles.config
-    if not Roles.allowed or not c.enemyRoleColors then return end
+    local scope = PlateScope(uf)
+    local c = scope and views[scope]
+    if not allowedFor[scope] or not c.enemyRoleColors then return end
     kind = kind or private.NS.NameplateExtensions.UnitKind(uf, unit)
     if kind ~= "enemyNpc" and kind ~= "neutralNpc" then return end
     local controlled = UnitPlayerControlled(unit)
@@ -287,7 +307,7 @@ function Roles.Base(facts, unit, uf, kind)
     if Read(UnitIsDead, unit) == true or Read(UnitIsConnected, unit) == false then return end
     facts.eligible = true
     -- The type roles' fill when the plates share the unit frames' NPC colors.
-    if Roles.npcColors then
+    if Roles.npcColoring and c.enemyUnitFrameColors == true then
         local npcKind = private.NS.HostBridge.UnitNPCKind(unit)
         facts.npcHex = npcKind and private.NS.HostBridge.NPCKindHex(npcKind) or nil
     end
@@ -311,13 +331,13 @@ end
 function Roles.Get(facts, unit, uf)
     if not facts.eligible then return nil end
     if facts.focus then return "Focus" end
-    local c = Roles.config
+    local c = views[PlateScope(uf)]
     -- A secret threat value only removes the threat override. It must not
     -- suppress the ordinary NPC role color.
     local threat = Threat(uf, unit)
     if c.enemyTankMode and Roles.tank then
         if not threat and OnThreatList(unit) then return "TankMode" end
-        if otherTanks[1] and HeldByOtherTank(unit) then return "OtherTank" end
+        if otherTanks[1] and c.enemyOtherTankEnabled ~= false and HeldByOtherTank(unit) then return "OtherTank" end
     end
     if threat then
         local role = threat >= 3 and "ThreatLost" or "ThreatWarning"

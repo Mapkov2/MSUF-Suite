@@ -13,7 +13,7 @@ local root = assert(arg[1], "repository root required"):gsub("\\", "/")
 --     entered ReadLabel, 10,169 Protected; 10,153 then read a secret name);
 --   * premise: a state without the captured mark (a Capture that succeeded
 --     since the last Clear; raw alone is not it, a shown label without text
---     captures nil) holds no field but unit, prefix, look and nativeDirty,
+--     captures nil) holds no field but unit, scope, look and nativeDirty,
 --     after every step of a random walk through native updates (secret, nil
 --     and plain names), skin passes, releases and settings;
 --   * equivalence: the same walk on a copy of NameText.lua whose ForgetPlain
@@ -65,6 +65,8 @@ local function Instance(text, name, config)
             customColor = config.color == true or config[prefix .. "Color"] == true,
             shared = config.shared and { id = "shared" .. world.gen } or nil }
     end
+    local custom = { r = .1, g = .2, b = .3 }
+    function Text.CustomNameColor(look) return look and look.customColor and custom or nil end
     function Text.FontStyle() return { size = 12 } end
     function Text.ResolveSize() return 12 end
     -- A label without text formats to nil, as the host's (Portable.Format).
@@ -106,14 +108,29 @@ local function Instance(text, name, config)
         assert(hooked == "CompactUnitFrame_UpdateName", "unexpected name setter hook")
         callback = fn
     end
-    local private = { NS = NS, Suite = S, Mode = { LOOK_BLIZZARD = 2 } }
+    NS.AnchorPoints, NS.AnchorLabels = {}, {}
+    for _, source in ipairs({ "NameplateExtensions", "Catalog/NameplateKindData", "NameplateKinds" }) do
+        assert(loadfile(root .. "/MSUF_Suite/Core/" .. source .. ".lua"))("Suite", NS)
+    end
+    local private = { NS = NS, Suite = S, Layout = { NameLimits = function() end },
+        FriendlyNames = { OwnsColor = function() return false end }, Mode = { LOOK_BLIZZARD = 2 },
+        PlateScope = function(frame) return frame.scope end }
+
     local chunk = assert(loadstring(text, "@" .. name))
     chunk("MSUF_Suite_Nameplates", private)
     local Names = private.NameText
     config = config or { enemy = true, friendly = true, format = true, color = true }
     local module = { active = true, config = config, pendingPlates = {}, activeUnits = { nameplate1 = uf } }
     Names.Bind(module)
-    Names.Configure(config)
+    function world.Configure(views)
+        NS.NameplateKinds.Resolve(views)
+        Names.Configure()
+    end
+    function world.Apply(frame, side, unit, scope)
+        frame.scope = scope or side
+        return Names.Apply(frame, side, unit)
+    end
+    world.Configure(config)
     world.wrappers = wrappers
     world.Names, world.config, world.module, world.label, world.uf, world.source = Names, config, module, label, uf, "@" .. name
     function world.Native() if callback then callback(uf) end end
@@ -123,7 +140,7 @@ end
 
 local function Plain(state)
     for key in pairs(state) do
-        if key ~= "unit" and key ~= "prefix" and key ~= "look" and key ~= "nativeDirty" then return false, key end
+        if key ~= "unit" and key ~= "scope" and key ~= "look" and key ~= "nativeDirty" then return false, key end
     end
     return true
 end
@@ -162,7 +179,7 @@ do
     Check(limit and math.abs(limit.pixels - 86.4) < .0001, "shortening did not compile the configured width")
     Check(not w.Names.inUse and not w.Hooked(), "shortening activated the name painter")
     local natives, checks = w.natives, w.secretChecks
-    w.Names.Apply(w.uf, "enemy", "nameplate1")
+    w.Apply(w.uf, "enemy", "nameplate1")
     for _ = 1, 100 do
         w.label.value = "Public name"
         w.Native()
@@ -176,7 +193,7 @@ end
 do
     local w = Instance(text, "NameText.lua", { enemy = true, friendly = true, friendlyColor = true, limit = 12 })
     Check(w.Hooked(), "the friendly color still needs the native paint hook")
-    w.Names.Apply(w.uf, "enemy", "nameplate1")
+    w.Apply(w.uf, "enemy", "nameplate1")
     local natives = w.natives
     for _ = 1, 100 do w.Native() end
     Check(w.natives == natives and w.writes == 0, "the other side's paint hook probed shortening-only names")
@@ -184,24 +201,24 @@ end
 
 do
     local w = Instance(text, "NameText.lua")
-    w.Names.Apply(w.uf, "enemy", "nameplate1")
+    w.Apply(w.uf, "enemy", "nameplate1")
     local state, writes = w.Names.states[w.uf], w.writes
     w.config.format, w.config.color, w.config.limit = false, false, 12
     w.combat, w.label.protected = true, true
-    w.Names.Configure(w.config)
-    w.Names.Apply(w.uf, "enemy", "nameplate1")
+    w.Configure(w.config)
+    w.Apply(w.uf, "enemy", "nameplate1")
     w.Native()
     Check(state.formatted and state.tinted and w.writes == writes and w.module.pendingPlates[w.uf],
         "switching to shortening lost a pending protected format or tint restore")
     w.combat, w.label.protected = false, false
-    w.Names.Apply(w.uf, "enemy", "nameplate1")
+    w.Apply(w.uf, "enemy", "nameplate1")
     Check(w.label.value == "Ravenous Shadowcaster" and w.label.r == .9 and not state.formatted and not state.tinted,
         "leaving combat did not give the native name and tint back")
 end
 
 do
     local w = Instance(text, "NameText.lua")
-    w.Names.Apply(w.uf, "enemy", "nameplate1")
+    w.Apply(w.uf, "enemy", "nameplate1")
     Check(w.label.value == "<Ravenous Shadowcaster>", "the public name was not formatted")
     Check(w.textReads == 1, "initial application reread a public native name")
     w.label.value = SECRET
@@ -217,7 +234,7 @@ end
 
 do
     local w = Instance(text, "NameText.lua")
-    w.Names.Apply(w.uf, "enemy", "nameplate1")
+    w.Apply(w.uf, "enemy", "nameplate1")
     w.combat, w.label.protected = true, true
     -- Blizzard writes the same raw name but a new color during lockdown.
     -- The public name comparison alone cannot detect that native change.
@@ -226,16 +243,16 @@ do
     w.Native()
     Check(w.module.pendingPlates[w.uf] and w.writes == writes, "protected native update was not deferred")
     w.combat, w.label.protected = false, false
-    w.Names.Apply(w.uf, "enemy", "nameplate1")
+    w.Apply(w.uf, "enemy", "nameplate1")
     w.config.format, w.config.color = false, false
-    w.Names.Configure(w.config)
+    w.Configure(w.config)
     Check(w.label.value == "Ravenous Shadowcaster" and w.label.r == .5 and w.label.g == .5
         and w.label.b == .5 and w.label.a == .8, "protected replay lost the new native color for the same name")
 end
 
 do
     local w = Instance(text, "NameText.lua")
-    w.Names.Apply(w.uf, "enemy", "nameplate1")
+    w.Apply(w.uf, "enemy", "nameplate1")
     w.combat, w.uf.protected, w.label.value = true, true, SECRET
     local writes, reads = w.writes, w.textReads
     w.Native()
@@ -244,29 +261,29 @@ do
     w.combat, w.uf.protected = false, false
     -- The client exposes the name before a new native update is observed.
     w.label.value, w.label.r = "Ravenous Shadowcaster", .6
-    w.Names.Apply(w.uf, "enemy", "nameplate1")
+    w.Apply(w.uf, "enemy", "nameplate1")
     Check(w.label.value == "<Ravenous Shadowcaster>", "combat replay skipped a newly readable name")
     w.config.format, w.config.color = false, false
-    w.Names.Configure(w.config)
+    w.Configure(w.config)
     Check(w.label.r == .6, "combat replay retained the previous native color")
 end
 
 do
     local w = Instance(text, "NameText.lua")
-    w.Names.Apply(w.uf, "enemy", "nameplate1")
+    w.Apply(w.uf, "enemy", "nameplate1")
     local writes, reads = w.writes, w.textReads
     for _, object in ipairs({ w.uf, w.label }) do
         object.forbidden = true
         w.Native()
         object.forbidden = SECRET
         w.Native()
-        w.Names.Apply(w.uf, "enemy", "nameplate1")
+        w.Apply(w.uf, "enemy", "nameplate1")
         object.forbidden = nil
     end
     w.label.shown = SECRET
     w.Names.Invalidate(w.uf)
     w.Native()
-    w.Names.Apply(w.uf, "enemy", "nameplate1")
+    w.Apply(w.uf, "enemy", "nameplate1")
     w.label.shown, w.combat = true, true
     for _, object in ipairs({ w.uf, w.label }) do
         object.protected = SECRET
@@ -280,7 +297,7 @@ end
 do
     local w = Instance(text, "NameText.lua")
     w.label.shown = false
-    w.Names.Apply(w.uf, "friendly", "nameplate1")
+    w.Apply(w.uf, "friendly", "nameplate1")
     w.label.shown = true
     w.Native()
     Check(w.label.r == .1, "the first visible native refresh missed a name bound while hidden")
@@ -293,15 +310,15 @@ do
     local w = Instance(text, "NameText.lua")
     local cfg, l, uf = w.config, w.label, w.uf
     cfg.format, cfg.color, cfg.enemyColor = false, false, true
-    w.Names.Configure(cfg)
+    w.Configure(cfg)
     local natives, writes = w.natives, w.writes
     for _ = 1, 100 do
-        w.Names.Apply(uf, "friendly", "nameplate1")
+        w.Apply(uf, "friendly", "nameplate1")
         w.Native()
     end
     Check(w.natives == natives and w.writes == writes and w.Names.states[uf] == nil,
         "a native-only side read, wrote or mapped the plate")
-    w.Names.Apply(uf, "enemy", "nameplate1")
+    w.Apply(uf, "enemy", "nameplate1")
     Check(l.r == .1 and l.value == "Ravenous Shadowcaster", "the owning side did not color the name")
     l.r, l.g, l.b = .9, .7, .5
     natives = w.natives
@@ -309,30 +326,30 @@ do
     Check(w.natives > natives and l.r == .1, "the owning side's native update was not repainted")
     -- Ownership moves to the other side: exact restore, mapping gone.
     cfg.enemyColor, cfg.friendlyColor = false, true
-    w.Names.Configure(cfg)
+    w.Configure(cfg)
     local state = w.Names.states[uf]
     Check(l.r == .9 and l.g == .7 and l.b == .5 and state.unit == nil and not state.tinted,
         "a side that stopped owning was not restored and unmapped")
     natives, writes = w.natives, w.writes
     for _ = 1, 100 do
-        w.Names.Apply(uf, "enemy", "nameplate1")
+        w.Apply(uf, "enemy", "nameplate1")
         w.Native()
     end
     Check(w.natives == natives and w.writes == writes, "the released side still touched the plate")
-    w.Names.Apply(uf, "friendly", "nameplate1")
+    w.Apply(uf, "friendly", "nameplate1")
     Check(l.r == .1, "the newly owning side did not color the name")
     -- Protection blocks the restore: owned values wait for the replay.
     w.combat, l.protected = true, true
     cfg.enemyColor, cfg.friendlyColor = true, false
     writes = w.writes
-    w.Names.Configure(cfg)
+    w.Configure(cfg)
     Check(state.tinted and l.r == .1 and w.writes == writes and w.module.pendingPlates[uf],
         "a blocked release dropped its owned values or wrote a protected label")
     natives = w.natives
     w.Native()
     Check(w.natives == natives and state.tinted, "the native hook touched a side waiting for its restore")
     w.combat, l.protected = false, false
-    w.Names.Apply(uf, "friendly", "nameplate1")
+    w.Apply(uf, "friendly", "nameplate1")
     Check(l.r == .9 and not state.tinted and state.unit == nil, "the replay did not restore and unmap the released side")
 end
 
@@ -381,7 +398,7 @@ local function Step(w, op, a, b)
     elseif op == 4 then
         l.shown = a ~= 1
     elseif op == 5 then
-        w.Names.Apply(uf, b == 1 and "friendly" or "enemy", a == 1 and "nameplate2" or "nameplate1")
+        w.Apply(uf, b == 1 and "friendly" or "enemy", a == 1 and "nameplate2" or "nameplate1")
     elseif op == 6 then
         w.Names.Release(uf)
     elseif op == 7 then
@@ -390,7 +407,7 @@ local function Step(w, op, a, b)
         w.Names.Invalidate(uf)
     elseif op == 9 then
         cfg.format, cfg.color, cfg.shared = a ~= 1, b ~= 1, a == 3
-        w.Names.Configure(cfg)
+        w.Configure(cfg)
     elseif op == 10 then
         cfg.enemy = a ~= 1
         w.module.activeUnits.nameplate1 = b == 1 and {} or uf
@@ -451,6 +468,20 @@ do
     Check(plainSecret > 1000 and dirtySecret > 50 and nilSecret > 100 and tintedSecret > 50,
         "the walk reached the secret plain-state path only " .. plainSecret .. " times (" .. dirtySecret
         .. " with a nativeDirty mark), a name-less capture " .. nilSecret .. " (" .. tintedSecret .. " tinted)")
+end
+for _, sample in ipairs({ { "enemy", "enemy" }, { "neutral", "enemy" },
+        { "friendly", "friendly" }, { "friendlyNpc", "friendly" } }) do
+    local scope, side = sample[1], sample[2]
+    local w = Instance(text, "NameText.lua")
+    w.Apply(w.uf, side, "nameplate1", scope)
+    Check(w.Names.states[w.uf].scope == scope, "missing " .. scope .. " mapping")
+    w.label.value = SECRET
+    w.Native()
+    local idle = Measure(w, IDLE_BUDGET, 4)
+    w.combat = true
+    local combat = Measure(w, COMBAT_BUDGET, 6)
+    Check(idle == idleSpent and combat == combatSpent, "unexpected type-dependent work for " .. scope)
+    print(("Nameplate %s secret hook: %d VM idle, %d in combat"):format(scope, idle, combat))
 end
 print("Nameplates secret names: " .. checks .. " checks passed (secret update " .. idleSpent .. "/" .. IDLE_BUDGET
     .. " VM instructions idle, " .. combatSpent .. "/" .. COMBAT_BUDGET .. " in combat)")

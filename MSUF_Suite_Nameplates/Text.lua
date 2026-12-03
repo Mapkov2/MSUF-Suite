@@ -1,6 +1,6 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
-local Style = NS.NameplateStyle
+local Style, Kinds = NS.NameplateStyle, NS.NameplateKinds
 local originals = setmetatable({}, { __mode = "k" })
 local Text = { originals = originals }
 private.Text = Text
@@ -241,34 +241,43 @@ function Text.ApplyCast(cast, style)
     if not S.Public(shown) or shown then PaintCastFonts(cast) end
 end
 
-function Text.Configure(config, castStyle)
-    local shared = NS.NameplateText.Shared(config)
-    Text.shared = shared
-    local result = {}
-    for _, prefix in ipairs({ "enemy", "friendly", "enemyCast", "friendlyCast" }) do
-        result[prefix] = NS.NameplateText.FontStyle(config, prefix, shared)
+-- The castbar styles of one plate type: the spell text carries MSUF's cast color, the time text its own size.
+local function CastStyles(view, side, shared, castStyle)
+    local prefix = side .. "Cast"
+    local style = NS.NameplateText.FontStyle(view, prefix, shared)
+    if style.enabled and castStyle and castStyle.textR and castStyle.textG and castStyle.textB then
+        local spell = {}
+        for key, value in pairs(style) do spell[key] = value end
+        spell.color = { r = castStyle.textR, g = castStyle.textG, b = castStyle.textB, a = castStyle.textA }
+        style.spell = spell
     end
-    for _, prefix in ipairs({ "enemyCast", "friendlyCast" }) do
-        local style = result[prefix]
-        if style.enabled and castStyle and castStyle.textR and castStyle.textG and castStyle.textB then
-            local spell = {}
-            for key, value in pairs(style) do spell[key] = value end
-            spell.color = { r = castStyle.textR, g = castStyle.textG, b = castStyle.textB, a = castStyle.textA }
-            style.spell = spell
-        end
-        local size = config[prefix .. "TimeSize"] or 0
-        if size > 0 then
-            local timeStyle = {}
-            if style.enabled then
-                for key, value in pairs(style) do timeStyle[key] = value end
-            else
-                timeStyle.enabled, timeStyle.flags = true, "OUTLINE"
-            end
-            timeStyle.size = size
-            style.time = timeStyle
+    local size = view[prefix .. "TimeSize"] or 0
+    if size > 0 then
+        local timeStyle = {}
+        if style.enabled then
+            for key, value in pairs(style) do timeStyle[key] = value end
         else
-            style.time = style
+            timeStyle.enabled, timeStyle.flags = true, "OUTLINE"
         end
+        timeStyle.size = size
+        style.time = timeStyle
+    else
+        style.time = style
     end
+    return style
+end
+
+-- Every plate type has its own styles: styles[type] for the name and health text, styles[type .. "Cast"] for the
+-- castbar. Text.sharedBy[type] holds MSUF's shared typography of the type. castStyles is the castbar style by type.
+function Text.Configure(_, castStyles)
+    local result, sharedBy = {}, {}
+    for _, scope in ipairs(Kinds.List) do
+        local view, side = Kinds.Views[scope], Kinds.Side[scope]
+        local shared = NS.NameplateText.Shared(view)
+        sharedBy[scope] = shared
+        result[scope] = NS.NameplateText.FontStyle(view, side, shared)
+        result[scope .. "Cast"] = CastStyles(view, side, shared, castStyles and castStyles[scope])
+    end
+    Text.sharedBy = sharedBy
     Text.styles = result
 end

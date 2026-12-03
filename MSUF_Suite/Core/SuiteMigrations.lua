@@ -697,6 +697,15 @@ function Steps.NameplateAuraMaster(modules)
     plates.auraDisplayEnabled = nil
 end
 
+-- Friendly target arrows used the enemy master alongside their own Hide setting. Their new
+-- masters start with that effective dependency. Keep the two existing Hide choices independently.
+function Steps.NameplateFriendlyArrows(modules)
+    local plates = Module(modules, "nameplates")
+    if not plates or plates.enemyTargetMarker == nil then return end
+    if plates.friendlyTargetMarker == nil then plates.friendlyTargetMarker = plates.enemyTargetMarker end
+    if plates.friendlyNpcTargetMarker == nil then plates.friendlyNpcTargetMarker = plates.enemyTargetMarker end
+end
+
 function Steps.MinimapLocationChoice(modules)
     -- The location text's source and its zone and subzone switches are one choice now. The fixed sources
     -- Zone and Zone + subzone become the custom source with the same two switches (the same text); Subzone

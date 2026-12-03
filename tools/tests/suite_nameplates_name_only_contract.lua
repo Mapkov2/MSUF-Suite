@@ -11,7 +11,10 @@ local NS = { AnchorPoints = {}, AnchorLabels = {}, IsSecret = function(value) re
         if hex == "e5db00" then return .9, .86, 0 end
         return .7, .2, .3
     end }
-local private = { NS = NS, Suite = { Public = Public, Finite = Finite },
+local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+plateSupport.NameplateKinds(root, NS)
+local function Views(config) return plateSupport.NameplateViews(NS, config) end
+local private = { NS = NS, PlateScope = function(uf) return uf.isFriend and "friendly" or "enemy" end, NameText = { CustomNameColor = function() end, ColorOwnerChanged = function() end }, Layout = { InvalidateName = function() end, NameLimits = function() end }, Suite = { Public = Public, Finite = Finite },
     Mode = { GROUP_NAMES_ONLY = 3, SHOW = 2, HIDE = 3, NPC_NAMES_ONLY = 4 },
     RoleKey = { Caster = { color = "enemyCasterColor" }, Neutral = { color = "enemyNeutralColor" } } }
 UnitReaction = function() return reaction end
@@ -86,6 +89,8 @@ end
 
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateExtensions.lua"))("Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/FriendlyNames.lua"))("Nameplates", private)
+NS.HostBridge = NS.HostBridge or {}
+NS.HostBridge.HasFriendlyNPCColor = function() return false end
 local Names = private.FriendlyNames
 -- Mirror Skin.Paint, including the separate player font pass.
 local function Paint(uf, unit, role)
@@ -97,6 +102,7 @@ local config = { enemyPlateNameOnly = true, enemyPlateNameClassColor = true, neu
     neutralPlateNameTypeColor = true, enemyCasterColor = "b2334c", enemyNeutralColor = "e5db00", friendlyNPCs = 2 }
 local owner = { config = config, active = true, pendingPlates = {} }
 Names.Bind(owner)
+Views(config)
 Names.ConfigureNameOnly()
 
 local uf = { isFriend = false, isPlayer = true, name = Region(1), HealthBarsContainer = Region(.8),
@@ -149,11 +155,12 @@ config.friendlyNPCs = NS.NameplateExtensions.NPC_PLATE_NAME_ONLY
 config.friendlyNpcPlateNameTypeColor = true
 NS.Finite = Finite
 local friendlyPaletteReads = 0
-NS.HostBridge = { NPCNameColor = function(kind)
+NS.HostBridge = { NameplateRoleHex = function() end, HasFriendlyNPCColor = function() return false end, NPCNameColor = function(kind)
     assert(kind == "friendly")
     friendlyPaletteReads = friendlyPaletteReads + 1
     return .1, .8, .3
 end }
+Views(config)
 Names.ConfigureNameOnly()
 assert(Paint(uf, "nameplate1"), "Friendly NPC display did not enter name-only")
 assert(uf.name.r == .1 and uf.name.g == .8 and uf.name.b == .3, "unclassified friendly NPC lost its reaction color")
@@ -162,12 +169,14 @@ local friendlyReads = friendlyPaletteReads
 -- A neutral quest giver can share Blizzard's friendly template with the
 -- friendly NPC next to it. Each display choice must work in both directions.
 config.neutralPlateNameOnly, reaction = false, 4
+Views(config)
 Names.ConfigureNameOnly()
 assert(not Paint(uf, "nameplate1") and uf.HealthBarsContainer.alpha == .8,
     "Neutral Health bars fell through to Friendly NPC Name only on a friendly-template neutral")
 reaction = 5
 assert(Paint(uf, "nameplate1") and uf.name.g == .8, "a friendly quest NPC did not recover its own name color")
 config.friendlyNPCs, config.neutralPlateNameOnly, reaction = 2, true, 4
+Views(config)
 Names.ConfigureNameOnly()
 assert(Paint(uf, "nameplate1") and uf.name.g == .86, "Friendly Health bars stole the neutral name")
 reaction = 5
@@ -199,6 +208,7 @@ for _, selected in ipairs({true, false}) do
 end
 uf.HealthBarsContainer.healthBar, uf.showOnlyName, reaction = nil, nil, 5
 config.friendlyNPCs = NS.NameplateExtensions.NPC_PLATE_NAME_ONLY
+Views(config)
 Names.ConfigureNameOnly()
 assert(Paint(uf, "nameplate1"))
 friendlyReads = friendlyPaletteReads
@@ -210,6 +220,7 @@ assert(Paint(uf, "nameplate1", "Caster") and Names.NameOnlyScope(uf) == "neutral
     "a neutral NPC on a friendly plate used the friendly palette")
 reaction = 5
 NS.HostBridge.NPCNameColor = function() end
+Views(config)
 Names.ConfigureNameOnly()
 assert(Paint(uf, "nameplate1") and uf.name.r == 0 and uf.name.g == 1 and uf.name.b == 0,
     "an older host without a reaction palette lost the standard friendly green")
@@ -245,6 +256,7 @@ UnitCanAttack = function() attackReads = attackReads + 1 return attackable end
 UnitExists = function() return exists end
 uf.isFriend, reaction, fighting = false, 4, false
 config.friendlyNPCs, config.neutralNameOnlyMode = 2, NS.NameplateExtensions.NEUTRAL_BARS_ATTACKABLE
+Views(config)
 Names.ConfigureNameOnly()
 assert(not Paint(uf, "nameplate3") and uf.HealthBarsContainer.alpha == .8,
     "an attackable neutral lost its health bar in the split mode")
@@ -263,6 +275,7 @@ assert(not Paint(uf, "nameplate3") and attackReads == before, "a stale unit was 
 
 exists, fighting, uf.isFriend = true, false, false
 config.neutralNameOnlyMode = NS.NameplateExtensions.NEUTRAL_NAMES_ATTACKABLE
+Views(config)
 Names.ConfigureNameOnly()
 assert(not Paint(uf, "nameplate3"), "the inverse hid a nonattackable health bar")
 attackable = true
@@ -272,6 +285,7 @@ assert(Names.NeutralDisplayChanged(uf, "nameplate3") and not Paint(uf, "nameplat
     and uf.HealthBarsContainer.alpha == .8, "engaging an attackable neutral did not restore its health bar")
 
 config.neutralNameOnlyMode, fighting = nil, false
+Views(config)
 Names.ConfigureNameOnly()
 before = attackReads
 assert(Paint(uf, "nameplate3") and attackReads == before, "legacy name-only behavior started reading attackability")
@@ -280,7 +294,7 @@ assert(Paint(uf, "nameplate3") and attackReads == before, "legacy name-only beha
 -- native hook. Both normal entry points must leave NPC color to Name only.
 local paintCalls, formats, sharedEnabled = 0, 0, true
 NS.IsCombatLocked = function() return combat end
-NS.NameplateText = {
+NS.NameplateText = { CustomNameColor = function() end,
     Compile = function() return { displayName = sharedEnabled, shared = sharedEnabled and {} or nil } end,
     Format = function(_, raw) formats = formats + 1 return raw:sub(1, 8) end,
     PaintColor = function(label)
@@ -294,7 +308,7 @@ owner.config.enemy, uf.name.text, uf.unit = true, "Neutral creature", "nameplate
 owner.activeUnits = { nameplate3 = uf }
 uf.IsForbidden, uf.IsProtected = uf.name.IsForbidden, uf.name.IsProtected
 private.NameText.Bind(owner)
-private.NameText.Configure(config)
+private.NameText.Configure(Views(config))
 private.NameText.Apply(uf, "enemy", uf.unit)
 Names.PaintNameOnly(uf)
 for _, rgb in ipairs({ { 1, 1, 1 }, { 1, 0, 0 } }) do
@@ -307,11 +321,12 @@ for _, rgb in ipairs({ { 1, 1, 1 }, { 1, 0, 0 } }) do
 end
 assert(paintCalls == 0, "shared name color wrote over an active NPC tint")
 config.neutralPlateNameOnly = false
+Views(config)
 Names.ConfigureNameOnly()
 private.NameText.Apply(uf, "enemy", uf.unit)
 assert(paintCalls == 1 and uf.name.r == 1 and uf.name.g == 1, "shared color did not resume when leaving Name only")
 sharedEnabled = false
-private.NameText.Configure(config)
+private.NameText.Configure(Views(config))
 assert(uf.name.text == "Neutral creature", "leaving both modes did not restore the original name")
 assert(uf.name.r == 1 and uf.name.g == 0 and uf.name.b == 0 and uf.name.a == .9,
     "turning both tints off restored a cached name-only tint instead of the last native color")
@@ -319,6 +334,7 @@ assert(uf.name.r == 1 and uf.name.g == 0 and uf.name.b == 0 and uf.name.a == .9,
 config.enemyPlateNameOnly, uf.isPlayer, reaction = true, true, 3
 local class
 UnitClass = function() return nil, class end
+Views(config)
 Names.ConfigureNameOnly()
 assert(Paint(uf, uf.unit) and not Names.OwnsColor(uf))
 class = "MAGE"
@@ -340,6 +356,7 @@ local trainerClassReads = 0
 UnitClass = function() trainerClassReads = trainerClassReads + 1 return "Priest", "PRIEST" end
 uf.isFriend, reaction = true, 5
 config.friendlyNPCs, config.neutralPlateNameOnly = 5, true
+Views(config)
 Names.ConfigureNameOnly()
 assert(Paint(uf, uf.unit) and Names.NameOnlyScope(uf) == "friendlyNpc" and uf.name.r == 0 and uf.name.g == 1,
     "a friendly trainer on a player template lost its green name")
@@ -355,6 +372,7 @@ uf.name:SetText("Neutral quest giver")
 uf.name:SetVertexColor(1, 0, 1, .35)
 uf.name:SetTextColor(1, 1, 1, .75)
 config.neutralPlateNameOnly, config.friendlyNPCs = true, 5
+Views(config)
 Names.ConfigureNameOnly()
 assert(Paint(uf, uf.unit) and Names.NameOnlyScope(uf) == "neutral")
 assert(uf.name.glyphR == .9 and uf.name.glyphG == .86 and uf.name.glyphB == 0 and uf.name.a == .75)
@@ -429,6 +447,7 @@ assert(label.r == 1 and label.g == 1 and label.b == 1 and label.a == .4,
     "a delayed tint leaked onto a recycled name or changed its opacity")
 reaction, uf.isFriend, config.enemyPlateNameTypeColor = 3, false, true
 UnitSelectionColor = function(unit) assert(unit == uf.unit) return 1, .15, .1 end
+Views(config)
 Names.ConfigureNameOnly()
 assert(Paint(uf, uf.unit) and label.r == 1 and label.g == .15 and label.b == .1 and trainerClassReads == 0,
     "an unclassified NPC with no role palette lost its native unit color")
@@ -446,6 +465,7 @@ end }
 local friendlyPalette = {0, 1, 0}
 NS.HostBridge.NPCNameColor = function() return unpack(friendlyPalette) end
 reaction, uf.isFriend = 5, true
+Views(config)
 Names.ConfigureNameOnly()
 assert(Paint(uf, uf.unit))
 -- Blizzard paints an NPC shown like a player in its class color; the name keeps the NPC's own color.
@@ -567,21 +587,24 @@ do
         assert(scope == "friendlyNpc")
         return custom
     end
-    Names.ConfigureNameOnly()
+    Views(config)
+Names.ConfigureNameOnly()
     assert(Paint(uf, uf.unit) and uf.name.r == .6 and uf.name.b == .8,
         "a hidden white bar overrode the custom name text color")
     uf.healthBar:SetStatusBarColor(.4, .4, .4)
     assert(uf.name.r == .6 and uf.name.b == .8, "a later health tint overrode the custom name text color")
 
-    private.NameText.CustomNameColor = nil
+    private.NameText.CustomNameColor = function() end
     uf.healthBar:SetStatusBarColor(1, 1, 1)
-    Names.ConfigureNameOnly()
+    Views(config)
+Names.ConfigureNameOnly()
     assert(Paint(uf, uf.unit) and uf.name.r == 0 and uf.name.g == 1 and uf.name.b == 0,
         "a priest NPC's white class bar painted its name white with color by type disabled")
     reaction = 4
     config.neutralPlateNameOnly, config.neutralPlateNameTypeColor = true, false
     uf.isFriend = false
-    Names.ConfigureNameOnly()
+    Views(config)
+Names.ConfigureNameOnly()
     uf.healthBar:SetStatusBarColor(.96, .55, .73)
     assert(Paint(uf, uf.unit) and Names.NameOnlyScope(uf) == "neutral"
         and uf.name.r == 1 and uf.name.g == 1 and uf.name.b == 0,
@@ -594,7 +617,8 @@ do
     uf.healthBar:SetStatusBarColor(1, 1, 1)
 
     reaction, uf.isFriend, config.enemyPlateNameTypeColor = 3, false, true
-    Names.ConfigureNameOnly()
+    Views(config)
+Names.ConfigureNameOnly()
     assert(Paint(uf, uf.unit) and uf.name.g == .8 and uf.name.r == .1,
         "a white hidden bar discarded the public NPC reaction color while color by type was enabled")
     Names.RestoreNameOnly(uf)
@@ -609,7 +633,8 @@ do
     uf.healthBar, uf.HealthBarsContainer.alpha, config.friendlyNpcPlateNameTypeColor = nil, .8, true
     for _, mode in ipairs({ 1, 3, 4 }) do
         config.friendlyNPCs = mode
-        Names.ConfigureNameOnly()
+        Views(config)
+Names.ConfigureNameOnly()
         uf.name:SetVertexColor(1, 1, 1, 1)
         assert(not Paint(uf, "nameplate5") and not Names.IsNameOnly(uf) and Names.OwnsColor(uf),
             "a player-style NPC changed its native plate or lost its NPC color in mode " .. mode)
@@ -623,10 +648,12 @@ do
     assert(not Paint(uf, "nameplate5") and not Names.OwnsColor(uf), "an NPC with a native health bar was recolored")
     uf.showOnlyName = true
     config.friendlyNPCs = 2
-    Names.ConfigureNameOnly()
+    Views(config)
+Names.ConfigureNameOnly()
     assert(not Paint(uf, "nameplate5") and not Names.OwnsColor(uf), "Show recolored a player-style NPC it gives a bar")
     config.friendlyNPCs, config.friendlyNpcSkinEnabled = 4, false
-    Names.ConfigureNameOnly()
+    Views(config)
+Names.ConfigureNameOnly()
     assert(not Paint(uf, "nameplate5") and not Names.OwnsColor(uf), "a disabled Friendly NPC skin still recolored an NPC")
     config.friendlyNpcSkinEnabled = nil
 
@@ -641,7 +668,8 @@ do
         return namesCVar
     end }
     config.friendlyNPCs = 1
-    Names.ConfigureNameOnly()
+    Views(config)
+Names.ConfigureNameOnly()
     Names.RestoreNameOnly(uf)
     uf.name, uf.showOnlyName = Region(1), nil
     assert(not Paint(uf, "nameplate6") and Names.OwnsColor(uf) and uf.name.glyphG == 1 and uf.name.glyphR == 0,
@@ -683,7 +711,8 @@ end
 -- and Blizzard's UpdateShowOnlyName hook (either order) both reach SyncNPCHealth instead.
 do
     config.enemyPlateNameOnly, config.neutralPlateNameOnly, config.friendlyNPCs = false, false, 1
-    Names.ConfigureNameOnly()
+    Views(config)
+Names.ConfigureNameOnly()
     assert(not Names.nameOnlyEnabled and Names.nativeNpcNames, "Keep Blizzard turned on a Name only display")
     UnitIsPlayer = function() return false end
     uf.name, uf.unit, uf.showOnlyName, uf.isFriend, reaction = Region(1), "nameplate7", true, true, 5
@@ -715,13 +744,16 @@ do
     uf.showOnlyName = true
     Names.SyncNPCHealth(uf, "friendlyNpc", false)
     config.friendlyNPCs = 2
-    Names.ConfigureNameOnly()
+    Views(config)
+Names.ConfigureNameOnly()
     assert(not Names.OwnsColor(uf) and uf.name.r ~= 0, "switching to Show kept the color-only NPC")
     config.friendlyNPCs = 1
-    Names.ConfigureNameOnly()
+    Views(config)
+Names.ConfigureNameOnly()
     Names.SyncNPCHealth(uf, "friendlyNpc", false)
     config.friendlyNPCs = 5
-    Names.ConfigureNameOnly()
+    Views(config)
+Names.ConfigureNameOnly()
     assert(not Names.OwnsColor(uf), "switching to the Suite's own Name only kept a color-only state")
     Names.RestoreNameOnly(uf)
 end
@@ -736,7 +768,8 @@ do
     config.friendlyNPCs, config.friendlyNpcPlateNameTypeColor, config.enemyPlateNameOnly = 5, false, false
     reaction, dead, tapDenied, uf.isFriend, uf.isPlayer, uf.showOnlyName = 5, false, false, true, false, false
     uf.healthBar, uf.HealthBarsContainer.healthBar = nil, nil
-    Names.ConfigureNameOnly()
+    Views(config)
+Names.ConfigureNameOnly()
     for _, model in ipairs({ "vertex", "text", "last" }) do
         for _, blizzardFirst in ipairs({ true, false }) do
             Names.RestoreNameOnly(uf)
@@ -805,6 +838,7 @@ do
     nameHooks = {}
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/FriendlyNames.lua"))("Nameplates", private)
     private.FriendlyNames.Bind({ config = { friendlyNPCs = 1 }, active = true, pendingPlates = {} })
+    Views({ friendlyNPCs = 1 })
     private.FriendlyNames.ConfigureNameOnly()
     assert(private.FriendlyNames.nativeNpcNames and not private.FriendlyNames.nameOnlyEnabled and #nameHooks == 0
         and hooks > 0, "the default Friendly NPC display installed a global hook or a Name only display")

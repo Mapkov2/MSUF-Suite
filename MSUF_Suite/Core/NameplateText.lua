@@ -1,4 +1,6 @@
 local _, NS = ...
+-- The functions that take a config read the settings by the names of a side (enemy*, friendly*): pass the settings
+-- view of a plate type (NameplateKinds.Views), which holds that type's own value under those names.
 local Text = {}
 NS.NameplateText = Text
 local MODE_FULL, MODE_CUT = "FULL", "CUT"
@@ -32,13 +34,22 @@ function Text.Shared(config)
     return NS.NameplatePortableText.Resolve()
 end
 
-local SIZE_OVERRIDES = {
-    enemyNameSize = "enemyNameSizeOverride",
-    friendlyNameSize = "friendlyNameSizeOverride",
-    enemyHealthTextSize = "enemyHealthTextSizeOverride",
-    enemyCastSize = "enemyCastSizeOverride",
-    friendlyCastSize = "friendlyCastSizeOverride",
+-- The size settings with a "follow the shared font size" override, by setting name: the names the runtime reads
+-- from a plate type's view (the side's name) and the stored names of the plate type that shares the side.
+local SIZE_OVERRIDES = {}
+local SIZE_KEYS = {
+    { "enemyNameSize", "enemyNameSizeOverride" }, { "friendlyNameSize", "friendlyNameSizeOverride" },
+    { "enemyHealthTextSize", "enemyHealthTextSizeOverride" },
+    { "enemyCastSize", "enemyCastSizeOverride" }, { "friendlyCastSize", "friendlyCastSizeOverride" },
 }
+local SIDE_TWIN = { enemy = "neutral", friendly = "friendlyNpc" }
+for _, entry in ipairs(SIZE_KEYS) do
+    local key, override = entry[1], entry[2]
+    SIZE_OVERRIDES[key] = override
+    local side, rest = key:match("^(%l+)(%u.*)$")
+    local twin = SIDE_TWIN[side]
+    SIZE_OVERRIDES[twin .. rest] = twin .. override:match("^%l+(%u.*)$")
+end
 Text.SizeOverrides = SIZE_OVERRIDES
 
 function Text.ResolveSize(config, key, shared)
@@ -191,13 +202,21 @@ function Text.PaintFont(label, config, prefix, nativeSize, nativeFont, painter, 
     return size
 end
 
+-- The setting a key stands for, without its plate type (or side) and its cast prefix.
+local TYPE_PATTERNS = { "^friendlyNpc(.+)$", "^neutral(.+)$", "^enemy(.+)$", "^friendly(.+)$" }
+local function Suffix(key)
+    for _, pattern in ipairs(TYPE_PATTERNS) do
+        local rest = key:match(pattern)
+        if rest then return rest:match("^Cast(.+)$") or rest end
+    end
+end
+
 -- A disabled local control still shows its effective inherited value.
 function Text.InheritedValue(config, key)
     local shared = Text.Shared(config)
     if not shared then return nil, false end
     if SIZE_OVERRIDES[key] then return Text.ResolveSize(config, key, shared), true end
-    local suffix = key:match("^enemyCast(.+)$") or key:match("^friendlyCast(.+)$")
-        or key:match("^enemy(.+)$") or key:match("^friendly(.+)$")
+    local suffix = Suffix(key)
     if suffix == "NameFormat" then
         for index, value in ipairs(MODES) do if value == shared.nameDisplayFormat then return index, true end end
     elseif suffix == "NameMaxChars" then
@@ -209,13 +228,4 @@ function Text.InheritedValue(config, key)
     elseif suffix == "TextShadow" then return shared.fontShadow, true
     elseif suffix == "TextEnabled" or suffix == "CustomFont" then return true, true end
     return nil, false
-end
-
-function Text.Keys()
-    local keys = { "nameFormattingEnabled", "nameTextUseCustomSettings" }
-    for _, prefix in ipairs({ "enemy", "friendly" }) do
-        for _, suffix in ipairs(Text.Suffixes) do keys[#keys + 1] = prefix .. suffix end
-        for _, suffix in ipairs(Text.StyleSuffixes) do keys[#keys + 1] = prefix .. suffix end
-    end
-    return keys
 end

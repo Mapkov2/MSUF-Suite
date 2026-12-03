@@ -1,5 +1,6 @@
 local _, private = ...
 local NS = private.NS
+local Kinds, PlateConfig = NS.NameplateKinds, private.PlateConfig
 local Resource = {}
 private.TargetResource = Resource
 local owner, watcher, current, currentUF, power, read, maximum, config, revision, powerToken
@@ -168,21 +169,24 @@ local function LayoutDots(row, count, width, height, colors)
     row.sinks, row.full, row.last = row.dotSinks, false, nil
 end
 
-local function Layout(row, health, count)
+-- settings: the table the row's size and place come from: the settings of the MSUF target frame, or the settings
+-- view of the plate type of the plate that carries the row.
+local function Layout(row, health, count, settings)
     local dots = DotStyle(row) == true
-    if row.revision ~= revision or row.count ~= count or row.power ~= power or row.dotStyle ~= dots then
+    if row.revision ~= revision or row.count ~= count or row.power ~= power or row.dotStyle ~= dots
+        or row.settings ~= settings then
         local key = row.unitFrame and "targetUnitFrameResource" or "targetClassResource"
-        local width, height = config[key .. "Width"], config[key .. "Height"]
+        local width, height = settings[key .. "Width"], settings[key .. "Height"]
         row:SetSize(width, height)
         row:ClearAllPoints()
         if row.unitFrame then
-            row:SetPoint("TOPLEFT", health, "BOTTOMLEFT", 5, config[key .. "Y"])
+            row:SetPoint("TOPLEFT", health, "BOTTOMLEFT", 5, settings[key .. "Y"])
         else
-            row:SetPoint("TOP", health, "BOTTOM", 0, config[key .. "Y"])
+            row:SetPoint("TOP", health, "BOTTOM", 0, settings[key .. "Y"])
         end
         local size = (width - (count - 1) * 2) / count
         local colors = PowerBarColor[powerToken] or PowerBarColor.COMBO_POINTS or { r = 1, g = .8, b = 0 }
-        row.revision, row.count, row.power, row.dotStyle = revision, count, power, dots
+        row.revision, row.count, row.power, row.dotStyle, row.settings = revision, count, power, dots, settings
         if dots then return LayoutDots(row, count, width, height, colors) end
         if row.dots then
             for index = 1, #row.dots do row.dots[index]:Hide() end
@@ -250,7 +254,7 @@ local function RefreshFrameRow()
             frameRow:SetParent(target)
             frameRow.revision = nil
         end
-        Layout(frameRow, target, count)
+        Layout(frameRow, target, count, config)
     end
     frameActive = true
     frameRow:SetAlpha(1)
@@ -258,7 +262,8 @@ local function RefreshFrameRow()
 end
 
 function Resource.Attach(uf, health, styled)
-    if not Resource.plateEnabled or not power or not styled then
+    local settings = Resource.plateEnabled and styled and PlateConfig(uf)
+    if not settings or not power or not settings.targetClassResource then
         Resource.Restore(uf)
         return
     end
@@ -279,7 +284,7 @@ function Resource.Attach(uf, health, styled)
         rows[uf] = row
     end
     if current ~= row then Hide() current, currentUF = row, uf end
-    Layout(row, health, count)
+    Layout(row, health, count, settings)
     row:SetAlpha(1)
     row:Show()
     Update()
@@ -321,9 +326,17 @@ local function OnEvent(_, event, unit, token)
     end
 end
 
+-- Whether some plate type draws the class resource row under its target plate (its own switch).
+local function PlatesShowResource()
+    for _, scope in ipairs(Kinds.List) do
+        if Kinds.Skinned[scope] and Kinds.Views[scope].targetClassResource == true then return true end
+    end
+    return false
+end
+
 function Resource.Configure(module)
     owner, config, revision = module, module.config, (revision or 0) + 1
-    Resource.plateEnabled = owner.active and config.look ~= 2 and config.targetClassResource == true
+    Resource.plateEnabled = owner.active and PlatesShowResource()
     Resource.frameEnabled = owner.active and config.targetUnitFrameResource == true
     Resource.enabled = Resource.plateEnabled or Resource.frameEnabled
     if watcher then watcher:UnregisterAllEvents() end
