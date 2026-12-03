@@ -77,7 +77,7 @@ local function Copy(value)
     return result
 end
 
-local function New(path)
+local function New(path, quantityTag)
     local w = { native = {}, reads = {}, curves = {}, values = {}, curveCreates = 0, curveChanges = 0,
         remaining = 5, lastDesat = 0, lastAlpha = 1, secretValue = {}, noObject = false, secret = false }
     for _, key in ipairs(NATIVE) do w.native[key] = 0 end
@@ -118,6 +118,7 @@ local function New(path)
     end
     local button = { icon = {} }
     function button.icon:SetDesaturation(value)
+        assert(not quantityTag or not rawequal(value, w.secretValue), "PTR rejects untagged desaturation")
         w.native.setDesaturation = w.native.setDesaturation + 1
         w.lastDesat = value
     end
@@ -138,13 +139,22 @@ local function New(path)
             return setmetatable({ points = {} }, { __index = curveMethods })
         end },
     }, { __index = _G })
-    local p = { ActionBars = ab, NS = { IsSecret = function(value) return rawequal(value, w.secretValue) end },
+    local p = { ActionBars = ab, NS = { Safety = {}, Client = { requiresQuantityTag = quantityTag },
+        IsSecret = function(value) return rawequal(value, w.secretValue) end },
         Suite = { Public = function(value) return not rawequal(value, w.secretValue) end,
             USABLE = { USABLE = 1, NO_POWER = 2, UNUSABLE = 3, OUT_OF_RANGE = 4 },
             USABLE_TINT = { { 1, 1, 1 }, { .5, .5, 1 }, { .4, .4, .4 }, { 1, .1, .1 } } } }
     local chunk = assert(loadfile(path))
     setfenv(chunk, env)
     chunk("MSUF_Suite_ActionBars", p)
+    if quantityTag and options.root then
+        env.C_Spell.GetSpellCooldownDuration = function() return duration end
+        local virtual = assert(loadfile(options.root .. "/MSUF_Suite_ActionBars/VirtualPaint.lua"))
+        setfenv(virtual, env)
+        virtual("MSUF_Suite_ActionBars", p)
+        w.virtual = ab.VirtualPaint.Cooldown
+        button.cooldown = { SetCooldownFromDurationObject = function(_, object) w.swipe = object end }
+    end
     ab.ResolveAPI()
     ab.ResolveAPI()
     assert(w.curveCreates == 2, "ResolveAPI rebuilt its persistent curves")
@@ -291,6 +301,23 @@ for _, source in ipairs(sources) do
     local w = New(source.path)
     for _, case in ipairs(CASES) do Behavior(w, case) end
     ColdTransitions(w)
+    if source.label ~= "baseline" then
+        local ptr = New(source.path, true)
+        local restricted = { desaturate = true, alpha = 40, secret = true }
+        Prepare(ptr, restricted)
+        Loop(ptr, restricted, 1)
+        assert(ptr.lastDesat == 0 and rawequal(ptr.lastAlpha, ptr.secretValue),
+            "PTR must fall back only for the untagged grayscale value")
+        if ptr.virtual then
+            ptr.rec.virtualAction = { kind = "spell", id = 7 }
+            ptr.virtual(ptr.rec, 7)
+            assert(ptr.swipe and ptr.lastDesat == 0 and rawequal(ptr.lastAlpha, ptr.secretValue),
+                "virtual PTR actions must keep the swipe and opacity without untagged grayscale")
+        end
+        Prepare(ptr, { desaturate = true, alpha = 40 })
+        Loop(ptr, restricted, 1)
+        assert(ptr.lastDesat == 1 and ptr.lastAlpha == .4, "public feedback must still paint normally")
+    end
     results[source.label] = {}
     coldResults[source.label] = {}
     for _, case in ipairs(COLD_CASES) do

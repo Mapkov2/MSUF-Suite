@@ -130,6 +130,7 @@ end
 -- assisted-combat rotation frame included; the manager's own tables are
 -- never written.
 local function NativeAlertPost(_, button)
+    if IsSecret(button) then return end
     local rec = AB.records[button]
     if rec and M.active then AB.RaiseDecoration(rec) end
     if not rec or not rec.native or not M.active or M.config.procGlow == PROC_BLIZZARD then return end

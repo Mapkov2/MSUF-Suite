@@ -3402,9 +3402,38 @@ Budget("actionbars: a proc glow pair, Blizzard alert",Cost(function()
     Event("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",61);Event("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW",61)
 end),1646)
 assert(not next(alerts),"a suite button entered Blizzard's shared spell alert table")
+do
+    local allowed=false
+    function alert:CanBeAccessedInContext() return allowed end
+    function alert:Hide()
+        assert(allowed,"hid a restricted Blizzard proc alert")
+        Frame.Hide(self)
+    end
+    overlayed[61]=nil
+    Event("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",61)
+    assert(alert.shown,"the template should remain inaccessible during the restriction")
+    allowed=true
+    for _,frame in ipairs(allFrames) do
+        if frame.events.ADDON_RESTRICTION_STATE_CHANGED then Fire(frame,"OnEvent","ADDON_RESTRICTION_STATE_CHANGED") end
+    end
+    assert(not alert.shown and not alert.ProcStartAnim.playing,"the proc alert stayed active after frame access returned")
+    alert.CanBeAccessedInContext,alert.Hide=nil,nil
+end
 overlayed[61]=nil
 Event("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",61)
 assert(not alert.shown and not alert.ProcStartAnim.playing and not next(alerts))
+do
+    function alert:CanBeAccessedInContext() return false end
+    function alert:SetSize() error("styled a restricted Blizzard proc alert") end
+    overlayed[61]=true
+    -- Reuse the real proc handler so any attempted widget write is observable.
+    local rec61=AB.records[b61]
+    AB.Painter.GlowCheck(rec61)
+    assert(rec61.glowMode==2 and rec61.glowEdges, "a public proc did not fall back to the pixel glow")
+    alert.CanBeAccessedInContext, alert.SetSize=nil,nil
+    overlayed[61]=false
+    AB.Painter.GlowCheck(rec61)
+end
 Event("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW",Secret());RunTimers()
 assert(S.Set("actionbars","procGlow",2))
 overlayed[61]=true;Event("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW",61)

@@ -14,12 +14,14 @@ local Public = S.Public
 -- The client's secret test (Platform.lua), called directly on the paint
 -- paths every cooldown, usability and state event runs.
 local IsSecret = NS.IsSecret
+local requiresQuantityTag = NS.Client.requiresQuantityTag
 local UpdateAssist = AB.UpdateAssist
 local api = {}
 local slotMap = {}
 local chargeEpoch = 0
 local rangeRefs = {}
 local feedbackDesaturate, feedbackAlpha
+local feedbackDuration, feedbackDesatCurve, feedbackAlphaCurve
 local WalkNative
 -- Distinguish a previously applied public nil from a secret count.
 local NO_COUNT = {}
@@ -34,6 +36,7 @@ function AB.ResolveAPI()
     api.Texture = bar.GetActionTexture
     api.DisplayCount = bar.GetActionDisplayCount
     api.CooldownDuration = bar.GetActionCooldownDuration
+    feedbackDuration = api.CooldownDuration
     api.Charges = bar.GetActionCharges
     api.ChargeDuration = bar.GetActionChargeDuration
     api.LoC = bar.GetActionLossOfControlCooldownInfo
@@ -53,6 +56,7 @@ function AB.ResolveAPI()
     if AB.desatCurve then return end
     local step = Enum.LuaCurveType.Step
     AB.desatCurve, AB.alphaCurve = C_CurveUtil.CreateCurve(), C_CurveUtil.CreateCurve()
+    feedbackDesatCurve, feedbackAlphaCurve = AB.desatCurve, AB.alphaCurve
     AB.desatCurve:SetType(step)
     AB.alphaCurve:SetType(step)
     AB.desatCurve:AddPoint(0, 0)
@@ -231,7 +235,7 @@ local function CooldownFeedback(rec, active)
         button:SetAlpha(1)
         return
     end
-    local object = api.CooldownDuration(rec.slot, true)
+    local object = feedbackDuration(rec.slot, true)
     if not object then
         button.icon:SetDesaturation(0)
         button:SetAlpha(1)
@@ -239,12 +243,18 @@ local function CooldownFeedback(rec, active)
     end
     -- A curve result can be secret: even `or 0` would test it before the sink.
     if desaturate then
-        button.icon:SetDesaturation(object:EvaluateRemainingDuration(AB.desatCurve))
+        if requiresQuantityTag then
+            local value = object:EvaluateRemainingDuration(feedbackDesatCurve)
+            if IsSecret(value) then value = 0 end
+            button.icon:SetDesaturation(value)
+        else
+            button.icon:SetDesaturation(object:EvaluateRemainingDuration(feedbackDesatCurve))
+        end
     else
         button.icon:SetDesaturation(0)
     end
     if alpha then
-        button:SetAlpha(object:EvaluateRemainingDuration(AB.alphaCurve))
+        button:SetAlpha(object:EvaluateRemainingDuration(feedbackAlphaCurve))
     else
         button:SetAlpha(1)
     end
@@ -392,34 +402,7 @@ local function CacheAction(rec)
     AB.RouteProc(rec)
 end
 
--- Blizzard's proc alert on a suite button, played exactly as
--- ActionButtonSpellAlertManager plays a default alert on a button without
--- a bar or action field (template, 1.4x size, start animation, then loop).
--- The manager is not called: it records every alert in its shared
--- activeAlerts table, which Blizzard walks for its own buttons, and a
--- suite entry there would taint that walk. The frame is created raw, as
--- the manager creates it, so the flipbook looks the same. Both clients ship
--- the template (Blizzard_ActionBar/Shared/ActionButtonSpellAlerts.xml).
-local ALERT_TEMPLATE = "ActionButtonSpellAlertTemplate"
-
-local function ShowAlert(button)
-    local alert = button.SpellActivationAlert
-    if not alert then
-        alert = CreateFrame("Frame", nil, button, ALERT_TEMPLATE)
-        button.SpellActivationAlert = alert
-        alert:SetPoint("CENTER", button, "CENTER", 0, 0)
-    end
-    alert:SetSize(button:GetWidth() * 1.4, button:GetHeight() * 1.4)
-    alert:Show()
-    alert.ProcStartAnim:Play()
-end
-
-local function HideAlert(button)
-    local alert = button.SpellActivationAlert
-    if not alert then return end
-    alert:Hide()
-    alert.ProcStartAnim:Stop()
-end
+local AlertAvailable, ShowAlert, HideAlert = AB.AlertAvailable, AB.ShowAlert, AB.HideAlert
 
 -- The pixel border glow in the current interaction color; a shaped button
 -- glows with the ring of its shape.
@@ -439,13 +422,17 @@ end
 function AB.RecolorGlow(rec)
     -- A switch away from the pixel glow repaints that glow right after
     -- (SetGlow); its ring was parked in this style pass (Decorations.lua).
-    if rec.glow and rec.glowMode == PROC_PIXEL and M.config.procGlow == PROC_PIXEL then PixelGlow(rec) end
+    if rec.glow and rec.glowMode == PROC_PIXEL
+        and (M.config.procGlow == PROC_PIXEL or M.config.procGlow == PROC_BLIZZARD
+            and not AlertAvailable(rec.button.SpellActivationAlert)) then
+        PixelGlow(rec)
+    end
 end
 
 local function SetGlow(rec, show)
-    local mode = M.config.procGlow
+    local mode, button = M.config.procGlow, rec.button
+    if show and mode == PROC_BLIZZARD and not AlertAvailable(button.SpellActivationAlert) then mode = PROC_PIXEL end
     if rec.glow == show and rec.glowMode == mode then return end
-    local button = rec.button
     -- Hide whatever the previous mode drew before switching.
     if rec.glow then
         if rec.glowMode == PROC_BLIZZARD then HideAlert(button) end
@@ -455,10 +442,10 @@ local function SetGlow(rec, show)
     rec.glow, rec.glowMode = show, mode
     if not show then return end
     if mode == PROC_BLIZZARD then
-        ShowAlert(button)
-    elseif mode == PROC_PIXEL then
-        PixelGlow(rec)
+        if ShowAlert(button) then return end
+        rec.glowMode = PROC_PIXEL
     end
+    if rec.glowMode == PROC_PIXEL then PixelGlow(rec) end
 end
 
 local function GlowCheck(rec)

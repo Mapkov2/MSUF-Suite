@@ -3,6 +3,7 @@ local NS, S = P.NS, P.Suite
 local AB = P.ActionBars
 local M = AB.M
 local Public = S.Public
+local requiresQuantityTag = NS.Client.requiresQuantityTag
 local BAR, VIS = AB.ENUM.BAR.INDEPENDENT, AB.ENUM.VISIBILITY
 local Virtual = {}
 AB.VirtualPaint = Virtual
@@ -176,7 +177,9 @@ local function Feedback(rec, spell, replace)
     local button = rec.button
     rec.feedback = object and true or nil
     if desaturate and object then
-        button.icon:SetDesaturation(object:EvaluateRemainingDuration(AB.desatCurve))
+        local value = object:EvaluateRemainingDuration(AB.desatCurve)
+        if requiresQuantityTag and not Public(value) then value = 0 end
+        button.icon:SetDesaturation(value)
     else
         button.icon:SetDesaturation(0)
     end

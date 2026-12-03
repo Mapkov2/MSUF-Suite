@@ -150,6 +150,7 @@ S.ClassRGB = function() return 1, 1, 1 end
 S.RGB = function() return 1, 1, 1 end
 UnitClass = function() return "Warrior", "WARRIOR" end
 NS.HostBridge = { IconSkinLook = function() end }
+NS.Safety = { CanAccessFrame = function(frame) return type(frame) == "table" end }
 AB.ResolveShape = function(style) style.shape = "RECTANGLE" end
 local function Noop() end
 S.PlaceEdges = Noop

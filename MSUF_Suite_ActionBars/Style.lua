@@ -18,6 +18,7 @@ AB.TINT_KEYS = TINT_KEYS
 -- Highlight and pressed choices (the fourth, none, draws nothing).
 local STYLE_BORDER, STYLE_FILL, STYLE_BLIZZARD = AB.ENUM.HIGHLIGHT.BORDER, AB.ENUM.HIGHLIGHT.FILL, AB.ENUM.HIGHLIGHT.BLIZZARD
 local PROC_BLIZZARD = AB.ENUM.PROC_GLOW.BLIZZARD
+local CanAccessFrame = NS.Safety.CanAccessFrame
 -- Cooldown frames beside the main swipe that follow the icon.
 local EXTRA_COOLDOWNS = { "chargeCooldown", "lossOfControlCooldown" }
 local CAST_EFFECTS = { "SpellCastAnimFrame", "InterruptDisplay", "TargetReticleAnimFrame" }
@@ -177,11 +178,75 @@ end
 -- puts the alert of the assisted-combat rotation action on the button's
 -- AssistedCombatRotationFrame instead of the button itself.
 function AB.SetNativeAlertAlpha(button, alpha)
+    if not CanAccessFrame(button) then return end
     local alert = button.SpellActivationAlert
-    if alert then alert:SetAlpha(alpha) end
+    if CanAccessFrame(alert) then alert:SetAlpha(alpha) end
     local rotation = button.AssistedCombatRotationFrame
-    alert = rotation and rotation.SpellActivationAlert
-    if alert then alert:SetAlpha(alpha) end
+    alert = CanAccessFrame(rotation) and rotation.SpellActivationAlert
+    if CanAccessFrame(alert) then alert:SetAlpha(alpha) end
+end
+
+-- Blizzard's proc alert on a suite button, played exactly as
+-- ActionButtonSpellAlertManager plays a default alert on a button without
+-- a bar or action field (template, 1.4x size, start animation, then loop).
+-- The manager is not called: it records every alert in its shared
+-- activeAlerts table, which Blizzard walks for its own buttons, and a
+-- suite entry there would taint that walk. The frame is created raw, as
+-- the manager creates it, so the flipbook looks the same. Both clients ship
+-- the template (Blizzard_ActionBar/Shared/ActionButtonSpellAlerts.xml).
+local ALERT_TEMPLATE = "ActionButtonSpellAlertTemplate"
+local interface = GetBuildInfo and select(4, GetBuildInfo())
+local restrictedAlert = type(interface) == "number" and interface >= 120200
+local ShouldAurasBeSecret = restrictedAlert and C_Secrets.ShouldAurasBeSecret
+local pendingAlertHides = {}
+local alertWatcher
+
+local function StopAlert(alert)
+    if not CanAccessFrame(alert) then return false end
+    alert:Hide()
+    alert.ProcStartAnim:Stop()
+    pendingAlertHides[alert] = nil
+    return true
+end
+
+local function ResumeAlertHides(watcher)
+    for alert in pairs(pendingAlertHides) do StopAlert(alert) end
+    if not next(pendingAlertHides) then watcher:UnregisterAllEvents() end
+end
+
+function AB.AlertAvailable(alert)
+    if not S.Public(alert) then return false end
+    if alert then return CanAccessFrame(alert) end
+    return not (ShouldAurasBeSecret and ShouldAurasBeSecret())
+end
+
+function AB.ShowAlert(button)
+    local alert = button.SpellActivationAlert
+    if not alert then
+        alert = CreateFrame("Frame", nil, button, ALERT_TEMPLATE)
+        button.SpellActivationAlert = alert
+        if not CanAccessFrame(alert) then return false end
+        alert:SetPoint("CENTER", button, "CENTER", 0, 0)
+    end
+    pendingAlertHides[alert] = nil
+    alert:SetSize(button:GetWidth() * 1.4, button:GetHeight() * 1.4)
+    alert:Show()
+    alert.ProcStartAnim:Play()
+    return true
+end
+
+function AB.HideAlert(button)
+    local alert = button.SpellActivationAlert
+    if StopAlert(alert) or not S.Public(alert) or not alert then return end
+    pendingAlertHides[alert] = true
+    if not alertWatcher then
+        alertWatcher = CreateFrame("Frame")
+        alertWatcher:SetScript("OnEvent", ResumeAlertHides)
+    end
+    alertWatcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+    if NS.Client.SupportsEvent("ADDON_RESTRICTION_STATE_CHANGED") then
+        alertWatcher:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
+    end
 end
 
 -- Icon crop, hidden template art and the empty-slot fill behind the icon
@@ -417,7 +482,7 @@ function AB.StyleButton(rec)
         button.Border:SetAllPoints(button)
     end
     local alert = button.SpellActivationAlert
-    if alert and rec.owned then alert:SetSize(size * 1.4, (bar.height or size) * 1.4) end
+    if rec.owned and CanAccessFrame(alert) then alert:SetSize(size * 1.4, (bar.height or size) * 1.4) end
     if rec.native then AB.SetNativeAlertAlpha(button, M.config.procGlow == PROC_BLIZZARD and 1 or 0) end
     -- A showing pixel glow takes the new interaction color.
     AB.RecolorGlow(rec)

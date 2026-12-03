@@ -55,7 +55,7 @@ local function New(isolate, direct)
     }, { __index = _G })
     AB.ENUM.VISIBILITY = { ALWAYS = 1, COMBAT = 2, OUT_OF_COMBAT = 3,
         MOUSEOVER = 4, MOUSEOVER_OR_COMBAT = 5, NEVER = 6 }
-    local P = { NS = { IsSecret = IsSecret }, Suite = S, ActionBars = AB }
+    local P = { NS = { IsSecret = IsSecret, Safety = {}, Client = {} }, Suite = S, ActionBars = AB }
     local function Load(path)
         local chunk = assert(loadfile(path)); setfenv(chunk, env); chunk("MSUF_Suite_ActionBars", P)
     end

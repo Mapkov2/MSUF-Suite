@@ -476,6 +476,7 @@ local function Load(forever)
             AB.owned[#AB.owned + 1] = rec
         end
     end
+    Suite.Safety = { CanAccessFrame = function(frame) return type(frame) == "table" end }
     local P = { NS = Suite, Suite = S, ActionBars = AB }
     for _, file in ipairs({ "Decorations", "FlyoutSources", "FlyoutFrames", "Flyouts", "FlyoutAPI", "FlyoutEdit" }) do
         assert(loadfile(root .. "/MSUF_Suite_ActionBars/" .. file .. ".lua"))("MSUF_Suite_ActionBars", P)

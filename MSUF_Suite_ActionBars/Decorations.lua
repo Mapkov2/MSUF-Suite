@@ -4,6 +4,7 @@ local M = AB.M
 local ENUM = AB.ENUM
 local ENDCAP, BORDER_ART, ASSIST = ENUM.ENDCAP, ENUM.BORDER_ART, ENUM.ASSIST_STYLE
 local PROC_PIXEL = ENUM.PROC_GLOW.PIXEL
+local CanAccessFrame = NS.Safety.CanAccessFrame
 
 -- Optional static ornaments use only small colored regions owned by Suite.
 -- Nothing follows combat events, timers or the cursor. They take the
@@ -127,7 +128,7 @@ function AB.RaiseDecoration(rec)
     local level = button:GetFrameLevel()
     for _, key in ipairs(ABOVE) do
         local child = button[key]
-        if child then level = math.max(level, child:GetFrameLevel()) end
+        if CanAccessFrame(child) then level = math.max(level, child:GetFrameLevel()) end
     end
     if rec.edgeLevel ~= level + 5 then
         rec.edgeLevel = level + 5
