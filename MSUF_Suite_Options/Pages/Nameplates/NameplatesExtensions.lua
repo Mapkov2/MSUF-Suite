@@ -1,7 +1,7 @@
 local _, P = ...
 local UI = {}
 P.NameplatesExtensions = UI
-local X = P.Suite.NameplateExtensions
+local X, Kinds = P.Suite.NameplateExtensions, P.Suite.NameplateKinds
 
 local DISPLAY_SECTIONS = {
     plateHealthDisplay = { enemy = 21, neutral = 21, friendly = 21, friendlyNpc = 21 },
@@ -13,25 +13,15 @@ local DISPLAY_SECTIONS = {
 
 local function AddHelp(help)
     if not help then return end
-    help.castFeedback = P.Help("Show timed feedback when Blizzard reports an interrupted cast.",
-        "The duration controls the feedback display. The interrupt event provides the interrupter but no enemy school-lockout duration.")
-    help.combatExtensions = P.Help("Emphasize focused, casting and low-health enemies. Focus reminders apply to casters and lieutenants.",
-        "Reminders appear while you have no hostile focus. The pulse uses your health threshold. Protected scale changes wait until combat ends.")
-    help.plateClickArea = P.Help("Adjust the clickable area of native nameplates.",
-        "Hit testing stays inside native plate bounds. Changes wait for Blizzard's hit-test permission. Forbidden friendly plates use Blizzard's rules.")
-    help.plateRange = P.Help("Choose a spell from your spellbook or enter its ID.",
-        "Spell range applies to your current target. Distance and stacking apply to all nameplates.")
-    help.plateContext = P.Help("Choose opacity, scale and visibility separately for each unit type.",
-        "Location rules cover world, dungeon, raid and PvP. Cast rules follow native events. Unknown unit or location data keeps the plate visible.")
-    help.enemyLoadConditions = P.Help("Hide enemy nameplates when any checked condition matches.",
-        "Show only below 100% health replaces the three rules for no target and out of combat. "
-            .. "A transparent plate can still receive clicks. Hide rules clear the click area when the game permits it.")
-    help.extraPlateText = P.Help("Add four labels using native unit, quest-tooltip, threat, resource and Mythic+ data.",
-        "NPC titles use tooltip subtitles. Threat differences need public values for you and the tank. Missing data can show a question mark.")
-    help.threatDetail = P.Help("Focus > safe tank threat > other tank > threat > tapped > quest > neutral > NPC type.",
-        "Separate orange warnings use native threat level 2. Level 1 keeps the usual warning color. Tracked aura colors can cover the role tint.")
-    help.plateIdentity = P.Help("Show class and faction icons beside player names when identity data is public.",
-        "Blizzard's classification marker continues to show supported flag, cart and orb carriers. Restricted identities hide the extra icons.")
+    help.castFeedback = P.Help("Show timed feedback when Blizzard reports an interrupted cast.")
+    help.combatExtensions = P.Help("Emphasize focused, casting and low-health enemies.")
+    help.plateClickArea = P.Help("Adjust the clickable area of native nameplates.")
+    help.plateRange = P.Help("Choose a spell from your spellbook or enter its ID.")
+    help.plateContext = P.Help("Choose opacity, scale and visibility separately for each unit type.")
+    help.enemyLoadConditions = P.Help("Hide enemy nameplates when any checked condition matches.")
+    help.extraPlateText = P.Help("Add four labels using native unit, quest-tooltip, threat, resource and Mythic+ data.")
+    help.threatDetail = P.Help("Focus > safe tank threat > other tank > threat > tapped > quest > neutral > NPC type.")
+    help.plateIdentity = P.Help("Show class and faction icons beside player names when identity data is public.")
 end
 
 local function Gates()
@@ -42,7 +32,7 @@ local function Gates()
             or rule.section == "plateOpacity"
             or rule.section == "threatDetail" or rule.section == "plateIdentity"
             or rule.section == "plateExtraText" or DISPLAY_SECTIONS[rule.section] then
-            if P.Get("nameplates", "look") == 2 then
+            if P.NameplatesPreviewState.Setting(P.NameplatesRegistry.ScopeOf(key) or P.NameplatesWorkspace.Kind(), "look") == 2 then
                 return false, P.Tr("Choose a nameplate look other than Blizzard under Look.")
             end
         end
@@ -68,7 +58,7 @@ local function EnemyVisibility()
         summary = function()
             local config = P.S.Config("nameplates")
             local count = 0
-            if config.enabled and config.enemy and config.look ~= 2 then
+            if config.enabled and config.enemy and config.enemyLook ~= 2 then
                 for _, condition in ipairs(X.EnemyConditions or {}) do
                     if X.EnemyConditionActive(config, condition) then count = count + 1 end
                 end
@@ -77,17 +67,32 @@ local function EnemyVisibility()
         end }
 end
 
+-- The stored keys of settings every plate type has its own copy of, one type after the other; a setting that is
+-- not split is listed once, with the enemy type.
+local function ByType(legacyNames)
+    local keys = {}
+    for _, scope in ipairs(Kinds.List) do
+        for _, legacy in ipairs(legacyNames) do
+            P.NameplateBarTextures.EachStored(legacy, function(kind, key)
+                if kind == scope or kind == nil and scope == Kinds.ENEMY then keys[#keys + 1] = key end
+            end)
+        end
+    end
+    return keys
+end
+
 function UI.Append(sections, help)
     AddHelp(help)
     sections[#sections + 1] = { key = "castExtensions", area = "casts", title = "Interrupted casts",
-        colors = { "interruptFeedbackColor" }, help = "castFeedback", keys = {
-            "interruptFeedbackEnabled", "interruptFeedbackShared", "interruptFeedbackDuration", "interruptFeedbackFlash", "interruptFeedbackWho" } }
+        colors = ByType({ "interruptFeedbackColor" }), help = "castFeedback", keys = ByType({
+            "interruptFeedbackEnabled", "interruptFeedbackShared", "interruptFeedbackDuration", "interruptFeedbackFlash",
+            "interruptFeedbackWho" }) }
     sections[#sections + 1] = { key = "combatExtensions", area = "enemies", title = "Combat emphasis",
-        colors = { "focusReminderColor", "executePulseColor" }, keys = {
+        colors = ByType({ "focusReminderColor", "executePulseColor" }), keys = ByType({
             "focusScaleEnabled", "focusScalePercent", "castingScaleEnabled", "castingScalePercent", "focusReminderEnabled",
-            "executePulseEnabled", "executePulsePercent", "executePulseAlpha" } }
+            "executePulseEnabled", "executePulsePercent", "executePulseAlpha" }) }
     sections[#sections + 1] = { key = "threatDetail", area = "colors", title = "Threat warning detail",
-        keys = { "enemyThreatTransitionEnabled" }, colors = { "enemyThreatTransitionColor" } }
+        keys = ByType({ "enemyThreatTransitionEnabled" }), colors = ByType({ "enemyThreatTransitionColor" }) }
     sections[#sections + 1] = { key = "plateIdentity", area = "enemies", title = "Player identity icons", tabs = {
         { id = "enemy", label = "Enemy", help = "plateIdentity", keys = {
             "enemyIdentityIcons", "enemyIdentityIconSize", "enemyIdentityIconX", "enemyIdentityIconY" } },
@@ -104,6 +109,13 @@ Gates()
 
 local PAGE, ID, Tr = "suite_nameplates", "nameplates", P.Tr
 
+-- WoW Forever has no C_Spell.SpellHasRange; its global SpellHasRange takes the name.
+local function HasRange(spell, id)
+    if spell.SpellHasRange then return spell.SpellHasRange(id) end
+    local name = SpellHasRange and spell.GetSpellName(id)
+    return name ~= nil and SpellHasRange(name) == true
+end
+
 local function AddBookSpells(menu, key)
     local book, spell, public = C_SpellBook, C_Spell, P.Suite.Public
     local bank = Enum.SpellBookSpellBank.Player
@@ -119,7 +131,7 @@ local function AddBookSpells(menu, key)
                 local info = book.GetSpellBookItemInfo(index, bank)
                 local id = public(info) and type(info) == "table" and info.spellID
                 if public(id) and type(id) == "number" and id > 0 and not seen[id] then
-                    local known, ranged = book.IsSpellKnown(id), spell.SpellHasRange(id)
+                    local known, ranged = book.IsSpellKnown(id), HasRange(spell, id)
                     if public(known) and known and public(ranged) and ranged then
                         local name = spell.GetSpellName(id)
                         if public(name) and type(name) == "string" then

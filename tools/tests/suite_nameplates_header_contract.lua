@@ -10,6 +10,9 @@ C_CVar = { GetCVar = function() return "5" end, GetCVarBool = function() return 
 UnitIsGameObject = function() return object end
 UnitIsFriend, UnitIsPlayer = function() return false end, function() return false end
 NS.NameplatePortableText = { Stored = function() end, Resolve = function() end }
+local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+plateSupport.NameplateKinds(root, NS)
+local function Views(config) return plateSupport.NameplateViews(NS, config) end
 local private = { NS = NS, Extensions = { OnAnchors = function() end } }
 for _, file in ipairs({ "SuiteCatalog", "NameplateStyle", "NameplateText", "NameplateAuraDisplay" }) do
     assert(loadfile(root .. "/MSUF_Suite/Core/" .. file .. ".lua"))("MSUF_Suite", NS)
@@ -77,7 +80,7 @@ for _, forever in ipairs({ false, true }) do
             local config = { look = 3, barGeometry = 1, enemy = true, enemyMirrorHeader = true, enemyTextMode = 2,
                 enemyNameOffsetX = 10, enemyNameOffsetY = 7, enemyHealthTextOffsetX = 3, enemyHealthTextOffsetY = 2 }
             module.config = config
-            local function Apply() private.Layout.Configure(config); private.Layout.Apply(uf, "enemy", config) end
+            local function Apply() private.Layout.Configure(Views(config)); private.Layout.Apply(uf, "enemy", config) end
             Apply()
             assert(uf.name.justify == "RIGHT" and value.points.BOTTOMLEFT[1] == health,
                 "header did not mirror native name and percent")

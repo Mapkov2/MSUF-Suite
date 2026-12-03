@@ -74,15 +74,30 @@ Enum = { PvPUnitClassification = { FlagCarrierHorde = 4 } }
 GetArenaOpponentSpec = function(slot) return slot == 2 and secret or nil end
 C_Spell = { GetSpellName = function() return "Ember Ward" end, GetSpellTexture = function() return 887 end }
 
+Module("MSUF_Suite/Core/SuiteCatalog.lua", NS)
+Module("MSUF_Suite/Core/NameplateExtensions.lua", NS)
+Module("MSUF_Suite/Core/Catalog/NameplateKindData.lua", NS)
+Module("MSUF_Suite/Core/NameplateKinds.lua", NS)
+private.PlateScope = function(frame) return frame.scope or "enemy" end
 Module("MSUF_Suite_Nameplates/UnitMarkers.lua", private)
 local marks = private.UnitMarkers
+local function MarkerPlan(settings)
+    local kinds, config, plan = NS.NameplateKinds, {}, {}
+    for key, value in pairs(settings) do
+        config[kinds.BitsOf[key] and kinds.Key("enemy", key) or key] = value
+    end
+    kinds.Resolve(config)
+    marks.Extend(plan, config)
+    return plan.markers
+end
 for _, forever in ipairs({ false, true }) do
     NS.Client.isForever = forever
-    assert(marks.Compile({}) == nil, "default options retained a marker plan")
+    assert(MarkerPlan({}) == nil, "default options retained a marker plan")
     time = 240
     local state = { uf = Region(), plate = Region(), unit = "nameplate1", kind = "enemyNpc", prefix = "enemy" }
-    local rules = marks.Compile({ nameplateNpcDimList = "19722", nameplateNpcIconList = "Ember Ward",
+    local rules = MarkerPlan({ nameplateNpcDimList = "19722", nameplateNpcIconList = "Ember Ward",
         nameplateTotemIcons = true, nameplateTotemList = "2484:15", nameplateTotemIconOnly = true })
+    assert(rules.needsNames, "per-type NPC rules lost the native name update subscription")
     marks.Context(rules)
     marks.Paint(state, rules)
     assert(state.markerOpacity == 0 and state.unitMarker.frame.parent == state.plate, "replacement icon did not survive plate alpha")
@@ -113,7 +128,8 @@ for _, forever in ipairs({ false, true }) do
     marks.Invalidate(state)
     marks.Paint(state, rules)
     assert(state.totemStart == 240, "cache eviction restarted the clock of a visible totem")
-    local onlyTotems = marks.Compile({ nameplateTotemIcons = true, nameplateTotemList = "2484:15" })
+    local onlyTotems = MarkerPlan({ nameplateTotemIcons = true, nameplateTotemList = "2484:15" })
+    assert(onlyTotems.needsNames, "per-type totem rules lost the native name update subscription")
     ownTotem = true
     marks.Paint(state, onlyTotems)
     assert(not state.totemRule and not state.unitMarker.frame.shown, "own Shaman totem was painted on the foreign-unit path")
@@ -125,7 +141,7 @@ for _, forever in ipairs({ false, true }) do
     marks.Release(other)
     marks.Release(state)
 
-    local arena = marks.Compile({ nameplateArenaNumbers = true, nameplateArenaSpecs = true, nameplateObjectives = true })
+    local arena = MarkerPlan({ nameplateArenaNumbers = true, nameplateArenaSpecs = true, nameplateObjectives = true })
     state.kind, instance = "enemyPlayer", "arena"
     marks.Context(arena)
     marks.Paint(state, arena)
@@ -151,8 +167,10 @@ Module("MSUF_Suite/Core/NameplateAuraDisplay.lua", NS)
 local emphasis = NS.NameplateAuraEmphasis
 local model = NS.NameplateAuraDisplay
 local client = model.Client
-local rule = emphasis.Compile({ ["auraLargeSpells" .. client] = "19", ["auraGlowSpells" .. client] = "19",
-    ["auraPandemicSpells" .. client] = "20" }, model)
+local scope = model.Scopes[1]
+local rule = emphasis.Compile({ [model.Own(scope, "auraLargeSpells" .. client)] = "19",
+    [model.Own(scope, "auraGlowSpells" .. client)] = "19",
+    [model.Own(scope, "auraPandemicSpells" .. client)] = "20" }, model, scope)
 local aura = { width = 12, height = 12, groupCount = 5, anyCount = 0, filter = "HARMFUL",
     groupCandidate = { includeSpellIDs = { [19] = true, [20] = true, [21] = true } } }
 local groups = emphasis.Groups(aura, rule)
@@ -208,14 +226,32 @@ personal.Disable()
 assert(prd.HealthBarsContainer.height == 13 and prd.PowerBar.height == 13
     and prd.PowerBar:GetStatusBarTexture().texture == "native", "personal bars did not restore their native appearance")
 
-NS.NameplateExtensions = {}
 local options = { Suite = NS, Gates = {}, Get = function() return 2 end, Tr = function(value) return value end }
+options.NameplatesPreviewState = { Setting = function() return 2 end }
+options.NameplatesWorkspace = { Kind = function() return "enemy" end }
+options.NameplatesRegistry = { ScopeOf = function() end }
+Module("MSUF_Suite_Options/Pages/Nameplates/NameplateBarTextures.lua", options)
 Module("MSUF_Suite_Options/Pages/Nameplates/NameplatesExtensions.lua", options)
 local sections, byKey = {}, {}
 options.NameplatesExtensions.Append(sections)
 for _, section in ipairs(sections) do byKey[section.key] = section end
+-- Name shortening now belongs to the Name text part's Format group.
+Module("MSUF_Suite_Options/Pages/Nameplates/NameplatesRegistryData.lua", options)
+local nameFormat
+for _, build in ipairs(options.NameplatesRegistryData) do
+    for _, group in ipairs(build(1, 2, 4, 8, 15)) do
+        if group[1] == "format" then
+            for index = 2, #group do
+                local row = group[index]
+                if row[1] == "*NameFormat" then nameFormat = row end
+            end
+        end
+    end
+end
+assert(nameFormat and nameFormat[2][1] == "enemy" and nameFormat[3] == "opt_fonts:fonts_name_shortening",
+    "enemy name formatting lost its editor or font search route")
 local scopes = {
-    plateNameDisplay = "enemy", plateHealthDisplay = "friendlyNpc", platePvpMarkers = "enemy",
+    plateHealthDisplay = "friendlyNpc", platePvpMarkers = "enemy",
     plateNpcMarkers = "neutral", auraSpellEmphasis = "enemy", platePersonalDisplay = "friendly",
 }
 for key, scope in pairs(scopes) do

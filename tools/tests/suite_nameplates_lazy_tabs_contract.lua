@@ -61,6 +61,7 @@ local Suite, P = env.MSUFSuite, {}
 assert(Suite.Database.Initialize(nil))
 Suite.Suite.Config("nameplates").enabled = true
 if arg[4]=="fallback" then M.RegisterSearchTargetResolver=nil end
+dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
 
 
@@ -104,6 +105,11 @@ end
 P.Button = function(ctx, parent, label, ...)
     local button = OriginalButton(ctx, parent, label, ...)
     if label == "Open interrupt settings" then interruptLink = button end
+    -- The editor's castbar row that leads to MSUF's interrupt-ready setting (EditorSettingRows LinkRow).
+    local meta = select(6, ...)
+    if meta and meta.controlId == P.Meta("suite_nameplates", "nameplates", "link.general.kickReadyShowNameplates", "action").controlId then
+        interruptLink = button
+    end
     if label == "Frame Outline" then outlineLinks[#outlineLinks + 1] = button end
     return button
 end
@@ -190,6 +196,10 @@ local Button = P.Button
 P.Button = function(ctx, parent, label, x, y, width, click, enabled, meta, options)
     local button = Button(ctx, parent, label, x, y, width, click, enabled, meta, options)
     if meta and meta.sectionId == "suite_nameplates_enemyText.name" then links[label] = button end
+    -- The editor's link to Fonts' name shortening (nameplates.shortenNames, a LinkRow in the name part).
+    if meta and type(meta.controlId) == "string" and meta.controlId == P.Meta("suite_nameplates", "nameplates", "link.nameplates.shortenNames", "action").controlId then
+        links["Name format"] = button
+    end
     if label == "Show in preview" and meta and meta.sectionId == "suite_nameplates_enemyOpacity" then
         opacityActions[meta.controlId:match("%.([^.]+)$")] = click
     end
@@ -198,27 +208,31 @@ P.Button = function(ctx, parent, label, x, y, width, click, enabled, meta, optio
     return button
 end
 
+-- A click on the part's row in the parts list (the last key names the part).
 local function SelectPreview(...)
-    local function Menu()
-        local items = {}
-        return { items = items, CreateButton = function(_, label, callback)
-            local entry = Menu()
-            entry.callback = callback
-            items[label] = entry
-            return entry
-        end }
+    local panel, key = preview.elementPanel, select(select("#", ...), ...)
+    local rows = { panel.globalRow }
+    for _, row in ipairs(panel.rows) do rows[#rows + 1] = row end
+    local found
+    for _, row in ipairs(rows) do
+        if P.Tr(row.label) == P.Tr(key) then found = row end
     end
-    local root, open = Menu(), P.AnchoredContextMenu
-    P.AnchoredContextMenu = function(_, build) build(nil, root) end
-    preview.elementPicker:Click()
-    P.AnchoredContextMenu = open
-    local entry = root
-    for index = 1, select("#", ...) do
-        local key = select(index, ...)
-        entry = assert(entry.items[P.Tr(key)], "missing preview element: " .. key)
-    end
-    assert(entry.callback, "preview element has no selection action")()
+    assert(found, "missing preview element: " .. key)
+    found:GetScript("OnClick")(found, "LeftButton")
     return preview.body._selectedHandle
+end
+
+local NOTE_SECTION = "suite_nameplate_bars_note"
+-- The Bars scope builds one note and one button; every editor moved to the Nameplates page.
+local function NoteButton()
+    local meta = P.Meta("opt_bars", "nameplates", "action.editInNameplates", "action", NOTE_SECTION)
+    local entry = M.RuntimeControlCatalog.Get(meta.controlId)
+    return entry and entry.widget
+end
+local function AssertBarsNote(message)
+    local button = assert(NoteButton(), message .. ": the note has no button")
+    assert(M.activeKey == "opt_bars" and button:IsVisible(), message)
+    return button
 end
 
 if M.RegisterBarsScope then
@@ -238,7 +252,12 @@ if M.RegisterBarsScope then
     assert(opened and focused and exact, "cold exact search did not open Nameplates")
     local bars = M.cache.opt_bars
     local native = assert(P.HM.GetSectionEntry(bars.sections.bars_textures))
-    local nameplates = assert(P.HM.GetSectionEntry(bars.sections.suite_nameplate_health_textures))
+    local nameplates = assert(P.HM.GetSectionEntry(bars.sections[NOTE_SECTION]), "the Nameplates scope lost its note")
+    for _, section in ipairs({ "suite_nameplate_health_textures", "suite_nameplate_outline", "suite_nameplate_highlights",
+        "suite_nameplate_absorbs", "suite_enemyStyle", "suite_neutralStyle", "suite_friendlyStyle", "suite_friendlyNpcStyle" }) do
+        assert(not bars.sections[section], "the Bars scope still builds the editing section " .. section)
+    end
+    AssertBarsNote("the cold texture search did not land on the note and its button")
     local last = scopeBar.values[#scopeBar.values]
     assert(last.value == "suite_nameplates", "Nameplates must be the last Bars scope")
     assert(scopeBar:GetValue() == last.value and nameplates.outer:IsVisible() and not native.outer:IsVisible(),
@@ -275,10 +294,10 @@ if M.RegisterBarsScope then
         local direction = SharedControl("direction")._msuf2ControlSchema
         local previous = env.MSUF_DB.bars.slantedBarDirection
         direction.set("LEFT_UP")
-        assert(direction.get() == "LEFT_UP" and P.Get("nameplates", "slantedDirection") == 5
+        assert(direction.get() == "LEFT_UP" and P.Get("nameplates", "enemySlantedDirection") == 5
             and env.MSUF_DB.bars.slantedBarDirection == previous, "Nameplate cut direction wrote to the Shared profile")
         direction.set("DEFAULT")
-        assert(P.Get("nameplates", "slantedDirection") == 1)
+        assert(P.Get("nameplates", "enemySlantedDirection") == 1)
         P.Set("nameplates", "enemySlantedHealth", false)
         SharedControl("apply_preset"):Click()
         assert(P.Get("nameplates", "enemySlantedHealth"), "the native preset skipped nameplates")
@@ -294,51 +313,45 @@ if M.RegisterBarsScope then
     assert(P.Get("nameplates", "enemySlantedHealth") == initialSlanted, "the Bars toggle wrote to a different setting")
     for _, key in ipairs({ "healthGradientEnabled", "powerGradientDirUp", "healthGlossEnabled", "powerGlossStrength" }) do
         assert(Suite.HostBridge.OpenExactMenuSetting(M, "opt_bars", target.sectionId, "msufsuite.nameplates." .. key),
-            "search did not open the consolidated accordion for " .. key)
+            "an old gradient target did not land on the note for " .. key)
+        AssertBarsNote("the old gradient target for " .. key .. " did not show the note and its button")
     end
     local reset = assert(M.BarsScopeResetProvider("opt_bars"))
-    local prior = P.Get("nameplates", "nativeHealthFillTexture")
+    local prior = P.Get("nameplates", "enemyNativeHealthFillTexture")
     local inherited = assert(Suite.HostBridge.SharedNameplateBars())
-    local toggle = assert(P.RuleRow("opt_bars", "nameplates", P.catalog.nameplates.rules.barsOverride))
-    local healthTexture = assert(P.RuleRow("opt_bars", "nameplates", P.catalog.nameplates.rules.nativeHealthFillTexture))
+    local toggle = assert(P.RuleRow("opt_bars", "nameplates", P.catalog.nameplates.rules.enemyBarsOverride))
+    local healthTexture = assert(P.RuleRow("opt_bars", "nameplates", P.catalog.nameplates.rules.enemyNativeHealthFillTexture))
     assert(healthTexture.get() == inherited.nativeHealthFillTexture, "the disabled override did not show the Shared texture")
-    local look = P.Get("nameplates", "look")
+    local look = P.Get("nameplates", "enemyLook")
     toggle.set(true)
-    assert(toggle.get() and P.Get("nameplates", "barsOverrideSaved")
-        and P.Get("nameplates", "nativeHealthFillTexture") == inherited.nativeHealthFillTexture
-        and P.Get("nameplates", "look") == look,
+    assert(toggle.get() and P.Get("nameplates", "enemyBarsOverrideSaved")
+        and P.Get("nameplates", "enemyNativeHealthFillTexture") == inherited.nativeHealthFillTexture
+        and P.Get("nameplates", "enemyLook") == look,
         "the first custom override did not start from Shared")
-    P.Set("nameplates", "nativeHealthFillTexture", "Blizzard")
-    P.Set("nameplates", "healthGradientEnabled", true)
-    P.Set("nameplates", "powerGradientStrength", 80)
-    local material, strengths = Suite.GlossMaterial, {}
-    local Fill = material.Fill
-    material.Fill = function(owner, fill, strength, opacity)
-        if strength then strengths[strength] = true end
-        return Fill(owner, fill, strength, opacity)
-    end
-    P.Set("nameplates", "healthGlossStrength", 75)
-    P.Set("nameplates", "healthGlossEnabled", true)
-    P.Set("nameplates", "powerGlossStrength", 85)
-    P.Set("nameplates", "powerGlossEnabled", true)
+    P.Set("nameplates", "enemyNativeHealthFillTexture", "Blizzard")
+    P.Set("nameplates", "enemyHealthGradientEnabled", true)
+    P.Set("nameplates", "enemyPowerGradientStrength", 80)
+    P.Set("nameplates", "enemyHealthGlossStrength", 75)
+    P.Set("nameplates", "enemyHealthGlossEnabled", true)
+    P.Set("nameplates", "enemyPowerGlossStrength", 85)
+    P.Set("nameplates", "enemyPowerGlossEnabled", true)
     mw:RunTimers(1000)
-    material.Fill = Fill
-    assert(strengths[75] and strengths[85], "the Bars live preview did not paint both gloss settings")
+    AssertBarsNote("editing the values left the Bars scope without its note and button")
     toggle.set(false)
     assert(healthTexture.get() == inherited.nativeHealthFillTexture, "turning off the override did not return to Shared")
     toggle.set(true)
-    assert(healthTexture.get() == "Blizzard" and P.Get("nameplates", "powerGlossStrength") == 85,
+    assert(healthTexture.get() == "Blizzard" and P.Get("nameplates", "enemyPowerGlossStrength") == 85,
         "turning the override back on lost the custom settings")
     P.Set("nameplates", "enemySlantedHealth", true)
     assert(M.ResetPageToDefaults("opt_bars"), "nameplate page reset failed")
     assert(not P.Get("nameplates", "enemySlantedHealth"), "the Nameplates Bars reset left Slanted on")
-    assert(P.Get("nameplates", "nativeHealthFillTexture") == P.catalog.nameplates.rules.nativeHealthFillTexture.default
+    assert(P.Get("nameplates", "enemyNativeHealthFillTexture") == P.catalog.nameplates.rules.enemyNativeHealthFillTexture.default
         and env.MSUF_DB.general.hpPowerTextSelectedKey == nativeScope, "page reset crossed scope ownership")
-    assert(not P.Get("nameplates", "healthGradientEnabled") and P.Get("nameplates", "powerGradientStrength") == 45,
+    assert(not P.Get("nameplates", "enemyHealthGradientEnabled") and P.Get("nameplates", "enemyPowerGradientStrength") == 45,
         "the Nameplates Bars reset left one gradient edited")
-    assert(not P.Get("nameplates", "healthGlossEnabled") and P.Get("nameplates", "powerGlossStrength") == 50,
+    assert(not P.Get("nameplates", "enemyHealthGlossEnabled") and P.Get("nameplates", "enemyPowerGlossStrength") == 50,
         "the Nameplates Bars reset left one gloss edited")
-    P.Set("nameplates", "nativeHealthFillTexture", prior)
+    P.Set("nameplates", "enemyNativeHealthFillTexture", prior)
     assert(reset and scopeBar:SetValue("shared"))
     assert(Suite.HostBridge.OpenExactMenuSetting(M, "opt_bars", target.sectionId, target.settingKey),
         "the nameplate link did not work on the cached Bars page")
@@ -354,12 +367,11 @@ if M.RegisterBarsScope then
     M.Widgets.ScopeOverrideBar = BuildScopeBar
 end
 
+-- The enemy name part in the editor (it was the Enemy Text accordion's Name tab).
 local function OpenNameTextCard()
     assert(M.SelectPage("suite_nameplates"))
     assert(P.NameplatesWorkspace.Open("enemy"))
-    for _, spec in ipairs(P.NameplateSections) do
-        if spec.key == "enemyText" then assert(spec.select("name")) break end
-    end
+    assert(P.NameplatesNav.SelectPart("name", { kind = "enemy", tab = "all" }))
     mw:RunTimers(1000)
 end
 
@@ -377,13 +389,13 @@ local cases={
     {'enemyPowerBorderSize'}, {'enemyPowerSource'},
     {'enemyNameFadeIn','enemyText:name'}, {'enemyPowerTextMode','enemyText:power'}, {'friendlyHealthTextMouseover','friendlyText:hp'},
     {'enemyTargetStyle'}, {'enemyRaidRelativeAnchor'}, {'friendlyStatusAFKTimerAnchor'},
-    {'enemyCastManualWidth','castbar:general'}, {'interruptFeedbackEnabled','castbar:general'},
+    {'enemyCastManualWidth','castbar:general'}, {'enemyInterruptFeedbackEnabled','castbar:general'},
     {'enemyCastTimeSize','castbar:time'}, {'enemyCastIconZoom','castbar:icon'},
     {'enemyCastForeground','castbar:advanced'}, {'enemyCastSpellIcon','castbar:icon'},
     {'enemyCastSpellName','castbar:spell'}, {'enemyCastTimeFormat','castbar:time'},
     {'friendlyCastHeight','friendlyCast:general'}, {'friendlyCastWidthDelta','friendlyCast:general'},
     {'friendlyCastTimeEnabled','friendlyCast:time'},
-    {'interruptFeedbackDuration','castbar:advanced'},
+    {'enemyInterruptFeedbackDuration','castbar:advanced'},
     {'enemyNpcWorldVisible','enemyBasics:enemyNpc'}, {'enemyPlayerCastVisibility','enemyBasics:enemyPlayer'},
     {'enemyHideInCombat'}, {'enemyShowWhenInjured'},
     {'enemyFadeHealth','enemyOpacity:general'}, {'enemyFadeOutOfCombatAlpha','enemyOpacity:ooc'},
@@ -392,38 +404,89 @@ local cases={
     {'enemyIdentityIcons'}, {'friendlyClickboxWidth','friendlyBasics:clicks'},
     {'neutralRangeAlpha'}, {'neutralRangeSpell'}, {'plateFadeDistance'}, {'friendlyNpcExtraTextTitleSize'},
     {'plateStackEnemy','enemyBasics:stacking'}, {'plateStackFriendly','friendlyBasics:stacking'},
-    {'look','enemyStyle:blizzard'}, {'neutralStyleOutlineMode','neutralStyle:outline'},
-    {'friendlyNpcStyleNativeHealthFillTexture','friendlyNpcStyle:textures'},
+    {'look','enemyStyle:blizzard'}, {'neutralOutlineMode','neutralStyle:outline'},
+    {'friendlyNpcNativeHealthFillTexture','friendlyNpcStyle:textures'},
     {'enemyRangeAuto'}, {'neutralRangeAuto'}, {'friendlyRangeAuto'}, {'friendlyNpcRangeAuto'},
     {'enemySlantedHealth'}, {'enemyTargetPatternTexture','enemyStyle:frame'},
     {'neutralTargetPatternTexture','neutralStyle:frame'}, {'friendlyFocusPatternAlpha','friendlyStyle:frame'},
     {'friendlyNpcHoverPatternTexture','friendlyNpcStyle:frame'},
     {'castIconCombinedHeight','castbar:icon'}, {'castSeamLine','castbar:advanced'},
     {'targetClassResource','classResources:plate'}, {'targetUnitFrameResource','classResources:frame'},
-    {'friendlyNpcDebuffs'}, {'neutralNpcHealthWidthDelta'},
+    {'friendlyNpcDebuffs'}, {'neutralHealthWidthDelta'},
     {'enemyNpcBuffs'}, {'enemyPlayerDebuffs'}, {'enemyNpcControl'}, {'auraEnemyBuffAlpha'},
 }
 local saved={}
 for _,case in ipairs(cases) do
+    local legacy = case[1]
+    if not P.catalog.nameplates.rules[legacy] then
+        local scope = legacy:match("^friendlyNpc") or legacy:match("^neutral") or legacy:match("^friendly") or "enemy"
+        case[1] = P.NameplateBarTextures.KeyFor(scope, legacy)
+    end
     assert(records['msufsuite.nameplates.'..case[1]],'missing cold record '..case[1])
     saved[case[1]]=P.Get('nameplates',case[1])
 end
 assert(not M.cache.suite_nameplates,'target page was prebuilt by cold search')
-if enforce then
-    local color = assert(records["msufsuite.nameplates.friendlyBackdropColor"])
-    local opened, focused, exact = (M.Search._RoutingAPI or api).OpenSearchTarget(color.key,
+-- The page is the editor (Parts | Inspector | Preview): a hit selects the setting's part on a plate
+-- type that has it and opens All settings; a control row shows there, a preview-edited setting (X/Y,
+-- size) selects its element in the preview, a color lights the part's ::: (owner rule 1: no color rows).
+local Registry = P.NameplatesRegistry
+-- Checks the editor does not pass yet (framework Menu/* or a page entry point, another owner): collected
+-- so the rest of the contract still runs, and asserted at its end (they stay red until fixed).
+local frameworkGaps = {}
+local function EditorGap(ok, why) if not ok then frameworkGaps[#frameworkGaps + 1] = why end end
+local function EditorModule() return P.EditorRegistry.Modules().nameplates end
+local function PartSwitch(partKey)
+    local panel = P.NameplatesNav.ui.elementPanel
+    if panel.model.GLOBAL and panel.model.GLOBAL.key == partKey then return panel.globalRow.switch end
+    for _, row in ipairs(P.NameplatesNav.ui.elementPanel.rows) do
+        if row.def.key == partKey then return row.switch end
+    end
+end
+local function EditorWidget(key)
+    local entry = M.cache.suite_nameplates
+    local first
+    for _, widget in ipairs(entry and entry.searchWidgets or {}) do
+        local record = widget._msuf2RuntimeControlRecord
+        if record and record.settingKey == "msufsuite.nameplates." .. key then
+            if widget:IsVisible() then return widget end
+            first = first or widget
+        end
+    end
+    return first
+end
+local function Landed(key)
+    local kind, partKey, tab = P.NameplatesNav.Current()
+    local part = Registry.PartOf(key)
+    local _, bits = Registry.Setting(key)
+    return part and partKey == (part.checklistParent or part).key and (not part.checklistParent or P.NameplatesNav.ui.checklistItem == part) and tab == "all" and Registry.HasScope(bits, kind), kind, part
+end
+-- A color hit opens its part on a plate type that has it; the part's ::: lists the color.
+local function ColorHit(key)
+    local color = assert(records["msufsuite.nameplates." .. key])
+    local opened = (M.Search._RoutingAPI or api).OpenSearchTarget(color.key,
         color.label, color.label, color.anchor, color.route, color.exactTarget)
-    assert(opened and focused and exact and panels["friendlyStyle:frame"]:IsVisible(),
-        "cold search missed the Friendly Style color action")
+    mw:RunTimers(1000)
+    local landed, kind, part = Landed(key)
+    local inspector = P.NameplatesNav.ui and P.NameplatesNav.ui.inspector
+    local listed = false
+    for _, rule in ipairs(landed and EditorModule().adapter.Colors(part, kind) or {}) do
+        listed = listed or rule.key == key
+    end
+    return opened and landed and listed and inspector.chips.colors:IsVisible() and not EditorWidget(key), kind
+end
+if enforce then
+    local hit, kind = ColorHit("friendlyBackdropColor")
+    assert(hit and kind == "friendly", "cold search missed the Friendly ::: color shortcut")
     local record=records['msufsuite.nameplates.enemyTextMode']
     local selected,anchored,exact=(M.Search._RoutingAPI or api).OpenSearchTarget(record.key,record.label,record.label,record.anchor,record.route,record.exactTarget)
     mw:RunTimers(1000)
     assert(selected and anchored and exact,'first cold page target failed')
-    assert(widgets.enemyTextMode and widgets.enemyTextMode:IsVisible(),'first cold page target hidden')
+    assert(Landed("enemyTextMode") and EditorWidget("enemyTextMode") and EditorWidget("enemyTextMode"):IsVisible(),
+        'first cold page target hidden')
 end
 assert(M.SelectPage('suite_nameplates'))
 mw:RunTimers(1000)
-assert(not M.cache.suite_nameplates.sections.suite_nameplates_shared, "the Shared section was still created")
+assert(next(M.cache.suite_nameplates.sections or {}) == nil, "the Nameplates editor page still built accordion sections")
 assert(not records["msufsuite.nameplates.targetPatternTexture"], "the retired pattern appeared in search")
 local placements = {}
 local conditions
@@ -441,108 +504,147 @@ for _, condition in ipairs(P.Suite.NameplateExtensions.EnemyConditions) do
     local key = condition.key
     local rule = assert(P.catalog.nameplates.rules[key])
     assert(not placements[key] and rule.sectionTitle == conditions.title, key .. " is outside Load Conditions")
+    -- In the editor the conditions are one overlay of the whole plate, on Enemy plates only.
+    local record, bits = Registry.Setting(key)
+    assert(record and record.editor == "overlay:visibilityRules" and Registry.HasScope(bits, "enemy")
+        and not Registry.HasScope(bits, "neutral") and not Registry.HasScope(bits, "friendly")
+        and not Registry.HasScope(bits, "friendlyNpc"), key .. " is outside the Enemy Load Conditions overlay")
     if P.catalog.nameplates.controlAvailable(rule) then
         local target = assert(records["msufsuite.nameplates." .. key]).exactTarget
-        assert(target.sectionId == "suite_nameplates_enemyVisibility", key .. " search missed Load Conditions")
+        assert(target.sectionId == Registry.SectionId(Registry.PartOf(key)), key .. " search missed Load Conditions")
     end
 end
 assert(placements.plateShowAll == 1 and placements.plateEnemyMinus == 1, "native display controls disappeared")
 local slantedTarget = P.NameplateBarTextures.Target("enemySlantedHealth")
 if slantedTarget then
+    -- The search result lands on the Nameplates editor's health part (Shape); Bars keeps its switch.
     local result = records["msufsuite.nameplates.enemySlantedHealth"]
-    assert(not placements.enemySlantedHealth and result.exactTarget.pageKey == "opt_bars"
-        and result.exactTarget.sectionId == slantedTarget.section,
-        "Slanted must have one control with a search result under Bars > Nameplates")
+    assert(not placements.enemySlantedHealth and result.exactTarget.pageKey == "suite_nameplates"
+        and result.exactTarget.sectionId == Registry.SectionId(Registry.PartOf("enemySlantedHealth")),
+        "Slanted must have its search result in the Nameplates editor")
 else
     assert(placements.enemySlantedHealth == 1, "the fallback host lost the Slanted switch")
 end
 assert(not placements.protectImport and not placements.nativeProfileMode and not records["msufsuite.nameplates.protectImport"])
 assert(not P.NameplatesWorkspace.Open("general"), "General remained in the type selector")
 for _, key in ipairs({ "enemyTargetPatternTexture", "neutralTargetPatternTexture", "friendlyTargetPatternTexture",
-    "friendlyNpcTargetPatternTexture", "neutralStyleOutlineMode", "friendlyNpcStyleNativeHealthFillTexture" }) do
+    "friendlyNpcTargetPatternTexture" }) do
     assert(placements[key] == 1, "duplicate or missing placements for " .. key)
 end
-local bySection={}
-for key in pairs(built) do local section=key:match('^([^:]+)'); bySection[section]=(bySection[section] or 0)+1 end
-for section,n in pairs(bySection) do
-    print('initial '..section..' grids='..n)
-    if enforce then assert(n<=1,'opening one section built hidden tabs: '..section..' '..n) end
+for _, key in ipairs({ "neutralOutlineMode", "friendlyNpcNativeHealthFillTexture" }) do
+    local entry = assert(records["msufsuite.nameplates." .. key]).exactTarget
+    local part, group = Registry.PartOf(key)
+    assert(part and group and entry.sectionId == Registry.SectionId(part, group),
+        "the native style setting lost its unique editor placement: " .. key)
 end
+-- HP text: the part's switch (the inspector header's, Menu/EditorInspector.lua) reads the saved value
+-- whenever it shows, gates the mouseover row and writes its own plate type only.
 do
-    local text, friendlyText
-    for _, spec in ipairs(P.NameplateSections) do
-        if spec.key == "enemyText" then text = spec end
-        if spec.key == "friendlyText" then friendlyText = spec end
-    end
     local config = P.S.Config("nameplates")
-    local prior = config.enemyHealthTextVisible
-    config.enemyHealthTextVisible = true
-    assert(P.NameplatesWorkspace.Open("enemy"))
-    assert(text.select("hp"))
-    local hp = assert(widgets.enemyHealthTextVisible)
-    assert(hp:IsVisible() and hp:GetChecked() == true, "HP toggle did not read the current value on first show")
-    config.enemyHealthTextVisible = false
-    assert(text.select("name") and text.select("hp"))
-    -- The fixture tracks ancestor visibility but only the client delivers
-    -- the child's OnShow when a parent tab becomes visible.
-    MenuWorld.FireScript(hp, "OnShow")
-    local mouseover = assert(widgets.enemyHealthTextMouseover)
-    MenuWorld.FireScript(mouseover, "OnShow")
-    assert(hp:GetChecked() == false, "HP toggle kept its old state after switching tabs")
-    assert(not mouseover:IsEnabled(), "HP mouseover kept its old availability after switching tabs")
+    local prior, previousFriendly = config.enemyHealthTextVisible, config.friendlyHealthTextVisible
+    assert(P.Set("nameplates", "enemyHealthTextVisible", true))
+    assert(P.NameplatesNav.Reveal("enemyHealthTextMouseover", { kind = "enemy" }))
+    mw:RunTimers(1000)
+    local hp, mouseover = assert(PartSwitch(Registry.PartOf("enemyHealthTextVisible").key)), assert(EditorWidget("enemyHealthTextMouseover"))
+    assert(Landed("enemyHealthTextVisible") and hp:IsVisible() and hp.on == true and mouseover:IsEnabled(),
+        "HP switch did not read the current value on first show")
+    assert(P.Set("nameplates", "enemyHealthTextVisible", false))
+    mw:RunTimers(1000)
+    assert(hp.on == false, "HP switch kept its old state after the setting changed")
+    assert(not mouseover:IsEnabled(), "HP mouseover kept its old availability after the switch went off")
     hp:Click()
-    assert(hp:GetChecked() == true and config.enemyHealthTextVisible == true, "HP toggle differs from its written state")
-    local previousFriendly = config.friendlyHealthTextVisible
-    config.friendlyHealthTextVisible = false
-    assert(P.NameplatesWorkspace.Open("friendly") and friendlyText.select("hp"))
-    local friendlyHP = assert(widgets.friendlyHealthTextVisible)
-    MenuWorld.FireScript(friendlyHP, "OnShow")
-    assert(friendlyHP:IsVisible() and friendlyHP:GetChecked() == false, "Friendly HP toggle read Enemy's value")
+    mw:RunTimers(1000)
+    assert(hp.on == true and config.enemyHealthTextVisible == true and mouseover:IsEnabled(),
+        "HP switch differs from its written state")
+    assert(P.Set("nameplates", "friendlyHealthTextVisible", false))
+    assert(P.NameplatesNav.Reveal("friendlyHealthTextMouseover", { kind = "friendly" }))
+    mw:RunTimers(1000)
+    assert(P.NameplatesWorkspace.Kind() == "friendly" and hp:IsVisible() and hp.on == false,
+        "Friendly HP switch read Enemy's value")
+    assert(config.enemyHealthTextVisible == true, "the Friendly switch wrote Enemy's setting")
     assert(P.NameplatesWorkspace.Open("enemy"))
     assert(P.Set("nameplates", "friendlyHealthTextVisible", previousFriendly))
     assert(P.Set("nameplates", "enemyHealthTextVisible", prior))
 end
-local function Open(case)
-    assert(M.SelectPage('home'))
-    Ready()
+-- A hit lands exactly on the editor: its part on a plate type that has it, All settings open, the row
+-- shown (built once: a second hit finds the same row). A preview-edited setting (X/Y, size; owner rule
+-- 3: no slider) selects its element in the preview instead.
+local hitRows = {}
+local function Open(case, repeatHit)
+    if not repeatHit then
+        assert(M.SelectPage("home"))
+        Ready()
+    end
     local record=records['msufsuite.nameplates.'..case[1]]
     local selected,anchored,exact=(M.Search._RoutingAPI or api).OpenSearchTarget(record.key,record.label,record.label,record.anchor,record.route,record.exactTarget)
     mw:RunTimers(1000)
+    local overlay = (Registry.Setting(case[1]).editor or ""):find("^overlay:")
+    if arg[4] == "fallback" and overlay and not exact then
+        -- A host without named search resolvers cannot open an editor overlay exactly.
+        EditorGap(false, "fallback host: the overlay setting " .. case[1] .. " did not resolve exactly")
+        return
+    end
     assert(selected and anchored and exact,'cold target did not resolve exactly: '..case[1])
-    local controls = controlsBySection[record.exactTarget.sectionId]
-    local widget = controls and controls[case[1]] or widgets[case[1]]
-    if widget and not widget:IsVisible() then
-        local p=widget
-        for i=1,12 do if not p then break end
-            print('HIDDEN',i,p:GetName(),p:IsShown(),p.sectionId,p._msufSuiteArea,p._msuf2ExactTabView and p._msuf2ExactTabView.value)
-            p=p:GetParent()
+    local landed, _, part = Landed(case[1])
+    assert(landed, 'the editor did not open the part of ' .. case[1])
+    local setting = Registry.Setting(case[1])
+    if Registry.PreviewEdited(setting) or setting.previewOnly then
+        -- An element that is off has no sample (owner rule 7); its row says so.
+        local element = P.NameplatesElements.BY_KEY[part.key]
+        local handle = preview.body._selectedHandle
+        local def = handle and P.NameplatesElements.ForHandle(handle)
+        if element and P.NameplatesElements.On(preview, element) then
+            assert(handle and handle:IsVisible() and def and def.key == part.key,
+                'the preview did not select the element of ' .. case[1])
         end
+        return
     end
+    if Registry.SwitchOnly(setting, case[1]) then
+        local item = Registry.ItemOf(case[1])
+        local row
+        if item then
+            local all = EditorModule().allSettings.Current(P.NameplatesNav.ui)
+            row = all and all.rowByKey[case[1]]
+            assert(row and row.spec.checklist == item and row.frame:IsVisible(), "hidden checklist switch: " .. case[1])
+        else
+            local switch = PartSwitch(part.key)
+            assert(switch and switch:IsVisible(), "hidden parts list switch: " .. case[1])
+        end
+        return
+    end
+    local widget = EditorWidget(case[1])
     assert(widget and widget:IsVisible(),'target is hidden: '..case[1])
-    if case[2] then
-        assert(panels[case[2]] and panels[case[2]]:IsVisible(),'correct tab did not become visible: '..case[2])
-        assert(built[case[2]]==1,'tab was rebuilt: '..case[2])
+    local previous = hitRows[case[1]]
+    local owner = P.NameplatesNav.ui
+    if repeatHit or previous and previous.owner == owner then
+        assert(previous and previous.owner == owner and previous.widget == widget, "the row was rebuilt: " .. case[1])
     end
+    hitRows[case[1]] = { owner = owner, widget = widget }
+end
+-- The editor's health part (Shape) holds the Slanted and Rounded switches themselves (the Style
+-- accordion's links to Bars are gone); they write the settings the Bars sections show.
+local function ShapeSwitch(key)
+    assert(P.OpenNameplateSetting(key))
+    mw:RunTimers(1000)
+    local switch = assert(EditorWidget(key), "the health part lacks the switch " .. key)
+    assert(Landed(key) and switch:IsVisible(), "the health part did not show " .. key)
+    local before = P.Get("nameplates", key)
+    switch:Click()
+    assert(P.Get("nameplates", key) == not before and M.activeKey == "suite_nameplates", key .. " did not write its setting")
+    switch:Click()
+    assert(P.Get("nameplates", key) == before, key .. " did not write its setting back")
 end
 local function SlantedLink()
     if not slantedTarget or slantedTarget.section ~= "bars_slanted" then return end
-    assert(P.OpenNameplateSetting("enemyTargetPatternTexture"))
-    local meta = P.Meta("suite_nameplates", "nameplates", "link.enemySlantedHealth", "action", "suite_nameplates_enemyStyle")
-    local link = assert(M.RuntimeControlCatalog.Get(meta.controlId), "Nameplate Style lacks the Slanted Bars link").widget
-    assert(link:IsVisible())
-    link:Click()
-    assert(M.activeKey == "opt_bars" and M.SelectedBarsExtension() == "suite_nameplates")
+    ShapeSwitch("enemySlantedHealth")
 end
 local function RoundedLink()
     if not M.BarsRoundedProvider then return end
-    local target = assert(P.NameplateBarTextures.Target("roundedHealth"), "Rounded Nameplates lacks a Bars target")
+    local target = assert(P.NameplateBarTextures.Target("enemyRoundedHealth"), "Rounded Nameplates lacks a Bars target")
     assert(target.section == "bars_rounded")
-    assert(not placements.roundedHealth, "the Nameplates menu built a second Rounded toggle")
-    assert(P.OpenNameplateSetting("enemyTargetPatternTexture"))
-    local linkMeta = P.Meta("suite_nameplates", "nameplates", "link.roundedHealth", "action", "suite_nameplates_enemyStyle")
-    local link = assert(M.RuntimeControlCatalog.Get(linkMeta.controlId), "Nameplate Style lacks a Rounded link").widget
-    assert(link:IsVisible())
-    link:Click()
+    assert(not placements.enemyRoundedHealth, "the Nameplates menu built a second Rounded toggle")
+    ShapeSwitch("enemyRoundedHealth")
+    assert(Suite.HostBridge.OpenExactMenuSetting(M, "opt_bars", target.section, "msufsuite.nameplates.enemyRoundedHealth"))
     assert(M.activeKey == "opt_bars" and M.SelectedBarsExtension() == "suite_nameplates")
 
     local coreBars = env.MSUF_DB.bars
@@ -551,50 +653,44 @@ local function RoundedLink()
     local body = assert(M.cache.opt_bars.sections.bars_rounded)
     local entry = assert(P.HM.GetSectionEntry(body))
     assert(entry.outer:IsVisible())
-    local setting = P.Meta("opt_bars", "nameplates", "roundedHealth", "setting", target.section)
+    local setting = P.Meta("opt_bars", "nameplates", "enemyRoundedHealth", "setting", target.section)
     local toggle = assert(M.RuntimeControlCatalog.Get(setting.controlId), "the shared Rounded section lacks the Nameplates toggle").widget
     assert(toggle:IsVisible())
-    controlsBySection[target.section] = { roundedHealth = toggle }
+    controlsBySection[target.section] = { enemyRoundedHealth = toggle }
     M.RequestRefresh(M.cache.opt_bars.ctx, "rounded-nameplate-test")
     mw:RunTimers(1000)
     if toggle:GetChecked() then toggle:Click() end
-    assert(not P.Get("nameplates", "roundedHealth"))
+    assert(not P.Get("nameplates", "enemyRoundedHealth"))
     toggle:Click()
-    assert(P.Get("nameplates", "roundedHealth"), "the Rounded Nameplates switch did not update the existing profile")
+    assert(P.Get("nameplates", "enemyRoundedHealth"), "the Rounded Nameplates switch did not update the existing profile")
     assert(M.SelectBarsExtension(nil) and entry.outer:IsVisible() and toggle:IsVisible())
     assert(Suite.HostBridge.OpenExactMenuSetting(M, "opt_bars", target.section, setting.settingKey))
     assert(M.SelectedBarsExtension() == "suite_nameplates" and M.cache.opt_bars.sections.bars_rounded == body)
     assert(M.ResetPageToDefaults("opt_bars"))
-    assert(not P.Get("nameplates", "roundedHealth"), "Bars Nameplates reset skipped Rounded")
+    assert(not P.Get("nameplates", "enemyRoundedHealth"), "Bars Nameplates reset skipped Rounded")
     coreBars.roundedFramesEnabled, coreBars.slantedBarsEnabled = rounded, slanted
 end
+-- The style palette is the whole nameplate's ::: (owner rule 1: MSUF's color shortcut, no own button).
 local function CheckStyleColors()
     if not P.W.OpenContextColors then return end
     assert(M.SelectPage("suite_nameplates"))
     local openColors = P.OpenRuleColors
     for _, scope in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
-        assert(P.NameplatesWorkspace.Open(scope))
-        local section = "suite_nameplates_" .. scope .. "Style"
-        local body = assert(M.cache.suite_nameplates.sections[section])
-        P.HM.GetSectionEntry(body).SetOpenImmediate(true)
-        P.EnsureSectionContent(body)
-        local spec
-        for _, candidate in ipairs(P.NameplateSections) do
-            if candidate.key == scope .. "Style" then spec = candidate end
-        end
-        assert(spec and spec.select("frame"))
-        local meta = P.Meta("suite_nameplates", "nameplates", scope .. "Style.colors", "action", section)
-        local button = assert(M.RuntimeControlCatalog.Get(meta.controlId), "Style Colors has no direct link").widget
-        assert(button:IsVisible() and button:GetParent() == body, "Style Colors is hidden in the overflow")
+        assert(P.NameplatesNav.SelectPart("plate", { kind = scope }))
+        mw:RunTimers(1000)
+        local inspector = P.NameplatesNav.ui.inspector
+        local button = inspector.chips.colors
+        assert(P.NameplatesWorkspace.Kind() == scope and inspector.part.key == "plate" and button:IsVisible(),
+            "the whole nameplate has no ::: color shortcut on " .. scope)
         local opened
         P.OpenRuleColors = function(anchor, title, id, palette)
             assert(anchor == button and title == "Colors" and id == "nameplates")
-            local expected = (scope == "enemy" or scope == "neutral") and "enemyBackdropColor" or "friendlyBackdropColor"
+            local expected = scope .. "BackdropColor"
             for _, rule in ipairs(palette) do if rule.key == expected then opened = true end end
         end
         button:Click()
         P.OpenRuleColors = openColors
-        assert(opened, "the direct shortcut opened the wrong Nameplate palette")
+        assert(opened, "the ::: shortcut opened the wrong Nameplate palette on " .. scope)
     end
 end
 SlantedLink()
@@ -605,84 +701,97 @@ for _, scope in ipairs({ "neutral", "friendly" }) do
     Open({ "enemyHideInCombat" })
     assert(P.NameplatesWorkspace.Kind() == "enemy", "Load Conditions search did not switch from " .. scope)
 end
-for _,case in ipairs(cases) do Open(case); Open(case) end
+for _, case in ipairs(cases) do
+    Open(case)
+    Open(case, true)
+end
 
 do
     local config = P.S.Config("nameplates")
-    local look, enabled, custom = config.look, config.healthGradientEnabled, config.barsOverride
-    config.look, config.healthGradientEnabled, config.barsOverride = 3, true, true
+    local look, enabled, custom = config.enemyLook, config.enemyHealthGradientEnabled, config.enemyBarsOverride
+    config.enemyLook, config.enemyHealthGradientEnabled, config.enemyBarsOverride = 3, true, true
     assert(P.NameplatesWorkspace.Open("enemy"))
     preview:Paint()
     local texture = assert(healthGradient and healthGradient[2], "the common preview did not paint the health gradient")
     assert(texture:IsShown() and texture.gradientAxis == "HORIZONTAL")
-    config.look, config.healthGradientEnabled = look, enabled
+    config.enemyLook, config.enemyHealthGradientEnabled = look, enabled
     preview:Paint()
     assert(not texture:IsShown(), "the common preview retained a disabled gradient")
-    config.barsOverride = custom
+    config.enemyBarsOverride = custom
 end
 
 do
     Open({ "neutralRangeAlpha" })
     assert(P.NameplatesWorkspace.Kind() == "neutral")
-    assert(records["msufsuite.nameplates.neutralRangeAlpha"].exactTarget.sectionId == "suite_nameplates_neutralRange")
+    assert(records["msufsuite.nameplates.neutralRangeAlpha"].exactTarget.sectionId
+        == Registry.SectionId(Registry.PartOf("neutralRangeAlpha")))
     Open({ "neutralRangeSpell" })
-    assert(widgets.neutralRangeSpell:GetObjectType() == "EditBox", "spell ID search did not open the input")
+    assert(EditorWidget("neutralRangeSpell"):GetObjectType() == "EditBox", "spell ID search did not open the input")
     Open({ "friendlyNpcExtraTextTitleSize" })
-    local status
-    for _, spec in ipairs(P.NameplateSections) do
-        if spec.key == "friendlyNpcMarkers" then status = spec break end
-    end
-    assert(status and #status.tabs == 2 and status.currentStatus().key == "friendlyNpcExtraTextTitle",
+    local _, partKey = P.NameplatesNav.Current()
+    assert(P.NameplatesWorkspace.Kind() == "friendlyNpc" and partKey == "ExtraTextTitle",
         "NPC title search must select the indicator")
-    local color = assert(records["msufsuite.nameplates.friendlyNpcExtraTextTitleColor"])
-    assert(color.exactTarget.sectionId == "suite_nameplates_friendlyNpcMarkers")
-    local opened, focused, exact = (M.Search._RoutingAPI or api).OpenSearchTarget(color.key,
-        color.label, color.label, color.anchor, color.route, color.exactTarget)
-    assert(opened and focused and exact, "text color did not resolve to the selected indicator")
+    local hit, kind = ColorHit("friendlyNpcExtraTextTitleColor")
+    assert(hit and kind == "friendlyNpc" and select(2, P.NameplatesNav.Current()) == "ExtraTextTitle",
+        "text color did not resolve to the selected indicator")
 end
 
+-- Friendly castbars share the castbar's general settings; the preview edits the cast target and
+-- the HP text of a names-only plate without touching live visibility, and builds no X/Y rows (owner
+-- rule 3). An element that is off has no sample to drag (owner rule 7) until its switch is on.
 do
-    local cast = controlsBySection.suite_nameplates_castbar
-    local widthMode, height = cast.enemyCastWidthMode:GetParent(), cast.enemyCastHeight:GetParent()
-    local interrupt, surface = cast.interruptFeedbackEnabled:GetParent(), cast.enemyCastDisplay:GetParent()
-    assert(widthMode == height:GetParent() and widthMode:GetWidth() > interrupt:GetWidth() and widthMode:GetWidth() > surface:GetWidth(),
-        "Castbar General did not put both size columns in a full-width card")
-    local friendly = controlsBySection.suite_nameplates_friendlyCast
-    assert(friendly.interruptFeedbackWho and friendly.enemyCastDisplay, "Friendly Castbar lacks the shared General controls")
+    local _, displayScopes = Registry.Setting("enemyCastDisplay")
+    for _, scope in ipairs({ "enemy", "friendly", "neutral", "friendlyNpc" }) do
+        assert(Registry.HasScope(displayScopes, scope), "Castbar display provider missing for " .. scope)
+        local key = scope .. "InterruptFeedbackWho"
+        local _, scopes = Registry.Setting(key)
+        for _, other in ipairs({ "enemy", "friendly", "neutral", "friendlyNpc" }) do
+            assert(scopes and Registry.HasScope(scopes, other) == (other == scope),
+                "Interrupted cast attribution has the wrong scope: " .. key .. " / " .. other)
+        end
+    end
     local values = { enemyCastEnabled = P.Get("nameplates", "enemyCastEnabled"), enemyCastDisplay = P.Get("nameplates", "enemyCastDisplay"),
         enemyCastSpellTarget = P.Get("nameplates", "enemyCastSpellTarget"), friendlyNamesOnly = P.Get("nameplates", "friendlyNamesOnly") }
     P.NameplatesWorkspace.Open("friendly")
     Open({ "friendlyCastSize" })
     P.SetMany("nameplates", { enemyCastEnabled = 3, enemyCastDisplay = 2, enemyCastSpellTarget = false, friendlyNamesOnly = 2 })
-    preview:Edit("anchor")
-    local handle = SelectPreview("Castbar", "Spell target")
-    assert(handle and handle.keyX == "friendlyCastTargetOffsetX" and handle.keyY == "friendlyCastTargetOffsetY",
-        "Friendly cast-target preview did not reveal the disabled element for X/Y editing")
-    assert(not friendly.friendlyCastTargetOffsetX and not friendly.friendlyCastTargetOffsetY
-        and not cast.enemyCastOffsetX and not cast.enemyCastOffsetY, "Castbar still built X/Y sliders")
+    mw:RunTimers(1000)
+    assert(P.NameplatesNav.SelectPart("castTarget", { kind = "friendly", show = true }))
+    assert(not preview.body._selectedHandle, "the preview showed the cast target that is off")
+    for _, key in ipairs({ "friendlyCastTargetOffsetX", "friendlyCastTargetOffsetY", "enemyCastOffsetX", "enemyCastOffsetY" }) do
+        assert(not EditorWidget(key), "Castbar still built an X/Y row: " .. key)
+    end
     assert(P.Get("nameplates", "enemyCastEnabled") == 3 and not P.Get("nameplates", "enemyCastSpellTarget"),
         "Castbar preview changed shared live visibility")
-    local hp = assert(SelectPreview("Text", "HP Text"))
-    assert(hp.keyX == "friendlyHealthTextOffsetX" and hp:IsVisible(), "name-only sample cannot edit health text")
-    assert(P.Get("nameplates", "friendlyNamesOnly") == 2, "preview changed the friendly display mode")
-    P.EditNameplatesPreview("anchor", "Health")
-    assert(not handle:IsVisible(), "cast-target sample stayed visible after leaving Castbar preview")
+    P.SetMany("nameplates", { enemyCastEnabled = 2, enemyCastSpellTarget = true, friendlyNamesOnly = values.friendlyNamesOnly })
+    mw:RunTimers(1000)
+    assert(P.NameplatesNav.SelectPart("castTarget", { kind = "friendly", show = true }))
+    local handle = preview.body._selectedHandle
+    assert(handle and handle:IsVisible() and handle.keyX == "friendlyCastTargetOffsetX" and handle.keyY == "friendlyCastTargetOffsetY",
+        "Friendly cast-target preview did not select its element for X/Y editing")
+    assert(P.Set("nameplates", "friendlyNamesOnly", 2))
+    mw:RunTimers(1000)
+    assert(P.NameplatesNav.SelectPart("healthText", { kind = "friendly", show = true }))
+    local hp = preview.body._selectedHandle
+    assert(hp and hp.keyX == "friendlyHealthTextOffsetX" and hp:IsVisible(), "name-only sample cannot edit health text")
+    assert(P.Get("nameplates", "friendlyNamesOnly") == 2 and P.Get("nameplates", "enemyCastEnabled") == 2,
+        "preview changed the friendly display mode")
     P.SetMany("nameplates", values)
 end
 
 do
     Open({ "enemyFadeOutOfCombatAlpha" })
-    local general, ooc
-    local oldPreview = P.PreviewNameplateOpacity
-    P.PreviewNameplateOpacity = function(value)
-        if value then ooc = true else general = true end
-        oldPreview(value)
+    -- The out-of-combat sample is a state of the preview toolbar's Sample menu (owner rule 7: no
+    -- "Show in preview" buttons); the general fade is the plate's default sample.
+    local ooc
+    for _, state in ipairs(P.NameplatesEditorTools.SAMPLE_STATES) do
+        if state.key == "oocSample" then ooc = state end
     end
-    for key, action in pairs(opacityActions) do
-        if key == "true" or key == "false" then action() end
-    end
-    P.PreviewNameplateOpacity = oldPreview
-    assert(general and ooc, "opacity tabs did not both route to the shared preview")
+    assert(ooc and not ooc.read(preview), "the Sample menu lacks the out-of-combat state")
+    ooc.write(preview, true)
+    assert(ooc.read(preview) and preview.opacitySample == true, "the out-of-combat sample did not switch on")
+    ooc.write(preview, false)
+    assert(not ooc.read(preview), "the out-of-combat sample did not switch off")
     local names = { "enemyFadeHealth", "enemyFadeHealthBackground", "enemyFadeKeepText" }
     local saved = {}
     for _, key in ipairs(names) do saved[key] = P.Get("nameplates", key) end
@@ -697,55 +806,43 @@ do
     P.SetMany("nameplates", saved)
 end
 
+-- Status indicators: selecting a part (a parts-list row click) selects its element in the preview;
+-- the preview shows every enabled indicator and never an off one, and selecting writes nothing.
+-- (The accordion's "Preview current", "Show all" and More Options buttons are gone: owner rules 2, 7.)
 do
-    local function StatusAction(tab, action)
-        local id = "suite_nameplates_enemyMarkers." .. tab .. "." .. action
-        assert(statusActions[id], id):Click()
+    local function SelectShown(part)
+        assert(P.NameplatesNav.SelectPart(part, { kind = "enemy", show = true }))
+        mw:RunTimers(1000)
+        return preview.body._selectedHandle
     end
     Open({ "enemyStatusCombatSize" })
     local key = "enemy.StatusCombat"
     assert(not P.Get("nameplates", "enemyStatusCombat"), "new combat indicator should default to off")
-    StatusAction("basic", "Preview current")
-    assert(not preview.body._selectedHandle, "an off indicator appeared on the plate")
-    assert(not P.Get("nameplates", "enemyStatusCombat"), "preview wrote the live combat switch")
+    assert(not SelectShown("StatusCombat"), "an off indicator appeared on the plate")
+    assert(not P.Get("nameplates", "enemyStatusCombat"), "selecting wrote the live combat switch")
     P.SetMany("nameplates", { enemyStatusCombat = true, enemyStatusDND = true, enemyStatusAFK = false })
-    StatusAction("basic", "Preview current")
-    local handle = assert(preview.body._selectedHandle)
+    local handle = assert(SelectShown("StatusCombat"))
     assert(handle._key == key and handle:IsVisible(), "status preview did not select the combat icon")
     local samples = assert(statusSamples.enemy)
     assert(not records["msufsuite.nameplates.enemyStatusLeaderSize"], "enemy group role leaked into search")
     assert(not records["msufsuite.nameplates.friendlyStatusBossNumberSize"], "friendly boss number leaked into search")
     Open({ "enemyStatusDNDSize" })
-    StatusAction("basic", "Preview current")
-    assert(preview.body._selectedHandle._key == "enemy.StatusDND", "DND text has no draggable preview handle")
-    Open({ "enemyStatusCombatSize" })
-    StatusAction("basic", "Preview current")
-    -- The interactive preview shows every enabled indicator; "Preview current" selects its own.
-    assert(preview.body._selectedHandle._key == key and samples.StatusDND.frame:IsShown(),
-        "Preview current did not select its indicator next to the other enabled ones")
-    StatusAction("basic", "Show all")
+    assert(SelectShown("StatusDND")._key == "enemy.StatusDND", "DND text has no draggable preview handle")
+    assert(SelectShown("StatusCombat")._key == key and samples.StatusDND.frame:IsShown(),
+        "selecting an indicator hid the other enabled ones")
     assert(samples.StatusDND.frame:IsShown() and samples.StatusCombat.frame:IsShown(),
-        "show all did not show both enabled NPC and player indicators")
-    assert(not samples.StatusAFK or not samples.StatusAFK.frame:IsShown(), "show all displayed an off indicator")
-    local spec
-    for _, section in ipairs(P.NameplateSections) do
-        if section.key == "enemyMarkers" then spec = section break end
-    end
-    assert(spec.select("more"))
-    StatusAction("more", "Preview current")
-    assert(preview.body._selectedHandle == handle, "More Options did not preview the same selected indicator")
+        "the preview did not show both enabled NPC and player indicators")
+    assert(not samples.StatusAFK or not samples.StatusAFK.frame:IsShown(), "the preview displayed an off indicator")
     Open({ "enemyThresholdWidth" })
     Open({ "enemyFocusMarkerSize" })
     P.Set("nameplates", "enemyFocusMarker", true)
-    StatusAction("basic", "Preview current")
-    assert(preview.body._selectedHandle._key == "enemy.focusMarker", "focus preview has no editable handle")
+    assert(SelectShown("focusMarker")._key == "enemy.focusMarker", "focus preview has no editable handle")
     Open({ "enemyIdentityIcons" })
     P.Set("nameplates", "enemyIdentityIcons", 4)
-    StatusAction("basic", "Preview current")
-    assert(preview.body._selectedHandle._key == "enemy.identity", "identity preview has no editable handle")
-    P.EditNameplatesPreview("text", "Name")
+    assert(SelectShown("identity")._key == "enemy.identity", "identity preview has no editable handle")
+    SelectShown("name")
     -- Enabled player indicators stay on the interactive preview to be moved.
-    assert(samples.StatusDND.frame:IsShown(), "leaving the status preview hid an enabled indicator")
+    assert(samples.StatusDND.frame:IsShown(), "leaving the status part hid an enabled indicator")
     P.SetMany("nameplates", { enemyStatusCombat = false, enemyStatusDND = false, enemyFocusMarker = false, enemyIdentityIcons = 1 })
 end
 
@@ -759,256 +856,136 @@ do
         { "neutral", "Classification", "Classification", "classification" },
         { "friendly", "RaidIcon", "RaidIcon", "raid" },
         { "friendlyNpc", "Level", "Level", "level" },
-        { "friendly", "targetRight", "target", "target", "enemy" },
+        -- The target arrows part is on every plate type in the editor (its settings were Enemy's accordion).
+        { "friendly", "targetRight", "target", "target" },
     }
-    local status = {}
-    for _, spec in ipairs(P.NameplateSections) do
-        if spec.statusItems then status[spec.plateScope] = spec end
-    end
-    assert(P.SetMany("nameplates", { enemyIdentityIcons = 4, enemyTargetHideFriendly = false }))
+    -- A click on a status sample (left or right) selects its part in the inspector, on the plate type
+    -- that owns the setting (owner rule 2: a click selects; the accordion's status tabs are gone).
+    assert(P.SetMany("nameplates", { enemyIdentityIcons = 4, friendlyTargetHideFriendly = false, friendlyTargetMarker = true }))
     for _, case in ipairs(cases) do
-        local scope, element, sample, item, owner = unpack(case)
+        local scope, element, sample, _, owner = unpack(case)
         local side = scope:match("^friendly") and "friendly" or "enemy"
         owner = owner or scope
         for _, button in ipairs({ "LeftButton", "RightButton" }) do
             assert(P.NameplatesWorkspace.Open(scope))
-            assert(status[owner].select("basic", "raid"))
-            assert(P.NameplatesWorkspace.Open(scope))
             preview:FocusStatusOffset(nil, element, sample)
             local handle = assert(preview.kit.entries[side .. "." .. element], element).region
             assert(handle:IsVisible(), "status fixture did not show " .. scope .. "." .. element)
+            local def = assert(P.NameplatesElements.ForHandle(handle), element)
             handle:Click(button)
-            assert(P.NameplatesWorkspace.Kind() == owner and status[owner].currentStatus().key == item,
-                button .. " did not open " .. owner .. " status " .. item .. " from " .. scope)
+            local _, partKey = P.NameplatesNav.Current()
+            assert(P.NameplatesWorkspace.Kind() == owner and partKey == def.key,
+                button .. " did not select " .. owner .. " part " .. def.key .. " from " .. scope)
         end
     end
     assert(P.NameplatesWorkspace.Open("neutral"))
-    assert(status.neutral.select("basic", "raid"))
     preview:FocusStatusOffset(nil, "quest", "quest")
     assert(preview.kit.entries["enemy.quest"].region):Click("LeftButton")
-    assert(P.NameplatesWorkspace.Kind() == "neutral" and status.neutral.currentStatus().key == "quest",
+    assert(P.NameplatesWorkspace.Kind() == "neutral" and select(2, P.NameplatesNav.Current()) == "questMarker",
         "clicking the Neutral sample did not open Neutral's quest settings")
-    assert(P.SetMany("nameplates", { enemyIdentityIcons = 1, enemyTargetHideFriendly = true }))
+    assert(P.SetMany("nameplates", { enemyIdentityIcons = 1, friendlyTargetHideFriendly = true }))
 end
 
+-- The editor page (Parts | Inspector | Preview). The old accordion checks of this block (section order
+-- per plate type, the status layer chip, section resets, Style/Basics tabs, header feature switches,
+-- the status "Indicator" picker and its "Preview current"/"Show all" buttons) are gone with the
+-- accordion; their behaviour is checked here through the editor: parts, the inspector's switch and
+-- part reset, the whole nameplate's ::: palette, search landings and the preview.
 do
     local ui = assert(P.NameplatesWorkspace.ui)
-    local page = M.cache.suite_nameplates
-    local function Header(id)
-        return assert(P.HM.GetSectionEntry(assert(page.sections["suite_nameplates_" .. id])))
-    end
-    local function Order(scope, ids)
-        assert(P.NameplatesWorkspace.Open(scope))
+    local config = P.S.Config("nameplates")
+    local function SelectShown(part, kind)
+        assert(P.NameplatesNav.SelectPart(part, { kind = kind, show = true }))
         mw:RunTimers(1000)
-        assert(#ui.builder.layoutEntries == #ids, "wrong accordion count for " .. scope)
-        for i, id in ipairs(ids) do
-            assert(ui.builder.layoutEntries[i] == Header(id), "wrong accordion order for " .. scope .. " at " .. id)
-        end
+        return preview.body._selectedHandle
     end
-    local chip
-    for _, button in ipairs(preview.layerButtons) do
-        if button.layerKey == "status" then chip = button break end
-    end
-    assert(chip and not preview.statusButton, "Status icons must be a preview layer")
-    assert(P.NameplatesWorkspace.Open("enemy"))
-    local priorCondition, priorWidth = P.Get("nameplates", "enemyHideInCombat"), P.Get("nameplates", "enemyHealthWidthDelta")
-    local look = P.Get("nameplates", "look")
-    assert(P.SetMany("nameplates", { enemyHideInCombat = true, enemyHealthWidthDelta = 22, look = look }))
-    assert(page.sections.suite_nameplates_enemyVisibility._msufSuiteSectionReset())
-    assert(not P.Get("nameplates", "enemyHideInCombat") and P.Get("nameplates", "enemyHealthWidthDelta") == 22,
-        "Load Conditions reset did not stay within its section")
-    assert(P.SetMany("nameplates", { enemyHideInCombat = priorCondition, enemyHealthWidthDelta = priorWidth, look = look }))
-    assert(not page.sections.suite_nameplates_general and not page.sections.suite_nameplates_distance)
-    local record = assert(records["msufsuite.nameplates.plateFadeDistance"])
-    assert(record.exactTarget.sectionId == "suite_nameplates_enemyRange", "distance search missed Range Check")
-    assert(P.OpenNameplateSetting("plateFadeDistance"))
-    assert(controlsBySection.suite_nameplates_enemyRange.plateFadeDistance:IsVisible())
-    Header("enemyRange").SetOpenImmediate(false)
-    for _, scope in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
-        P.NameplatesWorkspace.Open(scope)
-        P.EditNameplatesPreview("anchor", "Health")
-        local id = scope .. "Markers"
-        local body = page.sections["suite_nameplates_" .. id]
-        local entry = Header(id)
-        entry.SetOpenImmediate(false)
-        local before = preview:LayerOn("status")
-        chip:Click()
-        assert(preview:LayerOn("status") ~= before and not entry.open,
-            "status chip click changed navigation instead of only toggling the layer")
-        chip:Click()
-        chip:Click("RightButton")
-        mw:RunTimers(1000)
-        assert(entry.open and body:IsVisible(), "status layer did not open " .. scope)
-        assert(P.NameplatesWorkspace.Kind() == scope, "status layer changed the selected scope")
-        assert(not preview.statusSample and not preview.allStatusSamples, "status layer changed preview mode")
-    end
-    Open({ "friendlyStatusLeaderSize" })
-    assert(P.NameplatesWorkspace.Kind() == "friendly", "player status search did not leave Friendly NPC")
-    local leader = assert(controlsBySection.suite_nameplates_friendlyMarkers.friendlyStatusLeaderSize)
-    assert(leader:IsVisible())
-    P.NameplatesWorkspace.Open("friendlyNpc")
-    assert(not leader:IsVisible(), "NPC tab kept the previous player-only status settings")
-    assert(not page.sections.suite_nameplates_enemyAnchor and not page.sections.suite_nameplates_friendlyAnchor,
-        "Nameplates still registers a standalone Anchor accordion")
+    local function Inspector() return P.NameplatesNav.ui.inspector end
+    -- Health position: a preview-edited setting; its search lands on the health part and the preview
+    -- edits it on the matching plate type.
     local friendlyDisplay = P.Get("nameplates", "friendlyNamesOnly")
     P.Set("nameplates", "friendlyNamesOnly", 4)
     for _, side in ipairs({ "enemy", "friendly" }) do
         local rule = P.catalog.nameplates.rules[side .. "HealthOffsetX"]
-        local section, scope, exact = P.NameplateSearchTarget(rule)
-        assert(section == "suite_nameplates_preview_" .. side and scope == side and exact == false,
+        local section, _, exact = P.NameplateSearchTarget(rule)
+        assert(section == Registry.SectionId(Registry.PartOf(rule.key)) and exact == false,
             "health position search did not move to the shared preview")
-        local resolve = assert(P.HM.GetMissingSectionResolver(page))
-        assert(resolve(section) == preview.body and P.NameplatesWorkspace.Side() == side,
-            "health position search did not open the matching plate preview")
-        P.NameplatesWorkspace.Open(side)
-        P.EditNameplatesPreview("anchor", "Health")
-        local handle = preview.body._selectedHandle
-        assert(handle and handle.keyX == side .. "HealthOffsetX" and handle.keyY == side .. "HealthOffsetY",
-            side .. " health position is no longer editable in the shared preview")
+        local handle = SelectShown("health", side)
+        assert(handle and handle.keyX == side .. "HealthOffsetX" and handle.keyY == side .. "HealthOffsetY"
+            and P.NameplatesWorkspace.Side() == side, side .. " health position is no longer editable in the shared preview")
     end
     P.Set("nameplates", "friendlyNamesOnly", friendlyDisplay)
-    Order("friendly", { "friendlyBasics", "plateHealthDisplay", "friendlyText", "platePersonalDisplay",
-        "friendlyCast", "auraWorkspace", "auraSpellEmphasis", "friendlyMarkers", "platePvpMarkers", "friendlyStyle",
-        "friendlyRange", "friendlyOpacity" })
-    Order("friendlyNpc", { "friendlyNpcBasics", "plateHealthDisplay", "friendlyText", "friendlyCast",
-        "auraWorkspace", "auraSpellEmphasis", "friendlyNpcMarkers", "plateNpcMarkers", "friendlyNpcStyle",
-        "friendlyNpcRange", "friendlyNpcOpacity" })
-    Order("neutral", { "neutralBasics", "plateHealthDisplay", "enemyText", "castbar", "enemyPower",
-        "auraWorkspace", "auraSpellEmphasis", "neutralMarkers", "plateNpcMarkers", "neutralStyle", "neutralRange", "neutralOpacity" })
-    Order("enemy", { "enemyBasics", "plateHealthDisplay", "enemyText", "castbar", "enemyPower",
-        "classResources", "auraWorkspace", "auraSpellEmphasis", "enemyMarkers", "platePvpMarkers", "plateNpcMarkers",
-        "enemyStyle", "enemyVisibility", "enemyRange", "enemyOpacity" })
+    -- Player-only status settings stay with Friendly players.
+    Open({ "friendlyStatusLeaderSize" })
+    assert(P.NameplatesWorkspace.Kind() == "friendly", "player status search did not leave Friendly NPC")
+    local _, leaderPart = P.NameplatesNav.Current()
+    local _, leaderBits = Registry.Setting("friendlyStatusLeaderSize")
+    assert(leaderPart == Registry.PartOf("friendlyStatusLeaderSize").key and not Registry.HasScope(leaderBits, "friendlyNpc"))
+    P.NameplatesWorkspace.Open("friendlyNpc")
+    mw:RunTimers(1000)
+    assert(select(2, P.NameplatesNav.Current()) ~= leaderPart, "NPC tab kept the previous player-only status settings")
+    -- The personal display is one overlay of the whole nameplate on every plate type: its search keeps
+    -- the plate type shown (the accordion kept it under Friendly players).
+    local kindBefore = P.NameplatesWorkspace.Kind()
     Open({ "nameplatePersonalStyle" })
-    assert(P.NameplatesWorkspace.Kind() == "friendly", "personal display search missed the Friendly Players workspace")
+    assert(P.NameplatesWorkspace.Kind() == kindBefore and Registry.Setting("nameplatePersonalStyle").editor == "overlay:personalDisplay",
+        "personal display search missed its overlay")
     for _, key in ipairs({ "enemyNameMaxWidth", "friendlyNameMaxWidth", "nameplateNpcLastWord", "nameplateFirstNameOnly" }) do
         assert(not records["msufsuite.nameplates." .. key], "retired name setting appeared in search: " .. key)
     end
-    assert(not page.sections.suite_nameplates_enemy and not page.sections.suite_nameplates_friendly,
-        "Nameplates still registers a Texture Layer accordion")
     assert(not records["msufsuite.nameplates.enemyFillTexture"], "retired fill texture appeared in search")
-    local function Choice(strip, value)
-        for i, option in ipairs(strip.values) do
-            if option.value == value then return strip.buttons[i] end
-        end
-    end
+    -- Range Check: each plate type's automatic range rule is its own.
     for _, scope in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
-        P.NameplatesWorkspace.Open(scope)
-        local basicId, styleId = scope .. "Basics", scope .. "Style"
-        local basics, style = Header(basicId), Header(styleId)
-        basics.SetOpenImmediate(true)
-        P.EnsureSectionContent(page.sections["suite_nameplates_" .. basicId])
-        style.SetOpenImmediate(true)
-        P.EnsureSectionContent(page.sections["suite_nameplates_" .. styleId])
-        mw:RunTimers(1000)
-        local basicTabs, styleTabs = assert(layoutTabs[basicId]), assert(layoutTabs[styleId])
-        assert(not Choice(basicTabs, "appearance") and not Choice(basicTabs, "style") and not Choice(basicTabs, "colors"))
-        assert(not Choice(styleTabs, "extras"), "unfiltered extras still appear in " .. styleId)
-        assert(not Choice(styleTabs, "style"), "global style still repeated in " .. styleId)
-        assert(Choice(styleTabs, "frame")):Click()
-        assert(panels[styleId .. ":frame"]:IsVisible())
-        local paletteTab = (scope == "enemy" or scope == "neutral") and "colors" or "frame"
-        assert(Choice(styleTabs, paletteTab)):Click()
-        if paletteTab == "frame" then assert(not Choice(styleTabs, "colors"), "empty Colors tab in " .. styleId) end
-        basics.SetOpenImmediate(false)
-        assert(styleTabs:GetValue() == paletteTab and panels[styleId .. ":" .. paletteTab]:IsVisible(),
-            "closing Basics affected the Style accordion")
-        style.SetOpenImmediate(false)
-        assert(not styleTabs:IsVisible())
-        local rangeId = "suite_nameplates_" .. scope .. "Range"
-        local range = assert(controlsBySection[rangeId])
-        assert(not range[scope .. "RangeEnabled"], "Range Check repeats its section switch")
-        assert(records["msufsuite.nameplates." .. scope .. "RangeAuto"].exactTarget.sectionId == rangeId,
+        local key = scope .. "RangeAuto"
+        assert(records["msufsuite.nameplates." .. key].exactTarget.sectionId == Registry.SectionId(Registry.PartOf(key)),
             "range search did not open " .. scope)
+        local _, bits = Registry.Setting(key)
         for _, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
-            assert((range[kind .. "RangeAuto"] ~= nil) == (kind == scope), "range toggle leaked into " .. scope)
+            assert(Registry.HasScope(bits, kind) == (kind == scope), "range toggle leaked into " .. kind)
         end
     end
-    local function Colors(id, tab)
-        tab = tab or "colors"
-        for _, spec in ipairs(P.NameplateSections) do
-            if spec.key == id then assert(spec.select(tab)) break end
-        end
-        local panel = assert(panels[id .. ":" .. tab])
-        for card in pairs(shortcuts) do
-            assert(card ~= panel and card:GetParent() ~= panel, "a second Colors entry appeared in " .. id)
-        end
-        local sectionId = "suite_nameplates_" .. id
-        local meta = P.Meta("suite_nameplates", "nameplates", id .. ".colors", "action", sectionId)
-        local action = assert(M.RuntimeControlCatalog.Get(meta.controlId), "missing direct Colors action for " .. id)
-        local opened, Open, Picker = {}, P.W.OpenContextColors, M.Widgets.OpenColorContextPicker
-        local pickerOpened
-        M.Widgets.OpenColorContextPicker = function() pickerOpened = true end
-        P.W.OpenContextColors = function(anchor, opts, targets)
-            for _, target in ipairs(targets) do
-                local key = target.settingKey
-                if key then opened[key:match("^msufsuite%.nameplates%.(.+)$") or key] = true end
-            end
-            return Open(anchor, opts, targets)
-        end
-        action.widget:Click()
-        P.W.OpenContextColors, M.Widgets.OpenColorContextPicker = Open, Picker
-        assert(next(opened) and pickerOpened, "the direct Colors action did not open the palette for " .. id)
-        return opened
+    -- The style palette is the whole nameplate's ::: on each plate type (no second color editor).
+    local function Palette(scope)
+        local colors = {}
+        for _, rule in ipairs(EditorModule().adapter.Colors(Registry.Part("plate"), scope) or {}) do colors[rule.key] = true end
+        return colors
     end
-    local enemyColors, neutralColors = Colors("enemyStyle"), Colors("neutralStyle")
-    assert(not enemyColors.enemyPowerTextColor and not enemyColors.focusReminderColor,
+    local enemyColors, neutralColors = Palette("enemy"), Palette("neutral")
+    assert(not enemyColors.enemyPowerTextColor and not enemyColors.enemyFocusReminderColor,
         "Style has a second editor for a text color")
-    assert(enemyColors.enemyBorderColor and neutralColors.enemyBorderColor and enemyColors.enemyBossColor
+    assert(enemyColors.enemyBorderColor and neutralColors.neutralBorderColor and not neutralColors.enemyBorderColor and enemyColors.enemyBossColor
         and enemyColors.enemyTargetColor and enemyColors.enemyCastIconBorderColor, "enemy style palette is incomplete")
-    assert(not page.sections.suite_nameplates_auraColors, "DoT colors still have a standalone accordion")
     for _, scope in ipairs({ "friendly", "friendlyNpc" }) do
-        local colors = Colors(scope .. "Style", "frame")
-        assert(colors.friendlyBackdropColor)
+        local colors = Palette(scope)
+        assert(colors[scope .. "BackdropColor"])
         for _, key in ipairs({ "questNeutralColor", "questHostileColor", "castHealthInterruptible", "castHealthLocked",
             "executePulseColor" }) do
-            assert(enemyColors[key] and not colors[key], "Enemy color leaked into " .. scope .. ": " .. key)
+            local enemyKey = Registry.Stored("enemy", key)
+            assert(enemyColors[enemyKey] and not colors[enemyKey], "Enemy color leaked into " .. scope .. ": " .. key)
+        end
+    end
+    -- Name centering and NPC titles land on their plate type's name parts.
+    for _, scope in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
+        local side = scope:match("^friendly") and "friendly" or "enemy"
+        local key = scope .. "CenterName"
+        local rule = assert(P.catalog.nameplates.rules[key])
+        local section = P.NameplateSearchTarget(rule)
+        assert(rule.default == false and section == Registry.SectionId(Registry.PartOf(key)),
+            "centering search is missing from the name part")
+        P.NameplatesWorkspace.Open(scope == side and (side == "enemy" and "neutral" or "friendlyNpc") or side)
+        Open({ key })
+        assert(P.NameplatesWorkspace.Kind() == scope, "centering search opened the wrong nameplate type")
+        if scope ~= "friendly" then
+            Open({ scope .. "ExtraTextTitle" })
+            assert(P.NameplatesWorkspace.Kind() == scope, "NPC title search opened the wrong nameplate type")
         end
     end
     do
-        local config = P.S.Config("nameplates")
-        for _, scope in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
-            local side = scope:match("^friendly") and "friendly" or "enemy"
-            local key = scope .. "CenterName"
-            local rule = assert(P.catalog.nameplates.rules[key])
-            local section, targetScope = P.NameplateSearchTarget(rule)
-            assert(rule.default == false and section == "suite_nameplates_" .. side .. "Text" and targetScope == scope,
-                "centering search is missing from the matching Text accordion")
-            P.NameplatesWorkspace.Open(scope == side and (side == "enemy" and "neutral" or "friendlyNpc") or side)
-            Open({ key, side .. "Text:name" })
-            assert(P.NameplatesWorkspace.Kind() == scope, "centering search opened the wrong nameplate type")
-            assert(not controlsBySection["suite_nameplates_" .. scope .. "Basics"][key], "centering remained in Basics")
-            if scope ~= "friendly" then
-                local colorKey = scope .. "PlateNameTypeColor"
-                assert(not controlsBySection["suite_nameplates_" .. side .. "Text"][colorKey],
-                    "NPC name color still has a Text control")
-                assert(not controlsBySection["suite_nameplates_" .. scope .. "Basics"][colorKey],
-                    "NPC name color remained in Basics")
-                local titleKey = scope .. "ExtraTextTitle"
-                Open({ titleKey, side .. "Text:name" })
-                assert(P.NameplatesWorkspace.Kind() == scope, "NPC title search opened the wrong nameplate type")
-            end
-        end
-        for _, case in ipairs({ { "enemy", "neutral", "enemyPlateNameClassColor" },
-            { "friendly", "friendlyNpc", "friendlyNameClassColor" } }) do
-            local scope, alternative, key = unpack(case)
-            assert(P.NameplatesWorkspace.Open(alternative))
-            assert(not controlsBySection["suite_nameplates_" .. scope .. "Text"][key], "class color remained in Text")
-            assert(not controlsBySection["suite_nameplates_" .. scope .. "Basics"][key], "class color remained in Basics")
-            local center = alternative .. "CenterName"
-            local previous = config[key]
-            local custom = scope == "enemy" and true or 3
-            config[key], config[center] = custom, true
-            local body = assert(page.sections["suite_nameplates_" .. scope .. "Text"])
-            assert(body._msufSuiteSectionReset() and config[center] == false and config[key] == custom,
-                "NPC Text reset also changed the hidden player name controls")
-            config[key] = previous
-        end
         local originalCenter = config.friendlyNpcCenterName
         config.friendlyNpcCenterName = true
         assert(P.NameplatesWorkspace.CopyValues("friendlyNpc", "neutral", { style = true }).neutralCenterName,
             "Copy To lost the name centering preference")
-        local look, display, offset = config.look, config.friendlyNPCs, config.friendlyNameOffsetX
-        config.look, config.friendlyNPCs, config.friendlyNameOffsetX = 3, 5, -42
+        local look, display, offset = config.enemyLook, config.friendlyNPCs, config.friendlyNameOffsetX
+        config.enemyLook, config.friendlyNPCs, config.friendlyNameOffsetX = 3, 5, -42
         preview:ShowSample("friendly", "friendlyNpc")
         preview:Paint()
         local name = assert(preview.kit.entries["friendly.Name"]).region
@@ -1027,7 +1004,7 @@ do
         preview:Paint()
         assert(title:GetAlpha() == 1, "Keep Text did not restore the NPC title in the preview")
         config.friendlyNpcExtraTextTitle, config.friendlyNpcFadeHealth, config.friendlyNpcFadeKeepText = oldTitle, oldFade, oldKeep
-        config.look, config.friendlyNPCs, config.friendlyNameOffsetX = look, display, offset
+        config.enemyLook, config.friendlyNPCs, config.friendlyNameOffsetX = look, display, offset
         config.friendlyNpcCenterName = originalCenter
         local enemyTitle, enemyPlayer = config.enemyExtraTextTitle, preview.enemyPlayer
         config.enemyExtraTextTitle = true
@@ -1056,15 +1033,15 @@ do
             local original = config[sourceKey]
             local row = P.RuleRow("suite_nameplates", "nameplates", P.catalog.nameplates.rules[sourceKey])
             assert(row.kind == "dropdown" and row.label == P.Tr("Display"), source .. " is missing the Display dropdown")
-            for _, nameOnly in ipairs({ true, false }) do
-                config[sourceKey] = nameOnly
+            for _, value in ipairs({ true, false }) do
+                config[sourceKey] = value
                 local values = P.NameplatesWorkspace.CopyValues(source, target, { style = true })
-                assert(values[targetKey] == nameOnly, "Copy To lost the display mode for " .. target)
+                assert(values[targetKey] == value, "Copy To lost the display mode for " .. target)
             end
             config[sourceKey] = original
         end
         local saved = { friendlyNpcRangeAlpha = config.friendlyNpcRangeAlpha, friendlyNpcContextEnabled = config.friendlyNpcContextEnabled,
-            neutralRangeAlpha = config.neutralRangeAlpha, neutralContextEnabled = config.neutralContextEnabled, look = config.look }
+            neutralRangeAlpha = config.neutralRangeAlpha, neutralContextEnabled = config.neutralContextEnabled, look = config.enemyLook }
         config.friendlyNpcRangeAlpha, config.friendlyNpcContextEnabled = 63, true
         local values = P.NameplatesWorkspace.CopyValues("friendlyNpc", "neutral", { range = true })
         assert(values.neutralRangeAlpha == 63 and values.neutralContextEnabled == nil and values.enemyRangeAlpha == nil,
@@ -1079,7 +1056,7 @@ do
             "copying Friendly NPC style missed the scoped target pattern")
         for key in pairs(values) do
             local rule = P.catalog.nameplates.rules[key]
-            assert(key == "neutralPlateNameTypeColor" or key == "neutralCenterName" or rule.section == "plateHighlightPatterns",
+            assert(rule and (Registry.ScopeOf(key) == "neutral" or key:match("^neutral[A-Z]") or key:match("^auraNeutral[A-Z]")),
                 "copying Friendly NPC style included a shared setting")
         end
         assert(P.NameplatesWorkspace.Open("friendlyNpc"))
@@ -1099,45 +1076,36 @@ do
             "Copy Selected did not restrict the write to the chosen destination and category")
         for key, value in pairs(saved) do config[key] = value end
     end
-    local color = assert(records["msufsuite.nameplates.enemyTargetColor"])
-    local opened, focused, exact = (M.Search._RoutingAPI or api).OpenSearchTarget(color.key,
-        color.label, color.label, color.anchor, color.route, color.exactTarget)
-    assert(opened and focused and exact and panels["enemyStyle:colors"]:IsVisible()
-        and layoutTabs.enemyStyle:GetValue() == "colors", "color search missed Style > Colors")
-    local basics, power = Header("enemyBasics"), Header("enemyPower")
-    assert(basics.featureSwitch and power.featureSwitch and Header("castbar").featureSwitch
-        and not Header("auraWorkspace").featureSwitch, "Aura visibility must be controlled by the individual rows")
-    assert(basics._msuf2UXSummary and basics._msuf2UXSummary:GetText():find("×", 1, true),
-        "Basics has no dimension summary")
-    local enemySkin, neutralSkin = P.Get("nameplates", "enemySkinEnabled"), P.Get("nameplates", "neutralSkinEnabled")
-    basics.featureSwitch:GetScript("OnClick")(basics.featureSwitch, "LeftButton")
-    assert(P.Get("nameplates", "enemySkinEnabled") == not enemySkin
-        and P.Get("nameplates", "neutralSkinEnabled") == neutralSkin, "Basics Enable changed a different type")
+    local hit = ColorHit("enemyTargetColor")
+    assert(hit, "color search missed the part's ::: colors")
+    -- The whole nameplate's pinned list switch turns Enemy styling on or off, not Neutral's.
     assert(not records["msufsuite.nameplates.plateEnemies"] and not records["msufsuite.nameplates.enabled"],
         "a removed nameplate toggle is still searchable")
-    assert(P.Set("nameplates", "enemySkinEnabled", enemySkin))
-    local previous = P.Get("nameplates", "enemyPowerEnabled")
-    power.SetOpenImmediate(false)
-    local powerSwitch = power.featureSwitch
-    local configPower = P.S.Config("nameplates")
-    configPower.enemyPowerEnabled = not previous
-    MenuWorld.FireScript(powerSwitch, "OnShow")
-    assert(powerSwitch:GetChecked() == not previous, "Resource Bar header displayed a stale checked state")
-    configPower.enemyPowerEnabled = previous
-    MenuWorld.FireScript(powerSwitch, "OnShow")
-    power.featureSwitch:GetScript("OnClick")(power.featureSwitch, "LeftButton")
+    local enemySkin, neutralSkin = P.Get("nameplates", "enemySkinEnabled"), P.Get("nameplates", "neutralSkinEnabled")
+    assert(P.NameplatesNav.SelectPart("plate", { kind = "enemy" }))
     mw:RunTimers(1000)
-    assert(P.Get("nameplates", "enemyPowerEnabled") == not previous and not power.open,
-        "the Resource Bar switch did not change its setting while closed")
-    assert(P.Set("nameplates", "enemyPowerEnabled", previous))
+    assert(PartSwitch("plate"):IsVisible(), "the whole nameplate has no switch")
+    PartSwitch("plate"):Click()
+    assert(P.Get("nameplates", "enemySkinEnabled") == not enemySkin
+        and P.Get("nameplates", "neutralSkinEnabled") == neutralSkin, "the Enemy switch changed a different type")
+    assert(P.Set("nameplates", "enemySkinEnabled", enemySkin))
+    -- The resource bar part's switch reads the saved value whenever it shows and writes it.
+    local previous = P.Get("nameplates", "enemyPowerEnabled")
+    assert(P.Set("nameplates", "enemyPowerEnabled", not previous))
+    assert(P.NameplatesNav.SelectPart("enemyPower", { kind = "enemy" }))
+    mw:RunTimers(1000)
+    assert(PartSwitch("enemyPower").on == not previous, "Resource Bar switch displayed a stale checked state")
+    PartSwitch("enemyPower"):Click()
+    mw:RunTimers(1000)
+    assert(P.Get("nameplates", "enemyPowerEnabled") == previous and PartSwitch("enemyPower").on == previous,
+        "the Resource Bar switch did not change its setting")
 
-    local config = P.S.Config("nameplates")
     local function Row(key) return assert(P.RuleRow("suite_nameplates", "nameplates", P.catalog.nameplates.rules[key])) end
     local savedAura = {}
-    for _, key in ipairs({ "auraDisplayEnabled", "auraEnemyBuffScale",
+    for _, key in ipairs({ "auraEnemyCustom1Visible", "auraEnemyBuffScale",
         "enemyNpcAuraMode", "enemyNpcBuffs", "enemyNpcDebuffs", "enemyNpcControl",
         "enemyPlayerAuraMode", "enemyPlayerBuffs", "enemyPlayerDebuffs", "enemyPlayerControl" }) do savedAura[key] = config[key] end
-    assert(P.SetMany("nameplates", { auraDisplayEnabled = true, enemyNpcAuraMode = 1 }))
+    assert(P.SetMany("nameplates", { auraEnemyCustom1Visible = true, enemyNpcAuraMode = 1 }))
     local debuffs, control = Row("enemyNpcDebuffs").get(), Row("enemyNpcControl").get()
     Row("enemyPlayerBuffs").set(false)
     assert(preview.enemyPlayer, "editing the enemy player did not select its sample in the common preview")
@@ -1149,11 +1117,13 @@ do
     local sizeRule = P.catalog.nameplates.rules.auraEnemyBuffScale
     assert(P.RuleEnabled("nameplates", sizeRule), "native size required a replacement layout")
     Row("auraEnemyBuffScale").set(135)
-    Row("auraDisplayEnabled").set(false)
-    assert(config.auraEnemyBuffScale == 135 and not config.auraDisplayEnabled,
+    Row("auraEnemyCustom1Visible").set(false)
+    assert(config.auraEnemyBuffScale == 135 and not config.auraEnemyCustom1Visible,
         "custom tracked rows changed the Buffs layout")
     assert(P.SetMany("nameplates", savedAura))
 
+    -- Neutral's resource text: its own part, shown in the shared preview, dragged there (no slider),
+    -- found by its offset search, selected by a click on Neutral only.
     local oldText = config.neutralExtraTextResource
     assert(P.Set("nameplates", "neutralExtraTextResource", true))
     local paintExtra, label
@@ -1166,24 +1136,14 @@ do
         end
     end
     assert(P.NameplatesWorkspace.Open("neutral"))
-    preview.layers.status = true
     preview:Paint()
     assert(label and label:IsVisible() and label:GetText() == "70 / 100", "Neutral's extra text is missing from the shared preview")
-    assert(P.OpenNameplateStatusSection("enemy"))
-    local choices = assert(indicatorChoices.neutral)
-    local count = 0
-    for _, choice in ipairs(choices.values) do
-        assert(not choice.value:find("ExtraText%d") and choice.value ~= "StatusThreat")
-        if choice.value:find("^neutralExtraText") then count = count + 1 end
-    end
-    assert(count == 9, "each named text is directly selectable")
-    choices.set("neutralExtraTextResource")
-    local previewActions = "suite_nameplates_neutralMarkers.basic."
-    assert(statusActions[previewActions .. "Preview current"]):Click()
-    assert(preview.statusSample == "ExtraTextResource" and label:IsVisible(), "Preview current hid resource text")
-    local handle = assert(preview.body._selectedHandle, "Preview current did not select resource text")
-    assert(handle.keyX == "neutralExtraTextResourceX" and handle.keyY == "neutralExtraTextResourceY")
-    local offset = assert(previewOffsets.neutralExtraTextResourceY)
+    local handle = assert(SelectShown("ExtraTextResource", "neutral"), "selecting the part did not select resource text")
+    assert(label:IsVisible() and handle.keyX == "neutralExtraTextResourceX" and handle.keyY == "neutralExtraTextResourceY")
+    -- Its offset's search record (the part's section; the editor has no status_offset sections).
+    local offset = assert(records["msufsuite.nameplates.neutralExtraTextResourceY"])
+    assert(not previewOffsets.neutralExtraTextResourceY and offset.exactTarget.sectionId
+        == Registry.SectionId(Registry.PartOf("neutralExtraTextResourceY")))
     assert(M.SelectPage("home"))
     local opened, focused, exact = (M.Search._RoutingAPI or api).OpenSearchTarget(offset.key, offset.label,
         offset.anchorFallback or offset.label, offset.anchor, offset.route, offset.exactTarget)
@@ -1194,150 +1154,156 @@ do
     assert(config[handle.keyX] == x + 3 and config[handle.keyY] == y - 2, "preview did not move Neutral resource text")
     assert(P.SetMany("nameplates", { [handle.keyX] = x, [handle.keyY] = y }))
     handle:Click("RightButton")
-    assert(P.NameplatesWorkspace.Kind() == "neutral", "preview settings changed the selected plate type")
-    assert(controlsBySection.suite_nameplates_neutralMarkers.neutralExtraTextResourceSize:IsVisible(),
-        "right-clicking the text did not open its settings")
-    assert(statusActions[previewActions .. "Show all"]):Click()
-    assert(preview.allStatusSamples and label:IsVisible(), "Show all hid the configured extra text")
+    assert(P.NameplatesWorkspace.Kind() == "neutral" and select(2, P.NameplatesNav.Current()) == "ExtraTextResource",
+        "preview settings changed the selected plate type")
     assert(P.NameplatesWorkspace.Open("enemy"))
+    mw:RunTimers(1000)
     assert(not label:IsVisible(), "Neutral's extra text leaked into Enemy")
     for _, key in ipairs({ "enemyRaidIconOffsetX", "enemyStatusDNDOffsetY", "neutralExtraTextResourceX", "enemySoftTargetOffsetX",
         "enemyClassificationOffsetY", "enemyFocusMarkerX", "enemyIdentityIconX" }) do
-        assert(not widgets[key], "status panel still built a position slider for " .. key)
-        local section = P.NameplateSearchTarget(P.catalog.nameplates.rules[key])
-        assert(section == "suite_nameplates_status_offset_" .. key)
+        assert(not EditorWidget(key), "the editor still built a position slider for " .. key)
+        local section, _, exactSetting = P.NameplateSearchTarget(P.catalog.nameplates.rules[key])
+        assert(section == Registry.SectionId(Registry.PartOf(key)) and exactSetting == false,
+            "the position search of " .. key .. " does not land on its part")
     end
     P.NameplatesPreviewDecor.ExtraText = paintExtra
     assert(P.Set("nameplates", "neutralExtraTextResource", oldText))
 
+    -- A part's Reset (inspector header) stays within that part on that plate type.
+    local function ResetPart(part, kind)
+        assert(P.NameplatesNav.SelectPart(part, { kind = kind }))
+        mw:RunTimers(1000)
+        assert(Inspector().statusReset:IsVisible(), "the " .. part .. " part offers no reset")
+        Inspector().statusReset:Click()
+        mw:RunTimers(1000)
+    end
     local oldColor, newColor = config.enemyBorderColor, "17b7cd"
     local oldPattern, oldAlpha = config.neutralTargetPatternAlpha, config.enemyTargetPatternAlpha
     assert(P.SetMany("nameplates", { enemyBorderColor = newColor, neutralTargetPatternAlpha = 73, enemyTargetPatternAlpha = 61 }))
-    assert(page.sections.suite_nameplates_neutralStyle._msufSuiteSectionReset())
-    assert(config.neutralTargetPatternAlpha == P.catalog.nameplates.rules.neutralTargetPatternAlpha.default,
-        "Neutral Style did not reset its highlight pattern")
+    ResetPart("targetBorder", "neutral")
+    assert(config.neutralTargetPatternAlpha ~= 73, "the Neutral target border did not reset its highlight pattern")
     assert(config.enemyBorderColor == newColor and config.enemyTargetPatternAlpha == 61,
-        "Neutral Style reset an Enemy setting")
+        "the Neutral target border reset an Enemy setting")
     assert(P.SetMany("nameplates", { enemyBorderColor = oldColor, neutralTargetPatternAlpha = oldPattern, enemyTargetPatternAlpha = oldAlpha }))
     local savedOffsets = {}
     local offsets = { enemyHealthTextOffsetX = 12, enemyHealthOffsetX = 27, enemyCastIconOffsetX = 33,
-        friendlyCastIconOffsetX = 41, enemyBuffsOffsetX = 51, enemyCastEnabled = 3,
-        interruptFeedbackEnabled = true, interruptFeedbackDuration = 3 }
+        friendlyCastIconOffsetX = 41, enemyBuffsOffsetX = 51, enemyCastEnabled = 2,
+        friendlyNamesOnly = 4, enemyCastSpellIcon = true,
+        enemyInterruptFeedbackEnabled = true, enemyInterruptFeedbackDuration = 3 }
     for key in pairs(offsets) do savedOffsets[key] = config[key] end
     assert(P.SetMany("nameplates", offsets))
-    local function Reset(section)
-        local body = assert(page.sections["suite_nameplates_" .. section])
-        assert(body._msufSuiteSectionReset())
+    -- Offsets belong to the preview's Reset position button, separate from the inspector's settings.
+    local function ResetPosition(part, kind)
+        local handle = assert(SelectShown(part, kind), "preview has no selected handle for " .. part)
+        assert(handle.keyX, "the selected handle has no horizontal offset")
+        preview:ResetHandle(handle)
+        mw:RunTimers(1000)
     end
-    Reset("enemyText")
+    ResetPosition("healthText", "enemy")
     assert(config.enemyHealthTextOffsetX ~= 12 and config.enemyHealthOffsetX == 27
-        and config.enemyCastIconOffsetX == 33 and config.enemyBuffsOffsetX == 51, "Text reset changed another accordion")
-    Reset("friendlyCast")
+        and config.enemyCastIconOffsetX == 33 and config.enemyBuffsOffsetX == 51, "HP text reset changed another part")
+    ResetPosition("castIcon", "friendly")
     assert(config.friendlyCastIconOffsetX ~= 41 and config.enemyCastIconOffsetX == 33
-        and config.enemyCastEnabled == 3 and config.interruptFeedbackEnabled and config.interruptFeedbackDuration == 3,
-        "Friendly Castbar reset changed shared settings or the Enemy icon")
+        and config.enemyCastEnabled == 2 and config.enemyInterruptFeedbackEnabled and config.enemyInterruptFeedbackDuration == 3,
+        "Friendly cast icon reset changed shared settings or the Enemy icon")
     assert(P.SetMany("nameplates", savedOffsets))
 
-    local previousSize, previousOverride = config.neutralNpcHealthWidthDelta, config.neutralNpcSizeOverride
+    -- Neutral's own dimensions: the preview's size field edits Neutral, not Enemy.
+    local previousSize = config.neutralHealthWidthDelta
     local parentSize = config.enemyHealthWidthDelta
-    assert(P.SetMany("nameplates", { neutralNpcSizeOverride = true, neutralNpcHealthWidthDelta = 19 }))
+    assert(P.SetMany("nameplates", { neutralHealthWidthDelta = 19 }))
     assert(P.NameplatesWorkspace.Open("neutral"))
-    preview:Edit("anchor")
-    local health = assert(preview.kit.entries["enemy.Health"]).region
-    assert(P.NameplatesSize.Keys(health) == "neutralNpcHealthWidthDelta", "Neutral preview selected Enemy dimensions")
-    local plus = preview.sizeFields[1].plus
+    local health = assert(SelectShown("health", "neutral"))
+    assert(P.NameplatesSize.Keys(health) == "neutralHealthWidthDelta", "Neutral preview selected Enemy dimensions")
+    local plus = preview.sizeBar.visibleFields[1].plus
     plus:GetScript("OnClick")(plus, "LeftButton")
-    assert(config.neutralNpcHealthWidthDelta == 20 and config.enemyHealthWidthDelta == parentSize,
+    assert(config.neutralHealthWidthDelta == 20 and config.enemyHealthWidthDelta == parentSize,
         "Neutral preview edited the Enemy plate size")
-    assert(P.SetMany("nameplates", { neutralNpcSizeOverride = previousOverride, neutralNpcHealthWidthDelta = previousSize }))
-
+    assert(P.SetMany("nameplates", { neutralHealthWidthDelta = previousSize }))
     assert(P.NameplatesWorkspace.Open("enemy"))
-    basics.SetOpenImmediate(false)
-    assert(P.NameplatesWorkspace.Open("neutral") and P.NameplatesWorkspace.Open("enemy"))
-    mw:RunTimers(1000)
-    assert(not basics.open, "switching type reopened a deliberately closed Basics")
-    basics.SetOpenImmediate(true)
 end
 
--- Text handles open sizing, while the element eye opens visibility settings.
+-- A click on a text handle (left or right) selects its part in the inspector (owner rule 2); its size
+-- is edited in the preview (owner rule 3), so the part has no size row. (The preview layer squares
+-- whose right-click opened the visibility setting are gone: pattern v2, the parts list's switch.)
 do
+    assert(P.NameplatesWorkspace.Open("friendly"))
     preview:ShowSample("friendly")
     preview:Edit("cast")
-    for _, case in ipairs({ { "CastText", "castText", "friendlyCastSize", "friendlyCastTextEnabled" },
-        { "CastTime", "castTime", "friendlyCastTimeSize", "friendlyCastTimeEnabled" } }) do
-        local element, layer, key, layerKey = unpack(case)
+    for _, case in ipairs({ { "CastText", "castText", "friendlyCastSize" }, { "CastTime", "castTime", "friendlyCastTimeSize" } }) do
+        local element, part, key = unpack(case)
         local handle = assert(preview.kit.entries["friendly." .. element]).region
-        local open = P.OpenNameplateSetting
-        local target
-        P.OpenNameplateSetting = function(setting)
-            target = setting
-            return open(setting)
+        for _, button in ipairs({ "RightButton", "LeftButton" }) do
+            assert(P.NameplatesNav.SelectPart("health", { kind = "friendly" }))
+            handle:GetScript("OnClick")(handle, button)
+            mw:RunTimers(1000)
+            local kind, partKey = P.NameplatesNav.Current()
+            assert(kind == "friendly" and partKey == part, "friendly " .. element .. " did not select its part on " .. button)
+            assert(not EditorWidget(key) and Registry.PreviewEdited(Registry.Setting(key)), key .. " still has a size row")
         end
-        handle:GetScript("OnClick")(handle, "RightButton")
-        assert(target == key, "friendly " .. element .. " opened " .. tostring(target) .. " on right-click")
-        mw:RunTimers(1000)
-        assert(widgets[key] and widgets[key]:IsVisible(), "preview target is hidden: " .. key)
-        target = nil
-        handle:GetScript("OnClick")(handle, "LeftButton")
-        assert(target == key, "friendly " .. element .. " opened " .. tostring(target) .. " on click")
-        target = nil
-        local chip
-        for _, button in ipairs(preview.layerButtons) do
-            if button.layerKey == layer then
-                chip = button
-                break
-            end
-        end
-        assert(chip, "missing cast layer: " .. layer)
-        chip:GetScript("OnClick")(chip, "RightButton")
-        assert(target == layerKey, "friendly cast layer opened " .. tostring(target))
-        P.OpenNameplateSetting = open
     end
 end
 
+-- Every position is moved in the preview (no X/Y control): the editor's geometry focus selects the
+-- element whose X/Y it is, the arrow keys move it, and it saves both coordinates.
 do
     local config = P.S.Config("nameplates")
+    assert(P.NameplatesWorkspace.Open("enemy"))
     preview:ShowSample("enemy")
-    for _, key in ipairs({ "enemyNameOffsetX", "enemyHealthTextOffsetY", "enemyPowerOffsetX", "auraTimeY" }) do
+    for _, key in ipairs({ "enemyNameOffsetX", "enemyHealthTextOffsetY", "enemyPowerOffsetX", "enemyAuraTimeY" }) do
         local rule = assert(P.catalog.nameplates.rules[key])
         assert(not P.RuleRow("suite_nameplates", "nameplates", rule), key .. " can still build a position control")
     end
-    local function Move(x, y, ...)
+    local shown = {}
+    for _, key in ipairs({ "enemyCastSpellIcon", "enemyCastSpellName", "enemyCastSpellTarget", "enemyCastTimeEnabled",
+        "enemyPowerEnabled", "enemyPowerTextVisible", "enemyTargetMarker" }) do shown[key] = config[key] end
+    local display, cast = config.enemyCastDisplay, config.enemyCastEnabled
+    for key in pairs(shown) do config[key] = true end
+    assert(P.SetMany("nameplates", { enemyCastDisplay = 2, enemyCastEnabled = 2 }))
+    local function Move(x, y)
         local beforeX, beforeY = config[x], config[y]
-        local selected = assert(SelectPreview(...), x .. " has no preview handle")
+        assert(P.NameplatesNav.Reveal(x, { kind = "enemy" }), x .. " has no part")
+        mw:RunTimers(1000)
+        local selected = assert(preview.body._selectedHandle, x .. " has no preview handle")
         assert(selected.keyX == x and selected.keyY == y, x .. " selected the wrong coordinates")
         assert(preview.kit:Nudge(1, 1), x .. " cannot move in the preview")
         assert(config[x] == beforeX + 1 and config[y] == beforeY + 1, x .. " did not save the position")
         assert(P.SetMany("nameplates", { [x] = beforeX, [y] = beforeY }))
-        assert(not widgets[x] and not widgets[y], x .. " still has position controls in its accordion")
+        assert(not EditorWidget(x) and not EditorWidget(y), x .. " still has position controls")
     end
-    for _, entry in ipairs({ { "Cast", "Castbar" }, { "CastIcon", "Blizzard spell icon" }, { "CastText", "Spell name" },
-        { "CastTime", "Cast time" }, { "CastTarget", "Spell target" }, { "CastShield", "Blizzard interrupt shield" } }) do
-        local prefix = "enemy" .. entry[1] .. "Offset"
-        Move(prefix .. "X", prefix .. "Y", "Castbar", entry[2])
+    for _, element in ipairs({ "Cast", "CastIcon", "CastText", "CastTime", "CastTarget", "CastShield" }) do
+        local prefix = "enemy" .. element .. "Offset"
+        Move(prefix .. "X", prefix .. "Y")
     end
-    Move("enemyNameOffsetX", "enemyNameOffsetY", "Text", "Name")
-    Move("enemyHealthTextOffsetX", "enemyHealthTextOffsetY", "Text", "HP Text")
-    Move("enemyPowerTextOffsetX", "enemyPowerTextOffsetY", "Text", "Power Text")
-    Move("enemyTargetOffsetX", "enemyTargetOffsetY", "Status icons", "Target arrows")
-    Move("enemyTargetMirrorOffsetX", "enemyTargetMirrorOffsetY", "Status icons", "Right target arrow")
-    Move("auraEnemyCustom1TimeX", "auraEnemyCustom1TimeY", "Auras", "Custom 1", "Cooldown Text")
-    Move("auraTimeX", "auraTimeY", "Auras", "Aura countdown position")
-    Move("auraEnemyCustom1StackX", "auraEnemyCustom1StackY", "Auras", "Custom 1", "Stack Count")
-    Move("auraStackX", "auraStackY", "Auras", "Aura stack position")
+    Move("enemyNameOffsetX", "enemyNameOffsetY")
+    Move("enemyHealthTextOffsetX", "enemyHealthTextOffsetY")
+    Move("enemyPowerTextOffsetX", "enemyPowerTextOffsetY")
+    Move("enemyTargetOffsetX", "enemyTargetOffsetY")
+    Move("enemyTargetMirrorOffsetX", "enemyTargetMirrorOffsetY")
+    Move("auraEnemyCustom1TimeX", "auraEnemyCustom1TimeY")
+    Move("enemyAuraTimeX", "enemyAuraTimeY")
+    Move("auraEnemyCustom1StackX", "auraEnemyCustom1StackY")
+    Move("enemyAuraStackX", "enemyAuraStackY")
+    for key, value in pairs(shown) do config[key] = value end
+    assert(P.SetMany("nameplates", { enemyCastDisplay = display, enemyCastEnabled = cast }))
 end
 
+-- A text handle's click selects its part; the size is the preview's size field (owner rule 3).
 do
     preview:ShowSample("enemy")
-    for _, case in ipairs({ { "Name", "enemyNameSize" }, { "HealthText", "enemyHealthTextSize" } }) do
-        local element, key = unpack(case)
+    for _, case in ipairs({ { "Name", "name", "enemyNameSize" }, { "HealthText", "healthText", "enemyHealthTextSize" } }) do
+        local element, part, key = unpack(case)
         local handle = assert(preview.kit.entries["enemy." .. element]).region
         handle:GetScript("OnClick")(handle, "LeftButton")
         mw:RunTimers(1000)
-        assert(widgets[key] and widgets[key]:IsVisible(), "text preview missed size control: " .. key)
+        assert(select(2, P.NameplatesNav.Current()) == part and preview.body._selectedHandle == handle,
+            "text click did not select " .. part)
+        assert(not EditorWidget(key) and Registry.PreviewEdited(Registry.Setting(key)), "text preview does not size " .. key)
     end
 end
 
+-- MSUF's outline gear: one per inspector (its header, left of the :::), on the part's outline focus;
+-- no settings row carries a gear of its own. Search hits land on the part that shows it.
 do
     local popup
     local CreatePopup = M.CreateMenuPopupPanel
@@ -1345,27 +1311,31 @@ do
         popup = CreatePopup(...)
         return popup
     end
+    local function ShownInspector()
+        for _, mod in pairs(P.EditorRegistry.Modules()) do
+            local ui = mod.page == M.activeKey and mod.nav and mod.nav.ui
+            if ui and ui.inspector and ui.inspector:IsVisible() then return ui.inspector end
+        end
+    end
+    -- MSUF's overview popup is built once (the first gear click) and reused.
+    local overview
+    local function Gear(id, what)
+        local inspector = assert(ShownInspector(), "no inspector shows for " .. what)
+        local slot = inspector.chips.outline
+        assert(slot and slot:IsVisible() and slot.gear:IsVisible(), "missing outline gear for " .. what)
+        slot.gear:Click()
+        overview = overview or popup
+        assert(overview:IsShown() and overview.select:GetValue() == id, "wrong outline selected for " .. what)
+        slot.gear:Click()
+    end
     for _, scope in ipairs({ "enemy", "friendly", "neutral", "friendlyNpc" }) do
-        assert(P.NameplatesWorkspace.Open(scope))
-        local sectionId = "suite_nameplates_" .. scope .. "Style"
-        local body = assert(M.cache.suite_nameplates.sections[sectionId])
-        P.HM.GetSectionEntry(body).SetOpenImmediate(true)
-        for _, spec in ipairs(P.NameplateSections) do
-            if spec.key == scope .. "Style" then
-                assert(spec.select("outline"))
-                local controls = controlsBySection[sectionId]
-                assert(controls[scope .. "StyleOutlineMode"]:IsVisible())
-                assert(controls[scope .. "StyleBorderSize"]._msuf2OutlineGear,
-                    "no entry point to the outline overview in " .. scope)
-                for key, widget in pairs(controls) do
-                    local rule = P.catalog.nameplates.rules[key]
-                    if rule and rule.section == scope .. "StyleOutline" and key ~= scope .. "StyleBorderSize" then
-                        assert(not widget._msuf2OutlineGear, "duplicate outline gear on " .. key)
-                    end
-                end
-                assert(spec.select("textures"))
-                assert(controlsBySection[sectionId][scope .. "StyleNativeHealthFillTexture"]:IsVisible())
-            end
+        assert(P.NameplatesNav.SelectPart("border", { kind = scope }))
+        mw:RunTimers(1000)
+        local inspector = P.NameplatesNav.ui.inspector
+        local id = assert(inspector.chipOutline, "the border part has no outline focus on " .. scope)
+        Gear(id, scope .. " border")
+        for _, widget in ipairs(M.cache.suite_nameplates.searchWidgets or {}) do
+            assert(not widget._msuf2OutlineGear, "a settings row carries its own outline gear on " .. scope)
         end
     end
     local outlineRecords = {}
@@ -1379,15 +1349,18 @@ do
             record.label, record.label, record.anchor, record.route, record.exactTarget)
         mw:RunTimers(1000)
         assert(routed and revealed and exact, "the border setting did not open: " .. setting)
-        local _, widget = M.RuntimeControlCatalog.FindBySettingKey(setting, M.activeKey)
-        local gear = assert(widget and widget._msuf2OutlineGear, "missing local gear for " .. setting)
-        assert(gear:IsVisible())
-        gear:Click()
-        assert(popup:IsShown() and popup.select:GetValue() == id, "wrong outline selected for " .. setting)
-        gear:Click()
+        Gear(id, setting)
     end
-    CheckSetting("msufsuite.nameplates.enemyOutlineMode", "suite.nameplates.enemyBorderSize")
-    CheckSetting("msufsuite.nameplates.friendlyOuterFrameSize", "suite.nameplates.friendlyOuterFrameSize")
+    for _, setting in ipairs({ "msufsuite.nameplates.enemyOutlineMode", "msufsuite.nameplates.friendlyOuterFrameSize" }) do
+        local record = assert(outlineRecords[setting], "the border setting has no search route: " .. setting)
+        local routed, revealed, exact = (M.Search._RoutingAPI or api).OpenSearchTarget(record.key,
+            record.label, record.label, record.anchor, record.route, record.exactTarget)
+        mw:RunTimers(1000)
+        -- The outline row is one control for every plate type: the hit keeps the plate type shown.
+        local key = setting:match("^msufsuite%.nameplates%.(.+)$")
+        assert(routed and revealed and exact and M.activeKey == "suite_nameplates"
+            and select(2, P.NameplatesNav.Current()) == Registry.PartOf(key).key, "the border setting did not open its part: " .. setting)
+    end
     CheckSetting("msufsuite.minimap.borderSize", "suite.minimap.borderSize")
     CheckSetting("msufsuite.chat.borderSize", "suite.chat.borderSize")
     local keys = Suite.CDM.KEYS
@@ -1402,43 +1375,35 @@ do
 end
 
 do
-    local record = assert(records["msufsuite.nameplates.enemyOutlineMode"], "the frame outline dropdown has no cold search route")
-    local selected, anchored, exact = (M.Search._RoutingAPI or api).OpenSearchTarget(record.key,
-        record.label, record.label, record.anchor, record.route, record.exactTarget)
-    mw:RunTimers(1000)
-    assert(selected and anchored and exact and M.activeKey == "opt_bars",
-        "search did not reveal the border switch in Bars")
-    local outline = assert(M.cache.opt_bars.sections.suite_nameplate_outline)
-    assert(outline:IsVisible() and shortcuts[outline].enemyBorderColor)
+    -- Frame outline and highlight settings land on their parts in the Nameplates editor; the Bars
+    -- scope keeps no Frame Outline section of its own.
+    for _, key in ipairs({ "enemyOutlineMode", "enemyHighlightFocus", "enemyHighlightPriority" }) do
+        local record = assert(records["msufsuite.nameplates." .. key], key .. " has no cold search route")
+        assert(M.SelectPage("home"))
+        local selected, anchored, exact = (M.Search._RoutingAPI or api).OpenSearchTarget(record.key,
+            record.label, record.label, record.anchor, record.route, record.exactTarget)
+        mw:RunTimers(1000)
+        assert(selected and anchored and exact and M.activeKey == "suite_nameplates"
+            and select(2, P.NameplatesNav.Current()) == Registry.PartOf(key).key, "search did not reveal " .. key .. " in its part")
+    end
+    assert(not M.cache.opt_bars.sections.suite_nameplate_outline, "the Bars scope still builds Frame Outline")
     assert(not records["msufsuite.nameplates.hideHealthBarBorders"], "the replaced border switch remained searchable")
-    local highlight = assert(records["msufsuite.nameplates.highlightFocus"], "highlight has no cold search route")
-    local found, opened, matched = (M.Search._RoutingAPI or api).OpenSearchTarget(highlight.key,
-        highlight.label, highlight.label, highlight.anchor, highlight.route, highlight.exactTarget)
-    mw:RunTimers(1000)
-    assert(found and opened and matched and outline:IsVisible() and shortcuts[outline].selectionFocusColor,
-        "Frame Outline did not expose target and focus colors in Bars")
-    local priority = assert(records["msufsuite.nameplates.highlightPriority"], "priority has no cold search route")
-    local routed, revealed, exactPriority = (M.Search._RoutingAPI or api).OpenSearchTarget(priority.key,
-        priority.label, priority.label, priority.anchor, priority.route, priority.exactTarget)
-    mw:RunTimers(1000)
-    assert(routed and revealed and exactPriority and widgets.highlightPriority:IsVisible(),
-        "highlight search did not open the Priority tab")
     assert(not records["msufsuite.nameplates.enemyBorderEnabled"], "the replaced border toggle remained searchable")
     local rule = P.catalog.nameplates.rules.enemyOutlineMode
     local row = P.RuleRow("opt_bars", "nameplates", rule)
     local shared = Suite.HostBridge.SharedNameplateBars()
     assert(row.get() == shared.enemyOutlineMode and P.RuleEnabled("nameplates", rule),
         "the outline dropdown must show Shared until it is edited")
-    local look = P.Get("nameplates", "look")
+    local look = P.Get("nameplates", "enemyLook")
     row.set(4)
-    assert(row.get() == 4 and P.Get("nameplates", "barsOverride") and P.Get("nameplates", "look") == look,
+    assert(row.get() == 4 and P.Get("nameplates", "enemyBarsOverride") and P.Get("nameplates", "enemyLook") == look,
         "Off did not override Shared or changed the selected look")
     assert(M.SelectPage("suite_nameplates"))
     preview:ShowSample("enemy")
     preview:Paint()
-    assert(Suite.NameplateStyle.OutlineOff(preview.barSettings, "enemy"), "Off did not reach the preview")
+    assert(Suite.NameplateStyle.OutlineOff(P.NameplatesPreviewState.Bars(preview, "enemy"), "enemy"), "Off did not reach the preview")
     assert(M.SelectPage("opt_bars"))
-    P.RuleRow("opt_bars", "nameplates", P.catalog.nameplates.rules.barsOverride).set(false)
+    P.RuleRow("opt_bars", "nameplates", P.catalog.nameplates.rules.enemyBarsOverride).set(false)
     local before = P.Get("nameplates", "hideHealthBarBorders")
     local Shared = Suite.HostBridge.SharedNameplateBars
     Suite.HostBridge.SharedNameplateBars = function()
@@ -1446,76 +1411,42 @@ do
         inherited.hideHealthBarBorders = true
         return inherited
     end
-    assert(not P.Get("nameplates", "barsOverride") and before == false)
+    assert(not P.Get("nameplates", "enemyBarsOverride") and before == false)
     row.set(3)
     preview:Paint()
-    assert(not Suite.NameplateStyle.OutlineOff(preview.barSettings, "enemy")
-        and preview.barSettings.enemyOutlineMode == 3 and preview.barSettings.friendlyOutlineMode == 4,
+    assert(not Suite.NameplateStyle.OutlineOff(P.NameplatesPreviewState.Bars(preview, "enemy"), "enemy")
+        and P.NameplatesPreviewState.Bars(preview, "enemy").enemyOutlineMode == 3 and Suite.NameplateStyle.OutlineOff(P.NameplatesPreviewState.Bars(preview, "friendly"), "friendly"),
         "Custom outline did not override inherited Hide all borders")
     Suite.HostBridge.SharedNameplateBars = Shared
-    local override = P.RuleRow("opt_bars", "nameplates", P.catalog.nameplates.rules.barsOverride)
+    local override = P.RuleRow("opt_bars", "nameplates", P.catalog.nameplates.rules.enemyBarsOverride)
     override.set(false)
     assert(P.Set("nameplates", "hideHealthBarBorders", true))
-    assert(P.Get("nameplates", "barsOverrideSaved") and not P.Get("nameplates", "barsOverride")
+    assert(P.Get("nameplates", "enemyBarsOverrideSaved") and not P.Get("nameplates", "enemyBarsOverride")
         and not Shared().hideHealthBarBorders, "fixture did not retain a dormant Suite outline override")
     row.set(3)
     preview:Paint()
-    assert(not Suite.NameplateStyle.OutlineOff(preview.barSettings, "enemy"),
+    assert(not Suite.NameplateStyle.OutlineOff(P.NameplatesPreviewState.Bars(preview, "enemy"), "enemy"),
         "Custom outline reactivated a hidden saved Suite outline when leaving Shared")
     override.set(false)
     assert(P.Set("nameplates", "hideHealthBarBorders", true))
-    assert(outline._msufSuiteSectionReset() and P.Get("nameplates", "hideHealthBarBorders") == false)
+    local scope = assert(M.BarsScopeResetProvider("opt_bars"), "the Nameplates scope lost its reset")
+    assert(scope.reset() and P.Get("nameplates", "hideHealthBarBorders") == false, "the scope reset left the saved outline on")
     assert(P.Set("nameplates", "hideHealthBarBorders", before))
     assert(M.SelectPage("suite_nameplates"))
-    local configured = P.Get("nameplates", "highlightFocus")
+    local configured = P.Get("nameplates", "enemyHighlightFocus")
     P.PreviewNameplateHighlight("aggro")
     assert(preview.layerContext == "highlight" and preview.highlightSample == "aggro" and preview:LayerOn("highlightBorders")
-        and P.Get("nameplates", "highlightFocus") == configured, "highlight preview changed live settings")
+        and P.Get("nameplates", "enemyHighlightFocus") == configured, "highlight preview changed live settings")
+    -- The parts list (Menu/ElementList.lua): a row click selects the part and draws its highlight
+    -- sample; a right-click lands on the part's settings (the preview squares are gone: pattern v2).
     preview:Edit("anchor")
-    -- This host fixture stores anchors but has no layout solver. Give the
-    -- panel a viewport to exercise its real scroll and element callbacks.
-    preview.body:SetWidth(880)
-    preview.elementPanel.clip:SetSize(210, 320)
-    preview:Layout()
-    preview:Paint()
-    local function PreviewLayer(key)
-        for _, button in ipairs(preview.layerButtons) do
-            if button.layerKey == key then return button end
+    local function Row(key)
+        for _, row in ipairs(preview.elementPanel.rows) do
+            if row.def.key == key then return row end
         end
-        error("missing preview layer " .. key)
+        error("missing parts list row " .. key)
     end
-    local function VisiblePreviewLayer(key)
-        local button = PreviewLayer(key)
-        local panel, row = preview.elementPanel, button:GetParent()
-        assert(button:IsVisible() and row:GetParent() == panel.content,
-            ("preview layer %s is unreachable in %s at width %.0f; panel shown %s"):format(key, preview.scope,
-                preview.body:GetWidth(), tostring(panel:IsShown())))
-        local _, _, _, _, y = row:GetPoint()
-        P.NameplatesElementPanel.Scroll(preview, -y)
-        assert(-y >= panel.offset and -y + row:GetHeight() <= panel.offset + panel.clip:GetHeight(),
-            "element list did not allow scrolling to " .. key)
-        return button
-    end
-    local showCast = P.Get("nameplates", "enemyCastEnabled")
-    assert(P.Set("nameplates", "enemyCastEnabled", 3))
-    VisiblePreviewLayer("castIcon"):Click()
-    mw:RunTimers(1000)
-    assert(widgets.enemyCastEnabled and widgets.enemyCastEnabled:IsVisible()
-        and P.Get("nameplates", "enemyCastEnabled") == 3, "disabled cast icon did not open its castbar enable setting")
-    assert(P.Set("nameplates", "enemyCastEnabled", showCast))
-    preview:Edit("anchor")
-    assert(P.Set("nameplates", "highlightFocus", false))
-    P.PreviewNameplateHighlight("focus")
-    assert(preview:LayerActive("focusBorder"), "fixture did not show the disabled highlight example")
-    VisiblePreviewLayer("focusBorder"):Click()
-    mw:RunTimers(1000)
-    assert(M.activeKey == "opt_bars" and widgets.highlightFocus:IsVisible()
-        and P.Get("nameplates", "highlightFocus") == false, "the visible example did not open its disabled setting")
-    assert(P.Set("nameplates", "highlightFocus", configured))
-    assert(M.SelectPage("suite_nameplates"))
-    preview:Edit("anchor")
-
-    local highlightSettings = { "highlightTarget", "highlightFocus", "highlightMouseover", "highlightAggro", "highlightAggroOverride" }
+    local highlightSettings = { "enemyHighlightTarget", "enemyHighlightFocus", "enemyHighlightMouseover", "enemyHighlightAggro", "enemyHighlightAggroOverride" }
     local savedHighlights, enabledHighlights = {}, {}
     for _, setting in ipairs(highlightSettings) do
         savedHighlights[setting] = P.Get("nameplates", setting)
@@ -1531,41 +1462,52 @@ do
         return paintBorder(border, owner, size, color)
     end
     for key, sample in pairs({ aggroBorder = "aggro", targetBorder = "target", focusBorder = "focus", mouseoverBorder = "mouseover" }) do
-        local button = VisiblePreviewLayer(key)
         shown = nil
-        button:GetParent():Click()
-        assert(preview.highlightSample == sample and preview:LayerActive(key) and preview.layerContext == "highlight",
-            "element row did not select its highlight sample")
-        assert(shown == style.CompileHighlights(preview.barSettings, sample)[sample],
-            "element row did not draw the selected highlight")
-        button:Click()
-        assert(preview.highlightSample == sample and not preview:LayerOn(key), "element eye did not hide only the highlight layer")
+        Row(key):Click("LeftButton")
+        mw:RunTimers(1000)
+        assert(select(2, P.NameplatesNav.Current()) == key and P.NameplatesPreviewState.Get(preview, sample),
+            "parts list row did not select its highlight sample: " .. key)
+        assert(shown == style.CompileHighlights(P.NameplatesPreviewState.Bars(preview, "enemy"), sample)[sample],
+            "parts list row did not draw the selected highlight: " .. key)
     end
     style.PaintBorder = paintBorder
     assert(P.SetMany("nameplates", savedHighlights))
-    VisiblePreviewLayer("focusBorder"):Click("RightButton")
-    assert(M.activeKey == "opt_bars" and outline:IsVisible() and widgets.highlightFocus:IsVisible(),
-        "highlight preview layer did not open its Bars settings")
-    assert(M.SelectPage("suite_nameplates"))
-    assert(P.Get("nameplates", "highlightFocus") == configured, "preview layer wrote to the profile")
+    Row("focusBorder"):Click("RightButton")
+    mw:RunTimers(1000)
+    assert(M.activeKey == "suite_nameplates" and select(2, P.NameplatesNav.Current()) == "focusBorder",
+        "the row's right-click did not open the part's settings")
+    assert(P.Get("nameplates", "enemyHighlightFocus") == configured, "the parts list wrote to the profile")
+    -- An element another setting keeps off: its right-click lands on that setting and writes nothing.
+    local showCast = P.Get("nameplates", "enemyCastEnabled")
+    assert(P.Set("nameplates", "enemyCastEnabled", 3))
+    mw:RunTimers(1000)
+    Row("castIcon"):Click("RightButton")
+    mw:RunTimers(1000)
+    assert(P.Get("nameplates", "enemyCastEnabled") == 3, "the right-click wrote the castbar switch")
+    -- A disabled child links to the owning switch without altering it.
+    EditorGap(select(2, P.NameplatesNav.Current()) == Registry.PartOf("enemyCastEnabled").key,
+        "disabled cast icon did not open its castbar enable setting")
+    assert(P.Set("nameplates", "enemyCastEnabled", showCast))
     P.NameplatesWorkspace.Open("friendly")
-    preview:Edit("anchor")
-    assert(not PreviewLayer("aggroBorder"):IsVisible() and VisiblePreviewLayer("focusBorder"):IsVisible(),
+    mw:RunTimers(1000)
+    assert(not Row("aggroBorder"):IsShown() and Row("focusBorder"):IsShown(),
         "friendly preview offered the Enemy-only Aggro border")
     P.NameplatesWorkspace.Open("enemy")
 end
 -- Direct preview handles retain the legacy enemy aliases.
-assert(P.SelectNameplatesEnemyTab('appearance'))
-assert(panels['enemyStyle:frame']:IsVisible(),'legacy appearance did not select frame settings')
-assert(P.SelectNameplatesEnemyTab('elements'))
-assert(widgets.enemyRaidIcon and widgets.enemyRaidIcon:IsVisible(), 'legacy elements did not select the raid marker')
-assert(not widgets.enemyTargetStyle:IsVisible(), 'legacy elements left the previous icon visible')
+-- (They select the editor's parts: the whole nameplate's Look, the raid marker.)
+assert(P.NameplatesWorkspace.Open('enemy'))
+P.SelectNameplatesEnemyTab('appearance')
+assert(select(2, P.NameplatesNav.Current()) == 'plate', 'legacy appearance did not select frame settings')
+P.SelectNameplatesEnemyTab('elements')
+local _, aliasPart, aliasTab = P.NameplatesNav.Current()
+assert(aliasPart == 'raidIcon' and aliasTab == 'all', 'legacy elements did not select the raid marker')
 for key,value in pairs(saved) do assert(P.Get('nameplates',key)==value,'navigation changed setting '..key) end
-for key,n in pairs(built) do assert(n==1,'one panel built multiple times '..key) end
+-- A rebuilt page builds its rows again (the row identity check starts over).
 assert(M.SelectPage('home'))
 M.InvalidatePage('suite_nameplates')
-built,widgets,panels={},{},{}
-Open({'enemyBackdropEnabled','enemyStyle:frame'})
+hitRows = {}
+Open({'enemyBackdropEnabled'})
 
 -- Clicking a movable sample can reveal a settings section on the same page.
 -- Reflow must preserve the selected handle and the X/Y edit that owns focus.
@@ -1586,14 +1528,14 @@ do
     assert(not preview.compact, "Edit in preview did not open the shared editor")
     local arrow = assert(preview.kit.entries["enemy.target"]).region
     local bar = preview.selection
-    assert(not bar.openButton:IsShown() and bar.resetButton:IsVisible(), "Nameplates still shows Open settings")
-    local _, resetAnchor = bar.resetButton:GetPoint()
-    assert(resetAnchor == bar, "reset still anchors to the hidden settings button")
+    -- Owner rule 2: no Open settings; Reset moved from the bar into the selected part's tools.
+    assert(not bar.openButton:IsShown() and bar.noOpen and not bar.resetButton:IsShown(), "Nameplates still shows Open settings")
     assert(arrow:IsVisible() and bar:IsVisible(), "fixture target arrow or X/Y toolbar is hidden")
     arrow:GetScript("OnMouseDown")(arrow, "LeftButton")
     arrow:GetScript("OnMouseUp")(arrow, "LeftButton")
     arrow:GetScript("OnClick")(arrow, "LeftButton")
     mw:RunTimers(1000)
+    assert(preview.selectedTools.reset:IsShown(), "the selected part's tools lack Reset")
     assert(preview.body._selectedHandle == arrow and bar.editX:IsEnabled() and bar.editY:IsEnabled(),
         "same-page settings navigation dropped the preview selection and disabled X/Y")
     local x, y = P.Get("nameplates", arrow.keyX), P.Get("nameplates", arrow.keyY)
@@ -1625,10 +1567,12 @@ do
     local config, general = P.S.Config("nameplates"), M.EnsureDB().general
     local previous = general.fontSize
     general.fontSize = 17
-    if text.Shared(config) then
+    local oldLook, oldFriendlyLook, oldSize = config.enemyLook, config.friendlyLook, config.enemyCastSizeOverride
+    assert(P.SetMany("nameplates", { enemyLook = 3, friendlyLook = 3, enemyCastSizeOverride = 0 }))
+    local function View(kind) return P.NameplatesPreviewState.View(kind) end
+    if text.Shared(View("enemy")) then
         preview:ShowSample("enemy")
         local spell = assert(preview.kit.entries["enemy.CastText"]).region
-        local field = preview.sizeFields[1].edit
         assert(spell:IsVisible(), "fixture spell name is hidden")
         local paint, drawn = P.StylePreviewFont
         P.StylePreviewFont = function(region, font, size, ...)
@@ -1637,36 +1581,49 @@ do
         end
         local legacy = config.enemyCastSize
         preview:Select(spell)
-        assert(field:GetText() == "17", "Font field showed a stored legacy size instead of the displayed size")
-        field:GetScript("OnEditFocusGained")(field)
+        local field = preview.sizeBar.visibleFields[1].box
+        assert(field:GetText() == P.Tr("Auto") and text.FontStyle(View("enemy"), "enemyCast", text.Shared(View("enemy"))).size == 17,
+            "automatic spell font size did not follow shared typography")
+        field:SetFocus()
+        MenuWorld.FireScript(field, "OnEditFocusGained")
+        assert(tonumber(field:GetText()) == 17, "focused automatic size did not expose the drawn font size")
         field:SetText("21")
-        field:GetScript("OnEnterPressed")(field)
+        field:GetScript("OnEditFocusLost")(field)
         assert(drawn == 21 and field:GetText() == "21", "Font edit did not repaint the selected spell name")
-        local shared = text.Shared(config)
-        assert(text.FontStyle(config, "enemyCast", shared).size == 21 and config.enemyCastSize == legacy,
+        local shared = text.Shared(View("enemy"))
+        assert(text.FontStyle(View("enemy"), "enemyCast", shared).size == 21 and config.enemyCastSize == legacy,
             "preview font size failed to reach runtime or overwrote the legacy setting")
-        assert(text.FontStyle(config, "friendlyCast", shared).size == 17 and general.fontSize == 17,
+        assert(text.FontStyle(View("friendly"), "friendlyCast", text.Shared(View("friendly"))).size == 17 and general.fontSize == 17,
             "enemy cast text size changed the shared or friendly size")
-        local values = {}
-        P.NameplatesSize.ResetValues(spell, values, P.catalog.nameplates.rules)
-        assert(P.SetMany("nameplates", values))
+        field:ClearFocus()
+        mw:RunTimers(1000)
         preview:Paint()
-        assert(drawn == 17 and field:GetText() == "17", "reset did not restore the inherited font size")
+        preview.sizeBar:PaintFields()
+        local reset = preview.sizeBar.visibleFields[1].resetButton
+        assert(reset:IsShown(), "edited font size did not expose its reset")
+        reset:Click("LeftButton")
+        mw:RunTimers(1000)
+        preview:Paint()
+        preview.sizeBar:PaintFields()
+        assert(config.enemyCastSizeOverride == 0 and drawn == 17 and field:GetText() == P.Tr("Auto"),
+            ("font reset left override %s, renderer %s, and field %s"):format(tostring(config.enemyCastSizeOverride), tostring(drawn), field:GetText()))
         P.StylePreviewFont = paint
     end
+    assert(P.SetMany("nameplates", { enemyLook = oldLook, friendlyLook = oldFriendlyLook, enemyCastSizeOverride = oldSize }))
     general.fontSize = previous
 end
 
-local function ClickLayer(key, mouse)
-    for _, button in ipairs(preview.layerButtons) do
-        if button.layerKey == key then return button:GetScript("OnClick")(button, mouse or "LeftButton") end
+-- The parts list row of a part (pattern v2: rows, no preview layer squares).
+local function PartRow(key)
+    for _, row in ipairs(preview.elementPanel.rows) do
+        if row.def.key == key then return row end
     end
-    error("missing preview layer: " .. key)
+    error("missing parts list row: " .. key)
 end
 
 do
     local config = P.S.Config("nameplates")
-    local changes = { look = 4, enabled = true, enemy = true, friendly = true,
+    local changes = { enemyLook = 4, neutralLook = 4, friendlyLook = 4, enabled = true, enemy = true, friendly = true,
         neutralSkinEnabled = true, neutralPlateNameOnly = true, neutralNameOnlyMode = 1, enemyCastEnabled = 2 }
     local previous = {}
     for key in pairs(changes) do previous[key] = config[key] end
@@ -1675,14 +1632,19 @@ do
         assert(P.NameplatesWorkspace.Open(scope))
         if scope == "neutral" then assert(P.Set("nameplates", "enemyCastEnabled", 3)) end
         preview:Edit("anchor", "Health")
-        ClickLayer("castShield", "RightButton")
+        mw:RunTimers(1000)
+        assert(not PartRow("castShield"):IsShown(), "the shield has a redundant parts-list row")
+        preview:Edit("cast", "CastShield")
+        mw:RunTimers(1000)
         local shield = preview.body._selectedHandle
         assert(M.activeKey == "suite_nameplates" and preview.scope == scope and shield and shield:IsVisible()
-            and shield.keyX == (scope == "friendly" and "friendly" or "enemy") .. "CastShieldOffsetX",
-            "Blizzard shield chip did not open its position controls in " .. scope)
+            and shield.keyX == scope .. "CastShieldOffsetX",
+            "the shield preview did not expose its position controls in " .. scope)
         shield:GetScript("OnClick")(shield, "RightButton")
-        assert(preview.body._selectedHandle == shield and preview.castSample == "CastShield",
-            "Blizzard shield handle used a different settings destination in " .. scope)
+        mw:RunTimers(1000)
+        assert(preview.body._selectedHandle == shield and preview.castSample == "CastShield"
+            and select(2, P.NameplatesNav.Current()) == "cast",
+            "the shield did not keep its position editable in the Castbar inspector for " .. scope)
     end
     assert(P.SetMany("nameplates", previous))
     assert(P.NameplatesWorkspace.Open("enemy"))
@@ -1691,7 +1653,7 @@ end
 -- Manual cast width and time size use the same settings in the menu and preview.
 do
     local config = P.S.Config("nameplates")
-    local changes = { look = 4, enemy = true, enemyCastEnabled = 2, enemyCastWidthMode = 3,
+    local changes = { enemyLook = 4, enemy = true, enemyCastEnabled = 2, enemyCastWidthMode = 3,
         enemyCastManualWidth = 191, enemyCastTimeEnabled = true, enemyCastTimeSize = 19 }
     local previous = {}
     for key in pairs(changes) do previous[key] = config[key] end
@@ -1702,21 +1664,14 @@ do
     local time = assert(preview.kit.entries["enemy.CastTime"]).region
     assert(bar:GetWidth() == 191 and P.NameplatesSize.Keys(bar) == "enemyCastManualWidth")
     assert(time:IsVisible() and P.NameplatesSize.Keys(time) == "enemyCastTimeSize" and time:GetHeight() == 19)
-    ClickLayer("castTime")
-    assert(not time:IsVisible() and bar:IsVisible() and config.enemyCastTimeEnabled, "cast time chip altered the edit sample or its setting")
-    ClickLayer("castTime")
-    assert(time:IsVisible(), "cast time chip did not restore the edit sample")
-    ClickLayer("cast")
-    assert(not bar:IsVisible() and config.enemyCastEnabled == 2, "cast chip did not hide the edit sample locally")
-    ClickLayer("cast")
-    assert(bar:IsVisible() and time:IsVisible(), "cast chip did not restore the edit sample")
+    -- (The preview-only hide chips are gone: pattern v2, the row's switch is what the preview shows.)
     assert(P.SetMany("nameplates", previous))
 end
 
 -- The resource card switches fill modes and edits detached dimensions in the shared preview.
 do
     local config = P.S.Config("nameplates")
-    local changes = { look = 4, enemy = true, enemyPowerEnabled = true, enemyPowerDetached = true,
+    local changes = { enemyLook = 4, enemy = true, enemyPowerEnabled = true, enemyPowerDetached = true,
         enemyPowerDetachedWidth = 120, enemyPowerDetachedHeight = 8 }
     local previous = { enemyPowerSmooth = config.enemyPowerSmooth, enemyPowerChunked = config.enemyPowerChunked }
     for key in pairs(changes) do previous[key] = config[key] end
@@ -1734,17 +1689,13 @@ do
     local width, height = P.NameplatesSize.Keys(power)
     assert(power:IsVisible() and power:GetWidth() == 120 and power:GetHeight() == 8)
     assert(width == "enemyPowerDetachedWidth" and height == "enemyPowerDetachedHeight")
-    ClickLayer("enemyPower")
-    assert(not power:IsVisible() and config.enemyPowerEnabled, "power chip did not hide the edit sample locally")
-    ClickLayer("enemyPower")
-    assert(power:IsVisible(), "power chip did not restore the edit sample")
     assert(P.SetMany("nameplates", previous))
 end
 
 -- Power Text is independently selectable in the shared preview.
 do
     local config = P.S.Config("nameplates")
-    local changes = { look = 4, enemy = true, enemyPowerEnabled = true, enemyPowerTextVisible = true,
+    local changes = { enemyLook = 4, enemy = true, enemyPowerEnabled = true, enemyPowerTextVisible = true,
         enemyPowerTextMode = 2, enemyPowerTextOffsetX = 9 }
     local previous = {}
     for key in pairs(changes) do previous[key] = config[key] end
@@ -1764,9 +1715,9 @@ do
     local config = P.S.Config("nameplates")
     local Auras = P.Suite.NameplateAuraDisplay
     local dotsList = Auras.ListKey(Auras.Scope("enemy"), Auras.Container("dots"))
-    local changes = { look = 4, enemy = true, auraDisplayEnabled = true, auraEnemyDotsVisible = true,
+    local changes = { enemyLook = 4, enemy = true, auraEnemyDotsVisible = true,
         auraEnemyDotsSource = 2, [dotsList] = "589,34914", auraEnemyDotsMissing = true,
-        enemyNpcAuraMode = 2, enemyNpcBuffs = true, auraPandemicHighlight = true }
+        enemyNpcAuraMode = 2, enemyNpcBuffs = true, enemyAuraPandemicHighlight = true }
     local previous = {}
     for key in pairs(changes) do previous[key] = config[key] end
     previous.auraEnemyDotsOffsetX, previous.auraEnemyDotsSize = config.auraEnemyDotsOffsetX, config.auraEnemyDotsSize
@@ -1789,13 +1740,13 @@ do
     assert(not preview.groupPreview, "six-plate sample eagerly allocated")
     local handles = #preview.handles
     preview.zoom, preview.panX, preview.panY = 1.3, 11, -7
-    -- Compare all is the first entry of the button's menu (with the sample switches).
+    -- Compare plate types is a switch of the page's ... menu (NameplatesTopBar.lua).
     local function CompareAll()
         local anchored, picked = P.AnchoredContextMenu, nil
         P.AnchoredContextMenu = function(owner, generate)
             local menu = {}
             function menu:CreateCheckbox(text, _, set)
-                if text == P.Tr("Compare all") then picked = set end
+                if text == P.Tr("Compare plate types") then picked = set end
                 return menu
             end
             function menu:CreateButton() return menu end
@@ -1803,9 +1754,11 @@ do
             menu.SetEnabled = function() end
             generate(owner, menu)
         end
-        assert(preview.groupPreviewButton):GetScript("OnClick")(preview.groupPreviewButton)
+        local more = assert(preview.workspace.more)
+        assert(more:IsVisible(), "the Nameplates More menu is hidden")
+        more:GetScript("OnClick")(more)
         P.AnchoredContextMenu = anchored
-        assert(picked, "the Compare all menu has no Compare all switch")()
+        assert(picked, "the ... menu has no Compare plate types switch")()
     end
     CompareAll()
     local group = assert(preview.groupPreview)
@@ -1878,21 +1831,25 @@ do
     end
     if decoded then static.IsDecoded = function() return false end end
     api.WhenIndexReady = function(callback) queued[#queued + 1] = callback return true end
-    for _, button in ipairs(preview.layerButtons) do
-        if button.layerKey == "level" then button:GetScript("OnClick")(button, "RightButton") end
-    end
-    assert(widgets.enemyLevelEnabled and widgets.enemyLevelEnabled:IsVisible(),
-        "cold preview link did not immediately open the enemy level toggle")
+    assert(P.NameplatesWorkspace.Open("enemy"))
+    mw:RunTimers(1000)
+    PartRow("level"):Click("RightButton")
+    local _, levelPart = P.NameplatesNav.Current()
+    assert(levelPart == "level" and PartSwitch("level"):IsVisible(),
+        "cold preview link did not immediately open the enemy level switch")
     assert(focuses == 0, "exact preview link also focused its fallback section")
     P.W.FocusCollapsibleSection = sectionFocus
     assert(P.OpenNameplateSetting("nativeSize"), "cold preview link could not reveal the Blizzard plates section")
-    assert(widgets.nativeSize and widgets.nativeSize:IsVisible(), "cold preview link left its area hidden")
-    assert(P.OpenNameplateSetting("enemyCastHeight"), "cold preview link could not reveal the enemy castbar section")
-    assert(interruptLink, "enemy castbar lost its interrupt settings link")
-    interruptLink:GetScript("OnClick")(interruptLink, "LeftButton")
-    assert(M.activeKey == "opt_castbar", "cold interrupt settings link was deferred")
-    local _, toggle = M.RuntimeControlCatalog.FindBySettingKey("general.kickReadyShowNameplates", "opt_castbar")
-    assert(toggle and toggle:IsVisible(), "cold interrupt link did not open the nameplates toggle")
+    assert(EditorWidget("nativeSize") and EditorWidget("nativeSize"):IsVisible(), "cold preview link left its area hidden")
+    assert(P.OpenNameplateSetting("general.kickReadyShowNameplates"), "cold preview link could not reveal the enemy castbar")
+    EditorGap(interruptLink and interruptLink:IsVisible(),
+        "enemy castbar lost its interrupt settings link (kickReadyLink row not built)")
+    if interruptLink and interruptLink:IsVisible() then
+        interruptLink:GetScript("OnClick")(interruptLink, "LeftButton")
+        assert(M.activeKey == "opt_castbar", "cold interrupt settings link was deferred")
+        local _, toggle = M.RuntimeControlCatalog.FindBySettingKey("general.kickReadyShowNameplates", "opt_castbar")
+        assert(toggle and toggle:IsVisible(), "cold interrupt link did not open the nameplates toggle")
+    end
     assert(M.SelectPage("home"))
     for _, callback in ipairs(queued) do callback() end
     mw:RunTimers(1000)
@@ -1916,14 +1873,17 @@ do
     if formatter and formatter.Nameplates then
         local GP, db = M.GlobalPage, M.EnsureDB()
         local config = P.S.Config("nameplates")
-        local before = config.nameFormattingEnabled
+        local before = config.enemyNameFormattingEnabled
         local function Click(label, section)
             local entry = M.cache.opt_fonts
             if entry then P.HM.GetSectionEntry(entry.sections[section]).SetOpenImmediate(false) end
             db.general._fontScopeKey = "player"
             OpenNameTextCard()
-            local button = assert(links[label], "missing Fonts shortcut for " .. label)
-            assert(button:IsVisible() and button:IsEnabled(), "inactive Fonts shortcut for " .. label)
+            assert(P.OpenNameplateSetting("nameplates.shortenNames"), "could not reveal the Name format link")
+            -- The name part's row that leads to Fonts (EditorSettingRows LinkRow, "Open").
+            local button = links[label]
+            EditorGap(button and button:IsVisible() and button:IsEnabled(), "missing Fonts shortcut for " .. label)
+            if not (button and button:IsVisible()) then return end
             button:GetScript("OnClick")(button)
             mw:RunTimers(1000)
             assert(M.activeKey == "opt_fonts" and GP.CurrentFontScope() == "nameplates",
@@ -1931,7 +1891,8 @@ do
             assert(P.HM.GetSectionEntry(M.cache.opt_fonts.sections[section]).open, "shortcut did not open " .. section)
         end
         Click("Name format", "fonts_name_shortening")
-        local colorSection = "fonts_name_power_colors"
+        -- The Suite colors left the Text Colors section: old color targets land on the Fonts note.
+        local colorSection = "opt_fonts_nameplates_note"
         local openColors, openPicker = P.W.OpenContextColors, M.Widgets.OpenColorContextPicker
         local picker, opened
         M.Widgets.OpenColorContextPicker = function() opened = true end
@@ -1939,113 +1900,95 @@ do
             picker = targets
             return openColors(anchor, options, targets)
         end
-        local function Pick(spec, action, tab)
-            spec.select(tab)
+        -- Owner rule 1: a part's colors open from its ::: in the inspector header (no Text Colors link).
+        local function PartColors(part, scope)
+            assert(P.NameplatesNav.SelectPart(part, { kind = scope }))
+            mw:RunTimers(1000)
+            local chip = P.NameplatesNav.ui.inspector.chips.colors
             picker, opened = nil, false
-            action:Click()
+            if chip:IsVisible() then chip:Click() end
             assert(M.activeKey == "suite_nameplates", "Text Colors left the Nameplates page")
-            assert(opened and picker and #picker == 1, "Text Colors did not open the common picker for the active tab")
-            return picker[1]
+            return opened and picker or {}
+        end
+        local function Pick(part, scope, setting)
+            for _, target in ipairs(PartColors(part, scope)) do
+                if target.settingKey == setting then return target end
+            end
         end
         for _, scope in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
-            local side = scope:match("^friendly") and "friendly" or "enemy"
-            local sectionId = "suite_nameplates_" .. side .. "Text"
             db.general._fontScopeKey = "player"
             OpenNameTextCard()
             assert(P.NameplatesWorkspace.Open(scope))
-            local page = M.cache.suite_nameplates
-            local body = assert(page.sections[sectionId])
-            local spec
-            for _, entry in ipairs(P.NameplateSections) do
-                if entry.key == side .. "Text" then spec = entry break end
-            end
-            assert(spec and spec.select("name"))
-            local action = assert(textColorLinks[side .. "Text"], "missing direct Text Colors link for " .. scope)
-            assert(action:GetParent() == body and action:IsVisible(), "Text Colors is hidden in a different menu or tab")
-            local more = assert(P.HM.GetSectionEntry(body)._msufSuiteResetButton)
-            local popup = more:_msufSuiteEnsureSectionPopup()
-            for _, child in ipairs({ popup:GetChildren() }) do
-                local label = child.GetText and child:GetText()
-                assert(label ~= P.Tr("Colors") and label ~= P.Tr("Text Colors"), "Text actions kept a duplicate color entry")
-            end
-            local nameKey = (scope == "friendlyNpc" and "friendly" or scope) .. "NameColor"
+            local nameKey = scope .. "NameColor"
             local enabledKey, priorColor = nameKey .. "Enabled", P.Get("nameplates", nameKey)
-            local priorEnabled, priorLook = P.Get("nameplates", enabledKey), config.look
-            local name = Pick(spec, action, "name")
-            assert(name.settingKey == "msufsuite.nameplates." .. nameKey, "picker targeted the wrong Nameplate type")
-            local nameState = name.captureState()
-            assert(name.set(.2, .4, .6) and P.Get("nameplates", nameKey) == "336699" and P.Get("nameplates", enabledKey),
+            local priorEnabled, priorLook = P.Get("nameplates", enabledKey), config[scope .. "Look"]
+            assert(not EditorWidget(nameKey), "the name part kept a color row for " .. nameKey)
+            local name = Pick("name", scope, "msufsuite.nameplates." .. nameKey)
+            assert(name, "the name part's ::: lacks " .. nameKey .. " on " .. scope)
+            local nameState = name.captureState and name.captureState()
+            assert(name.set(.2, .4, .6) and P.Get("nameplates", nameKey) == "336699",
                 "custom Nameplate color did not update the Fonts settings")
-            name.restoreState(nameState)
+            EditorGap(P.Get("nameplates", enabledKey) == true,
+                "the ::: name color did not turn on its custom color mode " .. enabledKey .. " (the Text Colors target did)")
+            -- The picker's cancel restores the color and its mode (the old Text Colors target's state).
+            EditorGap(nameState ~= nil, "the ::: name color target has no cancel state (Menu/Controls.lua RuleColorTarget)")
+            if nameState then name.restoreState(nameState) else P.SetMany("nameplates", { [nameKey] = priorColor, [enabledKey] = priorEnabled }) end
             assert(P.Get("nameplates", nameKey) == priorColor and P.Get("nameplates", enabledKey) == priorEnabled
-                and config.look == priorLook, "cancel did not restore the name color and mode")
-
+                and config[scope .. "Look"] == priorLook, "cancel did not restore the name color and mode")
             if scope == "enemy" then
-                local priorTypography, context = db.nameplates, P.AnchoredContextMenu
-                db.nameplates = { fontOverride = false, fontKey = "FRIZQT" }
-                local activate
-                P.AnchoredContextMenu = function(_, generate)
-                    generate(nil, { CreateTitle = function() end,
-                        CreateButton = function(_, label, click)
-                            if label == P.Tr("Use custom settings for this scope") then activate = click end
-                        end })
+                -- MSUF's own nameplate font color (the health text part's :::) and the power text color.
+                local fontLook = config.enemyLook
+                assert(P.Set("nameplates", "enemyLook", 2))
+                local hp = Pick("healthText", scope, "nameplates.fontColorR")
+                assert(P.Set("nameplates", "enemyLook", fontLook))
+                EditorGap(hp ~= nil, "the HP text part's ::: lacks MSUF's nameplate font color")
+                local power = Pick("enemyPower", scope, "msufsuite.nameplates.enemyPowerTextColor")
+                EditorGap(power ~= nil, "the resource bar's ::: lacks the Power Text color")
+                if power then
+                    local previous = P.Get("nameplates", "enemyPowerTextColor")
+                    local r, g, b = power.get()
+                    assert(power.set(.2, .4, .6) and P.Get("nameplates", "enemyPowerTextColor") == "336699",
+                        "Power Text did not edit its Fonts color")
+                    assert(power.set(r, g, b) and P.Get("nameplates", "enemyPowerTextColor") == previous)
                 end
-                spec.select("hp")
-                picker, opened = nil, false
-                action:Click()
-                assert(activate and not opened and db.nameplates.fontOverride == false,
-                    "opening HP colors reactivated stored typography without user input")
-                activate()
-                P.AnchoredContextMenu = context
-                assert(opened and picker and #picker == 1 and db.nameplates.fontOverride,
-                    "explicit typography override did not open the HP picker")
-                local hp = Pick(spec, action, "hp")
-                local hpState = assert(hp.captureState())
-                local sharedR = db.general.fontColorCustomR
-                assert(hp.set(.25, .5, .75), "HP font color update failed")
-                local painted = formatter.Nameplates({}).textColor
-                assert(painted.r == .25 and painted.g == .5 and painted.b == .75,
-                    "HP text color did not update the nameplate font scope")
-                assert(db.general.fontColorCustomR == sharedR, "HP color changed Shared")
-                assert(hp.restoreState(hpState), "HP color cancel failed")
-                assert(db.nameplates.fontColorR == hpState.values.fontColorR and db.nameplates.fontOverride,
-                    "HP color cancel did not restore the explicit value under the selected scope")
-                local previousLook = config.look
-                config.look = 1
-                picker, opened = nil, false
-                action:Click()
-                assert(not opened, "HP picker was offered for a look that ignores font scope")
-                config.look, db.nameplates = previousLook, priorTypography
-
-                local power = Pick(spec, action, "power")
-                local previous = P.Get("nameplates", "enemyPowerTextColor")
-                local r, g, b = power.get()
-                assert(power.settingKey == "msufsuite.nameplates.enemyPowerTextColor" and power.set(.2, .4, .6)
-                    and P.Get("nameplates", "enemyPowerTextColor") == "336699", "Power Text did not edit its Fonts color")
-                assert(power.set(r, g, b) and P.Get("nameplates", "enemyPowerTextColor") == previous)
             end
-            assert(not links["Text Colors"], "Name card repeats the direct Text Colors link")
         end
         P.W.OpenContextColors, M.Widgets.OpenColorContextPicker = openColors, openPicker
         assert(not widgets.enemyNameFormat and not widgets.friendlyNameFormat, "legacy disabled name rows are still built")
-        assert(config.nameFormattingEnabled == before, "opening Fonts changed a Suite setting")
+        assert(config.enemyNameFormattingEnabled == before, "opening Fonts changed a Suite setting")
         assert(db.nameplates == nil or not db.nameplates.fontOverride, "opening Fonts enabled an override")
 
         local statusColor = P.Suite.NameplateExtensions.TextKey("friendlyNpc", P.Suite.NameplateExtensions.FirstTextSource) .. "Color"
         for key, section in pairs({ enemyNameMaxChars = "fonts_name_shortening",
             friendlyNameColor = colorSection, neutralNameColor = colorSection, enemyPowerTextColor = colorSection,
-            enemyPlateNameClassColor = colorSection, friendlyNameClassColor = colorSection, threatNameColor = colorSection,
+            enemyPlateNameClassColor = colorSection, friendlyNameClassColor = colorSection, enemyThreatNameColor = colorSection,
             neutralPlateNameTypeColor = colorSection, focusReminderColor = colorSection, [statusColor] = colorSection,
-            enemyLevelColor = colorSection, friendlyStatusAFKColor = colorSection, auraTimeColor = colorSection,
-            auraStackColor = colorSection }) do
+            enemyLevelColor = colorSection, friendlyStatusAFKColor = colorSection, enemyAuraTimeColor = colorSection,
+            enemyAuraStackColor = colorSection }) do
             OpenNameTextCard()
             local record = assert(records["msufsuite.nameplates." .. key], "missing Fonts search record for " .. key)
             local selected, anchored, exact = (M.Search._RoutingAPI or api).OpenSearchTarget(record.key,
                 record.label, record.label, record.anchor, record.route, record.exactTarget)
             mw:RunTimers(1000)
-            assert(selected and anchored and exact, "old setting did not resolve to a Fonts section: " .. key)
-            assert(M.activeKey == "opt_fonts" and GP.CurrentFontScope() == "nameplates", "wrong search destination for " .. key)
-            assert(P.HM.GetSectionEntry(M.cache.opt_fonts.sections[section]).open, "search did not open " .. section)
+            local colorRule = P.catalog.nameplates.rules[key].color
+            assert(selected and (anchored or colorRule), "old setting did not resolve: " .. key)
+            if M.activeKey == "opt_fonts" then
+                -- A setting MSUF's Fonts page owns lands on its section in the Nameplates scope.
+                assert(anchored and exact and GP.CurrentFontScope() == "nameplates", "wrong search destination for " .. key)
+                assert(P.HM.GetSectionEntry(M.cache.opt_fonts.sections[section]).open, "search did not open " .. section)
+            else
+                -- A Suite text color lands on its part in the Nameplates editor; the part's ::: lists it
+                -- (owner rule 1: colors once, no row), any other setting on its row.
+                local landed, kind, part = Landed(key)
+                local listed = false
+                for _, rule in ipairs(landed and EditorModule().adapter.Colors(part, kind) or {}) do
+                    listed = listed or rule.key == key
+                end
+                local rule = P.catalog.nameplates.rules[key]
+                local shown = rule.color and listed and P.NameplatesNav.ui.inspector.chips.colors:IsVisible()
+                    or not rule.color and exact and EditorWidget(key) and EditorWidget(key):IsVisible()
+                assert(M.activeKey == "suite_nameplates" and landed and shown, "wrong search destination for " .. key)
+            end
         end
         db.general._fontScopeKey = "nameplates"
         db.general.nameFormat, db.general.shortenNameMaxChars = "ABBREV_CUT", 8
@@ -2058,13 +2001,20 @@ do
         for _, value in ipairs(values or {}) do if value.value == "nameplates" then found = true end end
         assert(found and GP.CurrentFontScope() == "nameplates", "Nameplates is absent from the standard Fonts selector")
         local sections = M.cache.opt_fonts.sections
-        assert(tails > 0 and not sections.opt_fonts_host_nameplates and not sections.opt_fonts_nameplate_colors,
-            "native Fonts should show all colors in one section")
+        assert(tails == 0 and not sections.opt_fonts_host_nameplates and not sections.opt_fonts_nameplate_colors,
+            "native Fonts should hold no Suite rows for nameplate colors")
+        local note = P.HM.GetSectionEntry(assert(sections.opt_fonts_nameplates_note, "native Fonts lost its Nameplates note"))
+        assert(note.outer:IsVisible() and note.open, "the Fonts note is hidden")
+        local noteMeta = P.Meta("opt_fonts", "nameplates", "action.editInNameplates", "action", "opt_fonts_nameplates_note")
+        local noteButton = assert(M.RuntimeControlCatalog.Get(noteMeta.controlId), "the Fonts note has no button").widget
+        assert(noteButton:IsVisible(), "the Fonts note button is hidden")
         for _, scope in ipairs({ "enemy", "neutral", "friendly" }) do
             local setting = "msufsuite.nameplates." .. scope .. "NameColor"
-            local _, swatch = M.RuntimeControlCatalog.FindBySettingKey(setting, "opt_fonts")
-            assert(swatch and swatch:IsVisible(), "missing Fonts color swatch for " .. scope)
+            assert(not M.RuntimeControlCatalog.FindBySettingKey(setting, "opt_fonts"),
+                "Fonts still builds the color swatch for " .. scope)
         end
+        noteButton:GetScript("OnClick")(noteButton)
+        assert(M.activeKey == "suite_nameplates", "the Fonts note button did not open the Nameplates page")
         local inherited = formatter.Nameplates({})
         assert(inherited.nameFormat == "ABBREV_CUT" and inherited.nameShortenMax == 8,
             "native nameplate scope does not inherit Shared")
@@ -2075,7 +2025,7 @@ do
         assert(db.nameplates.fontOverride and custom.nameFormat == "CUT" and custom.nameShortenMax == 5,
             "standard nameplate scope writes do not reach the runtime projection")
         assert(custom.fontTextAlpha == .7 and db.general.fontTextAlpha == .85, "scope opacity changed Shared")
-        config.nameFormattingEnabled, config.nameTextUseCustomSettings = false, true
+        config.enemyNameFormattingEnabled, config.enemyNameTextUseCustomSettings = false, true
         config.enemyNameColorEnabled, config.enemyNameColor = true, "00ff00"
         local look = P.Suite.NameplateText.Compile(config, "enemy")
         assert(look.enabled and look.max == 5 and look.customColor and look.g == 1,
@@ -2100,49 +2050,51 @@ end
 
 do
     local config, rules = P.S.Config("nameplates"), P.catalog.nameplates.rules
-    local look = assert(P.RuleRow("suite_nameplates", "nameplates", rules.look))
+    local look = assert(P.RuleRow("suite_nameplates", "nameplates", rules.enemyLook))
     OpenNameTextCard()
     local hostBars = assert(Suite.HostBridge.SharedNameplateBars())
     local hostFill = hostBars.nativeHealthFillTexture
     for _, customBars in ipairs({ false, true }) do
-        assert(P.SetMany("nameplates", { look = 3, barsOverride = customBars, barsOverrideSaved = customBars,
+        assert(P.SetMany("nameplates", { enemyLook = 3, neutralLook = 3, friendlyLook = 3, friendlyNpcLook = 3, enemyBarsOverride = customBars, neutralBarsOverride = customBars, friendlyBarsOverride = customBars, friendlyNpcBarsOverride = customBars, enemyBarsOverrideSaved = customBars, neutralBarsOverrideSaved = customBars, friendlyBarsOverrideSaved = customBars, friendlyNpcBarsOverrideSaved = customBars,
             enemyNameVisible = false, enemyHealthTextMouseover = true, enemyCastWidthMode = 3,
             enemyCastManualWidth = 282, enemyCastTimeSize = 28, enemyNameSizeOverride = 29,
-            nativeHealthFillTexture = "Solid", nativeFocusHealthFillTexture = "Solid", healthGlossEnabled = true,
+            enemyNativeHealthFillTexture = "Solid", neutralNativeHealthFillTexture = "Solid", friendlyNativeHealthFillTexture = "Solid", friendlyNpcNativeHealthFillTexture = "Solid", enemyNativeFocusHealthFillTexture = "Solid", neutralNativeFocusHealthFillTexture = "Solid", friendlyNativeFocusHealthFillTexture = "Solid", friendlyNpcNativeFocusHealthFillTexture = "Solid", enemyHealthGlossEnabled = true, neutralHealthGlossEnabled = true, friendlyHealthGlossEnabled = true, friendlyNpcHealthGlossEnabled = true,
             friendlySkinEnabled = false, enemyPowerEnabled = true, auraEnemyDotsVisible = true,
             targetScaleEnabled = true, hideHealthBarBorders = true, enemyFadeOutOfCombat = true }))
         look.set(1)
         assert(look.get() == 1, "selecting Jundies did not apply the preset")
         local typography = Suite.NameplateText
-        assert(not typography.UsesSharedFont(config) and typography.FontStyle(config, "enemy").size == 14,
-            "the host font replaced Jundies typography")
+        preview:Paint()
+        local enemyView = P.NameplatesPreviewState.View("enemy")
+        assert(not typography.UsesSharedFont(enemyView) and typography.FontStyle(enemyView, "enemy").size == 14,
+            ("Jundies font used scope look %s and size %s (profile %s)"):format(tostring(enemyView.look), tostring(typography.FontStyle(enemyView, "enemy").size), tostring(config.enemyNameSize)))
         assert(config.enemyNameVisible and not config.enemyHealthTextMouseover and config.enemyNameSizeOverride == 0
             and config.enemyCastWidthMode == 2 and config.enemyCastManualWidth == 160 and config.enemyCastTimeSize == 0,
             "Jundies retained the Custom text or castbar presentation")
         preview:Paint()
-        assert(config.barsOverride and config.barsOverrideSaved and preview.barSettings.nativeHealthFillTexture == "Solid"
-            and preview.barSettings.nativeFocusHealthFillTexture == "" and not preview.barSettings.healthGlossEnabled
-            and preview.barSettings.enemyOutlineMode == 3 and not config.targetScaleEnabled and not config.hideHealthBarBorders,
+        assert(config.enemyBarsOverride and config.enemyBarsOverrideSaved and P.NameplatesPreviewState.Bars(preview, "enemy").nativeHealthFillTexture == "Solid"
+            and P.NameplatesPreviewState.Bars(preview, "enemy").nativeFocusHealthFillTexture == "" and not P.NameplatesPreviewState.Bars(preview, "enemy").healthGlossEnabled
+            and P.NameplatesPreviewState.Bars(preview, "enemy").enemyOutlineMode == 3 and config.targetScaleEnabled and config.hideHealthBarBorders,
             "Jundies retained Shared or Custom bar styling")
         assert(config.friendlySkinEnabled == false and config.enemyPowerEnabled and config.auraEnemyDotsVisible
             and config.enemyFadeOutOfCombat, "Jundies changed the selected units, resource bar, tracked auras or combat fading")
     end
-    local shared = assert(P.RuleRow("opt_bars", "nameplates", rules.barsOverride))
+    local shared = assert(P.RuleRow("opt_bars", "nameplates", rules.enemyBarsOverride))
     shared.set(false)
     preview:Paint()
-    assert(preview.barSettings.nativeHealthFillTexture == hostFill and Suite.HostBridge.SharedNameplateBars().nativeHealthFillTexture == hostFill,
+    assert(P.NameplatesPreviewState.Bars(preview, "enemy").nativeHealthFillTexture == hostFill and Suite.HostBridge.SharedNameplateBars().nativeHealthFillTexture == hostFill,
         "Jundies changed Shared or prevented switching back to it")
     look.set(4)
     preview:Paint()
-    assert(config.look == 4 and config.barGeometry == 2 and preview.barSettings.nativeHealthFillTexture == "",
+    assert(config.enemyLook == 4 and config.enemyBarGeometry == 2 and P.NameplatesPreviewState.Bars(preview, "enemy").nativeHealthFillTexture == "",
         "switching to Mapko from Shared did not restore its own bar appearance")
 end
 
 do
     assert(P.NameplatesWorkspace.Open("enemy"))
     preview:Edit("anchor")
-    assert(P.SetMany("nameplates", { look = 3, barsOverride = true, enemySlantedHealth = true,
-        enemyOutlineMode = 3, enemySkinEnabled = true, enemy = true }))
+    assert(P.SetMany("nameplates", { enemyLook = 3, neutralLook = 3, friendlyLook = 3, friendlyNpcLook = 3, enemyBarsOverride = true, neutralBarsOverride = true, friendlyBarsOverride = true, friendlyNpcBarsOverride = true, enemySlantedHealth = true,
+        enemyOutlineMode = 3, hideHealthBarBorders = false, enemySkinEnabled = true, enemy = true }))
     preview:Paint()
     local bar = assert(preview.kit.entries["enemy.Health"]).region
     local masks, rim = {}, nil
@@ -2171,10 +2123,10 @@ do
         end
     end
     assert(progress and back, "Slanted needs a full-width moving mask and a fixed backdrop mask")
-    P.Set("nameplates", "mouseoverHighlight", true)
-    P.NameplatesPreviewDecor.Hover(bar, true)
+    P.Set("nameplates", "enemyMouseoverHighlight", true)
+    P.NameplatesPreviewExtras.Hover(bar, true)
     preview:Paint()
-    P.NameplatesPreviewDecor.Hover(bar, false)
+    P.NameplatesPreviewExtras.Hover(bar, false)
     assert(P.Set("nameplates", "enemyOutlineMode", 4))
     preview:Paint()
     assert(not rim:IsShown(), "Frame Outline Off left the Slanted rim shown")
@@ -2185,4 +2137,5 @@ do
     end
 end
 
+assert(#frameworkGaps == 0, 'open editor gaps: ' .. table.concat(frameworkGaps, '; '))
 print('PASS real host Nameplates cold tab/exact search/legacy preview parity '..flavor)

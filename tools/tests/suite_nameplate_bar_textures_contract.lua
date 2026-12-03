@@ -60,6 +60,9 @@ local private = {
     Layout = { Observe = function() observes = observes + 1 end },
 }
 private.Suite = private.NS
+local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+plateSupport.NameplateKinds(root, private.NS)
+local function Views(config) return plateSupport.NameplateViews(private.NS, config) end
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateExtensions.lua"))("Suite", private.NS)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("Nameplates", private)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeBars.lua"))("Suite", private.NS)
@@ -100,10 +103,21 @@ local function Region(atlas)
 end
 
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("Suite", private.NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("Suite", private.NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateShape.lua"))("Suite", private.NS)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/CastSettings.lua"))("Nameplates", private)
+assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateTextureRegions.lua"))("Nameplates", private)
 assert(loadfile((arg and arg[2]) or root .. "/MSUF_Suite_Nameplates/Textures.lua"))("Nameplates", private)
 local T = private.Textures
+local function ConfigureTextures(config, style, perType)
+    local views, styles = Views(config), {}
+    local settings = {}
+    for _, scope in ipairs(private.NS.NameplateKinds.List) do
+        settings[scope] = perType and perType[scope] or views[scope]
+        styles[scope] = style
+    end
+    return T.Configure(settings, styles)
+end
 local health = { barTexture = Region("native-health"), bgTexture = Region("native-background") }
 local function FitsHealth(texture)
     -- Blizzard's Modern background quad has asymmetric outsets. After moving
@@ -181,11 +195,10 @@ function cast:UpdateBarFillTexture(full)
     end
 end
 cast.statusBarAsset = fill.atlas
-local uf = { HealthBarsContainer = { healthBar = health }, CastBarsContainer = { castBar = cast } }
-private.PlatePrefix = function(frame) return frame.side or "enemy" end
+local uf = { isFriend = false, HealthBarsContainer = { healthBar = health }, CastBarsContainer = { castBar = cast } }
 local config = { nativeHealthFillTexture = "health", nativeHealthBackgroundTexture = "healthBack",
     nativeCastFillTexture = "cast", nativeCastBackgroundTexture = "castBack" }
-T.Configure(config)
+ConfigureTextures(config)
 cast.barType, cast.notInterruptible = "secret", secretLocked
 fill.atlas = "secret"
 T.Apply(uf)
@@ -199,10 +212,11 @@ assert(fill.tint[1] == .8 and fill.tint[2] == .3, "a running restricted cast ren
 assert(cast.Background.coords[1] == 0 and cast.Background.coords[2] == 1
     and cast.Background.coords[3] == 0 and cast.Background.coords[4] == 1,
     "the custom castbar background kept atlas coordinates")
-local initialChecks = checks
-T.Configure(config)
+local initialChecks, initialReads = checks, reads
+assert(initialReads == 4 * #private.NS.NameplateKinds.List, "each type must resolve its four configured textures once")
+ConfigureTextures(config)
 for _ = 1, 100 do T.Apply(uf) end
-assert(checks == initialChecks and reads == 4 and observes == 1, "unchanged plates still run texture work")
+assert(checks == initialChecks and reads == initialReads and observes == 1, "unchanged plates still run texture work")
 assert(health.barTexture.writes == 1 and fill.writes == 1 and cast.Background.writes == 1
     and health.bgTexture.vertexWrites == 4)
 cast.nativeAtlas = "ui-castingbar-filling-channel"
@@ -233,11 +247,11 @@ sharedColors[1] = .4
 T.RefreshCastColors()
 assert(fill.tint[1] == .4 and fill.writes == textureWrites, "a host color change should only recolor the active cast")
 config.nativeCastFillColor = "00ff00"
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 assert(fill.tint[1] == 0 and fill.tint[2] == 1, "the Nameplates override did not supersede the shared color")
 config.nativeCastFillColor = ""
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 assert(fill.tint[1] == .4, "clearing the override did not restore the shared color")
 cast.nativeAtlas = "ui-castingbar-uninterruptable"
@@ -245,11 +259,11 @@ cast.barType = "uninterruptable"
 cast:UpdateBarFillTexture(false)
 assert(fill.path == "cast" and fill.tint[1] == .8 and fill.tint[2] == .3)
 config.nativeCastLockedColor = "ff00ff"
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 assert(fill.tint[1] == 1 and fill.tint[2] == 0 and fill.tint[3] == 1, "the locked color override was ignored")
 config.nativeCastLockedColor = ""
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 cast.barType, cast.notInterruptible = "secret", secretLocked
 cast:UpdateBarFillTexture(false)
@@ -278,20 +292,20 @@ cast:PlayFinishAnim()
 cast:RenderProgress()
 assert(fill.tint[1] == .4 and fill.tint[3] == .8, "the next completed cast inherited the previous lock")
 config.nativeCastFillColor = "00ff00"
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 cast:RenderProgress()
 assert(fill.tint[1] == 0 and fill.tint[2] == 1, "a color change during fade left the previous native color")
 config.nativeCastFillColor = ""
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 config.nativeCastFillTexture = ""
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 assert(cast.statusBarAsset == cast.fullAtlas and cast.color[1] == 1 and cast.color[2] == 1,
     "disabling the custom texture during fade retained its native color")
 config.nativeCastFillTexture = "cast"
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 cast.resetOnFinish = false
 for _, kind in ipairs({ "standard", "channel", "uninterruptable", "interrupted" }) do
@@ -323,18 +337,18 @@ NamePlateSetupOptions.useClassicHealthBar = false
 T.OnAnchors(uf)
 assert(FitsHealth(health.bgTexture), "returning to Modern lost the custom background fit")
 config.enemyOutlineMode = 2
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 assert(health.bgTexture.atlas == "UI-HUD-CoolDownManager-Bar-BG" and health.barTexture.path == "health",
     "the Blizzard outline must restore its background and keep the custom fill")
-uf.side = "friendly"
+uf.isFriend = true
 T.Apply(uf)
 assert(FitsHealth(health.bgTexture), "a faction change did not restore the custom background for the new side")
-uf.side = "enemy"
+uf.isFriend = false
 T.Apply(uf)
 assert(health.bgTexture.atlas == "UI-HUD-CoolDownManager-Bar-BG")
 config.enemyOutlineMode = 3
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 assert(FitsHealth(health.bgTexture), "Custom outline did not restore the selected background")
 T.Restore(uf)
@@ -360,14 +374,14 @@ health.bgTexture.locked = false
 T.Apply(uf)
 assert(health.bgTexture.path == "healthBack" and health.bgTexture.coords[3] == 0)
 assert(not FitsHealth(health.bgTexture), "Classic border art received Modern offsets")
-T.Configure({})
+ConfigureTextures({})
 T.Restore(uf)
 assert(health.bgTexture.path == "Interface\\Tooltips\\Nameplate-Border" and health.bgTexture.coords[3] == .5)
 assert(cast.Background.color[4] == .5 and cast.Background.tint[4] == 1)
 
 NamePlateSetupOptions.useClassicHealthBar = false
 cast.classicStyleCastBar = false
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 combat, fill.locked = true, true
 local healthWritesBeforeCast = health.barTexture.writes
@@ -386,17 +400,17 @@ cast:UpdateBarFillTexture(false)
 assert(fill.atlas == cast.nativeAtlas and cast.color[1] == .4 and cast.color[3] == .8,
     "the active cast was left white when the status bar declined the replacement asset")
 config.nativeCastFillTexture = ""
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 assert(fill.atlas == cast.nativeAtlas and cast.color[1] == 1 and cast.color[2] == 1 and cast.color[3] == 1,
     "disabling the custom cast texture retained a color-only override")
 config.nativeCastFillTexture, cast.rejectCustom = "cast", false
 cast.barType, cast.notInterruptible = "standard", nil
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 
 combat, fill.locked, health.bgTexture.locked = true, true, true
-T.Configure({})
+ConfigureTextures({})
 T.RestoreAll()
 assert(fill.path == "cast" and health.bgTexture.path == "healthBack")
 fill.locked, health.bgTexture.locked = false, false
@@ -405,15 +419,15 @@ assert(fill.atlas == cast.nativeAtlas and health.bgTexture.atlas == "UI-HUD-Cool
 
 combat = true
 uf.CanBeAccessedInContext = function() return not combat end
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 assert(events.PLAYER_REGEN_ENABLED and fill.atlas == cast.nativeAtlas)
-T.Configure({})
+ConfigureTextures({})
 T.RestoreAll()
 assert(not events.PLAYER_REGEN_ENABLED, "turning textures off retained a deferred paint")
 combat = false
 uf.forbidden = true
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 assert(health.bgTexture.atlas == "UI-HUD-CoolDownManager-Bar-BG" and observes == 3,
     "a forbidden plate reached the layout hook")
@@ -423,7 +437,7 @@ T.Apply(uf)
 cast:SetColorFill(0, 0, 0, 0)
 cast.barType = "secret"
 config.nativeCastFillTexture = "differentCast"
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 assert(cast.colorFill and cast.colorFill[4] == 0, "a texture change replaced the empowered stage backing")
 cast:UpdateBarFillTexture(true)
@@ -432,31 +446,39 @@ cast.barType = "uninterruptable"
 cast:UpdateBarFillTexture(false)
 assert(cast.statusBarAsset == "differentCast", "the next normal cast did not pick up the new texture")
 config.look = 1
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 assert(cast.Background.tint[1] > 0, "Jundies tinted a custom background pure black")
 config.nativeCastBackgroundTexture = "Solid"
-T.Configure(config)
+ConfigureTextures(config)
 T.Apply(uf)
 assert(cast.Background.tint[1] == 0 and cast.Background.tint[4] == .5, "Jundies lost its default dark background")
 T.Restore(uf)
 config.look, config.nativeCastFillTexture, config.nativeCastBackgroundTexture = nil, "cast", "castBack"
-T.Configure(config)
+ConfigureTextures(config)
 do
     local previewOptions = { Suite = setmetatable({
         ResolveTexture = function(key) return key ~= "" and key or nil end,
     }, { __index = private.NS }) }
     local path = (arg and arg[3]) or root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewDecor.lua"
+    -- The plate's states (uninterruptible, interrupted) and the cast outline painter.
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewState.lua"))("Options", previewOptions)
     assert(loadfile(path))("Options", previewOptions)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewExtras.lua"))("Options", previewOptions)
     local values = { look = 1, enemy = true, nativeCastFillTexture = "cast" }
     local function Get(_, key) return values[key] end
+    previewOptions.NameplatesRegistry = { Stored = function(scope, key)
+        return private.NS.NameplateKinds.BitsOf[key] and private.NS.NameplateKinds.Key(scope, key) or key
+    end }
+    previewOptions.S = { Config = function() return plateSupport.NameplateConfig(private.NS, values) end }
+    previewOptions.catalog = { nameplates = { rules = {} } }
     local sample = {
         prefix = "enemy",
         cast = { GetFrameLevel = function() return 1 end },
         castProgress = cast,
         castBack = Region(),
     }
-    local editor, metrics = {}, { opacity = true }
+    local editor, metrics = {}, { scope = "enemy", opacity = true }
     local Paint = previewOptions.NameplatesPreviewDecor.CastPresentation
     Paint(editor, sample, metrics, Get)
     assert(sample.castBack.atlas == "ui-castingbar-background")
@@ -556,7 +578,7 @@ do
         Restore = function(frame) assert(frame == cast) restored = true return true end,
     }
     cast.barType = "standard"
-    T.Configure({}, style)
+    ConfigureTextures({}, style)
     T.Apply(uf)
     assert(applied == style and fill.path == "hostFill" and cast.Background.path == "hostBack")
     assert(cast.Background.tint[2] == .24 and cast.Background.tint[4] == .5)
@@ -625,15 +647,15 @@ do
     assert(fill.tint[1] == .9 and fill.tint[2] == .4, "interrupted casts ignored the Core feedback color")
     cast:UpdateBarFillTexture(false)
 
-    T.Configure({ nativeCastFillTexture = "localFill", nativeCastBackgroundTexture = "localBack" }, style)
+    ConfigureTextures({ nativeCastFillTexture = "localFill", nativeCastBackgroundTexture = "localBack" }, style)
     T.Apply(uf)
     assert(fill.path == "localFill" and cast.Background.path == "localBack", "explicit Nameplates texture selections were overwritten")
     export.MSUF_GetCastbarBackgroundTexture = nil
-    T.Configure({}, bridge.SharedCastbarStyle())
+    ConfigureTextures({}, bridge.SharedCastbarStyle())
     T.Apply(uf)
     assert(cast.Background.color[1] == .12 and cast.Background.color[4] == .5 and cast.Background.tint[1] == 1,
         "shared appearance with unavailable background media retained a decorative Blizzard backdrop")
-    T.Configure({})
+    ConfigureTextures({})
     T.RestoreAll()
     assert(restored and fill.atlas == cast.nativeAtlas and cast.Background.atlas == "ui-castingbar-background",
         "removing shared cast style retained inherited artwork")
@@ -664,9 +686,9 @@ do
     assert(controls.c.title.y == -80 and bottom == -120, "wrapped color labels need room before the next row")
 end
 local secondHealth = { barTexture = Region("native-health"), bgTexture = Region("native-background") }
-local second = { HealthBarsContainer = { healthBar = secondHealth } }
+local second = { isFriend = false, HealthBarsContainer = { healthBar = secondHealth } }
 local thirdHealth = { barTexture = Region("native-health"), bgTexture = Region("native-background") }
-local third = { HealthBarsContainer = { healthBar = thirdHealth } }
+local third = { isFriend = false, HealthBarsContainer = { healthBar = thirdHealth } }
 local visibleFocus, focusLookups = nil, 0
 C_NamePlate = { GetNamePlateForUnit = function(unit)
     assert(unit == "focus")
@@ -680,7 +702,7 @@ local function Paint(plate)
     local hp = plate.HealthBarsContainer.healthBar
     if not visuals[hp] then visuals[hp] = { fill = Region() } end
 end
-T.Configure({ nativeFocusHealthFillTexture = "focus" })
+ConfigureTextures({ nativeFocusHealthFillTexture = "focus" })
 T.PrepareFocus()
 T.PaintAdded(uf, Paint)
 assert(health.barTexture.atlas == "UI-HUD-CoolDownManager-Bar" and focusLookups == 2)
@@ -698,7 +720,7 @@ assert(thirdHealth.barTexture.writes == unchangedWrites)
 T.Restore(uf)
 T.OnAnchors(uf)
 assert(health.barTexture.atlas == "UI-HUD-CoolDownManager-Bar" and visuals[health].focusFill == nil)
-T.Configure({ nativeHealthFillTexture = "normal", nativeFocusHealthFillTexture = "focus" })
+ConfigureTextures({ nativeHealthFillTexture = "normal", nativeFocusHealthFillTexture = "focus" })
 T.SetFocus(second)
 T.Paint(second, Paint)
 T.Paint(uf, Paint)
@@ -707,18 +729,23 @@ T.SetFocus(uf)
 T.Apply(second)
 T.Apply(uf)
 assert(secondHealth.barTexture.path == "normal" and health.barTexture.path == "focus")
-T.Configure({ nativeHealthFillTexture = "normal" })
+ConfigureTextures({ nativeHealthFillTexture = "normal" })
 T.PrepareFocus()
 T.Apply(uf)
 assert(health.barTexture.path == "normal" and visuals[health].focusFill == nil)
 
-local callbacks, resets = {}, {}
+local callbacks, resets = { resolvers = {} }, {}
+local scopedKinds = private.NS.NameplateKinds
 local P = {
     W = {},
     Gates = {},
     Tr = function(text) return text end,
-    Suite = { Client = { isMainline = true }, HostBridge = {
+    NameplatesWorkspace = { Kind = function() return "enemy" end },
+    Suite = { NameplateKinds = scopedKinds, Client = { isMainline = true }, HostBridge = {
+        HasSharedSlantedBars = function() return false end,
+        HasSharedRoundedBars = function() return false end,
         RegisterBarsScope = function() return false end,
+        RegisterSearchTargetResolver = function(_, name, resolver) callbacks.resolvers[name] = resolver return true end,
         RegisterPageTail = function(_, page, _, provider) callbacks[page] = provider return true end,
         OpenExactMenuSetting = function(_, page, section, key)
             assert(section and key:match("^msufsuite%.nameplates%."))
@@ -731,29 +758,35 @@ local P = {
     Meta = function() return {} end,
     Button = function(_, _, _, _, _, _, click) click() end,
 }
+local function EnemyKey(key)
+    return scopedKinds.BitsOf[key] and scopedKinds.Key("enemy", key) or key
+end
+scopedKinds.Each(function(legacy, _, key) P.catalog.nameplates.rules[key] = { key = key, default = "" } end)
 for key in pairs(config) do P.catalog.nameplates.rules[key] = { key = key, default = "" } end
 P.catalog.nameplates.rules.nativeFocusHealthFillTexture = { key = "nativeFocusHealthFillTexture", default = "" }
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplateBarTextures.lua"))("Options", P)
 P.NameplateBarTextures.Register()
-assert(P.NameplateBarTextures.Target("nativeHealthBackgroundTexture").page == "opt_bars")
-assert(P.NameplateBarTextures.Target("nativeFocusHealthFillTexture").page == "opt_bars")
-assert(P.NameplateBarTextures.Target("nativeCastBackgroundTexture").page == "opt_castbar")
-assert(P.NameplateBarTextures.Target("castTargetHighlightStyle").section == "suite_nameplate_highlights")
+assert(not P.NameplateBarTextures.Target("enemySlantedHealth"),
+    "a Bars page without a shared Slanted section left Nameplates no Slanted switch")
+assert(P.NameplateBarTextures.Target(EnemyKey("nativeHealthBackgroundTexture")).page == "opt_bars")
+assert(P.NameplateBarTextures.Target(EnemyKey("nativeFocusHealthFillTexture")).page == "opt_bars")
+assert(P.NameplateBarTextures.Target(EnemyKey("nativeCastBackgroundTexture")).page == "opt_castbar")
+assert(P.NameplateBarTextures.Target(EnemyKey("castTargetHighlightStyle")).section == "suite_nameplate_highlights")
 P.NameplateBarTextures.LinkCastTarget(nil, nil, 0, 400, "style")
 assert(callbacks.opened == "opt_bars" and callbacks.section == "suite_nameplate_highlights"
-    and callbacks.setting == "msufsuite.nameplates.castTargetHighlightStyle")
-assert(P.NameplateBarTextures.Target("nameplateHealAbsorbMode").section == "suite_nameplate_absorbs")
+    and callbacks.setting == "msufsuite.nameplates." .. EnemyKey("castTargetHighlightStyle"))
+assert(P.NameplateBarTextures.Target(EnemyKey("nameplateHealAbsorbMode")).section == "suite_nameplate_absorbs")
 P.NameplateBarTextures.LinkAbsorbs(nil, nil, 0, 400, "style")
 assert(callbacks.opened == "opt_bars" and callbacks.section == "suite_nameplate_absorbs"
-    and callbacks.setting == "msufsuite.nameplates.nameplateAbsorbMode")
+    and callbacks.setting == "msufsuite.nameplates." .. EnemyKey("nameplateAbsorbMode"))
 P.NameplateBarTextures.Link(nil, nil, 0, 400, "basics")
 assert(callbacks.opened == "opt_bars")
 P.NameplateBarTextures.Link(nil, nil, 0, 400, "castbar", true)
 assert(callbacks.opened == "opt_castbar")
-assert(callbacks.opt_castbar.reset() and resets.nativeCastFillTexture == "" and not resets.nativeHealthFillTexture)
-assert(callbacks.opt_bars.reset() and resets.nativeHealthBackgroundTexture == "" and resets.nativeFocusHealthFillTexture == ""
-    and not resets.nativeCastFillTexture)
-local fallback = P.NameplateBarTextures.Target("nativeCastBackgroundTexture")
+assert(callbacks.opt_castbar.reset() and resets[EnemyKey("nativeCastFillTexture")] == "" and not resets[EnemyKey("nativeHealthFillTexture")])
+assert(callbacks.opt_bars.reset() and resets[EnemyKey("nativeHealthBackgroundTexture")] == "" and resets[EnemyKey("nativeFocusHealthFillTexture")] == ""
+    and not resets[EnemyKey("nativeCastFillTexture")])
+local fallback = P.NameplateBarTextures.Target(EnemyKey("nativeCastBackgroundTexture"))
 local body = {}
 P.M = {
     SelectPage = function(page) callbacks.selected = page end,
@@ -776,6 +809,7 @@ do
     local selected
     local route
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", P.Suite)
+    assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenuPages.lua"))("MSUF_Suite", P.Suite)
     P.Suite.HostBridge.OpenSharedAggroBorder({ SearchBridge = { OpenSearchTarget = function(page, _, _, _, path, target)
         assert(page == "opt_bars" and path.state.barsHighlightTab == "modes" and path.accordion["opt_bars:bars_highlight"])
         assert(path.general.hpPowerTextSelectedKey == "shared")
@@ -798,7 +832,7 @@ do
     P.Suite.NameplateStyle = private.NS.NameplateStyle
     P.RuleRows = function(_, _, controls)
         for _, rule in ipairs(controls) do
-            if rule.key == "highlightAggro" then return { rows = { { id = rule.key, kind = "toggle" } } } end
+            if rule.key == EnemyKey("highlightAggro") then return { rows = { { id = rule.key, kind = "toggle" } } } end
         end
         return { rows = {} }
     end
@@ -806,18 +840,55 @@ do
         if built and built.rows[1] then selected = built.rows[1] end
         return y - 24, {}
     end
-    P.RuleSection = function(ctx, _, _, _, section, _, _, options)
-        if section == "suite_nameplate_highlights" then options.grid({}, 0, 400) end
-    end
+    local editors = 0
+    P.RuleSection = function() editors = editors + 1 end
     P.Suite.HostBridge.RegisterBarsScope = function(_, _, _, provider) callbacks.opt_bars = provider return true end
-    P.Suite.HostBridge.RegisterSearchTargetResolver = function() end
+    P.Suite.HostBridge.RegisterSearchTargetResolver = function(_, name, resolver) callbacks.resolvers[name] = resolver return true end
+    P.Meta = function(page, _, key, kind, section) return { pageKey = page, key = key, kind = kind, sectionId = section } end
     P.NameplateBarTextures.Register()
+    -- The Bars scope builds one note and one button; its editors live on the Nameplates page.
+    local built = {}
+    P.LazySection = function(_, section, title, open, spec)
+        built.section, built.title, built.open = section, title, open
+        local body = {}
+        spec.finish(body, spec.content(body))
+        return body
+    end
+    P.HM.GetSectionWidth = function() return 480 end
+    P.Text = function(_, text) built.note = text return { GetStringHeight = function() return 14 end } end
+    P.Button = function(_, _, label, _, _, _, click, _, meta) built.button, built.click, built.meta = label, click, meta end
+    P.FinishBody = function(_, _, bottom) built.bottom = bottom end
     callbacks.opt_bars.build({}, {})
+    assert(built.section == "suite_nameplate_bars_note" and built.title == "Nameplates" and built.open == true)
+    assert(built.note == "Nameplate bars are now set on the Nameplates page, next to the preview.")
+    assert(built.button == "Edit in Nameplates" and built.meta.sectionId == built.section and built.meta.kind == "action")
+    assert(editors == 0 and built.bottom, "the Bars scope still builds editing sections")
+    callbacks.selected = nil
+    built.click()
+    assert(callbacks.selected == "suite_nameplates", "the button did not open the Nameplates page")
+    local picked
+    P.NameplatesNav = { SelectPart = function(part, options) picked = part .. ":" .. options.tab end }
+    callbacks.selected = nil
+    built.click()
+    assert(callbacks.selected == "suite_nameplates" and picked == "health:all", "the button did not select the Health bar part")
+    P.NameplatesNav = nil
+    -- Old targets of a removed section land on the note; shared host sections keep their own route.
+    local resolve = assert(callbacks.resolvers["MSUF_Suite.NameplateHealthTextures"])
+    for _, section in ipairs({ "suite_nameplate_health_textures", "suite_nameplate_outline", "suite_nameplate_highlights",
+        "suite_nameplate_absorbs", "suite_enemyStyle", "suite_friendlyNpcStyle" }) do
+        local page, target, route = resolve("opt_bars", { sectionId = section, settingKey = "msufsuite.nameplates.highlightFocus" })
+        assert(page == "opt_bars" and target.sectionId == built.section and target.pageKey == "opt_bars"
+            and route.accordion["opt_bars:" .. built.section], "an old Bars section did not land on the note: " .. section)
+    end
+    local _, rounded = resolve("opt_bars", { sectionId = "bars_rounded", settingKey = "msufsuite.nameplates.roundedHealth" })
+    assert(rounded.sectionId == "bars_rounded", "the shared Rounded section lost its route")
+    assert(not resolve("opt_bars", { sectionId = "bars_outline" }) and not resolve("opt_castbar", { sectionId = "suite_nameplate_outline" }))
+    P.NameplateBarTextures.HighlightGrid({}, {}, { EnemyKey("highlightAggro") }, 0, 400)
     assert(selected and selected.kind == "dropdown" and selected.get() == 1 and selected.values()[1].text == "Shared (On)")
     selected.set(3)
-    assert(selected.get() == 3 and not config.highlightAggro)
+    assert(selected.get() == 3 and not config[EnemyKey("highlightAggro")])
     selected.set(2)
-    assert(selected.get() == 2 and config.highlightAggro)
+    assert(selected.get() == 2 and config[EnemyKey("highlightAggro")])
     shared = false
     selected.set(1)
     assert(selected.get() == 1 and selected.values()[1].text == "Shared (Off)", "the control must reflect Shared again")
@@ -847,7 +918,7 @@ do
     function cast:HandleCastStart(empowered) self.reverseChanneling = empowered end
     T.RestoreAll()
     local style = { showSpark = true, reverseFill = false, sparkOverflow = false }
-    T.Configure({}, style)
+    ConfigureTextures({}, style)
 
     cast.height, spark.height = 9, 12
     T.PaintAdded(uf, function(frame)
@@ -916,7 +987,7 @@ do
 
     -- Kick Ready consumes the fill direction inside the presentation pass.
     style = { showSpark = true, reverseFill = true }
-    T.Configure({}, style)
+    ConfigureTextures({}, style)
     heightReads, sparkReads, cast.protected, spark.shown = 0, 0, false, false
     T.Paint(uf, function(frame)
         assert(cast:GetReverseFill() and heightReads == 0 and sparkReads == 0)
@@ -924,11 +995,11 @@ do
     end)
     assert(not cast:GetReverseFill() and heightReads == 0 and sparkReads == 0,
         "a lease released during paint retained its pending Spark work")
-    T.Configure({})
+    ConfigureTextures({})
 end
 do
     T.RestoreAll()
-    T.Configure({ nativeCastBackgroundTexture = "hiddenBack" })
+    ConfigureTextures({ nativeCastBackgroundTexture = "hiddenBack" })
     cast.visible = false
     local bg = cast.Background
     bg:SetAtlas("ui-castingbar-background")
@@ -940,7 +1011,7 @@ do
         "a plate released without a cast changed its background")
 
     T.Apply(uf)
-    T.Configure({ nativeCastBackgroundTexture = "latestBack" })
+    ConfigureTextures({ nativeCastBackgroundTexture = "latestBack" })
     T.Apply(uf)
     assert(bg.writes == writes)
     cast.visible = true
@@ -977,7 +1048,7 @@ do
     assert(bg.path == "latestBack", "a protected first cast was left unprepared out of combat")
     T.Restore(uf)
     cast.visible, cast.protected = true, false
-    T.Configure({})
+    ConfigureTextures({})
 end
 do
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/SlantedHealth.lua"))("Nameplates", private)
@@ -995,7 +1066,7 @@ do
     profile.bars.slantedBarsEnabled = false
     assert(not T.SharedCastbar(config, style).slanted)
     bridge.CurrentFrameProfile = read
-    T.Configure(config, { slanted = style.slanted, outlineSize = 0 })
+    ConfigureTextures(config, { slanted = style.slanted, outlineSize = 0 })
     T.Apply(uf)
     local before = fill
     assert(before.mask and before.mask.owner == cast and before.mask == cast.Background.mask)
@@ -1005,28 +1076,20 @@ do
         "the native fill swap detached the slant from an active cast")
     T.Restore(uf)
     assert(not fill.mask and not cast.Background.mask)
-    T.Configure({})
+    ConfigureTextures({})
 end
 do
     local style = private.NS.NameplateStyle
     local config = { look = 3, nativeHealthFillTexture = "sharedFill", nativeHealthBackgroundTexture = "sharedBack",
-        neutralStyleTexturesOverride = true, neutralStyleNativeHealthFillTexture = "neutralFill",
-        neutralStyleNativeHealthBackgroundTexture = "", neutralStyleOutlineOverride = true,
-        neutralStyleOutlineMode = 3, neutralStyleBorderSize = 4, neutralStyleBorderEnabled = true,
-        friendlyNpcStyleOutlineOverride = true, friendlyNpcStyleOutlineMode = 2 }
-    local function Configure()
-        local scoped = {}
-        for _, scope in ipairs(private.NS.NameplateExtensions.OpacityScopes) do
-            local bars = style.ScopeBars(config, scope)
-            if bars ~= config then scoped[scope] = bars end
-        end
-        T.Configure(config, nil, next(scoped) and scoped or nil)
-    end
+        neutralNativeHealthFillTexture = "neutralFill", neutralNativeHealthBackgroundTexture = "",
+        neutralBarsOverride = true, neutralOutlineMode = 3, neutralBorderSize = 4,
+        friendlyNpcBarsOverride = true, friendlyNpcOutlineMode = 2 }
+    local function Configure() ConfigureTextures(config) end
     Configure()
     private.UnitKinds[uf] = "neutralNpc"
     T.Apply(uf)
     assert(health.barTexture.path == "neutralFill" and not health.bgTexture.path)
-    assert(style.ScopeBars(config, "neutral").enemyBorderSize == 4 and config.enemyBorderSize == nil)
+    assert(private.NS.NameplateKinds.Views.neutral.enemyBorderSize == 4 and config.enemyBorderSize == nil)
     local writes = health.barTexture.writes
     Configure()
     T.Apply(uf)
@@ -1042,17 +1105,20 @@ do
     private.UnitKinds[uf] = "friendlyPlayer"
     T.Apply(uf)
     assert(health.bgTexture.path == "sharedBack", "a friendly player inherited the NPC outline")
-    config.look = 2
-    assert(style.ScopeBars(config, "neutral") == config, "the Blizzard look kept the scoped override active")
+    config.neutralLook = 2
+    Configure()
+    assert(not private.NS.NameplateKinds.Skinned.neutral and private.NS.NameplateKinds.Skinned.enemy,
+        "the Blizzard look affected another scope")
     private.UnitKinds[uf] = nil
     T.Restore(uf)
-    T.Configure({})
+    ConfigureTextures({})
 end
 do
     local shapeChecks, paints, bound = 0, 0
     local visual = {}
     private.SlantedHealth = {
         Configure = function() end,
+        plans = { enemy = { enabled = true }, neutral = { enabled = true }, friendly = {}, friendlyNpc = {} },
         enabled = true,
         Apply = function(_, _, styled, _, _, visuals)
             shapeChecks = shapeChecks + 1
@@ -1060,10 +1126,11 @@ do
             return true
         end,
     }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateTextureRegions.lua"))("Nameplates", private)
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/Textures.lua"))("Nameplates", private)
     local textures = private.Textures
     textures.Bind({ [health] = visual })
-    textures.Configure({ look = 3 })
+    textures.Configure(Views({ look = 3 }), {})
     local function Paint() paints = paints + 1 end
     textures.Paint(uf, Paint)
     assert(shapeChecks == 1 and bound == visual, "texture setup missed the cached Slanted visual")

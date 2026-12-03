@@ -76,14 +76,17 @@ local ns = { Public = Public, Finite = function(v) return Public(v) and type(v) 
     InCombat = function() return combat end, Safety = { IsForbidden = function(f) return f.forbidden end },
     Client = { isForever = arg[2] == "Forever" }, RGB = RGB,
     ResolveTexture = function(p) if p and p ~= "" then return p end end }
-local config = { look = 1, targetPatternTexture = "pattern", targetPatternAlpha = 35,
+local config = { look = 1, enemyTargetPatternTexture = "pattern", enemyTargetPatternAlpha = 35,
+    neutralTargetPatternTexture = "pattern", neutralTargetPatternAlpha = 35,
+    friendlyTargetPatternTexture = "pattern", friendlyTargetPatternAlpha = 35,
+    friendlyNpcTargetPatternTexture = "pattern", friendlyNpcTargetPatternAlpha = 35,
     castHealthColors = true, threatNameColor = true, threatFrameColor = true, enemyThreatLostColor = "ff0000",
     targetClassResource = true, targetClassResourceWidth = 100, targetClassResourceHeight = 5, targetClassResourceY = -6,
     castIconCombinedHeight = true, castSeamLine = true }
 ns.IsSecret = issecretvalue
 ns.AnchorPoints, ns.AnchorLabels = { "CENTER" }, { "Center" }
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateExtensions.lua"))("Suite", ns)
-ns.NameplateStyle = { HighlightOrder = function() return { "target", "focus", "mouseover" } end,
+ns.NameplateStyle = { SharedBars = function() end, BarSettings = function(view) return view end, HighlightOrder = function() return { "target", "focus", "mouseover" } end,
     CreateBorder = function() return {} end, PaintBorder = function(b,_,size,hex) b.size,b.hex = size,hex end }
 local reaction, fighting, player = 4, false, false
 function UnitIsPlayer() return player end
@@ -92,10 +95,13 @@ function UnitAffectingCombat() return fighting end
 ns.HostBridge = { NameplateResource = function()
     return power, function() reads = reads + 1 return value end, function() return maximum end, "COMBO_POINTS"
 end }
-local p = { NS = ns, Mouseover = { IsHovered = function(f) return hover == f end },
+local p = { NS = ns, PlateConfig = function(uf) return ns.NameplateKinds.Views[uf.isFriend and "friendly" or "enemy"] end, PlateScope = function(uf) return uf.isFriend and "friendly" or "enemy" end, Mouseover = { IsHovered = function(f) return hover == f end },
     SkinAllowed = function() return true end, RoleKey = { ThreatLost = { color = "enemyThreatLostColor", enabled = "enemyThreatLostEnabled" } } }
 local owner = { active = true, config = config, barSettings = {}, pendingPlates = {} }
 local function Load(name) assert(loadfile(root .. "/MSUF_Suite_Nameplates/" .. name .. ".lua"))("Nameplates",p) end
+local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+plateSupport.NameplateKinds(root, ns)
+local function Views(config) return plateSupport.NameplateViews(ns, config) end
 Load("TargetResource")
 Load("EasyFeatures")
 local stop = Secrets.Watch(root .. "/MSUF_Suite_Nameplates/EasyFeatures.lua", {strict=true})
@@ -109,6 +115,8 @@ cast.Icon, cast.unit = Frame(cast), "nameplate1"
 cast.Icon.texture = 123
 for _,name in ipairs({"HandleCastStart","UpdateInterruptibleState","PlayInterruptAnims","PlayFinishAnim","UpdateIconShown"}) do cast[name] = function() end end
 plates.nameplate1 = { UnitFrame = uf }
+owner.barSettings = Views(config)
+owner.config = plateSupport.NameplateConfig(ns, config)
 p.EasyFeatures.Configure(owner)
 p.EasyFeatures.Paint(uf,health,cast,"enemy","nameplate1",true,"ThreatLost")
 assert(uf.name.color[1] == 1 and uf.name.color[2] == 0)
@@ -169,6 +177,8 @@ config.enemyTargetPatternTexture, config.enemyTargetPatternAlpha = "enemy", 60
 config.neutralTargetPatternTexture, config.neutralTargetPatternAlpha = "neutral", 0
 config.friendlyTargetPatternTexture = ""
 config.friendlyNpcTargetPatternTexture, config.friendlyNpcTargetPatternAlpha = "npc", 80
+owner.barSettings = Views(config)
+owner.config = plateSupport.NameplateConfig(ns, config)
 p.EasyFeatures.Configure(owner)
 p.EasyFeatures.Paint(uf, health, cast, "enemy", "nameplate1", true)
 assert(pattern.shown and pattern.texture == "neutral" and pattern.alpha == 0, "neutral scoped pattern or zero opacity lost")
@@ -184,6 +194,8 @@ p.EasyFeatures.Paint(uf, health, cast, "friendly", "nameplate1", true)
 assert(pattern.shown and pattern.texture == "npc" and pattern.alpha == .8, "friendly NPC inherited the player pattern")
 config.friendlyNpcTargetPatternTexture, config.friendlyNpcHoverPatternTexture = "", "npc-hover"
 config.friendlyNpcHoverPatternAlpha = 25
+owner.barSettings = Views(config)
+owner.config = plateSupport.NameplateConfig(ns, config)
 p.EasyFeatures.Configure(owner)
 p.EasyFeatures.Paint(uf, health, cast, "friendly", "nameplate1", true)
 assert(p.EasyFeatures.hoverPatterns and not pattern.shown, "hover-only pattern should register before the unit is hovered")
@@ -194,6 +206,8 @@ hover = nil
 p.EasyFeatures.Hover(uf)
 assert(not pattern.shown, "leaving a hovered nameplate kept its pattern")
 owner.active = false
+owner.barSettings = Views(config)
+owner.config = plateSupport.NameplateConfig(ns, config)
 p.EasyFeatures.Configure(owner)
 assert(not next(watcher.events), "disabled resources retained event subscriptions")
 active = true
@@ -208,6 +222,7 @@ do
     owner.active = true
     config.look, config.targetUnitFrameResource = 2, true
     config.targetUnitFrameResourceWidth, config.targetUnitFrameResourceHeight, config.targetUnitFrameResourceY = 114, 5, -8
+    owner.config = plateSupport.NameplateConfig(ns, config)
     p.TargetResource.Configure(owner)
     local unitFrameRow
     for _, frame in ipairs(frames) do if frame.parent == targetFrame and frame.unitFrame then unitFrameRow = frame end end
@@ -225,6 +240,7 @@ do
     watcher.scripts.OnEvent(watcher, "PLAYER_REGEN_ENABLED")
     assert(unitFrameRow.alpha == 1 and #unitFrameRow.bars == 6, "resource row did not resume after combat")
     owner.active = false
+    owner.config = plateSupport.NameplateConfig(ns, config)
     p.TargetResource.Configure(owner)
     assert(unitFrameRow.alpha == 0 and not next(watcher.events))
 
@@ -255,6 +271,7 @@ do
     ns.HostBridge.TargetResourceDotMedia = function() return "fill", "back", "rim" end
     maximum, value, combat = 5, 0, false
     owner.active, config.targetUnitFrameResourceStyle = true, 2
+    owner.config = plateSupport.NameplateConfig(ns, config)
     p.TargetResource.Configure(owner)
     local dots = unitFrameRow.dots
     if not ns.Client.isForever then
@@ -328,7 +345,8 @@ do
         assert(plays == beforeFull and dots[4].fill.value == 4, "combo points moving to a new target flashed")
         combat = true
         config.targetUnitFrameResourceStyle = 1
-        p.TargetResource.Configure(owner)
+        owner.config = plateSupport.NameplateConfig(ns, config)
+    p.TargetResource.Configure(owner)
         assert(unitFrameRow.alpha == 0, "a style change during combat rebuilt the row")
         combat = false
         watcher.scripts.OnEvent(watcher, "PLAYER_REGEN_ENABLED")
@@ -341,14 +359,16 @@ do
     targetFrame.CreateTexture = createTexture
     config.targetUnitFrameResourceStyle = nil
     owner.active = false
+    owner.config = plateSupport.NameplateConfig(ns, config)
     p.TargetResource.Configure(owner)
 end
 
 do
     local prefix = "enemy"
     Load("Modes")
-    p.PlatePrefix = function() return prefix end
+    p.PlatePrefix, p.PlateScope = function() return prefix end, function() return prefix end
     ns.IsCombatLocked = ns.InCombat
+    ns.HostBridge.SharedSlantedBars = function() return true, nil, true, true end
     ns.HostBridge.GlossTexture = function() return not ns.Client.isForever and "gloss" or nil end
     assert(loadfile(root .. "/MSUF_Suite/Core/GlossMaterial.lua"))("MSUF_Suite", ns)
     assert(loadfile(root .. "/MSUF_Suite/Core/NameplateGradient.lua"))("MSUF_Suite", ns)
@@ -368,7 +388,7 @@ do
     local visuals = {}
     local function Writable(region) return not region.forbidden end
     local function Apply(reset) return shape.Apply(frame, hp, true, Writable, reset, visuals) end
-    shape.Configure({ look = 3, enemySlantedHealth = true })
+    shape.Configure(plateSupport.NameplateViews(ns, { look = 3, enemySlantedHealth = true }))
     combat, frame.protected = true, true
     assert(not Apply() and not firstFill.mask, "protected plate was clipped in combat")
     combat = false
@@ -396,7 +416,7 @@ do
     ns.NameplateStyle.PaintHighlight = function(_, hex) assert(hex == "ffffff") end
     Load("Mouseover")
     local mouseEvent
-    p.Mouseover.Bind({ config = { look = 3, enemy = true, mouseoverHighlight = true },
+    p.Mouseover.Bind({ config = plateSupport.NameplateConfig(ns, { look = 3, enemy = true, mouseoverHighlight = true, mouseoverHighlightColor = "ffffff" }),
         context = { Event = function(_, _, callback) mouseEvent = callback end } })
     plates.mouseover = { UnitFrame = frame }
     p.Mouseover.Configure()
@@ -420,14 +440,14 @@ do
     assert(visual.slanted and visual.fill.mask == fillMask and visual.back.mask == backdropMask and visual.slantRim)
     p.Suite = ns
     p.Geometry = { LevelBadgeShown = function() end }
-    p.Textures, p.Selection = {}, {}
+    p.Textures, p.Selection = { HealthBackground = function() end }, { highlights = {} }
     Load("HealthAppearance")
     local function AssertWarmHealthPaint()
         local paintConfig = setmetatable({ enemyBackdropColor = "000000" }, { __index = function(_, key)
             assert(key ~= "enemySlantedHealth" and key ~= "roundedHealth", "warm health paint queried shape settings")
         end })
         local function Show(region, visible) if region then region:SetShown(visible) end end
-        local PaintHealth = p.HealthAppearance.Bind({ config = paintConfig, facts = {} }, Show, {}, Writable)
+        local PaintHealth = p.HealthAppearance.Bind({ config = paintConfig, barSettings = plateSupport.NameplateViews(ns, { enemyBackdropColor = "000000" }), facts = {}, roles = {} }, Show, {}, Writable)
         p.SlantedHealth = setmetatable({}, { __index = function(_, key)
             error("warm health paint looked up SlantedHealth." .. key)
         end })
@@ -524,15 +544,15 @@ do
     local shared = true
     ns.HostBridge.SharedSlantedBars = function() return shared, "RIGHT_UP", true, false end
     local config = { look = 3, enemySlantedHealth = true, slantedDirection = 5 }
-    assert(shape.Configure(config) and Apply())
+    assert(shape.Configure(plateSupport.NameplateViews(ns, config)) and Apply())
     assert(fillMask.point[1] == "BOTTOMLEFT" and fillMask.texture:find("mask_left_up", 1, true)
         and visual.slantRim.texture:find("edge_left_up", 1, true), "left cut was not applied to the fill and rim")
     assert(not hover.mask and pattern.mask == fillMask, "the shared mouseover switch affected the wrong layers")
     config.slantedDirection = 1
-    assert(shape.Configure(config) and Apply() and fillMask.point[1] == "BOTTOMRIGHT"
+    assert(shape.Configure(plateSupport.NameplateViews(ns, config)) and Apply() and fillMask.point[1] == "BOTTOMRIGHT"
         and backdropMask.texture:find("mask_right_up", 1, true), "the cached mask did not inherit the shared cut")
     shared = false
-    assert(shape.SharedChanged(config) and shape.Configure(config) and Apply())
+    assert(shape.SharedChanged(config) and shape.Configure(plateSupport.NameplateViews(ns, config)) and Apply())
     assert(not (back.mask or secondFill.mask or visual.slantRim.shown), "shared master disable left a slanted plate")
     local rounded, strength = true, 2
     ns.HostBridge.SharedRoundedBars = function()
@@ -542,13 +562,13 @@ do
         texture.slice = path:find("rounded_", 1, true) and path or nil
     end
     prefix, config.roundedHealth = "friendly", true
-    assert(shape.Configure(config) and Apply())
+    assert(shape.Configure(plateSupport.NameplateViews(ns, config)) and Apply())
     assert(back.mask == backdropMask and secondFill.mask == fillMask and fillMask.anchor == hp,
         "rounded progress must be clipped to the same fixed corners as the backdrop")
     assert(fillMask.slice == "rounded_mask_2" and visual.slantRim.slice == "rounded_edge_2"
         and hover.mask == backdropMask and pattern.mask == fillMask, "rounded media missed a cached surface")
     strength = 5
-    assert(shape.SharedChanged(config) and shape.Configure(config) and Apply())
+    assert(shape.SharedChanged(config) and shape.Configure(plateSupport.NameplateViews(ns, config)) and Apply())
     assert(secondFill.mask == fillMask and fillMask.slice == "rounded_mask_5"
         and visual.slantRim.slice == "rounded_edge_5", "rounding strength replaced the cached mask or missed the rim")
     AssertWarmHealthPaint()
@@ -572,6 +592,7 @@ do
         "the Rounded power bar fill and backdrop did not share the outer corners")
     local borderNS = setmetatable({}, { __index = ns })
     assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("MSUF_Suite", borderNS)
+    assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("MSUF_Suite", borderNS)
     local border = borderNS.NameplateStyle.CreateBorder(hp)
     local roundedRim = Frame(hp)
     border.slantRim, border.paintSlantedRim = roundedRim, style.PaintSlantedRim
@@ -584,7 +605,7 @@ do
     borderNS.NameplateStyle.PaintBorder(border, hp, 0)
     assert(not roundedRim.shown)
     prefix, rounded, shared = "enemy", false, true
-    assert(shape.Configure(config) and Apply() and secondFill.mask == fillMask
+    assert(shape.Configure(plateSupport.NameplateViews(ns, config)) and Apply() and secondFill.mask == fillMask
         and not fillMask.slice and not visual.slantRim.slice
         and fillMask.point[1] == "BOTTOMRIGHT", "changing back to Slanted kept the rounded slice")
     prefix = "friendly"

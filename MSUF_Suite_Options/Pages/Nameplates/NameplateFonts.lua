@@ -1,110 +1,169 @@
 local _, P = ...
 local Text, Bridge = P.Suite.NameplateText, P.Suite.HostBridge
+local Kinds, Keys = P.Suite.NameplateKinds, P.NameplateBarTextures
 local Fonts = {}
 P.NameplateFonts = Fonts
-local oldGate, RuleRow = P.Gates.nameplates, P.RuleRow
 local PAGE, ID = "opt_fonts", "nameplates"
 local TEXT_COLORS, LEGACY_COLORS = "fonts_name_power_colors", "opt_fonts_nameplate_colors"
-local COLOR_SCOPES = { "enemy", "neutral", "friendly" }
-local STATUS_SCOPES = { "enemy", "neutral", "friendly", "friendlyNpc" }
+local FONTS_NOTE = "opt_fonts_nameplates_note"
+local SCOPES = Kinds.List
 local SCOPE_LABELS = { enemy = "Enemy", neutral = "Neutral", friendly = "Friendly", friendlyNpc = "Friendly NPC" }
+-- The name color switches and colors that are not one row per plate type, with the plate type each belongs to.
 local NAME_RULES = {
     { "friendlyNameClassColor", "friendly" },
     { "enemyPlateNameClassColor", "enemy" },
     { "enemyPlateNameTypeColor", "enemy" },
     { "neutralPlateNameTypeColor", "neutral" },
     { "friendlyNpcPlateNameTypeColor", "friendlyNpc" },
-    { "threatNameColor", "enemy" },
 }
-local OTHER_TEXT_COLORS = { "enemyPowerTextColor", "focusReminderColor", "enemyLevelColor", "auraTimeColor", "auraStackColor" }
+Keys.EachStored("threatNameColor", function(scope, key) NAME_RULES[#NAME_RULES + 1] = { key, scope } end)
+local OTHER_TEXT_COLORS = {}
+for _, legacy in ipairs({ "enemyPowerTextColor", "focusReminderColor", "enemyLevelColor", "auraTimeColor", "auraStackColor" }) do
+    Keys.EachStored(legacy, function(scope, key) OTHER_TEXT_COLORS[#OTHER_TEXT_COLORS + 1] = { key, scope } end)
+end
 local model, style = P.Suite.NameplateExtensions, P.Suite.NameplateStyle
+local catalogRules = P.catalog[ID].rules
 local statusKeys, statusScope = {}, {}
-for _, scope in ipairs(STATUS_SCOPES) do
+for _, scope in ipairs(SCOPES) do
     local keys = {}
     statusKeys[scope] = keys
     for source = model.FirstTextSource, model.LastTextSource do
         keys[#keys + 1] = model.TextKey(scope, source) .. "Color"
     end
-    if scope == "enemy" or scope == "friendly" then
-        for _, item in ipairs(style.Status) do
-            if item.sample and style.StatusSupported(item, scope) then keys[#keys + 1] = scope .. item.key .. "Color" end
-        end
+    local side = Kinds.Side[scope]
+    for _, item in ipairs(style.Status) do
+        local key = item.sample and style.StatusSupported(item, side) and Keys.KeyFor(scope, side .. item.key .. "Color")
+        if key and catalogRules[key] then keys[#keys + 1] = key end
     end
     for _, key in ipairs(keys) do statusScope[key] = scope end
 end
 local colorKeys = {}
-for _, scope in ipairs(COLOR_SCOPES) do
+for _, scope in ipairs(SCOPES) do
     colorKeys[scope .. "NameColor"] = true
     colorKeys[scope .. "NameColorEnabled"] = true
 end
 for _, entry in ipairs(NAME_RULES) do colorKeys[entry[1]] = true end
-for _, key in ipairs(OTHER_TEXT_COLORS) do colorKeys[key] = true end
+for _, entry in ipairs(OTHER_TEXT_COLORS) do colorKeys[entry[1]] = true end
 local function NativeScope()
     local provider = Bridge.NameFormatter()
     return provider and provider.Nameplates ~= nil
 end
-local function LegacyTextKey(key)
-    if Text.SizeOverrides[key] or colorKeys[key] then return false end
-    if key == "nameFormattingEnabled" or key == "nameTextUseCustomSettings" then return true end
-    for _, prefix in ipairs({ "enemy", "friendly", "enemyCast", "friendlyCast" }) do
-        for _, suffix in ipairs(Text.Suffixes) do if key == prefix .. suffix then return true end end
-        for _, suffix in ipairs(Text.StyleSuffixes) do
-            if key == prefix .. suffix then return key ~= "enemyCastTextEnabled" and key ~= "friendlyCastTextEnabled" end
-        end
+
+-- A plate type's settings under the names the text code reads (the names from before the split), read live from
+-- the stored keys.
+local typeSettings = {}
+local function TypeSettings(scope)
+    local settings = typeSettings[scope]
+    if not settings then
+        settings = setmetatable({}, { __index = function(_, legacy) return P.S.Config(ID)[Keys.KeyFor(scope, legacy)] end })
+        typeSettings[scope] = settings
     end
-    return key == "enemyCastFont" or key == "friendlyCastFont"
-        or key == "enemyCastOutline" or key == "friendlyCastOutline"
+    return settings
 end
-Fonts.IsTypography = LegacyTextKey
+local function CurrentScope() return P.NameplatesWorkspace.Kind() end
+
+-- Stored key -> plate type and legacy name, for the text sizes (with the key of their override) and for the other
+-- typography MSUF's Fonts page owns on a host with a nameplate font scope.
+local sizes, typography = {}, {}
+for legacy, override in pairs(Text.SizeOverrides) do
+    if Kinds.BitsOf[legacy] then
+        Keys.EachStored(legacy, function(scope, key)
+            sizes[key] = { scope = scope, legacy = legacy, override = Keys.KeyFor(scope, override) }
+        end)
+    end
+end
+local function AddTypography(legacy)
+    Keys.EachStored(legacy, function(scope, key)
+        if scope and catalogRules[key] and not colorKeys[key] and not sizes[key] then
+            typography[key] = { scope = scope, legacy = legacy }
+        end
+    end)
+end
+AddTypography("nameFormattingEnabled")
+AddTypography("nameTextUseCustomSettings")
+for _, prefix in ipairs({ "enemy", "friendly", "enemyCast", "friendlyCast" }) do
+    for _, suffix in ipairs(Text.Suffixes) do AddTypography(prefix .. suffix) end
+    for _, suffix in ipairs(Text.StyleSuffixes) do
+        if suffix ~= "TextEnabled" or not prefix:find("Cast$") then AddTypography(prefix .. suffix) end
+    end
+end
+for _, legacy in ipairs({ "enemyCastFont", "friendlyCastFont", "enemyCastOutline", "friendlyCastOutline" }) do
+    AddTypography(legacy)
+end
+local nameFormats = {}
+for _, legacy in ipairs({ "enemyNameFormat", "friendlyNameFormat" }) do
+    Keys.EachStored(legacy, function(_, key) nameFormats[key] = true end)
+end
+function Fonts.IsTypography(key) return typography[key] ~= nil end
+-- The plate type label of a typography setting, nil for any other key.
+function Fonts.TypographyScopeLabel(key)
+    local entry = typography[key]
+    return entry and SCOPE_LABELS[entry.scope]
+end
 function Fonts.HostTypography() return NativeScope() end
+
+-- Whether MSUF's shared font stands in for the Suite's own text settings of a plate type (default: the page's).
+function Fonts.Settings(scope) return TypeSettings(scope or CurrentScope()) end
+function Fonts.UsesSharedFont(scope) return Text.UsesSharedFont(Fonts.Settings(scope)) end
+
 -- A font picked in the inspector (rule.autoOverride) turns on the switches it
--- needs to show at once: the side's text customization and its font override.
-local FONT_SWITCHES = {
+-- needs to show at once: the type's text customization and its font override.
+local fontSwitches = {}
+for legacy, switches in pairs({
     enemyNameFont = { "enemyTextEnabled", "enemyCustomFont" },
     friendlyNameFont = { "friendlyTextEnabled", "friendlyCustomFont" },
     enemyCastFont = { "enemyCastTextEnabled", "enemyCastCustomFont" },
     friendlyCastFont = { "friendlyCastTextEnabled", "friendlyCastCustomFont" },
-}
-function Fonts.TurnsOnItself(key) return FONT_SWITCHES[key] ~= nil end
-P.Gates.nameplates = function(rule, key)
-    if NativeScope() and LegacyTextKey(key) then return false, "Configure this in Fonts > Nameplates." end
-    if oldGate then return oldGate(rule, key) end
+}) do
+    Keys.EachStored(legacy, function(scope, key)
+        fontSwitches[key] = { Keys.KeyFor(scope, switches[1]), Keys.KeyFor(scope, switches[2]) }
+    end)
 end
-function P.RuleRow(page, id, rule, ...)
-    local row = RuleRow(page, id, rule, ...)
-    if id == "nameplates" and row then
-        local stored = row.get
-        local override = Text.SizeOverrides[rule.key]
-        if override and Text.UsesSharedFont(P.S.Config(id)) then row.label = P.Tr("Font size") end
-        row.get = function()
-            if NativeScope() or override and Text.UsesSharedFont(P.S.Config(id)) then
-                local value, resolved = Text.InheritedValue(P.S.Config(id), rule.key)
-                if resolved then return value end
-            end
-            return stored()
-        end
-        if rule.key == "enemyNameFormat" or rule.key == "friendlyNameFormat" then
-            local get = row.get
-            row.values[3], row.values[4] = nil, nil
-            row.get = function() return Text.Limited(get()) and 2 or 1 end
-        end
-        if override then
-            local set = row.set
-            row.set = function(value)
-                if Text.UsesSharedFont(P.S.Config(id)) then return P.Set(id, override, tonumber(value) or 0) end
-                return set(value)
-            end
-        end
-        local switches = rule.autoOverride and FONT_SWITCHES[rule.key]
-        if switches then
-            row.set = function(value)
-                local values = { [rule.key] = value or "" }
-                for _, key in ipairs(switches) do values[key] = true end
-                return P.SetMany(id, values)
-            end
-        end
+function Fonts.TurnsOnItself(key) return fontSwitches[key] ~= nil end
+function Fonts.InstallEditorControls()
+    local oldGate, RuleRow = P.Gates.nameplates, P.RuleRow
+    P.Gates.nameplates = function(rule, key)
+        if NativeScope() and typography[key] then return false, "Configure this in Fonts > Nameplates." end
+        if oldGate then return oldGate(rule, key) end
     end
-    return row
+    function P.RuleRow(page, id, rule, ...)
+        local row = RuleRow(page, id, rule, ...)
+        if id == "nameplates" and row then
+            local stored, key = row.get, rule.key
+            local size = sizes[key]
+            local entry = size or typography[key]
+            local settings = entry and TypeSettings(entry.scope)
+            if size and Text.UsesSharedFont(settings) then row.label = P.Tr("Font size") end
+            row.get = function()
+                if entry and (NativeScope() or size and Text.UsesSharedFont(settings)) then
+                    local value, resolved = Text.InheritedValue(settings, entry.legacy)
+                    if resolved then return value end
+                end
+                return stored()
+            end
+            if nameFormats[key] then
+                local get = row.get
+                row.values[3], row.values[4] = nil, nil
+                row.get = function() return Text.Limited(get()) and 2 or 1 end
+            end
+            if size then
+                local set = row.set
+                row.set = function(value)
+                    if Text.UsesSharedFont(settings) then return P.Set(id, size.override, tonumber(value) or 0) end
+                    return set(value)
+                end
+            end
+            local switches = rule.autoOverride and fontSwitches[key]
+            if switches then
+                row.set = function(value)
+                    local values = { [key] = value or "" }
+                    for _, switch in ipairs(switches) do values[switch] = true end
+                    return P.SetMany(id, values)
+                end
+            end
+        end
+        return row
+    end
 end
 
 -- On a host with a nameplate font scope (NativeScope) MSUF's Fonts page owns
@@ -182,10 +241,6 @@ function Fonts.OwnsColor(rule)
     return ui and ui.registered and (colorKeys[rule.key] or statusScope[rule.key]) ~= nil
 end
 
-local function ColorSection()
-    return Fonts.HasLinks() and TEXT_COLORS or LEGACY_COLORS
-end
-
 local function StatusMeta(scope, sectionId)
     return P.Meta(PAGE, ID, "action.statusTextColors." .. scope, "action", sectionId)
 end
@@ -198,11 +253,12 @@ end
 
 local function NameColors(ctx, body, y, width, sectionId)
     local rules, labels, catalog = {}, {}, P.catalog[ID].rules
-    for _, scope in ipairs(COLOR_SCOPES) do
+    for _, scope in ipairs(SCOPES) do
         local color = catalog[scope .. "NameColor"]
         local toggle = catalog[color.enableKey]
         rules[#rules + 1], rules[#rules + 2] = toggle, color
-        labels[toggle.key], labels[color.key] = color.label, "Custom color"
+        labels[toggle.key] = scope == "friendlyNpc" and "Friendly NPC name color" or color.label
+        labels[color.key] = "Custom color"
     end
     local grid = P.RuleRows(PAGE, ID, rules, nil, sectionId)
     for _, row in ipairs(grid.rows) do
@@ -217,11 +273,11 @@ local function ColorRules(ctx, body, y, width, sectionId)
     for _, entry in ipairs(NAME_RULES) do
         rules[#rules + 1], scopes[entry[1]] = catalog[entry[1]], entry[2]
     end
-    for _, key in ipairs(OTHER_TEXT_COLORS) do
+    for _, entry in ipairs(OTHER_TEXT_COLORS) do
         local rule = {}
-        for field, value in pairs(catalog[key]) do rule[field] = value end
+        for field, value in pairs(catalog[entry[1]]) do rule[field] = value end
         rule.inlineColorPage = PAGE
-        rules[#rules + 1] = rule
+        rules[#rules + 1], scopes[rule.key] = rule, entry[2]
     end
     local grid = P.RuleRows(PAGE, ID, rules, nil, sectionId)
     for _, row in ipairs(grid.rows) do
@@ -242,13 +298,13 @@ local function DefaultColorTarget()
     if not (profile and provider and provider.Nameplates) then return end
     local function Apply(values, clear)
         if P.Combat() or profile ~= Bridge.CurrentFrameProfile() or suiteProfile ~= P.Suite.DB
-            or not Text.UsesSharedFont(P.S.Config(ID)) then return false end
+            or not Fonts.UsesSharedFont() then return false end
         local ok = Bridge.ApplyNameplateSettings({ version = 1, nameplates = values, clear = clear })
         if ok then P.Refresh() end
         return ok
     end
     return {
-        label = P.Tr("Default font color"),
+        label = P.Tr("Default font color"), settingKey = "nameplates.fontColorR",
         get = function()
             local color = provider.Nameplates({}).textColor
             return color.r, color.g, color.b
@@ -272,8 +328,11 @@ local function DefaultColorTarget()
     end
 end
 
+-- The inspector's ::: palette holds it (NameplatesInspector.lua A.Colors).
+Fonts.DefaultColorTarget = DefaultColorTarget
+
 local function OpenHPColors(anchor, body)
-    if not Text.UsesSharedFont(P.S.Config(ID)) then
+    if not Fonts.UsesSharedFont() then
         if P.M.ShowStatusFeedback then P.M.ShowStatusFeedback(P.Tr("Unavailable with the current settings."), "danger", 3) end
         return true
     end
@@ -298,11 +357,9 @@ local function OpenQuickColors(anchor, body, tab)
     if tab == "hp" then
         if OpenHPColors(anchor, body) then return end
     elseif tab == "power" then
-        if P.OpenRuleColors(body, "Power Text", ID, { rules.enemyPowerTextColor }) then return end
+        if P.OpenRuleColors(body, "Power Text", ID, { rules[Keys.KeyFor(CurrentScope(), "enemyPowerTextColor")] }) then return end
     else
-        local scope = P.NameplatesWorkspace.Kind()
-        if scope == "friendlyNpc" then scope = "friendly" end
-        if P.OpenRuleColors(body, "Name colors", ID, { rules[scope .. "NameColor"] }, nil, nil, true) then return end
+        if P.OpenRuleColors(body, "Name colors", ID, { rules[CurrentScope() .. "NameColor"] }, nil, nil, true) then return end
     end
     Fonts.OpenColors()
 end
@@ -331,7 +388,7 @@ local function StatusColors(ctx, body, y, width, sectionId)
     P.Text(body, "Status icons", 16, y, width, nil, "section")
     y = y - 23
     local gap, column = 10, math.floor((width - 10) / 2)
-    for index, scope in ipairs(STATUS_SCOPES) do
+    for index, scope in ipairs(SCOPES) do
         local rules, button = StatusRules(scope)
         local row, col = math.floor((index - 1) / 2), (index - 1) % 2
         local title = SCOPE_LABELS[scope]
@@ -357,22 +414,21 @@ local function ColorSettings()
     return rules
 end
 
+-- The Fonts page of a host with the Nameplates scope keeps that scope's own typography rows (shared
+-- with the Nameplates page). The Suite adds one note and a button; the text colors live on its page.
+function Fonts.BuildNote(ctx, builder)
+    P.NameplateBarTextures.NoteSection(ctx, builder, PAGE, FONTS_NOTE,
+        P.Tr("Nameplate text colors are set on the Nameplates page, next to the preview."),
+        "plate")
+end
+
+-- Hosts without the Nameplates scope: all reaction and text colors in one section.
 function Fonts.BuildColors(ctx, builder)
-    local body = Fonts.HasLinks() and ctx.entry and ctx.entry.sections and ctx.entry.sections[TEXT_COLORS]
-    if body then
-        local y = (P.HM.GetSectionCursor(body) or -145) - 12
-        local width = math.max(240, (P.HM.GetSectionWidth(body) or builder.width) - 32)
-        P.FinishBody(builder, body, BuildColors(ctx, body, y, width, TEXT_COLORS))
-        P.AttachSectionReset(ctx, body, P.Tr("Text Colors"), function()
-            return P.ResetRules(ID, ColorSettings())
-        end, nil, nil, P.Tr("Reset Suite text colors"))
-    else
-        local title = P.Tr("Nameplates") .. " · " .. P.Tr("Text Colors")
-        P.RuleSection(ctx, builder, PAGE, ID, LEGACY_COLORS, title, {}, {
-            open = true, grid = function(section, y, width) return BuildColors(ctx, section, y, width, LEGACY_COLORS) end,
-            resetRules = ColorSettings(),
-        })
-    end
+    local title = P.Tr("Nameplates") .. " · " .. P.Tr("Text Colors")
+    P.RuleSection(ctx, builder, PAGE, ID, LEGACY_COLORS, title, {}, {
+        open = true, grid = function(section, y, width) return BuildColors(ctx, section, y, width, LEGACY_COLORS) end,
+        resetRules = ColorSettings(),
+    })
 end
 
 function Fonts.HasLinks()
@@ -385,26 +441,31 @@ function Fonts.TargetForSetting(settingKey)
     local provider = P.NameplatesHostOptions
     local native = Fonts.HasLinks()
     if provider and provider.registered and (colorKeys[key] or statusScope[key]) then
-        local section = ColorSection()
-        local page, target, route = PAGE, { sectionId = section }
-        if native then page, target, route = Bridge.NameplateFontsTarget(section) end
+        if native then
+            -- The colors left the Fonts page: an old target lands on the note and its button.
+            local page, target, route = Bridge.NameplateFontsTarget(FONTS_NOTE)
+            target.controlId = P.Meta(PAGE, ID, "action.editInNameplates", "action", FONTS_NOTE).controlId
+            return page, target, route
+        end
+        local target = { sectionId = LEGACY_COLORS }
         local scope = statusScope[key]
         if scope then
-            target.controlId = StatusMeta(scope, section).controlId
+            target.controlId = StatusMeta(scope, LEGACY_COLORS).controlId
         else
             target.settingKey = settingKey
         end
-        return page, target, route
+        return PAGE, target
     end
-    if not LegacyTextKey(key) then return end
+    local entry = typography[key]
+    if not entry then return end
     if not native then
         if provider and provider.registered then return "opt_fonts", { sectionId = "opt_fonts_nameplate_text" } end
         return
     end
-    if key == "nameFormattingEnabled" or key == "nameTextUseCustomSettings" then
+    if entry.legacy == "nameFormattingEnabled" or entry.legacy == "nameTextUseCustomSettings" then
         return Bridge.NameplateFontsTarget(SHORTEN)
     end
-    local suffix = key:match("^enemy(.+)$") or key:match("^friendly(.+)$")
+    local suffix = entry.legacy:match("^enemy(.+)$") or entry.legacy:match("^friendly(.+)$")
     for _, name in ipairs(Text.Suffixes) do
         if suffix == name then return Bridge.NameplateFontsTarget(SHORTEN) end
     end

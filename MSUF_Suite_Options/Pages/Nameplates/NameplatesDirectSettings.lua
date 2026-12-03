@@ -99,7 +99,7 @@ local function ModeChoice(key)
     end
     if key == "nativeStyle" then return math.max(2, math.min(8, (Number("nameplateStyle") or 0) + 2)) end
     if key == "nativeSize" then return math.max(2, math.min(6, (Number("nameplateSize") or 2) + 1)) end
-    if key == "selectionBorder" or key == "selectionDim" then return 4 end
+    if key:match("SelectionBorder$") or key:match("SelectionDim$") then return 4 end
     if key == "plateFadeDistance" then
         local opacity = Number("nameplateMinAlpha") or 0.6
         return opacity >= 1 and 2 or opacity < 0.6 and 4 or opacity > 0.6 and 3 or 5
@@ -148,6 +148,28 @@ local function NeutralDisplay(row)
     return row
 end
 
+local function FriendlyDisplay(row, rule)
+    local get = row.get
+    local nameOnly = P.Suite.NameplateExtensions.NPC_PLATE_NAME_ONLY
+    row.label = P.Tr("Display")
+    row.values = function()
+        return { { value = 2, text = P.Tr("Health bars") }, { value = nameOnly, text = P.Tr(rule.choices[nameOnly]) },
+            { value = 4, text = P.Tr(rule.choices[4]) } }
+    end
+    row.get = function()
+        local value = get()
+        return (value == 4 or value == nameOnly) and value or 2
+    end
+    row.set = function(value)
+        if P.Get(ID, "enabled") then
+            return P.SetFriendlyNameplateVisibility("friendlyNpc", P.Suite.FriendlyNameplateShown("friendlyNpc"),
+                { friendlyNPCs = value })
+        end
+        return P.SetMany(ID, { friendlyNPCs = value, friendlyNpcSkinEnabled = false })
+    end
+    return row
+end
+
 function P.RuleRow(page, id, rule, keyFn, ...)
     if page == "suite_nameplates" and P.NameplatesStatus.IsOffset(rule.key) then return end
     local row = RuleRow(page, id, rule, keyFn, ...)
@@ -155,31 +177,13 @@ function P.RuleRow(page, id, rule, keyFn, ...)
     PrepareDependent()
     local key = keyFn and keyFn(rule.key) or rule.key
     if key == "neutralPlateNameOnly" then return NeutralDisplay(row) end
-    if key == "friendlyNPCs" then
-        local get = row.get
-        local nameOnly = P.Suite.NameplateExtensions.NPC_PLATE_NAME_ONLY
-        row.label = P.Tr("Display")
-        row.values = function()
-            return { { value = 2, text = P.Tr("Health bars") }, { value = nameOnly, text = P.Tr(rule.choices[nameOnly]) },
-                { value = 4, text = P.Tr(rule.choices[4]) } }
-        end
-        row.get = function()
-            local value = get()
-            return (value == 4 or value == nameOnly) and value or 2
-        end
-        row.set = function(value)
-            if P.Get(ID, "enabled") then
-                return P.SetFriendlyNameplateVisibility("friendlyNpc", P.Suite.FriendlyNameplateShown("friendlyNpc"),
-                    { friendlyNPCs = value })
-            end
-            return P.SetMany(ID, { friendlyNPCs = value, friendlyNpcSkinEnabled = false })
-        end
-        return row
-    end
-    local peer = key == "enemyPowerSmooth" and "enemyPowerChunked" or key == "enemyPowerChunked" and "enemyPowerSmooth"
+    if key == "friendlyNPCs" then return FriendlyDisplay(row, rule) end
+    -- A plate type's smooth and chunked resource bar exclude each other.
+    local peer = key:match("PowerSmooth$") and key:gsub("PowerSmooth$", "PowerChunked")
+        or key:match("PowerChunked$") and key:gsub("PowerChunked$", "PowerSmooth")
     if peer then
         local set = row.set
-        if key == "enemyPowerSmooth" then
+        if key:match("PowerSmooth$") then
             local get = row.get
             row.get = function() return not P.Get(ID, peer) and get() end
         end

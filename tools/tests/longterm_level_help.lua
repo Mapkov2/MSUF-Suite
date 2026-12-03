@@ -1,31 +1,39 @@
-local root=assert(arg[1])
-arg[2] = nil -- the loaded layout fixture owns its optional host argument
-local file=assert(io.open(root..'/tools/tests/suite_nameplates_preview_layout_contract.lua','rb'))
-local source=file:read('*a');file:close()
-local marker='local body, section = ui.body, ui.body.parent'
-local at=assert(source:find(marker,1,true))
-local probe=[=[
-local changed,enabled=false,true
-local previousGet,previousSet=P.Get,P.Set
-P.Get=function(id,key)
-    if key=='enemyLevelEnabled' then return enabled end
-    return previousGet(id,key)
+local root = assert(arg[1])
+arg[2] = nil -- The preview fixture owns its optional host argument.
+local file = assert(io.open(root .. "/tools/tests/suite_nameplates_preview_layout_contract.lua", "rb"))
+local source = file:read("*a")
+file:close()
+local marker = "local body, section = ui.body, ui.body.parent"
+local at = assert(source:find(marker, 1, true))
+local probe = [=[
+do
+    local level
+    for _, row in ipairs(ui.elementPanel.rows) do
+        if row.def.key == "level" then level = row.switch end
+    end
+    assert(level, "the level part has no live switch")
+    local help = assert(level.tooltipText, "the level switch has no tooltip")
+    local hint = type(help) == "function" and help(level) or help
+    assert(hint:find("on your nameplates", 1, true) and hint:find("settings are kept", 1, true),
+        "the level switch does not explain that it changes live nameplates and keeps its settings")
+    local rules = P.catalog.nameplates.rules
+    local previousRule, previousValue = rules.enemyLevelEnabled, values.enemyLevelEnabled
+    rules.enemyLevelEnabled = { key = "enemyLevelEnabled", default = true, label = "Show level" }
+    values.enemyLevelEnabled = true
+    ui:Paint()
+    assert(level:IsShown(), "the level switch is hidden")
+    local base = writes
+    level.scripts.OnClick(level, "LeftButton")
+    assert(values.enemyLevelEnabled == false and writes == base + 1,
+        "the visible level switch did not disable the enemy plate level")
+    level.scripts.OnClick(level, "LeftButton")
+    assert(values.enemyLevelEnabled == true and writes == base + 2,
+        "the visible level switch did not restore the enemy plate level")
+    rules.enemyLevelEnabled, values.enemyLevelEnabled = previousRule, previousValue
+    ui:Paint()
+    print("level switch:", hint, "live disable and restore passed")
+    -- The complete preview matrix is independently registered by run_suite_tests.py.
+    return
 end
-P.Set=function(id,key,value)
-    assert(id=='nameplates' and key=='enemyLevelEnabled')
-    changed,enabled=true,value
-    return true
-end
-P.SetTranslatedText=function(font,text) font:SetText(text) end
-local level
-for _,button in ipairs(ui.layerButtons) do if button.layerKey=='level' then level=button end end
-assert(level,'real level chip missing')
-local hint=assert(level.tooltipText,'level chip did not register a native tooltip')
-level.scripts.OnClick(level,'LeftButton')
-assert(changed and enabled==false,'real level chip did not change live setting')
-print('level tooltip:',hint,'live enemyLevelEnabled after click:',enabled)
-assert(hint:find('change live setting',1,true),
-    'level chip says preview-only although it changes the live level setting')
-P.Get,P.Set=previousGet,previousSet
 ]=]
-assert(loadstring(source:sub(1,at-1)..probe..source:sub(at),'@nameplate-level-help-probe'))()
+assert(loadstring(source:sub(1, at - 1) .. probe .. source:sub(at), "@nameplate-level-help-probe"))()

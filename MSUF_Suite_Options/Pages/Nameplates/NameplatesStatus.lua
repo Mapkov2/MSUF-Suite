@@ -5,42 +5,56 @@ local Style, X = P.Suite.NameplateStyle, P.Suite.NameplateExtensions
 local Status = {}
 P.NameplatesStatus = Status
 
+-- One status item: its switch and the settings of its placement (nil settings are left out).
 local function Item(key, element, label, toggle, ...)
-    return { key = key, label = label, element = element, toggle = toggle, keys = { ... } }
+    local keys = {}
+    for index = 1, select("#", ...) do
+        local setting = select(index, ...)
+        if setting then keys[#keys + 1] = setting end
+    end
+    return { key = key, label = label, element = element, toggle = toggle, keys = keys }
 end
 
+-- The status items of one plate type (scope) drawn with the keys of its side. Every plate type has its own
+-- settings (Registry.Stored): an item the type has no switch for is not listed.
 function Status.Items(side, identity, target, scope)
-    local items = {
-        Item("raid", "RaidIcon", "Raid marker", side .. "RaidIcon", side .. "RaidIconSize",
-            side .. "RaidRelativeAnchor", side .. "RaidIconOffsetX", side .. "RaidIconOffsetY"),
-        Item("level", "Level", "Level text", side .. "LevelEnabled", side .. "LevelSize", side .. "LevelAnchor",
-            side .. "LevelOffsetX", side .. "LevelOffsetY", side == "enemy" and "enemyLevelColor" or nil),
-        Item("elite", "elite", "Boss and rare marker", side .. "EliteMarker", side .. "EliteMarkerSize",
-            side .. "EliteMarkerAnchor", side .. "EliteOffsetX", side .. "EliteOffsetY"),
-        Item("quest", "quest", "Quest marker", side .. "QuestMarker", side .. "QuestMarkerSize",
-            side .. "QuestMarkerAnchor", side .. "QuestOffsetX", side .. "QuestOffsetY"),
-    }
+    local Registry = P.NameplatesRegistry
+    local function Own(name) return Registry.Stored(scope, name) end
+    local function Placement(suffix) return Own(side .. suffix) end
+    local items = {}
+    local function Add(item)
+        if item.toggle or item.mode then items[#items + 1] = item end
+        return item
+    end
+    Add(Item("raid", "RaidIcon", "Raid marker", Placement("RaidIcon"), Placement("RaidIconSize"),
+        Placement("RaidRelativeAnchor"), Placement("RaidIconOffsetX"), Placement("RaidIconOffsetY")))
+    Add(Item("level", "Level", "Level text", Placement("LevelEnabled"), Placement("LevelSize"), Placement("LevelAnchor"),
+        Placement("LevelOffsetX"), Placement("LevelOffsetY"), side == "enemy" and Placement("LevelColor") or nil))
+    Add(Item("elite", "elite", "Boss and rare marker", Placement("EliteMarker"), Placement("EliteMarkerSize"),
+        Placement("EliteMarkerAnchor"), Placement("EliteOffsetX"), Placement("EliteOffsetY")))
+    Add(Item("quest", "quest", "Quest marker", Placement("QuestMarker"), Placement("QuestMarkerSize"),
+        Placement("QuestMarkerAnchor"), Placement("QuestOffsetX"), Placement("QuestOffsetY")))
     for _, status in ipairs(Style.Status or {}) do
-        local key = side .. status.key
-        if P.catalog[ID].rules[key] then
+        local key = Placement(status.key)
+        if key and P.catalog[ID].rules[key] then
             local item = Item(status.key, status.key, status.label, key, key .. "Size",
                 key .. "Anchor", key .. "OffsetX", key .. "OffsetY", key .. "Layer", status.sample and key .. "Color" or nil)
-            item.player = status.player
+            item.player, item.color = status.player, status.sample and key .. "Color" or nil
             items[#items + 1] = item
         end
     end
     local icons = Item("identity", "identity", "Player identity icons")
-    icons.keys = identity
+    for _, key in ipairs(identity) do icons.keys[#icons.keys + 1] = Own(key) end
     icons.mode, icons.player = side .. "IdentityIcons", true
     items[#items + 1] = icons
     if target then
-        local arrows = Item("target", "target", "Target arrows", "enemyTargetMarker")
-        arrows.keys = { unpack(target, 2) }
-        for _, key in ipairs({ "enemyTargetOffsetX", "enemyTargetOffsetY", "enemyTargetPrimaryOffsetX", "enemyTargetPrimaryOffsetY",
-            "enemyTargetMirrorOffsetX", "enemyTargetMirrorOffsetY" }) do arrows.keys[#arrows.keys + 1] = key end
+        local arrows = Item("target", "target", "Target arrows", Own("enemyTargetMarker"))
+        for index = 2, #target do arrows.keys[#arrows.keys + 1] = Own(target[index]) end
+        for _, name in ipairs({ "enemyTargetOffsetX", "enemyTargetOffsetY", "enemyTargetPrimaryOffsetX", "enemyTargetPrimaryOffsetY",
+            "enemyTargetMirrorOffsetX", "enemyTargetMirrorOffsetY" }) do arrows.keys[#arrows.keys + 1] = Own(name) end
         items[#items + 1] = arrows
-        items[#items + 1] = Item("focus", "focusMarker", "Focus diamond", "enemyFocusMarker",
-            "enemyFocusMarkerSize", "enemyFocusMarkerX", "enemyFocusMarkerY", "enemyFocusMarkerColor")
+        items[#items + 1] = Item("focus", "focusMarker", "Focus diamond", Own("enemyFocusMarker"),
+            Own("enemyFocusMarkerSize"), Own("enemyFocusMarkerX"), Own("enemyFocusMarkerY"), Own("enemyFocusMarkerColor"))
     end
     for source = X.FirstTextSource, X.LastTextSource do
         local key = X.TextKey(scope, source)
@@ -48,7 +62,7 @@ function Status.Items(side, identity, target, scope)
         local item = Item(key, definition.element, definition.label, key,
             key .. "Anchor", key .. "X", key .. "Y", key .. "Size", key .. "Unknown", key .. "Color")
         if definition.layer then item.keys[#item.keys + 1] = key .. "Layer" end
-        item.textSource = source
+        item.textSource, item.color = source, key .. "Color"
         items[#items + 1] = item
     end
     return items
@@ -59,32 +73,40 @@ local function InScope(item)
     return not item.player or scope ~= "neutral" and scope ~= "friendlyNpc"
 end
 
-local function AddSignals(items, side, signals, threshold)
+local function AddSignals(items, scope, side, signals, threshold)
+    local Registry = P.NameplatesRegistry
+    local function Own(name) return Registry.Stored(scope, name) end
+    local function Keys(list)
+        local keys = {}
+        for _, name in ipairs(list) do keys[#keys + 1] = Own(name) end
+        return keys
+    end
     local aggro, soft = unpack(signals.tabs)
     if side == "enemy" then
-        local aggroItem = Item("aggro", "Aggro", aggro.label, nil, unpack(aggro.keys))
-        for _, key in ipairs(signals.colors) do aggroItem.keys[#aggroItem.keys + 1] = key end
+        local aggroItem = Item("aggro", "Aggro", aggro.label, nil, unpack(Keys(aggro.keys)))
+        for _, key in ipairs(Keys(signals.colors)) do aggroItem.keys[#aggroItem.keys + 1] = key end
         items[#items + 1] = aggroItem
     end
-    local softTarget = Item("soft", "SoftTarget", soft.label, nil, unpack(soft.keys))
-    softTarget.keys[#softTarget.keys + 1] = side .. "SoftTargetOffsetX"
-    softTarget.keys[#softTarget.keys + 1] = side .. "SoftTargetOffsetY"
+    local softTarget = Item("soft", "SoftTarget", soft.label, nil, unpack(Keys(soft.keys)))
+    softTarget.keys[#softTarget.keys + 1] = Own(side .. "SoftTargetOffsetX")
+    softTarget.keys[#softTarget.keys + 1] = Own(side .. "SoftTargetOffsetY")
     items[#items + 1] = softTarget
     items[#items + 1] = Item("classification", "Classification", "Blizzard elite / rare icon", nil,
-        "enemyRarityIcon", side .. "ClassificationOffsetX", side .. "ClassificationOffsetY")
+        "enemyRarityIcon", Own(side .. "ClassificationOffsetX"), Own(side .. "ClassificationOffsetY"))
     if threshold then
-        items[#items + 1] = Item("threshold", "Threshold", "Threshold", threshold[1], unpack(threshold, 2))
+        items[#items + 1] = Item("threshold", "Threshold", "Threshold", Own(threshold[1]), unpack(Keys({ unpack(threshold, 2) })))
     end
 end
 
 function Status.IsOffset(key)
     return key:match("Offset[XY]$") or key:match("IdentityIcon[XY]$") or key:match("FocusMarker[XY]$")
         or key:match("ExtraText%a+[XY]$") or key:match("^aura.*[XY]$")
+        or key:match("AuraTime[XY]$") or key:match("AuraStack[XY]$")
 end
 
 function Status.Configure(spec, side, identity, target, tab, signals, threshold)
     spec.statusItems = Status.Items(side, identity, target, spec.plateScope)
-    AddSignals(spec.statusItems, side, signals, threshold)
+    AddSignals(spec.statusItems, spec.plateScope, side, signals, threshold)
     spec.statusSettings, spec.statusOffsets = {}, {}
     local keys, byItem = {}, {}
     for _, item in ipairs(spec.statusItems) do
@@ -97,7 +119,7 @@ function Status.Configure(spec, side, identity, target, tab, signals, threshold)
             if Status.IsOffset(key) then
                 item.positionable = true
                 local element = key:find("TargetMirrorOffset", 1, true) and "targetRight"
-                    or key:find("enemyTargetOffset", 1, true) and "targetPair" or item.element
+                    or key:match("TargetOffset[XY]$") and "targetPair" or item.element
                 spec.statusOffsets[key] = { element = element, sample = item.element }
             else
                 keys[#keys + 1] = key
@@ -123,7 +145,7 @@ local itemsByScope = {}
 function Status.Item(scope, element)
     local items = itemsByScope[scope]
     if not items then
-        for _, spec in ipairs(P.NameplateSections or {}) do
+        for _, spec in ipairs(P.NameplateSections) do
             if spec.plateScope == scope and spec.statusItems then
                 items = {}
                 for _, item in ipairs(spec.statusItems) do items[item.element] = item end
@@ -286,7 +308,7 @@ local function PreviewButtons(card, width, y, current, sectionId, side, tab)
         local editable = not P.Combat()
         button:SetEnabled(item ~= nil and editable)
         all:SetEnabled(editable)
-        local enabled = item and Enabled(item) and P.Get(ID, "look") ~= 2 and P.Get(ID, side)
+        local enabled = item and Enabled(item) and P.NameplatesPreviewState.Setting(P.NameplatesWorkspace.Kind(), "look") ~= 2 and P.Get(ID, side)
         if item and P.T.ApplyButtonRole then P.T.ApplyButtonRole(button, enabled and "success" or "danger") end
     end
     return Refresh
@@ -376,8 +398,7 @@ local function IconSample(card, width, side)
         icon:SetShown(atlas ~= nil or texture ~= nil or element == "SoftTarget")
         P.SetTranslatedText(sample, caption and Tr(caption) or "")
         sample:SetShown(caption ~= nil)
-        local color = item.textSource and P.Get(ID, item.key .. "Color")
-            or data and data.sample and P.Get(ID, side .. element .. "Color")
+        local color = item.color and P.Get(ID, item.color)
         sample:SetTextColor(P.RGB(color or "ffffff"))
         plate:SetWidth(caption and math.max(24, sample:GetStringWidth() + 8) or identity == 4 and 52 or 24)
         plate:SetShown(not showTarget and element ~= "elite")
@@ -393,8 +414,8 @@ function Status.More(ctx, parent, y, width, sectionId, spec)
         local Current = spec.currentStatus
         local function LayerRule()
             local item = Current()
-            local key = item.textSource and item.key or spec.positionSide .. item.element
-            return P.catalog[ID].rules[key .. "Layer"]
+            local key = item.textSource and item.key or P.NameplatesRegistry.Stored(spec.plateScope, spec.positionSide .. item.element)
+            return key and P.catalog[ID].rules[key .. "Layer"]
         end
         local layerWidth = math.min(270, math.floor((width - 48) * .5))
         local layer = P.M.BindSliderAt(ctx, card, Tr("Layer"), 16, -58, 0, 30, 1, layerWidth, function()

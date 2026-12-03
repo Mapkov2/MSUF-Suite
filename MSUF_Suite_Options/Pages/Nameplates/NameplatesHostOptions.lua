@@ -176,6 +176,14 @@ local function FontRows(state)
     return rows
 end
 
+-- One of these rows by host setting id ("nameplates.<key>") for the Nameplates
+-- inspector's All settings; `state` caches the captured values between refreshes.
+function UI.HostRow(key, state)
+    for _, row in ipairs(FontRows(state)) do
+        if "nameplates." .. row.id == key then return row end
+    end
+end
+
 local function Content(ctx, builder, body, state)
     local width = math.max(240, (P.HM.GetSectionWidth(body) or builder.width or 720) - 32)
     local rows = FontRows(state)
@@ -221,16 +229,24 @@ local function Build(ctx, builder)
     for _, rule in ipairs(P.catalog[ID].controls) do
         if P.NameplateFonts.IsTypography(rule.key) then rules[#rules + 1] = rule end
     end
-    P.RuleSection(ctx, builder, PAGE, ID, "opt_fonts_nameplate_text", Tr("Nameplate text"), rules)
+    -- Every plate type has its own text settings: its name leads each label.
+    P.RuleSection(ctx, builder, PAGE, ID, "opt_fonts_nameplate_text", Tr("Nameplate text"), rules, {
+        layoutRows = function(rows)
+            for _, row in ipairs(rows) do
+                local scope = P.NameplateFonts.TypographyScopeLabel(row.id)
+                if scope then row.label = Tr(scope) .. " · " .. row.label end
+            end
+        end,
+    })
     P.NameplateFonts.BuildColors(ctx, builder)
 end
 
-local function BuildScopeColors(ctx, builder)
-    if Suite.HostBridge.IsNameplateFontScope() then P.NameplateFonts.BuildColors(ctx, builder) end
+local function BuildScopeNote(ctx, builder)
+    if Suite.HostBridge.IsNameplateFontScope() then P.NameplateFonts.BuildNote(ctx, builder) end
 end
 
 function UI.Register()
     if not Suite.Client.isMainline then return end
-    local build = P.NameplateFonts.HasLinks() and BuildScopeColors or Build
+    local build = P.NameplateFonts.HasLinks() and BuildScopeNote or Build
     UI.registered = Suite.HostBridge.RegisterPageTail(P.M, PAGE, "MSUF_Suite.NameplateTypography", { build = build })
 end

@@ -9,6 +9,17 @@ local FRIENDLY = { friendly = true, friendlyNpc = true }
 local ALL = { enemy = true, neutral = true, friendly = true, friendlyNpc = true }
 local X = P.Suite.NameplateExtensions
 
+-- The keys of a list on one plate type: every plate type has its own settings, so a key names the setting on that
+-- type (Registry.Stored; the key of any type names it) and a key the type lacks is left out.
+local function ScopeKeys(keys, scope)
+    local own, seen, stored = {}, {}, P.NameplatesRegistry.Stored
+    for _, key in ipairs(keys or {}) do
+        local mapped = stored(scope, key)
+        if mapped and not seen[mapped] then own[#own + 1], seen[mapped] = mapped, true end
+    end
+    return own
+end
+
 local function AttachSummary(ctx, body, read)
     if not read or not W.SetCollapsibleSummary then return end
     local previous
@@ -298,29 +309,26 @@ local function CastTab(id, label, ...)
     return tab
 end
 
+-- Castbar settings every plate type shares (Blizzard's castbar details); the rest is per plate type.
 local SHARED_CAST_SETTINGS = {
     enemyCastDisplay = true, enemyCastSpellName = true, enemyCastSpellIcon = true, enemyCastSpellTarget = true,
-    enemyCastImportant = true, enemyCastTargetHighlight = true, interruptFeedbackEnabled = true, interruptFeedbackWho = true,
-    interruptFeedbackDuration = true, interruptFeedbackFlash = true, interruptFeedbackColor = true, interruptFeedbackShared = true,
-    castIconCombinedHeight = true, castSeamLine = true,
+    enemyCastImportant = true, enemyCastTargetHighlight = true,
 }
-local CAST_LABELS = {
-    interruptFeedbackEnabled = "Show interrupt", interruptFeedbackWho = "Show interrupter name",
-}
+local CAST_LABELS = { InterruptFeedbackEnabled = "Show interrupt", InterruptFeedbackWho = "Show interrupter name" }
 
 local function CastTabs(side)
     local p = side .. "Cast"
     local size = CastCard("Size", { p .. "WidthMode" })
     size.rightKeys = { p .. "ManualWidth", p .. "WidthDelta", p .. "Height" }
     size.span, size.group = true, true
-    local interrupt = CastCard(nil, { "interruptFeedbackEnabled", "interruptFeedbackWho" }, { "interruptFeedbackColor" })
-    interrupt.interrupt = true
-    if side == "friendly" then interrupt.note = "Interrupt feedback settings apply to all nameplates." end
+    local interrupt = CastCard(nil, { side .. "InterruptFeedbackEnabled", side .. "InterruptFeedbackWho" },
+        { side .. "InterruptFeedbackColor" })
+    interrupt.interrupt, interrupt.enabledKey = true, side .. "InterruptFeedbackEnabled"
     local surface = CastCard("Provider & Surface", { "enemyCastDisplay" })
     surface.group, surface.links = true, true
     local general = CastTab("general", "General", interrupt, surface, size)
     local iconCard = CastCard(nil, { "enemyCastSpellIcon", p .. "IconRelativeAnchor", p .. "IconSize", p .. "IconZoom",
-        p .. "IconBorder", p .. "IconBorderSize", "castIconCombinedHeight" }, { p .. "IconBorderColor" })
+        p .. "IconBorder", p .. "IconBorderSize", p .. "IconCombinedHeight" }, { p .. "IconBorderColor" })
     iconCard.toggle = true
     local icon = CastTab("icon", "Icon", iconCard)
     local spellCard = CastCard(nil, { "enemyCastSpellName", p .. "TextEnabled", p .. "Size" })
@@ -333,8 +341,9 @@ local function CastTabs(side)
     local time = CastTab("time", "Time Text", timeCard)
     local behavior = CastCard("Spell Text Behavior", { side .. "NameDuringCast", side .. "NameCastAlpha" })
     local layer = CastCard("Whole Castbar Layer", { p .. "Foreground" })
-    local feedback = CastCard("Interrupted casts", { "interruptFeedbackShared", "interruptFeedbackDuration", "interruptFeedbackFlash" })
-    local details = CastCard("Castbar details", { "enemyCastImportant", "enemyCastTargetHighlight", "castSeamLine" })
+    local feedback = CastCard("Interrupted casts", { side .. "InterruptFeedbackShared", side .. "InterruptFeedbackDuration",
+        side .. "InterruptFeedbackFlash" })
+    local details = CastCard("Castbar details", { "enemyCastImportant", "enemyCastTargetHighlight", side .. "CastSeamLine" })
     for _, card in ipairs({ behavior, layer, feedback, details }) do card.group = true end
     local advanced = CastTab("advanced", "Advanced", behavior, layer, feedback, details)
     return { general, icon, spell, time, advanced }
@@ -359,8 +368,14 @@ local function RuleList(keys, rules)
     return result
 end
 
+local function CastLabel(id)
+    for suffix, label in pairs(CAST_LABELS) do
+        if id:sub(-#suffix) == suffix then return label end
+    end
+end
+
 local function FormatCastRow(sectionId, row)
-    local label = CAST_LABELS[row.id]
+    local label = CastLabel(row.id)
     if label then row.label = Tr(label) end
     if sectionId == PAGE .. "_friendlyCast" and SHARED_CAST_SETTINGS[row.id] then
         local meta = P.Meta(PAGE, ID, "friendlyCast.shared." .. row.id, "setting", sectionId)
@@ -426,7 +441,7 @@ local function BuildCastCard(ctx, panel, sectionId, spec, rules, x, y, width, en
     if spec.interrupt then
         P.Button(ctx, card, "Preview interrupted cast", 16, bottom - 4, math.min(200, innerWidth), function()
             P.EditNameplatesPreview("cast", "Cast", true)
-        end, function() return P.Get(ID, "interruptFeedbackEnabled") end,
+        end, function() return P.Get(ID, spec.enabledKey) end,
             P.Meta(PAGE, ID, "action.previewInterruptedCast", "ephemeral", sectionId))
         bottom = bottom - 38
     end
@@ -497,34 +512,8 @@ local POWER_CARDS = {
         "enemyPowerDetachedHeight", "enemyPowerDetachedLayer" } },
 }
 
-local function PowerCards(ctx, body, y, width, sectionId, rules)
-    local byKey = {}
-    for _, rule in ipairs(rules) do byKey[rule.key] = rule end
-    local twoColumns = width >= 600
-    local column = twoColumns and math.floor((width - 16) / 2) or width
-    local function Card(spec, x, top, w)
-        local card = P.T.Panel(body, nil, P.T.colors.panel2, P.T.colors.borderSoft)
-        card:SetPoint("TOPLEFT", body, "TOPLEFT", x, top)
-        card:SetWidth(w)
-        P.Text(card, spec.title, 16, -14, w - 32)
-        local shown = {}
-        for _, key in ipairs(spec.keys) do if byKey[key] then shown[#shown + 1] = byKey[key] end end
-        local bottom = P.RuleGrid(ctx, card, PAGE, ID, shown, -42, w - 32, nil, sectionId, 1)
-        if spec.colors then
-            local colors = {}
-            for _, key in ipairs(spec.colors) do colors[#colors + 1] = byKey[key] end
-            P.AttachRuleColors(card, "Power Bar Colors", ID, colors)
-        end
-        card:SetHeight(12 - bottom)
-        return top + bottom - 24
-    end
-    local left = Card(POWER_CARDS[1], 16, y, column)
-    local right = Card(POWER_CARDS[2], twoColumns and column + 32 or 16, twoColumns and y or left, column)
-    return Card(POWER_CARDS[3], 16, math.min(left, right), width)
-end
-
 local function ResourceSection(power)
-    power.switch, power.grid = "enemyPowerEnabled", PowerCards
+    power.switch = "enemyPowerEnabled"
     power.summary = function()
         if P.Get(ID, "enabled") and P.Get(ID, "enemyPowerEnabled") then
             local height = P.Get(ID, "enemyPowerDetached") and "enemyPowerDetachedHeight" or "enemyPowerHeight"
@@ -539,7 +528,8 @@ local function ResourceSection(power)
 end
 
 local CAST_POSITIONS = { "Cast", "CastText", "CastTime", "CastIcon", "CastShield", "CastTarget" }
-local ENEMY_EXTRA_COLORS = { "questNeutralColor", "questHostileColor", "castHealthInterruptible", "castHealthLocked" }
+local ENEMY_EXTRA_COLORS = { "enemyQuestNeutralColor", "enemyQuestHostileColor", "enemyCastHealthInterruptible",
+    "enemyCastHealthLocked" }
 local function StyleColors(side)
     local colors, seen = {}, {}
     local function Add(key)
@@ -550,10 +540,8 @@ local function StyleColors(side)
     end
     for _, rule in ipairs(P.catalog[ID].controls) do
         if rule.color and not rule.hidden and rule.section ~= "plateExtraText" and rule.section ~= "plateExtras"
-            and rule.section ~= "plateTextDisplay" and rule.section ~= "nameText"
-            and not (rule.section or ""):match("StyleOutline$") and not (rule.section or ""):match("StyleTextures$")
-            and not rule.key:match("^aura") then
-            local owner = rule.section == "combatExtensions" and "enemy" or rule.key:match("^(enemy)") or rule.key:match("^(friendly)")
+            and rule.section ~= "plateTextDisplay" and rule.section ~= "nameText" and not rule.key:match("^aura") then
+            local owner = P.NameplatesRegistry.ScopeOf(rule.key) or rule.section == "combatExtensions" and "enemy"
             if not owner or owner == side then Add(rule.key) end
         end
     end
@@ -570,7 +558,7 @@ local function StyleAppearance(side, frame, health, combat, threat)
         for _, tab in ipairs({ health.tabs[2], threat }) do
             for _, key in ipairs(tab.keys) do keys[#keys + 1] = key end
         end
-        for _, key in ipairs({ "questReactionColors", "castHealthColors", "threatNameColor", "threatFrameColor" }) do
+        for _, key in ipairs({ "enemyQuestReactionColors", "enemyCastHealthColors", "enemyThreatNameColor", "enemyThreatFrameColor" }) do
             keys[#keys + 1] = key
         end
     end
@@ -583,32 +571,19 @@ local function StyleAppearance(side, frame, health, combat, threat)
     return tabs
 end
 
-local function AppearanceTab(scope, suffix, id, title)
-    local keys, colors = {}, {}
-    for _, rule in ipairs(P.catalog[ID].controls) do
-        if rule.section == scope .. suffix and not rule.hidden then
-            local list = rule.color and colors or keys
-            list[#list + 1] = rule.key
-        end
-    end
-    local tab = Tab(id, title, keys)
-    tab.colors = colors
-    return tab
-end
-
-local function PlaceStyle(sections, scope, appearance, sharedAppearance)
+-- The Style section of one plate type: the appearance tabs with the type's own keys.
+local function PlaceStyle(sections, scope, appearance)
     local tabs, palette = {}
     for _, source in ipairs(appearance) do
         if source.id == "colors" and #source.keys == 0 then
-            palette = source.colors
+            palette = ScopeKeys(source.colors, scope)
         else
-            local tab = Tab(source.id, source.label, source.keys)
-            tab.colors, tab.help, tab.shared = source.colors, source.help, sharedAppearance
+            local tab = Tab(source.id, source.label, ScopeKeys(source.keys, scope))
+            tab.colors, tab.help = ScopeKeys(source.colors, scope), source.help
             if tab.id == "frame" then
                 if scope == "enemy" and P.NameplateBarTextures.Target("enemySlantedHealth") then
                     tab.extra = P.NameplateBarTextures.LinkShapes
                 end
-                tab.keys = Take(source, 1)
                 for _, pattern in ipairs(P.Suite.NameplateExtensions.Patterns) do
                     local key = scope .. pattern.field
                     tab.keys[#tab.keys + 1], tab.keys[#tab.keys + 2] = key .. "Texture", key .. "Alpha"
@@ -617,11 +592,8 @@ local function PlaceStyle(sections, scope, appearance, sharedAppearance)
             tabs[#tabs + 1] = tab
         end
     end
-    local index = palette and 2 or 3
-    table.insert(tabs, index, AppearanceTab(scope, "StyleOutline", "outline", "Frame Outline"))
-    table.insert(tabs, index + 1, AppearanceTab(scope, "StyleTextures", "textures", "Textures & Gradient"))
     Add(sections, scope .. "Style", "Style", { [scope] = true }, 20,
-        { tabs = tabs, colors = palette, sharedColors = sharedAppearance, styleScope = scope, tabWidth = 175 })
+        { tabs = tabs, colors = palette, styleScope = scope, tabWidth = 175 })
 end
 
 local function StatusSections(sections, by, side, identity, target, options)
@@ -642,11 +614,10 @@ local function PlaceEnemy(sections, by)
         keys = dimensions })
     Add(sections, "neutralBasics", "Basics", { neutral = true }, 10, { open = true,
         switch = X.SkinKeys.neutral, enableModule = true, summary = Layout.Dimensions("neutral"),
-        help = "neutralBasics", keys = { "neutralNpcSizeOverride",
-            "neutralNpcHealthWidthDelta", "neutralNpcHealthHeightDelta" } })
+        help = "neutralBasics", keys = { "neutralHealthWidthDelta", "neutralHealthHeightDelta" } })
     local appearance = StyleAppearance("enemy", frame, by.roleColors, by.combatExtensions, by.threatDetail)
-    PlaceStyle(sections, "enemy", appearance, false)
-    PlaceStyle(sections, "neutral", appearance, true)
+    PlaceStyle(sections, "enemy", appearance)
+    PlaceStyle(sections, "neutral", appearance)
     Text(sections, "enemy", ENEMY)
     local options = { "enemyThresholdEnabled", "enemyThresholdPercent", "enemyThresholdWidth", "enemyThresholdColor" }
     StatusSections(sections, by, "enemy", by.plateIdentity.tabs[1].keys, target.keys, options)
@@ -655,7 +626,8 @@ local function PlaceEnemy(sections, by)
         "targetUnitFrameResourceY" }
     if P.Suite.Client.isForever then frameResource[#frameResource + 1] = "targetUnitFrameResourceStyle" end
     Add(sections, "classResources", "Class Resources", { enemy = true }, 55, { tabs = {
-        Tab("plate", "Nameplates", { "targetClassResource", "targetClassResourceWidth", "targetClassResourceHeight", "targetClassResourceY" }),
+        Tab("plate", "Nameplates", { "enemyTargetClassResource", "enemyTargetClassResourceWidth",
+            "enemyTargetClassResourceHeight", "enemyTargetClassResourceY" }),
         Tab("frame", "Target", frameResource),
     } })
     local cast = Relocate(by, "castbar", "Castbar", ENEMY, 60)
@@ -674,11 +646,10 @@ local function PlaceFriendly(sections, by)
     Add(sections, "friendlyNpcBasics", "Basics", { friendlyNpc = true }, 10, { open = true,
         help = "friendlyNpcBasics", switch = X.SkinKeys.friendlyNpc, enableModule = true,
         summary = Layout.Dimensions("friendlyNpc"),
-        keys = { "friendlyNpcSizeOverride",
-            "friendlyNpcHealthWidthDelta", "friendlyNpcHealthHeightDelta" } })
+        keys = { "friendlyNpcHealthWidthDelta", "friendlyNpcHealthHeightDelta" } })
     local appearance = StyleAppearance("friendly", frame)
-    PlaceStyle(sections, "friendly", appearance, false)
-    PlaceStyle(sections, "friendlyNpc", appearance, true)
+    PlaceStyle(sections, "friendly", appearance)
+    PlaceStyle(sections, "friendlyNpc", appearance)
     Text(sections, "friendly", FRIENDLY)
     Add(sections, "friendlyCast", "Castbar", FRIENDLY, 60, {
         switch = "enemyCastEnabled", sharedSwitch = true, castCards = true, tabs = CastTabs("friendly"), sharedSettings = SHARED_CAST_SETTINGS,
@@ -802,7 +773,7 @@ local function NativeStyle(by)
     end
     for _, scope in ipairs(X.OpacityScopes) do
         local style = by[scope .. "Style"]
-        local tab = Tab("blizzard", "Blizzard & presets", by.native.keys, Links)
+        local tab = Tab("blizzard", "Blizzard & presets", ScopeKeys(by.native.keys, scope), Links)
         tab.help = "native"
         style.tabs[#style.tabs + 1] = tab
     end

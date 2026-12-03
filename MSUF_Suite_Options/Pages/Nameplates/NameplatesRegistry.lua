@@ -1,0 +1,220 @@
+local _, P = ...
+-- The Nameplates registry: every nameplate setting in exactly one part and
+-- group (plan D2), the first module of the shared editor registry
+-- (Menu/EditorRegistry.lua: row format, flags and lookups). The data stays in
+-- NameplatesRegistryData*.lua (parts in list order); this file registers it
+-- with its group titles, old section ids, dropped settings and hint texts.
+-- The registry contract (tools/tests/suite_nameplates_registry_contract.lua)
+-- checks it against the catalog and the page.
+-- Scopes are the plate kinds: enemy (E), neutral (N), friendly (F) and
+-- friendlyNpc (FN); the data functions take (E, N, F, FN, ALL). Every plate
+-- type has its own settings (NameplateKinds.lua names them): a template key
+-- "*BorderSize" with the four scope tokens (K4) lists the four stored keys
+-- enemyBorderSize ... friendlyNpcBorderSize, each only on its own tab. A
+-- setting every type shares (Blizzard CVars, MSUF's host settings, the personal
+-- plate) keeps one key and carries a scope tag (hint T*).
+-- Family tokens enemyNpc, enemyPlayer, neutralNpc, friendlyPlayer, Enemy and
+-- Friendly name their plate kind in old section ids (memberScope).
+local KINDS = { "enemy", "neutral", "friendly", "friendlyNpc" }
+local MEMBER_KIND = { enemyNpc = "enemy", enemyPlayer = "enemy", neutralNpc = "neutral", friendlyPlayer = "friendly",
+    Enemy = "enemy", Neutral = "neutral", Friendly = "friendly", FriendlyNpc = "friendlyNpc" }
+local RETIRED = { roleFill = "health" }
+
+local function GroupTitles() return {
+    "size", "Size and position", "look", "Look", "colors", "Colors", "text", "Text", "shown", "When shown",
+    "npcColors", "NPC and type colors", "threatColors", "Threat colors", "castColors", "Colors while casting",
+    "dotColors", "DoT colors", "gradient", "Gradient and gloss", "shape", "Shape", "absorbs", "Absorbs and heals",
+    "format", "Name format", "casting", "While casting",
+    "interrupt", "Interrupt", "classResource", "Class resource", "content", "Content and filters",
+    "durationBar", "Duration bar", "mouse", "Mouse", "allRows", "All custom rows", "executePulse", "Execute pulse",
+    "reminder", "Focus reminder", "pvp", "PvP and group markers", "priority", "Priority",
+} end
+
+-- BEGIN REGISTRY TABLES
+-- Old section ids (suite_nameplates_<id>; host pages "<page>:<id>") -> "part group".
+local function LegacyTable() return {
+    auraSpellEmphasis = "CustomOne allRows",
+    auraWorkspace = "auras size",
+    castbar = "cast size",
+    classResources = "target classResource",
+    enemyBasics = "plate shown",
+    enemyMarkers = "StatusRace shown",
+    enemyOpacity = "plate shown",
+    enemyPower = "enemyPower size",
+    enemyRange = "plate shown",
+    enemyStyle = "plate look",
+    enemyText = "name text",
+    enemyVisibility = "plate shown",
+    friendlyBasics = "plate shown",
+    friendlyCast = "cast size",
+    friendlyMarkers = "StatusLeader shown",
+    friendlyNpcBasics = "plate shown",
+    friendlyNpcMarkers = "StatusDead shown",
+    friendlyNpcOpacity = "plate shown",
+    friendlyNpcRange = "plate shown",
+    friendlyNpcStyle = "plate look",
+    friendlyOpacity = "plate shown",
+    friendlyRange = "plate shown",
+    friendlyStyle = "plate look",
+    friendlyText = "name text",
+    more = "plate look",
+    neutralBasics = "plate shown",
+    neutralMarkers = "StatusDead shown",
+    neutralOpacity = "plate shown",
+    neutralRange = "plate shown",
+    neutralStyle = "plate look",
+    ["opt_bars:bars_rounded"] = "health shape",
+    ["opt_bars:bars_slanted"] = "health shape",
+    ["opt_bars:suite_nameplate_absorbs"] = "health absorbs",
+    ["opt_bars:suite_nameplate_health_textures"] = "health look",
+    ["opt_bars:suite_nameplate_highlights"] = "highlightBorders size",
+    ["opt_bars:suite_nameplate_outline"] = "border look",
+    ["opt_castbar:castbar_interrupt_ready"] = "cast interrupt",
+    ["opt_castbar:suite_nameplate_cast_textures"] = "cast look",
+    ["opt_fonts:fonts_global_font"] = "plate text",
+    ["opt_fonts:fonts_name_power_colors"] = "name colors",
+    ["opt_fonts:fonts_name_shortening"] = "name format",
+    ["opt_fonts:fonts_text_style"] = "plate text",
+    ["opt_fonts:scope.override.enabled"] = "plate text",
+    plateHealthDisplay = "health absorbs",
+    plateNpcMarkers = "plate shown",
+    platePersonalDisplay = "plate shown",
+    platePvpMarkers = "identity pvp",
+    preview_current = "health size",
+    preview_enemy = "health size",
+    preview_friendly = "health size",
+    preview_friendlyNpc = "health size",
+    preview_neutral = "health size",
+} end
+-- Dropped settings: { code, user-facing reason, keys... } (the plan's DROPPED.md has the proof).
+local function DroppedTable() return {
+    { "A1", "WoW Forever never shows Blizzard's elite/rare icon on nameplates, so this switch does nothing there.", client = "forever",
+        "enemyRarityIcon",
+    },
+    { "A2", "Mythic+ forces are only counted for hostile NPCs, so this text never appears on neutral or friendly plates.",
+        "neutralExtraTextForces neutralExtraTextForcesAnchor neutralExtraTextForcesX neutralExtraTextForcesY neutralExtraTextForcesSize",
+        "neutralExtraTextForcesColor neutralExtraTextForcesUnknown friendlyExtraTextForces friendlyExtraTextForcesAnchor",
+        "friendlyExtraTextForcesX friendlyExtraTextForcesY friendlyExtraTextForcesSize friendlyExtraTextForcesColor",
+        "friendlyExtraTextForcesUnknown friendlyNpcExtraTextForces friendlyNpcExtraTextForcesAnchor friendlyNpcExtraTextForcesX",
+        "friendlyNpcExtraTextForcesY friendlyNpcExtraTextForcesSize friendlyNpcExtraTextForcesColor friendlyNpcExtraTextForcesUnknown",
+    },
+    { "A3", "Players have no NPC title, so this text never appears on friendly player plates.",
+        "friendlyExtraTextTitle friendlyExtraTextTitleAnchor friendlyExtraTextTitleX friendlyExtraTextTitleY friendlyExtraTextTitleSize",
+        "friendlyExtraTextTitleColor friendlyExtraTextTitleUnknown",
+    },
+    { "A4", "NPCs have no guild, so this text never appears on neutral or friendly NPC plates.",
+        "neutralExtraTextGuild neutralExtraTextGuildAnchor neutralExtraTextGuildX neutralExtraTextGuildY neutralExtraTextGuildSize",
+        "neutralExtraTextGuildColor neutralExtraTextGuildUnknown friendlyNpcExtraTextGuild friendlyNpcExtraTextGuildAnchor",
+        "friendlyNpcExtraTextGuildX friendlyNpcExtraTextGuildY friendlyNpcExtraTextGuildSize friendlyNpcExtraTextGuildColor",
+        "friendlyNpcExtraTextGuildUnknown",
+    },
+    { "A5", "You never build threat on friendly units, so threat values never appear on friendly plates.",
+        "friendlyExtraTextThreat friendlyExtraTextThreatAnchor friendlyExtraTextThreatX friendlyExtraTextThreatY",
+        "friendlyExtraTextThreatSize friendlyExtraTextThreatColor friendlyExtraTextThreatUnknown friendlyExtraTextThreatLayer",
+        "friendlyExtraTextTankThreat friendlyExtraTextTankThreatAnchor friendlyExtraTextTankThreatX friendlyExtraTextTankThreatY",
+        "friendlyExtraTextTankThreatSize friendlyExtraTextTankThreatColor friendlyExtraTextTankThreatUnknown friendlyNpcExtraTextThreat",
+        "friendlyNpcExtraTextThreatAnchor friendlyNpcExtraTextThreatX friendlyNpcExtraTextThreatY friendlyNpcExtraTextThreatSize",
+        "friendlyNpcExtraTextThreatColor friendlyNpcExtraTextThreatUnknown friendlyNpcExtraTextThreatLayer friendlyNpcExtraTextTankThreat",
+        "friendlyNpcExtraTextTankThreatAnchor friendlyNpcExtraTextTankThreatX friendlyNpcExtraTextTankThreatY",
+        "friendlyNpcExtraTextTankThreatSize friendlyNpcExtraTextTankThreatColor friendlyNpcExtraTextTankThreatUnknown",
+    },
+    { "A6", "Blizzard locks friendly nameplates in raids, so this hide rule cannot act there.",
+        "friendlyNpcRaidVisible friendlyPlayerRaidVisible",
+    },
+    { "A7", "This only changes the preview sample; pick the sample in the preview instead.",
+        "enemyPreviewRole",
+    },
+    { "L1", "Profile option, not a nameplate setting; it has no control on this page.",
+        "protectImport nativeProfileMode classStyle",
+    },
+    { "L2", "Old switch that profiles already moved into the plate type's Show switch.",
+        "plateEnemies plateFriendlyPlayers neutralNpcVisible",
+    },
+    { "L3", "Old switch that profiles already moved into each plate type's visibility rules.",
+        "plateContextEnabled neutralNpcContextOverride",
+    },
+    { "L4", "Only filled by imports from other addons; nothing reads it.",
+        "enemyNameMaxWidth friendlyNameMaxWidth nameplateNpcLastWord nameplateFirstNameOnly",
+    },
+    { "L5", "Old pattern setting; each plate type has its own pattern now.",
+        "targetPatternTexture targetPatternAlpha focusPatternTexture focusPatternAlpha hoverPatternTexture hoverPatternAlpha",
+    },
+    { "L6", "Base text size from profile imports; each part's text size setting sets the size.",
+        "nameplates.fontSize nameplates.nameFontSize",
+    },
+} end
+-- Conditions a setting works under (its hint field holds the code). B*, C* and A* warn or name a requirement. T*
+-- is the scope tag of a setting every plate type shares (it has one key and the same row on every tab it shows
+-- on): Blizzard CVars and what is built on them, MSUF's host settings, the personal plate and the look preset.
+-- The tag texts name the plates the setting reaches; a setting that only one tab shows needs none.
+local function HintTable() return {
+    B9 = { kind = "warning", text = "This bar appears on the MSUF target frame, not on a nameplate." },
+    B10 = { kind = "requires", text = "Only applies while 'Highlight casts targeting you' is on." },
+    BL = { kind = "override", text = "While MSUF's bar look is chosen, gradient, gloss and outline follow it." },
+    lockout = { kind = "warning", text = "The event reports who interrupted but gives no enemy school-lockout duration." },
+    C2 = { kind = "warning", text = "Only your current target fades; other plates are not range-checked." },
+    C3 = { kind = "requires", text = "Needs 'name + percent' and a style with the name above the bar." },
+    C4 = { kind = "warning", text = "Off hides these nameplates; it does not switch back to Blizzard's look." },
+    C5 = { kind = "warning", text = "All nameplates (Blizzard); changes names above characters without a plate." },
+    C6 = { kind = "requires", text = "Friendly health text shows only when the health text choice shows a value." },
+    C7 = { kind = "requires", text = "Turn on 'Spell icon' to see these; it shows the icon on every plate type." },
+    C8 = { kind = "warning", text = "Matters only for players from another realm." },
+    C9 = { kind = "warning", text = "All nameplates (Blizzard); some styles may look unfinished on this client." },
+    C10 = { kind = "override", text = "All nameplates (Blizzard); gamepad mode can override this switch." },
+    C10E = { kind = "override", text = "Enemy and neutral plates (Blizzard); gamepad mode can override it." },
+    C10F = { kind = "override", text = "Friendly plates and NPCs (Blizzard); gamepad mode can override it." },
+    C11 = { kind = "override", text = "All nameplates (Blizzard); the game mode can turn castbars off." },
+    C13 = { kind = "warning", text = "Enemy players appear in dungeons and raids only when someone is mind-controlled." },
+    C14 = { kind = "warning", text = "Blizzard controls friendly plates in dungeons, so this may do nothing there." },
+    C15 = { kind = "warning", text = "This text likely never shows a value on this plate type." },
+    TB = { kind = "tag", text = "All nameplates (Blizzard)" },
+    TBE = { kind = "tag", text = "Enemy and neutral plates (Blizzard)" },
+    TBF = { kind = "tag", text = "Friendly plates and NPCs (Blizzard)" },
+    TBP = { kind = "tag", text = "Enemy and friendly player plates (Blizzard)" },
+    TBN = { kind = "tag", text = "Enemy and neutral NPC plates (Blizzard)" },
+    TM = { kind = "tag", text = "All nameplates (MSUF)" },
+    TME = { kind = "tag", text = "Enemy and neutral plates (MSUF)" },
+    TP = { kind = "tag", text = "Personal plate" },
+} end
+-- END REGISTRY TABLES
+
+local Registry = P.EditorRegistry.Register("nameplates", {
+    page = "suite_nameplates", prefix = "suite_nameplates_", global = "plate",
+    scopes = KINDS,
+    scopeLabels = { enemy = "Enemy", neutral = "Neutral", friendly = "Friendly", friendlyNpc = "Friendly NPC" },
+    memberScope = MEMBER_KIND, retired = RETIRED,
+    data = P.NameplatesRegistryData,
+    unpack = function(bits, all) return bits.enemy, bits.neutral, bits.friendly, bits.friendlyNpc, all end,
+    groupTitles = GroupTitles, legacy = LegacyTable, dropped = DroppedTable, hints = HintTable,
+    appliesAll = "Applies to: all plate types", appliesOne = "Applies to: %s plates",
+    differText = "NPC and player plates differ", inspectorState = "MSUF_Suite_NameplatesInspector",
+    searchResolver = "MSUF_Suite.NameplatesSearch",
+    searchPerStoredKey = true,
+    searchTexts = { otherKinds = "Other plate types" },
+})
+P.NameplatesRegistry = Registry
+Registry.KINDS = KINDS
+
+-- The stored key of a setting on a plate type, or nil where the type has no such setting. name is the setting's
+-- older name (the one it had before the split) or the stored key of any plate type (enemyBorderSize); a shared setting keeps
+-- its name. Cold paths only (pages and preview): the first call builds the stored-key index.
+local Kinds = P.Suite.NameplateKinds
+local legacyOf
+local function LegacyName(name)
+    if Kinds.BitsOf[name] then return name end
+    if not legacyOf then
+        legacyOf = {}
+        Kinds.Each(function(legacy, _, stored) legacyOf[stored] = legacy end)
+    end
+    return legacyOf[name]
+end
+
+function Registry.Stored(scope, name)
+    local legacy = LegacyName(name)
+    if not legacy then return name end
+    local bit = Kinds.Bit[scope]
+    if Kinds.BitsOf[legacy] % (bit * 2) < bit then return nil end
+    return Kinds.Key(scope, legacy)
+end
+
+Registry.ScopeOf = Kinds.KindOf

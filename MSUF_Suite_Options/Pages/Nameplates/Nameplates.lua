@@ -2,51 +2,18 @@ local _, P = ...
 local Tr, HM = P.Tr, P.HM
 local PAGE, ID = "suite_nameplates", "nameplates"
 
-local RuleRow = P.RuleRow
-function P.RuleRow(page, id, rule, ...)
-    local row = RuleRow(page, id, rule, ...)
-    if not row or id ~= ID then return row end
-    if page == PAGE and rule.section and rule.section:match("StyleOutline$") and not rule.key:match("StyleBorderSize$") then
-        row.outlineFocus = false
-    end
-    if rule.appearanceScope then
-        row.set = function(on)
-            local values = { [rule.key] = on == true }
-            if on and not P.Get(ID, rule.key .. "Saved") then
-                local style = P.Suite.NameplateStyle
-                local config = P.S.Config(ID)
-                local bars = style.BarSettings(config, style.SharedBars())
-                for key, parent in pairs(style.AppearanceFields(rule.appearanceScope, rule.appearanceGroup)) do
-                    local value = bars[parent]
-                    if bars.hideHealthBarBorders and parent:match("OutlineMode$") then value = 4 end
-                    values[key] = value
-                end
-                values[rule.key .. "Saved"] = true
-            end
-            return P.SetMany(ID, values)
-        end
-    end
-    return row
-end
-
+-- One sentence per section or tab (the sections are specs the page reads for its search and reset keys).
 local HELP = {
-    neutralBasics = P.Help("Show neutral nameplates",
-        "A neutral creature uses the Enemy rules once it enters combat."),
-    friendlyNpcBasics = P.Help("Choose how friendly NPCs appear. Enable separate dimensions to give their health bars a different size.",
-        "In instances the game may restrict styling."),
-    enemy = P.Help("Set enemy nameplate size, text and appearance.", "Blizzard supplies the name and health values. Mapko requests full enemy plates and both health values so normal enemies show text too. Width and height change only the enemy health bar in pixels; 0 keeps the selected bar dimensions. Backdrop, border and role fill are separate live skin layers in the preview; right-click a layer for its setting. Role colors use the saved palette; mana is only a caster hint. Open the three-dot menu here or Nameplates in MSUF Colors to change the palette."),
-    friendly = P.Help("Names, health bars and text on friendly plates.",
-        "Show names for all friendly players, names for party and raid members, or health bars. Names only hides Blizzard bars, casts and auras for friendly players; it does not change NPC or enemy plates. Group / outsider in the preview only changes the sample. Blizzard can forbid changes to friendly plates in instances; those frames stay under Blizzard's control."),
-    enemyPower = P.Help("Show mana, energy or the current resource under Enemy and Neutral nameplates. Drag the bar in the preview to position it."),
-    roleColors = P.Help("Color enemy health by type, threat and focus.",
-        "Priority: focus, safe tank aggro, threat, tapped, quest, neutral, then NPC type. Turning focus off allows the next rule. Disabled threat overrides preserve Blizzard's active threat color. Tank mode uses your effective role; warnings also work for damage/healers. Secret values stay with Blizzard."),
-    signals = P.Help("Blizzard's aggro, target, focus and soft target signals.",
-        "Blizzard owns aggro flashes, progressive highlights and soft target icons. Optional colors tint Blizzard's existing threat textures; its health bar threat color stays under the role-color overlay. Soft target icons also need the nameplate icon switch enabled and a matching soft target in game."),
-    decor = P.Help("Frame styling and clear target highlights.",
-        "Frames join aligned bars; detached bars keep separate frames. Effects are static. Threshold marks a fixed percentage. Preview switches apply live."),
+    neutralBasics = P.Help("A neutral creature that enters combat uses the enemy settings."),
+    friendlyNpcBasics = P.Help("In instances the game may restrict styling of friendly NPC plates."),
+    enemy = P.Help("Width and height change only the health bar, in pixels; 0 keeps Blizzard's size."),
+    friendly = P.Help("Blizzard can forbid changes to friendly plates in instances."),
+    enemyPower = P.Help("Shows mana, energy or the current resource under enemy and neutral plates."),
+    roleColors = P.Help("Priority: focus, safe tank aggro, threat, tapped, quest, neutral, NPC type."),
+    signals = P.Help("Blizzard owns aggro flashes, progressive highlights and soft target icons."),
+    decor = P.Help("Frames join aligned bars; detached bars keep separate frames."),
     native = P.Help("Presets and the Blizzard nameplate style and size apply to every type."),
-    visibility = P.Help("Which units get nameplates and how plates share space.",
-        "Set visibility for each unit type and how plates share space."),
+    visibility = P.Help("Set visibility for each unit type and how plates share space."),
     stacking = P.Help("Blizzard shares stacking spacing and motion speed across all nameplate types."),
     distance = P.Help("Blizzard shares distance, fading and screen margins across all nameplate types."),
 }
@@ -56,8 +23,9 @@ local HELP = {
 -- Keys missing on this client are skipped. Colors open from the section's
 -- ::: menu; positions stay with the preview and reset with the section whose
 -- catalog section `positions` names, or whose `positionElements` names the
--- element (both sides). A setting placed nowhere still shows, under More
--- settings.
+-- element (both sides). A key names the setting of the enemy or friendly plate
+-- type; NameplatesSectionsLayout.lua gives each plate type its own copy
+-- (Registry.Stored). A setting placed nowhere still shows, under More settings.
 local ROLE_SWITCHES, ROLE_COLORS = {}, {}
 for _, role in ipairs(P.Suite.NameplateStyle.Roles) do
     if role.key ~= "TankMode" then ROLE_SWITCHES[#ROLE_SWITCHES + 1] = "enemy" .. role.key .. "Enabled" end
@@ -71,14 +39,14 @@ local ENEMY = { key = "enemy", area = "enemies", title = "Enemy appearance", ope
     { id = "frame", label = "Frame and highlights", help = "decor", keys = {
         "enemyOuterFrame", "enemyOuterFrameSize", "enemyShadowEnabled", "enemyGlowEnabled", "enemyGlowMode", "enemyEffectSize" } },
     { id = "target", label = "Target arrows", keys = { "enemyTargetMarker", "enemyTargetStyle", "enemyTargetLayout",
-        "enemyTargetAnchor", "enemyTargetDirection", "enemyTargetMarkerSize", "enemyTargetHideFriendly" } },
+        "enemyTargetAnchor", "enemyTargetDirection", "enemyTargetMarkerSize" } },
 } }
 
 local function BaseSections()
     return {
         { key = "native", area = "general", title = "Nameplate styling",
-          keys = { "look", "nativeStyle", "nativeSize", "targetScaleEnabled", "targetScalePercent", "barGeometry",
-                "classColors", "playerTitles", "levelAppearance" } },
+          keys = { "enemyLook", "neutralLook", "friendlyLook", "friendlyNpcLook", "nativeStyle", "nativeSize", "targetScaleEnabled", "targetScalePercent", "enemyBarGeometry",
+                "classColors", "playerTitles", "enemyLevelAppearance" } },
         { key = "distance", area = "general", catalog = "distance" },
         ENEMY,
         { key = "castbar", area = "casts", catalog = "castbar", positions = "castbar" },
@@ -89,9 +57,9 @@ local function BaseSections()
             { id = "types", label = "Types", keys = ROLE_SWITCHES },
         } },
         { key = "signals", area = "colors", title = "Blizzard indicators", positionElements = { "SoftTarget" },
-          colors = { "threatFlashColor", "threatHighlightColor" }, tabs = {
+          colors = { "enemyThreatFlashColor", "enemyThreatHighlightColor" }, tabs = {
             { id = "aggro", label = "Aggro", help = "signals", keys = { "threatSignalMode", "threatFlash", "threatHighlight",
-                "threatFlashColorEnabled", "threatHighlightColorEnabled" } },
+                "enemyThreatFlashColorEnabled", "enemyThreatHighlightColorEnabled" } },
             { id = "soft", label = "Soft target", keys = { "softTargetEnemy", "softTargetFriend", "softTargetInteract",
                 "softTargetIconGate" } },
         } },
@@ -139,14 +107,6 @@ local function Rules(keys)
     return rules
 end
 
-local function VisibleRules(rules)
-    local visible = {}
-    for _, rule in ipairs(rules) do
-        if not IsPositionRule(rule) then visible[#visible + 1] = rule end
-    end
-    return visible
-end
-
 -- The offsets a section's reset restores (SECTIONS: positions, positionElements).
 local function PositionKeys(spec)
     local keys = {}
@@ -165,27 +125,26 @@ local function PositionKeys(spec)
     for _, tab in ipairs(spec.tabs or {}) do
         for _, key in ipairs(tab.keys) do
             local rule = P.catalog[ID].rules[key]
-            if rule and rule.appearanceScope then keys[#keys + 1] = rule.key .. "Saved" end
             if rule and rule.previewFontSizeOverride then keys[#keys + 1] = rule.previewFontSizeOverride end
         end
     end
     return keys
 end
 
--- The offsets of Blizzard's aura handles on one side. They sit in the enemy
--- and friendly catalog sections (Catalog/Nameplates.lua AddOffsets); the
--- Buffs and Debuffs tabs of the Auras workspace reset them.
-function P.NameplateAuraPositionKeys(side, elements)
+-- The offsets of Blizzard's aura handles on one plate type (side: enemy or friendly, plate: the type, default
+-- the side's own). They sit in the enemy and friendly catalog sections (Catalog/Nameplates.lua AddOffsets);
+-- the Buffs and Debuffs tabs of the Auras workspace reset them.
+function P.NameplateAuraPositionKeys(side, elements, plate)
     local keys = {}
     for _, element in ipairs(elements) do
-        keys[#keys + 1] = side .. element .. "OffsetX"
-        keys[#keys + 1] = side .. element .. "OffsetY"
+        for _, axis in ipairs({ "OffsetX", "OffsetY" }) do
+            keys[#keys + 1] = P.NameplatesRegistry.Stored(plate or side, side .. element .. axis)
+        end
     end
     return keys
 end
 
--- The same section and tab descriptors drive placement and exact navigation.
-local placed
+-- The tab each tabbed section (the Bars page's Style copies) shows.
 local selectedTabs = {}
 local function HasColorAction(spec)
     return P.W.OpenContextColors and (spec.styleScope or spec.textCards)
@@ -195,122 +154,8 @@ local function HasStyleColorsLink(spec)
     return spec.styleScope and (not spec.page or spec.page == PAGE) and HasColorAction(spec)
 end
 
-local function Place(keys, sectionId, spec, tab)
-    for _, key in ipairs(keys or {}) do
-        if not placed[key] and not (tab and spec.sharedSettings and spec.sharedSettings[key]) then
-            placed[key] = { section = sectionId, spec = spec, tab = tab }
-        end
-    end
-end
--- Only a Nameplates page or search request needs the placement index.
-local function PlacedSections()
-    if placed then return placed end
-    EnsureSections()
-    placed = {}
-    for _, spec in ipairs(SECTIONS) do
-        local sectionId = PAGE .. "_" .. spec.key
-        if spec.switch then Place({ spec.switch }, sectionId, spec) end
-        Place(spec.keys, sectionId, spec)
-        Place(spec.colors, sectionId, spec)
-        for key, offset in pairs(spec.statusOffsets or {}) do
-            if not placed[key] then placed[key] = { section = sectionId, spec = spec, offset = offset } end
-        end
-        for _, tab in ipairs(spec.tabs or {}) do
-            Place(tab.keys, sectionId, spec, tab.id)
-            Place(tab.colors, sectionId, spec, tab.id)
-        end
-        if spec.catalog then
-            for _, rule in pairs(P.catalog[ID].rules) do
-                if rule.section == spec.catalog and rule.key ~= "enabled" and not rule.previewOnly then
-                    if not placed[rule.key] then placed[rule.key] = { section = sectionId, spec = spec } end
-                end
-            end
-        end
-    end
-    for _, spec in ipairs(SECTIONS) do
-        if spec.styleScope == "enemy" or spec.styleScope == "friendly" then
-            for _, tab in ipairs(spec.tabs) do
-                if tab.id == "colors" then
-                    for _, key in ipairs(tab.colors) do
-                        if not placed[key] or placed[key].tab ~= "colors" then
-                            placed[key] = { section = PAGE .. "_" .. spec.key, spec = spec, tab = "colors" }
-                        end
-                    end
-                end
-            end
-        end
-    end
-    return placed
-end
-
--- Visible settings the placement does not name (a newer catalog rule). A
--- setting this client lacks (spec.controlAvailable) has no control at all.
-local function Unplaced()
-    local positions, rules = PlacedSections(), {}
-    local textures = P.NameplateBarTextures
-    for _, rule in ipairs(P.catalog[ID].getControls()) do
-        if not positions[rule.key] and rule.key ~= "enabled" and not rule.hidden and not rule.previewOnly
-            and not IsPositionRule(rule) and rule.section ~= "auraColors"
-            and not textures.LegacyRule(rule.key) and not textures.Target(rule.key)
-            and not P.NameplateFonts.TargetForSetting("msufsuite.nameplates." .. rule.key)
-            and rule.section ~= "nativeTextures" and rule.section ~= "barGradients" then rules[#rules + 1] = rule end
-    end
-    return rules
-end
-
--- Search follows the same placement as the page and preview.
-function P.NameplateSearchTarget(rule)
-    local placement = PlacedSections()[rule.key]
-    local section = placement and placement.section
-    local spec = placement and placement.spec
-    if placement and placement.offset then
-        return PAGE .. "_status_offset_" .. rule.key, spec.plateScope, false
-    end
-    if IsPositionRule(rule) then
-        local side = rule.key:match("^(enemy)") or rule.key:match("^(friendly)")
-            or rule.key:match("^aura(Enemy)") or rule.key:match("^aura(Friendly)")
-        side = side and side:lower()
-        return PAGE .. "_preview_" .. (side or "current"), side, false
-    end
-    if section then
-        local side = P.NameplatesWorkspace.NameOptionScope(rule.key)
-            or spec and (spec.searchScope or spec.statusItems and spec.positionSide)
-        if rule.section == "plateHighlightPatterns" then side = spec.styleScope end
-        local textIndicator = spec and spec.statusItems and rule.section == "plateExtraText"
-        if textIndicator then side = spec.plateScope end
-        if spec.styleScope and rule.section and rule.section:match("Style%u") then side = spec.styleScope end
-        local colorTarget = textIndicator or HasColorAction(spec)
-        return section, side, colorTarget and rule.color and true or nil
-    end
-    if rule.key == "enabled" then return PAGE .. "_enemyBasics", "enemy", false end
-    if rule.section ~= "auraColors" then return PAGE .. "_more" end
-end
-
-local function RevealSection(body)
-    local entry = body and HM.GetSectionEntry(body)
-    local reveal = entry and HM.GetSectionEnsureVisible(entry)
-    if reveal then reveal() end
-end
-
--- A preview click already has a setting key. Use the live catalog directly,
--- even before the host has finished building its global search index.
-function P.OpenNameplateSetting(key)
-    local rule = key and P.catalog[ID].rules[key]
-    if not rule or P.Combat() or not P.catalog[ID].controlAvailable(rule) then return false end
-    local fonts = P.NameplateFonts
-    if fonts.OwnsColor(rule) then return fonts.OpenColors("msufsuite.nameplates." .. key) end
-    local bars = P.NameplateBarTextures.Target(key)
-    if bars then
-        return P.Suite.HostBridge.OpenExactMenuSetting(P.M, bars.page, bars.section, "msufsuite.nameplates." .. key)
-    end
-    local sectionId, _, exact = P.NameplateSearchTarget(rule)
-    if not sectionId or exact == false then return false end
-    local scope = P.NameplatesWorkspace.NameOptionScope(key)
-    if scope and P.NameplatesWorkspace.Kind() ~= scope then P.NameplatesWorkspace.Open(scope) end
-    local page = P.M.cache and P.M.cache[PAGE]
-    RevealSection(page and page.sections and page.sections[sectionId])
-    return P.Suite.HostBridge.OpenExactMenuSetting(P.M, PAGE, sectionId, "msufsuite.nameplates." .. key)
-end
+-- Placement, search targets and exact jumps moved to the parts registry
+-- (NameplatesRegistry.lua) and NameplatesNav.lua.
 
 local function NamePalette()
     local scope = P.NameplatesWorkspace.Kind()
@@ -319,7 +164,7 @@ local function NamePalette()
         local color = fonts and fonts.FriendlyNPCColorTarget()
         if color then return {}, nil, function() return { color } end end
     elseif scope == "neutral" then
-        return Rules({ "enemyNeutralColor" })
+        return Rules({ "neutralNeutralColor" })
     elseif scope == "enemy" then
         local keys = {}
         for _, role in ipairs(P.Suite.NameplateStyle.Roles) do keys[#keys + 1] = "enemy" .. role.key .. "Color" end
@@ -511,65 +356,6 @@ local function Tabs(ctx, builder, body, spec, sectionId)
     return refresh, selectTab, selectItem
 end
 
--- The four DoT actions have control IDs and share a lazily built editor with the color switch.
-local dotActionIds
-local function IsDotEditorAction(target)
-    if target.sectionId ~= PAGE .. "_auraWorkspace" or not target.controlId then return false end
-    if not dotActionIds then
-        dotActionIds = {}
-        for _, action in ipairs({ "action.auraSpec", "action.auraSuggestion", "action.auraCustom", "action.auraSample", "action.flameShock" }) do
-            local id = P.Meta(PAGE, ID, action, "action", target.sectionId).controlId
-            if id then dotActionIds[id] = true end
-        end
-    end
-    return dotActionIds[target.controlId]
-end
-
--- Fonts-owned settings route to the host. Suite settings select their tab
--- before the host looks up widgets that may not exist on a cold page.
-local function PrepareSearch(page, target)
-    if page ~= PAGE or not target then return end
-    local fonts = P.NameplateFonts
-    local destination, focus, route = fonts.TargetForSetting(target.settingKey)
-    if destination then return destination, focus, route end
-    local key = (target.settingKey or ""):match("^msufsuite%.nameplates%.(.+)$")
-    if not key and IsDotEditorAction(target) then key = "auraColorsEnabled" end
-    local rule = key and P.catalog[ID].rules[key]
-    if rule then
-        local _, side = P.NameplateSearchTarget(rule)
-        if side and P.NameplatesWorkspace.Kind() ~= side
-            and (rule.section == "plateHighlightPatterns" or P.NameplatesWorkspace.NameOptionScope(key)
-                or P.NameplatesWorkspace.Side() ~= side) then
-            P.NameplatesWorkspace.Open(side)
-        end
-    end
-    local placement = key and PlacedSections()[key]
-    if not placement then return end
-    local entry = P.M.cache and P.M.cache[PAGE]
-    if entry and entry.sections then RevealSection(entry.sections[placement.section]) end
-    local spec, tab = placement.spec, placement.tab
-    if not spec or not (spec.prepare or tab or rule and rule.color and HasColorAction(spec)) then return end
-    if P.Combat() then return false end
-    if spec.prepare then return spec.prepare(key) end
-    tab = tab or spec.tabs[1].id
-    selectedTabs[spec.key] = tab
-    if spec.revealStatus then spec.revealStatus(key) end
-    local item = spec.statusSettings and spec.statusSettings[key]
-    local colorControl = HasColorAction(spec) and spec.key .. ".colors"
-        or item and rule and rule.section == "plateExtraText" and item .. ".colors"
-    if rule and rule.color and colorControl and P.W.SegmentTabs then
-        local scope = next(spec.scopes)
-        if not spec.scopes[P.NameplatesWorkspace.Kind()] then P.NameplatesWorkspace.Open(scope) end
-        if spec.select then spec.select(tab, item) end
-        local focus = {}
-        for field, value in pairs(target) do focus[field] = value end
-        focus.controlId = P.Meta(PAGE, ID, colorControl, "action", placement.section).controlId
-        return page, focus, { accordion = { [page .. ":" .. placement.section] = true } }
-    end
-    if spec.select then spec.select(tab, item) end
-end
-P.Suite.HostBridge.RegisterSearchTargetResolver(P.M, "MSUF_Suite.NameplatesTabs", PrepareSearch)
-
 -- Tabs build on first open, including when selected by search or preview.
 local function TabRules(spec)
     local all = Rules(spec.colors)
@@ -584,7 +370,7 @@ local function TabRules(spec)
         end
         for _, rule in ipairs(tab.rules) do
             all[#all + 1] = rule
-            if (not tab.shared or rule.section == "plateHighlightPatterns") and rule.key ~= "look"
+            if (not tab.shared or rule.section == "plateHighlightPatterns") and not rule.key:match("Look$")
                 and rule.key ~= spec.sharedGate and not (spec.sharedSettings and spec.sharedSettings[rule.key]) then
                 reset[#reset + 1] = rule
             end
@@ -697,175 +483,17 @@ P.NameplateStyleSections = {
     sections = SECTIONS, ensure = EnsureSections, build = TabbedSection, rules = TabRules, positionKeys = PositionKeys,
 }
 
--- MSUF owns the interrupt-ready indicator on these castbars: its switch and
--- its look are MSUF's (Castbars > Interrupt Ready Indicator), drawn here by
--- MSUF_Suite_Nameplates/KickReady.lua. Shown where the host has the engine.
--- Every host with the engine has Menu2's exact setting jump.
-local KICK_SWITCH = "general.kickReadyShowNameplates"
-local KICK_HELP =
-    "Customize nameplate interrupt readiness in this area. MSUF castbar settings provide the inherited appearance."
-local function KickReadyLink(ctx)
-    return function(body, y, width, section)
-        local textures = P.NameplateBarTextures
-        if textures then y = textures.Link(ctx, body, y, width, section, true) end
-        P.Button(ctx, body, "Open shared castbar settings", 16, y, math.min(width, 360), function()
-            P.Suite.HostBridge.OpenExactMenuSetting(P.M, "opt_castbar", "castbar_behavior", "general.castbarInterruptShake")
-        end, nil, P.Meta(PAGE, ID, "action.sharedCastbars", "action", section))
-        y = y - 40
-        if section ~= PAGE .. "_castbar" or not P.Suite.HostBridge.KickReady() then return y end
-        local button = P.Button(ctx, body, "Open interrupt settings", 16, y, math.min(width, 220), function()
-            P.Suite.HostBridge.OpenExactMenuSetting(P.M, "opt_castbar", "castbar_interrupt_ready", KICK_SWITCH)
-        end, nil, P.Meta(PAGE, ID, "action.kickReady", "action", PAGE .. "_castbar"))
-        if P.M.AddTooltip then P.M.AddTooltip(button, Tr("Open interrupt settings"), Tr(KICK_HELP), { hook = true }) end
-        return y - 40
-    end
-end
-
--- An accordion of one key list or one catalog section.
-local function PlainSection(ctx, builder, spec, rules)
-    if not rules then
-        rules = spec.keys and Rules(spec.keys) or spec.catalog and VisibleRules(P.SectionRules(ID, spec.catalog)) or {}
-        for i = #rules, 1, -1 do
-            if rules[i].key == spec.switch and spec.switch ~= "friendlyNPCs" then table.remove(rules, i) end
-        end
-        if spec.switch and not P.W.SectionSwitch and spec.switch ~= "friendlyNPCs" then
-            table.insert(rules, 1, P.catalog[ID].rules[spec.switch])
-        end
-    end
-    local colorRules, fonts = Rules(spec.colors), P.NameplateFonts
-    if fonts then
-        for index = #colorRules, 1, -1 do
-            if fonts.TargetForSetting("msufsuite.nameplates." .. colorRules[index].key) then table.remove(colorRules, index) end
-        end
-    end
-    if #rules == 0 and #colorRules == 0 and not spec.extra then return nil end
-    local sectionId, reset = PAGE .. "_" .. spec.key, PositionKeys(spec)
-    if spec.switch then reset[#reset + 1] = spec.switch end
-    if not spec.sharedColors then
-        for _, rule in ipairs(colorRules) do reset[#reset + 1] = rule.key end
-    end
-    local title = spec.title or (rules[1] or colorRules[1]).sectionTitle
-    return P.RuleSection(ctx, builder, PAGE, ID, sectionId, Tr(title), rules,
-        { help = not spec.grid and HELP[spec.help or spec.key], open = spec.open, resetKeys = reset, colors = spec.colors and colorRules,
-          columns = spec.columns and (builder.width or 720) >= 882 and spec.columns or nil,
-          grid = spec.grid and function(body, y, width) return spec.grid(ctx, body, y, width, sectionId, rules) end,
-          head = P.NameplatesSectionsLayout.Header(ctx, spec, sectionId),
-          extra = function(body, y, width)
-              if spec.extra then y = spec.extra(ctx, body, y, width, PAGE .. "_" .. spec.key) end
-              return y
-          end })
-end
-
--- Older preview entry points use the same sections as the new workspace.
-function P.SelectNameplatesEnemyTab(tab)
-    if tab == "text" then
-        local page = P.M.cache and P.M.cache[PAGE]
-        local body = page and page.sections and page.sections[PAGE .. "_enemyText"]
-        RevealSection(body)
-        return body
-    end
-    local markers = tab == "elements" or tab == "markers" or tab == "target"
-    local scope = P.NameplatesWorkspace.Kind() == "neutral" and "neutral" or "enemy"
-    local section = scope .. (markers and "Markers" or "Style")
-    for _, spec in ipairs(SECTIONS) do
-        if spec.key == section and spec.select then
-            return spec.select(markers and "basic" or "frame", markers and (tab == "target" and "target" or "raid") or nil)
-        end
-    end
-end
-
-local function StatusSection(scope)
-    for _, spec in ipairs(SECTIONS) do
-        if spec.statusItems and spec.plateScope == scope and spec.select then return spec end
-    end
-end
-
-local function FocusStatus(spec, item)
-    local body = spec.select("basic", item)
-    if body and P.W.FocusCollapsibleSection then
-        P.W.FocusCollapsibleSection(body, { persist = true, flash = true })
-    end
-    return body
-end
-
-function P.OpenNameplateStatusSection(side, item, scope)
-    if P.Combat() then return end
-    local spec = StatusSection(scope or P.NameplatesWorkspace.Kind())
-    if spec and spec.positionSide == side then return FocusStatus(spec, item) end
-end
-
-function P.OpenNameplateCastDetail(side, tab)
-    local section = side == "friendly" and "friendlyCast" or "castbar"
-    for _, spec in ipairs(SECTIONS) do
-        if spec.key == section and spec.select then
-            local body = spec.select(tab)
-            if body and P.W.FocusCollapsibleSection then
-                P.W.FocusCollapsibleSection(body, { persist = true, flash = true })
-            end
-            return body
-        end
-    end
-end
-
-function P.NameplateStatusTarget(side, key, scope)
-    local spec = StatusSection(scope or P.NameplatesWorkspace.Kind())
-    if not spec or spec.positionSide ~= side then return end
-    local item = spec.statusSettings[key]
-    if item then return spec, item end
-    -- Friendly target arrows use the same settings as enemy target arrows.
-    if side == "friendly" and key and key:match("^enemyTarget") then
-        spec = StatusSection("enemy")
-        if spec and spec.statusSettings[key] == "target" then return spec, "target" end
-    end
-end
-
-function P.OpenNameplateStatusItem(side, key, scope)
-    if P.Combat() then return end
-    local spec, item = P.NameplateStatusTarget(side, key, scope)
-    if spec then return FocusStatus(spec, item) end
-end
-
 local function Build(ctx)
     EnsureSections()
     local builder = P.W.PageBuilder(ctx)
-    local sections = {}
     local Workspace = P.NameplatesWorkspace
     local ui = Workspace.Header(ctx, builder)
-    local preview = P.BuildNameplatesPreview(ctx, builder, sections)
-    if preview and ctx.entry then
-        HM.SetMissingSectionResolver(ctx.entry, function(sectionId)
-            if P.Combat() then return end
-            local scope = sectionId:match("^suite_nameplates_preview_(%a+)$")
-            if scope then
-                if scope ~= "current" and Workspace.Side() ~= scope then Workspace.Open(scope) end
-                preview:Edit("anchor")
-                return preview.body
-            end
-            local key = sectionId:match("^suite_nameplates_status_offset_(.+)$")
-            local placement = key and PlacedSections()[key]
-            if not placement or not placement.offset then return end
-            Workspace.Open(placement.spec.plateScope)
-            local offset = placement.offset
-            return preview:FocusStatusOffset(key, offset.element, offset.sample)
-        end)
-    end
-    for _, spec in ipairs(SECTIONS) do
-        if spec.key == "castbar" or spec.key == "friendlyCast" then spec.kick = KickReadyLink end
-        if spec.build then
-            sections[spec.key] = spec.build(ctx, builder, spec)
-        elseif spec.tabs then
-            sections[spec.key] = TabbedSection(ctx, builder, spec)
-        else
-            sections[spec.key] = PlainSection(ctx, builder, spec)
-        end
-        Workspace.Track(ui, sections[spec.key], spec.scopes, spec.key)
-        if ui and spec.statusItems then
-            ui.statusSections = ui.statusSections or {}
-            ui.statusSections[spec.plateScope] = spec
-        end
-    end
-    local more = PlainSection(ctx, builder, { key = "more", title = "More settings" }, Unplaced())
-    if more then Workspace.Track(ui, more, { enemy = 200 }) end
+    local preview = P.BuildNameplatesPreview(ctx, builder, {})
+    -- One editor: parts, inspector and preview (the shared editor shell,
+    -- Menu/EditorShell.lua; the preview editor lays out its own columns). The
+    -- accordion sections are no longer built; search hits and links go
+    -- through NameplatesNav.lua.
+    P.EditorShell.Attach(ctx, { module = ID, ui = preview })
     Workspace.Finish(ui, preview)
 end
 
