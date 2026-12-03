@@ -331,4 +331,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Item text is UTF-8; a legacy console code page must not turn a loss
+    # report into an encoding failure.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main())

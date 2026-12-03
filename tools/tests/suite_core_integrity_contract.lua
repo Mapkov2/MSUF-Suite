@@ -13,7 +13,8 @@ local function Noop() end
 C_CVar = { GetCVar = function() end }
 
 -- The client's securecallfunction reports an error and returns nothing.
-local reported = {}
+local reported, timers = {}, {}
+C_Timer = { After = function(_, callback) timers[#timers + 1] = callback end }
 securecallfunction = function(callback, ...)
     local results = { pcall(callback, ...) }
     if not results[1] then

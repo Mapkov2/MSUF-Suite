@@ -15,14 +15,29 @@ setmetatable(ns, { __index = function(_, key) return permissive("NS." .. key) en
 local handle = assert(io.open(root .. "/MSUF_Suite/MSUF_Suite_Mainline.toc", "rb"))
 local toc = handle:read("*a")
 handle:close()
+-- Files before the catalog segment whose helpers catalog files call while
+-- they load (Database.lua: Suite.CopyValue). Unloaded, such a call reaches a
+-- stub that returns nil instead of the helper's result.
+local PREREQUISITES = { ["Core\\Database.lua"] = false }
 local started, finished = false, false
+local function run(file)
+    assert(loadfile(root .. "/MSUF_Suite/" .. file:gsub("\\", "/")))("MSUF_Suite", ns)
+end
 for line in toc:gmatch("[^\r\n]+") do
     local file = line:match("^(Core\\[%w_\\]+%.lua)$")
     if file then
-        if file == "Core\\SuiteCatalog.lua" then started = true end
+        if file == "Core\\SuiteCatalog.lua" then
+            started = true
+            for name, loaded in pairs(PREREQUISITES) do
+                assert(loaded, "catalog prerequisite missing before the catalog: " .. name)
+            end
+        end
         if started then
             if file == "Core\\Suite.lua" then finished = true break end
-            assert(loadfile(root .. "/MSUF_Suite/" .. file:gsub("\\", "/")))("MSUF_Suite", ns)
+            run(file)
+        elseif PREREQUISITES[file] == false then
+            PREREQUISITES[file] = true
+            run(file)
         end
     end
 end

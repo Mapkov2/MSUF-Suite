@@ -92,23 +92,26 @@ def toc(addon):
     return [line.strip().replace("\\", "/") for line in lines if line.strip() and not line.startswith("#")]
 
 
-def ordered(addon, files):
+def ordered(addon, files, source=None):
     order = toc(addon)
-    at = [order.index(name) if name in order else -1 for name in files]
-    check(-1 not in at and at == sorted(at), "%s TOC must list %s in this order" % (addon, ", ".join(files)))
+    paths = ["../%s/%s" % (source, name) for name in files] if source else files
+    at = [order.index(path) if path in order else -1 for path in paths]
+    check(all(order.count(path) == 1 for path in paths) and at == sorted(at),
+          "%s TOC must list %s once in this order" % (addon, ", ".join(paths)))
+
 
 
 ordered("MSUF_Suite", ["Core/Platform.lua", "Core/Database.lua", "Core/SessionGold.lua", "Core/SuiteCatalog.lua",
                        "Core/Catalog/ActionBars.lua", "Core/MinimapStyle.lua", "Core/Suite.lua", "Core/Startup.lua"])
-ordered("MSUF_Suite_Options", ["Pages/Minimap/MinimapPreviewArt.lua", "Pages/Minimap/MinimapPreviewPaint.lua",
-                               "Pages/Minimap/MinimapPreview.lua", "Pages/Minimap/Minimap.lua"])
-ordered("MSUF_Suite_Options", ["Pages/CooldownManager/CooldownManagerData.lua", "Pages/CooldownManager/CooldownManagerLists.lua",
+ordered("MSUF_Suite_EditorContent", ["Pages/Minimap/MinimapPreviewArt.lua", "Pages/Minimap/MinimapPreviewPaint.lua",
+                               "Pages/Minimap/MinimapPreview.lua", "Pages/Minimap/Minimap.lua"], source="MSUF_Suite_Options")
+ordered("MSUF_Suite_EditorContent", ["Pages/CooldownManager/CooldownManagerData.lua", "Pages/CooldownManager/CooldownManagerLists.lua",
                                "Pages/CooldownManager/CooldownManagerBars.lua", "Pages/CooldownManager/CooldownManagerWidgets.lua",
                                "Pages/CooldownManager/CooldownManagerPicker.lua", "Pages/CooldownManager/CooldownManagerSounds.lua",
                                "Pages/CooldownManager/CooldownManagerPopoverFields.lua", "Pages/CooldownManager/CooldownManagerPopoverInputs.lua",
                                "Pages/CooldownManager/CooldownManagerPopover.lua",
                                "Pages/CooldownManager/CooldownManagerPreviewIcons.lua", "Pages/CooldownManager/CooldownManagerPreview.lua",
-                               "Pages/CooldownManager/CooldownManager.lua"])
+                               "Pages/CooldownManager/CooldownManager.lua"], source="MSUF_Suite_Options")
 
 # Shared helpers exist once across the Suite addons (the skin is separate).
 suite_sources = {}
