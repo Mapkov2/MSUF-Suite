@@ -91,7 +91,9 @@ local function ParticipantClick(button, mouseButton)
     local row = button.row
     if IsPreview(row.owner) then return end
     if mouseButton == "RightButton" then row.owner:ToggleRollHistory()
-    else row.owner:ToggleParticipants(row.entry) end
+    else
+        row.owner:ToggleParticipants(row.entry)
+    end
 end
 
 local function ParticipantTooltip(button)

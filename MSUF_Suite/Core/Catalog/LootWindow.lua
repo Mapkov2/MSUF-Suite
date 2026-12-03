@@ -8,8 +8,7 @@ local Number, Bool, Choice = B.Number, B.Bool, B.Choice
 -- and closing stay native). The feed lists what actually reached the bags.
 local lootWindow = B.Module("lootWindow", {
     title = "Minimal loot window",
-    description = "A frameless loot list with icons, names and quality in place of Blizzard's loot window, "
-        .. "and a short feed of what you looted.",
+    description = "A frameless loot list in place of Blizzard's loot window, with a feed of what you looted.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", editElement = "lootfeed",
     conflicts = { "XLoot_Frame", "Butsu" },
 })

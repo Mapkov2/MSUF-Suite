@@ -4,7 +4,7 @@ local Number, Bool, Choice = B.Number, B.Bool, B.Choice
 
 B.Module("lootRolls", {
     title = "Loot roll window",
-    description = "Compact manual loot rolls with player counts, a countdown and results. Gamepad mode keeps Blizzard's roll window.",
+    description = "Compact manual loot rolls with player counts, a countdown and results.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", editElement = "lootrolls",
     conflicts = { "XLoot_Group" },
 })

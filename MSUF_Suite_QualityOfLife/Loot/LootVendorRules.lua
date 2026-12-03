@@ -221,7 +221,7 @@ local function MerchantEvent(self, event)
 end
 
 local function StopWatching(self)
-    if S.UnwatchMerchant then S.UnwatchMerchant(self) end
+    S.UnwatchMerchant(self)
     self.quickReady = nil
     self.context:RemoveEvent("MERCHANT_SHOW")
     self.context:RemoveEvent("MERCHANT_CLOSED")
@@ -238,7 +238,7 @@ function M:Refresh()
         StopWatching(self)
         return
     end
-    if S.WatchMerchant then S.WatchMerchant(self, MerchantTabChanged) end
+    S.WatchMerchant(self, MerchantTabChanged)
     self.context:Event("MERCHANT_SHOW", MerchantEvent)
     self.context:Event("MERCHANT_CLOSED", MerchantEvent)
     if MerchantFrame:IsShown() then

@@ -263,6 +263,35 @@ local function ShowSamples(self)
     end
 end
 
+-- The options canvas simulates a loot event with known item facts. It shares the live toast
+-- construction and colors, without starting an expiry timer, playing a sound or waiting for item data.
+function S.DrawLootToastFilterPreview(parent, config, item)
+    local host = parent.suiteLootNoticeSample
+    if not host then
+        host = S.CreateFrame("Frame", nil, parent)
+        host:SetSize(TOAST_WIDTH, TOAST_HEIGHT)
+        host.toast = MakeToast(host, 1)
+        host.toast:EnableMouse(false)
+        parent.suiteLootNoticeSample = host
+    end
+    local ids, goals = S.QoLParseIDs(config.itemIDs, MAX_IDS), ReadGoals(config.itemGoals)
+    local filter, goal = config.kindFilter, goals[item.id]
+    local kind = filter == ALL_ITEMS or filter == MOUNTS_ONLY and item.kind == "mount"
+        or filter == PETS_ONLY and item.kind == "pet" or filter == MOUNTS_AND_PETS and (item.kind == "mount" or item.kind == "pet")
+    local shown = goal ~= nil or kind and item.quality >= config.minQuality and (not next(ids) or ids[item.id] == true)
+    host:SetShown(shown)
+    if shown then
+        local toast = host.toast
+        PaintToast(toast, S.QoLStyle(config))
+        toast.icon:SetTexture(item.icon or SAMPLE_ICON)
+        toast.name:SetText(item.name)
+        SetQuantity(toast, item.quantity)
+        if goal then toast.count:SetText(S.Text("%d / %d", true):format(math.min(item.quantity, goal), goal)) end
+        toast:Show()
+    end
+    return host
+end
+
 local function LootToast(self, _, kind, itemLink, quantity, _, _, personal)
     if not self.active or not S.Public(kind) or kind ~= "item"
         or not S.Public(personal) or personal ~= true

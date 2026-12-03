@@ -586,6 +586,42 @@ end
 function S.HideLootWindowPreview(parent)
     local view = parent.suiteLootWindowPreview
     if view and view.host then view.host:Hide() end
+    view = parent.suiteLootFeedPreview
+    if view and view.host then View.Hide(view) end
 end
+
+-- The options preview's loot feed: the sample loot the live feed would list
+-- (its minimum quality and money settings), drawn by the same view. The menu
+-- steps through it as loot arrives and expires; "layout" applies changed
+-- settings, "step" shows the entries now listed with the feed's own fades
+-- (in from empty, out to empty), as PaintFeed does on screen.
+function S.LootFeedPreviewSamples(config)
+    local list = {}
+    for _, entry in ipairs(View.Samples()) do
+        local money = not S.Finite(entry.quality)
+        if money and config.feedMoney ~= false or not money and entry.quality >= (config.feedQuality or 0) then
+            list[#list + 1] = entry
+        end
+    end
+    return list
+end
+
+function S.DrawLootFeedPreview(parent, config, entries, mode, viewport)
+    local view = parent.suiteLootFeedPreview
+    if not view then
+        view = { previewParent = parent, feed = true, entries = entries }
+        parent.suiteLootFeedPreview = view
+    end
+    view.config, view.previewViewport, view.entries = config, viewport, entries
+    if mode == "layout" or not view.host then
+        View.Layout(view)
+    elseif #entries == 0 and config.feedFadeOut > 0 then
+        View.Hide(view, config.feedFadeOut)
+    else
+        View.Paint(view, config.feedFadeIn)
+    end
+    return view.host
+end
+
 
 S.Install(ID, M)

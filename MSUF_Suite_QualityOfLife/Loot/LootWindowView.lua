@@ -357,7 +357,9 @@ function View.Paint(owner, fadeIn)
         owner.host:Show()
         if appearing then
             if fadeIn and fadeIn > 0 then Fade(owner, 1, fadeIn)
-            elseif owner.fade and owner.fade:IsPlaying() then owner.fade:Stop() end
+            elseif owner.fade and owner.fade:IsPlaying() then
+                owner.fade:Stop()
+            end
         end
     end
     return shown

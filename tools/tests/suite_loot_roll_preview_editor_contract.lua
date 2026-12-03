@@ -1,6 +1,9 @@
--- The loot roll preview editor over the real painter, the real shared layer
--- rail and the real QoL preview: exact click targets per row element, preview-
--- only layers (no profile writes), availability, hover sync and lifecycle.
+-- The loot roll preview editor over the real painter, the real move kit, the
+-- real preview driver and the real QoL preview, with the current preview UX
+-- (owner 2026-12-01): a true preview (no caption, no preview-only layers), a
+-- click selects (no navigation), drag and arrows move, grips and the fields
+-- under the X/Y bar size, the countdown runs live only while shown and out of
+-- combat; hover sync and lifecycle.
 local root = assert(arg[1], "repository root required")
 local created = 0
 -- Keyboard input calls are restricted in combat lockdown (EnableKeyboard is a
@@ -29,6 +32,7 @@ Widget = function(parent, kind)
         children = {}, width = 0, height = 0, scale = 1, text = "" }
     if parent then parent.children[#parent.children + 1] = w end
     everyWidget[#everyWidget + 1] = w
+    function w:GetParent() return self.parent end
     function w:SetScript(event, callback) self.scripts[event] = callback end
     function w:GetScript(event) return self.scripts[event] end
     function w:HookScript(event, callback)
@@ -61,7 +65,13 @@ Widget = function(parent, kind)
     function w:IsObjectType(kind) return self.kind == kind end
     function w:SetParent(parent) self.parent = parent end
     function w:SetEnabled(enabled) self.enabled = enabled end
-    function w:SetShown(shown) if shown then self:Show() else self:Hide() end end
+    -- Frame:SetShown uses the native visibility operation even when a mixin names a method Show.
+    function w:SetShown(shown)
+        if self.shown == not not shown then return end
+        local visible = self:IsVisible()
+        self.shown = not not shown
+        if self.shown then Fire(self, "OnShow") elseif visible then FireHide(self) end
+    end
     function w:Show()
         local was = self.shown
         self.shown = true
@@ -79,11 +89,13 @@ Widget = function(parent, kind)
     function w:GetStringWidth() return #tostring(self.text or "") * 6 end
     function w:GetUnboundedStringWidth() return #tostring(self.text or "") * 6 end
     function w:GetStringHeight() return 16 end
+    function w:GetFont() return "Fonts\FRIZQT__.TTF", self.fontSize or 12 end
     function w:CreateTexture() return Widget(self, "Texture") end
     function w:CreateFontString() return Widget(self, "FontString") end
     function w:SetClipsChildren() end
     function w:RegisterEvent() end
     function w:UnregisterAllEvents() end
+    function w:UnregisterEvent() end
     for _, name in ipairs({ "SetValue", "SetTexCoord", "SetColorTexture", "SetTexture", "SetAtlas", "SetAlpha",
         "SetJustifyH", "SetWordWrap", "SetTextColor", "SetStatusBarColor", "SetStatusBarTexture", "SetMinMaxValues",
         "SetOrientation" }) do
@@ -94,7 +106,8 @@ end
 
 UIParent = Widget()
 CreateFrame = function(kind, _, parent) return Widget(parent, kind) end
-GetTime = function() return 100 end
+local now = 100
+GetTime = function() return now end
 ITEM_QUALITY_COLORS = { [3] = { r = 0, g = .44, b = .87 }, [4] = { r = .64, g = .21, b = .93 } }
 CLASS_ICON_TCOORDS = { MAGE = { 0, .25, 0, .25 } }
 GameTooltip = Widget()
@@ -208,8 +221,10 @@ local P = {
     SetTranslatedText = function(label, text) label.text = text end,
     SetButtonText = function(button, text) button.label = text end,
     HM = { SkipHistoryCheckpoint = function(widget) widget.noHistory = true end,
+        GetControlLabel = function() return nil end,
         SetCommandAction = function(widget, spec) widget.command = spec end,
-        SetSearchTargetPrepare = function(widget, prepare) widget.prepare = prepare end },
+        SetSearchTargetPrepare = function(widget, prepare) widget.prepare = prepare end,
+        EditorSelectionBar = function(bar) bar.namesAnySelection = true end },
     -- The real setting rows, recorded: one control per rule, as W.SettingsRows makes them.
     RuleGrid = function(ctx, parent, page, id, list, y, width, _, section, _, _, editWhileOff)
         assert(ctx and page == "suite_qualityOfLife" and id == "lootRolls" and section and editWhileOff == true)
@@ -240,6 +255,29 @@ local P = {
             opened = exact.settingKey
             return true, true, true
         end } },
+    Get = function(id, key) assert(id == "lootRolls") return config[key] end,
+    Set = function(id, key, value)
+        assert(id == "lootRolls" and not combat, "profile write in combat")
+        writes = writes + 1
+        config[key] = value
+        return true
+    end,
+    -- The number fields under the X/Y bar (Menu/PreviewFields.lua on EditorSettingRows.NumberField), recorded.
+    EditorSettingRows = { NumberField = function(_, row, data)
+        row.box = Widget(row.frame, "EditBox")
+        row.box.data = data
+        function row.box:HasFocus() return false end
+        return -26
+    end, Changed = function() return false end, ResetButton = function(frame) return Widget(frame, "Button") end },
+    -- The shared grips (Menu/PreviewResize.lua), recorded: the attached handle and its spec.
+    PreviewResize = { New = function(opts)
+        return { opts = opts,
+            Attach = function(self, handle)
+                self.handle, self.spec = handle, handle and opts.spec(handle) or nil
+                return self.spec ~= nil
+            end,
+            Hide = function(self) self.handle, self.spec = nil, nil end }
+    end },
     QoLView = { FindFeature = function(id) return { id = id } end,
         GetFeaturePage = function() return "suite_qualityOfLife" end,
         FeatureSectionId = function() return "suite_qualityOfLife_lootRolls" end },
@@ -247,30 +285,41 @@ local P = {
     catalog = catalog.SuiteCatalog,
     XPBarPreviewEditor = { Bind = function() error("XP editor bound to the loot preview") end },
 }
-for _, file in ipairs({ "Menu/PreviewCanvas.lua", "Menu/PreviewInteraction.lua", "Pages/Loot/LootRollPreviewMove.lua",
+for _, file in ipairs({ "Menu/PreviewCanvas.lua", "Menu/PreviewInteraction.lua", "Menu/PreviewMotion.lua",
+    "Menu/PreviewFields.lua", "Pages/QualityOfLife/QoLPreviewFields.lua", "Pages/Loot/LootRollPreviewMove.lua",
     "Pages/Loot/LootRollPreviewProperties.lua", "Pages/Loot/LootRollPreviewEditor.lua", "Pages/QualityOfLife/QualityOfLifePreview.lua" }) do
     assert(loadfile(root .. "/MSUF_Suite_Options/" .. file))("MSUF_Suite_Options", P)
 end
 
+
 local function Click(widget, mouse)
     return widget.scripts.OnClick(widget, mouse or "LeftButton")
 end
-local function Opens(target, key, message)
+local editor
+local function Kit() return editor.kit end
+local function Selects(target, message)
     opened = nil
     assert(target:IsShown(), message .. ": target hidden")
     Click(target)
-    assert(opened == "msufsuite.lootRolls." .. key, message .. ": opened " .. tostring(opened))
+    assert(Kit():Selected() == target and opened == nil, message .. ": a click did not select or navigated")
 end
 
 local before = Snapshot()
 local ctx, page = { refresh = {} }, Widget(UIParent)
 local bottom = P.BuildQoLIndicatorPreview(ctx, page, "lootRolls", 720, -42)
 local ui = assert(ctx.qolIndicatorPreviews.lootRolls)
-local editor, view = assert(ui.lootEditor, "loot preview has no editor"), assert(ui.stage.suiteLootRollPreview)
+local view
+editor, view = assert(ui.lootEditor, "loot preview has no editor"), assert(ui.stage.suiteLootRollPreview)
 assert(view.viewCount == 3 and #editor.rows == 3, "sample rows did not get targets")
-assert(#editor.layerButtons == #P.LootRollPreviewEditor.Layers and editor.chips.shown, "layer rail missing")
-assert(editor.chips.points[1][5] < -42 - ui.height and bottom < editor.chips.points[1][5] - editor.chips.height,
-    "layer rail overlaps the stage or the settings below")
+assert(not editor.chips and not editor.layerButtons and not editor.layers, "a preview-only layer rail is back")
+for _, widget in ipairs(everyWidget) do
+    local text = tostring(widget.text or "")
+    assert(not text:find("Interactive preview", 1, true) and not text:find("Sample values", 1, true)
+        and not text:find("Click an element", 1, true), "the preview still has a caption: " .. text)
+end
+assert(ui.stage.points[1][5] == -42 - 34, "the stage does not start under the test toolbar")
+assert(editor.bar.noOpen and not editor.bar.openButton:IsShown(), "the X/Y bar still offers Open settings")
+assert(bottom < -42 - ui.height - editor.bar:GetHeight(), "the fields overlap the stage or the bar")
 local test = assert(ui.testButton, "40-player test button is missing from the loot roll menu")
 assert(test.enabled and not config.enabled and not ui.stage.suiteLootRollListTest,
     "sample list must load lazily and work without enabling loot rolls")
@@ -297,93 +346,70 @@ combat, lockdown = false, false
 Fire(ui.stage, "OnEvent", "PLAYER_REGEN_ENABLED")
 assert(test.enabled and view.host:IsVisible(), "leaving combat must restore the ordinary preview and its test button")
 
--- Every painted element opens its own setting; the window keeps the gap target.
+-- Every painted element is a target: a click selects it (no navigation, no
+-- caption tooltip) and its size fields follow; the rows select the window.
 local first, last = editor.rows[1], editor.rows[3]
-Opens(ui.targets.width, "width", "window")
-Opens(first.rows, "look", "row background")
-Opens(first.icon, "rowHeight", "item icon")
-Opens(first.name, "fontSize", "item name")
-Opens(first.details, "showItemLevel", "item details")
-Opens(first.timer, "urgentTimer", "countdown bar")
-Opens(first.remaining, "urgentTimer", "countdown seconds")
+local function SizeShown()
+    local shown
+    for id, body in pairs(editor.sizeViews) do
+        if body:IsShown() then
+            assert(not shown, "two size sets shown at once")
+            shown = id
+        end
+    end
+    return shown
+end
+assert(SizeShown() == "rows", "the size fields do not start on the window")
+Selects(first.rows, "row background")
+assert(SizeShown() == "rows" and editor.grips.spec and editor.grips.spec.mode == "wh", "the rows lack window grips")
+Selects(first.icon, "item icon")
+assert(SizeShown() == "icon" and editor.grips.spec.mode == "uniform", "the icon lacks its size")
+Selects(first.name, "item name")
+Selects(first.details, "item details")
+Selects(first.timer, "countdown bar")
+Selects(first.remaining, "countdown seconds")
+assert(SizeShown() == "remaining", "the remaining time lacks its size")
 assert(not first.result:IsShown(), "an open roll showed a result target")
-Opens(last.result, "showResults", "result text")
+Selects(last.result, "result text")
 assert(not last.timer:IsShown() and not last.buttons[1]:IsShown(), "finished roll kept roll targets")
 local counted = 0
 for slot, action in ipairs(view.rows[1].actions) do
     local shown = action.button:IsShown()
     assert(first.buttons[slot]:IsShown() == shown, "button target does not follow its button")
     if shown then
-        Opens(first.buttons[slot], "showCounts", "roll button")
+        Selects(first.buttons[slot], "roll button")
         if action.count:IsShown() then
             counted = counted + 1
-            Opens(first.counts[slot], "showCounts", "roll count")
-            assert(first.counts[slot]:GetFrameLevel() > first.buttons[slot]:GetFrameLevel())
+            Selects(first.counts[slot], "roll count")
+            assert(SizeShown() == "buttons" and first.counts[slot]:GetFrameLevel() > first.buttons[slot]:GetFrameLevel())
         end
     end
 end
 assert(counted == 3, "sample Need, Greed and Pass counts lack targets")
-assert(first.buttons[5]:GetFrameLevel() > first.rows:GetFrameLevel()
-    and first.rows:GetFrameLevel() > ui.targets.width:GetFrameLevel(), "targets are stacked wrongly")
-assert(tooltips[first.name][1] == "Font size", "target tooltip does not name its setting")
-assert(tooltips[first.name][2]:find("Drag", 1, true) and not tooltips[first.rows][2]:find("Drag", 1, true),
-    "move hint on the wrong targets")
-assert(editor.kit:Selected() and Same(before, config), "a click did not select or wrote to the profile")
+assert(first.buttons[5]:GetFrameLevel() > first.rows:GetFrameLevel(), "targets are stacked wrongly")
+assert(tooltips[first.name] == nil and tooltips[first.rows] == nil, "a target still shows a caption tooltip")
+assert(Same(before, config), "a click wrote to the profile")
 editor.kit:Release()
 
--- Layers are local to the preview: no profile write, painter state survives.
-local chips = {}
-for _, chip in ipairs(editor.layerButtons) do chips[chip.key] = chip end
+-- Only what is on: the painter's own switches decide; nothing preview-only.
 local row = view.rows[1]
-Click(chips.name)
-assert(editor.layers.name == false and not row.name:IsShown() and not first.name:IsShown(), "name layer stayed")
-Click(chips.name)
-assert(row.name:IsShown() and first.name:IsShown(), "name layer did not return")
-Click(chips.timer)
-ui.Paint()
-assert(not row.timer:IsShown() and not row.remaining:IsShown() and not first.timer:IsShown(), "timer layer stayed")
-Click(chips.timer)
-assert(row.timer:IsShown() and row.remaining:IsShown() and first.timer:IsShown(),
-    "showing the countdown layer again left the cached painter bar hidden")
-Click(chips.rows)
-assert(not row.background:IsShown() and not first.rows:IsShown() and ui.targets.width:IsShown())
-Click(chips.rows)
-assert(row.background:IsShown() and first.rows:IsShown())
-assert(chips.icon.command.set(false) and not row.item:IsShown() and chips.icon.command.get() == false)
-assert(chips.icon.command.set(true) and row.item:IsShown())
-opened = nil
-Click(chips.counts, "RightButton")
-assert(opened == "msufsuite.lootRolls.showCounts", "right-click did not open the layer setting")
-assert(Same(before, config), "a preview layer or target changed the profile")
-
--- A layer whose settings paint nothing is unavailable and refuses to toggle.
 config.showCounts = false
-opened = nil
-Click(chips.counts)
-assert(opened == "msufsuite.lootRolls.showCounts" and not config.showCounts
-    and editor.layers.counts == nil, "visible roll counts did not open their disabled setting")
 ui.Paint()
-assert(editor.layerAvailable.counts == false and not first.counts[1]:IsShown())
-assert(chips.counts.command.set(false) == false and editor.layers.counts == nil, "unavailable layer toggled")
-config.showCounts, config.showItemLevel, config.showBind = true, false, false
+assert(not row.actions[1].count:IsShown() and not first.counts[1]:IsShown(), "hidden roll counts kept a target")
+config.showItemLevel, config.showBind = false, false
 ui.Paint()
-assert(editor.layerAvailable.details == false and editor.layerAvailable.counts == true and not first.details:IsShown())
-config.showItemLevel, config.showBind = true, true
+assert(not first.details:IsShown(), "empty details kept a target")
+config.showCounts, config.showItemLevel, config.showBind = true, true, true
 ui.Paint()
+assert(first.counts[1]:IsShown() and first.details:IsShown() and Same(before, config))
 
--- Hover names the layer on the rail; another target hiding keeps that mark.
+-- Hover outlines the element; leaving clears it.
 Fire(first.name, "OnEnter")
-assert(editor._msuf2SelectedPreviewLayerKey == "name" and first.name._suitePreviewSelectionEdges.selected)
+assert(first.name._suitePreviewSelectionEdges.selected, "hover did not outline")
 first.icon:Hide()
-assert(editor._msuf2SelectedPreviewLayerKey == "name", "an unrelated hidden target cleared the hover mark")
 Fire(first.name, "OnLeave")
-assert(editor._msuf2SelectedPreviewLayerKey == nil and not first.name._suitePreviewSelectionEdges.selected)
+assert(not first.name._suitePreviewSelectionEdges.selected, "hover outline stayed")
 ui.Paint()
-Fire(chips.buttons, "OnEnter")
-ui.Paint()
-assert(first.buttons[5]._suitePreviewSelectionEdges.selected, "chip hover did not outline its elements")
-Fire(chips.buttons, "OnLeave")
-assert(not first.buttons[5]._suitePreviewSelectionEdges.selected, "chip outline stayed")
 
 -- Warm paints allocate nothing; fewer rows drop their targets.
 local warm = created
@@ -421,7 +447,7 @@ Fire(first.name, "OnMouseUp", "LeftButton")
 opened = nil
 Click(first.name)
 assert(writes == writesBefore + 1 and config.nameOffsetX == 12 and config.nameOffsetY == -7, "release did not write once")
-assert(opened == nil and editor.claim == nil, "a finished drag also opened the settings or kept its claim")
+assert(opened == nil and editor.claim == nil, "a finished drag navigated or kept its claim")
 assert(NameAt(2) == start[2][1] + 12, "the repaint lost the moved name")
 assert(editor.kit:Arrow(1, 0) and config.nameOffsetX == 13 and config.nameOffsetY == -7, "arrow did not nudge")
 -- A drag into another profile than its own never commits.
@@ -435,14 +461,15 @@ Fire(first.icon, "OnMouseUp", "LeftButton")
 assert(config.iconOffsetX == 0 and editor.claim == nil, "a drag committed into a profile it did not begin in")
 
 -- The X/Y bar: one entry per element, clamped writes, reset, no stray commit.
-assert(editor.bar and barDeps, "no X/Y bar")
+assert(editor.bar and barDeps and not barDeps.OpenSettings, "no X/Y bar, or it still opens settings")
 local names = {}
 for index, target in ipairs(barDeps.HandleList()) do names[index] = target._label end
 assert(table.concat(names, ",") == "Icon,Name,Details,Result,Remaining time,Timer bar,Buttons", table.concat(names, ","))
 assert(barDeps.WriteOffsets(ui.stage, first.details, 999, -4) and config.detailsOffsetX == 200
     and config.detailsOffsetY == -4, "bar write was not clamped to the rule")
 assert(barDeps.ResetOffsets(ui.stage, first.details) and config.detailsOffsetX == 0 and config.detailsOffsetY == 0)
-assert(barDeps.WriteOffsets(ui.stage, first.rows, 4, 4) == false, "rows moved")
+assert(barDeps.WriteOffsets(ui.stage, first.rows, 4, 4) == false and not barDeps.IsPlaced(first.rows), "rows moved")
+assert(editor.bar.namesAnySelection, "the bar does not name the selected rows, which have no X/Y")
 assert(barDeps.ReadOffsets(ui.stage, first.name) == 13)
 editor.kit:Select(first.name)
 local typedFor
@@ -458,44 +485,56 @@ assert(ui.stage.scripts.OnKeyDown(ui.stage, "ESCAPE") and editor.kit:Selected() 
 barDeps.ResetOffsets(ui.stage, first.name)
 assert(config.nameOffsetX == 0 and Same(before, config), "offsets did not return to the defaults")
 
--- Sizes: the selected element shows its own size row; the grid leaves them out.
+-- Sizes: grips and exact fields, never a grid row (owner rule 3).
 local Properties = P.LootRollPreviewProperties
-local function SizeShown()
-    local shown
-    for id, body in pairs(editor.sizeViews) do
-        if body:IsShown() then
-            assert(not shown, "two size rows shown at once")
-            shown = id
-        end
-    end
-    return shown
-end
-assert(SizeShown() == "name", "the size panel does not start on the name")
-editor.kit:Select(first.icon)
-assert(SizeShown() == "icon", "selecting the icon did not show its size")
-editor.kit:Select(first.counts[1])
-assert(SizeShown() == "buttons", "a roll count did not show the button size")
-editor.kit:Release()
-assert(SizeShown() == "buttons", "releasing the selection hid the size row")
-local sizeRow = editor.sizeViews.timer.children[1]
-assert(sizeRow.rule.key == "timerSize" and sizeRow.searchMeta.settingKey == "msufsuite.lootRolls.timerSize")
-assert(sizeRow.prepare() and SizeShown() == "timer", "search did not show the found element's size")
 local gridKeys, all = {}, {}
-for key, rule in pairs(rules) do all[#all + 1] = rule end
+for _, rule in pairs(rules) do all[#all + 1] = rule end
 for _, rule in ipairs(Properties.GridRules(all)) do gridKeys[rule.key] = true end
-assert(not gridKeys.nameSize and not gridKeys.buttonsSize and gridKeys.fontSize and gridKeys.width,
-    "the settings grid shows element sizes or lost its own rules")
-config.nameSize = 18
+for _, key in ipairs({ "nameSize", "buttonsSize", "width", "rowHeight", "fontSize" }) do
+    assert(not gridKeys[key], key .. " is still a grid row")
+    assert(editor.sizeBoxes[key] and editor.sizeBoxes[key].searchMeta.settingKey == "msufsuite.lootRolls." .. key,
+        key .. " has no searchable exact field")
+end
+assert(gridKeys.rowGap and gridKeys.showCounts and gridKeys.look, "the settings grid lost its own rules")
+editor.kit:Select(first.name)
+local nameSpec = editor.grips.spec
+assert(nameSpec.read() == 12, "an automatic name size must start from the drawn font size")
+assert(nameSpec.clamp(99) == 30 and nameSpec.write(18) and config.nameSize == 18, "the name grip did not write in range")
 ui.Paint()
 assert(view.rows[1].name.fontSize == 18 and view.rows[3].name.fontSize == 18, "the name size did not reach the preview")
-config.nameSize = 0
+assert(editor.sizeBoxes.nameSize.data.get() == 18, "the exact field does not read the size")
+editor.sizeBoxes.nameSize.data.set(0)
+editor.kit:Select(first.rows)
+local window = editor.grips.spec
+local w, h, limit = window.clamp(700, 61)
+assert(w == 600 and h == 61 and limit and window.write(w, h) and config.width == 600 and config.rowHeight == 61,
+    "the window grips did not write width and row height")
+config.width, config.rowHeight = 380, 58
 ui.Paint()
-for _, widget in ipairs(everyWidget) do
-    assert(widget.scripts.OnUpdate == nil, "a preview frame kept an OnUpdate script outside a drag")
-end
+editor.kit:Release()
+assert(editor.sizeBoxes.timerSize.prepare() and editor.kit:Selected() == first.timer and SizeShown() == "timer",
+    "search did not select the found element and show its size")
+editor.kit:Release()
+assert(Same(before, config), "sizes did not return to the defaults")
 
--- Combat: the edge event (before the lockdown) drops the drag, the selection
--- and the keys; during the lockdown nothing shows and no keyboard call runs.
+-- Live countdown: one driver, only while shown and out of combat.
+local motion = assert(editor.motion, "no preview driver")
+assert(motion.armed and motion.frame.scripts.OnUpdate, "the countdown does not run")
+for _, widget in ipairs(everyWidget) do
+    assert(widget.scripts.OnUpdate == nil or widget == motion.frame, "a preview frame kept an OnUpdate script outside a drag")
+end
+now = now + 5
+motion.frame.scripts.OnUpdate(motion.frame, .2)
+local remaining = view.rows[1].remaining:GetText()
+now = now + 3
+motion.frame.scripts.OnUpdate(motion.frame, .2)
+assert(tonumber(view.rows[1].remaining:GetText()) == tonumber(remaining) - 3, "the countdown did not tick down")
+now = now + 60
+motion.frame.scripts.OnUpdate(motion.frame, .2)
+assert(tonumber(view.rows[1].remaining:GetText()) == 42, "the finished countdown did not start again")
+
+-- Combat: the edge event (before the lockdown) drops the drag, the selection,
+-- the keys and the driver; during the lockdown nothing shows and no keyboard call runs.
 cursorX, cursorY, mouseDown = 0, 0, true
 Fire(first.remaining, "OnMouseDown", "LeftButton")
 cursorX = 30
@@ -504,9 +543,12 @@ writesBefore = writes
 combat = true
 ui.stage.scripts.OnEvent(ui.stage, "PLAYER_REGEN_DISABLED")
 for _, hook in ipairs(ui.stage.hooks.OnEvent) do hook(ui.stage, "PLAYER_REGEN_DISABLED") end
+Fire(motion.frame, "OnEvent", "PLAYER_REGEN_DISABLED")
 assert(editor.kit:Selected() == nil and editor.kit.drag == nil and editor.claim == nil and ui.stage.keyboard == false,
     "the combat edge kept the selection, drag or keys")
+assert(not motion.armed and motion.frame.scripts.OnUpdate == nil, "the countdown ran in combat")
 assert(not first.name:IsShown() and not first.buttons[1]:IsShown() and writes == writesBefore, "targets shown in combat")
+assert(editor.grips.spec == nil, "grips shown in combat")
 lockdown, mouseDown = true, false
 ui.Paint()
 assert(not editor.kit:Arrow(1, 0) and barDeps.SelectHandle(nil, first.name) == false, "moved in combat")
@@ -516,19 +558,15 @@ ui.Paint()
 lockdown, combat = false, false
 ui.Paint()
 assert(first.name:IsShown() and config.remainingOffsetX == 0, "targets did not return after combat")
+assert(motion.armed, "the countdown did not resume after combat")
 
--- Combat and a hidden page never navigate or toggle.
-combat, opened = true, nil
-Click(first.name)
-assert(opened == nil, "combat click navigated")
-combat = false
+-- A hidden page never selects, moves or animates.
 page:Hide()
 opened = nil
 Click(first.name)
-assert(opened == nil and chips.name.command.set(false) == false and editor.layers.name ~= false,
-    "hidden preview navigated or toggled")
+assert(opened == nil and not motion.armed, "hidden preview navigated or animated")
 assert(Same(before, config) and loadedRuntime and not config.enabled)
 for _, widget in ipairs(everyWidget) do
     assert(widget.scripts.OnUpdate == nil, "a preview frame kept an OnUpdate script")
 end
-print("loot roll preview editor: exact targets, preview layers, sizes, moving, availability, hover sync and lifecycle OK")
+print("loot roll preview editor: true preview, selecting targets, sizes, moving, live countdown and lifecycle OK")

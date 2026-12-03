@@ -141,9 +141,13 @@ local function PaintPlayer(panel, row, player, index)
     row.wins:SetText(wins or "")
     local highlighted = config.highlightExtremeRolls and (player.roll == 1 or player.roll == 100)
     if highlighted then row.roll:SetTextColor(1, .78, .2)
-    else row.roll:SetTextColor(unpack(panel.textColor)) end
+    else
+        row.roll:SetTextColor(unpack(panel.textColor))
+    end
     if player.winner then row.background:SetColorTexture(.18, .46, .23, .40)
-    else row.background:SetColorTexture(1, 1, 1, index % 2 == 1 and .04 or .08) end
+    else
+        row.background:SetColorTexture(1, 1, 1, index % 2 == 1 and .04 or .08)
+    end
 end
 
 local function PaintPlayers(panel)

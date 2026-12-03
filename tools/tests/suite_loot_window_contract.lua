@@ -454,4 +454,31 @@ Emit("LOOT_READY", false)
 Emit("LOOT_OPENED", false)
 M:Disable()
 Check(not window:IsPlaying() and not M.window.host.shown, "disabling the module must stop its fade immediately")
+-- The options preview's loot feed (MSUF_Suite_Options/Pages/Loot/LootWindowFeedPreview.lua
+-- steps it): the sample loot the feed would list, drawn by the feed's own
+-- view, fading in from empty and out to empty with the feed's own times.
+config.feedQuality, config.feedMoney = 2, false
+local listed = S.LootFeedPreviewSamples(config)
+Check(#listed == 1 and listed[1].quality == 3, "the preview feed must follow minimum quality and money")
+config.feedQuality, config.feedMoney = 0, true
+listed = S.LootFeedPreviewSamples(config)
+Check(#listed == 4, "the preview feed must list every sample by default")
+local feedStage = New("Frame", UIParent)
+local feedPort = { width = 150, height = 180, scale = 1 }
+local feedHost = S.DrawLootFeedPreview(feedStage, config, { listed[1] }, "layout", feedPort)
+local feedView = feedStage.suiteLootFeedPreview
+Check(feedHost == feedView.host and feedView.feed and feedHost.parent == feedStage and feedHost.shown
+    and #Rows(feedView) == 1, "the preview feed did not draw")
+S.DrawLootFeedPreview(feedStage, config, { listed[1], listed[2] }, "step", feedPort)
+Check(#Rows(feedView) == 2 and not (feedHost.group and feedHost.group.playing), "a new entry must not fade the shown feed again")
+S.DrawLootFeedPreview(feedStage, config, {}, "step", feedPort)
+Check(feedHost.group and feedHost.group.playing and feedHost.group.animation.to == 0
+    and feedHost.group.animation.duration == config.feedFadeOut, "the emptied preview feed must fade out")
+feedHost.group:Finish()
+Check(not feedHost.shown, "the faded preview feed must hide")
+S.DrawLootFeedPreview(feedStage, config, { listed[2] }, "step", feedPort)
+Check(feedHost.shown and feedHost.group.playing and feedHost.group.animation.to == 1
+    and feedHost.group.animation.duration == config.feedFadeIn, "the next sample loot must fade the feed in")
+S.HideLootWindowPreview(feedStage)
+Check(not feedHost.shown and not feedHost.group.playing, "hiding the preview must hide its feed")
 print("suite_loot_window_contract: ok (" .. checks .. " checks)")

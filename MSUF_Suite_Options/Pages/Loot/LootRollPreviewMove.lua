@@ -18,8 +18,6 @@ for _, element in ipairs(P.Suite.LootRollElements) do ELEMENTS[element.id] = ele
 Move.Elements = ELEMENTS
 local REGIONS = { icon = "item", name = "name", details = "details", result = "status",
     remaining = "remaining", timer = "timer" }
-local MOVE_HINT = "Drag or use arrows to move; click for settings."
-local CLICK_HINT = "Click an element to open its settings."
 
 local function Read(target)
     local config, element = S.Config(ID), target.element
@@ -95,21 +93,14 @@ local function Follow(editor, target, dx, dy)
     end
 end
 
--- Outlines: the hovered target, the selected element in every row and a
--- layer whose chip is hovered. The rail names the hovered or selected layer.
+-- Outlines: the hovered target and the selected element in every row (the
+-- rows: the whole window).
 function Move.Light(editor)
     local selected = editor.kit and editor.kit:Selected()
-    local group = selected and selected.element
+    local group = selected and (selected.element or selected.layer)
     for _, target in ipairs(editor.targets) do
-        local lit = target == editor.hovered or (group ~= nil and target.element == group)
-            or editor.spotlight == target.layer[1]
+        local lit = target == editor.hovered or (group ~= nil and (target.element or target.layer) == group)
         Interaction.Outline(target, lit and target:IsShown())
-    end
-    local focus = editor.hovered or selected
-    local key = focus and focus.layer[1] or nil
-    if editor._msuf2SelectedPreviewLayerKey ~= key then
-        editor._msuf2SelectedPreviewLayerKey = key
-        Interaction.RefreshLayerRail(editor)
     end
 end
 
@@ -131,7 +122,8 @@ local Keyboard
 -- an element is selected, so other key presses never pass through here.
 local function Selected(editor)
     local selected = editor.kit and editor.kit:Selected()
-    if selected and selected.element then P.LootRollPreviewProperties.Show(editor, selected.element.id) end
+    if selected then P.LootRollPreviewProperties.Show(editor, selected.element and selected.element.id or "rows") end
+    P.LootRollPreviewProperties.Attach(editor)
     Move.Light(editor)
     Keyboard(editor, editor.kit ~= nil and editor.kit:Selected() ~= nil and editor.ui.stage:IsVisible())
     if editor.bar then M.PreviewSelectionBar.Refresh(editor.ui.stage) end
@@ -143,11 +135,6 @@ local function Drag(editor, target, phase)
     elseif phase == "done" or phase == "cancel" then
         editor.claim = nil
     end
-end
-
-local function Click(editor, target, moved)
-    if moved or P.Combat() then return end
-    P.LootRollPreviewEditor.Open(editor, target.layer)
 end
 
 local function Cycle(editor, backwards)
@@ -190,7 +177,6 @@ local function Controller(editor)
         combat = function() return P.Combat() or not ui.stage:IsVisible() end,
         tip = function(target, entering) Tip(editor, target, entering) end,
         select = function() Selected(editor) end,
-        click = function(target, _, moved) Click(editor, target, moved) end,
         drag = function(target, phase) Drag(editor, target, phase) end,
         escape = function() editor.kit:Release() end,
         tab = function(backwards) return Cycle(editor, backwards) end,
@@ -205,17 +191,15 @@ local function Controller(editor)
     editor.kit = kit
 end
 
--- One kit entry per painted target. Rows open their look and never move.
+-- One kit entry per painted target. A click selects; the rows select the
+-- whole window and never move.
 local function Enroll(editor, target)
     local element = target.element
-    editor.kit:Add(target, target, function() return Read(target) end,
+    editor.kit:Add(target, target, function() if element then return Read(target) end end,
         element and function(x, y, dragged) return Write(editor, target, x, y, dragged) end or nil, {
-            select = element ~= nil, clicks = { "LeftButtonUp", "RightButtonUp" },
             follow = element and function(_, dx, dy) Follow(editor, target, dx, dy) end or nil,
         })
     target:HookScript("OnHide", function() Tip(editor, target, false) end)
-    local rule = P.catalog[ID].rules[target.layer[3]]
-    M.AddTooltip(target, Tr(rule.label), Tr(element and MOVE_HINT or CLICK_HINT), { hook = true })
     target.enrolled = true
 end
 
@@ -226,6 +210,7 @@ function Move.Suspend(editor)
     editor.kit.opts.focus(editor.ui.stage, nil, false)
     editor.claim = nil
     Keyboard(editor, false)
+    if editor.grips then editor.grips:Hide() end
 end
 
 -- Out of combat, after each paint: make the controller once, enroll new
@@ -259,24 +244,6 @@ function Move.Bind(editor, view)
     Selected(editor)
 end
 
-local function LayoutBar(bar, width)
-    local compact = width < 600
-    local function At(region, x, y, point)
-        region:ClearAllPoints()
-        region:SetPoint(point or "TOPLEFT", bar, point or "TOPLEFT", x, y)
-    end
-    bar:SetSize(width, compact and 60 or 28)
-    At(bar.swatch, 10, -10)
-    At(bar.label, 25, -5)
-    bar.label:SetSize(compact and math.max(40, width - 230) or 132, 18)
-    At(bar.axisX, compact and 10 or 163, compact and -34 or -3)
-    At(bar.axisY, compact and 134 or 285, compact and -34 or -3)
-    At(bar.openButton, -8, -5, "TOPRIGHT")
-    bar.resetButton:ClearAllPoints()
-    bar.resetButton:SetPoint("RIGHT", bar.openButton, "LEFT", -6, 0)
-    return compact and 60 or 28
-end
-
 local function Bar(editor, parent, y, width)
     if not M.PreviewSelectionBar then return y end
     local stage = editor.ui.stage
@@ -284,12 +251,11 @@ local function Bar(editor, parent, y, width)
         Tr = Tr, Theme = function() return P.T end,
         HandleList = function() return editor.movables end,
         HandleLabel = function(target) return target._label end,
-        IsPlaced = function(target) return target:IsVisible() end,
+        IsPlaced = function(target) return target.element ~= nil and target:IsVisible() end,
         ReadOffsets = function(_, target) return Read(target) end,
         WriteOffsets = function(_, target, x, offsetY) return Write(editor, target, x, offsetY) end,
         NudgeDelta = function(_, dx, dy) return editor.kit ~= nil and editor.kit:Nudge(dx, dy) end,
         ResetOffsets = function(_, target) return Reset(editor, target) end,
-        OpenSettings = function(_, target) return P.LootRollPreviewEditor.Open(editor, target.layer) end,
         SelectHandle = function(_, target)
             if not editor.kit or P.Combat() then return false end
             editor.kit:Select(target)
@@ -298,10 +264,10 @@ local function Bar(editor, parent, y, width)
         UpdateHint = function() end,
     })
     bar:SetParent(parent)
-    editor.bar = bar
-    local height = LayoutBar(bar, width)
+    editor.bar = Interaction.DropOpenSettings(bar)
+    Interaction.LayoutSelectionBar(bar, width)
     bar:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y)
-    return y - height - 8
+    return y - bar:GetHeight() - 8
 end
 
 function Move.Build(editor, parent, y, width)

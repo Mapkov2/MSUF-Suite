@@ -689,6 +689,23 @@ function S.DrawLootRollPreview(parent, config, _, viewport)
     return view.host
 end
 
+-- The options preview counts its open sample roll down as the game does and
+-- starts it again at the end. The menu's one preview driver calls this
+-- (MSUF_Suite_Options/Menu/PreviewMotion.lua) only while the preview shows and
+-- out of combat; it returns false once the sample is gone.
+function S.TickLootRollPreview(parent, now)
+    local view = parent.suiteLootRollPreview
+    if not (view and view.host and view.host:IsVisible() and S.Finite(now)) then return false end
+    for index = 1, view.viewCount or 0 do
+        local entry = view.visibleEntries[index]
+        if entry and S.Finite(entry.remaining) and not (S.Finite(entry.endsAt) and entry.endsAt > now) then
+            entry.duration, entry.endsAt = entry.remaining, now + entry.remaining
+        end
+    end
+    View.Tick(view, now)
+    return true
+end
+
 function S.DrawLootRollListTest(parent, config, viewport)
     local view = parent.suiteLootRollListTest
     if not view then
