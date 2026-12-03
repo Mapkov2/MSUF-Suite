@@ -417,7 +417,7 @@ local function ChooseChannel(_, row)
     local current, rules = Current(), CopyRules()
     local rows, seen = ChannelChoices(row.channels)
     S.ToolListWindow.Open(M, { title = "Choose channels", rows = function() return rows end, valid = current,
-        help = "Choose up to 8 channels. Use default channels to follow the settings in Chat Extras.",
+        help = "Choose up to 8 channels; default channels follow Chat Extras.",
         onSelect = function(_, item) ToggleChannel(rows, item) end,
         actions = {
             { label = "Apply", run = function(_, _, window)
@@ -483,7 +483,7 @@ local function ShowMatches()
         S.ToolListWindow.Refresh(M)
     end
     S.ToolListWindow.Open(M, { title = "Keyword matches", rows = function() return rows end,
-        help = "Review the latest 100 keyword matches from this session. Refresh to see new matches.",
+        help = "The latest 100 keyword matches of this session; Refresh shows new ones.",
         empty = "No keyword matches to show.",
         onHide = function() if copy then S.QoLClearCopy(copy) end end,
         actions = { { label = "Back", run = Back }, { label = "Refresh", run = Refresh },
@@ -493,7 +493,7 @@ end
 
 function M:Open()
     return S.ToolListWindow.Open(self, { title = "Manage keyword alerts", rows = RuleRows,
-        help = "Select a phrase to set its channel and sound. Rules using defaults follow the settings in Chat Extras.",
+        help = "Select a phrase to set its channel and sound; defaults follow Chat Extras.",
         empty = "Add a word or phrase to start watching chat.",
         tabs = { { key = "rules", label = "Rules" }, { key = "matches", label = "Matches" } },
         currentTab = function() return "rules" end,

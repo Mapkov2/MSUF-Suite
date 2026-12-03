@@ -236,7 +236,7 @@ local function PanelButton(self, label, secure, action)
     return button, text
 end
 
-local MARK_HELP = "Canceled placement still advances the sequence. Right-click Next worldmark to rewind without clearing a marker. Clear previous mark removes the last requested marker, not a confirmed placement."
+local MARK_HELP = "Canceled placements still advance; right-click Next worldmark to rewind."
 local function AttachHelp(button, label)
     button:SetScript("OnEnter", function()
         GameTooltip:SetOwner(button, "ANCHOR_RIGHT")

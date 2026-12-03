@@ -588,8 +588,8 @@ local ACTIONS = {
 }
 
 local SPEC = { title = "Inventory archive", rows = M.Rows, tabs = TABS, actions = ACTIONS,
-    help = "These are dated snapshots. Visit each character and open their bank to refresh its recorded contents.",
-    empty = "No recorded items match. Visit another character with Inventory archive enabled to add its bags.",
+    help = "Dated snapshots: visit a character and open its bank to refresh them.",
+    empty = "No recorded items match; visit another character with Inventory archive on.",
     currentTab = function(self) return self.scope end,
     selectTab = function(self, scope) self.scope = scope end,
     status = function(self) return self.status end,

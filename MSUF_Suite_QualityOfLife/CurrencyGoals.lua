@@ -124,7 +124,7 @@ local function Add()
 end
 function M:Open()
     return S.ToolListWindow.Open(self, { title = "Currency goals",
-        help = "Goals belong to this character. Notifications trigger when a goal or limit is crossed.",
+        help = "Goals belong to this character; a notice shows when you cross a goal or limit.",
         rows = Rows, empty = "Add a currency and choose the amount you want to save.", actions = {
             { label = "Add currency", run = Add }, { label = "Change goal", enabled = function(_, row) return row ~= nil end, run = Target },
             { label = "Remove goal", enabled = function(_, row) return row ~= nil end,

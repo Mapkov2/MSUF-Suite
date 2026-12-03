@@ -332,8 +332,8 @@ end
 
 function M:Open()
     S.ToolListWindow.Open(self, { title = "Bank transfer preview", rows = M.Rows,
-        help = "Open your bank and select its destination tab type. Search the preview, select a stack, then click Move stack.",
-        empty = "Open a bank outside combat to preview available stacks. Empty the cursor and close other item windows.",
+        help = "Open your bank and its destination tab, select a stack, then click Move stack.",
+        empty = "Open a bank outside combat, with an empty cursor and no other item windows.",
         status = function(self) return self.status end,
         filter = function(self, row, query)
             if query ~= self.query then self.query, self.rule = query, NS.InventoryRules.Compile(query) end

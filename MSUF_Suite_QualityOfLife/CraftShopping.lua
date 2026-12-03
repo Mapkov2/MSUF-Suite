@@ -146,7 +146,7 @@ end
 
 function M:Open()
     S.ToolListWindow.Open(self, { title = "Crafting shopping list", rows = M.Rows,
-        help = "Track recipes in the profession window. Set craft quantities and resolve material choices before using the total.",
+        help = "Track recipes in the profession window, then set quantities and materials here.",
         empty = "No items to show. Track a recipe, then review Recipes and Material choices.",
         tabs = { { key = "shopping", label = "Shopping" }, { key = "recipes", label = "Recipes" }, { key = "materials", label = "Materials" } },
         currentTab = function(self) return self.tab end, selectTab = function(self, key) self.tab = key end,

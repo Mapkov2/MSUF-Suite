@@ -223,8 +223,8 @@ end
 
 function M:Open()
     S.ToolListWindow.Open(self, { title = self.preview and "Mail preview" or "Mail templates", rows = M.Rows,
-        help = "Choose your alt, subject and material quantities. Apply and attach from the Send Mail tab, then review and send manually.",
-        empty = "Create a template, choose a recorded alt and add materials. Visit your alts first if the recipient list is empty.",
+        help = "Choose an alt, subject and materials; apply and attach from the Send Mail tab.",
+        empty = "Create a template, choose a recorded alt and add materials.",
         status = function() return M.status end,
         menu = function(self, row)
             if not self.preview then self.selected = row.index EditField("name", "Name", 64) end

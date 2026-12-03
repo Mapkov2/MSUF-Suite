@@ -166,7 +166,7 @@ end
 
 function M:Open()
     S.ToolListWindow.Open(self, { title = "Stock targets", rows = M.Rows,
-        help = "Missing amounts use your current bags. Bank amounts show the last archive snapshot and may have changed.",
+        help = "Missing amounts use your bags; bank amounts come from the last archive snapshot.",
         empty = "No stock targets yet. Choose Edit targets to add your consumables or materials.",
         actions = {
             { label = "Edit targets", run = function(owner) owner:Edit() end, drop = function(owner, id) owner:Edit(id) end },

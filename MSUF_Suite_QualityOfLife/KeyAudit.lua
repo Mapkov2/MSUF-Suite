@@ -39,7 +39,7 @@ end
 function M:Open()
     Scan()
     return S.ToolListWindow.Open(self, { title = "Action and key review", rows = function() return self.rows end,
-        help = "A snapshot of current keys and loaded Suite action bars. Refresh after changing actions, forms or bindings.",
+        help = "A snapshot of your keys and Suite action bars; refresh after changes.",
         empty = "No matching entries. Enable Suite action bars to include action slots.",
         actions = { { label = "Refresh review", run = Scan },
             { label = "Action bar settings", run = function() S.Open("actionbars") end } } })
