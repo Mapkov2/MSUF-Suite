@@ -1,5 +1,5 @@
 local _, P = ...
-local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local Page = P.MacroPage
 local PAGE_SIZE = 10
 

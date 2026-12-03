@@ -126,7 +126,7 @@ local function Run(flavor)
     local module
     S.Install = function(id, instance) Check(id == "macroBuilder", "module id changed") module = instance end
     NS.Menu = { Open = function(page) return page == "suite_macros" end }
-    for _, file in ipairs({ "Model", "Compile", "Templates", "Native", "Store" }) do
+    for _, file in ipairs({ "Model", "MacroRankCommands", "Compile", "Templates", "Native", "Store" }) do
         assert(loadfile(root .. "/MSUF_Suite/Core/Macros/" .. file .. ".lua"))("MSUF_Suite", NS)
     end
     -- The Forever cooked food list belongs to the core (action bar flyouts share it).

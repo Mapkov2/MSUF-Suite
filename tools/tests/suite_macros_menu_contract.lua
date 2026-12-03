@@ -55,7 +55,7 @@ local spellIcons, textureReads = { Kick = 135001, Blind = 135002 }, 0
 C_Spell = { GetSpellTexture = function(spell) textureReads = textureReads + 1 return spellIcons[spell] end }
 C_Container = { GetContainerNumSlots = function() return 0 end }
 local NS = { IsSecret = function() return false end, Public = function() return true end }
-for _, file in ipairs({ "Model", "Compile", "Templates" }) do
+for _, file in ipairs({ "Model", "MacroRankCommands", "Compile", "Templates" }) do
     assert(loadfile(root .. "/MSUF_Suite/Core/Macros/" .. file .. ".lua"))("MSUF_Suite", NS)
 end
 local saved, serial, native = {}, 0, {}

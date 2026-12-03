@@ -1,7 +1,7 @@
 local root = assert(arg[1], "repository root required")
 local secret = {}
 local namespace = { IsSecret = function(value) return value == secret end }
-for _, file in ipairs({ "Model", "Compile", "Templates" }) do
+for _, file in ipairs({ "Model", "MacroRankCommands", "Compile", "Templates" }) do
     assert(loadfile(root .. "/MSUF_Suite/Core/Macros/" .. file .. ".lua"))("MSUF_Suite", namespace)
 end
 local Macros, Model = namespace.Macros, namespace.Macros.Model

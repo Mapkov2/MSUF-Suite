@@ -144,6 +144,11 @@ Page.initializers[#Page.initializers + 1] = function()
         if requested then Helpers.ChooseTab(requested) else Page.Render() end
     end
 
+end
+
+Page.initializers[#Page.initializers + 1] = function()
+    local Page, Helpers, Tr, Macros = P.MacroPage, P.MacroPage.helpers, P.Tr, P.Suite.Macros
+    local Model, Store = Macros.Model, Macros.Store
     Helpers.ChooseTab = function(tab)
         local function Apply()
             if tab == "raw" and Page.document.mode ~= "raw" and not Page.codeEdited then
@@ -188,6 +193,10 @@ Page.initializers[#Page.initializers + 1] = function()
         end
     end
 
+end
+
+Page.initializers[#Page.initializers + 1] = function()
+    local Page, Helpers, Tr, T, Macros = P.MacroPage, P.MacroPage.helpers, P.Tr, P.T, P.Suite.Macros
     local function BuildTabs(ui)
         Helpers.EditorChoices()
         ui.tabButtons = ui.tabButtons or {}
