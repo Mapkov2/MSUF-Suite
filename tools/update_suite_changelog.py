@@ -15,6 +15,8 @@ SOURCE = ROOT / "CHANGELOG.md"
 # The release history loads with the options addon, not at login; MSUF reads it
 # through the Suite API once its menu (and with it MSUF_Suite_Options) is open.
 OUTPUT = ROOT / "MSUF_Suite_Options" / "Menu" / "ChangelogData.lua"
+ARCHIVE = OUTPUT.with_name("ChangelogArchive.lua")
+ARCHIVE_START = "0.1.14 Alpha"
 TOC = ROOT / "MSUF_Suite" / "MSUF_Suite_Mainline.toc"
 LINK_FIELDS = ("pageKey", "sectionId", "controlId", "settingKey", "prepareKind", "prepareValue", "label",
                "client", "fallbackSectionId")
@@ -87,19 +89,55 @@ def parse(source):
     return entries
 
 
-def render_bullet(bullet):
-    text = lua_string(bullet["text"])
-    link = bullet.get("link")
-    if not link:
-        return f"                    {text},"
+def link_target(link):
     target = {key: value for key, value in link.items() if key not in ("client", "fallbackSectionId")}
     if "controlId" not in target or "client" in link:
         # The MSUF changelog requires a control ID. Suite Options resolves this
         # ID to a setting or section through the host's existing search API.
         target["controlId"] = "|".join(("msufsuite.changelog", link.get("client", ""),
                                        link.get("fallbackSectionId", ""), link.get("controlId", "")))
+    return target
+
+
+def render_bullet(bullet):
+    text = lua_string(bullet["text"])
+    link = bullet.get("link")
+    if not link:
+        return f"                    {text},"
+    target = link_target(link)
     fields = [f"{field} = {lua_string(target[field])}" for field in LINK_FIELDS if field in target]
     return f'                    {{ text = {text}, link = {{ {", ".join(fields)} }} }},'
+
+
+def archive_bullet(bullet):
+    line = render_bullet(bullet)[8:]
+    if len(line) <= 150:
+        return [line]
+    # Historical text remains byte-for-byte identical when Lua joins these literal fragments.
+    text = bullet["text"]
+    chunks = []
+    while len(lua_string(text)) > 125:
+        split = text.rfind(" ", 0, 110) + 1
+        if not split:
+            split = min(90, len(text))
+        chunks.append(text[:split])
+        text = text[split:]
+    chunks.append(text)
+    link = bullet.get("link")
+    prefix = "            { text = " if link else "            "
+    values = [prefix + lua_string(chunks[0])]
+    for chunk in chunks[1:]:
+        values[-1] += " .."
+        values.append("                " + lua_string(chunk))
+    if link:
+        source_fields = link_target(link)
+        values[-1] += ", link = {"
+        values.extend("                " + key + " = " + lua_string(source_fields[key]) + ","
+                      for key in LINK_FIELDS if key in source_fields)
+        values.append("            } },")
+    else:
+        values[-1] += ","
+    return values
 
 
 def version_matches(toc_version, entries):
@@ -125,20 +163,33 @@ def render(source):
         f"    currentVersion = {lua_string(entries[0]['version'])},",
         "    entries = {",
     ]
+    archive = [
+        lines[0],
+        "local _, P = ...",
+        "local entries = P.Suite.Changelog.entries",
+    ]
+    archived = False
     for entry in entries:
-        lines.extend([
-            "        {",
-            f"            version = {lua_string(entry['version'])},",
-            f"            date = {lua_string(entry['date'])},",
-            "            sections = {",
+        archived = archived or entry["version"] == ARCHIVE_START
+        dest = archive if archived else lines
+        indent = "" if archived else "        "
+        dest.append(("entries[#entries + 1] = " if archived else indent) + "{")
+        dest.extend([
+            f"{indent}    version = {lua_string(entry['version'])},",
+            f"{indent}    date = {lua_string(entry['date'])},",
+            indent + "    sections = {",
         ])
         for section in entry["sections"]:
-            lines.append(f"                {{ title = {lua_string(section['title'])}, bullets = {{")
-            lines.extend(render_bullet(bullet) for bullet in section["bullets"])
-            lines.append("                } },")
-        lines.extend(["            },", "        },"])
+            dest.append(indent + "        { title = " + lua_string(section["title"]) + ", bullets = {")
+            for bullet in section["bullets"]:
+                dest.extend(archive_bullet(bullet) if archived else [render_bullet(bullet)])
+            dest.append(indent + "        } },")
+        dest.extend([indent + "    },", "}" if archived else indent + "},"])
+    if not archived:
+        raise ValueError(f"Missing archived release {ARCHIVE_START}")
     lines.extend(["    },", "}", ""])
-    return "\n".join(lines)
+    archive.append("")
+    return {OUTPUT: "\n".join(lines), ARCHIVE: "\n".join(archive)}
 
 
 def main():
@@ -146,14 +197,15 @@ def main():
     parser.add_argument("--check", action="store_true", help="Fail when the bundled Lua is stale")
     args = parser.parse_args()
     source = SOURCE.read_text(encoding="utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
-    expected = render(source)
+    for path, expected in render(source).items():
+        if args.check:
+            if not path.exists() or path.read_text(encoding="utf-8") != expected:
+                parser.error(f"{path.relative_to(ROOT)} is stale; run tools/update_suite_changelog.py")
+        else:
+            path.write_text(expected, encoding="utf-8", newline="\n")
+            print(f"Updated {path.relative_to(ROOT)}")
     if args.check:
-        if not OUTPUT.exists() or OUTPUT.read_text(encoding="utf-8").replace("\r\n", "\n") != expected:
-            parser.error("MSUF_Suite_Options/Menu/ChangelogData.lua is stale; run tools/update_suite_changelog.py")
         print("Suite changelog is current")
-    else:
-        OUTPUT.write_text(expected, encoding="utf-8", newline="\n")
-        print(f"Updated {OUTPUT.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
