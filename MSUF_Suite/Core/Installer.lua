@@ -89,13 +89,14 @@ local function FactoryProfile(layout, authored)
             and Suite.ForeverFactoryModuleCompact or Suite.RetailFactoryModuleCompact
     if Suite.Presets.IsLayout(layout) then compact = Suite.Presets.Layout(layout, "Module") end
     if type(compact) ~= "string" then return nil, "Suite factory profile unavailable" end
-    local cacheKey = layout .. (look or "authored") .. compact
+    local explicitPalette = look and chosenLook ~= nil
+    local cacheKey = layout .. (look or "authored") .. (explicitPalette and "selected" or "") .. compact
     local profile = decodedFactories[cacheKey]
     if profile then return profile end
     local reason
     profile, reason = Suite.ProfileIO.PrepareProfile(compact, false)
     if not profile then return nil, reason end
-    if look then Suite.Suite.StyleProfile(profile, look) end
+    if look then Suite.Suite.StyleProfile(profile, look, explicitPalette) end
     decodedFactories[cacheKey] = profile
     return profile
 end
@@ -260,6 +261,7 @@ function Installer.Apply()
     if Suite.InCombat() then return false, "Finish combat first." end
     local _, guid = DB.GetCharacterInstallationStatus()
     if type(Suite.RootDB) ~= "table" or not guid then return false, "Suite database unavailable" end
+    local previousProfile = DB.GetActiveProfileName()
     local spec = (not backToUnitFrames or useScale) and ScaleSpec() or nil
     if spec then
         local ready, why = Suite.HostBridge.ScaleReady(spec)
@@ -308,6 +310,7 @@ function Installer.Apply()
         uiScalePreset = useScale and scalePreset or nil,
         foreverAnchorRevision = RetailCooldowns() and selected == "forever" and 1 or nil,
     }
+    DB.SetCharacterInstallationStatus("complete", previousProfile)
     DB.SetCharacterInstallationStatus("complete")
     if not keepFrames and (selected == "suite" or selected == "forever") then
         Suite.SuiteProfiles.EnsureRetailResourceStack(true)
@@ -322,8 +325,10 @@ function Installer.UseExistingProfile(name)
     if Suite.InCombat() then return false, "Finish combat first." end
     local _, guid = DB.GetCharacterInstallationStatus()
     if not Suite.RootDB or not guid then return false, "Suite database unavailable" end
+    local previousProfile = DB.GetActiveProfileName()
     local ok, reason = Suite.SuiteProfiles.Activate(name)
     if not ok then return false, reason end
+    DB.SetCharacterInstallationStatus("complete", previousProfile)
     DB.SetCharacterInstallationStatus("complete")
     page = 6
     Installer.Refresh()
@@ -418,7 +423,7 @@ end
 local function BuildProfileSteps(window)
     window.intro = {
         InfoCard(window, 36, 231, Text("1. Choose a Suite layout"),
-            Text("Suite layouts work in Retail and Forever. Choose the layout first, then its colors.")),
+            Text("Choose a layout first, then its colors.")),
         InfoCard(window, 36, 157, Text("2. Select modules"),
             Text("Keep the profile defaults or switch individual Suite modules on or off.")),
         InfoCard(window, 36, 83, Text("3. Set UI scale"),
@@ -518,14 +523,11 @@ local function BuildResultCards(window)
         InfoCard(window, 36, 79, "", ""),
     }
     window.done = {
-        InfoCard(window, 36, 176, Text("Profile activated"),
-            Text("Your selected settings have been saved.")),
-        InfoCard(window, 36, 103, Text("Reload the interface"),
-            Text("This finishes loading the selected Suite modules.")),
+        InfoCard(window, 36, 176, Text("Profile activated"), ""),
     }
 end
 
--- Continue walks the pages, installs on the review page and reloads at the end.
+-- The final action opens the first enabled editor with the installed profile.
 local function OnContinue(window)
     if page < 5 then
         page = page + 1
@@ -538,8 +540,12 @@ local function OnContinue(window)
         end
         page = 6
         Installer.Refresh()
+    elseif Suite.InCombat() then
+        window.status:SetText(Text("Finish combat first."))
+    elseif Suite.Menu.OpenFirstEditor() then
+        window:Hide()
     else
-        ReloadUI()
+        window.status:SetText(Text("Enable MSUF Suite Options in the AddOns list (%s)."):format(Text("not loaded")))
     end
 end
 
@@ -554,7 +560,7 @@ local function BuildNavigation(window)
         page = math.max(1, page - 1)
         Installer.Refresh()
     end)
-    window.close = NavButton(window, 150, 15, 104, Text("Not now"), function()
+    window.close = NavButton(window, 150, 15, 170, Text("Skip setup"), function()
         -- Dismiss even when the character GUID is unavailable.
         if Suite.RootDB and page ~= 6 and Installer.IsFirstRunPending()
             and DB.SetCharacterInstallationStatus("skipped") then
@@ -565,7 +571,7 @@ local function BuildNavigation(window)
         end
         window:Hide()
     end)
-    window.next = NavButton(window, 414, 15, 130, Text("Continue"), function() OnContinue(window) end, true)
+    window.next = NavButton(window, 362, 15, 182, Text("Continue"), function() OnContinue(window) end, true)
 end
 
 local function Build()
@@ -618,10 +624,9 @@ local function ShowPage(f)
     SetShownAll(f.review, page == 5)
     SetShownAll(f.done, complete)
     f.back:SetShown((page > 1 or backToUnitFrames ~= nil) and not complete)
-    f.close:SetShown(not complete)
     f.close:ClearAllPoints()
     f.close:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", page == 1 and not backToUnitFrames and 36 or 150, 15)
-    f.next.caption:SetText(complete and Text("Reload UI") or page == 5 and Text("Install") or Text("Continue"))
+    f.next.caption:SetText(complete and Text("Open the editor") or page == 5 and Text("Install") or Text("Continue"))
     f.status:SetText("")
 end
 
@@ -650,20 +655,20 @@ local function PaintWelcome(f)
     end
     SetPageText(f, "Welcome to MSUF Suite",
         backToUnitFrames and "Keep your frame layout and choose the Suite modules and frame colors you want."
-            or "Set up your interface in a few steps. Nothing changes until you click Install.")
+            or "Set up your interface in a few steps; nothing changes until you click Install.")
 end
 
 local function PaintProfiles(f)
-    SetPageText(f, "Choose a Suite layout", "Suite layouts work in Retail and Forever. Choose the layout first, then its colors.")
+    SetPageText(f, "Choose a Suite layout", "Choose a layout first, then its colors.")
     f.cooldowns.title:SetText(Text("MSUF spec cooldown profiles"))
-    f.cooldowns.detail:SetText(Text("Raid essentials, utility and buffs for your spec; turn off to follow Blizzard's CDM."))
+    f.cooldowns.detail:SetText(Text("Raid essentials, utility and buffs for your spec; off follows Blizzard's CDM."))
     f.cooldowns.mark:SetText(useRaidEssentials and Text("ON") or Text("OFF"))
     Style(f.cooldowns, useRaidEssentials)
 end
 
 local function PaintModules(f)
     SetPageText(f, "Choose Suite modules",
-        "The chosen profile supplies all settings. Toggle which Suite modules are enabled in it.")
+        "Choose which Suite modules the chosen profile enables.")
     local profile = PreviewProfile(f)
     for _, row in ipairs(f.moduleRows) do
         local enabled = profile ~= nil and ModuleEnabled(profile, row.id) == true
@@ -676,11 +681,11 @@ local function PaintScaling(f)
     f.keepFrames.caption:SetText(Text("Keep current MSUF frames: %s"):format(keepFrames and Text("ON") or Text("OFF")))
     Style(f.keepFrames, keepFrames)
     SetPageText(f, "Frames and UI scale",
-        "Global UI scaling is off by default. Turn it on only if you want a different interface size.")
+        "UI scaling stays off unless you turn it on.")
     f.scaleToggle.title:SetText(useScale and Text("UI scaling is on") or Text("UI scaling is off"))
     f.scaleToggle.detail:SetText(useScale and Text("Choose a preset below or fine-tune with the slider.")
         or Text(backToUnitFrames and "Scaling starts off and changes only if you enable it."
-            or "MSUF restores your current Blizzard UI scale. Click here to enable optional scaling."))
+            or "Off keeps your current Blizzard UI scale; click to enable scaling."))
     f.scaleToggle.mark:SetText(useScale and Text("ON") or Text("OFF"))
     Style(f.scaleToggle, useScale)
     f.scaleHint:SetHeight(useScale and 18 or 44)
@@ -706,7 +711,7 @@ end
 
 local function PaintReview(f)
     SetPageText(f, "Review and install",
-        "Check your choices. Install applies them together; you can return to any step first.")
+        "Install applies your choices together; you can still go back to any step.")
     local profile = PreviewProfile(f)
     f.review[1].title:SetText(Text("Profile"))
     f.review[1].detail:SetText(Text("%s · Colors: %s · %s", true):format(
@@ -723,8 +728,8 @@ local function PaintReview(f)
 end
 
 local function PaintComplete(f)
-    SetPageText(f, "Installation complete",
-        "Your new setup is active. Reload the interface to finish loading all selected modules.")
+    SetPageText(f, "Installation complete", "Your selected settings have been saved.")
+    f.done[1].detail:SetText(DB.GetActiveProfileName())
 end
 
 local PAGE_PAINTERS = { PaintWelcome, PaintProfiles, PaintModules, PaintScaling, PaintReview, PaintComplete }

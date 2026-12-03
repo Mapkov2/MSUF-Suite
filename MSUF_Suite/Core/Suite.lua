@@ -122,6 +122,7 @@ local MIGRATIONS = {
     { run = Steps.NameplateAuraMaster },
     { run = Steps.NameplateFriendlyArrows },
     { run = Steps.ActionBarTriggerPages },
+    { run = Steps.NameplatePaletteRecord },
 }
 S.MigrationRevision = #MIGRATIONS
 local REPAIRS = {

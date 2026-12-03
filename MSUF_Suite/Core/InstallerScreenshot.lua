@@ -111,8 +111,8 @@ function Shot.Show(panel, layout, options)
         panel.frameSource:SetText(Text(Suite.InstallerProfiles.LayoutName(layout)))
         panel.info:SetText(Text("Click the screenshot to enlarge."))
         panel.note:SetText(Text((layout == "wayfarer" or spec.reference)
-            and "This is the design reference. Use Layout to preview your MSUF settings."
-            or layout ~= "modernDark" and "Reference images from another UI. Use Layout to preview your MSUF settings."
-            or "The screenshot shows an example character. Use Layout to preview your module and frame color choices."))
+            and "The design reference; use Layout to preview your MSUF settings."
+            or layout ~= "modernDark" and "Reference images from another UI; use Layout to preview your MSUF settings."
+            or "An example character; use Layout to preview your module and frame colors."))
     end
 end

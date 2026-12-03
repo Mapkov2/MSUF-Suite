@@ -53,11 +53,13 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local statusW = frame.statusBar:GetWidth()
     local width = frame.castText:GetWidth()
     local x = select(4, frame.castText:GetPoint(1))
-    assert(width < statusW and x < 0 and statusW / 2 + x + width / 2 <= statusW - 44,
+    assert(width > 0 and width < statusW and x == 0 and statusW / 2 + width / 2 <= statusW - 44,
         "the centered Clip name crossed into the player timer")
     g.castbarPlayerTimePosition = "LEFT"
     core.Castbars.Visuals.ApplyCastbarDetailLayout(frame, "player", g)
-    assert(select(4, frame.castText:GetPoint(1)) > 0, "the name did not clear a left timer")
+    width = frame.castText:GetWidth()
+    x = select(4, frame.castText:GetPoint(1))
+    assert(width > 0 and x == 0 and statusW / 2 - width / 2 >= 44, "the centered name overlapped a left timer")
     g.showPlayerCastTime = false
     core.Castbars.Visuals.ApplyCastbarDetailLayout(frame, "player", g)
     assert(frame.castText:GetWidth() == statusW, "hiding the timer did not return the full text width")

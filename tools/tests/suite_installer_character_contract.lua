@@ -11,6 +11,7 @@ local function Noop() end
 local function Login(stored, guid, forever, options)
     options = options or {}
     local suite = H.Setup({ root = root, forever = forever })
+    suite.UpdateNotice = { MaybeShow = function() end }
     MSUFSuiteInstallFrame = nil
     MSUFSuiteDB, MapkoSkinDB, MapkoSkin = stored, nil, nil
     MSUF_ProfileWasUnboundAtLogin = options.unbound == true
@@ -18,9 +19,10 @@ local function Login(stored, guid, forever, options)
     if options.lateIdentity then identity = nil end
     UnitGUID = function() return identity end
     local default = options.default
-    if options.appliedDefault then
-        MSUF_GlobalDB.profiles[default] = { general = {} }
-        MSUF_ActiveProfile, MSUF_DB = default, MSUF_GlobalDB.profiles[default]
+    local active = options.activeProfile or (options.appliedDefault and default)
+    if active then
+        MSUF_GlobalDB.profiles[active] = { general = {} }
+        MSUF_ActiveProfile, MSUF_DB = active, MSUF_GlobalDB.profiles[active]
     end
     local defaultWrites, switches = 0, 0
     MSUF_GetDefaultProfileForNewCharacters = function() return default end
@@ -157,7 +159,7 @@ for _, forever in ipairs({ false, true }) do
             "explicit default was not recorded after character identity became ready")
         local savedDefault, changed = configured()
         Check(savedDefault == "User preference" and changed == 0, "explicit default was changed")
-        local finished = Login(inherited.RootDB, late and "Player-H" or "Player-G", forever)
+        local finished = Login(inherited.RootDB, late and "Player-H" or "Player-G", forever, { activeProfile = "User preference" })
         Check(not finished.Installer.IsOpen(), "removing the global default reopened an already configured character")
     end
     -- Restore this session before exercising its factory reset and its own window.

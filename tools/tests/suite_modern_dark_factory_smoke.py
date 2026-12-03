@@ -150,7 +150,8 @@ for _, forever in ipairs({ false, true }) do
             and MSUF_DB.player.textRight == "PERCENT" and MSUF_DB.target.textLeft == "PERCENT"
             and MSUF_DB.player.powerTextLeft == "PERCENT" and MSUF_DB.target.powerTextRight == "PERCENT",
             "reference silhouette or mirrored text hierarchy was lost")
-        local np = Suite.DB.suite.modules.nameplates
+        Suite.NameplateKinds.Resolve(Suite.DB.suite.modules.nameplates)
+        local np = Suite.NameplateKinds.Views.enemy
         assert(np.look == 3 and np.nativeStyle == 7 and np.nativeSize == 4 and np.barGeometry == 2
             and np.enemyTextMode == 2 and np.enemyMirrorHeader and not np.enemyRoleColors
             and np.enemyTargetStyle == 10 and np.enemyTargetLayout == 2,
@@ -216,7 +217,9 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local imported, why = public.MSUF_ImportIntoNewProfile("Modern Dark imported", "MSUF3:modern-dark-test")
     assert(imported, tostring(why))
     assert(env.MSUF_ActiveProfile == "Modern Dark imported")
-    assert(Equal(env.MSUF_GlobalDB.profiles[previousName], previousProfile), "actual import changed the previous profile")
+    local retained = Copy(env.MSUF_GlobalDB.profiles[previousName])
+    if world.core.DefaultsSchema then world.core.DefaultsSchema.RestorePersistence(retained) end
+    assert(Equal(retained, previousProfile), "actual import changed the previous profile")
     assert(env.MSUF_DB.player.width == 340 and env.MSUF_DB.player.height == 54
         and env.MSUF_DB.player.portraitMode == "LEFT" and env.MSUF_DB.player.portraitPlacement == "OVERLAY" and env.MSUF_DB.general.barMode == "dark",
         "actual MSUF import selected stale unit-frame data instead of Modern Dark")
@@ -234,14 +237,14 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         local owner = assert(env.MSUF_DB.auras3.perUnit[unit])
         local a, shared = owner.layout, owner.layoutShared
         assert(a.buffGroupIconSize == 52 and a.debuffGroupIconSize == 52
-            and a.buffIconHeightPercent == 50 and a.debuffIconHeightPercent == 50
-            and a.buffAnchor == "TOPLEFT" and a.debuffAnchor == "TOPLEFT"
-            and a.buffGroupOffsetY == (unit == "player" and 46 or 80)
-            and a.debuffGroupOffsetY == (unit == "player" and 80 or 46),
+            and a.buffIconHeightPercent == 50 and a.debuffIconHeightPercent == (unit == "player" and 42 or 50)
+            and a.buffAnchor == (unit == "player" and "TOPLEFT" or "TOPRIGHT") and a.debuffAnchor == a.buffAnchor
+            and a.buffGroupOffsetY == (unit == "player" and 50 or 86)
+            and a.debuffGroupOffsetY == (unit == "player" and -59 or 48),
             "actual defaults/migration changed the reference aura row")
         assert(a.buffGroupOffsetX == 0 and a.debuffGroupOffsetX == 0
             and shared.buffPerRow == 6 and shared.debuffPerRow == 6
-            and shared.buffGrowthX == "RIGHT" and shared.debuffGrowthX == "RIGHT",
+            and shared.buffGrowthX == (unit == "player" and "RIGHT" or "LEFT") and shared.debuffGrowthX == shared.buffGrowthX,
             "buff/debuff groups can overlap after migration")
     end
     UF.Config.Refresh()
@@ -256,8 +259,10 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         if player then
             assert(spec.power.detachedWidthExplicit == 392 and spec.power.detachedClassWidth == 392
                 and not spec.power.detachedWidthFrameName, "player power still shrinks to the square cooldown row")
-            assert(spec.power.mode == "static" and spec.power.r == .10
-                and spec.power.g == .43 and spec.power.b == .42, "mana fill lost the teal palette")
+            local general = env.MSUF_DB.general
+            assert(spec.power.mode == "class" and general.powerBarColorR == .10
+                and general.powerBarColorG == .43 and general.powerBarColorB == .42,
+                "class mana mode or its saved custom palette changed")
         end
         assert(spec.anchorFrameName == "EssentialCooldownViewer" and spec.point == (player and "TOPRIGHT" or "TOPLEFT")
             and spec.relativePoint == (player and "TOPLEFT" or "TOPRIGHT") and spec.x == (player and -60 or 60)
@@ -316,7 +321,8 @@ def main():
                            ("BlizzardFactory.lua", "BlizzardModuleCompact"),
                            ("DarkRaidFactory.lua", "DarkRaidModuleCompact"),
                            ("WayfarerFactory.lua", "WayfarerModuleCompact"),
-                           ("PreMidnightFactory.lua", "PreMidnightModuleCompact")):
+                           ("PreMidnightFactory.lua", "PreMidnightModuleCompact"),
+                           ("PreMidnightForeverFactory.lua", "PreMidnightForeverModuleCompact")):
         value = literal(factory_file(root, filename), "Suite." + name)
         is_module = "Module" in name
         fixtures[value[7:] if is_module else value] = decode(value, "MSUFM1:MSUF3:" if is_module else "MSUF3:")

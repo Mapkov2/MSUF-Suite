@@ -11,6 +11,11 @@ NS.CatalogBuild = Build
 -- load-on-demand addon (spec.addon). Related Quality of Life helpers share
 -- one runtime addon; their settings and event subscriptions remain
 -- independent after it loads.
+function Build.Forever()
+    if NS.Client.isForever then return true end
+    return false, "Available only in WoW Forever"
+end
+
 function Build.ForAddon(addon)
     return setmetatable({
         Module = function(id, spec)
@@ -413,7 +418,7 @@ end
 
 -- Factory/setup profiles are staged without touching live frames. Layout,
 -- module enable switches and native resource/status colors stay intact.
-function Looks.StyleProfile(profile, lookName)
+function Looks.StyleProfile(profile, lookName, explicitPalette)
     local db = type(profile) == "table" and profile.suite
     if not db or type(db.modules) ~= "table" or not lookIndexes[lookName] then return false end
     db.globalLook = lookName
@@ -422,8 +427,8 @@ function Looks.StyleProfile(profile, lookName)
         local id = order[i]
         local config = db.modules[id]
         if type(config) == "table" then
-            -- The authored Antique Map is independent of the factory palette.
-            if id ~= "minimap" or config.stylePreset ~= 10 then
+            -- Authored plates and Antique Map keep their original art until a player chooses a palette.
+            if explicitPalette or id ~= "nameplates" and (id ~= "minimap" or config.stylePreset ~= 10) then
                 Looks.ApplyToConfig(id, config, lookName)
             end
             if Looks.Supports(id) then records[id] = lookName end

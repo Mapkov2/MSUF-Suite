@@ -100,6 +100,7 @@ def main():
         ("DarkRaidFactory.lua", "DarkRaidModuleCompact"),
         ("WayfarerFactory.lua", "WayfarerModuleCompact"),
         ("PreMidnightFactory.lua", "PreMidnightModuleCompact"),
+        ("PreMidnightForeverFactory.lua", "PreMidnightForeverModuleCompact"),
     ):
         text = literal(factory_file(root, filename), "Suite." + name)
         module = "Module" in name

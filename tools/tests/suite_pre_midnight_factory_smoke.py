@@ -513,11 +513,13 @@ for _, forever in ipairs({ false }) do
     assert(m.battleRes.textOnly and m.battleRes.textFormat == 2 and m.battleRes.visibility == 2
         and m.battleRes.anchorTarget == 2 and m.actionTracker.anchorTarget == 2)
     assert(m.groupRaidShortcuts.panelCompact and m.groupRaidShortcuts.panelPoint == 2)
-    assert(m.nameplates.enemyTextMode == 4 and m.nameplates.nativeHealthFillTexture == "Solid")
-    assert(m.nameplates.highlightTarget and not m.nameplates.highlightFocus and not m.nameplates.enemyTargetMarker
-        and m.nameplates.selectionTargetColor == "ffffff")
-    assert(m.nameplates.barGeometry == 2 and m.nameplates.enemyCastHeight == 16
-        and m.nameplates.enemyCastIconSize == 16 and m.nameplates.enemyHealthWidthDelta == 0)
+    Suite.NameplateKinds.Resolve(m.nameplates)
+    local plates = Suite.NameplateKinds.Views.enemy
+    assert(plates.enemyTextMode == 4 and plates.nativeHealthFillTexture == "Solid")
+    assert(plates.highlightTarget and not plates.highlightFocus and not plates.enemyTargetMarker
+        and plates.selectionTargetColor == "ffffff")
+    assert(plates.barGeometry == 2 and plates.enemyCastHeight == 16
+        and plates.enemyCastIconSize == 16 and plates.enemyHealthWidthDelta == 0)
     assert(m.playerAuras.x == 15 and m.playerAuras.debuffX == -15 and m.playerAuras.perRow == 12
         and m.playerAuras.timerAnchor == 2 and m.playerAuras.buffSkin == "CUSTOM")
     assert(m.actionbars.bar4Visibility == 1 and m.actionbars.bar4Size == 22
@@ -536,7 +538,7 @@ for _, forever in ipairs({ false }) do
         .. Suite.PreMidnightModuleCompact .. "\n" .. bundledSkin
     local stagedBundle = assert(Suite.SuiteProfiles.WorkbenchPrepareBundle(bundle))
     assert(stagedBundle.coreText == Suite.PreMidnightFramesCompact
-        and stagedBundle.modules.nameplates.highlightTarget and stagedBundle.modules.battleRes.visibility == 2
+        and stagedBundle.modules.nameplates.enemyHighlightTarget and stagedBundle.modules.battleRes.visibility == 2
         and stagedBundle.modules.playerAuras.timerAnchor == 2)
     local border = Suite.CDM.KEYS.ess.showIconBorder
     local activeCDM = Suite.DB.suite.modules.cooldownManager

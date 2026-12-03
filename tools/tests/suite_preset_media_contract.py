@@ -9,7 +9,7 @@ from build_suite_release import tracked_files, validate_preset_media
 
 # Verify the indexed package paths, including files pending addition. The
 # independent release test also covers the ZIP and its metadata.
-sources = {"MSUF_Suite_HUD/ObjectivesVoice.lua", "MSUF_Suite_Nameplates/SlantedHealth.lua"}
+sources = {"MSUF_Suite_HUD/ObjectivesVoice.lua", "MSUF_Suite/Core/NameplateShape.lua"}
 payload = {path: (root / path).read_bytes() for path in tracked_files(root)
            if (path.startswith(("MSUF_Suite/Core/", "MSUF_Suite_Presets/")) or "/Media/" in path
                or path in sources)

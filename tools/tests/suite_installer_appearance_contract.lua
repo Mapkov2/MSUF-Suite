@@ -83,9 +83,10 @@ local function Instrument()
         made[#made + 1] = frame
         return frame
     end
-    return function(addon)
+    return function(addon, event)
+        event = event or "ADDON_LOADED"
         for _, frame in ipairs(made) do
-            if frame.events.ADDON_LOADED then frame.scripts.OnEvent(frame, "ADDON_LOADED", addon) end
+            if frame.events[event] then frame.scripts.OnEvent(frame, event, addon) end
         end
         Flush()
     end, Flush
@@ -98,13 +99,25 @@ local function Setup(forever)
     local suite = H.Setup({ root = root, forever = forever })
     local emit, flush = Instrument()
     local loads = 0
-    C_AddOns.LoadAddOn = function() loads = loads + 1; return false, "MISSING" end
+    local loadAddon = C_AddOns.LoadAddOn
+    C_AddOns.LoadAddOn = function(name)
+        loads = loads + 1
+        return loadAddon(name)
+    end
     return suite, emit, function() return loads end, flush
 end
 
 local function SharedUI()
     MSUF_SetFontChecked = function(label, path, size, flags) return label:SetFont(path, size, flags) end
+    local dependencies = {
+        MSUF_PixelLayoutRegion = function(region) return region end,
+        MSUF_SetFontChecked = MSUF_SetFontChecked,
+        MSUF_ResolveSafeFontPath = function(path) return path end,
+        MSUF_ResolveFontKeyPath = function(path) return path end,
+        MSUF_SkinButton = function() end,
+    }
     local host = { Translate = function(value) return value end,
+        Require = function(name) return assert(dependencies[name], name) end,
         ExportPublic = function(name, value) _G[name] = value end }
     assert(loadfile(classic .. "/MidnightSimpleUnitFrames/Shell/UI/MSUF_Widgets.lua"))(
         "MidnightSimpleUnitFrames", host)
@@ -184,6 +197,7 @@ do
         "cold appearance needed the dormant bridge or loaded Options")
     local installation = suite.RootDB.installation
     local engine, api, setLook, hooks, surfaces = SkinProvider(suite, host)
+    emit(nil, "PLAYER_LOGIN")
     MapkoSkin = engine
     emit("MSUF_Suite_Skin")
     Check(host.MenuSkin.IsActive() and #hooks == 2, "late provider did not join both actual bridges once")
@@ -226,6 +240,7 @@ do
             label.role = role
             label:SetTextColor(unpack(color))
         end } }
+    host.UI.BindMenu2Theme(MSUF2.Theme)
     emit("MidnightSimpleUnitFrames_Options")
     SameColor(frame.fill, colors.popup, "late Menu2 popup")
     Check(frame.title.role == "hero" and frame.next.caption.role == "control", "late Menu2 font roles were not applied")
@@ -257,7 +272,8 @@ do
     SameColor(frame.moduleTabs.qol._msufUIFill.color, colors.pillActive, "selected module tab after hover")
     Check(frame.moduleTabs.qol.suiteSelectionMarker:IsShown() and not frame.moduleTabs.modules.suiteSelectionMarker:IsShown(),
         "module tab marker did not follow the active group")
-    Check(suite.RootDB.installation == installation and installation.status == "pending" and loads() == 0,
+    Check(suite.RootDB.installation == installation and installation.status == "pending" and loads() == 1
+        and C_AddOns.IsAddOnLoaded("MSUF_Suite_Presets"),
         "appearance changed saved installation state or loaded dependencies")
     Check(#H.reported == 0, "appearance raised through the error boundary")
 end

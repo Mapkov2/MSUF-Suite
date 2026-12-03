@@ -9,6 +9,9 @@ from pathlib import Path
 
 import cbor2
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from build_modern_dark_factory import literal as host_literal
+
 
 root = Path(sys.argv[1])
 
@@ -37,8 +40,7 @@ classic_frames = (classic_root / "MidnightSimpleUnitFrames" / "State" / "Default
 if reference is not None:
     assert classic_frames.is_file(), "MSUF_CLASSIC_REFERENCE_ROOT is missing the Forever factory profile"
 if classic_frames.exists():
-    current = re.search(r"MSUF_FOREVER_FACTORY_DEFAULT_PROFILE_COMPACT = \[\[(.*?)\]\]",
-                        classic_frames.read_text(encoding="utf-8"), re.S).group(1)
+    current = host_literal(classic_frames, "MSUF.MSUF_FOREVER_FACTORY_DEFAULT_PROFILE_COMPACT")
     assert frames_text == current, "Suite's Forever frame fallback is stale"
 export = (root / "exports" / "Forever-Factory-Compact.MSUFS3.txt").read_text().strip()
 assert export.split("\n") == ["MSUFS3:" + frames_text, modules_text, skin_text]

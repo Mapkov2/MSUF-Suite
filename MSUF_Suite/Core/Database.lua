@@ -20,7 +20,7 @@ Database.PROFILE_SETTINGS = { "schema", "revision", "globalLook", "moduleLooks",
 Database.PROFILE_LAYOUT_STATE = { minimap = { "detachedButtons" } }
 -- These root caches belong to a profile name. They never enter settings
 -- exports or undo, but a rename moves them and deletion releases them.
-local PROFILE_RUNTIME_ROOTS = { "cdmEditorCatalog" }
+local PROFILE_RUNTIME_ROOTS = { "cdmEditorCatalog", "profileInstallations" }
 
 local function CopyTable(value, seen)
     if seen[value] then return seen[value] end
@@ -140,6 +140,22 @@ local function ChooseActive(root)
     end
 end
 
+-- Character-wide receipts formerly applied to every existing profile. Preserve that
+-- decision on upgrade; a profile created later starts with its own empty ledger.
+local function InstallationReceipts(root)
+    if type(root.profileInstallations) == "table" then return root.profileInstallations end
+    local profiles = {}
+    local legacy = root.characterInstallations
+    if type(legacy) == "table" and next(legacy) then
+        for name in pairs(root.profiles) do profiles[name] = Copy(legacy) end
+        for name in pairs(root.recoveryPackedProfiles or {}) do
+            if not profiles[name] then profiles[name] = Copy(legacy) end
+        end
+    end
+    root.profileInstallations = profiles
+    return profiles
+end
+
 -- Return a prepared copy, the reason and the number of profiles set aside.
 -- The caller publishes it only after all checks pass; neither an existing
 -- saved root nor the legacy skin database is mutated.
@@ -205,6 +221,7 @@ function Database.Prepare(stored, legacy)
     local name, profile = ChooseActive(root)
     if not name then return nil, "invalid-suite-profiles" end
     root.activeProfile, root.profiles[name] = name, profile
+    InstallationReceipts(root)
     return root, imported > 0 and "migrated" or "ready", quarantined
 end
 
@@ -234,7 +251,7 @@ function Database.StageFactoryReset()
     -- Only the settings start over (the profiles, the root settings and the
     -- setup state). Runtime data the modules keep in the root stays: saved
     -- CVars a module still has to hand back, gold, run and XP history.
-    local settings = { profiles = true, installation = true, characterInstallations = true,
+    local settings = { profiles = true, installation = true, characterInstallations = true, profileInstallations = true,
         quarantinedProfiles = true, recoveryPackedProfiles = true, migration = true }
     for _, key in ipairs(Database.ROOT_SETTINGS) do settings[key] = true end
     for key, value in pairs(Suite.RootDB) do
@@ -251,18 +268,28 @@ function Database.StageFactoryReset()
     return true
 end
 
--- Setup completion belongs to one player, independently of shared profiles.
+-- Setup completion belongs to one player on one profile.
 -- Unknown identity never borrows the account's old installation receipt.
 function Database.GetCharacterInstallationStatus()
     local guid = Suite.PublicText(UnitGUID("player"))
-    local records = Suite.RootDB and Suite.RootDB.characterInstallations
-    return guid and type(records) == "table" and records[guid] or nil, guid
+    local root = Suite.RootDB
+    local profiles = root and root.profileInstallations
+    local statuses = profiles and profiles[root.activeProfile]
+    return guid and type(statuses) == "table" and statuses[guid] or nil, guid
 end
 
-function Database.SetCharacterInstallationStatus(status)
+function Database.SetCharacterInstallationStatus(status, name)
     local root = Suite.RootDB
     local _, guid = Database.GetCharacterInstallationStatus()
     if not root or not guid then return false end
+    local profiles = InstallationReceipts(root)
+    name = name or root.activeProfile
+    local statuses = profiles[name]
+    if type(statuses) ~= "table" then
+        statuses = {}
+        profiles[name] = statuses
+    end
+    statuses[guid] = status
     if type(root.characterInstallations) ~= "table" then root.characterInstallations = {} end
     root.characterInstallations[guid] = status
     return true

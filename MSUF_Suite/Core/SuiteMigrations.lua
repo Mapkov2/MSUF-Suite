@@ -744,3 +744,12 @@ function Steps.ActionBarTriggerPages(modules)
     MigratePageGroup(bars, "pagingTarget", TARGET_PAGES)
     MigratePageGroup(bars, "pagingModifiers", MODIFIER_PAGES)
 end
+
+-- Nameplates predating Suite palettes already own their frame colors. Carry
+-- the existing choice through an Off/On until the player selects a new look.
+function Steps.NameplatePaletteRecord(modules, db)
+    local plates = Module(modules, "nameplates")
+    if not plates or not NS.SuiteLooks.indexes[db.globalLook] then return end
+    local records = NS.SuiteLooks.Records(db)
+    if not records.nameplates then records.nameplates = db.globalLook end
+end

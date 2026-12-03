@@ -96,7 +96,7 @@ for _, forever in ipairs({ false, true }) do
     Check(suite.RootDB.installation == receipt and suite.RootDB.characterInstallations["Player-Other"] == "complete",
         "reuse changed another character or account receipt")
     Check(#H.appliedScales == 0 and preference == nil and writes == 1, "reuse applied installer scaling or changed global default")
-    Check(window.done[1]:IsShown() and window.next.caption:GetText() == suite.Text("Reload UI")
+    Check(window.done[1]:IsShown() and window.next.caption:GetText() == suite.Text("Open the editor")
         and not window.existingProfiles:IsShown(), "reuse did not show completion")
     window:Hide()
     SlashCmdList.MSUFSUITEINSTALL("")

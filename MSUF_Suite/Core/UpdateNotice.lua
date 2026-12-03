@@ -41,7 +41,7 @@ local function CreateNotice()
     title:SetText(Text("The new nameplate menu"))
     local body = A.Label(window, "GameFontHighlight", 28, -78, 404, 100)
     body:SetText(Text("The nameplate menu was rebuilt.") .. " "
-        .. Text("Pick a part in the preview or in the element list, and its most important settings show right next to it.")
+        .. Text("Pick a part in the preview or the list to see its main settings next to it.")
         .. " " .. Text("Every other setting is one click away.") .. "\n\n"
         .. Text("Please try it and tell me what you think on Discord:"))
     -- WoW cannot open links: the invite sits in a read-only box, selected to copy.

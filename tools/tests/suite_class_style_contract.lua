@@ -76,7 +76,9 @@ assert(m.chat.accentColor == "40c7eb" and m.bags.accentColor == "40c7eb")
 assert(m.cursorEffects.color == "40c7eb" and m.combatStatsHUD.accentColor == "40c7eb")
 assert(m.cooldownManager.classStyle and m.buffReminders.classStyle)
 assert(m.buffReminders.borderColor == mage.DataTextLooks[6].border)
-assert(m.nameplates.look == mage.Defaults.suite.modules.nameplates.look, "global style changed nameplate architecture")
+for _, key in ipairs({ "enemyLook", "neutralLook", "friendlyLook", "friendlyNpcLook" }) do
+    assert(m.nameplates[key] == mage.Defaults.suite.modules.nameplates[key], "global style changed " .. key)
+end
 local staticAccent = mage.ChatLookPresets[5].accentColor
 for _ = 1, 100 do
     mage.Suite.Normalize(mage.DB)
@@ -97,7 +99,8 @@ m.dataTexts.bar1Look, m.dataTexts.bar1AccentColor = 4, "654321"
 local shared = assert(mage.ProfileIO.PrepareTable(mage.DB, false))
 local priest = Session("PRIEST", shared, true)
 local p = priest.DB.suite.modules
-assert(classCalls == 2 and colorCalls == 2)
+-- The Forever Bags catalog checks the class once to expose hunter pet food. Look refreshes stay cached.
+assert(classCalls == 3 and colorCalls == 2)
 assert(p.bags.accentColor == "ffffff" and p.actionbars.interactionColor == "ffffff",
     "new character retained exported class colors")
 assert(p.chat.look == 4 and p.chat.accentColor == "123456", "Custom chat was recolored")
@@ -131,7 +134,8 @@ assert(p.bags.look == 5 and p.bags.accentColor == "e6ecf2" and p.chat.accentColo
 assert(not p.cooldownManager.classStyle and not p.buffReminders.classStyle)
 priest.Suite.Normalize(priest.DB)
 assert(p.bags.accentColor == "e6ecf2", "class refresh overwrote a restored static look")
-assert(classCalls == 2 and colorCalls == 2)
+-- The Forever Bags catalog checks the class once to expose hunter pet food. Look refreshes stay cached.
+assert(classCalls == 3 and colorCalls == 2)
 
 -- Early load retry is bounded by cold settings
 -- paths; they add no polling, event listener or rendering callback.

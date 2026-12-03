@@ -8,7 +8,7 @@ from suite_factory_profile_smoke import LUA, lua_literal
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_modern_dark_factory import literal
 from build_forever_factory_preview import decode
-from factory_sources import factory_file
+from factory_sources import default_factory_source, factory_file
 
 CHECK = r'''
 local root, host = arg[1], arg[2]
@@ -152,7 +152,7 @@ for _, flavor in ipairs({"Mainline", "Forever"}) do
         world.core.ExportPublic("MSUF_" .. unit, frame)
         if unit ~= "player" then
             local point, _, relative, x, y = frame.nameText:GetPoint()
-            assert(point == "LEFT" and relative == "LEFT" and x == 5 and y == 0)
+            assert(point == "LEFT" and relative == "LEFT" and x == (boss and 5 or 22) and y == 0)
             assert(frame.nameText:GetWidth() == (boss and 92 or 112))
         else
             assert(env.MSUF_DB.gameplay.enableCombatTimer and not env.MSUF_DB.player.showName)
@@ -205,12 +205,10 @@ for _, flavor in ipairs({"Mainline", "Forever"}) do
     local castbars = world.core.Castbars
     local playerCast = assert(castbars and castbars.Frames and castbars.Frames.player or Public("MSUF_PlayerCastbar"))
     local point, _, relative, x, y = playerCast:GetPoint()
-    assert(point == "BOTTOM" and relative == "TOP" and x == 304 and y == 11,
+    assert(point == "BOTTOM" and relative == "TOP" and x == 304 and y == 14,
         "Eye Beam must sit above the resource bar, not below the utility row")
-    assert(playerCast:GetWidth() == 314 and playerCast:GetHeight() == 24,
+    assert(playerCast:GetWidth() == 363 and playerCast:GetHeight() == 24,
         "Eye Beam lost the reference CDM width / 24px height")
-    -- At 1440px height the player top is 961, the cast spans y926..950,
-    -- and the lower aura row ends at926. Power starts at950; the cast has no overlap.
     assert(env.MSUF_DB.general.castbarPlayerTimeFormat == "ELAPSED_MAX",
         "player cast must show elapsed / total time")
     assert(Public("MSUF_FormatCastbarTimeText")("ELAPSED_MAX", 1.1, 1.4) == "0.3 / 1.4",
@@ -227,8 +225,8 @@ for _, flavor in ipairs({"Mainline", "Forever"}) do
         "player castbar lost its separate lavender palette")
     local kick = assert(world.core.KickReady)
     local look = kick.Look()
-    assert(look.show and look.style == "fill" and not look.marker and not look.segment,
-        "native nameplate cast fill does not use the preset palette")
+    assert(not look.show and look.style == "fill" and not look.marker and not look.segment,
+        "the preset lost its optional native cast fill")
     local normal, locked, unavailable = kick.FillColors()
     local r, g, b = normal:GetRGB()
     assert(math.abs(r - .25) < .001 and math.abs(g - .48) < .001 and b == 1)
@@ -441,7 +439,7 @@ def main():
                 fixtures[value[7:]] = decode(value, 'MSUFM1:MSUF3:')
             elif value.startswith('MSUF3:'):
                 fixtures[value] = decode(value, 'MSUF3:')
-    default = literal(root.parent / 'MidnightSimpleUnitFrames-7.0/MidnightSimpleUnitFrames/State/Defaults/MSUF_Defaults_Shell.lua', 'MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT')
+    default = literal(default_factory_source(root.parent / 'MidnightSimpleUnitFrames-7.0'), 'MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT')
     fixtures[default] = decode(default, 'MSUF3:')
     skin = decode(literal(factory_file(root, 'DarkRaidFactory.lua'), 'Suite.DarkRaidSkinCompact'), 'MSKIN1:')[b'payload']
     micro = skin[b'icons'][b'microMenu']

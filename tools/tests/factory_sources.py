@@ -18,3 +18,9 @@ def preset_files(root):
 def factory_file(root, filename):
     folder = PRESETS if filename in preset_files(root) else "MSUF_Suite/Core"
     return Path(root) / folder / filename
+
+def default_factory_source(host):
+    """The Core loader moved the frame defaults into their own shipping data file."""
+    defaults = host / "MidnightSimpleUnitFrames/State/Defaults"
+    data = defaults / "MSUF_Defaults_FactoryData.lua"
+    return data if data.is_file() else defaults / "MSUF_Defaults_Shell.lua"

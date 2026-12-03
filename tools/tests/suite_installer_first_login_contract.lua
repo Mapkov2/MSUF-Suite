@@ -59,6 +59,7 @@ for _, host in ipairs({ "MidnightSimpleUnitFrames-7.0" }) do
         end
         suite.RootDB.installation = nil
         suite.RootDB.characterInstallations = nil
+        suite.RootDB.profileInstallations = nil
         Check(suite.Installer.MaybeShow("login") == true, "missing receipt did not recover setup")
         MSUFSuiteInstallFrame:Hide()
         suite.RootDB.installation = { revision = 3, status = "pending" }

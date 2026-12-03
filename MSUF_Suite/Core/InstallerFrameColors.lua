@@ -190,7 +190,7 @@ function F.ClosePicker()
 end
 
 local function OpenUnifiedPicker(panel, scope)
-    local picker = _G.ColorPickerFrame
+    local picker = ColorPickerFrame
     if not picker or not picker.SetupColorPickerAndShow or picker:IsShown() then return end
     if hookedPicker ~= picker then
         picker:HookScript("OnHide", RestorePickerWindow)

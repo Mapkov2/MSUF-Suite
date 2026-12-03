@@ -8,7 +8,7 @@ from suite_factory_profile_smoke import LUA, lua_literal
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_modern_dark_factory import literal
 from build_forever_factory_preview import decode
-from factory_sources import factory_file
+from factory_sources import default_factory_source, factory_file
 
 CHECK = r'''
 local root, host = arg[1], arg[2]
@@ -28,7 +28,7 @@ local function Equal(a, b)
     return true
 end
 local function SkinFactory(forever)
-    local NS = { Client = { isForever = forever, isMainline = true },
+    local NS = { Client = { isForever = forever, isMainline = true }, SuiteCore = function() return {} end,
         FontFaces = { "friz", "arial", "morpheus", "skurri", "sharedMedia", "custom" } }
     for _, name in ipairs({ "Defaults", "DefaultsLooks", "Database" }) do
         assert(loadfile(root .. "/MSUF_Suite_Skin/Core/" .. name .. ".lua"))("MSUF_Suite_Skin", NS)
@@ -179,7 +179,8 @@ local function CheckFramePaint(world, UF, env, flavor, Host)
     point, owner, relative, x, y = playerCast:GetPoint()
     assert(point == "BOTTOM" and relative == "TOP" and x == -30 and y == -67, "wide player cast returned")
     CheckCast(playerCast)
-    assert(playerCast.castText:GetWidth() == 184 and targetCast.castText:GetWidth() == 184,
+    assert(playerCast.castText:GetWidth() == playerCast.statusBar:GetWidth()
+        and targetCast.castText:GetWidth() == targetCast.statusBar:GetWidth(),
         "below-bar names still reserve in-bar timer space")
     local _, _, _, nonR, nonG, nonB = Host("MSUF_ResolveCastbarColors")()
     assert(nonR == .6 and nonG == .6 and nonB == .6, "uninterruptible casts are not neutral grey")
@@ -564,7 +565,8 @@ def main():
         ('BlizzardFactory.lua', ['BlizzardFramesCompact', 'BlizzardModuleCompact']),
         ('WayfarerFactory.lua', ['WayfarerFramesCompact', 'WayfarerModuleCompact']),
         ('DarkRaidFactory.lua', ['DarkRaidModuleCompact']),
-        ('PreMidnightFactory.lua', ['PreMidnightFramesCompact', 'PreMidnightModuleCompact'])):
+        ('PreMidnightFactory.lua', ['PreMidnightFramesCompact', 'PreMidnightModuleCompact']),
+        ('PreMidnightForeverFactory.lua', ['PreMidnightForeverFramesCompact', 'PreMidnightForeverModuleCompact'])):
         for name in names:
             text = literal(factory_file(root, filename), 'Suite.' + name)
             module = 'Module' in name
@@ -572,7 +574,7 @@ def main():
     frame = decode(literal(factory_file(root, 'BlizzardFactory.lua'), 'Suite.BlizzardFramesCompact'), 'MSUF3:')
     skin = decode(literal(factory_file(root, 'BlizzardFactory.lua'), 'Suite.BlizzardSkinCompact'), 'MSKIN1:')
     for name in ('MidnightSimpleUnitFrames-7.0',):
-        path = root.parent / name / 'MidnightSimpleUnitFrames/State/Defaults/MSUF_Defaults_Shell.lua'
+        path = default_factory_source(root.parent / name)
         if path.exists() and 'MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT =' in path.read_text(encoding='utf-8-sig'):
             text = literal(path, 'MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT')
             fixtures[text] = decode(text, 'MSUF3:')

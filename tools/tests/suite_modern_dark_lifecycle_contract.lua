@@ -5,7 +5,8 @@ local S = {
     Finite = function(v) return type(v) == "number" and v == v and math.abs(v) < math.huge end,
     Text = function(v) return v end,
 }
-local C = { M = { active = true, config = { completeMessages = true } } }
+local C = { ResetInputMessagePush = function() end, M = { active = true, config = { completeMessages = true } } }
+Load("MSUF_Suite_Chat/InputAnimation.lua", { Chat = C, Suite = S })
 Load("MSUF_Suite_Chat/Positions.lua", { Chat = C, Suite = S })
 Load("MSUF_Suite_Chat/CompleteMessages.lua", { Chat = C, Suite = S })
 local function Line(top, bottom)

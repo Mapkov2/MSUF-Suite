@@ -82,4 +82,80 @@ do
     assert(Suite.Installer.IsOpen(), "setup did not open after combat")
 end
 
+for _, forever in ipairs({ false, true }) do
+    local Suite = H.Setup({ root = root, forever = forever })
+    local db = Suite.Database
+    local nativeLoad, presetLoads = C_AddOns.LoadAddOn, 0
+    C_AddOns.LoadAddOn = function(addon)
+        if addon == "MSUF_Suite_Presets" then presetLoads = presetLoads + 1 end
+        return nativeLoad(addon)
+    end
+    H.combat = true
+    assert(not Suite.Presets.Load() and presetLoads == 0, "setup presets loaded during combat")
+    H.combat = false
+    assert(Suite.Presets.Load() and presetLoads == 1, "setup presets failed their first out-of-combat request")
+    assert(Suite.Presets.Load() and presetLoads == 1, "setup presets were loaded twice")
+    UnitGUID = function() return "Player-Setup" end
+    assert(Suite.Installer.Open())
+    local window = MSUFSuiteInstallFrame
+    for step = 1, 5 do
+        assert(window.close:IsShown() and window.close.caption:GetText() == Suite.Text("Skip setup"),
+            "step " .. step .. " has no visible skip")
+        if step < 5 then window.next.scripts.OnClick() end
+    end
+    window.close.scripts.OnClick()
+    assert(not Suite.Installer.IsFirstRunPending())
+    assert(db.Create("New", false) and db.Activate("New"))
+    assert(Suite.Installer.IsFirstRunPending(), "new profile inherited another profile's skip")
+    assert(db.SetCharacterInstallationStatus("complete"))
+    assert(db.Activate("Default") and db.GetCharacterInstallationStatus() == "skipped")
+    assert(db.Delete("New") and db.Create("New", true) and db.Activate("New"))
+    assert(Suite.Installer.IsFirstRunPending(), "recreating a profile inherited its deleted receipt")
+
+    -- A pre-upgrade character skip applied to every then-existing profile.
+    local old = Suite.RootDB
+    old.profileInstallations, old.characterInstallations = nil, { ["Player-Setup"] = "skipped" }
+    assert(db.Initialize(old, nil))
+    assert(db.GetCharacterInstallationStatus() == "skipped")
+    assert(db.Activate("Default") and db.GetCharacterInstallationStatus() == "skipped")
+    assert(db.Create("After upgrade", false) and db.Activate("After upgrade") and Suite.Installer.IsFirstRunPending())
+
+    assert(loadfile(root .. "/MSUF_Suite/Core/Menu.lua"))("MSUF_Suite", Suite)
+    local opened
+    Suite.Menu.Open = function(page) opened = page return true end
+    local done = H.Install(Suite)
+    assert(done.next.caption:GetText() == Suite.Text("Open the editor") and done.close:IsShown())
+    H.addons.MSUF_Suite_Nameplates, H.addons.MSUF_Suite_Bags = true, true
+    Suite.Suite.Config("nameplates").enabled = true
+    done.next.scripts.OnClick()
+    assert(opened == "suite_nameplates" and not done:IsShown(), "finished setup did not open the Nameplates editor")
+    Suite.Suite.Config("nameplates").enabled = false
+    Suite.Suite.Config("bags").enabled = true
+    assert(Suite.Menu.OpenFirstEditor() and opened == "suite_bags", "setup opened a disabled editor")
+
+    local oldSuite = Suite.DB.suite
+    local config = oldSuite.modules
+    local plates = config.nameplates
+    oldSuite.revision, oldSuite.globalLook = 41, "midnight"
+    oldSuite.moduleLooks = { chat = "midnight" }
+    plates.enemyLook, plates.enemyBorderColor = 3, "ee1100"
+    Suite.Suite.Normalize(Suite.DB)
+    assert(oldSuite.moduleLooks.nameplates == "midnight" and plates.enemyBorderColor == "ee1100",
+        "legacy plate appearance was not preserved under its current global look")
+    assert(Suite.Suite.Set("nameplates", "enabled", false) and Suite.Suite.Set("nameplates", "enabled", true))
+    assert(plates.enemyBorderColor == "ee1100", "toggling migrated Nameplates replaced its authored colors")
+    for _, kind in ipairs(Suite.NameplateKinds.List) do
+        plates[kind .. "Look"], plates[kind .. "BorderColor"] = 3, "ee1100"
+    end
+    plates.friendlyLook = Suite.NameplateKinds.LOOK_BLIZZARD
+    local signal = plates.enemyTargetColor
+    config.minimap.stylePreset = 10
+    assert(Suite.Suite.StyleProfile(Suite.DB, "cleanModern"))
+    assert(plates.enemyBorderColor == "ee1100" and config.minimap.stylePreset == 10, "implicit factory styling changed authored art")
+    assert(Suite.Suite.StyleProfile(Suite.DB, "midnight", true))
+    assert(plates.enemyBorderColor == Suite.DataTextLooks[1].border and plates.neutralBackdropColor == Suite.DataTextLooks[1].background)
+    assert(plates.friendlyNpcBorderColor == Suite.DataTextLooks[1].border and plates.friendlyBorderColor == "ee1100")
+    assert(plates.enemyTargetColor == signal and config.minimap.stylePreset ~= 10, "explicit palette changed signals or ignored Minimap")
+end
+
 print("installer session contract: ok")

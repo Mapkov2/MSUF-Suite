@@ -114,7 +114,11 @@ function H.Setup(options)
     GetMoney = function() return 0 end
     C_EventUtils = { IsEventValid = function() return true end }
     EventUtil = { ContinueOnAddOnLoaded = function() end }
-    C_CVar = { GetCVar = function() return "0" end }
+    local nativeCVars = {}
+    C_CVar = {
+        GetCVar = function(key) return nativeCVars[key] or "0" end,
+        SetCVar = function(key, value) nativeCVars[key] = tostring(value) end,
+    }
     C_Timer = { After = function() end }
     DEFAULT_CHAT_FRAME = { AddMessage = function(_, message) H.chat[#H.chat + 1] = message end }
     Enum = {}

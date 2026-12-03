@@ -66,6 +66,38 @@ local function ScreenAnchor(config, general)
     return not name or name == "" or name == "UIParent" or name == "UI_Parent" or name == "WorldFrame"
 end
 
+-- Target of Target, drawn only while it follows the target frame.
+local function TargetOfTarget(scene, frames)
+    local target, companion = scene.target, frames.targettarget
+    if target and not scene.keepFrames and companion and companion.enabled ~= false and companion.anchorToUnitframe == "target" then
+        local width = Number(companion.width, 138)
+        local fraction = companion.point == "TOP" and .5 or 1
+        local x = target.x + (target.width - width) * fraction + Number(companion.offsetX, 0)
+        local rect = Add(scene, "targettarget", "Target of Target", x, target.y + target.height - Number(companion.offsetY, -68),
+            width, Number(companion.height, 16), "bar", companion)
+        rect.fillColor = Suite.InstallerFrameColors.HealthFill(frames, "unit", companion)
+    end
+end
+
+local function ClassResources(scene, bars, playerRect)
+    if not (bars and playerRect and bars.showClassPower ~= false) then return end
+    -- Retained class resources may follow a live external CDM provider. The
+    -- sample icon row cannot resolve its actual rect, so disclose the omission.
+    if scene.keepFrames and bars.classPowerAnchorToCooldown == true then
+        scene.externalFrames = true
+        return
+    end
+    local mode = bars.classPowerWidthMode or "player"
+    local width = mode == "custom" and Number(bars.classPowerWidth, 0) or playerRect.width
+    if width < 30 then width = playerRect.width - 4 end
+    local inset = mode == "player" and 0 or 2
+    -- MSUF_CP_Core.Layout.Position: fallback TOPLEFT on the player,
+    -- including the two-unit vertical inset. These are relative offsets.
+    Add(scene, "resource", "Resources", playerRect.x + inset + Number(bars.classPowerOffsetX, 0),
+        playerRect.y + 2 - Number(bars.classPowerOffsetY, 0), width,
+        Number(bars.classPowerHeight, 4), "resource", bars)
+end
+
 local function Frames(scene, frames)
     if not frames then return end
     local general = frames.general
@@ -120,33 +152,8 @@ local function Frames(scene, frames)
             scene.externalFrames = true
         end
     end
-    local target, companion = scene.target, frames.targettarget
-    if target and not scene.keepFrames and companion and companion.enabled ~= false and companion.anchorToUnitframe == "target" then
-        local width = Number(companion.width, 138)
-        local fraction = companion.point == "TOP" and .5 or 1
-        local x = target.x + (target.width - width) * fraction + Number(companion.offsetX, 0)
-        local rect = Add(scene, "targettarget", "Target of Target", x, target.y + target.height - Number(companion.offsetY, -68),
-            width, Number(companion.height, 16), "bar", companion)
-        rect.fillColor = Suite.InstallerFrameColors.HealthFill(frames, "unit", companion)
-    end
-    local bars = frames.bars
-    -- Retained class resources may follow a live external CDM provider. The
-    -- sample icon row cannot resolve its actual rect, so disclose the omission.
-    if bars and playerRect and bars.showClassPower ~= false and scene.keepFrames and bars.classPowerAnchorToCooldown == true then
-        scene.externalFrames = true
-        return
-    end
-    if bars and playerRect and bars.showClassPower ~= false then
-        local mode = bars.classPowerWidthMode or "player"
-        local width = mode == "custom" and Number(bars.classPowerWidth, 0) or playerRect.width
-        if width < 30 then width = playerRect.width - 4 end
-        local inset = mode == "player" and 0 or 2
-        -- MSUF_CP_Core.Layout.Position: fallback TOPLEFT on the player,
-        -- including the two-unit vertical inset. These are relative offsets.
-        Add(scene, "resource", "Resources", playerRect.x + inset + Number(bars.classPowerOffsetX, 0),
-            playerRect.y + 2 - Number(bars.classPowerOffsetY, 0), width,
-            Number(bars.classPowerHeight, 4), "resource", bars)
-    end
+    TargetOfTarget(scene, frames)
+    ClassResources(scene, frames.bars, playerRect)
 end
 
 local ACTION_BARS = { 1, 2, 3, 4, 5 }

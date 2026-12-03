@@ -358,6 +358,7 @@ assert(loadfile(root .. "/MSUF_Suite/Core/Presets.lua"))("MSUF_Suite", Suite)
 Suite.Presets.Publish({})
 -- The scale goes through the Suite's host bridge; this MSUF has no host API v1.
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeScale.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/InstallerLayout.lua"))("MSUF_Suite", Suite)
@@ -419,6 +420,7 @@ end
 local function UseHost(api)
     MSUF_HostAPI = api
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
+    assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeScale.lua"))("MSUF_Suite", Suite)
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", Suite)
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", Suite)
 end
@@ -571,7 +573,7 @@ assert(Suite.RootDB.installation.raidEssentials == true
 assert(Suite.RootDB.installation.moduleOverrides.bags == true)
 assert(Suite.RootDB.installation.uiScaleEnabled and Suite.RootDB.installation.uiScale == 0.75)
 assert(scaleChanges[#scaleChanges][1] == "global" and scaleChanges[#scaleChanges][2] == 0.75)
-assert(window.done[1].shown and window.next.caption.text == "Reload UI")
+assert(window.done[1].shown and window.next.caption.text == "Open the editor")
 assert(rawget(window, "openModules") == nil and rawget(window, "modulesHint") == nil,
     "the completed installer still points to the removed Suite Modules page")
 CheckLayout()
@@ -787,7 +789,7 @@ local welcome, combat = rawget(de, "Welcome to MSUF Suite"), rawget(de, "Finish 
 assert(welcome and welcome ~= "Welcome to MSUF Suite" and combat, "the German Suite pack lacks the installer texts")
 window = OpenLocalized("deDE", de)
 assert(window.title.text == welcome and window.next.caption.text == "Fortfahren"
-    and window.close.caption.text == (rawget(de, "Not now") or "Not now"),
+    and window.close.caption.text == (rawget(de, "Skip setup") or "Skip setup"),
     "the German installer does not read the Suite pack, or it replaced MSUF's own wording")
 -- A refusal stays English until the status line shows it, translated once.
 Suite.IsCombatLocked = function() return true end

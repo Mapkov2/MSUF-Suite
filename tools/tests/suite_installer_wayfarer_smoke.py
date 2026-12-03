@@ -150,7 +150,8 @@ for _, forever in ipairs({ false, true }) do
     local menu = skinProfile.icons.microMenu
     assert(menu.layoutPoint == "BOTTOMLEFT" and menu.layoutMode == "owned"
         and menu.visibility == "always" and menu.barBackground)
-    local plates = modules.nameplates
+    Suite.NameplateKinds.Resolve(modules.nameplates)
+    local plates = Suite.NameplateKinds.Views.enemy
     assert(plates.enabled and plates.targetClassResource and plates.targetUnitFrameResource and plates.enemySlantedHealth)
     assert(plates.enemy and plates.enemyCastEnabled == 2 and plates.enemyCastDisplay == 2)
     assert(plates.enemyCastWidthMode == 2 and plates.enemyCastHeight == 15 and plates.enemyCastSpellIcon

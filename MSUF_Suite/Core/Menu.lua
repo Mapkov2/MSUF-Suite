@@ -64,6 +64,19 @@ function Menu.Open(page, moduleID)
     return true
 end
 
+function Menu.OpenFirstEditor()
+    local S = Suite.Suite
+    if S.Config("nameplates").enabled and S.Availability("nameplates") then return Menu.Open("suite_nameplates") end
+    for _, id in ipairs(S.order) do
+        local page = S.catalog[id].page
+        if page and page ~= "suite_qualityOfLife" and page ~= "suite_macros" and S.Config(id).enabled and S.Availability(id) then
+            return Menu.Open(page)
+        end
+    end
+    if Suite.Skin.WindowsEnabled() and Suite.Client.AddOnEnabled("MSUF_Suite_Skin") then return Menu.Open("suite_skin") end
+    return Menu.Open(Suite.Client.AddOnEnabled("MSUF_Suite_Nameplates") and "suite_nameplates" or "suite_qualityOfLife")
+end
+
 -- The options page resolves the requested slot after its cold or cached layout is visible.
 function Menu.OpenCooldownBar(slot)
     if Suite.InCombat() or not Menu.Open("suite_cooldownManager") then return false end
@@ -94,7 +107,7 @@ end
 -- A summary for MSUF's dashboard card. Pure reads (safe in combat); the
 -- returned table is a new one and the only allocation. nil while the Suite
 -- has not started (a startup error, or a login in combat not yet finished).
--- needsSetup: the installer has not completed (never run, or "Not now").
+-- needsSetup: setup is pending for the active character and profile.
 local displayVersion
 function Suite.GetOverview()
     local S = Suite.Suite
@@ -112,6 +125,6 @@ function Suite.GetOverview()
         version = displayVersion,
         total = #order,
         enabled = enabled,
-        needsSetup = installation ~= "complete" and not Suite.SuiteProfiles.NewCharacterDefault(),
+        needsSetup = installation ~= "complete" and installation ~= "skipped" and not Suite.SuiteProfiles.NewCharacterDefault(),
     }
 end
