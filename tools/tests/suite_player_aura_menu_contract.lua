@@ -60,6 +60,7 @@ assert(#before == #BASE and SameBase(before) and M.AurasPage.BlizzardVisibilityT
 assert(mw:Select("auras3_styling") ~= false)
 mw:RunTimers()
 local P = {}
+dofile(suiteRoot .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
 
 local checks = 0

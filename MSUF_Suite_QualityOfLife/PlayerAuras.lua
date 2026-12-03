@@ -210,13 +210,14 @@ local function Pin(region, button, anchor, container)
     region:SetPoint(anchor[1], button, anchor[1], anchor[2], anchor[3])
 end
 
-local function NativeBorder(region, geometry)
-    if not region then return end
-    if not Remember(region, BORDER) then return end
-    region:SetSize(geometry.width + 2, geometry.height + 2)
+local function NativeBorder(region, geometry, atlasScale)
+    if not (region and Remember(region, BORDER)) then return end
+    local padding = atlasScale and 0 or 2
+    atlasScale = atlasScale or 1
+    region:SetSize(geometry.width * atlasScale + padding, geometry.height * atlasScale + padding)
 end
 
-local function Style(button, icon, geometry)
+local function Style(button, icon, geometry, dispelAtlasScale)
     local c = M.config
     if icon.SetTexCoord then
         -- ConsolidatedBuffs uses a sub-rectangle of an atlas, not an aura icon.
@@ -227,7 +228,7 @@ local function Style(button, icon, geometry)
         end
         Border(button, icon, c)
     end
-    NativeBorder(button.DebuffBorder, geometry)
+    NativeBorder(button.DebuffBorder, geometry, dispelAtlasScale)
     NativeBorder(button.TempEnchantBorder, geometry)
     Pin(button.Count, button, countPoint)
     Font(button.Count, c.fontSize)
@@ -236,13 +237,13 @@ local function Style(button, icon, geometry)
     styled[button] = generation
 end
 
+local DISPEL_ATLAS_SCALE = 40 / 30 -- Blizzard's 40 x 40 dispel atlas centers on a 30 x 30 icon.
 local style = Style
 local function StyleSkinned(button, icon, geometry)
-    Style(button, icon, geometry)
-    local border = borders[button]
-    if border and P.PlayerAuraSkins.PaintLook(skinned, button, icon, looks[button:GetParent()], geometry.width, geometry.height) then
-        border:Hide()
-    end
+    local painted = icon.SetTexCoord
+        and P.PlayerAuraSkins.PaintLook(skinned, button, icon, looks[button:GetParent()], geometry.width, geometry.height)
+    Style(button, icon, geometry, painted and DISPEL_ATLAS_SCALE)
+    if painted then borders[button]:Hide() end
 end
 
 local function Place(button, icon, slot, container, geometry, auraAnchor)

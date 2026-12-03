@@ -85,7 +85,9 @@ local function NativePoints(button, region, container)
     if IsSecret(horizontal) or IsSecret(up) or IsSecret(right) then return end
     local point
     if horizontal then point = up and "BOTTOM" or "TOP"
-    else point = right and "LEFT" or "RIGHT" end
+    else
+        point = right and "LEFT" or "RIGHT"
+    end
     if region == icon then return { { n = 5, point, button, point, 0, 0 } } end
     local duration = button.Duration
     if not IsSecret(duration) and region == duration then

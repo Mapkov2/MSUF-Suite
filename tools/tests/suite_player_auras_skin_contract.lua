@@ -231,6 +231,18 @@ DebuffFrame.PrivateAuraAnchors = { anchor }
 DebuffFrame:UpdateGridLayout()
 Check(#PaintsOf(anchor) == 0, "a private aura anchor must not be skinned")
 
+-- Blizzard centers a 40 x 40 dispel atlas on a 30 x 30 icon. Its transparent
+-- margins must grow with both axes when the Suite resizes the icon and skin.
+config.debuffIconWidth, config.debuffIconHeight = 54, 45
+module:Refresh()
+call = PaintsOf(debuff)[#PaintsOf(debuff)]
+Check(call.w == 54 and call.h == 45 and call.anchor == debuff.Icon,
+    "resizing the debuff must repaint the skin around the resized icon")
+Check(debuff.DebuffBorder.width == 72 and debuff.DebuffBorder.height == 60,
+    "the skinned debuff must preserve the native dispel atlas proportions on both axes")
+Check(buff.TempEnchantBorder.width == config.iconWidth + 2 and buff.TempEnchantBorder.height == config.iconHeight + 2,
+    "resizing a skinned debuff must preserve the buff enchant border geometry")
+
 -- An adoption (a zone, the combat end, an addon loading in combat) is Suite
 -- main's code: it asks MSUF for no look and repaints nothing; the buttons
 -- keep the look they show at their size.
@@ -279,6 +291,8 @@ hidden.shown = false
 config.debuffSkin = "CUSTOM"
 module:Refresh()
 Check(PaintsOf(debuff)[#PaintsOf(debuff)].look == nil, "the debuffs' skin is cleared once")
+Check(debuff.DebuffBorder.width == 56 and debuff.DebuffBorder.height == 47,
+    "clearing the skin restores the custom layout's plain border geometry")
 Check(PaintsOf(hidden)[#PaintsOf(hidden)].look == nil and hidden.Duration.layer == "BACKGROUND",
     "a hidden skinned button must be cleared at once when its row has no skin")
 local plain, lookups = #paints, parents
@@ -303,6 +317,8 @@ Check(PaintsOf(debuff)[#PaintsOf(debuff)].look == LOOKS.DARK2, "the debuffs' ski
 module:Disable()
 Check(table.concat(buffIcon.coords, ",") == originalCrop, "disabling restores all eight native texture coordinates")
 Check(buffIcon.width == 30 and buffIcon.height == 30, "layout release kept the resized native buff icon")
+Check(debuff.DebuffBorder.width == 40 and debuff.DebuffBorder.height == 40,
+    "disabling the custom layout restores the native dispel atlas size")
 Check(intrinsic.width == 31 and intrinsic.height == 27, "release restored the current rectangle over the intrinsic size")
 Check(unavailable.width == 30 and unavailable.height == 30, "layout overwrote an unreadable intrinsic texture size")
 Check(yields[#yields].on == false, "the cleanup gives the buttons back to the skin-only piece")
