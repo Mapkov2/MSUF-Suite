@@ -16,10 +16,13 @@ end
 local function CheckProfileUpgrade()
     local ns = { Client = { isForever = forever, isMainline = not forever },
         FontFaces = { "friz", "arial", "morpheus", "skurri", "sharedMedia", "custom" } }
+    local core = { Suite = {} }
+    assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", core)
+    ns.SuiteCore = function() return core end
     for _, name in ipairs({ "Defaults", "DefaultsLooks", "Database" }) do
         assert(loadfile(root .. "/MSUF_Suite_Skin/Core/" .. name .. ".lua"))("MSUF_Suite_Skin", ns)
     end
-    assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite_Skin", ns)
+    assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", ns)
     local old = ns.CopyValue(ns.Defaults)
     old.revision, old.theme.look = 53, "custom"
     local menu = old.icons.microMenu

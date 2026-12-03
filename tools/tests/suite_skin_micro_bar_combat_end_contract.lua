@@ -228,7 +228,7 @@ end
 local suiteCore = {}
 dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, suiteCore)
 NS.SuiteCore = NS.SuiteCore or function() return suiteCore end
-for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "../MSUF_Suite/Appearance/CombatGate.lua", "Core/Registry.lua", "Adapters/AdapterKit.lua",
+for _, file in ipairs({ "../tools/fixtures/appearance_safety.lua", "../MSUF_Suite/Appearance/CombatGate.lua", "Core/Registry.lua", "Adapters/AdapterKit.lua",
     "Adapters/OwnedMicroBarLayout.lua", "Adapters/OwnedMicroBarVisibility.lua",
     "Adapters/OwnedMicroBarEditMode.lua" }) do
     Load(file)
@@ -238,6 +238,7 @@ local firstBarFrame = #createdFrames + 1
 Load("Adapters/OwnedMicroBar.lua")
 local barEvents = createdFrames[firstBarFrame]
 Load("Adapters/MicroMenuStates.lua")
+Load("Adapters/MicroButtonAppearance.lua")
 Load("Adapters/MicroMenu.lua")
 local Owned, Skin, Gate = NS.OwnedMicroBar, NS.MicroMenuSkin, NS.CombatGate
 local REAPPLY_KEY = "micro-menu:owned-reapply"
@@ -930,7 +931,7 @@ local VNS = {
         return 1, 1, 1, 1
     end },
 }
-for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "Core/Registry.lua", "Rendering/MicroMenuPerformance.lua",
+for _, file in ipairs({ "../tools/fixtures/appearance_safety.lua", "Core/Registry.lua", "Rendering/MicroMenuPerformance.lua",
     "Rendering/MicroMenuVisual.lua" }) do
     assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file))("MSUF_Suite_Skin", VNS)
 end
