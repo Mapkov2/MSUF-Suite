@@ -56,16 +56,19 @@ local flavor = arg[2] or "Mainline"
 assert(flavor == "Mainline" or flavor == "Forever", "the Suite supports Retail and WoW Forever only")
 local world = World.New(classic, flavor)
 if searchHost ~= classic then
-    -- The Retail checkout does not carry Classic's client-world manifest. Boot
-    -- the established Classic harness, but load Retail's search provider hook
-    -- at its ordered TOC position to verify the production integration.
-    local searchFile = searchHost .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/Search/MSUF_Menu2_Search_IndexQuery.lua"
-    Read(searchFile)
-    local loadFile = world.LoadFile
+    -- Exercise the shipped Retail search engine with its matching index and data.
+    -- The shared 7.0 client still supplies the widget routing and rendering its own pages require.
+    local searchDir = searchHost .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/Search/"
+    local manifest = Read(searchDir .. "MSUF_Menu2_Search.xml")
+    local files, loadFile = {}, world.LoadFile
+    for name in manifest:gmatch('<Script%s+file="([^"]+)"') do files[name] = true end
     function world:LoadFile(path, addon, namespace)
-        if addon == "MidnightSimpleUnitFrames_Options"
-            and path:find("/MSUF_Menu2_Search_IndexQuery.lua", 1, true) then
-            path = searchFile
+        local name = addon == "MidnightSimpleUnitFrames_Options" and path:match("/Search/(MSUF_Menu2_Search_[%w_]+%.lua)$")
+        if name then
+            if not files[name] then return true end
+            if not name:match("_Routing%.lua$") and not name:match("_Render%.lua$") and not name:match("_API%.lua$") then
+                path = searchDir .. name
+            end
         end
         return loadFile(self, path, addon, namespace)
     end
@@ -85,6 +88,19 @@ world.widgets.Methods.IsVisible = function(frame)
     return true
 end
 world.core.MSUF2.frame = { IsShown = function() return true end }
+-- EditBox:SetTextInsets (the editor top bar's search field); the shared widget fixture lacks it.
+world.widgets.Methods.SetTextInsets = world.widgets.Methods.SetTextInsets or function() end
+-- The editor's Parts and Basics panels use the same native scroll frame as the host.
+local scrollMethods = world.widgets.Methods
+scrollMethods.SetScrollChild = scrollMethods.SetScrollChild or function(self, child) self.scrollChild = child end
+scrollMethods.GetScrollChild = scrollMethods.GetScrollChild or function(self) return self.scrollChild end
+scrollMethods.GetVerticalScroll = scrollMethods.GetVerticalScroll or function(self) return self.verticalScroll or 0 end
+scrollMethods.SetVerticalScroll = scrollMethods.SetVerticalScroll or function(self, offset)
+    if self.verticalScroll == offset then return end
+    self.verticalScroll = offset
+    local changed = self:GetScript("OnVerticalScroll")
+    if changed then changed(self, offset) end
+end
 env.InCombatLockdown = function() return false end
 env.UnitAffectingCombat = function() return false end
 env.C_NamePlate = { GetNamePlates = function() return {} end, GetNamePlateForUnit = function() end }
@@ -142,7 +158,52 @@ world.core.MSUF2.RegisterSearchProvider=function(name,collect,contextChanged,beg
     end
     return nativeRegister(name,collect,contextChanged,begin)
 end
+dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, LoadAddOn)
 LoadAddOn("MSUF_Suite_Options", P)
+Check(world.core.MSUF2.Search._CoreAPI.GetSearchProviderCache() == nil, "Suite rows were collected at load instead of on the first search")
+-- Missing native editors leave the host's own search index usable on both synchronous and sliced paths.
+do
+    local actual, denied = env.C_AddOns.LoadAddOn, 0
+    local chat, messages = env.DEFAULT_CHAT_FRAME, {}
+    env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) messages[#messages + 1] = text end }
+    env.C_AddOns.LoadAddOn = function(name, ...)
+        if name == "MSUF_Suite_EditorContent" then denied = denied + 1 return false, "MISSING" end
+        return actual(name, ...)
+    end
+    Check(#collectors.MSUF_Suite() == 0 and denied == 1, "an unavailable editor must contribute no Suite search rows")
+    Check(#P.SearchRows() == 0, "direct Suite search touched missing editor helpers")
+    if beginSuite then
+        local rows, done = beginSuite()(function() return false end)
+        Check(done and #rows == 0, "an unavailable editor stalled the cooperative host search")
+    end
+    local search = world.core.MSUF2.Search._CoreAPI
+    local rows = search.GetSearchRecords()
+    if search.WhenIndexReady and #rows == 0 then
+        local ready = false
+        Check(search.WhenIndexReady(function() ready = true end), "host search did not start")
+        for _ = 1, 1000 do
+            if ready then break end
+            world.widgets:RunTimers(1000)
+        end
+        Check(ready, "optional editor failure prevented Core search from finishing")
+        rows = search.GetSearchRecords()
+    end
+    local coreResult
+    for _, row in ipairs(rows) do
+        if row.key == "uf_player" and row.kind == "page" then coreResult = true break end
+    end
+    Check(coreResult, "optional editor failure suppressed Core search results")
+    Check(#messages == 1 and messages[1]:find("MSUF_Suite_EditorContent", 1, true), "missing companion diagnostics repeated")
+    env.DEFAULT_CHAT_FRAME = chat
+    env.C_AddOns.LoadAddOn = actual
+    Check(contextSuite(), "the restored native editor did not invalidate the empty Suite partition")
+    local append = assert(P.AppendEditorSearchRows)
+    P.AppendEditorSearchRows = nil
+    Check(#collectors.MSUF_Suite() == 0 and #P.SearchRows() == 0,
+        "an incomplete editor companion must leave the external Suite partition empty")
+    P.AppendEditorSearchRows = append
+    P.InvalidateSearch()
+end
 for _, feature in ipairs(P.QualityOfLifeSearchFeatures or {}) do
     Suite.Suite.Config(feature.id)[feature.switch] = true
 end
@@ -296,18 +357,20 @@ do
         and P.SearchRowAvailable("suite_skin", nil, { kind = "page" })
         and P.SearchRowAvailable("suite_skin", "msufsuite.skin.font.path", { kind = "textinput" }),
         "Skinning that is off lost its page, switch or details")
+    -- Pattern v2: the editor registry feeds the rows (Skinning's parts and
+    -- settings, no catalog identity); old section ids land through its legacy table.
     local skinSwitch
     for _, row in ipairs(P.SearchRows()) do
         if row.settingKey == "msufsuite.skin.enabled" then skinSwitch = row end
     end
     Check(skinSwitch, "Skinning that is off lost its cold enable switch")
-    local coldSections = {}
+    local coldSections, registry = {}, P.EditorRegistry.Get("skinning")
     for _, row in ipairs(P.SkinSearchRows()) do
         if row.kind == "section" then coldSections[row.sectionId] = true end
     end
     for _, suffix in ipairs({ "basic", "material", "shape", "fonts", "icons", "window_controls",
         "windows", "coverage" }) do
-        Check(coldSections["suite_skin_" .. suffix], "unloaded Skin lost its real section: " .. suffix)
+        Check(registry and registry.LegacySection("suite_skin_" .. suffix), "unloaded Skin lost its real section: " .. suffix)
     end
     Check(coldSections.suite_hud_characterPanel_equipment,
         "unloaded Skin lost its Character and equipment route under HUD")
@@ -369,22 +432,32 @@ do
     for key, value in pairs(Suite.DataTextBarCreationValues(config, 13)) do config[key] = value end
     Suite.Suite.Normalize(Suite.DB)
     config.bar13Name = "Raid Analysis"
+    -- Place 12 holds data (a bar lists its places with data and the next free one); the bar has its
+    -- own style, so its own style keys are its settings.
+    config.bar13Slot12, config.bar13StyleOverride = Suite.DataTextSourceIndex.clock, true
     local found, stale, action, hideSwitch
-    local directActions = { duplicate = "Duplicate bar", remove = "Remove bar", shared = "All bars" }
+    local directActions = { duplicate = "Duplicate bar" }
+    local deleteBars
     local actionId = P.Meta("suite_dataTexts", "dataTexts", "bar13.manage", "action", "suite_dataTexts_bar13").controlId
+    -- The editor shell (pattern v2): a setting routes to its part and group; the bar is the
+    -- setting key's scope. A bar with its own style finds its own style keys (bar13FontSize) on
+    -- its tab; the shared keys stay on All bars (P3, owner 2026-12-01).
     local expectedTargets = {
-        bar13Name = "suite_dataTexts_bar13",
-        bar13Enabled = "suite_dataTexts_bar13",
-        bar13Width = "suite_dataTexts_bar13_appearance",
-        bar13FontSize = "suite_dataTexts_bar13_appearance",
-        bar13Visibility = "suite_dataTexts_bar13_visibility",
-        bar13LoadCondHideInCombat = "suite_dataTexts_bar13_visibility",
-        bar13Slot1 = "suite_dataTexts_bar13_slot1",
-        bar13Slot12 = "suite_dataTexts_bar13_slot12",
-        bar13Slot12Scale = "suite_dataTexts_bar13_slot12_details",
+        bar13Name = "suite_dataTexts_bar_look",
+        bar13Width = "suite_dataTexts_bar_size",
+        bar13Visibility = "suite_dataTexts_bar_shown",
+        bar13LoadCondHideInCombat = "suite_dataTexts_bar_shown",
+        bar13Slot1 = "suite_dataTexts_place1_data",
+        bar13Slot12 = "suite_dataTexts_place12_data",
+        bar13Slot12Scale = "suite_dataTexts_place12_size",
+        bar13FontSize = "suite_dataTexts_text_text",
+        bar13BackgroundOpacity = "suite_dataTexts_background_colors",
     }
     for _, row in ipairs(P.SearchRows()) do
         if row.controlId == actionId then action = row end
+        if row.controlId == P.Meta("suite_dataTexts", "dataTexts", "action.deleteBars", "action").controlId then
+            deleteBars = row
+        end
         if row.settingKey == "msufsuite.dataTexts.bar13Enabled" then hideSwitch = row end
         for key, label in pairs(directActions) do
             local wanted = P.Meta("suite_dataTexts", "dataTexts", "bar13." .. key, "action", "suite_dataTexts_bar13").controlId
@@ -405,7 +478,13 @@ do
     Check(found and not stale, "cold search did not match the dynamically configured bar inventory")
     Check(action and action.sectionId == "suite_dataTexts_bar13", "cold search omitted the exact dynamic manage action")
     Check(action.label == P.Tr("Apply preset to this bar") and next(directActions) == nil,
-        "bar management actions are still hidden behind More settings")
+        "configured bar preset and duplicate actions must open from their exact result")
+    local removeAlias
+    for _, word in ipairs(deleteBars and deleteBars.keywords or {}) do
+        if word == "Remove bar" then removeAlias = true end
+    end
+    Check(deleteBars and deleteBars.label == P.Tr("Delete bars") and removeAlias,
+        "Remove bar must open the top bar's Delete bars picker")
     local hideAlias = false
     for _, word in ipairs(hideSwitch and hideSwitch.keywords or {}) do if word == "Hide bar" then hideAlias = true end end
     Check(hideAlias, "Hide bar search no longer resolves to its enable switch")
@@ -423,7 +502,6 @@ do
     Suite.DB.suite.modules.dataTexts = original
 end
 Check(P.searchRegistered == true, "the Suite provider did not register")
-Check(api.GetSearchProviderCache() == nil, "Suite rows were collected at load instead of on the first search")
 
 local function Search(query) return api.SearchPages(query) end
 do
@@ -522,8 +600,16 @@ local PAGE_QUERIES = {
     -- Words only the provider knows (no title or alias holds them).
     { "hotbar", "suite_actionbars" }, { "name plates", "suite_nameplates" }, { "dps meter", "suite_damageMeter" },
 }
+-- "skin" is also the start of MSUF 7.0's own Icon Skins controls ("Skin", "Skin Alpha (%)"), and the
+-- host ranks its exact control label above any provider page (provider keywords only add haystack
+-- text). Those host rows may come first; the Suite page is the first result of any other page.
+local HOST_LABELS = { skin = { key = "icon_skins", prefix = "Skin" } }
 for _, case in ipairs(PAGE_QUERIES) do
-    local first = Show(case[1])[1]
+    local results, at = Show(case[1]), 1
+    local host = HOST_LABELS[case[1]]
+    while host and results[at] and results[at].key == host.key
+        and tostring(results[at].label):sub(1, #host.prefix) == host.prefix do at = at + 1 end
+    local first = results[at]
     Check(first and first.key == case[2], "'" .. case[1] .. "' opens " .. tostring(first and first.key)
         .. " first, not " .. case[2])
 end
@@ -595,16 +681,19 @@ do
     end
 end
 
--- "minimap": the Suite page first, its breadcrumb names the Suite, and MSUF's own
--- minimap icon help stays in the list.
+-- The page-name query opens the Suite page. The icon query names the Core
+-- control shown in Miscellaneous; older hosts expose its own icon help.
 local minimap = Search("minimap")
 Check(minimap[1].kind == "page" and minimap[1].hint:find("^MSUF Suite > "),
     "the Suite Minimap page result does not say it is the Suite's: " .. Line(minimap[1]))
 local msufIcon = false
-for _, rec in ipairs(minimap) do
-    if rec.key ~= "suite_minimap" and (rec.label:lower():find("minimap icon") or rec.key == "opt_misc") then msufIcon = true end
+for _, rec in ipairs(Search("minimap icon")) do
+    if rec.key == "opt_misc" and rec.label:lower():find("minimap icon", 1, true) then
+        msufIcon = not rec.exactTarget or rec.exactTarget.settingKey == "general.showMinimapIcon"
+        if msufIcon then break end
+    end
 end
-Check(msufIcon, "'minimap' lost MSUF's own minimap icon result")
+Check(msufIcon, "'minimap icon' lost MSUF's own minimap icon result")
 Check(Show("enable minimap", 4)[1] ~= nil, "'enable minimap' found nothing")
 local suiteFaq = false
 for _, rec in ipairs(Search("enable minimap")) do
@@ -627,27 +716,49 @@ local size = Show("minimap size")[1]
 Check(size and size.key == "suite_minimap" and size.kind == "slider" and size.provided
     and size.exactTarget and size.exactTarget.settingKey == "msufsuite.minimap.size",
     "'minimap size' does not lead to the Suite control: " .. tostring(size and Line(size)))
-Check(size.hint:find("> Minimap > " .. M.Tr(catalog.minimap.rules.size.sectionTitle), 1, true),
-    "the setting breadcrumb lost its page or section: " .. size.hint)
+-- Pattern v2: the Minimap editor's breadcrumb names the page, the part and the
+-- part's group that hold the setting (the editor registry places each key).
+local minimapRegistry = P.EditorRegistry.Get("minimap")
+local function EditorPlace(key)
+    local part, group = minimapRegistry.PartOf(key)
+    Check(part and group, "the Minimap editor does not place " .. key)
+    return part, group
+end
+local sizePart, sizeGroup = EditorPlace("size")
+Check(size.hint:find("> Minimap > " .. M.Tr(sizePart.label) .. " > " .. M.Tr(sizeGroup.title), 1, true)
+    and size.exactTarget.sectionId == minimapRegistry.SectionId(sizePart, sizeGroup),
+    "the setting breadcrumb lost its page, part or group: " .. size.hint)
 local border = Show("minimap border color")[1]
--- Classic MSUF routes a color row to its section; Main MSUF anchors on the
--- section title.
+-- Classic MSUF routes a color row to its part and group; Main MSUF anchors on
+-- the breadcrumb (owner rule: a color lands on the part's color shortcut).
+local borderPart, borderGroup = EditorPlace("borderColor")
 Check(border and border.key == "suite_minimap" and border.kind == "color" and (border.exactTarget
-    and border.exactTarget.sectionId == "suite_minimap_" .. catalog.minimap.rules.borderColor.section
-    or border.exactTarget == nil and border.anchorFallback == M.Tr(catalog.minimap.rules.borderColor.sectionTitle)),
-    "a Suite color must lead to its section's color shortcut")
+    and border.exactTarget.sectionId == minimapRegistry.SectionId(borderPart, borderGroup)
+    or border.exactTarget == nil and border.anchorFallback == M.Tr(borderPart.label) .. " > " .. M.Tr(borderGroup.title)),
+    "a Suite color must lead to its part's color shortcut")
 
 -- Hidden rules stay out.
 for _, rec in ipairs(Search("blizzard layout imported")) do
     Check(not (rec.provided and rec.label == "Blizzard layout imported"), "a hidden rule became a search row")
 end
 
--- A per-bar rule is one row, not one per bar.
-local buttonSize = 0
+-- The scoped editor owns an independent physical size and breadcrumb for each
+-- available action bar. Keep each bar selectable exactly once from cold search.
+local buttonSizes = {}
 for _, rec in ipairs(Search("button size")) do
-    if rec.provided and rec.key == "suite_actionbars" and rec.label == "Button size" then buttonSize = buttonSize + 1 end
+    if rec.provided and rec.key == "suite_actionbars" and rec.label == "Button size" then
+        local target = rec.exactTarget or rec.providerRow
+        local key = target and target.settingKey
+        local index = key and tonumber(key:match("^msufsuite%.actionbars%.bar(%d+)Size$"))
+        Check(index and index >= 1 and index <= Suite.ActionBarCount and not buttonSizes[index],
+            "ambiguous or duplicate action-bar Button size: " .. tostring(key))
+        Check(target.sectionId == "suite_actionbars_buttons_size", "Button size lost its editor group: " .. key)
+        buttonSizes[index] = true
+    end
 end
-Check(buttonSize == 1, "the action bars' per-bar Button size gave " .. buttonSize .. " rows")
+for index = 1, Suite.ActionBarCount do
+    Check(buttonSizes[index], "the action bar's Button size disappeared from search: " .. index)
+end
 
 ------------------------------------------------------------------ installed modules only
 local rows = P.SearchRows()
@@ -660,9 +771,10 @@ do
     if flavor == "Forever" then
         Check(not specialization, "Forever search exposed Retail specialization settings")
     else
-        Check(specialization and specialization.pageKey == "suite_minimap"
-            and specialization.sectionId == "suite_minimap_specialization",
-            "specialization search must target the exact Minimap accordion")
+        local part, group = minimapRegistry.PartOf("specButton")
+        Check(specialization and specialization.pageKey == "suite_minimap" and part and part.key == "specialization"
+            and specialization.sectionId == minimapRegistry.SectionId(part, group),
+            "specialization search must target the exact Minimap editor part")
     end
 end
 local expectedQolRows, expectedQolPages, expectedQolCount, expectedCategories = {}, {}, 0, {}
@@ -754,14 +866,24 @@ local function FindSetting(key)
         end
     end
 end
+-- Pattern v2: a setting routes to its editor part and group (<prefix><part>_<group>),
+-- which the editor registry of its page tab places.
+local function EditorSection(id, key)
+    local registry = P.EditorRegistry.Get(id)
+    if not registry then return nil end
+    local part, group = registry.PartOf(key)
+    return part and group and registry.SectionId(part, group)
+end
 do
     local style = FindSetting("msufsuite.characterPanel.mode")
-    Check(style and style.key == "suite_hud" and style.exactTarget
-        and style.exactTarget.sectionId == "suite_hud_characterPanel_appearance",
+    local styleSection = EditorSection("characterPanel", "mode")
+    Check(style and style.key == "suite_hud" and style.exactTarget and styleSection
+        and styleSection:find("^suite_hud_characterPanel_") and style.exactTarget.sectionId == styleSection,
         "Character Panel style must route to its exact control inside HUD")
     local toggle = FindSetting("msufsuite.characterPanel.enabled")
-    Check(toggle and toggle.key == "suite_hud" and toggle.exactTarget
-        and toggle.exactTarget.sectionId == "suite_hud_characterPanel_module",
+    local toggleSection = EditorSection("characterPanel", "enabled")
+    Check(toggle and toggle.key == "suite_hud" and toggle.exactTarget and toggleSection
+        and toggleSection:find("^suite_hud_characterPanel_") and toggle.exactTarget.sectionId == toggleSection,
         "Character Panel enable switch must route to its HUD feature card")
 end
 do
@@ -798,10 +920,15 @@ do
                 Check(indexed[identity], "disabled module lost a cold detail: " .. id .. " " .. identity)
             end
             if id == "nameplates" then
+                -- Each plate kind's switch is its own toggle: the editor places it on that
+                -- kind's tab (registry scope bits) and routes it to its part and group.
+                local registry = P.EditorRegistry.Get("nameplates")
                 for scope, key in pairs(Suite.NameplateExtensions.SkinKeys) do
                     local record = FindSetting("msufsuite.nameplates." .. key)
+                    local _, bits = registry.Setting(key)
                     Check(record and record.kind == "toggle" and record.exactTarget
-                        and record.exactTarget.sectionId == "suite_nameplates_" .. scope .. "Basics",
+                        and record.exactTarget.sectionId == EditorSection("nameplates", key)
+                        and registry.HasScope(bits, scope),
                         "disabled Nameplates lost its " .. scope .. " switch")
                 end
             elseif hadMaster then
@@ -952,8 +1079,26 @@ do
         end
         return frame
     end
-    M.SetActivePageHeader = M.SetActivePageHeader or function() end
-    M.RunStickyHeaderActivation = M.RunStickyHeaderActivation or function() end
+    -- The lightweight client world omits the window chrome. Give the real registered panels
+    -- their fixed host and run their post-show callbacks when native page navigation selects them.
+    local headerHost = env.CreateFrame("Frame", nil, env.UIParent)
+    local activeHeaders = {}
+    M.SetActivePageHeader = M.SetActivePageHeader or function(entry)
+        for _, record in ipairs(activeHeaders) do record:Deactivate() end
+        activeHeaders = {}
+        local top = 0
+        for _, record in ipairs(entry and entry.pageHeaders or {}) do
+            if record:Activate(headerHost, top) then
+                activeHeaders[#activeHeaders + 1] = record
+                top = top + record.hostHeight
+            end
+        end
+    end
+    M.RunStickyHeaderActivation = M.RunStickyHeaderActivation or function()
+        for _, record in ipairs(activeHeaders) do
+            if record.active and record.onActivate then record.onActivate(record) end
+        end
+    end
     M.SetTitle, M.UpdateNav = function() end, function() end
     M.scrollChild = env.CreateFrame("Frame", nil, env.UIParent)
     M.frame = env.CreateFrame("Frame", nil, env.UIParent)
@@ -962,10 +1107,13 @@ do
     if searchHost == classic then
         -- The DoT editor is built only after its nested view is selected.
         local dotPage = "suite_nameplates"
-        -- The separate live plate preview needs native rendering APIs. The real
-        -- page, aura workspace, DoT panel and all four widgets run here.
+        -- The live plate samples need native rendering APIs. The real page, its
+        -- editor (parts, inspector, selection), the aura workspace, DoT panel and
+        -- all four widgets run here; only the painted sample plates stay out.
         local preview = P.BuildNameplatesPreview
-        P.BuildNameplatesPreview = function() end
+        P.BuildNameplatesPreview = function(ctx, builder, sections)
+            return P.NameplatesEditor.Create(ctx, builder, sections)
+        end
         -- The shared Forever fixture supplies only GetActiveSpecGroup. Its
         -- client also exposes GetSpecialization (no current spec in this scenario).
         env.C_SpecializationInfo.GetSpecialization = env.C_SpecializationInfo.GetSpecialization or function() return 0 end
@@ -978,23 +1126,36 @@ do
             P.NameplatesWorkspace.Open("friendly")
             local selected, anchored, exact = api.OpenSearchTarget(match.key, query, match.label,
                 match.anchor, match.route, match.exactTarget)
+            world.widgets:RunTimers(80)
             local _, widget = M.RuntimeControlCatalog.ResolveExactTarget(dotPage, match.exactTarget)
-            Check(selected and anchored and exact and widget and widget:IsVisible(), "DoT search did not reveal its control: " .. query)
+            local dots = P.EditorRegistry.Modules().nameplates
+            local owner = dots.registry.PartOf("enemyAuraColorsData")
+            local overlay = dots.overlay.Current()
+            Check(selected and anchored and exact and widget and widget:IsVisible()
+                and P.NameplatesWorkspace.Kind() == "enemy" and select(2, dots.nav.Current()) == owner.key
+                and overlay and overlay.overlay == "dotColors" and dots.overlay.frame:IsVisible(),
+                "DoT search did not reveal its control in enemy DoT colors: " .. query)
         end
         P.BuildNameplatesPreview = preview
         local page, setting = "suite_minimap", "msufsuite.minimap.showMail"
-        local control = P.Meta(page, "minimap", "showMail", "setting", "suite_minimap_elements").controlId
+        local minimap = P.EditorRegistry.Modules().minimap
+        local mailPart, mailGroup = minimap.registry.HomeOf("showMail")
+        local mailSection = minimap.registry.SectionId(mailPart, mailGroup)
         local function OpenMail(query)
             local row = Check(api.SearchPages(query)[1], "no result for " .. query)
             local target = row.exactTarget
-            Check(row.key == page and target and target.settingKey == setting and target.controlId == control,
+            Check(row.key == page and target and target.settingKey == setting and target.sectionId == mailSection,
                 query .. " did not rank the Mail indicator toggle first")
             local previous = Suite.Suite.Config("minimap").showMail
             local selected, anchored, exact = api.OpenSearchTarget(row.key, query, row.label, row.anchor, row.route, target)
             world.widgets:RunTimers(80)
-            local buttons = M.cache[page].sections.suite_minimap_elements
-            local _, widget = M.RuntimeControlCatalog.FindBySettingKey(setting, page)
-            Check(selected and anchored and exact and buttons._msuf2CollapsibleEntry.open and widget and widget:IsVisible(),
+            local item = minimap.registry.PartOf("showMail")
+            local panel = minimap.allSettings.Current(minimap.nav.ui)
+            local mailRow = panel and panel.rowByKey.showMail
+            local widget = mailRow and mailRow.widgets[1]
+            Check(selected and anchored and exact and item.key == "mail" and minimap.nav.ui.checklistItem == item
+                and select(2, minimap.nav.Current()) == item.checklistParent.key and widget and widget:IsVisible()
+                and widget:GetChecked() == previous,
                 "the Mail result did not open Blizzard buttons and reveal the Mail toggle")
             Check(Suite.Suite.Config("minimap").showMail == previous, "search changed the Mail toggle")
         end
@@ -1035,64 +1196,64 @@ do
         local dataPage = M.cache.suite_dataTexts
         local navigation = Check(dataPage.pageHeaders and dataPage.pageHeaders[1],
             "DataTexts bar navigation is not registered in the fixed page header")
-        Check(#dataPage.pageHeaders == 1 and navigation.section:GetHeight() == 82,
-            "the DataTexts controls must share one fixed header")
-        Check(dataPage.sections.suite_dataTexts_dataTexts_module == navigation.section,
-            "the former module section must resolve to the fixed header")
-        Check(P.DataTextPage.selectedBar == 400000, "search selected a different DataText bar")
+        local mod = P.EditorRegistry.Modules().dataTexts
+        local shell = mod.nav.ui
+        Check(#dataPage.pageHeaders == 1 and navigation.section == shell.head and shell.selector
+            and shell.topActions.deleteBars:GetParent() == shell.head,
+            "DataTexts bar selection and management must share one fixed header")
+        Check(P.EditorRegistry.Scope(mod) == "bar400000" and P.DataTextPage.selectedBar == 400000,
+            "search selected a different DataText bar")
         local editor = Check(dataPage._msuf2ResolveMissingSection("suite_dataTexts_bar400000"),
             "the managed DataText bar has no registered editor section")
         local headerHost = env.CreateFrame("Frame", nil, env.UIParent)
         local originalHost, wasActive = navigation.section:GetParent(), navigation.active
         Check(navigation:Activate(headerHost), "DataTexts navigation could not activate in the header host")
         local _, relativeTo, _, _, top = navigation.section:GetPoint(1)
-        Check(relativeTo == headerHost and top == -12 and navigation.hostHeight == 102,
-            "DataTexts navigation did not retain its own fixed geometry above the scroll body")
-        local ancestor = editor
-        while ancestor and ancestor ~= dataPage.wrapper do
-            Check(ancestor ~= navigation.section and ancestor ~= headerHost,
-                "DataTexts settings moved into the fixed navigation instead of the scroll body")
-            ancestor = ancestor:GetParent()
+        Check(relativeTo == headerHost and top == -navigation.headerTopInset
+            and navigation.hostHeight == navigation.headerTopInset + shell.head:GetHeight() + navigation.stickyGap,
+            "DataTexts fixed navigation overlaps its scrolling body")
+        local function Inside(frame, ancestor)
+            while frame do
+                if frame == ancestor then return true end
+                frame = frame:GetParent()
+            end
+            return false
         end
-        Check(ancestor == dataPage.wrapper, "the DataText editor left the scrolling page body")
+        Check(Inside(editor, dataPage.wrapper) and not Inside(editor, shell.head),
+            "the DataText editor left its independent scrolling page body")
         navigation:Deactivate()
         Check(navigation.section:GetParent() == dataPage.wrapper and not navigation.section:IsShown(),
             "leaving DataTexts stranded its navigation in the shared header host")
         if wasActive then navigation:Activate(originalHost) end
-        Check(dataPage._msuf2ResolveMissingSection("suite_dataTexts_bar400001_slot12_details"),
-            "a newly enabled non-list bar did not refresh navigation and exact detail targets")
-        local details = dataPage.sections.suite_dataTexts_bar400001_slot12_details._msuf2CollapsibleEntry
-        local appearance = dataPage.sections.suite_dataTexts_bar400001_appearance._msuf2CollapsibleEntry
-        local nested = details.builder
-        local frame = nested.ctx.wrapper
-        local settings = frame:GetParent()
-        local _, _, _, _, offset = frame:GetPoint(1)
-        for _, contentOpen in ipairs({ false, true }) do
-            nested.collapsibles[1].open = contentOpen
-            for _, open in ipairs({ false, true, false, true }) do
-                details.open = open
-                nested:RelayoutCollapsibles()
-                local bottom = settings._msuf2RelayoutY + offset + details._msuf2RelayoutY - details.outer:GetHeight()
-                local gap = bottom - appearance._msuf2RelayoutY
-                local expected = world.core.MSUF2.Widgets.ACCORDION_FLOW_GAP or 8
-                Check(gap == expected, "Data settings to Appearance gap must be exactly " .. tostring(expected)
-                    .. ", got " .. tostring(gap))
-            end
+        local detail = Check(dataPage._msuf2ResolveMissingSection("suite_dataTexts_bar400001_slot12_details"),
+            "a newly enabled non-list bar did not refresh its exact detail target")
+        Check(P.EditorRegistry.Scope(mod) == "bar400001" and mod.nav.ui.inspectedKey == "place12"
+            and Inside(detail, mod.nav.ui.inspector), "dynamic slot detail opened the wrong bar or place")
+        local panel = Check(mod.allSettings.Current(mod.nav.ui), "dynamic slot has no settings panel")
+        local gap
+        for index = 2, #panel.order do
+            local earlier, later = panel.order[index - 1], panel.order[index]
+            local space = later.top - earlier.top - earlier.height
+            Check(space > 0 and (not gap or space == gap), "DataText setting groups overlap or use inconsistent spacing")
+            gap = space
         end
-        local removalId = P.Meta("suite_dataTexts", "dataTexts", "bar400000.remove", "action",
-            "suite_dataTexts_bar400000").controlId
-        local removal
-        for _, record in ipairs(api.GetSearchRecords()) do
-            if record.exactTarget and record.exactTarget.controlId == removalId then removal = record; break end
-        end
-        Check(removal, "bar removal lost its exact search action")
-        local found, anchored, exact = api.OpenSearchTarget(removal.key, removal.label,
-            removal.anchorFallback or removal.label, removal.anchor, removal.route, removal.exactTarget)
+        local removeId = P.Meta("suite_dataTexts", "dataTexts", "bar400000.remove", "action").controlId
+        local removal = { pageKey = "suite_dataTexts", sectionId = "suite_dataTexts_bar400000", controlId = removeId }
+        local found, focused, exact = api.OpenSearchTarget("suite_dataTexts", "Remove bar", nil, nil, nil, removal)
         world.widgets:RunTimers(80)
-        local actions = dataPage.sections.suite_dataTexts_bar400000._msuf2CollapsibleEntry._msuf2SectionActions
-        Check(found and anchored and exact and actions._msuf2GetSectionPopup():IsShown(),
-            "exact removal search did not open the bar section menu")
-        actions._msuf2GetSectionPopup():Hide()
+        local button = mod.nav.ui.topActions.deleteBars
+        Check(found and focused and exact and P.EditorRegistry.Scope(mod) == "bar400000" and button:IsShown()
+            and config.bar400000Enabled, "saved removal search did not focus the selected bar's Delete bars button")
+        local picker, openPicker = nil, P.OpenDeletePicker
+        P.OpenDeletePicker = function(...)
+            picker = openPicker(...)
+            return picker
+        end
+        button:GetScript("OnClick")(button, "LeftButton")
+        P.OpenDeletePicker = openPicker
+        Check(picker and picker:IsShown() and picker.anchor == button and config.bar400000Enabled,
+            "Delete bars did not open its picker without changing the configured bar")
+        picker:Hide()
         Suite.DB.suite.modules.dataTexts=saved;P.Refresh()
     end
     -- Navigation runs through the host's routing and rendering. The harness
@@ -1120,21 +1281,21 @@ do
                 local selected, anchored = api.OpenSearchTarget(target.key, target.label,
                     target.anchorFallback or target.label, target.anchor, target.route, target.exactTarget)
                 world.widgets:RunTimers(80)
-                local entry = M.cache and M.cache.suite_hud
-                local section = entry and entry.sections and entry.sections[case.sectionId]
-                Check(selected and anchored and M.activeKey == "suite_hud"
-                    and section and section._msuf2CollapsibleEntry.open == true,
-                    "Mythic+ search did not open the HUD section: " .. case.sectionId)
-                entry.sections.suite_hud_announcements_module._msufSuiteHUDReveal()
-                -- Verify the PageBuilder feature parent itself is selected,
-                -- in addition to opening its content accordion.
-                local featureFrame = section._msuf2CollapsibleEntry.builder.parent
-                Check(not featureFrame:IsShown(), "HUD warm-routing setup did not hide the previous feature")
+                -- The HUD page is one editor per tab (Pages/HUD/HUDPage.lua; replaces the accordion checks): the
+                -- hit shows the feature's tab and selects the setting's part there.
+                local id = case.settingKey:match("^msufsuite%.(%a+)%.")
+                local hudUi, mod = P.HUDMenu and P.HUDMenu.ui, P.EditorRegistry.Modules()[id]
+                local function Landed()
+                    local _, partKey = mod.nav.Current()
+                    return hudUi and hudUi.selected == id and partKey == mod.registry.PartOf("showMythicPlus").key
+                end
+                Check(selected and anchored and M.activeKey == "suite_hud" and Landed(),
+                    "Mythic+ search did not open its HUD tab and part: " .. id)
+                P.HUDMenu.Choose(hudUi, "announcements")
                 api.OpenSearchTarget(target.key, target.label,
                     target.anchorFallback or target.label, target.anchor, target.route, target.exactTarget)
                 world.widgets:RunTimers(80)
-                Check(featureFrame:IsShown() and section._msuf2CollapsibleEntry.open,
-                    "Mythic+ shortcut kept its feature or content accordion hidden")
+                Check(Landed(), "Mythic+ shortcut kept another HUD tab shown: " .. id)
             end
         end
 
@@ -1155,13 +1316,22 @@ do
                 target.anchorFallback or target.label, target.anchor, target.route, target.exactTarget)
             world.widgets:RunTimers(80)
             local entry = M.cache and M.cache[expectedPage]
+            local _, widget = M.RuntimeControlCatalog.FindBySettingKey(settingKey, expectedPage, target.exactTarget)
+            Check(selected and anchored and exact and widget and widget:IsVisible(),
+                "Quality of Life search did not focus exact setting: " .. settingKey)
+            if expectedPage == "suite_tooltips" then
+                local mod = P.EditorRegistry.Modules().tooltipAppearance
+                local key = settingKey:gsub("^msufsuite%.", ""):gsub("%.", ":", 1)
+                local part, group = mod.registry.HomeOf(key)
+                local scope, shown = mod.nav.Current()
+                Check(scope == expectedTab and part and group and shown == part.key
+                    and mod.hostState.landed and mod.hostState.landed.shown == mod.registry.SectionId(part, group),
+                    "tooltip search left its owning scope or part hidden: " .. settingKey)
+                return
+            end
             local feature = entry and entry.qualityOfLifeFeatureRows[expectedSection or target.exactTarget.sectionId]
             local view = entry and entry.qualityOfLifeView
             local category = feature and view and view.panels[feature.category]
-            local _, widget = M.RuntimeControlCatalog.FindBySettingKey(
-                settingKey, expectedPage, target.exactTarget)
-            Check(selected and anchored and exact and widget,
-                "Quality of Life search did not focus exact setting: " .. settingKey)
             Check(feature and feature.details and feature.tab == expectedTab
                 and feature.row:GetParent():IsShown() and feature.details:IsShown(),
                 "Quality of Life search did not reveal the correct feature tab: " .. settingKey)
@@ -1191,8 +1361,8 @@ do
         RouteExact("msufsuite.actionTracker.rows", "combatInformation")
         RouteExact("msufsuite.qol.junkReport", "merchants")
         if flavor == "Mainline" then
-            RouteExact("msufsuite.tooltipDetails.unitMount", "tooltips", "suite_qualityOfLife_tooltipDetails_tooltip_details")
-            RouteExact("msufsuite.tooltipDetails.unitMountOwned", "tooltips", "suite_qualityOfLife_tooltipDetails_tooltip_details")
+            RouteExact("msufsuite.tooltipDetails.unitMount", "unit")
+            RouteExact("msufsuite.tooltipDetails.unitMountOwned", "unit")
         end
         -- Edit Mode must scroll to the feature's settings card below the list,
         -- rather than the parent category header. Exercise the real host routing.
@@ -1223,8 +1393,10 @@ do
                 local feature = entry.qualityOfLifeFeatureRows[sectionId]
                 local view = entry.qualityOfLifeView
                 local category = view.panels[feature.category]
-                feature.reveal(false)
-                Check(not details:IsShown(), "Edit Mode routing fixture left details open: " .. case[1])
+                local section = P.HM.GetSectionEntry(details)
+                section.SetOpenByUser(false)
+                world.widgets:RunTimers(80)
+                Check(not section.open, "Edit Mode routing fixture left details open: " .. case[1])
                 offset = nil
                 Check(Suite.Menu.FocusQualityOfLifeModule(case[1]), "Edit Mode detail route failed: " .. case[1])
                 world.widgets:RunTimers(80)
@@ -1542,7 +1714,22 @@ do
         M.Tr=function(text) return translations[text] or text end
         world.core.LOCALE=locale
         P.InvalidateSearch()
-        local examples = assert(M.SearchData.SEARCH_EXAMPLES[locale])
+        local exampleCatalog = M.SearchData.SEARCH_EXAMPLES
+        local examples
+        if exampleCatalog then
+            examples = assert(exampleCatalog[locale])
+        else
+            -- 6.22 predates search suggestions. Exercise both optional destinations using
+            -- the captions actually rendered on its localized pages, on and off.
+            examples = {}
+            for _, page in ipairs(P.pages) do
+                if page.key == "suite_bags" or page.key == "suite_cooldownManager" then
+                    local caption = M.Tr(page.label)
+                    examples[#examples + 1] = { caption, caption, page.key }
+                end
+            end
+            Check(#examples == 2, "legacy host lost an optional page search caption")
+        end
         for _, example in ipairs(examples) do
             local page = example[3]
             if page == "suite_bags" or page == "suite_cooldownManager" then
@@ -1550,8 +1737,7 @@ do
                     locale .. ": Suite example disagrees with client availability for " .. page .. ": " .. example[2])
             end
         end
-        -- Conversational parsing is the host's: the harness pairs Main's index
-        -- with Classic's language data, so only the Classic host answers it.
+        -- The newer host adds conversation queries to its native search examples.
         if searchHost == classic then
             Check(ContainsOwner(questions[locale], "suite_bags") == P.Available("bags"),
                 locale .. ": natural Suite question disagrees with bags availability: " .. questions[locale])
@@ -1664,14 +1850,21 @@ do
     local addonOffRows = P.SearchRows()
     Check(MaintenanceRows(addonOffRows) == 4, "AddOn-off search lost its maintenance actions")
     local coreMacroRows = 0
-    local developmentPage
+    local developmentPage, nativeAuraSection
     for _, row in ipairs(addonOffRows) do
         if row.pageKey == "suite_macros" and not row.settingKey then coreMacroRows = coreMacroRows + 1
         elseif row.pageKey == "suite_devMode" and row.kind == "page" then developmentPage = true
+        elseif row.pageKey == "auras3_styling" then
+            Check(not nativeAuraSection and row.kind == "section" and not row.settingKey
+                and row.sectionId == "aura_style_blizzardPlayer_blizzard_aura_frames",
+                "AddOn-off player auras retained an optional module control")
+            nativeAuraSection = row
         else Check(row.suiteAlways, "disabled AddOn still provided a module row") end
     end
     Check(coreMacroRows > 0, "AddOn-off search lost the core macro workspace")
     Check(developmentPage, "AddOn-off search lost the core Dev Mode page")
+    Check((nativeAuraSection ~= nil) == P.PlayerAurasPage.registered,
+        "AddOn-off search lost the host's Blizzard player aura visibility section")
     if M.RegisterSearchAvailability then
         Search("suite")
         local maintenance = 0

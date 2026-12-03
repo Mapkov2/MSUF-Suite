@@ -12,12 +12,12 @@ local BARS_PER_GROUP = 16
 local TRIM_CHECKPOINT_ROWS = 64
 local GROUP_COUNT = math.ceil(Suite.DataTextBarLimit / BARS_PER_GROUP)
 local barGroups, baseOverflow = {}, {}
-local function Partition(checkpoint)
+local function Partition(checkpoint, appendEditorRows)
     local ordinal = {}
     for index, bar in ipairs(Suite.DataTextBarIDs(P.S.Config("dataTexts"))) do
         ordinal[tostring(bar)] = math.ceil(index / BARS_PER_GROUP)
     end
-    local rows, baseCount = P.SearchRows(checkpoint), 0
+    local rows, baseCount = P.SearchRows(checkpoint, appendEditorRows), 0
     -- Keep ordinary builds in one array. A large dynamic-bar profile needs a
     -- separate base bucket so it can release the large input array promptly.
     local base = #rows <= 2 * ROWS_PER_PROVIDER and rows or {}
@@ -63,8 +63,9 @@ end
 function P.RegisterSuiteSearch(contextChanged)
     local function CollectBase(checkpoint)
         -- The first later context check must compare against what we actually collected.
-        contextChanged()
-        return Partition(checkpoint)
+        local _, appendEditorRows = contextChanged()
+        if not appendEditorRows then return EMPTY_ROWS end
+        return Partition(checkpoint, appendEditorRows)
     end
     -- The host owns the job and its deadline. Abandoning the step also drops
     -- its coroutine, including its private rows and all loop positions.

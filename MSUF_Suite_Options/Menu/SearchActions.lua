@@ -10,10 +10,10 @@ local function PrepareModuleActions()
         bags = { { "open", "Open bags" }, { "move", "Move bag windows" }, { "currencies", "Choose currencies" },
             { "categories", "Edit categories" } },
         buffReminders = { { "edit", "Edit Mode" }, { "potionMap", "Add this map to the potion maps" } },
-        damageMeter = { { "reset_data", "Reset combat data" }, { "move", "Move on screen" } },
+        damageMeter = { { "reset_data", "Clear combat data", { "Reset combat data" } },
+            { "move", "Move in Edit Mode", { "Move on screen", "Move this window" } } },
         minimap = { { "move", "Move on screen" }, { "rescan", "Collect addon buttons again" },
             { "button_positions", "Arrange individual addon buttons" }, { "reload", "Reload UI" } },
-        actionbars = { { "bindings", "Key bindings" }, { "move", "Move on screen" }, { "reload", "Reload UI" } },
         cooldownManager = { { "move", "Move in Edit Mode" }, { "blizzard", "Open Blizzard's Cooldown Settings" } },
         objectives = { { "edit", "Move in Edit Mode" }, { "colors", "Tracker colors" } },
         -- Clear run history exists only with Mythic+ results (see the block below).
@@ -31,29 +31,25 @@ local function PrepareEditorActions()
         { "buffReminders", "composer", "composer.spell", "Spell name or ID", "ephemeral", "textinput" },
         { "buffReminders", "composer", "composer.item", "Item ID", "ephemeral", "textinput" },
         { "buffReminders", "composer", "action.addReminder", "Add reminder" },
-        { "actionbars", "editor", "editor.selected", "Selected bar", "ephemeral", "dropdown" },
-        { "actionbars", "editor", "editor.copyTo", "Copy To", "ephemeral" },
+        { "actionbars", "editor", "editor.copyTo", "Copy settings to", "ephemeral", "button", { "Copy To" } },
+        { "actionbars", "paging_bar1", "pagingTarget", "Page bar 1 by friendly or hostile target", "setting", "dropdown" },
+        { "actionbars", "paging_bar1", "pagingModifiers", "Page bar 1 with Shift, Ctrl and Alt", "setting", "dropdown" },
         { "actionbars", "editor", "editor.preset.row", "One row" },
         { "actionbars", "editor", "editor.preset.double", "Two rows" },
         { "actionbars", "editor", "editor.preset.grid", "Three rows" },
         { "actionbars", "editor", "editor.preset.column", "One column" },
         { "actionbars", "editor", "editor.move", "Move selected bar" },
         { "actionbars", "editor", "editor.find", "Center Screen - Find my Bar" },
-        { "actionbars", "actionbars_module", "header.bindings", "Keybind Mode" },
-        { "actionbars", "editor", "editor.bindings", "Key bindings" },
         { "actionbars", "editor", "editor.extraAbility", "Move extra action button" },
-        { "damageMeter", "windows", "window.selected", "Window", "ephemeral", "dropdown" },
-        { "damageMeter", "windows", "window.move", "Move this window" },
         { "dataTexts", "gold", "action.clearGold", "Clear saved character gold" },
         { "dataTexts", "presets", "action.addBar", "Add bar" },
         { "dataTexts", "dataTexts_module", "action.deleteBars", "Delete bars" },
         { "dataTexts", "sources", "chooseSeasonStages", "Choose observed seasonal stages" },
         { "dataTexts", "sources", "chooseCrestCurrencies", "Choose crest currencies" },
         { "bags", "finance", "action.clearGold", "Clear saved character gold" },
-        { "chat", "tools", "clearHistory", "Clear saved chat history" },
-        { "chat", "tools", "guildMemberNotify", "Guild login messages", "setting", "toggle" },
-        { "chat", "tools", "nativeSystemChatColor", "Blizzard color for system messages", "setting", "toggle" },
-        { "chat", "tools", "timestamp", "Timestamps (Blizzard setting)", nil, "dropdown" },
+        -- Chat's CVar and Skin rows come with its editor registry (ChatEditor HostLabels).
+        { "chat", "window_size", "edit", "Move in Edit Mode" },
+        { "chat", "history_save", "clearHistory", "Clear saved chat history" },
         { "cooldownManager", "cooldownManager_module", "editor.selected", "Bar to edit", "ephemeral", "dropdown" },
         { "cooldownManager", "cooldownManager_module", "editor.add", "+ Add bar" },
         { "cooldownManager", "cooldownManager_module", "editor.actions", "Bar actions" },
@@ -69,9 +65,9 @@ local function PrepareEditorActions()
 end
 local function PrepareBarActions()
     return {
-        { "addPlace", "Add data" }, { "move", "Move in Edit Mode" },
+        { "addPlace", "Add data" },
         { "manage", "Apply preset to this bar" }, { "duplicate", "Duplicate bar" },
-        { "remove", "Remove bar" }, { "shared", "All bars" },
+        { "shared", "All bars" },
     }
 end
 -- Each place of a bar has these in its own editor; they are found on the bar's
@@ -101,6 +97,13 @@ local function FeatureColorWords(feature, checkpoint)
     return words
 end
 
+-- An action renamed with its button keeps its former names as search words (English and translated).
+local function FormerNameWords(names)
+    local words = {}
+    for _, name in ipairs(names) do words[#words + 1], words[#words + 2] = name, Tr(name) end
+    return words
+end
+
 local function DataTextTerms(id, key, keywords)
     if id ~= "dataTexts" then return end
     local bar = key:match("^bar(%d+)%.")
@@ -108,6 +111,10 @@ local function DataTextTerms(id, key, keywords)
     if type(name) == "string" and name ~= "" then keywords[#keywords + 1] = name end
     if key:match("%.manage$") then
         keywords[#keywords + 1], keywords[#keywords + 2] = "Antique Footer preset", Tr("Antique Footer preset")
+    end
+    -- A bar is deleted from the top bar's one entry; the old name still finds it.
+    if key == "action.deleteBars" then
+        keywords[#keywords + 1], keywords[#keywords + 2] = "Remove bar", Tr("Remove bar")
     end
 end
 
@@ -158,11 +165,18 @@ local function AddDataTextBarRows(Add)
         -- Every bar has the same actions, so each shows its bar's name as the section.
         local name = dataTexts["bar" .. bar .. "Name"]
         local section = name ~= "" and name or nil
+        -- A separate search identity preserves the chosen bar. The page redirects it to its one toolbar button.
+        local moveKey = "bar" .. bar .. ".move"
+        local numbered = Tr("Bar %d"):format(bar)
+        Add("dataTexts", moveKey, "Move in Edit Mode", "suite_dataTexts_bar" .. bar, nil, nil, nil,
+            { section = section or numbered, words = { moveKey, ("Bar %d"):format(bar), numbered } })
         for _, action in ipairs(BAR_ACTIONS) do
             Add("dataTexts", "bar" .. bar .. "." .. action[1], action[2], "suite_dataTexts_bar" .. bar, nil, nil, nil,
                 { section = section, words = action[1] == "addPlace" and placeWords or nil })
         end
     end
+    Add("dataTexts", "action.moveBar", "Move in Edit Mode", nil, nil, nil, nil,
+        { section = Tr("Whole data bar") })
 end
 
 local function AddQualityOfLifeRows(Add, checkpoint)
@@ -188,24 +202,136 @@ local function AddQualityOfLifeRows(Add, checkpoint)
 end
 
 local function AddDynamicEditorActions(Add)
-    -- The bar switches above the action bar editor ("Pet bar", "Action bar 3").
+    -- The bar switches ("Pet bar", "Action bar 3"): the action bar adapter's
+    -- TargetKey lands each on its bar's visibility switch.
     for index, title in ipairs(P.Suite.ActionBarTitles) do
         Add("actionbars", "quick.bar" .. index, title, "suite_actionbars_actionbars_module", nil, "toggle")
+    end
+    -- Keybind Mode is a button of the page's top bar; a pending Reload UI sits in its More menu
+    -- (that hit flashes the button, control view.more). The game's names for the mode and the
+    -- key bindings count too (GlobalStrings, as QuickKeybind.xml and the Settings
+    -- panel's Keybindings.lua show them).
+    local keybindWords = {}
+    for _, text in pairs({ QUICK_KEYBIND_MODE, KEY_BINDINGS, SETTINGS_KEYBINDINGS_LABEL }) do
+        if type(text) == "string" and text ~= "" then keybindWords[#keybindWords + 1] = text end
+    end
+    Add("actionbars", "action.keybindMode", "Keybind Mode", "suite_actionbars_actionbars_module", nil, nil, nil,
+        { words = keybindWords })
+    local state = P.S.states.actionbars
+    if state and state.reloadRequired ~= nil then
+        Add("actionbars", "view.more", "Reload UI", "suite_actionbars_actionbars_module", "ephemeral")
     end
     local listWords = {}
     for _, label in ipairs({ "Spell list", "All spells", "Show removed spells", "Reset to Blizzard's list", "Remove all spells",
         "Copy to other specializations", "Import current Blizzard layout", "Paste Blizzard layout", "Spell overrides", "Customized spells" }) do
         listWords[#listWords + 1], listWords[#listWords + 2] = label, Tr(label)
     end
-    if P.CDMPage and P.CDMPage.ShowsShamanSetup and P.CDMPage.ShowsShamanSetup() then
+    if P.CDMPage.ShowsShamanSetup() then
         listWords[#listWords + 1], listWords[#listWords + 2] = "Shaman starter setup", Tr("Shaman starter setup")
     end
     Add("cooldownManager", "spells.actions", "List actions", "suite_cooldownManager_spells", nil, nil, nil, { words = listWords })
     local auraDraft = P.NameplatesAuraDraft
-    if auraDraft and auraDraft.ShowsFlameShockSetup and auraDraft.ShowsFlameShockSetup() then
+    if auraDraft and auraDraft.ShowsFlameShockSetup() then
         Add("nameplates", "action.flameShock", "Track Flame Shock", "suite_nameplates_auraWorkspace")
     end
 end
+
+-- Old search results and saved favorites use the original action identity. A rebuilt editor
+-- may show that action under a different group, on its toolbar, or in a part's palette.
+-- Index only the page the host is currently resolving, at menu navigation time.
+local actionTargets = {}
+local function ActionTargets(page)
+    local targets = {}
+    local function Add(id, key, section, newKey, owner, prepare)
+        local old = P.Meta(page, id, key, "action").controlId
+        if old then targets[old] = { key = newKey or key, owner = owner or id,
+            section = page .. "_" .. section, prepare = prepare } end
+    end
+    local function Same(id, section, keys)
+        for key in keys:gmatch("%S+") do Add(id, key, section) end
+    end
+    if page == "suite_actionbars" then
+        Same("actionbars", "actionBar_size", "editor.preset.row editor.preset.double editor.preset.grid editor.preset.column editor.find")
+        Add("actionbars", "editor.extraAbility", "special_look")
+        Add("actionbars", "action.keybindMode", "actionBar_shown")
+        Add("keyAudit", "action.open", "keyAudit_shown", "keyAudit.open", "actionbars")
+    elseif page == "suite_dataTexts" then
+        Add("dataTexts", "action.clearGold", "dataOptions_gold")
+        Add("dataTexts", "action.addBar", "bar_look")
+        Add("dataTexts", "action.deleteBars", "bar_shown")
+        Same("dataTexts", "dataOptions_crests", "chooseSeasonStages chooseCrestCurrencies")
+    elseif page == "suite_bags" then
+        for id, group in pairs({ inventoryArchive = "archive", restockPlanner = "stock", craftShopping = "craftShopping",
+                currencyGoals = "currencyGoals", inventoryProtection = "protect" }) do
+            Add(id, "action.open", "tools_" .. group)
+        end
+        Add("bankTransfer", "action.open", "bank", "bankTransfer.open", "bags")
+    elseif page == "suite_chat" then
+        Same("chat", "features_history", "clearHistory searchHistory")
+        Add("keywordAlerts", "action.open", "features_keywords", "open")
+    elseif page == "suite_minimap" then
+        Add("minimap", "action.move", "minimap_shown", "move")
+        Add("minimap", "action.reload", "minimap_shown", "reload")
+        Add("minimap", "action.rescan", "drawer_kept", "rescan", nil, "drawerHide")
+        Add("minimap", "action.button_positions", "drawer_kept", "button_positions", nil, "drawerHide")
+    elseif page == "suite_damageMeter" then
+        Add("damageMeter", "action.reset_data", "meter_shown")
+        Add("damageMeter", "action.move", "window_size")
+    elseif page == "suite_tooltips" then
+        Add("tooltipDetails", "action.edit", "position_default", "editor.move")
+    elseif page == "suite_hud" then
+        for _, module in ipairs({ "xpBar", "lootToastFilter", "skyriding" }) do Add(module, "action.edit", module .. "_module") end
+        Add("xpBar", "action.resetSession", "xpBar_module")
+        for _, tab in ipairs(P.PlannerSections) do
+            local action = tab.key == "characters" and "openPlanner" or "planner." .. tab.key
+            Add("planningTools", "action.open." .. tab.key, "planningTools_module", "action." .. action)
+        end
+        for id, key in pairs({ objectives = "backgroundColor", runSummary = "backgroundColor", announcements = "backgroundColor",
+                xpBar = "customFill", skyriding = "thrillColor" }) do
+            local old = (id == "xpBar" or id == "skyriding") and "action.colors.enabled" or "action.colors"
+            local control = P.Meta(page, id, old, "action").controlId
+            if control then targets[control] = { owner = id, color = key } end
+        end
+    end
+    actionTargets[page] = targets
+    return targets
+end
+
+local function ResolveMovedAction(page, target)
+    if type(target) ~= "table" or type(page) ~= "string" then return end
+    if page == "suite_cooldownManager" and target.sectionId == page .. "_nativeCooldownVisibility_module"
+            and target.settingKey == "msufsuite.nativeCooldownVisibility.enabled" then
+        return page, P.Meta(page, "nativeCooldownVisibility", "enabled", "setting", page .. "_cooldownManager_module")
+    end
+    if target.settingKey or type(target.controlId) ~= "string" or not page:match("^suite_") then return end
+    if page == "suite_hud" and not actionTargets[page] and not P.LoadEditors() then return end
+    local targets = actionTargets[page] or ActionTargets(page)
+    local route = targets[target.controlId]
+    if not route then return end
+    if not P.LoadEditors() then return end
+    if route.color then
+        local mod = P.EditorRegistry.Modules()[route.owner]
+        if not mod then return end
+        local part, group = mod.registry.HomeOf(route.color)
+        if not part or not group then return end
+        local section = mod.registry.SectionId(part, group)
+        local color = P.Meta(page, route.owner, route.color, "setting", section)
+        mod.searchHost.ResolveTarget(page, color)
+        return page, { sectionId = section, label = target.label, suiteRevealOwner = route.owner, suiteRevealKey = route.color }
+    end
+    local focus = P.Meta(page, route.owner, route.key, "action", route.section)
+    focus.label = target.label
+    if route.prepare then
+        focus.suiteRevealOwner, focus.suiteRevealKey = route.owner, route.prepare
+        local mod = P.EditorRegistry.Module(route.owner)
+        mod.searchHost.ResolveTarget(page, P.Meta(page, route.owner, route.prepare, "setting", route.section))
+    elseif page == "suite_hud" then
+        local dest, overflow, args = P.EditorTargets.HUDOverflowAction(page, focus)
+        if dest then return dest, overflow, args end
+    end
+    if focus.sectionId ~= target.sectionId or focus.controlId ~= target.controlId then return page, focus end
+end
+P.Suite.HostBridge.RegisterSearchTargetResolver(P.M, "MSUF_Suite.MovedActions", ResolveMovedAction)
 
 function P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
     if not MODULE_ACTIONS then
@@ -213,7 +339,6 @@ function P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
         BAR_ACTIONS, QOL_ACTIONS = PrepareBarActions(), PrepareQoLActions()
         PLACE_ACTION_WORDS = { "Remove data", "Move earlier", "Move later", "Choose data source" }
     end
-    P.MeterPreviewProperties.AppendSearchRows(rows, pagesByKey)
     -- extra: optional { words = { ... }, section = "shown section" }.
     local function Add(id, key, label, sectionId, classification, kind, feature, extra)
         if checkpoint then checkpoint() end
@@ -251,7 +376,8 @@ function P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
     for _, id in ipairs(P.order) do
         local spec = P.catalog[id]
         for _, action in ipairs(MODULE_ACTIONS[id] or {}) do
-            Add(id, "action." .. action[1], action[2], spec.page .. "_" .. id .. "_module")
+            Add(id, "action." .. action[1], action[2], spec.page .. "_" .. id .. "_module", nil, nil, nil,
+                action[3] and { words = FormerNameWords(action[3]) })
         end
     end
     local summary = P.catalog.runSummary
@@ -262,7 +388,10 @@ function P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
     end
     for _, action in ipairs(EDITOR_ACTIONS) do
         local spec = P.catalog[action[1]]
-        if spec then Add(action[1], action[3], action[4], spec.page .. "_" .. action[2], action[5], action[6]) end
+        if spec then
+            Add(action[1], action[3], action[4], spec.page .. "_" .. action[2], action[5], action[6], nil,
+                action[7] and { words = FormerNameWords(action[7]) })
+        end
     end
     AddDynamicEditorActions(Add)
     AddDataTextBarRows(Add)

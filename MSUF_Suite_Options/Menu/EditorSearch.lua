@@ -1,0 +1,758 @@
+local _, P = ...
+-- The search of an editor page: one index over every setting the module's
+-- registry places in a part and group, built on the first query and kept
+-- until the menu language changes. The parts list's search field asks Query
+-- through List() (one unit per part, its matching settings under it); MSUF's
+-- menu search takes its rows from Entries (EditorSearchHost), so every
+-- setting is found before its part's All settings panel was ever built. A hit
+-- opens through the module's navigation (EditorNav). Basics copies are views
+-- of these settings, so they never become results of their own.
+-- P.EditorSearch.New(mod) returns mod.search (P.NameplatesSearch). Module
+-- hooks (mod.adapter, optional): HostLabels[key] (names of host settings
+-- without a catalog rule), HostAvailable(key), Searchable(rule, key) -> false
+-- to leave a rule out, SearchHidden(rule, key) -> true to find a catalog-hidden
+-- rule that has a home in the editor (a preview handle, an editor row), Words
+-- (table or function: extra words per part key), PartLabel(part, scope) (a
+-- part's name that follows the data: results and paths show it, the index
+-- finds the part by it). Results: one row per setting (a family of per-bar or per-window
+-- settings is one row, the one on the current scope first), exact name first, then settings
+-- of parts that are on, then the rest; a checklist item's switch is found in its parent's
+-- checklist group.
+local Tr = P.Tr
+local EditorSearch = {}
+P.EditorSearch = EditorSearch
+local Impl = {}
+
+local function Scopes(mod) return mod.registry.Scopes() end
+local function ScopeLabel(mod, scope)
+    local labels = mod.spec.scopeLabels
+    if type(labels) == "function" then return labels(scope) end
+    return labels and labels[scope] or nil
+end
+
+-- The registry (PartsFor, GroupsFor, SettingsFor, PartOf, LegacySection), or
+-- the source a contract indexes instead (SetSource; nil returns to it).
+function Impl.Source(mod) return mod.searchState.override or mod.registry end
+
+function Impl.SetSource(mod, source)
+    mod.searchState.override, mod.searchState.index = source, nil
+end
+
+-- The page navigation, looked up when a hit opens.
+function Impl.Nav(mod)
+    local hook = mod.adapter.Nav
+    return hook and hook() or mod.nav
+end
+
+------------------------------------------------------------------ text
+-- Lower case (accented capitals too, like the element list), Latin letters
+-- without their accents (sharp s as "ss"), punctuation as spaces, so a query
+-- typed without accents or brackets still meets the name.
+local ACCENTS = "aaaaaaaceeeeiiiidnooooo ouuuuyty"
+local accentMap
+local function Fold(text)
+    if not accentMap then
+        accentMap = {}
+        for i = 1, #ACCENTS do
+            local plain = ACCENTS:sub(i, i)
+            if plain ~= " " then accentMap["\195" .. string.char(159 + i)] = plain end
+        end
+        accentMap["\195\159"] = "ss"
+    end
+    text = P.ElementList.Fold(tostring(text or "")):gsub("\195[\159-\191]", accentMap)
+    return (text:gsub("%p", " "):gsub("%s+", " "):match("^%s*(.-)%s*$"))
+end
+EditorSearch.Fold = Fold
+function Impl.Fold(_, text) return Fold(text) end
+
+local function Both(english)
+    local translated = Tr(english)
+    if translated == english then return english end
+    return translated .. " " .. english
+end
+
+------------------------------------------------------------------ index
+-- The catalog rule a search row can name, or nil (hidden, retired or not on
+-- this client: those have no control on any page).
+local function SearchableRule(mod, spec, key)
+    local rule = spec.rules[key]
+    if not rule or not rule.label then return nil end
+    -- A catalog-hidden rule (no generic grid row) is found when the module gives it a home.
+    local hidden = mod.adapter.SearchHidden
+    if rule.hidden and not (hidden and hidden(rule, key)) then return nil end
+    local searchable = mod.adapter.Searchable
+    if searchable and searchable(rule, key) == false then return nil end
+    if spec.controlAvailable and not spec.controlAvailable(rule) then return nil end
+    if rule.requires and P.Requires[rule.requires] and not P.Requires[rule.requires]() then return nil end
+    return rule
+end
+
+local function HostAvailable(mod, key)
+    local labels = mod.adapter.HostLabels
+    if not (labels and labels[key]) then return false end
+    local hook = mod.adapter.HostAvailable
+    if hook then return hook(key) == true end
+    return true
+end
+
+local function AddKind(record, kind)
+    if record.kinds[kind] then return end
+    record.kinds[kind], record.kindList[#record.kindList + 1] = true, kind
+end
+
+local function Words(mod, partKey)
+    local words = mod.adapter.Words
+    if type(words) == "function" then return words(partKey) end
+    return words and words[partKey] or nil
+end
+
+local function PartInfo(mod, state, part)
+    local info = state.parts[part.key]
+    if info then return info end
+    info = { key = part.key, part = part, label = Tr(part.label), english = part.label, order = #state.partList + 1,
+        kinds = {}, kindList = {} }
+    info.fold, info.foldEnglish = Fold(info.label), Fold(part.label)
+    info.words = " " .. info.fold .. " " .. info.foldEnglish .. " "
+    info.hay = info.words .. Fold(Words(mod, part.key) or "") .. " "
+    state.parts[part.key], state.partList[#state.partList + 1] = info, info
+    return info
+end
+
+local function GroupInfo(mod, state, info, group)
+    local sectionId = mod.prefix .. info.key .. "_" .. group.id
+    local found = state.groups[sectionId]
+    if found then return found end
+    local title = group.title or group.id
+    found = { id = group.id, group = group, partKey = info.key, title = Tr(title), fold = Fold(Both(title)),
+        sectionId = sectionId, labels = {} }
+    state.groups[sectionId] = found
+    return found
+end
+
+-- Search the wording of a merged widget from any underlying setting's existing identity.
+local MERGED_SELECTOR = { choice = true, numberOff = true, pickOrOff = true, mirror = true,
+    attachment = true, borderThickness = true, fadeOrTexture = true, position = true, auraSize = true }
+
+local function AddTerms(words, record)
+    if record.label then words[#words + 1] = record.label end
+    if record.first then words[#words + 1] = record.first end
+    for _, choice in ipairs(record.choices or {}) do
+        local label = type(choice) == "table" and choice[1] or choice
+        if type(label) == "string" then words[#words + 1] = label end
+    end
+    return words
+end
+
+local function ControlWords(state, record)
+    if not record then return end
+    if not record.control or not MERGED_SELECTOR[record.editor] then
+        if record.label or record.first or record.choices then return AddTerms({}, record) end
+        return
+    end
+    local group = record.group
+    local controls = state.controlWords[group]
+    if not controls then
+        controls = {}
+        state.controlWords[group] = controls
+        for _, member in ipairs(group.records) do
+            local id = member.control
+            if id and MERGED_SELECTOR[member.editor] then controls[id] = AddTerms(controls[id] or {}, member) end
+        end
+    end
+    return controls[record.control]
+end
+
+-- One entry per setting key; host settings that share one control and name
+-- (a color's R, G and B) share one entry. A preview-edited setting (X/Y,
+-- size, layer; a catalog rule or a host key) has no control row of its own:
+-- its hit selects the element (position).
+local function AddEntry(mod, state, info, groupInfo, key, rule)
+    local labels = mod.adapter.HostLabels or {}
+    local english = rule and rule.label or labels[key]
+    local shared = not rule and groupInfo.labels[english]
+    if shared then
+        shared.keys[#shared.keys + 1] = key
+        state.byKey[key] = shared
+        return shared
+    end
+    local record = mod.registry.Setting(key)
+    local visible = record and record.label or english
+    local entry = { key = key, keys = { key }, rule = rule, host = rule == nil, label = Tr(visible), english = english, visible = visible,
+        partKey = info.key, groupId = groupInfo.id, sectionId = groupInfo.sectionId, info = info, groupInfo = groupInfo,
+        kinds = {}, kindList = {}, order = #state.entries + 1, extraWords = record and record.searchWords,
+        controlWords = ControlWords(state, record), position = mod.registry.PreviewEdited(record), record = record }
+    if not rule then groupInfo.labels[english] = entry end
+    state.entries[#state.entries + 1], state.byKey[key] = entry, entry
+    return entry
+end
+
+function EditorSearch.LanguageStamp() return Tr("Look") .. "\031" .. Tr("Colors") .. "\031" .. Tr("When shown") end
+
+local function Visit(mod, state, spec, part, group, kind, checkpoint)
+    local info = PartInfo(mod, state, part)
+    local groupInfo = GroupInfo(mod, state, info, group)
+    for _, key in ipairs(state.source.SettingsFor(part, group, kind)) do
+        if checkpoint then checkpoint() end
+        -- An item's switch is indexed with its parent's checklist, not with the item.
+        local entry = not (part.checklist and mod.registry.ItemOf(key)) and state.byKey[key]
+        if entry == nil and not state.skipped[key] then
+            local rule = not key:find(".", 1, true) and SearchableRule(mod, spec, key)
+            if rule or not spec.rules[key] and HostAvailable(mod, key) then
+                entry = AddEntry(mod, state, info, groupInfo, key, rule or nil)
+            else
+                state.skipped[key] = true
+            end
+        end
+        if entry then AddKind(entry, kind) end
+    end
+end
+
+local function CharacterCount(text)
+    if not text:find("[\128-\255]") then return #text end
+    local _, count = text:gsub("[^\128-\191]", "")
+    return count
+end
+
+-- Folded words used by this page, grouped by length for bounded spelling comparisons.
+local function NewVocabulary()
+    local lengths, seen, textSeen = {}, {}, {}
+    local function AddWord(word)
+        if seen[word] then return end
+        seen[word] = true
+        local length = CharacterCount(word)
+        if length >= 5 then
+            local bucket = lengths[length] or {}
+            lengths[length] = bucket
+            bucket[#bucket + 1] = word
+        end
+    end
+    local function Add(text)
+        if not text or textSeen[text] then return end
+        textSeen[text] = true
+        for word in text:gmatch("%S+") do AddWord(word) end
+    end
+    return lengths, Add
+end
+
+-- The words a setting is found by besides its own name.
+local function Finish(mod, state)
+    -- Captions and choices repeat across nameplate types, bars and windows.
+    -- Reuse their folded text while building this index and when local spelling is first requested.
+    local folded = {}
+    local vocabulary, add = NewVocabulary()
+    local function Term(text)
+        local term = folded[text]
+        if not term then
+            term = Fold(text)
+            folded[text] = term
+            add(term)
+        end
+        return term
+    end
+    for _, part in ipairs(state.partList) do add(part.hay) end
+    for _, group in pairs(state.groups) do add(group.fold) end
+    state.vocabulary = vocabulary
+    local kindWords = {}
+    for _, kind in ipairs(Scopes(mod)) do
+        local label = ScopeLabel(mod, kind)
+        kindWords[kind] = label and Term(Both(label)) or ""
+    end
+    for _, entry in ipairs(state.entries) do
+        entry.fold, entry.foldEnglish, entry.foldVisible = Term(entry.label), Term(entry.english), Term(entry.visible)
+        entry.words = " " .. entry.fold .. " " .. Term(Both(entry.english)) .. " "
+        local words = { entry.words, entry.info.hay, entry.groupInfo.fold }
+        for _, kind in ipairs(entry.kindList) do words[#words + 1] = kindWords[kind] end
+        words[#words + 1] = Term(entry.key) .. " "
+        -- The registry's searchWords (English and translated): what the setting's former help named.
+        if entry.extraWords then words[#words + 1] = Term(Both(entry.extraWords)) .. " " end
+        for _, label in ipairs(entry.controlWords or {}) do words[#words + 1] = Term(Both(label)) end
+        for _, choice in ipairs(entry.rule and type(entry.rule.choices) == "table" and entry.rule.choices or {}) do
+            if type(choice) == "string" then words[#words + 1] = Term(Both(choice)) end
+        end
+        entry.hay = table.concat(words, " ") .. " "
+        -- Reject groups with no possible matches before ranking individual rows.
+        local group = entry.groupInfo
+        local terms = group.searchTerms
+        if not terms then terms = {} group.searchTerms = terms end
+        for _, text in ipairs(words) do terms[text] = true end
+    end
+    for _, group in pairs(state.groups) do
+        local seen, words = {}, {}
+        for phrase in pairs(group.searchTerms or {}) do
+            for word in phrase:gmatch("%S+") do
+                if not seen[word] then
+                    seen[word], words[#words + 1] = true, word
+                end
+            end
+        end
+        group.searchHay = " " .. table.concat(words, " ") .. " "
+        group.searchTerms = nil
+    end
+end
+
+-- Built on the first query (or the first menu search), never at load. A
+-- checkpoint lets MSUF's sliced search build pause; the index is published
+-- only complete, so an abandoned build leaves nothing half done.
+local function Index(mod, checkpoint)
+    local stamp = EditorSearch.LanguageStamp()
+    local index = mod.searchState.index
+    if index and index.stamp == stamp then return index end
+    local source, spec = mod.search.Source(), P.EditorRegistry.Catalog(mod)
+    local state = { stamp = stamp, entries = {}, byKey = {}, parts = {}, partList = {}, groups = {}, skipped = {},
+        source = source, controlWords = {} }
+    for _, kind in ipairs(Scopes(mod)) do
+        for _, part in ipairs(source.PartsFor(kind)) do
+            local info = PartInfo(mod, state, part)
+            AddKind(info, kind)
+            -- The part's name on this scope (adapter.PartLabel) finds it too.
+            local label = mod.registry.Label(part, kind)
+            if label and label ~= part.label then info.hay = info.hay .. Fold(label) .. " " end
+            for _, group in ipairs(source.GroupsFor(part, kind)) do Visit(mod, state, spec, part, group, kind, checkpoint) end
+        end
+    end
+    Finish(mod, state)
+    state.skipped = nil
+    mod.searchState.index = state
+    return state
+end
+
+-- Every setting the menu search indexes, in part and group order.
+function Impl.Entries(mod, checkpoint) return Index(mod, checkpoint).entries end
+
+-- The entry of a setting key (shared by host keys of one control), or nil
+-- when the key has no control (hidden, retired, not on this client).
+function Impl.EntryFor(mod, key) return Index(mod).byKey[key] end
+
+-- The part entry (label, kinds) of a part key.
+function Impl.PartFor(mod, partKey) return Index(mod).parts[partKey] end
+
+-- The group entry of a part and group section id (<prefix><part>_<group>).
+function Impl.GroupFor(mod, sectionId) return Index(mod).groups[sectionId] end
+
+function Impl.KindLabel(mod, kind) return ScopeLabel(mod, kind) end
+
+-- The scope a jump opens: the current one when the setting has it there.
+function Impl.KindFor(mod, entry, current)
+    if not entry then return current end
+    local kinds = entry.kinds
+    if current and kinds[current] then return current end
+    for _, kind in ipairs(Scopes(mod)) do
+        if kinds[kind] then return kind end
+    end
+    return current
+end
+
+------------------------------------------------------------------ query
+-- Exact names and prefixes always lead. A query expands player terminology only when the
+-- typed words did not already find the row. This is the shared parts and QoL matcher.
+local PLAYER_WORDS = {
+    { "hp", "health" }, { "mana", "power" }, { "cd", "cooldown" },
+    { "nameplate", "plate" }, { "bag", "inventory" }, { "minimap", "map" },
+    { "tooltip", "tip" }, { "scale", "size" }, { "font", "text" },
+    { "border", "edge" }, { "hide", "show", "visibility" },
+}
+local EMPTY_ALIASES, aliases = {}
+local function PlayerAliases()
+    if not aliases then
+        aliases = {}
+        for _, group in ipairs(PLAYER_WORDS) do
+            for _, word in ipairs(group) do
+                local alternatives = {}
+                for _, other in ipairs(group) do
+                    if other ~= word then alternatives[#alternatives + 1] = " " .. other end
+                end
+                aliases[word] = alternatives
+            end
+        end
+    end
+    return aliases
+end
+
+local function NextCharacter(text, at)
+    local byte = text:byte(at)
+    if not byte then return at end
+    if byte < 128 then return at + 1 end
+    if byte < 224 then return at + 2 end
+    if byte < 240 then return at + 3 end
+    return at + 4
+end
+
+-- A replacement, insertion, deletion or adjacent transposition of one UTF-8 character.
+local function OneEdit(a, b)
+    if math.abs(#a - #b) > 4 then return false end
+    local i = 1
+    while i <= #a and a:byte(i) == b:byte(i) do i = i + 1 end
+    local byte = a:byte(i) or b:byte(i)
+    while byte and byte >= 128 and byte < 192 do
+        i = i - 1
+        byte = a:byte(i)
+    end
+    local left, right = NextCharacter(a, i), NextCharacter(b, i)
+    local tailA, tailB = a:sub(left), b:sub(right)
+    if tailA == tailB or tailA == b:sub(i) or tailB == a:sub(i) then return true end
+    if #a ~= #b or left > #a or right > #b then return false end
+    local nextA, nextB = NextCharacter(a, left), NextCharacter(b, right)
+    return a:sub(i, left - 1) == b:sub(right, nextB - 1)
+        and a:sub(left, nextA - 1) == b:sub(i, right - 1) and a:sub(nextA) == b:sub(nextB)
+end
+
+-- Accordion pages supply completed records on first local use. Editor records collect their
+-- distinct words while folding those same visible names and choices in the existing index.
+local function Vocabulary(index)
+    if index.vocabulary then return index.vocabulary end
+    local lengths, add = NewVocabulary()
+    for _, section in ipairs(index.sections) do
+        add(section.hay)
+        for _, entry in ipairs(section.settings) do add(entry.hay) end
+    end
+    index.vocabulary = lengths
+    return lengths
+end
+
+local function Spellings(index, word)
+    local length = CharacterCount(word)
+    if length < 4 then return EMPTY_ALIASES end
+    local lexicon, found = Vocabulary(index), {}
+    for size = math.max(5, length - 1), length + 1 do
+        for _, candidate in ipairs(lexicon[size] or EMPTY_ALIASES) do
+            if candidate ~= word and OneEdit(word, candidate) then found[#found + 1] = " " .. candidate .. " " end
+        end
+    end
+    return found
+end
+
+local function WordTier(hay, term)
+    if hay:find(term.prefix, 1, true) then return 4 end
+    local aliases, spellings = term.aliases, term.spellings
+    for i = 1, #aliases do
+        if hay:find(aliases[i], 1, true) then return 4 end
+    end
+    for i = 1, #spellings do
+        if hay:find(spellings[i], 1, true) then return 5 end
+    end
+end
+
+local function Tier(record, query, terms)
+    if record.fold == query or record.foldEnglish == query or record.foldVisible == query then return 1 end
+    if record.fold:sub(1, #query) == query or record.foldEnglish:sub(1, #query) == query then return 2 end
+    if record.words:find(" " .. query, 1, true) then return 3 end
+    if #query >= 3 and record.words:find(query, 1, true) then return 4 end
+    local inLabel, tier = #terms > 1, 4
+    for _, term in ipairs(terms) do
+        if inLabel and not record.words:find(term.prefix, 1, true) then inLabel = false end
+        local found = WordTier(record.hay, term)
+        if not found then return end
+        tier = math.max(tier, found)
+    end
+    return inLabel and 3 or tier
+end
+EditorSearch.Tier = Tier
+
+-- The part's name on the result's scope (registry.Label: adapter.PartLabel).
+local function PartLabel(mod, info, kind)
+    return Tr(mod.registry.Label(info.part, kind) or info.english)
+end
+
+local function Path(mod, kind, info, groupInfo)
+    local path, label = {}, ScopeLabel(mod, kind)
+    if label then path[1] = Tr(label) end
+    path[#path + 1] = PartLabel(mod, info, kind)
+    if groupInfo then path[#path + 1] = groupInfo.title end
+    return path
+end
+
+local function SettingResult(mod, entry, kind, tier)
+    return { type = "setting", key = entry.key, keys = entry.keys, label = entry.label, partKey = entry.partKey,
+        groupId = entry.groupId, sectionId = entry.sectionId, kind = kind, tier = tier,
+        path = Path(mod, kind, entry.info, entry.groupInfo) }
+end
+
+-- Whether the part of a result is on now on the result's scope (its switch; a part without one is on).
+local function On(mod, part, scope)
+    return not mod.rows or select(2, mod.rows.Presence(part, scope)) ~= false
+end
+
+local function PartOn(mod, byKind, item)
+    local byPart = byKind[item.kind]
+    if not byPart then byPart = {} byKind[item.kind] = byPart end
+    local on = byPart[item.info]
+    if on == nil then
+        on = On(mod, item.info.part, item.kind)
+        byPart[item.info] = on
+    end
+    return on
+end
+
+-- Within a tier: parts that are on first, then the parts list order, then the shorter name.
+local function Ranked(mod, buckets, limit, states)
+    local out = {}
+    for tier = 1, #buckets do
+        local bucket = buckets[tier]
+        table.sort(bucket, function(a, b)
+            local onA, onB = PartOn(mod, states, a), PartOn(mod, states, b)
+            if onA ~= onB then return onA end
+            if a.order ~= b.order then return a.order < b.order end
+            return #a.label < #b.label
+        end)
+        for _, item in ipairs(bucket) do
+            if limit and #out >= limit then return out end
+            out[#out + 1] = item
+        end
+    end
+    return out
+end
+
+local function Buckets() return { {}, {}, {}, {}, {} } end
+
+local function QueryWords(query, index)
+    local words = {}
+    local groups = PlayerAliases()
+    for word in query:gmatch("%S+") do
+        words[#words + 1] = { word = word, prefix = " " .. word, aliases = groups[word] or EMPTY_ALIASES, spellings = Spellings(index, word) }
+    end
+    return words
+end
+EditorSearch.QueryWords = QueryWords
+
+-- Nameplate types each store independent values and offer navigation to the other types.
+-- Repeated views of the same bar/window setting share a registry record and select its current scope.
+local function ResultIdentity(mod, entry)
+    return mod.spec.searchPerStoredKey and entry or entry.record or entry
+end
+-- Only matching is cached. The current scope and enabled state still decide where each
+-- result lands and how it ranks when the player opens another tab or toggles a part.
+local function Matches(state, query)
+    local matches = state.matches
+    if matches and matches.query == query then return matches end
+    matches = { query = query, entries = {}, parts = {}, tiers = {} }
+    local words = QueryWords(query, state)
+    local groups = {}
+    for _, group in pairs(state.groups) do
+        local eligible = true
+        for _, term in ipairs(words) do
+            if not group.searchHay:find(term.word, 1, true) and not WordTier(group.searchHay, term) then
+                eligible = false
+                break
+            end
+        end
+        groups[group] = eligible
+    end
+    for _, entry in ipairs(state.entries) do
+        local tier = groups[entry.groupInfo] and Tier(entry, query, words)
+        if tier then
+            matches.entries[#matches.entries + 1] = entry
+            matches.tiers[entry] = tier
+        end
+    end
+    for _, info in ipairs(state.partList) do
+        local tier = Tier(info, query, words)
+        if tier then
+            matches.parts[#matches.parts + 1] = info
+            matches.tiers[info] = tier
+        end
+    end
+    state.matches = matches
+    return matches
+end
+
+local function Collect(mod, state, query, kind, scopes)
+    local settings, other, parts, otherParts = Buckets(), Buckets(), Buckets(), Buckets()
+    local matches, chosen = Matches(state, query), {}
+    for _, entry in ipairs(matches.entries) do
+        local record = ResultIdentity(mod, entry)
+        local held = chosen[record]
+        -- A nearby bar's typo match must not replace the more specific stored key.
+        local tier, previous = matches.tiers[entry], held and matches.tiers[held]
+        if not held or tier < previous or tier == previous and entry.kinds[kind] and not held.kinds[kind] then
+            chosen[record] = entry
+        end
+    end
+    for _, entry in ipairs(matches.entries) do
+        if chosen[ResultIdentity(mod, entry)] == entry then
+            local here, tier = entry.kinds[kind], matches.tiers[entry]
+            local targetKind = kind
+            if not here then
+                for _, scope in ipairs(scopes) do
+                    if entry.kinds[scope] then targetKind = scope break end
+                end
+            end
+            local bucket = (here and settings or other)[tier]
+            bucket[#bucket + 1] = { entry = entry, info = entry.info, label = entry.label, order = entry.order,
+                tier = tier, kind = targetKind }
+        end
+    end
+    for _, info in ipairs(matches.parts) do
+        local here, tier = info.kinds[kind], matches.tiers[info]
+        local bucket = (here and parts or otherParts)[tier]
+        bucket[#bucket + 1] = { info = info, label = info.label, order = info.order, tier = tier,
+            kind = here and kind or info.kindList[1] }
+    end
+    return settings, other, parts, otherParts
+end
+
+local function PartResult(mod, item)
+    local info = item.info
+    return { type = "part", partKey = info.key, label = PartLabel(mod, info, item.kind), kind = item.kind, tier = item.tier,
+        path = Path(mod, item.kind, info) }
+end
+
+-- Searches part names, setting names (translated and English), keys and the
+-- parts' search words. Results of the given scope come first, as parts and
+-- settings; matches only other scopes have are otherKinds. limit caps each
+-- list (nil: every match).
+function Impl.Query(mod, text, kind, limit)
+    local result = { parts = {}, settings = {}, otherKinds = {} }
+    local query = Fold(text)
+    if query == "" then return result end
+    local scopes = Scopes(mod)
+    local valid = false
+    for _, scope in ipairs(scopes) do if scope == kind then valid = true end end
+    if not valid then kind = scopes[1] end
+    local index = Index(mod)
+    local settings, other, parts, otherParts = Collect(mod, index, query, kind, scopes)
+    local states = {}
+    for _, item in ipairs(Ranked(mod, parts, limit, states)) do result.parts[#result.parts + 1] = PartResult(mod, item) end
+    for _, item in ipairs(Ranked(mod, settings, limit, states)) do
+        result.settings[#result.settings + 1] = SettingResult(mod, item.entry, item.kind, item.tier)
+    end
+    for _, item in ipairs(Ranked(mod, otherParts, limit, states)) do result.otherKinds[#result.otherKinds + 1] = PartResult(mod, item) end
+    for _, item in ipairs(Ranked(mod, other, limit, states)) do
+        if limit and #result.otherKinds >= limit then break end
+        result.otherKinds[#result.otherKinds + 1] = SettingResult(mod, item.entry, item.kind, item.tier)
+    end
+    return result
+end
+
+-- Opens a result (Enter in the search box): the setting, or the part as a
+-- list click opens it (its remembered tab, Basics first), on the result's
+-- scope. False in combat.
+function Impl.Open(mod, result)
+    local nav = mod.search.Nav()
+    if not result or P.Combat() then return false end
+    if result.type == "part" then return nav.SelectPart(result.partKey, { kind = result.kind }) ~= false end
+    return nav.Reveal(result.key, { kind = result.kind }) == true
+end
+
+------------------------------------------------------------------ the parts list's view
+-- The search a hit opens through: the module's own, or the one its adapter names (SearchApi: a contract, or a page
+-- that searches several modules, HUD).
+function Impl.Api(mod)
+    local hook = mod.adapter.SearchApi
+    return hook and hook() or mod.search
+end
+
+local COLOR_MARK, OTHER_TABS = ":::", "Other tabs"
+EditorSearch.COLOR_MARK = COLOR_MARK
+local NONE = {}
+
+-- The tab an other-scope hit sits on: what leads the path of a hit another module's search brought (its HUD tab),
+-- else the scope's label.
+local function TabOf(mod, hit)
+    if hit.hudModule then return type(hit.path) == "table" and hit.path[1] or nil end
+    local label = ScopeLabel(mod, hit.kind)
+    return label and Tr(label) or nil
+end
+
+-- The unit of a hit's part in `units` (made on its first hit): one per part and scope, and per module for
+-- the hits another module's search brought (hit.hudModule).
+local function UnitOf(host, units, byId, hit, other)
+    local owner = hit.hudModule
+    local id = (owner and owner.id or "") .. "\031" .. tostring(hit.kind) .. "\031" .. hit.partKey
+    local unit = byId[id]
+    if not unit then
+        unit = { partKey = hit.partKey, kind = hit.kind, owner = owner, other = other, settings = {}, tier = hit.tier,
+            seq = #units + 1, tab = other and host.tabOf(hit) or nil }
+        byId[id], units[#units + 1] = unit, unit
+    end
+    unit.tier = math.min(unit.tier, hit.tier)
+    return unit
+end
+
+local function AddHit(host, units, byId, hit, other)
+    local unit = UnitOf(host, units, byId, hit, other)
+    if hit.type == "part" then
+        unit.hit, unit.label, unit.partHit = hit, hit.label, true
+        return
+    end
+    unit.settings[#unit.settings + 1] = hit
+    local path = hit.path
+    unit.label = unit.label or hit.partLabel or type(path) == "table" and path[#path - 1] or hit.label
+end
+
+-- The list group a part sits in (a checklist item sits in its parent's).
+local function ListGroup(mod, partKey)
+    local part = mod.registry.Part(partKey)
+    local parent = part and part.checklistParent
+    return part and (parent or part).listGroup
+end
+
+-- One unit per part with hits, in the query's rank: the hits of the current scope (`here`), then the ones only other
+-- scopes, or the other tabs of a page, have (`other`). A unit: partKey, label, kind, tab (what leads the path of an
+-- other hit), owner (the module of a hit another module's search brought), hit (what Open takes: the part's own,
+-- else one made for it), partHit (its name matched), tier (its best hit's), seq, group (its list group, own hits
+-- only), settings = { setting hit, ... }. `host` = { groupOf(partKey) -> the part's list group, tabOf(hit) -> the
+-- tab an other-scope hit sits on }; a setting hit may carry partLabel (its part's name) for the unit's heading.
+local function Units(host, result)
+    local here, other = {}, {}
+    local byHere, byOther = {}, {}
+    for _, hit in ipairs(result.parts or NONE) do AddHit(host, here, byHere, hit, false) end
+    for _, hit in ipairs(result.settings or NONE) do AddHit(host, here, byHere, hit, false) end
+    for _, hit in ipairs(result.otherKinds or NONE) do AddHit(host, other, byOther, hit, true) end
+    for _, units in ipairs({ here, other }) do
+        for _, unit in ipairs(units) do
+            unit.hit = unit.hit or { type = "part", partKey = unit.partKey, kind = unit.kind, hudModule = unit.owner,
+                label = unit.label, tier = unit.tier }
+            if not unit.other then unit.group = host.groupOf(unit.partKey) end
+        end
+    end
+    return here, other
+end
+EditorSearch.Units = Units
+
+-- A setting hit's current value as the list shows it: the catalog's short text, ":::" for a color, nothing
+-- for a setting without a catalog rule or one the preview edits (position, size, layer).
+local function Value(mod, hit)
+    local owner = hit.hudModule or mod
+    local key = hit.key
+    local rule = owner.rows.Rule(key)
+    if not rule then return nil end
+    local record = owner.registry.Setting(key)
+    if rule.color or record and record.color then return COLOR_MARK end
+    if record and (owner.registry.PreviewEdited(record) or record.previewOnly) then return nil end
+    local spec, value = P.catalog[owner.id], nil
+    if spec and spec.rules[key] then value = P.Get(owner.id, key) end
+    local text = owner.rows.Format(key, value)
+    return text ~= "" and text or nil, value ~= false and (not record or record.off == nil or record.off ~= value)
+end
+
+-- What the parts list's search field needs (Menu/ElementListSearch.lua, model.SEARCH): Scope(), Units(text) ->
+-- here, other; Open(hit) -> opened; Value(hit) -> text or nil; `other`, the title of the other-scope section.
+-- Optional texts (English; a page without a parts list, Menu/PageSearch.lua): hint (the field's placeholder),
+-- count ("%d ... · %d ..." of the count line) and empty (the line for no match).
+function Impl.List(mod)
+    local state = mod.searchState
+    if state.list then return state.list end
+    local texts = mod.spec.searchTexts or NONE
+    local list = { other = texts.otherKinds or OTHER_TABS }
+    local host = { tabOf = function(hit) return TabOf(mod, hit) end, groupOf = function(key) return ListGroup(mod, key) end }
+    function list.Scope() return P.EditorRegistry.Scope(mod) end
+    function list.Units(text) return Units(host, mod.search.Api().Query(text, list.Scope())) end
+    function list.Open(hit) return mod.search.Api().Open(hit) end
+    function list.On(unit)
+        local owner = unit.owner or mod
+        local part = owner.registry.Part(unit.partKey)
+        return not part or On(owner, part, unit.kind)
+    end
+    function list.Value(hit) return Value(mod, hit) end
+    state.list = list
+    return list
+end
+
+function EditorSearch.New(mod)
+    mod.searchState = mod.searchState or {}
+    local search = P.EditorRegistry.Bind(Impl, mod)
+    search.Fold = Fold
+    if type(mod.spec.scopes) == "table" then search.KINDS = mod.spec.scopes end
+    mod.search = search
+    return search
+end

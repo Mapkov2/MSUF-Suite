@@ -34,6 +34,7 @@ Load("MSUF_Suite", {})
 local Suite, P = env.MSUFSuite, {}
 assert(Suite.Database.Initialize(nil))
 Suite.Suite.Config("damageMeter").enabled = true
+dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
 
 local api=M.Search._CoreAPI
@@ -112,91 +113,83 @@ for _, record in ipairs(Ready()) do
     local key = record.exactTarget and record.exactTarget.settingKey
     if key then records[key] = record end
 end
-for key, section in pairs({
-    font = "text", leftSize = "namesFont", showRealm = "namesFont", rightSize = "valuesFont",
-    numberFormat = "valuesFont", englishNumbers = "valuesFont", valueOrder = "valuesFont",
-}) do
-    local record = assert(records["msufsuite.damageMeter." .. key], "missing cold text setting: " .. key)
-    assert(record.exactTarget.sectionId == "suite_damageMeter_" .. section, "cold search routed to the old text accordion: " .. key)
+-- The damage meter runs on the editor shell (pattern v2): every setting's search row opens its
+-- registry part and group (the old accordion ids land through the registry's legacy table), and
+-- a geometry key selects its element in the preview with the exact field.
+local editor = assert(P.EditorRegistry.Modules().damageMeter, "the damage meter is not on the editor shell")
+local function Target(key) return (editor.nav.SearchTarget(P.catalog.damageMeter.rules[key])) end
+for _, key in ipairs({ "font", "showRealm", "numberFormat", "englishNumbers", "valueOrder", "visibility", "w1LoadVisibility",
+    "w1GroupCondition", "w1RequireTarget", "w1HideDungeon", "w1HideWorld" }) do
+    local record = assert(records["msufsuite.damageMeter." .. key], "missing cold setting: " .. key)
+    assert(record.exactTarget.sectionId == Target(key), "cold search routed outside the registry part: " .. key)
 end
-for _, key in ipairs({ "visibility", "w1LoadVisibility", "w1GroupCondition", "w1RequireTarget", "w1HideDungeon", "w1HideWorld" }) do
-    local record = assert(records["msufsuite.damageMeter." .. key], "missing cold load condition: " .. key)
-    local section = key == "visibility" and "globalVisibility" or "loadConditions"
-    assert(record.exactTarget.sectionId == "suite_damageMeter_" .. section, "load condition search opened the wrong accordion: " .. key)
-end
-local colorSections = { leftColor = "suite_damageMeter_namesFont", rightColor = "suite_damageMeter_valuesFont" }
+local colorSections = { leftColor = Target("leftColor"), rightColor = Target("rightColor") }
 for _, row in ipairs(P.SearchRows()) do
     if row.suiteModuleId == "damageMeter" and colorSections[row.suiteRuleKey] then
-        assert(row.sectionId == colorSections[row.suiteRuleKey], "color search still opens the old Text and numbers section")
+        assert(row.sectionId == colorSections[row.suiteRuleKey], "color search opens outside its part")
         colorSections[row.suiteRuleKey] = nil
     end
 end
-assert(not next(colorSections), "a moved text color is missing from search")
+assert(not next(colorSections), "a text color is missing from search")
 c.settingsSize = nil
 local saved = {}
+local rowsByKey = {}
+for _, row in ipairs(P.SearchRows()) do
+    if row.suiteModuleId == "damageMeter" and row.suiteRuleKey then rowsByKey[row.suiteRuleKey] = row end
+end
 for _, button in ipairs({"settings", "reset", "session", "type", "target"}) do
     local key = button.."Size"
     saved[key] = P.Get("damageMeter", key)
-    assert(records["msufsuite.damageMeter."..key], "missing cold setting: "..key)
+    assert(rowsByKey[key], "missing cold setting: "..key)
 end
 assert(M.activeKey ~= "suite_damageMeter", "fixture prebuilt the target page")
+local function OpenRow(row)
+    assert(M.SelectPage("home"))
+    local record
+    for _, candidate in ipairs(Ready()) do
+        if candidate.sectionId == row.sectionId and candidate.label == row.label then record = candidate end
+    end
+    record = assert(record, "the search index lost a row: " .. tostring(row.label))
+    local opened, anchored = api.OpenSearchTarget(record.key, record.label, record.label, record.anchor, record.route, record.exactTarget)
+    mw:RunTimers()
+    return opened and anchored
+end
+-- A header button's size (preview-edited): the hit opens its part and selects an element of that
+-- part in the preview (the shared geometry row's search preparation selects with the row's first
+-- key; Select in preview on the exact key is checked by suite_damage_meter_preview_geometry_contract).
+local Meta = P.DamageMeterPreviewMeta
+local function OnPart(handle, partKey)
+    return not handle or not handle:IsVisible() or Meta.HANDLES[handle.metaId].part == partKey
+end
 local function CheckRoutes()
     for _, button in ipairs({"settings", "reset", "session", "type", "target"}) do
         local key = button.."Size"
-        assert(M.SelectPage("home"))
-        local record = records["msufsuite.damageMeter."..key]
-        Ready()
-        local query = P.Tr("Damage meter") .. " " .. P.Tr(({settings="Window settings",reset="Reset combat data",session="Fight",type="Meter",target="Filter damage by target"})[button]) .. " " .. record.label
-        local ranked, matched = api.SearchPages(query), false
-        for i=1,math.min(6,#ranked) do if ranked[i].exactTarget and ranked[i].exactTarget.settingKey == record.exactTarget.settingKey then matched=true end end
-        if not matched then print("QUERY",query); for i=1,math.min(12,#ranked) do print(i,ranked[i].label,ranked[i].exactTarget and ranked[i].exactTarget.settingKey) end end
-        assert(matched, "contextual query missed top six: "..key)
-        local selected, anchored, exact = api.OpenSearchTarget(record.key, record.label, record.label, record.anchor, record.route, record.exactTarget)
-        mw:RunTimers()
-        assert(selected and anchored and exact, "not exact: "..key)
-        local found = assert(M.RuntimeControlCatalog.Get(record.exactTarget.controlId), key)
-        assert(found.widget and found.widget:IsVisible(), "setting widget hidden: "..key)
+        assert(OpenRow(rowsByKey[key]), "the search hit did not open: " .. key)
+        local preview = P.DamageMeterPreviewNav.preview
+        local handle = preview and preview.viewport._selectedHandle
+        local _, partKey = editor.nav.Current()
+        assert(partKey == editor.registry.PartOf(key).key, "the search hit opened another part: " .. key)
+        assert(OnPart(handle, partKey), "the search hit selected an element of another part: " .. key)
     end
 end
 CheckRoutes()
 do
-    local old = P.Meta("suite_damageMeter", "damageMeter", "visibility", "setting", "suite_damageMeter_loadConditions")
-    local opened, anchored, exact = api.OpenSearchTarget("suite_damageMeter", "", nil, nil, {}, old)
-    mw:RunTimers()
-    assert(opened and anchored and exact, "previous shared visibility route missed the new accordion")
-end
-do
-    local positions, bySection = {}, {}
-    for _, record in ipairs(Ready()) do
-        if record.sectionId then bySection[record.sectionId] = record end
-    end
-    for _, row in ipairs(P.SearchRows()) do
-        if row.suiteModuleId == "damageMeter" and row.sectionId
-            and row.sectionId:match("^suite_damageMeter_preview_offset_") then positions[row.suiteRuleKey] = row end
-    end
-    for _, key in ipairs({ "settingsOffsetX", "resetOffsetY", "typeOffsetX", "targetOffsetY", "w1X", "timerX", "timerDockY" }) do
-        local row = assert(positions[key], "missing preview position search result: " .. key)
-        assert(row.kind == "textinput" and not row.settingKey and not records["msufsuite.damageMeter." .. key],
-            "position still advertises an accordion slider: " .. key)
-        assert(bySection[row.sectionId], "position was lost when indexing the search results: " .. key)
-    end
     local c = P.S.Config("damageMeter")
     local before = c.settingsOffsetX
     local function OpenPosition(key)
-        assert(M.SelectPage("home"))
-        local record = assert(bySection[positions[key].sectionId])
-        local opened, anchored = api.OpenSearchTarget(record.key, record.label, record.label, record.anchor, record.route, record.exactTarget)
-        mw:RunTimers()
-        assert(opened and anchored and ui.meterPreview.selection.axisX:IsVisible(), "position search did not reach the preview: " .. key)
+        assert(OpenRow(assert(rowsByKey[key], "missing preview position search result: " .. key)),
+            "position search did not open: " .. key)
+        assert(ui.meterPreview.selection.axisX:IsVisible(), "position search did not reach the preview: " .. key)
     end
     OpenPosition("settingsOffsetX")
-    assert(ui.meterPreview.viewport._selectedHandle == ui.meterPreview.targets.buttons.settings
-        and c.settingsOffsetX == before, "position search changed a saved value or selected the wrong handle")
+    assert(OnPart(ui.meterPreview.viewport._selectedHandle, "buttons") and c.settingsOffsetX == before,
+        "position search changed a saved value or selected another part's element")
     OpenPosition("w1X")
     assert(ui.meterPreview.viewport._selectedHandle == ui.meterPreview.screen.window, "window search did not open screen placement")
     ui.meterPreview.showScreen(false)
 end
-for key in pairs(ui.meterPreview.layers) do ui.meterPreview.layers[key] = false end
+-- The true preview has no preview-only layers: parts are hidden by their real settings only.
+assert(ui.meterPreview.layers == nil, "the meter preview still keeps preview-only layers")
 c.headerVisible, c.headerSelectors, c.targetSelector = false, false, false
 ui.refreshPreview()
 CheckRoutes()

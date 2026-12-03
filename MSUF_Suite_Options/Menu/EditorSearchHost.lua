@@ -1,0 +1,397 @@
+local _, P = ...
+-- MSUF's menu search on an editor page. Rows come from the module's registry
+-- through its search (EditorSearch.Entries): one per setting, on the section
+-- of its part and group (<prefix><part>_<group>), and one per part, so a
+-- setting is found before its All settings panel was ever built. Every hit
+-- opens on one path through the module's navigation: the target resolver
+-- below notes the setting, the page's missing-section resolver (EditorNav)
+-- asks ResolveSection first, and that reveals it once, on the right scope.
+-- Old section ids from saved favourites and links reach the navigation
+-- through the registry's LegacySection. A preview-edited setting (X/Y, size,
+-- layer; a catalog rule or a host key), a host color (registry flag color), a
+-- host key without a control and a part's own switch (the parts list's switch, a
+-- checklist item's checkbox) have no exact control: their hit lands where the
+-- navigation reveals it.
+-- Menu/Search.lua asks P.EditorSearchHost.AppendRows for every module page.
+-- P.EditorSearchHost.New(mod) returns mod.searchHost (P.NameplatesSearchHost)
+-- and registers the target resolver (spec.searchResolver names it). Module
+-- hooks (mod.adapter, optional): TargetKey(target) -> key (targets that name
+-- no setting key), Redirect(target, key, record) -> page, focus, route (a hit
+-- another page shows).
+local Tr = P.Tr
+local EditorSearchHost = {}
+P.EditorSearchHost = EditorSearchHost
+local Impl = {}
+
+------------------------------------------------------------------ rows
+local function RowKind(rule)
+    if rule.color then return "color" end
+    if rule.font or rule.texture or rule.choices then return "dropdown" end
+    local default = type(rule.default)
+    return default == "boolean" and "toggle" or default == "number" and "slider" or default == "string" and "textinput" or nil
+end
+
+-- English words stay searchable next to their translation.
+local function Add(list, text)
+    if type(text) ~= "string" or text == "" then return end
+    list[#list + 1] = text
+    local translated = Tr(text)
+    if translated ~= text then list[#list + 1] = translated end
+end
+
+-- The scopes a setting has when it is not on all of them.
+local function KindsText(mod, kindList)
+    if #kindList >= #mod.registry.Scopes() then return nil end
+    local names = {}
+    for _, kind in ipairs(kindList) do
+        local label = mod.search.KindLabel(kind)
+        if label then names[#names + 1] = Tr(label) end
+    end
+    return #names > 0 and table.concat(names, ", ") or nil
+end
+
+-- The part's name on the scope a hit opens (registry.Label: adapter.PartLabel).
+local function PartLabel(mod, info)
+    return Tr(mod.registry.Label(info.part, mod.search.KindFor(info, P.EditorRegistry.Scope(mod))) or info.english)
+end
+
+local function Breadcrumb(mod, kindList, ...)
+    local path = table.concat({ ... }, " > ")
+    local kinds = KindsText(mod, kindList)
+    return kinds and (kinds .. " > " .. path) or path
+end
+
+local function Words(mod, partKey)
+    local words = mod.adapter.Words
+    if type(words) == "function" then return words(partKey) end
+    return words and words[partKey] or nil
+end
+
+local function Keywords(mod, spec, entry, info, rule)
+    local list = {}
+    Add(list, spec.title)
+    if entry then Add(list, entry.english) end
+    Add(list, info.english)
+    if entry then Add(list, entry.groupInfo.group.title or entry.groupId) end
+    for _, kind in ipairs((entry or info).kindList) do Add(list, mod.search.KindLabel(kind)) end
+    local words = Words(mod, info.key)
+    if words then list[#list + 1] = words end
+    if entry then
+        Add(list, entry.extraWords)
+        for _, label in ipairs(entry.controlWords or {}) do Add(list, label) end
+    end
+    if rule then
+        Add(list, rule.help)
+        for _, choice in ipairs(type(rule.choices) == "table" and rule.choices or {}) do Add(list, choice) end
+    end
+    return list
+end
+
+-- The setting's identity is the catalog's (P.Meta on its part and group). The
+-- row names its setting key and section, not the control id: the host then
+-- finds the built control by its key and runs the control's own search
+-- preparation, which reveals it inside the inspector.
+local function SettingOwner(mod, spec, entry)
+    if entry.rule then return spec, entry.key, entry.rule end
+    local owner, key = entry.key:match("^([^:]+):(.+)$")
+    if owner then
+        for _, id in ipairs(mod.spec.feeds or {}) do
+            local feed = id == owner and P.catalog[id]
+            if feed and feed.rules[key] then return feed, key, feed.rules[key] end
+        end
+    end
+    return spec, entry.key, nil
+end
+
+local function SettingRow(mod, page, spec, entry)
+    local owner, key, rule = SettingOwner(mod, spec, entry)
+    local kind = rule and RowKind(rule) or "control"
+    if not kind then return nil end
+    local meta = P.Meta(page.key, owner.id, key, "setting", entry.sectionId)
+    local section = Breadcrumb(mod, entry.kindList, PartLabel(mod, entry.info), entry.groupInfo.title)
+    local label = entry.label
+    if key == "enabled" and rule then
+        local title = Tr(owner.title)
+        if label ~= title then label = title .. " · " .. label end
+    elseif page.key == "suite_tooltips" then
+        if entry.visible == "X" then label = Tr("Horizontal offset")
+        elseif entry.visible == "Y" then label = Tr("Vertical offset") end
+    end
+    return {
+        pageKey = page.key, kind = kind, label = label, section = section,
+        keywords = Keywords(mod, owner, entry, entry.info, rule), help = rule and rule.help and Tr(rule.help) or nil,
+        suiteModuleId = owner.id, suiteRuleKey = rule and key or nil, settingKey = rule and meta.settingKey or nil,
+        sectionId = meta.sectionId, anchorText = kind == "color" and section or nil,
+    }
+end
+
+local function PartRow(mod, page, spec, info)
+    local kinds = KindsText(mod, info.kindList)
+    return { pageKey = page.key, kind = "section", label = PartLabel(mod, info), section = kinds,
+        keywords = Keywords(mod, spec, nil, info), suiteModuleId = mod.id, sectionId = mod.prefix .. info.key }
+end
+
+-- The menu search asks for each module of a page; true when the rows are ours.
+function Impl.AppendRows(mod, rows, page, spec, checkpoint)
+    if spec.id ~= mod.id then return false end
+    local parts, include = {}, mod.adapter.SidebarSearchable
+    for _, entry in ipairs(mod.search.Entries(checkpoint)) do
+        if checkpoint then checkpoint() end
+        if not parts[entry.partKey] then
+            parts[entry.partKey] = true
+            rows[#rows + 1] = PartRow(mod, page, spec, entry.info)
+        end
+        -- The global sidebar may use one representative for an instance family. In-page search keeps all its keys.
+        if not include or include(entry.key) ~= false then rows[#rows + 1] = SettingRow(mod, page, spec, entry) end
+    end
+    return true
+end
+
+-- Every module with an editor registry: its rows (Menu/Search.lua); false
+-- when the page's module has none. A port that registered its data alone
+-- (P.EditorRegistry.Register, REGISTRY_FORMAT) gets its editor parts here,
+-- on the first search, so its settings and target resolver are there before
+-- the page was ever built.
+function EditorSearchHost.AppendRows(rows, page, spec, checkpoint)
+    local mod = spec and P.EditorRegistry.Modules()[spec.id]
+    if not (mod and mod.registry) then return EditorSearchHost.Fed(page, spec) end
+    if not mod.searchHost then P.EditorShell.Ensure(mod) end
+    local host = mod.searchHost
+    if not host then return false end
+    -- adapter.PrepareSearch() (DataTexts: register the configured bars) and adapter.SearchRows(rows,
+    -- page) (rows of module actions that are not settings) are optional.
+    local prepare, extra = mod.adapter.PrepareSearch, mod.adapter.SearchRows
+    if prepare then prepare() end
+    local result = host.AppendRows(rows, page, spec, checkpoint)
+    if result and extra then extra(rows, page) end
+    return result
+end
+
+-- A catalog module whose settings another module's registry on the same page
+-- shows (spec.feeds, e.g. Chat's chatComfort): its rows come with that
+-- registry's, so the menu search builds none of its own (true).
+function EditorSearchHost.Fed(page, spec)
+    for _, mod in pairs(P.EditorRegistry.Modules()) do
+        for _, id in ipairs(mod.registry and mod.spec.feeds or {}) do
+            if id == spec.id and page and mod.page == page.key then return true end
+        end
+    end
+    return false
+end
+
+------------------------------------------------------------------ opening
+-- A part and group (or part) section id of these rows, or nil for any other id.
+local function NewSection(mod, sectionId)
+    local prefix = mod.prefix
+    if type(sectionId) ~= "string" or sectionId:sub(1, #prefix) ~= prefix then return nil end
+    local group = mod.search.GroupFor(sectionId)
+    if group then return mod.search.PartFor(group.partKey), group end
+    local rest = sectionId:sub(#prefix + 1)
+    if not rest:find("_", 1, true) then return mod.search.PartFor(rest), nil end
+end
+
+-- The first setting of a group on that scope, any scope if none has it.
+local function FirstEntry(mod, info, group, kind)
+    local fallback
+    for _, entry in ipairs(mod.search.Entries()) do
+        if entry.partKey == info.key and entry.groupInfo == group then
+            if entry.kinds[kind] then return entry end
+            fallback = fallback or entry
+        end
+    end
+    return fallback
+end
+
+local function SuiteKey(mod, target)
+    local key = type(target) == "table" and type(target.settingKey) == "string"
+        and target.settingKey:match("^msufsuite%." .. mod.id .. "%.(.+)$")
+    return key or nil
+end
+
+-- The setting a target names: its Suite setting key, the module's own answer
+-- (adapter.TargetKey), or for host settings, which carry none, the row of
+-- that group and label.
+local function TargetKey(mod, target)
+    local key = SuiteKey(mod, target)
+    if key then return key end
+    if type(target.settingKey) == "string" then
+        local owner, field = target.settingKey:match("^msufsuite%.([^.]+)%.(.+)$")
+        local hosted = owner and (owner .. ":" .. field)
+        if hosted and mod.registry.Setting(hosted) then return hosted end
+    end
+    local hook = mod.adapter.TargetKey
+    key = hook and hook(target)
+    if key then return key end
+    local group = mod.search.GroupFor(target.sectionId or "")
+    if not group or type(target.label) ~= "string" then return nil end
+    local previous = group.labels[target.label]
+    if previous then return previous.key end
+    for _, entry in pairs(group.labels) do
+        if entry.label == target.label or entry.english == target.label or Tr(entry.english) == target.label then
+            return entry.key
+        end
+    end
+end
+
+local function Copy(target)
+    local copy = {}
+    for field, value in pairs(target) do copy[field] = value end
+    return copy
+end
+
+-- The hit being opened (its setting key) and where it landed: MSUF asks the
+-- missing-section resolver again while it scrolls to the hit and prepares the
+-- found row, so each hit reveals once.
+local function View(nav)
+    local kind, part, tab = nav.Current()
+    return tostring(kind) .. "\031" .. tostring(part) .. "\031" .. tostring(tab)
+end
+
+local function Landed(mod, field, value, nav)
+    local landed = mod.hostState.landed
+    return landed ~= nil and landed[field] == value and landed.view == View(nav)
+end
+
+-- Named search resolver: runs before MSUF selects the page. A hit another
+-- page shows goes there (adapter.Redirect); any other hit notes its setting
+-- for ResolveSection. A preview-edited setting has no control, so its hit
+-- lands on what the navigation reveals.
+function Impl.ResolveTarget(mod, page, target)
+    local state = mod.hostState
+    state.pending, state.pendingScope, state.landed = nil, nil, nil
+    if page ~= mod.page or type(target) ~= "table" then return end
+    -- The native host runs each named resolver in order. A former page owner may already have
+    -- rewritten this exact setting as a part, preview, or palette target before this callback.
+    if target.suiteRevealOwner == mod.id and mod.registry.Setting(target.suiteRevealKey) then
+        state.pending = target.suiteRevealKey
+        return
+    end
+    local key = TargetKey(mod, target)
+    local record = key and mod.registry.Setting(key)
+    if not record or record.font == "suite" and not mod.rows.SuiteFont() then
+        local redirect = mod.adapter.Redirect
+        local destination, focus, route
+        if redirect then destination, focus, route = redirect(target, key, record) end
+        if destination then return destination, focus, route end
+        if not record then return end
+    end
+    state.pending = key
+    -- A stored bar key names its exact scope. A favorite can open that row without indexing the
+    -- settings of every other imported bar. Search results still use the full index.
+    local kind = mod.spec.storedScope and mod.spec.storedScope(key)
+    local sectionId, position, host
+    if kind then
+        local part, group = mod.registry.HomeOf(key)
+        sectionId, position = mod.registry.SectionId(part, group), mod.registry.PreviewEdited(record)
+        state.pendingScope = kind
+    else
+        local entry = mod.search.EntryFor(key)
+        if not entry then
+            -- A warm overlay action can retain its control identity but lose its section in the
+            -- host catalog. Restore the owning group so selecting it also restores the right scope.
+            if target.sectionId or not target.controlId then return end
+            local part, group = mod.registry.PartOf(key)
+            if not group then return end
+            local focus = Copy(target)
+            focus.sectionId = mod.registry.SectionId(part, group)
+            focus.suiteRevealOwner, focus.suiteRevealKey = mod.id, key
+            return page, focus
+        end
+        sectionId, position, host = entry.sectionId, entry.position, entry.host
+        kind = mod.search.KindFor(entry, P.EditorRegistry.Scope(mod))
+    end
+    -- A hit with no control of its own lands on what the navigation reveals.
+    local landed = position or record.color or host and record.noControl
+        or record.control and record.control ~= key or mod.registry.SwitchOnly(record, key)
+    local blocked = record.showWhen and P.MergedRows.HiddenBy(mod.id, record, key, kind)
+    if not (landed or blocked or target.sectionId ~= sectionId) then return end
+    local copy = Copy(target)
+    copy.sectionId = sectionId
+    if landed or blocked then
+        copy.suiteRevealOwner, copy.suiteRevealKey = mod.id, key
+        copy.settingKey, copy.controlId, copy.controlPath, copy.identityKey = nil, nil, nil, nil
+    end
+    return page, copy
+end
+
+-- Reveals what a section id names: the noted setting, the first setting of a
+-- group, a status offset, an old section id the registry places (before a
+-- part of the same name), or a part. Returns the section id that shows.
+local function Open(mod, nav, sectionId, key, storedScope)
+    if key and storedScope then
+        nav.Reveal(key, { kind = storedScope, quiet = true })
+        return sectionId, key
+    end
+    local current = (nav.Current())
+    local info, group = NewSection(mod, sectionId)
+    local entry = key and mod.search.EntryFor(key)
+    if not key then
+        entry = group and FirstEntry(mod, info, group, current)
+            or mod.search.EntryFor(sectionId:match("^" .. mod.prefix .. "status_offset_(.+)$") or "")
+        key = entry and entry.key
+    end
+    if key then
+        nav.Reveal(key, { kind = mod.search.KindFor(entry, current), quiet = true })
+        return entry and entry.sectionId or sectionId, key
+    end
+    if mod.search.Source().LegacySection(sectionId) then
+        nav.RevealSection(sectionId)
+        return sectionId
+    end
+    if not info then return nil end
+    nav.SelectPart(info.key, { kind = info.kinds[current] and current or info.kindList[1], tab = "all" })
+    return sectionId
+end
+
+-- The page's missing-section resolver asks this first. True and the section
+-- id that shows when the navigation took the section; a section MSUF asks
+-- for again while it shows opens no second time.
+function Impl.ResolveSection(mod, sectionId)
+    if type(sectionId) ~= "string" then return false end
+    local nav, state = mod.search.Nav(), mod.hostState
+    if Landed(mod, "sectionId", sectionId, nav) then return true, state.landed.shown end
+    local key, scope = state.pending, state.pendingScope
+    state.pending, state.pendingScope, state.landed = nil, nil, nil
+    local shown, revealed = Open(mod, nav, sectionId, key, scope)
+    if not shown then return false end
+    state.landed = { sectionId = sectionId, shown = shown, key = revealed, view = View(nav) }
+    return true, shown
+end
+
+-- A found row's preparation before MSUF focuses it (EditorSettingRows):
+-- revealed already when its section was missing, else revealed here once.
+-- The key a prepare reveals: the hit's own setting, else the one the hit just
+-- landed on (ResolveTarget strips the setting from the target), else the row's
+-- first key. A row of several settings (one control) would otherwise reveal
+-- its first setting instead of the hit.
+local function PrepareKey(mod, row, target)
+    local key = SuiteKey(mod, target)
+    if key then return key end
+    local landed = mod.hostState.landed
+    for _, candidate in ipairs(landed and row.keys or {}) do
+        if candidate == landed.key then return candidate end
+    end
+    return row.keys[1]
+end
+
+local function Prepare(mod, row, target)
+    local nav, key, state = mod.search.Nav(), PrepareKey(mod, row, target), mod.hostState
+    if Landed(mod, "key", key, nav) then return true end
+    nav.Reveal(key, { quiet = true })
+    state.landed = state.landed or {}
+    state.landed.key, state.landed.view = key, View(nav)
+    return true
+end
+
+function EditorSearchHost.New(mod)
+    mod.hostState = {}
+    local host = P.EditorRegistry.Bind(Impl, mod)
+    mod.searchHost = host
+    mod.rows.Prepare = function(row, target) return Prepare(mod, row, target) end
+    local name = mod.spec.searchResolver or ("MSUF_Suite." .. mod.id .. "EditorSearch")
+    P.Suite.HostBridge.RegisterSearchTargetResolver(P.M, name, host.ResolveTarget)
+    return host
+end
+
+-- Hand the ready editor collector to the cold host search provider.
+P.AppendEditorSearchRows = EditorSearchHost.AppendRows

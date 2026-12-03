@@ -53,6 +53,10 @@ function sliderMethods:SetThumbTexture(path)
     self.thumbTexture:SetTexture(path)
 end
 function sliderMethods:GetThumbTexture() return self.thumbTexture end
+function sliderMethods:SetScrollChild(child) self.scrollChild = child end
+function sliderMethods:GetScrollChild() return self.scrollChild end
+function sliderMethods:SetVerticalScroll(offset) self.scrollOffset = offset end
+function sliderMethods:GetVerticalScroll() return self.scrollOffset or 0 end
 local M = world.core.MSUF2
 M.frame = { IsShown = function() return true end }
 env.InCombatLockdown = function() return false end
@@ -89,6 +93,7 @@ local Suite = env.MSUFSuite
 assert(Suite.Database.Initialize(nil), "Suite test profile did not initialize")
 for _, id in ipairs(Suite.SuiteOrder) do Suite.Suite.Config(id).enabled = true end
 local P = {}
+dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, LoadAddOn)
 LoadAddOn("MSUF_Suite_Options", P)
 for _, feature in ipairs(P.QualityOfLifeSearchFeatures or {}) do
     Suite.Suite.Config(feature.id)[feature.switch] = true
@@ -127,6 +132,65 @@ end
 
 ------------------------------------------------------------------ every uniquely named Suite row
 local rows = P.SearchRows()
+-- Both Suite boxes rank against the shown page. Count actual settings reached by
+-- common names and one-letter edits so additions cannot hide a prior success.
+local function CheckSuitePageFindability()
+    local minimap = P.EditorRegistry.Module("minimap")
+    local bags = P.EditorRegistry.Module("bags")
+    local probes = {
+        { "border color", minimap, "borderColor" },       -- direct
+        { "edge color", minimap, "borderColor" },         -- player terminology
+        { "map scale", minimap, "size" },
+        { "broder color", minimap, "borderColor" },       -- adjacent transposition
+        { "boder color", minimap, "borderColor" },        -- omitted letter
+        { "bordar color", minimap, "borderColor" },       -- replaced letter
+        { "minmimap size", minimap, "size" },             -- extra letter
+        { "inventory presentation", bags, "windowPresentation" },
+    }
+    local menus = {
+        { "actionbars", "text shadow", "fontShadow" }, { "chat", "chat sytle", "minimalChrome" },
+        { "damageMeter", "text rendering", "rendering" }, { "dataTexts", "text pading", "padding" },
+        { "skinning", "color palete", "skin:theme.preset" }, { "tooltipAppearance", "tip size", "tooltipVisibility:scale" },
+        { "nameplates", "plate scale", "nativeSize" }, { "objectives", "tracker widht", "width" },
+        { "characterPanel", "panel sytle", "mode" }, { "announcements", "backgrund opacity", "backgroundOpacity" },
+        { "questProgress", "quest notice widht", "width" }, { "runSummary", "sumary width", "width" },
+        { "xpBar", "bar heigth", "height" },
+        { "afkScreen", "enabel module", "enabled" }, { "planningTools", "weekly progres", "weekly" },
+        { "hudVisibility", "dimmed opactiy", "opacity" }, { "lootToastFilter", "minimum item qulity", "minQuality" },
+    }
+    if P.Suite.Client.isForever then
+        menus[#menus + 1] = { "flightTimer", "flight stpos", "showStops" }
+    else
+        menus[#menus + 1] = { "skyriding", "bar heigth", "barHeight" }
+    end
+    for _, probe in ipairs(menus) do
+        local mod = assert(P.EditorRegistry.Module(probe[1]), probe[1])
+        probes[#probes + 1] = { probe[2], mod, probe[3] }
+    end
+    local score = 0
+    for _, probe in ipairs(probes) do
+        local query, mod, key = unpack(probe)
+        local entry = assert(mod.search.EntryFor(key), mod.id .. "." .. key)
+        local found, hits = false, mod.search.Query(query, entry.kindList[1])
+        for _, hit in ipairs(hits.settings) do
+            if hit.key == key then found = true break end
+        end
+        if found then score = score + 1 end
+        Check(found, flavor .. ": Suite page search missed " .. mod.id .. "." .. key .. " for " .. query)
+    end
+    for _, mod in ipairs({ minimap, bags }) do
+        local hits = mod.search.Query("border", mod.registry.Scopes()[1])
+        Check(#hits.settings > 0, flavor .. ": border did not reach " .. mod.id)
+        for _, hit in ipairs(hits.settings) do
+            Check(mod.search.EntryFor(hit.key) ~= nil, flavor .. ": another page leaked into " .. mod.id)
+        end
+    end
+    local exact = minimap.search.Query(P.Tr("Border color"), "all").settings[1]
+    Check(exact and exact.key == "borderColor" and exact.tier == 1, flavor .. ": typo matching outranked the exact visible setting")
+    print(("Suite local search findability %s %d/%d"):format(flavor, score, #probes))
+end
+CheckSuitePageFindability()
+
 local Normalize = M.Search.Text.NormalizeSearchText
 local byName = {}
 for _, rec in ipairs(ReadySearchRecords()) do
@@ -186,7 +250,19 @@ Expect("stance bar", "suite_actionbars", "Stance bar", 1)
 Expect("sound when ready", "suite_cooldownManager", "Sound when ready", 1)
 Expect("Say the name when ready", "suite_cooldownManager", "Say the name when ready", 1)
 Expect("Copy to all specs", "suite_cooldownManager", "Copy to all specs", 1)
-Expect("When to show", "suite_buffReminders", "When to show", 1)
+-- "When to show" is the exact name of several settings (Damage meter windows, Minimap texts, Buff
+-- reminders): every exact hit ranks before any partial hit, and Buff reminders' is one of them.
+do
+    local label = P.Tr("When to show")
+    local rank, results = Rank(label, function(rec) return rec.key == "suite_buffReminders" and rec.label == label end)
+    local exact = 0
+    for _, rec in ipairs(results) do
+        if rec.label ~= label then break end
+        exact = exact + 1
+    end
+    Check(rank and rank <= exact, string.format("%s: Buff reminders' \"When to show\" is not among the %d exact hits (at %s)",
+        flavor, exact, tostring(rank)))
+end
 Expect("Move selected bar", "suite_actionbars", "Move selected bar", 1)
 Expect("Where are the nameplate settings?", "suite_nameplates", "Where are the nameplate settings?", 1)
 Expect("Where is the cooldown manager?", "suite_cooldownManager", "Where is the cooldown manager?", 2)
@@ -441,6 +517,8 @@ env.CreateFrame = function(kind, ...)
         frame.SetNumeric = frame.SetNumeric or function() end
         frame.SetMaxLetters = frame.SetMaxLetters or function(self, value) self._maxLetters = value end
         frame.HasFocus = frame.HasFocus or function() return false end
+        -- The editor pages' search boxes (Menu/EditorTopBar.lua, ElementList.lua) pad their text.
+        frame.SetTextInsets = frame.SetTextInsets or function(self, ...) self._textInsets = { ... } end
     end
     return frame
 end
@@ -450,6 +528,34 @@ M.SetTitle, M.UpdateNav = function() end, function() end
 M.scrollChild = env.CreateFrame("Frame", nil, env.UIParent)
 M.frame = env.CreateFrame("Frame", nil, env.UIParent)
 M.frame:Show()
+-- The returned typo result runs the same native setting landing as a correctly spelled hit.
+do
+    Check(M.SelectPage("suite_qualityOfLife"), flavor .. ": could not open QoL for local findability")
+    world.widgets:RunTimers(80)
+    local popup
+    for _, frame in ipairs(world.widgets.frames) do
+        if frame.texts and frame.texts.title == "Quality of Life" and frame.model and frame.model.SEARCH then popup = frame break end
+    end
+    local search = popup and popup.model.SEARCH
+    local hit
+    for _, group in ipairs(search and search.Units("hide tutorail prompts") or {}) do
+        for _, result in ipairs(group.settings) do
+            if result.key == "hideTutorials" and result.record.section.module == "dailyComfort" then hit = result break end
+        end
+    end
+    if Check(hit, flavor .. ": local QoL typo lost its stored setting") then
+        local opened = search.Open(hit)
+        world.widgets:RunTimers(80)
+        local page = M.cache.suite_qualityOfLife
+        local record = page.qualityOfLifeFeatureRows[hit.partKey]
+        local target = M.cache.suite_qualityOfLife.wrapper._msuf2SearchHighlight
+        local widget = target and target.allPoints
+        Check(opened and record and record.details and record.details:IsShown() and widget
+                and P.HM.GetSearchTargetPrepare(widget),
+            flavor .. ": the local QoL spelling result missed its native section/control")
+    end
+end
+
 for _, case in ipairs(featureAliases) do
     if P.Available(case[1]) then
         local settingKey = "msufsuite." .. case[1] .. ".enabled"
@@ -463,12 +569,21 @@ for _, case in ipairs(featureAliases) do
                 target.anchorFallback or target.label, target.anchor, target.route, target.exactTarget)
             world.widgets:RunTimers(80)
             local page = M.cache[target.key]
-            local feature = page and page.qualityOfLifeFeatureRows[target.exactTarget.sectionId]
-            local view = page and page.qualityOfLifeView
-            local category = feature and view and view.panels[feature.category]
-            Check(selected and anchored and exact and feature and feature.details and feature.details:IsShown()
-                and category and category.frame:IsShown() and view.selected == feature.category,
-                flavor .. ": feature route did not reveal its settings: " .. settingKey)
+            local editor = page and not page.qualityOfLifeFeatureRows and P.EditorRegistry.Modules()[case[1]]
+            if editor then
+                -- An editor page (pattern v2) shows the feature's part in its inspector.
+                -- The editor shows the feature's tab and part; MSUF anchors no control of its own there.
+                local _, partKey = editor.nav.Current()
+                Check(selected and M.activeKey == target.key and editor.nav.ui ~= nil and partKey ~= nil,
+                    flavor .. ": feature route did not reveal its editor part: " .. settingKey)
+            else
+                local feature = page and page.qualityOfLifeFeatureRows[target.exactTarget.sectionId]
+                local view = page and page.qualityOfLifeView
+                local category = feature and view and view.panels[feature.category]
+                Check(selected and anchored and exact and feature and feature.details and feature.details:IsShown()
+                    and category and category.frame:IsShown() and view.selected == feature.category,
+                    flavor .. ": feature route did not reveal its settings: " .. settingKey)
+            end
             Check(Suite.Suite.Config(case[1]).enabled == false, flavor .. ": search enabled a feature: " .. settingKey)
         end
         if case[1] == "groupDeathAlert" then CheckFeatureAliases("page visited disabled") end

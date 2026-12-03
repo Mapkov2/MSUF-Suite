@@ -218,15 +218,12 @@ local function VisibilityTarget(pageKey, module, key)
     if module == "damageMeter" and key == "visibility" then
         return pageKey .. "_globalVisibility", "Shared visibility rules"
     end
-    if module == "chat" or module == "chatComfort" then
-        local section = P.ChatWorkspace.VisibilitySection(key)
-        if section then return pageKey .. "_" .. section.id, section.title end
-    end
 end
 
 -- Shared editors use their first instance's stable widget identity. Other
 -- numbered controls (DataTexts bars and slots) have their own real widgets.
 local function RuleTarget(page, spec, rule)
+    if spec.id == "nativeCooldownVisibility" then return page.key .. "_cooldownManager_module" end
     if spec.id == "macroBuilder" then return nil end
     local section = rule.section
     if page.key == "suite_tooltips" and P.TooltipLayoutOwnsRule(spec.id, rule.key) then
@@ -234,17 +231,9 @@ local function RuleTarget(page, spec, rule)
     end
     if P.OwnedTools[spec.id] then return page.key .. "_" .. spec.id .. "_module" end
     if spec.id == "planningTools" then return P.PlanningRuleTarget(rule.key) end
-    if rule.key == "enabled" and spec.id ~= "nameplates" then return page.key .. "_" .. spec.id .. "_module" end
+    if rule.key == "enabled" then return page.key .. "_" .. spec.id .. "_module" end
     if rule.previewOnly then
-        if spec.id == "damageMeter" then
-            return page.key .. "_preview_offset_" .. rule.key, P.MeterPreviewProperties.PositionTitle(rule), false
-        end
-        local target = spec.id == "minimap" and P.MinimapSections.PreviewOffsetSection(rule.key) or page.key .. "_preview"
-        return target, nil, false
-    end
-    if spec.id == "nameplates" then
-        local target, title, exact = P.NameplateSearchTarget(rule)
-        if target then return target, title, exact end
+        return page.key .. "_preview", nil, false
     end
     if spec.id == "cooldownManager" then
         if rule.suffix then
@@ -255,14 +244,6 @@ local function RuleTarget(page, spec, rule)
             end
         end
         return page.key .. (section == "text" and "_text" or "_cooldownManager_module")
-    end
-    if rule.bar then
-        local suffix = rule.key:match("^bar%d+(.+)$")
-        for _, group in ipairs(P.ActionBarSearchGroups) do
-            for _, candidate in ipairs(group.suffixes) do
-                if suffix == candidate then return page.key .. "_bar_" .. group.id, group.title end
-            end
-        end
     end
     local visibilitySection, visibilityTitle = VisibilityTarget(page.key, spec.id, rule.key)
     if visibilitySection then return visibilitySection, visibilityTitle end
@@ -279,8 +260,6 @@ local function RuleTarget(page, spec, rule)
         local prefix = spec.id == "runSummary" and "summary" or spec.id
         if spec.id ~= "characterPanel" and (rule.color or section:find("Colors$") or section == "colors") then section = "type" end
         return page.key .. "_" .. prefix .. "_" .. section
-    elseif spec.id == "nameplates" and section == "general" then
-        return page.key .. "_nameplates_module"
     end
     return section and page.key .. "_" .. section or nil
 end
@@ -319,11 +298,9 @@ local function RuleRow(page, spec, rule, template, feature, category, config)
         section = section and (section .. " > " .. Tr(rule.searchSection)) or Tr(rule.searchSection)
     end
     local settingKey = "msufsuite." .. spec.id .. "." .. rule.key
-    local movedColor = spec.id == "nameplates" and P.NameplateFonts.OwnsColor(rule)
-    if movedColor then section = Tr("Fonts") .. " > " .. Tr("Nameplates") .. " > " .. Tr("Text Colors") end
-    local exact = movedColor or targetExact == true or kind ~= "color" and targetExact ~= false
+    local exact = targetExact == true or kind ~= "color" and targetExact ~= false
     local controlId
-    if exact and not template and (spec.id == "minimap" or P.OwnedTools[spec.id]
+    if exact and not template and (P.OwnedTools[spec.id]
         or spec.id == "planningTools" or spec.id == "macroBuilder") then
         controlId = P.Meta(page.key, spec.id, rule.key, "setting", sectionId).controlId
     end
@@ -351,12 +328,6 @@ local function SectionRow(page, spec, title, sectionId, ruleKey)
 end
 
 local function SearchableRule(spec, rule, config)
-    local textures = spec.id == "nameplates" and P.NameplateBarTextures
-    if textures and textures.LegacyRule(rule.key) then return false end
-    if spec.id == "nameplates" and rule.section == "nativeTextures" then
-        return textures and textures.Target(rule.key) ~= nil
-    end
-    if spec.id == "minimap" and not P.MinimapSections.IsMinimapSectionAvailable(rule.section) then return false end
     if spec.controlAvailable and not spec.controlAvailable(rule, config) then return false end
     if spec.id == "dataTexts" and rule.key:match("^bar%d+Slot%d+MenuLabel$") then
         return rule.requiresChoice.values[config[rule.requiresChoice.key]] == true
@@ -403,16 +374,7 @@ local function ModuleRows(rows, page, spec, instanceTitles, checkpoint)
         end
         if SearchableRule(spec, rule, config) and not seenRules[template or rule.key] then
             seenRules[template or rule.key] = true
-            local textures = P.NameplateBarTextures
-            local target = spec.id == "nameplates" and textures and textures.Target(rule.key)
-            local row = RuleRow(page, spec, rule, template, nil, nil, config)
-            if row and target then
-                row.pageKey, row.sectionId, row.section = target.page, target.section, Tr(target.title)
-                row.controlId = not (rule.color or target.searchBySetting)
-                    and P.Meta(target.page, spec.id, rule.key, "setting", target.section).controlId or nil
-            end
-            rows[#rows + 1] = row
-            if target then sectionKey = nil end
+            rows[#rows + 1] = RuleRow(page, spec, rule, template, nil, nil, config)
             if sectionKey and not template and not seenSections["row:" .. sectionKey] then
                 seenSections["row:" .. sectionKey] = true
                 local bar = spec.id == "dataTexts" and rule.key:match("^bar(%d+)")
@@ -435,6 +397,9 @@ end
 
 local function FeatureKeywords(feature, category, spec, particles)
     local keywords = {}
+    -- Host control records cap their indexed text. Put localized names before the
+    -- long English alias list so a short translation remains searchable.
+    for _, word in ipairs(FEATURE_WORDS[feature.id] or EMPTY_ROWS) do AddWords(keywords, word) end
     AddWords(keywords, feature.title)
     AddWords(keywords, category.title)
     AddWords(keywords, spec.title)
@@ -453,7 +418,6 @@ local function FeatureKeywords(feature, category, spec, particles)
             end
         end
     end
-    for _, word in ipairs(FEATURE_WORDS[feature.id] or EMPTY_ROWS) do AddWords(keywords, word) end
     return keywords, queries, concepts
 end
 
@@ -495,9 +459,11 @@ local function QualityOfLifeRows(rows, page, modules, pageRow, checkpoint)
                 end
             end
             rows[#rows + 1] = {
-                pageKey = featurePage.key, kind = "toggle", label = Tr(feature.title),
+                pageKey = featurePage.key, kind = "toggle",
+                label = feature.id == "glimmer" and (Tr("Sparkles") .. " · " .. Tr(feature.title)) or P.QoLView.FeatureTitle(feature),
                 suiteModuleId = spec.id, suiteFeatureSwitch = feature.switch, suiteModuleSwitch = true,
                 qolFeatureId = feature.id, queryPhrases = queries, queryConcepts = concepts,
+                queryAliases = feature.id == "glimmer" and { "gathering", "quest glow", Tr("Sparkles") } or nil,
                 section = Tr(visibleCategory.title), keywords = keywords,
                 settingKey = "msufsuite." .. feature.id .. "." .. feature.switch,
                 sectionId = sectionId,
@@ -526,8 +492,37 @@ local function QualityOfLifeRows(rows, page, modules, pageRow, checkpoint)
     return true
 end
 
+local function AppendMythicSearchRows(rows, page, pageRow)
+    -- The timer and result card share this page with ordinary objectives.
+    -- Give a plain Mythic+ search an explicit route to each real section.
+    local objectives = P.catalog.objectives
+    if objectives and objectives.rules.showMythicPlus then
+        rows[#rows + 1] = {
+            pageKey = page.key, kind = "section", label = Tr("Mythic+ settings"),
+            suiteModuleId = "objectives", suiteRuleKey = "showMythicPlus",
+            settingKey = "msufsuite.objectives.showMythicPlus",
+            hint = pageRow.hint .. " > " .. Tr("Mythic+ timer") .. " > " .. Tr("What to track"),
+            sectionId = "suite_hud_objectives_content", anchorText = Tr("What to track"),
+            keywords = { "mythic plus", "m+", "mythic plus timer", "mythic plus objective tracker" },
+        }
+    end
+    local summary = P.catalog.runSummary
+    if summary and summary.rules.showMythicPlus then
+        rows[#rows + 1] = {
+            pageKey = page.key, kind = "section", label = Tr("Mythic+ run summaries"),
+            suiteModuleId = "runSummary", suiteRuleKey = "showMythicPlus",
+            settingKey = "msufsuite.runSummary.showMythicPlus",
+            hint = pageRow.hint .. " > " .. Tr("Mythic+ run summaries") .. " > " .. Tr("Results and details"),
+            sectionId = "suite_hud_summary_content", anchorText = Tr("Results and details"),
+            keywords = { "mythic plus", "m+", "mythic plus result", "mythic plus summary" },
+        }
+    end
+end
+
 -- Produce the visible rows in the collector's private array.
-function P.SearchRows(checkpoint)
+function P.SearchRows(checkpoint, appendEditorRows)
+    appendEditorRows = appendEditorRows or P.LoadEditorSearchRows()
+    if not appendEditorRows then return EMPTY_ROWS end
     P.ForgetAvailability()
     local rows, byPage, pagesByKey = {}, ModulesByPage(), {}
     for _, page in ipairs(P.pages) do
@@ -536,35 +531,14 @@ function P.SearchRows(checkpoint)
             local modules, instanceTitles = byPage[page.key] or {}, {}
             local pageRow = PageRow(page, modules)
             rows[#rows + 1] = pageRow
-            if page.key == "suite_hud" then
-                -- The timer and result card share this page with ordinary objectives.
-                -- Give a plain Mythic+ search an explicit route to each real section.
-                local objectives = P.catalog.objectives
-                if objectives and objectives.rules.showMythicPlus then
-                    rows[#rows + 1] = {
-                        pageKey = page.key, kind = "section", label = Tr("Mythic+ settings"),
-                        suiteModuleId = "objectives", suiteRuleKey = "showMythicPlus",
-                        settingKey = "msufsuite.objectives.showMythicPlus",
-                        hint = pageRow.hint .. " > " .. Tr("Mythic+ timer") .. " > " .. Tr("What to track"),
-                        sectionId = "suite_hud_objectives_content", anchorText = Tr("What to track"),
-                        keywords = { "mythic plus", "m+", "mythic plus timer", "mythic plus objective tracker" },
-                    }
-                end
-                local summary = P.catalog.runSummary
-                if summary and summary.rules.showMythicPlus then
-                    rows[#rows + 1] = {
-                        pageKey = page.key, kind = "section", label = Tr("Mythic+ run summaries"),
-                        suiteModuleId = "runSummary", suiteRuleKey = "showMythicPlus",
-                        settingKey = "msufsuite.runSummary.showMythicPlus",
-                        hint = pageRow.hint .. " > " .. Tr("Mythic+ run summaries") .. " > " .. Tr("Results and details"),
-                        sectionId = "suite_hud_summary_content", anchorText = Tr("Results and details"),
-                        keywords = { "mythic plus", "m+", "mythic plus result", "mythic plus summary" },
-                    }
-                end
+            if page.key == "suite_qualityOfLife" then
+                -- Make the short page name searchable alongside third-party addon names.
+                rows[#rows + 1] = { pageKey = page.key, kind = "button", label = Tr("QoL"), hint = pageRow.hint }
             end
+            if page.key == "suite_hud" then AppendMythicSearchRows(rows, page, pageRow) end
             if page.key ~= "suite_qualityOfLife" or not QualityOfLifeRows(rows, page, modules, pageRow, checkpoint) then
                 for _, spec in ipairs(modules) do
-                    ModuleRows(rows, page, spec, instanceTitles, checkpoint)
+                    if not appendEditorRows(rows, page, spec, checkpoint) then ModuleRows(rows, page, spec, instanceTitles, checkpoint) end
                 end
             end
             for _, title in ipairs(instanceTitles) do AddWords(pageRow.keywords, title) end
@@ -608,6 +582,8 @@ end
 -- switches by module and setting so a display reorder cannot restart a build.
 local lastContext, spareContext, lastCount, lastSkin
 local function SearchContextChanged()
+    local appendEditorRows = P.LoadEditorSearchRows()
+    if not appendEditorRows then return end
     P.ForgetAvailability()
     local current, previous = spareContext or {}, lastContext
     local features = P.QualityOfLifeSearchFeatures or EMPTY_ROWS
@@ -628,7 +604,7 @@ local function SearchContextChanged()
     if lastSkin ~= skin then changed = true end
     if previous then wipe(previous) end
     lastContext, spareContext, lastCount, lastSkin = current, previous, count, skin
-    return changed
+    return changed, appendEditorRows
 end
 P.RegisterSuiteSearch(SearchContextChanged)
 
