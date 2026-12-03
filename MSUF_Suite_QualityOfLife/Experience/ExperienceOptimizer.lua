@@ -45,7 +45,9 @@ local TEXT = {
 
 local function ReadAura(row, spell, now)
     -- Some XP auras can be read while other player auras are secret.
-    local restricted = C_Secrets.ShouldSpellAuraBeSecret(spell)
+    -- WoW Forever has no secret auras (and no C_Secrets).
+    local secret = C_Secrets and C_Secrets.ShouldSpellAuraBeSecret
+    local restricted = secret and secret(spell) or false
     if not Public(restricted) or restricted ~= false then return false end
     local aura = C_UnitAuras.GetPlayerAuraBySpellID(spell)
     if not Public(aura) then return false end
@@ -452,10 +454,8 @@ function Optimizer.Start(self, level)
     state.remindAt = GetTime() + 15
     state.aurasDirty = true
     QueueItems(self)
-    if S.Navigation then
-        state.routeChanged = function() PaintRoute(self) end
-        S.Navigation.questsChanged = state.routeChanged
-    end
+    state.routeChanged = function() PaintRoute(self) end
+    S.Navigation.questsChanged = state.routeChanged
 end
 
 function Optimizer.Stop(self)
