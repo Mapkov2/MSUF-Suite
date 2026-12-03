@@ -155,6 +155,7 @@ UIParent = Frame("UIParent")
 UIParent.width, UIParent.height = 1920, 1080
 -- Every client defines Enum; this one has no ForbiddenAspect (WindowControlPolicy.CanNativeClick).
 Enum = Enum or {}
+Enum.ForbiddenAspect = { ScriptedInput = 1 }
 GetCursorPosition = function() return _G.cursorX or 0, _G.cursorY or 0 end
 InCombatLockdown = function() return _G.combat or false end
 -- Retail and Forever always have this; the left button stays held unless a
@@ -276,7 +277,7 @@ local NS = {
 }
 local core = { HostBridge = {} }
 core.Suite = {}
-assert(loadfile(root .. "/MSUF_Suite/Core/WindowCaption.lua"))("MSUF_Suite", core)
+assert(loadfile(root .. "/tools/fixtures/window_caption.lua"))("MSUF_Suite", core)
 core.WindowCaption.PixelFactor = function() return nil end
 NS.WindowActionSkin = NS.WindowActionSkin or { Yield = function() end }
 -- CaptionTitles.lua loads before the chrome; these windows have no native title container.
@@ -289,17 +290,19 @@ core.HostBridge.WithMenuHistory = function(...)
     return withHistory(...)
 end
 -- The real guards and layout limits, not stubs.
-assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite_Skin", NS)
+assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Defaults.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Skin/Core/DefaultsLooks.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(arg[5] or root .. "/MSUF_Suite_Skin/Rendering/WindowControlPolicy.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/WindowControlNativeArt.lua"))("MSUF_Suite_Skin", NS)
 local chromeFrames = #createdFrames
 assert(loadfile(arg[3] or root .. "/MSUF_Suite_Skin/Rendering/WindowControlChrome.lua"))("MSUF_Suite_Skin", NS)
+assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/WindowCaptionFrames.lua"))("MSUF_Suite_Skin", NS)
 -- The frame that looks at opening windows (WindowControlChrome.lua); one frame passes.
 local watcher = createdFrames[chromeFrames + 1]
 local function Watch(elapsed) watcher.scripts.OnUpdate(watcher, elapsed) end
 assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/WindowControlDelegate.lua"))("MSUF_Suite_Skin", NS)
+assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/WindowControlUpdates.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(arg[2] or root .. "/MSUF_Suite_Skin/Rendering/WindowControls.lua"))("MSUF_Suite_Skin", NS)
 
 -- Managed windows minimize and restore only through the secure delegate
@@ -1535,6 +1538,7 @@ EventUtil = { ContinueOnAddOnLoaded = function(addon, callback)
 end }
 NS.Registry = NS.Registry or { AddListener = function() end }
 assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/AdapterKit.lua"))("MSUF_Suite_Skin", NS)
+assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/AdapterTextColors.lua"))("MSUF_Suite_Skin", NS)
 NS.GenericWindows = { IsCategoryEnabled = function() return true end }
 NS.Surface = {
     Attach = function() return true end,

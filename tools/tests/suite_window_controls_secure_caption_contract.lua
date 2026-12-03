@@ -82,6 +82,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     assert(loadfile(arg[6] or root .. "/MSUF_Suite/Core/MinimizedWindows.lua"))("MSUF_Suite", core)
     local taskbar = core.MinimizedWindows
     RegisterStateDriver = function(frame, state, values) frame.stateDriver = { state, values } end
+    assert(loadfile(arg[2] or root .. "/MSUF_Suite_Skin/Rendering/WindowControlUpdates.lua"))("MSUF_Suite_Skin", NS)
     assert(loadfile(arg[2] or root .. "/MSUF_Suite_Skin/Rendering/WindowControls.lua"))("MSUF_Suite_Skin", NS)
     local W = NS.WindowControls
 

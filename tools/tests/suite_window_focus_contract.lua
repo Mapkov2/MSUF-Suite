@@ -50,6 +50,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     end
     local function Load(path) assert(loadfile(root .. "/MSUF_Suite_Skin/" .. path))("MSUF_Suite_Skin", NS) end
     Load("Adapters/Catalog.lua")
+    Load("Rendering/WindowControlUpdates.lua")
     Load("Rendering/WindowControls.lua")
     NS.WindowFocusVisual = {
         Create = function()
@@ -100,7 +101,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         return art
     end
     PixelUtil = { GetPixelToUIUnitFactor = function() return 1 end }
-    assert(loadfile(root .. "/MSUF_Suite/Core/WindowCaption.lua"))("MSUF_Suite", core)
+    assert(loadfile(root .. "/tools/fixtures/window_caption.lua"))("MSUF_Suite", core)
     NS.SuiteCore = function() return core end
     NS.Theme.GetColor = function() return .1, .2, .3, 1 end
     local foci, held = {}, false

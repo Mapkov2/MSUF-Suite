@@ -92,6 +92,7 @@ UIParent = Frame("UIParent")
 UIParent.width, UIParent.height = 1920, 1080
 -- Every client defines Enum; this one has no ForbiddenAspect (WindowControlPolicy.CanNativeClick).
 Enum = Enum or {}
+Enum.ForbiddenAspect = { ScriptedInput = 1 }
 
 local NATIVE_X, NATIVE_Y = 16, -116
 local character, hookInstalls, fitInstalls
@@ -170,20 +171,22 @@ local function NewSession(forever, look)
     }
     local core = { HostBridge = {} }
     core.Suite = {}
-    assert(loadfile(root .. "/MSUF_Suite/Core/WindowCaption.lua"))("MSUF_Suite", core)
+    assert(loadfile(root .. "/tools/fixtures/window_caption.lua"))("MSUF_Suite", core)
     core.WindowCaption.PixelFactor = function() return nil end
     NS.WindowActionSkin = NS.WindowActionSkin or { Yield = function() end }
     -- CaptionTitles.lua loads before the chrome; these windows have no native title container.
     NS.CaptionTitles = { Restore = function() end, Fit = function() end }
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", core)
     NS.SuiteCore = function() return core end
-    assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite_Skin", NS)
+    assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", NS)
     assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Defaults.lua"))("MSUF_Suite_Skin", NS)
     assert(loadfile(root .. "/MSUF_Suite_Skin/Core/DefaultsLooks.lua"))("MSUF_Suite_Skin", NS)
     -- The TOC loads the controls' chrome right before them.
     assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/WindowControlPolicy.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/WindowControlNativeArt.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/WindowControlChrome.lua"))("MSUF_Suite_Skin", NS)
+assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/WindowCaptionFrames.lua"))("MSUF_Suite_Skin", NS)
+assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/WindowControlUpdates.lua"))("MSUF_Suite_Skin", NS)
     assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/WindowControlDelegate.lua"))("MSUF_Suite_Skin", NS)
     assert(loadfile(source))("MSUF_Suite_Skin", NS)
     local session = { NS = NS }

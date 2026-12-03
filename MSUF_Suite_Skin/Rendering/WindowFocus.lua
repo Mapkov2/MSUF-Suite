@@ -406,14 +406,18 @@ local function Shown(frame)
     QueueGeometry()
 end
 
-local function Hidden(frame)
-    local state = Focus.records[frame]
-    if not state then return end
+local function HideTrackedState(frame, state)
     state.focusVisible = false
     HideOutline(state)
     if visible[frame] then visible[frame], count = nil, count - 1 end
     if moving[state] then moving[state], movingCount = nil, movingCount - 1 end
     Hide(state, true)
+end
+
+local function Hidden(frame)
+    local state = Focus.records[frame]
+    if not state then return end
+    HideTrackedState(frame, state)
     Reconcile()
 end
 
@@ -533,11 +537,7 @@ function Focus.ReleaseOwner(owner)
     generations[owner] = (generations[owner] or 0) + 1
     for frame, state in pairs(visible) do
         if not Owned(state) then
-            state.focusVisible = false
-            HideOutline(state)
-            if visible[frame] then visible[frame], count = nil, count - 1 end
-            if moving[state] then moving[state], movingCount = nil, movingCount - 1 end
-            Hide(state, true)
+            HideTrackedState(frame, state)
         end
     end
     Reconcile()

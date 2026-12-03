@@ -261,7 +261,7 @@ function Visual.PaintTooltipOutline(frame, art, strata, level)
     end
     if not art then
         if not outlineLayout then
-            local native = NineSliceUtil and NineSliceUtil.GetLayout("TooltipDefaultLayout")
+            local native = NineSliceUtil.GetLayout("TooltipDefaultLayout")
             if not native then return end
             outlineLayout = NS.CopyValue(native)
             outlineLayout.Center = nil

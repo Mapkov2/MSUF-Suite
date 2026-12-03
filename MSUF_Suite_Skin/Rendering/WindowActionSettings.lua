@@ -75,7 +75,9 @@ function WindowActionSkin.Track(button, owner, kind)
 end
 
 -- Owned caption cells can mirror the native button's mouse state without
--- assigning any scripts or textures to that native button.
+-- assigning any scripts or textures to that native button. nativeLook (the
+-- Suite options preview only, any client): the cell shows the glyph
+-- WindowActionSkin.Apply puts on a native window button, not a caption cell's.
 local captionVisuals = setmetatable({}, { __mode = "k" })
 local visualRevision = 0
 function WindowActionSkin.ClearCaption(button)
@@ -86,8 +88,8 @@ function WindowActionSkin.ClearCaption(button)
     visual.surface, visual.surfaceRevision, visual.active = nil, nil, nil
 end
 
-function WindowActionSkin.PaintCaption(button, kind, visualState)
-    if not forever then return false end
+function WindowActionSkin.PaintCaption(button, kind, visualState, nativeLook)
+    if not forever and not nativeLook then return false end
     if NS.IsCombatLocked() then return captionVisuals[button] and captionVisuals[button].active == true end
     if not NS.Safety.CanCreateRegions(button) then return false end
     local settings, visual = WindowActionSkin.ResolveSettings(kind), captionVisuals[button]
@@ -99,7 +101,7 @@ function WindowActionSkin.PaintCaption(button, kind, visualState)
         visual = { glyph = button:CreateTexture(nil, "OVERLAY", nil, 6) }
         captionVisuals[button] = visual
     end
-    local atlas, cell = Shared.GlyphAsset(kind, settings, true)
+    local atlas, cell = Shared.GlyphAsset(kind, settings, not nativeLook)
     local size, x, y = Shared.GlyphLayout(button, kind, settings)
     local glyph = visual.glyph
     glyph:ClearAllPoints()

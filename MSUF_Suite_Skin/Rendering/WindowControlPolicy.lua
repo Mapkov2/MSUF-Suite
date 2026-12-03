@@ -328,9 +328,7 @@ function Policy.CanNativeClick(button)
     if kind ~= "Button" and kind ~= "CheckButton" then return false end
     local constrained = Safety.Call(button, "HasAccessConstraints")
     if not Safety.Public(constrained) or constrained then return false end
-    local aspect = Enum.ForbiddenAspect and Enum.ForbiddenAspect.ScriptedInput
-    if not aspect then return true end
-    local forbidden = Safety.Call(button, "HasAnyForbiddenAspects", aspect)
+    local forbidden = Safety.Call(button, "HasAnyForbiddenAspects", Enum.ForbiddenAspect.ScriptedInput)
     return Safety.Public(forbidden) and not forbidden
 end
 

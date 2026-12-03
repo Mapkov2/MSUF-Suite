@@ -15,6 +15,7 @@ local body = [======[
         Blizzard_Communities = true }
     NS.Client.HasAddOn = function(addon) return loaded[addon] ~= nil end
     NS.Client.IsAddOnLoaded = function(addon) return loaded[addon] == true end
+    NS.TutorialPointers = { Enable = function() end, Disable = function() end }
     NS.GenericWindows = { IsCategoryEnabled = function(category) return NS.DB.skinCategories[category] ~= false end }
     NS.SuiteOwnership.Owns = function() error("focus discovery consulted Suite geometry ownership") end
     NS.SuiteOwnership.EntrySurface = function() error("focus discovery consulted skin shell ownership") end

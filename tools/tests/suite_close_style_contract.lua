@@ -103,6 +103,9 @@ end
 
 -- Existing profiles gain only the independent X default. Native expand/minimize
 -- and every unrelated saved preference stay intact; invalid imports normalize.
+local core = { Suite = {} }
+assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", core)
+NS.SuiteCore = function() return core end
 assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Database.lua"))("MSUF_Suite_Skin", NS)
 NS.FontFaces = { "friz", "arial", "morpheus", "skurri", "sharedMedia", "custom" }
 local legacy = NS.CopyValue(NS.Defaults)

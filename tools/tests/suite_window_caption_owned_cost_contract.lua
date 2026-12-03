@@ -9,7 +9,7 @@ end
 local modeReads = 0
 local ns = { Suite = {}, Skin = { GetWindowCaptionMode = function() modeReads = modeReads + 1; return mode end } }
 PixelUtil = { GetPixelToUIUnitFactor = function() return factor end }
-local caption = assert(loadfile(root .. "/MSUF_Suite/Core/WindowCaption.lua"))("Suite", ns)
+local caption = assert(loadfile(root .. "/tools/fixtures/window_caption.lua"))("Suite", ns)
 local geometry, paint, fills = 0, 0, 0
 local texture = {}
 local function Noop() end

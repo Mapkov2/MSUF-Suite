@@ -275,9 +275,11 @@ end
 -- The flat membership pass already established that this node is readable.
 -- Reuse that guard for its scalar bounds; none of these calls writes layout.
 local function SameNodeRect(node, data, index)
-    if type(node.GetRect) ~= "function" or type(node.GetEffectiveScale) ~= "function" then return false end
-    local left, bottom, width, height = node:GetRect()
-    local scale = node:GetEffectiveScale()
+    local rect = Safety.ReadableMethod(node, "GetRect")
+    local effectiveScale = Safety.ReadableMethod(node, "GetEffectiveScale")
+    if not rect or not effectiveScale then return false end
+    local left, bottom, width, height = rect(node)
+    local scale = effectiveScale(node)
     if not (Safety.Public(left) and Safety.Public(bottom) and Safety.Public(width) and Safety.Public(height)
         and Safety.Public(scale)) then return false end
     if data[index + 2] == false then
@@ -315,9 +317,11 @@ local function SameReopenNodes(state, cache, uiScale)
                 local excluded = node == state.presentation or NS.WindowFocus.records[node] or Hidden(node)
                 if shown == nil then
                     if not excluded and Safety.Read(node, "GetObjectType") ~= "GameTooltip" then return false end
-                elseif excluded or type(node.IsVisible) ~= "function" then return false
+                elseif excluded then return false
                 else
-                    local visible = node:IsVisible()
+                    local visibleMethod = Safety.ReadableMethod(node, "IsVisible")
+                    if not visibleMethod then return false end
+                    local visible = visibleMethod(node)
                     if not Safety.Public(visible) or shown ~= (visible == true) then return false end
                 end
             end

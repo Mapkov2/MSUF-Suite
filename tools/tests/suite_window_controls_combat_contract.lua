@@ -30,6 +30,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         local native = assert(_G[name])
         _G[name] = function(...) native(...); callback(...) end
     end
+    assert(loadfile(arg[2] or root .. "/MSUF_Suite_Skin/Rendering/WindowControlUpdates.lua"))("MSUF_Suite_Skin", NS)
     assert(loadfile(arg[2] or root .. "/MSUF_Suite_Skin/Rendering/WindowControls.lua"))("MSUF_Suite_Skin", NS)
     local W = NS.WindowControls
     local panel = Frame("CharacterFrame", UIParent)

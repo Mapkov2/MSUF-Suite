@@ -37,8 +37,10 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         local function Load(path, override)
             assert(loadfile(override or root .. "/MSUF_Suite_Skin/" .. path))("MSUF_Suite_Skin", NS)
         end
+        Load("Rendering/WindowControlUpdates.lua")
         Load("Rendering/WindowControls.lua")
         Load("Adapters/AdapterKit.lua")
+Load("Adapters/AdapterTextColors.lua")
         Load("Adapters/ForeverSpellLearning.lua")
         Load("Adapters/PlayerSpells.lua", os.getenv("SUITE_PLAYER_SPELLS_ENTRY_SOURCE"))
         NS.ForeverLegacyTree = { Apply = function() return true end }

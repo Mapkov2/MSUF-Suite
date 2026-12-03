@@ -102,6 +102,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         local original = _G[name]
         _G[name] = function(...) original(...); callback(...) end
     end
+    assert(loadfile(arg[2] or root .. "/MSUF_Suite_Skin/Rendering/WindowControlUpdates.lua"))("MSUF_Suite_Skin", NS)
     assert(loadfile(arg[2] or root .. "/MSUF_Suite_Skin/Rendering/WindowControls.lua"))("MSUF_Suite_Skin", NS)
     local W = NS.WindowControls
     local function Intersects(a, b)

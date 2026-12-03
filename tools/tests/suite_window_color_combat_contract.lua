@@ -5,7 +5,8 @@ local secret = {}
 issecretvalue = function(value) return value == secret end
 InCombatLockdown = function() return false end -- PLAYER_REGEN_DISABLED edge
 securecallfunction = function(callback, ...) return callback(...) end
-local NS = { DB = { enabled = true }, IsCombatLocked = function() return combat end,
+local NS = { Client = { hasSecrets = true }, IsSecret = issecretvalue, Public = function(v) return not issecretvalue(v) end,
+    DB = { enabled = true }, IsCombatLocked = function() return combat end,
     Theme = { GetColor = function() return .2, .4, .7, 1 end },
     Registry = { AddListener = function() end }, BlizzardFontNames = {},
     WindowActionSkin = { HasOwnedStates = function() return false end,

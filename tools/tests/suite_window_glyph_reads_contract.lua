@@ -2,7 +2,7 @@ local root = assert(arg[1])
 local secret = {}
 issecretvalue = function(value) return value == secret end
 local ns = { Suite = {} }
-assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("Suite", ns)
+assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("Suite", ns)
 local S = ns.Safety
 local calls, denied = 0, false
 local target = {
@@ -33,7 +33,7 @@ target.Get = function() end
 One(nil, S.Read(target, "Get"))
 
 PixelUtil = { GetPixelToUIUnitFactor = function() return 1 end }
-local caption = assert(loadfile(root .. "/MSUF_Suite/Core/WindowCaption.lua"))("Suite", ns)
+local caption = assert(loadfile(root .. "/tools/fixtures/window_caption.lua"))("Suite", ns)
 local function Ignore() end
 local bar = {
     SetSnapToPixelGrid = Ignore, SetTexelSnappingBias = Ignore,
