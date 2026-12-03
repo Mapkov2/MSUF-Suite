@@ -81,7 +81,7 @@ NS.publicAPIMajor, NS.publicAPIMinor = 2, 6
 NS.DB.addonSkins, NS.DB.blizzardWindowsEnabled = { registered = true, enabled = false }, false
 NS.Clamp = function(n, low, high) return math.max(low, math.min(high, tonumber(n) or low)) end
 NS.IconSkin = { GetOwner = noop, DisableOwner = noop }
-NS.WindowActionSkin.GetOwner, NS.WindowActionSkin.DisableOwner = noop, noop
+NS.WindowActionSkin.GetOwner, NS.WindowActionSkin.DisableOwner, NS.WindowActionSkin.GetState = noop, noop, noop
 NS.WindowActionSkin.ApplyExplicit = function(_, _, action, _, options) return { action = action, options = options } end
 NS.ControlSkin = { states = {}, GetOwner = noop, DisableOwner = noop,
     ApplyTab = function(tab, _, spec) tab.requested = spec.active return {} end }

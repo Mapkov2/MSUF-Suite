@@ -196,7 +196,7 @@ local function Test(forever)
     local core = { DB = {}, QoLVisualStyles = { [4] = {} }, Skin = { TooltipTheme = function() return ns end } }
     local function PrepareCore() return core end
     ns.SuiteCore = PrepareCore
-    for _, path in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "../MSUF_Suite/Appearance/Cosmetics.lua", "Rendering/Geometry.lua", "Rendering/Surface.lua",
+    for _, path in ipairs({ "../tools/fixtures/appearance_safety.lua", "../MSUF_Suite/Appearance/Cosmetics.lua", "Rendering/Geometry.lua", "Rendering/Surface.lua",
         "Adapters/Catalog.lua", "Adapters/CatalogGlass.lua", "../MSUF_Suite_Tooltips/TooltipChrome.lua",
         "Adapters/GenericWindowsCatalog.lua" }) do
         Load(ns, path)
@@ -213,6 +213,7 @@ local function Test(forever)
     for _, entry in ipairs(ns.BlizzardCatalog.entries) do entries[entry.id] = entry end
     local itemRef = entries["item-reference-tooltips"]
     Check(not entries["core-tooltips"] and itemRef, "native tooltip chrome still belongs to Skinning")
+    ns.ItemTooltipCard = { HasVisibleHeader = function() return false end }
     local chrome = ns.TooltipChrome
     for _, frame in ipairs({ tooltip, embedded, mainCompare, linkCompare }) do
         Check(chrome.Apply(frame, "test"), "standalone tooltip did not acquire its native slice")
@@ -249,7 +250,7 @@ local function Test(forever)
     Check(chrome.SetCardBacking(tooltip, nil) and slice.Center:IsShown()
         and math.abs(slice.Center:GetAlpha() - restoredAlpha) < .0001 and math.abs(fill.rgba[4] - 0.60) < 0.0001,
         "minimal style did not regain its own fill")
-    ns.ItemTooltipCard = nil
+    ns.ItemTooltipCard.HasVisibleHeader = function() return false end
     texturePath = "Background fixture"
     listeners[ns.TooltipChrome](nil, "tooltipMedia")
     NextFrame()

@@ -12,6 +12,11 @@ arg[2] = previous
 local world = makeWorld()
 local jobs, checks = {}, 0
 C_Timer.After = function(_, job) jobs[#jobs + 1] = job end
+C_Timer.NewTimer = function(_, callback)
+    local timer = { Cancel = function(self) self.cancelled = true end }
+    jobs[#jobs + 1] = function() if not timer.cancelled then callback() end end
+    return timer
+end
 local function Check(value, why) checks = checks + 1 assert(value, why) end
 local function Flush()
     for _ = 1, 10 do

@@ -56,7 +56,7 @@ local function NextFrame()
     for _, job in ipairs(jobs) do job() end
 end
 local NS = {
-    Safety = assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite_Skin", {}),
+    Safety = assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", {}),
     IsCombatLocked = function() return locked end,
     CombatGate = { RunOrDefer = function(key, callback)
         if not locked then
@@ -285,6 +285,7 @@ QuestFrameRewardPanel = { MaterialTopLeft = {} }
 -- The real owner registry (AdapterKit.NewOwners) over this test's NS.
 local kitScope = setmetatable({}, { __index = NS })
 assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/AdapterKit.lua"))("MSUF_Suite_Skin", kitScope)
+assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/AdapterTextColors.lua"))("MSUF_Suite_Skin", kitScope)
 NS.AdapterKit = {
     Isolate = function(callback, ...) return true, callback(...) end,
     Fade = function(_, region) return region ~= nil end,

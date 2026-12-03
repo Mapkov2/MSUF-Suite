@@ -39,7 +39,7 @@ local function Session(forever, groupFinderExists)
         AdapterKit = { Isolate = function(callback, ...) callback(...) return true end, CancelDeferred = Noop, DeferHidden = Noop, CancelHidden = Noop },
         -- GenericWindows.lua's private helpers; ApplyFrameNow paints one root.
         GenericWindowsShared = {
-            DEFAULT_OWNER = "blizzardWindows",
+            DEFAULT_OWNER = "blizzardWindows", frameStates = {},
             OwnerState = function() return { deferred = {} } end,
             OwnerKey = tostring,
             CanSkin = function() return true end,

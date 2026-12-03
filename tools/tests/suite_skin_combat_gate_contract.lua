@@ -23,7 +23,7 @@ CreateFrame = function()
     frames[#frames + 1] = frame
     return frame
 end
-local NS = {
+local NS = { TutorialPointers = { Enable = function() end, Disable = function() end },
     IsCombatLocked = function() return locked end,
     Safety = { Dispatch = function(callback, ...) return callback(...) end },
 }

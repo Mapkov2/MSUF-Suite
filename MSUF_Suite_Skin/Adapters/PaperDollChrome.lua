@@ -47,7 +47,7 @@ local function ShowHeader(root, header)
     local geometry = NS.DB and NS.DB.geometry
     local round = geometry and geometry.roundWindows == true
     local shown = not header.prepared
-    local suite = (round or header.roundedMask) and NS.SuiteCore and NS.SuiteCore()
+    local suite = (round or header.roundedMask) and NS.SuiteCore()
     local skin = suite and suite.Skin
     if skin and skin.MaskOwnedWindow then
         local rounded = shown and round and skin.GetRoundedWindowGeometry() or nil

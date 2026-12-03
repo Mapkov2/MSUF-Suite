@@ -12,14 +12,6 @@ NS.GenericWindowsShared = nil
 local Kit = NS.AdapterKit
 local Safety = NS.Safety
 
--- A bag shell the running Bags module paints (SuiteOwnership). The skin keeps
--- it cold: no opening pass, show hook or item refresh. Fonts and Blizzard
--- gold text still reach it through their global FontObjects.
-local function OwnedBagShell(frame)
-    local ownership = NS.SuiteOwnership
-    return ownership.IsBagShell(frame) and ownership.Owns("bagWindows")
-end
-
 local DEFAULT_OWNER = Shared.DEFAULT_OWNER
 local OwnerState = Shared.OwnerState
 local OwnerKey = Shared.OwnerKey
@@ -27,6 +19,21 @@ local CanSkin = Shared.CanSkin
 local CatalogMode = Shared.CatalogMode
 local ApplyFrameNow = Shared.ApplyFrameNow
 local frameStates, OwnedMode, RootSpec = Shared.frameStates, Shared.OwnedMode, Shared.RootSpec
+
+-- A bag shell the running Bags module paints (SuiteOwnership). The skin keeps
+-- it cold: no opening pass, show hook or item refresh. Fonts and Blizzard
+-- gold text still reach it through their global FontObjects.
+local function OwnedBagShell(frame)
+    local ownership = NS.SuiteOwnership
+    if not ownership.IsBagShell(frame) or not ownership.Owns("bagWindows") then return false end
+    local state = frameStates[frame]
+    if state and state.active and state.rootSurfaceAttached then
+        NS.Surface.SetVisible(frame, false)
+        state.bagPass, state.rootSurfaceAttached, state.preparedShell = nil, false, nil
+    end
+    return true
+end
+
 local DeactivateOwner = Shared.DeactivateOwner
 
 local entryStatus = {}
@@ -275,6 +282,33 @@ local function WindowSizeRecovered(request, index)
     DeferredEntryFrame(request, index)
 end
 
+local function FinishSpecificFrame(request, entry, owner, frame, ok)
+    -- Preserve the Macro adapter's specific artwork after this root's pass.
+    if entry.id == "macros" then NS.MacroWindow.Apply(frame, owner) end
+    if entry.id == "chat-configuration" and ok and NS.ChatConfigSkin.Apply(frame, owner) then
+        request.ownerState.chatConfig = true
+    end
+end
+
+local function SkipEntryFrame(request, index, entry, frame, frameValue)
+    -- Bags paints this shell (SuiteOwnership): no show hook, prepared surface
+    -- or pass. Window focus keeps it as a plain root rectangle.
+    if entry.id == "inventory" and OwnedBagShell(frame) then
+        StoreFrameResult(request, index, true, "owned")
+        return true
+    end
+    if NS.IsCombatLocked() and not CanSkin(frame) then
+        StoreFrameResult(request, index, false, "waiting")
+        DeferEntryFrame(request, index)
+        return true
+    end
+    if frameValue == "ItemRefTooltip" and entry.id == "item-reference-tooltips" then
+        -- The pinned tooltip still participates in window focus.
+        StoreFrameResult(request, index, true)
+        return true
+    end
+end
+
 local function PaintEntryFrame(request, index, prepareHidden)
     local entry, owner = request.entry, request.owner
     local frameValue = entry.frames[index]
@@ -286,22 +320,7 @@ local function PaintEntryFrame(request, index, prepareHidden)
     request.frames[index] = request.frames[index] or {}
     request.frames[index].pending = nil
     NS.WindowControls.TrackFocus(frame, owner)
-    -- Bags paints this shell (SuiteOwnership): no show hook, prepared surface
-    -- or pass. Window focus keeps it as a plain root rectangle.
-    if entry.id == "inventory" and OwnedBagShell(frame) then
-        StoreFrameResult(request, index, true, "owned")
-        return
-    end
-    if NS.IsCombatLocked() and not CanSkin(frame) then
-        StoreFrameResult(request, index, false, "waiting")
-        DeferEntryFrame(request, index)
-        return
-    end
-    if frameValue == "ItemRefTooltip" and entry.id == "item-reference-tooltips" then
-        -- The pinned tooltip still participates in window focus.
-        StoreFrameResult(request, index, true)
-        return
-    end
+    if SkipEntryFrame(request, index, entry, frame, frameValue) then return end
     local frameMode = type(entry.frameModes) == "table"
         and type(frameValue) == "string" and entry.frameModes[frameValue] or nil
     local mode = CatalogMode(frameMode or entry.mode)
@@ -347,11 +366,7 @@ local function PaintEntryFrame(request, index, prepareHidden)
     if NS.IsCombatLocked() and LeftForCombat(entry, mode, ok, metrics, refusals) then
         DeferEntryFrame(request, index)
     end
-    -- Preserve the Macro adapter's specific artwork after this root's pass.
-    if entry.id == "macros" then NS.MacroWindow.Apply(frame, owner) end
-    if entry.id == "chat-configuration" and ok and NS.ChatConfigSkin.Apply(frame, owner) then
-        request.ownerState.chatConfig = true
-    end
+    FinishSpecificFrame(request, entry, owner, frame, ok)
 end
 
 local function SummarizeEntry(request)
@@ -664,7 +679,7 @@ end
 
 loadFrame:SetScript("OnEvent", function(self, event, addon)
     local bucket = event == "ADDON_LOADED" and pendingAddons[addon]
-    if bucket and NS.TutorialPointers and (addon == "Blizzard_TutorialManager" or addon == "Blizzard_BoostTutorial") then
+    if bucket and (addon == "Blizzard_TutorialManager" or addon == "Blizzard_BoostTutorial") then
         NS.Safety.Dispatch(NS.TutorialPointers.AddonLoaded, addon)
     end
     if not bucket then

@@ -43,7 +43,7 @@ function Skins.ResolveApp(name)
 end
 
 local function Release(state)
-    if state.id == "questie" and NS.AddonSkinQuestie then NS.AddonSkinQuestie.Release(state.frame) end
+    if state.id == "questie" then NS.AddonSkinQuestie.Release(state.frame) end
     if state.id == "addonProfiler" then NS.AddonProfilerSkin.Release(state.owner) end
     if state.id == "spoken" and not NS.SpokenSkin.CanTouch(state.frame) then
         state.releasePending = true
@@ -88,7 +88,7 @@ local function Paint(state)
     if Safety.Read(state.frame, "IsVisible") ~= true then return end
     state.blocked = false
     state.releasePending = nil
-    if Visuals.UseLook then Visuals.UseLook(state.owner, Skins.GetLook(state.id)) end
+    Visuals.UseLook(state.owner, Skins.GetLook(state.id))
     if state.id == "dungeonJournal" and NS.Client.isForever then
         local wasApplied = state.applied
         state.applied = NS.AddonSkinDungeonJournal.Paint(state.frame, state.owner)
@@ -105,7 +105,7 @@ local function Paint(state)
         state.applied, state.dirty = applied == true, applied ~= true
         return
     end
-    if state.id == "questie" and NS.AddonSkinQuestie then
+    if state.id == "questie" then
         local painted = NS.AddonSkinQuestie.Paint(state.frame, state.owner)
         if painted ~= nil then
             state.applied, state.dirty = painted, not painted
@@ -157,7 +157,7 @@ function Skins.RunTask(id, phase, callback, ...)
     for _, owned in pairs(Skins.roots) do
         if owned.id == id then Safety.Dispatch(Release, owned) end
     end
-    if NS.AddonMenus.ReleaseAddon then Safety.Dispatch(NS.AddonMenus.ReleaseAddon, id) end
+    Safety.Dispatch(NS.AddonMenus.ReleaseAddon, id)
     Safety.Dispatch(NS.AddonSettings.ReleaseAddon, id)
     return false
 end
@@ -217,7 +217,7 @@ function Skins.RefreshFrame(frame)
 end
 
 NS.PublicAPI.OnRegistrationChanged = function(name, registered)
-    if Skins.TransferDiscovered then Skins.TransferDiscovered(name, registered) end
+    Skins.TransferDiscovered(name, registered)
     local id = Skins.ResolveApp(name)
     if not id then return end
     Skins.cooperative[id] = registered == true or nil
@@ -243,7 +243,7 @@ function Skins.GetStatus(id)
             present = true
             loaded = NS.Client.IsAddOnLoaded(addon) or loaded
             available = not NS.Client.IsDisabledHere or not NS.Client.IsDisabledHere(addon) or available
-            version = version or NS.Client.AddOnVersion and NS.Client.AddOnVersion(addon)
+            version = version or NS.Client.AddOnVersion(addon)
         end
     end
     if not present then return "missing" end
@@ -253,7 +253,7 @@ function Skins.GetStatus(id)
     if Skins.cooperative[id] then return "registered", version end
     if Skins.failures[id] then return "error", version, Skins.failures[id] end
     if not loaded then return "waiting", version end
-    local applied = NS.AddonSettings.IsApplied(id) or NS.AddonMenus.IsApplied and NS.AddonMenus.IsApplied(id)
+    local applied = NS.AddonSettings.IsApplied(id) or NS.AddonMenus.IsApplied(id)
     local pending = false
     for _, state in pairs(Skins.roots) do
         if state.id == id then
@@ -312,7 +312,7 @@ local function RefreshTarget(entry)
         Skins.Discover(id)
     else
         NS.AddonSettings.ReleaseAddon(id)
-        if NS.AddonMenus.ReleaseAddon then NS.AddonMenus.ReleaseAddon(id) end
+        NS.AddonMenus.ReleaseAddon(id)
     end
     if id == "restedXP" then NS.RestedXPSkin.Invalidate() end
     for _, state in pairs(Skins.roots) do
@@ -375,7 +375,7 @@ local function Refresh()
     end
     local release = active
     active = enabled
-    if Skins.ReconcileDiscovered then Skins.ReconcileDiscovered() end
+    Skins.ReconcileDiscovered()
     if not enabled then
         if release then Repaint() end
         return

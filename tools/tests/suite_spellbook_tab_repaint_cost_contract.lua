@@ -17,6 +17,7 @@ hooksecurefunc = function(target, method, callback)
 end
 Load("Rendering/TabMotion.lua")
 Load("Adapters/AdapterKit.lua")
+Load("Adapters/AdapterTextColors.lua")
 Load("Adapters/PlayerSpells.lua")
 local spells = Target("Frame", UIParent)
 local first, second = Target("Button", spells), Target("Button", spells)

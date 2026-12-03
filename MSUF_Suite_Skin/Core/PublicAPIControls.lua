@@ -149,7 +149,7 @@ function NS.InstallPublicControls(methods, getScope, safe, request, enabled)
         local status = entry.status
         if status == "applied" or status == "native" then
             local action = entry.control
-            if action and action.kind == "windowAction" and not (action.caption or entry.captionHost) and NS.WindowActionSkin.GetState then
+            if action and action.kind == "windowAction" and not (action.caption or entry.captionHost) then
                 local state = NS.WindowActionSkin.GetState(target)
                 if state and state.owner == entry.owner then return state.style == "native" and "native" or "applied" end
             end

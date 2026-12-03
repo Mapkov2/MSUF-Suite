@@ -34,7 +34,7 @@ local NS = {
     Surface = { Attach = function(frame) return frame end, SetVisible = function() end },
     Checkmarks = { TrackControlTree = function() end },
 }
-for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "Core/Registry.lua", "Core/SuiteOwnership.lua",
+for _, file in ipairs({ "../tools/fixtures/appearance_safety.lua", "Core/Registry.lua", "Core/SuiteOwnership.lua",
     "Adapters/Blizzard.lua" }) do
     assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file))("MSUF_Suite_Skin", NS)
 end
@@ -221,6 +221,7 @@ NS.GenericWindows = {
     IsCategoryEnabled = function() return true end,
     Disable = function() genericReleased = true; return true end,
 }
+NS.TutorialPointers = { Enable = function() end, Disable = function() end }
 NS.MacroWindow = { Start = function() end }
 NS.Client.isForever = false
 NS.BlizzardCatalog = Frame()
@@ -335,6 +336,8 @@ do
         end }
         local function Noop() end
         local engine = {
+            SuiteCore = function() return tooltipCore end,
+            SpellLearning = { SyncTrainerNotice = Noop },
             DB = { enabled = masterEnabled, skins = { playerSpells = adapterEnabled } },
             Client = { isMainline = true, isForever = forever,
                 HasAddOn = function(addon) return addon == "Blizzard_PlayerSpells" end,
@@ -560,7 +563,10 @@ local engine = {
 }
 -- The skin's profile names follow the Suite's rule (MSUF_Suite/Core/Database.lua).
 dofile(root .. "/tools/tests/suite_test_support.lua").SuiteProfileNames(root)
-for _, file in ipairs({ "Core/Defaults.lua", "Core/DefaultsLooks.lua", "Core/Database.lua", "Core/DatabaseProfiles.lua", "../MSUF_Suite/Appearance/Safety.lua",
+MSUFSuite.Suite = MSUFSuite.Suite or {}
+assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", MSUFSuite)
+engine.SuiteCore = function() return MSUFSuite end
+for _, file in ipairs({ "Core/Defaults.lua", "Core/DefaultsLooks.lua", "Core/Database.lua", "Core/DatabaseProfiles.lua", "../tools/fixtures/appearance_safety.lua",
     "Core/Registry.lua", "Core/Theme.lua" }) do
     assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file))("MSUF_Suite_Skin", engine)
 end

@@ -72,7 +72,7 @@ local NS = {
     },
 }
 local skin = root .. "/MSUF_Suite_Skin/"
-for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "Core/BlizzardYellow.lua", "Core/Checkmarks.lua" }) do
+for _, file in ipairs({ "../tools/fixtures/appearance_safety.lua", "Core/BlizzardYellow.lua", "Core/Checkmarks.lua" }) do
     assert(loadfile(skin .. file))("MSUF_Suite_Skin", NS)
 end
 local Safety, Yellow, Checkmarks = NS.Safety, NS.BlizzardYellow, NS.Checkmarks
@@ -420,6 +420,17 @@ do
     Yellow.TrackFrame(plain)
     Yellow.TrackFrame(plain)
     Check(plain.enumerations == 2, "a frame without a region count lost its full read")
+
+    -- SimpleHTML (PlayerChoice option text) destroys its FontStrings on every
+    -- SetText; the replacements keep the count. A dead one raises on any method.
+    local html = Node({ FontString(1, 0.82, 0) })
+    function html:GetObjectType() return "SimpleHTML" end
+    Check(Yellow.TrackFrame(html) == 0 and Yellow.TrackFrames({ html }, 1) == 0
+        and html.enumerations == 0, "SimpleHTML internal FontStrings were tracked")
+    local dead = setmetatable({}, { __index = function() error("contract: Wrong object type for function") end })
+    html.regions[1] = dead
+    Check(Yellow.TrackFrame(html) == 0 and Yellow.TrackFrames({ html }, 1) == 0
+        and Yellow.directStates[dead] == nil, "a destroyed SimpleHTML FontString was used")
 
     -- An unchanged recycled row allocates nothing.
     for _ = 1, 3 do Yellow.TrackFrames(nodes, #nodes) end
@@ -831,7 +842,7 @@ do
     issecretvalue = function() return false end
     Check(not Safety.Public(secret), "Safety read issecretvalue again after load")
     issecretvalue = nil
-    local bare = assert(loadfile(skin .. "../MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite_Skin", {})
+    local bare = assert(loadfile(skin .. "../tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", {})
     issecretvalue = loadedWith
     Check(bare.Public(secret) and bare.Public(1), "a client without issecretvalue lost the nil fallback")
 end

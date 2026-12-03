@@ -28,7 +28,6 @@ local function Fallback(text)
 end
 
 local function Font(path, height, flags)
-    if type(CreateFont) ~= "function" then return end
     local key = path .. ":" .. height .. ":" .. flags
     local font = menuFonts[key]
     if font ~= nil then return font or nil end

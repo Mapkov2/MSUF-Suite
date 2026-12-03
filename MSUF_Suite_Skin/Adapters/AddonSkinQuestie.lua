@@ -109,7 +109,7 @@ end
 function Questie.Install()
     if not NS.Client.IsAddOnLoaded("Questie") then return end
     local loader = rawget(_G, "QuestieLoader")
-    local version = NS.Client.AddOnVersion and NS.Client.AddOnVersion("Questie")
+    local version = NS.Client.AddOnVersion("Questie")
     if version and not version:match("^v?12%.11%.") then return end
     if not Safety.HasMethod(loader, "ImportModule") then return end
     Hook(Safety.Call(loader, "ImportModule", "QuestieOptionsEngine"), "ShowFrame", Opened)
@@ -136,7 +136,7 @@ function Questie.Paint(frame, owner)
     if frame ~= Root() then return nil end
     local state = roots[frame]
     local look = Skins.GetLook("questie")
-    local font = NS.LabelStyle.GetConfiguredPath and NS.LabelStyle.GetConfiguredPath()
+    local font = NS.LabelStyle.GetConfiguredPath()
     if not state or state.look ~= look or state.font ~= font then
         state = { frame = frame, owner = owner, look = look, font = font }
         roots[frame] = state

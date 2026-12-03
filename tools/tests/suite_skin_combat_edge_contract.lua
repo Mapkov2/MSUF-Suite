@@ -10,6 +10,14 @@ CreateFrame = function() frames = frames + 1; error("combat accessor created a d
 C_Timer = { After = function() callbacks = callbacks + 1; error("combat accessor scheduled work") end }
 securecallfunction = function(callback, ...) return callback(...) end
 assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", MSUFSuite)
+-- Bootstrap acquires the shared gate's one event frame. Reading the combat flag must allocate none.
+local denyFrame = CreateFrame
+CreateFrame = function() return { SetScript = function() end } end
+for _, file in ipairs({ "Bootstrap", "Safety", "CombatGate", "Cosmetics" }) do
+    assert(loadfile(root .. "/MSUF_Suite/Appearance/" .. file .. ".lua"))("MSUF_Suite", MSUFSuite)
+end
+MSUFSuite.AppearancePrimitives.CombatGate.Initialize()
+CreateFrame = denyFrame
 local NS = {}
 assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Bootstrap.lua"))("MSUF_Suite_Skin", NS)
 local function Check(value, message) assert(value, message); checks = checks + 1 end

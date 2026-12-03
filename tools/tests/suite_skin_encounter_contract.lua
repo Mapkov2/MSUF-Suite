@@ -84,9 +84,10 @@ NS.ControlSkin = {
 local function Load(path, override)
     assert(loadfile(override or root .. "/MSUF_Suite_Skin/" .. path))("MSUF_Suite_Skin", NS)
 end
-Load("../MSUF_Suite/Appearance/Safety.lua")
+Load("../tools/fixtures/appearance_safety.lua")
 Load("../MSUF_Suite/Appearance/Cosmetics.lua")
 Load("Adapters/AdapterKit.lua")
+Load("Adapters/AdapterTextColors.lua")
 Load("Adapters/EncounterJournalPanels.lua", os.getenv("SUITE_EJ_PANELS_SOURCE"))
 Load("Adapters/EncounterJournal.lua", os.getenv("SUITE_EJ_SOURCE"))
 local journal, encounter, info, instance = Frame("EncounterJournal"), Frame(), Frame("EncounterJournalEncounterFrameInfo"), Frame()

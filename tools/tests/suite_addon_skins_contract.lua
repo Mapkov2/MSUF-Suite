@@ -77,11 +77,12 @@ InCombatLockdown = function() return combat end
 SlashCmdList, C_AddOns = {}, { GetAddOnMetadata = Noop }
 local NS = {
     addonName = "MSUF_Suite_Skin", IsCombatLocked = function() return combat end,
-    Client = { isForever = arg[2] == "Forever", HasAddOn = function() return true end, IsAddOnLoaded = function() return true end },
+    Client = { isForever = arg[2] == "Forever", AddOnVersion = function() return "12.11.0" end, HasAddOn = function() return true end, IsAddOnLoaded = function() return true end },
     Registry = { QueueJob = function(job) queue[job] = true end,
         AddListener = function(owner, callback) listeners[owner] = callback end },
     Theme = { GetColor = function() return 0.2, 0.3, 0.4, 1 end },
-    LabelStyle = { CanStyle = function(label) return type(label) == "table" and label.kind == "FontString" end,
+    LabelStyle = { GetConfiguredPath = function() return "Fonts\\FRIZQT__.TTF" end,
+        CanStyle = function(label) return type(label) == "table" and label.kind == "FontString" end,
         Apply = function(label, owner) labels[label] = owner end,
         Release = function(label, owner) if labels[label] == owner then labels[label] = nil end end },
     Surface = { Attach = function(frame, spec)
@@ -115,7 +116,7 @@ local function Load(path)
     end
     assert(loadfile(file))(NS.addonName, NS)
 end
-Load("../MSUF_Suite/Appearance/Safety.lua")
+Load("../tools/fixtures/appearance_safety.lua")
 Load("../MSUF_Suite/Appearance/Cosmetics.lua")
 Load("Core/Defaults.lua")
 NS.DB = { enabled = true, skins = { blizzardWindows = false }, addonSkins = NS.CopyValue(NS.Defaults.addonSkins) }
@@ -150,12 +151,12 @@ Load("Adapters/AddonSkinEnhanceQoL.lua")
 Load("Adapters/AceWidgets.lua")
 local preopened = { type = "Frame", frame = Frame(), children = {} }
 dialog.OpenFrames.BugSack = preopened
-Load("Adapters/AddonMenus.lua")
 local addonCatalog = {}
 assert(loadfile(root .. "/MSUF_Suite/Core/AddonSkinCatalog.lua"))("MSUF_Suite", addonCatalog)
 NS.SuiteCore = function() return addonCatalog end
 Load("Adapters/AddonSkinsCatalog.lua")
 Load("Adapters/AddonSkins.lua")
+Load("Adapters/AddonMenus.lua")
 Load("Adapters/AddonSkinQuestie.lua")
 Load("Adapters/AddonSkinTriggers.lua")
 Load("Adapters/AddonSkinDiscovery.lua")

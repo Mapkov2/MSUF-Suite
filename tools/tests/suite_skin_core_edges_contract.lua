@@ -54,7 +54,10 @@ local NS = {
 local secretTexture = setmetatable({}, { __index = function() error("contract: indexed a secret texture") end })
 issecretvalue = function(value) return rawequal(value, secretTexture) end
 dofile(root .. "/tools/tests/suite_test_support.lua").SecretValues()
-for _, file in ipairs({ "Core/Defaults.lua", "Core/DefaultsLooks.lua", "Core/Database.lua", "../MSUF_Suite/Appearance/Safety.lua",
+    local core = { Suite = {} }
+    assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", core)
+    NS.SuiteCore = function() return core end
+for _, file in ipairs({ "Core/Defaults.lua", "Core/DefaultsLooks.lua", "Core/Database.lua", "../tools/fixtures/appearance_safety.lua",
     "Core/Registry.lua", "../MSUF_Suite/Appearance/CombatGate.lua", "Core/Theme.lua", "Core/Checkmarks.lua",
     "Core/CheckmarksMenus.lua" }) do
     local override = file == "Core/Checkmarks.lua" and os.getenv("SUITE_CHECKMARKS_SOURCE")

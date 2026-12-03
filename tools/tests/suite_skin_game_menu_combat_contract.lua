@@ -49,6 +49,7 @@ end
 fixture.Load("../MSUF_Suite/Appearance/CombatGate.lua")
 fixture.Load("../MSUF_Suite/Appearance/Cosmetics.lua")
 fixture.Load("Adapters/AdapterKit.lua")
+fixture.Load("Adapters/AdapterTextColors.lua")
 fixture.Load("Adapters/GameMenu.lua")
 NS.IsCombatLocked = function() return InCombatLockdown() or NS.Motion.combat end
 debugprofilestop = function() return 0 end

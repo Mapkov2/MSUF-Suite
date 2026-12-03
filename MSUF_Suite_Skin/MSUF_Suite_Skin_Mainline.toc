@@ -46,7 +46,9 @@ Rendering\WindowControlPolicy.lua
 Rendering\CaptionTitles.lua
 Rendering\WindowControlNativeArt.lua
 Rendering\WindowControlChrome.lua
+Rendering\WindowCaptionFrames.lua
 Rendering\WindowControlDelegate.lua
+Rendering\WindowControlUpdates.lua
 Rendering\WindowControls.lua
 Rendering\WindowFocusContour.lua
 Rendering\WindowFocusVisual.lua
@@ -65,6 +67,7 @@ Adapters\UIPanelButtons.lua
 Adapters\Catalog.lua
 Adapters\CatalogGlass.lua
 Adapters\AdapterKit.lua
+Adapters\AdapterTextColors.lua
 Adapters\SharedChrome.lua
 Adapters\GenericWindows.lua
 Adapters\GenericWindowsNodes.lua
@@ -120,6 +123,7 @@ Adapters\OwnedMicroBarVisibility.lua
 Adapters\OwnedMicroBarEditMode.lua
 Adapters\OwnedMicroBar.lua
 Adapters\MicroMenuStates.lua
+Adapters\MicroButtonAppearance.lua
 Adapters\MicroMenu.lua
 Adapters\MicroMenuSettings.lua
 Rendering\CollapseRows.lua
@@ -149,9 +153,9 @@ Adapters\AddonSkinRestedXP.lua
 Adapters\AddonSkinProfiler.lua
 Adapters\AddonSkinEnhanceQoL.lua
 Adapters\AceWidgets.lua
-Adapters\AddonMenus.lua
 Adapters\AddonSkinsCatalog.lua
 Adapters\AddonSkins.lua
+Adapters\AddonMenus.lua
 Adapters\AddonSkinQuestie.lua
 Adapters\AddonSkinTriggers.lua
 Adapters\AddonSkinDiscovery.lua

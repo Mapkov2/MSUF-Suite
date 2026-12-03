@@ -19,13 +19,13 @@ EventRegistry = { RegisterCallback = Noop, UnregisterCallback = Noop }
 ScrollBoxListMixin = { Event = { OnInitializedFrame = "init" } }
 ButtonGroupBaseMixin = { Event = { Selected = "selected" } }
 
-local NS = {
+local NS = { Client = { hasSecrets = false }, Public = function() return true end,
     DB = { enabled = true }, IsCombatLocked = InCombatLockdown,
     Theme = { GetColor = function() return unpack(desired) end },
     Registry = { AddListener = Noop }, BlizzardFontNames = {},
     WindowActionSkin = { HasOwnedStates = Noop, GetExplicitKind = Noop, IsApplied = Noop, DisableOwner = Noop },
 }
-for _, path in ipairs({ "Safety", "BlizzardYellow", "Checkmarks", "CheckmarksMenus" }) do
+for _, path in ipairs({ "Safety", "BlizzardYellow", "Checkmarks", "NativeMenuRows", "CheckmarksMenus" }) do
     assert(loadfile(root .. (path == "Safety" and "/MSUF_Suite/Appearance/" or "/MSUF_Suite_Skin/Core/") .. path .. ".lua"))("MSUF_Suite_Skin", NS)
 end
 

@@ -64,20 +64,20 @@ local function OnMenuOpen(state, dropdown)
     if not Safety.IsCompositorManaged(menu) then
         NS.GenericWindows.ApplyFrame(menu, state.menuOwner, DROPDOWN_POPUP_SPEC)
     end
-    if NS.NativeMenuRows and Safety.IsCompositorManaged(menu)
+    if Safety.IsCompositorManaged(menu)
         and NS.NativeMenuRows.Track(dropdown, menu, state.menuOwner) then return end
     Checkmarks.TrackFrame(menu, state.menuOwner)
 end
 
 local function OnMenuClose(state, _, menu)
-    if NS.NativeMenuRows then NS.NativeMenuRows.Close(state.button) end
+    NS.NativeMenuRows.Close(state.button)
     FocusClose(state, menu)
 end
 
 function Checkmarks.UntrackDropdown(button)
     local state = Checkmarks.dropdowns[button]
     if not state then return false end
-    if NS.NativeMenuRows then NS.NativeMenuRows.Close(button, true) end
+    NS.NativeMenuRows.Close(button, true)
     FocusRelease(state)
     if type(button.UnregisterCallback) == "function" then
         button:UnregisterCallback(state.event, state)

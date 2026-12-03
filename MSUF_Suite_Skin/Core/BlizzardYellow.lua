@@ -223,22 +223,27 @@ end
 -- so the set changes only by a new region (the count grows) or a reparented
 -- one; row templates create theirs once. A secret count or region (Hierarchy
 -- aspect) is never recorded: that node takes the full pass, as before.
+-- SimpleHTML is the exception: every SetText destroys its FontStrings, so a
+-- kept one (record or color state) is a dead object whose every method raises
+-- "Wrong object type". Its text is colored through SetTextColor(textType).
 local nodeFontStrings = setmetatable({}, { __mode = "k" })
 
 local function TrackNode(frame)
     local regions = frame:GetNumRegions()
     local isSecret = issecretvalue
-    if isSecret ~= nil and isSecret(regions) or type(regions) ~= "number" then
-        nodeFontStrings[frame] = nil
-        return TrackRegions(nil, frame:GetRegions())
-    end
-    local record = nodeFontStrings[frame]
+    local readable = not (isSecret ~= nil and isSecret(regions)) and type(regions) == "number"
+    local record = readable and nodeFontStrings[frame]
     if record and record.regions == regions then
         local count = 0
         for index = 1, #record do
             if ApplyObject(record[index], BlizzardYellow.directStates) then count = count + 1 end
         end
         return count
+    end
+    if Safety.Read(frame, "GetObjectType") == "SimpleHTML" then return 0 end
+    if not readable then
+        nodeFontStrings[frame] = nil
+        return TrackRegions(nil, frame:GetRegions())
     end
     if record then
         for index = #record, 1, -1 do record[index] = nil end

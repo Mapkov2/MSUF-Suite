@@ -157,6 +157,9 @@ assert(row.surfaceVisible == false and row.normal.alpha == 1)
 NS.WindowControlPolicy = { ScreenRatio = function() return 1 end,
     Anchor = function(region, ...) region:ClearAllPoints(); region:SetPoint(...) end }
 assert(loadfile(skin .. "Rendering/WindowControlNativeArt.lua"))("skin", NS)
+local gripCore = { Suite = {} }
+assert(loadfile(skin .. "../MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", gripCore)
+NS.SuiteCore = function() return gripCore end
 assert(loadfile(skin .. "Rendering/WindowControlChrome.lua"))("skin", NS)
 UIParent = { GetWidth = function() return 1280 end }
 for _, frame in ipairs({trainerFrame, CollectionsJournal}) do

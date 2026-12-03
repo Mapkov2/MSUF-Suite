@@ -237,7 +237,7 @@ local ns = {
     Theme = { GetColor = function() return 0.7, 0.5, 0.3, 1 end },
     Registry = { AddListener = function(owner, callback) themeListeners[owner] = callback end, QueueJob = QueueJob },
     IsCombatLocked = function() return combatLocked end,
-    Safety = assert(loadfile(rootPath .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite_Skin", {}),
+    Safety = assert(loadfile(rootPath .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", {}),
     Surface = {
         Attach = AttachSurface,
         Ensure = function(target, spec)
@@ -283,7 +283,7 @@ local ns = {
     end },
 }
 assert(loadfile(rootPath .. "/MSUF_Suite/Appearance/Cosmetics.lua"))("MSUF_Suite", ns)
-for _, file in ipairs({ "AdapterKit", "SharedChrome", "PaperDollChrome", "CharacterTabViews", "CharacterPanel" }) do
+for _, file in ipairs({ "AdapterKit", "AdapterTextColors", "SharedChrome", "PaperDollChrome", "CharacterTabViews", "CharacterPanel" }) do
     assert(loadfile(rootPath .. "/MSUF_Suite_Skin/Adapters/" .. file .. ".lua"))("MSUF_Suite_Skin", ns)
 end
 if secretCase then

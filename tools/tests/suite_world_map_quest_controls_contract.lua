@@ -457,6 +457,7 @@ local function Run(flavor)
     end }
     Load("../MSUF_Suite/Appearance/Cosmetics.lua")
     Load("Adapters/AdapterKit.lua")
+    Load("Adapters/AdapterTextColors.lua")
     hooksecurefunc = function(target, name, callback)
         if type(target) == "string" then target, name, callback = _G, target, name end
         local original = target[name]

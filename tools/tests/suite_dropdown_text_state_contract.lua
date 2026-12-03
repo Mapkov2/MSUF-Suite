@@ -25,13 +25,13 @@ hooksecurefunc = function(target, method, callback)
 end
 DropdownButtonMixin = { Event = { OnMenuOpen = "open", OnMenuClose = "close" } }
 NORMAL_FONT_COLOR = { r = 1, g = 0.82, b = 0 }
-local NS = {
+local NS = { Client = { hasSecrets = true }, IsSecret = issecretvalue, Public = function(v) return not issecretvalue(v) end,
     DB = { enabled = true }, IsCombatLocked = InCombatLockdown,
     Theme = { GetColor = function() return unpack(desired) end },
     Registry = { AddListener = Noop }, BlizzardFontNames = {},
     GenericWindows = { Disable = Noop }, WindowActionSkin = { DisableOwner = Noop },
 }
-for _, path in ipairs({ "Safety", "BlizzardYellow", "Checkmarks", "CheckmarksMenus" }) do
+for _, path in ipairs({ "Safety", "BlizzardYellow", "Checkmarks", "NativeMenuRows", "CheckmarksMenus" }) do
     local override = path == "CheckmarksMenus" and os.getenv("SUITE_DROPDOWN_STATE_OVERRIDE")
     assert(loadfile(override or root .. (path == "Safety" and "/MSUF_Suite/Appearance/" or "/MSUF_Suite_Skin/Core/") .. path .. ".lua"))("MSUF_Suite_Skin", NS)
 end

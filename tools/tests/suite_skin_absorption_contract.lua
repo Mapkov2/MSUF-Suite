@@ -28,9 +28,24 @@ MSUFSuite.InCombat = dofile(arg[1] .. "/tools/tests/suite_test_support.lua").InC
 -- predicate from skin Safety, rather than an incomplete bootstrap table.
 do
     local readers = {}
-    assert(loadfile(arg[1] .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite_Skin", readers)
-    MSUFSuite.Public = readers.Safety.Public
+    assert(loadfile(arg[1] .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", readers)
+    securecallfunction = function(callback, ...) return callback(...) end
+    MSUFSuite.Public, MSUFSuite.IsSecret = readers.Safety.Public, issecretvalue
+    MSUFSuite.Client = MSUFSuite.Client or { hasSecrets = true }
+    MSUFSuite.Suite = MSUFSuite.Suite or {}
+    for _, shared in ipairs({ "Bootstrap", "Safety", "CombatGate", "Cosmetics" }) do
+        assert(loadfile(arg[1] .. "/MSUF_Suite/Appearance/" .. shared .. ".lua"))("MSUF_Suite", MSUFSuite)
+    end
+    local watchers = {}
+    MSUFSuite.ChatState = {
+        Watch = function(owner, callbacks) watchers[owner] = callbacks end,
+        Unwatch = function(owner) watchers[owner] = nil end,
+        owners = watchers,
+    }
+    assert(loadfile(arg[1] .. "/MSUF_Suite/Core/AddonSkinCatalog.lua"))("MSUF_Suite", MSUFSuite)
+    assert(loadfile(arg[1] .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", MSUFSuite)
     assert(loadfile(arg[1] .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", MSUFSuite)
+    assert(loadfile(arg[1] .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", MSUFSuite)
     assert(loadfile(arg[1] .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", MSUFSuite)
 end
 -- The Suite core's text lookup (MSUF_Suite/Core/Platform.lua), through which
@@ -75,6 +90,7 @@ _G.MSUFSuiteSkinMigrating = nil
 C_Timer = { After = function(_, callback) callback() end }
 securecallfunction = function(callback, ...) return callback(...) end
 IsLoggedIn = function() return false end
+wipe = function(values) for key in pairs(values) do values[key] = nil end return values end
 GetFonts = function() return {} end
 RAID_CLASS_COLORS = {}
 EventUtil.ContinueAfterAllEvents = function() end
@@ -97,6 +113,9 @@ do
     local fixtureRegion = new_region
     new_region = function(...)
         local region = fixtureRegion(...)
+        region.GetStringWidth = region.GetStringWidth or function(self)
+            return #(self:GetText() or "") * 7
+        end
         region.SetWordWrap = region.SetWordWrap or Noop
         region.SetMaxLines = region.SetMaxLines or Noop
         region.SetClipsChildren = region.SetClipsChildren or Noop
@@ -107,6 +126,13 @@ do
 end
 -- Every frame has a level; the fixture's SetFrameLevel only records calls.
 function Frame:GetFrameLevel() return 0 end
+function Frame:HookScript(name, callback)
+    local previous = self:GetScript(name)
+    self:SetScript(name, previous and function(...)
+        previous(...)
+        callback(...)
+    end or callback)
+end
 function Frame:SetEnabled(enabled) self.enabled = enabled end
 -- SharedXML grid utilities and unit events used by the owned Micro Bar.
 GridLayoutUtil = { calls = {} }
@@ -130,13 +156,12 @@ end }
 -- hover grace ends at once, no instance or house, full-alpha health gate,
 -- plain reparenting, and no secure driver or portrait art to model.
 EventRegistry = { RegisterCallback = function() end, UnregisterCallback = function() end }
-C_Timer.NewTimer = function(_, callback)
-    callback()
-    return { Cancel = function() end }
-end
+dofile(arg[1] .. "/tools/tests/skin_registry_timer_fixture.lua")(C_Timer)
 IsInInstance = function() return false end
 C_Housing = { IsInsideHouseOrPlot = function() return false end }
 Enum = Enum or {}
+Enum.SpellBookSpellBank = { Player = 0 }
+Enum.SpellBookItemType = { Spell = 1 }
 Enum.LuaCurveType = { Step = 1 }
 C_CurveUtil = { CreateCurve = function()
     return { SetType = function(self, kind) self.kind = kind end,
@@ -309,8 +334,15 @@ do
     local previousChat = _G.ChatFrame1
     _G.ChatFrame1 = chat
     namespace.ChatFramesSkin.Apply(chat, "chat-contract")
-    assert(chat.editBox.UpdateHeader ~= native,
-        "header updates of an existing chat edit box are not observed")
+    local listener = assert(MSUFSuite.ChatState.owners[namespace.ChatFramesSkin])
+    local timer, pending = C_Timer, {}
+    C_Timer = { After = function(delay, callback) assert(delay == 0); pending[#pending + 1] = callback end }
+    listener.box(namespace.ChatFramesSkin, "focus", chat.editBox)
+    listener.key(namespace.ChatFramesSkin, chat.editBox, "TAB")
+    assert(chat.editBox.UpdateHeader == native and #pending == 1,
+        "chat header signals must coalesce after the native header update")
+    pending[1]()
+    C_Timer = timer
     namespace.ChatFramesSkin.Disable(chat, "chat-contract")
     _G.ChatFrame1 = previousChat
 end
@@ -922,6 +954,7 @@ do
     local queued = {}
     local previousTimer = _G.C_Timer
     _G.C_Timer = { After = function(_, callback) queued[#queued + 1] = callback end }
+    dofile(arg[1] .. "/tools/tests/skin_registry_timer_fixture.lua")(C_Timer)
     local refreshAll, fullRefreshes = Registry.RefreshAll, 0
     Registry.RefreshAll = function(...)
         fullRefreshes = fullRefreshes + 1
@@ -2105,19 +2138,20 @@ do
     guarded:close()
     assert(guardedSource:find('"--force-overwrite-suite"', 1, true),
         "the vendor script has no --force-overwrite-suite guard")
-    local python = os.getenv("MSUF_PYTHON")
-        or [[C:\Users\Marco\AppData\Local\Programs\Python\Python312-32\python.exe]]
-    local pythonFile = io.open(python, "rb")
-    if pythonFile then
-        pythonFile:close()
-        local run = assert(io.popen('""' .. python .. '" "' .. root .. '/tools/vendor-suite-skin.py" "'
-            .. root .. '/no-such-mapkoskin-checkout" 2>&1"'))
-        local output = run:read("*a")
-        run:close()
-        assert(output:find("Refusing to vendor", 1, true)
-            and output:find("--force-overwrite-suite", 1, true),
-            "the vendor script ran without --force-overwrite-suite: " .. output)
+    local windows = package.config:sub(1, 1) == "\\"
+    local python = os.getenv("MSUF_PYTHON") or (windows and "python" or "python3")
+    local function shellArg(value)
+        if windows then return '"' .. value .. '"' end
+        return "'" .. value:gsub("'", "'\\''") .. "'"
     end
+    local command = shellArg(python) .. " " .. shellArg(root .. "/tools/vendor-suite-skin.py")
+        .. " " .. shellArg(root .. "/no-such-mapkoskin-checkout") .. " 2>&1"
+    if windows then command = '"' .. command .. '"' end
+    local run = assert(io.popen(command))
+    local output = run:read("*a")
+    run:close()
+    assert(output:find("Refusing to vendor", 1, true) and output:find("--force-overwrite-suite", 1, true),
+        "the vendor script must refuse to overwrite the Suite: " .. output)
     local vendor = assert(io.open(root .. "/tools/vendor-suite-skin.py", "rb"))
 
     local vendorSource = vendor:read("*a")

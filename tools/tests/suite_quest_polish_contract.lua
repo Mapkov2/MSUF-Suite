@@ -33,6 +33,8 @@ local function New(forever)
     local fixture = dofile(root .. "/tools/tests/comfort_fixture.lua").New(root, forever)
     Load("MSUF_Suite_Modules/QuestObjectiveLabel.lua", fixture.P)
     Load("MSUF_Suite_HUD/ObjectivesData.lua", fixture.P)
+    Load("MSUF_Suite_HUD/ObjectivesArrangement.lua", fixture.P)
+    Load("MSUF_Suite_HUD/ObjectivesQuestLog.lua", fixture.P)
     local reads = 0
     Enum = { QuestClassification = { Campaign = 1, Important = 2, Legendary = 3 } }
     GetTime = function() return 100 end
@@ -157,7 +159,8 @@ local function Preview(forever)
         positions[text] = y
         return { SetJustifyH = Noop }
     end, Fill = function() return { SetDrawLayer = Noop } end,
-        Color = function(c, key, fallback) return unpack(c[key] or fallback) end }
+        Color = function(c, key, fallback) return unpack(c[key] or fallback) end,
+        Tag = Noop, Area = Noop, Icon = Noop } -- the hit-target tags and icons of HUDPreview.lua draw nothing
     local P = { HUDPreview = V, Tr = function(text) return text end,
         Suite = { Client = { isForever = forever } } }
     Load("MSUF_Suite_Options/Pages/HUD/HUDPreviewSamples.lua", P)

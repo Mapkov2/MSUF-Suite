@@ -333,9 +333,9 @@ local fixtureMode, fixtureFlavor = ...
 if fixtureMode == "flight-map-fixture" then NS.Client.isForever = fixtureFlavor == "Forever" end
 if dressingRoomOnly then NS.Client.isForever = arg[3] == "Forever" end
 dofile(root .. "/tools/tests/suite_test_support.lua").SecretValues()
-for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "Core/SuiteOwnership.lua",
+for _, file in ipairs({ "../tools/fixtures/appearance_safety.lua", "Core/SuiteOwnership.lua",
     "Adapters/Catalog.lua", "Adapters/CatalogGlass.lua",
-    "Adapters/AdapterKit.lua", "Adapters/SharedChrome.lua",
+    "Adapters/AdapterKit.lua", "Adapters/AdapterTextColors.lua", "Adapters/SharedChrome.lua",
     "Adapters/GenericWindows.lua", "Adapters/GenericWindowsNodes.lua", "Adapters/GenericWindowsFrames.lua",
     "Adapters/FlightMapChrome.lua", "Adapters/GenericWindowsCatalog.lua" }) do
     assert(loadfile(ColdSource(file)))("MSUF_Suite_Skin", NS)
@@ -1332,6 +1332,17 @@ Section("deep windows", function()
     _G.ProfessionsFrame, _G.GenericTraitFrame, _G.ContainerFrame_GenerateFrame = nil, nil, nil
     _G.ProfessionsMixin, _G.ProfessionsCraftingPageMixin, _G.GenericTraitFrameMixin = nil, nil, nil
 end)
+
+local function MicroTimers(queue)
+    return {
+        After = function(_, callback) queue[#queue + 1] = callback end,
+        NewTimer = function(_, callback)
+            local cancelled = false
+            queue[#queue + 1] = function() if not cancelled then callback() end end
+            return { Cancel = function() cancelled = true end }
+        end,
+    }
+end
 
 local function CheckBankChrome(isForever)
     local client = setmetatable({ isForever = isForever }, { __index = NS.Client })
@@ -3490,6 +3501,7 @@ Section("micro menu", function()
         },
     }, { __index = NS })
     Load("MicroMenuStates.lua", microNS)
+    Load("MicroButtonAppearance.lua", microNS)
     Load("MicroMenu.lua", microNS)
     Load("MicroMenuSettings.lua", microNS)
     local menu = Frame("MicroMenu")
@@ -3512,7 +3524,7 @@ Section("micro menu", function()
         buttons[index] = button
     end
     local queued = {}
-    C_Timer = { After = function(_, callback) queued[#queued + 1] = callback end }
+    C_Timer = MicroTimers(queued)
     local skinApi = microNS.MicroMenuSkin
     skinApi.Apply(menu, "micro")
     local applied = visualApplies
@@ -3661,7 +3673,7 @@ end)
 
 Section("micro menu tint read-back", function()
     local previousTimer, queued = C_Timer, {}
-    C_Timer = { After = function(_, callback) queued[#queued + 1] = callback end }
+    C_Timer = MicroTimers(queued)
     -- Vertex colors read back at 8-bit precision.
     local function Quantize(value) return math.floor(value * 255 + 0.5) / 255 end
     local icon = { r = 1, g = 1, b = 1, a = 1 }
@@ -3690,6 +3702,7 @@ Section("micro menu tint read-back", function()
         },
     }, { __index = NS })
     Load("MicroMenuStates.lua", microNS)
+    Load("MicroButtonAppearance.lua", microNS)
     Load("MicroMenu.lua", microNS)
     Load("MicroMenuSettings.lua", microNS)
     local menu = Frame("MicroMenu")
@@ -3754,7 +3767,7 @@ end)
 
 Section("owned micro bar", function()
     local previousTimer, queued = C_Timer, {}
-    C_Timer = { After = function(_, callback) queued[#queued + 1] = callback end }
+    C_Timer = MicroTimers(queued)
     -- Retail and Forever scale MicroMenu by this game rule (0: no factor).
     C_GameRules = { GetGameRuleAsFloat = function() return 0 end }
     Enum = Enum or {}
@@ -3794,6 +3807,7 @@ Section("owned micro bar", function()
     local surfaces, attaches, prepares = {}, 0, 0
     local microNS = setmetatable({
         Client = { isForever = false, SupportsEvent = function() return true end },
+        SuiteCore = function() return { HostBridge = { EditModeAPI = Noop } } end,
         MicroMenuLoadConditions = {},
         DB = { icons = { microMenu = {
             iconStyle = "blizzardIcons", tint = "native", layoutMode = "owned", locked = true,
@@ -3841,6 +3855,7 @@ Section("owned micro bar", function()
     end
     local eventFrame = created[1]
     Load("MicroMenuStates.lua", microNS)
+    Load("MicroButtonAppearance.lua", microNS)
     Load("MicroMenu.lua", microNS)
     Load("MicroMenuSettings.lua", microNS)
 
@@ -3875,7 +3890,7 @@ Section("owned micro bar", function()
     -- A native state hook keeps the plate the full pass attached.
     attaches = 0
     buttons[1]:SetPushed()
-    table.remove(queued, 1)()
+    assert(table.remove(queued, 1), "native button state did not queue its visual refresh")()
     Expect(attaches == 0, "a Micro Bar state hook built and attached a new button plate")
 
     -- Combat end with nothing deferred keeps the bar where it is: combat

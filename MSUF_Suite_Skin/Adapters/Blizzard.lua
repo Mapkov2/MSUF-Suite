@@ -513,12 +513,10 @@ Adapters.Register({
         -- Arm the precise Retail pass before walking the full catalog.
         local finderApplied, finderReason = ApplyRetailGroupFinder(owner)
         local genericApplied, genericReason = RunPart("GenericWindows", "ApplyAll", owner)
-        if NS.TutorialPointers then
-            if NS.GenericWindows.IsCategoryEnabled("tutorial") then
-                NS.Safety.Dispatch(NS.TutorialPointers.Enable)
-            else
-                NS.Safety.Dispatch(NS.TutorialPointers.Disable)
-            end
+        if NS.GenericWindows.IsCategoryEnabled("tutorial") then
+            NS.Safety.Dispatch(NS.TutorialPointers.Enable)
+        else
+            NS.Safety.Dispatch(NS.TutorialPointers.Disable)
         end
         if NS.GenericWindows.IsCategoryEnabled("character") then
             RunPart("MacroWindow", "Start", owner)
@@ -533,7 +531,7 @@ Adapters.Register({
     end,
     disable = function(_, owner)
         local failed, combat = DisableWindowParts(owner)
-        if NS.TutorialPointers then NS.Safety.Dispatch(NS.TutorialPointers.Disable) end
+        NS.Safety.Dispatch(NS.TutorialPointers.Disable)
         local finished, disabled, reason = NS.Safety.Dispatch(Finish, CallPart, "GenericWindows", "Disable", owner)
         if failed or not finished then
             return false, "error"

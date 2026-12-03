@@ -49,7 +49,7 @@ end
 -- The skin engine's namespace: the fields Bootstrap.lua and the rendering
 -- modules provide that the public API reads.
 local cosmeticOwners = setmetatable({}, { __mode = "k" })
-local NS = {
+local NS = { Client = { hasSecrets = false }, Public = function() return true end,
     addonName = "MSUF_Suite_Skin", apiVersion = 1, publicAPIMajor = 2, publicAPIMinor = 1,
     IsCombatLocked = function() return locked end,
     ControlSkin = { DisableOwner = Noop, GetOwner = Noop },

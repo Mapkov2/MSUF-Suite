@@ -54,7 +54,7 @@ local NS = {
     IsCombatLocked = function() return false end,
     Safety = { Dispatch = function(callback, ...) return callback(...) end, Public = function() return true end, Field = function(target, key) return target and target[key] end,
         Read = function(target, method) if target and target[method] then return target[method](target) end end },
-    AddonSkinVisuals = { Safe = function() return true end, Release = Noop, Tree = Noop, Close = Noop },
+    AddonSkinVisuals = { UseLook = Noop, Safe = function() return true end, Release = Noop, Tree = Noop, Close = Noop },
     AddonMenus = { AssignAddon = Noop }, GenericWindows = { Disable = function() releases = releases + 1 end,
         ApplyFrame = function() paints = paints + 1 return true end },
     RestedXPSkin = { Invalidate = Noop }, SpokenSkin = { Install = Noop }, PublicAPI = {},
@@ -67,6 +67,7 @@ end
 local scans = 0
 local function LoadSkins()
     Load("AddonSkins")
+    Load("AddonSkinDiscovery")
     NS.AddonSkins.InstallTriggers = Noop
     NS.AddonSkins.Discover = function() scans = scans + 1 end
     NS.AddonSkins.ObserveSecondaryWindows = Noop

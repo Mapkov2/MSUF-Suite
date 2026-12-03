@@ -11,7 +11,7 @@ local paintedRoots = setmetatable({}, { __mode = "k" })
 local mode = { role = "shell", allowImplicitProtected = false, maxDepth = 0, maxNodes = 0, registerDynamicRows = false }
 
 local function Enabled(state)
-    return NS.AddonSkins and NS.AddonSkins.IsEnabled("aceGUI")
+    return NS.AddonSkins.IsEnabled("aceGUI")
         and (not state or not state.addonID or NS.AddonSkins.IsEnabled(state.addonID))
         and (not state or not state.addonID or not NS.AddonSkins.cooperative[state.addonID])
 end
@@ -65,10 +65,6 @@ local function Paint(state)
     state.queued = false
     if not state.root or state.released then return end
     if not Enabled() then Release(state) return end
-    if state.pendingApp then
-        state.addonID = NS.AddonSkins.ResolveApp(state.pendingApp)
-        state.pendingApp = nil
-    end
     local frame = Safety.Field(state.widget, "frame")
     state.addonID = state.addonID or NS.AddonSkins.Origin(frame)
     if not Enabled(state) then Release(state) return end
@@ -86,7 +82,7 @@ end
 
 Schedule = function(state, invalidate)
     if state.released then return end
-    if not paintedRoots[state] and NS.AddonSkins and NS.DB and not Enabled(state) then return end
+    if not paintedRoots[state] and NS.DB and not Enabled(state) then return end
     if invalidate ~= false then state.dirty = true end
     if state.queued or state.applied and not state.dirty then return end
     state.queued = true
@@ -115,9 +111,9 @@ local function Acquired(widget)
     if state then
         -- Some widgets call OnAcquire again while live. A pool release or
         -- adoption by a different root owns the previous membership cleanup.
-        state.released, state.addonID, state.pendingApp = false, nil, nil
+        state.released, state.addonID = false, nil
     end
-    if not NS.AddonSkins or not NS.AddonSkins.IsEnabled() then return end
+    if not NS.AddonSkins.IsEnabled() then return end
     local kind = Safety.Field(widget, "type")
     if Safety.Public(kind) and type(kind) == "string" and kind:find("^RXPV2") then
         NS.RestedXPSkin.Acquired(widget)
@@ -128,7 +124,7 @@ local function Acquired(widget)
 end
 
 local function ChildAdded(widget)
-    if not NS.AddonSkins or not NS.AddonSkins.IsEnabled() then return end
+    if not NS.AddonSkins.IsEnabled() then return end
     local kind = Safety.Field(widget, "type")
     if Safety.Public(kind) and type(kind) == "string" and kind:find("^RXPV2") then NS.RestedXPSkin.Acquired(widget) return end
     for _ = 1, 16 do
@@ -188,8 +184,7 @@ local function Opened(dialog, name, container)
         Registered(dialog, widget, true)
         local state = Menus.widgets[widget]
         if state then
-            state.pendingApp = not NS.AddonSkins and name or nil
-            state.addonID = NS.AddonSkins and NS.AddonSkins.ResolveApp(name)
+            state.addonID = NS.AddonSkins.ResolveApp(name)
             Schedule(state)
         end
     end
