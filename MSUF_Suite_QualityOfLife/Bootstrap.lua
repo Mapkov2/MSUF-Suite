@@ -3,24 +3,14 @@ local suite = assert(_G.MSUFSuite, 'MSUF_Suite is required')
 private.NS, private.Suite = suite, suite.Suite
 local S = private.Suite
 
--- Pure palette lookup for Suite-owned QoL surfaces. Semantic warning/status
--- colors remain with their modules.
-function S.QoLStyle(config)
-    local looks = suite.QoLVisualStyles
-    return looks[config and config.look] or looks[1]
-end
-
--- A shared palette by its index, for modules whose look choices are not
--- numbered like the palettes (a Custom entry before Class Style).
-function S.QoLPalette(index)
-    local looks = suite.QoLVisualStyles
-    return looks[index] or looks[1]
-end
-
-function S.QoLColor(region, hex, alpha)
-    local r, g, b = S.RGB(hex)
-    region:SetColorTexture(r, g, b, alpha or 1)
-end
+-- The QoL card palette (MSUF_Suite/Core/QoLCardPalette.lua; the minimap
+-- preview's expansion shortcuts card shares it): the module's look
+-- (S.QoLStyle), a look by its index (S.QoLPalette), one colour on a texture
+-- (S.QoLColor), a module card's fill and frame lines (S.PaintQoLCard) and the
+-- expansion shortcuts button's colours (S.PaintQoLShortcuts).
+local Palette = suite.QoLCardPalette
+S.QoLStyle, S.QoLPalette, S.QoLColor, S.PaintQoLCard = Palette.Style, Palette.ByIndex, Palette.Color, Palette.Paint
+S.PaintQoLShortcuts = Palette.PaintShortcuts
 
 -- The warning sound of the alerts that offer one ("Play a warning sound",
 -- config.sound).
@@ -37,18 +27,6 @@ function S.QoLStyleText(fontString, config, font, size)
 end
 
 ------------------------------------------------------------------ cards
--- The palette alpha of each module card's fill and frame lines, as each
--- module has always drawn them. Stripes and accent lines are opaque.
-local CARD_ALPHA = {
-    durabilityAlert = { fill = .92, lines = .9 },
-    groupBloodlust = { fill = .92, lines = .95 },
-    innervateCue = { fill = .94 },
-    combatMovementCue = { fill = .92 },
-    combatPetStatus = { fill = .91 },
-    loadoutReminder = { fill = .94 },
-    mapLandingShortcuts = { fill = .95 },
-}
-
 -- A card of a QoL module: a frame on UIParent (spec.kind, else a Frame)
 -- above the game world, without the mouse unless spec.mouse, of spec.width
 -- by spec.height when given. Its BACKGROUND fill covers it; its BORDER lines
@@ -83,17 +61,6 @@ function S.QoLCard(spec)
     fill:SetColorTexture(unpack(spec.fill))
     local lines = spec.edge and FrameLines(host, spec) or Stripe(host, spec)
     return host, fill, lines
-end
-
--- Paints the fill and, where the module's alphas name them, the four frame
--- lines in the module's palette; returns the palette for the rest.
-function S.PaintQoLCard(id, config, fill, lines)
-    local style, alpha = S.QoLStyle(config), CARD_ALPHA[id]
-    S.QoLColor(fill, style.background, alpha.fill)
-    if alpha.lines then
-        for i = 1, #lines do S.QoLColor(lines[i], style.border, alpha.lines) end
-    end
-    return style
 end
 
 -- Places a Suite-owned surface on UIParent from its settings: the same

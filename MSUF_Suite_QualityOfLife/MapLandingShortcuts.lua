@@ -94,9 +94,8 @@ local function Update(self)
         return
     end
     local c = self.config
-    local style = S.PaintQoLCard(ID, c, self.panel)
-    S.QoLColor(self.border, style.accent)
-    self.glyph:SetTextColor(S.RGB(style.accent))
+    -- One look with the minimap preview's card (MSUF_Suite/Core/QoLCardPalette.lua).
+    S.PaintQoLShortcuts(c, self.panel, self.border, self.glyph)
     self.button:SetSize(c.size, c.size)
     self.button:ClearAllPoints()
     self.button:SetPoint("TOPLEFT", self.native, "BOTTOMRIGHT", c.offsetX, c.offsetY)
