@@ -51,9 +51,9 @@ local function Read(path)
 end
 AuraContainerSortMethod={ExpirationOnly=5}
 local ORDER={"Bootstrap.lua","Const.lua","RankData.lua","ForeverPresets.lua","Presets.lua","GuideProfiles.lua","Catalog.lua","CatalogImport.lua","CatalogSlices.lua","EntryFill.lua","Resolve.lua","ResolveStages.lua","Index.lua",
-    "TotemCoverageDisplay.lua","TotemCoverage.lua","Icons.lua","Masque.lua",
-    "TrackingBars.lua","TotemPulse.lua","Time.lua","GlowLines.lua","Effects.lua","AssistIcon.lua", "KickMark.lua","AuraGlows.lua","AuraLooks.lua","StackColors.lua","AuraButtons.lua","AuraPlaceholders.lua","AuraTimers.lua","AuraContainers.lua","Auras.lua","AuraRecipients.lua","ActionGlows.lua",
-    "ActionUsableGlows.lua","ReadyPulse.lua","Alerts.lua","Grid.lua","FrameAnchors.lua","Layout.lua","Visibility.lua","Native.lua","Keybinds.lua","Preview.lua","Flush.lua","Settings.lua","Events.lua","Controller.lua","Editor.lua","Exports.lua"}
+    "TotemCoverageDisplay.lua","TotemCoverage.lua","IconFrames.lua","Icons.lua","Masque.lua",
+    "TrackingBars.lua","TotemPulse.lua","CooldownQueryReads.lua","Time.lua","GlowLines.lua","Effects.lua","AssistIcon.lua", "KickMark.lua","AuraGlows.lua","AuraLooks.lua","StackColors.lua","AuraButtons.lua","AuraPlaceholders.lua","AuraTimers.lua","AuraContainers.lua","Auras.lua","AuraRecipients.lua","ActionGlows.lua",
+    "ActionUsableGlows.lua","ReadyPulse.lua","Alerts.lua","Grid.lua","FrameAnchors.lua","Layout.lua","Visibility.lua","Native.lua","Keybinds.lua","Preview.lua","PreviewLabels.lua","Flush.lua","Settings.lua","Events.lua","EventWatches.lua","Controller.lua","Editor.lua","Exports.lua"}
 local tocFiles=Support.TocFiles(root,ADDON)
 assert(#tocFiles==#ORDER,"runtime TOC must list all cooldown manager files")
 for i=1,#ORDER do assert(tocFiles[i]==ORDER[i],"TOC order: expected "..ORDER[i].." at "..i) end
@@ -99,7 +99,7 @@ do
         assert(not controller:find(name,1,true),"Controller.lua is back to holding "..name)
     end
     -- Main-chunk locals stay at most 150 (Lua 5.1 allows 200).
-    for _,file in ipairs({"Flush.lua","Settings.lua","Events.lua","Controller.lua","AuraButtons.lua","AuraContainers.lua","Auras.lua"}) do
+    for _,file in ipairs({"Flush.lua","Settings.lua","Events.lua","EventWatches.lua","Controller.lua","AuraButtons.lua","AuraContainers.lua","Auras.lua"}) do
         local n=0
         for line in Source(file):gmatch("[^\n]+") do
             local names=line:match("^local function ([%w_]+)") or line:match("^local ([%w_, ]+)")
@@ -803,6 +803,7 @@ for _,file in ipairs(coreFiles) do
 end
 -- This real core provider loads after Suite.lua in the client TOC.
 assert(loadfile(root.."/MSUF_Suite/Core/ProfileVariants.lua"))("MSUF_Suite",Suite)
+assert(loadfile(root.."/MSUF_Suite/Core/MinimizedWindows.lua"))("MSUF_Suite",Suite)
 assert(loadfile(root.."/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite",Suite)
 assert(Suite.Database.Initialize(nil))
 local S=Suite.Suite
@@ -2249,7 +2250,7 @@ do
     Flush.Mark(e11,"item")
     assert(Flush.Pending(),"Pending misses a marked entry")
     Run()
-    for _,file in ipairs({"Flush.lua","Settings.lua","Events.lua","Controller.lua","ActionGlows.lua"}) do
+    for _,file in ipairs({"Flush.lua","Settings.lua","Events.lua","EventWatches.lua","Controller.lua","ActionGlows.lua"}) do
         for key in Read(root.."/"..ADDON.."/"..file):gmatch("dirty%.([%a_]+)") do
             assert(Flush.dirty[key]~=nil,file.." uses dirty."..key..", which the mask (and Pending) does not name")
         end

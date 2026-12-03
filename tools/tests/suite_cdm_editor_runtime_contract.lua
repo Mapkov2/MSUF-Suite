@@ -68,8 +68,8 @@ do
     HB.PaintIconSkin = function(_, skin) return skin ~= nil end
     S.ClassRGB = function(token) if token == "WARLOCK" then return .4, .2, .8 end return .9, .9, .9 end
     local keys = CDM.KEYS.ess
-    local saved = { config[keys.iconSkin], config[keys.cooldownDuration], config[keys.barClass] }
-    config[keys.iconSkin], config[keys.cooldownDuration], config[keys.barClass] = "DEFAULT", true, true
+    local saved = { config[keys.iconSkin], config[keys.cooldownDuration], config[keys.barClass], config[keys.showIconBorder] }
+    config[keys.iconSkin], config[keys.cooldownDuration], config[keys.barClass], config[keys.showIconBorder] = "DEFAULT", true, true, true
     C.Cold()
     local skinned = S.CooldownManagerEditorContext(266, 9, "WARLOCK")
     local painted = S.CooldownManagerRenderPreview(stage, "ess", 600, 200, skinned)
@@ -85,7 +85,7 @@ do
     S.CooldownManagerRenderPreview(stage, "ess", 600, 200, skinned)
     C.Icons.StyleIcon = inner
     assert(restyles == 0, "a warm skinned foreign preview restyled " .. restyles .. " icons")
-    config[keys.iconSkin], config[keys.cooldownDuration], config[keys.barClass] = saved[1], saved[2], saved[3]
+    config[keys.iconSkin], config[keys.cooldownDuration], config[keys.barClass], config[keys.showIconBorder] = saved[1], saved[2], saved[3], saved[4]
     HB.IconSkinLook, HB.PaintIconSkin, S.ClassRGB = look, paint, color
     C.Cold()
 end

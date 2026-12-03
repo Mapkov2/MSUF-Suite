@@ -56,7 +56,9 @@ local function StarterAuraKeys(entry)
     if entry.family ~= K.FAMILY.AURA or not entry.auraIDs then return end
     local prefix
     if entry.unit == "target" and entry.auraHelpful == false then prefix = "d"
-    elseif entry.unit == "player" then prefix = "a" end
+    elseif entry.unit == "player" then
+        prefix = "a"
+    end
     if not prefix then return end
     local keys = {}
     for id in pairs(entry.auraIDs) do keys[prefix .. C.Ranks.Canon(id)] = true end

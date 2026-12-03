@@ -203,7 +203,7 @@ local function RealHost()
         MSUF_EventBus_Register = function(event, key, fn) realBus[event] = fn end,
         MSUF_EventBus_Unregister = function(event) realBus[event] = nil end,
     }
-    dofile(root .. "/tools/tests/suite_test_support.lua").HostMediaProviders(providers)
+    dofile(root .. "/tools/tests/suite_test_support.lua").HostMediaProviders(providers, MSUF.Util)
     function MSUF.Require(name) return assert(providers[name], "unexpected dependency " .. tostring(name)) end
     function MSUF.RunHostAPIStep(_, step, ...) return true, step(...) end
     function MSUF.ExportPublic(name, value) MSUF[name] = value end
@@ -380,7 +380,7 @@ C.Effects = { Refit = function() end, Shapes = function() end, Reshaped = functi
     end }
 C.Ranks = { on = false }
 local P = { NS = NS, Suite = S, CDM = C }
-for _, file in ipairs({ "Const.lua", "Icons.lua", "TrackingBars.lua", "Index.lua", "Settings.lua" }) do
+for _, file in ipairs({ "Const.lua", "IconFrames.lua", "Icons.lua", "TrackingBars.lua", "Index.lua", "Settings.lua" }) do
     assert(loadfile(root .. "/MSUF_Suite_CooldownManager/" .. file))("MSUF_Suite_CooldownManager", P)
 end
 local K, Icons, Settings = C.Const, C.Icons, C.Settings

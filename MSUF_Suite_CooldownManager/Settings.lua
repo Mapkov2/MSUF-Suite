@@ -160,6 +160,22 @@ end
 
 -- Fonts and text colors (the result: their change restyles every bar), the
 -- GCD display, the combat glow and the sound options.
+local function ReadTextColors(config, state, text)
+    if seenHex.cd ~= config.cdColor then
+        seenHex.cd, text = config.cdColor, true
+        state.cdR, state.cdG, state.cdB = S.RGB(config.cdColor)
+    end
+    if seenHex.stack ~= config.stackColor then
+        seenHex.stack, text = config.stackColor, true
+        state.stackR, state.stackG, state.stackB = S.RGB(config.stackColor)
+    end
+    if seenHex.key ~= config.keybindColor then
+        seenHex.key, text = config.keybindColor, true
+        state.keyR, state.keyG, state.keyB = S.RGB(config.keybindColor)
+    end
+    return text
+end
+
 function Settings.ReadGlobals(config, all)
     local state = C.state
     local text = all
@@ -183,18 +199,7 @@ function Settings.ReadGlobals(config, all)
             config.fontShadow, config.fontShadowOpacity, config.fontShadowDistance
         text = true
     end
-    if seenHex.cd ~= config.cdColor then
-        seenHex.cd, text = config.cdColor, true
-        state.cdR, state.cdG, state.cdB = S.RGB(config.cdColor)
-    end
-    if seenHex.stack ~= config.stackColor then
-        seenHex.stack, text = config.stackColor, true
-        state.stackR, state.stackG, state.stackB = S.RGB(config.stackColor)
-    end
-    if seenHex.key ~= config.keybindColor then
-        seenHex.key, text = config.keybindColor, true
-        state.keyR, state.keyG, state.keyB = S.RGB(config.keybindColor)
-    end
+    text = ReadTextColors(config, state, text)
     if ReadCountdown(config, state) then text = true end
     local gcd = config.showGCD == true
     if all or state.showGCD ~= gcd then

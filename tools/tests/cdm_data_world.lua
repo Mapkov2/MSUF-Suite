@@ -116,7 +116,7 @@ return function(root)
     W.P, W.S, W.C = P, S, C
     assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Const.lua"))("MSUF_Suite_CooldownManager", P)
     assert(loadfile(root .. "/MSUF_Suite_CooldownManager/AuraTimers.lua"))("MSUF_Suite_CooldownManager", P)
-    for _, file in ipairs({ "Presets.lua", "GuideProfiles.lua", "Catalog.lua", "CatalogSlices.lua", "EntryFill.lua", "Resolve.lua", "ResolveStages.lua", "Index.lua" }) do
+    for _, file in ipairs({ "Presets.lua", "GuideProfiles.lua", "Catalog.lua", "CatalogImport.lua", "CatalogSlices.lua", "EntryFill.lua", "Resolve.lua", "ResolveStages.lua", "Index.lua" }) do
         local override = os.getenv("SUITE_CDM_" .. file:sub(1, -5):upper() .. "_SOURCE")
         assert(loadfile(override or root .. "/MSUF_Suite_CooldownManager/" .. file))("MSUF_Suite_CooldownManager", P)
     end

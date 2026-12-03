@@ -751,24 +751,3 @@ function Catalog.LayoutStale()
     if type(blob) ~= "string" then blob = "" end
     return blob ~= lastBlob
 end
-
------------------------------------------------------------------- picker rows
--- Blizzard entries of one family (unlearned ones flagged) with their spell
--- IDs, so the picker finds them by ID. Trinket slots are the page's own
--- section. The caller owns the rows.
-function Catalog.List(family)
-    local rows, n = {}, 0
-    local records, entries = Catalog.records, C.entries
-    local order = Catalog.order
-    for i = 1, #order do
-        local rec = records[order[i]]
-        if rec and rec.family == family and Catalog.Exists(rec) then
-            local placed = entries[rec.key]
-            n = n + 1
-            rows[n] = { key = rec.key, name = Catalog.RecordName(rec), texture = Catalog.RecordTexture(rec), known = rec.known,
-                category = rec.category, family = family, slot = placed and placed.slot or nil,
-                spell = rec.spell, override = rec.override, tooltip = rec.tooltip, equipSlot = rec.equipSlot }
-        end
-    end
-    return rows
-end

@@ -24,10 +24,12 @@ ResolveStages.lua
 Index.lua
 TotemCoverageDisplay.lua
 TotemCoverage.lua
+IconFrames.lua
 Icons.lua
 Masque.lua
 TrackingBars.lua
 TotemPulse.lua
+CooldownQueryReads.lua
 Time.lua
 GlowLines.lua
 Effects.lua
@@ -53,9 +55,11 @@ Visibility.lua
 Native.lua
 Keybinds.lua
 Preview.lua
+PreviewLabels.lua
 Flush.lua
 Settings.lua
 Events.lua
+EventWatches.lua
 Controller.lua
 Editor.lua
 Exports.lua

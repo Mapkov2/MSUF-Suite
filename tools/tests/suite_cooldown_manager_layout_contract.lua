@@ -222,7 +222,7 @@ local function LinesAre(bar,first,second)
 end
 
 C.AuraTimers={Wants=function() return false end,NeedsSources=function() return false end}
-local FILES={"Const","Grid","FrameAnchors","Layout","Visibility","Native","Preview"}
+local FILES={"Const","Grid","FrameAnchors","Layout","Visibility","Native","Preview","PreviewLabels"}
 local createdBefore=created
 for _,name in ipairs(FILES) do
     local path=root.."/MSUF_Suite_CooldownManager/"..name..".lua"

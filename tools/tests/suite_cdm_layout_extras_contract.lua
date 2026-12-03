@@ -235,7 +235,7 @@ local function Group(_, addon, name, id)
     return group
 end
 LibStub = nil
-Edit({ ess_masque = true })
+Edit({ ess_masque = true, ess_showIconBorder = true })
 assert(#groups == 0, "no Masque, no group")
 for _, entry in pairs(C.entries) do assert(not entry.icon or not entry.icon.masqued, "no icon is taken over without Masque") end
 lookups = 0
@@ -255,7 +255,7 @@ local function IconsOf(slot)
     return list
 end
 local ess = IconsOf("ess")
-Edit({ ess_masque = true })
+Edit({ ess_masque = true, ess_showIconBorder = true })
 assert(#groups == 1 and groups[1].addon == "MSUF Suite" and groups[1].name == views.ess.title and groups[1].id == "ess",
     "one Masque group for the bar")
 local group = groups[1]
@@ -265,7 +265,7 @@ for _, icon in ipairs(ess) do
         and held.kind == "Item", "every Essential icon is in the group with its art and its swipe")
 end
 assert(group.reskins >= 1, "the group is skinned once the icons are in")
-Edit({ uti_masque = true })
+Edit({ uti_masque = true, uti_showIconBorder = true })
 assert(#groups == 2 and groups[2].id == "uti" and groups[2].buttons[ess[1]] == nil, "another bar has its own group")
 Edit({ uti_masque = false })
 -- Masque places the art: the style pass leaves it alone, and keeps the border off.

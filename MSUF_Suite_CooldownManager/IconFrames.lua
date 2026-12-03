@@ -1,0 +1,107 @@
+local _, P = ...
+local NS, S = P.NS, P.Suite
+local C = P.CDM
+-- Create the pooled icon frames and bind their cooldown, tooltip and ping scripts.
+local K, owner = C.Const, {}
+local TotemCoverage, issecret = C.TotemCoverage or C.EMPTY, NS.IsSecret
+
+------------------------------------------------------------------ scripts
+local function CooldownDone(cooldown)
+    local icon = owner[cooldown]
+    if icon then C.Time.Done(icon, cooldown) end
+end
+
+local function OnEnter(icon)
+    local entry = icon.entry
+    if not entry then return end
+    local view, bar = C.views[entry.slot], C.bars[entry.slot]
+    if not view or (bar and bar.hidden) then return end
+    if entry.src == "t" and TotemCoverage.Hover and TotemCoverage.Hover(icon) then return end
+    if not view.tooltips then return end
+    local tip = GameTooltip
+    GameTooltip_SetDefaultAnchor(tip, icon)
+    local slot = entry.equipSlot or (entry.src == "e" and entry.id)
+    if entry.src == "p" then
+        tip:SetText(S.Text("Empty bar - preview"))
+        tip:AddLine(S.Text("Add spells to this bar in the Cooldown Manager. Preview slots disappear when you close the editor."), .8, .8, .8, true)
+    elseif slot then
+        tip:SetInventoryItem("player", slot)
+    elseif entry.src == "t" then
+        if entry.cooling then tip:SetTotem(entry.id) else tip:SetText(entry.name) end
+    elseif entry.src == "i" or entry.categoryItem then
+        tip:SetItemByID(entry.categoryItem or entry.itemID or entry.id)
+    else
+        local spell = entry.tooltip or entry.spell or entry.base
+        if not spell then
+            tip:Hide()
+            return
+        end
+        tip:SetSpellByID(spell)
+    end
+    tip:Show()
+end
+
+local function OnLeave(icon)
+    if TotemCoverage.Leave then TotemCoverage.Leave(icon) end
+    if GameTooltip:IsOwned(icon) then GameTooltip:Hide() end
+end
+
+-- Match Blizzard's CooldownViewer ping target order: equipped/bag items,
+-- consumable categories, then spells. IDs in the plan are plain values from
+-- Catalog/Resolve; an empty equipment slot has no item to ping.
+local function PingTarget(entry)
+    if not entry then return end
+    local item = entry.itemID
+    if item then return "itemID", item end
+    local category = entry.spellCategory
+    if category then return "spellCategoryID", category end
+    local spell = entry.spell or entry.base
+    if spell then return "spellID", spell end
+end
+
+local function IsPingable(icon)
+    return icon.entry ~= nil and icon.ping == true and PingTarget(icon.entry) ~= nil
+end
+
+local function NoRadialWheel() return false end
+
+local function PingInfo(icon)
+    local key, id = PingTarget(icon.entry)
+    if key then return { [key] = id } end
+    return {}
+end
+
+local function NewCooldown(icon)
+    local cooldown = S.CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
+    cooldown:ClearAllPoints()
+    cooldown:SetAllPoints(icon.tex)
+    cooldown:SetScript("OnCooldownDone", CooldownDone)
+    owner[cooldown] = icon
+    return cooldown
+end
+
+local function CreateIcon(parent, pingable)
+    local icon = S.CreateFrame("Frame", nil, parent, pingable and "PingReceiverAttributeTemplate" or nil)
+    if pingable then
+        icon.GetIsPingable = IsPingable
+        icon.GetAllowRadialWheel = NoRadialWheel
+        icon.GetTargetInfo = PingInfo
+    end
+    icon.Icon = S.CreateTexture(icon, nil, "ARTWORK")
+    icon.tex = icon.Icon
+    icon.cd = NewCooldown(icon)
+    icon.edges = K.NewEdges(icon, 7)
+    -- Stacks and the keybind sit on their own frame above the swipe and the
+    -- glows; the countdown is the swipe's own text (see Texts).
+    local over = S.CreateFrame("Frame", nil, icon)
+    over:SetAllPoints(icon)
+    icon.over = over
+    icon.count = S.CreateFontString(over, nil, "OVERLAY")
+    icon:SetScript("OnEnter", OnEnter)
+    icon:SetScript("OnLeave", OnLeave)
+    icon:EnableMouse(false)
+    icon.mouse = false
+    return icon
+end
+
+C.IconFrames = { Create = CreateIcon, Cooldown = NewCooldown, PingTarget = PingTarget }
