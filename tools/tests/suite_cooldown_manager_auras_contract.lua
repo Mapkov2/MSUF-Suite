@@ -4159,6 +4159,14 @@ do (function()
     Methods.GetMinMaxValues,Methods.GetValue=rangeGetter,valueGetter
     R[nativeCrane.gate].scripts.OnCooldownDone(nativeCrane.gate)
     assert(nativeCrane.active,"a stale clock completion cannot stop a native mirror")
+    NS.Client.requiresQuantityTag=true
+    T.SourceBar(mirrored)
+    assert(not nativeCrane.active and not aliasCrane.active,"untagged PTR status values must retire the native mirrors")
+    R[nativeBar].min,R[nativeBar].max,R[nativeBar].value=0,10,5
+    T.SourceBar(mirrored)
+    assert(nativeCrane.active and aliasCrane.active,"a readable native clock must resume without re-acquiring the item")
+    NS.Client.requiresQuantityTag=nil
+    R[nativeBar].min,R[nativeBar].max,R[nativeBar].value=min,max,value
     fields.isActive=false;T.SourceBar(mirrored)
     assert(not nativeCrane.active and not aliasCrane.active,"native inactive edge retires its own mirrors")
     fields.isActive=true;T.SourceBar(mirrored,true)

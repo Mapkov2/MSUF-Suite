@@ -539,6 +539,14 @@ do
     assert(b1.icon.cd.running and b1.icon.tex.last.SetDesaturation==SECRET_NUM,"desaturation must come from the C-side curve")
     assert(b1.icon.count.last.SetText==SECRET_COUNT,"display count goes straight to SetText")
     assert(Snapshot(b2)+Snapshot(b3)+Snapshot(s300)==other,"other entries must not be written")
+    NS.Client.requiresQuantityTag=true
+    assert(loadfile(root.."/MSUF_Suite_CooldownManager/Time.lua"))("MSUF_Suite_CooldownManager",P)
+    local ptrTime=C.Time
+    C.Time=T
+    ptrTime.Refresh(b1,"cooldown")
+    assert(b1.icon.cd.running and b1.icon.tex.last.SetDesaturation==0,
+        "an untagged curve must leave the PTR cooldown swipe working")
+    NS.Client.requiresQuantityTag=nil
 end
 -- Opacity curve per spell choice; the secret result feeds SetAlpha.
 do
@@ -1915,6 +1923,13 @@ do
     assert(resolved==1 and bar.r==.25 and bar.g==.5 and bar.b==.75,"no class color: the bar's own color is stored")
     C.TrackingBars.Charges(icon,{maxCharges=3,currentCharges=SECRET_NUM,isActive=true},duration)
     assert(bar.recharge.last.SetStatusBarColor==.125,"segments shade the stored color")
+    NS.Client.requiresQuantityTag=true
+    C.TrackingBars.Charges(icon,{maxCharges=3,currentCharges=SECRET_NUM,isActive=true},duration)
+    assert(not bar.segmentMode and bar.last.SetTimerDuration==duration,
+        "an unreadable PTR charge count should retain the duration bar")
+    C.TrackingBars.Charges(icon,{maxCharges=3,currentCharges=2,isActive=true},duration)
+    assert(bar.segmentMode and bar.countFill.last.SetValue==2,"readable charges must restore the segments")
+    NS.Client.requiresQuantityTag=nil
     C.TrackingBars.Charges(icon,nil,nil)
     S.ClassRGB,S.ResolveTexture=classRGB,resolve
     ess.barClass=false;ess.styleGen=ess.styleGen+1

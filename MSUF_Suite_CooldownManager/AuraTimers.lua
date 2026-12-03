@@ -6,6 +6,7 @@ local C = P.CDM
 -- paint the fill/text and emit the completion edge; no Lua ticking.
 local K = C.Const
 local Public, type, pairs = S.Public, type, pairs
+local CanAccessFrame = NS.Safety.CanAccessFrame
 local Timers = {}
 C.AuraTimers = Timers
 -- Cold spell identities only; duration and activity still come from Blizzard.
@@ -221,7 +222,7 @@ local function SourceRows(item)
 end
 
 function Timers.Source(item)
-    if not Public(item) or type(item) ~= "table" then return end
+    if not CanAccessFrame(item) then return end
     local list = SourceRows(item)
     if not list then return end
     local data = item.totemData
@@ -271,9 +272,15 @@ end
 -- objects above retain Suite's elapsed fill and countdown formatting.
 function Timers.SourceBar(item, bind)
     if not Public(item) or type(item) ~= "table" then return end
-    local bar = item.Bar
-    if not Public(bar) or type(bar) ~= "table" then return end
     local source = barSources[item]
+    local bar = CanAccessFrame(item) and item.Bar
+    if not CanAccessFrame(bar) then
+        if source then
+            RetireBar(item, source.list)
+            source.list, source.generation = nil, nil
+        end
+        return
+    end
     if not source then
         if not bind then return end
         source = {}
@@ -301,6 +308,10 @@ function Timers.SourceBar(item, bind)
     local needed = false
     local minimum, maximum = bar:GetMinMaxValues()
     local value = bar:GetValue()
+    if NS.Client.requiresQuantityTag and (not Public(minimum) or not Public(maximum) or not Public(value)) then
+        RetireBar(item, list)
+        return
+    end
     for i = 1, #list do
         local row = list[i]
         -- A working duration object or explicit manual duration owns its row.

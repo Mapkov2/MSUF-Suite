@@ -19,6 +19,7 @@ function Time.SetReadability(enabled) readable = enabled end
 -- The client's secret test (Platform.lua; its fallback where the host has
 -- none), called directly: no Lua wrapper on the cooldown paths.
 local issecret = NS.IsSecret
+local requiresQuantityTag = NS.Client.requiresQuantityTag
 local Dispatch = S.Dispatch
 local EMPTY = C.EMPTY
 local wipe = C.wipe
@@ -89,7 +90,13 @@ local function Feedback(icon, duration)
     local desat, alpha = icon.desatCurve, icon.alphaCurve
     local tex = icon.tex
     if desat and duration then
-        tex:SetDesaturation(duration:EvaluateRemainingDuration(desat))
+        if requiresQuantityTag then
+            local value = duration:EvaluateRemainingDuration(desat)
+            if issecret(value) then value = 0 end
+            tex:SetDesaturation(value)
+        else
+            tex:SetDesaturation(duration:EvaluateRemainingDuration(desat))
+        end
         icon.fbDesat = nil
     elseif icon.fbDesat ~= 0 then
         icon.fbDesat = 0
@@ -411,7 +418,7 @@ local function NewItemCooldown(icon, start, length, gcd, rate)
     local over = start + length / rate <= GetTime()
     icon.itemStart, icon.itemLen, icon.itemGCD, icon.itemOver, icon.itemRate = start, length, gcd, over, rate
     local cooling = not over and length > GCD_MAX
-    if not over and (cooling or gcd) then
+    if cooling or gcd and not over then
         local duration = icon.itemDur
         if not duration then
             duration = CreateDuration()

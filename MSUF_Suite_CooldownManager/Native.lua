@@ -13,6 +13,7 @@ local M = C.M
 local CDM = NS.CDM
 local K = C.Const
 local Public = S.Public
+local CanAccessFrame = NS.Safety.CanAccessFrame
 local Timers = C.AuraTimers
 local OFF, INVISIBLE = K.BLIZZARD.OFF, K.BLIZZARD.INVISIBLE
 local CVAR = "cooldownViewerEnabled"
@@ -104,7 +105,7 @@ local silenced = setmetatable({}, { __mode = "k" })
 local timerHooks = setmetatable({}, { __mode = "k" })
 local function SourceHook(item)
     if active and M.active and Timers.NeedsSources() then
-        Timers.Source(item)
+        if CanAccessFrame(item) then Timers.Source(item) end
         Timers.SourceBar(item, true)
     end
 end
@@ -135,8 +136,56 @@ local function Mute(viewer, item)
     silenced[item] = viewer
     WatchTimer(item)
 end
+local function RestoreMouse(viewer, item)
+    local tips = viewer.tooltipsShown
+    item:SetMouseClickEnabled(false)
+    item:SetMouseMotionEnabled(Public(tips) and tips == true)
+    silenced[item] = nil
+end
+
+local pendingAccess = setmetatable({}, { __mode = "k" })
+local accessDriver
+
+local function ResumeAccess()
+    if NS.IsCombatLocked() then return end
+    for item, viewer in pairs(pendingAccess) do
+        if CanAccessFrame(item) then
+            pendingAccess[item] = nil
+            if active then
+                local index = item.layoutIndex
+                if Public(index) and type(index) == "number" then
+                    Mute(viewer, item)
+                    SourceHook(item)
+                end
+            elseif silenced[item] then
+                RestoreMouse(viewer, item)
+            end
+        end
+    end
+    if not next(pendingAccess) then
+        accessDriver:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        accessDriver:UnregisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
+    end
+end
+
+local function DeferAccess(viewer, item)
+    if not Public(item) or type(item) ~= "table" then return end
+    pendingAccess[item] = viewer
+    if not accessDriver then
+        accessDriver = CreateFrame("Frame")
+        accessDriver:SetScript("OnEvent", ResumeAccess)
+    end
+    accessDriver:RegisterEvent("PLAYER_REGEN_ENABLED")
+    accessDriver:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
+end
+
 local function AcquireHook(viewer, item)
-    if active and type(item) == "table" and not NS.Safety.IsForbidden(item) then Mute(viewer, item) end
+    if not active then return end
+    if NS.IsCombatLocked() or not CanAccessFrame(item) then
+        DeferAccess(viewer, item)
+    else
+        Mute(viewer, item)
+    end
 end
 -- Installed once per viewer; inert whenever the invisible mode is not applied.
 local function Hook(viewer)
@@ -150,9 +199,11 @@ end
 local function Silence(viewer, ...)
     for i = 1, select("#", ...) do
         local child = select(i, ...)
-        if type(child) == "table" and not NS.Safety.IsForbidden(child) then
+        if CanAccessFrame(child) then
             local index = child.layoutIndex
             if Public(index) and type(index) == "number" then Mute(viewer, child) end
+        else
+            DeferAccess(viewer, child)
         end
     end
 end
@@ -160,12 +211,7 @@ end
 -- viewer's tooltip setting), so its tooltips work without a re-acquire.
 local function Unmute()
     for item, viewer in pairs(silenced) do
-        silenced[item] = nil
-        if not NS.Safety.IsForbidden(item) then
-            local tips = viewer.tooltipsShown
-            item:SetMouseClickEnabled(false)
-            item:SetMouseMotionEnabled(Public(tips) and tips == true)
-        end
+        if CanAccessFrame(item) then RestoreMouse(viewer, item) else DeferAccess(viewer, item) end
     end
 end
 
@@ -174,13 +220,15 @@ end
 local function SeedTimerSources(viewer, ...)
     for i = 1, select("#", ...) do
         local item = select(i, ...)
-        if Public(item) and type(item) == "table" and not NS.Safety.IsForbidden(item) then
+        if CanAccessFrame(item) then
             local index = item.layoutIndex
             if Public(index) and type(index) == "number" then
                 WatchTimer(item)
                 Timers.Source(item)
                 Timers.SourceBar(item, true)
             end
+        else
+            DeferAccess(viewer, item)
         end
     end
 end

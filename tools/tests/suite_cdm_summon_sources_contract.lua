@@ -4,7 +4,7 @@ local root=assert(arg[1])
 local wanted,locked,queued,sourceCalls,childReads=false,false,0,0,0
 local cvar,saved,writes="0",nil,0
 local M={active=true,config={blizzard=1}}
-local S={Public=function(v) return type(v)~="table" or not v.secret end,
+local S={Client={},Public=function(v) return type(v)~="table" or not rawget(v, "secret") end,
     Text=function(v) return v end,Number=function(v) return type(v)=="number" end}
 function S.Queue() queued=queued+1 end
 function S.RestoreCVar()
@@ -17,9 +17,21 @@ function ctx:CVar(_,v)
     cvar=v;writes=writes+1
 end
 local state,callbacks={},{}
+local pending
+function CreateFrame()
+    return { SetScript=function(_,_,callback) pending=callback end,
+        RegisterEvent=function() end, UnregisterEvent=function() end }
+end
 local methods={}
+function methods:CanBeAccessedInContext() return not state[self].denied end
+function methods:IsForbidden() return false end
 local function Frame(fields)
-    local f=setmetatable({}, {__index=function(self,k) return methods[k] or state[self][k] end,
+    local f=setmetatable({}, {__index=function(self,k)
+        if state[self].denied and k~="CanBeAccessedInContext" and k~="IsForbidden" then
+            error("read from a restricted native item: "..k)
+        end
+        return methods[k] or state[self][k]
+    end,
         __newindex=function() error("native frame field write") end})
     state[f]=fields or {}
     return f
@@ -64,8 +76,11 @@ function T.SourceBar(f)
     mirrorCalls=mirrorCalls+1
 end
 local C={M=M,AuraTimers=T,Const={BLIZZARD={OFF=1,INVISIBLE=2}},Layout={MSUFAnchor=function() return false,false end}}
-local P={CDM=C,Suite=S,NS={CDM={KEYS={}},Safety={IsForbidden=function() return false end},
+local P={CDM=C,Suite=S,NS={CDM={KEYS={}},
     IsCombatLocked=function() return locked end}}
+MSUF_NS = { Client = { Flavor = "Mainline" } }
+assert(loadfile(root.."/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", P.NS)
+P.NS.IsCombatLocked=function() return locked end
 assert(loadfile(arg[2] or root.."/MSUF_Suite_CooldownManager/Native.lua"))("MSUF_Suite_CooldownManager",P)
 local N=C.Native
 N.Apply()
@@ -123,5 +138,27 @@ assert(mirrorCalls==beforeMirror,"release leaves native bar observers inert")
 for _,f in ipairs(viewers) do assert(state[f].alpha==1,"release restores native viewer alpha") end
 N.Apply()
 assert(sourceCalls==calls+1,"re-enable seeds an existing mid-cast source")
+state[existing].denied=true
+state[viewers[1]].tooltipsShown=true
+N.Release()
+assert(state[existing].motion~=true and pending,"mouse restoration should wait for native access")
+state[existing].denied=false
+pending()
+assert(state[existing].motion==true,"native mouse and tooltip ownership was not restored")
+state[existing].denied=true
+N.Apply()
+assert(state[existing].motion==true,"native item was touched while its context denied access")
+state[existing].denied=false
+pending()
+assert(state[existing].mouse==false and sourceCalls==calls+2,"an accessible native item must be muted and seeded again")
+locked=true
+state[later].mouse=true
+Call(viewers[1],"OnAcquireItemFrame",later)
+assert(state[later].mouse==true,"item acquisition must defer writes during combat")
+pending()
+assert(state[later].mouse==true,"early regen must not perform deferred writes during combat")
+locked=false
+pending()
+assert(state[later].mouse==false,"a combat-acquired item should be muted after regen")
 N.Release()
 print("suite_cdm_summon_sources_contract: OK")

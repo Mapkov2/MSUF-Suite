@@ -48,6 +48,9 @@ local P = { CDM = C, Suite = S, NS = {
     CDM = { KEYS = {} }, Safety = { IsForbidden = function() return false end },
     IsCombatLocked = function() return locked end,
 } }
+MSUF_NS = { Client = { Flavor = "Mainline" } }
+assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", P.NS)
+P.NS.IsCombatLocked = function() return locked end
 assert(loadfile(arg[2] or root .. "/MSUF_Suite_CooldownManager/Native.lua"))("MSUF_Suite_CooldownManager", P)
 local N = C.Native
 function S.Apply()

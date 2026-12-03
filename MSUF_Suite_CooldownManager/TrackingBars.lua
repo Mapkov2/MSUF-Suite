@@ -157,7 +157,9 @@ function TrackingBars.Charges(icon, charges, duration)
     local maximum = charges and charges.maxCharges
     local wanted = bar.chargeSegments and S.Public(maximum) and type(maximum) == "number"
         and maximum > 1 and maximum <= 20 and maximum == math.floor(maximum)
-    if not wanted then
+    local current = wanted and charges.currentCharges
+    local restricted = wanted and NS.Client.requiresQuantityTag and not S.Public(current)
+    if not wanted or restricted then
         if bar.segmentMode then
             bar.segmentMode = false
             if bar.spark then bar.spark:SetShown(bar.sparkOn == true) end
@@ -165,7 +167,9 @@ function TrackingBars.Charges(icon, charges, duration)
             bar:GetStatusBarTexture():SetAlpha(1)
             bar.recharge:Hide()
             for _, mark in ipairs(bar.separators) do mark:Hide() end
-            TrackingBars.Duration(icon, bar.duration)
+            TrackingBars.Duration(icon, restricted and duration or bar.duration)
+        elseif restricted and duration and duration ~= bar.duration then
+            TrackingBars.Duration(icon, duration)
         end
         return
     end
@@ -184,7 +188,7 @@ function TrackingBars.Charges(icon, charges, duration)
     bar:GetStatusBarTexture():SetAlpha(0)
     bar.countFill:Show()
     bar.countFill:SetMinMaxValues(0, maximum)
-    bar.countFill:SetValue(charges.currentCharges)
+    bar.countFill:SetValue(current)
     local recharge = bar.recharge
     if bar.segmentStyle ~= maximum then
         bar.segmentStyle = maximum
