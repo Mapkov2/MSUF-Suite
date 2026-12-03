@@ -448,6 +448,8 @@ function Handles:Add(key, region, read, write, info)
     if opts.tip then
         region:SetScript("OnEnter", function() opts.tip(region, true) end)
         region:SetScript("OnLeave", function() opts.tip(region, false) end)
+    elseif write and opts.moveHint then
+        opts.moveHint(region, entry)
     end
     return region
 end

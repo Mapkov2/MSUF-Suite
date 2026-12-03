@@ -1,10 +1,9 @@
 local root = assert(arg[1])
 local originalLoad, P = loadfile
 local mutations = {
-    meterText = { "Pages/DamageMeter/DamageMeterPreview.lua", '"suite_damageMeter_valuesFont", "rightSize"', '"suite_damageMeter_bars", "rightSize"' },
-    bank = { "Pages/Bags/BagsPreview.lua", 'ui.selected == "bank" and "suite_bags_bank" or "suite_bags_organisation"', '"suite_bags_organisation"' },
+    bank = { "Pages/Bags/BagsPreview.lua", 'ui:Focus(Bank(ui) and "bank" or "search")', 'ui:Focus("search")' },
     icons = { "Pages/Bags/BagsPreview.lua", 'slot.icon:SetTexture(item.icon)', 'slot.icon:SetTexture(134400)' },
-    warm = { "Pages/Bags/BagsPreview.lua", 'if not changed and preview.tab == ui.selected and preview.viewportWidth == width and preview.viewportHeight == height then return end', 'if false then return end' },
+    warm = { "Pages/Bags/BagsPreview.lua", 'and preview.viewportWidth == width and preview.viewportHeight == height then', 'and false then' },
     cdmHidden = { "Pages/CooldownManager/CooldownManagerPreview.lua", 'if not ui.previewBody:IsVisible() or P.Combat() then return end', 'if P.Combat() then return end' },
     skinHidden = { "Pages/Appearance/AppearancePreview.lua", 'if frame:IsVisible() then refresh(value) end', 'refresh(value)' },
     chatReady = { "Pages/Chat/ChatPreviewPaint.lua", ' and parts.fontReady == ready', '' },
@@ -20,10 +19,13 @@ loadfile = function(path)
         local a, z = assert(source:find(mutation[2], 1, true))
         chunk = assert(loadstring(source:sub(1, a - 1) .. mutation[3] .. source:sub(z + 1), "@" .. path))
     end
-    return function(addon, namespace)
-        if path:find("MSUF_Suite_Options/Menu/Bridge.lua", 1, true) then P = namespace end
-        return chunk(addon, namespace)
+    if path:find("MSUF_Suite_Options/Menu/Bridge.lua", 1, true) then
+        return function(addon, namespace)
+            P = namespace
+            return chunk(addon, namespace)
+        end
     end
+    return chunk
 end
 assert(originalLoad(root .. "/tools/tests/suite_menu_ux_contract.lua"))()
 loadfile = originalLoad
@@ -42,43 +44,6 @@ local function Build(page)
     Refresh(ctx)
     return ctx, ctx.suiteWorkspace
 end
--- The options renderer receives a runtime window-shaped provider. The real
--- provider is exercised separately by suite_meter_menu_preview_contract.
-P.S.DamageMeterDrawMenuPreview = function(parent)
-    if rawget(parent, "provider") then return parent.provider end
-    local win = { frame = CreateFrame("Frame", nil, parent), buttons = {}, rows = {} }
-    win.frame:SetSize(420, 240)
-    win.header, win.body = CreateFrame("Button", nil, win.frame), CreateFrame("Frame", nil, win.frame)
-    win.title, win.timer = win.header:CreateFontString(), win.header:CreateFontString()
-    for _, key in ipairs({ "settings", "reset", "session", "type" }) do win.buttons[key] = CreateFrame("Button", nil, win.header) end
-    for i = 1, 3 do
-        local row = CreateFrame("Button", nil, win.body)
-        row.icon, row.nameText, row.valueText = row:CreateTexture(), row:CreateFontString(), row:CreateFontString()
-        row.valueHost = false
-        row.rankText = row:CreateFontString()
-        row.bar, row.track = CreateFrame("StatusBar", nil, row), row:CreateTexture()
-        local fill = row.bar:CreateTexture()
-        row.bar.GetStatusBarTexture = function() return fill end
-        row.bar.gradientOverlays = false
-        row.fillBorder, row.iconBorder = false, false
-        row.rowSeparator, row.iconSeparator, row.iconSkinApplied = false, false, false
-        win.rows[i] = row
-    end
-    parent.provider = win
-    return win
-end
-local ctx, ui = Build("suite_damageMeter")
-local focused
-ui.Focus = function(_, section) focused = section end
-local targets = ui.meterPreview.targets
-targets.rows[1].value.scripts.OnClick()
-assert(focused == "suite_damageMeter_valuesFont", "meter values did not open the Value font accordion")
-targets.rows[1].name.scripts.OnClick()
-assert(focused == "suite_damageMeter_namesFont", "meter name did not open the Name font accordion")
-ui.meterPreview.stage.provider.rows[1].scripts.OnClick()
-assert(focused == "suite_damageMeter_bars", "meter bar did not open bar settings")
-targets.timer.scripts.OnClick()
-assert(focused == "suite_damageMeter_timer", "meter clock did not open timer settings")
 local paints = 0
 P.S.BagsPaintPreviewWindow = function() paints = paints + 1 end
 P.S.BagsStylePreviewLabel = function() end
@@ -86,6 +51,7 @@ P.S.SetFont = function() end
 P.S.ResolveFont = function() end
 P.S.GlobalFontPath = function() return "Global.ttf" end
 P.S.BagsPaintPreviewSection = function() end
+P.S.BagsPaintPreviewSlot = function(slot, config, item) slot.previewPaintedItem = item end
 P.S.BagsNewPreview = function()
     return { width = 700, model = {lineCount=2}, config = { inventoryColumns = 12 },
         items = { [1] = { icon = 134830, itemLevel = 450, count = 1, quality = 3 },
@@ -98,6 +64,8 @@ P.S.BagsPaintPreviewTool = function() end
 P.S.BagsPreviewGeometry = function(g)
     g.width,g.height,g.rows,g.top,g.sidebar,g.panel,g.bottom=620,360,5,122,12,false,74
 end
+-- The separate reagent bag window (BagsPreviewReagent.lua) stays out of this sample.
+P.S.BagsReagentMerged = function() return true end
 P.S.BagsPreviewLayout = function()
     local layout = {}
     local group = { key = "all", label = "All items", translate = true }
@@ -108,10 +76,16 @@ P.S.BagsPreviewLayout = function()
     return layout
 end
 C_Item.GetItemQualityColor = function(q) return q / 5, .5, 1 end
-ctx, ui = Build("suite_bags")
-ui.Focus = function(_, section) focused = section end
+-- The Bags sample in the editor shell's preview pane (BagsPreviewPane.lua hands it
+-- the pane as its view); a click selects a part (ui:Focus(partKey)).
+local focused
+local ctx = Context("suite_bags")
+local ui = { width = 340, top = 0, selected = "bags", ctx = ctx, header = CreateFrame("Frame"),
+    Focus = function(_, section) focused = section end }
+P.BuildBagsMenuPreview(ui)
+Refresh(ctx)
 local preview = ui.bagsPreview
-for _, slot in ipairs(preview.slots) do assert(slot.icon.texture and slot.icon.texture ~= 134400, "bag preview still contains question marks") end
+for _, slot in ipairs(preview.slots) do assert(slot.previewPaintedItem and slot.icon.texture and slot.icon.texture ~= 134400, "bag preview still contains question marks") end
 local prior = paints
 Refresh(ctx)
 assert(paints == prior, "unchanged bag preview redrew its chrome")
@@ -119,10 +93,10 @@ ui.selected = "bank"
 ui.refreshPreview()
 assert(preview.nativeBank.slots[15].icon.texture == 134845, "bank preview lost an item after an empty slot")
 preview.search.scripts.OnClick()
-assert(focused == "suite_bags_bank", "bank search opened inventory settings")
+assert(focused == "bank", "bank search opened inventory settings")
 preview.categories.scripts.OnClick()
-assert(focused == "suite_bags_bank", "bank categories opened inventory settings")
-assert(ui.header:GetHeight() >= 344 + (preview.footer:GetStringHeight() or 14), "bag footer exceeds the reserved header")
+assert(focused == "bank", "bank categories opened inventory settings")
+assert(preview.window:GetWidth() <= preview.width + .5, "the bag sample is wider than its pane")
 prior = paints
 ui.header:Hide()
 Refresh(ctx)
@@ -145,10 +119,11 @@ P.BuildSkinMenuPreview(skinCtx, P.W.PageBuilder(skinCtx), skin)
 local section = skinCtx.skinPreview.section
 local skinFocus, priorWorkspace = nil, skinCtx.suiteWorkspace
 skinCtx.suiteWorkspace = { Focus = function(_, target) skinFocus = target end }
-local fonts
+-- True preview: the Fonts sample carries sample text, not the setting name.
 for _, entry in ipairs(skinCtx.skinPreview.labels) do
-    if entry.region:GetText() == "Fonts" then fonts = entry.region:GetParent() end
+    assert(entry.region:GetText() ~= "Fonts", "the skin preview still names the Fonts setting")
 end
+local fonts = skinCtx.skinPreview.handles.fontSample
 assert(fonts and fonts.scripts.OnClick, "the Fonts preview link is missing")
 fonts.scripts.OnClick(fonts, "LeftButton")
 assert(skinFocus == "suite_skin_fonts", "the Fonts sample did not open font settings directly")
@@ -161,9 +136,10 @@ do
         return true
     end
     skin.DB.theme.iconBorderStyle = "off"
-    for _, chip in ipairs(skinCtx.skinPreview.layerButtons) do
-        if chip.key == "item" then chip.scripts.OnClick(chip, "LeftButton") break end
-    end
+    -- No layer rail: the item stays drawn (its border follows the style) and opens its style.
+    assert(not skinCtx.skinPreview.layerButtons, "the skin preview still has a layer rail")
+    local item = skinCtx.skinPreview.item
+    item.scripts.OnClick(item, "LeftButton")
     bridge.OpenExactMenuSetting = open
     assert(exact == "suite_skin:suite_skin_icons:msufsuite.skin.theme.iconBorderStyle"
         and skin.DB.theme.iconBorderStyle == "off", "disabled item border did not open its style control")

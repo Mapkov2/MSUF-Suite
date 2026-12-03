@@ -8,8 +8,6 @@ local Interaction = {}
 P.PreviewInteraction = Interaction
 local T, Tr, HM = P.T, P.Tr, P.HM
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local HINT = "Click an element to open its settings."
-local MOVE_HINT = "Drag or use arrows to move; click for settings."
 
 function Interaction.Outline(handle, selected, thickness)
     if not handle then return end
@@ -51,10 +49,17 @@ end
 -- host helpers wired in: secure arrow bindings (opts.bindings), keyboard
 -- capture, the duplicate-key filter and the moved cue. The kit itself names
 -- none of them, so an older host without a helper just loses that helper.
--- Arrow steps stay Shift 5 and Ctrl 10 in every Suite preview.
-local STEPS = { shift = 5, ctrl = 10 }
+-- A modifier moves ten pixels per arrow press, matching the editor movement brief.
+local STEPS = { shift = 10, ctrl = 10 }
 local SELECTED = { selectedField = "_selectedHandle" }
+local function MoveHint(region, entry)
+    P.M.AddTooltip(region, Tr("Position"), Tr("Drag to move this element."), {
+        enabled = function() return not entry.can or entry.can(region) end,
+    })
+end
+
 function Interaction.Handles(host, opts)
+    opts.moveHint = P.M.AddTooltip and MoveHint
     local helpers = P.M.PreviewHelpers or {}
     opts.steps, opts.combat = opts.steps or STEPS, opts.combat or P.Combat
     opts.dedupe = opts.dedupe or helpers.ShouldSkipDuplicateNudge
@@ -74,11 +79,6 @@ function Interaction.Handles(host, opts)
     return controller
 end
 
-function Interaction.SetHint(label, selectedLabel, movable)
-    local hint = movable and MOVE_HINT or HINT
-    P.SetTranslatedText(label, selectedLabel and Tr("%s - %s"):format(Tr(selectedLabel), Tr(hint)) or Tr(hint))
-end
-
 function Interaction.Refresh(bar)
     local target = bar._suitePreviewTarget
     if target and not target:IsShown() then
@@ -86,13 +86,13 @@ function Interaction.Refresh(bar)
         bar._suitePreviewTarget, bar._suitePreviewOpen, bar._suitePreviewLabel = nil, nil, nil
         target = nil
     end
-    P.SetTranslatedText(bar.label, Tr(bar._suitePreviewLabel or bar.hint or HINT))
+    -- The bar says nothing while nothing is selected and the page has no text of its own (bar.hint).
+    local text = bar._suitePreviewLabel or bar.hint
+    P.SetTranslatedText(bar.label, text and Tr(text) or "")
     bar.button:SetEnabled(target ~= nil)
     bar.button:SetAlpha(target and 1 or .45)
-    if bar.hideOpenWhenIdle and bar.button:IsShown() ~= (target ~= nil) then
-        bar.button:SetShown(target ~= nil)
-        Interaction.SizeBar(bar, bar:GetWidth())
-    end
+    bar.button:Hide()
+    if not bar.ownVisibility then bar:SetShown(text ~= nil) end
     -- Thickness 0 names the selection in the bar without outlining it.
     if target then Interaction.Outline(target, bar._suitePreviewThickness ~= 0, bar._suitePreviewThickness) end
 end
@@ -109,22 +109,56 @@ function Interaction.SizeBar(bar, width)
     bar:SetSize(width, 24)
     local buttonWidth = math.min(width - 12, bar.preferredButtonWidth)
     bar.button:SetWidth(buttonWidth)
-    local actionWidth = bar.hideOpenWhenIdle and not bar.button:IsShown() and 0 or buttonWidth
-    bar.label:SetWidth(math.max(20, width - actionWidth - 28))
-    bar.label:SetShown(width - actionWidth >= 68)
+    bar.label:SetWidth(math.max(20, width - 28))
+    bar.label:SetShown(width >= 68)
 end
 
--- Damage Meter and the Tooltip preview share the same exact-offset bar.
+-- The wide bar puts Reset and Open settings right of the Y input (it ends at
+-- AXIS_Y_END); a narrower bar gives the actions their own row.
+local WIDE_MIN, AXIS_Y_END, ACTION_GAP, ACTION_EDGE, ACTION_ROW = 600, 395, 6, 8, 24
+
+-- Damage Meter and the Tooltip preview share the same exact-offset bar. The
+-- actions are as wide as their translated captions; where both do not fit side
+-- by side, Open settings sits under Reset.
+-- MSUF's preview selection bar without its "Open settings" button: clicking an
+-- element already selects its part in the editor's inspector. Reset moves into
+-- the button's place (caption: the name of what it resets, "Reset position" where
+-- it resets the bar's X and Y only), and the bar names every selection
+-- (HM.EditorSelectionBar; box: the preview box, which keeps X/Y off for
+-- deps.IsMovable on older hosts).
+function Interaction.DropOpenSettings(bar, box, caption)
+    local open, reset = bar and bar.openButton, bar and bar.resetButton
+    if not open or bar.noOpen then return bar end
+    bar.noOpen = true
+    HM.EditorSelectionBar(bar, box)
+    open:Hide()
+    open:SetScript("OnShow", open.Hide)
+    if reset then
+        if caption then
+            P.SetButtonText(reset, Tr(caption))
+            P.PreviewCanvas.FitToolbarButton(reset)
+        end
+        reset:ClearAllPoints()
+        reset:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -8, -3)
+    end
+    return bar
+end
+
 function Interaction.LayoutSelectionBar(bar, width)
     if not bar or bar.layoutWidth == width then return end
     bar.layoutWidth = width
-    local compact, narrow = width < 600, width < 260
+    local fit = P.PreviewCanvas.FitToolbarButton
+    local openWidth = bar.noOpen and -ACTION_GAP or fit(bar.openButton):GetWidth()
+    local resetWidth = fit(bar.resetButton):GetWidth()
+    local actions = resetWidth + ACTION_GAP + openWidth
+    local compact = width < math.max(WIDE_MIN, AXIS_Y_END + 2 * ACTION_EDGE + actions)
+    local narrow, stacked = width < 260, compact and width < 10 + actions + ACTION_EDGE
     local height = compact and (narrow and 112 or 84) or 24
     local function Place(region, x, y, point)
         region:ClearAllPoints()
         region:SetPoint(point or "TOPLEFT", bar, point or "TOPLEFT", x, y)
     end
-    bar:SetSize(width, height)
+    bar:SetSize(width, height + (stacked and ACTION_ROW or 0))
     Place(bar.swatch, 10, -8)
     Place(bar.label, 25, -3)
     bar.label:SetWidth(compact and width - 35 or 132)
@@ -132,17 +166,29 @@ function Interaction.LayoutSelectionBar(bar, width)
     Place(bar.axisX, compact and 10 or 163, compact and -29 or -1)
     Place(bar.axisY, compact and (narrow and 10 or 132) or 285, compact and (narrow and -57 or -29) or -1)
     local actionsY = compact and (narrow and -85 or -57) or -3
-    Place(bar.openButton, -8, actionsY, "TOPRIGHT")
-    if compact then Place(bar.resetButton, 10, actionsY)
+    if stacked then
+        Place(bar.resetButton, 10, actionsY)
+        Place(bar.openButton, 10, actionsY - ACTION_ROW)
+    elseif compact then
+        Place(bar.resetButton, 10, actionsY)
+        Place(bar.openButton, -ACTION_EDGE, actionsY, "TOPRIGHT")
+    elseif bar.noOpen then
+        Place(bar.resetButton, -ACTION_EDGE, actionsY, "TOPRIGHT")
     else
+        Place(bar.openButton, -ACTION_EDGE, actionsY, "TOPRIGHT")
         bar.resetButton:ClearAllPoints()
-        bar.resetButton:SetPoint("RIGHT", bar.openButton, "LEFT", -6, 0)
+        bar.resetButton:SetPoint("RIGHT", bar.openButton, "LEFT", -ACTION_GAP, 0)
     end
 end
 
-function Interaction.Bar(ctx, parent, width, help, hideOpenWhenIdle)
+-- The editor pages (pattern v2) select an element's part in the inspector on
+-- click, so the bar has no "Open settings" button there: it only names the
+-- selection (bar.noOpen; P.PreviewInteraction.DropOpenSettings for MSUF's bar) and
+-- is shown only while it has a name or the page's own text; ownVisibility leaves
+-- that to the page.
+function Interaction.Bar(ctx, parent, width, help, ownVisibility)
     local bar = PixelLayoutRegion(CreateFrame("Frame", nil, parent))
-    bar.hideOpenWhenIdle = hideOpenWhenIdle
+    bar.ownVisibility, bar.noOpen = ownVisibility, true
     bar:EnableMouse(true)
     local chrome = P.M.PreviewHelpers
     if chrome and chrome.ApplyPreviewChrome then chrome.ApplyPreviewChrome(bar, "sidebar", T) end
@@ -159,8 +205,7 @@ function Interaction.Bar(ctx, parent, width, help, hideOpenWhenIdle)
         if bar._suitePreviewTarget and bar._suitePreviewTarget:IsShown() and bar._suitePreviewOpen then bar._suitePreviewOpen() end
     end)
     if P.M.AddTooltip then
-        P.M.AddTooltip(bar, "Preview", help or HINT, { hook = true })
-        P.M.AddTooltip(bar.button, "Open settings", help or HINT, { hook = true })
+        P.M.AddTooltip(bar, "Preview", help or Tr("Arrow keys move a selected element by 1 px, or 10 px with Shift or Ctrl."), { hook = true })
     end
     bar:SetScript("OnHide", function() Interaction.Outline(bar._suitePreviewTarget, false) end)
     bar:SetScript("OnShow", function() Interaction.Refresh(bar) end)
@@ -176,7 +221,7 @@ function Interaction.LayerRailTitle(rail)
     if helpers and helpers.ApplyPreviewLayerRail then
         helpers.ApplyPreviewLayerRail(rail)
     elseif rail.SetBackdrop then
-        if suite and suite.PixelLayoutRegion then PixelLayoutRegion(rail, "SetBackdrop", LAYER_BACKDROP)
+        if suite then PixelLayoutRegion(rail, "SetBackdrop", LAYER_BACKDROP)
         else rail:SetBackdrop(LAYER_BACKDROP) end
         rail:SetBackdropColor(0.04, 0.06, 0.09, 0.96)
         rail:SetBackdropBorderColor(0.62, 0.60, 0.50, 1)
