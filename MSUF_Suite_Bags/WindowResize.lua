@@ -121,8 +121,14 @@ local function NativeSizeChanged(drag)
 end
 
 local function TickNative()
-    if not CanScaleNative() or NativeSizeChanged(Resize.nativeDrag) then Resize.Cancel() return end
-    if not IsMouseButtonDown("LeftButton") then Finish() return end
+    if not CanScaleNative() or NativeSizeChanged(Resize.nativeDrag) then
+        Resize.Cancel()
+        return
+    end
+    if not IsMouseButtonDown("LeftButton") then
+        Finish()
+        return
+    end
     local drag = Resize.nativeDrag
     local x, y = GetCursorPosition()
     if not S.Finite(x) or not S.Finite(y) or x == drag.cursorX and y == drag.cursorY then return end
@@ -277,7 +283,7 @@ function Resize.Create(parent, native)
     button:SetScript("OnHide", Resize.Cancel)
     button:SetScript("OnEnter", Enter)
     button:SetScript("OnLeave", Leave)
-    if S.WindowGrip then S.WindowGrip.Bind(button, { grip }, grip) end
+    S.WindowGrip.Bind(button, { grip }, grip)
     return button
 end
 
