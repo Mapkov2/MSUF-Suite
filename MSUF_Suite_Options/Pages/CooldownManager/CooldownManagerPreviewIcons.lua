@@ -1,5 +1,5 @@
 local _, P = ...
-local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 -- Shared icon interactions for the docked editor and the live Suite bars.
 -- A pooled button handles each drawn entry, plus one button adds spells.
 local Page = P.CDMPage

@@ -30,15 +30,6 @@ literals = set(re.findall(r'\b(?:label|auraLabel|help)\s*=\s*"((?:[^"\\]|\\.)*)"
 literals |= set(re.findall(r'local \w+_HELP\s*=\s*"((?:[^"\\]|\\.)*)"', source, re.S))
 literals = {text.replace('\\"', '"') for text in literals}
 assert len(literals) > 50, "the field table moved: %d literals" % len(literals)
-# The long help sentences, whole (they are longer than a source line).
-literals |= {
-    "Fade the charge spell while at least one charge is usable. Its space stays reserved; "
-    "the native cooldown controls the opacity without exposing charge counts.",
-    "Enter a spell name or ID on MSUF action bars. Its buttons glow from the aura and unit selected below. "
-    "A page change in combat pauses the glow until combat ends.",
-    "Enter a talent or spell name or ID, then press Enter. The entry is hidden while any excluded spell "
-    "is learned. Conditions update outside combat.",
-}
 missing = sorted(literals - keys)
 assert not missing, "popover fields lost their locale keys: " + repr(missing)
 assert not extractor.dynamic, "popover fields build text the locale cannot translate: " + repr(extractor.dynamic)

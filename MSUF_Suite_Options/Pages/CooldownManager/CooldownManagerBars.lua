@@ -442,7 +442,7 @@ function Page.OpenAddBar(owner)
         if old then
             local item = addValues[n]
             item.text, item.translate = format(Tr("%s (replaces %s)"), Tr(KIND_NAMES[kind]), old), false
-            item.tooltip = format(Tr("All six custom bars were used before. The new bar starts %s over: its settings, and its spells in every specialization. You can undo it."), old)
+            item.tooltip = format(Tr("Replaces %s: its settings and its spells in every specialization."), old)
         end
     end
     local headed = false
@@ -498,8 +498,7 @@ local function BarPicked(value)
         Page.DeleteBar(slot)
     end
 end
-local RESET_TIP =
-    "Keeps name, type and spells. Resets attachment, side, gap and growth. Attached offsets become zero; bars becoming free keep position. You can undo it."
+local RESET_TIP = "Keeps name, type and spells; resets attachment, side, gap, growth and attached offsets."
 function Page.OpenBarMenu(owner, slot)
     slot = slot or Page.selected
     if P.Combat() or not (W.OpenDropdown and owner and KEYS[slot]) then return false end
@@ -518,17 +517,17 @@ function Page.OpenBarMenu(owner, slot)
     n = n + 1
     local free = P.Get(ID, KEYS[slot].anchor) == FREE and RULES[KEYS[slot].anchor].default == FREE
     MenuItem(n, "reset", "Reset this bar's settings").tooltip =
-        Tr(free and "Keeps its name, type and position. You can undo it." or RESET_TIP)
+        Tr(free and "Keeps its name, type and position." or RESET_TIP)
     if custom then
         n = n + 1
         local delete = MenuItem(n, "delete", "Delete this bar")
         delete.destructive = true
-        delete.tooltip = Tr("Frees this custom bar: its settings, and its spells in every specialization. You can undo it.")
+        delete.tooltip = Tr("Frees this custom bar: its settings and spells in every specialization; you can undo it.")
     end
     n = n + 1
     local header = MenuItem(n, "copy", "Copy settings from")
     header.header = true
-    header.tooltip = Tr("Look, size, text, effects and visibility. The name, type and position stay.")
+    header.tooltip = Tr("Copies look, size, text, effects and visibility; name, type and position stay.")
     for i = 1, #SLOTS do
         local other = SLOTS[i].key
         if other ~= slot and Page.Listed(other) then

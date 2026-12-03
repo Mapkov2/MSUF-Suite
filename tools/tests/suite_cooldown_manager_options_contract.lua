@@ -666,7 +666,8 @@ end
 -- Page files run in an environment that refuses global writes.
 local globalsBefore = {}
 for key in pairs(_G) do globalsBefore[key] = true end
-local P = {}
+-- This focused world loads its complete editor list below.
+local P = { LoadEditors = function() return true end }
 local strict = setmetatable({}, { __index = _G, __newindex = function(_, key) error("options page wrote global " .. tostring(key), 2) end })
 for _, file in ipairs({ "Menu/Bridge.lua", "Menu/MediaValues.lua", "Menu/Controls.lua", "Menu/PreviewClasses.lua", "Menu/PreviewInteraction.lua", "Menu/SectionActions.lua",
     "Menu/Workspace.lua",
@@ -677,7 +678,7 @@ for _, file in ipairs({ "Menu/Bridge.lua", "Menu/MediaValues.lua", "Menu/Control
     "Pages/CooldownManager/CooldownManagerSounds.lua", "Pages/CooldownManager/CooldownManagerPopoverFields.lua",
     "Pages/CooldownManager/CooldownManagerPopoverInputs.lua", "Pages/CooldownManager/CooldownManagerPopover.lua",
     "Pages/CooldownManager/CooldownManagerPreviewIcons.lua", "Pages/CooldownManager/CooldownManagerScreen.lua", "Pages/CooldownManager/CooldownManagerPreview.lua", "Pages/CooldownManager/CooldownManagerOverrides.lua", "Pages/CooldownManager/CooldownManagerInspection.lua", "Pages/CooldownManager/CooldownManager.lua",
-    "Pages/Appearance/AppearanceKit.lua", "Pages/Appearance/Appearance.lua", "Pages/Gameplay.lua", "Pages/Nameplates/NameplateFonts.lua", "Pages/QualityOfLife/QualityOfLifeOwners.lua", "Menu/Register.lua" }) do
+    "Pages/Appearance/AppearanceKit.lua", "Pages/Appearance/Appearance.lua", "Pages/Gameplay.lua", "Pages/Nameplates/NameplateBarTextures.lua", "Pages/Nameplates/NameplateFonts.lua", "Pages/QualityOfLife/QualityOfLifeOwners.lua", "Menu/OutlineOverview.lua", "Menu/Register.lua" }) do
     local chunk = assert(loadfile(root .. "/MSUF_Suite_Options/" .. file))
     if file:find("CooldownManager", 1, true) then setfenv(chunk, strict) end
     chunk("MSUF_Suite_Options", P)
@@ -1048,7 +1049,7 @@ do
     assert(buffs.disabled and buffs.text == Page.BarName("buf") and buffs.tooltip(buffs) == "Only a cooldown bar can take excess cooldowns.",
         "an aura bar is offered as a destination for excess cooldowns")
     -- With a limit set, a valid destination has no inactive reason; unlimited gives one.
-    assert(utility.tooltip(utility) == "Overflow is inactive because Maximum icons is unlimited (0). Set a limit first.")
+    assert(utility.tooltip(utility) == "Overflow needs a Maximum icons limit above 0.")
     Config().ess_maxIcons = 3
     assert(not utility.disabled and utility.tooltip(utility) == nil and Page.OverflowReason("ess") == nil
         and utility.text == Page.BarName("uti"), "another cooldown bar stays selectable")
@@ -1831,7 +1832,10 @@ do
         and tooltip.line:find("countdown numbers", 1, true), "the Countdown label does not explain itself")
     Fire(countdown.tip, "OnLeave")
     assert(not tooltip.shown, "leaving the label must hide its tooltip")
-    for _, field in ipairs(Page.FIELDS) do assert(type(field.help) == "string" and field.help ~= "", "no help for " .. field.key) end
+    -- A label that explains itself has no tooltip line; any other help is one short sentence.
+    for _, field in ipairs(Page.FIELDS) do
+        assert(field.help == nil or type(field.help) == "string" and field.help ~= "" and #field.help <= 100, "help of " .. field.key)
+    end
     assert(pop.rows.threshold.hint.text == "All bars" and pop.rows.readyAlpha.hint.text == "Bar",
         "Warn below follows the module-wide setting, not the bar")
     do
@@ -2335,7 +2339,7 @@ do
         "potion suggestions must be player auras rather than item cooldowns")
     assert(potionScans == scans, "filtering potion suggestions must not scan bags")
     Fire(potential, "OnEnter")
-    assert(table.concat(tooltip.lines, " "):find("Instant healing and mana potions do not leave a buff.", 1, true),
+    assert(table.concat(tooltip.lines, " "):find("instant healing and mana potions do not leave a buff.", 1, true),
         "potion tooltip must explain that the active buff is tracked")
     Fire(potential, "OnLeave")
     local beforeWrite, beforeEncode = historyWrites, encodes
@@ -2582,7 +2586,7 @@ end
 -- runtime drew and never hooks the drawing itself.
 do
     local SEPARATOR = " - "
-    local HINT = "Click HUD icons or preview icons to edit. Use + to add spells."
+    local HINT = "Click HUD or preview icons to edit; + adds spells."
     local TIP = "Click: settings" .. SEPARATOR .. "Drag: reorder" .. SEPARATOR .. "Middle-click: remove"
     local listsBefore = Config().listsData
     local hits, drag, canvas = ui.hits, ui.drag, runtime.frame

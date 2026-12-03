@@ -1,5 +1,5 @@
 local _, P = ...
-local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 -- Pooled sound picker for CDM spell alerts and fixed lists of Suite sounds.
 local Page = P.CDMPage
 local Tr = P.Tr
@@ -270,7 +270,7 @@ end
 
 function P.OpenSoundChoicePicker(anchor, current, choices, onPick, onPlay)
     -- Fixed lists retain their saved numeric values, with None in slot one.
-    if type(choices) ~= "table" or #choices == 0 or type(onPlay) ~= "function" then return false end
+    if type(choices) ~= "table" or #choices == 0 or not P.Suite.PublicFunction(onPlay) then return false end
     return OpenPicker(anchor, current, onPick, choices, onPlay)
 end
 

@@ -23,7 +23,7 @@ CDM.Available = Available
 
 B.Module("cooldownManager", {
     title = "Cooldown manager",
-    description = "Cooldowns, buffs and buff bars from Blizzard's Cooldown Manager on fast MSUF bars: a centered stack, defensives and potions on the player frame, custom bars, glows, sounds and per-spell choices.",
+    description = "Blizzard's cooldowns, buffs and buff bars on fast MSUF bars, with custom bars, glows and sounds.",
     core = true, page = "suite_cooldownManager", available = Available,
     conflicts = { "CooldownManagerCentered", "EllesmereUICooldownManager", "Ayije_CDM", "SkironCooldownManager",
         "QUI_CDM", "BetterCooldownManager", "MidnightCooldownManager" },
@@ -127,12 +127,11 @@ CDM.FRAME_ANCHORS = { [PLAYER_ANCHOR] = "player", [TARGET_ANCHOR] = "target" }
 CDM.OTHER_ANCHOR = OTHER_ANCHOR
 
 ------------------------------------------------------------------ module rules
-local SPEC_LAYOUT_TIP =
-    "Each specialization keeps its own bar layout: positions, attachments, growth, rows, spacing and sizes. Until it has its own, it uses the current one."
+local SPEC_LAYOUT_TIP = "Each specialization keeps its own bar positions, attachments, rows and sizes."
 B.Section(id, "general", "General", {
     Choice("blizzard", "Blizzard's cooldown bars", CDM.BLIZZARD.OFF, { "Turn off (fastest)", "Keep running invisibly" }),
     B.Tooltip(Bool("raidEssentials", "Use MSUF cooldown profiles by specialization", true),
-        "Uses MSUF's default spell lists for each specialization. Your own list changes are kept. This does not switch Suite profiles."),
+        "Uses MSUF's spell lists per specialization; keeps your changes and does not switch Suite profiles."),
     Bool("showGCD", "Show the global cooldown on icons", false),
     Bool("animateNewIcons", "Animate icons", false),
     Bool("readyGlowCombat", "Ready glows only in combat", true),
@@ -141,9 +140,10 @@ B.Section(id, "general", "General", {
     Number("pulseY", "Ready pulse vertical position", 120, -1000, 1000),
     Number("pulseHold", "Ready pulse hold time (seconds)", 0.5, 0.1, 3, 0.1),
     Bool("allGlowsCombat", "All glows only in combat", false),
-    Bool("pressFeedback", "Show action bar presses on cooldown icons", false),
+    B.Tooltip(Bool("pressFeedback", "Show action bar presses on cooldown icons", false), "Needs the MSUF Suite action bars."),
     Bool("potionStockIcon", "Show a stocked potion on potion category icons", false),
-    Bool("assistIcon", "Standalone assisted combat icon", false),
+    B.Tooltip(Bool("assistIcon", "Standalone assisted combat icon", false),
+        "Needs Assisted Combat Highlight on in the game's Combat options."),
     Bool("assistIconKeybind", "Assisted icon keybind badge", true),
     Bool("assistIconGCD", "Assisted icon global cooldown swipe", true),
     Bool("keybindStable", "Keep key labels stable across action pages and forms", true),
@@ -247,16 +247,12 @@ CDM.LINE_STYLES = { [5] = true, [6] = true }
 -- exact gold for this value).
 CDM.AURA_SWIPE = "ffd100"
 local INSTANCE_TIP = "Dungeons, raids, delves and scenarios, battlegrounds and arenas count as instances."
-local HIDDEN_ALPHA_TIP = "At 0 a hidden bar disappears. Above 0 it fades to this opacity instead, never brighter than it shows."
-local HOVER_TIP =
-    "Pointing at a hidden or faded bar shows it at its full opacity. Clicks still pass through; its tooltips stay off until the bar shows on its own."
-local FADE_TIP = "How long a full fade takes when the bar hides, shows or changes opacity. 0 switches at once."
-local FRAME_NAME_TIP =
-    "The global name of a frame, for example ChatFrame1. The bar follows its place and size, never anchored to it. Until the frame exists, the bar stays put."
-local BAR_WIDTH_TIP =
-    "0 matches the width of the bar or frame this bar is attached to and follows when that resizes. A bar attached to nothing uses its usual width."
-local MASQUE_TIP =
-    "Skins this bar's cooldown icons with Masque, in one Masque group per bar. Buff icons (Blizzard's sealed aura buttons) and timer bars keep their look."
+local HIDDEN_ALPHA_TIP = "0 hides the bar; above 0 it fades to this opacity."
+local HOVER_TIP = "Pointing at a hidden or faded bar shows it; clicks still pass through."
+local FADE_TIP = "Fade duration when the bar hides or shows; 0 switches at once."
+local FRAME_NAME_TIP = "A frame's global name, for example ChatFrame1; the bar follows its place and size."
+local BAR_WIDTH_TIP = "0 matches the width of the bar or frame this bar is attached to."
+local MASQUE_TIP = "Skins this bar's cooldown icons with Masque; buff icons and timer bars keep their look."
 -- Per-bar rules by group, in menu order. Add(rule, suffix) appends to the
 -- bar's list; p is the bar's key prefix and d its defaults.
 local function CommonRules(Add, p, d, slot)
@@ -271,8 +267,8 @@ local function CommonRules(Add, p, d, slot)
     Add(Number(p .. "gap", "Attach gap", d.gap, 0, 60), "gap")
     Add(Number(p .. "alpha", "Opacity (percent)", 100, 0, 100, 5), "alpha")
     Add(Number(p .. "oocAlpha", "Opacity out of combat (percent)", 100, 0, 100, 5), "oocAlpha")
-    Add(Choice(p .. "vis", "Show", CDM.VIS.ALWAYS, { "Always", "In combat", "In combat or with a target", "Hidden" }),
-        "vis")
+    Add(B.Tooltip(Choice(p .. "vis", "Show", CDM.VIS.ALWAYS, { "Always", "In combat", "In combat or with a target", "Hidden" }),
+        "This page and MSUF Edit Mode always show every bar."), "vis")
     Add(Bool(p .. "hideMounted", "Hide while mounted", false), "hideMounted")
     Add(Bool(p .. "hideVehicle", "Hide in vehicles", true), "hideVehicle")
     Add(Bool(p .. "hideResting", "Hide while resting", false), "hideResting")
@@ -298,14 +294,12 @@ local function IconRules(Add, p, d)
     Add(Number(p .. "size", "Icon size", d.size, 12, 96), "size")
     Add(Number(p .. "height", "Icon height (percent)", d.height or 100, 40, 100, 5), "height")
     Add(Number(p .. "spacing", "Icon spacing", 2, -2, 30), "spacing")
-    Add(B.Tooltip(Number(p .. "perRow", "Icons per row", d.perRow, 1, 40),
-        "Icons per row. Cooldown bars can use a different count from the second row onward."), "perRow")
-    Add(B.Tooltip(Number(p .. "maxIcons", "Maximum icons (0 = all)", 0, 0, 40),
-        "Total icon limit across all rows of this bar. 0 shows all icons. This does not set the number of icons per row."), "maxIcons")
+    Add(Number(p .. "perRow", "Icons per row", d.perRow, 1, 40), "perRow")
+    Add(B.Tooltip(Number(p .. "maxIcons", "Maximum icons (0 = all)", 0, 0, 40), "Limits the whole bar, not each row."), "maxIcons")
     Add(Bool(p .. "vertical", "Vertical", false), "vertical")
     Add(Choice(p .. "align", "Alignment", d.align or CDM.ALIGN.CENTER, { "Center", "Start", "End" }), "align")
     Add(B.Tooltip(Bool(p .. "centerFirst", "Keep first icon centered", false),
-        "Requires Center alignment. Icons alternate around the first icon. Buffs keep fixed places; inactive buffs leave gaps."), "centerFirst")
+        "Needs Center alignment; icons alternate around the first one."), "centerFirst")
     Add(Choice(p .. "grow", "New rows", d.grow, { "Down", "Up" }), "grow")
     Add(Number(p .. "zoom", "Icon zoom (percent)", 8, 0, 30), "zoom")
     Add(Number(p .. "border", "Border", 1, 0, 4), "border")
@@ -323,8 +317,7 @@ local function IconRules(Add, p, d)
     Add(Bool(p .. "edge", "Show the swipe edge", false), "edge")
 end
 -- The pulse follows the bar's cooldowns, not its visibility.
-local PULSE_TIP =
-    "Shows the spell's icon in the middle of the screen when its cooldown ends, even while this bar is hidden. Its size, place and time are in General."
+local PULSE_TIP = "Works even while this bar is hidden; size, place and time are under General."
 local function CooldownRules(Add, p, d)
     Add(Bool(p .. "cooldownDuration", "Display cooldowns as timer bars", false), "cooldownDuration")
     Add(Bool(p .. "desat", "Desaturate on cooldown", true), "desat")
@@ -333,10 +326,8 @@ local function CooldownRules(Add, p, d)
     Add(Bool(p .. "hideReady", "Hide icons that are ready", false), "hideReady")
     Add(Bool(p .. "cooldownFixed", "Keep hidden cooldown icons in fixed places", false), "cooldownFixed")
     Add(Choice(p .. "overflow", "Send excess cooldowns to", CDM.OVERFLOW.OFF, OVERFLOW_LABELS), "overflow")
-    Add(B.Tooltip(Number(p .. "laterPerRow", "Icons in later rows (0 = first row)", 0, 0, 40),
-        "Icons per row from the second row onward. 0 uses Icons per row. Maximum icons still limits the whole bar."), "laterPerRow")
-    Add(B.Tooltip(Number(p .. "laterSize", "Later row icon size (0 = first row)", 0, 0, 96),
-        "Icon size from the second row onward. 0 uses Icon size. This is a size, not an icon count."), "laterSize")
+    Add(Number(p .. "laterPerRow", "Icons in later rows (0 = first row)", 0, 0, 40), "laterPerRow")
+    Add(Number(p .. "laterSize", "Later row icon size (0 = first row)", 0, 0, 96), "laterSize")
     Add(Bool(p .. "procGlow", "Spell alert glow", true), "procGlow")
     Add(Bool(p .. "readyGlow", "Glow when ready", false), "readyGlow")
     Add(Bool(p .. "readyResources", "Ready glow requires enough resources", false), "readyResources")
@@ -361,7 +352,7 @@ local function CooldownRules(Add, p, d)
     Add(Number(p .. "keybindPadding", "Keybind badge padding", 2, 0, 8), "keybindPadding")
     Add(Bool(p .. "assist", "Highlight the assisted combat suggestion", false), "assist")
     Add(B.Tooltip(Bool(p .. "kickMark", "Glow the interrupt while the target's cast can be interrupted", false),
-        "Shows each ready interrupt with the bar's glow style while the target's cast can be interrupted. Requires per-interrupt readiness from MSUF."),
+        "Needs per-interrupt readiness from MSUF."),
         "kickMark")
     Add(Bool(p .. "bling", "Flash when ready", false), "bling")
     Add(B.Tooltip(Bool(p .. "readyPulse", "Pulse ready cooldowns in the screen center", false), PULSE_TIP), "readyPulse")
@@ -371,8 +362,7 @@ end
 -- bars on the aura their icons show, as Blizzard's Cooldown Manager does.
 -- Its look: one of the glow styles (4, a still border, by default), a color
 -- and the border's thickness (Pulse and Border) in pixels.
-local PANDEMIC_TIP =
-    "Marks a buff or debuff in its pandemic window, where refreshing it keeps the remaining time. Cooldown icons show it with their aura."
+local PANDEMIC_TIP = "The time in which refreshing a buff or debuff keeps its remaining duration."
 local function AuraRules(Add, p, slot)
     if Has(slot, "aura") then
         Add(Bool(p .. "showMissing", "Show missing buffs dimmed", false), "showMissing")
@@ -428,7 +418,10 @@ local function Rules(slot)
         list[#list + 1] = rule
     end
     CommonRules(Add, p, d, slot)
-    if slot.custom then Add(Bool(p .. "shareContents", "Share this group's contents across specializations", false), "shareContents") end
+    if slot.custom then
+        Add(B.Tooltip(Bool(p .. "shareContents", "Share this group's contents across specializations", false),
+            "Starts a separate list; turning it off brings back each spec's own list."), "shareContents")
+    end
     if Has(slot, "icon") then IconRules(Add, p, d) end
     if Has(slot, "cooldown") then CooldownRules(Add, p, d) end
     AuraRules(Add, p, slot)

@@ -389,7 +389,7 @@ end
 local SPLIT_EXPORTS = { "FIELDS", "PreparePopoverFields", "PaintPopoverInput", "InitPopoverInput",
     "FlushPopoverInputs", "BeginPopoverNumber", "NewPopoverEdit", "PaintPopover", "TogglePopover", "popover" }
 function tests.SPLIT()
-    local handle = assert(io.open(root .. "/MSUF_Suite_Options/MSUF_Suite_Options_Mainline.toc", "rb"))
+    local handle = assert(io.open(root .. "/MSUF_Suite_EditorContent/MSUF_Suite_EditorContent_Mainline.toc", "rb"))
     local toc = handle:read("*a")
     handle:close()
     local files = {}

@@ -322,7 +322,7 @@ function Page.CatalogUnavailable()
     local context = Page.TargetContext()
     local rows = context and context.bars[Page.selected]
     if context and context.catalogUnavailable and (not rows or #rows == 0) then
-        return Tr("The cooldown catalog is not available yet. Log in on this character and specialization, then open this page.")
+        return Tr("Log in on this character and specialization to load its cooldowns.")
     end
 end
 

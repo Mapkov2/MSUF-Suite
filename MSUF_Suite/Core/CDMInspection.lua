@@ -59,7 +59,7 @@ local function BuildRow(slot, config)
         Conditions(catalog, keys, config, reasons)
         if config[keys.hideReady] then reasons[#reasons + 1] = NS.Text("Ready abilities are hidden.") end
         if #reasons == 0 then
-            reasons[1] = NS.Text("No visibility restriction found in these settings. Spell availability still depends on Blizzard's current data.")
+            reasons[1] = NS.Text("No visibility rule hides this bar; its spells depend on Blizzard's data.")
         end
     end
     return { label = NS.Text(slot.title), reason = table.concat(reasons, "\n"), page = "suite_cooldownManager", slot = slot.key,

@@ -202,7 +202,7 @@ function Page.ButtonTools(tools)
         HM.SkipHistoryCheckpoint(button)
         button:HookScript("OnEnter", function(self)
             Page.ShowTip(self, Tr("Copy layout to other specializations"),
-                Tr("Gives this bar's place, attachment, growth, rows and sizes to your other specializations. You can undo it."))
+                Tr("Gives this bar's place, attachment, growth, rows and sizes to your other specializations."))
         end)
         button:HookScript("OnLeave", Page.HideTip)
         return y - 40

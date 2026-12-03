@@ -1,5 +1,7 @@
 local root = assert(arg[1])
 local originalLoad, P = loadfile
+local deferred = {}
+C_Timer = { After = function(_, callback) deferred[#deferred + 1] = callback end }
 loadfile = function(path)
     local chunk = assert(originalLoad(path))
     return function(addon, namespace)

@@ -280,7 +280,7 @@ function Page.AddEntry(slot, key, family)
     return EditLists(function(lists, spec)
         if not CDM.ValidEntryKey(key) then return false, "Invalid spell or item." end
         if KEYS[slot].shareContents and P.Get(ID, KEYS[slot].shareContents) and CDM.EntryKind(key) == "b" then
-            return false, "Shared groups use explicit spell, aura or item IDs. Add this spell by name or ID."
+            return false, "Shared groups take explicit IDs; add this spell by name or ID."
         end
         local wrong = WrongFamily(family, slot)
         if wrong then return false, wrong end
@@ -495,7 +495,7 @@ function Page.MoveEntry(key, slot, beforeKey, family)
     return EditLists(function(lists, spec)
         if not CDM.ValidEntryKey(key) then return false, "Invalid spell or item." end
         if KEYS[slot].shareContents and P.Get(ID, KEYS[slot].shareContents) and CDM.EntryKind(key) == "b" then
-            return false, "Shared groups use explicit spell, aura or item IDs. Add this spell by name or ID."
+            return false, "Shared groups take explicit IDs; add this spell by name or ID."
         end
         local wrong = WrongFamily(family, slot)
         if wrong then return false, wrong end

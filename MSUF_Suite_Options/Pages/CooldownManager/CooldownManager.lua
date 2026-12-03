@@ -11,23 +11,9 @@ local ID, PAGE = Page.ID, Page.PAGE
 local CDM = Suite.CDM
 local KIND, FREE = CDM.KIND, CDM.ANCHOR.FREE
 local RULES, SLOTS, KEYS = P.catalog[ID].rules, CDM.SLOTS, CDM.KEYS
-local max, min, ceil, floor, format = math.max, math.min, math.ceil, math.floor, string.format
+local max, min, floor, format = math.max, math.min, math.floor, string.format
 local MODULE_SECTION = PAGE .. "_" .. ID .. "_module"
 
-local HELP = {
-    rows = "Cooldown bars: Icons per row sets row 1. Later rows can use different counts and sizes. Maximum icons limits the whole bar.",
-    general = "These apply to every bar. The standalone assisted icon follows Blizzard's assisted combat highlight; enable that highlight in the game's Combat options. Its position is available in MSUF Edit Mode. Action bar presses show on cooldown icons only with the MSUF Suite action bars.",
-    bars = "The preview and every section below edit this bar. Shared custom groups start with a separate list for explicit spell, aura and item IDs; disabling sharing restores the existing per-specialization list.",
-    basics = "Center keeps the whole visible cooldown row centered as icons appear or disappear. Enable Keep first icon centered for alternating growth around the first icon. Buff icons then keep fixed places, with gaps for inactive buffs. Attach the bar to another bar or to your player frame; Gap controls the space between them.",
-    spells = P.Help("Includes inactive and unlearned spells.", "On buff bars, the + picker accepts received buffs by name or aura ID. Personal spell lists are saved per specialization."),
-    layout = "How the icons line up and grow. A free bar's position counts from the screen center; an attached bar's is an offset from its attach point. Excess cooldowns can move past Maximum icons to another enabled cooldown bar. The destination must have overflow off; chained routes are ignored.",
-    look = "Icon crop, border, swipe and frame layer of this bar.",
-    text = "Which numbers show, which one is drawn on top, and their size and place. Single spells can differ: click them in the preview. The font settings below apply to every bar; Slug has no shadow.",
-    effects = "How cooldown icons react. Single spells can differ: click them in the preview.",
-    buffs = "Buff icons and timer bars: missing buffs, fixed places and highlights.",
-    barstyle = "Size and look of aura timer bars and cooldowns displayed as timer bars. Stack-filled buff bars use the native stack binding; stack glows remain available on icon and duration views.",
-    visibility = "When this bar shows, and how far it fades out of combat. Tooltips show a spell when you hover its icon. This page and MSUF Edit Mode always show every bar.",
-}
 -- Per-bar settings by topic; every custom bar 1 rule appears exactly once.
 -- Basics holds the most used ones (attachment complete) and stays open; the
 -- rest start closed. The bar's name and type sit in Basics.
@@ -95,7 +81,7 @@ local anchorValues = {}
 local function AnchorTip(item)
     if item.own then return Tr("A bar cannot attach to itself.") end
     if item.loopOf then
-        return format(Tr("%s follows this bar. Attaching this bar to it would make a loop."), Page.BarName(item.loopOf))
+        return format(Tr("%s follows this bar; attaching to it would make a loop."), Page.BarName(item.loopOf))
     end
 end
 local kindValues = {}
@@ -107,14 +93,14 @@ function Page.OverflowReason(slot, choice)
     choice = choice or P.Get(ID, keys.overflow)
     if not choice or choice == CDM.OVERFLOW.OFF then return nil end
     if not Page.IsOn(slot) then return "Overflow is inactive because this bar is off." end
-    if P.Get(ID, keys.maxIcons) == 0 then return "Overflow is inactive because Maximum icons is unlimited (0). Set a limit first." end
+    if P.Get(ID, keys.maxIcons) == 0 then return "Overflow needs a Maximum icons limit above 0." end
     local target = SLOTS[choice - CDM.OVERFLOW.OFF]
     if not target then return nil end
     if target.key == slot then return "A bar cannot send cooldowns to itself." end
     if Page.Kind(target.key) ~= KIND.COOLDOWN then return "Only a cooldown bar can take excess cooldowns." end
     if not Page.IsOn(target.key) then return "Overflow is inactive because the destination bar is off." end
     if P.Get(ID, KEYS[target.key].overflow) ~= CDM.OVERFLOW.OFF then
-        return "Overflow is inactive because the destination also sends excess cooldowns. Turn off its overflow first."
+        return "Overflow is inactive: the destination sends its own excess cooldowns."
     end
 end
 local function OverflowTip(item)
@@ -126,8 +112,8 @@ end
 -- Blizzard's cooldown bars: each choice explains itself, and the current one
 -- also says what the runtime does right now.
 local BLIZZARD_TIPS = {
-    "Blizzard's Cooldown Manager stops completely. While your MSUF frames follow its bars, MSUF keeps it running invisibly.",
-    "Blizzard's bars keep running, invisible, so frames that other addons attach to them stay in place.",
+    "Blizzard's Cooldown Manager stops completely unless MSUF frames follow its bars.",
+    "Keeps Blizzard's bars running invisibly, so frames other addons attach to them stay put.",
 }
 -- S.CooldownManager* come with the cooldown manager addon (Exports.lua).
 local function BlizzardTip(item)
@@ -293,10 +279,6 @@ local function RuleGrid(ctx, body, rules, y, width, sectionId)
     return y, entries
 end
 
-local function Help(body, text, y, width)
-    local label = P.Description(body, text, 16, y, width)
-    return y - max(14, ceil(label:GetStringHeight() or 14)) - 8
-end
 local function Divider(body, y)
     if W.DividerAt then W.DividerAt(body, y + 4, 16, 16) end
 end
@@ -337,7 +319,7 @@ local function StateText(state, why, kind)
     if state == STATE.MODULE_OFF then return Tr("Turn the cooldown manager on in Basics to edit these.") end
     if state == STATE.NONE_USED then return format(Tr("Not used by the %s type. Pick another bar to edit these."), kind) end
     if state == STATE.MODULE_PART then
-        return format(Tr("This bar's own options are not used by the %s type; the settings below apply to every bar."), kind)
+        return format(Tr("Not used by the %s type; the settings below apply to every bar."), kind)
     end
     if state == STATE.SOME_UNUSED then return Tr("Greyed options are not used by this bar type.") end
     return ""
@@ -397,10 +379,7 @@ local function BuildSection(ctx, b, ui, spec)
     for _, rule in ipairs(shared) do rules[#rules + 1] = rule end
     local function Content(body)
         local width = max(240, (HM.GetSectionWidth(body) or b.width or 720) - 32)
-        local y = Help(body, HELP[spec.id], -18, width)
-        if spec.id == "basics" then
-            y = Help(body, HELP.rows, y, width)
-        end
+        local y = -18
         local unused = P.Text(body, "", 16, y, width, T.colors.dim or T.colors.muted)
         y = y - 20
         if spec.id == "look" then y = SkinStatus(ctx, body, y, width) end
@@ -483,7 +462,7 @@ local function BuildGeneral(ctx, card)
     local width = max(240, (HM.GetSectionWidth(card) or 720) - 32)
     local y = min(tonumber(HM.GetSectionCursor(card)) or -80, -40)
     Divider(card, y)
-    y = Help(card, HELP.general, y - 8, width)
+    y = y - 12
     local rules, seen = {}, {}
     for _, key in ipairs(GENERAL_ORDER) do
         local rule = RULES[key]
@@ -534,7 +513,7 @@ local function BuildBars(ctx, b, ui, body)
     local half = floor((width - 12) / 2)
     local y = min(tonumber(HM.GetSectionCursor(body)) or -80, -40)
     Divider(body, y)
-    y = Help(body, HELP.bars, y - 8, width)
+    y = y - 12
     local values = {}
     local function Values()
         for i, info in ipairs(SLOTS) do
@@ -556,7 +535,7 @@ local function BuildBars(ctx, b, ui, body)
     local actions = Page.Button(body, "Bar actions", buttonWidth, 24, function(self) Page.OpenBarMenu(self, Page.selected) end)
     actions:SetPoint("TOPLEFT", body, "TOPLEFT", 36 + half + buttonWidth, y - 24)
     actions:HookScript("OnEnter", function(self)
-        Page.ShowTip(self, Tr("Bar actions"), Tr("Show or hide, rename, reset or delete this bar, or copy the settings of another bar. Right-click a bar above the preview for the same list."))
+        Page.ShowTip(self, Tr("Bar actions"), Tr("Show, hide, rename, reset, copy or delete this bar."))
     end)
     actions:HookScript("OnLeave", Page.HideTip)
     if M.RegisterControlMetadata then
@@ -583,11 +562,11 @@ end
 -- (unlearned and rule-hidden ones too) and the list-wide actions, each with
 -- an Undo line.
 local CLEAR_TIPS = {
-    ["Reset to Blizzard's list"] = "Drops this bar's own order and the spells and items you added to it, for this specialization. Spells you removed stay hidden: Show removed spells brings them back. You can undo it.",
-    ["Restore raid essentials"] = "Returns this specialization to its short raid essentials list. Your other bars and specializations stay as they are. You can undo it.",
-    ["Restore spec defaults"] = "Restores this bar's default spells and buffs for your specialization. Other bars and specializations stay as they are. You can undo it.",
-    ["Restore default spells"] = "Goes back to your class's defensive cooldowns, for this specialization. You can undo it.",
-    ["Remove all spells"] = "Empties this bar for this specialization. You can undo it.",
+    ["Reset to Blizzard's list"] = "Drops this bar's own order and added spells for this specialization; removed spells stay hidden.",
+    ["Restore raid essentials"] = "Returns this specialization to raid essentials; other bars and specializations stay.",
+    ["Restore spec defaults"] = "Restores this bar's default spells for this specialization; other bars stay as they are.",
+    ["Restore default spells"] = "Goes back to your class's defensive cooldowns for this specialization.",
+    ["Remove all spells"] = "Empties this bar for this specialization.",
 }
 local function PasteBlizzardLayout()
     if Page.EditorBlocked() or Page.ForeignSpec() or not S.CooldownManagerReadBlizzardString then return end
@@ -616,15 +595,15 @@ local function OpenListActions(button)
     local restore = format(Tr("Restore removed spells from all bars (%d)"), hidden)
     local rows = {
         { value = "restore", text = restore, translate = false, disabled = hidden == 0,
-            tooltip = Tr("Brings back the spells you removed from the built-in bars, on every bar, for this specialization. You can undo it.") },
+            tooltip = Tr("Brings back spells you removed from the built-in bars for this specialization.") },
         { value = "clear", text = Tr(clear), translate = false, disabled = not Page.HasList(slot),
-            tooltip = Tr(shared and "Empties this shared group for all specializations. You can undo it." or CLEAR_TIPS[clear]) },
+            tooltip = Tr(shared and "Empties this shared group for all specializations." or CLEAR_TIPS[clear]) },
         { value = "copy", text = Tr("Copy to other specializations"), translate = false, disabled = shared or not Page.HasOwnEntries(slot),
             tooltip = Tr(shared and "This shared group's list already applies to all specializations."
-                or "Copies the spells and items you added to this bar to the same bar in your other specializations. Blizzard's entries follow each specialization's own list. You can undo it.") },
+                or "Copies the spells and items you added to this bar to your other specializations.") },
         { value = "import", text = Tr("Import current Blizzard layout"), translate = false,
             disabled = not (live and S.CooldownManagerBlizzardSnapshot),
-            tooltip = Tr("Copies the active Blizzard spell selection, bar assignment and order into this specialization's five built-in Suite bars. Your defensive and custom bars, other specializations, and Blizzard settings stay as they are. You can undo it.") },
+            tooltip = Tr("Copies Blizzard's active spell selection and order into this spec's five built-in bars.") },
         { value = "paste", text = Tr("Paste Blizzard layout"), translate = false,
             disabled = not (live and S.CooldownManagerReadBlizzardString) },
         { value = "custom", text = Tr("Customized spells"), translate = false,
@@ -649,30 +628,11 @@ local function OpenListActions(button)
     Page.dropdownOpen = opened and button or nil
 end
 
-local function SpellHelpText(shared)
-    if shared then
-        return "These spells apply to all specializations. Clearing the group empties it for all of them; turning sharing off brings back each spec's own list."
-    end
-    return HELP.spells.details
-end
-local function SpellHelp(ctx, body, width)
-    local function Details() return SpellHelpText(Page.SharedList(Page.selected)) end
-    local details = W.DescriptionDetails
-    local label = P.Description(body, details and P.Help(HELP.spells.summary, Details) or SpellHelpText(false), 16, -18, width)
-    local height = max(14, ceil(label:GetStringHeight() or 14))
-    if not details then
-        Page.SetRaw(label, Tr(SpellHelpText(true)))
-        height = max(height, ceil(label:GetStringHeight() or 14))
-        M.TrackRefresh(ctx, function() Page.SetRaw(label, Tr(Details())) end)
-    end
-    return -18 - height - 8
-end
-
 local function BuildSpells(ctx, b, ui)
     local sectionId = "suite_cooldownManager_spells"
     local body = b:CollapsibleSection(sectionId, Tr("All spells"), 120, false)
     local width = max(240, (HM.GetSectionWidth(body) or b.width or 720) - 32)
-    local y = SpellHelp(ctx, body, width)
+    local y = -18
     local spec = P.Text(body, "", 16, y, width, T.colors.text)
     y = y - 22
     local grid = Page.CreateTileGrid(ctx, body, 16, y, width)
@@ -710,6 +670,8 @@ local function BuildSpells(ctx, b, ui)
     M.TrackRefresh(ctx, function()
         if P.Combat() then return end
         local _, specName = Page.Spec()
+        -- A shared group's list applies to every specialization.
+        if Page.SharedList(Page.selected) then specName = Tr("Shared by all specializations") end
         Page.SetRaw(spec, Page.BarName(Page.selected) .. "  -  " .. (specName or Tr("No specialization")))
         Layout(grid:Refresh())
         ui.PaintNote()

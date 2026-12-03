@@ -1,5 +1,5 @@
 local _, P = ...
-local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 -- Cooldown manager page, pooled editor: the per-spell popover. Its sound rows
 -- open the sound picker of CooldownManagerSounds.lua.
 local Page = P.CDMPage
@@ -307,7 +307,7 @@ local function NumberControls(row, field, x)
 end
 
 -- The label explains its row; a dimmed stack row also says why.
-local STACK_DIM = "Needs \"Show active buff duration\": this icon shows the buff and its stacks only then."
+local STACK_DIM = "Needs \"Show active buff duration\"."
 local function LabelEnter(self)
     local row = self.row
     ShowTip(self, row.label:GetText(), Tr(row.field.help), row.op and StackRule(row) or nil, row.dimmed and Tr(STACK_DIM) or nil)
@@ -583,7 +583,7 @@ end
 
 local function CoverageReportSlot(key)
     local slot = CoverageSlot(key)
-    if not slot or type(Suite.ReportTotemCoverage) ~= "function" then return end
+    if not slot or not Suite.ReportTotemCoverage then return end
     local fields = Page.SpellFields(key, true)
     if fields and fields.totemCoverage == true then return slot end
 end
@@ -715,7 +715,7 @@ function Page.PaintPopover()
     SetRaw(pop.title, Public(pop.entryName) and pop.entryName or pop.key)
     SetRaw(pop.sub, Page.BarName(pop.slot) .. "  -  " .. Page.Identity(pop.key))
     pop.reset:SetEnabled(Page.OwnSpellFields(pop.key) ~= nil)
-    SetRaw(pop.scope, Tr(Page.spellSpecScope and "Editing this specialization. Reset a choice to inherit the shared value."
+    SetRaw(pop.scope, Tr(Page.spellSpecScope and "Editing this specialization; reset a choice to use the shared value."
         or "These choices apply to this spell on every bar and specialization."))
     pop.scopeButton:SetText(Page.spellSpecScope and "Edit shared choices" or "Edit this specialization")
     pop.scopeButton:SetEnabled(Page.Spec() ~= nil)

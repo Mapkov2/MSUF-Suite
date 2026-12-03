@@ -10,11 +10,9 @@ local order = {}
 for i, widget in ipairs(ctx.widgets) do order[widget] = i end
 assert(order[Control("laterSize")] == order[Control("size")] + 1, "row sizes belong side by side")
 assert(order[Control("laterPerRow")] == order[Control("perRow")] + 1, "row counts belong side by side")
+-- The row labels say what they count ("(0 = first row)"); only the total cap needs a word.
 for suffix, expected in pairs({
-    perRow = "Icons per row. Cooldown bars can use a different count from the second row onward.",
-    maxIcons = "Total icon limit across all rows of this bar. 0 shows all icons. This does not set the number of icons per row.",
-    laterPerRow = "Icons per row from the second row onward. 0 uses Icons per row. Maximum icons still limits the whole bar.",
-    laterSize = "Icon size from the second row onward. 0 uses Icon size. This is a size, not an icon count.",
+    maxIcons = "Limits the whole bar, not each row.",
 }) do
     Fire(Control(suffix), "OnEnter")
     assert(tooltip.shown and table.concat(tooltip.lines, " "):find(expected, 1, true), "row tooltip must explain " .. suffix)

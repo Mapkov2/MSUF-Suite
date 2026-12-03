@@ -245,10 +245,10 @@ function Page.PaintTargetPicker(ui)
     if P.Get(ID, "specPositions") then
         local _, name = PlayerSpec()
         text = string.format(
-            Tr("Profile: %s. Layout edits change the active specialization (%s). Colors are shared; lists and overrides use the selected spec."),
+            Tr("Profile %s: layout edits apply to %s, spell lists to the selected spec."),
             profile, name or Tr("No specialization"))
     else
-        text = string.format(Tr("Profile: %s. Layout and colors are shared; spell lists and specialization overrides use the selected spec."), profile)
+        text = string.format(Tr("Profile %s: layout and colors are shared, spell lists follow the selected spec."), profile)
     end
     if ui.profileText ~= text then
         ui.profileText = text

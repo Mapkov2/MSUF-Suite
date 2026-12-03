@@ -40,13 +40,13 @@ Case("U01", function()
     local w, P, Page, config = World()
     config.specPositions = true
     assert(Page.SelectSpec(266))
-    assert(w.ui.profileCaption.text:find("active specialization (Arcane)", 1, true),
+    assert(w.ui.profileCaption.text:find("layout edits apply to Arcane", 1, true),
         "U01: foreign selection must name the active layout owner")
     Control(w, "c1_x").set(77)
     assert(config.ess_x == 77 and Page.Spec() == 266 and Page.PlayerSpec() == 62,
         "U01: geometry and spell-list scopes must remain distinct")
     config.specPositions = false; P.Refresh()
-    assert(w.ui.profileCaption.text:find("Layout and colors are shared", 1, true))
+    assert(w.ui.profileCaption.text:find("layout and colors are shared", 1, true))
 end)
 
 Case("U02", function()
@@ -59,32 +59,21 @@ Case("U02", function()
         w.Fire(button, "OnClick")
         for _, action in ipairs(w.Dropdown().values) do if action.value == value then return action end end
     end
-    assert(Action("clear").tooltip == "Empties this shared group for all specializations. You can undo it.",
+    assert(Action("clear").tooltip == "Empties this shared group for all specializations.",
         "U02: shared clear must explain its actual scope")
     local copy = Action("copy")
     assert(copy.disabled and copy.tooltip == "This shared group's list already applies to all specializations.")
-    assert(Sentence(w, "These spells apply to all specializations. Clearing the group empties it for all of them; turning sharing off brings back each spec's own list."),
-        "U02: visible help still described a per-specialization list")
+    local SHARED = "Custom bar 1  -  Shared by all specializations"
+    assert(Sentence(w, SHARED), "U02: the list still named a specialization for a shared group")
     assert(Page.ClearWithUndo("c1") and Page.note == "Removed every spell from Custom bar 1 for all specializations.")
     local data = CDM.Codec.DecodeLists(config.listsData)
     assert(not data.shared.c1 and data.specs[63].c1[1] == "s122")
     Page.RunUndo()
     assert(CDM.Codec.DecodeLists(config.listsData).shared.c1[1] == "s133")
     config.c1_shareContents = false; P.Refresh()
-    assert(Action("clear").tooltip == "Empties this bar for this specialization. You can undo it.")
-    -- Modern hosts defer the detailed help until hover; its scope must stay live.
-    local modern, details = boot()
-    modern.W.DescriptionDetails = true
-    modern.W.Description = function(body, text, x, y, width, _, help)
-        if type(help) == "function" then details = help end
-        return modern.P.Text(body, text, x, y, width)
-    end
-    modern.Build(720)
-    modern.Config().c1_shareContents = true
-    modern.Page.Select("c1")
-    assert(details and details():find("apply to all specializations", 1, true))
-    modern.Config().c1_shareContents = false
-    assert(details():find("Personal spell lists are saved per specialization.", 1, true))
+    assert(Action("clear").tooltip == "Empties this bar for this specialization.")
+    -- The list's scope line follows sharing live.
+    assert(not Sentence(w, SHARED), "U02: an unshared list still claimed every specialization")
 end)
 
 Case("U03", function()
@@ -102,9 +91,9 @@ Case("U03", function()
     end
     Reason("Overflow is inactive because the destination bar is off.")
     config.uti_on, config.uti_overflow = true, CDM.SLOT_INDEX.def + CDM.OVERFLOW.OFF
-    Reason("Overflow is inactive because the destination also sends excess cooldowns. Turn off its overflow first.")
+    Reason("Overflow is inactive: the destination sends its own excess cooldowns.")
     config.ess_maxIcons = 0
-    Reason("Overflow is inactive because Maximum icons is unlimited (0). Set a limit first.")
+    Reason("Overflow needs a Maximum icons limit above 0.")
     config.ess_maxIcons, config.uti_overflow = 3, 1
     P.Refresh()
     assert(Page.OverflowReason("ess") == nil)
@@ -122,8 +111,8 @@ Case("U05", function()
     Page.OpenBarMenu(w.ui.previewUndo, "uti")
     local reset
     for _, item in ipairs(w.Dropdown().values) do if item.value == "reset" then reset = item end end
-    assert(reset and reset.tooltip:find("Resets attachment, side, gap and growth.", 1, true)
-        and reset.tooltip:find("Attached offsets become zero", 1, true), "U05: reset text promises to keep position")
+    assert(reset and reset.tooltip:find("resets attachment, side, gap, growth and attached offsets", 1, true),
+        "U05: reset text promises to keep position")
     assert(Page.ResetBar("uti") and conversion == 1 and config.uti_x == 0 and config.uti_y == 0)
     assert(config.uti_side == CDM.SIDE.BELOW and config.uti_gap == 2)
     Page.RunUndo()
@@ -247,7 +236,7 @@ Case("U21", function()
     local widget = Control(w, "raidEssentials")
     w.Fire(widget, "OnEnter")
     assert(GameTooltip.owner == widget and GameTooltip.line ==
-        "Uses MSUF's default spell lists for each specialization. Your own list changes are kept. This does not switch Suite profiles.",
+        "Uses MSUF's spell lists per specialization; keeps your changes and does not switch Suite profiles.",
         "U21: cooldown profiles still has no clear spell-list explanation")
 end)
 

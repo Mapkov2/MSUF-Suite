@@ -1,5 +1,5 @@
 local _, P = ...
-local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 -- Cooldown manager page, pooled editors: popups (they close with the menu, on
 -- combat and on a click elsewhere) and the spell tiles. The spell picker is
 -- in CooldownManagerPicker.lua.
@@ -294,7 +294,7 @@ local function TileEnter(self)
     local state = not self.known and Tr("Not learned right now.") or self.hidden and Page.HiddenText(self.hiddenBy)
         or self.movedTo and Page.MovedText(self.movedTo) or nil
     ShowTip(self, Public(self.name) and self.name or self.key, Page.Identity(self.key) .. (state and ("\n" .. state) or ""),
-        Tr("Click: spell options. Middle-click: remove. Drag: reorder, or drop on a bar in the preview."),
+        Tr("Click: spell options \194\183 Middle-click: remove \194\183 Drag: reorder or onto a bar", true),
         Page.CustomLine(self.key))
 end
 local function TileLeave(self)

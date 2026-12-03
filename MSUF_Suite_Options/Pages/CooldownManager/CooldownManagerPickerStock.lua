@@ -29,7 +29,7 @@ function Stock.EachBagItem(visit)
 end
 
 local function KnownRacial(id)
-    local known = C_SpellBook and C_SpellBook.IsSpellKnownOrInSpellBook or IsPlayerSpell
+    local known = C_SpellBook.IsSpellKnownOrInSpellBook or IsPlayerSpell
     return known and Plain(known(id)) == true
 end
 

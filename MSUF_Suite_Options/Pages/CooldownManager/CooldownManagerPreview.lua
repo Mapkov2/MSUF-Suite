@@ -19,8 +19,7 @@ local BuildDrag, DragCancel, NewHit = Page.BuildPreviewIcons, Page.CancelPreview
 local PaintHits, PaintMarks, FollowPopover = Page.PaintPreviewIcons, Page.PaintPreviewMarks, Page.FollowPreviewPopover
 -- English source text, each one translated as a whole (T.Font translates the
 -- hint line, the tip goes through Tr), so every language orders its parts.
-local HINT = "Click a spell for its settings \194\183 drag to reorder or onto a bar above \194\183 middle-click removes \194\183 + adds"
-local LIVE_HINT = "Click HUD icons or preview icons to edit. Use + to add spells."
+local LIVE_HINT = "Click HUD or preview icons to edit; + adds spells."
 local SIM_HINT = "Plays sample cooldowns, glows and buffs on your bars while this page is open."
 local TIP = "Click: settings \194\183 Drag: reorder \194\183 Middle-click: remove"
 
@@ -110,9 +109,9 @@ local function ChipEnter(self)
     local state = Page.KindName(Page.Kind(slot)) .. (Page.IsOn(slot) and "" or ("  -  " .. Tr("off")))
     local hint
     if Page.SlotInfo(slot).custom then
-        hint = Tr("Click to select this bar and open its actions. Drop a spell here to move it to this bar.")
+        hint = Tr("Click to select this bar and open its actions; drop a spell to move it here.")
     else
-        hint = Tr("Click to edit this bar, right-click for its actions. Drop a spell here to move it to this bar.")
+        hint = Tr("Click to edit, right-click for actions; drop a spell to move it here.")
     end
     Page.ShowTip(self, Page.BarName(slot), state, hint)
 end
@@ -341,7 +340,7 @@ end
 local function BuildNoteLine(ui, body)
     local canvas = ui.canvas
     local line = T.Font(body, "GameFontDisableSmall", "", T.colors.muted)
-    Page.SetRaw(line, Tr(HINT, true))
+    Page.SetRaw(line, Tr(TIP, true))
     line:SetPoint("TOPLEFT", canvas, "BOTTOMLEFT", 2, -4)
     line:SetPoint("TOPRIGHT", canvas, "BOTTOMRIGHT", -88, -4)
     line:SetJustifyH("LEFT")
@@ -356,7 +355,7 @@ local function BuildNoteLine(ui, body)
             Page.SetRaw(line, Page.note)
             if Page.noteError then line:SetTextColor(1, 0.4, 0.35) else line:SetTextColor(Page.TextColor()) end
         else
-            local hint = ui.previewReflow and SIM_HINT or ui.screenEditor and LIVE_HINT or HINT
+            local hint = ui.previewReflow and SIM_HINT or ui.screenEditor and LIVE_HINT or TIP
             Page.SetRaw(line, Page.CatalogUnavailable() or Page.SpellSearchHint() or Tr(hint, true))
             line:SetTextColor(Page.MutedColor())
         end

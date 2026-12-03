@@ -1,5 +1,5 @@
 local _, P = ...
-local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 -- Cooldown manager page, spell picker: Blizzard's cooldowns or buffs for the
 -- selected bar, totem slots, equipment slots with a use and custom spell,
 -- item and aura IDs. A pooled popup (CooldownManagerWidgets.lua) that stays
@@ -145,8 +145,8 @@ local function PickerRowEnter(self)
     self.hover:Show()
     local item = self.item
     if item and item.kind ~= "header" then
-        local first = not item.known and Tr("Not learned right now. You can add it anyway.") or nil
-        if item.potion then first = Tr("Shows the active potion buff. Instant healing and mana potions do not leave a buff.") end
+        local first = not item.known and Tr("Not learned right now; you can add it anyway.") or nil
+        if item.potion then first = Tr("Shows the active buff; instant healing and mana potions do not leave a buff.") end
         if item.tip then first = item.tip end
         local second = item.slot and item.slot ~= Page.selected and format(Tr("Picking it moves it from %s."), Page.BarName(item.slot)) or nil
         ShowTip(self, Public(item.text) and item.text or item.key, first, second)
@@ -347,7 +347,7 @@ local function AddReceivedBuffs(n)
         local item = Item(n, "entry", Tr("Bloodlust (any source)"), key, Public(texture) and texture or nil, true, Page.WhereIs(key),
             FAMILY.AURA, group.spell)
         item.search = item.search .. names
-        item.tip = Tr("Shows whichever haste buff is active, from any source: Bloodlust, Heroism, Time Warp, Primal Rage, Fury of the Aspects and similar.")
+        item.tip = Tr("Shows any active haste buff: Bloodlust, Heroism, Time Warp, Primal Rage and similar.")
     end
     for i = 1, #RECEIVED_BUFFS do
         local id = RECEIVED_BUFFS[i]
@@ -531,7 +531,7 @@ local function AddGroups(n, slot, family)
             local text = Tr(group[2])
             local item = Item(n, "group", text, group[1], list.icon, true, fresh == 0 and slot or nil, family)
             item.keys, item.count, item.search = list, fresh, text:lower() .. " " .. group[1]
-            item.tip = Tr("Adds every spell of this group that you know. Spells on another bar move here.")
+            item.tip = Tr("Adds every known spell of this group; spells on another bar move here.")
         end
     end
     return n
@@ -555,7 +555,7 @@ local function AddTotems(n, slot)
     n = n + 1
     local all = Item(n, "group", Tr("All totem slots"), "totems", TOTEM_ICON, true, fresh == 0 and slot or nil, FAMILY.COOLDOWN)
     all.keys, all.count, all.search = keys, fresh, Tr("All totem slots"):lower() .. " " .. search
-    all.tip = Tr("Adds every totem slot. Each icon shows the totem, statue or summon in its slot and hides while the slot is empty.")
+    all.tip = Tr("Adds every totem slot; an empty slot hides its icon.")
     for i = 1, count do
         local key, label = keys[i], SlotLabel(keys[i])
         local have, name, _, _, texture = GetTotemInfo(i)
@@ -563,7 +563,7 @@ local function AddTotems(n, slot)
         n = n + 1
         local item = Item(n, "entry", label, key, Plain(have) == true and Plain(texture) or TOTEM_ICON, true, Page.WhereIs(key), FAMILY.COOLDOWN)
         item.search = item.search .. " " .. search
-        item.tip = Tr("Shows whatever totem, statue or summon the game puts in this slot, with its time left. Hidden while the slot is empty.")
+        item.tip = Tr("Shows the totem, statue or summon in this slot; hidden while the slot is empty.")
     end
     return n
 end
