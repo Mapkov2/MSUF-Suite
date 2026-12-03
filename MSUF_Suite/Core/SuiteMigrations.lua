@@ -679,6 +679,24 @@ function Steps.NameplateAggroLook(modules)
     for legacy, bits in pairs(SPLIT_LATER) do CopyToKinds(plates, legacy, bits) end
 end
 
+-- "Enable custom aura rows" is gone: a row's own switch turns the row on. A plate type whose master was off keeps
+-- its rows off, then the master (stored per type, or as one setting in an old profile) retires.
+function Steps.NameplateAuraMaster(modules)
+    local plates, Display = Module(modules, "nameplates"), NS.NameplateAuraDisplay
+    if not plates then return end
+    for _, scope in ipairs(Display.Scopes) do
+        local key = NS.NameplateKinds.Key(scope.key, "auraDisplayEnabled")
+        local master = plates[key]
+        if master == nil then master = plates.auraDisplayEnabled end
+        for _, container in ipairs(Display.Containers) do
+            local visible = Display.Prefix(scope, container) .. "Visible"
+            if master ~= true and plates[visible] ~= nil then plates[visible] = false end
+        end
+        plates[key] = nil
+    end
+    plates.auraDisplayEnabled = nil
+end
+
 function Steps.MinimapLocationChoice(modules)
     -- The location text's source and its zone and subzone switches are one choice now. The fixed sources
     -- Zone and Zone + subzone become the custom source with the same two switches (the same text); Subzone

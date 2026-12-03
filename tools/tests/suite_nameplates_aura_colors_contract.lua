@@ -224,7 +224,9 @@ function health:GetStatusBarTexture() return fill end
 local uf = { HealthBarsContainer = { healthBar = health } }
 NS.NameplateStyle = NS.NameplateStyle or {}
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateShape.lua"))("MSUF_Suite", NS)
-local private = { NS = NS, Mode = { LOOK_BLIZZARD = 2 } }
+local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+plateSupport.NameplateKinds(root, NS)
+local private = { NS = NS, PlateScope = function(frame) return frame.scope or "enemy" end, Mode = { LOOK_BLIZZARD = 2 } }
 assert(loadfile(arg[3] or root .. "/MSUF_Suite_Nameplates/AuraColors.lua"))("MSUF_Suite_Nameplates", private)
 local C = private.AuraColors
 local module = {}
@@ -235,10 +237,10 @@ C.Bind(module, function(owner)
     assert(owner == module, "the repaint lost its module")
     for frame, unit in pairs(shownPlates) do C.Apply(frame, unit, true) end
 end)
-C.Configure({ auraColorsEnabled = false })
+C.Configure(plateSupport.NameplateConfig(NS, { auraColorsEnabled = false }))
 C.Apply(uf, "nameplate1", true)
 assert(creations == 0 and #textures == 0, "disabled feature allocated frames")
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 local movingMask = Region(health)
 local shapeReads = 0
 private.SlantedHealth = { FillMask = function(bar)
@@ -357,7 +359,7 @@ end
 for _, individual in ipairs({ false, true }) do
     for _, none in ipairs({ false, true }) do
         cfg.auraColorsIndividual, cfg.auraColorsNoneEnabled = individual, none
-        C.Configure(cfg)
+        C.Configure(plateSupport.NameplateConfig(NS, cfg))
         C.Apply(uf, "nameplate1", true)
         for mask = 0, 3 do
             local present = { [9999] = true }
@@ -381,21 +383,21 @@ for _, slot in pairs(container.slots) do assert(slot.clicks == false and slot.mo
 for i = 1, 100 do C.Apply(uf, "nameplate1", true) end
 assert(creations == beforeFrames and #textures == beforeTextures and writes == beforeWrites
     and markersMade == beforeMarkers, "warm role/health repaint allocated or rewrote aura visuals")
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf, "nameplate1", true)
 assert(writes == beforeWrites, "unrelated settings refresh rebuilt the native aura layout")
 -- Catalog, talent and spec events force a fresh read (Skin.lua
 -- OnAuraSpellsChanged): an equal selection leaves every plate as it is, a
 -- changed one (a DoT no longer known) reconfigures it.
-for i = 1, 5 do C.Configure(cfg, true) end
+for i = 1, 5 do C.Configure(plateSupport.NameplateConfig(NS, cfg), true) end
 C.Apply(uf, "nameplate1", true)
 assert(writes == beforeWrites, "a forced read of unchanged DoTs re-anchored the plate")
 info[12].isKnown = false
-C.Configure(cfg, true)
+C.Configure(plateSupport.NameplateConfig(NS, cfg), true)
 C.Apply(uf, "nameplate1", true)
 assert(writes > beforeWrites, "a forced read missed a changed DoT selection")
 info[12].isKnown = true
-C.Configure(cfg, true)
+C.Configure(plateSupport.NameplateConfig(NS, cfg), true)
 C.Apply(uf, "nameplate1", true)
 NativePass({ [34914] = true })
 assert(VisibleColor() == "445566", "the relearned DoT did not return to the selection")
@@ -405,12 +407,12 @@ assert(VisibleColor() == "445566", "the relearned DoT did not return to the sele
 -- own color with it.
 combat, secretAuras = true, true
 info[12].isKnown = false
-C.Configure(cfg, true)
+C.Configure(plateSupport.NameplateConfig(NS, cfg), true)
 C.Apply(uf, "nameplate1", true)
 NativePass({ [34914] = true })
 assert(VisibleColor() == cfg.auraColorsNone, "a selection change in combat while auras were secret did not apply")
 info[12].isKnown = true
-C.Configure(cfg, true)
+C.Configure(plateSupport.NameplateConfig(NS, cfg), true)
 C.Apply(uf, "nameplate1", true)
 NativePass({ [34914] = true })
 assert(VisibleColor() == "445566", "the restored selection did not apply in combat")
@@ -432,7 +434,7 @@ for _, texture in ipairs(textures) do
     if texture.shown then assert(texture.allPoints == fill, "an active color kept the previous fill") end
 end
 cfg.auraColorsAll, cfg.auraColorsNone = "abcdef", "fedcba"
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf, "nameplate1", true)
 NativePass({ [589] = true, [34914] = true })
 assert(VisibleColor() == "abcdef", "the all color did not update while auras were secret")
@@ -441,24 +443,24 @@ assert(VisibleColor() == "fedcba", "the warning color did not update while auras
 local reordered = A.Decode(oldData)
 reordered[101][1], reordered[101][2] = reordered[101][2], reordered[101][1]
 cfg.auraColorsData = A.Encode(reordered)
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf, "nameplate1", true)
 NativePass({ [34914] = true })
 assert(VisibleColor() == "445566", "reordering DoTs changed their individual colors")
 reordered[101] = { reordered[101][1] }
 cfg.auraColorsData = A.Encode(reordered)
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf, "nameplate1", true)
 NativePass({ [34914] = true })
 assert(VisibleColor() == "abcdef", "shrinking to one DoT kept the previous all mask")
 cfg.auraColorsIndividual, cfg.auraColorsNoneEnabled = false, false
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf, "nameplate1", true)
 NativePass({})
 assert(VisibleColor() == nil, "disabling the warning retained its previous mask")
 cfg.auraColorsData, cfg.auraColorsAll, cfg.auraColorsNone = oldData, oldAll, oldNone
 cfg.auraColorsIndividual, cfg.auraColorsNoneEnabled = true, true
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf, "nameplate1", true)
 for mask, old in pairs(geometry) do
     local points = mask.points
@@ -525,24 +527,24 @@ assert(creations == made + 2 and waited.unit == "nameplate8" and waited.enabled,
     "the plate that waited for the gamepad panel was not built after it closed")
 local warningColor, configuredDoTs = cfg.auraColorsNone, cfg.auraColorsData
 panelOpen, cfg.auraColorsNoneEnabled = true, false
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf3, "nameplate8", true)
 NativePass({}, waited)
 assert(VisibleColor(health3) == nil, "an open gamepad panel kept the disabled warning visible")
 cfg.auraColorsNoneEnabled, cfg.auraColorsNone = true, "a053d1"
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf3, "nameplate8", true)
 NativePass({}, waited)
 assert(VisibleColor(health3) == "a053d1" and SlotCount(waited) == 4, "the warning change waited on a panel without a new slot build")
 local expanded = A.Decode(configuredDoTs)
 expanded[101][#expanded[101] + 1] = { id = 778, ids = { 778 }, color = "ab1234" }
 cfg.auraColorsData = A.Encode(expanded)
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf3, "nameplate8", true)
 assert(not waited.enabled and VisibleColor(health3) == nil and SlotCount(waited) == 4,
     "the previous warning remained visible while a new predicate was waiting")
 panelOpen, cfg.auraColorsData, cfg.auraColorsNone = false, configuredDoTs, warningColor
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 buildWaits[C](C)
 -- Blizzard's Edit Mode feeds containers sample auras. 12.1.5 and Forever
 -- keep the real ones (the switch above), so their colors stay; 12.1.0 has no
@@ -576,7 +578,7 @@ shownPlates[uf3] = nil
 C.Restore(uf3)
 combat = false
 spec = 102
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf, "nameplate2", true)
 NativePass({ [589] = true })
 assert(VisibleColor() == cfg.auraColorsNone, "new spec read the old spec's list")
@@ -586,11 +588,11 @@ C.Apply(uf, "nameplate2", false)
 assert(VisibleColor() == nil and not container.enabled and not wrapper.shown,
     "friendly plate retained detached harmful aura helpers")
 cfg.look = 2
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf, "nameplate2", true)
 assert(VisibleColor() == nil and not wrapper.shown)
 cfg.look, cfg.auraColorsData = 4, ""
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf, "nameplate2", true)
 assert(VisibleColor() == nil and not wrapper.shown, "zero selected DoTs retained aura helpers")
 
@@ -604,7 +606,7 @@ cfg.auraColorsIndividual, cfg.auraColorsNoneEnabled = true, true
 cfg.auraColorsData = A.Encode({ [101] = many })
 combat, secretAuras = true, true
 local grownTextures, grownMarkers = #textures, markersMade
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf, "nameplate3", true)
 assert(SlotCount(container) == 2 * A.LIMIT, "the maximal selection exceeded the native predicate bound")
 assert(#textures == grownTextures and markersMade == grownMarkers + A.LIMIT - 2,
@@ -627,7 +629,7 @@ end
 assert(plate.shown and health.shown, "aura colors hid a native plate")
 combat, secretAuras = false, false
 cfg.auraColorsEnabled = false
-C.Configure(cfg)
+C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf, "nameplate3", true)
 assert(not wrapper.shown and not container.enabled and VisibleColor() == nil)
 local disabledWrites = writes
@@ -637,9 +639,9 @@ assert(writes == disabledWrites, "disabled detached helpers kept repainting")
 local listener, watcher, changes = nil, nil, 0
 NS.DB = {}
 NS.Registry = { AddListener = function(_, callback) listener = callback end }
-local config = { auraColorsEnabled = false, auraColorsAll = "ffffff", auraColorsNone = "dddddd",
-    auraColorsIndividual = false, auraColorsNoneEnabled = false, auraColorsData = encoded }
-local P = { Suite = NS, Combat = function() return combat end, Refresh = function() end,
+local config = { enemyAuraColorsEnabled = false, enemyAuraColorsAll = "ffffff", enemyAuraColorsNone = "dddddd",
+    enemyAuraColorsIndividual = false, enemyAuraColorsNoneEnabled = false, enemyAuraColorsData = encoded }
+local P = { catalog = { nameplates = { rules = { enemyAuraColorsEnabled = {}, neutralAuraColorsEnabled = {} } } }, Suite = NS, Combat = function() return combat end, Refresh = function() end,
     S = { Config = function() return config end }, Get = function(_, key) return config[key] end }
 function P.Set(_, key, value) changes = changes + 1; config[key] = value; return true end
 function P.SetMany(_, values)
@@ -659,55 +661,55 @@ assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesAuraDraf
 local D = P.NameplatesAuraDraft
 spec = 101
 combat = true
-D.Set("auraColorsEnabled", true)
-D.Set("auraColorsEnabled", false)
-D.Set("auraColorsAll", "abcdef")
-assert(D.Get("auraColorsEnabled") == false and config.auraColorsAll == "ffffff" and changes == 0 and D.Pending())
+D.Set("enemyAuraColorsEnabled", true)
+D.Set("enemyAuraColorsEnabled", false)
+D.Set("enemyAuraColorsAll", "abcdef")
+assert(D.Get("enemyAuraColorsEnabled") == false and config.enemyAuraColorsAll == "ffffff" and changes == 0 and D.Pending())
 watcher.callback()
 assert(changes == 0, "early combat-exit event wrote before lockdown ended")
 combat = false
 watcher.callback()
-assert(changes == 1 and config.auraColorsAll == "abcdef" and not D.Pending(), "latest draft was not applied atomically")
+assert(changes == 1 and config.enemyAuraColorsAll == "abcdef" and not D.Pending(), "latest draft was not applied atomically")
 combat = true
-D.Set("auraColorsAll", "123456")
+D.Set("enemyAuraColorsAll", "123456")
 listener(D, "profile", "other")
 listener(D, "profile", "original")
 combat = false
 watcher.callback()
-assert(config.auraColorsAll == "abcdef", "draft survived A/B/A profile switch")
+assert(config.enemyAuraColorsAll == "abcdef", "draft survived A/B/A profile switch")
 combat = true
-D.Set("auraColorsAll", "123456")
-config.auraColorsAll = "654321"
+D.Set("enemyAuraColorsAll", "123456")
+config.enemyAuraColorsAll = "654321"
 combat = false
 watcher.callback()
-assert(config.auraColorsAll == "654321", "draft overwrote a later profile/import setting")
-local selection = A.Decode(config.auraColorsData)
+assert(config.enemyAuraColorsAll == "654321", "draft overwrote a later profile/import setting")
+local selection = A.Decode(config.enemyAuraColorsData)
 local beforeChanges = changes
 D.ResetColors()
-local after = A.Decode(config.auraColorsData)
+local after = A.Decode(config.enemyAuraColorsData)
 assert(changes == beforeChanges + 1 and #after[101] == #selection[101] and after[101][3].enabled == false)
 assert(after[102][1].color == selection[102][1].color, "color reset changed another spec")
 local originalRows = D.Rows()
-local getColor, setColor = D.BindColor("auraColorsData", originalRows[1])
+local getColor, setColor = D.BindColor("enemyAuraColorsData", originalRows[1])
 D.Edit(function(rows) rows[1], rows[2] = rows[2], rows[1] end)
 D.selected = 102
 setColor("111111")
-local changed = A.Decode(config.auraColorsData)
+local changed = A.Decode(config.enemyAuraColorsData)
 assert(changed[101][2].id == 589 and changed[101][2].color == "111111"
     and changed[101][1].color == A.DEFAULT_COLOR and changed[102][1].color == "ccddee",
     "open picker redirected its write after reorder or spec selection")
 assert(getColor() == "111111")
 setColor(A.DEFAULT_COLOR)
-local staleGet, staleSet = D.BindColor("auraColorsAll")
+local staleGet, staleSet = D.BindColor("enemyAuraColorsAll")
 listener(D, "profile", "B")
 listener(D, "profile", "A")
 assert(staleSet("121212") == false and staleGet() == "48af97")
 combat = true
-D.Set("auraColorsAll", "123456")
+D.Set("enemyAuraColorsAll", "123456")
 D.Discard()
 combat = false
 watcher.callback()
-assert(config.auraColorsAll == "48af97", "discarded draft applied")
+assert(config.enemyAuraColorsAll == "48af97", "discarded draft applied")
 print("Native DoT masks, curated host IDs, spec/profile/combat lifecycle and warm/disabled budgets passed")
 
 -- Use each real host's bindings, whose normal callbacks refuse combat.
@@ -767,9 +769,20 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
     end
     CreateFrame = Widget
     assert(loadfile(root .. "/../" .. host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Theme.lua"))(
-        "MSUF_Options", { MSUF2 = M, Translate = function(text) return text end })
+        "MSUF_Options", { MSUF2 = M, Translate = function(text) return text end, GetEffectiveLocale = function() return "enUS" end,
+            UI = { fontSizes = { control = 13 }, FontSize = function(_, fallback) return fallback or 13 end,
+                spacing = {}, Space = function(_, fallback) return fallback or 0 end, NormalizeFontSize = tonumber } })
+    if host ~= "_repo_backups/6.22" then
+        local exports = { PreparePixelLayoutLeaf = function(region) return region end,
+            MSUF_SetFontChecked = function(region, ...) return region:SetFont(...) end,
+            MSUF_ResolveSafeFontPath = function(path) return path end, MSUF_FontPathEquals = function(a,b) return a == b end,
+            MSUF_ResolveFontKeyPath = function() end }
+        assert(loadfile(root .. "/../" .. host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Theme_Fonts.lua"))(
+            "MSUF_Options", { MSUF2 = M, Require = function(name) return assert(exports[name]) end,
+                MenuSkin = { TrackText = function() end }, UI = { NormalizeFontSize = tonumber } })
+    end
     local bindings = assert(loadfile(root .. "/../" .. host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Bindings.lua"))
-    bindings("MSUF_Options", { MSUF2 = M })
+    bindings("MSUF_Options", { MSUF2 = M, History = { ProfileSystemNeedsInit = function() return false end, EnsureDB = function() return {} end } })
     function M.RegisterControlMetadata(_, meta) metas[meta.key] = meta end
     function M.AddTooltip() end
     function M.TrackRefresh(ctx, callback) M.AddRefresher(ctx, callback) end
@@ -778,7 +791,10 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
     M.Theme.Button = Widget
     local widgetsFile = host == "_repo_backups/6.22" and "MSUF_Menu2_Widgets.lua" or "MSUF_Menu2_Widgets_ContextColors.lua"
     assert(loadfile(root .. "/../" .. host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/" .. widgetsFile))(
-        "MSUF_Options", { MSUF2 = M })
+        "MSUF_Options", { MSUF2 = M, Require = function(name)
+            assert(name == "MSUF_PixelLayoutRegion")
+            return function(region) return region end
+        end })
     function W.SettingsRows(ctx, _, spec)
         local grid = { controls = {}, bottomY = spec.y - #spec.rows * 40 }
         for _, row in ipairs(spec.rows) do
@@ -809,7 +825,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         HostBridge = { Menu2 = function() return P.HM end } }
     local textBridge = {}
     assert(loadfile(root .. "/MSUF_Suite_Options/Menu/Bridge.lua"))("MSUF_Suite_Options", textBridge)
-    P.Text = textBridge.Text
+    P.Text, P.ArrowIcon = textBridge.Text, textBridge.ArrowIcon
     P.SetTranslatedText = function(widget, text) widget:SetText(text) end
     P.FinishBody = function() end
     P.RGB = NS.RGB
@@ -820,9 +836,9 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
             settingKey = classification == "setting" and "msufsuite.nameplates." .. key or nil }
     end
     combat, spec, D.selected = false, 101, 101
-    config.auraColorsEnabled = false
-    config.auraColorsData = A.Encode({ [101] = { saved[101][1] }, [102] = saved[102] })
-    local baseline, before = config.auraColorsData, changes
+    config.enemyAuraColorsEnabled = false
+    config.enemyAuraColorsData = A.Encode({ [101] = { saved[101][1] }, [102] = saved[102] })
+    local baseline, before = config.enemyAuraColorsData, changes
     assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesAuraColors.lua"))("MSUF_Suite_Options", P)
     P.NameplatesAuraUI.Build({ key = "suite_nameplates", refreshers = {} }, Widget(), 688, function() end)
     assert(#fonts > 1, host .. ": nameplate labels bypassed the real theme")
@@ -835,9 +851,9 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
     assert(specMeta and specMeta.classification == "action" and specMeta.historyMode == "none"
         and specMeta.settingKey == nil, "spec selector advertises a false data setting")
     combat = true
-    local toggle = controls.auraColorsEnabled
+    local toggle = controls.enemyAuraColorsEnabled
     toggle.scripts.OnClick(toggle)
-    assert(D.Pending() and D.Get("auraColorsEnabled") == true and config.auraColorsEnabled == false,
+    assert(D.Pending() and D.Get("enemyAuraColorsEnabled") == true and config.enemyAuraColorsEnabled == false,
         host .. ": real host binder blocked the feature draft toggle")
     controls["action.auraSpec"].change(101)
     controls["action.auraSample"].change("none")
@@ -849,18 +865,18 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         host .. ": real host binder blocked suggestion/custom-ID additions")
     local entry = controls["action.auraEntry1"]
     entry.scripts.OnClick(entry)
-    assert(D.Rows()[1].enabled == false and config.auraColorsData == baseline and changes == before,
+    assert(D.Rows()[1].enabled == false and config.enemyAuraColorsData == baseline and changes == before,
         host .. ": list edits bypassed the combat draft or the checkbox was blocked")
     combat = false
     watcher.callback()
-    assert(changes == before + 1 and config.auraColorsEnabled == true and #A.Decode(config.auraColorsData)[101] == 3,
+    assert(changes == before + 1 and config.enemyAuraColorsEnabled == true and #A.Decode(config.enemyAuraColorsData)[101] == 3,
         host .. ": real UI draft did not flush in one transaction")
     -- Resolve this feature's real targets through the host's actual contextual
     -- picker bridge. Exercise repeated drags and the cancel/restore callback.
     local shortcut, owners
     W.OpenColorContextPicker = function(_, targets) owners = targets end
-    config.auraColorsIndividual, config.auraColorsNoneEnabled = true, true
-    config.auraColorsData = A.Encode({ [101] = { saved[101][1] }, [102] = saved[102] })
+    config.enemyAuraColorsIndividual, config.enemyAuraColorsNoneEnabled = true, true
+    config.enemyAuraColorsData = A.Encode({ [101] = { saved[101][1] }, [102] = saved[102] })
     shortcut = W.AttachContextColorShortcut(Widget(), { getTargets = P.NameplatesAuraUI.ColorTargets, maxTargets = A.LIMIT + 2 })
     shortcut.scripts.OnClick(shortcut)
     assert(owners and #owners == 3, host .. ": feature picker lost global/individual color targets")
@@ -870,26 +886,28 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         owners[i]:SetRGB(r, g, b)
         owners[i]._msuf2OnColorChanged(r, g, b)
     end
-    assert(config.auraColorsAll == palette[1] and config.auraColorsNone == palette[2]
-        and A.Decode(config.auraColorsData)[101][1].color == palette[3],
+    assert(config.enemyAuraColorsAll == palette[1] and config.enemyAuraColorsNone == palette[2]
+        and A.Decode(config.enemyAuraColorsData)[101][1].color == palette[3],
         host .. ": contextual picker RGB did not reach the correct stored hex colors")
     local r, g, b = owners[3]:GetRGB()
     assert(r == 18 / 255 and g == 107 / 255 and b == 217 / 255, host .. ": picker readback changed RGB channels")
     owners[3]._msuf2OnColorChanged(1, 0, 0)
     owners[3]._msuf2OnColorChanged(r, g, b)
-    assert(A.Decode(config.auraColorsData)[101][1].color == palette[3],
+    assert(A.Decode(config.enemyAuraColorsData)[101][1].color == palette[3],
         host .. ": repeated picker writes/cancel failed to restore the individual color")
-    for key, value in pairs(config) do cfg[key] = value end
-    C.Configure(cfg)
+    local values = plateSupport.NameplateViews(NS, config).enemy
+    for _, key in ipairs({ "auraColorsData", "auraColorsEnabled", "auraColorsAll", "auraColorsNone",
+        "auraColorsNoneEnabled", "auraColorsIndividual" }) do cfg[key] = values[key] end
+    C.Configure(plateSupport.NameplateConfig(NS, cfg))
     C.Apply(uf, "nameplate4", true)
     NativePass({ [589] = true })
     assert(VisibleColor() == palette[1] and A.Preview(A.Selected(D.Rows()), { [589] = true }, cfg) == palette[1],
         host .. ": picker all color differs from lone-DoT runtime/preview")
     -- A second DoT still missing: the picked individual color marks the first.
-    local withSecond = A.Decode(config.auraColorsData)
+    local withSecond = A.Decode(config.enemyAuraColorsData)
     withSecond[101][2] = { id = 34914, ids = { 34914 }, enabled = true, color = "445566" }
     cfg.auraColorsData = A.Encode(withSecond)
-    C.Configure(cfg)
+    C.Configure(plateSupport.NameplateConfig(NS, cfg))
     C.Apply(uf, "nameplate4", true)
     NativePass({ [589] = true })
     assert(VisibleColor() == palette[3] and A.Preview(A.Selected(A.Decode(cfg.auraColorsData)[101]),
@@ -897,7 +915,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
     NativePass({})
     assert(VisibleColor() == palette[2], host .. ": picker warning color differs from runtime")
     cfg.auraColorsIndividual = false
-    C.Configure(cfg)
+    C.Configure(plateSupport.NameplateConfig(NS, cfg))
     C.Apply(uf, "nameplate4", true)
     NativePass({ [589] = true, [34914] = true })
     assert(VisibleColor() == palette[1], host .. ": picker all color differs from runtime")

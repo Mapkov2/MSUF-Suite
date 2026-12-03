@@ -15,9 +15,14 @@ Display.Clients = {
 }
 Display.Client = NS.Client.isForever and "Forever" or "Retail"
 
+-- Every plate type owns its aura rows and its aura appearance (NameplateKinds.lua names the stored keys: the
+-- scope's id sits in the row keys, auraNeutralCustom1Size, its key in front of the appearance keys, neutralAuraFont).
+-- side: the plates' side, which decides the default aura type, the Blizzard rows and the target-only Dots source.
 Display.Scopes = {
-    { key = "enemy", id = "Enemy", label = "Enemy", helpful = false },
-    { key = "friendly", id = "Friendly", label = "Friendly", helpful = true },
+    { key = "enemy", id = "Enemy", label = "Enemy", side = "enemy", helpful = false },
+    { key = "neutral", id = "Neutral", label = "Neutral", side = "enemy", helpful = false },
+    { key = "friendly", id = "Friendly", label = "Friendly", side = "friendly", helpful = true },
+    { key = "friendlyNpc", id = "FriendlyNpc", label = "Friendly NPC", side = "friendly", helpful = true },
 }
 Display.NativeRows = {
     { key = "buff", id = "Buff", label = "Buffs", kind = "native", element = "Buffs", native = "Buffs",
@@ -33,7 +38,9 @@ Display.Containers = {
     { key = "custom3", id = "Custom3", label = "Custom 3", kind = "custom", list = "Spells", y = 130, element = "CustomThree" },
     { key = "dots", id = "Dots", label = "Dots on target", kind = "dots", list = "IDs", y = 46, element = "Tracked" },
 }
-Display.NativeGroups = { enemy = { "enemyNpc", "enemyPlayer" }, friendly = { "friendlyPlayer" } }
+-- The Blizzard visibility switches of each plate type; a row without a switch there is not offered for the type.
+Display.NativeGroups = { enemy = { "enemyNpc", "enemyPlayer" }, neutral = { "enemyNpc" },
+    friendly = { "friendlyPlayer" }, friendlyNpc = { "friendlyNpc" } }
 Display.NativeShared = { "auraScaleMode", "auraScalePercent", "auraDebuffPadding", "personalAuras" }
 Display.ClickthroughChoices = { "Global setting", "On", "Off" }
 
@@ -64,9 +71,11 @@ function Display.NativeShown(config, group, kind)
     return style.NativeBit(style.AuraCVar[group], style.AuraBits[kind], true)
 end
 
-function Display.Active(config)
-    return config.auraDisplayEnabled == true
+-- The stored key of a setting every plate type has its own copy of (NameplateKinds.lua).
+local function Own(scope, name)
+    return NS.NameplateKinds.Key(scope.key, name)
 end
+Display.Own = Own
 
 function Display.PersonalAuras()
     return NS.NameplateStyle.NativeToggle("nameplateShowAllPersonalAuras", false)
@@ -99,18 +108,17 @@ Display.Sources = { "DoTs selected for health colors", "Custom aura IDs" }
 Display.Sorts = { "Blizzard priority", "Expiration time", "Name", "Application order", "Important first" }
 Display.Orders = { "Normal", "Reversed" }
 Display.Growth = { "Right then up", "Left then up", "Right then down", "Left then down" }
--- The common appearance of the tracked containers.
+-- The common appearance of a plate type's tracked containers, by the names the settings had before every type got its own
+-- copy: the plate type's stored key is Display.Own(scope, name), and its look (Display.Plan) holds the value under the name.
 Display.AppearanceKeys = { "auraFont", "auraTextOutline", "auraTimeText", "auraTimeSize", "auraTimePoint", "auraTimeX",
     "auraTimeY", "auraStackText", "auraStackSize", "auraStackPoint", "auraStackX", "auraStackY", "auraSwipe",
     "auraSwipeAlpha", "auraDispelHighlight", "auraEnrageHighlight", "auraPandemicHighlight", "auraHighlightSize" }
 Display.ColorKeys = { "auraTimeColor", "auraStackColor", "auraPandemicColor" }
-Display.SharedKeys = { "auraDisplayEnabled", "auraSunder", "auraClickthrough", "auraColorsData", "look", "enemy", "friendly",
-    "personalAuras", "auraScaleMode", "auraScalePercent", "nativeSize", "auraEnemyBuffScale", "auraEnemyDebuffScale",
-    "auraFriendlyBuffScale", "auraFriendlyDebuffScale", "auraEnemyBuffLayer", "auraEnemyDebuffLayer", "auraFriendlyBuffLayer",
-    "auraFriendlyDebuffLayer", "auraEnemyBuffAlpha", "auraEnemyDebuffAlpha", "auraFriendlyBuffAlpha", "auraFriendlyDebuffAlpha" }
-for _, list in ipairs({ Display.AppearanceKeys, Display.ColorKeys }) do
-    for _, key in ipairs(list) do Display.SharedKeys[#Display.SharedKeys + 1] = key end
-end
+-- What a plate type's look holds besides its appearance, and the settings of every plate type together.
+Display.OwnKeys = { "look", "auraSunder", "auraClickthrough", "auraColorsData" }
+Display.SharedKeys = { "enemy", "friendly", "personalAuras", "auraScaleMode", "auraScalePercent", "nativeSize" }
+-- The Blizzard rows whose style is part of the look's signature.
+local STYLED_ROWS, STYLED_FIELDS = { "buff", "debuff" }, { "Scale", "Layer", "Alpha" }
 
 -- Blizzard's maxDuration candidate filter also rejects duration 0, so an
 -- unreachable finite ceiling hides permanent auras and keeps every timed one.
@@ -124,6 +132,24 @@ local ATTACH = { TOPLEFT = { "BOTTOMLEFT", 0, 1 }, TOP = { "BOTTOM", 0, 1 }, TOP
 
 function Display.Prefix(scope, container)
     return "aura" .. scope.id .. container.id
+end
+
+-- Cold-built switches used by refresh and preview. Native aura rows have their own visibility.
+local visibleKeys = { all = {} }
+for _, scope in ipairs(Display.Scopes) do
+    local keys = {}
+    visibleKeys[scope.key] = keys
+    for _, container in ipairs(Display.Containers) do
+        local key = Display.Prefix(scope, container) .. "Visible"
+        keys[#keys + 1], visibleKeys.all[#visibleKeys.all + 1] = key, key
+    end
+end
+
+function Display.Active(config, kind)
+    for _, key in ipairs(visibleKeys[kind or "all"]) do
+        if config[key] == true then return true end
+    end
+    return false
 end
 
 -- The key of a container's spell list on one client (default: this client).
@@ -185,9 +211,8 @@ function Display.ToolKeys(scope, container, tool, own)
     if own then return keys end
     if container.kind == "native" and tool == "layout" then
         Add(Display.VisibilityKeys(scope, container))
-        if scope.key == "friendly" and container.key == "debuff" then Add({ "friendlyNpcDebuffs" }) end
-    elseif tool == "whitelist" and container.kind == "dots" and scope.key == "enemy" then
-        Add({ prefix .. "Source", "auraSunder" })
+    elseif tool == "whitelist" and container.kind == "dots" and not scope.helpful then
+        Add({ prefix .. "Source", Own(scope, "auraSunder") })
     end
     return keys
 end
@@ -270,14 +295,14 @@ end
 function Display.Rows(values, scope, container, preview)
     local rows, used = {}, {}
     local prefix = Display.Prefix(scope, container)
-    if container.kind == "dots" and scope.key == "enemy" and values[prefix .. "Source"] == 1 then
+    if container.kind == "dots" and not scope.helpful and values[prefix .. "Source"] == 1 then
         for _, row in ipairs(ColorRows(values, preview)) do AddTrackedRow(rows, used, row.id, row.ids) end
     else
         for _, id in ipairs(Display.IDs(values[Display.ListKey(scope, container)])) do
             AddTrackedRow(rows, used, id, { id })
         end
     end
-    if container.kind == "dots" and scope.key == "enemy" and values.auraSunder and NS.Client.isForever then
+    if container.kind == "dots" and not scope.helpful and values.auraSunder and NS.Client.isForever then
         AddRow(rows, used, SUNDER[1], SUNDER, true)
     end
     return rows
@@ -376,7 +401,7 @@ local function Compile(config, values, scope, container, preview)
     values[listKey] = Read(config, listKey)
     parts[#parts + 1] = tostring(values[listKey])
     local c = { key = container.key, kind = container.kind, prefix = prefix, scope = scope.key, label = container.label,
-        element = container.element }
+        element = container.element, look = values }
     local size = V("Size")
     c.width, c.height = size, max(1, floor(size * V("HeightPercent") / 100 + .5))
     c.gap, c.perRow, c.growth, c.max, c.layer = V("Gap"), V("PerRow"), V("Growth"), V("Max"), V("Layer")
@@ -389,7 +414,7 @@ local function Compile(config, values, scope, container, preview)
     end
     c.filtersOnly = container.kind == "custom" and values[prefix .. "Display"] == 2 and values[listKey] == ""
     Tracking(c, values, prefix, rows)
-    c.enabled = values.auraDisplayEnabled == true and V("Visible") and (c.filtersOnly or #rows > 0)
+    c.enabled = V("Visible") == true and (c.filtersOnly or #rows > 0)
     c.hideDuplicates = V("HideDuplicates")
     parts[#parts + 1] = tostring(c.enabled)
     c.iconSkin, c.padding = V("IconSkin") == true, V("Padding")
@@ -471,10 +496,11 @@ local Emphasis = { flags = { { key = "auraLargeSpells", mask = 1 }, { key = "aur
     { key = "auraPandemicSpells", mask = 4 } }, scale = 1.3 }
 NS.NameplateAuraEmphasis = Emphasis
 
-function Emphasis.Compile(config, model)
+-- The emphasized spells of one plate type.
+function Emphasis.Compile(config, model, scope)
     local result, signature = {}, {}
     for index, entry in ipairs(Emphasis.flags) do
-        local source = config[entry.key .. model.Client]
+        local source = config[model.Own(scope, entry.key .. model.Client)]
         signature[index] = source or ""
         if type(source) == "string" and source ~= "" then
             for _, id in ipairs(model.IDs(source)) do result[id] = (result[id] or 0) + entry.mask end
@@ -565,28 +591,47 @@ function Emphasis.Fixed(container, rule)
     for _, slot in ipairs(container.fixedSlots) do slot.x, slot.y = slot.x * scale, slot.y * scale end
 end
 
--- The immutable plan of every container. signature: any change; style: the
--- settings every container shares; a container's sig: its own settings, so
--- the runtime touches only the containers an edit changed. used: the side
--- has an enabled tracked container.
+-- A plate type's look: its appearance, by the names the settings had before every type got its own copy, and the
+-- settings every type shares. The type's containers add their own values to it (Compile). style: the look's
+-- signature, so the runtime restyles the containers a look edit changed.
+local function Look(config, scope, shared)
+    local look, style = { kind = scope.key, side = scope.side }, { table.concat(shared, "|") }
+    for _, list in ipairs({ Display.OwnKeys, Display.AppearanceKeys, Display.ColorKeys }) do
+        for _, name in ipairs(list) do
+            look[name] = Read(config, Own(scope, name))
+            style[#style + 1] = tostring(look[name])
+        end
+    end
+    for _, key in ipairs(STYLED_ROWS) do
+        local prefix = Display.Prefix(scope, Display.Container(key))
+        for _, field in ipairs(STYLED_FIELDS) do style[#style + 1] = tostring(Read(config, prefix .. field)) end
+    end
+    look.style = table.concat(style, "|")
+    return look
+end
+
+-- The immutable plan of every plate type. signature: any change; values: the settings every type shares; looks: the
+-- look of each type; scopes: each type's containers (a container's sig: its own settings, so the runtime touches only
+-- the containers an edit changed, and its look is c.look); used: the type has an enabled tracked container.
 function Display.Plan(config, preview)
     local values, shared, signature = {}, {}, {}
     for _, key in ipairs(Display.SharedKeys) do
         values[key] = Read(config, key)
         shared[#shared + 1] = tostring(values[key])
     end
-    local emphasis, emphasisSig = NS.NameplateAuraEmphasis.Compile(config, Display)
-    local plan = { values = values, scopes = {}, used = {}, targetOnly = {}, always = {}, exclusions = {},
-        style = table.concat(shared, "|"), emphasis = emphasis }
-    signature[1] = plan.style
+    local plan = { values = values, looks = {}, scopes = {}, used = {}, targetOnly = {}, always = {}, exclusions = {} }
     plan.iconSkin = false
     for _, scope in ipairs(Display.Scopes) do
+        local look = Look(config, scope, shared)
+        local emphasis, emphasisSig = NS.NameplateAuraEmphasis.Compile(config, Display, scope)
+        look.emphasis = emphasis
+        plan.looks[scope.key], signature[#signature + 1] = look, look.style
         local list = {}
         for _, container in ipairs(Display.Containers) do
-            local c = Compile(config, values, scope, container, preview)
+            local c = Compile(config, look, scope, container, preview)
             if emphasisSig then c.sig = c.sig .. "#" .. emphasisSig end
             list[#list + 1], signature[#signature + 1] = c, c.sig
-            if c.enabled then
+            if c.enabled and look.look ~= 2 and values[scope.side] then
                 plan.used[scope.key] = true
                 if c.kind == "dots" then
                     plan.targetOnly[scope.key] = true

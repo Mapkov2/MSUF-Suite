@@ -1,6 +1,7 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
-local Model, Filter = NS.NameplateAuraDisplay, private.AuraFilter
+local Model, Filter, Kinds = NS.NameplateAuraDisplay, private.AuraFilter, NS.NameplateKinds
+local PlateScope = private.PlateScope
 -- The Suite creates containers only for explicitly tracked Custom and DoT
 -- rows. Blizzard owns their aura evaluation and the standard nameplate rows.
 local Display = {}
@@ -135,7 +136,7 @@ function Display.Restore(uf)
     if targetUF == uf then targetUF = nil end
     local state = states[uf]
     if state and state.visible then
-        if private.Auras and state.duplicateTracked then
+        if state.duplicateTracked then
             private.Auras.SetDuplicateState(uf, nil)
             state.duplicateTracked = nil
         end
@@ -183,39 +184,12 @@ local function Child(parent, level)
 end
 
 local function Font(part, c, field)
-    local values, text, label = plan.values, c.text[field], part[field]
-    S.SetFont(label, plan.font, text.size, OUTLINE[values.auraTextOutline])
+    local values, text, label = c.look, c.text[field], part[field]
+    S.SetFont(label, values.font, text.size, OUTLINE[values.auraTextOutline])
     label:ClearAllPoints()
     label:SetPoint(text.point, part.button, text.point, text.x, text.y)
     label:SetTextColor(NS.RGB(values["aura" .. field .. "Color"]))
     part[field .. "Host"]:SetAlpha(values["aura" .. field .. "Text"] and c[TEXT_SWITCH[field]] and 1 or 0)
-end
-
--- AddDispelTypeTexture copies and processes these options on every call,
--- four times a button (2026-11-10 combat trace: 0.83 ms a button). A colour
--- object carries all its methods; the map's documented element is colorRGB,
--- so it gets the three numbers only.
-local function Plain(color)
-    local r, g, b = color:GetRGB()
-    return { r = r, g = g, b = b }
-end
-
-local function DispelOptions(values)
-    local assets, colors = {}, {}
-    if values.auraDispelHighlight then
-        for _, key in ipairs({ "Magic", "Curse", "Disease", "Poison", "Bleed" }) do
-            assets[key] = { asset = WHITE }
-            colors[key] = Plain(AuraUtil.GetAuraBorderColor(key))
-        end
-    end
-    if values.auraEnrageHighlight then
-        -- Enrages use the empty dispel-name token on legacy clients. The
-        -- named token is accepted too, without treating nil as an enrage.
-        assets[""], assets.Enrage = { asset = WHITE }, { asset = WHITE }
-        colors[""], colors.Enrage = { r = 1, g = .55, b = .1 }, { r = 1, g = .55, b = .1 }
-    end
-    return { style = Enum.CustomAuraButtonDispelTypeTextureStyle.CustomAsset,
-        showWhenHelpful = true, showWhenHarmful = true, customDispelAssetMap = assets, customDispelColorMap = colors }
 end
 
 -- An aura from every player (Sunder Armor) shows its count from one: the
@@ -225,27 +199,12 @@ local function Any(part)
     return part.anyGroup
 end
 
--- Same highlights, assets and colours: the next plan keeps the options table,
--- which is what a button's binding is compared by. Style and the show flags
--- are constants; every colour key has its asset key.
-local function SameDispel(left, right)
-    local assets, colors = left.customDispelAssetMap, left.customDispelColorMap
-    local otherAssets, otherColors = right.customDispelAssetMap, right.customDispelColorMap
-    for key, color in pairs(colors) do
-        local other, asset = otherColors[key], otherAssets[key]
-        if not other or not asset or asset.asset ~= assets[key].asset
-            or other.r ~= color.r or other.g ~= color.g or other.b ~= color.b then return false end
-    end
-    for key in pairs(otherColors) do if not colors[key] then return false end end
-    return true
-end
-
 -- Blizzard keeps a button's dispel textures and their copied options until
 -- ClearDispelTypeTextures (CustomAuraButton.lua: set in OnLoad_Intrinsic and
 -- there only), through SetUnit and every aura update. part.dispelBound is the
 -- options table the button holds, false for none, nil while unknown.
 local function BindDispel(record, part)
-    local want = record.c.dispel and plan.dispel or false
+    local want = record.c.dispel and record.c.look.dispel or false
     part.dispelBound = nil
     if want then part.button:AddDispelTypeTexture(part.dispel, want) end
     part.dispelBound = want
@@ -255,7 +214,7 @@ end
 -- (2026-11 Forever traces: 0.148-0.871 ms a rebind).
 local function RebindDispel(record, part)
     local bound = part.dispelBound
-    if bound == (record.c.dispel and plan.dispel or false) then return end
+    if bound == (record.c.dispel and record.c.look.dispel or false) then return end
     part.dispelBound = nil
     if bound ~= false then part.button:ClearDispelTypeTextures() end
     BindDispel(record, part)
@@ -323,7 +282,8 @@ local function DurationText(part, decimals)
 end
 
 local function StylePart(record, part)
-    local c, values, button = record.c, plan.values, part.button
+    local c, button = record.c, part.button
+    local values = c.look
     local emphasis = part.slot and part.slot.appearance or record.groupAppearance and record.groupAppearance[part.group]
     local width, height = c.width, c.height
     if emphasis then width, height = emphasis.width, emphasis.height end
@@ -535,7 +495,7 @@ local function Configure(state, record, c, excluded)
         end
         for index = 1, styled do StylePart(record, record.parts[index]) end
     end
-    record.sig, record.style, record.iconLook = c.sig, plan.style, plan.iconLook
+    record.sig, record.style, record.iconLook = c.sig, c.look.style, plan.iconLook
     record.excluded = excluded
 end
 
@@ -555,10 +515,10 @@ end
 -- Builds the containers this side uses and applies the plan to the ones it
 -- changed. A container that never showed is built at once; one that already
 -- holds buttons waits until its regions may be edited (false).
-local function ConfigureSide(state, sideKey, target)
-    local side, mutable = state.sides[sideKey], nil
-    local exclusions = plan.exclusions[sideKey]
-    for _, c in ipairs(plan.scopes[sideKey]) do
+local function ConfigureSide(state, kind, target)
+    local side, mutable = state.sides[kind], nil
+    local exclusions = plan.exclusions[kind]
+    for _, c in ipairs(plan.scopes[kind]) do
         local record = side.records[c.key]
         if not record and c.enabled and (c.kind ~= "dots" or target) then
             record = NewRecord(state, c)
@@ -566,7 +526,7 @@ local function ConfigureSide(state, sideKey, target)
         end
         local skinChanged = record and c.iconSkin and record.iconLook ~= plan.iconLook
         local excluded = exclusions and exclusions[c.key]
-        if record and (record.sig ~= c.sig or record.style ~= plan.style or skinChanged
+        if record and (record.sig ~= c.sig or record.style ~= c.look.style or skinChanged
             or not SameIDs(record.excluded, excluded)) then
             if record.sig or record.parts[1] then
                 if mutable == nil then mutable = Mutable(side) end
@@ -587,8 +547,8 @@ local function New(uf, health)
     wrapper:SetAllPoints(uf)
     wrapper:SetFrameLevel(uf:GetFrameLevel() + 5)
     wrapper:Hide()
-    local state = { uf = uf, wrapper = wrapper, health = health, visible = false,
-        sides = { enemy = { records = {} }, friendly = { records = {} } } }
+    local state = { uf = uf, wrapper = wrapper, health = health, visible = false, sides = {} }
+    for _, kind in ipairs(Kinds.List) do state.sides[kind] = { records = {} } end
     -- Blizzard hides its aura frame where a plate shows no auras (names
     -- only). Follow it; nothing is written to Blizzard's frame.
     local native = uf.AurasFrame
@@ -600,11 +560,11 @@ local function New(uf, health)
     return state
 end
 
-local function Show(state, unit, sideKey, target)
+local function Show(state, unit, kind, target)
     for key, side in pairs(state.sides) do
         for _, record in pairs(side.records) do
             local c = record.c
-            local shown = key == sideKey and c.enabled and (c.kind ~= "dots" or target)
+            local shown = key == kind and c.enabled and (c.kind ~= "dots" or target)
             if shown and (record.unit ~= unit or not record.shown) then record.frame:SetUnit(unit) end
             if record.shown ~= shown then
                 record.frame:SetEnabled(shown)
@@ -625,38 +585,37 @@ local function Show(state, unit, sideKey, target)
         shown = NS.Public(shown) and shown == true
     end
     state.wrapper:SetShown(shown)
-    state.visible, state.unit, state.side, state.target = true, unit, sideKey, target
+    state.visible, state.unit, state.side, state.target = true, unit, kind, target
 end
 
-local function Used(unit, sideKey)
+local function Used(unit, kind)
     -- Side-effect-free tests, cheapest first: a plate add with the display off
     -- reads two upvalues (suite_nameplates_contract plate-add budget).
     if not active or editMode or not NS.Public(unit) or type(unit) ~= "string" then return false end
-    local values = plan.values
-    return values.look ~= private.Mode.LOOK_BLIZZARD and values[sideKey] and plan.used[sideKey] == true
+    return plan.used[kind] == true
 end
 
--- True while the plate shows the Suite's containers. A plate whose side has
+-- True while the plate shows the Suite's containers. A plate whose type has
 -- no enabled container never gets a frame of ours.
-function Display.Apply(uf, unit, enemy)
-    local sideKey = enemy and "enemy" or "friendly"
-    if not Used(unit, sideKey) then
+function Display.Apply(uf, unit, enemy, scope)
+    local kind = scope or PlateScope(uf) or enemy and "enemy" or "friendly"
+    if not Used(unit, kind) then
         Display.Restore(uf)
         return false
     end
     local target = false
-    if plan.targetOnly[sideKey] then
+    if plan.targetOnly[kind] then
         local selected = UnitIsUnit(unit, "target")
         target = NS.Public(selected) and selected == true
         if target then targetUF = uf end
     end
-    if not target and not plan.always[sideKey] then
+    if not target and not plan.always[kind] then
         Display.Restore(uf)
         return false
     end
     local state = states[uf]
-    if state and state.visible and state.unit == unit and state.side == sideKey and state.target == target
-        and state.sides[sideKey].revision == revision and not pending[uf] then
+    if state and state.visible and state.unit == unit and state.side == kind and state.target == target
+        and state.sides[kind].revision == revision and not pending[uf] then
         return true
     end
     local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
@@ -673,13 +632,13 @@ function Display.Apply(uf, unit, enemy)
         state = New(uf, health)
         states[uf] = state
     end
-    local side, current = state.sides[sideKey], true
-    if side.revision ~= revision or (target and not side.records.dots and plan.targetOnly[sideKey]) then
+    local side, current = state.sides[kind], true
+    if side.revision ~= revision or (target and not side.records.dots and plan.targetOnly[kind]) then
         if NS.Client.AuraBuildBlocked() then
             NS.Client.AfterAuraBuild(Display, Display.Resume)
             current = false
         else
-            current = ConfigureSide(state, sideKey, target)
+            current = ConfigureSide(state, kind, target)
         end
     end
     if not current and not side.revision then
@@ -688,15 +647,15 @@ function Display.Apply(uf, unit, enemy)
         Wait(uf)
         return false
     end
-    Show(state, unit, sideKey, target)
+    Show(state, unit, kind, target)
     if current then
         pending[uf] = nil
         Unwait()
     else
         Wait(uf)
     end
-    local exclusions = current and plan.exclusions[sideKey]
-    if private.Auras and (exclusions or state.duplicateTracked) then
+    local exclusions = current and plan.exclusions[kind]
+    if (exclusions or state.duplicateTracked) then
         state.duplicateTracked = exclusions and (exclusions.buff or exclusions.debuff)
         private.Auras.SetDuplicateState(uf, state.duplicateTracked and state, exclusions)
     end
@@ -760,9 +719,10 @@ function Display.Configure(config, spellDataChanged)
     end
     Filter.PrepareDisplay(nextPlan)
     Filter.SeedArt(nextPlan, plan and plan.spellArt)
-    nextPlan.font = S.ResolveFont(nextPlan.values.auraFont) or S.GlobalFontPath()
-    local dispel, held = DispelOptions(nextPlan.values), plan and plan.dispel
-    nextPlan.dispel = held and SameDispel(held, dispel) and held or dispel
+    for kind, look in pairs(nextPlan.looks) do
+        look.font = S.ResolveFont(look.auraFont) or S.GlobalFontPath()
+        look.dispel = Filter.DispelOptions(look, plan and plan.looks[kind].dispel)
+    end
     if not stackOptions then
         local formatter = C_StringUtil.CreateNumericRuleFormatter()
         formatter:SetBreakpoints({ { threshold = 0, format = "" }, { threshold = 1, format = "%d" } })

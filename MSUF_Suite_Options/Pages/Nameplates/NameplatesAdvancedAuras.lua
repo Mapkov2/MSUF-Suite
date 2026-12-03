@@ -1,21 +1,21 @@
 local _, P = ...
 local UI = {}
 P.NameplatesAdvancedAuras = UI
-local Model, Style, DotColors = P.Suite.NameplateAuraDisplay, P.Suite.NameplateStyle, P.NameplatesAuraUI
+local Model, DotColors = P.Suite.NameplateAuraDisplay, P.NameplatesAuraUI
 local Tr = P.Tr
 local PAGE, ID = "suite_nameplates", "nameplates"
 local SECTION = PAGE .. "_auraWorkspace"
-local DOT_COLOR_KEYS = { "auraColorsEnabled", "auraColorsNoneEnabled", "auraColorsIndividual", "auraColorsAll", "auraColorsNone" }
-local previews = setmetatable({}, { __mode = "k" })
-local EMPTY = {}
-local OUTLINE = { "", "OUTLINE", "THICKOUTLINE" }
+-- The DoT health color settings of a plate type, by the names they had before every type got its own copy.
+local DOT_COLOR_NAMES = { "auraColorsEnabled", "auraColorsNoneEnabled", "auraColorsIndividual", "auraColorsAll", "auraColorsNone" }
 local LIST_LABELS = {
     custom = { add = "Add allowed aura", remove = "Remove allowed aura",
         empty = "No spells tracked. Add up to 40 exact SpellIDs." },
     dots = { add = "Add custom tracked aura", remove = "Remove custom tracked aura",
         empty = "No DoT selected. Choose one above or add a custom Spell ID." },
 }
-local view = { scope = "enemy", plate = "enemy", container = "buff", tools = {} }
+local catalogRules = P.catalog[ID].rules
+-- Every plate type is its own scope: the Nameplates page's type tab and this workspace's scope are the same.
+local view = { scope = "enemy", container = "buff", tools = {} }
 local function Container() return Model.Container(view.container) end
 local function Tool(container) return view.tools[container.key] or Model.Tools[container.kind][1] end
 
@@ -26,27 +26,49 @@ local function Containers()
     return list
 end
 
+-- The stored keys of settings every plate type owns (Model.Own), for the plate types that have them.
+local function OwnKeys(scope, names)
+    local keys = {}
+    for _, name in ipairs(names) do
+        local key = Model.Own(scope, name)
+        if catalogRules[key] then keys[#keys + 1] = key end
+    end
+    return keys
+end
+
+-- The same for every plate type, one type after the other.
+local function EveryOwnKeys(names)
+    local keys = {}
+    for _, scope in ipairs(Model.Scopes) do
+        for _, key in ipairs(OwnKeys(scope, names)) do keys[#keys + 1] = key end
+    end
+    return keys
+end
+
 local selectView, revealWorkspace
 
+-- plate: the plate type the Nameplates page shows (side: its side, which the type does not need).
 function UI.SelectSide(side, plate)
     plate = plate or side
-    if plate == view.plate or not Model.Scope(side) then return end
-    view.scope, view.plate = side, plate
-    if side ~= "enemy" then view.dotColors = false end
+    local scope = Model.Scope(plate)
+    if not scope or plate == view.scope then return end
+    view.scope = plate
+    if scope.helpful then view.dotColors = false end
     if selectView then selectView() end
 end
 
 local function WorkspaceKeys()
-    local keys, seen = { "auraDisplayEnabled" }, { auraDisplayEnabled = true }
-    for _, list in ipairs({ Model.NativeShared, Model.AppearanceKeys, DOT_COLOR_KEYS }) do
-        for _, key in ipairs(list) do keys[#keys + 1], seen[key] = key, true end
+    local keys, seen = {}, {}
+    local function Add(key)
+        if not seen[key] then keys[#keys + 1], seen[key] = key, true end
+    end
+    for _, list in ipairs({ Model.NativeShared, EveryOwnKeys(Model.AppearanceKeys), EveryOwnKeys(DOT_COLOR_NAMES) }) do
+        for _, key in ipairs(list) do Add(key) end
     end
     for _, scope in ipairs(Model.Scopes) do
         for _, container in ipairs(Containers()) do
             for _, tool in ipairs(Model.Tools[container.kind]) do
-                for _, key in ipairs(Model.ToolKeys(scope, container, tool)) do
-                    if not seen[key] then keys[#keys + 1], seen[key] = key, true end
-                end
+                for _, key in ipairs(Model.ToolKeys(scope, container, tool)) do Add(key) end
             end
         end
     end
@@ -56,7 +78,7 @@ end
 -- Every aura setting is reached from this one workspace.
 function UI.Append(sections)
     sections[#sections + 1] = { key = "auraWorkspace", area = "auras", title = "Auras", keys = WorkspaceKeys(),
-        colors = Model.ColorKeys, build = UI.Build, prepare = UI.PrepareSearch }
+        colors = EveryOwnKeys(Model.ColorKeys), build = UI.Build, prepare = UI.PrepareSearch }
 end
 
 function UI.Lookup(query)
@@ -94,7 +116,7 @@ end
 -- DoT also selects the custom list as the container's source.
 local function CanEditList(scope)
     if P.Combat() or not P.Get(ID, "enabled") then return false end
-    return P.Get(ID, "look") ~= 2 and P.Get(ID, scope.key)
+    return P.NameplatesPreviewState.Setting(scope.key, "look") ~= 2 and P.Get(ID, scope.side)
 end
 
 local function ChangeList(scope, container, id, action)
@@ -155,8 +177,10 @@ local function ListSummary(container, stored, display)
 end
 
 -- The aura list of one container on this client: find by name or ID, add and
--- remove through the host's dropdown rows, and the list in stored order.
-local function SpellList(ctx, panel, y, width, scope, container)
+-- remove through the host's dropdown rows, and the list in stored order. plate: the plate type, when the scope
+-- is not already the type's own.
+local function SpellList(ctx, panel, y, width, scope, container, plate)
+    scope = plate and Model.Scope(plate) or scope
     local key, labels, lookup, query = Model.ListKey(scope, container), LIST_LABELS[container.kind], {}, ""
     local icon = panel:CreateTexture(nil, "ARTWORK")
     icon:SetSize(20, 20)
@@ -197,7 +221,7 @@ local function SpellList(ctx, panel, y, width, scope, container)
     end)
     return grid.bottomY - 64
 end
-
+UI.SpellList = SpellList
 local function Short(rule)
     if not rule.short then return rule end
     return setmetatable({ label = rule.short }, { __index = rule })
@@ -264,22 +288,17 @@ local function BuildTool(ctx, panel, width, scope, container, tool)
         for _, key in ipairs(keys) do if key ~= prefix .. "Source" then setup[#setup + 1] = key end end
         return Grid(ctx, panel, setup, y, width)
     elseif tool == "whitelist" then
-        if container.kind == "dots" and scope.key == "enemy" then
-            y = Grid(ctx, panel, { prefix .. "Source", "auraSunder" }, y, width, 2)
+        if container.kind == "dots" and not scope.helpful then
+            y = Grid(ctx, panel, { prefix .. "Source", Model.Own(scope, "auraSunder") }, y, width, 2)
         end
         return SpellList(ctx, panel, y - 6, width, scope, container)
     end
     return Grid(ctx, panel, keys, y, width)
 end
 
-local function Unsupported(container)
-    return view.plate == "friendlyNpc" and container.kind == "native" and container.key ~= "debuff"
-end
-
-local function VisibilityKeys(scope, container)
-    if view.plate == "friendlyNpc" then return { "friendlyNpcDebuffs" } end
-    if view.plate == "neutral" then return { "enemyNpc" .. container.native } end
-    return Model.VisibilityKeys(scope, container)
+-- A Blizzard row the plate type has no visibility switch for.
+local function Unsupported(scope, container)
+    return container.kind == "native" and #Model.VisibilityKeys(scope, container) == 0
 end
 
 local function NativeSwitch(key, column)
@@ -314,7 +333,7 @@ local function NativePart(scope, container, tool)
 end
 
 local function Parts(scope, container, tool)
-    if Unsupported(container) then
+    if Unsupported(scope, container) then
         return { { key = "unsupported:" .. container.key, build = function(_, panel, width)
             local note = P.Description(panel, "This aura row is unavailable for friendly NPCs.", 16, -8, width, Tr(container.label))
             return -24 - math.max(14, math.ceil(note:GetStringHeight() or 14))
@@ -324,16 +343,11 @@ local function Parts(scope, container, tool)
     if container.kind == "native" then
         parts[#parts + 1] = { key = prefix .. tool, build = NativePart(scope, container, tool) }
         if tool == "layout" then
-            for column, key in ipairs(VisibilityKeys(scope, container)) do parts[#parts + 1] = NativeSwitch(key, column) end
+            for column, key in ipairs(Model.VisibilityKeys(scope, container)) do parts[#parts + 1] = NativeSwitch(key, column) end
         end
     elseif tool == "style" then
         AddStyle(parts, prefix)
     else
-        if tool == "setup" then
-            parts[1] = { key = "tracked:enabled", build = function(ctx, panel, width)
-                return Grid(ctx, panel, { "auraDisplayEnabled" }, -6, width, 2)
-            end }
-        end
         parts[#parts + 1] = { key = prefix .. tool, build = function(ctx, panel, width)
             return BuildTool(ctx, panel, width, scope, container, tool)
         end }
@@ -384,7 +398,8 @@ local function Bars(ctx, body, width, select)
         lowest = math.min(lowest, bottom)
     end
     return lowest - 2, function()
-        for kind, bar in pairs(tools) do SetBarShown(bar, (kind == "native") == (Kind() == "native") and not Unsupported(Container())) end
+        for kind, bar in pairs(tools) do SetBarShown(bar, (kind == "native") == (Kind() == "native")
+            and not Unsupported(Model.Scope(view.scope), Container())) end
     end
 end
 
@@ -419,18 +434,19 @@ local function Footer(ctx, body, width, y, select)
     P.Button(ctx, body, "DoT health colors", nextRow and 16 or 194, y - 4 - (nextRow and 36 or 0), 168, function()
         view.dotColors, view.appearance = not view.dotColors, false
         select()
-    end, function() return view.scope == "enemy" end, P.Meta(PAGE, ID, "action.auraWorkspace.dotColors", "action", SECTION))
+    end, function() return not Model.Scope(view.scope).helpful end, P.Meta(PAGE, ID, "action.auraWorkspace.dotColors", "action", SECTION))
     return y - (nextRow and 72 or 36)
 end
 
 local function Appearance(ctx, panel, width)
+    local scope = Model.Scope(view.scope)
     local y = Heading(panel, "Shared aura appearance", -12, width)
     y = Grid(ctx, panel, Model.NativeShared, y, width, 2)
     y = Heading(panel, "Tracked auras", y - 8, width)
-    y = Grid(ctx, panel, Model.AppearanceKeys, y, width, 2)
+    y = Grid(ctx, panel, OwnKeys(scope, Model.AppearanceKeys), y, width, 2)
     if not P.NameplatesHostOptions.registered then return y end
     P.Button(ctx, panel, "Text Colors", 16, y - 8, 180, function()
-        P.NameplateFonts.OpenColors("msufsuite.nameplates.auraTimeColor")
+        P.NameplateFonts.OpenColors("msufsuite.nameplates." .. Model.Own(scope, "auraTimeColor"))
     end)
     return y - 42
 end
@@ -439,15 +455,27 @@ local function ContainerOf()
     return Model.Scope(view.scope), Model.Container(view.container)
 end
 
+-- The color shortcut lists the enemy type's aura colors and follows the type shown: a color's key is the key
+-- of the same setting in the scope the workspace shows.
 local function ColorShortcut(body)
-    local colors, catalog = {}, P.catalog[ID].rules
-    for _, key in ipairs(Model.ColorKeys) do
-        local rule = catalog[key]
-        if not P.NameplateFonts.OwnsColor(rule) then colors[#colors + 1] = rule end
+    local colors, names = {}, {}
+    local enemy = Model.Scope("enemy")
+    for _, name in ipairs(Model.ColorKeys) do
+        local rule = catalogRules[Model.Own(enemy, name)]
+        if not P.NameplateFonts.OwnsColor(rule) then colors[#colors + 1], names[rule.key] = rule, name end
     end
-    P.AttachRuleColors(body, Tr("Auras"), ID, colors, nil, nil, DotColors and function()
-        return view.scope == "enemy" and DotColors.ColorTargets() or {}
+    P.AttachRuleColors(body, Tr("Auras"), ID, colors, function(key)
+        return Model.Own(Model.Scope(view.scope), names[key])
+    end, nil, DotColors and function()
+        return not Model.Scope(view.scope).helpful and DotColors.ColorTargets(view.scope) or {}
     end, DotColors and P.Suite.NameplateAuraColors.LIMIT + 2)
+end
+
+-- The DoT health colors of one plate type (enemy and neutral plates have them).
+local function DotPart(scope)
+    return { key = "dotColors:" .. scope.key, build = function(ctx, panel, width, resize)
+        return DotColors.Build(ctx, panel, width, resize, scope.key)
+    end }
 end
 
 local function Content(ctx, builder, body)
@@ -478,8 +506,8 @@ local function Content(ctx, builder, body)
     select = function(first)
         local scope, container = ContainerOf()
         local y, shown, cardY = top, {}, top
-        local parts = view.dotColors and DotColors and { { key = "dotColors", build = DotColors.Build } }
-            or view.appearance and { { key = "appearance", build = Appearance } }
+        local parts = view.dotColors and DotColors and { DotPart(scope) }
+            or view.appearance and { { key = "appearance:" .. scope.key, build = Appearance } }
             or Parts(scope, container, Tool(container))
         for _, part in ipairs(parts) do
             local entry = Part(part)
@@ -523,7 +551,7 @@ end
 -- switches remain independent of a layout reset.
 local function ResetView()
     if view.dotColors and DotColors then
-        DotColors.ResetColors()
+        DotColors.ResetColors(view.scope)
         return true
     end
     local scope, container = ContainerOf()
@@ -531,10 +559,9 @@ local function ResetView()
     local rules = P.SectionRules(ID, prefix)
     if view.appearance then
         local keys = {}
-        for _, list in ipairs({ Model.NativeShared, Model.AppearanceKeys, Model.ColorKeys }) do
+        for _, list in ipairs({ Model.NativeShared, OwnKeys(scope, Model.AppearanceKeys), OwnKeys(scope, Model.ColorKeys) }) do
             for _, key in ipairs(list) do
-                local rule = P.catalog[ID].rules[key]
-                if rule and not P.NameplateFonts.OwnsColor(rule) then keys[#keys + 1] = key end
+                if not P.NameplateFonts.OwnsColor(catalogRules[key]) then keys[#keys + 1] = key end
             end
         end
         return P.ResetRules(ID, {}, nil, keys)
@@ -543,64 +570,71 @@ local function ResetView()
     return P.ResetRules(ID, rules, nil, offsets or nil)
 end
 
--- A search hit or a preview click on an aura setting opens its view.
+-- A search hit or a preview click on an aura setting opens its view. scopes: the plate types that list the
+-- setting (the Blizzard visibility switches and the shared native rows belong to several).
 local index
-function UI.PrepareSearch(key)
-    if not index then
-        index = { friendlyNpcDebuffs = { "friendly", "debuff", "layout", "friendlyNpc" },
-            auraDisplayEnabled = { "enemy", "custom1", "setup" } }
-        for _, name in ipairs(DOT_COLOR_KEYS) do index[name] = { "enemy", "dots", "setup", nil, false, true } end
-        for _, list in ipairs({ Model.NativeShared, Model.AppearanceKeys, Model.ColorKeys }) do
-            for _, name in ipairs(list) do index[name] = { "enemy", "buff", "layout", nil, true } end
+local function AddTarget(key, scope, container, tool, flags)
+    local target = index[key]
+    if target and not (flags and flags.replace) then
+        target.scopes[scope.key] = true
+        return
+    end
+    index[key] = { scope = scope.key, container = container, tool = tool, scopes = { [scope.key] = true },
+        appearance = flags and flags.appearance, dotColors = flags and flags.dotColors }
+end
+
+local function BuildIndex()
+    index = {}
+    for _, scope in ipairs(Model.Scopes) do
+        for _, key in ipairs(OwnKeys(scope, DOT_COLOR_NAMES)) do
+            AddTarget(key, scope, "dots", "setup", { dotColors = true })
         end
-        for _, scope in ipairs(Model.Scopes) do
-            for _, container in ipairs(Containers()) do
-                for _, tool in ipairs(Model.Tools[container.kind]) do
-                    for _, name in ipairs(Model.ToolKeys(scope, container, tool)) do
-                        index[name] = index[name] or { scope.key, container.key, tool }
-                    end
-                end
-                if container.kind == "dots" and scope.key == "enemy" then
-                    index[Model.Prefix(scope, container) .. "Source"] = { scope.key, container.key, "whitelist" }
-                    index.auraSunder = { scope.key, container.key, "whitelist" }
+        for _, list in ipairs({ Model.NativeShared, OwnKeys(scope, Model.AppearanceKeys), OwnKeys(scope, Model.ColorKeys) }) do
+            for _, key in ipairs(list) do AddTarget(key, scope, "buff", "layout", { appearance = true }) end
+        end
+        for _, container in ipairs(Containers()) do
+            for _, tool in ipairs(Model.Tools[container.kind]) do
+                for _, key in ipairs(Model.ToolKeys(scope, container, tool)) do AddTarget(key, scope, container.key, tool) end
+            end
+            if container.kind == "dots" and not scope.helpful then
+                for _, key in ipairs({ Model.Prefix(scope, container) .. "Source", Model.Own(scope, "auraSunder") }) do
+                    AddTarget(key, scope, container.key, "whitelist", { replace = true })
                 end
             end
         end
     end
+end
+
+function UI.PrepareSearch(key)
+    if not index then BuildIndex() end
     local target = index[key]
     if not target then return end
     local workspace = P.NameplatesWorkspace
-    local scope, plate = target[1], target[4]
-    if not plate and workspace and workspace.Side() == scope then
-        plate = workspace.Kind()
-        if plate == "neutral" and key:match("^enemyPlayer") then plate = "enemy" end
-        if plate == "friendlyNpc" and (key:match("^friendlyPlayer") or target[2] ~= "debuff") then plate = "friendly" end
-    end
-    plate = plate or scope
-    view.scope, view.plate, view.container = scope, plate, target[2]
-    view.tools[view.container], view.appearance, view.dotColors = target[3], target[5] == true, target[6] == true
-    if workspace and workspace.Kind() ~= plate then workspace.Open(plate) end
+    local kind = workspace and workspace.Kind()
+    local scope = target.scopes[kind] and kind or target.scope
+    view.scope, view.container = scope, target.container
+    view.tools[view.container], view.appearance, view.dotColors = target.tool, target.appearance == true, target.dotColors == true
+    if workspace and kind ~= scope then workspace.Open(scope) end
     if P.ShowNameplatesAuraSample and (key:match("^enemyNpc") or key:match("^enemyPlayer")) then P.ShowNameplatesAuraSample(key) end
     if revealWorkspace then revealWorkspace() end
+end
+
+-- Whether Blizzard shows a kind of aura on the plate type, by any of its visibility switches.
+local function NativeAny(scope, kind)
+    for _, group in ipairs(Model.NativeGroups[scope.key]) do
+        if Model.NativeShown(P.NameplatesPreviewState.View(scope.key), group, kind) then return true end
+    end
+    return false
 end
 
 function UI.Summary()
     local scope = Model.Scope(view.scope)
     if not P.Get(ID, "enabled") then return nil end
-    local config = P.S.Config(ID)
-    local group = view.plate == "friendlyNpc" and "friendlyNpc" or scope.key == "enemy" and "enemyNpc" or "friendlyPlayer"
-    local buffs = Model.NativeShown(config, group, "Buffs")
-    local debuffs = Model.NativeShown(config, group, "Debuffs")
-    if view.plate == "enemy" then
-        buffs = buffs or Model.NativeShown(config, "enemyPlayer", "Buffs")
-        debuffs = debuffs or Model.NativeShown(config, "enemyPlayer", "Debuffs")
-    end
+    local buffs, debuffs = NativeAny(scope, "Buffs"), NativeAny(scope, "Debuffs")
     if buffs and debuffs then return Tr("Buffs and debuffs") end
     if buffs then return Tr("Buffs") end
     if debuffs then return Tr("Debuffs") end
-    if Model.NativeShown(config, group, "Control") or view.plate == "enemy" and Model.NativeShown(config, "enemyPlayer", "Control") then
-        return Tr("Control effects")
-    end
+    if NativeAny(scope, "Control") then return Tr("Control effects") end
 end
 
 function UI.Build(ctx, builder, spec)
@@ -622,199 +656,4 @@ function UI.Build(ctx, builder, spec)
         end,
         finish = function(body, y) P.FinishBody(builder, body, y) end,
     })
-end
-
-local function SampleIcon(parent)
-    local frame = CreateFrame("Frame", nil, parent)
-    local icon = frame:CreateTexture(nil, "ARTWORK")
-    icon:SetAllPoints(frame)
-    local swipe = frame:CreateTexture(nil, "OVERLAY")
-    swipe:SetColorTexture(0, 0, 0, .4)
-    swipe:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT")
-    swipe:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT")
-    local textHost = CreateFrame("Frame", nil, frame)
-    textHost:SetAllPoints(frame)
-    textHost:SetFrameLevel(frame:GetFrameLevel() + 1)
-    return { frame = frame, icon = icon, swipe = swipe, border = Style.CreateBorder(frame),
-        Time = textHost:CreateFontString(nil, "OVERLAY"), Stack = textHost:CreateFontString(nil, "OVERLAY") }
-end
-
-local function SampleText(part, plan, c, field, sample)
-    local values, label, text = plan.values, part[field], c.text[field]
-    P.StylePreviewFont(label, plan.font, text.size, OUTLINE[values.auraTextOutline])
-    label:ClearAllPoints()
-    label:SetPoint(text.point, part.frame, text.point, text.x, text.y)
-    label:SetTextColor(P.RGB(values["aura" .. field .. "Color"]))
-    label:SetText(sample)
-    label:SetShown(values["aura" .. field .. "Text"] and c[field == "Time" and "timeText" or "stackText"])
-end
-
-local function PaintIcon(part, plan, c, index, row, missing)
-    local values = plan.values
-    part.frame:SetSize(c.width, c.height)
-    local icon = C_Spell.GetSpellTexture(row.id)
-    part.icon:SetTexture(P.Suite.Public(icon) and icon or 134400)
-    part.icon:SetTexCoord(c.crop, 1 - c.crop, c.crop, 1 - c.crop)
-    local look = c.iconSkin and plan.iconLook
-    if look or part.skinned then
-        part.skinned = P.Suite.HostBridge.PaintIconSkin(part.frame, look or nil, c.width, c.height, part.icon, true)
-    end
-    part.icon:SetDesaturated(missing)
-    part.icon:SetAlpha(c.barOnly and not missing and 0 or 1)
-    part.frame:SetAlpha(missing and c.missingAlpha / 100 or c.alpha)
-    part.swipe:SetHeight(c.height * .35)
-    part.swipe:SetAlpha(values.auraSwipeAlpha / 100)
-    part.swipe:SetShown(not c.barOnly and values.auraSwipe and c.swipe and not missing)
-    SampleText(part, plan, c, "Time", index == 1 and (c.timeDecimals > 2 and "2.4" or "7") or "12")
-    SampleText(part, plan, c, "Stack", index == 1 and "3" or "2")
-    if missing then
-        part.Time:Hide()
-        part.Stack:Hide()
-    end
-    local bar = part.durationBar
-    if c.durationBar and not missing then
-        bar = bar or part.frame:CreateTexture(nil, "OVERLAY")
-        part.durationBar = bar
-        local edge, y = c.durationBarTop and "TOPLEFT" or "BOTTOMLEFT", c.durationBarTop and -1 or 1
-        bar:ClearAllPoints()
-        bar:SetPoint(edge, part.frame, edge, 1, y)
-        bar:SetSize((c.width - 2) * (c.durationBarElapsed and .35 or .65), c.durationBarHeight)
-        bar:SetColorTexture(P.RGB(c.durationBarColor))
-        bar:Show()
-    elseif bar then
-        bar:Hide()
-    end
-    local color
-    if index == 1 and values.auraPandemicHighlight and c.pandemic then color = values.auraPandemicColor
-    elseif index == 2 and values.auraDispelHighlight and c.dispel then color = "66aaff" end
-    Style.PaintBorder(part.border, part.frame, color and not missing and values.auraHighlightSize or 0, color)
-    part.frame:Show()
-end
-
-local function PaintIcons(record, parent, plan, c, exclusions, visible)
-    local limit = c.fixed and c.count or math.min(c.max, 3)
-    local count = 0
-    for index, row in ipairs(c.rows) do
-        local missing = c.fixed and index == limit and limit > 1
-        if (not missing or c.missing) and not (exclusions and exclusions[row.id]) then
-            count = count + 1
-            local part = record.icons[count] or SampleIcon(parent)
-            record.icons[count] = part
-            PaintIcon(part, plan, c, count, row, missing)
-            local x, y = Model.SlotOffset(c, c.fixed and index or count)
-            part.frame:ClearAllPoints()
-            part.frame:SetPoint(c.flowPoint, parent, c.flowPoint, x, y)
-            if visible and not missing then visible[row.id] = true end
-        end
-        if count == limit then break end
-    end
-    for index = count + 1, #record.icons do record.icons[index].frame:Hide() end
-end
-
-local function PaintTextHandle(record, sample, plan, c, facts, previewText)
-    local part = record.icons[1]
-    if not part or not part.frame:IsShown() then return end
-    local prefix = facts.sharedText and "aura" or c.prefix
-    local text = c.text[previewText]
-    if facts.sharedText then
-        local key = prefix .. previewText
-        text.point = P.Suite.AnchorPoints[plan.values[key .. "Point"]]
-        text.x, text.y = plan.values[key .. "X"], plan.values[key .. "Y"]
-    end
-    SampleText(part, plan, c, previewText, previewText == "Time" and "7" or "3")
-    local label = part[previewText]
-    label:Show()
-    local handles = record.textHandles or {}
-    record.textHandles = handles
-    local handle = handles[previewText]
-    local key = prefix .. previewText
-    if not handle then
-        handle = CreateFrame("Button", nil, record.frame)
-        handle:SetFrameLevel(part.frame:GetFrameLevel() + 3)
-        handles[previewText] = handle
-        local id = sample.prefix .. "." .. c.element .. previewText
-        facts.editor:Bind(handle, id, Tr(previewText == "Time" and "Cooldown Text" or "Stack Count"), key .. "X", key .. "Y", c.prefix)
-    else
-        handle.keyX, handle.keyY = key .. "X", key .. "Y"
-    end
-    handle._npSettingKey = key .. "Size"
-    handle:ClearAllPoints()
-    handle:SetPoint("CENTER", label, "CENTER", 0, 0)
-    handle:SetSize(math.max(16, label:GetStringWidth()), math.max(16, text.size))
-    handle:Show()
-end
-
-local function PaintContainer(record, sample, plan, c, facts, visible)
-    local previewText = facts.element == c.element .. "Time" and "Time" or facts.element == c.element .. "Stack" and "Stack"
-    local selected = previewText or facts.element == c.element
-    local shown = (c.enabled or selected) and facts.show ~= false and (c.kind ~= "dots" or facts.target == true or selected)
-        and (not facts.editor or facts.editor:LayerOn(c.element))
-    record.frame:SetShown(shown)
-    for _, handle in pairs(record.textHandles or EMPTY) do handle:Hide() end
-    if not shown then return end
-    record.frame:ClearAllPoints()
-    record.frame:SetPoint(c.point, sample.bar, c.relative, c.x, c.y)
-    record.frame:SetSize(c.gridWidth, c.gridHeight)
-    local exclusions = plan.exclusions[sample.prefix]
-    local lane = not selected and not c.filtersOnly and visible and c.hideDuplicates and (c.helpful and visible.buff or visible.debuff)
-    if (selected or c.filtersOnly) and #c.rows == 0 then
-        c.rows[1], c.count = { id = c.helpful and 139 or 172 }, 1
-    end
-    PaintIcons(record, record.frame, plan, c, not selected and not c.filtersOnly and exclusions and exclusions[c.key], lane)
-    if previewText and facts.editor then PaintTextHandle(record, sample, plan, c, facts, previewText) end
-end
-
-local function HidePreview(state)
-    for _, record in pairs(state.containers) do record.frame:Hide() end
-end
-
-function UI.Preview(sample, config, facts)
-    local state = previews[sample]
-    local editing = facts and facts.element and not Model.NativeElement(facts.element)
-    local on = (Model.Active(config) or editing) and config.look ~= 2 and config[sample.prefix]
-    if not on and not state then return end
-    facts = facts or {}
-    local plan = Model.Plan(on and config or {}, facts)
-    if plan.iconSkin then plan.iconLook = P.Suite.HostBridge.IconSkinLook(nil, "RECTANGLE", nil, true) end
-    plan.font = P.Suite.ResolveFont(plan.values.auraFont) or P.Suite.GlobalFontPath()
-    if not state then
-        state = { containers = {} }
-        previews[sample] = state
-    end
-    local visible = on and plan.exclusions[sample.prefix] and { buff = {}, debuff = {} }
-    state.exclusions = visible or nil
-    if on then
-        for _, c in ipairs(plan.scopes[sample.prefix]) do
-            local record = state.containers[c.key]
-            if not record then
-                record = { frame = CreateFrame(sample.static and "Frame" or "Button", nil, sample.cell), icons = {} }
-                state.containers[c.key] = record
-            end
-            PaintContainer(record, sample, plan, c, facts, visible)
-        end
-    end
-    if not on then HidePreview(state) end
-    return on and state or nil
-end
-
-function UI.Render(editor, sample, metrics)
-    local facts = sample.auraPreviewFacts or {}
-    sample.auraPreviewFacts = facts
-    facts.target = sample.state and sample.state.target or not sample.static and editor.showAll
-    facts.show = not (metrics.namesOnly or metrics.skinDisabled) and editor:LayerOn("auras")
-    facts.element = not sample.static and sample.prefix == editor.sampleKind and editor.auraSample or nil
-    facts.editor, facts.sharedText = not sample.static and editor or nil, editor.sharedAuraText
-    local state = UI.Preview(sample, P.S.Config(ID), facts)
-    sample.auraPreviewState = state
-    if not state or state.bound or sample.static then return end
-    local scope = Model.Scope(sample.prefix)
-    for _, container in ipairs(Model.Containers) do
-        local record = state.containers[container.key]
-        if record then
-            local prefix = Model.Prefix(scope, container)
-            editor:Bind(record.frame, sample.prefix .. "." .. container.element,
-                Tr("%s: %s"):format(Tr(scope.label), Tr(container.label)), prefix .. "OffsetX", prefix .. "OffsetY", prefix)
-        end
-    end
-    state.bound = true
 end

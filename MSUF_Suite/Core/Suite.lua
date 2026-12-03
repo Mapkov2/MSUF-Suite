@@ -137,6 +137,7 @@ local MIGRATIONS = {
     { run = Steps.NameplatePerType },
     { run = Steps.MinimapLocationChoice },
     { run = Steps.NameplateAggroLook },
+    { run = Steps.NameplateAuraMaster },
 }
 S.MigrationRevision = #MIGRATIONS
 local REPAIRS = {

@@ -1,6 +1,6 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
-local IsSecret = NS.IsSecret
+local IsSecret, PlateScope = NS.IsSecret, private.PlateScope
 -- Click-through for Blizzard's nameplate aura buttons. A protected button
 -- refuses SetMouseClickEnabled in combat with ADDON_ACTION_BLOCKED, which is
 -- not a Lua error, so such a change waits for the end of combat.
@@ -40,36 +40,41 @@ local refreshQueue, refreshPending = {}, false
 local restoreFrame, secrecyFrame, watchingSecrecy
 local clickOwners = setmetatable({}, { __mode = "k" })
 local clickFrames = setmetatable({}, { __mode = "k" })
-local nativePolicies
+-- The click-through policy of each plate type (true, false or one choice per lane) and whether any type has one.
+local policies, anyPolicy = {}, false
 
 local function SkinAllowed(auras)
     return not private.IsSkinSuppressed or not private.IsSkinSuppressed(M.auraHooks[auras])
 end
 
 -- A boolean covers the common case. Only mixed choices need a lane lookup
--- when Blizzard moves a recycled button to another row.
-local function CompilePolicy(config, side, fallback)
-    local choose = NS.NameplateAuraDisplay.Clickthrough
-    local buff = choose(config["aura" .. side .. "BuffClickthrough"], fallback)
-    local debuff = choose(config["aura" .. side .. "DebuffClickthrough"], fallback)
-    local control = choose(config["aura" .. side .. "ControlClickthrough"], fallback)
-    if buff == debuff and buff == control then return buff end
-    return { buff = buff, debuff = debuff, control = control }
+-- when Blizzard moves a recycled button to another row. A lane a plate type
+-- has no row for follows the type's own click-through choice.
+local function CompilePolicy(config, scope)
+    local Model = NS.NameplateAuraDisplay
+    local fallback, policy = config[Model.Own(scope, "auraClickthrough")] == true, {}
+    for _, row in ipairs(Model.NativeRows) do
+        policy[row.key] = Model.Clickthrough(config[Model.Prefix(scope, row) .. "Clickthrough"], fallback)
+    end
+    if policy.buff == policy.debuff and policy.buff == policy.control then return policy.buff end
+    return policy
 end
 
 function Auras.Configure(config)
-    local fallback = config.auraClickthrough == true
-    local enemy = CompilePolicy(config, "Enemy", fallback)
-    local friendly = CompilePolicy(config, "Friendly", fallback)
-    nativePolicies = (enemy ~= fallback or friendly ~= fallback)
-        and { enemy = enemy, friendly = friendly, fallback = fallback } or nil
+    anyPolicy = false
+    for _, scope in ipairs(NS.NameplateAuraDisplay.Scopes) do
+        local policy = CompilePolicy(config, scope)
+        policies[scope.key] = policy
+        anyPolicy = anyPolicy or policy ~= false
+    end
 end
 
+-- The plate type's policy; false for a plate whose type is not known yet.
 local function Policy(auras, uf)
-    if not nativePolicies then return M.config.auraClickthrough == true end
+    if not anyPolicy then return false end
     uf = uf or M.auraHooks[auras]
-    local side = uf and private.PlatePrefix(uf)
-    return nativePolicies[side or "fallback"]
+    local kind = uf and PlateScope(uf)
+    return kind and policies[kind] or false
 end
 
 function Auras.Bind(module) M = module end
@@ -343,7 +348,7 @@ local function ApplyPool(pool, auras, policy)
     if not S.Public(pool) or not pool then return end
     if not M.active or not policy then
         peaks[pool] = nil
-        if M.active and nativePolicies and clickFrames[auras] then
+        if M.active and anyPolicy and clickFrames[auras] then
             RestorePlateClicks(M.auraHooks[auras], auras)
         end
         return
@@ -387,7 +392,8 @@ local function AfterList(auras, lane)
         end
     end
     if SkinAllowed(auras) then
-        ApplyPool(auras.auraItemFramePool, auras, Policy(auras))
+        -- Observe installed this hook for a known frame. Read its current type once after the last lane.
+        ApplyPool(auras.auraItemFramePool, auras, policies[PlateScope(M.auraHooks[auras])])
     end
 end
 
@@ -405,11 +411,11 @@ end
 local function Observe(uf, auras)
     if M.auraHooks[auras] then return true end
     local refresh, lane = auras.RefreshList, auras.CrowdControlListFrame
-    if not S.Public(refresh) or type(refresh) ~= "function" or not Safe(lane) then return false end
+    if not NS.PublicFunction(refresh) or not Safe(lane) then return false end
     lastLanes[auras] = lane
     hooksecurefunc(auras, "RefreshList", AfterList)
     local control = auras.RefreshLossOfControl
-    if S.Public(control) and type(control) == "function" then
+    if NS.PublicFunction(control) then
         hooksecurefunc(auras, "RefreshLossOfControl", OnRefreshLossOfControl)
     end
     M.auraHooks[auras] = uf
@@ -434,7 +440,7 @@ function Auras.SetDuplicateState(uf, state, exclusions)
 end
 
 function Auras.Apply(uf)
-    if not nativePolicies and not M.config.auraClickthrough then
+    if not anyPolicy then
         if next(M.auraButtons) then Auras.RestoreClicks() end
         return
     end

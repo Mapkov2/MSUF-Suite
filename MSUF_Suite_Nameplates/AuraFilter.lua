@@ -5,8 +5,59 @@ private.AuraFilter = Filter
 
 local Model, Emphasis = NS.NameplateAuraDisplay, NS.NameplateAuraEmphasis
 
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+
+-- AddDispelTypeTexture copies and processes these options on every call,
+-- four times a button (2026-11-10 combat trace: 0.83 ms a button). A colour
+-- object carries all its methods; the map's documented element is colorRGB,
+-- so it gets the three numbers only.
+local function Plain(color)
+    local r, g, b = color:GetRGB()
+    return { r = r, g = g, b = b }
+end
+
+local function DispelOptions(look)
+    local assets, colors = {}, {}
+    if look.auraDispelHighlight then
+        for _, key in ipairs({ "Magic", "Curse", "Disease", "Poison", "Bleed" }) do
+            assets[key] = { asset = WHITE }
+            colors[key] = Plain(AuraUtil.GetAuraBorderColor(key))
+        end
+    end
+    if look.auraEnrageHighlight then
+        -- Enrages use the empty dispel-name token on legacy clients. The
+        -- named token is accepted too, without treating nil as an enrage.
+        assets[""], assets.Enrage = { asset = WHITE }, { asset = WHITE }
+        colors[""], colors.Enrage = { r = 1, g = .55, b = .1 }, { r = 1, g = .55, b = .1 }
+    end
+    return { style = Enum.CustomAuraButtonDispelTypeTextureStyle.CustomAsset,
+        showWhenHelpful = true, showWhenHarmful = true, customDispelAssetMap = assets, customDispelColorMap = colors }
+end
+
+-- Same highlights, assets and colours: the next plan keeps the options table,
+-- which is what a button's binding is compared by. Style and the show flags
+-- are constants; every colour key has its asset key.
+local function SameDispel(left, right)
+    local assets, colors = left.customDispelAssetMap, left.customDispelColorMap
+    local otherAssets, otherColors = right.customDispelAssetMap, right.customDispelColorMap
+    for key, color in pairs(colors) do
+        local other, asset = otherColors[key], otherAssets[key]
+        if not other or not asset or asset.asset ~= assets[key].asset
+            or other.r ~= color.r or other.g ~= color.g or other.b ~= color.b then return false end
+    end
+    for key in pairs(otherColors) do if not colors[key] then return false end end
+    return true
+end
+
+-- The dispel options of a look: the held table while the highlights, assets and colours are the same.
+function Filter.DispelOptions(look, held)
+    local options = DispelOptions(look)
+    return held and SameDispel(held, options) and held or options
+end
+
 local function PrepareScope(c, excluded, prepared)
     if not c.enabled then return end
+    local emphasis = c.look.emphasis
     if c.fixed then
         c.fixedSlots, c.cropMax, c.missingOpacity = {}, 1 - c.crop, c.missingAlpha / 100
         for index, row in ipairs(c.rows) do
@@ -15,19 +66,19 @@ local function PrepareScope(c, excluded, prepared)
             c.fixedSlots[index] = { x = x, y = y, artID = artID, candidate = Model.Excluding(row.candidate, excluded) }
             if artID then prepared.artIDs[artID] = true end
         end
-        if prepared.emphasis then Emphasis.Fixed(c, prepared.emphasis) end
+        if emphasis then Emphasis.Fixed(c, emphasis) end
     else
         c.groupCandidate = Model.Excluding(c.candidate, excluded)
         c.groupAnyCandidate = Model.Excluding(c.anyCandidate, excluded)
-        if prepared.emphasis then c.emphasisGroups = Emphasis.Groups(c, prepared.emphasis) end
+        if emphasis then c.emphasisGroups = Emphasis.Groups(c, emphasis) end
     end
 end
 
 function Filter.PrepareDisplay(plan)
     plan.artIDs = {}
-    for side, scopes in pairs(plan.scopes) do
-        local exclusions = plan.exclusions[side]
-        for _, scope in ipairs(scopes) do PrepareScope(scope, exclusions and exclusions[scope.key], plan) end
+    for kind, containers in pairs(plan.scopes) do
+        local exclusions = plan.exclusions[kind]
+        for _, c in ipairs(containers) do PrepareScope(c, exclusions and exclusions[c.key], plan) end
     end
 end
 

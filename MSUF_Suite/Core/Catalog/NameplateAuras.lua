@@ -3,8 +3,6 @@ local B, Model = NS.CatalogBuild.ForAddon("MSUF_Suite_Nameplates"), NS.Nameplate
 local id, spec = "nameplates", NS.SuiteCatalog.nameplates
 local POSITION_LIMIT = 2048
 local rules = {
-    B.Tooltip(B.Bool("auraDisplayEnabled", "Enable custom aura rows", false),
-        "Shows the enabled Custom 1–3 and Dots on target rows."),
     B.Font("auraFont", "Aura font"),
     B.Choice("auraTextOutline", "Aura text outline", 2, { "None", "Outline", "Thick outline" }),
     B.Bool("auraTimeText", "Show aura countdown", true),
@@ -27,10 +25,12 @@ local rules = {
     B.Color("auraPandemicColor", "Aura pandemic color", "ff7026"),
     B.Number("auraHighlightSize", "Aura highlight thickness", 2, 1, 5),
 }
+-- Declared once under the names they had before the plate types split; Catalog/NameplateKinds.lua gives each
+-- plate type its own copy with the same label, range and default.
 B.Section(id, "auraDisplay", "Shared aura appearance", rules)
 local emphasisLabels = { "Enlarge these spells", "Glow for these spells", "Pandemic glow for these spells" }
 local emphasis = {}
-local emphasisHelp = "Enter spell IDs separated by commas. Applies to spells in your tracked aura rows."
+local emphasisHelp = "Spell IDs separated by commas, from your tracked aura rows."
 for index, entry in ipairs(NS.NameplateAuraEmphasis.flags) do
     for _, client in ipairs(Model.Clients) do
         local rule = B.Tooltip(B.String(entry.key .. client.id, emphasisLabels[index], "", Model.LIST_BYTES), emphasisHelp)
@@ -68,12 +68,12 @@ local function SetupRules(scope, container, prefix, L)
     if not dots then setup[#setup + 1] = Rule(B.String(prefix .. "Name", L("%s container name"), "", 24), "Container name") end
     setup[#setup + 1] = Rule(B.Choice(prefix .. "Type", L("%s aura type"), scope.helpful and 1 or 2, Model.Types), "Aura type")
     setup[#setup + 1] = Rule(B.Tooltip(B.Choice(prefix .. "Display", L("%s display"), dots and 1 or 2, Model.Displays),
-        "Fixed slots keep one place per tracked aura, in list order. Flow shows only active auras and packs them."), "Display")
-    if dots and scope.key == "enemy" then
+        "Fixed keeps one slot per tracked aura; Flow packs only the active ones."), "Display")
+    if dots and not scope.helpful then
         setup[#setup + 1] = Rule(B.Choice(prefix .. "Source", L("%s tracked DoT selection"), 1, Model.Sources), "Tracked DoT selection")
     end
     setup[#setup + 1] = Rule(B.Tooltip(B.Bool(prefix .. "HideDuplicates", L("%s hide duplicate auras"), false),
-        "Hides verified duplicates. Both icons can remain visible when aura data is protected."),
+        "Both icons may stay when aura data is protected."),
         "Hide duplicate auras", { enableKey = prefix .. "Visible" })
     setup[#setup + 1] = Rule(B.Bool(prefix .. "Missing", L("%s missing auras faded"), dots), "Show missing auras faded",
         { requiresChoice = fixed })
@@ -106,7 +106,7 @@ local function BehaviorRules(container, prefix, L)
         Rule(B.Bool(prefix .. "OnlyMine", L("%s only my auras"), container.kind == "dots"), "Only mine"),
         Rule(B.Bool(prefix .. "HidePermanent", L("%s hide permanent auras"), false), "Hide permanent"),
         Rule(B.Tooltip(B.Number(prefix .. "MaxDuration", L("%s maximum duration (seconds)"), 0, 0, 180, 5),
-            "Hides auras that last longer. 0 shows every duration."), "Maximum duration"),
+            "0 shows every duration."), "Maximum duration"),
     }
 end
 
@@ -128,7 +128,7 @@ local function StyleRules(prefix, L, name)
             "Stack size", { enableKey = prefix .. "StackText" }),
         Rule(B.Bool(prefix .. "TimeText", L("%s cooldown text"), true), "Cooldown text"),
         Rule(B.Tooltip(B.Number(prefix .. "TimeDecimals", L("%s cooldown decimals below seconds"), 0, 0, 30),
-            "Show one decimal place below this many seconds. Set 0 for the standard countdown."),
+            "0 keeps the standard countdown."),
             "Decimals below sec", { enableKey = prefix .. "TimeText" }),
         Rule(B.Choice(prefix .. "TimePoint", L("%s cooldown anchor"), 1, points), "Cooldown anchor", { enableKey = prefix .. "TimeText" }),
         Rule(B.Tooltip(B.Number(prefix .. "TimeSize", L("%s cooldown text size"), 0, 0, 36), "0 uses the global aura countdown size."),
@@ -166,47 +166,53 @@ local function ListRules(scope, container, name)
     return lists
 end
 
-local sections = { auraDisplay = true }
+-- The rows of every plate type are declared here under their stored keys (NameplateKinds.lua), so the catalog
+-- clone step skips them. A plate type only gets the Blizzard rows it has a visibility switch for.
+-- containers: each container's section, with its own switch (the rest of its settings follow it).
+local containers = {}
 for _, scope in ipairs(Model.Scopes) do
     for _, row in ipairs(Model.NativeRows) do
-        local prefix = Model.Prefix(scope, row)
-        local name = NS.Text("%s: %s"):format(NS.Text(scope.label), NS.Text(row.label))
-        local clickthrough = ClickthroughRule(prefix, name)
-        B.Section(id, prefix, name, {
-            Rule(B.Number(prefix .. "Scale", NS.Text("%s icon size (percent)"):format(name), 100, 50, 200, 5), "Icon size (%)"),
-            Rule(B.Number(prefix .. "Layer", NS.Text("%s layer"):format(name), 0, 0, 30), "Layer (0-30)"),
-            Rule(B.Number(prefix .. "Alpha", NS.Text("%s opacity (percent)"):format(name), 100, 10, 100, 5), "Opacity"),
-            clickthrough,
-        })
-        spec.look.visualKeys[clickthrough.key] = true
-        for _, preset in pairs(spec.look.presets) do preset[clickthrough.key] = clickthrough.default end
+        if #Model.VisibilityKeys(scope, row) > 0 then
+            local prefix = Model.Prefix(scope, row)
+            local name = NS.Text("%s: %s"):format(NS.Text(scope.label), NS.Text(row.label))
+            local clickthrough = ClickthroughRule(prefix, name)
+            B.Section(id, prefix, name, {
+                Rule(B.Number(prefix .. "Scale", NS.Text("%s icon size (percent)"):format(name), 100, 50, 200, 5), "Icon size (%)"),
+                Rule(B.Number(prefix .. "Layer", NS.Text("%s layer"):format(name), 0, 0, 30), "Layer (0-30)"),
+                Rule(B.Number(prefix .. "Alpha", NS.Text("%s opacity (percent)"):format(name), 100, 10, 100, 5), "Opacity"),
+                clickthrough,
+            })
+            spec.look.visualKeys[clickthrough.key] = true
+            for _, preset in pairs(spec.look.presets) do preset[clickthrough.key] = clickthrough.default end
+        end
     end
     for _, container in ipairs(Model.Containers) do
         local prefix = Model.Prefix(scope, container)
         local name = NS.Text("%s: %s"):format(NS.Text(scope.label), NS.Text(container.label))
         local function L(format) return NS.Text(format):format(name) end
-        sections[prefix] = true
+        containers[prefix] = prefix .. "Visible"
         for _, list in ipairs({ SetupRules(scope, container, prefix, L), LayoutRules(container, prefix, L),
             BehaviorRules(container, prefix, L), StyleRules(prefix, L, name), ListRules(scope, container, name) }) do
             B.Section(id, prefix, name, list)
         end
+        if container.kind == "dots" and not scope.helpful then
+            local sunder = B.Tooltip(B.Bool(Model.Own(scope, "auraSunder"), "Show Sunder Armor stacks on WoW Forever", false),
+                "Counts Sunder Armor from any player in a fixed slot.")
+            sunder.client = "forever"
+            B.Add(id, sunder, prefix, name)
+        end
     end
 end
-B.Add(id, B.Tooltip(B.Bool("auraSunder", "Show Sunder Armor stacks on WoW Forever", false),
-    "Adds a fixed Sunder Armor slot for auras from any player on WoW Forever. Blizzard supplies its stack count and duration."),
-    "auraEnemyDots", NS.Text("%s: %s"):format(NS.Text("Enemy"), NS.Text("Dots on target")))
 
--- The shared appearance belongs to the look; a container's content and
--- placement are the player's own and survive a look change.
+-- The appearance belongs to the look; a container's content and placement are the player's own and survive a look
+-- change.
 for _, rule in ipairs(spec.controls) do
-    if sections[rule.section] then
-        if rule.section ~= "auraDisplay" and not rule.enableKey then rule.enableKey = "auraDisplayEnabled" end
-        if rule.section == "auraDisplay" then
-            spec.look.visualKeys[rule.key] = true
-            for _, preset in pairs(spec.look.presets) do preset[rule.key] = rule.default end
-        end
+    if rule.section == "auraDisplay" then
+        spec.look.visualKeys[rule.key] = true
+        for _, preset in pairs(spec.look.presets) do preset[rule.key] = rule.default end
+    elseif containers[rule.section] and not rule.enableKey and rule.key ~= containers[rule.section] then
+        rule.enableKey = containers[rule.section]
     end
 end
 spec.rules.auraPandemicColor.enableKey = "auraPandemicHighlight"
 spec.rules.auraSwipeAlpha.enableKey = "auraSwipe"
-spec.rules.auraSunder.client = "forever"

@@ -2,8 +2,20 @@ local _, P = ...
 local D = { present = {}, sample = "all" }
 P.NameplatesAuraDraft = D
 local NS, S, A = P.Suite, P.S, P.Suite.NameplateAuraColors
-local KEYS = { "auraColorsEnabled", "auraColorsAll", "auraColorsNoneEnabled", "auraColorsNone",
+local Kinds = NS.NameplateKinds
+-- The DoT health colors of the plate types that draw them (enemy and neutral plates), by the names the settings had
+-- before every type got its own copy. A stored key is Kinds.Key(plate type, name); a function that takes a plate
+-- type uses the one the Nameplates page shows when it gets none.
+local NAMES = { "auraColorsEnabled", "auraColorsAll", "auraColorsNoneEnabled", "auraColorsNone",
     "auraColorsIndividual", "auraColorsData" }
+local SCOPES, DOT_SCOPE = {}, {}
+for _, scope in ipairs(Kinds.List) do
+    if P.catalog.nameplates.rules[Kinds.Key(scope, NAMES[1])] then SCOPES[#SCOPES + 1], DOT_SCOPE[scope] = scope, true end
+end
+local KEYS = {}
+for _, scope in ipairs(SCOPES) do
+    for _, name in ipairs(NAMES) do KEYS[#KEYS + 1] = Kinds.Key(scope, name) end
+end
 local draft, watcher, cachedText, cachedData
 local colorEpoch = 0
 
@@ -19,6 +31,17 @@ local function Owns()
     return true
 end
 
+-- The plate type whose DoT colors the page shows: the current type when it has DoT colors, else the first that has.
+function D.Scope(scope)
+    if scope then return scope end
+    local workspace = P.NameplatesWorkspace
+    local kind = workspace and workspace.Kind()
+    return DOT_SCOPE[kind] and kind or SCOPES[1]
+end
+
+function D.Key(name, scope) return Kinds.Key(D.Scope(scope), name) end
+
+-- key: a stored key.
 function D.Get(key)
     if draft and not Owns() then draft = nil end
     if draft and draft.values[key] ~= nil then return draft.values[key] end
@@ -67,25 +90,27 @@ function D.Spec()
     return D.selected
 end
 
-function D.Rows()
-    local text = D.Get("auraColorsData")
+function D.Rows(scope)
+    local text = D.Get(D.Key("auraColorsData", scope))
     if cachedText ~= text then cachedText, cachedData = text, A.Decode(text) end
     return cachedData[D.Spec()] or {}
 end
 
-local function EditFor(spec, callback)
+local function EditFor(spec, callback, scope)
     if not spec then return false end
-    local data = A.Decode(D.Get("auraColorsData"))
+    local key = D.Key("auraColorsData", scope)
+    local data = A.Decode(D.Get(key))
     data[spec] = data[spec] or {}
     if callback(data[spec]) == false then return false end
-    return D.Set("auraColorsData", A.Encode(data))
+    return D.Set(key, A.Encode(data))
 end
 
-function D.Edit(callback) return EditFor(D.Spec(), callback) end
+function D.Edit(callback, scope) return EditFor(D.Spec(), callback, scope) end
 
 -- A color popup can outlive a reorder or a spec selector change. Bind it
 -- to an aura identity and profile epoch, never to a changing list index.
-function D.BindColor(key, entry)
+function D.BindColor(key, entry, scope)
+    local dataKey = D.Key("auraColorsData", scope)
     local profile, config = Current()
     local epoch, selected, id = colorEpoch, D.Spec(), entry and entry.id
     local last = entry and entry.color or D.Get(key)
@@ -99,7 +124,7 @@ function D.BindColor(key, entry)
     local function Get()
         if not Owned() then return last end
         if not id then return D.Get(key) end
-        local row = Find(A.Decode(D.Get("auraColorsData"))[selected] or {})
+        local row = Find(A.Decode(D.Get(dataKey))[selected] or {})
         return row and row.color or last
     end
     local function Set(hex)
@@ -112,19 +137,19 @@ function D.BindColor(key, entry)
             local row = Find(rows)
             if not row then return false end
             row.color, last = hex, hex
-        end)
+        end, scope)
     end
     return Get, Set
 end
 
-function D.Add(row)
+function D.Add(row, scope)
     return D.Edit(function(rows)
         for _, entry in ipairs(rows) do if entry.id == row.id then return end end
         if #rows < A.LIMIT then
             row.enabled = true
             rows[#rows + 1] = row
         end
-    end)
+    end, scope)
 end
 
 function D.ShowsFlameShockSetup()
@@ -134,11 +159,11 @@ function D.ShowsFlameShockSetup()
 end
 
 local FLAME_SHOCK = 8050
-function D.CanTrackFlameShock()
-    if P.Combat() or D.Pending() or P.Get("nameplates", "look") == 2 or not D.ShowsFlameShockSetup() then return false end
+function D.CanTrackFlameShock(scope)
+    if P.Combat() or D.Pending() or P.Get("nameplates", D.Key("look", scope)) == 2 or not D.ShowsFlameShockSetup() then return false end
     local spec = D.Spec()
     if not spec or spec ~= A.Spec() then return false end
-    local rows = D.Rows()
+    local rows = D.Rows(scope)
     if #rows < A.LIMIT then return true end
     for _, row in ipairs(rows) do if row.id == FLAME_SHOCK then return true end end
     return false
@@ -155,10 +180,10 @@ local function AddFlameRanks(row)
     end
 end
 
-function D.TrackFlameShock()
-    if not D.CanTrackFlameShock() then return false end
+function D.TrackFlameShock(scope)
+    if not D.CanTrackFlameShock(scope) then return false end
     local spec = D.Spec()
-    local data = A.Decode(D.Get("auraColorsData"))
+    local data = A.Decode(D.Get(D.Key("auraColorsData", scope)))
     local rows = data[spec] or {}
     local flame, others
     for _, row in ipairs(rows) do
@@ -176,20 +201,21 @@ function D.TrackFlameShock()
     AddFlameRanks(flame)
     flame.enabled = true
     data[spec] = rows
-    local values = { auraColorsEnabled = true, auraColorsData = A.Encode(data) }
-    if new and not others then values.auraColorsNoneEnabled = true end
+    local values = { [D.Key("auraColorsEnabled", scope)] = true, [D.Key("auraColorsData", scope)] = A.Encode(data) }
+    if new and not others then values[D.Key("auraColorsNoneEnabled", scope)] = true end
     return P.SetMany("nameplates", values)
 end
 
-function D.Config()
+-- A plate type's DoT colors under the names the color preview reads (NameplateAuraColors.lua Preview).
+function D.Config(scope)
     local out = {}
-    for _, key in ipairs(KEYS) do out[key] = D.Get(key) end
+    for _, name in ipairs(NAMES) do out[name] = D.Get(D.Key(name, scope)) end
     return out
 end
 
-function D.Color()
-    if not D.Get("auraColorsEnabled") then return nil end
-    local rows = D.Rows()
+function D.Color(scope)
+    if not D.Get(D.Key("auraColorsEnabled", scope)) then return nil end
+    local rows = D.Rows(scope)
     if D.Spec() == A.Spec() then rows = A.Selected(rows)
     else
         local enabled = {}
@@ -201,13 +227,14 @@ function D.Color()
         present[row.id] = D.sample == "all" or D.sample == "partial" and i == 1
             or D.sample == "custom" and D.present[row.id] == true
     end
-    return A.Preview(rows, present, D.Config())
+    return A.Preview(rows, present, D.Config(scope))
 end
 
-function D.ResetColors()
-    local data = A.Decode(D.Get("auraColorsData"))
+function D.ResetColors(scope)
+    local data = A.Decode(D.Get(D.Key("auraColorsData", scope)))
     for _, row in ipairs(data[D.Spec()] or {}) do row.color = A.DEFAULT_COLOR end
-    local values = { auraColorsAll = "48af97", auraColorsNone = "d9ab4b", auraColorsData = A.Encode(data) }
+    local values = { [D.Key("auraColorsAll", scope)] = "48af97", [D.Key("auraColorsNone", scope)] = "d9ab4b",
+        [D.Key("auraColorsData", scope)] = A.Encode(data) }
     if not P.Combat() then return P.SetMany("nameplates", values) end
     for key, value in pairs(values) do D.Set(key, value) end
 end

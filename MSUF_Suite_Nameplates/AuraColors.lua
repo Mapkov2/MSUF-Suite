@@ -1,11 +1,15 @@
 local _, private = ...
 local NS, A = private.NS, private.NS.NameplateAuraColors
-local Style = NS.NameplateStyle
+local Style, Kinds, PlateScope = NS.NameplateStyle, NS.NameplateKinds, private.PlateScope
 local Colors = {}
 private.AuraColors = Colors
 local states = setmetatable({}, { __mode = "k" })
-local module, refresh, config, rows, revision, plan = nil, nil, nil, {}, 0, nil
+local module, refresh, config = nil, nil, nil
 local waiting, editMode = false, false
+-- The DoT colors of the plate types that have them (the hostile ones): enabled, all, none, warn, individual, data (the
+-- type's settings), rows (the DoTs its spec selects), plan (what the last read looked like) and revision.
+local sets = {}
+for _, kind in ipairs({ Kinds.ENEMY, Kinds.NEUTRAL }) do sets[kind] = { rows = {}, revision = 0 } end
 -- A public fixed span exceeds every supported nameplate height. Hidden
 -- native slots collapse to zero; no secret size or visibility is read.
 local SPAN = 4096
@@ -168,16 +172,17 @@ local function PaintLayer(layer, fill, color, path)
     layer.path = path
 end
 
-local function RepaintTextures(state, path)
+local function RepaintTextures(state, set, path)
+    local rows = set.rows
     for i = 1, #rows do
         local layer = state.layers[i]
-        if layer and config.auraColorsIndividual then
+        if layer and set.individual then
             Paint(layer.texture, rows[i].color, path, layer.path)
             layer.path = path
         end
     end
-    Paint(state.all.texture, config.auraColorsAll, path, state.all.path)
-    Paint(state.none.texture, config.auraColorsNone, path, state.none.path)
+    Paint(state.all.texture, set.all, path, state.all.path)
+    Paint(state.none.texture, set.none, path, state.none.path)
     state.all.path, state.none.path, state.path = path, path, path
 end
 
@@ -199,7 +204,8 @@ function Colors.SetSlantMask(uf, mask)
     state.slantMask = mask
 end
 
-local function ConfigureState(state, health, path)
+local function ConfigureState(state, set, health, path)
+    local rows = set.rows
     state.active = false
     state.container:SetEnabled(false)
     local fill = health:GetStatusBarTexture()
@@ -212,7 +218,7 @@ local function ConfigureState(state, health, path)
         else
             state.container:SetAuraSlotCandidateFilters("all" .. i, filter)
         end
-        if config.auraColorsIndividual then
+        if set.individual then
             Individual(state, health, i, filter)
             PaintLayer(state.layers[i], fill, row.color, path)
         end
@@ -221,7 +227,7 @@ local function ConfigureState(state, health, path)
         state.container:SetAuraSlotCandidateFilters("all" .. i, EMPTY_FILTER)
     end
     for i = 1, #state.singles do
-        if not config.auraColorsIndividual or i > #rows then
+        if not set.individual or i > #rows then
             state.container:SetAuraSlotCandidateFilters("single" .. i, EMPTY_FILTER)
         end
     end
@@ -232,10 +238,10 @@ local function ConfigureState(state, health, path)
         state.none.texture:Hide()
     end
     state.all, state.none = state.allCounts[#rows], state.noneCounts[#rows]
-    PaintLayer(state.all, fill, config.auraColorsAll, path)
-    PaintLayer(state.none, fill, config.auraColorsNone, path)
+    PaintLayer(state.all, fill, set.all, path)
+    PaintLayer(state.none, fill, set.none, path)
     if state.opacity then PaintOpacity(state, state.opacity) end
-    state.revision, state.fill, state.path = revision, fill, path
+    state.set, state.revision, state.fill, state.path = set, set.revision, fill, path
 end
 
 local function Hide(state)
@@ -249,9 +255,9 @@ local function Hide(state)
     state.active = false
 end
 
-local function NeedsSlots(state)
-    return not state or not state.countSlots[#rows]
-        or config.auraColorsIndividual and not state.singles[#rows]
+local function NeedsSlots(state, set)
+    local count = #set.rows
+    return not state or not state.countSlots[count] or set.individual and not state.singles[count]
 end
 
 function Colors.SetOpacity(uf, alpha)
@@ -280,27 +286,28 @@ local function SameRows(a, b)
     return true
 end
 
--- force: catalog, talent and spec events read the selection again. Only a
--- change of the resolved rows or the shared colors and switches makes the
--- plates reconfigure (a new revision); an equal read leaves them as they are.
-function Colors.Configure(c, force)
-    if not c.auraColorsEnabled then
-        config, rows, plan = c, {}, nil
+-- Reads one plate type's DoT colors. force: catalog, talent and spec events read the selection again. Only a
+-- change of the resolved rows or the colors and switches makes the type's plates reconfigure (a new revision); an
+-- equal read leaves them as they are.
+local function ConfigureSet(set, c, kind, force)
+    local Key = Kinds.Key
+    local data, all, none = c[Key(kind, "auraColorsData")], c[Key(kind, "auraColorsAll")], c[Key(kind, "auraColorsNone")]
+    local warn, individual = c[Key(kind, "auraColorsNoneEnabled")], c[Key(kind, "auraColorsIndividual")]
+    set.enabled, set.data, set.all, set.none, set.warn, set.individual =
+        Kinds.Skinned[kind] and c[Key(kind, "auraColorsEnabled")], data, all, none, warn, individual
+    if not set.enabled then
+        set.rows, set.plan = {}, nil
         return
     end
-    config = c
-    local spec = A.Spec()
+    local spec, plan = A.Spec(), set.plan
     local textures = private.Textures
     local texture = textures and textures.healthFill
-    if not force and plan and plan.spec == spec and plan.data == c.auraColorsData
-        and plan.all == c.auraColorsAll and plan.none == c.auraColorsNone
-        and plan.warn == c.auraColorsNoneEnabled and plan.individual == c.auraColorsIndividual
-        and plan.texture == texture then return end
-    local selected = A.Selected(A.Decode(c.auraColorsData)[spec])
-    local rulesChanged = not SameRows(rows, selected)
-    local changed = not plan or plan.all ~= c.auraColorsAll or plan.none ~= c.auraColorsNone
-        or plan.warn ~= c.auraColorsNoneEnabled or plan.individual ~= c.auraColorsIndividual or plan.texture ~= texture
-        or rulesChanged
+    if not force and plan and plan.spec == spec and plan.data == data and plan.all == all and plan.none == none
+        and plan.warn == warn and plan.individual == individual and plan.texture == texture then return end
+    local selected = A.Selected(A.Decode(data)[spec])
+    local rulesChanged = not SameRows(set.rows, selected)
+    local changed = not plan or plan.all ~= all or plan.none ~= none or plan.warn ~= warn
+        or plan.individual ~= individual or plan.texture ~= texture or rulesChanged
     if rulesChanged then
         -- Native AuraContainer stores candidate tables and only reads their IDs.
         for _, row in ipairs(selected) do
@@ -308,19 +315,25 @@ function Colors.Configure(c, force)
             for _, id in ipairs(row.ids) do ids[id] = true end
             row.filter = { includeSpellIDs = ids }
         end
-        rows = selected
+        set.rows = selected
     end
     plan = plan or {}
-    plan.spec, plan.data, plan.all, plan.none = spec, c.auraColorsData, c.auraColorsAll, c.auraColorsNone
-    plan.warn, plan.individual = c.auraColorsNoneEnabled, c.auraColorsIndividual
-    plan.texture = texture
-    if changed then revision = revision + 1 end
+    plan.spec, plan.data, plan.all, plan.none = spec, data, all, none
+    plan.warn, plan.individual, plan.texture = warn, individual, texture
+    set.plan = plan
+    if changed then set.revision = set.revision + 1 end
 end
 
-function Colors.Apply(uf, unit, enemy)
+function Colors.Configure(c, force)
+    config = c
+    for kind, set in pairs(sets) do ConfigureSet(set, c, kind, force) end
+end
+
+function Colors.Apply(uf, unit, enemy, scope)
     local state = states[uf]
-    if not config or not config.auraColorsEnabled or #rows == 0 or not enemy
-        or config.look == private.Mode.LOOK_BLIZZARD or not config.enemy or not unit
+    local set = enemy and sets[scope or PlateScope(uf) or Kinds.ENEMY]
+    if not config or not set or not set.enabled or #set.rows == 0
+        or not config.enemy or not unit
         or private.IsSkinSuppressed and private.IsSkinSuppressed(uf) then
         if state then Hide(state) end
         return
@@ -328,9 +341,10 @@ function Colors.Apply(uf, unit, enemy)
     local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
     if not health or NS.Safety.IsForbidden(health) then return end
     local fill = health:GetStatusBarTexture()
+    local stale = not state or state.revision ~= set.revision or state.set ~= set
     -- An open Forever gamepad panel blocks new native slots, but existing
     -- filters, warning switches and fill textures can still be updated.
-    if (not state or state.revision ~= revision) and NeedsSlots(state) and Blocked() then
+    if stale and NeedsSlots(state, set) and Blocked() then
         if state then Hide(state) end
         return
     end
@@ -345,11 +359,11 @@ function Colors.Apply(uf, unit, enemy)
         return
     end
     local textures = private.Textures
-    local path = textures and textures.focusFill and textures.HealthFill(uf) or plan.texture
-    if state.revision ~= revision or state.fill ~= fill then
-        ConfigureState(state, health, path)
+    local path = textures and textures.focusFill and textures.HealthFill(uf) or set.plan.texture
+    if state.revision ~= set.revision or state.set ~= set or state.fill ~= fill then
+        ConfigureState(state, set, health, path)
     else
-        if state.path ~= path then RepaintTextures(state, path) end
+        if state.path ~= path then RepaintTextures(state, set, path) end
         if state.active and state.unit == unit then return end
     end
     if state.unit ~= unit then
@@ -360,8 +374,8 @@ function Colors.Apply(uf, unit, enemy)
     state.container:SetEnabled(true)
     -- A lone DoT takes the all color as well (A.Preview).
     state.all.texture:Show()
-    state.none.texture:SetShown(config.auraColorsNoneEnabled)
-    for i, layer in ipairs(state.layers) do layer.texture:SetShown(config.auraColorsIndividual and i <= #rows) end
+    state.none.texture:SetShown(set.warn)
+    for i, layer in ipairs(state.layers) do layer.texture:SetShown(set.individual and i <= #set.rows) end
     state.active = true
 end
 

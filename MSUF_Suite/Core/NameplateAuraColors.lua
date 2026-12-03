@@ -147,6 +147,14 @@ function A.Suggestions()
     return curated
 end
 
+-- The DoT health colors are on for a plate type that has them (enemy, neutral): config holds the stored settings.
+function A.Active(config)
+    local Kinds = NS.NameplateKinds
+    return config[Kinds.Key(Kinds.ENEMY, "auraColorsEnabled")] == true
+        or config[Kinds.Key(Kinds.NEUTRAL, "auraColorsEnabled")] == true
+end
+
+-- config: the values of one plate type under the names they had before the types split (its view, or a draft of it).
 function A.Preview(rows, present, config)
     if not config.auraColorsEnabled or #rows == 0 then return nil end
     local count, first = 0, nil

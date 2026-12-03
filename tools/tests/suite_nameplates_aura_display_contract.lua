@@ -33,11 +33,19 @@ do
         B.Add("nameplates", B.Bool("friendly", "Friendly", true))
         B.Add("nameplates", B.String("auraColorsData", "x", "", 4096))
         load(out .. "/MSUF_Suite/Core/NameplateAuraDisplay.lua", "MSUF_Suite", NS)
+        dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, NS)
         load(out .. "/MSUF_Suite/Core/Catalog/NameplateAuras.lua", "MSUF_Suite", NS)
+        load(out .. "/MSUF_Suite/Core/Database.lua", "MSUF_Suite", NS)
+        load(out .. "/MSUF_Suite/Core/Catalog/NameplateKinds.lua", "MSUF_Suite", NS)
         return NS
     end
     local NS = NewNS(false)
     local M, spec = NS.NameplateAuraDisplay, NS.SuiteCatalog.nameplates
+    local function Plan(config, clientNS)
+        clientNS = clientNS or NS
+        local values = dofile(root .. "/tools/tests/suite_test_support.lua").NameplateConfig(clientNS, config)
+        return clientNS.NameplateAuraDisplay.Plan(values)
+    end
     local function C(plan, scope, key)
         for _, c in ipairs(plan.scopes[scope]) do if c.key == key then return c end end
     end
@@ -51,13 +59,13 @@ do
         assert(spec.rules[M.ListKey(scope, c, "Retail")].client == "retail" and spec.rules[M.ListKey(scope, c, "Forever")].hidden)
     end end
     assert(not spec.rules.auraEnemyDebuffUseLayout and not spec.rules.auraEnemyDebuffBlockRetail)
-    assert(not spec.rules.auraEnemyDebuffScale.enableKey and spec.rules.auraEnemyCustom1Size.enableKey == "auraDisplayEnabled")
-    assert(not spec.look.visualKeys.auraEnemyDotsVisible and spec.look.visualKeys.auraFont)
-    local plan = M.Plan({})
+    assert(not spec.rules.auraEnemyDebuffScale.enableKey and spec.rules.auraEnemyCustom1Size.enableKey == "auraEnemyCustom1Visible")
+    assert(not spec.look.visualKeys.auraEnemyDotsVisible and spec.look.visualKeys.enemyAuraFont)
+    local plan = Plan({})
     assert(not plan.used.enemy and not plan.used.friendly)
     local personal = { auraDisplayEnabled = true, auraEnemyCustom1Visible = true,
         auraEnemyCustom1OnlyMine = true, auraEnemyCustom1MaxDuration = 30, auraEnemyCustom1HideDuplicates = true }
-    local filtered = M.Plan(personal)
+    local filtered = Plan(personal)
     local flow = C(filtered, "enemy", "custom1")
     assert(flow.enabled and filtered.always.enemy and flow.groupCount == 8,
         "an enabled Custom Debuff flow row with an empty list did not show active debuffs")
@@ -65,49 +73,49 @@ do
         and flow.filter == "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", "empty list bypassed the selected aura filters")
     assert(not filtered.exclusions.enemy, "a row without spell IDs claimed duplicates")
     personal.auraEnemyCustom1Display = 1
-    assert(not C(M.Plan(personal), "enemy", "custom1").enabled, "fixed slots must have configured spells")
+    assert(not C(Plan(personal), "enemy", "custom1").enabled, "fixed slots must have configured spells")
     personal.auraEnemyCustom1Display, personal.auraEnemyCustom1SpellsRetail = 2, "garbage"
-    assert(not C(M.Plan(personal), "enemy", "custom1").enabled, "a malformed nonempty list must not track every spell")
-    local inherited = M.Plan({ auraClickthrough = true, auraEnemyCustom1Clickthrough = 3 })
+    assert(not C(Plan(personal), "enemy", "custom1").enabled, "a malformed nonempty list must not track every spell")
+    local inherited = Plan({ auraClickthrough = true, auraEnemyCustom1Clickthrough = 3 })
     assert(not C(inherited, "enemy", "custom1").clickthrough and C(inherited, "enemy", "custom2").clickthrough
         and C(inherited, "friendly", "custom1").clickthrough, "tracked rows did not inherit the saved click-through setting independently")
-    local explicit = M.Plan({ auraClickthrough = false, auraFriendlyDotsClickthrough = 2 })
+    local explicit = Plan({ auraClickthrough = false, auraFriendlyDotsClickthrough = 2 })
     assert(C(explicit, "friendly", "dots").clickthrough and not C(explicit, "enemy", "dots").clickthrough,
         "tracked row did not enable click-through independently")
     local config = { enemyNpcAuraMode = 2, enemyNpcBuffs = false, enemyNpcControl = true, auraEnemyBuffUseLayout = true }
-    assert(not M.Active(config) and not C(M.Plan(config), "enemy", "buff"))
+    assert(not M.Active(config) and not C(Plan(config), "enemy", "buff"))
     assert(not M.NativeShown(config, "enemyNpc", "Buffs") and M.NativeShown(config, "enemyNpc", "Control"))
     assert(M.NativeSetting("friendlyNpc", "Debuffs") == "friendlyNpcDebuffs" and not M.NativeSetting("friendlyNpc", "Buffs"))
     -- enemy dots from the health-colour DoTs, fixed slots
     local config = { auraDisplayEnabled = true, auraEnemyDotsVisible = true }
-    plan = M.Plan(config)
+    plan = Plan(config)
     local dots = C(plan, "enemy", "dots")
     assert(dots.key == "dots" and dots.enabled and dots.fixed and #dots.rows == 1 and dots.rows[1].id == 589)
     assert(dots.rows[1].filter == "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY" and dots.rows[1].candidate.includeSpellIDs[34914])
     assert(dots.point == "BOTTOM" and dots.relative == "TOP" and dots.y == 46 and dots.missing == true)
     assert(plan.used.enemy and not plan.used.friendly)
     config.auraEnemyDotsHideDuplicates = true
-    plan = M.Plan(config)
+    plan = Plan(config)
     assert(not plan.always.enemy and plan.exclusions.enemy.debuff[589] and plan.exclusions.enemy.debuff[34914],
         "target-only tracking must not allocate containers on other plates")
     assert(not plan.exclusions.enemy.debuff[172], "a disabled DoT was excluded")
     config.auraEnemyCustom1Visible, config.auraEnemyCustom1SpellsRetail = true, "589,118"
     config.auraEnemyCustom2Visible, config.auraEnemyCustom2SpellsRetail = true, "139"
     config.auraEnemyCustom2Type, config.auraEnemyCustom2HideDuplicates = 1, true
-    local excluded = M.Plan(config).exclusions.enemy
+    local excluded = Plan(config).exclusions.enemy
     assert(not excluded.custom1 and not excluded.dots,
         "target-only DoT tracking must not exclude other tracked rows on every plate")
     assert(excluded.buff[139] and not excluded.buff[589] and not excluded.debuff[139],
         "buff and debuff exclusions were mixed")
     config.auraEnemyCustom1Visible, config.auraEnemyCustom2Visible = nil, nil
     config.auraEnemyDotsHideDuplicates = nil
-    plan = M.Plan(config)
+    plan = Plan(config)
     -- custom flow container, client list
     config.auraFriendlyCustom1Visible, config.auraFriendlyCustom1SpellsRetail = true, "774, 8936;33763 x 774"
     config.auraFriendlyCustom1SpellsForever = "1126"
     config.auraFriendlyCustom1HidePermanent = true
     local before = C(plan, "enemy", "dots").sig
-    plan = M.Plan(config)
+    plan = Plan(config)
     local custom = C(plan, "friendly", "custom1")
     assert(custom.enabled and not custom.fixed and custom.filter == "HELPFUL|INCLUDE_NAME_PLATE_ONLY")
     assert(custom.candidate.includeSpellIDs[774] and custom.candidate.includeSpellIDs[33763] and not custom.candidate.includeSpellIDs[1126])
@@ -116,7 +124,7 @@ do
     -- geometry and slot offsets
     config.auraEnemyDotsSource, config.auraEnemyDotsIDsRetail = 2, "1,2,3,4,5"
     config.auraEnemyDotsPerRow, config.auraEnemyDotsGrowth, config.auraEnemyDotsHeightPercent = 2, 4, 50
-    plan = M.Plan(config)
+    plan = Plan(config)
     dots = C(plan, "enemy", "dots")
     assert(#dots.rows == 5 and dots.width == 24 and dots.height == 12 and dots.gridWidth == 50 and dots.gridHeight == 40, dots.gridWidth .. "x" .. dots.gridHeight)
     local x, y = M.SlotOffset(dots, 4)
@@ -126,7 +134,7 @@ do
     assert(M.ToolKeys(M.Scope("enemy"), M.Container("buff"), "layout", true)[1] == "auraEnemyBuffScale")
     -- text inheritance
     config.auraEnemyDotsTimePoint, config.auraEnemyDotsStackSize = 2, 20
-    plan = M.Plan(config)
+    plan = Plan(config)
     dots = C(plan, "enemy", "dots")
     assert(dots.text.Time.point == "TOPLEFT" and dots.text.Time.size == 11 and dots.text.Stack.size == 20 and dots.text.Stack.point == "BOTTOMRIGHT" and dots.text.Stack.x == -1)
     -- the other client reads its own list; Sunder joins as an every-player slot
@@ -134,15 +142,15 @@ do
     F.HostBridge = { ForeverAuraAliases = function(id) if id == 11 then return { 11, 12 } end end }
     local FM = F.NameplateAuraDisplay
     config.auraSunder = true
-    local fplan = FM.Plan(config)
+    local fplan = Plan(config, F)
     assert(C(fplan, "friendly", "custom1").candidate.includeSpellIDs[1126] and not C(fplan, "friendly", "custom1").candidate.includeSpellIDs[774])
     local fdots = C(fplan, "enemy", "dots")
     assert(#fdots.rows == 1 and fdots.rows[1].any and fdots.rows[1].filter == "HARMFUL|INCLUDE_NAME_PLATE_ONLY", "forever dots")
     config.auraEnemyDotsDisplay, config.auraEnemyDotsIDsForever = 2, "11"
     config.auraFriendlyCustom1SpellsForever = "11,12"
-    local buff = C(FM.Plan(config), "friendly", "custom1")
+    local buff = C(Plan(config, F), "friendly", "custom1")
     assert(buff.candidate.includeSpellIDs[12] and #buff.rows == 1, "a ranked buff did not resolve to a single tracked row")
-    fdots = C(FM.Plan(config), "enemy", "dots")
+    fdots = C(Plan(config, F), "enemy", "dots")
     assert(fdots.groupCount == 8 and fdots.anyCount == 1 and fdots.anyCandidate.includeSpellIDs[7386]
         and fdots.candidate.includeSpellIDs[11] and fdots.candidate.includeSpellIDs[12], "Forever rank was not tracked")
     -- migration
@@ -155,8 +163,11 @@ do
         and plates.auraEnemyDotsOffsetY == 55 and plates.auraEnemyDotsOffsetX == 4 and plates.auraEnemyDotsSource == 2)
     assert(plates.auraTrackedIDs == nil and plates.aurabuffSize == nil and plates.auracontrolAllow == nil and plates.auraFont == "x")
     for key, value in pairs(plates) do
-        local rule = spec.rules[key]
-        assert(rule and type(rule.default) == type(value), "migrated key " .. key .. " has no matching rule")
+        -- This was an earlier revision: per-type keys first take over at revision 36.
+        local mapped = NS.NameplateKinds.BitsOf[key] and NS.NameplateKinds.Key("enemy", key)
+        local rule = spec.rules[key] or mapped and spec.rules[mapped]
+        assert(rule or key == "auraDisplayEnabled", "migrated key " .. key .. " has no matching rule")
+        if rule then assert(type(rule.default) == type(value), "migrated type of " .. key) end
     end
 end
 
@@ -351,15 +362,24 @@ do
     B.Add("nameplates", B.Bool("friendly", "Friendly", true))
     B.Add("nameplates", B.String("auraColorsData", "x", "", 4096))
     load(out .. "/MSUF_Suite/Core/NameplateAuraDisplay.lua", "MSUF_Suite", NS)
+    dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, NS)
     load(out .. "/MSUF_Suite/Core/Catalog/NameplateAuras.lua", "MSUF_Suite", NS)
+    load(out .. "/MSUF_Suite/Core/Database.lua", "MSUF_Suite", NS)
+    load(out .. "/MSUF_Suite/Core/Catalog/NameplateKinds.lua", "MSUF_Suite", NS)
     local S = { SetFont = function() end, ResolveFont = function() return nil end, GlobalFontPath = function() return "font" end }
-    local private = { NS = NS, Suite = S, Mode = { LOOK_BLIZZARD = 2 } }
+    NS.PublicFunction = function(value) return NS.Public(value) and type(value) == "function" end
+    local private = { NS = NS, Suite = S, Mode = { LOOK_BLIZZARD = 2 },
+        PlateScope = function(uf) return rawget(uf, "scope") or (uf.isFriend and "friendly" or "enemy") end }
     S.Public, S.Finite = NS.Public, NS.Finite
     NamePlateConstants = { AURA_ITEM_HEIGHT = 25 }
     load(out .. "/MSUF_Suite_Nameplates/Auras.lua", "MSUF_Suite_Nameplates", private)
     load(out .. "/MSUF_Suite_Nameplates/AuraFilter.lua", "MSUF_Suite_Nameplates", private)
     load(out .. "/MSUF_Suite_Nameplates/AuraDisplay.lua", "MSUF_Suite_Nameplates", private)
     local D = private.AuraDisplay
+    local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+    local function Configure(config, spellDataChanged)
+        D.Configure(plateSupport.NameplateConfig(NS, config), spellDataChanged)
+    end
     -- every Apply is a frame of its own, so each one has its own budget (the holdFrame switch keeps a frame)
     local apply = D.Apply
     D.Apply = function(...) if not holdFrame then now = now + 1 end return apply(...) end
@@ -376,7 +396,7 @@ do
             self:RefreshList(self.BuffListFrame)
             self:RefreshList(self.CrowdControlListFrame)
         end
-        uf.isPlayer = false
+        uf.isPlayer, uf.isFriend = false, false
         uf.AurasFrame.isActive = true
         uf.AurasFrame.auraItemScale = 1
         uf.AurasFrame.DebuffListFrame.stride = 8
@@ -424,7 +444,7 @@ do
         target.unit, target.isFriend, other.unit, other.isFriend = "nameplate30", false, "nameplate31", false
         local nativeRefresh = target.AurasFrame.RefreshAuras
         targetUnit = "nameplate30"
-        D.Configure(cfg)
+        Configure(cfg)
         assert(D.Apply(target, "nameplate30", true) and not D.Apply(other, "nameplate31", true))
         assert(target.AurasFrame.RefreshAuras == nativeRefresh, "dedup wrapped Blizzard's UNIT_AURA entry point")
         local function Find(plate)
@@ -498,7 +518,7 @@ do
             assert(filter == auraFilter)
             return auras
         end }
-        D.Configure(cfg)
+        Configure(cfg)
         assert(D.Apply(target, "nameplate30", true))
         local group = dots.groups.auras
         assert(group.made == 1 and duplicate:GetAlpha() == 0, "the packed DoT never took over its native icon")
@@ -527,11 +547,11 @@ do
         cfg.auraEnemyDotsType, cfg.auraEnemyDotsOnlyMine = 1, false
         auraFilter = "HELPFUL|INCLUDE_NAME_PLATE_ONLY"
         buttons[other].parent = other.AurasFrame.BuffListFrame
-        D.Configure(cfg)
+        Configure(cfg)
         assert(D.Apply(other, "nameplate31", true) and buttons[other]:GetAlpha() == 0,
             "the same packed filter must deduplicate Buffs")
         cfg.auraEnemyDotsHideDuplicates = false
-        D.Configure(cfg)
+        Configure(cfg)
         D.Apply(other, "nameplate31", true)
         assert(buttons[other]:GetAlpha() == 1 and buttons[other]:IsMouseClickEnabled(), "disabling dedup failed to restore Blizzard")
         D.Release()
@@ -542,15 +562,15 @@ do
 
     -- off: nothing is built
     local uf = Plate()
-    D.Configure({ auraDisplayEnabled = false })
+    Configure({ auraDisplayEnabled = false })
     assert(D.Apply(uf, "nameplate1", true) == false and Containers() == 0)
     -- on without an enabled container: still nothing
     local config = { auraDisplayEnabled = true }
-    D.Configure(config)
+    Configure(config)
     assert(D.Apply(uf, "nameplate1", true) == false and Containers() == 0, "a plate without containers got frames")
     -- enemy dots, fixed slots
     config.auraEnemyDotsVisible, config.auraEnemyDotsSource, config.auraEnemyDotsIDsRetail = true, 2, "589,34914"
-    D.Configure(config)
+    Configure(config)
     active[uf] = { "nameplate1", true }
     local r = D.Apply(uf, "nameplate1", true)
     assert(r == true and Containers() == 1)
@@ -564,11 +584,13 @@ do
     local calls = dots.calls.SetPoint
     assert(D.Apply(uf, "nameplate1", true) and #frames == before and dots.calls.SetPoint == calls)
     -- friendly plate with no friendly container: hidden, no new frames
+    uf.isFriend = true
     assert(D.Apply(uf, "nameplate1", false) == false and dots.enabled == false and Containers() == 1)
+    uf.isFriend = false
     assert(D.Apply(uf, "nameplate2", true) and dots.unit == "nameplate2" and dots.enabled)
     -- an edit to another container leaves this one alone
     config.auraEnemyCustom1Visible, config.auraEnemyCustom1SpellsRetail = true, "118,339"
-    D.Configure(config)
+    Configure(config)
     calls = dots.calls.SetPoint
     assert(D.Apply(uf, "nameplate2", true) and Containers() == 2 and dots.calls.SetPoint == calls, "unchanged container was laid out again")
     local custom
@@ -577,18 +599,18 @@ do
         -- the limit is the buttons the group has (one aura here) plus the ramp, not the want of 8 (2026-11-11)
         and custom.groups.auras.max == 3 and custom.groups.auras.layout.layoutIndex == nil and not custom.groups.any)
     config.auraEnemyCustom1SpellsRetail, config.auraEnemyCustom1OnlyMine = "", true
-    D.Configure(config)
+    Configure(config)
     assert(D.Apply(uf, "nameplate2", true) and custom.enabled
         and custom.groups.auras.filter == "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY"
         and custom.groups.auras.candidate.includeSpellIDs == nil, "clearing the whitelist did not activate native debuff filtering")
     config.auraEnemyCustom1SpellsRetail, config.auraEnemyCustom1OnlyMine = "118,339", nil
-    D.Configure(config)
+    Configure(config)
     assert(D.Apply(uf, "nameplate2", true) and custom.groups.auras.candidate.includeSpellIDs[339],
         "restoring the whitelist did not narrow the native group")
     -- combat: an edit waits, the old plan keeps showing, then applies
     combat = true
     config.auraEnemyDotsSize = 40
-    D.Configure(config)
+    Configure(config)
     assert(D.Apply(uf, "nameplate2", true) == true and dots.SetSizeArgs[1] ~= 40 * 2 + 2, "combat edit applied")
     local size = dots.SetSizeArgs[1]
     combat = false
@@ -596,11 +618,11 @@ do
     assert(repaints == 1 and dots.SetSizeArgs[1] == 82 and size == 50, tostring(dots.SetSizeArgs[1]) .. "/" .. tostring(size))
     -- fewer tracked auras: the extra slot is emptied, not removed
     config.auraEnemyDotsIDsRetail = "589"
-    D.Configure(config)
+    Configure(config)
     assert(D.Apply(uf, "nameplate2", true) and next(dots.slots.slot2.candidate.includeSpellIDs) == nil)
     -- fixed -> flow
     config.auraEnemyDotsDisplay = 2
-    D.Configure(config)
+    Configure(config)
     assert(D.Apply(uf, "nameplate2", true) and dots.groups.auras.candidate.includeSpellIDs[589] and next(dots.slots.slot1.candidate.includeSpellIDs) == nil)
     -- Blizzard hides its aura frame: ours follows
     local wrapper
@@ -694,7 +716,7 @@ do
         config.auraDispelHighlight, config.auraEnrageHighlight, config.auraEnemyDotsDispel = true, enrage, on
         config.auraEnemyCustom1Dispel = on
         config.auraHighlightSize = 2
-        D.Configure(config)
+        Configure(config)
         local first, plate = #frames + 1, Plate()
         assert(D.Apply(plate, "nameplate7", true) == true, "the plate did not build")
         local buttons = {}
@@ -721,7 +743,19 @@ do
     CheckColor(map.Enrage, { 1, .55, .1 }, "Enrage")
     assert(map[""] ~= map.Enrage, "the two enrage entries share one table")
     assert(count <= 47, "dispel options grew to " .. count .. " keys")
-    assert(frameCount == 5 and textureCount == 6, "frames " .. frameCount .. ", textures " .. textureCount)
+    -- 2026-11-26 (per-spell emphasis): one more texture per button, the spell glow ring (AuraDisplay.lua
+    -- Initialize, part.spellGlow), made once with the button and hidden until a spell asks for it: textures 6 -> 7.
+    local glows = 0
+    for index = first, #frames do
+        local frame = frames[index]
+        local art = rawget(frame, "SetTextureArgs")
+        if frame.kind == "Texture" and Under(frame, button) and art and art[1] == "Interface\\Buttons\\UI-ActionButton-Border" then
+            glows = glows + 1
+            assert(rawget(frame, "shown") == false, "the spell glow ring shows without a spell that asks for it")
+        end
+    end
+    assert(frameCount == 5 and textureCount == 7 and glows == 1,
+        "frames " .. frameCount .. ", textures " .. textureCount .. ", glow rings " .. glows)
     local want = { { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }
     for _, b in ipairs(buttons) do
         -- one texture behind the icon, reaching the highlight's width beyond the button on every side
@@ -766,7 +800,7 @@ do
     do
     local function Restyle(wanted, label)
         local mark = #dispelCalls
-        D.Configure(config)
+        Configure(config)
         assert(D.Apply(plate, "nameplate7", true) == true)
         local last
         for _, b in ipairs(buttons) do
@@ -818,7 +852,7 @@ do
     config.auraEnrageHighlight = true
     assert(Names(Restyle("clear,add", "enrage on").customDispelColorMap) == "|Bleed|Curse|Disease|Enrage|Magic|Poison")
     -- the display off and on again: the released plan's options are not trusted, the next restyle binds again
-    D.Configure({})
+    Configure({})
     config.auraHighlightSize = 3
     Restyle("clear,add", "display off and on")
     end
@@ -829,7 +863,7 @@ do
     assert(Names(Options(enrageOff[1]).customDispelColorMap) == "Bleed|Curse|Disease|Magic|Poison", "enrage off still colours enrages")
     config.auraDispelHighlight, config.auraEnrageHighlight, config.auraHighlightSize = nil, nil, nil
     config.auraEnemyDotsDispel, config.auraEnemyCustom1Dispel = nil, nil
-    D.Configure(config)
+    Configure(config)
     local buffList, debuffList = uf.AurasFrame.BuffListFrame, uf.AurasFrame.DebuffListFrame
     assert(buffList.shown and debuffList.shown and not cvarEvent)
     assert(not next(painted) and watching == nil, "an existing profile opted into icon skins")
@@ -839,7 +873,7 @@ do
         auraEnemyCustom1SpellsRetail = "589", auraEnemyCustom1IconSkin = true,
         auraEnemyCustom1DurationBar = true, auraEnemyCustom1DurationBarDirection = 2,
         auraEnemyCustom1DurationBarDisplay = 2, auraEnemyCustom1Padding = 6, auraEnemyCustom1TimeDecimals = 4 }
-    D.Configure(direct)
+    Configure(direct)
     assert(D.Apply(plateSkin, "nameplate11", true) and native.shown)
     local firstSkin = iconLook
     local styled = next(painted)
@@ -855,18 +889,18 @@ do
         "packed aura containers did not get their interior padding")
     iconLook = {}
     combat = true
-    D.Configure(direct)
+    Configure(direct)
     assert(D.Apply(plateSkin, "nameplate11", true) and painted[styled] == firstSkin,
         "a sealed icon was restyled in combat")
     combat = false
     assert(D.Apply(plateSkin, "nameplate11", true) and painted[styled] == iconLook)
     direct.auraEnemyCustom1IconSkin = false
-    D.Configure(direct)
+    Configure(direct)
     assert(D.Apply(plateSkin, "nameplate11", true) and not next(painted) and watching == false)
-    D.Configure({})
+    Configure({})
 
     local dotsOnly = { auraDisplayEnabled = true, auraEnemyDotsVisible = true, auraEnemyDotsSource = 2, auraEnemyDotsIDsRetail = "589" }
-    D.Configure(dotsOnly)
+    Configure(dotsOnly)
     local first, second = Plate(), Plate()
     first.unit, first.isFriend = "nameplate12", false
     second.unit, second.isFriend = "nameplate13", false
@@ -882,7 +916,7 @@ do
     assert(not displayed.enabled and Containers() == start + 2)
     assert(first.AurasFrame.BuffListFrame.shown and second.AurasFrame.DebuffListFrame.shown)
     targetUnit = nil
-    D.Configure({})
+    Configure({})
     -- Ramp. Blizzard makes a group's buttons on demand, min(auras, limit), each at about half a millisecond
     -- (2026-11-11 combat trace). Budget, lua 5.1, 2026-11-11: a plate that gets a unit with ten auras makes
     -- buttons in that frame: before 10 (base: the group's limit is its want) -> after 3 (RAMP), and frames
@@ -915,7 +949,7 @@ do
     local ramp = { auraDisplayEnabled = true, auraEnemyCustom1Visible = true, auraEnemyCustom1SpellsRetail = "118,339",
         auraEnemyCustom1Max = 10 }
     config, module.config = ramp, ramp
-    D.Configure(ramp)
+    Configure(ramp)
     -- groups of the earlier sections that the budget left without a button are still waiting: let them finish
     for _ = 1, 20 do
         if not (rampQueued) then break end
@@ -984,7 +1018,7 @@ do
     assert(not rampQueued)
     -- (e) a want of two never allows more than two; a settings change raises it to twelve, and the group goes on
     ramp.auraEnemyCustom1Max = 2
-    D.Configure(ramp)
+    Configure(ramp)
     presentDefault.auras = 10
     local e = Plate()
     local firstE = #frames + 1
@@ -993,7 +1027,7 @@ do
     local capped = Frames(boxE, 2)
     assert(Total(boxE) == 2 and boxE[1].groups.auras.max == 2 and capped[1] == 0 and capped[2] == 0, "a want of two allowed more")
     ramp.auraEnemyCustom1Max = 12
-    D.Configure(ramp)
+    Configure(ramp)
     presentDefault.auras = 12
     local beforeRaise = Total(boxE)
     assert(D.Apply(e, "nameplate30", true) == true)
@@ -1005,7 +1039,7 @@ do
     local forever = { auraDisplayEnabled = true, auraEnemyDotsVisible = true, auraEnemyDotsDisplay = 2, auraEnemyDotsMax = 10,
         auraEnemyDotsOnlyMine = true, auraSunder = true, auraEnemyDotsSource = 2, auraEnemyDotsIDsRetail = "589" }
     config, module.config = forever, forever
-    D.Configure(forever)
+    Configure(forever)
     presentDefault.auras, presentDefault.any = 10, 1
     local f = Plate()
     local firstF = #frames + 1
@@ -1031,18 +1065,18 @@ do
     NS.Client.isForever = false
     presentDefault.auras, presentDefault.any = nil, nil
     -- (g) the module stops with a ramp waiting: nothing ticks; a restart resumes the ramp; applying a plate works
-    D.Configure(ramp)
+    Configure(ramp)
     presentDefault.auras = 10
     local g = Plate()
     local firstG = #frames + 1
     assert(D.Apply(g, "nameplate50", true) == true)
     local boxG = Containers(firstG)
     local atStop = Total(boxG)
-    D.Configure({ auraDisplayEnabled = false })
+    Configure({ auraDisplayEnabled = false })
     assert(not rampQueued, "a ramp still ticks after the module stopped")
     local idle = Frames(boxG, 2)
     assert(idle[1] == 0 and idle[2] == 0 and Total(boxG) == atStop, "a stopped module made buttons")
-    D.Configure(ramp)
+    Configure(ramp)
     assert(not rampQueued, "the ramp woke before a plate was attached")
     assert(D.Apply(g, "nameplate51", true) == true)
     assert(rampQueued, "attaching a plate did not resume its ramp")
@@ -1074,7 +1108,7 @@ do
     assert(group and rampQueued, "closing the gamepad panel did not wake the waiting group")
     Frames(heldBoxes, 3)
     assert(Total(heldBoxes) == 10 and not rampQueued, "resumed grants did not finish")
-    D.Configure({ auraDisplayEnabled = false })
+    Configure({ auraDisplayEnabled = false })
     presentDefault.auras = nil
     -- (i) the ramp allocates nothing in a frame that makes no button (2026-11-11). Five plates ramp once as a
     -- warm-up; then five more ramp with the collector stopped. In each frame that ends with a group still waiting, a
@@ -1082,7 +1116,7 @@ do
     -- makes one is not measured. A group that waited for the budget finds it spent, so its second tick grants nothing.
     presentDefault.auras = 10
     ramp.auraEnemyCustom1Max = 10
-    D.Configure(ramp)
+    Configure(ramp)
     local function FiveRamp(prefix)
         now = now + 1
         holdFrame = true
@@ -1121,7 +1155,7 @@ do
     assert(measured > 0, "no waiting frame was measured")
     assert(worst < 0.001, "a frame that makes no button allocated " .. worst .. " KB")
     for _, container in ipairs(list) do assert(container.groups.auras.max == 10, "a limit of " .. container.groups.auras.max) end
-    D.Configure({ auraDisplayEnabled = false })
+    Configure({ auraDisplayEnabled = false })
     do
         local reads, loaded, original = {}, nil, C_Spell.GetSpellTexture
         C_Spell.GetSpellTexture = function(id)
@@ -1131,7 +1165,7 @@ do
         end
         local config = { auraDisplayEnabled = true, auraEnemyDotsVisible = true, auraEnemyDotsSource = 2,
             auraEnemyDotsIDsRetail = "589,34914" }
-        D.Configure(config)
+        Configure(config)
         local first = #frames + 1
         targetUnit = nil
         assert(D.Apply(Plate(), "nameplate1", true))
@@ -1150,13 +1184,13 @@ do
         D.SpellDataLoaded(nil, "SPELL_DATA_LOAD_RESULT", 34914, true)
         assert(Seen(34914) == 2 and reads[34914] == 4, "late spell art never reached both previously bound plates")
         loaded = nil
-        D.Configure(config, true)
+        Configure(config, true)
         assert(Seen(34914) == 2, "an unreadable override removed the last public art of the same spell")
         loaded = 54321
         D.SpellDataLoaded(nil, "SPELL_DATA_LOAD_RESULT", 34914, true)
         assert(Seen(54321) == 2 and reads[34914] == 6, "retained art prevented the override from loading")
         C_Spell.GetSpellTexture = original
-        D.Configure({ auraDisplayEnabled = false })
+        Configure({ auraDisplayEnabled = false })
     end
 end
 
@@ -1217,7 +1251,10 @@ do
     end
     B.Add("nameplates", B.Bool("auraClickthrough", "Let clicks pass through nameplate auras", false), "native")
     load(out .. "/MSUF_Suite/Core/NameplateAuraDisplay.lua", "MSUF_Suite", NS)
+    dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, NS)
     load(out .. "/MSUF_Suite/Core/Catalog/NameplateAuras.lua", "MSUF_Suite", NS)
+    load(out .. "/MSUF_Suite/Core/Database.lua", "MSUF_Suite", NS)
+    load(out .. "/MSUF_Suite/Core/Catalog/NameplateKinds.lua", "MSUF_Suite", NS)
     spec.controlAvailable = function(rule) return not rule.client or rule.client == "retail" end
     NS.NameplateStyle = { AuraCVar = {}, AuraBits = {}, NativeBit = function() return true end, NativeToggle = function() return false end,
         CreateBorder = function() return {} end, PaintBorder = function() end }
@@ -1238,6 +1275,13 @@ do
             return button
         end
         P.AttachRuleColors = function(_, _, _, rules) P.colors = #rules end
+        -- A host without MSUF's nameplate Fonts page: the aura text colors stay here (NameplateFonts.lua).
+        P.NameplatesHostOptions = { registered = false }
+        P.NameplatesPreviewState = { View = function(scope)
+            return dofile(root .. "/tools/tests/suite_test_support.lua").NameplateViews(NS, config)[scope]
+        end, Setting = function(scope, key) return P.Get("nameplates", NS.NameplateAuraDisplay.Own(NS.NameplateAuraDisplay.Scope(scope), key)) end,
+            SampleScope = function(editor, side) return editor.scope or side end }
+        P.NameplateFonts = { OwnsColor = function() return false end }
         P.SetTranslatedText = function(f, text) f.text = text end
         P.Refresh = function() P.refreshes = P.refreshes + 1 for _, fn in ipairs(refreshers) do fn() end end
         P.Combat = function() return false end
@@ -1316,6 +1360,7 @@ do
         P.NameplatesEditorLayers = { AuraGroup = function(_, side) return side .. "Npc" end }
         load(out .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesSectionsLayout.lua", "MSUF_Suite_Options", P)
         load(out .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua", "MSUF_Suite_Options", P)
+        load(out .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesAuraPreview.lua", "MSUF_Suite_Options", P)
         return P, config
     end
 
@@ -1332,14 +1377,14 @@ do
         local UI = P.NameplatesAdvancedAuras
         local sections = {}
         UI.Append(sections, { auras = { summary = "Which Blizzard auras each kind of plate shows." } })
-        assert(#sections == 1 and sections[1].key == "auraWorkspace" and sections[1].build == UI.Build and #sections[1].colors == 3)
+        assert(#sections == 1 and sections[1].key == "auraWorkspace" and sections[1].build == UI.Build and #sections[1].colors == #NS.NameplateAuraDisplay.Scopes * 3)
         local placed = {}
         for _, key in ipairs(sections[1].keys) do assert(spec.rules[key], key) placed[key] = true end
-        assert(placed.auraFriendlyDotsVisible and placed.auraEnemyCustom3StackPoint and placed.auraSunder and not placed.auraEnemyDotsIDsRetail)
+        assert(placed.auraFriendlyDotsVisible and placed.auraEnemyCustom3StackPoint and placed.enemyAuraSunder and not placed.auraEnemyDotsIDsRetail)
         assert(not placed.enemyNpcAuraMode and not placed.auraEnemyBuffVisible and not placed.auraClickthrough)
         for _, key in ipairs({ "enemyNpcBuffs", "enemyPlayerControl", "friendlyPlayerBuffs", "friendlyNpcDebuffs", "auraScalePercent",
             "personalAuras", "auraEnemyBuffClickthrough", "auraFriendlyDebuffClickthrough", "auraEnemyControlClickthrough",
-            "auraFriendlyCustom1Clickthrough", "auraEnemyDotsClickthrough", "auraDisplayEnabled", "auraFont", "auraHighlightSize", "auraEnemyBuffScale",
+            "auraFriendlyCustom1Clickthrough", "auraEnemyDotsClickthrough", "enemyAuraFont", "enemyAuraHighlightSize", "auraEnemyBuffScale",
             "auraFriendlyDebuffAlpha" }) do assert(placed[key], key .. " has no place in the workspace") end
         local body = sections[1].build({}, { width = 720 }, sections[1])
         assert(#P.finished == 1 and P.finished[1] < -100, "workspace reported no height")
@@ -1376,8 +1421,8 @@ do
         body.reset()
         assert(config.enemyNpcDebuffs == false and config.auraEnemyDebuffScale == nil and config.enemyNpcAuraMode == 2 and config.auraEnemyBuffScale == 41)
         assert(#P.resetExtra == 2 and P.resetExtra[1] == "enemyAurasOffsetX")
-        sections[1].prepare("auraFont")
-        assert(P.gridKeys.auraFont)
+        sections[1].prepare("enemyAuraFont")
+        assert(P.gridKeys.enemyAuraFont)
         sections[1].prepare("auraFriendlyCustom2Zoom")
         assert(not P.gridKeys.auraFriendlyCustom2StackX and P.gridKeys.auraFriendlyCustom2SwipeDirection)
         sections[1].prepare("auraEnemyBuffAlpha")
@@ -1422,8 +1467,8 @@ do
         local sample = { prefix = "enemy", state = { target = true }, cell = Frame("Frame"), bar = Frame("Frame"), buffs = Frame("Frame"), auras = Frame("Frame") }
         local bound = {}
         local editor = { LayerOn = function() return true end, Bind = function(_, frame, id, _, kx, ky) bound[id] = { frame, kx, ky } end }
-        UI.Render(editor, sample, {})
-        UI.Render(editor, sample, {})
+        UI.Render(editor, sample, { scope = "enemy", view = P.NameplatesPreviewState.View("enemy") })
+        UI.Render(editor, sample, { scope = "enemy", view = P.NameplatesPreviewState.View("enemy") })
         assert(bound["enemy.Tracked"][2] == "auraEnemyDotsOffsetX" and bound["enemy.CustomTwo"][3] == "auraEnemyCustom2OffsetY")
         assert(bound["enemy.Tracked"][1].shown == true and bound["enemy.CustomTwo"][1].shown == false)
         local state = sample.auraPreviewState
@@ -1431,29 +1476,34 @@ do
             and not state.exclusions.debuff[34914], "packed preview used generic auras instead of the tracked list")
         assert(state.containers.dots.icons[1].icon.texture == 589 and state.containers.dots.icons[2].icon.texture == 2944)
         config.auraEnemyDotsType = 1
-        UI.Render(editor, sample, {})
+        UI.Render(editor, sample, { scope = "enemy", view = P.NameplatesPreviewState.View("enemy") })
         assert(state.exclusions.buff[589] and not state.exclusions.debuff[589], "buff preview filtered the debuff lane")
         assert(NS.NameplateAuraDisplay.Element("enemy.Tracked") and not NS.NameplateAuraDisplay.Element("enemy.Health"))
         assert(not bound["enemy.Buffs"] and not rawget(sample.buffs, "SetPointArgs"))
         sample.state.target = false
-        UI.Render(editor, sample, {})
+        UI.Render(editor, sample, { scope = "enemy", view = P.NameplatesPreviewState.View("enemy") })
         assert(not bound["enemy.Tracked"][1].shown and not sample.auraPreviewState.exclusions.debuff[589])
         config.auraEnemyCustom1Visible, config.auraEnemyCustom1SpellsRetail = true, ""
-        UI.Render(editor, sample, {})
+        UI.Render(editor, sample, { scope = "enemy", view = P.NameplatesPreviewState.View("enemy") })
         local custom = sample.auraPreviewState.containers.custom1
         assert(custom.frame.shown and custom.icons[1].frame.shown, "empty Custom Debuff flow did not preview a sample")
         config.auraEnemyCustom2Visible, config.auraEnemyCustom2SpellsRetail = true, "172"
         config.auraEnemyCustom2HideDuplicates = true
-        UI.Render(editor, sample, {})
+        UI.Render(editor, sample, { scope = "enemy", view = P.NameplatesPreviewState.View("enemy") })
         assert(custom.icons[1].frame.shown, "a whitelist excluded the synthetic sample of an empty flow row")
         config.auraEnemyCustom1Display = 1
-        UI.Render(editor, sample, {})
+        UI.Render(editor, sample, { scope = "enemy", view = P.NameplatesPreviewState.View("enemy") })
         assert(not custom.frame.shown, "empty fixed slots should stay hidden")
 
     end
     -- short labels reach the grid, the catalog keeps the full ones
-    local P = NewP(true)
+    local P, settings = NewP(true)
     local UI = P.NameplatesAdvancedAuras
+    settings.enemyNpcAuraMode, settings.enemyPlayerAuraMode = 2, 2
+    settings.enemyNpcControl = true
+    assert(UI.Summary() == "Control effects", "the control-only native aura summary lost its active scope")
+    settings.enemyNpcControl = false
+    assert(UI.Summary() == nil, "a hidden native aura group left a stale summary")
     local sections = {}
     UI.Append(sections, {})
     sections[1].build({}, { width = 720 }, sections[1])
