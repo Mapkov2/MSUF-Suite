@@ -286,7 +286,7 @@ end
 -- The exact channels cover in-place palette edits and changes of opacity.
 -- Animated or caller-prepared colors keep their own previous value.
 local materialGradients = {}
-for _, material in pairs(NS.Materials or {}) do materialGradients[material] = {} end
+for _, material in pairs(NS.Materials) do materialGradients[material] = {} end
 
 function Theme.ReuseColor(color, r, g, b, a, material, endpoint)
     if color and color.r == r and color.g == g and color.b == b and color.a == a then
@@ -440,11 +440,10 @@ local function ValidAppearanceValues(appearance)
     for key, listName in pairs(appearanceChoices) do
         if not IsListed(NS[listName], appearance[key]) then return false end
     end
-    for index = 1, #NS.AppearanceRanges do
-        local range = NS.AppearanceRanges[index]
-        local value = appearance[range[1]]
-        if type(value) ~= "number" or value < range[2] or value > range[3]
-            or (range[4] and value % 1 ~= 0) then
+    for key, value in pairs(appearance) do
+        local range = appearanceRanges[key]
+        if range and (type(value) ~= "number" or value < range[2] or value > range[3]
+            or range[4] and value % 1 ~= 0) then
             return false
         end
     end

@@ -67,10 +67,16 @@ local NS = {
     Registry = { RefreshAll = Noop, NotifyListeners = Noop, AddListener = Noop },
 }
 -- The skin's profile names follow the Suite's rule (MSUF_Suite/Core/Database.lua).
-dofile(root .. "/tools/tests/suite_test_support.lua").SuiteProfileNames(root)
-for _, file in ipairs({ "Defaults", "DefaultsLooks", "Database", "DatabaseProfiles", "DeflateSize", "ProfileIO", "Safety" }) do
+MSUF_NS = { Client = { Family = "Mainline", Flavor = "Mainline" } }
+local core = dofile(root .. "/tools/tests/suite_test_support.lua").SuiteProfileNames(root)
+for _, file in ipairs({ "Platform", "SuiteCatalog", "Catalog/Tooltips" }) do
+    Load("MSUF_Suite/Core/" .. file .. ".lua", core, "MSUF_Suite")
+end
+NS.SuiteCore = function() return core end
+for _, file in ipairs({ "Defaults", "DefaultsLooks", "Database", "DatabaseProfiles", "DeflateSize", "ProfileIO" }) do
     Load("MSUF_Suite_Skin/Core/" .. file .. ".lua", NS)
 end
+Load("tools/fixtures/appearance_safety.lua", NS)
 local Database, IO = NS.Database, NS.ProfileIO
 local function Profile(accentRed)
     local profile = NS.CopyValue(NS.Defaults)
@@ -207,6 +213,7 @@ MapkoSkin = NS
 local private = {}
 Load("MSUF_Suite_Skin_Options/MSKIN_OptionsBootstrap.lua", private, "MSUF_Suite_Skin_Options")
 local O = NS.Options
+O.PixelLayoutRegion = function(region) return region end
 O.CreateText = function(_, text) local label = Frame(); label.text = text; return label end
 O.CreatePanel = function() return Frame() end
 O.SetTextColor = function(text, role) text.role = role end

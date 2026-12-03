@@ -39,6 +39,7 @@ local P, DB = Suite.SuiteProfiles, Suite.Database
 
 ------------------------------------------------------------------ skin
 local skin = {
+    SuiteCore = function() return Suite end,
     Client = { isForever = false, isMainline = true },
     IsCombatLocked = function() return false end,
     FontFaces = { "friz", "arial", "morpheus", "skurri", "sharedMedia", "custom" },
@@ -47,9 +48,10 @@ local skin = {
     Adapters = { ApplyAll = Noop },
     Registry = { RefreshAll = Noop, NotifyListeners = Noop },
 }
-for _, file in ipairs({ "Defaults", "DefaultsLooks", "Database", "DatabaseProfiles", "DeflateSize", "ProfileIO", "Safety" }) do
-    assert(loadfile(root .. (file == "Safety" and "/MSUF_Suite/Appearance/" or "/MSUF_Suite_Skin/Core/") .. file .. ".lua"))("MSUF_Suite_Skin", skin)
+for _, file in ipairs({ "Defaults", "DefaultsLooks", "Database", "DatabaseProfiles", "DeflateSize", "ProfileIO" }) do
+    assert(loadfile(root .. "/MSUF_Suite_Skin/Core/" .. file .. ".lua"))("MSUF_Suite_Skin", skin)
 end
+assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", skin)
 skin.addonName = "MSUF_Suite_Skin"
 MapkoSkin = skin
 local Skin = skin.Database

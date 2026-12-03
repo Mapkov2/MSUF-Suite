@@ -14,8 +14,10 @@ local WINDOW_SKIN_ADDONS = { "ElvUI", "NDui", "Aurora", "DarkMode", "DaylightUI_
 -- The Suite's own skin engine while it is loaded.
 local function LoadedEngine()
     local provider = _G.MapkoSkin
-    return type(provider) == "table" and provider.addonName == "MSUF_Suite_Skin" and provider or nil
+    return type(provider) == "table" and rawget(provider, "addonName") == "MSUF_Suite_Skin" and provider or nil
 end
+
+Skin.LoadedEngine = LoadedEngine
 
 local tooltipBorder
 local roundedWindow, roundedWindowEngine, roundedFamily, roundedRadius
@@ -67,7 +69,7 @@ end
 
 function Skin.IsAvailable()
     local provider = _G.MapkoSkin
-    return type(provider) == "table" and type(provider.GetAPI) == "function"
+    return type(provider) == "table" and type(rawget(provider, "GetAPI")) == "function"
 end
 
 function Skin.GetWindowCaptionMode()
@@ -90,7 +92,8 @@ end
 
 function Skin.LoadLegacyDatabase()
     if type(_G.MapkoSkinDB) == "table" then return true end
-    if type(_G.MapkoSkin) == "table" and not _G.MapkoSkin.migrationOnly then return false end
+    local provider = _G.MapkoSkin
+    if type(provider) == "table" and not rawget(provider, "migrationOnly") then return false end
     if not Suite.Client.HasAddOn("MapkoSkin") then return false end
     -- LoadAddOn reports a failed load in its results; the addon's own load
     -- errors go to the client error handler. The database decides success.
@@ -100,13 +103,17 @@ function Skin.LoadLegacyDatabase()
     return type(_G.MapkoSkinDB) == "table"
 end
 
+local function PrepareSkinDatabase(provider)
+    if type(provider.EnsureDatabaseReady) == "function" then provider.EnsureDatabaseReady() end
+end
+
 function Skin.EnsureEngine()
     local provider = _G.MapkoSkin
-    if type(provider) == "table" and provider.addonName == "MSUF_Suite_Skin" then
-        if type(provider.EnsureDatabaseReady) == "function" then provider.EnsureDatabaseReady() end
+    if type(provider) == "table" and rawget(provider, "addonName") == "MSUF_Suite_Skin" then
+        PrepareSkinDatabase(provider)
         return true
     end
-    if Skin.IsAvailable() and not provider.migrationOnly then return true, "legacy-session" end
+    if Skin.IsAvailable() and not rawget(provider, "migrationOnly") then return true, "legacy-session" end
     local importedLegacy = type(_G.MapkoSkinDB) == "table"
     -- The old addon is now load-on-demand. Load it only once as a data bridge:
     -- its skin hooks are suppressed by migrationOnly before PLAYER_LOGIN.
@@ -114,11 +121,9 @@ function Skin.EnsureEngine()
         importedLegacy = Skin.LoadLegacyDatabase() or importedLegacy
     end
     local loaded, reason = C_AddOns.LoadAddOn("MSUF_Suite_Skin")
-    if type(_G.MapkoSkin) == "table" and _G.MapkoSkin.addonName == "MSUF_Suite_Skin"
-        and Skin.IsAvailable() then
-        if type(_G.MapkoSkin.EnsureDatabaseReady) == "function" then
-            _G.MapkoSkin.EnsureDatabaseReady()
-        end
+    local engine = LoadedEngine()
+    if engine and Skin.IsAvailable() then
+        PrepareSkinDatabase(engine)
         if importedLegacy and Suite.RootDB then Suite.RootDB.skinMigrationDone = true end
         return true -- Forever may return a diagnostic.
     end

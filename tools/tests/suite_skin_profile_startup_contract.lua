@@ -17,6 +17,7 @@ C_Timer = { After = function(delay, callback)
     assert(delay == 0)
     deferred[#deferred + 1] = callback
 end }
+dofile(root .. "/tools/tests/skin_registry_timer_fixture.lua")(C_Timer)
 IsLoggedIn = function() return false end
 -- MSUF is a dependency: Platform.lua asserts its namespace before any Core file.
 MSUF_NS = {}
@@ -26,6 +27,7 @@ UnitGUID = function() return "Player-Test" end
 
 local starts, initializations, notifications, skinPasses = 0, 0, 0, 0
 local locked = false
+InCombatLockdown = function() return locked end
 local Suite = {
     IsCombatLocked = function() return locked end,
     InCombat = function() return true end,
@@ -41,10 +43,17 @@ local Suite = {
         IsAddOnLoaded = function(name) return name == "MSUF_Suite_Skin" end,
     },
     Suite = {},
+    EquipmentProfiles = { Start = function() end }, UpdateNotice = { MaybeShow = function() end },
     Menu = { Watch = function() end },
     Installer = { MaybeShow = function() end },
     Print = function(message) error(message) end,
 }
+Suite.Public = function() return true end
+Suite.IsSecret = function() return false end
+for _, shared in ipairs({ "Bootstrap", "Safety", "CombatGate", "Cosmetics" }) do
+    assert(loadfile(root .. "/MSUF_Suite/Appearance/" .. shared .. ".lua"))("MSUF_Suite", Suite)
+end
+assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", Suite)
 Suite.Suite.Start = function()
     starts = starts + 1
     Suite.Suite.started = true
@@ -61,6 +70,7 @@ Suite.Database = {
 }
 assert(loadfile(root .. "/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeScale.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/Profiles.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/ProfileVariants.lua"))("MSUF_Suite", Suite)
@@ -72,7 +82,8 @@ C_AddOns = { LoadAddOn = function(name)
     provider = {
         addonName = name,
         Client = { isForever = true },
-        Registry = { FlushStartupLayout = function()
+        SpellLearning = { SyncTrainerNotice = function() end },
+        Registry = { AddListener = function() end, QueueJob = function(job) assert(job == Suite.WindowGrip.Refresh) end, FlushStartupLayout = function()
             assert(Suite.startingBeforeLockdown and starts == 1 and not locked,
                 "startup skin jobs missed the unlocked module pass")
         end },
@@ -170,6 +181,7 @@ assert(ok == false and reason == "database-not-ready", "all profiles were replac
 -- Profile creation and deletion wait out combat like every other skin write.
 local locked = false
 local fighting = {
+    SuiteCore = function() return Suite end,
     IsCombatLocked = function() return locked end,
     Client = { isForever = false },
     FontFaces = { "friz", "arial", "morpheus", "skurri", "sharedMedia", "custom" },

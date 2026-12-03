@@ -486,7 +486,7 @@ local function PruneLayoutEntries(entries, isValid)
 end
 
 local function NormalizeWindowControls(windowControls)
-    local grip = NS.SuiteCore and NS.SuiteCore().WindowGrip
+    local grip = NS.SuiteCore().WindowGrip
     windowControls.gripStyle = grip and grip.Normalize(windowControls.gripStyle) or "automatic"
     windowControls.enabled = windowControls.enabled ~= false
     if type(windowControls.scales) ~= "table" then windowControls.scales = {} end
@@ -680,7 +680,7 @@ end
 local function MigrateWindowSwitch(profile, result)
     if type(profile.blizzardWindowsEnabled) == "boolean" then return end
     result.blizzardWindowsEnabled = profile.enabled ~= false
-    local suite = _G.MSUFSuiteDB
+    local suite = MSUFSuiteDB
     result.enabled = result.blizzardWindowsEnabled or (type(suite) == "table" and suite.skinEnabled ~= false)
 end
 
@@ -691,6 +691,7 @@ function Database.Normalize(db)
     MigrateWindowSwitch(db, db)
     MergeDefaults(db, NS.Defaults)
     db.revision = NS.Defaults.revision
+    if type(db.menuEdits) ~= "table" then db.menuEdits = nil end
     db.enabled = db.enabled ~= false
     NormalizeCharacter(db, classicOptOut)
     NormalizeTheme(db.theme, revision)
@@ -761,9 +762,29 @@ local function CopyAdapterSwitches(source, target)
     end
 end
 
+-- The editor records which of this skin profile's settings the player changed. Old profiles have no marks.
+local function CopyMenuEdits(source)
+    if type(source) ~= "table" then return nil end
+    local copied, count = {}, 0
+    for key, marked in pairs(source) do
+        if count >= 1024 then break end
+        if marked == true and type(key) == "string" and #key <= 128 and key:match("^[%w_.%-]+$") then
+            copied[key], count = true, count + 1
+        end
+    end
+    return next(copied) and copied or nil
+end
+
 function Database.SanitizeProfile(profile)
     if type(profile) ~= "table" then return nil end
     local safe = SanitizeValue(profile, NS.Defaults)
+    safe.menuEdits = CopyMenuEdits(profile.menuEdits)
+    -- Preserve old skin profiles until the Suite-owned Tooltips module imports their validated settings.
+    local layout = type(profile.theme) == "table" and profile.theme.tooltipLayout
+    if type(layout) == "table" and next(layout) then
+        local rule = NS.SuiteCore().SuiteCatalog.tooltipAppearance.rules.tooltipLayout
+        safe.theme.tooltipLayout = rule.copy(layout)
+    end
     MigrateWindowSwitch(profile, safe)
     CopyMotionOptions(profile.theme, safe.theme)
     CopyAdapterSwitches(profile.skins, safe.skins)
