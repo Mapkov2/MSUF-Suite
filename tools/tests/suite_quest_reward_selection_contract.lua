@@ -175,7 +175,7 @@ local deferred
 local NS = { Client = {}, IsCombatLocked = InCombatLockdown, CombatGate = { RunOrDefer = function(_, cb)
     if locked then deferred = cb else cb() end
 end } }
-NS.Safety = assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("Skin", NS)
+NS.Safety = assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("Skin", NS)
 if arg[2] ~= "baseline" then
     local path = os.getenv("SUITE_QUEST_SELECTION_OVERRIDE") or root .. "/MSUF_Suite_Skin/Adapters/QuestRewardSelection.lua"
     assert(loadfile(path))("Skin", NS)

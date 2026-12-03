@@ -82,7 +82,7 @@ local ns = {
     -- InspectPanel tracks its window's opening motion (Rendering/MenuMotion.lua).
     MenuMotion = { Track = noop },
 }
-ns.Safety =assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite_Skin", ns) or ns.Safety
+ns.Safety =assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", ns) or ns.Safety
 for _, file in ipairs({ "AdapterKit", "PaperDollChrome", "InspectPanel" }) do
     assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/" .. file .. ".lua"))("MSUF_Suite_Skin", ns)
 end

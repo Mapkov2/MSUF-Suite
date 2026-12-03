@@ -309,6 +309,11 @@ local function Finite(value)
 end
 
 -- Readable text: a non-empty, non-secret string, else nil.
+local function PublicFunction(value)
+    return not IsSecret(value) and type(value) == "function" and value or nil
+end
+Suite.PublicFunction = PublicFunction
+
 local function PublicText(value)
     return not IsSecret(value) and type(value) == "string" and value ~= "" and value or nil
 end
@@ -557,7 +562,7 @@ end
 local listeners = {}
 Suite.Registry = {}
 function Suite.Registry.AddListener(owner, callback)
-    assert(type(callback) == "function", "profile listener must be callable")
+    assert(PublicFunction(callback), "profile listener must be callable")
     listeners[owner] = callback
 end
 function Suite.Registry.RemoveListener(owner)

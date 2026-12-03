@@ -497,7 +497,7 @@ function Surface.Attach(target, spec)
     if not CanPaint(target, spec) then
         return nil, "protected target"
     end
-    if type(target.CreateTexture) ~= "function" then return nil, "invalid target" end
+    if not NS.Safety.ReadableMethod(target, "CreateTexture") then return nil, "invalid target" end
     -- CanPaint rejects protected targets in combat. Unprotected cosmetics
     -- must also paint on a window's first combat opening.
     return AttachNow(target, spec)

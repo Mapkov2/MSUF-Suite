@@ -158,7 +158,7 @@ local function Session(forever)
     local suiteCore = {}
     dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, suiteCore)
     NS.SuiteCore = NS.SuiteCore or function() return suiteCore end
-    for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "Adapters/AdapterKit.lua", "Adapters/OwnedMicroBarLayout.lua",
+    for _, file in ipairs({ "../tools/fixtures/appearance_safety.lua", "Adapters/AdapterKit.lua", "Adapters/OwnedMicroBarLayout.lua",
         "Adapters/OwnedMicroBarVisibility.lua", "Adapters/OwnedMicroBarEditMode.lua", "Adapters/OwnedMicroBar.lua" }) do
         assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file))("MSUF_Suite_Skin", NS)
     end

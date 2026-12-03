@@ -43,7 +43,7 @@ hooksecurefunc = function(target, method, hook)
         hook(...)
     end
 end
-for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "Adapters/AdapterKit.lua", "Adapters/Commerce.lua" }) do
+for _, file in ipairs({ "../tools/fixtures/appearance_safety.lua", "Adapters/AdapterKit.lua", "Adapters/AdapterTextColors.lua", "Adapters/Commerce.lua" }) do
     assert(loadfile(root .. file))("MSUF_Suite_Skin", NS)
 end
 

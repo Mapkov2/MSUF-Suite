@@ -24,7 +24,7 @@ function S.PublicText(value)
 end
 local NS = { Dispatch = function(fn, ...) return fn(...) end, Safety = {} }
 assert(loadfile(root .. "/MSUF_Suite/Appearance/Bootstrap.lua"))("MSUF_Suite", NS)
-assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite", NS)
 local private = { Suite = S, NS = NS }
 assert(loadfile(path))("MSUF_Suite_QualityOfLife", private)
 local D = assert(private.LootRollData)

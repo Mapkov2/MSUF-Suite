@@ -244,7 +244,7 @@ assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite",
 local HostBridge = SuiteRoot.HostBridge
 Check(HostBridge ~= nil and Suite.HostBridge == nil, "the host bridge was not published on the Suite root")
 MSUFSuite = SuiteRoot
-for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "../MSUF_Suite/Appearance/CombatGate.lua", "../MSUF_Suite/Appearance/Cosmetics.lua",
+for _, file in ipairs({ "../tools/fixtures/appearance_safety.lua", "../MSUF_Suite/Appearance/CombatGate.lua", "../MSUF_Suite/Appearance/Cosmetics.lua",
     "Core/SuiteOwnership.lua", "Adapters/UIPanelButtons.lua" }) do
     assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file))("MSUF_Suite_Skin", NS)
 end

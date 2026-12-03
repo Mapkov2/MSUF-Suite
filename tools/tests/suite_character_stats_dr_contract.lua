@@ -56,7 +56,7 @@ local function RatingCore(forever)
 end
 local suiteCore = RatingCore(false)
 local NS = {
-    Safety = assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite_Skin", {}),
+    Safety = assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", {}),
     SuiteCore = function() return suiteCore end,
     Registry = { AddListener = function() end },
     IsCombatLocked = function() return false end,

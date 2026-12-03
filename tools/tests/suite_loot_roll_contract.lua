@@ -50,7 +50,7 @@ local function Setup(forever, prepare)
         Dispatch = function(fn, ...) return fn(...) end, InCombat = function() return false end,
         ChatLocked = function() return state.chatLocked == true end }
     assert(loadfile(root .. "/MSUF_Suite/Appearance/Bootstrap.lua"))("MSUF_Suite", NS)
-    assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite", NS)
+    assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite", NS)
     local clock = Support.Clock(100)
     state.clock, state.S = clock, S
     state.instanceID = 33

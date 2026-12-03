@@ -13,19 +13,10 @@ local NS = owner.AppearancePrimitives or owner
 local Safety = {}
 NS.Safety = Safety
 
--- These wrappers run thousands of times in one burst (a chat drain, a
--- ScrollBox row refresh), so the module calls its own functions as locals and
--- reads the client's issecretvalue once, at load: it is a client function
--- that never changes. A client without it has no secret values.
-local IsSecretValue = issecretvalue
-
--- True when the value can be compared, used as a key or in arithmetic: it is
--- not secret. The Suite core's rule (MSUF_Suite/Core/Platform.lua Public): a
--- secret never counts as readable, whatever canaccessvalue says, since that
--- answers only for its immediate caller, not for the code that compares.
-local function Public(value)
-    return IsSecretValue == nil or not IsSecretValue(value)
-end
+-- Platform owns the public-value rule for the whole Suite. In the high-volume
+-- region readers, keep its native predicate as an upvalue only on secret clients.
+local Public = owner.Public
+local IsSecretValue = owner.Client.hasSecrets and owner.IsSecret or nil
 Safety.Public = Public
 
 -- Every helper below returns at least one value, so a result can go straight

@@ -203,7 +203,7 @@ local function RunTimers()
     for index = 1, #due do due[index]() end
 end
 
-for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "../MSUF_Suite/Appearance/CombatGate.lua",
+for _, file in ipairs({ "../tools/fixtures/appearance_safety.lua", "../MSUF_Suite/Appearance/CombatGate.lua",
     "Core/SuiteOwnership.lua", "Adapters/Catalog.lua", "Adapters/CatalogGlass.lua",
     "Adapters/AdapterKit.lua", "Adapters/SharedChrome.lua",
     "Adapters/GenericWindows.lua", "Adapters/GenericWindowsNodes.lua", "Adapters/GenericWindowsFrames.lua",

@@ -181,10 +181,13 @@ assert(Boot(99).Client.flavor == "Unknown" and frames == 0)
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local READERS = { "function Text%(", "function PublicText%(", "function ReadText%(" }
 local sources = {}
-for _, addon in ipairs({ "MSUF_Suite", "MSUF_Suite_Modules", "MSUF_Suite_Options" }) do
+for _, addon in ipairs({ "MSUF_Suite", "MSUF_Suite_Modules", "MSUF_Suite_Options", "MSUF_Suite_EditorContent", "MSUF_Suite_HUD" }) do
     for _, file in ipairs(Support.TocFiles(root, addon)) do
-        local source = assert(io.open(root .. "/" .. addon .. "/" .. file, "rb")):read("*a")
-        sources[addon .. "/" .. file] = source
+        local path = file:match("^%.%./(.+)$") or (addon .. "/" .. file)
+        local handle = assert(io.open(root .. "/" .. path, "rb"))
+        local source = handle:read("*a")
+        handle:close()
+        sources[path] = source
         if file ~= "Core/Platform.lua" then
             assert(not source:find("Expressway SemiBold.ttf", 1, true), addon .. "/" .. file .. " hard-codes MSUF's font")
             assert(not source:find("issecretvalue", 1, true) and not source:find("function Public%("),

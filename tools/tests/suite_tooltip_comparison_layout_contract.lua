@@ -8,7 +8,7 @@ private.NS.Finite = function(value)
     return not issecretvalue(value) and type(value) == "number" and math.abs(value) < math.huge
 end
 private.NS.InCombat = function() return combat end
-assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite", private)
+assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite", private)
 assert(loadfile(root .. "/MSUF_Suite_Tooltips/TooltipComparisonLayout.lua"))("MSUF_Suite_Tooltips", private)
 local Layout = private.TooltipComparisonLayout
 

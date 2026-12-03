@@ -147,7 +147,7 @@ local NS = {
     Surface = { Attach = function(frame) return frame end, SetVisible = function() end },
     Checkmarks = { TrackControlTree = function() end },
 }
-for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "Core/Registry.lua", "Core/SuiteOwnership.lua", "Adapters/Blizzard.lua" }) do
+for _, file in ipairs({ "../tools/fixtures/appearance_safety.lua", "Core/Registry.lua", "Core/SuiteOwnership.lua", "Adapters/Blizzard.lua" }) do
     assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file))("MSUF_Suite_Skin", NS)
 end
 local Ownership, Adapters = NS.SuiteOwnership, NS.Adapters

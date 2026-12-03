@@ -197,7 +197,7 @@ end }
 NS.Suite = S
 NS.AppearancePrimitives = { CombatGate = { Initialize = function() return {} end } }
 NS.TooltipAppearance = { defaults = {} }
-assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite", NS)
 local previousSuite = MSUFSuite
 MSUFSuite = NS
 assert(loadfile(root .. "/MSUF_Suite_Tooltips/Bootstrap.lua"))("MSUF_Suite_Tooltips", private)

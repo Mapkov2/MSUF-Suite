@@ -63,7 +63,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         NS.menuOpened, NS.menuClosed = opened, closed
     end }
     local function Load(path) assert(loadfile(root .. "/MSUF_Suite_Skin/" .. path))("MSUF_Suite_Skin", NS) end
-    Load("../MSUF_Suite/Appearance/Safety.lua")
+    Load("../tools/fixtures/appearance_safety.lua")
     Load("Rendering/WindowFocusGeometry.lua")
     Load("Rendering/WindowFocusLayers.lua")
     assert(loadfile(arg[2] or root .. "/MSUF_Suite_Skin/Rendering/WindowFocusPopups.lua"))("MSUF_Suite_Skin", NS)

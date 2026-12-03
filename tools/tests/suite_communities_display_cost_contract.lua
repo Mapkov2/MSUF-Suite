@@ -19,7 +19,7 @@ do
         Cosmetics = { RestoreOwner = Ignore, Fade = Ignore }, ControlSkin = { DisableOwner = Ignore },
         Surface = { SetActive = function() selections = selections + 1 end }, Checkmarks = {},
     }
-    assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("Suite", ns)
+    assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("Suite", ns)
     assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/AdapterKit.lua"))("Skin", ns)
     local frame = Frame("CommunitiesFrame")
     local skin = assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/Communities.lua"))("Skin", ns)

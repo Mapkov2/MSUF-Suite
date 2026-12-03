@@ -142,7 +142,7 @@ namespace.LootRollHistory = {
     Share = function(entry) shares[#shares + 1] = entry end,
 }
 assert(loadfile(root .. "/MSUF_Suite/Appearance/Bootstrap.lua"))("MSUF_Suite", namespace.NS)
-assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite", namespace.NS)
+assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite", namespace.NS)
 assert(loadfile(dataPath))("MSUF_Suite_QualityOfLife", namespace)
 assert(loadfile(viewPath))("MSUF_Suite_QualityOfLife", namespace)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Loot/LootRollList.lua"))("MSUF_Suite_QualityOfLife", namespace)

@@ -144,7 +144,7 @@ Load("Core/Defaults.lua")
 Load("Core/DefaultsLooks.lua")
 NS.DB = NS.CopyValue(NS.Defaults)
 for _, file in ipairs({
-    "../MSUF_Suite/Appearance/Safety.lua", "Core/Registry.lua", "Core/Theme.lua", "../MSUF_Suite/Appearance/Cosmetics.lua", "Rendering/Geometry.lua",
+    "../tools/fixtures/appearance_safety.lua", "Core/Registry.lua", "Core/Theme.lua", "../MSUF_Suite/Appearance/Cosmetics.lua", "Rendering/Geometry.lua",
     "Rendering/Surface.lua", "Rendering/ControlSkin.lua", "Adapters/AdapterKit.lua",
     "Adapters/QuestRewardCards.lua", "Adapters/QuestWindow.lua"
 }) do Load(file) end
