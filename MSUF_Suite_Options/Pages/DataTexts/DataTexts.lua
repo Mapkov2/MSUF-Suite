@@ -98,90 +98,12 @@ local function SeasonStagesMenu(anchor)
     end)
 end
 
-local function SharedRules(ctx, b, reveal, section, title, rules, opts)
-    opts.onEnsureVisible = reveal
-    opts.onBuilt = function(_, entries) P.DataTextPage.Prepare(entries, section, reveal) end
-    local body = P.RuleSection(ctx, b, PAGE, ID, section, title, rules, opts)
-    return body
-end
+-- The crest menus open from their rows on the page (DataTextsShellEditors.lua).
+P.DataTextEditors = { CrestCurrencyMenu = CrestCurrencyMenu, SeasonStagesMenu = SeasonStagesMenu }
 
--- The settings of the built-in Clock, FPS, Latency, Durability and
--- Coordinates places.
-local function BuiltIn(ctx, b, reveal)
-    SharedRules(ctx, b, reveal, PAGE .. "_clock", Tr("Clock"), P.SectionRules(ID, "clock"), {
-        help = "Choose whether the Time place shows the realm clock or your computer's clock, in 12 or 24 hours, with or without seconds.",
-    })
-    SharedRules(ctx, b, reveal, PAGE .. "_warnings", Tr("Warning thresholds"), P.SectionRules(ID, "warnings"), {
-        help = "Bag space, Durability, FPS and Latency use the warning color at these limits.",
-    })
-    SharedRules(ctx, b, reveal, PAGE .. "_coordinates", Tr("Coordinates"), P.SectionRules(ID, "coordinates"), {})
-end
+-- The page runs on the editor shell (DataTextsShell.lua builds it).
+local function Build(ctx) return P.DataTextsShell.Build(ctx) end
 
-local function Shared(ctx, b, reveal)
-    SharedRules(ctx, b, reveal, PAGE .. "_minimizedWindows", Tr("Minimized windows"),
-        P.SectionRules(ID, "minimizedWindows"), { open = true, editWhileOff = true })
-    SharedRules(ctx, b, reveal, PAGE .. "_appearance", Tr("Shared bar style"),
-        P.SectionRules(ID, "appearance"), {
-            open = true,
-            help = "These settings apply to all bars until a bar uses its own style.",
-        })
-    SharedRules(ctx, b, reveal, PAGE .. "_textStyle", Tr("Shared text style"),
-        P.SectionRules(ID, "textStyle"), {
-            help = "Choose an MSUF font, outline, shadow and Smooth, Sharp or Slug rendering. Slug has no shadow. Label, value and warning colors are separate.",
-        })
-    BuiltIn(ctx, b, reveal)
-    if P.Suite.Client.isForever then
-        SharedRules(ctx, b, reveal, PAGE .. "_supplies", Tr("Supplies"), P.SectionRules(ID, "supplies"), {
-            help = [[Tracks carried ammunition and remembered reagents. Choose additional supplies from your bags;
-remembered reagents stay listed at zero. Bank items are excluded.]],
-            extra = function(body, y, width)
-                local button
-                button = P.Button(ctx, body, "Choose supplies from bags", 16, y, width,
-                    function() P.ComfortItemMenu(button, ID, "suppliesItems", "supplies", true) end,
-                    function() return not P.Combat() end, P.Meta(PAGE, ID, "action.supplies", "action", PAGE .. "_supplies"))
-                P.Button(ctx, body, "Forget remembered supplies", 16, y - 40, width, function()
-                    if P.Combat() then return end
-                    local saved = P.Suite.CharacterData("supplies")
-                    if saved then saved.items = {} end
-                    S.Apply(ID)
-                end, function() return not P.Combat() end,
-                    P.Meta(PAGE, ID, "action.forgetSupplies", "action", PAGE .. "_supplies"))
-                return y - 80
-            end,
-        })
-    end
-    SharedRules(ctx,b,reveal,PAGE..'_sources',Tr('Additional data sources'),P.SectionRules(ID,'sources'),{
-        help='Choose broker names and discovered currency IDs per place. Select your current-season crest currencies from the native currency list; saved currency selections work after login without visiting an upgrade NPC. Selection order and separator control the crest block. Observed upgrade stages remain available as an alternative after selecting an upgrade item this login. Hearthstone actions require a deliberate click.',
-        extra=function(body,y,width)
-            if not P.Suite.Client.modernEquipment then return y end
-            local button
-            local picker
-            picker=P.Button(ctx,body,'Choose crest currencies',16,y,width,function() CrestCurrencyMenu(picker) end,
-                function() return not P.Combat() end,P.Meta(PAGE,ID,'chooseCrestCurrencies','action',PAGE..'_sources'))
-            button=P.Button(ctx,body,'Choose observed seasonal stages',16,y-40,width,function()
-                SeasonStagesMenu(button)
-            end,function() return not P.Combat() end,P.Meta(PAGE,ID,'chooseSeasonStages','action',PAGE..'_sources'))
-            return y-80
-        end,
-    })
-    SharedRules(ctx, b, reveal, PAGE .. "_gold", Tr("Gold across characters"),
-        P.SectionRules(ID, "gold"), {
-            help = P.Help("While DataTexts and this choice are enabled, MSUF remembers this character's gold at login and after money changes. Hover a Gold or Session gold DataText to see the last known account total and up to eight other characters. No background scans are used.",
-                "Gold today requires the gold history in Suite Bags."),
-            extra = function(body, y, width)
-                P.Button(ctx, body, "Clear saved character gold", 16, y, width, P.ClearCharacterGold,
-                    function() return type(P.Suite.RootDB) == "table" end,
-                    P.Meta(PAGE, ID, "action.clearGold", "action", PAGE .. "_gold"))
-                return y - 40
-            end,
-        })
-end
-
-local function Build(ctx)
-    local b = P.W.PageBuilder(ctx)
-    P.DataTextPage.Build(ctx, b, Shared)
-end
-
-P.RegisterPage({ key = PAGE, label = "DataTexts", title = "DataTexts", build = Build, icon = { 5, 2 },
+P.RegisterPage({ key = PAGE, label = "Data bars", title = "Data bars", build = Build, icon = { 5, 2 },
     nav = "interface", navOrder = 6,
     aliases = { "datatext", "datatexts", "data bars", "info bar", "system info" } })

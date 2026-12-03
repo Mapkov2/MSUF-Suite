@@ -1,0 +1,480 @@
+local _, P = ...
+-- The DataTexts page on the shared editor shell (Suite pattern v2, Menu/EditorShell.lua):
+-- Parts | Preview | Inspector. The scope tabs are "All bars" (always first: the shared settings
+-- only) and then each configured bar (that bar's own settings only; DataTextsRegistry). The top bar
+-- holds "+ Add bar", "Delete bars" (the one place a bar is deleted), "Move in Edit Mode" (the shown bar)
+-- and the module switch. The preview is P.DataTextsPreview (true
+-- preview: only what is on); a click on an element selects its part, on the tab where that part
+-- lives. The preset gallery ("+ Add bar", a bar's "Apply preset to this bar" chip) opens as the
+-- editor's wide overlay over the list and the inspector; Back, Done and Esc close it.
+-- Performance: built on page open; repaints follow writes (page refreshers) and selection.
+local M, Tr, HM = P.M, P.Tr, P.HM
+local ID, PAGE = "dataTexts", "suite_dataTexts"
+local Registry, Page, Editors = P.DataTextsRegistry, P.DataTextPage, P.DataTextsShellEditors
+local Shell = {}
+P.DataTextsShell = Shell
+local Adapter = {}
+local workspaceState = {}
+
+local function Mod() return P.EditorRegistry.Module(ID) end
+local function Scope() return P.EditorRegistry.Scope(Mod()) end
+
+------------------------------------------------------------------ page state
+-- look: the "Add bar" gallery's style; key: the bar the next build opens (a bar just added);
+-- part: the part the next build selects again (a write that changed the page's shape rebuilt it).
+local function WorkspaceState()
+    local config = P.S.Config(ID)
+    if workspaceState.config ~= config then
+        workspaceState.config = config
+        workspaceState.key, workspaceState.look, workspaceState.part = nil, nil, nil
+    end
+    return workspaceState
+end
+Page.WorkspaceState = WorkspaceState
+
+-- Before a rebuild (P.RefreshDataTextPageShape): the selected part stays selected.
+function Shell.Remember()
+    local ui = Shell.ui
+    if ui and ui.body and ui.body:IsVisible() then WorkspaceState().part = ui.inspectedKey or "bar" end
+end
+
+------------------------------------------------------------------ scopes
+local function ValidScope(scope)
+    if scope == "allBars" then return true end
+    local bar = Registry.BarOf(scope)
+    for _, id in ipairs(Registry.Bars()) do if id == bar then return true end end
+    return false
+end
+
+-- The bar the preview paints: the scope's bar; on All bars a bar that uses the shared style (the last
+-- one shown first, a shown bar before a hidden one), none while every bar has its own style.
+local function PreviewBar()
+    local bar = Registry.Bar()
+    if bar then return bar end
+    local pick, pickShown
+    for _, id in ipairs(Registry.Bars()) do
+        if not Registry.OwnStyle(id) then
+            local shown = P.Get(ID, "bar" .. id .. "Enabled") == true
+            if id == Page.selectedBar and shown then return id end
+            if not pick or shown and not pickShown then pick, pickShown = id, shown end
+        end
+    end
+    return pick
+end
+Shell.PreviewBar = PreviewBar
+
+-- The toolbar moves the selected bar, or the previewed bar on All bars.
+local function MovedBar() return Registry.Bar() or PreviewBar() end
+
+local function CanMove()
+    local bar = MovedBar()
+    return bar ~= nil and P.EditModeReady() and P.S.Status(ID) == "Active" and P.Get(ID, "bar" .. bar .. "Enabled") == true
+end
+
+-- What the preview says where it draws no bar (on All bars only): every bar has its own style, with the
+-- bars named, or the bar it would draw is off.
+local function PreviewNote()
+    if Registry.Bar() then return nil end
+    local bar = PreviewBar()
+    if bar then
+        if P.Get(ID, "enabled") ~= false and P.Get(ID, "bar" .. bar .. "Enabled") == true then return nil end
+        return Tr("Nothing to draw: %s is off."):format(Page.BarName(bar))
+    end
+    local names = {}
+    for _, id in ipairs(Registry.Bars()) do names[#names + 1] = Page.BarName(id) end
+    return Tr("Every bar has its own style (%s). Open a bar's tab to see it."):format(table.concat(names, ", "))
+end
+
+-- A place is named with its data on a bar ("Place 2 · Clock"): the parts list, the breadcrumb and
+-- both searches read it on every paint (registry.Label).
+function Adapter.PartLabel(part, scope)
+    local slot, bar = part.row and part.row.index, Registry.BarOf(scope)
+    if slot and bar then return Registry.PlaceLabel(slot, bar) end
+end
+
+function Adapter.OnScope(scope)
+    local bar = Registry.BarOf(scope)
+    if bar then Page.selectedBar = bar end
+    Registry.SetBar(bar)
+    local ui = Shell.ui
+    if not ui then return end
+    if ui.preview then ui.preview:Refresh() end
+    local move = ui.topActions and ui.topActions.move
+    if move then move:SetEnabled(not P.Combat() and CanMove()) end
+    P.DataTextsShellFields.Refresh(ui)
+end
+
+------------------------------------------------------------------ switches
+local function PlaceSwitch(part, scope, on)
+    local bar, slot = Registry.BarOf(scope), part.row and part.row.index
+    if not (bar and slot) then return nil end
+    if not on then return P.SetMany(ID, P.Suite.DataTextRemoveSlotValues(P.S.Config(ID), bar, slot)) and true or false end
+    -- Turning a place on asks for its data (the picker writes it).
+    local ui = Shell.ui
+    local anchor = ui and (ui.inspector or ui.body)
+    if anchor then P.DataTextsSourcePicker.Open(anchor, bar, slot, function() P.Refresh() end) end
+    return true
+end
+
+function Adapter.WritePresence(part, scope, on) return PlaceSwitch(part, scope, on) end
+
+------------------------------------------------------------------ data-specific rows
+-- A place's menu button label shows only while the place holds the Micro Menu (as the old place
+-- editor and the menu search did); its other rows always show, so every setting stays searchable.
+-- A row with showWhen shows only while it holds (MergedRows); the condition names its bar with "*".
+local function SourcesOf(spec)
+    if spec.keys[1]:find("^bar%d+Slot%d+MenuLabel$") then return "microMenu" end
+end
+
+local ConditionShown = P.MergedRows.RowShown(ID)
+
+local function WhenShown(spec, scope)
+    local _, bar = Registry.TemplateOf(spec.keys[1])
+    local showWhen = spec.record.showWhen:gsub("%*", tostring(bar or Registry.BarOf(scope) or ""))
+    return ConditionShown({ record = { showWhen = showWhen } }, scope) ~= false
+end
+
+function Adapter.RowShown(spec, scope)
+    if spec.record and spec.record.showWhen then return WhenShown(spec, scope) end
+    local sources = SourcesOf(spec)
+    if not sources then return nil end
+    local _, bar, slot = Registry.TemplateOf(spec.keys[1])
+    bar = bar or Registry.BarOf(scope)
+    if not (bar and slot) then return true end
+    local source = Registry.PlaceSource(bar, slot)
+    return type(source) == "string" and (" " .. sources .. " "):find(" " .. source .. " ", 1, true) ~= nil
+end
+
+-- Search finds only the rows a place shows for its data.
+function Adapter.Searchable(_, key)
+    if not key:find("^bar%d+Slot%d+MenuLabel$") then return true end
+    local record = Mod().registry.Setting(key)
+    return not record or Adapter.RowShown({ record = record, keys = { key } }) ~= false
+end
+
+-- A place's data changed: its All settings rows and the page search follow (its name follows on
+-- the next paint, Adapter.PartLabel).
+local function WatchSources(ctx, ui)
+    local last
+    M.TrackRefresh(ctx, function()
+        local bar = Registry.Bar()
+        local parts = {}
+        for slot = 1, P.Suite.DataTextSlotLimit do parts[slot] = tostring(bar and Registry.PlaceSource(bar, slot)) end
+        local signature = table.concat(parts, ",")
+        if signature == last then return end
+        last = signature
+        local searchState = Mod().searchState
+        if searchState then searchState.index = nil end
+        local panel = Mod().allSettings.Current(ui)
+        if panel and panel.frame:IsVisible() then Mod().allSettings.Layout(ui, panel) end
+    end)
+end
+
+------------------------------------------------------------------ menu search
+-- The menu search sees the bars configured now, and each bar's actions (the Whole data bar's
+-- chips; a hit opens that bar).
+function Adapter.PrepareSearch() Registry.Sync() end
+
+-- A bar is deleted from the top bar's "Delete bars" only (its search row: Menu/SearchActions.lua);
+-- Its Move button also has one exact control. Each configured bar keeps its own search identity and scope.
+function Adapter.Redirect(target)
+    local control = target.controlId
+    if type(control) ~= "string" then return end
+    -- Earlier generic favourites carried a settings section. Keep the currently selected bar when opening them.
+    if target.sectionId == PAGE .. "_bar_shown" and control == P.Meta(PAGE, ID, "action.moveBar", "action").controlId then
+        return PAGE, { pageKey = PAGE, controlId = control, label = target.label }
+    end
+    local scope = control:match("%.(bar%d+)%.")
+    if not scope then return end
+    local action
+    for _, key in ipairs({ "move", "shared", "addPlace", "remove" }) do
+        if control == P.Meta(PAGE, ID, scope .. "." .. key, "action").controlId then action = key break end
+    end
+    if not action then return end
+    Registry.Sync()
+    if not ValidScope(scope) then return end
+    if action == "shared" then
+        return PAGE, { pageKey = PAGE, sectionId = PAGE .. "_appearance", label = target.label }
+    end
+    local section = PAGE .. "_" .. scope
+    if action == "addPlace" then section = section .. "_places"
+    else control = P.Meta(PAGE, ID, action == "remove" and "action.deleteBars" or "action.moveBar", "action", section).controlId end
+    return PAGE, { pageKey = PAGE, controlId = control, sectionId = section, label = target.label }
+end
+local BAR_ACTIONS = { { "manage", "Apply preset to this bar" }, { "duplicate", "Duplicate bar" } }
+function Adapter.SearchRows(rows, page)
+    for _, bar in ipairs(Registry.Bars()) do
+        local section = PAGE .. "_bar" .. bar
+        local name = Page.BarName(bar)
+        local show = P.Meta(PAGE, ID, "bar" .. bar .. "Enabled", "setting", section)
+        rows[#rows + 1] = { pageKey = page.key, kind = "toggle", label = Tr("Show bar"), section = name,
+            keywords = { "DataTexts", name, "Show bar", "Hide bar", Tr("Hide bar") }, suiteModuleId = ID,
+            suiteRuleKey = "bar" .. bar .. "Enabled", settingKey = show.settingKey, sectionId = section,
+            editorAction = true }
+        for _, action in ipairs(BAR_ACTIONS) do
+            local meta = P.Meta(PAGE, ID, "bar" .. bar .. "." .. action[1], "action", section)
+            rows[#rows + 1] = { pageKey = page.key, kind = "button", label = Tr(action[2]), section = name,
+                keywords = { "DataTexts", name, action[2] }, suiteModuleId = ID, controlId = meta.controlId,
+                sectionId = section, editorAction = true }
+        end
+    end
+end
+
+------------------------------------------------------------------ chips
+-- The bar's and the places' action chips (DataTextsShellChips.lua; Move in Edit Mode is a top bar button).
+Adapter.Actions = P.DataTextsShellChips.Actions
+
+-- MSUF's outline gear on the Border part: the shared or this bar's own border size.
+function Adapter.Outline(part, scope)
+    if part.key ~= "border" then return nil end
+    local bar = Registry.BarOf(scope)
+    return bar and P.Suite.DataTextBarStyleKey(bar, "borderSize") or "borderSize"
+end
+
+-- The Layer chip (EditorChips) selects the bar in the preview, then opens MSUF's layer overview for it (an older
+-- host: the Suite's own layer menu).
+function Adapter.LayerOptions(ui) return P.DataTextsShellFields.LayerOptions(ui or Shell.ui) end
+function Adapter.OpenLayer(ui, anchor) return P.DataTextsShellFields.OpenLayer(ui or Shell.ui, anchor) end
+
+------------------------------------------------------------------ preview
+local function SelectedSlot(ui)
+    local key = ui and ui.inspectedKey
+    return type(key) == "string" and tonumber(key:match("^place(%d+)$")) or nil
+end
+
+-- A click on a preview element selects its part, on the tab where the part lives: a bar element
+-- on All bars opens the shown bar's tab; a shared style element on a bar tab opens All bars.
+function Shell.SelectElement(partKey)
+    local mod = Mod()
+    local part = mod.nav and mod.nav.ui and partKey and mod.registry.Part(partKey)
+    if not part or P.Combat() then return false end
+    local scope = Scope()
+    if not mod.registry.HasScope(part.applies, scope) then
+        local bar = PreviewBar()
+        local target = bar and mod.registry.HasScope(part.applies, "bar" .. bar) and "bar" .. bar or "allBars"
+        if not mod.registry.HasScope(part.applies, target) then return false end
+        mod.adapter.SetScope(target)
+    end
+    return mod.nav.SelectPart(part.key)
+end
+
+function Shell.SelectPlace(slot)
+    if slot then return Shell.SelectElement("place" .. slot) end
+end
+
+-- A setting's element in the preview: its place, else its style element, else the whole bar; the
+-- selection bar focuses the setting's exact field.
+function Adapter.SelectInPreview(partKey, key, ui)
+    ui = ui or Shell.ui
+    if not ui then return false end
+    local slot = type(partKey) == "string" and tonumber(partKey:match("^place(%d+)$"))
+    ui.inspectedKey = partKey ~= "bar" and partKey or nil
+    if ui.preview then ui.preview:SetSelectedSlot(slot) end
+    -- The Layer chip opens its popup next (adapter.OpenLayer): no field takes the keyboard then.
+    local record = key and Mod().registry.Setting(key)
+    P.DataTextsShellFields.Refresh(ui, not (record and record.geometry == "layer") and key or nil)
+    return true
+end
+
+function Adapter.Hover(ui, partKey, entering)
+    local slot = type(partKey) == "string" and tonumber(partKey:match("^place(%d+)$"))
+    if not (ui and ui.preview and slot) then return end
+    local button = ui.preview.slots and ui.preview.slots[slot]
+    if button and button.hover then button.hover:SetShown(entering == true and button:IsShown()) end
+end
+
+-- "Add data" (the Places chip): the next free place's data, then that place.
+function Shell.AddData(anchor)
+    local bar = Registry.Bar()
+    if not bar or P.Combat() then return end
+    local slot = Registry.FirstFreePlace(bar)
+    if slot then P.DataTextsSourcePicker.Open(anchor, bar, slot, function() Shell.SelectPlace(slot) end) end
+end
+
+local function Preview(ctx, ui, parent)
+    if #Registry.Bars() == 0 then return nil end
+    return P.DataTextsPreview.Build(ctx, parent, PreviewBar, { x = 0, y = 0, width = 420, height = 420,
+        note = PreviewNote, onContent = function(height) P.EditorShell.PreviewHeight(ui, height) end,
+        selectedSlot = function() return SelectedSlot(ui) end,
+        selectedPart = function() return ui.inspectedKey or "bar" end,
+        onSelect = function(slot) Shell.SelectPlace(slot) end,
+        onElement = function(partKey) Shell.SelectElement(partKey) end,
+        onMove = function(from, to) Editors.MoveSlot(Registry.Bar() or PreviewBar(), from, to) end })
+end
+
+------------------------------------------------------------------ gallery overlay
+local function GalleryOpen()
+    local overlay = Mod().overlay
+    local current = overlay and overlay.IsOpen() and overlay.Current()
+    return current and (current.overlay == "addBar" or current.overlay == "presets") or false
+end
+
+-- "+ Add bar" (target nil) or a bar's "Apply preset to this bar" (target = bar id).
+function Page.OpenGallery(target)
+    local ui, mod = Shell.ui, Mod()
+    if P.Combat() or not (ui and mod.overlay) then return false end
+    -- "Add bar" is the module's ("All bars › Whole data bar › Add bar"); it keeps the shown tab.
+    local id, scope = "addBar", "allBars"
+    if target then
+        id, scope = "presets", "bar" .. target
+        if not ValidScope(scope) then return false end
+        if Scope() ~= scope then mod.adapter.SetScope(scope) end
+    end
+    return mod.overlay.Open(ui, id, "bar", scope) ~= nil
+end
+
+function Page.CloseGallery()
+    if not GalleryOpen() then return false end
+    Mod().overlay.Close()
+    return true
+end
+
+-- The bar a preset was applied to shows next (its tab, its whole bar part).
+function Page.ShowBar(bar)
+    Page.CloseGallery()
+    local scope = bar and "bar" .. bar
+    if not (scope and ValidScope(scope) and Shell.ui) then return end
+    Mod().adapter.SetScope(scope)
+    Mod().nav.SelectPart("bar")
+end
+
+Adapter.Overlays = {
+    addBar = function(ui, holder, _, y, width)
+        return P.DataTextPresetPage.BuildInto(ui.ctx, holder.frame, y, width, nil, WorkspaceState)
+    end,
+    presets = function(ui, holder, variant, y, width)
+        return P.DataTextPresetPage.BuildInto(ui.ctx, holder.frame, y, width, Registry.BarOf(variant), WorkspaceState)
+    end,
+}
+-- One "Add bar" gallery; one preset gallery per bar.
+function Adapter.OverlayVariant(id, scope) return id == "addBar" and "add" or scope end
+
+------------------------------------------------------------------ top bar
+local function Move()
+    local bar = MovedBar()
+    if bar and CanMove() then P.MoveOnScreen(ID, "bar" .. bar, true) end
+end
+
+-- Left to right as on every page: the page's own buttons, then Move in Edit Mode, then the module switch.
+local function TopSpec()
+    local section = PAGE .. "_bar_shown"
+    local function CountBelow(limit) return #P.Suite.DataTextBarIDs(P.S.Config(ID)) < limit end
+    return { page = PAGE, module = ID,
+        buttons = {
+            { id = "addBar", label = "+ " .. Tr("Add bar"), role = "success", click = function() Page.OpenGallery(nil) end,
+              enabled = function() return CountBelow(Registry.MAX_BARS) end,
+              meta = P.Meta(PAGE, ID, "action.addBar", "action", PAGE .. "_bar_look") },
+            { id = "deleteBars", label = "Delete bars", role = "destructive",
+              press = function(button) Page.OpenBarRemoval(button, Registry.Bar()) end,
+              enabled = function() return not CountBelow(1) end,
+              meta = P.Meta(PAGE, ID, "action.deleteBars", "action", section) },
+            { id = "move", label = "Move in Edit Mode",
+              click = Move, enabled = CanMove,
+              meta = P.Meta(PAGE, ID, "action.moveBar", "action") },
+        },
+        switch = { label = "Enable data bars", get = function() return P.Get(ID, "enabled") end,
+            set = function(value) P.Set(ID, "enabled", value) end, meta = P.Meta(PAGE, ID, "enabled", "setting", section) } }
+end
+
+------------------------------------------------------------------ build
+local function Restore(mod, state)
+    local key = state.part
+    state.part = nil
+    local part = key and mod.registry.Part(key)
+    if part and mod.registry.HasScope(part.applies, mod.scope) then mod.nav.SelectPart(part.key) end
+end
+
+-- The parts list shows a bar's places with data and its next free place (the others stay in the
+-- registry, so both searches find and open them; EditorShell asks adapter.Listed).
+function Adapter.Listed(part, scope)
+    local slot = part and part.row and part.row.index
+    return not slot or Registry.PlaceListed(Registry.BarOf(scope), slot)
+end
+
+local function Hooks(ui)
+    local refresh = ui.RefreshSelection
+    function ui:RefreshSelection()
+        refresh(self)
+        if self.preview then self.preview:SetSelectedSlot(SelectedSlot(self)) end
+        P.DataTextsShellFields.Refresh(self)
+    end
+end
+
+local function BuildEditor(ctx)
+    local mod, state = Mod(), WorkspaceState()
+    if type(state.key) == "number" then mod.scope = "bar" .. state.key end
+    state.key = nil
+    if not ValidScope(mod.scope) then mod.scope = "allBars" end
+    Shell.ui = nil
+    Adapter.OnScope(mod.scope)
+    local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Data bars", height = 660, compactScopesAbove = 8,
+        preview = function(shell, parent) return Preview(ctx, shell, parent) end,
+        room = function(width) return P.EditorTopBar.Room(width, TopSpec()) end,
+        actions = function(head, shell) P.EditorTopBar.Actions(ctx, head, shell, TopSpec()) end })
+    Shell.ui, ctx.dataTextShell = ui, ui
+    Hooks(ui)
+    P.MergedRows.Watch(ctx, ID)
+    WatchSources(ctx, ui)
+    P.DataTextsShellFields.Attach(ui)
+    P.DataTextsShellMotion.Attach(ui)
+    Restore(mod, state)
+    return ui
+end
+
+-- Preset section ids (the presets' search rows, the Skin page's micro menu link) open the gallery:
+-- suite_dataTexts_presets -> "+ Add bar", suite_dataTexts_bar<N>_presets -> that bar's presets.
+local function PresetSection(section)
+    if section == PAGE .. "_presets" then return "add" end
+    local bar = tonumber(section:match("^" .. PAGE .. "_bar(%d+)_presets$") or "")
+    if bar and ValidScope("bar" .. bar) then return bar end
+end
+
+-- Wraps the editor's resolver: a preset id opens the gallery overlay, any other id closes it.
+local function InstallResolver(ctx)
+    local entry = ctx.entry
+    if not entry then return end
+    local resolve = HM.GetMissingSectionResolver(entry)
+    HM.SetMissingSectionResolver(entry, function(section)
+        if type(section) ~= "string" or P.Combat() then return nil end
+        local target = PresetSection(section)
+        if not target then
+            Page.CloseGallery()
+            local mod = Mod()
+            if not mod.hostState.pending then
+                local _, group, info = Registry.LegacyTarget(section)
+                if info and info.bar and mod.nav.RevealSection(section) then
+                    local panel = mod.allSettings.Current(mod.nav.ui)
+                    local shown = panel and panel.groups[group]
+                    return shown and shown.frame or mod.nav.ui.inspector
+                end
+            end
+            return resolve and resolve(section) or nil
+        end
+        if not Page.OpenGallery(target ~= "add" and target or nil) then return nil end
+        return Mod().overlay.frame
+    end)
+end
+
+function Shell.Build(ctx)
+    Registry.Sync()
+    local ui = BuildEditor(ctx)
+    InstallResolver(ctx)
+    return ui
+end
+
+-- The section an old search target or link opens (P.DataTextSearchTarget kept for Menu/Search.lua).
+function P.DataTextSearchTarget(rule)
+    local mod = Mod()
+    if not mod.nav then return nil end
+    return mod.nav.SearchTarget(rule)
+end
+
+Adapter.Editors = Editors.EDITORS
+Adapter.BasicsRows = Editors.BASICS
+local _, registered = P.EditorShell.Register(ID, Registry.spec, Adapter)
+registered.rows.OVERLAY_TITLES.addBar, registered.rows.OVERLAY_TITLES.presets = "Add bar", "Apply preset to this bar"
+Shell.adapter = Adapter
+
+P.Suite.HostBridge.RegisterPageBack(M, PAGE, function()
+    if GalleryOpen() then return Page.CloseGallery end
+end)

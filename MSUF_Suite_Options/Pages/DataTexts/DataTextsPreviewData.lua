@@ -62,6 +62,9 @@ function Data.Sample(source, style, config, block)
     end
     if source == "broker" and config[block .. "Broker"] ~= "" then name = config[block .. "Broker"] or name end
     if source == "crests" then value = "90" .. (config.crestSeparator or " / ") .. "120" end
+    -- A live value while the editor preview animates (DataTextsShellMotion sets it around a repaint).
+    local live = Data.live and Data.live[source]
+    if live then value = live end
     local showName = style.showLabels and (source ~= "clock" or style.clockLabel)
     return showName and name or "", value
 end

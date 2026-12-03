@@ -25,15 +25,9 @@ local bridge = {}
 assert(loadfile(root..'/MSUF_Suite_Options/Menu/Bridge.lua'))('Options',bridge)
 P.ProfileGuard = bridge.ProfileGuard
 assert(loadfile(root..'/MSUF_Suite_Options/Pages/DataTexts/DataTexts.lua'))('Options',P)
-local function Upvalue(callback,wanted)
- for i=1,50 do
-  local name,value=debug.getupvalue(callback,i)
-  if not name then break end
-  if name==wanted then return value end
- end
-end
-local shared=assert(Upvalue(page.build,'Shared'),'the page must provide its shared settings builder')
-local picker=Upvalue(shared,'CrestCurrencyMenu')
+-- The page runs on the editor shell; its crest rows open the exported menus (DataTextsShellEditors).
+assert(page.build,'the page must register its build')
+local picker=P.DataTextEditors and P.DataTextEditors.CrestCurrencyMenu
 assert(picker,'real options picker closure must be reachable')
 local expanded=false
 C_CurrencyInfo={GetCurrencyInfo=function(id) return {name='Selected '..id,iconFileID=44} end,
@@ -67,7 +61,7 @@ buttons['Clear selection']()
 assert(config.crestMode==2 and config.crestCurrencyIDs=='','clear keeps manual empty mode')
 -- The observed seasonal stages come from the load-on-demand DataTexts addon
 -- (S.DataTextExtraSources, P.S); before it loads, only the reset is offered.
-local stages=Upvalue(shared,'SeasonStagesMenu')
+local stages=P.DataTextEditors.SeasonStagesMenu
 assert(stages,'season stage menu closure must be reachable')
 S.DataTextExtraSources=nil
 stages({})

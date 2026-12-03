@@ -2,19 +2,28 @@ local root = assert(arg[1]):gsub("\\", "/")
 arg[4] = "fixture"
 local F = dofile(root .. "/tools/tests/suite_menu_geometry_contract.lua")
 local M, P, mw = F.M, F.P, F.mw
-local PAGE = "suite_dataTexts"
+local PAGE, ID = "suite_dataTexts", "dataTexts"
 local SECTION = PAGE .. "_presets"
+-- The DataTexts page on the editor shell (pattern v2): the preset gallery ("+ Add bar", a bar's
+-- "Apply preset to this bar") opens as the editor's wide overlay over the parts list and the
+-- inspector (P3, owner 2026-12-01: an overlay, not a page that replaces the editor); its Back, Esc
+-- and the page Back close it and the editor keeps its bar, part and scroll. "All bars" is the first
+-- scope tab. This replaces the old workspace deck checks one to one.
 
-local built, build = {}, P.DataTextPage.Build
-P.DataTextPage.Build = function(ctx, ...)
-    build(ctx, ...)
-    built[ctx.entry] = ctx.dataTextWorkspace
+local built, build = {}, P.DataTextsShell.Build
+P.DataTextsShell.Build = function(ctx, ...)
+    local result = build(ctx, ...)
+    built[ctx.entry] = ctx
+    return result
 end
+local mod = assert(P.EditorRegistry.Modules()[ID], "DataTexts has no editor module")
 
-local function Workspace()
+local function Ctx()
     assert(M.activeKey == PAGE, "Back left DataTexts")
     return assert(built[M.cache[PAGE]])
 end
+local function Shell() return assert(Ctx().dataTextShell, "the DataTexts editor is not shown") end
+local function Scope() return P.EditorRegistry.Scope(mod) end
 
 local function Click(button)
     assert(button and button:IsVisible() and button:IsEnabled(), "expected an available menu button")
@@ -22,14 +31,17 @@ local function Click(button)
     mw:RunTimers(1000)
 end
 
-local function Gallery()
-    local workspace = Workspace()
-    assert(workspace.deck.selected == "add", "window transition lost the Add Bar gallery")
-    return workspace.deck.views.add.cards
+-- The open gallery overlay (id "addBar" or "presets") and its cards.
+local function Gallery(id)
+    assert(Ctx().dataTextShell and mod.overlay.IsOpen(), "the preset gallery overlay is not open")
+    local content = mod.overlay.Current()
+    assert(not id or content.overlay == id, "the wrong gallery opened: " .. tostring(content.overlay))
+    assert(content.special and content.special.dataTextCards, "the gallery overlay has no cards")
+    return content.special.dataTextCards, content
 end
 
-local function CheckCards(stacked)
-    local cards = Gallery()
+local function CheckCards(stacked, cards)
+    cards = cards or Gallery()
     local first, second = cards[1], cards[2]
     for _, card in ipairs(cards) do
         assert(card.title:GetParent() == card.frame and card.preview.host:GetParent() == card.frame
@@ -48,28 +60,14 @@ local function CheckCards(stacked)
     end
 end
 
-local config = P.S.Config("dataTexts")
-config.barIds = "1,2"
-assert(M.SelectPage(PAGE))
-mw:RunTimers(1000)
-Workspace().choose(2, "details", 3)
-M.scrollFrame:SetVerticalScroll(67)
-Click(Workspace().buttons.add)
-assert(M.scrollFrame:GetVerticalScroll() == 0, "Add Bar opened with its heading offscreen")
-Click(M.pageHistoryBackButton)
-assert(Workspace().deck.selected == 2 and P.DataTextPage.selections[2].slot == 3,
-    "Back did not return to the same bar and slot")
-assert(M.GetPageHistoryState().previousPage == "home", "local Back consumed the Menu2 page history")
-assert(M.scrollFrame:GetVerticalScroll() == 67, "Back did not restore the editor scroll")
+-- The control of a setting's row in the shown All settings panel (nil when the row is not shown).
+local function RowControl(key)
+    local panel = mod.allSettings.Current(Shell())
+    local row = panel and panel.rowByKey[key]
+    if not (row and row.frame:IsShown()) then return nil end
+    return row.widgets[1]
+end
 
-local shared = assert(Workspace().buttons.shared, "All bars is missing from the top of the page")
-local _, relative, _, _, y = shared:GetPoint()
-assert(relative == Workspace().navigation and y > -30 and shared:GetText() == P.Tr("All bars"),
-    "All bars is missing from the top of the page")
-Click(shared)
-assert(Workspace().deck.selected == "shared" and M.scrollFrame:GetVerticalScroll() == 0,
-    "All bars did not open at the top of its settings")
-local minimized = assert(M.cache[PAGE].sections[PAGE .. "_minimizedWindows"], "minimized-windows section missing")
 local function FindSetting(frame, key)
     local meta = P.HM.GetControlSearchMeta(frame)
     if meta and meta.settingKey == "msufsuite.dataTexts." .. key then return frame end
@@ -78,13 +76,46 @@ local function FindSetting(frame, key)
         if match then return match end
     end
 end
-local position = assert(FindSetting(minimized, "minimizedWindowsPoint"), "taskbar position control missing")
-local toggle = assert(FindSetting(minimized, "showMinimizedWindows"), "taskbar toggle missing")
+
+-- 1. "+ Add bar" opens the gallery overlay over the editor; its Back and the page Back close it and
+-- the editor keeps its bar, part and scroll. "All bars" is the first tab.
+local config = P.S.Config(ID)
+config.barIds = "1,2"
+assert(M.SelectPage(PAGE))
+mw:RunTimers(1000)
+local scopes = mod.registry.Scopes()
+assert(scopes[1] == "allBars" and scopes[2] == "bar1" and scopes[3] == "bar2" and #scopes == 3,
+    "the scope tabs are not All bars followed by the configured bars")
+mod.adapter.SetScope("bar2")
+assert(mod.nav.SelectPart("place3"))
+mw:RunTimers(200)
+M.scrollFrame:SetVerticalScroll(67)
+local editor = Shell()
+Click(editor.topActions.addBar)
+local _, content = Gallery("addBar")
+assert(Shell() == editor and mod.overlay.frame:IsShown(), "the gallery replaced the editor instead of opening over it")
+Click(mod.overlay.frame.back)
+assert(not mod.overlay.IsOpen() and Shell() == editor, "the overlay's Back did not close the gallery")
+assert(Scope() == "bar2" and Shell().inspectedKey == "place3", "the gallery lost the bar and place")
+assert(M.scrollFrame:GetVerticalScroll() == 67, "the gallery moved the editor scroll")
+Click(editor.topActions.addBar)
+assert(Gallery("addBar") and mod.overlay.Current() == content, "the gallery was built twice")
+Click(M.pageHistoryBackButton)
+assert(not mod.overlay.IsOpen() and M.activeKey == PAGE, "the page Back did not close the gallery first")
+assert(M.GetPageHistoryState().previousPage == "home", "local Back consumed the Menu2 page history")
+
+-- 2. All bars is a scope tab; the minimized windows part keeps its anchor grid and works while
+-- the module is off.
+mod.adapter.SetScope("allBars")
+mw:RunTimers(200)
+assert(Scope() == "allBars" and Shell().selector, "All bars is missing from the top of the page")
+assert(mod.nav.Reveal("minimizedWindowsPoint", { quiet = true }), "the taskbar position is not revealable")
+mw:RunTimers(200)
+local position = assert(RowControl("minimizedWindowsPoint"), "taskbar position control missing")
 assert(config.showMinimizedWindows == false and position:GetValue() == 8, "legacy taskbar defaults changed")
 local wasEnabled = config.enabled
-assert(P.S.Set("dataTexts", "enabled", false))
+assert(P.S.Set(ID, "enabled", false))
 mw:RunTimers(1000)
-assert(position:IsEnabled() and toggle:IsEnabled(), "taskbar settings require enabling individual data bars")
 local restore = F.env.CreateFrame("Button", nil, F.env.UIParent)
 F.MenuWorld.FireVisibilityScripts(restore)
 restore:SetSize(154, 26)
@@ -92,80 +123,118 @@ restore:SetPoint("CENTER", F.env.UIParent, "CENTER")
 restore:Hide()
 P.Suite.MinimizedWindows.Track(restore)
 restore:Show()
-assert(P.S.Set("dataTexts", "showMinimizedWindows", true))
+assert(P.S.Set(ID, "showMinimizedWindows", true))
 local _, strip = restore:GetPoint()
 assert(strip:GetPoint() == "BOTTOM", "the default taskbar is not on the bottom edge")
-position._msuf2OnValueChanged(3)
+-- The position is an anchor grid: its top right cell stores choice 3.
+assert(position.cells and position.cells[3].value == 3, "the taskbar position is not an anchor grid")
+F.MenuWorld.FireScript(position.cells[3], "OnClick", "LeftButton")
 assert(config.minimizedWindowsPoint == 3 and strip:GetPoint() == "TOPRIGHT",
     "the menu did not save the position and move the docked window")
 restore:Hide()
-assert(P.S.Set("dataTexts", "showMinimizedWindows", false))
-assert(P.S.Set("dataTexts", "enabled", wasEnabled))
+assert(P.S.Set(ID, "showMinimizedWindows", false))
+assert(P.S.Set(ID, "enabled", wasEnabled))
+
+-- 3. The gallery's cards pair up in the overlay and stack in a narrow one; a window rebuild keeps
+-- the editor's scope; the overlay's Done closes it.
 M.pageBackStack = {}
 M.RefreshPageHistoryNav()
-Click(Workspace().buttons.add)
-CheckCards(false)
-local section = M.cache[PAGE].sections[SECTION]
-section:SetWidth(440)
-F.MenuWorld.FireScript(section, "OnSizeChanged", 440, section:GetHeight())
-CheckCards(true)
-
+Click(Shell().topActions.addBar)
+local cards, content = Gallery()
+CheckCards(content.width - 16 < 570, cards)
+-- Exercise both sides of the responsive breakpoint regardless of the initial menu window.
+for _, width in ipairs({ 440, 720 }) do
+    local holder = F.env.CreateFrame("Frame", nil, F.env.UIParent)
+    holder:SetSize(width, 900)
+    local _, sized = P.DataTextPresetPage.BuildInto(Ctx(), holder, 0, width, nil, P.DataTextPage.WorkspaceState)
+    CheckCards(width == 440, sized)
+end
+Click(mod.overlay.frame.done)
+assert(not mod.overlay.IsOpen(), "Done did not close the gallery")
 local normal = M.cache[PAGE]
 assert(M.MaximizeSlashMenuWindow())
 mw:RunTimers(1000)
-Gallery()
-assert(M.cache[PAGE] ~= normal, "fixture did not exercise a newly built maximized view")
+assert(M.cache[PAGE] ~= normal and Scope() == "allBars" and Shell(), "a maximized rebuild lost the All bars view")
 assert(M.MinimizeSlashMenuWindow())
 mw:RunTimers(1000)
 assert(not M.frame:IsShown() and M.minimizedBar:IsShown(), "fixture did not minimize the window")
 assert(M.RestoreMinimizedSlashMenu())
 mw:RunTimers(1000)
-Gallery()
-assert(M.MaximizeSlashMenuWindow())
-mw:RunTimers(1000)
-Gallery()
-assert(M.cache[PAGE] == normal, "fixture did not exercise the cached normal view")
-Click(M.pageHistoryBackButton)
-assert(Workspace().deck.selected == "shared", "Back after resize lost the originating All bars view")
+assert(Scope() == "allBars" and Shell(), "restoring the window lost the All bars view")
 
-assert(M.MaximizeSlashMenuWindow())
-mw:RunTimers(1000)
-assert(Workspace().deck.selected == "shared", "restoring a cached layout reopened a dismissed gallery")
-Click(Workspace().buttons.add)
-local back
-for _, control in ipairs({ M.cache[PAGE].sections[SECTION]:GetChildren() }) do
-    local label = P.HM.GetControlLabel(control)
-    if label and label:GetText() == P.Tr("Back") then back = control end
+-- 4. The rebuilt editor (above) opens the gallery in a new overlay over its own inspector
+-- (EditorOverlay.Open), and the cards show their buttons' state at once, without a page refresh
+-- (EditorOverlay.Special runs their refreshers when it builds or opens them).
+local nextBar = P.Suite.DataTextNextBarID
+P.Suite.DataTextNextBarID = function() return nil end
+assert(P.DataTextPage.OpenGallery(nil), "the gallery did not open on the rebuilt editor")
+assert(mod.overlay.frame:GetParent() == Shell().inspector:GetParent() and mod.overlay.frame:IsVisible(),
+    "the gallery opened in the old editor's overlay")
+for _, card in ipairs((Gallery("addBar"))) do
+    assert(not card.button:IsEnabled(), "a card's button showed its state only after a page refresh")
 end
-Click(back)
-assert(Workspace().deck.selected == "shared", "the in-gallery Back button did not return to DataTexts")
-
-Click(Workspace().buttons.add)
-local gallery = Gallery()
+P.DataTextPage.CloseGallery()
+P.Suite.DataTextNextBarID = nextBar
+-- A preset adds a bar and opens it; its preview shows the compass sample.
+Click(Shell().topActions.addBar)
+local gallery = Gallery("addBar")
 Click(gallery[1].button)
 local created = P.Suite.DataTextBarIDs(config)[3]
-assert(created and Workspace().deck.selected == created, "adding a preset did not open the new bar editor")
+assert(created and Scope() == "bar" .. created and Shell(), "adding a preset did not open the new bar editor")
 local compassChoice = assert(P.DataTextsSourcePicker.Choices("compass")[1])
 assert(compassChoice.available and compassChoice.key == "compass" and compassChoice.index == P.Suite.DataTextSourceIndex.compass)
 local prefix = "bar" .. created
-assert(P.S.SetMany("dataTexts", { [prefix .. "Slot1"] = compassChoice.index, [prefix .. "Width"] = 650,
-    [prefix .. "Height"] = 28 }))
-local editor = assert(Workspace().deck.views[created])
-editor.preview:Refresh()
-local previewSlot = editor.preview.slots[1]
+assert(P.S.SetMany(ID, { [prefix .. "Slot1"] = compassChoice.index, [prefix .. "Width"] = 650, [prefix .. "Height"] = 28 }))
+mw:RunTimers(200)
+local preview = assert(Shell().preview, "the editor has no preview")
+preview:Refresh()
+local previewSlot = preview.slots[1]
 assert(previewSlot.dataCompass.showing and not previewSlot.label:IsShown(), "the panel preview lost the compass strip")
 assert(P.Suite.Compass.SlotText(previewSlot) == "90\194\176", "the preview did not use the static sample")
 
-Workspace().choose(created, "content", 1)
-local slotSection = PAGE .. "_bar" .. created .. "_slot1"
-local slot = assert(M.cache[PAGE].sections[slotSection])
-local soundKey = prefix .. "Slot1MenuSound"
-assert(not FindSetting(slot, soundKey), "the compass slot offered the menu sound setting")
-assert(P.S.Set("dataTexts", prefix .. "Slot1", P.Suite.DataTextSourceIndex.microMenu))
+-- 5. The menu button label shows only on a Micro Menu place (search follows); the sound row too.
+local soundKey, labelKey = prefix .. "Slot1MenuSound", prefix .. "Slot1MenuLabel"
+assert(mod.nav.SelectPart("place1", { tab = "all", group = "menu" }) ~= false)
+mw:RunTimers(200)
+assert(not RowControl(labelKey) and not FindSetting(Shell().inspector, labelKey),
+    "the compass slot offered the menu label setting")
+assert(not mod.nav.Reveal(labelKey, { quiet = true }), "search landed on a row the compass place does not show")
+assert(P.S.Set(ID, prefix .. "Slot1", P.Suite.DataTextSourceIndex.microMenu))
 mw:RunTimers(1000)
-local sound = assert(FindSetting(slot, soundKey), "the selected Micro Menu slot did not offer its sound setting")
+assert(mod.nav.Reveal(labelKey, { quiet = true }), "the Micro Menu place did not reveal its menu label")
+assert(mod.nav.Reveal(soundKey, { quiet = true }), "the Micro Menu place did not reveal its sound setting")
+mw:RunTimers(200)
+local sound = assert(RowControl(soundKey), "the selected Micro Menu slot did not offer its sound setting")
 assert(config[soundKey] == true and sound:GetChecked(), "the menu sound option was not checked by default")
-assert(P.DataTextSearchTarget({ key = soundKey }) == slotSection, "search did not point to the menu sound option")
+local target = P.DataTextSearchTarget({ key = soundKey })
+assert(target == PAGE .. "_place1_menu", "search did not point to the menu sound option: " .. tostring(target))
 sound:Click()
 assert(config[soundKey] == false, "the sound option did not save the disabled value")
+
+-- 6. Preset search hits and links (suite_dataTexts_presets, bar<N>_presets) open the gallery; a
+-- setting's id from the gallery returns to the editor; a bar that is not listed opens nothing.
+local function Resolve(section)
+    local resolve = assert(P.HM.GetMissingSectionResolver(M.cache[PAGE]), "DataTexts has no section resolver")
+    local body = resolve(section)
+    mw:RunTimers(200)
+    return body
+end
+Shell()
+local body = Resolve(SECTION)
+assert(body and body == mod.overlay.frame, "the presets search hit did not open the Add bar gallery")
+Gallery("addBar")
+body = Resolve(PAGE .. "_bar2_presets")
+assert(body == mod.overlay.frame and Gallery("presets") and Scope() == "bar2", "bar2_presets did not open that bar's presets")
+Resolve(PAGE .. "_bar1_appearance")
+assert(Shell() and not mod.overlay.IsOpen() and Scope() == "bar1", "a setting's id did not leave the gallery for its bar")
+assert(Resolve(PAGE .. "_bar99_presets") == nil and Shell(), "an unlisted bar's presets opened a gallery")
+assert(P.DataTextsRegistry.LegacyTarget(PAGE .. "_bar99_slot3") == nil, "an unlisted bar's old id opened a bar")
+
+-- 7. Add and Duplicate stop at the bars the editor can list.
+local ids = {}
+for bar = 1, P.DataTextsRegistry.MAX_BARS do ids[#ids + 1] = bar end
+config.barIds = table.concat(ids, ",")
+P.RefreshDataTextPageShape()
+mw:RunTimers(1000)
+assert(not Shell().topActions.addBar:IsEnabled(), "Add bar stayed enabled past the bars the editor lists")
 print("DataTexts gallery navigation, window controls and responsive card layout PASS")

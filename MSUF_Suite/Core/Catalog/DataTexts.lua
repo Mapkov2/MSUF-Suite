@@ -99,7 +99,7 @@ local function Capital(key) return key:sub(1, 1):upper() .. key:sub(2) end
 function NS.DataTextBarStyleKey(bar, key) return "bar" .. bar .. Capital(key) end
 
 B.Module("dataTexts", {
-    title = "DataTexts",
+    title = "Data bars",
     description = "Movable information bars with individually chosen data sources.",
     core = NS.Client.isForever, optIn = not NS.Client.isForever,
     page = "suite_dataTexts",
@@ -113,6 +113,7 @@ B.Module("dataTexts", {
 -- New Forever setups use the small information strip shown by the selected
 -- look. Existing profiles keep their explicit module switch and placement.
 NS.SuiteCatalog.dataTexts.rules.enabled.default = true
+NS.SuiteCatalog.dataTexts.rules.enabled.label = "Enable data bars"
 -- A global look selects its palette for the shared style and for every bar
 -- with its own style, and drops custom colors that would hide it.
 NS.SuiteCatalog.dataTexts.look = {
@@ -136,15 +137,15 @@ local barStyle = {
     Bool("backgroundGradient", "Fade background vertically", false),
     Color("backgroundFadeColor", "Background fade color", "10283a"),
     Bool("borderEnabled", "Show outline", true),
-    Number("borderSize", "Outline thickness", 1, 1, 4),
+    Number("borderSize", "Outline thickness (px)", 1, 1, 4),
     Bool("accentEnabled", "Show accent line", true),
     Choice("accentPosition", "Accent position", 1, { "Bottom", "Top" }),
     Bool("separatorEnabled", "Separate places", false),
-    Number("separatorSize", "Separator thickness", 1, 1, 3),
-    Number("padding", "Text padding", 5, 0, 20),
-    Number("gap", "Space between places", 0, 0, 20),
+    Number("separatorSize", "Separator thickness (px)", 1, 1, 3),
+    Number("padding", "Text padding (px)", 5, 0, 20),
+    Number("gap", "Space between places (px)", 0, 0, 20),
     Bool("bagBadge", "Show bag medallion", false),
-    Number("bagBadgeSize", "Bag medallion size", 68, 36, 96),
+    Number("bagBadgeSize", "Bag medallion size (px)", 68, 36, 96),
     Bool("customColors", "Custom colors", false),
     Color("backgroundColor", "Background color", initial.background),
     Color("borderColor", "Outline color", initial.border),
@@ -221,6 +222,7 @@ B.Section('dataTexts', 'sources', 'Additional data sources', {
     B.String('crestSeparator', 'Separator between Crest amounts', ' / ', 20),
     Bool('showTokenPrice', 'Show the native WoW Token market price in Gold tooltips', false),
 })
+NS.SuiteCatalog.dataTexts.rules.hearthItems.placeholder = "6948, 110560"
 
 for _, key in ipairs({ "itemLevelEquipped", "itemLevelDecimals", "crestCurrencies", "crestMode",
     "crestCurrencyIDs", "crestSeparator", "showTokenPrice" }) do
@@ -289,7 +291,7 @@ local function AddBar(bar, add)
         Bool(prefix .. 'FullScreen', 'Span the entire screen width or height', false),
         Choice(prefix .. 'Dock', 'Snap to screen edge', 1, { 'Free', 'Top', 'Bottom', 'Left', 'Right' }),
         Bool(prefix .. "MinimapDock", "Attach below the minimap", false),
-        Number(prefix .. "MinimapDockGap", "Gap below the minimap", 0, 0, 80),
+        Number(prefix .. "MinimapDockGap", "Gap below the minimap (px)", 0, 0, 80),
         enabled,
         Number(prefix .. "Width", "Width", NS.Client.isForever and bar == 1 and 340 or 390, 180, 900, 5),
         Number(prefix .. "Height", "Height", NS.Client.isForever and bar == 1 and 28 or 26, 18, 100),
@@ -308,14 +310,14 @@ local function AddBar(bar, add)
         local function Label(format) return NS.Text(format):format(slot) end
         add(B.String(block .. "Broker", Label("Place %d broker name"), "", 100), target, title)
         add(Number(block .. "Currency", Label("Place %d currency ID"), 0, 0, 100000), target, title)
-        add(Number(block .. "MaxWidth", Label("Place %d maximum broker width"), 180, 40, 600), target, title)
+        add(Number(block .. "MaxWidth", Label("Place %d maximum broker width (px)"), 180, 40, 600), target, title)
         add(Choice(block .. "Placement", Label("Place %d position"), 1,
             { "Flow", "Exact center", "Fill remaining space" }), target, title)
         local weight = Number(block .. "Weight", Label("Place %d relative width"), 100, 25, 400, 5)
         add(B.Tooltip(weight, "Changes this place's share of the bar in the Fixed width layout."), target, title)
-        add(Number(block .. "Padding", Label("Place %d padding"), 5, 0, 30), target, title)
+        add(Number(block .. "Padding", Label("Place %d padding (px)"), 5, 0, 30), target, title)
         add(Color(block .. "Background", Label("Place %d background"), "101010"), target, title)
-        add(Number(block .. "Alpha", Label("Place %d background opacity"), 0, 0, 100), target, title)
+        add(Number(block .. "Alpha", Label("Place %d background opacity (percent)"), 0, 0, 100), target, title)
         add(Color(block .. "IconColor", Label("Place %d icon color"), "ffffff"), target, title)
         add(Number(block .. "Scale", Label("Place %d scale"), 100, 50, 200, 5), target, title)
         local menu = B.String(block .. "MenuLabel", "Button label", "", 64)
@@ -474,6 +476,9 @@ end
 spec.controlAvailable = function(rule, config)
     local id = tonumber(rule.key:match("^bar(%d+)"))
     if not id then return true end
+    -- The editor shell asks without a profile: the active one.
+    config = config or NS.Suite.Config("dataTexts")
+    if type(config) ~= "table" then return true end
     local record = ControlMap(config)
     if record.enabled[id] ~= config["bar" .. id .. "Enabled"] then record = ControlMap(config, true) end
     if (config.barIds == nil or config.barIds == "") and id > PHYSICAL_BARS and id <= LEGACY_BARS then
@@ -720,7 +725,7 @@ function NS.DataTextPresetValues(id, bar, config)
     elseif id == "minimap" then
         -- Attached below the Suite minimap and as wide as it (within the bar's
         -- range); the free position below stands in while the map is off.
-        local map = NS.Suite and NS.Suite.Config("minimap")
+        local map = NS.Suite.Config("minimap")
         local size = map and tonumber(map.size)
         local width = spec.rules[prefix .. "Width"]
         local low, high = width and width.min or 180, width and width.max or 900

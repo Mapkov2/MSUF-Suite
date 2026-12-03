@@ -396,7 +396,9 @@ function M:Rebind(resample)
         local refresh
         if FPS[key] then
             if wasActive then refresh = key == "fpsLatency" and resample and not self.paused and "latency" or "cached"
-            elseif self.paused then refresh = "fps" end
+            elseif self.paused then
+                refresh = "fps"
+            end
         end
         self:UpdateSource(key, true, refresh)
         if SAMPLED[key] and not wasActive then

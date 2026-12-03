@@ -147,6 +147,7 @@ assert(#failures == 0, table.concat(failures, "\n") .. "\nmeasured: " .. table.c
 -- including after a missing position or a change to display precision.
 local x, y, position = .5234, .4801, {}
 function position:GetXY() return x, y end
+W.G.UnitPosition = function() return x, y, 0, 1 end
 W.G.C_Map = {
     GetBestMapForUnit = function() return 37 end,
     GetPlayerMapPosition = function() return x and position or nil end,

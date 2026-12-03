@@ -1,5 +1,5 @@
 local _, P = ...
-local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local Suite, S, M, T, Tr, HM = P.Suite, P.S, P.M, P.T, P.Tr, P.HM
 local Data = P.DataTextsPreviewData
 local Compass = Suite.Compass
@@ -12,7 +12,11 @@ local BADGE = "Interface\\AddOns\\MSUF_Suite_DataTexts\\Media\\BagMedallion.tga"
 local OUTLINES, ALIGN = { "OUTLINE", "THICKOUTLINE", "", "MONOCHROME,OUTLINE" }, { "LEFT", "CENTER", "RIGHT" }
 local DOCK = Suite.DataTextDock
 local DOCK_POINTS = { [DOCK.TOP] = "TOP", [DOCK.BOTTOM] = "BOTTOM", [DOCK.LEFT] = "LEFT", [DOCK.RIGHT] = "RIGHT" }
-local VIEW_INSET, VIEW_TOP, VIEW_BOTTOM = 12, 40, 39
+-- The viewport's inset, the toolbar's top margin, the room under the viewport for the selection bar row
+-- (the fields' room, ui.footer, comes on top) and the least height of the viewport.
+local VIEW_INSET, TOOL_TOP, VIEW_BOTTOM, MIN_VIEW = 12, 8, 39, 180
+-- The first toolbar row's height before the toolbar says its own.
+local TOOLBAR_ROW = 22
 local ZOOM_STEPS = { .2, .35, .5, .65, .85, 1, 1.25, 1.5, 2, 3, 4 }
 local EDGE_POINTS = { { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
     { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }
@@ -233,7 +237,8 @@ local function Entries(ui, config, style)
         button.dataKey, button.dataChoice = block, choice
         local source = choice and Suite.DataTextSourceKeys[choice]
         local compass = source == "compass"
-        if not compass and button.dataCompass then Compass.ClearSlot(button) end
+        -- Only Compass.LayoutSlot stores this field; widget stand-ins answer any key.
+        if not compass and rawget(button, "dataCompass") then Compass.ClearSlot(button) end
         button:SetShown(source ~= nil and source ~= false)
         button.divider:Hide()
         if source then
@@ -245,8 +250,9 @@ local function Entries(ui, config, style)
             if progress then Suite.PrepareDataTextProgress(button, button.CreateTexture)
             elseif button.dataProgress then Suite.PaintDataTextProgress(button) end
             local textWidth = compass and (vertical and Compass.fallbackWidth or Compass.slotWidth)
-                or progress and Suite.DataTextProgressWidth or button.label:GetUnboundedStringWidth()
-            entries[#entries + 1] = { button = button, block = block, textWidth = textWidth, progress = progress,
+                or progress and Suite.DataTextProgressWidth
+                or button.label:GetUnboundedStringWidth() + P.DataTextsPreviewIcons.Width(source)
+            entries[#entries + 1] = { button = button, block = block, textWidth = textWidth, progress = progress, source = source,
                 compass = compass, placement = config[block .. "Placement"], weight = config[block .. "Weight"],
                 limit = source == "broker" and config[block .. "MaxWidth"] or nil }
             Metadata(ui, button, "Slot" .. slot .. ".preview", Tr("Choose data for place %d"):format(slot))
@@ -275,6 +281,7 @@ local function PaintSlot(ui, entry, config, style, ordinal, count, vertical, wid
     button.label:ClearAllPoints()
     button.label:SetPoint("LEFT", button, "LEFT", padding, 0)
     button.label:SetPoint("RIGHT", button, "RIGHT", -padding, 0)
+    P.DataTextsPreviewIcons.Paint(button, entry.source, config[block .. "IconColor"], padding)
     if entry.progress then
         Suite.LayoutDataTextProgress(button, available, padding, pixel / scale)
         Suite.PaintDataTextProgress(button, .32, .42)
@@ -313,14 +320,73 @@ local function ValueColor(style)
     end
 end
 
+-- The selected element: a place is outlined; a bar-wide part (the whole bar, its background,
+-- border, accent line, separators, medallion or text) outlines the bar. The selection bar names it.
+local PART_NAMES = { bar = "Whole data bar", background = "Background", border = "Border", accent = "Accent line",
+    separators = "Separators", bagBadge = "Bag medallion", text = "Text", places = "Places" }
 local function RefreshSelection(ui)
     local target = ui.slots[Selection(ui)]
     if target and target:IsShown() and ui.options.onSelect then
         local thickness = 2 * ui.pixel / math.max(.01, ui.fit * (target.slotScale or 1))
         P.PreviewInteraction.Select(ui.selection, target, "Data texts", ui.openSelected, thickness)
+        return
+    end
+    local part = ui.options.selectedPart and ui.options.selectedPart()
+    local name = PART_NAMES[part]
+    if name and ui.sample:IsShown() then
+        P.PreviewInteraction.Select(ui.selection, ui.sample, name, nil, 2 * ui.pixel / math.max(.01, ui.fit))
     else
         P.PreviewInteraction.Select(ui.selection, nil)
     end
+end
+
+-- The part under the cursor on the bar (not on a place): the bag medallion, the accent line, a
+-- separator, the border, else the background (a bar without one: the whole bar).
+local function Under(region, x, y, pad)
+    if not (region and region:IsShown()) then return false end
+    local left, bottom, width, height = P.PreviewResize.ScreenRect(region)
+    if not left then return false end
+    return x >= left - pad and x <= left + width + pad and y >= bottom - pad and y <= bottom + height + pad
+end
+
+local function ElementAt(ui)
+    local x, y = GetCursorPosition()
+    local pad = 4
+    if Under(ui.badge, x, y, 0) then return "bagBadge" end
+    if Under(ui.accent, x, y, pad) then return "accent" end
+    for _, button in ipairs(ui.slots) do
+        if button:IsShown() and Under(button.divider, x, y, pad) then return "separators" end
+    end
+    for _, edge in ipairs(ui.edges) do
+        if Under(edge, x, y, pad) then return "border" end
+    end
+    if ui.fill:IsShown() or ui.gradient:IsShown() then return "background" end
+    return "bar"
+end
+
+-- Clicks on the bar select its elements; empty space selects the whole bar. A drag still pans.
+local function BindElementClicks(ui)
+    local sample, viewport, pick = ui.sample, ui.viewport, ui.options.onElement
+    if not (pick and viewport) then return end
+    sample:EnableMouse(true)
+    sample:RegisterForDrag("LeftButton")
+    for _, script in ipairs({ "OnDragStart", "OnDragStop" }) do
+        sample:SetScript(script, function()
+            ui.panned = true
+            viewport:GetScript(script)(viewport)
+        end)
+    end
+    viewport:HookScript("OnDragStart", function() ui.panned = true end)
+    local function Up(frame, button)
+        local panned = ui.panned
+        ui.panned = nil
+        if button ~= "LeftButton" or panned or ui.disposed or ui.drag then return end
+        pick(frame == sample and ElementAt(ui) or "bar")
+    end
+    sample:SetScript("OnMouseUp", Up)
+    viewport:SetScript("OnMouseUp", Up)
+    sample:EnableMouseWheel(true)
+    sample:SetScript("OnMouseWheel", ui.wheel)
 end
 
 local function PlaceCamera(ui, x, y)
@@ -338,9 +404,9 @@ end
 local function UpdateZoom(ui)
     local native = UIParent:GetEffectiveScale() / ui.viewport:GetEffectiveScale()
     ui.viewWidth = math.max(1, ui.width - 2 * VIEW_INSET - 16)
-    ui.viewHeight = math.max(1, ui.height - VIEW_TOP - VIEW_BOTTOM - 12)
+    ui.viewHeight = math.max(1, ui.height - ui.viewTop - VIEW_BOTTOM - (ui.footer or 0) - 12)
     local fitZoom = math.min(1, ui.viewWidth / (ui.sampleWidth * native), ui.viewHeight / (ui.sampleHeight * native))
-    local zoom = ui.zoom or (ui.fitRequested and fitZoom or math.max(.85, fitZoom))
+    local zoom = ui.zoom or fitZoom
     local scale = zoom * native
     if ui.fit ~= scale then
         ui.fit = scale
@@ -348,7 +414,7 @@ local function UpdateZoom(ui)
     end
     if ui.viewZoom ~= zoom then
         ui.viewZoom = zoom
-        P.SetTranslatedText(ui.zoomLabel, ("%d%%"):format(math.floor(zoom * 100 + .5)))
+        ui.toolbar:Refresh()
     end
 end
 
@@ -386,11 +452,11 @@ local function StopPan(ui, commit)
 end
 
 local function SetZoom(ui, zoom)
-    if not ui.viewZoom or (ui.zoom == zoom and ui.fitRequested == (zoom == nil)) then return end
+    if not ui.viewZoom or ui.zoom == zoom then return end
     CancelDrag(ui)
     StopPan(ui, false)
     local previous = ui.fit
-    ui.zoom, ui.fitRequested = zoom, zoom == nil
+    ui.zoom = zoom
     UpdateZoom(ui)
     local ratio = zoom and ui.fit / previous or 0
     PlaceCamera(ui, ui.panX * ratio, ui.panY * ratio)
@@ -423,6 +489,34 @@ local function PlaceSample(ui, config, prefix)
     ui.sample:SetPoint(point, ui.host, point, x, y)
 end
 
+local function PaintAdd(ui, used)
+    ui.add:SetEnabled(used < ui.maxSlots and not P.Combat())
+    Metadata(ui, ui.add, ".preview.add", Tr("Add data"))
+end
+
+-- True preview: a bar the game does not show (its Show bar switch or the
+-- module is off) is not drawn either; only the Add data action stays.
+-- Why nothing is drawn, from the page (options.note: All bars with no bar on the shared style, or the
+-- drawn bar switched off); no text while a bar is drawn.
+local function PaintNote(ui)
+    local text = ui.options.note and ui.options.note()
+    ui.note:SetText(text or "")
+    ui.note:SetShown(text ~= nil)
+end
+
+local function HideBar(ui, config, prefix)
+    for _, button in ipairs(ui.slots) do button:Hide() end
+    ui.sample:Hide()
+    ui.entries = nil
+    PaintNote(ui)
+    P.PreviewInteraction.Select(ui.selection, nil)
+    local used = 0
+    for slot = 1, ui.maxSlots do
+        if Suite.DataTextSourceKeys[config[prefix .. "Slot" .. slot]] then used = used + 1 end
+    end
+    PaintAdd(ui, used)
+end
+
 local function Paint(ui)
     CancelDrag(ui)
     StopPan(ui, false)
@@ -432,16 +526,22 @@ local function Paint(ui)
     if not bar then
         ui.sample:Hide()
         ui.add:Hide()
+        PaintNote(ui)
+        P.PreviewInteraction.Select(ui.selection, nil)
         return
     end
+    ui.note:Hide()
     ui.bar = bar
     ui.rawConfig = ReadConfig(ui)
     local config, prefix = ui.config, "bar" .. bar
+    ui.add:SetShown(not ui.options.compact and ui.options.interactive ~= false and ui.options.onAdd ~= nil)
+    if config.enabled == false or not config[prefix .. "Enabled"] then return HideBar(ui, config, prefix) end
     local style = Suite.DataTextEffectiveStyle(config, bar)
     local vertical = config[prefix .. "Vertical"] == true
     ui.vertical = vertical
     if vertical then style.bagBadge = false end
     ValueColor(style)
+    ui.liveStyle = style
     ui.pixel = S.PixelUnit and S.PixelUnit() or 1
     local entries = Entries(ui, config, style)
     local span = vertical and UIParent:GetHeight() or UIParent:GetWidth()
@@ -468,15 +568,7 @@ local function Paint(ui)
     ui.sample:Show()
     PaintBackdrop(ui, style, inset)
     for i, entry in ipairs(entries) do PaintSlot(ui, entry, config, style, i, #entries, vertical, width, height) end
-    local status = config[prefix .. "Name"]
-    if type(status) ~= "string" or status == "" then status = Tr("Bar %d"):format(bar) end
-    if config[prefix .. "FullScreen"] then status = Tr("%s - Full screen"):format(status) end
-    if not config[prefix .. "Enabled"] then status = Tr("%s - Hidden"):format(status) end
-    P.SetTranslatedText(ui.status, status)
-    ui.empty:SetShown(#entries == 0)
-    ui.add:SetShown(not ui.options.compact and ui.options.interactive ~= false and ui.options.onAdd ~= nil)
-    ui.add:SetEnabled(#entries < ui.maxSlots and not P.Combat())
-    Metadata(ui, ui.add, ".preview.add", Tr("Add data"))
+    PaintAdd(ui, #entries)
     RefreshSelection(ui)
 end
 
@@ -485,21 +577,25 @@ local function BindWheel(ui, frame)
     frame:SetScript("OnMouseWheel", ui.wheel)
 end
 
-local function ZoomButton(ui, label, tip, x, width, click)
-    local button = P.PreviewCanvas.FitToolbarButton(T.Button(ui.host, label, width, 23))
-    button:SetPoint("TOPRIGHT", ui.host, "TOPRIGHT", x, -8)
-    button:SetScript("OnClick", click)
-    HM.SkipHistoryCheckpoint(button)
-    HM.AllowCombatClick(button)
-    M.AddTooltip(button, tip)
-    BindWheel(ui, button)
-    return button
+-- The viewport sits under the toolbar and above the selection bar row and the fields.
+local function PlaceViewport(ui)
+    ui.viewport:ClearAllPoints()
+    ui.viewport:SetPoint("TOPLEFT", ui.host, "TOPLEFT", VIEW_INSET, -ui.viewTop)
+    ui.viewport:SetPoint("BOTTOMRIGHT", ui.host, "BOTTOMRIGHT", -VIEW_INSET, VIEW_BOTTOM + (ui.footer or 0))
+end
+
+-- The column's content height the page's scroll needs (options.onContent): the toolbar, a least viewport,
+-- the selection bar row and the fields.
+local function ReportHeight(ui)
+    local report = ui.options.onContent
+    if report then report(ui.viewTop + MIN_VIEW + 12 + VIEW_BOTTOM + (ui.footer or 0)) end
 end
 
 local function BuildViewport(ui, chrome)
     local viewport = CreateFrame("Frame", nil, ui.host, "BackdropTemplate")
-    viewport:SetPoint("TOPLEFT", ui.host, "TOPLEFT", VIEW_INSET, -VIEW_TOP)
-    viewport:SetPoint("BOTTOMRIGHT", ui.host, "BOTTOMRIGHT", -VIEW_INSET, VIEW_BOTTOM)
+    ui.viewTop = TOOL_TOP + TOOLBAR_ROW + P.PreviewToolbar.BELOW
+    ui.viewport = viewport
+    PlaceViewport(ui)
     viewport:SetClipsChildren(true)
     viewport:EnableMouse(true)
     if chrome and chrome.ApplyPreviewChrome then
@@ -517,7 +613,7 @@ local function BuildViewport(ui, chrome)
     local stage = CreateFrame("Frame", nil, viewport)
     stage:SetSize(1, 1)
     stage:SetMovable(true)
-    ui.viewport, ui.stage, ui.stageMoved = viewport, stage, true
+    ui.stage, ui.stageMoved = stage, true
     ui.panX, ui.panY = 0, 0
     viewport:RegisterForDrag("LeftButton")
     viewport:SetScript("OnDragStart", function()
@@ -542,16 +638,25 @@ local function BuildViewport(ui, chrome)
     BindWheel(ui, viewport)
 end
 
-local function BuildZoomTools(ui)
-    ui.zoomFit = ZoomButton(ui, "Fit", "Fit", -49, 54, function() SetZoom(ui) end)
-    local extra = ui.zoomFit:GetWidth() - 54
-    ui.zoomOut = ZoomButton(ui, "-", "Zoom out", -176 - extra, 26, function() StepZoom(ui, -1) end)
-    ui.zoomLabel = T.Font(ui.host, "GameFontDisableSmall", "", T.colors.muted)
-    ui.zoomLabel:SetPoint("LEFT", ui.zoomOut, "RIGHT", 3, 0)
-    ui.zoomLabel:SetSize(38, 23)
-    ui.zoomLabel:SetJustifyH("CENTER")
-    ui.zoomIn = ZoomButton(ui, "+", "Zoom in", -106 - extra, 26, function() StepZoom(ui, 1) end)
-    ui.zoomOne = ZoomButton(ui, "1:1", "Preview", -12, 34, function() SetZoom(ui, 1) end)
+-- The zoom tools on the shared preview toolbar (Fit, -, the percent, +, 1:1); the viewport moves down
+-- by the row's height.
+local function BuildToolbar(ui)
+    ui.toolbar = P.PreviewToolbar.New(ui.host, {
+        actions = P.PreviewToolbar.ZoomActions({
+            fit = function() SetZoom(ui) end,
+            step = function(direction) StepZoom(ui, direction) end,
+            one = function() SetZoom(ui, 1) end,
+            percent = function() return ("%d%%"):format(math.floor((ui.viewZoom or 1) * 100 + .5)) end,
+        }),
+        onHeight = function(height)
+            ui.viewTop = TOOL_TOP + (height > 0 and height + P.PreviewToolbar.BELOW or 0)
+            PlaceViewport(ui)
+            ui.revealedBar = nil
+            ReportHeight(ui)
+            ui:Refresh()
+        end,
+    })
+    ui.toolbar:SetPoint("TOPLEFT", ui.host, "TOPLEFT", VIEW_INSET, -TOOL_TOP)
 end
 
 local function MakeCanvas(ui)
@@ -577,9 +682,7 @@ end
 
 local function LayoutWidth(ui)
     local width = ui.width
-    ui.status:SetWidth(math.max(1, width - (ui.viewport and 222 or 24)))
-    ui.empty:SetWidth(math.max(1, width - 24))
-    local selectionWidth = math.max(24, width - 166)
+    local selectionWidth = math.max(24, width - (ui.options.onAdd and 166 or 24))
     ui.selection:SetWidth(selectionWidth)
     local labelWidth = selectionWidth - ui.selection.button:GetWidth()
     ui.selection.label:SetWidth(math.max(20, labelWidth - 28))
@@ -597,6 +700,18 @@ local function Lifecycle(ui)
         self.selectedSlot = slot
         self:Refresh()
     end
+    -- Room at the column's bottom for the page's exact fields: the selection bar row and the viewport
+    -- move up by it.
+    function ui:SetFooter(height)
+        if self.footer == height or not self.viewport then return end
+        self.footer = height
+        self.selection:SetPoint("BOTTOMLEFT", self.host, "BOTTOMLEFT", 12, 8 + height)
+        self.add:SetPoint("BOTTOMRIGHT", self.host, "BOTTOMRIGHT", -10, 8 + height)
+        PlaceViewport(self)
+        ReportHeight(self)
+        self.revealedBar = nil
+        self:Refresh()
+    end
     function ui:Dispose()
         CancelDrag(self)
         StopPan(self, false)
@@ -607,6 +722,10 @@ local function Lifecycle(ui)
     ui.host:SetScript("OnSizeChanged", function(_, width, height)
         ui.width, ui.height, ui.revealedBar = width, height, nil
         LayoutWidth(ui)
+        if ui.toolbar then
+            ui.toolbar:Refresh()
+            ui.toolbar:Layout(width - 2 * VIEW_INSET)
+        end
         ui:Refresh()
     end)
     ui.host:SetScript("OnHide", function()
@@ -648,18 +767,18 @@ function Preview.Build(ctx, parent, barId, options)
     if chrome and chrome.ApplyPreviewChrome then chrome.ApplyPreviewChrome(host, zoomable and "outer" or "canvas", T) end
     if zoomable then
         BuildViewport(ui, chrome)
-        BuildZoomTools(ui)
+        BuildToolbar(ui)
     end
-    local statusWidth = math.max(1, width - (zoomable and 222 or 24))
-    ui.status = P.Text(host, "", 12, -13, statusWidth, T.colors.accent or T.colors.text)
-    ui.status:SetWordWrap(false)
+    ui.note = T.Font(ui.viewport or host, "GameFontDisableSmall", "", T.colors.muted)
+    ui.note:SetPoint("LEFT", ui.viewport or host, "LEFT", 16, 0)
+    ui.note:SetPoint("RIGHT", ui.viewport or host, "RIGHT", -16, 0)
+    ui.note:SetJustifyH("CENTER")
+    ui.note:Hide()
     ui.openSelected = function() ui.options.onSelect(Selection(ui)) end
-    local emptyText = options.compact and "Empty bar" or "Add your first data source to this bar."
-    ui.empty = P.Text(host, emptyText, 12, -math.floor(height / 2), width - 24)
-    ui.empty:SetJustifyH("CENTER")
-    local hint = options.onMove and "Click a data text to edit it. Drag to reorder."
+    local hint = options.onElement and "Click an element to select it. Drag a data text to reorder."
+        or options.onMove and "Click a data text to edit it. Drag to reorder."
         or "Sample values. Click a data text to edit it."
-    ui.selection = P.PreviewInteraction.Bar(ctx, host, width - 166, hint)
+    ui.selection = P.PreviewInteraction.Bar(ctx, host, width - (options.onAdd and 166 or 24), hint)
     ui.selection:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 12, 8)
     ui.add = T.Button(host, "Add data", 136, 26)
     ui.add:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -10, 8)
@@ -669,9 +788,9 @@ function Preview.Build(ctx, parent, barId, options)
             ui.options.onAdd(ui.add)
         end
     end)
-    ui.status:SetShown(not options.compact)
     ui.selection:SetShown(not options.compact and options.interactive ~= false)
     MakeCanvas(ui)
+    BindElementClicks(ui)
     Lifecycle(ui)
     ui:Refresh()
     return ui

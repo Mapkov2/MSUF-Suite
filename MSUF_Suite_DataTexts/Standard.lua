@@ -352,7 +352,7 @@ function Standard.Click(button, mouse)
         local cheapest = S.instances and S.instances.cheapestItem
         if cheapest and cheapest.active and not NS.InCombat() then
             if cheapest:OpenCandidates(button) then return end
-            _G.OpenAllBags()
+            OpenAllBags()
             cheapest:OpenCandidates(button)
             return
         end
