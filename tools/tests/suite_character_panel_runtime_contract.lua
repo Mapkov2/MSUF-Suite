@@ -725,6 +725,7 @@ local function Run(forever)
     end
     Load("Routing", ns)
     Load("Travel", ns)
+    Load("PanelLifecycle", ns)
     Load("Runtime", ns)
     runtime.context, runtime.config, runtime.active = context, { mode = 1 }, true
     controller.Config = function(id) assert(id == "characterPanel") return runtime.config end

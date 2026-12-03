@@ -1,5 +1,5 @@
 local _, P = ...
-local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local Suite, T, Tr, HM = P.Suite, P.T, P.Tr, P.HM
 local Model = Suite.CharacterTabs
 local WIDTH, HEIGHT = 350, 392

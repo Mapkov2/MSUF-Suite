@@ -144,6 +144,7 @@ local function Test(initialPreview)
     end
     local ctx, bindingTab = {}, nil
     local P = {
+        EditorRegistry = { Modules = function() return {} end },
         CharacterPanelBindings = { Build = function(owner) assert(owner == ctx) end,
             Open = function(owner, tab) assert(owner == ctx) bindingTab = tab end },
         Suite = Suite, S = Suite.Suite, Tr = Suite.Text, catalog = Suite.SuiteCatalog,
@@ -192,7 +193,7 @@ local function Test(initialPreview)
             SetCommandAction = function() end },
         SetTranslatedText = function(text, value) text:SetText(value) end,
         SetButtonText = function(button, value) button.label:SetText(value) end,
-        HUDMenu = { Prepare = function() end },
+        HUDMenu = { Prepare = function() end, Basics = function() end },
         RegisterPage = function() end,
         EnsureSectionContent = function() end,
         ModuleCard = function(_, _, _, _, actions) ctx.actions = actions end,
@@ -238,7 +239,7 @@ local function Test(initialPreview)
         }
     end
     local directOrder, directXY, directField
-    P.CharacterPreviewHandles = { Create = function()
+    P.CharacterPreviewHandles = { BindContent = function(ui, view) ui.boundContent = view end, Create = function()
         return {
             Refresh = function(_, order, xy) directOrder, directXY = order, xy end,
             Release = function() end,
@@ -252,18 +253,28 @@ local function Test(initialPreview)
     P.PreviewCanvas = { Runtime = function(_, key) return P.S[key] ~= nil end }
     Load("MSUF_Suite_Options/Menu/PreviewInteraction.lua", P)
     P.SkinPageKit = { BuildCharacter = function() end } -- skin controls have a separate contract
+    P.MenuWorkspace = { TrackZoomLayout = function() end, TabWidth = function(_, minimum) return minimum end }
+    Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPanelGrips.lua", P)
     Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPanelEditor.lua", P)
-    Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPanel.lua", P)
-    Load("MSUF_Suite_Options/Pages/HUD/HUD.lua", P)
-    P.BuildHUDCharacterPanel(ctx, {})
+    -- The Character Panel tab is the editor shell's characterPanel registry (pattern v2, HUD page): its
+    -- rows replace the Appearance, Reputation and header field sections of the accordion page.
+    local spec
+    P.EditorShell = { Register = function(id, value) if id == "characterPanel" then spec = value end end }
+    Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPanelRegistryData.lua", P)
+    Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPanelRegistry.lua", P)
+    local owned = {}
+    for _, chunk in ipairs(assert(spec, "the Character Panel registry did not register").data) do
+        for _, row in ipairs(chunk({ own = 1, inspect = 2 }, 3)) do
+            if type(row[2]) ~= "string" then for i = 2, #row do owned[row[i][1]] = row[i] end end
+        end
+    end
+    local function Row(key) local record = owned[key] return record and not record.hidden and not record.noControl end
     assert(rules.showFullStats and rules.showFullStats.default == true, "full Overview stats must default on")
-    local appearance = {}
-    for _, rule in ipairs(ctx.appearanceControls) do appearance[rule.key] = true end
     assert(rules.showAttributesTab and rules.showAttributesTab.default == false, "Attributes must be opt-in")
-    assert(appearance.mode and appearance.showFullStats and appearance.showAttributesTab and not appearance.tabOrder,
-        "the existing Appearance section did not expose both stats toggles")
+    assert(Row("mode") and Row("showFullStats") and Row("showAttributesTab") and not Row("tabOrder"),
+        "the Character Panel tab did not expose both stats toggles")
     local reputation = {}
-    for _, rule in ipairs(assert(ctx.reputationControls)) do reputation[rule.key] = rule end
+    for key, rule in pairs(rules) do if Row(key) then reputation[key] = rule end end
     assert(reputation.showReputationBars.default == false and reputation.reputationValue.default == 1
         and reputation.reputationGoal.default == 1 and reputation.reputationGoal.max == 8
         and reputation.reputationBarHeight.min == 2 and reputation.reputationBarHeight.max == 8
@@ -272,7 +283,7 @@ local function Test(initialPreview)
     local pane = Frame()
     pane.width = 720
     local height, host
-    local paintedMode, paintedTab, hidden, chooseTab
+    local paintedMode, paintedTab, hidden, chooseTab, fullPaints, fullResizes
     local function InstallPreview()
         P.S.CharacterPanelPreview = { New = function(parent, samples, select)
             assert(parent == host.children[1] and samples.own and samples.inspect)
@@ -281,10 +292,12 @@ local function Test(initialPreview)
             return {
                 view = { header = header },
                 Paint = function(_, profile, mode, _, tab, overrides)
+                    fullPaints = (fullPaints or 0) + 1
                     paintedMode, paintedTab, hidden = mode, tab, false
                     header:Render(profile, samples[mode], nil, Suite.CharacterHeader.PreviewWidth, 0, overrides)
                     return 390
                 end,
+                Resize = function(_, width) fullResizes = width return 390 end,
                 Hide = function() hidden = true end,
             }
         end }
@@ -312,7 +325,30 @@ local function Test(initialPreview)
     Release(named)
     assert(paths[#paths] == "suite_hud:suite_hud_characterPanel_name:msufsuite.characterPanel.headerNameSize",
         "click did not focus the exact font-size setting")
-    assert(#ctx.characterHeaderSections.name.controls == 6 and #ctx.characterHeaderSections.portrait.controls == 4)
+    local selectedPart
+    local registered = { characterPanel = {
+        registry = { Part = function(id) return { key = id } end },
+        nav = { SelectPart = function(id) selectedPart = id return true end } } }
+    P.EditorRegistry.Modules = function() return registered end
+    local beforeNavigation = #paths
+    Press(named)
+    Release(named)
+    assert(selectedPart == "name" and #paths == beforeNavigation,
+        "registered HUD editor did not select the clicked name field")
+    P.EditorRegistry.Modules = function() return {} end
+    -- Each header field keeps every setting in the registry (sizes and offsets edited in the preview).
+    local function FieldKeys(id)
+        local count = 0
+        for _, field in ipairs(Suite.CharacterHeader.Fields) do
+            if field.id == id then
+                for _, suffix in ipairs({ "Visible", "Size", "X", "Y", "Font", "Color" }) do
+                    if rules[field.prefix .. suffix] and owned[field.prefix .. suffix] then count = count + 1 end
+                end
+            end
+        end
+        return count
+    end
+    assert(FieldKeys("name") == 6 and FieldKeys("portrait") == 4, "a header field lost a setting")
 
     for _, tab in ipairs(Suite.CharacterHeader.Tabs) do assert(toggles[tab.label], tab.id) end
     assert(not toggles.Stats and toggles.Statistics, "Stats preview tab was not removed independently of Statistics")
@@ -347,26 +383,21 @@ local function Test(initialPreview)
     Release(reputation)
     assert(#writes == before, "stale drag wrote into another profile")
 
+    -- True preview (pattern v2): no preview-only layer chips; a field shows exactly while its Show
+    -- setting is on, and the tab bar shows the saved tabs. Nothing here writes the profile.
     before = #writes
-    assert(not config.headerGuildVisible and not buttons[6]:IsShown())
-    toggles.Guild:Fire("OnClick", "LeftButton")
-    assert(not buttons[6]:IsShown() and not config.headerGuildVisible and #writes == before
-        and paths[#paths]:find("headerGuildVisible", 1, true), "disabled guild layer did not jump to its Show switch")
+    assert(not toggles.Guild and not toggles.Tabs and not toggles.Name, "the preview-only layer rail is back")
+    assert(not config.headerGuildVisible and not buttons[6]:IsShown(), "an off guild field was drawn")
     config.headerGuildVisible = true
     refresh()
     assert(buttons[6]:IsShown(), "enabled guild display did not reach the preview")
     config.headerGuildVisible = false
-    toggles.Guild:Fire("OnClick", "LeftButton")
-    assert(paths[#paths]:find("headerGuildVisible", 1, true) and #writes == before,
-        "a previously painted guild example overrode the saved visibility setting")
+    refresh()
+    assert(not buttons[6]:IsShown() and #writes == before, "the guild field outlived its Show setting")
     config.headerGuildVisible = true
     refresh()
-    toggles.Tabs:Fire("OnClick", "LeftButton")
-    assert(not reputation:IsShown() and #writes == before, "tab layer leaked into profile")
-    toggles.Tabs:Fire("OnClick", "LeftButton")
-    assert(reputation:IsShown())
-    toggles.Guild:Fire("OnClick", "RightButton")
-    assert(paths[#paths]:find("headerGuildSize", 1, true), "layer shortcut did not focus exact settings")
+    assert(buttons[6]:IsShown() and reputation:IsShown() and #writes == before,
+        "the preview did not follow the saved fields and tabs")
 
     for index, field in ipairs(Suite.CharacterHeader.Fields) do
         local button = buttons[index]
@@ -429,9 +460,13 @@ local function Test(initialPreview)
     pane.width = 270
     host:Fire("OnSizeChanged", 238)
     assert(height > wide and toggles.Statistics.anchor[5] < reputation.anchor[5], "narrow preview clipped its tab rail")
-    ctx.actions[1][2]()
-    assert(paths[#paths - 2] == "opt_colors" and paths[#paths - 1] == "suite" and paths[#paths] == colorSection)
-    ctx.actions[2][2]()
+    -- The Character Panel colors are the tab's Colors chip (editor shell contract); the HUD top bar's
+    -- Actions menu keeps the order reset (Pages/HUD/HUD.lua).
+    P.HUDMenu = P.HUDMenu or {}
+    Load("MSUF_Suite_Options/Pages/HUD/HUD.lua", P)
+    local actions = P.HUDMenu.Actions("characterPanel")
+    assert(actions[1] and actions[1].key == "resetOrder", "the Character Panel tab lost its order reset")
+    actions[1][2]()
     assert(config.tabOrder == "" and config.inspectTabOrder == "" and config.headerOrder == "",
         "reset did not restore default orders")
     toggles["+"]:Fire("OnClick")
@@ -500,13 +535,13 @@ local function Test(initialPreview)
     assert(contentOpened == customSelection and actionsOpened == customSelection)
     toggles["Position X/Y"]:Fire("OnClick")
     assert(directXY and paintedTab == customSelection, "X/Y toggled away from the full preview")
-    local beforeResize = customCancels
+    local beforeResize, paintsBeforeResize = customCancels, fullPaints
     pane.width = 500
     host:Fire("OnSizeChanged", 468)
+    assert(fullResizes == 468 and fullPaints == paintsBeforeResize, "resizing rebuilt native preview content")
     assert(customCancels == beforeResize + 1 and paintedTab == customSelection,
         "resize reused a direct-content drag or lost its selected tab")
-    toggles.Name:Fire("OnClick", "RightButton")
-    assert(directField == "name", "layers did not select the rendered header grip")
+    assert(not toggles.Name and directField == nil, "a preview-only layer chip selected a header grip")
     chooseTab("gear")
     assert(paintedTab == "gear" and not toggles["Add content"]:IsShown())
     toggles.Inspect:Fire("OnClick")
@@ -567,4 +602,4 @@ end
 
 Test()
 Test(true)
-print("Character header editor: real drag scripts, both tab orders, preview layers, exact focus, cancellation, and Colors")
+print("Character header editor: real drag scripts, both tab orders, true preview, exact focus, cancellation, and Colors")

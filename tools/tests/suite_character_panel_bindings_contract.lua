@@ -166,9 +166,23 @@ local function Run(forever)
     }
     Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPanelBindings.lua", P)
     local editor = assert(P.CharacterPanelBindings)
-    editor.Build(ctx, {})
-    assert(not next(controls), "accordion created input controls before opening")
-    assert(editor.Open(ctx, "custom23"))
+    -- The editor is the Character Panel tab's "Key bindings" overlay (registry editor overlay:keyBindings);
+    -- Open reveals it through the tab's navigation and the overlay builds the editor on first show.
+    local revealed
+    P.EditorRegistry = { Modules = function()
+        return { characterPanel = { nav = { Reveal = function(key) revealed = key return true end } } }
+    end }
+    CreateFrame = function(_, _, parent)
+        local frame = Frame(parent)
+        frame.SetSize, frame.SetHeight = function() end, function() end
+        return frame
+    end
+    assert(not next(controls), "the overlay created input controls before opening")
+    assert(editor.Open(ctx, "custom23") and revealed == "reputationBindingTab", "Open did not reveal the overlay")
+    body.visible = true -- the overlay shows
+    local bottom = editor.Overlay({ ctx = ctx }, { frame = body }, nil, 0, 496)
+    assert(type(bottom) == "number" and bottom < 0, "the overlay returned no bottom")
+    for _, entry in ipairs(ctx.characterBindingEditor.entries) do controls[entry.meta] = entry.widget end
     eventOwner = controls.openBlizzardBindings
     assert(eventOwner.events.UPDATE_BINDINGS and controls.directBinding.text == "Raid Prep")
     assert(not controls.directKey1.enabled, "custom command was available before explicit assignment")
@@ -275,13 +289,17 @@ local function Run(forever)
     key:Fire("OnClick", "Button4")
     assert(saves == 5 and key.text == "Button4")
     key:Fire("OnClick", "LeftButton")
-    body.visible = false
-    body:Fire("OnHide")
+    -- Closing the overlay hides the editor's own frame.
+    local inner = ctx.characterBindingEditor.body
+    inner.visible = false
+    inner:Fire("OnHide")
     assert(not next(eventOwner.events) and not key.scripts.OnKeyDown and not key.keyboard and not key.gamepad)
     assert(editor.Open(ctx, "gear"))
+    inner.visible = true
+    inner:Fire("OnShow")
     eventOwner:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
-    body.visible = false
-    body:Fire("OnHide")
+    inner.visible = false
+    inner:Fire("OnHide")
     assert(editor.Open(ctx, "gear"), "hidden editor retained the old combat event")
 end
 

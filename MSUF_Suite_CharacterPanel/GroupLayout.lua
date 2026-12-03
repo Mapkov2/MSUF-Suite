@@ -47,9 +47,20 @@ local function TextMetrics(view)
     return metrics
 end
 
+-- WoW Forever's font strings cannot measure a text they do not show: show it
+-- for the measurement and put the shown text back.
+local function TextWidth(font, text)
+    if font.GetUnboundedStringWidthForText then return font:GetUnboundedStringWidthForText(text) end
+    local shown = font:GetText()
+    font:SetText(text)
+    local width = (font.GetUnboundedStringWidth or font.GetStringWidth)(font)
+    font:SetText(shown)
+    return width
+end
+
 local function NeededWidth(font, text, padding)
     if not text then return 0 end
-    return ceil(Number(font:GetUnboundedStringWidthForText(text)) or 0) + padding
+    return ceil(Number(TextWidth(font, text)) or 0) + padding
 end
 
 local function WrappedHeight(font, text, width, needed)

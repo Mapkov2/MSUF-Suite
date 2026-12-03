@@ -301,3 +301,83 @@ end
 function Handles:Nudge(dx, dy)
     return self.kit:Nudge(dx, dy)
 end
+
+-- The shown tab's page selects that tab's part (the reputation page its bars while they show).
+local function PagePart(ui)
+    local tab = ui.selectedTabs[ui.mode]
+    return tab and (Model.Find(S.Config(ID), tab) and "customTab" or tab)
+end
+
+local function ReputationTrack(view, underMouse)
+    if not view.report.scroll:IsVisible() then return end
+    for _, card in ipairs(view.report.cards) do
+        if not card:IsShown() then break end
+        for _, row in ipairs(card.rows) do
+            if not row:IsShown() then break end
+            local track = row.reputationTrack
+            if track and track:IsVisible() and (not underMouse or row:IsMouseOver()) then return track end
+        end
+    end
+end
+
+local function ClickedPart(ui, view)
+    local outline = view.roundedOutline and view.roundedOutline:IsShown() or view.outline and view.outline:IsShown()
+    local frame = view.frame
+    if outline and not frame:IsMouseOver(-3, 3, 3, -3) then return "outline" end
+    if view.tabBar:IsShown() and view.tabBar:IsMouseOver() then return "tabs" end
+    if view.header.frame:IsMouseOver() then return "header" end
+    if not view.body:IsMouseOver() then return "panel" end
+    if ui.selectedTabs[ui.mode] == "reputation" and ReputationTrack(view, true) then return "reputationBars" end
+    return PagePart(ui)
+end
+
+-- Empty window space selects the whole window, the tab bar's free space the tab bar, the header's the header,
+-- the page's the shown tab.
+function Handles.BindWindowClick(ui, view, selectPart)
+    ui.contentClick = function(_, button)
+        if button ~= "LeftButton" or P.Combat() then return end
+        local part = ClickedPart(ui, view)
+        if not selectPart(part) then selectPart("panel") end
+    end
+    view.frame:HookScript("OnMouseUp", ui.contentClick)
+    view.report.scroll:HookScript("OnMouseUp", ui.contentClick)
+end
+
+function Handles.BindContent(ui, view)
+    local function Bind(button)
+        if button and not button.suiteHUDClick then
+            button:HookScript("OnMouseUp", ui.contentClick)
+            button.suiteHUDClick = true
+        end
+    end
+    if view.gear:IsShown() then
+        for _, slots in ipairs({ view.left, view.right, view.weapons }) do
+            for _, button in ipairs(slots) do Bind(button) end
+        end
+    elseif view.report.scroll:IsShown() then
+        for _, card in ipairs(view.report.cards) do
+            if not card:IsShown() then break end
+            Bind(card.title)
+            for _, row in ipairs(card.rows) do
+                if not row:IsShown() then break end
+                Bind(row)
+            end
+        end
+    elseif view.currencyReport then Bind(view.currencyReport.scroll) end
+end
+
+function Handles.MarkRegion(ui, region)
+    if not region or not region:IsVisible() then return false end
+    if not ui.partMarker then
+        ui.partMarker = CreateFrame("Frame", nil, ui.preview.view.frame)
+        ui.partMarker:EnableMouse(false)
+        ui.partMarker:SetFrameLevel(ui.preview.view.frame:GetFrameLevel() + 94)
+        Interaction.Outline(ui.partMarker, true, 1)
+    end
+    ui.partMarker:ClearAllPoints()
+    ui.partMarker:SetAllPoints(region)
+    ui.partMarker:Show()
+    return true
+end
+
+Handles.ReputationTrack = ReputationTrack

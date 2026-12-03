@@ -34,6 +34,7 @@ local openingCovers = {}
 
 local NS = {
     -- Retail: the dossier and its modern equipment rows are available.
+    Public = function() return true end, -- The fixture supplies public geometry.
     Client = { isForever = false, isMainline = true, modernEquipment = true },
     IsCombatLocked = function() return false end,
     SuiteCore = function() return MSUFSuite end,

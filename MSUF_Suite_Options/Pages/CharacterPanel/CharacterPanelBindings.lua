@@ -392,7 +392,6 @@ local function BuildContent(ctx, body, width)
         Bindings.RefreshLabels(Config())
         Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID, Suite.Text("Character Panel"))
     end)
-    P.HUDMenu.Prepare(body, ui.entries)
     M.TrackRefresh(ctx, function()
         if body:IsVisible() then Paint(ui) end
     end)
@@ -400,28 +399,27 @@ local function BuildContent(ctx, body, width)
     return y - BUTTON_HEIGHT
 end
 
-function Editor.Build(ctx, builder)
-    ctx.characterBindingSection = P.LazySection(builder, SECTION, Tr("Key bindings"), false, {
-        content = function(body)
-            local width = math.max(240, (HM.GetSectionWidth(body) or builder.width or 720) - 32)
-            return BuildContent(ctx, body, width)
-        end,
-        finish = function(body, y) P.FinishBody(builder, body, y) end,
-    })
+-- The Character Panel editor's "Key bindings" overlay (registry editor "overlay:keyBindings"; the
+-- HUD page's character adapter draws it): the editor below the overlay's head, returns its bottom.
+function Editor.Overlay(shell, holder, _, y, width)
+    local body = CreateFrame("Frame", nil, holder.frame)
+    body:SetPoint("TOPLEFT", holder.frame, "TOPLEFT", 0, y)
+    body:SetSize(width, 420)
+    local bottom = BuildContent(shell.ctx, body, width - 16)
+    body:SetHeight(-bottom + 8)
+    return y + bottom - 8
 end
 
 function Editor.Open(ctx, tabId)
-    local body = ctx.characterBindingSection
-    if not body or P.Combat() or not Tabs.TabVisible(Config(), PLAYER, tabId) then return false end
+    local mod = P.EditorRegistry.Modules()[ID]
+    if not (mod and mod.nav) or P.Combat() or not Tabs.TabVisible(Config(), PLAYER, tabId) then return false end
     if ctx.characterBindingEditor and Blocked(ctx.characterBindingEditor) then return false end
     ctx.characterBindingTab = tabId
-    P.EnsureSectionContent(body)
     local ui = ctx.characterBindingEditor
     if ui then
         Cancel(ui)
         ui.tab = tabId
         Paint(ui)
     end
-    W.FocusCollapsibleSection(body, { persist = true, flash = true })
-    return true
+    return mod.nav.Reveal("reputationBindingTab", { quiet = true }) ~= false
 end

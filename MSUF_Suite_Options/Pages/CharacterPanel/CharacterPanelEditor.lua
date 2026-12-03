@@ -2,22 +2,16 @@ local _, P = ...
 local Editor = {}
 P.CharacterPanelEditor = Editor
 
-local S, M, W, T, HM, Interaction = P.S, P.M, P.W, P.T, P.HM, P.PreviewInteraction
+local S, M, T, HM, Interaction = P.S, P.M, P.T, P.HM, P.PreviewInteraction
 local Header, Model, Canvas = S.CharacterHeader, P.Suite.CharacterTabs, P.PreviewCanvas
 local ID, PAGE = "characterPanel", "suite_hud"
 local FIELD, TAB = "field", "tab"
 local OWN, INSPECT = "own", "inspect"
-local TABS_LAYER = "tabs"
 local PREVIEW_TOP, GAP, TAB_HEIGHT = 66, 4, 25
-local MODE_HEIGHT, ADD_WIDTH = 28, 32
-local FIELD_HELP = "Drag or use arrows to move; click for settings."
-local TAB_HELP = "Drag to reorder or select an element and use the arrows."
-local LAYERS = { { TABS_LAYER, "Tabs" } }
-local FIELDS = {}
-for index, field in ipairs(Header.Fields) do
-    LAYERS[index + 1] = { field.id, field.label }
-    FIELDS[field.id] = field
-end
+local MODE_HEIGHT, ADD_WIDTH, ARROW_HEIGHT = 28, 32, 25
+-- The preview draws what the settings turn on: nothing is hidden or forced
+-- on for the preview only (no preview layers), so it never passes overrides.
+local TRUE_PREVIEW = {}
 
 function Editor.FieldSection(id)
     return PAGE .. "_" .. ID .. "_" .. id
@@ -28,15 +22,29 @@ function Editor.ResetOrder()
     P.ResetRules(ID, { rules.headerOrder, rules.tabOrder, rules.inspectTabOrder })
 end
 
-local function OpenField(ui, field, setting)
+local function Module() return P.EditorRegistry.Modules()[ID] end
+
+-- Selects a part in the Character Panel tab's inspector (owner rule 2: a click on an element selects its part).
+local function SelectPart(part)
+    local mod = Module()
+    if P.Combat() or not (mod and mod.nav and mod.registry and part and mod.registry.Part(part)) then return false end
+    local record = mod.registry.Part(part)
+    if record.checklistParent then
+        local keys = mod.registry.PresenceFor(record, P.EditorRegistry.Scope(mod))
+        if keys[1] then return mod.nav.Reveal(keys[1], { quiet = true }) ~= false end
+    end
+    return mod.nav.SelectPart(part) ~= false
+end
+
+-- A click on a header field selects its part in the Character Panel tab's inspector (a setting: that
+-- setting), else opens it through MSUF's exact-setting search.
+local function OpenField(_, field, setting)
     if P.Combat() then return end
-    local section = ui.ctx.characterHeaderSections and ui.ctx.characterHeaderSections[field.id]
-    if not section then return end
-    P.EnsureSectionContent(section)
-    W.FocusCollapsibleSection(section, { persist = true, scroll = false, flash = false })
-    local key = "msufsuite." .. ID .. "." .. (setting or field.prefix .. "Size")
-    if P.Suite.HostBridge.OpenExactMenuSetting(M, PAGE, Editor.FieldSection(field.id), key) then return end
-    W.FocusCollapsibleSection(section, { flash = true })
+    if not setting and SelectPart(field.id) then return end
+    local key = setting or field.prefix .. "Size"
+    local mod = Module()
+    if mod and mod.nav and mod.nav.Reveal(key, { quiet = true }) then return end
+    P.Suite.HostBridge.OpenExactMenuSetting(M, PAGE, Editor.FieldSection(field.id), "msufsuite." .. ID .. "." .. key)
 end
 
 local function TabKind(ui)
@@ -72,15 +80,13 @@ end
 
 local function RefreshSelection(ui)
     local handle = ui.direct and ui.direct:Selected() or ui.kit:Selected()
+    if handle and ui.partMarker then ui.partMarker:Hide() end
     local before, after = Neighbors(ui, handle)
     local enabled = handle and handle:IsVisible() and not P.Combat()
     local position = handle and (handle.group == FIELD or (ui.mode == OWN and ui.positionMode and handle.spec.custom)) or false
     ui.earlier:SetEnabled(enabled and (position or before ~= nil) or false)
     ui.later:SetEnabled(enabled and (position or after ~= nil) or false)
-    if ui.hintGroup ~= position then
-        ui.hintGroup = position
-        P.SetTranslatedText(ui.hint, P.Suite.Text(position and FIELD_HELP or TAB_HELP))
-    end
+    if ui.grips then ui.grips.Sync(ui, handle) end
 end
 
 local function MoveTab(ui, handle, target, config)
@@ -220,7 +226,6 @@ local function Bind(ui, button, group, spec)
             return PositionTab(button) and scale * ui.scale or scale
         end })
     HM.SkipHistoryCheckpoint(button)
-    if group == FIELD then M.AddTooltip(button, spec.label, FIELD_HELP, { hook = true }) end
 end
 
 local function RecycleTabs(ui, config)
@@ -314,10 +319,13 @@ local function LayoutHeader(ui, width, positionVisible, actionsVisible)
     ui.scale = math.min(1, width / Header.PreviewWidth)
     ui.header.frame:SetScale(ui.scale)
     ui.headerCanvas:SetSize(width, Header.Height * ui.scale)
-    local columns = 2 + (positionVisible and 1 or 0) + (actionsVisible and 1 or 0)
+    local modes = ui.scopeOwned and 0 or 2
+    local columns = math.max(1, modes + (positionVisible and 1 or 0) + (actionsVisible and 1 or 0))
     local buttonWidth = math.min(152, math.floor((width - (columns - 1) * GAP) / columns))
     ui.ownButton:SetWidth(buttonWidth)
     ui.inspectButton:SetWidth(buttonWidth)
+    ui.ownButton:SetShown(not ui.scopeOwned)
+    ui.inspectButton:SetShown(not ui.scopeOwned)
     ui.positionButton:SetWidth(buttonWidth)
     ui.positionButton:SetShown(positionVisible)
     ui.addContent:Hide()
@@ -325,19 +333,21 @@ local function LayoutHeader(ui, width, positionVisible, actionsVisible)
     if actionsVisible then
         ui.tabActions:SetWidth(buttonWidth)
         ui.tabActions:ClearAllPoints()
-        ui.tabActions:SetPoint("TOPLEFT", positionVisible and ui.positionButton or ui.inspectButton, "TOPRIGHT", GAP, 0)
+        local left = positionVisible and ui.positionButton or not ui.scopeOwned and ui.inspectButton
+        if left then ui.tabActions:SetPoint("TOPLEFT", left, "TOPRIGHT", GAP, 0) else ui.tabActions:SetPoint("TOPLEFT") end
     end
-    Interaction.LayoutLayerRail(ui, width)
+    if ui.scopeOwned then
+        ui.positionButton:ClearAllPoints()
+        ui.positionButton:SetPoint("TOPLEFT")
+    end
 end
 
-local function RefreshLayers(ui, sample, tabs, header)
-    ui.layers[TABS_LAYER] = tabs
-    for index, field in ipairs(Header.Fields) do
-        ui.layers[field.id] = header.buttons[field.id]:IsShown()
-        local available = not header.buttons[field.id].enabled or field.portrait or sample[field.id] ~= nil
-        ui.layerButtons[index + 1]:SetEnabled(available)
-    end
-    Interaction.RefreshLayerRail(ui)
+-- The earlier / later arrows and the position read-out sit under the preview.
+local function PlaceArrows(ui, top)
+    if ui.arrowTop == top then return end
+    ui.arrowTop = top
+    ui.earlier:ClearAllPoints()
+    ui.earlier:SetPoint("TOPLEFT", ui.host, "TOPLEFT", 0, -top)
 end
 
 local Refresh
@@ -346,7 +356,7 @@ local function UpdateHeight(ui, height)
     if height == ui.height then return end
     ui.height = height
     ui.host:SetHeight(height)
-    ui.heightChanged(PREVIEW_TOP + height)
+    ui.heightChanged(ui.top + height)
 end
 
 local function SelectPreviewTab(ui, id)
@@ -368,13 +378,42 @@ local function ShowEditor(ui, shown, width)
     end
 end
 
+local function SharedToolbar(ui, width, showAdd, showPosition, custom)
+    ui.toolbarAdd, ui.toolbarPosition, ui.toolbarCustom = showAdd, showPosition, custom
+    if not ui.sharedToolbar then
+        for _, button in ipairs(ui.toolbar) do button:Hide() end
+        local function Action(id, label, shown, enabled, reason)
+            return { id = id, label = label, shown = shown, state = enabled and function() return enabled(), reason end,
+                run = function(button) ui[id]:GetScript("OnClick")(button) end }
+        end
+        local position = Action("positionButton", "Position X/Y", function() return ui.toolbarPosition end)
+        position.tip = "Drag to position elements or switch back to reorder."
+        position.paint = function(button) button:SetActive(ui.positionMode == true) end
+        ui.sharedToolbar = P.PreviewToolbar.New(ui.host, { actions = {
+            Action("addTab", "Add tab", function() return ui.toolbarAdd end,
+                function() return ui.canAdd end, "All tabs are visible and the custom tab limit has been reached."),
+            position, Action("addContent", "Add content", function() return ui.toolbarCustom end),
+            Action("tabActions", "Tab actions", nil, function() return ui.canEdit end, "At least one tab must stay visible."),
+        } })
+        ui.sharedToolbar:SetPoint("TOPLEFT")
+        ui.fullCanvas:ClearAllPoints()
+        ui.fullCanvas:SetPoint("TOPLEFT", ui.sharedToolbar, "BOTTOMLEFT", 0, -P.PreviewToolbar.BELOW)
+        ui.fullCanvas:SetPoint("TOPRIGHT", ui.sharedToolbar, "BOTTOMRIGHT", 0, -P.PreviewToolbar.BELOW)
+    end
+    ui.sharedToolbar:Refresh()
+    if ui.sharedToolbar.rowWidth ~= width then ui.sharedToolbar:Layout(width) end
+    return ui.sharedToolbar.rowHeight + P.PreviewToolbar.BELOW
+end
+
 local function LayoutFullToolbar(ui, width, own, custom)
     local showPosition = own and #ui.customDefinitions > 0
     local showAdd = own or #ui.hiddenTabs > 0
+    if ui.scopeOwned then return SharedToolbar(ui, width, showAdd, showPosition, custom) end
     if ui.toolbarWidth == width and ui.toolbarCustom == custom and ui.toolbarAdd == showAdd
         and ui.toolbarPosition == showPosition then return ui.toolbarHeight end
     ui.toolbarWidth, ui.toolbarCustom, ui.toolbarPosition, ui.toolbarAdd = width, custom, showPosition, showAdd
-    local visible = { true, true, showAdd, showPosition, custom, true }
+    local modes = not ui.scopeOwned
+    local visible = { modes, modes, showAdd, showPosition, custom, true }
     local count = 0
     for _, shown in ipairs(visible) do if shown then count = count + 1 end end
     local columns = math.min(count, width >= 840 and 6 or width >= 420 and 3 or 2)
@@ -467,13 +506,28 @@ local function OpenTabActions(ui, anchor)
     end)
 end
 
-local function PaintFullPreview(ui, config, width, overrides)
-    if not ui.preview and Canvas.Runtime("MSUF_Suite_CharacterPanel", "CharacterPanelPreview") then
-        local function Select(id) SelectPreviewTab(ui, id) end
-        ui.preview = S.CharacterPanelPreview.New(ui.fullCanvas, ui.sample, Select)
-        ui.direct = P.CharacterPreviewHandles.Create(ui, ui.preview, Select, function(field) OpenField(ui, field) end,
-            function() Refresh(ui) end, function() RefreshSelection(ui) end)
+-- The tab's part: a custom tab is the one "customTab" part, a built-in tab its own.
+local function TabPart(id)
+    return Model.Find(S.Config(ID), id) and "customTab" or id
+end
+
+local function BuildFullPreview(ui)
+    local function Select(id)
+        SelectPreviewTab(ui, id)
+        SelectPart(TabPart(id))
     end
+    ui.preview = S.CharacterPanelPreview.New(ui.fullCanvas, ui.sample, Select)
+    ui.direct = P.CharacterPreviewHandles.Create(ui, ui.preview, Select, function(field) OpenField(ui, field) end,
+        function() Refresh(ui) end, function() RefreshSelection(ui) end)
+    if ui.preview.view.frame and ui.preview.view.frame.HookScript then P.CharacterPreviewHandles.BindWindowClick(ui, ui.preview.view, SelectPart) end
+    P.CharacterPanelGrips.Attach(ui, function() Refresh(ui) end, function(height)
+        ui.fieldsHeight = height
+        if ui.arrowTop then UpdateHeight(ui, ui.arrowTop + ARROW_HEIGHT + GAP + height) end
+    end)
+end
+
+local function PaintFullPreview(ui, config, width, resize)
+    if not ui.preview and Canvas.Runtime("MSUF_Suite_CharacterPanel", "CharacterPanelPreview") then BuildFullPreview(ui) end
     local preview = ui.preview
     ShowEditor(ui, not preview, width)
     if not preview then return false end
@@ -483,35 +537,33 @@ local function PaintFullPreview(ui, config, width, overrides)
     if ui.attachedCustom ~= customID or ui.attachedOwn ~= own then ui.custom:DetachPreview() end
     ui.attachedCustom, ui.attachedOwn = customID, own
     local toolbarHeight = LayoutFullToolbar(ui, width, own, customID ~= nil)
-    local height = preview:Paint(config, ui.mode, ui.order, tab, overrides, width)
+    local height
+    if resize then
+        height = preview:Resize(width)
+    else
+        height = preview:Paint(config, ui.mode, ui.order, tab, TRUE_PREVIEW, width)
+        P.CharacterPreviewHandles.BindContent(ui, preview.view)
+    end
     if ui.fullHeight ~= height then
         ui.fullHeight = height
         ui.fullCanvas:SetHeight(height)
     end
     ui.direct:Refresh(ui.order, own and ui.positionMode == true)
-    if own then ui.custom:AttachPreview(preview, customID, ui.positionMode, ui.contentPosition) end
-    if ui.fullLayerWidth ~= width then
-        ui.fullLayerWidth = width
-        Interaction.LayoutLayerRail(ui, width)
-    end
-    RefreshLayers(ui, ui.sample[ui.mode], overrides.tabs ~= false, preview.view.header)
-    local layerTop = toolbarHeight + height + GAP
-    if ui.layerTop ~= layerTop then
-        ui.layerTop = layerTop
-        ui.chips:SetPoint("TOPLEFT", ui.host, "TOPLEFT", 0, -layerTop)
-    end
+    if own and not resize then ui.custom:AttachPreview(preview, customID, ui.positionMode, ui.contentPosition) end
+    local arrowTop = toolbarHeight + height + GAP
+    PlaceArrows(ui, arrowTop)
+    if ui.grips then ui.grips.geo:SetValuesWidth(width) end
     RefreshSelection(ui)
-    local hintHeight = math.max(34, math.ceil(ui.hint:GetStringHeight()) + 14)
-    UpdateHeight(ui, layerTop + ui.chips:GetHeight() + hintHeight + GAP)
+    UpdateHeight(ui, arrowTop + ARROW_HEIGHT + GAP + (ui.fieldsHeight or 0))
     return true
 end
 
-Refresh = function(ui)
-    if not ui.host:IsVisible() then return end
-    local width = math.floor(ui.host:GetWidth())
+Refresh = function(ui, openingWidth)
+    if not openingWidth and not ui.host:IsVisible() then return end
+    local width = math.floor(openingWidth or ui.host:GetWidth())
     if width < 24 then return end
+    ui.width = width
     local config, sample = S.Config(ID), ui.sample[ui.mode]
-    local overrides = ui.overrides[ui.mode]
     local kind = TabKind(ui)
     ui.order, ui.hiddenTabs = Header.Order(config, kind), Header.HiddenTabs(config, kind)
     local selected = ui.selectedTabs[ui.mode]
@@ -522,19 +574,14 @@ Refresh = function(ui)
     if ui.mode == OWN then ui.customSelected = Model.Find(config, selected) and selected or nil end
     RecycleTabs(ui, config)
     UpdateTabControls(ui)
-    if PaintFullPreview(ui, config, width, overrides) then return end
-    local tabs = overrides[TABS_LAYER] ~= false
-    local ownTabs = ui.mode == OWN and tabs
-    LayoutHeader(ui, width, ownTabs and #ui.customDefinitions > 0, tabs and not (ownTabs and ui.customSelected))
-    ui.header:Render(config, sample, nil, Header.PreviewWidth, 0, overrides)
-    local railHeight = LayoutTabs(ui, width, MODE_HEIGHT + Header.Height * ui.scale + GAP, tabs)
-    RefreshLayers(ui, sample, tabs, ui.header)
+    if PaintFullPreview(ui, config, width) then return end
+    local ownTabs = ui.mode == OWN
+    LayoutHeader(ui, width, ownTabs and #ui.customDefinitions > 0, not (ownTabs and ui.customSelected))
+    ui.header:Render(config, sample, nil, Header.PreviewWidth, 0, TRUE_PREVIEW)
+    local railHeight = LayoutTabs(ui, width, MODE_HEIGHT + Header.Height * ui.scale + GAP, true)
     RefreshSelection(ui)
-    if ui.actionsTop ~= railHeight then
-        ui.actionsTop = railHeight
-        ui.chips:SetPoint("TOPLEFT", ui.host, "TOPLEFT", 0, -railHeight - GAP)
-    end
-    local height = railHeight + ui.chips:GetHeight() + math.max(34, math.ceil(ui.hint:GetStringHeight()) + 14) + GAP
+    PlaceArrows(ui, railHeight + GAP)
+    local height = railHeight + GAP + ARROW_HEIGHT + GAP
     height = ui.custom:Refresh(width, height, ui.customSelected, ownTabs, ui.positionMode, ui.scale)
     UpdateHeight(ui, height)
 end
@@ -560,7 +607,16 @@ local function ModeButton(ui, mode, label)
     local button = T.Button(ui.host, label, 152, MODE_HEIGHT - GAP)
     button:SetAlpha(ui.mode == mode and 1 or .65)
     HM.SkipHistoryCheckpoint(button)
-    button:SetScript("OnClick", function() ChooseMode(ui, mode) end)
+    -- On the HUD page the Character Panel tab's scope (top bar) owns the mode: route through it so both agree.
+    button:SetScript("OnClick", function()
+        local mod = P.EditorRegistry.Modules()[ID]
+        if mod and mod.adapter and mod.adapter.SetScope and not P.Combat() then
+            mod.adapter.SetScope(mode)
+            if ui.mode ~= mode then ChooseMode(ui, mode) end
+        else
+            ChooseMode(ui, mode)
+        end
+    end)
     return button
 end
 
@@ -588,7 +644,7 @@ local function Arrow(ui, label, direction)
         local controls = ui.direct or ui.kit
         controls:Nudge(direction, 0)
     end)
-    M.AddTooltip(button, direction < 0 and "Move earlier" or "Move later", TAB_HELP, { hook = true })
+    M.AddTooltip(button, direction < 0 and "Move earlier" or "Move later", nil, { hook = true })
     return button
 end
 
@@ -625,41 +681,17 @@ local function CreateStage(ui)
     ui.addTab:SetScript("OnClick", function(button) AddTab(ui, button) end)
 end
 
-local function CreateRail(ui)
-    Interaction.BuildLayerRail(ui, ui.host, LAYERS, function(key, enabled)
-        local sample = ui.sample[ui.mode]
-        if P.Combat() or (key ~= TABS_LAYER and sample[key] == nil) then return false end
-        ui.overrides[ui.mode][key] = enabled
-        Repaint(ui)
-        return true
-    end, function(spec, setting)
-        local field = FIELDS[spec[1]]
-        if ui.direct then
-            if field then ui.direct:SelectField(field.id) else ui.direct:SelectTab(ui.selectedTabs[ui.mode]) end
-        elseif not field then
-            if ui.layers[TABS_LAYER] then ui.kit:Select(ui.tabs[ui.order[1].id]) end
-        else
-            local handle = ui.header.buttons[field.id]
-            if handle:IsVisible() then ui.kit:Select(handle) end
-        end
-        if field then OpenField(ui, field, setting) end
-        return true
-    end, function(key)
-        local field = FIELDS[key]
-        if not field then return end
-        local setting = field.prefix .. "Visible"
-        local visible = S.Config(ID)[setting]
-        if visible == false or visible == nil and field.visible == false then return setting end
-    end)
+-- The earlier / later arrows and, while custom content moves, its X / Y.
+local function CreateArrows(ui)
     local host = ui.host
     ui.earlier = Arrow(ui, "<", -1)
-    ui.earlier:SetPoint("TOPLEFT", ui.chips, "BOTTOMLEFT", 0, -GAP)
+    ui.earlier:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
     ui.later = Arrow(ui, ">", 1)
     ui.later:SetPoint("TOPLEFT", ui.earlier, "TOPRIGHT", GAP, 0)
-    ui.hint = T.Font(host, "GameFontHighlightSmall", TAB_HELP, T.colors.muted, "supporting")
-    ui.hint:SetPoint("TOPLEFT", ui.later, "TOPRIGHT", 8, -5)
-    ui.hint:SetPoint("TOPRIGHT", ui.chips, "BOTTOMRIGHT", -2, -GAP - 5)
-    ui.hint:SetWordWrap(true)
+    ui.readout = T.Font(host, "GameFontHighlightSmall", "", T.colors.muted, "supporting")
+    ui.readout:SetPoint("LEFT", ui.later, "RIGHT", 8, 0)
+    ui.readout:SetPoint("RIGHT", host, "RIGHT", -2, 0)
+    ui.readout:SetWordWrap(false)
 end
 
 local function CreateToolbar(ui)
@@ -679,20 +711,58 @@ local function CreateToolbar(ui)
     ui.toolbar = { ui.ownButton, ui.inspectButton, ui.addTab, ui.positionButton, ui.addContent, ui.tabActions }
 end
 
-function Editor.Build(ctx, parent, heightChanged)
+-- The element of a part in the full preview ("Select in preview", a search hit on its geometry key): a
+-- header field selects its handle (grips and exact values follow), a tab shows and selects that tab.
+local function Focus(ui, part, key)
+    local direct = ui.direct
+    if not (direct and part) or P.Combat() then return false end
+    if ui.partMarker then ui.partMarker:Hide() end
+    direct.kit:Select(nil)
+    local view = ui.preview.view
+    if part == "panel" then return P.CharacterPreviewHandles.MarkRegion(ui, view.frame) end
+    if part == "outline" then
+        local region = view.roundedOutline and view.roundedOutline:IsVisible() and view.roundedOutline or view.outline
+        return P.CharacterPreviewHandles.MarkRegion(ui, region)
+    end
+    if part == "header" then return P.CharacterPreviewHandles.MarkRegion(ui, view.header.frame) end
+    if part == "tabs" then return P.CharacterPreviewHandles.MarkRegion(ui, view.tabBar) end
+    if part == "reputationBars" then
+        SelectPreviewTab(ui, "reputation")
+        return P.CharacterPreviewHandles.MarkRegion(ui, P.CharacterPreviewHandles.ReputationTrack(view))
+    end
+    for _, field in ipairs(Header.Fields) do
+        if field.id == part then
+            direct:SelectField(part)
+            if key and ui.grips then ui.grips.geo.values:FocusField(key) end
+            return direct:Selected() ~= nil
+        end
+    end
+    if part == "customTab" then
+        part = ui.customSelected or (ui.customDefinitions[1] and ui.customDefinitions[1].id)
+    end
+    if part and Header.TabVisible(S.Config(ID), TabKind(ui), part) then
+        SelectPreviewTab(ui, part)
+        direct:SelectTab(part)
+        return direct:Selected() ~= nil
+    end
+    return false
+end
+
+-- The HUD owns the scope switch and supplies its opening width before native frame events.
+function Editor.Build(ctx, parent, heightChanged, opts)
     local host = CreateFrame("Frame", nil, parent)
     host:Hide()
-    host:SetPoint("TOPLEFT", 16, -PREVIEW_TOP)
-    host:SetPoint("TOPRIGHT", -16, -PREVIEW_TOP)
+    local top = opts and opts.scopeOwned and GAP or PREVIEW_TOP
+    host:SetPoint("TOPLEFT", 16, -top)
+    host:SetPoint("TOPRIGHT", -16, -top)
     host:SetHeight(1)
-    local ui = { ctx = ctx, host = host, heightChanged = heightChanged, tabs = {}, shownTabs = {}, freeTabs = {},
-        sample = Sample(), mode = OWN, layers = {}, selectedTabs = {}, overrides = { [OWN] = {}, [INSPECT] = {} } }
+    local ui = { ctx = ctx, host = host, heightChanged = heightChanged, top = top, tabs = {}, shownTabs = {}, freeTabs = {},
+        sample = Sample(), mode = OWN, selectedTabs = {}, scopeOwned = opts and opts.scopeOwned == true or nil }
     CreateStage(ui)
-    CreateRail(ui)
+    CreateArrows(ui)
     ui.custom = P.CharacterCustomTabs.Create(ui, function(id)
         local changed = ui.customSelected ~= id
         ui.customSelected, ui.selectedTabs[OWN] = id, id
-        if changed and id then ui.overrides[OWN].tabs = nil end
         Refresh(ui)
         if changed then
             if ui.direct and id then ui.direct:SelectTab(id)
@@ -701,15 +771,21 @@ function Editor.Build(ctx, parent, heightChanged)
     end)
     CreateToolbar(ui)
     ui.contentPosition = function(x, y)
-        ui.hintGroup = nil
-        if x ~= nil then P.SetTranslatedText(ui.hint, P.Tr("Position: X %d, Y %d"):format(x, y))
-        else RefreshSelection(ui) end
+        P.SetTranslatedText(ui.readout, x ~= nil and P.Tr("Position: X %d, Y %d"):format(x, y) or "")
+        if x == nil then RefreshSelection(ui) end
     end
-    host:SetScript("OnShow", function() Refresh(ui) end)
+    if opts and opts.initialWidth then Refresh(ui, opts.initialWidth) end
+    host:SetScript("OnShow", function()
+        if not ui.width or not ui.direct then return Refresh(ui) end
+        ui.direct:Refresh(ui.order, ui.mode == OWN and ui.positionMode == true)
+        RefreshSelection(ui)
+    end)
     P.MenuWorkspace.TrackZoomLayout(host, function()
         if host:IsVisible() and not P.Combat() then Repaint(ui) end
     end)
     host:SetScript("OnHide", function()
+        ui.width = nil
+        if ui.partMarker then ui.partMarker:Hide() end
         ui.kit:Release()
         ui.custom:Cancel()
         if ui.direct then ui.direct:Release() end
@@ -719,12 +795,16 @@ function Editor.Build(ctx, parent, heightChanged)
         end
     end)
     host:SetScript("OnSizeChanged", function(_, width)
-        if ui.width ~= width then
-            ui.width = width
-            if ui.direct then ui.custom:Cancel() end
-            Repaint(ui)
-        end
+        width = math.floor(width)
+        if not host:IsVisible() or width < 24 or ui.width == width then return end
+        if not ui.preview then return Repaint(ui) end
+        ui.width = width
+        ui.custom:Cancel()
+        ui.direct:Cancel()
+        PaintFullPreview(ui, S.Config(ID), width, true)
     end)
     M.TrackRefresh(ctx, function() Repaint(ui) end)
+    host.ChooseMode = function(_, mode) ChooseMode(ui, mode) end
+    host.Focus = function(_, part, key) return Focus(ui, part, key) end
     return host
 end

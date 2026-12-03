@@ -25,8 +25,10 @@ WindowControls.lua
 TabOverflow.lua
 GroupLayout.lua
 GearSetsView.lua
+ViewWidgets.lua
 View.lua
 Preview.lua
 Routing.lua
 Travel.lua
+PanelLifecycle.lua
 Runtime.lua

@@ -286,10 +286,18 @@ function Stats.General(group, row)
     end
 end
 
+-- WoW Forever has no C_PaperDollInfo.OffhandHasShield: read the off-hand item.
+local function OffhandHasShield()
+    if C_PaperDollInfo.OffhandHasShield then return C_PaperDollInfo.OffhandHasShield() end
+    local item = GetInventoryItemID(PLAYER, INVSLOT_OFFHAND or 17)
+    local info = item and (C_Item.GetItemInfoInstant or GetItemInfoInstant)
+    return info ~= nil and select(4, info(item)) == "INVTYPE_SHIELD"
+end
+
 function Stats.Defenses(group, row)
     local parry = Read(GetParryChance)
     if parry and parry > 0 then PercentRow(group, row, STAT_PARRY, parry, ParryTooltip) end
-    local hasShield = C_PaperDollInfo.OffhandHasShield()
+    local hasShield = OffhandHasShield()
     if Public(hasShield) and hasShield == true then
         PercentRow(group, row, STAT_BLOCK, Read(GetBlockChance), BlockTooltip)
     end

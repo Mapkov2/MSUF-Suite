@@ -161,7 +161,6 @@ end
 
 function Window.RefreshOutline(view, config)
     local outline = NS.Suite.WindowOutline
-    if not outline then return end
     local pixels = config and config.windowOutline
     pixels = pixels == 3 and 2 or pixels == 2 and 1 or 0
     local skin = NS.Host.Skin
@@ -508,7 +507,7 @@ function Window.CreateGrip(view, tooltip, paint)
             if NS.Public(button) and button == "LeftButton" then ScaleSettled(view) end
         end)
     end
-    if NS.Suite.WindowGrip then NS.Suite.WindowGrip.Bind(grip, art) end
+    NS.Suite.WindowGrip.Bind(grip, art)
 end
 
 Window.CaptionActions = {

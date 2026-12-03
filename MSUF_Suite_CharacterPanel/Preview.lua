@@ -118,14 +118,31 @@ function Preview.New(parent, samples, selectTab)
     return preview
 end
 
+local function FitFrame(preview, width)
+    local frame = preview.view.frame
+    local scale = math.min(1, width / frame:GetWidth(), MAX_HEIGHT / frame:GetHeight())
+    if preview.scale ~= scale then
+        preview.scale = scale
+        frame:SetScale(scale)
+    end
+    return frame:GetHeight() * scale
+end
+
+function Preview:Resize(width)
+    local height = FitFrame(self, width)
+    local view = self.view
+    local scale = view.frame:GetEffectiveScale()
+    if view.tabs and self.tabScale ~= scale then
+        view:SetTabs(view.tabs, self.tab, true)
+        self.tabScale = scale
+    end
+    return height
+end
+
 function Preview:Paint(config, mode, order, tab, overrides, width)
     local view, sample = self.view, self.samples[mode]
     local frame = view.frame
-    local scale = math.min(1, width / frame:GetWidth(), MAX_HEIGHT / frame:GetHeight())
-    if self.scale ~= scale then
-        self.scale = scale
-        frame:SetScale(scale)
-    end
+    local height = FitFrame(self, width)
     view.previewLayers = overrides
     view:RefreshAppearance(self.context:Skin(), config)
     local tabScale = frame:GetEffectiveScale()
@@ -157,7 +174,7 @@ function Preview:Paint(config, mode, order, tab, overrides, width)
         self.reopen = nil
         PaintBody(self)
     end
-    return frame:GetHeight() * scale
+    return height
 end
 
 function Preview:SetContentChanging(callback)

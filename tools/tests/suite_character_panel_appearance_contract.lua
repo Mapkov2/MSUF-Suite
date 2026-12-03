@@ -237,7 +237,9 @@ assert(loadfile(root .. "/MSUF_Suite/Core/CharacterBindings.lua"))("MSUF_Suite",
 ns.Host.CharacterTabs = ns.CharacterTabs
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/CharacterPanel.lua"))("MSUF_Suite", ns)
 assert(loadfile(root .. "/MSUF_Suite/Core/CharacterHeader.lua"))("MSUF_Suite", ns)
-assert(loadfile(root .. "/MSUF_Suite/Core/WindowCaption.lua"))("MSUF_Suite", ns)
+assert(loadfile(root .. "/tools/fixtures/window_caption.lua"))("MSUF_Suite", ns)
+ns.Skin = { GetWindowGripStyle = function() return "automatic" end }
+assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", ns)
 suite.WindowCaption.PixelFactor = function() return nil end
 ns.GearActions = {
     Select = function(session, row) session.selected, session.selectedID = row, row.id end,
@@ -254,7 +256,7 @@ ns.GearActions = {
         return true
     end,
 }
-local files = { "Equipment", "Stats", "ModelControls", "WindowControls", "TabOverflow", "GroupLayout", "GearSetsView", "View" }
+local files = { "Equipment", "Stats", "ModelControls", "WindowControls", "TabOverflow", "GroupLayout", "GearSetsView", "ViewWidgets", "View" }
 for _, file in ipairs(files) do
     assert(loadfile(path .. file .. ".lua"))("MSUF_Suite_CharacterPanel", ns)
 end

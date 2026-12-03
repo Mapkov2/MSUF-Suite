@@ -326,7 +326,7 @@ function Pages.FormatItemLevel(average)
     if not average then return nil end
     local text = string.format("%.2f", average)
     local separator = DECIMAL_SEPERATOR
-    if separator and separator ~= "." then
+    if separator ~= "." then
         return (text:gsub("%.", separator, 1))
     end
     return text
