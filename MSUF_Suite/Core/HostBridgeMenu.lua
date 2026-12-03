@@ -14,6 +14,12 @@ local _, Suite = ...
 local HostBridge = Suite.HostBridge
 Suite.HostBridge = HostBridge
 
+-- Installer chrome can open before the load-on-demand options. Resolve at
+-- paint time: caching an absent Menu2 would miss the menu loaded later.
+local function LoadedMenu() return _G.MSUF2 end
+
+HostBridge.LoadedMenu = LoadedMenu
+
 function HostBridge.RegisterOutlineOverview(menu, id, collect)
     if menu.RegisterOutlineOverviewProvider then menu.RegisterOutlineOverviewProvider(id, collect) end
 end
@@ -29,14 +35,14 @@ function HostBridge.AttachOutlineOverview(menu, control, focus, besideControl)
 end
 
 function HostBridge.ConsiderOutlineControl(control, label, key, anchor, offsetX, focus)
-    local menu = _G.MSUF2
+    local menu = LoadedMenu()
     if menu and menu.ConsiderOutlineOverview then
         return menu.ConsiderOutlineOverview(control, { label = label, settingKey = key, outlineFocus = focus }, anchor, offsetX)
     end
 end
 
 function HostBridge.ConsiderOutlineColorShortcut(control, key, label, getTarget, focus)
-    local menu = _G.MSUF2
+    local menu = LoadedMenu()
     if menu and menu.ConsiderOutlineColorShortcut then
         return menu.ConsiderOutlineColorShortcut(control, key, label, getTarget, focus)
     end
@@ -117,6 +123,7 @@ function L.TrackControlInteraction(widget, kind, started, finished)
     end
 end
 
+function L.IsWindowLayoutAnimating(window) return not not window._msuf2WindowLayoutAnim end
 function L.GetSectionEntry(frame) return frame._msuf2CollapsibleEntry end
 function L.SetSectionEntry(frame, entry) frame._msuf2CollapsibleEntry = entry end
 function L.GetSectionWidth(frame) return frame._msuf2Width end
@@ -164,6 +171,19 @@ function L.RefreshSectionLayout(entry)
     if entry._msuf2RefreshLayout then entry._msuf2RefreshLayout() end
 end
 function L.SetSectionPopupGetter(button, getPopup) button._msuf2GetSectionPopup = getPopup end
+-- MSUF's preview selection bar on a Suite editor page names every selection
+-- and keeps X/Y off where its deps.IsMovable says no. An older bar lacks both;
+-- it goes read-only while such an element is selected (box: its preview box).
+function L.EditorSelectionBar(bar, box)
+    if bar.MSUF2SetNamesAnySelection then return bar:MSUF2SetNamesAnySelection(true) end
+    local deps, setEnabled = box and box._msuf2SelectionDeps, bar.MSUF2SetEnabled
+    local movable = deps and deps.IsMovable
+    if not (movable and setEnabled) then return end
+    function bar:MSUF2SetEnabled(enabled)
+        local handle = box._selectedHandle
+        return setEnabled(self, enabled and not (handle and movable(box, handle) == false))
+    end
+end
 
 -- The HD atlas (version 2) has a cell per Suite page; older atlases keep
 -- the page's own cell. A key MSUF already styles keeps its icon and color.
@@ -236,7 +256,8 @@ local function Build(M)
         return adapter
     end
     local adapter = { mode = "host", SetFixedPreviewCompactHeight = L.SetFixedPreviewCompactHeight,
-        TrackControlInteraction = L.TrackControlInteraction,
+        IsWindowLayoutAnimating = L.IsWindowLayoutAnimating,
+        TrackControlInteraction = L.TrackControlInteraction, EditorSelectionBar = L.EditorSelectionBar,
         MarkSegmentChoice = markSegmentChoice, HookToggleHover = HookToggleHover,
         StyleDropdownField = DropdownFieldStyler(M), ExcludeFromSearch = SearchExclusion(M) }
     for index = 1, #NAMES do adapter[NAMES[index]] = M[NAMES[index]] end
@@ -330,10 +351,6 @@ function HostBridge.SelectPlayerAuraMenu(M, visibilitySetting, legacyControl)
     return true, visibilitySetting and page.BlizzardVisibilityControlId(visibilitySetting)
 end
 
--- Installer chrome can open before the load-on-demand options. Resolve at
--- paint time: caching an absent Menu2 would miss the menu loaded later.
-local function LoadedMenu() return _G.MSUF2 end
-
 function HostBridge.CloseHostMenu()
     local menu = LoadedMenu()
     if menu and menu.HideSlashMenuAndMinibar then menu.HideSlashMenuAndMinibar(menu.frame) end
@@ -375,6 +392,12 @@ end
 local function AppearanceAction(theme, name)
     local action = theme and theme[name]
     if type(action) == "function" then return action end
+end
+
+HostBridge.MenuAction = AppearanceAction
+
+function HostBridge.MenuPageBuilders(ctx)
+    return ctx._msuf2PageBuilders or {}
 end
 
 function HostBridge.MenuColor(token, alternate)
@@ -563,6 +586,32 @@ function HostBridge.MenuReducedMotion()
     return type(general) == "table" and (general.reduceMotion == true or general.reducedMotion == true)
 end
 
+-- A visible runtime surface can follow the menu setting even when the optional skin is inactive.
+-- Menu2 loads on demand. The secure callback remains installed once, with a consumer only while in use.
+local motionObserver, motionHooked, motionPending
+local function MenuMotionWritten(key)
+    if motionObserver and (key == "reduceMotion" or key == "reducedMotion") then motionObserver() end
+end
+
+local function HookMenuMotion()
+    motionPending = nil
+    local menu = LoadedMenu()
+    if not motionHooked and motionObserver and AppearanceAction(menu, "SetGeneralValue") then
+        hooksecurefunc(menu, "SetGeneralValue", MenuMotionWritten)
+        motionHooked = true
+    end
+end
+
+function HostBridge.SetMenuMotionObserver(callback)
+    motionObserver = callback
+    if not callback or motionHooked or motionPending then return end
+    HookMenuMotion()
+    if not motionHooked then
+        motionPending = true
+        EventUtil.ContinueOnAddOnLoaded("MidnightSimpleUnitFrames_Options", HookMenuMotion)
+    end
+end
+
 local appearanceListeners = setmetatable({}, { __mode = "k" })
 function HostBridge.WatchMenuAppearance(owner, callback)
     local watched = appearanceListeners[owner]
@@ -590,6 +639,32 @@ function HostBridge.WatchMenuAppearance(owner, callback)
         api.OnThemeChanged(owner, callback)
         watched[api] = true
     end
+end
+
+-- The visible page action already enters Edit Mode with the selected Suite element.
+-- Restore the host toolbar when the last such action leaves the screen.
+local visibleMoves = setmetatable({}, { __mode = "k" })
+local hiddenToolbar
+function HostBridge.WatchPageMoveButton(menu, button, meta)
+    if not meta or meta.pageKey == "suite_cooldownManager" or meta.pageKey == "suite_buffReminders" then return end
+    local function Shown()
+        visibleMoves[button] = true
+        local toolbar = menu.dashboardToolbarEditModeButton
+        if toolbar and toolbar:IsShown() then
+            hiddenToolbar = toolbar
+            toolbar:Hide()
+        end
+    end
+    local function Hidden()
+        visibleMoves[button] = nil
+        if not next(visibleMoves) and hiddenToolbar then
+            hiddenToolbar:Show()
+            hiddenToolbar = nil
+        end
+    end
+    button:HookScript("OnShow", Shown)
+    button:HookScript("OnHide", Hidden)
+    if button:IsVisible() then Shown() end
 end
 
 -- Install once on the already loaded Menu2. Pending search skeletons never
@@ -666,229 +741,6 @@ function HostBridge.IsOptionsSurface(frame)
         frame = getParent(frame)
     end
     return false
-end
-
-function HostBridge.OpenExactMenuSetting(menu, page, section, settingKey)
-    local search = menu.SearchBridge
-    if not (search and search.OpenSearchTarget) then return false end
-    local target = { pageKey = page, sectionId = section, settingKey = settingKey }
-    local route = { accordion = { [page .. ":" .. section] = true } }
-    local called, opened, focused, exact = search.OpenSearchTarget(page, "", nil, nil, route, target)
-    return called == true and opened == true and focused == true and exact == true
-end
-
-function HostBridge.OpenUnitFrameTooltipSettings()
-    local menu = LoadedMenu()
-    return menu and HostBridge.OpenExactMenuSetting(menu, "suite_tooltips", "suite_skin_unit_tooltips",
-        "msufsuite.skin.unitTooltipMode")
-end
-
-function HostBridge.OpenSharedAggroBorder(menu)
-    local search = menu.SearchBridge
-    if not (search and search.OpenSearchTarget) then return end
-    local target = { pageKey = "opt_bars", sectionId = "bars_highlight",
-        controlId = "menu2.opt.bars.global.highlight.border.mode.aggro.outline.mode" }
-    local route = { accordion = { ["opt_bars:bars_highlight"] = true },
-        general = { hpPowerTextSelectedKey = "shared" }, state = { barsHighlightTab = "modes" } }
-    search.OpenSearchTarget("opt_bars", "", nil, nil, route, target)
-end
-
-local targetResolvers = {}
-function HostBridge.RegisterSearchTargetResolver(menu, name, resolver)
-    if menu.RegisterSearchTargetResolver then return menu.RegisterSearchTargetResolver(name, resolver) end
-    local routing = menu.Search and menu.Search._RoutingAPI
-    if not routing or not routing.OpenSearchTarget then return false end
-    local handlers = targetResolvers[menu]
-    if not handlers then
-        handlers = {}
-        targetResolvers[menu] = handlers
-        local original = routing.OpenSearchTarget
-        routing.OpenSearchTarget = function(page, query, fallback, anchor, route, target)
-            if not (menu.frame and menu.frame.IsShown and menu.frame:IsShown()) then return false, false, false end
-            for _, handler in pairs(handlers) do
-                local nextPage, nextTarget, nextRoute = handler(page, target)
-                if nextPage == false then return false, false, false end
-                if nextPage then page, target, route, anchor = nextPage, nextTarget, nextRoute, nil end
-            end
-            return original(page, query, fallback, anchor, route, target)
-        end
-    end
-    handlers[name] = resolver
-    return true
-end
-
--- Older supported menus already own Gameplay and its builder/history, but
--- predate page extensions. Adapt those public page callbacks only while Suite
--- is loaded; keep their settings, navigation identity and original build.
-local legacyExtensions = setmetatable({}, { __mode = "k" })
-
-local function ExtensionEnabled(record, key)
-    local provider = record.provider
-    return not provider.canReset or Suite.Dispatch(provider.canReset, key) == true
-end
-
-local function InstallExtensionResets(menu, records)
-    local reset, warning = menu.ResetPageToDefaults, menu.BuildPageResetWarning
-    menu.BuildPageResetWarning = function(key)
-        local message = warning(key)
-        local record = records[key]
-        if record and ExtensionEnabled(record, key) and record.provider.warning then
-            local extra = Suite.Dispatch(record.provider.warning, key)
-            if extra then message = message and (message .. "\n\n" .. extra) or extra end
-        end
-        return message
-    end
-    menu.ResetPageToDefaults = function(key)
-        local record = records[key]
-        if not record or not ExtensionEnabled(record, key) then return reset(key) end
-        local provider = record.provider
-        if Suite.InCombat() then return false end
-        if provider.prepare and Suite.Dispatch(provider.prepare, key) ~= true then return false end
-        menu.SyncExternalHistoryState()
-        local label = string.format(menu.Tr("Reset %s"), menu.Tr(menu.pages[key].title))
-        local translated = AppearanceAction(menu, "TranslatedHistoryLabel")
-        if translated then label = translated(label) end
-        local success = false
-        local committed = menu.RunWithHistory(label, "page:reset:" .. key, function()
-            if reset(key) ~= true then return false end
-            success = Suite.Dispatch(provider.reset, key) == true
-            -- The host may already have changed; retain one undo entry even
-            -- when the extension reports a partial failure.
-            return true
-        end)
-        if committed and provider.finish then Suite.Dispatch(provider.finish, key) end
-        return committed == true and success
-    end
-end
-
-local function BuildLegacyExtension(menu, record, ctx)
-    record.build(ctx)
-    for _, builder in ipairs(ctx._msuf2PageBuilders or {}) do
-        if builder.parent == ctx.wrapper then
-            Suite.Dispatch(record.provider.build, ctx, builder)
-            ctx:SetContentHeight(math.abs(builder.y) + 42)
-            return
-        end
-    end
-end
-
-local function RegisterLegacyExtension(menu, page, name, provider)
-    local spec = menu.pages and menu.pages[page]
-    if not AppearanceAction(spec, "build") or not AppearanceAction(menu, "ResetPageToDefaults") then return false end
-    local records = legacyExtensions[menu]
-    if not records then
-        records = {}
-        legacyExtensions[menu] = records
-        InstallExtensionResets(menu, records)
-    end
-    local record = records[page]
-    if record then
-        if record.name ~= name then return false end
-        if record.provider == provider then return true end
-        record.provider = provider
-    else
-        record = { name = name, provider = provider, build = spec.build }
-        records[page] = record
-        local extended = {}
-        for key, value in pairs(spec) do extended[key] = value end
-        extended.build = function(ctx) BuildLegacyExtension(menu, record, ctx) end
-        menu.RegisterPage(page, extended)
-        spec = extended
-    end
-    spec.version = (tonumber(spec.version) or 0) + 1
-    if not Suite.InCombat() and menu.activeKey == page and menu.RebuildPageKeepingScroll then
-        menu.RebuildPageKeepingScroll(page)
-    end
-    return true
-end
-
--- Hosts that identify Suite controls by page name alone add raw module IDs
--- to every detail after it moves to Gameplay. Suite already supplies its own
--- feature aliases and detail terms; keep that ownership on embedded pages too.
-local searchContexts = setmetatable({}, { __mode = "k" })
-local function KeepSuiteSearchTerms(menu)
-    local text = menu.Search and menu.Search.Text
-    local context = AppearanceAction(text, "ControlContext")
-    if not context or searchContexts[text] then return end
-    searchContexts[text] = context
-    text.ControlContext = function(value, ...)
-        local key = tostring(value or "")
-        if key:sub(1, 10) == "msufsuite." or key:sub(1, 20) == "suite_qualityOfLife_" then return "" end
-        return context(value, ...)
-    end
-end
-
-function HostBridge.RegisterPageExtension(menu, page, name, provider)
-    KeepSuiteSearchTerms(menu)
-    if not AppearanceAction(menu, "RegisterPageExtension") or not AppearanceAction(menu, "BuildPageExtensions") then
-        return RegisterLegacyExtension(menu, page, name, provider)
-    end
-    return menu.RegisterPageExtension(page, name, provider) == true
-end
-
-function HostBridge.HasSharedRoundedBars(menu)
-    return AppearanceAction(menu, "BarsRoundedProvider") ~= nil
-end
-
-function HostBridge.HasSharedSlantedBars(menu)
-    return AppearanceAction(menu, "BarsSlantedProvider") ~= nil
-end
-
-function HostBridge.SelectBarsExtension(menu, key)
-    local select = AppearanceAction(menu, "SelectBarsExtension")
-    return select and select(key)
-end
-
-function HostBridge.RegisterBarsScope(menu, key, label, provider)
-    if not AppearanceAction(menu, "RegisterBarsScope") then return false end
-    KeepSuiteSearchTerms(menu)
-    return menu.RegisterBarsScope(key, label, provider) == true
-end
-
-function HostBridge.HighlightPriorityRows(menu, parent, definitions, options)
-    local build = AppearanceAction(menu.UnitSectionsShared, "MakeDragSortRows")
-    if not build then return end
-    local holder = build(parent, definitions, options)
-    return holder, function(order, enabled, colors)
-        local indexes = {}
-        for slot, key in ipairs(order) do indexes[key] = slot end
-        for _, row in ipairs(holder.rows) do
-            row.slotIndex = indexes[row.key]
-            local color = colors[row.key]
-            row.frame._stripe:SetColorTexture(color[1], color[2], color[3], 1)
-        end
-        holder:SnapRows()
-        holder:SetRowsEnabled(enabled)
-    end
-end
-
-function HostBridge.RegisterPageTail(menu, page, name, provider)
-    KeepSuiteSearchTerms(menu)
-    return RegisterLegacyExtension(menu, page, name, provider)
-end
-
-function HostBridge.RegisterPageBack(menu, page, resolve)
-    local original = AppearanceAction(menu, "GoBackPage")
-    if not original or not AppearanceAction(menu, "RefreshPageHistoryNav") then return end
-    local function LocalBack()
-        if menu.activeKey == page then return resolve(menu.cache[page]) end
-    end
-    menu.GoBackPage = function(...)
-        local back = LocalBack()
-        if back and not Suite.InCombat() then return back() end
-        return original(...)
-    end
-    hooksecurefunc(menu, "RefreshPageHistoryNav", function()
-        if menu.pageHistoryBackButton and LocalBack() then menu.pageHistoryBackButton:SetEnabled(true) end
-    end)
-end
-local menuStateFallbacks = setmetatable({}, { __mode = "k" })
-function HostBridge.GetPersistentMenuState(menu, name)
-    if AppearanceAction(menu, "GetPersistentMenuStateTable") then return menu.GetPersistentMenuStateTable(name) end
-    local states = menuStateFallbacks[menu]
-    if not states then states = {} menuStateFallbacks[menu] = states end
-    if not states[name] then states[name] = {} end
-    return states[name]
 end
 
 -- Unpainted layout blocks let embedded options use the host's own accordions.

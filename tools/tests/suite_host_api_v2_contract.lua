@@ -39,6 +39,8 @@ end
 local function Bridge()
     local suite = { HostBridge = {} }
     Load(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua", "MSUF_Suite", suite)
+    Load(root .. "/MSUF_Suite/Core/HostBridgeMenuPages.lua", "MSUF_Suite", suite)
+    Load(root .. "/MSUF_Suite/Core/HostBridgeChoice.lua", "MSUF_Suite", suite)
     return suite.HostBridge
 end
 
@@ -183,6 +185,67 @@ do
     end
 end
 
+-- MSUF's preview selection bar on a Suite editor page (HM.EditorSelectionBar):
+-- a current bar names every selection and handles deps.IsMovable itself; an
+-- older bar (no MSUF2SetNamesAnySelection) goes read-only while an element its
+-- deps.IsMovable refuses is selected, and is left alone without that dep.
+do
+    local function OldBar()
+        local bar = {}
+        function bar:MSUF2SetEnabled(enabled) self.enabled = enabled end
+        return bar
+    end
+    local function Box(movable)
+        local box = { _msuf2SelectionDeps = {} }
+        if movable then box._msuf2SelectionDeps.IsMovable = function(_, handle) return handle.movable end end
+        return box
+    end
+    for _, HM in ipairs({ HostBridge.Menu2(OldHost()), newHM }) do
+        local current, plain = { MSUF2SetEnabled = OldBar().MSUF2SetEnabled }, OldBar()
+        function current:MSUF2SetNamesAnySelection(enabled) self.names = enabled end
+        local setEnabled = current.MSUF2SetEnabled
+        HM.EditorSelectionBar(current, Box(true))
+        Check(current.names == true and current.MSUF2SetEnabled == setEnabled,
+            "a current selection bar was not told to name every selection, or was wrapped")
+        local bar, box = OldBar(), Box(true)
+        HM.EditorSelectionBar(bar, box)
+        box._selectedHandle = { movable = false }
+        bar:MSUF2SetEnabled(true)
+        Check(bar.enabled == false, "an older bar offered X/Y for an element without offsets")
+        box._selectedHandle = { movable = true }
+        bar:MSUF2SetEnabled(true)
+        Check(bar.enabled == true, "an older bar locked a movable element")
+        box._selectedHandle = nil
+        bar:MSUF2SetEnabled(false)
+        Check(bar.enabled == false, "an older bar enabled itself without a selection")
+        setEnabled = plain.MSUF2SetEnabled
+        HM.EditorSelectionBar(plain, Box(false))
+        HM.EditorSelectionBar(plain)
+        Check(plain.MSUF2SetEnabled == setEnabled, "an older bar without IsMovable was wrapped")
+    end
+end
+
+-- A Suite-drawn choice control (the anchor grid) speaks the dropdown protocol
+-- on every host: the same two steps on the legacy, v2 and current adapters,
+-- outside MENU_NAMES so a v2 host keeps its host adapter.
+do
+    local listed = {}
+    for _, name in ipairs(HostBridge.MENU_NAMES) do listed[name] = true end
+    Check(not listed.AdoptChoiceControl and not listed.SetChoiceHandler, "the choice steps joined MENU_NAMES")
+    local currentM = { Theme = Theme(), Widgets = { DROPDOWN_FIELD_H = 26 } }
+    for _, HM in ipairs({ HostBridge.Menu2(OldHost()), newHM, HostBridge.Menu2(currentM) }) do
+        Check(type(HM.AdoptChoiceControl) == "function" and type(HM.SetChoiceHandler) == "function",
+            "an adapter lacks the choice steps")
+        local widget, title, handler = {}, {}, function() end
+        Check(HM.AdoptChoiceControl(widget, title, "Anchor") == widget, "AdoptChoiceControl must return its widget")
+        Check(widget._msuf2ControlKind == "dropdown" and widget._msuf2Title == title and title._msuf2SearchText == "Anchor",
+            "an adopted control is not a titled dropdown")
+        HM.SetChoiceHandler(widget, handler)
+        Check(widget._msuf2OnValueChanged == handler, "the choice handler is not where Menu2 calls it")
+    end
+    Check(newHM.mode == "host" and HostBridge.Menu2(newM) == newHM, "the choice steps changed the host adapter")
+end
+
 ------------------------------------------------------------------ Suite API
 local log
 local function Logger(name, result)
@@ -311,6 +374,8 @@ do
     Check(toc:find("Core\\HostBridge.lua", 1, true) < toc:find("Core\\HostBridgeMenu.lua", 1, true)
         and toc:find("Core\\API.lua", 1, true) < toc:find("Core\\Startup.lua", 1, true),
         "HostBridgeMenu.lua must load after HostBridge.lua and API.lua before Startup.lua")
+    Check(toc:gsub("\r", ""):find("Core\\HostBridgeMenu.lua\nCore\\HostBridgeMenuPages.lua\nCore\\HostBridgeChoice.lua", 1, true),
+        "HostBridgeChoice.lua must follow the common menu and page adapters")
 end
 _G.MSUFSuite, _G.MSUFSuite_ApplyFontsFromMSUF = nil, nil
 print(("suite_host_api_v2_contract: ok (%d checks)"):format(checks))

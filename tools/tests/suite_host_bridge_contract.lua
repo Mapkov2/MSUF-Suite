@@ -117,6 +117,7 @@ local function Bridge(withHost)
     -- Out of combat here; suite_combat_start_contract covers the combat start.
     Suite.InCombat = function() return false end
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
+    assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeScale.lua"))("MSUF_Suite", Suite)
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", Suite)
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeBars.lua"))("MSUF_Suite", Suite)
     return Suite.HostBridge
