@@ -333,10 +333,9 @@ end
 
 ------------------------------------------------------------------ preview
 -- The movable preview shows the difficulty text with its colour, width and box.
--- The options contract's fixture builds the page; the run stops once the
--- Minimap page exists (the contract's later pins are other packages' concern).
+-- The options contract's fixture world builds the real Minimap editor page (fixture mode, as
+-- suite_minimap_preview_handles_contract.lua does; the contract's own pins are other packages' concern).
 do
-    local SENTINEL = {}
     local original, ui, P = loadfile
     loadfile = function(path)
         local chunk = assert(original(path))
@@ -352,30 +351,20 @@ do
                 chunk(addon, ns)
             end
         end
-        if path:match("/Pages/Minimap/Minimap%.lua$") then
-            return function(addon, ns)
-                chunk(addon, ns)
-                for _, spec in ipairs(ns.pages) do
-                    if spec.key == "suite_minimap" then
-                        local build = spec.build
-                        spec.build = function(ctx)
-                            build(ctx)
-                            error(SENTINEL)
-                        end
-                    end
-                end
-            end
-        end
         return chunk
     end
-    local ok, err = pcall(function() assert(original(root .. "/tools/tests/suite_options_menu_contract.lua"))() end)
+    SUITE_OPTIONS_FIXTURE, SUITE_OPTIONS_FIXTURE_DATA_FIELDS = true, true
+    local fixture = assert(original(root .. "/tools/tests/suite_options_menu_contract.lua"))()
+    SUITE_OPTIONS_FIXTURE, SUITE_OPTIONS_FIXTURE_DATA_FIELDS = nil, nil
+    local ctx = { key = "suite_minimap", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
+    fixture.SetCurrent(ctx)
+    fixture.M.pages.suite_minimap.build(ctx)
     loadfile = original
-    check(not ok and err == SENTINEL, "the options fixture did not reach the Minimap page: " .. tostring(err))
     check(ui and P, "minimap preview did not build")
     local c = P.S.Config("minimap")
     c.infoDifficulty = true
-    for key in pairs(ui.state.layers) do ui.state.layers[key] = true end
-    ui.state.layers.guides, ui.state.layers.hidden = false, false
+    -- True preview: the settings alone decide what is drawn (no preview-only layers to force on).
+    check(ui.state.layers == nil and ui.layerButtons == nil, "the preview kept its preview-only layers")
     local item
     for _, entry in ipairs(ui.textItems) do if entry.spec[1] == "Difficulty" then item = entry end end
     check(item, "no difficulty text in the preview")

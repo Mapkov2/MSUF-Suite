@@ -33,7 +33,7 @@ end
 H.Float32 = Float32
 
 -- Runtime files in load order across the shared and minimap AddOns.
-H.MODULES = { "Bootstrap", "Host", "Input", "MicroMenu", "DungeonShortcut", "Elements", "Drawer",
+H.MODULES = { "Bootstrap", "Host", "Input", "MicroMenu", "DungeonShortcut", "Elements", "DielSky", "Drawer",
     "InfoInput", "Info", "Tooltips", "Specialization", "Controller" }
 
 function H.New(root, client, options)
@@ -152,14 +152,20 @@ function H.New(root, client, options)
     function R:SetBlendMode(value) self.blend = value end
     function R:SetRotation(value) self.rotation = value end
     function R:CreateAnimationGroup()
-        local group = { playing = false }
+        local group = { playing = false, animations = {} }
         function group:SetLooping(value) self.looping = value end
+        function group:SetToFinalAlpha(value) self.toFinalAlpha = value end
         function group:CreateAnimation(kind)
             local animation = { kind = kind }
             function animation:SetOrigin(...) self.origin = { ... } end
             function animation:SetDegrees(value) self.degrees = value end
             function animation:SetDuration(value) self.duration = value end
             function animation:SetOffset(x, y) self.offsetX, self.offsetY = x, y end
+            function animation:SetFromAlpha(value) self.fromAlpha = value end
+            function animation:SetToAlpha(value) self.toAlpha = value end
+            function animation:SetStartDelay(value) self.startDelay = value end
+            function animation:SetOrder(value) self.order = value end
+            self.animations[#self.animations + 1] = animation
             return animation
         end
         function group:IsPlaying() return self.playing end
@@ -170,6 +176,10 @@ function H.New(root, client, options)
         return group
     end
     function R:SetTexCoord(...) self.coords = { ... } end
+    function R:AddMaskTexture(mask)
+        self.masks = self.masks or {}
+        self.masks[#self.masks + 1] = mask
+    end
     function R:SetAtlas(value) self.atlas = value end
     function R:SetDrawLayer(value) self.layer = value end
     function R:SetFont(path, size, flags) self.font = { path, size, flags }; return true end
@@ -245,6 +255,11 @@ function H.New(root, client, options)
         return region
     end
     function F:CreateFontString(name, layer) return Region(self, name, layer) end
+    function F:CreateMaskTexture(name, layer)
+        local mask = Region(self, name, layer)
+        mask.isMask = true
+        return mask
+    end
     function F:IsShown() return self.shown end
     function F:IsVisible() return Visible(self) end
     function F:Show()
@@ -635,7 +650,13 @@ function H.New(root, client, options)
     end
     G.InCombatLockdown = function() return W.combat end
     G.SlashCmdList = {}
-    G.issecretvalue = function(value) return value == W.secret end
+    G.issecretvalue = function(value) return rawequal(value, W.secret) end
+    G.hasanysecretvalues = function(...)
+        for i = 1, select("#", ...) do
+            if G.issecretvalue(select(i, ...)) then return true end
+        end
+        return false
+    end
     W.secret = setmetatable({}, { __lt = function() error("secret comparison") end, __le = function() error("secret comparison") end })
     G.C_PetBattles = { GetAbilityInfoByID = function(id)
         Count("weatherIcon")
@@ -689,6 +710,7 @@ function H.New(root, client, options)
     end }
     G.C_Map = { GetBestMapForUnit = function() end, GetPlayerMapPosition = function() end }
     G.GetMoney = function() return 0 end
+    G.UnitPosition = function() return nil, nil, nil, nil end
     G.IsInInstance = function() return false end
     G.GetInstanceInfo = function() return "Azeroth", "none", 0, "", 0, 0, false, 0, 0 end
     G.GetDifficultyInfo = function() end
@@ -803,6 +825,9 @@ function H.New(root, client, options)
         diel:SetFrameLevel(5)
         diel:SetPoint("CENTER", cluster, "CENTER", 63, 72)
         cluster.DielFrame = diel
+        -- WoW Forever has C_Weather (the day/night sky reads it, MSUF_Suite/Core/MinimapSky.lua):
+        -- clear weather unless a contract installs its own.
+        G.C_Weather = { GetCurrentWeather = function() return { type = 0, intensity = 0 } end }
     end
     W.map, W.cluster, W.container, W.backdrop = map, cluster, container, backdrop
     -- Blizzard's world map and character window (both load at startup) are
@@ -844,10 +869,12 @@ function H.New(root, client, options)
     local support = dofile(root .. "/tools/tests/suite_test_support.lua")
     for _, file in ipairs(support.TocFiles(root, "MSUF_Suite", "Mainline")) do
         if file:match("%.lua$") then Load("MSUF_Suite/" .. file, "MSUF_Suite", W.Suite) end
-        if file == "Core/Suite.lua" then break end
+        if file == "Core/MinimizedWindows.lua" then break end
     end
     Load("MSUF_Suite/Core/HostBridge.lua", "MSUF_Suite", W.Suite)
     Load("MSUF_Suite/Core/HostBridgeRuntime.lua", "MSUF_Suite", W.Suite)
+    Load("MSUF_Suite/Core/HostBridgeMenu.lua", "MSUF_Suite", W.Suite)
+    Load("MSUF_Suite/Core/HostBridgeMenuPages.lua", "MSUF_Suite", W.Suite)
     Load("MSUF_Suite/Integrations/MapkoSkin.lua", "MSUF_Suite", W.Suite)
     assert(W.Suite.Database.Initialize(nil))
     W.S = W.Suite.Suite

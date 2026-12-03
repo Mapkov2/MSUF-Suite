@@ -14,6 +14,7 @@ Input.lua
 MicroMenu.lua
 DungeonShortcut.lua
 Elements.lua
+DielSky.lua
 Drawer.lua
 InfoInput.lua
 Info.lua

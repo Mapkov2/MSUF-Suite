@@ -4,7 +4,7 @@ local Number, Bool, Choice, String, Color, Font = B.Number, B.Bool, B.Choice, B.
 
 B.Module("minimap", {
     title = "Minimap",
-    description = "A clean minimap in its own frame: size, shape, border, zoom, Blizzard buttons, an addon button drawer and information texts. Blizzard's minimap buttons keep working.",
+    description = "A clean minimap in its own frame with buttons, an addon drawer and info texts.",
     core = true, page = "suite_minimap",
     -- A dedicated minimap button collector (NS.MinimapButtonCollectors) owns
     -- addon buttons, not the map. The runtime lets it keep those buttons and
@@ -196,14 +196,14 @@ B.Section(id, "hover_size", "Mouseover size", {
 B.Section(id, "shape", "Shape, border and shadow", {
     String("iconSkin", "Icon skin", "CUSTOM", 64),
     Choice("shape", "Map shape", 1, { "Square", "Circle", "Wide rectangle (3:2)" }),
-    Number("borderSize", "Border thickness", 1, 0, 4),
+    Number("borderSize", "Border thickness (px)", 1, 0, 4),
     Color("borderColor", "Border color", "000000"),
     Bool("borderClassColor", "Class-colored border", false),
-    Number("outerBorderSize", "Outer border size", 0, 0, 6),
-    Number("outerBorderGap", "Outer border gap", 4, 0, 20),
+    Number("outerBorderSize", "Outer border size (px)", 0, 0, 6),
+    Number("outerBorderGap", "Outer border gap (px)", 4, 0, 20),
     Color("outerBorderColor", "Outer border color", "000000"),
     Number("borderAlpha", "Border opacity (percent)", 100, 0, 100, 5),
-    Number("shadowSize", "Outer shadow size", 0, 0, 24),
+    Number("shadowSize", "Outer shadow size (px)", 0, 0, 24),
     Color("shadowColor", "Outer shadow color", "000000"),
     Number("shadowAlpha", "Outer shadow opacity (percent)", 45, 0, 100, 5),
 })
@@ -314,7 +314,7 @@ B.Section(id, "behavior", "Map behavior", {
     Choice("rotate", "Map rotation", 1, { "Blizzard setting", "Rotate with the player", "North stays up" }),
     Bool("showNorth", "North marker while the map rotates", false),
     Bool("scrollZoom", "Scroll to zoom", true),
-    Number("zoomResetSeconds", "Reset zoom after manual zoom (seconds, 0: never)", 0, 0, 15),
+    Number("zoomResetSeconds", "Reset zoom after manual zoom (seconds, 0 = never)", 0, 0, 15),
     Choice("zoomButtons", "Zoom buttons", 1, { "Show on mouseover", "Always show", "Hide" }),
     Choice("zoomLayout", "Zoom button arrangement", NS.MinimapZoomLayout.FREE,
         { "Free positioning", "Plus above minus", "Plus below minus", "Plus left of minus", "Plus right of minus" }),
@@ -357,9 +357,9 @@ B.Section(id, "elements", "Blizzard buttons", {
     Number("queueStatusX", "Queue status horizontal offset", -2, -600, 600),
     Number("queueStatusY", "Queue status vertical offset", -52, -600, 600),
     Choice("elementRow", "Button row placement", 1, NS.MinimapRowLabels),
-    Number("elementSize", "Button size", 21, 16, 40),
-    Number("elementSpacing", "Button spacing", 2, -20, 40),
-    Number("elementDistance", "Distance from the map", 4, -20, 60),
+    Number("elementSize", "Button size (px)", 21, 16, 40),
+    Number("elementSpacing", "Button spacing (px)", 2, -20, 40),
+    Number("elementDistance", "Distance from the map (px)", 4, -20, 60),
 })
 -- Row placement remains the default. Each native button can then be moved
 -- independently in the preview without replacing Blizzard's click handler.
@@ -391,11 +391,11 @@ B.Section(id, "addons", "Addon buttons", {
         { "Automatic", "MSUF Forever", "Modern", "Midnight Dark" }),
     drawerVisibility,
     Choice("drawerRow", "Drawer button placement", 5, NS.MinimapRowLabels),
-    Number("drawerButtonSize", "Drawer icon size", 24, 14, 40),
+    Number("drawerButtonSize", "Drawer icon size (px)", 24, 14, 40),
     Number("drawerColumns", "Drawer columns", 4, 1, 8),
     Bool("drawerList", "Show addon names in a list", false),
     Bool("drawerOpenOnHover", "Open the drawer on mouseover", false),
-    Number("drawerAutoClose", "Close the open drawer after (seconds, 0: stay open)", 0, 0, 30),
+    Number("drawerAutoClose", "Close the open drawer after (seconds, 0 = stay open)", 0, 0, 30),
     Number("drawerX", "Drawer horizontal offset", 0, -600, 600),
     Number("drawerY", "Drawer vertical offset", 0, -600, 600),
     -- Edited by the page's picker and list (MinimapButtonList.lua), not as text.
@@ -460,7 +460,7 @@ InfoOption("Clock", Choice("infoClockSource", "Clock source", 1, { "Realm time",
 InfoOption("Clock", Bool("infoClock24Hour", "Use 24-hour format", true))
 InfoOption("Clock", Bool("infoClockSeconds", "Show seconds"))
 -- The date is Blizzard's localized short date (FormatShortDate).
-InfoOption("Clock", Bool("infoClockDate", "Show date"))
+InfoOption("Clock", Bool("infoClockDate", "Date"))
 InfoOption("Clock", Choice("infoClockDatePosition", "Date position", 1,
     { "Beside the time", "Above the time", "Below the time" }))
 InfoOption("Clock", Choice("infoClockClick", "Clock left-click action", 2, { "Calendar", "Clock" }))
@@ -539,6 +539,7 @@ for _, rule in ipairs({
 end
 
 local rules = NS.SuiteCatalog.minimap.rules
+rules.styleTexturePath.placeholder = "Interface\\Icons\\INV_Misc_Map_01 or 134269"
 -- "Use this style for all texts": the shared style settings of one text
 -- copied onto every other text (one write; values outside a target's range
 -- are clamped, settings a target lacks are skipped).
@@ -565,6 +566,11 @@ for _, key in ipairs({ "specButton", "specShowSpec", "specShowLoot", "specCorner
     if key ~= "specButton" then rules[key].enableKey = "specButton" end
 end
 rules.specX.previewOnly, rules.specY.previewOnly = true, true
+-- WoW Forever has no expansion button on the minimap: its settings do nothing
+-- there (the editor registry drops them on Forever, code D1).
+for _, key in ipairs({ "showLanding", "landingIcon", "landingX", "landingY" }) do
+    rules[key].hidden = NS.Client.isForever or nil
+end
 if NS.Client.isForever then
     -- Keep the Forever map in Blizzard's familiar upper-right position.
     -- Native capture would overwrite this first-run placement, so new profiles
@@ -599,16 +605,13 @@ rules.queueStatusSize.enableKey = "queueStatusEnabled"
 -- The group finder button holds the queue eye (MinimapElements.QueuePlacement).
 rules.queueStatusEnabled.disabledBy, rules.queueStatusSize.disabledBy = "dungeonButton", "dungeonButton"
 rules.landingIcon.requiresChoice = { key = "showLanding", values = { [1] = true, [2] = true } }
-rules.zoomResetSeconds.enableKey = "scrollZoom"
 rules.zoomLayout.requiresChoice = { key = "zoomButtons", values = { [1] = true, [2] = true } }
-rules.hoverWidth.enableKey, rules.hoverHeight.enableKey = "hoverResize", "hoverResize"
 rules.trackingMouseover.enableKey = "showTracking"
 rules.drawerKeep.hidden, rules.drawerHide.hidden = true, true
 for _, key in ipairs({ "drawerStyle", "drawerRow", "drawerButtonSize", "drawerColumns", "drawerList",
     "drawerMouseover", "drawerKeep", "drawerOpenOnHover", "drawerAutoClose", "drawerHide" }) do
     rules[key].enableKey = "collectButtons"
 end
-rules.showNorth.requiresChoice = { key = "rotate", values = { [NS.MinimapRotate.BLIZZARD] = true, [NS.MinimapRotate.ROTATE] = true } }
 -- Menus list corners in reading order; the stored values keep their numbers.
 rules.dungeonAnchor.choiceOrder = { 4, 3, 2, 1 }
 rules.specCorner.choiceOrder = { 2, 1, 4, 3 }
@@ -619,14 +622,8 @@ for _, key in ipairs({ "dungeonStyle", "dungeonIcon", "dungeonIconTint", "dungeo
 end
 rules.dungeonIconColor.requiresChoice = { key = "dungeonIconTint", values = { [NS.MinimapGroupFinderTint.CUSTOM] = true } }
 rules.infoDifficultyColor.disabledBy = "infoDifficultyColors"
--- A text replaces Blizzard's own button for the same information.
-rules.showDifficulty.disabledBy, rules.showCalendar.disabledBy = "infoDifficulty", "infoCalendarDay"
 rules.infoDifficultyBoxColor.requiresChoice = { key = "infoDifficultyBox", values = { [2] = true, [3] = true } }
 for _, key in ipairs({ "infoGoodColor", "infoWarningColor", "infoBadColor" }) do rules[key].enableKey = "infoStatusColors" end
-for _, key in ipairs({ "infoLocationZone", "infoLocationSubzone" }) do
-    rules[key].requiresChoice = { key = "infoLocationSource", values = { [1] = true } }
-end
-rules.infoLocationBelow.requiresChoice = { key = "infoLocationSource", values = { [1] = true, [5] = true } }
 local ART = NS.MinimapStyleTexture
 rules.styleTexturePath.requiresChoice = { key = "styleTexture", values = { [ART.CUSTOM] = true } }
 for _, key in ipairs({ "styleGlowColor", "styleGlowAlpha", "styleGlowScale" }) do rules[key].enableKey = "styleGlow" end

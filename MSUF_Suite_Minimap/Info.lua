@@ -348,7 +348,9 @@ Tick = function()
                 local key = entry.button.infoKey
                 local delay = Sample(entry, key)
                 if key == "FPS" then entry.due = S.NextFPSDeadline(now, entry.interval)
-                else entry.due = delay and now + delay or false end
+                else
+                    entry.due = delay and now + delay or false
+                end
             end
             if entry.due and (not soonest or entry.due < soonest) then soonest = entry.due end
         end

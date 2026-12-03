@@ -4,7 +4,7 @@ local function Near(a,b) return H.Near(a,b,1e-8) end
 for _,flavor in ipairs({"Mainline","Forever"}) do
     local zone,subzone,minimap="Dornogal","Contender's Gate","Native Subzone"
     local W=H.New(root,flavor,{beforeModules=function(W)
-        W.G.C_Texture={GetAtlasInfo=function() return {leftTexCoord=.125,rightTexCoord=.375,topTexCoord=.5,bottomTexCoord=.75} end}
+        W.G.C_Texture={GetAtlasInfo=function() return {file=1234,leftTexCoord=.125,rightTexCoord=.375,topTexCoord=.5,bottomTexCoord=.75} end}
         W.G.GetZoneText=function() return zone end
         W.G.GetSubZoneText=function() return subzone end
         W.G.GetMinimapZoneText=function() return minimap end
@@ -13,7 +13,7 @@ for _,flavor in ipairs({"Mainline","Forever"}) do
         outerBorderSize=2,outerBorderGap=4,outerBorderColor="000000",styleBackdrop=true,styleBackdropColor="16191b",
         styleBackdropAlpha=100,styleBackdropPadding=6,styleTexture=1,styleGlow=false,shadowSize=0,
         infoLocation=true,infoLocationSource=4,infoLocationZone=true,infoLocationSubzone=false,
-        infoLocationBelow=false,dungeonButton=true,dungeonStyle=2,dungeonWidth=48,dungeonHeight=26,
+        infoLocationBelow=false,dungeonButton=true,dungeonStyle=2,dungeonIcon=2,dungeonWidth=48,dungeonHeight=26,
         dungeonAnchor=1,dungeonX=8,dungeonY=-16})
     W.Step()
     local MM=W.MM
@@ -24,15 +24,15 @@ for _,flavor in ipairs({"Mainline","Forever"}) do
     assert(x==-16 and y==-16,"map outer margin not 8px")
     local b=assert(MM.dungeonButton)
     local icon=assert(b.dungeonIcon)
-    assert(b:GetWidth()==48 and b:GetHeight()==26 and b.dungeonBand:IsShown() and b.dungeonInner:IsShown(),"modern tile missing double frame")
-    assert(Near(icon.coords[1],.2) and Near(icon.coords[2],.3) and Near(icon.coords[3],.59) and Near(icon.coords[4],.66),"modern eye crop escaped native atlas")
+    assert(b:GetWidth()==48 and b:GetHeight()==26 and b.dungeonRing:IsShown() and b.dungeonDisc:IsShown(),"modern tile missing double frame")
+    assert(Near(icon.coords[1],.125) and Near(icon.coords[2],.125+.25/11) and Near(icon.coords[3],.5) and Near(icon.coords[4],.5+.25/8),"modern eye crop escaped native atlas")
     local _,_,_,ix,iy=icon:GetPoint(1)
-    assert(ix==5 and iy==-5,"modern tile frame inset mismatch")
+    assert((ix or 0)==0 and (iy or 0)==0 and Near(icon:GetWidth(),26*.62),"modern tile frame inset mismatch")
     assert(W.M.infoEntries.Location.label.text==minimap,"native minimap title was lost")
     assert(W.S.Set("minimap","dungeonStyle",1))
-    assert(not b.dungeonBand:IsShown() and not b.dungeonInner:IsShown(),"modern tile frame leaked into Default style")
-    assert(Near(icon.coords[1],.165) and Near(icon.coords[2],.335) and Near(icon.coords[3],.575) and Near(icon.coords[4],.675),"Default eye crop escaped native atlas")
-    assert(W.S.Set("minimap","dungeonStyle",2) and b.dungeonBand:IsShown(),"style re-enable did not restore frame")
+    assert(not b.dungeonRing:IsShown() and not b.dungeonDisc:IsShown(),"modern tile frame leaked into Default style")
+    assert(Near(icon.coords[1],.125) and Near(icon.coords[2],.125+.25/11) and Near(icon.coords[3],.5) and Near(icon.coords[4],.5+.25/8) and Near(icon:GetWidth(),26),"Default eye crop escaped native atlas")
+    assert(W.S.Set("minimap","dungeonStyle",2) and b.dungeonRing:IsShown(),"style re-enable did not restore frame")
     for _,row in ipairs({{3,"Contender's Gate"},{2,"Dornogal"},{4,"Native Subzone"},{1,"Dornogal"}}) do
         assert(W.S.Set("minimap","infoLocationSource",row[1]))
         assert(W.M.infoEntries.Location.label.text==row[2],"same-zone source switch retained stale text")

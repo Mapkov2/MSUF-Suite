@@ -406,11 +406,15 @@ function MM.SyncVisibilityEvents(c, mode)
     M.visibilityEvents = signature
     for i = 1, #CONDITION_EVENTS do
         if conditions then MM.Listen(CONDITION_EVENTS[i], "visibility", Reapply)
-        else MM.Unlisten(CONDITION_EVENTS[i], "visibility") end
+        else
+            MM.Unlisten(CONDITION_EVENTS[i], "visibility")
+        end
     end
     for i = 1, #ZONE_EVENTS do
         if zones then MM.Listen(ZONE_EVENTS[i], "visibilityZone", Reapply)
-        else MM.Unlisten(ZONE_EVENTS[i], "visibilityZone") end
+        else
+            MM.Unlisten(ZONE_EVENTS[i], "visibilityZone")
+        end
     end
 end
 -- The key binding; the protected map waits for combat to end.

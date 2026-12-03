@@ -41,18 +41,18 @@ loadfile = function(path)
     return chunk
 end
 SUITE_OPTIONS_FIXTURE = true
+SUITE_OPTIONS_FIXTURE_DATA_FIELDS = true
 local fixture = assert(original(root .. "/tools/tests/suite_options_menu_contract.lua"))()
 SUITE_OPTIONS_FIXTURE = nil
 local ctx = { key = "suite_minimap", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
 fixture.SetCurrent(ctx)
 fixture.M.pages.suite_minimap.build(ctx)
-ctx.fixedPreviews[2].section.expander:Open()
 loadfile = original
 assert(ui and P, "minimap preview did not build")
 
 local config = P.S.Config("minimap")
-for key in pairs(ui.state.layers) do ui.state.layers[key] = true end
-ui.state.layers.guides, ui.state.layers.hidden = false, false
+-- True preview: no preview-only layers to switch on first; the settings alone decide what is drawn.
+assert(ui.state.layers == nil and ui.layerButtons == nil and ui.chips == nil, "the preview kept its preview-only layers")
 config.infoLocation, config.infoClock = true, true
 ui.body:Show()
 ui.Paint()
@@ -122,16 +122,20 @@ assert(config.infoLocationX == x1 + 1, "an arrow nudges the selected element by 
 shift = true
 Script(location, "OnKeyDown", "RIGHT")
 shift = false
-assert(config.infoLocationX == x1 + 6, "Shift nudges by 5")
+assert(config.infoLocationX == x1 + 11, "Shift nudges by 10")
 ctrl = true
 Script(location, "OnKeyDown", "LEFT")
 ctrl = false
-assert(config.infoLocationX == x1 - 4, "Ctrl nudges by 10")
+assert(config.infoLocationX == x1 + 1, "Ctrl nudges by 10")
 y1 = config.infoLocationY
 Script(location, "OnKeyDown", "UP")
 assert(config.infoLocationY == y1 + 1 and location.propagateKeyboard == false, "a nudged arrow must not reach the game")
+-- Escape clears the selection back to the whole minimap (the real host's keys: suite_minimap_basics_view).
 Script(location, "OnKeyDown", "ESCAPE")
-assert(location.propagateKeyboard == true and ui.body._selectedHandle == location, "Escape is not the preview's key")
+assert(location.propagateKeyboard == false and ui.body._selectedHandle == nil and not location.keyboardEnabled
+    and ui.shell.inspectedKey == nil, "Escape does not clear the selection")
+Script(location, "OnClick", "LeftButton")
+assert(ui.body._selectedHandle == location, "a click selects again after Escape")
 combat = true
 x1 = config.infoLocationX
 Script(location, "OnKeyDown", "RIGHT")
@@ -146,10 +150,16 @@ assert(config.infoLocationX == x1 + 1, "an arrow with nothing selected must not 
 Script(location, "OnClick", "LeftButton")
 
 ------------------------------------------------------------------ hover, selection, hide
+-- Hover outlines the element and names nothing: no tooltip, the toolbar line keeps its instruction.
+local tooltipOwner, toolbar = GameTooltip.SetOwner, ui.toolbar
+local toolbarHeight = toolbar:GetHeight()
+GameTooltip.SetOwner = function() error("hovering a preview element opened a name tooltip") end
 Script(location, "OnEnter")
-assert(ui.hovered == location, "hovering must remember the element")
+assert(ui.hovered == location and location._hoverFill:IsShown(), "hovering must remember and outline the element")
+assert(toolbar:GetHeight() == toolbarHeight, "hovering added a toolbar row")
 Script(location, "OnLeave")
-assert(ui.hovered == nil, "leaving must forget it")
+assert(ui.hovered == nil and not location._hoverFill:IsShown(), "leaving must forget it")
+GameTooltip.SetOwner = tooltipOwner
 Script(clock, "OnClick", "LeftButton")
 assert(ui.body._selectedHandle == clock and not location.keyboardEnabled and clock.keyboardEnabled == true,
     "selecting another element moves the keyboard to it")
@@ -158,11 +168,12 @@ ui.Paint()
 assert(not clock:IsShown() and ui.body._selectedHandle == nil, "a hidden element must not stay selected")
 config.infoClock = true
 ui.Paint()
--- A target without offsets selects nothing but still opens its section.
+-- A target without offsets selects nothing in the sample but its part in the editor.
 local compass = ui.compass
 Script(location, "OnClick", "LeftButton")
 Script(compass, "OnClick", "LeftButton")
 assert(ui.body._selectedHandle == nil and ui.state.selected.key == "compass", "a fixed target must clear the selection")
+assert(ui.shell.inspectedKey == "map", "a fixed target did not select its part in the editor")
 ui.body:Hide()
 ui.body:Show()
 -- The map itself recenters after its drag and writes the map position.
@@ -179,8 +190,8 @@ for _, element in ipairs(ui.handles) do
         "a movable element takes more than the left button: " .. tostring(element._label))
 end
 -- Order, as the old code did it: a press moves nothing in the panels; a release stops the move, writes,
--- and only then selects the element and shows its cue (the cue reads the note that it moved); a selection
--- refreshes the layer chips before the keyboard moves.
+-- and only then selects the element and shows its cue (the cue reads the note that it moved). The preview
+-- has no layer chips: a selection never refreshes any.
 local setMany, setBindings, helpers = P.SetMany, P.M.SetPreviewArrowBindings, P.M.PreviewHelpers
 P.M.PreviewHelpers = spies
 P.SetMany = function(id, values) Log("write"); return setMany(id, values) end
@@ -218,15 +229,18 @@ end
 cx = 130
 Script(clock, "OnMouseUp", "LeftButton")
 local released = Took()
-InOrder(released, "stopMoving", "write", "chips", "keyboard:true", "bindings:true", "cue")
+InOrder(released, "stopMoving", "write", "keyboard:true", "bindings:true", "cue")
 InOrder(released, "note", "cue")
+for _, entry in ipairs(released) do assert(entry ~= "chips", "a selection refreshed layer chips the preview no longer has") end
 -- A click that did not move still selects and shows the cue, and writes nothing.
 Script(clock, "OnMouseDown", "LeftButton")
 Took()
 Script(clock, "OnMouseUp", "LeftButton")
 local clicked = Took()
-InOrder(clicked, "stopMoving", "chips", "cue")
-for _, entry in ipairs(clicked) do assert(entry ~= "write" and entry ~= "note", "a click wrote or noted a move") end
+InOrder(clicked, "stopMoving", "cue")
+for _, entry in ipairs(clicked) do
+    assert(entry ~= "write" and entry ~= "note" and entry ~= "chips", "a click wrote, noted a move or refreshed chips")
+end
 P.SetMany, P.M.SetPreviewArrowBindings, P.M.PreviewHelpers = setMany, setBindings, helpers
 clock.StartMoving, clock.StopMovingOrSizing, clock.EnableKeyboard = nil, nil, nil
 print("minimap preview handles: drag, threshold, combat, keyboard steps, hover, selection, hide, click buttons and order checks passed")

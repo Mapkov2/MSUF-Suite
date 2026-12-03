@@ -1,75 +1,29 @@
 local _, P = ...
 -- Minimap page preview, the canvas: selectable, draggable elements whose
--- offsets write the minimap settings, the keyboard nudges, zoom and layer
--- chips. MinimapPreviewPaint.lua (loaded first) draws the elements.
+-- offsets write the minimap settings, the keyboard nudges and the zoom. The column:
+-- the shared toolbar (the samples, the layer icon, the zoom tools), the canvas, the
+-- selection bar (X and Y) and the exact size fields (MinimapPreviewFields.lua).
+-- MinimapPreviewPaint.lua (loaded first) draws the elements. True preview:
+-- it draws exactly what the settings turn on, as the game draws it, and
+-- nothing that is off; no names, no preview-only hiding.
 local Suite, S, W, M, T, Tr, HM = P.Suite, P.S, P.W, P.M, P.T, P.Tr, P.HM
 local ID, PAGE = "minimap", "suite_minimap"
 local PREVIEW_SECTION = "suite_minimap_preview"
-local COMPACT_HEIGHT, EXPANDED_HEIGHT = 112, 316
+local COMPACT_HEIGHT = 112
 local HANDLE_COLOR = { 0.30, 0.74, 1.00 }
-local DEFAULT_HINT = "Click to select; drag or use arrow keys; edit exact X/Y below."
+-- The toolbar's margin; the canvas' least height and the gap above the selection bar and the fields.
+local TOOL_INSET, TOOL_TOP, TOOLBAR_ROW, MIN_CANVAS, STACK_GAP = 8, 8, 22, 250, 8
+local LAYER_TIP = "Front-to-back order of the selected element."
+local SAMPLE_VIEWS = { { id = "default", label = "Default" }, { id = "mouseover", label = "Mouseover" },
+    { id = "queued", label = "Queued" } }
 local Data = P.MinimapPreviewData
 local Native, ZOOM_LAYOUT = Suite.MinimapElements, Suite.MinimapZoomLayout
-local TEXTS, ICONS, LAYERS
+local TEXTS, ICONS
 local ORNAMENT_EDGES = Data.ORNAMENT_EDGES
 local Clamp, Tint, SetIcon = Data.Clamp, Data.Tint, Data.SetIcon
 local OffsetKeys, PaintElements = Data.OffsetKeys, Data.PaintElements
 local Kit = Suite.PreviewKit
-
--- Each layer can reopen the settings that control it.
-local LAYER_SECTIONS = { map = "layout", border = "shape", shadow = "shape", ornament = "style_art",
-    glow = "style_glow", backdrop = "style_backdrop", text = "info_colors", blizzard = "elements",
-    folio = "landing", addons = "addons", specialization = "specialization", player = "shape",
-    clock = "info_clock", fps = "info_fps", latency = "info_latency", coordinates = "info_coordinates", durability = "info_durability",
-    dungeon = "dungeon", calendarDay = "info_calendarday", location = "info_location", weather = "info_weather", difficultyText = "info_difficulty",
-    tracking = "elements", calendar = "elements", mail = "elements", crafting = "elements",
-    compartment = "elements", externalEvent = "elements", difficulty = "elements", queueStatus = "elements",
-    zoom = "behavior", compass = "behavior" }
-local LAYER_CONTROLS = {
-    map = "visibility", border = "borderSize", shadow = "shadowSize", ornament = "styleTexture",
-    glow = "styleGlow", backdrop = "styleBackdrop", text = "infoStatusColors", blizzard = "elementRow",
-    zoom = "zoomButtons", compass = "rotate",
-}
-
-local function LayerControl(layer, config)
-    local key = LAYER_CONTROLS[layer]
-    if layer == "border" and (config.borderSize or 0) > 0 then return "borderAlpha" end
-    if layer == "shadow" and (config.shadowSize or 0) > 0 then return "shadowAlpha" end
-    if layer == "ornament" and config.styleTexture ~= Suite.MinimapStyleTexture.NONE then return "styleAlpha" end
-    if layer == "glow" and config.styleGlow and config.styleGlowAlpha == 0 then return "styleGlowAlpha" end
-    if layer == "backdrop" and config.styleBackdrop and config.styleBackdropAlpha == 0 then return "styleBackdropAlpha" end
-    if layer == "specialization" and config.specButton and not config.specShowSpec and not config.specShowLoot then return "specShowSpec" end
-    return key
-end
-
-local function BlockedLayer(layer)
-    local c = S.Config(ID)
-    local key = LayerControl(layer, c)
-    if not key then return end
-    local value = c[key]
-    if layer == "difficulty" and value and c.infoDifficulty then return "infoDifficulty" end
-    if value == false and layer ~= "text" then return key end
-    if layer == "map" and value == Suite.MinimapVisibility.NEVER
-        or layer == "zoom" and value == Suite.MinimapZoomButtons.HIDE
-        or layer == "compass" and value == Suite.MinimapRotate.NORTH_UP
-        or layer == "folio" and not Suite.Client.isForever and value == Suite.MinimapLanding.NEVER
-        or layer == "ornament" and key == "styleTexture" and value == Suite.MinimapStyleTexture.NONE then return key end
-    if layer == "border" then
-        if value == 0 and (c.outerBorderSize or 0) <= 0 then return key end
-    elseif value == 0 then
-        return key
-    end
-end
-
-local function IndexLayerControls()
-    for _, spec in ipairs(TEXTS) do
-        local layer = spec[1] == "Difficulty" and "difficultyText" or spec[3]
-        LAYER_CONTROLS[layer] = "info" .. spec[1]
-    end
-    for _, spec in ipairs(ICONS) do
-        LAYER_CONTROLS[spec[1] == "drawer" and "addons" or spec[1]] = spec[4] or nil
-    end
-end
+local Layers, Elements = P.MinimapPreviewLayers, P.MinimapElements
 
 ------------------------------------------------------------------ offsets
 local function IndividualZoom(key)
@@ -82,8 +36,9 @@ local function ReadOffsets(key)
         return ox, oy
     end
     local xKey, yKey = OffsetKeys(key)
-    if xKey then return P.Get(ID, xKey), P.Get(ID, yKey) end
-    return 0, 0
+    if not xKey then return 0, 0 end
+    local module, xName = P.MinimapPreviewMeta.Split(xKey)
+    return P.Get(module, xName), P.Get(module, select(2, P.MinimapPreviewMeta.Split(yKey)))
 end
 local function RoundOffset(value, rule)
     local step = rule.step or 1
@@ -93,7 +48,10 @@ local function WriteOffsets(key, x, y)
     if P.Combat() then return false end
     local xKey, yKey = OffsetKeys(key)
     if not xKey then return false end
-    local rules = Suite.SuiteCatalog[ID].rules
+    local module
+    module, xKey = P.MinimapPreviewMeta.Split(xKey)
+    yKey = select(2, P.MinimapPreviewMeta.Split(yKey))
+    local rules = Suite.SuiteCatalog[module].rules
     local xRule, yRule = rules[xKey], rules[yKey]
     if not xRule or not yRule then return false end
     local values = {}
@@ -106,66 +64,62 @@ local function WriteOffsets(key, x, y)
         end
     end
     values[xKey], values[yKey] = RoundOffset(x, xRule), RoundOffset(y, yRule)
-    return P.SetMany(ID, values) ~= false
+    return P.SetMany(module, values) ~= false
 end
 
 ------------------------------------------------------------------ selection and focus
-local function UpdateHint(ui)
-    local handle = ui.hovered or ui.body._selectedHandle
-    if handle then
-        P.PreviewInteraction.SetHint(ui.hint, handle._label, true)
-    else
-        P.SetTranslatedText(ui.hint, Tr(DEFAULT_HINT))
-    end
+-- The centre guides show while an element is dragged.
+local function ShowGuides(ui, shown)
+    for _, line in ipairs(ui.guides) do line:SetShown(shown) end
 end
 
 local function SetArrowBindings(ui, enabled)
     if M.SetPreviewArrowBindings then M.SetPreviewArrowBindings(ui.body, enabled, ui.arrowBindings) end
 end
 
-local function FocusSection(ui, section)
-    if not section then return end
-    local target = ui.sections.ResolveMinimapSection(section)
-    if target and W.FocusCollapsibleSection then W.FocusCollapsibleSection(target, { persist = true, flash = true }) end
+-- Tells the editor which part the preview selected (nil: the whole
+-- minimap); the parts list and the inspector follow (EditorNav.SelectPart).
+local function ShowPart(ui, key)
+    if ui.syncing then return end
+    local partKey = key and P.MinimapAdapter.PartOfHandle(key) or nil
+    ui.syncing = true
+    P.EditorRegistry.Module(ID).nav.SelectPart(partKey)
+    ui.syncing = nil
 end
 
-local function OpenLayerSettings(ui, layer, setting)
-    if P.Combat() then return false end
-    setting = setting or LayerControl(layer, S.Config(ID))
-    local rule = setting and P.catalog[ID].rules[setting]
-    local section = rule and rule.section or LAYER_SECTIONS[layer]
-    if rule and section
-        and Suite.HostBridge.OpenExactMenuSetting(M, PAGE, PAGE .. "_" .. section, "msufsuite." .. ID .. "." .. setting) then return true end
-    return FocusSection(ui, section)
-end
-
--- Selects a preview element and opens the accordion that edits it.
-local function Focus(ui, section, key, handle)
-    ui.state.selected = { key = key, section = section }
+-- Selects a part of the sample (a handle), or an element without one (the
+-- style rim, a ring); fromShell: the editor selected it, so it is not told back.
+local function SelectElement(ui, handle, key, fromShell)
+    key = handle and handle.previewKey or key
+    ui.state.selected = key and { key = key } or nil
+    ui.suspendedSelection = nil
     ui.kit:Select(handle)
     if handle and ui.chrome and ui.chrome.ShowPreviewMoveCue then ui.chrome.ShowPreviewMoveCue(ui.body, handle) end
+    if not fromShell then ShowPart(ui, key) end
     ui.Paint()
-    FocusSection(ui, section)
+end
+
+-- Escape and the empty canvas: back to the whole minimap.
+local function ClearSelection(ui)
+    ui.kit:Cancel()
+    ui.suspendedSelection, ui.state.selected = nil, nil
+    ui.kit:Select(nil)
+    ShowPart(ui, nil)
+    ui.Paint()
 end
 
 ------------------------------------------------------------------ handles
+-- Hover outlines the element; it shows no name tag.
 local function HandleEnter(self)
     local ui = self.previewUI
     ui.hovered = self
     if self._hoverFill then self._hoverFill:Show() end
-    UpdateHint(ui)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText(Tr(self._label), 1, 1, 1)
-    GameTooltip:AddLine(Tr("Drag or use arrows to move; Shift: 5, Ctrl: 10."), 0.82, 0.82, 0.82, true)
-    GameTooltip:Show()
 end
 
 local function HandleLeave(self)
     local ui = self.previewUI
     if ui.hovered == self then ui.hovered = nil end
     if self._hoverFill then self._hoverFill:Hide() end
-    UpdateHint(ui)
-    if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 end
 
 local function BindHandle(ui, button, key, label, section)
@@ -189,15 +143,15 @@ end
 
 -- A movable element is a region of the kit: its offsets are read and written
 -- through the minimap settings, and a drag counts in preview units.
-local function AddHandle(ui, button, key)
+local function AddHandle(ui, button, key, follow)
     ui.kit:Add(key, button, function() return ReadOffsets(key) end,
         function(x, y) return WriteOffsets(key, x, y) end,
         { select = false, clicks = { "LeftButtonUp" },
-            follow = key == "zoomGroup" and function(_, dx, dy) Data.MoveZoomGroup(ui, dx, dy) end or nil,
+            follow = follow or key == "zoomGroup" and function(_, dx, dy) Data.MoveZoomGroup(ui, dx, dy) end or nil,
             scale = function() return button:GetEffectiveScale() * (ui.art.scale or 1) end })
 end
 
--- A clickable preview element that selects `key` and opens `section`.
+-- A clickable preview element that selects `key` (its part in the inspector).
 local function Target(ui, key, label, section, w, h)
     local canvas = ui.canvas
     local button = CreateFrame("Button", nil, canvas)
@@ -214,28 +168,25 @@ local function Target(ui, key, label, section, w, h)
     if OffsetKeys(key) then
         AddHandle(ui, button, key)
     else
-        button:SetScript("OnClick", function() Focus(ui, section, key, nil) end)
+        -- Not movable (the style rim, the north marker): a kit handle a click selects and outlines.
+        ui.kit:Add(key, button, nil, nil, { select = false, clicks = { "LeftButtonUp" } })
     end
     return button
 end
 
 ------------------------------------------------------------------ build steps
-local function BuildCanvas(ui, ctx, b)
-    local section, toolbar, fixedRecord = W.FixedPreviewSection(ctx, b, {
-        title = Tr("Minimap preview"), height = 180, gap = 8,
-    })
-    if not section then return false end
-    ui.section, ui.toolbar, ui.fixedRecord = section, toolbar, fixedRecord
-    ui.hint = T.Font(toolbar, "GameFontDisableSmall", DEFAULT_HINT, T.colors.muted)
-    ui.hint:SetPoint("LEFT", toolbar, "LEFT", 145, 0)
-    ui.hint:SetPoint("RIGHT", toolbar, "RIGHT", -145, 0)
-    ui.hint:SetJustifyH("LEFT")
-    ui.width = math.max(260, (HM.GetSectionWidth(section) or b.width or 720) - 28)
+-- The preview column: the toolbar on top (ui.top: the room it takes), then the canvas over the selection
+-- bar and the fields.
+local function BuildCanvas(ui, parent)
+    local section = CreateFrame("Frame", nil, parent)
+    ui.section = section
+    ui.top = TOOL_TOP + TOOLBAR_ROW + P.PreviewToolbar.BELOW
+    ui.width = math.max(300, math.floor(parent:GetWidth() or 0) - 680)
+    ui.fullWidth = ui.width
 
     local body = CreateFrame("Frame", nil, section)
-    body:SetPoint("TOPLEFT", section, "TOPLEFT", 14, -40)
-    body:SetPoint("TOPRIGHT", section, "TOPRIGHT", -14, -40)
-    body:SetHeight(132)
+    body:SetPoint("TOPLEFT", section, "TOPLEFT", 0, -ui.top)
+    body:SetPoint("BOTTOMRIGHT", section, "BOTTOMRIGHT", 0, 0)
     body:SetClipsChildren(true)
     body.previewUI = ui
     ui.body = body
@@ -248,10 +199,29 @@ local function BuildCanvas(ui, ctx, b)
     Tint(background, 0.07, 0.09, 0.12, 0.97)
     ui.chrome = M.PreviewHelpers
     if ui.chrome and ui.chrome.ApplyPreviewChrome then ui.chrome.ApplyPreviewChrome(canvas, "canvas", T) end
+    -- The empty canvas selects the whole minimap.
+    canvas:EnableMouse(true)
+    canvas:SetScript("OnMouseUp", function(_, mouse)
+        if mouse == "LeftButton" and not P.Combat() then ClearSelection(ui) end
+    end)
     ui.canvas = canvas
     ui.art = P.CreateMinimapPreviewArt(canvas)
     ui.map = ui.art.map
-    return true
+end
+
+-- The host's arrow handler (rekey) takes every key once the kit has it, so Escape
+-- is answered before it, and only while something is selected: the menu still
+-- closes on it otherwise.
+local function EscapeFirst(ui)
+    local opts = ui.kit.opts
+    local keydown = opts.keydown
+    if not keydown then return end
+    opts.keydown = function(frame, key)
+        if key ~= "ESCAPE" or not (ui.body._selectedHandle or ui.shell.inspectedKey) then return keydown(frame, key) end
+        opts.escape()
+        frame:SetPropagateKeyboardInput(false)
+        return true
+    end
 end
 
 -- The kit host and its handle controller, then the body's hide and show: the
@@ -267,28 +237,28 @@ local function BuildKeyboard(ui)
     }
     ui.kit = P.PreviewInteraction.Handles(ui.host, {
         owner = body, threshold = 2, keep = true, rekey = true, bindings = ui.arrowBindings,
+        escape = function() ClearSelection(ui) end,
         tip = function(handle, entering)
             if entering then HandleEnter(handle) else HandleLeave(handle) end
         end,
-        click = function(handle) Focus(ui, handle.previewSection, handle.previewKey, handle) end,
+        click = function(handle) SelectElement(ui, handle) end,
         drag = function(handle, phase)
+            if phase == "start" then ShowGuides(ui, true) elseif phase ~= "press" then ShowGuides(ui, false) end
             -- The map is drawn at the canvas center whatever its stored position.
             if handle == ui.map and (phase == "done" or phase == "cancel") then
                 handle:ClearAllPoints()
                 handle:SetPoint("CENTER", handle:GetParent(), "CENTER", 0, 0)
             end
             -- After the write and the moved note: the cue it shows reads that note.
-            if phase == "done" then Focus(ui, handle.previewSection, handle.previewKey, handle) end
-        end,
-        selecting = function(handle)
-            if chrome and chrome.RefreshSelectedLayerButtons then chrome.RefreshSelectedLayerButtons(ui, handle) end
+            if phase == "done" then SelectElement(ui, handle) end
         end,
         select = function(handle)
+            if handle then ui.suspendedSelection = nil end
             for _, target in ipairs(ui.handles) do P.PreviewInteraction.Outline(target, target == handle) end
             if M.PreviewSelectionBar and M.PreviewSelectionBar.Refresh then M.PreviewSelectionBar.Refresh(body) end
-            UpdateHint(ui)
         end,
     })
+    EscapeFirst(ui)
     ui.handles, body._handleList = ui.kit.list, ui.kit.list
     body:SetScript("OnHide", function(self)
         SetArrowBindings(ui, false)
@@ -429,13 +399,7 @@ local function IconTarget(ui, spec)
         icon:AddMaskTexture(mask)
         button.previewIconMask = mask
     end
-    local edge = button:CreateTexture(nil, "OVERLAY")
-    edge:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT")
-    edge:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT")
-    edge:SetHeight(2)
-    Tint(edge, 0.28, 0.74, 1, 1)
-    edge:Hide()
-    return { spec = spec, button = button, backdrop = backdrop, edge = edge }
+    return { spec = spec, button = button, backdrop = backdrop }
 end
 
 local function BuildIconTargets(ui)
@@ -472,34 +436,19 @@ local function FitZoom(ui)
     return Clamp(math.min((ui.width - 160) / size, 250 / size), 0.2, 1)
 end
 
--- Center guides, zoom readout and the zoom buttons.
-local function BuildCanvasTools(ui)
+-- The centre guides that show while an element is dragged.
+local function BuildGuides(ui)
     local canvas, map = ui.canvas, ui.map
     ui.guides = {}
     for i = 1, 2 do
         local line = canvas:CreateTexture(nil, "OVERLAY")
         Tint(line, 0.65, 0.78, 0.87, 0.2)
         line:SetPoint("CENTER", map, "CENTER")
+        line:Hide()
         ui.guides[i] = line
     end
     ui.guides[1]:SetSize(1, 300)
     ui.guides[2]:SetSize(500, 1)
-    ui.zoomLabel = T.Font(canvas, "GameFontHighlightSmall", "100%", T.colors.muted)
-    ui.zoomLabel:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", -56, -12)
-
-    local function ZoomButton(label, offset, width, zoom)
-        local button = P.PreviewCanvas.FitToolbarButton(T.Button(canvas, label, width, 23))
-        button:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", offset, -7)
-        button:SetScript("OnClick", function()
-            ui.state.zoom = zoom()
-            ui.Paint()
-        end)
-        return button
-    end
-    ZoomButton("-", -96, 28, function() return Clamp(ui.state.zoom - 0.1, 0.2, 1.5) end)
-    ZoomButton("+", -12, 28, function() return Clamp(ui.state.zoom + 0.1, 0.2, 1.5) end)
-    local fit = ZoomButton("Fit", -130, 35, function() return FitZoom(ui) end)
-    ZoomButton("1:1", -168 - (fit:GetWidth() - 35), 33, function() return 1 end)
 end
 
 local function BuildSelectionBar(ui)
@@ -510,134 +459,149 @@ local function BuildSelectionBar(ui)
         HandleList = function() return ui.handles end,
         HandleLabel = function(handle) return handle._label end,
         IsPlaced = function(handle) return handle.IsShown and handle:IsShown() or false end,
+        -- An element without offsets (a ring, the style rim, the north marker, the day/night ring) has no X/Y.
+        IsMovable = function(_, handle) return OffsetKeys(handle._key) ~= nil end,
         ReadOffsets = function(_, handle) return ReadOffsets(handle._key) end,
         WriteOffsets = function(_, handle, x, y) return WriteOffsets(handle._key, x, y) end,
         NudgeDelta = function(_, dx, dy) return ui.kit:Nudge(dx, dy) end,
         ResetOffsets = function(_, handle)
             local xKey, yKey = OffsetKeys(handle._key)
             if not xKey then return false end
-            local rules = Suite.SuiteCatalog[ID].rules
-            return WriteOffsets(handle._key, rules[xKey].default, rules[yKey].default)
+            local Split, catalog = P.MinimapPreviewMeta.Split, Suite.SuiteCatalog
+            local xModule, xName = Split(xKey)
+            local yModule, yName = Split(yKey)
+            return WriteOffsets(handle._key, catalog[xModule].rules[xName].default, catalog[yModule].rules[yName].default)
         end,
         OpenSettings = function(_, handle)
-            if handle then FocusSection(ui, handle.previewSection) end
+            local partKey = handle and P.MinimapAdapter.PartOfHandle(handle.previewKey)
+            if partKey then P.EditorRegistry.Module(ID).nav.SelectPart(partKey, { tab = "all" }) end
         end,
         SelectHandle = function(_, handle)
             if not handle then return false end
-            Focus(ui, handle.previewSection, handle.previewKey, handle)
+            SelectElement(ui, handle)
             return true
         end,
         UpdateHint = function() end,
     })
-    ui.selection:SetPoint("TOPLEFT", ui.canvas, "BOTTOMLEFT", 0, -8)
-    ui.selection:SetPoint("TOPRIGHT", ui.canvas, "BOTTOMRIGHT", 0, -8)
+    P.PreviewInteraction.DropOpenSettings(ui.selection, body, "Reset position")
+    M.PreviewSelectionBar.SetShown(body, true)
 end
 
-local function LayoutLayerChips(ui)
-    local H = ui.chrome or {}
-    local width = ui.body:GetWidth()
-    if not width or width < 260 then width = ui.width end
-    ui.width = width
-    local headerWidth = ui.layerTitle:GetStringWidth() + 18
-    if H.FlowLayerChips then
-        H.FlowLayerChips(ui.chips, ui.layerButtons, {
-            width = width, padX = 10 + headerWidth, padXRight = 10, rowHeight = 20,
-        })
-    else
-        local x, row = 10 + headerWidth, 0
-        for _, button in ipairs(ui.layerButtons) do
-            if x > 10 + headerWidth and x + button:GetWidth() > width - 10 then x, row = 10 + headerWidth, row + 1 end
-            button:ClearAllPoints()
-            button:SetPoint("TOPLEFT", ui.chips, "TOPLEFT", x, -5 - row * 24)
-            x = x + button:GetWidth() + 5
-        end
-        ui.chips:SetHeight(30 + row * 24)
+-- The column's content height; a window too short for it scrolls the column (EditorShell.PreviewHeight).
+local function ReportHeight(ui)
+    local fields = ui.fieldsHeight or 0
+    P.EditorShell.PreviewHeight(ui.shell, math.ceil(ui.top + MIN_CANVAS + STACK_GAP + (ui.selection:GetHeight() or 0)
+        + (fields > 0 and fields + STACK_GAP or 0) + 4))
+end
+
+-- The stack from the column's bottom up: the fields, the selection bar, the canvas (which fills the rest);
+-- the body hangs under the toolbar.
+local function Place(ui)
+    local body, section, canvas = ui.body, ui.section, ui.canvas
+    local width = math.floor(body:GetWidth() or 0)
+    if width >= 260 then ui.width = width end
+    local sectionWidth = math.floor(section:GetWidth() or 0)
+    if sectionWidth > 0 and ui.toolbarWidth ~= sectionWidth then
+        ui.toolbarWidth = sectionWidth
+        ui.toolbar:Refresh()
+        ui.toolbar:Layout(sectionWidth - 2 * TOOL_INSET)
     end
+    body:ClearAllPoints()
+    body:SetPoint("TOPLEFT", section, "TOPLEFT", 0, -ui.top)
+    body:SetPoint("BOTTOMRIGHT", section, "BOTTOMRIGHT", 0, 0)
+    local fields = ui.fieldsHeight or 0
+    ui.fields:ClearAllPoints()
+    ui.fields:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 4)
+    P.PreviewInteraction.LayoutSelectionBar(ui.selection, width)
+    local lift = 4 + (fields > 0 and fields + STACK_GAP or 0)
+    ui.selection:ClearAllPoints()
+    ui.selection:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, lift)
+    ui.selection:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, lift)
+    canvas:ClearAllPoints()
+    canvas:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
+    canvas:SetPoint("BOTTOMRIGHT", ui.selection, "TOPRIGHT", 0, 8)
+    ReportHeight(ui)
 end
 
-local function SetLayer(ui, key, shown)
-    ui.state.layers[key] = shown
-    local group = ui.layerGroups[key]
-    if shown and group then ui.state.layers[group] = true end
+local function SetZoom(ui, zoom)
+    ui.state.zoom = Clamp(zoom, 0.2, 1.5)
     ui.Paint()
-    return ui.ChipOn(key) == shown
 end
 
--- A disabled setting opens its editor. Available layers toggle this preview.
-local function BuildLayerChips(ui)
-    local H = ui.chrome or {}
-    local chips = CreateFrame("Frame", nil, ui.body, "BackdropTemplate")
-    chips:SetPoint("BOTTOMLEFT", ui.body, "BOTTOMLEFT", 0, 4)
-    chips:SetPoint("BOTTOMRIGHT", ui.body, "BOTTOMRIGHT", 0, 4)
-    local title = P.PreviewInteraction.LayerRailTitle(chips)
-    title:SetPoint("TOPLEFT", chips, "TOPLEFT", 10, -8)
-    ui.layerButtons = {}
-    local measure = T.Font(chips, "GameFontDisableSmall", "", T.colors.muted)
-    measure:Hide()
-    local opts
-    if H.LayerChipButtonOpts then
-        opts = H.LayerChipButtonOpts(Tr, T.colors, H.PreviewChromePalette(T), {
-            IsOn = function(owner, key) return owner.ChipOn(key) end,
-            IsAvailable = function(_, key) return BlockedLayer(key) == nil end,
-        })
+-- The shared preview toolbar (Menu/PreviewToolbar.lua): the samples as views (each only while it has
+-- something to show), the layer icon while the selected element has a layer, the zoom tools.
+local function BuildToolbar(ui)
+    local actions = { { id = "layer", icon = "layer", tip = LAYER_TIP, shown = function() return P.MinimapPreviewTools.HasLayer(ui) end,
+        layer = function() return P.MinimapPreviewTools.LayerOptions(ui) end } }
+    for _, action in ipairs(P.PreviewToolbar.ZoomActions({
+        fit = function() SetZoom(ui, FitZoom(ui)) end,
+        step = function(direction) SetZoom(ui, ui.state.zoom + direction * 0.1) end,
+        one = function() SetZoom(ui, 1) end,
+        percent = function() return ("%d%%"):format(math.floor(Clamp(ui.state.zoom, 0.2, 1.5) * 100 + 0.5)) end,
+    })) do
+        actions[#actions + 1] = action
     end
-    for i, entry in ipairs(LAYERS) do
-        local layer = entry[1]
-        local button
-        if H.CreateLayerButton and opts then
-            button = H.CreateLayerButton(chips, ui,
-                { key = layer, label = entry[2], color = entry[3] }, i, 95, opts)
-        else
-            P.SetTranslatedText(measure, Tr(entry[2]))
-            local buttonWidth = math.max(76, measure:GetStringWidth() + 30)
-            button = T.Button(chips, entry[2], buttonWidth, 20)
-            button.key = layer
-        end
-        P.PreviewInteraction.BindLayerClick(button, function() return SetLayer(ui, layer, not ui.ChipOn(layer)) end,
-            function(setting) return OpenLayerSettings(ui, layer, setting) end, function() return BlockedLayer(layer) end)
-        HM.SetCommandAction(button, { kind = "toggle", historyMode = "none",
-            get = function() return ui.ChipOn(layer) end,
-            set = function(value) return SetLayer(ui, layer, value == true) end })
-        if M.RegisterControlMetadata then
-            M.RegisterControlMetadata(button, P.Meta(PAGE, ID, "preview.layer." .. layer, "action", PREVIEW_SECTION),
-                Tr("%s preview layer"):format(Tr(entry[2])), "button")
-        end
-        ui.layerButtons[i] = button
+    ui.toolbar = P.PreviewToolbar.New(ui.section, {
+        views = SAMPLE_VIEWS, view = function() return ui.sample end,
+        viewShown = function(id) return P.MinimapPreviewExtras.SampleShown(ui, id) end,
+        setView = function(id) P.MinimapPreviewExtras.SetSample(ui, id) end,
+        actions = actions,
+        onHeight = function(height)
+            ui.top = TOOL_TOP + (height > 0 and height + P.PreviewToolbar.BELOW or 0)
+            Place(ui)
+        end,
+    })
+    ui.toolbar:SetPoint("TOPLEFT", ui.section, "TOPLEFT", TOOL_INSET, -TOOL_TOP)
+end
+
+-- A selected part that leaves the sample (its element taken off by a
+-- setting) stays the editor's part; its element is selected again when it
+-- shows again.
+local function KeepSelection(ui)
+    local selected = ui.body._selectedHandle
+    if selected and not selected:IsShown() then
+        ui.suspendedSelection = selected
+        ui.kit:Select(nil)
+        return
     end
-    ui.chips = chips
-    ui.layerTitle = title
-    ui.LayoutLayers = function() LayoutLayerChips(ui) end
-    ui.LayoutLayers()
-    ui.body:HookScript("OnSizeChanged", function() ui.LayoutLayers() end)
+    local handle = ui.suspendedSelection
+    if selected or not handle then return end
+    if ui.shell.inspectedKey ~= P.MinimapAdapter.PartOfHandle(handle.previewKey) then
+        ui.suspendedSelection = nil
+    elseif handle:IsShown() and not P.Combat() then
+        ui.state.selected = { key = handle.previewKey }
+        ui.kit:Select(handle)
+    end
 end
 
 local function Paint(ui)
-    if not ui.body:IsVisible() or ui.kit.drag then return end
+    if not ui.body:IsVisible() or ui.kit.drag or ui.resizing then return end
     local selected = ui.body._selectedHandle
     if selected then P.PreviewInteraction.Outline(selected, selected:IsShown()) end
+    -- A sample whose element went away gives way to the default one.
+    if not P.MinimapPreviewExtras.SampleShown(ui, ui.sample) then ui.sample = "default" end
     local config = S.Config(ID)
     local state = ui.state
-    local base = state.compact and math.min(state.zoom, 94 / math.max(100, config.size or P.catalog[ID].rules.size.default))
-        or Clamp(state.zoom, 0.2, 1.5)
-    ui.art:Paint(config, base, ui.LayerOn, ui.state.layers, ui.layerShown)
+    local base = Clamp(state.zoom, 0.2, 1.5)
+    ui.art:Paint(config, base, ui.layerShown, ui.sample == "mouseover")
     ui.style:SetWidth(ui.art.width + (config.borderSize or 0) * base * 2)
     PaintElements(ui, config)
-    ui.zoomLabel:SetText(string.format("%d%%", math.floor(base * 100 + 0.5)))
-    for _, button in ipairs(ui.layerButtons) do
-        P.PreviewInteraction.RefreshLayerButton(button, ui.ChipOn(button.key))
-    end
-    selected = ui.body._selectedHandle
-    if selected and not selected:IsShown() then ui.kit:Select(nil) end
+    P.MinimapPreviewExtras.Paint(ui, config)
+    KeepSelection(ui)
     M.PreviewSelectionBar.Refresh(ui.body)
+    if ui.tools then ui.tools:Refresh() end
+    if ui.toolbar then ui.toolbar:Refresh() end
 end
 
 -- Refresh once after native handlers have processed an event. Only the
 -- visible canvas subscribes, so the preview adds no work during gameplay.
+-- The zone events and WEATHER_CHANGED are the day/night sky's weather events
+-- (MSUF_Suite_Minimap/DielSky.lua).
 local PREVIEW_EVENTS = {
     "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA",
     "UPDATE_PENDING_MAIL", "CALENDAR_UPDATE_PENDING_INVITES", "CRAFTINGORDERS_UPDATE_PERSONAL_ORDER_COUNTS",
     "LFG_UPDATE", "LFG_QUEUE_STATUS_UPDATE", "PLAYER_DIFFICULTY_CHANGED", "UPDATE_INSTANCE_INFO",
-    "PLAYER_SPECIALIZATION_CHANGED", "MINIMAP_UPDATE_TRACKING", "MINIMAP_UPDATE_ZOOM", "CVAR_UPDATE",
+    "PLAYER_SPECIALIZATION_CHANGED", "MINIMAP_UPDATE_TRACKING", "MINIMAP_UPDATE_ZOOM", "CVAR_UPDATE", "WEATHER_CHANGED",
 }
 local TERRAIN_EVENTS = { PLAYER_ENTERING_WORLD = true, ZONE_CHANGED = true, ZONE_CHANGED_INDOORS = true, ZONE_CHANGED_NEW_AREA = true }
 
@@ -661,7 +625,7 @@ local function WatchRuntime(ui)
         C_Timer.After(0, Flush)
     end
     listener = function(key)
-        if not ui.body:IsVisible() or ui.kit.drag then return end
+        if not ui.body:IsVisible() or ui.kit.drag or ui.resizing then return end
         if key then
             for _, item in ipairs(ui.textItems) do
                 if item.spec[1] == key then
@@ -693,107 +657,56 @@ local function WatchRuntime(ui)
     if events:IsVisible() then Activate() end
 end
 
------------------------------------------------------------------- fixed preview wiring
-local function BuildExpander(ui, ctx)
-    local body = ui.body
-    function body:ApplyCompactPreviewPresentation(compact)
-        ui.state.compact = compact == true
-        ui.LayoutLayers()
-        ui.canvas:ClearAllPoints()
-        ui.canvas:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-        ui.canvas:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, 0)
-        if ui.state.compact then
-            ui.canvas:SetHeight(COMPACT_HEIGHT)
-        else
-            ui.selection:ClearAllPoints()
-            ui.selection:SetPoint("BOTTOMLEFT", ui.chips, "TOPLEFT", 0, 8)
-            ui.selection:SetPoint("BOTTOMRIGHT", ui.chips, "TOPRIGHT", 0, 8)
-            ui.canvas:SetPoint("BOTTOMRIGHT", ui.selection, "TOPRIGHT", 0, 8)
-        end
-        M.PreviewSelectionBar.SetShown(body, not ui.state.compact)
-        ui.chips:SetShown(not ui.state.compact)
-        ui.Paint()
-    end
-    body:ApplyCompactPreviewPresentation(true)
-    local expandedHeight = EXPANDED_HEIGHT + 8 + 24 + 8 + ui.chips:GetHeight() + 8
-    local expander = W.AttachFixedPreviewExpander(ui.section, ui.toolbar, body, {
-        pageKey = ctx.key,
-        wrapper = ctx.wrapper,
-        compactHeight = 132,
-        compactTop = -40,
-        expandedHeight = expandedHeight,
-        expandedTop = -40,
-        expandedSectionHeight = 40 + expandedHeight + 8,
-        onStateChanged = ui.Paint,
-    })
-    if ui.fixedRecord then
-        ui.fixedRecord.onActivate = function()
-            if expander and M.ShouldExpandFixedPreview and M.ShouldExpandFixedPreview(true) then
-                expander:Open("SUITE_MINIMAP_PREVIEW_ACTIVE")
-            end
-            ui.Paint()
-        end
-    end
-end
-
--- Both axes use the existing editor for the matching preview element.
-local function ResolvePreviewOffset(ui, setting)
-    for _, handle in ipairs(ui.handles) do
-        local x, y = OffsetKeys(handle.previewKey)
-        if setting == x or setting == y then
-            if ui.body._selectedHandle ~= handle then
-                ui.state.selected = { key = handle.previewKey, section = handle.previewSection }
-                ui.kit:Select(handle)
-                if handle:IsShown() then ui.Paint() else SetLayer(ui, handle._previewLayerKey, true) end
-            end
-            return setting == x and ui.selection.axisX or ui.selection.axisY
-        end
-    end
-end
-
--- The docked minimap preview: a static canvas with selectable, draggable
--- elements whose offsets write the minimap settings.
-function P.BuildMinimapPreview(ctx, b, sections)
-    TEXTS, ICONS, LAYERS = Data.Texts(), Data.Icons(), Data.Layers()
-    IndexLayerControls()
-    local ui = { sections = sections }
-    if not BuildCanvas(ui, ctx, b) then return end
+------------------------------------------------------------------ the preview column
+-- The minimap preview in the editor's right column (MinimapAdapter selects
+-- in it): a static canvas with selectable, draggable elements whose offsets
+-- write the minimap settings. Returns { frame } for the shell.
+function P.BuildMinimapPreview(ctx, parent, shell)
+    TEXTS, ICONS = Data.Texts(), Data.Icons()
+    Layers.Index()
+    local ui = { ctx = ctx, shell = shell }
+    BuildCanvas(ui, parent)
+    ctx.minimapPreview, shell.minimapPreview = ui, ui
     local initialSize = math.max(100, P.Get(ID, "size") or P.catalog[ID].rules.size.default)
-    ui.state = {
-        selected = nil,
-        zoom = Clamp(math.min((ui.width - 160) / initialSize, 250 / initialSize), 0.2, 1),
-        compact = true,
-        layers = {},
-    }
-    ui.layerShown, ui.layerGroups = {}, { player = "map" }
-    ui.state.layers.guides = false
-    ui.state.layers.hidden = false
-    ui.LayerOn = function(key) return ui.state.layers[key] ~= false end
-    ui.ChipOn = function(key)
-        local shown = ui.layerShown[key]
-        if shown ~= nil then return shown end
-        return ui.LayerOn(key)
-    end
-    ui.ShowLayer = function(key, wanted, group)
-        ui.layerGroups[key] = group
-        local choice = ui.state.layers[key]
-        local shown = (not group or ui.LayerOn(group)) and choice ~= false
-            and (wanted or choice == true or ui.LayerOn("hidden")) == true
+    ui.state = { selected = nil, zoom = Clamp(math.min((ui.width - 160) / initialSize, 250 / initialSize), 0.2, 1) }
+    -- layerShown[key]: the element is drawn; layerWanted[key]: the live minimap shows it now.
+    ui.layerShown, ui.layerWanted = {}, {}
+    -- An element the settings put on the minimap is drawn in full, also where the
+    -- live minimap hides it for now (a mouseover button, mail without mail), so it
+    -- stays visible and movable; an element that is off is never drawn.
+    ui.ActiveLayer = function(key) return Elements.Active(nil, key) end
+    ui.ShowLayer = function(key, wanted)
+        ui.layerWanted[key] = wanted == true
+        local shown = wanted == true or ui.ActiveLayer(key) == true
         ui.layerShown[key] = shown
         return shown
     end
+    ui.SelectElement = function(handle, key, fromShell) SelectElement(ui, handle, key, fromShell) end
+    ui.ClearSelection = function() ClearSelection(ui) end
+    ui.BindHandle = function(button, key, label) BindHandle(ui, button, key, label, nil) end
+    ui.AddHandle = function(button, key, follow) AddHandle(ui, button, key, follow) end
+    ui.Target = function(key, label, w, h) return Target(ui, key, label, nil, w, h) end
     ui.Paint = function() Paint(ui) end
+    -- The preview's sample (MinimapPreviewMeta.SAMPLES; the toolbar's sample buttons switch it).
+    ui.sample = "default"
 
     BuildKeyboard(ui)
     BuildMapTargets(ui)
     BuildTextTargets(ui)
     BuildIconTargets(ui)
-    BuildCanvasTools(ui)
+    P.MinimapPreviewExtras.Build(ui)
+    BuildGuides(ui)
     BuildSelectionBar(ui)
-    BuildLayerChips(ui)
-    ui.style:SetScript("OnClick", function() Focus(ui, "shape", "style") end)
-    BuildExpander(ui, ctx)
-    sections.ResolvePreviewOffset = function(setting) return ResolvePreviewOffset(ui, setting) end
+    P.MinimapPreviewFields.Build(ui)
+    ui.Place = function() Place(ui) end
+    BuildToolbar(ui)
+    Place(ui)
+    ui.body:HookScript("OnSizeChanged", function()
+        Place(ui)
+        ui.Paint()
+    end)
+    ui.tools = P.MinimapPreviewTools.Attach(ui)
     M.TrackRefresh(ctx, ui.Paint)
     WatchRuntime(ui)
+    return { frame = ui.section }
 end

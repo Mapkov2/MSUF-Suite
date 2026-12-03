@@ -73,3 +73,27 @@ for style in ('Forever', 'Modern', 'Dark'):
     assert all(alpha[y * width + x] > 127 for x, y in ((5, 32), (58, 32), (32, 5), (32, 58))), style
     assert 2370 <= sum(value > 127 for value in alpha) <= 2550, style
 print('Addon drawer icons: round artwork and transparent corners passed')
+# The day/night dial's sky (tools/generate-suite-minimap-sky.py, MSUF_Suite/Core/MinimapSky.lua).
+# Scrolling layers repeat after half their long side, or their loop jumps.
+sizes = {'SkyMoon': (64, 64), 'SkyStars': (128, 128), 'SkyClouds': (128, 64), 'SkyRain': (64, 128),
+         'SkySnow': (64, 128), 'SkySand': (128, 64), 'SkyHaze': (128, 64)}
+for name, (width, height) in sizes.items():
+    data = (root / (name + '.tga')).read_bytes()
+    assert data[:3] == bytes((0, 0, 2)), name
+    assert struct.unpack_from('<HHBB', data, 12) == (width, height, 32, 0x28), name
+    assert len(data) == 18 + width * height * 4, name
+    pixels = data[18:]
+    alpha = pixels[3::4]
+    assert max(alpha) > 150 and sum(value > 0 for value in alpha) > 400, name
+    row = width * 4
+    if name in ('SkyRain', 'SkySnow'):
+        half = height // 2 * row
+        assert pixels[:half] == pixels[half:], name + ' does not repeat vertically'
+    if name in ('SkySand', 'SkyHaze'):
+        assert all(pixels[y * row:y * row + row // 2] == pixels[y * row + row // 2:(y + 1) * row]
+                   for y in range(height)), name + ' does not repeat horizontally'
+moon = (root / 'SkyMoon.tga').read_bytes()
+def moon_alpha(x, y):
+    return moon[18 + (y * 64 + x) * 4 + 3]
+assert moon_alpha(47, 32) == 255 and moon_alpha(20, 32) == 0  # a crescent lit on the right
+print('Minimap day/night sky TGA format and seamless tiles passed')

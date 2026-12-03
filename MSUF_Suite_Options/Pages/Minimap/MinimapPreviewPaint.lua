@@ -17,7 +17,7 @@ local RULES = P.catalog.minimap.rules
 local Native = Suite.MinimapElements
 local Data = {}
 P.MinimapPreviewData = Data
-local TEXTS, ICONS, ICON_KEYS, LAYERS
+local TEXTS, ICONS, ICON_KEYS
 
 -- { name, sample text, key } of every info text.
 function Data.Texts()
@@ -54,39 +54,6 @@ function Data.Icons()
     for _, spec in ipairs(ICONS) do ICON_KEYS[spec[1]] = true end
     return ICONS
 end
-function Data.Layers()
-    if LAYERS then return LAYERS end
-    LAYERS = {
-        { "map", "Map" }, { "border", "Border" }, { "ornament", "Artwork" }, { "glow", "Glow" },
-        { "backdrop", "Plate" }, { "shadow", "Shadow" },
-        { "text", "Texts" }, { "blizzard", "Blizzard" }, { "folio", "Folio" },
-        { "addons", "Addons" }, { "player", "Player arrow" },
-        { "clock", "Clock" }, { "fps", "FPS" }, { "latency", "Latency" },
-        { "coordinates", "Coordinates" }, { "durability", "Durability" }, { "location", "Location" },
-        { "weather", "Weather" }, { "difficultyText", "Difficulty text" },
-        { "calendarDay", "Calendar day" }, { "dungeon", "Group finder" },
-        { "queueStatus", "Queue status" },
-        { "tracking", "Tracking" }, { "calendar", "Calendar" }, { "mail", "Mail" },
-        { "crafting", "Crafting" }, { "compartment", "Compartment" }, { "externalEvent", "External event" }, { "difficulty", "Difficulty" },
-        { "zoom", "Zoom buttons" }, { "compass", "Compass" },
-        { "guides", "Guides" }, { "hidden", "Hidden" },
-    }
-    local colors = {
-        map = { 0.30, 0.66, 1.00 }, border = { 0.85, 0.70, 0.25 }, ornament = { 0.90, 0.42, 1.00 },
-        glow = { 0.20, 0.90, 0.85 }, backdrop = { 0.80, 0.55, 0.25 }, shadow = { 0.48, 0.56, 0.72 },
-        text = { 0.70, 0.90, 1.00 }, blizzard = { 0.95, 0.72, 0.18 }, folio = { 0.90, 0.42, 1.00 },
-        addons = { 0.30, 0.78, 0.55 }, specialization = { 0.30, 0.78, 0.55 },
-        player = { 0.95, 0.72, 0.18 }, guides = { 0.42, 0.72, 1.00 }, hidden = { 0.48, 0.56, 0.72 },
-    }
-    for _, entry in ipairs(LAYERS) do
-        local key = entry[1]
-        entry[3] = colors[key] or (key == "zoom" or key == "compass") and colors.blizzard or colors.text
-    end
-    if not Suite.Client.isForever then
-        table.insert(LAYERS, #LAYERS - 1, { "specialization", "Specialization", colors.specialization })
-    end
-    return LAYERS
-end
 local ORNAMENT_EDGES = { "TOP", "BOTTOM", "LEFT", "RIGHT" }
 
 local function Clamp(value, low, high) return math.max(low, math.min(high, value)) end
@@ -103,6 +70,8 @@ local function Sample(name, config)
     if name == "Clock" then
         local hour, minute = GetGameTime()
         local time = PublicNumber(hour) and PublicNumber(minute) and string.format("%02d:%02d", hour, minute) or "12:34"
+        -- The preview's motion driver repaints the clock every second (MinimapPreviewTools).
+        if config.infoClockSeconds then time = time .. date(":%S") end
         return MinimapStyle.ClockContent(config, time)
     end
     if name == "Location" then
@@ -254,6 +223,7 @@ end
 -- Setting prefix of a preview element's X/Y offsets (nil: not movable).
 local function OffsetPrefix(key)
     if not key or key == "externalEvent" then return nil end
+    if key == "infoWeatherIcon" then return "infoWeather" end
     if key:find("^info") then return key end
     if key == "folio" then return "landing" end
     if key == "dungeon" or key == "queueStatus" then return key end
@@ -266,6 +236,8 @@ end
 
 local function OffsetKeys(key)
     if key == "map" then return "x", "y" end
+    -- The expansion shortcuts card: the mapLandingShortcuts module's own offsets.
+    if key == "landingShortcuts" then return "mapLandingShortcuts:offsetX", "mapLandingShortcuts:offsetY" end
     local prefix = OffsetPrefix(key)
     if prefix then return prefix .. "X", prefix .. "Y" end
 end
@@ -345,7 +317,7 @@ local function PaintText(ui, config, item)
     local name, prefix = item.spec[1], "info" .. item.spec[1]
     local on, sample, liveColor, texture, invite = TextContent(config, name, prefix)
     local layer = name == "Difficulty" and "difficultyText" or item.spec[3]
-    local shown = ui.ShowLayer(layer, on, "text")
+    local shown = ui.ShowLayer(layer, on)
     local button = item.button
     button:SetShown(shown)
     if not shown then return end
@@ -374,18 +346,19 @@ local function PaintText(ui, config, item)
     if name == "Weather" and texture then
         measured = measured + (config.infoWeatherIconSize or RULES.infoWeatherIconSize.default) * scale + (sample ~= "" and 4 * scale or 0)
     end
-    local hitWidth = math.min(configuredWidth, math.max(24, measured + 8 * scale))
-    button:SetSize(name == "Weather" and configuredWidth or hitWidth, math.max(18, (contentHeight + 8) * scale))
+    -- The handle is the text's field as the game clips it (its side grips edit the width); a click
+    -- lands only on the drawn text, so a wide field never takes a neighbour's clicks.
+    button:SetSize(configuredWidth, math.max(18, (contentHeight + 8) * scale))
     item.box:SetHeight((contentHeight + 4) * scale)
     if name == "Weather" then
         if item.weatherTexture ~= texture then item.icon:SetTexture(texture) end
         item.weatherTexture, item.justify = texture, justify
         Suite.MinimapStyle.LayoutWeather(item, config, sample, scale)
         measured = item.contentWidth
-        local free = math.max(0, configuredWidth - measured - 8 * scale)
-        local left = justify == "LEFT" and 0 or justify == "RIGHT" and free or free / 2
-        button:SetHitRectInsets(left, free - left, 0, 0)
     end
+    local free = math.max(0, configuredWidth - math.min(configuredWidth, math.max(24, measured + 8 * scale)))
+    local left = justify == "LEFT" and 0 or justify == "RIGHT" and free or free / 2
+    button:SetHitRectInsets(left, free - left, 0, 0)
     PlaceTextDecorations(item, justify, name == "Weather" and contentHeight or size, math.min(configuredWidth, measured), scale, invite)
     local r, g, b = P.RGB(liveColor or TextColor(config, name, prefix))
     if not liveColor and config[prefix .. "ClassColor"] then r, g, b = PlayerClassColor(r, g, b) end
@@ -396,9 +369,8 @@ local function PaintText(ui, config, item)
     local br, bg, bb = P.RGB(config.borderColor)
     if config.borderClassColor then br, bg, bb = PlayerClassColor(br, bg, bb) end
     if boxMode == BOX.CUSTOM then br, bg, bb = P.RGB(config[prefix .. "BoxColor"]) end
-    Tint(item.box, br, bg, bb, boxed and 1 or 0.85)
-    item.box:SetShown(boxed or ui.body._selectedHandle == button)
-    button:SetAlpha(on and 1 or 0.38)
+    Tint(item.box, br, bg, bb, 1)
+    item.box:SetShown(boxed)
 end
 
 -- Owner visibility remains separate from the preview layer filters, since
@@ -651,7 +623,6 @@ local function PaintIcon(ui, config, item, size, index, single)
         end
         PaintNativeIcon(item, frame, source, add, border, text, width, height, width and size / math.max(width, height))
     end
-    item.edge:SetShown(ui.body._selectedHandle == button)
 end
 
 local function RowIcon(spec)
@@ -667,11 +638,8 @@ local function PaintIcons(ui, config)
         local key, spec = item.spec[1], item.spec
         local wanted, packed = IconWanted(config, spec, drawer, drawerShown)
         local occupiesRow = (wanted or packed) and RowIcon(spec)
-        local layer = key == "drawer" and "addons" or key
-        local group = spec[5] ~= layer and spec[5] or nil
-        local shown = ui.ShowLayer(layer, wanted, group)
+        local shown = ui.ShowLayer(key == "drawer" and "addons" or key, wanted)
         item.button:SetShown(shown)
-        item.button:SetAlpha(wanted and 1 or 0.38)
         item.sampleRow = shown and not occupiesRow and RowIcon(spec)
         if key == "drawer" then
             if shown then drawerItem = item end
@@ -695,7 +663,7 @@ end
 local function PaintOrnament(ui, config)
     local art = ui.art
     local rim = math.max(12, ((config.styleScale or RULES.styleScale.default) / 100 - 1) * art.width)
-    local shown = ui.ChipOn("ornament") or ui.LayerOn("ornament") and ui.LayerOn("hidden")
+    local shown = ui.layerShown.ornament == true
     local edges = ui.ornamentEdges
     edges[1]:SetWidth(art.width + rim)
     edges[2]:SetWidth(art.width + rim)
@@ -766,11 +734,8 @@ local function PaintMapControls(ui, config)
     local zoom
     if S.MinimapZoomPreviewShown then zoom = S.MinimapZoomPreviewShown() end
     if zoom == nil then zoom = mode == ZOOM.ALWAYS and (zoomIn and zoomOut or not Native.Ready()) and true or false end
-    local shown = ui.ShowLayer("zoom", zoom, "blizzard")
-    for _, button in ipairs(ui.zoomItems) do
-        button:SetShown(shown)
-        button:SetAlpha(zoom and 1 or 0.38)
-    end
+    local shown = ui.ShowLayer("zoom", zoom)
+    for _, button in ipairs(ui.zoomItems) do button:SetShown(shown) end
     ui.zoomGroup:SetShown(shown)
     if shown then
         local ix, iy, ox, oy, iw, ih, ow, oh = Native.ZoomOffsets(config, zoomIn, zoomOut)
@@ -786,15 +751,12 @@ local function PaintMapControls(ui, config)
         local value = GetCVarBool("rotateMinimap")
         rotating = Public(value) and value == true
     end
-    ui.compass:SetShown(ui.ShowLayer("compass", rotating, "blizzard"))
-    ui.compass:SetAlpha(rotating and 1 or 0.38)
+    ui.compass:SetShown(ui.ShowLayer("compass", rotating and config.showNorth))
 end
 
 -- Everything above the map and its artwork, in drawing order.
 local function PaintElements(ui, config)
     PaintOrnament(ui, config)
-    ui.guides[1]:SetShown(ui.LayerOn("guides"))
-    ui.guides[2]:SetShown(ui.LayerOn("guides"))
     for _, item in ipairs(ui.textItems) do PaintText(ui, config, item) end
     PaintIcons(ui, config)
     PaintMapControls(ui, config)

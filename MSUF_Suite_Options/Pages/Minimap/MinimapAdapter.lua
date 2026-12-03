@@ -1,0 +1,280 @@
+local _, P = ...
+-- The Minimap page's editor adapter (Suite pattern v2, Menu/EditorShell.lua):
+-- the hooks the shared editor asks about the minimap. It joins at load with
+-- the registry (MinimapRegistry.lua), so both searches find every setting
+-- before the page opens. The preview (MinimapPreview.lua) is the page's
+-- right column; its handles are the registry parts' `handles`.
+--   SelectInPreview / Select / CurrentPart / Hover  the preview selection
+--   LayerOptions, OpenLayer                         the Layer chip's layer (MSUF's overview; the Suite's menu on an older host)
+--   Blocker / ReasonText                            what keeps a part off
+--   Outline                                         the Outline chip (border, outer frame)
+--   Editors / BasicsRows / Overlays                 preset tiles, icon skin status,
+--                                                   text style copy, the expansion
+--                                                   shortcuts (another catalog module),
+--                                                   the kept and hidden addon buttons, the merged
+--                                                   rows (Pages/MergedRows.lua)
+--   WritePresence / RowShown                        the list switch of a part with a "Show as"
+--                                                   choice; rows that come and go with a value
+-- Nothing here runs per frame: every hook answers a click, a write or a build.
+local M, Tr = P.M, P.Tr
+local MR = P.MergedRows
+local ID, PAGE = "minimap", "suite_minimap"
+local QOL = "mapLandingShortcuts"
+local Adapter = {}
+P.MinimapAdapter = Adapter
+
+------------------------------------------------------------------ parts and handles
+local function Module() return P.EditorRegistry.Module(ID) end
+local function Registry() return Module().registry end
+
+-- Preview handle id -> part key, from the registry parts' handles.
+local handleParts
+local function PartOfHandle(handleKey)
+    if not handleParts then
+        handleParts = {}
+        for _, part in ipairs(Registry().Parts()) do
+            for _, handle in ipairs(part.handles) do handleParts[handle] = part.key end
+        end
+    end
+    return handleParts[handleKey]
+end
+Adapter.PartOfHandle = PartOfHandle
+
+local function Preview(ui) return ui and ui.minimapPreview end
+
+-- The size entry of a preview handle that edits `key` (MinimapPreviewMeta), when it applies now.
+local function SizeEntry(handleKey, key)
+    local meta = P.MinimapPreviewMeta.HANDLES[handleKey]
+    local display = tostring(P.Get(ID, "infoWeatherDisplay") or "")
+    for _, entry in ipairs(meta and meta.resize or {}) do
+        if entry[2] == key and (not entry.display or entry.display:find(display, 1, true)) then return entry, meta end
+    end
+end
+
+-- The shown preview handle of a part: the one that moves or sizes the setting key, else its first shown handle.
+local function HandleFor(preview, part, key)
+    local first
+    for _, handle in ipairs(preview.handles or {}) do
+        if PartOfHandle(handle.previewKey) == part.key and handle:IsShown() then
+            local xKey, yKey = P.MinimapPreviewData.OffsetKeys(handle.previewKey)
+            if key and (key == xKey or key == yKey or SizeEntry(handle.previewKey, key)) then return handle end
+            first = first or handle
+        end
+    end
+    return first
+end
+
+-- A size the preview edits in one sample only (the mouseover size): that sample shows first.
+local function ShowSample(preview, part, key)
+    for _, handleKey in ipairs(part.handles or {}) do
+        local entry, meta = SizeEntry(handleKey, key)
+        local sampled = false
+        for _, each in ipairs(meta and meta.resize or {}) do sampled = sampled or each.sample ~= nil end
+        if entry and sampled then return P.MinimapPreviewExtras.SetSample(preview, entry.sample or "default") end
+    end
+end
+
+local function FocusField(field)
+    local box = field and (field.box or field.editBox or field)
+    if box and box.SetFocus and not P.Combat() then box:SetFocus() end
+    return field
+end
+
+-- A geometry setting: select its element in the preview and light the exact field.
+function Adapter.SelectInPreview(partKey, key, ui)
+    ui = ui or Module().nav.ui
+    local preview, part = Preview(ui), Registry().Part(partKey)
+    if not (preview and part) or P.Combat() then return false end
+    if key then ShowSample(preview, part, key) end
+    local handle = HandleFor(preview, part, key)
+    if not handle then return false end
+    preview.SelectElement(handle, nil, true)
+    local xKey, yKey = P.MinimapPreviewData.OffsetKeys(handle.previewKey)
+    local selection = preview.selection
+    if selection and key == xKey then return FocusField(selection.axisX) ~= nil end
+    if selection and key == yKey then return FocusField(selection.axisY) ~= nil end
+    if key and preview.fields then preview.fields:FocusField(key) end
+    return true
+end
+
+-- A list click or a search hit: the part's element is selected in the preview
+-- when it is drawn (the shell then shows the part in the inspector).
+function Adapter.Select(ui, part)
+    local preview = Preview(ui)
+    if not preview or preview.syncing then return nil end
+    local global = part.key == Module().spec.global
+    local handle = not global and HandleFor(preview, part, nil)
+    local selected = preview.body._selectedHandle
+    if handle ~= selected and (handle or selected) then
+        preview.syncing = true
+        preview.SelectElement(handle, nil, true)
+        preview.syncing = nil
+    end
+    return nil
+end
+
+-- What the inspector shows: the part the shell selected (the preview follows it).
+function Adapter.CurrentPart(ui)
+    local key = ui.inspectedKey
+    local part = key and Registry().Part(key)
+    return part and part.key or nil
+end
+
+-- Hovering a list row outlines its element in the preview.
+function Adapter.Hover(ui, partKey, entering)
+    local preview, part = Preview(ui), Registry().Part(partKey)
+    local handle = preview and part and HandleFor(preview, part, nil)
+    if handle and handle._hoverFill then handle._hoverFill:SetShown(entering == true) end
+end
+
+-- The inspector's Layer chip selected the part's element: MSUF's layer overview opens for it (EditorChips;
+-- MinimapPreviewTools names the layer; an older host gets the Suite's own layer menu at the chip).
+function Adapter.LayerOptions(ui)
+    local preview = Preview(ui) or Preview(Module().nav.ui)
+    return preview and P.MinimapPreviewTools.LayerOptions(preview) or nil
+end
+
+function Adapter.OpenLayer(ui, anchor)
+    local preview = Preview(ui) or Preview(Module().nav.ui)
+    return preview ~= nil and P.MinimapPreviewTools.OpenLayer(preview, anchor) or false
+end
+
+------------------------------------------------------------------ list state
+-- The old element keys the preview data and the blockers use.
+local ELEMENT_OF = { artwork = "ornament", plate = "backdrop", buttonRow = "externalEvent" }
+-- A part that holds two elements ("Show as"): the switch that puts the second on, the second element, the first.
+local MERGED = { calendar = { "infoCalendarDay", "calendarDay", "calendar" },
+    difficulty = { "infoDifficulty", "difficultyText", "difficulty" },
+    queueStatus = { "dungeonButton", "dungeon", "queueStatus" }, drawer = { "collectButtons", "addons", "compartment" } }
+
+-- The preview element a part shows now.
+local function ElementKey(part)
+    local merged = MERGED[part.key]
+    if merged then return P.Get(ID, merged[1]) and merged[2] or merged[3] end
+    return ELEMENT_OF[part.key] or part.key
+end
+
+-- What keeps a part off besides its own switch: another setting, a moved
+-- element (drawer, group finder) or an addon collector.
+function Adapter.Blocker(_, part)
+    if part.key == "landingShortcuts" then
+        return P.Available(QOL) and not P.Get(QOL, "enabled") and { qol = true } or nil
+    end
+    local Elements = P.MinimapElements
+    local def = Elements and Elements.BY_KEY[ElementKey(part)]
+    if not def or not Elements.Applies(nil, def) then return nil end
+    return Elements.Blocker(nil, def)
+end
+
+function Adapter.ReasonText(reason)
+    if type(reason) == "table" and reason.qol then
+        return Tr("Hidden by: %s"):format(Tr(P.catalog[QOL].rules.enabled.label))
+    end
+    return P.MinimapElements.ReasonText(reason)
+end
+
+------------------------------------------------------------------ list switch of a merged part
+-- A part with a "Show as" choice has several switches (the registry's choice row sits over them). Off writes
+-- every switch off and remembers the switches, including a native button hidden behind the selected text.
+local lastChoice = setmetatable({}, { __mode = "k" })
+function Adapter.WritePresence(part, _, on, keys)
+    local record = keys[1] and Registry().Setting(keys[1])
+    if not (record and record.choices) then return nil end
+    local config = P.S.Config(ID)
+    local remembered = lastChoice[config]
+    if not remembered then
+        remembered = {}
+        lastChoice[config] = remembered
+    end
+    if on and remembered[part.key] then return P.SetMany(ID, remembered[part.key]) end
+    local written = {}
+    for _, key in ipairs(keys) do written[key] = false end
+    if on then
+        local choice = record.choices[1]
+        for position = 2, #choice do written[keys[position - 1]] = choice[position] end
+    else
+        local previous = {}
+        for _, key in ipairs(keys) do previous[key] = P.Get(ID, key) end
+        remembered[part.key] = previous
+    end
+    return P.SetMany(ID, written)
+end
+Adapter.RowShown = MR.RowShown(ID)
+
+------------------------------------------------------------------ chips
+local OUTLINE = { border = "borderSize", outerBorder = "outerBorderSize" }
+function Adapter.Outline(part) return OUTLINE[part.key] end
+
+------------------------------------------------------------------ search words
+-- Extra words a part is found by (English; labels match translated).
+local WORDS = {
+    map = "minimap size shape square circle opacity visibility rotate arrow you marker position north compass",
+    border = "outline frame rim edge color", shadow = "drop shade outer", artwork = "decorative border frame ring art",
+    glow = "light halo outer", plate = "plate background backdrop", clock = "time hour date",
+    fps = "frames per second performance", latency = "ping ms lag", coordinates = "position location x y",
+    durability = "armor repair gear", location = "zone subzone place area", weather = "climate forecast",
+    tracking = "tracking menu", calendar = "date events day number text button", mail = "post inbox",
+    crafting = "orders work order", difficulty = "instance flag heroic mythic dungeon raid text icon",
+    buttonRow = "event banner", queueStatus = "queue eye lfg group finder button dungeon",
+    zoom = "plus minus buttons scroll", folio = "expansion landing omnium",
+    drawer = "drawer libdbicon collect addons compartment launchers",
+    specialization = "spec loot menu",
+    landingShortcuts = "expansion shortcuts great vault journal map landing page",
+}
+function Adapter.Words(partKey) return WORDS[partKey] end
+
+------------------------------------------------------------------ editors
+-- The expansion shortcuts are the mapLandingShortcuts module's own settings
+-- (QualityOfLifeOwners puts them on this page): a row of that module.
+local function QolRule(key) return P.catalog[QOL] and P.catalog[QOL].rules[(key:gsub("^" .. QOL .. ":", ""))] end
+
+-- Both searches find the shortcuts' settings by their module's labels (they
+-- have no minimap rule); a hit naming the module's own setting key lands on
+-- the same row.
+Adapter.HostLabels = setmetatable({}, { __index = function(_, key)
+    local rule = type(key) == "string" and key:find("^" .. QOL .. ":") and QolRule(key)
+    return rule and not rule.hidden and rule.label or nil
+end })
+function Adapter.HostAvailable(key)
+    return key:find("^" .. QOL .. ":") ~= nil and P.Available(QOL) and true or false
+end
+function Adapter.TargetKey(target)
+    local name = type(target.settingKey) == "string" and target.settingKey:match("^msufsuite%." .. QOL .. "%.(.+)$")
+    local key = name and QOL .. ":" .. name
+    return key and Registry().Setting(key) and key or nil
+end
+
+local function QolRow(env, row, spec)
+    local rule = QolRule(spec.keys[1])
+    if not rule then return 0 end
+    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, QOL, { rule }, 0, env.controlWidth, nil, env.sectionId, 1)
+    for _, entry in ipairs(entries or {}) do
+        if entry.widget then row.widgets[#row.widgets + 1] = entry.widget end
+    end
+    return y
+end
+
+-- The Basics rows of the shortcuts part (its basics settings, as rule rows of their module).
+local function QolBasics()
+    local rows, mod = {}, Module()
+    local part = Registry().Part("landingShortcuts")
+    if not (part and P.Available(QOL)) then return rows end
+    for _, group in ipairs(Registry().GroupsFor(part)) do
+        for _, key in ipairs(Registry().SettingsFor(part, group)) do
+            local record, rule = Registry().Setting(key), QolRule(key)
+            local data = record and record.basics and rule and P.RuleRow(PAGE, QOL, rule, nil, mod.prefix .. "landingShortcuts_" .. group.id)
+            if data then rows[#rows + 1] = data end
+        end
+    end
+    return rows
+end
+Adapter.BasicsRows = { qolRule = QolBasics }
+
+-- The minimap's rows for settings with an editor of their own (MinimapEditors.lua).
+local function Editor(id)
+    return function(env, row, spec) return P.MinimapEditors[id](env, row, spec) end
+end
+Adapter.Editors = { qolRule = QolRow, presetTiles = Editor("presetTiles"), iconSkinStatus = Editor("iconSkinStatus"),
+    textStyle = Editor("textStyle") }
+for id, build in pairs(MR.Editors) do Adapter.Editors[id] = build end
+Adapter.Overlays = { keptButtons = function(...) return P.MinimapEditors.keptButtons(...) end }

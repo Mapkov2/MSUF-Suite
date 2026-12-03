@@ -287,6 +287,7 @@ local function LayoutDiel(c)
     local ring, width, height = Native.DayNight(), MM.width, MM.height
     if not ring or not width or not height then return end
     if not c.showDayNight then
+        MM.HideDielSky()
         Park(ring)
         return
     end
@@ -296,6 +297,8 @@ local function LayoutDiel(c)
     local scale, uiScale = MM.host:GetEffectiveScale(), UIParent:GetEffectiveScale()
     if not Finite(scale) or scale <= 0 or not Finite(uiScale) or uiScale <= 0 then return end
     Own(ring, MM.host, "CENTER", MM.host, "CENTER", MM.Snap(ux * reach), MM.Snap(uy * reach), uiScale / scale)
+    -- The living sky inside the ring (DielSky.lua); on for now, no setting yet.
+    MM.ShowDielSky(ring)
 end
 
 -- Eight row modes: corner of the map, growth direction, and the outward side.
@@ -563,6 +566,7 @@ function MM.ReleaseElements()
     ObserveTracking()
     if landingBadge then landingBadge:Hide() end
     if mailFallback then mailFallback:Hide() end
+    MM.HideDielSky()
     local ring = Native.DayNight()
     for frame in pairs(mine) do
         if frame == ring then ReleaseDiel(frame) else MM.Release(frame) end

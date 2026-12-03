@@ -77,8 +77,9 @@ local function CreatePreview(W)
     return P.CreateMinimapPreviewArt(frame)
 end
 
--- Preview paints the exact shared renderer at its own scale, and hiding its
--- map/border layer hides the whole host material without showing old rings.
+-- Preview paints the exact shared renderer at its own scale. True preview: the
+-- material replaces the plain border whenever the skin is on (no preview-only
+-- layer hides it), and the drawn-state record says so.
 do
     local painted = {}
     local W = H.New(root, "Mainline", { beforeModules = function(world)
@@ -92,24 +93,16 @@ do
         bridge.IconSkinOutset = function() return 0, 0 end
     end })
     local art = CreatePreview(W)
-    local hidden = {}
-    local function Layer(key) return not hidden[key] end
     W.config.iconSkin, W.config.shape, W.config.size = "SHADOW1", 3, 240
-    hidden.map = true
-    art:Paint(W.config, .5, Layer)
-    assert(art.style.iconSurface == nil and not art.edges[1]:IsShown(), "cold hidden preview drew old skin")
-    hidden.map = false
-    art:Paint(W.config, .5, Layer)
+    local shown = {}
+    art:Paint(W.config, .5, shown)
     local last = painted[#painted]
     assert(last[5] == art.map and last[3] == 120 and last[4] == 80, "preview dimensions diverge")
     assert(art.style.iconSurface:GetFrameLevel() > art.clip:GetFrameLevel(), "terrain covers preview material")
-    assert(not art.edges[1]:IsShown(), "preview double border")
-    hidden.border = true
-    art:Paint(W.config, .5, Layer)
-    assert(painted[#painted][2] == nil and not art.style.iconSurface:IsShown(), "preview border layer leaked material")
-    hidden.border, hidden.map = false, true
-    art:Paint(W.config, .5, Layer)
-    assert(not art.style.iconSurface:IsShown(), "hidden preview map retained material")
+    assert(art.style.iconSurface:IsShown() and not art.edges[1]:IsShown(), "preview double border")
+    assert(shown.border == true and shown.player == true and art.clip:IsShown() and art.arrow:IsShown(),
+        "the skinned map, its arrow or the drawn-state record went missing")
+    assert(art.sampleStyle == nil, "the preview kept its fabricated sample look")
 end
 
 -- Optional real MSUF 7.0 engine: runtime mask/scene/release and the shared
@@ -126,9 +119,11 @@ if arg[2] then
             host.shared = shared
             function A3.EnsureDB() return {}, shared end
             local MSUF = { MSUF_Auras3 = A3, Util = { InCombat = function() return world.combat end } }
+            -- The fixture regions have no SetRoundLayoutToNearestPixel: the host helper reports false there.
             local providers = { MSUF_PixelLayoutRegion = function(region) return region end,
+                MSUF_SetRoundLayoutToNearestPixel = function() return false end,
                 MSUF_EventBus_Register = function() end, MSUF_EventBus_Unregister = function() end }
-            dofile(root .. "/tools/tests/suite_test_support.lua").HostMediaProviders(providers)
+            dofile(root .. "/tools/tests/suite_test_support.lua").HostMediaProviders(providers, MSUF.Util)
             function MSUF.Require(name) return assert(providers[name], name) end
             function MSUF.RunHostAPIStep(_, fn, ...) return true, fn(...) end
             function MSUF.ExportPublic(name, value) MSUF[name] = value end
@@ -267,13 +262,12 @@ if arg[2] then
         page.SelectProduct(area, "SHADOW3")
         CheckRoundLook(true)
         local art = CreatePreview(W)
-        local function ShowLayer() return true end
-        art:Paint(W.config, .5, ShowLayer)
+        art:Paint(W.config, .5)
         assert(art.style.iconPaintLook == renderer.iconPaintLook and art.style.iconSurface:IsShown(),
             flavor .. ": preview did not paint the same radial skin")
         page.SelectProduct(area, "CUSTOM")
         CheckRoundLook(false)
-        art:Paint(W.config, .5, ShowLayer)
+        art:Paint(W.config, .5)
         assert(not art.style.iconSurface:IsShown(), flavor .. ": preview retained the removed skin")
         assert(W.calls.mask == masks and W.calls.zoom == zoom, flavor .. ": skin switches rebuilt native map")
         assert(W.Suite.HostBridge.IconSkinLook("SHADOW3", "CIRCLE") == nil, "map variant leaked to other modules")

@@ -33,8 +33,8 @@ for k,v in pairs({shape=1,size=240,borderSize=2,outerBorderSize=2,outerBorderGap
     styleBackdropPadding=6,styleBackdropAlpha=100,styleTexture=1,dungeonButton=true,dungeonStyle=2,dungeonIcon=1,
     dungeonWidth=48,dungeonHeight=26,dungeonAnchor=1,dungeonX=8,dungeonY=-16,infoLocation=true,
     infoLocationSource=4,infoLocationBelow=false}) do c[k]=v end
-for k in pairs(ui.state.layers) do ui.state.layers[k]=true end
-ui.state.layers.guides,ui.state.layers.hidden=false,false
+-- True preview: the settings above decide what is drawn; there are no preview-only layers to force on.
+assert(ui.state.layers==nil and ui.layerButtons==nil,"the preview kept its preview-only layers")
 local item,location
 for _,v in ipairs(ui.textItems) do if v.spec[1]=="Location" then location=v end end
 assert(location,"no location preview")

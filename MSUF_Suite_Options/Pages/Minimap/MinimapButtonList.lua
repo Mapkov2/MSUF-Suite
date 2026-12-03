@@ -121,7 +121,7 @@ function P.MinimapKeptButtons(ctx, builder)
             local shown = ShowRows(rows, body, top, width)
             if shown ~= count then
                 count = shown
-                P.FinishBody(builder, body, top - count * ROW_STEP)
+                if builder then P.FinishBody(builder, body, top - count * ROW_STEP) end
             end
         end)
         return top - count * ROW_STEP

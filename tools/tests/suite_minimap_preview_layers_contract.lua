@@ -27,8 +27,9 @@ loadfile = function(path)
                 P.BuildMinimapPreview = function(...)
                     local previous = P.M.PreviewHelpers
                     P.M.PreviewHelpers = layerHelpers
-                    build(...)
+                    local built = build(...)
                     P.M.PreviewHelpers = previous
+                    return built
                 end
             end
         end
@@ -36,6 +37,7 @@ loadfile = function(path)
     return chunk
 end
 SUITE_OPTIONS_FIXTURE = true
+SUITE_OPTIONS_FIXTURE_DATA_FIELDS = true
 local fixture = assert(original(root .. "/tools/tests/suite_options_menu_contract.lua"))()
 SUITE_OPTIONS_FIXTURE = nil
 local ctx = { key = "suite_minimap", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
@@ -49,126 +51,93 @@ end
 fixture.M.pages.suite_minimap.build(ctx)
 CreateFrame, loadfile = create, original
 assert(ui, "minimap preview did not build")
-local buttons = {}
-for _, button in ipairs(ui.layerButtons) do buttons[button.key] = button end
--- The fallback fixture provides no real host Refresh method on its buttons.
-if not rawget(buttons.fps, "Refresh") then buttons.fps.Refresh = false end
+-- True preview: no layer chips, no Hidden or Guides chip, no preview-only layer state.
+assert(ui.layerButtons == nil and ui.chips == nil and ui.state.layers == nil, "the preview kept its layer chips")
 local config = P.S.Config("minimap")
-for key in pairs(ui.state.layers) do ui.state.layers[key] = true end
-ui.state.layers.guides, ui.state.layers.hidden = false, false
-local function Click(key)
-    local button = buttons[key]
-    button:GetScript("OnClick")(button, "LeftButton")
+local function TextButton(key)
+    for _, item in ipairs(ui.textItems) do
+        if (item.spec[1] == "Difficulty" and "difficultyText" or item.spec[3]) == key then return item.button end
+    end
 end
-local fps
-for _, item in ipairs(ui.textItems) do
-    if item.spec[1] == "FPS" then fps = item.button end
+local fps = TextButton("fps")
+-- Drawn in full: the preview never dims a sample (the fixture reports no alpha until one is set).
+local function Full(frame)
+    local alpha = frame:GetAlpha()
+    return type(alpha) ~= "number" or alpha == 1
 end
-local bridge = P.Suite.HostBridge
-local open, exact = bridge.OpenExactMenuSetting
-bridge.OpenExactMenuSetting = function(_, page, section, key)
-    assert(page == "suite_minimap")
-    exact = section .. ":" .. key
-    return true
-end
+-- The setting alone decides: an FPS text that is off is not drawn, one that is on is drawn in full.
 config.infoFPS = false
 ui.Paint()
-Click("fps")
-assert(exact == "suite_minimap_info_fps:msufsuite.minimap.infoFPS" and not fps:IsShown() and config.infoFPS == false,
-    "an off FPS display must jump to Show FPS without changing the profile or the preview")
+assert(not fps:IsShown() and ui.layerShown.fps == false, "an off FPS display is drawn")
 config.infoFPS = true
 ui.Paint()
-assert(not buttons.fps._suiteLayerMuted and buttons.fps:GetAlpha() == 1, "legacy layer did not restore the active styling")
-Click("text")
-assert(not fps:IsShown(), "text group does not hide an enabled display")
-Click("fps")
-assert(fps:IsShown(), "enabling an individual preview layer must re-open its group")
-Click("fps")
-config.infoFPS = false
-Click("hidden")
-assert(not fps:IsShown(), "Hidden must honor an explicitly hidden preview layer")
-ui.state.layers.fps = nil
-ui.Paint()
-assert(fps:IsShown(), "Hidden does not reveal automatic inactive layers")
-assert(buttons.fps._suiteLayerMuted and buttons.fps:GetAlpha() < 1, "a visible preview sample lost the disabled styling")
-exact = nil
-Click("fps")
-assert(exact == "suite_minimap_info_fps:msufsuite.minimap.infoFPS" and fps:IsShown() and config.infoFPS == false,
-    "the visible disabled FPS example must still open Show FPS")
-Click("hidden")
+assert(fps:IsShown() and Full(fps) and ui.layerShown.fps == true, "an FPS display that is on is not drawn in full")
+-- The glow shows only while it is on with a strength: no fabricated sample look.
 config.styleGlow, config.styleGlowAlpha = false, 0
 ui.Paint()
-Click("glow")
-assert(exact == "suite_minimap_style_glow:msufsuite.minimap.styleGlow" and not ui.art.style.glow:IsShown()
-    and config.styleGlow == false and config.styleGlowAlpha == 0, "an off glow must open its own enable switch")
+assert(not ui.art.style.glow:IsShown() and not ui.layerShown.glow, "an off glow is drawn")
 config.styleGlow = true
-Click("glow")
-assert(exact == "suite_minimap_style_glow:msufsuite.minimap.styleGlowAlpha", "a transparent glow must open its opacity")
+ui.Paint()
+assert(not ui.art.style.glow:IsShown(), "a transparent glow is drawn with a sample strength")
 config.styleGlowAlpha = 50
 ui.Paint()
-Click("glow")
-assert(not ui.art.style.glow:IsShown() and config.styleGlow, "preview-only hiding affected the glow setting")
-bridge.OpenExactMenuSetting = open
+assert(ui.art.style.glow:IsShown() and ui.layerShown.glow and config.styleGlow, "a glow that is on is not drawn")
+-- Every text that is on is drawn; one switched off leaves only itself out.
 for _, item in ipairs(ui.textItems) do config["info" .. item.spec[1]] = true end
 ui.Paint()
 for _, item in ipairs(ui.textItems) do
     local key = item.spec[1] == "Difficulty" and "difficultyText" or item.spec[3]
-    local button = assert(buttons[key], "missing individual text layer: " .. key)
-    assert(item.button:IsShown(), "enabled text missing from preview")
-    button:GetScript("OnClick")(button, "LeftButton")
-    assert(not item.button:IsShown(), "individual layer does not hide " .. key)
+    assert(item.button:IsShown() and Full(item.button), "enabled text missing from preview: " .. key)
+    config["info" .. item.spec[1]] = false
+    ui.Paint()
+    assert(not item.button:IsShown(), "a text that is off is drawn: " .. key)
     for _, other in ipairs(ui.textItems) do
-        if other ~= item then assert(other.button:IsShown(), "text layer hides a sibling") end
+        if other ~= item then assert(other.button:IsShown(), "switching one text off hid a sibling") end
     end
-    assert(config["info" .. item.spec[1]], "preview layer mutated runtime settings")
-    button:GetScript("OnClick")(button, "LeftButton")
-    assert(item.button:IsShown(), "individual layer does not restore " .. key)
+    config["info" .. item.spec[1]] = true
+    ui.Paint()
+    assert(item.button:IsShown(), "a text that is on again is not drawn: " .. key)
     assert(item.button._previewLayerKey == key, "selection highlights the wrong layer")
 end
-buttons.text:GetScript("OnClick")(buttons.text, "LeftButton")
-for _, item in ipairs(ui.textItems) do assert(not item.button:IsShown(), "text master lost its children") end
-buttons.text:GetScript("OnClick")(buttons.text, "LeftButton")
-assert(ui.art.arrow:IsShown(), "player arrow is missing")
-buttons.player:GetScript("OnClick")(buttons.player, "LeftButton")
-assert(not ui.art.arrow:IsShown(), "player arrow layer does not hide the arrow")
-assert(ui.art.clip:IsShown(), "player arrow layer also hid the map")
-buttons.player:GetScript("OnClick")(buttons.player, "LeftButton")
-for _, key in ipairs({ "tracking", "calendar", "mail", "crafting", "compartment", "difficulty", "zoom", "compass" }) do
-    assert(buttons[key], "native minimap component has no layer: " .. key)
+-- The player arrow is part of the map, as in the game.
+assert(ui.art.arrow:IsShown() and ui.art.clip:IsShown(), "player arrow or map is missing")
+for _, key in ipairs({ "tracking", "calendar", "mail", "crafting", "compartment", "difficulty", "zoomGroup", "compass" }) do
+    assert(P.MinimapAdapter.PartOfHandle(key), "native minimap component has no part: " .. key)
 end
-config.infoDifficulty = false
+-- A Blizzard button follows its own switch: on draws it, off takes it out.
+config.infoDifficulty, config.infoCalendarDay, config.collectButtons = false, false, false
 for _, item in ipairs(ui.iconItems) do
     local key, setting = item.spec[1], item.spec[4]
-    if setting and type(config[setting]) == "boolean" then config[setting] = true end
-    if key == "folio" then config.showLanding = 1 end
-    ui.Paint()
-    local layer = key == "drawer" and "addons" or key
-    assert(buttons[layer], "icon has no layer: " .. key)
-    if not item.button:IsShown() then Click(layer) end
-    assert(item.button:IsShown(), "icon layer does not reveal " .. key)
-    Click(layer)
-    assert(not item.button:IsShown(), "icon layer does not hide " .. key)
-    ui.state.layers[layer] = nil
-    ui.Paint()
+    if setting and type(config[setting]) == "boolean" and item.spec[3] == "elements" and key ~= "queueStatus" then
+        config[setting] = true
+        ui.Paint()
+        assert(item.button:IsShown() == (ui.ActiveLayer(key) or ui.layerWanted[key]), "icon drawn against its state: " .. key)
+        config[setting] = false
+        ui.Paint()
+        assert(not item.button:IsShown(), "an icon that is off is drawn: " .. key)
+        config[setting] = true
+    end
 end
-local focused
-P.W.FocusCollapsibleSection = function(section) focused = section.sectionId end
-for key, section in pairs({clock="info_clock",fps="info_fps",latency="info_latency",coordinates="info_coordinates",durability="info_durability",location="info_location",weather="info_weather",difficultyText="info_difficulty",zoom="behavior",compass="behavior"}) do
-    focused = nil
-    buttons[key]:GetScript("OnClick")(buttons[key], "RightButton")
-    local owner = section:match("^info_") and "information" or section
-    assert(focused == "suite_minimap_" .. owner, "layer opened the wrong settings: " .. key)
+-- An element's settings open in the editor: selecting it in the preview selects its part.
+local Nav = P.EditorRegistry.Module("minimap").nav
+for handleKey, part in pairs({ infoClock = "clock", infoFPS = "fps", infoLatency = "latency", infoCoordinates = "coordinates",
+    infoDurability = "durability", infoLocation = "location", infoWeather = "weather", infoDifficulty = "difficulty",
+    zoomGroup = "zoom", compass = "map" }) do
+    assert(P.MinimapAdapter.PartOfHandle(handleKey) == part, "an element belongs to the wrong part: " .. handleKey)
+    ui.SelectElement(nil, handleKey)
+    local _, current = Nav.Current()
+    local item = Nav.ui.checklistItem
+    assert((item and item.key or current) == part, "an element opened the wrong settings: " .. handleKey .. " -> " .. tostring(current))
 end
 for _, handle in ipairs(ui.handles) do
     if handle._key:match("^ornament_") then assert(handle._previewLayerKey == "ornament", "artwork selection lost its layer") end
 end
+-- The columns keep the canvas inside the body at every width; the centre guides show only while dragging.
 for _, width in ipairs({ 420, 720, 1200 }) do
     ui.body:SetWidth(width)
-    ui.LayoutLayers()
-    for _, button in ipairs(ui.layerButtons) do
-        local x = button.points[1][4]
-        assert(x + button:GetWidth() <= width, "minimap layer escapes narrow rail")
-    end
+    local onSize = ui.body:GetScript("OnSizeChanged")
+    if onSize then onSize(ui.body) end
+    assert(ui.width <= width and not ui.guides[1]:IsShown(), "the canvas escapes a narrow body or idle guides show")
 end
 print("suite_minimap_preview_layers_contract: passed")
 
@@ -242,8 +211,6 @@ do
     config.collectButtons, config.infoCalendarDay = false, false
     config.showCrafting, config.showDifficulty, config.infoDifficulty = true,true,false
     config.zoomButtons = P.Suite.MinimapZoomButtons.ALWAYS
-    ui.state.layers.hidden = false
-    ui.state.layers.blizzard = true
     ui.Paint()
     local icons = {}
     for _,item in ipairs(ui.iconItems) do icons[item.spec[1]] = item end
@@ -275,23 +242,20 @@ do
             "folio did not mirror the current expansion button")
     end
     assert(icons.tracking.button.previewNative.add:IsShown(), "native additive hover layer is missing")
-    assert(not icons.tracking.backdrop:IsShown() and not icons.tracking.edge:IsShown(),
-        "runtime art has a permanent preview frame")
+    assert(not icons.tracking.backdrop:IsShown() and icons.tracking.edge == nil,
+        "runtime art has a permanent preview frame or a selection underline")
     local compartmentY = icons.compartment.button.points[1][5]
-    Click("crafting")
-    assert(icons.crafting.button:IsShown() and icons.crafting.button.points[1][5] < compartmentY
-        and icons.compartment.button.points[1][5] == compartmentY, "an absent button sample shifted or covered a live slot")
-    ui.state.layers.crafting = nil
-    Click("tracking")
-    assert(not icons.tracking.button:IsShown() and icons.compartment.button.points[1][5] == compartmentY,
-        "hiding a live preview button re-packed the runtime row")
-    ui.state.layers.tracking = nil
+    -- The absent Crafting widget cannot be forced into the preview: it takes no slot and covers none.
+    assert(not icons.crafting.button:IsShown() and icons.compartment.button.points[1][5] == compartmentY,
+        "an absent button was drawn or shifted a live slot")
     P.S.MinimapElementPreviewShown = function(key)
         if key == "Tracking" then return false, true end
     end
     ui.Paint()
-    assert(not icons.tracking.button:IsShown() and icons.compartment.button.points[1][5] == compartmentY,
-        "a live mouseover-only button appeared or displaced the buttons after it")
+    -- Every active element is drawn in full: the mouseover button keeps its own slot.
+    assert(icons.tracking.button:IsShown() and Full(icons.tracking.button) and ui.layerWanted.tracking == false
+        and icons.compartment.button.points[1][5] == compartmentY,
+        "a live mouseover-only button is not drawn in full, or displaced the buttons after it")
     P.S.MinimapElementPreviewShown = nil
     assert(not icons.externalEvent.button:IsShown(), "native hidden event button appeared in preview")
     external.visible = true
@@ -340,9 +304,8 @@ do
     end
     config.drawerStyle = previousStyle
     P.S.MinimapDrawerPreviewSource = function() return true, nil, false end
-    ui.state.layers.addons = nil
     ui.Paint()
-    assert(not drawer:IsShown(), "mouseover drawer toggle appeared while runtime hid it")
+    assert(drawer:IsShown() and Full(drawer), "mouseover drawer toggle is not drawn in full")
     P.S.MinimapDrawerPreviewSource = function() return false end
     ui.Paint()
     assert(not drawer:IsShown(), "empty runtime drawer left a visible toggle")
@@ -486,7 +449,6 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     suite.SetMinimapPreviewListener = runtime.S.SetMinimapPreviewListener
     suite.MinimapZoomPreviewShown = runtime.S.MinimapZoomPreviewShown
     fixture.M.RequestRefresh = function() end
-    ui.state.layers.clock, ui.state.layers.zoom, ui.state.layers.hidden = nil, nil, false
     watcher:GetScript("OnShow")(watcher)
     local clock
     for _, item in ipairs(ui.textItems) do
@@ -498,7 +460,8 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
         client .. " preview lost the date shown by the live clock")
     assert(clock.label.width == 120 * ui.art.scale, "clock width diverged from its live truncation constraint")
     assert(P.SetMany("minimap", { infoClockDatePosition = 2, infoClockWidth = 96, size = 260 }))
-    assert(clock.label.text == label.text and clock.label.text == "22.11.2026" and ui.art.scale == 94 / 260
+    assert(clock.label.text == label.text and clock.label.text == "22.11.2026"
+        and ui.art.scale == math.max(0.2, math.min(1.5, ui.state.zoom))
         and clock.clockSecond.text == second.text and clock.clockSecond.text == "09:33" and clock.clockSecond:IsShown()
         and clock.label.width == 96 * ui.art.scale and clock.button.height == (25 * 2 + 8) * ui.art.scale,
         "settings did not repaint both views immediately with the same two-line clock geometry")
@@ -510,14 +473,17 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     minute = 34
     runtime.Advance(61)
     assert(clock.label.text == label.text and clock.label.text:find("09:34", 1, true), "preview clock did not follow a live tick")
-    assert(not ui.zoomItems[1]:IsShown(), "mouseover-only zoom shown while the live zoom holder is hidden")
+    -- The mouseover zoom is an active element: drawn in full and draggable while the live holder is hidden.
+    assert(ui.zoomItems[1]:IsShown() and Full(ui.zoomItems[1]) and ui.layerWanted.zoom == false,
+        "mouseover-only zoom is not drawn in full while the live zoom holder is hidden")
     runtime.Fire(runtime.MM.catcher, "OnEnter")
     flush()
-    assert(ui.zoomItems[1]:IsShown(), "preview did not follow the live zoom reveal")
+    assert(ui.zoomItems[1]:IsShown() and ui.layerWanted.zoom == true, "preview did not follow the live zoom reveal")
     runtime.Fire(runtime.MM.catcher, "OnLeave")
     runtime.Advance(.2)
     flush()
-    assert(not ui.zoomItems[1]:IsShown(), "preview did not follow the live zoom hide")
+    assert(ui.zoomItems[1]:IsShown() and Full(ui.zoomItems[1]) and ui.layerWanted.zoom == false,
+        "preview did not follow the live zoom hide")
     assert(P.Set("minimap", "zoomButtons", P.Suite.MinimapZoomButtons.ALWAYS))
     assert(ui.zoomItems[1]:IsShown() and runtime.MM.zoomHolder:IsVisible(), "Always did not reveal both views immediately")
     CheckZoomArrangement(runtime)
