@@ -45,6 +45,8 @@ local function Run(flavor)
     Load("Rendering/LegacyScrollMotion.lua")
     Load("Rendering/CollapseCollectionRows.lua")
     Load("Rendering/CollapseCollections.lua")
+    NS.CommunitiesSkin = {}
+    NS.ForeverGroupFinder = { IsActivityList = function() return false end }
     Load("Rendering/MenuMotion.lua")
     Load("Adapters/WorldMapQuests.lua")
     Load("Adapters/WorldMap.lua")

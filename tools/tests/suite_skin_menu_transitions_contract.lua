@@ -170,7 +170,7 @@ end
 local suite = {}
 assert(loadfile(root .. "/MSUF_Suite/Core/DisclosureMotion.lua"))("MSUF_Suite", suite)
 NS.SuiteCore = function() return suite end
-Load("../MSUF_Suite/Appearance/Safety.lua")
+Load("../tools/fixtures/appearance_safety.lua")
 Load("Rendering/Motion.lua")
 -- Load the real dropdown observer, preserving its callback registration route.
 NS.Checkmarks = { dropdowns = {}, owners = {}, settingsCategoryLists = {}, TrackFrame = Noop }
@@ -185,6 +185,7 @@ NS.BlizzardYellow = { TrackDropdown = Noop }
 NS.GenericWindows = { ApplyFrame = function() return true end, Disable = function() return true end }
 DropdownButtonMixin = { Event = { OnMenuOpen = "open", OnMenuClose = "close" } }
 ScrollBoxListMixin = { Event = { OnLayout = "layout", OnReleasedFrame = "released", OnScroll = "scroll", OnInitializedFrame = "initialized" } }
+Load("Core/NativeMenuRows.lua")
 Load("Core/CheckmarksMenus.lua")
 Load("Rendering/FocusVeil.lua")
 Load("Rendering/CollapseRows.lua")

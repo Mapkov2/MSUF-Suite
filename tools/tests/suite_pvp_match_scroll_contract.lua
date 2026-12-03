@@ -59,7 +59,8 @@ local NS = { DB = { enabled = true, theme = {} }, Client = { isForever = false }
 local function Load(path)
     assert(loadfile(root .. "/MSUF_Suite_Skin/" .. path))("MSUF_Suite_Skin", NS)
 end
-Load("../MSUF_Suite/Appearance/Safety.lua")
+Load("../tools/fixtures/appearance_safety.lua")
+Load("Adapters/ForeverGroupFinder.lua")
 Load("Rendering/ScrollMotion.lua")
 
 local function Controller(parent)

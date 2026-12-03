@@ -73,7 +73,7 @@ local function Paint(target, spec)
     return surface
 end
 
-local NS = {
+local NS = { TutorialPointers = { Enable = function() end, Disable = function() end },
     Client = { isForever = false, IsAddOnLoaded = function() return nativeLoaded end },
     DB = { enabled = true, skins = {} },
     BlizzardCatalog = {},
@@ -115,7 +115,7 @@ local NS = {
 }
 
 for _, path in ipairs({
-    "../MSUF_Suite/Appearance/Safety.lua", "../MSUF_Suite/Appearance/Cosmetics.lua",
+    "../tools/fixtures/appearance_safety.lua", "../MSUF_Suite/Appearance/Cosmetics.lua",
     "Rendering/ControlSkin.lua", "Adapters/AdapterKit.lua",
 }) do
     assert(loadfile(skin .. path))("MSUF_Suite_Skin", NS)

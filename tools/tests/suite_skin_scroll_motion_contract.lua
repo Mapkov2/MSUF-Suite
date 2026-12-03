@@ -68,7 +68,8 @@ local function Load(file)
     end
     assert(loadfile(path))("MSUF_Suite_Skin", NS)
 end
-Load("../MSUF_Suite/Appearance/Safety.lua")
+Load("../tools/fixtures/appearance_safety.lua")
+Load("Adapters/ForeverGroupFinder.lua")
 Load("Rendering/ScrollMotion.lua")
 local Motion = NS.ScrollMotion
 local function Changed(key)
@@ -732,6 +733,7 @@ do
     local sourceList, sourceContent = MeterList(source)
     Load("Adapters/AdapterKit.lua")
     Load("Rendering/ResultMotion.lua")
+    Load("Adapters/Communities.lua")
     Load("Rendering/MenuMotion.lua")
     Load("Adapters/DamageMeter.lua")
     for _ = 1, 2 do

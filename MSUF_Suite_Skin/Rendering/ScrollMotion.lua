@@ -668,11 +668,10 @@ local function WarmLease(target, owner, partner, native)
 end
 
 local function Refused(target, partner)
-    local groupFinder = NS.ForeverGroupFinder
-    local isActivityList = groupFinder and groupFinder.IsActivityList
+    local isActivityList = NS.ForeverGroupFinder.IsActivityList
     return IsNamedQuestScroll(target) or ScrollMotion.IsMailScroll(target)
         or partner and NS.Client.isForever and (IsNamedQuestScroll(partner) or ScrollMotion.IsMailScroll(partner))
-        or isActivityList and (isActivityList(target) or isActivityList(partner))
+        or NS.Client.isForever and (isActivityList(target) or isActivityList(partner))
 end
 
 -- A controller can move between ordinary and native-render lists without

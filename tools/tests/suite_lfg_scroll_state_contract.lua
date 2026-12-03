@@ -68,7 +68,8 @@ local function Load(path)
     local override = path == "Rendering/ScrollMotion.lua" and arg[2]
     assert(loadfile(override or root .. "/MSUF_Suite_Skin/" .. path))("MSUF_Suite_Skin", NS)
 end
-Load("../MSUF_Suite/Appearance/Safety.lua")
+Load("../tools/fixtures/appearance_safety.lua")
+Load("Adapters/ForeverGroupFinder.lua")
 Load("Rendering/ScrollMotion.lua")
 local function Controller(parent)
     local frame = Frame(nil, parent)
@@ -193,7 +194,6 @@ function activityBox:GetScrollTarget() return activityContent end
 activityBox.registeredScrollBar, activityBar.registeredScrollBox = activityBar, activityBox
 LFGListingFrame = listing
 listing.ActivityView = { ScrollBox = activityBox, ScrollBar = activityBar }
-assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/ForeverGroupFinder.lua"))("MSUF_Suite_Skin", NS)
 Check(not NS.ScrollMotion.Track(activityBox, "forever-listing"), "skin animated the Forever activity tree")
 Check(not NS.ScrollMotion.Track(activityBar, "forever-listing"), "skin animated the activity tree through its scrollbar")
 Check(writes == 0 and NS.ScrollMotion.states[activityBox] == nil and NS.ScrollMotion.states[activityBar] == nil,

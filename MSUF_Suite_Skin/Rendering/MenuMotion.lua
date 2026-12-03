@@ -28,8 +28,7 @@ end
 
 local function TrackChecked(frame, owner, kind)
     if kind ~= "ScrollFrame" and NoMotionBinding(frame) then return false, false end
-    local groupFinder = NS.ForeverGroupFinder
-    if groupFinder and groupFinder.IsActivityList and groupFinder.IsActivityList(frame) then return false, false end
+    if NS.Client.isForever and NS.ForeverGroupFinder.IsActivityList(frame) then return false, false end
     local collection = NS.CollapseCollections.Track(frame, owner)
     if Safety.HasMethod(frame, "GetDataProvider") and Safety.HasMethod(frame, "RegisterCallback") then
         NS.ResultMotion.Track(frame, owner)
@@ -150,7 +149,7 @@ end
 -- Keep only public, current identities of the authored direct children.
 local function SyncDeferredPanes(state)
     local adapter = NS.CommunitiesSkin
-    local active = adapter and adapter.activeState
+    local active = adapter.activeState
     if not active or not active.active or active.frame ~= state.root or state.root ~= CommunitiesFrame or not NS.Client.isForever then
         if state.panes then state.panes, state.paneKeys, state.discover = nil, nil, true end
         return

@@ -132,7 +132,7 @@ Load("Core/DefaultsLooks.lua")
 NS.DB = NS.CopyValue(NS.Defaults)
 -- This fixture tests global styles; the independent close-style contract covers its default.
 NS.DB.icons.windowActions.closeStyle = "global"
-for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety.lua", "Core/Registry.lua", "Core/Theme.lua", "Rendering/Geometry.lua",
+for _, file in ipairs({ "../tools/fixtures/appearance_safety.lua", "Core/Registry.lua", "Core/Theme.lua", "Rendering/Geometry.lua",
     "Rendering/Surface.lua", "Rendering/Motion.lua", "Rendering/SurfaceMotion.lua" }) do Load(file) end
 NS.Checkmarks = { GetWindowAction = Noop, TrackButton = Noop, TrackDropdown = Noop,
     UntrackDropdown = Noop, UntrackOwner = Noop }
@@ -941,6 +941,7 @@ NS.ContentMotion.StopOwner(openingOwner)
 -- Only final search data and actual page switches pass the bridge.
 local suite = { HostBridge = {} }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenuPages.lua"))("MSUF_Suite", suite)
 hooksecurefunc = function(target, name, callback)
     local original = target[name]
     target[name] = function(...) original(...) callback(...) end
@@ -979,7 +980,7 @@ local pageCallback, providedClient
 local compatibilitySuite = { SuiteOrder = {}, Menu = {}, Skin = { RegisterMenu = Noop, Acquire = function() return providedClient end },
     HostBridge = { WatchMenuContent = function(_, callback) pageCallback = callback end,
         RegisterPageResets = function() return "test" end, RegisterPageExtension = function() return false end } }
-local compatibilityOptions = { Suite = compatibilitySuite, M = { navItems = {} }, S = {}, catalog = {}, pages = {},
+local compatibilityOptions = { LoadEditors = function() return true end, Suite = compatibilitySuite, M = { navItems = {} }, S = {}, catalog = {}, pages = {},
     Refresh = function() end }
 -- The actual Register file also registers icon-skin areas. Use its real
 -- core catalog metadata while keeping the motion provider boundary isolated.
@@ -1012,6 +1013,8 @@ Check(type(compatibilitySuite.SuiteProfiles.CaptureWorkbenchSkin) == "function"
     and not compatibilitySuite.ProfileWorkbenchBridge.HistoryOwned(), "actual absent-host history bridge did not load")
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Gameplay.lua"))("MSUF_Suite_Options", compatibilityOptions)
 -- This Skin-only fixture has no native tooltip page or search router.
+-- The real contrast bridge handles this legacy menu without UpdateNav.
+compatibilitySuite.HostBridge.InstallNavigationContrast = suite.HostBridge.InstallNavigationContrast
 compatibilitySuite.HostBridge.RegisterPageTail = function() return false end
 compatibilitySuite.HostBridge.RegisterSearchTargetResolver = function() return false end
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeOwners.lua"))("MSUF_Suite_Options", compatibilityOptions)
@@ -1030,6 +1033,8 @@ NS.GenericWindows = { SetMenuMotionProvider = Noop }
 NS.ResultMotion, NS.ScrollMotion, NS.LegacyScrollMotion = { ReleaseOwner = Noop }, { ReleaseOwner = Noop }, { ReleaseOwner = Noop }
 NS.Adapters = { SetMenuMotionProvider = Noop }
 Load("Adapters/AdapterKit.lua")
+Load("Adapters/Communities.lua")
+Load("Adapters/ForeverGroupFinder.lua")
 NS.SocialUISkin = { SetMotionProvider = Noop }
 NS.CollapseCollections = { Track = Noop }
 NS.AddonListMotion = { DisableOwner = Noop }
