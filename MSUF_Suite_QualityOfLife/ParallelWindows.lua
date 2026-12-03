@@ -243,7 +243,9 @@ flush = function()
     ForgetClosedWindows()
     if frame or cap then
         if S.WithWindowFocusBatch then S.WithWindowFocusBatch(ClosePendingWindows, frame, cap)
-        else ClosePendingWindows(frame, cap) end
+        else
+            ClosePendingWindows(frame, cap)
+        end
     end
     if not NS.InCombat() then ApplyPendingLayout() end
     queued = false

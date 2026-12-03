@@ -272,7 +272,7 @@ local PREVIEW_LINES = {
 }
 
 local function NativeFont(line)
-    line:SetFontObject(_G.FriendsFont_Normal or _G.GameFontHighlightSmall)
+    line:SetFontObject(_G.FriendsFont_Normal)
     line:SetShadowColor(0, 0, 0, 1)
     line:SetShadowOffset(1, -1)
 end
@@ -287,7 +287,7 @@ local function CreatePreview(self)
     icon:SetTexture("Interface\\FriendsFrame\\UI-Toast-ToastIcons")
     icon:SetTexCoord(0, .25, .5, 1)
     local preview = { icon = icon, panel = Panel(host), lines = {} }
-    local texts = { S.Text("Battle.net friend"), UnitName("player") or "", _G.BN_TOAST_ONLINE or "" }
+    local texts = { S.Text("Battle.net friend"), UnitName("player") or "", _G.BN_TOAST_ONLINE }
     for index, spec in ipairs(PREVIEW_LINES) do
         local line = S.CreateFontString(host, nil, "OVERLAY")
         line:SetPoint("TOPLEFT", host, "TOPLEFT", 44, spec.y)
@@ -311,7 +311,7 @@ local function PaintPreview(self)
     if palette then
         PaintPanel(preview.panel, palette, c, host)
         host:SetBackdrop(nil)
-    elseif _G.BACKDROP_TOAST_12_12 then
+    else
         host:SetBackdrop(_G.BACKDROP_TOAST_12_12)
     end
     for index, line in ipairs(preview.lines) do

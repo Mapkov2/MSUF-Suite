@@ -41,7 +41,9 @@ MODULE = '''{ title = "Test module", page = "suite_test", addon = "MSUF_Suite",
 def fixture(root, modules=("test",)):
     addon = root / "MSUF_Suite"
     write(addon / "MSUF_Suite_Mainline.toc", "## SavedVariables: MSUFSuiteDB\n"
-          "Core\\SuiteCatalog.lua\nCore\\Suite.lua\n")
+          "Core\\Database.lua\nCore\\SuiteCatalog.lua\nCore\\Suite.lua\n")
+    (addon / "Core").mkdir(exist_ok=True)
+    shutil.copyfile(TOOLS.parent / "MSUF_Suite/Core/Database.lua", addon / "Core/Database.lua")
     write(addon / "Core/SuiteCatalog.lua", '''local _, ns = ...
 ns.ActionBarCount, ns.DataTextBarLimit, ns.DamageMeterMaxWindows = 2, 3, 2
 ns.CDM = { SLOTS = { { key = "ess" }, { key = "c1" } } }

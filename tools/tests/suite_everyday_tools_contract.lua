@@ -122,11 +122,11 @@ assert(window.edit.onSave(waypoints, "Weekly"))
 local points = S.CharacterData("waypointLists").points
 assert(#points == 1 and points[1].map == 84 and not setPoint, "saving never activates movement or a pin")
 waypoints:Open(); local rows = window.spec.rows()
-window.spec.actions[3].run(waypoints, rows[1], window)
+window.spec.actions[4].run(waypoints, rows[1], window)
 assert(setPoint.map == 84 and setPoint.x == .25 and tracked, "explicit activation uses exact saved coordinates")
 window.spec.actions[2].run(waypoints, nil, window)
 assert(#points == 1, "restricted map pin ignored")
-window.spec.actions[4].run(waypoints, rows[1]); local previous = NS.DB; NS.DB = {}
+window.spec.actions[5].run(waypoints, rows[1]); local previous = NS.DB; NS.DB = {}
 window.confirm(); assert(#points == 1, "stale remove confirmation rejected")
 NS.DB = previous
 

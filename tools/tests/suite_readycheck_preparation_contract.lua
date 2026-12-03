@@ -31,7 +31,7 @@ local S = {
         return durability
     end,
 }
-Load("MSUF_Suite_Modules/PreparationStatus.lua", { Suite = S, NS = { InCombat = function() return combat end } })
+Load("MSUF_Suite_Modules/PreparationStatus.lua", { Suite = S, NS = { Client = { isForever = false }, InCombat = function() return combat end } })
 local detail, route = S.ReadyCheckPreparation()
 assert(detail == "Missing Spell 1\nRestock Food stock" and route == "buffs", "personal issues were not filtered or named")
 owner.list.needsFullRefresh, durability = true, secret

@@ -38,7 +38,7 @@ local function NeedsTool(spells)
 end
 
 local function MissingTotemTools(lines)
-    if not (NS.Client and NS.Client.isForever) then return 0 end
+    if not NS.Client.isForever then return 0 end
     local _, class = UnitClass("player")
     if not S.Public(class) or class ~= "SHAMAN" then return 0 end
     local skipped = 0

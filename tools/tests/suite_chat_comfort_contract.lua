@@ -245,7 +245,11 @@ local FILES = { "Shared.lua", "Unread.lua", "Copy.lua", "History.lua", "Fade.lua
 -- A new session of the character: the files load again over the saved variable.
 local function LoadChat(saved)
     MSUFSuiteChatHistory = saved
-    LinkUtil = { RegisterLinkHandler = function() end }
+    local registered = {}
+    LinkUtil = {
+        RegisterLinkHandler = function(name, handler) registered[name] = handler end,
+        IsLinkHandlerRegistered = function(name) return registered[name] ~= nil end,
+    }
     local private = { NS = NS, Suite = Suite }
     for _, file in ipairs(FILES) do assert(loadfile(root .. "/MSUF_Suite_Chat/" .. file))("MSUF_Suite_Chat", private) end
     local module = private.Chat.M
@@ -426,9 +430,13 @@ do
     local controller = assert(io.open(root .. "/MSUF_Suite_Chat/Controller.lua", "r"))
     local source = controller:read("*a")
     controller:close()
+    -- The deferred window reconcile (a full pass) runs the message observer.
+    local reconcile = source:match("\nlocal function ReconcileWindow%(self, frame%)\n(.-)\nend\n") or ""
     assert(window:find("C.ApplyLineLimit(self, frame)", 1, true)
         and not window:find("C.ApplyMessages(self, frame)", 1, true)
-        and source:find("self.context:Coalesce(0, RefreshMessageWindows)", 1, true),
+        and reconcile:find("C.ApplyMessages(self, frame)", 1, true)
+        and source:find("self.context:Coalesce(0, ReconcileWindows)", 1, true)
+        and source:find('self.windowUpdates:Add("full")', 1, true),
         "apply the native line limit before the deferred message observer")
     config.saveHistory, config.maxLines = false, 1
 end

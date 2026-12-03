@@ -156,7 +156,7 @@ end
 local function Aura(self, spell)
     if not self.config.auraDetails then return end
     local id = self.auraIDs[spell] or spell
-    if not (C_Secrets and C_Secrets.ShouldSpellAuraBeSecret and C_UnitAuras
+    if not (C_Secrets and C_Secrets.ShouldSpellAuraBeSecret
         and C_UnitAuras.GetPlayerAuraBySpellID and canaccesstable) then return end
     local restricted = C_Secrets.ShouldSpellAuraBeSecret(id)
     if not S.Public(restricted) or restricted ~= false then return end

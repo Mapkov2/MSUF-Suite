@@ -57,7 +57,9 @@ MerchantFrame = { shown = false, selectedTab = 1, GetFrameLevel = function() ret
 function MerchantFrame:IsShown() return self.shown end
 
 local buttonCount = 0
-local S = {
+local merchantListeners = {}
+local S = { WatchMerchant = function(owner, callback) merchantListeners[owner] = callback end,
+    UnwatchMerchant = function(owner) merchantListeners[owner] = nil end,
     Dispatch = Support.Dispatcher(reported),
     Public = function(value) return value ~= "secret" end,
     Finite = function(value) return type(value) == "number" and value == value

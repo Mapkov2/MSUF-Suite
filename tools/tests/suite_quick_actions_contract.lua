@@ -7,14 +7,17 @@ end
 
 local function VerifyTransferPage()
     local options = root .. "/MSUF_Suite_Options/Pages/"
-    local registered, sections = {}, {}
+    local registered, sections, loads = {}, {}, 0
     local P = { Suite = {}, HM = {}, Tr = function(value) return value end,
+        LoadEditors = function() loads = loads + 1 return true end,
         M = { RegisterPage = function(key, page) registered[key] = page end },
         W = { PageBuilder = function() return {} end },
         LazySection = function(_, id, title, open) sections[id] = { title = title, open = open } end }
     assert(loadfile(options .. "ActionBars/ActionBarsSnapshots.lua"))("MSUF_Suite_Options", P)
     local transfer = assert(registered.suite_actionbar_setups, "the quick action's transfer page is unregistered")
+    Check(0, loads, "declaring the transfer page keeps editor content cold")
     transfer.build({})
+    Check(1, loads, "opening the transfer page requests editor content")
     local section = assert(sections.suite_actionbars_account_transfer, "the page does not offer the transfer controls")
     Check("Account transfer", section.title, "existing transfer section")
     Check(true, section.open, "the tool opens with the transfer section expanded")

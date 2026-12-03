@@ -161,7 +161,10 @@ end
 
 local function Changed(self, event)
     if self.rebuilding then return end
-    if event == "PLAYER_REGEN_DISABLED" then Clear(self) return end
+    if event == "PLAYER_REGEN_DISABLED" then
+        Clear(self)
+        return
+    end
     Rebuild(self)
     self.context:After(0, Rebuild)
 end

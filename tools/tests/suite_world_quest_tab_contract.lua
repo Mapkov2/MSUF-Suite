@@ -249,6 +249,8 @@ local options = {
     Suite = { Menu = {} }, QoLView = {}, HM = { GetSectionEntry = Noop }, M = { AddTooltip = Noop },
     catalog = { worldQuestTab = { page = "suite_qualityOfLife" } }, Tr = private.Suite.Text,
     SectionRules = function() return { { key = "enabled" } } end, Combat = function() return combat end,
+    QoLLayerSection = function() return false end,
+    TooltipLayoutOwnsRule = function(id) assert(id == "worldQuestTab") return false end,
     RegisterPage = Noop, Text = Noop, QoLHelpText = function() return "" end,
     BuildQoLIndicatorPreview = function(_, _, _, y) return y end, AttachRuleColors = Noop,
     BuildQoLComfortActions = Unchanged, BuildInventoryToolActions = Unchanged, BuildPlanningToolsActions = Unchanged,

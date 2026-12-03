@@ -41,6 +41,9 @@ local suite = {
 }
 local combat, queued = false, 0
 suite.Queue = function(id) assert(id == "chatComfort"); queued = queued + 1 end
+Constants = { ChatFrameConstants = { MaxChatWindows = 10 } }
+local boxEvents = {}
+EventRegistry = { RegisterCallback = function(_, event, callback) boxEvents[event] = callback end }
 local ns = {
     Safety = { IsForbidden = function() return false end },
     IsCombatLocked = function() return combat end,

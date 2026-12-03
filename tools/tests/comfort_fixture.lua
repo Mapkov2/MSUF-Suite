@@ -11,6 +11,7 @@ function F.New(root, forever)
         Safety = { IsForbidden = function() return false end }, Suite = S }
     NS.Public, NS.PublicText, NS.Finite, NS.Text = S.Public, S.PublicText, S.Finite, S.Text
     NS.BlizzardText = function(_, fallback) return fallback end
+    S.BlizzardText = NS.BlizzardText
     NS.InCombat = function() return combat end
     NS.IsCombatLocked = NS.InCombat
     local char = {}

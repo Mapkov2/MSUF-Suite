@@ -530,7 +530,9 @@ local function WatchCollection(self, enabled)
     self.watchingCollection = enabled
     for _, event in ipairs(COLLECTION_EVENTS) do
         if enabled then self.context:Event(event, CollectionChanged)
-        else self.context:RemoveEvent(event) end
+        else
+            self.context:RemoveEvent(event)
+        end
     end
 end
 
