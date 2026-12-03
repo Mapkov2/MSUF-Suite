@@ -11,6 +11,8 @@ local Snap = P.PreviewSnap
 local Tools = P.NameplatesEditorTools
 local Elements = P.NameplatesElements
 local Ghosts = P.NameplatesEditorGhosts
+local function Geometry() return P.NameplatesEditorGeometry end
+local function State() return P.NameplatesPreviewState end
 local Public = P.Suite.Public
 local Layout = P.NameplatesPreviewLayout
 local Editor = {}
@@ -18,6 +20,7 @@ P.NameplatesEditor = Editor
 Editor.Layout = Layout.Apply
 -- The layer rules of NameplatesEditorLayers.lua, as methods of the preview.
 Editor.LayerOn, Editor.LayerAvailable, Editor.LayerActive = Layers.On, Layers.Available, Layers.Active
+-- The setting each element opens when it is clicked, by legacy name (State.SettingKey gives the plate type's own key).
 local ENEMY_ELEMENT_SETTINGS = { Name = true, Level = true, HealthText = true, Classification = true,
     RaidIcon = true, Cast = true, CastText = true, CastTime = true,
     CastIcon = true, CastShield = true, CastTarget = true }
@@ -37,7 +40,6 @@ P.PreviewNameplateStatus, P.PreviewNameplateOpacity, P.PreviewNameplateHighlight
 P.SelectNameplateStatusPreview = NoPreview
 
 -- The expanded editor opens at 200%: the plate is big enough to edit.
-local START_ZOOM = 2
 local function Clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 local function Round(v) return math.floor(v + 0.5) end
 
@@ -59,6 +61,9 @@ local function Focus(ui, handle)
         key = P.NameplatesSize.Keys(handle) or key
     end
     if handle._key and handle._key:match("%.CastShield$") then return Layers.Focus(ui, "castbar", "castShield") end
+    -- Native aura filters and the soft-target switch are the action of these handles.
+    -- Their offsets also belong to a status part, which would otherwise steal the right-click.
+    if (kind or handle._key and handle._key:match("%.SoftTarget$")) and OpenSetting(key) then return end
     if P.OpenNameplateStatusItem(ui.sampleKind, handle.keyX, ui.scope) then return end
     if OpenSetting(key) then return end
     local section = ui.sections and ui.sections[handle.section]
@@ -72,33 +77,43 @@ local function CenteredNameKey(handle)
     return key and P.Get(ID, key) and key or nil
 end
 
+-- A handle may move on one axis only (a Y key alone, the threshold's
+-- percent X alone): the missing axis reads 0 and is never written.
 local function Read(handle)
-    local x = CenteredNameKey(handle) and 0 or P.Get(ID, handle.keyX)
-    return x, P.Get(ID, handle.keyY)
+    local x = (CenteredNameKey(handle) or not handle.keyX) and 0 or P.Get(ID, handle.keyX)
+    return x, handle.keyY and P.Get(ID, handle.keyY) or 0
+end
+
+local function Axis(rules, key, value)
+    local rule = key and rules[key]
+    if rule then return Clamp(Round(value), rule.min, rule.max), P.Get(ID, key) end
 end
 
 local function Write(ui, handle, x, y, dragged)
     if P.Combat() or Layers.NPCWorldNames(ui) or ui.groupPreviewEnabled then return false end
     local rules = P.catalog[ID].rules
-    local xr, yr = rules[handle.keyX], rules[handle.keyY]
-    if not xr or not yr then return false end
+    if (handle.keyX and not rules[handle.keyX]) or (handle.keyY and not rules[handle.keyY])
+        or not (handle.keyX or handle.keyY) then return false end
     local center = CenteredNameKey(handle)
-    local oldX, oldY = P.Get(ID, handle.keyX), P.Get(ID, handle.keyY)
     local leaveCenter = center and Round(x) ~= 0
     if leaveCenter then
         x, y = Layout.ManualNameOffsets(handle, x, y)
         if not x then return false end
     elseif center then
-        x = oldX
+        x = P.Get(ID, handle.keyX)
     end
-    x, y = Clamp(Round(x), xr.min, xr.max), Clamp(Round(y), yr.min, yr.max)
+    local oldX, oldY
+    x, oldX = Axis(rules, handle.keyX, x)
+    y, oldY = Axis(rules, handle.keyY, y)
     if not leaveCenter and oldX == x and oldY == y then
         -- The followed handle can cross the clamp even when the final
         -- coordinates equal the profile. Place it back after this drag.
         if dragged then ui.host:Request("offset") end
         return true
     end
-    local values = { [handle.keyX] = x, [handle.keyY] = y }
+    local values = {}
+    if handle.keyX then values[handle.keyX] = x end
+    if handle.keyY then values[handle.keyY] = y end
     if leaveCenter then values[center] = false end
     local ok = P.SetMany(ID, values) ~= false
     if ok then Layout.KeepViewport(ui) end
@@ -125,6 +140,10 @@ function Editor:Select(handle)
 end
 
 function Editor:RefreshSelection(inPaint)
+    inPaint = inPaint or self.painting
+    -- A part that needs another state of the plate (the target ring, the
+    -- uninterruptible cast ...) repaints the sample when it is selected.
+    if not inPaint and State().Refresh(self) and not self.dragging then return self:Paint() end
     local selected = self.body._selectedHandle
     local def = Elements.Current(self)
     for _, handle in ipairs(self.handles) do
@@ -137,56 +156,58 @@ function Editor:RefreshSelection(inPaint)
         if not inPaint and not self.compact and not self.groupPreviewEnabled then self:LayoutElements() end
     end
     if self.RefreshSizeSelection then self:RefreshSizeSelection() end
+    Geometry().Refresh(self)
     P.NameplatesInspector.Refresh(self)
     Tools.RefreshSelection(self)
     if not inPaint and self.selectedTools and not self.compact and not self.groupPreviewEnabled then
         Layout.Samples(self)
         if self.fitMode then Layout.UpdateViewport(self) end
     end
-    if self.workspace then P.NameplatesWorkspace.Highlight(self.workspace, def and def.group) end
 end
 
 function Editor:CanMoveHandle(handle) return CanEdit(handle) and not Layers.NPCWorldNames(self) end
 
 function Editor:CancelDrag()
     self.kit:Cancel()
+    if self.grips then self.grips:Cancel() end
     Layout.StopPan(self)
     self:Paint()
 end
 
--- Which Blizzard setting a preview element opens when it is clicked.
+-- Which setting a preview element opens when it is clicked (its legacy name; Rekey gives the plate type's key).
 local function BindSetting(handle, id)
     local enemyElement = id:match("^enemy%.(.+)$")
     local friendlyElement = id:match("^friendly%.(%a+)$")
-    if P.Suite.NameplateStyle.StatusByKey and P.Suite.NameplateStyle.StatusByKey[enemyElement or friendlyElement] then
+    if P.Suite.NameplateStyle.StatusByKey[enemyElement or friendlyElement] then
         local side, element = id:match("^(%a+)%.(%a+)$")
-        handle._npSettingKey = side .. element
+        handle._npSetting = side .. element
     elseif enemyElement and ENEMY_ELEMENT_SETTINGS[enemyElement] then
         handle._npSettingsTab = "elements"
-        handle._npSettingKey = ELEMENT_SETTING[enemyElement]
+        handle._npSetting = ELEMENT_SETTING[enemyElement]
     elseif id == "enemy.Health" then
-        handle._npSettingKey = "enemyHealthWidthDelta"
+        handle._npSetting = "enemyHealthWidthDelta"
     elseif id == "friendly.Health" then
-        handle._npSettingKey = "friendlyHealthWidthDelta"
+        handle._npSetting = "friendlyHealthWidthDelta"
     elseif friendlyElement and FRIENDLY_ELEMENTS[friendlyElement] then
-        handle._npSettingKey = FRIENDLY_ELEMENTS[friendlyElement]
+        handle._npSetting = FRIENDLY_ELEMENTS[friendlyElement]
         handle.section = friendlyElement == "RaidIcon" and "friendlyMarkers"
             or friendlyElement:match("^Cast") and "friendlyCast" or "friendlyText"
     elseif id == "friendly.Classification" then
-        handle._npSettingKey = "enemyRarityIcon"
+        handle._npSetting = "enemyRarityIcon"
         handle.section = "friendlyMarkers"
     elseif id == "enemy.Power" then
-        handle._npSettingKey = "enemyPowerEnabled"
+        handle._npSetting = "enemyPowerEnabled"
     elseif id == "enemy.PowerText" then
-        handle._npSettingKey = "enemyPowerTextSize"
+        handle._npSetting = "enemyPowerTextSize"
         handle.section = "enemyText"
-
     elseif id:match("%.CastShield$") then
         handle._npSettingsTab = "cast"
     end
 end
 
 local function FollowHandle(handle, dx, dy)
+    if not handle.keyX then dx = 0 end
+    if not handle.keyY then dy = 0 end
     local points = handle.previewDragPoints
     if not points or (handle.previewDragX == dx and handle.previewDragY == dy) then return end
     handle.previewDragX, handle.previewDragY = dx, dy
@@ -234,16 +255,41 @@ local function NewSnapper(ui)
         end })
 end
 
-function Editor:Bind(handle, id, label, keyX, keyY, section)
+Editor.FollowHandle = FollowHandle
+
+local SCOPE_FORMAT = { enemy = "Enemy %s", neutral = "Neutral %s", friendly = "Friendly %s", friendlyNpc = "Friendly NPC %s" }
+
+-- A handle moves and opens the settings of the plate type its sample draws as. Bind names them by legacy name
+-- (keyX, keyY, BindSetting); Rekey turns them into that plate type's stored keys, again whenever the sample
+-- switches plate type (ShowSample).
+function Editor:Rekey(handle)
+    local scope = State().SampleScope(self, handle._key:match("^(%a+)%."))
+    local key = State().SettingKey
+    if handle._scopeLabel then
+        handle._label = Tr(SCOPE_FORMAT[scope]):format(handle._scopeLabel)
+        Register(handle, handle._key, handle._label)
+    end
+    handle._npScope = scope
+    handle.keyX = handle._legacyX and key(scope, handle._legacyX)
+    handle.keyY = handle._legacyY and key(scope, handle._legacyY)
+    handle._npSettingKey = handle._npSetting and key(scope, handle._npSetting)
+end
+
+-- opts (optional): follow(handle, dx, dy) and scale() for a handle whose
+-- unit is not a pixel (the threshold's percent), noSnap.
+function Editor:Bind(handle, id, label, keyX, keyY, section, opts)
     handle.previewUI, handle._key, handle._label = self, id, label
-    handle._color, handle.keyX, handle.keyY, handle.section = { 0.3, 0.74, 1 }, keyX, keyY, section
+    handle._color, handle._legacyX, handle._legacyY, handle.section = { 0.3, 0.74, 1 }, keyX, keyY, section
+    handle._scopeLabel = opts and opts.scopeLabel and label
+    handle._npNoSnap = opts and opts.noSnap
     BindSetting(handle, id)
+    self:Rekey(handle)
     local border = Tools.PixelBorder(handle)
     handle.outline = function(size, color) P.Suite.NameplateStyle.PaintBorder(border, handle, size, color) end
     self.kit:Add(id, handle, function() return Read(handle) end, function(x, y, dragged) return Write(self, handle, x, y, dragged) end,
-        { can = CanEdit, follow = FollowHandle })
+        { can = CanEdit, follow = opts and opts.follow or FollowHandle, scale = opts and opts.scale })
     Layout.BindHandleInput(self, handle)
-    Register(handle, id, label)
+    if not handle._scopeLabel then Register(handle, id, label) end
 end
 
 local function InDungeon()
@@ -255,10 +301,10 @@ end
 function Editor:Paint()
     if self.dragging or self.panning then return end
     if self.compact or self.groupPreviewEnabled then self.forceCastDemo = nil end
+    self.painting = true
+    State().Refresh(self)
     self.inDungeon = InDungeon()
-    local config = P.S.Config(ID)
-    local style = P.Suite.NameplateStyle
-    self.barSettings = style.BarSettings(config, not config.barsOverride and style.SharedBars())
+    State().BeginPaint(self)
     if not P.NameplatesMultiPreview.Paint(self) then
         for _, render in ipairs(self.renderers) do render() end
     end
@@ -266,10 +312,6 @@ function Editor:Paint()
         P.PreviewInteraction.RefreshLayerButton(button, self:LayerActive(button.layerKey))
     end
     if self.snapButton then P.PreviewInteraction.RefreshLayerButton(self.snapButton, Snap.Enabled()) end
-    Tools.RefreshSamples(self)
-    for _, choice in ipairs(self.raidChoices or {}) do
-        choice.outline(self.raidMarked and self.raidIndex == choice.index and 1 or 0, "4ebaff")
-    end
     local selected = self.body._selectedHandle
     if selected and not CanEdit(selected) then
         RememberHiddenSelection(self, selected)
@@ -284,36 +326,24 @@ function Editor:Paint()
         self:LayoutElements()
         Layout.Samples(self)
     end
-    Ghosts.Refresh(self)
     Layout.UpdateViewport(self)
+    self.painting = nil
+    P.NameplatesPreviewMotion.Refresh(self)
 end
 
--- Position and size back to their defaults (the selection bar's Reset and
+-- Position back to its defaults (the selection bar's Reset and
 -- the inspector share it).
 function Editor:ResetHandle(handle)
     if Layers.NPCWorldNames(self) or P.Combat() then return false end
     local rules = P.catalog[ID].rules
-    local values = {
-        [handle.keyX] = rules[handle.keyX].default,
-        [handle.keyY] = rules[handle.keyY].default,
-    }
-    P.NameplatesSize.ResetValues(handle, values, rules)
+    local values = {}
+    for _, key in ipairs({ handle.keyX or false, handle.keyY or false }) do
+        if key and rules[key] then values[key] = rules[key].default end
+    end
+    if not next(values) then return false end
     local ok = P.SetMany(ID, values)
     self:Paint()
     return ok ~= false
-end
-
-function Editor:OpenHandleSettings(handle) Focus(self, handle) end
-
-local function BuildElementPicker(ui, tools)
-    local picker = T.Button(tools, "Elements", 110, 20)
-    Layout.StyleButton(picker)
-    picker:SetScript("OnClick", function()
-        if P.Combat() or not ui:CanPickElement() then return end
-        P.AnchoredContextMenu(picker, function(_, menu) ui:BuildElementMenu(menu) end)
-    end)
-    Register(picker, "selectElement", "Elements")
-    ui.elementPicker = picker
 end
 
 local function BuildSelection(ui)
@@ -337,7 +367,6 @@ local function BuildSelection(ui)
         P.NameplatesSize.Build(ui, bar, body)
         ui.selection = bar
     end
-    BuildElementPicker(ui, tools)
 end
 
 local function BuildInput(ui)
@@ -351,7 +380,7 @@ local function BuildInput(ui)
     -- Combat start ends a drag and drops the selection. Only a shown preview
     -- holds either, so the event is registered while it shows (TrackCombat).
     body:SetScript("OnHide", function(self)
-        ui.forceCastDemo = nil
+        ui.forceCastDemo, ui.hoverHealth = nil, nil
         self:UnregisterEvent("PLAYER_REGEN_DISABLED")
         Release()
         ui.host:Deactivate()
@@ -380,9 +409,10 @@ function Editor:ShowSample(kind, scope)
     if self.sampleKind == kind and self.scope == scope then return end
     self.sampleKind, self.scope = kind, scope
     self.friendlyElite = scope == "friendlyNpc"
+    for _, handle in ipairs(self.handles) do self:Rekey(handle) end
     self.statusSample, self.allStatusSamples, self.opacitySample = nil, nil, nil
     self.statusOffsetSample = nil
-    if self.highlightSample == "aggro" and scope ~= "enemy" then self.highlightSample = nil end
+    if self.highlightSample == "aggro" and kind ~= "enemy" then self.highlightSample = nil end
     self.auraSample, self.sharedAuraText, self.textSample = nil, nil, nil
     self.castSample, self.interruptedSample, self.forceCastDemo = nil, nil, nil
     self.sampleScenario, self.questSample = nil, nil
@@ -422,7 +452,7 @@ local CAST_LAYERS = { CastText = "castText", CastTime = "castTime", CastIcon = "
 function Editor:Edit(context, element, interrupted, sharedAuraText)
     if P.Combat() then return end
     self.forceCastDemo = nil
-    self.interruptedSample = interrupted == true
+    if interrupted then self.interruptedSample = true end
     self.castSample = context == "cast" and (element or "Cast") or nil
     self.auraSample = context == "auras" and element or nil
     self.sharedAuraText = sharedAuraText
@@ -446,7 +476,6 @@ function Editor:Edit(context, element, interrupted, sharedAuraText)
     end
     if context ~= "highlight" then self.highlightSample = nil end
     if context ~= "status" then self.statusSample, self.allStatusSamples, self.statusOffsetSample = nil, nil, nil end
-    if context ~= "opacity" then self.opacitySample = nil end
     local expander = self.expander
     if expander and not expander.expanded then expander:Open("NAMEPLATES_PREVIEW") end
     self:Paint()
@@ -471,6 +500,8 @@ function Editor:SampleHighlight(sample, clear, fromLayer)
         if self.groupPreviewEnabled then P.NameplatesMultiPreview.Set(self, false) end
         self:Paint()
     else
+        -- The sample lasts past the selection change this makes (NameplatesPreviewState).
+        self.stateHighlightPinned = true
         self:Edit("highlight")
         self:Select(nil)
     end
@@ -565,8 +596,9 @@ function Editor:BuildElementMenu(menu)
 end
 
 function Editor:CanPickElement()
-    return not Layers.NPCWorldNames(self) and P.Get(ID, "enabled") ~= false and P.Get(ID, "look") ~= 2
-        and P.Suite.NameplateExtensions.SkinEnabled(P.S.Config(ID), self.scope or self.sampleKind)
+    local scope = State().Scope(self)
+    return not Layers.NPCWorldNames(self) and P.Get(ID, "enabled") ~= false and State().Setting(scope, "look") ~= 2
+        and P.Suite.NameplateExtensions.SkinEnabled(P.S.Config(ID), scope)
 end
 
 -- The kit host and its handles: lifecycle and drag, select, nudge and commit.
@@ -593,28 +625,21 @@ local function BuildKit(ui)
             ui:RefreshSelection()
         end,
         drag = function(handle, phase) TrackHandleDrag(ui, handle, phase) end,
-        snap = function(_, dx, dy, scale) return ui.snapper:Apply(dx, dy, scale) end,
-        tip = function(handle, entering)
-            -- A sample health bar shows the mouseover highlight.
-            P.NameplatesPreviewDecor.Hover(handle, entering)
-            if entering then
-                handle.outline(1, "4ebaff")
-                local opensSettings = handle._npSettingsTab or handle._npSettingKey
-                    or P.NameplateStatusTarget(ui.sampleKind, handle.keyX, ui.scope)
-                P.SetTranslatedText(ui.hint, Tr(handle._label) .. " - " .. Tr(opensSettings
-                    and "Drag to move; click for settings" or "Drag to move; right-click for settings"))
-            else
-                handle.outline(0, "4ebaff")
-                P.SetTranslatedText(ui.hint, ui.help)
-            end
+        snap = function(handle, dx, dy, scale)
+            if handle._npNoSnap then return dx, dy end
+            return ui.snapper:Apply(dx, dy, scale)
         end,
-        click = function(handle, button, moved)
-            if not CanEdit(handle) then return end
-            if button == "RightButton" or button == "LeftButton"
-                and not moved and (handle._npSettingsTab or handle._npSettingKey
-                    or P.NameplateStatusTarget(ui.sampleKind, handle.keyX, ui.scope)) then
-                Focus(ui, handle)
-            end
+        tip = function(handle, entering)
+            -- A sample health bar shows the mouseover wash and ring as the
+            -- game does; another part gets its outline; its list row lights up.
+            Ghosts.Hover(ui, handle, entering)
+            P.ElementList.Link(ui.elementPanel, entering and Elements.ForHandle(handle) or nil)
+        end,
+        -- A left click selects (the kit) and keeps the part's remembered tab;
+        -- a right-click opens its All settings at the handle's setting
+        -- (Focus: P.OpenNameplateSetting, NameplatesNav.Reveal).
+        click = function(handle, button)
+            if CanEdit(handle) and button == "RightButton" then Focus(ui, handle) end
         end,
     })
     ui.handles, body._handleList = ui.kit.list, ui.kit.list
@@ -623,6 +648,8 @@ Editor.BuildKit = BuildKit
 
 local function BindPreviewActions(ui)
     P.ShowNameplatesSample = function(kind, scope) ui:ShowSample(kind, scope) end
+    -- Stream A's "Select in preview" and the search on an X/Y/size/layer key.
+    P.NameplatesPreviewFocusKey = function(key) return Geometry().FocusKey(ui, key) end
     P.ShowNameplatesAuraSample = function(key) ui:ShowAuraSample(key) end
     P.EditNameplatesPreview = function(...) ui:Edit(...) end
     P.PreviewNameplateStatus = function(element, all)
@@ -652,31 +679,26 @@ local function BindPreviewActions(ui)
     end
     P.PreviewNameplateHighlight = function(sample)
         if P.Combat() then return end
-        if sample == "aggro" and ui.scope ~= "enemy" then P.NameplatesWorkspace.Open("enemy") end
-        local plan = P.Suite.NameplateStyle.CompileHighlights(ui.barSettings or P.S.Config(ID))
+        if sample == "aggro" and ui.sampleKind ~= "enemy" then P.NameplatesWorkspace.Open("enemy") end
+        local plan = P.Suite.NameplateStyle.CompileHighlights(State().Bars(ui, State().Scope(ui)))
         ui:SampleHighlight(sample or plan and (plan.target and "target" or plan.focus and "focus"
-            or ui.scope == "enemy" and plan.aggro and "aggro" or plan.mouseover and "mouseover") or "target")
-    end
-    P.ShowNameplatesElementsSample = function()
-        if ui.scope == "neutral" then return end
-        ui.sampleKind = "enemy"
-        ui.previewRole = nil
-        ui.previewRoleSource = P.Get(ID, "enemyPreviewRole")
-        ui:Paint()
+            or ui.sampleKind == "enemy" and plan.aggro and "aggro" or plan.mouseover and "mouseover") or "target")
     end
 end
 
 function Editor.Create(ctx, builder, sections)
     local section, toolbar, record = W.FixedPreviewSection(ctx, builder, { title = Tr("Nameplate preview"), height = 162, gap = 8 })
     if not section then return end
-    local ui = setmetatable({ ctx = ctx, sections = sections, renderers = {}, layers = {},
-        sampleKind = "enemy", zoom = START_ZOOM, panX = 0, panY = 0, compact = true, layerContext = "anchor",
-        softTargetSample = true, aggroSample = true,
-        help = Tr("Select an element for X/Y and available size · Drag or arrow keys: move · Tab: select · Ctrl+wheel: zoom", true),
+    local ui = setmetatable({ ctx = ctx, mod = P.EditorShell.Module(ID), sections = sections, renderers = {}, layers = {},
+        sampleKind = "enemy", zoom = 1, fitMode = true, panX = 0, panY = 0, compact = true, layerContext = "anchor",
+        sceneBars = {},
+        help = Tr("Arrows move 1 px, Shift+arrows 10 px. Tab selects. Ctrl+wheel zooms.",
+            true),
     }, { __index = Editor })
     ui.previewRole, ui.previewRoleSource = nil, P.Get(ID, "enemyPreviewRole")
-    -- The interactive preview shows every element that is on the plate, so each
-    -- can be moved; a sample switch turned off hides its part (Compare all menu).
+    -- The true preview: the composite of every part that is on, so each can
+    -- be moved, on a plate that is not the target (NameplatesPreviewState);
+    -- a Sample switch turned off ("~= false") really takes its state away.
     ui.showAll = true
     ui.title = section.title
     BindPreviewActions(ui)
@@ -686,6 +708,7 @@ function Editor.Create(ctx, builder, sections)
     body:SetHeight(116)
     ui.body, body.previewUI = body, ui
     BuildKit(ui)
+    P.NameplatesPreviewMotion.Attach(ui)
     local canvas = CreateFrame("Frame", nil, body, "BackdropTemplate")
     canvas:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
     canvas:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, 0)
@@ -708,15 +731,12 @@ function Editor.Create(ctx, builder, sections)
     ui.hint:SetWordWrap(false)
     ui.hint:SetMaxLines(1)
     Tools.Build(ui)
-    Tools.BuildRaidPalette(ui)
     Tools.BuildSelection(ui)
     BuildSelection(ui)
+    Geometry().Attach(ui)
     P.NameplatesElementPanel.Build(ui)
     P.NameplatesInspector.Build(ui)
-    ui.guidesButton.layerKey = "guides"
-    ui.layerButtons[#ui.layerButtons + 1] = ui.guidesButton
     ui.toolbar = toolbar
-    P.NameplatesMultiPreview.Attach(ui)
     BuildInput(ui)
     P.NameplatesPreviewLayout.Attach(ui, section, toolbar, record)
     TrackCombat(ui)

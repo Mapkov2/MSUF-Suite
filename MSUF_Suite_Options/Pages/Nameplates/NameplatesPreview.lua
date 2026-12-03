@@ -14,25 +14,28 @@ local AURA_SAMPLES = {
 local SIZE_SCALE = { [2] = { 0.75, 0.8 }, [3] = { 1, 1 },
     [4] = { 1.25, 1.25 }, [5] = { 1.4, 1.4 }, [6] = { 1.6, 1.6 } }
 local Markers = P.NameplatesEditorMarkers
+local State = P.NameplatesPreviewState
+local function Extras() return P.NameplatesPreviewExtras end
+-- A setting of the plate type a sample draws as (m: the sample's metrics); Global: one of the settings no plate type owns.
+local Get = State.Value
+local function Global(key) return P.Get(ID, key) end
 
-local function Get(id, key) return P.Get(id, key) end
-
-local function NativeCastDetail(key, index, fallback)
-    if Get(ID, "look") ~= 2 and Get(ID, "enemyCastDisplay") == 2 then
-        return Get(ID, key)
+local function NativeCastDetail(m, key, index, fallback)
+    if Get(m, "look") ~= 2 and Global("enemyCastDisplay") == 2 then
+        return Global(key)
     end
     return NativeBit("nameplateCastBarDisplay", index, fallback)
 end
 
-local function NativeToggle(key, cvar)
-    local mode = Get(ID, "look") ~= 2 and Get(ID, key) or 1
+local function NativeToggle(m, key, cvar)
+    local mode = Get(m, "look") ~= 2 and Global(key) or 1
     if mode ~= 1 then return mode == 2 end
     return Style.NativeToggle(cvar, false)
 end
 
-local function AuraScale()
-    if Get(ID, "look") ~= 2 and Get(ID, "auraScaleMode") == 2 then
-        return Get(ID, "auraScalePercent") / 100
+local function AuraScale(m)
+    if Get(m, "look") ~= 2 and Global("auraScaleMode") == 2 then
+        return Global("auraScalePercent") / 100
     end
     local value = C_CVar.GetCVar("nameplateAuraScale")
     return P.Suite.Public(value) and tonumber(value) or 1
@@ -52,9 +55,9 @@ local function SetupToggle(key, fallback)
     return fallback
 end
 
-local function DebuffPadding()
-    local configured = Get(ID, "auraDebuffPadding")
-    if Get(ID, "look") ~= 2 and configured and configured >= 0 then return configured end
+local function DebuffPadding(m)
+    local configured = Global("auraDebuffPadding")
+    if Get(m, "look") ~= 2 and configured and configured >= 0 then return configured end
     local value = GetCVarNumberOrDefault(NamePlateConstants.DEBUFF_PADDING_CVAR)
     if P.Suite.Public(value) and type(value) == "number" and value == value then return value end
     return 0
@@ -111,12 +114,12 @@ local function AuraGroup(parent, textures, reverse)
 end
 
 
-local function PreviewFont(region, prefix, nativeSize, nativeOnly, health)
+local function PreviewFont(region, view, prefix, nativeSize, nativeOnly, health)
     if not nativeOnly then
         local size = P.Suite.NameplateText.PaintFont(
-            region, P.S.Config(ID), prefix, nativeSize, NATIVE_TEXT_FONT, P.StylePreviewFont, health)
+            region, view, prefix, nativeSize, NATIVE_TEXT_FONT, P.StylePreviewFont, health)
         if health or prefix:sub(-4) == "Cast" then
-            local shared = P.Suite.NameplateText.Shared(P.S.Config(ID))
+            local shared = P.Suite.NameplateText.Shared(view)
             local color = shared and shared.textColor
             if color then
                 region:SetTextColor(color.r, color.g, color.b, color.a)
@@ -133,10 +136,11 @@ local function PreviewFont(region, prefix, nativeSize, nativeOnly, health)
 end
 
 local function Place(s, frame, point, owner, relative, x, y, key)
+    local m = s.metrics
     frame:ClearAllPoints()
-    if key and not s.metrics.skinDisabled then
-        x = x + Get(ID, s.prefix .. key .. "OffsetX")
-        y = y + Get(ID, s.prefix .. key .. "OffsetY")
+    if key and not m.skinDisabled then
+        x = x + (Get(m, s.prefix .. key .. "OffsetX") or 0)
+        y = y + (Get(m, s.prefix .. key .. "OffsetY") or 0)
     end
     frame:SetPoint(point, owner, relative, x, y)
 end
@@ -153,6 +157,9 @@ local function BuildBar(editor, s, cell)
             prefix == "enemy" and "Enemy nameplate preview" or "Friendly nameplate preview", "button")
     end
     s.bar = bar
+    -- The game widens the health bar from the left and grows it upward: the
+    -- resize grips keep the right and bottom edges (critic B1).
+    bar._npGrow = { 1, 0 }
     s.back = Fill(bar, "BACKGROUND")
     s.back:SetAllPoints(bar)
     s.back:SetDrawLayer("BACKGROUND", 1)
@@ -216,7 +223,7 @@ local function Marker(editor, s, cell, kind, color, keyX, keyY)
     local icon = Fill(handle, "OVERLAY")
     icon:SetPoint("CENTER", handle, "CENTER", 0, 0)
     editor:Bind(handle, s.prefix .. "." .. kind,
-        Tr(s.prefix == "enemy" and "Enemy %s marker" or "Friendly %s marker"):format(Tr(kind)), keyX, keyY, s.prefix)
+        Tr("%s marker"):format(Tr(kind)), keyX, keyY, s.prefix, { scopeLabel = true })
     return handle, back, icon
 end
 
@@ -274,11 +281,7 @@ local function BuildAurasAndPower(s, cell)
     s.buffs = AuraGroup(cell, AURA_SAMPLES.buffs, true)
     s.control = AuraGroup(cell, AURA_SAMPLES.control)
     s.softTarget = SampleRegion(cell, 24, 24)
-    local softIcon = Fill(s.softTarget, "ARTWORK")
-    softIcon:SetSize(14, 14)
-    softIcon:SetPoint("CENTER", s.softTarget, "CENTER")
-    Tint(softIcon, "67c7ff")
-
+    Extras().BuildSoftTarget(s)
 end
 
 local function BuildRaidAndDetails(s, cell)
@@ -309,13 +312,11 @@ local function BindElements(editor, s)
         Auras = s.auras, Buffs = s.buffs, ControlAura = s.control, SoftTarget = s.softTarget,
         RaidIcon = s.raid, Classification = s.classification, CastIcon = s.castIcon, CastShield = s.shield,
         CastTarget = s.castTarget }
-    -- Joined labels cannot be looked up, so the side is a translated format.
-    local side = Tr(prefix == "enemy" and "Enemy %s" or "Friendly %s")
     for _, element in ipairs(Style.Elements) do
-        editor:Bind(regions[element.key], prefix .. "." .. element.key, side:format(Tr(element.label)),
+        editor:Bind(regions[element.key], prefix .. "." .. element.key, Tr(element.label),
             prefix .. element.key .. "OffsetX", prefix .. element.key .. "OffsetY",
             prefix == "enemy" and element.section or (element.section == "auras" or element.section == "signals")
-                and element.section or "friendly")
+                and element.section or "friendly", { scopeLabel = true })
     end
     Markers.BindTarget(editor, s)
 end
@@ -324,28 +325,26 @@ end
 -- level frame, which reserve space on the right. m is the sample's reused
 -- metrics table.
 local function Metrics(editor, s, m)
-    local prefix = s.prefix
-    m.skinDisabled = Get(ID, "enabled") == false
-        or not P.Suite.NameplateExtensions.SkinEnabled(P.S.Config(ID), editor.scope or prefix)
-    local selectedStyle = Get(ID, "nativeStyle")
+    local prefix, X = s.prefix, P.Suite.NameplateExtensions
+    local scope = State.SampleScope(editor, prefix)
+    m.scope = scope
+    m.skinDisabled = Get(m, "enabled") == false or not X.SkinEnabled(P.S.Config(ID), scope)
+    local selectedStyle = Get(m, "nativeStyle")
     m.style = Style.NativeStyleValue(selectedStyle)
     m.classic = Style.ClassicNativePlate(selectedStyle)
     m.forever = P.Suite.Client.isForever
-    local sizeScale = SIZE_SCALE[Get(ID, "nativeSize")] or SIZE_SCALE[3]
-    if m.classic and Get(ID, "nativeSize") == 2 then sizeScale = { 0.8, 0.8 } end
+    local sizeScale = SIZE_SCALE[Get(m, "nativeSize")] or SIZE_SCALE[3]
+    if m.classic and Get(m, "nativeSize") == 2 then sizeScale = { 0.8, 0.8 } end
     m.horizontal = SetupNumber("horizontalScale", sizeScale[1])
     m.vertical = SetupNumber("verticalScale", sizeScale[2])
     m.classificationScale = SetupNumber("classificationScale", m.horizontal)
     local inset = SetupNumber("insetWidth", 12 * m.horizontal)
-    m.friendlyNPC = prefix == "friendly" and editor.friendlyElite
-    m.npcWorldName = m.friendlyNPC and Get(ID, "friendlyNPCs") == 4
-    local friendlyDisplay = Get(ID, "friendlyNamesOnly")
+    m.friendlyNPC = scope == "friendlyNpc"
+    m.npcWorldName = m.friendlyNPC and Get(m, "friendlyNPCs") == 4
+    local friendlyDisplay = Get(m, "friendlyNamesOnly")
     m.groupOnly = not m.skinDisabled and prefix == "friendly" and not m.friendlyNPC
         and not editor.editFullPlate and friendlyDisplay == 3
-    local scope = m.friendlyNPC and "friendlyNpc" or prefix == "enemy" and editor.scope == "neutral" and "neutral" or prefix
-    m.scope = scope
-    m.nameOnlyScope = not (m.skinDisabled or editor.editFullPlate)
-        and P.Suite.NameplateExtensions.CustomNameOnly(P.S.Config(ID), scope, true) and scope or nil
+    m.nameOnlyScope = not (m.skinDisabled or editor.editFullPlate) and X.CustomNameOnly(P.S.Config(ID), scope, true) and scope or nil
     m.namesOnly = m.npcWorldName or m.nameOnlyScope ~= nil or prefix == "friendly" and not m.friendlyNPC and not editor.editFullPlate
         and (friendlyDisplay == 2 or friendlyDisplay == 3 or friendlyDisplay == 1
             and Style.NativeToggle("nameplateShowOnlyNameForFriendlyPlayerUnits", false))
@@ -354,18 +353,17 @@ local function Metrics(editor, s, m)
     m.nativeLevelWidth = m.nativeLevel and SetupNumber("playerLevelDiffWidth", 28 * m.classificationScale) or 0
     m.reserve = m.nativeLevel and m.nativeLevelWidth + 5 or 0
     local contentWidth = (m.classic and 152 or m.forever and 190 or 230) * m.horizontal - 2 * inset
-    local geometry = not m.skinDisabled and Get(ID, "look") ~= 2 and Get(ID, prefix) and Get(ID, "barGeometry") or 1
+    local geometry = not m.skinDisabled and Get(m, "look") ~= 2 and Get(m, prefix) and Get(m, "barGeometry") or 1
     local totalWidth, uniformHealth, uniformCast, uniformIcon = Style.BarDimensions(geometry, selectedStyle, m.horizontal, m.vertical)
     if totalWidth then contentWidth, m.reserve = totalWidth - 2 * inset, 0 end
     m.classicInset = m.classic and 24.25 * m.horizontal or 0
-    local kind = m.friendlyNPC and "friendlyNpc" or editor.scope == "neutral" and "neutralNpc"
-    m.widthDelta, m.heightDelta = P.Suite.NameplateExtensions.HealthDimensions(P.S.Config(ID), prefix, kind)
-    if m.skinDisabled then m.widthDelta, m.heightDelta = 0, 0 end
+    m.widthDelta = not m.skinDisabled and Get(m, prefix .. "HealthWidthDelta") or 0
+    m.heightDelta = not m.skinDisabled and Get(m, prefix .. "HealthHeightDelta") or 0
     m.barWidth = contentWidth - m.reserve - m.classicInset + m.widthDelta
-    local castEnabled = not m.skinDisabled and Get(ID, "look") ~= 2 and Get(ID, prefix)
+    local castEnabled = not m.skinDisabled and Get(m, "look") ~= 2 and Get(m, prefix)
     m.castBaseWidth = contentWidth - m.classicInset
-    m.castWidth = Style.CastWidth(m.castBaseWidth, m.barWidth, castEnabled and Get(ID, prefix .. "CastWidthMode"),
-        Get(ID, prefix .. "CastManualWidth") or 160, castEnabled and Get(ID, prefix .. "CastWidthDelta") or 0)
+    m.castWidth = Style.CastWidth(m.castBaseWidth, m.barWidth, castEnabled and Get(m, prefix .. "CastWidthMode"),
+        Get(m, prefix .. "CastManualWidth") or 160, castEnabled and Get(m, prefix .. "CastWidthDelta") or 0)
     m.castWidthDelta = m.castWidth - m.castBaseWidth
     m.healthX = -m.reserve / 2 - (m.classic and 8.625 * m.horizontal or 0) - m.widthDelta / 2
     m.castX = m.classic and 8.625 * m.horizontal or 0
@@ -377,7 +375,7 @@ local function Metrics(editor, s, m)
     local iconHeight = uniformIcon or SetupNumber("castIconHeight", (m.classic and 14 or 12) * m.vertical)
     local iconWidth = uniformIcon or SetupNumber("castIconWidth", iconHeight)
     m.castHeight, m.iconWidth, m.iconHeight = Style.CastDimensions(
-        castEnabled and Get(ID, prefix .. "CastHeight"), castEnabled and Get(ID, prefix .. "CastIconSize"),
+        castEnabled and Get(m, prefix .. "CastHeight"), castEnabled and Get(m, prefix .. "CastIconSize"),
         castBaseHeight, iconWidth, iconHeight)
     m.classicCast = SetupToggle("useClassicCastBar", m.classic)
     m.castInside = SetupToggle("spellNameInsideCastBar", style == 2 or style == 4)
@@ -395,14 +393,14 @@ local function RenderFrames(editor, s, m)
     bar:SetSize(m.barWidth, barHeight)
     bar._npNativeWidth, bar._npNativeHeight = m.barWidth - m.widthDelta, m.nativeBarHeight
     bar:ClearAllPoints()
-    bar:SetPoint("CENTER", cell, "CENTER", m.healthX + Get(ID, prefix .. "HealthOffsetX"),
-        -4 + m.heightDelta / 2 + Get(ID, prefix .. "HealthOffsetY"))
+    bar:SetPoint("CENTER", cell, "CENTER", m.healthX + Get(m, prefix .. "HealthOffsetX"),
+        -4 + m.heightDelta / 2 + Get(m, prefix .. "HealthOffsetY"))
     s.cast:SetSize(m.castWidth, m.castHeight)
     s.cast._npNativeWidth = m.castBaseWidth
     s.castName:SetWidth(m.castWidth)
     m.availableNameWidth = math.max(20, m.barWidth - math.min(88, m.barWidth * .45))
     P.NameplatesPreviewDecor.ApplySampleOpacity(editor, s, m)
-    local savedRole = prefix == "enemy" and Get(ID, "enemyPreviewRole") or nil
+    local savedRole = prefix == "enemy" and Get(m, "enemyPreviewRole") or nil
     if prefix == "enemy" and editor.scope ~= "neutral" and editor.previewRole and editor.previewRoleSource ~= savedRole then
         editor.previewRole, editor.sampleScenario = nil, nil
     end
@@ -410,24 +408,19 @@ local function RenderFrames(editor, s, m)
     m.descriptor = m.role and Style.Roles[m.role]
 end
 
-local function RenderTitle(editor, s, m)
+-- The sample's name (no caption above the plate: the preview is the plate).
+local function RenderSampleName(editor, s, m)
     local prefix, descriptor = s.prefix, m.descriptor
     if descriptor then
-        local title = editor.scope == "neutral" and "Neutral" or s.state.target and "ENEMY / TARGET" or "Enemy"
-        s.title:SetText(Tr(title) .. " - " .. Tr(descriptor.label)
-            .. (editor.raidMarked and " - " .. Tr("Raid marked") or ""))
         s.nameText:SetText(Tr(descriptor.sample))
     elseif prefix == "enemy" then
-        s.title:SetText(s.state.target and Tr("ENEMY PLAYER / TARGET") or Tr("Enemy player"))
         P.SetTranslatedText(s.nameText, P.Suite.NameplateText.Sample("friendly"))
     end
-    local visible = m.skinDisabled or Get(ID, "look") == 2 or Get(ID, prefix .. "NameVisible") ~= false or m.npcWorldName
+    local visible = m.skinDisabled or Get(m, "look") == 2 or Get(m, prefix .. "NameVisible") ~= false or m.npcWorldName
         or editor.textSample == "Name"
     s.name:SetShown(visible and editor:LayerOn("name")
         and (editor.textSample == "Name" or not (m.groupOnly and editor.friendlyOutsider)))
     if prefix == "friendly" then
-        s.title:SetText(Tr(m.friendlyNPC and "FRIENDLY / ELITE NPC"
-            or editor.friendlyOutsider and "FRIENDLY / OUTSIDE GROUP" or "FRIENDLY / GROUP"))
         P.SetTranslatedText(s.nameText, m.friendlyNPC and Tr("Friendly Elite") or P.Suite.NameplateText.Sample("friendly"))
     end
 end
@@ -436,7 +429,7 @@ local function RenderVisibility(editor, s, m)
     local prefix, namesOnly, friendlyNPC = s.prefix, m.namesOnly, m.friendlyNPC
     if m.skinDisabled then s.cell:Hide() end
     s.bar:SetShown(not namesOnly and editor:LayerOn("health"))
-    local castMode = Get(ID, "look") == 2 and 1 or Get(ID, "enemyCastEnabled")
+    local castMode = Get(m, "look") == 2 and 1 or Get(m, "enemyCastEnabled")
     local nativeCast = C_CVar.GetCVar("nameplateShowCastBars")
     s.cell.previewCastAllowed = not namesOnly and castMode ~= 3 and (castMode ~= 1 or not P.Suite.Public(nativeCast) or nativeCast ~= "0")
     if not s.static and prefix == editor.sampleKind and s.cell.previewCastAllowed then editor.forceCastDemo = nil end
@@ -446,46 +439,46 @@ local function RenderVisibility(editor, s, m)
     s.cell.previewCastShown, s.cell.previewCastBlocked = m.showCast and not m.skinDisabled, m.skinDisabled or namesOnly or not s.state.cast
     s.cast:SetShown(m.showCast)
     local group = P.NameplatesEditorLayers.AuraGroup(editor, prefix)
-    local model, config = P.Suite.NameplateAuraDisplay, P.S.Config(ID)
-    local auraScale = AuraScale()
+    local model, view = P.Suite.NameplateAuraDisplay, m.view
+    local auraScale = AuraScale(m)
     local scope = model.Scope(prefix)
-    local styled = not m.skinDisabled and config.look ~= 2 and config[prefix]
+    local styled = not m.skinDisabled and view.look ~= 2 and view[prefix]
     for index, frame in ipairs({ s.buffs, s.auras, s.control }) do
         local key = model.Prefix(scope, model.NativeRows[index])
-        frame:SetScale(auraScale * (styled and config[key .. "Scale"] or 100) / 100)
-        frame:SetAlpha((styled and config[key .. "Alpha"] or 100) / 100)
-        frame:SetFrameLevel(s.cell:GetFrameLevel() + (styled and config[key .. "Layer"] or 0) + 1)
+        frame:SetScale(auraScale * (styled and view[key .. "Scale"] or 100) / 100)
+        frame:SetAlpha((styled and view[key .. "Alpha"] or 100) / 100)
+        frame:SetFrameLevel(s.cell:GetFrameLevel() + (styled and view[key .. "Layer"] or 0) + 1)
     end
     s.auras:SetShown(not namesOnly and editor:LayerOn("auras")
-        and (editor.auraSample == "Auras" or model.NativeShown(config, group, "Debuffs")))
+        and (editor.auraSample == "Auras" or model.NativeShown(view, group, "Debuffs")))
     s.buffs:SetShown(not namesOnly and editor:LayerOn("buffs")
-        and (editor.auraSample == "Buffs" or model.NativeShown(config, group, "Buffs")))
+        and (editor.auraSample == "Buffs" or model.NativeShown(view, group, "Buffs")))
     s.control:SetShown(not namesOnly and editor:LayerOn("controlAura")
-        and (editor.auraSample == "ControlAura" or model.NativeShown(config, group, "Control")))
+        and (editor.auraSample == "ControlAura" or model.NativeShown(view, group, "Control")))
 end
 
 local function RoleColorShown(editor, m)
     local role, inDungeon = m.role, editor.inDungeon
-    local scopeColor = inDungeon and Get(ID, "enemyColorsInDungeons") or not inDungeon and Get(ID, "enemyColorsOutside")
-    local kindColor = role and (role ~= 5 or Get(ID, "enemyQuestColors"))
-    return kindColor and scopeColor and editor:LayerOn("roleFill") and Get(ID, "look") ~= 2
-        and Get(ID, "enemyRoleColors")
-        and (role == 12 and Get(ID, "enemyTankMode") or role ~= 12 and Get(ID, "enemy" .. m.descriptor.key .. "Enabled"))
+    local scopeColor = inDungeon and Get(m, "enemyColorsInDungeons") or not inDungeon and Get(m, "enemyColorsOutside")
+    local kindColor = role and (role ~= 5 or Get(m, "enemyQuestColors"))
+    return kindColor and scopeColor and editor:LayerOn("roleFill") and Get(m, "look") ~= 2
+        and Get(m, "enemyRoleColors")
+        and (role == 12 and Get(m, "enemyTankMode") or role ~= 12 and Get(m, "enemy" .. m.descriptor.key .. "Enabled"))
 end
 
 local function RenderHealth(editor, s, m)
     local prefix = s.prefix
     P.NameplatesPreviewLayout.PlaceHealthText(s, m, SetupToggle, Place)
-    local visible = m.skinDisabled or Get(ID, "look") == 2 or Get(ID, prefix .. "HealthTextVisible") ~= false
-    Tint(s.back, Get(ID, prefix .. "BackdropColor"), (Get(ID, prefix .. "BackdropAlpha") or 100) / 100)
-    s.back:SetShown(not m.skinDisabled and not s.healthBackgroundPath and Get(ID, "look") ~= 2 and editor:LayerOn("backdrop")
-        and Get(ID, prefix .. "BackdropEnabled") and Get(ID, prefix .. "BackdropAlpha") > 0)
+    local visible = m.skinDisabled or Get(m, "look") == 2 or Get(m, prefix .. "HealthTextVisible") ~= false
+    Tint(s.back, Get(m, prefix .. "BackdropColor"), (Get(m, prefix .. "BackdropAlpha") or 100) / 100)
+    s.back:SetShown(not m.skinDisabled and not s.healthBackgroundPath and Get(m, "look") ~= 2 and editor:LayerOn("backdrop")
+        and Get(m, prefix .. "BackdropEnabled") and Get(m, prefix .. "BackdropAlpha") > 0)
     local hex = prefix == "enemy" and "c64b52" or "52a873"
-    m.roleFillColor = not m.skinDisabled and RoleColorShown(editor, m) and P.Suite.HostBridge.NameplateRoleHex(P.S.Config(ID), m.descriptor.key)
+    m.roleFillColor = not m.skinDisabled and RoleColorShown(editor, m) and P.Suite.HostBridge.NameplateRoleHex(m.view, m.descriptor.key)
     hex = m.roleFillColor or hex
     m.healthColor = hex
-    if prefix == "enemy" and not m.skinDisabled and Get(ID, "look") ~= 2 then
-        hex = P.NameplatesAuraDraft.Color() or hex
+    if prefix == "enemy" and not m.skinDisabled and Get(m, "look") ~= 2 then
+        hex = P.NameplatesAuraDraft.Color(m.scope) or hex
     end
     local bars = m.barSettings
     local focusTexture = s.state.focus and bars.nativeFocusHealthFillTexture
@@ -493,19 +486,18 @@ local function RenderHealth(editor, s, m)
     P.NameplatesPreviewDecor.PaintHealthFill(s, hex, not m.skinDisabled and fillKey or nil, Tint)
     s.progress:SetWidth(m.barWidth * s.state.health / 100)
     P.NameplatesPreviewDecor.PaintHealthGradient(s, m)
-    local customThreat = Get(ID, "look") ~= 2 and Get(ID, "threatSignalMode") == 2
-    local flashOn = customThreat and Get(ID, "threatFlash")
+    local customThreat = Get(m, "look") ~= 2 and Get(m, "threatSignalMode") == 2
+    local flashOn = customThreat and Get(m, "threatFlash")
         or not customThreat and NativeBit("nameplateThreatDisplay", 2, false)
-    local highlightOn = customThreat and Get(ID, "threatHighlight")
+    local highlightOn = customThreat and Get(m, "threatHighlight")
         or not customThreat and NativeBit("nameplateThreatDisplay", 1, false)
-    Tint(s.aggro, Get(ID, "threatHighlightColorEnabled") and Get(ID, "threatHighlightColor") or "ffe93a")
-    Tint(s.aggroFlash, Get(ID, "threatFlashColorEnabled") and Get(ID, "threatFlashColor") or "ffff00", 0.24)
-    local status = editor.statusSample
-    local showAggro = editor:LayerOn("status") and (status == "Aggro"
-        or not status and (editor.aggroSample or editor.allStatusSamples))
+    Tint(s.aggro, Get(m, "threatHighlightColorEnabled") and Get(m, "threatHighlightColor") or "ffe93a")
+    Tint(s.aggroFlash, Get(m, "threatFlashColorEnabled") and Get(m, "threatFlashColor") or "ffff00", 0.24)
+    -- Aggro is a state of the plate: the Aggro sample, or a selected aggro part.
+    local showAggro = editor:LayerOn("status") and (State.Get(editor, "aggro") or editor.allStatusSamples)
     s.aggro:SetShown(prefix == "enemy" and showAggro and editor:LayerOn("threatHighlight") and highlightOn)
     s.aggroFlash:SetShown(prefix == "enemy" and showAggro and editor:LayerOn("threatFlash") and flashOn)
-    local mode = prefix == "enemy" and (Get(ID, "look") == 2 and 1 or Get(ID, "enemyTextMode")) or 2
+    local mode = prefix == "enemy" and (Get(m, "look") == 2 and 1 or Get(m, "enemyTextMode")) or 2
     local health = s.state.health
     local showPercent = mode == 1 and NativeBit("nameplateInfoDisplay", 1, true) or mode == 2 or mode == 4
     local showValue = mode == 1 and NativeBit("nameplateInfoDisplay", 2, false) or mode == 3 or mode == 4
@@ -515,29 +507,10 @@ local function RenderHealth(editor, s, m)
     s.healthText:SetShown(not m.namesOnly and editor:LayerOn("healthText")
         and (editor.textSample == "HealthText" or visible and (showPercent or showValue)))
     local c = m.barSettings
-    local styled = not m.skinDisabled and not m.namesOnly and Get(ID, "look") ~= 2 and Get(ID, prefix)
+    local styled = not m.skinDisabled and not m.namesOnly and Get(m, "look") ~= 2 and Get(m, prefix)
     local border = styled and editor:LayerOn("border") and Style.OutlineSize(c[prefix .. "OutlineMode"],
         c[prefix .. "BorderEnabled"], c[prefix .. "BorderSize"], c.hideHealthBarBorders)
-    Style.PaintBorder(s.border, s.bar, s.highlightColor and s.highlightSize or border or 0,
-        s.highlightColor or c[prefix .. "BorderColor"])
-end
-
-local function RenderHighlight(editor, s, m)
-    local config, sample = m.barSettings, editor.highlightSample
-    local plan = not m.skinDisabled and not m.namesOnly and config.look ~= 2 and config[s.prefix]
-        and not Style.OutlineOff(config, s.prefix)
-        and editor:LayerOn("health") and editor:LayerOn("highlightBorders") and Style.CompileHighlights(config, sample)
-    local color, selected
-    if plan and sample then
-        color = editor:LayerOn(sample .. "Border") and plan[sample]
-        selected = color and (sample == "target" or sample == "focus")
-    elseif plan then
-        color, selected = Style.HighlightColor(plan,
-            s.state.target and editor:LayerOn("targetBorder"), s.state.focus and editor:LayerOn("focusBorder"),
-            s.prefix == "enemy" and editor.scope ~= "neutral" and editor.aggroSample and editor:LayerOn("aggroBorder"), false)
-    end
-    s.customSelection = selected
-    s.highlightColor, s.highlightSize = color, plan and plan.size
+    Extras().Border(s, border or 0, c[prefix .. "BorderColor"])
 end
 
 local function RenderTarget(editor, s, m)
@@ -546,27 +519,29 @@ local function RenderTarget(editor, s, m)
         or m.levelMode == "classic" and SetupNumber("levelIconWidth", 15 * m.horizontal) + 4) or 0
     local leftGap = level:IsShown() and (m.levelMode == "number" and m.forever and level:GetWidth() + 4
         or m.levelMode == "badge" and not m.forever and level:GetWidth() + 4) or 0
-    local status = editor.statusSample
-    local all = editor.showAll and editor.targetSample ~= false
+    local status, all = editor.statusSample, editor.showAll
+    -- "~= false": the composite draws the arrows until the Sample menu takes the target away.
     local targeted = not (m.npcWorldName or m.nameOnlyScope) and editor:LayerOn("target") and (all or not status or status == "target")
-        and (all or s.state.target or status == "target" or editor.allStatusSamples)
-    local ghosts = not s.static and not editor.compact and editor.showInactive ~= false and not m.skinDisabled and not m.namesOnly
-    Markers.PaintTarget(s, not m.skinDisabled and targeted, rightGap, leftGap, editor.statusOffsetSample, m.barSettings, ghosts)
+        and (State.Shown(editor, "target") or status == "target" or editor.allStatusSamples)
+    Markers.PaintTarget(s, not m.skinDisabled and targeted, rightGap, leftGap, editor.statusOffsetSample, m.barSettings)
 end
 
 local function RenderMarkers(editor, s, m)
-    local prefix = s.prefix
+    local prefix, status = s.prefix, editor.statusSample
     for i = 1, #s.markers do
         local marker = s.markers[i]
-        local size = Get(ID, marker.size)
-        marker.handle:SetSize(size, size)
-        Style.PlaceMarker(marker.handle, s.bar, marker.kind, Get(ID, marker.x), Get(ID, marker.y),
-            Get(ID, prefix .. (marker.kind == "elite" and "EliteMarkerAnchor" or "QuestMarkerAnchor")))
-        Style.PaintMarker(marker.icon, marker.kind, size, Get(ID, marker.color), m.role == 4 and "boss" or "elite")
-        local status = editor.statusSample
-        marker.handle:SetShown(not (m.skinDisabled or m.npcWorldName or m.nameOnlyScope) and editor:LayerOn(marker.kind .. "Marker")
-            and Get(ID, "look") ~= 2
-            and (Get(ID, marker.enabledKey) or editor.statusOffsetSample == marker.kind)
+        -- A plate type that has no copy of the marker's settings has no such marker.
+        local own = State.SettingKey(m.scope, marker.enabledKey) ~= nil
+        if own then
+            local size = Get(m, marker.size)
+            marker.handle:SetSize(size, size)
+            Style.PlaceMarker(marker.handle, s.bar, marker.kind, Get(m, marker.x), Get(m, marker.y),
+                Get(m, prefix .. (marker.kind == "elite" and "EliteMarkerAnchor" or "QuestMarkerAnchor")))
+            Style.PaintMarker(marker.icon, marker.kind, size, Get(m, marker.color), m.role == 4 and "boss" or "elite")
+        end
+        marker.handle:SetShown(own and not (m.skinDisabled or m.npcWorldName or m.nameOnlyScope)
+            and editor:LayerOn(marker.kind .. "Marker") and Get(m, "look") ~= 2
+            and (Get(m, marker.enabledKey) or editor.statusOffsetSample == marker.kind)
             and (editor.showAll or not status or status == marker.kind) and (status == marker.kind or editor.showAll
                 or editor.allStatusSamples == true or prefix == "friendly" and m.friendlyNPC or marker.roles[m.role] == true))
         marker.handle:EnableMouse(not s.static)
@@ -578,22 +553,25 @@ local function RenderFonts(s, m)
     local prefix = s.prefix
     local nativeNameSize = SetupNumber("healthBarFontHeight", (m.classic and 10 or m.forever and 14 or 12) * m.vertical)
     local nativeCastSize = SetupNumber("castBarFontHeight", 10 * m.vertical)
-    PreviewFont(s.nameText, prefix, nativeNameSize, m.npcWorldName or m.skinDisabled)
-    local castSize = PreviewFont(s.castText, prefix .. "Cast", nativeCastSize, m.skinDisabled)
-    PreviewFont(s.castTimeText, prefix .. "Cast", nativeCastSize, m.skinDisabled)
-    PreviewFont(s.castTargetText, prefix .. "Cast", nativeCastSize, m.skinDisabled)
+    local view = m.view
+    PreviewFont(s.nameText, view, prefix, nativeNameSize, m.npcWorldName or m.skinDisabled)
+    local castSize = PreviewFont(s.castText, view, prefix .. "Cast", nativeCastSize, m.skinDisabled)
+    PreviewFont(s.castTimeText, view, prefix .. "Cast", nativeCastSize, m.skinDisabled)
+    PreviewFont(s.castTargetText, view, prefix .. "Cast", nativeCastSize, m.skinDisabled)
     if not m.classicCast then s.castName:SetHeight(math.max(14, castSize)) end
     s.castTime:SetHeight(math.max(14, P.NameplatesPreviewDecor.CastTimeSize(s, castSize)))
     s.castTarget:SetHeight(math.max(14, castSize))
-    local healthSize = PreviewFont(s.value, prefix, nativeNameSize, m.skinDisabled, true)
-    s.healthText:SetHeight(math.max(18, healthSize))
+    local healthSize = PreviewFont(s.value, view, prefix, nativeNameSize, m.skinDisabled, true)
+    local height = math.ceil(math.max(healthSize, s.value:GetStringHeight() or 0))
+    s.healthText:SetHeight(math.max(18, height + 4))
 end
+
 local function CastText(s, m)
     local cast, text = s.cast, s.castName
     if m.classicCast then
         Place(s, text, "TOPLEFT", cast, "TOPLEFT", 0, -m.vertical, "CastText")
-        text:SetPoint("BOTTOMRIGHT", cast, "BOTTOMRIGHT", not m.skinDisabled and Get(ID, s.prefix .. "CastTextOffsetX") or 0,
-            -m.vertical + (not m.skinDisabled and Get(ID, s.prefix .. "CastTextOffsetY") or 0))
+        text:SetPoint("BOTTOMRIGHT", cast, "BOTTOMRIGHT", not m.skinDisabled and Get(m, s.prefix .. "CastTextOffsetX") or 0,
+            -m.vertical + (not m.skinDisabled and Get(m, s.prefix .. "CastTextOffsetY") or 0))
     else
         Place(s, text, "LEFT", cast, m.castInside and "LEFT" or "BOTTOMLEFT",
             m.iconWidth + 2, m.castInside and 0 or -m.iconHeight / 2, "CastText")
@@ -603,21 +581,23 @@ end
 local function RenderCastAndAuras(editor, s, m)
     local prefix, cast = s.prefix, s.cast
     local spellShown = editor:LayerOn("castText")
-        and (editor.castSample == "CastText" or NativeCastDetail("enemyCastSpellName", 1, true))
+        and (editor.castSample == "CastText" or NativeCastDetail(m, "enemyCastSpellName", 1, true))
     s.castName:SetShown(m.showCast and spellShown)
     -- Blizzard anchors the castbar to the plate, not the movable health container.
     Place(s, cast, "TOP", s.cell, "CENTER", m.castX, -4 - m.nativeBarHeight / 2 - m.castSpacing, "Cast")
     CastText(s, m)
     Place(s, s.castTime, "LEFT", cast, "RIGHT", 4, 0, "CastTime")
-    local elapsed = Get(ID, prefix .. "CastTimeFormat") == 2
+    local elapsed = Get(m, prefix .. "CastTimeFormat") == 2
     s.castTime:SetWidth(elapsed and 90 or 38)
     s.castTime:SetShown(m.showCast and not m.skinDisabled and editor:LayerOn("castTime")
-        and (m.castDemo or editor.castSample == "CastTime" or Get(ID, "look") ~= 2 and Get(ID, prefix .. "CastTimeEnabled")))
-    P.NameplatesPreviewLayout.PaintCastTime(s, m.showCast == true and not (s.static or editor.compact or editor.castSample), elapsed)
+        and (m.castDemo or editor.castSample == "CastTime" or Get(m, "look") ~= 2 and Get(m, prefix .. "CastTimeEnabled")))
+    -- The cast keeps playing while castbar parts are edited; an interrupted cast stands still.
+    P.NameplatesPreviewLayout.PaintCastTime(s, m.showCast == true
+        and not (s.static or editor.compact or editor.castingSample == false or State.Get(editor, "interrupted")), elapsed)
     -- DebuffListFrame starts at HealthBarsContainer.LEFT, with its bottom above the bar or name.
     -- Suite compensates for the name offset independently at runtime.
     Place(s, s.auras, "BOTTOMLEFT", s.bar, "TOPLEFT", m.classic and -3.5 * m.horizontal or 0,
-        DebuffPadding() + (m.nameAnchor == 1 and 0 or m.nameSpacing + s.name:GetHeight()), "Auras")
+        DebuffPadding(m) + (m.nameAnchor == 1 and 0 or m.nameSpacing + s.name:GetHeight()), "Auras")
     Place(s, s.buffs, "RIGHT", s.classificationBase, "LEFT", -5, 0, "Buffs")
     Place(s, s.control, "LEFT", s.bar, "RIGHT", 5 + m.reserve + (m.classic and 20.75 * m.horizontal or 0), 0,
         "ControlAura")
@@ -626,38 +606,40 @@ local function RenderCastAndAuras(editor, s, m)
     Place(s, s.softTarget, "BOTTOM", s.cell, "CENTER", 0, 34, "SoftTarget")
     local softKind = prefix == "enemy" and (editor.softInteract and "Interact" or "Enemy") or "Friend"
     local status = editor.statusSample
-    local softTargetOn = NativeToggle("softTargetIconGate", "SoftTargetNameplateSize")
-        and NativeToggle("softTarget" .. softKind, "SoftTargetIcon" .. softKind)
-    local softSample = status == "SoftTarget" or editor.showAll or not status and (editor.softTargetSample or editor.allStatusSamples)
+    local softTargetOn = NativeToggle(m, "softTargetIconGate", "SoftTargetNameplateSize")
+        and NativeToggle(m, "softTarget" .. softKind, "SoftTargetIcon" .. softKind)
+    local softSample = status == "SoftTarget" or State.Shown(editor, "soft") or not status and editor.allStatusSamples
     s.softTarget:SetShown(not m.npcWorldName and editor:LayerOn("softTarget") and softSample
         and (softTargetOn or editor.statusOffsetSample == "SoftTarget"))
+    Extras().SoftTarget(editor, s)
 end
 
 local function RenderRaid(editor, s, m)
     local prefix, raid = s.prefix, s.raid
-    local styled = not m.skinDisabled and Get(ID, "look") ~= 2 and Get(ID, prefix)
-    P.NameplatesPreviewDecor.PlaceRaid(s, m, styled, Get, Place)
+    local styled = not m.skinDisabled and Get(m, "look") ~= 2 and Get(m, prefix)
+    P.NameplatesPreviewDecor.PlaceRaid(s, m, styled, Place)
     local status = editor.statusSample
-    local marked = status == "RaidIcon" or editor.showAll and editor.raidMarked ~= false or not status and (editor.allStatusSamples or editor.raidMarked)
-    local index = editor.raidMarked and editor.raidIndex or 8
-    s.raidTexture:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. index)
+    -- "~= false": the skull until the Sample menu picks another mark or none.
+    local marked = State.Shown(editor, "raid")
+    s.raidTexture:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. (editor.raidIndex or 8))
     raid:SetShown(not (m.npcWorldName or m.nameOnlyScope) and editor:LayerOn("raidIcon") and marked
-        and (not styled or Get(ID, prefix .. "RaidIcon") or editor.statusOffsetSample == "RaidIcon"))
-    local size = styled and Get(ID, prefix .. "RaidIconSize") or 22
+        and (not styled or Get(m, prefix .. "RaidIcon") or editor.statusOffsetSample == "RaidIcon"))
+    local size = styled and Get(m, prefix .. "RaidIconSize") or 22
     raid:SetSize(marked and size or 0, size)
-    raid.previewGhostWidth = size
     s.classificationBase:ClearAllPoints()
     s.classificationBase:SetPoint("RIGHT", raid, "LEFT", 0, 0)
     Place(s, s.classification, "CENTER", s.classificationBase, "CENTER",
-        -Get(ID, prefix .. "RaidIconOffsetX"), -Get(ID, prefix .. "RaidIconOffsetY"), "Classification")
+        -Get(m, prefix .. "RaidIconOffsetX"), -Get(m, prefix .. "RaidIconOffsetY"), "Classification")
     local role = m.role
     if role == 3 then s.nativeElite:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Star")
     else s.nativeElite:SetAtlas("nameplates-icon-elite-gold") end
-    local rarityMode = Get(ID, "look") == 2 and 1 or Get(ID, "enemyRarityIcon")
+    local rarityMode = Get(m, "look") == 2 and 1 or Get(m, "enemyRarityIcon")
     local showRarity = rarityMode == 2 or rarityMode == 1 and NativeBit("nameplateInfoDisplay", 3, true)
     local classificationSample = status == "Classification" or editor.showAll
         or not status and (editor.allStatusSamples or prefix == "enemy" and (role == 3 or role == 4) or m.friendlyNPC)
-    local showClassification = classificationSample and not (m.npcWorldName or m.nameOnlyScope) and (editor.showAll or not marked)
+    -- Never on a player's plate (Blizzard draws it for elite and rare NPCs).
+    local showClassification = classificationSample and (prefix == "enemy" or m.friendlyNPC)
+        and not (m.npcWorldName or m.nameOnlyScope) and (editor.showAll or not marked)
         and editor:LayerOn("classification") and (showRarity or editor.statusOffsetSample == "Classification")
     s.classification:SetShown(showClassification)
     s.classificationBase:SetWidth(showClassification and 20 or 0) -- Blizzard ClassificationFrame collapsesLayout.
@@ -671,34 +653,35 @@ local function RenderCastDetails(editor, s, m)
             -.5 * m.vertical, "CastIcon")
         s.shield:SetSize(0, 0)
         Place(s, s.shield, "TOPLEFT", cast, "TOPLEFT", -20 * m.horizontal, 11 * m.vertical, "CastShield")
-        s.shield:SetPoint("BOTTOMRIGHT", cast, "BOTTOMRIGHT", 13 * m.horizontal + Get(ID, s.prefix .. "CastShieldOffsetX"),
-            -13 * m.vertical + Get(ID, s.prefix .. "CastShieldOffsetY"))
+        s.shield:SetPoint("BOTTOMRIGHT", cast, "BOTTOMRIGHT", 13 * m.horizontal + Get(m, s.prefix .. "CastShieldOffsetX"),
+            -13 * m.vertical + Get(m, s.prefix .. "CastShieldOffsetY"))
     else
         local relative = m.castInside and "LEFT" or "BOTTOMLEFT"
         Place(s, s.castIcon, m.castInside and "LEFT" or "TOPLEFT", cast, relative, 0, 0, "CastIcon")
         s.shield:SetSize(SetupNumber("castBarShieldWidth", m.iconWidth), SetupNumber("castBarShieldHeight", m.iconHeight))
         Place(s, s.shield, "RIGHT", cast, relative, m.iconWidth, m.castInside and 0 or -m.iconHeight / 2, "CastShield")
     end
-    s.shield:SetShown(m.showCast and editor:LayerOn("castShield") and (editor.castSample == "CastShield" or editor.uninterruptible
-        or editor.showAll and editor.uninterruptible ~= false))
+    -- The shield is the uninterruptible cast's: a state (the Uninterruptible sample, or the shield selected).
+    local locked = State.Get(editor, "uninterruptible")
+    s.shield:SetShown(m.showCast and editor:LayerOn("castShield") and locked)
     s.castIcon:SetShown(m.showCast and editor:LayerOn("castIcon") and (editor.castSample == "CastIcon"
-        or (not editor.uninterruptible or m.classicCast) and NativeCastDetail("enemyCastSpellIcon", 2, false)))
+        or (not locked or m.classicCast) and NativeCastDetail(m, "enemyCastSpellIcon", 2, false)))
     Place(s, s.castTarget, "TOPRIGHT", cast, "BOTTOMRIGHT", 0, -1, "CastTarget")
     local targetShown = editor:LayerOn("castTarget")
-        and (editor.castSample == "CastTarget" or NativeCastDetail("enemyCastSpellTarget", 3, false))
+        and (editor.castSample == "CastTarget" or NativeCastDetail(m, "enemyCastSpellTarget", 3, false))
     s.castTarget:SetShown(m.showCast and targetShown)
-    P.NameplatesPreviewDecor.CastIcon(s, Place, Get)
-    P.NameplatesPreviewDecor.CastPresentation(editor, s, m, Get)
-    P.NameplatesPreviewDecor.InterruptedCast(editor, s, m, Get)
+    P.NameplatesPreviewDecor.CastIcon(s, Place)
+    P.NameplatesPreviewDecor.CastPresentation(editor, s, m)
+    P.NameplatesPreviewDecor.InterruptedCast(editor, s, m)
 end
 
 local function RenderNameText(editor, s, m)
     if m.skinDisabled then return end
-    local Text, config = P.Suite.NameplateText, P.S.Config(ID)
+    local Text, view = P.Suite.NameplateText, m.view
     s.nameFormatState = s.nameFormatState or {}
     local enemyPlayer = s.prefix == "enemy" and editor.enemyPlayer
     s.nameFormatState.sampleNPC = s.prefix == "enemy" and not enemyPlayer
-    local look = Text.Compile(config, s.prefix, m.scope)
+    local look = Text.Compile(view, s.prefix, m.scope)
     if m.npcWorldName then
         if look.customColor then Text.PaintColor(s.nameText, s.nameFormatState, look) end
     else
@@ -707,44 +690,51 @@ local function RenderNameText(editor, s, m)
     local scope = m.nameOnlyScope
     if not scope or look.customColor then return end
     if enemyPlayer then
-        local color = Get(ID, "enemyPlateNameClassColor") and RAID_CLASS_COLORS and RAID_CLASS_COLORS.WARRIOR
+        local color = Get(m, "enemyPlateNameClassColor") and RAID_CLASS_COLORS.WARRIOR
         if color then s.nameText:SetTextColor(color.r, color.g, color.b, 1) end
         return
     end
     local r, g, b = P.RGB(m.healthColor)
-    local byType = Get(ID, scope .. "PlateNameTypeColor")
+    local byType = Get(m, scope .. "PlateNameTypeColor")
     local customColor = not byType and Text.CustomNameColor(look)
     if customColor then
         r, g, b = customColor.r, customColor.g, customColor.b
     elseif byType and scope == "friendlyNpc" then
-        local red, green, blue, custom = P.Suite.NameplateExtensions.NameOnlyNPCColor(config, scope)
+        local red, green, blue, custom = P.Suite.NameplateExtensions.NameOnlyNPCColor(view, scope)
         if red and (custom or (r == 1 and g == 1 and b == 1)) then r, g, b = red, green, blue end
     elseif byType and not m.roleFillColor then
-        if scope == "neutral" and Get(ID, "enemyNeutralEnabled") ~= false then
-            r, g, b = P.RGB(Get(ID, "enemyNeutralColor"))
-        elseif scope == "enemy" and m.descriptor and Get(ID, "enemy" .. m.descriptor.key .. "Enabled") ~= false then
-            r, g, b = P.RGB(Get(ID, "enemy" .. m.descriptor.key .. "Color"))
+        if scope == "neutral" and Get(m, "enemyNeutralEnabled") ~= false then
+            r, g, b = P.RGB(Get(m, "enemyNeutralColor"))
+        elseif scope == "enemy" and m.descriptor and Get(m, "enemy" .. m.descriptor.key .. "Enabled") ~= false then
+            r, g, b = P.RGB(Get(m, "enemy" .. m.descriptor.key .. "Color"))
         end
     end
     s.nameText:SetTextColor(r, g, b, 1)
 end
 
+-- The plate's states (NameplatesPreviewState): not the target by default, so
+-- the plain border shows; the execute sample drops under the execute health.
+local function SampleState(editor, s, m)
+    local Is = State.Get
+    s.state.target, s.state.focus = Is(editor, "target"), Is(editor, "focus")
+    local health = s.baseHealth
+    if Is(editor, "execute") and Get(m, "executePulseEnabled") then
+        health = math.max(1, math.min(health, (Get(m, "executePulsePercent") or 20) - 2))
+    end
+    s.state.health = health
+end
+
 local function Render(editor, s)
     s.cell:SetShown(editor.sampleKind == s.prefix)
-    s.title:SetShown(editor:LayerOn("guides"))
     local m = Metrics(editor, s, s.metrics)
-    m.barSettings = Style.ScopeBars(editor.barSettings or P.S.Config(ID), m.scope)
+    m.view, m.barSettings = State.View(m.scope), State.Bars(editor, m.scope)
     if not editor.showAll and editor.statusSample and editor.statusSample ~= "Level" then m.levelMode = nil end
-    local sample = editor.highlightSample
-    local normalSelection = not sample or sample == "aggro"
-    s.state.target = sample == "target" or normalSelection
-        and (editor.targetSample == true or s.prefix == "enemy" and editor.targetSample ~= false)
-    s.state.focus = sample == "focus" or normalSelection and editor.focusSample == true
+    SampleState(editor, s, m)
     RenderFrames(editor, s, m)
-    RenderTitle(editor, s, m)
+    RenderSampleName(editor, s, m)
     RenderVisibility(editor, s, m)
-    P.NameplatesPreviewLayout.RenderName(s, m, Get, SetupNumber, Place)
-    RenderHighlight(editor, s, m)
+    P.NameplatesPreviewLayout.RenderName(s, m, SetupNumber, Place)
+    Extras().Ring(editor, s, m)
     local bars = m.barSettings
     local enabled, direction, _, hover = Style.NameplateShapeSettings(bars)
     local shaped = enabled and (s.prefix == "enemy" or type(direction) == "table")
@@ -761,28 +751,32 @@ local function Render(editor, s)
     RenderMarkers(editor, s, m)
     RenderFonts(s, m)
     RenderNameText(editor, s, m)
-    P.NameplatesPreviewDecor.PaintMirroredHeader(s, m, Get, P.S.Config(ID))
+    P.NameplatesPreviewDecor.PaintMirroredHeader(s, m)
     RenderCastAndAuras(editor, s, m)
     RenderRaid(editor, s, m)
     RenderCastDetails(editor, s, m)
     P.NameplatesPreviewDecor.Power(editor, s, m)
     P.NameplatesPreviewDecor.Paint(editor, s, m)
-    if Style.Status then P.NameplatesPreviewDecor.PaintStatus(editor, s, m, Get) end
+    P.NameplatesPreviewDecor.PaintStatus(editor, s, m)
     P.NameplatesPreviewDecor.ExtraText(editor, s, m)
     P.NameplatesAdvancedAuras.Render(editor, s, m)
     P.NameplatesPreviewDecor.FilterAuras(s)
+    Extras().Paint(editor, s, m)
     P.NameplatesPreviewLayout.PrioritizeHandles(s)
 end
 
 local function Sample(editor, prefix, x)
-    local s = { prefix = prefix, metrics = {}, static = editor.isGroupSample,
-        state = { health = prefix == "enemy" and 53 or 100, target = prefix == "enemy", cast = true } }
+    local health = prefix == "enemy" and 53 or 100
+    local s = { prefix = prefix, metrics = {}, static = editor.isGroupSample, baseHealth = health,
+        state = { health = health, target = false, cast = true } }
     local cell = CreateFrame("Frame", nil, editor.stage)
     cell:SetSize(260, 124)
     cell:SetPoint("CENTER", editor.stage, "CENTER", x, 0)
     editor.sampleCells[prefix], s.cell = cell, cell
-    s.title = Text(cell, prefix == "enemy" and Tr("ENEMY / TARGET") or Tr("FRIENDLY"), 10, { 0.7, 0.75, 0.8 })
-    s.title:SetPoint("TOP", cell, "TOP", 0, 0)
+    if not s.static then
+        editor.samplesByPrefix = editor.samplesByPrefix or {}
+        editor.samplesByPrefix[prefix] = s
+    end
     BuildBar(editor, s, cell)
     BuildNameAndLevel(s, cell)
     BuildMarkers(editor, s, cell)
@@ -791,7 +785,7 @@ local function Sample(editor, prefix, x)
     BuildRaidAndDetails(s, cell)
     P.NameplatesPreviewDecor.Build(editor, s)
     BindElements(editor, s)
-    if P.Suite.PixelLayoutRegion then P.Suite.PixelLayoutRegion(cell) end -- Blizzard pixel layout for all of the above.
+    P.Suite.PixelLayoutRegion(cell) -- Blizzard pixel layout for all of the above.
     editor.renderers[#editor.renderers + 1] = function() Render(editor, s) end
     return s
 end

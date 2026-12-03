@@ -1,9 +1,13 @@
 local _, P = ...
-local M, W = P.M, P.W
+local M = P.M
 local Style, Auras = P.Suite.NameplateStyle, P.Suite.NameplateAuraDisplay
 local ID, PAGE = "nameplates", "suite_nameplates"
 local Markers = P.NameplatesEditorMarkers
 local NativeBit = Style.NativeBit
+local function State() return P.NameplatesPreviewState end
+-- A setting of the plate type the editor edits, by legacy name: its value, and the key that holds it.
+local function Value(ui, name) return State().Setting(State().Scope(ui), name) end
+local function Key(ui, name) return State().SettingKey(State().Scope(ui), name) end
 
 -- The nameplate preview's layers: which layer a sample shows, the live
 -- settings behind it and the click and right-click actions on a layer
@@ -19,11 +23,9 @@ local DECOR_LAYERS = {
     targetScale = "targetScaleEnabled",
 }
 function Layers.DecorSetting(ui, key)
-    local suffix = DECOR_LAYERS[key]
-    if not suffix or not suffix:match("^[A-Z]") then return suffix end
-    local scope = ui.scope or ui.sampleKind
-    if P.Get(ID, Style.AppearanceSwitch(scope, "outline")) then return scope .. "Style" .. suffix end
-    return ui.sampleKind .. suffix
+    local name = DECOR_LAYERS[key]
+    if name and name:match("^[A-Z]") then name = ui.sampleKind .. name end
+    return name and Key(ui, name)
 end
 local DecorSetting = Layers.DecorSetting
 
@@ -38,7 +40,7 @@ local LAYERS, LAYER_COLORS
 local function PrepareLayers()
     if LAYERS then return LAYERS end
     LAYER_COLORS = {
-        guides = { 0.42, 0.72, 1.00 }, health = { 0.25, 0.90, 0.42 },
+        health = { 0.25, 0.90, 0.42 },
         backdrop = { 0.80, 0.55, 0.25 }, border = { 0.85, 0.70, 0.25 }, roleFill = { 0.30, 0.78, 0.55 },
         highlightBorders = { 0.85, 0.70, 0.25 },
         targetBorder = { 1, 1, 1 }, focusBorder = { 1, 0.4, 1 },
@@ -54,7 +56,7 @@ local function PrepareLayers()
     }
     for key in pairs(DECOR_LAYERS) do LAYER_COLORS[key] = LAYER_COLORS.border end
     LAYERS = {
-        { "guides", "Guides", "enemy" }, { "health", "Blizzard health", "enemy" },
+        { "health", "Blizzard health", "enemy" },
         { "name", "Name", "elements" }, { "healthText", "HP text", "elements" },
         { "enemyPower", "Enemy power bar", "enemyPower" }, { "cast", "Castbar", "castbar" },
         { "auras", "Debuffs", "auras" }, { "buffs", "Buffs", "auras" }, { "controlAura", "Control effects", "auras" },
@@ -80,6 +82,7 @@ local function PrepareLayers()
     }
     return LAYERS
 end
+-- The setting each layer opens, by legacy name (Key gives the plate type's own).
 local LAYER_SETTING = {
     health = "enemyHealthWidthDelta", backdrop = "enemyBackdropEnabled", border = "enemyOutlineMode",
     highlightBorders = "highlightTarget",
@@ -93,14 +96,14 @@ local LAYER_SETTING = {
 }
 local FRIENDLY_CAST_SETTINGS = { cast = "friendlyCastHeight", castText = "friendlyCastTextEnabled",
     castTime = "friendlyCastTimeEnabled", castIcon = "friendlyCastIconSize" }
-local function NativeToggle(key, cvar)
-    local mode = P.Get(ID, "look") ~= 2 and P.Get(ID, key) or 1
+local function NativeToggle(ui, key, cvar)
+    local mode = Value(ui, "look") ~= 2 and P.Get(ID, key) or 1
     if mode ~= 1 then return mode == 2 end
     return Style.NativeToggle(cvar, false)
 end
 
-local function ThreatOn(key)
-    if P.Get(ID, "look") ~= 2 and P.Get(ID, "threatSignalMode") == 2 then
+local function ThreatOn(ui, key)
+    if Value(ui, "look") ~= 2 and P.Get(ID, "threatSignalMode") == 2 then
         return P.Get(ID, key)
     end
     return NativeBit("nameplateThreatDisplay", key == "threatHighlight" and 1 or 2, false)
@@ -108,8 +111,8 @@ end
 
 local function SoftOn(ui)
     local name = ui.sampleKind == "enemy" and (ui.softInteract and "Interact" or "Enemy") or "Friend"
-    return NativeToggle("softTargetIconGate", "SoftTargetNameplateSize")
-        and NativeToggle("softTarget" .. name, "SoftTargetIcon" .. name)
+    return NativeToggle(ui, "softTargetIconGate", "SoftTargetNameplateSize")
+        and NativeToggle(ui, "softTarget" .. name, "SoftTargetIcon" .. name)
 end
 
 local function AuraGroup(ui, side)
@@ -119,13 +122,14 @@ local function AuraGroup(ui, side)
 end
 
 local AURA_KIND = { auras = "Debuffs", buffs = "Buffs", controlAura = "Control" }
+local CAST_KEYS = { cast = true, castText = true, castTime = true, castIcon = true, castShield = true, castTarget = true }
 Layers.AuraElement = { Auras = "auras", Buffs = "buffs", ControlAura = "controlAura" }
 local function AuraSetting(ui, key)
     return Auras.NativeSetting(AuraGroup(ui), AURA_KIND[key])
 end
 
 local function AuraOn(ui, key)
-    return Auras.NativeShown(P.S.Config(ID), AuraGroup(ui), AURA_KIND[key])
+    return Auras.NativeShown(State().View(State().Scope(ui)), AuraGroup(ui), AURA_KIND[key])
 end
 
 local function Register(widget, key, label)
@@ -175,26 +179,22 @@ local NAME_ONLY_SETTING = { enemy = "enemyPlateNameOnly", neutral = "neutralPlat
 local function NameOnlySetting(ui, key)
     local hidden = NAME_ONLY_HIDDEN[key] or CHILD[key] and not CHILD[key].nameOnly
     if not hidden or ui.editFullPlate or P.Get(ID, "enabled") == false then return nil end
-    local extensions = P.Suite.NameplateExtensions
-    local scope = ui.sampleKind == "friendly" and ui.friendlyElite and "friendlyNpc"
-        or ui.sampleKind == "enemy" and ui.scope == "neutral" and "neutral" or ui.sampleKind
-    if extensions and extensions.CustomNameOnly(P.S.Config(ID), scope, true) then return NAME_ONLY_SETTING[scope] end
+    local scope = State().SampleScope(ui, ui.sampleKind)
+    if P.Suite.NameplateExtensions.CustomNameOnly(P.S.Config(ID), scope, true) then return NAME_ONLY_SETTING[scope] end
 end
 
 function Layers.Available(ui, key)
-    if key == "guides" then return true end
     if Layers.NPCWorldNames(ui) then return false end
     if key == "status" then return true end
     if NameOnlySetting(ui, key) then return false end
-    local skinned = P.Get(ID, "look") ~= 2
+    local skinned = Value(ui, "look") ~= 2
     local child = CHILD[key]
     if HIGHLIGHT_SAMPLES[key] or child then
         -- Status samples ignore the friendly names-only mode; aura groups do not.
         local namesOnly = (not child or child.parent == "auras") and FriendlyNamesOnly(ui)
-        local extensions = P.Suite.NameplateExtensions
         return skinned and not namesOnly and P.Get(ID, "enabled") ~= false and P.Get(ID, ui.sampleKind) ~= false
-            and (not extensions or extensions.SkinEnabled(P.S.Config(ID), ui.scope or ui.sampleKind))
-            and (key ~= "aggroBorder" or ui.sampleKind == "enemy" and ui.scope ~= "neutral")
+            and P.Suite.NameplateExtensions.SkinEnabled(P.S.Config(ID), State().Scope(ui))
+            and (key ~= "aggroBorder" or ui.sampleKind == "enemy")
     end
     if key == "threshold" or key == "focusMarker" then return skinned and ui.sampleKind == "enemy" end
 
@@ -208,10 +208,13 @@ function Layers.Available(ui, key)
     if (key == "buffs" or key == "controlAura") and ui.sampleKind == "friendly"
         and ui.friendlyElite then return false end
     if AURA_KIND[key] and FriendlyNamesOnly(ui) then return false end
-    if key == "classification" then return not skinned or P.Get(ID, "enemyRarityIcon") ~= 3 end
-    if key == "raidIcon" then return not skinned or P.Get(ID, ui.sampleKind .. "RaidIcon") end
+    -- Blizzard's elite / rare icon: never on a player's plate (NameplatesElements.Applies).
+    if key == "classification" then
+        return (ui.sampleKind ~= "friendly" or ui.friendlyElite) and (not skinned or P.Get(ID, "enemyRarityIcon") ~= 3)
+    end
+    if key == "raidIcon" then return not skinned or Value(ui, ui.sampleKind .. "RaidIcon") end
     if key == "cast" then return not skinned or P.Get(ID, "enemyCastEnabled") ~= 3 end
-    if key == "castTime" then return skinned and P.Get(ID, ui.sampleKind .. "CastTimeEnabled") end
+    if key == "castTime" then return skinned and Value(ui, ui.sampleKind .. "CastTimeEnabled") end
     if key == "eliteMarker" or key == "questMarker" then
         return skinned
     end
@@ -223,115 +226,94 @@ function Layers.Available(ui, key)
     return true
 end
 
-local function OutlineSetting(ui)
-    local scope = ui.scope or ui.sampleKind
-    local toggle = Style.AppearanceSwitch(scope, "outline")
-    return P.Get(ID, toggle) and scope .. "StyleOutlineMode" or toggle
+-- A highlight ring (target, focus, mouseover, and the aggro one on enemy plates) is on for the plate type.
+local function AnyHighlight(ui)
+    return Value(ui, "highlightTarget") or Value(ui, "highlightFocus") or Value(ui, "highlightMouseover")
+        or ui.sampleKind == "enemy" and Style.AggroHighlightEnabled(State().View(State().Scope(ui)))
 end
+
+local function OutlineSetting(ui) return Key(ui, ui.sampleKind .. "OutlineMode") end
 
 local function OutlineSize(config, side)
     return Style.OutlineSize(config[side .. "OutlineMode"], config[side .. "BorderEnabled"],
         config[side .. "BorderSize"], config.hideHealthBarBorders)
 end
 
-function Layers.Active(ui, key)
-    if not ui:LayerOn(key) or not ui:LayerAvailable(key) then return false end
-    if CHILD[key] then return true end -- its own sample shows or hides it (Describe checks the handle).
-    if HIGHLIGHT_SAMPLES[key] then
-        return ui:LayerOn("highlightBorders") and ui:LayerOn("health") and ui.highlightSample == HIGHLIGHT_SAMPLES[key]
-    end
-    local setting = DecorSetting(ui, key)
-    if setting then
-        local value = P.Get(ID, setting)
-        return value == true
-    end
-    if key == "backdrop" then
-        return P.Get(ID, ui.sampleKind .. "BackdropEnabled")
-            and P.Get(ID, ui.sampleKind .. "BackdropAlpha") > 0
-    end
-    if key == "border" then
-        return OutlineSize(Style.ScopeBars(ui.barSettings or P.S.Config(ID), ui.scope), ui.sampleKind) > 0
-    end
-    if key == "highlightBorders" then
-        local c = P.S.Config(ID)
-        return ui.highlightSample ~= nil or c.highlightTarget or c.highlightFocus or c.highlightMouseover
-            or ui.sampleKind == "enemy" and Style.AggroHighlightEnabled(c)
-    end
-    if key == "roleFill" then return P.Get(ID, "enemyRoleColors") end
-    if key == "target" then
-        return Markers.TargetActive(ui) and (ui.showAll and ui.targetSample ~= false or ui.statusSample == "target" or ui.allStatusSamples
-            or ui.highlightSample == "target" or ui.targetSample == true or ui.targetSample == nil and ui.sampleKind == "enemy")
-    end
+-- Whether the part shows in the sample, or shows as soon as it is selected
+-- (an exclusive state such as the target ring or the uninterruptible cast
+-- resolves from the selected part: NameplatesPreviewState). Off parts and
+-- parts the Sample menu switched off are not active.
+
+-- The castbar's parts while the sample casts (the shield: as soon as it is
+-- selected, the uninterruptible cast).
+local function CastActive(ui)
+    return ui:LayerOn("cast") and (ui.castSample ~= nil or ui.castingSample ~= false)
+end
+
+local function MarkerActive(ui, key, role)
+    local kind = key == "eliteMarker" and "Elite" or "Quest"
+    if not Value(ui, ui.sampleKind .. kind .. "Marker") then return false end
+    if ui.sampleKind == "friendly" then return ui.friendlyElite == true end
+    if ui.showAll or ui.statusSample == (key == "eliteMarker" and "elite" or "quest") or ui.allStatusSamples then return true end
+    return key == "eliteMarker" and (role == 3 or role == 4) or key == "questMarker" and role == 5
+end
+
+local function SampleActive(ui, key)
+    if key == "target" then return Markers.TargetActive(ui) and State().Shown(ui, "target") end
     if AURA_KIND[key] then return AuraOn(ui, key) end
-    if key == "threatFlash" or key == "threatHighlight" then
-        return ui.aggroSample and ThreatOn(key)
-    end
-    if key == "softTarget" then
-        return (ui.softTargetSample or ui.showAll) and SoftOn(ui)
-    end
-    if key == "enemyPower" then return P.Get(ID, "enemyPowerEnabled") == true end
+    if key == "threatFlash" or key == "threatHighlight" then return ui.aggroSample ~= false and ThreatOn(ui, key) end
+    if key == "softTarget" then return State().Shown(ui, "soft") and SoftOn(ui) end
+    if key == "enemyPower" then return Value(ui, "enemyPowerEnabled") == true end
     if key == "level" then
         local classic = Style.ClassicNativePlate(P.Get(ID, "nativeStyle"))
         return P.NameplatesPreviewDecor.LevelMode(ui, ui.sampleKind, classic, FriendlyNamesOnly(ui)) ~= nil
     end
-    if key == "raidIcon" then
-        return ui.showAll and ui.raidMarked ~= false or ui.raidMarked == true or ui.statusSample == "RaidIcon"
-            or ui.allStatusSamples == true
-    end
-    if (key == "cast" or key == "castText" or key == "castTime" or key == "castIcon" or key == "castTarget" or key == "castShield")
-        and (not ui:LayerOn("cast") or not ui.castSample and ui.castingSample == false) then return false end
-    if key == "castShield" then
-        return ui.uninterruptible == true or ui.castSample == "CastShield" or ui.showAll and ui.uninterruptible ~= false
-    end
-    if key == "focusMarker" then
-        return ui.showAll and ui.focusSample ~= false or ui.statusSample == "focusMarker" or ui.allStatusSamples
-            or ui.highlightSample == "focus" or ui.focusSample == true
-    end
+    if key == "raidIcon" then return State().Shown(ui, "raid") end
+    if CAST_KEYS[key] then return CastActive(ui) end
+    if key == "focusMarker" then return State().Shown(ui, "focus") end
     local role = not ui.enemyPlayer and (ui.questSample and 5 or ui.previewRole or P.Get(ID, "enemyPreviewRole"))
     if key == "classification" then
         return ui.showAll or ui.statusSample == "Classification" or ui.allStatusSamples
-            or not ui.raidMarked and (ui.sampleKind == "friendly" and ui.friendlyElite
+            or ui.raidMarked == false and (ui.sampleKind == "friendly" and ui.friendlyElite
             or ui.sampleKind == "enemy" and (role == 3 or role == 4))
     end
-    if key == "eliteMarker" or key == "questMarker" then
-        local kind = key == "eliteMarker" and "Elite" or "Quest"
-        if not P.Get(ID, ui.sampleKind .. kind .. "Marker") then return false end
-        if ui.sampleKind == "friendly" then return ui.friendlyElite == true end
-        if ui.showAll or ui.statusSample == (key == "eliteMarker" and "elite" or "quest") or ui.allStatusSamples then return true end
-        return key == "eliteMarker" and (role == 3 or role == 4) or key == "questMarker" and role == 5
-    end
+    if key == "eliteMarker" or key == "questMarker" then return MarkerActive(ui, key, role) end
     return true
 end
 
-local function FocusLayer(ui, section, key)
-    if P.Combat() then return end
-    if Layers.NPCWorldNames(ui) then
-        OpenSetting("friendlyNPCs")
-        return
+function Layers.Active(ui, key)
+    if not ui:LayerOn(key) or not ui:LayerAvailable(key) then return false end
+    if CHILD[key] then return true end -- its own sample shows or hides it (Describe checks the handle).
+    -- A highlight border: the same test as the sample's ring (NameplatesPreviewExtras.RingColor).
+    if HIGHLIGHT_SAMPLES[key] then
+        return P.NameplatesPreviewExtras.RingColor(ui, ui.sampleKind, HIGHLIGHT_SAMPLES[key]) ~= nil
     end
-    if key == "status" then
-        P.OpenNameplateStatusSection(ui.sampleKind, nil, ui.scope)
-        return
+    local setting = DecorSetting(ui, key)
+    if setting then return P.Get(ID, setting) == true end
+    if key == "backdrop" then
+        return Value(ui, ui.sampleKind .. "BackdropEnabled") and (Value(ui, ui.sampleKind .. "BackdropAlpha") or 0) > 0
     end
-    if key == "castShield" then
-        if ui:CanPickElement() then return ui:Edit("cast", "CastShield") end
-        P.OpenNameplateCastDetail(ui.sampleKind, "general")
-        return
+    if key == "border" then
+        return OutlineSize(State().Bars(ui, State().Scope(ui)), ui.sampleKind) > 0
     end
-    if key == "castTarget" and ui.sampleKind == "friendly" then
-        P.OpenNameplateCastDetail("friendly", "spell")
-        return
-    end
+    if key == "highlightBorders" then return AnyHighlight(ui) end
+    if key == "roleFill" then return Value(ui, "enemyRoleColors") end
+    return SampleActive(ui, key)
+end
+
+-- Resolve the right-click destination without opening it. The parts list uses this same result for its hint.
+local function FocusDestination(ui, key)
+    if Layers.NPCWorldNames(ui) then return "setting", "friendlyNPCs" end
+    if key == "status" then return "status" end
+    if key == "castShield" then return ui:CanPickElement() and "sample" or "cast", "general" end
+    if key == "castTarget" and ui.sampleKind == "friendly" then return "cast", "spell" end
     if CHILD[key] then
         local switch = P.NameplatesElements.Presence(ui, P.NameplatesElements.BY_KEY[key])
-        if switch and (P.OpenNameplateStatusItem(ui.sampleKind, switch, ui.scope) or OpenSetting(switch)) then return end
+        if switch and P.NameplatesRegistry.PartOf(switch) then return "setting", switch end
     end
-    if section == "enemy" and ui.sampleKind == "friendly" then section = "friendly" end
-    if section == "elements" and ui.sampleKind == "friendly"
-        and (key == "name" or key == "level" or key == "healthText") then section = "friendly" end
     local setting = HIGHLIGHT_SETTINGS[HIGHLIGHT_SAMPLES[key]] or DecorSetting(ui, key) or LAYER_SETTING[key]
     if ui.sampleKind == "friendly" and FRIENDLY_CAST_SETTINGS[key] then
-        section, setting = "friendlyCast", FRIENDLY_CAST_SETTINGS[key]
+        setting = FRIENDLY_CAST_SETTINGS[key]
     elseif key == "border" then
         setting = OutlineSetting(ui)
     elseif key == "backdrop" then
@@ -339,7 +321,7 @@ local function FocusLayer(ui, section, key)
     elseif key == "raidIcon" then
         setting = ui.sampleKind .. "RaidIcon"
     elseif key == "health" then
-        setting = P.NameplatesSize.HealthScope(ui, ui.sampleKind) .. "HealthWidthDelta"
+        setting = ui.sampleKind .. "HealthWidthDelta"
     elseif ui.sampleKind == "friendly" and key == "target" then
         setting = "enemyTargetHideFriendly"
     elseif ui.sampleKind == "friendly" and (key == "name" or key == "healthText" or key == "level") then
@@ -349,7 +331,7 @@ local function FocusLayer(ui, section, key)
     if AURA_KIND[key] then
         setting = AuraSetting(ui, key)
         if not ui:LayerAvailable(key) and ui.sampleKind == "friendly" and not ui.friendlyElite then
-            section, setting = "friendly", "friendlyNamesOnly"
+            setting = "friendlyNamesOnly"
         end
     elseif key == "softTarget" then
         local name = ui.sampleKind == "enemy" and (ui.softInteract and "Interact" or "Enemy") or "Friend"
@@ -358,80 +340,85 @@ local function FocusLayer(ui, section, key)
     elseif key == "eliteMarker" or key == "questMarker" then
         setting = ui.sampleKind .. (key == "eliteMarker" and "Elite" or "Quest") .. "Marker"
     end
-    if P.OpenNameplateStatusItem(ui.sampleKind, setting, ui.scope) or OpenSetting(setting) then return end
-    if key == "castTarget" and P.OpenNameplateCastDetail(ui.sampleKind, "spell") then return end
-    local target = section == "elements" and P.SelectNameplatesEnemyTab("elements")
-        or ui.sections and ui.sections[section]
-    if target and W.FocusCollapsibleSection then
-        W.FocusCollapsibleSection(target, { persist = true, flash = true })
-    end
+    setting = setting and Key(ui, setting)
+    if setting and P.NameplatesRegistry.PartOf(setting) then return "setting", setting end
+    if key == "castTarget" then return "cast", "spell" end
 end
-Layers.Focus = FocusLayer
 
-local CAST_LAYERS = { cast = true, castText = true, castTime = true, castIcon = true, castShield = true, castTarget = true }
+function Layers.RightClickDiffers(ui, def)
+    local route = FocusDestination(ui, def.key)
+    return route ~= nil and route ~= "sample"
+end
+
+function Layers.Focus(ui, _, key)
+    if P.Combat() then return end
+    local route, target = FocusDestination(ui, key)
+    if route == "setting" then return OpenSetting(target) end
+    if route == "sample" then return ui:Edit("cast", "CastShield") end
+    if route == "cast" then return P.OpenNameplateCastDetail(ui.sampleKind, target) end
+    if route == "status" then return P.OpenNameplateStatusSection(ui.sampleKind, nil, ui.scope) end
+end
 
 local function DisabledFeature(ui, key, c)
     if AURA_KIND[key] and not AuraOn(ui, key) then return AuraSetting(ui, key) end
     if key == "enemyPower" then
         if not c.enemy then return "enemy" end
-        if not c.enemyPowerEnabled then return "enemyPowerEnabled" end
+        if not Value(ui, "enemyPowerEnabled") then return Key(ui, "enemyPowerEnabled") end
     end
     if key == "target" and not Markers.TargetActive(ui) then
-        return c.enemyTargetMarker and "enemyTargetHideFriendly" or "enemyTargetMarker"
+        if Value(ui, "enemyTargetMarker") then return Key(ui, "enemyTargetHideFriendly") end
+        return Key(ui, "enemyTargetMarker")
     end
     if key == "softTarget" and not SoftOn(ui) then
-        if not NativeToggle("softTargetIconGate", "SoftTargetNameplateSize") then return "softTargetIconGate" end
+        if not NativeToggle(ui, "softTargetIconGate", "SoftTargetNameplateSize") then return "softTargetIconGate" end
         local name = ui.sampleKind == "enemy" and (ui.softInteract and "Interact" or "Enemy") or "Friend"
         return "softTarget" .. name
     end
-    if (key == "threatFlash" or key == "threatHighlight") and not ThreatOn(key) then
+    if (key == "threatFlash" or key == "threatHighlight") and not ThreatOn(ui, key) then
         return c.threatSignalMode == 2 and key or "threatSignalMode"
     end
 end
 
-local function DisabledHighlight(ui, key, config)
+local function DisabledHighlight(ui, key)
     local sample = HIGHLIGHT_SAMPLES[key]
     if sample == "aggro" then
-        if not Style.AggroHighlightEnabled(config) then return "highlightAggro" end
+        if not Style.AggroHighlightEnabled(State().View(State().Scope(ui))) then return Key(ui, "highlightAggro") end
     elseif sample then
         local setting = HIGHLIGHT_SETTINGS[sample]
-        if not config[setting] then return setting end
-    elseif key == "highlightBorders" and not (config.highlightTarget or config.highlightFocus or config.highlightMouseover
-        or ui.sampleKind == "enemy" and Style.AggroHighlightEnabled(config)) then
-        return "highlightTarget"
+        if not Value(ui, setting) then return Key(ui, setting) end
+    elseif key == "highlightBorders" and not AnyHighlight(ui) then
+        return Key(ui, "highlightTarget")
     end
 end
 
 local function BlockedLayer(ui, key)
-    if key == "guides" then return end
     if Layers.NPCWorldNames(ui) then return "friendlyNPCs" end
-    local c, side = P.S.Config(ID), ui.sampleKind
-    if key == "name" and c.look ~= 2 and c[side] and c[side .. "NameVisible"] == false then return side .. "NameVisible" end
+    local c, side = State().View(State().Scope(ui)), ui.sampleKind
+    if key == "name" and c.look ~= 2 and c[side] and Value(ui, side .. "NameVisible") == false then
+        return Key(ui, side .. "NameVisible")
+    end
     if key == "healthText" and side == "enemy" and c.look ~= 2 and c.enemyTextMode == 5 then return "enemyTextMode" end
-    if CAST_LAYERS[key] and c.look ~= 2 and c.enemyCastEnabled == 3 then return "enemyCastEnabled" end
+    if CAST_KEYS[key] and c.look ~= 2 and c.enemyCastEnabled == 3 then return "enemyCastEnabled" end
     local nameOnly = NameOnlySetting(ui, key)
     if nameOnly then return nameOnly end
     -- Friendly names-only plates carry no level (Level.lua ShowsNumber).
     if key == "level" and c.look ~= 2 and FriendlyNamesOnly(ui) then return "friendlyNamesOnly" end
     if not ui:LayerAvailable(key) then
-        if c.look == 2 then return "look" end
+        if c.look == 2 then return Key(ui, "look") end
         return true
     end
     local setting = DecorSetting(ui, key)
-    if key == "level" and c.look ~= 2 then setting = side .. "LevelEnabled" end
-    if key == "eliteMarker" then setting = side .. "EliteMarker" end
-    if key == "questMarker" then setting = side .. "QuestMarker" end
-    if setting and c[setting] == false then return setting end
-    if key == "roleFill" and not c.enemyRoleColors then return "enemyRoleColors" end
+    if key == "level" and c.look ~= 2 then setting = Key(ui, side .. "LevelEnabled") end
+    if key == "eliteMarker" then setting = Key(ui, side .. "EliteMarker") end
+    if key == "questMarker" then setting = Key(ui, side .. "QuestMarker") end
+    if setting and P.Get(ID, setting) == false then return setting end
+    if key == "roleFill" and not Value(ui, "enemyRoleColors") then return Key(ui, "enemyRoleColors") end
     if key == "backdrop" then
-        if not c[side .. "BackdropEnabled"] then return side .. "BackdropEnabled" end
-        if c[side .. "BackdropAlpha"] == 0 then return side .. "BackdropAlpha" end
+        if not Value(ui, side .. "BackdropEnabled") then return Key(ui, side .. "BackdropEnabled") end
+        if Value(ui, side .. "BackdropAlpha") == 0 then return Key(ui, side .. "BackdropAlpha") end
     end
-    if key == "border" then
-        local bars = Style.ScopeBars(ui.barSettings or c, ui.scope)
-        if OutlineSize(bars, side) <= 0 then return OutlineSetting(ui) end
-    end
-    return DisabledHighlight(ui, key, c) or DisabledFeature(ui, key, c)
+    if key == "border" and OutlineSize(State().Bars(ui, State().Scope(ui)), side) <= 0 then return OutlineSetting(ui) end
+    return DisabledHighlight(ui, key) or DisabledFeature(ui, key, c)
 end
 
 function Layers.SetShown(ui, key, show)

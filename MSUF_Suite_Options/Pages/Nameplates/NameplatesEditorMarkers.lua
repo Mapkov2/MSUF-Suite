@@ -1,8 +1,8 @@
 local _, P = ...
-local ID = "nameplates"
 local Markers = {}
 P.NameplatesEditorMarkers = Markers
 local Style, Tr = P.Suite.NameplateStyle, P.Tr
+local function State() return P.NameplatesPreviewState end
 
 function Markers.BindTarget(editor, sample)
     local prefix, cell = sample.prefix, sample.cell
@@ -27,20 +27,21 @@ local function PlaceHandle(handle, marker, size, visible)
     handle:SetFrameLevel(marker:GetFrameLevel() + 1)
 end
 
-function Markers.PaintTarget(sample, targeted, rightGap, leftGap, positionSample, bars, previewInactive)
-    local config = P.S.Config(ID)
-    local prefix = sample.prefix
+-- The target arrows as the game draws them on the target's plate; drawn
+-- only while the sample shows them (a part that is off is not drawn).
+-- positionSample "targetPair": the "Both arrows" handle moves the pair.
+function Markers.PaintTarget(sample, targeted, rightGap, leftGap, positionSample, bars)
+    local m, prefix = sample.metrics, sample.prefix
+    local view = State().View(m.scope)
     local editArrow = positionSample == "target" or positionSample == "targetRight" or positionSample == "targetPair"
-    local canDraw = config.look ~= 2 and config[prefix] and (config.enemyTargetMarker or editArrow)
-        and (editArrow or prefix == "enemy" or not config.enemyTargetHideFriendly)
+    local canDraw = view.look ~= 2 and view[prefix] and (view.enemyTargetMarker or editArrow)
+        and (editArrow or prefix == "enemy" or not view.enemyTargetHideFriendly)
     local visible = targeted and canDraw
-    local place = canDraw and (visible or previewInactive)
-    local target = place and Style.TargetConfig(config, bars, prefix)
+    local target = visible and Style.TargetConfig(view, bars, prefix)
     if target and positionSample == "targetRight" and target.bossTargetLayout == "SINGLE" then
         target.bossTargetLayout = "BOTH_IN"
     end
-    local marker = Style.PaintTarget(sample.targetVisual, sample.bar, place, target, sample.cell, rightGap, leftGap)
-    if place and not visible and sample.targetVisual.targetHost then sample.targetVisual.targetHost:Hide() end
+    local marker = Style.PaintTarget(sample.targetVisual, sample.bar, visible, target, sample.cell, rightGap, leftGap)
     local size = target and target.bossTargetSize
     PlaceHandle(sample.primaryArrow, marker, size, visible)
     local right
@@ -56,6 +57,7 @@ function Markers.PaintTarget(sample, targeted, rightGap, leftGap, positionSample
 end
 
 function Markers.TargetActive(ui)
-    return P.Get(ID, "enemyTargetMarker")
-        and (ui.sampleKind == "enemy" or not P.Get(ID, "enemyTargetHideFriendly"))
+    local scope = State().Scope(ui)
+    return State().Setting(scope, "enemyTargetMarker")
+        and (ui.sampleKind == "enemy" or not State().Setting(scope, "enemyTargetHideFriendly"))
 end

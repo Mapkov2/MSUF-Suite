@@ -22,6 +22,9 @@ local textureAnchors, extensionAnchors = 0, 0
 -- The cold-layout handoff: the plate and the cast height it had when the
 -- layout owner reported its final geometry.
 local layouts, layoutPlate, layoutHeight = 0, nil, nil
+local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+plateSupport.NameplateKinds(root, NS)
+local function Views(config) return plateSupport.NameplateViews(NS, config) end
 local private = { NS = NS,
     Textures = { inUse = true, OnAnchors = function() textureAnchors = textureAnchors + 1 end,
         OnLayout = function(uf)
@@ -41,7 +44,9 @@ local function Frame()
     local f = { points = {} }
     function f:SetPoint(point, owner, relative, x, y)
         calls = calls + 1
-        self.points[point] = { owner, relative, x, y }
+        local anchor = self.points[point] or {}
+        self.points[point] = anchor
+        anchor[1], anchor[2], anchor[3], anchor[4] = owner, relative, x, y
     end
     function f:SetHeight(h) calls = calls + 1; self.height = h end
     function f:SetSize(w, h) calls = calls + 1; self.width, self.height = w, h end
@@ -144,7 +149,7 @@ for _, forever in ipairs({ false, true }) do
                 local layout, row = private.Layout, auras.BuffListFrame
                 local auraConfig = { look = 1, enemy = true, barGeometry = 1,
                     auraEnemyBuffScale = 150, auraEnemyBuffAlpha = 40, auraEnemyBuffLayer = 2 }
-                layout.Configure(auraConfig)
+                layout.Configure(Views(auraConfig))
                 row.restricted = true
                 layout.Apply(uf, "enemy", auraConfig)
                 assert(module.pendingPlates[uf] and not row.scale)
@@ -168,7 +173,7 @@ for _, forever in ipairs({ false, true }) do
                 layout.Apply(uf, "enemy", auraConfig)
                 auraConfig.auraEnemyBuffScale, auraConfig.auraEnemyBuffAlpha, auraConfig.auraEnemyBuffLayer = 100, 100, 0
                 auraConfig.auraEnemyDebuffScale = 175
-                layout.Configure(auraConfig)
+                layout.Configure(Views(auraConfig))
                 layout.Apply(uf, "enemy", auraConfig)
                 auras.restricted = nil
                 layout.Apply(uf, "enemy", auraConfig)
@@ -177,7 +182,7 @@ for _, forever in ipairs({ false, true }) do
                 layout.Restore(uf, true)
                 auras.DebuffListFrame.scale, auraConfig.auraEnemyDebuffScale = nil, nil
                 auraConfig.auraEnemyBuffScale = 150
-                layout.Configure(auraConfig)
+                layout.Configure(Views(auraConfig))
                 row.GetScale = function() return "secret" end
                 layout.Apply(uf, "enemy", auraConfig)
                 row.restricted, module.pendingPlates[uf] = true, nil
@@ -185,7 +190,7 @@ for _, forever in ipairs({ false, true }) do
                 assert(not module.pendingPlates[uf], "a never-owned restricted property demanded a restore")
                 row.restricted, row.GetScale = nil, getScale
                 auraConfig.auraEnemyBuffScale, auraConfig.auraEnemyBuffAlpha, auraConfig.auraEnemyBuffLayer = 150, 40, 2
-                layout.Configure(auraConfig)
+                layout.Configure(Views(auraConfig))
                 local function AuraCycle()
                     layout.Apply(uf, "enemy", auraConfig)
                     assert(row.scale == 1.5 and row.alpha == .4 and row.layer == 6,
@@ -218,7 +223,7 @@ for _, forever in ipairs({ false, true }) do
             local config = { look = 4, barGeometry = 2, nativeStyle = style + 2, enemy = true,
                 enemyHealthWidthDelta = 41, enemyHealthHeightDelta = 7 }
             module.config = config
-            private.Layout.Configure(config)
+            private.Layout.Configure(Views(config))
             local firstLayout = layouts
             private.Layout.Apply(uf, "enemy", config)
             assert(layouts == firstLayout + 1 and layoutPlate == uf
@@ -229,7 +234,7 @@ for _, forever in ipairs({ false, true }) do
                 local cast = container.castBar
                 cast.Text = Frame()
                 config.enemyCastHeight, config.enemyCastTextOffsetY = 16, 13
-                private.Layout.Configure(config)
+                private.Layout.Configure(Views(config))
                 private.Layout.Apply(uf, "enemy", config)
                 private.Layout.InvalidateName(uf)
                 combat = true
@@ -299,14 +304,14 @@ for _, forever in ipairs({ false, true }) do
                 assert(cast.height == 16 and cast.Text.y == 13, "combat exit did not finish the cast layout")
                 module.pendingPlates[uf] = nil
                 config.enemyCastHeight, config.enemyCastTextOffsetY = nil, nil
-                private.Layout.Configure(config)
+                private.Layout.Configure(Views(config))
                 private.Layout.Apply(uf, "enemy", config)
 
                 local buff, debuff = auras.BuffListFrame, auras.DebuffListFrame
                 local cc, loc = auras.CrowdControlListFrame, auras.LossOfControlFrame
                 cc.restricted = true
                 config.auraEnemyBuffScale, config.auraEnemyControlAlpha, config.auraEnemyControlLayer = 150, 65, 3
-                private.Layout.Configure(config)
+                private.Layout.Configure(Views(config))
                 private.Layout.Apply(uf, "enemy", config)
                 assert(buff.scale == 1.5 and not buff.alpha and not buff.layer and not debuff.scale)
                 assert(loc.alpha == .65 and loc.layer == 7 and not cc.alpha and module.pendingPlates[uf])
@@ -314,7 +319,7 @@ for _, forever in ipairs({ false, true }) do
                 private.Layout.Reapply(uf, "enemy", config)
                 assert(cc.alpha == .65 and cc.layer == 7 and loc.layer == 7)
                 config.auraEnemyBuffScale, config.auraEnemyControlAlpha, config.auraEnemyControlLayer = 100, 100, 0
-                private.Layout.Configure(config)
+                private.Layout.Configure(Views(config))
                 private.Layout.Apply(uf, "enemy", config)
                 assert(buff.scale == 1 and cc.alpha == 1 and cc.layer == 4 and loc.alpha == 1 and loc.layer == 4)
             end
@@ -395,7 +400,7 @@ for _, forever in ipairs({ false, true }) do
                 config.enemyAurasOffsetX = 7
                 GetCVarNumberOrDefault = function() return 0 end
                 NamePlateConstants.DEBUFF_PADDING_CVAR = "padding"
-                private.Layout.Configure(config)
+                private.Layout.Configure(Views(config))
                 private.Layout.Apply(uf, "enemy", config)
                 assert(debuffs.points.LEFT[3] == 7)
                 local unit = uf.unit
@@ -413,7 +418,7 @@ for _, forever in ipairs({ false, true }) do
                 uf.hook(uf)
                 assert(debuffs.points.LEFT[3] == 0, "recycled native reset did not restore the fixed XML link")
                 config.enemyAurasOffsetX = 0
-                private.Layout.Configure(config)
+                private.Layout.Configure(Views(config))
                 module.activeUnits[unit] = uf
                 private.Layout.Apply(uf, "enemy", config)
                 Check()
@@ -422,34 +427,34 @@ for _, forever in ipairs({ false, true }) do
                 private.Layout.Reapply(uf, "enemy", config)
                 assert(soft.forbiddenChecks == 0, "untouched zero offset probed native access")
                 config.enemySoftTargetOffsetX = 8
-                private.Layout.Configure(config)
+                private.Layout.Configure(Views(config))
                 private.Layout.Apply(uf, "enemy", config)
                 assert(soft.forbiddenChecks == 1 and soft.x == nil, "forbidden target marker was moved")
                 soft.forbidden = false
                 private.Layout.Reapply(uf, "enemy", config)
                 assert(soft.forbiddenChecks == 2 and soft.x == 8, "allowed marker was not moved")
-                private.Layout.Configure(config)
+                private.Layout.Configure(Views(config))
                 private.Layout.Apply(uf, "enemy", config)
                 assert(soft.forbiddenChecks == 2, "already applied offset probed native access")
                 config.enemySoftTargetOffsetX = 0
-                private.Layout.Configure(config)
+                private.Layout.Configure(Views(config))
                 private.Layout.Apply(uf, "enemy", config)
                 assert(soft.forbiddenChecks == 3 and soft.x == 0, "reset skipped native access or left the offset")
             end
             Native(uf); uf.hook(uf); Check()
             -- Dragging changes the preset label, never the saved size basis.
             config.look = 3
-            private.Layout.Configure(config); private.Layout.Apply(uf, "enemy", config); Check()
+            private.Layout.Configure(Views(config)); private.Layout.Apply(uf, "enemy", config); Check()
             config.enemyCastHeight, config.enemyCastIconSize, config.enemyCastWidthDelta = 28, 40, 36
             config.enemyCastOffsetX, config.enemyCastOffsetY = 9, -4
             config.enemyCastIconOffsetX, config.enemyCastIconOffsetY = 11, 8
             -- Switching from offsets-only to explicit width must release the
             -- old SetPointsOffset before composing both values into the edges.
             config.enemyCastWidthDelta = 0
-            private.Layout.Configure(config); private.Layout.Apply(uf, "enemy", config)
+            private.Layout.Configure(Views(config)); private.Layout.Apply(uf, "enemy", config)
             assert(cast.castBar.x == 9 and cast.castBar.y == -4)
             config.enemyCastWidthDelta = 36
-            private.Layout.Configure(config); private.Layout.Apply(uf, "enemy", config)
+            private.Layout.Configure(Views(config)); private.Layout.Apply(uf, "enemy", config)
             local function CheckCastWidth(delta)
                 local inside = setup.spellNameInsideCastBar
                 local left, right = inside and "TOPLEFT" or "LEFT", inside and "BOTTOMRIGHT" or "RIGHT"
@@ -476,15 +481,15 @@ for _, forever in ipairs({ false, true }) do
             if selected == 2 and scale == 1 then
                 local icon = cast.castBar.Icon
                 config.enemyCastWidthMode, config.enemyCastManualWidth, config.enemyCastIconZoom = 3, 185, 200
-                private.Layout.Configure(config); private.Layout.Apply(uf, "enemy", config)
+                private.Layout.Configure(Views(config)); private.Layout.Apply(uf, "enemy", config)
                 CheckCastWidth(185 - (230 - 24))
                 assert(icon.coords[1] == .25 and icon.coords[6] == .25 and icon.coords[7] == .75)
                 config.enemyCastWidthMode, config.enemyCastIconZoom = 2, 100
-                private.Layout.Configure(config); private.Layout.Apply(uf, "enemy", config)
+                private.Layout.Configure(Views(config)); private.Layout.Apply(uf, "enemy", config)
                 CheckCastWidth(41)
                 assert(icon.coords[1] == 0 and icon.coords[7] == 1)
                 config.enemyCastWidthMode = 1
-                private.Layout.Configure(config); private.Layout.Apply(uf, "enemy", config)
+                private.Layout.Configure(Views(config)); private.Layout.Apply(uf, "enemy", config)
                 CheckCastWidth(36)
             end
             Near(cast.height, 28 + (setup.spellNameInsideCastBar and 0 or 40))
@@ -518,12 +523,12 @@ for _, forever in ipairs({ false, true }) do
             -- restores each cast dimension independently from Blizzard.
             private.Layout.Apply(uf, "enemy", config)
             config.barGeometry = 1
-            private.Layout.Configure(config); private.Layout.Apply(uf, "enemy", config)
+            private.Layout.Configure(Views(config)); private.Layout.Apply(uf, "enemy", config)
             Near(health.height, setup.healthBarHeight + 7)
             Near(cast.castBar.height, 28)
             CheckCastWidth(36)
             config.enemyCastHeight, config.enemyCastIconSize, config.enemyCastWidthDelta = 0, 0, 0
-            private.Layout.Configure(config); private.Layout.Apply(uf, "enemy", config)
+            private.Layout.Configure(Views(config)); private.Layout.Apply(uf, "enemy", config)
             Near(health.height, setup.healthBarHeight + 7)
             Near(cast.castBar.height, setup.castBarHeight)
             Near(cast.castBar.Icon.width, setup.castIconWidth)
@@ -609,6 +614,7 @@ local function CheckNativeNameWidth(forever)
     C_Timer = { After = function() error("a name width scheduled a timer") end }
     private.NameText = {}
     local function ConfigureWidth(width)
+        Views(config)
         private.NameText.limits = { enemy = width and { pixels = width, healthSize = 10 } }
         layout.NameLimits()
     end
@@ -624,7 +630,7 @@ local function CheckNativeNameWidth(forever)
             and left[3] == 4 and right[3] == 70,
             "configured name did not receive a stable 66-unit span")
     end
-    layout.Configure(config)
+    layout.Configure(Views(config))
     Apply()
     Unclipped()
     assert(name.reads == 0, "a disabled width limit queried the name")
@@ -711,7 +717,7 @@ local function CheckNativeNameWidth(forever)
     config.enemyTextMode = 2
     config.enemyNameOffsetX, config.enemyNameOffsetY = 9, -4
     name.text = "Public name with custom offsets"
-    layout.Configure(config)
+    layout.Configure(Views(config))
     ConfigureWidth(66)
     Apply()
     assert(name.points.LEFT[3] == 13 and name.points.RIGHT[3] == 79 and name.points.LEFT[4] == -4
@@ -724,7 +730,7 @@ local function CheckNativeNameWidth(forever)
         local key = index == 1 and "LEFT" or "RIGHT"
         return key, unpack(self.points[key])
     end
-    layout.Configure(config)
+    layout.Configure(Views(config))
     Apply()
     local manual, capPoints = NS.NameplateText.NameAnchor(config, "enemy"), name.points
     combat = true
@@ -746,7 +752,7 @@ local function CheckNativeNameWidth(forever)
     private.UnitKinds[friendly] = "friendlyPlayer"
     config.friendly, config.friendlyCenterName = true, true
     NamePlateSetupOptions.healthBarToNameAboveSpacing = 2
-    layout.Configure(config)
+    layout.Configure(Views(config))
     layout.Apply(friendly, "friendly", config)
     assert(friendlyName.points.BOTTOMLEFT and friendlyName.reads == 0,
         "a friendly name received the hostile dungeon width state")

@@ -20,10 +20,10 @@ local function LayerOn(editor, key)
 end
 
 -- The ordinary sample owns all painters and geometry. These display-only
--- editors carry independent sample facts while sharing the current settings.
+-- editors carry independent sample facts and draw each plate type with its own settings.
 local function Build(ui)
     local frame = CreateFrame("Frame", nil, ui.stage)
-    if P.Suite and P.Suite.PixelLayoutRegion then P.Suite.PixelLayoutRegion(frame) end
+    P.Suite.PixelLayoutRegion(frame)
     frame:SetSize(WIDTH, HEIGHT)
     frame:SetPoint("CENTER", ui.stage, "CENTER", 0, 0)
     local group = { frame = frame, samples = {} }
@@ -36,10 +36,13 @@ local function Build(ui)
             textSample = false, auraSample = false,
             targetSample = index == 1, focusSample = false, aggroSample = false, highlightSample = false,
             raidMarked = false, raidIndex = 8, softTargetSample = false, uninterruptible = false,
+            -- The compare plates keep their own facts: never the editor's
+            -- selected-part states, hover or sample switches.
+            stateOverride = false, mouseoverSample = false, hoverHealth = false, opacitySample = false,
             previewRole = info.role, previewRoleSource = P.Get("nameplates", "enemyPreviewRole"),
         }, { __index = ui })
         local sample = P.NameplatesPreview.Sample(editor, info.side, 0)
-        sample.state.health, sample.state.cast = info.health, info.cast == true
+        sample.baseHealth, sample.state.health, sample.state.cast = info.health, info.health, info.cast == true
         sample.castProgress:SetValue(57)
         sample.cell:ClearAllPoints()
         sample.cell:SetPoint("CENTER", frame, "CENTER", (index - 2.5) * 270, -8)
@@ -70,28 +73,10 @@ function Multi.Set(ui, enabled)
     ui:Paint()
 end
 
-function Multi.Attach(ui)
-    local button = P.T.Button(ui.toolbar or ui.body, "Compare all", 108, 20)
-    -- The caption toggles; one width fits both translated captions on one line.
-    P.SetButtonText(button, P.Tr("Single preview"))
-    P.PreviewCanvas.FitToolbarButton(button)
-    P.SetButtonText(button, P.Tr("Compare all"))
-    P.PreviewCanvas.FitToolbarButton(button)
-    -- Compare all and the sample switches share one menu.
-    button:SetScript("OnClick", function(self) P.NameplatesEditorTools.OpenPreviewMenu(ui, self) end)
-    P.NameplatesEditorLayers.Register(button, "groupPreview", "Compare all")
-    if P.M.AddTooltip then
-        P.M.AddTooltip(button, "Compare all", "Compare every nameplate type, or choose what the sample shows.", { hook = true })
-    end
-    ui.groupPreviewButton = button
-end
-
+-- The compared plates while Compare plate types (the page's ... menu) is on;
+-- the preview toolbar's "Single preview" returns to the editor.
 function Multi.Paint(ui)
-    if not ui.groupPreviewButton then return false end
     local active = ui.groupPreviewEnabled
-    P.SetButtonText(ui.groupPreviewButton, P.Tr(active and "Single preview" or "Compare all"))
-    ui.samples:SetShown(not ui.compact and not active)
-    ui.raidPalette:SetShown(not ui.compact and not active)
     if not active then
         if ui.groupPreview then ui.groupPreview.frame:Hide() end
         return false

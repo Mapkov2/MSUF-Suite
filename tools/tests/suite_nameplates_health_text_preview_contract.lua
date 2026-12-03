@@ -9,6 +9,7 @@ local P = {
     M = { PreviewSelectionBar = {} }, W = {},
     Suite = { Public = function(value) return value ~= "secret" end },
 }
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewState.lua"))("MSUF_Suite_Options", P)
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewLayout.lua"))("MSUF_Suite_Options", P)
 local Layout = assert(P.NameplatesPreviewLayout)
 

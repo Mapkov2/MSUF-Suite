@@ -14,6 +14,9 @@ local NS = {
     AnchorPoints = {},
     IsSecret = function(value) return not Public(value) end,
 }
+local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+plateSupport.NameplateKinds(root, NS)
+local function Views(config) return plateSupport.NameplateViews(NS, config) end
 local private = { NS = NS, Suite = NS, Extensions = { OnAnchors = Noop } }
 PixelUtil = { SetPoint = function(region, ...) region:SetPoint(...) end }
 UnitIsGameObject, UnitIsFriend = Noop, Noop
@@ -85,7 +88,7 @@ for _, forever in ipairs({ false, true }) do
         enemyHealthTextOffsetX = -6, enemyHealthTextOffsetY = -14, enemySoftTargetOffsetY = 5 }
     local module = { active = true, config = config, activeUnits = {}, pendingPlates = {}, levelLabels = {}, castTimes = {} }
     Layout.Bind(module)
-    Layout.Configure(config)
+    Layout.Configure(Views(config))
     local function Apply(uf)
         module.activeUnits[uf.unit] = uf
         Layout.Apply(uf, "enemy", config)
@@ -148,13 +151,13 @@ for _, forever in ipairs({ false, true }) do
         assert(bar.LeftText.x == -4, "combat moved a name-only or restricted plate")
     end
     config.enemyTextMode, config.enemyMirrorHeader = 2, true
-    Layout.Configure(config)
+    Layout.Configure(Views(config))
     local mirrored, bar = Plate()
     Apply(mirrored)
     assert(bar.LeftText.x == -4, "combat moved the ordinary anchor for a mirrored percent header")
     config.enemyTextMode, config.enemyMirrorHeader = 4, false
     config.enemyHealthTextOffsetX, config.enemyHealthTextOffsetY = 0, 0
-    Layout.Configure(config)
+    Layout.Configure(Views(config))
     local unchanged = Plate()
     local before = checks
     Apply(unchanged)
@@ -162,6 +165,7 @@ for _, forever in ipairs({ false, true }) do
     combat = false
 
     local neutral, neutralHealth = Plate()
+    private.UnitKinds[neutral] = "neutralNpc"
     local name = neutral.name
     neutral.isPlayer = false
     neutral.CastBarsContainer = Region()
@@ -186,7 +190,7 @@ for _, forever in ipairs({ false, true }) do
     neutral:UpdateAnchors()
     config.neutralPlateNameOnly, config.neutralCenterName = true, true
     config.enemyNameOffsetX, config.enemyNameOffsetY = -32, 5
-    Layout.Configure(config)
+    Layout.Configure(Views(config))
     combat = true
     name.protected = true
     Apply(neutral)
@@ -213,7 +217,7 @@ for _, forever in ipairs({ false, true }) do
     config.neutralPlateNameOnly = false
     config.enemyHealthHeightDelta = 6
     function neutral.HealthBarsContainer:SetHeight(h) self.height = h end
-    Layout.Configure(config)
+    Layout.Configure(Views(config))
     Apply(neutral)
     assert(name.points.BOTTOMLEFT[1] == neutral and name.points.BOTTOMRIGHT[1] == neutral and name.points.BOTTOMLEFT[4] == 56,
         "health bars ignored the center setting")
@@ -225,7 +229,7 @@ for _, forever in ipairs({ false, true }) do
     cast.Icon, cast.Text = Region(), Region()
     neutral.CastBarsContainer.castBar = cast
     config.enemyCastTextOffsetY = 13
-    Layout.Configure(config)
+    Layout.Configure(Views(config))
     cast.Text.protected = true
     neutral:UpdateAnchors()
     assert(name.points.BOTTOMLEFT[4] == 50, "protected cast used custom health sizing")
@@ -239,7 +243,7 @@ for _, forever in ipairs({ false, true }) do
     config.enemyCastTextOffsetY = nil
     combat = false
     config.neutralCenterName = false
-    Layout.Configure(config)
+    Layout.Configure(Views(config))
     Apply(neutral)
     local restored = forever and name.points.RIGHT or name.points.BOTTOMRIGHT
     assert(name.points.BOTTOMLEFT[1] == neutral.HealthBarsContainer and restored[1] == (forever and neutral.PlayerLevelDiffFrame or neutralHealth.Text)
@@ -247,7 +251,7 @@ for _, forever in ipairs({ false, true }) do
         "disabling centering did not restore both native anchors and the manual offset")
     config.neutralPlateNameOnly = true
     private.FriendlyNames = { IsNameOnly = function(f) return f == neutral end }
-    Layout.Configure(config)
+    Layout.Configure(Views(config))
     Apply(neutral)
     local only = assert(name.points.BOTTOMLEFT, "lost original name alignment")
     assert(only[1] == neutral.HealthBarsContainer and only[3] == -32 and only[4] == 7
@@ -257,7 +261,7 @@ for _, forever in ipairs({ false, true }) do
     assert(name.points.BOTTOMRIGHT[1] == neutral.HealthBarsContainer,
         "target rebuild restored the collapsed HP lane")
     NS.AnchorPoints[5], config.enemyNameRelativeAnchor = "TOPRIGHT", 6
-    Layout.Configure(config)
+    Layout.Configure(Views(config))
     Apply(neutral)
     assert(name.points.TOPLEFT[1] == neutralHealth and name.points.TOPRIGHT[1] == neutralHealth and name.justify == "RIGHT",
         "a name-only plate lost the chosen manual alignment")

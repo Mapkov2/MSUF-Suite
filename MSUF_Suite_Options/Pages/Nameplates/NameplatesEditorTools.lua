@@ -1,16 +1,19 @@
 local _, P = ...
-local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
--- The nameplate preview's tool rows: zoom, snap and guides under the canvas,
--- the sample switches on it, the target and focus samples and the raid mark
--- palette. NameplatesEditor.lua builds them through Tools.Build and
--- Tools.BuildRaidPalette.
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
+-- The nameplate preview's tool rows: the shared preview toolbar above the
+-- canvas (Menu/PreviewToolbar.lua: the Sample menu with its states and the
+-- raid mark, the background picker; "Single preview" while Compare plate
+-- types shows), zoom and snap under the canvas and the selected part's tools
+-- on it (Reset, Layer, Both arrows ...). NameplatesEditor.lua builds them
+-- through Tools.Build and Tools.BuildSelection. The preview is the true
+-- plate: no captions, no hints, no ghosts, no name chips, no preview-only
+-- hiding, no "Open settings" (a click on an element selects its part).
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local ID = "nameplates"
 local H = M.PreviewHelpers or {}
 local Layers = P.NameplatesEditorLayers
 local Elements = P.NameplatesElements
-local Templates = P.NameplatesLayoutTemplates
-local Register, OpenSetting = Layers.Register, Layers.OpenSetting
+local Register = Layers.Register
 local Layout = P.NameplatesPreviewLayout
 local Snap = P.PreviewSnap
 local Tools = {}
@@ -22,8 +25,9 @@ function Tools.PixelBorder(owner)
     for _, edge in ipairs(border.edges or {}) do PixelLayoutRegion(edge) end
     return border
 end
-local RAID_MARK_NAMES = { [0] = "Off", [1] = "Star", [2] = "Circle", [3] = "Diamond",
-    [4] = "Triangle", [5] = "Moon", [6] = "Blue square", [7] = "Cross", [8] = "Skull" }
+local RAID_MARK_NAMES = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
+local RAID_ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
+local function State() return P.NameplatesPreviewState end
 local SNAP_HELP = "While dragging, elements snap to the edges and centers of the other elements and of the plate. Hold Alt to place freely."
 
 local function Button(parent, key, label, width, action)
@@ -34,20 +38,9 @@ local function Button(parent, key, label, width, action)
     return button
 end
 
-local function BuildZoomTools(ui)
-    local body, canvas = ui.body, ui.canvas
-    local tools = CreateFrame("Frame", nil, body)
-    tools:SetPoint("TOPLEFT", canvas, "BOTTOMLEFT", 0, -4)
-    tools:SetPoint("TOPRIGHT", canvas, "BOTTOMRIGHT", 0, -4)
-    ui.tools = tools
-    tools:SetHeight(46)
-    local fit = Button(tools, "fit", "Fit", 36, function() Layout.Fit(ui) end)
-    local actual = Button(tools, "actual", "1:1", 36, function() Layout.SetZoom(ui, 1) end)
-    local zoomOut = Button(tools, "zoomOut", "-", 24, function() Layout.StepZoom(ui, -1) end)
-    ui.zoomLabel = T.Font(tools, "GameFontDisableSmall", "100%", T.colors.text)
-    ui.zoomLabel:SetJustifyH("CENTER")
-    ui.zoomLabel:SetWordWrap(false)
-    local zoomIn = Button(tools, "zoomIn", "+", 24, function() Layout.StepZoom(ui, 1) end)
+local ZOOM_HELP = "The current zoom. Click: 100%."
+
+local function BuildSnap(ui, tools)
     local snap = Button(tools, "snap", "Snap", 52, function()
         Snap.SetEnabled(not Snap.Enabled())
         P.PreviewInteraction.RefreshLayerButton(ui.snapButton, Snap.Enabled())
@@ -61,24 +54,33 @@ local function BuildZoomTools(ui)
             return true
         end })
     if M.AddTooltip then M.AddTooltip(snap, "Snap", SNAP_HELP, { hook = true }) end
-    -- The preview guides (sample titles and outlines) were a layer chip.
-    local guides = Button(tools, "guides", "Guides", 58, function() Layers.Toggle(ui, "guides") end)
-    ui.guidesButton = guides
-    HM.SkipHistoryCheckpoint(guides)
-    if M.AddTooltip then M.AddTooltip(guides, "Guides", "Click: show or hide preview guides", { hook = true }) end
-    local inactive = Button(tools, "inactiveElements", "Show inactive elements", 126, function()
-        ui.showInactive = ui.showInactive == false
-        ui:Paint()
-    end)
-    ui.inactiveButton = inactive
-    HM.SkipHistoryCheckpoint(inactive)
-    local templates = Button(tools, "layoutTemplates", "Layout templates", 100, function(button) Templates.Open(ui, button) end)
-    ui.templatesButton = templates
-    HM.SkipHistoryCheckpoint(templates)
-    for _, button in ipairs({ fit, actual, zoomOut, zoomIn, snap, guides, inactive, templates }) do P.PreviewCanvas.FitToolbarButton(button) end
-    ui.zoomControls = { { fit, fit:GetWidth() }, { actual, actual:GetWidth() }, { zoomOut, zoomOut:GetWidth() },
-        { ui.zoomLabel, 40 }, { zoomIn, zoomIn:GetWidth() }, { snap, snap:GetWidth() }, { guides, guides:GetWidth() },
-        { inactive, inactive:GetWidth() }, { templates, templates:GetWidth() } }
+    return snap
+end
+
+-- The toolbar under the canvas (plan D6): Fit, 100% (shows the zoom; a
+-- click returns to 100%), -, +, Snap. Layout templates and Compare moved to
+-- the page's ... menu. The preview carries no name labels, captions or
+-- ghosts: it shows the plate as it is (a part's name shows in its list row).
+local function BuildZoomTools(ui)
+    local body, canvas = ui.body, ui.canvas
+    local tools = CreateFrame("Frame", nil, body)
+    tools:SetPoint("TOPLEFT", canvas, "BOTTOMLEFT", 0, -4)
+    tools:SetPoint("TOPRIGHT", canvas, "BOTTOMRIGHT", 0, -4)
+    ui.tools = tools
+    tools:SetHeight(46)
+    local fit = Button(tools, "fit", "Fit", 36, function() Layout.Fit(ui) end)
+    local actual = Button(tools, "actual", "100%", 44, function() Layout.SetZoom(ui, 1) end)
+    ui.zoomLabel = HM.GetControlLabel(actual)
+    if M.AddTooltip then M.AddTooltip(actual, "Zoom", ZOOM_HELP, { hook = true }) end
+    local zoomOut = Button(tools, "zoomOut", "-", 24, function() Layout.StepZoom(ui, -1) end)
+    local zoomIn = Button(tools, "zoomIn", "+", 24, function() Layout.StepZoom(ui, 1) end)
+    local snap = BuildSnap(ui, tools)
+    local list = { fit, actual, zoomOut, zoomIn, snap }
+    ui.zoomControls = {}
+    for index, button in ipairs(list) do
+        P.PreviewCanvas.FitToolbarButton(button)
+        ui.zoomControls[index] = { button, button:GetWidth() }
+    end
     PixelLayoutRegion(tools)
 end
 
@@ -89,11 +91,13 @@ local SCENARIOS = {
     { label = "PvP player", player = true, target = true, casting = true, uninterruptible = true },
 }
 
+-- Releases the samples a settings link chose (a highlight, a status item, a
+-- cast detail); the Sample menu's own states stay.
 local function BeginCustomSample(ui)
     ui.sampleScenario = nil
     ui.highlightSample, ui.statusSample, ui.allStatusSamples, ui.statusOffsetSample = nil, nil, nil, nil
-    ui.castSample, ui.interruptedSample = nil, nil
-    ui.auraSample, ui.sharedAuraText, ui.textSample, ui.opacitySample, ui.editFullPlate = nil, nil, nil, nil, nil
+    ui.castSample = nil
+    ui.auraSample, ui.sharedAuraText, ui.textSample, ui.editFullPlate = nil, nil, nil, nil
     ui.layerContext = "anchor"
 end
 
@@ -108,6 +112,14 @@ local function SetRaid(ui, on)
         if not ui.raidIndex or ui.raidIndex == 0 then ui.raidIndex = 8 end
     end
 end
+
+-- The raid mark the sample shows (0: none). "~= false": the default sample
+-- shows the skull while the raid mark is on the plate.
+local function RaidCurrent(ui)
+    if ui.raidMarked == false then return 0 end
+    return State().Shown(ui, "raid") and (ui.raidIndex or 8) or 0
+end
+Tools.RaidCurrent = RaidCurrent
 
 local function SampleCell(ui)
     return ui.sampleCells and ui.sampleCells[ui.sampleKind]
@@ -131,6 +143,7 @@ local function SelectScenario(ui, scenario)
         SetType(ui, scenario.role, scenario.player)
         ui.targetSample, ui.focusSample = scenario.target == true, false
         ui.castingSample, ui.uninterruptible = scenario.casting == true, scenario.uninterruptible == true
+        ui.interruptedSample, ui.mouseoverSample, ui.opacitySample = false, false, false
         if ui.castingSample then ShowCastDemo(ui) end
         ui.aggroSample, ui.questSample = scenario.aggro == true, scenario.quest == true
         SetRaid(ui, scenario.raid == true)
@@ -147,51 +160,24 @@ local function SampleButton(ui, parent, key, label, action)
     return button
 end
 
--- The sample's anchor on the canvas: the selected element's pill hangs
--- below it. Its switches live in the Compare all menu (Tools.OpenPreviewMenu).
-local function BuildSampleArea(ui)
-    local body, canvas = ui.body, ui.canvas
-    local samples = CreateFrame("Frame", nil, body)
-    ui.samples = samples
-    samples:SetPoint("TOPLEFT", canvas, "TOPLEFT", 8, -8)
-    samples:SetSize(540, 1)
-    if H.EnsurePreviewBackgroundButton then
-        local background = H.EnsurePreviewBackgroundButton(body, samples)
-        if background then
-            background:ClearAllPoints()
-            background:SetPoint("RIGHT", canvas, "TOPRIGHT", -8, -18)
-            ui.backgroundButton = background
-        end
-    end
-    PixelLayoutRegion(samples)
-end
-
--- The interactive preview shows the target arrows, focus diamond and shield
--- until their switch is turned off (ui.showAll): the switch reads them as on.
-local function Target(ui)
-    if ui.showAll and ui.targetSample ~= false then return true end
-    return ui.highlightSample == "target" or (not ui.highlightSample or ui.highlightSample == "aggro")
-        and (ui.targetSample == true or ui.targetSample == nil and ui.sampleKind == "enemy")
-end
-
-local function Focus(ui)
-    if ui.showAll and ui.focusSample ~= false then return true end
-    return ui.highlightSample == "focus" or (not ui.highlightSample or ui.highlightSample == "aggro") and ui.focusSample == true
-end
+-- The plate's states (NameplatesPreviewState): the selected part first, then
+-- these switches, then the default (not the target, no aggro, interruptible).
+local function Target(ui) return State().Get(ui, "target") end
+local function Focus(ui) return State().Get(ui, "focus") end
 
 local function Quest(ui)
-    return not ui.enemyPlayer and (ui.questSample or (ui.previewRole or P.Get(ID, "enemyPreviewRole")) == 5)
+    return not ui.enemyPlayer and (State().Get(ui, "quest") or (ui.previewRole or P.Get(ID, "enemyPreviewRole")) == 5)
 end
 
+-- Casting off stops the sample's cast ("~= false"); a castbar that is on
+-- shows casting by default.
 local function Casting(ui)
+    if ui.castingSample == false then return false end
     local cell = SampleCell(ui)
     if cell then return cell.previewCastShown == true end
     return ui.castSample ~= nil or ui.castingSample ~= false
 end
-local function Uninterruptible(ui)
-    return Casting(ui) and (ui.castSample == "CastShield" or ui.uninterruptible == true
-        or ui.showAll and ui.uninterruptible ~= false)
-end
+local function Uninterruptible(ui) return Casting(ui) and State().Get(ui, "uninterruptible") end
 
 local function EnemySample(ui) return ui.sampleKind == "enemy" and ui.scope ~= "neutral" end
 local function FriendlySample(ui) return ui.sampleKind == "friendly" and ui.scope ~= "friendlyNpc" end
@@ -199,40 +185,52 @@ local function CanCast(ui)
     local cell = SampleCell(ui)
     return not (cell and cell.previewCastBlocked)
 end
+local function InterruptFeedback(ui)
+    return State().Setting(State().Scope(ui), "look") ~= 2 and State().Setting(State().Scope(ui), "interruptFeedbackEnabled") == true
+end
 local function Field(field, after)
     return function(ui, on)
         ui[field] = on
         if after then after(ui, on) end
     end
 end
+local function StartCast(ui, on)
+    if not on then return end
+    ui.castingSample = true
+    ShowCastDemo(ui)
+end
 
--- The sample switches of the Compare all menu. read: whether the sample
--- shows it; write: the new choice. A "custom" switch first releases a
+-- The sample switches of the Sample menu. read: whether the sample shows
+-- it; write: the new choice. A "custom" switch first releases a
 -- settings-specific sample (BeginCustomSample), as the old canvas chips did.
+-- They are states: Target off is a plate that is not the target (no ring, no
+-- arrows); the default sample (nil) is the composite of every part that is on.
 local SAMPLE_STATES = {
     { key = "targetSample", label = "Target", read = Target, write = Field("targetSample"), custom = true },
     { key = "focusSample", label = "Focus", read = Focus, write = Field("focusSample"), custom = true },
+    { key = "mouseoverSample", label = "Mouseover", custom = true, write = Field("mouseoverSample"),
+      read = function(ui) return ui.mouseoverSample == true end },
     { key = "castingSample", label = "Casting", read = Casting, enabled = CanCast, custom = true,
       write = Field("castingSample", function(ui, on)
-          if on then ShowCastDemo(ui) else ui.uninterruptible, ui.forceCastDemo = false, nil end
+          if on then ShowCastDemo(ui) else ui.uninterruptible, ui.interruptedSample, ui.forceCastDemo = false, false, nil end
       end) },
     { key = "uninterruptibleSample", label = "Uninterruptible", read = Uninterruptible, enabled = CanCast, custom = true,
-      write = Field("uninterruptible", function(ui, on)
-          if not on then return end
-          ui.castingSample = true
-          ShowCastDemo(ui)
-      end) },
+      write = Field("uninterruptible", StartCast) },
+    { key = "interruptedSample", label = "Interrupted", shown = InterruptFeedback, enabled = CanCast, custom = true,
+      read = function(ui) return Casting(ui) and State().Get(ui, "interrupted") end,
+      write = Field("interruptedSample", StartCast) },
     { key = "aggroSample", label = "Aggro", shown = EnemySample, custom = true, write = Field("aggroSample"),
-      read = function(ui) return ui.highlightSample == "aggro" or ui.aggroSample == true end },
+      read = function(ui) return State().Get(ui, "aggro") end },
     { key = "questSample", label = "Quest", read = Quest, shown = EnemySample, custom = true,
       write = Field("questSample", function(ui, on)
           if on then ui.enemyPlayer = false
           elseif (ui.previewRole or P.Get(ID, "enemyPreviewRole")) == 5 then SetType(ui, 1) end
       end) },
-    { key = "raidSample", label = "Raid mark", custom = true, write = SetRaid,
-      read = function(ui)
-          return ui.raidMarked == true or ui.showAll and ui.raidMarked ~= false or ui.statusSample == "RaidIcon"
-      end },
+    { key = "oocSample", label = "Out of combat", custom = true, write = Field("opacitySample"),
+      read = function(ui) return ui.opacitySample == true end },
+    -- The raid mark is a submenu of its own (RaidMenu); the switch stays for links.
+    { key = "raidSample", label = "Raid mark", custom = true, write = SetRaid, submenu = true,
+      read = function(ui) return RaidCurrent(ui) > 0 end },
     { key = "softType", label = "Interact soft target icon", shown = function(ui) return ui.sampleKind == "enemy" end,
       read = function(ui) return ui.softInteract == true end,
       write = function(ui, on)
@@ -298,146 +296,153 @@ local function ScenarioMenu(ui, menu)
     end
 end
 
--- Compare all, then what the single sample shows. The menu replaced the
--- sample chips on the canvas, so the preview keeps its room.
-function Tools.OpenPreviewMenu(ui, owner)
-    if P.Combat() then return end
-    P.AnchoredContextMenu(owner, function(_, menu)
-        menu:CreateCheckbox(Tr("Compare all"), function() return ui.groupPreviewEnabled == true end,
-            function() P.NameplatesMultiPreview.Set(ui, not ui.groupPreviewEnabled) end)
-        if ui.groupPreviewEnabled or ui.compact then return end
-        menu:CreateDivider()
-        menu:CreateTitle(Tr("Sample"))
-        for _, state in ipairs(SAMPLE_STATES) do
-            if not state.shown or state.shown(ui) then
-                local entry = menu:CreateCheckbox(Tr(state.label), function() return state.read(ui) == true end,
-                    function() Tools.ToggleSample(ui, state.key) end)
-                if state.enabled and not state.enabled(ui) then entry:SetEnabled(false) end
-            end
+-- The raid marks by Blizzard's own names (RAID_TARGET_n), with the mark's
+-- icon in the entry and a tooltip that names it.
+local function RaidName(index)
+    local names = { RAID_TARGET_1, RAID_TARGET_2, RAID_TARGET_3, RAID_TARGET_4,
+        RAID_TARGET_5, RAID_TARGET_6, RAID_TARGET_7, RAID_TARGET_8 }
+    local name = names[index]
+    -- Only a real string (a client without the global gives our own name).
+    if name ~= nil and tostring(name) == name and name ~= "" then return name end
+    return Tr(RAID_MARK_NAMES[index])
+end
+
+function Tools.SetRaidMark(ui, index)
+    if P.Combat() then return false end
+    BeginCustomSample(ui)
+    SetRaid(ui, index > 0)
+    if index > 0 then ui.raidIndex = index end
+    ui:Paint()
+    return true
+end
+
+local function RaidTip(row, title, text)
+    if row and row.SetTooltip then
+        row:SetTooltip(function(tooltip)
+            tooltip:SetText(title)
+            tooltip:AddLine(text, 1, 1, 1, true)
+        end)
+    end
+end
+
+local function RaidMenu(ui, menu)
+    local entry = menu:CreateButton(Tr("Raid mark"))
+    local off = entry:CreateRadio(Tr("No raid mark"), function() return RaidCurrent(ui) == 0 end,
+        function() Tools.SetRaidMark(ui, 0) end)
+    RaidTip(off, Tr("No raid mark"), Tr("The sample shows no raid mark."))
+    for index = 1, 8 do
+        local name = RaidName(index)
+        local row = entry:CreateRadio(("|T%s%d:14:14|t %s"):format(RAID_ICON, index, name),
+            function() return RaidCurrent(ui) == index end, function() Tools.SetRaidMark(ui, index) end)
+        RaidTip(row, name, Tr("Shows this raid mark on the sample."))
+    end
+end
+
+-- What the sample shows (the toolbar's Sample menu). Its switches set the
+-- plate's states (target, casting, raid mark ...); Compare plate types lives
+-- in the page's ... menu.
+local function FillSampleMenu(ui, menu)
+    for _, state in ipairs(SAMPLE_STATES) do
+        if not state.submenu and (not state.shown or state.shown(ui)) then
+            local entry = menu:CreateCheckbox(Tr(state.label), function() return state.read(ui) == true end,
+                function() Tools.ToggleSample(ui, state.key) end)
+            if state.enabled and not state.enabled(ui) then entry:SetEnabled(false) end
         end
-        if EnemySample(ui) then TypeMenu(ui, menu) end
-        ScenarioMenu(ui, menu)
-        if FriendlySample(ui) then
-            menu:CreateButton(Tr("Friendly player display"), function() OpenSetting("friendlyNamesOnly") end)
-        end
-    end)
+    end
+    RaidMenu(ui, menu)
+    if EnemySample(ui) then TypeMenu(ui, menu) end
+    ScenarioMenu(ui, menu)
+end
+
+local function EditorShown(ui) return not ui.compact and not ui.groupPreviewEnabled end
+
+-- The shared preview toolbar heads the preview column (NameplatesPreviewLayout
+-- places it): the Sample menu and the background picker while the editor
+-- shows, "Single preview" back from Compare plate types.
+local function BuildPlateToolbar(ui)
+    local bar = P.PreviewToolbar.New(ui.body, {
+        sample = { tip = "Choose what the sample shows: target, casting, raid mark, type.",
+            menu = function(menu) FillSampleMenu(ui, menu) end, shown = function() return EditorShown(ui) end },
+        actions = {
+            -- The host's preview background picker (older hosts have none).
+            { id = "background", combat = false, shown = function() return EditorShown(ui) end, build = function(parent)
+                if not H.EnsurePreviewBackgroundButton then return nil end
+                return H.EnsurePreviewBackgroundButton(ui.body, parent)
+            end },
+            { id = "single", label = "Single preview", run = function() P.NameplatesMultiPreview.Set(ui, false) end,
+              shown = function() return ui.groupPreviewEnabled == true and not ui.compact end },
+        },
+    })
+    Register(bar.sample, "groupPreview", "Sample")
+    ui.previewToolbar, ui.backgroundButton = bar, bar.actions.background
 end
 
 function Tools.Build(ui)
     BuildZoomTools(ui)
-    BuildSampleArea(ui)
+    BuildPlateToolbar(ui)
 end
 
+-- The layer shortcut (P.EditorChips.LayerIcon: MSUF's layer button, two stacked
+-- squares; never the three dots); a click opens MSUF's layer overview for the
+-- selected element.
+local function LayerButton(ui, bar)
+    local button = P.EditorChips.LayerIcon(bar, nil, function() return P.NameplatesEditorGeometry.LayerOptions(ui) end)
+    Register(button, "selectedLayer", "Layer")
+    return button
+end
+
+-- The selected part's tools top left on the canvas: Reset, Layer (the
+-- layer overview, Menu/PreviewLayerMenu.lua), Both arrows (the target arrow
+-- pair moves together), the aura text positions. No name chip and no Settings: the
+-- click that selected the element already shows its part in the inspector.
 function Tools.BuildSelection(ui)
     local bar = CreateFrame("Frame", nil, ui.canvas, "BackdropTemplate")
     ui.selectedTools = bar
     if H.ApplyPreviewChrome then H.ApplyPreviewChrome(bar, "sidebar", T) end
     bar:SetFrameLevel(ui.canvas:GetFrameLevel() + 25)
-    bar:SetPoint("TOPLEFT", ui.samples, "BOTTOMLEFT", 0, -6)
-    bar.title = T.Font(bar, "GameFontHighlightSmall", "", T.colors.text)
-    bar.title:SetJustifyH("LEFT")
-    bar.title:SetWordWrap(false)
-    bar.title:SetMaxLines(1)
-    bar.title:SetPoint("TOPLEFT", bar, "TOPLEFT", 6, -4)
+    bar:SetPoint("TOPLEFT", ui.canvas, "TOPLEFT", 8, -8)
     local function Action(key, label, callback)
         return SampleButton(ui, bar, key, label, function() callback(Elements.Current(ui)) end)
     end
-    bar.settings = Action("selectedSettings", "Settings", function() Elements.OpenSettings(ui) end)
-    bar.reset = Action("selectedReset", "Reset", function(_, handle) if handle then ui:ResetHandle(handle) end end)
-    bar.eye = Action("selectedVisibility", "Hide", function(def)
-        if def then
-            ui.inspectedKey = def.key
-            Layers.Toggle(ui, def.key)
-        end
+    bar.reset = Action("selectedReset", "Reset position", function(_, handle) if handle then ui:ResetHandle(handle) end end)
+    bar.layer = LayerButton(ui, bar)
+    bar.arrows = SampleButton(ui, bar, "selectedArrowPair", "Both arrows", function()
+        P.NameplatesEditorGeometry.ToggleArrowPair(ui)
     end)
-    bar.plate = Action("selectedPresence", "Remove", function(def)
-        if not def then return end
-        local key, on = Elements.Presence(ui, def)
-        if key then P.NameplatesElementPanel.SetPresence(ui, def, not on) end
-    end)
+    if M.AddTooltip then
+        M.AddTooltip(bar.arrows, "Both arrows", "Moves the two target arrows together.", { hook = true })
+    end
     -- An aura group's own text positions, as its section's Position tab has them.
     local function AuraText(key, label, suffix)
         return Action(key, label, function(def) if def and def.auraContainer then ui:Edit("auras", def.handle .. suffix) end end)
     end
     bar.auraTime = AuraText("selectedAuraTime", "Cooldown text", "Time")
     bar.auraStack = AuraText("selectedAuraStack", "Stack Count", "Stack")
-    bar.buttons = { bar.settings, bar.reset, bar.eye, bar.plate, bar.auraTime, bar.auraStack }
-    PixelLayoutRegion(bar) -- after the chrome, title and actions exist.
+    bar.buttons = { bar.reset, bar.layer, bar.arrows, bar.auraTime, bar.auraStack }
+    PixelLayoutRegion(bar) -- after the chrome and actions exist.
     bar:Hide()
+end
+
+local function RefreshGeometryTools(ui, bar, handle)
+    local Geometry = P.NameplatesEditorGeometry
+    local movable = handle ~= nil and ui:CanMoveHandle(handle)
+    -- MSUF's layer overview lists layer settings only: a part Blizzard orders has no Layer button there.
+    bar.layer:SetShown(movable and (P.HM.LayerShortcut == nil or Geometry.LayerInfo(handle) ~= nil))
+    local arrows = movable and Geometry.IsArrow(handle)
+    bar.arrows:SetShown(arrows)
+    if arrows then P.PreviewInteraction.RefreshLayerButton(bar.arrows, ui.statusOffsetSample == "targetPair") end
 end
 
 function Tools.RefreshSelection(ui)
     local bar = ui.selectedTools
     if not bar then return end
     local def, handle = Elements.Current(ui)
-    bar:SetShown(not ui.compact and not ui.groupPreviewEnabled and (def ~= nil or handle ~= nil))
+    local free = not ui.compact and not ui.groupPreviewEnabled
+    bar:SetShown(free and (def ~= nil or handle ~= nil))
     if not bar:IsShown() then return end
-    P.SetTranslatedText(bar.title, Tr(Elements.Label(def, handle)))
-    bar.reset:SetShown(handle ~= nil and ui:CanMoveHandle(handle))
-    -- The inspector's "Open in all settings" leads there while it shows.
-    bar.settings:SetShown(not ui.inspector:IsShown())
-    local useList = ui.elementPanel:IsShown()
-    bar.eye:SetShown(not useList and def ~= nil)
-    if bar.eye:IsShown() then P.SetButtonText(bar.eye, Tr(ui:LayerOn(def.key) and "Hide" or "Show")) end
-    local key, on
-    if def then key, on = Elements.Presence(ui, def) end
-    local other = key ~= nil and not on and Elements.Blocker(ui, def)
-    bar.plate:SetShown(not useList and key ~= nil and not def.locked and (on or not other or other == key))
+    bar.reset:SetShown(handle ~= nil and (handle.keyX ~= nil or handle.keyY ~= nil) and ui:CanMoveHandle(handle))
+    RefreshGeometryTools(ui, bar, handle)
     local auraGroup = def ~= nil and def.auraContainer ~= nil and Elements.On(ui, def) == true
     bar.auraTime:SetShown(auraGroup)
     bar.auraStack:SetShown(auraGroup)
-    if bar.plate:IsShown() then
-        P.SetButtonText(bar.plate, Tr(on and "Remove" or "Add"))
-        bar.plate:SetEnabled(Elements.Locked(ui, def) == nil)
-    end
 end
-
-function Tools.RefreshSamples(ui)
-    if not ui.samples then return end
-    P.PreviewInteraction.RefreshLayerButton(ui.inactiveButton, ui.showInactive ~= false)
-    ui.templatesButton:SetEnabled(Templates.Available(ui))
-end
-
-function Tools.BuildRaidPalette(ui)
-    local strip = CreateFrame("Frame", nil, ui.canvas)
-    ui.raidPalette = strip
-    strip:SetPoint("TOPRIGHT", ui.canvas, "TOPRIGHT", -8, -39)
-    strip:SetSize(165, 22)
-    local title = T.Font(strip, "GameFontDisableSmall", "RAID MARKS", T.colors.muted)
-    title:SetPoint("BOTTOMRIGHT", strip, "TOPRIGHT", 0, 1)
-    ui.raidChoices = {}
-    for index = 1, 8 do
-        local button = PixelLayoutRegion(CreateFrame("Button", nil, strip))
-        button:SetSize(18, 18)
-        button:SetPoint("LEFT", strip, "LEFT", (index - 1) * 21, 0)
-        button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        button.index = index
-        local icon = PixelLayoutRegion(button:CreateTexture(nil, "ARTWORK"))
-        icon:SetAllPoints(button)
-        icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. index)
-        local border = Tools.PixelBorder(button)
-        button.outline = function(size, color)
-            P.Suite.NameplateStyle.PaintBorder(border, button, size, color)
-        end
-        button:SetScript("OnClick", function(_, mouseButton)
-            if P.Combat() then return end
-            if mouseButton == "RightButton" or not ui:LayerAvailable("raidIcon") then
-                Layers.Focus(ui, "elements", "raidIcon")
-                return
-            end
-            BeginCustomSample(ui)
-            SetRaid(ui, not (ui.raidMarked and ui.raidIndex == index))
-            ui.raidIndex = index
-            ui:Paint()
-        end)
-        button:SetScript("OnEnter", function()
-            P.SetTranslatedText(ui.hint, Tr("Raid mark: %s"):format(Tr(RAID_MARK_NAMES[index])) .. " - "
-                .. Tr("Click to preview; right-click for settings"))
-        end)
-        button:SetScript("OnLeave", function() P.SetTranslatedText(ui.hint, ui.help) end)
-        Register(button, "raidMark." .. index, Tr("Raid mark: %s"):format(Tr(RAID_MARK_NAMES[index])))
-        ui.raidChoices[index] = button
-    end
-    PixelLayoutRegion(strip)
-end
-

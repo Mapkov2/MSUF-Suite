@@ -1,19 +1,22 @@
 local _, P = ...
 local M, W, SB = P.M, P.W, P.M.PreviewSelectionBar
 local Public = P.Suite.Public
+-- A setting of the plate type a sample draws as (m: the sample's metrics).
+local Get = P.NameplatesPreviewState.Value
 local Layout = {}
 P.NameplatesPreviewLayout = Layout
 
 local TOOL_HEIGHT, TOOL_GAP = 20, 6
--- Expanded preview columns: element panel | canvas, tools, selection | inspector.
--- Narrow menus drop the inspector first, then the panel.
-local PANEL_WIDTH, INSPECTOR_WIDTH, COLUMN_GAP = 212, 320, 8
-local PANEL_MIN_WIDTH, INSPECTOR_MIN_WIDTH = 640, 960
--- The expanded editor's height; MSUF grows the menu window when it lacks room.
-local EXPANDED_HEIGHT = 600
+-- The editor's columns, by PAGE width (the menu's nav rail stays): parts list |
+-- preview | inspector, 16 px page padding, 12 px gaps, the widths those of every
+-- editor page (EditorShell.Columns); the list is always docked. The inspector shows at every width.
+local PAGE_PAD, COLUMN_GAP = 16, 12
+-- The editor fills the page's visible height (Layout.FitHeight); this is the
+-- first guess before the menu's geometry settles, and the smallest editor.
+local EXPANDED_HEIGHT, MIN_HEIGHT, BODY_TOP, BODY_BOTTOM = 600, 420, 12, 12
 local LABEL_INSET = 8
 local ZOOM_STEPS = { 0.35, 0.50, 0.75, 1, 1.25, 1.50, 2, 3, 4 }
-local FIT_PADDING, MIN_FIT_ZOOM = 20, 0.05
+local FIT_PADDING = 20
 local CENTERED_NAME_WIDTH = 170
 
 local function ManualNamePlacement(m, anchor)
@@ -39,17 +42,16 @@ local function NameTextWidth(m, width)
     return m.availableNameWidth
 end
 
-function Layout.RenderName(s, m, Get, SetupNumber, Place)
-    local ID = "nameplates"
+function Layout.RenderName(s, m, SetupNumber, Place)
     local prefix, name, bar = s.prefix, s.name, s.bar
     name:EnableMouse(not m.npcWorldName and not s.static)
-    local config = P.S.Config(ID)
-    m.centerName = not (m.npcWorldName or m.skinDisabled) and Get(ID, "look") ~= 2
-        and Get(ID, prefix) and Get(ID, m.scope .. "CenterName")
-    local shared = not (m.npcWorldName or m.skinDisabled) and P.Suite.NameplateText.Shared(config)
-    local size = P.Suite.NameplateText.ResolveSize(config, prefix .. "NameSize", shared)
-    local anchor = not (m.centerName or m.namesOnly or m.skinDisabled) and Get(ID, "look") ~= 2 and P.Suite.NameplateText.NameAnchor(config, prefix)
-    name:SetHeight(not (m.npcWorldName or m.skinDisabled) and (shared or Get(ID, prefix .. "TextEnabled")) and size > 0 and size
+    local Text, view = P.Suite.NameplateText, m.view
+    m.centerName = not (m.npcWorldName or m.skinDisabled) and Get(m, "look") ~= 2
+        and Get(m, prefix) and Get(m, m.scope .. "CenterName")
+    local shared = not (m.npcWorldName or m.skinDisabled) and Text.Shared(view)
+    local size = Text.ResolveSize(view, prefix .. "NameSize", shared)
+    local anchor = not (m.centerName or m.namesOnly or m.skinDisabled) and Get(m, "look") ~= 2 and Text.NameAnchor(view, prefix)
+    name:SetHeight(not (m.npcWorldName or m.skinDisabled) and (shared or Get(m, prefix .. "TextEnabled")) and size > 0 and size
         or SetupNumber("healthBarFontHeight", (m.classic and 10 or m.forever and 14 or 12) * m.vertical))
     name:ClearAllPoints()
     name.previewCenterNameKey, name.previewCenteredNameSample, name.previewCenteredNameMetrics = nil, nil, nil
@@ -61,7 +63,7 @@ function Layout.RenderName(s, m, Get, SetupNumber, Place)
     elseif m.centerName then
         local spacing = m.namesOnly and not m.nameOnlyScope and 2 or m.nameSpacing
         local baseY = -4 + m.nativeBarHeight / 2 + m.heightDelta + spacing + (shared and shared.fontBaselineOffset or 0)
-        name:SetPoint("BOTTOM", s.cell, "CENTER", 0, baseY + Get(ID, prefix .. "NameOffsetY"))
+        name:SetPoint("BOTTOM", s.cell, "CENTER", 0, baseY + Get(m, prefix .. "NameOffsetY"))
         justify = "CENTER"
         if m.namesOnly and not s.static then
             name.previewCenterNameKey = m.scope .. "CenterName"
@@ -133,7 +135,7 @@ function Layout.HealthValue(percent)
     local text = sampleHealthText[percent]
     if not text then
         local value = math.floor(SAMPLE_MAX_HEALTH * percent / 100)
-        text = AbbreviateLargeNumbers and AbbreviateLargeNumbers(value) or tostring(value)
+        text = AbbreviateLargeNumbers(value) or tostring(value)
         sampleHealthText[percent] = text
     end
     return text
@@ -156,7 +158,17 @@ local function TextWidth(label)
 end
 
 function Layout.FitButton(button, available, minimum)
-    local width = math.min(available, math.max(minimum, TextWidth(P.HM.GetControlLabel(button)) + 2 * LABEL_INSET + 4))
+    local label = P.HM.GetControlLabel(button)
+    local textWidth = TextWidth(label)
+    local padding = 2 * LABEL_INSET + 4
+    local width = math.min(available, math.max(minimum, textWidth + padding))
+    if label and textWidth > 0 then
+        local scale = math.min(1, math.max(1, width - padding) / textWidth)
+        if scale ~= (button.nameplateLabelScale or 1) then
+            label:SetScale(scale)
+            button.nameplateLabelScale = scale
+        end
+    end
     button:SetWidth(width)
     return width
 end
@@ -185,15 +197,14 @@ function Layout.Tools(ui)
         PlaceTool(control, tools, "TOPLEFT", x, y - inset)
         x = x + size + TOOL_GAP
     end
-    if ui.elementPicker:IsShown() then
-        local pickerSize = Layout.FitButton(ui.elementPicker, width, 96)
-        if x + pickerSize > width then y = y - step end
-        PlaceTool(ui.elementPicker, tools, "TOPRIGHT", 0, y)
-    end
-
     tools:SetHeight(TOOL_HEIGHT - y)
 end
 
+-- The sample cast: a 3 s loop with a short hold at the end. The preview's
+-- motion driver (NameplatesPreviewMotion.lua, one throttled OnUpdate while
+-- the preview shows and something moves) calls Layout.TickCast; the castbar
+-- itself has no script. The fill and the countdown move together, the text
+-- changes only when its tenths do.
 local CAST_DURATION, CAST_END_HOLD = 3, 0.35
 
 local function PaintCastReadout(sample, elapsed)
@@ -206,48 +217,23 @@ local function PaintCastReadout(sample, elapsed)
     end
 end
 
-local function TickCast(bar, delta)
-    local sample = bar.previewCastSample
-    sample.castElapsed = (sample.castElapsed + delta) % (CAST_DURATION + CAST_END_HOLD)
+function Layout.TickCast(sample, delta)
+    sample.castElapsed = ((sample.castElapsed or 0) + delta) % (CAST_DURATION + CAST_END_HOLD)
     local elapsed = math.min(sample.castElapsed, CAST_DURATION)
-    bar:SetValue(elapsed * 100 / CAST_DURATION)
+    sample.castProgress:SetValue(elapsed * 100 / CAST_DURATION)
     PaintCastReadout(sample, elapsed)
 end
 
-local function StartCast(bar)
-    local sample = bar.previewCastSample
-    if not sample.animateCast then return end
-    sample.castElapsed, sample.castTenths = 0, nil
-    bar:SetScript("OnUpdate", TickCast)
-    TickCast(bar, 0)
-end
-
-local function StopCast(bar)
-    bar:SetScript("OnUpdate", nil)
-end
-
+-- animate: the cast loops (the driver ticks it); else a still example fill.
 function Layout.PaintCastTime(sample, animate, showElapsed)
-    local bar, wasAnimated = sample.castProgress, sample.animateCast
-    if not sample.static and not bar.previewCastSample then
-        bar.previewCastSample = sample
-        bar:SetScript("OnShow", StartCast)
-        bar:SetScript("OnHide", StopCast)
-    end
+    local wasAnimated = sample.animateCast
     if sample.castTimeElapsed ~= showElapsed then sample.castTenths = nil end
     sample.animateCast, sample.castTimeElapsed = animate, showElapsed
     if animate then
-        if bar:IsVisible() then
-            if bar:GetScript("OnUpdate") then
-                PaintCastReadout(sample, math.min(sample.castElapsed, CAST_DURATION))
-            else
-                StartCast(bar)
-            end
-        end
+        if not wasAnimated then sample.castElapsed, sample.castTenths = 0, nil end
+        Layout.TickCast(sample, 0)
     else
-        if wasAnimated then
-            StopCast(bar)
-            bar:SetValue(65)
-        end
+        if wasAnimated then sample.castProgress:SetValue(65) end
         sample.castTimeText:SetText(showElapsed and "1.3s/2.0s" or "2.3s")
     end
 end
@@ -270,9 +256,7 @@ local function LayoutSelectedTools(bar, width)
     if not bar or not bar:IsShown() then return 0 end
     local limit = width - 12
     if limit < 20 then return 0 end
-    local title = math.min(limit, TextWidth(bar.title) + 3)
-    bar.title:SetWidth(title)
-    local x, y, widest = title + 10, 0, title
+    local x, y, widest = 0, 0, 0
     for _, button in ipairs(bar.buttons) do
         if button:IsShown() then
             local size = Layout.FitButton(button, limit, 20)
@@ -282,78 +266,93 @@ local function LayoutSelectedTools(bar, width)
             x = x + size + 4
         end
     end
+    if widest == 0 then
+        bar:SetSize(1, 1)
+        return 0
+    end
     bar:SetSize(widest + 12, y + TOOL_HEIGHT + 6)
     return bar:GetHeight() + 6
 end
 
--- The sample switches live in the Compare all menu; the canvas keeps the
--- selected element's pill (left of the background picker) and the raid marks.
+-- The selected part's tools sit top left on the canvas (the Sample menu and
+-- the background picker are in the preview toolbar above it). The bottom
+-- keeps a small margin (no hint or caption on the canvas).
+local BOTTOM_ROOM = 8
 function Layout.Samples(ui)
     Layout.Tools(ui)
     local width, height = ui.canvas:GetWidth(), ui.canvas:GetHeight()
     if not width or width <= 24 or not height or height <= 0 then return end
-    local room = width - (ui.backgroundButton and ui.backgroundButton:GetWidth() + 22 or 16)
-    ui.samples:SetSize(width - 16, 1)
-    ui.raidPalette:ClearAllPoints()
-    ui.raidPalette:SetPoint("BOTTOMRIGHT", ui.canvas, "BOTTOMRIGHT", -8, 8)
-    ui.fitTop = 8 + LayoutSelectedTools(ui.selectedTools, room)
-    ui.fitBottom = 21 + ui.raidPalette:GetHeight()
+    ui.fitTop = 8 + LayoutSelectedTools(ui.selectedTools, width - 16)
+    ui.fitBottom = BOTTOM_ROOM
 end
 
-local function PlaceColumn(frame, body, point, width)
+-- The column widths and left edges for a page width.
+function Layout.Columns(pageWidth, frame)
+    return P.EditorShell.Columns(pageWidth - 2 * PAGE_PAD, true, COLUMN_GAP, frame)
+end
+Layout.PAGE_PAD = PAGE_PAD
+
+local function PlaceColumn(frame, body, x, top, width)
     frame:ClearAllPoints()
-    frame:SetPoint("TOP" .. point, body, "TOP" .. point, 0, 0)
-    frame:SetPoint("BOTTOM" .. point, body, "BOTTOM" .. point, 0, 4)
+    frame:SetPoint("TOPLEFT", body, "TOPLEFT", x, -top)
+    frame:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", x, 4)
     frame:SetWidth(width)
 end
 
-function Layout.Apply(self)
+-- The preview column stacks up from the body's bottom edge: selection bar,
+-- tools, then the canvas takes the remaining height.
+local function PlacePreview(self, left, width)
     local body, canvas, tools = self.body, self.canvas, self.tools
-    local panel, inspector = self.elementPanel, self.inspector
+    tools:ClearAllPoints()
+    if self.selection then
+        self.selection:ClearAllPoints()
+        self.sizeBar:ClearAllPoints()
+        self.sizeBar:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", left, 4)
+        self.selection:SetPoint("BOTTOMLEFT", self.sizeBar, "TOPLEFT", 0, 3)
+        self.selection:SetWidth(width)
+        tools:SetPoint("BOTTOMLEFT", self.selection, "TOPLEFT", 0, 5)
+    else
+        tools:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", left, 4)
+    end
+    tools:SetWidth(width)
+    canvas:SetPoint("BOTTOMLEFT", tools, "TOPLEFT", 0, 4)
+    canvas:SetWidth(width)
+end
+
+-- The shared preview toolbar (Menu/PreviewToolbar.lua) heads the canvas; in
+-- the compact strip it shows nothing. Returns the room it takes above the canvas.
+local function PlaceToolbar(self, x, width)
+    local bar = self.previewToolbar
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPLEFT", self.body, "TOPLEFT", x, 0)
+    bar:Refresh()
+    local height = bar:Layout(width)
+    return height > 0 and height + P.PreviewToolbar.BELOW or 0
+end
+
+function Layout.Apply(self)
+    local body, canvas = self.body, self.canvas
     local editing = not self.compact and not self.groupPreviewEnabled
     local width = body:GetWidth() or 0
-    local showPanel = editing and width >= PANEL_MIN_WIDTH
-    local showInspector = editing and width >= INSPECTOR_MIN_WIDTH
-    local left = showPanel and PANEL_WIDTH + COLUMN_GAP or 0
-    local right = showInspector and INSPECTOR_WIDTH + COLUMN_GAP or 0
-    self.centerWidth = width - left - right
-    panel:SetShown(showPanel)
-    self.elementPicker:SetShown(editing and not showPanel)
-    inspector:SetShown(showInspector)
-    -- The sections hide behind the inspector's basics only while it shows.
-    if self.inspectorShown ~= showInspector then
-        self.inspectorShown = showInspector
-        if self.workspace then P.NameplatesWorkspace.Refresh(self.workspace) end
-    end
+    local columns = Layout.Columns(width + 2 * PAGE_PAD, body)
+    self.columns = columns
+    self.centerWidth = editing and columns.preview or width
+    self.inspector:SetShown(editing and not P.NameplatesOverlay.IsOpen())
     canvas:ClearAllPoints()
-    canvas:SetPoint("TOPLEFT", body, "TOPLEFT", left, 0)
-    tools:SetShown(editing)
+    local left = editing and columns.previewX or 0
+    canvas:SetPoint("TOPLEFT", body, "TOPLEFT", left, -PlaceToolbar(self, left, editing and columns.preview or width))
+    self.tools:SetShown(editing)
     if SB then SB.SetShown(body, editing) end
-    self.samples:SetShown(editing)
-    self.raidPalette:SetShown(editing)
-    self.hint:SetShown(editing)
     if not editing then
+        self.elementPanel:Hide()
         self.fitTop, self.fitBottom = 0, 0
         if self.selectedTools then self.selectedTools:Hide() end
         canvas:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 8)
         return
     end
-    if showPanel then PlaceColumn(panel, body, "LEFT", PANEL_WIDTH) end
-    if showInspector then PlaceColumn(inspector, body, "RIGHT", INSPECTOR_WIDTH) end
-    -- The center column stacks up from the body's bottom edge: selection bar,
-    -- tools, then the canvas takes the remaining height.
-    tools:ClearAllPoints()
-    if self.selection then
-        self.selection:ClearAllPoints()
-        self.selection:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", left, 4)
-        self.selection:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -right, 4)
-        tools:SetPoint("BOTTOMLEFT", self.selection, "TOPLEFT", 0, 5)
-        tools:SetPoint("BOTTOMRIGHT", self.selection, "TOPRIGHT", 0, 5)
-    else
-        tools:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", left, 4)
-        tools:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -right, 4)
-    end
-    canvas:SetPoint("BOTTOMRIGHT", tools, "TOPRIGHT", 0, 4)
+    P.EditorShell.PlaceList(self, columns, 4)
+    PlaceColumn(self.inspector, body, columns.inspectorX, 0, columns.inspector)
+    PlacePreview(self, columns.previewX, columns.preview)
     self:LayoutElements()
     P.NameplatesInspector.Refresh(self)
     Layout.Samples(self)
@@ -379,7 +378,6 @@ local function FitBounds(ui)
     if not (Public(centerX) and Public(centerY) and Public(stageScale) and centerX and centerY and stageScale > 0) then return end
     local left, right, bottom, top
     for _, handle in ipairs(ui.handles) do
-        if handle.previewGhost and handle.previewGhost:IsVisible() then handle = handle.previewGhost end
         local visible = handle:IsVisible()
         if Public(visible) and visible then
             local x, y, w, h = handle:GetRect()
@@ -404,7 +402,8 @@ function Layout.UpdateViewport(ui)
         local bottomInset = ui.fitBottom or 0
         local width = ui.canvas:GetWidth() - 2 * FIT_PADDING
         local height = ui.canvas:GetHeight() - 2 * FIT_PADDING - topInset - bottomInset
-        ui.zoom = left and math.max(MIN_FIT_ZOOM, math.min(1, width / (right - left), height / (top - bottom))) or 1
+        -- The narrowest preview can need less than 5% for widely separated parts.
+        ui.zoom = left and math.min(1, math.max(1, width) / (right - left), math.max(1, height) / (top - bottom)) or 1
         if left then
             x, y = -(left + right) * ui.zoom / 2, -(bottom + top) * ui.zoom / 2 + (bottomInset - topInset) / 2
         end
@@ -441,10 +440,14 @@ function Layout.StepZoom(ui, direction)
     end
 end
 
+-- A press on the empty canvas pans while it moves; without travel it is a
+-- click (Layout.ClickCanvas).
+local CLICK_TRAVEL = 3
 local function UpdatePan(ui)
     local pan = ui.panning
     local scale = ui.canvas:GetEffectiveScale()
     local x, y = GetCursorPosition()
+    if not pan.moved and math.abs(x - pan.cursorX) + math.abs(y - pan.cursorY) > CLICK_TRAVEL * scale then pan.moved = true end
     x, y = pan.x + (x - pan.cursorX) / scale, pan.y + (y - pan.cursorY) / scale
     if ui.viewX == x and ui.viewY == y then return end
     ui.fitMode, ui.panX, ui.panY = nil, x, y
@@ -472,9 +475,18 @@ local function StartPan(ui, button)
 end
 
 local function EndPan(ui, button)
-    if not ui.panning or ui.panning.button ~= button then return false end
+    local pan = ui.panning
+    if not pan or pan.button ~= button then return false end
     Layout.StopPan(ui, true)
-    return true
+    return true, pan.moved == true
+end
+
+-- A click on the empty canvas selects the whole nameplate (plan D6) and
+-- gives the keys back from the parts list.
+function Layout.ClickCanvas(ui)
+    P.ElementList.Blur(ui.elementPanel)
+    if ui.kit.drag or ui.compact or ui.groupPreviewEnabled or P.Combat() then return end
+    P.NameplatesElements.SelectGlobal(ui)
 end
 
 local function BindWheel(frame, wheel)
@@ -503,13 +515,17 @@ function Layout.BindViewportInput(ui)
     canvas:SetScript("OnMouseDown", function(_, button)
         if button == "LeftButton" or button == "RightButton" or button == "MiddleButton" then StartPan(ui, button) end
     end)
-    canvas:SetScript("OnMouseUp", function(_, button) EndPan(ui, button) end)
+    canvas:SetScript("OnMouseUp", function(_, button)
+        local ended, moved = EndPan(ui, button)
+        if ended and not moved and button == "LeftButton" then Layout.ClickCanvas(ui) end
+    end)
 end
 
 function Layout.BindHandleInput(ui, handle)
     BindWheel(handle, ui.wheel)
     local down, up, click = handle:GetScript("OnMouseDown"), handle:GetScript("OnMouseUp"), handle:GetScript("OnClick")
     handle:SetScript("OnMouseDown", function(self, button)
+        P.ElementList.Blur(ui.elementPanel)
         self.previewPanClick = button == "MiddleButton" or button == "LeftButton" and IsControlKeyDown()
         if self.previewPanClick then
             StartPan(ui, button)
@@ -524,6 +540,76 @@ function Layout.BindHandleInput(ui, handle)
         if not self.previewPanClick and not ui.panning then click(self, button) end
         self.previewPanClick = nil
     end)
+end
+
+-- The editor fills the page's visible height: the expander's preferred size
+-- becomes the room the menu's header host leaves. A probe asks for more than
+-- fits; the host's shortfall says how much does (no shortfall: the menu's
+-- geometry is still settling, the last size stays).
+local PROBE = 4000
+function Layout.FitHeight(ui)
+    local expander = ui.expander
+    if not (expander and expander.GetPreferredExpansionShortfall) or expander.disposed then return false end
+    local saved = expander.preferredExpandedSectionHeight
+    expander.preferredExpandedSectionHeight = PROBE
+    local shortfall = tonumber(expander:GetPreferredExpansionShortfall()) or 0
+    expander.preferredExpandedSectionHeight = saved
+    if shortfall <= 0 then return false end
+    local height = math.max(MIN_HEIGHT + BODY_TOP + BODY_BOTTOM, math.floor(PROBE - shortfall))
+    if height == saved then return false end
+    expander.preferredExpandedSectionHeight = height
+    expander.preferredExpandedHeight = height - BODY_TOP - BODY_BOTTOM
+    if expander.expanded then expander:Relayout("NAMEPLATES_FILL") end
+    return true
+end
+
+-- The page is the editor: the expander stays open while the page shows,
+-- whatever the menu's Expand/Compact preference says for other previews.
+local function OpenEditor(ui, retry)
+    local expander = ui.expander
+    if not expander or expander.disposed then return end
+    Layout.FitHeight(ui)
+    if expander.expanded or expander:Open("NAMEPLATES_EDITOR") then return end
+    -- A page that does not own its section yet refuses; once it settles, again.
+    if not retry then
+        local section = ui.body:GetParent()
+        C_Timer.After(0, function() if section:IsVisible() then OpenEditor(ui, true) end end)
+    end
+end
+
+-- A window resize changes the room; the shown editor follows it.
+local function WatchWindow(ui)
+    Layout.active = ui
+    local window = M.frame
+    if not window or not window.HookScript or window._msufSuiteNameplatesFill then return end
+    window._msufSuiteNameplatesFill = true
+    window:HookScript("OnSizeChanged", function()
+        local active = Layout.active
+        if active and not P.HM.IsWindowLayoutAnimating(window) and active.body:IsVisible() then Layout.FitHeight(active) end
+    end)
+end
+
+-- The fixed section keeps only the editor: its title strip, the old hint
+-- row and the Expand/Compact button go.
+local function StripChrome(ui, section, toolbar, expander)
+    if section.title then section.title:Hide() end
+    local divider = rawget(toolbar, "divider")
+    if divider then divider:Hide() end
+    ui.hint:Hide()
+    if expander and expander.button then expander.button:Hide() end
+end
+
+local function Activate(ui, section, record)
+    local body = ui.body
+    record.onActivate = function()
+        -- Ownership settling can hide the body before the wrapper shows.
+        body:SetFrameLevel(section:GetFrameLevel() + 2)
+        body:Show()
+        WatchWindow(ui)
+        OpenEditor(ui)
+        if ui.expander and ui.expander.expanded then ui.expander:Relayout("NAMEPLATES_PREVIEW") end
+        body.Refresh()
+    end
 end
 
 function Layout.Attach(ui, section, toolbar, record)
@@ -543,6 +629,10 @@ function Layout.Attach(ui, section, toolbar, record)
             ui.compact = compact
         end
         Refresh()
+        -- Only leaving the page closes the editor; anything else reopens it.
+        if compact and section:IsVisible() then
+            C_Timer.After(0, function() if section:IsVisible() then OpenEditor(ui) end end)
+        end
     end
     -- Use the same page ownership lifecycle as UF/GF. The fixed section owns
     -- the header anchor; scrolling only moves the settings wrapper below it.
@@ -553,41 +643,22 @@ function Layout.Attach(ui, section, toolbar, record)
     local expander
     if W.AttachFixedPreviewExpander then
         expander = W.AttachFixedPreviewExpander(section, toolbar, body, {
-            pageKey = ctx.key, wrapper = ctx.wrapper,
+            pageKey = ctx.key, wrapper = ctx.wrapper, horizontalInset = PAGE_PAD,
             compactHeight = 116, compactTop = -38,
-            expandedHeight = EXPANDED_HEIGHT, expandedTop = -38, expandedSectionHeight = EXPANDED_HEIGHT + 46,
+            expandedHeight = EXPANDED_HEIGHT, expandedTop = -BODY_TOP,
+            expandedSectionHeight = EXPANDED_HEIGHT + BODY_TOP + BODY_BOTTOM,
             refreshPreview = Refresh,
         })
     end
     ui.expander = expander
-    if expander and expander.button then
-        ui.hint:ClearAllPoints()
-        ui.hint:SetPoint("LEFT", section.title or toolbar, section.title and "RIGHT" or "LEFT", section.title and 12 or 160, 0)
-        -- The hint ends before Compare all, whose width follows its caption.
-        if ui.groupPreviewButton then
-            ui.hint:SetPoint("RIGHT", ui.groupPreviewButton, "LEFT", -8, 0)
-        else
-            ui.hint:SetPoint("RIGHT", expander.button, "LEFT", -124, 0)
-        end
-    end
+    StripChrome(ui, section, toolbar, expander)
     -- FixedPreviewSection reserves the compact height on construction. The
     -- expander registers controls but does not initialize their presentation.
-    -- Initialize before activation even if another page selected Compact.
-    if ui.groupPreviewButton then
-        ui.groupPreviewButton:ClearAllPoints()
-        ui.groupPreviewButton:SetPoint("RIGHT", expander and expander.button or toolbar, expander and "LEFT" or "RIGHT", -8, 0)
-    end
     body:ApplyCompactPreviewPresentation(expander ~= nil)
     body:SetScript("OnSizeChanged", Refresh)
     body:SetScript("OnShow", Refresh)
-    if record then
-        record.onActivate = function()
-            -- Ownership settling can hide the body before the wrapper shows.
-            -- Compact activation must wake it just as the expander does.
-            body:SetFrameLevel(section:GetFrameLevel() + 2)
-            body:Show()
-            if expander and expander.expanded then expander:Relayout("NAMEPLATES_PREVIEW") end
-            Refresh()
-        end
+    if ctx.AddResizeCallback then
+        ctx:AddResizeCallback(function() if section:IsVisible() then Layout.FitHeight(ui) end end)
     end
+    if record then Activate(ui, section, record) end
 end

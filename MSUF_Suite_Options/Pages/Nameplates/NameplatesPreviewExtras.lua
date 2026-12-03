@@ -1,0 +1,328 @@
+local _, P = ...
+-- The parts of the true nameplate sample that the base painters
+-- (NameplatesPreview.lua, NameplatesPreviewDecor.lua) leave out, drawn as the
+-- game draws them (DECISIONS.md "Outline", "True preview"; geometry-design.md
+-- new samples). Built on first use, repainted with the preview; nothing here
+-- runs per frame.
+--   Extras.Ring(editor, s, m)        the highlight ring: target / focus / aggro /
+--                                    mouseover by the plate's state and priority
+--   Extras.RingColor(ui, side, kind) the ring a kind draws on this plate (the same
+--                                    test; NameplatesEditorLayers.Active uses it)
+--   Extras.Border(s, size, color)    the plain border, under a ring when one shows
+--   Extras.Hover(handle, on)         the mouse over the sample's health bar: the
+--                                    mouseover wash and ring, no edit outline
+--   Extras.BuildSoftTarget(s) / Extras.SoftTarget(editor, s)   the soft-target
+--                                    icon with the game's cursor art
+--   Extras.CastWarning(editor, s, m, style)   the cast-target warning outline
+--                                    (MSUF_Suite/Core/NameplateCastWarning.lua)
+--   Extras.Paint(editor, s, m)       class resource pips and the PvP marker (with
+--                                    their Y-only handles), the threshold line's
+--                                    X-only handle, the execute pulse, the custom
+--                                    aura groups at their runtime layer (and the
+--                                    size-only handle of a group's duration bar),
+--                                    the Mouseover sample's wash
+local Extras = {}
+P.NameplatesPreviewExtras = Extras
+local Style = P.Suite.NameplateStyle
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
+local SOFT_ART = { Enemy = "Interface\\Cursor\\Attack", Friend = "Interface\\Cursor\\Speak",
+    Interact = "Interface\\Cursor\\Interact" }
+local PIPS, PIP_GAP, PIPS_FILLED = 5, 2, 3
+local MARKER_FEATURES = { "nameplateArenaNumbers", "nameplateArenaSpecs", "nameplateGroupPointer", "nameplateObjectives",
+    "nameplateTotemIcons" }
+local MARKER_ART = { enemy = "nameplates-icon-flag-horde", friendly = "nameplates-icon-flag-alliance" }
+local AURA_GROUP_BASE = 5
+
+local State = P.NameplatesPreviewState
+-- A setting of the plate type a sample draws as (m: the sample's metrics).
+local Get = State.Value
+
+------------------------------------------------------------------ rings
+local function RingPlan(config, side)
+    if config.look ~= 2 and config[side] and not Style.OutlineOff(config, side) then
+        return Style.CompileHighlights(config)
+    end
+end
+
+function Extras.RingColor(ui, side, kind)
+    if not (ui:LayerOn("health") and ui:LayerOn("highlightBorders")) then return nil end
+    local plan = RingPlan(State.Bars(ui, State.Scope(ui)), side)
+    return plan and plan[kind] or nil
+end
+
+-- The ring the game draws on this plate now (Selection.lua): only the rings
+-- whose setting is on, by the plate's state; none on a plain plate.
+function Extras.Ring(editor, s, m)
+    local plan = not m.skinDisabled and not m.namesOnly and editor:LayerOn("health") and editor:LayerOn("highlightBorders")
+        and RingPlan(m.barSettings, s.prefix)
+    local color, selected
+    if plan then
+        local Is = State.Get
+        local aggro = s.prefix == "enemy" and Is(editor, "aggro")
+        color, selected = Style.HighlightColor(plan, Is(editor, "target") and editor:LayerOn("targetBorder"),
+            Is(editor, "focus") and editor:LayerOn("focusBorder"), aggro and editor:LayerOn("aggroBorder"),
+            Is(editor, "mouseover") and editor:LayerOn("mouseoverBorder"))
+    end
+    s.customSelection = selected
+    s.highlightColor, s.highlightSize = color, plan and plan.size
+end
+
+function Extras.Border(s, size, color)
+    s.plainBorderSize, s.plainBorderColor = size, color
+    Style.PaintBorder(s.border, s.bar, s.highlightColor and s.highlightSize or size, s.highlightColor or color)
+end
+
+------------------------------------------------------------------ mouseover
+local hovers = setmetatable({}, { __mode = "k" })
+
+function Extras.Build(sample) hovers[sample.bar] = sample end
+
+-- The mouseover wash: an additive layer over the health bar (game setting
+-- mouseoverHighlight), shown while the mouse is over the bar.
+local function Wash(sample, on)
+    local texture, m = sample.highlight, sample.metrics
+    if not (on and Get(m, "mouseoverHighlight") and Get(m, "look") ~= 2 and Get(m, sample.prefix)) then
+        if texture then texture:Hide() end
+        return
+    end
+    if not texture then
+        texture = Style.CreateHighlight(sample.bar)
+        sample.hoverSlantMask = Style.ReplaceSlantedMask(texture, nil, sample.hoverSlantTarget)
+        sample.highlight = texture
+    end
+    Style.PaintHighlight(texture, Get(m, "mouseoverHighlightColor"))
+    texture:Show()
+end
+
+function Extras.Mouseover(editor, s)
+    local m = s.metrics
+    Wash(s, not m.skinDisabled and not m.namesOnly and State.Get(editor, "mouseover"))
+    if not m.barSettings then return end
+    Extras.Ring(editor, s, m)
+    Extras.Border(s, s.plainBorderSize or 0, s.plainBorderColor)
+end
+
+function Extras.Hover(handle, on)
+    local sample, editor = hovers[handle], handle and handle.previewUI
+    if not (sample and editor) then return false end
+    editor.hoverHealth = on and true or nil
+    Extras.Mouseover(editor, sample)
+    return true
+end
+
+------------------------------------------------------------------ soft target, cast warning
+function Extras.BuildSoftTarget(s)
+    local icon = s.softTarget:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints(s.softTarget)
+    s.softIcon = icon
+end
+
+-- Blizzard puts the unit's cursor icon on the plate (SetUnitCursorTexture):
+-- the attack sword, the speech bubble or the interact gear.
+function Extras.SoftTarget(editor, s)
+    local kind = s.prefix == "enemy" and (editor.softInteract and "Interact" or "Enemy") or "Friend"
+    if s.softKind == kind then return end
+    s.softKind = kind
+    s.softIcon:SetTexture(SOFT_ART[kind])
+end
+
+-- The sample's cast targets you (its cast target is your name), so the
+-- warning edge shows while the Suite warning style is on.
+function Extras.CastWarning(editor, s, m, style)
+    local Warning = P.Suite.NameplateCastWarning
+    local targeted = s.prefix == "enemy" and not m.skinDisabled and m.showCast == true
+        and Warning.Enabled(m.view) and not State.Get(editor, "interrupted")
+    local size = style and style.outlineSize or 0
+    if (size > 0 or targeted) and not s.castOutline then s.castOutline = P.NameplatesEditorTools.PixelBorder(s.castProgress) end
+    local outline = s.castOutline
+    if not outline then return end
+    Warning.Paint(outline, s.castProgress, style, targeted, s.castProgress:GetEffectiveScale())
+end
+
+------------------------------------------------------------------ new samples
+local function Placed(editor, s, m)
+    return not (s.static or m.skinDisabled or m.npcWorldName) and Get(m, "look") ~= 2 and Get(m, s.prefix)
+        and editor.sampleKind == s.prefix
+end
+
+local function BuildResource(editor, s)
+    local row = PixelLayoutRegion(CreateFrame("Button", nil, s.cell))
+    row.pips = {}
+    for index = 1, PIPS do
+        local back = PixelLayoutRegion(row:CreateTexture(nil, "BACKGROUND"))
+        back:SetColorTexture(.08, .08, .08, .9)
+        row.pips[index] = { back = back, fill = PixelLayoutRegion(row:CreateTexture(nil, "ARTWORK")) }
+    end
+    editor:Bind(row, s.prefix .. ".classResource", P.Tr("Class resource"), nil, "targetClassResourceY", s.prefix .. "Markers")
+    s.classResource = row
+    return row
+end
+
+-- Your class resource on the target's plate (MSUF_Suite_Nameplates/TargetResource.lua):
+-- pips under the health bar, three of five full.
+function Extras.ClassResource(editor, s, m)
+    local on = Placed(editor, s, m) and not m.namesOnly and Get(m, "targetClassResource") == true
+        and editor:LayerOn("target") and State.Shown(editor, "target")
+    local row = s.classResource
+    if not on then
+        if row then row:Hide() end
+        return
+    end
+    row = row or BuildResource(editor, s)
+    local width, height = Get(m, "targetClassResourceWidth") or 100, Get(m, "targetClassResourceHeight") or 5
+    row:SetSize(width, height)
+    row:ClearAllPoints()
+    row:SetPoint("TOP", s.bar, "BOTTOM", 0, Get(m, "targetClassResourceY") or -6)
+    local color = PowerBarColor and PowerBarColor.COMBO_POINTS or { r = 1, g = .8, b = 0 }
+    local slot = (width - (PIPS - 1) * PIP_GAP) / PIPS
+    for index, pip in ipairs(row.pips) do
+        for _, texture in ipairs({ pip.back, pip.fill }) do
+            texture:ClearAllPoints()
+            texture:SetPoint("TOPLEFT", row, "TOPLEFT", (index - 1) * (slot + PIP_GAP), 0)
+            texture:SetSize(slot, height)
+        end
+        pip.fill:SetColorTexture(color.r, color.g, color.b, 1)
+        pip.fill:SetShown(index <= PIPS_FILLED)
+    end
+    row:Show()
+end
+
+local function MarkerOn(m)
+    for _, key in ipairs(MARKER_FEATURES) do
+        if Get(m, key) == true then return true end
+    end
+    local list = Get(m, "nameplateNpcIconList")
+    return type(list) == "string" and list ~= ""
+end
+
+-- The PvP / group / totem marker above the name (MSUF_Suite_Nameplates/UnitMarkers.lua):
+-- whenever a feature that draws it is on.
+function Extras.PvPMarker(editor, s, m)
+    local on = Placed(editor, s, m) and editor:LayerOn("status") and MarkerOn(m)
+    local handle = s.pvpMarker
+    if not on then
+        if handle then handle:Hide() end
+        return
+    end
+    if not handle then
+        handle = PixelLayoutRegion(CreateFrame("Button", nil, s.cell))
+        handle.icon = PixelLayoutRegion(handle:CreateTexture(nil, "ARTWORK"))
+        handle.icon:SetAllPoints(handle)
+        handle.icon:SetAtlas(MARKER_ART[s.prefix] or MARKER_ART.enemy)
+        editor:Bind(handle, s.prefix .. ".pvpMarker", P.Tr("PvP and group marker"), nil, "nameplateMarkerY", s.prefix .. "Markers")
+        s.pvpMarker = handle
+    end
+    local size = Get(m, "nameplateMarkerSize") or 18
+    handle:SetSize(size, size)
+    handle:ClearAllPoints()
+    handle:SetPoint("BOTTOM", s.name, "TOP", 0, Get(m, "nameplateMarkerY") or 4)
+    handle:SetFrameLevel(s.bar:GetFrameLevel() + 3)
+    handle:Show()
+end
+
+------------------------------------------------------------------ threshold, execute, aura layers
+-- The threshold line moves on X only, in percent of the bar (critic A1):
+-- one arrow press is 1%, a drag writes round((x - left) / width * 100).
+local function BindThreshold(editor, s)
+    local handle = PixelLayoutRegion(CreateFrame("Button", nil, s.cell))
+    local function Width() return math.max(1, s.bar:GetWidth()) end
+    editor:Bind(handle, "enemy.Threshold", P.Tr("Health threshold"), "enemyThresholdPercent", nil, "enemyMarkers", {
+        noSnap = true,
+        scale = function() return s.bar:GetEffectiveScale() * Width() / 100 end,
+        follow = function(region, dx) P.NameplatesEditor.FollowHandle(region, dx * Width() / 100, 0) end,
+    })
+    s.thresholdHandle = handle
+    return handle
+end
+
+function Extras.Threshold(editor, s)
+    local line = s.decor and s.decor.threshold
+    local shown = line ~= nil and line:IsShown() and not s.static and s.prefix == "enemy"
+    local handle = s.thresholdHandle
+    if shown and not handle then handle = BindThreshold(editor, s) end
+    if not handle then return end
+    if shown then
+        handle:ClearAllPoints()
+        handle:SetPoint("CENTER", line, "CENTER")
+        handle:SetSize(8, math.max(8, s.bar:GetHeight() + 4))
+        handle:SetFrameLevel(s.bar:GetFrameLevel() + 4)
+    end
+    handle:SetShown(shown)
+end
+
+-- The execute pulse (MSUF_Suite_Nameplates/ExtensionEffects.lua): a 2 px edge
+-- that pulses below the execute health; the motion plan plays the pulse.
+function Extras.Execute(editor, s, m)
+    local on = s.prefix == "enemy" and not (m.skinDisabled or m.namesOnly) and Get(m, "look") ~= 2 and Get(m, "enemy")
+        and Get(m, "executePulseEnabled") == true and s.state.health <= (Get(m, "executePulsePercent") or 20)
+    local pulse = s.executePulse
+    if on and not pulse then
+        local gate = CreateFrame("Frame", nil, s.bar)
+        gate:SetAllPoints(s.bar)
+        local frame = CreateFrame("Frame", nil, gate)
+        frame:SetAllPoints(gate)
+        pulse = { gate = gate, border = P.NameplatesEditorTools.PixelBorder(frame), group = P.PreviewMotion.Pulse(frame) }
+        s.executePulse = pulse
+    end
+    if not pulse then return end
+    pulse.gate:SetShown(on == true)
+    if not on then return end
+    Style.PaintBorder(pulse.border, s.bar, 2, Get(m, "executePulseColor") or "ff3030")
+    pulse.gate:SetAlpha((Get(m, "executePulseAlpha") or 60) / 100)
+end
+
+-- A custom aura group's duration bar (critic B9): a size-only handle on the
+-- first icon's bar. Its grip changes the bar's height, never past the icon's
+-- (the runtime draws min(icon height, bar height)); the bar's edge at the
+-- icon's border stays. Only the editor's own sample has one.
+local BAR_TOP, BAR_BOTTOM = { .5, 1 }, { .5, 0 }
+local function DurationBar(editor, s, container, record, prefix, edit)
+    local part = record.icons[1]
+    local bar = edit and record.frame:IsShown() and part and part.frame:IsShown() and part.durationBar
+    local handle = s.durationHandles and s.durationHandles[container.key]
+    if not (bar and bar:IsShown()) then
+        if handle then handle:Hide() end
+        return
+    end
+    if not handle then
+        handle = PixelLayoutRegion(CreateFrame("Button", nil, record.frame))
+        handle:SetHitRectInsets(0, 0, -3, -3)
+        editor:Bind(handle, s.prefix .. "." .. container.element .. "DurationBar", P.Tr("Duration bar"), nil, nil, prefix)
+        s.durationHandles = s.durationHandles or {}
+        s.durationHandles[container.key] = handle
+    end
+    handle._npGrow = Get(s.metrics, prefix .. "DurationBarPosition") == 2 and BAR_TOP or BAR_BOTTOM
+    handle._npSizeLimit = part.frame:GetHeight()
+    handle:ClearAllPoints()
+    handle:SetAllPoints(bar)
+    handle:SetFrameLevel(part.frame:GetFrameLevel() + 3)
+    handle:Show()
+end
+
+-- Custom aura groups at their runtime layer: on their wrapper, uf + 5 + layer
+-- (critic B4), as status items draw at cell + layer.
+local function AuraLayers(editor, s)
+    local state, Auras = s.auraPreviewState, P.Suite.NameplateAuraDisplay
+    local scope = state and Auras.Scope(s.prefix)
+    if not scope then return end
+    local base = s.cell:GetFrameLevel() + AURA_GROUP_BASE
+    local edit = not s.static and not editor.isGroupSample and editor.sampleKind == s.prefix
+    for _, container in ipairs(Auras.Containers) do
+        local record = state.containers[container.key]
+        local prefix = Auras.Prefix(scope, container)
+        if record and record.frame:IsShown() then
+            local level = base + (tonumber(Get(s.metrics, prefix .. "Layer")) or 0)
+            if record.frame:GetFrameLevel() ~= level then record.frame:SetFrameLevel(level) end
+        end
+        if record then DurationBar(editor, s, container, record, prefix, edit) end
+    end
+end
+
+function Extras.Paint(editor, s, m)
+    Extras.ClassResource(editor, s, m)
+    Extras.PvPMarker(editor, s, m)
+    Extras.Threshold(editor, s)
+    Extras.Execute(editor, s, m)
+    AuraLayers(editor, s)
+    Wash(s, not m.skinDisabled and not m.namesOnly and State.Get(editor, "mouseover"))
+end

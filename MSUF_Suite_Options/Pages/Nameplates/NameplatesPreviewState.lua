@@ -1,0 +1,162 @@
+local _, P = ...
+-- What the nameplate sample is right now (DECISIONS.md "True preview",
+-- "Outline"): the default sample is the composite of every part that is ON,
+-- drawn as the game draws it, on a plate that is NOT the target (so the plain
+-- border shows). Mutually exclusive states resolve from the selected part
+-- (Border: not the target; Cast shield: uninterruptible; Quest marker: the
+-- quest type ...); the Sample menu's switches set a state explicitly.
+--
+-- Two readings:
+--   State.Get(ui, key)    the plate's state: target, focus, aggro, mouseover,
+--                         uninterruptible, interrupted, ooc (out of combat),
+--                         quest, execute. Selection first, then the Sample
+--                         menu (true/false), then the default (off).
+--   State.Shown(ui, key)  "~= false": whether the composite draws a part that
+--                         belongs to a state (target arrows, class resource,
+--                         focus diamond, raid mark): on in the default sample,
+--                         off only when the Sample menu turned it off.
+--   State.Refresh(ui)     after a selection change: the overrides of the
+--                         selected part. True when they changed (repaint).
+-- It also names the plate type a sample draws as and reads its settings
+-- (State.Setting and the views below). Nothing here runs per frame.
+local State = {}
+P.NameplatesPreviewState = State
+local ID = "nameplates"
+local Kinds, Style = P.Suite.NameplateKinds, P.Suite.NameplateStyle
+
+-- The states a selected part needs to be drawn as the game draws it.
+local NOT_TARGET = { target = false, focus = false, aggro = false, mouseover = false }
+local BY_PART = {
+    border = NOT_TARGET, backdrop = NOT_TARGET,
+    targetBorder = { target = true }, targetScale = { target = true }, target = { target = true },
+    focusBorder = { focus = true, target = false },
+    mouseoverBorder = { mouseover = true, target = false, focus = false },
+    aggroBorder = { aggro = true, target = false, focus = false },
+    threatFlash = { aggro = true }, threatHighlight = { aggro = true },
+    focusMarker = { focus = true },
+    castShield = { uninterruptible = true, interrupted = false },
+    castIcon = { uninterruptible = false, interrupted = false },
+    questMarker = { quest = true },
+    threshold = { execute = true },
+    Tracked = { target = true },
+}
+State.BY_PART = BY_PART
+
+local HIGHLIGHT = { target = "target", focus = "focus", aggro = "aggro", mouseover = "mouseover" }
+
+local EXPLICIT = {
+    target = function(ui) return ui.targetSample == true end,
+    focus = function(ui) return ui.focusSample == true end,
+    aggro = function(ui) return ui.aggroSample == true or ui.statusSample == "Aggro" end,
+    mouseover = function(ui) return ui.mouseoverSample == true or ui.hoverHealth == true end,
+    uninterruptible = function(ui) return ui.uninterruptible == true or ui.castSample == "CastShield" end,
+    interrupted = function(ui) return ui.interruptedSample == true end,
+    ooc = function(ui) return ui.opacitySample == true end,
+    quest = function(ui) return ui.questSample == true end,
+    execute = function() return false end,
+}
+
+function State.Get(ui, key)
+    -- Only a table overrides (the selected part); the compare plates store
+    -- false and keep their own facts.
+    local override = ui.stateOverride
+    if type(override) == "table" and override[key] ~= nil then return override[key] end
+    if HIGHLIGHT[key] and ui.highlightSample == key then return true end
+    return EXPLICIT[key](ui) == true
+end
+
+local COMPOSITE = { target = "targetSample", focus = "focusSample", raid = "raidMarked", soft = "softTargetSample" }
+
+function State.Shown(ui, key)
+    if key == "raid" and (ui.statusSample == "RaidIcon" or ui.allStatusSamples) then return true end
+    if (key == "target" or key == "focus") and State.Get(ui, key) then return true end
+    local field = COMPOSITE[key]
+    if ui[field] == true then return true end
+    return ui.showAll == true and ui[field] ~= false
+end
+
+-- The override table of the selected part (constant tables: an identity
+-- check tells a change). A part key that names no state keeps none.
+local function Override(ui)
+    local def = P.NameplatesElements.Current(ui)
+    return def and BY_PART[def.key] or nil, def
+end
+
+function State.Refresh(ui)
+    local override, def = Override(ui)
+    local key = def and def.key or false
+    if ui.stateSelection ~= key then
+        -- A legacy one-shot sample (P.PreviewNameplateHighlight) lasts until
+        -- the selection moves on.
+        if ui.stateSelection ~= nil and not ui.stateHighlightPinned then ui.highlightSample = nil end
+        ui.stateHighlightPinned = nil
+        ui.stateSelection = key
+    end
+    if ui.stateOverride == override then return false end
+    ui.stateOverride = override
+    return true
+end
+
+------------------------------------------------------------------ plate types
+-- The sample plates are the enemy side (enemy, neutral) and the friendly side (friendly, friendly NPC); the
+-- editor's scope picks the plate type each one draws as. Every setting the preview reads or writes belongs to
+-- that plate type: State.Setting reads it, State.SettingKey names its stored key, State.View and State.Bars hand
+-- it to the Core helpers that take a config.
+
+-- The plate type the editor edits.
+function State.Scope(ui) return ui.scope or ui.sampleKind end
+
+-- The plate type a sample of one side draws as (a plate type's own name stands for itself).
+function State.SampleScope(ui, side)
+    if side == "enemy" then return ui.scope == "neutral" and "neutral" or "enemy" end
+    if side == "friendly" then return ui.scope == "friendlyNpc" and "friendlyNpc" or "friendly" end
+    return side
+end
+
+-- The stored key of a setting for a plate type: name is a setting's legacy name (the key it had before every plate
+-- type got its own copy) or a stored key. nil where the plate type has no copy of a split setting.
+function State.SettingKey(scope, name) return P.NameplatesRegistry.Stored(scope, name) end
+
+-- What the runtime reads through the plate type's view (NameplateKinds.lua), with the catalog default for a
+-- setting the profile does not hold yet.
+function State.Setting(scope, name)
+    local key = State.SettingKey(scope, name) or name
+    local value = P.S.Config(ID)[key]
+    if value == nil then
+        local rule = P.catalog[ID].rules[key]
+        return rule and rule.default
+    end
+    return value
+end
+
+-- A setting of the plate type a sample paints (m: the sample's metrics, m.scope set by NameplatesPreview).
+function State.Value(m, name) return State.Setting(m.scope, name) end
+
+-- The views are filled once per repaint (NameplatesEditor Paint); outside a repaint they hold the last one.
+local resolved
+function State.Resolve()
+    Kinds.Resolve(P.S.Config(ID))
+    resolved = true
+end
+
+function State.View(scope)
+    if not resolved then State.Resolve() end
+    return Kinds.Views[scope]
+end
+
+-- The bar look of a plate type: its own settings over MSUF's shared bar look, unless it keeps its own.
+function State.Bars(ui, scope)
+    local cache = ui.sceneBars
+    local bars = cache[scope]
+    if not bars then
+        local view = State.View(scope)
+        bars = Style.BarSettings(view, not view.barsOverride and Style.SharedBars())
+        cache[scope] = bars
+    end
+    return bars
+end
+
+function State.BeginPaint(ui)
+    State.Resolve()
+    for scope in pairs(ui.sceneBars) do ui.sceneBars[scope] = nil end
+end
