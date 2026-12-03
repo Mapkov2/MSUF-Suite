@@ -17,6 +17,12 @@ for _, key in ipairs({ "SetDrawBling", "SetSwipeColor", "SetSwipeTexture", "SetR
     methods[key] = methods[key] or function() end
 end
 methods.GetUnboundedStringWidth = methods.GetUnboundedStringWidth or function(self) return self:GetStringWidth() end
+-- As in the client, a frame is visible only while its parents are (the host stub reads the own flag only;
+-- an editor keeps the rows of a part that is not selected built but hidden).
+methods.IsVisible = function(self)
+    local parent = self:GetParent()
+    return self:IsShown() and (not parent or parent:IsVisible())
+end
 methods.GetCountdownFontString = methods.GetCountdownFontString or function(self)
     if not self.countdownFont then self.countdownFont = self:CreateFontString(nil, "OVERLAY") end
     return self.countdownFont
@@ -90,6 +96,7 @@ NS.HostBridge.RegisterPageExtension = function(menu, pageKey, name, provider)
     return originalRegister(menu, pageKey, name, provider)
 end
 local P = {}
+dofile(suiteRoot .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
 NS.HostBridge.RegisterPageExtension = originalRegister
 -- The host window precedes Suite initialization in this fixture.
@@ -341,11 +348,50 @@ do
     first.SetOpenByUser(true)
 end
 -- Every relocated feature opens native controls and reveals a hidden owner tab.
+-- The Experience bar is a HUD editor tab now (no QoL helper group there): suite_hud_basics_view_contract checks
+-- that its Edit Mode settings and searches open that tab.
+-- Inventory protection and tooltip visibility live in editor pages (pattern v2: the Bags tool part, the
+-- Tooltips "tooltip" part) instead of QoL accordions there: their rows are hidden while another part is
+-- selected, and a search hit (the editor's section or a saved QoL section id) opens the page with the owning
+-- part selected and the setting shown, without switching the helper on. suite_bags_inspector_contract and
+-- suite_tooltips_registry_contract check their switches and rows.
+for _, case in ipairs({
+    { id = "inventoryProtection", page = "suite_bags", module = "bags", part = "tools" },
+    { id = "tooltipVisibility", page = "suite_tooltips", module = "tooltipAppearance", part = "tooltip" },
+}) do
+    if P.Available(case.id) then
+        Check(P.QoLView.GetFeaturePage(Feature(case.id)) == case.page, case.id .. " left its editor page")
+        local mod = assert(P.EditorRegistry.Modules()[case.module], case.page .. " registered no editor module")
+        local rule = assert(FindDetail(case.id))
+        local key = "msufsuite." .. case.id .. "." .. rule.key
+        local part, group = mod.registry.PartOf(case.id .. ":" .. rule.key)
+        Check(part and part.key == case.part, key .. " is not in the " .. case.part .. " part of " .. case.page)
+        local other
+        for _, candidate in ipairs(mod.registry.Parts()) do
+            if candidate.key ~= case.part and not other then other = candidate.key end
+        end
+        local wasOn = S.Config(case.id).enabled
+        for _, section in ipairs({ mod.registry.SectionId(part, group), Section(case.id) }) do
+            Select(case.page)
+            Check(not M.cache[case.page].qualityOfLifeView, case.page .. " still embeds the QoL helper group")
+            Check(mod.nav.SelectPart(other), case.page .. " did not select another part")
+            Settle()
+            local _, current = mod.nav.Current()
+            Check(current == other and not (Widget(key) and Widget(key):IsVisible()),
+                case.id .. " rows show while another part is selected")
+            Select("home")
+            Exact({ pageKey = case.page, settingKey = key, sectionId = section },
+                "warm detail search failed " .. case.id .. " via " .. section)
+            _, current = mod.nav.Current()
+            Check(M.activeKey == case.page and current == case.part,
+                "search did not select the part of " .. key .. " via " .. section)
+            Check(Widget(key) and Widget(key):IsVisible(), "search left " .. key .. " hidden")
+            Check(S.Config(case.id).enabled == wasOn, "search changed the switch of " .. case.id)
+        end
+    end
+end
 for _,case in ipairs({
-    {id="xpBar",page="suite_hud",context="_msufSuiteHUDWorkspace",other="objectives",wanted="extras"},
-    {id="inventoryProtection",page="suite_bags",other="bags",wanted="inventory"},
     {id="actionTracker",page="gameplay"},
-    {id="tooltipVisibility",page="opt_misc"},
 }) do
     if P.Available(case.id) then
         Select(case.page)
@@ -371,10 +417,12 @@ for _,case in ipairs({
         CheckGeometry(Native(case.id))
     end
 end
--- Both Forever additions use the existing menu and exact setting search.
+-- Both Forever additions use the existing menu and exact setting search. Gathering tooltips is a part of the
+-- Tooltips editor (pattern v2): a saved QoL target lands there with that part selected.
 for _, case in ipairs({
     { id = "foreverWorldMap", category = "travel", key = "zoneLevels" },
-    { id = "gatheringTooltips", category = "questsProfessions", key = "worldTooltips" },
+    { id = "gatheringTooltips", category = "questsProfessions", key = "worldTooltips",
+        page = "suite_tooltips", module = "tooltipAppearance", part = "lines" },
 }) do
     Check(Feature(case.id).category == case.category, "Forever helper is in the wrong menu group")
     Check((P.Available(case.id) == true) == (flavor == "Forever"), "Forever helper lost its client gate")
@@ -383,7 +431,13 @@ for _, case in ipairs({
         local key = "msufsuite." .. case.id .. "." .. case.key
         Exact({ pageKey = "suite_qualityOfLife", settingKey = key, sectionId = Section(case.id) },
             "exact Forever setting search failed " .. case.id)
-        Check(Widget(key):IsVisible() and Native(case.id).open, "Forever search did not reveal its option")
+        if case.part then
+            local _, current = P.EditorRegistry.Modules()[case.module].nav.Current()
+            Check(M.activeKey == case.page and current == case.part and Widget(key):IsVisible(),
+                "Forever search did not reveal its option in the " .. case.part .. " part")
+        else
+            Check(Widget(key):IsVisible() and Native(case.id).open, "Forever search did not reveal its option")
+        end
         Check(not S.Config(case.id).enabled, "revealing a Forever setting activated the module")
     end
 end
@@ -413,20 +467,42 @@ local unavailableDetail=Widget("msufsuite."..unavailable.."."..unavailableRule.k
 Check(unavailableDetail and not unavailableDetail:IsEnabled(),"unavailable detail bypassed its client gate")
 unavailableEntry.featureSwitch:GetScript("OnClick")(unavailableEntry.featureSwitch,"LeftButton")
 Settle()
+-- Skyriding is a HUD editor tab (pattern v2), no longer a QoL accordion with the QoL off-state policy: as on
+-- every editor page an off display locks its settings and names its switch; with it on, the speed limit
+-- follows its parent switch, and editing that switch leaves the display's own switch alone.
 if P.Available("skyriding") then
     S.Config("skyriding").enabled=false
     S.Config("skyriding").showSpeed=false
     Select("suite_hud")
     Check(S.Open("skyriding"),"skyriding detail shortcut failed")
     Settle()
+    local sky=P.EditorRegistry.Modules().skyriding
+    Check(sky.nav.Reveal("speedMax",{quiet=true}),"the skyriding speed limit did not land in its HUD tab")
+    Settle()
+    local _,part=sky.nav.Current()
+    Check(part=="skySpeed","the speed limit landed outside the speed bar part: "..tostring(part))
     local limit=Widget("msufsuite.skyriding.speedMax")
-    local show=Widget("msufsuite.skyriding.showSpeed")
-    Check(limit and not limit:IsEnabled(),"off-state policy bypassed dependent option gate")
-    Check(show and show:IsEnabled(),"off-state parent option is not editable")
-    show:SetChecked(true)
+    local show
+    for _, row in ipairs(sky.nav.ui.elementPanel.rows) do
+        if row.def.key == "skySpeed" then show = row.switch end
+    end
+    Check(limit and limit:IsVisible() and show and show:IsVisible(),"the speed limit or the speed bar's part switch is missing")
+    Check(not limit:IsEnabled() and not show:IsEnabled(),"an off HUD display left its settings editable")
+    local _,reason=P.RuleEnabled("skyriding",P.catalog.skyriding.rules.showSpeed,nil,true)
+    Check(reason==P.Tr("Turn on \"%s\" to change this."):format(P.Tr(P.catalog.skyriding.title)),
+        "an off HUD display does not name its switch: "..tostring(reason))
+    S.Config("skyriding").enabled=true
+    P.Refresh()
+    Settle()
+    Check(not limit:IsEnabled(),"the display switch bypassed the dependent option gate")
+    Check(show:IsEnabled(),"the parent option of an on display is not editable")
     show:GetScript("OnClick")(show,"LeftButton")
     Settle()
-    Check(limit:IsEnabled() and not S.Config("skyriding").enabled,"dependent option did not follow stored parent")
+    Check(S.Config("skyriding").showSpeed and limit:IsEnabled() and S.Config("skyriding").enabled,
+        "dependent option did not follow its parent")
+    S.Config("skyriding").enabled=false
+    P.Refresh()
+    Settle()
 end
 
 
@@ -478,6 +554,18 @@ view:SetFilter("enabled")
 Settle()
 Check(view.emptyShown,"probe did not produce empty filter")
 Check(view.body:GetHeight()<=view.top+100,"empty filter retained invisible heights")
+-- A category filtered to one actionable section opens its settings on entry.
+first.SetOpenByUser(false)
+S.Config("dailyComfort").enabled = true
+view:SetFilter("enabled")
+Settle()
+Check(first.open and first.outer:IsVisible() and Widget("msufsuite.dailyComfort.hideTutorials"):IsVisible(),
+    "the only visible QoL section still requires a second click")
+S.Config("dailyComfort").enabled = false
+view:SetFilter("enabled")
+first.SetOpenByUser(true)
+Settle()
+
 M.InvalidatePage("suite_qualityOfLife")
 Select("suite_qualityOfLife")
 view=M.cache.suite_qualityOfLife.qualityOfLifeView
@@ -487,6 +575,32 @@ view:SetFilter("all")
 Settle()
 first=Native("dailyComfort")
 Check(first.open and Widget("msufsuite.dailyComfort.hideTutorials"),"revealing saved-open content did not build it")
+-- Both the popup and the exact native widget are scoped to this QoL page.
+do
+    local popup
+    for _, frame in ipairs(mw.world.widgets.frames) do
+        if frame.texts and frame.texts.title == "Quality of Life" and frame.model and frame.model.SEARCH
+            and frame.find.box:IsVisible() then popup = frame break end
+    end
+    Check(popup and popup.find.hint:GetText() == P.Tr("Search this page"), "QoL lost the shared page search scope")
+    local search = popup.model.SEARCH
+    local groups = search.Units("hide tutorail prompts")
+    local wanted
+    for _, group in ipairs(groups) do
+        for _, hit in ipairs(group.settings) do
+            if hit.key == "hideTutorials" and hit.record.section.module == "dailyComfort" then wanted = hit end
+        end
+    end
+    Check(wanted and search.Value(wanted) ~= nil, "QoL's spelling match lost its actual control or value")
+    Check(#search.Units("backpack border") == 0, "another Suite page leaked into QoL search")
+    first.SetOpenByUser(false)
+    local target = Widget("msufsuite.dailyComfort.hideTutorials")
+    Check(search.Open(wanted), "QoL search did not land on the spelling match")
+    Settle()
+    Check(first.open and target:IsVisible(), "QoL search did not reveal its controlling section")
+    local flash = M.cache.suite_qualityOfLife.wrapper._msuf2SearchHighlight
+    Check(flash and flash.allPoints == target, "QoL search did not flash the exact control")
+end
 -- A switch remains in the current filter for the change that was just made.
 view:SetFilter("disabled")
 first.featureSwitch:GetScript("OnClick")(first.featureSwitch,"LeftButton")
@@ -545,14 +659,18 @@ end
 -- Indicator samples use ordinary menu hit areas and exact real control routes.
 -- Stand in only for the renderers; the pages, lazy content and search/focus
 -- machinery above remain the shipped host + Suite implementations.
+-- The Experience bar and Skyriding are HUD editor tabs (Pages/HUD/HUDIndicatorPreview.lua, pattern v2): their
+-- targets are the preview's element ids, and a click selects the element's part in the tab's inspector (owner
+-- rule 2) instead of navigating to an exact setting.
 local previewCases = {
-    { "xpBar", "DrawExperienceBarPreview", "suiteXPPreview", "displayStyle" },
+    { "xpBar", "DrawExperienceBarPreview", "suiteXPPreview", "displayStyle", hud = true },
     { "glimmer", "DrawGlimmerPreview", nil, "size" },
-    { "skyriding", "DrawSkyridingPreview", "suiteFlightPreview", "width", "speedHeight", "fontSize", "displayStyle" },
+    { "skyriding", "DrawSkyridingPreview", "suiteFlightPreview", "host", "speed", "title", "state", hud = true },
     { "actionTracker", "DrawActionTrackerPreview", nil, "rowHeight" },
     { "battleRes", "DrawBattleResPreview", "suiteBattleResPreview" },
     { "enemyCastStack", "DrawEnemyCastStackPreview", nil, "rowHeight" },
-    { "lootRolls", "DrawLootRollPreview", nil, "width" },
+    -- The loot roll window has the current preview UX: a click selects, no exact-setting navigation.
+    { "lootRolls", "DrawLootRollPreview", nil },
 }
 local createPreviewFrame, previewFrames = env.CreateFrame, 0
 env.CreateFrame = function(...)
@@ -583,6 +701,16 @@ for _, case in ipairs(previewCases) do
                         regions[key] = host:CreateTexture(nil, "ARTWORK")
                         regions[key]:SetSize(20, 12)
                     end
+                    if id == "xpBar" then
+                        regions.segments, regions.edges = {}, {}
+                        for index = 1, 4 do
+                            regions.segments[index] = host:CreateTexture(nil, "ARTWORK")
+                            regions.edges[index] = host:CreateTexture(nil, "OVERLAY")
+                        end
+                        for _, name in ipairs({ "panel", "background", "fill", "restedMarker" }) do
+                            regions[name] = host:CreateTexture(nil, "ARTWORK")
+                        end
+                    end
                     parent[field] = regions
                 end
             end
@@ -594,15 +722,36 @@ for _, case in ipairs(previewCases) do
                 view.cooldown = view.cooldown or env.CreateFrame("Frame", nil, host)
                 view.panel:SetShown(S.Config(id).backgroundShown)
             end
+            if id == "lootRolls" and not parent.suiteLootRollPreview then
+                -- The runtime's sample view (LootRolls.lua View): one painted row the element editor targets.
+                local frame = env.CreateFrame("Frame", nil, host)
+                local function Text(value)
+                    local text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+                    text:SetText(value)
+                    return text
+                end
+                local row = { frame = frame, item = frame:CreateTexture(nil, "ARTWORK"), name = Text("Sample item"),
+                    details = Text("Item level 600"), status = Text("Need"), remaining = Text("12"),
+                    timer = env.CreateFrame("StatusBar", nil, frame), actions = {} }
+                parent.suiteLootRollPreview = { host = host, rows = { row }, viewCount = 1 }
+            end
             return host
         end
         local page = P.QoLView.GetFeaturePage(Feature(id))
         Select(page)
         Check(S.Open(id), "preview feature route failed " .. id)
         Settle()
-        local ui = assert(contexts[page].qolIndicatorPreviews[id], "indicator preview missing " .. id)
+        local ui, mod
+        if case.hud then
+            local hud = P.HUDMenu.ui
+            Check(page == "suite_hud" and hud and hud.selected == id, "the preview route did not open the HUD tab " .. id)
+            ui = assert(hud.indicatorPreviews and hud.indicatorPreviews[id], "HUD tab preview missing " .. id)
+            mod = assert(P.EditorRegistry.Modules()[id], "HUD tab without editor module " .. id)
+        else
+            ui = assert(contexts[page].qolIndicatorPreviews[id], "indicator preview missing " .. id)
+        end
         if id == "glimmer" then
-            local message = P.Tr("Enable Interact Key in Blizzard's Controls settings to see Glimmer's glow with mouse and keyboard.")
+            local message = P.Tr("Needs Interact Key on in Blizzard's Controls settings for mouse and keyboard.")
             local warning
             for _, region in ipairs({ ui.stage:GetParent():GetRegions() }) do
                 if region:GetObjectType() == "FontString" and region:GetText() == message then warning = region end
@@ -610,7 +759,23 @@ for _, case in ipairs(previewCases) do
             Check(warning and warning:IsVisible(), "Glimmer's Interact Key warning is missing")
         end
         ui.Paint()
-        for index = 4, #case do
+        for index = 4, case.hud and #case or 0 do
+            local key = case[index]
+            local handle = assert(ui.geo.buttons[key], "HUD tab preview lacks the target " .. id .. "." .. key)
+            local part = ui.geo.opts.meta[key].part
+            local other
+            for _, candidate in ipairs(mod.registry.Parts()) do
+                if candidate.key ~= part and not other then other = candidate.key end
+            end
+            Check(handle:IsVisible() and mod.nav.SelectPart(other), "HUD tab target hidden or tab not selectable " .. key)
+            lastPreviewTarget = nil
+            handle:GetScript("OnClick")(handle, "LeftButton")
+            Settle()
+            Check(lastPreviewTarget == nil and ui.geo.selected == key and mod.inspector.Part(mod.nav.ui).key == part,
+                "a click on " .. id .. "." .. key .. " did not select its part " .. tostring(part))
+            Check(not S.Config(id).enabled, "preview click enabled a module " .. id)
+        end
+        for index = 4, case.hud and 0 or #case do
             local key = case[index]
             local handle = assert(ui.targets and ui.targets[key], "indicator lacks exact click target " .. id .. "." .. key)
             Check(handle:IsVisible(), "indicator click target hidden " .. key)
@@ -647,36 +812,51 @@ for _, case in ipairs(previewCases) do
             ui = updated
         end
         if id == "xpBar" then
-            Check(ui.targets.percent:GetFrameLevel() > ui.targets.displayStyle:GetFrameLevel(),
+            Check(ui.targets.percent:GetFrameLevel() > ui.geo.buttons.displayStyle:GetFrameLevel(),
                 "movable text did not sit above the background target")
-            ui.xpEditor.kit:Select(ui.targets.level)
-            Check(ui.xpEditor.properties.selected == "level", "text selection did not select its own properties")
+            -- A click on a text (press, release, click; no move) selects that text and its part in the inspector.
+            local level = ui.targets.level
+            lastPreviewTarget = nil
+            for _, script in ipairs({ "OnMouseDown", "OnMouseUp", "OnClick" }) do level:GetScript(script)(level, "LeftButton") end
+            Settle()
+            Check(ui.xpEditor.selected == level and ui.geo.selected == "level"
+                and mod.inspector.Part(mod.nav.ui).key == "level" and lastPreviewTarget == nil,
+                "text selection did not select its own part")
             ui.stage.suiteXPPreview.sessionText:Hide()
             ui.Paint()
             Check(not ui.targets.session:IsShown(), "hidden session text retained its hit area")
             ui.stage.suiteXPPreview.sessionText:Show()
             ui.Paint()
-            local before = S.Config(id).displayStyle
-            ui.sliders.xp:SetValue(12)
-            Check(S.Config(id).displayStyle == before and not S.Config(id).enabled, "sample slider changed stored settings")
+            -- The sample values live in the toolbar's Sample menu (owner rule 7), view only.
+            Check(not ui.sliders and ui.sampleButton, "the XP tab preview kept sample sliders or lost its Sample menu")
+            local contextMenu, radios = P.ContextMenu, {}
+            P.ContextMenu = function(owner, build)
+                build(owner, { CreateTitle = function() end,
+                    CreateRadio = function(_, text, _, set) radios[#radios + 1] = { text = text, set = set } end })
+            end
+            ui.sampleButton:GetScript("OnClick")(ui.sampleButton)
+            P.ContextMenu = contextMenu
+            local saved, sample = {}, nil
+            for key, value in pairs(S.Config(id)) do saved[key] = value end
+            for _, radio in ipairs(radios) do if radio.text == "90%" then sample = radio end end
+            Check(sample, "the XP Sample menu lacks its experience values")
+            sample.set()
+            local same = true
+            for key, value in pairs(S.Config(id)) do same = same and saved[key] == value end
+            Check(ui.sample.xp == 90 and same and not S.Config(id).enabled, "the Sample menu changed stored settings")
         end
         if id == "lootRolls" then
-            local editor = assert(ui.lootEditor, "loot preview lacks its layer editor")
-            Check(#editor.layerButtons == #P.LootRollPreviewEditor.Layers and editor.chips:IsVisible(),
-                "loot preview layer rail missing")
-            Check(editor.bar and editor.bar:IsVisible() and editor.bar.axisX and editor.bar.editY,
-                "loot preview lacks the host's X/Y bar")
-            local chip = editor.layerButtons[2]
-            Check(chip.key == "icon", "loot preview layer order drifted")
-            chip:GetScript("OnClick")(chip, "LeftButton")
-            Check(editor.layers.icon == false and not S.Config(id).enabled, "layer chip did not hide its preview layer")
-            chip:GetScript("OnClick")(chip, "LeftButton")
-            Check(editor.layers.icon == true, "layer chip did not show its preview layer again")
+            local editor = assert(ui.lootEditor, "loot preview lacks its element editor")
+            Check(not editor.layerButtons and not editor.chips, "loot preview kept a preview-only layer rail")
+            Check(editor.bar and editor.bar:IsVisible() and editor.bar.axisX and editor.bar.editY and editor.bar.noOpen,
+                "loot preview lacks the host's X/Y bar or still offers Open settings")
+            local icon = editor.rows[1] and editor.rows[1].icon
+            Check(icon and icon:IsVisible(), "loot preview icon target missing")
             lastPreviewTarget = nil
-            chip:GetScript("OnClick")(chip, "RightButton")
+            icon:GetScript("OnClick")(icon, "LeftButton")
             Settle()
-            Check(lastPreviewTarget and lastPreviewTarget.key == "msufsuite.lootRolls.rowHeight"
-                and lastPreviewTarget.focused and lastPreviewTarget.matched, "layer right-click did not focus its setting")
+            Check(lastPreviewTarget == nil and editor.kit:Selected() == icon and editor.sizeShown == "icon",
+                "a click on the icon did not select it and show its size")
         end
         if id == "battleRes" then MenuWorld.FireVisibilityScripts(ui.stage) end
         ui.stage:Hide()
@@ -684,17 +864,43 @@ for _, case in ipairs(previewCases) do
         if id == "battleRes" then
             Check(ui.moves:Selected() == nil and not ui.stage:IsEventRegistered("PLAYER_REGEN_DISABLED"),
                 "closed battle rez preview retained focus or combat events")
-        else
-            local handle = ui.targets[case[4]]
+        elseif case[4] then
+            local handle = case.hud and ui.geo.buttons[case[4]] or ui.targets[case[4]]
             handle:GetScript("OnClick")(handle, "LeftButton")
             Check(lastPreviewTarget == nil, "hidden preview navigated")
         end
+
     end
 end
 env.CreateFrame = createPreviewFrame
 M.SearchBridge.OpenSearchTarget = openPreviewTarget
+-- A search from a HUD tab can land on another HUD tab, while other Suite pages stay out.
+do
+    Select("suite_hud")
+    Check(S.Open("objectives"), "could not open the objectives tab for a local HUD search")
+    Settle()
+    local modules = P.EditorRegistry.Modules()
+    local source = modules.objectives
+    local search = source.search.Api()
+    local result = search.Query("bar heigth", P.EditorRegistry.Scope(source))
+    local tabModules, xp = {}, nil
+    for _, tab in ipairs(P.HUDMenu.Tabs()) do tabModules[modules[tab.registry]] = true end
+    for _, hit in ipairs(result.otherKinds) do
+        if hit.hudModule then
+            Check(tabModules[hit.hudModule], "HUD local search leaked an unrelated page")
+            if hit.hudModule == modules.xpBar and hit.key == "height" then xp = hit end
+        end
+    end
+    Check(xp and search.Open(xp), "the local HUD spelling match could not open the XP bar height")
+    Settle()
+    Check(P.HUDMenu.ui.selected == "xpBar" and modules.xpBar.nav.ui,
+        "the spelling match did not land on the XP bar tab")
+    local foreign = search.Query("backpack border", P.EditorRegistry.Scope(source))
+    Check(#foreign.settings == 0 and #foreign.otherKinds == 0 and #foreign.parts == 0,
+        "the bags search result was visible in the HUD page")
+end
 if arg[4] == "xp-editor" then
     assert(loadfile(suiteRoot .. "/tools/tests/xp_editor_acceptance.lua"))()(mw, P,
-        function() return contexts.suite_hud.qolIndicatorPreviews.xpBar end, Settle)
+        function() return P.HUDMenu.ui.indicatorPreviews.xpBar end, Settle)
 end
 print("independent_native_accordion_acceptance: "..flavor.." "..checks.." checks")

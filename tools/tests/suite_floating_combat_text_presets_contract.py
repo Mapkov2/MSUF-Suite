@@ -26,7 +26,7 @@ for _, forever in ipairs({ true, false }) do
     for _, legacyXP in ipairs({ true, false }) do
         local legacyText = { showXP = legacyXP, gainSide = 1 }
         local oldProfile = { suite = {
-            revision = S.MigrationRevision - 1, modules = { floatingCombatText = legacyText },
+            revision = 33, modules = { floatingCombatText = legacyText },
         } }
         S.Normalize(oldProfile)
         assert(legacyText.showXP == false, "old settings still display duplicate XP")

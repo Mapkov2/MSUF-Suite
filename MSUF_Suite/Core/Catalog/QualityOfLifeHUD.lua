@@ -55,13 +55,15 @@ end
 
 B.Module("targetDotEstimate", {
     title = "Target DoT estimate",
-    description = "Shade estimated remaining damage on the target's health bar when the game provides readable aura and health data.",
+    description = "Shade estimated remaining damage on the target's health bar when the game allows it.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
         if not NS.Client.isForever then return false, "Target DoT estimates are available only in WoW Forever" end
-        if not (C_Secrets and C_Secrets.ShouldAurasBeSecret and C_UnitAuras
-            and C_UnitAuras.GetUnitAuras and canaccesstable) then return false, "Native aura data is unavailable on this client" end
-        if not (NS.HostBridge.HasTargetHealthAnchor and NS.HostBridge.HasTargetHealthAnchor()) then
+        if not canaccesstable or not NS.Safety.Field(C_Secrets, "ShouldAurasBeSecret")
+            or not NS.Safety.Field(C_UnitAuras, "GetUnitAuras") then
+            return false, "Native aura data is unavailable on this client"
+        end
+        if not (NS.HostBridge.HasTargetHealthAnchor()) then
             return false, "Update Midnight Simple Unit Frames for this feature"
         end
         local locale = GetLocale()
@@ -78,7 +80,7 @@ B.Module("castEnhancements", {
     title = "Castbar enhancements", description = "Add castbars to party frames and set colors for individual player spells.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
-        if not (NS.HostBridge.CastEnhancements and NS.HostBridge.CastEnhancements()) then
+        if not (NS.HostBridge.CastEnhancements()) then
             return false, "Update Midnight Simple Unit Frames for this feature"
         end
         if UnitCastingDuration and UnitChannelDuration and Enum.StatusBarTimerDirection and Enum.StatusBarInterpolation then
@@ -166,7 +168,7 @@ statsRule.choices[6] = "Class Style"
 
 B.Module("enemyCastStack", {
     title = "Dungeon cast stack", page = "suite_qualityOfLife", optIn = true, defaultEnabled = false,
-    description = "Lists the casts of enemy nameplates in five-player dungeons, oldest first, with timers the game runs.",
+    description = "Lists enemy nameplate casts in five-player dungeons, oldest first.",
     available = function()
         if NS.Client.isForever then return false, "Dungeon cast stack is available only in Retail" end
         return true

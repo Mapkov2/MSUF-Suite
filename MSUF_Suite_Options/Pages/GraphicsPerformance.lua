@@ -3,19 +3,34 @@ local Graphics, Tr = P.GraphicsPerformance, P.Tr
 local PAGE, SECTION = "suite_qualityOfLife", "suite_qualityOfLife_graphics_performance"
 P.GraphicsPerformanceSection = SECTION
 local TITLE = "Graphics & performance"
-local HELP = [[Apply a graphics preset once. Balanced changes your general settings and keeps your separate raid settings.
-Raid / Dungeon changes only the separate instance settings and enables them.
-Textures, particle density and outlines stay as you set them; projected textures stay on. Unsupported settings are skipped.
-Sharpening, contrast and audio reverb are optional and apply globally.
-Your originals are saved outside profiles. Restore keeps later manual changes. FPS gains depend on your hardware and the scene.]]
 local ACTIONS = {
     { key = "apply", label = "Apply graphics preset" },
     { key = "restore", label = "Restore previous graphics settings" },
 }
 
+local PRESET = { key = "preset", label = "Graphics preset" }
+local OPTIONS = {
+    { key = "sharpen", label = "Enable resample sharpening" },
+    { key = "contrast", label = "Set contrast to 55" },
+    { key = "reverb", label = "Disable audio reverb" },
+}
+local PRESETS = { balanced = "Balanced", raid = "Raid / Dungeon" }
+
 local function Keywords(label)
     return { TITLE, Tr(TITLE), label, Tr(label), "fps", "graphics", "performance",
         "optimize fps", "Grafik", "Leistung", "FPS verbessern" }
+end
+
+function P.GraphicsPageSearchSection(ctx, group)
+    local rules = { PRESET }
+    for _, option in ipairs(OPTIONS) do rules[#rules + 1] = option end
+    return { id = SECTION, title = TITLE, group = group, module = "graphicsPerformance", classification = "ephemeral",
+        rules = rules, words = table.concat(Keywords(TITLE), " "),
+        read = function(rule)
+            local state = ctx.suiteGraphicsChoices
+            if rule == PRESET then return Tr(PRESETS[state and state.mode or "balanced"]) end
+            return state ~= nil and state[rule.key] == true
+        end }
 end
 
 local function Meta(key, kind)
@@ -51,20 +66,18 @@ local function Feedback(result, reason)
 end
 
 local function Choices(ctx, body, state, width, y, update)
-    P.M.BindDropdownAt(ctx, body, Tr("Graphics preset"), 16, y, {
-        { value = "balanced", text = Tr("Balanced") }, { value = "raid", text = Tr("Raid / Dungeon") },
+    local preset = P.M.BindDropdownAt(ctx, body, Tr(PRESET.label), 16, y, {
+        { value = "balanced", text = Tr(PRESETS.balanced) }, { value = "raid", text = Tr(PRESETS.raid) },
     }, width, function() return state.mode end, function(value)
         state.mode = value
         update()
-    end, Meta("preset"))
+    end, Meta(PRESET.key))
+    P.M.AddTooltip(preset, Tr("Graphics preset"),
+        Tr("Balanced changes your general settings; Raid / Dungeon only the separate instance settings."), { hook = true })
     y = y - 62
-    for _, option in ipairs({
-        { "sharpen", "Enable resample sharpening" },
-        { "contrast", "Set contrast to 55" },
-        { "reverb", "Disable audio reverb" },
-    }) do
-        local key = option[1]
-        P.M.BindSwitchAt(ctx, body, Tr(option[2]), 16, y, width, function() return state[key] == true end,
+    for _, option in ipairs(OPTIONS) do
+        local key = option.key
+        P.M.BindSwitchAt(ctx, body, Tr(option.label), 16, y, width, function() return state[key] == true end,
             function(value)
                 state[key] = value == true
                 update()
@@ -92,7 +105,6 @@ local function Content(ctx, builder, body)
     local width = math.max(208, (P.HM.GetSectionWidth(body) or builder.width or 720) - 64)
     local state = ctx.suiteGraphicsChoices or { mode = "balanced" }
     ctx.suiteGraphicsChoices = state
-    local description = P.Description(body, HELP, 16, -12, width, TITLE)
     local rows, preview, feedback, apply, restore, previewY, bottom
     local function Update()
         if not preview then return end
@@ -108,7 +120,7 @@ local function Content(ctx, builder, body)
         bottom = y - 16 - math.max(28, math.ceil(feedback:GetStringHeight() or 14))
         P.FinishBody(builder, body, bottom)
     end
-    previewY = Choices(ctx, body, state, width, -28 - math.ceil(description:GetStringHeight() or 14), Update)
+    previewY = Choices(ctx, body, state, width, -28, Update)
     preview = P.Text(body, "", 16, previewY, width, P.T.colors.text)
     Update()
     apply = P.Button(ctx, body, ACTIONS[1].label, 16, previewY, width, function()

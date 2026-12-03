@@ -1,30 +1,26 @@
 local _, NS = ...
 local Tooltips = NS.CatalogBuild.ForAddon("MSUF_Suite_Tooltips")
 local B = NS.CatalogBuild.ForAddon("MSUF_Suite_QualityOfLife")
-local function Forever()
-    if NS.Client.isForever then return true end
-    return false, "Available only in WoW Forever"
-end
+local Forever = NS.CatalogBuild.Forever
 local function Retail()
     if not NS.Client.isForever then return true end
     return false, "Available only in Retail"
 end
 B.Module("questRewardValue", {
     title = "Quest reward value",
-    description = "Mark the reward choice with the highest vendor value, including its stack size. Selection stays manual.",
+    description = "Mark the reward choice with the highest vendor value, including its stack size.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", available = Forever,
 })
 B.Section("questRewardValue", "quest_reward_value", "Quest reward value", {})
 Tooltips.Module("auctionPriceTooltip", {
     title = "Auction house price comparison",
-    description = "Show auction prices, vendor sell prices and what a replacement costs after selling the equipped item.",
+    description = "Show auction and vendor prices and the net cost of replacing your equipped item.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", available = Forever,
-})
+}).rules.enabled.label = "Auction price"
 B.Section("auctionPriceTooltip", "auction_price_tooltip", "Auction house price comparison", {})
 B.Module("mailRecipients", {
     title = "Mail recipients",
-    description = [[Remember characters visited with this helper enabled.
-Click a recipient to fill the address; right-click to hide or restore it.]],
+    description = "Remember characters you visit and list them beside the mail window.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", available = Retail,
 })
 B.Section("mailRecipients", "mail_recipients", "Mail recipients", {
@@ -69,9 +65,7 @@ B.Section("dialogKeys", "dialog_keys", "Quest dialogue keys", {
 })
 B.Module("fishingComfort", {
     title = "Fishing comfort",
-    description = [[A secure fishing key with optional rod, lure and a temporary sound profile.
-Set Fishing and Apply fishing lure under Keybindings > MSUF Suite.
-Each action requires your key press; interacting with the bobber stays manual.]],
+    description = "A secure fishing key with optional rod, lure and a temporary sound profile.",
     optIn = true, automation = true, defaultEnabled = false, page = "suite_qualityOfLife", available = Forever,
     cvars = { Sound_MusicVolume = true, Sound_AmbienceVolume = true, Sound_SFXVolume = true },
 })

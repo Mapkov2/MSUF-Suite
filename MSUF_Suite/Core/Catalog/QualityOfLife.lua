@@ -132,7 +132,7 @@ local function MerchantAvailable()
 end
 B.Module("qol", {
     title = "Merchant helpers",
-    description = "Repair equipment and sell poor-quality items when a merchant opens. Hold Shift to skip selling.",
+    description = "Repair equipment and sell poor-quality items when a merchant opens.",
     optIn = true, automation = true, page = "suite_qualityOfLife",
     available = MerchantAvailable,
     conflicts = { "Scrap", "SellJunk" },
@@ -157,8 +157,7 @@ NS.SuiteCatalog.qol.rules.junkReport.enableKey = "autoJunk"
 
 B.Module("quests", {
     title = "Quest helpers",
-    description = "Accept and turn in quests automatically. Use the selected key to pause or enable automation. "
-        .. "Reward choices and quests with a money cost stay manual.",
+    description = "Accept and turn in quests automatically; reward choices and paid quests stay manual.",
     optIn = true, automation = true, page = "suite_qualityOfLife",
 })
 B.Section("quests", "automation", "Quest actions", {
@@ -206,7 +205,7 @@ Tooltips.Module("tooltipIDs", {
     title = "Tooltip IDs",
     description = "Show item, spell, creature, quest, currency and temporary weapon enchant IDs on the main tooltip.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
-})
+}).rules.enabled.label = "Tooltip IDs"
 B.Section("tooltipIDs", "tooltip_ids", "Tooltip IDs", {
     B.Tooltip(Choice("idModifier", "Tooltip detail key", 1, { "Alt", "Shift", "Ctrl", "Always" }),
         "Show enabled tooltip IDs and request enabled player details with this key."),
@@ -222,7 +221,7 @@ Tooltips.Module("tooltipVisibility", {
     title = "Tooltip visibility",
     description = "Use the same tooltip visibility rules everywhere.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
-})
+}).rules.enabled.label = "Tooltip visibility"
 B.Section("tooltipVisibility", "tooltip_visibility", "Tooltip visibility", {
     Bool("inCombat", "Hide main tooltip in combat"),
     Bool("inInstances", "Hide main tooltip in instances"),
@@ -234,7 +233,7 @@ B.Section("tooltipVisibility", "tooltip_visibility", "Tooltip visibility", {
     B.Tooltip(Choice("revealModifier", "Hold a key to show hidden tooltips", 1, { "None", "Shift", "Ctrl", "Alt" }),
         "While you hold the key, a tooltip that the rules above would hide is shown."),
     B.Tooltip(Number("scale", "Main tooltip scale (percent)", 100, 50, 150, 5),
-        "Scales Blizzard's main tooltip. Other tooltips keep their size."),
+        "Other tooltips keep their size."),
 })
 -- Keep retired location and combat switches readable in imported profiles.
 NS.SuiteCatalog.tooltipVisibility.rules.inCombat.hidden = true
@@ -244,7 +243,7 @@ Tooltips.Module("itemCounts", {
     title = "Item counts in tooltips",
     description = "Show how many you own of an item in its tooltip.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
-})
+}).rules.enabled.label = "Item counts"
 B.Section("itemCounts", "item_counts", "Item counts", {
     Bool("byLocation", "Separate item counts by location"),
 })
@@ -267,7 +266,7 @@ Tooltips.Module("tooltipSpellCopy", {
         if NS.Client.isForever then return false, "Spell ID copying is available only in Retail" end
         return true
     end,
-})
+}).rules.enabled.label = "Copy spell ID"
 
 Tooltips.Module("tooltipMPlusScore", {
     title = "Mythic+ score in tooltips",
@@ -277,7 +276,7 @@ Tooltips.Module("tooltipMPlusScore", {
         if NS.Client.isForever then return false, "Mythic+ scores are available only in Retail" end
         return true
     end,
-})
+}).rules.enabled.label = "Mythic+ season score"
 
 Tooltips.Module("tooltipClassColors", {
     title = "Class-colored player names",
@@ -287,7 +286,7 @@ Tooltips.Module("tooltipClassColors", {
         if NS.Client.isForever then return false, "Class-colored player names are available only in Retail" end
         return true
     end,
-})
+}).rules.enabled.label = "Class-colored player names"
 
 B.Module("macroBuilder", {
     title = "Macro builder",
@@ -332,7 +331,7 @@ parallelWindows.rules.enabled.label = parallelWindows.title
 B.Tooltip(parallelWindows.rules.enabled, parallelWindows.description)
 B.Section("parallelWindows", "parallel_windows", parallelWindows.title, {
     B.Tooltip(Number("windowLimit", "Blizzard window limit", 0, 0, 20),
-        "At the limit, opening another supported window closes the oldest window the Suite can safely close. Bags count as one. 0 means no limit."),
+        "Opening one more closes the oldest window the Suite can close; bags count as one, 0 = no limit."),
 })
 
 B.Module("dailyComfort", {
@@ -352,7 +351,7 @@ B.Module("dailyComfort", {
 -- Both skips end Blizzard's movie or cinematic from addon code (owner
 -- decision, 2026-10-03: they stay; their controls carry this warning).
 local CINEMATIC_WARNING =
-    "Skipping ends Blizzard's movie or cinematic from addon code, which can rarely cause an \"Interface action blocked\" message later."
+    "Can rarely cause an \"Interface action blocked\" message later."
 B.Section("dailyComfort", "daily_comfort", "Daily UI comforts", {
     B.Tooltip(Bool("skipCinematicConfirm", "Skip cinematic confirmation"), CINEMATIC_WARNING),
     B.Tooltip(B.Automation(Bool("autoSkipCinematic", "Automatically skip cinematics and movies")), CINEMATIC_WARNING),
@@ -423,7 +422,7 @@ NS.SuiteCatalog.uiErrorFilter.rules.spellCooldown.hidden = not NS.Client.isForev
 
 B.Module("cursorEffects", {
     title = "Cursor highlight",
-    description = "A ring around the mouse pointer that is easy to spot, optionally filled by your global cooldown or cast.",
+    description = "A ring around the mouse pointer, optionally filled by your global cooldown or cast.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
         if NS.Client.isForever then return false, "Cursor highlight is available only in Retail" end
@@ -570,7 +569,7 @@ end
 
 B.Module("loadoutReminder", {
     title = "Talent and loot spec reminder",
-    description = "Show the active talent build and loot specialization on ready checks or instance entry, with an optional saved expectation.",
+    description = "Show your talent build and loot specialization on ready checks or instance entry.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
         if NS.Client.isForever then return false, "Talent loadouts are available only in Retail" end
@@ -613,7 +612,7 @@ NS.SuiteCatalog.loadoutReminder.rules.exportSavedSelection.personal = true
 
 B.Module("quietPopups", {
     title = "Quiet Blizzard popups",
-    description = "Independently hide Talking Head, Boss Banner and Quick Join toasts while retaining Blizzard's underlying events.",
+    description = "Hide Talking Head, Boss Banner and Quick Join toasts one by one.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
 })
 B.Section("quietPopups", "quiet_popups", "Popups", {
@@ -624,7 +623,7 @@ B.Section("quietPopups", "quiet_popups", "Popups", {
 
 B.Module("loot", {
     title = "Fast loot",
-    description = "Collect all unlocked loot slots at once. Blizzard's own Auto Loot setting stays unchanged; roll decisions stay manual.",
+    description = "Collect all unlocked loot slots at once; roll decisions stay manual.",
     optIn = true, page = "suite_qualityOfLife",
 })
 NS.SuiteCatalog.loot.rules.enabled.hidden = true
@@ -643,7 +642,7 @@ NS.SuiteCatalog.loot.rules.historyDelay.enableKey = "manageHistory"
 
 B.Module("lootContainers", {
     title = "Open new containers",
-    description = "Open newly acquired loot containers one at a time outside combat. Hold Shift to leave them manual.",
+    description = "Open newly acquired loot containers one at a time outside combat.",
     optIn = true, automation = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
         if NS.Client.isForever then return false, "Automatic container opening is available only in Retail" end
@@ -700,7 +699,7 @@ end
 
 B.Module("autoUprank", {
     title = "Auto-uprank (Forever)",
-    description = "Update action slots when you learn a higher spell rank. Deliberately lower ranks are preserved by default.",
+    description = "Update action slots when you learn a higher spell rank.",
     optIn = true, automation = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
         if not NS.Client.isForever then return false, "Auto-uprank is available only in Forever" end
@@ -710,8 +709,7 @@ B.Module("autoUprank", {
 -- Exceptions name exact ranks: the setter accepts only digits, spaces and commas.
 local uprankExceptions = String("exceptSpellIDs", "Never replace these spell IDs (exact ranks, separated by commas)", "", 600)
 uprankExceptions.ids = true
-uprankExceptions.help = "A slot holding a listed rank keeps it, and a listed rank is never placed for you. "
-    .. "This applies to automatic updates and to Update placed spell ranks now."
+uprankExceptions.help = "Slots with a listed rank keep it, also for Update placed spell ranks now."
 B.Section("autoUprank", "auto_uprank", "New spell ranks", {
     B.Automation(Bool("replaceLowerRanks", "Also replace deliberately lower ranks", false)),
     Bool("report", "Report updated action slots", true),
@@ -743,7 +741,7 @@ B.Module("characterUpgradeWindow", {
 
 B.Module("professionAppearance", {
     title = "Profession appearance remover",
-    description = "Remove selected profession outfit auras outside combat. Fishing is excluded to preserve fishing-rod effects.",
+    description = "Remove selected profession outfit auras outside combat; fishing is excluded.",
     optIn = true, automation = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
         if NS.Client.isForever then return false, "Profession appearance removal is available only in Retail" end
@@ -780,7 +778,7 @@ B.Section("lootVendorRules", "marked_sales", "Sell marked items", {
 
 B.Module("combatLog", {
     title = "Automatic combat logging",
-    description = "Start the combat log in the instance types you choose. A log you started manually stays on when you leave.",
+    description = "Start the combat log in the instance types you choose.",
     optIn = true, automation = true, page = "suite_qualityOfLife",
 })
 B.Section("combatLog", "log_dungeons", "Dungeons", {

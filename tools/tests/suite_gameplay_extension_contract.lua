@@ -4,8 +4,14 @@ local flavor = arg[2] or "Mainline"
 local Open = assert(loadfile(root .. "/tools/tests/menu_core_world.lua"))().Open
 local mw = Open(root, flavor, { page = "gameplay", clientScriptBindings = true, tocMetadata = true })
 local env, M, core = mw.env, mw.M, mw.core
+local constants = env.Constants
+env.Constants = setmetatable({ ChatFrameConstants = { MaxChatWindows = 10 } }, { __index = constants })
+env.GetChatWindowInfo = function(index) return index == 1 and "General" or "" end
 local methods = getmetatable(env.UIParent).__index
-for _, key in ipairs({ "SetDrawBling", "SetSwipeColor", "SetSwipeTexture", "SetReverse", "SetEdgeScale", "SetMotionScriptsWhileDisabled", "SetCooldownFromDurationObject" }) do
+for _, key in ipairs({ "SetDrawBling", "SetSwipeColor", "SetSwipeTexture", "SetReverse", "SetEdgeScale", "SetMotionScriptsWhileDisabled", "SetCooldownFromDurationObject",
+    -- The Nameplates editor preview (the texture search hit opens it).
+    "ClearTextureSlice", "SetVertexOffset", "SetGradient", "SetPointsOffset", "SetTextHeight", "RemoveMaskTexture",
+    "SetStartPoint", "SetEndPoint", "SetThickness" }) do
     methods[key] = methods[key] or function() end
 end
 methods.GetUnboundedStringWidth = methods.GetUnboundedStringWidth or function(self) return self:GetStringWidth() end
@@ -67,6 +73,14 @@ if flavor ~= "Forever" then
             "standalone MSUF already exposed Suite tooltips")
     end
 end
+-- The Suite extends MSUF's Gameplay page; it stays the visible page while the Suite attaches.
+assert(mw:Select("gameplay"))
+mw:RunTimers()
+for _, widget in ipairs(M.cache.gameplay.searchWidgets or {}) do
+    local record = widget._msuf2RuntimeControlRecord
+    assert(not (record and (record.settingKey or ""):find("msufsuite.", 1, true)),
+        "standalone MSUF already exposed Suite Gameplay helpers")
+end
 local NS = {}
 Load("MSUF_Suite", NS)
 assert(NS.Database.Initialize(nil))
@@ -88,6 +102,7 @@ NS.HostBridge.RegisterPageExtension = function(menu, pageKey, name, provider)
     return originalRegister(menu, pageKey, name, provider)
 end
 local P = {}
+dofile(suiteRoot .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
 NS.HostBridge.RegisterPageExtension = originalRegister
 
@@ -95,6 +110,13 @@ local checks = 0
 local function Check(value, why)
     checks = checks + 1
     assert(value, why)
+end
+-- Checks the editor framework (Menu/EditorNav.lua, Menu/EditorSearchHost.lua, Menu/Search.lua; another
+-- owner) does not pass yet: collected so the rest still runs, asserted at the end (red until fixed).
+local gaps = {}
+local function Gap(value, why)
+    checks = checks + 1
+    if not value then gaps[#gaps + 1] = why end
 end
 local function Settle()
     mw:RunTimers()
@@ -146,9 +168,18 @@ if arg[4] == "proc-alerts" then
     print("Proc Alerts Edit Mode link: " .. flavor .. " " .. checks .. " checks")
     return
 end
+-- Attaching rebuilds the visible page it extends. The tooltip helpers moved from MSUF's Misc page
+-- to the Suite's Tooltips page (owner, 2026-11-21): Misc gets none of them.
+Check(M.activeKey == "gameplay" and Widget("msufsuite.actionTracker.enabled")
+    and Widget("msufsuite.actionTracker.enabled"):IsVisible(),
+    "attaching Suite did not update the already visible Gameplay page")
 if flavor ~= "Forever" then
-    Check(M.activeKey == "opt_misc" and Widget("msufsuite.tooltipVisibility.enabled"),
-        "attaching Suite did not update the already visible tooltip page")
+    Select("opt_misc")
+    for _, widget in ipairs(M.cache.opt_misc.searchWidgets or {}) do
+        local record = widget._msuf2RuntimeControlRecord
+        Check(not (record and (record.settingKey or ""):find("msufsuite.tooltip", 1, true)),
+            "the Suite still appends tooltip helpers to MSUF's Misc page")
+    end
 end
 CheckProcAlertMover()
 if originalContext then
@@ -177,7 +208,8 @@ for id in pairs(features) do
     moved = moved + 1
     Check(P.GameplayPage.Relocated(id), "module not relocated: " .. id)
 end
-Check(moved == 16, "wrong Gameplay inventory")
+-- 16 combat helpers plus the target DoT estimate and castbar enhancements (Combat information).
+Check(moved == 18, "wrong Gameplay inventory")
 local rows = {}
 for _, row in ipairs(P.SearchRows()) do
     local id = row.suiteModuleId
@@ -405,29 +437,86 @@ local function CheckCastbarArtwork()
 end
 
 local function CheckNameplateBarTextures()
-    for _, key in ipairs({ "nativeHealthFillTexture", "nativeFocusHealthFillTexture", "nativeCastBackgroundTexture" }) do
+    for _, key in ipairs({ "enemyNativeHealthFillTexture", "enemyNativeFocusHealthFillTexture", "enemyNativeCastBackgroundTexture" }) do
         local spec = assert(P.NameplateBarTextures.Target(key))
         Select(spec.page)
-        local body = assert(M.cache[spec.page].sections[spec.section])
-        M.Widgets.EnsureSectionContent(body)
-        Settle()
-        Check(Widget("msufsuite.nameplates." .. key), "the native texture picker is missing from " .. spec.page)
-        local found
-        for _, row in ipairs(P.SearchRows()) do
-            if row.settingKey == "msufsuite.nameplates." .. key then
-                found = row.pageKey == spec.page and row.sectionId == spec.section
+        local sections = M.cache[spec.page].sections
+        if spec.page == "opt_bars" then
+            -- The Bars scope holds a note and a button; the picker lives on the Nameplates page.
+            Check(not sections[spec.section] and sections.suite_nameplate_bars_note,
+                "the Bars scope builds a texture picker or lost its note")
+            M.Widgets.EnsureSectionContent(sections.suite_nameplate_bars_note)
+            Settle()
+            Check(not Widget("msufsuite.nameplates." .. key), "the Bars scope still shows the native texture picker")
+        else
+            local body = assert(sections[spec.section])
+            M.Widgets.EnsureSectionContent(body)
+            Settle()
+            Check(Widget("msufsuite.nameplates." .. key), "the native texture picker is missing from " .. spec.page)
+        end
+        -- The search hit lands on the picker's row in the Nameplates editor (its part's Look group);
+        -- the host page keeps its own picker (castbar) or a note with the way there (Bars).
+        local found, row
+        local section = P.NameplateSearchTarget(P.catalog.nameplates.rules[key])
+        local part = P.NameplatesRegistry.PartOf(key)
+        for _, candidate in ipairs(P.SearchRows()) do
+            if candidate.settingKey == "msufsuite.nameplates." .. key then
+                row = candidate
+                found = candidate.pageKey == "suite_nameplates" and candidate.sectionId == section
+                    and section == "suite_nameplates_" .. part.key .. "_look"
             end
         end
-        Check(found, "the texture search target does not open its host menu")
+        Check(found, "the texture search target does not open the Nameplates editor's picker")
+        Select("home")
+        local hit, opened, focused = api.OpenSearchTarget(row.pageKey, row.label, nil, nil, nil, row)
+        Settle()
+        local _, shownPart, tab = P.NameplatesNav.Current()
+        Check(hit and opened and focused and M.activeKey == "suite_nameplates" and shownPart == part.key and tab == "all",
+            "the texture search hit did not select its part in the Nameplates editor")
         Select("home")
         Check(NS.HostBridge.OpenExactMenuSetting(M, spec.page, spec.section, "msufsuite.nameplates." .. key),
             "the Nameplates link did not focus the texture picker")
         Settle()
         Check(M.activeKey == spec.page, "the Nameplates link opened the wrong menu")
+        if spec.page == "opt_bars" then
+            local meta = P.Meta("opt_bars", "nameplates", "action.editInNameplates", "action", "suite_nameplate_bars_note")
+            local button = assert(M.RuntimeControlCatalog.Get(meta.controlId), "the Bars scope has no Edit in Nameplates button")
+            Check(button.widget:IsVisible(), "the Nameplates link did not show the note and its button")
+        end
     end
 end
 CheckNameplateBarTextures()
 CheckCastbarArtwork()
+
+-- An editor page (Menu/EditorShell.lua) shows a module's switch in the inspector header of the part
+-- it belongs to (that copy stays out of the search; the hit is its row in All settings, if any).
+local function EditorSwitchShown(id, page)
+    for modId, mod in pairs(P.EditorRegistry.Modules()) do
+        local ui = mod.page == page and mod.registry and mod.nav and mod.nav.ui
+        local inspector = ui and ui.inspector
+        if modId == id and ui and ui.enableSwitch and ui.enableSwitch:IsVisible() then return true end
+        local settingKey = modId == id and "enabled" or id .. ":enabled"
+        local part = inspector and mod.registry.PartOf(settingKey)
+        if part and inspector:IsVisible() and inspector.part == (part.checklistParent or part) then
+            if part.checklistParent then
+                local all = mod.allSettings.Current(ui)
+                local row = all and all.rowByKey[settingKey]
+                if row and row.spec.checklist == part and row.frame:IsVisible() then return true end
+            end
+            local pinned = ui.elementPanel and ui.elementPanel.globalRow
+            if pinned and ui.elementPanel.model.GLOBAL and ui.elementPanel.model.GLOBAL.key == part.key and pinned.switch and pinned.switch:IsVisible() then
+                for _, key in ipairs(mod.rows.Presence(part, inspector.kind)) do
+                    if key == settingKey then return true end
+                end
+            end
+            for _, row in ipairs(ui.elementPanel and ui.elementPanel.rows or {}) do
+                if row.def.key == part.key and row.switch and row.switch:IsVisible()
+                    and ui.elementPanel.model.Presence(ui, row.def) == settingKey then return true end
+            end
+        end
+    end
+    return false
+end
 
 -- Existing destinations own all relocated settings, links and resets together.
 local function CheckQoLOwners()
@@ -436,12 +525,14 @@ local function CheckQoLOwners()
         inventoryProtection = "suite_bags", lootVendorRules = "suite_bags", guildChatPrivacy = "suite_chat",
         mapLandingShortcuts = "suite_minimap", autoUprank = "suite_actionbars",
         xpBar = "suite_hud", skyriding = "suite_hud", flightTimer = "suite_hud", lootToastFilter = "suite_hud",
-        tooltipClassColors = "opt_misc", tooltipSpellCopy = "opt_misc", itemCounts = "opt_misc", tooltipIDs = "opt_misc",
-        tooltipVisibility = "opt_misc", tooltipDetails = "opt_misc", tooltipMPlusScore = "opt_misc",
+        -- The tooltip helpers moved from MSUF's Misc page to the Suite's Tooltips page (owner, 2026-11-21).
+        tooltipClassColors = "suite_tooltips", tooltipSpellCopy = "suite_tooltips", itemCounts = "suite_tooltips",
+        tooltipIDs = "suite_tooltips", tooltipVisibility = "suite_tooltips", tooltipDetails = "suite_tooltips",
+        tooltipMPlusScore = "suite_tooltips",
     }
     local legacyCategory = { pageKey = "suite_qualityOfLife", sectionId = "suite_qualityOfLife_category_tooltips" }
     local called, opened, focused = M.SearchBridge.OpenSearchTarget("suite_qualityOfLife", "", nil, nil, {}, legacyCategory)
-    Check(called and opened and focused and M.activeKey == "opt_misc", "old tooltip category opened an empty QoL group")
+    Check(called and opened and focused and M.activeKey == "suite_tooltips", "old tooltip category opened an empty QoL group")
     Check(legacyCategory.pageKey == "suite_qualityOfLife", "old category record mutated")
     local rows, available = {}, {}
     for _, row in ipairs(P.SearchRows()) do
@@ -467,12 +558,13 @@ local function CheckQoLOwners()
             Select("home")
             Check(S.Open(id), "module shortcut failed: " .. id)
             Settle()
-            Check(M.activeKey == page and Widget(key) and Widget(key):IsVisible(), "hidden or misplaced switch: " .. id)
+            -- EditorNav.SelectPart keeps a plate/tooltip kind the part (or its group) is not on.
+            Gap(M.activeKey == page and (Widget(key) and Widget(key):IsVisible() or EditorSwitchShown(id, page)),
+                "hidden or misplaced switch: " .. id)
             if page == "suite_hud" then
-                local hud = M.cache[page]._msufSuiteHUDWorkspace
-                -- Context fields are retained on entry.ctx by the real host.
-                hud = hud or M.cache[page].ctx and M.cache[page].ctx._msufSuiteHUDWorkspace
-                Check(not hud or hud.selected == "extras", "HUD search did not select its displays group")
+                -- The HUD page is one editor tab per display (Pages/HUD/HUDPage.lua).
+                local hud = P.HUDMenu and P.HUDMenu.ui
+                Check(hud and hud.selected == id, "HUD search did not select the display's tab: " .. id)
             end
             local control = P.Meta("suite_qualityOfLife", id, "enabled", "setting", section).controlId
             for _, target in ipairs({
@@ -486,7 +578,9 @@ local function CheckQoLOwners()
                 Select("home")
                 local called, opened, focused = M.SearchBridge.OpenSearchTarget("suite_qualityOfLife", "", nil, nil, {}, target)
                 Settle()
-                Check(called and opened and focused and M.activeKey == page, "legacy link failed: " .. id)
+                Check(called and opened and M.activeKey == page, "legacy link failed: " .. id)
+                -- A presence switch with no row (noControl, a later group, a hosted switch) is not focused.
+                Gap(focused, "legacy link not focused: " .. id .. " " .. tostring(target.settingKey or target.sectionId or target.controlId))
                 Check(target.pageKey == "suite_qualityOfLife" and S.Config(id).enabled == value, "legacy link mutated state: " .. id)
             end
             for _, rule in ipairs(P.catalog[id].controls) do
@@ -494,7 +588,10 @@ local function CheckQoLOwners()
                 if detail then
                     local called, opened, focused = M.SearchBridge.OpenSearchTarget(page, "", nil, nil, {}, detail)
                     Settle()
-                    Check(called and opened and focused, "exact detail failed: " .. id .. "." .. rule.key)
+                    Check(called and opened, "exact detail failed: " .. id .. "." .. rule.key)
+                    -- Menu/Search.lua QualityOfLifeRows still emits rows (old QoL sections) for editor-owned
+                    -- preview-edited and no-control settings; their hits find no control.
+                    Gap(focused, "exact detail not focused: " .. id .. "." .. rule.key)
                 end
             end
         else
@@ -516,27 +613,33 @@ local function CheckQoLOwners()
     for id, sample in pairs(samples) do Check(S.Config(id)[sample.key] == sample.value, "QoL reset crossed owner: " .. id) end
     local checked = {}
     for id, page in pairs(expected) do
-        if samples[id] and not checked[page] then
-            checked[page] = true
+        -- The HUD page resets per tab (Pages/HUD/HUDPage.lua, the toolbar's Reset): the shown display only.
+        local perTab = page == "suite_hud"
+        local unit = perTab and page .. ":" .. id or page
+        if samples[id] and not checked[unit] then
+            checked[unit] = true
             Select(page)
-            Check(M.ResetPageToDefaults(page), "destination reset failed: " .. page)
+            if perTab then Check(P.HUDMenu.Choose(P.HUDMenu.ui, id), "the HUD has no tab for " .. id) end
+            Check(M.ResetPageToDefaults(page), "destination reset failed: " .. unit)
             for module, sample in pairs(samples) do
                 local value = sample.value
-                if expected[module] == page then value = sample.default end
-                Check(S.Config(module)[sample.key] == value, "wrong reset ownership: " .. page .. " / " .. module)
+                if module == id or not perTab and expected[module] == page then value = sample.default end
+                Check(S.Config(module)[sample.key] == value, "wrong reset ownership: " .. unit .. " / " .. module)
             end
-            Check(M.Undo(), "destination reset has no Undo: " .. page)
+            Check(M.Undo(), "destination reset has no Undo: " .. unit)
             for module, sample in pairs(samples) do Check(S.Config(module)[sample.key] == sample.value, "Undo lost " .. module) end
         end
     end
-    local version = M.pages.opt_misc.version
+    local version, miscVersion = M.pages.suite_tooltips.version, M.pages.opt_misc.version
     P.QoLOwners.Register()
-    Check(M.pages.opt_misc.version == version, "repeated tooltip registration duplicated the page")
+    Check(M.pages.suite_tooltips.version == version and M.pages.opt_misc.version == miscVersion
+        and P.QoLOwners.PageFor("tooltipIDs") == "suite_tooltips", "repeated tooltip registration changed the pages")
     env.UnitAffectingCombat = function() return true end
-    Check(not M.ResetPageToDefaults("opt_misc"), "tooltip reset allowed combat")
+    Check(not M.ResetPageToDefaults("suite_tooltips"), "tooltip reset allowed combat")
     Check(not S.Open("xpBar"), "relocated shortcut allowed combat")
     env.UnitAffectingCombat = combat
 end
 CheckQoLOwners()
+assert(#gaps == 0, "editor framework gaps: " .. table.concat(gaps, "; "))
 
 print("suite_gameplay_extension_contract: " .. flavor .. " " .. checks .. " checks")

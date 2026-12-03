@@ -139,12 +139,16 @@ S.RegisterOwnedMover = Noop
 S.Text = NS.Text
 S.Print = Noop
 local qol = { NS = NS, Suite = S }
+-- The core's QoL card palette, which Bootstrap.lua publishes on the Suite table.
+assert(loadfile(root .. "/MSUF_Suite/Core/QoLCardPalette.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Bootstrap.lua"))("MSUF_Suite_QualityOfLife", qol)
 
 local function Start(id, file, addon, config)
     S.catalog[id] = { rules = {} }
     S.states[id] = { active = true }
-    assert(loadfile(root .. "/" .. (addon or "MSUF_Suite_QualityOfLife") .. "/" .. file))(addon or "test", qol)
+    -- The QoL addon groups its files in subfolders (2026-11-29); its TOC names the folder.
+    assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, addon or "MSUF_Suite_QualityOfLife", file)))(
+        addon or "test", qol)
     local module = assert(S.instances[id], id .. " did not install")
     module.config, module.active = config, true
     module.context = S.NewContext(id)
@@ -225,10 +229,12 @@ local function Budget(name, kind, scenario, prepare)
 end
 
 -- A QoL module's catalog defaults: the QoL catalog files need the shared
--- QualityOfLife.lua helpers loaded first, as in the TOC.
+-- QualityOfLife.lua helpers and the tooltip anchor sources (Catalog/Tooltips.lua)
+-- loaded first, as in the TOC.
 local catalogNS = { Client = { isForever = false }, Text = function(text) return text end }
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", catalogNS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/QualityOfLife.lua"))("MSUF_Suite", catalogNS)
+assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Tooltips.lua"))("MSUF_Suite", catalogNS)
 local catalogLoaded = {}
 local function Defaults(id, file)
     if not catalogLoaded[file] then

@@ -71,7 +71,7 @@ local function NavigationHUDActions(ctx, details, id, section, y, width)
     local command, defaultKey = "MSUFSUITE_TOGGLE_MAP_OVERLAY", "SHIFT-M"
     local function Ready() return S.Status(id) == "Active" end
     local function HasMover(element)
-        return Ready() and S.HasOwnedMover(id, element)
+        return Ready() and S.HasOwnedMover and S.HasOwnedMover(id, element)
     end
     P.Button(ctx, details, "Toggle map overlay", 16, y, width, function() P.Suite.ToggleMapOverlay() end,
         Ready, P.Meta(page, id, "action.toggleMap", "action", section))
@@ -124,11 +124,6 @@ function P.BuildNewToolActions(ctx, details, id, section, y, width)
             return helper ~= nil and helper.active == true
         end
         local page = P.QoLOwners.PageFor(id) or "suite_qualityOfLife"
-        local help = P.Description(details,
-            [[Updates eligible placed ranks to your highest learned rank.
-Turn on Also replace deliberately lower ranks to include ranks you placed on purpose. Exceptions always apply.]],
-            16, y, width)
-        y = y - math.max(14, help:GetStringHeight() or 14) - 12
         P.Button(ctx, details, "Update placed spell ranks now", 16, y, width,
             function() if Running() then S.instances.autoUprank:UpdatePlacedRanks() end end, Running,
             P.Meta(page, id, "action.updateRanks", "action", section))
@@ -153,7 +148,6 @@ local function Prepare(body, widget, page, id, key, kind, label, reveal)
     if reveal then
         P.HM.SetSearchTargetPrepare(widget, reveal)
         P.RegisterWorkspaceSearch(widget, entry.meta, entry.rule, "suiteWorkspace", reveal, label)
-    elseif page == "suite_actionbars" then P.ActionBarMenu.Prepare(body, { entry })
     elseif body._suiteWorkspace then P.MenuWorkspace.Prepare(body, { entry })
     else P.RegisterWorkspaceSearch(widget, entry.meta, entry.rule) end
 end
@@ -178,8 +172,7 @@ function P.BuildOwnedTool(ctx, builder, id, reveal)
             for _, entry in ipairs(entries) do
                 entry.meta = P.Meta(page, id, entry.rule.key, "setting", section)
             end
-            if page == "suite_actionbars" then P.ActionBarMenu.Prepare(body, entries)
-            else P.MenuWorkspace.Prepare(body, entries) end
+            P.MenuWorkspace.Prepare(body, entries)
             return bottom
         end,
     })
@@ -226,7 +219,7 @@ function P.AppendToolSearchActions(Add)
     if P.Suite.Client.isForever then
         Add("autoUprank", "action.updateRanks", "Update placed spell ranks now", "suite_qualityOfLife_autoUprank_auto_uprank")
     end
-    Add("chat", "searchHistory", "Search saved chat", "suite_chat_tools")
+    Add("chat", "searchHistory", "Search saved chat", "suite_chat_history_save")
     Add("inventoryProtection", "action.open", "Open inventory tool", "suite_qualityOfLife_inventoryProtection_inventoryProtection")
     Add("mailTemplates", "action.open", "Open inventory tool", "suite_qualityOfLife_mailTemplates_mailTemplates")
     Add("mailReceipts", "action.open", "Recently sent mail", "suite_qualityOfLife_mailReceipts_mailReceipts")

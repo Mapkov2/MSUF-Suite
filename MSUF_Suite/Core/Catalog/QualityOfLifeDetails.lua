@@ -18,12 +18,12 @@ if NS.Client.isForever then
 end
 B.Section("lootToastFilter", "filtered_loot", "Filtered loot notice", {
     B.Tooltip(B.String("itemGoals", "Loot goals by item ID and amount", "", 800),
-        "Enter item ID:amount pairs separated by commas, for example 4304:20. These items always show a notice."),
+        "Item ID:amount pairs separated by commas, for example 4304:20."),
     Bool("goalSound", "Play a sound when a loot goal is reached", true),
 })
 
 B.Module("threatMeter", {
-    title = "Threat meter (Forever)", description = "Your group's threat on the enemy you watch, read from Blizzard's own threat data, with an optional second window for your focus.",
+    title = "Threat meter (Forever)", description = "Your group's threat on the enemy you watch, with an optional second window for your focus.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
         if not NS.Client.isForever then return false, "Threat meter is available in WoW Forever" end
@@ -150,8 +150,7 @@ local function RetailExtras()
 end
 B.Module("characterExtras", {
     title = "Character sheet additions",
-    description = "A summary with gem sockets, durability, PvP item level and Great Vault and expansion buttons, " ..
-        "durability on the model, cropped slot icons and item levels on equipment choices.",
+    description = "A summary with gem sockets, durability and PvP item level, plus item levels on equipment choices.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", available = RetailExtras,
 })
 B.Section("characterExtras", "character_extras", "Summary beside the character sheet", {
@@ -201,11 +200,11 @@ Tooltips.Module("tooltipDetails", {
     description = "Shared tooltip anchor for items, spells, auras and unit frames, with optional tooltip details.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     editElement = "tooltip",
-})
+}).rules.enabled.label = "Tooltip details and anchor"
 Tooltips.Add("tooltipDetails", { key = "unitContentOrder", default = "", maxLength = 80, hidden = true })
 Tooltips.Add("tooltipDetails", { key = "creatureContentOrder", default = "", maxLength = 48, hidden = true })
 Tooltips.Add("tooltipDetails", { key = "itemContentOrder", default = "", maxLength = 32, hidden = true })
-local HIDDEN_LINE = "Blanks the text on unit tooltips. Text the game keeps private is never changed."
+local HIDDEN_LINE = "Blanks the text; text the game keeps private is never changed."
 B.Section("tooltipDetails", "tooltip_details", "Tooltip details", {
     Choice("anchor", "General tooltip anchor", 1, { "Blizzard", "Cursor", "Fixed screen corner" }),
     Number("cursorX", "Cursor X offset", 16, -500, 500),
@@ -218,7 +217,7 @@ B.Section("tooltipDetails", "tooltip_details", "Tooltip details", {
     Bool("itemLevel", "Item level for you and the unit in the Inspect window", true),
     B.Automation(Bool("inspectHovered", "Request item levels of hovered players (sends inspect requests)")),
     B.Tooltip(Bool("spec", "Specialization next to the item level", true),
-        "Uses the inspect result that supplies the item level, so it sends no request of its own. Your own specialization needs none."),
+        "Uses the inspect result that supplies the item level, so it sends no request."),
     Bool("ownedMount", "Collection marker on native mount tooltips", true),
     Bool("guildRank", "Guild rank", true),
     Bool("unitMount", "Currently ridden mount in unit tooltips (out of combat)", true),
@@ -235,12 +234,12 @@ B.Section("tooltipDetails", "tooltip_details", "Tooltip details", {
     B.Tooltip(Choice("unitTargeters", "Units targeting the hovered unit", 1, { "Off", "Group", "Visible nameplates" }),
         "Counts targets in the selected group of units when Blizzard makes the comparisons available."),
     B.Tooltip(Bool("mythicForces", "Mythic+ enemy forces on enemy tooltips (in keystones)", true),
-        "Shows the share of the keystone's enemy forces that an enemy gives, while a Mythic+ keystone is running and Blizzard shows no such line itself."),
+        "Shows an enemy's share of the keystone's enemy forces in a running Mythic+ key."),
     Bool("hideHealth", "Hide unit tooltip health bar"),
     Bool("maxStack", "Item maximum stack", true),
     Bool("iconID", "Item and spell icon file IDs"),
     B.Tooltip(Choice("borderColor", "Tooltip border color", 1, { "Keep", "Item quality", "Class or reaction", "Both" }),
-        "Item tooltips take the color of the item quality, unit tooltips the class color of a player or the reaction color of any other unit. Keep leaves the border as it is. The Suite skin's tooltip border takes the color too."),
+        "Quality color for items, class or reaction color for units; Keep leaves the border as it is."),
     B.Tooltip(Bool("hideFaction", "Hide the faction line"), HIDDEN_LINE),
     B.Tooltip(Bool("hidePvP", "Hide the PvP line"), HIDDEN_LINE),
     B.Tooltip(Bool("hideRealm", "Hide realm names"), HIDDEN_LINE),
@@ -269,7 +268,7 @@ local sourceRows = {}
 for _, source in ipairs(NS.TooltipPositions.sources) do
     local choices = { "Use default position", "Blizzard", "Cursor", "Fixed screen corner" }
     if source.id == "unitFrame" or source.id == "uiElement" then choices[5] = "At UI element" end
-    sourceRows[#sourceRows + 1] = Choice(source.mode, source.label, 1, choices)
+    sourceRows[#sourceRows + 1] = Choice(source.mode, "Position", 1, choices)
     sourceRows[#sourceRows + 1] = Number(source.x, "Horizontal offset", 12, -500, 500)
     sourceRows[#sourceRows + 1] = Number(source.y, "Vertical offset", 12, -500, 500)
     sourceRows[#sourceRows + 1] = Choice(source.direction, "Anchor point", 1,
@@ -277,11 +276,11 @@ for _, source in ipairs(NS.TooltipPositions.sources) do
     sourceRows[#sourceRows + 1] = Choice(source.side, "Side of UI element", 1,
         { "Right", "Left", "Above", "Below" })
 end
-B.Section("tooltipDetails", "tooltip_source_positions", "Position by source", sourceRows)
+B.Section("tooltipDetails", "tooltip_details", "Tooltip details", sourceRows)
 for _, row in ipairs(sourceRows) do NS.SuiteCatalog.tooltipDetails.rules[row.key].hidden = true end
 B.Module("popupAttention", {
     title = "Dialogs and loot toasts",
-    description = "A Suite look, font, minimum height and position for Blizzard dialogs, marked resurrection offers, the item quality written on loot toasts and gold-framed money toasts.",
+    description = "A Suite look, font and position for Blizzard dialogs, resurrection offers and loot toasts.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", available = RetailExtras,
     editElement = "popup",
 })
@@ -318,7 +317,7 @@ end
 -- Skinning page (MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeOwners.lua).
 B.Module("bnetToast", {
     title = "Battle.net toast",
-    description = "Move Blizzard's Battle.net toast in MSUF Edit Mode and give it a Suite look and font. Nothing of it runs in combat unless the toast shows.",
+    description = "Move Blizzard's Battle.net toast in MSUF Edit Mode and give it a Suite look and font.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     editElement = "toast",
 })

@@ -110,7 +110,7 @@ B.Module("playerAuraSkins", {
 -- this feature never tries to infer whether a message requests Innervate.
 B.Module("innervateCue", {
     title = "Innervate whisper cue",
-    description = "Alert a Druid to incoming combat whispers when Innervate may be ready. Optionally outline a chosen MSUF group frame.",
+    description = "Alert a Druid to combat whispers while Innervate may be ready.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
         if NS.Client.isForever then return false, "Innervate whisper cue is available only in Retail" end
@@ -143,7 +143,7 @@ NS.SuiteCatalog.innervateCue.rules.targetName.personal = true
 -- position is stored in the active Suite profile and exposed to MSUF Edit Mode.
 B.Module("durabilityAlert", {
     title = "Low durability warning",
-    description = "Show a movable warning when equipped gear needs repair. Hidden during combat.",
+    description = "Show a movable warning when your gear needs repair, outside combat.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     editElement = "warning",
 })

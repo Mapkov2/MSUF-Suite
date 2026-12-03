@@ -107,8 +107,8 @@ local function HelpTexts(forever)
     return setmetatable({}, { __index = function(_, key) return page.QoLHelpText(key) end })
 end
 
--- The sections the page groups of Quality of Life modules list: each is a
--- heading with a help button, whether or not it holds settings.
+-- The sections the page groups of Quality of Life modules list, whether or
+-- not they hold settings.
 local function PageSections()
     local listed = {}
     for _, page in ipairs({ "QualityOfLifeCatalog", "QualityOfLifeComfort", "EverydayTools", "InventoryTools" }) do
@@ -131,13 +131,25 @@ local function LayerSection(spec, section)
     return false
 end
 
+-- The tooltip features live on the Tooltips editor (QualityOfLifeOwners.lua routes them there):
+-- its registry maps each of their rules to a part or names it as dropped with a reason
+-- (suite_tooltips_registry_contract checks that map against the catalog).
+local function OnTooltipsEditor(id, key)
+    local registry = Read("MSUF_Suite_Options/Pages/Appearance/TooltipsRegistryData.lua")
+        .. Read("MSUF_Suite_Options/Pages/Appearance/TooltipsRegistry.lua")
+    return registry:find('[%s"]' .. id .. ":" .. key .. '[%s"]') ~= nil
+end
+
 local function HelpCatalog()
     local help, listed = HelpTexts(false), PageSections()
-    Check(help.trainer_all:find("before buying", 1, true) and HelpTexts(true).trainer_all:find("shortfall", 1, true),
+    -- Retail lists trainer_all, WoW Forever trainer_budget (QualityOfLifeCatalog.lua).
+    Check(help.trainer_all:find("before buying", 1, true) and HelpTexts(true).trainer_budget:find("shortfall", 1, true),
         "trainer help does not describe the action available on each client")
     local at = {}
-    for index, file in ipairs(Support.TocFiles(root, "MSUF_Suite_Options")) do at[file] = index end
-    Check(at["Pages/QualityOfLife/QualityOfLifeHelp.lua"] and at["Pages/QualityOfLife/QualityOfLifeHelp.lua"] < at["Pages/QualityOfLife/QualityOfLife.lua"],
+    for index, file in ipairs(Support.TocFiles(root, "MSUF_Suite_EditorContent")) do at[file] = index end
+    local pages = "../MSUF_Suite_Options/Pages/QualityOfLife/"
+    local helpIndex, pageIndex = at[pages .. "QualityOfLifeHelp.lua"], at[pages .. "QualityOfLife.lua"]
+    Check(helpIndex and pageIndex and helpIndex < pageIndex,
         "the help loads after the page that asks for it")
     local embedded = {}
     local page = { Suite = Suite, catalog = catalog }
@@ -153,7 +165,9 @@ local function HelpCatalog()
     page.BuildQoLComfortActions({}, {}, "dailyComfort", "daily_comfort", 0, 500)
     local sections = 0
     for section, id in pairs(listed) do
-        Check(#(help[section] or "") > 30, id .. " section " .. section .. " has no help text")
+        -- A feature's tooltip is one short sentence, or none when its title explains it.
+        local text = help[section]
+        Check(not text or #text <= 100 and not text:find("[.!?]%s"), id .. " section " .. section .. " help is not one short sentence")
         sections = sections + 1
     end
     Check(sections > 80, "the scan found only " .. sections .. " sections")
@@ -161,7 +175,7 @@ local function HelpCatalog()
         local spec = catalog[id]
         for _, rule in ipairs(spec.controls) do
             local section = spec.page == "suite_qualityOfLife" and (embedded[rule] or rule.section)
-            Check(not section or listed[section] or LayerSection(spec, section),
+            Check(not section or listed[section] or LayerSection(spec, section) or OnTooltipsEditor(id, rule.key),
                 id .. " section " .. tostring(section) .. " is on no page")
         end
     end
@@ -234,7 +248,7 @@ local function World()
         Print = function() end,
         RegisterOwnedMover = function(id, element, spec) w.movers[id] = { element = element, spec = spec } end,
     }
-    local NS = { AnchorPoints = ANCHORS, Client = { isForever = false }, IsSecret = function(value) return value == "secret" end,
+    local NS = { AnchorPoints = ANCHORS, Client = { isForever = false, modernEquipment = true }, IsSecret = function(value) return value == "secret" end,
         Safety = { IsForbidden = function() return false end },
         IsCombatLocked = function() return w.combat end, InCombat = function() return w.combat end }
     S.Dispatch = Support.Dispatcher(reported)
@@ -246,8 +260,10 @@ local function World()
         if file == "LoadoutReminder" then
             assert(loadfile(root .. "/MSUF_Suite_Modules/LoadoutSnapshot.lua"))("MSUF_Suite_Modules", { Suite = S })
         end
-        assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))(
-            "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
+        -- The tooltip features load with MSUF_Suite_Tooltips (split off on 2026-11-29).
+        local addon = (file == "TooltipIDs" or file == "TooltipDetails") and "MSUF_Suite_Tooltips" or "MSUF_Suite_QualityOfLife"
+        assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, addon, file) .. ".lua"))(
+            addon, { NS = NS, Suite = S })
     end
     function w:Start(id, file, config)
         self:Load(file)
@@ -532,6 +548,8 @@ local function IconLines(first, alt, ids, details)
     hooksecurefunc = function() end
     C_Spell = { GetSpellTexture = function() return 135810 end }
     local fixture = Support.TooltipFixture(root, w.S, w.NS)
+    -- Tooltip details read the anchor sources of the core catalog (Catalog/Tooltips.lua) at load.
+    Support.LoadTooltipPositions(root, w.NS)
     w.S.TooltipBorder = { Restore = function() end }
     local function Start(id, file, on)
         local config = Defaults(id)

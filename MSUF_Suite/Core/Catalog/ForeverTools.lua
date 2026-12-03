@@ -1,10 +1,7 @@
 local _, NS = ...
 local Tooltips = NS.CatalogBuild.ForAddon("MSUF_Suite_Tooltips")
 local B = NS.CatalogBuild.ForAddon("MSUF_Suite_QualityOfLife")
-local function Forever()
-    if NS.Client.isForever then return true end
-    return false, "Available only in WoW Forever"
-end
+local Forever = NS.CatalogBuild.Forever
 
 B.Module("foreverFlightPoints", {
     title = "Show all flight points (Forever)",
@@ -14,13 +11,13 @@ B.Module("foreverFlightPoints", {
 
 B.Module("foreverWorldMap", {
     title = "World map information (Forever)",
-    description = "Zone levels and travel markers on the world map. Click a marker to place a map pin.",
+    description = "Zone levels and travel markers on the world map; click a marker to place a map pin.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", available = Forever,
 })
 B.Section("foreverWorldMap", "forever_world_map", "World map information", {
     B.Bool("zoneLevels", "Show zone level ranges", true),
     B.Tooltip(B.Bool("layerID", "Show observed layer ID"),
-        "Uses nearby NPCs to estimate your layer. The ID can differ between players on the same layer."),
+        "Estimated from nearby NPCs; players on the same layer can see different IDs."),
     B.Bool("transports", "Show boats, zeppelins and skycutters", true),
     B.Bool("flightPoints", "Show flight points", true),
     B.Bool("dungeonEntrances", "Show dungeon entrances and approaches", true),
@@ -44,7 +41,7 @@ Tooltips.Module("gatheringTooltips", {
     title = "Gathering tooltips (Forever)",
     description = "Show the required and current profession skill for known herbs and ore deposits.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", available = Forever,
-})
+}).rules.enabled.label = "Gathering skill"
 B.Section("gatheringTooltips", "gathering_tooltips", "Gathering skill", {
     B.Bool("worldTooltips", "Show gathering skill on world objects", true),
     B.Bool("minimapTooltips", "Show gathering skill on minimap nodes", true),

@@ -1,5 +1,5 @@
 local _, P = ...
-local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local S, K, Tr = P.S, P.PreviewCanvas, P.Tr
 local EXPORTS = {
     glimmer = "DrawGlimmerPreview", xpBar = "DrawExperienceBarPreview", skyriding = "DrawSkyridingPreview",
@@ -27,7 +27,6 @@ local TARGETS = {
     glimmer = { key = "size" },
     skyriding = { view = "suiteFlightPreview", key = "width",
         { "speed", "speedHeight" }, { "title", "fontSize" }, { "state", "displayStyle" } },
-    lootRolls = { key = "width" },
     actionTracker = { key = "rowHeight" },
     battleRes = { key = "scale" },
     enemyCastStack = { key = "rowHeight" },
@@ -57,7 +56,7 @@ local function Target(ui, host, region, key, priority)
         handle:SetScript("OnHide", function() P.PreviewInteraction.Outline(handle, false) end)
         P.HM.SkipHistoryCheckpoint(handle)
         local rule = P.catalog[ui.id].rules[key]
-        P.M.AddTooltip(handle, Tr(rule.label), Tr("Click an element to open its settings."), { hook = true })
+        P.M.AddTooltip(handle, Tr(rule.label), nil, { hook = true })
         ui.targets[key] = handle
     end
     if handle.region ~= region then
@@ -70,10 +69,10 @@ end
 
 local function BindTargets(ui, host, config)
     if ui.editor then return ui.editor.Bind(ui, host, ui.stage[ui.editor.view], config) end
+    if ui.id == "lootRolls" then return P.LootRollPreviewEditor.Bind(ui, ui.stage.suiteLootRollPreview) end
     local spec = TARGETS[ui.id]
     Target(ui, host, host, spec.key, 0)
     if ui.id == "xpBar" then P.XPBarPreviewEditor.Bind(ui, ui.stage.suiteXPPreview) end
-    if ui.id == "lootRolls" then P.LootRollPreviewEditor.Bind(ui, ui.stage.suiteLootRollPreview) end
     local view = spec.view and ui.stage[spec.view]
     if not view then return end
     for index, row in ipairs(spec) do Target(ui, host, view[row[1]], row[2], index) end
@@ -135,7 +134,8 @@ local function AddLootTestButton(ui, parent, y)
 end
 
 local function Paint(ui)
-    if not ui.stage:IsVisible() then return end
+    -- A grip drag resizes its handle directly; its release repaints once.
+    if not ui.stage:IsVisible() or ui.resizing then return end
     if ui.moves and ui.moves.drag then return ui.moves:Cancel() end
     if not K.Runtime("MSUF_Suite_QualityOfLife", EXPORTS[ui.id]) then
         if ui.lootTest then SetLootTest(ui, false) end
@@ -165,9 +165,31 @@ local function Paint(ui)
     BindTargets(ui, host, config)
 end
 
--- Lazy feature details call this once. Only these sliders' sample table changes;
--- normal appearance controls still edit the active profile and repaint here.
-function P.BuildQoLIndicatorPreview(ctx, parent, id, width, y)
+local function ReflowLootPreview(ui, columnWidth, stageHeight)
+    local room = columnWidth - 32
+    local height = stageHeight or (ui.editor and 190 or 230)
+    ui.width, ui.height, ui.viewport.width, ui.viewport.height = room, height, room, height
+    ui.stage:SetSize(room, height)
+    ui.status:SetWidth(room)
+    if ui.testButton then ui.testButton:SetWidth(room) end
+    local _, parent, _, _, top = ui.stage:GetPoint(1)
+    local y = top - height - 8
+    local owner = ui.lootEditor or ui
+    local bar = ui.offsetBar or owner.bar
+    if bar then
+        P.PreviewInteraction.LayoutSelectionBar(bar, room)
+        bar:ClearAllPoints()
+        bar:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y)
+        y = y - bar:GetHeight() - 8
+    end
+    if owner.sizePanel then y = P.QoLPreviewFields.Layout(owner, y, room) end
+    ui.Paint()
+    return y - 14
+end
+
+-- These sliders change the sample. Appearance controls edit the active profile and repaint the preview.
+-- stageHeight: a taller stage for a preview that has a column of its own (QoLPreviewColumns.lua).
+function P.BuildQoLIndicatorPreview(ctx, parent, id, width, y, stageHeight)
     if id == "floatingCombatText" then
         if K.Runtime("MSUF_Suite_QualityOfLife", "BuildFloatingCombatTextPreview") then
             return S.BuildFloatingCombatTextPreview(P, ctx, parent, width, y, true)
@@ -177,14 +199,8 @@ function P.BuildQoLIndicatorPreview(ctx, parent, id, width, y)
     if not EXPORTS[id] or RETAIL[id] and P.Suite.Client.isForever then return y end
     local editor = EDITORS[id] and P[EDITORS[id]] or nil
     local room = width - 32
-    local title = P.Text(parent, "Interactive preview", 16, y, room, P.T.colors.text)
-    y = y - math.max(16, math.ceil(title:GetStringHeight() or 16)) - 6
-    local note = P.Text(parent, "Sample values. Changes update here even when the feature is off.", 16, y, room)
-    local hint = editor and "Drag an element to move it. Click a layer to toggle it or right-click to edit it."
-        or "Click an element to open its settings."
-    P.SetTranslatedText(note, Tr("Sample values. Changes update here even when the feature is off.") .. "\n" .. Tr(hint))
-    y = y - math.max(28, math.ceil(note:GetStringHeight() or 28)) - 8
-    local height = id == "xpBar" and 160 or (editor or id == "glimmer") and 190 or 230
+
+    local height = stageHeight or id == "xpBar" and 160 or (editor or id == "glimmer") and 190 or 230
     local stage = CreateFrame("Frame", nil, parent, editor and "BackdropTemplate" or nil)
     stage:SetSize(room, height)
     stage:SetClipsChildren(true)
@@ -237,5 +253,8 @@ function P.BuildQoLIndicatorPreview(ctx, parent, id, width, y)
     end
     if id == "xpBar" then y = P.XPBarPreviewEditor.Build(ui, parent, y, room) end
     if id == "lootRolls" then y = P.LootRollPreviewEditor.Build(ui, parent, y, room) end
+    if id == "lootRolls" or id == "lootWindow" then
+        ui.ReflowPreview = function(columnWidth, height) return ReflowLootPreview(ui, columnWidth, height) end
+    end
     return y - 14, ui
 end

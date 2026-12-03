@@ -38,7 +38,8 @@ function suite.Install(id, module)
     suite.instances[id] = module
 end
 
-local owner = { Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return false end,
+local owner = { Client = { isForever = false }, Safety = { IsForbidden = function() return false end },
+    IsCombatLocked = function() return false end,
     Dispatch = function(callback, ...) return callback(...) end }
 local TimerContext = dofile(root .. "/tools/tests/suite_test_support.lua").ModuleTimers(root, suite, owner)
 local function Load(file)
@@ -234,7 +235,8 @@ GameTooltip = {
 }
 assert(loadfile(root .. "/MSUF_Suite_Modules/TooltipLines.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = owner, Suite = suite })
-Load("TooltipIDs")
+-- Tooltip IDs load with MSUF_Suite_Tooltips (split off on 2026-11-29).
+assert(loadfile(root .. "/MSUF_Suite_Tooltips/TooltipIDs.lua"))("MSUF_Suite_Tooltips", { NS = owner, Suite = suite })
 local tooltip = assert(suite.instances.tooltipIDs)
 tooltip.active, tooltip.context = true, Context()
 tooltip.config = { showQuestCurrency = true, showSpellIcon = false, showTempEnchant = true, showAccountCurrency = false }

@@ -43,6 +43,7 @@ local function Layout(ui)
         end
     end
     local flow, count, index = panel.visibleFlow, 0, 0
+    local accordion
     for _, subgroup in ipairs(panel.category.subgroups) do
         local heading, shown = panel.headings[subgroup.id], false
         for _, group in ipairs(subgroup.features) do if Matches(ui, group) then shown = true end end
@@ -56,6 +57,7 @@ local function Layout(ui)
             if visible then
                 index, count = index + 1, count + 1
                 flow[index] = record.flow
+                accordion = record.hasDetails and record.flow
             end
         end
     end
@@ -65,11 +67,17 @@ local function Layout(ui)
         graphics.outer:SetShown(visible)
         if visible then
             index, count = index + 1, count + 1
-            flow[index] = graphics
+            flow[index], accordion = graphics, graphics
         end
     end
     for item = #flow, index + 1, -1 do flow[item] = nil end
     P.Suite.HostBridge.SetMenuFlowEntries(panel.builder, flow)
+    -- A category can also have one visible section because of the player's filter.
+    local only = count == 1 and accordion or nil
+    if ui.onlyVisible ~= only then
+        ui.onlyVisible = only
+        if only and not only.open then only.SetOpenImmediate(true) end
+    end
     ui.emptyShown = count == 0
     if ui.empty then
         ui.empty:SetShown(ui.emptyShown)
@@ -94,6 +102,8 @@ local function RevealGraphics(ui)
 end
 
 local function BuildPanel(ui, category)
+    local width = ui.body:GetWidth()
+    if width and width > 0 then ui.width = width end
     local frame = CreateFrame("Frame", nil, ui.body)
     frame:SetPoint("TOPLEFT", ui.body, "TOPLEFT", 0, -ui.top)
     frame:SetSize(ui.width, 1)

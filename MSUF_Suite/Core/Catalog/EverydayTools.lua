@@ -15,7 +15,7 @@ B.Section("currencyGoals", "currency_goals", "Currency goals", {
     B.Bool("notifyCap", "Notify when near a currency cap", true),
     B.Number("capPercent", "Currency cap warning (percent)", 90, 50, 100, 5),
 })
-Module("keywordAlerts", "Chat keyword notices", "Watch chosen words in selected chat channels. Private game values are never read.")
+Module("keywordAlerts", "Chat keyword notices", "Get a notice when chosen words appear in selected chat channels.")
 B.Section("keywordAlerts", "keyword_notices", "Chat keyword notices", {
     B.String("words", "Words or phrases, one per line", "", 6500),
     B.String("phraseOptions", "Keyword alert rules", "", 32000),
@@ -27,12 +27,12 @@ B.Section("keywordAlerts", "keyword_notices", "Chat keyword notices", {
 })
 NS.SuiteCatalog.keywordAlerts.rules.words.hidden = true
 NS.SuiteCatalog.keywordAlerts.rules.phraseOptions.hidden = true
-Module("waypointLists", "Saved waypoint lists", "Save named map points and activate the next stop with a click. No movement is automated.")
+Module("waypointLists", "Saved waypoint lists", "Save named map points and activate the next stop with a click.")
 B.Section("waypointLists", "saved_waypoints", "Saved waypoint lists", {
     B.Bool("superTrack", "Track the selected saved waypoint", true),
 })
 Module("soundProfiles", "Context sound profiles",
-    "Choose volumes for each activity. Turning this off restores the previous volumes when they are still owned by MSUF.")
+    "Choose music, ambience and effects volumes for each activity.")
 NS.SuiteCatalog.soundProfiles.cvars = {
     Sound_MusicVolume = true, Sound_AmbienceVolume = true, Sound_SFXVolume = true,
 }
@@ -68,7 +68,7 @@ end
 local mutedFiles = B.String("mutedFileIDs", "Sound file IDs to mute (separated by commas)", "", 2000)
 mutedFiles.ids = true
 B.Section("soundProfiles", "sound_files", "Muted sound files", {
-    B.Tooltip(mutedFiles, "Silences these game sound files, such as a mount or summon sound, while this helper is on. Remove an ID to hear that sound again."),
+    B.Tooltip(mutedFiles, "Up to 200 IDs; remove an ID to hear that sound again."),
 })
 -- The history runs in the shared runtime addon (MSUF_Suite_Modules/SuiteNotices.lua);
 -- naming Quality of Life here would load that whole addon for it.

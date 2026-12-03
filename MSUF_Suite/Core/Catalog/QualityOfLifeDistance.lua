@@ -2,7 +2,7 @@ local _, NS = ...
 local B = NS.CatalogBuild.ForAddon("MSUF_Suite_QualityOfLife")
 B.Module("targetDistance", {
     title = "Target spell-range estimate", page = "suite_qualityOfLife", optIn = true, defaultEnabled = false,
-    description = "Movable approximate target range from native spell checks. Values include the target's hitbox; unavailable ranges show dashes.",
+    description = "Movable approximate range to your target from your spells' range checks.",
     available = function()
         if NS.Client.isForever then return false, "Target spell-range estimates are available only in Retail" end
         return true

@@ -9,6 +9,7 @@ local MODULES = {
     "actionTracker", "selfCombatText", "floatingCombatText", "combatStatsHUD", "targetDistance", "threatMeter",
     "burningRushCue", "combatMovementCue", "combatPetStatus", "cursorEffects", "procAlerts",
     "battleRes", "groupBloodlust", "groupDeathAlert", "innervateCue", "enemyCastStack",
+    "targetDotEstimate", "castEnhancements",
 }
 local owned = {}
 for _, id in ipairs(MODULES) do owned[id] = true end
@@ -18,6 +19,7 @@ function Gameplay.Relocated(id)
 end
 
 local function Build(ctx, builder)
+    if not P.LoadEditors() then return end
     P.M.TrackRefresh(ctx, P.ForgetAvailability)
     P.QoLView.BuildGameplay(ctx, builder)
 end

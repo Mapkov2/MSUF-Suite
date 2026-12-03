@@ -43,14 +43,10 @@ end
 
 function P.BuildActionTrackerSettings(ctx, body, y, width, page, section, sections, register, resize)
     local groups = GroupRules(sections)
-    local values, panels = {}, {}
+    local values, panels = P.MenuWorkspace.FeatureTabPanels(body, width, TABS)
     local choose
     for _, tab in ipairs(TABS) do
-        local key = tab[1]
-        local panel = CreateFrame("Frame", nil, body)
-        panel:SetWidth(width + 32)
-        panels[key] = panel
-        values[#values + 1] = { value = key, text = P.Tr(tab[2]) }
+        local key, panel = tab[1], panels[tab[1]]
         BuildPanel(ctx, panel, width, page, section, groups, key, register, function() choose(key) end)
     end
     local bottom

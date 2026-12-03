@@ -143,4 +143,4 @@ function V.ResolveAccordionTarget(_, target)
     end
     return copy.pageKey, copy, {}
 end
-P.Suite.HostBridge.RegisterSearchTargetResolver(P.M, "MSUF_Suite.QoLAccordions", V.ResolveAccordionTarget)
+P.EditorTargets.QoLAccordions = V.ResolveAccordionTarget

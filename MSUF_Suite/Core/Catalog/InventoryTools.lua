@@ -11,7 +11,7 @@ local function Module(id, title, description, retail, settings)
     B.Section(id, id, title, settings or {})
 end
 Module("inventoryArchive", "Inventory archive",
-    "Search the last recorded bags and banks of your characters. Each snapshot shows when it was recorded.", false, {
+    "Search the last recorded bags and banks of your characters.", false, {
     B.Bool("tooltips", "Show recorded owner counts in item tooltips", true),
     B.Number("characters", "Maximum archived characters", 30, 5, 100, 5),
 })
@@ -20,14 +20,14 @@ Module("restockPlanner", "Stock targets", "Set item quantities to keep in your b
     B.Bool("merchantPreview", "Show missing stock at merchants", true),
 })
 Module("craftShopping", "Crafting shopping list",
-    "Combine tracked recipe requirements for your chosen craft quantities. Choose material alternatives explicitly.", true, {
+    "Combine tracked recipe requirements for your chosen craft quantities.", true, {
     B.String("quantities", "Craft quantity data", "", 12000), B.String("choices", "Reagent choice data", "", 12000),
 })
 Module("inventoryProtection", "Never sell items", "Protect selected items and equipment sets from all Suite sale actions.", false, {
     B.String("items", "Protected item data", "", 12000), B.Bool("sets", "Protect items in equipment sets", true),
 })
 NS.SuiteCatalog.inventoryProtection.rules.sets.help =
-    "When equipment sets exist, all equippable items are protected. Exact set membership is unavailable to this helper."
+    "With equipment sets, all equippable items are protected."
 -- The highest quality Delete cheapest item offers (its "quality" choice).
 NS.CheapestItemQuality = { POOR = 1, COMMON = 2, UNCOMMON = 3 }
 Module("cheapestItem", "Delete cheapest item",
@@ -43,7 +43,7 @@ Module("bankTransfer", "Bank transfer preview", "Review matching stacks and move
 Module("mailReceipts", "Recently sent mail",
     "Keep a short local record of which items and gold you sent, and to whom.", false)
 Module("mailTemplates", "Mail templates",
-    "Prepare mail for your own recorded characters with saved subjects and item quantities. Sending stays manual.", true, {
+    "Prepare mail for your own characters with saved subjects and item quantities.", true, {
     B.String("templates", "Mail template data", "", 24000),
 })
 for id, keys in pairs({ restockPlanner = { "targets" }, craftShopping = { "quantities", "choices" },

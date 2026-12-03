@@ -1,5 +1,5 @@
 local _, P = ...
-local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local NS, Tr = P.Suite, P.Tr
 local function IDs(text, limit)
     limit = limit or 32
@@ -313,7 +313,7 @@ local function PortalPopup()
         self:SetVerticalScroll(math.max(0, math.min(self:GetVerticalScrollRange(), self:GetVerticalScroll() - delta * 60)))
     end)
     if T.StyleScrollFrame then T.StyleScrollFrame(frame.scroll, frame) end
-    frame.note = P.Text(frame.content, "The game has not sent the current season yet; until then every learned portal is listed.",
+    frame.note = P.Text(frame.content, "Until the game sends the current season, every learned portal is listed.",
         0, -2, PORTAL_WIDTH - 48)
     frame.empty = P.Text(frame, "No matching portals.", 14, -160, PORTAL_WIDTH - 48)
     NS.Registry.AddListener(frame, function(_, domain) if domain == "profile" then frame:Hide() end end)

@@ -14,6 +14,12 @@ local _, P = ...
 --   scale(view, region)  the scale of a region drawn at its own (optional)
 --   offsets            show the host's exact X/Y controls for movable layers
 --   previewLayers      keep layer-rail visibility in the preview
+--   rail = false       no "Preview Layers" rail: the preview draws exactly what
+--                      the layers' own switches turn on, and the X/Y bar has no
+--                      "Open settings" (a click selects the layer's settings)
+--   extras(ui, parent, y, width) -> y   more preview tools under the X/Y bar
+--   selected(ui, handle)   after a selection change
+--   bound(ui, host, view)  after every paint (targets placed)
 local Interaction = P.PreviewInteraction
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local CANVAS = { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 }
@@ -32,7 +38,7 @@ local function Select(editor, ui, key)
     if ui.selectedLayer == key then return end
     ui.selectedLayer = key
     for index, layer in ipairs(editor.layers) do
-        Interaction.Outline(ui.layerButtons[index], layer[1] == key, 1)
+        if ui.layerButtons then Interaction.Outline(ui.layerButtons[index], layer[1] == key, 1) end
         if ui.layerPanels then ui.layerPanels[layer[1]]:SetShown(layer[1] == key) end
     end
 end
@@ -94,6 +100,7 @@ local function BuildOffsetBar(editor, ui, parent, y, width)
     })
     bar:SetParent(parent)
     bar:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y)
+    if editor.spec.rail == false then Interaction.DropOpenSettings(bar) end
     Interaction.LayoutSelectionBar(bar, width)
     TrackOffsetInput(ui, bar.editX)
     TrackOffsetInput(ui, bar.editY)
@@ -107,6 +114,11 @@ local function BuildRail(editor, ui, parent, y, width)
     ui.stage:SetBackdropColor(.05, .07, .10, .8)
     ui.stage:SetBackdropBorderColor(unpack(P.T.colors.border))
     ui.layers = {}
+    if editor.spec.rail == false then
+        Select(editor, ui, editor.spec.initial or editor.layers[1][1])
+        if editor.spec.offsets then y = BuildOffsetBar(editor, ui, parent, y, width) end
+        return editor.spec.extras and editor.spec.extras(ui, parent, y, width) or y
+    end
     if editor.spec.previewLayers then ui.previewLayers = {} end
     Interaction.BuildLayerRail(ui, parent, editor.layers, function(key, enabled)
         if ui.previewLayers then
@@ -162,6 +174,7 @@ local function NewController(editor, ui)
         select = function(handle)
             if handle then Select(editor, ui, handle.layer) end
             if ui.offsetBar then P.M.PreviewSelectionBar.Refresh(ui.stage) end
+            if editor.spec.selected then editor.spec.selected(ui, handle) end
         end,
         mark = function(handle, selected)
             Interaction.Outline(handle, selected)
@@ -258,11 +271,13 @@ local function Bind(editor, ui, host, view, config)
         ui.layers[layer[1]] = config[layer[1] .. "Shown"] ~= false
         SyncTarget(editor, ui, host, view, layer, index)
     end
-    Interaction.RefreshLayerRail(ui)
+    if ui.layerButtons then Interaction.RefreshLayerRail(ui) end
+    if editor.spec.bound then editor.spec.bound(ui, host, view) end
     local selected = ui.moves:Selected()
     if selected and not selected:IsShown() then ui.moves:Select(nil) end
     if ui.offsetBar then P.M.PreviewSelectionBar.Refresh(ui.stage) end
 end
+
 
 local function Release(editor, ui)
     if not ui.moves then return end

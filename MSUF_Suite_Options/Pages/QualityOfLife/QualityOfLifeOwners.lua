@@ -121,11 +121,33 @@ local function ResolveTooltipPosition(page, target)
     return meta
 end
 
+-- Find the editor that exposes the feature's own rule, including hosted rules on another module's page.
+function Owners.EditorFor(page, id, key)
+    local modules = P.EditorRegistry.Modules()
+    local own = modules[id]
+    if own and own.page == page and own.registry and own.registry.Setting(key) then return own, key end
+    local hosted = id and key and id .. ":" .. key
+    for _, mod in pairs(modules) do
+        if hosted and mod.page == page and mod.registry and mod.registry.Setting(hosted) then return mod, hosted end
+    end
+end
+
+-- A saved link can redirect after the editor's named resolver has already run for this request.
+local function EditorDestination(page, target)
+    local id, key = (target.settingKey or ""):match("^msufsuite%.([^.]+)%.(.+)$")
+    local mod = id and Owners.EditorFor(page, id, key)
+    if mod and mod.searchHost then
+        local destination, exact, route = mod.searchHost.ResolveTarget(page, target)
+        if destination then return destination, exact, route or {} end
+    end
+    return page, target, {}
+end
+
 function Owners.Resolve(page, target)
     if not target then return end
     local tooltip = P.ResolveTooltipMenuTarget(page, target)
     if tooltip and (page ~= tooltip.pageKey or target.sectionId ~= tooltip.sectionId) then
-        return "suite_tooltips", tooltip, {}
+        return EditorDestination("suite_tooltips", tooltip)
     end
     local position = ResolveTooltipPosition(page, target)
     if position then return "suite_tooltips", position, {} end
@@ -150,7 +172,7 @@ function Owners.Resolve(page, target)
     end
     local unit = page == "opt_misc" and unitTooltipKeys[target.settingKey]
     if unit and P.Suite.HostBridge.UnitFrameTooltipAPI() then
-        if unit == "unitTooltipAnchor" and P.UsesSharedTooltipAnchor and P.UsesSharedTooltipAnchor() then
+        if unit == "unitTooltipAnchor" and P.UsesSharedTooltipAnchor() then
             if P.TooltipLayoutOwnsRule("tooltipDetails", "anchor") then
                 return "suite_tooltips",
                     P.Meta("suite_tooltips", "tooltipDetails", "anchor", "setting", P.TooltipLayoutSection), {}
@@ -183,7 +205,7 @@ function Owners.Resolve(page, target)
         copy.settingKey = "msufsuite." .. feature.id .. "." .. key
         copy.controlId, copy.controlPath, copy.identityKey = meta.controlId, meta.controlPath, meta.identityKey
     else copy.settingKey = nil end
-    return destination, copy, {}
+    return EditorDestination(destination, copy)
 end
 
 function Owners.Register()

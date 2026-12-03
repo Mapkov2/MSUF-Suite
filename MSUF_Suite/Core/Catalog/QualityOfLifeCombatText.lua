@@ -86,7 +86,7 @@ B.Section("floatingCombatText", "floating_combat_text_hits", "Enemy hits", {
     B.Tooltip(Choice("hitSource", "Hits to display", forever and 1 or 3,
         { forever and "Your hits (estimated)" or "Your spell hits (estimated)",
             "All hits on enemies", "All hits on current target" }),
-        "Estimated hits use your attack events. All hits can include other players' damage."),
+        "All hits can include other players' damage."),
     Bool("showHits", "Show enemy damage", true),
     Choice("hitSide", "Enemy damage placement", forever and 1 or 3, SIDES),
     B.Color("hitColor", "Enemy damage color", "ffd100"),
@@ -102,7 +102,7 @@ local xpPlacement = Choice("xpSide", "XP placement", 1, { "Progression placement
 xpGains.searchSection, xpPlacement.searchSection = "XP", "XP"
 if forever then
     local worldText = B.Tooltip(Bool("hideBlizzardWorldText", "Hide Blizzard world text", false),
-        "Hide Blizzard's floating damage, healing and XP in the world. Suite XP stays on while this is active.")
+        "Hides Blizzard's floating damage, healing and XP; Suite XP stays on.")
     B.Add("floatingCombatText", worldText, "floating_combat_text_gains", "Gains and notifications")
 end
 B.Section("floatingCombatText", "floating_combat_text_gains", "Gains and notifications", {

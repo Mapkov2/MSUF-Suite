@@ -101,14 +101,10 @@ end
 function P.BuildFloatingCombatTextSettings(ctx, body, y, width, page, section, sections, preview, register, resize)
     local view = { ctx = ctx, width = width, page = page, section = section, register = register }
     local groups = GroupRules(sections)
-    local values, panels = {}, {}
+    local values, panels = P.MenuWorkspace.FeatureTabPanels(body, width, TABS)
     local choose
     for _, tab in ipairs(TABS) do
-        local key = tab[1]
-        local panel = CreateFrame("Frame", nil, body)
-        panel:SetWidth(width + 32)
-        panels[key] = panel
-        values[#values + 1] = { value = key, text = P.Tr(tab[2]) }
+        local key, panel = tab[1], panels[tab[1]]
         BuildPanel(view, panel, key, groups, preview, function() choose(key) end)
     end
     local selectBlizzard = BuildBlizzardSettings(view, body, panels, groups.blizzard, function() choose("hits") end)

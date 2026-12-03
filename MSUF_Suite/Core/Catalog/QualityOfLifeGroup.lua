@@ -42,7 +42,7 @@ B.Section("releaseProtection", "release_protection", "Release spirit protection"
 
 B.Module("groupFinderLocations", {
     title = "LFG locations",
-    description = "Show the group leader's current area in Group Finder rows while outside instances and combat. Forever shares no member areas.",
+    description = "Show the group leader's area in Group Finder rows, outside instances and combat.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
         if not NS.Client.isForever then return false, "LFG locations are available only in WoW Forever" end
@@ -74,7 +74,7 @@ groupFinder.personalExport = "exportNote"
 
 B.Module("groupFinderApplicantSort", {
     title = "Mythic+ applicant score sorting",
-    description = "Show a separate Mythic+ applicant list ordered by average member dungeon score when every score is available.",
+    description = "Show a Mythic+ applicant list sorted by average member dungeon score.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
         if NS.Client.isForever then return false, "Applicant score sorting is available only in Retail" end
@@ -84,7 +84,7 @@ B.Module("groupFinderApplicantSort", {
 
 B.Module("mythicAutoQueue", {
     title = "Mythic+ Auto Queue",
-    description = "Automatically confirm Mythic+ role checks and remind you to accept active Mythic+ invitations manually.",
+    description = "Confirm Mythic+ role checks automatically and remind you of active invitations.",
     optIn = true, automation = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
         if NS.Client.isForever then return false, "Mythic+ Auto Queue is available only in Retail" end
@@ -108,7 +108,7 @@ B.Module("groupFinderExitReminder", {
 
 B.Module("trustedPartyInvites", {
     title = "Trusted party invites",
-    description = "Accept ordinary party invites from selected friends or guild members when no queue or confirmation would be lost.",
+    description = "Accept ordinary party invites from selected friends or guild members.",
     optIn = true, automation = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
         if NS.Client.isForever then return false, "Trusted party invites are available only in Retail" end
@@ -123,25 +123,25 @@ B.Section("trustedPartyInvites", "trusted_invites", "Trusted party invites", {
 
 B.Module("autoResponses", {
     title = "Automatic responses",
-    description = "Accept summons and resurrections, decline duels and party invites from strangers. Each response is its own choice and never acts in combat.",
+    description = "Accept summons and resurrections, decline duels and invites from strangers, out of combat.",
     optIn = true, automation = true, defaultEnabled = false, page = "suite_qualityOfLife",
 })
 B.Section("autoResponses", "auto_responses", "Automatic responses", {
     B.Tooltip(B.Automation(Bool("acceptSummon", "Accept summons")),
-        "Accepts a summon out of combat. A summon that skips a starting area stays yours to answer."),
+        "A summon that skips a starting area stays yours to answer."),
     B.Tooltip(B.Automation(Bool("acceptResurrect", "Accept resurrections")),
-        "Accepts a resurrection out of combat. During a boss encounter, or while Blizzard still makes you wait, the dialog stays yours."),
+        "During a boss encounter, or while Blizzard makes you wait, the dialog stays yours."),
     B.Tooltip(B.Automation(Bool("declineDuel", "Decline duel requests")),
-        "Declines duel requests from anyone. In combat the request stays yours to answer."),
+        "In combat the request stays yours to answer."),
     B.Automation(Bool("declinePetDuel", "Decline pet battle duel requests")),
     B.Tooltip(B.Automation(Bool("declineInvite", "Decline party invites from strangers")),
-        "Friends, Battle.net friends and guild members are never declined. Invites that ask for a role and quest session invites stay yours to answer."),
+        "Never declines friends or guild members, nor invites that ask for a role."),
     Bool("report", "Show a chat line for each response", true),
 })
 
 B.Module("groupRaidShortcuts", {
     title = "Raid shortcuts",
-    description = "Open Blizzard's raid tools, start a pull countdown, or mark one party tank or healer by command or opt-in automation.",
+    description = "Open Blizzard's raid tools, start a pull countdown, or mark one party tank or healer.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     editElement = "tools",
 })
@@ -202,7 +202,7 @@ B.Module("mythicKeyShare", {
 B.Section("mythicKeyShare", "keystone_command", "Keystone overview", {
     B.Automation(Bool("insertKey", "Insert your keystone when the pedestal opens (Shift skips)")),
     B.Tooltip(Bool("otherAddons", "Also read keys from other keystone addons", true),
-        "When BigWigs, Details or another addon provides LibKeystone or LibOpenRaid, a keys request asks it too, so players without the Suite are listed."),
+        "Also asks LibKeystone or LibOpenRaid, so players without the Suite are listed."),
     Number("fontSize", "Keystone text size", 14, 10, 20, 1),
     Number("windowScale", "Keystone window scale (percent)", 100, 60, 160, 5),
 })
@@ -270,7 +270,7 @@ NS.DungeonPortalSet = { ALL = 1, SEASON = 2, CUSTOM = 3 }
 B.Section("dungeonPortals", "dungeon_portals", "Dungeon portals", {
     B.Tooltip(Choice("portalSet", "Portals to show", NS.DungeonPortalSet.ALL,
         { "All learned portals", "Current season", "Custom set" }),
-        "Current season follows the game's Mythic+ season by itself. An empty custom set lists every learned portal."),
+        "Current season follows the game; an empty custom set lists every learned portal."),
     Bool("showMinimap", "Show dungeon portals beside the minimap", true),
     Number("flyoutScale", "Dungeon portal flyout scale (percent)", 100, 60, 160, 5),
     Bool("joinPopup", "Suggest a learned portal when joining a dungeon group"),

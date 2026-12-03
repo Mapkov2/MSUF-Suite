@@ -58,7 +58,7 @@ local function AddLoadoutAction(ctx, body, id, sectionId, y, width)
             local zone, guid, config = reminder:DungeonAbilityContext()
             if not zone then return end
             P.AskText("loadoutDungeonAbilities",
-                Tr("Enter up to six spell names or IDs separated by commas. Enter 0 to clear this dungeon."),
+                Tr("Up to six spell names or IDs, separated by commas; 0 clears this dungeon."),
                 function(value)
                     if not reminder:SetDungeonAbilities(value, zone, guid, config) then
                         print(Tr("The dungeon ability list could not be saved."))
@@ -110,6 +110,11 @@ function P.Suite.Menu.FocusQualityOfLifeModule(id)
         return P.Suite.Menu.Open(page)
     end
     if page ~= PAGE and not P.Suite.Menu.Open(page) then return false end
+    local switch = group.switch
+    if switch then
+        local editor, key = P.QoLOwners.EditorFor(page, id, switch)
+        if editor and editor.nav then return editor.nav.Reveal(key) end
+    end
     local entry = P.M.cache and P.M.cache[page]
     local resolve = entry and HM.GetMissingSectionResolver(entry)
     local section = resolve and resolve(FeatureSectionId(group))
@@ -156,6 +161,8 @@ local function AddFeatureHelp(details, group, sections)
     local helpText = {}
     for _, section in ipairs(sections) do helpText[#helpText + 1] = P.QoLHelpText(section.key) end
     local title, text = Tr(group.title), table.concat(helpText, "\n\n")
+    -- A tooltip that would only repeat the feature's title stays off.
+    if text == "" then return end
     local entry = HM.GetSectionEntry(details)
     P.M.AddTooltip(entry and entry.header or details, title, text, { hook = true })
 end
@@ -205,12 +212,6 @@ local function BuildIndicatorPreview(ctx, details, group, sectionId, width, y, k
         if ui then ui.prepareOpenTarget = function() select("layout") end end
         return settingsBottom, true
     end
-    if ui.editor.BuildSettings then
-        local function BuildFooter(footer)
-            return AddEditModeAction(ctx, footer, group.id, sectionId, 0, width - 32, EDIT_ELEMENTS[group.id])
-        end
-        return ui.editor.BuildSettings(ui, details, bottom, width - 32, page, sectionId, Register, BuildFooter, resize), true
-    end
     return ui.editor.BuildProperties(ui, details, bottom, width - 32, page, sectionId, Register)
 end
 
@@ -224,22 +225,9 @@ local function FeatureColors(details, group, sectionId, rules)
     return shortcut
 end
 
-local function BuildFeatureDetails(ctx, details, group, sectionId, width, sections, allRules, keywords, resize)
-    if group.id == "navigation" then
-        return P.BuildNavigationDetails(ctx, details, group, sectionId, width, sections, allRules, keywords, RegisterFeatureRuleSearch, resize)
-    end
-    if not V.HasDetails(group, allRules) then return nil, 0 end
-    details._msufSuiteSkipSummary = true
-    AddFeatureHelp(details, group, sections)
-    local y = -18
-    if group.id == "glimmer" then
-        local warning = P.Text(details, "Enable Interact Key in Blizzard's Controls settings to see Glimmer's glow with mouse and keyboard.",
-            16, y, width - 32, P.T.colors.warning or P.T.colors.accent2)
-        y = y - math.max(16, math.ceil(warning:GetStringHeight() or 16)) - 10
-    end
-    local settingsBuilt
-    y, settingsBuilt = BuildIndicatorPreview(ctx, details, group, sectionId, width, y, keywords, resize, sections)
-    if settingsBuilt then return y, math.max(72, -y + 12), FeatureColors(details, group, sectionId, allRules) end
+-- The settings rows of a feature: its tool actions, the rule grids of its sections, the
+-- Edit Mode button and the feature's own extra buttons. Returns the next y.
+local function BuildSettingRows(ctx, details, group, sectionId, y, width, sections, keywords)
     y = P.BuildNewToolActions(ctx, details, group.id, sectionId, y, width - 32)
     for _, section in ipairs(sections) do
         if P.QoLLayerSection(group.id, section.key) then break end
@@ -256,8 +244,11 @@ local function BuildFeatureDetails(ctx, details, group, sectionId, width, sectio
                 built = P.RuleRows(page, group.id, rules, nil, sectionId)
                 P.BindTooltipDetailPreview(ctx.suiteWorkspace, built.rows)
             end
-            y, entries = P.RuleGrid(ctx, details, page, group.id, rules, y,
-                width - 32, nil, sectionId, nil, built, true)
+            if P.QoLColumns.HasPairs(group.id) then
+                y, entries = P.QoLColumns.RuleGrid(ctx, details, page, group.id, rules, y, width - 32, sectionId)
+            else
+                y, entries = P.RuleGrid(ctx, details, page, group.id, rules, y, width - 32, nil, sectionId, nil, built, true)
+            end
             RegisterFeatureRuleSearch(group, sectionId, entries, keywords)
         end
         y = y - 12
@@ -278,9 +269,78 @@ local function BuildFeatureDetails(ctx, details, group, sectionId, width, sectio
     elseif group.id == "loadoutReminder" then
         y = AddLoadoutAction(ctx, details, group.id, sectionId, y, width - 32)
     end
-    local colorShortcut = FeatureColors(details, group, sectionId, allRules)
-    local height = math.max(72, -y + 12)
-    return y, height, colorShortcut
+    return y
+end
+
+-- The loot roll window and the minimal loot window: the preview on the left, the settings on the right
+-- (QoLPreviewColumns.lua).
+local COLUMN_FEATURES = { lootRolls = true, lootWindow = true }
+
+local function BuildRollSettings(ctx, column, group, sectionId, width, y, keywords, section, resize)
+    local page = V.GetFeaturePage(group)
+    y = P.BuildNewToolActions(ctx, column, group.id, sectionId, y, width - 32)
+    local footer = CreateFrame("Frame", nil, column)
+    footer:SetWidth(width)
+    local footerEnd = AddEditModeAction(ctx, footer, group.id, sectionId, 0, width - 32, EDIT_ELEMENTS[group.id])
+    footer:SetHeight(-footerEnd)
+    local function PlaceFooter(bottom)
+        footer:ClearAllPoints()
+        footer:SetPoint("TOPLEFT", column, "TOPLEFT", 0, bottom - 12)
+        return bottom - 12 + footerEnd
+    end
+    local rules = P.LootRollPreviewProperties.GridRules(section.rules)
+    local bottom, entries = P.QoLColumns.RuleGrid(ctx, column, page, group.id, rules, y, width - 32, sectionId,
+        function(newBottom) resize(PlaceFooter(newBottom)) end)
+    RegisterFeatureRuleSearch(group, sectionId, entries, keywords)
+    return PlaceFooter(bottom)
+end
+
+local function BuildPreviewColumns(ctx, details, group, sectionId, width, keywords, resize, sections)
+    local id, page = group.id, V.GetFeaturePage(group)
+    return P.QoLColumns.Build(ctx, details, width, resize, {
+        preview = function(column, y, columnWidth, stageHeight)
+            return P.BuildQoLIndicatorPreview(ctx, column, id, columnWidth, y, stageHeight)
+        end,
+        settings = function(column, y, columnWidth, onResize, ui)
+            if id == "lootRolls" and #sections == 1 then
+                return BuildRollSettings(ctx, column, group, sectionId, columnWidth, y, keywords, sections[1], onResize)
+            end
+            if not (ui and ui.editor and ui.editor.BuildSettings) then
+                return BuildSettingRows(ctx, column, group, sectionId, y, columnWidth, sections, keywords)
+            end
+            local function Register(entries, prepare)
+                RegisterFeatureRuleSearch(group, sectionId, entries, keywords, prepare)
+            end
+            local function BuildFooter(footer)
+                return AddEditModeAction(ctx, footer, id, sectionId, 0, columnWidth - 32, EDIT_ELEMENTS[id])
+            end
+            return ui.editor.BuildSettings(ui, column, y, columnWidth - 32, page, sectionId, Register, BuildFooter, onResize)
+        end,
+    })
+end
+
+local function BuildFeatureDetails(ctx, details, group, sectionId, width, sections, allRules, keywords, resize)
+    if group.id == "navigation" then
+        return P.BuildNavigationDetails(ctx, details, group, sectionId, width, sections, allRules, keywords, RegisterFeatureRuleSearch, resize)
+    end
+    if not V.HasDetails(group, allRules) then return nil, 0 end
+    details._msufSuiteSkipSummary = true
+    AddFeatureHelp(details, group, sections)
+    if COLUMN_FEATURES[group.id] then
+        local bottom = BuildPreviewColumns(ctx, details, group, sectionId, width, keywords, resize, sections)
+        return bottom, math.max(72, -bottom + 12), FeatureColors(details, group, sectionId, allRules)
+    end
+    local y = -18
+    if group.id == "glimmer" then
+        local warning = P.Text(details, "Needs Interact Key on in Blizzard's Controls settings for mouse and keyboard.",
+            16, y, width - 32, P.T.colors.warning or P.T.colors.accent2)
+        y = y - math.max(16, math.ceil(warning:GetStringHeight() or 16)) - 10
+    end
+    local settingsBuilt
+    y, settingsBuilt = BuildIndicatorPreview(ctx, details, group, sectionId, width, y, keywords, resize, sections)
+    if settingsBuilt then return y, math.max(72, -y + 12), FeatureColors(details, group, sectionId, allRules) end
+    y = BuildSettingRows(ctx, details, group, sectionId, y, width, sections, keywords)
+    return y, math.max(72, -y + 12), FeatureColors(details, group, sectionId, allRules)
 end
 
 local function FeatureSwitchMeta(group, sectionId)
@@ -290,18 +350,19 @@ local function FeatureSwitchMeta(group, sectionId)
     return P.Meta(V.GetFeaturePage(group), group.id, group.switch, "setting", sectionId)
 end
 
-local function PrepareFeatureSwitch(toggle, group)
-    HM.SetSearchTargetPrepare(toggle, function()
+local function PrepareFeatureSwitch(group)
+    return function()
         if group.id == "macroBuilder" then
             P.MacroPage.PrepareSearch("consumable")
             return P.Suite.Menu.Open("suite_macros")
         end
         return group.reveal(true) ~= nil
-    end)
+    end
 end
 
 local function BindFeatureSwitch(ctx, group, sectionId, onChanged, toggle, body)
     local meta = FeatureSwitchMeta(group, sectionId)
+    local title = group.id == "glimmer" and Tr(group.title) or V.FeatureTitle(group)
     meta.keywords = FeatureKeywords(group, true)
     local function GetEnabled() return GroupEnabled(group) end
     local function SetEnabled(value)
@@ -311,16 +372,18 @@ local function BindFeatureSwitch(ctx, group, sectionId, onChanged, toggle, body)
     end
     if body then
         toggle = P.BindSectionSwitch(ctx, body, {
-            label = Tr(group.title), displayLabel = Tr("Enable"), get = GetEnabled, set = SetEnabled, meta = meta,
+            label = title, displayLabel = Tr("Enable"), get = GetEnabled, set = SetEnabled, meta = meta,
         })
     else
         P.M.BindBoolWidget(ctx, toggle, GetEnabled, SetEnabled, meta)
     end
     local searchMeta = FeatureSwitchMeta(group, sectionId)
     searchMeta.pageKey, searchMeta.kind = V.GetFeaturePage(group), "toggle"
-    searchMeta.label, searchMeta.keywords = Tr(group.title), meta.keywords
+    searchMeta.label, searchMeta.keywords = title, meta.keywords
+    searchMeta.searchPrepareKind, searchMeta.searchPrepareValue = "qolFeatureSwitch", group.id
+    searchMeta.prepareExactSearchTarget = PrepareFeatureSwitch(group)
+    HM.SetSearchTargetPrepare(toggle, searchMeta.prepareExactSearchTarget)
     P.M.RegisterSearchWidget(toggle, searchMeta)
-    PrepareFeatureSwitch(toggle, group)
     P.M.AddTooltip(toggle, Tr(group.title), P.QoLHelpText(group.sections[1]), { hook = true })
     P.M.TrackRefresh(ctx, function() P.W.SetControlEnabled(toggle, not P.Combat()) end)
     return FeatureKeywords(group), toggle
@@ -336,10 +399,36 @@ function V.HasDetails(group, rules)
         or group.id == "innervateCue" or group.id == "loadoutReminder" or group.id == "worldQuestTab"
 end
 
+local function SearchSections(ctx, categories)
+    local sections = {}
+    for _, category in ipairs(categories) do
+        for _, group in ipairs(category.features) do
+            local _, rules = FeatureRules(group)
+            local switch = P.catalog[group.id].rules[group.switch]
+            table.insert(rules, 1, switch)
+            local words = FeatureKeywords(group)
+            for _, alias in ipairs(group.aliases or {}) do words[#words + 1] = alias end
+            sections[#sections + 1] = {
+                id = FeatureSectionId(group), title = group.title, group = category.id, module = group.id,
+                rules = rules, switch = switch, words = table.concat(words, " "), colorAction = "action.colors." .. group.switch,
+                read = function(rule)
+                    if rule == switch then return GroupEnabled(group) end
+                    return P.Get(group.id, rule.key)
+                end,
+            }
+        end
+        if category.id == "interface" then sections[#sections + 1] = P.GraphicsPageSearchSection(ctx, category.id) end
+    end
+    return sections
+end
+
 local function Build(ctx)
     P.SortQualityOfLifeCategories()
     local builder = P.W.PageBuilder(ctx)
-    V.BuildSelected(ctx, builder, V.GetCategories(), PAGE)
+    local categories = V.GetCategories()
+    P.PageSearch.Attach(ctx, builder, { title = "Quality of Life", page = PAGE, groups = categories,
+        Sections = function() return SearchSections(ctx, categories) end })
+    V.BuildSelected(ctx, builder, categories, PAGE)
 end
 
 P.RegisterPage({ key = PAGE, label = "Quality of Life", title = "Quality of Life", build = Build, notice = P.BuildGraphicsNotice, icon = { 7, 1 },

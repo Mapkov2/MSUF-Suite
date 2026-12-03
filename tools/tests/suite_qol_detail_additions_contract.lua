@@ -81,6 +81,7 @@ local function CheckOptimizer()
             InstanceKind = function() return kind end,
             Print = function(value) warnings[#warnings + 1] = value end,
         }
+        suite.Navigation = {}
         local p = {
             NS = ns, Suite = suite,
             ExperienceBarText = { Exact = tostring, Duration = tostring, HourlyRate = function() return 0 end },

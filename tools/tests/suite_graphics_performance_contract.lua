@@ -185,8 +185,9 @@ P.SetTranslatedText = function(widget, text) widget:SetText(text) end
 P.FinishBody = function(_, body, y) body.bottom = y end
 P.Refresh = function() for _, callback in ipairs(refreshers) do callback() end end
 P.M = {
-    BindDropdownAt = function(_, _, _, _, _, _, _, get, set, meta) bindings[meta.controlId] = { get = get, set = set } end,
-    BindSwitchAt = function(_, _, _, _, _, _, get, set, meta) bindings[meta.controlId] = { get = get, set = set } end,
+    AddTooltip = function(widget, title) widget.tooltipTitle = title end,
+    BindDropdownAt = function(_, _, _, _, _, _, _, get, set, meta) local control = { get = get, set = set }; bindings[meta.controlId] = control; return control end,
+    BindSwitchAt = function(_, _, _, _, _, _, get, set, meta) local control = { get = get, set = set }; bindings[meta.controlId] = control; return control end,
     TrackRefresh = function(_, callback) refreshers[#refreshers + 1] = callback end,
 }
 P.Button = function(_, _, label, _, _, width, callback, enabled, meta)
@@ -209,7 +210,7 @@ local apply, restore = buttons["graphicsPerformance.apply"], buttons["graphicsPe
 Check(apply and restore and apply.enabled() and not restore.enabled(), "cold actions wrong")
 for _, key in ipairs({ "sharpen", "contrast", "reverb" }) do bindings["graphicsPerformance." .. key].set(true) end
 bindings["graphicsPerformance.preset"].set("raid")
-local preview, feedback = texts[2], texts[3]
+local preview, feedback = texts[1], texts[2]
 Check(apply.y < preview.y - preview.height and restore.y < apply.y - apply.height, "wrapped preview overlaps actions")
 Check(restore.height >= restore.label:GetStringHeight() + 12, "narrow restore button clips its label")
 apply.click()

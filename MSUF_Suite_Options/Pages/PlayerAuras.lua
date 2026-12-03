@@ -73,7 +73,6 @@ local function Build(ctx, builder)
     P.AttachSectionReset(ctx, layout, "Player aura layout", function() return P.ResetRules("playerAuras", rules) end)
     local skins = P.ModuleCard(ctx, builder, PAGE, "playerAuraSkins", nil, {
         title = "Player aura skins", open = false,
-        help = "Keep Blizzard's layout and apply the selected icon skins. Player aura layout also uses these skins.",
         buildBody = function(body, y, width) return SkinRows(ctx, body, y, width) end,
     })
     P.AttachSectionReset(ctx, skins, "Player aura skins", function()
