@@ -1,8 +1,16 @@
 local _, P = ...
 local S, D = P.Suite, P.DamageMeter
 local M = D.M
+local floor, min = math.floor, math.min
 local CLASS = { "WARRIOR", "MAGE", "PALADIN", "PRIEST", "DRUID" }
 local SPEC = { 132355, 135932, 135920, 135940, 136096 }
+-- "Hover a bar": the top player's abilities (a warrior) in the hover tooltip, sized as
+-- D.ShowTip draws it (Breakdown.lua TIP_WIDTH, TIP_PAD, TIP_ROW).
+local SPELLS = { 12294, 1680, 6343, 772, 6603 }
+local TIP_WIDTH, TIP_PAD, TIP_ROW = 260, 6, 17
+-- Each sample player's pace in the live sample (a share of its rate per second): the bars
+-- move apart and the order can change, as in a fight.
+local PACE = { 1, 1.35, .8, 1.5, 1.1 }
 local sample = { maxAmount = 125000, totalAmount = 440000 }
 local sources = {}
 for i = 1, #CLASS do
@@ -10,6 +18,50 @@ for i = 1, #CLASS do
         specIconID = SPEC[i], totalAmount = 125000 - (i - 1) * 18000,
         amountPerSecond = 12500 - (i - 1) * 1800, deathTimeSeconds = 95 - i,
         percent = 100 - (i - 1) * 16, points = 125000 - (i - 1) * 18000, rank = i }
+end
+
+-- "In a raid" has more players: the five classes again, each one dealing a little less.
+local function Source(i)
+    local source = sources[i]
+    if source then return source end
+    local first = sources[(i - 1) % #CLASS + 1]
+    local amount = floor(53000 * .9 ^ (i - #CLASS))
+    source = { name = S.Text("Player %d"):format(i), classFilename = first.classFilename, specIconID = first.specIconID,
+        totalAmount = amount, amountPerSecond = floor(amount / 10), deathTimeSeconds = math.max(1, 95 - i),
+        percent = math.max(1, floor(amount / 1250)), points = amount, rank = i }
+    sources[i] = source
+    return source
+end
+
+-- The sample players `elapsed` seconds into the live sample (0: the still sample), largest
+-- first. One table per player, kept on the window: a tick allocates nothing.
+local fight = { maxAmount = 0, totalAmount = 0 }
+local function Larger(a, b) return a.totalAmount > b.totalAmount end
+local function Players(win, count, elapsed)
+    local live = win.samplePlayers
+    if not live or #live ~= count then
+        live = {}
+        for i = 1, count do live[i] = setmetatable({ base = Source(i) }, { __index = Source(i) }) end
+        win.samplePlayers = live
+    end
+    local total = 0
+    for _, player in ipairs(live) do
+        local base = player.base
+        local amount = floor(base.totalAmount + base.amountPerSecond * PACE[(base.rank - 1) % #PACE + 1] * elapsed)
+        player.totalAmount, player.points = amount, amount
+        player.amountPerSecond = floor(base.amountPerSecond * amount / base.totalAmount)
+        total = total + amount
+    end
+    table.sort(live, Larger)
+    fight.maxAmount, fight.totalAmount = live[1] and live[1].totalAmount or 0, total
+    return live, fight
+end
+
+local function PaintRows(win, elapsed)
+    local players, session = Players(win, win.sampleCount or #CLASS, elapsed or 0)
+    for i, row in ipairs(win.rows) do
+        if players[i] then D.PaintSource(row, players[i], i, session, win) end
+    end
 end
 local settings = {}
 -- When disabled, compile the same authoritative configuration into the
@@ -50,13 +102,17 @@ local function Create(parent, index)
         button:SetScript("OnEnter", nil)
         button:SetScript("OnLeave", nil)
     end
-    for i = 1, #CLASS do
+    parent.damageMeterMenuPreview = win
+    return win
+end
+
+-- Rows for every sample player (a raid sample has more than five).
+local function EnsureRows(win, count)
+    for i = #win.rows + 1, count do
         local row = D.CreateRow(win.body, win, "list")
         Passive(row, D.listScripts)
         win.rows[i] = row
     end
-    parent.damageMeterMenuPreview = win
-    return win
 end
 
 local function Details(win, enabled)
@@ -113,12 +169,103 @@ function S.DamageMeterTogglePreviewSession(win, refresh)
     D.ToggleWindowSession(win)
 end
 
-function S.DamageMeterDrawMenuPreview(parent, index, details)
+-- "Hover a bar": the hover tooltip of the top player as D.ShowTip draws it (Breakdown.lua), from
+-- sample abilities; built when the sample is drawn, never live-updated (as in the game).
+local function TipFrame(win, parent)
+    local tip = win.sampleTip
+    if tip then return tip end
+    tip = S.CreateFrame("Frame", nil, parent)
+    tip:SetWidth(TIP_WIDTH)
+    local background = S.CreateTexture(tip, nil, "BACKGROUND")
+    background:SetAllPoints(tip)
+    background:SetColorTexture(.05, .05, .05, .92)
+    tip.title = S.CreateFontString(tip, nil, "OVERLAY")
+    tip.title:SetJustifyH("LEFT")
+    tip.title:SetWordWrap(false)
+    tip.rows = {}
+    win.sampleTip = tip
+    return tip
+end
+
+local function TipRows(tip, win, player, count)
+    local total = player.totalAmount
+    local spells = { maxAmount = floor(total * .4), totalAmount = total }
+    for i = 1, #SPELLS do
+        local row = tip.rows[i]
+        if i <= count then
+            if not row then
+                row = D.CreateRow(tip, nil, "tip")
+                tip.rows[i] = row
+            end
+            local y = -(TIP_PAD + 18 + (i - 1) * TIP_ROW)
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", tip, "TOPLEFT", TIP_PAD, y)
+            row:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -TIP_PAD, y)
+            local amount = floor(spells.maxAmount * .7 ^ (i - 1))
+            D.PaintSpell(row, { spellID = SPELLS[i], totalAmount = amount, amountPerSecond = floor(amount / 95) }, spells,
+                win.meterType, player.classFilename)
+            row:Show()
+        elseif row then
+            row:Hide()
+        end
+    end
+end
+
+local function HoverTip(win, parent, shown)
+    local c, tip = M.config, win.sampleTip
+    win.tipShown = shown == true and c.hoverTooltip == true and win.meterType ~= D.THREAT and win.rows[1] ~= nil
+    if not win.tipShown then
+        if tip then tip:Hide() end
+        return
+    end
+    tip = TipFrame(win, parent)
+    tip:SetFrameLevel(win.frame:GetFrameLevel() + 30)
+    D.FontStyle(tip.title, 12, "details")
+    tip.title:ClearAllPoints()
+    tip.title:SetPoint("TOPLEFT", tip, "TOPLEFT", TIP_PAD, -TIP_PAD + M.style.baseline)
+    tip.title:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -TIP_PAD, -TIP_PAD + M.style.baseline)
+    local player = win.samplePlayers and win.samplePlayers[1] or Source(1)
+    tip.title:SetFormattedText("%s - %s", D.Short(player.name), D.TypeName(win.meterType))
+    local count = min(#SPELLS, c.tooltipRows or #SPELLS)
+    TipRows(tip, win, player, count)
+    tip:SetHeight(TIP_PAD * 2 + 16 + count * TIP_ROW)
+    tip:SetScale(c.tooltipScale / 100)
+    -- Screen center has no screen here: the tooltip sits on the window's center.
+    if c.tooltipAnchor == 2 then
+        tip:ClearAllPoints()
+        tip:SetPoint("CENTER", win.frame, "CENTER")
+    else
+        D.PositionTip(tip, win, win.rows[1])
+    end
+    tip:Show()
+end
+
+-- The sample's box grows to hold the hover tooltip (the page clips what lies outside it).
+local function HoldTip(win, parent)
+    local tip, frame = win.sampleTip, win.frame
+    -- Rectangles resolve on the anchors already set (a fixture without them skips this).
+    if not (win.tipShown and tip and tip.GetLeft and frame.GetLeft) then return end
+    local scale = tip:GetScale()
+    local l, t, r, b, fl, ft = tip:GetLeft(), tip:GetTop(), tip:GetRight(), tip:GetBottom(), frame:GetLeft(), frame:GetTop()
+    if not (l and t and r and b and fl and ft and win.previewWidth) then return end
+    local _, _, _, px, py = frame:GetPoint(1)
+    local left, top = -(px or 0), py or 0
+    local right, bottom = left + win.previewWidth, top + win.previewHeight
+    left, right = math.min(left, l * scale - fl), math.max(right, r * scale - fl)
+    top, bottom = math.min(top, ft - t * scale), math.max(bottom, ft - b * scale)
+    win.previewWidth, win.previewHeight = right - left, bottom - top
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", parent, "TOPLEFT", -left, top)
+end
+
+-- kind: the page's sample ("details", "hover", "raid" or nil); details stays the breakdown flag.
+function S.DamageMeterDrawMenuPreview(parent, index, details, kind)
     Style()
     local win = parent.damageMeterMenuPreview or Create(parent, index)
     details = details == true
-    if win.index ~= index or win.styleGen ~= M.styleGen or win.detailsSample ~= details then
-        win.detailsSample = details
+    kind = details and "details" or kind
+    if win.index ~= index or win.styleGen ~= M.styleGen or win.detailsSample ~= details or win.previewSample ~= kind then
+        win.detailsSample, win.previewSample, win.previewRaid = details, kind, kind == "raid"
         local c, keys = M.config, D.KEYS[index]
         local savedSession = c[keys.Session]
         if win.index ~= index or win.savedPreviewSession ~= savedSession then
@@ -131,6 +278,8 @@ function S.DamageMeterDrawMenuPreview(parent, index, details)
         win.previewZoom = c[keys.Scale] / 100
         win.frame:SetSize(c[keys.Width], (D.WindowHeight(win)))
         D.StyleWindowLayout(win)
+        win.sampleCount = win.previewRaid and min(40, win.capacity) or #CLASS
+        EnsureRows(win, win.sampleCount)
         D.LayoutMenuTimer(win, parent)
         PreviewFight(win)
         -- Turning smooth fill on shows it: the bars ease in from empty.
@@ -141,12 +290,39 @@ function S.DamageMeterDrawMenuPreview(parent, index, details)
         for i, row in ipairs(win.rows) do
             D.AnchorRow(row, win.body, i)
             D.StyleRow(row)
-            D.PaintSource(row, sources[i], i, sample, win)
-            row:SetShown(i <= win.capacity)
+            row:SetShown(i <= win.capacity and i <= win.sampleCount)
         end
+        PaintRows(win, win.sampleElapsed)
         Details(win, details)
+        HoverTip(win, parent, kind == "hover")
+        HoldTip(win, parent)
         win.status:Hide()
         win.frame:Show()
     end
     return win
+end
+
+-- The menu sample's clocks tick and its bars grow (the options preview's motion driver; the
+-- menu sample only, never M.style, the clock jobs or the live windows): the header timer and
+-- the floating timer show `seconds`, tenths with Show tenths, as D.SetTimerText and
+-- D.UpdateTimer draw them; `elapsed` seconds into the sample fight the rows repaint through
+-- D.PaintSource once per Update interval in combat, as the game paints them (Controller.lua
+-- D.RequestPaint). Returns whether the rows repainted.
+function S.DamageMeterTickMenuPreview(win, seconds, elapsed)
+    if not (win and win.menuPreview and seconds) then return end
+    local painted = false
+    if elapsed and not win.detailsSample then
+        local last = win.sampleElapsed
+        if not last or elapsed < last or elapsed - last >= (M.config.refreshRate or 1) then
+            win.sampleElapsed, painted = elapsed, true
+            PaintRows(win, elapsed)
+        end
+    end
+    if M.style.headerClock and not win.overall then D.SetTimerText(win, seconds) end
+    local frame, c = win.sampleTimer, M.config
+    if frame and win.previewTimerShown and frame.text then
+        local tenths = c.timerDecimals and math.floor((seconds % 1) * 10) or nil
+        frame.text:SetText(D.CombatClock(seconds, c.timerFormat, tenths))
+    end
+    return painted
 end

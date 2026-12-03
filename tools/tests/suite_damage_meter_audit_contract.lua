@@ -58,7 +58,8 @@ do
         assert(rules[key].enableKey == "headerTimer" and not rules[key].hidden,
             key .. " must grey with the header timer switch")
     end
-    assert(rules.headerTimer.enableKey == "combatTime", "the header timer switch lost its parent switch")
+    -- Show combat time has no row: the timers' switches (editor gate) turn it on, so they never wait for it.
+    assert(rules.headerTimer.enableKey == nil and rules.timer.enableKey == nil, "a timer switch waits for Show combat time")
 end
 
 ------------------------------------------------------------------ the Mythic+ reset

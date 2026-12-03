@@ -174,6 +174,29 @@ for _, kind in ipairs({ "spell", "tip" }) do
     Point(detail.icon, 1, 0, 0, "meter offsets moved a breakdown icon")
     Point(detail.valueText, 1, -3, 1, "meter offsets moved breakdown values")
 end
+-- Pass 3: the live sample (bars grow once per Update interval), "In a raid" and "Hover a bar".
+do
+    S.DamageMeterDrawMenuPreview(stage, 1)
+    local before = preview.rows[1].valueText.text
+    assert(S.DamageMeterTickMenuPreview(preview, 105, 10) == true, "the live sample did not repaint its rows")
+    assert(preview.rows[1].valueText.text ~= before, "the sample amounts did not grow: " .. tostring(before))
+    assert(S.DamageMeterTickMenuPreview(preview, 105.1, 10.1) == false, "the rows repainted faster than the Update interval")
+    config.w1RaidRows = 12
+    S.DamageMeterDrawMenuPreview(stage, 1, false, "raid")
+    assert(preview.capacity == 12 and #preview.rows >= 12 and preview.rows[12]:IsShown(), "In a raid did not draw the raid rows")
+    assert(preview.frame:GetHeight() == (D.WindowHeight(preview)) and not M.inRaid, "In a raid sized the window wrongly or set the raid state")
+    S.DamageMeterDrawMenuPreview(stage, 1)
+    assert(not preview.rows[6] or not preview.rows[6]:IsShown(), "the raid rows stayed after In a raid")
+    config.w1RaidRows, config.hoverTooltip = 0, true
+    -- A threat window has no hover tooltip (D.ShowTip), so its sample shows none either.
+    local threat = config.w1Type
+    config.w1Type = D.TYPE.DamageDone + 1
+    S.DamageMeterDrawMenuPreview(stage, 1, false, "hover")
+    assert(preview.tipShown and preview.sampleTip and preview.sampleTip:IsShown(), "Hover a bar did not draw the hover tooltip")
+    S.DamageMeterDrawMenuPreview(stage, 1)
+    assert(not preview.sampleTip:IsShown(), "the hover tooltip stayed without its sample")
+    config.w1Type = threat
+end
 for key, value in pairs(windows) do assert(D.windows[key] == value and value ~= preview, "menu borrowed a live meter window") end
 assert(not M.active and not M.preview, "menu enabled the meter or its live preview mode")
 for key, value in pairs(config) do config[key] = snapshot[key] end

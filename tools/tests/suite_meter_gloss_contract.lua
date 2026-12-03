@@ -17,7 +17,8 @@ local M = D.M
 local rules = S.catalog.damageMeter.rules
 assert(rules.glossEnabled and rules.glossEnabled.default == false, "meter Gloss must be optional for existing profiles")
 assert(rules.glossStrength and rules.glossStrength.default == 50, "meter Gloss strength default missing")
-assert(rules.glossStrength.enableKey == "glossEnabled", "meter Gloss strength gate missing")
+-- One number row writes both keys (0 = off), so the strength has no gate of its own.
+assert(rules.glossStrength.enableKey == nil, "meter Gloss strength must not wait for the switch")
 M:Disable()
 M.active = false
 assert(originalLoad(root .. "/MSUF_Suite_DamageMeter/Preview.lua"))("MSUF_Suite_DamageMeter", private)

@@ -66,6 +66,7 @@ local config = Suite.Suite.Config("damageMeter")
 config.enabled, config.combatTime, config.timer = true, false, false
 config.windowCount, config.w3Width = 3, 310
 config.w1Width, config.w1Height, config.w1Type, config.w1Session = 260, 170, 10, 1
+dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
 Load("MSUF_Suite_Modules", {})
 Load("MSUF_Suite_DamageMeter", private)
@@ -133,17 +134,42 @@ do
     toggle:GetScript("OnClick")(toggle)
     assert(not win.overall and win.cfgSession == D.SESSION.CURRENT and toggle.label:GetText() == "C",
         "the preview toggle did not return to Current")
+    -- True preview: the toggle is a selectable part whose click still switches the sample's fight,
+    -- the button group is a handle on the real cluster, and mouseover-only buttons show on hover.
+    local hit = assert(preview.targets.buttons.sessionToggle, "the Current / Overall toggle has no handle")
+    assert(hit:IsVisible() and hit.openSample, "the toggle handle is hidden or lost the fight switch")
+    hit.openSample(hit)
+    assert(win.overall, "a click on the toggle handle did not switch the sample to Overall")
+    hit.openSample(hit)
+    assert(not win.overall, "a second click did not switch the sample back to Current")
+    assert(preview.buttonGroup:IsVisible() and preview.buttonGroup:GetParent() == win.header, "the button group is not on the sample")
+    assert(P.SetMany("damageMeter", { headerMouseover = true }) ~= false)
+    mw:RunTimers()
+    assert(not win.buttons.settings:IsVisible() and not preview.targets.buttons.settings:IsVisible(),
+        "mouseover-only header buttons are drawn while the pointer is away")
+    P.MeterPreviewLayers.Hover(preview, true)
+    assert(win.buttons.settings:IsVisible() and preview.targets.buttons.settings:IsVisible(), "hovering the sample hid the buttons")
+    P.MeterPreviewLayers.Hover(preview, false)
+    assert(P.SetMany("damageMeter", { headerMouseover = false }) ~= false)
+    mw:RunTimers()
+    assert(win.buttons.settings:IsVisible(), "the header buttons did not come back")
 end
 do
-    local picker = assert(ui.ctx.meterWindowPicker, "missing preview window picker")
+    -- The windows are the editor's scope tabs: one tab per active window.
+    local shell = P.EditorRegistry.Modules().damageMeter.nav.ui
+    local picker = assert(shell and shell.selector, "missing the window tabs")
     local function OpenChoices(count)
-        picker:GetScript("OnClick")(picker)
         local rows = {}
         local actual = 0
-        for _, row in ipairs(world.widgets.frames) do
-            if row._msuf2Owner == picker and row:IsVisible() then
-                rows[row._msuf2Value] = row
-                actual = actual + 1
+        for index, button in ipairs(picker.buttons) do
+            if button:IsShown() then
+                -- The leading tab edits settings shared by all windows.
+                if index == 1 then
+                    assert(button:IsShown(), "missing All windows tab")
+                else
+                    rows[index - 1] = button
+                    actual = actual + 1
+                end
             end
         end
         assert(actual == count, ("window picker shows %d choices for %d active slots"):format(actual, count))
@@ -153,17 +179,15 @@ do
     local function Pick(count, index)
         local row = OpenChoices(count)[index]
         row:GetScript("OnClick")(row)
-        -- The client stand-in does not advance the popup's close animation.
-        M.Widgets.CloseDropdown(true)
         mw:RunTimers()
-        assert(preview.selected() == index and picker:GetValue() == index, "menu selection diverged from preview")
+        assert(preview.selected() == index and P.DamageMeterWindow.Selected() == index, "menu selection diverged from preview")
         Visible()
     end
     Pick(3, 3)
     assert(win.frame:GetWidth() == 310, "choosing window 3 did not draw its settings")
     assert(P.SetMany("damageMeter", { windowCount = 2 }) ~= false)
     mw:RunTimers()
-    assert(preview.selected() == 2 and picker:GetValue() == 2, "reduced count left the preview on an inactive window")
+    assert(preview.selected() == 2, "reduced count left the preview on an inactive window")
     assert(config.w3Width == 310, "reducing window count erased the inactive window settings")
     Pick(2, 1)
     assert(P.SetMany("damageMeter", { windowCount = 3 }) ~= false)
@@ -172,20 +196,27 @@ do
     assert(win.frame:GetWidth() == 310, "reactivating window 3 did not restore its settings")
     Pick(3, 1)
 end
-local function Click(key)
-    assert(ui:Focus("suite_damageMeter_timer"))
-    local meta = P.Meta("suite_damageMeter", "damageMeter", key, "setting", "suite_damageMeter_timer")
-    local _, control = M.RuntimeControlCatalog.ResolveExactTarget("suite_damageMeter", meta)
-    assert(control and control:IsVisible(), "missing visible timer control: " .. key)
-    if key == "combatTime" then
-        local entry = P.HM.GetSectionEntry(ui.sections.suite_damageMeter_timer)
-        assert(control == entry.featureSwitch, "master combat time switch did not move to the accordion header")
+-- A setting's own control in the editor: its row in the inspector (Nav.Reveal), or the parts
+-- list's switch of the part it turns on (the floating timer).
+local editor = P.EditorRegistry.Modules().damageMeter
+local function Control(key)
+    if editor.nav.Reveal(key, { quiet = true }) then
+        local current = editor.allSettings.Current(editor.nav.ui)
+        local row = current and current.rowByKey[key]
+        if row and row.widgets[1] then return row.widgets[1] end
     end
-    control:GetScript("OnClick")(control)
+    for _, row in ipairs(editor.nav.ui.elementPanel.rows) do
+        if row.def.part.presenceKey == key then return row.switch end
+    end
+end
+local function Click(key)
+    local control = Control(key)
+    assert(control and control:IsVisible(), "missing visible timer control: " .. key)
+    control:GetScript("OnClick")(control, "LeftButton")
     mw:RunTimers()
     Visible()
 end
-Click("combatTime")
+Click("headerTimer")
 assert(config.combatTime and win.timer:IsVisible() and win.timer:GetText() == "(1:35)", "master timer did not reach real preview")
 Click("timer")
 assert(config.timer and win.sampleTimer:IsVisible(), "floating timer did not reach real preview")
@@ -199,8 +230,7 @@ do
     local formats = Suite.DamageMeterTimerFormat
     local rules = P.catalog.damageMeter.rules
     for _, key in ipairs({ "headerTimerFormat", "timerFormat" }) do
-        local meta = P.Meta("suite_damageMeter", "damageMeter", key, "setting", "suite_damageMeter_timer")
-        local _, control = M.RuntimeControlCatalog.ResolveExactTarget("suite_damageMeter", meta)
+        local control = Control(key)
         assert(control and control:IsVisible() and P.RuleEnabled("damageMeter", rules[key]), "missing active format choice: " .. key)
     end
     Set({ headerTimerFormat = formats.BRACKETS, timerFormat = formats.BRACES, timerDecimals = true })
@@ -229,9 +259,9 @@ for _, outside in ipairs({ false, true }) do
         assert(-fy + y + sampleTimer:GetHeight() <= win.previewHeight + .001, "timer exceeds stage bottom")
     end
 end
-Click("combatTime")
+Set({ combatTime = false })
 assert(not config.combatTime and not win.timer:IsShown() and not sampleTimer:IsShown(), "master timer off left a timer visible")
-Click("combatTime")
+Click("headerTimer")
 assert(win.timer:IsVisible() and sampleTimer:IsVisible(), "master timer could not restore both samples")
 local before = paints
 M.HideSlashMenuAndMinibar(M.frame)

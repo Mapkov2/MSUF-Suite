@@ -4,10 +4,13 @@ local _, P = ...
 local E, ID = {}, "damageMeter"
 P.MeterPreviewEditor = E
 local M, HM, Tr = P.M, P.HM, P.Tr
-local Properties = P.MeterPreviewProperties
+local Properties, Window = P.MeterPreviewProperties, P.DamageMeterWindow
 local DRAG_THRESHOLD = 2
+-- The button group lies under the single buttons; selected, it rises above them to be dragged.
+local GROUP_RISE = 8
 local TEXT_ANCHORS = { leftSize = "LEFT", rightSize = "RIGHT", rank = "LEFT", titleSize = "LEFT", headerTimerSize = "RIGHT" }
-local HIT_ORDER = { window = 0, header = 1, bars = 2, name = 4, value = 4, title = 5, timer = 5, floatingTimer = 5, details = 7, buttons = 6, icon = 6 }
+local HIT_ORDER = { window = 0, header = 1, bars = 2, name = 4, value = 4, title = 5, timer = 5, floatingTimer = 5, details = 7,
+    buttons = 6, icon = 6, tooltip = 9 }
 
 local function Anchor(handle, force)
     local region, anchor = handle.previewRegion, handle.textAnchor
@@ -18,7 +21,10 @@ local function Anchor(handle, force)
         end
         return
     end
-    local width = math.max(8, math.min(region:GetWidth(), region:GetStringWidth()))
+    -- In value columns the total is a column: its handle spans the column (its edge is a grip).
+    local row = handle.previewRow
+    local width = row and row.columns == true and math.max(8, region:GetWidth())
+        or math.max(8, math.min(region:GetWidth(), region:GetStringWidth()))
     local height = math.max(8, region:GetHeight())
     if not force and handle.hitWidth == width and handle.hitHeight == height then return end
     handle.hitWidth, handle.hitHeight = width, height
@@ -27,22 +33,16 @@ local function Anchor(handle, force)
     handle:SetSize(width, height)
 end
 
--- Resolve the same stable identity registered by the real, lazy rule row.
--- Window rows retain w1 template identities while their getters follow the picker.
+-- A right-click or "Settings" on an element: its part's All settings in the inspector
+-- (DamageMeterPreviewNav.lua).
 function E.Open(preview, handle)
-    if not handle then return false end
-    local ui, key = preview.ui, handle.settingsKey or handle.controlKey
-    if not ui:Focus(handle.previewSection) then return false end
-    local bridge = M.SearchBridge
-    if not bridge or not bridge.OpenSearchTarget then return false end
-    local kind = key:match("^action%.") and "action" or "setting"
-    local exact = P.Meta("suite_damageMeter", ID, key, kind, handle.previewSection)
-    if kind == "setting" then exact.prepareKind, exact.prepareValue = "suiteWorkspace", key end
-    local called, opened, focused = bridge.OpenSearchTarget("suite_damageMeter", "", nil, nil, {}, exact)
-    return called == true and opened == true and focused == true
+    local nav = P.DamageMeterPreviewNav
+    if not (handle and nav) then return false end
+    return nav.OpenAll(preview, handle) == true
 end
 
-function E.Keys(preview, handle)
+-- The keys of the X and Y a handle's element stands at (nil: not placed now).
+function E.PlacedKeys(preview, handle)
     local prefix = handle and handle.offsetPrefix
     if not prefix then return end
     if prefix == "screenWindow" then
@@ -55,6 +55,14 @@ function E.Keys(preview, handle)
         return
     end
     return prefix .. "X", prefix .. "Y"
+end
+
+-- The keys a drag, the arrow keys and the selection bar write: a window's own place is edited on its
+-- tab, not on All windows (its silhouette in the Screen view stays, PlacedKeys).
+function E.Keys(preview, handle)
+    local meta = handle and P.DamageMeterPreviewMeta.HANDLES[handle.metaId or ""]
+    if meta and meta.window and not Window.OwnTab() then return nil end
+    return E.PlacedKeys(preview, handle)
 end
 local Keys = E.Keys
 
@@ -105,6 +113,8 @@ local function Selected(preview, handle)
     local owner = preview.viewport
     local chrome = M.PreviewHelpers
     if chrome and chrome.RefreshSelectedLayerButtons then chrome.RefreshSelectedLayerButtons(preview, handle) end
+    local group = preview.buttonGroup
+    if group and group.restLevel then group:SetFrameLevel(group.restLevel + (handle == group and GROUP_RISE or 0)) end
     for _, target in ipairs(preview.handles) do
         P.PreviewInteraction.Outline(target, target == handle and target:IsVisible())
     end
@@ -115,6 +125,11 @@ local function Selected(preview, handle)
     preview.selectionHeight = preview.selection and preview.selection:IsShown() and preview.selection:GetHeight() + 8 or 0
     local previousHeight = preview.propertiesHeight
     Properties.Refresh(preview)
+    local geometry = P.DamageMeterPreviewGeometry
+    if geometry then geometry.Refresh(preview) end
+    -- A part of the sample is the selection now: the inspector shows it, not a list row alone.
+    if handle then preview.inspectedKey = nil end
+    if preview.onSelect and not preview.painting then preview.onSelect(preview) end
     local selectionChanged = previousSelectionHeight ~= preview.selectionHeight
     if (previousHeight ~= preview.propertiesHeight or selectionChanged) and preview.ui.refreshPreview then preview.ui.refreshPreview() end
 end
@@ -162,6 +177,36 @@ function E.Handle(preview, handle, region, prefix, label, layer, section, contro
     HM.SkipHistoryCheckpoint(handle)
 end
 
+-- The header buttons' group, in the sample: the slots the buttons stand in, counted from the
+-- header's right edge as the window lays them out (Window.lua PositionHeaderText and
+-- D.StyleHeader). A drag writes buttonsOffsetX/Y; its size is the shared headerIconSize.
+function E.ButtonGroup(preview, win)
+    local position = CreateFrame("Frame", nil, win.header)
+    local group = P.PreviewCanvas.Jump(preview.ui, position, win.header, "suite_damageMeter_window")
+    group.position = position
+    E.Handle(preview, group, position, "buttonsOffset", "Header buttons", "buttons", "suite_damageMeter_window", "headerIconSize")
+    group.restLevel, group.metaId = group:GetFrameLevel() - 3, "buttonGroup"
+    group:SetFrameLevel(group.restLevel)
+    preview.buttonGroup = group
+    return group
+end
+
+function E.PlaceButtonGroup(preview, win)
+    local group = preview.buttonGroup
+    if not group then return end
+    local c = P.S.Config(ID)
+    local size, count = math.min(c.headerIconSize, c.headerHeight), 0
+    for key, button in pairs(win.buttons) do
+        if key ~= "sessionToggle" and button.configuredShown ~= false then count = count + 1 end
+    end
+    local toggle = win.buttons.sessionToggle
+    local width = count * (size + 2) + (toggle and toggle.configuredShown and 12 or 0)
+    local position = group.position
+    position:ClearAllPoints()
+    position:SetPoint("RIGHT", win.header, "RIGHT", -3 + c.buttonsOffsetX, c.buttonsOffsetY)
+    position:SetSize(math.max(size, width - 2), size)
+end
+
 local function SelectionBar(preview)
     if not M.PreviewSelectionBar then return end
     local owner = preview.viewport
@@ -184,11 +229,12 @@ local function SelectionBar(preview)
         end,
         OpenSettings = function(_, handle) return E.Open(preview, handle) end,
         SelectHandle = function(_, handle)
-            E.Select(preview, handle, true)
+            E.Select(preview, handle)
             return true
         end,
         UpdateHint = function() end,
     })
+    P.PreviewInteraction.DropOpenSettings(preview.selection)
     preview.selection:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -8)
 end
 
@@ -203,14 +249,20 @@ function E.Build(preview)
         combat = function() return preview.inCombat or P.Combat() end,
         tip = function(handle, entering)
             P.PreviewInteraction.Outline(handle, entering or owner._selectedHandle == handle)
+            -- Mouseover-only header buttons show while the pointer is anywhere over the sample.
+            local frame = preview.win and preview.win.frame
+            P.MeterPreviewLayers.Hover(preview, entering or frame ~= nil and frame.IsMouseOver ~= nil and frame:IsMouseOver())
         end,
+        -- Every click selects its element's part; the Fight button and the Current / Overall
+        -- toggle also do what they do in the window (open the fight menu, switch the fight).
         click = function(handle, button, moved)
             if handle.openSample and button == "LeftButton" then
+                E.Select(preview, handle)
                 if not moved and not preview.inCombat and not P.Combat() then handle.openSample(handle) end
             elseif button == "RightButton" then
                 E.Open(preview, handle)
             else
-                E.Select(preview, handle, true)
+                E.Select(preview, handle)
             end
         end,
         drag = function(handle, phase) Dragged(preview, handle, phase) end,
@@ -239,9 +291,21 @@ end
 
 function E.Suspend(preview)
     preview.kit:Cancel()
+    if preview.grips then preview.grips:Cancel() end
     for _, handle in ipairs(preview.handles) do handle:EnableKeyboard(false) end
     preview.kit.opts.focus(preview.viewport, nil, false)
     Properties.Refresh(preview)
+end
+
+-- After the live sample repainted its rows (growing values): the text handles follow their
+-- text's width; nothing else is touched (not during a resize gesture, which places its handle).
+function E.Anchors(preview)
+    if preview.grips and preview.grips.active then return end
+    for _, handle in ipairs(preview.handles) do
+        if handle.textAnchor and handle:IsVisible() and not (preview.kit.drag and preview.kit.drag.entry.region == handle) then
+            Anchor(handle)
+        end
+    end
 end
 
 function E.Refresh(preview)

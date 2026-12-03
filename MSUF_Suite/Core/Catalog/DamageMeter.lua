@@ -43,7 +43,7 @@ local SHADOWED = { [TEXT.SHADOW] = true, [TEXT.OUTLINE_SHADOW] = true, [TEXT.THI
 
 B.Module("damageMeter", {
     title = "Damage meter",
-    description = "Lightweight meter windows for damage, healing, interrupts, dispels, deaths and damage taken. They read the client's own combat data; Blizzard's meter window stays hidden while this module is active.",
+    description = "Meter windows for damage, healing, interrupts, dispels, deaths and damage taken.",
     core = true, page = "suite_damageMeter",
     conflicts = { "EllesmereUIDamageMeters" },
     cvars = { damageMeterEnabled = true },
@@ -101,7 +101,7 @@ B.Section(id, "look", "Choose a look", {
         { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style" }),
     B.Tooltip(Choice("dropdownStyle", "Dropdown style", DROPDOWN.ORIGINAL,
         { "Original menus", "Match meter look", "Clean Modern", "Midnight Blue", "Midnight Dark", "MSUF Forever", "Class Style" }),
-        "Styles the meter, fight, target and window menus. Click the fight button in the preview to try it."),
+        "Styles the meter, fight, target and window menus."),
 })
 B.Section(id, "general", "Windows and data", {
     Number("windowCount", "Number of windows", 2, 1, MAX_WINDOWS),
@@ -127,7 +127,7 @@ B.Section(id, "bars", "Bars", {
     Color("barColor", "Bar color", initial.barColor),
     Number("barAlpha", "Bar opacity (percent)", 100, 0, 100, 5),
     B.Tooltip(Choice("smoothFill", "Smooth bar fill", NS.DamageMeterSmoothFill.OFF, { "Off", "On" }),
-        "Bars glide to their new length instead of jumping. The client animates them, so it costs no extra updates."),
+        "Bars glide to their new length instead of jumping."),
     Color("trackColor", "Bar background color", initial.trackColor),
     Number("trackAlpha", "Bar background opacity (percent)", initial.trackAlpha, 0, 100, 5),
     Choice("iconStyle", "Bar icons", 2, { "None", "Specialization", "Class" }),
@@ -145,7 +145,7 @@ B.Section(id, "bars", "Bars", {
     Bool("iconBorder", "Separate icon border", false),
     Bool("showPlayer", "Keep your own bar visible", true),
     Bool("glossEnabled", "Glossy bars", false),
-    Number("glossStrength", "Gloss strength (percent)", 50, 0, 100, 5),
+    Number("glossStrength", "Gloss strength (percent, 0 = off)", 50, 0, 100, 5),
     Bool("gradientEnabled", "Bar gradient", false),
     Number("gradientStrength", "Gradient strength (percent)", 45, 0, 100, 5),
     Color("gradientColor", "Gradient color", "000000"),
@@ -348,7 +348,7 @@ local defaultTypes = { 1, 3, 8, 6, 10 }
 -- A choice of any meter, or none: the Mythic+ start and each role.
 local meterOrKeep = { "Keep selected meter", unpack(NS.DamageMeterTypeLabels) }
 local windowVisibility = { "Use shared setting", "Always", "In combat", "Out of combat", "Mouseover", "Never" }
-local ROLE_TIP = "Applies at login and when a specialization change brings this role. A Mythic+ meter keeps its window during a keystone."
+local ROLE_TIP = "Applies at login and when you change specialization."
 local windowAnchors = { "Screen" }
 for index = 1, MAX_WINDOWS - 1 do
     windowAnchors[index + 1] = NS.Text("Window %d"):format(index)
@@ -363,7 +363,7 @@ for i = 1, MAX_WINDOWS do
         Number(p .. "Height", "Height", 170, 50, 900),
         Number(p .. "RaidRows", "Rows in raids (0 uses the window height)", 0, 0, 30),
         B.Tooltip(Choice(p .. "AnchorWindow", "Anchor to", 1, windowAnchors),
-            "Attach this window to a lower-numbered meter. Move that meter to move both windows."),
+            "Moving the other meter moves this window too."),
         Choice(p .. "AnchorSide", "Position relative to the other meter", 1, { "Below", "Above", "Right", "Left" }),
         Number(p .. "AnchorGap", "Space between windows", 8, 0, 100),
         Number(p .. "Scale", "Window scale (percent)", 100, 50, 200, 5),
@@ -373,7 +373,7 @@ for i = 1, MAX_WINDOWS do
         Bool(p .. "Locked", "Lock window", false),
         B.Tooltip(Choice(p .. "ClickThrough", "Click through the window", NS.DamageMeterClickThrough.NEVER,
             { "Never", "In combat", "Always" }),
-            "Clicks pass through the window to the game. Edit Mode and the preview still use the mouse, and Mouseover windows cannot be click-through."),
+            "Mouseover windows cannot be click-through."),
         Choice(p .. "AutoCurrent", "Return to current fight", 1, { "Use shared setting", "Always", "Never" }),
         Bool(p .. "SyncSession", "Synchronize fight selection", false),
         Bool(p .. "MythicSwap", "Switch to Overall when a Mythic+ run ends", false),
@@ -414,11 +414,9 @@ rules.favoriteMeters.hidden = true
 -- WoW Forever has no Mythic+ keystones: like the window's Mythic+ choices
 -- above, the reset has nothing to act on (D.WantsMythicEvents).
 rules.mythicReset.hidden = NS.Client.isForever or nil
-rules.breakdownTexture.enableKey = "breakdownOwnTexture"
 rules.leftColor.disabledBy = "leftClassColor"
 rules.rightColor.disabledBy = "rightClassColor"
 rules.barColor.disabledBy = "classColors"
-rules.glossStrength.enableKey = "glossEnabled"
 rules.gradientStrength.enableKey = "gradientEnabled"
 rules.gradientColor.enableKey = "gradientEnabled"
 for _, key in ipairs({ "gradientDirLeft", "gradientDirRight", "gradientDirUp", "gradientDirDown" }) do
@@ -436,13 +434,13 @@ rules.valueSeparator.requiresChoice = { key = "numberFormat", values = CUSTOM }
 for _, key in ipairs({ "totalColumnWidth", "rateColumnWidth", "percentColumnWidth" }) do
     rules[key].requiresChoice = { key = "numberFormat", values = { [NS.DamageMeterValueFormat.COLUMNS] = true } }
 end
+-- The target filter button hides with the session and meter selectors (Window.lua HeaderSlots).
+rules.targetSelector.enableKey = "headerSelectors"
 rules.englishDecimals.enableKey = "englishNumbers"
 rules.englishKDecimals.enableKey = "englishNumbers"
-rules.headerTimer.enableKey = "combatTime"
 for _, key in ipairs({ "headerTimerFormat", "headerTimerSize", "headerTimerOffsetX", "headerTimerOffsetY" }) do
     rules[key].enableKey = "headerTimer"
 end
-rules.timer.enableKey = "combatTime"
 for _, key in ipairs({ "tooltipRows", "tooltipScale", "spellTooltips" }) do rules[key].enableKey = "hoverTooltip" end
 for _, key in ipairs({ "timerFormat", "timerSize", "timerKeep", "timerX", "timerY", "timerDecimals", "timerDesaturate", "timerTextColor",
     "timerBackground", "timerBackgroundAlpha", "timerBorderSize", "timerBorderColor" }) do
@@ -475,13 +473,6 @@ NS.SuiteCatalog[id].prepareConfig = function(config)
     end
 end
 
-rules.bgTexture.enableKey = "bgTextured"
-rules.headerTexture.enableKey = "headerTextured"
-for _, role in ipairs(fontRoles) do
-    for _, suffix in ipairs({ "Font", "Outline", "Rendering" }) do
-        rules[role[1] .. suffix].enableKey = role[1] .. "FontCustom"
-    end
-end
 for _, key in ipairs({ "iconBorderStyle", "iconBorderSize", "iconBorderColor", "iconBorderAlpha", "iconBorderGap" }) do
     rules[key].enableKey = "iconBorderCustom"
 end

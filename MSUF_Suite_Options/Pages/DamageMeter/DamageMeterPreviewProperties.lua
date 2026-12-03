@@ -1,185 +1,112 @@
 local _, P = ...
+-- The exact size fields of the selected element, under the preview's selection bar (pattern v2:
+-- sizes are edited in the preview only; X / Y are the selection bar's own fields; the layer is
+-- MSUF's layer overview). Number fields (value box, - and +), never sliders. What a handle sizes
+-- comes from DamageMeterPreviewMeta.lua (HANDLES[id].resize); "w*" keys are the selected window's. A size
+-- of 0 means "use" another setting (inherit): the field shows "Auto" and edits from the drawn size, as the
+-- grips do. One field per key (Menu/PreviewFields.lua: its
+-- columns, the unit in the label), built on its first selection.
 local R, ID = {}, "damageMeter"
 P.MeterPreviewProperties = R
-local W, Tr = P.W, P.Tr
-local FIELDS = { { "size", "Size" }, { "width", "Width" }, { "height", "Height" }, { "layer", "MSUF layer (-1 = Auto)" } }
+local Tr, Window = P.Tr, P.DamageMeterWindow
+local LABELS = { width = "Width", height = "Height", size = "Size", scale = "Scale" }
+-- A scale is a percent, a text size names no unit and every other size is in pixels.
+local TEXT_SIZES = { titleSize = true, headerTimerSize = true, leftSize = true, rightSize = true, timerSize = true }
 
-function R.Key(preview, handle, field)
-    local key = handle and handle[field .. "Setting"]
-    if key and key:sub(1, 6) == "window" then return "w" .. preview.selected() .. key:sub(7) end
-    return key or nil
+-- The field's kind: the Breakdown's size is a scale (tooltipScale), like the window's.
+local function Kind(entry)
+    return entry.key:find("Scale$") and "scale" or entry.field
 end
 
-function R.Read(preview, handle, field)
-    local key = R.Key(preview, handle, field)
-    if not key then return field == "layer" and -1 or 0 end
-    local value = P.Get(ID, key)
-    if value == 0 and handle.defaultSizeSetting and field == "size" then
-        local fallback = P.Get(ID, handle.defaultSizeSetting)
-        return handle.defaultSizeSetting == "headerIconSize" and math.min(fallback, P.Get(ID, "headerHeight")) or fallback
+local function Unit(entry)
+    local kind = Kind(entry)
+    if kind == "scale" then return P.PreviewFields.PERCENT end
+    if TEXT_SIZES[entry.key] then return nil end
+    return P.PreviewFields.PX
+end
+
+local function Meta(handle)
+    local meta = P.DamageMeterPreviewMeta
+    return handle and handle.metaId and meta and meta.HANDLES[handle.metaId] or nil
+end
+
+local function Resolve(preview, key)
+    if not key then return nil end
+    if key:sub(1, 2) == "w*" then return "w" .. preview.selected() .. key:sub(3) end
+    return key
+end
+
+-- The keys of a handle's fields, in order: { field, key, inherit, cap, label } entries. The
+-- window's height has no field while "In a raid" sizes it by rows; a column width is named. The
+-- window's own fields are on its tab (none on All windows).
+function R.Fields(preview, handle)
+    local meta, list = Meta(handle), {}
+    if not meta or meta.window and not Window.OwnTab() then return list end
+    local resize, geometry = meta.resize, P.DamageMeterPreviewGeometry
+    if resize then
+        local columns = resize.edges and geometry.Columns(handle) and resize.edges.width or nil
+        for _, field in ipairs({ "width", "height", "size", "scale" }) do
+            local key = Resolve(preview, resize[field])
+            if field == "height" and handle.metaId == "body" and geometry.RaidHeight(preview) then key = nil end
+            if key then list[#list + 1] = { field = field, key = key, inherit = resize.inherit, cap = resize.cap } end
+        end
+        if columns then list[#list + 1] = { field = "width", key = columns } end
+        if meta.part == "value" then
+            for _, entry in ipairs(list) do
+                if entry.field == "width" then entry.label = P.catalog[ID].rules[entry.key].label end
+            end
+        end
     end
+    return list
+end
+
+-- The drawn value of a key: a size of 0 reads its inherited setting, capped as the runtime does.
+function R.Read(entry)
+    local value = P.Get(ID, entry.key) or 0
+    if value == 0 and entry.inherit then value = P.Get(ID, entry.inherit) or 0 end
+    if entry.cap and entry.field == "size" then value = math.min(value, P.Get(ID, entry.cap) or value) end
     return value
 end
 
-local function Set(preview, field, value)
+local function Writable(preview)
     local handle = preview.viewport._selectedHandle
-    if preview.properties.refreshing then return false end
-    if preview.inCombat or P.Combat() or not preview.viewport:IsVisible() or not handle or not handle:IsVisible() then return false end
-    local key = R.Key(preview, handle, field)
-    if not key then return false end
-    local rule = P.catalog[ID].rules[key]
-    if value == 0 and rule.min > 0 then value = rule.default end
-    return P.Set(ID, key, value)
+    return handle and handle:IsVisible() and not preview.inCombat and not P.Combat() and preview.viewport:IsVisible()
 end
 
-function R.Reset(preview)
-    local handle = preview.viewport._selectedHandle
-    if preview.inCombat or P.Combat() or not preview.viewport:IsVisible() or not handle or not handle:IsVisible() then return false end
-    local values, rules = {}, P.catalog[ID].rules
-    local x, y = P.MeterPreviewEditor.Keys(preview, handle)
-    if x then values[x], values[y] = rules[x].default, rules[y].default end
-    for _, field in ipairs(FIELDS) do
-        local key = R.Key(preview, handle, field[1])
-        if key then values[key] = rules[key].default end
-    end
-    if next(values) then return P.SetMany(ID, values) end
-    return false
+local function Field(preview, entry)
+    local bar = preview.properties
+    local field = bar.fields[entry.key]
+    if field then return field end
+    local data = P.PreviewFields.Rule(ID, entry.key, { label = Tr(entry.label or LABELS[Kind(entry)]), unit = Unit(entry),
+        get = function() return R.Read(entry) end,
+        set = function(value) if Writable(preview) then return P.Set(ID, entry.key, value) end end,
+        enabled = function() return Writable(preview) == true end,
+        -- 0 uses the inherited size: "Auto", the drawn size to edit.
+        auto = function() return entry.inherit and (P.Get(ID, entry.key) or 0) == 0 and R.Read(entry) or nil end })
+    -- The registry names a window's key "*Width"; the field edits the selected window's "w1Width".
+    data.entry, data.keys = entry, { entry.key, (entry.key:gsub("^w%d+", "*")) }
+    return bar:Field(entry.key, data)
 end
 
 function R.Build(preview)
-    local panel = CreateFrame("Frame", nil, preview.ui.header)
-    preview.properties = panel
-    panel.values, panel.refreshing = {}, false
-    panel.label = P.PreviewCanvas.Text(panel, "Applies to all windows", 0, 0, preview.availableWidth)
-    panel.slots, panel.grid = {}, { controls = {} }
-    for _, spec in ipairs(FIELDS) do
-        local field = spec[1]
-        local row = P.Meta("suite_damageMeter", ID, "preview." .. field, "ephemeral", "suite_damageMeter_bars")
-        row.id, row.kind, row.min, row.max, row.step, row.default = field, "slider", field == "layer" and -1 or 0, 900, 1, 0
-        row.label = Tr(spec[2])
-        row.get = function() return R.Read(preview, preview.viewport._selectedHandle, field) end
-        row.set = function(value) return Set(preview, field, value) end
-        -- Native slider titles, value boxes and step buttons share this
-        -- parent. Hide the complete control, never only its slider track.
-        local slot = CreateFrame("Frame", nil, panel)
-        panel.slots[field] = slot
-        local grid = W.SettingsRows(preview.ui.ctx, slot, { rows = { row }, x = 0, y = 0, width = 240, columns = 1 })
-        panel.grid.controls[field] = grid.controls[field]
-    end
-    panel.reset = P.T.Button(panel, "Reset selected element", 180, 22)
-    panel.reset:SetScript("OnClick", function() R.Reset(preview) end)
-    P.HM.SkipHistoryCheckpoint(panel.reset)
-    for _, widget in pairs(panel.grid.controls) do P.HM.SkipHistoryCheckpoint(widget) end
-    panel:Hide()
+    preview.properties = P.PreviewFields.New(preview.ui.ctx, preview.ui.header, { columns = P.PreviewFields.Columns })
+    preview.propertiesHeight = 0
 end
 
-local function FieldLayout(preview, field, cell, blocked)
-    local panel, handle = preview.properties, preview.viewport._selectedHandle
-    local widget, container = panel.grid.controls[field], panel.slots[field]
-    local rule = P.catalog[ID].rules[R.Key(preview, handle, field)]
-    widget:SetMinMaxValues(field == "size" and handle.defaultSizeSetting and 1 or rule.min, rule.max)
-    widget:SetValue(panel.values[field])
-    W.SetControlEnabled(widget, not blocked)
-    W.MoveWidget(widget, container, 0, 0, cell)
-    local title = P.HM.GetControlTitle(widget)
-    title:SetWordWrap(true)
-    title:SetHeight(0)
-    local inputTop = math.max(24, math.ceil(title:GetStringHeight()) + 8)
-    widget:ClearAllPoints()
-    widget:SetPoint("TOPLEFT", container, "TOPLEFT", 0, -inputTop)
-    return inputTop + 24
-end
-
+-- After every selection change and paint: the selected element's fields.
 function R.Refresh(preview)
-    local handle, panel = preview.viewport._selectedHandle, preview.properties
-    if not panel then return end
-    local hasProperties = handle and (handle.sizeSetting or handle.widthSetting or handle.heightSetting or handle.layerSetting)
-    panel:SetShown(hasProperties and true or false)
-    if not hasProperties then
-        preview.propertiesHeight, panel.lastHandle = 0, nil
-        return
-    end
-    local blocked, changed = preview.inCombat or P.Combat(), panel.lastHandle ~= handle
-    for _, spec in ipairs(FIELDS) do
-        local value = R.Read(preview, handle, spec[1])
-        if panel.values[spec[1]] ~= value then changed = true end
-        panel.values[spec[1]] = value
-    end
-    if not changed and panel.lastWidth == preview.availableWidth and panel.lastBlocked == blocked then return end
-    panel.lastHandle, panel.lastWidth, panel.lastBlocked = handle, preview.availableWidth, blocked
-    local width, columns = preview.availableWidth, preview.availableWidth >= 540 and 2 or 1
-    P.SetTranslatedText(panel.label, handle.widthSetting == "windowWidth" and Tr("Only the selected window") or Tr("Applies to all windows"))
-    panel.label:SetWidth(width)
-    local extra = math.max(0, math.ceil(panel.label:GetStringHeight()) - 12)
-    local slot, top, rowHeight = 0, 20 + extra, 0
-    panel.refreshing = true
-    for _, spec in ipairs(FIELDS) do
-        local field, widget = spec[1], panel.grid.controls[spec[1]]
-        local key = R.Key(preview, handle, field)
-        local container = panel.slots[field]
-        container:SetShown(key ~= nil)
-        if key then
-            local cell = (width - (columns - 1) * 16) / columns
-            container:ClearAllPoints()
-            container:SetPoint("TOPLEFT", panel, "TOPLEFT", (slot % columns) * (cell + 16), -top)
-            local height = FieldLayout(preview, field, cell, blocked)
-            container:SetSize(cell, height)
-            rowHeight = math.max(rowHeight, height)
-            slot = slot + 1
-            if slot % columns == 0 then top, rowHeight = top + rowHeight, 0 end
-        end
-    end
-    panel.refreshing = false
-    local bottom = top + rowHeight
-    panel.reset:SetEnabled(not blocked)
-    panel.reset:SetWidth(width)
-    panel.reset:ClearAllPoints()
-    panel.reset:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -bottom - 4)
-    panel:SetSize(width, bottom + 30)
-    preview.propertiesHeight = panel:GetHeight()
+    local bar = preview.properties
+    if not bar then return end
+    local handle = preview.viewport._selectedHandle
+    local list = handle and handle:IsVisible() and R.Fields(preview, handle) or {}
+    local ids = {}
+    for index, entry in ipairs(list) do ids[index] = Field(preview, entry).id end
+    local height = bar:ShowFields(ids, math.max(200, preview.availableWidth or 200))
+    preview.propertiesHeight = height > 0 and height + 8 or 0
 end
 
--- Search metadata belongs to the same owner as the preview property fields.
-local SEARCH_PAGE = "suite_damageMeter"
-local BUTTONS = {
-    { "settings", "Window settings" }, { "reset", "Reset combat data" },
-    { "session", "Fight" }, { "type", "Meter" }, { "target", "Filter damage by target" },
-}
-local function SearchSection(key) return SEARCH_PAGE .. "_button_" .. key end
-
-function R.PositionTitle(rule)
-    local buttonKey = rule.key:match("^(.+)Offset[XY]$")
-    for _, button in ipairs(BUTTONS) do
-        if button[1] == buttonKey then return button[2] end
-    end
-    return rule.window and "Window settings" or rule.sectionTitle
-end
-
-function R.BuildSearchSections(ctx, builder)
-    for _, button in ipairs(BUTTONS) do
-        local size = {}
-        for key, value in pairs(P.catalog[ID].rules[button[1] .. "Size"]) do size[key] = value end
-        size.hidden = false
-        local rules = { size }
-        local switch = button[1] == "target" and "targetSelector" or nil
-        if switch then rules[#rules + 1] = P.catalog[ID].rules[switch] end
-        P.MenuWorkspace.Rules(ctx, builder, SEARCH_PAGE, ID, SearchSection(button[1]), P.Tr(button[2]), rules,
-            { switchKey = switch })
-    end
-end
-
-function R.AppendSearchRows(rows, pages)
-    if not pages[SEARCH_PAGE] or not P.Suite.Client.HasAddOn(P.catalog[ID].addon) then return end
-    for _, button in ipairs(BUTTONS) do
-        local key = button[1] .. "Size"
-        local rule = P.catalog[ID].rules[key]
-        local meta = P.Meta(SEARCH_PAGE, ID, key, "setting", SearchSection(button[1]))
-        rows[#rows + 1] = {
-            pageKey = SEARCH_PAGE, suiteModuleId = ID, kind = "slider", label = P.Tr(rule.label),
-            section = P.Tr(button[2]), sectionId = meta.sectionId, controlId = meta.controlId,
-            settingKey = meta.settingKey, prepareKind = "suiteWorkspace", prepareValue = key,
-            keywords = { rule.label, P.Tr(rule.label), button[2], P.Tr(button[2]), "Preview", P.Tr("Preview"),
-                "Damage meter", P.Tr("Damage meter") },
-        }
-    end
+-- The field of a key while its element is selected (search and "Select in preview" light it).
+function R.FieldFor(preview, key)
+    local bar = preview.properties
+    return bar and bar:BoxFor(key) or nil
 end
