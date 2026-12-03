@@ -1,6 +1,5 @@
 local _, P = ...
 local Suite, S = P.Suite, P.S
-local Kit = P.SkinPageKit
 local detailedHost
 
 -- Pair the catalog's width and color rules. Rendering and validation stay
@@ -20,9 +19,6 @@ local SPECS = {
     { "chat", "Chat", "Border", "borderSize", "borderColor" },
     { "chat", "Chat", "Tab border thickness", "tabBorderSize", "tabActiveBorder" },
     { "actionbars", "Action Bars", "Button border", "borderSize", "borderColor" },
-    { "nameplates", "Nameplates", "Enemy", "enemyBorderSize", "enemyBorderColor" },
-    { "nameplates", "Nameplates", "Friendly", "friendlyBorderSize", "friendlyBorderColor" },
-    { "nameplates", "Nameplates", "Power bar", "enemyPowerBorderSize", "enemyPowerBorderColor" },
     { "xpBar", "Experience bar", "Border", "borderSize" },
     { "playerAuras", "Player Auras", "Border", "borderSize", "borderColor" },
     { "skyriding", "Skyriding", "Border", "borderSize", "borderColor" },
@@ -31,31 +27,51 @@ local SPECS = {
 -- These controls are individual elements of the overview, outside the shared
 -- thickness operation. Many use a different scale or control a transient rim.
 local EXTRA_SPECS = {
-    { "nameplates", "Nameplates", "Enemy and Neutral", "enemyOuterFrameSize", "enemyOuterFrameColor" },
-    { "nameplates", "Nameplates", "Friendly and Friendly NPC", "friendlyOuterFrameSize", "friendlyOuterFrameColor" },
-    { "nameplates", "Nameplates", "Highlight Borders", "highlightBorderSize" },
-    { "nameplates", "Nameplates", "Target border", nil, "selectionTargetColor" },
-    { "nameplates", "Nameplates", "Focus border", nil, "selectionFocusColor" },
-    { "nameplates", "Nameplates", "Aggro border", nil, "highlightAggroColor" },
-    { "nameplates", "Nameplates", "Mouseover border", nil, "highlightMouseoverColor" },
-    { "nameplates", "Enemy and Neutral", "Icon border", "enemyCastIconBorderSize", "enemyCastIconBorderColor" },
-    { "nameplates", "Friendly and Friendly NPC", "Icon border", "friendlyCastIconBorderSize", "friendlyCastIconBorderColor" },
-    { "nameplates", "Auras", "Aura highlight thickness", "auraHighlightSize", "auraPandemicColor" },
     { "battleRes", "Battle resurrection", "Border", "borderThickness" },
     { "chat", "Chat tabs", "Inactive tab border", nil, "tabInactiveBorder" },
     { "chat", "Speech bubbles", "Bubble border color", nil, "bubbleBorder" },
 }
 
+-- The nameplate rows, one per plate type: every type has its own key (NameplateKinds.lua), so a row is named
+-- by the setting's older name and expands to the stored key of each type it applies to
+-- (NameplateBarTextures.EachStored). { what (nil: the plate type itself), group, width setting, color setting,
+-- individual (not part of the shared thickness operation) }
+local PLATE_ROWS = {
+    { nil, "Nameplates", "enemyBorderSize", "enemyBorderColor" },
+    { nil, "Nameplates", "friendlyBorderSize", "friendlyBorderColor" },
+    { "Power bar", "Nameplates", "enemyPowerBorderSize", "enemyPowerBorderColor" },
+    { "Outer frame", "Nameplates", "enemyOuterFrameSize", "enemyOuterFrameColor", true },
+    { "Outer frame", "Nameplates", "friendlyOuterFrameSize", "friendlyOuterFrameColor", true },
+    { "Highlight Borders", "Nameplates", "highlightBorderSize", nil, true },
+    { "Target border", "Nameplates", nil, "selectionTargetColor", true },
+    { "Focus border", "Nameplates", nil, "selectionFocusColor", true },
+    { "Aggro border", "Nameplates", nil, "highlightAggroColor", true },
+    { "Mouseover border", "Nameplates", nil, "highlightMouseoverColor", true },
+    { "Icon border", "Nameplates", "enemyCastIconBorderSize", "enemyCastIconBorderColor", true },
+    { "Icon border", "Nameplates", "friendlyCastIconBorderSize", "friendlyCastIconBorderColor", true },
+    { "Aura highlight thickness", "Auras", "auraHighlightSize", "auraPandemicColor", true },
+}
+-- Older setting names that open a row (by the row's older width or color name).
+local PLATE_ALIASES = {
+    enemyOutlineMode = "enemyBorderSize", friendlyOutlineMode = "friendlyBorderSize",
+    enemyOuterFrame = "enemyOuterFrameSize", friendlyOuterFrame = "friendlyOuterFrameSize",
+    selectionBorder = "selectionTargetColor", highlightTarget = "selectionTargetColor", highlightFocus = "selectionFocusColor",
+    highlightAggro = "highlightAggroColor", highlightMouseover = "highlightMouseoverColor",
+    enemyCastIconBorder = "enemyCastIconBorderSize", friendlyCastIconBorder = "friendlyCastIconBorderSize",
+    auraDispelHighlight = "auraHighlightSize", auraEnrageHighlight = "auraHighlightSize",
+    auraPandemicHighlight = "auraHighlightSize", castTargetHighlightStyle = "castTargetHighlightStyle",
+}
+
+-- Calls visit(kind, width key, color key) for each plate type a PLATE_ROWS entry applies to (kind nil: a
+-- setting no type owns), with the keys that type stores.
+local function EachPlateKey(row, visit)
+    local textures = P.NameplateBarTextures
+    local function Own(kind, legacy) return legacy and (kind and textures.KeyFor(kind, legacy) or legacy) or nil end
+    textures.EachStored(row[3] or row[4], function(kind) visit(kind, Own(kind, row[3]), Own(kind, row[4])) end)
+end
+
 local aliases = {
-    nameplates = {
-        enemyOutlineMode = "enemyBorderSize", friendlyOutlineMode = "friendlyBorderSize",
-        enemyOuterFrame = "enemyOuterFrameSize", friendlyOuterFrame = "friendlyOuterFrameSize",
-        selectionBorder = "selectionTargetColor", highlightTarget = "selectionTargetColor", highlightFocus = "selectionFocusColor",
-        highlightAggro = "highlightAggroColor", highlightMouseover = "highlightMouseoverColor",
-        enemyCastIconBorder = "enemyCastIconBorderSize", friendlyCastIconBorder = "friendlyCastIconBorderSize",
-        auraDispelHighlight = "auraHighlightSize", auraEnrageHighlight = "auraHighlightSize",
-        auraPandemicHighlight = "auraHighlightSize", castTargetHighlightStyle = "castTargetHighlightStyle",
-    },
+    nameplates = {},
     skin = {
         ["theme.windowOutline"] = "windowOutline", ["theme.windowOutlineMatchTooltip"] = "windowOutline",
         ["color.windowOutline"] = "windowOutline", ["geometry.border"] = "geometry.border",
@@ -89,6 +105,19 @@ local function Index(specs)
 end
 Index(SPECS)
 Index(EXTRA_SPECS)
+do
+    local specs = {}
+    for _, row in ipairs(PLATE_ROWS) do
+        EachPlateKey(row, function(_, width, color) specs[#specs + 1] = { "nameplates", nil, nil, width, color } end)
+    end
+    Index(specs)
+    local textures = P.NameplateBarTextures
+    for alias, target in pairs(PLATE_ALIASES) do
+        textures.EachStored(alias, function(kind, key)
+            aliases.nameplates[key] = kind and textures.KeyFor(kind, target) or target
+        end)
+    end
+end
 
 local SKIN_BORDER_COLORS = {
     { "rim", "Outer structural edge" }, { "border", "Strong outlines" }, { "borderSoft", "Subtle separators and panels" },
@@ -119,7 +148,8 @@ function P.OutlineFocus(module, key)
     elseif not id and module == "actionbars" and key:match("^bar%d+BackgroundBorder$") then
         id = key
     elseif not id and module == "nameplates" and key:match("^aura.+Dispel$") then
-        id = "auraHighlightSize"
+        local kind = P.NameplatesRegistry.ScopeOf(key)
+        id = kind and P.NameplateBarTextures.KeyFor(kind, "auraHighlightSize") or "auraHighlightSize"
     elseif not id and module == "chat" and key:match("^bubbleEdge") then
         id = key
     end
@@ -181,7 +211,7 @@ local function AddSkinGeometry(rows, skin)
         min = 0, max = 2, pixels = true,
         getWidth = function() return skin.DB.geometry.border end,
         setWidth = function(value)
-            return Kit.Change(skin, "Outline thickness", "geometry.border",
+            return P.SkinPageKit.Change(skin, "Outline thickness", "geometry.border",
                 function() return skin.Theme.SetGeometry("border", value) end)
         end,
     }
@@ -192,14 +222,14 @@ local function AddSkinGeometry(rows, skin)
             getColor = function() return skin.Theme.GetColor(key) end,
             setColor = function(r, g, b)
                 local _, _, _, a = skin.Theme.GetColor(key)
-                return Kit.Change(skin, label, "color." .. key, function() return skin.Theme.SetColor(key, r, g, b, a) end)
+                return P.SkinPageKit.Change(skin, label, "color." .. key, function() return skin.Theme.SetColor(key, r, g, b, a) end)
             end,
         }
         if key == "iconBorder" then
             row.min, row.max = 1, 3
             row.getWidth = function() return skin.DB.theme.iconBorderThickness end
             row.setWidth = function(value)
-                return Kit.Change(skin, "Item border thickness", "theme.iconBorderThickness",
+                return P.SkinPageKit.Change(skin, "Item border thickness", "theme.iconBorderThickness",
                     function() return skin.Theme.SetAppearance("iconBorderThickness", value) end)
             end
         elseif skin.MicroMenuSkin and (key == "microBarBorder" or key == "microButtonBorder") then
@@ -207,7 +237,7 @@ local function AddSkinGeometry(rows, skin)
             row.min, row.max = 0, 2
             row.getWidth = function() return skin.DB.icons.microMenu[setting] end
             row.setWidth = function(value)
-                return Kit.Change(skin, label, "micro." .. setting, function() return skin.MicroMenuSkin.SetOption(setting, value) end)
+                return P.SkinPageKit.Change(skin, label, "micro." .. setting, function() return skin.MicroMenuSkin.SetOption(setting, value) end)
             end
         end
         rows[#rows + 1] = row
@@ -224,20 +254,20 @@ local function AddTooltipOutline(rows)
         getWidth = function() return card.Setting("borderWidth") end,
         widthEnabled = function() return card.Setting("borderMode") ~= "native" end,
         setWidth = function(value)
-            return Kit.Change(skin, "Tooltip frame thickness", "theme.tooltipLayout.borderWidth",
+            return P.SkinPageKit.Change(skin, "Tooltip frame thickness", "theme.tooltipLayout.borderWidth",
                 function() return card.Set("borderWidth", value) end)
         end,
         getColor = card.BorderColor,
         setColor = function(r, g, b)
             local _, _, _, a = card.BorderColor()
-            return Kit.Change(skin, "Tooltip frame color", "theme.tooltipLayout.borderColor",
+            return P.SkinPageKit.Change(skin, "Tooltip frame color", "theme.tooltipLayout.borderColor",
                 function() return card.SetBorderColor(r, g, b, a) end)
         end,
     }
 end
 
 local function AddSkinOutline(rows)
-    local skin = Kit.Engine()
+    local skin = P.SkinPageKit.Engine()
     if not skin then return end
     local function Enabled()
         return skin.DB.enabled ~= false and skin.DB.blizzardWindowsEnabled ~= false and skin.DB.skins.blizzardWindows ~= false
@@ -249,26 +279,42 @@ local function AddSkinOutline(rows)
         batch = function() return Enabled() and not skin.DB.theme.windowOutlineMatchTooltip end,
         getMatchTooltip = function() return skin.DB.theme.windowOutlineMatchTooltip == true end,
         setMatchTooltip = function(value)
-            return Kit.Change(skin, "Match tooltip border", "theme.windowOutlineMatchTooltip",
+            return P.SkinPageKit.Change(skin, "Match tooltip border", "theme.windowOutlineMatchTooltip",
                 function() return skin.Theme.SetAppearance("windowOutlineMatchTooltip", value) end)
         end,
         setWidth = function(value)
             if skin.DB.theme.windowOutline == value then return true end
-            return Kit.Change(skin, "Window outline", "theme.windowOutline",
+            return P.SkinPageKit.Change(skin, "Window outline", "theme.windowOutline",
                 function() return skin.Theme.SetAppearance("windowOutline", value) end)
         end,
         getColor = function() return skin.Theme.GetColor("windowOutline") end,
         setColor = function(r, g, b)
             local _, _, _, alpha = skin.Theme.GetColor("windowOutline")
-            return Kit.Change(skin, "Outline color", "color.windowOutline",
+            return P.SkinPageKit.Change(skin, "Outline color", "color.windowOutline",
                 function() return skin.Theme.SetColor("windowOutline", r, g, b, alpha) end)
         end,
     }
     if detailedHost then AddSkinGeometry(rows, skin) end
 end
 
+-- The nameplate rows of one kind (shared thickness operation or individual): the plate type's name, or what the
+-- row is and the type in brackets.
+local function CollectPlates(rows, individual)
+    local Geometry = P.NameplatesEditorGeometry
+    for _, row in ipairs(PLATE_ROWS) do
+        if (row[5] == true) == individual then
+            EachPlateKey(row, function(kind, width, color)
+                local label = row[1] and P.Tr(row[1]) or Geometry.PlateLabel(kind)
+                if kind and row[1] then label = P.Tr("%s (%s)"):format(label, Geometry.PlateLabel(kind)) end
+                Add(rows, "nameplates", row[2], label, width, color, nil, true, nil, individual)
+            end)
+        end
+    end
+end
+
 local function CollectAdditionalBorders(rows)
     for _, spec in ipairs(EXTRA_SPECS) do Add(rows, spec[1], spec[2], spec[3], spec[4], spec[5], nil, nil, nil, true) end
+    CollectPlates(rows, true)
     local actionBars = P.catalog.actionbars
     for _, rule in ipairs(actionBars and actionBars.controls or {}) do
         local bar = rule.key:match("^bar(%d+)BackgroundBorder$")
@@ -276,14 +322,16 @@ local function CollectAdditionalBorders(rows)
             Add(rows, "actionbars", "Action Bars", P.Tr("Bar %d"):format(tonumber(bar)), rule.key, nil, nil, true, nil, true)
         end
     end
-    for _, source in ipairs(Suite.ChatBubbleSources or {}) do
+    for _, source in ipairs(Suite.ChatBubbleSources) do
         Add(rows, "chat", "Speech bubbles", source.label, nil, "bubbleEdge" .. source.key)
     end
 end
 
 local function Collect(rows)
+    if not P.LoadEditors() then return end
     AddSkinOutline(rows)
     for _, spec in ipairs(SPECS) do Add(rows, unpack(spec)) end
+    CollectPlates(rows, false)
     if detailedHost then
         AddTooltipOutline(rows)
         CollectAdditionalBorders(rows)
@@ -292,13 +340,13 @@ local function Collect(rows)
         local keys = Suite.CDM.KEYS[slot.key]
         if keys.border then Add(rows, "cooldownManager", "Cooldown Manager", slot.title, keys.border, keys.borderColor) end
     end
-    Add(rows, "dataTexts", "DataTexts", "Shared", "borderSize", "borderColor")
+    Add(rows, "dataTexts", "Data bars", "Shared", "borderSize", "borderColor")
     local config = S.Config("dataTexts")
     for _, id in ipairs(Suite.DataTextBarIDs(config)) do
         local prefix = "bar" .. id
         local name = config[prefix .. "Name"]
         if type(name) ~= "string" or name == "" then name = P.Tr("Bar %d"):format(id) end
-        Add(rows, "dataTexts", "DataTexts", name, prefix .. "BorderSize", prefix .. "BorderColor", false, true)
+        Add(rows, "dataTexts", "Data bars", name, prefix .. "BorderSize", prefix .. "BorderColor", false, true)
     end
 end
 

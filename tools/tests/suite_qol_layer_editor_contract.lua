@@ -1,10 +1,13 @@
 -- The shared Quality of Life layer editor (MSUF_Suite_Options/Pages/
 -- QoLLayerEditor.lua) for battle resurrection and the minimal loot window:
--- the rail toggles <key>Shown, layer panels follow the selection, targets
--- cover the runtime's regions with the background behind, a drag writes
--- clamped offsets and moves the drawing live, a fixed layer only selects,
--- release hands the stage back; the page lists layer sections after the
--- feature's own, and search routes a layer setting to its layer.
+-- battle resurrection keeps its rail (it toggles <key>Shown); the loot window
+-- has the current preview UX (owner 2026-12-01): no rail, the profile decides
+-- what is drawn, a click selects the layer and its settings tab follows, sizes
+-- are grips and fields under the X/Y bar (never a grid row). Targets cover the
+-- runtime's regions with the background behind, a drag writes clamped offsets
+-- and moves the drawing live, a fixed layer only selects, release hands the
+-- stage back; the page lists layer sections after the feature's own, and
+-- search routes a layer setting to its layer.
 local root = assert(arg[1], "repository root required")
 local checks = 0
 local function Check(value, message)
@@ -17,6 +20,7 @@ Widget.__index = Widget
 local function New(parent)
     return setmetatable({ parent = parent, shown = true, level = parent and parent.level + 1 or 1, scale = 1 }, Widget)
 end
+function Widget:GetParent() return self.parent end
 function Widget:SetFrameLevel(level) self.level = level end
 function Widget:GetFrameLevel() return self.level end
 function Widget:Hide() self.shown = false end
@@ -41,6 +45,9 @@ function Widget:ClearAllPoints() self.all = nil end
 function Widget:SetAllPoints(region) self.all = region end
 function Widget:SetPoint() end
 function Widget:SetWidth(width) self.width = width end
+function Widget:SetSize(width, height) self.width = width self:SetHeight(height) end
+function Widget:RegisterEvent() end
+function Widget:UnregisterEvent() end
 function Widget:SetHeight(height)
     if self.height == height then return end
     self.height = height
@@ -75,6 +82,7 @@ local moved, hidden, writes, sets = {}, {}, {}, {}
 local controllers = {}
 local combat, profileEpoch = false, 0
 local P = { catalog = catalog, T = { colors = { border = { 0, 0, 0, 1 }, text = { 1, 1, 1 } } }, HM = {}, M = {} }
+P.EditorTargets = {}
 P.Tr = function(text) return text end
 P.W = { SwitchAt = function(panel, name) return New(panel) end }
 P.M.BindBoolWidget = function(_, toggle, get, set) toggle.get, toggle.set = get, set end
@@ -85,8 +93,39 @@ P.S = {
     MoveBattleResPreviewLayer = function(_, key, x, y) moved[#moved + 1] = { "battleRes", key, x, y } end,
     HideLootWindowPreview = function(stage) hidden[#hidden + 1] = stage end,
     HideBattleResPreview = function(stage) hidden[#hidden + 1] = stage end,
+    Config = function(id) return profile[id] end,
 }
 P.HM.SkipHistoryCheckpoint = function() end
+P.HM.SetSearchTargetPrepare = function(widget, prepare) widget.prepare = prepare end
+P.M.RegisterSearchWidget = function(widget, meta) widget.searchMeta = meta end
+P.Meta = function(_, id, key) return { settingKey = "msufsuite." .. id .. "." .. key } end
+P.QoLView = {
+    FindFeature = function(id) return { id = id, reveal = function() return true end } end,
+    GetFeaturePage = function() return "suite_qualityOfLife" end,
+    FeatureSectionId = function() return "section" end,
+}
+-- The number fields under the X/Y bar (Menu/PreviewFields.lua on EditorSettingRows.NumberField), recorded.
+P.EditorSettingRows = { NumberField = function(_, row, data)
+    row.box = New(row.frame)
+    row.box.data = data
+    return -26
+end, Changed = function() return false end, ResetButton = function(frame) return New(frame) end }
+-- What the shared fields draw besides the number field (Menu/PreviewFields.lua): marks, reset, flash.
+Widget.CreateTexture = Widget.CreateTexture or function(self) return New(self) end
+Widget.HasFocus = Widget.HasFocus or function() return false end
+for _, name in ipairs({ "SetColorTexture", "SetAlpha", "SetText", "SetWordWrap" }) do Widget[name] = Widget[name] or function() end end
+P.Suite, P.M.TrackRefresh, P.M.AddTooltip = {}, function() end, function() end
+P.T.colors.accent = { 1, 1, 1 }
+assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewFields.lua"))("MSUF_Suite_Options", P)
+-- The shared grips (Menu/PreviewResize.lua), recorded: the attached handle and its spec.
+P.PreviewResize = { New = function(opts)
+    return { opts = opts,
+        Attach = function(self, handle)
+            self.handle, self.spec = handle, handle and opts.spec(handle) or nil
+            return self.spec ~= nil
+        end,
+        Hide = function(self) self.hidden = true self.handle, self.spec = nil, nil end }
+end }
 P.Combat = function() return combat end
 P.ProfileGuard = function()
     local epoch = profileEpoch
@@ -118,7 +157,8 @@ P.RuleRow = function(_, id, rule)
     }
 end
 local grids = {}
-P.RuleGrid = function(_, panel, page, id, rules, top)
+P.RuleGrid = function(_, panel, page, id, rules, top, _, _, _, _, built)
+    rules = built and built.pending or rules
     local shown, entries = {}, {}
     for _, rule in ipairs(rules) do
         if not rule.hidden then
@@ -149,6 +189,7 @@ P.M.PreviewSelectionBar = {
 }
 P.PreviewInteraction = {
     Outline = function(handle, on) if handle then handle.outlined = on end end,
+    DropOpenSettings = function(bar) bar.noOpen = true return bar end,
     LayoutSelectionBar = function(bar, width) bar:SetWidth(width) end,
     BuildLayerRail = function(owner, _, specs, toggle, open)
         owner.chips, owner.layerButtons, owner.toggle, owner.open = New(), {}, toggle, open
@@ -180,7 +221,20 @@ P.PreviewInteraction = {
         return controller
     end,
 }
-for _, file in ipairs({ "QoLLayerEditor", "BattleResEditor", "LootWindowEditor" }) do
+P.Suite = P.Suite or {}
+P.Suite.HostBridge = { RegisterSearchTargetResolver = function() end }
+P.Suite.FontRendering = { SLUG = 3 }
+P.RuleRows = function(page, id, rules)
+    local built = { pending = {}, rows = {} }
+    for _, rule in ipairs(rules) do
+        if not rule.hidden then
+            built.pending[#built.pending + 1] = rule
+            built.rows[#built.rows + 1] = P.RuleRow(page, id, rule)
+        end
+    end
+    return built
+end
+for _, file in ipairs({ "QoLPreviewColumns", "QoLPreviewFields", "QoLLayerEditor", "BattleResEditor", "LootWindowFeedPreview", "LootWindowEditor" }) do
     assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_Options/Pages", file) .. ".lua"))("MSUF_Suite_Options", P)
 end
 
@@ -199,6 +253,15 @@ end
 ui.OpenTarget = function(key) ui.opened = key end
 local railBottom = editor.BuildRail(ui, New(), -20, 300)
 Check(ui.offsetBar and railBottom < -48 and ui.offsetBar.width == 300, "the loot preview must reserve space for the host X/Y bar")
+Check(not ui.chips and not ui.layerButtons and not ui.previewLayers and ui.offsetBar.noOpen,
+    "the loot preview must have no layer rail and no Open settings button")
+local IN_PREVIEW = { width = true, rowHeight = true, iconSize = true, nameSize = true, subtitleSize = true, countSize = true }
+for key in pairs(IN_PREVIEW) do
+    Check(ui.sizeBoxes[key] and ui.sizeBoxes[key].searchMeta.settingKey == "msufsuite.lootWindow." .. key
+        and ui.sizeBoxes[key].prepare, key .. " needs one searchable exact field under the preview")
+end
+Check(ui.sizeShown == "window" and ui.sizeViews.window.shown and not ui.sizeViews.icon.shown,
+    "the window's sizes must show first, one set at a time")
 local controls, resized = {}, {}
 Check(editor.BuildSettings ~= nil, "the loot editor must organize settings into submenus")
 local bottom = editor.BuildSettings(ui, New(), -100, 300, "suite_qualityOfLife", "section", function(entries, prepare)
@@ -206,10 +269,11 @@ local bottom = editor.BuildSettings(ui, New(), -100, 300, "suite_qualityOfLife",
         controls[entry.rule.key] = { widget = entry.widget, label = entry.rule.label, prepare = prepare }
     end
 end, function() return -38 end, function(position) resized[#resized + 1] = position end)
-Check(bottom < -100 and #grids == 8 and #strips == 2, "the loot editor must build one group per submenu")
+Check(bottom < -100 and #grids == 10 and #strips == 2, "the loot editor must build one group per submenu")
 for _, grid in ipairs(grids) do
     for _, rule in ipairs(grid.rules) do
         Check(not rule.key:match("[XY]$"), "an X/Y rule is visible below the preview: " .. rule.key)
+        Check(not IN_PREVIEW[rule.key], "a size the preview edits is still a grid row: " .. rule.key)
     end
 end
 local general, settings = strips[1], strips[2]
@@ -221,50 +285,72 @@ Check(general.picker.selected == "feed" and controls.feedFadeOut.widget:IsVisibl
     "search must reveal the feed submenu")
 controls.fadeIn.prepare()
 Check(general.picker.selected == "window" and controls.fadeIn.widget:IsVisible(), "window settings must have their own submenu")
-controls.subtitleSize.prepare()
-Check(settings.picker.selected == "subtitle" and controls.subtitleSize.widget:IsVisible() and not controls.fadeIn.widget:IsVisible()
+controls.nameQuality.prepare()
+Check(settings.picker.selected == "name" and controls.nameQuality.widget:IsVisible() and not controls.fadeIn.widget:IsVisible()
     and #resized > 0 and resized[#resized] > bottom, "a layer tab must expose and size only its own settings")
 for _, layer in ipairs(editor.layers) do
     local control = controls[layer[1] .. "Shown"]
     Check(control.widget.set ~= nil and control.label == layer[2], "each element needs its own named live visibility switch")
 end
-ui.toggle("background", true)
-Check(profile.lootWindow.backgroundShown == false and ui.paints == 1 and ui.drawConfig.backgroundShown
-    and settings.picker.selected == "subtitle" and #sets == 0, "preview visibility must not change the profile or open a submenu")
-ui.open({ "background" })
-Check(settings.picker.selected == "general" and general.picker.selected == "appearance"
-    and controls.backgroundShown.widget:IsVisible(), "right-clicking the background must reveal Appearance")
 controls.iconShown.widget.set(false)
 Check(profile.lootWindow.iconShown == false and not editor.PreviewConfig(ui, profile.lootWindow).iconShown,
     "the switch in settings must change the saved visibility")
-ui.toggle("icon", true)
-Check(ui.drawConfig.iconShown and not profile.lootWindow.iconShown,
-    "the preview may show an element that is disabled in game")
-local otherProfile = { iconShown = false, nameShown = false }
-Check(not editor.PreviewConfig(ui, otherProfile).nameShown and editor.PreviewConfig(ui, profile.lootWindow).nameShown,
-    "preview defaults must follow the current profile before a local override")
+Check(editor.PreviewConfig(ui, profile.lootWindow) == profile.lootWindow and #sets == 1,
+    "the preview draws exactly the profile: no preview-only visibility")
+controls.iconShown.widget.set(true)
 
 -- Targets cover the drawing: background behind, the element layers above.
 local host = New()
-local view = { panel = New(host), bounds = {} }
+local view = { panel = New(host), bounds = {}, host = host, shownCount = 3 }
 for _, key in ipairs({ "icon", "name", "subtitle", "count" }) do view.bounds[key] = New(host) end
 view.bounds.count.shown = false
+stage.suiteLootWindowPreview = view
 editor.Bind(ui, host, view, editor.PreviewConfig(ui, profile.lootWindow))
 local moves = controllers[1].entries
+profile.lootWindow.window = false
+editor.Bind(ui, host, view, profile.lootWindow)
+Check(not host.shown and not ui.windowTarget.shown, "with Blizzard's loot window kept the preview drew the window")
+profile.lootWindow.window = true
+host:Show()
+editor.Bind(ui, host, view, profile.lootWindow)
+Check(ui.windowTarget and ui.windowTarget.shown and ui.windowTarget.all == host and moves.window and moves.window.write == nil
+    and ui.windowTarget.level < ui.targets.background.level, "the window's empty space must select the whole window")
+-- A click selects: its settings tab follows, its fields show, the grips attach.
+ui.moves:Select(ui.targets.background)
+Check(settings.picker.selected == "general" and general.picker.selected == "appearance"
+    and controls.backgroundShown.widget:IsVisible() and ui.sizeShown == "window", "selecting the background must reveal Appearance")
+ui.moves:Select(ui.windowTarget)
+Check(general.picker.selected == "window" and ui.grips.spec and ui.grips.spec.mode == "wh",
+    "selecting the window must reveal its settings and its width and row height grips")
+local windowSpec = ui.grips.spec
+local width, height = windowSpec.read()
+local w2, h2 = windowSpec.clamp(width + 21, height + 3 * 4 + 1)
+Check(w2 == profile.lootWindow.width + 20 and h2 == height + 12 and windowSpec.write(w2, h2)
+    and profile.lootWindow.rowHeight == 36 and profile.lootWindow.width == 260, "the window grips must write width and row height")
+ui.moves:Select(ui.targets.subtitle)
+Check(settings.picker.selected == "subtitle" and ui.sizeShown == "subtitle" and ui.grips.spec.mode == "uniform",
+    "selecting an element must show its tab, its size field and its grips")
+Check(ui.grips.spec.read() == profile.lootWindow.subtitleSize and ui.grips.spec.clamp(99) == 20
+    and ui.grips.spec.write(12) and profile.lootWindow.subtitleSize == 12, "an element grip must edit its size in range")
+ui.sizeBoxes.iconSize.prepare()
+Check(ui.moves:Selected() == ui.targets.icon and ui.sizeShown == "icon" and settings.picker.selected == "icon",
+    "search must select the found size's element")
+ui.moves:Select(nil)
 Check(ui.targets.background.all == view.panel and ui.targets.icon.all == view.bounds.icon and not ui.targets.count.shown,
     "targets must cover the painted regions")
 Check(ui.targets.background.level < ui.targets.icon.level and ui.targets.icon.level < ui.targets.count.level,
     "the background must lie behind the elements")
 Check(moves.background.write == nil and moves.background.info.follow == nil, "the fixed background must only select")
-Check(ui.layers.background == true and ui.layers.subtitle == true, "the rail does not reflect the profile")
+Check(ui.layers.background == false and ui.layers.subtitle == true, "the layer state does not reflect the profile")
 moves.icon.info.follow(nil, 6, -3)
 Check(moved[1][1] == "lootWindow" and moved[1][2] == "icon" and moved[1][3] == 6 and moved[1][4] == -3,
     "a drag must move the drawing live")
 Check(moves.icon.write(500.4, -2.6) and profile.lootWindow.iconX == 120 and profile.lootWindow.iconY == -3,
     "a drag must write clamped, rounded offsets")
-Check(moves.icon.write(500, -3) == false and #writes == 1, "an unchanged position must not write")
+-- Writes so far: the window grip above and this drag.
+Check(moves.icon.write(500, -3) == false and #writes == 2, "an unchanged position must not write")
 local deps = stage.deps
-ui.open({ "icon" })
+ui.moves:Select(ui.targets.icon)
 local x, y = deps.ReadOffsets(stage, ui.targets.icon)
 Check(ui.moves:Selected() == ui.targets.icon and deps.IsPlaced(ui.targets.icon) and x == 120 and y == -3,
     "the preview bar must follow a selected layer and read its stored offsets")
@@ -274,19 +360,68 @@ Check(deps.WriteOffsets(stage, ui.targets.icon, 11, -7) and deps.NudgeDelta(stag
     and profile.lootWindow.iconX == 12 and profile.lootWindow.iconY == -8, "exact fields and nudge must move the same layer")
 local dx, dy = deps.DefaultOffsets(stage, ui.targets.icon)
 Check(dx == 0 and dy == 0, "reset must use the layer defaults")
-deps.OpenSettings(stage, ui.targets.icon)
-Check(ui.opened == "iconShown", "the settings button must jump to the selected layer")
 local input = ui.offsetBar.editX
 input.scripts.OnEditFocusGained(input)
 profileEpoch = profileEpoch + 1
 Check(not deps.WriteOffsets(stage, ui.targets.icon, 30, 20), "an edit begun on an old profile must not write")
-ui.open({ "subtitle" })
+ui.moves:Select(ui.targets.subtitle)
 Check(ui.offsetEdit == nil and ui.moves:Selected() == ui.targets.subtitle, "switching layers must clear the old input focus")
 combat = true
 Check(not deps.WriteOffsets(stage, ui.targets.subtitle, 10, 10), "combat must refuse exact position changes")
 combat = false
 editor.Release(ui)
-Check(controllers[1].released and hidden[1] == stage, "release must hand the stage back")
+Check(controllers[1].released and hidden[1] == stage and ui.grips.hidden, "release must hand the stage back")
+
+
+------------------------------------------------------------------ loot feed in the preview
+-- LootWindowFeedPreview.lua: while the feed is on, sample loot arrives, expires
+-- and loops through one throttled driver (the real Menu/PreviewMotion.lua),
+-- drawing only when the listed entries change; combat and a hidden stage stop it.
+local now = 0
+GetTime = function() return now end
+local feedDraws = {}
+P.S.LootFeedPreviewSamples = function() return { { name = "a" }, { name = "b" }, { name = "c" } } end
+P.S.DrawLootFeedPreview = function(feedStage, _, entries, mode)
+    feedDraws[#feedDraws + 1] = { count = #entries, mode = mode }
+    feedStage.feedHost = feedStage.feedHost or New(feedStage)
+    return feedStage.feedHost
+end
+assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewMotion.lua"))("MSUF_Suite_Options", P)
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Loot/LootWindowFeedPreview.lua"))("MSUF_Suite_Options", P)
+local feedUI = { stage = New(), width = 400, height = 190, viewport = { scale = 1 },
+    moves = P.PreviewInteraction.Handles(nil, { select = function() end }) }
+profile.lootWindow.feed, profile.lootWindow.feedSeconds, profile.lootWindow.feedFadeOut = true, 6, .25
+P.LootWindowFeedPreview.Paint(feedUI, { host = New(feedUI.stage) })
+local motion = feedUI.feedMotion
+Check(#feedDraws == 1 and feedDraws[1].mode == "layout" and feedDraws[1].count == 1 and motion and motion.armed
+    and feedUI.feedTarget and feedUI.moves.entries.feed and feedUI.moves.entries.feed.write == nil,
+    "the feed must draw its first sample loot, run its driver and select without moving")
+local function Tick(at)
+    now = at
+    motion.frame.scripts.OnUpdate(motion.frame, .2)
+end
+Tick(1)
+Check(#feedDraws == 2 and feedDraws[2].mode == "step" and feedDraws[2].count == 2, "the next loot did not arrive")
+Tick(1.05)
+Check(#feedDraws == 2, "an unchanged feed must not draw again")
+Tick(7)
+Check(feedDraws[#feedDraws].count == 1, "expired loot stayed in the feed")
+Tick(8)
+Check(feedDraws[#feedDraws].count == 0, "the feed did not empty")
+Tick(9.4)
+Check(feedDraws[#feedDraws].count == 1, "the feed loop did not start again")
+combat = true
+motion.frame.scripts.OnEvent(motion.frame, "PLAYER_REGEN_DISABLED")
+Check(not motion.armed and motion.frame.scripts.OnUpdate == nil, "the feed animated in combat")
+combat = false
+motion.frame.scripts.OnEvent(motion.frame, "PLAYER_REGEN_ENABLED")
+Check(motion.armed, "the feed did not resume after combat")
+profile.lootWindow.feed = false
+local draws = #feedDraws
+P.LootWindowFeedPreview.Paint(feedUI, { host = New(feedUI.stage) })
+Tick(10)
+Check(#feedDraws == draws and not motion.armed and not feedUI.feedTarget.shown, "a feed that is off must not draw")
+profile.lootWindow.feed = true
 
 ------------------------------------------------------------------ battle resurrection parity
 local battleUI = { stage = New(), targets = {}, width = 300, height = 190, ctx = {}, Paint = function() end }
@@ -306,7 +441,7 @@ local battleHost = New()
 local battleView = { panel = New(battleHost), borderBounds = New(battleHost), icon = New(battleHost), title = New(battleHost),
     count = New(battleHost), maximum = New(battleHost), cooldown = New(battleHost), time = New(battleHost) }
 P.BattleResEditor.Bind(battleUI, battleHost, battleView, profile.battleRes)
-local battleMoves = controllers[2].entries
+local battleMoves = controllers[#controllers].entries
 Check(battleUI.targets.timer.all == battleView.cooldown and battleUI.targets.border.all == battleView.borderBounds,
     "battle resurrection regions changed")
 Check(battleUI.targets.border.level < battleUI.targets.icon.level and battleMoves.background.write ~= nil,
@@ -332,9 +467,9 @@ Check(details:find("if P.QoLLayerSection(group.id, section.key) then break end",
 local preview = Read("MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifePreview.lua")
 Check(preview:find('lootWindow = "DrawLootWindowPreview"', 1, true) and preview:find("ui.stage[ui.editor.view]", 1, true),
     "the preview must draw the loot window and bind any editor to its own view")
-local toc = Read("MSUF_Suite_Options/MSUF_Suite_Options_Mainline.toc")
+local toc = Read("MSUF_Suite_EditorContent/MSUF_Suite_EditorContent_Mainline.toc")
 local order = {}
-for line in toc:gmatch("[^\r\n]+") do order[line] = #order + 1 order[#order + 1] = line end
+for line in toc:gmatch("[^\r\n]+") do line = line:gsub("^%.%.\\MSUF_Suite_Options\\", ""); order[line] = #order + 1 order[#order + 1] = line end
 Check(order["Pages\\QualityOfLife\\QoLLayerEditor.lua"] < order["Pages\\BattleResEditor.lua"]
     and order["Pages\\Loot\\LootWindowEditor.lua"] < order["Pages\\QualityOfLife\\QualityOfLifePreview.lua"], "editor load order broken")
 
