@@ -1,6 +1,22 @@
 -- Shared by the suite contract tests (not a test itself). Files load in TOC
 -- order, so the tests follow load-order changes without their own file lists.
 local Support = {}
+
+-- The game supplies a separate namespace for the native editor-content addon.
+function Support.InstallEditorLoader(api, loadAddon)
+    local native = api.LoadAddOn
+    local loaded
+    api.LoadAddOn = function(addon, ...)
+        if addon == "MSUF_Suite_EditorContent" then
+            if not loaded then
+                loadAddon(addon, {})
+                loaded = true
+            end
+            return true
+        end
+        return native(addon, ...)
+    end
+end
 -- Most fixtures never load Blizzard's mail UI or other native add-ons.
 if not EventUtil then EventUtil = { ContinueOnAddOnLoaded = function() end } end
 -- These native APIs exist on both supported clients. Most contracts do not
@@ -71,7 +87,10 @@ function Support.QoLStyleFixture(root, suite, palettes)
     _G.MSUFSuite = { Suite = suite, QoLVisualStyles = palettes or {
         [1] = { background = "0a1220", border = "41627a", accent = "57c7df",
             text = "f4f7fb", muted = "aab5c2" },
-    }, Finish = function(callback, ...) return true, callback(...) end, AnchorPoints = Support.AnchorPoints(root) }
+    }, Finish = function(callback, ...) return true, callback(...) end, AnchorPoints = Support.AnchorPoints(root),
+        RGB = suite.RGB }
+    -- The core's QoL card palette, which Bootstrap.lua publishes on the Suite table.
+    assert(loadfile(root .. "/MSUF_Suite/Core/QoLCardPalette.lua"))("MSUF_Suite", _G.MSUFSuite)
     assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Bootstrap.lua"))(
         "MSUF_Suite_QualityOfLife", {})
     _G.MSUFSuite = previous
@@ -343,9 +362,55 @@ end
 -- TooltipDataHandler.lua) for isolated tooltip helper tests: post-calls per
 -- tooltip type and line pre-calls are recorded; fixture.Run(kind, tooltip,
 -- data) runs the post-calls of one build. Loads the shared TooltipLines.lua.
+-- Loads the Suite's real catalog, editor and host in an isolated client for page contracts.
+function Support.MenuOptions(root, flavor)
+    flavor = flavor or "Mainline"
+    local host = root .. "/../MidnightSimpleUnitFrames-7.0"
+    local menuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
+    local mw = menuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true })
+    local env, world = mw.env, mw.world
+    local methods = world.widgets.Methods
+    for _, name in ipairs({ "ClearTextureSlice", "SetTextureSliceMargins", "SetTextureSliceMode", "SetGradient",
+        "SetVertexOffset", "SetStartPoint", "SetEndPoint", "SetThickness", "SetPointsOffset", "SetTextHeight" }) do
+        methods[name] = methods[name] or function(self, ...) self[name .. "Args"] = { ... } end
+    end
+    methods.GetUnboundedStringWidth = methods.GetUnboundedStringWidth or function(self) return self:GetStringWidth() end
+    methods.CreateMaskTexture = methods.CreateMaskTexture or function(self) return self:CreateTexture() end
+    methods.AddMaskTexture = methods.AddMaskTexture or function(self, mask) self.mask = mask end
+    methods.RemoveMaskTexture = methods.RemoveMaskTexture or function(self) self.mask = nil end
+    methods.IsVisible = function(self)
+        local parent = self:GetParent()
+        return self:IsShown() and (not parent or parent:IsVisible())
+    end
+    env.C_NamePlate = { GetNamePlates = function() return {} end, GetNamePlateForUnit = function() end }
+    env.IsControlKeyDown, env.IsShiftKeyDown = function() return false end, function() return false end
+    env.GetCurrentKeyBoardFocus = function() end
+    env.C_AddOns = {
+        IsAddOnLoaded = function(name) local loaded = name:match("^MidnightSimpleUnitFrames") ~= nil return loaded, loaded end,
+        DoesAddOnExist = function(name) return name:match("^MSUF_Suite") ~= nil end,
+        GetAddOnEnableState = function() return 2 end,
+        LoadAddOn = function() return false, "MISSING" end, GetNumAddOns = function() return 0 end,
+    }
+    env.InCombatLockdown = function() return false end
+    env.C_CVar.GetCVar = function() return "1" end
+    env.C_GameRules = { IsGameRuleActive = function() return false end }
+    local function LoadAddon(addon, ns)
+        for _, name in ipairs(Support.TocFiles(root, addon, flavor)) do
+            local ok, err = world:LoadFile(root .. "/" .. addon .. "/" .. name, addon, ns)
+            assert(ok, tostring(err))
+        end
+    end
+    LoadAddon("MSUF_Suite", {})
+    assert(env.MSUFSuite.Database.Initialize(nil))
+    local pages = {}
+    Support.InstallEditorLoader(env.C_AddOns, LoadAddon)
+    LoadAddon("MSUF_Suite_Options", pages)
+    return pages, mw
+end
+
 function Support.LoadTooltipPositions(root, ns)
     local catalogBuild = ns.CatalogBuild
-    ns.CatalogBuild = { Add = function() end, Module = function() end }
+    ns.CatalogBuild = { Add = function() end, Module = function() return { rules = { enabled = {} } } end }
     assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Tooltips.lua"))("MSUF_Suite", ns)
     ns.CatalogBuild = catalogBuild
 end
@@ -619,8 +684,42 @@ end
 -- One module's catalog defaults (MSUF_Suite/Core/Catalog/<file>.lua): the
 -- complete config the controller hands a module whose profile changed
 -- nothing. Tests then override only what they exercise.
+-- Isolated Nameplate runtime/preview fixtures need the same plate-kind keys and views as the core TOC.
+function Support.NameplateKinds(root, ns)
+    if ns.NameplateKinds then return ns.NameplateKinds end
+    if not ns.AnchorPoints then
+        local schema = {}
+        assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", schema)
+        ns.AnchorPoints, ns.AnchorLabels = schema.AnchorPoints, schema.AnchorLabels
+    end
+    if not (ns.NameplateExtensions and ns.NameplateExtensions.OpacityScopes and ns.NameplateExtensions.Kinds) then
+        assert(loadfile(root .. "/MSUF_Suite/Core/NameplateExtensions.lua"))("MSUF_Suite", ns)
+    end
+    assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateKindData.lua"))("MSUF_Suite", ns)
+    assert(loadfile(root .. "/MSUF_Suite/Core/NameplateKinds.lua"))("MSUF_Suite", ns)
+    return ns.NameplateKinds
+end
+
+-- Feed isolated drawing contracts the same per-type view tables Skin:Refresh builds.
+-- Their concise fixtures express a shared value once and can override one type with the current catalog key.
+function Support.NameplateConfig(ns, values)
+    local kinds, config = ns.NameplateKinds, {}
+    for key, value in pairs(values) do config[key] = value end
+    kinds.Each(function(legacy, _, stored)
+        if config[stored] == nil then config[stored] = values[legacy] end
+    end)
+    kinds.Resolve(config)
+    return config
+end
+
+function Support.NameplateViews(ns, values)
+    Support.NameplateConfig(ns, values)
+    return ns.NameplateKinds.Views
+end
+
 function Support.CatalogDefaults(root, id, file, client)
-    local ns = { Client = client or { isForever = false }, Text = function(text) return text end }
+    local ns = { Client = client or { isForever = false }, Text = function(text) return text end,
+        Public = function(value) return not (issecretvalue and issecretvalue(value)) end }
     assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", ns)
     file = file or (id:sub(1, 1):upper() .. id:sub(2))
     assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/" .. file .. ".lua"))("MSUF_Suite", ns)
@@ -705,7 +804,16 @@ end
 
 -- Kernel/MSUF_Libs.lua without optional LSM or a C_UIFileAsset inventory:
 -- addon paths are known; an unlisted native asset remains unknown, not false.
-function Support.HostMediaProviders(providers)
+function Support.HostMediaProviders(providers, util)
+    providers.MSUF_SetRoundLayoutToNearestPixel = function(region, enabled)
+        if not (region and type(region.SetRoundLayoutToNearestPixel) == "function") then return false end
+        region:SetRoundLayoutToNearestPixel(enabled ~= false)
+        return true
+    end
+    util.PreparePixelLayoutLeaf = function(region)
+        providers.MSUF_SetRoundLayoutToNearestPixel(region, true)
+        return region
+    end
     providers.MSUF_GetSharedMedia = function() return nil end
     providers.MSUF_IsKnownFileAsset = function(asset)
         if type(asset) ~= "string" or asset == "" then return false end

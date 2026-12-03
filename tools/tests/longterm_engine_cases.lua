@@ -239,12 +239,14 @@ assert(oneSlotCount==1 and reusedOnSwap and reusedNewIDs and #containers==second
 elseif selected == "datatext_style" then
 local H=dofile(root..'/tools/tests/suite_minimap_harness.lua')
 local W=H.New(root,arg[3] or 'Mainline',{beforeModules=function(world)
+    world.G.C_Secrets = world.G.C_Secrets or {}
     world.G.GetFramerate=function() return 80 end
     world.G.GetNetStats=function() return 0,0,30,50 end
     world.G.EventRegistry.RegisterFrameEventAndCallback=world.G.EventRegistry.RegisterCallback
     world.G.UpdateAddOnMemoryUsage=function() end
     world.G.GetAddOnMemoryUsage=function() return 14940 end
     world.G.C_AddOns.GetNumAddOns=function() return 1 end
+    world.G.C_AddOns.GetAddOnInfo=function() return 'MSUF_Suite' end
 end})
 W.LoadAddon('MSUF_Suite_DataTexts')
 local S,NS=W.S,W.Suite
@@ -254,6 +256,7 @@ assert(S.SetMany('dataTexts',{enabled=true,bar1Enabled=true,bar1Slot1=NS.DataTex
     bar1Slot2=NS.DataTextSourceIndex.memory,bar1Slot3=1,bar1Slot4=1,bar1Slot5=1,bar1Slot6=1,
     bar2Enabled=false,bar3Enabled=false,performanceLabels=true,colorMemoryUnit=true,memoryUnitColor='123456'}))
 local M=S.instances.dataTexts
+assert(S.RefreshAddonMemory(), 'explicit memory sample failed')
 M:UpdateSource('fpsLatency',true)
 M:UpdateSource('memory',true)
 local bar=M.bars[1]
@@ -345,7 +348,7 @@ GameFontHighlightSmall = { GetFont = function() return STANDARD_TEXT_FONT, 12, "
 local config = { windowScale=1, font="FancyFont", itemCountSize=12, inventoryColumns=12, fontRendering=2, qualityColor=false,
     inventoryView=1, bankView=1, showItemLevel=true, showBankItemLevel=true }
 local inherited, fancy = "Interface\\Fonts\\Global.ttf", "Interface\\Fonts\\Fancy.ttf"
-local S = { Config=function() return config end, BagsPaintPreviewWindow=function() end,
+local S = { Config=function() return config end, BagsPaintPreviewWindow=function() end, BagsPaintPreviewSlot=function() end,
     -- The Suite core's caption painter (MSUF_Suite/Core/WindowCaption.lua).
     WindowCaption={ Dress=function(cell, kind) cell.caption={ kind=kind } end,
         SetKind=function(cell, kind) cell.caption.kind=kind end },
@@ -358,10 +361,11 @@ local S = { Config=function() return config end, BagsPaintPreviewWindow=function
         g.width,g.height,g.rows,g.top,g.sidebar,g.panel,g.bottom=620,360,5,122,12,false,74
     end,
     BagsNewPreview=function() return { model={lineCount=2}, config={inventoryColumns=12} } end,
+    BagsReagentMerged=function() return true end,
     BagsPreviewLayout=function() return {
         {line=1,column=0,row={item={itemID=1,icon=135274,itemLevel=450,count=5,quality=3}}}
     } end }
-MSUFSuite = { Suite=S, Database={}, SuiteCatalog={bags={rules={}}},
+MSUFSuite = { Suite=S, Client={isForever=false}, Database={}, SuiteCatalog={bags={rules={}}},
     Registry={AddListener=function() end}, -- profile dialog behavior is outside this font probe
     BagsView={BLIZZARD_GRID=4}, FontRendering={SLUG=3,SHARP=2}, HostBridge={Menu2=function() return {} end},
     BagsGoldPeriod={SESSION=1,TODAY=2,BOTH=3},
@@ -392,9 +396,12 @@ P.PreviewCanvas = { Button=function() return Region() end, Text=function() retur
     Jump=function() return Region() end, Runtime=function() return true end, Changed=function() return true end,
     Watch=function(_,fn) paint=fn end }
 P.SetTranslatedText=Noop
+P.M.AddTooltip = Noop
 P.MenuWorkspace={FitHeader=Noop}
 C_Item={GetItemQualityColor=function() return 1,1,1 end}
-assert(loadfile(root.."/MSUF_Suite_Options/Pages/Bags/BagsPreview.lua"))("MSUF_Suite_Options",P)
+for _,file in ipairs({"BagsPreview","BagsPreviewList","BagsPreviewReagent"}) do
+    assert(loadfile(root.."/MSUF_Suite_Options/Pages/Bags/"..file..".lua"))("MSUF_Suite_Options",P)
+end
 local originalCreate,originalParent=CreateFrame,UIParent
 UIParent={GetWidth=function() return 1366 end,GetHeight=function() return 768 end}
 CreateFrame=function() return Region() end

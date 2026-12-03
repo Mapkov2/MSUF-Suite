@@ -37,11 +37,18 @@ HELPERS = {"suite_test_support.lua", "suite_minimap_harness.lua", "suite_bags_ha
            "suite_bh3_state_navigation_fixture.lua", "suite_inventory_tools_fixture.lua"}
 # The Suite supports Retail and WoW Forever only (Forever loads the Mainline TOC).
 FLAVORS = ("Mainline", "Forever")
+EDITOR_MODULES = ("nameplates", "minimap", "bags", "chat", "actionbars", "damageMeter", "skinning", "tooltipAppearance", "dataTexts")
+# The HUD page's tabs: one editor registry each (Pages/HUD/HUDRegistry.lua P.HUDRegistryTabs), per client.
+HUD_EDITOR_MODULES = {flavor: ("objectives", "runSummary", "announcements", "questProgress", "afkScreen", "planningTools",
+                               "hudVisibility", "characterPanel", "xpBar", "lootToastFilter",
+                               "skyriding" if flavor == "Mainline" else "flightTimer") for flavor in ("Mainline", "Forever")}
 EXTRA = {
     "suite_qol_additions_contract.lua": [[], ["Forever"]],
     "suite_tooltip_enchant_contract.lua": [[], ["Forever"]],
     "suite_tooltip_health_text_menu_contract.lua": [[], ["Forever"]],
     "suite_anchor_popup_choices_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    # The 3x3 anchor grid on MSUF 7.0's real Menu2.
+    "suite_anchor_grid_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_nameplates_friendly_visibility_contract.lua": [[], ["Forever"]],
     "suite_nameplates_friendly_rollback_contract.lua": [[], ["Forever"]],
     "suite_nameplate_extras_contract.lua": [[], ["Forever"]],
@@ -74,9 +81,14 @@ EXTRA = {
     "suite_bags_panel_companion_contract.lua": [[], ["Forever"]],
     "suite_bags_panel_contract.lua": [[], ["Forever"]],
     "suite_bags_menu_preview_contract.lua": [[flavor] for flavor in FLAVORS],
+    "suite_bags_preview_samples_contract.lua": [[flavor] for flavor in FLAVORS],
+    "suite_bags_inspector_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_bags_preview_geometry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_bags_reagent_merge_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_bags_slot_border_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_bags_caption_contract.lua": [[flavor] for flavor in FLAVORS],
+    # The shared preview toolbar (Menu/PreviewToolbar.lua) on MSUF 7.0's real Menu2 widgets.
+    "suite_preview_toolbar_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_chat_mover_popup_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_mover_popup_summary_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_chat_screen_coordinates_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
@@ -92,6 +104,23 @@ EXTRA = {
     "suite_buff_reminders_layout_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_zoom_tab_geometry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_nameplates_basics_view_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_nameplates_registry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_nameplates_inspector_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_nameplates_preview_truth_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_nameplates_shell_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_nameplates_search_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    # The shared editor shell (Menu/EditorShell.lua), once per module page that uses it; a module
+    # whose page is not ported yet runs on the contract's fixture registry (the generic page).
+    "suite_editor_shell_contract.lua": [[flavor, str(MSUF_70), module] for flavor in FLAVORS
+                                        for module in EDITOR_MODULES + HUD_EDITOR_MODULES[flavor]],
+    "suite_hud_registry_contract.lua": [[flavor] for flavor in FLAVORS],
+    "suite_hud_basics_view_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_damage_meter_inspector_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_skin_registry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_tooltips_basics_view_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_tooltips_registry_contract.lua": [[flavor] for flavor in FLAVORS],
+    "suite_minimap_basics_view_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_minimap_registry_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_nameplates_lazy_tabs_contract.lua": [
         [flavor, str(MSUF_70)] + (["fallback"] if fallback else [])
         for flavor in FLAVORS for fallback in (False, True)],
@@ -101,6 +130,7 @@ EXTRA = {
     "suite_chat_positions_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_chat_geometry_recovery_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_chat_preview_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_chat_preview_geometry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_damage_meter_recap_visuals_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_damage_meter_remote_spec_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_cdm_cold_catalog_contract.lua": [[flavor] for flavor in FLAVORS],
@@ -157,7 +187,7 @@ EXTRA = {
     "suite_damage_meter_styling_contract.lua": [[], ["Forever"]],
     "suite_damage_meter_audit_contract.lua": [[], ["Forever"]],
     "suite_damage_meter_work_budget_contract.lua": [[], ["recap"], ["hidden"], ["faded"], ["picker"], ["title"]],
-    "suite_meter_preview_editor_contract.lua": [[], ["Forever"]],
+    "suite_damage_meter_preview_geometry_contract.lua": [[], ["Forever"]],
     "suite_meter_icon_layout_contract.lua": [[], ["Forever"]],
     "suite_preview_quality_contract.lua": [[], ["Forever"]],
     "suite_preview_interaction_contract.lua": [[], ["Forever"]],
@@ -188,6 +218,8 @@ EXTRA = {
     "suite_bags_native_bar_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_datatexts_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_datatexts_gallery_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_datatexts_preview_geometry_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_datatexts_inspector_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_datatexts_security_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_datatexts_load_conditions_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_actionbars_contract.lua": [[], ["native"], ["forever"]],
@@ -215,6 +247,13 @@ def commands(test):
     return [[LUA, str(test), str(ROOT)] + extra for extra in EXTRA.get(test.name, [[]])]
 
 
+# Each variant uses a separate Lua process and constructs its own in-memory editor world.
+READ_ONLY_EDITOR_VARIANTS = {
+    "suite_editor_shell_contract.lua", "suite_menu_geometry_contract.lua", "suite_menu_ux_contract.lua",
+    "suite_nameplates_lazy_tabs_contract.lua", "suite_nameplates_preview_layout_contract.lua",
+    "suite_nameplates_search_contract.lua", "suite_options_menu_contract.lua", "suite_search_findability_contract.lua",
+}
+
 def run_commands(test):
     batch = commands(test)
 
@@ -223,8 +262,7 @@ def run_commands(test):
         env["PYTHONIOENCODING"] = "utf-8"
         return subprocess.run(command, cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace", env=env)
 
-    if test.name == "suite_search_findability_contract.lua":
-        # Every client/locale case uses its own read-only Lua world.
+    if test.name in READ_ONLY_EDITOR_VARIANTS and len(batch) > 1:
         with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
             yield from zip(batch, pool.map(run, batch))
     else:

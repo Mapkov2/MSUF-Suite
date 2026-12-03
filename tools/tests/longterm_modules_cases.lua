@@ -338,7 +338,7 @@ local S = { Finite = function(v) return type(v) == "number" end, Public = functi
     Dispatch = function(fn, ...) return fn(...) end }
 local NS = { Safety = { IsForbidden = function() return false end },
     MinimapShape = { SQUARE = 1, CIRCLE = 2, WIDE = 3 },
-    MinimapVisibility = { IN_COMBAT = 2, OUT_OF_COMBAT = 3 }, MinimapAnchorPoints = {} }
+    MinimapVisibility = { ALWAYS = 1, IN_COMBAT = 2, OUT_OF_COMBAT = 3, MOUSEOVER = 4, NEVER = 5 }, MinimapAnchorPoints = {} }
 local P = { NS = NS, Suite = S }
 local mask = { texture = "native-original-A" }
 function mask:GetTexture() return self.texture end
@@ -364,7 +364,7 @@ local S = { Finite = function(v) return type(v) == "number" end, Public = functi
     Dispatch = function(fn, ...) return fn(...) end }
 local NS = { Safety = { IsForbidden = function() return false end },
     MinimapShape = { SQUARE = 1, CIRCLE = 2, WIDE = 3 },
-    MinimapVisibility = { IN_COMBAT = 2, OUT_OF_COMBAT = 3 }, MinimapAnchorPoints = {} }
+    MinimapVisibility = { ALWAYS = 1, IN_COMBAT = 2, OUT_OF_COMBAT = 3, MOUSEOVER = 4, NEVER = 5 }, MinimapAnchorPoints = {} }
 local P = { NS = NS, Suite = S }
 local function newMask(texture)
     return { texture = texture, GetTexture = function(self) return self.texture end,
@@ -750,22 +750,40 @@ local NS = { Client = { isForever = false, isMainline = true }, Text = function(
     Safety = { IsForbidden = function() return false end } }
 local S = { Install = function(_, m) module = m end,
     Public = NS.Public,
+    CVarBaseline = function(_, key, current) return saved[key] or current end,
     RestoreCVar = function(_, key)
         if saved[key] ~= nil then live[key], saved[key] = saved[key], nil end
-    end }
+    end,
+    -- Runtime.lua S.ForgetCVar: the module stops owning the CVar and keeps its current value.
+    ForgetCVar = function(_, key) saved[key] = nil end }
 local function noop() end
 local function helper() return setmetatable({}, { __index = function() return noop end }) end
 C_CVar = { GetCVar = function(key) return live[key] end }
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Nameplates.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateDependencies.lua"))("MSUF_Suite", NS)
+-- What the core loads before any module: friendly plate visibility (Core/Bindings.lua, after the bar
+-- titles of Catalog/ActionBars.lua) and the shared plate kinds (Core/NameplateExtensions.lua).
+assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/ActionBars.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/Bindings.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateExtensions.lua"))("MSUF_Suite", NS)
 local P = { NS = NS, Suite = S }
+assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateKindData.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateKinds.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("MSUF_Suite_Nameplates", P)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/CVars.lua"))("MSUF_Suite_Nameplates", P)
-for _, name in ipairs({ "Layout", "Roles", "Text", "NameText", "Power", "Threat", "Level", "CastTime", "Auras", "KickReady", "Selection", "AuraColors", "AuraDisplay", "Extensions", "Status", "Geometry", "Mouseover", "FriendlyNames" }) do P[name] = helper() end
+for _, name in ipairs({ "Layout", "Roles", "Text", "NameText", "Power", "Threat", "Level", "CastTime", "Auras", "KickReady", "Selection", "AuraColors", "AuraDisplay", "Extensions", "Status", "Geometry", "Mouseover", "FriendlyNames",
+    "HealthAppearance", "EasyFeatures", "PersonalDisplay", "SlantedHealth" }) do P[name] = helper() end
+P.SlantedHealth.plans = {}
+for _, scope in ipairs(NS.NameplateKinds.List) do P.SlantedHealth.plans[scope] = { enabled = false } end
 P.Extensions.inUse = false
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Decor.lua"))("MSUF_Suite_Nameplates", P)
+assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateTextureRegions.lua"))("MSUF_Suite_Nameplates", P)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Textures.lua"))("MSUF_Suite_Nameplates", P)
+assert(loadfile(root .. "/MSUF_Suite_Nameplates/SkinListeners.lua"))("MSUF_Suite_Nameplates", P)
+assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateVisualState.lua"))("MSUF_Suite_Nameplates", P)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Skin.lua"))("MSUF_Suite_Nameplates", P)
 module.context = { CVar = function(_, key, value)
     if saved[key] == nil then saved[key] = live[key] end
@@ -815,10 +833,11 @@ cases.options_color = function(root, variant, flavor)
     local arg = {root, variant}
 local root=assert(arg[1])
 local captured,writes
-local P={S={},M={},T={},Tr=function(v) return v end,HM={ReleaseColorShortcut=function() end},
+local P={S={},M={},T={},OutlineFocus=function() end,Tr=function(v) return v end,HM={ReleaseColorShortcut=function() end},
     catalog={actionbars={rules={bar1BackgroundColor={default='102030'},bar2BackgroundColor={default='203040'}}}},
     W={AttachContextColorShortcut=function(_,opts) captured=opts;return {} end},
-    Suite={RGB=function(v) return v end}}
+    -- A Menu2 without the outline overview: HostBridgeMenu.lua's outline hooks do nothing there.
+    Suite={RGB=function(v) return v end,HostBridge={ConsiderOutlineColorShortcut=function() end}}}
 local scenario=arg[2] or 'retarget'
 local moduleID=scenario=='removed' and 'dataTexts' or 'actionbars'
 P.catalog.dataTexts=P.catalog.actionbars
@@ -1006,6 +1025,8 @@ local Suite={Suite=S,SuiteCatalog={actionbars={title='Action bars',rules=rules}}
     HostBridge={Menu2=function() return {} end},DB=a}
 assert(loadfile(root..'/MSUF_Suite/Core/Platform.lua'))('MSUF_Suite',Suite)
 Suite.InCombat=function() return false end
+local states={}
+S.ModuleState=function(id) states[id]=states[id] or {};return states[id] end
 MSUFSuite=Suite
 MSUF2={Widgets={},Theme={},ShowStatusFeedback=function() end}
 StaticPopup_ShowCustomGenericConfirmation=function(data) question=data end
@@ -1030,6 +1051,10 @@ if scenario:match('^save_') then
     else assert(writes==0,'old Save as dialog saved a different profile session') end
     return
 end
+-- The page attaches the shared editor shell (pattern v2); the copy path needs only the selected bar.
+P.ActionBarsAdapter={Bar=function() return 1 end,Available=function() return true end,BarOff=function() return false end,Editors={}}
+P.EditorRegistry={Module=function() return {adapter={}} end}
+P.EditorShell={Ensure=function(mod) mod.rows={EDITORS={},OVERLAY_TITLES={}};return mod end}
 assert(loadfile(root..'/MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua'))('MSUF_Suite_Options',P)
 local found,seen={},{}
 local function Visit(fn)
@@ -1043,7 +1068,6 @@ local function Visit(fn)
 end
 Visit(P.pages[1].build)
 assert(found.SelectCopyDestination and found.RunCopyTo,'real copy callbacks were not found')
-found.InitEditorData()
 found.SelectCopyDestination('all')
 found.RunCopyTo({Hide=function() end})
 assert(question and question.callback,'Copy All did not open its real confirmation')
@@ -1099,6 +1123,8 @@ local function Visit(fn)
     end
 end
 Visit(build)
+-- The page runs on the editor shell: the crest rows open the exported menus.
+for name,fn in pairs(P.DataTextEditors or {}) do found[name]=found[name] or fn end
 if scenario:match('^stage_') then
     P.S.DataTextExtraSources={CrestChoices=function() return {{order=1,currencyID=10}} end}
     assert(found.SeasonStagesMenu,'real stage chooser callback missing')({})
