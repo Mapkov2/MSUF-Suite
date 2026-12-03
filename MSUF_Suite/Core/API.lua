@@ -61,13 +61,21 @@ function API.IsInstallerPending() return Suite.Installer.IsFirstRunPending() end
 function API.IsInstallerOpen() return Suite.Installer.IsOpen() end
 
 ------------------------------------------------------------------ MSUF state
+-- Whether a plate type follows MSUF's bar look (its own bar look switch is off).
+local function SharesMSUFBars(config)
+    local Kinds = Suite.NameplateKinds
+    for _, kind in ipairs(Kinds.List) do
+        if not config[Kinds.Key(kind, "barsOverride")] then return true end
+    end
+    return false
+end
 function API.OnMSUFProfileChanged(name, reason)
     local same = Suite.Database.GetActiveProfileName() == name
     local ok = Suite.OnMSUFProfileChanged(name, reason)
     if same and ok then
         local controller = Suite.Suite
         local instance = controller.instances.nameplates
-        if instance and instance.active and not instance.config.barsOverride then controller.Apply("nameplates") end
+        if instance and instance.active and SharesMSUFBars(instance.config) then controller.Apply("nameplates") end
     end
     return ok
 end

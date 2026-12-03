@@ -22,7 +22,8 @@ SlashCmdList = {}
 InCombatLockdown = function() return combat end
 Minimap = { SetMaskTexture = function() end }
 -- Neither MapkoSkin nor the Suite skin is installed.
-C_AddOns = { DoesAddOnExist = function() return false end, IsAddOnLoaded = function() return false end }
+C_AddOns = { DoesAddOnExist = function() return false end, IsAddOnLoaded = function() return false end,
+    LoadAddOn = function() return false, "MISSING" end }
 MapkoSkin = setmetatable({}, { __index = function() error("profiles read the skin owner") end })
 Enum = { CompressionMethod = { Deflate = 1 } }
 -- Deferred storage scheduling is exercised separately from this synchronous profile fixture.
@@ -101,14 +102,16 @@ local function Encode(payload)
     return "MSUFM2:" .. MSUF_EncodeCompactTable(payload, "MSUF3")
 end
 local config = S.Config("nameplates")
-config.enemyAurasOffsetX, config.enemyAurasOffsetY, config.auraDisplayEnabled = 37, -11, true
+config.enemyAurasOffsetX, config.enemyAurasOffsetY, config.auraEnemyDotsVisible = 37, -11, true
+-- Profiles from another revision can retain keys outside this catalog.
+config.retainedProfileMetadata = "keep"
 config.auraEnemyDotsSize, config.enemyHealthWidthDelta, config.enemyRoleColors = 29, 177, true
 local original = assert(IO.ExportModule("nameplates"))
 local packet = Decode(original)
 assert(packet.nameplateShared.nameplates.fontSize == 12 and packet.nameplateShared.general.kickReadyStyle == "border",
     "full export dropped shared typography or interrupt settings")
 local casting = Decode(assert(IO.ExportModule("nameplates", { nameplateSections = { casts = true } })))
-assert(casting.settings.interruptFeedbackEnabled ~= nil and casting.settings.enemyNameDuringCast ~= nil
+assert(casting.settings.enemyInterruptFeedbackEnabled ~= nil and casting.settings.neutralInterruptFeedbackEnabled ~= nil and casting.settings.enemyNameDuringCast ~= nil
     and casting.settings.enemyHealthWidthDelta == nil, "cast feedback escaped its transfer group")
 local selection = { nameplateSections = { auras = true } }
 local partial = Decode(assert(IO.ExportModule("nameplates", selection)))
@@ -131,7 +134,8 @@ local beforeX, beforePadding, beforeFont = S.Config("nameplates").enemyAurasOffs
 fail = true
 assert(not P.ImportModule(Encode(changed)), "rejected shared settings were reported as successful")
 assert(S.Config("nameplates").enemyAurasOffsetX == beforeX and live.nameplateDebuffPadding == beforePadding
-    and host.nameplates.fontSize == beforeFont, "shared failure left partial module or native state")
+    and host.nameplates.fontSize == beforeFont and config.retainedProfileMetadata == "keep",
+    "shared failure left partial module or native state")
 local failedPoint = assert(P.CaptureWorkbenchSkin())
 failedPoint.nameplateSharedExact = nil
 failedPoint.nameplateShared.nameplates.fontSize = 44
@@ -188,8 +192,8 @@ for _, key in ipairs({ "compact", "tank", "dots", "pvp" }) do
     assert(builtin.nameplateCVars.nameplateDebuffPadding == "1", "built-in inherited a native setting")
     distinct[key] = builtin.settings
 end
-assert(distinct.compact.enemyHealthWidthDelta == 120 and distinct.tank.enemyTankMode and distinct.dots.auraDisplayEnabled
-    and distinct.pvp.focusScaleEnabled, "built-in templates are incomplete")
+assert(distinct.compact.enemyHealthWidthDelta == 120 and distinct.tank.enemyTankMode and distinct.dots.auraScalePercent == 120
+    and distinct.pvp.enemyFocusScaleEnabled, "built-in templates are incomplete")
 fontScope = false
 fontScope = false
 local beforeTypography = Suite.CopyValue(Suite.DB.nameplateShared)
@@ -202,7 +206,7 @@ assert(slug.fontFlags == "OUTLINE,SLUG" and not slug.fontShadow, "portable SLUG 
 Suite.DB.nameplateShared = beforeTypography
 -- A profile from before the split keeps its shared pattern in each rendered category.
 do
-    local legacy = { suite = { schema = 1, revision = S.MigrationRevision - 1, modules = { nameplates = {
+    local legacy = { suite = { schema = 1, revision = Support.MigrationStep(root, "Steps.NameplateHighlightPatterns") - 1, modules = { nameplates = {
         targetPatternTexture = "legacy", targetPatternAlpha = 0, friendlyTargetPatternTexture = "",
     } } } }
     local imported = assert(Suite.ProfileIO.PrepareTable(legacy))
@@ -269,8 +273,8 @@ do
     available = true
 end
 assert(not Suite.SuiteCatalog.nameplates.rules.enemyFillTexture, "retired texture finish is still in the catalog")
-local textureRule = Suite.SuiteCatalog.nameplates.rules.nativeHealthFillTexture
-assert(profiles.SettingGroup("nativeHealthFillTexture", textureRule) == "layout", "health textures exported as typography")
+local textureRule = Suite.SuiteCatalog.nameplates.rules.enemyNativeHealthFillTexture
+assert(profiles.SettingGroup("enemyNativeHealthFillTexture", textureRule) == "layout", "health textures exported as typography")
 assert(not profiles.Save("Duplicate", saved), "save silently overwrote a named template")
 assert(profiles.Save("Duplicate", saved, true), "explicit template update failed")
 do

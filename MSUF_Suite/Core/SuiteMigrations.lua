@@ -482,6 +482,8 @@ function Steps.NameplateBarsOverride(modules)
     local rules = NS.SuiteCatalog.nameplates.rules
     for key, value in pairs(plates) do
         local rule = rules[key]
+        -- An old import may name a shared rule whose catalog entry now lives under the Enemy type.
+        if not rule and NS.NameplateKinds.BitsOf[key] then rule = rules[NS.NameplateKinds.Key("enemy", key)] end
         if rule and value ~= rule.default and (rule.section == "barGradients" or rule.section == "frameOutline"
             or key == "nativeHealthFillTexture" or key == "nativeHealthBackgroundTexture"
             or key == "hideHealthBarBorders" or key == "enemyBorderSize" or key == "friendlyBorderSize"
@@ -564,4 +566,107 @@ function Steps.RecordModuleLooks(modules, db)
         if config and next(config) ~= nil then records[id] = NS.SuiteLooks.RecordFor(id, config, db.globalLook) end
     end
     db.moduleLooks = next(records) and records or nil
+end
+
+-- Every plate type got its own copy of each setting it shared with another type (NameplateKinds.lua). A type's
+-- own look (the Frame Outline and Textures & Gradient overrides over the shared values) and the separate neutral and
+-- friendly NPC health bar sizes fold into its settings first: a type keeps the value it drew with, so no plate
+-- changes its look. The shared Bar-look switch becomes the switch of every type that drew with a custom bar look.
+local OUTLINE_FIELDS = { "OutlineMode", "BorderEnabled", "NativeBorderEnabled", "BorderSize", "BorderColor", "BorderStyle",
+    "OuterFrame", "OuterFrameSize", "OuterFrameColor", "ShadowEnabled", "GlowEnabled", "GlowMode", "GlowColor", "EffectSize" }
+local TEXTURE_FIELDS = { "nativeHealthFillTexture", "nativeHealthBackgroundTexture", "healthGradientEnabled",
+    "healthGradientStrength", "healthGradientColor", "healthGradientDirLeft", "healthGradientDirRight",
+    "healthGradientDirUp", "healthGradientDirDown", "healthGlossEnabled", "healthGlossStrength" }
+local STYLE_SWITCHES = { "StyleOutlineOverride", "StyleOutlineOverrideSaved", "StyleTexturesOverride",
+    "StyleTexturesOverrideSaved" }
+local SIZE_UNITS = { { kind = "neutral", side = "enemy", unit = "neutralNpc" },
+    { kind = "friendlyNpc", side = "friendly", unit = "friendlyNpc" } }
+
+local function Capital(text) return (text:gsub("^%l", string.upper)) end
+
+-- Fills `folded` with the value a plate type drew for each field of one own-look group.
+local function FoldLook(plates, folded, kind, fields, legacyOf, useOwn)
+    local Kinds = NS.NameplateKinds
+    for _, field in ipairs(fields) do
+        local legacy = legacyOf(Kinds.Side[kind], field)
+        local value = plates[legacy]
+        local own = plates[kind .. "Style" .. Capital(field)]
+        if useOwn and own ~= nil then value = own end
+        if value ~= nil then folded[Kinds.Key(kind, legacy)] = value end
+    end
+end
+
+local function FoldLooks(plates, folded)
+    local Kinds = NS.NameplateKinds
+    for _, kind in ipairs(Kinds.List) do
+        local outline = plates[kind .. "StyleOutlineOverride"] == true
+        local textures = plates[kind .. "StyleTexturesOverride"] == true
+        FoldLook(plates, folded, kind, OUTLINE_FIELDS, function(side, field) return side .. field end, outline)
+        FoldLook(plates, folded, kind, TEXTURE_FIELDS, function(_, field) return field end, textures)
+        folded[Kinds.Key(kind, "barsOverride")] = plates.barsOverride == true or outline or textures
+        folded[Kinds.Key(kind, "barsOverrideSaved")] = plates.barsOverrideSaved == true
+            or plates[kind .. "StyleOutlineOverrideSaved"] == true or plates[kind .. "StyleTexturesOverrideSaved"] == true
+    end
+    for _, item in ipairs(SIZE_UNITS) do
+        local own = plates[item.unit .. "SizeOverride"] == true
+        for _, field in ipairs({ "HealthWidthDelta", "HealthHeightDelta" }) do
+            local value = plates[item.side .. field]
+            if own and plates[item.unit .. field] ~= nil then value = plates[item.unit .. field] end
+            folded[item.kind .. field] = value
+            -- Friendly NPC reused the old override's key. Only an old-format switch makes this a legacy value.
+            if item.kind == item.unit and plates[item.unit .. "SizeOverride"] ~= nil then plates[item.kind .. field] = value end
+        end
+    end
+end
+
+local function RetirePerType(plates)
+    local Kinds = NS.NameplateKinds
+    for _, kind in ipairs(Kinds.List) do
+        for _, switch in ipairs(STYLE_SWITCHES) do plates[kind .. switch] = nil end
+        for _, field in ipairs(OUTLINE_FIELDS) do plates[kind .. "Style" .. field] = nil end
+        for _, field in ipairs(TEXTURE_FIELDS) do plates[kind .. "Style" .. Capital(field)] = nil end
+    end
+    for _, item in ipairs(SIZE_UNITS) do
+        plates[item.unit .. "SizeOverride"] = nil
+        if item.unit == "neutralNpc" then
+            plates.neutralNpcHealthWidthDelta, plates.neutralNpcHealthHeightDelta = nil, nil
+        end
+    end
+end
+
+-- Gives each plate type the value a split setting had (a key the profile holds already is kept; folded: values a
+-- step worked out for the stored keys) and drops the old key unless a type still stores it under that name.
+local function CopyToKinds(plates, legacy, bits, folded)
+    local Kinds = NS.NameplateKinds
+    local source, kept = plates[legacy], false
+    for _, kind in ipairs(Kinds.List) do
+        if bits % (Kinds.Bit[kind] * 2) >= Kinds.Bit[kind] then
+            local key = Kinds.Key(kind, legacy)
+            kept = kept or key == legacy
+            -- Only a kept legacy key may be replaced by an active old override. Explicit split destinations win.
+            if key == legacy or plates[key] == nil then
+                local value = folded and folded[key]
+                if value == nil then value = source end
+                if value ~= nil then plates[key] = value end
+            end
+        end
+    end
+    if not kept then plates[legacy] = nil end
+end
+
+local SPLIT_LATER = { highlightAggro = 3, highlightAggroColor = 3, highlightAggroOverride = 3, look = 15 }
+
+function Steps.NameplatePerType(modules)
+    local plates, Kinds = Module(modules, "nameplates"), NS.NameplateKinds
+    if not plates then return end
+    local folded = {}
+    FoldLooks(plates, folded)
+    -- Replay revision 36 with its original key set, including the then-current master.
+    for legacy, bits in pairs(Kinds.BitsOf) do
+        if not SPLIT_LATER[legacy] then
+            CopyToKinds(plates, legacy, legacy == "enemyTargetMarker" and 3 or bits, folded)
+        end
+    end
+    CopyToKinds(plates, "auraDisplayEnabled", Kinds.ALL, folded)
+    RetirePerType(plates)
 end

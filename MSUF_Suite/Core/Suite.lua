@@ -134,6 +134,7 @@ local MIGRATIONS = {
     { run = Steps.BagsDefaultBorder },
     { run = Steps.FloatingXP },
     { run = Steps.NameplateHighlightPatterns },
+    { run = Steps.NameplatePerType },
 }
 S.MigrationRevision = #MIGRATIONS
 local REPAIRS = {

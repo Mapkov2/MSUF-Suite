@@ -22,7 +22,19 @@ function Profiles.Selection(options)
     return selected
 end
 
+-- The name a setting had before every plate type got its own copy: the groups sort a setting by it, so a plate
+-- type's copy lands where the shared setting did.
+local legacyNames
+local function LegacyName(key)
+    if not legacyNames then
+        legacyNames = {}
+        NS.NameplateKinds.Each(function(legacy, _, stored) legacyNames[stored] = legacy end)
+    end
+    return legacyNames[key] or key
+end
+
 function Profiles.SettingGroup(key, rule)
+    key = LegacyName(key)
     local section = rule.section or ""
     if section == "auraColors" or section == "barGradients" or section:match("StyleOutline$")
         or section:match("StyleTextures$") then return "colors" end
@@ -36,11 +48,18 @@ function Profiles.SettingGroup(key, rule)
     return "layout"
 end
 
-function Profiles.FilterSettings(settings, selected)
+-- After normalizing a partial module string, omit new friendly arrow switches the string could not supply.
+-- Prior to revision 40 its enemyTargetMarker supplied both; current module strings name them independently.
+local function CarriedArrow(source, key, revision)
+    if not source or key ~= "friendlyTargetMarker" and key ~= "friendlyNpcTargetMarker" then return true end
+    return source[key] ~= nil or (revision or 0) < 40 and source.enemyTargetMarker ~= nil
+end
+
+function Profiles.FilterSettings(settings, selected, source, revision)
     local result, rules = {}, NS.SuiteCatalog[ID].rules
     for key, value in pairs(settings) do
         local rule = rules[key]
-        if rule and key ~= "protectImport" and key ~= "nativeProfileMode"
+        if rule and key ~= "protectImport" and key ~= "nativeProfileMode" and CarriedArrow(source, key, revision)
             and (not selected or selected[Profiles.SettingGroup(key, rule)]) then result[key] = value end
     end
     return result
@@ -70,12 +89,25 @@ local BUILTINS = {
         interruptFeedbackEnabled = true, enemyExtraTextThreat = true,
         enemyHealthWidthDelta = 150, enemyHealthHeightDelta = 16, targetScaleEnabled = true, targetScalePercent = 120 } },
     { key = "dots", label = "DoT", settings = { enemyHealthWidthDelta = 150, enemyHealthHeightDelta = 14,
-        auraDisplayEnabled = true, auraScaleMode = 2, auraScalePercent = 120, executePulseEnabled = true,
+        auraScaleMode = 2, auraScalePercent = 120, executePulseEnabled = true,
         enemyNameDuringCast = 2, interruptFeedbackEnabled = true, enemyExtraTextForces = true } },
     { key = "pvp", label = "PvP", settings = { enemyFocusMarker = true, focusScaleEnabled = true, focusScalePercent = 115,
         interruptFeedbackEnabled = true, enemyExtraTextTarget = true, enemyHealthWidthDelta = 155,
         enemyHealthHeightDelta = 16, targetScaleEnabled = true, targetScalePercent = 125 } },
 }
+
+-- The stored keys a template value goes to: a template names its settings the way they were named before the
+-- plate types split, so the value reaches every plate type the setting applies to.
+local function StoredKeys(legacy)
+    local Kinds = NS.NameplateKinds
+    local bits = Kinds.BitsOf[legacy]
+    if not bits then return { legacy } end
+    local keys = {}
+    for _, kind in ipairs(Kinds.List) do
+        if bits % (Kinds.Bit[kind] * 2) >= Kinds.Bit[kind] then keys[#keys + 1] = Kinds.Key(kind, legacy) end
+    end
+    return keys
+end
 
 local function Store()
     local root = NS.RootDB
@@ -116,15 +148,18 @@ local function Builtin(entry)
     local catalog = NS.SuiteCatalog[ID]
     local settings = NS.CopyValue(NS.Defaults.suite.modules[ID])
     for key, value in pairs(catalog.look.presets[4]) do settings[key] = value end
-    settings.enabled, settings.enemy, settings.friendly, settings.look = true, true, true, 3
+    settings.enabled, settings.enemy, settings.friendly = true, true, true
+    for _, kind in ipairs(NS.NameplateKinds.List) do settings[NS.NameplateKinds.Key(kind, "look")] = 3 end
     settings.auraScaleMode, settings.auraScalePercent = 2, 100
     settings.personalAuras, settings.friendlyNpcDebuffs = 2, 2
     for _, group in ipairs(NS.NameplateStyle.AuraGroups) do
         settings[group.key .. "AuraMode"] = 2
         settings[group.key .. "Buffs"], settings[group.key .. "Debuffs"], settings[group.key .. "Control"] = true, true, true
     end
-    for key, value in pairs(entry.settings) do
-        if catalog.rules[key] then settings[key] = value end
+    for legacy, value in pairs(entry.settings) do
+        for _, key in ipairs(StoredKeys(legacy)) do
+            if catalog.rules[key] then settings[key] = value end
+        end
     end
     return NS.ProfileIO.EncodeNameplateProfile(settings, NS.ProfileIO.DefaultNameplateCVars(),
         { version = 1, nameplates = DefaultTypography(), general = DefaultInterrupts() })
@@ -213,7 +248,7 @@ end
 local previous
 local function CaptureSetup()
     local db = NS.DB
-    return { profile = NS.Database.GetActiveProfileName(), owner = db, settings = NS.CopyValue(NS.Suite.Config(ID)),
+    return { profile = NS.Database.GetActiveProfileName(), owner = db, settings = NS.SuiteProfiles.CaptureModuleSettings(ID),
         native = NS.ProfileIO.NameplateSnapshot(db.nameplateCVars), shared = NS.ProfileIO.CaptureNameplateUndo(),
         storedNative = NS.CopyValue(db.nameplateCVars), storedShared = NS.CopyValue(db.nameplateShared),
         pending = NS.CopyValue(db.nameplateSharedPending), look = db.suite.moduleLooks and db.suite.moduleLooks[ID] }

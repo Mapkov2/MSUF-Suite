@@ -2,14 +2,16 @@ local _, P = ...
 local ID, Tr = "nameplates", P.Tr
 local Layers = P.NameplatesEditorLayers
 local X = P.Suite.NameplateExtensions
+local function State() return P.NameplatesPreviewState end
 local Templates = {}
 P.NameplatesLayoutTemplates = Templates
 
+-- side: the legacy-name side of the plate type's settings (State.SettingKey gives the type's own key).
 local SCOPES = {
     enemy = { label = "Enemy", side = "enemy", auras = { "enemyNpc", "enemyPlayer" } },
-    neutral = { label = "Neutral", side = "enemy", dimensions = "neutralNpc" },
+    neutral = { label = "Neutral", side = "enemy" },
     friendly = { label = "Friendly", side = "friendly", auras = { "friendlyPlayer" } },
-    friendlyNpc = { label = "Friendly NPC", side = "friendly", dimensions = "friendlyNpc" },
+    friendlyNpc = { label = "Friendly NPC", side = "friendly" },
 }
 
 local classic = { label = "Classic", description = "Reset the layout elements to their MSUF defaults." }
@@ -28,71 +30,53 @@ local ALL_TEMPLATES = { classic, minimal, tank, interrupter, pvp }
 local NPC_TEMPLATES = { classic, minimal }
 local CUSTOM_AURAS, SHOW_AURAS = 2, 2
 
-local function Setting(values, key, value)
+-- name: a setting's legacy name or a stored key; it is written for the plate type scopeKey.
+local function Setting(values, scopeKey, name, value)
     local spec = P.catalog[ID]
-    local rule = spec.rules[key]
+    local key = State().SettingKey(scopeKey, name)
+    local rule = key and spec.rules[key]
     if not rule or not spec.controlAvailable(rule) then return end
     if value == nil then value = rule.default end
     if P.Get(ID, key) ~= value then values[key] = value end
 end
 
-local function Dimensions(values, config, scope, template)
-    if not scope.dimensions then
-        Setting(values, scope.side .. "HealthHeightDelta", template.height)
-        return
-    end
-    local kind = scope.dimensions
-    if template == classic then
-        Setting(values, kind .. "SizeOverride")
-        Setting(values, kind .. "HealthWidthDelta")
-        Setting(values, kind .. "HealthHeightDelta")
-        return
-    end
-    local width, height = X.HealthDimensions(config, scope.side, kind)
-    local desired = template.height or 0
-    if height == desired then return end
-    -- Turning on the existing size override must keep the inherited width.
-    Setting(values, kind .. "SizeOverride", true)
-    Setting(values, kind .. "HealthWidthDelta", width)
-    Setting(values, kind .. "HealthHeightDelta", desired)
-end
-
-local function Auras(values, scope, template)
+-- The aura groups are Blizzard's (one per group, not per plate type): only the enemy and friendly tabs write them.
+local function Auras(values, scopeKey, scope, template)
     for _, kind in ipairs(scope.auras) do
-        Setting(values, kind .. "AuraMode", template ~= classic and CUSTOM_AURAS or nil)
-        Setting(values, kind .. "Debuffs", template.debuffs)
-        Setting(values, kind .. "Buffs", template.buffs)
-        Setting(values, kind .. "Control", template.control)
+        Setting(values, scopeKey, kind .. "AuraMode", template ~= classic and CUSTOM_AURAS or nil)
+        Setting(values, scopeKey, kind .. "Debuffs", template.debuffs)
+        Setting(values, scopeKey, kind .. "Buffs", template.buffs)
+        Setting(values, scopeKey, kind .. "Control", template.control)
     end
 end
 
-local function SideElements(values, ui, scope, template)
+local function SideElements(values, ui, scopeKey, scope, template)
     local side = scope.side
-    Setting(values, side .. "NameVisible", template.name)
-    Setting(values, side .. "HealthTextVisible", template.healthText)
-    Setting(values, side .. "LevelEnabled", template.level)
-    Setting(values, side .. "CastTimeEnabled", template.castTime)
-    Setting(values, side .. "CastHeight", template.castHeight)
-    Setting(values, side .. "CastIconSize", template.castIcon)
-    Setting(values, Layers.DecorSetting(ui, "glow"), template.glow)
-    if side == "enemy" then Setting(values, "enemyPowerEnabled", template.power) end
-    Auras(values, scope, template)
+    Setting(values, scopeKey, side .. "NameVisible", template.name)
+    Setting(values, scopeKey, side .. "HealthTextVisible", template.healthText)
+    Setting(values, scopeKey, side .. "LevelEnabled", template.level)
+    Setting(values, scopeKey, side .. "CastTimeEnabled", template.castTime)
+    Setting(values, scopeKey, side .. "CastHeight", template.castHeight)
+    Setting(values, scopeKey, side .. "CastIconSize", template.castIcon)
+    Setting(values, scopeKey, Layers.DecorSetting(ui, "glow"), template.glow)
+    if side == "enemy" then Setting(values, scopeKey, "enemyPowerEnabled", template.power) end
+    Auras(values, scopeKey, scope, template)
 end
 
 local function Values(ui, scopeKey, scope, template)
     local values = {}
-    Dimensions(values, P.S.Config(ID), scope, template)
+    Setting(values, scopeKey, scope.side .. "HealthHeightDelta", template.height)
     if scope.auras then
-        SideElements(values, ui, scope, template)
+        SideElements(values, ui, scopeKey, scope, template)
     elseif scopeKey == "friendlyNpc" then
-        Setting(values, "friendlyNpcDebuffs", template.debuffs and SHOW_AURAS or nil)
+        Setting(values, scopeKey, "friendlyNpcDebuffs", template.debuffs and SHOW_AURAS or nil)
     end
     return values
 end
 
 local function CanApply(ui, scopeKey)
     return not P.Combat() and ui.scope == scopeKey and not Layers.NPCWorldNames(ui)
-        and P.Get(ID, "enabled") and P.Get(ID, "look") ~= 2 and P.Get(ID, X.SkinKeys[scopeKey])
+        and P.Get(ID, "enabled") and P.NameplatesPreviewState.Setting(scopeKey, "look") ~= 2 and P.Get(ID, X.SkinKeys[scopeKey])
         and P.Available(ID)
 end
 
@@ -130,7 +114,7 @@ function Templates.Open(ui, anchor)
             local item = template
             local row = menu:CreateButton(Tr(item.label), function() Confirm(ui, scopeKey, scope, item) end)
             local description = scopeKey == "enemy" and item.enemyDescription
-                or scope.dimensions and item.npcDescription or item.description
+                or not scope.auras and item.npcDescription or item.description
             if row and row.SetTooltip then row:SetTooltip(function(tip) tip:SetText(Tr(description)) end) end
         end
     end)

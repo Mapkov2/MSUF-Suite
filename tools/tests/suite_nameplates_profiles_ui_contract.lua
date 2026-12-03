@@ -79,6 +79,7 @@ local function Open(host, flavor)
         return Suite.CopyValue(encoded[tonumber(text:match("^MSUF3:UITOKEN(%d+)$"))])
     end
     Suite.Suite.Config("nameplates").enabled = true
+    dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, function(addon, ns) Load(root, mw.world, addon, ns) end)
     Load(root, mw.world, "MSUF_Suite_Options", P)
     return mw, P, Suite, MenuWorld
 end
@@ -108,8 +109,10 @@ local function Verify(host, flavor)
         local result = grid(ctx, parent, spec)
         for _, row in ipairs(spec.rows) do
             local section = row.sectionId
-            rows[section], controls[section] = rows[section] or {}, controls[section] or {}
-            rows[section][row.id], controls[section][row.id] = row, result.controls[row.id]
+            if section and row.id then
+                rows[section], controls[section] = rows[section] or {}, controls[section] or {}
+                rows[section][row.id], controls[section][row.id] = row, result.controls[row.id]
+            end
         end
         return result
     end
@@ -144,23 +147,29 @@ local function Verify(host, flavor)
         if expectedFailure then assert(feedback and feedback[2] == "danger", "expected failure for " .. label)
         else assert(not feedback or feedback[2] ~= "danger", feedback and feedback[1]) end
     end
-    local basics = "suite_nameplates_enemyBasics"
-    Expand(basics)
-    assert(not (rows[basics] and rows[basics].look), "a category still renders the global Look control")
-    local general = "suite_nameplates_general"
-    Expand(general)
-    assert(P.NameplatesWorkspace.Kind() == "general", "opening the global settings did not select General")
-    assert(rows[general].look and not rows[general].nameplatePreset, "General must keep Look without the template selector")
-    for _, label in ipairs({ "Quick Setup", "Preview template", "Show original" }) do
-        assert(not (buttons[basics] and buttons[basics][label]), "Basics kept " .. label)
+    for _, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
+        local key = kind .. "Look"
+        assert(P.OpenNameplateSetting(key), "the editor cannot open " .. key)
+        mw:RunTimers(1000)
+        local scope, part = P.NameplatesNav.Current()
+        assert(scope == kind and part == "plate" and P.catalog.nameplates.rules[key],
+            "the look control did not open in Whole nameplate for " .. kind)
+    end
+    assert(not P.catalog.nameplates.rules.look and not P.catalog.nameplates.rules.nameplatePreset,
+        "an obsolete global Look or template setting is still registered")
+    for _, sectionButtons in pairs(buttons) do
+        for _, label in ipairs({ "Quick Setup", "Preview template", "Show original" }) do
+            assert(not sectionButtons[label], "the editor still renders " .. label)
+        end
     end
     local fonts = "opt_fonts_host_nameplates"
     assert(not P.NameplatesWorkspace.Open("profiles"), "Templates is still a top-level Nameplates tab")
     assert(not P.NameplatesWorkspace.Open("shared"), "Shared is still a top-level Nameplates tab")
-    assert(not M.cache.suite_nameplates.sections.suite_nameplates_profiles and not input, "the dedicated profile UI survived")
+    local pageSections = M.cache.suite_nameplates.sections or {}
+    assert(not pageSections.suite_nameplates_profiles and not input, "the dedicated profile UI survived")
     -- MSUF's castbar menu owns the interrupt-ready look and switch for castbars
     -- and nameplates alike: this page has no section, row or color for them.
-    assert(M.cache.suite_nameplates.sections.suite_nameplates_host_general == nil,
+    assert(pageSections.suite_nameplates_host_general == nil,
         "nameplates kept an interrupt readiness section of their own")
     local config = Suite.Suite.Config("nameplates")
     if P.NameplateFonts.HasLinks() then

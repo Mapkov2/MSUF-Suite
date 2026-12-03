@@ -174,9 +174,13 @@ UnitIsPlayer = function(unit)
     local plate = C_NamePlate.GetNamePlateForUnit(unit)
     return plate and plate.UnitFrame.isPlayer == true or false
 end
-UnitReaction = function() return nil end
+UnitReaction = function(unit)
+    local plate = C_NamePlate.GetNamePlateForUnit(unit)
+    if plate then return plate.UnitFrame.isFriend and 5 or 2 end
+end
 UnitClassification = function() return "normal" end
-Enum = { SecondsFormatterInterval = { Seconds = 1 }, SecondsFormatterAbbreviation = { OneLetter = 2 },
+Enum = { PvPUnitClassification = { FlagCarrierHorde = 1, FlagCarrierAlliance = 2 },
+    SecondsFormatterInterval = { Seconds = 1 }, SecondsFormatterAbbreviation = { OneLetter = 2 },
     DurationTextBindingProperty = { RemainingDuration = 0, ElapsedDuration = 2, TotalDuration = 4 } }
 C_StringUtil = { CreateNumericRuleFormatter = function()
     return { AddBreakpoint = function() end, SetBreakpoints = function() end }
@@ -213,6 +217,7 @@ C_NamePlate = {
 }
 
 ------------------------------------------------------------------ Suite
+C_Spell = { EnableSpellRangeCheck = function() end }
 local NS = {
     Client = { isForever = false, isMainline = true }, Text = function(value) return value end,
     Public = function(value) return not issecretvalue(value) end, IsSecret = issecretvalue, RGB = RGB,
@@ -222,9 +227,10 @@ local NS = {
     ResolveFont = function(key) if key ~= "" then return key end end,
     Dispatch = function(callback, ...) return callback(...) end,
     -- MSUF without the interrupt-ready engine: KickReady.lua stays idle.
-    HostBridge = { KickReady = function() return nil end },
+    HostBridge = { SharedNameplateBars = function() return nil end, KickReady = function() return nil end },
 }
-for _, file in ipairs({ "SuiteCatalog", "NameplateStyle", "NameplateAuraDisplay", "NameplateExtensions", "Catalog/Nameplates", "Catalog/NameplateExtensions" }) do
+for _, file in ipairs({ "Database", "SuiteCatalog", "HostBridge", "HostBridgeRuntime", "HostBridgeBars", "NameplateHostSettings",
+    "NameplateStyle", "NameplateShape", "NameplateGradient", "GlossMaterial", "NameplateDecor", "NameplateAuraDisplay", "NameplateExtensions", "Catalog/NameplateKindData", "NameplateKinds", "Catalog/Nameplates", "Catalog/NameplateDependencies", "Catalog/NameplateExtensions", "Catalog/NameplateKinds" }) do
     assert(loadfile(root .. "/MSUF_Suite/Core/" .. file .. ".lua"))("MSUF_Suite", NS)
 end
 local spec, Style = NS.SuiteCatalog.nameplates, NS.NameplateStyle
@@ -236,13 +242,13 @@ end
 
 ------------------------------------------------------------------ catalog
 -- Every new setting starts on today's look, in no look preset of its own.
-local TODAY = { mouseoverHighlight = false, mouseoverHighlightColor = "ffffff", enemyLevelColor = false,
+local TODAY = { enemyMouseoverHighlight = false, enemyMouseoverHighlightColor = "ffffff", enemyLevelColor = false,
     enemyThresholdWidth = 1, friendlyCastHeight = 0, friendlyCastIconSize = 0, friendlyCastTimeFormat = 1 }
 for key, value in pairs(TODAY) do
     local rule = assert(spec.rules[key], key .. " is missing from the catalog")
     assert(rule.default == value, key .. " does not start on today's look")
     for choice, preset in pairs(spec.look.presets) do
-        local expected = choice == 1 and key == "mouseoverHighlight" or value
+        local expected = choice == 1 and key == "enemyMouseoverHighlight" or value
         assert(preset[key] == nil or preset[key] == expected, "unexpected preset value for " .. key)
     end
 end
@@ -275,6 +281,11 @@ local module
 local S = { Public = NS.Public, Finite = NS.Finite, RGB = RGB,
     SetFont = function(region, path, size, flags) region:SetFont(path, size, flags) end,
     Install = function(_, owner) module = owner end }
+S.NameplateUnits, S.NameplateUnit = {}, {}
+for index = 1, 40 do
+    local token = "nameplate" .. index
+    S.NameplateUnits[index], S.NameplateUnit[token] = token, true
+end
 NS.Suite = S
 NS.ResolveTexture = function() end
 NS.HostBridge = NS.HostBridge or {}
@@ -290,17 +301,21 @@ end
 local function Load(file) assert(loadfile(root .. "/MSUF_Suite_Nameplates/" .. file .. ".lua"))("MSUF_Suite_Nameplates", private) end
 Load("Modes")
 Load("Geometry")
-Component("Layout", "Bind Configure Apply Restore RestoreAll Observe")
+Component("EasyFeatures", "Configure Restore Hover")
+Component("PersonalDisplay", "Configure Disable")
+Component("Layout", "NameLimits Bind Configure Apply Restore RestoreAll Observe")
 Component("Roles", "Configure Marker Quest Classify Base Get ClearQuest RefreshContext RetryQuests SyncQuestEvents")
+private.Roles.allowedFor = {}
 Component("Power", "Enable ConfigureEnemy Refresh Reapply Disable SetExtraTextEvents")
 Component("Threat", "Enable Apply Restore Disable Refresh")
 Component("CVars", "Apply")
 Component("Auras", "Bind Configure Apply Restore")
 Component("Selection", "Bind Apply Restore Configure RestoreAll")
+private.Selection.highlights = {}
 Component("AuraColors", "Bind Configure Apply Restore SetEditMode")
 Component("AuraDisplay", "Bind Configure Apply Restore Release Resume SetEditMode TargetChanged")
 for _, file in ipairs({ "Text", "NameText", "Level", "CastTime", "KickReady", "Mouseover", "FriendlyNames", "Decor",
-    "ExtensionLayout", "ExtensionText", "ExtensionEffects", "Extensions", "Status", "CastSettings", "Textures", "HealthAppearance", "Skin" }) do
+    "ExtensionLayout", "ExtensionText", "ExtensionEffects", "UnitMarkers", "Extensions", "Status", "CastSettings", "SlantedHealth", "PlateTextureRegions", "Textures", "HealthAppearance", "SkinListeners", "PlateVisualState", "Skin" }) do
     Load(file)
 end
 local stopWatch = Secrets.Watch(root .. "/MSUF_Suite_Nameplates/Level.lua", { strict = true })
@@ -357,7 +372,7 @@ assert(healthF.Text.size == 10 and healthA.Text.size == c.enemyHealthTextSize,
     "friendly health text took a size, or enemy health text lost its own")
 
 ------------------------------------------------------------------ mouseover highlight
-c.mouseoverHighlight = true
+c.enemyMouseoverHighlight, c.friendlyNpcMouseoverHighlight = true, true
 module:Refresh()
 assert(events.UPDATE_MOUSEOVER_UNIT, "the highlight did not listen to the mouseover")
 local function Hover(plate)
@@ -381,14 +396,14 @@ c.friendly = false
 module:Refresh()
 Hover(plateF)
 assert(not HighlightOf(healthF), "a plate the skin leaves alone got a highlight")
-c.friendly, c.mouseoverHighlightColor = true, "ff0000"
+c.friendly, c.enemyMouseoverHighlightColor = true, "ff0000"
 module:Refresh()
 Hover(plateA)
 assert(highlightA.shown and highlightA.color[1] == 1 and highlightA.color[2] == 0, "the highlight color did not apply")
 Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
 assert(not highlightA.shown, "a removed plate kept its highlight")
 module:Refresh()
-c.mouseoverHighlight = false
+c.enemyMouseoverHighlight, c.friendlyNpcMouseoverHighlight = false, false
 module:Refresh()
 assert(events.UPDATE_MOUSEOVER_UNIT == nil and not highlightA.shown, "the highlight stayed registered or shown when off")
 
@@ -424,8 +439,8 @@ do
     GetMouseFoci = function() return { uiFocus } end
     IsMouselooking = function() return mouselooking end
 
-    c.friendlyNamesOnly, c.friendlyNameMouseover = private.Mode.ALL_NAMES_ONLY, true
-    c.friendlyNameFadeIn, c.friendlyNameFadeOut = .35, .4
+    c.friendlyNamesOnly, c.friendlyNpcNameMouseover = private.Mode.ALL_NAMES_ONLY, true
+    c.friendlyNpcNameFadeIn, c.friendlyNpcNameFadeOut = .35, .4
     module:Refresh()
     assert(title:GetAlpha() == 0, "name-only plate started visible without mouseover")
 
@@ -458,7 +473,7 @@ do
     clock.Advance(.1)
     assert(title:GetAlpha() == 0 and title.hoverAlpha.target == 0, "restricted pointer geometry revealed the name")
     underPointer = true
-    c.friendlyNameFadeIn = 0
+    c.friendlyNpcNameFadeIn = 0
     module:Refresh()
     clock.Advance(.1)
     assert(title:GetAlpha() == 1, "zero fade did not reveal the name immediately")
@@ -490,7 +505,7 @@ do
     assert(private.Mouseover.ReleaseName(ufF, title) and title:GetAlpha() == .8)
     title:SetAlpha(1)
     lastReads = reads
-    c.friendlyNameMouseover, c.friendlyNamesOnly = false, 1
+    c.friendlyNpcNameMouseover, c.friendlyNamesOnly = false, 1
     module:Refresh()
     clock.Advance(.1)
     assert(title:GetAlpha() == 1 and reads == lastReads, "disabled name hover retained a pointer scan or changed alpha")
@@ -514,7 +529,7 @@ ufF.isPlayer, UnitInParty, UnitInRaid = oldPlayer, oldParty, oldRaid
 do
     local badge = Region("Frame", ufA)
     ufA.PlayerLevelDiffFrame = badge
-    local previousForever, previousLevel, previousAppearance = NS.Client.isForever, c.enemyLevelEnabled, c.levelAppearance
+    local previousForever, previousLevel, previousAppearance = NS.Client.isForever, c.enemyLevelEnabled, c.enemyLevelAppearance
     NS.Client.isForever, c.enemyLevelEnabled = true, false
     badge:SetAlpha(0.65)
     private.Level.PaintNative(ufA, "enemy")
@@ -530,19 +545,20 @@ do
     combat, badge.protected = true, Secret(false)
     private.Level.PaintNative(ufA, "enemy")
     assert(badge.alpha == 0.65 and module.pendingPlates[ufA], "an unknown protection state did not defer the native mask")
-    combat, badge.protected, module.pendingPlates[ufA] = false, nil, nil
-    c.enemyLevelEnabled, c.levelAppearance = true, 1
+    c.enemyLevelEnabled, c.enemyLevelAppearance = true, 1
+    NS.NameplateKinds.Resolve(c)
     private.Level.Paint(ufA, "enemy", "nameplate1")
     assert(not module.levelLabels[ufA] or not module.levelLabels[ufA].shown,
         "the Suite number showed while the native badge was still visible")
+    combat, badge.protected, module.pendingPlates[ufA] = false, nil, nil
     private.Level.PaintNative(ufA, "enemy")
     private.Level.Paint(ufA, "enemy", "nameplate1")
     assert(module.levelLabels[ufA].shown, "the Suite number did not take over after masking the native badge")
     private.Level.PaintNative(ufA, nil)
-    NS.Client.isForever, c.enemyLevelEnabled, c.levelAppearance = previousForever, previousLevel, previousAppearance
+    NS.Client.isForever, c.enemyLevelEnabled, c.enemyLevelAppearance = previousForever, previousLevel, previousAppearance
     ufA.PlayerLevelDiffFrame = nil
 end
-c.enemyLevelEnabled, c.friendlyLevelEnabled = true, true
+c.enemyLevelEnabled, c.friendlyNpcLevelEnabled = true, true
 attackable.nameplate1, difficulty.nameplate1 = true, 2
 module:Refresh()
 local label = module.levelLabels[ufA]
@@ -567,15 +583,15 @@ assert(issecretvalue(label.text) and label.textColor == Hex(.5, .5, .5), "a rest
 levelValue, attackable.nameplate4, difficulty.nameplate4 = 70, true, 4
 module:Refresh()
 assert(module.levelLabels[ufF].textColor == "ffffff", "a friendly level took a difficulty color")
-c.enemyLevelEnabled, c.friendlyLevelEnabled, c.enemyLevelColor = false, false, false
+c.enemyLevelEnabled, c.friendlyNpcLevelEnabled, c.enemyLevelColor = false, false, false
 
 ------------------------------------------------------------------ friendly castbars
 casts.nameplate4 = { kind = "cast", locked = false, spellID = 300 }
-c.friendlyCastTimeFormat = 2
+c.friendlyNpcCastTimeFormat = 2
 module:Refresh()
 local times = module.castTimes[castF]
 assert(times and times.binding.format == "{}/{}", "the friendly cast time format was ignored")
-c.friendlyCastTimeFormat = 1
+c.friendlyNpcCastTimeFormat = 1
 module:Refresh()
 assert(times.binding.format == "{}", "the friendly cast time did not return to remaining time")
 do
@@ -599,7 +615,7 @@ assert(#violations == 0, "a level read compares or tests a secret:\n" .. table.c
 -- workspace reset the aura offsets, the Blizzard indicators section the
 -- soft target's.
 local P = { Gates = {}, SearchPreparers = {}, catalog = { nameplates = spec },
-    Suite = { NameplateStyle = Style, NameplateExtensions = NS.NameplateExtensions, HostBridge = {} } }
+    Suite = NS }
 P.Tr = function(text) return text end
 P.Help = function(summary, details) return { summary = summary, details = details } end
 P.HM = { GetSectionEntry = function() return nil end, SetSectionEnsureVisible = function() end }
@@ -617,17 +633,25 @@ P.RuleSection = function(_, _, _, _, sectionId, _, _, opts) resets[sectionId] = 
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesWorkspace.lua"))("MSUF_Suite_Options", P)
 P.NameplatesAdvancedAuras = { Append = function(specs) specs[#specs + 1] = { key = "auraWorkspace" } end }
 P.NameplateFonts = { TargetForSetting = function() end }
-P.NameplateBarTextures = { LegacyRule = function() return false end, Target = function() return true end }
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplateBarTextures.lua"))("Options", P)
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesExtensions.lua"))("MSUF_Suite_Options", P)
 -- The page registers a cold exact-target preparer through the host adapter.
 P.Suite.HostBridge.RegisterSearchTargetResolver = function(_, name, resolver)
     assert(name == "MSUF_Suite.NameplatesTabs" and type(resolver) == "function")
     return true
 end
+assert(loadfile(root .. "/MSUF_Suite_Options/Menu/EditorRegistry.lua"))("Options", P)
+for _, name in ipairs({ "NameplatesRegistryData", "NameplatesRegistryData2", "NameplatesRegistryData3", "NameplatesRegistry" }) do
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/" .. name .. ".lua"))("Options", P)
+end
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesStatus.lua"))("Options", P)
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesSectionsLayout.lua"))("MSUF_Suite_Options", P)
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/Nameplates.lua"))("MSUF_Suite_Options", P)
-page.build({})
+local sections = P.NameplateStyleSections
+sections.ensure()
+for _, section in ipairs(sections.sections) do
+    if section.statusOffsets then resets[section.key] = sections.positionKeys(section) end
+end
 local function Lists(keys, key)
     for _, listed in ipairs(keys or {}) do if listed == key then return true end end
 end
@@ -643,13 +667,14 @@ for _, side in ipairs({ "enemy", "friendly" }) do
             local key = side .. element .. "Offset" .. axis
             assert(spec.rules[key] and Lists(auras, key), "the Blizzard auras reset keeps " .. key)
         end
-        assert(Lists(resets["suite_nameplates_" .. side .. "Markers"], side .. "SoftTargetOffset" .. axis),
+        assert(Lists(resets[side .. "Markers"], side .. "SoftTargetOffset" .. axis),
             "the Status Icons reset keeps the soft target")
     end
 end
 local written
 P.S.ResetKeys = function(_, values) written = values; return true end
-P.Combat, P.Get = function() return false end, function(_, key) if key == "look" then return 4 end end
+P.LookKeyOf = function(look, key) return look.keyFor(key) end
+P.Combat, P.Get = function() return false end, function(_, key) if key:match("Look$") then return 4 end end
 P.WithHistory, P.Refresh = function(_, _, fn) return fn() end, function() end
 assert(P.ResetRules("nameplates", {}, nil, auras), "the Blizzard auras reset wrote nothing")
 assert(written.enemyAurasOffsetX == spec.look.presets[4].enemyAurasOffsetX and written.friendlyBuffsOffsetY == 0

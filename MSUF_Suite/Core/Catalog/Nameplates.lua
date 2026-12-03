@@ -6,7 +6,7 @@ local function Available()
 end
 B.Module("nameplates", {
     title = "Nameplates",
-    description = "The Mapko skin for Blizzard nameplates. Blizzard keeps health, threat, casts, auras, selection and click handling.",
+    description = "The Mapko skin for Blizzard's nameplates.",
     page = "suite_nameplates", optIn = true, defaultEnabled = true, available = Available,
     conflicts = { "Plater", "Platynator", "ElvUI", "EllesmereUINameplates", "Kui_Nameplates",
         "TidyPlates_ThreatPlates", "TidyPlatesContinued", "BetterBlizzPlates" },
@@ -48,7 +48,7 @@ B.Module("nameplates", {
         nameplateShowOffscreen = true,
         nameplateStackingTypes = true,
     },
-    summary = "look nativeStyle nativeSize enemyTextMode enemyNameSize friendlyNamesOnly friendlyNameSize",
+    summary = "enemyLook neutralLook friendlyLook friendlyNpcLook nativeStyle nativeSize enemyTextMode enemyNameSize friendlyNamesOnly friendlyNameSize",
 })
 local id = "nameplates"
 -- Discard old visibility recovery; new NPC names-only overrides still restore.
@@ -113,8 +113,7 @@ end
 local generalRules = {
     B.Bool("targetScaleEnabled", "Enlarge current target", false),
     B.Number("targetScalePercent", "Current target size (%)", 120, 100, 160, 5),
-    B.Tooltip(B.Choice("look", "Look", 4, { "Jundies", "Blizzard", "Custom", "Mapko" }),
-        "The selected look applies to all nameplate types."),
+    B.Choice("look", "Look", 4, { "Jundies", "Blizzard", "Custom", "Mapko" }),
     B.Choice("barGeometry", "Bar dimensions", 1, { "Client default", "Same on Retail and Forever" }),
     B.Bool("hideHealthBarBorders", "Hide health bar borders", false),
     B.Bool("enemy", "Skin enemy nameplates", true),
@@ -132,7 +131,7 @@ local generalRules = {
     B.Choice("personalAuras", "Personal auras", 1, { "Keep Blizzard setting", "Show all", "Filtered" }),
     B.Tooltip(B.Choice("friendlyNPCs", "Friendly NPC nameplates", 1,
         { "Keep Blizzard setting", "Show", "Hide", "Names only (world names)", "Name only" }),
-        "Uses Blizzard's world names and hides friendly NPC bars. NPC world names also affect enemies and use Blizzard's font."),
+        "NPC world names also affect enemies and use Blizzard's font."),
     B.Choice("playerGuildNames", "Player guild names", 1, { "Keep Blizzard setting", "Show", "Hide" }),
     B.Choice("playerTitles", "Player titles", 1, { "Keep Blizzard setting", "Show", "Hide" }),
     B.Bool("protectImport", "Keep current nameplates on full profile import", false),
@@ -190,7 +189,7 @@ end
 local function AddEnemyLookRules(appearance)
     appearance[#appearance + 1] = B.Number("enemyThresholdWidth", "Health threshold line width (px)", 1, 1, 4)
     appearance[#appearance + 1] = B.Tooltip(B.Bool("enemyLevelColor", "Color the level by difficulty", false),
-        "The level number takes the color Blizzard gives it on the target frame. Units you cannot attack keep white.")
+        "Units you cannot attack stay white.")
 end
 
 local function AddFriendlyRules(appearance)
@@ -353,7 +352,7 @@ auraRules[#auraRules + 1] = B.Choice("auraScaleMode", "Aura icon size", 1,
     { "Keep Blizzard setting", "Customize" })
 auraRules[#auraRules + 1] = B.Number("auraScalePercent", "Aura icon size (%)", 100, 70, 140, 10)
 auraRules[#auraRules + 1] = B.Tooltip(B.Number("auraDebuffPadding", "Debuff padding", -1, -1, 50),
-    "Distance above the name or health bar on all nameplates. Set -1 to use the game setting.")
+    "Distance above the name or health bar; -1 uses the game setting.")
 B.Section(id, "auras", "Auras", auraRules)
 for _, group in ipairs(NS.NameplateStyle.AuraGroups) do
     NS.SuiteCatalog[id].rules[group.key .. "AuraMode"].hidden = true
@@ -438,7 +437,7 @@ end
 
 local STACK = { "Keep Blizzard setting", "Stack", "Overlap" }
 -- The combined minion choices predate the separate ones and keep applying.
-local COMBINED_NOTE = "Blizzard's combined switch for pets, guardians and totems. The separate choices set each kind on its own."
+local COMBINED_NOTE = "Blizzard's combined switch; the separate choices set each kind on its own."
 -- Friendly NPC plates are the "Friendly NPC nameplates" choice (Friendly appearance, Display).
 B.Section(id, "visibility", "Visibility", {
     Writes("nameplateShowEnemies", B.Choice("plateEnemies", "Show enemy nameplates", 1, SHOW_HIDE)),
@@ -471,8 +470,8 @@ B.Section(id, "visibility", "Visibility", {
 -- with "Dim other nameplates" and the larger current target.
 local CUSTOM_ONLY = { "Keep Blizzard setting", "Customize" }
 local FAR_PRESETS = { "Keep Blizzard setting", "None", "Subtle", "Strong", "Normal" }
-local FADE_NOTE = "How faint the farthest plates get. Dim other nameplates (Blizzard indicators) is separate and adds to this."
-local SHRINK_NOTE = "How small the farthest plates get. The larger current target (Blizzard plates) is separate."
+local FADE_NOTE = "Dim other nameplates (Blizzard indicators) adds to this."
+local SHRINK_NOTE = "The larger current target (Blizzard plates) is a separate setting."
 B.Section(id, "distance", "Distance and stacking", {
     Writes("nameplateMaxDistance", B.Choice("plateMaxDistanceMode", "Maximum distance", 1, CUSTOM_ONLY)),
     Writes("nameplateMaxDistance", B.Number("plateMaxDistance", "Maximum distance (yards)", 60, 10, 100, 5)),
@@ -700,129 +699,3 @@ local function BuildLooks()
     spec.look = { key = "look", presets = { [1] = jundies, [2] = native, [4] = mapko }, visualKeys = visual, custom = 3 }
 end
 BuildLooks()
-local rules, CUSTOM = spec.rules, { [2] = true }
-local function Requires(keys, choiceKey, values)
-    for _, key in ipairs(keys) do rules[key].requiresChoice = { key = choiceKey, values = values or CUSTOM } end
-end
-local function EnabledBy(keys, enableKey)
-    for _, key in ipairs(keys) do rules[key].enableKey = enableKey end
-end
--- Per side: { switch suffix, dependent suffixes }. The keys are built here
--- and assigned directly (the locale tool's catalog enableKey rule).
-local SIDE_SWITCHES = {
-    { "TextEnabled", "CustomFont", "TextShadow", "NameSize", "TextOutline" },
-    { "CustomFont", "NameFont" },
-    { "LevelEnabled", "LevelSize", "LevelAnchor" },
-    { "RaidIcon", "RaidIconSize", "RaidIconOffsetX", "RaidIconOffsetY" },
-    { "OuterFrame", "OuterFrameSize", "OuterFrameColor" },
-    { "GlowEnabled", "GlowMode", "GlowColor" },
-    { "BackdropEnabled", "BackdropColor", "BackdropAlpha" },
-    { "EliteMarker", "EliteMarkerAnchor", "EliteMarkerSize" },
-    { "QuestMarker", "QuestMarkerAnchor", "QuestMarkerSize" },
-    { "CastTextEnabled", "CastCustomFont", "CastTextShadow", "CastSize", "CastOutline" },
-    { "CastCustomFont", "CastFont" },
-    { "CastTimeEnabled", "CastTimeFormat" },
-}
-for _, side in ipairs({ "enemy", "friendly" }) do
-    for _, switch in ipairs(SIDE_SWITCHES) do
-        for i = 2, #switch do rules[side .. switch[i]].enableKey = side .. switch[1] end
-    end
-    if NS.Client.isForever then
-        Requires({ side .. "LevelSize", side .. "LevelAnchor" }, "levelAppearance", { [1] = true })
-    end
-    -- Hidden castbars show no text or time (CastTime.Paint).
-    Requires({ side .. "CastTextEnabled", side .. "CastTimeEnabled" }, "enemyCastEnabled", { [1] = true, [2] = true })
-    local castDimensions = { side .. "CastWidthDelta", side .. "CastHeight", side .. "CastIconSize" }
-    Requires(castDimensions, "enemyCastEnabled", { [1] = true, [2] = true })
-    EnabledBy(castDimensions, side)
-end
-EnabledBy({ "enemyHealthTextSize" }, "enemyTextEnabled")
-EnabledBy({ "enemyLevelColor" }, "enemyLevelEnabled")
-if NS.Client.isForever then Requires({ "enemyLevelColor" }, "levelAppearance", { [1] = true }) end
-EnabledBy({ "mouseoverHighlightColor" }, "mouseoverHighlight")
-EnabledBy({ "enemyTargetHideFriendly", "enemyTargetStyle", "enemyTargetLayout", "enemyTargetAnchor",
-    "enemyTargetDirection", "enemyTargetMarkerSize", "enemyTargetColor" }, "enemyTargetMarker")
-EnabledBy({ "enemyColorsInDungeons", "enemyColorsOutside", "enemyQuestColors", "enemyTankMode" }, "enemyRoleColors")
-for _, role in ipairs(roles) do
-    local switch = role.key == "TankMode" and "enemyTankMode" or "enemy" .. role.key .. "Enabled"
-    if role.key ~= "TankMode" then
-        rules[switch].enableKey = role.key == "OtherTank" and "enemyTankMode" or "enemyRoleColors"
-    end
-    rules["enemy" .. role.key .. "Color"].enableKey = switch
-end
-Requires({ "auraScalePercent" }, "auraScaleMode")
-Requires({ "enemyCastDisplay" }, "enemyCastEnabled", { [1] = true, [2] = true })
-EnabledBy({ "threatFlashColor" }, "threatFlashColorEnabled")
-EnabledBy({ "threatHighlightColor" }, "threatHighlightColorEnabled")
-EnabledBy({ "highlightMouseoverColor" }, "highlightMouseover")
-Requires({ "selectionDimPercent" }, "selectionDim")
-Requires({ "plateMaxDistance" }, "plateMaxDistanceMode")
-Requires({ "plateOccludedPercent" }, "plateOccludedMode")
-Requires({ "plateOverlapV", "plateOverlapH" }, "plateSpacingMode")
-Requires({ "plateTopInset", "plateBottomInset" }, "plateInsetMode")
-local function GatePowerRules()
-    local enemyPowerOptions = {}
-    for key, rule in pairs(spec.rules) do
-        if rule.section == "enemyPower" and key ~= "enemyPowerEnabled" then enemyPowerOptions[#enemyPowerOptions + 1] = key end
-    end
-    local skinLooks = { [1] = true, [3] = true, [4] = true }
-    EnabledBy({ "enemyPowerEnabled" }, "enemy")
-    EnabledBy(enemyPowerOptions, "enemyPowerEnabled")
-    Requires({ "enemyPowerEnabled" }, "look", skinLooks)
-    Requires(enemyPowerOptions, "look", skinLooks)
-    EnabledBy({ "enemyPowerDetachedWidth", "enemyPowerDetachedHeight", "enemyPowerDetachedLayer" }, "enemyPowerDetached")
-    EnabledBy({ "enemyPowerBorderSize", "enemyPowerBorderColor" }, "enemyPowerBorder")
-    EnabledBy({ "enemyPowerLossColor" }, "enemyPowerChunked")
-    spec.rules.enemyPowerEmbed.disabledBy = "enemyPowerDetached"
-    spec.rules.enemyPowerHeight.disabledBy = "enemyPowerDetached"
-    spec.rules.enemyPowerWidth.disabledBy = "enemyPowerDetached"
-end
-GatePowerRules()
-
-EnabledBy({ "targetScalePercent" }, "targetScaleEnabled")
-for _, prefix in ipairs({ "enemy", "friendly" }) do
-    rules[prefix .. "NameFormat"].enableKey = "nameFormattingEnabled"
-    for _, suffix in ipairs({ "NameMaxChars", "NameClipSide", "NameNoEllipsis" }) do
-        local rule = rules[prefix .. suffix]
-        rule.enableKey = prefix .. "NameFormat"
-        rule.requiresChoice = { key = prefix .. "NameFormat", values = { [2] = true, [4] = true } }
-        if suffix ~= "NameMaxChars" then rule.hidden = true end
-    end
-end
-for _, scope in ipairs({ "enemy", "neutral", "friendly" }) do
-    local color = rules[scope .. "NameColor"]
-    color.enableKey = scope .. "NameColorEnabled"
-    color.inlineColorPage = "opt_fonts"
-    rules[color.enableKey].searchSection = color.label
-end
-EnabledBy({ "enemyThresholdPercent", "enemyThresholdWidth", "enemyThresholdColor" }, "enemyThresholdEnabled")
-EnabledBy({ "enemyFocusMarkerSize", "enemyFocusMarkerColor", "enemyFocusMarkerX", "enemyFocusMarkerY" }, "enemyFocusMarker")
-
--- A rule that writes an engine CVar has no control, search entry or reset on a
--- client that does not register that CVar (most of these names are not in
--- Blizzard's UI source), or where a game rule switches the feature off. The
--- test is the one Context:CVar makes before a write and Blizzard's own
--- Settings make for the stacking option: a hidden control could not write.
-spec.controlAvailable = function(rule)
-    if rule.key == "nativeProfileMode" or rule.key == "protectImport" or rule.key == "enemy" or rule.key == "friendly"
-        or rule.key == "enabled" or rule.key == "plateEnemies" or rule.key == "plateFriendlyPlayers"
-        or rule.key == "neutralNpcVisible" or rule.key == "hideHealthBarBorders" then
-        return false
-    end
-    if rule.client and rule.client ~= (NS.Client.isForever and "forever" or "retail") then return false end
-    if rule.cvar == nil then return true end
-    if C_CVar.GetCVar(rule.cvar) == nil then return false end
-    return not (rule.gameRule and C_GameRules.IsGameRuleActive(Enum.GameRule[rule.gameRule]))
-end
--- Registered CVars and game rules are stable for the session. Publish only the completed list.
-local available
-spec.getControls = function(_, checkpoint)
-    if available then return available end
-    local rows = {}
-    for _, rule in ipairs(spec.controls) do
-        if checkpoint then checkpoint() end
-        if spec.controlAvailable(rule) then rows[#rows + 1] = rule end
-    end
-    available = rows
-    return rows
-end

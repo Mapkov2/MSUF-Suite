@@ -37,13 +37,13 @@ for _, index in ipairs({ 16, 17, 18 }) do rules[index].enableKey = "targetUnitFr
 -- Forever only: an opt-in dot row for the target frame's combo points.
 local frameStyle = B.Tooltip(B.Choice("targetUnitFrameResourceStyle", "Target frame combo point style", 1,
     { "Segmented bars", "Illustrated dots" }),
-    "Illustrated dots flash briefly as combo points are gained or spent and light their rims while all points are full.")
+    "Dots flash as points change and light up while all points are full.")
 frameStyle.enableKey, frameStyle.hidden = "targetUnitFrameResource", not NS.Client.isForever or nil
 rules[#rules + 1] = frameStyle
 -- The type colors from MSUF's unit frames (HostBridge.UnitNPCKind): one NPC
 -- palette for frames and plates. Focus, quest and threat colors stay.
 local unitFrameColors = B.Tooltip(B.Bool("enemyUnitFrameColors", "Use MSUF unit frame NPC colors", true),
-    "Enemy and neutral NPC health and names use your MSUF unit frame NPC colors (by reaction or type). Focus, quest and threat colors stay.")
+    "Focus, quest and threat colors still take priority.")
 unitFrameColors.enableKey = "enemyRoleColors"
 rules[#rules + 1] = unitFrameColors
 -- While it is on, the plates' own type colors give way (HealthAppearance.lua).
