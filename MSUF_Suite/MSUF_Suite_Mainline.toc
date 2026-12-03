@@ -3,7 +3,7 @@
 ## Notes: Alpha interface modules for Midnight Simple Unit Frames. Requires MSUF 7.0.
 ## Author: Mapko
 ## Category: MSUF
-## Version: 0.8-alpha
+## Version: 0.81-alpha
 ## X-Wago-ID: YK9xrV6L
 ## X-Curse-Project-ID: 1743628
 ## Dependencies: MidnightSimpleUnitFrames

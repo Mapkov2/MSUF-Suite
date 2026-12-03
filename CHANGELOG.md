@@ -1,5 +1,21 @@
 # MSUF Suite Changelog
 
+## 0.81 Alpha - 2026-12-03
+
+Adds support for WoW Retail 12.2.0. Requires Midnight Simple Unit Frames (MSUF) 7.0. WoW Forever remains supported.
+
+### Gameplay
+
+- Action Bars and Cooldown Manager skip native frames that Blizzard temporarily restricts. Range checks and cooldown styling recover as frame access returns.
+- The Damage Meter still shows restricted amounts as text. Bar fills stay empty while Blizzard restricts the values needed to draw them.
+- Unit tooltips use the unit Blizzard supplied when available and fall back to Blizzard's own health bar when its values cannot be copied safely.
+- The interrupt-ready indicator remains available. Predicted markers and segments are disabled on 12.2 because cast timing can be restricted.
+- The Navigation HUD waits for a valid target position before reading distance and screen state. The HUD skin leaves Blizzard's boss frames alone to avoid errors when they are restricted.
+
+### Minimap
+
+- Blizzard handles left-click pings directly. The Suite still handles configured right and middle clicks, with minimap buttons staying clickable and Forever gamepad controls supported.
+
 ## 0.8 Alpha - 2026-12-03
 
 Requires Midnight Simple Unit Frames (MSUF) 7.0. Supports WoW Retail and WoW Forever.

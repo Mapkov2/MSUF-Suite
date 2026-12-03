@@ -27,7 +27,7 @@ Use `PROJECT_DESCRIPTION.md` as the normal project info text and
 the title, tag, addon version and description even though GitHub uses a regular
 release. Do not mark a CurseForge file as Release or the Wago version as Stable.
 
-For Suite 0.8 Alpha, use the same verified ZIP on all three platforms.
+Use the same verified ZIP on all three platforms.
 For API uploads using the default Alpha build, set `releaseType` in
 `CURSEFORGE_METADATA.json` and `stability` in `WAGO_METADATA.json` to `beta`.
 For browser uploads, select Beta on both platforms.
