@@ -136,6 +136,7 @@ local MIGRATIONS = {
     { run = Steps.NameplateHighlightPatterns },
     { run = Steps.NameplatePerType },
     { run = Steps.MinimapLocationChoice },
+    { run = Steps.NameplateAggroLook },
 }
 S.MigrationRevision = #MIGRATIONS
 local REPAIRS = {
@@ -262,7 +263,8 @@ end
 local function AppearanceKey(spec, key)
     local rule, look = spec.rules[key], spec.look
     if key == "enabled" or not rule then return false end
-    return (rule.color or look and (key == look.key or look.visualKeys and look.visualKeys[key])) and true or false
+    local lookKey = look and (look.key or look.keyFor and look.keyFor(key))
+    return (rule.color or look and (key == lookKey or look.visualKeys and look.visualKeys[key])) and true or false
 end
 local function ExplicitAppearance(spec, values)
     for key in pairs(values) do

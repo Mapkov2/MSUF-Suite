@@ -671,6 +671,14 @@ function Steps.NameplatePerType(modules)
     RetirePerType(plates)
 end
 
+-- The aggro highlight (enemy and neutral plates) and the look preset (every type) got a copy per plate type after
+-- the split: each type keeps the value the one setting had.
+function Steps.NameplateAggroLook(modules)
+    local plates = Module(modules, "nameplates")
+    if not plates then return end
+    for legacy, bits in pairs(SPLIT_LATER) do CopyToKinds(plates, legacy, bits) end
+end
+
 function Steps.MinimapLocationChoice(modules)
     -- The location text's source and its zone and subzone switches are one choice now. The fixed sources
     -- Zone and Zone + subzone become the custom source with the same two switches (the same text); Subzone
