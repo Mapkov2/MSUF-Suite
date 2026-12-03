@@ -9,8 +9,11 @@ local NS = {
     Public = function(value) return type(value) ~= "table" and value ~= secretUnit end,
     Dispatch = function(callback, ...) return callback(...) end,
     Safety = { IsForbidden = function() return false end },
-    NameplateStyle = { EnemyPower = { Plan = function(config) return { enabled = config.power == true } end } },
+    NameplateStyle = { BarSettings = function(view) return view end, SharedBars = function() end, EnemyPower = { Plan = function(config) return { enabled = config.power == true } end } },
 }
+local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+plateSupport.NameplateKinds(root, NS)
+local function Views(config) return plateSupport.NameplateViews(NS, config) end
 local P = { NS = NS, Suite = { NameplateUnits = units }, Mode = { LOOK_BLIZZARD = 2 },
     Extensions = { OnUnit = function(_, event, unit)
         assert(event == "UNIT_MAXPOWER" and unit == "nameplate1")
@@ -20,6 +23,7 @@ assert(loadfile(root .. "/MSUF_Suite_Nameplates/Power.lua"))("Plates", P)
 local owner = { active = true, config = { look = 2 }, context = ctx, activeUnits = { nameplate1 = {} } }
 P.Power.Enable(owner)
 P.Power.EnemyResourceChanged = function() powerCalls = powerCalls + 1 end
+Views(owner.config)
 P.Power.ConfigureEnemy()
 assert(events.UNIT_MAXPOWER == nil)
 P.Power.SetExtraTextEvents(true)
@@ -27,6 +31,7 @@ assert(filters.UNIT_MAXPOWER == units, "shared maximum-power events are filtered
 events.UNIT_MAXPOWER(owner, "UNIT_MAXPOWER", "nameplate1")
 assert(textCalls == 1 and powerCalls == 0)
 owner.config.power = true
+Views(owner.config)
 P.Power.ConfigureEnemy()
 events.UNIT_MAXPOWER(owner, "UNIT_MAXPOWER", "nameplate1")
 assert(textCalls == 2 and powerCalls == 1, "one module handler routes to both power consumers")
@@ -34,6 +39,7 @@ P.Power.SetExtraTextEvents(false)
 events.UNIT_MAXPOWER(owner, "UNIT_MAXPOWER", "nameplate1")
 assert(textCalls == 2 and powerCalls == 2, "turning off labels preserves the power row subscriber")
 owner.config.power = false
+Views(owner.config)
 P.Power.ConfigureEnemy()
 assert(events.UNIT_MAXPOWER == nil, "no consumer means no shared event listener")
 local order, hookCount = {}, 0
