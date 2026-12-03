@@ -209,6 +209,8 @@ S.Text = NS.Text
 local printed = {}
 S.Print = function(text) printed[#printed + 1] = text end
 local qol = { NS = NS, Suite = S }
+-- The core's QoL card palette, which Bootstrap.lua publishes on the Suite table.
+assert(loadfile(root .. "/MSUF_Suite/Core/QoLCardPalette.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Bootstrap.lua"))("MSUF_Suite_QualityOfLife", qol)
 
 local function Start(id, file, config)

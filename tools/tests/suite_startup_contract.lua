@@ -87,7 +87,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
                 assert(starts == 1 and not fighting, "data-text repair ran before startup or while in combat")
                 dataTextRepairs = dataTextRepairs + 1
             end,
-            EnsureRetailForeverCooldownLayout = Noop, EnsureModernPanelLayout = Noop, EnsureRetailResourceStack = Noop },
+            EnsureRetailForeverCooldownLayout = Noop, EnsureModernPanelLayout = Noop, EnsureModernDarkPetBar = Noop, EnsureRetailResourceStack = Noop },
         Menu = { Watch = Noop },
         Installer = { MaybeShow = Noop },
     }
@@ -115,6 +115,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
     assert(loadfile(root .. "/MSUF_Suite/Core/Database.lua"))("MSUF_Suite", owner)
     assert(loadfile(root .. "/MSUF_Suite/Core/SessionGold.lua"))("MSUF_Suite", owner)
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", owner)
+    assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeScale.lua"))("MSUF_Suite", owner)
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", owner)
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", owner)
     assert(loadfile(root .. "/MSUF_Suite/Core/ProfileVariants.lua"))("MSUF_Suite", owner)
@@ -136,6 +137,8 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
         return true
     end
     owner.Finish = function(callback, ...) return true, callback(...) end
+    owner.EquipmentProfiles = { Start = function() end }
+    owner.UpdateNotice = { MaybeShow = function() end }
     owner.ProfileIO = { StartNameplateProfile = function()
         assert(owner.Suite.started, "nameplate profile applied before module startup")
         return true

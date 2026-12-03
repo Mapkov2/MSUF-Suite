@@ -190,6 +190,8 @@ local CONFIRMED = {
         "the explicit countdown button starts it; cleanup only cancels the countdown owned by that click",
     ["MSUF_Suite_QualityOfLife/KeystoneReadyCheck.lua DoReadyCheck"] =
         "the explicit Ready Check button; the ready state and combat restrictions are checked again on click",
+    ["MSUF_Suite_QualityOfLife/Loot/LootRollHistory.lua SendChatMessage"] =
+        "the Share result button sends a completed loot result only to the current group, after its restriction check",
     ["MSUF_Suite_DamageMeter/Report.lua SendChatMessage"] =
         "the explicit Report channel selection; SendReport rejects combat, unavailable channels and secret rankings",
     ["MSUF_Suite_CooldownManager/TotemCoverage.lua SendChatMessage"] =

@@ -64,7 +64,8 @@ GetRealmName = function() return "Realm" end
 InCombatLockdown = function() return false end
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 Support.Load(root, "MSUF_Suite", Suite, "Core/Suite.lua")
-for _, file in ipairs({ "Model", "Compile", "Templates", "Native", "Store" }) do
+Support.Load(root, "MSUF_Suite", Suite, "Core/MinimapDock.lua")
+for _, file in ipairs({ "Model", "MacroRankCommands", "Compile", "Templates", "Native", "Store" }) do
     assert(loadfile(root .. "/MSUF_Suite/Core/Macros/" .. file .. ".lua"))("MSUF_Suite", Suite)
 end
 assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", Suite)
@@ -114,6 +115,10 @@ for id in pairs(HUD) do assert(Suite.Suite.instances[id], "the HUD lost its modu
 assert(#shared == 3 and #hud == 5, "shared: " .. table.concat(shared, ", ") .. " | hud: " .. table.concat(hud, ", "))
 assert(Suite.Suite.MythicPlus == nil, "Forever loaded the Mythic+ view")
 Support.Load(root, "MSUF_Suite_QualityOfLife", {})
+Enum.TooltipDataType = { Item = 1, Spell = 2, Unit = 3, UnitAura = 4, PetAction = 5, Totem = 6, Flyout = 7, Macro = 8 }
+Enum.TooltipDataLineType = { UnitName = 1 }
+CurveConstants = { ScaleTo100 = {} }
+Support.Load(root, "MSUF_Suite_Tooltips", {})
 assert(not Suite.SuiteCatalog.partyEffects and not Suite.Suite.instances.partyEffects,
     "retired Celebrations still registered from an enabled legacy profile")
 assert(Suite.Suite.Set("partyEffects", "enabled", true) == false, "retired Celebrations accepts setting writes")
@@ -128,7 +133,7 @@ for id in pairs(Suite.Suite.instances) do
 end
 -- The shared notice owner and supported QoL tools are available on Forever.
 -- Craft shopping and mail templates remain Retail-only.
-assert(count == 88 and Suite.Suite.instances.auctionPriceTooltip
+assert(count == 106 and Suite.Suite.instances.auctionPriceTooltip
     and Suite.Suite.instances.bnetToast and Suite.Suite.instances.cheapestItem
     and Suite.Suite.instances.lootRolls and Suite.Suite.instances.navigation and Suite.Suite.instances.foreverWorldMap and Suite.Suite.instances.gatheringTooltips
     and Suite.Suite.instances.groupFinderLocations

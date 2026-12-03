@@ -514,7 +514,7 @@ local function ApplyOne(id)
 end
 function S.Apply(id, catalogPass)
     ApplyOne(id)
-    if id == "dataTexts" and NS.MinimizedWindows then NS.MinimizedWindows.Refresh() end
+    if id == "dataTexts" then NS.MinimizedWindows.Refresh() end
     if catalogPass then return end
     -- A module that reads this one's settings (spec.follows) applies after it,
     -- so a write, an undo or a profile change reaches it too; one still queued
@@ -596,10 +596,12 @@ function S.Set(id, key, value)
     value, reason = CheckedValue(S.catalog[id] and S.catalog[id].rules[key], value)
     if value == nil then return false, reason end
     local config, state = S.Config(id), S.states[id]
-    if config[key] == value and not state.error and not state.unavailable then return true end
+    local unchanged = config[key] == value
+    local needsStart = key == "enabled" and value == true and not state.active
+    if unchanged and not needsStart and not state.error and not state.unavailable then return true end
     config[key] = value
     if S.catalog[id].rules.classStyle and S.catalog[id].rules[key].color then config.classStyle = false end
-    if key == "enabled" and value == true then
+    if key == "enabled" and value == true and not unchanged then
         AdoptLook(db, id, config)
     elseif AppearanceKey(S.catalog[id], key) then
         KeepLook(db, id)
@@ -796,6 +798,9 @@ function S.Status(id)
             or "Reload the UI to finish this change"
     end
     if state.unavailable then return state.unavailable end
+    if not state.active and S.Config(id).enabled and not NS.Client.IsAddOnLoaded(S.catalog[id].addon) then
+        return "Loads after /reload"
+    end
     return state.active and "Active" or "Off"
 end
 

@@ -88,6 +88,7 @@ local function Scenario(late, combatAtFlush, listenerFirst, installerFirst, reco
         Menu = { Watch = Noop },
         Installer = { IsFirstRunPending = function() return recovery == "installer" end },
         SuiteProfiles = setmetatable({}, { __index = function() return Noop end }),
+        EquipmentProfiles = { Start = Noop }, UpdateNotice = { MaybeShow = Noop },
         ProfileVariants = { Register = Noop, Start = function() profilesReady = true end },
     }
     suite.Skin.ApplyStartupLayout = function()
@@ -145,6 +146,7 @@ local function Scenario(late, combatAtFlush, listenerFirst, installerFirst, reco
     end
     assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", suite)
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", suite)
+    assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeScale.lua"))("MSUF_Suite", suite)
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", suite)
     suite.ProfileIO = { StartNameplateProfile = function()
         assert(suite.Suite.started, "nameplate profile applied before module startup")
@@ -287,6 +289,11 @@ local function Scenario(late, combatAtFlush, listenerFirst, installerFirst, reco
             Emit("PLAYER_REGEN_ENABLED")
             if #timers > 0 then FireTimer() end
         end
+    end
+    -- A stale unit combat flag defers only the two pre-Midnight profile repairs.
+    if unitCombat and #timers == 1 then
+        unitCombat = false
+        FireTimer()
     end
     Check(starts == 1, "Suite did not start exactly once")
     Check(layoutRepairs == 1, "startup layout repair did not run exactly once")

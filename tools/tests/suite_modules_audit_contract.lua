@@ -217,6 +217,10 @@ do
             if c.colorStyle == 2 then return Rgb(c[key]) end
             return unpack(fallback)
         end
+        -- The hit-target tags of the HUD preview (HUDPreview.lua V.Tag / V.Area) and its icons draw nothing.
+        function V.Tag() end
+        function V.Area() end
+        function V.Icon() end
         local P = { HUDPreview = V, Tr = function(text) return text end, Suite = { Client = client },
             RGB = function(hex) return Rgb(hex) end }
         for _, file in ipairs({ "HUDPreviewSamples", "HUDPreviewViews" }) do
@@ -251,7 +255,7 @@ do
     -- A group's heading takes the group's own color.
     for mode, key in pairs({ bonus = "bonusColor", focused = "focusedColor", campaign = "campaignColor",
         important = "importantColor", complete = "completeGroupColor", recipes = "recipesColor" }) do
-        local calls, config = Draw(RETAIL, mode, { [key] = "123456" })
+        local calls, config = Draw(RETAIL, mode, { [key] = "123456", groupReadyQuests = true })
         local r = Rgb(config[key])
         local heading = calls.labels[3] -- after the tracker title and its count
         Check(heading and math.abs(heading.color[1] - r) < 1e-6, mode .. " does not use " .. key)
@@ -287,7 +291,13 @@ do
     Check(sawLate, "the over-time Mythic+ bar does not use the late color")
     Check(Texts(late):find("OVER", 1, true), "the over-time Mythic+ preview does not say so")
     -- The raid view exists on Forever as well.
-    Check(Texts(Draw(FOREVER, "raid")):find("FASTEST KILL", 1, true), "the raid preview lacks the fastest kill")
+    Check(Texts(Draw(FOREVER, "raid", { showRaid = true })):find("FASTEST KILL", 1, true), "the raid preview lacks the fastest kill")
+    -- True preview: an off view or group is not drawn (raid and ready-to-turn-in default off).
+    Check(not Texts(Draw(RETAIL, "raid")):find("FASTEST KILL", 1, true), "the raid view shows while switched off")
+    Check(not Texts(Draw(RETAIL, "mythic", { showMythicPlus = false })):find("ENEMY FORCES", 1, true),
+        "the Mythic+ view shows while switched off")
+    Check(not Texts(Draw(RETAIL, "complete")):find("READY TO TURN IN", 1, true),
+        "the ready-to-turn-in group shows while switched off")
 end
 
 ------------------------------------------------------------------ 7. over-time color
@@ -424,7 +434,7 @@ do
     end
     local function Shown(client)
         local ns = Catalog(client)
-        local V = { Render = {}, Label = function() return Widget() end, Fill = function() end }
+        local V = { Render = {}, Label = function() return Widget() end, Fill = function() end, Tag = function() end }
         local P = { HUDPreview = V, Tr = function(text) return text end,
             Suite = { AFKSlots = ns.AFKSlots, AFKSlotCount = ns.AFKSlotCount, AFK_RANGED_ROW = ns.AFK_RANGED_ROW,
                 AFK_AMMO_ROW = ns.AFK_AMMO_ROW, IsSecret = function() return false end } }
@@ -639,9 +649,10 @@ end
 
 ------------------------------------------------------------------ 16. tracker help text
 do
-    local help = Read("MSUF_Suite_Options/Pages/HUD/HUD.lua")
-    for _, group in ipairs({ "zone event progress", "collectibles", "Traveler's Log", "Housing endeavors", "tracked recipes" }) do
-        Check(help:find(group, 1, true), "the tracker help does not name " .. group)
+    -- The tracker's groups are parts of the Objective Tracker tab (pattern v2 registry), each with its own row.
+    local parts = Read("MSUF_Suite_Options/Pages/HUD/HUDRegistryData.lua")
+    for _, group in ipairs({ "Zone events", "Collectibles", "Traveler's Log", "Housing endeavors", "Tracked recipes" }) do
+        Check(parts:find('"' .. group .. '", "groups"', 1, true), "the tracker parts do not name " .. group)
     end
 end
 

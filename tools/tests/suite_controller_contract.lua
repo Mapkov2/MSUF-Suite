@@ -62,6 +62,7 @@ C_AddOns = {
     end,
 }
 Support.Load(root, "MSUF_Suite", Suite, "Core/Suite.lua")
+Support.Load(root, "MSUF_Suite", Suite, "Core/MinimizedWindows.lua")
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/ProfileVariants.lua"))("MSUF_Suite", Suite)
@@ -194,7 +195,8 @@ assert(Suite.Suite.Config("parallelWindows").windowLimit == 0, "window limit fac
 for _, id in ipairs(Suite.SuiteOrder) do
     assert(Suite.Suite.Config(id).enabled == (id ~= "skyriding" and id ~= "actionTracker"
         and id ~= "durabilityAlert" and id ~= "battleRes" and id ~= "innervateCue"
-        and id ~= "lootRolls" and id ~= "bnetToast" and id ~= "auctionPriceTooltip" and id ~= "cheapestItem"
+        and id ~= "lootRolls" and id ~= "bonusRollConfirm" and id ~= "dialogKeys" and id ~= "professionHints"
+        and id ~= "mailReceipts" and id ~= "questProgress" and id ~= "merchantQuestNeeds" and id ~= "manualRolls" and id ~= "lootWindow" and id ~= "bnetToast" and id ~= "auctionPriceTooltip" and id ~= "cheapestItem"
         and id ~= "merchantLevel" and id ~= "vaultSpec" and id ~= "tooltipIDs"
         and id ~= "itemCounts" and id ~= "loadoutReminder" and id ~= "quietPopups"
         and id ~= "navigation" and id ~= "waypoints" and id ~= "dailyComfort" and id ~= "chatComfort" and id ~= "groupDeathAlert" and id ~= "releaseProtection"
@@ -317,12 +319,17 @@ local activeRefreshes = texts.refreshes
 S.RetryStartup()
 assert(module.active and S.Status("minimap") == "Active" and texts.refreshes == activeRefreshes,
     "startup did not retry an inactive enabled module independently of active modules")
+-- Exercise the hand-back on a module that owns a native surface.
+INSTALLED.MSUF_Suite_Bags = "bags"
+C_CVar = { GetCVar = function(key) if key == "combinedBags" then return "1" end end }
+assert(S.Set("bags", "enabled", true))
+local bags = assert(S.instances.bags)
 phases = {}
-texts.Refresh = function() error("dataTexts failed") end
-S.Apply("dataTexts")
-assert(#reported == 2 and phases[1] == "before" and phases[2] == "after" and not texts.active,
+bags.Refresh = function() error("bags failed") end
+S.Apply("bags")
+assert(#reported == 2 and phases[1] == "before" and phases[2] == "after" and not bags.active,
     "the skin did not take its surface back after the module failed")
-assert(S.Set("dataTexts", "enabled", true) and texts.active)
+assert(S.Set("bags", "enabled", true) and bags.active)
 texts.Refresh = function(self) self.refreshes = (self.refreshes or 0) + 1 end
 local queue = frames[1]
 combat = true
