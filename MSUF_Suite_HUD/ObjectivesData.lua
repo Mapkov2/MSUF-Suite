@@ -97,7 +97,7 @@ local function QuestIndex(questID)
 end
 
 local function IsAutoComplete(index, displayQuestID)
-    local cached = displayQuestID and O.CachedAutoComplete and O.CachedAutoComplete(displayQuestID)
+    local cached = displayQuestID and O.CachedAutoComplete(displayQuestID)
     if cached ~= nil then return cached end
     local info = Detail(C_QuestLog.GetInfo, index)
     if type(info) == "table" then
@@ -356,7 +356,7 @@ local function CollectQuests(list, c, self)
         end
     end
     if self and self.questFocus and #self.questFocus > 0 then O.CollectQuestPins(list, c, self, seen, AddWatchedQuest) end
-    if O.SortQuestGroups then O.SortQuestGroups(list, c) end
+    O.SortQuestGroups(list, c)
     list.known = not partial
 end
 

@@ -7,6 +7,7 @@ local function Load(file)
 end
 Load("QuestObjectiveLabel.lua")
 Load("ObjectivesData.lua")
+Load("ObjectivesArrangement.lua")
 Load("ObjectivesQuestLog.lua")
 Load("ObjectivesRows.lua")
 local O, secret = fixture.P.Objectives, fixture.secret

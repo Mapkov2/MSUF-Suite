@@ -24,6 +24,7 @@ do
     local fixture = NewFixture(true)
     fixture.Module("QuestObjectiveLabel.lua")
     fixture.Module("ObjectivesData.lua")
+    fixture.Module("ObjectivesArrangement.lua")
     fixture.Module("ObjectivesQuestLog.lua")
     local O, mapReads = fixture.P.Objectives, 0
     local maps = { [20] = { mapType = 5, parentMapID = 2 }, [2] = { mapType = 3 }, [3] = { mapType = 3 } }
@@ -82,6 +83,7 @@ local function Run(forever)
     local P, S, NS, secret = fixture.P, fixture.S, fixture.NS, fixture.secret
     fixture.Module("QuestObjectiveLabel.lua")
     fixture.Module("ObjectivesData.lua")
+    fixture.Module("ObjectivesArrangement.lua")
     fixture.Module("ObjectivesQuestLog.lua")
     fixture.Module("ObjectivesArrangement.lua")
     local O = P.Objectives

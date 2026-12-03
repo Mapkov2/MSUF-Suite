@@ -1,18 +1,15 @@
 local _, P = ...
 local V, Art = P.HUDPreview, P.Suite.QuestProgressArt
-local I, HM, M, Tr = P.PreviewInteraction, P.HM, P.M, P.Tr
-local ID, PAGE, SECTION = "questProgress", "suite_hud", "suite_hud_questProgress_type"
+local I, HM, Tr = P.PreviewInteraction, P.HM, P.Tr
+local ID = "questProgress"
 local Q = {}
 V.QuestProgress = Q
 
-local PARTS = {
-    { name = "card", label = "Card", control = "cardStyle", colors = { "backgroundColor", "borderColor" } },
-    { name = "stripe", label = "Progress", control = "showAccent" },
-    { name = "bar", label = "Progress", control = "barHeight", colors = { "barTrackColor" } },
-    { name = "label", label = "Objective", control = "textSize", colors = { "textColor" } },
-    { name = "quest", label = "Quest titles", control = "questTitleSize", colors = { "questTitleColor" } },
-    { name = "count", label = "Numbers", control = "countSize" },
-}
+-- The notice's hit targets, by their HUDPreviewMeta handle (QuestProgress): a click selects the part in the
+-- inspector; the first notice's targets carry the grips (HUDPreviewGeometry), a click moves them to another.
+local PARTS = { { name = "card" }, { name = "border", edge = 1 }, { name = "border", edge = 2 },
+    { name = "border", edge = 3 }, { name = "border", edge = 4 }, { name = "stripe" },
+    { name = "bar" }, { name = "label" }, { name = "quest" }, { name = "count" } }
 
 local EXTRA = {
     { "Collect supplies", "Example Quest", 2, 5 },
@@ -21,24 +18,15 @@ local EXTRA = {
 }
 local STEPS = { 1, 3, 5, 6 }
 
-local function OpenColors(hit)
-    local part = hit.part
-    local rules = P.catalog[ID].rules
-    local colors = {}
-    for _, key in ipairs(part.colors or {}) do colors[#colors + 1] = rules[key] end
-    if part.name == "stripe" or part.name == "bar" or part.name == "count" then
-        colors[#colors + 1] = rules[hit.row.complete and "completeColor" or "progressColor"]
-    end
-    P.OpenRuleColors(hit, part.label, ID, colors)
+local function Click(ui, hit)
+    local name = hit.part.name
+    V.Tools.Adopt(ui, name, hit)
+    ui.geo:Select(name)
 end
 
-local function Click(ui, hit, button)
-    local part = hit.part
-    local function Focus()
-        V.Focus(ui, { sectionId = SECTION, control = part.control })
-    end
-    I.Select(ui.selection, hit, part.label, Focus, 1)
-    if button == "RightButton" then OpenColors(hit) else Focus() end
+local function Selected(ui, hit)
+    local geo = ui.geo
+    return geo ~= nil and geo.selected ~= nil and geo.buttons[geo.selected] == hit
 end
 
 local function BuildRow(ui)
@@ -50,15 +38,13 @@ local function BuildRow(ui)
     for i, part in ipairs(PARTS) do
         local hit = CreateFrame("Button", nil, row)
         hit:SetFrameLevel(row:GetFrameLevel() + i)
-        hit:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        hit:RegisterForClicks("LeftButtonUp")
         HM.SkipHistoryCheckpoint(hit)
         HM.AllowCombatClick(hit)
         hit.part, hit.row = part, row
-        hit:SetScript("OnClick", function(button, mouseButton) Click(ui, button, mouseButton) end)
+        hit:SetScript("OnClick", function(button) if not P.Combat() then Click(ui, button) end end)
         hit:SetScript("OnEnter", function(button) I.Outline(button, true, 1) end)
-        hit:SetScript("OnLeave", function(button)
-            I.Outline(button, ui.selection._suitePreviewTarget == button, 1)
-        end)
+        hit:SetScript("OnLeave", function(button) I.Outline(button, Selected(ui, button), 1) end)
         hit:Hide()
         row.targets[i] = hit
     end
@@ -73,10 +59,10 @@ local function FitHit(row, hit)
         hit:Show()
         return
     end
-    local part = row[name]
+    local part = hit.part.edge and row.border[hit.part.edge] or row[name]
     hit:SetShown(part:IsShown())
     if not part:IsShown() then return end
-    if name == "bar" or name == "stripe" then
+    if hit.part.edge or name == "bar" or name == "stripe" then
         hit:SetPoint("TOPLEFT", part, "TOPLEFT", -3, 3)
         hit:SetPoint("BOTTOMRIGHT", part, "BOTTOMRIGHT", 3, -3)
     elseif name == "count" then
@@ -103,7 +89,6 @@ function Q.Stop(state)
 end
 
 function Q.SetShown(ui, shown)
-    P.W.SetControlShown(ui.questStylePicker, shown)
     if not ui.questProgress then return end
     for _, row in ipairs(ui.questProgress.rows) do
         if not shown then row:Hide() end
@@ -120,10 +105,22 @@ local function Sample(index, state, mode)
     return { label = Tr(other[1]), questTitle = Tr(other[2]), current = other[3], required = other[4] }
 end
 
+-- The first notice's targets are the meta handles, unless a target of another notice is selected.
+local function Adopt(ui, row)
+    local geo = ui.geo
+    if not geo then return end
+    for _, hit in ipairs(row.targets) do
+        local name, current = hit.part.name, geo.buttons[hit.part.name]
+        if not (current and current ~= hit and current:IsShown() and geo.selected == name) then V.Tools.Adopt(ui, name, hit) end
+    end
+end
+
 function V.Render.questProgress(ui, mode)
     local state = ui.questProgress or { rows = {} }
     ui.questProgress = state
     local c, height = ui.config, 0
+    -- A completed objective shows no notice while that notice is off.
+    if mode == "complete" and not c.showCompleted then mode = "progress" end
     local count = mode == "stack" and c.maxNotices or 1
     for index = 1, count do
         local row = state.rows[index] or BuildRow(ui)
@@ -134,6 +131,7 @@ function V.Render.questProgress(ui, mode)
         Art.Paint(row, c, item, c.animate and index == 1 and state.previous ~= nil, state.previous)
         row:Show()
         for _, hit in ipairs(row.targets) do FitHit(row, hit) end
+        if index == 1 then Adopt(ui, row) end
         height = height + row:GetHeight() + c.spacing
     end
     for index = count + 1, #state.rows do
@@ -146,7 +144,8 @@ function V.Render.questProgress(ui, mode)
     return c.width, height - c.spacing
 end
 
-function Q.Play(ui, withSound)
+-- One run as the game plays it (silent: the animation driver replays it, HUDPreviewTools.lua).
+function Q.Play(ui)
     local state = ui.questProgress
     if not state then return end
     V.Stop(ui)
@@ -168,7 +167,6 @@ function Q.Play(ui, withSound)
     local function Step(index)
         state.previous, state.count = state.count or 0, STEPS[index]
         ui:Paint()
-        if withSound then Art.PlaySound(ui.config, index == #STEPS) end
         if index == #STEPS or (index == #STEPS - 1 and not ui.config.showCompleted) then
             After(ui.config.duration, function()
                 if ui.config.animate and state.leave then state.leave:Play() else Finish() end
@@ -182,11 +180,4 @@ function Q.Play(ui, withSound)
         if not state.enter then state.enter, state.leave = Art.CreateFades(ui.canvas, Finish) end
         state.enter:Play()
     end
-end
-
-function Q.BuildPicker(ui, parent, x, width)
-    local row = P.RuleRow(PAGE, ID, P.catalog[ID].rules.cardStyle, nil, SECTION)
-    ui.questStylePicker = M.BindDropdownAt(ui.ctx, parent, row.label, x, -42, row.values, width,
-        row.get, row.set, P.Meta(PAGE, ID, "view.cardStyle", "ephemeral"))
-    P.W.SetControlShown(ui.questStylePicker, false)
 end

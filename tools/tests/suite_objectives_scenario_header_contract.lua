@@ -163,6 +163,7 @@ function Suite.CreateFrame(_, _, parent, template)
     return frame
 end
 local P = { NS = { Client = { isForever = false }, HUDTextArgs = function() end }, Suite = Suite, Objectives = O }
+assert(loadfile(root .. '/MSUF_Suite_HUD/ObjectivesArrangement.lua'))('Suite', P)
 assert(loadfile(root .. '/MSUF_Suite_HUD/ObjectivesDetails.lua'))('Suite', P)
 assert(loadfile(root .. "/MSUF_Suite_HUD/ObjectivesRows.lua"))("Suite", P)
 assert(loadfile(root .. "/MSUF_Suite_HUD/ObjectivesVoice.lua"))("Suite", P)

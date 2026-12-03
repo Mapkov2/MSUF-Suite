@@ -122,7 +122,7 @@ function O.SortQuestGroups(source, config)
     table.sort(sections, function(a, b)
         if config.questCurrentZoneFirst and a.localZone ~= b.localZone then return a.localZone end
         if mode == ALPHABET and a.title ~= b.title then
-            local compare = strcmputf8i and strcmputf8i(a.title, b.title)
+            local compare = strcmputf8i(a.title, b.title)
             if compare and compare ~= 0 then return compare < 0 end
             return a.title < b.title
         end

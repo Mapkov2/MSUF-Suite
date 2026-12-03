@@ -123,7 +123,7 @@ local function OnRowClick(button, mouseButton)
         return
     end
     if mouseButton == "RightButton" then
-        if O.QuestGroupMenu and O.QuestGroupMenu(M, button) then return end
+        if O.QuestGroupMenu(M, button) then return end
         ShowContextMenu(button)
         return
     end
@@ -642,7 +642,7 @@ local function PaintRow(self, row, item, c, width, y)
         row.cachedText = item.text
     end
     row.kind, row.group, row.collapseKey = item.kind, item.group, item.collapseKey
-    if O.BindQuestGroupDrag then O.BindQuestGroupDrag(self, row) end
+    O.BindQuestGroupDrag(self, row)
     row.altCollapse = item.kind == "entry" and item.hasLines and Finite(item.questID) or nil
     local rightInset = O.PaintQuestVoice(row, item, PaintRowWidgets(self, row, item, color, size), color)
     if item.dungeonBadge or row.questBadge then rightInset = O.PaintQuestBadge(self, row, item, rightInset) end
