@@ -43,39 +43,6 @@ B.Section(id, "barGradients", "Textures & Gradient", {
 local plateRules = NS.SuiteCatalog[id].rules
 plateRules.barsOverrideSaved.hidden = true
 
-local function ScopedAppearance(scope, group, title, label)
-    local style = NS.NameplateStyle
-    local toggle = style.AppearanceSwitch(scope, group)
-    local enabled = B.Bool(toggle, label, false)
-    enabled.appearanceScope, enabled.appearanceGroup = scope, group
-    enabled.requiresChoice = { key = "look", values = { [1] = true, [3] = true, [4] = true } }
-    local saved = B.Bool(toggle .. "Saved", label, false)
-    saved.hidden = true
-    local rules, remap = { enabled, saved }, {}
-    local fields, ordered = style.AppearanceFields(scope, group)
-    for key, parent in pairs(fields) do remap[parent] = key end
-    for _, key in ipairs(ordered) do
-        local parent = fields[key]
-        local source = plateRules[parent]
-        if parent:match("NativeBorderEnabled$") and not source then
-            source = B.Bool(parent, "Show Blizzard health bar border", true)
-            source.client = "forever"
-        end
-        local rule = NS.CopyValue(source)
-        rule.key = key
-        rule.enableKey = remap[source.enableKey] or toggle
-        rule.disabledBy = remap[source.disabledBy]
-        rule.requiresChoice = enabled.requiresChoice
-        rules[#rules + 1] = rule
-    end
-    B.Section(id, scope .. (group == "outline" and "StyleOutline" or "StyleTextures"), title, rules)
-end
-
-for _, scope in ipairs(X.OpacityScopes) do
-    ScopedAppearance(scope, "outline", "Frame Outline", "Customize frame outline")
-    ScopedAppearance(scope, "textures", "Textures & Gradient", "Customize textures and gradient")
-end
-
 local casting = {
     B.Bool("interruptFeedbackEnabled", "Customize interrupted-cast feedback", false),
     Enabled(B.Bool("interruptFeedbackShared", "Use shared interrupt color and duration", true), "interruptFeedbackEnabled"),
@@ -114,8 +81,8 @@ end
 B.Section(id, "plateIdentity", "Player identity icons", identity)
 
 local nameDisplay = {
-    B.Tooltip(B.Number("enemyNameMaxWidth", "Enemy name maximum width", 0, 0, 400), "Maximum name width in pixels. 0 uses the current layout."),
-    B.Tooltip(B.Number("friendlyNameMaxWidth", "Friendly name maximum width", 0, 0, 400), "Maximum name width in pixels. 0 uses the current layout."),
+    B.Tooltip(B.Number("enemyNameMaxWidth", "Enemy name maximum width", 0, 0, 400), "0 uses the current layout."),
+    B.Tooltip(B.Number("friendlyNameMaxWidth", "Friendly name maximum width", 0, 0, 400), "0 uses the current layout."),
     B.Bool("nameplateNpcLastWord", "Show the last word of NPC names", false),
 }
 if NS.Client.isForever then
@@ -147,7 +114,7 @@ B.Section(id, "platePersonalDisplay", "Personal resource display", {
     B.Number("nameplatePersonalAuraSize", "Personal aura icon size", 20, 10, 40),
 })
 
-local npcListHelp = "Enter exact unit names or NPC IDs separated by commas. The current target stays visible."
+local npcListHelp = "Exact unit names or NPC IDs separated by commas; your target stays visible."
 B.Section(id, "plateNpcMarkers", "NPC and totem indicators", {
     B.Tooltip(B.String("nameplateNpcHideList", "Hide NPCs", "", 1024), npcListHelp),
     B.Tooltip(B.String("nameplateNpcDimList", "Dim NPCs", "", 1024), npcListHelp),
@@ -156,7 +123,7 @@ B.Section(id, "plateNpcMarkers", "NPC and totem indicators", {
     B.Bool("nameplateTotemIcons", "Show important totem icons", false),
     B.Bool("nameplateTotemIconOnly", "Only show the totem icon", false),
     B.Tooltip(B.String("nameplateTotemList", "Totem spell IDs", "", 1024),
-        "Comma-separated spell IDs. Leave blank for defaults. Add seconds after a colon for an estimate from first sighting."),
+        "Spell IDs separated by commas, empty for defaults; add :seconds to estimate a duration."),
 })
 
 B.Section(id, "combatExtensions", "Combat emphasis", {
@@ -203,14 +170,6 @@ local context = { legacyContext, legacyNeutral, B.Bool("neutralNpcVisible", "Sho
 for _, scope in ipairs(X.OpacityScopes) do
     context[#context + 1] = B.Bool(X.ContextKeys[scope], "Customize Nameplates", false)
 end
-local dimensions = {}
-for _, kind in ipairs({ "neutralNpc", "friendlyNpc" }) do
-    local toggle = kind .. "SizeOverride"
-    dimensions[#dimensions + 1] = B.Bool(toggle, "Use separate health bar dimensions", false)
-    dimensions[#dimensions + 1] = Enabled(B.Number(kind .. "HealthWidthDelta", "Health bar width adjustment (px)", 0, -30, 160), toggle)
-    dimensions[#dimensions + 1] = Enabled(B.Number(kind .. "HealthHeightDelta", "Health bar height adjustment (px)", 0, -4, 24), toggle)
-end
-B.Section(id, "plateDimensions", "Health bar dimensions", dimensions)
 local nameOnly = { Enabled(B.Bool("enemyPlateNameClassColor", "Class color for player names", false), "enemyPlateNameOnly") }
 for _, scope in ipairs({ "enemy", "neutral", "friendlyNpc" }) do
     local toggle = scope .. "PlateNameOnly"
@@ -314,7 +273,7 @@ for _, rule in ipairs(spec.controls) do
         if override then value = true else look.visualKeys[key] = true end
         look.presets[1][key], look.presets[4][key] = value, value
     elseif rule.section == "castExtensions" or rule.section == "combatExtensions" or rule.section == "plateInteraction"
-        or rule.section == "plateContext" or rule.section == "plateDimensions" or rule.section == "threatDetail" or rule.section == "plateIdentity"
+        or rule.section == "plateContext" or rule.section == "threatDetail" or rule.section == "plateIdentity"
         or rule.section == "plateExtraText" then
         look.visualKeys[rule.key] = true
         for _, preset in pairs(look.presets) do preset[rule.key] = rule.default end

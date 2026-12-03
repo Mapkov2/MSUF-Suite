@@ -28,7 +28,7 @@ local function Catalog()
     end
     NS.Safety = { IsForbidden = function(frame) return frame.forbidden == true end }
     NS.InCombat = function() return combat end
-    for _, file in ipairs({ "SuiteCatalog", "NameplateStyle", "NameplateExtensions", "NameplateAuraDisplay", "Catalog/Nameplates" }) do
+    for _, file in ipairs({ "SuiteCatalog", "NameplateStyle", "NameplateDecor", "NameplateExtensions", "NameplateAuraDisplay", "Catalog/Nameplates", "Catalog/NameplateDependencies" }) do
         assert(loadfile(root .. "/MSUF_Suite/Core/" .. file .. ".lua"))("MSUF_Suite", NS)
     end
     return NS, NS.SuiteCatalog.nameplates
@@ -48,6 +48,7 @@ NS.ActionBarTitles = {}
 for bar = 1, 12 do NS.ActionBarTitles[bar] = "Action bar " .. bar end
 assert(loadfile(root .. "/MSUF_Suite/Core/Bindings.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_Modules/Runtime.lua"))("MSUF_Suite_Modules", {})
+dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, NS)
 local private = { NS = NS, Suite = S }
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("MSUF_Suite_Nameplates", private)
 assert(loadfile(arg[2] or root .. "/MSUF_Suite_Nameplates/CVars.lua"))("MSUF_Suite_Nameplates", private)
@@ -62,7 +63,7 @@ local function Config(overrides)
     return config
 end
 local function Apply(overrides)
-    module.config = Config(overrides)
+    module.config = dofile(root .. "/tools/tests/suite_test_support.lua").NameplateConfig(NS, Config(overrides))
     CVars.Apply(module)
 end
 
@@ -163,7 +164,7 @@ assert(live.nameplateShowFriendlyPlayers == "0" and live.nameplateShowFriendlyNp
 Reset()
 
 ------------------------------------------------------------------ friendly NPC world names
-assert(rules.friendlyNPCs.default == 1 and #rules.friendlyNPCs.choices == 4
+assert(rules.friendlyNPCs.default == 1 and #rules.friendlyNPCs.choices == 5 and rules.friendlyNPCs.choices[5] == "Name only"
     and rules.friendlyNPCs.choices[2] == "Show" and rules.friendlyNPCs.choices[3] == "Hide"
     and spec.cvars.UnitNameNPC, "NPC names-only must preserve the old choices and declare its CVar")
 Apply({ friendlyNPCs = 4 })
@@ -210,23 +211,37 @@ do
         error("missing preview helper: " .. name)
     end
     local values = Config({ friendlyNPCs = 4, friendlyNamesOnly = 2, friendlyTextEnabled = true })
-    local preview = { M = {}, Tr = NS.Text, Get = function(_, key) return values[key] end,
-        S = { Config = function() return values end }, Suite = NS }
+    local preview = { M = {}, NameplatesPreviewExtras = { SoftTarget = function() end }, Tr = NS.Text, Get = function(_, key) return values[key] end,
+        S = { Config = function() return dofile(root .. "/tools/tests/suite_test_support.lua").NameplateConfig(NS, values) end },
+        Suite = NS, catalog = NS.SuiteCatalog,
+        NameplatesRegistry = { Stored = function(scope, key)
+            return NS.NameplateKinds.BitsOf[key] and NS.NameplateKinds.Key(scope, key) or key
+        end } }
     assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesEditorLayers.lua"))("Options", preview)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewState.lua"))("Options", preview)
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewLayout.lua"))("Options", preview)
     assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewDecor.lua"))("Options", preview)
     assert(loadfile(arg[3] or root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreview.lua"))("Options", preview)
     local render = Upvalue(Upvalue(preview.BuildNameplatesPreview, "Sample"), "Render")
-    local metrics, visibility = Upvalue(render, "Metrics"), Upvalue(render, "RenderVisibility")
+    local measure, visibility = Upvalue(render, "Metrics"), Upvalue(render, "RenderVisibility")
+    local function metrics(editor, sample, previous)
+        local state = preview.NameplatesPreviewState
+        editor.sceneBars = editor.sceneBars or {}
+        state.BeginPaint(editor)
+        local result = measure(editor, sample, previous)
+        result.view, result.barSettings = state.View(result.scope), state.Bars(editor, result.scope)
+        return result
+    end
     local raid, details = Upvalue(render, "RenderRaid"), Upvalue(render, "RenderCastAndAuras")
     NamePlateSetupOptions = {}
     NamePlateConstants = { DEBUFF_PADDING_CVAR = "debuffPadding" }
     GetCVarNumberOrDefault = function() return 0 end
-    local editor = { friendlyElite = true, LayerOn = function() return true end }
+    local editor = { scope = "friendlyNpc", friendlyElite = true, LayerOn = function() return true end }
     local function Region()
         local function Noop() end
         return { SetShown = function(self, shown) self.shown = shown end, SetScale = Noop, SetAlpha = Noop, SetFrameLevel = Noop,
             ClearAllPoints = Noop, SetPoint = Noop, SetWidth = Noop, SetSize = Noop, SetTexture = Noop, SetAtlas = Noop,
-            SetText = Noop, Hide = Noop, GetHeight = function() return 14 end }
+            SetText = Noop, Hide = Noop, GetHeight = function() return 14 end, GetStringHeight = function() return 14 end }
     end
     local sample = { prefix = "friendly", state = { cast = true }, cell = { GetFrameLevel = function() return 1 end }, bar = Region(), cast = Region(),
         auras = Region(), buffs = Region(), control = Region() }
@@ -237,6 +252,7 @@ do
         NS.Client.isForever = forever
         for _, look in ipairs({ 2, 4 }) do
             values.look = look
+            editor.scope = "friendlyNpc"
             sample.metrics = {}
             local m = metrics(editor, sample, sample.metrics)
             assert(m.npcWorldName and m.namesOnly and not m.nativeLevel, "NPC world-name preview kept its level or bars")
@@ -256,7 +272,7 @@ do
             assert(not metrics(editor, sample, {}).namesOnly, "NPC Show still previews names-only")
             values.friendlyNPCs, sample.prefix = 4, "enemy"
             assert(not metrics(editor, sample, {}).namesOnly, "NPC world names changed the enemy preview")
-            sample.prefix, editor.friendlyElite = "friendly", false
+            sample.prefix, editor.friendlyElite, editor.scope = "friendly", false, "friendly"
             local player = metrics(editor, sample, {})
             assert(player.namesOnly and not player.npcWorldName, "NPC choice changed the friendly player preview")
             editor.friendlyElite = true
@@ -276,7 +292,7 @@ do
     assert(sample.buffs.shown and not sample.auras.shown and not sample.control.shown,
         "Debuffs or Control effects changed the Buffs row")
     values.friendlyNpcDebuffs = 2
-    sample.prefix, editor.friendlyElite = "friendly", true
+    sample.prefix, editor.friendlyElite, editor.scope = "friendly", true, "friendlyNpc"
     visibility(editor, sample, metrics(editor, sample, {}))
     assert(not sample.buffs.shown and sample.auras.shown and not sample.control.shown,
         "Friendly NPCs should only have the native Debuffs row")
@@ -291,7 +307,7 @@ do
         return region.fontSize
     end, Shared = function() end }
     local function FontRegion()
-        return { SetShadowColor = function(self, ...) self.shadow = { ... } end,
+        return { GetStringHeight = function(self) return self.fontSize or 14 end, SetShadowColor = function(self, ...) self.shadow = { ... } end,
             SetShadowOffset = function(self, ...) self.shadowOffset = { ... } end,
             SetTextColor = function() end,
             SetHeight = function(self, height) self.height = height end }
@@ -304,7 +320,12 @@ do
             values = Config({ look = 4 })
             values[NS.NameplateExtensions.SkinKeys[scope]] = false
             editor.scope, editor.friendlyElite = scope, scope == "friendlyNpc"
-            for _, prefix in ipairs({ "enemy", "friendly" }) do
+            local selectedSide = NS.NameplateKinds.Side[scope]
+            local otherSide = selectedSide == "enemy" and "friendly" or "enemy"
+            sample.prefix = otherSide
+            assert(not metrics(editor, sample, {}).skinDisabled, "disabling one type affected the other sample")
+            do
+                local prefix = selectedSide
                 sample.prefix = prefix
                 local m = metrics(editor, sample, sample.metrics)
                 assert(m.skinDisabled, "disabled scope kept Suite styling in the sample")
@@ -441,10 +462,12 @@ NamePlateHealthBarMixin = { UpdateSelectionBorder = function() end }
 hooksecurefunc = function() end
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Selection.lua"))("MSUF_Suite_Nameplates", private)
 local calls = setCalls
-private.Selection.Configure(Config({ selectionDim = 2, selectionDimPercent = 30, plateFadeDistance = 4, plateShrinkDistance = 4 }))
+private.Textures = { HasHealthBackground = function() return false end }
+private.Selection.Configure(dofile(root .. "/tools/tests/suite_test_support.lua").NameplateViews(NS,
+    Config({ selectionDim = 2, selectionDimPercent = 30, plateFadeDistance = 4, plateShrinkDistance = 4 })))
 private.Selection.Apply({ selectedBorder = { SetAlpha = function() end, SetVertexColor = function() end,
         CanBeAccessedInContext = function() return true end },
-    deselectedOverlay = overlay, UpdateSelectionBorder = function() end }, true)
+    deselectedOverlay = overlay, UpdateSelectionBorder = function() end }, true, nil, "enemy")
 assert(math.abs(overlay.alpha - 0.3) < 1e-9 and setCalls == calls, "dimming other plates changed or wrote a CVar")
 
 Reset()
@@ -479,69 +502,32 @@ assert(not kept.personalResource and not lacking.cvars.nameplateShowSelf,
     "Suite still exposes or claims the personal resource display")
 
 ------------------------------------------------------------------ the page
-local P = { Gates = {}, SearchPreparers = {}, catalog = { nameplates = lacking }, Suite = { NameplateStyle = NS.NameplateStyle, HostBridge = {} } }
-P.Tr = function(text) return text end
-P.Help = function(summary, details) return { summary = summary, details = details } end
-P.HM = { GetSectionEntry = function() return nil end, SetSectionEnsureVisible = function() end }
-P.W, P.M, P.T = { PageBuilder = function() return {} end }, {}, {}
-P.S = { Config = function() return {} end }
-P.Suite.RGB = NS.RGB
-P.Suite.Registry = { AddListener = function() end }
-P.BuildNameplatesPreview, P.BuildNameplatesAuraColors = function() end, function() end
-local built, page = {}, nil
-P.RegisterPage = function(registered) page = registered end
-assert(loadfile(root .. "/MSUF_Suite_Options/Menu/MediaValues.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Menu/Controls.lua"))("MSUF_Suite_Options", P)
--- The page hands each accordion's rule list to P.RuleSection.
-P.RuleSection = function(_, _, _, _, sectionId, _, shown) built[sectionId] = shown; return {} end
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesWorkspace.lua"))("MSUF_Suite_Options", P)
--- The page registers a cold exact-target preparer through the host adapter.
-P.Suite.HostBridge.RegisterSearchTargetResolver = function(_, name, resolver)
-    assert(name == "MSUF_Suite.NameplatesTabs" and type(resolver) == "function")
-    return true
+local P, menu = dofile(root .. "/tools/tests/suite_test_support.lua").MenuOptions(root)
+local registry = P.NameplatesRegistry
+local spec = P.catalog.nameplates
+menu.env.C_CVar.GetCVar = function(key) return live[key] end
+P.ForgetAvailability()
+for _, key in ipairs({ "plateMotionSpeed", "plateOverlapH", "plateClampTarget" }) do
+    assert(not spec.controlAvailable(spec.rules[key]), "a missing client CVar was offered: " .. key)
 end
--- This fixture isolates native CVar controls. The native aura expansion has
--- its own model, UI and runtime contract in suite_nameplates_aura_display.
-assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateExtensions.lua"))("MSUF_Suite", NS)
-assert(loadfile(root .. "/MSUF_Suite/Core/NameplateAuraDisplay.lua"))("MSUF_Suite", NS)
-assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateAuras.lua"))("MSUF_Suite", NS)
-P.Suite.NameplateAuraDisplay = NS.NameplateAuraDisplay
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua"))("Options", P)
-P.NameplatesAdvancedAuras.Build = function() end
-P.Suite.NameplateExtensions = NS.NameplateExtensions
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesExtensions.lua"))("Options", P)
-P.NameplateFonts = { TargetForSetting = function() return "opt_fonts" end }
-P.NameplateBarTextures = { Target = function(key) return key == "hideHealthBarBorders" or key == "selectionBorder" end,
-    LegacyRule = function() return false end,
-    BarDetailKeys = function() return {} end }
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesStatus.lua"))("Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesSectionsLayout.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/Nameplates.lua"))("MSUF_Suite_Options", P)
-page.build({})
-local function Keys(sectionId)
-    local keys = {}
-    for _, rule in ipairs(built[sectionId] or {}) do keys[rule.key] = true end
-    return keys
+for _, key in ipairs({ "plateMaxDistance", "plateFadeDistance", "plateTopInset" }) do
+    local setting, rule = assert(registry.Setting(key)), assert(spec.rules[key])
+    assert(spec.controlAvailable(rule) and setting.editor == "overlay:stackingDistance", key .. " lacks its distance editor")
 end
-local distance, more = Keys("suite_nameplates_enemyRange"), Keys("suite_nameplates_more")
-assert(distance.plateMaxDistance and distance.plateFadeDistance and distance.plateTopInset and not distance.plateMotionSpeed
-    and not distance.plateOverlapH and not distance.plateClampTarget,
-    "the Distance and stacking section lacks a control, or shows one the client lacks")
-local enemy, friendly = Keys("suite_nameplates_enemyBasics"), Keys("suite_nameplates_friendlyBasics")
-local conditions = Keys("suite_nameplates_enemyVisibility")
-assert(distance.plateShowAll and not enemy.plateShowAll and enemy.plateContextEnabled and not enemy.plateEnemies and not friendly.plateFriendlyPlayers
-    and not enemy.enabled and not friendly.enabled and not enemy.plateMaxDistance
-    and enemy.plateEnemyPets and friendly.plateFriendlyTotems and enemy.plateEnemyMinions and friendly.plateFriendlyMinions,
-    "the type-specific Basics sections lack a display control")
-assert(enemy.enemyNpcWorldVisible and enemy.enemyPlayerCastVisibility and friendly.friendlyPlayerPvPVisible,
-    "existing location and cast controls must stay available under Basics")
-assert(conditions.enemyHideInCombat and conditions.enemyShowWhenInjured and not conditions.plateEnemyPets,
-    "Visibility must contain the Unitframe-style conditions")
-assert(P.NameplateSearchTarget(lacking.rules.plateEnemyPets) == "suite_nameplates_enemyBasics"
-    and P.NameplateSearchTarget(lacking.rules.enemyHideInCombat) == "suite_nameplates_enemyVisibility",
-    "search did not follow the moved display controls and new visibility rules")
-for key in pairs(NEW) do assert(not more[key], key .. " fell into More settings") end
-assert(next(more) == nil, "a setting is placed nowhere: " .. tostring(next(more)))
-assert(P.NameplateSearchTarget(rules.plateFadeDistance) == "suite_nameplates_enemyRange")
+for _, key in ipairs({ "plateEnemyPets", "plateFriendlyTotems", "plateEnemyMinions", "plateFriendlyMinions",
+    "enemyNpcWorldVisible", "enemyPlayerCastVisibility", "friendlyPlayerPvPVisible", "enemyHideInCombat", "enemyShowWhenInjured" }) do
+    local setting = assert(registry.Setting(key))
+    assert(setting.editor == "overlay:visibilityRules", key .. " is absent from the editable visibility rules")
+end
+assert(registry.Setting("plateShowAll").basics and not spec.controlAvailable(spec.rules.plateEnemies)
+    and not spec.controlAvailable(spec.rules.plateFriendlyPlayers), "native display choices were duplicated")
+for key in pairs(NEW) do
+    local rule = spec.rules[key]
+    if rule and spec.controlAvailable(rule) then
+        local part, group = registry.HomeOf(key)
+        assert(part and group and P.NameplateSearchTarget(rule) == registry.SectionId(part, group),
+            key .. " has no unique editor and search destination")
+    end
+end
 
 print("Suite nameplates: distance, fade, stacking and unit visibility CVars, Keep, release, combined minions and missing CVars passed")

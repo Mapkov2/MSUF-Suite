@@ -1,6 +1,7 @@
 local _, private = ...
 local NS = private.NS
 local LOOK_BLIZZARD = private.Mode.LOOK_BLIZZARD
+local Kinds, PlateConfig = NS.NameplateKinds, private.PlateConfig
 local Threat = {}
 private.Threat = Threat
 
@@ -12,8 +13,7 @@ local function Safe(region)
     return region and not NS.Safety.IsForbidden(region)
 end
 
-local function Eligible(uf)
-    local config = owner and owner.config
+local function Eligible(uf, config)
     return owner and owner.active and config and config.look ~= LOOK_BLIZZARD and config.enemy
         and Safe(uf) and NS.Public(uf.isFriend) and uf.isFriend == false
         and (not private.IsSkinSuppressed or not private.IsSkinSuppressed(uf))
@@ -55,17 +55,19 @@ local function RestoreHighlight(uf)
     end
 end
 
-local function TintHighlight(uf)
-    if Color(uf.aggroHighlightBase, owner.config.threatHighlightColor)
-        and Color(uf.aggroHighlightAdditive, owner.config.threatHighlightColor) then
-        highlights[uf] = owner.config.threatHighlightColor
+local function TintHighlight(uf, config)
+    if Color(uf.aggroHighlightBase, config.threatHighlightColor)
+        and Color(uf.aggroHighlightAdditive, config.threatHighlightColor) then
+        highlights[uf] = config.threatHighlightColor
     end
 end
 
-function Threat.Apply(uf)
+function Threat.Apply(uf, config)
     if not Safe(uf) then return end
-    local config = owner and owner.config
-    local eligible = Eligible(uf)
+    config = config or PlateConfig(uf)
+    if not (config and (config.threatFlashColorEnabled or config.threatHighlightColorEnabled))
+        and not flashes[uf] and not highlights[uf] then return end
+    local eligible = Eligible(uf, config)
     if eligible and config.threatFlashColorEnabled then
         if not flashes[uf] then flashes[uf] = Original(uf.aggroFlash) end
         local original = flashes[uf]
@@ -77,18 +79,26 @@ function Threat.Apply(uf)
         RestoreFlash(uf)
     end
     if eligible and config.threatHighlightColorEnabled then
-        if highlights[uf] ~= config.threatHighlightColor then TintHighlight(uf) end
+        if highlights[uf] ~= config.threatHighlightColor then TintHighlight(uf, config) end
     else
         RestoreHighlight(uf)
     end
 end
 
+local function TintsHighlight()
+    for _, scope in ipairs(Kinds.List) do
+        local config = Kinds.Views[scope]
+        if Kinds.Side[scope] == "enemy" and Kinds.Skinned[scope] and config.enemy and config.threatHighlightColorEnabled then return true end
+    end
+end
+
 function Threat.Refresh()
-    if hooked or not owner or not owner.active or owner.config.look == LOOK_BLIZZARD
-        or not owner.config.enemy or not owner.config.threatHighlightColorEnabled then return end
+    if hooked or not owner or not owner.active
+        or not TintsHighlight() then return end
     -- Skin.lua's plate hooks also reach the unit frames that already exist.
     private.HookPlates("UpdateAggroHighlight", function(uf)
-        if Eligible(uf) and owner.config.threatHighlightColorEnabled then TintHighlight(uf) end
+        local config = PlateConfig(uf)
+        if Eligible(uf, config) and config.threatHighlightColorEnabled then TintHighlight(uf, config) end
     end)
     hooked = true
 end

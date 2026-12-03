@@ -20,8 +20,10 @@ local live = {}
 C_CVar = { GetCVar = function(key) return live[key] end }
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateExtensions.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Nameplates.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateDependencies.lua"))("MSUF_Suite", NS)
 local spec = NS.SuiteCatalog.nameplates
 local rules = spec.rules
 
@@ -68,11 +70,14 @@ end
 
 ------------------------------------------------------------------ CVars
 local writes, restored = {}, {}
-local S = { RestoreCVar = function(_, key) restored[key] = true end, ForgetCVar = function() end }
+local S = { CVarBaseline = function(_, _, current) return current end, RestoreCVar = function(_, key) restored[key] = true end, ForgetCVar = function() end }
 NS.Suite = S
 NS.ActionBarTitles = {}
 for bar = 1, 12 do NS.ActionBarTitles[bar] = "Action bar " .. bar end
 assert(loadfile(root .. "/MSUF_Suite/Core/Bindings.lua"))("MSUF_Suite", NS)
+local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+plateSupport.NameplateKinds(root, NS)
+local function Views(config) return plateSupport.NameplateViews(NS, config) end
 local private = { NS = NS, Suite = S, Roles = {} }
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("MSUF_Suite_Nameplates", private)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/CVars.lua"))("MSUF_Suite_Nameplates", private)
@@ -81,7 +86,7 @@ local module = { context = { CVar = function(_, key, value) writes[key], live[ke
 local function Apply(overrides)
     for key in pairs(writes) do writes[key] = nil end
     for key in pairs(restored) do restored[key] = nil end
-    module.config = Config(overrides)
+    module.config = plateSupport.NameplateConfig(NS, Config(overrides))
     CVars.Apply(module)
 end
 -- Blizzard drops the data byte of an empty mask (CvarUtil SetCVarBitfieldMask).
@@ -173,7 +178,7 @@ S.CVarBaseline = function(_, key, current)
 end
 Apply({ enemyTextMode = 1, friendlyNamesOnly = 2 })
 assert(Flags(writes.nameplateSimplifiedTypes) == 11, "reload discarded native simplification for unrelated types")
-S.CVarBaseline = nil
+S.CVarBaseline = function(_, _, current) return current end
 
 Reset()
 Apply({ plateShowAll = 2, plateOffscreen = 3, plateEnemyMinus = 2, enemyTextMode = 1, enemyRarityIcon = 1 })
@@ -245,18 +250,19 @@ local function Health()
     return bar
 end
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Selection.lua"))("MSUF_Suite_Nameplates", private)
+private.Textures = { HasHealthBackground = function() return false end }
 local Selection = private.Selection
 local health = Health()
 
-Selection.Configure(Config())
+Selection.Configure(Views(Config()))
 assert(not Selection.inUse and #hooks == 0, "Blizzard's look installed a selection hook or a plate pass")
 
-Selection.Configure(Config({ selectionBorder = 2, selectionTargetColor = "00ff00", selectionFocusColor = "0000ff" }))
+Selection.Configure(Views(Config({ selectionBorder = 2, selectionTargetColor = "00ff00", selectionFocusColor = "0000ff" })))
 assert(Selection.inUse, "custom border colors must enable the plate pass")
-Selection.Apply(health, true)
+Selection.Apply(health, true, nil, "enemy")
 assert(#hooks == 2 and health.selectedBorder.color[2] == 1, "custom target color or hooks missing")
 local before = health.selectedBorder.writes
-Selection.Apply(health, true)
+Selection.Apply(health, true, nil, "enemy")
 assert(health.selectedBorder.writes == before, "an unchanged plate pass rewrote the border")
 health.isFocus = true
 health:UpdateSelectionBorder()
@@ -267,28 +273,28 @@ health:UpdateSelectionBorder()
 assert(health.selectedBorder.color[3] == 1, "a secret target with a known focus must keep the focus color")
 local fresh = Health()
 fresh.UpdateSelectionBorder = NamePlateHealthBarMixin.UpdateSelectionBorder
-Selection.Apply(fresh, true)
+Selection.Apply(fresh, true, nil, "enemy")
 assert(#hooks == 2, "a health bar made after the mixin hook was hooked twice")
 
-Selection.Configure(Config({ selectionBorder = 3, selectionDim = 2, selectionDimPercent = 30 }))
-Selection.Apply(health, true)
+Selection.Configure(Views(Config({ selectionBorder = 3, selectionDim = 2, selectionDimPercent = 30 })))
+Selection.Apply(health, true, nil, "enemy")
 assert(health.selectedBorder.alpha == 0 and math.abs(health.deselectedOverlay.alpha - 0.3) < 1e-9,
     "hidden border or dim strength not applied")
-Selection.Configure(Config({ selectionDim = 3 }))
-Selection.Apply(health, true)
+Selection.Configure(Views(Config({ selectionDim = 3 })))
+Selection.Apply(health, true, nil, "enemy")
 assert(health.deselectedOverlay.alpha == 0 and health.selectedBorder.alpha == 1, "dim off or border restore failed")
-Selection.Apply(health, false)
+Selection.Apply(health, false, nil, "enemy")
 assert(health.deselectedOverlay.alpha == 1, "an unskinned side kept the custom dimming")
 -- Blizzard's look: styled plates get one restore pass, then the module idles.
-Selection.Configure(Config({ selectionDim = 2, look = 2 }))
+Selection.Configure(Views(Config({ selectionDim = 2, look = 2 })))
 assert(Selection.inUse, "styled plates under Blizzard's look lost their restore pass")
-Selection.Apply(fresh, true)
+Selection.Apply(fresh, true, nil, "enemy")
 assert(not Selection.inUse, "Blizzard's look must switch the selection styling off")
-Selection.Configure(Config({ selectionDim = 2 }))
-Selection.Apply(health, true)
-Selection.Configure(Config())
+Selection.Configure(Views(Config({ selectionDim = 2 })))
+Selection.Apply(health, true, nil, "enemy")
+Selection.Configure(Views(Config()))
 assert(Selection.inUse, "a styled plate must still get its restore pass")
-Selection.Apply(health, true)
+Selection.Apply(health, true, nil, "enemy")
 assert(health.deselectedOverlay.alpha == 1 and not Selection.inUse, "Keep did not restore Blizzard's dimming")
 
 ------------------------------------------------------------------ Borderless health bars
@@ -297,7 +303,7 @@ do
     local retail = Health()
     retail.bgTexture = Texture()
     retail.bgTexture.alpha, retail.selectedBorder.alpha, retail.deselectedOverlay.alpha = 0.68, 0.72, 0.55
-    Selection.Configure(config)
+    Selection.Configure(Views(config))
     assert(Selection.inUse, "borderless mode must work on the Blizzard look")
     Selection.Apply(retail, false, nil, "friendly")
     assert(retail.bgTexture.alpha == 0 and retail.selectedBorder.alpha == 0,
@@ -308,7 +314,7 @@ do
     Selection.Apply(retail, false, nil, "friendly")
     assert(retail.bgTexture.writes + retail.selectedBorder.writes == writes, "warm plate pass rewrote hidden borders")
     config.hideHealthBarBorders = false
-    Selection.Configure(config)
+    Selection.Configure(Views(config))
     Selection.Apply(retail, false, nil, "friendly")
     assert(retail.bgTexture.alpha == 0.68 and retail.selectedBorder.alpha == 0.72,
         "turning borders back on did not restore their original opacity")
@@ -342,7 +348,7 @@ do
     local c = Config({ enemyOutlineMode = 3, highlightTarget = true, highlightFocus = true, highlightAggro = true,
         highlightMouseover = true, highlightMouseoverColor = "00ff00" })
     local outline = NS.NameplateStyle.CreateBorder(bar)
-    Selection.Configure(c)
+    Selection.Configure(Views(c))
     Selection.Apply(bar, true, unit, "enemy", outline, 0, "000000")
     local edge = assert(bar.created[1])
     assert(#bar.created == 4 and edge.shown and edge.color[2] == 0x52 / 255 and bar.bgTexture.alpha == 0,
@@ -354,13 +360,13 @@ do
     bar:UpdateSelectionBorder()
     assert(edge.color[2] == 1 and #bar.created == 4, "target must win over focus using the same four edges")
     c.enemyOutlineMode = 4
-    Selection.Configure(c)
+    Selection.Configure(Views(c))
     Selection.Apply(bar, true, unit, "enemy", outline, 0, "000000")
     bar:UpdateSelectionBorder()
     assert(not edge.shown and bar.selectedBorder.alpha == 0 and not Selection.aggroEnabled,
         "Frame Outline Off left the target or highlight border active")
     c.enemyOutlineMode = 3
-    Selection.Configure(c)
+    Selection.Configure(Views(c))
     Selection.Apply(bar, true, unit, "enemy", outline, 0, "000000")
     assert(edge.shown and bar.selectedBorder.alpha == 0, "re-enabling the outline did not restore the selected highlight")
     local writes = edge.writes
@@ -389,7 +395,7 @@ do
     assert(style.HighlightColor(plan, true, true, true, true) == "00ff00", "custom priority did not promote mouseover")
     assert(table.concat(style.HighlightOrder("4499"), ",") == "mouseover,target,focus,aggro")
     c.highlightTarget, c.highlightFocus, c.highlightAggro = false, false, false
-    Selection.Configure(c)
+    Selection.Configure(Views(c))
     local color, hidesNative = style.HighlightColor(style.CompileHighlights(c), true, false, false, true)
     assert(color == "00ff00" and not hidesNative and not Selection.aggroEnabled,
         "mouseover alone suppressed native selection or added threat processing")
@@ -400,14 +406,14 @@ do
     bar.bgTexture = Texture()
     bar.isTarget = true
     local config = Config({ look = 2, barsOverride = true, enemyOutlineMode = 4 })
-    Selection.Configure(config)
+    Selection.Configure(Views(config))
     Selection.Apply(bar, false, nil, "enemy")
     assert(bar.selectedBorder.alpha == 0 and bar.bgTexture.alpha == 0, "Off left a border in the Blizzard look")
     Selection.Restore(bar)
     assert(Selection.inUse, "releasing the last plate stopped applying Off to later plates")
     Selection.Apply(bar, false, nil, "enemy")
     config.enemyOutlineMode = 2
-    Selection.Configure(config)
+    Selection.Configure(Views(config))
     Selection.Apply(bar, false, nil, "enemy")
     assert(bar.selectedBorder.alpha == 1 and bar.bgTexture.alpha == 1, "Blizzard did not restore the native borders")
 end
@@ -424,7 +430,7 @@ do
             SetScript = function(frame, _, fn) completeRestore = function() fn(frame) end end }
     end
     function bar.bgTexture:CanBeAccessedInContext() return not locked end
-    Selection.Configure(Config({ enemyOutlineMode = 4 }))
+    Selection.Configure(Views(Config({ enemyOutlineMode = 4 })))
     Selection.Apply(bar, true, nil, "enemy")
     assert(bar.bgTexture.alpha == 0)
     locked = true
@@ -443,6 +449,7 @@ do
     local foreverCatalog = setmetatable({}, { __index = NS })
     assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", foreverCatalog)
     assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Nameplates.lua"))("MSUF_Suite", foreverCatalog)
+    assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateDependencies.lua"))("MSUF_Suite", foreverCatalog)
     local forever = foreverCatalog.SuiteCatalog.nameplates.rules
     assert(rules.hideHealthBarBorders.default == false and forever.hideHealthBarBorders.default == false
         and spec.look.presets[1].hideHealthBarBorders == false and spec.look.presets[4].hideHealthBarBorders == false,
@@ -466,7 +473,7 @@ do
     end
     local uf = { PlayerLevelDiffFrame = badge }
     local config = Config({ enemyNativeBorderEnabled = false, selectionBorder = 3 })
-    Selection.Configure(config)
+    Selection.Configure(Views(config))
     Selection.Apply(enemy, true, uf, "enemy")
     Selection.Apply(friendly, true, {}, "friendly")
     assert(enemy.bgTexture.alpha == 0 and friendly.bgTexture.alpha == 1, "native border was not scoped per side")
@@ -479,19 +486,19 @@ do
     badge:UpdateSelectionBorder()
     assert(badge.selectedBorder.alpha == 0, "native target update restored the hidden badge border")
     config.selectionBorder, config.selectionFocusColor = 2, "00ff00"
-    Selection.Configure(config)
+    Selection.Configure(Views(config))
     Selection.Apply(enemy, true, uf, "enemy")
     badge.isTarget, badge.isFocus = false, true
     badge:UpdateSelectionBorder()
     assert(badge.selectedBorder.alpha == 1 and badge.selectedBorder.color[2] == 1,
         "custom focus color did not survive a native badge refresh")
     config.selectionBorder, config.enemyNativeBorderEnabled = 1, true
-    Selection.Configure(config)
+    Selection.Configure(Views(config))
     Selection.Apply(enemy, true, uf, "enemy")
     assert(enemy.bgTexture.alpha == 0.67 and badge.selectedBorder.color[2] == 0.7,
         "Keep did not restore the previous native backdrop opacity and badge color")
     config.selectionBorder, config.enemyNativeBorderEnabled = 3, false
-    Selection.Configure(config)
+    Selection.Configure(Views(config))
     Selection.Apply(enemy, true, uf, "enemy")
     Selection.Apply(enemy, false)
     assert(enemy.bgTexture.alpha == 0.67 and badge.selectedBorder.alpha == 1,
@@ -502,7 +509,7 @@ do
         "disabling the module did not restore the backdrop and badge border")
 
     config.hideHealthBarBorders, config.look = true, 2
-    Selection.Configure(config)
+    Selection.Configure(Views(config))
     Selection.Apply(enemy, false, uf, "enemy")
     Selection.Apply(friendly, false, {}, "friendly")
     assert(enemy.bgTexture.alpha == 0 and friendly.bgTexture.alpha == 0 and badge.selectedBorder.alpha == 0,
@@ -512,7 +519,10 @@ do
         "module disable did not restore all native Forever borders")
     config.hideHealthBarBorders, config.look = false, 3
 
-    local preview = { Suite = NS, Get = function(_, key) return config[key] end, RGB = NS.RGB }
+    local preview = { Suite = NS, Get = function(_, key) return config[key] end, RGB = NS.RGB,
+        NameplatesPreviewState = { View = function() return config end, Value = function(_, key) return config[key] end,
+            Setting = function(_, key) return config[key] end, Kind = function(_, prefix) return prefix end,
+            Scope = function(_, prefix) return prefix end, SampleScope = function(_, prefix) return prefix end, Shown = function() return false end } }
     assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewDecor.lua"))("Options", preview)
     local draw = preview.NameplatesPreviewDecor
     local editor = { LayerOn = function() return true end }
@@ -528,7 +538,7 @@ do
     local function Setup(_, fallback) return fallback end
     local function Place(_, region, point) region.point = point end
     UnitEffectiveLevel = function() return 13 end
-    local metrics = { forever = true, style = 0, horizontal = 1, vertical = 1, classificationScale = 1 }
+    local metrics = { scope = "enemy", view = config, barSettings = config, forever = true, style = 0, horizontal = 1, vertical = 1, classificationScale = 1 }
     config.look, config.enemyLevelEnabled, config.levelAppearance = 3, true, 1
     config.enemyLevelSize = 20
     metrics.levelMode = draw.LevelMode(editor, "enemy", true, false)
@@ -610,183 +620,67 @@ do
 end
 
 ------------------------------------------------------------------ options
-local P = { Gates = {}, SearchPreparers = {}, catalog = { nameplates = spec } }
-local options = Config()
-P.Tr = function(text) return text end
-P.Get = function(_, key) return options[key] end
-P.Combat = function() return false end
-P.Meta = function(_, _, key) return { key = key } end
-P.Confirm = function(_, _, accept) P.accept = accept end
-P.SetMany = function(_, values) P.applied = values end
-local relayouts, focused = 0, nil
-local function Frame()
-    local f = { shown = true, scripts = {} }
-    function f:SetShown(value) self.shown = value end
-    function f:SetPoint() end
-    function f:SetScript(event, fn) self.scripts[event] = fn end
-    function f:SetEnabled(value) self.enabled = value end
-    function f:Hide() self.shown = false end
-    return f
-end
-P.HM = {
-    GetSectionEntry = function(body) return body.entry end,
-    SetSectionEnsureVisible = function(entry, ensure) entry.ensure = ensure end,
-}
-P.W = {
-    MeasureScopeOverrideBar = function() return { bottomY = -40 } end,
-    ScopeOverrideBar = function(_, _, opts)
-        local bar = { opts = opts }
-        function bar:Refresh() self.value = opts.getValue() end
-        return bar
-    end,
-    RoleButton = function() return Frame() end,
-    FocusCollapsibleSection = function(body) focused = body end,
-}
-P.M = { AddTooltip = function() end, TrackRefresh = function() end }
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesWorkspace.lua"))("MSUF_Suite_Options", P)
+local P, menu = plateSupport.MenuOptions(root)
+local registry, page = P.NameplatesRegistry, P.catalog.nameplates
+local options = P.S.Config("nameplates")
 local gate = P.Gates.nameplates
-assert(gate(rules.enemyNameSize, "enemyNameSize") == true and gate(rules.plateShowAll, "plateShowAll") == true,
-    "a skinned look greyed a live control")
-options.look = 2
-local ok, reason = gate(rules.enemyNameSize, "enemyNameSize")
-assert(ok == false and reason:find("Blizzard"), "Blizzard's look left skin controls live")
-assert(gate(rules.hideHealthBarBorders, "hideHealthBarBorders"), "the common border switch is disabled on Blizzard look")
-assert(gate(rules.friendlyNamesOnly, "friendlyNamesOnly") == true and gate(rules.plateStackEnemy, "plateStackEnemy") == true,
-    "Blizzard's own options were greyed under Blizzard's look")
-options.look, options.enemy = 4, false
-ok, reason = gate(rules.enemyRoleColors, "enemyRoleColors")
-assert(ok == false and reason:find("Skin enemy nameplates", 1, true), "enemy skin off left enemy controls live")
-assert(gate(rules.enemyTargetStyle, "enemyTargetStyle") == true, "target arrows on friendly plates were greyed")
+options.enabled, options.enemy, options.enemyLook = true, true, 4
+assert(gate(page.rules.enemyNameSize, "enemyNameSize") and gate(page.rules.plateShowAll, "plateShowAll"))
+options.enemyLook = 2
+local ok, reason = gate(page.rules.enemyNameSize, "enemyNameSize")
+assert(ok == false and reason:find("Blizzard"), "Blizzard's look left skin controls enabled")
+assert(gate(page.rules.friendlyNamesOnly, "friendlyNamesOnly") and gate(page.rules.plateStackEnemy, "plateStackEnemy"),
+    "the native controls were disabled with the skin")
+options.enemy, options.enemyLook = false, 4
+ok, reason = gate(page.rules.enemyRoleColors, "enemyRoleColors")
+assert(ok == false and reason:find("Skin enemy nameplates", 1, true))
+assert(gate(page.rules.enemyTargetStyle, "enemyTargetStyle"), "an enemy skin gate disabled independent arrows")
 options.enemy = true
 
--- The type header filters and orders one set of controls. The same Auras
--- body stays in place across type switches; focusing an exclusive section
--- also selects its preview sample.
-local builder = { layoutEntries = {}, width = 720 }
-function builder:Section() return Frame() end
-function builder:RequestRelayoutCollapsibles() relayouts = relayouts + 1 end
-local Workspace = P.NameplatesWorkspace
-P.T = P.T or {}
-P.NameplatesAdvancedAuras = { SelectSide = function() end }
-P.ShowNameplatesSample = function() end
-local ui = assert(Workspace.Header({ width = 720 }, builder))
-local function Section(scopes)
-    local body = Frame()
-    body.entry = { outer = Frame(), body = body, open = true }
-    Workspace.Track(ui, body, scopes)
-    return body
+-- Switch types in the real host, retaining the editor and its unique controls.
+assert(menu.M.SelectPage("suite_nameplates"))
+menu:RunTimers(300)
+local workspace = P.NameplatesWorkspace
+local ui = assert(workspace.ui)
+for _, scope in ipairs({ "neutral", "friendlyNpc", "friendly", "enemy" }) do
+    assert(workspace.Select(ui, scope))
+    assert(workspace.Kind() == scope and workspace.ui == ui and ui.preview and ui.preview.scope == scope,
+        "type selection missed its attached preview: " .. scope)
+    for row, kind in pairs(ui.nameOptionRows) do assert(row:IsShown() == (scope == kind)) end
 end
-local enemy, neutral, auras = Section({ enemy = 10 }), Section({ neutral = 10 }), Section({ enemy = 30, neutral = 30 })
-Workspace.Finish(ui)
-assert(enemy.entry.outer.shown and auras.entry.outer.shown and not neutral.entry.outer.shown)
-assert(#builder.layoutEntries == 2 and builder.layoutEntries[1] == enemy.entry)
-local sample
-P.ShowNameplatesSample = function(_, kind) sample = kind end
-neutral.entry.ensure(neutral.entry)
-assert(sample == "neutral" and neutral.entry.outer.shown and not enemy.entry.outer.shown and auras.entry.outer.shown)
-assert(builder.layoutEntries[1] == neutral.entry and ui.selector.value == "neutral")
-auras.entry.ensure(auras.entry)
-assert(ui.selector.value == "neutral", "a shared section changed its selected type")
-ui.selector.opts.setValue("enemy")
-assert(sample == "enemy" and enemy.entry.outer.shown and not neutral.entry.outer.shown)
-P.W.ScopeOverrideBar = nil
-assert(Workspace.Header({ width = 720 }, builder) == nil, "an older host must keep the full page")
 
--- Section reset under a preset look takes that look's values.
-local resetValues
-P.S = { ResetKeys = function(_, values) resetValues = values; return true end }
-P.T, P.WithHistory, P.Refresh = {}, function(_, _, fn) return fn() end, function() end
-P.Suite = { RGB = NS.RGB, Registry = { AddListener = function() end } }
-assert(loadfile(root .. "/MSUF_Suite_Options/Menu/MediaValues.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Menu/Controls.lua"))("MSUF_Suite_Options", P)
-options.look = 1
-local jundies = spec.look.presets[1]
-assert(jundies.enemyHealthWidthDelta ~= rules.enemyHealthWidthDelta.default, "Jundies and the catalog defaults no longer differ")
-P.ResetRules("nameplates", { rules.enemyHealthWidthDelta, rules.plateShowAll })
-assert(resetValues.enemyHealthWidthDelta == jundies.enemyHealthWidthDelta and resetValues.plateShowAll == 1,
-    "a section reset under Jundies did not restore Jundies values")
+-- Resetting one visual setting uses its own type's active look without changing the others.
+local jundies = page.look.presets[1]
+assert(jundies.enemyHealthWidthDelta ~= page.rules.enemyHealthWidthDelta.default)
+options.enemyLook, options.enemyHealthWidthDelta, options.friendlyHealthWidthDelta = 1, 21, 43
+assert(P.ResetRules("nameplates", { page.rules.enemyHealthWidthDelta, page.rules.plateShowAll }))
+assert(options.enemyHealthWidthDelta == jundies.enemyHealthWidthDelta and options.plateShowAll == 1
+    and options.friendlyHealthWidthDelta == 43, "the section reset crossed scopes or ignored its preset")
 
--- Placement (Pages/Nameplates.lua SECTIONS): every visible setting and every
--- color shows exactly once, and search opens the section that shows it.
-P.Help = function(summary, details) return { summary = summary, details = details } end
-P.Suite.NameplateStyle, P.Suite.HostBridge = NS.NameplateStyle, {}
-P.SectionRules = function(_, section)
-    local out = {}
-    for _, rule in ipairs(spec.controls) do
-        if rule.section == section and rule.key ~= "enabled" and not rule.previewOnly then out[#out + 1] = rule end
-    end
-    return out
-end
-P.RegisterPage = function() end
--- The page registers a cold exact-target preparer through the host adapter.
-P.Suite.HostBridge.RegisterSearchTargetResolver = function(_, name, resolver)
-    assert(name == "MSUF_Suite.NameplatesTabs" and type(resolver) == "function")
-    return true
-end
--- Keep this fixture on native visibility controls. Expanded aura placement
--- and rendering are exercised by suite_nameplates_aura_display_contract.
-assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateExtensions.lua"))("MSUF_Suite", NS)
-assert(loadfile(root .. "/MSUF_Suite/Core/NameplateAuraDisplay.lua"))("MSUF_Suite", NS)
-assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateAuras.lua"))("MSUF_Suite", NS)
-P.Suite.NameplateAuraDisplay = NS.NameplateAuraDisplay
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesAdvancedAuras.lua"))("Options", P)
-P.Suite.NameplateExtensions = NS.NameplateExtensions
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesExtensions.lua"))("Options", P)
-P.NameplatesHostOptions = { Build = function() end }
-assert(loadfile(root .. "/MSUF_Suite/Core/NameplateText.lua"))("Core", NS)
-P.Suite.NameplateText = NS.NameplateText
-P.Suite.HostBridge.NameFormatter = function() end
-P.Suite.HostBridge.HasNameplateFontsMenu = function() return false end
-P.NameplatesHostOptions.registered = true
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplateBarTextures.lua"))("Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplateFonts.lua"))("Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesStatus.lua"))("Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesSectionsLayout.lua"))("MSUF_Suite_Options", P)
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/Nameplates.lua"))("MSUF_Suite_Options", P)
-P.NameplateSearchTarget(rules.look)
-local where = {}
-local function See(key, place)
-    if rules[key] then where[key] = where[key] or place end
-end
-See("look", "enemyBasics")
-for _, section in ipairs(P.NameplateSections) do
-    if section.switch then See(section.switch, section.key) end
-    for _, key in ipairs(section.keys or {}) do See(key, section.key) end
-    for _, key in ipairs(section.colors or {}) do See(key, section.key) end
-    for key in pairs(section.statusOffsets or {}) do See(key, "status_offset_" .. key) end
-    for _, tab in ipairs(section.tabs or {}) do
-        for _, key in ipairs(tab.keys) do See(key, section.key) end
-        for _, key in ipairs(tab.colors or {}) do See(key, section.key) end
-    end
-    for _, rule in ipairs(section.catalog and P.SectionRules(nil, section.catalog) or {}) do
-        if not rule.key:match("Offset[XY]$") then See(rule.key, section.key) end
+-- Every available client setting has one registry home. Search uses the same home, including
+-- preview-edited dimensions and checklist children whose switch lives on their parent.
+assert(#registry.Duplicates() == 0)
+for _, rule in ipairs(page.getControls()) do
+    local key = rule.key
+    if key ~= "enabled" and not rule.hidden and page.controlAvailable(rule) and not registry.Dropped(key) then
+        local part, group = registry.PartOf(key)
+        local home = registry.HomeOf(key)
+        assert(home and part and group and P.NameplateSearchTarget(rule) == registry.SectionId(part, group),
+            key .. " search and editor destinations diverged")
     end
 end
-for _, rule in ipairs(spec.getControls()) do
-    if rule.key ~= "enabled" and not rule.hidden and not rule.previewOnly and rule.section ~= "auraColors"
-        and rule.section ~= "nativeTextures" and rule.section ~= "barGradients" and not P.NameplateFonts.IsTypography(rule.key)
-        and rule.key ~= "enemyBorderEnabled" and rule.key ~= "friendlyBorderEnabled"
-        and spec.controlAvailable(rule)
-        and (not P.NameplatesStatus.IsOffset(rule.key) or where[rule.key] and where[rule.key]:match("^status_offset_")) then
-        assert(where[rule.key], rule.key .. " has no place on the nameplate page")
-        local target = P.NameplateSearchTarget(rule)
-        local palette = rule.color and not rule.key:match("^aura") and target:match("Style$")
-        assert(palette or target == "suite_nameplates_" .. where[rule.key], rule.key .. " search opens another section")
-    end
-end
-for _, key in ipairs({ "enemyCastOffsetX", "friendlyCastTargetOffsetY", "auraTimeX", "enemyPowerOffsetX" }) do
-    local section, _, exact = P.NameplateSearchTarget(rules[key])
-    assert(section:match("^suite_nameplates_preview_") and exact == false, key .. " should route to preview")
+for _, key in ipairs({ "enemyCastOffsetX", "friendlyCastTargetOffsetY", "enemyAuraTimeX", "enemyPowerOffsetX" }) do
+    local setting = assert(registry.Setting(key))
+    assert(registry.PreviewEdited(setting) or setting.previewOnly or setting.editor,
+        key .. " cannot be edited in the preview")
 end
 
 local settings, stored = {}, {}
 P.Get = function(_, key) return settings[key] or 1 end
 P.Set = function(_, key, value) stored[key], settings[key] = value, value end
 P.SetMany = function(id, values) for key, value in pairs(values) do P.Set(id, key, value) end end
-P.Suite.Public = NS.Public
-P.ChoiceGates = {}
-assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesDirectSettings.lua"))("Options", P)
-local function Control(key) return assert(P.RuleRow("suite_nameplates", "nameplates", rules[key])) end
+menu.env.C_CVar.GetCVar = function(key) return live[key] end
+local function Control(key) return assert(P.RuleRow("suite_nameplates", "nameplates", page.rules[key])) end
 assert(not spec.controlAvailable(rules.plateEnemies) and not spec.controlAvailable(rules.plateFriendlyPlayers),
     "legacy Show switches are still discoverable")
 live.nameplateCastBarDisplay = string.char(1, 64 + 5)
@@ -795,9 +689,9 @@ assert(not icon.get(), "inherited spell icon did not show the native state")
 icon.set(true)
 assert(stored.enemyCastDisplay == 2 and stored.enemyCastSpellIcon and stored.enemyCastSpellName and stored.enemyCastSpellTarget
     and stored.enemyCastImportant == false, "direct cast detail toggle did not preserve sibling flags")
-for _, rule in ipairs(spec.controls) do
+for _, rule in ipairs(page.controls) do
     local legacy = rule.choices and rule.choices[1]
-    if spec.controlAvailable(rule) and (legacy == "Keep Blizzard setting" or legacy == "Keep Blizzard settings") then
+    if page.controlAvailable(rule) and not registry.Dropped(rule.key) and (legacy == "Keep Blizzard setting" or legacy == "Keep Blizzard settings") then
         local row = Control(rule.key)
         if row.values then
             for _, choice in ipairs(row.values()) do assert(choice.value ~= 1, rule.key .. " exposes inherited mode") end

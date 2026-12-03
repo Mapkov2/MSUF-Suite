@@ -1,7 +1,8 @@
 local _, private = ...
 local NS = private.NS
 local LOOK_BLIZZARD = private.Mode.LOOK_BLIZZARD
-local Style = NS.NameplateStyle
+local Style, Kinds = NS.NameplateStyle, NS.NameplateKinds
+local PlateScope, PlateConfig = private.PlateScope, private.PlateConfig
 local Power = {}
 private.Power = Power
 
@@ -18,7 +19,9 @@ end
 -- visibility and anchors to the space Blizzard already reserves for casts.
 local Enemy = Style.EnemyPower
 local enemyBars = setmetatable({}, { __mode = "k" })
-local enemyPlan
+-- The plan of each plate type that shows the row (enemy and neutral plates; the others never do).
+local enemyPlans = {}
+local POWER_SCOPES = { "enemy", "neutral" }
 local MAX_POWER_EVENT = "UNIT_MAXPOWER"
 local POWER_EVENT = "UNIT_POWER_UPDATE"
 local ENEMY_POWER_EVENTS = { inCombat = true }
@@ -185,11 +188,12 @@ end
 function Power.ApplyEnemy(uf, health, prefix, unit, refreshResource)
     local state = enemyBars[uf]
     local names = private.FriendlyNames
-    if prefix ~= "enemy" or not unit or names and names.nameOnlyEnabled and names.IsNameOnly(uf) then
+    local plan = enemyPlans[PlateScope(uf)]
+    if prefix ~= "enemy" or not unit or not plan or names and names.nameOnlyEnabled and names.IsNameOnly(uf) then
         if state and state.unit then Power.RestoreEnemy(uf) end
         return
     end
-    local plan, c = enemyPlan, owner.config
+    local c = PlateConfig(uf)
     if state and state.unit == unit and state.plan == plan and state.textRevision == enemyTextRevision and not refreshResource then return end
     local bottom = uf.CastBarsContainer
     local bar = state and state.bar
@@ -262,7 +266,7 @@ end
 function Power.EnemyResourceChanged(uf, unit)
     local container = uf.HealthBarsContainer
     Power.ApplyEnemy(uf, container and container.healthBar, private.PlatePrefix(uf), unit, true)
-    if private.Extensions and private.Extensions.inUse then private.Extensions.RepaintLayers(uf) end
+    if private.Extensions.inUse then private.Extensions.RepaintLayers(uf) end
 end
 
 local function OnEnemyMaximumChanged(module, event, unit)
@@ -287,20 +291,28 @@ end
 local function DisableEnemy()
     if not Power.enemyEnabled then return end
     Power.enemyEnabled = false
-    enemyPlan = nil
+    for scope in pairs(enemyPlans) do enemyPlans[scope] = nil end
     Power.SetExtraTextEvents(extraTextEvents)
     for uf in pairs(enemyBars) do Power.RestoreEnemy(uf) end
 end
 
+-- Every plate type has its own row: its plan comes from its settings view and, unless the type keeps its own bar
+-- look, from MSUF's shared bar look.
 function Power.ConfigureEnemy()
     if not owner then return end
-    if owner.config.enemyPowerTextVisible == true or enemyTextRevision ~= 0 then enemyTextRevision = enemyTextRevision + 1 end
-    local plan = Enemy.Plan(owner.barSettings or owner.config, enemyPlan)
-    if not plan.enabled then
+    local text, enabled = enemyTextRevision ~= 0, false
+    for _, scope in ipairs(POWER_SCOPES) do
+        local view = Kinds.Views[scope]
+        local plan = Enemy.Plan(Style.BarSettings(view, not view.barsOverride and Style.SharedBars()), enemyPlans[scope])
+        enemyPlans[scope] = plan.enabled and plan or nil
+        enabled = enabled or plan.enabled
+        text = text or view.enemyPowerTextVisible == true
+    end
+    if text then enemyTextRevision = enemyTextRevision + 1 end
+    if not enabled then
         DisableEnemy()
         return
     end
-    enemyPlan = plan
     if not Power.enemyEnabled then
         Power.enemyEnabled = true
         Power.SetExtraTextEvents(extraTextEvents)

@@ -4,7 +4,7 @@ local toc = support.TocFiles(root, "MSUF_Suite_Nameplates")
 assert(table.concat(toc, ",") == "Bootstrap.lua,Modes.lua,Geometry.lua,Layout.lua,Roles.lua,Text.lua,NameText.lua,Power.lua,Threat.lua,"
     .. "Level.lua,CastTime.lua,KickReady.lua,CVars.lua,Auras.lua,AuraColors.lua,Selection.lua,"
     .. "Mouseover.lua,FriendlyNames.lua,Decor.lua,AuraFilter.lua,AuraDisplay.lua,ExtensionLayout.lua,PersonalDisplay.lua,ExtensionText.lua,ExtensionEffects.lua,UnitMarkers.lua,Extensions.lua,Status.lua,"
-    .. "CastSettings.lua,CastAppearance.lua,CastOutline.lua,CastTextStyle.lua,CastGlowStyle.lua,Absorbs.lua,TargetResource.lua,EasyFeatures.lua,SlantedHealth.lua,Textures.lua,HealthAppearance.lua,Skin.lua",
+    .. "CastSettings.lua,CastAppearance.lua,CastOutline.lua,CastTextStyle.lua,CastGlowStyle.lua,Absorbs.lua,TargetResource.lua,EasyFeatures.lua,SlantedHealth.lua,PlateTextureRegions.lua,Textures.lua,HealthAppearance.lua,SkinListeners.lua,PlateVisualState.lua,Skin.lua",
     "nameplate runtime must stay in its own optional addon")
 local installed, events = nil, {}
 local scans = 0
@@ -102,7 +102,9 @@ C_Secrets = { ShouldUnitIdentityBeSecret = function() return false end,
     ShouldAurasBeSecret = function() return false end }
 -- C_TooltipInfo.GetUnit may return nothing; quest blocks supply lines.
 C_TooltipInfo = { GetUnit = function() return nil end }
+C_Spell = {}
 Enum = {
+    PvPUnitClassification = { FlagCarrierHorde = 1, FlagCarrierAlliance = 2 },
     PowerType = { Mana = 0 },
     TooltipDataLineType = { QuestTitle = 1, QuestPlayer = 2, QuestObjective = 3 },
     SecondsFormatterInterval = { Seconds = 1 },
@@ -464,7 +466,11 @@ local NS = {
         SupportsEvent = function() return true end },
     MSUFMedia = { barTexture = "fallback-msuf-texture" },
 }
-local cvars, restored = {}, {}
+local cvars, restored, baselines = {}, {}, {}
+local function WriteCVar(_, key, value)
+    if cvars[key] ~= liveCVars[key] or baselines[key] == nil then baselines[key] = liveCVars[key] end
+    cvars[key], liveCVars[key] = value, value
+end
 local S = {
     instances = {},
     Public = function(value) return value ~= "secret" end,
@@ -476,6 +482,9 @@ local S = {
     end,
     SetFont = function(region, path, size, flags) region:SetFont(path or "fallback-font", size, flags) end,
     ResolveFont = function(key) return key ~= "" and key or nil end,
+    CVarBaseline = function(_, key, current)
+        return cvars[key] == current and baselines[key] or current
+    end,
     RestoreCVar = function(_, key)
         restored[key] = true
         if key == "nameplateInfoDisplay" then liveCVars[key] = string.char(1, 68) end
@@ -488,6 +497,11 @@ local S = {
     end,
     Install = function(_, module) installed = module end,
 }
+S.NameplateUnits, S.NameplateUnit = {}, {}
+for index = 1, 40 do
+    local token = "nameplate" .. index
+    S.NameplateUnits[index], S.NameplateUnit[token] = token, true
+end
 local registryCallbacks = {}
 local editModeOpen = false
 EditModeManagerFrame = { IsEditModeActive = function() return editModeOpen end }
@@ -501,9 +515,10 @@ local context = {
         -- Every plate listener also runs in combat (the context's allowCombat).
         assert(support.InCombatOption(allowCombat), event .. " would wait for the end of combat")
     end,
-    CVar = function(_, key, value) cvars[key] = value; liveCVars[key] = value end,
+    CVar = WriteCVar,
 }
 NS.Suite = S
+NS.PublicFunction = function(value) return S.Public(value) and type(value) == "function" end
 NS.IsSecret = function(value) return value == "secret" end
 NS.InCombat = function() return combat end
 NS.RGB, NS.Public, NS.Finite, NS.ResolveFont = S.RGB, S.Public, S.Finite, S.ResolveFont
@@ -517,8 +532,10 @@ assert(loadfile(root .. "/MSUF_Suite/Core/NameplateAuraColors.lua"))("MSUF_Suite
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeBars.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateHostSettings.lua"))("Suite", NS)
 NS.HostBridge.KickReady = function() return nil end
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateShape.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateGradient.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/GlossMaterial.lua"))("MSUF_Suite", NS)
@@ -529,6 +546,8 @@ NS.HostBridge = NS.HostBridge or {}
 NS.HostBridge.NameFormatter = function() return nil end
 NS.NameplatePortableText = { Stored = function() end, Resolve = function() end }
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateText.lua"))("Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateKindData.lua"))("Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateKinds.lua"))("Suite", NS)
 local private = { NS = NS, Suite = S }
 -- No runtime file needs a protected call: every API both clients have is
 -- called directly, and restricted answers are checked as values.
@@ -558,6 +577,20 @@ S.SetMany = function(id, values, confirm)
 end
 -- Work held back for the end of combat (Skin.lua OnCombatEnded): the plates
 -- a write named (pendingPlates) or a write no plate owns (needsRefresh).
+-- Model the settings refresh that compiles each plate type's click policy without
+-- repainting the pooled buttons the native event below is about to exercise.
+local function ConfigureLayout(config)
+    NS.NameplateKinds.Resolve(config)
+    private.Layout.Configure(config)
+end
+local function ConfigureStatus()
+    NS.NameplateKinds.Resolve(module.config)
+    private.Status.Configure(module)
+end
+local function SetAuraClickthrough(enabled)
+    module.config[NS.NameplateKinds.Key("enemy", "auraClickthrough")] = enabled
+    private.Auras.Configure(module.config)
+end
 local function Deferred() return module.needsRefresh or next(module.pendingPlates) ~= nil end
 local function ClearDeferred()
     module.needsRefresh = false
@@ -605,6 +638,13 @@ module.config = {
     personalAuras = 1,
     auraClickthrough = false,
 }
+assert(loadfile(root .. "/MSUF_Suite/Core/SuiteMigrations.lua"))("Suite", NS)
+do
+    local profiles = { nameplates = module.config }
+    NS.SuiteMigrationSteps.NameplatePerType(profiles)
+    NS.SuiteMigrationSteps.NameplateAggroLook(profiles)
+    NS.SuiteMigrationSteps.NameplateFriendlyArrows(profiles)
+end
 module.active = true
 MSUF_GetCastbarTexture = function() error("do not link nameplate cast textures") end
 MSUF_GetCastbarBackgroundTexture = function() error("do not link nameplate cast backgrounds") end
@@ -630,9 +670,11 @@ do
         "unchanged unit metadata repainted native font shadows")
 end
 module.config.enemyColorsOutside = false
+NS.NameplateKinds.Resolve(module.config)
 events.ZONE_CHANGED_NEW_AREA(module, "ZONE_CHANGED_NEW_AREA")
 assert(not module.visuals[bar].fill:IsShown(), "outdoor color scope did not disable its overlay")
 module.config.enemyColorsOutside = true
+NS.NameplateKinds.Resolve(module.config)
 events.ZONE_CHANGED_NEW_AREA(module, "ZONE_CHANGED_NEW_AREA")
 assert(module.visuals[bar].fill:IsShown(), "outdoor color scope did not restore its overlay")
 -- Jundies/Platynator detects mana capability, not just the currently displayed
@@ -979,6 +1021,7 @@ assert(not module.visuals[bar].targetHost:IsShown() and name.fontReads == target
     "target change repainted unrelated visuals or left arrows visible")
 module.config.enemyTankMode = true
 isTank, grouped, onThreatList = true, true, true
+NS.NameplateKinds.Resolve(module.config)
 private.Roles.RefreshContext()
 threatStatus = 3
 local threatFontReads = name.fontReads
@@ -997,6 +1040,7 @@ assert(bar.textureReads == unchangedTextureReads,
 -- restricted (secret) answer or the switch off keeps lost threat.
 module.config.enemyOtherTankColor = "3fc77a"
 otherTank, otherTankTanking, threatStatus = "party2", true, 3
+NS.NameplateKinds.Resolve(module.config)
 private.Roles.RefreshContext()
 events.UNIT_THREAT_SITUATION_UPDATE(module, "UNIT_THREAT_SITUATION_UPDATE", "nameplate1")
 assert(module.visuals[bar].fill.color[2] == 0xc7 / 255, "a mob held by another tank lost its color")
@@ -1005,6 +1049,7 @@ events.UNIT_THREAT_SITUATION_UPDATE(module, "UNIT_THREAT_SITUATION_UPDATE", "nam
 assert(module.visuals[bar].fill.color[1] == 1 and module.visuals[bar].fill.color[2] == 0x4d / 255,
     "a restricted tank answer must keep the lost-threat color")
 otherTankTanking, module.config.enemyOtherTankEnabled = true, false
+NS.NameplateKinds.Resolve(module.config)
 private.Roles.RefreshContext()
 events.UNIT_THREAT_SITUATION_UPDATE(module, "UNIT_THREAT_SITUATION_UPDATE", "nameplate1")
 assert(module.visuals[bar].fill:IsShown() and module.visuals[bar].fill.color[2] == 0x4d / 255,
@@ -1036,7 +1081,7 @@ assert(not module.visuals[bar].fill:IsShown() and module.activeUnits.nameplate1 
 uf.isFriend = false
 events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
 assert(module.activeUnits.nameplate1 == uf)
-module.config.auraClickthrough = true
+SetAuraClickthrough(true)
 events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
 assert(auraButton.mouseClickEnabled == false, "aura clickthrough did not reach pooled button")
 local auraWrites = auraButton.mouseWrites
@@ -1047,14 +1092,14 @@ pool.EnumerateActive=function() error("GetNextActive allocated an iterator") end
 events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
 assert(auraButton.mouseWrites == auraWrites, "unchanged aura clickthrough repeated a protected setter")
 pool.EnumerateActive, pool.GetNextActive = enumerator, nextActive
-module.config.auraClickthrough = false
+SetAuraClickthrough(false)
 events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
 assert(auraButton.mouseClickEnabled == true, "aura clickthrough did not restore native clicks")
 do
     -- The combat-end refresh below is not part of the scan count checked later.
     local auraScans = scans
     auraButton.protected = true
-    module.config.auraClickthrough = true
+    SetAuraClickthrough(true)
     combat = true
     local writes = auraButton.mouseWrites
     events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
@@ -1065,7 +1110,7 @@ do
     events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
     assert(auraButton.mouseClickEnabled == false, "protected aura button stayed clickable after combat")
     combat = true
-    module.config.auraClickthrough = false
+    SetAuraClickthrough(false)
     events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
     assert(auraButton.mouseClickEnabled == false, "protected aura button restored its clicks in combat")
     local restore = assert(module.auraRestoreFrame, "no deferred aura restore after combat")
@@ -1076,11 +1121,11 @@ do
         "deferred aura restore did not hand the clicks back")
     -- An unprotected button follows the setting in combat.
     auraButton.protected = false
-    module.config.auraClickthrough = true
+    SetAuraClickthrough(true)
     combat = true
     events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
     assert(auraButton.mouseClickEnabled == false, "unprotected aura button waited for combat end")
-    module.config.auraClickthrough = false
+    SetAuraClickthrough(false)
     events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
     combat = false
     assert(auraButton.mouseClickEnabled == true, "unprotected aura button kept click-through")
@@ -1115,7 +1160,7 @@ do
         end,
     }
     aura.auraItemFramePool = pool
-    module.config.auraClickthrough = true
+    SetAuraClickthrough(true)
     local refresh = assert(auraHooks.RefreshList, "no aura-list post-hook")
     local function Show(n)
         for i = #list, 1, -1 do list[i] = nil end
@@ -1155,15 +1200,15 @@ do
     Show(4)
     assert(nexts == 0, "the finished pool was walked again")
     -- Restore hands the clicks back and forgets the peak: switching on again walks.
-    module.config.auraClickthrough = false
+    SetAuraClickthrough(false)
     events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
     assert(created[1].mouseClickEnabled == true and created[4].mouseClickEnabled == true, "restore missed a pooled button")
-    module.config.auraClickthrough = true
+    SetAuraClickthrough(true)
     Show(4)
     assert(nexts == 5 and created[1].mouseClickEnabled == false and created[4].mouseClickEnabled == false,
         "switching click-through on again skipped the restored buttons")
     created[4].protected = nil
-    module.config.auraClickthrough = false
+    SetAuraClickthrough(false)
     events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
     -- A refresh while click-through is off is not followed and may grow the
     -- pool unseen: it drops the pool's peak. Here no button needed a write
@@ -1173,19 +1218,19 @@ do
     assert(next(module.auraButtons) == nil, "restore kept a pooled button")
     local extra = Button()
     created[1].mouseClickEnabled, created[2].mouseClickEnabled = false, false
-    module.config.auraClickthrough = true
+    SetAuraClickthrough(true)
     Show(2)
     assert(next(module.auraButtons) == nil and reads == 2, "click-through buttons of another addon were changed")
-    module.config.auraClickthrough = false
+    SetAuraClickthrough(false)
     events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
     created[3] = extra
     Show(3)
     assert(nexts == 0 and extra.mouseClickEnabled ~= false, "click-through off walked or changed a pool")
     created[1], created[2] = extra, created[1]
-    module.config.auraClickthrough = true
+    SetAuraClickthrough(true)
     Show(2)
     assert(extra.mouseClickEnabled == false, "a button made while click-through was off kept its clicks")
-    module.config.auraClickthrough = false
+    SetAuraClickthrough(false)
     events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
     assert(extra.mouseClickEnabled == true, "restore missed the late pooled button")
     -- A walk a protected button left unfinished keeps no peak, not even the
@@ -1194,7 +1239,7 @@ do
     local poolScans, done, held = scans, Button(), Button()
     held.protected = true
     created[1], created[2], created[3] = done, extra, held
-    module.config.auraClickthrough = true
+    SetAuraClickthrough(true)
     Show(2)
     combat = true
     Show(3)
@@ -1205,7 +1250,7 @@ do
     events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
     assert(held.mouseClickEnabled == false and not Deferred(),
         "the end of combat missed a protected button that came back below the old peak")
-    module.config.auraClickthrough = false
+    SetAuraClickthrough(false)
     events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
     assert(held.mouseClickEnabled == true and done.mouseClickEnabled == true, "restore missed a pooled button")
     scans = poolScans
@@ -1213,7 +1258,7 @@ do
     aura.auraItemFramePool = saved
 end
 module.config.enemyRaidIcon = false
-private.Status.Configure(module)
+ConfigureStatus()
 events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
 assert(raidIcon:GetAlpha() == 0, "native raid icon was not hidden on an existing enemy plate")
 module.active = false
@@ -1243,8 +1288,8 @@ assert(cvars.nameplateInfoDisplay == string.char(1, 71) and raidIcon:GetAlpha() 
     "native icon switches did not restore their prior state")
 do
     uf.isFriend = true
-    module.config.friendlyRaidIcon, module.config.friendlyRaidIconSize = false, 31
-    private.Status.Configure(module)
+    module.config.friendlyNpcRaidIcon, module.config.friendlyNpcRaidIconSize = false, 31
+    ConfigureStatus()
     events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
     assert(raidIcon:GetAlpha() == 0 and raidFrame.width == 31 and raidFrame.height == 31,
         "friendly raid marker ignored its toggle or size")
@@ -1260,8 +1305,8 @@ do
     assert(raidFrame.width == 31 and raidIcon:GetAlpha() == 0, "marker update was lost at combat end")
     raidFrame.protected = false
     uf.isFriend = false
-    module.config.friendlyRaidIcon, module.config.friendlyRaidIconSize = true, 22
-    private.Status.Configure(module)
+    module.config.friendlyNpcRaidIcon, module.config.friendlyNpcRaidIconSize = true, 22
+    ConfigureStatus()
     events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
     local isForbidden = NS.Safety.IsForbidden
     NS.Safety.IsForbidden = function(region)
@@ -1289,7 +1334,7 @@ do
     module.config.enemyStatusAFKTimer, module.config.enemyStatusAFKTimerSize = true, 11
     module.config.enemyStatusAFKTimerLayer, module.config.enemyStatusAFKTimerColor = 5, "ffffff"
     badgeUnit.player, afk = true, true
-    private.Status.Configure(module)
+    ConfigureStatus()
     events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
     assert(label.parent:IsShown() and label.text == "0:00", "AFK timer did not start on the player plate")
     now = 96
@@ -1320,18 +1365,19 @@ do
     local c, wasFriendly = module.config, module.config.friendly
     c.friendly, c.friendlyStatusCombat = true, true
     c.friendlyStatusCombatSize, c.friendlyStatusCombatLayer = 11, 5
-    private.Status.Configure(module)
-    private.Status.Apply(uf, "friendly", "nameplate1")
+    ConfigureStatus()
+    uf.isFriend = true
+    events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
     local isPlayer = UnitIsPlayer
     UnitIsPlayer = function() error("an enemy AFK event inspected a friendly plate with AFK off") end
     listener.scripts.OnEvent(listener, "PLAYER_FLAGS_CHANGED", "nameplate1")
     UnitIsPlayer = isPlayer
     c.friendly, c.friendlyStatusCombat = wasFriendly, false
-
-    private.Status.Apply(uf, "enemy", "nameplate1")
+    uf.isFriend = false
+    events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
     c.enemyStatusAFKTimer, c.enemyStatusCombat = false, true
     c.enemyStatusCombatSize, c.enemyStatusCombatLayer = 11, 5
-    private.Status.Configure(module)
+    ConfigureStatus()
     private.Status.Apply(uf, "enemy", "nameplate1")
     assert(not label.parent:IsShown(), "turning AFK off left a badge")
     local hide = label.parent.Hide
@@ -1341,7 +1387,7 @@ do
     label.parent.Hide = hide
 
     c.enemyStatusCombat, badgeUnit.player, afk = false, false, false
-    private.Status.Configure(module)
+    ConfigureStatus()
     assert(not label.parent:IsShown() and not next(listener.events), "disabled status kept event subscriptions")
     assert(not private.Status.Paint and not private.Status.Restore, "disabled status kept its paint or restore path")
     CreateFrame, GetTime, context.Ticker = oldCreate, oldGetTime, nil
@@ -1430,6 +1476,7 @@ module:Refresh()
 assert(module.roles[bar] == "Melee", "disabled focus rule swallowed the base role")
 focusUnit, tappedUnit = nil, true
 module.config.enemyQuestColors = false
+NS.NameplateKinds.Resolve(module.config)
 events.UNIT_FLAGS(module, "UNIT_FLAGS", "nameplate1")
 assert(module.roles[bar] == "Tapped", "tapped color incorrectly required quest colors")
 tappedUnit = false
@@ -1438,6 +1485,7 @@ tappedUnit = false
 isTank, grouped, onThreatList = true, true, true
 uf.optionTable = { usePlayerForAggroHighlightThreat = true }
 module.config.enemyTankMode, module.config.enemyTankModeColor = true, "26d9ff"
+NS.NameplateKinds.Resolve(module.config)
 events.GROUP_ROSTER_UPDATE(module, "GROUP_ROSTER_UPDATE")
 threatStatus = 0
 events.UNIT_THREAT_LIST_UPDATE(module, "UNIT_THREAT_LIST_UPDATE", "nameplate1")
@@ -1458,6 +1506,7 @@ assert(module.roles[bar] == "ThreatLost", "damage/healer taking aggro was not hi
 assert(threatCalls[#threatCalls][1] == "situation" and threatCalls[#threatCalls][2] == "player"
     and threatCalls[#threatCalls][3] == "nameplate1", "damage threat did not follow Blizzard's nameplate API")
 module.config.enemyThreatLostEnabled = false
+NS.NameplateKinds.Resolve(module.config)
 events.UNIT_THREAT_SITUATION_UPDATE(module, "UNIT_THREAT_SITUATION_UPDATE", "nameplate1")
 assert(module.roles[bar] == nil, "disabled threat override concealed Blizzard's active threat color")
 threatStatus = "secret"
@@ -1507,8 +1556,8 @@ assert(bar.barTexture.atlas == "new-native-atlas", "former focus altered Blizzar
 module:Refresh()
 assert(bar.barTexture.atlas == "new-native-atlas", "texture reset lost the latest native atlas")
 
-module.config.nativeHealthFillTexture = "normal-health"
-module.config.nativeFocusHealthFillTexture = "focus-health"
+module.config.enemyNativeHealthFillTexture = "normal-health"
+module.config.enemyNativeFocusHealthFillTexture = "focus-health"
 module:Refresh()
 assert(bar.barTexture.texture == "normal-health")
 focusUnit = "nameplate1"
@@ -1517,15 +1566,16 @@ assert(bar.barTexture.texture == "focus-health")
 focusUnit = nil
 events.PLAYER_FOCUS_CHANGED(module, "PLAYER_FOCUS_CHANGED")
 assert(bar.barTexture.texture == "normal-health")
-module.config.nativeHealthFillTexture, module.config.nativeFocusHealthFillTexture = nil, nil
+module.config.enemyNativeHealthFillTexture, module.config.enemyNativeFocusHealthFillTexture = nil, nil
 module:Refresh()
 
 -- Friendly target marker is attached to UnitFrame, also usable with a hidden health bar.
 uf.isFriend, targetUnit = true, "nameplate1"
-module.config.enemyTargetHideFriendly = false
+module.config.friendlyNpcTargetHideFriendly = false
+NS.NameplateKinds.Resolve(module.config)
 events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
 assert(module.visuals[bar].targetHost:IsShown(), "friendly target marker option does nothing")
-module.config.enemyTargetHideFriendly = true
+module.config.friendlyNpcTargetHideFriendly = true
 module:Refresh()
 assert(not module.visuals[bar].targetHost:IsShown())
 uf.isFriend, targetUnit = false, nil
@@ -1649,11 +1699,11 @@ assert(HealthLeft()[4] == -73 and healthContainer.height == 20,
 layoutHook(uf)
 assert(HealthLeft()[4] == -73 and healthContainer.height == 20,
     "Blizzard anchor rebuild lost enemy health dimensions")
-module.config.look = 2
+module.config.enemyLook = 2
 module:Refresh()
 assert(HealthLeft()[4] == 0 and healthContainer.height == 13,
     "Blizzard look retained the custom enemy health dimensions")
-module.config.look = 1
+module.config.enemyLook = 1
 module:Refresh()
 assert(HealthLeft()[4] == -73 and healthContainer.height == 20,
     "Jundies did not restore its enemy health dimensions")
@@ -1661,14 +1711,14 @@ uf.isFriend = true
 module:Refresh()
 assert(HealthLeft()[4] == 0 and healthContainer.height == 13,
     "enemy health dimensions leaked onto a friendly nameplate")
-module.config.friendlyHealthWidthDelta, module.config.friendlyHealthHeightDelta = 28, 4
+module.config.friendlyNpcHealthWidthDelta, module.config.friendlyNpcHealthHeightDelta = 28, 4
 module:Refresh()
 assert(HealthLeft()[4] == -28 and healthContainer.height == 17,
     "friendly health dimensions did not reach Blizzard's anchored bar")
 layoutHook(uf)
 assert(HealthLeft()[4] == -28 and healthContainer.height == 17,
     "Blizzard anchor rebuild lost friendly health dimensions")
-module.config.friendlyHealthWidthDelta, module.config.friendlyHealthHeightDelta = 0, 0
+module.config.friendlyNpcHealthWidthDelta, module.config.friendlyNpcHealthHeightDelta = 0, 0
 module:Refresh()
 assert(HealthLeft()[4] == 0 and healthContainer.height == 13,
     "friendly health dimensions did not restore the native anchors and height")
@@ -1770,9 +1820,9 @@ module.config.enemyCastTextOffsetX, module.config.enemyCastTextOffsetY = 0, 0
 -- including a recycled enemy plate becoming a friendly names-only plate.
 uf.RaidTargetFrame = Region()
 uf.showOnlyName, uf.isFriend = true, true
-module.config.friendlyNameOffsetX, module.config.friendlyNameOffsetY = 16, 3
-module.config.friendlyRaidIconOffsetX, module.config.friendlyRaidIconOffsetY = 4, -6
-module.config.friendlyClassificationOffsetX, module.config.friendlyClassificationOffsetY = 7, 2
+module.config.friendlyNpcNameOffsetX, module.config.friendlyNpcNameOffsetY = 16, 3
+module.config.friendlyNpcRaidIconOffsetX, module.config.friendlyNpcRaidIconOffsetY = 4, -6
+module.config.friendlyNpcClassificationOffsetX, module.config.friendlyNpcClassificationOffsetY = 7, 2
 module:Refresh()
 assert(name.offsetX == 16 and name.offsetY == 3)
 -- Under Keep Blizzard an NPC on Blizzard's name-only plate takes its NPC (reaction) color: the
@@ -1865,7 +1915,7 @@ module:Disable()
 
 do
     module.active, uf.isFriend, uf.isPlayer = true, false, false
-    module.config.look = 3
+    module.config.enemyLook = 3
     module.config.enemyRoleColors, module.config.enemyQuestColors = true, false
     classification, unitLevel, targetUnit, focusUnit = "normal", 90, nil, nil
     local nativeTexture = bar.barTexture.texture
@@ -1878,11 +1928,11 @@ end
 -- Friendly NPC markers and cast text have their own live settings and restore.
 do
     local c = module.config
-    c.friendlyEliteMarker, c.friendlyQuestMarker, questUnit = true, true, true
-    c.friendlyEliteOffsetX, c.friendlyEliteOffsetY, c.friendlyEliteMarkerSize = 23, 8, 19
-    c.friendlyQuestOffsetX, c.friendlyQuestOffsetY = -30, 12
-    c.friendlyCastTextEnabled, c.friendlyCastCustomFont, c.friendlyCastTextShadow = true, true, true
-    c.friendlyCastFont, c.friendlyCastSize, c.friendlyCastOutline = "friendly-font", 18, 5
+    c.friendlyNpcEliteMarker, c.friendlyNpcQuestMarker, questUnit = true, true, true
+    c.friendlyNpcEliteOffsetX, c.friendlyNpcEliteOffsetY, c.friendlyNpcEliteMarkerSize = 23, 8, 19
+    c.friendlyNpcQuestOffsetX, c.friendlyNpcQuestOffsetY = -30, 12
+    c.friendlyNpcCastTextEnabled, c.friendlyNpcCastCustomFont, c.friendlyNpcCastTextShadow = true, true, true
+    c.friendlyNpcCastFont, c.friendlyNpcCastSize, c.friendlyNpcCastOutline = "friendly-font", 18, 5
     classification, instanceType, focusUnit = "rareelite", "none", nil
     C_TooltipInfo = { GetUnit = function() return nil end }
     C_Secrets = { ShouldUnitIdentityBeSecret = function() return false end,
@@ -1896,8 +1946,8 @@ do
         and visual.quest:IsShown() and visual.quest.points[1][4] == -30, "friendly marker positions were not applied")
     assert(cast.Text.font == "friendly-font" and cast.Text.fontSize == 18 and cast.Text.flags == "THICKOUTLINE,SLUG"
         and cast.Text.shadow[4] == 1 and cast.CastTargetNameText.font == "friendly-font")
-    c.friendlyCastTextEnabled = false
-    c.friendlyEliteMarker, c.friendlyQuestMarker = false, false
+    c.friendlyNpcCastTextEnabled = false
+    c.friendlyNpcEliteMarker, c.friendlyNpcQuestMarker = false, false
     module:Refresh()
     assert(cast.Text.font == "friendly-native" and cast.CastTargetNameText.font == "friendly-target-native"
         and not visual.elite:IsShown() and not visual.quest:IsShown(), "friendly customizations were not reversible")
@@ -1971,24 +2021,24 @@ end
 
 do
     local c = module.config
-    local look, glow, mode = c.look, c.threatHighlight, c.threatSignalMode
-    local priority, order, highlightTarget = c.highlightPriority, c.highlightOrder, c.highlightTarget
-    local neutralSize, selected, target = c.neutralNpcSizeOverride, bar.isTarget, targetUnit
+    local look, glow, mode = c.enemyLook, c.threatHighlight, c.threatSignalMode
+    local priority, order, highlightTarget = c.enemyHighlightPriority, c.enemyHighlightOrder, c.enemyHighlightTarget
+    local neutralSize, selected, target = c.neutralHealthWidthDelta, bar.isTarget, targetUnit
     local threat = threatStatus
-    c.look, c.threatHighlight, c.threatSignalMode = 3, false, 2
-    c.highlightAggro, c.highlightAggroColor, c.highlightBorderSize = true, "ff5252", 3
-    c.highlightPriority, c.highlightOrder, c.highlightTarget = true, "3214", true
-    c.neutralNpcSizeOverride = true
+    c.enemyLook, c.threatHighlight, c.threatSignalMode = 3, false, 2
+    c.enemyHighlightAggro, c.enemyHighlightAggroColor, c.enemyHighlightBorderSize = true, "ff5252", 3
+    c.enemyHighlightPriority, c.enemyHighlightOrder, c.enemyHighlightTarget = true, "3214", true
+    c.neutralHealthWidthDelta = 11
     bar.isTarget, targetUnit = true, "nameplate1"
     threatStatus = 0
     module:Refresh()
     local visual = module.visuals[bar]
-    assert(visual.borderColor == (c.selectionTargetColor or "ffffff"), "the target border should show without aggro")
+    assert(visual.borderColor == (c.enemySelectionTargetColor or "ffffff"), "the target border should show without aggro")
     threatStatus = 2
     events.UNIT_THREAT_LIST_UPDATE(module, "UNIT_THREAT_LIST_UPDATE", "nameplate1")
     assert(visual.borderColor == "ff5252" and visual.borderSize == 3,
         "aggro must win over target with neutral sizing enabled and the native glow disabled")
-    c.neutralNpcSizeOverride = false
+    c.neutralHealthWidthDelta = 0
     module:Refresh()
     threatStatus = 1
     events.UNIT_THREAT_SITUATION_UPDATE(module, "UNIT_THREAT_SITUATION_UPDATE", "player")
@@ -1997,7 +2047,7 @@ do
     events.UNIT_THREAT_LIST_UPDATE(module, "UNIT_THREAT_LIST_UPDATE", "nameplate1")
     assert(visual.borderColor == "ff5252", "disabling neutral sizing dropped the aggro handler")
     do
-        local bridge, override = NS.HostBridge, c.highlightAggroOverride
+        local bridge, override = NS.HostBridge, c.enemyHighlightAggroOverride
         local shared, applies = false, 0
         NS.HostBridge.SharedAggroBorderEnabled = function() return shared end
         local controller = NS.Suite
@@ -2007,23 +2057,23 @@ do
             module:Refresh()
         end }
         assert(loadfile(root .. "/MSUF_Suite/Core/API.lua"))("MSUF_Suite", NS)
-        c.highlightAggroOverride = false
+        c.enemyHighlightAggroOverride = false
         NS.API.ApplyNameplateHighlightsFromMSUF()
         assert(applies == 1 and visual.borderColor ~= "ff5252", "Shared Off must clear Nameplates Aggro")
-        c.highlightAggro = false
+        c.enemyHighlightAggro = false
         shared = true
         NS.API.ApplyNameplateHighlightsFromMSUF()
         NS.API.ApplyNameplateHighlightsFromMSUF()
         assert(applies == 2 and visual.borderColor == "ff5252", "Shared On must enable and paint Nameplates Aggro once")
-        c.highlightAggroOverride = true
+        c.enemyHighlightAggroOverride = true
         module:Refresh()
         NS.API.ApplyNameplateHighlightsFromMSUF()
         assert(applies == 2 and visual.borderColor ~= "ff5252", "Nameplates Off must override Shared On")
-        shared, c.highlightAggro = false, true
+        shared, c.enemyHighlightAggro = false, true
         module:Refresh()
         NS.API.ApplyNameplateHighlightsFromMSUF()
         assert(applies == 2 and visual.borderColor == "ff5252", "Nameplates On must override Shared Off")
-        bridge.SharedAggroBorderEnabled, c.highlightAggroOverride, NS.Suite = nil, override, controller
+        bridge.SharedAggroBorderEnabled, c.enemyHighlightAggroOverride, NS.Suite = nil, override, controller
     end
     local compare, inCombat = UnitIsUnit, UnitAffectingCombat
     local attacking = true
@@ -2043,10 +2093,10 @@ do
     events.UNIT_TARGET(module, "UNIT_TARGET", "nameplate1")
     assert(visual.borderColor ~= "ff5252" or visual.borderSize ~= 3, "restricted target became false aggro")
     UnitIsUnit, UnitAffectingCombat = compare, inCombat
-    c.highlightAggro, c.highlightAggroColor, c.highlightBorderSize = nil, nil, nil
-    c.highlightPriority, c.highlightOrder, c.highlightTarget = priority, order, highlightTarget
-    c.neutralNpcSizeOverride, bar.isTarget, targetUnit = neutralSize, selected, target
-    c.look, c.threatHighlight, c.threatSignalMode, threatStatus = look, glow, mode, threat
+    c.enemyHighlightAggro, c.enemyHighlightAggroColor, c.enemyHighlightBorderSize = nil, nil, nil
+    c.enemyHighlightPriority, c.enemyHighlightOrder, c.enemyHighlightTarget = priority, order, highlightTarget
+    c.neutralHealthWidthDelta, bar.isTarget, targetUnit = neutralSize, selected, target
+    c.enemyLook, c.threatHighlight, c.threatSignalMode, threatStatus = look, glow, mode, threat
     module:Refresh()
 end
 
@@ -2060,8 +2110,8 @@ do
     uf.aggroHighlightBase, uf.aggroHighlightAdditive = Region(), Region()
     uf.aggroFlash:SetVertexColor(1, 1, 0, 1)
     uf.aggroHighlight:SetVertexColor(1, .45, 0, 1)
-    c.threatFlashColorEnabled, c.threatFlashColor = true, "00ff00"
-    c.threatHighlightColorEnabled, c.threatHighlightColor = true, "0000ff"
+    c.enemyThreatFlashColorEnabled, c.enemyThreatFlashColor = true, "00ff00"
+    c.enemyThreatHighlightColorEnabled, c.enemyThreatHighlightColor = true, "0000ff"
     module:Refresh()
     assert(instanceHooks.UpdateAggroHighlight == 1 and instanceHooks.ApplyFrameOptions == 1,
         "the threat hook missed an existing unit frame or a frame was hooked twice")
@@ -2081,7 +2131,7 @@ do
         "Blizzard's threat update on an existing unit frame replaced the custom progressive color")
     module:Refresh()
     assert(instanceHooks.UpdateAggroHighlight == 1, "a refresh hooked an existing unit frame again")
-    c.threatFlashColorEnabled, c.threatHighlightColorEnabled = false, false
+    c.enemyThreatFlashColorEnabled, c.enemyThreatHighlightColorEnabled = false, false
     module:Refresh()
     assert(uf.aggroFlash.vertexColor[1] == 1 and uf.aggroFlash.vertexColor[2] == 1
         and uf.aggroFlash.vertexColor[3] == 0 and uf.aggroHighlightBase.vertexColor[2] == .45,
@@ -2127,7 +2177,7 @@ do
     module.config.enemyAurasOffsetX = 0
     module.config.enemyBuffsOffsetX, module.config.enemyControlAuraOffsetY = 0, 0
     module.config.enemySoftTargetOffsetX = 0
-    private.Layout.Configure(module.config)
+    ConfigureLayout(module.config)
     aura.DebuffListFrame:SetPoint("BOTTOM", name, "TOP", 0, 6)
     layoutHook(uf)
     module:Refresh()
@@ -2227,11 +2277,11 @@ do
     assert(not label:IsShown() and label.offsetX == 0,
         "disabling level left a visible or displaced custom label")
     uf.isFriend = true
-    module.config.friendlyLevelEnabled = true
+    module.config.friendlyNpcLevelEnabled = true
     module:Refresh()
     assert(label:IsShown() and label.text == 90,
         "friendly nameplates did not display their enabled level")
-    module.config.friendlyLevelEnabled = false
+    module.config.friendlyNpcLevelEnabled = false
     uf.isFriend = false
     module:Refresh()
 end
@@ -2259,7 +2309,7 @@ do
     badge.ShouldDisplay = function() error("Blizzard's ShouldDisplay ran in addon code") end
     badge:Hide() -- Camelot's display rule, not transient visibility, owns the reservation.
     NamePlateSetupOptions.playerLevelDiffWidth = 28
-    private.Layout.Configure(config)
+    ConfigureLayout(config)
     local function NativeAnchors()
         local x = 5 + (display and NamePlateSetupOptions.playerLevelDiffWidth + 5 or 0)
         aura.CrowdControlListFrame:SetPoint("LEFT", uf.HealthBarsContainer, "RIGHT", x, 0)
@@ -2299,7 +2349,7 @@ do
     Check(55, -7, "Forever CC layout did not recover after combat")
     -- Removing the offset during a native rebuild must keep its new base.
     config.enemyControlAuraOffsetX, config.enemyControlAuraOffsetY = 0, 0
-    private.Layout.Configure(config)
+    ConfigureLayout(config)
     display = false
     NamesOnlyUnit(true)
     NativeAnchors()
@@ -2322,7 +2372,8 @@ do
     uf.PlayerLevelDiffFrame:Show()
     module.config.enemyLevelEnabled = true
     module.config.enemyLevelOffsetX = 6
-    module.config.levelAppearance = 1
+    module.config.enemyLevelAppearance = 1
+    NS.NameplateKinds.Resolve(module.config)
     targetUnit = "nameplate1"
     local badge = uf.PlayerLevelDiffFrame
     local targetX = NS.NameplateStyle.TargetConfig(module.config).bossTargetX
@@ -2369,7 +2420,7 @@ do
     assert(uf.PlayerLevelDiffFrame:GetAlpha() == 0 and not label:IsShown(),
         "Forever level switch did not hide the native badge")
     module.config.enemyLevelEnabled = true
-    module.config.levelAppearance = 2
+    module.config.enemyLevelAppearance = 2
     module:Refresh()
     assert(uf.PlayerLevelDiffFrame:GetAlpha() == 1 and not label:IsShown()
         and uf.PlayerLevelDiffFrame.offsetX == 6 and target.offsetX == targetX
@@ -2382,11 +2433,11 @@ do
         "Forever Classic style duplicated Camelot's badge with the legacy level frame")
     NamePlateSetupOptions.useClassicHealthBar = false
     module:Refresh()
-    module.config.look = 2
+    module.config.enemyLook = 2
     module:Refresh()
     assert(uf.PlayerLevelDiffFrame:GetAlpha() == 1 and uf.LevelFrame:GetAlpha() == 1,
         "Blizzard look did not restore both native level frames")
-    module.config.look = 1
+    module.config.enemyLook = 1
     module:Refresh()
     uf.PlayerLevelDiffFrame:Hide()
     module:Refresh()
@@ -2415,7 +2466,7 @@ do
     targetUnit = nil
     module.config.enemyLevelEnabled = false
     module.config.enemyLevelOffsetX = 0
-    module.config.levelAppearance = 1
+    module.config.enemyLevelAppearance = 1
     NS.Client.isForever = false
     module:Refresh()
 end
@@ -2423,7 +2474,7 @@ end
 do
     module.active = true
     uf.isFriend, uf.isPlayer = false, false
-    module.config.look, module.config.enemy, module.config.enemyRoleColors = 1, true, true
+    module.config.enemyLook, module.config.enemy, module.config.enemyRoleColors = 1, true, true
     classification, isBoss, tappedUnit, questUnit, focusUnit = "elite", false, false, false, nil
     module:Refresh()
     local reads = 0
@@ -2466,7 +2517,7 @@ end
 -- Personal mana and alternate power remain Blizzard StatusBars. Skin only
 -- their static border and offset, then reapply after native anchoring.
 do
-    module.config.look, module.config.enemy, module.config.enemyCastTimeEnabled = 1, true, true
+    module.config.enemyLook, module.config.enemy, module.config.enemyCastTimeEnabled = 1, true, true
     uf.isFriend = false
     module.active = true
     module:Refresh()
@@ -2624,10 +2675,10 @@ do
     module.config.enemyCastTimeEnabled = true
     module:Refresh()
     assert(module.castTimes[cast] == state, "pooled cast created another duration binding")
-    module.config.look = 2
+    module.config.enemyLook = 2
     module:Refresh()
     assert(cast.CastTimeText == nil and not label:IsShown(), "Blizzard look retained Suite's time region")
-    module.config.look = 1
+    module.config.enemyLook = 1
     module:Refresh()
     assert(module.castTimes[cast] == state, "returning from Blizzard look created another binding")
 
@@ -2663,6 +2714,7 @@ do
         writes = writes + 1
         return setMany(id, values, confirm)
     end
+    module.active = true
     local previousNpcMode = module.config.friendlyNPCs
     module.config.enabled, module.config.friendlyNpcSkinEnabled, module.config.friendlyNPCs = true, true, 2
     liveCVars.nameplateShowFriendlyNpcs = "0"
@@ -2722,10 +2774,11 @@ do
         GetEndTime = function() return 1 end }, nil, nil
     uf.isFriend, uf.isPlayer = false, false
     local c = module.config
-    local oldCastTime, oldFriendlyTime = c.enemyCastTimeEnabled, c.friendlyCastTimeEnabled
-    local oldQuest, oldFriendlyQuest, oldQuestColors = c.enemyQuestMarker, c.friendlyQuestMarker, c.enemyQuestColors
-    c.enemyCastTimeEnabled, c.friendlyCastTimeEnabled = false, false
-    c.enemyQuestMarker, c.friendlyQuestMarker, c.enemyQuestColors = false, false, false
+    local previous = {}
+    local questAndCast = { "enemyCastTimeEnabled", "neutralCastTimeEnabled", "friendlyCastTimeEnabled",
+        "friendlyNpcCastTimeEnabled", "enemyQuestMarker", "neutralQuestMarker", "friendlyQuestMarker",
+        "friendlyNpcQuestMarker", "enemyQuestColors", "neutralQuestColors" }
+    for _, key in ipairs(questAndCast) do previous[key], c[key] = c[key], false end
     module.active = true
     module:Refresh()
     assert(not events.QUEST_LOG_UPDATE, "disabled quests kept an event subscription")
@@ -2795,8 +2848,7 @@ do
     module.active = false
     module:Disable()
     assert(engine.onChange == nil and not edges[1].shown, "disabling the module left readiness registered")
-    c.enemyCastTimeEnabled, c.friendlyCastTimeEnabled = oldCastTime, oldFriendlyTime
-    c.enemyQuestMarker, c.friendlyQuestMarker, c.enemyQuestColors = oldQuest, oldFriendlyQuest, oldQuestColors
+    for _, key in ipairs(questAndCast) do c[key] = previous[key] end
     cast.CreateTexture, cast.GetStatusBarTexture, cast.HookScript = bans.CreateTexture, bans.GetStatusBarTexture, bans.HookScript
 end
 print("Suite nameplates: interrupt readiness through the plate lifecycle passed")
@@ -2814,10 +2866,10 @@ do
     end
     local catalogEvents = { "SPELLS_CHANGED", "TRAIT_CONFIG_UPDATED", "ACTIVE_PLAYER_SPECIALIZATION_CHANGED",
         "COOLDOWN_VIEWER_DATA_LOADED", "COOLDOWN_VIEWER_TABLE_HOTFIXED", "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" }
-    module.active, module.config.auraColorsEnabled = true, false
+    module.active, module.config.enemyAuraColorsEnabled = true, false
     module:Enable()
     for _, event in ipairs(catalogEvents) do assert(events[event] == nil, "disabled DoT colors listened to " .. event) end
-    module.config.auraColorsEnabled = true
+    module.config.enemyAuraColorsEnabled = true
     module:Refresh()
     for _, event in ipairs(catalogEvents) do
         assert(events[event], "DoT colors missed " .. event)
@@ -2839,15 +2891,15 @@ do
     registryCallbacks["EditMode.Enter"](module)
     registryCallbacks["EditMode.Exit"](module)
     assert(editModes[1] == true and editModes[2] == false, "Blizzard's Edit Mode edges missed the DoT colors")
-    module.config.auraColorsEnabled = false
+    module.config.enemyAuraColorsEnabled = false
     module:Refresh()
     assert(not registryCallbacks["EditMode.Enter"] and not registryCallbacks["EditMode.Exit"],
         "disabled DoT colors kept Blizzard's Edit Mode callbacks")
     -- Turned on while Edit Mode is open (its edge came while the colors were off).
-    editModeOpen, module.config.auraColorsEnabled = true, true
+    editModeOpen, module.config.enemyAuraColorsEnabled = true, true
     module:Refresh()
     assert(editModes[3] == true, "DoT colors turned on in an open Edit Mode missed it")
-    editModeOpen, module.config.auraColorsEnabled = false, false
+    editModeOpen, module.config.enemyAuraColorsEnabled = false, false
     module:Refresh()
     colors.SetEditMode = setEditMode
     for _, event in ipairs(catalogEvents) do assert(events[event] == nil, "disabled DoT colors kept " .. event) end
@@ -2880,6 +2932,7 @@ do
     ClearDeferred()
     module.levelLabels[uf], uf.PlayerLevelDiffFrame = nil, nil
     module.config.enemyLevelEnabled, NamePlateSetupOptions.useClassicHealthBar = true, false
+    NS.NameplateKinds.Resolve(module.config)
     private.Level.Paint(uf, "enemy", "nameplate1")
     assert(DeferredPlate(uf) and module.levelLabels[uf] == nil, "a level label in combat held back no plate")
     ClearDeferred()
@@ -2966,14 +3019,14 @@ print("Suite nameplates: per-plate combat-end pass, module-wide fallback and hel
 -- Native target scaling uses the same leased CVar and combat replay as size.
 do
     local c = module.config
-    local enabled, percent, look = c.targetScaleEnabled, c.targetScalePercent, c.look
+    local enabled, percent, look = c.targetScaleEnabled, c.targetScalePercent, c.enemyLook
     local restore = S.RestoreCVar
     S.RestoreCVar = function(id, key)
         restore(id, key)
         if key == "nameplateSelectedScale" then liveCVars[key] = "1.1" end
     end
     liveCVars.nameplateSelectedScale = "1.1"
-    c.targetScaleEnabled, c.targetScalePercent, c.look = true, 130, 2
+    c.targetScaleEnabled, c.targetScalePercent, c.enemyLook = true, 130, 2
     private.CVars.Apply(module)
     assert(cvars.nameplateSelectedScale == "1.3", "native selected size was not applied")
     c.targetScaleEnabled = false
@@ -2991,7 +3044,7 @@ do
         "held selected size did not apply after combat")
     c.targetScaleEnabled = false
     private.CVars.Apply(module)
-    c.targetScaleEnabled, c.targetScalePercent, c.look = enabled, percent, look
+    c.targetScaleEnabled, c.targetScalePercent, c.enemyLook = enabled, percent, look
     S.RestoreCVar = restore
 end
 print("Suite nameplates: native target scale apply, restore and combat replay passed")
@@ -3010,11 +3063,11 @@ do
     label.GetJustifyH = function(self) return self.justify end
     label.GetPoint = function(self, index) return unpack(self.points[index]) end
     config.enemyNameRelativeAnchor = 10
-    private.Layout.Configure(config)
+    ConfigureLayout(config)
     private.Layout.Apply(uf, "enemy", config, true)
     assert(label.points[1][1] == "BOTTOMRIGHT" and label.points[1][2] == bar and label.justify == "RIGHT")
     config.enemyNameRelativeAnchor = 1
-    private.Layout.Configure(config)
+    ConfigureLayout(config)
     private.Layout.Apply(uf, "enemy", config, true)
     assert(label.points[1][1] == "LEFT" and label.points[1][4] == 4 and label.justify == "LEFT", "original name anchor was lost")
     label.GetPoint, label.GetJustifyH, label.IsAnchoringRestricted, label.CanBeAccessedInContext =
@@ -3125,7 +3178,7 @@ do
         owned.scripts.OnEvent(owned, "UNIT_POWER_UPDATE", unit or "nameplate1", eventToken)
     end
     module.active, uf.isFriend, bar.shown = true, false, true
-    settings.look, settings.enemy, settings.enemyPowerEnabled = 1, true, false
+    settings.enemyLook, settings.enemy, settings.enemyPowerEnabled = 1, true, false
     local observe, sharedChanged = NS.HostBridge.ObserveSharedNameplateBars
     NS.HostBridge.ObserveSharedNameplateBars = function(callback) sharedChanged = callback end
     module:Enable()
@@ -3204,9 +3257,9 @@ do
     for _, region in ipairs({ name, bar.Text, bar.LeftText, bar.RightText }) do
         region.CanBeAccessedInContext = function() return true end
     end
-    settings.healthGradientEnabled, settings.powerGradientEnabled = true, true
-    settings.healthGradientDirRight, settings.healthGradientDirDown = false, true
-    settings.powerGradientStrength, settings.powerGradientColor = 60, "ff0000"
+    settings.enemyHealthGradientEnabled, settings.enemyPowerGradientEnabled = true, true
+    settings.enemyHealthGradientDirRight, settings.enemyHealthGradientDirDown = false, true
+    settings.enemyPowerGradientStrength, settings.enemyPowerGradientColor = 60, "ff0000"
     uf.protected = true
     module:Refresh()
     assert(module.pendingPlates[uf] and not module.visuals[bar].gradient, "protected health gradient did not defer")
@@ -3232,8 +3285,8 @@ do
     assert(healthGradient.allPoints == bar.barTexture and healthGradient.gradientWrites == 1,
         "the gradient did not follow a replaced native fill")
     bar.barTexture = nativeFill
-    settings.healthGlossEnabled, settings.healthGlossStrength = true, 75
-    settings.powerGlossEnabled, settings.powerGlossStrength = true, 80
+    settings.enemyHealthGlossEnabled, settings.enemyHealthGlossStrength = true, 75
+    settings.enemyPowerGlossEnabled, settings.enemyPowerGlossStrength = true, 80
     module:Refresh()
     local healthGloss = assert(bar.textures[#bar.textures])
     local powerGloss = assert(owned.textures[#owned.textures])
@@ -3243,12 +3296,12 @@ do
         "the fallback gloss did not use independent strengths")
     assert(healthGradient.gradientWrites == 1 and powerGradient.gradientWrites == 1,
         "editing gloss rewrote the independent gradients")
-    settings.look = 2
+    settings.enemyLook = 2
     module:Refresh()
     assert(not healthGradient.shown and not healthGloss.shown and owned.alpha == 0, "Blizzard look retained the finish")
-    settings.look = 1
-    settings.healthGradientEnabled, settings.powerGradientEnabled = false, false
-    settings.healthGlossEnabled, settings.powerGlossEnabled = false, false
+    settings.enemyLook = 1
+    settings.enemyHealthGradientEnabled, settings.enemyPowerGradientEnabled = false, false
+    settings.enemyHealthGlossEnabled, settings.enemyPowerGlossEnabled = false, false
     settings.enemyFadeHealth, settings.enemyFadePower = nil, nil
     module:Refresh()
     assert(not healthGradient.shown and not powerGradient.shown
@@ -3258,9 +3311,9 @@ do
     NS.HostBridge.SharedNameplateBars = function()
         return { powerFillTexture = sharedFill, powerBackgroundTexture = "shared-power-background" }
     end
-    settings.powerFillTexture, settings.powerBackgroundTexture = "local-power-fill", "local-power-background"
+    settings.enemyPowerFillTexture, settings.enemyPowerBackgroundTexture = "local-power-fill", "local-power-background"
     for _, override in ipairs({ false, true, false }) do
-        settings.barsOverride = override
+        settings.enemyBarsOverride = override
         module:Refresh()
         local prefix = override and "local" or "shared"
         assert(owned:GetStatusBarTexture():GetTexture() == prefix .. "-power-fill"
@@ -3285,7 +3338,7 @@ do
     assert(applies == 1, "an unchanged Shared appearance repainted all plates")
     S.Apply = apply
     NS.HostBridge.SharedNameplateBars = readShared
-    settings.powerFillTexture, settings.powerBackgroundTexture, settings.barsOverride = nil, nil, nil
+    settings.enemyPowerFillTexture, settings.enemyPowerBackgroundTexture, settings.enemyBarsOverride = nil, nil, nil
     module:Refresh()
     combat = true
 
@@ -3394,7 +3447,7 @@ do
     NativeEvent("NAME_PLATE_UNIT_ADDED")
     assert(created == 1 and owned.maximum == 20 and owned.value == 9 and owned.tint[1] == 1,
         "a recycled plate did not seed the next unit immediately")
-    settings.look = 2
+    settings.enemyLook = 2
     module:Refresh()
     assert(not events.UNIT_MAXPOWER and owned.alpha == 0 and not owned.registeredUnit,
         "switching to the Blizzard look left the enemy row active")
@@ -3408,7 +3461,7 @@ do
     NS.IsSecret = function(value) return not NS.Public(value) end
     UnitCastingDuration, UnitChannelDuration = function() end, function() end
     cast.HookScript = function() end
-    module.config.enemy, module.config.look, module.active = true, 3, true
+    module.config.enemy, module.config.enemyLook, module.active = true, 3, true
     uf.isFriend = false
     for _, region in ipairs({ name, bar.Text, bar.LeftText, bar.RightText }) do
         region.CanBeAccessedInContext = function() return true end
@@ -3432,8 +3485,10 @@ do
     UnitAffectingCombat = function() return fighting end
     local config = module.config
     local baseX = HealthLeft()[4]
-    local oldWidth, oldClick = config.enemyHealthWidthDelta, config.auraClickthrough
-    config.enemyHealthWidthDelta, config.auraClickthrough = 16, true
+    local oldWidth, oldClick = config.enemyHealthWidthDelta, config.enemyAuraClickthrough
+    local oldNeutralWidth, oldNeutralClick = config.neutralHealthWidthDelta, config.neutralAuraClickthrough
+    config.enemyHealthWidthDelta, config.enemyAuraClickthrough = 16, true
+    config.neutralHealthWidthDelta, config.neutralAuraClickthrough = 16, true
     module:Refresh()
     local styledX = HealthLeft()[4]
     assert(styledX ~= baseX and auraButton.mouseClickEnabled == false, "fixture did not skin the enemy plate")
@@ -3452,7 +3507,8 @@ do
     config.enemySkinEnabled = true
     module:Refresh()
     assert(HealthLeft()[4] == styledX and auraButton.mouseClickEnabled == false, "re-enabling the enemy skin did not repaint")
-    config.enemyHealthWidthDelta, config.auraClickthrough = oldWidth, oldClick
+    config.enemyHealthWidthDelta, config.enemyAuraClickthrough = oldWidth, oldClick
+    config.neutralHealthWidthDelta, config.neutralAuraClickthrough = oldNeutralWidth, oldNeutralClick
     UnitReaction, UnitAffectingCombat = oldReaction, oldCombat
     module:Refresh()
 end

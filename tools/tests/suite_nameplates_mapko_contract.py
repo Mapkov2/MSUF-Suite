@@ -23,22 +23,21 @@ def text(value):
 
 
 def decode(value):
-    return text(cbor2.loads(zlib.decompress(base64.b64decode(value.rsplit(":", 1)[1]), -15)))
+    return text(cbor2.loads(zlib.decompress(base64.b64decode(value.rsplit(":", 1)[-1]), -15)))
 
 
 export = decode((root / "tools/fixtures/nameplates_mapko_export.txt").read_text())
 assert export["module"] == "nameplates" and export["revision"] == 17
 expected = dict(export["settings"], look=4, barGeometry=2, levelAppearance=1)
+# The owner's later Pre-Midnight preset replaced the release-17 default. Compare
+# both packaged factories with that independently archived revision-32 settings table
+# after the same import migrations used for saved profiles.
+accepted = decode((root / "tools/fixtures/nameplates_pre_midnight_rev32.txt").read_text())
+factories = {}
 for flavor in ("Retail", "Forever"):
     source = (root / f"MSUF_Suite/Core/{flavor}Factory.lua").read_text(encoding="utf-8")
     compact = re.search(flavor + r"FactoryModuleCompact = \[\[(.*?)\]\]", source, re.S)[1]
-    found = decode(compact)["profile"]["suite"]["modules"]["nameplates"]
-    # The factory contains the export after the visibility migration. The
-    # choice for world names (4) is kept, the legacy automatic choice is gone.
-    migrated = expected.copy()
-    if migrated.get("friendlyNPCs") != 4:
-        migrated.pop("friendlyNPCs", None)
-    assert found == migrated, f"{flavor} factory diverged from supplied Mapko export"
+    factories[flavor] = decode(compact)["profile"]["suite"]["modules"]["nameplates"]
 
 
 def lua(value):
@@ -50,16 +49,33 @@ def lua(value):
 
 
 script = """
-local root, expected = %s, %s
+local root, expected, accepted, factories = %s, %s, %s, %s
+local support = dofile(root .. "/tools/tests/suite_test_support.lua")
 for _, forever in ipairs({ false, true }) do
-    local ns = { Client = { isMainline = true, isForever = forever }, Text = function(v) return v end }
-    for _, file in ipairs({ "SuiteCatalog", "NameplateStyle", "Catalog/Nameplates" }) do
+    local ns = { Client = { isMainline = true, isForever = forever }, Text = function(v) return v end, AnchorPoints = {}, AnchorLabels = {} }
+    for _, file in ipairs({ "SuiteCatalog", "NameplateStyle", "NameplateDecor", "NameplateExtensions", "Catalog/NameplateKindData", "NameplateKinds", "Catalog/Nameplates", "Catalog/NameplateDependencies" }) do
         assert(loadfile(root .. "/MSUF_Suite/Core/" .. file .. ".lua"))("MSUF_Suite", ns)
     end
     local spec = ns.SuiteCatalog.nameplates
+    local flavor = forever and "Forever" or "Retail"
+    local full = {}
+    securecallfunction = function(fn, ...) return fn(...) end
+    C_Timer, SlashCmdList = { After = function() end }, {}
+    WOW_PROJECT_ID, WOW_PROJECT_MAINLINE = forever and 2 or 1, 1
+    MSUF_NS = { Client = { isForever = forever, isMainline = not forever } }
+    support.Load(root, "MSUF_Suite", full, "Core/Suite.lua")
+    local profile = { suite = { schema = 1, revision = accepted.revision, modules = { nameplates = full.CopyValue(accepted.settings) } } }
+    full.Suite.Normalize(profile)
+    local migrated = profile.suite.modules.nameplates
+    for key, value in pairs(factories[flavor]) do assert(migrated[key] == value, flavor .. " factory differs: " .. key) end
+    local bundled = { suite = { schema = 1, revision = full.Suite.MigrationRevision, modules = { nameplates = full.CopyValue(factories[flavor]) } } }
+    full.Suite.Normalize(bundled)
+    for key in pairs(full.SuiteCatalog.nameplates.rules) do
+        assert(migrated[key] == bundled.suite.modules.nameplates[key], flavor .. " factory lost: " .. key)
+    end
     -- Settings added after export revision 17 keep Blizzard's behaviour by
     -- default (the other-tank color follows tank mode, which stays off).
-    local newer = { enemyCastHeight = 0, enemyCastIconSize = 0, enemyCastTimeFormat = 1,
+    local newer = { neutralNameColor = "ffffff", neutralNameColorEnabled = false, enemyCastHeight = 0, enemyCastIconSize = 0, enemyCastTimeFormat = 1,
         enemyMirrorHeader = false, plateShowAll = 1, plateStackEnemy = 1, plateStackFriendly = 1, plateEnemyMinions = 1,
         plateEnemyMinus = 1, plateFriendlyMinions = 1, plateOffscreen = 1, plateSimpleMinion = 1,
         plateSimpleMinus = 1, plateSimpleFriendlyPlayer = 1, plateSimpleFriendlyNpc = 1,
@@ -173,28 +189,32 @@ for _, forever in ipairs({ false, true }) do
         "Jundies leaves the previous textures and outline in place")
     assert(old.highlightTarget and old.highlightFocus and old.selectionTargetColor == "ffffff"
         and old.selectionFocusColor == "00fff5" and old.enemyBorderSize == 1 and old.enemyBackdropAlpha == 50)
-    local incoming = {}
-    for key, value in pairs(expected) do incoming[key] = value end
+    -- Send the original revision through the full import preparation before checking the per-type repair.
+    local function ImportedPlate(settings)
+        local profile = { suite = { schema = 1, revision = 17, modules = { nameplates = settings } } }
+        full.Suite.Normalize(profile)
+        return profile.suite.modules.nameplates
+    end
+    local incoming = full.CopyValue(expected)
     incoming.look, incoming.barGeometry, incoming.levelAppearance = 3, nil, nil
-    ns.NameplateStyle.RepairGeometry({ nameplates = incoming })
-    assert(incoming.barGeometry == 2, "original Mapko string lost its portable dimensions")
-    incoming.barGeometry, incoming.enemyCastTimeOffsetX = nil, 52
-    ns.NameplateStyle.RepairGeometry({ nameplates = incoming })
-    assert(incoming.barGeometry == 1, "unrelated old custom profile changed its base")
+    local portable = ImportedPlate(full.CopyValue(incoming))
+    assert(portable.enemyBarGeometry == 2, "original Mapko string lost its portable dimensions")
+    incoming.enemyCastTimeOffsetX = 52
+    local changed = ImportedPlate(incoming)
+    assert(changed.enemyBarGeometry == 1, "unrelated old custom profile changed its base")
     for _, choice in ipairs({ 1, 2, 3, 4 }) do
-        local modules = { nameplates = { look = choice, enemyHealthWidthDelta = 51 } }
-        ns.NameplateStyle.RepairGeometry(modules)
-        assert(modules.nameplates.barGeometry == (choice == 4 and 2 or 1))
-        assert(modules.nameplates.enemyHealthWidthDelta == 51)
-        modules.nameplates.barGeometry = 2
-        ns.NameplateStyle.RepairGeometry(modules)
-        assert(modules.nameplates.barGeometry == 2, "saved portable basis lost on next normalization")
+        local plates = ImportedPlate({ look = choice, enemyHealthWidthDelta = 51 })
+        assert(plates.enemyBarGeometry == (choice == 4 and 2 or 1))
+        assert(plates.enemyHealthWidthDelta == 51)
+        plates.enemyBarGeometry = 2
+        full.NameplateStyle.RepairGeometry({ nameplates = plates })
+        assert(plates.enemyBarGeometry == 2, "saved portable basis lost on next normalization")
     end
     local fresh = { nameplates = {} }
-    ns.NameplateStyle.RepairGeometry(fresh)
-    assert(not fresh.nameplates.barGeometry, "repair replaced new factory default")
+    full.NameplateStyle.RepairGeometry(fresh)
+    assert(not next(fresh.nameplates), "repair replaced new factory default")
 end
-""" % (lua(str(root)), lua(expected))
+""" % (lua(str(root)), lua(expected), lua(accepted), lua(factories))
 runtime = os.environ.get("MSUF_LUA51", r"C:\Users\Marco\AppData\Local\Temp\msuf-lua51\portable\lua.exe")
 with tempfile.TemporaryDirectory(prefix="suite-mapko-") as directory:
     path = Path(directory) / "test.lua"

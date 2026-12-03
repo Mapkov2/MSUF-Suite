@@ -2,15 +2,21 @@ local root = assert(arg[1])
 local NS = { Client = { isForever = false, isMainline = true }, Text = function(value) return value end }
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Nameplates.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateDependencies.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateAuraDisplay.lua"))("MSUF_Suite", NS)
+dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateAuras.lua"))("MSUF_Suite", NS)
 local spec = assert(NS.SuiteCatalog.nameplates)
 local forever = { Client = { isForever = true, isMainline = true }, Text = NS.Text }
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", forever)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("MSUF_Suite", forever)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("MSUF_Suite", forever)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Nameplates.lua"))("MSUF_Suite", forever)
+assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateDependencies.lua"))("MSUF_Suite", forever)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateAuraDisplay.lua"))("MSUF_Suite", forever)
+dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, forever)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateAuras.lua"))("MSUF_Suite", forever)
 assert(forever.SuiteCatalog.nameplates.look.presets[1].enemyLevelEnabled == true
     and forever.SuiteCatalog.nameplates.look.presets[1].friendlyLevelEnabled == false,

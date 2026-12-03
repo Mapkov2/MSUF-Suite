@@ -79,13 +79,13 @@ function X.NameOnlyNPCColor(config, scope, npcType)
         local r, g, b = NS.HostBridge.NPCNameColor("friendly")
         if NS.Finite(r) and NS.Finite(g) and NS.Finite(b) then
             local custom = r ~= 0 or g ~= 1 or b ~= 0
-                or NS.HostBridge.HasFriendlyNPCColor and NS.HostBridge.HasFriendlyNPCColor()
+                or NS.HostBridge.HasFriendlyNPCColor()
             return r, g, b, custom == true
         end
         return 0, 1, 0 -- Core's default friendly reaction on hosts without the palette provider.
     end
     local role = scope == "neutral" and "Neutral" or npcType
-    local hex = role and NS.HostBridge.NameplateRoleHex(config, role)
+    local hex = role and NS.HostBridge.NameplateRoleHex(config, role, scope)
     if hex then return NS.RGB(hex) end
 end
 X.SkinKeys = { enemy = "enemySkinEnabled", neutral = "neutralSkinEnabled",
@@ -110,9 +110,7 @@ X.Patterns = {
 
 function X.PatternSettings(config, scope, pattern)
     local key = scope .. pattern.field
-    local legacy = pattern.kind .. "Pattern"
-    return config[key .. "Texture"] or config[legacy .. "Texture"],
-        config[key .. "Alpha"] or config[legacy .. "Alpha"] or 35
+    return config[key .. "Texture"], config[key .. "Alpha"] or 35
 end
 
 function X.OpacityScope(kind)
@@ -241,11 +239,11 @@ function X.PlateKind(frame, unit, kind)
     return kind
 end
 
+-- The health bar size of a unit kind's plates: its plate type's own deltas. config holds the stored settings (the
+-- settings table or a plate type's view).
 function X.HealthDimensions(config, side, kind)
-    if (kind == "neutralNpc" or kind == "friendlyNpc") and config[kind .. "SizeOverride"] then
-        return config[kind .. "HealthWidthDelta"] or 0, config[kind .. "HealthHeightDelta"] or 0
-    end
-    return config[side .. "HealthWidthDelta"] or 0, config[side .. "HealthHeightDelta"] or 0
+    local Key, scope = NS.NameplateKinds.Key, X.OpacityScope(kind) or side
+    return config[Key(scope, side .. "HealthWidthDelta")] or 0, config[Key(scope, side .. "HealthHeightDelta")] or 0
 end
 
 function X.Context(instanceType)
@@ -289,17 +287,36 @@ local function AddOpacity(plan, c)
     end
 end
 
-local function Side(c, prefix)
+-- What the extensions apply to the plates of one plate type; the identity icons belong to the player types.
+local function ScopePlan(c, scope)
+    local Kinds = NS.NameplateKinds
+    local Key, prefix = Kinds.Key, Kinds.Side[scope]
+    local function Own(name) return c[Key(scope, name)] end
+    local function Side(name) return c[Key(scope, prefix .. name)] end
+    local players = scope == "enemy" or scope == "friendly"
+    local function Player(name, default, low, high)
+        return players and Number(c[prefix .. name], default, low, high) or default
+    end
     return {
-        nameCast = Number(c[prefix .. "NameDuringCast"], 1, 1, 3),
-        nameAlpha = Number(c[prefix .. "NameCastAlpha"], 35, 0, 100) / 100,
-        raidAnchor = Number(c[prefix .. "RaidRelativeAnchor"], 1, 1, #X.RaidAnchors),
-        iconAnchor = Number(c[prefix .. "CastIconRelativeAnchor"], 1, 1, #X.CastIconAnchors),
-        foreground = c[prefix .. "CastForeground"] == true,
-        identity = Number(c[prefix .. "IdentityIcons"], 1, 1, #X.IdentityIcons),
-        identitySize = Number(c[prefix .. "IdentityIconSize"], 14, 8, 40),
-        identityX = Number(c[prefix .. "IdentityIconX"], -3, -2048, 2048),
-        identityY = Number(c[prefix .. "IdentityIconY"], 0, -2048, 2048),
+        nameCast = Number(Side("NameDuringCast"), 1, 1, 3),
+        nameAlpha = Number(Side("NameCastAlpha"), 35, 0, 100) / 100,
+        raidAnchor = Number(Side("RaidRelativeAnchor"), 1, 1, #X.RaidAnchors),
+        iconAnchor = Number(Side("CastIconRelativeAnchor"), 1, 1, #X.CastIconAnchors),
+        foreground = Side("CastForeground") == true,
+        identity = Player("IdentityIcons", 1, 1, #X.IdentityIcons),
+        identitySize = Player("IdentityIconSize", 14, 8, 40),
+        identityX = Player("IdentityIconX", -3, -2048, 2048),
+        identityY = Player("IdentityIconY", 0, -2048, 2048),
+        hideIncomingHeals = Own("nameplateHideIncomingHeals") == true,
+        interrupt = Own("interruptFeedbackEnabled") == true,
+        interruptShared = Own("interruptFeedbackShared") ~= false,
+        interruptDuration = Number(Own("interruptFeedbackDuration"), 1.2, .1, 5),
+        interruptColor = Own("interruptFeedbackColor") or "ff5050", interruptFlash = Own("interruptFeedbackFlash") == true,
+        interruptWho = Own("interruptFeedbackWho") ~= false,
+        execute = Own("executePulseEnabled") == true, executeAt = Number(Own("executePulsePercent"), 20, 1, 99) / 100,
+        executeColor = Own("executePulseColor") or "ff3030", executeAlpha = Number(Own("executePulseAlpha"), 60, 0, 100) / 100,
+        focusScale = Own("focusScaleEnabled") and Number(Own("focusScalePercent"), 110, 50, 200) / 100 or 1,
+        castScale = Own("castingScaleEnabled") and Number(Own("castingScalePercent"), 110, 50, 200) / 100 or 1,
     }
 end
 
@@ -329,23 +346,19 @@ end
 local function Interaction(c, plan)
     for _, scope in ipairs(X.OpacityScopes) do
         local friendly = scope == "friendly" or scope == "friendlyNpc"
-        local click = c[scope .. "ClickboxEnabled"] ~= nil and scope or "plate"
-        local range = c[scope .. "RangeEnabled"] ~= nil and scope or "plate"
-        local through = c[scope .. "PlateClickThrough"]
-        if through == nil and friendly then through = c.friendlyPlateClickThrough end
         local entry = {
             friendly = friendly, slots = {}, sources = {},
-            clickbox = c[click .. "ClickboxEnabled"] == true, clickThrough = through == true,
-            clickWidth = Number(c[click .. "ClickboxWidth"], 140, 20, 500),
-            clickHeight = Number(c[click .. "ClickboxHeight"], 40, 5, 200),
-            range = c[range .. "RangeEnabled"] == true and (range ~= "plate" or not friendly),
-            rangeSpell = Number(c[range .. "RangeSpell"], 0, 0, 10000000),
-            rangeAuto = c[range .. "RangeAuto"] == true,
-            rangeAlpha = Number(c[range .. "RangeAlpha"], 40, 0, 100) / 100,
-            rangeUnknownAlpha = Number(c[range .. "RangeUnknownAlpha"], 100, 0, 100) / 100,
-            rangeText = c[range .. "RangeText"] == true,
+            clickbox = c[scope .. "ClickboxEnabled"] == true, clickThrough = c[scope .. "PlateClickThrough"] == true,
+            clickWidth = Number(c[scope .. "ClickboxWidth"], 140, 20, 500),
+            clickHeight = Number(c[scope .. "ClickboxHeight"], 40, 5, 200),
+            range = c[scope .. "RangeEnabled"] == true,
+            rangeSpell = Number(c[scope .. "RangeSpell"], 0, 0, 10000000),
+            rangeAuto = c[scope .. "RangeAuto"] == true,
+            rangeAlpha = Number(c[scope .. "RangeAlpha"], 40, 0, 100) / 100,
+            rangeUnknownAlpha = Number(c[scope .. "RangeUnknownAlpha"], 100, 0, 100) / 100,
+            rangeText = c[scope .. "RangeText"] == true,
         }
-        if entry.rangeAuto and NS.HostBridge and NS.HostBridge.NameplateRangeSpell then
+        if entry.rangeAuto and NS.HostBridge then
             entry.rangeSpell = NS.HostBridge.NameplateRangeSpell(friendly)
         end
         TextIndicators(c, plan, scope, entry)
@@ -358,21 +371,29 @@ local function Interaction(c, plan)
     end
 end
 
+-- The settings of every plate type are read once: plan[scope] holds a plate type's, and the plan's flags say whether
+-- any type uses a feature (the events it needs).
+local function AddScopes(c, plan)
+    for _, scope in ipairs(X.OpacityScopes) do
+        local entry = ScopePlan(c, scope)
+        plan[scope] = entry
+        plan.hideIncomingHeals = plan.hideIncomingHeals or entry.hideIncomingHeals
+        plan.interrupt = plan.interrupt or entry.interrupt
+        plan.execute = plan.execute or entry.execute
+        plan.focusScaled = plan.focusScaled or entry.focusScale ~= 1
+        plan.castScaled = plan.castScaled or entry.castScale ~= 1
+        plan.identity = plan.identity or entry.identity > 1
+        plan.castLayout = plan.castLayout or entry.nameCast > 1 or entry.raidAnchor > 1 or entry.iconAnchor > 1 or entry.foreground
+    end
+end
+
 function X.Plan(c)
     local plan = {
-        enemy = Side(c, "enemy"), friendly = Side(c, "friendly"), interaction = {}, sources = {}, kinds = {},
-        enemyLoad = EnemyLoad(c), hideIncomingHeals = c.nameplateHideIncomingHeals == true,
-        interrupt = c.interruptFeedbackEnabled == true,
-        interruptShared = c.interruptFeedbackShared ~= false,
-        interruptDuration = Number(c.interruptFeedbackDuration, 1.2, .1, 5),
-        interruptColor = c.interruptFeedbackColor or "ff5050", interruptFlash = c.interruptFeedbackFlash == true,
-        interruptWho = c.interruptFeedbackWho ~= false, focusReminder = c.focusReminderEnabled == true,
-        focusColor = c.focusReminderColor or "ffb833", execute = c.executePulseEnabled == true,
-        executeAt = Number(c.executePulsePercent, 20, 1, 99) / 100, executeColor = c.executePulseColor or "ff3030",
-        executeAlpha = Number(c.executePulseAlpha, 60, 0, 100) / 100,
-        focusScale = c.focusScaleEnabled and Number(c.focusScalePercent, 110, 50, 200) / 100 or 1,
-        castScale = c.castingScaleEnabled and Number(c.castingScalePercent, 110, 50, 200) / 100 or 1,
+        interaction = {}, sources = {}, kinds = {}, enemyLoad = EnemyLoad(c),
+        hideIncomingHeals = false, interrupt = false, execute = false, focusScaled = false, castScaled = false,
+        focusReminder = c.focusReminderEnabled == true, focusColor = c.focusReminderColor or "ffb833",
     }
+    AddScopes(c, plan)
     for _, kind in ipairs(X.Kinds) do
         local entry = { alpha = 1, scale = 1, castVisibility = 1 }
         if X.ContextKind(c, kind.key) ~= kind.key then
@@ -390,13 +411,11 @@ function X.Plan(c)
     AddOpacity(plan, c)
     plan.neutralContext = X.ContextKind(c, "neutralNpc") == "neutralNpc"
         and (X.ContextEnabled(c, "neutralNpc") or X.ContextEnabled(c, "enemyNpc"))
-    plan.enabled = plan.contextEnabled or plan.opacity ~= nil or plan.enemyLoad ~= nil or plan.interrupt or plan.focusReminder or plan.execute
-        or plan.focusScale ~= 1 or plan.castScale ~= 1 or plan.scoped or plan.hideIncomingHeals
-    for _, prefix in ipairs({ "enemy", "friendly" }) do
-        local side = plan[prefix]
-        plan.enabled = plan.enabled or side.nameCast > 1 or side.raidAnchor > 1 or side.iconAnchor > 1
-            or side.foreground or side.identity > 1
-    end
+    -- The plate kind can differ from the unit's: context rules promote an engaged neutral to enemy (PlateKind).
+    plan.promotes = (plan.neutralContext or plan.enemyLoad or plan.opacity or plan.hostileScoped) and true or false
+    plan.enabled = plan.contextEnabled or plan.opacity ~= nil or plan.enemyLoad ~= nil or plan.interrupt or plan.focusReminder
+        or plan.execute or plan.focusScaled or plan.castScaled or plan.scoped or plan.hideIncomingHeals
+        or plan.castLayout or plan.identity
     plan.neutralQuestText = X.NeutralNameSplit(c) == X.NEUTRAL_BARS_ATTACKABLE
     plan.questTextOnly = plan.neutralQuestText and not plan.enabled
     plan.enabled = plan.enabled or plan.neutralQuestText
@@ -418,7 +437,7 @@ end
 -- exists in the current Retail/Forever Unit and Spell API contracts.
 function X.Capability(key)
     if key == "lockout" then
-        return false, "The interrupt event identifies the interrupter but provides no enemy school-lockout duration."
+        return false, "The event reports who interrupted but gives no enemy school-lockout duration."
     elseif key == "lineOfSight" then
         return false, "Spell range and camera occlusion do not report spell line of sight for a unit."
     elseif key == "forces" then

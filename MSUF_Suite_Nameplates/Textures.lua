@@ -2,13 +2,29 @@ local _, private = ...
 local Selection, Absorbs = private.Selection, private.Absorbs
 local NS, Slant = private.NS, private.SlantedHealth
 local Style = NS.NameplateStyle
+local Kinds, PlateScope = NS.NameplateKinds, private.PlateScope
+local Views = Kinds.Views
 local Textures = {}
 private.Textures = Textures
 
-local healthFill, healthBack, castFill, castBack, focusFill, baseTextures, focusHealth, findFocus
-local darkCastBackground, sharedCastStyle
-local nativeEnemyOutline, nativeFriendlyOutline
-local scopedHealth
+local focusHealth, findFocus
+-- Every change of a plate type's look takes a new generation number; a plate is current while it was painted
+-- under its type's number (painted[uf]).
+local generation, restoreFrame = 0, nil
+local function NewGeneration(look)
+    generation = generation + 1
+    look.generation = generation
+end
+-- What the module paints on the plates of each plate type (Configure): the health fill, background and focus fill,
+-- the castbar fill, background and style, and the cast colors.
+local looks = {}
+for _, scope in ipairs(Kinds.List) do
+    looks[scope] = {
+        colors = { standard = { 1, .84, .2 }, uninterruptable = { .62, .62, .62 }, interrupted = { 1, .25, .25 } },
+        revision = 0,
+    }
+    NewGeneration(looks[scope])
+end
 local healthStates = setmetatable({}, { __mode = "k" })
 local castStates = setmetatable({}, { __mode = "k" })
 -- Release plates untextured and reuse their empty state by frame or castbar.
@@ -19,10 +35,8 @@ local castHooks = setmetatable({}, { __mode = "k" })
 local backgroundHooks = setmetatable({}, { __mode = "k" })
 local painted = setmetatable({}, { __mode = "k" })
 local deferred = setmetatable({}, { __mode = "k" })
-local generation, restoreFrame = 0, nil
 local Defer
 local listening = false
-local textureKeys = {}
 local visuals
 function Textures.Bind(plateVisuals) visuals = plateVisuals end
 local function SettingsChanged(previous, current)
@@ -47,28 +61,52 @@ local function RefreshNameplates()
     if NS.Options then NS.Dispatch(NS.Options.RefreshAll) end
 end
 
+-- True while a plate type shows MSUF's shared bar look (its own bar override is off).
+local function SharedLook()
+    for _, scope in ipairs(Kinds.List) do
+        if Kinds.Skinned[scope] and not Views[scope].barsOverride then return true end
+    end
+    return false
+end
+
+-- MSUF's shared bar look, read once, or nil while no plate type shows it.
+function Textures.SharedBars()
+    if SharedLook() then return Style.SharedBars() end
+end
+
+-- True when the castbar style of a plate type is no longer the one its plates paint.
+function Textures.CastbarChanged(module)
+    for _, scope in ipairs(Kinds.List) do
+        if Textures.SharedCastbar(Views[scope], module.castbarStyle[scope]) ~= module.castbarStyle[scope] then
+            return true
+        end
+    end
+    return false
+end
+
 local function ApplySharedBars(module)
-    local config = module.config
     if not module.active then return end
     local names = private.FriendlyNames
     if names and names.friendlyPaletteEnabled then names.RefreshFriendlyPalette(true) end
-    if config.look == 2 then return end
-    if Absorbs and Absorbs.SharedChanged(config) then return RefreshNameplates() end
-    if config.barsOverride then return end
-    local previous = module.barSettings or config
-    local current = Style.BarSettings(config, Style.SharedBars())
-    local changed
-    if previous == config or current == config then
-        changed = previous ~= current
-    else
-        changed = SettingsChanged(previous, current)
+    if not Kinds.Skinned.any then return end
+    if Absorbs and Absorbs.SharedChanged() then return RefreshNameplates() end
+    if not SharedLook() then return end
+    local shared, changed = Style.SharedBars(), false
+    for _, scope in ipairs(Kinds.List) do
+        local view = Views[scope]
+        if not view.barsOverride then
+            local previous, current = module.barSettings[scope], Style.BarSettings(view, shared)
+            if previous == view or current == view then
+                changed = changed or previous ~= current
+            else
+                changed = changed or SettingsChanged(previous, current)
+            end
+        end
     end
     if changed or module:AggroHighlightSettingChanged() then RefreshNameplates() end
 end
 local function ApplySharedCastbar(module)
-    if module.active and Textures.SharedCastbar(module.config, module.castbarStyle) ~= module.castbarStyle then
-        RefreshNameplates()
-    end
+    if module.active and Textures.CastbarChanged(module) then RefreshNameplates() end
 end
 
 function Textures.ObserveHostStyles(module)
@@ -77,16 +115,15 @@ function Textures.ObserveHostStyles(module)
     if bridge.ObserveSharedNameplateBars then
         module.barsJob = module.context:Coalesce(0, ApplySharedBars)
         bridge.ObserveSharedNameplateBars(function()
-            if module.active and (private.FriendlyNames and private.FriendlyNames.friendlyPaletteEnabled
-                or module.config.look ~= 2 and (not module.config.barsOverride or Absorbs and Absorbs.shared)) then
+            if module.active and (private.FriendlyNames.friendlyPaletteEnabled
+                or Kinds.Skinned.any and (SharedLook() or Absorbs and Absorbs.shared)) then
                 module.barsJob:Request()
             end
         end)
     end
     if Slant and bridge.ObserveSharedNameplateShape then
         module.barShapeJob = module.context:Coalesce(0, function(owner)
-            if owner.active and (Slant.SharedChanged(owner.config)
-                or Textures.SharedCastbar(owner.config, owner.castbarStyle) ~= owner.castbarStyle) then
+            if owner.active and (Slant.SharedChanged() or Textures.CastbarChanged(owner)) then
                 RefreshNameplates()
             end
         end)
@@ -97,7 +134,7 @@ function Textures.ObserveHostStyles(module)
     if bridge.ObserveSharedCastbarStyle then
         module.castbarJob = module.context:Coalesce(0, ApplySharedCastbar)
         bridge.ObserveSharedCastbarStyle(function()
-            if module.active and module.config.look ~= 2 then module.castbarJob:Request() end
+            if module.active and Kinds.Skinned.any then module.castbarJob:Request() end
         end)
     end
 end
@@ -106,141 +143,14 @@ local function TintFocusVisual(health, path)
     if visual then visual.focusFill = path end
 end
 
-local CLASSIC_HEALTH = "Interface\\TargetingFrame\\UI-TargetingFrame-BarFill"
-local CLASSIC_BACKGROUND = "Interface\\Tooltips\\Nameplate-Border"
-local CAST_BACKGROUND = "ui-castingbar-background"
-local CLASSIC_CAST_FILL = "Interface\\TargetingFrame\\UI-StatusBar"
-local castColors = {
-    standard = { 1, .84, .2 },
-    uninterruptable = { .62, .62, .62 },
-    interrupted = { 1, .25, .25 },
-}
-local castColorOverride, lockedColorOverride
-local castColorRevision = 0
-local castColorObject, lockedColorObject
--- Reuse the native regions. Only layout resets and cast fill changes need
--- a write during play. Progress events and OnUpdate stay with Blizzard.
-local function Accessible(region)
-    if not region.CanBeAccessedInContext then return true end
-    local allowed = region:CanBeAccessedInContext()
-    return NS.Public(allowed) and allowed == true
+-- The focus health fill of a plate's type.
+local function FocusPath(uf)
+    local look = uf and looks[PlateScope(uf)]
+    return look and look.focus
 end
 
-local function Writable(region)
-    return NS.Public(region) and region and not NS.Safety.IsForbidden(region) and Accessible(region)
-end
-
-local function SetAsset(region, path, keepSlice)
-    local ok = region:SetTexture(path)
-    if not NS.Public(ok) or ok == false then return false end
-    if not keepSlice then region:ClearTextureSlice() end
-    return true
-end
-
-local function PaintHealthBackground(back, state, path, classic, reset)
-    if not Writable(back) then return false end
-    if path then
-        if not SetAsset(back, path) then return false end
-        back:SetTexCoord(0, 1, 0, 1)
-        back:SetDrawLayer("BACKGROUND")
-        back:SetVertexColor(.16, .16, .16)
-    elseif classic then
-        if not SetAsset(back, CLASSIC_BACKGROUND, true) then return false end
-        back:SetTexCoord(0, 1, .5, 1)
-        back:SetTextureSliceMargins(0, 0, 0, 0)
-        back:SetDrawLayer("ARTWORK", 1)
-        back:SetVertexColor(1, 1, 1)
-    else
-        back:SetAtlas("UI-HUD-CoolDownManager-Bar-BG")
-        back:SetTexCoord(0, 1, 0, 1)
-        back:SetDrawLayer("BACKGROUND")
-        back:SetVertexColor(1, 1, 1)
-    end
-    local fit = path ~= nil and not classic
-    if fit ~= (state.backFitted == true) or fit and reset then NS.NameplateStyle.FitModernHealthBackground(back, fit) end
-    state.back, state.backFitted = path, fit
-    return true
-end
-
-local function ApplyHealth(uf, health, reset, healthFill, healthBack)
-    local state = healthStates[uf]
-    if not state and not (healthFill or healthBack) then return true end
-    if state and not reset and state.fill == healthFill and state.back == healthBack then return true end
-    if not NS.Public(health) then return false end
-    if not health then return true end
-    if not Writable(health) then return false end
-    local classic = NamePlateSetupOptions.useClassicHealthBar
-    if not NS.Public(classic) then return false end
-    if not state then
-        state = spareHealth[uf]
-        if state then spareHealth[uf] = nil else state = {} end
-        healthStates[uf] = state
-    end
-    local complete = true
-    local fill, back = health.barTexture, health.bgTexture
-    if not NS.Public(fill) or not NS.Public(back) then return false end
-    if fill and (state.fill ~= healthFill or reset and healthFill) then
-        if not Writable(fill) then
-            complete = false
-        elseif healthFill then
-            complete = SetAsset(fill, healthFill)
-            if complete then state.fill = healthFill end
-        elseif classic then
-            complete = SetAsset(fill, CLASSIC_HEALTH, true)
-            if complete then state.fill = nil end
-        else
-            fill:SetAtlas("UI-HUD-CoolDownManager-Bar")
-            state.fill = nil
-        end
-    end
-    if back and (state.back ~= healthBack or reset and healthBack) then
-        if PaintHealthBackground(back, state, healthBack, classic, reset) then
-            if not healthBack then Selection.RepaintBackground(health) end
-        else
-            complete = false
-        end
-    end
-    if not (state.fill or state.back) then
-        healthStates[uf] = nil
-        state.backFitted = nil
-        spareHealth[uf] = state
-    end
-    return complete
-end
-
-local function ApplyCastBarColor(cast, state)
-    local kind = cast.barType
-    local known = NS.Public(kind)
-    local value, color = state.notInterruptible, nil
-    if state.interrupted or known and kind == "interrupted" then
-        color = castColors.interrupted
-    elseif not state.full or NS.Public(value) and value == nil then
-        local unit = cast.unit
-        if known then
-            value = kind == "uninterruptable"
-        elseif not state.full and NS.Public(unit) and unit then
-            local raw = select(8, UnitCastingInfo(unit))
-            if NS.Public(raw) and raw == nil then raw = select(7, UnitChannelInfo(unit)) end
-            if not NS.Public(raw) or raw ~= nil then value = raw end
-        end
-        state.notInterruptible = value
-    end
-    if not color and NS.Public(value) then
-        color = value == true and castColors.uninterruptable or castColors.standard
-    end
-    -- Blizzard's progress and fade both draw the fill through the status bar.
-    -- Set its color even when the new texture region cannot be accessed yet.
-    if color then
-        cast:SetStatusBarColor(color[1], color[2], color[3], 1)
-    else
-        local normal, locked = castColors.standard, castColors.uninterruptable
-        local Evaluate = C_CurveUtil.EvaluateColorValueFromBoolean
-        cast:SetStatusBarColor(Evaluate(value, locked[1], normal[1]), Evaluate(value, locked[2], normal[2]),
-            Evaluate(value, locked[3], normal[3]), 1)
-    end
-    return color, value
-end
-
+local Accessible, ApplyCastBarColor, ApplyHealth, CAST_BACKGROUND,
+    CLASSIC_CAST_FILL, ColorObjects, SetAsset, Writable = private.BindPlateTextureRegions(healthStates, spareHealth)
 local function RecolorCastFill(cast, state)
     local color, value = ApplyCastBarColor(cast, state)
     local fill = cast:GetStatusBarTexture()
@@ -249,10 +159,10 @@ local function RecolorCastFill(cast, state)
     if color then
         fill:SetVertexColor(color[1], color[2], color[3], 1)
     else
-        local normal, locked = Textures.CastFillColorObjects()
+        local normal, locked = ColorObjects(state.look)
         fill:SetVertexColorFromBoolean(value, locked, normal)
     end
-    state.colorRevision = castColorRevision
+    state.colorRevision = state.look.revision
     return true
 end
 
@@ -260,17 +170,23 @@ local function RefreshCastShape(cast, state)
     return not state.slanted or not private.CastOutline or private.CastOutline.RefreshShape(cast)
 end
 
+-- The cast fill asset the module keeps on a castbar, if any.
+local function CastAsset(state)
+    return state.enabled and state.look.castFill or nil
+end
+
 local function PaintCastFill(cast, state)
     local kind = cast.barType
     if state.usesColorFill or NS.Public(kind) and kind == "empowered" then return RefreshCastShape(cast, state) end
     -- The public asset can be set on the bar without accessing its old texture.
-    local ok = cast:SetStatusBarTexture(castFill)
+    local asset = state.look.castFill
+    local ok = cast:SetStatusBarTexture(asset)
     if not NS.Public(ok) or ok == false then
         ApplyCastBarColor(cast, state)
         state.colorOnly = true
         return false
     end
-    state.fill = castFill
+    state.fill = asset
     state.colorOnly = nil
     state.colorRevision = nil
     return RecolorCastFill(cast, state) and RefreshCastShape(cast, state)
@@ -284,7 +200,7 @@ local function AfterCastFill(cast, full)
     if not state.full then state.usesColorFill, state.notInterruptible, state.interrupted = nil, nil, nil end
     local uf = state.owner
     if not painted[uf] then return end
-    if state.enabled and castFill then
+    if CastAsset(state) then
         if not Writable(cast) or not PaintCastFill(cast, state) then Defer(uf, false) end
     elseif not RefreshCastShape(cast, state) then
         Defer(uf, false)
@@ -300,7 +216,7 @@ end
 
 local function AfterCastEvent(cast, event)
     local state = castStates[cast]
-    if not state or not state.enabled or not castFill or not painted[state.owner] then return end
+    if not state or not CastAsset(state) or not painted[state.owner] then return end
     if not NS.Public(event) or (event ~= "UNIT_SPELLCAST_START" and event ~= "UNIT_SPELLCAST_CHANNEL_START") then return end
     -- Reassert the asset after Blizzard's event handler finishes the cast setup.
     if not Writable(cast) then return end
@@ -327,7 +243,7 @@ end
 
 local function AfterFinish(cast)
     local state = castStates[cast]
-    if not state or not state.enabled or not state.full or not castFill or not painted[state.owner] then return end
+    if not state or not state.full or not CastAsset(state) or not painted[state.owner] then return end
     -- Keep the selected texture and cast color after the native finish setup.
     if not Writable(cast) or not PaintCastFill(cast, state) then Defer(state.owner, false) end
 end
@@ -422,8 +338,7 @@ local function OnCastBackgroundShown(cast)
     end
 end
 
-local function UpdateCastBackground(cast, state, path, style, reset)
-    local dark = path and darkCastBackground or nil
+local function UpdateCastBackground(cast, state, path, dark, style, reset)
     local changed = state.back ~= path or state.darkBack ~= dark or state.backStyle ~= style
     state.back, state.darkBack, state.backStyle = path, dark, style
     if not (path or style) then
@@ -449,19 +364,22 @@ local function ApplyCastDetails(component, cast, style, reset, deferSpark)
     return component.Restore(cast)
 end
 
-local function ApplyCast(uf, cast, reset, useFill, castBack, style, deferSpark)
+-- look: the plate type's look, or nil to give the castbar back to Blizzard.
+local function ApplyCast(uf, cast, reset, look, deferSpark)
     if not NS.Public(cast) then return false end
     local state = castStates[cast]
+    local useFill, castBack, style, dark
+    if look then useFill, castBack, style, dark = look.castFill, look.castBack, look.style, look.castBack and look.dark end
     if not cast or not state and not (useFill or castBack or style) then return true end
     local slanted = style and style.slanted == true
-    if state then state.enabled, state.slanted = useFill ~= nil, slanted end
+    if state then state.enabled, state.slanted, state.look = useFill ~= nil, slanted, look end
     if not Writable(cast) then return false end
     if not state then
         state = spareCast[cast]
         if state then spareCast[cast] = nil else state = {} end
         castStates[cast] = state
     end
-    state.enabled, state.slanted = useFill ~= nil, slanted
+    state.enabled, state.slanted, state.look = useFill ~= nil, slanted, look
     if (useFill or slanted) and not castHooks[cast] then
         hooksecurefunc(cast, "UpdateBarFillTexture", AfterCastFill)
         hooksecurefunc(cast, "SetColorFill", AfterCastColorFill)
@@ -473,7 +391,7 @@ local function ApplyCast(uf, cast, reset, useFill, castBack, style, deferSpark)
     state.owner = uf
     local complete = true
     if castHooks[cast] then
-        if useFill and (state.colorOnly or state.fill ~= useFill or state.colorRevision ~= castColorRevision) then
+        if useFill and (state.colorOnly or state.fill ~= useFill or state.colorRevision ~= look.revision) then
             local shown = cast:IsShown()
             if NS.Public(shown) and shown then
                 if not state.colorOnly and state.fill == useFill then
@@ -487,7 +405,7 @@ local function ApplyCast(uf, cast, reset, useFill, castBack, style, deferSpark)
         end
     end
     local backgroundStyle = style and style.backgroundR ~= nil and style or nil
-    if not UpdateCastBackground(cast, state, castBack, backgroundStyle, reset) then complete = false end
+    if not UpdateCastBackground(cast, state, castBack, dark, backgroundStyle, reset) then complete = false end
     if style or state.style then
         if not ApplyCastDetails(private.CastAppearance, cast, style, reset, deferSpark and not state.style) then complete = false end
         if not ApplyCastDetails(private.CastTextStyle, cast, style, reset) then complete = false end
@@ -515,98 +433,92 @@ local function SetCastRGB(color, r, g, b)
     return true
 end
 
-local function ReadCastColors(style)
-    local r, g, b, nr, ng, nb = NS.NameplateStyle.CastFillColors(castColorOverride, lockedColorOverride)
-    local normal = SetCastRGB(castColors.standard, r, g, b)
-    local locked = SetCastRGB(castColors.uninterruptable, nr, ng, nb)
-    local interrupt = SetCastRGB(castColors.interrupted, style and style.interruptR or 1,
+local function ReadCastColors(look)
+    local r, g, b, nr, ng, nb = NS.NameplateStyle.CastFillColors(look.colorOverride, look.lockedOverride)
+    local style, colors = look.style, look.colors
+    local normal = SetCastRGB(colors.standard, r, g, b)
+    local locked = SetCastRGB(colors.uninterruptable, nr, ng, nb)
+    local interrupt = SetCastRGB(colors.interrupted, style and style.interruptR or 1,
         style and style.interruptG or .25, style and style.interruptB or .25)
     if not normal and not locked and not interrupt then return false end
-    castColorRevision = castColorRevision + 1
-    castColorObject, lockedColorObject = nil, nil
-    generation = generation + 1
+    look.revision = look.revision + 1
+    look.object, look.lockedObject = nil, nil
+    NewGeneration(look)
     return true
 end
 
-function Textures.CastFillColorObjects()
-    if not castColorObject then
-        castColorObject = CreateColor(unpack(castColors.standard))
-        lockedColorObject = CreateColor(unpack(castColors.uninterruptable))
-    end
-    return castColorObject, lockedColorObject
+-- The cast fill asset and color objects a castbar's look paints on it (nil: the module leaves the castbar alone).
+function Textures.CastFill(cast)
+    local state = castStates[cast]
+    return state and CastAsset(state)
+end
+
+function Textures.CastFillColorObjects(cast)
+    local state = castStates[cast]
+    if state and state.look then return ColorObjects(state.look) end
 end
 
 function Textures.RefreshCastColors()
-    if not castFill or not ReadCastColors(sharedCastStyle) then return end
+    local changed = false
+    for _, scope in ipairs(Kinds.List) do
+        local look = looks[scope]
+        if look.castFill and ReadCastColors(look) then changed = true end
+    end
+    if not changed then return end
     for uf in pairs(painted) do Textures.Apply(uf) end
 end
 
-function Textures.Configure(config, style, scopedBars)
-    local hadTextures, absorbChanged = Textures.inUse, Absorbs and Absorbs.Configure(config)
-    local shapeChanged = Slant and Slant.Configure(config)
-    local fill, back, cast, background = config.nativeHealthFillTexture, config.nativeHealthBackgroundTexture,
-        config.nativeCastFillTexture, config.nativeCastBackgroundTexture
-    local hpFill = Resolve(textureKeys[1], healthFill, fill)
-    local hpBack = Resolve(textureKeys[2], healthBack, back)
-    local spellFill = Resolve(textureKeys[3], castFill, cast)
-    local spellBack = Resolve(textureKeys[4], castBack, background)
-    if style then
-        spellFill = spellFill or style.fill
-        spellBack = spellBack or style.background
-    end
-    castColorOverride, lockedColorOverride = config.nativeCastFillColor, config.nativeCastLockedColor
-    if spellFill then ReadCastColors(style) end
-    local dark = config.look == 1 and background == "Solid" or nil
+local EMPTY = {}
+
+-- Reads what one plate type's plates get from its bar settings and castbar style; true when that changed.
+local function ConfigureLook(look, config, style, scope)
+    local fillKey, backKey = config.nativeHealthFillTexture, config.nativeHealthBackgroundTexture
+    local castKey, castBackKey = config.nativeCastFillTexture, config.nativeCastBackgroundTexture
     local focusKey = config.nativeFocusHealthFillTexture
-    local focus = Resolve(textureKeys[5], focusFill, focusKey)
-    textureKeys[1], textureKeys[2], textureKeys[3], textureKeys[4] = fill, back, cast, background
-    textureKeys[5] = focusKey
-    local enemyOutline = NS.NameplateStyle.UsesNativeOutline(config, "enemy")
-    local friendlyOutline = NS.NameplateStyle.UsesNativeOutline(config, "friendly")
-    local scoped, scopedChanged
-    for scope, bars in pairs(scopedBars or {}) do
-        local side = (scope == "enemy" or scope == "neutral") and "enemy" or "friendly"
-        local previous = scopedHealth and scopedHealth[scope]
-        local fillKey, backKey = bars.nativeHealthFillTexture, bars.nativeHealthBackgroundTexture
-        local fill = Resolve(previous and previous.fillKey, previous and previous.fill, fillKey)
-        local back = not Style.UsesNativeOutline(bars, side)
-            and Resolve(previous and previous.backKey, previous and previous.back, backKey) or nil
-        local native = (side == "enemy" and enemyOutline) or (side == "friendly" and friendlyOutline)
-        if fill ~= hpFill or back ~= (not native and hpBack or nil) then
-            scoped = scoped or {}
-            if previous and previous.fillKey == fillKey and previous.backKey == backKey
-                and previous.fill == fill and previous.back == back then
-                scoped[scope] = previous
-            else
-                scoped[scope] = { fillKey = fillKey, backKey = backKey, fill = fill, back = back }
-                scopedChanged = true
-            end
+    local fill = Resolve(look.fillKey, look.fill, fillKey)
+    -- A native outline keeps Blizzard's backdrop, which the background texture would replace.
+    local back = not Style.UsesNativeOutline(config, Kinds.Side[scope])
+        and Resolve(look.backKey, look.back, backKey) or nil
+    local castFill = Resolve(look.castKey, look.castFill, castKey)
+    local castBack = Resolve(look.castBackKey, look.castBack, castBackKey)
+    if style then
+        castFill = castFill or style.fill
+        castBack = castBack or style.background
+    end
+    local focus = Resolve(look.focusKey, look.focus, focusKey)
+    local dark = config.look == 1 and castBackKey == "Solid" or nil
+    local changed = fill ~= look.fill or back ~= look.back or castFill ~= look.castFill or castBack ~= look.castBack
+        or focus ~= look.focus or dark ~= look.dark or style ~= look.style
+    look.fillKey, look.backKey, look.castKey, look.castBackKey, look.focusKey = fillKey, backKey, castKey, castBackKey, focusKey
+    look.fill, look.back, look.castFill, look.castBack, look.focus = fill, back, castFill, castBack, focus
+    look.dark, look.style = dark, style
+    look.colorOverride, look.lockedOverride = config.nativeCastFillColor, config.nativeCastLockedColor
+    if castFill then ReadCastColors(look) end
+    look.base = (fill or back or castFill or castBack or style or Absorbs and Absorbs.used[scope]
+        or Slant and Slant.plans[scope].enabled) and true or false
+    return changed
+end
+
+-- settings, styles: the bar settings and the castbar style of each plate type (Skin.lua Refresh).
+function Textures.Configure(settings, styles)
+    local hadTextures, absorbChanged = Textures.inUse, Absorbs and Absorbs.Configure(settings)
+    local shapeChanged = Slant and Slant.Configure(settings)
+    local anyBase, anyFocus = false, false
+    for _, scope in ipairs(Kinds.List) do
+        local look = looks[scope]
+        if ConfigureLook(look, Kinds.Skinned[scope] and settings[scope] or EMPTY, styles[scope], scope) or absorbChanged or shapeChanged then
+            NewGeneration(look)
         end
+        anyBase, anyFocus = anyBase or look.base, anyFocus or look.focus ~= nil
     end
-    for scope in pairs(scopedHealth or {}) do
-        if not scoped or not scoped[scope] then scopedChanged = true break end
-    end
-    if hpFill ~= healthFill or hpBack ~= healthBack or spellFill ~= castFill or spellBack ~= castBack or focus ~= focusFill
-        or enemyOutline ~= nativeEnemyOutline or friendlyOutline ~= nativeFriendlyOutline or dark ~= darkCastBackground
-        or sharedCastStyle ~= style or scopedChanged or absorbChanged or shapeChanged then
-        generation = generation + 1
-    end
-    nativeEnemyOutline, nativeFriendlyOutline, scopedHealth = enemyOutline, friendlyOutline, scoped
-    Textures.scopedHealth = scoped
-    healthFill, healthBack, castFill, castBack = hpFill, hpBack, spellFill, spellBack
-    darkCastBackground, sharedCastStyle = dark, style
-    focusFill = focus
-    baseTextures = healthFill or healthBack or castFill or castBack or sharedCastStyle or scopedHealth
-        or Absorbs and Absorbs.inUse or Slant and Slant.enabled
-    Textures.inUse, Textures.focusFill = baseTextures or focusFill, focusFill
-    Textures.healthFill, Textures.healthBack, Textures.castFill = healthFill, healthBack, castFill
+    Textures.inUse, Textures.focusFill = anyBase or anyFocus, anyFocus
     return hadTextures and not Textures.inUse
 end
-function Textures.HealthBackground(prefix, scope)
-    local scoped = scopedHealth and scopedHealth[scope]
-    if scoped then return scoped.back end
-    if prefix == "enemy" and nativeEnemyOutline or prefix == "friendly" and nativeFriendlyOutline then return nil end
-    return healthBack
+
+-- The health background texture the plates of a plate type get (nil: Blizzard's backdrop).
+function Textures.HealthBackground(scope)
+    local look = looks[scope]
+    return look and look.back
 end
 
 function Textures.HasHealthBackground(uf)
@@ -614,23 +526,26 @@ function Textures.HasHealthBackground(uf)
     return state and state.back ~= nil
 end
 
+local function FillOf(uf, look)
+    if not look then return end
+    if uf == Textures.focusUF and look.focus then return look.focus end
+    return look.fill
+end
+
 function Textures.HealthFill(uf)
-    if uf == Textures.focusUF and focusFill then return focusFill end
-    local scoped = scopedHealth and scopedHealth[private.AppearanceScope(uf)]
-    if scoped then return scoped.fill end
-    return healthFill
+    return FillOf(uf, looks[PlateScope(uf)])
 end
 
 function Textures.SetFocus(uf)
     local previous = Textures.focusUF
     if previous == uf then
-        TintFocusVisual(focusHealth, focusFill)
+        TintFocusVisual(focusHealth, FocusPath(uf))
         return previous
     end
     TintFocusVisual(focusHealth, nil)
     Textures.focusUF = uf
     focusHealth = uf and uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-    TintFocusVisual(focusHealth, focusFill)
+    TintFocusVisual(focusHealth, FocusPath(uf))
     -- A focus change invalidates only these two plates. Keep their other
     -- texture state so applying the new fill cannot rewrite the castbar.
     if previous and painted[previous] then painted[previous] = -1 end
@@ -648,7 +563,7 @@ local function FindFocus()
 end
 
 function Textures.PrepareFocus()
-    if focusFill then FindFocus() else Textures.SetFocus(nil) end
+    if Textures.focusFill then FindFocus() else Textures.SetFocus(nil) end
 end
 
 local function RefreshFocus(module, uf, setRole, paint)
@@ -658,15 +573,15 @@ local function RefreshFocus(module, uf, setRole, paint)
     if unit then
         setRole(uf, unit)
         paint(uf)
-    elseif focusFill and (not private.SkinAllowed or private.SkinAllowed(uf)) then
+    elseif Textures.focusFill and (not private.SkinAllowed or private.SkinAllowed(uf)) then
         Textures.Apply(uf)
     end
 end
 
 function Textures.RefreshFocus(module, current, setRole, paint)
     local previous = module.focusUF
-    local previousTexture = focusFill and Textures.SetFocus(current)
-    local exists = focusFill and not current and UnitExists("focus")
+    local previousTexture = Textures.focusFill and Textures.SetFocus(current)
+    local exists = Textures.focusFill and not current and UnitExists("focus")
     findFocus = NS.Public(exists) and exists == true
     RefreshFocus(module, previous, setRole, paint)
     if current ~= previous then RefreshFocus(module, current, setRole, paint) end
@@ -683,9 +598,10 @@ function Textures.Paint(uf, paint)
     -- The initial presentation pass may have allocated the role texture.
     -- Update it once when the focus nameplate first gets a visual.
     local visual = NS.Public(focusHealth) and visuals[focusHealth]
-    if visual and visual.focusFill ~= focusFill then
-        visual.focusFill = focusFill
-        if visual.fillColor then Textures.TintRole(visual, visual.fillColor, focusFill) end
+    local focus = FocusPath(uf)
+    if visual and visual.focusFill ~= focus then
+        visual.focusFill = focus
+        if visual.fillColor then Textures.TintRole(visual, visual.fillColor, focus) end
     end
 end
 
@@ -694,29 +610,30 @@ function Textures.PaintAdded(uf, paint)
     Textures.Paint(uf, paint)
 end
 
-local function Apply(uf, reset, useTextures, background, deferSpark)
+-- look: the plate type's look, or nil to give the plate back to Blizzard.
+local function Apply(uf, reset, look, background, deferSpark)
     local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
     local cast = uf.CastBarsContainer and uf.CastBarsContainer.castBar
-    local absorbDone = not Absorbs or Absorbs.Apply(uf, health, useTextures, Writable)
-    local fill = useTextures and Textures.HealthFill(uf) or nil
+    local absorbDone = not Absorbs or Absorbs.Apply(uf, health, look ~= nil, Writable)
+    local fill = FillOf(uf, look)
     if fill then
         -- Names-only hides the fill. Background ownership still feeds Selection.
         local namesOnly = private.HealthNameOnly(uf)
         if NS.Public(namesOnly) and namesOnly == true then fill = nil end
     end
     local state = healthStates[uf]
-    background = useTextures and background or nil
+    background = look and background or nil
     local backChanged = reset or (state and state.back or nil) ~= background
     local healthDone = ApplyHealth(uf, health, reset, fill, background)
     -- Attach the shape after the texture and its native slice have been updated.
-    local shapeDone = not Slant or Slant.Apply(uf, health, useTextures, Writable, backChanged, visuals)
+    local shapeDone = not Slant or Slant.Apply(uf, health, look ~= nil, Writable, backChanged, visuals)
     local castDone
     -- On both clients native name-only mode suppresses the casting bar.
     -- UpdateShowOnlyName updates the child before rebuilding the anchors;
     -- the observed rebuild acquires or releases its skin in the same call.
     local nativeNameOnly = uf.showOnlyName
-    if useTextures and not (NS.Public(nativeNameOnly) and nativeNameOnly == true) then
-        castDone = ApplyCast(uf, cast, reset, castFill, castBack, sharedCastStyle, deferSpark)
+    if look and not (NS.Public(nativeNameOnly) and nativeNameOnly == true) then
+        castDone = ApplyCast(uf, cast, reset, look, deferSpark)
     else
         castDone = ApplyCast(uf, cast)
     end
@@ -730,7 +647,8 @@ local function FlushDeferred(frame)
         if restore or not Textures.inUse then
             Textures.Restore(uf)
         else
-            Textures.Apply(uf, painted[uf] ~= generation)
+            local look = looks[PlateScope(uf)]
+            Textures.Apply(uf, not look or painted[uf] ~= look.generation)
         end
     end
 end
@@ -757,21 +675,13 @@ function Textures.Apply(uf, reset, paintedWithLayout)
     -- Plate entry points supply a public unit frame. A stable generation
     -- costs a table lookup on presentation events and touches no region.
     local version = painted[uf]
-    local background = healthBack
-    local scopedBackground = scopedHealth or background and (nativeEnemyOutline or nativeFriendlyOutline)
-    local stable = version == generation and not reset
-    if stable and not scopedBackground and deferred[uf] == nil then return end
-    local useTextures = (not private.SkinAllowed or private.SkinAllowed(uf))
-        and (baseTextures or focusFill and uf == Textures.focusUF)
+    local look = looks[PlateScope(uf)]
+    if look and version == look.generation and not reset and deferred[uf] == nil then return end
+    local useTextures = look and (look.base or look.focus and uf == Textures.focusUF)
+        and (not private.SkinAllowed or private.SkinAllowed(uf)) or false
     if not useTextures and not version then return end
     if not NS.Public(uf) or not uf or NS.Safety.IsForbidden(uf) then return end
-    if scopedBackground then
-        local prefix = private.PlatePrefix(uf)
-        background = Textures.HealthBackground(prefix, scopedHealth and private.AppearanceScope(uf))
-        local state = healthStates[uf]
-        if stable and deferred[uf] == nil and (state and state.back or nil) == background
-            and (not scopedHealth or (state and state.fill or nil) == Textures.HealthFill(uf)) then return end
-    end
+    local background = look and look.back
     if not Accessible(uf) then
         if version then painted[uf] = 0 end
         Defer(uf, false)
@@ -787,9 +697,9 @@ function Textures.Apply(uf, reset, paintedWithLayout)
     deferred[uf] = nil
     -- On a new lease Paint already owns the final layout boundary. Leave
     -- only Spark sizing until that synchronous pass has finished.
-    local deferSpark = paintedWithLayout and not version and useTextures and sharedCastStyle ~= nil
-    if Apply(uf, reset or version == 0, useTextures, background, deferSpark) then
-        painted[uf] = useTextures and generation or nil
+    local deferSpark = paintedWithLayout and not version and useTextures and look.style ~= nil
+    if Apply(uf, reset or version == 0, useTextures and look or nil, background, deferSpark) then
+        painted[uf] = useTextures and look.generation or nil
     else
         Defer(uf, false)
         -- Outside combat nothing new is kept: the earlier deferral stands.
@@ -826,7 +736,7 @@ end
 function Textures.Restore(uf, recycled)
     if uf == Textures.focusUF then
         Textures.SetFocus(nil)
-        findFocus = focusFill ~= nil
+        findFocus = Textures.focusFill
     end
     if not painted[uf] and deferred[uf] == nil then return end
     painted[uf], deferred[uf] = nil, nil

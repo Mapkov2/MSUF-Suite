@@ -9,10 +9,11 @@ local CastOffsets, Writable = Geometry.CastOffsets, Geometry.Writable
 local states = setmetatable({}, { __mode = "k" })
 local spareStates = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
+-- The layout plan and the name width limit of each plate type, by type (enemy, neutral, friendly, friendlyNpc).
 local plans, generation, module = {}, 0
 local nameLimits = {}
 local elements, X = NS.NameplateStyle.Elements, NS.NameplateExtensions
-local AuraModel = NS.NameplateAuraDisplay
+local Kinds, PlateScope = NS.NameplateKinds, private.PlateScope
 
 -- A write this plate could not make now: the end of combat applies the
 -- plate again (Skin.lua OnCombatEnded).
@@ -324,7 +325,7 @@ local function OnAnchors(uf)
             -- OnAdded paints the settled frame once, after native setup.
             local unit = uf.unit
             if NS.Public(unit) and type(unit) == "string" and module.activeUnits[unit] == uf then
-                Layout.Reapply(uf, prefix, module.config)
+                Layout.Reapply(uf, prefix)
             end
         elseif not locked then
             return
@@ -400,7 +401,7 @@ end
 local function NativeNameLayout(state, uf, plan, config, castApplied, limit, locked)
     if not NS.Public(uf.unit) or not uf.unit or module.activeUnits[uf.unit] ~= uf then return state end
     local anchor = state and state.nameAnchor
-    local center = plan.centerName and Geometry.CenterEnabled(private.UnitKinds[uf] or X.UnitKind(uf, uf.unit), config)
+    local center = plan.centerName
     local nameOnly = plan.fitName and private.FriendlyNames.IsNameOnly(uf)
     if locked and limit and not center and not nameOnly and plan.nameAnchor then return state end
     local setup = NamePlateSetupOptions
@@ -570,22 +571,15 @@ local function ApplyAuraStyles(state, uf, styles)
     if state.auraPending then Defer(uf) end
 end
 
-local function BarDimensions(uf, setup, config, prefix, plan, kind)
-    local width, height
-    if kind then
-        width, height = X.HealthDimensions(config, prefix, kind)
-    else
-        local keys = Key[prefix]
-        width, height = config[keys.HealthWidthDelta] or 0, config[keys.HealthHeightDelta] or 0
-    end
+local function BarDimensions(uf, setup, config, prefix, plan)
     local delta = plan.castWidth
-    if plan.castWidthMode then delta = Geometry.CastWidthDelta(uf, setup, config, prefix, width) end
-    return width, height, delta
+    if plan.castWidthMode then delta = Geometry.CastWidthDelta(uf, setup, config, prefix, plan.width) end
+    return plan.width, plan.height, delta
 end
 
 -- Restore cast geometry after a cold acquisition or native rebuild in combat.
 local function ApplyCombatCast(state, uf, prefix, plan, config)
-    if not plan.castLayout or state and (state.combatCastWriting or state.combatCastApplied or state.prefix and not state.nativeReset) then return end
+    if not plan.castLayout or state and (state.combatCastWriting or state.combatCastApplied or state.scope and not state.nativeReset) then return end
     local unit, setup = uf.unit, NamePlateSetupOptions
     if not NS.Public(unit) or type(unit) ~= "string" or module.activeUnits[unit] ~= uf then return end
     if not NS.Public(setup.useClassicCastBar) or not NS.Public(setup.useClassicHealthBar)
@@ -600,9 +594,7 @@ local function ApplyCombatCast(state, uf, prefix, plan, config)
         badge = Geometry.LevelBadgeShown(uf, unit)
         if badge == nil or badge and (not NS.Finite(setup.playerLevelDiffWidth) or not Geometry.CombatControlAuras(uf)) then return end
     end
-    local kind
-    if plan.sizeByKind then kind = X.PlateKind(uf, unit, private.UnitKinds[uf] or X.UnitKind(uf, unit)) end
-    local width, height, delta = BarDimensions(uf, setup, config, prefix, plan, kind)
+    local width, height, delta = BarDimensions(uf, setup, config, prefix, plan)
     if delta == nil then return end
     state = state or AcquireState(uf)
     states[uf] = state
@@ -649,9 +641,10 @@ local function LimitNameOnly(state, uf, plan, config, limit, locked)
     return restored
 end
 
-local function Lay(uf, prefix, config, force)
-    local plan, state = plans[prefix], states[uf]
-    local limit = nameLimits[prefix]
+local function Lay(uf, prefix, force, scope)
+    scope = type(scope) == "string" and scope or PlateScope(uf)
+    local plan, state, config = plans[scope], states[uf], scope and Kinds.Views[scope]
+    local limit = nameLimits[scope]
     local enabled = plan and (plan.active or limit) and config.look ~= Mode.LOOK_BLIZZARD and config[prefix]
     if not enabled then
         if state then return Restore(uf) end
@@ -671,10 +664,7 @@ local function Lay(uf, prefix, config, force)
         if locked then return ApplyCombatLayout(state, uf, prefix, plan, config, limit) end
         return
     end
-    local unitKind, kind
-    if plan.centerName or plan.sizeByKind then unitKind = private.UnitKinds[uf] or X.UnitKind(uf, uf.unit) end
-    if plan.sizeByKind and NS.Public(uf.unit) then kind = X.PlateKind(uf, uf.unit, unitKind) end
-    if state and state.generation == generation and state.prefix == prefix and state.kind == kind and state.unitKind == unitKind and not force then
+    if state and state.generation == generation and state.scope == scope and not force then
         if state.auraPending then ApplyAuraStyles(state, uf, plan.auraStyles) end
         return
     end
@@ -690,7 +680,7 @@ local function Lay(uf, prefix, config, force)
     if state.links[1] then RestoreLinks(state, uf) end
     local wasUniform = state.geometry ~= nil and state.geometry.inset ~= nil
     local geometryChanged = (config.barGeometry == Mode.SAME_GEOMETRY) ~= wasUniform
-    local width, height, delta = BarDimensions(uf, setup, config, prefix, plan, kind)
+    local width, height, delta = BarDimensions(uf, setup, config, prefix, plan)
     if delta == nil then
         Defer(uf)
         return
@@ -704,9 +694,8 @@ local function Lay(uf, prefix, config, force)
     HealthSize(state, uf, setup, width, height, force or geometryChanged, baseHeight)
     local badgeShown = LevelOffsets(state, uf, prefix, plan, setup, config, force)
     local nameWidth = ConfiguredNameWidth(uf, limit, setup, config, badgeShown, width)
-    local center = plan.centerName and Geometry.CenterEnabled(unitKind, config)
     local placed, namePending = PlaceNameAndOffsets(state, uf, prefix, plan, setup, config, baseHeight,
-        badgeShown, center, nameWidth, force)
+        badgeShown, plan.centerName, nameWidth, force)
     if not placed then return true end
     state.nameWidthGeneration = generation
     AuraAnchors(state, uf, plan)
@@ -718,21 +707,21 @@ local function Lay(uf, prefix, config, force)
         Defer(uf)
         return true
     end
-    state.generation, state.prefix, state.kind, state.unitKind = not namePending and generation or nil, prefix, kind, unitKind
+    state.generation, state.scope = not namePending and generation or nil, scope
     state.nativeReset, state.combatCastApplied = nil, nil
     Layout.Observe(uf)
     return true
 end
 
-local function Apply(uf, prefix, config, force)
-    if Lay(uf, prefix, config, force) then Settle(uf) end
+-- The plate lays itself out from the plan and the settings view of its plate type.
+function Layout.Apply(uf, prefix, scope)
+    if Lay(uf, prefix, false, scope) then Settle(uf) end
 end
-Layout.Apply = Apply
 
 -- Lays the plate out again although its generation is current: Blizzard
 -- rebuilt its anchors (UpdateAnchors).
-function Layout.Reapply(uf, prefix, config)
-    Apply(uf, prefix, config, true)
+function Layout.Reapply(uf, prefix)
+    if Lay(uf, prefix, true) then Settle(uf) end
 end
 
 function Layout.NameLimits()
@@ -756,66 +745,56 @@ function Layout.RestoreAll()
     for uf in pairs(states) do Layout.Restore(uf) end
 end
 
-local function AuraStyles(config, prefix)
-    local scope = AuraModel.Scope(prefix)
-    local styles
-    for _, row in ipairs(AuraModel.NativeRows) do
-        local key = AuraModel.Prefix(scope, row)
-        local scale, alpha, layer = config[key .. "Scale"] or 100, config[key .. "Alpha"] or 100, config[key .. "Layer"] or 0
-        if scale ~= 100 or alpha ~= 100 or layer ~= 0 then
-            styles = styles or {}
-            styles[row.key] = { scale = scale ~= 100 and scale / 100 or nil,
-                alpha = alpha ~= 100 and alpha / 100 or nil, layer = layer ~= 0 and layer or nil }
+-- The plate types with a "names only" display of their own (friendly NPCs have it in the friendlyNPCs choice).
+local NAME_ONLY = { enemy = "enemyPlateNameOnly", neutral = "neutralPlateNameOnly" }
+local BASELINE_SHIFTED = { Name = true, HealthText = true, CastText = true, CastTime = true, CastTarget = true }
+
+-- The plan of one plate type: config is its settings view, side the prefix its keys carry.
+local function Plan(config, scope, side, baseline)
+    local auraStyles = Geometry.AuraStyles(config, side)
+    local anchor = NS.NameplateText.NameAnchor(config, side)
+    local centerName = config[Key[scope].CenterName]
+        and not (scope == "friendlyNpc" and config.friendlyNPCs == Mode.NPC_NAMES_ONLY)
+    local fitName = private.FriendlyNames
+        and (config[NAME_ONLY[scope]] or scope == "friendlyNpc" and X.CustomNameOnly(config, scope))
+    local plan = { auraStyles = auraStyles, nameAnchor = anchor, centerName = centerName, fitName = fitName,
+        width = config[Key[side].HealthWidthDelta] or 0, height = config[Key[side].HealthHeightDelta] or 0,
+        active = centerName or fitName or auraStyles ~= nil or anchor ~= nil or config.barGeometry == Mode.SAME_GEOMETRY
+            or side == "enemy" and config.enemyMirrorHeader == true }
+    for i = 1, #elements do
+        local element = elements[i]
+        local key = side .. element.key .. "Offset"
+        local x, y = config[key .. "X"] or 0, config[key .. "Y"] or 0
+        if BASELINE_SHIFTED[element.key] then y = y + baseline end
+        plan.active = plan.active or x ~= 0 or y ~= 0
+        if element.section == "castbar" then
+            plan.castLayout = plan.castLayout or x ~= 0 or y ~= 0
+            if element.key ~= "Cast" then
+                x, y = x + (config[side .. "CastOffsetX"] or 0), y + (config[side .. "CastOffsetY"] or 0)
+            end
         end
+        plan[element.key] = { x, y }
     end
-    return styles
+    plan.castWidth = config[Key[side].CastWidthDelta] or 0
+    plan.castWidthMode = (config[side .. "CastWidthMode"] or 1) ~= 1
+    local zoom = config[side .. "CastIconZoom"] or 100
+    plan.iconZoom = zoom > 100 and zoom or nil
+    plan.iconBorder = config[side .. "CastIconBorder"] and (config[side .. "CastIconBorderSize"] or 1) or nil
+    plan.iconBorderColor = config[side .. "CastIconBorderColor"] or "000000"
+    plan.castIconStyle = plan.iconZoom or plan.iconBorder
+    plan.castLayout = plan.castLayout or config.barGeometry == Mode.SAME_GEOMETRY
+        or plan.castWidthMode or plan.castWidth ~= 0 or (config[Key[side].CastHeight] or 0) > 0
+        or (config[Key[side].CastIconSize] or 0) > 0
+    plan.active = plan.active or plan.castLayout or plan.width ~= 0 or plan.height ~= 0 or plan.castIconStyle
+    return plan
 end
 
-function Layout.Configure(config)
-    local shared = NS.NameplateText.Shared(config)
-    local baseline = shared and shared.fontBaselineOffset or 0
+-- Every plate type lays out from its own settings view; the text baseline comes from the type's shared typography.
+function Layout.Configure()
     generation = generation + 1
-    for _, prefix in ipairs({ "enemy", "friendly" }) do
-        local auraStyles = AuraStyles(config, prefix)
-        local anchor = NS.NameplateText.NameAnchor(config, prefix)
-        local centerName = prefix == "enemy" and (config.enemyCenterName or config.neutralCenterName)
-            or prefix == "friendly" and (config.friendlyCenterName or config.friendlyNpcCenterName
-                or config.neutralCenterName and X.NeutralNameSplit(config))
-        local fitName = private.FriendlyNames and (prefix == "enemy" and (config.enemyPlateNameOnly or config.neutralPlateNameOnly)
-            or prefix == "friendly" and X.CustomNameOnly(config, "friendlyNpc"))
-        local plan = { auraStyles = auraStyles, nameAnchor = anchor, centerName = centerName, fitName = fitName,
-            sizeByKind = X and (prefix == "enemy" and config.neutralNpcSizeOverride or prefix == "friendly" and config.friendlyNpcSizeOverride),
-            active = centerName or fitName or auraStyles ~= nil or anchor ~= nil or config.barGeometry == Mode.SAME_GEOMETRY
-            or prefix == "enemy" and config.enemyMirrorHeader == true }
-        for i = 1, #elements do
-            local element = elements[i]
-            local key = prefix .. element.key .. "Offset"
-            local x, y = config[key .. "X"] or 0, config[key .. "Y"] or 0
-            if element.key == "Name" or element.key == "HealthText" or element.key == "CastText"
-                or element.key == "CastTime" or element.key == "CastTarget" then y = y + baseline end
-            plan.active = plan.active or x ~= 0 or y ~= 0
-            if element.section == "castbar" then
-                plan.castLayout = plan.castLayout or x ~= 0 or y ~= 0
-                if element.key ~= "Cast" then
-                    x, y = x + (config[prefix .. "CastOffsetX"] or 0), y + (config[prefix .. "CastOffsetY"] or 0)
-                end
-            end
-            plan[element.key] = { x, y }
-        end
-        plan.castWidth = config[Key[prefix].CastWidthDelta] or 0
-        plan.castWidthMode = (config[prefix .. "CastWidthMode"] or 1) ~= 1
-        local zoom = config[prefix .. "CastIconZoom"] or 100
-        plan.iconZoom = zoom > 100 and zoom or nil
-        plan.iconBorder = config[prefix .. "CastIconBorder"] and (config[prefix .. "CastIconBorderSize"] or 1) or nil
-        plan.iconBorderColor = config[prefix .. "CastIconBorderColor"] or "000000"
-        plan.castIconStyle = plan.iconZoom or plan.iconBorder
-        plan.castLayout = plan.castLayout or config.barGeometry == Mode.SAME_GEOMETRY
-            or plan.castWidthMode or plan.castWidth ~= 0 or (config[Key[prefix].CastHeight] or 0) > 0
-            or (config[Key[prefix].CastIconSize] or 0) > 0
-        plans[prefix] = plan
-        plan.active = plan.active or plan.castLayout or (config[prefix .. "HealthWidthDelta"] or 0) ~= 0
-            or (config[prefix .. "HealthHeightDelta"] or 0) ~= 0
-            or (prefix == "enemy" and config.neutralNpcSizeOverride or prefix == "friendly" and config.friendlyNpcSizeOverride)
-            or plan.castIconStyle
+    for _, scope in ipairs(Kinds.List) do
+        local config = Kinds.Views[scope]
+        local shared = NS.NameplateText.Shared(config)
+        plans[scope] = Plan(config, scope, Kinds.Side[scope], shared and shared.fontBaselineOffset or 0)
     end
 end

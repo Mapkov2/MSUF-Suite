@@ -142,6 +142,7 @@ C_Secrets = { ShouldUnitIdentityBeSecret = function() return identityRestricted 
 C_ChallengeMode = { IsChallengeModeActive = function() return true end }
 C_ScenarioInfo = { GetUnitCriteriaProgressValues = function() Read("forces") return 5, 1.25 end }
 C_Spell = {
+    GetOverrideSpell = function(spell) return spell end,
     DoesSpellExist = function(spell) Read("spell") return spell == 123 or spell == 456 end,
     EnableSpellRangeCheck = function() end,
     IsSpellInRange = function(_, unit) Read("range") return ranges[unit] end,
@@ -180,7 +181,7 @@ local NS = {
     Client = { isForever = false }, Dispatch = function(fn, ...) return fn(...) end,
 }
 local registrations = {}
-local S = {
+local S = { NameplateUnits = { "nameplate1", "nameplate2", "nameplate3" },
     Public = NS.Public, Finite = Finite, RGB = RGB, CreateFrame = function() return NewFrame() end,
     GlobalFontPath = function() return "Fonts\\FRIZQT__.TTF" end,
     SetFont = function(label, ...) label:SetFont(...) end,
@@ -190,8 +191,13 @@ NS.NameplateStyle = {
     CreateBorder = function() return {} end,
     PaintBorder = function(border, _, size, color) border.size, border.color = size, color end,
 }
+dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, NS)
+NS.GroupActionsRestricted = function() return false end
 local P = {
-    NS = NS, Suite = S, Mode = { LOOK_BLIZZARD = 2 },
+    NS = NS, Suite = S, PlateConfig = function(uf) return NS.NameplateKinds.Views[uf.isFriend and "friendly" or "enemy"] end, Mode = { LOOK_BLIZZARD = 2 },
+    Mouseover = { SetOpacity = function() end }, AuraColors = { SetOpacity = function() end }, EasyFeatures = { SetOpacity = function() end },
+    CastAppearance = { StopFeedback = function() end, ShakeFeedback = function() end },
+    Selection = {}, FriendlyNames = { IsNameOnly = function() return false end, KeepsQuestText = function() return false end }, Power = { SetExtraTextEvents = function() end },
     Geometry = { Point = function(region, ...) region:SetPoint(...) end },
     Text = { styles = { enemy = {}, friendly = {} } },
     Roles = { Quest = function() return true end, Classify = function() return "Caster" end,
@@ -217,7 +223,7 @@ function ctx:Coalesce(_, callback)
     jobs[#jobs + 1] = job
     return job
 end
-local M = { active = true, context = ctx, config = { enemy = true, friendly = true, look = 3 }, activeUnits = {}, pendingPlates = {}, facts = {} }
+local M = { active = true, castbarStyle = {}, context = ctx, config = { enemy = true, friendly = true, look = 3 }, activeUnits = {}, pendingPlates = {}, facts = {} }
 local legacyMax = 0
 P.Power = { SetExtraTextEvents = function(wanted)
     if wanted then
@@ -262,9 +268,16 @@ end
 local plate, uf, health, cast = Plate("nameplate1")
 local _, uf2, health2, cast2 = Plate("nameplate2")
 local friendly, friendUF, friendHealth, friendCast = Plate("nameplate3", true)
-local function Apply(frame, bar, casting, side, unit) X.Apply(frame, bar, casting, side or "enemy", unit or "nameplate1") end
+local function Apply(frame, bar, casting, side, unit) X.Apply(frame, bar, casting, side or "enemy", unit or "nameplate1", true) end
+assert(loadfile(root .. "/MSUF_Suite/Core/SuiteMigrations.lua"))("Core", NS)
 local function Refresh()
+    local source = M.config
+    M.config = dofile(root .. "/tools/tests/suite_test_support.lua").NameplateConfig(NS, source)
+    local modules = { nameplates = M.config }
+    NS.SuiteMigrationSteps.NameplateTypeSettings(modules)
+    NS.SuiteMigrationSteps.NameplateTextIndicators(modules)
     X.Configure(M)
+    M.config = source
     Apply(uf, health, cast)
     Apply(uf2, health2, cast2, "enemy", "nameplate2")
     Apply(friendUF, friendHealth, friendCast, "friendly", "nameplate3")
@@ -499,7 +512,7 @@ do
     local hidden = model.Plan({ neutralNpcContextOverride = true, neutralNpcWorldVisible = false })
     assert(not model.Visibility(hidden, "neutralNpc", "World", false) and model.Visibility(hidden, "enemyNpc", "World", false))
     assert(model.Kind(false, false, 4, false) == "neutralNpc" and model.Kind(false, false, 4, true) == "enemyNpc")
-    local c = { enemyHealthWidthDelta = 30, neutralNpcHealthWidthDelta = 12, neutralNpcSizeOverride = true }
+    local c = { enemyHealthWidthDelta = 30, neutralHealthWidthDelta = 12 }
     assert(model.HealthDimensions(c, "enemy", "neutralNpc") == 12 and model.HealthDimensions(c, "enemy", "enemyNpc") == 30)
 end
 
@@ -694,7 +707,7 @@ do
     X.Disable()
     M.active = true
     M.config = { look = 3, enemy = true, friendly = true, interruptFeedbackEnabled = true }
-    M.castbarStyle = { interruptDuration = .25, interruptR = .1, interruptG = .2, interruptB = .3 }
+    M.castbarStyle = { enemy = { interruptDuration = .25, interruptR = .1, interruptG = .2, interruptB = .3 } }
     local shakes, surface = 0, nil
     P.CastAppearance = { StopFeedback = function() end, ShakeFeedback = function(bar, overlay)
         assert(bar == cast and overlay.shown)
@@ -707,7 +720,7 @@ do
     assert(at and timers[at] == now + .25, "custom interrupt text ignored the shared duration")
     assert(shakes == 1 and surface, "visible custom interrupt feedback missed the shared shake")
     X.Disable()
-    M.castbarStyle = nil
+    M.castbarStyle = {}
 end
 do
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("Plates", P)
@@ -1053,6 +1066,10 @@ do
     S.NameplateUnits = { "nameplate1", "nameplate9" }
     M.config = { enemy = true, enemySkinEnabled = true, enemyNameVisible = true, enemyNameMouseover = false,
         enemyPlateNameOnly = false, friendlyNamesOnly = 1, look = 3 }
+    local function SyncNameViews()
+        dofile(root .. "/tools/tests/suite_test_support.lua").NameplateConfig(NS, M.config)
+        names.ConfigureNameOnly()
+    end
     local unit = "nameplate9"
     local plate, npc = Plate(unit)
     npc.unit, npc.optionTable, P.UnitKinds[npc] = unit, {}, "enemyNpc"
@@ -1066,7 +1083,7 @@ do
         repaired = repaired + 1
         f.name:SetText(UnitName(f.unit))
     end
-    names.ConfigureNameOnly()
+    SyncNameViews()
     X.Configure(M)
     local update = assert(ctx.callbacks.UNIT_NAME_UPDATE, "Show name on an enemy health bar never registered the name-cache event")
     identities[unit] = "Murloc Tidehunter"
@@ -1084,7 +1101,7 @@ do
     assert(repaired == 1, "rewrote a populated native name")
     npc.name:SetText(nil)
     M.config.enemyNameVisible = nil -- legacy default-on configuration
-    names.ConfigureNameOnly()
+    SyncNameViews()
     assert(names.repairKinds.enemyNpc, "an enemy bar missed the initial name check")
     names.RepairMissing(npc, unit)
     assert(npc.name.text == identities[unit] and repaired == 2, "name-cache event before frame mapping left the health bar blank")
@@ -1103,8 +1120,8 @@ do
     assert(repaired == 2 and not npc.name.text, "target alias used an inaccessible or recycled frame")
     update(M, "UNIT_NAME_UPDATE", "target")
     assert(repaired == 3 and npc.name.text == identities[unit], "target alias did not repair the selected canonical plate")
-    M.config.enemyNameVisible = false
-    names.ConfigureNameOnly()
+    M.config.enemyNameVisible, M.config.neutralNameVisible = false, false
+    SyncNameViews()
     X.Configure(M)
     assert(not ctx.callbacks.UNIT_NAME_UPDATE, "hidden full-bar names kept the name-cache subscriber")
 end

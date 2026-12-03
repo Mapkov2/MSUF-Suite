@@ -2,7 +2,7 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 local L = {}
 P.ExtensionLayout = L
-local Point = P.Geometry.Point
+local Point, views = P.Geometry.Point, NS.NameplateKinds.Views
 
 local function Safe(region)
     return not NS.IsSecret(region) and region and not NS.Safety.IsForbidden(region)
@@ -137,13 +137,13 @@ local function RestoreLayers(state)
         for region in pairs(records) do Layer(records, region, 1) end
         if not next(records) then state.layers = nil end
     end
-    if P.Mouseover then P.Mouseover.SetOpacity(state.uf, state.health, state.prefix) end
-    if P.AuraColors and P.AuraColors.SetOpacity then P.AuraColors.SetOpacity(state.uf, 1) end
+    P.Mouseover.SetOpacity(state.uf, state.health, state.prefix)
+    P.AuraColors.SetOpacity(state.uf, 1)
     local visual = state.owner.visuals and state.owner.visuals[state.health]
     if visual and visual.gradient then NS.NameplateStyle.Gradient.SetAlpha(visual.gradient, 1) end
-    local bar = P.Power.EnemyBar and P.Power.EnemyBar(state.uf)
+    local bar = P.Power.EnemyBar(state.uf)
     if bar and bar.powerGradient then NS.NameplateStyle.Gradient.SetAlpha(bar.powerGradient, 1) end
-    if P.EasyFeatures then P.EasyFeatures.SetOpacity(state.uf, 1) end
+    P.EasyFeatures.SetOpacity(state.uf, 1)
     state.layerFade, state.layerFill = nil, nil
 end
 
@@ -176,15 +176,15 @@ function L.Layers(state, fade, force, hideHeals)
     if state.labels then
         for _, label in pairs(state.labels) do Layer(records, label, fade.text) end
     end
-    local bar = P.Power.EnemyBar and P.Power.EnemyBar(uf)
+    local bar = P.Power.EnemyBar(uf)
     if bar then
         Layer(records, bar:GetStatusBarTexture(), fade.power)
         if bar.powerGradient then NS.NameplateStyle.Gradient.SetAlpha(bar.powerGradient, fade.power) end
         Layer(records, bar.enemyPowerBackground, fade.powerBackground)
         Layer(records, bar.enemyPowerLoss and bar.enemyPowerLoss.bar, fade.power)
     end
-    if P.AuraColors and P.AuraColors.SetOpacity then P.AuraColors.SetOpacity(uf, fade.health) end
-    if P.EasyFeatures then P.EasyFeatures.SetOpacity(uf, fade.health) end
+    P.AuraColors.SetOpacity(uf, fade.health)
+    P.EasyFeatures.SetOpacity(uf, fade.health)
     state.layers, state.layerFade = next(records) and records or nil, fade
 end
 
@@ -203,11 +203,11 @@ function L.Scale(state, scale)
 end
 
 function L.Name(state)
-    local uf, side = state.uf, state.plan[state.prefix]
+    local uf, side = state.uf, state.plan[state.scope]
     if not side then return end
     local alpha = state.casting == true and (side.nameCast == 3 and 0 or side.nameCast == 2 and side.nameAlpha) or 1
     local fade = state.layerFade
-    if fade and P.Mouseover then
+    if fade then
         L.RestoreName(state)
         P.Mouseover.SetOpacity(state.uf, state.health, state.prefix, fade.text, fade.powerText, alpha)
         return
@@ -281,11 +281,12 @@ local function Raid(state, choice)
     if choice == 1 then
         if state.raidMoved and NativeRaid(state) then
             state.raidMoved = nil
-            P.Layout.Reapply(uf, state.prefix, state.owner.config)
+            P.Layout.Reapply(uf, state.prefix)
         end
         return
     end
-    local c, prefix = state.owner.config, state.prefix
+    local c, prefix = views[state.scope], state.prefix
+    if not c then return end
     local x, y = c[prefix .. "RaidIconOffsetX"] or 0, c[prefix .. "RaidIconOffsetY"] or 0
     region:ClearAllPoints()
     if choice == 2 then
@@ -330,12 +331,13 @@ local function Icon(state, choice)
     if choice == 1 then
         if state.iconMoved and NativeIcon(state) then
             state.iconMoved = nil
-            P.Layout.Reapply(state.uf, state.prefix, state.owner.config)
+            P.Layout.Reapply(state.uf, state.prefix)
         end
         return
     end
     if NS.IsSecret(setup.useClassicCastBar) or NS.IsSecret(setup.spellNameInsideCastBar) then return end
-    local c, prefix = state.owner.config, state.prefix
+    local c, prefix = views[state.scope], state.prefix
+    if not c then return end
     local x, y = c[prefix .. "CastIconOffsetX"] or 0, c[prefix .. "CastIconOffsetY"] or 0
     if not setup.useClassicCastBar and not setup.spellNameInsideCastBar then
         -- Break the native cast -> icon link before making icon -> cast.
@@ -363,7 +365,7 @@ end
 function L.Anchors(state, force)
     if state.layoutPlan == state.plan and not force then return end
     if not LayoutMutable(state) then return end
-    local side = state.plan[state.prefix]
+    local side = state.plan[state.scope]
     if not side then return end
     Foreground(state, side.foreground)
     Icon(state, side.iconAnchor)
@@ -437,7 +439,7 @@ function L.Restore(state)
     if state.raidMoved and not NativeRaid(state) then return false end
     if state.iconMoved or state.raidMoved then
         if state.owner.active then
-            P.Layout.Reapply(state.uf, state.prefix, state.owner.config)
+            P.Layout.Reapply(state.uf, state.prefix)
         else
             P.Layout.Restore(state.uf)
         end

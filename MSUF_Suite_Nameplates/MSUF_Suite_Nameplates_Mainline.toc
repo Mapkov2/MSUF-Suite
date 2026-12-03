@@ -45,6 +45,9 @@ Absorbs.lua
 TargetResource.lua
 EasyFeatures.lua
 SlantedHealth.lua
+PlateTextureRegions.lua
 Textures.lua
 HealthAppearance.lua
+SkinListeners.lua
+PlateVisualState.lua
 Skin.lua

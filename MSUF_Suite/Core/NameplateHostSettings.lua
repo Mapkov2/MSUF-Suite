@@ -320,7 +320,7 @@ local function NPCReferenceLevel()
     local inInstance, instanceType = IsInInstance()
     if not Suite.Public(inInstance) or not inInstance or not Suite.Public(instanceType) then instanceType = nil end
     local level
-    if instanceType == "party" and GetMaxLevelForExpansionLevel and GetMaximumExpansionLevel then
+    if instanceType == "party" and GetMaximumExpansionLevel then
         level = ReadPublic(GetMaxLevelForExpansionLevel, GetMaximumExpansionLevel())
     end
     if not Suite.Finite(level) then level = ReadPublic(UnitEffectiveLevel, "player") end
@@ -332,7 +332,7 @@ local function NPCReferenceLevel()
 end
 
 local function NPCEliteKind(unit)
-    if UnitIsBossMob and ReadPublic(UnitIsBossMob, unit) == true then return "npcBoss" end
+    if ReadPublic(UnitIsBossMob, unit) == true then return "npcBoss" end
     local level = ReadPublic(UnitEffectiveLevel, unit)
     if not Suite.Finite(level) then level = nil end
     if level == -1 then return "npcBoss" end
@@ -399,8 +399,15 @@ end
 -- color of that kind of NPC when the plates share it, else the role's own.
 local ROLE_KIND = { Melee = "npcMelee", Caster = "npcCaster", Miniboss = "npcMiniboss", Boss = "npcBoss",
     Trivial = "npcRegular", Neutral = "neutral", Tapped = "tapped" }
-function HostBridge.NameplateRoleHex(config, role)
-    local kind, general = config.enemyUnitFrameColors and ROLE_KIND[role], HostBridge.NPCColoring()
+-- scope: the plate type whose stored settings config holds (the settings table or a view); without it config is
+-- one plate type's view, which holds the type's own values under the names they had before the types split.
+function HostBridge.NameplateRoleHex(config, role, scope)
+    local shared, own = "enemyUnitFrameColors", "enemy" .. role .. "Color"
+    if scope then
+        local Key = Suite.NameplateKinds.Key
+        shared, own = Key(scope, shared), Key(scope, own)
+    end
+    local kind, general = config[shared] and ROLE_KIND[role], HostBridge.NPCColoring()
     if kind and general then
         local typed = general.npcColorMode == "type" and general.npcTypeColorBar ~= false
         local host = HostBridge.Namespace()
@@ -409,7 +416,7 @@ function HostBridge.NameplateRoleHex(config, role)
         local hex = HostBridge.NPCKindHex(kind)
         if hex then return hex end
     end
-    return config["enemy" .. role .. "Color"]
+    return config[own]
 end
 
 function HostBridge.HasNameplateFontsMenu(M)
@@ -430,8 +437,9 @@ function HostBridge.NameplateFontsTarget(section)
     return "opt_fonts", { sectionId = section }, { general = { _fontScopeKey = "nameplates" } }
 end
 
-function HostBridge.OpenNameplateFonts(M, section)
+function HostBridge.OpenNameplateFonts(M, section, settingKey)
     local page, target, route = HostBridge.NameplateFontsTarget(section)
+    target.settingKey = settingKey
     local called, opened = M.SearchBridge.OpenSearchTarget(page, nil, nil, nil, route, target)
     return called and opened
 end

@@ -20,13 +20,18 @@ end
 
 function E.Configure(plan)
     if not plan.enabled or not plan.execute then return end
-    local curve = C_CurveUtil.CreateCurve()
-    curve:SetType(Enum.LuaCurveType.Step)
-    curve:AddPoint(0, 0)
-    curve:AddPoint(.000001, plan.executeAlpha)
-    curve:AddPoint(plan.executeAt + .000001, 0)
-    curve:AddPoint(1, 0)
-    plan.executeCurve = curve
+    for _, scope in ipairs(NS.NameplateExtensions.OpacityScopes) do
+        local side = plan[scope]
+        if side.execute then
+            local curve = C_CurveUtil.CreateCurve()
+            curve:SetType(Enum.LuaCurveType.Step)
+            curve:AddPoint(0, 0)
+            curve:AddPoint(.000001, side.executeAlpha)
+            curve:AddPoint(side.executeAt + .000001, 0)
+            curve:AddPoint(1, 0)
+            side.executeCurve = curve
+        end
+    end
 end
 
 local function ExecuteVisual(state)
@@ -44,20 +49,19 @@ local function ExecuteVisual(state)
 end
 
 function E.Execute(state)
-    local plan, visual = state.plan, state.executeVisual
-    if not plan.executeCurve or state.prefix ~= "enemy" or state.visible == false
-        or NameOnly(state) then
+    local side, visual = state.plan[state.scope], state.executeVisual
+    if not side.executeCurve or state.visible == false or NameOnly(state) then
         if visual then visual.animation:Stop() visual.gate:Hide() end
         return
     end
     visual = visual or ExecuteVisual(state)
-    if visual.plan ~= plan then
-        NS.NameplateStyle.PaintBorder(visual.border, state.health, 2, plan.executeColor)
-        visual.plan = plan
+    if visual.plan ~= side then
+        NS.NameplateStyle.PaintBorder(visual.border, state.health, 2, side.executeColor)
+        visual.plan = side
     end
     -- Restricted health is transformed and consumed entirely in native code.
     -- Lua never tests restricted alpha or runs a health-driven update script.
-    local alpha = UnitHealthPercent(state.unit, false, plan.executeCurve)
+    local alpha = UnitHealthPercent(state.unit, false, side.executeCurve)
     visual.gate:SetAlpha(alpha)
     visual.gate:Show()
     if S.Finite(alpha) and alpha <= 0 then
@@ -86,20 +90,20 @@ local function InterruptVisual(state)
 end
 
 function E.Interrupt(state, guid)
-    if not state.plan.interrupt or NameOnly(state) then return end
-    local plan = state.plan
-    local shared = plan.interruptShared and state.owner.castbarStyle
-    local duration = shared and shared.interruptDuration or plan.interruptDuration
+    local side = state.plan[state.scope]
+    if not side.interrupt or NameOnly(state) then return end
+    local shared = side.interruptShared and state.owner.castbarStyle[state.scope]
+    local duration = shared and shared.interruptDuration or side.interruptDuration
     if duration <= 0 then return E.EndInterrupt(state) end
     local visual = InterruptVisual(state)
     if not visual then return end
     if shared and shared.interruptR ~= nil then
         visual.fill:SetColorTexture(shared.interruptR, shared.interruptG, shared.interruptB)
     else
-        visual.fill:SetColorTexture(S.RGB(plan.interruptColor))
+        visual.fill:SetColorTexture(S.RGB(side.interruptColor))
     end
     visual.text:SetText(NS.Text("Interrupted"))
-    if plan.interruptWho and (NS.IsSecret(guid) or type(guid) == "string" and guid ~= "") then
+    if side.interruptWho and (NS.IsSecret(guid) or type(guid) == "string" and guid ~= "") then
         -- UnitNameFromGUID explicitly allows tainted callers with secret
         -- arguments. The returned name goes straight into a native text sink.
         local name = UnitNameFromGUID(guid)
@@ -107,15 +111,15 @@ function E.Interrupt(state, guid)
             visual.text:SetFormattedText(NS.Text("Interrupted by %s"), name)
         end
     end
-    if plan.interruptFlash then visual.animation:Play() else visual.animation:Stop() end
+    if side.interruptFlash then visual.animation:Play() else visual.animation:Stop() end
     visual.frame:SetAlpha(1)
     visual.frame:Show()
-    if P.CastAppearance then P.CastAppearance.ShakeFeedback(state.cast, visual.frame) end
+    P.CastAppearance.ShakeFeedback(state.cast, visual.frame)
     state.interruptUntil = GetTime() + duration
 end
 
 function E.EndInterrupt(state)
-    if P.CastAppearance then P.CastAppearance.StopFeedback(state.cast) end
+    P.CastAppearance.StopFeedback(state.cast)
     local visual = state.interruptVisual
     if visual then
         visual.animation:Stop()
@@ -169,7 +173,7 @@ local function IdentityIcon(state, key, atlas, index)
         icon = state.uf:CreateTexture(nil, "OVERLAY")
         state[key] = icon
     end
-    local side = state.plan[state.prefix]
+    local side = state.plan[state.scope]
     icon:SetAtlas(atlas)
     icon:SetSize(side.identitySize, side.identitySize)
     icon:ClearAllPoints()
@@ -178,7 +182,7 @@ local function IdentityIcon(state, key, atlas, index)
 end
 
 function E.Identity(state)
-    local mode = state.plan[state.prefix].identity
+    local mode = state.plan[state.scope].identity
     if NameOnly(state) then mode = 1 end
     local classAtlas, factionAtlas
     if mode > 1 and (state.kind == "enemyPlayer" or state.kind == "friendlyPlayer") then

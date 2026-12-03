@@ -84,6 +84,7 @@ C_AddOns = {
 -- Forever loads the Mainline TOC.
 Support.Load(root, "MSUF_Suite", Suite, "Core/Suite.lua")
 _G.MSUFSuite = Suite
+assert(loadfile(root .. "/MSUF_Suite/Core/MinimizedWindows.lua"))("MSUF_Suite", Suite)
 -- The skin boundary loads right after the controller (no skin is installed).
 assert(loadfile(root .. "/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)

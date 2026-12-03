@@ -1,8 +1,8 @@
 local _, private = ...
 local NS = private.NS
-local Style = NS.NameplateStyle
+local Style, Kinds = NS.NameplateStyle, NS.NameplateKinds
 local LOOK_BLIZZARD = private.Mode.LOOK_BLIZZARD
-local Prefix = private.PlatePrefix
+local Prefix, PlateScope = private.PlatePrefix, private.PlateScope
 -- A highlight on the skinned nameplate under the mouse (Blizzard indicators >
 -- Target and focus). UPDATE_MOUSEOVER_UNIT reports a change of the mouseover
 -- unit; Blizzard's compact frames set and clear their mouseover highlight on
@@ -17,10 +17,12 @@ private.Mouseover = Hover
 local M
 local IN_COMBAT = { inCombat = true }
 local highlights = setmetatable({}, { __mode = "k" })
--- The unit frame highlighted now, and the color of the current settings.
-local hovered, color
-local listening, highlight, outline = false, false, false
-local plans, plates = {}, setmetatable({}, { __mode = "k" })
+-- The unit frame highlighted now, and the highlight settings of its plate type.
+local hovered, hoveredLook
+local listening = false
+-- By plate type: the text visibility plans, and the highlight and outline switches with the highlight color.
+local plans, looks = {}, {}
+local plates = setmetatable({}, { __mode = "k" })
 local animations = setmetatable({}, { __mode = "k" })
 local spareText = setmetatable({}, { __mode = "k" })
 local spareRegions = setmetatable({}, { __mode = "k" })
@@ -49,7 +51,7 @@ local function Hide(uf)
     if texture then texture:Hide() end
 end
 
-local function Show(uf)
+local function Show(uf, color)
     local health = HealthBar(uf)
     if not health then return end
     local texture = highlights[health]
@@ -218,7 +220,7 @@ end
 function Hover.Apply(uf, health, prefix, styled)
     local records, fade = plates[uf], styled and opacity[uf]
     if not visibilityActive and not records and not fade then return end
-    local plan = styled and plans[prefix]
+    local plan = styled and plans[PlateScope(uf)]
     if not plan and not fade and not records then return end
     if records then
         for _, record in pairs(records) do
@@ -284,18 +286,17 @@ local function OnMouseover()
     if current and not Styled(current) then current = nil end
     if current == hovered then return end
     if hovered then
-        if highlight then Hide(hovered) end
-        if outline then private.Selection.HighlightMouseover(hovered, false) end
+        if hoveredLook.highlight then Hide(hovered) end
+        if hoveredLook.outline then private.Selection.HighlightMouseover(hovered, false) end
     end
     local previous = hovered
     hovered = current
-    if private.EasyFeatures then
-        if previous then private.EasyFeatures.Hover(previous) end
-        if current then private.EasyFeatures.Hover(current) end
-    end
+    hoveredLook = current and looks[PlateScope(current)]
+    if previous then private.EasyFeatures.Hover(previous) end
+    if current then private.EasyFeatures.Hover(current) end
     if current then
-        if highlight then Show(current) end
-        if outline then private.Selection.HighlightMouseover(current, true) end
+        if hoveredLook.highlight then Show(current, hoveredLook.color) end
+        if hoveredLook.outline then private.Selection.HighlightMouseover(current, true) end
     end
     SetTextHovered(current)
 end
@@ -303,9 +304,9 @@ end
 local function Clear()
     if hovered then
         Hide(hovered)
-        if outline then private.Selection.HighlightMouseover(hovered, false) end
+        if hoveredLook.outline then private.Selection.HighlightMouseover(hovered, false) end
     end
-    hovered = nil
+    hovered, hoveredLook = nil, nil
 end
 
 local function VisibilityRule(config, key)
@@ -316,33 +317,40 @@ local function VisibilityRule(config, key)
     return { hidden = hidden, mouse = mouse, fadeIn = config[key .. "FadeIn"] or 0, fadeOut = config[key .. "FadeOut"] or 0 }
 end
 
-local function TextPlans(config)
+-- Each plate type reads its own settings view; its side (enemy, friendly) prefixes the text settings.
+local function TextPlans()
     visibilityActive = false
-    for _, side in ipairs({ "enemy", "friendly" }) do
+    for _, scope in ipairs(Kinds.List) do
+        local config, side = Kinds.Views[scope], Kinds.Side[scope]
         local name, hp, power
         if config.look ~= LOOK_BLIZZARD and config[side] then
             name, hp = VisibilityRule(config, side .. "Name"), VisibilityRule(config, side .. "HealthText")
             if side == "enemy" then power = VisibilityRule(config, "enemyPowerText") end
         end
-        plans[side] = (name or hp or power) and { name = name, hp = hp, power = power } or nil
-        visibilityActive = visibilityActive or plans[side] ~= nil
+        plans[scope] = (name or hp or power) and { name = name, hp = hp, power = power } or nil
+        visibilityActive = visibilityActive or plans[scope] ~= nil
     end
+end
+
+local function Mouse(plan)
+    return plan and (plan.name and plan.name.mouse or plan.hp and plan.hp.mouse or plan.power and plan.power.mouse)
 end
 
 -- Settings changed (Skin.lua Refresh): the event follows the setting, and
 -- the plate under the mouse takes the new color or loses its highlight.
 function Hover.Configure(hasPatterns)
-    local c = M.config
-    TextPlans(c)
+    TextPlans()
     Hover.textInUse = visibilityActive or next(plates) ~= nil
-    local enemy, friendly = plans.enemy, plans.friendly
-    local function Mouse(plan)
-        return plan and (plan.name and plan.name.mouse or plan.hp and plan.hp.mouse or plan.power and plan.power.mouse)
+    local on = hasPatterns
+    for _, scope in ipairs(Kinds.List) do
+        local view = Kinds.Views[scope]
+        local look = looks[scope] or {}
+        looks[scope] = look
+        look.highlight = view.mouseoverHighlight == true and view.look ~= LOOK_BLIZZARD
+        look.outline = view.highlightMouseover == true and view.look ~= LOOK_BLIZZARD
+        look.color = view.mouseoverHighlightColor or "ffffff"
+        on = on or look.highlight or look.outline or Mouse(plans[scope])
     end
-    highlight = c.mouseoverHighlight == true and c.look ~= LOOK_BLIZZARD
-    outline = c.highlightMouseover == true and c.look ~= LOOK_BLIZZARD
-    local on = highlight or outline or hasPatterns or Mouse(enemy) or Mouse(friendly)
-    color = c.mouseoverHighlightColor or "ffffff"
     if on and not listening then
         M.context:Event("UPDATE_MOUSEOVER_UNIT", OnMouseover, IN_COMBAT)
         listening = true
@@ -360,7 +368,7 @@ function Hover.Restore(uf)
     opacity[uf] = nil
     if textHovered == uf then textHovered = nil end
     if pointerNames[uf] then StopTrackingName(uf) end
-    if highlight and Safe(uf) then Hide(uf) end
+    if Safe(uf) then Hide(uf) end
     local records = plates[uf]
     if records then
         for region, record in pairs(records) do
@@ -370,13 +378,14 @@ function Hover.Restore(uf)
         end
         if not next(records) then plates[uf], spareRegions[uf] = nil, records end
     end
-    if hovered == uf then hovered = nil end
+    if hovered == uf then hovered, hoveredLook = nil, nil end
 end
 
 function Hover.Disable()
     Clear()
     textHovered = nil
     for uf in pairs(plates) do Hover.Restore(uf) end
-    listening, highlight, outline, visibilityActive = false, false, false, false
+    listening, visibilityActive = false, false
+    for _, look in pairs(looks) do look.highlight, look.outline = false, false end
     Hover.textInUse = next(plates) ~= nil
 end

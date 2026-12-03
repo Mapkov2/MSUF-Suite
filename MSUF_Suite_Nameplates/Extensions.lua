@@ -1,6 +1,7 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
 local X, L, T, E = NS.NameplateExtensions, P.ExtensionLayout, P.ExtensionText, P.ExtensionEffects
+local Side = NS.NameplateKinds.Side
 local Markers = P.UnitMarkers
 local Extensions = { inUse = false }
 P.Extensions = Extensions
@@ -9,7 +10,7 @@ local states, restores = setmetatable({}, { __mode = "k" }), setmetatable({}, { 
 local castStates = setmetatable({}, { __mode = "k" })
 local subscribed = {}
 local registeredSpell, RangeEvent
-local nativeRange = C_Spell and C_Spell.EnableSpellRangeCheck
+local nativeRange = C_Spell.EnableSpellRangeCheck
 local restoreFrame, hooked, metadataJob, allMetadata
 local IN_COMBAT, RANGE_OWNER = { inCombat = true }, "MSUF_Suite_NameplateExtensions"
 local ExpireInterrupts
@@ -106,7 +107,7 @@ local function SeedRange(state)
     state.rangeSeed = spell
     local value
     if spell > 0 then
-        local override = C_Spell.GetOverrideSpell and C_Spell.GetOverrideSpell(spell)
+        local override = C_Spell.GetOverrideSpell(spell)
         if not NS.IsSecret(override) and type(override) == "number" and override > 0 then spell = override end
         value = C_Spell.IsSpellInRange(spell, state.unit)
     end
@@ -151,8 +152,8 @@ end
 
 local function PlateLayers(state, force)
     if plan.opacity or state.layerFade or state.layers or plan.hideIncomingHeals then
-        local scope = X.OpacityScope(state.kind)
-        L.Layers(state, plan.opacity and plan.opacity[scope], force, plan.hideIncomingHeals)
+        local scope = state.scope
+        L.Layers(state, plan.opacity and plan.opacity[scope], force, plan[scope].hideIncomingHeals)
     end
 end
 
@@ -170,8 +171,9 @@ local function Presentation(state)
     state.opacity, state.injured = opacity, enemy and plan.enemyLoad.enemyShowWhenInjured
     if plan.markers or state.markersActive then Markers.Paint(state, plan.markers) end
     ApplyAlpha(state)
-    if state.focus then scale = scale * plan.focusScale end
-    if state.casting then scale = scale * plan.castScale end
+    local side = plan[state.scope]
+    if state.focus then scale = scale * side.focusScale end
+    if state.casting then scale = scale * side.castScale end
     L.Scale(state, scale)
     L.Name(state)
     if L.Mutable(state, state.uf) then
@@ -223,9 +225,8 @@ local function Retire(state)
     state.unit, state.plan, state.casting, state.castID, state.interruptExpired = nil, nil, nil, nil, nil
     state.watchesCast = nil
     state.focus, state.relevant, state.range, state.rangeValue, state.visible = nil, nil, nil, nil, nil
-    state.rangeSeed, state.rangeSpell = nil, nil
+    state.rangeSeed, state.rangeSpell, state.interaction = nil, nil, nil
     state.opacity, state.injured, state.loadHidden = nil, nil, nil
-    state.interaction = nil
     if targetState == state then
         targetState = nil
         RangeSubscription()
@@ -306,9 +307,9 @@ local function NativeCastHidden(cast)
 end
 
 local function ObserveCast(state, changedBar)
-    local kind, side = state.kind, plan[state.prefix]
+    local kind, side = state.kind, plan[state.scope]
     local rule = plan.kinds[kind]
-    local watch = Extensions.usesCasts and (side.nameCast > 1 or plan.interrupt or plan.castScale ~= 1
+    local watch = Extensions.usesCasts and (side.nameCast > 1 or side.interrupt or side.castScale ~= 1
         or plan.focusReminder and kind == "enemyNpc" or plan.contextEnabled and rule and rule.castVisibility > 1)
     if not watch then
         state.watchesCast, state.casting, state.castID = nil, nil, nil
@@ -326,7 +327,7 @@ local function ObserveCast(state, changedBar)
 end
 
 local function SetInteraction(state)
-    local entry = plan.interaction[X.OpacityScope(state.kind)]
+    local entry = plan.interaction[state.scope]
     if entry ~= state.interaction then
         state.interaction = entry
         state.hitPlan = nil
@@ -334,9 +335,8 @@ local function SetInteraction(state)
     end
 end
 
-function Extensions.Apply(uf, health, cast, prefix, unit)
-    if not M.active or not plan or not plan.enabled or not prefix or not M.config[prefix]
-        or M.config.look == P.Mode.LOOK_BLIZZARD or not PublicUnit(unit)
+function Extensions.Apply(uf, health, cast, prefix, unit, styled)
+    if not M.active or not plan or not plan.enabled or not styled or not PublicUnit(unit)
         or plan.questTextOnly and not P.FriendlyNames.KeepsQuestText(uf) then
         Extensions.Restore(uf)
         return
@@ -362,13 +362,10 @@ function Extensions.Apply(uf, health, cast, prefix, unit)
     state.health, state.cast, state.prefix, state.plan = health, Safe(cast) and cast or nil, prefix, plan
     P.Layout.Observe(uf)
     if state.interruptExpired then E.EndInterrupt(state) state.interruptExpired = nil end
-    if plan.neutralContext or plan.enemyLoad or plan.opacity or plan.hostileScoped then
-        state.kind = X.PlateKind(uf, unit, P.UnitKinds[uf])
-    else
-        state.kind = P.UnitKinds[uf] or X.UnitKind(uf, unit)
-    end
+    state.kind = plan.promotes and X.PlateKind(uf, unit, P.UnitKinds[uf]) or P.UnitKinds[uf] or X.UnitKind(uf, unit)
+    state.scope = X.OpacityScope(state.kind) or prefix
     ObserveCast(state, state.cast ~= previousCast)
-    state.focus = (plan.focusScale ~= 1 or plan.focusReminder) and Same(unit, "focus") or false
+    state.focus = (plan[state.scope].focusScale ~= 1 or plan.focusReminder) and Same(unit, "focus") or false
     SetInteraction(state)
     if plan.range and Same(unit, "target") then targetState = state end
     state.relevant = Relevant(state)
@@ -377,7 +374,7 @@ function Extensions.Apply(uf, health, cast, prefix, unit)
     PlateLayers(state, true)
     Presentation(state)
     if mutable then
-        if P.FriendlyNames and P.FriendlyNames.nameOnlyEnabled and P.FriendlyNames.IsNameOnly(uf) then
+        if P.FriendlyNames.nameOnlyEnabled and P.FriendlyNames.IsNameOnly(uf) then
             T.Apply(state)
             E.Hide(state)
         else
@@ -402,10 +399,11 @@ local function UpdateKind(uf, unit)
     if not state or restores[state] or state.unit ~= unit then return end
     local kind = X.PlateKind(uf, unit, P.UnitKinds[uf])
     if kind == state.kind then return end
-    state.kind = kind
+    state.kind, state.scope, state.layoutPlan = kind, X.OpacityScope(kind) or state.prefix, nil
     ObserveCast(state)
     SetInteraction(state)
     if state == targetState then SeedRange(state) end
+    L.Anchors(state)
     PlateLayers(state)
     Presentation(state)
     if L.Mutable(state, uf) then T.Apply(state) end
@@ -419,14 +417,12 @@ local function NeutralEvent(module, event, unit)
     local features = P.EasyFeatures
     if features and features.splitEnemyPatterns then features.UpdatePatternScope(uf, unit) end
     if P.PlatePrefix(uf) ~= "enemy" then return end
-    if module.config.neutralNpcSizeOverride then P.Layout.Apply(uf, "enemy", module.config) end
-    if plan.neutralContext or plan.enemyLoad or plan.opacity or plan.hostileScoped then UpdateKind(uf, unit) end
+    if plan.promotes then UpdateKind(uf, unit) end
 end
 
-function Extensions.NeutralHandler(config)
+function Extensions.NeutralHandler()
     local features = P.EasyFeatures
-    if config.neutralNpcSizeOverride == true or plan.neutralContext or plan.enemyLoad or plan.opacity or plan.hostileScoped
-        or features and features.splitEnemyPatterns then
+    if plan.promotes or features and features.splitEnemyPatterns then
         return NeutralEvent
     end
 end
@@ -467,7 +463,7 @@ local function NameEvent(module, event, unit)
     unit = BoundUnit(module, unit)
     if not unit then return end
     local uf = module.activeUnits[unit]
-    if uf and P.FriendlyNames and P.FriendlyNames.managedNames then P.FriendlyNames.RepairMissing(uf, unit) end
+    if uf and P.FriendlyNames.managedNames then P.FriendlyNames.RepairMissing(uf, unit) end
     if needsNameData then DataEvent(module, event, unit) end
     if plan.markers and uf then Markers.NameChanged(states[uf], restores, Presentation) end
 end
@@ -545,10 +541,11 @@ function Extensions.OnCast(_, event, unit, _, _, fourth, fifth, sixth)
     local uf = M.activeUnits[unit]
     local state = uf and states[uf]
     if not state or not state.watchesCast or restores[state] or state.unit ~= unit or not Safe(uf) then return end
+    local interrupt = plan[state.scope].interrupt
     if START[event] then
         state.casting = true
         state.castID = not NS.IsSecret(fourth) and fourth or nil
-        if plan.interrupt then E.EndInterrupt(state) end
+        if interrupt then E.EndInterrupt(state) end
     else
         local castID, interrupter = fourth, nil
         if event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
@@ -558,7 +555,7 @@ function Extensions.OnCast(_, event, unit, _, _, fourth, fifth, sixth)
         end
         if not NS.IsSecret(castID) and castID ~= nil and state.castID ~= nil and castID ~= state.castID then return end
         state.casting = false
-        local interrupted = plan.interrupt and (event == "UNIT_SPELLCAST_INTERRUPTED"
+        local interrupted = interrupt and (event == "UNIT_SPELLCAST_INTERRUPTED"
             or not NS.IsSecret(interrupter) and type(interrupter) == "string" and interrupter ~= ""
             or event == "UNIT_SPELLCAST_EMPOWER_STOP" and not NS.IsSecret(fourth) and fourth == false)
         if interrupted and L.Mutable(state, uf) then E.Interrupt(state, interrupter) ArmInterrupts() end
@@ -574,7 +571,7 @@ function Extensions.OnSelection()
     targetState = nil
     for _, state in pairs(states) do
         if state.unit and not restores[state] and Safe(state.uf) then
-            state.focus = (plan.focusScale ~= 1 or plan.focusReminder) and Same(state.unit, "focus") or false
+            state.focus = (plan[state.scope].focusScale ~= 1 or plan.focusReminder) and Same(state.unit, "focus") or false
             if plan.range and Same(state.unit, "target") then
                 targetState = state
                 SeedRange(state)
@@ -633,7 +630,7 @@ end
 Extensions.OnAnchors = NativeAnchors
 
 local function NativeHitTest(uf)
-    if P.SkinScopes and P.SkinScopes.OnHitTest(uf) then return end
+    if P.SkinScopes.OnHitTest(uf) then return end
     local state = states[uf]
     if not state or not state.unit then return end
     L.NativeHitTest(state)
@@ -699,16 +696,15 @@ local function Subscriptions()
     SubscribeEnemyLoad(load, enabled and plan.opacityCombat)
     Subscribe("UNIT_HEALTH", DataEvent, enabled and (plan.execute or injured))
     Subscribe("UNIT_MAXHEALTH", DataEvent, injured)
-    local aggro = M.active and P.Selection and P.Selection.aggroEnabled
+    local aggro = M.active and P.Selection.aggroEnabled
     Subscribe("UNIT_TARGET", aggro and TargetEvent or DataEvent, aggro or enabled and (sources[2] or sources[7]))
-    local identity = plan.enemy.identity > 1 or plan.friendly.identity > 1
-    needsNameData = enabled and (sources[2] or sources[3] or sources[4] or sources[5] or identity or plan.neutralQuestText)
-    local managed = M.active and P.FriendlyNames and P.FriendlyNames.managedNames
+    needsNameData = enabled and (sources[2] or sources[3] or sources[4] or sources[5] or plan.identity or plan.neutralQuestText)
+    local managed = M.active and P.FriendlyNames.managedNames
     -- The router retains the first native unit filter until unregistration.
     -- Both consumers share this stable filter when a setting changes.
     local markers = enabled and plan.markers
-    local markerNames = markers and (markers.npcs or markers.totems)
-    if (managed or needsNameData or markerNames or markers and markers.objectives) and not nameEventUnits and S.NameplateUnits then
+    local markerNames = markers and markers.needsNames
+    if (managed or needsNameData or markerNames or markers and markers.objectives) and not nameEventUnits then
         nameEventUnits = { unpack(S.NameplateUnits) }
         nameEventUnits[#nameEventUnits + 1] = "target"
         nameEventUnits[#nameEventUnits + 1] = "player"
@@ -743,8 +739,10 @@ end
 local function NeedsCasts()
     local c = M.config
     if not plan.enabled or not (c.enemy or c.friendly) then return false end
-    if plan.interrupt or plan.focusReminder and c.enemy or plan.castScale ~= 1
-        or c.enemy and plan.enemy.nameCast > 1 or c.friendly and plan.friendly.nameCast > 1 then return true end
+    if plan.interrupt or plan.focusReminder and c.enemy or plan.castScaled then return true end
+    for _, scope in ipairs(X.OpacityScopes) do
+        if c[Side[scope]] and plan[scope].nameCast > 1 then return true end
+    end
     if plan.contextEnabled then
         for _, kind in pairs(plan.kinds) do if kind.castVisibility > 1 then return true end end
     end
@@ -756,7 +754,7 @@ function Extensions.Configure(module)
     local hadInterrupt = plan and plan.enabled and plan.interrupt
     plan = X.Plan(module.config)
     if Markers then Markers.Extend(plan, module.config) end
-    plan.enabled = plan.enabled and module.config.look ~= P.Mode.LOOK_BLIZZARD
+    plan.enabled = plan.enabled and NS.NameplateKinds.Skinned.any
     if plan.enabled and plan.range then
         for _, scope in pairs(plan.interaction) do
             if scope.range and scope.rangeSpell > 0 then

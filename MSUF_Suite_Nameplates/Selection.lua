@@ -3,7 +3,8 @@ local NS = private.NS
 local Style = NS.NameplateStyle
 local Mode = private.Mode
 local Roles = private.Roles
-local KEEP, CUSTOM, HIDE, LOOK_BLIZZARD = Mode.KEEP, Mode.CUSTOMIZE, Mode.HIDE, Mode.LOOK_BLIZZARD
+local Kinds = NS.NameplateKinds
+local KEEP, CUSTOM, HIDE = Mode.KEEP, Mode.CUSTOMIZE, Mode.HIDE
 -- Blizzard's target / focus border (healthBar.selectedBorder) and the dimming
 -- of every other plate (healthBar.deselectedOverlay).
 -- NamePlateHealthBarMixin:UpdateSelectionBorder (Blizzard_NamePlateHealthBar.lua
@@ -13,7 +14,8 @@ local KEEP, CUSTOM, HIDE, LOOK_BLIZZARD = Mode.KEEP, Mode.CUSTOMIZE, Mode.HIDE, 
 -- color globals are only read, never written.
 -- inUse: a choice leaves Blizzard's look or a plate still carries one. The
 -- plate pass (Skin.lua Paint) skips this module entirely otherwise.
-local Selection = { inUse = false }
+-- highlights[scope]: the plate type draws its outline here (its highlight plan exists).
+local Selection = { inUse = false, highlights = {} }
 private.Selection = Selection
 
 -- Styled regions and the native health backdrop opacity saved for restoration.
@@ -21,13 +23,13 @@ local plates = setmetatable({}, { __mode = "k" })
 local plateRecords = setmetatable({}, { __mode = "k" })
 local badges = setmetatable({}, { __mode = "k" })
 local hookedBadges = setmetatable({}, { __mode = "k" })
-local border, dim, dimAlpha, targetRGB, focusRGB = KEEP, KEEP, 1, nil, nil
-local active, hideAll, hideEnemyBackground, hideFriendlyBackground = false, false, false, false
-local scopedOutline
-local enemyOff, friendlyOff, nativeOff
+-- What each plate type's plates get (Configure): the border and dim modes and colors, the highlight plan, whether
+-- the outline is off and whether the native outline backdrop goes.
+local looks = {}
+for _, scope in ipairs(Kinds.List) do looks[scope] = {} end
+local used, mouseoverUsed = false, false
 local revision, hooked = 0, false
 local original
-local plan
 local pending = setmetatable({}, { __mode = "k" })
 local retryFrame
 local owner
@@ -75,11 +77,11 @@ end
 
 -- isTarget / isFocus can be secret on restricted maps. Only a known focus
 -- that is not known as the target takes the focus color.
-local function CustomColor(health)
+local function CustomColor(health, look)
     local target, focus = health.isTarget, health.isFocus
     local isTarget = NS.Public(target) and target == true
     local isFocus = NS.Public(focus) and focus == true
-    return (isFocus and not isTarget) and focusRGB or targetRGB
+    return (isFocus and not isTarget) and look.focusRGB or look.targetRGB
 end
 
 -- The textures stay anchored and Blizzard still owns their shown state.
@@ -106,7 +108,7 @@ local function PaintBorder(owner, state, colorOnly, badge)
         state.border, applied = HiddenAlpha(frame, state.border, state.mode == HIDE or state.highlightSelection)
     end
     if state.mode == CUSTOM and not state.highlightSelection then
-        local rgb = CustomColor(owner)
+        local rgb = CustomColor(owner, state.look)
         frame:SetVertexColor(rgb[1], rgb[2], rgb[3])
         state.colored = true
     elseif state.colored then
@@ -120,11 +122,12 @@ end
 local function Paint(health, state, colorOnly)
     local painted = PaintBorder(health, state, colorOnly)
     if colorOnly then return end
-    local mode = state.styled and dim or KEEP
+    local look = state.look
+    local mode = state.styled and look.dim or KEEP
     local overlay = health.deselectedOverlay
     if (mode ~= KEEP or state.dim) and overlay then
         if not Writable(overlay) then return false end
-        local alpha = mode == HIDE and 0 or mode == CUSTOM and dimAlpha or 1
+        local alpha = mode == HIDE and 0 or mode == CUSTOM and look.dimAlpha or 1
         if state.dim ~= alpha then
             overlay:SetAlpha(alpha)
             state.dim = alpha
@@ -169,7 +172,7 @@ local function PaintBadge(state, badge)
         hooksecurefunc(badge, "UpdateSelectionBorder", OnUpdateBadge)
         hookedBadges[badge] = true
     end
-    visual.mode = mode
+    visual.mode, visual.look = mode, state.look
     return PaintBorder(badge, visual, false, true)
 end
 
@@ -195,6 +198,7 @@ end
 
 local function PaintOutline(health, state)
     if not Safe(health) then return end
+    local plan = state.look.plan
     local target, focus = health.isTarget, health.isFocus
     local publicTarget = NS.Public(target)
     local color, selected = Style.HighlightColor(plan, publicTarget and target == true,
@@ -234,7 +238,7 @@ end
 function Selection.ThreatChanged(health, unit)
     if not Selection.aggroEnabled then return end
     local state = plates[health]
-    if not state or not state.highlight or state.side ~= "enemy" then return end
+    if not state or not state.highlight or not state.look.aggro then return end
     local aggro = ReadAggro(unit)
     if aggro == state.aggro then return end
     state.aggro = aggro
@@ -242,11 +246,13 @@ function Selection.ThreatChanged(health, unit)
 end
 
 function Selection.HighlightMouseover(uf, current)
-    if not plan or not plan.mouseover or not Safe(uf) then return end
+    if not mouseoverUsed or not Safe(uf) then return end
     local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
     if not NS.Public(health) then return end
     local state = health and plates[health]
     if not state or not state.highlight or state.mouseover == current or not Safe(health) then return end
+    local plan = state.look.plan
+    if not plan or not plan.mouseover then return end
     state.mouseover = current
     PaintOutline(health, state)
 end
@@ -256,7 +262,7 @@ end
 local function OnUpdateSelection(health)
     local state = plates[health]
     if not state then return end
-    if state.highlight and plan then PaintOutline(health, state) end
+    if state.highlight and state.look.plan then PaintOutline(health, state) end
     if state.mode == CUSTOM and not state.highlightSelection then Paint(health, state, true) end
 end
 
@@ -302,62 +308,61 @@ local function Restore(health, state)
     -- continue to look up active ownership in plates, even on a pooled bar.
     state.uf, state.outline, state.levelBadge = nil, nil, nil
     state.dim, state.highlightSelection, state.mouseover, state.aggro = nil, nil, nil, nil
-    if not active and not hideAll and not enemyOff and not friendlyOff
-        and not hideEnemyBackground and not hideFriendlyBackground and not scopedOutline and next(plates) == nil then
-        Selection.inUse = false
-    end
+    if not used and next(plates) == nil then Selection.inUse = false end
 end
 
-function Selection.Configure(config, scopedBars)
-    local skin = config.look ~= LOOK_BLIZZARD
-    border = skin and config.selectionBorder or KEEP
-    dim = skin and config.selectionDim or KEEP
-    dimAlpha = (config.selectionDimPercent or 50) / 100
-    nativeOff = not skin and config.barsOverride == true
-    enemyOff = (skin or nativeOff) and Style.OutlineOff(config, "enemy")
-    friendlyOff = (skin or nativeOff) and Style.OutlineOff(config, "friendly")
-    scopedOutline = nil
-    local enemyOutline, neutralOutline = not enemyOff, not enemyOff
-    for scope, bars in pairs(scopedBars or {}) do
-        if bars[Style.AppearanceSwitch(scope, "outline")] then
-            scopedOutline = true
-            if scope == "enemy" then enemyOutline = not Style.OutlineOff(bars, "enemy") end
-            if scope == "neutral" then neutralOutline = not Style.OutlineOff(bars, "enemy") end
-        end
-    end
-    plan = skin and (scopedOutline or not enemyOff or not friendlyOff) and Style.CompileHighlights(config) or nil
-    Selection.highlights = plan ~= nil
-    Selection.aggroEnabled = (enemyOutline or neutralOutline) and config.enemy == true and plan and plan.aggro and true or false
-    active = border ~= KEEP or dim ~= KEEP or plan ~= nil
-    hideAll = config.hideHealthBarBorders == true
-    hideEnemyBackground = skin and config.enemy and Style.HideNativeOutline(config, "enemy")
-    hideFriendlyBackground = skin and config.friendly and Style.HideNativeOutline(config, "friendly")
-    Selection.inUse = active or hideAll or enemyOff or friendlyOff or hideEnemyBackground or hideFriendlyBackground or scopedOutline
-        or next(plates) ~= nil
+-- Fills what one plate type's plates get from its bar settings; true while that changes plates.
+local function ConfigureLook(look, bars, side, skin)
+    local nativeOff = not skin and bars.barsOverride == true
+    local off = (skin or nativeOff) and Style.OutlineOff(bars, side)
+    look.border = skin and bars.selectionBorder or KEEP
+    look.dim = skin and bars.selectionDim or KEEP
+    look.dimAlpha = (bars.selectionDimPercent or 50) / 100
+    look.nativeOff, look.off, look.hideAll = nativeOff, off, bars.hideHealthBarBorders == true
+    look.plan = skin and not off and Style.CompileHighlights(bars) or nil
+    look.aggro = side == "enemy" and bars.enemy == true and look.plan and look.plan.aggro and true or false
+    look.hideBackground = skin and bars[side] and Style.HideNativeOutline(bars, side)
     -- Profiles saved before these settings existed have no colors yet.
-    targetRGB = { NS.RGB(config.selectionTargetColor or "ffffff") }
-    focusRGB = { NS.RGB(config.selectionFocusColor or "ff66ff") }
+    look.targetRGB = { NS.RGB(bars.selectionTargetColor or "ffffff") }
+    look.focusRGB = { NS.RGB(bars.selectionFocusColor or "ff66ff") }
+    look.active = look.border ~= KEEP or look.dim ~= KEEP or look.plan ~= nil
+    return look.active or look.hideAll or off or look.hideBackground
+end
+
+-- settings: the bar settings of each plate type (Skin.lua Refresh).
+function Selection.Configure(settings)
+    used, mouseoverUsed, Selection.aggroEnabled = false, false, false
+    for _, scope in ipairs(Kinds.List) do
+        local look = looks[scope]
+        if ConfigureLook(look, settings[scope], Kinds.Side[scope], Kinds.Skinned[scope]) then used = true end
+        Selection.highlights[scope] = look.plan ~= nil
+        mouseoverUsed = mouseoverUsed or look.plan ~= nil and look.plan.mouseover and true or false
+        Selection.aggroEnabled = Selection.aggroEnabled or look.aggro
+    end
+    Selection.inUse = used or next(plates) ~= nil
     revision = revision + 1
+end
+
+-- A host switch change matters only to a styled hostile type that follows it.
+function Selection.SharedAggroChanged()
+    for _, scope in ipairs(Kinds.List) do
+        local view = Kinds.Views[scope]
+        if Kinds.Side[scope] == "enemy" and Kinds.Skinned[scope] and view.enemy and not view.highlightAggroOverride
+            and not looks[scope].off and looks[scope].aggro ~= Style.AggroHighlightEnabled(view) then return true end
+    end
+    return false
 end
 
 -- A plate pass (Skin.lua Paint, only while inUse) on a health bar it already
 -- checked: styled is false for a plate whose side the skin leaves alone.
-function Selection.Apply(health, styled, uf, prefix, outline, size, color, scope, bars)
+function Selection.Apply(health, styled, uf, scope, outline, size, color)
     local state = plates[health]
-    local sideBackground = prefix == "enemy" and hideEnemyBackground or prefix == "friendly" and hideFriendlyBackground
-    local off = hideAll or (styled or nativeOff) and (prefix == "enemy" and enemyOff or prefix == "friendly" and friendlyOff)
-    if scopedOutline and styled and bars then
-        if bars[Style.AppearanceSwitch(scope, "outline")] then
-            off = Style.OutlineOff(bars, prefix)
-            sideBackground = Style.HideNativeOutline(bars, prefix)
-        end
-        if state and state.scope ~= scope then state.revision = nil end
-    end
-    local textures = private.Textures
-    local customBackground = textures and (textures.healthBack or textures.scopedHealth)
-        and (not textures.HasHealthBackground or textures.HasHealthBackground(uf))
+    local look = looks[scope]
+    local sideBackground = look and look.hideBackground
+    local off = look and (look.hideAll or (styled or look.nativeOff) and look.off)
+    local customBackground = private.Textures.HasHealthBackground(uf)
     local hideBackground = not customBackground and (off or styled and sideBackground)
-    if not off and not (styled and (active or hideBackground)) then
+    if not off and not (styled and (look.active or hideBackground)) then
         if state then Restore(health, state) end
         return
     end
@@ -366,6 +371,7 @@ function Selection.Apply(health, styled, uf, prefix, outline, size, color, scope
         if not state then state = {} plateRecords[health] = state end
         plates[health] = state
     end
+    state.look = look
     pending[health] = nil
     state.outline, state.outlineSize, state.outlineColor = outline, size, color
     -- A unit can change faction on an existing plate without a profile refresh.
@@ -373,15 +379,20 @@ function Selection.Apply(health, styled, uf, prefix, outline, size, color, scope
     if (hideBackground == true) ~= (state.background ~= nil) then
         if not PaintBackground(health, state, hideBackground) then RetryPlate(uf) end
     end
-    if state.revision ~= revision or state.styled ~= styled or state.side ~= prefix then
-        state.styled, state.side, state.uf, state.scope = styled, prefix, uf, scope
-        state.mode = off and HIDE or border
+    if state.revision ~= revision or state.styled ~= styled or state.scope ~= scope then
+        state.styled, state.uf, state.scope = styled, uf, scope
+        state.mode = off and HIDE or look.border
         state.levelBadge = NS.Client.isForever and uf and uf.PlayerLevelDiffFrame
-        state.highlight = not off and styled and outline ~= nil and plan ~= nil
+        local plan = look.plan
+        local highlight = not off and styled and outline ~= nil and plan ~= nil
+        if state.highlight and not highlight and outline then
+            Style.PaintBorder(outline, health, off and 0 or size, color)
+        end
+        state.highlight = highlight
         if state.mode == CUSTOM or state.highlight and (plan.target or plan.focus) then Hook(health) end
         if state.highlight then
             state.mouseover = plan.mouseover and uf and private.Mouseover.IsHovered(uf)
-            state.aggro = Selection.aggroEnabled and prefix == "enemy" and uf and ReadAggro(uf.unit)
+            state.aggro = look.aggro and uf and ReadAggro(uf.unit)
         else
             state.highlightSelection = nil
         end
@@ -390,11 +401,7 @@ function Selection.Apply(health, styled, uf, prefix, outline, size, color, scope
         state.revision = painted and badge and revision or nil
         if not state.revision then RetryPlate(uf) end
     end
-    if state.highlight then
-        PaintOutline(health, state)
-    elseif off and outline and plan and outline.borderSize ~= 0 then
-        Style.PaintBorder(outline, health, 0)
-    end
+    if state.highlight then PaintOutline(health, state) end
 end
 
 function Selection.Restore(health)

@@ -46,7 +46,7 @@ function EnemyPower.Plan(config, previous)
     local fillKey, backgroundTextureKey = config.powerFillTexture or "", config.powerBackgroundTexture or ""
     local gradient = Gradient and Gradient.Plan(config, "power", previous and previous.gradient)
     local enabled, direction, slantedPower
-    if Style.NameplateShapeSettings then enabled, direction, slantedPower = Style.NameplateShapeSettings(config) end
+    enabled, direction, slantedPower = Style.NameplateShapeSettings(config)
     local slanted = enabled and slantedPower or false
     if previous and previous.enabled and previous.smooth == smooth and previous.chunked == chunked
         and previous.placement == placement and previous.source == source and previous.layer == layer

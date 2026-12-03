@@ -2,8 +2,14 @@ local _, P = ...
 local NS = P.NS
 local Style = NS.NameplateStyle
 local Gradient = Style.Gradient
+local Kinds, PlateScope = NS.NameplateKinds, P.PlateScope
 local Slant = {}
 P.SlantedHealth = Slant
+-- The shape of each plate type's health bars: { enabled, direction, power, hover } (Configure).
+local plans = {}
+for _, scope in ipairs(Kinds.List) do plans[scope] = {} end
+Slant.plans = plans
+local NO_PLAN = {}
 
 local states = setmetatable({}, { __mode = "k" })
 local overlays = setmetatable({}, { __mode = "k" })
@@ -72,20 +78,38 @@ local function BindVisual(state, health, visual)
     return true
 end
 
-local function ShapeChanged(enabled, direction, hover)
-    return enabled ~= (Slant.enabled == true) or enabled and (Slant.direction ~= direction or Slant.hover ~= hover)
+-- A slant belongs to the enemy side's plates; every plate type can take the rounded corners.
+local function Shape(config, scope)
+    local enabled, direction, power, hover = Style.NameplateShapeSettings(config)
+    if enabled and type(direction) ~= "table" and Kinds.Side[scope] ~= "enemy" then enabled = false end
+    return enabled == true, direction, power, hover
 end
 
-function Slant.SharedChanged(config)
-    local enabled, direction, power, hover = Style.NameplateShapeSettings(config)
-    return ShapeChanged(enabled, direction, hover) or enabled and Slant.power ~= power
+local function ShapeChanged(plan, enabled, direction, hover)
+    return enabled ~= (plan.enabled == true) or enabled and (plan.direction ~= direction or plan.hover ~= hover)
 end
 
-function Slant.Configure(config)
-    local enabled, direction, power, hover = Style.NameplateShapeSettings(config)
-    local changed = ShapeChanged(enabled, direction, hover)
-    Slant.enabled, Slant.direction, Slant.power, Slant.hover = enabled, direction, power, hover
-    Slant.rounded = type(direction) == "table"
+function Slant.SharedChanged()
+    for _, scope in ipairs(Kinds.List) do
+        local enabled, direction, power, hover = Shape(Kinds.Views[scope], scope)
+        local plan = plans[scope]
+        if ShapeChanged(plan, enabled, direction, hover) or enabled and plan.power ~= power then return true end
+    end
+    return false
+end
+
+-- settings: the bar settings of each plate type (Skin.lua Refresh).
+function Slant.Configure(settings)
+    local changed, any = false, false
+    for _, scope in ipairs(Kinds.List) do
+        local plan, config = plans[scope], settings[scope]
+        local enabled, direction, power, hover = false
+        if config then enabled, direction, power, hover = Shape(config, scope) end
+        if ShapeChanged(plan, enabled, direction, hover) then changed = true end
+        plan.enabled, plan.direction, plan.power, plan.hover = enabled, direction, power, hover
+        any = any or enabled
+    end
+    Slant.enabled = any
     return changed
 end
 
@@ -115,7 +139,7 @@ local function MaskChrome(state, uf, health, enabled)
     local flashed = ReplaceMask(state, "flash", flash)
     local bordered = ReplaceMask(state, "nativeBorder", border)
     local regions = enabled and overlays[health]
-    local hovered = ReplaceMask(state, "mouseHighlight", Slant.hover and regions and regions.mouseHighlight or nil)
+    local hovered = ReplaceMask(state, "mouseHighlight", state.hover and regions and regions.mouseHighlight or nil)
     local patterned = ReplaceMask(state, "pattern", regions and regions.pattern or nil, state.fillMask)
     return selected and dimmed and flashed and bordered and hovered and patterned
 end
@@ -134,7 +158,7 @@ function Slant.AcquireOverlay(uf, health, key, create)
         regions[key] = texture
     end
     local state = states[health]
-    if not state or not state.active or key == "mouseHighlight" and not Slant.hover then return texture end
+    if not state or not state.active or key == "mouseHighlight" and not state.hover then return texture end
     local mask = key == "pattern" and state.fillMask or state.mask
     if ReplaceMask(state, key, texture, mask) then return texture end
     state.pending = true
@@ -163,11 +187,8 @@ function Slant.Apply(uf, health, styled, writable, reset, visuals)
     if not NS.Public(health) then return false end
     if not health then return true end
     local state = states[health]
-    local enabled = styled and Slant.enabled
-    if enabled then
-        local prefix = P.PlatePrefix(uf)
-        enabled = prefix == "enemy" or Slant.rounded and prefix == "friendly"
-    end
+    local plan = plans[PlateScope(uf)] or NO_PLAN
+    local enabled = styled and plan.enabled
     if enabled then
         local nameOnly = P.HealthNameOnly(uf)
         enabled = NS.Public(nameOnly) and nameOnly ~= true
@@ -180,22 +201,22 @@ function Slant.Apply(uf, health, styled, writable, reset, visuals)
         if not NS.Public(fill) or not fill or not NS.Public(back) then return false end
     end
     if state and not state.pending and not state.visualPending and not reset and state.active == (enabled == true)
-        and state.direction == Slant.direction and state.hover == Slant.hover
+        and state.direction == plan.direction and state.hover == plan.hover
         and state.fill == fill and state.back == back then return true end
     if NS.InCombat() then
         local protected = uf:IsProtected()
         if not NS.Public(protected) or protected ~= false then return false end
     end
     if not state then
-        state = NewMask(health, writable, Slant.direction)
-        state.fillMask = Style.CreateShapeMask(health, Slant.direction)
+        state = NewMask(health, writable, plan.direction)
+        state.fillMask = Style.CreateShapeMask(health, plan.direction)
         states[health] = state
-    elseif state.direction ~= Slant.direction then
-        state.direction = Slant.direction
+    elseif state.direction ~= plan.direction then
+        state.direction = plan.direction
         Style.SetShapeMaskMedia(state.mask, state.direction)
         Style.SetShapeMaskMedia(state.fillMask, state.direction)
     end
-    state.hover = Slant.hover
+    state.hover = plan.hover
     local healthDone = MaskHealth(state, health, fill, back, reset)
     local chromeDone = MaskChrome(state, uf, health, enabled)
     state.pending = not (healthDone and chromeDone)

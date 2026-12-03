@@ -42,6 +42,7 @@ end
 local S = { catalog = NS.SuiteCatalog, instances = {} }
 NS.Suite, MSUFSuite = S, NS
 Load(arg[5] or root .. "/MSUF_Suite_Modules/Runtime.lua", "MSUF_Suite_Modules", {})
+dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, NS)
 local private = { NS = NS, Suite = S }
 Load(root .. "/MSUF_Suite_Nameplates/Modes.lua", "MSUF_Suite_Nameplates", private)
 Load(arg[3] or root .. "/MSUF_Suite_Nameplates/CVars.lua", "MSUF_Suite_Nameplates", private)

@@ -1,7 +1,8 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
 local Mode, Key = private.Mode, private.Key
-local KEEP, SHOW, CUSTOMIZE, HIDE, LOOK_BLIZZARD = Mode.KEEP, Mode.SHOW, Mode.CUSTOMIZE, Mode.HIDE, Mode.LOOK_BLIZZARD
+local KEEP, SHOW, CUSTOMIZE, HIDE = Mode.KEEP, Mode.SHOW, Mode.CUSTOMIZE, Mode.HIDE
+local Skinned = NS.NameplateKinds.Skinned
 local Style = NS.NameplateStyle
 -- The Blizzard nameplate CVars the Suite settings choose. Choice 1 of each
 -- setting keeps Blizzard's value: the context hands back what it changed.
@@ -47,7 +48,7 @@ local function Flags(module, key, settings, c, full)
     local flags = Style.CVarFlags(current)
     if flags == nil then return end
     if before[key] == nil then
-        local baseline = S.CVarBaseline and S.CVarBaseline("nameplates", key, current)
+        local baseline = S.CVarBaseline("nameplates", key, current)
         before[key] = Style.CVarFlags(baseline) or flags
     end
     local mask = 0
@@ -117,8 +118,8 @@ end
 -- Blizzard's rarity icon is bit 3 of the same CVar as the two health text
 -- flags. Compose one write so either control preserves the other.
 local function InfoDisplay(module, c)
-    local textMode = c.enemy and c.look ~= LOOK_BLIZZARD and c.enemyTextMode or KEEP
-    local rarityMode = c.enemy and c.look ~= LOOK_BLIZZARD and c.enemyRarityIcon or KEEP
+    local textMode = c.enemy and Skinned.hostile and c.enemyTextMode or KEEP
+    local rarityMode = c.enemy and Skinned.hostile and c.enemyRarityIcon or KEEP
     if textMode == KEEP and (rarityMode == KEEP or module.infoTextApplied) then Restore("nameplateInfoDisplay") end
     if textMode ~= KEEP or rarityMode ~= KEEP then
         local flags = Style.CVarFlags(C_CVar.GetCVar("nameplateInfoDisplay"))
@@ -138,13 +139,13 @@ local function InfoDisplay(module, c)
 end
 
 local function Casts(module, c)
-    local castEnabled = c.look == LOOK_BLIZZARD and KEEP or c.enemyCastEnabled
+    local castEnabled = not Skinned.any and KEEP or c.enemyCastEnabled
     if castEnabled == KEEP then
         Restore("nameplateShowCastBars")
     else
         module.context:CVar("nameplateShowCastBars", castEnabled == HIDE and "0" or "1")
     end
-    if c.enemyCastDisplay == KEEP or c.look == LOOK_BLIZZARD then
+    if c.enemyCastDisplay == KEEP or not Skinned.any then
         Restore("nameplateCastBarDisplay")
     else
         local mask = (c.enemyCastSpellName and 1 or 0)
@@ -159,7 +160,8 @@ end
 local function Auras(module, c)
     for _, group in ipairs(Style.AuraGroups) do
         local keys, key = Key[group.key], group.cvar
-        if c.look == LOOK_BLIZZARD or c[keys.AuraMode] ~= CUSTOMIZE then
+        local styled = group.key == "enemyNpc" and Skinned.hostile or Skinned[NS.NameplateKinds.OfUnit[group.key]]
+        if not styled or c[keys.AuraMode] ~= CUSTOMIZE then
             Restore(key)
         else
             local mask = (c[keys.Buffs] and 1 or 0)
@@ -168,13 +170,13 @@ local function Auras(module, c)
             LowBits(module, key, mask, 3)
         end
     end
-    Toggle(module, c.look == LOOK_BLIZZARD and KEEP or c.friendlyNpcDebuffs, "nameplateShowDebuffsOnFriendly")
-    if c.look == LOOK_BLIZZARD or c.auraScaleMode ~= CUSTOMIZE then
+    Toggle(module, not Skinned.friendlyNpc and KEEP or c.friendlyNpcDebuffs, "nameplateShowDebuffsOnFriendly")
+    if not Skinned.any or c.auraScaleMode ~= CUSTOMIZE then
         Restore("nameplateAuraScale")
     else
         module.context:CVar("nameplateAuraScale", string.format("%.1f", c.auraScalePercent / 100))
     end
-    if c.look ~= LOOK_BLIZZARD and (c.auraDebuffPadding or -1) >= 0 then
+    if Skinned.any and (c.auraDebuffPadding or -1) >= 0 then
         module.context:CVar("nameplateDebuffPadding", tostring(c.auraDebuffPadding))
     else
         Restore("nameplateDebuffPadding")
@@ -184,12 +186,12 @@ end
 -- Keep Blizzard's health-color bit and any future flags. The Suite
 -- role-color overlay is independent of both native warning modes.
 local function Signals(module, c)
-    if c.look == LOOK_BLIZZARD or c.threatSignalMode ~= CUSTOMIZE then
+    if not Skinned.hostile or c.threatSignalMode ~= CUSTOMIZE then
         Restore("nameplateThreatDisplay")
     elseif Style.CVarFlags(C_CVar.GetCVar("nameplateThreatDisplay")) then
         LowBits(module, "nameplateThreatDisplay", (c.threatHighlight and 1 or 0) + (c.threatFlash and 2 or 0), 2)
     end
-    local blizzard = c.look == LOOK_BLIZZARD
+    local blizzard = not Skinned.any
     Toggle(module, blizzard and KEEP or c.softTargetEnemy, "SoftTargetIconEnemy")
     Toggle(module, blizzard and KEEP or c.softTargetFriend, "SoftTargetIconFriend")
     Toggle(module, blizzard and KEEP or c.softTargetInteract, "SoftTargetIconInteract")
@@ -244,7 +246,7 @@ local function NpcLock(module, nameOnly, npcs, was)
     -- Entry: the native value under any override of the Suite's own.
     local current = C_CVar.GetCVar(NPC_PLATES)
     if not NS.Public(current) or type(current) ~= "string" then return "plates" end
-    local before = S.CVarBaseline and S.CVarBaseline("nameplates", NPC_PLATES, current) or current
+    local before = S.CVarBaseline("nameplates", NPC_PLATES, current) or current
     return (tonumber(before) or 0) > 0 and "names" or "plates"
 end
 

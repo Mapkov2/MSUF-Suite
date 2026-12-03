@@ -4,6 +4,9 @@ local Mode, Key, RoleKey = private.Mode, private.Key, private.RoleKey
 local LOOK_BLIZZARD = Mode.LOOK_BLIZZARD
 local Style = NS.NameplateStyle
 local Gradient = Style.Gradient
+local Kinds = NS.NameplateKinds
+local Views, Side = Kinds.Views, Kinds.Side
+-- By plate type: the border size and the health gradient plan of its plates.
 local outlineSizes, gradients = {}, {}
 local Layout, Roles, Text, Power, Threat = private.Layout, private.Roles, private.Text, private.Power, private.Threat
 local Level, CastTime, CVars, Auras, Status = private.Level, private.CastTime, private.CVars, private.Auras, private.Status
@@ -13,7 +16,9 @@ local FilterFriendlyName, RestoreFriendlyName = Names.Filter, Names.Restore
 local NameText = private.NameText
 local AuraDisplay, Extensions = private.AuraDisplay, private.Extensions
 local Textures = private.Textures
+local Listeners = private.SkinListeners
 local IN_COMBAT = { inCombat = true }
+local NO_SETTINGS = {}
 local M = {
     visuals = setmetatable({}, { __mode = "k" }),
     roles = setmetatable({}, { __mode = "k" }),
@@ -27,134 +32,49 @@ local M = {
     kicks = setmetatable({}, { __mode = "k" }),
     levelLabels = setmetatable({}, { __mode = "k" }),
     nativeLevelAlphas = setmetatable({}, { __mode = "k" }),
+    -- By plate type (Refresh): the bar settings, the castbar style and the target marker settings of its plates.
+    barSettings = {},
+    castbarStyle = {},
+    targetConfig = {},
     -- Unit frames whose plate a write held back (Layout, Level, CastTime,
     -- Auras): the end of combat applies those plates again.
     pendingPlates = setmetatable({}, { __mode = "k" }),
 }
 
-local function Safe(frame)
-    return frame and not NS.Safety.IsForbidden(frame)
-end
+local Safe, RestorePlateFonts, Visual, ShowVisual,
+    HideVisual, Facts, SetRole = private.BindPlateVisualState(M)
 
-local RestorePlateFonts = private.HealthAppearance.RestoreFonts
-
--- The color overlay follows Blizzard's filled StatusBar texture. No health,
--- cast progress or aura value is read or cached by this module.
-local function Visual(bar, markerOwner)
-    local visual = M.visuals[bar]
-    if visual then return visual end
-    visual = Style.CreateBorder(bar)
-    visual.back = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
-    visual.back:SetAllPoints(bar)
-    visual.back:Hide()
-    -- Blizzard may reapply its StatusBar texture after plate setup. A higher
-    -- sublayer keeps the role tint visible without repainting health ticks.
-    visual.fill = bar:CreateTexture(nil, "ARTWORK", nil, 3)
-    visual.fill:Hide()
-    visual.elite = markerOwner:CreateTexture(nil, "OVERLAY", nil, 7)
-    visual.elite:Hide()
-    visual.quest = markerOwner:CreateTexture(nil, "OVERLAY", nil, 7)
-    visual.quest:Hide()
-    M.visuals[bar] = visual
-    if not private.SlantedHealth.BindVisual(bar, visual) then Textures.RetryShape(markerOwner) end
-    return visual
-end
-
-local function ShowVisual(texture, shown)
-    if (texture._msufShown == true) == shown then return end
-    texture:SetShown(shown)
-    texture._msufShown = shown
-end
-
-local function HideVisual(visual)
-    if not visual then return end
-    ShowVisual(visual.back, false)
-    ShowVisual(visual.fill, false)
-    if visual.gradient then Gradient.Paint(nil, visual.gradient) end
-    Style.PaintTarget(visual, nil, false)
-    ShowVisual(visual.elite, false)
-    ShowVisual(visual.quest, false)
-    Style.PaintBorder(visual, nil, 0)
-end
-
-local Prefix = private.PlatePrefix
+local Prefix, PlateScope = private.PlatePrefix, private.PlateScope
 local UnitKinds, UnitKind = private.UnitKinds, NS.NameplateExtensions.UnitKind
 local scopes = private.SkinScopes
 local suppressed = scopes.suppressed
 local scopedSkins, ApplyAuras = false, Auras.Apply
 
--- The unit facts of one plate (its health bar), reused while the plate lives:
--- marker, quest, kind (the type role) and the threat-independent part of the
--- color role (Roles.Base). Plate setup, faction, level, classification and
--- power display changes read them; flags re-read only the base role; threat
--- events reuse everything and only evaluate the threat rules (Roles.Get).
-local function Facts(health)
-    local facts = M.facts[health]
-    if not facts then
-        facts = {}
-        M.facts[health] = facts
-    end
-    facts.marker, facts.quest, facts.kind, facts.colored, facts.wantsQuest = nil, nil, nil, false, false
-    facts.eligible = false
-    return facts
-end
-
-local function ReadFacts(uf, unit, facts)
-    local prefix = Prefix(uf)
-    local typeOnName = Names.typeColorInUse and prefix == "enemy"
-    if not prefix or (M.config.look == LOOK_BLIZZARD or not M.config[prefix]) and not typeOnName then return end
-    if not S.Public(unit) or type(unit) ~= "string" then return end
-    local focus = UnitIsUnit(unit, "focus")
-    if S.Public(focus) and focus == true then M.focusUF = uf end
-    local kind = UnitKinds[uf]
-    if kind ~= "enemyNpc" and kind ~= "neutralNpc" and kind ~= "friendlyNpc" then return end
-    local color = prefix == "enemy" and M.config.look ~= LOOK_BLIZZARD and M.config.enemyRoleColors and Roles.allowed
-    local keys = Key[prefix]
-    local elite, quest = M.config[keys.EliteMarker], M.config[keys.QuestMarker]
-    if not color and not elite and not quest and not typeOnName then return end
-    local classification = UnitClassification(unit)
-    if not S.Public(classification) then classification = false end
-    if elite then facts.marker = Roles.Marker(unit, classification) end
-    facts.wantsQuest = quest or color and M.config.enemyQuestColors and M.config.enemyQuestEnabled ~= false
-    if facts.wantsQuest then facts.quest = Roles.Quest(unit) end
-    if (color or typeOnName) and M.active then facts.kind = Roles.Classify(unit, classification) end
-    if color and M.active then
-        facts.colored = true
-        Roles.Base(facts, unit, uf, kind)
-    end
-end
-
--- Unit metadata is refreshed on identity/threat/quest events, never health ticks.
-local function SetRole(uf, unit, kind)
-    local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-    if not Safe(health) then return end
-    UnitKinds[uf] = kind or UnitKind(uf, unit)
-    M.units[health] = unit
-    local facts = Facts(health)
-    ReadFacts(uf, unit, facts)
-    M.roles[health] = facts.colored and Roles.Get(facts, unit, uf) or nil
-end
 
 local PaintHealth, PaintTarget, PaintFonts = private.HealthAppearance.Bind(M, ShowVisual, outlineSizes, Safe)
 
-local function PlateBars(uf, prefix)
-    local scope = M.scopedBars and (private.AppearanceScope(uf) or prefix) or prefix
-    local bars = M.scopedBars and M.scopedBars[scope]
-    return scope, bars or M.barSettings
+-- The plate's type and whether the skin styles it (its look is not Blizzard's and its side is switched on).
+local function PlateStyling(uf)
+    local scope = PlateScope(uf)
+    if not scope then return end
+    local config, prefix = Views[scope], Side[scope]
+    return scope, config.look ~= LOOK_BLIZZARD and config[prefix]
 end
 
 local function Paint(uf)
     if not M.active or not Safe(uf) then return end
-    local healthBars, castBars, config = uf.HealthBarsContainer, uf.CastBarsContainer, M.config
+    local healthBars, castBars = uf.HealthBarsContainer, uf.CastBarsContainer
     local health = healthBars and healthBars.healthBar
     if not Safe(health) then return end
     local cast = castBars and castBars.castBar
-    local prefix, unit, kind = Prefix(uf), M.units[health], UnitKinds[uf]
+    local scope = PlateScope(uf)
+    local config, prefix = scope and Views[scope] or M.config, scope and Side[scope]
+    local unit, kind = M.units[health], UnitKinds[uf]
     local onlyName, paintPlayerName
     if Names.nameOnlyEnabled then
         local facts = M.facts[health]
         local barHex = config.look ~= LOOK_BLIZZARD and prefix and config[prefix]
-            and private.HealthAppearance.RoleFillColor(health, prefix) or nil
+            and private.HealthAppearance.RoleFillColor(health, config, prefix) or nil
         onlyName, paintPlayerName = Names.ApplyNameOnly(uf, unit, facts and facts.kind, barHex, kind)
         if onlyName and S.Public(uf.isTarget) and uf.isTarget == true then M.nameOnlyTargetUF = uf end
     end
@@ -162,46 +82,44 @@ local function Paint(uf)
         and S.Public(uf.showOnlyName) and uf.showOnlyName == true then
         Names.SyncNPCHealth(uf, kind, onlyName)
     end
-    CastTime.Paint(cast, prefix, unit, uf)
-    KickReady.Paint(cast, prefix, unit)
-    Threat.Apply(uf)
+    CastTime.Paint(cast, prefix, unit, uf, config, scope)
+    KickReady.Paint(cast, prefix, unit, config)
+    Threat.Apply(uf, config)
     FilterFriendlyName(uf, prefix)
     if Status.Paint then Status.Paint(uf, prefix, unit) end
-    if onlyName then Level.Hide(uf) else Level.Paint(uf, prefix, unit) end
-    Layout.Apply(uf, prefix, config)
+    if onlyName then Level.Hide(uf) else Level.Paint(uf, prefix, unit, config) end
+    Layout.Apply(uf, prefix, scope)
     if Power.enemyEnabled then Power.ApplyEnemy(uf, health, prefix, unit) end
     local styled = prefix and config.look ~= LOOK_BLIZZARD and config[prefix] == true
-    local scope, bars = prefix, M.barSettings
-    if M.scopedBars then scope, bars = PlateBars(uf, prefix) end
     local outline, borderSize, borderColor
     if not styled or onlyName then
         if M.targetUF == uf then M.targetUF = nil end
         HideVisual(M.visuals[health])
-        if styled or Text.shared and prefix and config[prefix] then
-            PaintFonts(uf, health, cast, prefix)
+        if styled or Text.sharedBy[scope] and config[prefix] then
+            PaintFonts(uf, health, cast, scope)
         else
             RestorePlateFonts(uf, health, cast)
         end
     else
         local visual = Visual(health, uf)
         outline = visual
-        borderSize, borderColor = PaintHealth(uf, health, visual, prefix, scope, bars)
+        borderSize, borderColor = PaintHealth(uf, health, visual, scope)
         local gradient = gradients[scope]
         if gradient or visual.gradient then Gradient.PaintHealth(health, visual, gradient, uf, M.pendingPlates) end
-        PaintTarget(uf, health, visual, prefix)
-        PaintFonts(uf, health, cast, prefix)
+        PaintTarget(uf, health, visual, scope)
+        PaintFonts(uf, health, cast, scope)
     end
     if Mouseover.textInUse then Mouseover.Apply(uf, health, prefix, styled) end
     if Selection.inUse then
-        Selection.Apply(health, styled == true and not onlyName, uf, prefix, outline, borderSize, borderColor, scope, bars)
+        Selection.Apply(health, styled == true and not onlyName, uf, scope, outline, borderSize, borderColor)
     end
-    if Decor.inUse and not onlyName then Decor.Paint(uf, health, cast, prefix, unit) elseif onlyName then Decor.Restore(health) end
+    if Decor.inUse and not onlyName then Decor.Paint(uf, health, cast, scope, unit) elseif onlyName then Decor.Restore(health) end
     -- DoT colors are applied after the role tint.
-    AuraColors.Apply(uf, unit, prefix == "enemy" and not onlyName)
+    AuraColors.Apply(uf, unit, prefix == "enemy" and not onlyName, scope)
     if NameText.inUse then NameText.Apply(uf, prefix, unit, kind) end
     if M.extras then private.EasyFeatures.Paint(uf, health, cast, prefix, unit, styled and not onlyName, M.roles[health]) end
-    if onlyName then AuraDisplay.Restore(uf) else AuraDisplay.Apply(uf, unit, prefix == "enemy") end
-    if Extensions.inUse then Extensions.Apply(uf, health, cast, prefix, unit) end
+    if onlyName then AuraDisplay.Restore(uf) else AuraDisplay.Apply(uf, unit, prefix == "enemy", scope) end
+    if Extensions.inUse then Extensions.Apply(uf, health, cast, prefix, unit, styled) end
     if paintPlayerName then Names.PaintNameOnly(uf) end
 end
 
@@ -304,13 +222,13 @@ local function RefreshActive(self, contextOnly, auraColors)
             SetRole(uf, unit)
             local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
             if contextOnly and Safe(health) and not (scopedSkins and not scopes.Allowed(uf, unit) or suppressed[uf]) then
-                local prefix = Prefix(uf)
+                local scope, styled = PlateStyling(uf)
+                local prefix = scope and Side[scope]
                 local visual = health and self.visuals[health]
-                local styled = prefix and self.config.look ~= LOOK_BLIZZARD and self.config[prefix]
                 if Names.nameOnlyEnabled and Names.IsNameOnly(uf) or styled and not visual then Paint(uf)
                 else
                     FilterFriendlyName(uf, prefix)
-                    if styled then PaintHealth(uf, health, visual, prefix, PlateBars(uf, prefix)) end
+                    if styled then PaintHealth(uf, health, visual, scope) end
                     if auraColors then AuraColors.Apply(uf, unit, prefix == "enemy") end
                 end
             elseif not contextOnly or Safe(health) then
@@ -370,19 +288,19 @@ end
 
 local function RefreshRole(uf)
     local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-    local prefix = Prefix(uf)
+    local scope, styled = PlateStyling(uf)
     local visual = health and M.visuals[health]
-    if not Safe(health) or not prefix or M.config.look == LOOK_BLIZZARD or not M.config[prefix]
-        or scopedSkins and suppressed[uf] then
+    if not Safe(health) or not styled or scopedSkins and suppressed[uf] then
         Paint(uf)
         return
     end
     if Names.nameOnlyEnabled then
         local facts = M.facts[health]
-        if Names.RefreshRole(uf, facts and facts.kind, private.HealthAppearance.RoleFillColor(health, prefix)) then return end
+        local fill = private.HealthAppearance.RoleFillColor(health, Views[scope], Side[scope])
+        if Names.RefreshRole(uf, facts and facts.kind, fill) then return end
     end
     if not visual then return Paint(uf) end
-    PaintHealth(uf, health, visual, prefix, PlateBars(uf, prefix))
+    PaintHealth(uf, health, visual, scope)
     if M.extras then private.EasyFeatures.Role(uf, M.roles[health]) end
 end
 
@@ -390,7 +308,7 @@ local function RefreshTarget(uf, selectionChanged, selectedUnit)
     if not Safe(uf) then return end
     local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
     local unit = health and M.units[health]
-    if (Names.nameOnlyEnabled or scopedSkins or M.scopedBars) and unit then
+    if unit then
         local kind = UnitKind(uf, unit, selectedUnit)
         if kind ~= UnitKinds[uf] or Names.nameOnlyEnabled and Names.NeutralDisplayChanged(uf, unit, kind) then
             SetRole(uf, unit, kind)
@@ -404,15 +322,15 @@ local function RefreshTarget(uf, selectionChanged, selectedUnit)
         Names.PaintNameOnly(uf, selectionChanged)
         return true
     end
-    local prefix = Prefix(uf)
+    local scope, styled = PlateStyling(uf)
     local visual = health and M.visuals[health]
-    if not Safe(health) or not prefix or not visual or M.config.look == LOOK_BLIZZARD or not M.config[prefix] then
+    if not Safe(health) or not styled or not visual then
         Paint(uf)
         return
     end
-    PaintTarget(uf, health, visual, prefix)
+    PaintTarget(uf, health, visual, scope)
     if Decor.inUse then
-        Decor.Paint(uf, health, uf.CastBarsContainer and uf.CastBarsContainer.castBar, prefix, M.units[health])
+        Decor.Paint(uf, health, uf.CastBarsContainer and uf.CastBarsContainer.castBar, scope, M.units[health])
     end
 end
 
@@ -479,7 +397,7 @@ local function OnTargetChanged(self)
             OnAdded(self, nil, unit)
         end
     end
-    if self.config.auraDisplayEnabled then AuraDisplay.TargetChanged(current) end
+    AuraDisplay.TargetChanged(current)
     if Decor.inUse then Decor.TargetChanged(current) end
     if previous and previous ~= current then RefreshTarget(previous, true) end
     self.nameOnlyTargetUF = current and RefreshTarget(current, true, "target") and current or nil
@@ -683,30 +601,6 @@ local UNIT_EVENTS = { "UNIT_THREAT_SITUATION_UPDATE", "UNIT_THREAT_LIST_UPDATE",
     "UNIT_FACTION", "UNIT_FLAGS", "UNIT_CLASSIFICATION_CHANGED", "UNIT_LEVEL", "UNIT_DISPLAYPOWER" }
 local CONTEXT_EVENTS = { "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP",
     "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_SPECIALIZATION_CHANGED", "ZONE_CHANGED" }
-local AURA_CONFIG_EVENTS = { "SPELLS_CHANGED", "TRAIT_CONFIG_UPDATED", "ACTIVE_PLAYER_SPECIALIZATION_CHANGED",
-    "COOLDOWN_VIEWER_DATA_LOADED", "COOLDOWN_VIEWER_TABLE_HOTFIXED", "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" }
-
-local function OnAuraSpellsChanged(module)
-    if Extensions.usesRange then Extensions.RangeSpellChanged() end
-    if not module.auraSpellsListening then return end
-    AuraColors.Configure(module.config, true)
-    AuraDisplay.Configure(module.config, true)
-    RepaintAuraColors(module)
-end
-
--- Blizzard's Edit Mode feeds aura containers sample auras: on 12.1.0 the DoT
--- colors hide while it is open (AuraColors.SetEditMode).
-local function OnEditModeEnter()
-    AuraDisplay.SetEditMode(true)
-    AuraColors.SetEditMode(true)
-    RepaintAuraColors(M)
-end
-local function OnEditModeExit()
-    AuraDisplay.SetEditMode(false)
-    AuraColors.SetEditMode(false)
-    RepaintAuraColors(M)
-end
-
 -- Every plate listener also runs in combat (the context's allowCombat, kept
 -- explicit should the module ever move frames itself): restyling a native
 -- plate is not protected, and each handler checks combat where it matters.
@@ -714,40 +608,19 @@ local function Listen(self, event, callback)
     self.context:Event(event, callback, IN_COMBAT)
 end
 
-local function RefreshAggro(module, unit)
-    if not S.Public(unit) or type(unit) ~= "string" then return end
-    local uf = module.activeUnits[unit]
-    if not uf and (unit == "target" or unit == "focus") then
-        local plate = C_NamePlate.GetNamePlateForUnit(unit)
-        uf = Safe(plate) and plate.UnitFrame
-        if Safe(uf) then unit = uf.unit end
-    end
-    if Safe(uf) and not suppressed[uf] then
-        local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-        if Safe(health) then Selection.ThreatChanged(health, unit) end
-    end
-end
-
-local function OnHighlightThreat(module, event, unit)
-    local neutralEvent = event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_FLAGS"
-    local handler = neutralEvent and module.neutralHandler or module.unitEvents
-    handler(module, event, unit)
-    if event == "UNIT_THREAT_SITUATION_UPDATE" and S.Public(unit) and unit == "player" then
-        RefreshAggro(module, "target")
-        RefreshAggro(module, "focus")
-        return
-    end
-    RefreshAggro(module, unit)
-end
-
 function M:OnAggroTargetChanged(unit)
-    if self.active and Selection.aggroEnabled then RefreshAggro(self, unit) end
+    if self.active and Selection.aggroEnabled then Listeners.RefreshAggro(self, unit) end
 end
 
-function M:AggroHighlightSettingChanged()
-    local config = self.config
-    return not config.highlightAggroOverride and config.look ~= LOOK_BLIZZARD and config.enemy == true
-        and Selection.aggroEnabled ~= Style.AggroHighlightEnabled(config)
+M.AggroHighlightSettingChanged = Selection.SharedAggroChanged
+
+-- True while any plate type shows DoT colors or custom aura displays.
+local function AuraListeners()
+    for _, scope in ipairs(Kinds.List) do
+        local view = Views[scope]
+        if Kinds.Skinned[scope] and (view.auraColorsEnabled or NS.NameplateAuraDisplay.Active(M.config, scope)) then return true end
+    end
+    return false
 end
 
 local function ConfigureUnitEvents(module)
@@ -758,9 +631,9 @@ local function ConfigureUnitEvents(module)
     for _, event in ipairs(UNIT_EVENTS) do
         local callback = handler
         if event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_FLAGS" then
-            callback = aggro and OnHighlightThreat or neutral or handler
+            callback = aggro and Listeners.OnHighlightThreat or neutral or handler
         elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
-            callback = aggro and OnHighlightThreat or handler
+            callback = aggro and Listeners.OnHighlightThreat or handler
         end
         Listen(module, event, callback)
     end
@@ -807,32 +680,29 @@ function M:Enable()
     self:Refresh()
 end
 
+-- Every plate type has its own bar settings, castbar style, border size, gradient and target marker; the plates
+-- of a type read these by PlateScope(uf).
+local function ConfigureTypes(module)
+    local shared = Textures.SharedBars()
+    for _, scope in ipairs(Kinds.List) do
+        local view, side = Views[scope], Side[scope]
+        local bars = Style.BarSettings(view, shared)
+        module.barSettings[scope] = bars
+        module.castbarStyle[scope] = Textures.SharedCastbar(view, module.castbarStyle[scope])
+        module.targetConfig[scope] = Style.TargetConfig(view, bars, side)
+        outlineSizes[scope] = Style.OutlineSize(bars[side .. "OutlineMode"], bars[side .. "BorderEnabled"],
+            bars[side .. "BorderSize"], bars.hideHealthBarBorders)
+        gradients[scope] = Gradient and Gradient.Plan(bars, "health", gradients[scope])
+    end
+end
+
 function M:Refresh()
     CancelQuestRefresh(self)
     local c = self.config
-    local bars = Style.BarSettings(c, not c.barsOverride and Style.SharedBars())
-    self.barSettings = bars
-    self.castbarStyle = Textures.SharedCastbar(c, self.castbarStyle)
-    self.healthGradient = Gradient and Gradient.Plan(bars, "health", self.healthGradient)
-    local scopedBars
-    for _, scope in ipairs(NS.NameplateExtensions.OpacityScopes) do
-        local side = (scope == "enemy" or scope == "neutral") and "enemy" or "friendly"
-        local settings = Style.ScopeBars(bars, scope)
-        if settings ~= bars then
-            scopedBars = scopedBars or {}
-            scopedBars[scope] = settings
-        end
-        outlineSizes[scope] = Style.OutlineSize(settings[side .. "OutlineMode"], settings[side .. "BorderEnabled"],
-            settings[side .. "BorderSize"], settings.hideHealthBarBorders)
-        if Gradient and settings ~= bars and c[Style.AppearanceSwitch(scope, "textures")] then
-            gradients[scope] = Gradient.Plan(settings, "health", gradients[scope] ~= self.healthGradient and gradients[scope] or nil)
-        else
-            gradients[scope] = self.healthGradient
-        end
-    end
-    self.scopedBars = scopedBars
+    Kinds.Resolve(c)
+    ConfigureTypes(self)
     scopedSkins, ApplyAuras = scopes.Configure()
-    local repaintTextures = Textures.Configure(bars, self.castbarStyle, scopedBars)
+    local repaintTextures = Textures.Configure(self.barSettings, self.castbarStyle)
     Textures.PrepareFocus()
     Paint = Textures.inUse and PaintTexturedPlate or PaintPlate
     PaintAdded = Textures.focusFill and PaintFocusAdded or Paint
@@ -844,49 +714,26 @@ function M:Refresh()
     Layout.Configure(self.config)
     Roles.Configure(self.config)
     Text.Configure(self.config, self.castbarStyle)
-    NameText.Configure(self.config)
+    NameText.Configure()
     Names.ConfigureNameOnly()
-    self.targetConfig = Style.TargetConfig(self.config, bars)
-    self.friendlyTargetConfig = Style.TargetConfig(self.config, bars, "friendly")
     Power.ConfigureEnemy()
     Auras.Configure(c)
     CVars.Apply(self)
     Threat.Refresh()
     KickReady.Configure()
-    Selection.Configure(bars, scopedBars)
-    if private.EasyFeatures then private.EasyFeatures.Configure(self) end
-    self.extras = private.EasyFeatures and private.EasyFeatures.enabled
+    Selection.Configure(self.barSettings)
+    private.EasyFeatures.Configure(self)
+    self.extras = private.EasyFeatures.enabled
     Mouseover.Configure(self.extras and private.EasyFeatures.hoverPatterns)
     AuraColors.Configure(self.config)
     AuraDisplay.Configure(self.config)
     Status.Configure(self)
     Extensions.Configure(self)
-    if private.PersonalDisplay then private.PersonalDisplay.Configure(self) end
+    private.PersonalDisplay.Configure(self)
     CastTime.SyncEvents(self)
     Roles.SyncQuestEvents(self, OnQuestLogChanged, Extensions.usesQuestText)
     ConfigureUnitEvents(self)
-    local auraListeners = self.config.auraColorsEnabled or NS.NameplateAuraDisplay.Active(self.config)
-    for _, event in ipairs(AURA_CONFIG_EVENTS) do
-        if auraListeners or Extensions.usesRange and (event == "SPELLS_CHANGED" or event == "TRAIT_CONFIG_UPDATED"
-            or event == "ACTIVE_PLAYER_SPECIALIZATION_CHANGED") then
-            Listen(self, event, OnAuraSpellsChanged)
-        elseif self.auraSpellsListening or self.rangeSpellsListening then
-            self.context:RemoveEvent(event)
-        end
-    end
-    self.rangeSpellsListening = Extensions.usesRange
-    if auraListeners then
-        self.context:Callback("EditMode.Enter", OnEditModeEnter)
-        self.context:Callback("EditMode.Exit", OnEditModeExit)
-        -- Reconcile Edit Mode state in case it changed while the module was off.
-        AuraColors.SetEditMode(EditModeManagerFrame:IsEditModeActive(), false)
-        AuraDisplay.SetEditMode(EditModeManagerFrame:IsEditModeActive())
-        self.auraSpellsListening = true
-    elseif self.auraSpellsListening then
-        self.context:RemoveCallback("EditMode.Enter")
-        self.context:RemoveCallback("EditMode.Exit")
-        self.auraSpellsListening = nil
-    end
+    Listeners.Sync(self, AuraListeners())
     EachPlate(ApplyPlate)
     if repaintTextures then Textures.RestoreAll() end
     Status.EndRefresh()
@@ -903,15 +750,15 @@ function M:Disable()
     CancelQuestRefresh(self)
     self.active = false
     self.friendlyVisibility, self.friendlyVisibilityPending, self.friendlyVisibilityWriting, self.friendlyNpcNamesOnly = nil, nil, nil, nil
-    if private.EasyFeatures then private.EasyFeatures.Configure(self) end
-    self.castbarStyle = nil
+    private.EasyFeatures.Configure(self)
+    for scope in pairs(self.castbarStyle) do self.castbarStyle[scope] = nil end
     scopes.Disable()
     scopedSkins = nil
-    if Textures.Configure({}) then Textures.RestoreAll() end
+    if Textures.Configure(NO_SETTINGS, NO_SETTINGS) then Textures.RestoreAll() end
     Textures.PrepareFocus()
     Paint, PaintAdded = PaintPlate, PaintPlate
     Extensions.Disable()
-    if private.PersonalDisplay then private.PersonalDisplay.Disable() end
+    private.PersonalDisplay.Disable()
     AuraDisplay.Release()
     self.auraSpellsListening, self.rangeSpellsListening = nil, nil
     Decor.Disable()
@@ -951,5 +798,6 @@ Names.Bind(M)
 Auras.Bind(M)
 AuraColors.Bind(M, RepaintAuraColors)
 AuraDisplay.Bind(M, RepaintAuraColors, Listen)
+Listeners.Bind(M, Listen, RepaintAuraColors)
 Extensions.Bind(M)
 S.Install("nameplates", M)

@@ -284,7 +284,7 @@ local function Place(label, slot, state, anchor)
     local owner = anchor[2] == "name" and state.uf.name or state.health
     label:ClearAllPoints()
     P.Geometry.Point(label, anchor[1], owner, anchor[3], anchor[4] + slot.x, anchor[5] + slot.y)
-    local style = P.Text.styles[state.prefix]
+    local style = P.Text.styles[state.scope]
     S.SetFont(label, style and style.font or S.GlobalFontPath(), slot.size, "OUTLINE")
     label:SetTextColor(S.RGB(slot.color))
 end
@@ -331,7 +331,7 @@ function T.Apply(state, event)
     local names = P.FriendlyNames
     local wasNameOnly = state.questSlot or state.titleSlot
     if names and names.IsNameOnly(state.uf) then
-        local quest = names.KeepsQuestText and names.KeepsQuestText(state.uf)
+        local quest = names.KeepsQuestText(state.uf)
             and (state.plan.interaction.neutral.questSlot or DEFAULT_QUEST_SLOT)
         local title = scope and scope.titleSlot and NPC(state.kind) and scope.titleSlot
         if quest or title then return ApplyNameOnly(state, quest, title, event) end

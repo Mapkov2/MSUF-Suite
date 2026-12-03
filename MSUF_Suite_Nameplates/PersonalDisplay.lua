@@ -2,12 +2,18 @@ local _, private = ...
 local NS, S = private.NS, private.Suite
 local Personal = {}
 private.PersonalDisplay = Personal
+local Kinds = NS.NameplateKinds
 
 local default, suiteTexture, compact = 1, 2, 3
 local flat = "Interface\\Buttons\\WHITE8X8"
 local ownEvents = { "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "EDIT_MODE_LAYOUTS_UPDATED", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE" }
 local owner, eventFrame, current
 local active, waiting
+
+-- The player's own plate is no plate type: its incoming heals follow the settings of friendly players.
+local function HidesIncomingHeals()
+    return Kinds.Views.friendly.nameplateHideIncomingHeals == true
+end
 
 local function Available(region)
     if not NS.Public(region) or not region or NS.Safety.IsForbidden(region) then return false end
@@ -79,7 +85,10 @@ local function CreateAuras(parent)
     frame:SetEnabled(false)
     NS.Client.RealAurasOnly(frame)
     frame:SetFlowLayoutAnchorPoint("BOTTOMLEFT")
-    frame:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.LeftToRight, AnchorUtil.FlowDirection.BottomToTop)
+    -- Retail names the flow directions LeftToRight/BottomToTop, WoW Forever Right/Up.
+    local flow = AnchorUtil.FlowDirection
+    local across, up = flow and (flow.LeftToRight or flow.Right), flow and (flow.BottomToTop or flow.Up)
+    if across and up then frame:SetFlowLayoutGrowthDirection(across, up) end
     return { frame = frame, added = {} }
 end
 
@@ -137,7 +146,7 @@ local function Apply(record, config)
     record.healthHeight = Height(record.healthHeight, container, style == compact and 10 or nil)
     record.powerHeight = Height(record.powerHeight, power, style == compact and 5 or nil)
     if Available(health) then
-        local hide = config and config.nameplateHideIncomingHeals
+        local hide = config and HidesIncomingHeals()
         if hide or next(record.heals) then private.ExtensionLayout.IncomingHeals(record.heals, health, hide and 0 or 1) end
     end
     Auras(record, config)
@@ -172,8 +181,8 @@ end
 function Personal.Configure(module)
     owner = module
     local config = module.config
-    local enabled = module.active and config.look ~= private.Mode.LOOK_BLIZZARD
-        and (config.nameplateHideIncomingHeals == true or (config.nameplatePersonalStyle or default) ~= default
+    local enabled = module.active and Kinds.Skinned.friendly
+        and (HidesIncomingHeals() or (config.nameplatePersonalStyle or default) ~= default
             or (config.nameplatePersonalAuras or 1) ~= 1)
     if enabled and not active then
         if not eventFrame then

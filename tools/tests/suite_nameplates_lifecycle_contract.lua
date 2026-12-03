@@ -69,19 +69,35 @@ local NS = {
     IsCombatLocked = function() return combat end,
     ResolveTexture = function(key) return key end,
 }
+NS.PublicFunction = function(value) return NS.Public(value) and type(value) == "function" end
 local observed = 0
+local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+plateSupport.NameplateKinds(root, NS)
+local function Views(config) return plateSupport.NameplateViews(NS, config) end
 local private = {
     NS = NS, Suite = NS,
     Selection = { RepaintBackground = function() end },
     Layout = { Observe = function() observed = observed + 1 end },
     PlatePrefix = function(uf) return uf.isFriend and "friendly" or "enemy" end,
+    PlateScope = function(uf) return uf.isFriend and "friendly" or "enemy" end,
     HealthNameOnly = function(uf) return uf.showOnlyName end,
 }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeBars.lua"))("Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateAuraDisplay.lua"))("Suite", NS)
+assert(loadfile(source .. "/PlateTextureRegions.lua"))("Nameplates", private)
 assert(loadfile(source .. "/Textures.lua"))("Nameplates", private)
 local T = private.Textures
+local function ConfigureTextures(config, style, perType)
+    local views, styles = Views(config), {}
+    local settings = {}
+    for _, scope in ipairs(NS.NameplateKinds.List) do
+        settings[scope] = perType and perType[scope] or views[scope]
+        styles[scope] = style
+    end
+    return T.Configure(settings, styles)
+end
 
 -- A texture region that stores scalars only: the fixture must not allocate
 -- while a plate cycles, so growth with the collector stopped is the Suite's.
@@ -173,14 +189,15 @@ end
 -- different occupants. Neither their own alpha nor a denied restore may be
 -- carried to the next occupant once the frame is available again.
 do
-    local context = { NS = NS, Mode = { KEEP = 1, CUSTOMIZE = 2, HIDE = 3, LOOK_BLIZZARD = 2 } }
+    local context = { NS = NS, Textures = { HasHealthBackground = function() return false end }, PlateScope = function() return "friendly" end, Mode = { KEEP = 1, CUSTOMIZE = 2, HIDE = 3, LOOK_BLIZZARD = 2 } }
     assert(loadfile(source .. "/Mouseover.lua"))("Nameplates", context)
     assert(loadfile(source .. "/Selection.lua"))("Nameplates", context)
     local hover, selection = context.Mouseover, context.Selection
     local config = { look = 1, friendly = true, friendlyHealthTextVisible = false, selectionBorder = 3, selectionDim = 1, highlightAggroOverride = true }
     hover.Bind({ config = config, friendlyNames = {} })
+    local settings = Views(config)
     hover.Configure()
-    selection.Configure(config)
+    selection.Configure(settings)
     local function Label()
         local label = Region()
         label.alpha = .8
@@ -219,7 +236,7 @@ end
 ------------------------------------------------------------------ textures
 local config = { nativeHealthFillTexture = "health", nativeHealthBackgroundTexture = "healthBack",
     nativeCastFillTexture = "cast", nativeCastBackgroundTexture = "castBack" }
-T.Configure(config)
+ConfigureTextures(config)
 local uf, health, cast = Plate("nameplate1")
 local other, otherHealth, otherCast = Plate("nameplate2")
 
@@ -288,12 +305,12 @@ do
         and nativeHealth.barTexture.atlas == "UI-HUD-CoolDownManager-Bar", "the hidden health bar kept its custom fill")
     local offsets = nativeHealth.bgTexture.offsets
     config.nativeHealthBackgroundTexture = "another background"
-    T.Configure(config)
+    ConfigureTextures(config)
     T.Apply(nativeNameOnly)
     assert(nativeHealth.bgTexture.path == "another background" and nativeHealth.bgTexture.offsets == offsets,
         "changing only the fitted background asset also resized it")
     config.nativeHealthBackgroundTexture = "healthBack"
-    T.Configure(config)
+    ConfigureTextures(config)
     T.Restore(nativeNameOnly)
 end
 
@@ -377,7 +394,7 @@ do
     assert(forbiddenHealth.barTexture.textures == 0 and forbiddenHealth.barTexture.atlases == 0, "wrote a forbidden plate")
 
     -- Switching the textures off releases every plate, also a recycled one.
-    assert(T.Configure({}) == true, "switching textures off must ask for a release")
+    assert(ConfigureTextures({}) == true, "switching textures off must ask for a release")
     T.RestoreAll()
     assert(health.barTexture.atlas and health.bgTexture.atlas and cast.Background.atlas
         and otherHealth.barTexture.atlas and otherCast.Background.atlas, "switching textures off left Suite art")
@@ -395,6 +412,7 @@ local Auras = private.Auras
 local module = { active = true, config = { auraClickthrough = true },
     auraHooks = setmetatable({}, { __mode = "k" }), auraButtons = setmetatable({}, { __mode = "k" }), pendingPlates = {} }
 Auras.Bind(module)
+Auras.Configure(plateSupport.NameplateConfig(NS, module.config))
 
 local function Button()
     local button = { clicks = true, writes = 0 }
@@ -501,6 +519,7 @@ do
     -- Switched off: the hook stays (a secure hook cannot be removed), hands
     -- the clicks back and writes nothing more.
     module.config.auraClickthrough = false
+    Auras.Configure(plateSupport.NameplateConfig(NS, module.config))
     Auras.Apply(plate)
     assert(active[1].clicks == true and active[4].clicks == true and next(module.auraButtons) == nil,
         "switching click-through off kept aura buttons unclickable")
@@ -508,6 +527,7 @@ do
     auras:RefreshAuras()
     assert(active[5].clicks == true and active[5].writes == 0, "a disabled click-through wrote an aura button")
     module.config.auraClickthrough = true
+    Auras.Configure(plateSupport.NameplateConfig(NS, module.config))
     auras:RefreshAuras()
     assert(active[5].clicks == false and active[1].clicks == false, "re-enabled click-through missed buttons added meanwhile")
 end
@@ -525,7 +545,7 @@ do
     auras.LossOfControlFrame = { AuraItemFrame = loss }
     local config = module.config
     config.auraEnemyDebuffClickthrough, config.auraEnemyControlClickthrough = 3, 3
-    Auras.Configure(config)
+    Auras.Configure(plateSupport.NameplateConfig(NS, config))
     Auras.Apply(plate)
     assert(not buff.clicks and debuff.clicks and control.clicks and loss.clicks, "row override lost its inherited or explicit click state")
     assert(Reads() == 0, "the mixed row path used the homogeneous count")
@@ -544,7 +564,7 @@ do
     Auras.Apply(plate)
     assert(not buff.clicks and not debuff.clicks and not control.clicks and not loss.clicks, "enemy overrides leaked onto a friendly plate")
     config.auraFriendlyBuffClickthrough, config.auraFriendlyDebuffClickthrough, config.auraFriendlyControlClickthrough = 3, 3, 3
-    Auras.Configure(config)
+    Auras.Configure(plateSupport.NameplateConfig(NS, config))
     Auras.Apply(plate)
     assert(buff.clicks and debuff.clicks and control.clicks and loss.clicks, "disabling all friendly rows left owned clicks disabled")
     local unseen, unseenAuras = AuraPlate()
@@ -553,7 +573,7 @@ do
     assert(not module.auraHooks[unseenAuras], "disabled rows attached click-through hooks to a fresh plate")
     config.auraEnemyDebuffClickthrough, config.auraEnemyControlClickthrough = nil, nil
     config.auraFriendlyBuffClickthrough, config.auraFriendlyDebuffClickthrough, config.auraFriendlyControlClickthrough = nil, nil, nil
-    Auras.Configure(config)
+    Auras.Configure(plateSupport.NameplateConfig(NS, config))
 end
 
 -- An aura frame whose last lane is restricted or forbidden is not observed.
@@ -591,7 +611,9 @@ do
         end },
         Client = { isForever = false },
     }, { __index = NS })
+    dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, XNS)
     local P = { NS = XNS, Suite = XNS,
+        PlateConfig = function(uf) return XNS.NameplateKinds.Views[uf.isFriend and "friendly" or "enemy"] end,
         Geometry = { Point = function(region, ...) region:SetPoint(...) end },
         Layout = { Reapply = function() reapplied = reapplied + 1 end, CastWidthDelta = function() return 0 end,
             Restore = function() error("an active module reapplies its layout") end } }
@@ -628,7 +650,7 @@ do
     cast.Icon, cast.Text = Frame("icon"), Frame("text")
     local owner = { pendingPlates = {}, config = {}, active = true }
     local plan = { enemy = { foreground = true, iconAnchor = 2, raidAnchor = 2 } }
-    local state = { uf = uf, cast = cast, health = uf.HealthBarsContainer, owner = owner, prefix = "enemy" }
+    local state = { uf = uf, cast = cast, health = uf.HealthBarsContainer, owner = owner, prefix = "enemy", scope = "enemy" }
     local function Acquire()
         state.plan = plan
         L.Anchors(state)

@@ -10,7 +10,7 @@ Style.SlantedDirections = { "DEFAULT", "RIGHT_DOWN", "RIGHT_UP", "LEFT_DOWN", "L
 function Style.SlantedSettings(config)
     local bridge = NS.HostBridge
     local enabled, direction, power, hover = true, nil, true, true
-    if bridge and bridge.SharedSlantedBars then enabled, direction, power, hover = bridge.SharedSlantedBars() end
+    if bridge then enabled, direction, power, hover = bridge.SharedSlantedBars() end
     local selected = Style.SlantedDirections[config.slantedDirection]
     if SUFFIX[selected] then direction = selected end
     return enabled and config.look ~= 2 and config.enemySlantedHealth == true, SUFFIX[direction] and direction or nil, power, hover
@@ -51,7 +51,7 @@ end
 local function ApplySlice(region, path, rounded)
     if not rounded and not region._msufSuiteRoundedSlice then return end
     local bridge = NS.HostBridge
-    if bridge and bridge.ApplyNameplateShapeSlice then bridge.ApplyNameplateShapeSlice(region, path) end
+    if bridge then bridge.ApplyNameplateShapeSlice(region, path) end
     region._msufSuiteRoundedSlice = rounded or nil
 end
 

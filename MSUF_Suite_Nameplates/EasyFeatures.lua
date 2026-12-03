@@ -2,9 +2,12 @@ local _, private = ...
 local NS, Style = private.NS, private.NS.NameplateStyle
 local Features = {}
 private.EasyFeatures = Features
-local owner, config, generation = nil, nil, 0
-local StyleScopes = NS.NameplateExtensions
-local patterns, patternEvents, colors, order = {}, {}, {}, {}
+local owner, generation = nil, 0
+local StyleScopes, Kinds = NS.NameplateExtensions, NS.NameplateKinds
+local PlateScope = private.PlateScope
+local patterns, patternEvents = {}, {}
+-- By plate type: the highlight order, the cast tint colors and the size of the threat frame.
+local orders, colors, frameSizes = {}, {}, {}
 local sharedPatterns
 local states = setmetatable({}, { __mode = "k" })
 local casts = setmetatable({}, { __mode = "k" })
@@ -66,7 +69,7 @@ local function Pattern(state)
     local plan = state.patternPlan
     local chosen
     if plan then
-        for _, kind in ipairs(order) do
+        for _, kind in ipairs(orders[state.scope]) do
             local active = kind == "mouseover" and private.Mouseover.IsHovered(state.uf) or selected[kind] == state.uf
             local key = kind == "mouseover" and "hover" or kind
             if active and plan[key] then chosen = plan[key] break end
@@ -102,7 +105,7 @@ local function Pattern(state)
 end
 
 local function PaintName(state, hex)
-    if config.threatNameColor and hex and Writable(state.uf.name) then
+    if state.view.threatNameColor and hex and Writable(state.uf.name) then
         if not state.nameColor then
             CaptureName(state)
         end
@@ -113,20 +116,20 @@ local function PaintName(state, hex)
 end
 
 local function Threat(state, role)
-    local key = threatRoles[role] and private.RoleKey[role]
-    local hex = state.prefix == "enemy" and key and config[key.enabled] ~= false and config[key.color]
+    local key, view = threatRoles[role] and private.RoleKey[role], state.view
+    local hex = state.prefix == "enemy" and key and view[key.enabled] ~= false and view[key.color]
     state.threatHex, state.role = hex, role
     PaintName(state, hex)
-    if config.threatFrameColor and hex then
+    if view.threatFrameColor and hex then
         if not state.threat then state.threat = Style.CreateBorder(state.health) end
-        Style.PaintBorder(state.threat, state.health, owner.barSettings.highlightBorderSize or 2, hex)
+        Style.PaintBorder(state.threat, state.health, frameSizes[state.scope], hex)
     elseif state.threat then
         Style.PaintBorder(state.threat, state.health, 0)
     end
 end
 
 local function CastTint(state, locked)
-    if not config.castHealthColors or state.prefix ~= "enemy" or not state.active then
+    if not state.view.castHealthColors or state.prefix ~= "enemy" or not state.active then
         if state.castTint then state.castTint:Hide() end
         return
     end
@@ -154,7 +157,8 @@ local function CastTint(state, locked)
         state.castTint:Hide()
         return
     end
-    state.castTint:SetVertexColorFromBoolean(locked, colors.locked, colors.interruptible)
+    local palette = colors[state.scope]
+    state.castTint:SetVertexColorFromBoolean(locked, palette.locked, palette.interruptible)
     state.castTint:SetAlpha(state.opacity or 1)
     state.castTint:Show()
 end
@@ -163,7 +167,7 @@ local function Icon(state)
     local cast = state.cast
     local native = cast and cast.Icon
     local visible = Writable(native) and native:IsShown()
-    local enabled = config.castIconCombinedHeight and NS.Public(visible) and visible == true
+    local enabled = state.view.castIconCombinedHeight and NS.Public(visible) and visible == true
     if not enabled then
         if state.icon then state.icon:Hide() end
         if state.iconAlpha and Writable(native) then native:SetAlpha(state.iconAlpha) state.iconAlpha = nil end
@@ -198,24 +202,22 @@ local function Icon(state)
 end
 
 local function OnCast(cast)
-    if not Features.inUse or not config.castHealthColors then return end
-    local state = casts[cast]
-    if not state or not state.enabled or not Mutable(state) then return end
+    local state = Features.inUse and casts[cast]
+    if not state or not state.view.castHealthColors or not state.enabled or not Mutable(state) then return end
     local shown = cast:IsShown()
     state.active = NS.Public(shown) and shown == true
     CastTint(state)
 end
 
 local function OnInterruptibility(cast, locked)
-    if not Features.inUse or not config.castHealthColors then return end
-    local state = casts[cast]
-    if state and state.enabled and Mutable(state) then CastTint(state, locked) end
+    local state = Features.inUse and casts[cast]
+    if state and state.view.castHealthColors and state.enabled and Mutable(state) then CastTint(state, locked) end
 end
 
 local function OnIcon(cast)
     if not Features.inUse then return end
     local state = casts[cast]
-    if state and state.enabled and (config.castIconCombinedHeight or state.iconAlpha) and Mutable(state) then Icon(state) end
+    if state and state.enabled and (state.view.castIconCombinedHeight or state.iconAlpha) and Mutable(state) then Icon(state) end
 end
 
 local function OnCastEnd(cast)
@@ -280,17 +282,31 @@ function Features.UpdatePatternScope(uf, unit)
     Pattern(state)
 end
 
+-- Each plate type reads its own settings view. Returns whether any type uses a feature besides the patterns.
+local function CompileTypes()
+    local used = false
+    for _, scope in ipairs(Kinds.List) do
+        local view = Kinds.Views[scope]
+        orders[scope] = Style.HighlightOrder(view.highlightPriority and view.highlightOrder or nil)
+        colors[scope] = view.castHealthColors and {
+            interruptible = CreateColor(NS.RGB(view.castHealthInterruptible or "4fb3ff")),
+            locked = CreateColor(NS.RGB(view.castHealthLocked or "f39200")) } or nil
+        -- The frame is as thick as the highlight border of the type's bar look (MSUF's shared look unless the type has its own).
+        frameSizes[scope] = view.threatFrameColor and Style.BarSettings(view,
+            not view.barsOverride and Style.SharedBars()).highlightBorderSize or 2
+        used = used or view.castHealthColors or view.threatNameColor or view.threatFrameColor
+            or view.castIconCombinedHeight or view.castSeamLine
+    end
+    return used
+end
+
 function Features.Configure(module)
-    owner, config, generation = module, module.config, generation + 1
+    owner, generation = module, generation + 1
+    local config = module.config
     for _, state in pairs(states) do if Mutable(state) then RestoreName(state) end end
     CompilePatterns(config)
-    order = Style.HighlightOrder(config.highlightPriority and config.highlightOrder or nil)
-    if config.castHealthColors then
-        colors.interruptible = CreateColor(NS.RGB(config.castHealthInterruptible or "4fb3ff"))
-        colors.locked = CreateColor(NS.RGB(config.castHealthLocked or "f39200"))
-    end
-    Features.inUse = module.active and config.look ~= 2 and (next(patternEvents) or config.castHealthColors
-        or config.threatNameColor or config.threatFrameColor or config.castIconCombinedHeight or config.castSeamLine)
+    local used = CompileTypes()
+    Features.inUse = module.active and Kinds.Skinned.any and (next(patternEvents) or used)
     private.TargetResource.Configure(module)
     if not Features.inUse then
         Features.splitEnemyPatterns, Features.hoverPatterns = false, false
@@ -313,11 +329,14 @@ function Features.Paint(uf, health, cast, prefix, unit, styled, role)
                 state.icon, state.iconWidth, state.castDirty = nil, nil, nil
             end
             state.prefix, state.unit, state.enabled, state.cast = prefix, unit, true, cast
+            local scope = PlateScope(uf)
+            state.scope, state.view = scope, Kinds.Views[scope]
             state.nameTint = nil
             state.patternPlan = PatternPlan(uf, unit, prefix)
             Pattern(state)
             Threat(state, role)
-            if Writable(cast) and (config.castHealthColors or config.castIconCombinedHeight or config.castSeamLine) then
+            local view = state.view
+            if Writable(cast) and (view.castHealthColors or view.castIconCombinedHeight or view.castSeamLine) then
                 state.castDirty = true
                 casts[cast] = state
                 if not hooked[cast] then
@@ -330,15 +349,15 @@ function Features.Paint(uf, health, cast, prefix, unit, styled, role)
                     hooksecurefunc(cast, "UpdateIconShown", OnIcon)
                 end
                 OnCast(cast)
-                if config.castIconCombinedHeight or state.iconAlpha then Icon(state) end
-                if config.castSeamLine and not state.seam then
+                if view.castIconCombinedHeight or state.iconAlpha then Icon(state) end
+                if view.castSeamLine and not state.seam then
                     state.seam = cast:CreateTexture(nil, "OVERLAY")
                     state.seam:SetPoint("TOPLEFT", cast, "TOPLEFT")
                     state.seam:SetPoint("TOPRIGHT", cast, "TOPRIGHT")
                     state.seam:SetHeight(1)
                     state.seam:SetColorTexture(0, 0, 0, 1)
                 end
-                if state.seam then state.seam:SetShown(config.castSeamLine == true) end
+                if state.seam then state.seam:SetShown(view.castSeamLine == true) end
             else
                 if state.castDirty then RestoreCast(state) state.castDirty = nil end
             end
@@ -377,7 +396,7 @@ end
 function Features.NativeName(uf)
     if not Features.inUse then return end
     local state = states[uf]
-    if not state or not state.enabled or not config.threatNameColor or not state.threatHex
+    if not state or not state.enabled or not state.view.threatNameColor or not state.threatHex
         or uf.UpdateNameOverride or not Mutable(state) or not Writable(uf.name) then return end
     local shown = uf.name:IsShown()
     if not NS.Public(shown) or shown ~= true then return end

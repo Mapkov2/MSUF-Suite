@@ -178,6 +178,24 @@ local function StyleAuraRow(state, frame, style)
     return complete
 end
 
+-- The scale, alpha and layer a plate type's settings view sets on the native aura rows (nil when none differs).
+function G.AuraStyles(config, prefix)
+    local model = NS.NameplateAuraDisplay
+    local scope = model.Scope(prefix)
+    local styles
+    for _, row in ipairs(model.NativeRows) do
+        local key = model.Prefix(scope, row)
+        local scale, alpha = config[key .. "Scale"] or 100, config[key .. "Alpha"] or 100
+        local layer = config[key .. "Layer"] or 0
+        if scale ~= 100 or alpha ~= 100 or layer ~= 0 then
+            styles = styles or {}
+            styles[row.key] = { scale = scale ~= 100 and scale / 100 or nil,
+                alpha = alpha ~= 100 and alpha / 100 or nil, layer = layer ~= 0 and layer or nil }
+        end
+    end
+    return styles
+end
+
 function G.ApplyAuraStyles(state, uf, styles)
     if not styles then return not state.auraStyles or G.RestoreAuraStyles(state) end
     local auras = uf.AurasFrame
@@ -246,7 +264,9 @@ local function SetNameSpan(label, point, owner, relative, x, y, width)
     local edge = point:match("^TOP") or point:match("^BOTTOM") or ""
     local left = x
     if point:match("RIGHT$") then left = x - width
-    elseif not point:match("LEFT$") then left = x - width / 2 end
+    elseif not point:match("LEFT$") then
+        left = x - width / 2
+    end
     label:SetPoint(edge .. "LEFT", owner, relative, left, y)
     label:SetPoint(edge .. "RIGHT", owner, relative, left + width, y)
 end
@@ -346,12 +366,6 @@ function G.LimitNativeName(uf, setup, badgeShown, plan, width)
     points.centered = nil
     points.justify = justify
     return points
-end
-
-function G.CenterEnabled(kind, config)
-    local scope = NS.NameplateExtensions.OpacityScope(kind)
-    return scope and config[Key[scope].CenterName]
-        and not (kind == "friendlyNpc" and config.friendlyNPCs == private.Mode.NPC_NAMES_ONLY)
 end
 
 function G.CombatWritable(region)

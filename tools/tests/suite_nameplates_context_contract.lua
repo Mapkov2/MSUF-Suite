@@ -118,6 +118,7 @@ local Style = {
 }
 local SharedStyle = { AnchorPoints = {}, AnchorLabels = {} }
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("MSUF_Suite", SharedStyle)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("MSUF_Suite", SharedStyle)
 setmetatable(Style, { __index = SharedStyle.NameplateStyle })
 local function RGB(hex)
     if hex == "e5db00" then return .9, .86, 0 end
@@ -129,9 +130,10 @@ local NS = { NameplateStyle = Style, Client = {}, Finite = Finite, RGB = RGB, Is
     IsCombatLocked = function() return true end, Safety = {
     IsForbidden = function(frame) return frame.forbidden end,
 } }
-local S = { Public = Public, Finite = Finite, RGB = RGB,
+local S = { NameplateUnits = { "nameplate1", "nameplate2", "nameplate3" }, Public = Public, Finite = Finite, RGB = RGB,
     SetFont = function(region, ...) region:SetFont(...) end,
     Install = function(_, owner) module = owner end }
+dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, NS)
 local private = { NS = NS, Suite = S, Geometry = { LevelBadgeShown = function() return false end } }
 local function Component(name, methods)
     local component = {}
@@ -141,8 +143,10 @@ local function Component(name, methods)
     private[name] = component
     return component
 end
-local layout = Component("Layout", "Bind Configure Apply Restore RestoreAll Observe")
+local layout = Component("Layout", "Bind Configure Apply Restore RestoreAll Observe InvalidateName")
 function layout.NameLimits() Count("Layout.NameLimits") end
+Component("PersonalDisplay", "Configure Refresh Disable")
+Component("EasyFeatures", "Configure Restore Disable Paint")
 Component("Power", "Enable ConfigureEnemy Refresh Reapply Disable SetExtraTextEvents")
 Component("Threat", "Enable Apply Restore Disable Refresh")
 Component("Level", "Bind PaintNative Paint Hide RestoreNative")
@@ -151,7 +155,7 @@ Component("CVars", "Apply InstanceChanged")
 Component("Auras", "Bind Configure Apply Restore")
 Component("KickReady", "Bind Paint Restore Configure Disable OnCast")
 Component("Mouseover", "Bind Configure Restore Disable")
-Component("Selection", "Bind Apply Restore Configure RestoreAll")
+Component("Selection", "Bind Apply Restore Configure RestoreAll").highlights = {}
 Component("Decor", "Configure Paint Restore Disable TargetChanged")
 Component("AuraColors", "Bind Configure Apply Restore SetEditMode")
 Component("AuraDisplay", "Bind Configure Apply Restore Release Resume SetEditMode TargetChanged")
@@ -168,12 +172,16 @@ assert(loadfile(root .. "/MSUF_Suite_Nameplates/Roles.lua"))("nameplates", priva
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Text.lua"))("nameplates", private)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/FriendlyNames.lua"))("nameplates", private)
 NS.HostBridge = NS.HostBridge or {}
+NS.GroupActionsRestricted = function() return false end
+NS.HostBridge.HasFriendlyNPCColor = function() return false end
+NS.HostBridge.NPCColoring = Nothing
 NS.HostBridge.NameFormatter = function() return nil end
 NS.NameplatePortableText = { Stored = function() end, Resolve = function() end }
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateText.lua"))("Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/NameText.lua"))("nameplates", private)
 -- Keep presentation mocked while exercising the relocated real cast router
 -- and the entirely disabled extension lifecycle alongside this context test.
+C_Spell = { EnableSpellRangeCheck = function() end }
 local castPresentation = private.CastTime
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/CastTime.lua"))("nameplates", private)
 private.CastTime.Paint, private.CastTime.Restore = castPresentation.Paint, castPresentation.Restore
@@ -183,8 +191,11 @@ for _, file in ipairs({ "ExtensionLayout", "ExtensionText", "ExtensionEffects", 
 end
 NS.ResolveTexture = function() end
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/CastSettings.lua"))("Nameplates", private)
+assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateTextureRegions.lua"))("nameplates", private)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Textures.lua"))("nameplates", private)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/HealthAppearance.lua"))("nameplates", private)
+assert(loadfile(root .. "/MSUF_Suite_Nameplates/SkinListeners.lua"))("nameplates", private)
+assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateVisualState.lua"))("nameplates", private)
 assert(loadfile(override or root .. "/MSUF_Suite_Nameplates/Skin.lua"))("nameplates", private)
 private.SlantedHealth = { BindVisual = function() return true end }
 local applyText = private.Text.Apply
@@ -198,6 +209,8 @@ module.config = {
     enemyThreatWarningColor = "warning", enemyTappedColor = "tapped",
     enemyBackdropColor = "back", friendlyBackdropColor = "back",
 }
+-- Existing profiles supplied the same hostile palette to enemy and neutral NPCs.
+module.config = dofile(root .. "/tools/tests/suite_test_support.lua").NameplateConfig(NS, module.config)
 module.context = {
     Event = function(_, event, callback) events[event] = callback end,
     RemoveEvent = function(_, event) events[event] = nil end,
@@ -338,6 +351,8 @@ for _, forever in ipairs({ false, true }) do
     assert(counts["CVars.InstanceChanged"] == 1, "leaving the instance kept its friendly NPC display")
     Replay("PLAYER_ROLES_ASSIGNED")
     assert(not counts["CVars.InstanceChanged"], "an unchanged instance state applied the CVars again")
+    assert(module.visuals[plates[1].UnitFrame.HealthBarsContainer.healthBar].quest.shown,
+        "an outdoor quest did not mark its plate before the roster changed")
     units.nameplate1.quest = false
     Replay("GROUP_ROSTER_UPDATE")
     assert(not module.visuals[plates[1].UnitFrame.HealthBarsContainer.healthBar].quest.shown, "roster kept stale quest marks")
@@ -348,10 +363,10 @@ for _, forever in ipairs({ false, true }) do
     partyName = false
     Replay("GROUP_ROSTER_UPDATE")
     module.config.friendly = true
-    module.config.look = 2
+    module.config.look, module.config.enemyLook, module.config.neutralLook, module.config.friendlyLook, module.config.friendlyNpcLook = 2, 2, 2, 2, 2
     module:Refresh()
     Replay("PLAYER_ROLES_ASSIGNED")
-    module.config.look = 1
+    module.config.look, module.config.enemyLook, module.config.neutralLook, module.config.friendlyLook, module.config.friendlyNpcLook = 1, 1, 1, 1, 1
     module:Refresh()
     for _, event in ipairs({ "PLAYER_LEVEL_UP", "ZONE_CHANGED_NEW_AREA" }) do
         Event(event)
@@ -368,7 +383,7 @@ for _, forever in ipairs({ false, true }) do
     local held = mob.held
     mob.held = nil
     module.config.neutralPlateNameOnly, module.config.neutralPlateNameTypeColor = true, true
-    module.config.enemyNeutralColor, mob.reaction = "e5db00", 4
+    module.config[NS.NameplateKinds.Key("neutral", "enemyNeutralColor")], mob.reaction = "e5db00", 4
     module:Refresh()
     assert(module.roles[frame.HealthBarsContainer.healthBar] == "ThreatLost"
         and frame.name.textR == .85 and frame.name.textG == .05, "neutral NPC lost its actual threat bar color")
@@ -556,12 +571,14 @@ assert(guidReads == 0, "context refresh read group GUIDs")
 -- Native threat level 2 may receive its own color; the default keeps the
 -- combined warning and restricted threat still falls through to NPC type.
 module.config.enemyOtherTankEnabled = false
+NS.NameplateKinds.Resolve(module.config)
 private.Roles.Configure(module.config)
 local facts = { eligible = true, rest = "Melee" }
 local frame = plates[1].UnitFrame
 units.nameplate1.lead = 2
 assert(private.Roles.Get(facts, "nameplate1", frame) == "ThreatWarning")
 module.config.enemyThreatTransitionEnabled = true
+NS.NameplateKinds.Resolve(module.config)
 assert(private.Roles.Get(facts, "nameplate1", frame) == "ThreatTransition")
 units.nameplate1.lead = 1
 assert(private.Roles.Get(facts, "nameplate1", frame) == "ThreatWarning")

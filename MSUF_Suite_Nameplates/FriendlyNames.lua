@@ -8,7 +8,7 @@ local GROUP_NAMES_ONLY = private.Mode.GROUP_NAMES_ONLY
 local Names = { repairKinds = {} }
 private.FriendlyNames = Names
 local M
-local X = NS.NameplateExtensions
+local X, Kinds = NS.NameplateExtensions, NS.NameplateKinds
 local onlyNames = setmetatable({}, { __mode = "k" })
 local labelOwners = setmetatable({}, { __mode = "k" })
 local barOwners = setmetatable({}, { __mode = "k" })
@@ -53,7 +53,7 @@ function Names.Restore(name, uf)
         if uf then M.pendingPlates[uf] = true end
         return false
     end
-    if uf and private.Extensions and private.Extensions.inUse then private.Extensions.BeforeNameFilter(uf) end
+    if uf and private.Extensions.inUse then private.Extensions.BeforeNameFilter(uf) end
     name:SetAlpha(alpha)
     M.friendlyNames[name] = nil
     return true
@@ -65,7 +65,7 @@ function Names.Filter(uf, prefix)
         if M.friendlyNames[name] ~= nil then Names.Restore(name, uf) end
         return
     end
-    if not S.Public(uf.isPlayer) or uf.isPlayer ~= true or private.UnitKinds and private.UnitKinds[uf] ~= "friendlyPlayer" then
+    if not S.Public(uf.isPlayer) or uf.isPlayer ~= true or private.UnitKinds[uf] ~= "friendlyPlayer" then
         Names.Restore(name, uf)
         return
     end
@@ -83,14 +83,14 @@ function Names.Filter(uf, prefix)
     if party or raid then
         if M.friendlyNames[name] ~= nil and Names.Restore(name, uf) then
             local hover, extensions = private.Mouseover, private.Extensions
-            if hover.textInUse then hover.Apply(uf, health, prefix, M.config.look ~= private.Mode.LOOK_BLIZZARD and M.config[prefix]) end
+            if hover.textInUse then hover.Apply(uf, health, prefix, Kinds.Skinned.friendly and M.config[prefix]) end
             if extensions and extensions.inUse then extensions.ResumeName(uf) end
         end
         return
     end
     if M.friendlyNames[name] == nil then
         if not Writable(uf, name) then return end
-        if private.Extensions and private.Extensions.inUse then private.Extensions.BeforeNameFilter(uf) end
+        if private.Extensions.inUse then private.Extensions.BeforeNameFilter(uf) end
         local hover = private.Mouseover
         if hover.textInUse and not hover.ReleaseName(uf, name) then return end
         local alpha = name:GetAlpha()
@@ -160,7 +160,7 @@ function Names.RepairMissing(uf, unit, targetChanged)
     local value = UnitName(unit)
     if not S.Public(value) or not S.Public(uf.isTarget) or not S.Public(uf.isSimplified)
         or not S.Public(uf.forceShowUnitName) or not S.Public(uf.colorNameWithClassColor) or not S.Public(uf.hideRealmName)
-        or NS.GroupActionsRestricted and NS.GroupActionsRestricted()
+        or NS.GroupActionsRestricted()
         or not S.Public(UnitIsUnit(unit, "target")) or not S.Public(UnitIsUnit(unit, "mouseover")) then
         if missing and (not S.Public(value) or value and value ~= "") then
             name:SetText(value)
@@ -188,7 +188,7 @@ local function NativeNameOnly(uf, unit)
     local native = uf.showOnlyName
     if npcHealthBars[uf] or not S.Public(native) then return false end
     if native ~= nil then return native == true end
-    local display = UnitTreatAsPlayerForDisplay and UnitTreatAsPlayerForDisplay(unit)
+    local display = UnitTreatAsPlayerForDisplay(unit)
     if not S.Public(display) or display ~= true then return false end
     local friend = UnitIsFriend("player", unit)
     return S.Public(friend) and friend == true and C_CVar.GetCVarBool("nameplateShowOnlyNameForFriendlyPlayerUnits") == true
@@ -280,13 +280,13 @@ end
 function Names.RestoreNameOnly(uf)
     local state = onlyNames[uf]
     if not state then return end
-    if state.scope and private.Layout and private.Layout.InvalidateName then private.Layout.InvalidateName(uf) end
+    if state.scope then private.Layout.InvalidateName(uf) end
     local hadColor = state.colorR ~= nil
     state.scope, state.questText, state.colorR, state.retryColor, state.revision = nil, nil, nil, nil, nil
     state.nativeTintDirty = nil
     local restored = RestoreNameColor(uf, state)
     if not restored then state.deferredLabel = state.label end
-    if hadColor and private.NameText then private.NameText.ColorOwnerChanged(uf, false) end
+    if hadColor then private.NameText.ColorOwnerChanged(uf, false) end
     for region, alpha in pairs(state.alphas) do
         if Writable(uf, region) then
             local current = region:GetAlpha()
@@ -376,11 +376,11 @@ local function WatchBar(uf, state)
 end
 
 local function NameOnlyRGB(uf, state)
-    local config = M.config
+    local config = Kinds.Views[state.scope]
     local player, scope, unit = state.player, state.scope, state.unit
     local names = private.NameText
     local custom, explicit
-    if names and names.CustomNameColor then custom, explicit = names.CustomNameColor(scope) end
+    if names then custom, explicit = names.CustomNameColor(scope) end
     if explicit then return custom.r, custom.g, custom.b end
     if player == true and scope == "enemy" and config.enemyPlateNameClassColor then
         local _, class = UnitClass(unit)
@@ -436,7 +436,7 @@ local function ResolveNameColor(uf, state)
     state.bar, state.retryBar = nil, nil
     state.fallbackR, state.fallbackG, state.fallbackB, state.reaction = nil, nil, nil, nil
     state.colorR, state.colorG, state.colorB, state.retryColor, state.followsBar = NameOnlyRGB(uf, state)
-    if hadColor ~= (state.colorR ~= nil) and private.NameText then
+    if hadColor ~= (state.colorR ~= nil) then
         private.NameText.ColorOwnerChanged(uf, state.colorR ~= nil)
     end
 end
@@ -569,7 +569,7 @@ function Names.ApplyNameOnly(uf, unit, role, barHex, kind)
     if state.label and (state.unit ~= unit or state.player ~= player) and not RestoreNameColor(uf, state) then
         state.deferredLabel = state.label
     end
-    if state.scope ~= scope and private.Layout and private.Layout.InvalidateName then private.Layout.InvalidateName(uf) end
+    if state.scope ~= scope then private.Layout.InvalidateName(uf) end
     if state.scope ~= scope or state.unit ~= unit or state.player ~= player or state.role ~= role or state.barHex ~= barHex
         or state.revision ~= colorRevision or state.retryColor or state.retryBar or state.colorOnly ~= colorOnly
         or state.followsBar and state.bar ~= (uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar or uf.healthBar) then
@@ -663,7 +663,7 @@ function OnBarColor(bar, r, g, b)
     if state.label and state.colorR == r and state.colorG == g and state.colorB == b then return end
     local acquired = state.colorR == nil
     state.colorR, state.colorG, state.colorB = r, g, b
-    if acquired and private.NameText then private.NameText.ColorOwnerChanged(uf, true) end
+    if acquired then private.NameText.ColorOwnerChanged(uf, true) end
     ApplyNameColor(uf, state)
 end
 
@@ -684,6 +684,12 @@ function Names.RefreshFriendlyPalette(repaint)
     end
 end
 
+-- Whether the skin shows the name of a plate type on its bar plates: the type is styled and keeps its name visible.
+local function ShowsBarName(scope)
+    local config, side = Kinds.Views[scope], Kinds.Side[scope]
+    return Kinds.Skinned[scope] and config[side] and config[side .. "NameVisible"] ~= false and config[X.SkinKeys[scope]] ~= false
+end
+
 function Names.ConfigureNameOnly()
     local config = M.config
     colorRevision = colorRevision + 1
@@ -696,14 +702,11 @@ function Names.ConfigureNameOnly()
         and not friendlyNames
     Names.nameOnlyEnabled = config.enemyPlateNameOnly or Names.neutralNameOnly or friendlyNames
     Names.friendlyPlayerNames = config.friendlyNamesOnly == private.Mode.ALL_NAMES_ONLY or config.friendlyNamesOnly == GROUP_NAMES_ONLY
-    local styled = config.look ~= private.Mode.LOOK_BLIZZARD
-    local enemy = styled and config.enemy and config.enemyNameVisible ~= false
-    local friendly = styled and config.friendly and config.friendlyNameVisible ~= false
-    barNameKinds.enemyNpc = enemy and config.enemySkinEnabled ~= false
+    barNameKinds.enemyNpc = ShowsBarName("enemy")
     barNameKinds.enemyPlayer = barNameKinds.enemyNpc
-    barNameKinds.neutralNpc = enemy and config.neutralSkinEnabled ~= false
-    barNameKinds.friendlyPlayer = friendly and config.friendlySkinEnabled ~= false
-    barNameKinds.friendlyNpc = friendly and config.friendlyNpcSkinEnabled ~= false
+    barNameKinds.neutralNpc = ShowsBarName("neutral")
+    barNameKinds.friendlyPlayer = ShowsBarName("friendly")
+    barNameKinds.friendlyNpc = ShowsBarName("friendlyNpc")
         and config.friendlyNPCs ~= private.Mode.NPC_NAMES_ONLY and config.friendlyNPCs ~= private.Mode.HIDE
     local repair = Names.repairKinds
     repair.enemyNpc = config.enemyPlateNameOnly or barNameKinds.enemyNpc
@@ -719,7 +722,7 @@ function Names.ConfigureNameOnly()
             Names.RestoreNameOnly(uf)
         end
     end
-    if Names.nativeNpcNames and not nativeHooked and private.HookPlates and NamePlateUnitFrameMixin
+    if Names.nativeNpcNames and not nativeHooked and NamePlateUnitFrameMixin
         and NamePlateUnitFrameMixin.UpdateShowOnlyName then
         private.HookPlates("UpdateShowOnlyName", OnNativeNames)
         nativeHooked = true
