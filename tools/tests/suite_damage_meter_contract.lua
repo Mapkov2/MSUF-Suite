@@ -650,6 +650,33 @@ assert(Label(Row(win,1).bar.value)=="total1" and Label(Row(win,1).bar.max)=="max
 local value=Row(win,1).valueText.text
 assert(type(value)=="table" and value.format=="%s (%s)" and Label(value.args[1])=="abbr:total1" and Label(value.args[2])=="abbr:pps1",
     "secret values must go through AbbreviateNumbers and SetFormattedText")
+do
+    Suite.Client.requiresQuantityTag=true
+    local row=Row(win,1)
+    local fill,setRange=row.bar.SetValue,row.bar.SetMinMaxValues
+    local previousFill,previousRange=rawget(row.bar,"SetValue"),rawget(row.bar,"SetMinMaxValues")
+    function row.bar:SetValue(v,...)
+        assert(not IsSecret(v),"PTR refuses an untagged damage-bar value")
+        return fill(self,v,...)
+    end
+    function row.bar:SetMinMaxValues(min,max,...)
+        assert(not IsSecret(min) and not IsSecret(max),"PTR refuses an untagged damage-bar limit")
+        return setRange(self,min,max,...)
+    end
+    Enum.StatusBarInterpolation={ExponentialEaseOut=1}
+    for _,smooth in ipairs({false,true}) do
+        D.UseBarFill(smooth)
+        local session=D.FetchSession(win)
+        D.PaintSource(row,session.combatSources[1],1,session,win)
+        assert(row.bar.value==0 and Label(row.valueText.text.args[1])=="abbr:total1",
+            "the meter must paint the real text and clear an unsupported fill")
+        D.SetBar(row,10,5)
+        assert(row.bar.max==10 and row.bar.value==5,"public damage should restore the bar immediately")
+    end
+    row.bar.SetValue,row.bar.SetMinMaxValues=previousFill,previousRange
+    Suite.Client.requiresQuantityTag=nil
+    D.UseBarFill(false)
+end
 M.style.numberFormat,M.style.valueOrder,M.style.valueSeparator=5,5,3
 D.BuildValuePlan(M.style)
 D.SetValueText(Row(win,1),0,Secret("customtotal"),Secret("customrate"),Secret("customdenominator"),true)

@@ -9,6 +9,7 @@ local M = D.M
 local Public, Finite, Num = S.Public, S.Finite, D.Num
 -- The client's secret test (Platform.lua) for the row paint.
 local IsSecret = P.NS.IsSecret
+local Client = P.NS.Client
 -- The one native formatter of every amount, plain or secret (Data.lua).
 local Abbreviate = D.Abbreviate
 local TYPE, ICON, ROW_BORDER, VALUE_FORMAT = D.TYPE, D.ICON, D.ROW_BORDER, D.VALUE_FORMAT
@@ -393,7 +394,12 @@ local function SetPlainBar(row, maxValue, value)
     local bar = row.bar
     row.full = nil
     maxValue, value = Num(maxValue), Num(value)
-    if not IsSecret(maxValue) then
+    local secretMax, secretValue = IsSecret(maxValue), IsSecret(value)
+    -- shortcut: turn off the fill for restricted amounts until C_DamageMeter returns Quantity-tagged values.
+    if (secretMax or secretValue) and Client.requiresQuantityTag then
+        maxValue, value, secretMax, secretValue = 1, 0, false, false
+    end
+    if not secretMax then
         if maxValue ~= row.mMax then
             row.mMax = maxValue
             bar:SetMinMaxValues(0, maxValue)
@@ -402,7 +408,7 @@ local function SetPlainBar(row, maxValue, value)
         row.mMax = nil
         bar:SetMinMaxValues(0, maxValue)
     end
-    if not IsSecret(value) then
+    if not secretValue then
         if value ~= row.mVal then
             row.mVal = value
             bar:SetValue(value)
@@ -419,6 +425,9 @@ end
 -- 12.1.0, 12.1.5, Forever). The plain writes' memo stays empty here.
 local fillInterpolation
 local function SetSmoothBar(row, maxValue, value)
+    if Client.requiresQuantityTag and (IsSecret(maxValue) or IsSecret(value)) then
+        return SetPlainBar(row, 1, 0)
+    end
     local bar = row.bar
     row.full, row.mMax, row.mVal = nil, nil, nil
     bar:SetMinMaxValues(0, Num(maxValue), fillInterpolation)
