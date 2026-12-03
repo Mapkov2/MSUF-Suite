@@ -98,7 +98,9 @@ function Fields.Attach(ui)
     bar:SetPoint("BOTTOMLEFT", preview.host, "BOTTOMLEFT", MARGIN, LIFT)
     ui.dataTextFields = bar
     P.DataTextsShellPreview.Attach(ui)
-    preview.host:HookScript("OnSizeChanged", function() Fields.Show(ui) end)
+    preview.host:HookScript("OnSizeChanged", function()
+        if P.EditorShell.PageAttached(ui) then Fields.Show(ui) end
+    end)
     Fields.Show(ui)
 end
 

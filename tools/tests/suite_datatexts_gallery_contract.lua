@@ -178,9 +178,36 @@ P.Suite.DataTextNextBarID = nextBar
 -- A preset adds a bar and opens it; its preview shows the compass sample.
 Click(Shell().topActions.addBar)
 local gallery = Gallery("addBar")
+local previousShell = Shell()
 Click(gallery[1].button)
 local created = P.Suite.DataTextBarIDs(config)[3]
 assert(created and Scope() == "bar" .. created and Shell(), "adding a preset did not open the new bar editor")
+-- The host can deliver already queued native size events after detaching the old page wrapper.
+-- Only the new shell lays out its inspector and builds fields for the newly created bar.
+do
+    local current = Shell()
+    assert(current ~= previousShell and current.ctx.wrapper:GetParent() and not previousShell.ctx.wrapper:GetParent())
+    local paints, refresh = {}, mod.inspector.Refresh
+    mod.inspector.Refresh = function(ui, ...)
+        paints[ui] = (paints[ui] or 0) + 1
+        return refresh(ui, ...)
+    end
+    local function Resize(ui)
+        ui.body:SetSize(840, 530)
+        F.MenuWorld.FireScript(ui.body, "OnSizeChanged", 840, 530)
+        local preview = ui.preview.host
+        F.MenuWorld.FireScript(preview, "OnSizeChanged", preview:GetWidth(), preview:GetHeight())
+    end
+    local widthKey = "bar" .. created .. "Width"
+    assert(not previousShell.dataTextFields.fields[widthKey], "the previous bar already owns the new bar's width")
+    Resize(previousShell)
+    Resize(current)
+    mod.inspector.Refresh = refresh
+    assert(not paints[previousShell] and not previousShell.dataTextFields.fields[widthKey],
+        ("a retired resize repainted its inspector %d times or allocated the new width field (%s)")
+            :format(paints[previousShell] or 0, tostring(previousShell.dataTextFields.fields[widthKey] ~= nil)))
+    assert(paints[current] and current.dataTextFields.fields[widthKey], "the current bar did not lay out its editor")
+end
 local compassChoice = assert(P.DataTextsSourcePicker.Choices("compass")[1])
 assert(compassChoice.available and compassChoice.key == "compass" and compassChoice.index == P.Suite.DataTextSourceIndex.compass)
 local prefix = "bar" .. created

@@ -410,6 +410,13 @@ end
 
 Shell.Layout = Layout
 
+-- Menu2 detaches a retired page wrapper. Its queued size events can still arrive after a replacement
+-- has claimed the same module. Hidden wrappers which are still attached can lay out before display.
+function Shell.PageAttached(ui)
+    local wrapper = ui.ctx.wrapper
+    return not wrapper or wrapper:GetParent() ~= nil
+end
+
 ------------------------------------------------------------------ the shell
 local function NewUi(mod, ctx, body)
     local ui = { ctx = ctx, body = body, mod = mod, layerButtons = {}, scope = Scope(mod) }
@@ -550,7 +557,9 @@ function Shell.Attach(ctx, spec)
     M.TrackRefresh(ctx, function()
         if ui.elementPanel:IsVisible() then P.ElementList.Layout(ui.elementPanel) end
     end)
-    body:SetScript("OnSizeChanged", function() Layout(ui) end)
+    body:SetScript("OnSizeChanged", function()
+        if Shell.PageAttached(ui) then Layout(ui) end
+    end)
     Layout(ui)
     ui.building = nil
     return ui
