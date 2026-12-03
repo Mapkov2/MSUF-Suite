@@ -1,5 +1,6 @@
 local _, NS = ...
 local Card, Safety = NS.ItemTooltipCard, NS.Safety
+local Client = NS.SuiteCore().Client
 local Vitals = {}
 NS.TooltipVitals = Vitals
 
@@ -24,8 +25,17 @@ local function PublicUnit(unit)
     return Safety.Public(unit) and type(unit) == "string" and unit ~= ""
 end
 
-local function UnitFromData(data)
+local function UnitFromData(tooltip, data)
     if not Readable(data) then return end
+    -- SetUnit keeps its original C_TooltipInfo.GetUnit arguments for TooltipDataHandler rebuilds.
+    local info = Safety.Read(tooltip, "GetPrimaryTooltipInfo")
+    if Readable(info) then
+        local getter, args, primary = info.getterName, info.getterArgs, info.tooltipData
+        if Safety.Public(getter) and getter == "GetUnit" and Safety.Public(primary) and primary == data
+            and Readable(args) and PublicUnit(args[1]) then
+            return args[1]
+        end
+    end
     local lines = data.lines
     local first = Readable(lines) and lines[1]
     if Readable(first) and Safety.Public(first.type) and first.type == UNIT_NAME and PublicUnit(first.unitToken) then
@@ -302,12 +312,21 @@ local function WantsMirror(view)
     return config.mode == "show" and view.unitShown and not (view.unit or view.pending or view.mirror)
 end
 
+local function EndMirror(view)
+    view.mirror, view.mirrorDirty, view.mirrorPending = nil, nil, nil
+    HideBar(view.healthShape)
+    FadeNative(view, false)
+end
+
 local function StartMirror(view)
     local bar = view.healthSource
     if not WantsMirror(view) or Safety.Read(view.parent, "IsShown") ~= true
         or Safety.Read(bar, "IsShown") ~= true then return end
     local minimum, maximum = Safety.Call(bar, "GetMinMaxValues")
     local value = Safety.Call(bar, "GetValue")
+    -- Native StatusBar getters do not re-tag restricted values as Quantity.
+    if Client.requiresQuantityTag and (not Safety.Public(minimum) or not Safety.Public(maximum)
+        or not Safety.Public(value)) then return end
     if (Safety.Public(minimum) and minimum == nil) or not ValidMaximum(maximum)
         or (Safety.Public(value) and value == nil) or not FadeNative(view, true) then return end
     view.mirror = true
@@ -324,11 +343,16 @@ local function BindHealthSource(view)
     bar:HookScript("OnShow", function() StartMirror(view) end)
     bar:HookScript("OnHide", function()
         if not view.mirror then return end
-        view.mirror, view.mirrorDirty = nil, nil
-        HideBar(view.healthShape)
-        FadeNative(view, false)
+        EndMirror(view)
     end)
     bar:HookScript("OnValueChanged", function(_, value)
+        if Client.requiresQuantityTag then
+            if not Safety.Public(value) then
+                if view.mirror then EndMirror(view) end
+                return
+            end
+            if not view.mirror then StartMirror(view) return end
+        end
         if not view.mirror then return end
         if view.mirrorPending then
             view.mirrorDirty = true
@@ -447,6 +471,7 @@ local function ResumeMirror(view)
     local restyle = view.healthShape.style ~= config.health
     if not view.mirrorDirty and not restyle then return end
     local value = Safety.Call(view.healthSource, "GetValue")
+    if Client.requiresQuantityTag and not Safety.Public(value) then EndMirror(view) return end
     if Safety.Public(value) and value == nil then Stop(view) return end
     if view.mirrorDirty then
         view.mirrorDirty = nil
@@ -460,7 +485,7 @@ function Vitals.Native(tooltip, data)
         or Safety.IsForbidden(tooltip) then return end
     local view = nativeView
     local unit
-    if config.mode == "show" or config.power then unit = UnitFromData(data) end
+    if config.mode == "show" or config.power then unit = UnitFromData(tooltip, data) end
     if view.mirror and (unit or config.mode ~= "show") or not unit and (view.unit or view.pending) then Stop(view) end
     view.unitShown, view.mirrorPending = true, nil
     if unit then

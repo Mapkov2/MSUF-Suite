@@ -118,10 +118,11 @@ local HostBridge = {
 local function Call(target, name)
     if target and target[name] then return target[name](target) end
 end
+local client = {}
 local NS = {
     DB = { enabled = true }, IsCombatLocked = function() return combat end,
     SuiteCore = function()
-        return { HostBridge = HostBridge, ResolveTexture = function(name, fallback)
+        return { Client = client, HostBridge = HostBridge, ResolveTexture = function(name, fallback)
             resolves = resolves + 1
             return media[name] or fallback
         end, ResolveFont = function(name)
@@ -482,6 +483,48 @@ vitals.Refresh()
 assert(powerBar.shown and powerBar.points[1][4] == -54 and powerBar.points[2][4] == 8,
     "switching to Suite health did not move power to the card edges")
 GameTooltip:Hide()
+-- A restricted native StatusBar getter produces values without Quantity tags.
+mode, power = "show", false
+client.requiresQuantityTag = true
+vitals.Refresh()
+vitals.Native(GameTooltip, { type = 2, guid = Secret() })
+native:SetValue(.45)
+GameTooltip:Show()
+assert(unitBar.shown and native.alpha == 0, "a public value should still use the Suite appearance")
+local writes = unitBar.valueWrites
+native:SetValue(Secret())
+assert(unitBar.valueWrites == writes and not unitBar.shown and native.alpha == 1,
+    "a secret transition must hand the native health bar back to Blizzard")
+GameTooltip:Hide()
+vitals.Native(GameTooltip, { type = 2, guid = Secret() })
+GameTooltip:Show()
+assert(not unitBar.shown and native.alpha == 1,
+    "a tooltip with no readable unit or bar value must keep the native bar")
+GameTooltip:Hide()
+-- SetUnit's replayable request carries the unit token independently of the payload.
+-- During the post-call neither the GUID nor the first line exposes that token.
+do
+    mode, power = "show", true
+    vitals.Refresh()
+    local data = { type = 2, guid = Secret(), lines = { { type = 1, unitToken = Secret() } } }
+    local primary = { getterName = "GetUnit", getterArgs = { "target" }, tooltipData = data }
+    function GameTooltip:GetPrimaryTooltipInfo() return primary end
+    native:SetValue(Secret())
+    local reads = unitCalls
+    vitals.Native(GameTooltip, data)
+    GameTooltip:Show()
+    assert(unitCalls > reads and unitBar.shown and native.alpha == 0,
+        "SetUnit's public token must draw the real health bar with protected tooltip data")
+    GameTooltip:Hide()
+    local other = { type = 2, guid = Secret() }
+    vitals.Native(GameTooltip, other)
+    GameTooltip:Show()
+    assert(not unitBar.shown and native.alpha == 1, "an older primary request cannot identify new unit data")
+    GameTooltip.GetPrimaryTooltipInfo = nil
+    GameTooltip:Hide()
+end
+client.requiresQuantityTag = nil
+
 -- The options can load the renderer before the controller enables it.
 local cold = setmetatable({}, { __index = NS })
 assert(loadfile(root .. "/MSUF_Suite_Tooltips/UnitTooltipVitals.lua"))("Tooltips", cold)
