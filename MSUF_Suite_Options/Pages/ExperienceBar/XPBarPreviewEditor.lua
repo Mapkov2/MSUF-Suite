@@ -34,6 +34,8 @@ end
 
 local function Open(editor, handle)
     if not handle or P.Combat() or not editor.ui.stage:IsVisible() then return false end
+    -- The HUD tab: the text's part in the tab's inspector (owner rule 2).
+    if editor.ui.selectPart then return editor.ui.selectPart(handle.spec.id) end
     editor.properties:Select(handle.spec.id)
     local exact = P.Meta(PAGE, ID, handle.spec.prefix .. "Size", "setting", SECTION)
     local called, opened, focused = M.SearchBridge.OpenSearchTarget(PAGE, "", nil, nil, {}, exact)
@@ -61,6 +63,7 @@ local function Selected(editor, handle)
     if handle then editor.properties:Select(handle.spec.id) end
     for _, target in ipairs(editor.kit.list) do P.PreviewInteraction.Outline(target, target == handle and target:IsVisible()) end
     if editor.selection then M.PreviewSelectionBar.Refresh(editor.ui.stage) end
+    if editor.ui.picked then editor.ui.picked(handle) end
 end
 
 local function Drag(editor, handle, phase)
@@ -103,7 +106,6 @@ local function Add(editor, spec)
         function(x, y, dragged) return Write(editor, handle, x, y, dragged) end,
         { follow = Follow, scale = function() return view.host:GetEffectiveScale() end })
     HM.SkipHistoryCheckpoint(handle)
-    M.AddTooltip(handle, Tr(spec.label), Tr("Drag or use arrows to move; click for settings."), { hook = true })
     ui.targets[spec.id] = handle
     return handle
 end
@@ -153,6 +155,7 @@ local function SelectionBar(editor, parent, y)
             return true
         end,
     })
+    P.PreviewInteraction.DropOpenSettings(bar)
     bar:SetParent(parent)
     bar:ClearAllPoints()
     bar:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y)
@@ -197,7 +200,7 @@ local function Controller(editor)
         drag = function(handle, phase) Drag(editor, handle, phase) end,
         escape = function() editor.kit:Release() end,
         tab = function(backwards)
-            if editor.kit:Typing() or P.Combat() then return false end
+            if not editor.selection or editor.kit:Typing() or P.Combat() then return false end
             return M.PreviewSelectionBar.CycleHandle(ui.stage, backwards)
         end,
     })
@@ -221,15 +224,22 @@ local function Controller(editor)
     end
 end
 
-function Editor.Build(ui, parent, y, width)
+-- opts.hud: the HUD tab (HUDIndicatorPreview.lua) has its own selection row and the texts' settings in its
+-- inspector, so no selection bar and no text property panel here (one control per setting).
+local NO_PROPERTIES = { Select = function() end }
+function Editor.Build(ui, parent, y, width, opts)
     local editor = { ui = ui, parent = parent, inputEpoch = 0, config = S.Config(ID) }
     ui.xpEditor = editor
     Controller(editor)
-    y = SelectionBar(editor, parent, y)
-    editor.properties, y = P.XPBarTextOptions.Build(ui.ctx, parent, y, width, function(id)
-        local handle = ui.targets[id]
-        if handle then editor.kit:Select(handle) else editor.properties:Select(id) end
-    end)
+    if opts and opts.hud then
+        editor.properties = NO_PROPERTIES
+    else
+        y = SelectionBar(editor, parent, y)
+        editor.properties, y = P.XPBarTextOptions.Build(ui.ctx, parent, y, width, function(id)
+            local handle = ui.targets[id]
+            if handle then editor.kit:Select(handle) else editor.properties:Select(id) end
+        end)
+    end
     ui.stage:HookScript("OnHide", function() Suspend(editor) end)
     ui.stage:HookScript("OnShow", function()
         ui.stage:RegisterEvent("PLAYER_REGEN_DISABLED")

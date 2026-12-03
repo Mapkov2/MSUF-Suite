@@ -150,7 +150,7 @@ local function Load(kind, forever)
         Dispatch = function(callback, ...) return callback(...) end,
         Client = { isForever = forever == true },
         AnchorPoints = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" } }
-    suite.Suite = { instances = {}, editMode = false }
+    suite.Suite = { instances = {}, editMode = false, Navigation = {} }
     local runtime = suite.Suite
     runtime.ApplyOwnedLayer = function() return false end
     runtime.ApplyOwnedChildLayer = function() return false end
@@ -189,6 +189,7 @@ local function Load(kind, forever)
     MSUFSuite = suite
     -- The host bridge's getters read MSUF's globals at call time, as in the client.
     dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, suite)
+    assert(loadfile(root .. "/MSUF_Suite/Core/QoLCardPalette.lua"))("MSUF_Suite", suite)
     local private = {}
     for _, file in ipairs({ "Bootstrap", "NativeExperienceBar", "ExperienceTrack", "ExperienceBarText", "ExperienceOptimizer",
         "ExperienceBar", "ExperienceBarSlot" }) do
