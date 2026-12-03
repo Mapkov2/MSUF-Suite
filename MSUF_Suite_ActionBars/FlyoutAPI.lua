@@ -162,7 +162,7 @@ function API.Delete(id)
         local name = PublicText(GetMacroInfo(index))
         local update = name and GetMacroIndexByName(name) == index
         DeleteMacro(index)
-        if update and AB.Virtual then AB.Virtual.UpdateFlyoutName(name, nil) end
+        if update then AB.Virtual.UpdateFlyoutName(name, nil) end
     end
     table.remove(F.Store().list, position)
     return F.Changed()
@@ -185,7 +185,7 @@ function API.Rename(id, name)
             flyout.name = oldName
             return nil, failure
         end
-        if update and AB.Virtual and name ~= oldMacroName then AB.Virtual.UpdateFlyoutName(oldMacroName, name) end
+        if update and name ~= oldMacroName then AB.Virtual.UpdateFlyoutName(oldMacroName, name) end
     end
     return F.Changed()
 end
