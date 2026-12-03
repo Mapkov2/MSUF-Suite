@@ -45,7 +45,9 @@ raw(4*integer()) # line info
 for _ in range(integer()):
     string();integer();integer()
 upnames = [string() for _ in range(integer())]
-assert set(upnames) in ({'M','api','AB'}, {'feedbackDesaturate','feedbackAlpha','api','AB'}), upnames
+quantity_upvalues = {'feedbackDesaturate', 'feedbackAlpha', 'feedbackDuration', 'requiresQuantityTag',
+                     'feedbackDesatCurve', 'IsSecret', 'feedbackAlphaCurve'}
+assert set(upnames) in ({'M','api','AB'}, {'feedbackDesaturate','feedbackAlpha','api','AB'}, quantity_upvalues), upnames
 assert pos == len(DATA), 'unparsed bytecode tail'
 assert source and 'MSUF_Suite_ActionBars/Paint.lua' in source, source
 
@@ -59,16 +61,20 @@ def public(value):
         raise SecretTestError('attempt to perform boolean test on a secret value')
     return value is not None and value is not False
 
-def run(desaturate=True, cooldown_alpha=100, result=SECRET, active=True, duration=True, feedback=None):
+def run(desaturate=True, cooldown_alpha=100, result=SECRET, active=True, duration=True, feedback=None, quantity_tag=False):
     writes = []
     icon = {'SetDesaturation': lambda self, v: writes.append(('desaturation', v))}
     button = {'icon': icon, 'SetAlpha': lambda self, v: writes.append(('alpha', v))}
     obj = {'EvaluateRemainingDuration': lambda self, curve: result}
     config = {'desaturateCooldown': desaturate, 'cooldownAlpha': cooldown_alpha}
     # The real compiled function's upvalue ordering, as verified by luac -l.
-    byname = {'M': {'config': config}, 'api': {'CooldownDuration': lambda slot, ignore: obj if duration else None},
+    def cooldown_duration(slot, ignore): return obj if duration else None
+    byname = {'M': {'config': config}, 'api': {'CooldownDuration': cooldown_duration},
            'AB': {'desatCurve': 'desat', 'alphaCurve': 'alpha'},
-           'feedbackDesaturate': desaturate, 'feedbackAlpha': cooldown_alpha < 100}
+           'feedbackDesaturate': desaturate, 'feedbackAlpha': cooldown_alpha < 100,
+           'feedbackDuration': cooldown_duration, 'requiresQuantityTag': quantity_tag,
+           'feedbackDesatCurve': 'desat', 'IsSecret': lambda value: isinstance(value, Secret),
+           'feedbackAlphaCurve': 'alpha'}
     ups = [byname[name] for name in upnames]
     registers = {0: {'button': button, 'slot': 1, 'feedback':feedback}, 1: active}
     pc, top, steps = 0, 2, 0
@@ -132,6 +138,12 @@ cases = [
     ('desaturation secret', {},SECRET,[('desaturation',SECRET),('alpha',1)]),
     ('both secret', {'cooldown_alpha':50},SECRET,[('desaturation',SECRET),('alpha',SECRET)]),
 ]
+if 'requiresQuantityTag' in upnames:
+    cases.extend([
+        ('12.2 plain desaturation', {'quantity_tag': True}, 1, [('desaturation', 1), ('alpha', 1)]),
+        ('12.2 restricted desaturation', {'quantity_tag': True, 'cooldown_alpha': 50}, SECRET,
+         [('desaturation', 0), ('alpha', SECRET)]),
+    ])
 failures=[]
 for name,args,result,expected in cases:
     try:

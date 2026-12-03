@@ -427,7 +427,7 @@ local S = {
     USABLE_TINT = {},
     Public = function() return true end,
 }
-local NS = {IsSecret=function() return false end}
+local NS = {Client={}, Safety={}, IsSecret=function() return false end}
 local AB = {
     M = {}, Diagnostics = {},
     ENUM = { PROC_GLOW={BLIZZARD=1, PIXEL=2, NONE=3},
