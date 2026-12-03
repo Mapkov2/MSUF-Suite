@@ -24,8 +24,10 @@ end
 local function Observe()
     local mail, compose = _G.MailFrame, _G.SendMailFrame
     local subject, recipient = _G.SendMailSubjectEditBox, _G.SendMailNameEditBox
+    -- Retail 12.1.0 and 12.1.5 lack it; this file runs on Forever only.
+    local codEnabled = C_Mail.IsCODEnabled
     local forbidden = Suite.Safety.IsForbidden
-    if not (mail and compose and subject and recipient and Suite.Finite(ATTACHMENTS_MAX_SEND)) then return end
+    if not (codEnabled and mail and compose and subject and recipient and Suite.Finite(ATTACHMENTS_MAX_SEND)) then return end
     if forbidden(mail) or forbidden(compose) or forbidden(subject) then return end
 
     local function ComposeVisible()
@@ -44,7 +46,7 @@ local function Observe()
         if not pending then return end
         pending = nil
         if userEdited or Suite.InCombat() or not ComposeVisible() then return end
-        local mode, cod = compose.sendMode, C_Mail.IsCODEnabled()
+        local mode, cod = compose.sendMode, codEnabled()
         if not Suite.Public(mode) or mode ~= "send" or not Suite.Public(cod) or cod ~= false then return end
         if forbidden(subject) then return end
         local text = subject:GetText()

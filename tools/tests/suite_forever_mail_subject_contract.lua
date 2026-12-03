@@ -6,7 +6,7 @@ local function Check(value, message)
     checks = checks + 1
 end
 
-local function Boot(forever)
+local function Boot(forever, withoutCodReader)
     local world = { items = {}, timers = {}, writes = 0, name = "Recipient-Realm", subject = "" }
     local function Frame()
         local frame = { hooks = {} }
@@ -49,6 +49,7 @@ local function Boot(forever)
         end,
         IsCommandPending = function() return world.mailPending == true end,
     }
+    if withoutCodReader then C_Mail.IsCODEnabled = nil end
     C_Timer = { After = function(delay, fn)
         Check(delay == 0, "attachment refresh must have a single next-frame delay")
         world.timers[#world.timers + 1] = fn
@@ -203,6 +204,13 @@ w.externalSubject, w.items = nil, {}
 w:Event("MAIL_SEND_INFO_UPDATE")
 w:Flush()
 Check(w.subject == "Third-party subject", "addon took ownership of text applied by another handler")
+
+-- A client without the C.O.D. reader keeps its native subject handling.
+w = Boot(true, true)
+w.visible = true
+w:Attach("Runecloth", 1)
+w:Flush()
+Check(w.writes == 0 and w.subject == "", "a client without C_Mail.IsCODEnabled must keep its native subject")
 
 w = Boot(false)
 w.visible = true
