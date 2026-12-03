@@ -9,6 +9,8 @@
 ## IconTexture: Interface\AddOns\MSUF_Suite\Media\SuiteIcon.tga
 
 Menu\Bridge.lua
+Menu\ChangelogData.lua
+Menu\ChangelogArchive.lua
 Menu\Changelog.lua
 Menu\EditorContent.lua
 Menu\Controls.lua

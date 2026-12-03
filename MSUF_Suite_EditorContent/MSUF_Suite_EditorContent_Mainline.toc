@@ -9,8 +9,6 @@
 ## IconTexture: Interface\AddOns\MSUF_Suite\Media\SuiteIcon.tga
 
 Bootstrap.lua
-..\MSUF_Suite_Options\Menu\ChangelogData.lua
-..\MSUF_Suite_Options\Menu\ChangelogArchive.lua
 ..\MSUF_Suite_Options\Menu\MediaValues.lua
 ..\MSUF_Suite_Options\Menu\AnchorGrid.lua
 ..\MSUF_Suite_Options\Menu\AnchorGridWidget.lua

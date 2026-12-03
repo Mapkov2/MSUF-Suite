@@ -39,7 +39,9 @@ Suite.API = API
 ------------------------------------------------------------------ dashboard
 function API.StageFactoryReset() return Suite.Database.StageFactoryReset() end
 function API.GetOverview() return Suite.GetOverview() end
-function API.GetChangelog() return Suite.Changelog end
+-- Options replaces this reader until its history is first requested.
+function Suite.ReadChangelog() return Suite.Changelog end
+function API.GetChangelog() return Suite.ReadChangelog() end
 
 ------------------------------------------------------------------ setup
 function API.OpenInstaller() return Suite.Installer.Open() end
