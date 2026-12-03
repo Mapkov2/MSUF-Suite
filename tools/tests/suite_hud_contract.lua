@@ -2008,7 +2008,7 @@ combatLocked = true
 assert(not tracker.pausedForRaidCombat and tracker.context.events.QUEST_LOG_UPDATE,
     "an off toggle must leave raid combat tracker updates enabled")
 combatLocked = false
-if flavor == "Mainline" then
+do
     local raidTicker
     C_Timer.NewTicker = function(interval, callback)
         assert(interval == 1, "raid clock must tick once per second")
@@ -2028,17 +2028,19 @@ if flavor == "Mainline" then
         return curve == CurveConstants.ScaleTo100 and percent or percent / 100
     end
     UnitHealthPercent = function(_, _, curve) return HealthPercent(70, curve) end
-    local dbmStage, bigWigsStage, unboundDBM, unboundBigWigs
+    local dbmCallbacks, dbmUnbound = {}, {}
+    local bigWigsStage, unboundBigWigs
+    local function dbmStage(...) return dbmCallbacks.DBM_SetStage(...) end
     local initialDBMStage = true
-    DBM = {
+    local dbm = {
         GetStage = function() if initialDBMStage then return 1, 1, 800 end end,
         RegisterCallback = function(_, event, callback)
-            assert(event == "DBM_SetStage")
-            dbmStage = callback
+            assert(not dbmCallbacks[event], "DBM callback registered twice: " .. event)
+            dbmCallbacks[event] = callback
         end,
         UnregisterCallback = function(_, event, callback)
-            assert(event == "DBM_SetStage" and callback == dbmStage)
-            unboundDBM = true
+            assert(callback == dbmCallbacks[event])
+            dbmCallbacks[event], dbmUnbound[event] = nil, true
         end,
     }
     BigWigsLoader = {
@@ -2100,6 +2102,9 @@ if flavor == "Mainline" then
     combatLocked = true
     assert(not tracker.pausedForRaidCombat and tracker.raidActive,
         "raid view must stay visible when objective pause is enabled")
+    assert(not dbmCallbacks.DBM_Pull, "the tracker must open even if DBM has not loaded")
+    DBM = dbm
+    tracker.context.events.ADDON_LOADED(tracker, "ADDON_LOADED", "DBM-Core")
     clock = 200
     tracker.context.events.ENCOUNTER_START(tracker, "ENCOUNTER_START", 800, "Twin Guardians", 16, 20)
     assert(tracker.raid.pull and tracker.raid.name.text == "Twin Guardians"
@@ -2110,9 +2115,11 @@ if flavor == "Mainline" then
     assert(tracker.raid.phase.text == "PHASE  1  -  DBM",
         "raid view must recover a stage that DBM reported before ENCOUNTER_START")
     dbmStage("DBM_SetStage", {}, "test-mod", 1, 800, 1)
-    dbmStage("DBM_SetStage", {}, "test-mod", 2, 800, 2)
+    dbmStage("DBM_SetStage", { multiEncounterPullDetection = { 802, 803 } }, "other-mod", 4, 802, 4)
+    assert(tracker.raid.phase.text == "PHASE  1  -  DBM", "a different DBM boss must not change the phase")
+    dbmStage("DBM_SetStage", { multiEncounterPullDetection = { 801, 800 } }, "test-mod", 2, 801, 2)
     assert(tracker.raid.phase.text == "PHASE  2  -  DBM",
-        "same-boss stage transition must come from the encounter module")
+        "DBM uses the first encounter ID for every phase of a multi-ID boss module")
     clock = 211
     raidTicker:Fire()
     assert(tracker.raid.elapsed.text == "0:11", "raid clock did not advance")
@@ -2265,7 +2272,9 @@ if flavor == "Mainline" then
         and tracker.raid.best.text:find("PHASE 3", 1, true),
         "a later phase of the same boss must beat an earlier phase at 16 percent")
     clock = 251
+    DBM.GetStage = function() return 3, 0, 800 end
     tracker.context.events.ENCOUNTER_START(tracker, "ENCOUNTER_START", 800, "Twin Guardians", 16, 20)
+    assert(tracker.raid.phase.text == "PHASE  --", "a DBM phase left over from the previous pull must be ignored")
     bigWigsStage("BigWigs_SetStage", { IsEncounterID = function(_, id) return id == 800 end }, 4)
     clock = 256
     tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", 800, "Twin Guardians", 16, 20, 0,
@@ -2303,6 +2312,89 @@ if flavor == "Mainline" then
     BigWigs = nil
     clock = 330
     tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", 800, "Twin Guardians", 16, 20, 0, {})
+    DBM.GetStage = function() end
+    local inEncounter = false
+    C_InstanceEncounter.IsEncounterInProgress = function() return inEncounter end
+    local dbmBoss = {
+        encounterId = 800, inCombat = true, combatInfo = { pull = 310 },
+        IsInCombat = function(self) return self.inCombat end,
+        GetStage = function() return 2, 2 end,
+        GetLocalizedStrings = function() return { name = "Twin Guardians" } end,
+    }
+    assert(dbmCallbacks.DBM_Pull, "raid HUD must listen for DBM pull recovery")
+    dbm.Mods = { dbmBoss }
+    dbmCallbacks.DBM_Pull("DBM_Pull", dbmBoss, 20)
+    Drain()
+    assert(not tracker.raid.pull, "a DBM pull alone must not create a Blizzard raid attempt")
+    inEncounter = true
+    clock = 340
+    local multiBoss = {
+        encounterId = 800, multiEncounterPullDetection = { 800, 801 },
+        inCombat = true, combatInfo = { pull = 320 }, IsInCombat = dbmBoss.IsInCombat,
+    }
+    dbm.Mods = { multiBoss }
+    dbmCallbacks.DBM_Pull("DBM_Pull", multiBoss, 20)
+    Drain()
+    assert(not tracker.raid.pull, "DBM's default ID is ambiguous when the Blizzard start event is missing")
+    dbm.Mods = { dbmBoss, multiBoss }
+    dbmCallbacks.DBM_Pull("DBM_Pull", multiBoss, 20)
+    dbmCallbacks.DBM_Pull("DBM_Pull", dbmBoss, 20)
+    Drain()
+    assert(not tracker.raid.pull, "a DBM_Pull callback must not select one of several engaged modules")
+    dbm.Mods = { dbmBoss }
+    clock = 350
+    dbmCallbacks.DBM_Pull("DBM_Pull", dbmBoss, 20)
+    tracker.context.events.ENCOUNTER_START(tracker, "ENCOUNTER_START", 800, "Native name", 16, 20)
+    Drain()
+    assert(tracker.raid.pull.started == 350 and tracker.raid.name.text == "Native name"
+        and tracker.raid.phase.text == "PHASE  2  -  DBM",
+        "DBM-before-Blizzard must give the live stage to the native pull without restarting its clock")
+    clock = 380
+    tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", 800, "Native name", 16, 20, 0, {})
+    clock = 390
+    dbmBoss.combatInfo.pull = 370
+    dbmCallbacks.DBM_Pull("DBM_Pull", dbmBoss, 20)
+    Drain()
+    assert(tracker.raid.pull and tracker.raid.name.text == "Twin Guardians" and tracker.count.text == "Mythic"
+        and tracker.raid.phase.text == "PHASE  2  -  DBM" and tracker.raid.elapsed.text == "0:20"
+        and tracker.context.events.UNIT_HEALTH,
+        "DBM recovery must restore the raid HUD during a confirmed encounter after a missed start")
+    clock = 391
+    inEncounter = false
+    local priorKills = tracker.raid.records["800:16"].kills
+    tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", 800, "Twin Guardians", 16, 20, 1, {})
+    assert(not tracker.raid.pull and not tracker.context.events.UNIT_HEALTH
+        and tracker.raid.records["800:16"].kills == priorKills + 1 and tracker.raid.records["800:16"].fastest == 25,
+        "a recovered kill must count once without setting a fastest-kill time")
+    local bestTimed, newBestTimed, killsTimed = S.RaidRecords.Kill(tracker.raid.records, "800:16", 20)
+    assert(bestTimed == 20 and newBestTimed and killsTimed == priorKills + 1,
+        "Run Summary may supply the native time for the same kill without counting it again")
+    inEncounter = true
+    clock = 420
+    dbmBoss.encounterId = 801
+    dbmBoss.combatInfo.pull = 419
+    dbmCallbacks.DBM_Pull("DBM_Pull", dbmBoss, 1)
+    Drain()
+    assert(tracker.raid.pull and tracker.raid.encounterID == 801, "DBM must supply the recovered encounter ID")
+    tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", 800, "Twin Guardians", 16, 20, 1, {})
+    assert(tracker.raid.pull and tracker.raid.encounterID == 801, "another encounter can end while the recovered pull is still live")
+    inEncounter = false
+    tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", 800, "Twin Guardians", 16, 20, 1, {})
+    assert(not tracker.raid.pull and not tracker.raid.records["801:16"],
+        "if Blizzard ends another encounter, the recovered pull must be cleared without recording it")
+    tracker.config.showRaid = false
+    tracker:Refresh()
+    inEncounter = true
+    dbmBoss.encounterId, dbmBoss.combatInfo.pull = 800, 430
+    dbm.Mods = { dbmBoss }
+    clock = 450
+    tracker.config.showRaid = true
+    tracker:Refresh()
+    Drain()
+    assert(tracker.raid.pull and tracker.raid.elapsed.text == "0:20" and tracker.raid.phase.text == "PHASE  2  -  DBM",
+        "opening the tracker mid-encounter must recover the DBM pull without waiting for another callback")
+    inEncounter = false
+    tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", 800, "Twin Guardians", 16, 20, 0, {})
     -- Re-entering another raid revalidates both the selected best and its
     -- enclosing difficulty label, even while the raid HUD stays active.
     local originalInstanceInfo = GetInstanceInfo
@@ -2316,7 +2408,7 @@ if flavor == "Mainline" then
     tracker.config.showRaid = false
     tracker:Refresh()
     assert(not tracker.raidActive and not tracker.raid.frame.shown
-        and tracker.rows["entry:quests:43"].shown and unboundDBM and unboundBigWigs,
+        and tracker.rows["entry:quests:43"].shown and dbmUnbound.DBM_SetStage and dbmUnbound.DBM_Pull and unboundBigWigs,
         "disabling raid view must restore objectives without losing records")
 end
 -- Community Engagement (95413) completes from the tracker without an NPC.

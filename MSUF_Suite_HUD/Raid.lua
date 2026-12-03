@@ -496,18 +496,84 @@ function H.Stage(owner, source, stage, step)
     Paint(owner)
 end
 
+local function DBMMatchesEncounter(boss, reportedID, encounterID)
+    if Finite(reportedID) and reportedID == encounterID then return true end
+    if not Public(boss) or type(boss) ~= "table" then return false end
+    -- DBM reports the first ID even when a different ID started this module.
+    local ids = boss.multiEncounterPullDetection
+    if not Public(ids) or type(ids) ~= "table" then return false end
+    for i = 1, #ids do
+        if Finite(ids[i]) and ids[i] == encounterID then return true end
+    end
+    return false
+end
+
+local function FindDBMPull(dbm)
+    local mods = dbm.Mods
+    if not Public(mods) or type(mods) ~= "table" then return end
+    local engaged
+    for i = 1, #mods do
+        local boss = mods[i]
+        if Public(boss) and type(boss) == "table" and Public(boss.inCombat) and boss.inCombat == true then
+            if engaged then return end
+            engaged = boss
+        end
+    end
+    return engaged
+end
+
+local function RecoverDBMPull(owner, boss, encounterID)
+    local _, difficultyID = RaidScope()
+    local active = C_InstanceEncounter.IsEncounterInProgress()
+    local ids, info = boss.multiEncounterPullDetection, boss.combatInfo
+    -- With several IDs only Blizzard can disambiguate the active encounter.
+    if not difficultyID or not Public(active) or active ~= true or not Public(ids) or ids ~= nil
+        or not Finite(encounterID) or encounterID <= 0 or not Public(info) or type(info) ~= "table" then return end
+    local started = info.pull -- DBM stores the clock origin, including its timer recovery offset.
+    if not Finite(started) or started < 0 or started > GetTime() then return end
+    local ok, strings = Ask(boss, "GetLocalizedStrings")
+    local name = ok and Public(strings) and type(strings) == "table" and Text(strings.name) or nil
+    if H.Start(owner, encounterID, name, difficultyID, started) then P.Objectives.Render(owner) end
+end
+
+local function SyncDBMPull(owner)
+    local view = owner.raid
+    local boss = view.dbmBoss
+    view.dbmBoss = nil
+    if not owner.raidActive or not view.dbm or (view.pull and view.stage) then return end
+    if not view.pull or not boss then boss = FindDBMPull(view.dbm) end
+    if not boss then return end
+    local engaged, inCombat = Ask(boss, "IsInCombat")
+    if not engaged or not Public(inCombat) or inCombat ~= true then return end
+    local encounterID = boss.encounterId
+    if not view.pull then RecoverDBMPull(owner, boss, encounterID) end
+    if view.pull and not view.stage and DBMMatchesEncounter(boss, encounterID, view.encounterID) then
+        local read, stage, totality = Ask(boss, "GetStage")
+        if read and Finite(totality) and totality > 0 then H.Stage(owner, "DBM", stage, totality) end
+    end
+end
+
 function H.Bind(owner)
     local view = owner.raid
     if not view then return end
     local dbm = _G.DBM
     if not view.dbm and type(dbm) == "table" and type(dbm.RegisterCallback) == "function" then
-        view.dbmCallback = view.dbmCallback or function(_, _, _, stage, encounterID, totality)
-            if view.pull and Finite(encounterID) and encounterID == view.encounterID then
+        view.dbmCallback = view.dbmCallback or function(_, boss, _, stage, encounterID, totality)
+            if view.pull and DBMMatchesEncounter(boss, encounterID, view.encounterID) then
                 H.Stage(owner, "DBM", stage, totality)
             end
         end
+        view.dbmPullCallback = view.dbmPullCallback or function(_, boss)
+            if not owner.raidActive or (view.pull and view.stage) or not Public(boss) or type(boss) ~= "table" then return end
+            view.dbmBoss = boss
+            -- Let the native start and DBM's own stage setup finish first.
+            owner.context:After(0, SyncDBMPull)
+        end
         Ask(dbm, "RegisterCallback", "DBM_SetStage", view.dbmCallback)
+        Ask(dbm, "RegisterCallback", "DBM_Pull", view.dbmPullCallback)
         view.dbm = dbm
+        local active = C_InstanceEncounter.IsEncounterInProgress()
+        if Public(active) and active == true then owner.context:After(0, SyncDBMPull) end
     end
     local loader = _G.BigWigsLoader
     if not view.bigWigs and type(loader) == "table" and type(loader.RegisterMessage) == "function" then
@@ -525,11 +591,14 @@ function H.Unbind(owner)
     if not view then return end
     if view.dbm and type(view.dbm.UnregisterCallback) == "function" then
         Ask(view.dbm, "UnregisterCallback", "DBM_SetStage", view.dbmCallback)
+        Ask(view.dbm, "UnregisterCallback", "DBM_Pull", view.dbmPullCallback)
     end
     if view.bigWigs and type(view.bigWigs.UnregisterMessage) == "function" then
         Dispatch(Finish, view.bigWigs.UnregisterMessage, view.bigWigsListener, "BigWigs_SetStage")
     end
     view.dbm, view.bigWigs = nil, nil
+    view.dbmBoss = nil
+    owner.context:Cancel(SyncDBMPull)
 end
 
 function H.Tick(owner)
@@ -564,14 +633,15 @@ local function ReadInitialStage(owner)
     local dbm = view.dbm
     if dbm and type(dbm.GetStage) == "function" then
         local ok, stage, totality, encounterID = Ask(dbm, "GetStage")
-        if ok and Finite(encounterID) and encounterID == view.encounterID then
+        -- DBM resets the phase counter between fights but can keep the old phase value.
+        if ok and Finite(totality) and totality > 0 and Finite(encounterID) and encounterID == view.encounterID then
             H.Stage(owner, "DBM", stage, totality)
         end
     end
     if not view.stage then ReadBigWigsStage(owner, view) end
 end
 
-function H.Start(owner, encounterID, encounterName, difficultyID)
+function H.Start(owner, encounterID, encounterName, difficultyID, dbmStarted)
     if not H.Detect(owner) or not Finite(encounterID) or not Finite(difficultyID) then return false end
     H.Show(owner)
     local view = owner.raid
@@ -586,7 +656,7 @@ function H.Start(owner, encounterID, encounterName, difficultyID)
     view.live = {}
     view.liveText, view.secretSlotsDirty = nil, true
     for index in pairs(view.liveDirty) do view.liveDirty[index] = nil end
-    view.pull = { started = GetTime() }
+    view.pull = { started = dbmStarted or GetTime(), estimated = dbmStarted ~= nil }
     ReadInitialStage(owner)
     owner.context:Event("UNIT_HEALTH", BossHealth, IN_COMBAT, BOSS_UNITS)
     owner.context:Event("INSTANCE_ENCOUNTER_ENGAGE_UNIT", H.UpdateBosses, IN_COMBAT)
@@ -633,13 +703,23 @@ end
 
 function H.End(owner, encounterID, _, difficultyID, _, success, status)
     local view = owner.raid
-    if not view or not view.pull or view.encounterID ~= encounterID
-        or view.difficultyID ~= difficultyID then return end
+    local pull = view and view.pull
+    if not pull or not Finite(encounterID) or not Finite(difficultyID) then return end
+    if view.encounterID ~= encounterID or view.difficultyID ~= difficultyID then
+        if pull.estimated then
+            local active = C_InstanceEncounter.IsEncounterInProgress()
+            if Public(active) and active == false then
+                H.Stop(owner)
+                H.Show(owner)
+            end
+        end
+        return
+    end
     ReadPending(view, true)
     StopTicker(owner)
     owner.context:RemoveEvent("UNIT_HEALTH")
     owner.context:RemoveEvent("INSTANCE_ENCOUNTER_ENGAGE_UNIT")
-    local elapsed = GetTime() - view.pull.started
+    local elapsed = GetTime() - pull.started
     view.lastTime = Finite(elapsed) and elapsed >= 0 and elapsed or nil
     view.pull = nil
     local data = BindRecords(view)
@@ -650,7 +730,7 @@ function H.End(owner, encounterID, _, difficultyID, _, success, status)
         view.lastResult = L.unavailable
     elseif success == 1 then
         view.lastResult = L.kill
-        RaidRecords.Kill(view.records, key, view.lastTime)
+        RaidRecords.Kill(view.records, key, not pull.estimated and view.lastTime or nil)
     elseif success == 0 then
         local progress = WipeProgress(status, view.live)
         view.lastResult = L.wipe:format(progress and ProgressText(progress) or L.hpUnavailable)

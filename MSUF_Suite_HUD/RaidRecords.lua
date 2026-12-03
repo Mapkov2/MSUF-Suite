@@ -14,7 +14,7 @@ S.RaidRecords = R
 -- Both modules hear one ENCOUNTER_END; a second report of the same kill within
 -- this many seconds is that kill again.
 local SAME_KILL = 5
-local lastKey, lastAt, lastBest, lastNewBest, lastKills
+local lastKey, lastAt, lastBest, lastNewBest, lastKills, lastTimed
 
 -- The run summary once kept its own { best, kills } per encounter in its
 -- character data. Its best was the fastest kill, now record.fastest. The old
@@ -53,17 +53,20 @@ end
 -- time. Returns the fastest time, whether this kill set it and the kill count.
 function R.Kill(records, key, elapsed)
     local now = GetTime()
-    if key == lastKey and now - lastAt < SAME_KILL then return lastBest, lastNewBest, lastKills end
+    local timed = Finite(elapsed)
+    local duplicate = key == lastKey and now - lastAt < SAME_KILL
+    -- A recovered HUD pull can count the kill before Run Summary supplies its time.
+    if duplicate and (lastTimed or not timed) then return lastBest, lastNewBest, lastKills end
     local record = records and records[key]
     if records and type(record) ~= "table" then
         record = {}
         records[key] = record
     end
     local best = record and record.fastest
-    local newBest = Finite(elapsed) and (not Finite(best) or elapsed < best) or false
+    local newBest = timed and (not Finite(best) or elapsed < best) or false
     if newBest then best = elapsed end
-    local kills = (record and Finite(record.kills) and record.kills or 0) + 1
+    local kills = duplicate and lastKills or (record and Finite(record.kills) and record.kills or 0) + 1
     if record then record.fastest, record.kills = best, kills end
-    lastKey, lastAt, lastBest, lastNewBest, lastKills = key, now, best, newBest, kills
+    lastKey, lastAt, lastBest, lastNewBest, lastKills, lastTimed = key, duplicate and lastAt or now, best, newBest, kills, timed
     return best, newBest, kills
 end
