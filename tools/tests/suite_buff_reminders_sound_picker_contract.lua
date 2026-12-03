@@ -30,7 +30,8 @@ CreateFrame = New
 local config = { reminderSound = 3, reminderSoundChannel = 2 }
 local writes, samples, cdmSounds = 0, {}, {}
 local combat, available = false, true
-local Page = { ID = "cooldownManager", SetRaw = Widget.SetText }
+local Page = { ID = "cooldownManager", SetRaw = Widget.SetText,
+    ForwardWheel = function(frame, scroll) frame.wheelScroll = scroll end }
 local function RGB() return 1, 1, 1 end
 Page.Accent, Page.TextColor, Page.MutedColor = RGB, RGB, RGB
 Page.Label = New
@@ -58,7 +59,7 @@ Page.SearchBox = New
 Page.ScrollArea = function() return New(), New() end
 Page.HideTip, Page.ShowTip = noop, noop
 
-local P = { CDMPage = Page, S = {}, Suite = { Client = {} }, Requires = {}, Gates = {} }
+local P = { CDMPage = Page, S = {}, Suite = { Client = {}, PublicFunction = function(callback) return type(callback) == "function" end }, Requires = {}, Gates = {} }
 P.Tr = function(text) return text end
 P.Get = function(id, key) return id == "buffReminders" and config[key] or key == "muteSounds" end
 P.Set = function(id, key, value)

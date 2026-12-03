@@ -109,6 +109,7 @@ GetInstanceInfo = function() return "World", "none" end
 GetDifficultyInfo = function() end
 
 local S = {
+    PixelUnit = function() return 1 end,
     Public = function(value) return not (type(value) == "table" and value.secret) end,
     Install = function(_, module) _G.noteModule = module end,
     Text = function(value) return value end,

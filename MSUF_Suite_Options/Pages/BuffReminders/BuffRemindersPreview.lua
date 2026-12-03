@@ -57,7 +57,7 @@ function P.MenuSamples.Reminders(ui)
     stage:SetSize(width, 76)
     viewport:SetScrollChild(stage)
     local status = P.Text(viewport, "", 0, 0, width)
-    local footer = P.Text(content, "Sample values. Click an element to open its settings.", 16, -160, width)
+    local footer = P.Text(content, "Sample values; click an element to open its settings.", 16, -160, width)
     local dirty, settings, previousScale = true, {}, nil
     local Layout = PreviewLayout(ui, content, viewport, footer)
     local function OpenAppearance() ui:Focus("suite_buffReminders_appearance") end
@@ -86,7 +86,7 @@ function P.MenuSamples.Reminders(ui)
             P.SetTranslatedText(title, fit < .995 and Tr("Preview %d%%"):format(math.floor(fit * 100 + .5)) or Tr("Preview"))
             P.SetTranslatedText(status, count == 0 and Tr("No reminders are configured for this character.") or "")
             P.SetTranslatedText(footer, ui.previewClass and Tr("Class sample. Your saved reminders stay unchanged.")
-                or Tr("Sample values. Click an element to open its settings."))
+                or Tr("Sample values; click an element to open its settings."))
         else
             P.SetTranslatedText(status, loadFailure and Tr("Cannot load %s: %s"):format(Tr("Buff reminders"), loadFailure)
                 or Tr("Preview is available outside combat."))

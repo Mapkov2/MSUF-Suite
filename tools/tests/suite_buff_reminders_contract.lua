@@ -176,7 +176,8 @@ function GameTooltip:AddLine(value) self.lines[#self.lines + 1] = value end
 
 -- Regions made through the shared Suite helpers (pixel layout).
 local mover, suiteRegions = nil, {}
-local S = { Public=function(value) return not (type(value) == "table" and value.secret) end,
+local S = {
+    PixelUnit = function() return 1 end, Public=function(value) return not (type(value) == "table" and value.secret) end,
     Install=function(id, module) assert(id == "buffReminders"); _G.testModule = module end,
     RegisterOwnedMover=function(id, element, spec)
         assert(id == "buffReminders" and element == "buffs")
@@ -222,6 +223,7 @@ NS.Defaults = catalogNS.Defaults
 NS.IconShapeIds = catalogNS.IconShapeIds
 NS.BuffReminderClassReminders = catalogNS.BuffReminderClassReminders
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeAnchors.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
 local private = { NS=NS, Suite=S }
 Support.Load(root, "MSUF_Suite_BuffReminders", private, nil, { ["Bootstrap.lua"] = true })

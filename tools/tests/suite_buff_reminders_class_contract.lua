@@ -166,6 +166,7 @@ SOUNDKIT = { RAID_WARNING = 8959, READY_CHECK = 8960, IG_QUEST_LOG_OPEN = 844, A
 PlaySound = function(kit, channel) played[#played + 1] = { kit = kit, channel = channel } end
 
 local S = {
+    PixelUnit = function() return 1 end,
     Public = function(value) return not (type(value) == "table" and value.secret) end,
     Install = function(_, module) _G.classModule = module end,
     Text = function(value) return value end,

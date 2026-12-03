@@ -74,7 +74,7 @@ end
 -- hide every side, including the missing-buff alert. Keep one pixel in that case.
 function R.RefreshBorderScale(self, fit)
     local read = NS.HostBridge and NS.HostBridge.ScreenPixelUnit
-    local pixel = read and read() or S.PixelUnit and S.PixelUnit()
+    local pixel = read and read() or S.PixelUnit()
     if not pixel or fit and fit <= 0 then return end
     pixel = pixel / (fit or 1)
     local width = pixel > 2 and pixel or 1

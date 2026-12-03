@@ -126,6 +126,7 @@ GetInstanceInfo = function() return "World", "none" end
 GetDifficultyInfo = function() end
 
 local S = {
+    PixelUnit = function() return 1 end,
     Public = function(value) return not (type(value) == "table" and value.secret) end,
     Install = function(_, module) _G.auditModule = module end,
     Text = function(value) return value end,
@@ -146,6 +147,7 @@ catalogNS.Defaults = {}
 catalogNS.FinalizeCatalog()
 NS.Defaults, NS.IconShapeIds = catalogNS.Defaults, catalogNS.IconShapeIds
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeAnchors.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
 NS.Dispatch = function(callback, ...) return callback(...) end
 local private = { NS = NS, Suite = S }

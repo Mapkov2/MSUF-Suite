@@ -59,6 +59,7 @@ UnitClass = function(unit)
 end
 
 local S = {
+    PixelUnit = function() return 1 end,
     Public = function(value) return not (type(value) == "table" and value.secret) end,
     Install = function() end, Text = function(value) return value end,
 }

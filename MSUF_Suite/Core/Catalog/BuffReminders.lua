@@ -4,7 +4,7 @@ local Bool, Number, Choice, String, Color = B.Bool, B.Number, B.Choice, B.String
 
 B.Module("buffReminders", {
     title = "Buff reminders",
-    description = "Clickable reminders for missing personal buffs, chosen aura spells, consumables and weapon enchants. Checks only while out of combat.",
+    description = "Clickable reminders for missing buffs, consumables and weapon enchants, outside combat.",
     optIn = true, page = "suite_buffReminders",
     conflicts = { "EllesmereUIAuraBuffReminders" },
     summary = "size columns remindBeforeMinutes instancesOnly point classBuff",
@@ -164,23 +164,22 @@ local shortBuffWarning = Number("personalBuffWarningSeconds", "Class buff warnin
 B.Section(id, "tracking", "What to remind", {
     shortBuffWarning,
     B.Tooltip(Bool("selfBuffKey", "Enable next missing self-buff key", false),
-        "Set Cast next missing self-buff in Keybindings > MSUF Suite. Each press casts one missing self-buff outside combat."),
+        "Bind the key under Keybindings > MSUF Suite > Cast next missing self-buff."),
     Bool("classBuff", "Remind me of my known class raid buff", true),
     Bool("foreverShadowProtection", "Shadow Protection reminders", false),
     Bool("groupBuff", "Remind me when others need my group buff", false),
     B.Tooltip(Bool("castGroupBuffs", "Cast missing group buffs", false),
-        "Outside combat, click a group buff reminder or use Cast next missing self-buff in Keybindings > MSUF Suite. "
-            .. "The key works even with group reminders off."),
+        "Click a group buff reminder outside combat, or use the next missing self-buff key."),
     Bool("otherClassBuffs", "Remind me of missing buffs from classes in my group", false),
     B.Tooltip(Bool("raidBuffOverview", "Show raid buff coverage", false),
-        "Shows buffed/total players for raid buffs supplied by classes in your group. Unreadable players are marked with ?. Updates outside combat."),
+        "Shows buffed/total players per raid buff; ? marks unreadable players."),
     Bool("petPassiveWarning", "Tell me when my pet is set to passive", false),
     Bool("healthstoneFromWarlock", "Healthstone check: none in my bags while a Warlock is grouped with me", false),
     Bool("soulstoneOnAlly", "Tell me while my Soulstone is on nobody in the group", false),
     Bool("beaconOnAlly", "Tell me while one of my Beacons is on nobody in the group", false),
     Bool("campfireBuff", "Tell me while my campfire buff is missing (Forever)", false),
     B.Tooltip(Bool("foreverSleepingBag", "Well-Rested (Cozy Sleeping Bag)", false),
-        "Reminds you below max level when Well-Rested is missing, below three stacks, or about to expire. Click to use the sleeping bag from your bags."),
+        "Below max level: when Well-Rested is missing, under three stacks or expiring."),
     Bool("foreverWellFed", "Food buff (Well Fed)", false),
     Bool("foreverGatherTracking", "Gathering tracking", false),
     Bool("foreverFindTreasure", "Find Treasure", false),
@@ -201,11 +200,11 @@ end
 classRules[#classRules + 1] = Bool("classDemonicSacrifice", "Warlock: Demonic Sacrifice", false)
 B.Section(id, "classReminders", "Class reminders", classRules)
 B.Tooltip(NS.SuiteCatalog[id].rules.classMageArmor,
-    "Shows one reminder while no Frost Armor, Ice Armor or Mage Armor is active. Click to cast the highest known rank of your last active armor.")
+    "Shows while no Frost, Ice or Mage Armor is active; a click casts your last armor.")
 B.Tooltip(NS.SuiteCatalog[id].rules.classInnerFire,
-    "Shows a reminder when Inner Fire expires or its charges are used up. Click to cast the highest known rank outside combat.")
+    "Shows when Inner Fire expires or runs out of charges.")
 B.Tooltip(NS.SuiteCatalog[id].rules.classThorns,
-    "Shows a reminder when Thorns is missing or about to expire. Click to cast the highest known rank on yourself outside combat.")
+    "Shows when Thorns is missing or about to expire.")
 B.Section(id, "demons", "Warlock demon choice", {
     Bool("demonChoiceWarning", "Tell me when my demon is not one of the demons below", false),
 })
@@ -240,11 +239,11 @@ B.Section(id, "visibility", "When to show", {
     Bool("instancesOnly", "Show only in dungeons and raids", false),
     Bool("hideMounted", "Hide while mounted", true),
     B.Tooltip(Bool("hideResting", "Hide while resting", false),
-        "Cities and inns count as resting. The reminders come back when you leave them."),
-    Number("remindBeforeMinutes", "Remind before expiration (minutes)", 5, 0, 60),
+        "Cities and inns count as resting."),
+    B.Tooltip(Number("remindBeforeMinutes", "Remind before expiration (minutes)", 5, 0, 60), "0 reminds only of missing buffs."),
 
     B.Tooltip(Bool("onlyInRange", "Only remind for allies in range", false),
-        "Uses the same group range as the unit frames. Personal reminders still appear."),
+        "Uses the unit frames' range check; personal reminders still show."),
     -- Before a keystone starts, buffs can be asked to last the dungeon's own
     -- timer (C_ChallengeMode) or a number of minutes.
     Choice("keystoneCover", "Before a keystone starts, buffs must last", 1,

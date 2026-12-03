@@ -139,7 +139,7 @@ end
 
 function R.AnchorControls()
     local controls = {}
-    if NS.HostBridge.EditChoiceControls and NS.HostBridge.EditChoiceControls() then
+    if NS.HostBridge.EditChoiceControls() then
         for _, def in ipairs({ { "anchorTarget", "Attach to", Choices },
             { "point", "Reminder point", function() return PointChoices(true) end },
             { "relativePoint", "Anchor point", function() return PointChoices(false) end } }) do
