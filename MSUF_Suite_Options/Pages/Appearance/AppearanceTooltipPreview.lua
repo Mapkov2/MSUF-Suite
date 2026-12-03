@@ -1,8 +1,9 @@
 local _, P = ...
 
-local Kit, M, T, HM, Tr = P.SkinPageKit, P.M, P.T, P.HM, P.Tr
-local Interaction = P.PreviewInteraction
-local PAGE, BUILDER = "suite_tooltips", "suite_skin_tooltip_builder"
+local Kit, M, HM, Tr = P.SkinPageKit, P.M, P.HM, P.Tr
+local Interaction, Layout = P.PreviewInteraction, P.TooltipPreviewLayout
+local Preview = {}
+P.TooltipPreview = Preview
 local LAYOUT = "theme.tooltipLayout."
 local ITEM, SPELL, UNIT, QUEST, LOOT, ENEMY, STACK, MOUNT, RIDER = 1, 2, 3, 4, 5, 6, 7, 8, 9
 local PLAYER_ROWS = { { "Level 80 Human Paladin", "" }, { "Alliance", "" }, { "", "" } }
@@ -40,10 +41,12 @@ local DETAIL_SAMPLES = {
     unitTargeters = UNIT, hideHealth = UNIT, hideFaction = UNIT, hidePvP = UNIT, hideRealm = UNIT, hideGuild = UNIT,
     selfTarget = ENEMY, unitClassification = ENEMY, unitThreatStatus = ENEMY, unitThreatPercent = ENEMY, mythicForces = ENEMY,
     ownedMount = MOUNT, unitMount = RIDER, unitMountOwned = RIDER, maxStack = STACK, iconID = ITEM,
+    tooltipIDs = ITEM, itemCounts = ITEM, tooltipMPlusScore = UNIT, auctionPriceTooltip = ITEM,
 }
 local NEEDS_NORMAL = {
     titles = true, inspectHovered = true, ownedMount = true, unitMount = true, unitMountOwned = true, unitTargeters = true,
     maxStack = true, iconID = true, hideFaction = true, hidePvP = true, hideRealm = true, hideGuild = true,
+    tooltipIDs = true, itemCounts = true, tooltipMPlusScore = true, auctionPriceTooltip = true,
 }
 local LAYERS = {
     { "header", "Header", "headerTexture", "height" }, { "title", "Title", "tint", "offset" },
@@ -58,16 +61,24 @@ local VITAL_LAYERS = {
     { "power", "Resource Bar", "unitPower", "unitPower" },
 }
 
+-- True preview: the custom card shows only while the kind's style draws it in the game.
 local function IsDetailed(preview, sample)
-    return preview.forceCard or preview.card.TypeStyle(sample.id) == "custom"
+    return preview.card.TypeStyle(sample.id) == "custom"
 end
 
-local Layout, Paint, SelectTitle
-local UNIT_SECTION = "suite_skin_unit_tooltips"
+local Paint, SelectTitle
+-- The tooltip kind a sample shows: ENEMY stands for every non-player unit.
+local function KindOf(sample)
+    return sample.enemy and "creature" or sample.id
+end
+local KIND_SAMPLES = { item = ITEM, spell = SPELL, unit = UNIT, creature = ENEMY, quest = QUEST, loot = LOOT }
+-- The kind's other samples (a consumable, a mount spell, a player on a mount): the Sample menu's choices.
+local VARIANTS = { item = { ITEM, STACK }, spell = { SPELL, MOUNT }, unit = { UNIT, RIDER } }
+local function IsVariant(index) return index >= STACK end
+
 local function SelectSample(preview, index, nativeUnit)
     preview.kit:Release()
-    preview.selected, preview.forceCard, preview.nativeUnit = index, nil, nativeUnit or index == RIDER
-    preview.sampleSelector:SetValue(index)
+    preview.selected, preview.nativeUnit = index, nativeUnit or index == RIDER
     Paint(preview)
 end
 
@@ -77,21 +88,37 @@ local function SetScenario(preview, value)
     Paint(preview)
 end
 
-local function RevealDetail(ui, key)
-    local preview = ui.tooltipPreview
-    if ui.selected ~= "details" or not preview or not preview.root:IsVisible() then return end
+-- Whether the position editing shows: a Position part is selected in the editor (the
+-- page's AnchorEditing). The frame is then the anchor's handle.
+function Preview.AnchorEditing(preview)
+    local editing = preview.ui.AnchorEditing
+    return editing ~= nil and editing() == true
+end
+
+-- Shows the sample that demonstrates the detail `key`; with `keepKind` one of
+-- the current kind's own samples.
+local function RevealSample(preview, key, keepKind)
     local index, current = DETAIL_SAMPLES[key], preview.selected
+    if not index then return end
     local sample = SAMPLES[current]
     if key == "iconID" and (current == SPELL or current == STACK)
         or (key == "target" or key == "unitCombatStatus" or key == "unitTargeters" or key == "hideHealth") and sample.id == "unit" then
         index = current
     end
-    local nativeUnit = SAMPLES[index].id == "unit"
-    if NEEDS_NORMAL[key] and preview.restricted then
-        preview.scenario, preview.restricted = "normal", false
-        preview.stateSelector:SetValue("normal")
+    if keepKind then
+        if key == "iconID" and KindOf(sample) == "spell" then index = SPELL
+        elseif KindOf(SAMPLES[index]) ~= KindOf(sample) then index = current end
     end
-    SelectSample(preview, index, nativeUnit)
+    local lifted = NEEDS_NORMAL[key] and preview.restricted
+    if index == current and not lifted then return end
+    if lifted then preview.scenario, preview.restricted = "normal", false end
+    SelectSample(preview, index, SAMPLES[index].id == "unit")
+end
+
+local function RevealDetail(ui, key)
+    local preview = ui.tooltipPreview
+    if not preview or not preview.root:IsVisible() then return end
+    RevealSample(preview, key)
 end
 
 function P.BindTooltipDetailPreview(ui, rows)
@@ -107,18 +134,12 @@ function P.BindTooltipDetailPreview(ui, rows)
     end
 end
 
-local function Open(preview, spec, blockedSection)
-    local sample = SAMPLES[preview.selected]
-    if sample.id == "loot" and (spec[1] == "icon" or spec[1] == "rule") then
-        blockedSection = P.TooltipTypesSection
-    end
-    return P.TooltipPositionPreview.Open(preview, spec, sample.id, blockedSection)
-end
-
-local function Put(frame, parent, x, y, width, height)
-    frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-    frame:SetSize(width, height)
+-- A handle's settings (its double-click, the selection bar's settings button): the part in
+-- the editor's All settings; the health text opens its menu.
+local function Open(preview, spec)
+    if spec[3] == "unitHealthTextFormat" and P.OpenTooltipHealthTextMenu(preview) then return true end
+    local open = preview.ui.OpenHandle
+    return open ~= nil and open(spec) == true
 end
 
 local function Sample(preview)
@@ -155,7 +176,7 @@ local function Sample(preview)
     body:SetPoint("BOTTOMRIGHT", -14, 9)
     preview.body = body
     local rows = {}
-    for index = 1, 15 do
+    for index = 1, 20 do
         local y = -(index - 1) * 19
         local label = body:CreateFontString(nil, "OVERLAY", "GameTooltipText")
         local value = body:CreateFontString(nil, "OVERLAY", "GameTooltipText")
@@ -185,7 +206,6 @@ local function PlaceHit(handle, region)
     handle:SetAllPoints(region)
 end
 
-local ANCHOR_ID = "tooltipDetails"
 local Position = P.TooltipPositionPreview
 local ReadAnchor, WriteAnchor = Position.Read, Position.Write
 local PlaceAnchor, DragAnchor, Clamp = Position.Place, Position.Drag, Position.Clamp
@@ -211,21 +231,33 @@ local function SizeField(handle)
     if field == "iconSize" or field == "height" then return field end
 end
 
+-- The name bar under the preview shows only while it has something to say: the selected element
+-- the selection bar does not name (one that cannot move), or that the game hides this tooltip.
+-- Returns whether its shown state changed.
+local function ShowBar(preview, named)
+    local bar = preview.bar
+    preview.barNamed = named
+    local show = named or bar.hint ~= nil
+    if bar:IsShown() == show then return false end
+    bar:SetShown(show)
+    return true
+end
+
 local function Highlight(preview, handle)
+    if handle then preview.inspectedKey = nil end
     local selection = preview.selection
     if selection then
         local show = Movable(preview, handle)
-        if selection:IsShown() ~= show then
+        local changed = ShowBar(preview, handle ~= nil and not show)
+        if selection:IsShown() ~= show or changed then
             selection:SetShown(show)
-            preview.bar:SetShown(not show)
-            Layout(preview)
+            Layout.Place(preview)
         end
         if show then
             local single = SizeField(handle) or handle == preview.scaleButton
-            local resize = handle.resize
             local scalar = single == "height" and "H" or single == "iconSize" and "S" or "%"
-            selection.axisX.title:SetText(resize and "W" or single and scalar or "X")
-            selection.axisY.title:SetText(resize and "H" or "Y")
+            selection.axisX.title:SetText(single and scalar or "X")
+            selection.axisY.title:SetText("Y")
             selection.axisY:SetShown(not single)
             M.PreviewSelectionBar.Refresh(preview.stage)
         end
@@ -233,13 +265,14 @@ local function Highlight(preview, handle)
     local open
     if handle then open = handle.open end
     Interaction.Select(preview.bar, handle, handle and handle.spec[2], open)
+    local refresh = preview.ui.Refresh
+    if refresh then refresh(preview) end
 end
 
 local function ReadOffsets(preview, handle)
     if Position.IsAnchor(preview, handle) then return ReadAnchor(preview) end
     if handle and handle == preview.scaleButton then return Position.Scale(preview, true), 0 end
     local prefix = BarPrefix(handle)
-    if prefix and handle.resize then return preview.card.Setting(prefix .. "Width"), preview.card.Setting(prefix .. "Height") end
     if prefix then return preview.card.Setting(prefix .. "X"), preview.card.Setting(prefix .. "Y") end
     local size = SizeField(handle)
     if size then return preview.card.Setting(size), 0 end
@@ -252,11 +285,6 @@ local function WriteOffsets(preview, x, y, handle)
     if handle and handle == preview.scaleButton then return Position.WriteScale(preview, x) end
     local prefix = BarPrefix(handle)
     if prefix then
-        if handle.resize then
-            return Kit.Change(preview.skin, handle.spec[2], LAYOUT .. prefix .. "Size", function()
-                return preview.card.SetUnitBarSize(prefix, x, y)
-            end)
-        end
         return Kit.Change(preview.skin, handle.spec[2], LAYOUT .. prefix .. "Position", function()
             return preview.card.SetUnitBarOffsets(prefix, x, y)
         end)
@@ -299,31 +327,29 @@ local function BindAnchorHandle(preview, key, button)
     HM.SkipHistoryCheckpoint(button)
 end
 
+-- The tooltip frame itself is the anchor's handle (no "Tooltip anchor" caption on the canvas).
 local function BuildAnchorHandle(preview)
-    local button = T.Button(preview.root, "Tooltip anchor", 140, 25)
     local surface = CreateFrame("Button", nil, preview.frame)
     surface:SetAllPoints(preview.frame)
     surface:SetFrameLevel(preview.stage:GetFrameLevel() + 14)
-    preview.anchorButton, preview.anchorSurface = button, surface
-    BindAnchorHandle(preview, "anchor", button)
+    preview.anchorSurface = surface
     BindAnchorHandle(preview, "anchorSurface", surface)
 end
 
+-- The whole tooltip's scale: the frame's box (no mouse of its own, so the parts under it keep
+-- their clicks). The inspector's "Select in preview" selects it for the exact value; the shared
+-- resize grips (TooltipsPreviewGrips.lua) sit on its corners while the whole tooltip is inspected.
 local function BuildScaleHandle(preview)
-    local button = T.Button(preview.root, "Scale", 84, 25)
+    local button = CreateFrame("Button", nil, preview.stage)
+    button:SetAllPoints(preview.frame)
+    button:SetFrameLevel(preview.stage:GetFrameLevel() + 40)
     button.spec = { "scale", "Main tooltip scale (percent)" }
     button.open = function() return Open(preview, button.spec) end
     preview.scaleButton = button
     button:Hide()
     preview.kit:Add("scale", button, function() return Position.Scale(preview, true), 0 end,
-        function(x, _, dragged)
-            if dragged and not (preview.dragProfile and preview.dragProfile()) then return false end
-            return Position.WriteScale(preview, x)
-        end, { can = function() return Movable(preview, button) end,
-            follow = function(_, dx)
-                preview.scaleDraft = Position.ClampScale(Position.Scale(preview, true) + dx)
-                Paint(preview)
-            end })
+        function(x) return Position.WriteScale(preview, x) end, { can = function() return Movable(preview, button) end })
+    button:EnableMouse(false)
     HM.SkipHistoryCheckpoint(button)
 end
 
@@ -364,58 +390,29 @@ local function BindDrag(preview, handle)
     return Read, Write, Follow
 end
 
-local function BindBarDrag(preview, handle, resize)
+-- A bar's X/Y offsets (its width and height are the shared resize grips).
+local function BindBarDrag(preview, handle)
     local card, prefix = preview.card, BarPrefix(handle)
-    local keyA, keyB = prefix .. (resize and "Width" or "X"), prefix .. (resize and "Height" or "Y")
+    local keyA, keyB = prefix .. "X", prefix .. "Y"
     local ax, bx = card.Range(keyA)
     local ay, by = card.Range(keyB)
-    local function WidthUnit() return math.max(1, preview.frame:GetWidth() - 4) / 200 end
     local function Read() return card.Setting(keyA), card.Setting(keyB) end
-    local function Convert(a, b, dragged)
-        if resize and dragged then
-            local width, height = Read()
-            a, b = width + (a - width) / (preview.dragWidthUnit or WidthUnit()), height - (b - height)
-        end
-        return Clamp(a, ax, bx), Clamp(b, ay, by)
-    end
     local function Write(x, y, dragged)
         if dragged and not (preview.dragProfile and preview.dragProfile() and preview.dragDatabase == preview.skin.DB) then
             return false
         end
         if not Movable(preview, handle) then return false end
-        local a, b = Convert(x, y, dragged)
-        return WriteOffsets(preview, a, b, handle)
+        return WriteOffsets(preview, Clamp(x, ax, bx), Clamp(y, ay, by), handle)
     end
     local function Follow(_, dx, dy)
         local x, y = Read()
-        local a, b = Convert(x + dx, y + dy, true)
         preview.dragSize = preview.dragSize or {}
         local draft = preview.dragSize[prefix] or {}
         preview.dragSize[prefix] = draft
-        if resize then draft.width, draft.height = a, b
-        else draft.x, draft.y = a, b end
+        draft.x, draft.y = Clamp(x + dx, ax, bx), Clamp(y + dy, ay, by)
         Paint(preview)
     end
     return Read, Write, Follow
-end
-
-local function BuildResizeHandle(preview, handle, bar)
-    local key = handle.spec[1]
-    local grip = CreateFrame("Button", nil, preview.frame)
-    grip:SetSize(17, 17)
-    grip:SetPoint("LEFT", bar, "RIGHT", 1, 0)
-    grip:SetFrameLevel(handle:GetFrameLevel() + 2)
-    grip.spec, grip.resize = { key, handle.spec[2], BarPrefix(handle) .. "Width", handle.spec[4] }, true
-    grip.open = function() return Open(preview, grip.spec) end
-    local icon = grip:CreateTexture(nil, "ARTWORK")
-    icon:SetAllPoints()
-    icon:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-    grip:Hide()
-    local read, write, follow = BindBarDrag(preview, grip, true)
-    preview.kit:Add(key .. "Size", grip, read, write, { follow = follow,
-        can = function() return Movable(preview, handle) end })
-    preview.handles[key .. "Size"] = grip
-    HM.SkipHistoryCheckpoint(grip)
 end
 
 local function BuildHandles(preview)
@@ -423,13 +420,6 @@ local function BuildHandles(preview)
     preview.kit = Interaction.Handles(preview.host, {
         owner = stage, manualDrag = true, escape = function() preview.kit:Release() end,
         pointerHeld = function() return IsMouseButtonDown("LeftButton") end,
-        selecting = function(handle)
-            if handle and handle == preview.handles.title and not P.Combat() and not preview.header.frame:IsShown()
-                and SAMPLES[preview.selected].id ~= "loot" then
-                preview.forceCard = true
-                Paint(preview)
-            end
-        end,
         click = function(handle, button, moved)
             if not moved and not P.Combat() and (button == "RightButton" or not Movable(preview, handle)) then return handle.open() end
         end,
@@ -437,16 +427,15 @@ local function BuildHandles(preview)
         tip = function(handle, entered)
             if preview.kit:Selected() ~= handle then Interaction.Outline(handle, entered, 1) end
         end,
-        drag = function(handle, phase)
+        drag = function(_, phase)
             if phase == "press" then
                 preview.dragProfile, preview.dragDatabase = P.ProfileGuard(), preview.skin.DB
                 preview.dragMode = preview.anchorMode
-                if BarPrefix(handle) then preview.dragWidthUnit = math.max(1, preview.frame:GetWidth() - 4) / 200 end
             end
             if phase == "done" or phase == "cancel" then
-                preview.dragProfile, preview.dragDatabase, preview.dragMode, preview.dragWidthUnit = nil, nil, nil, nil
-                if preview.dragSize or preview.scaleDraft then
-                    preview.dragSize, preview.scaleDraft = nil, nil
+                preview.dragProfile, preview.dragDatabase, preview.dragMode = nil, nil, nil
+                if preview.dragSize then
+                    preview.dragSize = nil
                     Paint(preview)
                 end
             end
@@ -462,28 +451,25 @@ local function BuildHandles(preview)
         PlaceHit(handle, targets[key])
         preview.handles[key] = handle
         local read, write, follow
-        if BarPrefix(handle) then read, write, follow = BindBarDrag(preview, handle, false)
+        if BarPrefix(handle) then read, write, follow = BindBarDrag(preview, handle)
         elseif spec[4] then read, write, follow = BindDrag(preview, handle) end
         local controls = follow and { follow = follow, can = function() return Movable(preview, handle) end }
         if key == "healthText" then controls.clicks = { "LeftButtonUp", "RightButtonUp" } end
         preview.kit:Add(key, handle, read, write, controls)
-        if key == "health" or key == "power" then BuildResizeHandle(preview, handle, targets[key]) end
         HM.SkipHistoryCheckpoint(handle)
     end
 end
 
 local function RefreshAnchorMode(preview)
     local mode, source
-    local layout = preview.ui.selected == "layout"
+    local layout = Preview.AnchorEditing(preview)
     if layout then mode, source = Position.Mode(preview) end
-    if layout == preview.anchorEditor and mode == preview.anchorMode and source == preview.anchorSource
-        and preview.lastSource == preview.positionSource then return end
+    if layout == preview.anchorEditor and mode == preview.anchorMode
+        and source == preview.anchorSource and preview.lastSource == preview.positionSource then return end
     preview.anchorMode, preview.anchorSource, preview.lastSource, preview.anchorEditor = mode, source, preview.positionSource, layout
-    preview.anchorButton:SetShown(layout and P.Available(ANCHOR_ID) == true)
     preview.anchorSurface:SetShown(Position.CanMove(preview))
-    preview.scaleButton:SetShown(layout and P.Available("tooltipVisibility") == true)
     if Position.IsAnchor(preview, preview.kit:Selected()) then preview.kit:Release() end
-    Layout(preview)
+    Layout.Place(preview)
 end
 
 local function FitHealthTextHandle(preview)
@@ -503,146 +489,94 @@ local function PaintVitals(preview, sample)
     local unit = sample.id == "unit"
     local panel = preview.usesPanel
     local legacyHidden = P.TooltipDetailsEnabled() and P.Get("tooltipDetails", "hideHealth")
-    local layers = preview.layers
+    -- True preview: the bars draw exactly as their settings say (no preview-only hide flags).
     local height = preview.skin.TooltipVitals.PaintPreview(preview.vitals, unit, panel, legacyHidden,
-        layers.health, layers.power, preview.dragSize, preview.restricted)
-    if not layers.healthText then preview.vitals.healthText:Hide() end
+        true, true, preview.dragSize, preview.restricted)
     FitHealthTextHandle(preview)
     preview.handles.health:SetShown(preview.vitals.health:IsShown())
     preview.handles.power:SetShown(preview.vitals.power:IsShown())
-    preview.handles.healthSize:SetShown(Movable(preview, preview.handles.health) == true)
-    preview.handles.powerSize:SetShown(Movable(preview, preview.handles.power) == true)
-    if preview.unitLayers ~= unit then
-        preview.unitLayers = unit
-        for _, button in ipairs(preview.layerButtons) do
-            if button.key == "health" or button.key == "healthText" or button.key == "power" then button:SetShown(unit) end
-        end
+    if preview.footerHeight ~= height then
         preview.footerHeight = height
-        Layout(preview)
-    elseif preview.footerHeight ~= height then
-        preview.footerHeight = height
-        Layout(preview)
+        Layout.Place(preview)
     end
+end
+
+-- The part of the frame the Tooltip frame element selects: the outline's top edge, the loot
+-- row's stroke, or - with Keep, where the outline is off - the top of the frame's own border.
+local function PaintBorderHandle(preview, loot, outlined)
+    local handle, lootEdge, outline = preview.handles.border, preview.lootEdge, preview.outline
+    local kept = outlined and not loot and not outline.frame:IsShown()
+    if loot and lootEdge:IsShown() or kept then
+        local edge = kept and preview.frame or lootEdge
+        handle:ClearAllPoints()
+        handle:SetPoint("TOPLEFT", edge)
+        handle:SetPoint("TOPRIGHT", edge)
+        handle:SetHeight(3)
+    else PlaceHit(handle, outline.edges[1]) end
+    handle:SetShown(outline.frame:IsShown() or loot and lootEdge:IsShown() or kept)
 end
 
 Paint = function(preview)
     if not preview.root:IsVisible() then return end
     RefreshAnchorMode(preview)
-    local sample, card, header, layers = SAMPLES[preview.selected], preview.card, preview.header, preview.layers
+    local sample, card, header = SAMPLES[preview.selected], preview.card, preview.header
     preview.usesPanel = sample.id == "unit" and P.TooltipPreviewUsesPanel(preview)
+    preview.scaleButton:SetShown(not preview.usesPanel
+        and P.Available("tooltipVisibility") == true and P.Get("tooltipVisibility", "enabled") == true)
     local loot, rich = sample.id == "loot", IsDetailed(preview, sample)
     local matching = loot and card.MatchesLootSurface()
     local extra = P.PaintTooltipPreviewSample(preview, sample, rich, matching)
     if preview.bodyExtra ~= extra then
         preview.bodyExtra = extra
-        Layout(preview)
+        Layout.Place(preview)
     end
     PaintVitals(preview, sample)
     local scale = preview.usesPanel and 1 or Position.Scale(preview) / 100
-    if preview.displayScale ~= scale then
-        preview.displayScale = scale
-        preview.frame:SetScale(scale)
-        Layout(preview)
+    if preview.nativeScale ~= scale then
+        preview.nativeScale = scale
+        Layout.Place(preview)
     end
     PlaceAnchor(preview)
     local handles = preview.handles
     PlaceHit(handles.title, rich and header.title or preview.compact)
     PlaceHit(handles.header, rich and header.frame or preview.compact)
-    handles.header:SetShown(layers.header and rich)
-    handles.title:SetShown(layers.header and layers.title)
+    handles.header:SetShown(rich)
+    handles.title:Show()
     PlaceHit(handles.icon, loot and preview.lootIcon or header.icon)
     PlaceHit(handles.data, loot and header.meta or preview.body)
     handles.icon:SetShown(loot and preview.lootIcon:IsShown() or header.icon:IsShown())
     handles.rule:SetShown(header.rule:IsShown())
-    handles.data:SetShown(layers.data and (not loot or rich and layers.header))
+    handles.data:SetShown(not loot or rich)
     local outline = preview.outline
-    if (rich or matching or not loot and preview.palette.IsActive()) and layers.border then
-        local r, g, b
-        if rich then r, g, b = header.r, header.g, header.b
+    -- Tooltip details' border color (item quality, class, reaction) wins over the title's color.
+    local r, g, b = P.TooltipPreviewBorderColor(preview, sample)
+    local outlined = rich or matching or not loot and preview.palette.IsActive() or r ~= nil
+    if outlined then
+        if r then -- the border color above
+        elseif rich then r, g, b = header.r, header.g, header.b
         else r, g, b = preview.compact:GetTextColor() end
         card.PaintOutline(outline, preview.frame, preview.frame, r, g, b)
     else outline.frame:Hide() end
-    if loot and preview.lootEdge:IsShown() then
-        handles.border:ClearAllPoints()
-        handles.border:SetPoint("TOPLEFT", preview.lootEdge)
-        handles.border:SetPoint("TOPRIGHT", preview.lootEdge)
-        handles.border:SetHeight(3)
-    else PlaceHit(handles.border, outline.edges[1]) end
-    handles.border:SetShown(outline.frame:IsShown() or loot and preview.lootEdge:IsShown())
-    handles.background:SetShown(layers.background)
+    PaintBorderHandle(preview, loot, outlined)
+    handles.background:Show()
+    -- Tooltip visibility hides this kind in the game: the sample dims, the bar says why.
+    local hidden, key = P.TooltipPreviewHidden(preview, sample)
+    preview.frame:SetAlpha(hidden and .35 or 1)
+    preview.bar.hint = hidden and (key and Tr("Hidden in the game · hold %s"):format(Tr(key)) or "Hidden in the game") or nil
+    if ShowBar(preview, preview.barNamed) then Layout.Place(preview) end
     Interaction.Refresh(preview.bar)
     if preview.selection and preview.selection:IsShown() then M.PreviewSelectionBar.Refresh(preview.stage) end
-    Interaction.RefreshLayerRail(preview)
-end
-
-local function LayoutTools(preview, width, y)
-    local choiceWidth = math.min(142, math.floor((width - 8) / 2))
-    local stateWidth = math.min(174, width - choiceWidth - 8)
-    local caption = preview.caption
-    caption:ClearAllPoints()
-    caption:SetPoint("TOPLEFT", preview.root, "TOPLEFT", 16, y - 4)
-    if width < choiceWidth + stateWidth + math.ceil(caption:GetStringWidth()) + 24 then
-        y = y - math.max(26, math.ceil(caption:GetStringHeight()) + 10)
-    end
-    Put(preview.sampleSelector, preview.root, 16 + width - choiceWidth - stateWidth - 8, y, choiceWidth, 24)
-    Put(preview.stateSelector, preview.root, 16 + width - stateWidth, y, stateWidth, 24)
-    local layout = preview.ui.selected == "layout"
-    preview.sourceSelector:SetShown(layout)
-    local direction = layout and preview.anchorSource and preview.anchorMode == 3
-    local side = layout and preview.anchorMode == 4
-    preview.directionSelector:SetShown(direction == true)
-    preview.sideSelector:SetShown(side)
-    if layout then
-        y = y - 28
-        local sourceWidth = math.min(math.max(choiceWidth, preview.sourcePreferredWidth or 0), width - stateWidth - 8)
-        Put(preview.sourceSelector, preview.root, 16 + width - sourceWidth - stateWidth - 8, y, sourceWidth, 24)
-        if direction or side then
-            Put(side and preview.sideSelector or preview.directionSelector, preview.root, 16 + width - stateWidth, y, stateWidth, 24)
-        end
-    end
-    if preview.anchorButton:IsShown() or preview.scaleButton:IsShown() then
-        y = y - 28
-        Put(preview.anchorButton, preview.root, 16 + width - choiceWidth - stateWidth - 8, y, choiceWidth, 24)
-        Put(preview.scaleButton, preview.root, 16 + width - stateWidth, y, stateWidth, 24)
-    end
-    return y - 32
-end
-
-Layout = function(preview)
-    if not preview.root:IsShown() then return end
-    local ui = preview.ui
-    local full = ui.header:GetWidth()
-    local width = math.max(204, (full and full > 100 and full or ui.width) - 32)
-    local top = ui.tabs and ui.tabs:GetHeight() + 24 or 0
-    local y = LayoutTools(preview, width, -10 - top)
-    local scale = preview.displayScale or 1
-    local baseHeight = (preview.anchorMode and 205 or 152) + (preview.footerHeight or 0) + (preview.bodyExtra or 0)
-    local stageHeight = math.max(baseHeight, (preview.frame:GetHeight() + (preview.footerHeight or 0)) * scale + 32)
-    Put(preview.stage, preview.root, 16, y, width, stageHeight)
-    preview.frame:SetWidth(math.min(310, (width - (preview.anchorMode and 76 or 32)) / scale))
-    PlaceAnchor(preview)
-    Interaction.SizeBar(preview.bar, width)
-    Interaction.LayoutSelectionBar(preview.selection, width)
-    local bar = preview.selection and preview.selection:IsShown() and preview.selection or preview.bar
-    y = y - stageHeight - 5
-    bar:ClearAllPoints()
-    bar:SetPoint("TOPLEFT", preview.root, "TOPLEFT", 16, y)
-    y = y - bar:GetHeight() - 7
-    preview.chips:ClearAllPoints()
-    preview.chips:SetPoint("TOPLEFT", preview.root, "TOPLEFT", 16, y)
-    Interaction.LayoutLayerRail(preview, width, true)
-    P.MenuWorkspace.FitHeader(ui, -y + preview.chips:GetHeight() + 10)
+    -- The commit or the end of a drag paints once more: the list and the inspector follow then, not per frame.
+    if preview.kit.drag then return end
+    local refresh = preview.ui.Refresh
+    if refresh then refresh(preview) end
 end
 
 SelectTitle = function(preview)
     if P.Combat() or not preview.root:IsVisible() then return false end
-    if not preview.frame:IsShown() then
-        SetScenario(preview, "normal")
-        preview.stateSelector:SetValue("normal")
-    end
+    if not preview.frame:IsShown() then SetScenario(preview, "normal") end
+    -- The title as the kind draws it: the card's title, or the Suite style's name (never a forced card).
     preview.kit:Release()
-    preview.layers.header, preview.layers.title = true, true
-    preview.forceCard = true
     Paint(preview)
     preview.kit:Select(preview.handles.title)
     return true
@@ -651,74 +585,9 @@ end
 function Position.SelectSource(preview, source)
     preview.kit:Release()
     preview.positionSource = source
-    preview.sourceSelector:SetValue(source)
     Paint(preview)
-    local handle = preview.anchorSurface:IsVisible() and preview.anchorSurface or preview.anchorButton
+    local handle = preview.anchorSurface
     if handle:IsVisible() and not P.Combat() then preview.kit:Select(handle) end
-end
-
-local function BuildPositionControls(preview, Dropdown)
-    local sources = { { value = "default", text = Tr("Default position") } }
-    for _, source in ipairs(P.Suite.TooltipPositions.sources) do
-        sources[#sources + 1] = { value = source.id, text = Tr(source.label) }
-    end
-    if T.MeasureTabWidth then
-        local preferred = 0
-        for _, source in ipairs(sources) do
-            preferred = math.max(preferred, T.MeasureTabWidth(source.text) + 24)
-        end
-        preview.sourcePreferredWidth = preferred
-    end
-    preview.sourceSelector = Dropdown(Tr("Position preview source"), sources,
-        function() return preview.positionSource end, function(value) Position.SelectSource(preview, value) end, "source")
-    for _, field in ipairs({ "direction", "side" }) do
-        local rule = P.catalog[ANCHOR_ID].rules[P.Suite.TooltipPositions.sources[1][field]]
-        local values = {}
-        for index, label in ipairs(rule.choices) do values[index] = { value = index, text = Tr(label) } end
-        preview[field .. "Selector"] = Dropdown(rule.label, values, function()
-            return preview.anchorSource and P.Get(ANCHOR_ID, preview.anchorSource[field]) or 1
-        end, function(value)
-            if preview.anchorSource then P.Set(ANCHOR_ID, preview.anchorSource[field], value) end
-        end, field)
-    end
-end
-
-local function BuildPreviewControls(preview)
-    local root = preview.root
-    preview.caption = T.Font(root, "GameFontHighlight", "Preview", T.colors.text, "card")
-    local function Dropdown(label, values, read, set, key)
-        local widget = M.BindDropdownAt(preview.ui.ctx, root, label, 0, 0, values, 136, read, set,
-            P.Meta(PAGE, "skin", "view." .. key, "ephemeral"))
-        P.HideControlTitle(widget)
-        HM.SkipHistoryCheckpoint(widget)
-        return widget
-    end
-    local samples = {}
-    for index, sample in ipairs(SAMPLES) do
-        if P.Suite.Client.modernEquipment or index < STACK then samples[#samples + 1] = { text = Tr(sample.label), value = index } end
-    end
-    preview.sampleSelector = Dropdown("Tooltips", samples,
-        function() return preview.selected end, function(index) SelectSample(preview, index) end, "sample")
-    preview.stateSelector = Dropdown("Preview", Kit.Values({ "normal", "restricted" },
-        { normal = "Normal", restricted = "Combat restrictions" }),
-        function() return preview.scenario end, function(value) SetScenario(preview, value) end, "scenario")
-    BuildPositionControls(preview, Dropdown)
-end
-
-local function LayerSetting(preview, key)
-    local sample = SAMPLES[preview.selected]
-    if key == "health" or key == "power" or key == "healthText" then
-        if not preview.frame:IsShown() or key == "healthText" and not preview.layers.health then return end
-        if preview.restricted and key ~= "health" and not preview.usesPanel then return end
-        local target = preview.vitals[key]
-        if preview.layers[key] and not target:IsShown() then return UNIT_SECTION end
-    end
-    if key ~= "icon" and key ~= "rule" and key ~= "border" then return end
-    if sample.id == "loot" and (key == "icon" or key == "border") then return end
-    if not IsDetailed(preview, sample) then return P.TooltipTypesSection end
-    if key == "icon" and (not sample.icon or not preview.card.Setting("icon")) then return BUILDER end
-    if key == "rule" and not preview.card.Setting("rule") then return BUILDER end
-    if key == "border" and preview.card.Setting("borderMode") == "native" then return BUILDER end
 end
 
 local function Build(ui, skin)
@@ -729,7 +598,8 @@ local function Build(ui, skin)
     canvas:SetAllPoints()
     canvas:SetColorTexture(.071, .086, .108, 1)
     local preview = { ui = ui, skin = skin, card = skin.ItemTooltipCard, root = root, stage = stage,
-        selected = ITEM, scenario = "normal", positionSource = "default", layers = {}, handles = {}, rowSettings = {}, palette = skin.TooltipPalette }
+        selected = ITEM, scenario = "normal", positionSource = "default", handles = {}, rowSettings = {}, rowAlias = {},
+        palette = skin.TooltipPalette, samples = SAMPLES, center = CreateFrame("Frame", nil, root), movable = Movable }
     preview.positionReference = stage:CreateTexture(nil, "ARTWORK")
     preview.positionReference:SetSize(24, 16)
     preview.positionReference:SetColorTexture(.31, .47, .59, 1)
@@ -748,14 +618,8 @@ local function Build(ui, skin)
     BuildScaleHandle(preview)
     Position.BuildDetailHandles(preview, Open)
     Position.BuildSelection(preview, Movable, ReadOffsets, WriteOffsets, BarPrefix, SizeField)
-    BuildPreviewControls(preview)
-    P.BindTooltipPositionSearch(preview, SelectTitle, Paint)
-    Interaction.BuildLayerRail(preview, root, preview.layerSpecs, function(key, visible)
-        preview.layers[key] = visible
-        Paint(preview)
-        return true
-    end, function(spec, section) return Open(preview, spec, section) end, function(key) return LayerSetting(preview, key) end)
-    for _, spec in ipairs(preview.layerSpecs) do preview.layers[spec[1]] = true end
+    preview.bar:Hide()
+    P.TooltipPreviewTools.Build(preview)
     root:HookScript("OnShow", function()
         root:RegisterEvent("PLAYER_REGEN_DISABLED")
         preview.host:Activate()
@@ -769,32 +633,31 @@ local function Build(ui, skin)
     skin.Registry.AddListener(preview, function(_, domain)
         if domain == "tooltipMedia" then Paint(preview) end
     end)
-    if ui.tabs then ui.tabs:HookScript("OnSizeChanged", function() Layout(preview) end) end
     ui.header:HookScript("OnSizeChanged", function(_, width)
         if preview.width == width then return end
         preview.width = width
-        Layout(preview)
+        Layout.Place(preview)
     end)
     return preview
 end
 
-function P.ShowSkinTooltipPreview(ui, skin, shown)
-    local preview = ui.tooltipPreview
-    if shown and not preview then
-        preview = Build(ui, skin)
-        ui.tooltipPreview = preview
-    end
-    if not preview then return end
-    if preview.view ~= ui.selected then
-        preview.view, preview.forceCard = ui.selected, nil
-        preview.kit:Release()
-    end
-    preview.root:SetShown(shown)
-    if not shown then return end
-    if not preview.host.active then
-        preview.root:RegisterEvent("PLAYER_REGEN_DISABLED")
-        preview.host:Activate()
-    end
-    Layout(preview)
+-- Builds the preview into `host` (the page's view, TooltipsPreviewHooks.lua: ctx, header = the
+-- column frame, width and the editor hooks Refresh, OpenHandle, AnchorEditing).
+function Preview.Build(host, skin)
+    local preview = Build(host, skin)
+    host.tooltipPreview = preview
+    preview.root:RegisterEvent("PLAYER_REGEN_DISABLED")
+    preview.host:Activate()
+    Layout.Place(preview)
     Paint(preview)
+    return preview
+end
+
+-- What the editor (TooltipsPreviewHooks.lua) asks of the preview.
+Preview.SAMPLES, Preview.KIND_SAMPLES, Preview.KindOf = SAMPLES, KIND_SAMPLES, KindOf
+Preview.VARIANTS, Preview.IsVariant = VARIANTS, IsVariant
+Preview.SelectSample, Preview.SetScenario, Preview.RevealSample = SelectSample, SetScenario, RevealSample
+Preview.Paint, Preview.Open, Preview.LAYER_SPECS, Preview.SelectTitle = Paint, Open, {}, SelectTitle
+for _, list in ipairs({ LAYERS, VITAL_LAYERS }) do
+    for _, spec in ipairs(list) do Preview.LAYER_SPECS[spec[1]] = spec end
 end

@@ -1,0 +1,893 @@
+-- Real-host Tooltips page on the shared editor (pattern v2, Menu/EditorShell.lua): Parts |
+-- Preview | Inspector, the tooltip kinds as the top bar's scopes and Copy settings to next to the
+-- page search. The list, fold, filter, live state, chips, geometry rows, reveal and both searches
+-- are suite_editor_shell_contract.lua's (run for tooltipAppearance); this contract keeps what is
+-- the Tooltips page's own: the true preview, the kind <-> sample link, the preview selection <->
+-- inspected part link, the part switches of card and module settings, Copy settings to (only
+-- what the profile stores per kind, one undo step), the copy popup's widths, the lines the game
+-- adds while they are on, a drag that repaints the editor once, when it ends, the shared resize
+-- grips (bars, whole tooltip scale), Move earlier / later on a selected line, the true-preview
+-- gaps (border color, hide rules, ID extras, cursor, hover outline, Edit Mode link), the colors on
+-- the ::: only, and a click on every element that selects its part.
+local root = assert(arg[1]):gsub("\\", "/")
+local flavor = arg[2] or "Mainline"
+local host = arg[3] or (root .. "/../MidnightSimpleUnitFrames-7.0")
+local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
+local mw = MenuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true })
+local env, M, world = mw.env, mw.M, mw.world
+world.widgets.Methods.IsVisible = function(self)
+    local parent = self:GetParent()
+    return self:IsShown() and (not parent or parent:IsVisible())
+end
+world.widgets.Methods.GetUnboundedStringWidth = function(self) return #(self:GetText() or "") * 7 end
+env.InCombatLockdown, env.UnitAffectingCombat = function() return false end, function() return false end
+env.GetCurrentKeyBoardFocus = function() return nil end
+env.IsControlKeyDown, env.IsShiftKeyDown = function() return false end, function() return false end
+env.C_AddOns = {
+    GetAddOnMetadata = function() end,
+    IsAddOnLoaded = function() return true, true end,
+    DoesAddOnExist = function(name) return name:find("^MSUF_Suite") ~= nil end,
+    GetAddOnEnableState = function() return 2 end, LoadAddOn = function() return false, "MISSING" end,
+    GetNumAddOns = function() return 0 end,
+}
+local function Load(addon, namespace)
+    local file = assert(io.open(root .. "/" .. addon .. "/" .. addon .. "_Mainline.toc", "rb"))
+    local source = file:read("*a")
+    file:close()
+    for line in source:gmatch("[^\r\n]+") do
+        if line:sub(1, 1) ~= "#" then
+            local ok, message = world:LoadFile(root .. "/" .. addon .. "/" .. line:gsub("\\", "/"), addon, namespace)
+            assert(ok, tostring(message))
+        end
+    end
+end
+Load("MSUF_Suite", {})
+local Suite, P = env.MSUFSuite, {}
+assert(Suite.Database.Initialize(nil))
+dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
+Load("MSUF_Suite_Options", P)
+Load("MSUF_Suite_Modules", {})
+Load("MSUF_Suite_Tooltips", {})
+local details = Suite.Suite.Config("tooltipDetails")
+local layout = Suite.Suite.Config("tooltipAppearance")
+local retail = Suite.Client.modernEquipment == true
+
+local function Walk(frame, visit, depth)
+    depth = depth or 0
+    if depth > 30 or not frame or not frame.GetChildren then return end
+    visit(frame)
+    for _, child in ipairs({ frame:GetChildren() }) do Walk(child, visit, depth + 1) end
+end
+
+local mod = assert(P.EditorRegistry.Modules().tooltipAppearance, "the Tooltips editor is not registered")
+local Registry, Rows, Nav, adapter = mod.registry, mod.rows, mod.nav, mod.adapter
+
+-- The page is built, and the role of the Copy button is noted.
+local roles = {}
+local RoleButton = assert(P.W.RoleButton, "the host has no role buttons")
+P.W.RoleButton = function(parent, label, role, ...)
+    roles[label] = role
+    return RoleButton(parent, label, role, ...)
+end
+details.enabled = true
+assert(M.SelectPage("suite_tooltips"))
+mw:RunTimers(1000)
+P.W.RoleButton = RoleButton
+local Page = P.TooltipsPage
+local ui = assert(Page.ui, "the Tooltips page is not the editor shell")
+assert(Nav.ui == ui, "the editor navigation is not on the Tooltips page")
+local preview = assert(Page.preview, "the Tooltips page has no preview")
+local Preview, Copy, Kinds = P.TooltipPreview, P.TooltipKinds, P.TooltipKinds
+ui.body:SetSize(1500, 700)
+ui:Layout()
+local function Refresh()
+    P.Refresh()
+    mw:RunTimers(1000)
+end
+local function Kind(id)
+    adapter.SetScope(id)
+    mw:RunTimers(1000)
+end
+local function Current()
+    local _, part = Nav.Current()
+    return part
+end
+local function RowShown(key)
+    for _, setting in pairs(preview.rowSettings) do
+        if setting == key then return true end
+    end
+    return false
+end
+
+-- 1. The shell: Parts | Preview | Inspector, no accordion page, Copy settings to is the green page action.
+assert(ui.elementPanel and ui.inspector and ui.preview and ui.preview.frame == preview.ui.header,
+    "the page is not Parts | Preview | Inspector")
+assert(ui.columns and ui.columns.preview > 0, "the preview column has no room")
+assert((M.cache.suite_tooltips or {}).suiteWorkspace == nil and P.TooltipBasics == nil and P.TooltipElements == nil and P.TooltipInspector == nil,
+    "the old accordion page or its element list and inspector are still loaded")
+assert(roles["Copy settings to"] == "success", "Copy settings to is not the green page action")
+assert(ui.searchBar == nil and ui.elementPanel.find and ui.elementPanel.find.box, "the parts list has no search field")
+-- True preview (pattern v2): no caption, no layer rail, no preview-only flags, no label buttons on the canvas.
+assert(preview.toolbar and preview.sampleSelector == nil and preview.stateSelector == nil and preview.chips == nil
+    and preview.caption == nil and preview.layers == nil,
+    "the preview still has a caption, a layer rail or preview-only layer flags")
+assert(preview.anchorButton == nil and preview.scaleButton and preview.scaleButton.grip == nil
+    and not preview.scaleButton:IsMouseEnabled(),
+    "the canvas still has the Tooltip anchor / Scale caption buttons, or the scale's box takes the parts' clicks")
+assert(preview.handles.healthSize == nil and preview.handles.powerSize == nil,
+    "the bars still have their own size grips instead of the shared resize grips")
+assert(preview.sourceSelector == nil and preview.directionSelector == nil and preview.sideSelector == nil,
+    "the preview still has the position source / direction / side dropdowns (they are parts and settings now)")
+
+-- 2. The kind is the scope: a tab shows its sample; All tooltips (the first tab) keeps the shown one.
+assert(Registry.Scopes()[1] == "all", "All tooltips is not the first tab")
+for kind, sample in pairs(Preview.KIND_SAMPLES) do
+    Kind(kind)
+    assert(Preview.KindOf(Preview.SAMPLES[preview.selected]) == kind and preview.selected == sample,
+        kind .. " did not show its sample")
+end
+Kind("spell")
+Kind("all")
+assert(preview.selected == Preview.KIND_SAMPLES.spell, "the All tooltips tab changed the sample")
+Kind("item")
+
+-- 3. Selection: a part selects its element, an element is the inspected part, the empty canvas the whole tooltip.
+do
+    local card = preview.card
+    card.SetTypeStyle("item", "custom")
+    Refresh()
+    for _, key in ipairs({ "title", "header", "background" }) do
+        assert(Nav.SelectPart(key), key .. " cannot be selected")
+        local handle = preview.kit:Selected()
+        assert(handle and handle:IsVisible() and Current() == key, key .. " did not select its element in the preview")
+    end
+    preview.kit:Release()
+    Refresh()
+    assert(Current() == mod.spec.global, "the empty canvas does not inspect the whole tooltip")
+    -- A Position part: its source, the frame as the anchor's handle.
+    assert(Nav.Reveal("tooltipDetails:worldUnitAnchor", { kind = "unit", quiet = true }))
+    assert(preview.positionSource == "worldUnit" and Current() == "position", "a Position part did not show its source")
+    Kind("item")
+    -- A geometry key selects the element and lands on the part's All settings.
+    assert(Nav.Reveal("skin:theme.tooltipLayout.x", { quiet = true }) and Current() == "title",
+        "the title offset did not select the title")
+    -- A line: selecting its part selects its row in the kind's sample (the sample that has it).
+    if retail then
+        details.maxStack = true
+        Refresh()
+        Kind("item")
+        Page.RevealLine("maxStack")
+        local stackHandle
+        for index, field in pairs(preview.rowSettings) do
+            if field == "maxStack" then stackHandle = preview.detailHandles[index] end
+        end
+        assert(Current() == "lines" and stackHandle and stackHandle:IsVisible()
+            and Preview.KindOf(Preview.SAMPLES[preview.selected]) == "item", "stack size cannot be selected in an item sample")
+        preview.kit:Select(stackHandle)
+        assert(preview.kit:Selected() == stackHandle and Current() == "lines", "the stack-size row selected the wrong part")
+        Kind("item")
+    end
+    -- A handle's settings open the part's All settings; the health text opens its menu.
+    assert(preview.ui.OpenHandle({ "rule", "Accent line", "rule" }) and Current() == "header"
+        and select(3, Nav.Current()) == "all", "the accent line's settings did not open its part")
+end
+
+-- 4. Switches: a card part writes the kind's style or its field; a module's line never switches the module on.
+do
+    local card = preview.card
+    Kind("spell")
+    local styleKey = "skin:theme.tooltipLayout.spellStyle"
+    assert(Nav.Reveal(styleKey, { quiet = true }) and Current() == mod.spec.global)
+    assert(P.TooltipsKeys.Write({ [styleKey] = "suite" }) and card.TypeStyle("spell") == "suite",
+        "the spell style control did not select the Suite card")
+    assert(P.TooltipsKeys.Write({ [styleKey] = "custom" }) and card.TypeStyle("spell") == "custom",
+        "the spell style control did not select the custom card")
+    Kind("unit")
+    local health = Registry.Part("health")
+    card.Set("unitHealth", "native")
+    assert(Rows.SetPresence(health, "unit", false) and card.Setting("unitHealth") == "hide", "the health bar switch did not hide it")
+    assert(Rows.SetPresence(health, "unit", true) and card.Setting("unitHealth") == "native", "the health bar did not come back as it was")
+    local counts = Suite.Suite.Config("itemCounts")
+    counts.enabled = false
+    Kind("item")
+    local function LineControl(key)
+        local part, group = Registry.PartOf(key)
+        assert(part.key == "lines" and Nav.Reveal(key, { quiet = true }), key .. " is unreachable")
+        local owner, field = key:match("^([^:]+):(.+)$")
+        local _, target = M.RuntimeControlCatalog.ResolveExactTarget(mod.page,
+            P.Meta(mod.page, owner, field, "setting", Registry.SectionId(part, group)))
+        return assert(target, "missing Lines control " .. key)
+    end
+    local toggle = LineControl("itemCounts:enabled")
+    assert(not P.TooltipsAdapter.LineOn("itemCounts:enabled") and toggle:IsEnabled(),
+        "the Item counts switch did not reflect the disabled module")
+    assert(P.TooltipsAdapter.WriteLine("itemCounts:enabled", true) and counts.enabled,
+        "the Item counts switch did not turn its module on")
+    details.enabled = false
+    Refresh()
+    if retail then
+        local stack = LineControl("tooltipDetails:maxStack")
+        assert(not stack:IsEnabled() and not details.enabled, "a detail can be edited while its module is off")
+    end
+    details.enabled = true
+    Refresh()
+end
+
+-- 4b. Sizes in the preview (never a slider, suite_editor_shell_contract (f)): the header, the icon and the
+-- health text have grips that write their card field once, within the field's range.
+do
+    local card, Grips = preview.card, P.TooltipsPreviewGrips
+    Kind("item")
+    card.SetTypeStyle("item", "custom")
+    Refresh()
+    assert(Nav.SelectPart("header") and preview.grips, "the preview has no resize grips")
+    local header = assert(Grips.Spec(preview, preview.handles.header), "the header has no grip")
+    local _, height = header.read()
+    local low, high = card.Range("height")
+    assert(select(2, header.clamp(nil, high + 50)) == high and select(2, header.clamp(nil, low - 50)) == low,
+        "the header grip is not clamped to its range")
+    local entries, history = 0, M.RunWithHistory
+    M.RunWithHistory = function(label, source, fn)
+        if not (M.IsHistoryCapturing and M.IsHistoryCapturing()) then entries = entries + 1 end
+        return history(label, source, fn)
+    end
+    header.write(nil, low)
+    M.RunWithHistory = history
+    assert(card.Setting("height") == low and entries == 1, "the header grip did not write its height once")
+    header.write(nil, height)
+    local icon = assert(Grips.Spec(preview, preview.handles.icon), "the icon has no grip")
+    local size = icon.read()
+    icon.write(24)
+    assert(card.Setting("iconSize") == 24, "the icon grip did not write the icon size")
+    icon.write(size)
+    Kind("unit")
+    card.Set("unitHealth", "show")
+    card.Set("unitHealthTextFormat", "value")
+    Refresh()
+    local text = assert(Grips.Spec(preview, preview.handles.healthText), "the health text has no font size grip")
+    assert((text.read() or 0) >= 6, "the health text grip does not start from the drawn size")
+    assert(text.clamp(2) == 6, "the health text grip goes below a readable size")
+    text.write(14)
+    assert(card.Setting("unitHealthTextSize") == 14, "the health text grip did not write the font size")
+    Kind("item")
+end
+
+-- 5. Copy settings to: only what the profile stores per kind, never the shared look, in one undo step.
+do
+    Kind("item")
+    local card = preview.card
+    local look = layout.tooltipLayout
+    local function Snapshot()
+        local copy, settings = {}, {}
+        for key, value in pairs(layout.tooltipLayout) do copy[key] = value end
+        for key, value in pairs(details) do settings[key] = value end
+        return copy, settings
+    end
+    local function Changed(before, after)
+        local keys = {}
+        for key, value in pairs(after) do if before[key] ~= value and type(value) ~= "table" then keys[#keys + 1] = key end end
+        for key, value in pairs(before) do if after[key] == nil and type(value) ~= "table" then keys[#keys + 1] = key end end
+        table.sort(keys)
+        return table.concat(keys, ",")
+    end
+    assert(#Copy.CATEGORIES == 2 and Copy.CATEGORIES[1].key == "style" and Copy.CATEGORIES[2].key == "order",
+        "the copy categories changed")
+    local entries = 0
+    local copyHistory = M.RunWithHistory
+    M.RunWithHistory = function(label, source, fn)
+        if not (M.IsHistoryCapturing and M.IsHistoryCapturing()) then entries = entries + 1 end
+        return copyHistory(label, source, fn)
+    end
+    look.palette, look.borderMode, look.headerColor = true, "custom", { .1, .2, .3, 1 }
+    look.itemStyle, look.spellStyle = "custom", "suite"
+    local look0, settings0 = Snapshot()
+    local all = { style = true, order = true }
+    local _, available = Copy.Plan(preview, "item", "spell", all)
+    assert(available.style and not available.order, "item to spell offers other categories")
+    assert(Copy.Apply(preview, "item", "spell", all), "the style copy did nothing")
+    assert(entries == 1, "the copy is not one undo step: " .. entries)
+    local look1, settings1 = Snapshot()
+    assert(card.TypeStyle("spell") == "custom" and look.spellStyle == "custom", "the copy did not hand over the resolved style")
+    assert(Changed(look0, look1) == "preset,spellStyle" or Changed(look0, look1) == "spellStyle",
+        "the copy wrote the shared look: " .. Changed(look0, look1))
+    assert(Changed(settings0, settings1) == "", "the style copy wrote a detail setting")
+    assert(look.palette == true and look.borderMode == "custom" and look.headerColor[3] == .3, "the copy changed the shared look")
+    -- A target that already resolves to the value keeps its own setting.
+    look.questStyle, look.unitStyle = nil, "custom"
+    assert(card.TypeStyle("quest") == "custom" and Copy.Plan(preview, "unit", "quest", all).styles.quest == nil,
+        "the copy planned a style the target already has")
+    assert(not Copy.Apply(preview, "unit", "quest", all) and look.questStyle == nil, "the copy wrote an inherited style")
+    -- Unit and creature share a style: no style category between them or to a creature.
+    assert(not select(2, Copy.Plan(preview, "unit", "creature", all)).style
+        and not select(2, Copy.Plan(preview, "item", "creature", all)).style, "a creature has a style of its own")
+    -- The content order: unit to creature, creature to unit.
+    details.unitContentOrder, details.creatureContentOrder = "threat,target,guild,location,watchers", ""
+    local look2, details0 = Snapshot()
+    entries = 0
+    assert(Copy.Apply(preview, "unit", "creature", all), "the order copy did nothing")
+    local look3, details1 = Snapshot()
+    assert(details.creatureContentOrder == "threat,target,watchers", "the unit order did not reach the creature")
+    assert(Changed(details0, details1) == "creatureContentOrder", "the order copy wrote more than creatureContentOrder: "
+        .. Changed(details0, details1))
+    assert(Changed(look2, look3) == "", "the order copy wrote the look")
+    assert(entries == 1, "the order copy is not one undo step: " .. entries)
+    details.creatureContentOrder = "watchers,threat,target"
+    assert(Copy.Apply(preview, "creature", "unit", { order = true }), "the creature order did not reach the unit")
+    assert(details.unitContentOrder == "watchers,threat,target,guild,location", "the creature order is not the unit's now: "
+        .. tostring(details.unitContentOrder))
+    -- A creature that follows the unit has nothing to hand over; neither has a copy to the same kind.
+    details.creatureContentOrder = ""
+    assert(not select(2, Copy.Plan(preview, "creature", "unit", all)).order, "an empty creature order is offered")
+    assert(not Copy.Apply(preview, "creature", "unit", all) and not Copy.Apply(preview, "item", "item", all),
+        "a copy that changes nothing wrote")
+    M.RunWithHistory = copyHistory
+    -- Both categories in one copy are one undo step too.
+    look.spellStyle, look.itemStyle = "suite", "custom"
+    entries = 0
+    M.RunWithHistory = function(label, source, fn)
+        if not (M.IsHistoryCapturing and M.IsHistoryCapturing()) then entries = entries + 1 end
+        return copyHistory(label, source, fn)
+    end
+    assert(Copy.Apply(preview, "item", "spell", all) and entries == 1, "a style copy is not one undo step")
+    M.RunWithHistory = copyHistory
+    -- The button opens the shared popup, and choosing another kind closes it.
+    local popup = assert(Copy.popup, "Copy settings to built no popup")
+    local copyButton
+    Walk(ui.head, function(frame)
+        if frame.GetText and frame:GetText() == P.Tr("Copy settings to") then copyButton = frame end
+    end)
+    assert(copyButton and copyButton:IsShown(), "the Copy settings to button is missing")
+    copyButton:GetScript("OnClick")(copyButton)
+    assert(popup.GetPopup() and popup.GetPopup():IsShown(), "the copy popup did not open")
+    Kind("loot")
+    assert(not popup.GetPopup():IsShown(), "the copy popup stayed open for another kind")
+    copyButton:GetScript("OnClick")(copyButton)
+    assert(popup.GetPopup():IsShown(), "the copy popup did not reopen")
+    popup.Hide()
+    assert(not popup.GetPopup():IsShown(), "the copy popup did not close")
+end
+-- 6. The copy popup holds all five targets, at German name lengths too.
+do
+    local function Fits(names)
+        local widths, width = Copy.PopupLayout(names, function(text) return #text * 7 + 22 end)
+        local list = {}
+        for _, name in ipairs(names) do list[#list + 1] = widths[name.id] end
+        table.sort(list, function(a, b) return a > b end)
+        local row = 0
+        for index = 1, #list - 1 do row = row + list[index] end
+        return row + (#list - 2) * 6 + 32 <= width and width <= 720, width
+    end
+    local function Names(texts)
+        local names = {}
+        for index, text in ipairs(texts) do names[index] = { id = Kinds.KINDS[index].id, text = text } end
+        return names
+    end
+    local fits, width = Fits(Names({ "Gegenstaende", "Zauber", "Einheiten", "Feindliche Einheit", "Aufgaben", "Beute" }))
+    assert(fits and width > 430, "German kind names do not fit the copy popup: " .. width)
+    assert(Fits(Names({ "Items", "Spells", "Units", "Enemy unit", "Quests", "Loot" })), "the English names do not fit")
+    local long = {}
+    for index = 1, 6 do long[index] = ("Kind %d with a very long translated name"):format(index) end
+    fits, width = Fits(Names(long))
+    assert(fits and width == 720, "names beyond the largest popup do not shrink to fit")
+    -- The opened popup: for every source kind the five targets sit inside the panel.
+    local copyButton
+    Walk(ui.head, function(frame)
+        if frame.GetText and frame:GetText() == P.Tr("Copy settings to") then copyButton = frame end
+    end)
+    local popup = Copy.popup
+    for _, kind in ipairs(Kinds.KINDS) do
+        Kind(kind.id)
+        copyButton:GetScript("OnClick")(copyButton)
+        local panel, targets = popup.GetPopup(), 0
+        for key, button in pairs(panel._targetBtns) do
+            if button:IsShown() then
+                local _, _, _, x = button:GetPoint()
+                targets = targets + 1
+                assert(x >= 16 and x + button:GetWidth() <= panel:GetWidth() - 16,
+                    key .. " sticks out of the copy popup for " .. kind.id)
+            end
+        end
+        assert(targets == #Kinds.KINDS - 1, "the copy popup shows " .. targets .. " targets for " .. kind.id)
+        popup.Hide()
+    end
+end
+
+-- 7. Lines the game adds while they are on (true preview).
+do
+    details.enabled = true
+    for _, module in ipairs({ "tooltipIDs", "itemCounts", "tooltipVisibility" }) do Suite.Suite.Config(module).enabled = true end
+    P.Refresh()
+    end
+    -- Lines the game adds while they are on (true preview): the spell icon ID of Tooltip IDs, the item
+    -- icon after a Suite-style item name.
+    local idConfig, visibility = Suite.Suite.Config("tooltipIDs"), Suite.Suite.Config("tooltipVisibility")
+    local iconID, showSpellIcon = details.iconID, idConfig.showSpellIcon
+    details.iconID, idConfig.showSpellIcon = false, true
+    Kind("spell")
+    Refresh()
+    local spellIcon = false
+    for index, setting in pairs(preview.rowSettings) do
+        if setting == "tooltipIDs" and preview.rows[index][1]:GetText() == P.Tr("Spell icon ID") then spellIcon = true end
+    end
+    assert(spellIcon, "Show spell icon ID is on but the Spells sample has no spell icon ID line")
+    details.iconID, idConfig.showSpellIcon = iconID, showSpellIcon
+    Kind("item")
+    local itemStyle, headerIcon = preview.card.TypeStyle("item"), visibility.itemHeaderIcon
+    preview.card.SetTypeStyle("item", "suite")
+    visibility.enabled, visibility.itemHeaderIcon = true, true
+    P.Refresh()
+    Refresh()
+    assert((preview.compact:GetText() or ""):find("|T", 1, true), "the item header icon is on but the Suite-style name has none")
+    visibility.itemHeaderIcon = false
+    P.Refresh()
+    Refresh()
+    assert(not (preview.compact:GetText() or ""):find("|T", 1, true), "the item header icon is off but the name still has it")
+    visibility.itemHeaderIcon = headerIcon
+    preview.card.SetTypeStyle("item", itemStyle)
+    P.Refresh()
+    if retail then
+end
+
+-- 8. A drag paints every frame; the list and the inspector follow once, when it ends.
+do
+    Kind("unit")
+    preview.card.Set("unitHealth", "show")
+    Suite.Suite.Config("tooltipVisibility").enabled = true
+    P.Refresh()
+    Refresh()
+    local scale = assert(preview.handles.health, "the preview has no health bar handle")
+    assert(scale:IsShown(), "the health bar handle is not shown")
+    local refreshed, paint = 0, ui.Paint
+    ui.Paint = function(...)
+        refreshed = refreshed + 1
+        return paint(...)
+    end
+    local x = 100
+    env.GetCursorPosition = function() return x, 100 end
+    env.IsMouseButtonDown = function() return true end
+    scale:GetScript("OnMouseDown")(scale, "LeftButton")
+    refreshed = 0
+    local frames = 0
+    for step = 1, 40 do
+        x = 100 + step * 3
+        local update = scale:GetScript("OnUpdate")
+        if update then
+            update(scale, 0.016)
+            frames = frames + 1
+        end
+    end
+    assert(frames > 0 and preview.kit.drag and preview.kit.drag.moving, "the bar drag did not follow the cursor")
+    assert(refreshed == 0, "the list and the inspector refreshed " .. refreshed .. " times during a drag")
+    env.IsMouseButtonDown = function() return false end
+    scale:GetScript("OnMouseUp")(scale, "LeftButton")
+    mw:RunTimers(1000)
+    assert(not preview.kit.drag and refreshed <= 3,
+        "the list and the inspector refreshed " .. refreshed .. " times when the drag ended")
+    ui.Paint = paint
+    Kind("item")
+end
+
+-- 9. Select in preview: the key's own selection-bar field takes the focus; the whole tooltip's
+-- scale selects the scale grip (a plain click on the whole tooltip selects nothing).
+do
+    Kind("item")
+    preview.card.SetTypeStyle("item", "custom")
+    Suite.Suite.Config("tooltipVisibility").enabled = true
+    P.Refresh()
+    Refresh()
+    local bar = assert(preview.selection, "the preview has no selection bar")
+    local focused
+    local function Spy(box, name)
+        assert(box and box.GetObjectType and box:GetObjectType() == "EditBox", "the selection bar's " .. name .. " is no EditBox")
+        box.SetFocus = function() focused = name end
+    end
+    Spy(bar.editX, "x")
+    Spy(bar.editY, "y")
+    local function Check(part, key, want, label)
+        focused = nil
+        assert(adapter.SelectInPreview(part, key, ui), label .. " cannot be selected in the preview")
+        assert(focused == want, label .. " focused " .. tostring(focused) .. ", not " .. want)
+    end
+    Check("title", "skin:theme.tooltipLayout.x", "x", "the title's X")
+    Check("title", "skin:theme.tooltipLayout.y", "y", "the title's Y")
+    Check("header", "skin:theme.tooltipLayout.height", "x", "the header height")
+    Check(mod.spec.global, "tooltipVisibility:scale", "x", "the whole tooltip's scale")
+    assert(preview.kit:Selected() == preview.scaleButton, "the scale key did not select the scale grip")
+    assert(Nav.SelectPart(mod.spec.global) and preview.kit:Selected() == nil,
+        "a plain click on the whole tooltip selected an element")
+    bar.editX.SetFocus, bar.editY.SetFocus = nil, nil
+end
+-- 10. Sizes through the shared resize grips: the bars (width in percent, height; no width grip
+-- while the bars fit the tooltip) and the whole tooltip's scale on the frame's corners, written once
+-- on release, the list and the inspector untouched during the gesture.
+do
+    local card, Grips = preview.card, P.TooltipsPreviewGrips
+    Kind("unit")
+    card.Set("unitHealth", "show")
+    card.Set("unitBarsFit", false)
+    Suite.Suite.Config("tooltipVisibility").enabled = true
+    P.Refresh()
+    Refresh()
+    assert(Nav.SelectPart("health") and preview.kit:Selected() == preview.handles.health, "the health bar is not selected")
+    local bar = assert(Grips.Spec(preview, preview.handles.health), "the health bar has no resize grips")
+    assert(bar.axes == "xy", "the health bar's width has no grip")
+    local unit = (preview.frame:GetWidth() - 4) / 100
+    local a, b = bar.clamp(999 * unit, 999)
+    local _, wMax = card.Range("unitHealthWidth")
+    local _, hMax = card.Range("unitHealthHeight")
+    assert(math.abs(a / unit - wMax) < .01 and b == hMax, "the bar grips are not clamped to the width and height ranges")
+    bar.write(50 * unit, 9)
+    assert(card.Setting("unitHealthWidth") == 50 and card.Setting("unitHealthHeight") == 9, "the bar grips did not write width and height")
+    card.Set("unitBarsFit", true)
+    Refresh()
+    assert(Grips.Spec(preview, preview.handles.health).axes == "y", "a fitted bar still has a width grip")
+    card.Set("unitBarsFit", false)
+    -- A gesture on the bar's bottom grip: one write on release, the list and the inspector untouched.
+    Refresh()
+    local grips = assert(preview.grips, "the preview has no resize grips")
+    assert(grips.handle == preview.handles.health and grips.spec and grips.spec.mode == "wh", "the health bar shows no grips")
+    -- A bar thinner than the grips' minimum keeps one corner grip (the body stays draggable).
+    local bottom
+    for _, grip in ipairs(grips.grips) do if grip:IsShown() and grip.gy == 0 then bottom = grip end end
+    assert(bottom, "the health bar has no height grip")
+    local height, refreshed, paint, entries, history = card.Setting("unitHealthHeight"), 0, ui.Paint, 0, M.RunWithHistory
+    ui.Paint = function(...)
+        refreshed = refreshed + 1
+        return paint(...)
+    end
+    M.RunWithHistory = function(label, source, fn)
+        if not (M.IsHistoryCapturing and M.IsHistoryCapturing()) then entries = entries + 1 end
+        return history(label, source, fn)
+    end
+    local x, y = 200, 200
+    env.GetCursorPosition = function() return x, y end
+    env.IsMouseButtonDown = function() return true end
+    bottom:GetScript("OnMouseDown")(bottom, "LeftButton")
+    assert(grips.active, "the height grip did not start a gesture")
+    for step = 1, 4 do
+        y = 200 - step
+        bottom:GetScript("OnUpdate")(bottom, 0.016)
+    end
+    assert(refreshed == 0 and entries == 0, "the list, the inspector or the history moved during a resize")
+    bottom:GetScript("OnMouseUp")(bottom, "LeftButton")
+    ui.Paint, M.RunWithHistory = paint, history
+    assert(card.Setting("unitHealthHeight") > height and entries == 1, "the height grip did not write the height once")
+    card.Set("unitHealthHeight", height)
+    -- The whole tooltip: nothing selected, the grips sit on the frame's corners for its scale.
+    Kind("item")
+    Kind("all") -- The whole card shares its scale across tooltip kinds.
+    local before = Suite.Suite.Config("tooltipVisibility").scale
+    assert(Nav.SelectPart(mod.spec.global) and preview.kit:Selected() == nil, "the whole tooltip selected an element")
+    Refresh()
+    assert(grips.handle == preview.scaleButton and grips.spec and grips.spec.mode == "uniform",
+        "the whole tooltip shows no scale grips on its frame")
+    local corner
+    for _, grip in ipairs(grips.grips) do if grip:IsShown() and grip.point == "BOTTOMRIGHT" then corner = grip end end
+    assert(corner, "the frame has no bottom-right scale grip")
+    local scale = grips.spec
+    assert(scale.read() == before and scale.clamp(9999) == P.TooltipPositionPreview.ClampScale(9999), "the scale grip reads or clamps wrong")
+    scale.write(before + 10)
+    assert(Suite.Suite.Config("tooltipVisibility").scale == before + 10, "the scale grip did not write the scale")
+    Suite.Suite.Config("tooltipVisibility").scale = before
+    env.IsMouseButtonDown = function() return false end
+    P.Refresh()
+    Kind("item")
+end
+
+-- 10b. The bars' exact width and height (P.PreviewFields under the selection bar): shown for the
+-- selected bar (the width only while the bars do not fit the tooltip), found by their registry key,
+-- one undo step per typed value, the reset back to the layout default, none in combat.
+do
+    local card = preview.card
+    Kind("unit")
+    card.Set("unitHealth", "show")
+    card.Set("unitBarsFit", false)
+    P.Refresh()
+    Refresh()
+    assert(Nav.SelectPart("health") and preview.kit:Selected() == preview.handles.health, "the health bar is not selected")
+    Refresh()
+    local fields = assert(preview.sizeFields, "the tooltip preview has no exact size fields")
+    local width = fields:BoxFor("unitHealthWidth")
+    local box, field = P.PreviewFields.Reveal("skin:theme.tooltipLayout.unitHealthHeight")
+    assert(width and box == fields:BoxFor("unitHealthHeight") and fields:IsShown(),
+        "the health bar has no exact W and H fields under the selection bar")
+    local entries, history = 0, M.RunWithHistory
+    M.RunWithHistory = function(label, source, fn)
+        if not (M.IsHistoryCapturing and M.IsHistoryCapturing()) then entries = entries + 1 end
+        return history(label, source, fn)
+    end
+    local low, high = card.Range("unitHealthHeight")
+    local height = card.Setting("unitHealthHeight")
+    local typed = height < high and height + 1 or height - 1
+    box:SetText(tostring(typed))
+    box:GetScript("OnEditFocusLost")(box)
+    assert(card.Setting("unitHealthHeight") == typed and entries == 1, "a typed bar height is not one undo step")
+    box:SetText(tostring(high + 50))
+    box:GetScript("OnEditFocusLost")(box)
+    assert(card.Setting("unitHealthHeight") == high and low < high, "the bar height field ignores its limit")
+    P.Refresh()
+    Refresh()
+    assert(field.resetButton:IsShown(), "a changed bar height shows no reset")
+    entries = 0
+    field.resetButton:GetScript("OnClick")(field.resetButton)
+    assert(entries == 1 and card.Setting("unitHealthHeight") == preview.skin.Defaults.theme.tooltipLayout.unitHealthHeight,
+        "the reset did not return the bar height to its default in one step")
+    local lockdown = env.InCombatLockdown
+    env.InCombatLockdown = function() return true end
+    entries = 0
+    fields:PaintFields()
+    assert(not box:IsMouseEnabled(), "combat did not lock the bar height box")
+    local now = card.Setting("unitHealthHeight")
+    box:SetText(tostring(now < high and now + 1 or now - 1))
+    box:GetScript("OnEditFocusLost")(box)
+    env.InCombatLockdown = lockdown
+    M.RunWithHistory = history
+    assert(entries == 0 and card.Setting("unitHealthHeight") == now, "combat did not lock the bar height field")
+    card.Set("unitBarsFit", true)
+    P.Refresh()
+    Refresh()
+    assert(not fields:BoxFor("unitHealthWidth") and fields:BoxFor("unitHealthHeight"), "a fitted bar still has a width field")
+    card.Set("unitBarsFit", false)
+    card.Set("unitHealthHeight", height)
+    Refresh()
+end
+
+-- 11. Move earlier / later on a line selected in the preview (the bar under the preview).
+do
+    details.enabled, details.target, details.unitLocation, details.unitContentOrder = true, true, true, ""
+    Kind("unit")
+    Preview.SelectSample(preview, Preview.KIND_SAMPLES.unit, true)
+    Refresh()
+    local handle
+    for index, key in pairs(preview.rowSettings) do
+        if key == "target" and preview.detailHandles[index] then handle = preview.detailHandles[index] end
+    end
+    assert(handle and handle:IsShown(), "the Units sample has no Target line")
+    preview.kit:Select(handle)
+    Refresh()
+    local buttons = assert(preview.orderButtons, "the preview has no line order buttons")
+    assert(buttons.earlier:IsShown() and buttons.later:IsShown(), "a selected line shows no Move earlier / later")
+    assert(preview.bar:IsShown() and not preview.bar.button:IsShown(), "the bar under the preview shows Open settings")
+    local row = P.TooltipLineOrder.Place("unit", "target")
+    buttons.later:GetScript("OnClick")(buttons.later)
+    assert(P.TooltipLineOrder.Place("unit", "target") == row + 1 and details.unitContentOrder ~= "",
+        "Move later did not move the line")
+    local selected = preview.kit:Selected()
+    assert(selected and selected.spec[3] == "target", "the selection did not follow the moved line")
+    buttons.earlier:GetScript("OnClick")(buttons.earlier)
+    assert(P.TooltipLineOrder.Place("unit", "target") == row, "Move earlier did not move the line back")
+    preview.kit:Select(preview.handles.title)
+    Refresh()
+    assert(not buttons.earlier:IsShown(), "Move earlier shows for an element that is no line")
+    details.unitContentOrder = ""
+    preview.kit:Release()
+    Kind("item")
+end
+
+-- 12. True preview: Tooltip details' border color, the hide rules, the ID extras, the cursor, the hover outline.
+do
+    local card, visibility, ids = preview.card, Suite.Suite.Config("tooltipVisibility"), Suite.Suite.Config("tooltipIDs")
+    details.enabled, details.borderColor = true, 2
+    Kind("item")
+    card.SetTypeStyle("item", "suite")
+    Refresh()
+    assert(P.TooltipPreviewBorderColor(preview, Preview.SAMPLES[preview.selected]) and preview.outline.frame:IsShown(),
+        "the item border color is not drawn")
+    details.borderColor = 1
+    Refresh()
+    visibility.enabled, visibility.hideItems, visibility.revealModifier = true, true, 2
+    P.Refresh()
+    Refresh()
+    assert(preview.frame:GetAlpha() < 1 and (preview.bar.hint or ""):find("Shift", 1, true),
+        "a hidden item tooltip is drawn as shown")
+    visibility.hideItems = false
+    P.Refresh()
+    Refresh()
+    assert(preview.frame:GetAlpha() == 1 and preview.bar.hint == nil, "the hide rule stayed after it was turned off")
+    ids.enabled, ids.showTempEnchant = true, true
+    P.Refresh()
+    Refresh()
+    local enchant = false
+    for index, key in pairs(preview.rowSettings) do
+        if key == "tooltipIDs" and preview.rows[index][1]:GetText() == P.Tr("Enchant ID") then enchant = true end
+    end
+    assert(enchant, "Show temporary enchant ID is on but the Items sample has no Enchant ID line")
+    ids.showTempEnchant = false
+    -- The cursor mode draws the cursor the tooltip follows.
+    details.anchor = 2
+    P.Refresh()
+    assert(Nav.SelectPart("anchor"), "Default position cannot be selected")
+    Refresh()
+    assert(preview.cursorMarker and preview.cursorMarker:IsShown(), "the cursor mode draws no cursor")
+    -- The shared toolbar exposes the fixed corner's Edit Mode mover on All tooltips.
+    Kind("all")
+    local move = assert(preview.toolbar.actions.move)
+    assert(move:IsVisible(), "All tooltips has no Move in Edit Mode")
+    local moved, MoveOnScreen = nil, P.MoveOnScreen
+    P.MoveOnScreen = function(id, element) moved = id .. ":" .. element end
+    move:GetScript("OnClick")(move, "LeftButton")
+    assert(moved == nil, "Move in Edit Mode opened a mover the cursor mode does not have")
+    details.anchor = 3
+    Refresh()
+    move:GetScript("OnClick")(move, "LeftButton")
+    P.MoveOnScreen = MoveOnScreen
+    assert(moved == "tooltipDetails:tooltip", "Move in Edit Mode did not open the tooltip's mover")
+    details.anchor = 1
+    P.Refresh()
+    Nav.SelectPart(mod.spec.global)
+    Refresh()
+    assert(not (preview.cursorMarker and preview.cursorMarker:IsShown()), "the cursor stayed without the cursor mode")
+    -- Unit frames while Tooltip details is off: MSUF's own unit-frame tooltip anchor places the sample.
+    local hostApi = Suite.HostBridge.UnitFrameTooltipAPI()
+    if hostApi then
+        local anchor = hostApi.GetUnitFrameTooltipSetting("unitTooltipAnchor")
+        hostApi.SetUnitFrameTooltipSetting("unitTooltipAnchor", "CURSOR")
+        details.enabled = false
+        P.Refresh()
+        assert(Nav.Reveal("general.unitTooltipAnchor", { kind = "unit", quiet = true }), "Unit frames cannot be selected")
+        P.TooltipPositionPreview.SelectSource(preview, "unitFrame")
+        Refresh()
+        assert(preview.cursorMarker and preview.cursorMarker:IsShown(), "MSUF's cursor anchor for unit frames draws no cursor")
+        hostApi.SetUnitFrameTooltipSetting("unitTooltipAnchor", anchor or "EXTERNAL")
+        details.enabled = true
+        P.Refresh()
+        Nav.SelectPart(mod.spec.global)
+        Kind("item")
+        Refresh()
+    end
+    -- A part hovered in the list outlines its element.
+    card.SetTypeStyle("item", "custom")
+    Refresh()
+    adapter.Hover(ui, "header", true)
+    local edges = preview.handles.header._suitePreviewSelectionEdges
+    assert(edges and edges[1]:IsShown(), "hovering the Header part does not outline it in the preview")
+    adapter.Hover(ui, "header", false)
+    assert(not edges[1]:IsShown(), "the hover outline stayed")
+end
+-- 13. Colors (owner rule 1): a card color has no row; the part's ::: opens exactly its colors with
+-- a working get/set, and a search hit on the color lands on the :::.
+do
+    Kind("item")
+    local key = "skin:theme.tooltipLayout.borderColor"
+    local rule = assert(Rows.Rule(key), "the border color has no rule")
+    assert(rule.color == true, "the border color is not marked as a color")
+    assert(not Rows.Rule("skin:theme.tooltipLayout.tint").color, "the title color switch is marked as a color")
+    assert(Registry.RowId(Registry.Setting(key), key) == nil, "the border color still has a row")
+    local border = Registry.Part("border")
+    local rules, _, extra = adapter.Colors(border, "all")
+    assert(rules and #rules == 0 and extra, "the Border part offers no colors")
+    local targets = extra()
+    assert(#targets == 1 and targets[1].label == P.Tr("Tooltip frame color"), "the Border ::: does not hold exactly the frame color")
+    local r, g, b = targets[1].get()
+    assert(targets[1].set(.1, .2, .3, 1) ~= false, "the frame color cannot be set from the :::")
+    local nr, ng, nb = targets[1].get()
+    assert(math.abs(nr - .1) < .01 and math.abs(ng - .2) < .01 and math.abs(nb - .3) < .01, "the frame color did not change")
+    targets[1].set(r, g, b, 1)
+    local flashed, Flash = nil, P.EditorChips.Flash
+    P.EditorChips.Flash = function(_, id) flashed = id return true end
+    assert(Nav.Reveal(key) and Current() == "border", "a search hit on the frame color did not open the Border part")
+    P.EditorChips.Flash = Flash
+    assert(flashed == "colors", "a search hit on the frame color did not land on the :::")
+    for _, part in ipairs(Registry.Parts()) do
+        for _, kind in ipairs(Registry.KINDS) do
+            for _, group in ipairs(Registry.GroupsFor(part, kind)) do
+                for _, setting in ipairs(Registry.SettingsFor(part, group, kind)) do
+                    local found = Rows.Rule(setting)
+                    if found and found._tooltipCard and P.TooltipRows.colorFields[found._tooltipCard] then
+                        assert(found.color and Registry.RowId(Registry.Setting(setting), setting) == nil, setting .. " still has a row")
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- 14. Every element of every sample selects its part on a click (the inspector follows; no "Open settings").
+do
+    details.enabled = true
+    preview.card.SetTypeStyle("item", "custom")
+    preview.card.SetTypeStyle("unit", "custom")
+    preview.card.Set("unitHealth", "show")
+    P.Refresh()
+    local clicked = 0
+    for _, kind in ipairs({ "item", "spell", "unit", "creature", "quest", "loot" }) do
+        Kind(kind)
+        Refresh()
+        for _, handle in ipairs(preview.kit.list) do
+            if handle:IsVisible() and handle:IsMouseEnabled() and handle ~= preview.anchorSurface then
+                preview.kit:Release()
+                handle:GetScript("OnClick")(handle, "LeftButton")
+                mw:RunTimers(200)
+                local part = Current()
+                assert(part and part ~= mod.spec.global and Registry.Part(part),
+                    kind .. ": a click on " .. tostring(handle.spec and handle.spec[2]) .. " selected no part")
+                clicked = clicked + 1
+            end
+        end
+    end
+    assert(clicked > 20, "too few preview elements were clicked: " .. clicked)
+    preview.kit:Release()
+    Kind("item")
+end
+-- 15. Another module's setting shows its changed marker against that module's Look and resets there.
+do
+    local ids = Suite.Suite.Config("tooltipIDs")
+    local key = "tooltipIDs:showQuestCurrency"
+    local default = P.catalog.tooltipIDs.rules.showQuestCurrency.default
+    ids.enabled = true
+    P.Set("tooltipIDs", "showQuestCurrency", not default)
+    assert(Rows.Changed(key) and Rows.LookValue(key) == default, "a changed Tooltip IDs setting shows no changed marker")
+    assert(Rows.Reset({ key }) and P.Get("tooltipIDs", "showQuestCurrency") == default and not Rows.Changed(key),
+        "the reset did not give the Tooltip IDs setting its Look value back")
+end
+-- 16. The toolbar's layer shortcut (two stacked squares, never three dots): off without a selection;
+-- with one it opens the shared layer popup listing the parts stacked with it as fixed, and a row
+-- selects its part.
+do
+    Kind("item")
+    preview.card.SetTypeStyle("item", "custom")
+    Refresh()
+    local layerShortcut = P.HM.LayerShortcut
+    local modernBar, zoom = preview.toolbar, preview.viewZoom
+    local button = assert(modernBar.actions.layer)
+    if layerShortcut then
+        assert(not button:IsShown(), "the modern host offers a layer editor for fixed tooltip parts")
+        P.HM.LayerShortcut = nil
+        P.TooltipPreviewTools.Build(preview)
+        button = assert(preview.toolbar.actions.layer, "the legacy toolbar has no stack picker")
+    end
+    preview.kit:Release()
+    Refresh()
+    assert(not button:IsEnabled(), "the layer shortcut is on without a selected element")
+    assert(Nav.SelectPart("title") and preview.kit:Selected() == preview.handles.title, "the title is not selected")
+    Refresh()
+    assert(button:IsShown() and button:IsEnabled(), "the layer shortcut is off with a selected element")
+    local opened, Open = nil, P.PreviewLayerMenu.Open
+    P.PreviewLayerMenu.Open = function(owner, opts) opened = { owner = owner, opts = opts } return true end
+    button:GetScript("OnClick")(button, "LeftButton")
+    P.PreviewLayerMenu.Open = Open
+    assert(opened and opened.owner == button and opened.opts.selected == preview.handles.title,
+        "the layer shortcut did not open the layer popup for the selected element")
+    local plan, header = P.PreviewLayerMenu.Plan(opened.opts), false
+    for _, row in ipairs(plan.rows) do
+        assert(row.fixed, "a tooltip part is listed as movable in the layer popup")
+        if row.handle == preview.handles.header then header = true end
+    end
+    assert(header and plan.front == nil and plan.back == nil, "the title's layer popup does not list the header under it")
+    assert(P.PreviewLayerMenu.Open(button, opened.opts), "the shared layer popup did not open")
+    opened.opts.select(preview.handles.header)
+    Refresh()
+    assert(Current() == "header", "a row of the layer popup did not select its part")
+    if layerShortcut then
+        P.HM.LayerShortcut = layerShortcut
+        preview.toolbar:Hide()
+        preview.toolbar, preview.viewZoom = modernBar, zoom
+    end
+    preview.kit:Release()
+end
+-- 16. Two-way selection (owner, 2026-12-01): a click on a preview element opens its part in the
+-- inspector and the parts list; a list click selects the part's element (tools/tests/editor_shell_hooks.lua).
+do
+    local Hooks = dofile(root .. "/tools/tests/editor_shell_hooks.lua")
+    local failures, panel = {}, ui.elementPanel
+    local function Fail(ok, message)
+        if not ok then failures[#failures + 1] = message end
+        return ok
+    end
+    local function RowOf(key)
+        for _, row in ipairs(panel.rows) do if row.def.key == key then return row end end
+    end
+    local registry = mod.registry
+    local picked = Hooks.SyncCheck({ mod = mod, ui = ui, Nav = mod.nav, Registry = registry, P = P, mw = mw, Check = Fail,
+        scopes = registry.Scopes(), global = registry.Part(mod.spec.global), RowOf = RowOf,
+        SetScope = function(scope)
+            Kind(scope)
+            Refresh()
+        end,
+        Click = function(button) button:GetScript("OnClick")(button, "LeftButton") end }, Hooks.SYNC.tooltipAppearance)
+    assert(#failures == 0, table.concat(failures, "\n"))
+    assert(picked and picked > 20, "the two-way selection clicked too few elements")
+    preview.kit:Release()
+    Kind("item")
+end
+print("ok suite_tooltips_basics_view_contract " .. flavor)

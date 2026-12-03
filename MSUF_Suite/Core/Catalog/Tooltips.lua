@@ -2,10 +2,10 @@ local _, Suite = ...
 local Build = Suite.CatalogBuild
 local Positions = {
     sources = {
-        { id = "worldUnit", label = "World units" },
-        { id = "worldObject", label = "World objects" },
+        { id = "worldUnit", label = "Units in the world" },
+        { id = "worldObject", label = "Objects in the world" },
         { id = "unitFrame", label = "Unit frames" },
-        { id = "uiElement", label = "Other UI elements" },
+        { id = "uiElement", label = "Buttons and windows" },
     },
     byID = {},
     sides = { { "LEFT", "RIGHT" }, { "RIGHT", "LEFT" }, { "BOTTOM", "TOP" }, { "TOP", "BOTTOM" } },
@@ -73,9 +73,9 @@ Build.Module(id, {
     addon = "MSUF_Suite_Tooltips", page = "suite_tooltips", title = "Tooltips",
     description = "Show tooltips",
     defaultEnabled = true, core = true,
-})
+}).rules.enabled.label = "Suite tooltip look"
 Build.Add(id, { key = "tooltipLayout", default = {}, copy = CopyLayout, hidden = true })
-Build.Add(id, { key = "itemTooltipStyle", default = "compact", maxLength = 16, hidden = true })
+Build.Add(id, { key = "itemTooltipStyle", label = "Tooltip layout preset", default = "compact", maxLength = 16, hidden = true })
 Build.Add(id, { key = "configured", default = false, hidden = true })
 
 -- A split-out layout is owned by the Suite profile. Import it once when the

@@ -2,75 +2,100 @@ local _, P = ...
 
 local View, Positions = {}, P.Suite.TooltipPositions
 P.TooltipPositionPreview = View
-local Kit, Tr = P.SkinPageKit, P.Tr
-local PAGE, ID, SECTION = "suite_tooltips", "tooltipDetails", "suite_skin_tooltip_source_positions"
+local Tr = P.Tr
+local ID, SECTION = "tooltipDetails", "suite_skin_tooltip_source_positions"
+local DEFAULT_SOURCE = "default"
+-- The old Position by source section id (favourites, links): the registry's legacy table places it.
 P.TooltipSourcesSection = SECTION
-local UNIT_SECTION = "suite_skin_unit_tooltips"
 
-local function OpenExact(preview, section, setting)
-    preview.ui:Focus(section)
-    return P.Suite.HostBridge.OpenExactMenuSetting(P.M, PAGE, section, "msufsuite." .. setting)
-end
-
-local function OpenModule(preview, id, key)
-    local feature = P.QoLView.FindFeature(id)
-    if not feature then return false end
-    preview.ui.select("details")
-    if not P.Get(id, "enabled") then key = "enabled" end
-    return OpenExact(preview, P.QoLView.FeatureSectionId(feature), id .. "." .. key)
-end
-
-function View.Open(preview, spec, sample, blockedSection)
-    local part, field = spec[1], spec[3]
-    if part == "anchor" then
-        if not P.Get(ID, "enabled") then return OpenModule(preview, ID, "enabled") end
-        local source = Positions.byID[preview.positionSource]
-        return OpenExact(preview, source and SECTION or P.TooltipLayoutSection, ID .. "." .. (source and source.mode or "anchor"))
-    end
-    if part == "scale" then
-        if not P.Get("tooltipVisibility", "enabled") then return OpenModule(preview, "tooltipVisibility", "enabled") end
-        return OpenExact(preview, P.TooltipLayoutSection, "tooltipVisibility.scale")
-    end
-    if part == "detailRow" then return OpenModule(preview, ID, field) end
-    if part == "data" then
-        if sample == "loot" then blockedSection = P.TooltipTypesSection
-        elseif sample ~= "item" then return OpenModule(preview, ID, "enabled") end
-    end
-    if field == "unitHealthTextFormat" and P.OpenTooltipHealthTextMenu(preview) then return true end
-    if field and (field:match("^unitHealth") or field:match("^unitPower")) then
-        return OpenExact(preview, UNIT_SECTION, "skin.theme.tooltipLayout." .. field)
-    end
-    if blockedSection == P.TooltipTypesSection then
-        return OpenExact(preview, blockedSection, "skin.theme.tooltipLayout." .. sample .. "Style")
-    end
-    return OpenExact(preview, P.TooltipFieldSection(field), "skin.theme.tooltipLayout." .. field)
+local function NewDetailHandle(preview, open, name, level)
+    local handle = CreateFrame("Button", nil, preview.body)
+    handle:SetFrameLevel(preview.stage:GetFrameLevel() + level)
+    handle.spec = { "detailRow", "Details" }
+    handle.open = function() return open(preview, handle.spec) end
+    handle:Hide()
+    preview.kit:Add(name, handle)
+    P.HM.SkipHistoryCheckpoint(handle)
+    return handle
 end
 
 function View.BuildDetailHandles(preview, open)
     preview.detailHandles = {}
     for i = 4, #preview.rows do
         local row = preview.rows[i]
-        local handle = CreateFrame("Button", nil, preview.body)
+        local handle = NewDetailHandle(preview, open, "detailRow" .. i, 36)
         handle:SetPoint("TOPLEFT", row[1], "TOPLEFT")
         handle:SetPoint("TOPRIGHT", row[2], "TOPRIGHT")
         handle:SetHeight(19)
-        handle:SetFrameLevel(preview.stage:GetFrameLevel() + 36)
-        handle.spec = { "detailRow", "Details" }
-        handle.open = function() return open(preview, handle.spec) end
-        handle:Hide()
         preview.detailHandles[i] = handle
-        preview.kit:Add("detailRow" .. i, handle)
-        P.HM.SkipHistoryCheckpoint(handle)
     end
+    -- The second element of a shared row: the class icon at the end of the Unit status row.
+    preview.partHandle = NewDetailHandle(preview, open, "detailPart", 37)
+    preview.partHandle:SetSize(16, 19)
+end
+
+-- The label of a detail row's key: its entry in the lines list (a Tooltip details line, or the
+-- line another module adds: its module switch), else the Tooltip details rule.
+local function RowLabel(key)
+    if not key then return nil end
+    local registry = P.EditorRegistry.Get("tooltipAppearance")
+    local record = registry.Setting(ID .. ":" .. key) or registry.Setting(key .. ":enabled")
+    if record and record.label then return record.label, key end
+    local rule = P.catalog[ID].rules[key]
+    if rule then return rule.label end
+end
+
+local function PaintDetailHandle(handle, key, visible)
+    local label, module = RowLabel(key)
+    if label then handle.spec[2], handle.spec[3], handle.spec.module = label, key, module end
+    handle:SetShown(visible and label ~= nil)
 end
 
 function View.PaintDetailHandles(preview, visible)
+    local shared
     for i = 4, #preview.rows do
-        local handle, key = preview.detailHandles[i], preview.rowSettings[i]
-        local rule = key and P.catalog[ID].rules[key]
-        if rule then handle.spec[2], handle.spec[3] = rule.label, key end
-        handle:SetShown(visible and rule ~= nil)
+        PaintDetailHandle(preview.detailHandles[i], preview.rowSettings[i], visible)
+        shared = shared or preview.rowAlias[i] and i
     end
+    local part = preview.partHandle
+    if not (shared and visible) then return part:Hide() end
+    part:ClearAllPoints()
+    part:SetPoint("TOPRIGHT", preview.rows[shared][2], "TOPRIGHT")
+    PaintDetailHandle(part, preview.rowAlias[shared], true)
+end
+
+-- The sources whose position the shown tab edits (the groups of the position part): the default
+-- position on All tooltips, else the kind's own sources, in the registry's order.
+function View.SourcesOf(scope)
+    local registry, list = P.EditorRegistry.Get("tooltipAppearance"), {}
+    local _, defaultBits = registry.Setting(ID .. ":anchor")
+    if registry.HasScope(defaultBits, scope) then list[1] = DEFAULT_SOURCE end
+    for _, source in ipairs(Positions.sources) do
+        local _, bits = registry.Setting(ID .. ":" .. source.mode)
+        if registry.HasScope(bits, scope) then list[#list + 1] = source.id end
+    end
+    return list
+end
+
+function View.SourceLabel(source)
+    return source == DEFAULT_SOURCE and "Default position" or Positions.byID[source].label
+end
+
+-- The source a Position setting key belongs to ("tooltipDetails:unitFrameAnchor" -> "unitFrame"), or nil.
+function View.SourceOfKey(key)
+    if key == ID .. ":anchor" then return DEFAULT_SOURCE end
+    local id = key:match("^" .. ID .. ":(%a+)Anchor$")
+    return id and Positions.byID[id] and id or nil
+end
+
+-- A tab whose sources lack the shown one edits its first source (true when it changed).
+function View.EnsureSource(preview, scope)
+    local sources = View.SourcesOf(scope)
+    for _, source in ipairs(sources) do
+        if source == preview.positionSource then return false end
+    end
+    preview.positionSource = sources[1]
+    return true
 end
 
 local anchorPrefixes = { [2] = "cursor", [3] = "fixed" }
@@ -78,33 +103,6 @@ local corners = {
     { "BOTTOMRIGHT", -1, 1 }, { "BOTTOMLEFT", 1, 1 },
     { "TOPRIGHT", -1, -1 }, { "TOPLEFT", 1, -1 },
 }
-
-function P.BuildTooltipSourcePositions(ctx, builder, ui)
-    if not P.Available(ID) then return end
-    local defaults, rows = {}, {}
-    local rules = P.catalog[ID].rules
-    for _, source in ipairs(Positions.sources) do
-        for _, key in ipairs({ source.mode, source.x, source.y, source.direction, source.side }) do
-            defaults[key] = rules[key].default
-        end
-        local rule = rules[source.mode]
-        local row = P.RuleRow(PAGE, ID, rule, nil, SECTION)
-        row.pageKey, row.suiteModuleId, row.searchLabel = PAGE, ID, rule.label
-        row.unavailable = function()
-            local enabled, reason = P.RuleEnabled(ID, rule, nil, true)
-            if not enabled then return reason end
-        end
-        local set = row.set
-        row.set = function(value)
-            set(value)
-            local preview = ui and ui.tooltipPreview
-            if preview then View.SelectSource(preview, source.id) end
-        end
-        rows[#rows + 1] = row
-    end
-    Kit.Section(ctx, builder, "tooltip_source_positions", "Position by source", nil, rows, false, nil, nil, nil,
-        function() return P.S.ResetKeys(ID, defaults) end)
-end
 
 function View.Mode(preview)
     local global = P.TooltipAnchorMode()
@@ -129,7 +127,7 @@ function View.Read(preview)
 end
 
 function View.IsAnchor(preview, handle)
-    return handle ~= nil and (handle == preview.anchorButton or handle == preview.anchorSurface)
+    return handle ~= nil and handle == preview.anchorSurface
 end
 
 function View.CanMove(preview)
@@ -170,18 +168,54 @@ local function ParentSide(preview)
     return Positions.sides[P.Get(ID, preview.anchorSource.side)] or Positions.sides[1]
 end
 
+-- MSUF's own unit-frame tooltip anchor (host setting unitTooltipAnchor), which places unit-frame
+-- tooltips while Tooltip details is off: shown while the Unit frames position part is inspected.
+local function HostAnchor(preview)
+    if preview.positionSource ~= "unitFrame" or P.TooltipDetailsEnabled() or not P.TooltipPreview.AnchorEditing(preview) then
+        return nil
+    end
+    local host = P.Suite.HostBridge.UnitFrameTooltipAPI()
+    return host and host.GetUnitFrameTooltipSetting("unitTooltipAnchor") or nil
+end
+
+-- The cursor of the cursor modes: the tooltip's bottom-left corner sits at the cursor plus the
+-- offsets (ANCHOR_CURSOR_RIGHT), so the marker stays put while the offsets move the frame.
+local function PlaceCursor(preview, shown, dx, dy)
+    local cursor = preview.cursorMarker
+    if not cursor and not shown then return end
+    if not cursor then
+        cursor = preview.stage:CreateTexture(nil, "OVERLAY")
+        cursor:SetSize(20, 20)
+        cursor:SetTexture("Interface\\CURSOR\\Point")
+        preview.cursorMarker = cursor
+    end
+    cursor:SetShown(shown)
+    if not shown then return end
+    cursor:ClearAllPoints()
+    cursor:SetPoint("TOPLEFT", preview.frame, "BOTTOMLEFT", -dx, -dy)
+end
+
+local function PlaceUnanchored(preview, frame, scale, footer)
+    local host = HostAnchor(preview)
+    PlaceCursor(preview, host == "CURSOR", 0, 0)
+    if host and host ~= "CURSOR" then
+        -- MSUF's fixed position and Blizzard's default both sit in a screen corner.
+        frame:SetPoint("BOTTOMRIGHT", preview.stage, "BOTTOMRIGHT", -12 / scale, (12 + footer) / scale)
+        return
+    end
+    frame:SetPoint("CENTER", preview.stage, "CENTER", 0, footer / (2 * scale))
+end
+
 function View.Place(preview, x, y)
     local frame, marker = preview.frame, preview.positionReference
     frame:ClearAllPoints()
     local scale = preview.displayScale or 1
     local footer = (preview.footerHeight or 0) * scale
     marker:SetShown(preview.anchorMode == 4)
-    if not preview.anchorMode then
-        frame:SetPoint("CENTER", preview.stage, "CENTER", 0, footer / (2 * scale))
-        return
-    end
+    if not preview.anchorMode then return PlaceUnanchored(preview, frame, scale, footer) end
     local sx, sy, corner = Projection(preview)
     if x == nil then x, y = View.Read(preview) end
+    PlaceCursor(preview, preview.anchorMode == 2, x * sx, y * sy)
     if corner then
         frame:SetPoint(corner[1], preview.stage, corner[1], corner[2] * (12 + math.abs(x) * sx) / scale,
             (corner[3] * (12 + math.abs(y) * sy) + (corner[3] == 1 and footer or 0)) / scale)
@@ -197,9 +231,10 @@ function View.Place(preview, x, y)
     end
 end
 
-function View.Scale(preview, stored)
+-- The whole tooltip's scale in percent (100 while Tooltip visibility is off).
+function View.Scale()
     if not P.Available("tooltipVisibility") or not P.Get("tooltipVisibility", "enabled") then return 100 end
-    return not stored and preview.scaleDraft or P.Get("tooltipVisibility", "scale")
+    return P.Get("tooltipVisibility", "scale")
 end
 
 function View.ClampScale(value)
@@ -270,11 +305,6 @@ function View.BuildSelection(preview, movable, read, write, barPrefix, sizeField
                 return View.Write(preview, rules[x].default, rules[y].default)
             end
             if handle == preview.scaleButton then return write(preview, 100, 0, handle) end
-            if handle.resize then
-                local defaults = preview.skin.Defaults.theme.tooltipLayout
-                local prefix = barPrefix(handle)
-                return write(preview, defaults[prefix .. "Width"], defaults[prefix .. "Height"], handle)
-            end
             local size = sizeField(handle)
             if size then return write(preview, preview.skin.Defaults.theme.tooltipLayout[size], 0, handle) end
             if barPrefix(handle) then return write(preview, 0, 0, handle) end
@@ -283,6 +313,7 @@ function View.BuildSelection(preview, movable, read, write, barPrefix, sizeField
         OpenSettings = function(_, handle) return (handle.openSize or handle.open)() end,
         SelectHandle = function(_, handle) preview.kit:Select(handle) return true end,
     })
+    P.PreviewInteraction.DropOpenSettings(selection)
     preview.selection = selection
     selection:Hide()
     TrackInput(preview, selection.axisX.edit)
