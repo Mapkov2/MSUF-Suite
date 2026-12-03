@@ -23,6 +23,10 @@ local QOL = "mapLandingShortcuts"
 local Adapter = {}
 P.MinimapAdapter = Adapter
 
+function Adapter.Proxy(proxy, rule)
+    if rule.key == "trackingMouseover" then proxy.label = "On mouseover" end
+end
+
 ------------------------------------------------------------------ parts and handles
 local function Module() return P.EditorRegistry.Module(ID) end
 local function Registry() return Module().registry end
