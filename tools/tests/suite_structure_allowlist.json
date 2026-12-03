@@ -813,12 +813,6 @@
   },
   {
    "file": "MSUF_Suite/Core/Platform.lua",
-   "kind": "state",
-   "reason": "Safety.IsForbidden takes any object; a plain table has no IsForbidden",
-   "symbol": "frame.IsForbidden"
-  },
-  {
-   "file": "MSUF_Suite/Core/Platform.lua",
    "kind": "client",
    "reason": "Forever marker: only WoW Forever's Blizzard_Game defines GameEvent.RegisterCamelotEvents (12.1.0 and 12.1.5 lack it)",
    "symbol": "gameEvent (= GameEvent)"

@@ -36,12 +36,12 @@ local function ViewerNeedsRange(viewer, spellID)
     -- Unknown native ownership must not be treated as permission to disable it.
     if not NS.Public(viewer) then return true end
     if not viewer then return false end
-    if viewer:IsForbidden() then return true end
+    if not NS.Safety.CanAccessFrame(viewer) then return true end
     local pool = viewer.itemFramePool
     if not NS.Public(pool) then return true end
     if not pool then return false end
     for item in pool:EnumerateActive() do
-        if not NS.Public(item) or item:IsForbidden() then return true end
+        if not NS.Safety.CanAccessFrame(item) then return true end
         local needed = item.needsRangeCheck
         if not NS.Public(needed) then return true end
         if needed then

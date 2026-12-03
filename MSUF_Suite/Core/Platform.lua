@@ -101,6 +101,7 @@ local function SupportsEvent(event)
     return valid
 end
 
+local interface = GetBuildInfo and select(4, GetBuildInfo())
 Suite.Client = {
     -- "Mainline" (Retail), "Forever", or "Unknown" for an unidentified client.
     flavor = isForever and "Forever" or isMainline and "Mainline" or "Unknown",
@@ -109,6 +110,7 @@ Suite.Client = {
     -- Retail's own items and equipment rules; Forever has its own.
     modernEquipment = isMainline and not isForever,
     hasSecrets = type(_G.issecretvalue) == "function",
+    requiresQuantityTag = type(interface) == "number" and interface >= 120200,
     SupportsEvent = host and type(host.SupportsEvent) == "function" and host.SupportsEvent or SupportsEvent,
 }
 
@@ -499,7 +501,19 @@ function Suite.FontFileApplied(fontString, path)
 end
 
 function Suite.Safety.IsForbidden(frame)
-    return frame and type(frame.IsForbidden) == "function" and frame:IsForbidden() == true
+    if not frame or not PublicFunction(frame.IsForbidden) then return false end
+    local forbidden = frame:IsForbidden()
+    return not Public(forbidden) or forbidden == true
+end
+
+-- Some native frames deny addon reads for the current restriction state.
+function Suite.Safety.CanAccessFrame(frame)
+    if not Public(frame) or type(frame) ~= "table" or Suite.Safety.IsForbidden(frame) then return false end
+    local check = frame.CanBeAccessedInContext
+    if not Public(check) then return false end
+    if not PublicFunction(check) then return true end
+    local allowed = check(frame)
+    return Public(allowed) and allowed == true
 end
 
 -- Reads a public member from a native frame or a plain data table.

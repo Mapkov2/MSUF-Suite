@@ -16,6 +16,9 @@ local NS = { Suite = {}, Public = Public, Finite = function(value)
     return Public(value) and type(value) == "number" and value == value
         and value > -math.huge and value < math.huge
 end }
+MSUF_NS = { Client = { Flavor = "Mainline" } }
+issecretvalue = function(value) return not Public(value) end
+assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/SpellRange.lua"))("MSUF_Suite", NS)
 local S = NS.Suite
 -- A module lets go of its ranges spell by spell (QualityOfLife/
@@ -129,6 +132,13 @@ EssentialCooldownViewer = Viewer({setmetatable({IsForbidden = function() return 
     __index = function() error("forbidden native item inspected") end })})
 Release("targetDistance")
 assert(#calls == before, "unknown forbidden native ownership is preserved")
+local restricted = setmetatable({IsForbidden = function() return false end,
+    CanBeAccessedInContext = function() return false end}, {
+    __index = function() error("context-restricted native item inspected") end })
+EssentialCooldownViewer = Viewer({restricted})
+S.SetNativeSpellRange("targetDistance", 59, true)
+Release("targetDistance")
+assert(nativeState[59], "context-restricted native ownership is preserved")
 EssentialCooldownViewer = Viewer({Item(61)})
 S.SetNativeSpellRange("targetDistance", 60, true)
 Release("targetDistance")
