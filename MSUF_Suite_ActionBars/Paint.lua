@@ -777,12 +777,11 @@ WalkNative = function(fn)
 end
 
 function AB.ShowTooltip(rec)
-    if not rec.filled then return end
+    if not rec.filled or not (rec.virtual or rec.slot) then return end
+    GameTooltip_SetDefaultAnchor(GameTooltip, rec.button)
     if rec.virtual then
-        GameTooltip_SetDefaultAnchor(GameTooltip, rec.button)
         Virtual.Tooltip(rec)
-    elseif rec.slot then
-        GameTooltip_SetDefaultAnchor(GameTooltip, rec.button)
+    else
         GameTooltip:SetAction(rec.slot)
     end
 end

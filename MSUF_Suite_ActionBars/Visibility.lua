@@ -182,11 +182,7 @@ end
 -- a fade in progress stands (the ramp is linear).
 local function StartFade(bar, last, alpha)
     local fade, now = bar.fade, GetTime()
-    local from = last
-    if fade.startedAt then
-        local progress = (now - fade.startedAt) / fade.seconds
-        if progress < 1 then from = fade.from + (fade.to - fade.from) * progress end
-    end
+    local from = NS.ActionBarFadeAlpha(fade, now, last)
     fade.from, fade.to, fade.startedAt = from, alpha, now
     fade.group:Stop()
     bar.header:SetAlpha(alpha)
@@ -408,11 +404,9 @@ local function ApplyBarVisibility(bar, config, forms, gamepad)
     ApplyVisibilityDriver(bar, config, forms, gamepad)
     -- The driver only re-runs the handler when its state changes.
     if forced then AB.Execute(bar.header, AB.SNIPPET.VIS) end
-    local fade = NS.ActionBarFades(config, bar.index)
+    local hover, fade = NS.ActionBarHoverFade(config, bar.index, mode)
     -- EnableMouseMotion alone leaves the header non-interactive on
     -- Forever. Buttons continue to receive their own clicks.
-    local p = NS.ActionBarVisibilityPrefix(config, bar.index)
-    local hover = fade and (mode ~= VIS.CUSTOM or config[p .. "CondMouseover"] == true)
     bar.header:EnableMouse(hover and not config[keys.ClickThrough])
     bar.header:EnableMouseMotion(hover)
     AB.HookHover(bar.header)

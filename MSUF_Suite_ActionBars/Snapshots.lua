@@ -362,8 +362,7 @@ local function ApplyMatching(data, identity)
                 -- The player answered a question, not the Account transfer page.
                 local result = data.results[1]
                 if result.error then
-                    S.Print(S.Text("The profile's action bars were not applied completely. Account transfer "
-                        .. "(Quick actions > Action bar setups) lists the result and can restore the previous setup."))
+                    S.Print(S.Text("The profile's action bars were not applied completely; Quick actions > Action bar setups lists why."))
                 else
                     S.Print(S.Text("Profile action bars applied: %d key bindings and %d spells changed, %d left as they were.")
                         :format(result.keys, result.slots, result.skippedKeys + result.skippedSlots))
@@ -638,7 +637,7 @@ local function DropProfileJobs(data, key)
 end
 
 local function NotNow()
-    S.Print(S.Text("The profile's action bars could not be applied now. You will be asked again after the next reload."))
+    S.Print(S.Text("The profile's action bars could not be applied now; you will be asked again after the next reload."))
 end
 
 -- Queues what the player agreed to (wantKeys, wantSpells) of the offer.
@@ -668,9 +667,7 @@ local function AcceptOffer(offer, wantKeys, wantSpells)
             record = record, applySlots = spells, applyKeys = keys, profileImport = true }
         if not Stage(data, { entry }) then
             data.pending[key] = earlier
-            S.Print(S.Text("The profile's action bars could not be queued: other account transfers for the same bars or "
-                .. "key bindings are pending, or too many transfers are. Finish or cancel them under Account transfer "
-                .. "(Quick actions > Action bar setups); you will be asked again after the next reload."))
+            S.Print(S.Text("The profile's action bars could not be queued; finish pending ones in Action bar setups."))
             return
         end
     end
@@ -685,21 +682,20 @@ local function DeclineOffer(offer)
 end
 
 local function UndoHint()
-    return " " .. S.Text("Restore previous setup under Account transfer (Quick actions > Action bar setups) undoes it.")
+    return " " .. S.Text("Action bar setups can restore the previous setup.")
 end
 
 -- scope: the key binding set the character uses ("account" or "character").
 local function KeysQuestion(count, scope)
-    local text = S.Text("This profile includes %d action bar key bindings. Replace this character's action bar key bindings "
-        .. "with them?"):format(count) .. UndoHint()
+    local text = S.Text("This profile includes %d action bar key bindings: replace this character's with them?"):format(count) .. UndoHint()
     if scope == "account" then
-        text = text .. " " .. S.Text("This character uses account-wide key bindings: they change for every character that uses them.")
+        text = text .. " " .. S.Text("These are account-wide key bindings: every character that uses them changes.")
     end
     return text
 end
 
 local function SpellsQuestion(setup, count)
-    return S.Text("This profile includes the action bar spells of %s: %d spells. Place them on this character's action bars?")
+    return S.Text("Place the action bar spells of %s: %d spells, on this character's bars?")
         :format(setup.label or setup.class or "?", count) .. UndoHint()
 end
 

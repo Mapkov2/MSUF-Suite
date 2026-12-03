@@ -2,9 +2,8 @@
 local root = assert(arg[1], "repository root required")
 local file = assert(io.open(root .. "/MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua", "rb"))
 local source = file:read("*a"); file:close()
-local prefix = assert(source:find("local function Preset", 1, true))
-local first = assert(source:find("local TARGET_WIDTHS", 1, true))
-local last = assert(source:find("local function AttachCopyTo", first, true))
+-- The page's copy part: from the top of the file to the Copy To popup's chrome (BuildCopySummary).
+local last = assert(source:find("local function BuildCopySummary", 1, true))
 local config, rules, history, writes, confirmed, combat = {}, {}, 0, 0, 0, false
 -- The page reads the Suite namespace's client facts (Core/Platform.lua) at load.
 -- The catalog's choice values (Core/Catalog/ActionBars.lua), as the client's namespace has them.
@@ -12,6 +11,9 @@ local _, catalog = dofile(root .. "/tools/tests/suite_test_support.lua").Catalog
 local P = { Suite = { ActionBarCount = 4, ActionBarTitles = {"Action bar 1", "Action bar 2", "Action bar 3", "Action bar 4"},
         Client = { isForever = false }, ActionBarEnum = catalog.ActionBarEnum },
     S = {}, M = {}, W = {}, T = {}, Tr = function(x) return x end, catalog = { actionbars = { rules = {} } } }
+-- The selected bar is the editor's scope (ActionBarsAdapter.lua); every bar exists here.
+P.ActionBarsAdapter = { Bar = function() return 1 end, Available = function() return true end,
+    BarOff = function() return false end }
 P.catalog.actionbars.rules = setmetatable(rules, { __index = function() return {} end })
 P.Help = function(a) return a end
 P.Get = function(_, key) return config[key] end
@@ -21,8 +23,7 @@ P.SetMany = function(_, values) writes = writes + 1; for k,v in pairs(values) do
 P.Refresh = function() end
 -- Copy to All asks first through the pages' confirmation (Menu/Bridge.lua).
 P.Confirm = function(_, _, onAccept) confirmed = confirmed + 1; onAccept() end
-local code = source:sub(1, prefix-1) .. source:sub(first, last-1) ..
-    "assert(copyScopes == nil, \"copy scopes initialized before the page\") InitEditorData() " ..
+local code = source:sub(1, last-1) ..
     "return { targets=CopyDestination, click=SelectCopyDestination, run=RunCopyTo, scopes=copyScopes }"
 local api = assert(loadstring(code))("Options", P)
 for i=1,4 do config["bar"..i.."Size"]=30+i;config["bar"..i.."X"]=i*10 end

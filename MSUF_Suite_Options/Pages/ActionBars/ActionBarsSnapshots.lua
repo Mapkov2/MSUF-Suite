@@ -332,4 +332,6 @@ local function Build(ctx)
 end
 
 -- Quick Actions opens this tool directly. Profiles handle normal transfers.
-M.RegisterPage(PAGE, { title = "Action bar setups", build = Build, version = 1 })
+M.RegisterPage(PAGE, { title = "Action bar setups", build = function(...)
+    if P.LoadEditors() then return Build(...) end
+end, version = 1 })
