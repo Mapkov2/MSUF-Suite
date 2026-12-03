@@ -1,5 +1,36 @@
 # MSUF Suite Changelog
 
+## 0.8 Alpha - 2026-12-03
+
+Requires Midnight Simple Unit Frames (MSUF) 7.0. Supports WoW Retail and WoW Forever.
+
+### Setup, profiles, and settings
+
+- Open /msuf to configure the Suite. You can Skip setup on any step, finish with Open the editor, or return to Redo Suite Setup on the dashboard. Choosing Class Style applies your class color across supported modules, including custom nameplate looks.
+- Action bars, Bags, Chat, Damage meter, Data bars, Minimap, Skinning, Tooltips and HUD now use a Parts list, a preview and an inspector. Click a preview element to select its settings. Basics shows common controls and All settings opens the full list. Reset a changed setting individually. On hosts with the layer overview, Layer opens the selected part so you can change what draws on top.
+- Press Ctrl+F in a Suite editor or Quality of Life. Local search recognizes common names, older labels and minor spelling mistakes. A result opens its tab or section and highlights the control. HUD search can also reach the other HUD tabs.
+- Previews adapt when you resize the options window. Long labels wrap, and disabled parts stay visible in the list. Drag the lower-right window grip if you need more space. Use Fit to bring the sample back into view after zooming. Menu scrolling and transitions respect reduced motion. Updated translations cover all ten supported language packs.
+
+### Nameplates
+
+- Enemy, Neutral, Friendly and Friendly NPC plates now have separate looks. Enemy and Neutral also have independent aggro highlights. Existing profiles carry their previous look, colors and aura settings forward.
+- Enable Custom 1–3 aura rows and Dots on target separately. Disabling a row keeps its spell list and placement. Stacking and distance now opens over the inspector without controls showing through. Fixed a Lua error when the cast-time display first painted.
+
+### HUD
+
+- Select an objective, announcement, character-panel element or XP-bar label directly in its HUD preview. Adjust supported elements by dragging, nudging with the keyboard or entering exact values. Skyriding has its own preview on Retail and the flight route timer has one on Forever.
+- The raid HUD can recover a running Deadly Boss Mods encounter when Blizzard confirms the fight. It tracks DBM phases across alternate encounter IDs, clears the previous pull’s phase and records each confirmed kill once.
+
+### Minimap
+
+- On Forever, open Minimap and select Day/night indicator to move the sky display around the minimap. The sun and moon follow the game clock, and the sky reflects local weather. Reset its position to return it to the rim.
+
+### Gameplay
+
+- In Data bars, use + Add bar to pick a preset, then select a place on the bar to change its data source. The preview fits and centers even a full-screen bar. 1:1 shows its actual size. Fixed a Lua error that could occur after adding a bar.
+- Chat previews now fit the available space. Select Animate input under Input line to try the input animation. In Action bars, adjust keybind and macro text on the selected bar. Bar 1 can switch pages by target or modifier key, with an explicit Off choice for each trigger.
+- Cooldown Manager now recognizes spells with range checks on Forever. Its editor explains overflow limits and shared spell lists. Buff Reminders has shorter help for the next missing self-buff key, raid buff coverage and expiration reminders.
+
 ## 0.7 Alpha - 2026-11-30
 
 Changes since 0.61 Alpha. Requires Midnight Simple Unit Frames. Features that integrate with MSUF unit frames or Edit Mode can require a current MSUF 7.0 build. Supports WoW Retail 12.1.5 and 12.1.7 and WoW Forever 1.60.1.

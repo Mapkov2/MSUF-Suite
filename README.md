@@ -2,9 +2,9 @@
 
 **MSUF Suite Alpha** brings modular interface tools to World of Warcraft Retail and WoW Forever. Open `/msuf` to configure the Suite and choose the modules for your layout.
 
-**Midnight Simple Unit Frames (MSUF) is required. This Suite alpha is compatible with MSUF 6.5 (release 6.50).** MSUF is configured as a Required Dependency on CurseForge and is installed automatically with the Suite. When using Wago, install MSUF through the Wago client as well.
+**MSUF Suite requires Midnight Simple Unit Frames (MSUF) 7.0.** MSUF is configured as a Required Dependency on CurseForge and is installed automatically with the Suite. When using Wago, install MSUF through the Wago client as well.
 
-For native castbar artwork, update MSUF to 6.508 or a 7.0 build with artwork support. Older hosts retain the saved artwork choices until the host is upgraded.
+Native castbar artwork requires an MSUF 7.0 build with artwork support.
 
 ## Modules
 
@@ -35,8 +35,8 @@ The layout includes centered cooldowns, native styled nameplates, a round minima
 
 Supported clients: **WoW Retail 12.1.5 and 12.1.7** and **WoW Forever 1.60.1**.
 
-1. Install **MSUF Suite** through the **CurseForge client** or **Wago client**. Choose **Beta** in CurseForge and **Alpha** in Wago for this release. The Suite itself remains in Alpha.
-2. CurseForge installs **MSUF** automatically as a required dependency. In Wago, install **MSUF 6.5 (6.50)** as well.
+1. Install **MSUF Suite** through the **CurseForge client** or **Wago client**. Choose the **Beta** channel in either client for this release. The Suite itself remains in Alpha.
+2. CurseForge installs **MSUF** as a required dependency. In Wago, install **MSUF** separately. In either client, select a **7.0** build of MSUF.
 3. Enable the desired modules and open `/msuf` in the game.
 
 ## Alpha feedback

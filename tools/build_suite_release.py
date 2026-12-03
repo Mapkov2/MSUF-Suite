@@ -214,8 +214,8 @@ def build(root, output, curseforge_client_beta=False, release_channel="alpha"):
     heading = entry.split(" - ", 1)[0]
     if heading != release_name:
         raise ValueError("Latest changelog does not match the release version")
-    requirements = ("**Alpha build. Requires Midnight Simple Unit Frames (MSUF); compatible with MSUF 6.5 "
-                    "(release 6.50). CurseForge installs MSUF as a required dependency.**\n\n"
+    requirements = ("**Alpha build. Requires Midnight Simple Unit Frames (MSUF) 7.0. "
+                    "CurseForge installs MSUF as a required dependency.**\n\n"
                     "Supported clients: WoW Retail 12.1.5 and 12.1.7, and WoW Forever 1.60.1.\n")
     notes = "# " + title + "\n\n" + requirements + "\n## " + entry + "\n"
     output.mkdir(parents=True, exist_ok=True)
@@ -248,7 +248,7 @@ def build(root, output, curseforge_client_beta=False, release_channel="alpha"):
             "version": version, "tag": "v" + version, "title": title, "githubPrerelease": False,
             "curseforgeReleaseType": release_type,
             "publishTargets": targets,
-            "wagoStability": release_channel, "requiredHost": "MSUF 6.5 (6.50)",
+            "wagoStability": release_channel, "requiredHost": "MSUF 7.0",
             "addons": addons, "archive": archive.name, "bytes": archive.stat().st_size,
             "projects": {"curseforge": field(core_toc, "X-Curse-Project-ID"), "wago": field(core_toc, "X-Wago-ID")},
             "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),

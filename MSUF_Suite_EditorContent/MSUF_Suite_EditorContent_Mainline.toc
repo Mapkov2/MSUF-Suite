@@ -2,7 +2,7 @@
 ## Title: MSUF Suite - Editors
 ## Notes: Editor controls for MSUF Suite Options.
 ## Author: Mapko
-## Version: 0.7-alpha
+## Version: 0.8-alpha
 ## Dependencies: MSUF_Suite_Options
 ## Group: MSUF_Suite
 ## LoadOnDemand: 1

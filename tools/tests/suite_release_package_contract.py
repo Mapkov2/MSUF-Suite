@@ -109,6 +109,7 @@ with tempfile.TemporaryDirectory(prefix="suite-release-contract-") as temporary:
     assert first.read_bytes() == second.read_bytes(), "Package is not deterministic"
     manifest = json.loads((first.parent / "RELEASE_MANIFEST.json").read_text(encoding="utf-8"))
     assert manifest["sha256"] == hashlib.sha256(first.read_bytes()).hexdigest()
+    assert manifest["requiredHost"] == "MSUF 7.0"
     assert manifest["githubPrerelease"] is False
     assert manifest["projects"] == {"curseforge": "1743628", "wago": "YK9xrV6L"}
     assert manifest["curseforgeReleaseType"] == manifest["wagoStability"] == "alpha"
