@@ -107,6 +107,7 @@ end
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", suite)
 MSUFSuite = suite
 local private = {}
+assert(loadfile(root .. "/MSUF_Suite/Core/QoLCardPalette.lua"))("MSUF_Suite", suite)
 for _, file in ipairs({ "Bootstrap", "Skyriding" }) do
     local path = file == "Skyriding" and arg[2] or nil
     assert(loadfile(path or dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", private)

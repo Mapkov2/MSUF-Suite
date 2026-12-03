@@ -27,7 +27,8 @@ local objectiveContent = {
     B.Bool("showWorldQuests", "World quests", true),
     B.Bool("groupQuestsByZone", "Group watched quests by current zone", false),
     B.Bool("groupQuestsByHeader", "Group quests by zone and dungeon name", false),
-    B.Choice("questZoneSort", "Quest group order", 1, { "Quest log order", "Alphabetically", "By quest level", "Custom order" }),
+    B.Tooltip(B.Choice("questZoneSort", "Quest group order", 1, { "Quest log order", "Alphabetically", "By quest level", "Custom order" }),
+        "Drag a group name in the tracker to set the custom order."),
     B.Bool("questCurrentZoneFirst", "Show the current quest zone first"),
     B.String("questZoneOrder", "Custom quest group order", "", 3800),
     B.Bool("focusQuestInCombat", "Show only the focused quest in combat", false),
@@ -38,7 +39,7 @@ local objectiveContent = {
     B.Bool("showDungeonBadge", "Show dungeon badges", false),
     B.Bool("showQuestLogCount", "Show quest log usage", false),
     B.Tooltip(B.Bool("hideCompletedObjectives", "Hide completed quest objectives", false),
-        "Hides completed quest objective lines while keeping quest titles, timers, usable items and completion actions."),
+        "Quest titles, timers, items and turn-in actions stay."),
     B.Bool("showBonus", "Nearby bonus objectives", true),
     B.Bool("showQuestItems", "Usable quest items", true),
     B.Bool("showTimers", "Objective countdowns", true),
@@ -242,7 +243,7 @@ B.Module("announcements", {
 B.Section("announcements", "content", "Announcements", {
     B.Bool("zone", "Zone and subzone", true),
     B.Tooltip(B.Bool("hideNewAreaSubtitle", "Hide 'New Area' subtitle", false),
-        "Hides only 'New Area' in the open world when gameplay restrictions are inactive. Subzone names and other subtitles stay visible."),
+        "Open world only; subzone names still show."),
     B.Bool("eventToasts", "Replace Blizzard event banners", true),
     B.Bool("quests", "Quest accepted and completed", true),
     B.Bool("achievements", "Achievements", true),
@@ -266,7 +267,7 @@ B.Section("announcements", "layout", "Timing and position", {
 })
 B.Section("announcements", "artwork", "Banner artwork", {
     B.Tooltip(B.Bool("showBoxArt", "Show box art", true),
-        "The decorations of the artwork style. The frame around the banner has its own switch."),
+        "The frame around the banner has its own switch."),
     B.Choice("artStyle", "Artwork style", 1, { "Classic lines", "Twin arrows", "Gilded edges", "Soft glow" }),
     B.Number("artOpacity", "Artwork opacity (percent)", 100, 10, 100, 5),
 })
@@ -405,7 +406,7 @@ progressRules.borderOpacity.enableKey = "showBorder"
 B.Module("afkScreen", {
     title = "AFK Screen", page = "suite_hud", core = true,
     defaultEnabled = true,
-    description = "A cinematic Suite screen with your character while you are AFK. Move or use /afk to return.",
+    description = "A cinematic screen of your character while you are AFK.",
 })
 
 ------------------------------------------------------------------ shared readers

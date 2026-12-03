@@ -462,6 +462,12 @@ do
     local noAmmo = Screen(true, true)
     assert(#noAmmo.icons == 20 and noAmmo.ammoSlot and not noAmmo.ammoSlot:IsShown(),
         "the ammunition slot stayed visible for a ranged weapon without ammunition")
+    -- A client without UnitUsesAmmo keeps the slot hidden instead of raising.
+    local unitUsesAmmo = UnitUsesAmmo
+    UnitUsesAmmo = nil
+    local noApi = Screen(true, true)
+    assert(noApi.ammoSlot and not noApi.ammoSlot:IsShown(), "a client without UnitUsesAmmo showed the ammunition slot")
+    UnitUsesAmmo = unitUsesAmmo
     usesAmmo = true
     assert(#Screen(true, false).icons == 18, "a Forever sheet without a ranged slot listed the ammunition")
     assert(#Screen(false, true).icons == 18, "the ammunition slot leaked onto Retail")

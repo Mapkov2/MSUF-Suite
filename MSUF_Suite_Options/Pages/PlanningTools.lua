@@ -60,26 +60,3 @@ function P.BuildPlanningToolsActions(ctx, body, id, section, y, width)
     if tab then return P.PlannerButton(ctx, body, P.catalog[id].page, id, section, tab, y, width) end
     return y
 end
-local function BuildPlannerSection(ctx, builder, spec)
-    if not TabSupported(spec.key) then return end
-    local rules = {}
-    for _, key in ipairs(spec.keys) do rules[#rules + 1] = P.catalog[ID].rules[key] end
-    local section = P.PlannerSectionID(spec.key)
-    P.RuleSection(ctx, builder, PAGE, ID, section, P.Tr(spec.title), rules, {
-        open = true, onBuilt = P.HUDMenu.Prepare,
-        extra = function(body, y, width)
-            local label, key = "Open Adventure planner", "action.open." .. spec.key
-            local meta = P.Meta(PAGE, ID, key, "action", section)
-            local button = P.Button(ctx, body, label, 16, y, width,
-                function() if Ready() then S.PlanningTools.Window.Open(spec.key) end end, Ready, meta)
-            P.HUDMenu.Prepare(body, { { widget = button, rule = { key = key, label = label }, meta = meta } })
-            return y - 38
-        end,
-    })
-end
-function P.BuildHUDPlanner(ctx, builder)
-    P.ModuleCard(ctx, builder, PAGE, ID, {
-        { "Open Adventure planner", function() P.OpenPlanner("characters") end, Ready, key = "openPlanner" },
-    }, { title = "Adventure planner", open = true, prepareControl = P.HUDMenu.PrepareControl })
-    for _, section in ipairs(P.PlannerSections) do BuildPlannerSection(ctx, builder, section) end
-end

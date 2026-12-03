@@ -1,0 +1,346 @@
+local _, P = ...
+-- The HUD tabs' shell adapters and preview columns (HUDPage.lua attaches them per tab).
+--   P.HUDPageAdapter.For(ui, tab) -> adapter: search words, SelectInPreview (the tab's preview shows the
+--     part's element: the HUD sample of that feature, the character window, the experience bar or the
+--     Skyriding HUD); on the tabs whose colors paint only with the Custom style (Tracker, Result card,
+--     Banner: colorStyle; Experience bar: its Custom style) the "Use Custom style" chip and the :::
+--     note while they wait for it (CONSISTENCY 8: one click, one undo step, nothing flips silently);
+--     on Quest Progress the card colors (border, bar background) are unused in the Text only style: the
+--     "Use Card style" chip and the ::: note.
+--   P.HUDPagePreview.For(ui, tab) -> spec.preview builder: each HUD feature tab its HUD sample, the
+--     Character Panel, the experience bar and the Skyriding HUD their own previews; built on the tab's
+--     first visit (ui.hudPreview is the shown HUD sample).
+--   P.HUDPageScope.Build(ui, head, anchor): the Character Panel's Own character | Inspect segment in the
+--     top bar (CONSISTENCY N8), shown only on that tab.
+local Tr = P.Tr
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
+local Adapter, Preview, Scope = {}, {}, {}
+P.HUDPageAdapter, P.HUDPagePreview, P.HUDPageScope = Adapter, Preview, Scope
+local HUD_FEATURES = { objectives = true, runSummary = true, announcements = true, questProgress = true, afkScreen = true }
+local WORDS = {
+    objectives = "objective tracker quests mythic plus m+ raid encounter",
+    runSummary = "run summary result card mythic plus m+ raid kill history",
+    xpBar = "experience bar exp bar xp bar erfahrungsleiste rested",
+    characterPanel = "character panel paperdoll inspect reputation currency",
+    skyriding = "skyriding dragonriding vigor speed",
+    flightTimer = "flight timer taxi route",
+    lootToastFilter = "loot notice filtered loot toast",
+    hudVisibility = "HUD dimming all dimmed displays",
+}
+
+-- Global and cross-tab searches can index HUD settings before any tab has built its shell.
+for id, words in pairs(WORDS) do
+    local mod = P.EditorRegistry.Modules()[id]
+    if mod then mod.adapter.Words = function() return words end end
+end
+------------------------------------------------------------------ previews
+local function PreviewWidth(ui)
+    local width = math.floor(ui.body:GetWidth() or 0)
+    if width < 200 then width = (ui.builder.width or 900) - 24 end
+    return math.max(1, P.EditorShell.Columns(width, true).preview)
+end
+
+local function Hud(ui, tab, holder, onHeight)
+    local id = tab.registry
+    local container = PixelLayoutRegion(CreateFrame("Frame", nil, holder))
+    container:SetPoint("TOPLEFT", holder)
+    container:SetPoint("TOPRIGHT", holder)
+    container:SetHeight(262)
+    local function Fit(height)
+        container:SetHeight(height)
+        onHeight(height)
+    end
+    local preview = P.HUDPreview.Build(ui.ctx, container, math.max(1, PreviewWidth(ui) - 32), id, Fit)
+    local shared = { container = container, preview = preview }
+    ui.hudPreviews = ui.hudPreviews or {}
+    ui.hudPreviews[id] = shared
+    local function Show()
+        ui.hudPreview = shared
+        preview:Select(id)
+    end
+    holder:SetScript("OnShow", Show)
+    Fit(preview.height or 262)
+    Show()
+end
+
+local function Character(ui, _, holder, onHeight)
+    local host = P.CharacterPanelEditor.Build(ui.ctx, holder, onHeight, { scopeOwned = true, initialWidth = PreviewWidth(ui) - 32 })
+    ui.characterPreview = host
+    host:Show()
+    local mod = P.EditorRegistry.Modules().characterPanel
+    local scope = mod and P.EditorRegistry.Scope(mod)
+    if scope and scope ~= "own" then host:ChooseMode(scope) end
+end
+
+local function Indicator(ui, tab, holder, onHeight)
+    local id = tab.registry
+    ui.indicatorPreviews = ui.indicatorPreviews or {}
+    ui.indicatorPreviews[id] = P.HUDIndicatorPreview.Build(ui.ctx, holder, id, PreviewWidth(ui), onHeight)
+end
+
+local function Feature(ui, tab, holder, onHeight)
+    local id = tab.registry
+    local mod = P.EditorRegistry.Modules()[id]
+    local function Select(key)
+        local part = mod.registry.Part(key)
+        if part then mod.nav.SelectPart(key, { show = false, tab = part.checklistParent and "all" or nil }) end
+    end
+    local preview = P.HUDFeaturePreview.Build(ui.ctx, holder, id, PreviewWidth(ui), Select, onHeight)
+    ui.featurePreviews = ui.featurePreviews or {}
+    ui.featurePreviews[id] = preview
+    holder:HookScript("OnSizeChanged", function(_, width)
+        if width and width > 0 then preview:Resize(width) end
+    end)
+end
+
+local BUILD = { characterPanel = Character, xpBar = Indicator, skyriding = Indicator,
+    planningTools = Feature, hudVisibility = Feature, flightTimer = Feature, lootToastFilter = Feature }
+
+function Preview.For(ui, tab)
+    local build = HUD_FEATURES[tab.registry] and Hud or BUILD[tab.registry]
+    if not build then return nil end
+    return function(shell, parent)
+        local holder = PixelLayoutRegion(CreateFrame("Frame", nil, parent))
+        holder:SetClipsChildren(true)
+        build(ui, tab, holder, function(height) P.EditorShell.PreviewHeight(shell, height) end)
+        return { frame = holder }
+    end
+end
+
+------------------------------------------------------------------ Custom style
+-- The style a tab's colors need: its catalog Look with a Custom choice and the colors that choice
+-- paints (Tracker, Result card, Banner), else the Experience bar's Custom style (its registry gates
+-- those colors with requires "look=4").
+local OWN_STYLES = { xpBar = { key = "look", custom = 4 } }
+local function CustomStyle(id)
+    local look = P.catalog[id] and P.catalog[id].look
+    if look and look.custom and look.visualKeys then return { key = look.key, custom = look.custom, keys = look.visualKeys } end
+    return OWN_STYLES[id]
+end
+
+local function Bound(mod, style, rule)
+    if style.keys then return style.keys[rule.key] == true end
+    local record = mod.registry.Setting(rule.key)
+    local requires = ";" .. (record and record.requires or "") .. ";"
+    return requires:find(";" .. style.key .. "=" .. style.custom .. ";", 1, true) ~= nil
+end
+
+-- Whether the part's ::: colors wait for the Custom style now (the style is another one).
+local function Waiting(id, style, part, scope)
+    if P.Get(id, style.key) == style.custom then return false end
+    local mod = P.EditorRegistry.Modules()[id]
+    for _, rule in ipairs(P.EditorChips.DefaultColors(mod, part, scope) or {}) do
+        if Bound(mod, style, rule) then return true end
+    end
+    return false
+end
+
+local NOT_USED = "Only the Custom style paints these colors."
+local function CustomNeed(id)
+    local style = CustomStyle(id)
+    if not style then return nil end
+    return { id = "customStyle", label = "Use Custom style", note = NOT_USED, key = style.key, value = style.custom,
+        waiting = function(part, scope) return Waiting(id, style, part, scope) end }
+end
+
+------------------------------------------------------------------ Card style
+-- Quest Progress: the card colors (background, border, bar background) paint only in the Card and Compact
+-- styles; Text only leaves them unused. The catalog rules say so themselves (requiresChoice, Catalog/HUD.lua).
+local CARD_STYLE_KEY, CARD_STYLE, TEXT_ONLY = "cardStyle", 1, 3
+local CARD_NOT_USED = "Card or Compact shows the background, border, and progress bar track."
+
+-- Whole notice includes both a card background and text accents, which remain visible in Text only.
+local function CardColorsUnused(id, part, scope)
+    if P.Get(id, CARD_STYLE_KEY) ~= TEXT_ONLY then return false end
+    local rules = P.EditorChips.DefaultColors(P.EditorRegistry.Modules()[id], part, scope)
+    for _, rule in ipairs(rules or {}) do
+        local needs = rule.requiresChoice
+        if needs and needs.key == CARD_STYLE_KEY and not needs.values[TEXT_ONLY] then return true end
+    end
+    return false
+end
+
+local function CardNeed(id)
+    if id ~= "questProgress" then return nil end
+    return { id = "cardStyle", label = "Use Card style", note = CARD_NOT_USED, key = CARD_STYLE_KEY, value = CARD_STYLE,
+        waiting = function(part, scope) return CardColorsUnused(id, part, scope) end }
+end
+
+------------------------------------------------------------------ style chip
+-- The chip that switches to the style the part's colors need, and the ::: note while they wait for it.
+local function StyleHooks(adapter, id)
+    local need = CustomNeed(id) or CardNeed(id)
+    if not need then return end
+    function adapter.Actions(part, scope)
+        if not need.waiting(part, scope) then return nil end
+        return { { id = need.id, label = need.label, tooltip = { need.label, need.note },
+            click = function() P.Set(id, need.key, need.value) end, enabled = function() return not P.Combat() end } }
+    end
+    function adapter.ColorsNote(part, scope) return need.waiting(part, scope) and need.note or nil end
+end
+
+------------------------------------------------------------------ adapter
+-- A search hit on a geometry key: the tab's preview shows that feature's sample, on the key's element.
+local function SelectInPreview(ui, tab)
+    return function(partKey, settingKey)
+        if P.Combat() or not tab.preview then return false end
+        local shared = ui.hudPreviews and ui.hudPreviews[tab.registry]
+        if HUD_FEATURES[tab.registry] and shared then
+            -- The sample that shows the part, its element selected (exact: the handle that edits the key).
+            shared.preview.Select(shared.preview, tab.registry)
+            return P.HUDPreview.Tools.Show(shared.preview, partKey, settingKey)
+        end
+        local character = tab.registry == "characterPanel" and ui.characterPreview
+        if character then
+            if character.Focus then character:Focus(partKey, settingKey) end
+            return true
+        end
+        local feature = ui.featurePreviews and ui.featurePreviews[tab.registry]
+        if feature then
+            if settingKey and feature:RevealKey(settingKey) then return true end
+            return feature:SelectPart(partKey)
+        end
+        local indicator = ui.indicatorPreviews and ui.indicatorPreviews[tab.registry]
+        if indicator and indicator.Focus then indicator.Focus(settingKey, partKey) end
+        return indicator ~= nil
+    end
+end
+
+-- The Character Panel's rows of other stores: the skin engine's character rows (AppearanceKit) and the
+-- reputation bar's catalog rules, built with their own identity.
+local EDITORS = {}
+function EDITORS.skin(mod, env, row, spec)
+    local data = P.SkinPageKit.CharacterRow(spec.keys[1]:gsub("^skin:", ""))
+    if not data then return 0 end
+    return mod.rows.PlainRows(env, row, { data }, spec.keys)
+end
+function EDITORS.foreign(mod, env, row, spec)
+    local id, key = spec.keys[1]:match("^(%a+):(.+)$")
+    local rule = id and P.catalog[id] and P.catalog[id].rules[key]
+    if not rule then return 0 end
+    local y, entries = P.RuleGrid(env.ctx, row.frame, mod.page, id, { rule }, 0, env.controlWidth, nil, env.sectionId, 1)
+    for _, entry in ipairs(entries or {}) do
+        if entry.widget then row.widgets[#row.widgets + 1] = entry.widget end
+    end
+    return y
+end
+
+local function Editors()
+    local mod = P.EditorRegistry.Modules().characterPanel
+    local list = {}
+    for id, build in pairs(EDITORS) do list[id] = function(env, row, spec) return build(mod, env, row, spec) end end
+    return list
+end
+
+-- The parts list's search finds every HUD tab's settings: the shown tab's hits as usual, then the other tabs'
+-- parts and settings under "Other HUD tabs" (path led by the tab; each opens through its own module's
+-- navigation, which selects that tab first).
+local function OtherTabHit(hit, mod, other)
+    local copy = {}
+    for key, value in pairs(hit) do copy[key] = value end
+    local path = { other.label }
+    for _, step in ipairs(type(hit.path) == "table" and hit.path or {}) do path[#path + 1] = step end
+    copy.path, copy.hudModule = path, mod
+    return copy
+end
+
+local function PageSearch(tab)
+    local api, modules = {}, P.EditorRegistry.Modules
+    function api.Query(text, scope)
+        local result = modules()[tab.registry].search.Query(text, scope)
+        result.otherKinds = result.otherKinds or {}
+        for _, other in ipairs(P.HUDMenu.Tabs()) do
+            local mod = other.registry ~= tab.registry and modules()[other.registry]
+            local found = mod and mod.search and mod.search.Query(text, P.EditorRegistry.Scope(mod)) or {}
+            for _, group in ipairs({ "parts", "settings" }) do
+                for _, hit in ipairs(found[group] or {}) do
+                    result.otherKinds[#result.otherKinds + 1] = OtherTabHit(hit, mod, other)
+                end
+            end
+        end
+        return result
+    end
+    function api.Open(result)
+        local mod = result and result.hudModule or modules()[tab.registry]
+        return mod.search.Open(result)
+    end
+    return api
+end
+
+function Adapter.For(ui, tab)
+    local search = PageSearch(tab)
+    local adapter = { SelectInPreview = SelectInPreview(ui, tab),
+        SearchApi = function() return search end }
+    function adapter.Select(_, part, show)
+        if show and part then adapter.SelectInPreview(part.key) end
+        return false
+    end
+    if P.catalog[tab.registry].rules.fontShadowDistance and tab.registry ~= "characterPanel" then
+        adapter.Editors = { choice = P.MergedRows.Editors.choice, numberOff = P.MergedRows.Editors.numberOff,
+            sliderOff = P.MergedRows.Editors.sliderOff }
+        adapter.RowShown = P.MergedRows.RowShown(tab.registry)
+    end
+    StyleHooks(adapter, tab.registry)
+    if tab.registry == "xpBar" then
+        -- The inspector's Layer chip selects the bar, then opens MSUF's layer overview for it (owner rule 6).
+        adapter.LayerOptions = function()
+            local preview = ui.indicatorPreviews and ui.indicatorPreviews.xpBar
+            return preview ~= nil and preview.LayerOptions() or nil
+        end
+        adapter.OpenLayer = function(_, anchor)
+            local preview = ui.indicatorPreviews and ui.indicatorPreviews.xpBar
+            return preview ~= nil and preview.OpenLayer(anchor)
+        end
+    end
+    if tab.registry == "characterPanel" then
+        adapter.shortGlobalLabel = "Whole window"
+        P.CharacterPanelFlagRows(P.EditorRegistry.Get("characterPanel"))
+        adapter.Overlays, adapter.Editors = { keyBindings = P.CharacterPanelBindings.Overlay }, Editors()
+        -- Main tab, tab search and the tracked faction as real rows; the screen reputation bar and the skin's
+        -- character details and stats get their list switch (CharacterPanelEditors.lua).
+        for id, build in pairs(P.CharacterPanelEditors.For(P.EditorRegistry.Modules().characterPanel)) do
+            adapter.Editors[id] = build
+        end
+        P.CharacterPanelEditors.Presence(adapter)
+        -- One scope: the top-bar segment, a search or an old id that switches it also switches the preview's mode.
+        adapter.OnScope = function(scope)
+            if ui.characterPreview and ui.characterPreview.ChooseMode then ui.characterPreview:ChooseMode(scope) end
+            if ui.scopeBar then ui.scopeBar:Refresh() end
+        end
+    end
+    return adapter
+end
+
+------------------------------------------------------------------ Character Panel scope
+local SCOPES = { { "own", "Own character" }, { "inspect", "Inspect" } }
+
+function Scope.Build(ui, head, anchor)
+    local mod = P.EditorRegistry.Modules().characterPanel
+    if not (mod and mod.registry) then return nil end
+    local bar = { buttons = {} }
+    local previous = anchor
+    for index = #SCOPES, 1, -1 do
+        local scope, label = SCOPES[index][1], SCOPES[index][2]
+        local button = P.T.Button(head, label, 42, 22)
+        P.PreviewCanvas.FitToolbarButton(button)
+        button:SetPoint("TOPRIGHT", previous, "TOPLEFT", -4, 0)
+        P.HM.SkipHistoryCheckpoint(button)
+        button:SetScript("OnClick", function()
+            if P.Combat() then return end
+            mod.adapter.SetScope(scope)
+            bar:Refresh()
+        end)
+        bar.buttons[scope], previous = button, button
+    end
+    function bar:Refresh()
+        local shown = ui.selected == "characterPanel"
+        local current = P.EditorRegistry.Scope(mod) or "own"
+        for scope, button in pairs(self.buttons) do
+            button:SetShown(shown)
+            if button.SetSelected then button:SetSelected(scope == current) end
+            button:SetAlpha(scope == current and 1 or .7)
+        end
+    end
+    bar:Refresh()
+    return bar
+end

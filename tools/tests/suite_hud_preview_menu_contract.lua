@@ -17,26 +17,25 @@ local P = {
     M = { frame = menu }, W = { PageBuilder = function() return {} end },
     Suite = { Client = { isForever = false } },
     catalog = { characterPanel = { description = "Character Panel" }, planningTools = { rules = {} } },
-    HUDMenu = { Builder = function() return {} end, BuildHelpers = function() end, Finish = function() end },
-    BuildHUDCharacterPanel = function() end,
+    HUDMenu = {},
     Tr = function(text) return text end,
     Combat = function() return combat end,
     SectionRules = function() return {} end,
     RuleSection = function() end,
     Help = function(a) return a end,
     RegisterPage = function(spec) page = spec end,
-    ModuleCard = function(_, _, _, id, entries)
-        if id == "runSummary" then
-            for _, action in ipairs(entries) do actions[action.key] = action[2] end
-        end
-    end,
 }
+-- The Run Summaries tab's actions (the top bar's Actions menu, Pages/HUD/HUD.lua Page.Actions).
+local function Build()
+    for _, action in ipairs(P.HUDMenu.Actions("runSummary")) do actions[action.key] = action[2] end
+end
 P.S.PlanningTools = { Active = function() return true end, Window = {
     Open = function(tab) plannerTab = tab return true end,
 } }
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/PlanningTools.lua"))("MSUF_Suite_Options", P)
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/HUD/HUD.lua"))("MSUF_Suite_Options", P)
-page.build({})
+assert(page and page.key == "suite_hud", "the HUD page did not register")
+Build()
 actions["planner.runs"]()
 assert(plannerTab == "runs" and menu.shown, "HUD planner link must retain its exact archive tab")
 actions.preview_raid()
@@ -76,7 +75,7 @@ calls[4] = nil
 P.S.catalog.runSummary.rules.showMythicPlus = nil
 P.Suite.Client.isForever = true
 actions = {}
-page.build({})
+Build()
 assert(actions.preview_raid and not actions.preview_mythic, "Forever retains only its supported preview action")
 assert(not actions["planner.runs"], "Forever must not offer the unsupported Mythic+ archive")
 actions.preview_raid()

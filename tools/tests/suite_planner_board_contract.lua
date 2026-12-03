@@ -180,7 +180,9 @@ if locale == "deDE" then
     assert(loadfile(root .. "/MSUF_Suite/Locales/deDE.lua"))()
 end
 S.Text = function(value) return translations[value] or value end
-NS.Text, NS.Print = S.Text, S.Print
+NS.Text, NS.Print, NS.Suite = S.Text, S.Print, S
+NS.Skin = { GetWindowGripStyle = function() return "automatic" end }
+assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", NS)
 local savedSuite, surfaceProvider = _G.MSUFSuite, {}
 _G.MSUFSuite = { Suite = surfaceProvider }
 assert(loadfile(root .. "/MSUF_Suite_Modules/Surfaces.lua"))("Test", {})

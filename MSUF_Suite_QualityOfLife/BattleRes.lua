@@ -373,7 +373,6 @@ local function ReadEncounter(self, active)
     local kind = self.instanceType
     if not active or self.challengeActive or (kind ~= "party" and kind ~= "scenario") then return end
     local isLimited = C_InstanceEncounter.IsEncounterLimitingResurrections
-    if not isLimited then return end
     local limited = isLimited()
     self.limitedPool = S.Public(limited) and limited == true
 end

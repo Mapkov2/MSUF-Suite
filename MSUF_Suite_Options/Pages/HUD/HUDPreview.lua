@@ -1,35 +1,33 @@
 local _, P = ...
-local Suite, S, M, Tr, HM = P.Suite, P.S, P.M, P.Tr, P.HM
+local Suite, S, M, HM = P.Suite, P.S, P.M, P.HM
 local Art = Suite.AnnouncementArt
+-- The HUD feature tabs' sample (Suite pattern v2): only what is on, as the game draws it. The preview
+-- toolbar's Sample menu picks the example (HUDPreviewTools.lua); a click on an element selects its part in
+-- the tab's inspector, grips resize it and the selection bar has its exact numbers (HUDPreviewGeometry.lua);
+-- the one animation driver ticks the clocks and replays the notice and the banner (HUDPreviewTools.lua).
 local Preview = {}
 P.HUDPreview = Preview
 local modes = { objectives = "quests", runSummary = "raid", announcements = "zone",
     questProgress = "progress", afkScreen = "character" }
--- What a click on the banner sample selects: section names a settings
--- accordion of the HUD workspace (HUDWorkspace.lua).
-local ARTWORK = { label = "Banner artwork", section = "artwork" }
-local FRAME = { label = "Banner frame", section = "bannerFrame" }
-local SUBTITLE = { label = "Subtitle", section = "appearance" }
-local NEW_AREA = { label = "NEW AREA", sectionId = "suite_hud_announcements_content", control = "hideNewAreaSubtitle" }
-local LEVEL_KEYS = { "levelClean", "levelHealth", "levelPower", "levelTalents", "levelAttributes" }
-local LEVEL_UP_SOUNDKIT = 888 -- Blizzard's LEVELUP sound kit
-local FRAME_EDGE, MIN_PICKER_WIDTH = 10, 120
+-- The banner's frame edges and outline share one target (MarkBanner, HUDPreviewMeta "frame").
+local FRAME = { label = "Banner frame" }
+local ARTWORK = { label = "Banner artwork" }
+local TEXT = { label = "Text" }
+local FRAME_EDGE = 10
 -- Above the canvas, the banner's targets layer as the banner draws its parts:
 -- text over artwork over frame.
 local LEVEL = { frame = 2, artwork = 3, text = 4 }
 local SyncBanner
 
-local function OpenLevelDetails(owner)
-    local id = "announcements"
-    if P.Combat() then return end
-    P.ContextMenu(owner, function(_, menu)
-        for _, key in ipairs(LEVEL_KEYS) do
-            local setting = key
-            local label = P.catalog[id].rules[setting].label
-            menu:CreateCheckbox(Tr(label), function() return P.Get(id, setting) == true end,
-                function() P.Set(id, setting, not P.Get(id, setting)) end)
-        end
-    end)
+function Preview.Mode(id) return modes[id] end
+
+-- The Sample menu's choice: view only, nothing is saved.
+function Preview.SetMode(ui, value)
+    if not ui.id or modes[ui.id] == value then return end
+    modes[ui.id] = value
+    Preview.Stop(ui)
+    ui.Paint(ui)
+    Preview.Tools.Animate(ui)
 end
 
 function Preview.Stop(ui)
@@ -74,21 +72,21 @@ local function Animation(ui)
     ui.animation, ui.leave = group, leave
 end
 
-function Preview.Play(ui, withSound)
+-- One run of the banner or the notice as the game plays it (the animation driver replays it).
+function Preview.Play(ui)
     if ui.id == "questProgress" and ui.host:IsVisible() then
-        Preview.QuestProgress.Play(ui, withSound)
+        Preview.QuestProgress.Play(ui)
         return
     end
     if ui.id ~= "announcements" or not ui.host:IsVisible() then return end
     Preview.Stop(ui)
     local config = S.Config("announcements")
     local duration, animate = config.duration, config.animateBanner ~= false
-    ui.lastDuration, ui.playing = duration, true
+    ui.playing = true
     if animate then
         if not ui.animation then Animation(ui) end
         ui.animation:Play()
     end
-    if withSound and modes.announcements == "level" then PlaySound(LEVEL_UP_SOUNDKIT) end
     -- Match the actual banner: fade-in and the display clock start together;
     -- only the one-shot deadline starts the independent fade-out group.
     local timer
@@ -118,6 +116,33 @@ function Preview.Color(c, key, fallback, token)
     return unpack(fallback)
 end
 
+------------------------------------------------------------------ drawn elements
+-- The renderers name the meta handle (HUDPreviewMeta) of what they draw next: its hit button covers the
+-- union of the drawn rectangles (HUDPreviewTools.lua Sync), in canvas offsets.
+function Preview.Tag(ui, id) ui.tag = id end
+
+local function Union(ui, x, y, width, height)
+    local id, bounds = ui.tag, ui.bounds
+    if not (id and bounds) then return end
+    local rect, right, bottom = bounds[id], x + width, y - height
+    if not rect then
+        rect = ui.rectangles[id] or {}
+        rect[1], rect[2], rect[3], rect[4] = x, y, right, bottom
+        ui.rectangles[id], bounds[id] = rect, rect
+        return
+    end
+    rect[1], rect[2] = math.min(rect[1], x), math.max(rect[2], y)
+    rect[3], rect[4] = math.max(rect[3], right), math.min(rect[4], bottom)
+end
+
+-- A rectangle of its own for an id (a group's block, the whole object), whatever the current tag.
+function Preview.Area(ui, id, x, y, width, height)
+    local tag = ui.tag
+    ui.tag = id
+    Union(ui, x, y, width, height)
+    ui.tag = tag
+end
+
 -- role: the text style role of the screen's own text (Suite.HUDTextArgs), for
 -- headline text that takes a stronger shadow.
 function Preview.Label(ui, text, x, y, width, size, color, role)
@@ -136,6 +161,7 @@ function Preview.Label(ui, text, x, y, width, size, color, role)
     label:SetText(text)
     label:SetTextColor(unpack(color))
     label:Show()
+    Union(ui, x, y, width, size + 4)
     return label
 end
 
@@ -152,112 +178,104 @@ function Preview.Fill(ui, x, y, width, height, color, alpha)
     fill:SetDrawLayer("BACKGROUND", 0)
     fill:SetColorTexture(color[1], color[2], color[3], alpha or 1)
     fill:Show()
+    Union(ui, x, y, width, height)
     return fill
+end
+
+-- An icon (a quest item button), cropped as the runtime crops its button icon.
+function Preview.Icon(ui, texture, x, y, size)
+    ui.iconsUsed = ui.iconsUsed + 1
+    local icon = ui.icons[ui.iconsUsed]
+    if not icon then
+        icon = ui.canvas:CreateTexture(nil, "ARTWORK")
+        icon:SetTexCoord(.08, .92, .08, .92)
+        ui.icons[ui.iconsUsed] = icon
+    end
+    icon:ClearAllPoints()
+    icon:SetPoint("TOPLEFT", x, y)
+    icon:SetSize(size, size)
+    icon:SetTexture(texture)
+    icon:Show()
+    Union(ui, x, y, size, size)
+    return icon
 end
 
 local function Paint(ui)
     if not ui.id or not ui.host:IsVisible() then return end
-    ui.config, ui.used, ui.fillsUsed = S.Config(ui.id), 0, 0
-    if ui.afk then ui.afk.host:Hide() end
+    ui.config, ui.used, ui.fillsUsed, ui.iconsUsed, ui.tag = S.Config(ui.id), 0, 0, 0, nil
+    for id in pairs(ui.bounds) do ui.bounds[id] = nil end
+    if ui.afk and ui.id ~= "afkScreen" then ui.afk.host:Hide() end
     local art = ui.bannerArt
     local previousArt = art and art.revision
     local previousOpacity = art and art.backgroundOpacity
-    local previousLevelDetails = ui.levelDetails
     local width, height = Preview.Render[ui.id](ui, modes[ui.id])
+    ui.tag = nil
     if ui.id == "announcements" then
-        -- An artwork or frame edit after playback brings back the sample.
+        -- An artwork or frame edit during playback brings back the sample.
         art = ui.bannerArt
-        if previousArt ~= art.revision or previousOpacity ~= art.backgroundOpacity
-            or previousLevelDetails ~= ui.levelDetails then Preview.Stop(ui) end
+        if previousArt ~= art.revision or previousOpacity ~= art.backgroundOpacity then Preview.Stop(ui) end
     elseif art then
         Art.Clear(art)
     end
     for i = ui.used + 1, #ui.labels do ui.labels[i]:Hide() end
     for i = ui.fillsUsed + 1, #ui.fills do ui.fills[i]:Hide() end
+    for i = ui.iconsUsed + 1, #ui.icons do ui.icons[i]:Hide() end
     ui.canvas:SetSize(width, height)
     -- A single notice is small inside the preview, particularly at Menu2's
     -- lower zoom levels. Keep its hit targets readable while fitting stacks.
     local zoom = ui.id == "questProgress" and 1.35 or 1
-    ui.canvas:SetScale(math.min((ui.config.scale or 100) / 100 * zoom, ui.width / width, 182 / height))
+    local fit = math.min((ui.config.scale or 100) / 100 * zoom, ui.width / width, (ui.canvasHeight - 4) / height)
+    local scale = ui.zoom or fit
+    local resized = scale ~= ui.scale
+    ui.scale = scale
+    ui.canvas:SetScale(scale)
     if not ui.playing then ui.canvas:SetAlpha(ui.finished and 0 or 1) end
-    if ui.id == "announcements" then
-        local duration = ui.config.duration
-        if ui.lastDuration and ui.lastDuration ~= duration then Preview.Play(ui) end
-        ui.lastDuration = duration
-    end
-    SyncBanner(ui)
+    if art then SyncBanner(ui) end
+    Preview.Tools.Sync(ui)
+    if resized then ui.toolbar:Refresh() end
 end
 
-function Preview.Focus(ui, target)
-    local workspace = ui.ctx._msufSuiteHUDWorkspace
-    local group = workspace.groups[ui.id]
-    local body = target and target.sectionId and workspace.sections[target.sectionId]
-    if body then
-        P.EnsureSectionContent(body)
-        local bridge = M.SearchBridge
-        if bridge and bridge.OpenSearchTarget then
-            local exact = P.Meta("suite_hud", ui.id, target.control, "setting", target.sectionId)
-            local called, opened, focused = bridge.OpenSearchTarget("suite_hud", "", nil, nil, {}, exact)
-            if called and opened and focused then return end
-        end
-    else
-        body = target and target.section and group[target.section] or group.artwork or group.appearance or group.body
-    end
-    if P.W.FocusCollapsibleSection then P.W.FocusCollapsibleSection(body, { flash = true }) end
-end
-
--- Outlines the banner part that is selected (every part of the artwork) or
--- hovered. The banner opens with nothing marked, exactly as the screen
--- shows it; a click marks what it selected.
+-- Outlines the banner part that is hovered; the selected one is outlined by the geometry (HUDPreviewGeometry).
 local function MarkBanner(ui, hovered)
-    local selected = ui.marked and ui.target or nil
+    local geo = ui.geo
+    local selected = geo and geo.selected and geo.buttons[geo.selected]
     for _, region in ipairs(ui.marks) do
-        local target = region.target
-        P.PreviewInteraction.Outline(region, region:IsShown() and (target == selected or target == hovered), 1)
+        if region ~= selected then
+            P.PreviewInteraction.Outline(region, region:IsShown() and hovered ~= nil and region.target == hovered, 1)
+        end
     end
 end
 
--- The banner opens on its artwork; the other HUDs open as a whole. The
--- banner marks its own parts, so the bar only names the selection there.
-local function SelectTarget(ui, target, marked)
-    local banner = ui.id == "announcements"
-    local label = ui.id == "questProgress" and "Click for settings. Right-click for colors." or P.catalog[ui.id].title
-    target = target or (banner and ARTWORK or { label = label })
-    ui.target, ui.marked = target, banner and marked == true
-    P.PreviewInteraction.Select(ui.selection, ui.canvas, target.label, function() Preview.Focus(ui, target) end,
-        (banner or ui.id == "questProgress") and 0 or nil)
-    if banner then MarkBanner(ui) end
-end
+local BannerEditor
 
 local function Select(ui, id)
     local same = ui.id == id
-    if not same then Preview.Stop(ui) end
-    local wasAdditional = ui.additional == true
-    ui.id, ui.additional = id, id == nil
+    if not same then
+        Preview.Stop(ui)
+        if ui.geo then
+            ui.geo:Select(nil, true)
+            for _, button in pairs(ui.geo.buttons) do
+                if not button._hudAdopted then button:Hide() end
+            end
+        end
+        ui.geo = nil
+    end
+    ui.id = id
     local announcements = id == "announcements"
-    local questProgress = id == "questProgress"
-    Preview.QuestProgress.SetShown(ui, questProgress)
-    ui.moveQuestProgressButton:SetShown(questProgress)
-    for _, target in ipairs(ui.bannerTargets) do target:SetShown(announcements) end
+    Preview.QuestProgress.SetShown(ui, id == "questProgress")
+    if announcements and not ui.bannerArt then BannerEditor(ui) end
+    for _, target in ipairs(ui.bannerTargets or {}) do target:SetShown(announcements) end
     if not id then
         ui.host:Hide()
         ui.selection:Hide()
-        ui.playButton:Hide()
-        ui.levelDetailsButton:Hide()
-        P.W.SetControlShown(ui.artPicker, false)
-        if ui.framePicker then P.W.SetControlShown(ui.framePicker, false) end
-        for _, picker in pairs(ui.pickers) do P.W.SetControlShown(picker, false) end
+        ui.toolbar:Hide()
         return
     end
-    if wasAdditional then
-        ui.host:Show()
-        ui.selection:Show()
-    end
-    SelectTarget(ui, same and ui.target or nil, same and ui.marked)
-    ui.playButton:SetShown(announcements or questProgress)
-    P.W.SetControlShown(ui.artPicker, announcements)
-    if ui.framePicker then P.W.SetControlShown(ui.framePicker, announcements) end
-    for key, picker in pairs(ui.pickers) do P.W.SetControlShown(picker, key == id) end
+    ui.host:Show()
+    ui.toolbar:Show()
+    local geo = Preview.Tools.Geometry(ui)
+    if announcements then Preview.Tools.Adopt(ui, "banner", ui.canvas) end
+    if not same then geo:Select(nil, true) end
     -- Only the AFK example reads character events, and only while visible.
     ui.host:UnregisterAllEvents()
     if id == "afkScreen" and ui.host:IsVisible() then
@@ -266,13 +284,15 @@ local function Select(ui, id)
         end
     end
     Paint(ui)
+    ui.toolbar:Refresh()
+    Preview.Tools.Animate(ui)
 end
 
 ------------------------------------------------------------------ banner editor
 -- The banner sample's parts are handles of the preview kit. Headline and
 -- subtitle move by drag or arrow keys and save their offsets; the artwork's
--- parts and the frame's edges select (the frame also while it is off). The
--- empty canvas selects the artwork as well.
+-- parts and the frame's edges select while they are drawn (an off part is
+-- neither drawn nor selectable). The empty canvas selects the whole banner.
 local function Part(ui, region, target, level)
     HM.SkipHistoryCheckpoint(region)
     HM.AllowCombatClick(region)
@@ -298,12 +318,23 @@ local function WriteOffset(key, x, y)
     }) ~= false
 end
 
+-- The meta handle a banner region stands for (HUDPreviewMeta Announcements): its text, the frame's outline
+-- or the artwork; it becomes that handle when picked, so grips and numbers follow it.
+local function PickBanner(ui, region, quiet)
+    if not region or ui.id ~= "announcements" then return end
+    local id = region.textKey or (region.target == FRAME and "frame") or "artwork"
+    if id == "frame" then region = ui.frameOutline end
+    Preview.Tools.Adopt(ui, id, region)
+    ui.geo:Select(id, quiet)
+    MarkBanner(ui)
+end
+
 -- Sized to the drawn text (SyncBanner): the rest of its row belongs to the
 -- artwork and frame below it.
-local function TextHandle(ui, key, target)
+local function TextHandle(ui, key)
     local art, region = ui.bannerArt, CreateFrame("Button", nil, ui.canvas)
     region:SetPoint("CENTER", art[key], "CENTER")
-    Target(ui, region, target, LEVEL.text)
+    Target(ui, region, TEXT, LEVEL.text)
     region.textKey = key
     ui.texts[key], ui.marks[#ui.marks + 1] = region, region
     local function Read() return Art.TextOffset(S.Config("announcements"), key) end
@@ -353,170 +384,111 @@ end
 -- follow the parts the style shows, and the marks follow both.
 SyncBanner = function(ui)
     local art, banner = ui.bannerArt, ui.id == "announcements"
-    local level = banner and modes.announcements == "level"
-    ui.levelDetailsButton:SetShown(level)
-    P.W.SetControlShown(ui.artPicker, banner and not art.cleanLevel)
-    if ui.framePicker then P.W.SetControlShown(ui.framePicker, banner and not art.cleanLevel) end
+    local kind = banner and ui.bannerKind
+    local frame = kind and not art.cleanLevel and S.Config("announcements").showFrame ~= false
     for _, region in ipairs(ui.bannerTargets) do
-        if region.target == FRAME then region:SetShown(banner and not art.cleanLevel) end
+        if region.target == FRAME then region:SetShown(frame or false) end
     end
     for key, region in pairs(ui.texts) do
         local text = art[key]
-        if key == "subtitle" then
-            local previous = region.target
-            region.target = banner and modes.announcements == "zone" and NEW_AREA or SUBTITLE
-            region:SetShown(banner and text:IsShown())
-            if banner and ui.target == previous and region.target ~= previous then
-                SelectTarget(ui, region.target, ui.marked)
-            end
-        end
+        region:SetShown(banner and text:IsShown())
         region:SetSize(math.max(24, text:GetStringWidth() + 12), math.max(12, text:GetStringHeight() + 6))
+        if banner and region:IsShown() then Preview.Tools.Adopt(ui, key, region) end
     end
+    if frame then Preview.Tools.Adopt(ui, "frame", ui.frameOutline) end
+    local drawnArtwork
     for index, accent in ipairs(art.accents) do
         local region = ui.artwork[index] or ArtworkHandle(ui, accent, index)
         region:SetShown(banner and accent:IsShown())
+        if region:IsShown() then drawnArtwork = drawnArtwork or region end
     end
+    local current = ui.geo and ui.geo.buttons.artwork
+    if drawnArtwork and not (current and current:IsShown()) then Preview.Tools.Adopt(ui, "artwork", drawnArtwork) end
     if banner then MarkBanner(ui) end
 end
 
-local function ClickBannerPart(ui, region, moved)
-    if moved then return end
-    if region.textKey == "subtitle" and modes.announcements == "level" then
-        OpenLevelDetails(region)
-    else
-        Preview.Focus(ui, region.target)
-    end
-end
-
-local function BannerEditor(ui)
+BannerEditor = function(ui)
     ui.bannerArt, ui.bannerTargets, ui.texts, ui.artwork, ui.marks = Art.Create(ui.canvas), {}, {}, {}, {}
     ui.handles = P.PreviewInteraction.Handles(ui.kit, {
         owner = ui.host, threshold = 2,
         tip = function(region, entering) MarkBanner(ui, entering and region.target or nil) end,
-        select = function(region) if region then SelectTarget(ui, region.target, true) end end,
-        click = function(region, _, moved) ClickBannerPart(ui, region, moved) end,
-        drag = function(region, phase)
-            if phase == "done" then Preview.Focus(ui, region.textKey == "subtitle" and SUBTITLE or region.target) end
-        end,
+        select = function(region) if region then PickBanner(ui, region, true) end end,
+        click = function(region, _, moved) if not moved then PickBanner(ui, region) end end,
+        drag = function(region, phase) if phase == "done" then PickBanner(ui, region) end end,
         escape = function() ui.handles:Release() end,
     })
-    TextHandle(ui, "title", { label = "Headline", section = "appearance" })
-    TextHandle(ui, "subtitle", SUBTITLE)
+    TextHandle(ui, "title")
+    TextHandle(ui, "subtitle")
     FrameHandles(ui)
 end
 
--- Preview shortcuts for the banner's two decorations: None turns one off,
--- a style turns it on. They write the same settings as the accordions.
-local function DecorationPicker(ui, parent, x, width, spec)
-    local id = "announcements"
-    local row = P.RuleRow("suite_hud", id, P.catalog[id].rules[spec.key], nil, spec.section)
-    local values = { { value = 0, text = Tr("None") } }
-    for _, choice in ipairs(row.values) do values[#values + 1] = choice end
-    local function Get() return P.Get(id, spec.switch) and row.get() or 0 end
-    local function Set(value)
-        if value == 0 then
-            P.Set(id, spec.switch, false)
-        elseif P.Get(id, spec.switch) then
-            row.set(value)
-        else
-            P.SetMany(id, { [spec.key] = value, [spec.switch] = true })
-        end
-    end
-    local picker = M.BindDropdownAt(ui.ctx, parent, row.label, x, -42, values, width, Get, Set,
-        P.Meta("suite_hud", id, spec.view, "ephemeral"))
-    P.W.SetControlShown(picker, false)
-    return picker
+-- The empty canvas selects the whole object (owner rule: empty space = the global part).
+local function ClickCanvas(ui)
+    if not ui.id or P.Combat() then return end
+    if ui.handles then ui.handles:Select(nil) end
+    if ui.geo and ui.geo:Select(Preview.Tools.Global(ui)) then return end
+    local mod = P.EditorRegistry.Modules()[ui.id]
+    if mod and mod.nav then mod.nav.SelectPart(nil) end
 end
 
--- The banner's pickers share the row left of Play preview. Where three do
--- not fit, the frame shape stays in its accordion.
-local function Pickers(ui, parent)
-    local third = math.floor((ui.width - 186) / 3)
-    local withFrame = third >= MIN_PICKER_WIDTH
-    local announcementWidth = withFrame and math.min(240, third) or math.min(300, math.floor((ui.width - 174) / 2))
-    for id, choices in pairs(Preview.Choices) do
-        local feature, values = id, {}
-        for _, choice in ipairs(choices) do
-            values[#values + 1] = { value = choice[1], text = Tr(choice[2]) }
-        end
-        local width = (id == "announcements" or id == "questProgress") and announcementWidth or math.min(300, ui.width)
-        local picker = M.BindDropdownAt(ui.ctx, parent, "Preview", 16, -42, values, width,
-            function() return modes[feature] end, function(value)
-                modes[feature] = value
-                Preview.Stop(ui)
-                Paint(ui)
-            end, P.Meta("suite_hud", feature, "view.preview", "ephemeral"))
-        ui.pickers[id] = picker
+local INSET, TOOLBAR_TOP, CANVAS_HEIGHT, BAR_GAP = 16, 4, 186, 8
+-- The Mythic+ result card with its party table and history buttons is about 490 units tall: the run
+-- summary tab's sample gets a taller canvas.
+local CANVAS_HEIGHTS = { runSummary = 300 }
+
+-- Keep the sample, selection and exact fields inside the editor's current preview column.
+local function Layout(ui, width)
+    width = math.max(1, math.floor(width or ui.width))
+    local changed = width ~= ui.width
+    ui.width = width
+    if changed then
+        ui.host:SetWidth(width)
+        ui.toolbar:Layout(width)
+        P.PreviewInteraction.SizeBar(ui.selection, width)
+        if ui.geo then ui.geo:SetValuesWidth(width) end
     end
-    local artworkX = 28 + announcementWidth
-    Preview.QuestProgress.BuildPicker(ui, parent, artworkX, announcementWidth)
-    ui.artPicker = DecorationPicker(ui, parent, artworkX, announcementWidth,
-        { key = "artStyle", switch = "showBoxArt", section = "suite_hud_announcements_artwork", view = "view.artwork" })
-    if withFrame then
-        ui.framePicker = DecorationPicker(ui, parent, artworkX + announcementWidth + 12, announcementWidth,
-            { key = "frameStyle", switch = "showFrame", section = "suite_hud_announcements_frame", view = "view.frame" })
+    local top = TOOLBAR_TOP + (ui.toolbar.rowHeight or 0) + BAR_GAP
+    ui.host:SetPoint("TOPLEFT", ui.parent, "TOPLEFT", INSET, -top)
+    local height = top + ui.canvasHeight + BAR_GAP + 24 + BAR_GAP + (ui.fieldsHeight or 0)
+    if ui.height ~= height then
+        ui.height = height
+        HM.SetFixedPreviewHeight(ui.parent, height)
+        if ui.onHeight then ui.onHeight(height) else ui.parent:SetHeight(height) end
     end
-    return artworkX, announcementWidth
+    if changed and ui.id then ui:Paint() end
 end
 
-function Preview.Build(ctx, parent, width)
+-- id: the HUD tab the sample is for (its canvas height).
+function Preview.Build(ctx, parent, width, id, onHeight)
+    local canvasHeight = CANVAS_HEIGHTS[id] or CANVAS_HEIGHT
     local host = CreateFrame("Frame", nil, parent)
-    host:SetPoint("TOPLEFT", 16, -99)
-    host:SetSize(width, 186)
+    host:SetPoint("TOPLEFT", parent, "TOPLEFT", INSET, -TOOLBAR_TOP)
+    host:SetSize(width, canvasHeight)
     host:SetClipsChildren(true)
     local canvas = CreateFrame("Button", nil, host)
     canvas:SetPoint("CENTER")
     HM.SkipHistoryCheckpoint(canvas)
     HM.AllowCombatClick(canvas)
-    local ui = { ctx = ctx, host = host, canvas = canvas, width = width, labels = {}, fills = {}, pickers = {} }
-    canvas:SetScript("OnClick", function()
-        if not ui.id then return end
-        -- The empty canvas selects the artwork: drop a text selection and
-        -- its arrow keys.
-        ui.handles:Select(nil)
-        SelectTarget(ui, nil, true)
-        Preview.Focus(ui, ui.target)
-    end)
+    local ui = { ctx = ctx, host = host, canvas = canvas, width = width, canvasHeight = canvasHeight, labels = {}, fills = {},
+        icons = {}, bounds = {}, rectangles = {}, geometries = {}, parent = parent, onHeight = onHeight }
+    canvas:SetScript("OnClick", function() ClickCanvas(ui) end)
     ui.Select, ui.Paint = Select, Paint
     -- The kit host opens with the preview; the AFK events repaint once a frame.
     ui.kit = Suite.PreviewKit.NewHost(nil, { frame = host, paint = function() Paint(ui) end,
         activate = function() if ui.id then Select(ui, ui.id) end end,
         deactivate = function()
             host:UnregisterAllEvents()
-            ui.handles:Release()
+            if ui.handles then ui.handles:Release() end
             Preview.Stop(ui)
         end })
-    BannerEditor(ui)
-    local detailsX, pickerWidth = Pickers(ui, parent)
-    local playX = width - 130
-    ui.playButton = P.T.Button(parent, "Play preview", 146, 26)
-    ui.playButton:SetPoint("TOPLEFT", playX, -66)
-    HM.SkipHistoryCheckpoint(ui.playButton)
-    HM.AllowCombatClick(ui.playButton)
-    ui.playButton:SetScript("OnClick", function() Preview.Play(ui, true) end)
-    local move = P.Button(ctx, parent, "Move in Edit Mode", 0, 0, 146,
-        function() P.MoveOnScreen("questProgress", "notices") end,
-        function() return P.EditModeReady() and S.HasOwnedMover("questProgress", "notices") end)
-    local moveLabel = HM.GetControlLabel(move)
-    local moveWidth = math.max(146, math.ceil(moveLabel and moveLabel:GetUnboundedStringWidth() or 0) + 20)
-    local besidePlay = playX - moveWidth - 24 >= detailsX + pickerWidth
-    move:ClearAllPoints()
-    move:SetPoint("TOPLEFT", besidePlay and playX - moveWidth - 12 or width + 16 - moveWidth, besidePlay and -66 or -36)
-    move:SetWidth(moveWidth)
-    HM.SkipHistoryCheckpoint(move)
-    move:Hide()
-    ui.moveQuestProgressButton = move
-    -- The level sample hides the artwork picker and uses its slot for details.
-    ui.levelDetailsButton = P.T.Button(parent, "Level-up details", math.min(160, playX - detailsX - 12), 26)
-    ui.levelDetailsButton:SetPoint("TOPLEFT", detailsX, -66)
-    HM.SkipHistoryCheckpoint(ui.levelDetailsButton)
-    ui.levelDetailsButton:Hide()
-    ui.levelDetailsButton:SetScript("OnClick", OpenLevelDetails)
-    ui.selection = P.PreviewInteraction.Bar(ctx, parent, width, "Sample preview. Changes update here even when the feature is off.")
-    ui.selection:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, -291)
-    local height = 326
-    HM.SetFixedPreviewHeight(parent, height)
-    parent:SetHeight(height)
+    Preview.Tools.Toolbar(ui, parent, width)
+    ui.selection = P.PreviewInteraction.Bar(ctx, parent, width)
+    ui.selection:SetPoint("TOPLEFT", host, "BOTTOMLEFT", 0, -BAR_GAP)
+    ui.Layout = Layout
+    ui:Layout()
+    parent:HookScript("OnSizeChanged", function(_, room)
+        if room and room > 0 then ui:Layout(room - 2 * INSET) end
+    end)
     host:SetScript("OnShow", function() ui.kit:Activate() end)
     host:SetScript("OnHide", function() ui.kit:Deactivate() end)
     host:SetScript("OnEvent", function(_, event, unit)
@@ -524,6 +496,11 @@ function Preview.Build(ctx, parent, width)
         ui.kit:Request("event")
     end)
     if host:IsVisible() then ui.kit:Activate() end
-    M.TrackRefresh(ctx, function() Paint(ui) end)
+    M.TrackRefresh(ctx, function()
+        if not ui.id or not host:IsVisible() then return end
+        Paint(ui)
+        ui.toolbar:Refresh()
+        Preview.Tools.Animate(ui)
+    end)
     return ui
 end

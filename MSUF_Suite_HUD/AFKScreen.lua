@@ -255,8 +255,9 @@ end
 
 local function RefreshEquipment(self)
     -- The character sheet shows the ammunition slot while the player's ranged
-    -- weapon uses ammunition (PaperDollFrame_OnShow: UnitUsesAmmo).
-    if self.ammoSlot then self.ammoSlot:SetShown(UnitUsesAmmo("player") == true) end
+    -- weapon uses ammunition (PaperDollFrame_OnShow: UnitUsesAmmo, which
+    -- Retail 12.1.0 and 12.1.5 lack).
+    if self.ammoSlot then self.ammoSlot:SetShown(UnitUsesAmmo ~= nil and UnitUsesAmmo("player") == true) end
     for index = 1, self.slotCount do
         local slot = SLOTS[index]
         -- A texture ID (or nil for an empty slot) goes straight to the sink.

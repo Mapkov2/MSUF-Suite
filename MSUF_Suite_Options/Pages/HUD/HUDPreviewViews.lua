@@ -1,6 +1,6 @@
 local _, P = ...
 local V, Tr = P.HUDPreview, P.Tr
-local DrawText, Fill, Color = V.Label, V.Fill, V.Color
+local DrawText, Fill, Color, Tag = V.Label, V.Fill, V.Color, V.Tag
 local TEXT, MUTED = { .95, .96, .98 }, { .78, .81, .85 }
 local COMPLETE, SCENARIO, FOCUSED, LATE = { .39, .86, .54 }, { .39, .64, .90 }, { .98, .84, .42 }, { .92, .36, .36 }
 
@@ -20,12 +20,16 @@ end
 
 local function Right(label) return label:SetJustifyH("RIGHT") end
 
+-- The run and pull clocks tick with the preview's clock (HUDPreviewTools.lua: one repaint a second).
+local function Elapsed(ui, late) return (late and SAMPLE_LATE_ELAPSED or SAMPLE_ELAPSED) + (ui.clock or 0) end
+
 -- The timer bar, its fill in the bracket color (over time: the late color),
 -- the upgrade thresholds and the time inside it.
 local function TimerBar(ui, y, late)
     local c, width = ui.config, ui.config.width
-    local elapsed = late and SAMPLE_LATE_ELAPSED or SAMPLE_ELAPSED
+    local elapsed = Elapsed(ui, late)
     local barWidth = width - 22
+    Tag(ui, "timerBar")
     local color = { Color(c, late and "lateColor" or "scenarioColor", late and LATE or SCENARIO) }
     Fill(ui, 11, y, barWidth, c.timerBarHeight, { .15, .17, .20 }, .55)
     Fill(ui, 11, y, barWidth * math.min(1, elapsed / SAMPLE_LIMIT), c.timerBarHeight, color)
@@ -45,7 +49,8 @@ end
 local function Timer(ui, y, late)
     local c, width = ui.config, ui.config.width
     local text, muted = { Color(c, "textColor", TEXT, "text") }, { Color(c, "mutedColor", MUTED, "muted") }
-    local elapsed = late and SAMPLE_LATE_ELAPSED or SAMPLE_ELAPSED
+    local elapsed = Elapsed(ui, late)
+    Tag(ui, "mythic")
     DrawText(ui, Tr("Example Dungeon") .. "  +15", 11, y, width - 22, c.entrySize, text)
     y = y - c.entrySize - 8
     local clockSize = math.max(23, c.titleSize + 6)
@@ -54,6 +59,7 @@ local function Timer(ui, y, late)
     Right(DrawText(ui, left >= 0 and Tr("%s LEFT"):format(Clock(left)) or Tr("%s OVER"):format(Clock(-left)),
         11, y - 6, width - 22, c.objectiveSize, muted))
     y = TimerBar(ui, y - clockSize - 10, late)
+    Tag(ui, "mythic")
     local colors = { { Color(c, "completeGroupColor", COMPLETE) }, { Color(c, "scenarioColor", SCENARIO) },
         { Color(c, "focusedColor", FOCUSED) } }
     for window = 3, 1, -1 do
@@ -70,11 +76,13 @@ end
 local function Forces(ui, y)
     local c, width = ui.config, ui.config.width
     local text, muted = { Color(c, "textColor", TEXT, "text") }, { Color(c, "mutedColor", MUTED, "muted") }
+    Tag(ui, "mythic")
     DrawText(ui, Tr("DEATHS  %s     TIME PENALTY  +%s"):format(2, "0:10"), 11, y, width - 22, c.objectiveSize, text)
     y = y - c.objectiveSize - 9
     DrawText(ui, Tr("AFFIXES  %s"):format(Tr("Example affix")), 11, y, width - 22, c.objectiveSize - 1, muted)
     y = y - c.objectiveSize - 9
     if c.showForcesText then
+        Tag(ui, "forcesText")
         DrawText(ui, Tr("ENEMY FORCES  %s"):format(string.format("%.1f%%", FORCES_PERCENT)), 11, y, width - 22,
             c.forcesTextSize, text)
         y = y - c.forcesTextSize - 8
@@ -82,11 +90,13 @@ local function Forces(ui, y)
     if c.showForcesBar then
         local barWidth = (width - 22) * c.forcesBarWidth / 100
         local x = 11 + (width - 22 - barWidth) / 2
+        Tag(ui, "forcesBar")
         Fill(ui, x, y, barWidth, c.forcesBarHeight, { .15, .17, .20 }, .55)
         Fill(ui, x, y, barWidth * FORCES_PERCENT / 100, c.forcesBarHeight, { Color(c, "scenarioColor", SCENARIO) })
         y = y - c.forcesBarHeight - 8
     end
     if c.showObservedPull then
+        Tag(ui, "observedPull")
         DrawText(ui, Tr("Observed enemies  +%.1f%%  (total %.1f%%)"):format(8.2, FORCES_PERCENT + 8.2), 11, y, width - 22,
             c.objectiveSize - 1, muted)
         y = y - c.objectiveSize - 8
@@ -101,6 +111,7 @@ local function Bosses(ui, y)
     local text, muted = { Color(c, "textColor", TEXT, "text") }, { Color(c, "mutedColor", MUTED, "muted") }
     local size = math.max(10, c.objectiveSize - 1)
     local paced = c.bossPace > 1
+    Tag(ui, "bosses")
     DrawText(ui, Tr("BOSSES / OBJECTIVES"), 11, y, width - 22, size, { Color(c, "scenarioColor", SCENARIO) })
     y = y - size - 9
     for index = 1, 3 do
@@ -129,14 +140,16 @@ end
 V.Views.raid = { title = "RAID", count = "Mythic", draw = function(ui, y)
     local c, width = ui.config, ui.config.width
     local text, muted = { Color(c, "textColor", TEXT, "text") }, { Color(c, "mutedColor", MUTED, "muted") }
+    local pull = 274 + (ui.clock or 0)
     local rows = {
         { Tr("Example Boss"), c.entrySize, text },
-        { "4:34", math.max(23, c.titleSize + 5), text },
+        { Clock(pull), math.max(23, c.titleSize + 5), text },
         { Tr("PHASE  %s"):format("2  -  BigWigs"), c.objectiveSize, muted },
         { Tr("ACTIVE BOSSES  %s"):format(Tr("Example Boss") .. " 41.0%"), c.objectiveSize, muted },
         { Tr("BEST PULL  %s"):format(Tr("%d defeated"):format(1) .. "  -  12.3%"), c.objectiveSize, text },
         { Tr("FASTEST KILL  %s"):format("4:12"), c.objectiveSize, muted },
     }
+    Tag(ui, "raid")
     for _, row in ipairs(rows) do
         DrawText(ui, row[1], 11, y, width - 22, row[2], row[3])
         y = y - row[2] - 9

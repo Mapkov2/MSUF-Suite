@@ -53,11 +53,12 @@ env.C_AddOns = {
     IsAddOnLoaded = function(name) return loaded[name] == true, loaded[name] == true end,
     DoesAddOnExist = function(name)
         return name == "MSUF_Suite" or name == "MSUF_Suite_Modules"
-            or name == "MSUF_Suite_Options" or name == "MSUF_Suite_AdventurePlanner"
+            or name == "MSUF_Suite_Options" or name == "MSUF_Suite_EditorContent" or name == "MSUF_Suite_AdventurePlanner"
     end,
     LoadAddOn = function(name)
         if name == "MSUF_Suite_QualityOfLife" then error("QoL load attempted") end
-        if name == "MSUF_Suite_Modules" or name == "MSUF_Suite_Options" or name == "MSUF_Suite_AdventurePlanner" then
+        if name == "MSUF_Suite_Modules" or name == "MSUF_Suite_Options" or name == "MSUF_Suite_EditorContent"
+                or name == "MSUF_Suite_AdventurePlanner" then
             return Load(name)
         end
         return false, "MISSING"
