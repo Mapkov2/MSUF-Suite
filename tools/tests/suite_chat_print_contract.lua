@@ -48,7 +48,9 @@ C.MessageUnread = function(frame, kind)
 end
 Constants = { ChatFrameConstants = { MaxChatWindows = 10 } }
 GetChatWindowInfo = function() return "Print" end
-LinkUtil = { RegisterLinkHandler = function() end }
+local handlers = {}
+LinkUtil = { RegisterLinkHandler = function(kind, handler) handlers[kind] = handler end,
+    IsLinkHandlerRegistered = function(kind) return handlers[kind] ~= nil end }
 CHAT_GUILD_GET, CHAT_PARTY_GET = "|Hchannel:GUILD|h[Guild]|h %s: ", "[Party] %s: "
 CHAT_RAID_GET, CHAT_RAID_WARNING_GET = "[Raid] %s: ", "[Raid Warning] %s: "
 CHAT_INSTANCE_CHAT_GET, CHAT_OFFICER_GET = "[Instance] %s: ", "[Officer] %s: "

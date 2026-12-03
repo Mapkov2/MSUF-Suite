@@ -333,7 +333,8 @@ local boundParts = { sample = boundSample, nativeScale = 1.5, visual = { panel =
 local left, right, top, bottom = S.ChatPreviewBounds(boundParts, boundStage)
 Check(left == -350 and right == 345 and top == 3 and bottom == -375,
     "off-panel art bounds ignore native scale or shifted regions")
-local boundUI = { parts = boundParts, stage = boundStage, width = 720, viewport = empty }
+-- Use the same fit policy as the real Chat editor while supplying controlled native rectangles.
+local boundUI = { parts = boundParts, stage = boundStage, width = 720, viewport = empty, fitSample = ui.fitSample }
 assert(S.ChatFitPreview, "real Fit missing")(boundUI)
 local _, _, _, fitX, fitY = boundSample:GetPoint(1)
 Check(math.abs(fitX - 362 / 1.5) < .00001 and fitY == -10,

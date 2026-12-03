@@ -205,8 +205,7 @@ end
 function C.HistoryReplay(frame, ring)
     local room = frame:GetMaxLines() - frame:GetNumMessages()
     local lines, size, newest = ring.lines, ring.limit, ring.next - 1
-    local registered = LinkUtil and LinkUtil.IsLinkHandlerRegistered
-    local keepStamp = registered and registered(COPY_TIMESTAMP) == true
+    local keepStamp = LinkUtil.IsLinkHandlerRegistered(COPY_TIMESTAMP) == true
     for offset = 1, math.min(ring.count, room) do
         local row = lines[(newest - offset) % size + 1]
         local text = type(row) == "table" and PublicText(row.text)

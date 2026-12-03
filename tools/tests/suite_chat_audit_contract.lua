@@ -6,6 +6,7 @@ local root = assert(arg[1])
 SUITE_OPTIONS_FIXTURE = true
 local F = dofile(root .. "/tools/tests/suite_options_menu_contract.lua")
 local P, S, Suite = F.optionsNS, F.S, F.Suite
+assert(P.LoadEditors(), "the Chat editor module must load before its menu gates are exercised")
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local function eq(a, b, label) assert(a == b or type(a) == "number" and type(b) == "number" and math.abs(a - b) < 0.000001, (label or "value") .. ": " .. tostring(a) .. " ~= " .. tostring(b)) end
 
@@ -196,7 +197,7 @@ module.context = {
     end,
     Coalesce = function()
         -- This controller fixture checks conflict and mover ownership.
-        return { Request = function() end, Cancel = function() end }
+        return { Request = function() end, Add = function() end, Cancel = function() end }
     end,
     RestorePoints = function(self, frame)
         if self.pointsBefore[frame] then frame.points = self.pointsBefore[frame]; self.pointsBefore[frame] = nil end

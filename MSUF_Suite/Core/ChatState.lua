@@ -102,8 +102,7 @@ local function Notify(kind, ...)
 end
 
 local function MaxWindows()
-    local constants = Constants and Constants.ChatFrameConstants
-    return constants and constants.MaxChatWindows or 10
+    return Constants.ChatFrameConstants.MaxChatWindows
 end
 
 -- ChatFrame1EditBox .. ChatFrame10EditBox of a permanent window.
@@ -385,13 +384,11 @@ local function Create()
     end
     events:SetScript("OnEvent", OnEvent)
     local registry = _G.EventRegistry
-    if registry and registry.RegisterCallback then
-        for event in pairs(BOX_EVENTS) do
-            registry:RegisterCallback(event, function(_, box) BoxEvent(event, box) end, ChatState)
-        end
-        registry:RegisterCallback("EditMode.Enter", EditModeEntered, ChatState)
-        registry:RegisterCallback("EditMode.Exit", EditModeExited, ChatState)
+    for event in pairs(BOX_EVENTS) do
+        registry:RegisterCallback(event, function(_, box) BoxEvent(event, box) end, ChatState)
     end
+    registry:RegisterCallback("EditMode.Enter", EditModeEntered, ChatState)
+    registry:RegisterCallback("EditMode.Exit", EditModeExited, ChatState)
     HookKeys()
 end
 

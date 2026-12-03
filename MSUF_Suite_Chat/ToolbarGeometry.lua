@@ -103,7 +103,7 @@ function C.PaintChatResizeGrip(button)
     label:SetPoint("CENTER", button, "CENTER")
     label:SetText("/")
     button.grip = label
-    if S.WindowGrip then S.WindowGrip.Bind(button, { label }) end
+    S.WindowGrip.Bind(button, { label })
 end
 
 local function ControlEnter(button) C.ToolbarHover(button, true) end

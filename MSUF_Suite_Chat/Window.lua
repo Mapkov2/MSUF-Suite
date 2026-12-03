@@ -17,6 +17,10 @@ local OwnBorderedParts = C.OwnBorderedParts
 local DockSelection, ApplySidebar, ApplyCopyButton = C.DockSelection, C.ApplySidebar, C.ApplyCopyButton
 local RGB, Finite = S.RGB, S.Finite
 
+local function ChatTab(frame)
+    return _G[frame:GetName() .. "Tab"]
+end
+
 local function CreateVisual(frame)
     local visual = { frame = frame }
     visual.panel = Fill(frame, "BACKGROUND")
@@ -189,7 +193,7 @@ end
 
 -- Cold path (ApplyWindow) and Fade.lua's wake.
 function C.KeepTabVisible(self, frame)
-    local tab, visual = _G[frame:GetName() .. "Tab"], self.visuals[frame]
+    local tab, visual = ChatTab(frame), self.visuals[frame]
     if not (visual and C.HasTabStyle(self.config)) then
         ReleaseTabAlpha(self.context, tab, visual)
         return
@@ -565,7 +569,7 @@ function C.ApplyWindow(self, frame, keepPosition)
     local visual = M.visuals[frame] or CreateVisual(frame)
     local top = HeaderTop(c, frame)
     ApplyPanel(self, visual, frame, top)
-    local tab, input = _G[frame:GetName() .. "Tab"], frame.editBox
+    local tab, input = ChatTab(frame), frame.editBox
     local tabFont, messageFont = ChosenFont(c.tabFont), ChosenFont(c.font)
     SetNativeChrome(self, frame, tab, input, c.panelAlpha > 0 or c.minimalChrome, c.hideTabArt)
     ApplyTabVisual(self, visual, tab, TabSelected(frame, _G.SELECTED_CHAT_FRAME, DockSelection()), tabFont)
@@ -622,7 +626,7 @@ function C.ReleaseWindow(self, visual)
     C.ReleaseCompleteMessages(visual.frame)
     HideVisual(visual)
     local frame = visual.frame
-    local tab = _G[frame:GetName() .. "Tab"]
+    local tab = ChatTab(frame)
     ReleaseNativeChrome(self, frame, tab)
     if visual.tabLabel then
         if visual.whisperBaseline then self.context:RestorePoints(visual.tabLabel) end
@@ -650,7 +654,7 @@ local function DynamicDockLead(dock)
     for i = 1, math.min(#docked, 64) do
         local frame = docked[i]
         if NS.Safety.IsForbidden(frame) then return end
-        if not frame.isStaticDocked then return _G[frame:GetName() .. "Tab"] end
+        if not frame.isStaticDocked then return ChatTab(frame) end
     end
 end
 
@@ -725,7 +729,7 @@ function C.DockGeometry()
     for i = 1, math.min(#docked, 64) do
         local frame = docked[i]
         if not NS.Safety.IsForbidden(frame) then
-            local tab = _G[frame:GetName() .. "Tab"]
+            local tab = ChatTab(frame)
             if not NS.Safety.IsForbidden(tab) then
                 local last = frame.isStaticDocked and lastStatic or lastDynamic
                 if last then

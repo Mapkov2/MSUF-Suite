@@ -57,7 +57,7 @@ local function LoadChat(saved)
     LinkUtil = { RegisterLinkHandler = function(kind, handler)
         assert(not handlers[kind], "a link handler was registered twice in one session")
         handlers[kind] = handler
-    end }
+    end, IsLinkHandlerRegistered = function(kind) return handlers[kind] ~= nil end }
     local private = { NS = NS, Suite = S }
     local toc = Support.TocFiles(root, "MSUF_Suite_Chat")
     local position = {}

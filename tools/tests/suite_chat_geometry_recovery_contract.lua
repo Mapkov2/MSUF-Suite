@@ -10,6 +10,7 @@ local F = dofile(root .. "/tools/tests/suite_chat_contract.lua")
 arg = saved
 local C, NS, S, M = F.Chat, F.NS, F.Suite, F.module
 local c, frame = M.config, ChatFrame1
+S.WindowGrip = { Bind = function(button, art) button.originalGrip = art end }
 local checks = 0
 local function Check(ok, message) checks = checks + 1 assert(ok, message) end
 function UIParent:GetLeft() return 0 end
