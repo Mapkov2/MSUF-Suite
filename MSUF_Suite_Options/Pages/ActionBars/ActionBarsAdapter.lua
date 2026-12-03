@@ -1,0 +1,430 @@
+local _, P = ...
+-- The Action bars page on the shared editor shell (pattern v2): the adapter
+-- (Menu/EditorShell.lua names the hooks) and the inline editors the registry
+-- names (ActionBarsRegistryData.lua `editor = "<id>"`). The scope is the top
+-- bar's tab: "all" (All bars, the shared settings) or a bar ("bar1".."bar12",
+-- that bar's own settings); the preview (ActionBarsPreview.lua)
+-- selects parts through ActionBarsPreviewMeta.lua's handles. Nothing here runs
+-- per frame: rows build when their group first opens, repaints follow writes.
+local Suite, S, M, T, Tr, HM = P.Suite, P.S, P.M, P.T, P.Tr, P.HM
+local ID, PAGE = "actionbars", "suite_actionbars"
+local Adapter = { Editors = {}, Overlays = nil }
+P.ActionBarsAdapter = Adapter
+
+function Adapter.Proxy(proxy, rule)
+    if rule.key:match("^bar%d+UseGlobalVisibility$") then proxy.label = "Show this bar" end
+end
+
+local function Module() return P.EditorRegistry.Module(ID) end
+local function Rule(key) return P.catalog[ID].rules[key] end
+
+-- The bar the preview draws: the selected bar tab, else (All bars) the last
+-- bar tab shown, bar 1 before any.
+local lastBar = 1
+function Adapter.Bar()
+    local scope = P.EditorRegistry.Scope(Module())
+    local index = tonumber(type(scope) == "string" and scope:match("^bar(%d+)$"))
+    if index then lastBar = index end
+    return index or lastBar
+end
+-- Whether the All bars tab (the shared settings) shows.
+function Adapter.AllBars()
+    local scope = P.EditorRegistry.Scope(Module())
+    return scope == nil or scope == "all"
+end
+
+-- The tab a part (or one of its groups) opens on: the current one when it has
+-- settings there, else All bars, else the bar the preview draws, else its first tab.
+local function TabOf(registry, part, group)
+    local function Holds(scope)
+        if group then return #registry.SettingsFor(part, group, scope) > 0 end
+        return registry.HasScope(part.applies, scope)
+    end
+    local current = P.EditorRegistry.Scope(Module())
+    for _, scope in ipairs({ current, "all", "bar" .. Adapter.Bar() }) do
+        if scope and Holds(scope) then return scope end
+    end
+    for _, scope in ipairs(registry.Scopes()) do
+        if Holds(scope) then return scope end
+    end
+end
+function Adapter.ScopeFor(part)
+    local registry = Module().registry
+    part = registry.Part(part)
+    return part and TabOf(registry, part) or P.EditorRegistry.Scope(Module())
+end
+
+-- Whether a setting is on the current tab (the preview edits only those).
+function Adapter.OnTab(key)
+    local registry = Module().registry
+    local record, bits = registry.Setting(key)
+    local scope = P.EditorRegistry.Scope(Module()) or "all"
+    return record ~= nil and registry.HasScope(bits, scope)
+end
+
+local function Available(index)
+    return not S.ActionBarAvailable or S.ActionBarAvailable(index) and true or false
+end
+local function BarOff(index)
+    return Suite.ActionBarVisibilityMode(S.Config(ID), index) == Suite.ActionBarEnum.VISIBILITY.NEVER
+end
+Adapter.Available, Adapter.BarOff = Available, BarOff
+
+-- A quick switch hides a bar without discarding its combat or mouseover rule
+-- (the resume mode is a hidden profile setting; Core/Bindings.lua toggles the same way).
+function Adapter.SetBarOn(index, on)
+    local values = Suite.ActionBarSwitchValues(S.Config(ID), index, on)
+    if values then return P.SetMany(ID, values) end
+    return false
+end
+
+-- The bar switches' reset ("..." menu): the module switch and every bar's switch.
+function Adapter.ResetQuick()
+    local keys = { "enabled" }
+    for index = 1, Suite.ActionBarCount do
+        keys[#keys + 1] = "bar" .. index .. "Visibility"
+        keys[#keys + 1] = "bar" .. index .. "ResumeVisibility"
+    end
+    return P.ResetRules(ID, {}, nil, keys)
+end
+
+-- One bar's reset: its visibility keys are its only on/off switch (Never =
+-- off), so the reset of its other settings never brings a switched-off bar back.
+local KEEP_ON_BAR_RESET = { Visibility = true, ResumeVisibility = true }
+function Adapter.ResetBar(index)
+    local prefix = "bar" .. index
+    return P.ResetRules(ID, P.SectionRules(ID, prefix, function(rule)
+        return not KEEP_ON_BAR_RESET[rule.key:sub(#prefix + 1)]
+    end))
+end
+
+------------------------------------------------------------------ rows
+local function Remember(row, entries)
+    for _, entry in ipairs(entries or {}) do
+        if entry.widget then row.widgets[#row.widgets + 1] = entry.widget end
+    end
+end
+
+-- Catalog rules of any module in one grid, one column.
+local function Grid(env, row, id, rules, y)
+    if #rules == 0 then return y or 0 end
+    local page = P.catalog[id].page or PAGE
+    local bottom, entries = P.RuleGrid(env.ctx, row.frame, page, id, rules, y or 0, env.controlWidth, nil, env.sectionId, 1)
+    Remember(row, entries)
+    return bottom
+end
+
+local function Own(env, row, spec, y)
+    local mod, rules = Module(), {}
+    for _, key in ipairs(spec.keys) do
+        local rule = Rule(key)
+        if rule then rules[#rules + 1] = mod.rows.Proxy(rule) end
+    end
+    return Grid(env, row, ID, rules, y)
+end
+
+-- A row of buttons under a row's controls: { label, onClick, enabled, metaKey }.
+local function Buttons(env, row, y, list)
+    local gap, count = 8, #list
+    local width = math.floor((env.controlWidth - (count - 1) * gap) / count)
+    for index, entry in ipairs(list) do
+        local button = P.Button(env.ctx, row.frame, entry[1], 16 + (index - 1) * (width + gap), y, width, entry[2], entry[3],
+            P.Meta(PAGE, ID, entry[4], "action", env.sectionId))
+        row.widgets[#row.widgets + 1] = button
+    end
+    return y - 34
+end
+
+-- The catalog calls a hosted tool's switch "Enable module"; the row names what it switches.
+local function Named(id, rule)
+    if rule.key ~= "enabled" then return rule end
+    return setmetatable({ label = P.catalog[id].title }, { __index = rule })
+end
+
+-- Settings of another catalog module this page hosts ("keyAudit:enabled").
+local function Hosted(env, row, spec)
+    local id, key = spec.keys[1]:match("^([^:]+):(.+)$")
+    local rule = id and P.catalog[id] and P.catalog[id].rules[key]
+    if not rule then return 0 end
+    local y = Grid(env, row, id, { Named(id, rule) }, 0)
+    if id == "keyAudit" and key == "onlyIssues" and P.OwnedTools[id] then
+        y = Buttons(env, row, y - 4, { { P.OwnedTools[id], function()
+            if S.instances[id] and S.instances[id].active then S.instances[id]:Open() end
+        end, function() return not P.Combat() and S.instances[id] and S.instances[id].active == true end, "keyAudit.open" } })
+    end
+    return y
+end
+
+-- One number per trigger. A dormant page from an old profile (or this user's last off switch)
+-- is named at its usual place in the menu so the player can restore that choice in one click.
+local function TriggerPageData(key, section)
+    local rule = Rule(key)
+    local data = P.RuleRow(PAGE, ID, rule, nil, section)
+    local saved = "savedPage" .. key:sub(5)
+    data.kind = "dropdown"
+    data.values = function()
+        local previous = P.Get(ID, key) == 0 and P.Get(ID, saved) or nil
+        local values = { { value = 0, text = Tr("0 = no change"), translate = false } }
+        for page = 1, rule.max do
+            local label = page == previous and Tr("%d (saved page)"):format(page) or tostring(page)
+            values[#values + 1] = { value = page, text = label, translate = false }
+        end
+        return values
+    end
+    data.isEnabled = function() return P.RuleEnabled(ID, rule) end
+    data.set = function(value)
+        value = tonumber(value)
+        if not value or not data.isEnabled() then return end
+        local current = P.Get(ID, key)
+        if value == 0 and current > 0 then return P.SetMany(ID, { [key] = 0, [saved] = current }) end
+        return P.Set(ID, key, value)
+    end
+    return data, rule
+end
+local function TriggerPage(env, row, spec)
+    local data, rule = TriggerPageData(spec.keys[1], env.sectionId)
+    local built = { rows = { data }, pending = { rule }, strings = {} }
+    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, { rule }, 0, env.controlWidth, nil, env.sectionId, 1, built)
+    Remember(row, entries)
+    return y
+end
+Adapter.BasicsRows = { triggerPage = function(key) return { (TriggerPageData(key, PAGE .. "_paging_bar1")) } end }
+
+local PRESETS = { { "row", "One row" }, { "double", "Two rows" }, { "grid", "Three rows" }, { "column", "One column" } }
+local function Preset(index, kind)
+    local p = "bar" .. index
+    local maxButtons = Rule(p .. "Buttons").max
+    local rows = kind == "double" and 2 or kind == "grid" and 3 or kind == "column" and maxButtons or 1
+    P.SetMany(ID, { [p .. "Buttons"] = maxButtons, [p .. "Rows"] = rows, [p .. "Vertical"] = kind == "column", [p .. "Start"] = 1 })
+end
+
+-- Centers the selected bar on the screen and opens the mover (one write).
+function Adapter.FindBar()
+    local index = Adapter.Bar()
+    if P.Combat() or not P.Get(ID, "enabled") or not Available(index) then return false end
+    local prefix = "bar" .. index
+    if S.KeepActionBarPosition then S.KeepActionBarPosition(index) end
+    P.SetMany(ID, { [prefix .. "Point"] = Suite.ActionBarEnum.POINT.CENTER, [prefix .. "X"] = 0, [prefix .. "Y"] = 0 })
+    if not BarOff(index) then P.MoveOnScreen(ID, prefix) end
+    return true
+end
+
+-- Whole action bar > Size: growth direction, the layout presets and Find my bar (Move in Edit Mode is the top bar's).
+local function BarTools(env, row, spec)
+    local y = Own(env, row, spec, 0) - 4
+    local presets = {}
+    for index, preset in ipairs(PRESETS) do
+        local kind = preset[1]
+        presets[index] = { preset[2], function() Preset(Adapter.Bar(), kind) end,
+            function() return S.Availability(ID) and true or false end, "editor.preset." .. kind }
+    end
+    y = Buttons(env, row, y, presets)
+    return Buttons(env, row, y, {
+        { "Find my bar", Adapter.FindBar, function() return P.Get(ID, "enabled") and Available(Adapter.Bar()) end, "editor.find" },
+    })
+end
+
+-- Blizzard owns the extra action and zone ability buttons and moves them in
+-- its Edit Mode only; the secure overlay runs /editmode (P.SecureMacroButton).
+local function ExtraMove(env, row, spec)
+    local y = Own(env, row, spec, 0) - 4
+    local button = P.SecureMacroButton(env.ctx, row.frame, "Move extra action button", 16, y, env.controlWidth, "/editmode",
+        function() return EditModeManagerFrame:CanEnterEditMode() == true end,
+        P.Meta(PAGE, ID, "editor.extraAbility", "action", env.sectionId))
+    row.widgets[#row.widgets + 1] = button
+    return y - 34
+end
+
+local function FlyoutsReady()
+    local api = S.ActionBarFlyouts
+    return api and api.OpenPresets and api.Ready() == true
+end
+
+local function FlyoutTools(env, row, spec)
+    local y = Own(env, row, spec, 0) - 6
+    local help = P.Text(row.frame, "Group spells, items and macros on one action button. Drag a spell, item or macro onto the + "
+        .. "that appears on an action button; drag actions into or out of an open flyout.", 16, y, env.controlWidth, T.colors.muted)
+    y = y - math.max(18, math.ceil(help:GetStringHeight() or 18)) - 6
+    local presets, saved
+    presets = { "Presets", function() S.ActionBarFlyouts.OpenPresets(row.widgets[#row.widgets - 1]) end, FlyoutsReady, "flyouts.presets" }
+    saved = { "Saved flyouts", function() S.ActionBarFlyouts.OpenSaved(row.widgets[#row.widgets]) end, FlyoutsReady, "flyouts.saved" }
+    return Buttons(env, row, y, { presets, saved })
+end
+
+local function PagingRules(env, row, spec)
+    local y = Own(env, row, spec, 0) - 4
+    local holder = CreateFrame("Frame", nil, row.frame)
+    holder:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 0, y)
+    holder:SetSize(env.controlWidth + 16, 160)
+    local bottom = P.ActionBarPagingPage.Editor(env.ctx, holder, Adapter.Bar, env.controlWidth) or -150
+    holder:SetHeight(-bottom + 4)
+    return y + bottom - 4
+end
+
+-- One On / Off / Mixed dropdown over a switch every bar has on its own (record.suffix: "Keybind" is bar1Keybind
+-- .. bar12Keybind; the host id of the record is its row, it has no setting of its own). Bars this client lacks
+-- and bars without that switch are left out.
+local function AllBarsSwitch(env, row, spec)
+    local keys = {}
+    for index = 1, Suite.ActionBarCount do
+        local key = "bar" .. index .. spec.record.suffix
+        local rule = Rule(key)
+        if rule and not rule.hidden and Available(index) then keys[#keys + 1] = key end
+    end
+    if #keys == 0 then return 0 end
+    return P.MergedRows.Editors.aggregate(env, row, { keys = keys, record = spec.record })
+end
+
+-- The icon skin comes from MSUF's Icon Skins page: the status row names it and opens that page.
+local function IconSkin(env, row)
+    local height = Suite.HostBridge.IconSkinStatusRow(M, env.ctx, row.frame, 16, -4, env.controlWidth, P.IconSkinKey(ID))
+    return -(height or 0) - 6
+end
+
+Adapter.Editors = { triggerPage = TriggerPage, hosted = Hosted, spellIdList = Hosted, barTools = BarTools, extraMove = ExtraMove,
+    flyoutTools = FlyoutTools, pagingRules = PagingRules, iconSkinStatus = IconSkin, allBarsSwitch = AllBarsSwitch }
+-- The merged controls (choice, numberOff, pickOrOff, mirror, aggregate) and the rows that come and go with a value.
+for id, build in pairs(P.MergedRows.Editors) do Adapter.Editors[id] = build end
+Adapter.RowShown = P.MergedRows.RowShown(ID)
+
+------------------------------------------------------------------ hooks
+-- Hosted parts switch with their own module's rule (the list switch).
+local HOSTED_SWITCH = { keyAudit = "keyAudit", autoUprank = "autoUprank" }
+local function HostedRule(part)
+    local id = HOSTED_SWITCH[part and part.key or ""]
+    local rule = id and P.catalog[id] and P.catalog[id].rules.enabled
+    if rule and P.Available(id) then return id, rule end
+end
+function Adapter.PresenceKey(part)
+    local id, rule = HostedRule(part)
+    if id then return id .. ":enabled", rule end
+end
+function Adapter.Presence(part)
+    local id = HostedRule(part)
+    if id then return P.Get(id, "enabled") == true end
+end
+
+-- The bar's switch is its visibility mode (Never = off); on restores the mode it had.
+function Adapter.SetPresence(part, scope, on)
+    local hosted = HostedRule(part)
+    if hosted then
+        if P.Combat() then return false end
+        return P.Set(hosted, "enabled", on == true) ~= false
+    end
+    if part.key ~= "actionBar" then return nil end
+    local index = tonumber(type(scope) == "string" and scope:match("^bar(%d+)$"))
+    if not index or not Available(index) then return false end
+    return Adapter.SetBarOn(index, on == true)
+end
+
+-- The module switched off dims every part; a bar this client lacks, its tab's parts.
+function Adapter.Blocker()
+    if not P.Get(ID, "enabled") then return "enabled" end
+    if not Adapter.AllBars() and not Available(Adapter.Bar()) then return "unavailable" end
+end
+
+function Adapter.ReasonText(reason)
+    if reason == "unavailable" then return Tr("Not available on this client") end
+    if reason == "enabled" then return Tr("Hidden by: %s"):format(Tr(Rule("enabled").label)) end
+    local rule = type(reason) == "string" and Rule(reason)
+    return rule and Tr("Hidden by: %s"):format(Tr(rule.label)) or nil
+end
+
+-- MSUF's search rows for the bar switches ("Pet bar", "Action bar 3": Menu/SearchActions.lua
+-- quick.barN) land on that bar's switch, its visibility mode, on that bar's tab.
+local quickBars
+function Adapter.TargetKey(target)
+    if type(target.controlId) ~= "string" then return nil end
+    if not quickBars then
+        quickBars = {}
+        for index = 1, 12 do
+            local id = P.Meta(PAGE, ID, "quick.bar" .. index, "action", PAGE .. "_actionbars_module").controlId
+            if id then quickBars[id] = index end
+        end
+    end
+    local index = quickBars[target.controlId]
+    return index and Available(index) and "bar" .. index .. "Visibility" or nil
+end
+
+function Adapter.Outline(part)
+    if part.key == "buttons" then return "borderSize" end
+    if part.key == "background" then return "bar" .. Adapter.Bar() .. "BackgroundBorder" end
+end
+
+Adapter.Words = {
+    actionBar = "action bar actionbar hotbar bar layout visibility",
+    leftEndcap = "gryphon endcap ornament", rightEndcap = "gryphon endcap ornament",
+    paging = "page bonus bar paging", pageArrows = "page arrows",
+    keybind = "hotkey keybind binding", cooldownText = "countdown cooldown numbers", count = "stack charges items",
+    procGlow = "proc alert glow", assist = "assisted highlight rotation",
+}
+
+-- The registry record of a row the page builds over every bar's switch ("allBars.keybind"), else nil.
+local function AllBarsRecord(key)
+    local record = type(key) == "string" and key:find(".", 1, true) and Module().registry.Setting(key)
+    return record and record.suffix and record or nil
+end
+
+-- Hosted settings carry another module's rule, the all-bars switches their own label: their names for the search.
+-- A hosted tool's switch is named by the tool (the catalog's "Enable module" says nothing).
+-- Searches and saved links for the old switches reveal the first field of their group.
+local PAGING_ALIASES = { pagingTarget = "Page bar 1 by friendly or hostile target", pagingModifiers = "Page bar 1 with Shift, Ctrl and Alt" }
+Adapter.HostLabels = setmetatable(PAGING_ALIASES, { __index = function(_, key)
+    local own = AllBarsRecord(key)
+    if own then return own.label end
+    local id, name = tostring(key):match("^([^:]+):(.+)$")
+    local rule = id and P.catalog[id] and P.catalog[id].rules[name]
+    if rule and name == "enabled" then return P.catalog[id].title end
+    return rule and rule.label or nil
+end })
+-- SearchActions supplies the global rows with the original setting IDs. The Parts search keeps these aliases.
+function Adapter.SidebarSearchable(key) return rawget(PAGING_ALIASES, key) == nil end
+function Adapter.HostAvailable(key)
+    if rawget(PAGING_ALIASES, key) or AllBarsRecord(key) then return true end
+    local id = key:match("^([^:]+):")
+    return id ~= nil and P.Available(id) == true
+end
+
+------------------------------------------------------------------ navigation
+-- The tab an old section id opens (spec.sectionScope, EditorNav's SectionKind):
+-- nil for a bar's own old id ("bar3", the navigation reads the tab from it).
+function Adapter.SectionScope(sectionId)
+    local mod = Module()
+    if type(sectionId) ~= "string" or not mod.nav then return nil end
+    local registry = mod.registry
+    if registry.Bit((sectionId:gsub("^" .. mod.prefix, ""))) then return nil end
+    local part, group = mod.nav.ParseSection(sectionId)
+    if not part then part, group = registry.LegacySection(sectionId) end
+    return part and TabOf(registry, part, group) or nil
+end
+
+------------------------------------------------------------------ layer
+-- The Layer shortcut (EditorChips) names the bar's MSUF layer (-1 = Auto) for MSUF's layer overview, on the
+-- bar's own tab. The preview shows one bar, so the overview selects that bar.
+function Adapter.LayerOptions()
+    local ui = Adapter.preview
+    local bar = Adapter.Bar()
+    local key = "bar" .. bar .. "Layer"
+    local rule = Rule(key)
+    local canvas = ui and ui.canvas
+    if not (rule and canvas and canvas:IsShown()) or not Adapter.OnTab(key) then return nil end
+    local title = Tr(Module().spec.scopeLabels("bar" .. bar))
+    return {
+        module = ID, selected = canvas,
+        candidates = function() return { canvas } end,
+        layer = function()
+            local value = tonumber(P.Get(ID, key)) or rule.default
+            return { key = key, value = value, auto = value < 0, base = 0, min = rule.min, max = rule.max }
+        end,
+        label = function() return title end,
+        scope = function() return title end,
+        write = function(_, value) if not P.Combat() then P.SetMany(ID, { [key] = value }) end end,
+        select = function() Module().nav.SelectPart("actionBar") end,
+    }
+end
+
+-- The Suite's own layer menu (an older host): the bar's layer at the chip.
+function Adapter.OpenLayer(_, anchor)
+    local opts = not P.Combat() and Adapter.LayerOptions()
+    return opts and P.PreviewLayerMenu.Open(anchor or opts.selected, opts) or false
+end

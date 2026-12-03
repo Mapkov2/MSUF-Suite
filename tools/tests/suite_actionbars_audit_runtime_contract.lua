@@ -54,8 +54,8 @@ ActionButtonSpellAlertManager={}
 GetActionInfo=function() return "spell",7 end
 GetBindingKey=function() return nil end
 
-for _,file in ipairs({"Platform","Database","SuiteCatalog","Catalog/ActionBars","Bindings","Catalog/ActionBarConditions",
-    "Catalog/DataTexts","NameplateStyle","SuiteMigrations","Suite","HostBridge"}) do
+for _,file in ipairs({"Platform","Database","SuiteCatalog","Catalog/ActionBars","Bindings","Catalog/ActionBarConditions","Catalog/ActionBarFlyouts",
+    "Catalog/DataTexts","Catalog/Bags","NameplateStyle","SuiteMigrations","Suite","HostBridge"}) do
     assert(loadfile(root.."/MSUF_Suite/Core/"..file..".lua"))("MSUF_Suite",Suite)
 end
 assert(loadfile(root.."/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite",Suite)

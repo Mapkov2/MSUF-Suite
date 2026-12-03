@@ -1,14 +1,22 @@
 local _, P = ...
-local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
-local Suite, S, M, W, T, Tr, HM = P.Suite, P.S, P.M, P.W, P.T, P.Tr, P.HM
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
+local Suite, S, M, HM = P.Suite, P.S, P.M, P.HM
 local Preview = P.ActionBarPreview
 local ID, PAGE = "actionbars", "suite_actionbars"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local RING = "Interface\\AddOns\\MSUF_Suite_Modules\\Media\\Minimap\\Halo"
 local OUTLINES = { "OUTLINE", "THICKOUTLINE", "" }
-local PROC_GLOW = Suite.ActionBarEnum.PROC_GLOW
+local PROC_GLOW, ASSIST = Suite.ActionBarEnum.PROC_GLOW, Suite.ActionBarEnum.ASSIST_STYLE
 local Flyouts = Suite.ActionBarFlyouts
+-- True preview: the preview draws what the bar draws and nothing else: no
+-- captions, no name tags, nothing of a bar that is off. A click selects a
+-- preview handle (ActionBarsPreviewMeta.lua names them) and the editor shell
+-- selects its part (ui.onSelect). SECTIONS: the old section ids the clicks'
+-- search identities keep (the registry's legacy table resolves them).
+local SECTIONS = { canvas = "bar_layout", button = "appearance", key = "bar_text", name = "bar_text", count = "bar_text",
+    cooldown = "bar_text", background = "bar_background", LeftEndcap = "bar_ornaments", RightEndcap = "bar_ornaments",
+    flyout = "flyouts", assist = "appearance", glow = "appearance", range = "cooldowns", arrows = "behavior" }
 -- The sample spell alert: Blizzard's alert frame is 1.4x its button and the
 -- pixel glow 2 pixels wide on the bars (Paint.lua). The arrows are the bars'
 -- own (Decorations.lua): 17x14 buttons in a 17x34 frame, 4 pixels off bar 1.
@@ -50,31 +58,36 @@ local function Border(edges, target, size, color, shown)
     end
 end
 
-local function Focus(ui, suffix)
-    local workspace = ui.ctx._msufSuiteActionBarWorkspace
-    if not workspace then return end
-    for _, body in ipairs(workspace.sections) do
-        if body._msufSuiteActionBarSectionId == "suite_actionbars_" .. suffix then
-            body._msufSuiteActionBarReveal()
-            if W.FocusCollapsibleSection then W.FocusCollapsibleSection(body, { persist = true, flash = true }) end
-            return
-        end
+-- Outlines a handle's region; `open` selects its part in the editor (the
+-- shell's ui.onSelect, ActionBarsPreviewEditor.lua). The selection bar names no part.
+function Preview.Select(ui, handle, region, open)
+    region = region or Preview.Region(ui, handle)
+    local function Open()
+        if ui.onSelect then return ui.onSelect(handle, region) end
     end
+    if region then P.PreviewInteraction.Select(ui.selection, region, nil, Open) end
+    if open then Open() end
 end
-local function Target(ui, button, key, section)
+local function Target(ui, button, handle, key)
     button:SetScript("OnClick", function()
-        local target = ui.flyoutTile == button and "flyouts" or section
-        P.PreviewInteraction.Select(ui.selection, button, target == "bar_ornaments" and "Endcaps"
-            or target == "bar_background" and "Background" or target == "flyouts" and "Flyouts" or "Action buttons",
-            function() Focus(ui, target) end)
-        Focus(ui, target)
+        Preview.Select(ui, ui.flyoutTile == button and "flyout" or handle, button, true)
     end)
     HM.SkipHistoryCheckpoint(button)
     HM.AllowCombatClick(button)
-    if M.RegisterControlMetadata then
-        M.RegisterControlMetadata(button, P.Meta(PAGE, ID, "preview." .. key, "ephemeral", "suite_actionbars_" .. section),
-            "Preview", "button")
+    -- The pointer over the bar reveals a mouseover bar (Preview.Pointer, ActionBarsPreviewMotion.lua).
+    button:HookScript("OnEnter", ui.pointer)
+    button:HookScript("OnLeave", ui.pointer)
+    if key and M.RegisterControlMetadata then
+        M.RegisterControlMetadata(button, P.Meta(PAGE, ID, "preview." .. key, "ephemeral",
+            "suite_actionbars_" .. SECTIONS[handle]), "Preview", "button")
     end
+end
+-- A text's click area is the text itself, shown only while the text draws.
+local function TextHit(ui, tile, label, handle, key)
+    local hit = CreateFrame("Button", nil, tile.text)
+    hit:SetAllPoints(label)
+    Target(ui, hit, handle, key)
+    return hit
 end
 local function NewCooldown(tile)
     local cooldown = CreateFrame("Cooldown", nil, tile, "CooldownFrameTemplate")
@@ -96,7 +109,9 @@ local function NewTile(ui, ordinal)
     tile.edges = Edges(tile)
     tile.art = tile:CreateTexture(nil, "OVERLAY")
     tile.cooldown, tile.chargeCooldown = NewCooldown(tile), NewCooldown(tile)
+    -- Blizzard's recharge draws the moving edge and no swipe (ActionButtonTemplate.xml chargeCooldown).
     tile.chargeCooldown:SetDrawSwipe(false)
+    tile.chargeCooldown:SetDrawEdge(true)
     tile.text = CreateFrame("Button", nil, tile)
     tile.text:SetAllPoints(tile)
     tile.text:SetFrameLevel(tile.cooldown:GetFrameLevel() + 1)
@@ -107,17 +122,17 @@ local function NewTile(ui, ordinal)
     tile.alert:SetAtlas(ALERT_ATLAS)
     tile.glowEdges = Edges(tile.text, "ARTWORK")
     tile.glowRing = tile.text:CreateTexture(nil, "ARTWORK")
-    tile.glowing = true
+    tile.glowing, tile.glowHit, tile.rangeHit, tile.previewUi = true, false, false, ui
     -- Gameplay text can be secret. Use native setters that accept it directly.
     tile.key = tile.text:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     tile.count = tile.text:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     tile.name = tile.text:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    tile.textHit = CreateFrame("Button", nil, tile.text)
-    tile.textHit:SetPoint("TOPLEFT")
-    tile.textHit:SetPoint("TOPRIGHT")
-    tile.textHit:SetHeight(14)
-    Target(ui, tile.textHit, "key" .. ordinal, "bar_text")
-    Target(ui, tile, "button" .. ordinal, "appearance")
+    tile.textHit = TextHit(ui, tile, tile.key, "key", "key" .. ordinal)
+    tile.nameHit = TextHit(ui, tile, tile.name, "name")
+    tile.countHit = TextHit(ui, tile, tile.count, "count")
+    -- The countdown texts exist once the cooldown frames made them (TextHits).
+    tile.cooldownHit, tile.rechargeHit = false, false
+    Target(ui, tile, "button", "button" .. ordinal)
     return tile
 end
 
@@ -141,15 +156,17 @@ end
 -- bars: Style.lua's StyleTexts gets AB.style.border).
 local function StyleText(tile, c, p, bar, size, border)
     local nativeFont = bar >= 11 and 2 or 0
+    -- "Range warning on" Keybind or Icon and keybind colors the key of an
+    -- out-of-range button (RangeText.lua AB.RangeKey).
+    local keyColor = tile.tint == "rangeColor" and c.rangeIndicator ~= 1 and c.rangeColor or c.keybindColor
     Font(tile.key, c, p, "Keybind", "TOPRIGHT", -1 - border, -2 - border,
-        c[p .. "KeybindSize"] - nativeFont, c.keybindColor, c[p .. "Keybind"], tile)
+        c[p .. "KeybindSize"] - nativeFont, keyColor, c[p .. "Keybind"], tile)
     Font(tile.count, c, p, "Count", "BOTTOMRIGHT", -1 - border, 2 + border,
         c[p .. "CountSize"], c.countColor, true, tile)
     Font(tile.name, c, p, "Macro", "BOTTOM", 0, 2 + border,
         c[p .. "MacroSize"], c.macroColor, bar <= 10 and c[p .. "Macro"], tile)
     tile.key:SetWidth(math.max(1, size - 2))
     tile.name:SetWidth(math.max(1, size - 2))
-    tile.textHit:SetHeight(math.min(tile:GetHeight() / 2, c[p .. "KeybindSize"] + 5))
     for _, cooldown in ipairs({ tile.cooldown, tile.chargeCooldown }) do
         local text = cooldown:GetCountdownFontString()
         if text then
@@ -160,6 +177,8 @@ local function StyleText(tile, c, p, bar, size, border)
     end
     tile.cooldown:SetHideCountdownNumbers(not c.cooldownNumbers)
     tile.chargeCooldown:SetHideCountdownNumbers(not (c.cooldownNumbers and c.rechargeNumbers))
+    -- The recharge's ready flash follows "Flash when cooldown ends" (Style.lua StyleAnimations).
+    tile.chargeCooldown:SetDrawBling(c.cooldownReadyFlash == true)
     local r, g, b = P.RGB(c.swipeColor)
     tile.cooldown:SetSwipeColor(r, g, b, c.swipeAlpha / 100)
 end
@@ -180,10 +199,10 @@ end
 local function TileShape(c)
     local shape = Suite.ActionBarEnum.BUTTON_SHAPE_IDS[c.buttonShape] or "RECTANGLE"
     if shape == "RECTANGLE" then return shape, nil, false end
-    local ring = Suite.HostBridge.IconShapeArt(shape)
+    local ring, fill = Suite.HostBridge.IconShapeArt(shape)
     local legacy = not ring and shape == "CIRCLE"
-    if legacy then ring = RING elseif not ring then shape = "RECTANGLE" end
-    return shape, ring, legacy
+    if legacy then ring, fill = RING, CIRCLE elseif not ring then shape = "RECTANGLE" end
+    return shape, ring, legacy, fill
 end
 local function ShapeTile(tile, shape, legacy)
     local circle = legacy == true
@@ -207,7 +226,7 @@ end
 -- The shape, the icon skin and the glow color every tile of one preview pass shows.
 local form = {}
 local function TileForm(c)
-    form.shape, form.ring, form.legacy = TileShape(c)
+    form.shape, form.ring, form.legacy, form.fill = TileShape(c)
     form.skin = Suite.HostBridge.IconSkinLook(c.iconSkin, form.shape)
     form.mediaBorder = Suite.ResolveActionBarMediaBorder(c.mediaBorder)
     form.glow = ClassColor(c, "interactionClassColor", "interactionColor")
@@ -217,12 +236,27 @@ end
 -- paints now, else the usable color. Stance and pet buttons keep Blizzard's.
 local function IconTint(tile, c, bar)
     if bar > 10 then return 1, 1, 1 end
+    -- "Range warning on: Keybind" leaves the icon in its usability color.
+    if tile.tint == "rangeColor" and c.rangeIndicator == 2 then return P.RGB(c.usableColor) end
     return P.RGB(c[tile.tint or "usableColor"])
 end
 -- The spell alert glow of a sample button (ActionBarsPreviewData.lua), drawn
 -- as the bars do (Paint.lua SetGlow): Blizzard's alert art around the button,
 -- or a border in the highlight color, the ring of a shaped button.
+-- A click on a sample state (the glowing button, the out-of-range tint)
+-- selects that state's part; the button's texts stay clickable above it.
+local function StateHit(tile, field, handle, shown)
+    local hit = rawget(tile, field)
+    if shown and not hit then
+        hit = CreateFrame("Button", nil, tile)
+        hit:SetAllPoints(tile)
+        Target(tile.previewUi, hit, handle)
+        tile[field] = hit
+    end
+    if hit then hit:SetShown(shown) end
+end
 local function Glow(tile, c, look, size, height)
+    StateHit(tile, "glowHit", "glow", tile.glow == true)
     if not (tile.glow or tile.glowing) then return end
     tile.glowing = tile.glow
     local mode = tile.glow and c.procGlow
@@ -255,6 +289,7 @@ local function StyleTile(tile, c, p, bar, size, height, color, look)
     if size > height then y = .5 - (1 - zoom * 2) * math.max(1, height - border * 2) / math.max(1, size - border * 2) / 2 end
     tile.icon:SetTexCoord(x, 1 - x, y, 1 - y)
     tile.icon:SetVertexColor(IconTint(tile, c, bar))
+    StateHit(tile, "rangeHit", "range", bar <= 10 and c.rangeColoring == true and tile.tint == "rangeColor")
     tile.fill:SetAllPoints(tile.icon)
     local r, g, b = P.RGB(c.slotColor)
     tile.fill:SetColorTexture(r, g, b, c.slotAlpha / 100)
@@ -330,8 +365,9 @@ end
 
 -- Bar 1's page arrows (Preview.PageArrowSide): two stacked arrows beside the
 -- bar, centered on it. The canvas owns them, so they scale with the bar.
-local function NewArrows(canvas)
-    local arrows = CreateFrame("Frame", nil, canvas)
+local function NewArrows(ui, canvas)
+    local arrows = CreateFrame("Button", nil, canvas)
+    Target(ui, arrows, "arrows")
     arrows:SetSize(PAGE_ARROW.width, PAGE_ARROW.frameHeight)
     for i, atlas in ipairs(PAGE_ARROW.atlases) do
         local arrow = arrows:CreateTexture(nil, "ARTWORK")
@@ -350,13 +386,14 @@ local function PageArrows(ui, side)
         left and -PAGE_ARROW.gap or PAGE_ARROW.gap, 0)
 end
 
-local function NewFlyout(canvas)
+local function NewFlyout(ui, canvas)
     local sample = CreateFrame("Frame", nil, canvas)
     sample:SetAllPoints(canvas)
     sample.entries = {}
     sample.arrow = sample:CreateTexture(nil, "OVERLAY", nil, 5)
     for i, asset in ipairs(FLYOUT_ICONS) do
-        local entry = CreateFrame("Frame", nil, sample)
+        local entry = CreateFrame("Button", nil, sample)
+        Target(ui, entry, "flyout")
         entry.icon = entry:CreateTexture(nil, "ARTWORK")
         entry.icon:SetTexture(asset)
         entry.edges = Edges(entry)
@@ -369,7 +406,7 @@ local function NewFlyout(canvas)
 end
 
 local function FlyoutSample(ui, c, p, bar, shown, columns, rows, size)
-    if bar > Suite.ActionBarEnum.BAR.LAST_ACTION or not P.ActionBarMenu.IsFlyouts(ui.ctx) then return end
+    if bar > Suite.ActionBarEnum.BAR.LAST_ACTION or not ui.flyoutSample then return end
     local liveDirection, ordinal
     if S.ActionBarPreviewFlyout then liveDirection, ordinal = S.ActionBarPreviewFlyout(bar) end
     local tile = ordinal and ui.tiles[ordinal]
@@ -395,7 +432,7 @@ local function PaintFlyout(ui, tile, direction, size, c, color)
         return
     end
     if not sample then
-        sample = NewFlyout(ui.canvas)
+        sample = NewFlyout(ui, ui.canvas)
         ui.flyout = sample
     end
     sample:SetFrameLevel(tile.text:GetFrameLevel() + 1)
@@ -424,6 +461,93 @@ local function PaintFlyout(ui, tile, direction, size, c, color)
         entry.count:SetTextColor(P.RGB(c.countColor))
         entry.count:SetShown(c.flyoutStackCounts ~= false)
     end
+end
+
+-- Outside the open flyout sample, a launcher on the bar still wears its arrow,
+-- as on the bars (FlyoutFrames.lua): the first marker the runtime reports.
+local function LauncherArrow(ui, c, bar, sampleShown)
+    local direction, ordinal
+    if not sampleShown and c.flyoutArrow ~= false and bar <= Suite.ActionBarEnum.BAR.LAST_ACTION and S.ActionBarPreviewFlyout then
+        direction, ordinal = S.ActionBarPreviewFlyout(bar)
+    end
+    local tile = ordinal and ui.tiles[ordinal]
+    local arrow, hit = ui.launcherArrow, ui.launcherHit
+    if not (tile and tile:IsShown() and FLYOUT_POINTS[direction]) then
+        if arrow then
+            arrow:Hide()
+            hit:Hide()
+        end
+        return
+    end
+    if not arrow then
+        arrow = ui.canvas:CreateTexture(nil, "OVERLAY", nil, 5)
+        -- The arrow's own click area, above the button's texts, selects the flyout settings.
+        hit = CreateFrame("Button", nil, ui.canvas)
+        hit:SetAllPoints(arrow)
+        Target(ui, hit, "flyoutArrow")
+        ui.launcherArrow, ui.launcherHit = arrow, hit
+    end
+    Flyouts.StyleArrow(arrow, c.flyoutArrowStyle, c.flyoutArrowSize or 14)
+    Flyouts.PositionArrow(arrow, tile, direction)
+    hit:SetFrameLevel(tile.text:GetFrameLevel() + 1)
+    arrow:Show()
+    hit:Show()
+end
+
+-- The rotation recommendation on its sample button (Preview.Sample), drawn as
+-- Decorations.lua LayoutAssist: the button plus twice the expansion, offset,
+-- a ring in the shape's art and a fill over the icon. Retail only.
+local function PaintAssist(ui, tile, c, look, size, height)
+    local holder = ui.assist
+    if not tile then
+        if holder then holder:Hide() end
+        return
+    end
+    if not holder then
+        holder = CreateFrame("Button", nil, ui.canvas)
+        Target(ui, holder, "assist")
+        holder.ring = holder:CreateTexture(nil, "OVERLAY")
+        holder.fill = holder:CreateTexture(nil, "ARTWORK")
+        holder.ring:SetAllPoints(holder)
+        ui.assist = holder
+    end
+    local style, expansion, alpha = c.assistStyle, c.assistExpansion * 2, c.assistAlpha / 100
+    holder:SetFrameLevel(tile.text:GetFrameLevel())
+    holder:ClearAllPoints()
+    holder:SetSize(size + expansion, height + expansion)
+    holder:SetPoint("CENTER", tile, "CENTER", c.assistX, c.assistY)
+    if look.shape ~= "RECTANGLE" and look.ring then holder.ring:SetTexture(look.ring)
+    else holder.ring:SetAtlas("UI-HUD-ActionBar-IconFrame") end
+    holder.fill:ClearAllPoints()
+    holder.fill:SetAllPoints(tile.icon)
+    holder.fill:SetTexture(look.shape ~= "RECTANGLE" and look.fill or WHITE)
+    local r, g, b = P.RGB(c.assistColor)
+    holder.ring:SetVertexColor(r, g, b, alpha)
+    holder.fill:SetVertexColor(r, g, b, alpha * .35)
+    holder.ring:SetShown(style == ASSIST.RING or style == ASSIST.RING_AND_FILL)
+    holder.fill:SetShown(style == ASSIST.FILL or style == ASSIST.RING_AND_FILL)
+    holder:Show()
+end
+
+-- Text click areas follow the texts the tile draws.
+local function TextHits(ui, tile, c, p, bar, shown)
+    tile.textHit:SetShown(shown and c[p .. "Keybind"] == true)
+    tile.nameHit:SetShown(shown and bar <= 10 and c[p .. "Macro"] == true)
+    tile.countHit:SetShown(shown)
+    local countdown = tile.cooldown:GetCountdownFontString()
+    if countdown and not tile.cooldownHit then tile.cooldownHit = TextHit(ui, tile, countdown, "cooldown") end
+    if tile.cooldownHit then tile.cooldownHit:SetShown(shown and c.cooldownNumbers == true) end
+    -- Recharge numbers are countdown text too (the same Countdown part and keys).
+    local recharge = tile.chargeCooldown:GetCountdownFontString()
+    if recharge and not tile.rechargeHit then tile.rechargeHit = TextHit(ui, tile, recharge, "cooldown") end
+    if tile.rechargeHit then tile.rechargeHit:SetShown(shown and c.cooldownNumbers == true and c.rechargeNumbers == true) end
+end
+
+-- A bar that is off (Never, also through the shared rules) or that this
+-- client lacks draws nothing: no ghost and no caption.
+local function BarDrawn(bar, c)
+    if S.ActionBarAvailable and not S.ActionBarAvailable(bar) then return false end
+    return Suite.ActionBarVisibilityMode(c, bar) ~= Suite.ActionBarEnum.VISIBILITY.NEVER
 end
 
 local function FlyoutBounds(left, right, bottom, top, x, y, size, height, entry, direction)
@@ -478,19 +602,37 @@ local function Bounds(c, p, width, height, size, buttonHeight, arrowSide)
     return left - 4, right + 4, bottom - 4, top + 4
 end
 
-function Preview.RefreshScope(ui)
-    local bar, c = ui.selected(), S.Config(ID)
-    local p = "bar" .. bar
-    if P.ActionBarMenu.IsShared(ui.ctx) then
-        P.SetTranslatedText(ui.status, Tr("Shared settings affect every action bar."))
-        return
+-- The region a handle draws (the first shown tile for tile handles), for a
+-- selection made outside the preview (the shell's "Select in preview").
+local TILE_REGIONS = { button = false, key = "textHit", name = "nameHit", count = "countHit", cooldown = "cooldownHit" }
+local SAMPLE_REGIONS = { glow = "glow", range = "tint" }
+-- The shown button that runs the sample cooldown or recharge (Preview.Sample), or nil.
+local function SampleButton(ui, field)
+    for _, tile in ipairs(ui.tiles) do
+        if tile[field] and tile:IsShown() then return tile end
     end
-    local label = Tr(Suite.ActionBarTitles[bar])
-    if c[p .. "Visibility"] == 6 then label = Tr("%s (hidden)"):format(label) end
-    if S.ActionBarAvailable and not S.ActionBarAvailable(bar) then
-        label = Tr("%s (not available on this client)"):format(label)
+end
+function Preview.CooldownSample(ui) return SampleButton(ui, "cooldownSample") end
+function Preview.RechargeSample(ui) return SampleButton(ui, "rechargeSample") end
+function Preview.Region(ui, handle)
+    local field = TILE_REGIONS[handle]
+    if field ~= nil then
+        -- The countdown and the count show on their sample buttons for sure.
+        local tile = handle == "cooldown" and Preview.CooldownSample(ui)
+            or handle == "count" and Preview.RechargeSample(ui) or ui.displayed[1]
+        if not (tile and tile:IsShown()) then return nil end
+        return field and tile[field] or tile
     end
-    P.SetTranslatedText(ui.status, string.format(Tr("Editing: %s"), label))
+    if SAMPLE_REGIONS[handle] then
+        for _, tile in ipairs(ui.tiles) do
+            if tile:IsShown() and tile[SAMPLE_REGIONS[handle]] and (handle ~= "range" or tile.tint == "rangeColor") then return tile end
+        end
+        return nil
+    end
+    local region = handle == "canvas" and ui.canvas or handle == "LeftEndcap" and ui.caps.Left
+        or handle == "RightEndcap" and ui.caps.Right or handle == "flyoutArrow" and (ui.flyoutTile or ui.flyout)
+        or ui[handle]
+    return region and region:IsShown() and region or nil
 end
 
 -- Reads the bar's buttons and lists the ones the preview displays, in order;
@@ -542,9 +684,11 @@ local function LayoutTiles(ui, m, slots, columns, rows, r, vertical, start)
     end
 end
 
+-- The bar's opacity in the preview, never below 10 percent so the bar stays editable.
+function Preview.BarAlpha(c, p) return math.max(.1, c[p .. "Alpha"] / 100) end
+
 local function Paint(ui)
-    if not ui.canvas:IsVisible() then return end
-    Preview.RefreshScope(ui)
+    if not ui.host:IsVisible() then return end
     local bar, c = ui.selected(), S.Config(ID)
     local p = "bar" .. bar
     local count = c[p .. "Buttons"]
@@ -566,18 +710,20 @@ local function Paint(ui)
         local x, y = col * (size + gap) - width / 2, height / 2 - row * (buttonHeight + gap)
         left, right, bottom, top = FlyoutBounds(left, right, bottom, top, x, y, size, buttonHeight, entrySize, direction)
     end
-    local fit = math.min(1, ui.width / (right - left), (ui.height - 44) / (top - bottom))
+    local fit = math.min(2, ui.width / (right - left), (ui.height - 44) / (top - bottom))
+    fit = ui.zoom and ui.zoom:Scale(fit) or math.min(1, fit)
     ui.canvas:SetSize(width, height)
     ui.canvas:SetScale(fit)
     ui.canvas:ClearAllPoints()
     -- Native anchors scale these local offsets together with the canvas.
     ui.canvas:SetPoint("CENTER", ui.host, "CENTER", -(left + right) / 2, 2 / fit - (top + bottom) / 2)
-    ui.canvas:SetAlpha(math.max(.1, c[p .. "Alpha"] / 100))
+    ui.canvas:SetAlpha(Preview.BarAlpha(c, p))
     PageArrows(ui, arrowSide)
     local color = ClassColor(c, "borderClassColor", "borderColor")
     Background(ui, c, p, width, height, color)
     local look = TileForm(c)
     LayoutTiles(ui, metrics, gridCount, columns, rows, r, c[p .. "Vertical"], c[p .. "Start"])
+    local assistTile
     for i, tile in ipairs(ui.tiles) do
         local shown = i <= count
         if shown then
@@ -585,10 +731,18 @@ local function Paint(ui)
             shown = tile.filled or c[p .. "ShowEmpty"]
         end
         tile:SetShown(shown)
+        TextHits(ui, tile, c, p, bar, shown)
+        if shown and tile.assist then assistTile = tile end
     end
     Endcap(ui, c, p, "Left", color)
     Endcap(ui, c, p, "Right", color)
     PaintFlyout(ui, flyoutTile, direction, entrySize, c, color)
+    PaintAssist(ui, assistTile, c, look, size, buttonHeight)
+    LauncherArrow(ui, c, bar, flyoutTile ~= nil)
+    ui.canvas:SetShown(BarDrawn(bar, c))
+    if ui.zoomBar then ui.zoomBar:Refresh() end
+    -- All bars draws the bar shown last: the selection bar says which one.
+    ui.selection.hint = P.ActionBarsAdapter.AllBars() and P.Tr("Shows %s"):format(P.Tr(Suite.ActionBarTitles[bar])) or nil
     P.PreviewInteraction.Refresh(ui.selection)
 end
 
@@ -598,25 +752,31 @@ function Preview.Build(ctx, parent, y, width, height, selected)
     host:SetSize(width, height)
     host:SetClipsChildren(true)
     local ui = { ctx = ctx, host = host, width = width, height = height, selected = selected, tiles = {}, displayed = {}, caps = {} }
+    ui.pointer = function() Preview.Pointer(ui) end
     ctx._msufSuiteActionBarPreview = ui
-    ui.status = P.Text(host, "", 0, 0, width, T.colors.muted)
+    -- Empty space selects the whole bar (the canvas handle).
+    ui.backdrop = CreateFrame("Button", nil, host)
+    ui.backdrop:SetAllPoints(host)
+    ui.backdrop:SetFrameLevel(host:GetFrameLevel())
     ui.canvas = CreateFrame("Frame", nil, host)
     ui.canvas:SetPoint("CENTER", host, "CENTER", 0, 2)
-    ui.arrows = NewArrows(ui.canvas)
+    Target(ui, ui.backdrop, "canvas")
+    ui.backdrop:SetScript("OnClick", function() Preview.Select(ui, "canvas", nil, true) end)
+    ui.arrows = NewArrows(ui, ui.canvas)
     ui.background = PixelLayoutRegion(CreateFrame("Button", nil, ui.canvas))
     ui.background.fill = ui.background:CreateTexture(nil, "BACKGROUND")
     ui.background.fill:SetAllPoints()
     ui.background.edges = Edges(ui.background)
-    Target(ui, ui.background, "background", "bar_background")
+    Target(ui, ui.background, "background", "background")
     for i = 1, 12 do ui.tiles[i] = NewTile(ui, i) end
     for _, side in ipairs({ "Left", "Right" }) do
         local cap = PixelLayoutRegion(CreateFrame("Button", nil, ui.canvas))
         cap.pieces = {}
         for i = 1, 4 do cap.pieces[i] = cap:CreateTexture(nil, "ARTWORK") end
         ui.caps[side] = cap
-        Target(ui, cap, side .. "Endcap", "bar_ornaments")
+        Target(ui, cap, side .. "Endcap", side .. "Endcap")
     end
-    ui.selection = P.PreviewInteraction.Bar(ctx, host, width, "Click the preview to open the matching settings.")
+    ui.selection = P.PreviewInteraction.Bar(ctx, host, width)
     ui.selection:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 0)
     ui.Paint = function() Paint(ui) end
     M.TrackRefresh(ctx, function() if ui.kit.active or host:IsVisible() then ui.Paint() end end)

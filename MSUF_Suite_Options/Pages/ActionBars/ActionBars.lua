@@ -1,126 +1,68 @@
 local _, P = ...
-local Suite, S, M, W, T, Tr, HM = P.Suite, P.S, P.M, P.W, P.T, P.Tr, P.HM
+-- The Action bars page (editor pattern v2): the shared editor shell
+-- (P.EditorShell.Attach) with the bar tabs, the parts list, the inspector and
+-- the true preview. The tabs: All bars (the shared settings, always first),
+-- then Bar 1 .. Bar 10, Stance and Pet (each bar's own settings). The registry
+-- (ActionBarsRegistry*.lua) holds every setting's part, group and tab, the
+-- adapter (ActionBarsAdapter.lua) the hooks and inline editors. This file
+-- builds the page, its top bar (Copy To and Move in Edit Mode on a bar tab, Keybind Mode, the More menu, the
+-- module switch) and keeps the per-bar copy, reset and gate rules.
+local Suite, S, M, T, Tr, HM = P.Suite, P.S, P.M, P.T, P.Tr, P.HM
 local PAGE, ID = "suite_actionbars", "actionbars"
--- The icon skin of every button is chosen on MSUF's Icon Skins page; the
--- Button appearance section shows which one applies and opens that page.
-local function SkinStatus(ctx)
-    return function(body, y, width)
-        local height = Suite.HostBridge.IconSkinStatusRow(M, ctx, body, 16, y - 8, width, P.IconSkinKey(ID))
-        if height > 0 then return y - 8 - height end
-        return y
-    end
-end
 local COUNT = Suite.ActionBarCount
 local NEVER = Suite.ActionBarEnum.VISIBILITY.NEVER
+local Adapter = P.ActionBarsAdapter
+local Available, BarOff = Adapter.Available, Adapter.BarOff
 
--- Retail's rotation recommendation runs only while Blizzard's Assisted
--- Highlight option (the assistedCombatHighlight CVar) is on; Forever has no
--- assisted combat and hides those options.
-local APPEARANCE = "Shared look of every suite action button. Blizzard's own highlight art is used when you pick Blizzard."
-local HELP, ESSENTIAL, COPY_CATEGORIES, copyScopes
--- Per-bar settings grouped by topic; position (Point/X/Y) is never copied.
-local GROUPS = {
-    { id = "visibility", title = "When the selected bar appears",
-        suffixes = { "UseGlobalVisibility", "Visibility", "CondCombine", "CondCombat", "CondMounted", "CondTarget", "CondMouseover",
-            "CondFocus", "CondFlying", "CondGroup", "CondCasting", "CondSkyriding", "CondInstance", "CondHousing", "HideGamepad",
-            "GroupOnly", "Alpha", "FadeAlpha", "FadeDuration", "ClickThrough", "Tooltip" } },
-    -- Never copied: a paging text names pages of its own bar.
-    { id = "paging", title = "Macro conditions", suffixes = { "Paging" } },
-    { id = "layout", title = "Layout for the selected bar",
-        suffixes = { "Buttons", "Rows", "Size", "HeightPercent", "Spacing", "Vertical", "Start", "ShowEmpty", "FlyoutDirection",
-        "Layer", "Point", "X", "Y" } },
-    { id = "text", title = "Text for the selected bar", suffixes = { "Keybind", "KeybindSize", "Macro", "MacroSize",
-        "CountSize", "CooldownSize", "CooldownAutoSize", "KeybindPoint", "KeybindX", "KeybindY", "MacroPoint",
-        "MacroX", "MacroY", "CountPoint", "CountX", "CountY", "CooldownPoint", "CooldownX", "CooldownY" } },
-    { id = "ornaments", title = "Endcaps for the selected bar", suffixes = { "LeftEndcap", "LeftEndcapSize",
-        "LeftEndcapX", "LeftEndcapY", "RightEndcap", "RightEndcapSize", "RightEndcapX", "RightEndcapY" } },
-    { id = "background", title = "Background for the selected bar", suffixes = { "Background", "BackgroundColor",
-        "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX", "BackgroundPaddingY", "BackgroundX",
-        "BackgroundY", "BackgroundBorder" } },
+-- Per-bar settings the copy carries, by topic; position (Point/X/Y) is never copied.
+local COPY_GROUPS = {
+    visibility = { "UseGlobalVisibility", "Visibility", "CondCombine", "CondCombat", "CondMounted", "CondTarget", "CondMouseover",
+        "CondFocus", "CondFlying", "CondGroup", "CondCasting", "CondSkyriding", "CondInstance", "CondHousing", "HideGamepad",
+        "GroupOnly", "Alpha", "FadeAlpha", "FadeDuration", "ClickThrough", "Tooltip" },
+    layout = { "Buttons", "Rows", "Size", "HeightPercent", "Spacing", "Vertical", "Start", "ShowEmpty", "FlyoutDirection",
+        "Layer", "Point", "X", "Y" },
+    text = { "Keybind", "KeybindSize", "Macro", "MacroSize", "CountSize", "CooldownSize", "CooldownAutoSize", "KeybindPoint",
+        "KeybindX", "KeybindY", "MacroPoint", "MacroX", "MacroY", "CountPoint", "CountX", "CountY", "CooldownPoint", "CooldownX",
+        "CooldownY" },
+    ornaments = { "LeftEndcap", "LeftEndcapSize", "LeftEndcapX", "LeftEndcapY", "RightEndcap", "RightEndcapSize", "RightEndcapX",
+        "RightEndcapY" },
+    background = { "Background", "BackgroundColor", "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX",
+        "BackgroundPaddingY", "BackgroundX", "BackgroundY", "BackgroundBorder" },
 }
+local COPY_ORDER = { "visibility", "layout", "text", "ornaments", "background" }
 local POSITION = { Point = true, X = true, Y = true }
-P.ActionBarSearchGroups = GROUPS
-
+local COPY_CATEGORIES = {
+    { key = "visibility", label = "Visibility", default = true,
+      description = "Copies when the bar is shown, its opacity, fade, tooltips and click-through." },
+    { key = "layout", label = "Layout", default = true,
+      description = "Copies buttons, rows, size, spacing, growth direction, empty slots and flyout direction. Position is never copied." },
+    { key = "text", label = "Text", default = true,
+      description = "Copies keybind and macro name visibility and every text size." },
+    { key = "ornaments", label = "Endcaps", default = true, description = "Copies both endcaps, their sizes and offsets." },
+    { key = "background", label = "Background", default = true,
+      description = "Copies the bar background with its color, opacity and padding." },
+}
+local copyScopes = {}
+for _, category in ipairs(COPY_CATEGORIES) do copyScopes[category.key] = category.default end
 -- The Copy To choices last for the session, like the Unit and Group pages.
-local selected, copyDestinations = 1, nil
-local function InitEditorData()
-    if HELP then return end
-    HELP = {
-        appearance = Suite.Client.isForever and APPEARANCE or P.Help(APPEARANCE,
-            "Rotation recommendations appear while Blizzard's Assisted Highlight option is on. Blizzard's own recommendation highlight reaches only the bars that reuse Blizzard's buttons (2 to 8); Ring and Fill cover every bar."),
-        cooldowns = "Cooldown numbers, swipes and state colors come from the client's action data; nothing is polled.",
-        text = "Fonts, outlines, shadows and Smooth/Sharp/Slug rendering for keybinds, macro names, counts and cooldown numbers. Sizes are set per bar below. Slug has no shadow.",
-        behavior = "Paging switches bar 1 between pages, like Blizzard's own main bar. Key bindings keep using Blizzard's commands.",
-        editor = "Select a bar to adjust its layout and visibility.",
-        visibility = P.Help("The quick switch above remembers this mode when you turn the bar off. Choose Never to keep it hidden.",
-            "Custom conditions combine combat, mount and target with Any or All; Reveal on mouseover fades the bar until you point at it. Pet battles and vehicles still hide the bar."),
-        paging = P.Help("Pages the selected bar with macro conditions, for example [mod:shift] 2; [@target,harm] 3.",
-            "Conditions: mod, combat, mounted, flying, swimming, stealth, indoors, outdoors, resting, group, pet, exists, dead, help, harm, channeling, flyable, form, stance, bonusbar, bar and spec, each also with no in front, and @target, @focus, @mouseover, @player or @pet. Vehicle, override, possess, pet battle and form paging keep their priority. A bar pages to its own page or to a page from 2 to 6 that no enabled bar owns; bar 1 also to its form pages 7 to 11. Changes apply out of combat; invalid text is never applied and the bar keeps its own page."),
-    }
-    ESSENTIAL = {
-        layout = { Buttons = true, Rows = true, Size = true, HeightPercent = true, Spacing = true, Vertical = true, ShowEmpty = true },
-        text = { Keybind = true, KeybindSize = true, Macro = true, MacroSize = true,
-            CountSize = true, CooldownSize = true, CooldownAutoSize = true },
-        visibility = { UseGlobalVisibility = true, Visibility = true, CondCombine = true, CondCombat = true,
-            CondMounted = true, CondTarget = true,
-            CondMouseover = true, GroupOnly = true, Alpha = true, FadeAlpha = true, FadeDuration = true, Tooltip = true },
-        paging = { Paging = true },
-        ornaments = { LeftEndcap = true, LeftEndcapSize = true, RightEndcap = true, RightEndcapSize = true },
-        background = { Background = true, BackgroundAlpha = true, BackgroundPadding = true, BackgroundBorder = true },
-    }
-    COPY_CATEGORIES = {
-        { key = "visibility", label = "Visibility", default = true,
-          description = "Copies when the bar is shown, its opacity, fade, tooltips and click-through." },
-        { key = "layout", label = "Layout", default = true,
-          description = "Copies buttons, rows, size, spacing, growth direction, empty slots and flyout direction. Position is never copied." },
-        { key = "text", label = "Text", default = true,
-          description = "Copies keybind and macro name visibility and every text size." },
-        { key = "ornaments", label = "Endcaps", default = true, description = "Copies both endcaps, their sizes and offsets." },
-        { key = "background", label = "Background", default = true,
-          description = "Copies the bar background with its color, opacity and padding." },
-    }
-    copyScopes = {}
-    for _, category in ipairs(COPY_CATEGORIES) do copyScopes[category.key] = category.default end
-end
-local function BarKey(key)
-    local suffix = key:match("^bar%d+(.+)$")
-    return suffix and ("bar" .. selected .. suffix) or key
-end
+local copyDestinations
+
 local function Rule(key) return P.catalog[ID].rules[key] end
--- S.ActionBarAvailable and S.OpenQuickKeybind come with the action bar addon.
-local function Available(index)
-    return not S.ActionBarAvailable or S.ActionBarAvailable(index) and true or false
-end
-
--- Settings operations are plain catalog writes, so they also work while the
--- module is off or its runtime is not loaded yet.
-local function GroupOf(suffix)
-    for _, group in ipairs(GROUPS) do
-        for _, candidate in ipairs(group.suffixes) do if candidate == suffix then return group.id end end
-    end
-end
 local function BarTitle(index) return Tr(Suite.ActionBarTitles[index]) end
-local function BarOff(index) return Suite.ActionBarVisibilityMode(S.Config(ID), index) == NEVER end
-
--- Blizzard_EditMode loads at startup on every supported client; the button
--- only reads whether Blizzard would enter its Edit Mode now.
-local function CanMoveExtraAbility()
-    return EditModeManagerFrame:CanEnterEditMode() == true
-end
 
 -- Adds what bar `to` needs to match bar `from` in the chosen groups. A
 -- setting either bar does not have (hidden, such as macro names on the
 -- Stance and Pet bars) is not copied.
 local function CopyValues(values, from, to, groups)
-    for _, group in ipairs(GROUPS) do
-        if groups[group.id] then
-            for _, suffix in ipairs(group.suffixes) do
+    for _, id in ipairs(COPY_ORDER) do
+        if groups[id] then
+            for _, suffix in ipairs(COPY_GROUPS[id]) do
                 local rule, source = Rule("bar" .. to .. suffix), Rule("bar" .. from .. suffix)
                 if not POSITION[suffix] and rule and not rule.hidden and source and not source.hidden then
                     values["bar" .. to .. suffix] = P.Get(ID, "bar" .. from .. suffix)
                 end
             end
-            if group.id == "visibility" then
+            if id == "visibility" then
                 local mode = P.Get(ID, "bar" .. from .. "Visibility")
                 values["bar" .. to .. "ResumeVisibility"] = mode == NEVER
                     and P.Get(ID, "bar" .. from .. "ResumeVisibility") or mode
@@ -141,233 +83,7 @@ local function CopyBars(label, from, targets, groups)
     end) == true
 end
 
--- The section menu's "Copy section", like the Unit and Group sections: the
--- selected bar is the source, a bar that is switched off is listed but locked.
-local function SectionCopy(group)
-    return {
-        label = "Copy to another bar",
-        offLabel = "Bar disabled",
-        source = function() return selected end,
-        sourceLabel = BarTitle,
-        targets = function(source)
-            local items = {}
-            for index = 1, COUNT do
-                if index ~= source and Available(index) then items[#items + 1] = { value = index, text = BarTitle(index) } end
-            end
-            return items
-        end,
-        targetOff = BarOff,
-        run = function(source, target) return CopyBars("Copy section", source, { target }, { [group] = true }) end,
-    }
-end
-local function Preset(index, kind)
-    local p = "bar" .. index
-    local maxButtons = Rule(p .. "Buttons").max
-    local rows = kind == "double" and 2 or kind == "grid" and 3 or kind == "column" and maxButtons or 1
-    P.SetMany(ID, { [p .. "Buttons"] = maxButtons, [p .. "Rows"] = rows, [p .. "Vertical"] = kind == "column", [p .. "Start"] = 1 })
-end
-
--- A quick switch hides a bar without discarding its combat or mouseover rule.
--- The resume mode is a hidden profile setting, so it survives reloads; the
--- toggle key bindings switch through the same rule (Core/Bindings.lua).
-local function SetBarOn(index, on)
-    local values = Suite.ActionBarSwitchValues(S.Config(ID), index, on)
-    if values then P.SetMany(ID, values) end
-end
-
-local function BuildQuick(ctx, body, y, width)
-    local section = "suite_actionbars_actionbars_module"
-    local columns = width >= 560 and 2 or 1
-    local cell = columns == 2 and math.floor((width - 12) / 2) or width
-    local help = P.Text(body, "Switch each bar on or off here. Turning it back on restores its previous visibility mode. Select Layout to customize the bar selected above.", 16, y, width)
-    local top = y - math.max(14, math.ceil(help:GetStringHeight() or 14)) - 18
-    for index = 1, COUNT do
-        local bar = index
-        local x = 16 + ((index - 1) % columns) * (cell + 12)
-        local y = top - math.floor((index - 1) / columns) * 54
-        local key = "bar" .. index .. "Visibility"
-        -- These switches are actions on a fixed bar. The selected bar's
-        -- mode dropdown keeps the sole template setting identity for search.
-        local meta = P.Meta(PAGE, ID, "quick.bar" .. index, "action", section)
-        local toggle = M.BindSwitchAt(ctx, body, Tr(Suite.ActionBarTitles[index]), x, y, cell - 52,
-            function() return P.Get(ID, key) ~= NEVER end,
-            function(value) SetBarOn(bar, value == true) end, meta)
-        P.ActionBarMenu.Prepare(body, { { widget = toggle, rule = Rule(key), meta = meta, label = BarTitle(bar) } })
-        local status = P.Text(body, "", x + 44, y - 26, cell - 44, T.colors.dim or T.colors.muted)
-        M.TrackRefresh(ctx, function()
-            W.SetControlEnabled(toggle, Available(bar) and not P.Combat())
-            if not Available(bar) then
-                P.SetTranslatedText(status, Tr("Not available on this client"))
-                return
-            end
-            local mode = P.Get(ID, key)
-            local label = Rule(key).choices[mode]
-            if mode ~= NEVER and P.Get(ID, "bar" .. bar .. "UseGlobalVisibility") then
-                label = Rule("globalVisibility").choices[P.Get(ID, "globalVisibility")]
-            end
-            if mode == NEVER then
-                local previous = P.Get(ID, "bar" .. bar .. "ResumeVisibility")
-                P.SetTranslatedText(status, string.format(Tr("Off - restores %s"), Tr(Rule(key).choices[previous])))
-            else
-                P.SetTranslatedText(status, Tr(label))
-            end
-        end)
-    end
-    return top - math.ceil(COUNT / columns) * 54 - 4
-end
-
--- The "Enable action bars" card's reset: the switch and every quick switch.
-local function ResetQuick()
-    local keys = {}
-    keys[#keys + 1] = "enabled"
-    for index = 1, COUNT do
-        keys[#keys + 1] = "bar" .. index .. "Visibility"
-        keys[#keys + 1] = "bar" .. index .. "ResumeVisibility"
-    end
-    return P.ResetRules(ID, {}, nil, keys)
-end
-
-local function FindBar()
-    if P.Combat() or not P.Get(ID, "enabled") or not Available(selected) then return false end
-    local prefix = "bar" .. selected
-    if S.KeepActionBarPosition then S.KeepActionBarPosition(selected) end
-    P.SetMany(ID, { [prefix .. "Point"] = Suite.ActionBarEnum.POINT.CENTER, [prefix .. "X"] = 0, [prefix .. "Y"] = 0 })
-    if not BarOff(selected) then P.MoveOnScreen(ID, prefix) end
-end
-
-local function BuildKeybind(ctx, body, y)
-    local button = (W.RoleButton and W.RoleButton(body, "Keybind Mode", "success", 200, 24))
-        or W.TopButton(body, "Keybind Mode", 200, 24)
-    local caption = HM.GetControlLabel(button)
-    if caption then
-        caption:ClearAllPoints()
-        caption:SetPoint("LEFT", button, "LEFT", 12, 0)
-        caption:SetPoint("RIGHT", button, "RIGHT", -12, 0)
-        caption:SetJustifyH("CENTER")
-        caption:SetWordWrap(false)
-    end
-    if P.T.FitButtonWidth then P.T.FitButtonWidth(button, 200) end
-    button:SetPoint("TOPRIGHT", body, "TOPRIGHT", -110, y)
-    HM.SkipHistoryCheckpoint(button)
-    button:SetScript("OnClick", function()
-        if not P.Combat() and S.OpenQuickKeybind then S.OpenQuickKeybind() end
-    end)
-    M.TrackRefresh(ctx, function() button:SetEnabled(not P.Combat() and S.OpenQuickKeybind ~= nil) end)
-    local meta = P.Meta(PAGE, ID, "header.bindings", "action", "suite_actionbars_actionbars_module")
-    if M.RegisterControlMetadata then M.RegisterControlMetadata(button, meta, "Keybind Mode", "button") end
-    P.ActionBarMenu.Prepare(body, { { widget = button, meta = meta, rule = { key = "header.bindings", label = "Keybind Mode" } } })
-end
-
-local function BuildPreview(ctx, parent, y, width, height, narrow)
-    local find = P.Button(ctx, parent, "Center Screen - Find my Bar", 16, y, narrow and width or width - 306, FindBar,
-        function() return P.Get(ID, "enabled") and Available(selected) end,
-        P.Meta(PAGE, ID, "editor.find", "action", "suite_actionbars_editor"))
-    P.ActionBarMenu.Prepare(parent, { { widget = find, rule = { key = "editor.find", label = "Center Screen - Find my Bar" },
-        meta = P.Meta(PAGE, ID, "editor.find", "action", "suite_actionbars_editor") } }, function()
-            local workspace = ctx._msufSuiteActionBarWorkspace
-            if workspace then workspace.select("layout") end
-        end)
-    P.ActionBarPreview.Build(ctx, parent, y - (narrow and 76 or 38), width, height, function() return selected end)
-    return find
-end
-
-local function SelectionHeight(ctx, body, controls, height)
-    local previewExtra, tabExtra = 0, 0
-    local function FitHeader()
-        local needed = height + previewExtra + tabExtra
-        if body:GetHeight() == needed then return end
-        HM.SetFixedPreviewHeight(body, needed)
-        body:SetHeight(needed)
-        if M.RelayoutPageHeaderHost then M.RelayoutPageHeaderHost() end
-    end
-    function ctx.LayoutActionBarTabs(extra)
-        if tabExtra == extra then return end
-        tabExtra = extra
-        controls:ClearAllPoints()
-        controls:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -extra)
-        FitHeader()
-    end
-    return function(extra)
-        previewExtra = extra
-        FitHeader()
-    end
-end
-
--- The selected bar stays above the scroller, so every topic keeps its scope.
-local function BuildSelection(ctx, b, attachCopy)
-    local body, toolbar
-    local narrow = (b.width or ctx.width or 720) - 32 < 560
-    local height = narrow and 370 or 294
-    if W.FixedPreviewSection then
-        body, toolbar = W.FixedPreviewSection(ctx, b, { title = Tr("Selected bar"), height = height })
-        -- The host caps compact previews at 180px; this header also contains
-        -- navigation and bar controls. Reserve its full height in the dock.
-        HM.SetFixedPreviewHeight(body, height)
-        body:SetHeight(height)
-    else
-        body = b:Section(Tr("Selected bar"), height)
-    end
-    ctx._msufSuiteActionBarHeader, ctx._msufSuiteActionBarToolbar = body, toolbar
-    if body.title then body.title:Hide() end
-    local width = (HM.GetSectionWidth(body) or b.width or 720) - 32
-    local controls = CreateFrame("Frame", nil, body)
-    controls:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-    controls:SetSize(width + 32, 1)
-    local half, bars = math.floor((width - 12) / 2), {}
-    for i = 1, COUNT do bars[i] = { value = i, text = BarTitle(i) } end
-    local picker = M.BindDropdownAt(ctx, controls, Tr("Selected bar"), 16, -54, bars, narrow and width - 100 or half,
-        function() return selected end,
-        function(value)
-            selected = tonumber(value) or 1
-            P.Refresh()
-        end,
-        P.Meta(PAGE, ID, "editor.selected", "ephemeral", "suite_actionbars_editor"))
-    local meta = P.Meta(PAGE, ID, "selected.enabled", "action", "suite_actionbars_bar_visibility")
-    local toggle = M.BindSwitchAt(ctx, controls, Tr("Show this bar"), narrow and 16 or 28 + half,
-        narrow and -112 or -68, narrow and width or width - half - 106,
-        function() return not BarOff(selected) end,
-        function(value)
-            if P.Combat() then return end
-            SetBarOn(selected, value == true)
-        end, meta)
-    M.TrackRefresh(ctx, function() W.SetControlEnabled(toggle, Available(selected) and not P.Combat()) end)
-    local toolbarY = narrow and -186 or -110
-    local copyTo, copyButton = attachCopy(ctx, controls, toolbarY + 24)
-    BuildKeybind(ctx, controls, toolbarY)
-    if copyTo then M.TrackRefresh(ctx, function() copyTo.Refresh() end) end
-    ctx._msufSuiteActionBarScopedControls = {
-        suite_actionbars_bar_visibility = { widget = toggle, meta = meta,
-            rule = { key = "selected.enabled", label = "Show this bar" } },
-        suite_actionbars_editor = { widget = copyButton,
-            meta = P.Meta(PAGE, ID, "editor.copyTo", "ephemeral", "suite_actionbars_editor"),
-            rule = { key = "editor.copyTo", label = "Copy To" } },
-    }
-    local previewHeight, flyoutRoom = 132, narrow and 48 or 64
-    local find = BuildPreview(ctx, controls, narrow and -148 or -110, width, previewHeight, narrow)
-    local FitHeader = SelectionHeight(ctx, body, controls, height)
-    function ctx.RefreshActionBarScope()
-        local shared = P.ActionBarMenu.IsShared(ctx)
-        local title = HM.GetControlTitle(picker)
-        if title then P.SetTranslatedText(title, Tr(shared and "Preview bar" or "Selected bar")) end
-        W.SetControlShown(toggle, not shared)
-        find:SetShown(not shared)
-        if copyButton then
-            copyButton:SetShown(not shared)
-            if shared then copyTo.Hide() end
-        end
-        local preview = ctx._msufSuiteActionBarPreview
-        local extra = toolbar and P.ActionBarMenu.IsFlyouts(ctx) and flyoutRoom or 0
-        if preview.height ~= previewHeight + extra then
-            preview.height = previewHeight + extra
-            preview.host:SetHeight(preview.height)
-        end
-        FitHeader(extra)
-        P.ActionBarPreview.RefreshScope(preview)
-    end
-    M.TrackRefresh(ctx, ctx.RefreshActionBarScope)
-    if M.RelayoutPageHeaderHost then M.RelayoutPageHeaderHost() end
-end
-
+------------------------------------------------------------------ Copy To
 -- Reuse the shared Copy To popup with independently selectable destinations.
 -- The chosen groups still form one undo step across all destination bars.
 local TARGET_WIDTHS = { [10] = 32, [11] = 56, [12] = 40, all = 38 }
@@ -400,10 +116,10 @@ local function CopyDestination(source)
     return copyDestinations
 end
 local function SelectCopyDestination(key)
-    local targets = CopyDestination(selected)
+    local targets = CopyDestination(Adapter.Bar())
     if key == "all" then
         local on = not targets.all
-        for _, index in ipairs(CopyTargets(selected)) do targets[index] = on or nil end
+        for _, index in ipairs(CopyTargets(Adapter.Bar())) do targets[index] = on or nil end
     else
         targets[key] = not targets[key] or nil
     end
@@ -422,7 +138,7 @@ local function RunCopyTo(popup)
         any = any or on == true
     end
     if not any then return Feedback(Tr("No copy categories selected."), "warning") end
-    local source, choices = selected, CopyDestination(selected)
+    local source, choices = Adapter.Bar(), CopyDestination(Adapter.Bar())
     local targets, labels = {}, {}
     for _, index in ipairs(CopyTargets(source)) do
         if choices[index] then
@@ -444,15 +160,15 @@ local function RunCopyTo(popup)
     return Run()
 end
 local function RefreshCopySummary(popup)
-    local targets, categories = {}, {}
-    for _, index in ipairs(CopyTargets(selected)) do
-        if CopyDestination(selected)[index] then targets[#targets + 1] = BarTitle(index) end
+    local targets, categories, source = {}, {}, Adapter.Bar()
+    for _, index in ipairs(CopyTargets(source)) do
+        if CopyDestination(source)[index] then targets[#targets + 1] = BarTitle(index) end
     end
     for _, category in ipairs(COPY_CATEGORIES) do
         if copyScopes[category.key] then categories[#categories + 1] = Tr(category.label) end
     end
     P.SetTranslatedText(popup.suiteCopySummary, Tr("Copy %s to %s.\nSettings: %s.\nPositions stay as they are."):format(
-        BarTitle(selected), #targets > 0 and table.concat(targets, ", ") or Tr("None"),
+        BarTitle(source), #targets > 0 and table.concat(targets, ", ") or Tr("None"),
         #categories > 0 and table.concat(categories, ", ") or Tr("None")))
     popup:SetHeight(math.max(340, 264 + (popup.suiteCopySummary:GetStringHeight() or 42)))
 end
@@ -469,12 +185,9 @@ local function BuildCopySummary(popup)
 end
 
 -- Uses MSUF's own Copy To popup, so the chrome is the same on every page.
-local function AttachCopyTo(ctx, body, y)
+local function AttachCopyTo(head, copy)
     local Shared = M.UnitSectionsShared
     if not (Shared and Shared.MakeScopeCopyPopup) then return nil end
-    local copy = (W.RoleButton and W.RoleButton(body, "Copy To", "success", 82, 24))
-        or W.TopButton(body, "Copy To", 82, 24)
-    copy:SetPoint("TOPRIGHT", body, "TOPRIGHT", -16, y - 24)
     HM.AllowCombatClick(copy)
     HM.SkipHistoryCheckpoint(copy)
     local targets = {}
@@ -486,7 +199,7 @@ local function AttachCopyTo(ctx, body, y)
         onPopupCreated = BuildCopySummary,
         categories = COPY_CATEGORIES, scopes = copyScopes,
         targets = targets, targetWidths = TARGET_WIDTHS, targetWidth = 26,
-        sourceKey = function() return selected end,
+        sourceKey = function() return Adapter.Bar() end,
         sourceLabel = BarTitle,
         selectedTarget = CopyDestination,
         isTargetVisible = function(key, source) return key == "all" or (key ~= source and Available(key)) end,
@@ -496,101 +209,52 @@ local function AttachCopyTo(ctx, body, y)
         onRun = function(_, popup) return RunCopyTo(popup) end,
     })
     copy:SetScript("OnClick", function(self) api.Show(self) end)
-    body:HookScript("OnHide", function() api.Hide() end)
-    if M.RegisterControlMetadata then
-        M.RegisterControlMetadata(copy, P.Meta(PAGE, ID, "editor.copyTo", "ephemeral", "suite_actionbars_editor"), "Copy To", "button")
+    head:HookScript("OnHide", function() api.Hide() end)
+    return api
+end
+
+------------------------------------------------------------------ top bar
+-- Left to right as on every page: the page's own buttons, the More menu (overflow only), the module switch.
+local function OpenKeybinds() if not P.Combat() and S.OpenQuickKeybind then S.OpenQuickKeybind() end end
+
+-- More: what is only overflow (Reload UI while a change needs one, the bar's reset, the bar switches' reset).
+local function MoreMenu(menu)
+    if S.states[ID] and S.states[ID].reloadRequired ~= nil then menu:CreateButton(Tr("Reload UI"), function() ReloadUI() end) end
+    if not Adapter.AllBars() then
+        local bar = Adapter.Bar()
+        menu:CreateButton(Tr("Reset %s"):format(BarTitle(bar)), function() if not P.Combat() then Adapter.ResetBar(bar) end end)
     end
-    return api, copy
+    menu:CreateButton(Tr("Reset bar switches"), function() if not P.Combat() then Adapter.ResetQuick() end end)
 end
 
--- A lazy host builds the editor's buttons when it first opens (P.LazySection).
-local function EditorContent(ctx, b, body)
-    local width = math.max(260, (HM.GetSectionWidth(body) or b.width or 720) - 32)
-    local half = math.floor((width - 12) / 2)
-    local help = P.Description(body, HELP.editor, 16, -18, width)
-    local y = -18 - math.max(14, math.ceil(help:GetStringHeight() or 14)) - 12
-    local quarter = math.floor((width - 36) / 4)
-    for i, preset in ipairs({ { "row", "One row" }, { "double", "Two rows" }, { "grid", "Three rows" }, { "column", "One column" } }) do
-        P.Button(ctx, body, preset[2], 16 + (i - 1) * (quarter + 12), y, quarter, function() Preset(selected, preset[1]) end,
-            function() return S.Availability(ID) and true or false end,
-            P.Meta(PAGE, ID, "editor.preset." .. preset[1], "action", "suite_actionbars_editor"))
-    end
-    y = y - 40
-    P.Button(ctx, body, "Move selected bar", 16, y, half, function() P.MoveOnScreen(ID, "bar" .. selected) end,
-        function() return P.Get(ID, "enabled") and Available(selected) and not BarOff(selected) end,
-        P.Meta(PAGE, ID, "editor.move", "action", "suite_actionbars_editor"))
-    P.Button(ctx, body, "Key bindings", 28 + half, y, half, function() if S.OpenQuickKeybind then S.OpenQuickKeybind() end end,
-        function() return S.OpenQuickKeybind ~= nil end,
-        P.Meta(PAGE, ID, "editor.bindings", "action", "suite_actionbars_editor"))
-    y = y - 40
-    -- Blizzard owns the extra action and zone ability buttons and moves them
-    -- in its Edit Mode only. Opened from this page's own code Edit Mode would
-    -- run tainted, so the button runs Blizzard's /editmode command from a
-    -- secure overlay (P.SecureMacroButton); the Suite never moves or
-    -- reparents the protected buttons.
-    P.SecureMacroButton(ctx, body, "Move extra action button", 16, y, width - 32, "/editmode",
-        CanMoveExtraAbility, P.Meta(PAGE, ID, "editor.extraAbility", "action", "suite_actionbars_editor"))
-    return y - 38
+-- Copy To copies one bar's own settings: a bar tab only. head and shell are nil while only the row's
+-- width is asked (EditorTopBar.Room).
+local function TopSpec(head, shell)
+    local section = PAGE .. "_actionBar_shown"
+    return { page = PAGE, module = ID, more = MoreMenu,
+        buttons = {
+            { id = "copy", label = "Copy settings to", role = "success", enabled = function() return not Adapter.AllBars() end,
+              meta = P.Meta(PAGE, ID, "editor.copyTo", "ephemeral", "suite_actionbars_editor"),
+              after = function(button) if head then shell.copyPopup = AttachCopyTo(head, button) end end },
+            { id = "keybinds", label = "Keybind Mode", click = OpenKeybinds,
+              enabled = function() return S.OpenQuickKeybind ~= nil end,
+              meta = P.Meta(PAGE, ID, "action.keybindMode", "action", section) },
+            -- The bar in MSUF's mover, on a bar tab; the old Size row's search identity stays (SearchActions "editor.move").
+            { id = "move", label = "Move in Edit Mode", click = function() P.MoveOnScreen(ID, "bar" .. Adapter.Bar()) end,
+              enabled = function()
+                  local bar = Adapter.Bar()
+                  return not Adapter.AllBars() and P.Get(ID, "enabled") and Available(bar) and not BarOff(bar)
+              end,
+              meta = P.Meta(PAGE, ID, "editor.move", "action", "suite_actionbars_editor") },
+        },
+        switch = { label = "Enable action bars", get = function() return P.Get(ID, "enabled") end,
+            set = function(value) P.Set(ID, "enabled", value) end, meta = P.Meta(PAGE, ID, "enabled", "setting", section) } }
 end
 
--- The visibility keys are a bar's only on/off switch (Never = off), so the
--- reset of its other settings must not bring a switched-off bar back. The
--- "Enable action bars" card and the visibility section reset them.
-local KEEP_ON_BAR_RESET = { Visibility = true, ResumeVisibility = true }
-local function ResetBar(index)
-    local prefix = "bar" .. index
-    return P.ResetRules(ID, P.SectionRules(ID, prefix, function(rule)
-        return not KEEP_ON_BAR_RESET[rule.key:sub(#prefix + 1)]
-    end))
-end
-
-local function BuildEditor(ctx, b)
-    P.LazySection(b, "suite_actionbars_editor", Tr("Customize a bar"), false, {
-        content = function(body) return EditorContent(ctx, b, body) end,
-        shell = function(body)
-            P.AttachSectionReset(ctx, body, "Customize a bar", function() return ResetBar(selected) end)
-        end,
-        finish = function(body, y) P.FinishBody(b, body, y) end,
-    })
-end
-
--- One status line under a section's controls, refreshed with the page.
-local function StatusLine(ctx, describe)
-    return function(body, y, width)
-        local status = P.Text(body, "", 16, y - 4, width, T.colors.dim or T.colors.muted)
-        local function Update() P.SetTranslatedText(status, describe()) end
-        M.TrackRefresh(ctx, Update)
-        Update()
-        return y - 44
-    end
-end
-
--- What the selected bar's custom paging does now, or why it is not applied
--- (the same check the runtime makes: Core/Catalog/ActionBars.lua).
-local function PagingStatus()
-    local home = Suite.ActionBarHomePages[selected]
-    if not home then return Tr("Custom paging is not available for this bar.") end
-    local parsed, why, a, b = Suite.ActionBarPaging(S.Config(ID), selected)
-    if parsed == false then
-        if BarOff(selected) then return Tr("This bar is off; its paging applies once it is on.") end
-        return string.format(Tr("No custom paging: the bar stays on page %d."), home)
-    end
-    if not parsed then return string.format(Tr("Not applied: %s"), string.format(Tr(why), a, b)) end
-    return string.format(Tr("Applied: %s"), parsed.driver)
-end
-
--- The secure rule a bar on Custom conditions follows ("fade" shows it on
--- mouseover).
-local function ConditionStatus()
-    if Suite.ActionBarVisibilityMode(S.Config(ID), selected) ~= Suite.ActionBarEnum.VISIBILITY.CUSTOM then
-        return Tr("Choose Custom conditions to combine the conditions above.")
-    end
-    return string.format(Tr("Custom rule: %s"), Suite.ActionBarConditionBody(S.Config(ID), selected))
-end
-
+------------------------------------------------------------------ gates
 -- Per-bar controls follow the selected bar; bars missing on this client and
 -- options that do not exist for a bar (macro names on stance/pet) are disabled.
-P.Gates[ID] = function(rule, key)
+P.Gates[ID] = function(_, key)
     if key == "masque" and not Suite.Client.IsAddOnLoaded("Masque") then return false, "Masque is not loaded." end
     local index = tonumber(key:match("^bar(%d+)"))
     if not index then return true end
@@ -599,72 +263,40 @@ P.Gates[ID] = function(rule, key)
     return Available(index)
 end
 
+-- An exact search hit shows its tab first: a bar's own setting that bar's tab,
+-- a shared setting All bars.
 P.SearchPreparers[ID] = function(rule)
-    if not rule.bar or P.Gates[ID](rule, BarKey(rule.key)) then return end
-    local suffix = rule.key:match("^bar%d+(.+)$")
-    for index = 1, COUNT do
-        local candidate = Rule("bar" .. index .. suffix)
-        if candidate and not candidate.hidden and Available(index) then
-            selected = index
-            P.Refresh()
-            return
-        end
+    local mod = P.EditorRegistry.Module(ID)
+    if not (mod.adapter.SetScope and mod.registry) then return end
+    local index = tonumber(rule.key:match("^bar(%d+)"))
+    if index and Available(index) and mod.registry.Bit("bar" .. index) then
+        mod.adapter.SetScope("bar" .. index)
+    elseif not index and mod.registry.Setting(rule.key) then
+        local _, bits = mod.registry.Setting(rule.key)
+        if mod.registry.HasScope(bits, "all") then mod.adapter.SetScope("all") end
     end
 end
 
--- Behavior holds the hidden `imported` flag. Cleared by a section reset, it
--- makes the next refresh import Blizzard's layout over every bar again, so
--- that reset covers the visible rules only. (Button appearance keeps its
--- hidden icon skin in the reset: the status row there offers no other way back.)
-local function Visible(rule) return not rule.hidden end
+------------------------------------------------------------------ page
+-- The editor parts exist from load on, so MSUF's search finds every setting
+-- before the page was opened (EditorSearchHost feeds it from the registry).
+do
+    local mod = P.EditorShell.Ensure(P.EditorRegistry.Module(ID))
+    for name, value in pairs(Adapter) do mod.adapter[name] = value end
+    for id, build in pairs(Adapter.Editors) do mod.rows.EDITORS[id] = build end
+    local titles = mod.rows.OVERLAY_TITLES
+    titles.conditions, titles.sharedVisibility = "Custom conditions", "Shared visibility"
+end
 
 local function Build(ctx)
-    InitEditorData()
-    local b = P.ActionBarMenu.Builder(ctx)
-    BuildSelection(ctx, b, AttachCopyTo)
-    P.ModuleCard(ctx, b, PAGE, ID, {
-        { "Key bindings", function() if S.OpenQuickKeybind then S.OpenQuickKeybind() end end,
-          function() return S.OpenQuickKeybind ~= nil end, key = "bindings" },
-        { "Move on screen", function() P.MoveOnScreen(ID, "bar1") end, nil, key = "move" },
-        { "Reload UI", function() ReloadUI() end,
-          function() return S.states[ID] and S.states[ID].reloadRequired ~= nil end, key = "reload" },
-    }, { title = "Enable action bars", open = false, help = "Shared settings affect every action bar.", reset = ResetQuick,
-        prepareControl = function(body, widget, key, kind, label)
-            P.ActionBarMenu.Prepare(body, { { widget = widget, rule = { key = key, label = label },
-                meta = P.Meta(PAGE, ID, key, kind, "suite_actionbars_actionbars_module") } })
-        end,
-        buildBody = function(body, y, width) return BuildQuick(ctx, body, y, width) end })
-    P.ActionBarMenu.Rules(ctx, b, "suite_actionbars_look", Tr("Choose a look"),
-        P.SectionRules(ID, "look"), {
-            open = true,
-            help = P.Help("Shared settings affect every action bar.",
-                "Choose the shared button colors and frame. Layout, bindings and visibility stay as set. Changing an individual color switches the label to Custom."),
-            extra = P.LookPresetButtons(ctx, PAGE, ID, "suite_actionbars_look"),
-        })
-    local templates = P.SectionRules(ID, "bar1")
-    for _, group in ipairs(GROUPS) do
-        local rules = {}
-        for _, rule in ipairs(templates) do
-            if GroupOf(rule.key:sub(5)) == group.id then rules[#rules + 1] = rule end
-        end
-        local paging = group.id == "paging"
-        if paging then P.ActionBarPagingPage.Build(ctx, b, function() return selected end) end
-        local status = paging and PagingStatus or group.id == "visibility" and ConditionStatus or nil
-        P.ActionBarMenu.Rules(ctx, b, "suite_actionbars_bar_" .. group.id, Tr(group.title), rules,
-            { keyFn = BarKey, open = false, copy = not paging and SectionCopy(group.id) or nil, essential = ESSENTIAL[group.id],
-              help = (paging or group.id == "visibility") and HELP[group.id] or nil,
-              extra = status and StatusLine(ctx, status) or nil })
-    end
-    BuildEditor(ctx, b)
-    for _, section in ipairs({ "appearance", "cooldowns", "text", "behavior", "global_visibility" }) do
-        local rules = P.SectionRules(ID, section, section == "behavior" and Visible or nil)
-        P.ActionBarMenu.Rules(ctx, b, "suite_actionbars_" .. section, Tr(rules[1].sectionTitle), rules,
-            { help = HELP[section], open = false, extra = section == "appearance" and SkinStatus(ctx) or nil })
-    end
-    P.ActionBarFlyoutsPage.Build(ctx, b)
-    P.BuildOwnedTool(ctx, b, "keyAudit")
-    P.ActionBarMenu.BuildHelpers(ctx)
-    P.ActionBarMenu.Finish(ctx)
+    P.EditorShell.Attach(ctx, { module = ID, title = "Action bars", height = 660, adapter = Adapter,
+        room = function(width) return P.EditorTopBar.Room(width, TopSpec()) end,
+        preview = function(ui, parent) return P.ActionBarsPreviewHost(ctx, ui, parent) end,
+        actions = function(head, shell)
+            P.EditorTopBar.Actions(ctx, head, shell, TopSpec(head, shell))
+            shell.copy = shell.topActions.copy
+        end })
+    P.MergedRows.Watch(ctx, ID)
 end
 
 P.RegisterPage({ key = PAGE, label = "Action bars", title = "Action bars", build = Build, icon = { 2, 2 },

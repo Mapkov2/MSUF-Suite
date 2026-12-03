@@ -12,48 +12,49 @@ local ENUM = Suite.ActionBarEnum
 local rules = S.catalog.actionbars.rules
 local config = S.Config("actionbars")
 
-local ctx = { key = "suite_actionbars", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {},
-    entry = { sections = {} } }
-F.SetCurrent(ctx)
-M.pages.suite_actionbars.build(ctx)
-for _, refresh in ipairs(ctx.refreshers) do refresh() end
-local function Control(path)
-    local id = "menu2.suite_actionbars.actionbars." .. path
-    for _, widget in ipairs(ctx.widgets) do
-        if widget.meta and widget.meta.controlId == id then return widget end
-    end
-    error("no control " .. id)
-end
-local function Section(id)
-    for _, section in ipairs(ctx.sections) do
-        if section.sectionId == "suite_actionbars_" .. id then return section end
-    end
-    error("no section " .. id)
-end
-local function Reset(id)
-    local reset = assert(Section(id)._msufSuiteSectionReset, id .. " has no reset")
-    assert(reset(), id .. " reset wrote nothing")
-end
+-- The page runs on the shared editor shell (pattern v2): resets are the
+-- inspector's (changed settings of a part, never noControl/keep flags) and the
+-- page's bar resets (ActionBarsAdapter.lua). The fixture's frames cannot host
+-- the shell, so this test drives the same calls without building the page.
+local mod = NS.EditorRegistry.Module("actionbars")
+local Registry, Rows, Inspector = mod.registry, mod.rows, mod.inspector
+local Adapter = NS.ActionBarsAdapter
 
------------------------------------------------------------------- Behavior reset
+------------------------------------------------------------------ part resets keep the hidden flags
+-- (was: the Behavior section reset kept `imported`; cleared, the next refresh
+-- imports Blizzard's layout over every bar, Controller.lua.)
 assert(rules.imported.hidden, "fixture: imported is a hidden flag")
-assert(S.SetMany("actionbars", { imported = true, pageArrows = true, pageArrowSide = ENUM.PAGE_ARROW_SIDE.LEFT,
-    pagingModifiers = true, pageShift = 5, pickupModifier = 3 }))
-Reset("behavior")
-assert(config.imported == true, "a Behavior reset cleared imported: the next refresh imports Blizzard's layout again")
-assert(config.pageArrows == false and config.pagingModifiers == false and config.pageShift == rules.pageShift.default
-    and config.pickupModifier == rules.pickupModifier.default, "the Behavior reset left visible settings behind")
--- Button appearance keeps its hidden icon skin in the reset (no other control
--- offers the way back), so the page filters only Behavior.
+for _, key in ipairs({ "imported", "parkedSetup", "enabled" }) do
+    local record = assert(Registry.Setting(key), key .. " is not in the registry")
+    assert(record.noControl and record.keep, key .. " must be a kept no-control setting: a part reset would clear it")
+end
+assert(NS.SetMany("actionbars", { imported = true, pageArrows = true, pageArrowSide = ENUM.PAGE_ARROW_SIDE.LEFT,
+    pageCtrl = 1, pageShift = 5, pickupModifier = 3 }))
+for _, scope in ipairs(Registry.Scopes()) do
+    for _, part in ipairs(Registry.PartsFor(scope)) do
+        for _, key in ipairs(Inspector.ChangedKeys(part, scope)) do
+            assert(key ~= "imported" and key ~= "parkedSetup" and key ~= "enabled", part.key .. " resets " .. key)
+        end
+    end
+end
+local resetKeys = {}
+for _, key in ipairs({ "pageArrowSide", "pageCtrl", "pageShift", "pickupModifier" }) do
+    local part = assert(Registry.PartOf(key), key .. " has no part")
+    -- Pass 3 tabs: a shared setting resets on All bars, bar 1's own (paging, arrows) on Bar 1.
+    local _, bits = Registry.Setting(key)
+    local scope = Registry.HasScope(bits, "all") and "all" or "bar1"
+    for _, changed in ipairs(Inspector.ChangedKeys(part, scope)) do if changed == key then resetKeys[#resetKeys + 1] = key end end
+end
+assert(#resetKeys == 4, "the inspector does not offer the changed behavior settings for reset")
+assert(Rows.Reset(resetKeys))
+assert(config.imported == true, "a part reset cleared imported: the next refresh imports Blizzard's layout again")
+assert(config.pageArrows == true and config.pageArrowSide == rules.pageArrowSide.default and config.pageCtrl == 0 and config.pageShift == rules.pageShift.default
+    and config.pickupModifier == rules.pickupModifier.default, "the part reset left visible settings behind")
+-- The icon skin (hidden, shown by its status row) is reset with Button appearance's look.
 assert(config.castAnimations and config.cooldownReadyFlash, "older profiles should keep the default animations")
-assert(Control("castAnimations").meta.sectionId == "suite_actionbars_appearance")
-assert(Control("cooldownReadyFlash").meta.sectionId == "suite_actionbars_appearance")
-assert(rules.iconSkin.hidden and S.SetMany("actionbars", { iconSkin = "CUSTOM", buttonShape = ENUM.BUTTON_SHAPE.CIRCLE }))
-assert(S.SetMany("actionbars", { castAnimations = false, cooldownReadyFlash = false }))
-Reset("appearance")
-assert(config.iconSkin == rules.iconSkin.default and config.buttonShape == rules.buttonShape.default,
-    "the Button appearance reset no longer restores the icon skin")
-assert(config.castAnimations and config.cooldownReadyFlash, "Button appearance reset kept animations off")
+assert(Registry.PartOf("castAnimations") and Registry.PartOf("cooldownReadyFlash"), "the animations lost their part")
+assert(rules.iconSkin.hidden and Registry.Setting("iconSkin").editor == "iconSkinStatus",
+    "the icon skin lost its status row")
 -- The generic reset still resets the hidden rules it is handed: the Damage
 -- Meter's gradient D-pad and the icon skins of other pages depend on it.
 assert(S.SetMany("actionbars", { imported = true }))
@@ -62,12 +63,10 @@ assert(NS.ResetRules("actionbars", { rules.imported }) and config.imported == fa
 config.imported = true
 
 ------------------------------------------------------------------ one bar's reset
-local picker = Control("editor.selected")
-picker.set(3)
 assert(S.SetMany("actionbars", { bar3Visibility = ENUM.VISIBILITY.NEVER, bar3ResumeVisibility = ENUM.VISIBILITY.COMBAT,
     bar3Size = 55, bar3Tooltip = ENUM.TOOLTIP.NEVER, bar3FadeDuration = .4, bar3FlyoutDirection = ENUM.FLYOUT.LEFT,
     bar3X = 77, bar4Size = 61, bar4Visibility = ENUM.VISIBILITY.ALWAYS }))
-Reset("editor")
+assert(Adapter.ResetBar(3))
 assert(config.bar3Visibility == ENUM.VISIBILITY.NEVER and config.bar3ResumeVisibility == ENUM.VISIBILITY.COMBAT,
     "the bar reset brought a switched-off bar back")
 for _, suffix in ipairs({ "Size", "Tooltip", "FadeDuration", "FlyoutDirection", "X" }) do
@@ -76,14 +75,13 @@ end
 assert(config.bar4Size == 61 and config.bar4Visibility == ENUM.VISIBILITY.ALWAYS, "the bar reset reached another bar")
 -- A bar that is on keeps its mode too.
 assert(S.SetMany("actionbars", { bar3Visibility = ENUM.VISIBILITY.COMBAT, bar3Size = 48 }))
-Reset("editor")
+assert(Adapter.ResetBar(3))
 assert(config.bar3Visibility == ENUM.VISIBILITY.COMBAT and config.bar3Size == rules.bar3Size.default,
     "the bar reset changed the mode of a bar that is on")
--- The module card and the visibility section still own the way back.
+-- The bar's switch (Whole action bar > When shown) still owns the way back.
 assert(S.SetMany("actionbars", { bar3Visibility = ENUM.VISIBILITY.NEVER }))
-Reset("bar_visibility")
-assert(config.bar3Visibility == rules.bar3Visibility.default, "the visibility section reset lost its mode")
-picker.set(1)
+assert(Rows.Reset({ "bar3Visibility" }))
+assert(config.bar3Visibility == rules.bar3Visibility.default, "the switch reset lost its mode")
 
 ------------------------------------------------------------------ recharge numbers
 assert(rules.rechargeNumbers.enableKey == "cooldownNumbers", "recharge numbers are not tied to the cooldown numbers")
@@ -96,6 +94,11 @@ assert(enabled == false and why:find(NS.Tr("Show cooldown numbers"), 1, true),
 assert(S.SetMany("actionbars", { cooldownNumbers = true }))
 
 ------------------------------------------------------------------ preview samples
+local chosen = 1
+local ctx = { key = "suite_actionbars", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {},
+    entry = { sections = {} } }
+F.SetCurrent(ctx)
+NS.ActionBarPreview.Build(ctx, UIParent, 0, 600, 240, function() return chosen end)
 local ui = assert(ctx._msufSuiteActionBarPreview, "the page has no action bar preview")
 for _, tile in ipairs(ui.tiles) do
     function tile.icon:SetVertexColor(...) self.vertex = { ... } end
@@ -103,7 +106,7 @@ for _, tile in ipairs(ui.tiles) do
 end
 local function Paint(values, bar)
     assert(S.SetMany("actionbars", values))
-    picker.set(bar or 1)
+    chosen = bar or 1
     ui.Paint()
 end
 local function Same(got, hex, what)
@@ -187,5 +190,4 @@ assert(ui.canvas.scale < 1, "the page arrows are not part of the preview's fit")
 Paint({ bar2Buttons = 4 }, 2)
 assert(not ui.arrows.shown, "page arrows show on another bar")
 
-picker.set(1)
 print("Action bar audit: Behavior reset, one-bar reset, recharge numbers and the preview samples passed")

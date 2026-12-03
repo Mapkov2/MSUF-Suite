@@ -51,8 +51,8 @@ hooksecurefunc=function(target,method,fn)
 end
 ActionButtonSpellAlertManager={}
 
-for _,file in ipairs({"Platform","Database","SuiteCatalog","Catalog/ActionBars","Bindings","Catalog/ActionBarConditions",
-    "Catalog/DataTexts","NameplateStyle","SuiteMigrations","Suite","HostBridge"}) do
+for _,file in ipairs({"Platform","Database","SuiteCatalog","Catalog/ActionBars","Bindings","Catalog/ActionBarConditions","Catalog/ActionBarFlyouts",
+    "Catalog/DataTexts","Catalog/Bags","NameplateStyle","SuiteMigrations","Suite","HostBridge"}) do
     assert(loadfile(root.."/MSUF_Suite/Core/"..file..".lua"))("MSUF_Suite",Suite)
 end
 assert(loadfile(root.."/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite",Suite)
@@ -414,25 +414,27 @@ assert(AB.BAR_WORK.FlyoutDirection.layout and AB.BAR_WORK.FadeDuration.visible a
     "the per-bar options lost their settings work")
 
 ------------------------------------------------------------------ options page wiring
--- Every per-bar setting belongs to one group of the page: that group's section
--- builds, resets and copies it (and the search finds it there).
+-- The page runs on the editor shell (pattern v2): every setting's part and group is the registry's
+-- (suite_actionbars_registry_contract.py). Every per-bar setting still belongs to one Copy To group
+-- (the manual paging text names its own bar's pages and is never copied).
 local page=assert(io.open(root.."/MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua","rb")):read("*a")
-local stop=assert(page:find("local function Preset",1,true))
+local stop=assert(page:find("------------------------------------------------------------------ Copy To",1,true))
 local values={}
 local P={Suite=Suite,S={},M={},W={},T={},Tr=function(text) return text end,
     catalog={actionbars={rules=rules}},Help=function(text) return text end,
-    Get=function(_,key) return values[key] end,Combat=function() return false end}
-local api=assert(loadstring(page:sub(1,stop-1).."return { groups = GROUPS, copy = CopyValues }"))("Options",P)
+    Get=function(_,key) return values[key] end,Combat=function() return false end,
+    ActionBarsAdapter={Bar=function() return 1 end,Available=function() return true end,BarOff=function() return false end}}
+local api=assert(loadstring(page:sub(1,stop-1).."return { groups = COPY_GROUPS, copy = CopyValues }"))("Options",P)
 local owner={}
-for _,section in ipairs(api.groups) do
-    for _,suffix in ipairs(section.suffixes) do
+for id,suffixes in pairs(api.groups) do
+    for _,suffix in ipairs(suffixes) do
         assert(not owner[suffix],suffix.." is in two groups")
-        owner[suffix]=section.id
+        owner[suffix]=id
     end
 end
 for key,rule in pairs(rules) do
     local suffix=rule.bar and key:match("^bar%d+(.+)$")
-    assert(not suffix or suffix=="ResumeVisibility" or owner[suffix],key.." belongs to no group of the page")
+    assert(not suffix or suffix=="ResumeVisibility" or suffix=="Paging" or owner[suffix],key.." belongs to no Copy To group")
 end
 assert(owner.Tooltip=="visibility" and owner.FadeDuration=="visibility" and owner.FlyoutDirection=="layout")
 values.bar1Tooltip,values.bar1FadeDuration,values.bar1FlyoutDirection=ENUM.TOOLTIP.NEVER,.4,ENUM.FLYOUT.LEFT

@@ -265,9 +265,30 @@ end
 local base="[vehicleui] vehicle; [overridebar] override; [possessbar] possess; [shapeshift] shapeshift; "
 local manual="[bar:2] 2; [bar:3] 3; [bar:4] 4; [bar:5] 5; [bar:6] 6; "
 local forms="[bonusbar:1] 7; [bonusbar:2] 8; [bonusbar:3] 9; [bonusbar:4] 10; "
-local c2={pagingModifiers=false,disableFormPaging=false,disableSkyridingPaging=false,pageShift=2,pageCtrl=3,pageAlt=4}
+do
+    local migrate = assert(Suite.SuiteMigrationSteps.ActionBarTriggerPages)
+    local bars = { pagingTarget = false, pageFriendly = 1, pageHostile = 6, pagingModifiers = true, pageCtrl = 1 }
+    migrate({ actionbars = bars })
+    assert(bars.pageFriendly == 0 and bars.savedPageFriendly == 1 and bars.pageHostile == 0
+        and bars.savedPageHostile == 6, "disabled target paging lost a dormant selection")
+    assert(bars.pageCtrl == 1 and bars.savedPageCtrl == 1 and bars.pageShift == 2 and bars.pageAlt == 4,
+        "an enabled modifier lost page one or one of its existing defaults")
+    assert(bars.pagingTarget == nil and bars.pagingModifiers == nil, "retired paging switches survived migration")
+    bars.pageFriendly = bars.savedPageFriendly
+    migrate({ actionbars = bars })
+    assert(bars.pageFriendly == 1 and bars.pageHostile == 0 and bars.savedPageHostile == 6,
+        "reapplying revision 41 changed the player's restored target page")
+    local empty = {}
+    migrate({ actionbars = empty })
+    assert(next(empty) == nil, "a partial import fabricated paging choices")
+end
+local c2={disableFormPaging=false,disableSkyridingPaging=false,pageShift=0,pageCtrl=0,pageAlt=0}
 assert(AB.PageDriver(c2)==base..manual..forms.."[bonusbar:5] 11; 1","default Mainline driver")
 assert(not AB.CustomPaging(c2))
+c2.pageFriendly=1
+assert(AB.PageDriver(c2)==base.."[help] 1; "..manual..forms.."[bonusbar:5] 11; 1" and AB.CustomPaging(c2),
+    "page 1 must take precedence over manual and form paging while friendly")
+c2.pageFriendly=0
 c2.disableFormPaging=true
 assert(AB.PageDriver(c2)==base..manual.."[bonusbar:5] 11; 1" and AB.CustomPaging(c2))
 -- Moonkin opt-out: bonus bar 4 alone stops paging; the forms opt-out covers it.
@@ -279,12 +300,12 @@ assert(AB.PageDriver(c2)==base..manual.."[bonusbar:1] 7; [bonusbar:2] 8; [bonusb
 c2.disableMoonkinPaging=false
 c2.disableFormPaging,c2.disableSkyridingPaging=false,true
 assert(AB.PageDriver(c2)==base..manual..forms.."1" and AB.CustomPaging(c2),"skyriding opt-out")
-c2.disableSkyridingPaging,c2.pagingModifiers,c2.pageShift=false,true,6
+c2.disableSkyridingPaging,c2.pageShift,c2.pageCtrl,c2.pageAlt=false,6,3,4
 assert(AB.PageDriver(c2)==base.."[mod:shift] 6; [mod:ctrl] 3; [mod:alt] 4; "..manual..forms.."[bonusbar:5] 11; 1")
 assert(AB.CustomPaging(c2),"modifier paging must route bar 1 keys to suite buttons")
 -- Forever: bonus bar 5 is the possess bar and always pages.
 Suite.Client.isForever=true
-c2.pagingModifiers,c2.disableSkyridingPaging=false,true
+c2.pageShift,c2.pageCtrl,c2.pageAlt,c2.disableSkyridingPaging=0,0,0,true
 assert(AB.PageDriver(c2)==base..manual..forms.."[bonusbar:5] 11; 1" and not AB.CustomPaging(c2),"Forever keeps possess paging")
 Suite.Client.isForever=false
 
@@ -295,13 +316,14 @@ do
     local vis = AB.ENUM.VISIBILITY
     local config = {
         bar9Visibility = vis.MOUSEOVER, bar4Visibility = vis.NEVER, bar5Visibility = vis.COMBAT,
-        pagingModifiers = true, pageShift = 2, pageCtrl = 3, pageAlt = 4,
-        pagingTarget = true, pageFriendly = 4, pageHostile = 5,
+        pageShift = 2, pageCtrl = 3, pageAlt = 4,
+        pageFriendly = 4, pageHostile = 5,
     }
     local available = "[bar:3] 3; [bar:5] 5; [bar:6] 6; "
     local expected = base .. "[mod:ctrl] 3; [harm] 5; " .. available .. forms .. "[bonusbar:5] 11; 1"
     assert(AB.PageDriver(config) == expected, "manual, modifier or target paging can borrow an enabled bar's page")
-    config.pagingModifiers, config.pagingTarget = false, false
+    config.pageShift, config.pageCtrl, config.pageAlt = 0, 0, 0
+    config.pageFriendly, config.pageHostile = 0, 0
     assert(AB.CustomPaging(config), "Blizzard's native bindings can bypass a reserved page")
     config.bar9Visibility, config.bar5Visibility = vis.NEVER, vis.NEVER
     assert(AB.PageDriver(config) == base .. manual .. forms .. "[bonusbar:5] 11; 1"

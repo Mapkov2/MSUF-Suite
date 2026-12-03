@@ -17,6 +17,8 @@ SecretMT.__index=Raise("index");SecretMT.__newindex=Raise("assignment");SecretMT
 local function Secret() return setmetatable({},SecretMT) end
 local function IsSecret(value) return getmetatable(value)==SecretMT end
 issecretvalue=IsSecret
+-- A secret value is no accessible table (12.x canaccesstable).
+canaccesstable=function(value) return type(value)=="table" and not IsSecret(value) end
 
 ------------------------------------------------------------------ callback isolation
 -- The client's securecallfunction reports an error to the error handler and
@@ -216,6 +218,7 @@ function Frame:IsShown() return self.shown end
 function Frame:IsVisible() return Visible(self) end
 function Frame:SetAlpha(value) self.alpha=value end
 function Frame:GetAlpha() return self.alpha end
+function Frame:SetIgnoreParentAlpha(value) self.ignoreParentAlpha=value end
 function Frame:SetPoint(...) Guard(self,"SetPoint");self.points[#self.points+1]={...} end
 function Frame:ClearAllPoints() Guard(self,"ClearAllPoints");self.points={} end
 function Frame:SetAllPoints(target) Guard(self,"SetAllPoints");self.points={{"ALL",target}} end
@@ -761,6 +764,7 @@ EventRegistry={
 }
 local tooltip={}
 GameTooltip={SetOwner=function(self,owner) self.owner=owner end,GetOwner=function(self) return self.owner end,
+    IsOwned=function(self,owner) return self.owner==owner end,
     SetAction=function(_,slot) tooltip.slot=slot end,Hide=function(self) self.owner=nil;tooltip.slot=nil end}
 GameTooltip_SetDefaultAnchor=function(tip,owner) tip.owner=owner end
 local bindings,overrides,overrideWrites,overrideClears={},{},0,0
@@ -783,6 +787,8 @@ ClearOverrideBindings=function()
 end
 local cvars={ActionButtonUseKeyDown=true,lockActionBars=true}
 GetCVarBool=function(name) return cvars[name]==true end
+-- The core catalog asks every module whether its client supports it; this client has no combined bags.
+C_CVar={GetCVar=function(name) if cvars[name]~=nil then return cvars[name] and "1" or "0" end end}
 local toggles={true,false,true,true,false,false,false}
 GetActionBarToggles=function() return unpack(toggles) end
 local forms=0
@@ -970,8 +976,8 @@ MSUF_NS={Client={Family="Mainline",Flavor="Mainline",SupportsEvent=function() re
 SlashCmdList={}
 MSUF_PixelLayoutRegion=function(frame) return frame end
 -- HostBridge: the bars ask it for MSUF's icon skin (none here: no MSUF_HostAPI).
-for _,file in ipairs({"Platform","Database","SuiteCatalog","Catalog/ActionBars","Bindings","Catalog/ActionBarConditions",
-    "Catalog/DataTexts","NameplateStyle","SuiteMigrations","Suite","HostBridge"}) do
+for _,file in ipairs({"Platform","Database","SuiteCatalog","Catalog/ActionBars","Bindings","Catalog/ActionBarConditions","Catalog/ActionBarFlyouts",
+    "Catalog/DataTexts","Catalog/Bags","NameplateStyle","SuiteMigrations","Suite","MinimizedWindows","HostBridge","HostBridgeRuntime","HostBridgeMenu"}) do
     assert(loadfile(root.."/MSUF_Suite/Core/"..file..".lua"))("MSUF_Suite",Suite)
 end
 assert(loadfile(root.."/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite",Suite)
@@ -983,6 +989,9 @@ assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", MSUFSu
 for _,file in ipairs({"Surfaces","Runtime","EditMode"}) do
     assert(loadfile(dofile(root .. "/tools/tests/runtime_files.lua")(root, file)..".lua"))("MSUF_Suite_Modules",private)
 end
+-- MSUF_Suite_Modules/Dialogs.lua owns the snapshot offer question that stopping
+-- the bars closes (suite_actionbar_snapshots_contract checks the offer itself).
+Suite.Suite.HideQuestion=Suite.Suite.HideQuestion or function() end
 local specID, specGroup=102,1
 C_SpecializationInfo={
     GetSpecialization=function() return 1 end,
@@ -990,7 +999,8 @@ C_SpecializationInfo={
     GetActiveSpecGroup=function() return specGroup end,
 }
 local RUNTIME={"Bootstrap","Bars","Decorations","Blizzard","Paging","VirtualActions","SnapshotNative","Snapshots","Visibility",
-    "Bindings","KeyAudit","Style","Masque","RangeText","MediaBorder","ExtraButtons","VirtualPaint","Paint","NativeButtons","Flush","Events","Controller"}
+    "Bindings","KeyAudit","Style","Masque","RangeText","MediaBorder","ExtraButtons","VirtualPaint","Paint","NativeButtons","Flush","Events",
+    "FlyoutSources","FlyoutFrames","Flyouts","FlyoutAPI","FlyoutEdit","Controller"}
 for _,file in ipairs(RUNTIME) do
     assert(loadfile((file=="Paint" and os.getenv("MSUF_ACTIONBARS_PAINT_SOURCE"))
         or root.."/MSUF_Suite_ActionBars/"..file..".lua"))("MSUF_Suite_ActionBars",private)
@@ -2378,12 +2388,12 @@ if nativeReuse then
     do
         local rec=Button(1,1)
         local saves={}
-        for _,key in ipairs({"bar1Visibility","bar3Visibility","bar4Visibility","bar5Visibility","pagingTarget","pageFriendly",
-                "pagingModifiers","pageShift","disableFormPaging","disableMoonkinPaging"}) do
+        for _,key in ipairs({"bar1Visibility","bar3Visibility","bar4Visibility","bar5Visibility","pageFriendly",
+                "pageShift","disableFormPaging","disableMoonkinPaging"}) do
             saves[key]=c[key]
         end
         assert(S.SetMany("actionbars",{bar1Visibility=1,bar3Visibility=6,bar4Visibility=6,bar5Visibility=6,
-            pagingTarget=true,pageFriendly=3,pagingModifiers=true,pageShift=4,
+            pageFriendly=3,pageShift=4,
             disableFormPaging=false,disableMoonkinPaging=false}))
         local function Page(page)
             Drivers()
@@ -2438,8 +2448,11 @@ if nativeReuse then
     -- called directly: hidden native state must catch up on driver reveal.
     do
         local rec, bar = Button(2,1), Bar(2)
-        local current, highlight = actions[61].current, c.castHighlight
-        c.castHighlight=true;M:Refresh()
+        local current, highlight, art = actions[61].current, c.castHighlight, c.borderArt
+        -- Only a Suite overlay (here Blizzard's frame art) shows the checked state itself; a flat
+        -- button leaves it to Blizzard (suite_actionbars_inactivity_contract checks that side).
+        c.castHighlight=true;assert(S.Set("actionbars","borderArt",2));RunTimers()
+        assert(rec.decorFancy,"Blizzard's frame art gave the reused button no Suite overlay")
         bar.header:SetAttribute("state-vis","hide")
         assert(bar.paintDormant,"native driver hide failed to park post-hooks")
         actions[61].current=true;rec.button:UpdateState()
@@ -2447,7 +2460,8 @@ if nativeReuse then
         bar.header:SetAttribute("state-vis","show")
         assert(not bar.paintDormant and rec.decorChecked==true and not rec.nativeStateDirty,
             "secure driver reveal failed current checked-state catch-up")
-        actions[61].current=current;c.castHighlight=highlight;M:Refresh()
+        actions[61].current=current;c.castHighlight=highlight
+        assert(S.Set("actionbars","borderArt",art));RunTimers()
     end
     TestQuickKeybind()
     TestQuickKeybindExit()
@@ -2466,7 +2480,7 @@ if nativeReuse then
     TestRevealCache()
     do
         local main=Button(1,1).button
-        assert(S.SetMany("actionbars",{pagingTarget=true,pageFriendly=3,bar1Visibility=1}))
+        assert(S.SetMany("actionbars",{pageFriendly=3,bar1Visibility=1}))
         conditions.help=true;Drivers();RunTimers()
         assert(main.attrs.actionpage==3 and main:CalculateAction()==25,"native test did not select its custom page")
         assert(S.Set("actionbars","enabled",false))
@@ -2670,12 +2684,12 @@ end
 combat=false
 MainBar.attrs.actionpage=7
 conditions["mod:shift"]=true
-assert(S.SetMany("actionbars",{disableFormPaging=false,pagingModifiers=true,pageShift=3}))
+assert(S.SetMany("actionbars",{disableFormPaging=false,pageShift=3}))
 RunTimers()
 assert(Bar(1).header.attrs.actionpage==3 and MainBar.attrs.actionpage==7,"modifier page is suite-only")
 assert(S.ActionBarPreviewSlot(1,1)==25,"menu preview followed Blizzard's page instead of the Suite's custom page")
 conditions["mod:shift"]=nil;conditions["bonusbar:1"]=nil;special.bonus=nil
-assert(S.SetMany("actionbars",{pagingModifiers=false}))
+assert(S.SetMany("actionbars",{pageShift=0}))
 RunTimers()
 assert(Bar(1).header.attrs.actionpage==1 and MainBar.attrs.actionpage==1 and not overrides["1"],"native routing restored")
 -- Moonkin opt-out: bonus bar 4 alone stays on page 1; the other forms page.
@@ -3416,10 +3430,12 @@ assert(S.Set("actionbars","procGlow",2));RunTimers()
 assert(M.context.frame.events.SPELL_ACTIVATION_OVERLAY_GLOW_SHOW,
     "enabling proc glows did not restore their listener")
 assert(S.Set("actionbars","rangeColoring",false));RunTimers()
-assert(not M.context.frame.events.ACTION_RANGE_CHECK_UPDATE and AB.Diagnostics.RangeReferences()==0,
+-- Range updates arrive on the context's direct frame (Events.lua SyncOptionalEvents, DIRECT).
+assert(not M.context.frame.events.ACTION_RANGE_CHECK_UPDATE and not M.context.directFrame.events.ACTION_RANGE_CHECK_UPDATE
+    and AB.Diagnostics.RangeReferences()==0,
     "disabled range coloring kept range checks or its event listener")
 assert(S.Set("actionbars","rangeColoring",true));RunTimers()
-assert(M.context.frame.events.ACTION_RANGE_CHECK_UPDATE and AB.Diagnostics.RangeReferences()>0,
+assert(M.context.directFrame.events.ACTION_RANGE_CHECK_UPDATE and AB.Diagnostics.RangeReferences()>0,
     "enabling range coloring did not restore its listener and checks")
 -- Slot changes in combat repaint, park later.
 combat=true
@@ -3543,9 +3559,9 @@ do
     combat=false;Broadcast("PLAYER_REGEN_ENABLED")
     assert(c.bar2Visibility==6,"a cancelled bar toggle still switched the bar")
     assert(S.ToggleActionBar(2) and c.bar2Visibility==old,"bar toggle lost resume mode after combat")
-    local driver=AB.PageDriver({pagingTarget=true,pageFriendly=3,pageHostile=4})
+    local driver=AB.PageDriver({pageFriendly=3,pageHostile=4})
     assert(driver:find("[help] 3; [harm] 4;",1,true) and driver:find("[vehicleui]",1,true)==1)
-    assert(AB.CustomPaging({pagingTarget=true}),"target paging did not route native key commands")
+    assert(AB.CustomPaging({pageFriendly=1}),"target paging did not route native key commands")
 end
 
 -- Static ornaments and custom feedback reuse native state/geometry.
@@ -3905,19 +3921,19 @@ GetBindingAction=function(key)
 end
 spellSlots[4050]={50}
 assert(S.ActionBarsBindingForSpell(4050)=="","harness: slot 50 starts without a key")
-c.pagingTarget,c.pageFriendly,c.pageHostile=true,1,5
+assert(S.SetMany("actionbars",{pageFriendly=1,pageHostile=5}))
 assert(S.ActionBarsBindingForSpell(4050)=="","bar 1's key appeared on a reserved target page")
 local keyLabelBar3Visibility=c.bar3Visibility
 c.bar3Visibility=AB.ENUM.VISIBILITY.NEVER
 assert(S.ActionBarsBindingForSpell(4050)=="2","a spell on a released target page lost bar 1's key")
-c.pagingTarget=false
-c.pagingModifiers,c.pageShift,c.pageCtrl,c.pageAlt=true,5,2,3
+assert(S.SetMany("actionbars",{pageFriendly=0,pageHostile=0}))
+assert(S.SetMany("actionbars",{pageShift=5,pageCtrl=2,pageAlt=3}))
 assert(S.ActionBarsBindingForSpell(4050)==S.KeyText("SHIFT-2"),"a spell on the Shift page lost its modified key")
 bindings.TOGGLEAUTORUN={"SHIFT-2"}
 assert(S.ActionBarsBindingForSpell(4050)=="","a modified key bound elsewhere was shown for bar 1")
 bindings.TOGGLEAUTORUN=nil
 c.bar3Visibility=keyLabelBar3Visibility
-c.pagingModifiers,c.pageShift,c.pageCtrl,c.pageAlt=false,2,3,4
+assert(S.SetMany("actionbars",{pageShift=0,pageCtrl=0,pageAlt=0}))
 bindings.ACTIONBUTTON3=nil
 bindings.MSUFSUITE_BAR10_BUTTON2=nil
 

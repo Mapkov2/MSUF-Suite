@@ -1,0 +1,200 @@
+local _, P = ...
+-- The action bar preview in the editor shell's preview column: the true preview
+-- (ActionBarsPreview.lua) sized to the column, its clicks selecting parts and
+-- the shell's "Select in preview" selecting handles (ActionBarsPreviewMeta.lua),
+-- the drags and resize grips (ActionBarsPreviewDrag.lua) on the selected
+-- handle and the shared motion driver (Menu/PreviewMotion.lua) for the samples
+-- that move in the game (ActionBarsPreviewMotion.lua). A click selects the
+-- element's part on the tab that holds its settings. Nothing runs per frame
+-- while idle: the column repaints on size changes and writes, the grips and
+-- the driver arm only while needed.
+local M = P.M
+local ID = "actionbars"
+local Preview, Meta, Adapter, Drag = P.ActionBarPreview, P.ActionBarsPreviewMeta, P.ActionBarsAdapter, P.ActionBarsPreviewDrag
+local Motion = P.ActionBarsPreviewMotion
+local PAD = 8
+-- The preview's least height (the bar, its selection bar and a margin): a column shorter than that,
+-- with the fields under it, scrolls (EditorShell.PreviewHeight) instead of clipping the preview.
+local MIN_HOST = 240
+
+local function Module() return P.EditorRegistry.Module(ID) end
+local function PreviewUi() return Adapter.preview end
+
+-- The handle a setting key moves, sizes or layers ("*KeybindX" on any bar -> "key").
+local FIELDS = { "move", "size", "width", "height", "layer" }
+function Adapter.HandleOf(partKey, key)
+    local template = type(key) == "string" and key:gsub("^bar%d+", "*") or nil
+    if template then
+        for handle, info in pairs(Meta.handles) do
+            for _, field in ipairs(FIELDS) do
+                for word in (info[field] or ""):gmatch("%S+") do
+                    if word == template and info.part == partKey then return handle, field end
+                end
+            end
+        end
+    end
+    local registry = Module().registry
+    local part = registry.Part(partKey)
+    local parent = part and part.parent and registry.Part(part.parent)
+    return part and part.handles[1] or parent and parent.handles[1] or "canvas"
+end
+
+------------------------------------------------------------------ grips
+local function Grips(ui)
+    if ui.grips then return ui.grips end
+    ui.grips = P.PreviewResize.New({ layer = ui.host,
+        spec = function(region) return Drag.SizeSpec(ui, region and region.abHandle, region) end,
+        begin = function()
+            ui.frozen = true
+            Motion.Fade(ui)
+        end,
+        finish = function()
+            ui.frozen = nil
+            ui.Paint()
+        end })
+    return ui.grips
+end
+
+-- Outlines the handle's region and puts the grips on it (the region names its handle).
+local function Show(ui, handle, focus)
+    local region = Preview.Region(ui, handle)
+    ui.selectedHandle = handle
+    if region then
+        region.abHandle = handle
+        Preview.Select(ui, handle, region, false)
+    end
+    Grips(ui):Attach(region)
+    Drag.Focus(ui, handle, region)
+    P.ActionBarsPreviewFields.Show(ui, handle, Adapter.Bar(), focus)
+    Motion.Fade(ui)
+    return region
+end
+
+------------------------------------------------------------------ selection
+-- A list click or a search hit: the part's element shows selected in the preview.
+function Adapter.Select(_, part)
+    local ui = PreviewUi()
+    if not ui then return nil end
+    local flyouts = part.key == "flyouts"
+    if ui.flyoutSample ~= flyouts then
+        ui.flyoutSample = flyouts
+        ui.Paint()
+    end
+    local handle = ui.clicked
+    if not (handle and Meta.handles[handle] and Meta.handles[handle].part == part.key) then handle = Adapter.HandleOf(part.key) end
+    ui.clicked = nil
+    Show(ui, handle)
+    return nil
+end
+
+-- "Select in preview" and geometry search hits: the element that key edits.
+function Adapter.SelectInPreview(partKey, key)
+    local ui = PreviewUi()
+    if not ui or P.Combat() then return false end
+    Show(ui, Adapter.HandleOf(partKey, key), key)
+    return true
+end
+
+-- A tab switch (EditorShell SetScope): the preview draws the new bar (All
+-- bars keeps the last one), and the grips, drags and exact fields bind the
+-- keys of the new tab; the top bar's buttons follow.
+function Adapter.OnScope(scope)
+    Adapter.Bar()
+    -- A part the new tab does not hold (a shared part on a bar tab) gives way to the whole bar
+    -- (the shell drops the inspected part itself after this hook).
+    local shell, registry = Module().nav and Module().nav.ui, Module().registry
+    local part = shell and shell.inspectedKey and registry.Part(shell.inspectedKey)
+    local dropped = part and scope and not registry.HasScope(part.applies, scope)
+    local ui = PreviewUi()
+    if not ui then return end
+    if dropped then ui.selectedHandle = "canvas" end
+    ui.Paint()
+    if ui.selectedHandle then Show(ui, ui.selectedHandle) end
+    if ui.shell and ui.shell.copy then ui.shell.copy:SetEnabled(not Adapter.AllBars() and not P.Combat()) end
+end
+
+------------------------------------------------------------------ paint and motion
+-- The spell alert sample pulses like the game's looping alert (an engine
+-- AnimationGroup, no Lua per frame); the cooldown and recharge samples and the
+-- mouseover fade follow every paint (ActionBarsPreviewMotion.lua). The shared
+-- driver plays them only while the preview shows and out of combat (Meta.motion).
+local pulses = setmetatable({}, { __mode = "k" })
+local function Animate(ui)
+    local motion, alert = ui.motion, nil
+    if not motion then return end
+    for _, tile in ipairs(ui.tiles) do
+        if not alert and tile:IsShown() and tile.alert and tile.alert:IsShown() then alert = tile.alert end
+    end
+    if alert and not pulses[alert] and alert.CreateAnimationGroup then pulses[alert] = P.PreviewMotion.Pulse(alert, .45, 1, .6) end
+    motion:Group("glow", alert and pulses[alert] or nil)
+    Motion.Samples(ui)
+    Motion.Fade(ui)
+    motion:Refresh()
+end
+
+-- A grip gesture resizes the region itself; the preview repaints once on release.
+local function Freeze(ui)
+    local paint = ui.Paint
+    ui.motion = P.PreviewMotion.New(ui.host, { fps = 10 })
+    ui.Paint = function()
+        if ui.frozen then return end
+        paint()
+        Drag.Sync(ui)
+        Animate(ui)
+    end
+end
+
+------------------------------------------------------------------ the column
+local function Fit(ui, column)
+    local width, height = math.floor(column:GetWidth() or 0), math.floor(column:GetHeight() or 0)
+    if width < 100 or height < 100 then return end
+    local fields = ui.fieldsHeight > 0 and ui.fieldsHeight + PAD or 0
+    ui.width = width - 2 * PAD
+    ui.zoomBar:Layout(ui.width)
+    local top = PAD + ui.zoomBar.rowHeight + P.PreviewToolbar.BELOW
+    ui.height = math.max(MIN_HOST, height - top - PAD - fields)
+    ui.host:SetPoint("TOPLEFT", column, "TOPLEFT", PAD, -top)
+    P.EditorShell.PreviewHeight(ui.shell, MIN_HOST + top + PAD + fields)
+    ui.host:SetSize(ui.width, ui.height)
+    P.PreviewInteraction.SizeBar(ui.selection, ui.width)
+    ui.Paint()
+end
+
+-- The fields under the preview changed their height: the preview takes what is left of the column.
+local function FieldsChanged(ui, column)
+    Fit(ui, column)
+end
+
+-- The preview column of the shell (spec.preview): returns { frame, ui }.
+function P.ActionBarsPreviewHost(ctx, shell, parent)
+    local column = CreateFrame("Frame", nil, parent)
+    column:SetSize(420, 320)
+    Preview.Build(ctx, column, -PAD, 400, 300, Adapter.Bar)
+    local ui = ctx._msufSuiteActionBarPreview
+    ui.host:ClearAllPoints()
+    ui.host:SetPoint("TOPLEFT", column, "TOPLEFT", PAD, -PAD)
+    Adapter.preview, ui.shell = ui, shell
+    ui.zoom = P.PreviewToolbar.NewZoom(function() ui.Paint() end)
+    ui.zoomBar = P.PreviewToolbar.New(column, { actions = ui.zoom.actions })
+    ui.zoomBar:SetPoint("TOPLEFT", column, "TOPLEFT", PAD, -PAD)
+    local clip = CreateFrame("Frame", nil, ui.host)
+    clip:SetPoint("TOPLEFT", ui.host, "TOPLEFT")
+    clip:SetPoint("BOTTOMRIGHT", ui.host, "BOTTOMRIGHT", 0, 40)
+    clip:SetClipsChildren(true)
+    ui.canvas:SetParent(clip)
+    -- A click selects the element's part, on the tab that holds its settings.
+    ui.onSelect = function(handle)
+        local info = Meta.handles[handle]
+        local part = info and info.part or Module().spec.global
+        ui.clicked = handle
+        Module().nav.SelectPart(part, { show = true, kind = Adapter.ScopeFor(part) })
+    end
+    Drag.Attach(ui)
+    Motion.Attach(ui)
+    Freeze(ui)
+    P.ActionBarsPreviewFields.Build(ctx, ui, column)
+    ui.onFields = function() FieldsChanged(ui, column) end
+    column:SetScript("OnSizeChanged", function() Fit(ui, column) end)
+    M.TrackRefresh(ctx, function() if ui.selectedHandle and column:IsVisible() then Show(ui, ui.selectedHandle) end end)
+    return { frame = column, ui = ui }
+end

@@ -57,13 +57,23 @@ local function LegacyCooldown(cooldown, start, duration, enabled)
     end
 end
 
+-- A sample frozen for reduced motion (ActionBarsPreviewMotion.lua) runs again
+-- before it is cleared, so no live cooldown is ever read into a paused frame.
+local function Release(cooldown)
+    if rawget(cooldown, "abStill") then
+        cooldown.abStill = nil
+        cooldown:Resume()
+    end
+    cooldown:Clear()
+end
+
 function Preview.Read(tile, bar, ordinal, config)
     tile.key:SetText(Preview.Key(bar, ordinal, config))
     tile.count:SetText("")
     tile.count:SetAlpha(1)
     tile.name:SetText("")
-    tile.cooldown:Clear()
-    tile.chargeCooldown:Clear()
+    Release(tile.cooldown)
+    Release(tile.chargeCooldown)
     local texture, filled
     if bar == ENUM.BAR.INDEPENDENT then
         tile.slot = nil
@@ -89,19 +99,21 @@ function Preview.Read(tile, bar, ordinal, config)
     tile.icon:SetTexture(texture)
     tile.filled = filled == true
     tile.icon:SetShown(tile.filled)
-    tile.glow = false
+    tile.glow, tile.assist, tile.cooldownSample, tile.rechargeSample = false, false, false, false
     -- The color setting the bar's own paint tints this button with.
     tile.tint = bar <= LAST_ACTION and S.ActionBarPreviewTint and S.ActionBarPreviewTint(bar, ordinal) or nil
 end
 
--- Out of range and a spell alert are short-lived on a real bar, so their
--- options would almost never show. While an option is on, the second button
--- the preview displays wears the out-of-range color and the third the alert
--- glow (the last button when fewer show), on a sample icon if the slot is
--- empty. Stance and pet buttons have neither state. `displayed` lists the
--- `shown` buttons in order, after Preview.Read.
+-- Out of range, a spell alert and a rotation recommendation are short-lived
+-- on a real bar, so their options would almost never show. While an option is
+-- on, the second button the preview displays wears the out-of-range color,
+-- the third the alert glow and the fourth the recommendation (Retail; the last
+-- button when fewer show), on a sample icon if the slot is empty. Stance and
+-- pet buttons have none of these states. `displayed` lists the `shown`
+-- buttons in order, after Preview.Read.
 local SAMPLE_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
-local SAMPLE_RANGE, SAMPLE_GLOW = 2, 3
+local SAMPLE_RANGE, SAMPLE_GLOW, SAMPLE_ASSIST = 2, 3, 4
+local SAMPLE_CHARGES = "1"
 local function SampleTile(displayed, shown, position)
     local tile = displayed[math.min(position, shown)]
     if not tile.filled then
@@ -111,10 +123,44 @@ local function SampleTile(displayed, shown, position)
     end
     return tile
 end
+-- Whether a cooldown frame runs now (a secret live one counts as running).
+function Preview.CooldownRunning(cooldown)
+    local _, duration = cooldown:GetCooldownTimes()
+    if IsSecret(duration) then return true end
+    return type(duration) == "number" and duration > 0
+end
 function Preview.Sample(displayed, shown, bar, config)
-    if shown == 0 or bar > LAST_ACTION then return end
-    if config.rangeColoring then SampleTile(displayed, shown, SAMPLE_RANGE).tint = "rangeColor" end
-    if config.procGlow ~= ENUM.PROC_GLOW.NONE then SampleTile(displayed, shown, SAMPLE_GLOW).glow = true end
+    if shown == 0 then return end
+    if bar <= LAST_ACTION then
+        if config.rangeColoring then SampleTile(displayed, shown, SAMPLE_RANGE).tint = "rangeColor" end
+        if config.procGlow ~= ENUM.PROC_GLOW.NONE then SampleTile(displayed, shown, SAMPLE_GLOW).glow = true end
+        if not Suite.Client.isForever and config.assistStyle ~= ENUM.ASSIST_STYLE.BLIZZARD then
+            SampleTile(displayed, shown, SAMPLE_ASSIST).assist = true
+        end
+    end
+    -- No live cooldown on the bar: the first button with an action runs a sample
+    -- one (the preview's motion driver loops it), so the countdown shows and moves.
+    local live, first, recharging = false, nil, false
+    for index = 1, shown do
+        local tile = displayed[index]
+        live = live or Preview.CooldownRunning(tile.cooldown)
+        recharging = recharging or Preview.CooldownRunning(tile.chargeCooldown)
+        first = first or tile.filled and tile or nil
+    end
+    if first and not live then first.cooldownSample = true end
+    -- No live recharge on an action bar: the last other button is a spell with
+    -- two charges, one left and one recharging (the driver loops the recharge),
+    -- so the charge count, the recharge edge and its numbers show.
+    if bar > LAST_ACTION or recharging then return end
+    for index = shown, 1, -1 do
+        if not displayed[index].cooldownSample then
+            local tile = SampleTile(displayed, shown, index)
+            tile.rechargeSample = true
+            tile.count:SetText(SAMPLE_CHARGES)
+            tile.count:SetAlpha(1)
+            return
+        end
+    end
 end
 
 -- Page arrows hang beside bar 1 only: the side they sit on ("LEFT" or
