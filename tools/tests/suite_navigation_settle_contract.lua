@@ -322,6 +322,21 @@ local function Reset(clamped, distance)
     module:Refresh()
 end
 
+-- An instance can withhold the distance while the destination is still valid.
+do
+    Reset(false, 400)
+    Sample()
+    assert(module.model.valid == true, "navigation restriction fixture did not show a destination")
+    local distance, clamped = C_Navigation.GetDistance, C_Navigation.WasClampedToScreen
+    C_Navigation.GetDistance = function() end
+    C_Navigation.WasClampedToScreen = function() error("read clamping after position access was denied") end
+    Sample()
+    assert(module.model.valid ~= true, "navigation kept stale distance after position access was denied")
+    C_Navigation.GetDistance, C_Navigation.WasClampedToScreen = distance, clamped
+    Sample()
+    assert(module.model.valid == true, "navigation did not recover when position access returned")
+end
+
 -- 1. Settling. One completed sample, then 10 s of 0.1 s ticks: samples on ticks 10, 20, ... 100.
 -- A sample that finds what the marker shows reads the position, the pointer and the centre once
 -- each and writes nothing: no paint, no placement.

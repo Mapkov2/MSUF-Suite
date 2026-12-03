@@ -123,9 +123,11 @@ end
 
 local function ReadPosition(self)
     local valid = C_Navigation.HasValidScreenPosition()
-    local distance, clamped, state = C_Navigation.GetDistance(), C_Navigation.WasClampedToScreen(), C_Navigation.GetTargetState()
-    if not Public(valid) or valid ~= true or not Finite(distance) or distance <= 0
-        or not Public(clamped) or not Public(state) then return false end
+    if not Public(valid) or valid ~= true then return false end
+    local distance = C_Navigation.GetDistance()
+    if not Finite(distance) or distance <= 0 then return false end
+    local clamped, state = C_Navigation.WasClampedToScreen(), C_Navigation.GetTargetState()
+    if not Public(clamped) or not Public(state) then return false end
     local model, config, states = self.model, self.config, Enum.NavigationState
     model.valid, model.distance, model.clamped = true, distance, clamped == true
     model.occluded = state == states.Occluded
