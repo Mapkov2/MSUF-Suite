@@ -1,0 +1,315 @@
+local _, P = ...
+-- Speech bubbles and the whisper messenger in the Chat preview (pattern v2:
+-- every element that is on is in the preview, its sizes edited by grips).
+-- Two more views beside the chat window, picked in the shared preview toolbar
+-- (Menu/PreviewToolbar.lua: Chat window | Speech bubbles | Whisper messenger;
+-- a view's button shows only while it is on, the switch only with two views)
+-- or by selecting one of their parts. Preview-only replicas of the runtime looks:
+--   bubbles   MSUF_Suite_Chat/Bubbles.lua Paint: every source with the MSUF
+--             look, in its own look or the shared one (font, text size and
+--             color, fill and opacity, 1 px edge, padding; the text wraps at
+--             its width)
+--   messenger MSUF_Suite_Chat/MessengerWindow.lua: the window at its width
+--             and height with heading, conversation list, text size and the
+--             reply line
+-- A click on a bubble selects the Speech bubbles part, on the messenger the
+-- Whisper messenger part; empty canvas selects the view's own part.
+local Extras, ID, MESSENGER = {}, "chat", "chatMessenger"
+P.ChatPreviewExtras = Extras
+local Tr = P.Tr
+local GAP, FIT = 10, 216
+local VIEWS = { { id = "chat", label = "Chat window" }, { id = "bubbles", label = "Speech bubbles" },
+    { id = "messenger", label = "Whisper messenger" } }
+local PART = { chat = "chat", bubbles = "bubbles", messenger = "messenger" }
+local SHARED = { font = "bubbleFont", size = "bubbleFontSize", text = "bubbleTextColor", fill = "bubbleBackground",
+    opacity = "bubbleAlpha", edge = "bubbleBorder", pad = "bubblePadding", width = "bubbleMaxWidth" }
+local OWN = { font = "bubbleFont", size = "bubbleSize", text = "bubbleText", fill = "bubbleFill",
+    opacity = "bubbleOpacity", edge = "bubbleEdge", pad = "bubblePad", width = "bubbleWidth" }
+-- MessengerWindow.lua: list width, header, input height, padding, tab height.
+local LIST, HEADER, INPUT, PAD, TAB = 140, 46, 24, 12, 20
+
+local function Get(key) return P.Get(ID, key) end
+
+function Extras.Sources() return P.Suite.ChatBubbleSources end
+-- A bubble handle covers its text box; its text is this FontString (font grips, size fields).
+Extras.fontRegions = setmetatable({}, { __mode = "k" })
+
+-- The view a part lives in.
+function Extras.ViewOf(partKey)
+    if partKey == "bubbles" then return "bubbles" end
+    if partKey == "messenger" then return "messenger" end
+    return "chat"
+end
+
+-- Whether a view has something to show (only what is on).
+function Extras.Available(view)
+    if view == "bubbles" then
+        if not Get("styleBubbles") then return false end
+        for _, source in ipairs(Extras.Sources()) do
+            if Get("bubbleStyle" .. source.key) then return true end
+        end
+        return false
+    end
+    if view == "messenger" then return P.Available(MESSENGER) == true and P.Get(MESSENGER, "enabled") == true end
+    return true
+end
+
+-- A source's look value: its own while "own bubble look" is on, else the shared one.
+function Extras.Look(source, part)
+    if Get("bubbleOwn" .. source.key) then return Get(OWN[part] .. source.key), OWN[part] .. source.key end
+    return Get(SHARED[part]), SHARED[part]
+end
+
+local function Fill(owner, layer)
+    local texture = owner:CreateTexture(nil, layer)
+    texture:SetColorTexture(1, 1, 1, 1)
+    return texture
+end
+
+local function Tint(texture, hex, alpha)
+    local r, g, b = P.Suite.RGB(hex)
+    texture:SetColorTexture(r, g, b, alpha or 1)
+end
+
+local function Edges(owner, around)
+    local edges = {}
+    for index = 1, 4 do
+        local edge = Fill(owner, "BORDER")
+        local side = ({ "TOP", "BOTTOM", "LEFT", "RIGHT" })[index]
+        if index <= 2 then
+            edge:SetPoint(side .. "LEFT", around, side .. "LEFT")
+            edge:SetPoint(side .. "RIGHT", around, side .. "RIGHT")
+            edge:SetHeight(1)
+        else
+            edge:SetPoint("TOP" .. side, around, "TOP" .. side)
+            edge:SetPoint("BOTTOM" .. side, around, "BOTTOM" .. side)
+            edge:SetWidth(1)
+        end
+        edges[index] = edge
+    end
+    return edges
+end
+
+------------------------------------------------------------------ bubbles
+local function NewBubble(ui, stage, source)
+    local bubble = { source = source, box = CreateFrame("Frame", nil, stage) }
+    bubble.fill = Fill(bubble.box, "BACKGROUND")
+    bubble.edges = Edges(bubble.box, bubble.fill)
+    bubble.body = CreateFrame("Frame", nil, bubble.box)
+    bubble.text = bubble.body:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    bubble.text:SetPoint("TOPLEFT", bubble.body, "TOPLEFT", 0, 0)
+    bubble.text:SetJustifyH("LEFT")
+    -- Longer than the widest bubble text, so the width shows how the text wraps.
+    bubble.text:SetText(Tr("Meet me at the bank, the raid starts in ten minutes. Bring flasks, food and repair before the first pull."))
+    bubble.handle = ui.addHandle(ui, bubble.body, { id = "bubble" .. source.key, control = "bubbleWidth" .. source.key,
+        section = "bubbles", label = source.label }, 3)
+    Extras.fontRegions[bubble.handle] = bubble.text
+    return bubble
+end
+
+local function PaintBubble(bubble, y)
+    local source = bubble.source
+    local font = P.Suite.ResolveFont(Extras.Look(source, "font")) or P.Suite.GlobalFontPath()
+    local text, width = bubble.text, Extras.Look(source, "width")
+    text:SetFont(font, Extras.Look(source, "size"), "")
+    local r, g, b = P.Suite.RGB(Extras.Look(source, "text"))
+    text:SetTextColor(r, g, b, 1)
+    text:SetWidth(width)
+    local natural = text:GetUnboundedStringWidth()
+    local shown = math.max(1, math.min(width, math.ceil(natural)))
+    text:SetWidth(shown)
+    local height = math.max(1, math.ceil(text:GetStringHeight() or 14))
+    local pad = Extras.Look(source, "pad")
+    bubble.body:SetSize(shown, height)
+    bubble.box:SetSize(shown + 2 * pad, height + 2 * pad)
+    bubble.box:ClearAllPoints()
+    bubble.box:SetPoint("TOPLEFT", bubble.box:GetParent(), "TOPLEFT", GAP, -y)
+    bubble.body:ClearAllPoints()
+    bubble.body:SetPoint("TOPLEFT", bubble.box, "TOPLEFT", pad, -pad)
+    bubble.fill:ClearAllPoints()
+    bubble.fill:SetPoint("TOPLEFT", bubble.body, "TOPLEFT", -pad, pad)
+    bubble.fill:SetPoint("BOTTOMRIGHT", bubble.body, "BOTTOMRIGHT", pad, -pad)
+    Tint(bubble.fill, Extras.Look(source, "fill"), Extras.Look(source, "opacity") / 100)
+    for _, edge in ipairs(bubble.edges) do Tint(edge, Extras.Look(source, "edge"), 1) end
+    return shown + 2 * pad, height + 2 * pad
+end
+
+local function PaintBubbles(ui, view)
+    view.bubbles = view.bubbles or {}
+    local y, wide = GAP, 0
+    for index, source in ipairs(Extras.Sources()) do
+        local bubble = view.bubbles[index] or NewBubble(ui, view.stage, source)
+        view.bubbles[index] = bubble
+        local on = Get("styleBubbles") and Get("bubbleStyle" .. source.key) == true
+        bubble.box:SetShown(on)
+        bubble.handle:SetShown(on and ui.view == "bubbles")
+        if on then
+            local width, height = PaintBubble(bubble, y)
+            y, wide = y + height + GAP, math.max(wide, width)
+        end
+    end
+    return wide + 2 * GAP, y
+end
+
+------------------------------------------------------------------ messenger
+local function Label(owner, text, size)
+    local label = owner:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    label:SetFont(P.Suite.GlobalFontPath(), size or 12, "")
+    label:SetText(text)
+    label:SetJustifyH("LEFT")
+    return label
+end
+
+local function BuildMessenger(ui, view)
+    local frame = CreateFrame("Frame", nil, view.stage)
+    frame:SetPoint("TOPLEFT", view.stage, "TOPLEFT", GAP, -GAP)
+    local m = { frame = frame, fill = Fill(frame, "BACKGROUND") }
+    m.fill:SetAllPoints(frame)
+    m.fill:SetColorTexture(.035, .049, .068, .99)
+    for _, edge in ipairs(Edges(frame, frame)) do edge:SetColorTexture(.25, .36, .49, .85) end
+    m.heading = Label(frame, "", 14)
+    P.SetTranslatedText(m.heading, Tr("Whispers"))
+    m.heading:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -14)
+    m.tabs = {}
+    for index, name in ipairs({ "Kaelith", "Lyria" }) do
+        local tab = CreateFrame("Frame", nil, frame)
+        tab:SetSize(LIST, TAB)
+        tab:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -HEADER - 6 - (index - 1) * (TAB + 2))
+        local back = Fill(tab, "BACKGROUND")
+        back:SetAllPoints(tab)
+        Tint(back, index == 1 and "2a3a4a" or "1a222b", .92)
+        local marker = Fill(tab, "ARTWORK")
+        marker:SetPoint("TOPLEFT")
+        marker:SetPoint("BOTTOMLEFT")
+        marker:SetWidth(2)
+        Tint(marker, "57c7df", index == 1 and 1 or 0)
+        Label(tab, name, 12):SetPoint("LEFT", tab, "LEFT", 8, 0)
+        m.tabs[index] = tab
+    end
+    m.text = Label(frame, "")
+    m.text:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD + LIST + PAD, -HEADER - 6)
+    m.input = Fill(frame, "ARTWORK")
+    m.input:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", PAD + LIST + PAD, PAD)
+    m.input:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PAD, PAD)
+    m.input:SetHeight(INPUT)
+    Tint(m.input, "1a222b", .92)
+    m.handle = ui.addHandle(ui, frame, { id = "messenger", control = "chatMessenger:width", section = "messenger",
+        label = "Whisper messenger" }, 3)
+    m.textHandle = ui.addHandle(ui, m.text, { id = "messengerText", control = "chatMessenger:fontSize",
+        section = "messenger", label = "Whisper messenger" }, 4)
+    view.messenger = m
+    return m
+end
+
+local function PaintMessenger(ui, view)
+    local m = view.messenger or BuildMessenger(ui, view)
+    local width, height = P.Get(MESSENGER, "width"), P.Get(MESSENGER, "height")
+    m.frame:SetSize(width, height)
+    m.text:SetFont(P.Suite.GlobalFontPath(), P.Get(MESSENGER, "fontSize"), "")
+    m.text:SetWidth(math.max(1, width - LIST - 3 * PAD))
+    m.text:SetText(P.ChatPreviewText.Whisper())
+    m.handle:SetShown(ui.view == "messenger")
+    m.textHandle:SetShown(ui.view == "messenger")
+    m.textHandle:ClearAllPoints()
+    m.textHandle:SetAllPoints(m.text)
+    return width + 2 * GAP, height + 2 * GAP
+end
+
+------------------------------------------------------------------ views
+local function Stage(ui)
+    local view = { stage = CreateFrame("Frame", nil, ui.canvas) }
+    view.stage:SetPoint("TOP", ui.viewport, "TOP", 0, 0)
+    view.stage:Hide()
+    return view
+end
+
+-- Fits a view's stage into the canvas (as the chat window's stage).
+local function Fit(ui, view, width, height)
+    local fit = math.min(2, (ui.width - 24) / math.max(1, width), (ui.fitHeight or FIT) / math.max(1, height))
+    local scale = ui.zoom:Scale(fit)
+    view.stage:SetScale(scale)
+    view.stage:SetSize(width, height)
+    ui.viewport:SetHeight(math.max(40, height * scale))
+end
+
+-- The canvas sits under the toolbar while it shows.
+local function PlaceViewport(ui, height)
+    ui.viewport:ClearAllPoints()
+    ui.viewport:SetPoint("TOPLEFT", ui.header, "TOPLEFT", 8, height > 0 and -8 - height - P.PreviewToolbar.BELOW or -8)
+end
+
+local function PaintToolbar(ui)
+    local bar = ui.previewToolbar
+    if bar.rowWidth ~= ui.width then bar:Layout(ui.width) end
+    bar:Refresh()
+end
+
+function Extras.Build(ui)
+    ui.view, ui.views = "chat", { bubbles = Stage(ui), messenger = Stage(ui) }
+    ui.zoom = P.PreviewToolbar.NewZoom(function() if ui.runtimeRefresh then ui.runtimeRefresh() end end)
+    local bar = P.PreviewToolbar.New(ui.header, {
+        actions = ui.zoom.actions, views = VIEWS, view = function() return ui.view end, viewShown = Extras.Available,
+        setView = function(view) Extras.Show(ui, view, true) end,
+        onHeight = function(height) PlaceViewport(ui, height) end,
+    })
+    bar:SetPoint("TOPLEFT", ui.header, "TOPLEFT", 8, -8)
+    ui.previewToolbar = bar
+end
+
+-- The handles of a view that is not shown take no clicks and no selection.
+local function HideHandles(view)
+    for _, bubble in ipairs(view.bubbles or {}) do bubble.handle:Hide() end
+    if view.messenger then
+        view.messenger.handle:Hide()
+        view.messenger.textHandle:Hide()
+    end
+end
+
+-- Paints the shown view (after every chat repaint); the others stay as they were.
+function Extras.Refresh(ui)
+    if not ui.views then return end
+    if not Extras.Available(ui.view) then
+        -- Its feature was turned off: back to the chat window, painted at once.
+        ui.view = "chat"
+        P.ChatPreview.Select(ui, nil, true)
+        ui.repaintChat = true
+    end
+    for key, view in pairs(ui.views) do
+        view.stage:SetShown(ui.view == key)
+        if ui.view == key then
+            local width, height
+            if key == "bubbles" then width, height = PaintBubbles(ui, view) else width, height = PaintMessenger(ui, view) end
+            Fit(ui, view, width, height)
+        else
+            HideHandles(view)
+        end
+    end
+    ui.stage:SetShown(ui.view == "chat")
+    if ui.view == "chat" and ui.canvasHeight then ui.viewport:SetHeight(ui.canvasHeight) end
+    PaintToolbar(ui)
+    if ui.repaintChat and ui.runtimeRefresh and not ui.repaintingChat then
+        ui.repaintChat, ui.repaintingChat = nil, true
+        ui.runtimeRefresh()
+        ui.repaintingChat = nil
+    end
+end
+
+-- Switches the view; select: also select the view's own part (toolbar click).
+function Extras.Show(ui, view, select)
+    if P.Combat() or not Extras.Available(view) then return false end
+    local changed = ui.view ~= view
+    ui.view = view
+    if changed then
+        P.ChatPreview.Select(ui, nil, true)
+        Extras.Refresh(ui)
+        -- The chat window skipped its paints while hidden: paint it now.
+        if view == "chat" and ui.runtimeRefresh then ui.runtimeRefresh() end
+        -- The chat window's live samples pause while another view shows.
+        P.ChatPreviewMotion.Refresh(ui)
+    end
+    if select and ui.onView then ui.onView(PART[view]) end
+    return true
+end
+
+-- The part an empty canvas click selects in the shown view.
+function Extras.ViewPart(ui) return PART[ui.view or "chat"] end

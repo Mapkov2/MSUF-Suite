@@ -3,6 +3,7 @@ local flavor, host = arg[2] or "Mainline", arg[3] or root .. "/../MidnightSimple
 local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
 local mw = MenuWorld.Open(host, flavor, { locale = "deDE", beforeCore = function(world)
     local widgets = world.widgets.Methods
+    widgets.IsProtected = widgets.IsProtected or function() return false end
     -- The host window draws caption glyphs with native Line methods.
     widgets.SetThickness = widgets.SetThickness or function(self, thickness) self.fixtureThickness = thickness end
     widgets.SetStartPoint = widgets.SetStartPoint or function(self, ...) self.fixtureStartPoint = { ... } end
@@ -55,13 +56,10 @@ local function File(path, addon, ns)
     local patches = {
         messagePriority = { "ChatPreview.lua", "ui.addHandle(ui, line, spec, 2)", "ui.addHandle(ui, line, spec, -1)" },
         messageHover = { "ChatPreview.lua", "local highlighted = hovered or selected", "local highlighted = selected" },
-        messageLayer = { "ChatPreviewLayers.lua", "for _, handle in ipairs(ui.messageHandles) do Mask(ui, handle) end", "" },
         nativeDrag = { "ChatPreview.lua", "manualDrag = true, ", "" },
-        demoTopic = { "ChatWorkspace.lua", 'sections = "tools historyRules spamFilterRules text sounds highlight keywordAlerts_module"',
-            'sections = "tools historyRules spamFilterRules sounds highlight keywordAlerts_module"' },
         clickThreshold = { "ChatPreview.lua", "pixels = true, threshold = 4", "threshold = 2" },
         follow = { "ChatPreview.lua", 'follow = handle.follow, ', '' },
-        layerMask = { "ChatPreviewLayers.lua", 'if layers.input == false then Mask(ui, parts.input) end', '' },
+        sidebarHandle = { "ChatPreview.lua", '{ id = "sidebar", control', '{ id = "sidebarBody", control' },
         previewCombat = { "MSUF_Suite_Chat/Positions.lua", 'not self.preview and C.LayoutLocked()',
             'C.LayoutLocked()', 'function C.OffsetNative(self, region, x, y)' },
         parent = { "ChatPreview.lua", 'region:IsObjectType("FontString") and region:GetParent() or region', 'region' },
@@ -71,18 +69,14 @@ local function File(path, addon, ns)
         origin = { "ChatPreviewPositions.lua", 'if spec.icon and not P.Get(ID, spec.prefix .. "Moved") then', 'if false then' },
         reset = { "ChatPreviewPositions.lua", 'if spec.icon then values[prefix .. "Moved"] = false end', '' },
         profile = { "ChatPreview.lua", 'token.current() and token.config == P.S.Config(ID)', 'true' },
-        legacy = { "ChatPreview.lua", 'if P.W.FocusCollapsibleSection and P.W.FocusCollapsibleSection(body, { persist = true, flash = true }) then return true end', '' },
-        sectionJump = { "ChatPreview.lua", 'if P.ChatPreviewLinks.Open(ui, spec) then return true end', '' },
         toolLink = { "ChatPreviewLinks.lua", '"headerToolbar", "copyMessages", "toolbarLocked"',
             '"headerToolbar", "inputHeight", "toolbarLocked"' },
         clockLink = { "ChatPreviewLinks.lua", 'handle:SetShown(region:IsShown())', '' },
-        legacyPersistence = { "ChatPreview.lua", 'persist = true, flash = true', 'flash = true' },
-        navigationPlacement = { "ChatPreview.lua", 'handle.canMove and handle:IsVisible()',
-            'handle.canMove and handle:IsVisible() and R.Allowed(handle.spec)' },
-        navigationEnable = { "ChatPreview.lua", 'self.openButton:SetEnabled(enabled)',
-            'self.openButton:SetEnabled(enabled and handle and R.Allowed(handle.spec))' },
-        navigationCombat = { "ChatPreview.lua", 'ui.inCombat or P.Combat() or not ui.header:IsVisible()', 'not ui.header:IsVisible()' },
-        accordion = { "ChatPreviewPositions.lua", 'if R.keys[rule.key] then positions', 'if false then positions' },
+        -- P3 (owner default): the unanchored window moves and takes the anchor, as in Edit Mode.
+        navigationPlacement = { "ChatPreviewPositions.lua", 'spec.gate or spec.lock or spec.prefix', 'spec.gate or spec.prefix' },
+        navigationEnable = { "ChatPreviewPositions.lua", 'if spec.lock then values[spec.lock] = true end', '' },
+        navigationCombat = { "ChatEditorPreview.lua", 'if chat.inCombat or P.Combat() then return false end', '' },
+        partSelect = { "ChatEditorPreview.lua", 'if meta then return meta.part, handle end', 'if false then return meta.part, handle end' },
         axisProfile = { "ChatPreview.lua", 'if Valid() then return handler(...) end', 'if true then return handler(...) end' },
     }
     local patch = patches[mutation]
@@ -125,24 +119,30 @@ for _, file in ipairs({ "Shared", "HeaderClock", "InputAnimation", "Appearance",
     File("MSUF_Suite_Chat/" .. file .. ".lua", "MSUF_Suite_Chat", runtime)
 end
 if arg[4] == "positions" then return { runtime = runtime, env = env, Suite = Suite, world = world, c = c } end
+dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
--- Cold provider rows must agree with the preview-only coordinate controls,
--- while searching for a whole section still opens that section's settings.
+-- Cold provider rows come from the Chat editor registry (pattern v2): each
+-- preview X/Y key lands on its part and group (the hit selects the element),
+-- and a part's row opens that part.
+local mod = assert(P.EditorRegistry.Modules().chat, "Chat has no editor registry")
 do
     local sections = {
-        [P.Tr("Tabs and accent")] = "suite_chat_tabs",
+        [P.Tr("Tabs")] = "suite_chat_tabs",
         [P.Tr("Input line")] = "suite_chat_input",
-        [P.Tr("Message text")] = "suite_chat_text",
+        [P.Tr("Messages")] = "suite_chat_messages",
     }
     local positions, found = {}, {}
     Check(not M.cache.suite_chat, "cold Chat search test started after page construction")
     for _, row in ipairs(P.SearchRows()) do
         if row.pageKey == "suite_chat" then
-            if row.settingKey and row.settingKey:match("^msufsuite%.chat%..+[XY]$") then
-                Check(row.sectionId == "suite_chat_preview", "cold Chat coordinate missed preview: " .. row.settingKey)
-                positions[row.settingKey] = true
+            local key = row.settingKey and row.settingKey:match("^msufsuite%.chat%.(.+[XY])$")
+            local record = key and mod.registry.Setting(key)
+            if record and record.geometry then
+                local part, group = mod.registry.PartOf(key)
+                Check(row.sectionId == mod.registry.SectionId(part, group), "cold Chat coordinate missed its part: " .. key)
+                positions[key] = true
             elseif row.kind == "section" and sections[row.label] then
-                Check(row.sectionId == sections[row.label], "Chat section search was redirected to preview: " .. row.label)
+                Check(row.sectionId == sections[row.label], "Chat part search was redirected: " .. row.label)
                 found[row.label] = true
             end
         end
@@ -150,7 +150,7 @@ do
     local count = 0
     for _ in pairs(positions) do count = count + 1 end
     Check(count == 20, "cold Chat provider omitted coordinate targets")
-    for label in pairs(sections) do Check(found[label], "cold Chat provider omitted section: " .. label) end
+    for label in pairs(sections) do Check(found[label], "cold Chat provider omitted part: " .. label) end
     Check(not M.cache.suite_chat, "cold Chat provider built the page")
 end
 Check(P.ChatPreview ~= nil, "Chat interactive preview is missing")
@@ -167,97 +167,150 @@ local parts = ui.parts
 Check(ui.kit.host == ui.host and ui.handles == ui.kit.list, "preview bypassed the shared kit")
 Check(parts.visual and parts.previewOwner and not next(runtime.Chat.M.visuals), "preview owns live chat visual state")
 Check(ui.messageHandles and #ui.messageHandles == #parts.messageLines, "each demo message needs its own hit target")
-Check(#parts.icons == 5 and #ui.handles == 14, "preview omitted interactive elements")
+Check(#parts.icons == 5 and #ui.handles == 15, "preview omitted interactive elements")
+Check(ui.targets.sidebar and ui.targets.sidebar.region == parts.sidebar and not ui.targets.sidebar.canMove,
+    "sidebar body is not selectable")
+-- True preview (pattern v2): no layer rail, no hint or name label, no caption as a chat line.
+Check(ui.chips == nil and ui.layerButtons == nil and ui.layers == nil and ui.hint == nil,
+    "Chat preview still builds its layer rail or hint label")
+Check(parts.text:find("Kaelith", 1, true) and not parts.text:find("stay native", 1, true),
+    "the preview still shows a caption as a chat line")
 Check(ui.canvas.clipsChildren ~= false, "preview art has no clip owner")
 Check(not ui.viewport.clipsChildren, "selection toolbar is clipped below its own viewport")
+do
+    local actions = ui.zoom.actions
+    actions[5].run()
+    Check(ui.zoom.current == 1 and ui.stage:GetScale() == 1, "the native Chat stage ignored Real size")
+    for step = 1, 3 do actions[4].run() end
+    Check(ui.zoom.current == 2 and ui.stage:GetScale() == 2, "200% Chat readout does not match the painted native window")
+    actions[1].run()
+    local fit = ui.stage:GetScale()
+    Check(math.abs(fit - ui.zoom.current) < .001 and ui.stage:GetWidth() * fit <= ui.viewport:GetWidth() + 1,
+        "Fit leaves Chat outside its canvas or reports a different scale")
+end
 local bridge = M.SearchBridge
--- A preview link opens its own section, including a previously closed one.
+-- A click on a preview element selects its part in the inspector (pattern v2).
+local Meta = P.ChatPreviewMeta
+local function PartNow()
+    local _, shown = mod.nav.Current()
+    local item = mod.nav.ui.checklistItem
+    if item then assert(item.checklistParent.key == shown, "checklist item opened outside its parent") end
+    return item and item.key or shown
+end
+local function HandleId(handle) return handle.spec.id or handle.spec.prefix or handle.spec.control end
 for _, handle in ipairs(ui.handles) do
-    local section = "suite_chat_" .. handle.spec.section
-    local body = ui.ctx.chatSections[section]
-    local entry = P.HM.GetSectionEntry(body)
-    entry.SetOpenImmediate(false)
-    handle:GetScript("OnMouseDown")(handle, "LeftButton")
-    handle:GetScript("OnMouseUp")(handle, "LeftButton")
-    handle:GetScript("OnClick")(handle, "LeftButton")
-    mw:RunTimers()
-    local meta = P.Meta("suite_chat", "chat", handle.spec.control, "setting", section)
-    local _, widget = M.RuntimeControlCatalog.ResolveExactTarget("suite_chat", meta)
-    Check(entry.open and widget and widget:IsVisible(), "preview link missed its settings: " .. handle.spec.control)
+    if handle:IsVisible() and handle.hitVisible ~= false then
+        mod.nav.SelectPart("chat")
+        handle:GetScript("OnMouseDown")(handle, "LeftButton")
+        handle:GetScript("OnMouseUp")(handle, "LeftButton")
+        handle:GetScript("OnClick")(handle, "LeftButton")
+        mw:RunTimers()
+        local meta = Meta.handles[HandleId(handle)]
+        Check(meta and PartNow() == meta.part, "preview click missed its part: " .. tostring(HandleId(handle)))
+    end
 end
 -- Being unable to move an element must not prevent opening its settings.
 Check(P.Set("chat", "lockWindowPosition", false), "navigation fixture could not unlock window")
 E.Select(ui, ui.targets.window)
 Check(ui.selection:IsShown() and ui.selection.openButton:IsEnabled(), "Open settings is disabled for the unlocked chat window")
-Check(not ui.selection.resetButton:IsEnabled() and not ui.selection.axisX.minusButton:IsEnabled(), "unlocked window enables position edits")
-local windowSection = P.HM.GetSectionEntry(ui.ctx.chatSections.suite_chat_window)
-windowSection.SetOpenImmediate(false)
+-- Owner default (P3): like MSUF Edit Mode, moving the unanchored window takes the anchor in the same write.
+Check(ui.selection.resetButton:IsEnabled() and ui.selection.axisX.minusButton:IsEnabled(), "the unanchored window refuses position edits")
+do
+    local wx, wy = P.Get("chat", "windowX"), P.Get("chat", "windowY")
+    Check(P.ChatPreviewPositions.Write(ui.targets.window.spec, wx + 1, wy) and P.Get("chat", "lockWindowPosition") == true,
+        "a move of the unanchored window did not take the anchor")
+    Check(P.SetMany("chat", { lockWindowPosition = false, windowX = wx }), "anchor fixture restore failed")
+end
+mod.inspector.ShowTab(mod.nav.ui, "basics")
 ui.selection.openButton:GetScript("OnClick")(ui.selection.openButton, "LeftButton")
 mw:RunTimers()
-Check(windowSection.open and not P.Get("chat", "lockWindowPosition"), "settings link changed window anchoring or stayed closed")
+local _, openedPart, openedTab = mod.nav.Current()
+Check(openedPart == "window" and openedTab == "all" and not P.Get("chat", "lockWindowPosition"),
+    "settings link changed window anchoring or missed its part")
 Check(P.Set("chat", "lockWindowPosition", true), "navigation fixture could not restore anchoring")
 -- The combat-edge flag applies to links as well as drag/position writes.
-local tabSection = P.HM.GetSectionEntry(ui.ctx.chatSections.suite_chat_tabs)
-tabSection.SetOpenImmediate(false)
 ui.viewport:GetScript("OnEvent")(ui.viewport, "PLAYER_REGEN_DISABLED")
-Check(ui.viewport._msuf2SelectionDeps.OpenSettings(ui.viewport, ui.targets.tab) == false and not tabSection.open,
+Check(ui.viewport._msuf2SelectionDeps.OpenSettings(ui.viewport, ui.targets.tab) == false and PartNow() ~= "tabs",
     "combat edge opened preview settings")
 ui.viewport:GetScript("OnEvent")(ui.viewport, "PLAYER_REGEN_ENABLED")
-local function Exact(key, section)
-    local meta = P.Meta("suite_chat", "chat", key, "setting", "suite_chat_" .. section)
-    local called, opened, focused = bridge.OpenSearchTarget("suite_chat", "", nil, nil, {}, meta)
+-- An exact jump (search, link): v2 reveals the setting in its part (Nav.Reveal);
+-- a preview-edited key selects its element instead of a control.
+local function Exact(key)
+    Check(mod.nav.Reveal(key, { quiet = true }), "exact Chat target failed: " .. key)
     mw:RunTimers()
-    local _, widget = M.RuntimeControlCatalog.ResolveExactTarget("suite_chat", meta)
-    Check(called and opened and focused and widget and widget:IsVisible(), "exact Chat target failed: " .. key)
+    local record = mod.registry.Setting(key)
+    if mod.registry.PreviewEdited(record) then return nil end
+    if record.presence then
+        local part = mod.registry.PartOf(key)
+        Check(PartNow() == part.key, "exact switch search missed the part of " .. key)
+        return nil
+    end
+    local panel = mod.allSettings.Current(mod.nav.ui)
+    local row = panel and panel.rowByKey[key]
+    local widget = row and row.widgets[1]
+    Check(widget and widget:IsVisible(), "exact Chat row is hidden: " .. key)
     return widget
 end
 do
-    local section = "suite_chat_chatComfort_module"
     local oldSection = "suite_qualityOfLife_dailyComfort_daily_comfort"
-    local visibleSection = "suite_chat_comfortVisibility"
-    local keys = { chatWheel = section, chatClassColors = section, noChatFade = visibleSection, whisperWindows = section }
-    local seen = {}
+    local keys = { "chatWheel", "chatClassColors", "noChatFade", "whisperWindows" }
+    local captions = { chatComfort = P.Tr("Chat behavior"), keywordAlerts = P.Tr("Chat keyword notices"),
+        guildChatPrivacy = P.Tr("Guild chat privacy cover"),
+        chatMessenger = P.Tr("Whisper messenger") .. " · " .. P.Tr("Enable module") }
+    local sections = { chatComfort = "features_comfort", keywordAlerts = "features_keywords",
+        guildChatPrivacy = "features_guildPrivacy", chatMessenger = "messenger_shown" }
+    local seen, found = {}, {}
     for _, row in ipairs(P.SearchRows()) do
-        local key = row.settingKey and row.settingKey:match("^msufsuite%.chatComfort%.(.+)$")
-        if keys[key] then
-            Check(row.pageKey == "suite_chat" and row.sectionId == keys[key] and not seen[key], "duplicate or misplaced Chat behavior result")
-            seen[key] = true
+        local owner = row.settingKey and row.settingKey:match("^msufsuite%.([^.]+)%.enabled$")
+        if captions[owner] then
+            Check(row.label == captions[owner], "Chat search switch caption: " .. owner)
+            if row.sectionId == "suite_chat_" .. sections[owner] then
+                Check(not found[owner], "duplicate Chat inspector switch: " .. owner)
+                found[owner] = true
+            end
         end
         local legacy = row.settingKey and row.settingKey:match("^msufsuite%.dailyComfort%.(.+)$")
-        Check(not keys[legacy], "moved Chat behavior remained searchable from Daily UI comforts")
+        for _, key in ipairs(keys) do
+            Check(legacy ~= key, "moved Chat behavior remained searchable from Daily UI comforts")
+            local identity = "msufsuite.chatComfort." .. key
+            local inRegistry = row.pageKey == "suite_chat" and row.sectionId == "suite_chat_features_comfort"
+            local label = P.Tr(P.catalog.chatComfort.rules[key].label)
+            if row.settingKey == identity or inRegistry and row.label == label then
+                Check(inRegistry and row.settingKey == identity and row.label == label,
+                    "Chat behavior lost its setting identity or owning section: " .. key)
+                Check(not seen[key], "duplicate Chat behavior result: " .. key)
+                seen[key] = true
+            end
+        end
     end
-    for key, destination in pairs(keys) do
+    for id in pairs(captions) do
+        Check((found[id] == true) == P.Available(id), "Chat search switch availability: " .. id)
+    end
+    for _, key in ipairs(keys) do
         Check(seen[key], "Chat behavior setting absent from search: " .. key)
+        mod.nav.SelectPart("chat")
         local old = P.Meta("suite_qualityOfLife", "dailyComfort", key, "setting", oldSection)
         if key == "whisperWindows" then old.settingKey = nil end
-        local called, opened, focused = bridge.OpenSearchTarget("suite_qualityOfLife", "", nil, nil, {}, old)
+        local called, opened = bridge.OpenSearchTarget("suite_qualityOfLife", "", nil, nil, {}, old)
         mw:RunTimers()
-        local meta = P.Meta("suite_chat", "chatComfort", key, "setting", destination)
-        local _, widget = M.RuntimeControlCatalog.ResolveExactTarget("suite_chat", meta)
-        local topic = destination == visibleSection and "visibility" or "basics"
-        Check(called and opened and focused and widget and widget:IsVisible()
-            and ui.ctx.chatWorkspace.selected == topic, ("legacy bookmark missed Chat behavior %s (%s, %s, %s, %s, %s)")
-                :format(key, tostring(called), tostring(opened), tostring(focused), ui.ctx.chatWorkspace.selected,
-                    tostring(widget and widget:IsVisible())))
+        Check(called and opened and PartNow() == "features", "legacy bookmark missed Chat behavior " .. key)
     end
     local daily = P.S.Config("dailyComfort")
     local comfort = P.S.Config("chatComfort")
     local originalMusic = daily.muteMusic
     daily.muteMusic = true
     comfort.enabled, comfort.noChatFade, comfort.whisperWindows = true, true, 3
-    local card = ui.ctx.chatWorkspace.sections[section]
-    Check(card._msufSuiteSectionReset() and comfort.enabled and comfort.noChatFade
-        and comfort.whisperWindows == 1 and daily.muteMusic, "Chat behavior reset escaped its Basics settings")
-    Check(ui.ctx.chatWorkspace.sections[visibleSection]._msufSuiteSectionReset() and not comfort.noChatFade,
-        "Chat behavior visibility did not reset its own setting")
+    local part = mod.registry.Part("features")
+    Check(mod.rows.Reset(mod.inspector.ChangedKeys(part, "all")) and comfort.enabled and not comfort.noChatFade
+        and comfort.whisperWindows == 1 and daily.muteMusic, "Chat behavior reset escaped its part or its switch")
     daily.muteMusic, comfort.enabled = originalMusic, false
 end
 for key, spec in pairs(R.keys) do
-    local input = Exact(key, spec.section)
-    Check(ui.viewport._selectedHandle == ui.targets[spec.prefix], "exact search did not select preview target: " .. key)
-    Check(input:GetParent() == ui.header, "coordinate still lives in an accordion: " .. key)
-    P.HM.GetSearchTargetPrepare(input)()
-    Check(ui.viewport._selectedHandle == ui.targets[spec.prefix], "search preparation did not select preview target: " .. key)
+    Exact(key)
+    if ui.targets[spec.prefix]:IsVisible() then
+        Check(ui.viewport._selectedHandle == ui.targets[spec.prefix], "exact search did not select preview target: " .. key)
+    end
+    Check(PartNow() == mod.registry.PartOf(key).key, "exact search missed the part of " .. key)
 end
 for _, handle in ipairs(ui.handles) do
     if not handle.canMove then
@@ -362,54 +415,35 @@ for _, width in ipairs({ 240, 300, 540, 720 }) do
     Check(ui.width >= 650 or -ry >= -by + ui.selection.axisY:GetHeight(), "narrow position inputs overlap actions")
 end
 ui.header:GetScript("OnSizeChanged")(ui.header, 720)
-local realBridge = M.SearchBridge
-M.SearchBridge = nil
-local shell = ui.ctx.chatSections.suite_chat_text
-local entry = P.HM.GetSectionEntry(shell)
-entry:SetOpenImmediate(false)
-ui.targets.messageText:GetScript("OnClick")(ui.targets.messageText, "LeftButton")
-Check(entry.open, "legacy preview click did not open its accordion")
-Check(M.SelectPage("suite_chat"), "legacy link could not refresh its page")
-mw:RunTimers()
-Check(entry.open, "legacy preview link closed on page refresh")
-M.SearchBridge = {}
-entry:SetOpenImmediate(false)
-ui.targets.messageText:GetScript("OnClick")(ui.targets.messageText, "LeftButton")
-Check(entry.open, "legacy bridge without exact method did not open its accordion")
-M.SearchBridge = realBridge
-local focusSection = P.W.FocusCollapsibleSection
-P.W.FocusCollapsibleSection = nil
+mod.nav.SelectPart("chat")
 ui.targets.messageText:GetScript("OnClick")(ui.targets.messageText, "LeftButton")
 mw:RunTimers()
-Check(ui.ctx.chatWorkspace.selected == "messages", "demo message did not open the Messages topic")
-P.W.FocusCollapsibleSection = focusSection
--- Exact navigation must settle on the requested row, including a row far
--- below its accordion header. A second section scroll must not overwrite it.
-do
-    local meta = P.Meta("suite_chat", "chat", "tabHeight", "setting", "suite_chat_tabs")
-    local record, widget = M.RuntimeControlCatalog.ResolveExactTarget("suite_chat", meta)
-    local anchor = record.anchor or widget
-    local wrapper, scroll, child = ui.ctx.wrapper, M.scrollFrame, M.scrollChild
-    local wrapperTop, anchorTop, childHeight = wrapper.GetTop, anchor.GetTop, child:GetHeight()
-    wrapper.GetTop, anchor.GetTop = function() return 1000 end, function() return 300 end
-    child:SetHeight(5000)
-    ui.targets.tab:GetScript("OnClick")(ui.targets.tab, "LeftButton")
-    mw:RunTimers()
-    Check(math.abs(scroll:GetVerticalScroll() - 656) < .01, "Chat preview exact settings scroll was overwritten")
-    local highlight = wrapper._msuf2SearchHighlight
-    local _, _, _, _, y = highlight:GetPoint(1)
-    Check(y == -692, "Chat preview highlighted its section instead of its exact control")
-    wrapper.GetTop, anchor.GetTop = wrapperTop, anchorTop
-    child:SetHeight(childHeight)
-end
+Check(PartNow() == "messages", "demo message did not select the Messages part")
+-- A size key has no control of its own: its hit selects the element.
+Exact("tabHeight")
+Check(ui.viewport._selectedHandle == ui.targets.tab and PartNow() == "tabs", "tab height search did not select the tab strip")
 Check(P.SetMany("chat", { windowX = 97, windowY = -26, panelColor = "123456" }), "section setup failed")
-Check(ui.ctx.chatSections.suite_chat_window._msufSuiteSectionReset(), "window section reset failed")
+local function ResetPart(key)
+    return mod.rows.Reset(mod.inspector.ChangedKeys(mod.registry.Part(key), "all"))
+end
+-- Position and size reset in the preview's selection bar only (owner 2026-12-01): the part's Reset
+-- resets the inspector's own settings and leaves the position to the bar's Reset.
+local function ResetInBar(handle)
+    E.Select(ui, handle)
+    ui.selection.resetButton:GetScript("OnClick")(ui.selection.resetButton, "LeftButton")
+    mw:RunTimers()
+end
+Check(ResetPart("window"), "window part reset failed")
 c = P.S.Config("chat")
-Check(c.windowX == 12 and c.windowY == 12, "section reset omitted relocated coordinates")
+Check(c.windowX == 97 and c.windowY == -26 and c.panelColor ~= "123456", "the part's Reset reset the position too")
+ResetInBar(window)
+c = P.S.Config("chat")
+Check(c.windowX == 12 and c.windowY == 12, "the selection bar's Reset omitted relocated coordinates")
 Check(c.copyMessages, "window reset changed another section")
 Check(P.SetMany("chat", { sidebarButton1Moved = true, sidebarButton1X = 50, sidebarButton1Y = 90 }), "sidebar reset setup failed")
-Check(ui.ctx.chatSections.suite_chat_sidebar._msufSuiteSectionReset(), "sidebar section reset failed")
-Check(not c.sidebarButton1Moved and c.sidebarButton1X == 0 and c.sidebarButton1Y == 0, "sidebar section reset omitted position state")
+ResetInBar(icon)
+c = P.S.Config("chat")
+Check(not c.sidebarButton1Moved and c.sidebarButton1X == 0 and c.sidebarButton1Y == 0, "sidebar icon reset omitted position state")
 -- All native art uses the runtime painter, including texture/gradient/sidebar/input settings.
 Check(P.SetMany("chat", { sidebarSide = 2, sidebarWidth = 36, inputTop = true, inputHeight = 38,
     panelGradient = true, minimalChrome = true, panelAlpha = 55, tabIndividualPanels = true }), "style write failed")
@@ -422,15 +456,16 @@ Check(P.Set("chat", "sidebarPanel", false), "sidebar off failed")
 mw:RunTimers()
 Check(not parts.sidebar:IsShown() and not R.Write(icon.spec, 1, 1), "hidden sidebar remains editable")
 Check(not next(runtime.Chat.M.visuals) and not next(runtime.Chat.M.tabs), "sample leaked into native state")
-Exact("sidebarButton1X", "sidebar")
+Exact("sidebarButton1X")
 Check(not P.Get("chat", "sidebarPanel"), "position search enabled the sidebar")
-Check(ui.viewport._selectedHandle == icon, "disabled sidebar position is not selected in the preview")
+Check(PartNow() == "sidebar", "disabled sidebar position search missed its part")
 for key, spec in pairs(R.keys) do
     local meta = P.Meta("suite_chat", "chat", key, "setting", "suite_chat_" .. spec.section)
     meta.settingKey = nil
-    local called, opened, focused = bridge.OpenSearchTarget("suite_chat", "", nil, nil, {}, meta)
+    mod.nav.SelectPart("chat")
+    local called, opened = bridge.OpenSearchTarget("suite_chat", "", nil, nil, {}, meta)
     mw:RunTimers()
-    Check(called and opened and focused, "saved control-only position target failed: " .. key)
+    Check(called and opened and PartNow() == mod.registry.PartOf(key).key, "saved control-only position target failed: " .. key)
 end
 local function FocusEdit(input, text)
     input:GetScript("OnEditFocusGained")(input)
@@ -440,7 +475,7 @@ local function Enter(input)
     input:GetScript("OnEnterPressed")(input)
     mw:RunTimers()
 end
-Exact("copyButtonX", "tools")
+Exact("copyButtonX")
 local input = ui.selection.axisX.edit
 FocusEdit(input, "123")
 Check(Suite.Database.Create("chat-preview-input", true), "input profile fixture could not be created")
@@ -475,8 +510,9 @@ E.Select(ui, window)
 FocusEdit(axis, "28")
 Enter(axis)
 Check(P.Get("chat", "windowX") == 28, "fresh toolbar input failed after profile change")
+-- The sidebar body has no X/Y (it follows the window side); its width is a preview resize.
 for _, handle in ipairs(ui.handles) do
-    Check(handle.canMove, "a visible Chat element remains click-only")
+    Check(handle.canMove or handle == ui.targets.sidebar, "a visible Chat element remains click-only")
 end
 local function Point(region)
     local _, _, _, x, y = region:GetPoint(1)
@@ -516,8 +552,12 @@ for index, prefix in ipairs({ "messageText", "tab", "input" }) do
     mw:RunTimers()
     Check(P.Get("chat", prefix .. "X") == 0 and P.Get("chat", prefix .. "Y") == 0, "new reset did not restore origin")
     Check(P.SetMany("chat", { [prefix .. "X"] = 47, [prefix .. "Y"] = -11 }), "reset fixture failed")
-    Check(ui.ctx.chatSections["suite_chat_" .. handle.spec.section]._msufSuiteSectionReset(), "new section reset failed")
-    Check(P.Get("chat", prefix .. "X") == 0 and P.Get("chat", prefix .. "Y") == 0, "section reset missed new positions")
+    -- The part's Reset leaves the position to the selection bar's Reset (owner 2026-12-01).
+    ResetPart(Meta.handles[prefix].part)
+    Check(P.Get("chat", prefix .. "X") == 47 and P.Get("chat", prefix .. "Y") == -11, "the part's Reset reset a position")
+    Check(deps.ResetOffsets(ui.viewport, handle), "new element reset refused")
+    mw:RunTimers()
+    Check(P.Get("chat", prefix .. "X") == 0 and P.Get("chat", prefix .. "Y") == 0, "the bar's Reset missed new positions")
 end
 Check(P.SetMany("chat", { messageTextX = 17, messageTextY = 12, tabX = -23, tabY = 19, inputX = 31, inputY = -13 }), "parity setup failed")
 mw:RunTimers()
@@ -538,14 +578,11 @@ tx, ty = Point(parts.input)
 Check(tx == 31 - P.Get("chat", "padding") and ty == -15 - P.Get("chat", "padding"), "combat repaint lost the saved sample input position")
 combat = false
 
-for _, body in pairs(ui.ctx.chatSections) do P.EnsureSectionContent(body) end
-mw:RunTimers()
-for _, widget in ipairs(world.widgets.frames) do
-    local meta = M.RuntimeControlCatalog.GetForWidget(widget)
-    local key = meta and (meta.settingKey or ""):match("^msufsuite%.chat%.(.+)$")
-    if key and R.keys[key] then
-        Check(widget:GetParent() == ui.header, "coordinate still lives in an accordion: " .. key)
-    end
+-- No coordinate has a control or row of its own: the preview and its selection bar edit them.
+for key in pairs(R.keys) do
+    local record = mod.registry.Setting(key)
+    Check(record and mod.registry.PreviewEdited(record) and mod.registry.RowId(record, key) == nil,
+        "coordinate has a row of its own: " .. key)
 end
 
 -- Exercise the actual page/runtime preview with the appended compact look.
@@ -579,22 +616,15 @@ Check(P.Set("chat", "look", 8), "compact preset failed")
 mw:RunTimers()
 Check(parts.toolbar and parts.toolbar:IsShown() and #parts.toolbar.buttons == 4, "compact tools missing from preview")
 Check(not parts.toolbar.buttons[1]:GetScript("OnClick"), "preview tools can create live chat tabs")
-local function CheckLink(region, key, section, topic)
+local function CheckLink(region, key)
     local handle = ui.extraLinks and ui.extraLinks[region]
-    Check(handle and not handle.canMove and handle.spec.control == key and handle.spec.section == section,
-        "preview extra link has wrong settings identity: " .. key)
+    Check(handle and not handle.canMove and handle.spec.control == key, "preview extra link has wrong settings identity: " .. key)
     local saved = {}
     for name in pairs(P.catalog.chat.rules) do saved[name] = P.Get("chat", name) end
-    ui.ctx.chatWorkspace.select(topic == "extras" and "basics" or "extras")
-    local body = ui.ctx.chatSections["suite_chat_" .. section]
-    local entry = P.HM.GetSectionEntry(body)
-    entry.SetOpenImmediate(false)
+    mod.nav.SelectPart("chat")
     handle:GetScript("OnClick")(handle, "LeftButton")
     mw:RunTimers()
-    local meta = P.Meta("suite_chat", "chat", key, "setting", "suite_chat_" .. section)
-    local _, widget = M.RuntimeControlCatalog.ResolveExactTarget("suite_chat", meta)
-    Check(entry.open and widget and widget:IsVisible() and ui.ctx.chatWorkspace.selected == topic,
-        "preview extra link opened wrong topic/control: " .. key)
+    Check(PartNow() == Meta.handles[key].part, "preview extra link selected the wrong part: " .. key)
     Check(not ui.selection:IsShown() and not R.Allowed(handle.spec), "navigation link exposes position edits")
     for name, value in pairs(saved) do Check(P.Get("chat", name) == value, "preview link changed setting: " .. name) end
     Check(not next(runtime.Chat.M.visuals), "preview settings link activated native Chat")
@@ -613,6 +643,7 @@ Check(P.Set("chat", "inputAnimationDuration", 0.31), "animation duration refused
 mw:RunTimers()
 Check(animation.plays == plays + 1 and animation.animations[3].duration == 0.31, "duration change did not replay native sample")
 local replay
+Exact("animateInput")
 for _, widget in ipairs(world.widgets.frames) do
     if widget:GetText() == P.Tr("Preview input animation") and widget:GetScript("OnClick") then replay = widget end
 end
@@ -675,126 +706,44 @@ for _, button in ipairs(parts.toolbar.buttons) do
 end
 Check(not P.Get("chat", "hideNativeButtons"), "compact look left native controls hidden")
 
--- Topic navigation keeps one preview and reveals exact targets in hidden groups.
-local topics = assert(ui.ctx.chatWorkspace, "Chat has no topic workspace")
-Check(#topics.tabs.items == 5 and topics.tabs.items[4].id == "messages" and topics.tabs.items[5].id == "visibility",
-    "Visibility is not directly selectable after Messages")
-for _, key in ipairs({ "idleSeconds", "idleAlpha", "idleFadeDuration", "idleIgnoreProgress", "messageFading", "messageTimeVisible", "messageFadeDuration" }) do
-    local section = key:match("^idle") and "idleVisibility" or "messageVisibility"
-    topics.select("messages")
-    Exact(key, section)
-    Check(topics.selected == "visibility", "fade setting search missed Visibility: " .. key)
-end
-for _, old in ipairs({ { "chat", "idleSeconds", "window" }, { "chat", "messageFading", "text" },
-    { "chatComfort", "noChatFade", "chatComfort_module" } }) do
-    topics.select("basics")
+-- Old routes land on the v2 parts (the parts list replaced the topic tabs).
+for _, old in ipairs({ { "chat", "idleSeconds", "window", "chat" }, { "chat", "messageFading", "text", "messages" },
+    { "chatComfort", "noChatFade", "chatComfort_module", "features" } }) do
+    mod.nav.SelectPart("window")
     local meta = P.Meta("suite_chat", old[1], old[2], "setting", "suite_chat_" .. old[3])
-    local called, opened, focused = bridge.OpenSearchTarget("suite_chat", "", nil, nil, {}, meta)
+    local called, opened = bridge.OpenSearchTarget("suite_chat", "", nil, nil, {}, meta)
     mw:RunTimers()
-    Check(called and opened and focused and topics.selected == "visibility", "previous Chat route missed Visibility: " .. old[2])
-end
-local function CheckTopicHighlight(expected)
-    for _, item in ipairs(topics.tabs.items) do
-        Check(item.button._msuf2Active == (item.id == expected), "Chat topic has the wrong active highlight: " .. item.id)
-        Check(item.button._msuf2SegmentChoice == true, "Chat topic cannot show its active cue under menu skins")
-    end
-end
-local previewIdentity = ui.ctx.chatPreviewUI
-CheckTopicHighlight(topics.selected)
-for _, item in ipairs(topics.tabs.items) do
-    item.button:GetScript("OnClick")(item.button)
-    Check(topics.selected == item.id, "topic button did not select its group")
-    CheckTopicHighlight(item.id)
-    for id, group in pairs(topics.groups) do Check(group.frame:IsShown() == (id == item.id), "multiple chat topics remain visible") end
-    Check(ui.ctx.chatPreviewUI == previewIdentity and ui.header:IsVisible(), "topic navigation replaced or hid the preview")
+    Check(called and opened and PartNow() == old[4], "previous Chat route missed its part: " .. old[2])
 end
 for _, key in ipairs({ "enabled", "party" }) do
-    topics.select("basics")
+    mod.nav.SelectPart("chat")
     local before = P.Get("keywordAlerts", "enabled")
     local meta = P.Meta("suite_chat", "keywordAlerts", key, "setting", "suite_chat_keywordAlerts_module")
-    local called, opened, focused = bridge.OpenSearchTarget("suite_chat", "", nil, nil, {}, meta)
+    local called, opened = bridge.OpenSearchTarget("suite_chat", "", nil, nil, {}, meta)
     mw:RunTimers()
-    local _, widget = M.RuntimeControlCatalog.ResolveExactTarget("suite_chat", meta)
-    local prepared = {}
-    for field, value in pairs(meta) do prepared[field] = value end
-    prepared.prepareKind, prepared.prepareValue = "suiteWorkspace", key
-    topics.select("basics")
-    local record, preparedWidget, reason = M.RuntimeControlCatalog.ResolveExactTarget("suite_chat", prepared)
-    Check(record and preparedWidget and preparedWidget:IsVisible() and topics.selected == "messages", "prepared keyword search failed: " .. tostring(reason))
-    Check(called and opened and focused and topics.selected == "messages" and widget and widget:IsVisible(),
-        "keyword notice search remained hidden: " .. key .. "/" .. tostring(called) .. "/" .. tostring(opened) .. "/" .. tostring(focused) .. "/" .. tostring(topics.selected) .. "/" .. tostring(widget and widget:IsVisible()) .. "/section=" .. tostring(topics.sections.suite_chat_keywordAlerts_module ~= nil))
-    CheckTopicHighlight("messages")
+    Check(called and opened and PartNow() == "features", "keyword notice search missed its part: " .. key)
     Check(P.Get("keywordAlerts", "enabled") == before, "search enabled keyword notices")
 end
-local originalWidth, originalWidthGetter = ui.header:GetWidth(), ui.header.GetWidth
-ui.header.GetWidth = function() return 232 end
-ui.header:SetWidth(232)
-ui.header:GetScript("OnSizeChanged")(ui.header, 232, ui.header:GetHeight())
-local nav = topics.tabs
--- Native size changes deliver this script after LayoutSelector changes the row.
-nav:GetScript("OnSizeChanged")(nav, nav:GetWidth(), nav:GetHeight())
-Check(nav:GetHeight() > 26 and (ui.navigationHeight or 0) > 0, "narrow Chat topics do not wrap")
-local _, _, _, _, viewportY = ui.viewport:GetPoint(1)
-Check(viewportY == -42 - ui.navigationHeight, "wrapped topics cover the preview")
-local divider = assert(topics.toolbar and topics.toolbar.divider, "Chat is missing the tab divider")
-local _, owner, anchor, _, gap = divider:GetPoint(1)
-local _, _, _, _, rowTop = nav:GetPoint(1)
-Check(topics.toolbar:IsVisible() and divider:IsShown() and owner == nav and anchor == "BOTTOMLEFT" and gap < 0,
-    "Chat divider is not below the wrapped topics")
-Check(rowTop - nav:GetHeight() + gap - divider:GetHeight() >= viewportY,
-    "Chat divider overlaps the preview")
-for _, item in ipairs(nav.items) do
-    local _, _, _, x, y = item.button:GetPoint(1)
-    Check(x >= 0 and x + item.button:GetWidth() <= nav:GetWidth() and y <= 0, "wrapped topic escaped its row")
-end
-Check(ui.chips:GetHeight() > 50, "narrow Chat layer rail does not wrap")
-for _, button in ipairs(ui.layerButtons) do
-    local _, _, _, x, y = button:GetPoint(1)
-    Check(x >= 10 and x + button:GetWidth() <= ui.chips:GetWidth() - 10 and y <= -25,
-        "wrapped layer chip escaped the rail")
-end
-ui.header.GetWidth = originalWidthGetter
-ui.header:SetWidth(originalWidth)
-ui.header:GetScript("OnSizeChanged")(ui.header, originalWidth, ui.header:GetHeight())
-nav:GetScript("OnSizeChanged")(nav, nav:GetWidth(), nav:GetHeight())
-topics.select("basics")
+Check(ui.chips == nil, "a Chat preview built a layer rail")
 
 if arg[4] == "native" then return { ui = ui, P = P, env = env, runtime = runtime, Suite = Suite, R = R } end
 
 -- A hardware click can move one or two screen pixels before release.
 -- The scaled-down sample must still open the exact input row.
 do
-    local topic = ui.ctx.chatWorkspace
-    local body = ui.ctx.chatSections.suite_chat_input
-    local entry = P.HM.GetSectionEntry(body)
     local input = ui.targets.input
-    local key = P.Meta("suite_chat", "chat", "inputWidth", "setting", "suite_chat_input")
-    local record, widget = M.RuntimeControlCatalog.ResolveExactTarget("suite_chat", key)
-    local anchor, wrapper = record.anchor or widget, ui.ctx.wrapper
-    local wrapperTop, anchorTop = wrapper.GetTop, anchor.GetTop
-    local child, childHeight = M.scrollChild, M.scrollChild:GetHeight()
     local scale = ui.stage.GetEffectiveScale
     local x, y = P.Get("chat", "inputX"), P.Get("chat", "inputY")
     ui.stage.GetEffectiveScale = function() return .325 end
-    wrapper.GetTop, anchor.GetTop = function() return 1000 end, function() return 300 end
-    child:SetHeight(5000)
-    topic.select("basics")
-    entry:SetOpenImmediate(false)
+    mod.nav.SelectPart("chat")
     input:GetScript("OnMouseDown")(input, "LeftButton")
     cursorX, cursorY = cursorX + 1, cursorY + 1
     input:GetScript("OnUpdate")(input)
     input:GetScript("OnMouseUp")(input, "LeftButton")
     input:GetScript("OnClick")(input, "LeftButton")
     mw:RunTimers()
-    Check(topic.selected == "input" and entry.open and widget:IsVisible(), "small-scale click did not open the input accordion")
-    CheckTopicHighlight("input")
+    Check(PartNow() == "input", "small-scale click did not select the input line")
     Check(P.Get("chat", "inputX") == x and P.Get("chat", "inputY") == y, "small-scale click changed the input position")
-    Check(math.abs(M.scrollFrame:GetVerticalScroll() - 656) < .01, "small-scale click did not scroll to input width")
-    local _, _, _, _, yOffset = wrapper._msuf2SearchHighlight:GetPoint(1)
-    Check(yOffset == -692, "small-scale click did not highlight the input width row")
-
-    topic.select("basics")
-    entry:SetOpenImmediate(false)
     input:GetScript("OnMouseDown")(input, "LeftButton")
     cursorX = cursorX + 8
     input:GetScript("OnUpdate")(input)
@@ -802,18 +751,15 @@ do
     input:GetScript("OnClick")(input, "LeftButton")
     mw:RunTimers()
     Check(P.Get("chat", "inputX") == math.floor(x + 8 / .325 + .5), "real drag lost its scaled coordinate")
-    Check(topic.selected == "basics" and not entry.open, "a real drag followed the settings link")
     Check(P.SetMany("chat", { inputX = x, inputY = y }), "input click fixture could not restore the position")
     ui.stage.GetEffectiveScale = scale
-    wrapper.GetTop, anchor.GetTop = wrapperTop, anchorTop
-    child:SetHeight(childHeight)
     cursorX, cursorY = 100, 100
     mw:RunTimers()
 end
 -- Followed handles use only their own mouse gestures. A normal click must
 -- keep the rendered region and its hit target anchored until WoW sends OnClick.
 do
-    topics.select("basics")
+    mod.nav.SelectPart("chat")
     local input = ui.targets.input
     local rewrites = 0
     local field, artwork = input.ClearAllPoints, parts.input.ClearAllPoints
@@ -827,26 +773,18 @@ do
         "input click still competes with native drag")
     input:GetScript("OnClick")(input, "LeftButton")
     mw:RunTimers()
-    CheckTopicHighlight("input")
-    topics.select("basics")
+    Check(PartNow() == "input", "input click missed the Input line part")
+    mod.nav.SelectPart("chat")
     local messages = ui.targets.messageText
-    local entry = P.HM.GetSectionEntry(ui.ctx.chatSections.suite_chat_text)
-    entry:SetOpenImmediate(false)
     messages:GetScript("OnMouseDown")(messages, "LeftButton")
     messages:GetScript("OnMouseUp")(messages, "LeftButton")
     messages:GetScript("OnClick")(messages, "LeftButton")
     mw:RunTimers()
-    Check(topics.selected == "messages" and entry.open, "demo message click missed the Message text accordion")
-    CheckTopicHighlight("messages")
+    Check(PartNow() == "messages", "demo message click missed the Messages part")
 end
 
-local chips = {}
-for _, button in ipairs(ui.layerButtons) do chips[button.key] = button end
-local function Toggle(key, mouse)
-    local chip = assert(chips[key], "missing Chat layer " .. key)
-    return chip:GetScript("OnClick")(chip, mouse or "LeftButton")
-end
-Check(#ui.layerButtons == 7 and ui.chips:IsVisible(), "Chat is missing its preview layer rail")
+-- The part switches are the only truth: nothing in the preview hides a part that is on.
+Check(P.ChatPreviewLayers == nil, "the preview-only layer rail is still loaded")
 do
     local first, second, third = unpack(ui.messageHandles)
     local window = ui.targets.window
@@ -856,6 +794,9 @@ do
     local positions = { {100, 110}, {110, 130}, {105, 150} }
     local widths = {80, 60, 90}
     local oldComplete, oldHighlight = P.Get("chat", "completeMessages"), P.Get("chat", "highlightKeywords")
+    -- Two sample lines (the true sample has three): the third hit target must stay inert.
+    local SampleLines = P.ChatPreviewText.Lines
+    P.ChatPreviewText.Lines = function(c) return (SampleLines(c):match("\n(.*)$")) end
     sample.GetRect = function() return 100, 100, 300, 100 end
     for index, line in ipairs(lines) do
         oldRects[index], oldWidths[index], oldHeights[index] = line.GetRect, line.GetWrappedWidth, line.GetStringHeight
@@ -902,13 +843,13 @@ do
     Check(Outlined(hit) and not Outlined(first) and not Outlined(window), "hover did not highlight only its demo message")
     hit:GetScript("OnLeave")(hit)
     Check(not Outlined(hit) and Outlined(window), "leaving the message did not restore the selection cue")
-    topics.select("basics")
+    mod.nav.SelectPart("chat")
     hit:GetScript("OnMouseDown")(hit, "LeftButton")
     hit:GetScript("OnMouseUp")(hit, "LeftButton")
     hit:GetScript("OnClick")(hit, "LeftButton")
     mw:RunTimers()
-    Check(ui.viewport._selectedHandle == second and topics.selected == "messages",
-        "physical hit did not select the message and open its topic")
+    Check(ui.viewport._selectedHandle == second and PartNow() == "messages",
+        "physical hit did not select the message and its part")
 
     positions[1] = {90, 92}
     ui.runtimeRefresh()
@@ -919,10 +860,8 @@ do
     Check(not first:IsMouseEnabled() and Pick(100, 103) == window, "invisible message intercepts the window")
     E.Select(ui, "messageText")
     Check(ui.viewport._selectedHandle == second, "position selection did not pick the visible message")
-    Check(Toggle("text") and not parts.textClip:IsShown() and Pick(120, 138) == window,
-        "hiding the Messages layer left a message hit active")
-    Exact("messageTextX", "text")
-    Check(parts.textClip:IsVisible() and Pick(120, 138) == second, "position search did not restore the Messages layer")
+    Exact("messageTextX")
+    Check(parts.textClip:IsVisible() and Pick(120, 138) == second, "position search did not select the visible message")
     positions[1], positions[2] = {100, 220}, {110, 240}
     ui.runtimeRefresh()
     E.Select(ui, "messageText")
@@ -932,6 +871,7 @@ do
     for index, line in ipairs(lines) do
         line.GetRect, line.GetWrappedWidth, line.GetStringHeight = oldRects[index], oldWidths[index], oldHeights[index]
     end
+    P.ChatPreviewText.Lines = SampleLines
     Check(P.SetMany("chat", { completeMessages = oldComplete, highlightKeywords = oldHighlight }), "message geometry cleanup failed")
     mw:RunTimers()
     ui.runtimeRefresh()
@@ -941,56 +881,79 @@ Check(P.Set("chat", "inputWidth", 344), "input width setter refused")
 mw:RunTimers()
 Check(parts.input:GetWidth() == 344, "input width did not reach the preview")
 E.Select(ui, "input")
-Check(Toggle("input"), "input layer toggle refused")
-Check(not parts.input:IsShown() and not ui.targets.input:IsVisible(), "hidden input layer intercepts preview clicks")
-Check(not ui.viewport._selectedHandle, "hidden layer retained selection")
-Check(Toggle("input", "RightButton"), "input layer did not route to its width setting")
-mw:RunTimers()
-Check(topics.selected == "input" and P.Get("chat", "inputWidth") == 344, "layer navigation changed the input width")
-Exact("inputX", "input")
-Check(parts.input:IsShown() and ui.viewport._selectedHandle == ui.targets.input, "position search did not reveal the hidden input layer")
+Check(parts.input:IsShown() and ui.targets.input:IsVisible() and ui.viewport._selectedHandle == ui.targets.input,
+    "the input line is on but the preview does not draw or select it")
+Exact("inputX")
+Check(parts.input:IsShown() and ui.viewport._selectedHandle == ui.targets.input and P.Get("chat", "inputWidth") == 344,
+    "position search did not select the input line")
 local toolbar = P.Get("chat", "headerToolbar")
-Check(P.Set("chat", "headerToolbar", true), "toolbar layer fixture refused")
+Check(P.Set("chat", "headerToolbar", true), "toolbar fixture refused")
 mw:RunTimers()
-Check(Toggle("tools") and not parts.toolbar:IsShown(), "buttons layer did not hide the toolbar")
-Check(Toggle("tools", "RightButton"), "buttons layer did not route to the toolbar setting")
+Check(parts.toolbar:IsShown() and not parts.copy:IsShown(), "header tools on: the preview must draw the tools, not the copy button")
+Check(P.Set("chat", "headerToolbar", false), "copy fixture refused")
 mw:RunTimers()
-Check(topics.selected == "appearance", "buttons layer missed the toolbar's topic")
-Check(P.Set("chat", "headerToolbar", false), "copy layer fixture refused")
+Check(not parts.toolbar:IsShown() and parts.copy:IsShown() == (P.Get("chat", "copyMessages") == true),
+    "header tools off: the preview drew art that is off")
+Check(P.Set("chat", "headerToolbar", toolbar), "toolbar cleanup refused")
 mw:RunTimers()
-Check(Toggle("tools", "RightButton"), "buttons layer did not route to the copy setting")
-mw:RunTimers()
-Check(topics.selected == "messages", "buttons layer missed the copy button's topic")
-Check(P.Set("chat", "headerToolbar", true) and Toggle("tools") and P.Set("chat", "headerToolbar", toolbar), "buttons layer cleanup refused")
-Check(Toggle("window") and not ui.targets.window:IsShown() and parts.input:IsVisible(), "window layer hid other layers")
-Check(Toggle("window") and ui.targets.window:IsShown(), "window layer did not restore its handle")
-Check(P.Set("chat", "headerClock", true), "layer clock fixture refused")
+Check(ui.targets.window:IsShown() and parts.input:IsVisible(), "the chat window or its input is not drawn")
+Check(P.Set("chat", "headerClock", true), "clock fixture refused")
 mw:RunTimers()
 local clock = parts.visual.headerClock
 local clockLink = ui.extraLinks[clock]
-Check(Toggle("clock") and not clock:IsShown() and not clockLink:IsShown(), "clock layer left an invisible hit target")
+Check(clock:IsShown() and clockLink:IsShown(), "the header clock is on but the preview does not draw it")
 Check(P.Set("chat", "headerClock", false), "clock off fixture refused")
 mw:RunTimers()
-topics.select("basics")
-Check(Toggle("clock") and not clock:IsShown() and not clockLink:IsShown(), "layer restored art disabled in settings")
+Check(not clock:IsShown() and not clockLink:IsShown(), "the header clock is off but the preview draws it or its hit target")
+Exact("headerClock")
+Check(PartNow() == "clock" and not P.Get("chat", "headerClock"),
+    "the clock switch is not reachable while the clock is off")
+local sidebarOn = P.Get("chat", "sidebarPanel")
+Check(P.Set("chat", "sidebarPanel", true), "sidebar fixture refused")
 mw:RunTimers()
-local _, clockToggle = M.RuntimeControlCatalog.ResolveExactTarget("suite_chat",
-    P.Meta("suite_chat", "chat", "headerClock", "setting", "suite_chat_tabs"))
-Check(topics.selected == "appearance" and clockToggle and clockToggle:IsVisible() and not P.Get("chat", "headerClock"),
-    "disabled Clock chip did not open its enable switch")
+Check(parts.sidebar:IsShown() == (P.Get("chat", "panelAlpha") > 0) and ui.targets.sidebar:IsShown(),
+    "the sidebar is on but the preview does not draw it")
+Check(P.Set("chat", "sidebarPanel", false), "sidebar off fixture refused")
+mw:RunTimers()
+Check(not parts.sidebar:IsShown() and not ui.targets.sidebar:IsVisible(), "the sidebar is off but its hit target is active")
+Check(P.Set("chat", "sidebarPanel", sidebarOn), "sidebar cleanup refused")
+mw:RunTimers()
 Check(P.Set("chat", "inputWidth", before), "input width cleanup refused")
 mw:RunTimers()
 Check(parts.input:GetWidth() == parts.sample:GetWidth() + 2 * P.Get("chat", "padding"), "auto width does not match the padded preview")
 
 do
-    local rail = ui.windowRail
+    -- The tab actions are link rows under "Tabs inside chat frame" (Tabs part);
+    -- detached windows are a menu under the main window's anchor (Chat window part).
+    local function LinkButton(key, text)
+        Exact(key)
+        for _, widget in ipairs(world.widgets.frames) do
+            if widget:IsVisible() and widget.GetText and widget:GetText() == P.Tr(text) and widget:GetScript("OnClick") then
+                return widget
+            end
+        end
+    end
+    local function Refresh() ui.runtimeRefresh() P.Refresh() mw:RunTimers() end
+    local rail = { create = assert(LinkButton("tabPanel", "Create New Chat Tab"), "no Create New Chat Tab link row"),
+        rename = assert(LinkButton("tabPanel", "Rename Chat Tab"), "no Rename Chat Tab link row"),
+        delete = assert(LinkButton("tabPanel", "Delete Chat Tabs"), "no Delete Chat Tabs link row") }
+    local function Detached()
+        local items, oldMenu = {}, P.AnchoredContextMenu
+        P.AnchoredContextMenu = function(owner, generator)
+            generator(owner, { CreateTitle = function() end, CreateButton = function(_, label) items[#items + 1] = label end })
+        end
+        P.ChatPreviewWindows.OpenDetachedMenu(rail.create)
+        P.AnchoredContextMenu = oldMenu
+        return items
+    end
+    Refresh()
     Check(rail.create._msuf2Success and rail.create:IsEnabled(), "preview lacks a green native tab action")
     rail.create:GetScript("OnClick")(rail.create, "LeftButton")
     Check(tabDialogs == 1, "preview create did not open the naming dialog")
     Check(rail.delete._msuf2Danger and not rail.delete:IsEnabled() and not rail.rename:IsEnabled(),
         "preview tab actions are active with reserved tabs only")
     tabSlot = false
-    ui.runtimeRefresh()
+    Refresh()
     rail.create:GetScript("OnClick")(rail.create, "LeftButton")
     Check(not rail.create:IsEnabled() and tabDialogs == 1, "preview create bypassed native tab capacity")
     tabSlot = true
@@ -1020,12 +983,13 @@ do
     env.GetChatWindowInfo = function(index) return index == 3 and "Guild" or "Loot" end
     local notify = ui.viewport:GetScript("OnEvent")
     notify(ui.viewport, "UPDATE_FLOATING_CHAT_WINDOWS")
-    Check(rail.detached:IsShown() and #rail.choices == 2, "preview did not list both detached windows")
-    Check(rail.card.index == 3 and rail.choices[2].text == "Loot  #4", "preview lost native chat names or slot identity")
-    rail.selected = rail.choices[2]
+    local detached = Detached()
+    Check(#detached == 2 and detached[1] == "Guild  #3" and detached[2] == "Loot  #4",
+        "the detached windows menu lost a window, its name or its slot")
     guild.isDocked = true
     notify(ui.viewport, "UPDATE_FLOATING_CHAT_WINDOWS")
-    Check(#rail.choices == 1 and rail.card.index == 4 and rail.selected.index == 4, "redock changed the selected detached window")
+    detached = Detached()
+    Check(#detached == 1 and detached[1] == "Loot  #4", "a redocked window stayed in the detached windows menu")
     local trade = env.CreateFrame("Frame", nil, env.UIParent)
     trade.isDocked = true
     trade:Hide()
@@ -1051,7 +1015,7 @@ do
             Check(index, "rename tried to change a built-in or temporary tab")
             names[index], writes = name, writes + 1
         end
-        ui.runtimeRefresh()
+        Refresh()
         Check(rail.rename:IsEnabled(), "the fixed rename action was disabled with custom tabs")
         rail.rename:GetScript("OnClick")(rail.rename, "LeftButton")
         Check(actions["Loot  #4"] and actions["Trade  #5"] and not actions["Guild  #3"] and not rename,
@@ -1081,8 +1045,8 @@ do
         Check(rename and edit:GetText() == "Loot" and ui.viewport._selectedHandle == handle,
             "right-click did not rename the exact tab directly in the preview")
         rename("Raid Loot")
-        Check(names[4] == "Raid Loot" and rail.card:GetText() == "Raid Loot  #4" and writes == 2,
-            "renaming did not immediately update the detached preview")
+        Check(names[4] == "Raid Loot" and Detached()[1] == "Raid Loot  #4" and writes == 2,
+            "renaming did not immediately update the detached windows")
         tab.previewTabID, tab.previewTabGeneration = 4, runtime.Chat.TabGeneration(4) - 1
         rename = nil
         RightClick()
@@ -1147,9 +1111,26 @@ do
     Check(not popup:IsShown() and #popped == 0 and question:find("Loot  #4", 1, true) and question:find("Trade  #5", 1, true),
         "delete did not confirm both selected tabs")
     confirm()
-    Check(popped[1] == loot and popped[2] == trade and not rail.detached:IsShown(),
+    Check(popped[1] == loot and popped[2] == trade and #Detached() == 0,
         "delete did not use Blizzard's close action for both selected windows")
     P.ContextMenu, P.Confirm, P.OpenDeletePicker = context, confirmDialog, openPicker
 end
 
+do
+    assert(mod.nav.SelectPart("input", { tab = "all" }))
+    local all = mod.allSettings.Current(mod.nav.ui)
+    local button = all.rowByKey.animateInput.widgets[2]
+    local savedAnimate, savedPush = P.Get("chat", "animateInput"), P.Get("chat", "inputPushMessages")
+    P.S.SetMany("chat", { animateInput = false, inputPushMessages = false })
+    P.Refresh()
+    mw:RunTimers(200)
+    Check(not button:IsEnabled(), "the input animation preview is active with all animation settings off")
+    P.S.Set("chat", "animateInput", true)
+    P.Refresh()
+    mw:RunTimers(200)
+    Check(button:IsEnabled(), "enabling input animation left its preview button disabled")
+    P.S.SetMany("chat", { animateInput = savedAnimate, inputPushMessages = savedPush })
+    mod.nav.SelectPart("chat", { tab = "basics" })
+    mw:RunTimers(200)
+end
 print("Chat interactive preview " .. flavor .. ": " .. checks .. " checks passed")

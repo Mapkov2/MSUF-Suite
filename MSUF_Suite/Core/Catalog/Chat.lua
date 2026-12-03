@@ -3,7 +3,7 @@ local B = NS.CatalogBuild.ForAddon("MSUF_Suite_Chat")
 
 B.Module("chat", {
     title = "Chat",
-    description = "Style Blizzard's native chat windows, tabs and input line. Links, channels, filters, docking and message delivery remain Blizzard-owned.",
+    description = "Styles Blizzard's chat windows, tabs and input line.",
     page = "suite_chat", optIn = true,
     cvars = { showTimestamps = true },
     conflicts = { "EllesmereUIChat", "ElvUI", "Glass", "Glassy", "Prat-3.0", "Chattynator", "Chatter", "DaylightUI_Chat" },
@@ -31,7 +31,7 @@ B.Section("chatComfort", "chatComfort_module", "Chat behavior", {
 -- under Chat tools; Battle.net conversations last for the session.
 B.Module("chatMessenger", {
     title = "Whisper messenger",
-    description = "Whispers from characters and Battle.net friends in their own window, one tab per conversation, with a reply line. Blizzard chat keeps showing every whisper.",
+    description = "Whispers in their own window, one tab per conversation.",
     page = "suite_chat", optIn = true, defaultEnabled = false,
 })
 B.Section("chatMessenger", "chatMessenger_module", "Whisper messenger", {
@@ -39,10 +39,10 @@ B.Section("chatMessenger", "chatMessenger_module", "Whisper messenger", {
     B.Bool("battleNet", "Battle.net whispers", true),
     B.Bool("openOnWhisper", "Open on a new whisper", false),
     B.Tooltip(B.Bool("hideInCombat", "Hide during combat", true),
-        "The window hides when combat starts and returns when it ends. The button keeps counting unread whispers."),
+        "The messenger button keeps counting unread whispers while the window is hidden."),
     B.Bool("launcher", "Show the messenger button", true),
     B.Tooltip(B.Bool("showArchive", "Show saved character whispers", true),
-        "Reads the whisper archive of Chat tools (Archive whispers by character name). Battle.net whispers are never saved."),
+        "Needs \"Archive whispers by character name\"; Battle.net whispers are never saved."),
     B.Number("maxTabs", "Open conversations", 8, 2, 12),
     B.Number("maxLines", "Lines per conversation", 100, 20, 200, 10),
     B.Number("fontSize", "Text size", 12, 8, 20),
@@ -153,14 +153,14 @@ B.Section(id, "window", "Chat window", {
     B.Number("windowWidth", "Locked width", 420, 200, 1200),
     B.Number("windowHeight", "Locked height", 180, 80, 800),
     B.Tooltip(B.Bool("lockWindowPosition", "Anchor the main chat window to the bottom left", false),
-        "While this is on, move the window in MSUF Edit Mode or with the two positions below. While it is off, Blizzard's Edit Mode places it."),
+        "While off, Blizzard's Edit Mode places the window."),
     B.Number("windowX", "Horizontal position", 12, -4000, 4000, 0.01),
     B.Number("windowY", "Vertical position", 12, -3000, 3000, 0.01),
     B.Number("idleSeconds", "Fade after inactivity (seconds; 0 disables)", 0, 0, 300),
     B.Number("idleAlpha", "Idle panel opacity (percent)", 20, 0, 100),
     B.Number("idleFadeDuration", "Idle fade duration (seconds; 0 is instant)", 0, 0, 2, 0.05),
     B.Tooltip(B.Bool("idleIgnoreProgress", "Keep loot and progress messages from waking idle chat", false),
-        "Loot, money, XP, reputation and skill-up messages leave the idle fade unchanged. Messages stay in chat and saved history."),
+        "Those messages still appear in chat and saved history."),
     B.Bool("panelGradient", "Fade background edges to transparent", false),
     B.Bool("minimalChrome", "Minimal chat style", false),
     B.Color("panelColor", "Background color", initial.panelColor),
@@ -215,7 +215,7 @@ B.Section(id, "sidebar", "Button sidebar", {
 })
 B.Section(id, "input", "Input line", {
     B.Tooltip(B.Bool("inputKeepLinksClear", "Keep chat links clickable", true),
-        "Lets chat links receive clicks through an inactive input. Press Enter to type."),
+        "Clicks pass through the inactive input to the links below it."),
     B.Bool("animateInput", "Animate the chat input", false),
     B.Tooltip(B.Bool("inputPushMessages", "Move messages above the input", false),
         "Slides chat messages up while the bottom input is open and back down when it closes."),
@@ -229,7 +229,7 @@ B.Section(id, "input", "Input line", {
     B.Color("inputColor", "Input background color", initial.inputColor),
     B.Number("inputAlpha", "Input opacity (percent)", initial.inputAlpha, 0, 100, 5),
     B.Tooltip(B.Bool("saveInputHistory", "Remember typed lines between sessions", false),
-        "Brings back the lines you typed last time with the Up arrow. Lines that start with /script, /run or /dump are never saved."),
+        "The Up arrow recalls them; /script, /run and /dump lines are never saved."),
 })
 -- Shift-dragged sidebar icons (Chat/Sidebar.lua); labels translate their format.
 -- An icon's position acts only on the MSUF sidebar, and only once it is moved.
@@ -248,7 +248,7 @@ B.Section(id, "text", "Message text", {
     B.Number("messageFadeDuration", "Message fade duration (seconds)", 3, 0.1, 10, 0.1),
     B.Number("fontSize", "Font size", 0, 0, 24),
     B.Tooltip(B.Number("messageSpacing", "Message spacing (pixels)", 0, 0, 12),
-        "Use 0 to keep Blizzard's spacing. Also spaces lines within long messages."),
+        "0 keeps Blizzard's spacing."),
     B.Font("font", "Font"),
     B.Choice("fontOutline", "Text outline", 1, { "Follow Blizzard", "Outline", "Thick outline", "None" }),
     B.Choice("fontRendering", "Font rendering", 3, { "Smooth", "Sharp / pixel", "Slug" }),
@@ -267,13 +267,12 @@ B.Section(id, "tools", "Chat tools", {
     B.Bool("saveHistory", "Save chat history for this character and tab", false),
     B.Number("historyLines", "Saved lines per tab", 200, 20, 1000, 20),
     B.Tooltip(B.Choice("maxLines", "Lines kept per chat window", 1, lineChoices),
-        "Blizzard keeps 128 lines in each window. A higher limit lets you scroll back further and lets saved history fill the window."),
+        "Blizzard keeps 128 lines per window."),
     B.Bool("linkURLs", "Clickable URLs with a copy box", false),
     B.Bool("allTimestamps", "Timestamp every public displayed message", false),
     B.Bool("hideNativeTimestamps", "Hide Blizzard message timestamps", false),
     B.String("timestampFormat", "Custom timestamp format", "[%H:%M]", 64),
-    B.Tooltip(B.Bool("copyOnTimestamp", "Click a timestamp to copy its message", false),
-        "Click an MSUF timestamp to open its message as copyable text."),
+    B.Bool("copyOnTimestamp", "Click a timestamp to copy its message", false),
     B.Bool("showClassIcons", "Show class icons next to known players", false),
     B.Bool("showItemIcons", "Show item icons next to item links", false),
     B.Bool("shortenChannels", "Abbreviate channel prefixes", false),
@@ -290,9 +289,9 @@ B.Section(id, "tools", "Chat tools", {
 })
 B.Section(id, "historyRules", "What to save", {
     B.Tooltip(B.Bool("historyWhispers", "Save readable whispers", true),
-        "Includes whispers shown in permanent tabs. This does not remove messages already saved."),
+        "Covers whispers in permanent tabs; turning it off keeps saved ones."),
     B.Tooltip(B.Bool("historyConversations", "Archive whispers by character name", false),
-        "Includes readable character whispers in temporary tabs. Find conversations in Search saved chat."),
+        "Covers character whispers in temporary tabs, listed in Search saved chat."),
     B.Bool("historyPublic", "Save public channels and local chat", true),
     B.Bool("historyGroup", "Save party, raid and instance chat", true),
     B.Bool("historyGuild", "Save guild and officer chat", true),
@@ -303,11 +302,11 @@ B.Section(id, "spamFilterRules", "Public chat spam filter", {
     B.Tooltip(B.Bool("spamFilter", "Filter spam in public channels", false),
         "Filters readable public chat and leaves your own messages visible."),
     B.Tooltip(B.String("spamPhrases", "Blocked phrases", "", 4096),
-        "Separate up to 32 phrases with semicolons. Matching ignores case for A–Z."),
+        "Up to 32 phrases separated by semicolons, ignoring case."),
     B.Tooltip(B.Number("spamRepeatSeconds", "Hide repeats for (seconds)", 30, 0, 600),
-        "Hide identical messages from the same player in the same channel. Use 0 to keep repeats."),
-    B.Tooltip(B.String("spamChannels", "Channels to filter", "", 512),
-        "Separate channel names with commas. Omit channel numbers and zones. Leave blank for all public channels."),
+        "Identical messages from one player in one channel; 0 keeps them."),
+    B.Tooltip(B.String("spamChannels", "Channels to filter (empty = all)", "", 512),
+        "Channel names separated by commas, without numbers or zones; empty = all public channels."),
 })
 
 -- The channels that can play a sound: the chat events of each and the
@@ -339,9 +338,8 @@ end
 B.Section(id, "sounds", "Channel sounds", soundRules)
 B.Section(id, "highlight", "Keyword highlight", {
     B.Bool("highlightKeywords", "Highlight keywords in chat messages", false),
-    B.String("highlightWords", "Words to highlight (separated by commas)", "", 256),
-    B.Tooltip(B.Bool("highlightOwnName", "Also highlight my character name", false),
-        "Marks your character's name inside messages, so you notice when somebody mentions you."),
+    B.String("highlightWords", "Words to highlight", "", 256),
+    B.Bool("highlightOwnName", "Also highlight my character name", false),
     B.Color("highlightColor", "Highlight color", "ffd100"),
 })
 -- Where a speech bubble's text came from. Blizzard switches nearby, party
@@ -400,6 +398,12 @@ for _, source in ipairs(NS.ChatBubbleSources) do
     for _, rule in ipairs(rules) do B.Add(id, rule, "bubbles") end
 end
 local textRules = NS.SuiteCatalog[id].rules
+textRules.timestampFormat.placeholder = "[%H:%M]"
+textRules.spamChannels.placeholder = "Trade, General"
+textRules.highlightWords.placeholder = "raid, boss, tank"
+for _, channel in ipairs(NS.ChatSoundChannels) do
+    textRules[channel.file].placeholder = "Interface\\AddOns\\MyMedia\\notice.ogg"
+end
 -- Settings that act only while their switch is on stay greyed out until then
 -- (the menu only; stored values never change).
 textRules.windowWidth.enableKey = "lockWindowSize"

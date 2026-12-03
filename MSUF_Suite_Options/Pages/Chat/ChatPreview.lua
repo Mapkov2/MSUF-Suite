@@ -2,26 +2,29 @@ local _, P = ...
 local E, ID = {}, "chat"
 P.ChatPreview = E
 local R, K, M, HM = P.ChatPreviewPositions, P.PreviewCanvas, P.M, P.HM
-local L, Windows = P.ChatPreviewLayers, P.ChatPreviewWindows
+local Windows = P.ChatPreviewWindows
 local GEOMETRY
+-- The chat preview of the Chat page (pattern v2): the preview column of the
+-- editor shell (ChatEditorPreview.lua owns the column, the part selection,
+-- the resize grips and the live samples). True preview: no title, hint, name
+-- label, layer rail or window rail; the selection bar under the canvas holds
+-- the exact X/Y. ui.onSelect(handle) tells the shell what is selected.
 
-local Open, Current, Write, Anchor, Scale, Refresh
+local Current, Write, Anchor, Scale, Refresh
 local function InitializeActions()
     Refresh = function(ui)
         if not ui.header:IsVisible() or not ui.ctx.wrapper:IsVisible() then return end
         local drag = ui.kit.drag
         if drag and not Current(ui, drag.entry.region) then ui.kit:Cancel() end
-        L.Restore(ui)
         P.ChatPreviewPaint.Refresh(ui)
         P.ChatPreviewLinks.Refresh(ui)
-        Windows.Refresh(ui)
-        L.Paint(ui)
         local selected = ui.viewport._selectedHandle
         for _, handle in ipairs(ui.handles) do
             if handle.spec.prefix == "tab" and handle.region ~= ui.parts.tabGroup then handle._label = handle.region.Text:GetText() end
             if not ui.kit.drag or ui.kit.drag.entry.region ~= handle then Anchor(handle) end
         end
-        E.Select(ui, selected and selected:IsVisible() and selected or nil)
+        E.Select(ui, selected and selected:IsVisible() and selected or nil, true)
+        if ui.onRefresh then ui.onRefresh() end
     end
 
     Scale = function(ui, handle)
@@ -29,23 +32,6 @@ local function InitializeActions()
         local factor = spec.icon and 1 or spec.prefix == "tab" and (ui.parts.dockScale or 1) or ui.parts.nativeScale or 1
         return ui.stage:GetEffectiveScale() * factor
     end
-    Open = function(ui, spec)
-        if not spec or ui.inCombat or P.Combat() or not ui.header:IsVisible() or not ui.ctx.wrapper:IsVisible() then return false end
-        if P.ChatPreviewLinks.Open(ui, spec) then return true end
-        local section = "suite_chat" .. "_" .. spec.section
-        local body = ui.ctx.chatSections and ui.ctx.chatSections[section]
-        if body then
-            P.EnsureSectionContent(body)
-            -- Older hosts still expose local section navigation without exact search.
-            if P.W.FocusCollapsibleSection and P.W.FocusCollapsibleSection(body, { persist = true, flash = true }) then return true end
-        end
-        local bridge = M.SearchBridge
-        if not bridge or not bridge.OpenSearchTarget then return body ~= nil end
-        local exact = P.Meta("suite_chat", ID, spec.control, "setting", section)
-        local called, opened, focused = bridge.OpenSearchTarget("suite_chat", "", nil, nil, {}, exact)
-        return called == true and opened == true and focused == true
-    end
-
     Current = function(ui, handle)
         local token = handle.dragToken
         if not token or token.width ~= ui.width or token.scale ~= Scale(ui, handle) then return false end
@@ -107,38 +93,29 @@ local function InitializeSelection()
         Highlight(ui, handle)
         if M.PreviewSelectionBar then M.PreviewSelectionBar.Refresh(ui.viewport) end
         BarLayout(ui)
-        P.PreviewInteraction.SetHint(ui.hint, handle and handle._label, handle and handle.canMove and R.Allowed(handle.spec))
+        if ui.onSelect and not ui.quietSelect then ui.onSelect(handle) end
     end
 
-    function E.Select(ui, key, open)
+    -- quiet: a repaint keeps the selection without telling the shell again.
+    function E.Select(ui, key, quiet)
         local handle = type(key) == "string" and ui.targets[key] or key
-        if type(key) == "string" and handle then
-            local layer = handle.spec.section
-            if ui.layers[layer] == false then
-                L.Restore(ui)
-                ui.layers[layer] = true
-                L.Paint(ui)
-            end
-        end
         if key == "messageText" then
             for _, row in ipairs(ui.messageHandles) do
                 if row.hitVisible then handle = row break end
             end
         end
+        ui.quietSelect = quiet
         ui.kit:Select(handle)
-        if open and handle then Open(ui, handle.spec) end
+        ui.quietSelect = nil
         E.Layout(ui)
+        return handle
     end
 
+    -- The selection bar sits under the canvas; the shell places the column.
     function E.Layout(ui)
-        local barHeight = ui.selection and ui.selection:IsShown() and ui.selection:GetHeight() + 8 or 0
-        local layerHeight = L.Layout(ui, barHeight)
-        local windowHeight = Windows.Layout(ui, barHeight + layerHeight)
-        ui.hint:ClearAllPoints()
-        ui.hint:SetPoint("TOPLEFT", ui.viewport, "BOTTOMLEFT", 0, -8 - barHeight - layerHeight - windowHeight)
-        ui.hint:SetWidth(ui.width)
-        local height = 60 + (ui.navigationHeight or 0) + (ui.canvasHeight or 216) + barHeight + layerHeight + windowHeight
-        P.MenuWorkspace.FitHeader(ui, height + math.ceil(ui.hint:GetStringHeight() or 28))
+        if not ui.selection then return end
+        ui.selection:ClearAllPoints()
+        ui.selection:SetPoint("TOPLEFT", ui.viewport, "BOTTOMLEFT", 0, -8)
     end
 end
 
@@ -178,23 +155,18 @@ local function SelectionBar(ui)
         end,
         ReadOffsets = function(_, handle) return R.Read(ui, handle.spec) end,
         WriteOffsets = function(_, handle, x, y) return Write(ui, handle, x, y) end,
+        -- An element the settings do not let move keeps its name but gets no X/Y (the host's selection bar).
+        IsMovable = function(_, handle) return handle.canMove and R.Allowed(handle.spec) end,
         NudgeDelta = function(_, dx, dy) return ui.kit:Nudge(dx, dy) end,
         ResetOffsets = function(_, handle)
             if not ui.inCombat and ui.header:IsVisible() and handle:IsVisible() then return R.Reset(handle.spec) end
             return false
         end,
-        OpenSettings = function(_, handle) return handle and Open(ui, handle.spec) end,
-        SelectHandle = function(_, handle) E.Select(ui, handle, true) return true end,
+        OpenSettings = function(_, handle) return handle ~= nil and ui.onOpen ~= nil and ui.onOpen(handle) end,
+        SelectHandle = function(_, handle) E.Select(ui, handle) return true end,
         UpdateHint = function() end,
     })
-    -- Navigation stays available while the selected element cannot be moved.
-    local setEnabled = ui.selection.MSUF2SetEnabled
-    function ui.selection:MSUF2SetEnabled(enabled)
-        local handle = ui.viewport._selectedHandle
-        setEnabled(self, enabled and handle and R.Allowed(handle.spec))
-        self.openButton:SetEnabled(enabled)
-        self.openButton:SetAlpha(enabled and 1 or .45)
-    end
+    P.PreviewInteraction.DropOpenSettings(ui.selection, ui.viewport, "Reset position")
     ui.selection:SetPoint("TOPLEFT", ui.viewport, "BOTTOMLEFT", 0, -8)
     GuardAxis(ui, ui.selection.axisX.edit)
     GuardAxis(ui, ui.selection.axisY.edit)
@@ -237,7 +209,7 @@ local function Interactions(ui)
             handle.followRegion:SetPoint(point[1], point[2], point[3], (point[4] or 0) + dx, (point[5] or 0) + dy)
         end
         handle:SetFrameLevel(ui.stage:GetFrameLevel() + 12 + priority)
-        local key = spec.prefix or spec.control
+        local key = spec.id or spec.prefix or spec.control
         ui.targets[key] = ui.targets[key] or handle
         if spec.prefix == "tab" and region ~= ui.parts.tabGroup then handle._label = region.Text:GetText() end
         ui.kit:Add(handle, handle, function() return R.Read(ui, spec) end,
@@ -275,8 +247,9 @@ local function BindInteractions(ui)
         end,
         click = function(handle, button, moved)
             if moved then return end
-            local rename = button == "RightButton" and Windows.RenamePreviewTab(ui, handle.region)
-            E.Select(ui, handle, not rename)
+            -- Right-click on a tab renames it (and selects it like a click).
+            if button == "RightButton" then Windows.RenamePreviewTab(ui, handle.region) end
+            E.Select(ui, handle)
         end,
         drag = function(handle, phase) ui.dragHandle(ui, handle, phase) end,
         select = function(handle) E.Selected(ui, handle) end,
@@ -296,6 +269,10 @@ local function BindInteractions(ui)
             end
         end
     end
+    -- The sidebar body selects its part (select only; its width is the
+    -- preview's resize, ChatPreviewMeta). It is drawn only while it is on.
+    ui.addHandle(ui, ui.parts.sidebar,
+        { id = "sidebar", control = "sidebarPanel", section = "sidebar", label = "Button sidebar" }, 1)
     P.ChatPreviewLinks.Refresh(ui)
     SelectionBar(ui)
 end
@@ -327,7 +304,6 @@ local function Lifecycle(ui)
     owner:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" then
             ui.inCombat = true
-            Windows.Refresh(ui)
             Suspend(ui)
             return
         end
@@ -339,8 +315,8 @@ local function Lifecycle(ui)
     end)
     if owner:IsVisible() then Activate() end
     ui.header:HookScript("OnSizeChanged", function(_, width)
-        if not width or width <= 32 then return end
-        ui.width = math.max(200, width - 32)
+        if not width or width <= 16 then return end
+        ui.width = math.max(200, width - 16)
         ui.viewport:SetWidth(ui.width)
         Refresh(ui)
     end)
@@ -352,9 +328,10 @@ local function Lifecycle(ui)
     K.Watch({ header = ui.parts.sample, ctx = ui.ctx }, function() Refresh(ui) end)
 end
 
-function E.Build(ctx, builder)
+-- Builds the preview into `host` (the shell's preview column).
+function E.Build(ctx, host)
     R.Initialize()
-    if not Open then
+    if not Current then
         InitializeActions()
         InitializeSelection()
     end
@@ -363,37 +340,24 @@ function E.Build(ctx, builder)
             "sidebarGap", "scrollButtonPlace", "tabHeight", "tabPanelGap", "inputTop", "inputHeight",
             "inputWidth", "sidebarPanel", "panelAlpha" }
     end
-    local header, toolbar = P.W.FixedPreviewSection(ctx, builder, { title = P.Tr("Preview"), height = 310, gap = 8 })
-    if not header then return end
-    local ui = { ctx = ctx, header = header, toolbar = toolbar, spec = { height = 176 }, targets = {},
-        width = math.max(240, (HM.GetSectionWidth(header) or builder.width or 720) - 32) }
+    local header = host
+    local ui = { ctx = ctx, header = header, spec = { height = 176 }, targets = {},
+        width = math.max(240, (header:GetWidth() or 0) - 16) }
     ctx.chatPreviewUI = ui
+    ui.fitSample = P.ChatPreviewPaint.Fit
     ui.viewport = CreateFrame("Frame", nil, header)
-    ui.viewport:SetPoint("TOPLEFT", header, "TOPLEFT", 16, -42)
+    ui.viewport:SetPoint("TOPLEFT", header, "TOPLEFT", 8, -8)
     ui.viewport:SetSize(ui.width, 216)
     ui.canvas = CreateFrame("Frame", nil, ui.viewport)
     ui.canvas:SetAllPoints(ui.viewport)
     ui.canvas:SetClipsChildren(true)
     ui.stage = CreateFrame("Frame", nil, ui.canvas)
-    ui.stage:SetPoint("TOP", ui.viewport, "TOP", 0, 0)
+    ui.stage:SetPoint("CENTER", ui.viewport, "CENTER", 0, 0)
     ui.stage:SetSize(ui.width, 216)
-    ui.hint = K.Text(header, "Click to select; drag or use arrow keys; edit exact X/Y below.", 16, -270, ui.width)
     P.ChatPreviewPaint.Build(ui)
     Interactions(ui)
     BindInteractions(ui)
-    L.Build(ui, function(key, enabled)
-        if ui.inCombat or P.Combat() or not ui.header:IsVisible() or not ui.ctx.wrapper:IsVisible() then return false end
-        ui.kit:Cancel()
-        L.Restore(ui)
-        ui.layers[key] = enabled
-        L.Paint(ui)
-        local selected = ui.viewport._selectedHandle
-        E.Select(ui, selected and selected:IsVisible() and selected or nil)
-        return true
-    end, function(spec) return Open(ui, spec) end)
-    Windows.Build(ui)
     E.Layout(ui)
-    R.BindSearch(ui)
     Lifecycle(ui)
     return ui
 end

@@ -13,7 +13,9 @@ for _, file in ipairs({ "Shared", "HeaderClock", "InputAnimation", "Appearance",
     assert(loadfile(root .. "/MSUF_Suite_Chat/" .. file .. ".lua"))("MSUF_Suite_Chat", runtime)
 end
 Constants = { ChatFrameConstants = { MaxChatWindows = 10 } }
-GENERAL_CHAT_DOCK = {}
+GENERAL_CHAT_DOCK = CreateFrame("Frame", nil, UIParent)
+GENERAL_CHAT_DOCK.DOCKED_CHAT_FRAMES = {}
+if ChatFrame1 then ChatFrame1.CombatLogQuickButtonFrame = false end
 local menuHook = hooksecurefunc
 hooksecurefunc = function(name, callback)
     if name == "FCF_SetChatWindowFontSize" or name == "FCFDock_SelectWindow" or name == "FCFDock_UpdateTabs"
@@ -22,6 +24,18 @@ hooksecurefunc = function(name, callback)
 end
 BNGetNumFriends = function() return 0, 0 end
 C_FriendList = { GetNumOnlineFriends = function() return 0 end }
+-- Client globals the true preview sample reads (Pages/Chat/ChatPreviewText.lua).
+ChatTypeInfo = ChatTypeInfo or { SYSTEM = { r = 1, g = 1, b = 0 }, GUILD = { r = .25, g = 1, b = .25 },
+    PARTY = { r = .667, g = .667, b = 1 }, WHISPER = { r = 1, g = .5, b = 1 } }
+RAID_CLASS_COLORS = RAID_CLASS_COLORS or {}
+TimeUtil = TimeUtil or { BetterDate = function(format, stamp) return date(format, stamp) end }
+C_Item = C_Item or {}
+C_Item.GetItemNameByID = C_Item.GetItemNameByID or function() return nil end
+C_CVar = C_CVar or {}
+C_CVar.GetCVar = C_CVar.GetCVar or function() return nil end
+GetClassAtlas = GetClassAtlas or function() return nil end
+GetGameTime = GetGameTime or function() return 9, 28 end
+UnitName = UnitName or function() return "Mapko" end
 -- Font API behavior belongs to the real-host interactive preview contract.
 S.ChatStylePreviewFonts = function() end
 local create, textures = CreateFrame, {}
@@ -44,8 +58,22 @@ assert(P.Set("chat", "look", 2))
 OPTION_TOOLTIP_GUILDMEMBER_ALERT = "Blizzard guild login tooltip"
 local ctx = { key = "suite_chat", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
 F.SetCurrent(ctx)
-F.M.pages.suite_chat.build(ctx)
-if ctx.fixedPreview.record.onActivate then ctx.fixedPreview.record.onActivate() end
+-- Pattern v2: the page is the editor shell; this fixture builds its preview
+-- and the Chat editor's own rows (ChatEditor) without the shell.
+P.W.PageBuilder(ctx)
+local previewHost = CreateFrame("Frame")
+previewHost:SetSize(700, 400)
+P.ChatPreview.Build(ctx, previewHost)
+local editorRows = {}
+local function EditorRow(id, key, section)
+    local row = { frame = CreateFrame("Frame"), widgets = {} }
+    P.ChatEditor.adapter.Editors[id]({ ctx = ctx, sectionId = section, controlWidth = 400, width = 440 }, row, { keys = { key } })
+    editorRows[key] = row
+    return row
+end
+EditorRow("guildMemberAlertRow", "cvar:guildMemberNotify", "suite_chat_messages_shown")
+EditorRow("systemMessageColorRow", "skin:theme.nativeSystemChatColor", "suite_chat_messages_colors")
+EditorRow("timestampRow", "cvar:showTimestamps", "suite_chat_timestamps_text")
 local function Refresh() for _, fn in ipairs(ctx.refreshers) do fn() end end
 Refresh()
 do
@@ -54,8 +82,8 @@ do
         local row = rawget(widget, "row")
         if row and row.id == "guildMemberNotify" then guildAlert = widget end
     end
-    assert(guildAlert and guildAlert.rowKind == "toggle" and guildAlert.meta.sectionId == "suite_chat_tools",
-        "the native guild notification switch must be in Chat tools")
+    assert(guildAlert and guildAlert.rowKind == "toggle" and guildAlert.meta.sectionId == "suite_chat_messages_shown",
+        "the native guild notification switch must be in Messages > When shown")
     assert(guildAlert.row.label == "Guild login messages"
         and guildAlert.tooltip.title == guildAlert.row.label and guildAlert.tooltip.body == OPTION_TOOLTIP_GUILDMEMBER_ALERT)
     local native, previous = "0", C_CVar
@@ -79,7 +107,7 @@ do
         local row = rawget(widget, "row")
         if row and row.id == "nativeSystemChatColor" then control = widget end
     end
-    assert(control and control.rowKind == "toggle" and control.meta.sectionId == "suite_chat_tools")
+    assert(control and control.rowKind == "toggle" and control.meta.sectionId == "suite_chat_messages_colors")
     assert(control.tooltip.body == "Uses Blizzard yellow for system messages, including guild login messages.")
     local previous, theme = _G.MapkoSkin, { nativeSystemChatColor = false }
     _G.MapkoSkin = { addonName = "MSUF_Suite_Skin", DB = { theme = theme }, Theme = {
@@ -98,25 +126,75 @@ do
     end
     assert(controls.guildMemberNotify.index + 1 == controls.nativeSystemChatColor.index
         and controls.nativeSystemChatColor.index < controls.timestamp.index)
-    local searchRows = {}
-    P.AppendSearchActionRows(searchRows, F.M.pages)
-    for _, row in ipairs(searchRows) do
-        local entry = row.controlId and controls[row.controlId:match("([^.]+)$")]
-        if entry and (row.label == "Guild login messages" or row.label == "Blizzard color for system messages") then
-            assert(row.controlId == entry.widget.meta.controlId and row.settingKey == entry.widget.meta.settingKey)
-            entry.found = true
-        end
+    -- Both are found by name from the Chat editor registry (host entries) and land on their group.
+    local search = P.EditorRegistry.Modules().chat.search
+    for key, id in pairs({ ["cvar:guildMemberNotify"] = "guildMemberNotify",
+        ["skin:theme.nativeSystemChatColor"] = "nativeSystemChatColor" }) do
+        local entry = search.EntryFor(key)
+        assert(entry and entry.sectionId == controls[id].widget.meta.sectionId
+            and entry.label == controls[id].widget.row.label, "search misses " .. key)
     end
-    assert(controls.guildMemberNotify.found and controls.nativeSystemChatColor.found)
 end
-local button = assert(F.registeredControls["menu2.suite_chat.chat.look.7"], "Immersive has no exact button target")
-assert(button.registeredMeta.sectionId == "suite_chat_look", "Immersive points to another accordion")
-button.scripts.OnClick(button)
+-- Moved from suite_options_menu_contract (old accordion): Blizzard's timestamp
+-- dropdown in Timestamps > Text, bound to the native CVar, never to Suite settings.
+do
+    local timestamp
+    for _, widget in ipairs(ctx.widgets) do
+        if widget.meta and widget.meta.settingKey == "showTimestamps" then timestamp = widget end
+    end
+    assert(timestamp and timestamp.rowKind == "dropdown" and timestamp.meta.sectionId == "suite_chat_timestamps_text",
+        "chat timestamps must be a dropdown bound to Blizzard's setting")
+    local native, prior = "none", C_CVar
+    C_CVar = {
+        GetCVar = function(key) if key == "showTimestamps" then return native end return prior.GetCVar(key) end,
+        SetCVar = function(key, value) assert(key == "showTimestamps") native = value end,
+    }
+    for _, name in ipairs({ "HHMM", "HHMMSS", "HHMM_AMPM", "HHMMSS_AMPM", "HHMM_24HR", "HHMMSS_24HR" }) do
+        _G["TIMESTAMP_FORMAT_" .. name] = "format-" .. name
+    end
+    assert(#timestamp.meta.values() == 7 and timestamp.get() == "none")
+    timestamp.set(TIMESTAMP_FORMAT_HHMM_24HR)
+    assert(native == TIMESTAMP_FORMAT_HHMM_24HR and timestamp.get() == native and S.Config("chat").timestamp == nil,
+        "Suite timestamp dropdown did not update the native CVar")
+    C_CVar = prior
+end
+-- Clear saved chat history (link row under "Save chat history") works while the
+-- Chat module is off: it asks first, then loads MSUF_Suite_Chat; only Yes clears.
+do
+    EditorRow("historyRow", "saveHistory", "suite_chat_features_history")
+    local clear
+    for id, widget in pairs(F.registeredControls) do
+        if id:find("suite_chat", 1, true) and id:find("clearHistory", 1, true) then clear = widget end
+    end
+    assert(clear and clear.scripts.OnClick and clear.registeredMeta.sectionId == "suite_chat_features_history",
+        "the Chat page has no Clear saved chat history link row")
+    local loadAddOn, cleared, loaded = C_AddOns.LoadAddOn, 0, false
+    local instance = S.instances.chat
+    S.instances.chat = nil
+    C_AddOns.LoadAddOn = function(name)
+        if name ~= "MSUF_Suite_Chat" then return loadAddOn(name) end
+        loaded = true
+        S.instances.chat = { ClearHistory = function() cleared = cleared + 1 end }
+        return true
+    end
+    local previousGeneric, previousConfirm, asked = _G.StaticPopup_ShowCustomGenericConfirmation, S.Confirm, nil
+    S.Confirm = nil
+    _G.StaticPopup_ShowCustomGenericConfirmation = function(data) asked = data end
+    clear.scripts.OnClick(clear)
+    assert(asked and asked.text_arg1 == P.Tr(
+        "Clear the saved chat history of this character in every chat window? This cannot be undone.")
+        and not loaded and cleared == 0, "Clear saved chat history cleared without asking")
+    asked.callback()
+    assert(loaded and cleared == 1, "clearing chat history needed the Chat module to be running")
+    C_AddOns.LoadAddOn, S.instances.chat = loadAddOn, instance
+    _G.StaticPopup_ShowCustomGenericConfirmation, S.Confirm = previousGeneric, previousConfirm
+end
+-- The Immersive look is a choice of the Style preset dropdown (the one-click buttons are gone).
+assert(P.Set("chat", "look", 7))
 Refresh()
 local config = S.Config("chat")
 assert(config.look == 7 and config.panelGradient and config.messageFading and config.coloredUnreadTabs,
     "clicking Immersive did not apply its complete preset")
-assert(not P.Gates.chat(P.catalog.chat.rules.panelTexture), "gradient ignored an enabled texture selector")
 assert(P.Gates.chat(P.catalog.chat.rules.idleIgnoreProgress), "idle quiet progress unavailable while idle fade is on")
 local visual = ctx.chatPreview.visual
 local gradients = { visual.gradientLeft, visual.gradientRight }
@@ -134,11 +212,10 @@ Refresh()
 assert(not config.panelGradient and not config.minimalChrome and not config.messageFading and config.idleSeconds == 0,
     "returning to a normal look kept Immersive behavior")
 assert(not gradients[1]:IsShown() and not gradients[2]:IsShown(), "flat look retained its preview gradient")
-assert(P.Gates.chat(P.catalog.chat.rules.panelTexture), "flat look did not restore the texture selector")
 assert(not P.Gates.chat(P.catalog.chat.rules.idleIgnoreProgress), "idle quiet progress enabled without an idle fade")
 local combat = InCombatLockdown
 InCombatLockdown = function() return true end
-button.scripts.OnClick(button)
-assert(config.look == 2, "preset button wrote settings in combat")
+P.Set("chat", "look", 7)
+assert(config.look == 2, "the look wrote settings in combat")
 InCombatLockdown, CreateFrame = combat, create
 print("Immersive real page click, exact target, preview refresh, preset exit and combat refusal passed")

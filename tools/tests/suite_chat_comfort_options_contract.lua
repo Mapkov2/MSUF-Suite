@@ -14,7 +14,10 @@ for _, file in ipairs({ "Shared", "HeaderClock", "InputAnimation", "Appearance",
     assert(loadfile(root .. "/MSUF_Suite_Chat/" .. file .. ".lua"))("MSUF_Suite_Chat", runtime)
 end
 Constants = { ChatFrameConstants = { MaxChatWindows = 10 } }
-GENERAL_CHAT_DOCK = {}
+GENERAL_CHAT_DOCK = CreateFrame("Frame", nil, UIParent)
+GENERAL_CHAT_DOCK:SetSize(400, 22)
+GENERAL_CHAT_DOCK.DOCKED_CHAT_FRAMES = {}
+ChatFrame1.CombatLogQuickButtonFrame, ChatFrame1.visual, ChatFrame1.visibleLines = false, false, false
 local menuHook = hooksecurefunc
 hooksecurefunc = function(name, callback)
     if name == "FCF_SetChatWindowFontSize" or name == "FCFDock_SelectWindow" or name == "FCFDock_UpdateTabs"
@@ -23,6 +26,18 @@ hooksecurefunc = function(name, callback)
 end
 BNGetNumFriends = function() return 0, 0 end
 C_FriendList = { GetNumOnlineFriends = function() return 0 end }
+-- Client globals the true preview sample reads (Pages/Chat/ChatPreviewText.lua).
+ChatTypeInfo = ChatTypeInfo or { SYSTEM = { r = 1, g = 1, b = 0 }, GUILD = { r = .25, g = 1, b = .25 },
+    PARTY = { r = .667, g = .667, b = 1 }, WHISPER = { r = 1, g = .5, b = 1 } }
+RAID_CLASS_COLORS = RAID_CLASS_COLORS or {}
+TimeUtil = TimeUtil or { BetterDate = function(format, stamp) return date(format, stamp) end }
+C_Item = C_Item or {}
+C_Item.GetItemNameByID = C_Item.GetItemNameByID or function() return nil end
+C_CVar = C_CVar or {}
+C_CVar.GetCVar = C_CVar.GetCVar or function() return nil end
+GetClassAtlas = GetClassAtlas or function() return nil end
+GetGameTime = GetGameTime or function() return 9, 28 end
+UnitName = UnitName or function() return "Mapko" end
 -- Font API behavior belongs to the real-host interactive preview contract.
 S.ChatStylePreviewFonts = function() end
 local create, textures = CreateFrame, {}
@@ -44,19 +59,37 @@ end
 local function eq(a, b, label) assert(a == b, (label or "value") .. ": " .. tostring(a) .. " ~= " .. tostring(b)) end
 local ctx = { key = "suite_chat", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
 F.SetCurrent(ctx)
-F.M.pages.suite_chat.build(ctx)
-if ctx.fixedPreview.record.onActivate then ctx.fixedPreview.record.onActivate() end
+-- Pattern v2: the page is the editor shell; this fixture builds its preview
+-- and the Chat editor's own rows (ChatEditor) without the shell.
+P.W.PageBuilder(ctx)
+local previewHost = CreateFrame("Frame")
+previewHost:SetSize(700, 400)
+P.ChatPreview.Build(ctx, previewHost)
+local editorRows = {}
+local function EditorRow(id, key, section)
+    local row = { frame = CreateFrame("Frame"), widgets = {} }
+    P.ChatEditor.adapter.Editors[id]({ ctx = ctx, sectionId = section, controlWidth = 400, width = 440 }, row, { keys = { key } })
+    editorRows[key] = row
+    return row
+end
 local function Refresh() for _, fn in ipairs(ctx.refreshers) do fn() end end
 Refresh()
 
+-- Pattern v2: the comfort settings are parts of the Chat editor registry, in the
+-- parts list's order (Message tools, then Other windows); the highlight is a
+-- child part of Messages.
+local registry = P.EditorRegistry.Get("chat")
 local order = {}
-for index, section in ipairs(ctx.sections) do order[section.sectionId] = index end
-assert(order.suite_chat_tools and order.suite_chat_sounds and order.suite_chat_highlight, "a comfort section is missing")
-assert(order.suite_chat_tools < order.suite_chat_sounds and order.suite_chat_sounds < order.suite_chat_highlight
-    and order.suite_chat_highlight < order.suite_chat_keywordAlerts_module
-    and order.suite_chat_keywordAlerts_module < order.suite_chat_bubbles, "the comfort sections are out of order")
-eq(ctx.sections[order.suite_chat_sounds].title, "Channel sounds", "sounds title")
-eq(ctx.sections[order.suite_chat_highlight].title, "Keyword highlight", "highlight title")
+for index, part in ipairs(registry.Parts()) do order[part.key] = index end
+assert(order.features and order.highlight and order.bubbles, "a comfort part is missing")
+local groups = {}
+for i, group in ipairs(registry.GroupsFor(registry.Part("features"))) do groups[group.id] = i end
+assert(groups.history and groups.keywords and groups.sounds and groups.history < groups.keywords
+    and groups.keywords < groups.sounds, "message history, keyword notices and channel sounds lost their order")
+eq(select(2, registry.PartOf("saveHistory")).id, "history", "history group")
+eq(select(2, registry.PartOf("keywordAlerts:enabled")).id, "keywords", "keyword notices group")
+eq(registry.Part("highlight").label, "Keyword highlight", "highlight title")
+eq(registry.Part("highlight").parent, "messages", "highlight parent")
 eq(#P.SectionRules("chat", "sounds"), 2 * (#P.Suite.ChatSoundChannels - 1), "a kit and a file for every channel but whisper")
 eq(#P.SectionRules("chat", "highlight"), 4, "the highlight settings")
 

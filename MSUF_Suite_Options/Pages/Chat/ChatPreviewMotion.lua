@@ -1,0 +1,139 @@
+local _, P = ...
+-- The Chat preview's live samples (pattern v2 item 9) on ONE shared driver
+-- (Menu/PreviewMotion.lua): it runs only while the preview is visible, out of
+-- combat and while one of them is on; nothing runs while idle. Preview-only
+-- replicas of the runtime (never MSUF_Suite_Chat's live Fade/Unread/Clock
+-- code), on the preview's own regions (ChatPreviewMeta.motion):
+--   demo line    a new line arrives (the newest line appears) and another
+--                tab gets the unread marker (Color unread tabs)
+--   message fade lines fade after "Message visibility" over the real
+--                "Message fade duration" (Fade individual messages)
+--   idle fade    window, tabs and sidebar fade to "Idle panel opacity" over
+--                the real "Idle fade duration"; an unread tab stays bright
+--   clock        the header clock's text follows the minute
+--   minimal      Minimal chat style: background, tab strip and header tools
+--                show only while the pointer is over the chat (at rest: off)
+-- The long waits (message visibility up to 120 s, idle up to 300 s) are
+-- compressed to WAIT seconds (owner default); the fades keep their length.
+-- The pointer over the preview wakes everything, as it does in the game.
+local Motion, ID = {}, "chat"
+P.ChatPreviewMotion = Motion
+local WAIT, DEMO, HOLD, CLOCK_STEP = 3, .8, 1.5, 1
+
+local function Config() return P.S.Config(ID) end
+
+-- Which samples run now.
+local function Features(c)
+    return { fade = c.messageFading == true, idle = (c.idleSeconds or 0) > 0, unread = c.coloredUnreadTabs == true,
+        clock = c.headerClock == true, minimal = c.minimalChrome == true }
+end
+
+-- The loop's length: the demo line, the waits and the fades, then a pause.
+local function CycleLength(c, f)
+    local finish = 0
+    if f.fade then finish = math.min(c.messageTimeVisible, WAIT) + c.messageFadeDuration end
+    if f.idle then finish = math.max(finish, math.min(c.idleSeconds, WAIT) + (c.idleFadeDuration or 0)) end
+    if f.unread then finish = math.max(finish, WAIT) end
+    return DEMO + finish + HOLD
+end
+
+local function Ramp(t, start, duration, from, to)
+    if t < start then return from end
+    if duration <= 0 or t >= start + duration then return to end
+    return from + (to - from) * (t - start) / duration
+end
+
+-- Alphas at time t of the loop (t = DEMO: the demo line just arrived).
+function Motion.Alphas(c, t)
+    local f = Features(c)
+    local since = t - DEMO
+    local lines = f.fade and Ramp(since, math.min(c.messageTimeVisible, WAIT), c.messageFadeDuration, 1, 0) or 1
+    local idle = f.idle and Ramp(since, math.min(c.idleSeconds, WAIT), c.idleFadeDuration or 0, 1, c.idleAlpha / 100) or 1
+    local arrived = not (f.fade or f.idle or f.unread) or t >= DEMO
+    return lines, idle, arrived
+end
+
+local function SetAlpha(region, alpha)
+    if region and region:GetAlpha() ~= alpha then region:SetAlpha(alpha) end
+end
+
+local function Hovered(ui)
+    local viewport = ui.viewport
+    return viewport.IsMouseOver ~= nil and viewport:IsMouseOver() == true
+end
+
+-- Paints the state of time t (hovered: everything awake, chrome shown).
+local function Apply(ui, c, t, hovered)
+    local parts = ui.parts
+    local lines, idle, arrived = Motion.Alphas(c, hovered and DEMO or t)
+    SetAlpha(parts.sample, idle)
+    SetAlpha(parts.sidebar, idle)
+    SetAlpha(parts.textClip, lines)
+    SetAlpha(parts.messageLines[1], arrived and 1 or 0)
+    local unread = parts.unreadLine
+    if unread then unread:SetShown(arrived) end
+    for _, tab in ipairs(parts.tabs) do
+        SetAlpha(tab, unread and arrived and parts.unreadMarks[tab] == unread and 1 or idle)
+    end
+    local chrome = (not c.minimalChrome or hovered) and 1 or 0
+    local visual = parts.visual
+    if visual then
+        SetAlpha(visual.panel, chrome)
+        SetAlpha(visual.gradientLeft, chrome)
+        SetAlpha(visual.gradientRight, chrome)
+    end
+    SetAlpha(parts.strip, chrome * idle)
+    SetAlpha(parts.toolbar, chrome)
+    ui.liveState = { lines = lines, idle = idle, arrived = arrived, chrome = chrome }
+end
+
+-- Everything as the game shows a chat in use (combat, hide, samples off).
+function Motion.Wake(ui)
+    if not ui.parts then return end
+    local c = Config()
+    ui.liveTime = DEMO
+    Apply(ui, c, DEMO, true)
+    if c.minimalChrome then Apply(ui, c, DEMO, false) end
+end
+
+local function Tick(ui)
+    return function(dt)
+        local c = Config()
+        local f = Features(c)
+        if not (f.fade or f.idle or f.unread or f.clock or f.minimal) then return false end
+        local hovered = Hovered(ui)
+        local t = (ui.liveTime or 0) + dt
+        if hovered then t = DEMO elseif t >= CycleLength(c, f) then t = 0 end
+        ui.liveTime = t
+        Apply(ui, c, t, hovered)
+        if f.clock then
+            ui.clockWait = (ui.clockWait or 0) - dt
+            if ui.clockWait <= 0 then
+                ui.clockWait = CLOCK_STEP
+                P.ChatPreviewText.Apply(ui, c)
+            end
+        end
+        return true
+    end
+end
+
+-- After every paint: (re)starts the samples that are on, or wakes the preview.
+function Motion.Refresh(ui)
+    if not ui.parts then return end
+    if not ui.motion then
+        -- Stopped (hide, combat): the chat shows as in use.
+        ui.motion = P.PreviewMotion.New(ui.viewport, { combat = function() return ui.inCombat or P.Combat() end,
+            paused = function() return ui.view ~= nil and ui.view ~= "chat" end, rest = function() Motion.Wake(ui) end })
+        ui.liveTick = Tick(ui)
+    end
+    local c = Config()
+    local f = Features(c)
+    if not (f.fade or f.idle or f.unread or f.clock or f.minimal) then
+        ui.motion:Untrack("chat")
+        Motion.Wake(ui)
+        return
+    end
+    Apply(ui, c, ui.liveTime or 0, Hovered(ui))
+    ui.motion:Track("chat", ui.liveTick)
+    ui.motion:Refresh()
+end

@@ -1,30 +1,10 @@
 local _, P = ...
-local PixelLayoutRegion = P.Suite and P.Suite.PixelLayoutRegion or function(region) return region end
+local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local Paint, ID = {}, "chat"
 P.ChatPreviewPaint = Paint
 
-local function SampleText()
-    local Tr = P.Tr
-    local lines = { Tr("|cff9fc3e7[Guild]|r %s: Welcome to MSUF."):format("Mapko"),
-        Tr("|cffc9d4dd[Party]|r Chat links and channels stay native.") }
-    if P.Get(ID, "highlightKeywords") then
-        local function HighlightedWord()
-            local word = P.Get(ID, "highlightWords"):match("[^,;\r\n]+")
-            word = word and word:match("^%s*(.-)%s*$")
-            if not word or word == "" then
-                word = Tr("keyword")
-                if P.Get(ID, "highlightOwnName") then
-                    local name = UnitName("player")
-                    if not P.Suite.IsSecret(name) and type(name) == "string" then word = name end
-                end
-            end
-            local hex = P.Get(ID, "highlightColor"):match("^%x%x%x%x%x%x$") or "ffd100"
-            return "|cff" .. hex .. word .. "|r"
-        end
-        lines[#lines + 1] = Tr("|cffc9d4dd[Raid]|r %s: Pull when %s is ready."):format("Mapko", HighlightedWord())
-    end
-    return table.concat(lines, "\n")
-end
+-- The sample lines as the game draws them (ChatPreviewText.lua).
+local function SampleText() return P.ChatPreviewText.Lines(P.S.Config(ID)) end
 
 function Paint.Build(ui)
     function Paint.EnsureTabs(ui)
@@ -117,6 +97,16 @@ function Paint.AnchorMessage(handle)
     handle:EnableMouse(visible)
 end
 
+-- Paint at the native font size. Zoom the complete measured window, including its tabs, input and sidebar.
+function Paint.Fit(ui, width, height)
+    local available = ui.fitHeight or 216
+    local fit = math.min(2, math.max(1, ui.width - 24) / width, available / height)
+    local scale = ui.zoom and ui.zoom:Scale(fit) or math.min(1, fit)
+    ui.stage:SetScale(scale)
+    ui.canvasHeight = math.max(1, math.min(available, height * scale))
+    ui.viewport:SetHeight(ui.canvasHeight)
+end
+
 function Paint.Refresh(ui)
     local parts = ui.parts
     if not parts.sample:IsVisible() then return end
@@ -128,9 +118,9 @@ function Paint.Refresh(ui)
     local nativeChanged = ready and P.S.ChatPreviewSnapshot(parts)
     if ready then P.S.ChatWatchPreview(ui.viewport, ui.runtimeRefresh, parts.source) end
     if not changed and not nativeChanged and parts.fontPath == font and parts.fontReady == ready and parts.viewWidth == ui.width
-        and parts.painter == painter then return end
+        and parts.painter == painter and parts.fitHeight == ui.fitHeight and parts.zoomScale == (ui.zoom and ui.zoom.selected) then return end
     parts.fontPath, parts.fontReady, parts.viewWidth = font, ready, ui.width
-    parts.painter = painter
+    parts.painter, parts.fitHeight, parts.zoomScale = painter, ui.fitHeight, ui.zoom and ui.zoom.selected
     local width = config.lockWindowSize and config.windowWidth or parts.nativeWidth or 420
     local height = config.lockWindowSize and config.windowHeight or parts.nativeHeight or 180
     local side = config.sidebarPanel and config.sidebarWidth or 0
@@ -139,8 +129,6 @@ function Paint.Refresh(ui)
     local nativeScale = parts.nativeScale or 1
     local totalWidth = width * nativeScale + side + 2 * config.padding
     local totalHeight = (height + top + bottom) * nativeScale
-    local scale = math.min(1, (ui.width - 24) / totalWidth, 216 / totalHeight)
-    ui.stage:SetScale(scale)
     ui.stage:SetSize(totalWidth, totalHeight)
     parts.sample:SetScale(nativeScale)
     parts.sample:ClearAllPoints()
@@ -148,13 +136,15 @@ function Paint.Refresh(ui)
         (config.padding + (config.sidebarSide == 1 and side or 0)) / nativeScale, -top)
     parts.sample:SetSize(width, height)
     for _, line in ipairs(parts.messageLines) do line:SetWidth(width) end
-    parts.width, ui.canvasHeight = width, totalHeight * scale
-    ui.viewport:SetHeight(ui.canvasHeight)
+    parts.width = width
     parts.text = SampleText()
     Paint.EnsureTabs(ui)
     if ready then P.S.ChatStylePreviewFonts(parts, parts.fonts, config) end
     if painter then
         painter(parts, config)
+        P.ChatPreviewText.Apply(ui, config)
         P.S.ChatFitPreview(ui)
+    else
+        Paint.Fit(ui, totalWidth, totalHeight)
     end
 end

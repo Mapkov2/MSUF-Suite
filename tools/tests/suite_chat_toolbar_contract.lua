@@ -212,6 +212,8 @@ local function Run(flavor)
     end
     function context:After(_, fn) waits[fn] = true end
     function context:Cancel(fn) waits[fn] = nil end
+    NS.Suite, NS.Skin = S, { GetWindowGripStyle = function() return "automatic" end }
+    assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", NS)
     local P = { NS = NS, Suite = S }
     local function Load(name)
         local path = root .. "/MSUF_Suite_Chat/" .. name .. ".lua"

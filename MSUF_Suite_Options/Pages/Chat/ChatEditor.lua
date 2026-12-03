@@ -1,0 +1,350 @@
+local _, P = ...
+-- The Chat page's adapter for the shared editor shell (pattern v2). The page
+-- shows five catalog modules: chat's own settings are plain registry keys,
+-- the other four modules' are "<module>:<rule>" (ChatRegistry.lua gives each
+-- the editor id of its module), Blizzard CVars are "cvar:<name>" and the MSUF
+-- Skin theme value is "skin:theme.<key>" (host rows, P.ChatRows in Chat.lua).
+-- Here: the other modules' rows, switches and search names; the host rows;
+-- the old page's actions as link rows under the setting they belong to (Move
+-- in Edit Mode, tab actions, saved history, the messenger and the keyword
+-- tool); the merged rows (Pages/MergedRows.lua and the background choice);
+-- the Outline chip; the list's blockers and search words.
+-- Nothing runs at load besides tables; rows build when their group opens.
+local M, Tr = P.M, P.Tr
+local PAGE, ID = "suite_chat", "chat"
+local Editor = { adapter = {} }
+P.ChatEditor = Editor
+local A = Editor.adapter
+local FEEDS = { chatComfort = true, chatMessenger = true, keywordAlerts = true, guildChatPrivacy = true }
+
+-- "<module>:<rule>" of another catalog module -> module, rule (nil for the rest).
+local function Split(key)
+    local module, rule = tostring(key or ""):match("^(%a+):(.+)$")
+    if module and FEEDS[module] then return module, rule end
+end
+Editor.Split = Split
+
+local function ForeignRule(key)
+    local module, name = Split(key)
+    local spec = module and P.catalog[module]
+    return spec and spec.rules[name], module, name
+end
+Editor.ForeignRule = ForeignRule
+
+------------------------------------------------------------------ search
+local HOST_LABELS = { ["cvar:showTimestamps"] = "Timestamps (Blizzard setting)",
+    ["cvar:guildMemberNotify"] = "Guild login messages",
+    ["skin:theme.nativeSystemChatColor"] = "Blizzard color for system messages" }
+-- Names of the settings without a chat rule (the search's host entries).
+A.HostLabels = setmetatable({}, { __index = function(_, key)
+    if HOST_LABELS[key] then return HOST_LABELS[key] end
+    local rule = ForeignRule(key)
+    return rule and rule.label or nil
+end })
+
+function A.HostAvailable(key)
+    local rule, module = ForeignRule(key)
+    if not rule then return HOST_LABELS[key] ~= nil end
+    return not rule.hidden and P.Available(module) == true
+end
+
+-- Old targets of the other modules (and the former QoL Daily comfort card).
+-- Saved control-only targets of the preview's X/Y keys (their old identity).
+local positionControls
+local function PositionKey(controlId)
+    if not controlId then return nil end
+    if not positionControls then
+        positionControls = {}
+        P.ChatPreviewPositions.Initialize()
+        for key in pairs(P.ChatPreviewPositions.keys) do
+            local meta = P.Meta(PAGE, ID, key, "setting")
+            if meta.controlId then positionControls[meta.controlId] = key end
+        end
+    end
+    return positionControls[controlId]
+end
+
+function A.TargetKey(target)
+    local module, rule = (type(target.settingKey) == "string" and target.settingKey or ""):match("^msufsuite%.([^.]+)%.(.+)$")
+    if module == "dailyComfort" then module = "chatComfort" end
+    if module and FEEDS[module] then return module .. ":" .. rule end
+    if not module then return PositionKey(target.controlId) end
+end
+
+A.Words = { sidebar = "buttons icons friends channels voice text to speech chat menu newest messages",
+    messenger = "whisper window", bubbles = "speech bubble nearby yell party raid creature emote",
+    features = "history scrollback spam filter crafting tradeskill sounds keyword notices behavior wheel guild privacy" }
+A.RowShown = P.MergedRows.RowShown(ID)
+
+------------------------------------------------------------------ switches
+-- A part of another module: its module's own switch ("enabled").
+function A.WritePresence(part, _, on)
+    local module, name = Split(part.presenceKey)
+    if not module then return nil end
+    if P.Combat() or not P.Available(module) then return false end
+    return P.Set(module, name, on == true) ~= false
+end
+
+------------------------------------------------------------------ list
+local OUTLINE = { window = "borderSize", tabBackgrounds = "tabBorderSize", bubbles = "bubbleBorder" }
+function A.Outline(part) return OUTLINE[part.key] end
+
+-- Why a part that is on does not show (a hint code).
+function A.Blocker(_, part)
+    local key = part.key
+    if key == "sidebar" then
+        if P.Get(ID, "sidebarPanel") and P.Get(ID, "panelAlpha") <= 0 then return "H1" end
+    elseif key == "tabBackgrounds" then
+        if not P.Get(ID, "tabPanel") then return "H5" end
+    end
+end
+
+function A.ReasonText(reason)
+    local mod = Editor.mod
+    local text = mod and mod.registry.Hint(reason)
+    if text then return Tr(text) end
+    local rule = type(reason) == "string" and mod and mod.rows.Rule(reason)
+    return rule and Tr("Hidden by: %s"):format(Tr(rule.label)) or nil
+end
+
+------------------------------------------------------------------ rows
+local function Remember(row, entries)
+    for _, entry in ipairs(entries or {}) do
+        if entry.widget then row.widgets[#row.widgets + 1] = entry.widget end
+    end
+end
+
+local function NumberRow(env, row, module, rule)
+    local data = P.RuleRow(PAGE, module, rule, nil, env.sectionId)
+    if not (data and data.set) then return 0 end
+    local y = Editor.mod.rows.NumberField(env, row, { label = data.label, get = data.get, set = data.set, min = rule.min,
+        max = rule.max, step = rule.step or 1, enabled = function() return P.RuleEnabled(module, rule) == true end })
+    if M.RegisterControlMetadata then M.RegisterControlMetadata(row.box, data, data.label, "textinput") end
+    return y
+end
+
+-- Link-row buttons under a control: { label, onClick, enabled, key, role }.
+local function Buttons(env, row, y, list)
+    for _, item in ipairs(list) do
+        local button
+        -- Menus open at the button that was clicked (Editor.lastButton).
+        button = P.Button(env.ctx, row.frame, item[1], 16, y - 4, env.controlWidth - 16,
+            function() Editor.lastButton = button item[2]() end, item[3],
+            P.Meta(PAGE, item.module or ID, item.key, "action", env.sectionId), item.role and { role = item.role } or nil)
+        row.widgets[#row.widgets + 1] = button
+        y = y - 32
+    end
+    return y
+end
+
+local function Ready(id) return function() return not P.Combat() and P.S.instances[id] and P.S.instances[id].active == true end end
+
+-- A setting of another module on this page: its module's own row (a record's label names a switch after the
+-- feature instead of the rule's "Enable module").
+local function ForeignRow(env, row, spec)
+    local rule, module = ForeignRule(spec.keys[1])
+    if not rule then return 0 end
+    if spec.number then return NumberRow(env, row, module, rule) end
+    local built
+    if spec.record.label then
+        local data = P.RuleRow(PAGE, module, rule, nil, env.sectionId)
+        if not data then return 0 end
+        data.label = Tr(spec.record.label)
+        built = { rows = { data }, pending = { rule }, strings = {} }
+    end
+    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, module, { rule }, 0, env.controlWidth, nil, env.sectionId, 1, built)
+    Remember(row, entries)
+    return y
+end
+
+-- The whisper messenger's enable row: the list's switch turns the module on, the row only opens its window.
+local function MessengerOpen(env, row)
+    return Buttons(env, row, 0, { { "Open whisper messenger", function() P.ChatRows.ToggleMessenger() end,
+        function() return P.ChatRows.MessengerReady() end, key = "open", module = "chatMessenger" } })
+end
+
+-- "Background texture" and "Fade background edges to transparent" in one dropdown: the first choice is the fade
+-- (panelGradient on), any texture turns it off and sets the texture. keys = { panelGradient, panelTexture }.
+local FADE_CHOICE = "__FADE__"
+local function FadeOrTexture(env, row, spec)
+    local gradient, texture = spec.keys[1], spec.keys[2]
+    local proxy = Editor.mod.rows.Proxy(P.catalog[ID].rules[texture])
+    local data = P.RuleRow(PAGE, ID, proxy, nil, env.sectionId)
+    if not data then return 0 end
+    local textures = data.values
+    data.label = Tr(spec.record.label)
+    data.values = function()
+        local values = { { value = FADE_CHOICE, text = Tr(spec.record.first) } }
+        for _, entry in ipairs(textures()) do values[#values + 1] = entry end
+        return values
+    end
+    data.get = function()
+        if P.Get(ID, gradient) then return FADE_CHOICE end
+        return P.Get(ID, texture)
+    end
+    data.set = function(value)
+        if value == FADE_CHOICE then
+            P.Set(ID, gradient, true)
+        else
+            P.SetMany(ID, { [gradient] = false, [texture] = value or "" })
+        end
+    end
+    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, { proxy }, 0, env.controlWidth, nil, env.sectionId, 1,
+        { rows = { data }, pending = { proxy }, strings = {} })
+    Remember(row, entries)
+    return y
+end
+
+-- A host setting (CVar, Skin theme value, the crafting window list): its row builder.
+local function HostRow(build, tip)
+    return function(env, row, spec)
+        local data = P.ChatRows[build](env.sectionId)
+        local grid = P.W.SettingsRows(env.ctx, row.frame, { x = 16, y = 0, width = env.controlWidth, columns = 1,
+            rows = { data } })
+        local widget = grid.controls[data.id]
+        if widget then row.widgets[#row.widgets + 1] = widget end
+        row.hostKeys = spec.keys
+        if tip and widget and tip() then M.AddTooltip(widget, data.label, tip(), { hook = true }) end
+        return grid.bottomY
+    end
+end
+
+-- A chat setting's own control.
+local function RuleControl(env, row, key)
+    local rule = P.catalog[ID].rules[key]
+    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, { Editor.mod.rows.Proxy(rule) }, 0, env.controlWidth, nil,
+        env.sectionId, 1)
+    Remember(row, entries)
+    return y
+end
+
+local function ChatPreviewUi() return P.ChatEditorPreview.Current() end
+local function Windows() return P.ChatPreviewWindows end
+
+local ACTION_ROWS = {
+    windowMoveRow = {
+        { "Detached chat windows", function() Windows().OpenDetachedMenu(Editor.lastButton) end,
+            function() return Windows().HasDetached() end, key = "preview.floating" },
+    },
+    inputAnimationRow = {
+        { "Preview input animation", function() P.ChatEditorPreview.PlayInput() end, function()
+            return not P.Combat() and (P.Get(ID, "animateInput") or P.Get(ID, "inputPushMessages") and not P.Get(ID, "inputTop"))
+        end, key = "previewInputAnimation" },
+    },
+    tabActionsRow = {
+        { "Create New Chat Tab", function() Windows().CreateTab(ChatPreviewUi()) end,
+            function() return Windows().CanCreate() end, key = "createTab", role = "success" },
+        { "Rename Chat Tab", function() Windows().OpenRenameMenu(ChatPreviewUi(), Editor.lastButton) end,
+            function() return Windows().CanEdit() end, key = "renameTab" },
+        { "Delete Chat Tabs", function() Windows().OpenDeleteMenu(ChatPreviewUi(), Editor.lastButton) end,
+            function() return Windows().CanEdit() end, key = "deleteTabs", role = "destructive" },
+    },
+    historyRow = {
+        { "Search saved chat", function() P.ChatRows.History(false) end, nil, key = "searchHistory" },
+        { "Open whisper archive", function() P.ChatRows.History(false, true) end, nil, key = "whisperArchive" },
+        { "Clear saved chat history", function() P.ChatRows.ClearHistory() end, nil, key = "clearHistory" },
+    },
+}
+
+-- A chat setting with the old page's actions under it (link rows).
+local function ActionRow(id)
+    return function(env, row, spec)
+        local y = RuleControl(env, row, spec.keys[1])
+        return Buttons(env, row, y, ACTION_ROWS[id])
+    end
+end
+
+local function KeywordTool(env, row)
+    return Buttons(env, row, 0, { { P.OwnedTools.keywordAlerts or "Manage keyword alerts", function()
+        local tool = P.S.instances.keywordAlerts
+        if tool and tool.active then tool:Open() end
+    end, Ready("keywordAlerts"), key = "open", module = "keywordAlerts" } })
+end
+
+local GUILD_TIP = function() return OPTION_TOOLTIP_GUILDMEMBER_ALERT end
+local SYSTEM_TIP = function() return Tr("Uses Blizzard yellow for system messages, including guild login messages.") end
+A.Editors = {
+    chatComfort = ForeignRow, chatMessenger = ForeignRow, keywordAlerts = ForeignRow, guildChatPrivacy = ForeignRow,
+    timestampRow = HostRow("Timestamp"), guildMemberAlertRow = HostRow("GuildMemberAlert", GUILD_TIP),
+    systemMessageColorRow = HostRow("SystemMessageColor", SYSTEM_TIP), craftingWindowRow = HostRow("CraftingWindow"),
+    ["tool:keywordAlerts"] = KeywordTool, messengerOpen = MessengerOpen, fadeOrTexture = FadeOrTexture,
+    windowMoveRow = ActionRow("windowMoveRow"), inputAnimationRow = ActionRow("inputAnimationRow"),
+    tabActionsRow = ActionRow("tabActionsRow"), historyRow = ActionRow("historyRow"),
+}
+-- The merged rows: choice, numberOff, pickOrOff, mirror, aggregate (the registry flag `editor`).
+for id, build in pairs(P.MergedRows.Editors) do A.Editors[id] = build end
+
+------------------------------------------------------------------ basics
+-- Basics of another module's part: its module's rows (no search identity).
+local function ForeignBasics(module)
+    return function()
+        local list, registry = {}, Editor.mod.registry
+        for _, part in ipairs(registry.Parts()) do
+            for _, group in ipairs(registry.GroupsFor(part)) do
+                for _, key in ipairs(registry.SettingsFor(part, group)) do
+                    local rule, owner = ForeignRule(key)
+                    if owner == module and registry.Setting(key).basics and rule and not rule.hidden and #list < 8 then
+                        list[#list + 1] = P.RuleRow(PAGE, module, rule, nil, registry.SectionId(part, group))
+                    end
+                end
+            end
+        end
+        return list
+    end
+end
+
+A.BasicsRows = {
+    chatMessenger = ForeignBasics("chatMessenger"),
+    timestampRow = function() return { P.ChatRows.Timestamp(PAGE .. "_timestamps_text") } end,
+}
+
+------------------------------------------------------------------ install
+-- After Register: rows of the other modules' switches and rules.
+function Editor.Install(mod)
+    Editor.mod = mod
+    local rows = mod.rows
+    local baseRule, basePresence = rows.Rule, rows.Presence
+    function rows.Rule(key)
+        local rule = ForeignRule(key)
+        if rule then return rule end
+        return baseRule(key)
+    end
+    local lists = {}
+    function rows.Presence(part, scope)
+        local module, name = Split(part.presenceKey)
+        if not module then return basePresence(part, scope) end
+        local list = lists[part.key] or {}
+        lists[part.key], list[1] = list, nil
+        if not P.Available(module) then return list, nil, false end
+        list[1] = part.presenceKey
+        return list, P.Get(module, name) == true, false
+    end
+    local baseChanged, baseReset = rows.Changed, rows.Reset
+    -- The other modules' settings: changed against their default, reset in their module.
+    function rows.Changed(key)
+        local rule, module, name = ForeignRule(key)
+        if not rule then return baseChanged(key) end
+        -- A module's own switch is the part's switch, never part of its reset.
+        return not rule.hidden and name ~= "enabled" and P.Get(module, name) ~= rule.default
+    end
+    -- A sidebar icon's reset also clears its "moved" mark (no row), so it returns to the sidebar.
+    function rows.Reset(keys)
+        local own, other, done = {}, {}, true
+        for _, key in ipairs(keys) do
+            local _, module, name = ForeignRule(key)
+            if module then
+                other[module] = other[module] or {}
+                other[module][#other[module] + 1] = name
+            else
+                own[#own + 1] = key
+                local icon = key:match("^(sidebarButton%d)[XY]$")
+                if icon then own[#own + 1] = icon .. "Moved" end
+            end
+        end
+        if #own > 0 then done = baseReset(own) ~= false end
+        for module, names in pairs(other) do done = P.ResetRules(module, nil, nil, names) ~= false and done end
+        return done
+    end
+    local spam = P.catalog[ID].rules.spamPhrases
+    rows.OVERLAY_TITLES.spamPhrases = spam and spam.label or "Blocked phrases"
+end

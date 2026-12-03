@@ -231,12 +231,9 @@ function S.ChatFitPreview(ui)
     local left, right, top, bottom = S.ChatPreviewBounds(parts, ui.stage)
     if not left then return end
     local width, height = right - left + 24, top - bottom + 24
-    local scale = math.min(1, (ui.width - 24) / width, 216 / height)
     local native = parts.nativeScale or 1
     ui.stage:SetSize(width, height)
     parts.sample:ClearAllPoints()
     parts.sample:SetPoint("TOPLEFT", ui.stage, "TOPLEFT", (12 - left) / native, -(12 + top) / native)
-    ui.stage:SetScale(scale)
-    ui.canvasHeight = height * scale
-    ui.viewport:SetHeight(ui.canvasHeight)
+    ui.fitSample(ui, width, height)
 end
