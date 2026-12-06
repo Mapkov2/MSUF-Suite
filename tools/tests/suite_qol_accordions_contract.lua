@@ -60,12 +60,19 @@ local function Load(addon, ns)
 end
 assert(not (M.cache.gameplay and M.cache.gameplay.qualityOfLifeView),
     "standalone MSUF already exposed Suite controls")
-assert(mw:Select("opt_castbar"))
-mw:RunTimers()
-for _, widget in ipairs(M.cache.opt_castbar.searchWidgets or {}) do
-    local record = widget._msuf2RuntimeControlRecord
-    assert(not (record and (record.settingKey or ""):find("msufsuite.", 1, true)),
-        "standalone MSUF already exposed Suite castbar artwork")
+if M.EditorPilot then
+    -- An 8.0 host has no castbar page: the unit editor's Castbar part holds those rows.
+    for _, row in ipairs(assert(M.EditorPilot.Open("all frames", "Castbar")).partByKey.Castbar.settings) do
+        assert(not (row.savedKey or ""):find("msufsuite.", 1, true), "standalone MSUF already exposed Suite castbar artwork")
+    end
+else
+    assert(mw:Select("opt_castbar"))
+    mw:RunTimers()
+    for _, widget in ipairs(M.cache.opt_castbar.searchWidgets or {}) do
+        local record = widget._msuf2RuntimeControlRecord
+        assert(not (record and (record.settingKey or ""):find("msufsuite.", 1, true)),
+            "standalone MSUF already exposed Suite castbar artwork")
+    end
 end
 if flavor ~= "Forever" then
     assert(mw:Select("opt_misc"))

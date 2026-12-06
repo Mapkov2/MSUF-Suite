@@ -175,6 +175,7 @@ local function Verify(host, flavor)
     if P.NameplateFonts.HasLinks() then
         assert(Suite.HostBridge.OpenNameplateFonts(M, "fonts_global_font"), "native Fonts scope is unreachable")
         assert(M.activeKey == "opt_fonts")
+        print("PASS Nameplates menu, typography linked to the host's Fonts " .. flavor .. " " .. host:match("([^/]+)$"))
         return
     end
     assert(M.SelectPage("opt_fonts"))
@@ -292,10 +293,14 @@ local function Verify(host, flavor)
     print("PASS Nameplates menu and typography " .. flavor .. " " .. host:match("([^/]+)$"))
 end
 
-for _, host in ipairs({ root .. "/../MidnightSimpleUnitFrames-7.0" }) do
+-- arg[3]: a host path (the runner), a host folder name, or nothing for both hosts.
+local hosts = { root .. "/../MidnightSimpleUnitFrames-7.0", root .. "/../MidnightSimpleUnitFrames-8.0" }
+local wanted = arg[3] and arg[3]:gsub("\\", "/")
+if wanted and wanted:find("/", 1, true) then hosts = { wanted } end
+for _, host in ipairs(hosts) do
     for _, flavor in ipairs({ "Mainline", "Forever" }) do
         if not arg[2] or flavor == arg[2] then
-            if not arg[3] or host:match("([^/]+)$") == arg[3] then Verify(host, flavor) end
+            if not wanted or host == wanted or host:match("([^/]+)$") == wanted then Verify(host, flavor) end
         end
     end
 end
