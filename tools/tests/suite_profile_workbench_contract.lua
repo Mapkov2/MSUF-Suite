@@ -258,6 +258,20 @@ Case("SR1-3 refused checkpoint", function()
     overlay = false
 end)
 
+-- A setup stores over the Suite profile named after the MSUF profile (an alt sharing "Default" reruns it): like an
+-- import, it takes a restore point first, and a refused point stops it before the store.
+Case("A1 setup restore point", function()
+    local name = Suite.Database.GetActiveProfileName()
+    local profile, count = Suite.CopyValue(Suite.DB), #checkpoints
+    refusal = "Restore point exceeds the storage limit."
+    local ok = P.InstallSuiteFactory(name, profile, nil)
+    refusal = nil
+    assert(not ok and #checkpoints == count, "a refused restore point did not stop the setup")
+    P.InstallSuiteFactory(name, profile, nil)
+    assert(checkpoints[#checkpoints] == "Before Suite setup" and #checkpoints == count + 1,
+        "the setup stored over the Suite profile without a restore point")
+end)
+
 -- MSUF's profile string box holds 200,000 characters (Menu2 W.TextInput).
 Case("E5 export larger than any import", function()
     padding = string.rep("A", 200000)

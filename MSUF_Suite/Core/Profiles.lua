@@ -714,6 +714,9 @@ function P.InstallSuiteFactory(name, modules, skinText, lookName, finish, option
     local previousSkin = skin and skin.Database.GetProfile(name)
     previousSkin = previousSkin and Suite.CopyValue(previousSkin)
     local previousSkinActive = skin and skin.Database.GetActiveProfileName()
+    -- The store replaces the Suite profile of this name, which a second character sharing the MSUF profile may use.
+    local checkpoint, checkpointWhy = Suite.ProfileWorkbenchBridge.Checkpoint("Before Suite setup")
+    if not checkpoint then return false, checkpointWhy end
     local allowed,mutationReason=Suite.ProfileVariants.BeforeMutation(name)
     if not allowed then return false,mutationReason end
     DB.StoreProfile(name, profile)
