@@ -4436,6 +4436,32 @@ do (function()
     local second=R[Acquired(transferred.frame,transferred.keys[2])].bind
     assert(not first.bar and not first.text and second.bar and second.text,"moving the duration option restores only the correct native clock")
     A.ReleaseAll()
+
+    NS.Client.restrictsCooldownViewerItems=true
+    view.keepSlots=true
+    local restrictedChi=Aura("bar","a406220","a","player",Set(406220),{base=406220,ov={}})
+    local restrictedYu=Aura("bar","a389422","a","player",Set(389422),{base=389422,ov={}})
+    local healing=Aura("bar","a5394","a","player",Set(5394),{base=5394,ov={}})
+    local summons={restrictedChi,restrictedYu,healing}
+    assert(not Plan("bar",3,summons).hasTimers,"12.2 disables automatic summon clocks")
+    A.Sync("bar")
+    local restricted=C.AuraContainers.live.bar.aura.player
+    for i=1,3 do
+        local nativeClock=R[Acquired(restricted.frame,restricted.keys[i])].bind
+        assert(nativeClock.bar and nativeClock.text,"12.2 keeps ordinary aura bars and their native clocks")
+    end
+
+    restrictedChi.ov.timerDuration=12
+    local slotReads=reads
+    Plan("bar",3,summons);A.Sync("bar")
+    assert(T.Wanted() and T.hasManual and not T.NeedsSources(),"12.2 keeps explicit timers without native CDM sources")
+    assert(reads==slotReads,"12.2 does not look up totem identities for a manual timer")
+    T.Cast(nil,nil,"player",nil,325197)
+    local manual=Timer(1)
+    assert(manual.frame:IsShown() and manual.binding.duration.length==12,"12.2 keeps the saved manual duration and cast alias")
+
+    A.ReleaseAll()
+    NS.Client.restrictsCooldownViewerItems=nil
 end)() end
 do (function()
     -- Bridge the real entry resolver into native containers: a harmful cast

@@ -56,8 +56,10 @@ local function Summon(entry)
 end
 
 function Timers.Classify(entry)
+    -- Restricted native items can no longer supply a reliable spell-to-slot mapping.
     entry.timer = entry.family == K.FAMILY.AURA and entry.src ~= "p" and entry.unit ~= "target" and entry.unit ~= "both"
-        and entry.unit ~= "group" and (Summon(entry) ~= nil or ((entry.ov or C.EMPTY).timerDuration or 0) > 0)
+        and entry.unit ~= "group" and ((not NS.Client.restrictsCooldownViewerItems and Summon(entry) ~= nil)
+            or ((entry.ov or C.EMPTY).timerDuration or 0) > 0)
 end
 
 function Timers.Reclassify(entry)
@@ -139,7 +141,7 @@ local function RebuildRoutes()
     for _, row in pairs(rows) do
         local cast = row.cast
         if cast then
-            if CAST[cast] == cast then sourceWanted = true end
+            if not NS.Client.restrictsCooldownViewerItems and CAST[cast] == cast then sourceWanted = true end
             local list = routes[cast]
             if not list then list = {} routes[cast] = list end
             list[#list + 1] = row
@@ -374,7 +376,7 @@ function Timers.Cast(_, _, unit, _, spell)
 end
 
 local function Seed()
-    if next(rows) == nil then return end
+    if NS.Client.restrictsCooldownViewerItems or next(rows) == nil then return end
     local count = GetNumTotemSlots()
     if not Public(count) or type(count) ~= "number" or count < 0 or count > 16 then return end
     for slot = 1, count do Timers.Totem(nil, nil, slot) end

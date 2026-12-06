@@ -693,8 +693,8 @@ local function UpdateEvents()
     Want("SPELL_UPDATE_USES", #Index.counted > 0, OnUses)
     Want("SPELL_UPDATE_ICON", cooldown, OnIcon)
     local timers = C.AuraTimers.Wanted()
-    totemTimers = timers
-    Want("PLAYER_TOTEM_UPDATE", timers or #Index.totems > 0, OnTotem)
+    totemTimers = timers and not NS.Client.restrictsCooldownViewerItems
+    Want("PLAYER_TOTEM_UPDATE", totemTimers or #Index.totems > 0, OnTotem)
     Want("UNIT_SPELLCAST_SUCCEEDED", timers, C.AuraTimers.Cast, "player")
     Want("SPELL_UPDATE_CHARGES", #Index.charged > 0, OnCharges)
     Want("BAG_UPDATE_COOLDOWN", #Index.bags > 0, OnBag)

@@ -102,6 +102,7 @@ local function SupportsEvent(event)
 end
 
 local interface = GetBuildInfo and select(4, GetBuildInfo())
+local is1202OrLater = type(interface) == "number" and interface >= 120200
 Suite.Client = {
     -- "Mainline" (Retail), "Forever", or "Unknown" for an unidentified client.
     flavor = isForever and "Forever" or isMainline and "Mainline" or "Unknown",
@@ -110,7 +111,8 @@ Suite.Client = {
     -- Retail's own items and equipment rules; Forever has its own.
     modernEquipment = isMainline and not isForever,
     hasSecrets = type(_G.issecretvalue) == "function",
-    requiresQuantityTag = type(interface) == "number" and interface >= 120200,
+    requiresQuantityTag = is1202OrLater,
+    restrictsCooldownViewerItems = is1202OrLater,
     SupportsEvent = host and type(host.SupportsEvent) == "function" and host.SupportsEvent or SupportsEvent,
 }
 

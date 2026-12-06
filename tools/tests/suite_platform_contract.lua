@@ -176,6 +176,15 @@ local unknown = Boot(2)
 assert(unknown.Client.flavor == "Unknown" and not unknown.Client.isMainline and not unknown.Client.modernEquipment)
 assert(Boot(99).Client.flavor == "Unknown" and frames == 0)
 
+local buildInfo = GetBuildInfo
+GetBuildInfo = function() return "12.2.0", "71269", "", 120200 end
+assert(Boot(1, false).Client.restrictsCooldownViewerItems, "12.2 restricts access to native CDM items")
+GetBuildInfo = function() return "12.1.7", "", "", 120107 end
+assert(not Boot(1, false).Client.restrictsCooldownViewerItems, "12.1 retains access to native CDM items")
+GetBuildInfo = function() return "1.60.1", "", "", 16001 end
+assert(not Boot(1, true).Client.restrictsCooldownViewerItems, "Forever retains access to native CDM items")
+GetBuildInfo = buildInfo
+
 -- MSUF's font path lives only in NS.MSUFMedia, and every Suite file shares
 -- the core's secret-safe readers instead of keeping its own copies.
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
