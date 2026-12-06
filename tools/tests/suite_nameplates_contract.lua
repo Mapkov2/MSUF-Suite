@@ -187,7 +187,11 @@ local function Region()
     function r:SetScript(name, callback) self.scripts = self.scripts or {}; self.scripts[name] = callback end
     function r:RegisterEvent(event) self.events = self.events or {}; self.events[event] = true end
     function r:UnregisterEvent(event) if self.events then self.events[event] = nil end end
-    function r:UnregisterAllEvents() self.events = {} end
+    function r:RegisterUnitEvent(event, ...)
+        self.unitEvents = self.unitEvents or {}
+        self.unitEvents[event] = { ... }
+    end
+    function r:UnregisterAllEvents() self.events, self.unitEvents = {}, nil end
     function r:IsForbidden() return self.forbidden == true end
     function r:IsProtected() return self.protected == true, false end
     function r:Hide() self.shown = false end
@@ -1395,6 +1399,26 @@ do
     ConfigureStatus()
     assert(not label.parent:IsShown() and not next(listener.events), "disabled status kept event subscriptions")
     assert(not private.Status.Paint and not private.Status.Restore, "disabled status kept its paint or restore path")
+    -- The Dead badge follows UNIT_HEALTH: only the nameplate tokens, four to a frame, never every unit.
+    local made = {}
+    CreateFrame = function(...)
+        local frame = oldCreate(...)
+        made[#made + 1] = frame
+        return frame
+    end
+    c.enemyStatusDead, c.enemyStatusDeadSize, c.enemyStatusDeadLayer = true, 11, 5
+    ConfigureStatus()
+    assert(not listener.events.UNIT_HEALTH, "the Dead badge listened to UNIT_HEALTH of every unit")
+    local tokens = {}
+    for _, frame in ipairs(made) do
+        assert(not (frame.events and frame.events.UNIT_HEALTH), "a frame listened to UNIT_HEALTH of every unit")
+        for _, token in ipairs(frame.unitEvents and frame.unitEvents.UNIT_HEALTH or {}) do tokens[token] = true end
+        assert(#(frame.unitEvents and frame.unitEvents.UNIT_HEALTH or {}) <= 4, "a frame took more than four unit tokens")
+    end
+    for _, token in ipairs(S.NameplateUnits) do assert(tokens[token], token .. " lost its UNIT_HEALTH event") end
+    c.enemyStatusDead = false
+    ConfigureStatus()
+    for _, frame in ipairs(made) do assert(not frame.unitEvents, "a disabled Dead badge kept UNIT_HEALTH registered") end
     CreateFrame, GetTime, context.Ticker = oldCreate, oldGetTime, nil
 end
 module.config.enemyTextMode, module.config.enemyRarityIcon = 1, 3

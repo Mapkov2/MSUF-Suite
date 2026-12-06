@@ -322,6 +322,32 @@ local function OnEvent(_, event, unit)
     end
 end
 
+-- UNIT_HEALTH reaches every raid member: it is registered for the nameplate
+-- tokens only, four to a frame (the client's limit per RegisterUnitEvent).
+local UNITS_PER_FRAME = 4
+local healthFrames, healthOn = {}, false
+
+local function SyncHealth(on)
+    on = on == true
+    if on == healthOn then return end
+    healthOn = on
+    local units = S.NameplateUnits
+    for first = 1, #units, UNITS_PER_FRAME do
+        local index = (first - 1) / UNITS_PER_FRAME + 1
+        local frame = healthFrames[index]
+        if not on then
+            frame:UnregisterAllEvents()
+        else
+            if not frame then
+                frame = CreateFrame("Frame")
+                frame:SetScript("OnEvent", OnEvent)
+                healthFrames[index] = frame
+            end
+            frame:RegisterUnitEvent("UNIT_HEALTH", unpack(units, first, math.min(#units, first + UNITS_PER_FRAME - 1)))
+        end
+    end
+end
+
 -- config: the settings view of one plate type, prefix: its side.
 local function Compile(config, prefix)
     local plan = { items = {}, events = {} }
@@ -377,9 +403,10 @@ function Status.Configure(module)
     if events then
         events:UnregisterAllEvents()
         for event in pairs(wanted) do
-            if NS.Client.SupportsEvent(event) then events:RegisterEvent(event) end
+            if event ~= "UNIT_HEALTH" and NS.Client.SupportsEvent(event) then events:RegisterEvent(event) end
         end
     end
+    SyncHealth(Status.inUse and wanted.UNIT_HEALTH == true and NS.Client.SupportsEvent("UNIT_HEALTH"))
     if not Status.inUse then
         for uf in pairs(plates) do Status.Release(uf) end
     end
@@ -397,6 +424,7 @@ end
 
 function Status.Disable()
     if events then events:UnregisterAllEvents() end
+    SyncHealth(false)
     Status.inUse, Status.Paint, Status.Restore, raidEnabled = false, nil, nil, nil
     if next(pending) and NS.IsCombatLocked() then
         if not events then
