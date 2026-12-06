@@ -20,7 +20,8 @@ C_Timer = {
 P.BagsModule.context = dofile(root .. "/tools/tests/suite_test_support.lua").ModuleTimers(root, P.Suite, P.NS)(
     "bags", P.BagsModule)
 hooksecurefunc = function() end
-GetCursorInfo = function() if cursor then return "item", 1, cursor.link end end
+local function IDOf(link) return tonumber(link:match("item:(%d+)")) end
+GetCursorInfo = function() if cursor then return "item", cursor.id, cursor.link end end
 C_Container = {
     GetContainerItemInfo = function(_, slot)
         local item = slots[slot]
@@ -33,18 +34,19 @@ C_Container = {
         assert(not combat and cursor == nil)
         local item = assert(slots[slot])
         item.count = item.count - count
-        cursor = { link = item.link, count = count }
+        cursor = { link = item.link, id = IDOf(item.link), count = count, bagLink = item.link }
         frame.callback(nil, "CURSOR_CHANGED")
     end,
     PickupContainerItem = function(_, slot)
         mutations = mutations + 1
         assert(not slots[slot], "auto split must never touch an occupied destination")
-        slots[slot], cursor = cursor, nil
+        slots[slot], cursor = { link = cursor.bagLink, count = cursor.count }, nil
         frame.callback(nil, "CURSOR_CHANGED")
     end,
 }
 -- No test item is a crafting reagent (GetItemInfo's 17th result).
-C_Item = { GetItemFamily = function() return 0 end, GetItemInfo = function() return "Item" end }
+C_Item = { GetItemFamily = function() return 0 end, GetItemInfo = function() return "Item" end,
+    GetItemInfoInstant = function(link) return IDOf(link) end }
 Enum = { BagIndex = { ReagentBag = 5 } }
 NUM_TOTAL_EQUIPPED_BAG_SLOTS = 0
 bit = { band = function() return 0 end }
@@ -71,10 +73,16 @@ assert(not A.job and mutations == before and cursor, "combat abort leaves cursor
 combat, cursor = false, nil
 slots = { [1] = { link = "item:1", count = 10 } }
 assert(A.Start(owner, 2))
-cursor.link = "item:99"
+cursor.link, cursor.id = "item:99", 99
 Drain()
 assert(not A.job and cursor.link == "item:99" and not slots[2], "foreign cursor item is never moved")
 cursor = nil
+-- The cursor may spell the link differently from the bag slot: the item id decides.
+slots = { [1] = { link = "item:1", count = 10 } }
+assert(A.Start(owner, 2))
+cursor.link = "|cffffffff|Hitem:1::::::::80:::::|h[Item]|h|r"
+Drain()
+assert(not A.job and slots[2] and slots[2].count == 2, "a re-spelled cursor link stopped the split")
 slots = { [1] = { link = "item:1", count = 10 } }
 assert(A.Start(owner, 2))
 slots[2] = { link = "item:3", count = 1 }

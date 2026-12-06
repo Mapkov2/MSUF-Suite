@@ -38,10 +38,11 @@ Step = function()
         AutoSplit.Stop()
         return
     end
-    local kind, _, cursorLink = GetCursorInfo()
+    local kind, cursorID = GetCursorInfo()
     if job.phase == "cursor" then
         if kind == nil then return end
-        if kind ~= "item" or not S.Public(cursorLink) or cursorLink ~= job.link then
+        -- The cursor may spell the link differently from the bag slot (PhysicalSort.CursorHas): the item id decides.
+        if kind ~= "item" or not S.Finite(cursorID) or cursorID ~= job.itemID then
             AutoSplit.Stop()
             return
         end
@@ -110,9 +111,11 @@ function AutoSplit.Start(owner, amount)
     if not source or not Inventory.Available(source) then return false end
     local link, count, locked = Inventory.Read(source)
     if not S.Public(link) or type(link) ~= "string" or locked or not S.Finite(count) or count <= amount then return false end
+    local itemID = C_Item.GetItemInfoInstant(link)
+    if not S.Finite(itemID) then return false end
     local destinations = Inventory.Destinations(source, link)
     if #destinations == 0 then return false, "full" end
-    AutoSplit.job = { source = source, link = link, amount = math.floor(amount), destinations = destinations,
+    AutoSplit.job = { source = source, link = link, itemID = itemID, amount = math.floor(amount), destinations = destinations,
         next = 1, completed = 0, phase = "source" }
     if not AutoSplit.events then
         AutoSplit.events = S.CreateFrame("Frame")

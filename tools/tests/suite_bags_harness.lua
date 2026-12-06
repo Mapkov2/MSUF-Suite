@@ -1342,6 +1342,7 @@ function H.New(root, options)
                 data.equipLoc, 1, data.sellPrice or 1, data.class, data.subclass, data.bind or 0, data.expansion or 10, nil, data.reagent
         end,
         GetItemInfoInstant = function(id)
+            id = tonumber(tostring(id):match("item:(%d+)") or id) or id -- the real API takes a link or an id
             local data = Data(id)
             return id, "Type", "Sub", data.equipLoc, 1, data.class, data.subclass
         end,
