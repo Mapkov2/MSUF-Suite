@@ -205,6 +205,16 @@ Case("E4 untrimmed module string", function()
         "a module string with surrounding whitespace was refused")
 end)
 
+-- A pasted string can hold megabytes of whitespace: "^%s*(.-)%s*$" backtracks on it (10k spaces took 0.4 s, 40k 9 s),
+-- so both import paths trim by find.
+Case("A2 long whitespace run", function()
+    local text = "a" .. string.rep(" ", 10000) .. "b"
+    local started = os.clock()
+    assert(not IO.PrepareModuleProfile(text, true) and not P.Import("SlowText", text))
+    assert(os.clock() - started < 0.1, "a whitespace run hung the string trim: " .. (os.clock() - started) .. " s")
+    assert(IO.PrepareModuleProfile(" \n" .. string.rep(" ", 10000) .. " \r\n", true) == nil)
+end)
+
 Case("E1 module import keeps personal and unrelated settings", function()
     local text = assert(IO.ExportModule("groupFinderDoubleClick"))
     local incoming = assert(provider.PrepareImport(text))

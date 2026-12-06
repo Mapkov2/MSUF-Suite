@@ -680,10 +680,18 @@ function IO.MergeModuleSettings(modules, id, settings, companion)
     end
 end
 
+-- The text without its outer whitespace. "^%s*(.-)%s*$" backtracks on a long whitespace run (a pasted string holds up
+-- to megabytes), so the ends are found by two linear scans.
+function IO.Trim(text)
+    local first = text:find("%S")
+    if not first then return "" end
+    return text:sub(first, #text - (text:reverse():find("%S") - 1))
+end
+
 function IO.PrepareModuleProfile(text, preservePersonal)
     local prefix = IO.modulePrefix
     -- MSUF matches ^%s* and passes the pasted text as it is.
-    text = type(text) == "string" and #text <= IO.maxBytes + #prefix and text:match("^%s*(.-)%s*$")
+    text = type(text) == "string" and #text <= IO.maxBytes + #prefix and IO.Trim(text)
     if not text or text:sub(1, #prefix) ~= prefix then
         return nil, nil, "Invalid suite module profile"
     end

@@ -6,7 +6,7 @@ local SkinEngine, SkinSnapshot = Profiles.WorkbenchSkinEngine, Profiles.Workbenc
 
 local function BundleModules(text)
     if type(text) ~= "string" or #text > Profiles.maxBytes then return nil, "Invalid suite profile" end
-    text = text:match("^%s*(.-)%s*$"):gsub("\r\n", "\n")
+    text = IO.Trim(text):gsub("\r\n", "\n")
     local version, frames, modules, skinText = text:match("^MSUFS(3):([^\n]+)\n([^\n]+)\n([^\n]+)$")
     if not version then version, frames, modules = text:match("^MSUFS([12]):([^\n]+)\n([^\n]+)$") end
     if not frames or not frames:match("^MSUF[234]:") then return nil, "Invalid suite profile" end
