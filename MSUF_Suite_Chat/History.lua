@@ -294,6 +294,9 @@ local function Recall(box, older)
         local draft = box:GetText()
         if not S.Public(draft) then return end
         if type(draft) ~= "string" then draft = "" end
+        -- SetText hands the draft back as addon text, which a secure command refuses.
+        local command = draft:match("^%s*/(%S+)")
+        if command and SecureCommand(command) then return end
         state = { index = 0, draft = draft }
         recall[box] = state
     end

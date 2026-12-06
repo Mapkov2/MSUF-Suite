@@ -493,6 +493,18 @@ do
     eq(box.text, "draft", "Down did not return to the draft")
     C.HistoryKey(box, "DOWN")
     eq(box.text, "draft", "Down past the draft changed the text")
+    -- A secure-command draft is never swapped out and handed back by SetText (addon text, the command refuses it);
+    -- a code draft is not secure and still recalls.
+    box.text = "/cast Fireball"
+    local draftSets = box.sets
+    C.HistoryKey(box, "UP")
+    C.HistoryKey(box, "DOWN")
+    eq(box.sets, draftSets, "recall rewrote a secure-command draft")
+    box.text = "/run x()"
+    C.HistoryKey(box, "UP")
+    eq(box.text, "line 60", "a code draft lost its recall")
+    C.HistoryKey(box, "DOWN")
+    eq(box.text, "/run x()", "a code draft did not come back")
     -- Alt+Up/Down stays Blizzard's own history; a locked chat refuses addon
     -- text, so recall stays off there (encounter, Mythic+, PvP, forced).
     local sets = box.sets
