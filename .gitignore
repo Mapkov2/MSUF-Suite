@@ -8,3 +8,5 @@ dist/
 AGENTS.md
 .agents/
 _local_antique_inspect.png
+luac.out
+*.local.md
