@@ -21,6 +21,13 @@ def tracked_files(root):
     return sorted(path.decode("utf-8") for path in result.stdout.split(b"\0") if path)
 
 
+def uncommitted_changes(root):
+    """Tracked files that differ from HEAD: the ZIP packs their working-tree bytes while the tag points at HEAD."""
+    result = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=root, check=True,
+                            capture_output=True)
+    return [line[3:] for line in result.stdout.decode("utf-8").splitlines()]
+
+
 def field(content, name):
     values = re.findall(r"^## " + re.escape(name) + r":\s*([^\r\n]+)", content, re.MULTILINE)
     if len(values) != 1:
@@ -274,6 +281,10 @@ def main():
     parser.add_argument("--release-channel", choices=("alpha", "beta"), default="alpha",
                         help="Distribution channel; the Suite Alpha version name is retained")
     args = parser.parse_args()
+    dirty = uncommitted_changes(ROOT)
+    if dirty:
+        raise SystemExit("Refusing to package uncommitted changes (the tag points at HEAD): "
+                         + ", ".join(dirty[:5]) + (" ..." if len(dirty) > 5 else ""))
     output = args.output or ROOT / "dist" / ("curseforge-client" if args.curseforge_client_beta else args.release_channel)
     build(ROOT, output, args.curseforge_client_beta, args.release_channel)
 

@@ -160,4 +160,26 @@ with tempfile.TemporaryDirectory(prefix="suite-release-contract-") as temporary:
         rejects(lambda: builder.build(root, output, curseforge_client_beta=beta), "Mixed output variants were accepted")
         after = {path.name: path.read_bytes() for path in output.iterdir() if path.is_file()}
         assert before == after, "Rejected variant switch overwrote a published artifact or metadata"
+
+    # build() packs whatever the working tree holds; only the command line refuses a tree that differs from HEAD.
+    git = ["git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "-c", "core.autocrlf=false"]
+    assert builder.uncommitted_changes(root), "staged but uncommitted fixture files counted as clean"
+    subprocess.run([*git, "add", "--", "CHANGELOG.md"], cwd=root, check=True)
+    subprocess.run([*git, "commit", "--quiet", "-m", "fixture"], cwd=root, check=True)
+    assert builder.uncommitted_changes(root) == [], "a clean checkout counted as dirty"
+    builder.ROOT = root
+    sys.argv = ["build_suite_release.py", "--output", str(scratch / "main-clean")]
+    builder.main()
+    assert (scratch / "main-clean/RELEASE_MANIFEST.json").is_file(), "a clean checkout was not packaged"
+    (root / "README.md").write_text("# Suite fixture, edited\n", encoding="utf-8")
+    assert builder.uncommitted_changes(root) == ["README.md"]
+    sys.argv = ["build_suite_release.py", "--output", str(scratch / "main-dirty")]
+    try:
+        builder.main()
+    except SystemExit as refusal:
+        assert "README.md" in str(refusal), "the refusal does not name the changed file"
+    else:
+        raise AssertionError("main() packaged a tracked file that differs from HEAD")
+    assert not (scratch / "main-dirty").exists(), "a refused build left output behind"
+    assert builder.build(root, scratch / "dirty-build").is_file(), "build() must stay callable on a dirty root"
 print("suite_release_package_contract: ok")
