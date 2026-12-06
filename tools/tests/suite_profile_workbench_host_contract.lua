@@ -12,12 +12,8 @@
 -- and WoW Forever keep their own cooldown manager and action bars
 -- (Core/ProfileClients.lua).
 local suiteRoot, root = assert(arg[1], "Suite root required"), assert(arg[2], "MSUF 7.0 root required")
--- An MSUF 7.0 checkout without its offline codec cannot run the real one.
-local emulator = loadfile(root .. "/tools/tests/encoding_util_emulator.lua")
-if not emulator then
-    print("suite_profile_workbench_host_contract: SKIP (no tools/tests/encoding_util_emulator.lua in " .. root .. ")")
-    return
-end
+-- The host's offline codec is part of the supported host setup: a checkout without it fails here.
+local emulator = assert(loadfile(root .. "/tools/tests/encoding_util_emulator.lua"))
 local Open = assert(loadfile(root .. "/tools/tests/menu_l4_world.lua"))()
 local mw = Open(root, "Mainline", { page = "home", clientScriptBindings = true, tocMetadata = true,
     beforeCore = function(world)

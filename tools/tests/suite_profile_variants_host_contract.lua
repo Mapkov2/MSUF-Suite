@@ -8,12 +8,8 @@
 --
 --   lua tools/tests/suite_profile_variants_host_contract.lua <Suite root> <MSUF 7.0 root>
 local suiteRoot, root = assert(arg[1], "Suite root required"), assert(arg[2], "MSUF 7.0 root required")
-local corpus = loadfile(root .. "/tools/profile_corpus_golden.lua")
-if not corpus then
-    print("suite_profile_variants_host_contract: SKIP (no tools/profile_corpus_golden.lua in " .. root .. ")")
-    return
-end
-local C = corpus()
+-- The host's golden corpus is part of the supported host setup: a checkout without it fails here.
+local C = assert(loadfile(root .. "/tools/profile_corpus_golden.lua"))()
 local function World(client)
     local w = C.NewWorld(root, client, "Portable-Realm")
     C.Login(w, {})
