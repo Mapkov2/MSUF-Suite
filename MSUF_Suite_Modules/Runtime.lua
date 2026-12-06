@@ -275,10 +275,10 @@ end
 -- Single-value getter/setter pairs such as GetScale/SetScale.
 local function SetOwnedProperty(self, frame, getter, setter, value)
     if not Accessible(frame) or type(frame[getter]) ~= "function" or type(frame[setter]) ~= "function" then
-        return
+        return false
     end
     local current = frame[getter](frame)
-    if not Public(current) then return end
+    if not Public(current) then return false end
     local properties = self.properties[frame]
     if not properties then
         properties = {}
@@ -296,6 +296,7 @@ local function SetOwnedProperty(self, frame, getter, setter, value)
         local applied = frame[getter](frame)
         record.applied = Public(applied) and applied or value
     end
+    return true
 end
 
 -- Protected frames refuse these writes in combat; the module applies again
@@ -318,8 +319,7 @@ end
 -- Other modules keep the ordinary deferred Property/Anchor entry points.
 function Context:UnprotectedProperty(frame, getter, setter, value)
     if NS.IsCombatLocked() and not Unprotected(frame) then return false end
-    SetOwnedProperty(self, frame, getter, setter, value)
-    return true
+    return SetOwnedProperty(self, frame, getter, setter, value)
 end
 
 function Context:Scale(frame, value)

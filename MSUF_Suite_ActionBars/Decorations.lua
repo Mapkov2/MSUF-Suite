@@ -445,14 +445,25 @@ end
 -- reused buttons of bars 2-8 and the adopted stance buttons. There the Suite
 -- follows Blizzard's decision; a suite button matches the spell its paint
 -- cached (a macro re-reads its spell). Blizzard creates a button's highlight
--- frame on its first recommendation, so its alpha is set after each
--- SetAssistedHighlightFrameShown.
+-- frame on its first recommendation, which can arrive after layout.
 local assistedSpell
 local assistActive = false
 local assistPlan
-local function NativeAlpha(button)
-    local frame = button.AssistedCombatHighlightFrame
-    if frame then frame:SetAlpha(M.config.assistStyle == ASSIST.BLIZZARD and 1 or 0) end
+-- FrameXML fits the padded animation to 45-unit action buttons and 30-unit stance buttons.
+local ACTION_ASSIST_SCALE, STANCE_ASSIST_SCALE = 66 / 45, 48 / 30
+local function StyleNativeAssist(rec)
+    local frame = rec.button.AssistedCombatHighlightFrame
+    if not S.Public(frame) or not frame or frame == rec.sizedAssist or not CanAccessFrame(frame) then return end
+    frame:SetAlpha(assistActive and 0 or 1)
+    if assistActive then return end
+    local bar, art = rec.bar, frame.Flipbook
+    if not bar.size or not CanAccessFrame(art) then return end
+    local scale = bar.index == ENUM.BAR.STANCE and STANCE_ASSIST_SCALE or ACTION_ASSIST_SCALE
+    local context = M.context
+    if context:UnprotectedProperty(art, "GetWidth", "SetWidth", bar.size * scale)
+        and context:UnprotectedProperty(art, "GetHeight", "SetHeight", (bar.height or bar.size) * scale) then
+        rec.sizedAssist = frame
+    end
 end
 -- The ring's look: laid out again only when one of its inputs changed, so a
 -- new recommendation (every few hundred milliseconds in combat) only moves
@@ -504,7 +515,7 @@ local function Recommended(rec)
     if not spell then return false end
     if rec.native or not rec.owned then
         local frame = rec.button.AssistedCombatHighlightFrame
-        local shown = frame and frame:IsShown()
+        local shown = CanAccessFrame(frame) and frame:IsShown()
         return S.Public(shown) and shown == true
     end
     if not rec.filled then return false end
@@ -544,10 +555,9 @@ local function AssistRoute(old, current)
 end
 
 local function RecommendationChanged(_, spellID)
-    if not M.active then return end
     local previous = assistedSpell
     assistedSpell = S.Finite(spellID) and spellID or nil
-    if assistActive and previous ~= assistedSpell then
+    if previous ~= assistedSpell then
         if AB.procRoutesStale then
             AB.Painter.Walk(AB.Painter.CacheAction)
             AssistAll()
@@ -556,27 +566,30 @@ local function RecommendationChanged(_, spellID)
         end
     end
 end
-local function NativeHighlight(_, button)
-    local rec = M.active and AB.records[button]
-    if not rec then return end
-    NativeAlpha(button)
+local function NativeHighlight(rec)
+    StyleNativeAssist(rec)
     if assistActive then ShowAssist(rec, Recommended(rec)) end
 end
 -- Both run inside the manager's OnUpdate: isolated, so an error is reported
 -- and never stops Blizzard's update.
 local Dispatch = S.Dispatch
-local function RecommendationHook(manager, spellID) Dispatch(RecommendationChanged, manager, spellID) end
-local function NativeHighlightHook(manager, button) Dispatch(NativeHighlight, manager, button) end
+local function RecommendationHook(manager, spellID)
+    if M.active and assistActive then Dispatch(RecommendationChanged, manager, spellID) end
+end
+local function NativeHighlightHook(_, button, shown)
+    if not M.active or not S.Public(button) then return end
+    local rec = AB.records[button]
+    if rec and (assistActive or not S.Public(shown) or shown) then Dispatch(NativeHighlight, rec) end
+end
 -- Settings work for the assist keys (Controller.lua): style, look and size.
 function AB.SyncAssistedDecoration()
     if NS.Client.isForever then return end
     local style = M.config.assistStyle
-    if style ~= ASSIST.BLIZZARD and not AB.assistHooked then
+    if not AB.assistHooked then
         AB.assistHooked = true
         hooksecurefunc(AssistedCombatManager, "UpdateAllAssistedHighlightFramesForSpell", RecommendationHook)
         hooksecurefunc(AssistedCombatManager, "SetAssistedHighlightFrameShown", NativeHighlightHook)
     end
-    if not AB.assistHooked then return end
     assistActive = style ~= ASSIST.BLIZZARD
     local c, look = M.config, AB.style
     local r, g, b = S.RGB(c.assistColor)
@@ -587,7 +600,10 @@ function AB.SyncAssistedDecoration()
         showFill = style == ASSIST.FILL or style == ASSIST.RING_AND_FILL }
     local spell = AssistedCombatManager.lastNextCastSpellID
     assistedSpell = S.Finite(spell) and spell or nil
-    for _, rec in pairs(AB.records) do NativeAlpha(rec.button) end
+    for _, rec in pairs(AB.records) do
+        rec.sizedAssist = nil
+        StyleNativeAssist(rec)
+    end
     AssistAll()
 end
 function AB.StopAssist()
@@ -595,6 +611,6 @@ function AB.StopAssist()
     for _, rec in pairs(AB.records) do
         ShowAssist(rec, false)
         local frame = rec.button.AssistedCombatHighlightFrame
-        if frame then frame:SetAlpha(1) end
+        if CanAccessFrame(frame) then frame:SetAlpha(1) end
     end
 end

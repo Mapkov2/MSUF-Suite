@@ -144,6 +144,9 @@ function Region:SetAllPoints(target) self.points={{"ALL",target}} end
 function Region:SetSize(w,h) self.width,self.height=w,h end
 function Region:SetWidth(w) self.width=w end
 function Region:SetHeight(h) self.height=h end
+function Region:GetWidth() return self.width end
+function Region:GetHeight() return self.height end
+function Region:IsProtected() return false end
 function Region:SetDrawLayer() end
 function Region:SetBlendMode(mode) self.blend=mode end
 function Region:GetBlendMode() return self.blend or "BLEND" end
@@ -734,6 +737,9 @@ function AssistedCombatManager:SetAssistedHighlightFrameShown(button,shown)
     if shown then
         if not frame then
             frame=NewFrame("Frame",nil,button)
+            frame.Flipbook=frame:CreateTexture(nil,"ARTWORK")
+            local size=button.bar==StanceBar and 48 or 66
+            frame.Flipbook:SetSize(size,size)
             button.AssistedCombatHighlightFrame=frame
         end
         frame:Show()
@@ -1971,6 +1977,7 @@ c.enabled = false
 assert(AB.style==nil,"the first layout of a session must not have a style yet")
 c.bar11ShowEmpty = true
 c.bar11Buttons = 8
+if arg[2]=="native" then c.assistStyle=1 end
 dispatch.expect=true;dispatch.errors={}
 assert(S.Set("actionbars","enabled",true))
 dispatch.expect=false
@@ -1978,6 +1985,35 @@ assert(#dispatch.errors==0,"first enable with ShowEmpty raised: "..tostring(disp
 assert(M.active and S.states.actionbars.active and S.Status("actionbars")=="Active",
     "first enable with ShowEmpty left the module stopped")
 RunTimers()
+if arg[2]=="native" then
+    local original={bar2Size=c.bar2Size,bar2HeightPercent=c.bar2HeightPercent,bar11Size=c.bar11Size}
+    assert(S.SetMany("actionbars",{bar2Size=24,bar2HeightPercent=75,bar11Size=20}))
+    local action,stance=Button(2,1).button,Button(11,1).button
+    combat=true
+    AssistedCombatManager:SetAssistedHighlightFrameShown(action,true)
+    AssistedCombatManager:SetAssistedHighlightFrameShown(stance,true)
+    combat=false
+    local art=action.AssistedCombatHighlightFrame.Flipbook
+    local stanceArt=stance.AssistedCombatHighlightFrame.Flipbook
+    local function Near(a,b) return math.abs(a-b)<.001 end
+    assert(Near(art.width,24*66/45) and Near(art.height,18*66/45),
+        "first Blizzard recommendation ignored the rectangular button size")
+    assert(Near(stanceArt.width,32) and Near(stanceArt.height,32),"stance highlight ignored the small-button template")
+    assert(S.SetMany("actionbars",{bar2Size=40,bar2HeightPercent=100}))
+    assert(Near(art.width,40*66/45) and Near(art.height,art.width),"visible Blizzard recommendation missed a resize")
+    art.GetWidth=Secret
+    assert(S.Set("actionbars","bar2Size",30))
+    art.GetWidth=nil
+    AssistedCombatManager:SetAssistedHighlightFrameShown(action,true)
+    assert(Near(art.width,30*66/45) and Near(art.height,art.width),"Blizzard recommendation did not retry readable geometry")
+    AssistedCombatManager:SetAssistedHighlightFrameShown(action,false)
+    AssistedCombatManager:SetAssistedHighlightFrameShown(stance,false)
+    assert(S.Set("actionbars","enabled",false))
+    assert(art.width==66 and art.height==66 and stanceArt.width==48 and stanceArt.height==48,
+        "disabling action bars kept the Suite recommendation size")
+    assert(S.Set("actionbars","enabled",true))
+    assert(S.SetMany("actionbars",original) and S.Set("actionbars","assistStyle",2))
+end
 assert(AB.style and Bar(11).count==8 and Bar(11).emptySlots and Bar(11).emptySlots[3].shown,
     "first enable with ShowEmpty did not draw the empty stance slots")
 do
