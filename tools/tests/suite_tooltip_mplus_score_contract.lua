@@ -29,6 +29,9 @@ C_PlayerInfo = { GetPlayerMythicPlusRatingSummary = function(token)
     calls = calls + 1
     return score and { currentSeasonScore = score }
 end }
+-- A tooltip line the client keeps unreadable raises when it is read.
+local unreadable = setmetatable({}, { __index = function() error("read an inaccessible tooltip line") end })
+canaccesstable = function(value) return value ~= unreadable end
 local tooltips = Support.TooltipFixture(root, S, NS)
 assert(loadfile(root .. "/MSUF_Suite_Tooltips/TooltipMPlusScore.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
@@ -64,8 +67,13 @@ assert(#GameTooltip.rows == 1, "secret or zero score was shown")
 forbidden = true
 Run(GameTooltip, data)
 assert(calls == 3, "forbidden tooltip read an M+ score")
+forbidden, score = false, 2221.6
+local rows = #GameTooltip.rows
+Run(GameTooltip, { lines = { { type = 2, unitToken = "mouseover", lineIndex = 1 }, unreadable } })
+assert(#reported == 0 and #GameTooltip.rows == rows + 1 and calls == 4,
+    "an inaccessible tooltip line was read for the native score")
 module.active = false
 module:Disable()
 Run(GameTooltip, data)
-assert(calls == 3 and #reported == 0, "disabled tooltip module kept querying scores")
+assert(calls == 4 and #reported == 0, "disabled tooltip module kept querying scores")
 print("Suite M+ tooltip public-data and lifecycle passed")

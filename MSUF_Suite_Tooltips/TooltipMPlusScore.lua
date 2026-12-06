@@ -12,7 +12,8 @@ local function NativeScore(lines)
     if not label then return false end
     for i = 2, math.min(#lines, MAX_LINES) do
         local line = lines[i]
-        if S.Public(line) and type(line) == "table" and S.PublicText(line.leftText) == label then return true end
+        if S.Public(line) and type(line) == "table" and canaccesstable(line)
+            and S.PublicText(line.leftText) == label then return true end
     end
     return false
 end
