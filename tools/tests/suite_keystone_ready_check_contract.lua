@@ -221,6 +221,12 @@ Check(#state.native.hooks.OnShow == 1 and #state.native.hooks.OnHide == 1, "re-e
 Check(module.panel:IsShown(), "re-enable while open restores controls")
 module:Refresh()
 Check(module.panel:IsShown(), "profile refresh keeps visible controls")
+-- A settings write, profile switch or font change must not cancel a countdown the group is watching.
+state:Click("pull")
+calls = #state.countdowns
+module:Refresh()
+Check(#state.countdowns == calls and module.endsAt and module.panel.scripts.OnUpdate, "a refresh cancelled the running countdown")
+state:Click("pull")
 state:Visible(false)
 state.readyRemaining = 20
 state:Visible(true)

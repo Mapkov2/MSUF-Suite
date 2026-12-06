@@ -198,7 +198,7 @@ end
 
 function M:Refresh()
     if not self.parent then return end
-    Stop(self)
+    -- No Stop: a running countdown is the group's, and a settings write or profile switch must not cancel it.
     if self.parent:IsShown() then Open(self) end
 end
 
