@@ -1194,6 +1194,14 @@ local function MacroIndexCase(Suite, S, AB)
     assert(loadfile(root .. "/MSUF_Suite_ActionBars/VirtualActions.lua"))("MSUF_Suite_ActionBars",
         { NS = Suite, Suite = S, ActionBars = AB })
     AB.Virtual.Start(context)
+    -- This handler replaces the dispatcher's entry for the spec event, so it must run that refresh too.
+    local spec, refreshed = handlers.PLAYER_SPECIALIZATION_CHANGED, 0
+    AB.RefreshSpellAnswers = function() refreshed = refreshed + 1 end
+    if spec then
+        spec(nil, "PLAYER_SPECIALIZATION_CHANGED", "player")
+        spec(nil, "PLAYER_SPECIALIZATION_CHANGED", "party1")
+        assert(refreshed == 1, "a spec change did not refresh the bars' spell answers, or another unit's did")
+    end
     CreateMacro("A different macro", 1234, "/say other")
     handlers.UPDATE_MACROS()
     local after = GetMacroIndexByName("Launcher")

@@ -136,7 +136,10 @@ function Virtual.Resume()
 end
 
 local function SpecChanged(_, event, unit)
-    if event == "ACTIVE_COMBAT_CONFIG_CHANGED" or S.Public(unit) and unit == "player" then Virtual.Sync() end
+    if event == "ACTIVE_COMBAT_CONFIG_CHANGED" or S.Public(unit) and unit == "player" then
+        if event == "PLAYER_SPECIALIZATION_CHANGED" then AB.RefreshSpellAnswers() end
+        Virtual.Sync()
+    end
 end
 
 local function MacroChanged()

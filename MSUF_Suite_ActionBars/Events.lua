@@ -341,6 +341,9 @@ local function RefreshSpellAnswers()
     NewChargeEpoch()
     Mark("icon")
 end
+-- VirtualActions registers the spec event after the dispatcher and so replaces
+-- this entry (one callback per event); its handler runs this refresh itself.
+AB.RefreshSpellAnswers = RefreshSpellAnswers
 
 local EVENTS = {
     ADDON_LOADED = function()
