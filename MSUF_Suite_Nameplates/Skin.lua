@@ -171,12 +171,18 @@ local SuppressSkin = scopes.Bind(M, RestorePlate)
 -- mixin reaches the frames created after it; a frame that still holds the
 -- unhooked method gets a hook of its own when the Suite meets it.
 local plateHooks = {}
-local coveredHooks = setmetatable({}, { __mode = "k" })
+local coveredHooks, ownMethods = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 
 local function CoverPlate(uf, count)
+    local own = ownMethods[uf] or {}
+    ownMethods[uf] = own
     for i = (coveredHooks[uf] or 0) + 1, count do
         local hook = plateHooks[i]
-        if uf[hook.method] == hook.original then hooksecurefunc(uf, hook.method, hook.callback) end
+        -- Hooked once, a frame holds its own wrapper, not the mixin's: later hooks of that method go on it too.
+        if own[hook.method] or uf[hook.method] == hook.original then
+            own[hook.method] = true
+            hooksecurefunc(uf, hook.method, hook.callback)
+        end
     end
     coveredHooks[uf] = count
 end

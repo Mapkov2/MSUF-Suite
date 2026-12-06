@@ -427,6 +427,10 @@ hooksecurefunc = function(frame, method, callback)
         SecureWrap(frame, method, callback)
         return
     end
+    if method == "UpdateShowOnlyName" then
+        SecureWrap(frame, method, callback)
+        return
+    end
     if method == "ApplyFrameOptions" or method == "UpdateAggroHighlight" then
         assert(frame.UnitFrame == nil and frame.HealthBarsContainer, "a plate method hook missed the unit frame")
         instanceHooks[method] = (instanceHooks[method] or 0) + 1
@@ -2136,6 +2140,21 @@ do
     assert(uf.aggroFlash.vertexColor[1] == 1 and uf.aggroFlash.vertexColor[2] == 1
         and uf.aggroFlash.vertexColor[3] == 0 and uf.aggroHighlightBase.vertexColor[2] == .45,
         "native threat texture colors did not restore")
+end
+
+-- Two plate hooks on one method both reach a frame that existed before them: the first hook leaves the frame its
+-- own wrapper, so the second can no longer recognize the mixin's method on it.
+do
+    NamePlateUnitFrameMixin.UpdateShowOnlyName = function() end
+    uf.UpdateShowOnlyName = NamePlateUnitFrameMixin.UpdateShowOnlyName
+    local ran = {}
+    private.HookPlates("UpdateShowOnlyName", function() ran[#ran + 1] = "first" end)
+    private.HookPlates("UpdateShowOnlyName", function() ran[#ran + 1] = "second" end)
+    events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
+    uf:UpdateShowOnlyName()
+    assert(#ran == 2 and ran[1] == "first" and ran[2] == "second",
+        "a second plate hook on one method missed a frame that existed before it")
+    NamePlateUnitFrameMixin.UpdateShowOnlyName, uf.UpdateShowOnlyName = nil, nil
 end
 
 -- Move each native aura category and the soft-target frame independently.
