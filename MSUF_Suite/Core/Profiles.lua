@@ -348,6 +348,11 @@ function Lifecycle.rename(source, target, skin)
             skin.Database.DeleteProfile(source)
         end
     end
+    -- The one-time repairs match the installation receipt by frame profile name.
+    local installation = Suite.RootDB.installation
+    if type(installation) == "table" and installation.frameProfileName == source then
+        installation.frameProfileName = target
+    end
     return true
 end
 

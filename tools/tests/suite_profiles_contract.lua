@@ -543,11 +543,16 @@ assert(preSuiteOk and DB.GetProfile("PreSuiteCopy") and DB.GetProfile("PreSuiteC
     "copying an MSUF profile without a Suite profile aborted the copy: " .. tostring(preSuiteWhy))
 MSUF_GlobalDB.profiles.PreSuite = nil
 assert(DB.Activate("Clone") and skin.Database.SetActiveProfile("Clone"))
+local receipt = Suite.RootDB.installation
+Suite.RootDB.installation = { status = "complete", profile = "suite", frameProfileName = "Clone" }
 assert(P.OnLifecycle("rename", "Clone", "Renamed")
     and DB.GetProfile("Renamed") and not DB.GetProfile("Clone")
     and DB.GetActiveProfileName() == "Renamed"
     and skinProfiles.Renamed and not skinProfiles.Clone and skinActive == "Renamed",
     "MSUF profile rename left Suite settings under the old name")
+-- The one-time repairs match the installation by profile name: the receipt follows the rename.
+assert(Suite.RootDB.installation.frameProfileName == "Renamed", "a renamed profile lost its installation receipt")
+Suite.RootDB.installation = receipt
 assert(P.SyncActive("SwitchOnly") and P.OnLifecycle("delete", "Renamed")
     and not DB.GetProfile("Renamed") and not skinProfiles.Renamed,
     "MSUF profile delete left orphan Suite settings")
