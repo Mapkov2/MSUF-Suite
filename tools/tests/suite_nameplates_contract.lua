@@ -509,13 +509,14 @@ end
 local registryCallbacks = {}
 local editModeOpen = false
 EditModeManagerFrame = { IsEditModeActive = function() return editModeOpen end }
+local eventUnits = {}
 local context = {
-    RemoveEvent = function(_, event) events[event] = nil end,
+    RemoveEvent = function(_, event) events[event], eventUnits[event] = nil, nil end,
     -- EventRegistry callbacks (Runtime.lua Context:Callback): once per event.
     Callback = function(_, event, callback) registryCallbacks[event] = callback end,
     RemoveCallback = function(_, event) registryCallbacks[event] = nil end,
-    Event = function(_, event, callback, allowCombat)
-        events[event] = callback
+    Event = function(_, event, callback, allowCombat, units)
+        events[event], eventUnits[event] = callback, units
         -- Every plate listener also runs in combat (the context's allowCombat).
         assert(support.InCombatOption(allowCombat), event .. " would wait for the end of combat")
     end,
@@ -2816,6 +2817,11 @@ do
     c.enemyCastTimeEnabled = true
     module:Refresh()
     assert(events.UNIT_SPELLCAST_DELAYED and events.UNIT_SPELLCAST_INTERRUPTIBLE, "cast timing missed its updates")
+    for event in pairs(events) do
+        if event:find("^UNIT_SPELLCAST_") then
+            assert(eventUnits[event] == S.NameplateUnits, event .. " listened to every unit, not only the nameplates")
+        end
+    end
     c.enemyCastTimeEnabled = false
     module:Refresh()
     assert(events.UNIT_SPELLCAST_START and not events.UNIT_SPELLCAST_DELAYED, "cast timing kept updates or removed another consumer")

@@ -251,7 +251,7 @@ function CastTime.SyncEvents(module)
         if needed ~= (previous >= i) then
             for _, event in ipairs(events) do
                 if needed then
-                    module.context:Event(event, CastTime.OnChanged, IN_COMBAT)
+                    module.context:Event(event, CastTime.OnChanged, IN_COMBAT, S.NameplateUnits)
                 else
                     module.context:RemoveEvent(event)
                 end
