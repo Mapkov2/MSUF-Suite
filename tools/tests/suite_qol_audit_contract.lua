@@ -509,11 +509,19 @@ local function SoundProfiles()
     local module = w:Start("soundProfiles", "SoundProfiles", config)
     module.context.CVar = function(_, key, value) volumes[key] = value end
     module:Enable()
-    Check(volumes.Sound_MusicVolume == .1 and CountOf(module.events) == 3 and muted[111] and muted[222],
+    Check(volumes.Sound_MusicVolume == .1 and CountOf(module.events) == 4 and muted[111] and muted[222],
         "an existing profile no longer gets its volume profile")
     kind = "party"
     module.events.ZONE_CHANGED_NEW_AREA(module)
     Check(volumes.Sound_MusicVolume == .4, "the dungeon profile stopped following the activity")
+    -- The volumes are account-wide: logging out with a profile applied would hand it to the next character as its own.
+    local logout = module.events.PLAYER_LOGOUT
+    Check(logout, "the profile volumes are not handed back at logout")
+    if logout then
+        logout(module)
+        Check(next(volumes) == nil, "logout left the profile volumes set")
+        module.events.ZONE_CHANGED_NEW_AREA(module)
+    end
     config.applyVolumes = false
     module:Refresh()
     Check(next(volumes) == nil and next(module.events) == nil and muted[111] and muted[222],
@@ -523,7 +531,7 @@ local function SoundProfiles()
     Check(not muted[111] and muted[222] and muted[333] and next(volumes) == nil, "a list edit touched the volumes")
     config.applyVolumes = true
     module:Refresh()
-    Check(volumes.Sound_MusicVolume == .4 and CountOf(module.events) == 3, "the volume profiles did not come back")
+    Check(volumes.Sound_MusicVolume == .4 and CountOf(module.events) == 4, "the volume profiles did not come back")
     kind = "pvp"
     module.events.ZONE_CHANGED_NEW_AREA(module)
     Check(next(volumes) == nil, "battlegrounds got a profile nobody asked for")

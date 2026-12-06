@@ -329,7 +329,8 @@ local function SoundContract()
     local sound = Start("soundProfiles", { mutedFileIDs = "111, 222 333" })
     local events = 0
     for _ in pairs(sound.context.callbacks) do events = events + 1 end
-    Check(events == 3, "muting registered events of its own")
+    -- The three volume events and the logout hand-back; muting itself needs none.
+    Check(events == 4, "muting registered events of its own")
     Check(Sorted(soundLog) == "mute 111,mute 222,mute 333" and silenced[222], "enable did not mute the list")
     soundLog = {}
     sound.config.mutedFileIDs = "222, 444"

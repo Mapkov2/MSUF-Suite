@@ -58,12 +58,19 @@ end
 -- The profiles follow the activity, so their events are heard only while
 -- they are applied; muting sound files needs none.
 local function SyncEvents(self)
+    local applied = self.config.applyVolumes ~= false
     for _, event in ipairs(EVENTS) do
-        if self.config.applyVolumes ~= false then
+        if applied then
             self.context:Event(event, Apply, IN_COMBAT)
         else
             self.context:RemoveEvent(event)
         end
+    end
+    -- The volumes are account-wide: a profile still applied at logout would be the next character's "before" value.
+    if applied then
+        self.context:Event("PLAYER_LOGOUT", Restore, IN_COMBAT)
+    else
+        self.context:RemoveEvent("PLAYER_LOGOUT")
     end
 end
 function M:Enable()
