@@ -148,7 +148,8 @@ end
 
 function M:Enable()
     self.stopJob = self.context:Coalesce(STOP_DELAY, DelayedStop)
-    self.startedBySuite = false
+    -- A /reload keeps the log running: inside selected content it is still the one the Suite started.
+    self.startedBySuite = LoggingState() == true and Decision(self.config) == true
     self.manualStop = nil
     for i = 1, #EVENTS do self.context:Event(EVENTS[i], Evaluate, IN_COMBAT) end
     Evaluate(self)

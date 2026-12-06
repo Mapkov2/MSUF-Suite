@@ -176,4 +176,20 @@ for _, raidDifficulty in ipairs({242, 243}) do
     Place("none")
     assert(not logOn)
 end
+-- A /reload inside a selected raid keeps the log running: the Suite still owns what it started and stops it on leaving.
+module.config.stopPolicy, module.config.raidNormal = 1, true
+logOn, module.startedBySuite, module.manualStop = false, false, nil
+Place("raid", 14)
+assert(logOn and module.startedBySuite)
+module.startedBySuite, events = nil, {} -- the new Lua state knows nothing of it
+module:Enable()
+assert(logOn and module.startedBySuite, "a reload forgot that the Suite started the log")
+Place("none")
+assert(not logOn, "the log kept running after leaving the raid following a reload")
+-- A log the player runs outside selected content stays theirs after a reload.
+logOn, events = true, {}
+module:Enable()
+assert(logOn and not module.startedBySuite, "a reload took over the player's own log")
+Place("none")
+assert(logOn, "a reload stopped the player's own log")
 print("Combat logging: event routing, difficulty choices, ownership, timer and manual override passed")
