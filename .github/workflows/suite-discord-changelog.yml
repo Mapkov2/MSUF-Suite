@@ -1,0 +1,92 @@
+name: Post Suite changelog to Discord
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published release tag to post
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      DISCORD_WEBHOOK: ${{ secrets.DISCORD_SUITE_CHANGELOG_WEBHOOK }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      SUITE_ROLE_ID: '1579932749857431562'
+    steps:
+      - name: Post release notes
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+
+          function formatNotes(notes) {
+            if (notes.length <= 4096) return { description: notes };
+            return { description: 'The full release notes are attached as Markdown.', attachment: notes };
+          }
+
+          assert.equal(formatNotes('x'.repeat(4096)).description.length, 4096);
+          assert.equal(formatNotes('x'.repeat(4097)).attachment.length, 4097);
+
+          const { DISCORD_WEBHOOK, RELEASE_TAG, SUITE_ROLE_ID, GITHUB_EVENT_PATH,
+            GITHUB_REPOSITORY, GITHUB_API_URL, GITHUB_SERVER_URL } = process.env;
+          if (!/^https://discord.com/api/webhooks/d+/[w-]+$/.test(DISCORD_WEBHOOK ?? '')) {
+            throw new Error('A valid DISCORD_SUITE_CHANGELOG_WEBHOOK secret is required.');
+          }
+
+          let { release } = JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8'));
+          if (RELEASE_TAG) {
+            const url = `${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/releases/tags/${encodeURIComponent(RELEASE_TAG)}`;
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`GitHub release lookup returned HTTP ${response.status}.`);
+            release = await response.json();
+          }
+          if (!release?.tag_name || release.draft || !release.published_at) {
+            throw new Error('Expected a published GitHub release.');
+          }
+
+          const notes = formatNotes(release.body?.trim() || 'See the release on GitHub.');
+          const payload = {
+            content: `<@&${SUITE_ROLE_ID}>`,
+            allowed_mentions: { parse: [], roles: [SUITE_ROLE_ID] },
+            ...(RELEASE_TAG ? { flags: 4096 } : {}),
+            embeds: [{
+              title: (release.name || release.tag_name).slice(0, 256),
+              url: `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${encodeURIComponent(release.tag_name)}`,
+              description: notes.description,
+              timestamp: release.published_at,
+            }],
+          };
+          const headers = { 'Content-Type': 'application/json' };
+          let body;
+          if (notes.attachment) {
+            const form = new FormData();
+            payload.attachments = [{ id: 0, filename: 'release-notes.md' }];
+            form.set('files[0]', new Blob([notes.attachment], { type: 'text/markdown' }), 'release-notes.md');
+            form.set('payload_json', JSON.stringify(payload));
+            delete headers['Content-Type'];
+            body = form;
+          } else {
+            body = JSON.stringify(payload);
+          }
+
+          let response;
+          try {
+            response = await fetch(`${DISCORD_WEBHOOK}?wait=true`, { method: 'POST', headers, body, redirect: 'error' });
+          } catch {
+            throw new Error('The Discord webhook request failed.');
+          }
+          if (!response.ok) throw new Error(`Discord rejected the changelog with HTTP ${response.status}.`);
+          const message = await response.json();
+          console.log(`Posted ${release.tag_name} as Discord message ${message.id}.`);
+          if (!message.mention_roles?.includes(SUITE_ROLE_ID)) {
+            console.warn('Discord did not register the Suite update role mention.');
+          }
+          JS
