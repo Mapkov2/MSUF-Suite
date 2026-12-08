@@ -9,6 +9,9 @@ on:
         description: Published release tag to post
         required: true
         type: string
+      message_id:
+        description: Existing Discord message ID to restyle (optional)
+        type: string
 
 permissions: {}
 
@@ -18,6 +21,7 @@ jobs:
     env:
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_SUITE_CHANGELOG_WEBHOOK }}
       RELEASE_TAG: ${{ inputs.release_tag }}
+      EDIT_MESSAGE_ID: ${{ inputs.message_id }}
       SUITE_ROLE_ID: '1579932749857431562'
     steps:
       - name: Post release notes
@@ -27,18 +31,67 @@ jobs:
           import assert from 'node:assert/strict';
           import { readFileSync } from 'node:fs';
 
-          function formatNotes(notes) {
-            if (notes.length <= 4096) return { description: notes };
-            return { description: 'The full release notes are attached as Markdown.', attachment: notes };
+          const NL = String.fromCharCode(10);
+          const text = (content) => ({ type: 10, content });
+          const normalizeVersion = (value) => value.toLowerCase().replace(/^v(?=[0-9])/, '').replace(/[^a-z0-9]/g, '');
+
+          function releaseBlocks(markdown, title, tag) {
+            const sections = [{ name: 'Overview', lines: [] }];
+            let fenced = false;
+            for (const line of markdown.replaceAll(String.fromCharCode(13), '').split(NL)) {
+              if (line.trimStart().startsWith('```')) fenced = !fenced;
+              const heading = !fenced && /^(?:#{1,6}) +(.+)/.exec(line);
+              if (!heading) {
+                sections.at(-1).lines.push(line);
+                continue;
+              }
+              const name = heading[1].trim();
+              const versionHeading = name.replace(/ - [0-9]{4}-[0-9]{2}-[0-9]{2}$/, '');
+              if (name.toLowerCase() !== title.toLowerCase() && normalizeVersion(versionHeading) !== normalizeVersion(tag)) {
+                sections.push({ name, lines: [] });
+              }
+            }
+            const blocks = [];
+            for (const { name, lines } of sections) {
+              let body = lines.join(NL).trim();
+              const icon = /fix|bug|performance/i.test(name) ? '🛠️' : /highlight|feature|gameplay/i.test(name) ? '✨' : '📋';
+              let continued = false;
+              while (body) {
+                const lineEnd = body.lastIndexOf(NL, 2800);
+                const end = body.length <= 2800 ? body.length : lineEnd > 1400 ? lineEnd : 2800;
+                blocks.push(`## ${icon} ${name.slice(0, 100)}${continued ? ' · continued' : ''}${NL}${body.slice(0, end)}`);
+                body = body.slice(end).trimStart();
+                continued = true;
+              }
+            }
+            return blocks;
           }
 
-          assert.equal(formatNotes('x'.repeat(4096)).description.length, 4096);
-          assert.equal(formatNotes('x'.repeat(4097)).attachment.length, 4097);
+          function paginate(blocks) {
+            const pages = [[]];
+            let size = 0;
+            for (const block of blocks) {
+              if (size + block.length > 3500 || pages.at(-1).length >= 12) {
+                pages.push([]);
+                size = 0;
+              }
+              pages.at(-1).push(block);
+              size += block.length;
+            }
+            return pages;
+          }
 
-          const { DISCORD_WEBHOOK, RELEASE_TAG, SUITE_ROLE_ID, GITHUB_EVENT_PATH,
+          const sample = ['# MSUF Suite 0.81 Alpha', 'Overview text', '## 0.81 Alpha - 2026-12-03', '### Gameplay', '- Fix'].join(NL);
+          assert.deepEqual(releaseBlocks(sample, 'MSUF Suite 0.81 Alpha', 'v0.81-alpha'), [`## 📋 Overview${NL}Overview text`, `## ✨ Gameplay${NL}- Fix`]);
+          assert.equal(paginate(['a'.repeat(2800), 'b'.repeat(2800)]).length, 2);
+
+          const { DISCORD_WEBHOOK, RELEASE_TAG, EDIT_MESSAGE_ID, SUITE_ROLE_ID, GITHUB_EVENT_PATH,
             GITHUB_REPOSITORY, GITHUB_API_URL, GITHUB_SERVER_URL } = process.env;
           if (!new RegExp('^https://discord[.]com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+$').test(DISCORD_WEBHOOK ?? '')) {
             throw new Error('A valid DISCORD_SUITE_CHANGELOG_WEBHOOK secret is required.');
+          }
+          if (EDIT_MESSAGE_ID && (!RELEASE_TAG || !/^[0-9]{17,20}$/.test(EDIT_MESSAGE_ID))) {
+            throw new Error('Editing a Discord message requires its message ID and published release tag.');
           }
 
           let { release } = JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8'));
@@ -52,41 +105,65 @@ jobs:
             throw new Error('Expected a published GitHub release.');
           }
 
-          const notes = formatNotes(release.body?.trim() || 'See the release on GitHub.');
-          const payload = {
-            content: `<@&${SUITE_ROLE_ID}>`,
-            allowed_mentions: { parse: [], roles: [SUITE_ROLE_ID] },
-            ...(RELEASE_TAG ? { flags: 4096 } : {}),
-            embeds: [{
-              title: (release.name || release.tag_name).slice(0, 256),
-              url: `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${encodeURIComponent(release.tag_name)}`,
-              description: notes.description,
-              timestamp: release.published_at,
-            }],
-          };
-          const headers = { 'Content-Type': 'application/json' };
-          let body;
-          if (notes.attachment) {
-            const form = new FormData();
-            payload.attachments = [{ id: 0, filename: 'release-notes.md' }];
-            form.set('files[0]', new Blob([notes.attachment], { type: 'text/markdown' }), 'release-notes.md');
-            form.set('payload_json', JSON.stringify(payload));
-            delete headers['Content-Type'];
-            body = form;
-          } else {
-            body = JSON.stringify(payload);
+          const title = (release.name || `MSUF Suite ${release.tag_name}`).slice(0, 140);
+          const url = `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${encodeURIComponent(release.tag_name)}`;
+          const channel = /alpha/i.test(release.tag_name) ? "Alpha" : /beta/i.test(release.tag_name) ? "Beta" :
+            /rc/i.test(release.tag_name) ? "Release Candidate" : release.prerelease || /pre/i.test(release.tag_name) ? "Preview" : "Stable";
+          const tag = release.tag_name.slice(0, 100).replaceAll('`', '');
+          const notes = release.body?.trim() || 'See the release on GitHub.';
+          const pages = paginate(releaseBlocks(notes, title, release.tag_name));
+          const buttons = [
+            ['Release notes', '📄', url],
+            ['Ko-fi', '☕', 'https://ko-fi.com/midnightsimpleunitframes#linkModal'],
+            ['PayPal', '💙', 'https://www.paypal.com/ncp/payment/H3N2P87S53KBQ'],
+            ['Patreon', '🖤', 'https://www.patreon.com/cw/MidnightSimpleUnitframes'],
+          ].map(([label, name, url]) => ({ type: 2, style: 5, label, emoji: { name }, url }));
+
+          async function sendDiscord(method, path, payload) {
+            let response;
+            try {
+              response = await fetch(`${DISCORD_WEBHOOK}${path}?wait=true&with_components=true`, {
+                method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), redirect: 'error',
+              });
+            } catch {
+              throw new Error('The Discord webhook request failed.');
+            }
+            if (!response.ok) {
+              const details = await response.json().catch(() => ({}));
+              throw new Error(`Discord rejected the changelog with HTTP ${response.status}, code ${details.code ?? 'unknown'}, fields: ${Object.keys(details.errors ?? {}).join(', ')}.`);
+            }
+            return response.json();
           }
 
-          let response;
-          try {
-            response = await fetch(`${DISCORD_WEBHOOK}?wait=true`, { method: 'POST', headers, body, redirect: 'error' });
-          } catch {
-            throw new Error('The Discord webhook request failed.');
+          if (EDIT_MESSAGE_ID && pages.length !== 1) throw new Error('Refusing to replace one Discord message with a multi-part changelog.');
+          if (EDIT_MESSAGE_ID) {
+            const previous = await sendDiscord('GET', `/messages/${EDIT_MESSAGE_ID}`);
+            const matchesRelease = previous.embeds?.some((embed) => embed.url === url) ||
+              previous.components?.some((container) => container.components?.some((row) => row.components?.some((button) => button.url === url)));
+            if (!matchesRelease) throw new Error('The Discord message does not match the selected release.');
           }
-          if (!response.ok) throw new Error(`Discord rejected the changelog with HTTP ${response.status}.`);
-          const message = await response.json();
-          console.log(`Posted ${release.tag_name} as Discord message ${message.id}.`);
-          if (!message.mention_roles?.includes(SUITE_ROLE_ID)) {
-            console.warn('Discord did not register the Suite update role mention.');
+          for (const [index, blocks] of pages.entries()) {
+            const first = index === 0;
+            const components = first ? [text([
+              `<@&${SUITE_ROLE_ID}>`,
+              `# 🔔 ${title}`,
+              `# ${channel} update is live`,
+              '## A new version of **MSUF Suite** has been published.',
+              `### **Version:** ` + "`" + tag + "`" + `  •  **Channel:** ${channel}  •  **Published:** ${release.published_at.slice(0, 10)}`,
+            ].join(NL)), { type: 1, components: buttons }] : [text(`## 🔔 ${title} · continued`)];
+            for (const block of blocks) components.push({ type: 14, divider: true, spacing: 2 }, text(block));
+            components.push(text(`-# MSUF Suite • ${index + 1}/${pages.length}`));
+            assert.ok(components.reduce((count, item) => count + (item.content?.length ?? 0), 0) <= 4000);
+            const payload = {
+              flags: 32768 | (RELEASE_TAG && !EDIT_MESSAGE_ID ? 4096 : 0),
+              allowed_mentions: { parse: [], roles: first && !EDIT_MESSAGE_ID ? [SUITE_ROLE_ID] : [] },
+              components: [{ type: 17, accent_color: 0x57f287, components }],
+              ...(EDIT_MESSAGE_ID ? { content: null, embeds: null } : {}),
+            };
+            const message = EDIT_MESSAGE_ID
+              ? await sendDiscord('PATCH', `/messages/${EDIT_MESSAGE_ID}`, payload)
+              : await sendDiscord('POST', '', payload);
+            assert.ok(message.components?.[0]?.type === 17);
+            console.log(`${EDIT_MESSAGE_ID ? "Updated" : "Posted"} ${release.tag_name} as Discord message ${message.id}.`);
           }
           JS
