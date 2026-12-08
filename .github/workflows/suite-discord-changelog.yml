@@ -37,7 +37,7 @@ jobs:
 
           const { DISCORD_WEBHOOK, RELEASE_TAG, SUITE_ROLE_ID, GITHUB_EVENT_PATH,
             GITHUB_REPOSITORY, GITHUB_API_URL, GITHUB_SERVER_URL } = process.env;
-          if (!/^https://discord.com/api/webhooks/d+/[w-]+$/.test(DISCORD_WEBHOOK ?? '')) {
+          if (!new RegExp('^https://discord[.]com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+$').test(DISCORD_WEBHOOK ?? '')) {
             throw new Error('A valid DISCORD_SUITE_CHANGELOG_WEBHOOK secret is required.');
           }
 
