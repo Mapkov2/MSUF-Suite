@@ -212,7 +212,8 @@ end
 -- memoize under keys of their own (rank -n or 0, format -fmt), so a row that
 -- showed a meter (Rows.lua, positive keys) never skips its first threat text.
 function D.PaintThreatValue(row, source, maxAmount)
-    D.SetBar(row, maxAmount, source.totalAmount)
+    -- UnitDetailedThreatSituation's percentages are Quantity-tagged.
+    D.SetBar(row, maxAmount, source.totalAmount, true)
     if source.pull then
         row.bar:SetStatusBarColor(PULL_R, PULL_G, PULL_B, M.style.barAlpha)
         row.nameText:SetTextColor(PULL_TEXT_R, PULL_TEXT_G, PULL_TEXT_B)

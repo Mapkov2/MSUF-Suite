@@ -390,13 +390,14 @@ function D.UnitIcon(row, spec, class, iconStyle)
     D.SetIconShown(row, true)
 end
 
-local function SetPlainBar(row, maxValue, value)
+-- tagged: the caller's secrets carry the Quantity tag (threat values), which 12.2 bars accept.
+local function SetPlainBar(row, maxValue, value, tagged)
     local bar = row.bar
     row.full = nil
     maxValue, value = Num(maxValue), Num(value)
     local secretMax, secretValue = IsSecret(maxValue), IsSecret(value)
     -- shortcut: turn off the fill for restricted amounts until C_DamageMeter returns Quantity-tagged values.
-    if (secretMax or secretValue) and Client.requiresQuantityTag then
+    if (secretMax or secretValue) and Client.requiresQuantityTag and not tagged then
         maxValue, value, secretMax, secretValue = 1, 0, false, false
     end
     if not secretMax then
@@ -424,8 +425,8 @@ end
 -- client has Enum.StatusBarInterpolation (tools/tests/client_api_snapshot.json:
 -- 12.1.0, 12.1.5, Forever). The plain writes' memo stays empty here.
 local fillInterpolation
-local function SetSmoothBar(row, maxValue, value)
-    if Client.requiresQuantityTag and (IsSecret(maxValue) or IsSecret(value)) then
+local function SetSmoothBar(row, maxValue, value, tagged)
+    if Client.requiresQuantityTag and not tagged and (IsSecret(maxValue) or IsSecret(value)) then
         return SetPlainBar(row, 1, 0)
     end
     local bar = row.bar
