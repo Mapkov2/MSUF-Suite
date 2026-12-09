@@ -27,15 +27,22 @@ local function ScrollBox()
     return box
 end
 
-local bezelFrames = {}
+local childFrames = {}
 function CreateFrame(_, _, parent)
     local frame = { events = {}, scripts = {}, shown = true }
     function frame:RegisterEvent(event) self.events[event] = true end
     function frame:UnregisterEvent(event) self.events[event] = nil end
     function frame:SetScript(name, script) self.scripts[name] = script end
-    -- Owned child frames (portrait bezels) are parented after creation.
+    -- Owned child frames are parented after creation.
     assert(parent == nil, "an owned frame was created with a parent (Forever SmartNavigation hook)")
-    function frame:SetParent(newParent) self.parent = newParent; bezelFrames[#bezelFrames + 1] = self end
+    function frame:SetParent(newParent)
+        assert(not childFrames[newParent], "reapply created a duplicate owned frame")
+        self.parent, childFrames[newParent] = newParent, self
+    end
+    function frame:SetPoint(point, relative, anchor, x, y)
+        self[point] = { relative, anchor, x, y }
+    end
+    function frame:SetAllPoints(relative) self.allPoints = relative end
     function frame:SetFrameLevel(level) self.level = level end
     function frame:Show() self.shown = true end
     function frame:Hide() self.shown = false end
@@ -102,6 +109,9 @@ local namespace = {
         end,
         ApplyTab = function(tab, owner, spec)
             buttons[tab] = { owner = owner, role = spec.role }
+        end,
+        ApplySearchBox = function(box, owner, spec)
+            buttons[box] = { owner = owner, role = spec.role }
         end,
     },
     Cosmetics = {
@@ -245,11 +255,11 @@ newPlayerButton.CheckButton, newPlayerButton.CreateTexture = {}, CreateOwnedText
 newPlayerButton.GetRegions = function(self) return newcomerBadge, adapter.flatIcons[self] end
 _G.LFGBrowseFrame = { BackgroundArt = {}, Bg = {}, BarTop = {}, BarMiddle = {},
     Inset = browseInset, ScrollBox = ScrollBox(), ScrollBar = {}, CategoryDropdown = Button(),
-    ActivityDropdown = Button(), RefreshButton = Button(), SendMessageButton = Button(),
+    ActivityDropdown = Button(), OptionsButton = Button(), RefreshButton = Button(), SendMessageButton = Button(),
     GroupInviteButton = Button(), selectionBehavior = SelectionBehavior() }
 _G.LFGWhoListFrame = { BackgroundArt = {}, headerBackground = {}, insideFrame = {},
     BarTop = {}, BarMiddle = {}, FilterDropdown = whoFilter, ScrollBox = ScrollBox(),
-    ScrollBar = {}, WhoSearch = Button() }
+    ScrollBar = {}, WhoSearch = Button(), EditBox = {} }
 -- The big eye portrait (LFGEyeBigTemplate) bakes a stone ring into its art.
 _G.LFGParentFramePortrait = { GetFrameLevel = function() return 5 end }
 _G.LFGListingCategorySelection_UpdateCategoryButtons = function() end
@@ -299,11 +309,20 @@ assert(newcomerIcon and newcomerIcon.atlas == "newplayerchat-chaticon-newcomer" 
 assert(checked[newPlayerButton.CheckButton], "new-player checkbox kept Blizzard's check")
 -- The eye gets an owned bezel above it: theme-tinted ring, nothing written to the eye.
 local eye = _G.LFGParentFramePortrait
-local bezel = bezelFrames[1]
+local bezel = childFrames[eye]
 assert(bezel and bezel.parent == eye and bezel.level == 13 and bezel.ring.desaturated
     and bezel.ring.anchors[1] == eye and bezel.ring.color[1] == 0.25 and bezel.shown,
     "the Group Finder eye kept its stone ring instead of the owned bezel")
 local browse, who = _G.LFGBrowseFrame, _G.LFGWhoListFrame
+local caption, filters = childFrames[LFGParentFrame], childFrames[browse]
+assert(caption and caption.TOPLEFT[1] == LFGParentFrame and filters and filters.allPoints == browse.Bg,
+    "title and search controls are missing their anchored bands")
+local whoHeader = childFrames[who]
+assert(whoHeader and whoHeader.allPoints == who.headerBackground, "Who filters are missing their anchored band")
+for _, band in ipairs({ caption, filters, whoHeader, rolesSection }) do
+    assert(surfaces[band].spec.role == "navigation" and surfaces[band].visible,
+        "group finder band did not use the Suite palette")
+end
 for label, region in pairs({
     ["listing inset CustomBG"] = listingInset.CustomBG, ["listing inset Border"] = listingInset.Border,
     ["listing divider"] = divider, ["activity BarTop"] = activityView.BarTop,
@@ -318,11 +337,12 @@ end
 assert(buttons[whoFilter] and buttons[whoFilter].role == "button"
     and buttons[whoFilter].regions[1] == "Background" and not faded[whoFilter],
     "the Who filter dropdown must be skinned as a button, not faded")
+assert(buttons[who.EditBox] and buttons[who.EditBox].role == "input", "Who search lost its input skin")
 
 -- These exact controls have parentKeys, but the depth-zero panel pass does
 -- not visit them. Refresh is recognized by the generic pass; the rest need
 -- the Forever adapter. Their semantic Icon regions must remain visible.
-for _, control in ipairs({ browse.CategoryDropdown, browse.ActivityDropdown, browse.RefreshButton,
+for _, control in ipairs({ browse.CategoryDropdown, browse.ActivityDropdown, browse.OptionsButton, browse.RefreshButton,
     browse.SendMessageButton, browse.GroupInviteButton, who.WhoSearch,
     _G.LFGListingFrame.BackButton, _G.LFGListingFrame.PostButton,
     _G.LFGListingFrame.GroupRoleButtons.RolePollButton,
@@ -369,6 +389,10 @@ assert(buttons[browseRow] and buttons[whoRow]
     and not faded[browseRow.PartyIcon], "pooled group finder rows lost semantic content")
 assert(buttons[grouping] and not faded[grouping.ExpandIcon] and not faded[grouping.CollapseIcon],
     "the Groups header was not skinned or lost its collapse controls")
+assert(surfaces[grouping].spec.role == "navigation" and surfaces[browseRow].spec.role == "card"
+    and not surfaces[browseRow].spec.listItem and not surfaces[whoRow].spec.listItem
+    and surfaces[browseRow].spec.selectionEdge and surfaces[whoRow].spec.selectionEdge,
+    "group headings, result backgrounds or selected edges lost their styling")
 assert(buttons[browseRow.DataDisplay.DelistButton] and buttons[whoRow.InviteButton],
     "pooled row action buttons missed the skin")
 assert(not checked[activityRow] and not checked[activityRow.CheckButton] and not checked[activityRow.ExpandOrCollapseButton]
@@ -417,7 +441,10 @@ for key, callback in pairs(deferred) do deferred[key] = nil callback() end
 assert(surfaces[browseTab].active == true, "post-combat replay missed side-tab selection")
 assert(adapter.Disable() and next(frames) == nil)
 for _, icon in pairs(adapter.flatIcons) do assert(icon.visible == false, "disable left a flat role icon visible") end
-assert(bezelFrames[1].shown == false, "disable left the eye bezel visible")
+assert(bezel.shown == false, "disable left the eye bezel visible")
+for _, band in ipairs({ caption, filters, whoHeader, rolesSection }) do
+    assert(not surfaces[band].visible, "disable left a group finder band visible")
+end
 assert(next(_G.LFGBrowseFrame.ScrollBox.callbacks) == nil
     and next(_G.LFGWhoListFrame.ScrollBox.callbacks) == nil
     and next(activityView.ScrollBox.callbacks) == nil,
@@ -432,6 +459,9 @@ assert(surfaces[browseTab].active == disabledActive and surfaces[browseTab].visi
 assert(adapter.Apply(), "re-enable failed")
 assert(buttons[combatRow] and surfaces[browseTab].visible == true,
     "re-enable did not replay already visible rows/tabs")
+for _, band in ipairs({ caption, filters, whoHeader, rolesSection }) do
+    assert(surfaces[band].visible, "re-enable failed to reuse the bands")
+end
 adapter.Disable()
 -- Older Forever builds omit the voice selector; the remaining controls still skin.
 activityView.VoiceChatDropdown = nil

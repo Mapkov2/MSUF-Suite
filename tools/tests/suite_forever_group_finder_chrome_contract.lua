@@ -31,6 +31,8 @@ local function Frame(name, parent)
     function frame:GetName() return self.name end
     function frame:GetObjectType() return "Frame" end
     function frame:GetParent() return self.parent end
+    function frame:SetParent(newParent) self.parent = newParent end
+    frame.SetPoint, frame.SetAllPoints = Noop, Noop
     function frame:GetRegions() return unpack(self.regions) end
     function frame:GetNumChildren() return 0 end
     function frame:CreateTexture(_, layer, _, sublevel)
@@ -129,6 +131,9 @@ LFGBrowseFrame.regions[#LFGBrowseFrame.regions + 1] = semantic
 
 assert(NS.ForeverGroupFinder.Apply())
 assert(surfaces[LFGParentFrame].fill:IsShown(), "group finder shell has no fill")
+local caption = assert(NS.ForeverGroupFinder.headers[LFGParentFrame])
+local filters = assert(NS.ForeverGroupFinder.headers[LFGBrowseFrame])
+assert(surfaces[caption].fill:IsShown() and surfaces[filters].fill:IsShown(), "group finder bands have no fill")
 assert(LFGBrowseFrame.inheritedRock:GetAlpha() == 0 and unnamedRock:GetAlpha() == 0,
     "displaced inherited PortraitFrame rock still covers the group finder shell")
 for _, pane in ipairs(windows) do
@@ -144,6 +149,7 @@ assert(NS.ForeverGroupFinder.Disable())
 assert(LFGBrowseFrame.inheritedRock:GetAlpha() == 1 and unnamedRock:GetAlpha() == 1,
     "disabling the skin did not restore inherited native backgrounds")
 assert(not surfaces[LFGParentFrame].fill:IsShown())
+assert(not surfaces[caption].fill:IsShown() and not surfaces[filters].fill:IsShown(), "owned bands survived disable")
 assert(NS.ForeverGroupFinder.Apply())
 assert(LFGBrowseFrame.inheritedRock:GetAlpha() == 0 and unnamedRock:GetAlpha() == 0)
 locked = true

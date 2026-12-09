@@ -4,12 +4,13 @@ local _, NS = ...
 -- is a different window from Retail's PVEFrame. Keep Blizzard's role icons,
 -- category IDs, result rows, scripts, and secure listing controls intact.
 -- Mainline templates and native selection lifecycle checked against
--- Gethe/wow-ui-source forever bebcb6bf (1.60.1.70938).
+-- Gethe/wow-ui-source forever 733304dd (1.60.1.71346).
 local ForeverGroupFinder = {
     active = false,
     hooks = {},
     scrollBoxes = setmetatable({}, { __mode = "k" }),
     surfaces = setmetatable({}, { __mode = "k" }),
+    headers = setmetatable({}, { __mode = "k" }),
     selectionHooks = setmetatable({}, { __mode = "k" }),
     rows = setmetatable({}, { __mode = "k" }),
 }
@@ -35,20 +36,29 @@ local TAB_SPEC = {
     role = "navigation", activeRole = "navigationActive", radius = 4,
     inset = 0, allowImplicitProtected = true,
 }
+local HEADER_SPEC = {
+    role = "navigation", radius = 4, border = 0, motion = false,
+}
 local RESULT_SPEC = {
     role = "card", activeRole = "navigationActive", radius = 4,
-    inset = 0, listItem = true, allowImplicitProtected = true,
+    inset = 1, border = 0, selectionEdge = true, useControlShape = false, allowImplicitProtected = true,
     regions = { "ResultBG", "Selected", "Highlight" },
+}
+local RESULT_HEADER_SPEC = {
+    role = "navigation", radius = 4, inset = 1, border = 0,
+    useControlShape = false, allowImplicitProtected = true,
+    regions = { "ResultBG", "Highlight" },
 }
 local WHO_SPEC = {
     role = "card", activeRole = "navigationActive", radius = 4,
-    inset = 0, listItem = true, allowImplicitProtected = true,
+    inset = 1, border = 0, selectionEdge = true, useControlShape = false, allowImplicitProtected = true,
     regions = { "Background", "Selected" },
 }
 local FILTER_SPEC = {
-    role = "button", radius = 4, inset = 1, allowImplicitProtected = true,
+    role = "button", radius = 4, inset = 1, pillHeight = 20, allowImplicitProtected = true,
     regions = { "Background" },
 }
+local SEARCH_SPEC = { role = "input", radius = 4, inset = 1, allowImplicitProtected = true }
 local BUTTON_SPEC = {
     role = "button", radius = 4, inset = 1, allowImplicitProtected = true,
 }
@@ -208,7 +218,7 @@ end
 local function SkinResultRow(row, kind, selectionBehavior)
     if not Enabled() or not row or not CanPaintTarget(row) then return end
     if kind == "browse" and row.ResultBG and (row.Name or row.CategoryLabel) then
-        NS.ControlSkin.ApplyButton(row, OWNER, RESULT_SPEC)
+        NS.ControlSkin.ApplyButton(row, OWNER, row.CategoryLabel and RESULT_HEADER_SPEC or RESULT_SPEC)
         SkinButton(Kit.Path(row, "DataDisplay", "DelistButton"))
     elseif kind == "who" and row.Background and row.Name then
         NS.ControlSkin.ApplyButton(row, OWNER, WHO_SPEC)
@@ -271,21 +281,43 @@ local function SkinPortraitPanel(frame)
     Kit.ForEachRegion(frame, FadePortraitBackground, type(name) == "string" and name .. "Bg" or false)
 end
 
+local function SkinHeader(frame, background)
+    if not CanPaintTarget(frame) then return end
+    local header = ForeverGroupFinder.headers[frame]
+    if not header then
+        header = Safety.CreateChildFrame("Frame", frame)
+        if background then
+            header:SetAllPoints(background)
+        else
+            header:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -2)
+            header:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -3, -24)
+        end
+        ForeverGroupFinder.headers[frame] = header
+    end
+    Kit.Ensure(ForeverGroupFinder, header, HEADER_SPEC)
+end
+
 local function SkinPanels(listing, browse, who)
     SkinPortraitPanel(listing)
     SkinPortraitPanel(browse)
     SkinPortraitPanel(who)
 
-    FadeRoleBackground(listing.RolesSection)
+    local roles = Kit.Path(listing, "RolesSection")
+    if roles and CanPaintTarget(roles) then Kit.Ensure(ForeverGroupFinder, roles, HEADER_SPEC) end
+    FadeRoleBackground(roles)
     FadeInset(listing.Inset)
     Fade(listing.DividerFrame and listing.DividerFrame.Divider)
     FadeListChrome(listing.ActivityView)
     Fade(browse.BackgroundArt)
+    local browseHeader = Kit.Path(browse, "Bg")
+    if browseHeader then SkinHeader(browse, browseHeader) end
     FadeListChrome(browse)
     FadeInset(browse.Inset)
     if who then
+        local whoHeader = Kit.Path(who, "headerBackground")
+        if whoHeader then SkinHeader(who, whoHeader) end
         Fade(who.BackgroundArt)
-        Fade(who.headerBackground)
+        Fade(whoHeader)
         Fade(who.insideFrame)
         FadeListChrome(who)
         SkinButton(who.FilterDropdown, FILTER_SPEC)
@@ -362,10 +394,13 @@ local function SkinControls(listing, browse, who)
         local key = BROWSE_CONTROLS[index]
         SkinButton(browse[key], key:find("Dropdown", 1, true) and FILTER_SPEC or BUTTON_SPEC)
     end
+    SkinButton(browse.OptionsButton)
     for index = 1, #LISTING_CONTROLS do SkinButton(listing[LISTING_CONTROLS[index]]) end
     SkinButton(Kit.Path(listing, "GroupRoleButtons", "RolePollButton"))
     SkinButton(Kit.Path(listing, "GroupRoleButtons", "RoleDropdown"), FILTER_SPEC)
     SkinButton(who and who.WhoSearch)
+    local search = Kit.Path(who, "EditBox")
+    if search and CanPaintTarget(search) then NS.ControlSkin.ApplySearchBox(search, OWNER, SEARCH_SPEC) end
     local activity = listing.ActivityView
     if not activity then return end
     SkinFrame(activity, CONTENT_MODE)
@@ -421,6 +456,7 @@ SkinLoadedWindow = function()
         and Safety.CanCreateRegions(browse)) then return false, "combat" end
     local who = _G.LFGWhoListFrame
     SkinFrame(parent, ROOT_MODE)
+    SkinHeader(parent)
     SkinPanels(listing, browse, who)
     SkinControls(listing, browse, who)
     SkinTabs(parent)
