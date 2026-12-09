@@ -154,13 +154,17 @@ end
 -- different constants (upstream/live vs upstream/forever Camelot); offsets
 -- alone cannot carry a plate's dimensions between them. Preview and runtime
 -- share these bases and still use Blizzard's selected size scales.
+function Style.BarWidth(classic, horizontal)
+    return (classic and 152 or 230) * horizontal
+end
+
 function Style.BarDimensions(mode, choice, horizontal, vertical)
     if mode ~= 2 then return end
     local style = Style.NativeStyleValue(choice)
     local classic = Style.ClassicNativePlate(choice)
     local health = not classic and (style == 0 or style == 2 or style == 3) and 20 or 10
     local cast = not classic and (style == 2 or style == 4) and 16 or 10
-    return (classic and 152 or 230) * horizontal, health * vertical,
+    return Style.BarWidth(classic, horizontal), health * vertical,
         cast * vertical, (classic and 14 or 12) * vertical
 end
 

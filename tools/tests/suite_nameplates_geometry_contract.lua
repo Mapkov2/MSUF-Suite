@@ -277,6 +277,65 @@ for _, forever in ipairs({ false, true }) do
                 private.Layout.Apply(uf, "enemy", config)
                 assert(calls == settledCalls, "unchanged combat cast geometry repeated writes")
 
+                -- Reused plates receive another native UpdateAnchors on the next NPC.
+                -- Include all five cast links used by the measured combat profile.
+                config.enemyCastWidthMode, config.enemyCastManualWidth = 3, 185
+                cast.CastTargetNameText = Frame()
+                private.Layout.Configure(Views(config))
+                uf.hook(uf)
+                local getStyle, reads = C_CVar.GetCVar, 0
+                C_CVar.GetCVar = function(name)
+                    if name == "nameplateStyle" then reads = reads + 1 end
+                    return getStyle(name)
+                end
+                collectgarbage("collect")
+                collectgarbage("stop")
+                local memory, beforeWrites = collectgarbage("count"), calls
+                for _ = 1, 100 do uf.hook(uf) end
+                local growth = collectgarbage("count") - memory
+                collectgarbage("restart")
+                local writes, styleReads, instructions = calls - beforeWrites, reads, 0
+                debug.sethook(function() instructions = instructions + 1 end, "", 1)
+                uf.hook(uf)
+                debug.sethook()
+                C_CVar.GetCVar = getStyle
+                print(("100 combat cast rebuilds (%s): %d style reads, %d writes, %.2f KB; %d instructions/rebuild")
+                    :format(forever and "Forever" or "Retail", styleReads, writes, growth, instructions))
+                assert(writes == (forever and 1700 or 1500), "unexpected combat geometry writes")
+                assert(styleReads == 100, "combat rebuild queried the native style again for the horizontal width")
+                assert(growth < 12, "combat anchor snapshots allocated on every rebuild")
+                assert(instructions <= (forever and 3145 or 2600), "cast rebuild exceeded the Lua instruction budget")
+                assert(cast.points.LEFT[3] == 10.5 and cast.points.RIGHT[3] == -10.5)
+                assert(cast.CastTargetNameText.points.LEFT[2] == "RIGHT" and cast.CastTargetNameText.points.LEFT[4] == -13)
+                -- The previous pooled unit can lose its cast target between native rebuilds.
+                local released = setmetatable({ cast.CastTargetNameText }, { __mode = "v" })
+                cast.CastTargetNameText = nil
+                uf.hook(uf)
+                collectgarbage("collect")
+                assert(not released[1], "the previous unit's cast target was retained after native reset")
+                -- A native callback may invalidate its cast after the first SetPoint.
+                -- The ordinary replay must write both edges with the current width.
+                local setPoint, nested = cast.SetPoint, 0
+                cast.SetPoint = function(self, point, ...)
+                    setPoint(self, point, ...)
+                    if point ~= "LEFT" then return end
+                    cast.SetPoint, nested = setPoint, nested + 1
+                    Native(uf)
+                    uf.hook(uf)
+                end
+                uf.hook(uf)
+                private.Layout.Apply(uf, "enemy", config)
+                assert(nested == 1 and cast.points.LEFT[3] == 10.5 and cast.points.RIGHT[3] == -10.5,
+                    "reentrant cast rebuild lost its width")
+                cast.BorderShield = "secret"
+                beforeWrites = calls
+                uf.hook(uf)
+                assert(calls == beforeWrites and module.pendingPlates[uf], "secret optional cast region passed preflight")
+                cast.BorderShield = nil
+                config.enemyCastWidthMode, config.enemyCastManualWidth = nil, nil
+                private.Layout.Configure(Views(config))
+                uf.hook(uf)
+
                 local timeLabel = Frame()
                 cast.CastTargetNameText = Frame()
                 module.castTimes[cast] = { label = timeLabel }

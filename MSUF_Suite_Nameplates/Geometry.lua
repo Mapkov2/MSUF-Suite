@@ -42,9 +42,23 @@ end
 -- Correct only those links; their public base anchors come from upstream/live
 -- Blizzard_NamePlateUnitFrame:UpdateAnchors and CastingBar:ApplyStyleAndAnchoring
 -- (also present in upstream/forever). No native setup method is invoked.
+-- Reuse the records cleared by native anchor rebuilds on this plate.
+local function SaveLink(links, region, point, owner, relative, x, y, fixed)
+    local link = links.spare
+    if link then
+        links.spare = link[1]
+        link[1], link[2], link[3], link[4], link[5], link[6] = region, point, owner, relative, x, y
+    else
+        link = { region, point, owner, relative, x, y }
+    end
+    link.nativeFixed = fixed
+    links[#links + 1] = link
+end
+G.SaveLink = SaveLink
+
 local function Link(state, region, point, owner, relative, x, y, dx, dy)
     if dx == 0 and dy == 0 or not Accessible(region) or not owner then return end
-    state.links[#state.links + 1] = { region, point, owner, relative, x, y }
+    SaveLink(state.links, region, point, owner, relative, x, y)
     Point(region, point, owner, relative, x - dx, y - dy)
 end
 
@@ -368,40 +382,42 @@ function G.LimitNativeName(uf, setup, badgeShown, plan, width)
     return points
 end
 
-function G.CombatWritable(region)
-    if not NS.Public(region) or not region or NS.Safety.IsForbidden(region) then return false end
+local function CombatWritable(region, optional)
+    if not Public(region) then return false end
+    if not region then return optional == true end
+    if Safety.IsForbidden(region) then return false end
     local accessible = region:CanBeAccessedInContext()
-    if not NS.Public(accessible) or accessible ~= true then return false end
+    if not Public(accessible) or accessible ~= true then return false end
     local protected = region:IsProtected()
-    return NS.Public(protected) and protected == false
+    return Public(protected) and protected == false
 end
+G.CombatWritable = CombatWritable
 
 local function CombatPointWritable(region)
-    return G.CombatWritable(region) and NS.Finite(region:GetEffectiveScale())
+    return CombatWritable(region) and Finite(region:GetEffectiveScale())
 end
 
-local function OptionalCombatWritable(region, point)
-    if not NS.Public(region) then return false end
-    return not region or G.CombatWritable(region) and (not point or NS.Finite(region:GetEffectiveScale()))
+local function OptionalCombatPointWritable(region)
+    return CombatWritable(region, true) and (not region or Finite(region:GetEffectiveScale()))
 end
 
 -- Cast sizing and placement share a container with the health bar.
 -- Preflight every region before applying either half of the layout.
 function G.CombatCast(uf)
-    if not G.CombatWritable(uf) then return end
+    if not CombatWritable(uf) then return end
     local container = uf.CastBarsContainer
     if not CombatPointWritable(container) or not CombatPointWritable(uf.HealthBarsContainer) then return end
     local cast = container.castBar
     if not CombatPointWritable(cast) or not CombatPointWritable(cast.Icon)
-        or not OptionalCombatWritable(cast.Text) or not OptionalCombatWritable(cast.Border)
-        or not OptionalCombatWritable(cast.BorderShield) or not OptionalCombatWritable(cast.CastTargetNameText, true) then return end
+        or not CombatWritable(cast.Text, true) or not CombatWritable(cast.Border, true)
+        or not CombatWritable(cast.BorderShield, true) or not OptionalCombatPointWritable(cast.CastTargetNameText) then return end
     return cast
 end
 
 function G.CombatControlAuras(uf)
     local auras = uf.AurasFrame
-    return NS.Public(auras) and (not auras or OptionalCombatWritable(auras.CrowdControlListFrame, true)
-        and OptionalCombatWritable(auras.LossOfControlFrame, true))
+    return Public(auras) and (not auras or OptionalCombatPointWritable(auras.CrowdControlListFrame)
+        and OptionalCombatPointWritable(auras.LossOfControlFrame))
 end
 
 function G.CenterName(uf, setup, healthHeight, offsetY, badgeShown, geometry, width)
@@ -477,12 +493,19 @@ local function NativeWidth(classic)
     return constants.NAMEPLATE_WIDTH or constants.NAME_PLATE_WIDTH
 end
 
+local function UniformWidth(config, scale)
+    if config.barGeometry == SAME_GEOMETRY then
+        local style = NS.NameplateStyle
+        return style.BarWidth(style.ClassicNativePlate(config.nativeStyle), scale)
+    end
+end
+
 function G.NameWidthWithinPlate(width, uf, setup, config, badgeShown, delta, healthFontSize)
     local scale, inset, classic = setup.horizontalScale, setup.insetWidth, setup.useClassicHealthBar
     if not NS.Finite(scale) or not NS.Finite(inset) or not NS.Public(classic) then return end
     local size
     if NS.Finite(setup.verticalScale) then
-        size = NS.NameplateStyle.BarDimensions(config.barGeometry, config.nativeStyle, scale, setup.verticalScale)
+        size = UniformWidth(config, scale)
     end
     if not size then
         local native = NativeWidth(classic)
@@ -507,22 +530,19 @@ end
 
 -- Native cast and health share the horizontal insets. The health bar also
 -- reserves the level badge and can have its own width delta.
-function G.CastWidthDelta(uf, setup, config, prefix, healthDelta)
-    local p = prefix .. "Cast"
-    local mode = config[p .. "WidthMode"] or 1
-    if mode == 1 then return config[p .. "WidthDelta"] or 0 end
+function G.CastWidthDelta(uf, setup, config, plan)
     local style, scale = NS.NameplateStyle, setup.horizontalScale
-    if not NS.Finite(scale) or not NS.Finite(setup.insetWidth) or not NS.Finite(setup.verticalScale)
-        or not NS.Public(setup.useClassicHealthBar) then return end
+    if not Finite(scale) or not Finite(setup.insetWidth) or not Finite(setup.verticalScale)
+        or not Public(setup.useClassicHealthBar) then return end
     local classic = setup.useClassicHealthBar == true
-    local total = style.BarDimensions(config.barGeometry, config.nativeStyle, scale, setup.verticalScale)
+    local total = UniformWidth(config, scale)
     local reserve = total and 0 or G.LevelReserve(uf, setup)
     local nativeWidth = NativeWidth(classic)
-    if not reserve or not NS.Finite(nativeWidth) then return end
-    local width = total or nativeWidth * scale
-    local base = width - 2 * setup.insetWidth - (setup.useClassicCastBar and 24.25 * scale or 0)
-    local health = width - 2 * setup.insetWidth - (classic and 24.25 * scale or 0) - reserve + healthDelta
-    return style.CastWidth(base, health, mode, config[p .. "ManualWidth"] or 160, 0) - base
+    if not reserve or not Finite(nativeWidth) then return end
+    local inner = (total or nativeWidth * scale) - 2 * setup.insetWidth
+    local base = inner - (setup.useClassicCastBar and 24.25 * scale or 0)
+    local health = inner - (classic and 24.25 * scale or 0) - reserve + plan.width
+    return style.CastWidth(base, health, plan.castWidthMode, plan.castManualWidth, 0) - base
 end
 
 function G.RestoreIconZoom(state)
@@ -680,11 +700,11 @@ local SETUP_NUMBERS = { "insetWidth", "castBarToHealthBarSpacing", "healthBarHei
     "castBarHeight", "castIconWidth", "castIconHeight", "horizontalScale", "verticalScale" }
 local function Ready(uf, setup)
     local container, health = uf.CastBarsContainer, uf.HealthBarsContainer
-    if not container or not health or NS.Safety.IsForbidden(container) or NS.Safety.IsForbidden(health) then return end
+    if not container or not health or Safety.IsForbidden(container) or Safety.IsForbidden(health) then return end
     local cast = container.castBar
-    if not cast or NS.Safety.IsForbidden(cast) or not cast.Icon or NS.Safety.IsForbidden(cast.Icon) then return end
+    if not cast or Safety.IsForbidden(cast) or not cast.Icon or Safety.IsForbidden(cast.Icon) then return end
     for _, key in ipairs(SETUP_NUMBERS) do
-        if not NS.Finite(setup[key]) then return end
+        if not Finite(setup[key]) then return end
     end
     return container, health, cast
 end

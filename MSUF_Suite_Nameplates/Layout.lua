@@ -42,20 +42,20 @@ local function AuraAnchor(state, uf, region, point, owner, relative, x, y, dx, d
         Defer(uf)
         return
     end
-    local link = { region, point, owner, relative, x, y }
-    link.nativeFixed = nativeFixed
-    state.links[#state.links + 1] = link
+    Geometry.SaveLink(state.links, region, point, owner, relative, x, y, nativeFixed)
     Point(region, point, owner, relative, x + dx, y + dy)
 end
 
 local function RestoreLinks(state, uf, recycled)
-    for i = #state.links, 1, -1 do
-        local link = state.links[i]
+    local links = state.links
+    for i = #links, 1, -1 do
+        local link = links[i]
         if recycled and not link.nativeFixed then
-            table.remove(state.links, i)
+            table.remove(links, i)
+            link[1], link[3], links.spare = links.spare, nil, link
         elseif Accessible(link[1]) then
             Point(unpack(link))
-            table.remove(state.links, i)
+            table.remove(links, i)
         else
             Defer(uf)
         end
@@ -302,6 +302,10 @@ local function OnAnchors(uf)
                 else
                     Defer(uf)
                 end
+            elseif locked then
+                -- No native writes run inside this loop during lockdown.
+                -- Release both native owners before reusing the record.
+                link[1], link[3], links.spare = links.spare, nil, link
             end
         end
         for index = retained + 1, #links do links[index] = nil end
@@ -571,9 +575,9 @@ local function ApplyAuraStyles(state, uf, styles)
     if state.auraPending then Defer(uf) end
 end
 
-local function BarDimensions(uf, setup, config, prefix, plan)
+local function BarDimensions(uf, setup, config, plan)
     local delta = plan.castWidth
-    if plan.castWidthMode then delta = Geometry.CastWidthDelta(uf, setup, config, prefix, plan.width) end
+    if plan.castWidthMode then delta = Geometry.CastWidthDelta(uf, setup, config, plan) end
     return plan.width, plan.height, delta
 end
 
@@ -594,7 +598,7 @@ local function ApplyCombatCast(state, uf, prefix, plan, config)
         badge = Geometry.LevelBadgeShown(uf, unit)
         if badge == nil or badge and (not NS.Finite(setup.playerLevelDiffWidth) or not Geometry.CombatControlAuras(uf)) then return end
     end
-    local width, height, delta = BarDimensions(uf, setup, config, prefix, plan)
+    local width, height, delta = BarDimensions(uf, setup, config, plan)
     if delta == nil then return end
     state = state or AcquireState(uf)
     states[uf] = state
@@ -680,7 +684,7 @@ local function Lay(uf, prefix, force, scope)
     if state.links[1] then RestoreLinks(state, uf) end
     local wasUniform = state.geometry ~= nil and state.geometry.inset ~= nil
     local geometryChanged = (config.barGeometry == Mode.SAME_GEOMETRY) ~= wasUniform
-    local width, height, delta = BarDimensions(uf, setup, config, prefix, plan)
+    local width, height, delta = BarDimensions(uf, setup, config, plan)
     if delta == nil then
         Defer(uf)
         return
@@ -776,7 +780,9 @@ local function Plan(config, scope, side, baseline)
         plan[element.key] = { x, y }
     end
     plan.castWidth = config[Key[side].CastWidthDelta] or 0
-    plan.castWidthMode = (config[side .. "CastWidthMode"] or 1) ~= 1
+    local widthMode = config[side .. "CastWidthMode"] or 1
+    plan.castWidthMode = widthMode ~= 1 and widthMode or nil
+    plan.castManualWidth = config[side .. "CastManualWidth"] or 160
     local zoom = config[side .. "CastIconZoom"] or 100
     plan.iconZoom = zoom > 100 and zoom or nil
     plan.iconBorder = config[side .. "CastIconBorder"] and (config[side .. "CastIconBorderSize"] or 1) or nil
