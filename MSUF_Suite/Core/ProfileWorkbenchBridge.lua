@@ -39,18 +39,26 @@ local function Canonical(snapshot)
         nameplateCVars = Suite.CopyValue(profile.nameplateCVars), nameplateShared = Suite.CopyValue(profile.nameplateShared) }
 end
 
--- Deep equality of saved settings (plain trees): one walk, nothing allocated.
+-- Deep equality of saved settings (plain trees): one walk, nothing allocated;
+-- only a pair of tables recurses.
 local function SameValue(left, right)
     if left == right then return true end
     if type(left) ~= "table" or type(right) ~= "table" then return false end
-    for key, value in pairs(left) do if not SameValue(value, right[key]) then return false end end
+    for key, value in pairs(left) do
+        local other = right[key]
+        if value ~= other and (type(value) ~= "table" or type(other) ~= "table" or not SameValue(value, other)) then
+            return false
+        end
+    end
     for key in pairs(right) do if left[key] == nil then return false end end
     return true
 end
 
--- PrepareTable refuses by the suite table and the catalog alone (complete before
--- this file loads) and never writes its argument: a table deep-equal to the last
--- one that passed gets the same answer without the whole-profile pass.
+-- PrepareTable's refusals without its copy and repair pass (ProfileIO.lua
+-- TableRefusal). They read the suite table and the catalog alone (complete
+-- before this file loads) and never write their argument: a table deep-equal
+-- to the last one that passed gets the same answer without the walk. A
+-- restore runs the whole PrepareTable again.
 local passedSuite
 local function OwnsSnapshot(snapshot)
     if type(snapshot) == "table" and snapshot.root ~= nil then snapshot = Canonical(snapshot) end
@@ -58,8 +66,8 @@ local function OwnsSnapshot(snapshot)
     local suite = snapshot.suite
     if suite == nil then return false end
     if SameValue(suite, passedSuite) then return true end
-    local clean, why = IO.PrepareTable({ suite = suite }, false)
-    if not clean then return nil, why end
+    local why = IO.TableRefusal({ suite = suite })
+    if why then return nil, why end
     passedSuite = Suite.CopyValue(suite)
     return true
 end

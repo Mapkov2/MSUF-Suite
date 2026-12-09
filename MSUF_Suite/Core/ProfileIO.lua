@@ -467,22 +467,21 @@ local function PlainValue(spec, key, value)
         or kind == "string" and #value <= RetiredTextBytes(spec, key)
 end
 
--- One module's settings: every documented setting with its type checked,
--- and the plain values of retired keys. nil and why for a malformed setting.
-local function CopySettings(spec, source)
-    local target = {}
+-- One module's settings into target (nil: checked only): every documented
+-- setting with its type checked, and the plain values of retired keys. Why
+-- it refuses a malformed setting.
+local function CopySettings(spec, source, target)
     for key, value in pairs(source) do
         local rule = spec.rules[key]
         if rule then
-            if type(value) ~= type(rule.default) then return nil, "Invalid module setting" end
-            if type(value) == "number" and not Suite.Finite(value) then return nil, "Invalid module number" end
-            if type(value) == "string" and #value > rule.maxLength then return nil, "Module setting is too long" end
-            target[key] = rule.copy and rule.copy(value) or value
-        elseif type(key) == "string" and PlainValue(spec, key, value) then
+            if type(value) ~= type(rule.default) then return "Invalid module setting" end
+            if type(value) == "number" and not Suite.Finite(value) then return "Invalid module number" end
+            if type(value) == "string" and #value > rule.maxLength then return "Module setting is too long" end
+            if target then target[key] = rule.copy and rule.copy(value) or value end
+        elseif target and type(key) == "string" and PlainValue(spec, key, value) then
             target[key] = value
         end
     end
-    return target
 end
 
 local function DropRetired(spec, settings)
@@ -491,19 +490,58 @@ local function DropRetired(spec, settings)
     end
 end
 
+-- Why PrepareTable refuses a profile, or nil and the shared nameplate
+-- settings normalized: every refusal it has, in its order. modules (nil:
+-- check only) receives the module settings it keeps. The rest of
+-- PrepareTable never refuses: its migrations, repairs and prepareConfig take
+-- settings of their rule's type, and Suite.Normalize reports a raising step.
+function IO.TableRefusal(profile, modules)
+    local data = type(profile) == "table" and profile.suite
+    if type(data) ~= "table" or data.schema ~= 1 or type(data.modules) ~= "table" then
+        return "Unsupported suite profile"
+    end
+    local hostSettings, sharedWhy = Suite.HostBridge.NormalizeNameplateSettings(profile.nameplateShared)
+    if sharedWhy then return "Invalid nameplate text or interrupt settings" end
+    -- Keep only the retired helper's documented settings until Normalize
+    -- moves them to Minimap. Old full-profile exports must not lose them.
+    local legacy = data.modules.mapQuickSwitch
+    if legacy ~= nil then
+        if type(legacy) ~= "table" then return "Invalid module settings" end
+        local target = {}
+        for key, newKey in pairs(LEGACY_MINIMAP_KEYS) do
+            local value = legacy[key]
+            if value ~= nil then
+                if type(value) ~= type(Suite.SuiteCatalog.minimap.rules[newKey].default) then
+                    return "Invalid module setting"
+                end
+                if type(value) == "number" and not Suite.Finite(value) then return "Invalid module number" end
+                target[key] = value
+            end
+        end
+        if modules then modules.mapQuickSwitch = target end
+    end
+    for _, id in ipairs(Suite.SuiteOrder) do
+        local source = data.modules[id]
+        if source ~= nil and type(source) ~= "table" then return "Invalid module settings" end
+        local target = modules and {}
+        local why = source and CopySettings(Suite.SuiteCatalog[id], source, target)
+        if why then return why end
+        if modules then modules[id] = target end
+    end
+    return nil, hostSettings
+end
+
 -- Copy only documented module settings. Runtime history, skin configuration,
 -- unknown keys and sharing metadata cannot enter the module profile. The
 -- migrations run first: a step may read a key the catalog has retired since
 -- the string was made.
 -- keep: modules whose character-bound settings a marked shared string keeps.
 function IO.PrepareTable(profile, shared, keep)
-    local data = type(profile) == "table" and profile.suite
-    if type(data) ~= "table" or data.schema ~= 1 or type(data.modules) ~= "table" then
-        return nil, "Unsupported suite profile"
-    end
-    local hostSettings, sharedWhy = Suite.HostBridge.NormalizeNameplateSettings(profile.nameplateShared)
-    if sharedWhy then return nil, "Invalid nameplate text or interrupt settings" end
-    local result = { suite = { schema = 1, modules = {} },
+    local modules = {}
+    local why, hostSettings = IO.TableRefusal(profile, modules)
+    if why then return nil, why end
+    local data = profile.suite
+    local result = { suite = { schema = 1, modules = modules },
         nameplateCVars = CleanNameplateCVars(profile.nameplateCVars), nameplateShared = hostSettings }
     -- Only a look the Suite knows; an unknown name (or a shared string of any
     -- length) never enters the profile.
@@ -514,35 +552,6 @@ function IO.PrepareTable(profile, shared, keep)
     -- known modules and looks only.
     result.suite.moduleLooks = Suite.SuiteLooks.CleanRecords(data.moduleLooks)
     CopyMigrationState(data, result.suite)
-    -- Keep only the retired helper's documented settings until Normalize
-    -- moves them to Minimap. Old full-profile exports must not lose them.
-    local legacy = data.modules.mapQuickSwitch
-    if legacy ~= nil then
-        if type(legacy) ~= "table" then return nil, "Invalid module settings" end
-        local target = {}
-        for key, newKey in pairs(LEGACY_MINIMAP_KEYS) do
-            local value = legacy[key]
-            if value ~= nil then
-                if type(value) ~= type(Suite.SuiteCatalog.minimap.rules[newKey].default) then
-                    return nil, "Invalid module setting"
-                end
-                if type(value) == "number" and not Suite.Finite(value) then return nil, "Invalid module number" end
-                target[key] = value
-            end
-        end
-        result.suite.modules.mapQuickSwitch = target
-    end
-    local modules = result.suite.modules
-    for _, id in ipairs(Suite.SuiteOrder) do
-        local source = data.modules[id]
-        if source ~= nil and type(source) ~= "table" then return nil, "Invalid module settings" end
-        local target, why = {}, nil
-        if source then
-            target, why = CopySettings(Suite.SuiteCatalog[id], source)
-            if not target then return nil, why end
-        end
-        modules[id] = target
-    end
     Suite.Suite.Migrate(result.suite)
     for _, id in ipairs(Suite.SuiteOrder) do
         local spec = Suite.SuiteCatalog[id]
