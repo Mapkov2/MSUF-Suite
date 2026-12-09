@@ -14,15 +14,19 @@ local function LoadAddOnByName(name)
 end
 
 -- Registers the suite pages once MSUF's Menu2 exists. Returns true when the
--- pages are (or already were) registered.
-function Menu.Attach()
+-- pages are (or already were) registered. quiet: MSUF loads its options at
+-- login, so the automatic attach keeps the chat clean; a real open still says
+-- why the suite pages are missing.
+function Menu.Attach(quiet)
     if Menu.attached then return true end
     if not Suite.Client.IsAddOnLoaded(HOST_OPTIONS) then return false end
     if not Suite.Client.IsAddOnLoaded(SUITE_OPTIONS) then
         local ok, reason = LoadAddOnByName(SUITE_OPTIONS)
         if not ok then
             Menu.error = Suite.Client.LoadReasonText(reason, Suite.Text("not loaded"))
-            Suite.Print(Suite.Text("Enable MSUF Suite Options in the AddOns list (%s)."):format(Menu.error))
+            if not quiet then
+                Suite.Print(Suite.Text("Enable MSUF Suite Options in the AddOns list (%s)."):format(Menu.error))
+            end
             return false
         end
     end
@@ -33,13 +37,13 @@ end
 local function OnEvent(frame, _, name)
     if name ~= HOST_OPTIONS then return end
     frame:UnregisterEvent("ADDON_LOADED")
-    Menu.Attach()
+    Menu.Attach(true)
 end
 
 -- Called from startup. Allocates the watcher only while MSUF's options are
 -- still unloaded; it unregisters itself on the first matching ADDON_LOADED.
 function Menu.Watch()
-    if Menu.Attach() or watcher then return end
+    if Menu.Attach(true) or watcher then return end
     watcher = CreateFrame("Frame")
     watcher:SetScript("OnEvent", OnEvent)
     watcher:RegisterEvent("ADDON_LOADED")
