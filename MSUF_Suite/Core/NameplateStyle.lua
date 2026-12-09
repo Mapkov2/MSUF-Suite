@@ -375,18 +375,22 @@ function Style.PaintTarget(visual, owner, visible, cfg, parent, rightLevelGap, l
         visual.targetHost, visual.targetBorder = host, Style.CreateBorder(host)
     end
     host:Show()
-    if visual.targetConfig == cfg then
+    local previous = visual.targetConfig
+    if previous == cfg then
         local marker = indicator.HasMarker(cfg) and host._msufBossTargetIndicator or nil
         TargetLevelGaps(marker, cfg, rightLevelGap, leftLevelGap)
         return marker
     end
-    local previous = visual.targetConfig
     visual.targetConfig = cfg
     if previous and previous.atlas ~= cfg.atlas and host._msufBossTargetIndicator then
         -- Invalidate only our owned marker when entering/leaving an atlas.
         host._msufBossTargetIndicator._style = nil
     end
-    Style.PaintBorder(visual.targetBorder, host, not cfg.hideBorder and indicator.HasBorder(cfg) and 1 or 0, cfg.color)
+    if not cfg.hideBorder and indicator.HasBorder(cfg) then
+        Style.PaintBorder(visual.targetBorder, host, 1, cfg.color)
+    elseif visual.targetBorder.borderShown then
+        Style.PaintBorder(visual.targetBorder, host, 0)
+    end
     local marker = indicator.Apply(host, cfg, 1)
     if not marker then return end
     marker:Show()

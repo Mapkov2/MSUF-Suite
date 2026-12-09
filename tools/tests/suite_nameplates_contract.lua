@@ -1940,6 +1940,47 @@ assert(not marker._suiteAtlas:IsShown() and marker.lines[1]:IsShown() and not ma
 module.config.enemyTargetStyle = 9
 module:Refresh()
 assert(not marker:IsShown() and module.visuals[bar].targetBorder.edges[1]:IsShown())
+do
+    local style, visual = NS.NameplateStyle, {}
+    local lines = style.TargetConfig({ enemyTargetStyle = 1 })
+    local shifted = style.TargetConfig({ enemyTargetStyle = 1, enemyTargetOffsetX = 4 })
+    local ring = style.TargetConfig({ enemyTargetStyle = 9 })
+    local paint, paints = style.PaintBorder, 0
+    style.PaintBorder = function(border, ...)
+        if border == visual.targetBorder then paints = paints + 1 end
+        return paint(border, ...)
+    end
+    local arrow = assert(style.PaintTarget(visual, bar, true, lines, uf))
+    local border, host = visual.targetBorder, visual.targetHost
+    assert(border and #border.edges == 4, "a later combat style switch needs all four edges preallocated")
+    for _, edge in ipairs(border.edges) do assert(not edge:IsShown()) end
+    style.PaintTarget(visual, bar, false, lines)
+    assert(not host:IsShown())
+    style.PaintTarget(visual, bar, true, shifted, uf)
+    assert(host:IsShown() and arrow:IsShown() and arrow.mirror:IsShown())
+    local inactivePaints = paints
+    local oldCombat, protected, create = combat, uf.protected, host.CreateTexture
+    combat, uf.protected = true, true
+    host.CreateTexture = function() error("a combat style switch allocated border artwork") end
+    style.PaintTarget(visual, bar, true, ring, uf)
+    assert(not arrow:IsShown() and visual.targetBorder == border)
+    for _, edge in ipairs(border.edges) do assert(edge:IsShown()) end
+    style.PaintTarget(visual, bar, true, lines, uf)
+    assert(arrow:IsShown() and arrow.mirror:IsShown())
+    for _, edge in ipairs(border.edges) do assert(not edge:IsShown()) end
+    style.PaintTarget(visual, bar, true, ring, uf)
+    for _, edge in ipairs(border.edges) do assert(edge:IsShown()) end
+    local transitions = paints - inactivePaints
+    style.PaintTarget(visual, bar, true, style.TargetConfig({ enemyTargetStyle = 9, enemyTargetColor = "ff0000" }), uf)
+    for _, edge in ipairs(border.edges) do
+        assert(edge:IsShown() and edge.color[1] == 1 and edge.color[2] == 0 and edge.color[3] == 0)
+    end
+    host.CreateTexture, combat, uf.protected, style.PaintBorder = create, oldCombat, protected, paint
+    print(("Target border: %d hidden-to-hidden paints, %d visible transitions, 4 reusable and recolored edges")
+        :format(inactivePaints, transitions))
+    assert(inactivePaints == 0 and transitions == 3 and paints == 4,
+        "a hidden target border was repainted or missed a visible change")
+end
 module:Disable()
 
 do
