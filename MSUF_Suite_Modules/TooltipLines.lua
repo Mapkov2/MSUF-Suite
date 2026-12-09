@@ -19,18 +19,26 @@ local VALUE_R, VALUE_G, VALUE_B = 1, .88, .58
 local callbacks = {}
 local positioner, positionedList
 
-local function Run(list, tooltip, data)
-    if not S.Public(tooltip) or tooltip == nil then return end
+function Lines.NativeUnitTooltip()
+    local bridge = NS.HostBridge
+    return bridge and bridge.UnitFrameNativeTooltip and bridge.UnitFrameNativeTooltip()
+end
+
+local function Run(list, kind, tooltip, data)
+    if not NS.Safety.CanAccessFrame(tooltip) then return end
     local main = tooltip == GameTooltip
-    if list == positionedList and (main or tooltip == BuffFrameTooltip) then
-        S.Dispatch(positioner, tooltip, data)
+    local native = not main and (kind == "Unit" or list == positionedList) and tooltip == Lines.NativeUnitTooltip()
+    local unit = native and kind == "Unit"
+    if list == positionedList then
+        local nativePosition = native and S.Public(data) and type(data) == "table" and canaccesstable(data)
+            and S.Public(data.type) and data.type == Enum.TooltipDataType.Unit
+        if main or tooltip == BuffFrameTooltip or unit or nativePosition then S.Dispatch(positioner, tooltip, data) end
     end
-    if not main and (not list.comparisons or tooltip ~= ShoppingTooltip1 and tooltip ~= ShoppingTooltip2) then return end
-    if NS.Safety.IsForbidden(tooltip) or not S.Public(data) or type(data) ~= "table"
-        or not canaccesstable(data) then return end
+    if not main and not unit and (not list.comparisons or tooltip ~= ShoppingTooltip1 and tooltip ~= ShoppingTooltip2) then return end
+    if not S.Public(data) or type(data) ~= "table" or not canaccesstable(data) then return end
     for i = 1, #list do
         local entry = list[i]
-        if entry.module.active and (main or entry.comparisons) then S.Dispatch(entry.callback, tooltip, data) end
+        if entry.module.active and (main or unit or entry.comparisons) then S.Dispatch(entry.callback, tooltip, data) end
     end
 end
 
@@ -41,7 +49,7 @@ local function CallbackList(kind)
         callbacks[kind] = list
         local tooltipType = kind == "AllTypes" and TooltipDataProcessor.AllTypes or Enum.TooltipDataType[kind]
         TooltipDataProcessor.AddTooltipPostCall(tooltipType, function(tooltip, data)
-            Run(list, tooltip, data)
+            Run(list, kind, tooltip, data)
         end)
     end
     return list
@@ -68,9 +76,11 @@ end
 -- The main tooltip and its data while it is open and readable; the data is
 -- the table Blizzard handed the post-calls of this build
 -- (TooltipDataHandlerMixin:GetPrimaryTooltipData).
-function Lines.Open()
-    local tooltip = GameTooltip
-    if not tooltip:IsShown() or NS.Safety.IsForbidden(tooltip) then return end
+function Lines.Open(tooltip)
+    tooltip = tooltip or GameTooltip
+    if not NS.Safety.CanAccessFrame(tooltip) then return end
+    local shown = tooltip:IsShown()
+    if not S.Public(shown) or shown ~= true then return end
     local data = tooltip:GetPrimaryTooltipData()
     if not S.Public(data) or type(data) ~= "table" or not canaccesstable(data) then return end
     return tooltip, data
@@ -103,7 +113,13 @@ end
 -- The unit token of a unit tooltip, the tooltip text of its name line and the
 -- data of that line, read from the UnitName line Blizzard added first (never
 -- rebuilt from GUIDs).
-function Lines.UnitName(data)
+function Lines.LeftLine(tooltip, index)
+    if not NS.Safety.CanAccessFrame(tooltip) then return end
+    local line = tooltip:GetLeftLine(index)
+    if S.Public(line) and line and not NS.Safety.IsForbidden(line) then return line end
+end
+
+function Lines.UnitName(data, tooltip)
     local lines = data.lines
     if not S.Public(lines) or type(lines) ~= "table" or not canaccesstable(lines) then return end
     local line = lines[1]
@@ -112,5 +128,5 @@ function Lines.UnitName(data)
     local unit = S.PublicText(line.unitToken)
     if not unit then return end
     local index = line.lineIndex
-    return unit, S.Public(index) and index == 1 and GameTooltipTextLeft1 or nil, line
+    return unit, tooltip and S.Public(index) and index == 1 and Lines.LeftLine(tooltip, 1) or nil, line
 end

@@ -135,7 +135,10 @@ end
 -- A press over a tooltip that was built without IDs appends them.
 local function ModifierPressed(_, _, key, down)
     if not P.TooltipDetailKeyPressed(M.config.idModifier, key, down) then return end
-    local tooltip, data = S.TooltipLines.Open()
+    local lines = S.TooltipLines
+    local native, tooltip, data = lines.NativeUnitTooltip()
+    if native then tooltip, data = lines.Open(native) end
+    if not data then tooltip, data = lines.Open() end
     local handler = data and S.Finite(data.type) and handlers[data.type]
     if not handler or data == idsFor then return end
     handler(tooltip, data)

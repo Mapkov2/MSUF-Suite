@@ -8,8 +8,8 @@ local FILL = "Interface\\Buttons\\WHITE8X8"
 local NATIVE_FILL = "Interface\\TargetingFrame\\UI-TargetingFrame-BarFill"
 local UNIT = Enum.TooltipDataType.Unit
 local UNIT_NAME = Enum.TooltipDataLineType.UnitName
-local nativeView, panelView
-local pendingCardLeft, pendingCardRight
+local nativeViews, pendingCardBounds = {}, {}
+local panelView
 local active
 local config = {}
 local UnitHealthPercent = UnitHealthPercent
@@ -75,11 +75,12 @@ end
 local function Place(view, shape)
     local bar = shape.bar
     if not shape.shown then return end
-    local cardLeft, cardRight = view.cardLeft, view.cardRight
-    if view.native and config.mode == "native" then cardLeft, cardRight = 0, 0 end
-    -- Fitted bars span the visible card edge to edge. Both anchors follow
-    -- the tooltip, so later size changes need no Lua work.
     local fit = config.fit
+    local anchor = fit and view.fitAnchor or view.parent
+    local cardLeft, cardRight = view.cardLeft, view.cardRight
+    if anchor ~= view.parent or not fit and view.native and config.mode == "native" then
+        cardLeft, cardRight = 0, 0
+    end
     local x, inset = fit and 0 or shape.x, fit and 0 or 2
     if not fit and view.width and view.width > 0 and shape.width ~= 100 then
         local width = view.width + cardRight - cardLeft
@@ -88,11 +89,11 @@ local function Place(view, shape)
     local left = cardLeft + x + inset
     local right = cardRight + x - inset
     local y = shape.y - shape.offset
-    if shape.left ~= left or shape.right ~= right or shape.top ~= y then
+    if shape.anchor ~= anchor or shape.left ~= left or shape.right ~= right or shape.top ~= y then
         bar:ClearAllPoints()
-        bar:SetPoint("TOPLEFT", view.parent, "BOTTOMLEFT", left, y)
-        bar:SetPoint("TOPRIGHT", view.parent, "BOTTOMRIGHT", right, y)
-        shape.left, shape.right, shape.top = left, right, y
+        bar:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", left, y)
+        bar:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", right, y)
+        shape.anchor, shape.left, shape.right, shape.top = anchor, left, right, y
     end
     if shape.appliedHeight ~= shape.height then
         bar:SetHeight(shape.height)
@@ -100,12 +101,12 @@ local function Place(view, shape)
     end
 end
 
-local function Resize(view, width, left, right)
+local function Resize(view, width, left, right, fitAnchor)
     local resized = Safety.Public(width) and type(width) == "number" and width > 0 and width ~= view.width
-    local shifted = left ~= nil and (view.cardLeft ~= left or view.cardRight ~= right)
+    local shifted = left ~= nil and (view.cardLeft ~= left or view.cardRight ~= right or view.fitAnchor ~= fitAnchor)
     if not resized and not shifted then return end
     if resized then view.width = width end
-    if shifted then view.cardLeft, view.cardRight = left, right end
+    if shifted then view.cardLeft, view.cardRight, view.fitAnchor = left, right, fitAnchor end
     local scaled = resized and not config.fit
     if shifted or scaled and view.healthShape.width ~= 100 then Place(view, view.healthShape) end
     if shifted or scaled and view.powerShape.width ~= 100 then Place(view, view.powerShape) end
@@ -217,14 +218,14 @@ local function ValidMaximum(value)
     return type(value) == "number" and value > 0
 end
 
-local function NativeBar()
-    local bar = Safety.Field(GameTooltip, "StatusBar")
+local function NativeBar(tooltip)
+    local bar = Safety.Field(tooltip, "StatusBar")
     if not Safety.Public(bar) then return end
-    return bar or GameTooltipStatusBar
+    return bar or (tooltip == GameTooltip and GameTooltipStatusBar or nil)
 end
 
-local function NativeHeight()
-    local bar = NativeBar()
+local function NativeHeight(tooltip)
+    local bar = NativeBar(tooltip)
     if Safety.Read(bar, "IsShown") == true then
         local alpha = Safety.Read(bar, "GetAlpha")
         if alpha == nil or alpha > 0 then return Safety.Read(bar, "GetHeight") or 8 end
@@ -232,7 +233,7 @@ local function NativeHeight()
 end
 
 local function FadeNative(view, fade)
-    local bar = NativeBar()
+    local bar = NativeBar(view.parent)
     if view.faded and (not fade or view.faded ~= bar) then
         NS.Cosmetics.Restore(view.faded, view)
         view.faded = nil
@@ -337,7 +338,7 @@ local function StartMirror(view)
 end
 
 local function BindHealthSource(view)
-    local bar = NativeBar()
+    local bar = NativeBar(view.parent)
     if not Safety.HasMethod(bar, "HookScript") then return end
     view.healthSource = bar
     bar:HookScript("OnShow", function() StartMirror(view) end)
@@ -400,7 +401,7 @@ local function Update(view, event)
     if view.native and not health and (hideNative or view.faded) then FadeNative(view, hideNative) end
     if not event or health ~= view.healthOn or power ~= view.powerOn then
         view.healthOn, view.powerOn = health, power
-        Paint(view, health, power, false, power and view.native and not health and NativeHeight())
+        Paint(view, health, power, false, power and view.native and not health and NativeHeight(view.parent))
     end
 end
 
@@ -430,8 +431,8 @@ local function Bind(parent, native)
     return view
 end
 
-function Vitals.NativeShown()
-    local view = nativeView
+function Vitals.NativeShown(tooltip)
+    local view = nativeViews[tooltip]
     if not view or not active then return end
     local pending = view.pending
     view.pending = nil
@@ -440,31 +441,34 @@ function Vitals.NativeShown()
     RequestMirror(view)
 end
 
-local function ClearNative()
-    Stop(nativeView)
+function Vitals.NativeHidden(tooltip)
+    Stop(nativeViews[tooltip])
 end
-Vitals.NativeHidden = ClearNative
 
-function Vitals.NativeResized(width, left, right)
-    if nativeView then
-        Resize(nativeView, width, left, right)
+function Vitals.NativeResized(tooltip, width, left, right, fitAnchor)
+    local view = nativeViews[tooltip]
+    if view then
+        Resize(view, width, left, right, fitAnchor)
     elseif left ~= nil then
         -- First creation may be deferred in combat while the card is visible.
-        pendingCardLeft, pendingCardRight = left, right
+        local bounds = pendingCardBounds[tooltip] or {}
+        bounds.left, bounds.right, bounds.fitAnchor = left, right, fitAnchor
+        pendingCardBounds[tooltip] = bounds
     end
 end
 
-function Vitals.NativeCleared()
-    local view = nativeView
+function Vitals.NativeCleared(tooltip)
+    local view = nativeViews[tooltip]
     if view and view.mirror and Safety.Read(view.parent, "IsShown") == true then
         view.unitShown, view.mirrorPending = nil, true
         return true
     end
-    ClearNative()
+    Stop(view)
 end
 
-function Vitals.FinishNativeClear()
-    if nativeView and nativeView.mirrorPending then ClearNative() end
+function Vitals.FinishNativeClear(tooltip)
+    local view = nativeViews[tooltip]
+    if view and view.mirrorPending then Stop(view) end
 end
 
 local function ResumeMirror(view)
@@ -481,9 +485,9 @@ local function ResumeMirror(view)
 end
 
 function Vitals.Native(tooltip, data)
-    if not active or not nativeView or not Safety.Public(tooltip) or tooltip ~= GameTooltip
-        or Safety.IsForbidden(tooltip) then return end
-    local view = nativeView
+    if not active or not Safety.Public(tooltip) then return end
+    local view = nativeViews[tooltip]
+    if not view or Safety.IsForbidden(tooltip) then return end
     local unit
     if config.mode == "show" or config.power then unit = UnitFromData(tooltip, data) end
     if view.mirror and (unit or config.mode ~= "show") or not unit and (view.unit or view.pending) then Stop(view) end
@@ -537,26 +541,37 @@ local function ReadConfig(suite)
     return mode, power
 end
 
+local function BindNative(tooltip)
+    if not tooltip or nativeViews[tooltip] then return end
+    if NS.IsCombatLocked() then
+        NS.CombatGate.RunOrDefer(Vitals, Vitals.Refresh)
+        return
+    end
+    local view = Bind(tooltip, true)
+    if not view then return end
+    nativeViews[tooltip] = view
+    local bounds = pendingCardBounds[tooltip]
+    if bounds then
+        Resize(view, nil, bounds.left, bounds.right, bounds.fitAnchor)
+        pendingCardBounds[tooltip] = nil
+    end
+end
+
 function Vitals.Refresh()
     local suite = NS.SuiteCore()
     local mode, power = ReadConfig(suite)
     local wanted = NS.DB.enabled and (mode ~= "native" or power)
-    if wanted and not nativeView and NS.IsCombatLocked() then
-        NS.CombatGate.RunOrDefer(Vitals, Vitals.Refresh)
-    elseif wanted and GameTooltip and not nativeView then
-        nativeView = Bind(GameTooltip, true)
-        if nativeView then
-            Resize(nativeView, nil, pendingCardLeft, pendingCardRight)
-            pendingCardLeft, pendingCardRight = nil, nil
-        end
+    local host = suite and suite.HostBridge
+    if wanted then
+        BindNative(GameTooltip)
+        if host then BindNative(host.UnitFrameNativeTooltip()) end
     end
     local previouslyActive = active
     active = wanted == true
     Vitals.Enabled = active
-    local host = suite and suite.HostBridge
     local watchPanel = active and (mode == "show" or power)
     if host then
-        local ownsHealth = active and nativeView ~= nil and mode ~= "native"
+        local ownsHealth = active and nativeViews[GameTooltip] ~= nil and mode ~= "native"
         if ownsHealth and not host.TooltipOwnsHealth and host.ReleaseLegacyTooltipHealth then
             host.ReleaseLegacyTooltipHealth()
         end
@@ -568,14 +583,18 @@ function Vitals.Refresh()
     if not watchPanel then Stop(panelView)
     elseif panelView and panelView.unit then Watch(panelView, panelView.unit) end
     if not active then
-        pendingCardLeft, pendingCardRight = nil, nil
-        ClearNative()
-    elseif nativeView then
-        if not previouslyActive then Resize(nativeView, Safety.Read(GameTooltip, "GetWidth"), 0, 0) end
-        local data = Safety.Read(GameTooltip, "GetPrimaryTooltipData")
-        if nativeView.unitShown or Readable(data) and Safety.Public(data.type) and data.type == UNIT then
-            Vitals.Native(GameTooltip, data)
-        else ClearNative() end
+        for tooltip in pairs(pendingCardBounds) do pendingCardBounds[tooltip] = nil end
+    end
+    for tooltip, view in pairs(nativeViews) do
+        if not active then
+            Stop(view)
+        else
+            if not previouslyActive then Resize(view, Safety.Read(tooltip, "GetWidth"), 0, 0) end
+            local data = Safety.Read(tooltip, "GetPrimaryTooltipData")
+            if view.unitShown or Readable(data) and Safety.Public(data.type) and data.type == UNIT then
+                Vitals.Native(tooltip, data)
+            else Stop(view) end
+        end
     end
     return active
 end

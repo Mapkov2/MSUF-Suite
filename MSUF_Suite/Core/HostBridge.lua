@@ -71,6 +71,18 @@ function HostBridge.UnitFrameTooltipAPI()
         and HostMethod(api, "SetUnitFrameTooltipSetting") then return api end
 end
 
+-- Only new PTR hosts own a second native unit tooltip. Older hosts use GameTooltip.
+local nativeUnitTooltip
+function HostBridge.UnitFrameNativeTooltip()
+    if not nativeUnitTooltip then
+        local api = HostBridge.UnitFrameTooltipAPI()
+        if HostMethod(api, "GetNativeUnitFrameTooltip") then
+            nativeUnitTooltip = api.GetNativeUnitFrameTooltip()
+        end
+    end
+    return nativeUnitTooltip
+end
+
 function HostBridge.SetUnitFrameTooltipPanelStyler(styler)
     local api = CoreAPI()
     if api and HostMethod(api, "SetUnitFrameTooltipPanelStyler") then

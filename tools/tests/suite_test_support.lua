@@ -416,6 +416,10 @@ function Support.LoadTooltipPositions(root, ns)
 end
 
 function Support.TooltipFixture(root, suite, ns)
+    ns.Safety.CanAccessFrame = ns.Safety.CanAccessFrame or function(frame)
+        return suite.Public(frame) and type(frame) == "table" and not ns.Safety.IsForbidden(frame)
+            and frame.contextAllowed ~= false
+    end
     local fixture = { post = {}, pre = {} }
     TooltipDataProcessor = {
         AllTypes = "ALL",

@@ -34,17 +34,17 @@ local function ReleaseBacking(view)
 end
 
 -- The backing can extend past either native edge while sharing its baseline.
-local function SetVitalsBounds(view, width, left, right)
-    if Vitals and Vitals.Enabled and view.tip == GameTooltip then
-        view.vitalsExpanded = left ~= 0 or right ~= 0 or nil
-        Vitals.NativeResized(width, left, right)
+local function SetVitalsBounds(view, width, left, right, fitAnchor)
+    if view.vitals and view.vitals.Enabled then
+        view.vitalsBounds = fitAnchor ~= nil or left ~= 0 or right ~= 0 or nil
+        view.vitals.NativeResized(view.tip, width, left, right, fitAnchor)
     else
-        view.vitalsExpanded = nil
+        view.vitalsBounds = nil
     end
 end
 
 local function Hide(view)
-    if view.vitalsExpanded then SetVitalsBounds(view, nil, 0, 0) end
+    if view.vitalsBounds then SetVitalsBounds(view, nil, 0, 0) end
     Caption.Release(view)
     if view.header.frame:IsShown() then view.header.frame:Hide() end
     if view.outline.frame:IsShown() then view.outline.frame:Hide() end
@@ -282,8 +282,15 @@ local function Present(view, title, width, offset, changed, ratio)
         Card.PaintOutline(outline, top, bottom, r, g, b)
     end
     header.offset = offset
-    if view.kind ~= UNIT then left, right = 0, 0 end
-    if view.vitalsExpanded or left ~= 0 or right ~= 0 then SetVitalsBounds(view, width, left, right) end
+    local fitAnchor
+    if view.kind == UNIT then
+        fitAnchor = unified and view.backing or nil
+    else
+        left, right = 0, 0
+    end
+    if view.vitalsBounds or fitAnchor or left ~= 0 or right ~= 0 then
+        SetVitalsBounds(view, width, left, right, fitAnchor)
+    end
 end
 
 local function Paint(view, allowHidden, settled, data)
@@ -351,7 +358,7 @@ end
 
 local function FinishVitalsClear(view)
     view.vitalsPending = nil
-    Vitals.FinishNativeClear()
+    view.vitals.FinishNativeClear(view.tip)
 end
 
 local function Flush(view)
@@ -430,7 +437,7 @@ end
 local function NativeCleared(view)
     view.ready, view.retryLayout, view.nativeKind = false, false, nil
     view.refreshItem = nil
-    if Vitals and Vitals.Enabled and view.tip == GameTooltip then view.vitalsPending = Vitals.NativeCleared() end
+    if view.vitals and view.vitals.Enabled then view.vitalsPending = view.vitals.NativeCleared(view.tip) end
     if view.queued then return end
     -- ClearLines also runs during in-place rebuilds. A replacement title can
     -- take over in the same native call without dropping the visible art.
@@ -452,25 +459,25 @@ end
 local function AddView(tip, titleName, aurasOnly, comparison)
     if not tip or Safety.IsForbidden(tip) then return end
     local header = Card.Create(tip)
-    local unitVitals = tip == GameTooltip and Vitals
+    local unitVitals = not aurasOnly and not comparison and Vitals
     local view = { tip = tip, titleName = titleName, aurasOnly = aurasOnly, comparison = comparison,
-        header = header, outline = Card.CreateOutline(tip) }
+        vitals = unitVitals, header = header, outline = Card.CreateOutline(tip) }
     views[tip] = view
     header.frame:Hide()
     view.flush = function() Flush(view) end
     tip:HookScript("OnHide", function()
-        if unitVitals and unitVitals.Enabled then unitVitals.NativeHidden() end
+        if unitVitals and unitVitals.Enabled then unitVitals.NativeHidden(tip) end
         Cleared(view)
         if comparison then RefitOwner(tip) end
     end)
     tip:HookScript("OnShow", function()
-        if unitVitals and unitVitals.Enabled then unitVitals.NativeShown() end
+        if unitVitals and unitVitals.Enabled then unitVitals.NativeShown(tip) end
         PaintNow(view)
         if comparison then RefitOwner(tip) end
     end)
     tip:HookScript("OnSizeChanged", function(_, width)
         if view.ready then PaintNow(view) end
-        if unitVitals and unitVitals.Enabled then unitVitals.NativeResized(width) end
+        if unitVitals and unitVitals.Enabled then unitVitals.NativeResized(tip, width) end
     end)
     tip:HookScript("OnTooltipCleared", function() NativeCleared(view) end)
     return view
@@ -515,15 +522,15 @@ local function CanSettleSameItem(view, data)
 end
 
 local function NativePostCall(tooltip, data, kind)
-    if not Safety.Public(tooltip) then return end
-    local vitalsEnabled = Vitals and Vitals.Enabled and tooltip == GameTooltip
+    if not active and not (Vitals and Vitals.Enabled) or not Safety.Public(tooltip) then return end
+    local view = views[tooltip]
+    local vitalsEnabled = view and view.vitals and view.vitals.Enabled
     if not active and not vitalsEnabled then return end
     local updateVitals = vitalsEnabled and kind == UNIT
-    local view = views[tooltip]
     if not active and not updateVitals and not (view and view.vitalsPending) then return end
     if view or updateVitals then
         if not IsPrimaryBuild(tooltip, data) then return end
-        if updateVitals then Safety.Dispatch(Vitals.Native, tooltip, data) end
+        if updateVitals then Safety.Dispatch(view.vitals.Native, tooltip, data) end
         if view and view.vitalsPending then FinishVitalsClear(view) end
     else
         if not Safety.Public(data) then return end
@@ -670,6 +677,10 @@ function Card.Refresh()
     if QUEST then appliedStyle[QUEST] = quest end
     local wanted = db.enabled and (appliedStyle[ITEM] or appliedStyle[SPELL] or appliedStyle[UNIT] or quest)
     local vitalsWanted = Vitals and Vitals.Refresh()
+    local host = NS.SuiteCore().HostBridge
+    local unitTip = (db.enabled and appliedStyle[UNIT] or vitalsWanted)
+        and host and host.UnitFrameNativeTooltip()
+    local bindUnitTip = unitTip and not views[unitTip]
     local installComparisonHook = db.enabled and not comparisonHooked
         and Safety.HasMethod(TooltipComparisonManager, "AnchorShoppingTooltips")
     if (installComparisonHook or (wanted or vitalsWanted) and not installed) and NS.IsCombatLocked() then
@@ -681,6 +692,14 @@ function Card.Refresh()
         comparisonHooked = true
     end
     if (wanted or vitalsWanted) and not installed then Install() end
+    if bindUnitTip then
+        if NS.IsCombatLocked() then
+            NS.CombatGate.RunOrDefer(Card, Card.Refresh)
+        elseif Safety.CanCreateRegions(unitTip) then
+            local name = Safety.Read(unitTip, "GetName")
+            if type(name) == "string" then AddView(unitTip, name .. "TextLeft1") end
+        end
+    end
     local previous = active
     active = wanted and installed == true
     if active then

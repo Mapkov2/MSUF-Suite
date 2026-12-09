@@ -13,7 +13,7 @@ S.Text = function(value) return value end
 GetLocale = function() return "deDE" end
 S.Dispatch = function(fn, ...) return fn(...) end
 S.Install = function(id, module) modules[id] = module end
-local NS = { Client = { isForever = true }, Safety = { IsForbidden = function() return false end } }
+local NS = { Client = { isForever = true }, Safety = { IsForbidden = function() return false end, CanAccessFrame = function(frame) return frame ~= nil end } }
 private.NS, private.Suite = NS, S
 canaccesstable = function(value) return value ~= secret end
 wipe = function(value) for key in pairs(value) do value[key] = nil end return value end

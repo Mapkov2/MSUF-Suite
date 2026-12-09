@@ -22,9 +22,9 @@ local function Targets(unit, config)
     return guild, faction, config.hidePvP and S.PublicText(PVP) or nil
 end
 
-local function Blank(row)
+local function Blank(tooltip, row)
     local index = row.lineIndex
-    local line = S.Finite(index) and index > 1 and _G["GameTooltipTextLeft" .. index]
+    local line = S.Finite(index) and index > 1 and S.TooltipLines.LeftLine(tooltip, index)
     if line then line:SetText("") end
 end
 
@@ -33,7 +33,7 @@ local function IsGuildLine(text, guildLine)
     return guildLine ~= nil and text:sub(1, #guildLine) == guildLine
 end
 
-function H.Lines(data, unit, config)
+function H.Lines(tooltip, data, unit, config)
     if not (config.hideGuild or config.hideFaction or config.hidePvP) then return end
     local guild, faction, pvp = Targets(unit, config)
     local rows = data.lines
@@ -42,7 +42,7 @@ function H.Lines(data, unit, config)
     for i = 2, math.min(#rows, MAX_LINES) do
         local row = rows[i]
         local text = PublicTable(row) and S.PublicText(row.leftText)
-        if text and (text == faction or text == pvp or IsGuildLine(text, guildLine)) then Blank(row) end
+        if text and (text == faction or text == pvp or IsGuildLine(text, guildLine)) then Blank(tooltip, row) end
     end
 end
 

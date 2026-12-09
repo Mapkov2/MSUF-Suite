@@ -6,8 +6,8 @@ local S = P.Suite
 -- Blizzard wrote it (TooltipLines.lua).
 local M = {}
 
-local function ColorName(_, data)
-    local unit, name = S.TooltipLines.UnitName(data)
+local function ColorName(tooltip, data)
+    local unit, name = S.TooltipLines.UnitName(data, tooltip)
     if not name then return end
     local player = UnitIsPlayer(unit)
     if not S.Public(player) or player ~= true then return end

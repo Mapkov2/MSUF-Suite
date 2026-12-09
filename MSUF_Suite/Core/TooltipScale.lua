@@ -10,10 +10,9 @@ local _, NS = ...
 local T = {}
 NS.TooltipScale = T
 local DEFAULT_PERCENT = 100
-local percents = {}
-local native, applied
+local states = setmetatable({}, { __mode = "k" })
 
-local function Composed()
+local function Composed(percents)
     local percent = DEFAULT_PERCENT
     for _, value in pairs(percents) do percent = percent * value / DEFAULT_PERCENT end
     return percent
@@ -22,21 +21,17 @@ end
 -- The client keeps a frame's scale as a 32-bit float, so the scale read back
 -- matches the one written only approximately (Blizzard compares geometry
 -- with ApproximatelyEqual, Blizzard_SharedXMLBase/MathUtil.lua).
-local function StillApplied(tooltip)
-    return ApproximatelyEqual(tooltip:GetScale(), applied)
-end
-
-local function Apply()
-    local percent = Composed()
+local function Apply(tooltip, state)
+    local percent = Composed(state.percents)
+    local native = state.native
     if percent == DEFAULT_PERCENT and native == nil then return end
-    local tooltip = GameTooltip
     if NS.Safety.IsForbidden(tooltip) then return end
     -- A scale another addon wrote replaces ours: nothing of the Suite applies
     -- then, and that scale is the one to compose with and to give back.
-    if native ~= nil and not StillApplied(tooltip) then native, applied = nil, nil end
+    if native ~= nil and not ApproximatelyEqual(tooltip:GetScale(), state.applied) then native = nil end
     if percent == DEFAULT_PERCENT then
         if native ~= nil then tooltip:SetScale(native) end
-        native, applied = nil, nil
+        state.native, state.applied = nil, nil
         return
     end
     if native == nil then
@@ -44,16 +39,23 @@ local function Apply()
         if not NS.Finite(scale) or scale <= 0 then return end
         native = scale
     end
-    applied = native * percent / DEFAULT_PERCENT
-    tooltip:SetScale(applied)
+    state.native = native
+    state.applied = native * percent / DEFAULT_PERCENT
+    tooltip:SetScale(state.applied)
 end
 
 -- percent: this source's share of the scale; nil or 100 for none.
-function T.Set(source, percent)
+function T.Set(source, percent, tooltip)
+    tooltip = tooltip or GameTooltip
+    local state = states[tooltip]
     if NS.Finite(percent) and percent > 0 and percent ~= DEFAULT_PERCENT then
-        percents[source] = percent
-    else
-        percents[source] = nil
+        if not state then
+            state = { percents = {} }
+            states[tooltip] = state
+        end
+        state.percents[source] = percent
+    elseif state then
+        state.percents[source] = nil
     end
-    Apply()
+    if state then Apply(tooltip, state) end
 end

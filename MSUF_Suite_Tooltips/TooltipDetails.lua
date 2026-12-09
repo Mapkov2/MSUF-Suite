@@ -1,12 +1,7 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
 
--- Extra lines on Blizzard's main tooltip (guild rank, target, item level and
--- specialization, Mythic+ forces, the hovered unit's mount, item and spell
--- details), names without titles, hidden faction, PvP, guild and realm texts,
--- a border color and a general anchor. Lines join Blizzard's own build
--- (TooltipLines.lua); nothing asks the tooltip to rebuild and Blizzard's line
--- data is never written.
+-- Add details to Blizzard's native build without rebuilding or mutating line data.
 local M = { health = {} }
 local Lines, Border, HiddenLines = S.TooltipLines, S.TooltipBorder, S.TooltipHiddenLines
 local Positions = NS.TooltipPositions
@@ -32,15 +27,13 @@ local function Restricted(query, ...)
     return not S.Public(value) or value ~= false
 end
 
--- The unit's GUID, when its identity is public.
 local function Identity(unit)
     if Restricted(C_Secrets.ShouldUnitIdentityBeSecret, unit) then return end
     return S.PublicText(UnitGUID(unit))
 end
 
 ------------------------------------------------------------------ mounts
--- Read once per hovered identity, outside combat; a mount change shows on
--- the next hover. A raising aura read is reported and caches nothing found.
+-- Read once per hovered identity, outside combat.
 local function UnitMount(t, unit)
     local c = M.config
     if not c.unitMount and not c.unitMountOwned or NS.IsCombatLocked() then return end
@@ -57,9 +50,7 @@ local function UnitMount(t, unit)
 end
 
 ------------------------------------------------------------------ inspect
--- InspectFrame.unit is assigned before its server response. The shared
--- inspect buffer has no public owner, so hovered requests yield to all
--- observed inspect activity.
+-- InspectFrame.unit is assigned before the response, so hover requests yield to any observed inspect.
 local inspectCache, inspectOrder = {}, {}
 local INSPECT_QUIET, INSPECT_TIMEOUT, CACHE_SECONDS, CACHE_SIZE = 5, 10, 60, 16
 
@@ -78,8 +69,7 @@ local function NativeInspectBusy()
         or spells and spells.IsInspecting and spells:IsInspecting()
 end
 
--- The inspected unit's specialization name, from the call Blizzard's Inspect
--- window uses (InspectPaperDollFrame.lua).
+-- Mirrors the native InspectPaperDollFrame specialization lookup.
 local function InspectSpec(unit)
     local id = C_SpecializationInfo.GetInspectSpecialization(unit)
     if not S.Finite(id) or id <= 0 then return end
@@ -87,7 +77,6 @@ local function InspectSpec(unit)
     return S.PublicText(select(2, GetSpecializationInfoByID(id, S.Finite(sex) and sex or nil)))
 end
 
--- Your own specialization needs no inspect request.
 local function OwnSpec()
     if NS.Client.isForever then return UnitDetails.OwnTalents() end
     local index = C_SpecializationInfo.GetSpecialization()
@@ -95,7 +84,6 @@ local function OwnSpec()
     return S.PublicText(select(2, C_SpecializationInfo.GetSpecializationInfo(index)))
 end
 
--- The inspected unit's item level and, when asked for, its specialization.
 local function ReadInspect(unit)
     local value = C_PaperDollInfo.GetInspectItemLevel(unit)
     value = S.Finite(value) and value > 0 and math.floor(value) or nil
@@ -112,8 +100,7 @@ local function ClearHoverInspect()
     M.pendingInspect, M.inspectHoverGUID, M.inspectRetryAttempted, M.inspectAttempted = nil, nil, nil, nil
 end
 
--- Every NotifyInspect, ours included, starts a quiet period; a foreign one
--- also takes over the shared buffer.
+-- Any NotifyInspect starts a quiet period. A foreign one takes over the shared buffer.
 local function ObserveInspect(unit)
     M.inspectGUID = nil
     M.lastInspect = Now()
@@ -132,17 +119,16 @@ local function Remember(guid, value, spec, now)
     inspectCache[guid] = { value = value, spec = spec, time = now }
 end
 
--- The tooltip still shows the unit of guid: the last unit build was for it
--- and nothing else replaced it. GameTooltip:GetUnit() is not used; it tests
--- the tooltip data's GUID, which can be secret.
 local function StillHovered(unit, guid)
-    if M.inspectTooltipUnit ~= unit or M.inspectHoverGUID ~= guid or not GameTooltip:IsShown() then return false end
-    local matches = GameTooltip:IsTooltipType(Enum.TooltipDataType.Unit)
-    return S.Public(matches) and matches == true and Identity(unit) == guid
+    local tooltip = M.inspectTooltip
+    if not tooltip or M.inspectTooltipUnit ~= unit or M.inspectHoverGUID ~= guid or not NS.Safety.CanAccessFrame(tooltip) then return end
+    local shown = tooltip:IsShown()
+    if not S.Public(shown) or shown ~= true then return end
+    local matches = tooltip:IsTooltipType(Enum.TooltipDataType.Unit)
+    if S.Public(matches) and matches == true and Identity(unit) == guid then return tooltip end
 end
 
--- One delayed attempt per hover, after the quiet period (ctx:After);
--- a new request, a foreign inspect or the end of the hover cancels it.
+-- A new request, foreign inspect or hover exit cancels the queued retry.
 local HoverLevel
 RetryInspect = function(self)
     local unit, guid = self.retryUnit, self.retryGUID
@@ -161,8 +147,7 @@ local function ScheduleRetry(unit, guid, remaining)
     M.context:After(remaining, RetryInspect)
 end
 
--- Native InspectFrame_Show on Retail and Forever uses CanInspect(unit, true)
--- and then NotifyInspect; there is no separate range check.
+-- Native InspectFrame_Show uses CanInspect(unit, true) before NotifyInspect.
 local function Inspectable(unit)
     local inspectable = CanInspect(unit, true)
     if not S.Public(inspectable) or inspectable ~= true then return false end
@@ -170,9 +155,7 @@ local function Inspectable(unit)
     return S.Public(dead) and dead == false
 end
 
--- One request per continuous hover, never inside the quiet periods, and only
--- while no native or foreign inspect is active. Returns a cached level and
--- specialization.
+-- Inspect once per continuous hover and only while the shared inspect buffer is idle.
 HoverLevel = function(unit)
     local locked = NS.IsCombatLocked()
     if locked then
@@ -207,7 +190,6 @@ HoverLevel = function(unit)
     if not sent then M.pendingInspect = nil end
 end
 
--- The item level and specialization lines of one unit.
 local function LevelLines(t, value, spec)
     local hasLevel = S.Finite(value) and value > 0
     if not hasLevel and not spec then return end
@@ -230,16 +212,17 @@ local function InspectReady(_, _, guid)
     M.pendingInspect = nil
     local now = Now()
     if not now or now - request.time >= INSPECT_TIMEOUT or request.generation ~= M.inspectGeneration
-        or NativeInspectBusy() or not StillHovered(request.unit, guid) then return end
+        or NativeInspectBusy() then return end
+    local tooltip = StillHovered(request.unit, guid)
+    if not tooltip then return end
     local value, spec = ReadInspect(request.unit)
     if not value and not spec then return end
     -- Only completed requests for the still-hovered GUID enter the cache.
     Remember(guid, value, spec, now)
-    LevelLines(GameTooltip, value, spec)
-    GameTooltip:Show()
+    LevelLines(tooltip, value, spec)
+    Lines.Grow(tooltip)
 end
 
--- The open Inspect window's unit after its INSPECT_READY.
 local function InspectWindowLevel(unit)
     local window = _G.InspectFrame and S.PublicText(InspectFrame.unit)
     if not window or not M.inspectGUID or NS.IsCombatLocked() then return end
@@ -248,7 +231,8 @@ local function InspectWindowLevel(unit)
 end
 
 local function UnitLevel(t, unit)
-    M.inspectTooltipUnit = nil
+    if M.inspectTooltip ~= t then ClearHoverInspect() end
+    M.inspectTooltip, M.inspectTooltipUnit = t, nil
     if not M.config.itemLevel then return end
     local value, spec
     local own = UnitIsUnit(unit, "player")
@@ -266,7 +250,7 @@ end
 local function InspectModifier(_, _, key, down)
     local unit = M.inspectTooltipUnit
     if not unit or M.inspectLinesAdded or not P.TooltipDetailKeyPressed(DetailKeyMode(), key, down) then return end
-    local tooltip, data = Lines.Open()
+    local tooltip, data = Lines.Open(M.inspectTooltip)
     if not data or not S.Public(data.type) or data.type ~= Enum.TooltipDataType.Unit
         or (Lines.UnitName(data) or UnitDetails.Token(tooltip, data)) ~= unit then return end
     local value, spec = HoverLevel(unit)
@@ -294,9 +278,7 @@ local function PlainName(unit, nameText, hideRealm)
     nameText:SetText(realm and not hideRealm and name .. "-" .. realm or name)
 end
 
--- Mythic+ forces: the unit's share of the keystone's enemy forces, the value
--- MSUF_Suite_HUD/MythicPlusPull.lua adds up. Lines examined for a
--- criteria line of Blizzard's own, which makes ours a second one.
+-- Scan for Blizzard's own Mythic+ forces line before adding one.
 local FORCES_SCAN = 20
 
 local function KeystoneActive()
@@ -333,11 +315,15 @@ local function Forces(t, unit, rows)
     if percent then Detail(t, "Forces", ("+%.2f%%"):format(percent)) end
 end
 
+local function HealthBar(t)
+    if not NS.Safety.CanAccessFrame(t) then return end
+    local health = t.StatusBar
+    if S.Public(health) then return health or (t == GameTooltip and GameTooltipStatusBar or nil) end
+end
+
 local function HideHealth(t)
     if NS.HostBridge and NS.HostBridge.TooltipOwnsHealth then return end
-    local health = t.StatusBar
-    if not S.Public(health) then return end
-    health = health or GameTooltipStatusBar
+    local health = HealthBar(t)
     if not S.Public(health) or not health or NS.Safety.IsForbidden(health) then return end
     if M.health[health] == nil then
         local alpha = health:GetAlpha()
@@ -347,9 +333,11 @@ local function HideHealth(t)
     health:SetAlpha(0)
 end
 
+local HookUnitTooltip
 local function Unit(t, data)
-    DetailText.Clear()
-    local unit, nameText, nameRow = Lines.UnitName(data)
+    HookUnitTooltip(t)
+    DetailText.Clear(t)
+    local unit, nameText, nameRow = Lines.UnitName(data, t)
     unit = unit or UnitDetails.Token(t, data)
     if not unit then return end
     local c = M.config
@@ -360,7 +348,7 @@ local function Unit(t, data)
         elseif c.hideRealm and nameRow then
             HiddenLines.Realm(unit, nameText, nameRow)
         end
-        HiddenLines.Lines(data, unit, c)
+        HiddenLines.Lines(t, data, unit, c)
         UnitMount(t, unit)
         if c.mythicForces then Forces(t, unit, data.lines) end
         if c.hideHealth then HideHealth(t) end
@@ -412,8 +400,7 @@ local function Mount(t)
 end
 
 ------------------------------------------------------------------ anchor
--- Offsets point inward from the chosen corner whatever their stored sign, so
--- a corner change keeps the tooltip on screen.
+-- Inward offsets keep a moved tooltip on screen.
 local CORNERS = {
     { point = "BOTTOMRIGHT", x = -1, y = 1 },
     { point = "BOTTOMLEFT", x = 1, y = 1 },
@@ -427,7 +414,7 @@ local function Corner(direction, x, y)
 end
 
 local function CanAnchor(frame)
-    if NS.Safety.IsForbidden(frame) then return false end
+    if not NS.Safety.CanAccessFrame(frame) then return false end
     if not NS.IsCombatLocked() then return true end
     local protected = frame:IsProtected()
     return S.Public(protected) and protected == false
@@ -490,7 +477,8 @@ local function SharedAnchor()
 end
 
 local function SharedTooltip(t)
-    return M.active and S.Public(t) and t and (t == GameTooltip or t == BuffFrameTooltip) and CanAnchor(t)
+    return M.active and S.Public(t) and t and (t == GameTooltip or t == BuffFrameTooltip or t == Lines.NativeUnitTooltip())
+        and CanAnchor(t)
 end
 
 local function AnchorAtOwner(t, owner, anchor, source)
@@ -506,13 +494,7 @@ local function AnchorAtOwner(t, owner, anchor, source)
     return FixedPoint(t, side[1], side[2], x, y, anchor, owner)
 end
 
--- ANCHOR_CURSOR ignores offsets; ANCHOR_CURSOR_RIGHT applies them from the
--- cursor (Blizzard_AuraButton.lua lists both). GameTooltip_SetDefaultAnchor
--- has just called SetOwner(parent, "ANCHOR_NONE") and set its own point
--- (SharedTooltipTemplates.lua). A second SetOwner from this post-hook would
--- clear the tooltip again (OnTooltipCleared) inside the addon's call, in the
--- middle of the caller's build. So the cursor mode changes only the anchor
--- type (SetAnchorType with offsets, as ContainerFrame.lua does).
+-- ANCHOR_CURSOR_RIGHT accepts offsets. SetAnchorType avoids clearing an in-progress tooltip build.
 local relativeOwners = setmetatable({}, { __mode = "v" })
 
 local function RestoreDefaultAfterRelativeAnchor(t, anchor)
@@ -566,6 +548,11 @@ end
 local function AnchorSource(t, data)
     if not canaccesstable(data) or not S.Public(data.type) or data.type == nil then return end
     local isUnit = data.type == Enum.TooltipDataType.Unit
+    local host = NS.HostBridge
+    if isUnit and t == Lines.NativeUnitTooltip() then
+        local owner = host.UnitFrameTooltipOwner(t)
+        return Positions.byID.unitFrame, owner, true
+    end
     local owner = t:GetOwner()
     if not S.Public(owner) or not owner then return nil, nil, isUnit end
     local id
@@ -610,7 +597,7 @@ end
 
 local function AnchorBlizzardUnit(t, data)
     local host = NS.HostBridge
-    if t ~= GameTooltip or not host or not host.OwnsUnitFrameTooltip or not host.OwnsUnitFrameTooltip(t)
+    if not SharedTooltip(t) or not host or not host.OwnsUnitFrameTooltip or not host.OwnsUnitFrameTooltip(t)
         or not S.Public(data) or type(data) ~= "table" or not CanAnchor(t) then return end
     local primary = t:GetPrimaryTooltipData()
     if not S.Public(primary) or not rawequal(primary, data) then return end
@@ -708,33 +695,53 @@ function M:RegisterMovers()
 end
 
 ------------------------------------------------------------------ lifecycle
-local function Restore(self)
+local function Restore(self, tooltip)
+    local health = tooltip and HealthBar(tooltip)
     for bar, alpha in pairs(self.health) do
-        bar:SetAlpha(alpha)
-        self.health[bar] = nil
+        if not tooltip or S.Public(health) and bar == health then
+            if not NS.Safety.IsForbidden(bar) then bar:SetAlpha(alpha) end
+            self.health[bar] = nil
+        end
     end
 end
 
 local function ReleaseLegacyHealth() Restore(M) end
 
-local function Hidden()
-    DetailText.Clear()
-    ClearHoverInspect()
-    M.inspectTooltipUnit, M.inspectLinesAdded = nil, nil
+local function Cleared(tooltip)
+    DetailText.Clear(tooltip)
+    if M.inspectTooltip == tooltip then M.inspectTooltipUnit, M.inspectLinesAdded = nil, nil end
+    Border.Restore(tooltip)
+    Restore(M, tooltip)
+end
+
+local function Hidden(tooltip)
+    Cleared(tooltip)
+    if M.inspectTooltip == tooltip then
+        ClearHoverInspect()
+        M.inspectTooltip = nil
+    end
     M.mountGUID, M.mountName, M.mountCollected = nil, nil, nil
     M.forcesGUID, M.forcesPercent = nil, nil
-    Border.Restore(GameTooltip)
-    Restore(M)
+end
+
+local hookedTooltips = setmetatable({}, { __mode = "k" })
+HookUnitTooltip = function(tooltip)
+    if hookedTooltips[tooltip] then return end
+    tooltip:HookScript("OnHide", Hidden)
+    tooltip:HookScript("OnTooltipCleared", Cleared)
+    hookedTooltips[tooltip] = true
 end
 
 local function Reset(self)
     DetailText.Clear()
     ClearHoverInspect()
-    self.inspectTooltipUnit, self.inspectLinesAdded = nil, nil
+    self.inspectTooltip, self.inspectTooltipUnit, self.inspectLinesAdded = nil, nil, nil
     self.inspectGUID, self.pendingInspect = nil, nil
     self.mountGUID, self.mountName, self.mountCollected = nil, nil, nil
     self.forcesGUID, self.forcesPercent = nil, nil
     Border.Restore(GameTooltip)
+    local native = Lines.NativeUnitTooltip()
+    if native then Border.Restore(native) end
     inspectCache, inspectOrder = {}, {}
 end
 
@@ -746,13 +753,7 @@ local function InstallDetails(self)
         Lines.Add(self, "Spell", Spell)
         Lines.Add(self, "Mount", Mount)
     end
-    GameTooltip:HookScript("OnHide", Hidden)
-    GameTooltip:HookScript("OnTooltipCleared", function(t)
-        DetailText.Clear()
-        self.inspectTooltipUnit, self.inspectLinesAdded = nil, nil
-        Border.Restore(t)
-        Restore(self)
-    end)
+    HookUnitTooltip(GameTooltip)
     hooksecurefunc("NotifyInspect", ObserveInspect)
     hooksecurefunc("ClearInspectPlayer", function() ObserveInspect() end)
 end

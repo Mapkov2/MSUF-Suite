@@ -66,7 +66,7 @@ C_PlayerInfo = { CanUseItem = function() reads = reads + 1 return canEquip end }
 
 local NS = { Client = { isForever = true },
     InCombat = Support.InCombat(root, function() return locked end, function() return fighting end),
-    Safety = { IsForbidden = function() return false end } }
+    Safety = { IsForbidden = function() return false end, CanAccessFrame = function(frame) return frame ~= nil end } }
 local module
 local S = {
     Public = function(value) return value ~= secret end,

@@ -4,9 +4,14 @@ local HostBridge = Suite.HostBridge
 local pendingTooltipPanel, tooltipPositioner, legacyTooltipHook, tooltipObserver
 local modifierDown = { ALT = IsAltKeyDown, SHIFT = IsShiftKeyDown, CTRL = IsControlKeyDown }
 
-function HostBridge.OwnsUnitFrameTooltip(tooltip)
+function HostBridge.UnitFrameTooltipOwner(tooltip)
+    if not Suite.Public(tooltip) or type(tooltip) ~= "table" then return end
     local owner = rawget(tooltip, "_msufUnitTooltipOwner")
-    return Suite.Public(owner) and owner ~= nil
+    if Suite.Public(owner) then return owner end
+end
+
+function HostBridge.OwnsUnitFrameTooltip(tooltip)
+    return HostBridge.UnitFrameTooltipOwner(tooltip) ~= nil
 end
 
 local function ObserveShownUnit(panel, unit, opts)

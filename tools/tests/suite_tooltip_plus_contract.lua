@@ -124,6 +124,7 @@ local function Line(index)
     return line
 end
 for index = 1, 6 do _G["GameTooltipTextLeft" .. index] = Line(index) end
+function tooltip:GetLeftLine(index) return _G["GameTooltipTextLeft" .. index] end
 local function LineValue(label)
     for _, line in ipairs(tooltip.lines) do if line[1] == label then return line[2] end end
 end

@@ -18,6 +18,7 @@ GameTooltip = tooltip
 local nameText = {}
 function nameText:SetTextColor(r, g, b) self.color = { r, g, b } end
 GameTooltipTextLeft1 = nameText
+function GameTooltip:GetLeftLine(index) return index == 1 and nameText or nil end
 Enum = { TooltipDataType = { Unit = 2 }, TooltipDataLineType = { UnitName = 12 } }
 RAID_CLASS_COLORS = { MAGE = { r = .2, g = .8, b = 1 } }
 local player, class = true, "MAGE"

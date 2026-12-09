@@ -202,4 +202,27 @@ assert(tooltip.alpha == 1, "disable left the tooltip concealed")
 tooltip:NativeHide()
 tooltip:Show()
 assert(tooltip.alpha == 1, "disabled module's permanent hook concealed the tooltip")
+
+-- The dedicated native unit tooltip uses its own base scale and is still
+-- governed by Core's unit-frame hover settings, including when Core loads later.
+function tooltip:GetScale() return self.scale or 1 end
+function tooltip:SetScale(scale) self.scale = scale end
+local owned = setmetatable({ scripts = {}, alpha = 1, scale = .8 }, { __index = tooltip })
+local native
+ns.HostBridge = { UnitFrameNativeTooltip = function() return native end }
+module.active = true
+module.config.scale, module.config.hideUnits = 125, true
+module:Enable()
+native = owned
+assert(context.events.ADDON_LOADED, "visibility did not wait for the late Core tooltip")(module, "ADDON_LOADED", "MidnightSimpleUnitFrames")
+owned.tooltipType = Enum.TooltipDataType.Unit
+owned:Show()
+assert(ApproximatelyEqual(owned.scale, 1) and tooltip:GetScale() == 1.25, "native and shared base scales were mixed")
+assert(owned.alpha == 1, "Suite visibility overrode Core on its dedicated unit tooltip")
+owned:NativeHide()
+assert(ApproximatelyEqual(owned.scale, .8) and tooltip:GetScale() == 1.25, "hiding the owned frame reset the shared scale")
+owned:Show()
+module.active = false
+module:Disable()
+assert(ApproximatelyEqual(owned.scale, .8) and tooltip:GetScale() == 1, "disable did not restore both base scales")
 print("Suite tooltip visibility lifecycle passed")

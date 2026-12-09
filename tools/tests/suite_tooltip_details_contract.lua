@@ -120,6 +120,7 @@ GameTooltipStatusBar = health
 local nameText = {}
 function nameText:SetText(value) self.text = value end
 GameTooltipTextLeft1 = nameText
+function tooltip:GetLeftLine(index) return index == 1 and nameText or nil end
 GameTooltip_SetDefaultAnchor = function(t, parent) t:SetOwner(parent, "ANCHOR_NONE") end
 
 -- Units, auras, inspect.
@@ -894,6 +895,62 @@ do
     combat = false
     m.config = settings
     NS.Client.modernEquipment, NS.Client.isForever = true, false
+end
+-- Retail 12.2 keeps the native unit content on a separate Core-owned tooltip.
+do
+    local owned = setmetatable({ shown = false, lines = {}, scripts = {}, points = {} }, { __index = tooltip })
+    local labels = { Widget(), Widget() }
+    function owned:GetLeftLine(index) return labels[index] end
+    local origin = Widget()
+    function origin:IsAnchoringSecret() return false end
+    function origin:IsAnchoringRestricted() return false end
+    bridge.UnitFrameNativeTooltip = function() return owned end
+    bridge.UnitFrameTooltipOwner = function(frame) if frame == owned then return origin end end
+    m.config.titles, m.config.hideGuild, m.config.guildRank = false, true, true
+    m.config.anchor, m.config.unitFrameAnchor, m.config.unitFrameSide = 1, 5, 2
+    m.config.unitFrameX, m.config.unitFrameY = 11, 9
+    m:Refresh()
+    local previousName = nameText.text
+    local previousSharedLineCount = #tooltip.lines
+    local data = Data("player")
+    data.lines[2] = { lineIndex = 2, leftText = "<guild>" }
+    owned.primary = data
+    owned:SetOwner(UIParent, "ANCHOR_CURSOR")
+    tooltips.Run(Enum.TooltipDataType.Unit, owned, data)
+    owned:Show()
+    Check(labels[1].text ~= nil and labels[2].text == "" and #owned.lines > 0 and nameText.text == previousName
+        and #tooltip.lines == previousSharedLineCount, "owned unit details painted the global tooltip or did not run")
+    Check(owned.points[1][2] == origin and owned.points[1][3] == "LEFT", "owned tooltip lost the source anchor")
+    local open, current = S.TooltipLines.Open(owned)
+    Check(open == owned and current == data, "open unit tooltip inspection still points at GameTooltip")
+    local count, nativePoints = #owned.lines, owned.points
+    tooltips.Run(Enum.TooltipDataType.Item, owned, { type = Enum.TooltipDataType.Item, id = 4 })
+    Check(#owned.lines == count and owned.points == nativePoints, "the native unit frame was accepted for item details")
+    local unrelated = setmetatable({ lines = {} }, { __index = tooltip })
+    tooltips.Run(Enum.TooltipDataType.Unit, unrelated, data)
+    Check(#unrelated.lines == 0, "arbitrary tooltip gained Suite unit details")
+    owned.contextAllowed = false
+    tooltips.Run(Enum.TooltipDataType.Unit, owned, data)
+    Check(not S.TooltipLines.Open(owned) and #owned.lines == count, "context-denied tooltip handled details")
+    owned.contextAllowed = true
+    owned:Hide()
+
+    m.config.itemLevel, m.config.inspectHovered = true, true
+    m:Refresh()
+    keyMode.idModifier, alt, now = 1, false, now + 30
+    owned.primary, owned.lines, owned.tooltipType = Data("ownedParty"), {}, Enum.TooltipDataType.Unit
+    tooltips.Run(Enum.TooltipDataType.Unit, owned, owned.primary)
+    owned:Show()
+    local requests, sharedShows = inspectRequests, tooltip.shows
+    alt = true
+    m.events.MODIFIER_STATE_CHANGED(m, "MODIFIER_STATE_CHANGED", "LALT", 1)
+    Check(inspectRequests == requests + 1 and m.pendingInspect.guid == "GUID-ownedParty",
+        "the inspect modifier missed the owned tooltip")
+    m.events.INSPECT_READY(m, "INSPECT_READY", "GUID-ownedParty")
+    local found
+    for _, line in ipairs(owned.lines) do if line[1] == "Item level" then found = line[2] end end
+    Check(found == tostring(inspectLevel) and tooltip.shows == sharedShows, "inspect result reached the wrong tooltip")
+    owned:Hide()
 end
 m.active = false
 m:Disable()

@@ -12,9 +12,9 @@ S.TooltipBorder = B
 -- Values of the "Tooltip border color" choice (1 keeps the border as it is).
 local ITEMS, UNITS, BOTH = 2, 3, 4
 local SKIN, NATIVE = "skin", "native"
-local painted
+local painted = setmetatable({}, { __mode = "k" })
 -- Blizzard's border color before ours: r, g, b, alpha.
-local native = {}
+local native = setmetatable({}, { __mode = "k" })
 
 local function ItemColor(data)
     local link = S.PublicText(data.hyperlink)
@@ -43,29 +43,34 @@ end
 
 local function PaintNative(tooltip, r, g, b)
     local slice = tooltip.NineSlice
-    if not slice then return false end
-    native[1], native[2], native[3], native[4] = slice:GetBorderColor()
-    slice:SetBorderColor(r, g, b, native[4])
+    if not NS.Safety.CanAccessFrame(slice) then return false end
+    local red, green, blue, alpha = slice:GetBorderColor()
+    if not (S.Finite(red) and S.Finite(green) and S.Finite(blue) and S.Finite(alpha)) then return false end
+    local previous = native[tooltip] or {}
+    previous[1], previous[2], previous[3], previous[4] = red, green, blue, alpha
+    native[tooltip] = previous
+    slice:SetBorderColor(r, g, b, alpha)
     return true
 end
 
 function B.Restore(tooltip)
-    local owner = painted
-    painted = nil
-    if not owner or NS.Safety.IsForbidden(tooltip) then return end
+    local owner = painted[tooltip]
+    painted[tooltip] = nil
+    if not owner or not NS.Safety.CanAccessFrame(tooltip) then return end
     if owner == SKIN then
         Chrome.TintEdge(tooltip)
-    elseif native[1] then
-        tooltip.NineSlice:SetBorderColor(native[1], native[2], native[3], native[4])
+    else
+        local slice, previous = tooltip.NineSlice, native[tooltip]
+        if NS.Safety.CanAccessFrame(slice) then slice:SetBorderColor(previous[1], previous[2], previous[3], previous[4]) end
     end
 end
 
 local function Paint(tooltip, r, g, b)
     B.Restore(tooltip)
     if Chrome and Chrome.TintEdge(tooltip, r, g, b) then
-        painted = SKIN
+        painted[tooltip] = SKIN
     elseif PaintNative(tooltip, r, g, b) then
-        painted = NATIVE
+        painted[tooltip] = NATIVE
     end
 end
 

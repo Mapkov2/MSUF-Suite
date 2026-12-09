@@ -23,7 +23,7 @@ local SCALE_SOURCE = "tooltipVisibility"
 local REVEAL_KEYS = { false, IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown }
 local concealedAlpha
 local watching, rulesEnabled = false, false
-local buildHooked, itemIconHooked
+local buildHooked, itemIconHooked, nativeUnitTooltip
 local Apply
 
 local function MatchesType(tooltip, kind)
@@ -94,12 +94,35 @@ end
 
 -- The scale is relative to Blizzard's own, which comes back with ReleaseScale
 -- (the default percent changes nothing).
-local function ApplyScale()
-    NS.TooltipScale.Set(SCALE_SOURCE, M.config.scale)
+local function ApplyScale(tooltip)
+    NS.TooltipScale.Set(SCALE_SOURCE, M.config.scale, tooltip)
 end
 
-local function ReleaseScale()
-    NS.TooltipScale.Set(SCALE_SOURCE, nil)
+local function ReleaseScale(tooltip)
+    NS.TooltipScale.Set(SCALE_SOURCE, nil, tooltip)
+end
+
+local function ScaleOwnedUnitTooltip(tooltip)
+    if M.active then ApplyScale(tooltip) end
+end
+
+local function BindOwnedUnitTooltip()
+    local host = NS.HostBridge
+    if not nativeUnitTooltip and host and host.UnitFrameNativeTooltip then
+        nativeUnitTooltip = host.UnitFrameNativeTooltip()
+        if nativeUnitTooltip then
+            nativeUnitTooltip:HookScript("OnShow", ScaleOwnedUnitTooltip)
+            nativeUnitTooltip:HookScript("OnHide", ReleaseScale)
+        end
+    end
+    if nativeUnitTooltip and nativeUnitTooltip:IsShown() then ApplyScale(nativeUnitTooltip) end
+    return nativeUnitTooltip ~= nil
+end
+
+local function OnCoreLoaded(self, _, addon)
+    if addon ~= "MidnightSimpleUnitFrames" then return end
+    BindOwnedUnitTooltip()
+    self.context:RemoveEvent("ADDON_LOADED")
 end
 
 local function Shown()
@@ -153,6 +176,10 @@ function M:Enable()
         GameTooltip:HookScript("OnTooltipCleared", Cleared)
         self.hooked = true
     end
+    local host = NS.HostBridge
+    if host and host.UnitFrameNativeTooltip and not BindOwnedUnitTooltip() then
+        self.context:Event("ADDON_LOADED", OnCoreLoaded, IN_COMBAT)
+    end
     self:Refresh()
 end
 
@@ -172,9 +199,14 @@ function M:Refresh()
         itemIconHooked = true
     end
     if GameTooltip:IsShown() then ApplyScale() end
+    if nativeUnitTooltip and nativeUnitTooltip:IsShown() then ApplyScale(nativeUnitTooltip) end
     Apply()
 end
 
-function M:Disable() Released(GameTooltip) end
+function M:Disable()
+    Released(GameTooltip)
+    if nativeUnitTooltip then ReleaseScale(nativeUnitTooltip) end
+    self.context:RemoveEvent("ADDON_LOADED")
+end
 
 S.Install("tooltipVisibility", M)

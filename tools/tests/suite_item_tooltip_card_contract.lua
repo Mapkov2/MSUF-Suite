@@ -130,6 +130,7 @@ function corePanel:CreateTexture(_, _, _, subLevel)
 end
 local coreStyler, deferredCoreStyle
 local textAPI = { Text = function(text) return text end, HostBridge = {
+    UnitFrameNativeTooltip = Noop,
     SetUnitFrameTooltipPanelStyler = function(styler)
         coreStyler = styler
         return true
@@ -811,8 +812,8 @@ assert(settled == 2, "clearing without replacement kept the health mirror with t
 local shown, hidden, resized = 0, 0, 0
 vitals.NativeShown = function() shown = shown + 1 end
 vitals.NativeHidden = function() hidden = hidden + 1 end
-vitals.NativeResized = function(width)
-    assert(width == 240)
+vitals.NativeResized = function(tooltip, width)
+    assert(tooltip == GameTooltip and width == 240)
     resized = resized + 1
 end
 vitals.Enabled = false
@@ -848,7 +849,8 @@ assert(API.SetPreset("detailed", true, true) and API.TypeStyleChoice("spell") ==
 do
     local left, right
     vitals.Native = Noop
-    vitals.NativeResized = function(width, cardLeft, cardRight)
+    vitals.NativeResized = function(tooltip, width, cardLeft, cardRight)
+        assert(tooltip == GameTooltip)
         if cardLeft ~= nil then
             assert(width == nil or width == 94)
             left, right = cardLeft, cardRight
@@ -875,4 +877,43 @@ do
     GameTooltip:Hide()
     GameTooltip.scripts.OnHide()
     assert(left == 0 and right == 0, "hiding the card leaked its vitals extension")
+end
+
+do
+    local owned = Widget()
+    owned.GetPrimaryTooltipData, owned.GetProcessingTooltipInfo = GameTooltip.GetPrimaryTooltipData, GameTooltip.GetProcessingTooltipInfo
+    owned.GetPrimaryTooltipInfo, owned.GetOwner = GameTooltip.GetPrimaryTooltipInfo, GameTooltip.GetOwner
+    local width = 0
+    owned.GetTop, owned.GetWidth = GameTooltip.GetTop, function() return width end
+    MSUF_UnitGameTooltipTextLeft1 = Widget()
+    MSUF_UnitGameTooltipTextLeft1.GetTop, MSUF_UnitGameTooltipTextLeft1.GetBottom =
+        GameTooltipTextLeft1.GetTop, GameTooltipTextLeft1.GetBottom
+    MSUF_UnitGameTooltipTextLeft1.GetLeft = GameTooltipTextLeft1.GetLeft
+    function MSUF_UnitGameTooltipTextLeft1:GetText() return "Core native title" end
+    function owned:GetName() return "MSUF_UnitGameTooltip" end
+    textAPI.HostBridge.UnitFrameNativeTooltip = function() return owned end
+    API.Refresh()
+    assert(owned.scripts.OnShow and owned.scripts.OnHide and owned.scripts.OnTooltipCleared,
+        "the Core tooltip was not bound to the card lifecycle")
+    local unit = { type = 3 }
+    owned.current = unit
+    owned.primaryInfo = {}
+    owned.processing = owned.primaryInfo
+    local which, edge
+    vitals.Native = function(tip) which = tip end
+    vitals.NativeResized = function(tip, _, left, _, anchor)
+        if tip == owned and left ~= nil then edge = anchor end
+    end
+    callbacks[3](owned, unit)
+    assert(not edge, "the Core tooltip published bounds before native layout")
+    width = 208
+    owned.scripts.OnSizeChanged(owned, width)
+    owned:Show()
+    owned.scripts.OnShow()
+    assert(edge and edge:IsShown() and edge.anchor[2] == owned,
+        "a settled Core native tooltip did not publish its actual backing even with zero insets")
+    assert(which == owned and API.HasVisibleHeader(owned) and not API.HasVisibleHeader(GameTooltip),
+        "the Core tooltip used the shared tooltip card or did not receive vitals")
+    owned.scripts.OnHide()
+    assert(not API.HasVisibleHeader(owned) and not edge, "the Core tooltip kept its card or fitting target after hiding")
 end

@@ -4,20 +4,26 @@ local Lines, Safety = S.TooltipLines, P.Safety
 local Text = {}
 P.TooltipDetailText = Text
 
-local regions, used, parent = {}, 0
+local views = setmetatable({}, { __mode = "k" })
 local valueSpace = string.rep("\194\160", 30)
 local badgeSpace = string.rep("\194\160", 18)
 local iconSpace = string.rep("\194\160", 7)
 
 local function Region(tip, anchor, point, width, r, g, b)
     if not S.Public(anchor) or not anchor or Safety.IsForbidden(anchor) then return end
-    used = used + 1
-    local region = regions[used]
+    local view = views[tip]
+    if not view then
+        local parent = Safety.CreateChildFrame("Frame", tip)
+        if not parent then return end
+        view = { parent = parent, regions = {}, used = 0 }
+        views[tip] = view
+    end
+    view.used = view.used + 1
+    local region = view.regions[view.used]
     if not region then
-        parent = parent or Safety.CreateChildFrame("Frame", tip)
-        region = parent:CreateFontString(nil, "OVERLAY", "GameTooltipText")
+        region = view.parent:CreateFontString(nil, "OVERLAY", "GameTooltipText")
         region:SetWordWrap(false)
-        regions[used] = region
+        view.regions[view.used] = region
     end
     region:ClearAllPoints()
     region:SetPoint(point, anchor, point)
@@ -27,15 +33,24 @@ local function Region(tip, anchor, point, width, r, g, b)
     return region
 end
 
-function Text.Clear()
-    for i = 1, used do
-        local region = regions[i]
+local function ClearView(view)
+    for i = 1, view.used do
+        local region = view.regions[i]
         region:Hide()
         region:SetText("")
         region:SetAlpha(1)
         region:ClearAllPoints()
     end
-    used = 0
+    view.used = 0
+end
+
+function Text.Clear(tooltip)
+    if tooltip then
+        local view = views[tooltip]
+        if view then ClearView(view) end
+    else
+        for _, view in pairs(views) do ClearView(view) end
+    end
 end
 
 -- Keep opaque text out of the native tooltip's line data and width

@@ -112,6 +112,7 @@ end
 local observer, deferred, blockFade
 local releases = 0
 local HostBridge = {
+    UnitFrameNativeTooltip = function() end,
     SetUnitFrameTooltipPanelObserver = function(fn) observer = fn end,
     ReleaseLegacyTooltipHealth = function() releases = releases + 1 end,
 }
@@ -174,11 +175,11 @@ local show, hide = GameTooltip.Show, GameTooltip.Hide
 -- scripts here as well, so the disabled-state budget detects them.
 function GameTooltip:Show()
     show(self)
-    if vitals.Enabled and vitals.NativeShown then vitals.NativeShown() end
+    if vitals.Enabled and vitals.NativeShown then vitals.NativeShown(GameTooltip) end
 end
 function GameTooltip:Hide()
     hide(self)
-    if vitals.Enabled and vitals.NativeHidden then vitals.NativeHidden() end
+    if vitals.Enabled and vitals.NativeHidden then vitals.NativeHidden(GameTooltip) end
 end
 local unitData = { type = 2, lines = { { type = 1, unitToken = "target" } } }
 GameTooltip.data = unitData
@@ -187,14 +188,14 @@ assert(not vitals.Refresh() and #frames == 2 and unitCalls == 0, "factory settin
 mode, combat = "hide", true
 assert(vitals.Refresh() and deferred and not HostBridge.TooltipOwnsHealth and releases == 0 and #frames == 2,
     "a deferred bind claimed the native health bar before it could be skinned")
-vitals.NativeResized(244, -20, 0)
+vitals.NativeResized(GameTooltip, 244, -20, 0)
 combat = false
 deferred()
 assert(GameTooltip.StatusBar.alpha == 0 and unitCalls == 0 and HostBridge.TooltipOwnsHealth and releases == 1)
 local unitBar, powerBar, event = frames[3], frames[6], frames[9]
 assert(not unitBar.shown and not powerBar.shown and not next(event.events), "hiding started a unit watch")
 assert(not GameTooltip.StatusBar.scripts.OnValueChanged, "hiding Blizzard health installed a value mirror")
-vitals.NativeCleared()
+vitals.NativeCleared(GameTooltip)
 assert(GameTooltip.StatusBar.alpha == 1)
 
 mode, power, text = "show", true, true
@@ -202,7 +203,7 @@ assert(vitals.Refresh() and observer and HostBridge.TooltipOwnsHealth)
 assert(unitBar.shown and powerBar.shown and unitBar.height == 14 and powerBar.height == 10)
 assert(unitBar.points[1][4] == -18 and powerBar.points[1][4] == -18,
     "the first bars missed card edges published while creation was deferred")
-vitals.NativeResized(244, 0, 0)
+vitals.NativeResized(GameTooltip, 244, 0, 0)
 assert(unitBar.value == health and unitBar.max == healthMax and unitBar.text.raw == health)
 assert(powerBar.value == resource and powerBar.max == resourceMax and powerBar.text.format == "%d / %d")
 assert(event.events.UNIT_HEALTH == "target" and event.events.UNIT_POWER_UPDATE == "target" and not event.scripts.OnUpdate)
@@ -222,21 +223,21 @@ assert(preview.healthShape.bg.path == "Track.tga" and frames[4].path == "Track.t
 assert(preview.power.solidFill[1] == 1 and powerBar.solidFill[1] == 1)
 assert(preview.healthShape.bg.tint[3] == frames[4].tint[3])
 do
-    vitals.NativeResized(94, 0, 66)
+    vitals.NativeResized(GameTooltip, 94, 0, 66)
     assert(unitBar.points[1][4] == 2 and unitBar.points[2][4] == 64
         and powerBar.points[1][4] == 2 and powerBar.points[2][4] == 64,
         "full-width bars do not reach the painted card edges")
-    vitals.NativeResized(94, -56, 10)
+    vitals.NativeResized(GameTooltip, 94, -56, 10)
     assert(unitBar.points[1][4] == -54 and unitBar.points[2][4] == 8
         and powerBar.points[1][4] == -54 and powerBar.points[2][4] == 8,
         "the bars missed a shift in visible edges at the same width")
     local hpPoints, powerPoints = unitBar.pointWrites, powerBar.pointWrites
     local hpWrites, powerWrites, reads = unitBar.valueWrites, powerBar.valueWrites, unitCalls
-    for _ = 1, 100 do vitals.NativeResized(94, -56, 10) end
+    for _ = 1, 100 do vitals.NativeResized(GameTooltip, 94, -56, 10) end
     assert(unitBar.pointWrites == hpPoints and powerBar.pointWrites == powerPoints
         and unitBar.valueWrites == hpWrites and powerBar.valueWrites == powerWrites and unitCalls == reads,
         "unchanged card bounds did bar work")
-    vitals.NativeResized(244, 0, 0)
+    vitals.NativeResized(GameTooltip, 244, 0, 0)
     assert(unitBar.points[1][4] == 2 and unitBar.points[2][4] == -2
         and powerBar.points[1][4] == 2 and powerBar.points[2][4] == -2,
         "the bars retained a previous card extension")
@@ -249,14 +250,14 @@ config.unitHealthX, config.unitHealthY, config.unitHealthWidth, config.unitHealt
 vitals.Refresh()
 assert(unitBar.points[1][4] == 73 and unitBar.points[1][5] == -3 and unitBar.height == 20)
 GameTooltip.width = 204
-vitals.NativeResized(204)
+vitals.NativeResized(GameTooltip, 204)
 assert(unitBar.points[1][4] == 63, "relative width did not update with the tooltip width")
-vitals.NativeResized(94, -56, 10)
+vitals.NativeResized(GameTooltip, 94, -56, 10)
 assert(unitBar.points[1][4] == -4 and unitBar.points[2][4] == -20 and unitBar.points[1][5] == -3,
     "half-width HP did not keep its offset and width relative to the painted card")
-vitals.NativeResized(0)
+vitals.NativeResized(GameTooltip, 0)
 assert(unitBar.points[1][4] == -4 and unitBar.points[2][4] == -20, "a transient zero width moved the bars")
-vitals.NativeResized(204, 0, 0)
+vitals.NativeResized(GameTooltip, 204, 0, 0)
 combat = false
 config.unitBarsFit = true
 vitals.Refresh()
@@ -264,11 +265,11 @@ assert(unitBar.points[1][4] == 0 and unitBar.points[2][4] == 0 and unitBar.point
     and powerBar.points[1][4] == 0 and powerBar.points[2][4] == 0,
     "fitted bars did not span the tooltip edge to edge")
 local fittedWrites = unitBar.pointWrites
-vitals.NativeResized(260)
+vitals.NativeResized(GameTooltip, 260)
 assert(unitBar.pointWrites == fittedWrites, "a fitted bar did Lua work when only the tooltip width changed")
-vitals.NativeResized(94, -56, 10)
+vitals.NativeResized(GameTooltip, 94, -56, 10)
 assert(unitBar.points[1][4] == -56 and unitBar.points[2][4] == 10, "fitted bars ignored the widened card edges")
-vitals.NativeResized(204, 0, 0)
+vitals.NativeResized(GameTooltip, 204, 0, 0)
 config.unitBarsFit = nil
 vitals.Refresh()
 assert(unitBar.points[1][4] == 63, "turning off the fit did not restore the bar geometry")
@@ -375,18 +376,18 @@ vitals.Refresh()
 assert(native.alphaWrites == alphaWrites and unitBar.texture == "Enemy texture.tga" and unitBar.value == newerHealth,
     "refreshing SharedMedia interrupted the visible enemy bar")
 local valueWrites = unitBar.valueWrites
-assert(vitals.NativeCleared())
+assert(vitals.NativeCleared(GameTooltip))
 vitals.Native(GameTooltip, GameTooltip.data)
 assert(native.alphaWrites == alphaWrites and unitBar.shown and unitBar.valueWrites == valueWrites,
     "a tooltip rebuild reset a stable mirror or rewrote its current value")
-assert(vitals.NativeCleared())
+assert(vitals.NativeCleared(GameTooltip))
 native:SetValue(.31)
 assert(unitBar.valueWrites == valueWrites, "unconfirmed tooltip data changed the old bar")
 vitals.Native(GameTooltip, GameTooltip.data)
 assert(unitBar.value == .31 and unitBar.valueWrites == valueWrites + 1 and native.alphaWrites == alphaWrites,
     "the mirror did not catch up once a new unit tooltip was confirmed")
-assert(vitals.NativeCleared())
-vitals.FinishNativeClear()
+assert(vitals.NativeCleared(GameTooltip))
+vitals.FinishNativeClear(GameTooltip)
 assert(not unitBar.shown and native.alpha == 1, "a tooltip cleared without a replacement retained the mirror")
 GameTooltip:Hide()
 local writes = unitBar.valueWrites
@@ -425,6 +426,18 @@ local panel = Frame()
 observer(panel, "player")
 local panelHealth, panelEvents = frames[#frames - 6], frames[#frames]
 assert(panelHealth.shown and panelHealth.value == health and panelEvents.events.UNIT_HEALTH == "player")
+config.unitBarsFit = true
+vitals.Refresh()
+local panelPower = frames[#frames - 3]
+assert(panelHealth.points[1][2] == panel and panelHealth.points[1][4] == 0 and panelHealth.points[2][4] == 0
+    and panelPower.points[1][2] == panel and panelPower.points[1][4] == 0 and panelPower.points[2][4] == 0,
+    "the MSUF panel bars did not fit the panel edges")
+local writes = panelHealth.pointWrites + panelPower.pointWrites
+panel.width = 318
+panel.scripts.OnSizeChanged(panel, panel.width)
+assert(panelHealth.pointWrites + panelPower.pointWrites == writes, "changing panel width repainted fitted bars")
+config.unitBarsFit = nil
+vitals.Refresh()
 local removed = panelEvents.removed or 0
 observer(panel, "focus")
 assert(panelEvents.events.UNIT_HEALTH == "focus" and panelEvents.events.UNIT_MAXPOWER == "focus"
@@ -461,7 +474,7 @@ local function CheckSingleBar(healthMode, powerOn, disabledBar)
     local visibility, values = disabledBar.visibilityWrites, disabledBar.valueWrites
     local reads = unitCalls
     for _ = 1, 10 do
-        vitals.NativeCleared()
+        vitals.NativeCleared(GameTooltip)
         vitals.Native(GameTooltip, unitData)
     end
     assert(disabledBar.visibilityWrites == visibility and disabledBar.valueWrites == values,
@@ -473,11 +486,16 @@ GameTooltip.width = 284
 CheckSingleBar("show", false, powerBar)
 assert(unitBar.points[1][4] == 83, "enabling health used the old tooltip width")
 CheckSingleBar("native", true, unitBar)
-vitals.NativeResized(94, -56, 10)
+vitals.NativeResized(GameTooltip, 94, -56, 10)
 vitals.Native(GameTooltip, unitData)
 GameTooltip:Show()
 assert(powerBar.shown and powerBar.points[1][4] == 2 and powerBar.points[2][4] == -2,
     "power separated from the unmodified Blizzard health bar")
+config.unitBarsFit = true
+vitals.Refresh()
+assert(powerBar.points[1][4] == -56 and powerBar.points[2][4] == 10,
+    "fitted Suite power ignored the tooltip width with Blizzard health")
+config.unitBarsFit = nil
 mode = "show"
 vitals.Refresh()
 assert(powerBar.shown and powerBar.points[1][4] == -54 and powerBar.points[2][4] == 8,
@@ -524,6 +542,49 @@ do
     GameTooltip:Hide()
 end
 client.requiresQuantityTag = nil
+
+do
+    local owned = Frame()
+    owned.StatusBar = Frame(owned)
+    owned.GetPrimaryTooltipData = GameTooltip.GetPrimaryTooltipData
+    HostBridge.UnitFrameNativeTooltip = function() return owned end
+    GameTooltip.data = unitData
+    vitals.Refresh()
+    vitals.Native(GameTooltip, unitData)
+    GameTooltip:Show()
+    local ownedData = { type = 2, lines = { { type = 1, unitToken = "focus" } } }
+    owned.data = ownedData
+    vitals.Native(owned, ownedData)
+    local privateHealth, privatePower, privateEvents = frames[#frames - 6], frames[#frames - 3], frames[#frames]
+    assert(privateHealth.parent == owned and privatePower.parent == owned, "the Core native tooltip never got Suite bars")
+    assert(privateHealth.shown and privateHealth.value == health and owned.StatusBar.alpha == 0
+        and privatePower.shown and privatePower.value == resource and privateEvents.events.UNIT_HEALTH == "focus",
+        "the Core native tooltip missed its own health, power, or unit watch")
+    config.unitBarsFit = true
+    vitals.Refresh()
+    local backing = Frame(owned)
+    backing.width = 160
+    vitals.NativeResized(owned, 94, -56, 10, backing)
+    assert(privateHealth.points[1][2] == backing and privateHealth.points[2][2] == backing
+        and privatePower.points[1][2] == backing and privatePower.points[2][2] == backing
+        and privateHealth.points[1][4] == 0 and privateHealth.points[2][4] == 0
+        and privatePower.points[1][4] == 0 and privatePower.points[2][4] == 0,
+        "both fitted bars must follow the actual visible Core card")
+    local writes = privateHealth.pointWrites + privatePower.pointWrites
+    backing.width = 185
+    vitals.NativeResized(owned, 119)
+    assert(privateHealth.pointWrites + privatePower.pointWrites == writes and unitBar.points[1][2] == GameTooltip,
+        "a width-only relayout reanchored fitted bars or touched the shared tooltip")
+    vitals.NativeResized(owned, 160, 0, 0, nil)
+    assert(privateHealth.points[1][2] == owned and privatePower.points[1][2] == owned,
+        "removing the Core card backing did not restore the native tooltip anchors")
+    config.unitBarsFit = nil
+    vitals.NativeHidden(owned)
+    assert(not privateHealth.shown and owned.StatusBar.alpha == 1 and not next(privateEvents.events)
+        and unitBar.shown and GameTooltip.StatusBar.alpha == 0 and event.events.UNIT_HEALTH == "target",
+        "clearing the Core native tooltip affected the shared tooltip")
+    GameTooltip:Hide()
+end
 
 -- The options can load the renderer before the controller enables it.
 local cold = setmetatable({}, { __index = NS })

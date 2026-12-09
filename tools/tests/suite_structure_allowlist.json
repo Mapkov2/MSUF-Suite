@@ -2282,12 +2282,6 @@
    "symbol": "BuffFrameTooltip"
   },
   {
-   "file": "MSUF_Suite_Modules/TooltipLines.lua",
-   "kind": "addon",
-   "reason": "Blizzard owns this tooltip. The observer can initialize before that native tooltip is available.",
-   "symbol": "tooltip (= GameTooltip)"
-  },
-  {
    "file": "MSUF_Suite_Nameplates/AuraColors.lua",
    "kind": "state",
    "reason": "Modes publishes the suppression predicate only while scoped skin suppression is active and clears it on stop.",
@@ -5306,12 +5300,6 @@
    "symbol": "GameTooltip"
   },
   {
-   "file": "MSUF_Suite_Tooltips/ItemTooltipCard.lua",
-   "kind": "state",
-   "reason": "The vitals module sets Enabled to its current visibility setting when refreshing. That boolean decides whether native tooltip bounds are needed.",
-   "symbol": "Vitals.Enabled"
-  },
-  {
    "file": "MSUF_Suite_Tooltips/TooltipDetails.lua",
    "kind": "client",
    "reason": "Retail 12.1.0, 12.1.5 lacks BuffFrameTooltip. Some native layouts do not create the buff-frame tooltip. Other tooltips continue normally.",
@@ -5400,12 +5388,6 @@
    "kind": "addon",
    "reason": "The MSUF host sets this ownership marker only on tooltips currently claimed by its own unit frames.",
    "symbol": "tooltip._msufUnitTooltipOwner (= GameTooltip)"
-  },
-  {
-   "file": "MSUF_Suite_Tooltips/UnitTooltipVitals.lua",
-   "kind": "addon",
-   "reason": "Blizzard owns this tooltip. The observer can initialize before that native tooltip is available.",
-   "symbol": "GameTooltip"
   }
  ]
 }

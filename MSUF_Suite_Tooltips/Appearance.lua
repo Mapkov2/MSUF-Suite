@@ -65,17 +65,24 @@ function NS.MarkConfigured()
     NS.DB.theme.configured = true
 end
 
+local function BindFrame(frame)
+    if frame and not seen[frame] and Chrome.Apply(frame, owner) then seen[frame] = true end
+end
+
 local function BindFrames(list)
-    for _, name in ipairs(list) do
-        local frame = _G[name]
-        if frame and not seen[frame] then
-            local ok = Chrome.Apply(frame, owner)
-            if ok then seen[frame] = true end
-        end
-    end
+    for _, name in ipairs(list) do BindFrame(_G[name]) end
+end
+
+local function BindUnitFrameTooltip()
+    local host = Suite.HostBridge
+    if host then BindFrame(host.UnitFrameNativeTooltip()) end
 end
 
 local function OnAddonLoaded(_, _, addon)
+    if addon == "MidnightSimpleUnitFrames" then
+        BindUnitFrameTooltip()
+        Card.Refresh()
+    end
     local list = frames[addon]
     if not list then return end
     BindFrames(list)
@@ -96,6 +103,7 @@ function M:Enable()
     NS.RefreshPalette()
     NS.Surface.RefreshMedia()
     for _, list in pairs(frames) do BindFrames(list) end
+    BindUnitFrameTooltip()
     if LootFrame then Loot.Apply(LootFrame, owner) end
     if ItemRefTooltip then Reference.Apply(ItemRefTooltip) end
     -- FrameXML can load individual tooltip families later in the session.
