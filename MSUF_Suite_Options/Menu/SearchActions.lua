@@ -11,7 +11,7 @@ local function PrepareModuleActions()
             { "categories", "Edit categories" } },
         buffReminders = { { "edit", "Edit Mode" }, { "potionMap", "Add this map to the potion maps" } },
         damageMeter = { { "reset_data", "Clear combat data", { "Reset combat data" } },
-            { "move", "Move in Edit Mode", { "Move on screen", "Move this window" } } },
+            { "add_window", "Add window", { "New window" } }, { "remove_window", "Remove window", { "Close window" } } },
         minimap = { { "move", "Move on screen" }, { "rescan", "Collect addon buttons again" },
             { "button_positions", "Arrange individual addon buttons" }, { "reload", "Reload UI" } },
         cooldownManager = { { "move", "Move in Edit Mode" }, { "blizzard", "Open Blizzard's Cooldown Settings" } },
@@ -275,8 +275,7 @@ local function ActionTargets(page)
         Add("minimap", "action.rescan", "drawer_kept", "rescan", nil, "drawerHide")
         Add("minimap", "action.button_positions", "drawer_kept", "button_positions", nil, "drawerHide")
     elseif page == "suite_damageMeter" then
-        Add("damageMeter", "action.reset_data", "meter_shown")
-        Add("damageMeter", "action.move", "window_size")
+        for _, action in ipairs({ "reset_data", "add_window", "remove_window" }) do Add("damageMeter", "action." .. action, "meter_shown") end
     elseif page == "suite_tooltips" then
         Add("tooltipDetails", "action.edit", "position_default", "editor.move")
     elseif page == "suite_hud" then

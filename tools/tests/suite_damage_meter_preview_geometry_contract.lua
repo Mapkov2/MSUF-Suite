@@ -286,21 +286,42 @@ do
     group:GetScript("OnMouseUp")(group, "LeftButton")
     assert(c.buttonsOffsetX == before[1] - 20 and c.buttonsOffsetY == before[2] + 10, "the button group did not write its offsets")
 end
+-- + Add window opens the new window's tab; Remove window asks, then removes the selected window
+-- (never Window 1) and opens the window before it. Moving is MSUF's own Edit Mode button.
 do
-    local count, anchor, move = c.windowCount, c.w2AnchorWindow, P.MoveOnScreen
-    local moved
-    P.MoveOnScreen = function(id, element, popup) moved = id == "damageMeter" and popup and element end
-    assert(P.SetMany("damageMeter", { windowCount = 2, w2AnchorWindow = 2 }))
-    mod.adapter.SetScope("w2")
-    local button
-    Walk(shell.head, function(frame)
-        local label = frame.GetObjectType and frame:GetObjectType() == "Button" and P.HM.GetControlLabel(frame)
-        if label and label:GetText() == P.Tr("Move in Edit Mode") then button = frame end
-    end)
-    if assert(button, "the top bar has no Move in Edit Mode") then button:GetScript("OnClick")(button, "LeftButton") end
-    assert(moved == "window2", "an anchored window did not open its own Edit Mode mover")
-    P.MoveOnScreen = move
-    assert(P.SetMany("damageMeter", { windowCount = count, w2AnchorWindow = anchor }))
+    local count, close, confirm = c.windowCount, P.S.DamageMeterCloseWindow, P.Confirm
+    local function Button(text)
+        local found
+        Walk(shell.head, function(frame)
+            local label = frame.GetObjectType and frame:GetObjectType() == "Button" and P.HM.GetControlLabel(frame)
+            if label and label:GetText() == text then found = frame end
+        end)
+        return found
+    end
+    assert(not Button(P.Tr("Move in Edit Mode")), "the top bar still has its own Move in Edit Mode")
+    local add, remove = assert(Button("+ " .. P.Tr("Add window"))), assert(Button(P.Tr("Remove window")))
+    local closed
+    P.S.DamageMeterCloseWindow = function(index)
+        closed = index
+        return P.SetMany("damageMeter", { windowCount = P.Get("damageMeter", "windowCount") - 1 })
+    end
+    P.Confirm = function(_, _, accept) accept() end
+    assert(P.SetMany("damageMeter", { windowCount = 1 }))
+    mod.adapter.SetScope("w1")
+    mw:RunTimers()
+    assert(not remove:IsEnabled(), "Window 1 can be removed")
+    add:GetScript("OnClick")(add, "LeftButton")
+    mw:RunTimers()
+    assert(c.windowCount == 2 and P.EditorRegistry.Scope(mod) == "w2", "+ Add window did not open the new window's tab")
+    assert(remove:IsEnabled(), "Remove window is off on Window 2")
+    remove:GetScript("OnClick")(remove, "LeftButton")
+    mw:RunTimers()
+    assert(closed == 2 and c.windowCount == 1 and P.EditorRegistry.Scope(mod) == "w1", "Remove window did not remove Window 2")
+    mod.adapter.SetScope("all")
+    mw:RunTimers()
+    assert(not remove:IsEnabled(), "Remove window is on without a window tab")
+    P.S.DamageMeterCloseWindow, P.Confirm = close, confirm
+    assert(P.SetMany("damageMeter", { windowCount = count }))
     mod.adapter.SetScope("w1")
 end
 

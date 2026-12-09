@@ -429,6 +429,12 @@ function D.CloseWindow(win)
     return S.SetMany(M.id, values)
 end
 
+-- The options page's Remove window (MSUF_Suite_Options/Pages/DamageMeter/DamageMeter.lua).
+function S.DamageMeterCloseWindow(index)
+    local win = M.active and D.windows[index]
+    return win and D.CloseWindow(win) or false
+end
+
 local function KeyChecked(data) return M.config[D.KEYS[data.win.index][data.suffix]] == true end
 local function KeyToggled(data)
     local key = D.KEYS[data.win.index][data.suffix]

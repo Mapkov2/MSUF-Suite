@@ -2,30 +2,43 @@ local _, P = ...
 -- The damage meter page (pattern v2): the shared editor (Menu/EditorShell.lua) with the
 -- meter's parts, the inspector and the true preview of the selected window. The top bar's scope
 -- tabs are All windows (the settings every window shares) and the configured windows (each
--- one's own settings); the top bar also holds Copy settings to and Move in Edit Mode (a window
--- tab's) and Clear combat data. The registry, adapter and editors are in
--- DamageMeterRegistry*.lua, DamageMeterAdapter.lua and DamageMeterEditors.lua; the preview
--- column in DamageMeterPreviewNav.lua.
-local Suite, S, M, T = P.Suite, P.S, P.M, P.T
+-- one's own settings); the top bar also holds + Add window, Remove window, Clear combat data and
+-- Copy settings to. Windows move in MSUF Edit Mode (the menu's own Edit Mode button, top right).
+-- The registry, adapter and editors are in DamageMeterRegistry*.lua, DamageMeterAdapter.lua and
+-- DamageMeterEditors.lua; the preview column in DamageMeterPreviewNav.lua.
+local Suite, S, M, T, Tr = P.Suite, P.S, P.M, P.T, P.Tr
 local PAGE, ID = "suite_damageMeter", "damageMeter"
 local Window = P.DamageMeterWindow
 -- The widest a top bar button grows to fit its label.
 local BUTTON_WIDTH, BUTTON_MAX = 132, 220
+-- The top bar's actions land where the module's own section does (the legacy damageMeter_module id).
+local ACTIONS_SECTION = PAGE .. "_meter_shown"
 
 -- The window settings that choose a fight: a threat window has none.
 local FIGHT_KEYS = { Session = true, SyncSession = true }
 -- The text roles with a font of their own (their Font dropdown's first choice is the meter's).
 local FONT_ROLES = { names = true, values = true, header = true, details = true, timer = true }
 
--- An anchored window moves with MSUF Edit Mode; an unanchored one in the Screen view.
-local function MoveSelectedWindow()
-    local index = Window.Selected()
-    if Window.Anchored(index) then
-        P.MoveOnScreen(ID, "window" .. index, true)
-        return
+-- A new window takes the next slot (its settings kept from before) and opens on its tab.
+local function AddWindow(shell)
+    local count = P.Get(ID, "windowCount")
+    if count < Suite.DamageMeterMaxWindows and P.Set(ID, "windowCount", count + 1) ~= false then
+        shell.mod.adapter.SetScope("w" .. (count + 1))
     end
-    local preview = P.DamageMeterPreviewNav.preview
-    if preview then preview.showScreen(true, preview.screen.window) end
+end
+
+-- Window 1 stays, as in the meter's own menu. The runtime shifts the later windows' settings down.
+local function CanRemove()
+    return Window.OwnTab() and Window.Selected() > 1 and S.DamageMeterCloseWindow ~= nil and P.Get(ID, "enabled")
+end
+
+local function RemoveWindow(shell)
+    local index = Window.Selected()
+    P.Confirm("damage-meter-remove-window",
+        Tr("Remove Window %d? Its own settings are deleted and the windows after it move up one place."):format(index),
+        function()
+            if S.DamageMeterCloseWindow(index) then shell.mod.adapter.SetScope("w" .. (index - 1)) end
+        end)
 end
 
 -- A window may anchor to the windows before it (and the screen) only.
@@ -50,25 +63,26 @@ local function PaintTabs(shell)
     if index and index > count then shell.mod.adapter.SetScope(Window.ALL) end
 end
 
--- Top bar buttons right of the tabs: Move, Clear combat data, Copy settings to. The copy and the
--- move are one window's: they work on a window tab.
+-- Top bar buttons right of the tabs, left to right: + Add window, Remove window, Clear combat data,
+-- Copy settings to. Remove and copy work on a window tab.
 local function Actions(ctx, head, shell)
     local copy = P.MeterWindows.CopyAction(ctx, head, { selected = Window.Selected, select = Window.Select })
     local reset = P.Button(ctx, head, "Clear combat data", 0, 0, BUTTON_WIDTH,
         function() if S.DamageMeterReset then S.DamageMeterReset() end end,
         function() return S.DamageMeterReset ~= nil and P.Get(ID, "enabled") end,
-        P.Meta(PAGE, ID, "action.reset_data", "action", PAGE .. "_meter_shown"))
-    local move = P.Button(ctx, head, "Move in Edit Mode", 0, 0, BUTTON_WIDTH, MoveSelectedWindow,
-        function()
-            return P.Get(ID, "enabled") and Window.OwnTab() and (not Window.Anchored(Window.Selected()) or P.EditModeReady())
-        end,
-        P.Meta(PAGE, ID, "action.move", "action", PAGE .. "_window_size"))
-    FitButton(reset)
-    FitButton(move)
-    reset:ClearAllPoints()
-    reset:SetPoint("RIGHT", copy, "LEFT", -6, 0)
-    move:ClearAllPoints()
-    move:SetPoint("RIGHT", reset, "LEFT", -6, 0)
+        P.Meta(PAGE, ID, "action.reset_data", "action", ACTIONS_SECTION))
+    local remove = P.Button(ctx, head, "Remove window", 0, 0, BUTTON_WIDTH, function() RemoveWindow(shell) end, CanRemove,
+        P.Meta(PAGE, ID, "action.remove_window", "action", ACTIONS_SECTION), { role = "destructive" })
+    local add = P.Button(ctx, head, "+ " .. Tr("Add window"), 0, 0, BUTTON_WIDTH, function() AddWindow(shell) end,
+        function() return P.Get(ID, "windowCount") < Suite.DamageMeterMaxWindows end,
+        P.Meta(PAGE, ID, "action.add_window", "action", ACTIONS_SECTION), { role = "success" })
+    local left = copy
+    for _, button in ipairs({ reset, remove, add }) do
+        FitButton(button)
+        button:ClearAllPoints()
+        button:SetPoint("RIGHT", left, "LEFT", -6, 0)
+        left = button
+    end
     M.TrackRefresh(ctx, function()
         PaintTabs(shell)
         copy:SetEnabled(Window.OwnTab() and not P.Combat())

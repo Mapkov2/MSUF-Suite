@@ -39,11 +39,6 @@ function Window.Select(value)
     return true
 end
 
-function Window.Anchored(index)
-    local anchor = P.Get(ID, "w" .. index .. "AnchorWindow") or 1
-    return anchor > 1 and anchor <= index
-end
-
 local function Module() return P.EditorRegistry.Module(ID) end
 
 -- Whether a window's tab shows (its own settings are on it), not All windows.

@@ -427,4 +427,16 @@ do
     D.HideTypeMenu()
 end
 
-print("Damage meter audit: Delves, reports, Mythic+ reset, header timer and buttons, threat fights and search aliases passed")
+------------------------------------------------------------------ Remove window (the options page's button)
+do
+    Settings({ windowCount = 3, w2Type = 3, w3Type = 5, w3Width = 333 })
+    assert(D.windows[3], "window 3 was not built")
+    assert(S.DamageMeterCloseWindow(1) == false, "window 1 must stay")
+    assert(S.DamageMeterCloseWindow(2) == true, "window 2 was not removed")
+    local c = S.Config(ID)
+    assert(c.windowCount == 2 and c.w2Type == 5 and c.w2Width == 333, "window 3 did not move up into slot 2")
+    assert(c.w3Type == rules.w3Type.default and c.w3Width == rules.w3Width.default, "the freed slot kept old settings")
+    assert(S.DamageMeterCloseWindow(3) == false, "a window above the count was removed")
+end
+
+print("Damage meter audit: Delves, reports, Mythic+ reset, header timer and buttons, threat fights, search aliases and Remove window passed")
