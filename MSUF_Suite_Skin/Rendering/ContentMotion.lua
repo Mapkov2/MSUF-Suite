@@ -7,6 +7,8 @@ local Safety, Motion = NS.Safety, NS.Motion
 local revision = 0
 -- frame -> cover(frame): true when the owner hid the frame for its own opening.
 local covers = setmetatable({}, { __mode = "k" })
+-- owner -> { [watch] = true }: every watch whose owners map holds owner.
+local ownerWatches = {}
 
 -- A window whose owner presents the opening itself (the Character Glass view)
 -- skips the alpha fade over its whole native subtree. Its children's deferred
@@ -278,12 +280,17 @@ function Content.Watch(frame, owner, window, bodyRoot)
         -- window's opening. Explicit tab and result fades call Play directly.
         watch.owners[owner] = bodyRoot or true
     end
+    if not ownerWatches[owner] then ownerWatches[owner] = {} end
+    ownerWatches[owner][watch] = true
     return true
 end
 
 local function RemoveOwner(watch, owner)
     if not watch or not watch.owners[owner] then return end
     watch.owners[owner] = nil
+    local owned = ownerWatches[owner]
+    owned[watch] = nil
+    if not next(owned) then ownerWatches[owner] = nil end
     if not next(watch.owners) then CompleteOpening(watch) end
 end
 
@@ -294,7 +301,9 @@ end
 
 function Content.UnwatchOwner(owner)
     Content.StopOwner(owner)
-    for _, watch in pairs(Content.watchers) do RemoveOwner(watch, owner) end
+    local owned = ownerWatches[owner]
+    if not owned then return end
+    for watch in pairs(owned) do RemoveOwner(watch, owner) end
 end
 
 local function StopAll(_, event, key)
