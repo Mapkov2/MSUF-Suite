@@ -237,7 +237,7 @@ end
 
 local function Foreground(state, enabled)
     local cast = state.cast
-    if not Safe(cast) or not L.Mutable(state, cast) then return end
+    if not L.Mutable(state, cast) then return end
     if enabled then
         if state.baseCastLevel == nil then
             local level = cast:GetFrameLevel()
@@ -276,15 +276,15 @@ local function NativeRaid(state)
 end
 
 local function Raid(state, choice)
-    local uf, region = state.uf, state.uf.RaidTargetFrame
-    if not Safe(region) then return end
     if choice == 1 then
         if state.raidMoved and NativeRaid(state) then
             state.raidMoved = nil
-            P.Layout.Reapply(uf, state.prefix)
+            P.Layout.Reapply(state.uf, state.prefix)
         end
         return
     end
+    local uf, region = state.uf, state.uf.RaidTargetFrame
+    if not Safe(region) then return end
     local c, prefix = views[state.scope], state.prefix
     if not c then return end
     local x, y = c[prefix .. "RaidIconOffsetX"] or 0, c[prefix .. "RaidIconOffsetY"] or 0
@@ -326,8 +326,6 @@ local function NativeIcon(state)
 end
 
 local function Icon(state, choice)
-    local cast, setup = state.cast, NamePlateSetupOptions
-    if not Safe(cast) or not Safe(cast.Icon) then return end
     if choice == 1 then
         if state.iconMoved and NativeIcon(state) then
             state.iconMoved = nil
@@ -335,6 +333,8 @@ local function Icon(state, choice)
         end
         return
     end
+    local cast, setup = state.cast, NamePlateSetupOptions
+    if not Safe(cast) or not Safe(cast.Icon) then return end
     if NS.IsSecret(setup.useClassicCastBar) or NS.IsSecret(setup.spellNameInsideCastBar) then return end
     local c, prefix = views[state.scope], state.prefix
     if not c then return end

@@ -798,6 +798,24 @@ do
         "a forbidden unit frame was written or its parts were read")
     uf.forbidden = nil
 
+    local native = { enemy = { foreground = false, iconAnchor = 1, raidAnchor = 1 } }
+    state.plan = native
+    local function ForceAnchors() L.Anchors(state, true) end
+    assert(Pass(ForceAnchors) == "" and state.layoutPlan == native)
+    Budget("unmodified native anchors out of combat", forbiddenReads, 2)
+    combat, cast.Icon.protected = true, true
+    state.layoutPlan = nil
+    assert(Pass(ForceAnchors) == "" and owner.pendingPlates[uf] and not state.layoutPlan,
+        "a denied default plan lost its retry")
+    owner.pendingPlates[uf], cast.Icon.protected = nil, nil
+    assert(Pass(ForceAnchors) == "" and state.layoutPlan == native)
+    Budget("unmodified native anchors in combat", forbiddenReads, 7)
+    combat = false
+    assert(Pass(Acquire) == ACQUIRED)
+    state.plan = native
+    assert(Pass(ForceAnchors) == RELEASED and cast.level == 3 and not state.iconMoved and not state.raidMoved,
+        "switching back to native anchors left a custom placement on the plate")
+
     NamePlateSetupOptions = setup
     assert(#missed == 0, "extension layout pass over budget: " .. table.concat(missed, "; "))
 end
