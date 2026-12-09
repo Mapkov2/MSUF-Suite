@@ -2,7 +2,7 @@
 local _, P = ...
 local groups = {
     function(entries)
-        entries[#entries + 1] = { version = "Unreleased", date = "2026-12-09", sections = {} }
+        entries[#entries + 1] = { version = "0.82 Alpha", date = "2026-12-09", sections = {} }
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Nameplates", bullets = {
             { text = "Edit health bar textures, outlines, highlights, absorbs and bar shapes directly in Nameplates. Pick the plate type and select Health bar, Castbar or a text element in the preview to edit its settings. On hosts with the new Nameplates integration, the former Bars and Castbar links open the Suite editor. Nameplate font settings stay in sync with the MSUF Fonts page.", link = { pageKey = "suite_nameplates", sectionId = "suite_nameplates_health_look", controlId = "msufsuite.changelog|||", settingKey = "msufsuite.nameplates.enemyNativeHealthFillTexture", label = "Nameplate health bar look" } },
@@ -20,7 +20,7 @@ local groups = {
         sections[#sections + 1] = { title = "Tooltips, skinning and HUD", bullets = {
             { text = "When the MSUF host supplies a separate native unit-frame tooltip, Suite appearance, positioning, class colors, details, IDs, scale and health and resource bars follow it. Fitted bars follow the visible tooltip card. The Mythic+ score line skips tooltip data that Blizzard makes unreadable.", link = { pageKey = "suite_tooltips", sectionId = "suite_skin_unit_tooltips", controlId = "msufsuite.changelog|||", label = "Unit-frame tooltips" } },
             { text = "On Retail, the Achievements skin covers the summary, category and statistics lists, progress bars and tabs. On Retail 12.2, skinning skips native cooldown viewer items and spell alerts that Blizzard temporarily makes inaccessible.", link = { pageKey = "suite_skin", sectionId = "suite_skin_coverage", controlId = "msufsuite.changelog|||", label = "Blizzard window skin coverage" } },
-            { text = "On WoW Forever, the Group Finder skin covers the listing, browse and Who headings and filters, result selection, the search field and the action rows. Category cards use the Suite border and retain Blizzard's illustrations. Post and Invite use the primary button style.", link = { pageKey = "suite_skin", sectionId = "suite_skin_coverage", controlId = "msufsuite.changelog|||", label = "Blizzard window skin coverage" } },
+            { text = "On WoW Forever, the Group Finder skin covers the listing, browse and Who headings and filters, result selection, the search field and the action rows. Category cards use the Suite border and retain Blizzard's illustrations. Post and Invite use the primary button style. The Browse tab has shortcut buttons for dungeon filters. Select a result to expand an inline whisper with the group leader. Type a reply and send it from that row.", link = { pageKey = "suite_skin", sectionId = "suite_skin_coverage", controlId = "msufsuite.changelog|||", label = "Blizzard window skin coverage" } },
         } }
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Action Bars and Cooldown Manager", bullets = {
@@ -591,8 +591,8 @@ function P.CreateChangelog()
     local entries = {}
     for _, append in ipairs(groups) do append(entries) end
     return {
-        sourceSha256 = "00349C1913625777C6A75D1861A57F2933F0FFB4347A4438B9D196F8AB84D42F",
-        currentVersion = "Unreleased",
+        sourceSha256 = "7751024D1EB544BF07A2E0F735ED17C348C3F3CC09D0B6AEBDF5FAB474B409AA",
+        currentVersion = "0.82 Alpha",
         entries = entries,
     }
 end

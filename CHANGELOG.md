@@ -1,8 +1,8 @@
 # MSUF Suite Changelog
 
-## Unreleased - 2026-12-09
+## 0.82 Alpha - 2026-12-09
 
-Changes for MSUF Suite 0.82 Alpha since 0.81 Alpha. Requires Midnight Simple Unit Frames (MSUF) 7.0. Supports WoW Retail and WoW Forever.
+Changes since 0.81 Alpha. Requires Midnight Simple Unit Frames (MSUF) 7.0. Supports WoW Retail and WoW Forever.
 
 ### Nameplates
 
@@ -30,7 +30,7 @@ Changes for MSUF Suite 0.82 Alpha since 0.81 Alpha. Requires Midnight Simple Uni
   <!-- msuf-menu-link: {"pageKey":"suite_tooltips","sectionId":"suite_skin_unit_tooltips","label":"Unit-frame tooltips"} -->
 - On Retail, the Achievements skin covers the summary, category and statistics lists, progress bars and tabs. On Retail 12.2, skinning skips native cooldown viewer items and spell alerts that Blizzard temporarily makes inaccessible.
   <!-- msuf-menu-link: {"pageKey":"suite_skin","sectionId":"suite_skin_coverage","label":"Blizzard window skin coverage"} -->
-- On WoW Forever, the Group Finder skin covers the listing, browse and Who headings and filters, result selection, the search field and the action rows. Category cards use the Suite border and retain Blizzard's illustrations. Post and Invite use the primary button style.
+- On WoW Forever, the Group Finder skin covers the listing, browse and Who headings and filters, result selection, the search field and the action rows. Category cards use the Suite border and retain Blizzard's illustrations. Post and Invite use the primary button style. The Browse tab has shortcut buttons for dungeon filters. Select a result to expand an inline whisper with the group leader. Type a reply and send it from that row.
   <!-- msuf-menu-link: {"pageKey":"suite_skin","sectionId":"suite_skin_coverage","label":"Blizzard window skin coverage"} -->
 
 On Retail 12.2, enter the training room and open Edit Mode to move the encounter controls. Reset the position to return them to Blizzard's layout.
