@@ -105,9 +105,11 @@ for _, kind in ipairs(Kinds.List) do Kinds.Views[kind] = {} end
 -- Per plate type: whether it draws with the skin (its look is not Blizzard's); any: some type does.
 Kinds.Skinned = { any = false }
 
--- Per type, the (legacy name, stored key) pairs whose view value is not the stored value under the same name.
+-- Per type, the (legacy name, stored key) pairs whose view value is not the stored value under the same name. Built
+-- once: by the first Resolve, or before it by the Suite Options login preload (NameplatesRegistry.BuildIndexes).
 local plans
-local function BuildPlans()
+function Kinds.BuildPlans()
+    if plans then return end
     plans = {}
     for _, kind in ipairs(Kinds.List) do plans[kind] = {} end
     Kinds.Each(function(legacy, kind, key)
@@ -121,7 +123,7 @@ end
 -- Fills the views from the stored settings. Event-driven: the module's Refresh and the preview call it after the
 -- settings loaded or changed; the view tables keep their identity, so a plate may keep a reference.
 function Kinds.Resolve(config)
-    if not plans then BuildPlans() end
+    if not plans then Kinds.BuildPlans() end
     local skinned, any = Kinds.Skinned, false
     for kind, view in pairs(Kinds.Views) do
         -- A sparse replacement profile can omit a value the old profile supplied.

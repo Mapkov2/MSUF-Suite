@@ -198,15 +198,18 @@ Registry.KINDS = KINDS
 
 -- The stored key of a setting on a plate type, or nil where the type has no such setting. name is the setting's
 -- older name (the one it had before the split) or the stored key of any plate type (enemyBorderSize); a shared setting keeps
--- its name. Cold paths only (pages and preview): the first call builds the stored-key index.
+-- its name. Cold paths only (pages and preview): the login preload (BuildIndexes) or the first call builds the
+-- stored-key index.
 local Kinds = P.Suite.NameplateKinds
 local legacyOf
+local function BuildLegacyIndex()
+    legacyOf = {}
+    Kinds.Each(function(legacy, _, stored) legacyOf[stored] = legacy end)
+end
+
 local function LegacyName(name)
     if Kinds.BitsOf[name] then return name end
-    if not legacyOf then
-        legacyOf = {}
-        Kinds.Each(function(legacy, _, stored) legacyOf[stored] = legacy end)
-    end
+    if not legacyOf then BuildLegacyIndex() end
     return legacyOf[name]
 end
 
@@ -216,6 +219,14 @@ function Registry.Stored(scope, name)
     local bit = Kinds.Bit[scope]
     if Kinds.BitsOf[legacy] % (bit * 2) < bit then return nil end
     return Kinds.Key(scope, legacy)
+end
+
+-- The login preload (Menu/EditorContent.lua) builds the page's one-time indexes on the loading screen, so the
+-- first Nameplates click finds them: the registry's own, the stored-key index and the plate types' view plans.
+function Registry.BuildIndexes()
+    Registry.Parts()
+    if not legacyOf then BuildLegacyIndex() end
+    Kinds.BuildPlans()
 end
 
 Registry.ScopeOf = Kinds.KindOf

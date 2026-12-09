@@ -41,7 +41,7 @@ local function OnEvent(frame, _, name)
     frame:UnregisterEvent("ADDON_LOADED")
     -- The editors join MSUF's login preload on the same loading screen, never in combat. A later attach (after a
     -- login in combat) or a refused load leaves them to the first Suite page.
-    if Menu.Attach(true) and loginWindow and not Suite.InCombat() then Menu.EditorNamespace.LoadEditors(true) end
+    if Menu.Attach(true) and loginWindow and not Suite.InCombat() then Menu.EditorNamespace.PreloadEditors() end
 end
 
 -- Called from startup. Allocates the watcher only while MSUF's options are
