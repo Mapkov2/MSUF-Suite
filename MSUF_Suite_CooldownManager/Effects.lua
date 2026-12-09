@@ -327,21 +327,16 @@ function Effects.Tint(entry)
 end
 local Tint = Effects.Tint
 
--- Standalone previews and entries being resolved can lack index rules.
-local function NeedsResources(entry, view)
-    if view == nil then return false end
-    local rules = entry.cooldownRules
-    if rules then return rules.readyResources end
-    local value = (entry.ov or EMPTY).readyResources
-    if value == nil then value = view.readyResources end
-    return value == true
-end
 -- Only the broadcast defers hidden icons. Bars catch up through Visibility.Paint.
 function Effects.UsableShown(entry)
     if not entry.icon then return false end
     local bar = C.bars[entry.slot]
     if not bar or bar.hidden == true then return false end
-    return not entry.outOfRange or NeedsResources(entry, C.views[entry.slot])
+    if not entry.outOfRange then return true end
+    local view, rules = C.views[entry.slot], entry.cooldownRules
+    if not view then return false end
+    if rules then return rules.readyResources end
+    return K.Pick(entry.ov or EMPTY, view, "readyResources")
 end
 
 function Effects.Usable(entry, queries, shownOnly)
@@ -354,7 +349,12 @@ function Effects.Usable(entry, queries, shownOnly)
     end
     -- Range tint wins unless the ready glow needs a fresh resource answer.
     local view = C.views[slot]
-    local needResources = NeedsResources(entry, view)
+    local rules = entry.cooldownRules
+    local needResources = view and (rules or entry.ov or view).readyResources
+    if not rules and view then
+        if needResources == nil then needResources = view.readyResources end
+        needResources = needResources == true
+    end
     if entry.outOfRange and not needResources then return end
     local code = USABLE.USABLE
     local previousResources = entry.resourcesAvailable

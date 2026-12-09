@@ -310,13 +310,11 @@ local function Measure(label, rebind, broadcast, invalidate)
     if not measureOnly then
         local traceShape = label == "eight-distinct"
         Check(reads == (traceShape and 1600 or broadcast and 1200 or 0), "native query budget exceeded")
-        -- Fusing the eligibility check removes 11200 VM instructions
-        -- across 200 eight-spell broadcasts (234000 -> 222800).
-        -- Mixed-bar broadcasts retain exact-spell sharing. Cold rebinds
-        -- and non-broadcast flushes keep their existing native budgets.
-        local budget = label == "rebind+broadcast" and 1081600
-            or label == "broadcast" and 303200
-            or traceShape and 222800
+        -- Indexed broadcasts read the ready-resource rule directly. The
+        -- eight-spell case takes 210000 instructions (formerly 216400).
+        local budget = label == "rebind+broadcast" and 1012000
+            or label == "broadcast" and 284000
+            or traceShape and 210000
             or label == "non-full" and 122400 or 489600
         Check(vm <= budget, "VM work budget exceeded")
         -- Exact query identities need one extra secret guard per rebind.
