@@ -418,8 +418,9 @@ local function FallbackIcon(icon, atlas, file, inset)
     icon:Show()
 end
 
-local function IconInset(button)
-    return math.min(2, button:GetWidth() / 4, button:GetHeight() / 4)
+-- From the size the painter just gave the button: reading it back would force a layout of the fresh frames.
+local function IconInset(width, height)
+    return math.min(2, width / 4, height / 4)
 end
 
 -- Mirrors Blizzard's difficulty banner, or falls back to the plain icon.
@@ -456,7 +457,7 @@ local function PaintDifficulty(ui, config, item, size)
     if not mirrored then
         for _, part in pairs(parts) do part:Hide() end
         button:SetSize(size, size)
-        FallbackIcon(button.previewIcon, nil, item.spec[7], IconInset(button))
+        FallbackIcon(button.previewIcon, nil, item.spec[7], IconInset(size, size))
     end
     button.previewIcon:SetShown(not mirrored)
     item.backdrop:SetShown(not mirrored)
@@ -471,8 +472,9 @@ local function NativeSize(frame)
     if PublicNumber(width) and PublicNumber(height) and width > 0 and height > 0 then return width, height end
 end
 
--- Use the same native sizing as the runtime's row and corner placements.
-local function PaintNativeIcon(item, frame, source, add, border, text, width, height, scale)
+-- Use the same native sizing as the runtime's row and corner placements. width, height: the
+-- native frame's size; boxWidth, boxHeight: the size the caller gave the button.
+local function PaintNativeIcon(item, frame, source, add, border, text, width, height, scale, boxWidth, boxHeight)
     local spec, button = item.spec, item.button
     local parts, icon, mask = button.previewNative, button.previewIcon, rawget(button, "previewIconMask")
     local copied = width and CopyNativeTexture(icon, source, frame, scale)
@@ -483,9 +485,9 @@ local function PaintNativeIcon(item, frame, source, add, border, text, width, he
     else
         parts.add:Hide()
         parts.border:Hide()
-        local inset = IconInset(button)
+        local inset = IconInset(boxWidth, boxHeight)
         FallbackIcon(icon, spec[6], spec[7], inset)
-        if mask then mask:SetSize(button:GetWidth() - 2 * inset, button:GetHeight() - 2 * inset) end
+        if mask then mask:SetSize(boxWidth - 2 * inset, boxHeight - 2 * inset) end
     end
     if parts.text then
         if width then CopyNativeText(parts.text, text, frame, scale) else parts.text:Hide() end
@@ -499,7 +501,8 @@ local function PaintFolio(ui, config, item, size)
     local width, height = NativeSize(frame)
     local scale = ui.art.scale
     local fit = size / 21 * 0.8
-    button:SetSize(width and width * fit or size * 0.8, height and height * fit or size * 0.8)
+    local boxWidth, boxHeight = width and width * fit or size * 0.8, height and height * fit or size * 0.8
+    button:SetSize(boxWidth, boxHeight)
     local book = config.landingIcon == LANDING_ICON.BOOK
     if book then
         button.previewIcon:Hide()
@@ -508,7 +511,7 @@ local function PaintFolio(ui, config, item, size)
         Tint(item.backdrop, 0.08, 0.1, 0.14, 1)
         item.backdrop:Show()
     else
-        PaintNativeIcon(item, frame, source, add, nil, nil, width, height, fit)
+        PaintNativeIcon(item, frame, source, add, nil, nil, width, height, fit, boxWidth, boxHeight)
     end
     local glyphScale = fit
     local parts = button.previewBook
@@ -621,7 +624,7 @@ local function PaintIcon(ui, config, item, size, index, single)
         else
             RowPosition(button, ui.map, config.elementRow, index, config, scale, OffsetPrefix(key))
         end
-        PaintNativeIcon(item, frame, source, add, border, text, width, height, width and size / math.max(width, height))
+        PaintNativeIcon(item, frame, source, add, border, text, width, height, width and size / math.max(width, height), size, size)
     end
 end
 
