@@ -87,7 +87,7 @@ local NS = {
 }
 for _, path in ipairs({ "../tools/fixtures/appearance_safety.lua", "../MSUF_Suite/Appearance/Cosmetics.lua", "Adapters/AdapterKit.lua",
     "Rendering/Surface.lua", "Adapters/GenericWindows.lua", "Adapters/GenericWindowsNodes.lua",
-    "Adapters/GenericWindowsFrames.lua" }) do
+    "Adapters/GenericWindowsFrames.lua", "Adapters/ForeverGroupFinderBrowse.lua" }) do
     assert(loadfile(skin .. path))("MSUF_Suite_Skin", NS)
 end
 NS.GenericWindows.IsCategoryEnabled = function() return true end

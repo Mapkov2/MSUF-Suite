@@ -11,6 +11,7 @@ local ForeverGroupFinder = {
     scrollBoxes = setmetatable({}, { __mode = "k" }),
     surfaces = setmetatable({}, { __mode = "k" }),
     bands = setmetatable({}, { __mode = "k" }),
+    categoryEdges = setmetatable({}, { __mode = "k" }),
     selectionHooks = setmetatable({}, { __mode = "k" }),
     rows = setmetatable({}, { __mode = "k" }),
 }
@@ -18,6 +19,7 @@ NS.ForeverGroupFinder = ForeverGroupFinder
 
 local Safety = NS.Safety
 local Kit = NS.AdapterKit
+local Browse = NS.ForeverGroupFinderBrowse
 
 local ADDON = "Blizzard_GroupFinder_VanillaStyle"
 local OWNER = "blizzardWindows:forever-group-finder"
@@ -40,8 +42,7 @@ local BAND_SPEC = {
     role = "navigation", radius = 4, border = 1, opaqueFill = true, motion = false,
 }
 local CATEGORY_SPEC = {
-    role = "card", radius = 4, inset = 5, border = 1, fillVisible = false,
-    useControlShape = false, allowImplicitProtected = true,
+    role = "card", radius = 4, border = 1, fillVisible = false, motion = false,
 }
 local RESULT_SPEC = {
     role = "card", activeRole = "navigationActive", radius = 4,
@@ -169,19 +170,34 @@ local function FadeRoleBackground(roles)
     FadeRoleRegions(Safety.Call(roles, "GetRegions"))
 end
 
+local function SkinCategoryEdge(view, button)
+    local edge = ForeverGroupFinder.categoryEdges[button]
+    if Safety.Read(button, "IsShown") == false then
+        if edge then NS.Surface.SetVisible(edge, false) end
+        return
+    end
+    local icon = Kit.Path(button, "Icon")
+    if not icon or not CanPaintTarget(button) then return end
+    if not edge then
+        -- Native ResizeLayoutFrame measures the card's regions and children.
+        edge = Safety.CreateChildFrame("Frame", view)
+        edge:SetAllPoints(icon)
+        local level = Safety.Read(button, "GetFrameLevel")
+        if type(level) == "number" then edge:SetFrameLevel(level + 1) end
+        ForeverGroupFinder.categoryEdges[button] = edge
+    end
+    Kit.Ensure(ForeverGroupFinder, edge, CATEGORY_SPEC)
+    NS.BlizzardYellow.TrackFrame(button)
+end
+
 local function SkinCategoryCards()
     if not Enabled() then return end
     local listing = _G.LFGListingFrame
     local view = listing and listing.CategoryView
     local buttons = view and view.CategoryButtons
-    if not buttons then return end
+    if not buttons or not CanPaintTarget(view) then return end
     for index = 1, #buttons do
-        local button = buttons[index]
-        local label = Kit.Path(button, "Label")
-        if label and CanPaintTarget(button) and NS.ControlSkin.ApplyButton(button, OWNER, CATEGORY_SPEC) then
-            -- The atlas supplies the card's layout size even with its alpha at zero.
-            Fade(Kit.Path(button, "Cover"))
-        end
+        SkinCategoryEdge(view, buttons[index])
     end
 end
 
@@ -222,6 +238,7 @@ end
 
 local function SkinResultRow(row, kind, selectionBehavior)
     if not Enabled() or not row or not CanPaintTarget(row) then return end
+    if kind == "browse" and Browse.IsInlineElement(row) then return end
     if kind == "browse" and row.ResultBG and (row.Name or row.CategoryLabel) then
         NS.ControlSkin.ApplyButton(row, OWNER, row.CategoryLabel and RESULT_HEADER_SPEC or RESULT_SPEC)
         SkinButton(Kit.Path(row, "DataDisplay", "DelistButton"))
@@ -477,6 +494,7 @@ SkinLoadedWindow = function()
     SkinBand(parent)
     SkinPanels(listing, browse, who)
     SkinControls(listing, browse, who)
+    Browse.Apply(browse, OWNER)
     SkinTabs(parent)
     -- The eye's stone ring is part of its animated art: an owned bezel covers it.
     local eye = _G.LFGParentFramePortrait
@@ -528,6 +546,7 @@ function ForeverGroupFinder.Disable()
     ForeverGroupFinder.active = false
     eventFrame:UnregisterEvent("ADDON_LOADED")
     NS.CombatGate.Cancel(OWNER .. ":refresh")
+    Browse.Disable()
     for scrollBox, registration in pairs(ForeverGroupFinder.scrollBoxes) do
         Kit.UnregisterRowCallback(scrollBox, registration.event, registration)
         ForeverGroupFinder.scrollBoxes[scrollBox] = nil

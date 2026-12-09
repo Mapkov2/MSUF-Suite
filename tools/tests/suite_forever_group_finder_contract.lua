@@ -6,14 +6,22 @@ local inCombat = false
 InCombatLockdown = function() return inCombat end
 local categoryEnabled = true
 local mockEventFrame
-ScrollBoxListMixin = { Event = { OnInitializedFrame = "initialized" } }
+ScrollBoxListMixin = { Event = { OnInitializedFrame = "initialized", OnReleasedFrame = "released",
+    OnDataProviderReassigned = "reassigned" } }
 local function ScrollBox()
     local box = { callbacks = {}, rows = {} }
     function box:RegisterCallback(event, callback, token)
-        self.callbacks[token] = callback
+        self.callbacks[event] = self.callbacks[event] or {}
+        self.callbacks[event][token] = callback
     end
     function box:UnregisterCallback(event, token)
-        self.callbacks[token] = nil
+        local subscribers = self.callbacks[event]
+        if not subscribers then return end
+        subscribers[token] = nil
+        if not next(subscribers) then self.callbacks[event] = nil end
+    end
+    function box:Emit(event, ...)
+        for token, callback in pairs(self.callbacks[event] or {}) do callback(token, ...) end
     end
     function box:ForEachFrame(callback)
         for _, row in ipairs(self.rows) do callback(row) end
@@ -22,7 +30,7 @@ local function ScrollBox()
     function box:Initialize(row, elementData)
         row.elementData = elementData or row.elementData or {}
         row.GetElementData = function(self) return self.elementData end
-        for token, callback in pairs(self.callbacks) do callback(token, row) end
+        self:Emit("initialized", row, row.elementData)
     end
     return box
 end
@@ -160,6 +168,7 @@ namespace.Surface.Ensure = namespace.Surface.Attach
 assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", namespace)
 assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/AdapterKit.lua"))("MSUF_Suite_Skin", namespace)
 assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/SharedChrome.lua"))("MSUF_Suite_Skin", namespace)
+assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/ForeverGroupFinderBrowse.lua"))("MSUF_Suite_Skin", namespace)
 assert(loadfile(arg[2] or root .. "/MSUF_Suite_Skin/Adapters/ForeverGroupFinder.lua"))(
     "MSUF_Suite_Skin", namespace)
 local adapter = assert(namespace.ForeverGroupFinder)
@@ -279,11 +288,13 @@ assert(frames[_G.LFGParentFrame].role == "shell"
     and frames[_G.LFGBrowseFrame].role == "panel"
     and frames[_G.LFGWhoListFrame].role == "panel")
 assert(faded[roleArt] and not faded[roleIcon]
-    and textTracked[card] and buttons[card] and not faded[cardArt] and not faded[cardLabel],
+    and textTracked[card] and not buttons[card] and not faded[cardArt] and not faded[cardLabel],
     "decorative LFG art or semantic controls were misidentified")
 for index, button in ipairs(categoryCards) do
-    assert(textTracked[button] and buttons[button].role == "card" and not faded[button.Icon] and faded[button.Cover]
-        and surfaces[button].spec.fillVisible == false and surfaces[button].spec.border == 1,
+    local edge = assert(adapter.categoryEdges[button])
+    assert(textTracked[button] and not buttons[button] and not faded[button.Icon] and not faded[button.Cover]
+        and edge.parent == LFGListingFrame.CategoryView and edge.allPoints == button.Icon
+        and surfaces[edge].spec.fillVisible == false and surfaces[edge].spec.border == 1,
         "category lost its skinned frame or Blizzard illustration")
     button.OnClick()
     assert(chosen == categoryNames[index] and sounds == index, "category click or sound changed")
@@ -312,7 +323,8 @@ assert(newcomerIcon and newcomerIcon.atlas == "newplayerchat-chaticon-newcomer" 
 assert(checked[newPlayerButton.CheckButton], "new-player checkbox kept Blizzard's check")
 -- The eye gets an owned bezel above it: theme-tinted ring, nothing written to the eye.
 local eye = _G.LFGParentFramePortrait
-local bezel = childFrames[#childFrames]
+local bezel
+for _, frame in ipairs(childFrames) do if frame.parent == eye then bezel = frame end end
 assert(bezel and bezel.parent == eye and bezel.level == 13 and bezel.ring.desaturated
     and bezel.ring.anchors[1] == eye and bezel.ring.color[1] == 0.25 and bezel.shown,
     "the Group Finder eye kept its stone ring instead of the owned bezel")
@@ -384,8 +396,13 @@ assert(surfaces[browseTab].active == false, "side tab selection did not follow B
 local later = { Icon = {}, Cover = {}, Label = {}, HighlightTexture = {} }
 _G.LFGListingFrame.CategoryView.CategoryButtons[5] = later
 hooks.LFGListingCategorySelection_UpdateCategoryButtons()
-assert(textTracked[later] and buttons[later] and not faded[later.Icon] and faded[later.Cover],
+local laterEdge = assert(adapter.categoryEdges[later])
+assert(textTracked[later] and not buttons[later] and not faded[later.Icon] and not faded[later.Cover],
     "new category card lost the native art or text skinning")
+function later:IsShown() return false end
+hooks.LFGListingCategorySelection_UpdateCategoryButtons()
+assert(not surfaces[laterEdge].visible, "a pooled category kept its frame after hiding")
+later.IsShown = nil
 local browseRow = { ResultBG = {}, Selected = Texture(), Highlight = {}, Name = {}, PartyIcon = {},
     DataDisplay = { DelistButton = Button(), Enumerate = { Icon1 = {} } } }
 local whoRow = { Background = {}, Selected = Texture(), Name = {}, InviteButton = Button(),
@@ -503,4 +520,225 @@ namespace.Client.isForever = false
 local retailApplied, retailState = adapter.Apply()
 assert(retailApplied and retailState == "disabled" and not adapter.active
     and not mockEventFrame.events.ADDON_LOADED, "the Forever group finder skin ran on Retail")
-print("Forever group finder load, cards, semantic art, and disable passed")
+
+namespace.Client.isForever = true
+local shown, selected, sent, locked = true, nil, {}, false
+local groups = { [1] = { leaderName = "Example-Realm" }, [2] = { leaderName = "Other-Realm" } }
+namespace.SuiteCore = function()
+    return {
+        Finite = function(value) return type(value) == "number" and value == value and value < math.huge end,
+        PublicText = function(value) return type(value) == "string" and value ~= "" and value or nil end,
+        ChatLocked = function() return locked end,
+        Text = function(text) return text end,
+    }
+end
+namespace.Print = function() end
+local category, chosenActivity, searches = 2, nil, 0
+C_LFGList = {
+    GetSearchResultInfo = function(id) return groups[id] end,
+    GetActivityInfoTable = function(id) return { fullName = "Dungeon " .. id, shortName = "D" .. id } end,
+}
+C_ChatInfo = {
+    IsChatLineCensored = function(id) return id == 10 end,
+    SendChatMessage = function(text, kind, _, name) sent[#sent + 1] = { text, kind, name } end,
+}
+GetNormalizedRealmName = function() return "Realm" end
+LFGVanillaBrowseDividerType = { CategorySolo = 1 }
+TreeDataProviderConstants = { IncludeCollapsed = false, SkipInvalidation = true }
+ScrollBoxConstants = { AlignNearest = 0, NoScrollInterpolation = true }
+LFGUtil_GetFilteredActivities = function() return { 31, 32, 33, 34, 35, 36, 37, 38 } end
+LFGBrowse_DoSearch = function() searches = searches + 1 end
+wipe = function(target) for key in pairs(target) do target[key] = nil end end
+browse.CategoryDropdown.GetValue = function() return category end
+browse.ActivityDropdown.UpdateHeader = function() end
+browse.ActivityDropdown.ValueIsSelected = function(_, id) return chosenActivity == id end
+browse.ActivityDropdown.ValueToggleSelected = function(self, id)
+    if chosenActivity == id then chosenActivity = nil else chosenActivity = id end
+    self:UpdateHeader()
+end
+browse.searching = false
+browse.selectionBehavior.GetSelectedElementData = function() return selected and { selected } or {} end
+browse.IsVisible = function() return shown end
+browse.GetWidth = function() return 458 end
+browse.UpdateButtonState = function() end
+browse.RefreshDropdowns = function() end
+for _, button in ipairs({ browse.SendMessageButton, browse.GroupInviteButton }) do
+    button.width = 110
+    button.GetWidth = function(self) return self.width end
+    button.SetWidth = function(self, width) self.width = width end
+end
+
+local paneScripts, boxScripts, timers = {}, {}, {}
+browse.HookScript = function(_, event, handler) paneScripts[event] = handler end
+local box, right, bottom = browse.ScrollBox, -22, 40
+box.HookScript = function(_, event, handler) boxScripts[event] = handler end
+box.GetNumPoints = function() return 2 end
+box.GetPoint = function(_, index)
+    if index == 1 then return "TOPLEFT", browse, "TOPLEFT", 7, -112 end
+    return "BOTTOMRIGHT", browse, "BOTTOMRIGHT", right, bottom
+end
+box.SetPoint = function(self, point, relativeTo, relativePoint, x, y)
+    assert(point == "BOTTOMRIGHT" and relativeTo == browse and relativePoint == point and x == right)
+    bottom = y
+    boxScripts.OnSizeChanged(self)
+end
+box.ScrollToElementData = function(self, node) self.scrolledTo = node end
+C_Timer = { After = function(_, handler) timers[#timers + 1] = handler end }
+local function Drain()
+    for _ = 1, 8 do
+        local timer = table.remove(timers, 1)
+        if not timer then return end
+        timer()
+    end
+    error("group finder layout did not settle")
+end
+
+local Spawn = CreateFrame
+function CreateFrame(kind, ...)
+    local frame = Spawn(kind, ...)
+    local function Noop() end
+    frame.SetHeight, frame.SetSize, frame.SetJustifyH, frame.SetWordWrap = Noop, Noop, Noop, Noop
+    frame.SetFontObject, frame.SetFading, frame.SetMaxLines, frame.EnableMouseWheel = Noop, Noop, Noop, Noop
+    frame.SetNormalFontObject, frame.SetDisabledFontObject, frame.SetFontString, frame.EnableMouse = Noop, Noop, Noop, Noop
+    frame.SetAutoFocus, frame.SetTextInsets, frame.SetMaxBytes, frame.ClearFocus = Noop, Noop, Noop, Noop
+    frame.ClearAllPoints, frame.SetWidth = Noop, Noop
+    frame.GetWidth = function() return 388 end
+    frame.GetParent = function(self) return self.parent end
+    frame.SetShown = function(self, on) self.shown = on end
+    frame.SetEnabled = function(self, on) self.enabled = on end
+    frame.CreateFontString = function() return CreateFrame("FontString") end
+    frame.IsVisible = function(self) return shown and self.shown end
+    frame.SetText = function(self, text) self.text = text end
+    frame.GetText = function(self) return self.text end
+    frame.AddMessage = function(self, body) self.line = body end
+    frame.Clear = function(self) self.line = nil end
+    frame.UnregisterAllEvents = function(self) self.events = {} end
+    return frame
+end
+
+-- The native view sets height at acquisition and reuses frames for the same node.
+local view, visible = {}, {}
+box.GetView = function() return view end
+view.GetDataProvider = function(self) return self.provider end
+view.GetElementExtentCalculator = function(self) return self.extent end
+view.SetElementExtentCalculator = function(self, calculator) self.extent = calculator end
+view.GetTemplateExtentFromElementData = function(_, node) return node.data.resultID and 52 or 36 end
+local function NativeLayout(provider)
+    assert(view.provider == provider)
+    local order, present = {}, {}
+    for _, node in ipairs(provider.nodes) do
+        order[#order + 1], present[node] = node, true
+        for _, child in ipairs(node.children) do order[#order + 1], present[child] = child, true end
+    end
+    for node, row in pairs(visible) do
+        if not present[node] then box:Emit("released", row, node); visible[node] = nil end
+    end
+    local y = 0
+    for index, node in ipairs(order) do
+        local row = visible[node]
+        if not row then
+            row = CreateFrame("Button")
+            row.height = view.extent and view.extent(index, node) or view:GetTemplateExtentFromElementData(node)
+            visible[node] = row
+            box:Initialize(row, node)
+        end
+        row.top = y
+        y = y + row.height
+    end
+end
+local function Provider(ids)
+    local provider = { nodes = {}, byID = {} }
+    function provider:FindElementDataByPredicate(predicate)
+        for _, node in ipairs(self.nodes) do if predicate(node) then return node end end
+    end
+    function provider:Invalidate() if view.provider == self then NativeLayout(self) end end
+    for _, id in ipairs(ids) do
+        local node = { data = { resultID = id }, children = {} }
+        function node:Insert(data)
+            local child = { data = data, parent = self }
+            table.insert(self.children, child)
+            provider:Invalidate()
+            return child
+        end
+        function node:Remove(child, skip)
+            for i, current in ipairs(self.children) do
+                if current == child then table.remove(self.children, i) break end
+            end
+            if not skip then provider:Invalidate() end
+        end
+        provider.nodes[#provider.nodes + 1], provider.byID[id] = node, node
+    end
+    return provider
+end
+local provider = Provider({ 1, 2 })
+view.provider = provider
+NativeLayout(provider)
+local function SelectResult(id)
+    selected = id and provider.byID[id] or nil
+    browse:UpdateButtonState()
+    Drain()
+end
+
+assert(adapter.Apply())
+Drain()
+local state = assert(namespace.ForeverGroupFinderBrowse.state)
+assert(bottom == 55 and browse.SendMessageButton.width == 205 and browse.GroupInviteButton.width == 205,
+    "the list and equal footer actions did not fit")
+assert(state.rail.buttons[1].text == "D31" and state.rail.next.enabled, "the dungeon strip did not populate")
+state.rail.next.scripts.OnClick()
+assert(state.rail.buttons[1].text == "D37" and not state.rail.next.enabled, "paging missed later dungeons")
+state.rail.buttons[1].scripts.OnClick(state.rail.buttons[1])
+Drain()
+assert(chosenActivity == 37 and searches == 1 and surfaces[state.rail.buttons[1]].active, "the shortcut missed the native filter")
+
+SelectResult(1)
+local first = assert(state.contacts["example-realm"])
+assert(first.node.parent == provider.byID[1] and first.widgets.panel:GetParent() == visible[first.node],
+    "the whisper is not attached to its own result")
+assert(visible[first.node].height == 144 and visible[provider.byID[2]].top == 196 and bottom == 55,
+    "the inline conversation did not push the next row down inside the viewport")
+assert(box.scrolledTo == first.node, "the opened conversation was not brought into view")
+first.widgets.input:SetText("  still assembling?  ")
+locked = true
+first.widgets.input.scripts.OnEnterPressed()
+assert(#sent == 0 and first.widgets.input:GetText() ~= "", "locked chat sent or lost its draft")
+locked = false
+SelectResult(2)
+local second = assert(state.contacts["other-realm"])
+assert(visible[first.node].height == 24 and not first.widgets.body:IsShown() and second.widgets.body:IsShown(),
+    "opening a second conversation did not collapse the first in place")
+first.widgets.send.scripts.OnClick()
+assert(#sent == 0, "a collapsed draft could send to the wrong listing")
+first.widgets.header.scripts.OnClick()
+assert(state.expanded == first and visible[first.node].height == 144 and visible[second.node].height == 24,
+    "the inline header did not reopen its own conversation")
+first.widgets.send.scripts.OnClick()
+assert(#sent == 1 and sent[1][1] == "still assembling?" and sent[1][2] == "WHISPER" and sent[1][3] == "Example-Realm",
+    "reopening a thread lost its draft or sent to the highlighted listing instead")
+local function Receive(name, lineID)
+    state.listener.scripts.OnEvent(state.listener, "CHAT_MSG_WHISPER", "hello", name,
+        nil, nil, nil, nil, nil, nil, nil, nil, lineID)
+end
+Receive("Example", 10)
+Receive("Unrelated-Realm", 11)
+assert(not first.widgets.history.line and not second.widgets.history.line, "censored or unrelated chat entered a thread")
+Receive("Other", 12)
+assert(not first.widgets.history.line and second.widgets.history.line == "Other: hello", "a reply missed its collapsed thread")
+
+provider = Provider({ 2, 1 })
+view.provider, selected = provider, nil
+NativeLayout(provider)
+box:Emit("reassigned")
+Drain()
+assert(first.node.parent == provider.byID[1] and second.node.parent == provider.byID[2], "list refresh detached the conversations")
+second.widgets.close.scripts.OnClick()
+assert(not state.contacts["other-realm"] and #provider.byID[2].children == 0, "closing a thread left a spacer behind")
+right, bottom = -6, 40
+boxScripts.OnSizeChanged(box)
+Drain()
+assert(right == -6 and bottom == 55, "scrollbar visibility overwrote the footer inset")
+assert(adapter.Disable() and bottom == 40 and right == -6 and browse.SendMessageButton.width == 110,
+    "disabling the skin did not restore native scrolling and footer geometry")
+assert(not view.extent and not next(state.contacts) and not next(state.listener.events) and #provider.byID[1].children == 0,
+    "disabling left threads, their extents, or chat subscriptions behind")
+print("Forever group finder cards, inline whispers, and dungeon shortcuts passed")

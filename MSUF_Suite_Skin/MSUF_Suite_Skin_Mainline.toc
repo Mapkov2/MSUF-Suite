@@ -101,6 +101,7 @@ Adapters\SocialUI.lua
 Adapters\LegacyWindows.lua
 Adapters\CommonMenus.lua
 Adapters\CommonArt.lua
+Adapters\ForeverGroupFinderBrowse.lua
 Adapters\ForeverGroupFinder.lua
 Adapters\ForeverLegacyTree.lua
 Adapters\Commerce.lua
