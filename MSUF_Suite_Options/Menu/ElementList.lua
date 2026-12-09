@@ -23,15 +23,17 @@ local _, P = ...
 --   while one of its elements is selected). Optional SEARCH = mod.search.List()
 --   (EditorSearch): the search field under the heading and its result list (the
 --   results use the list's own row of a part, found by def.key = the part's key).
---   Applies, Presence (key, on), On (active, hiddenBy), Blocker, Locked,
+--   Applies, Presence (key, on, rule), On (active, hiddenBy), Blocker, Locked,
 --   Current(ui), Inspect(ui, def, show), SetPresence(ui, def, on),
---   ReasonText(blocker) -- what keeps an element off. Optional Control(def):
+--   ReasonText(blocker) -- what keeps an element off. A row's paint reads
+--   Presence once and passes its key, on, rule to On and Locked after def (a
+--   nil key: they read Presence themselves). Optional Control(def):
 --   "switch", "lock" or nil, the row's control with options.switches
 --   (default: def.locked shows a lock, def.presence a switch).
 --   Optional Label(def): the row's name (default: the layer's label), read
 --   again on every layout (a name that follows the data, "Place 2 · Clock").
 --   Optional RightClickDiffers(ui, def) -> bool: whether a right click does more than a left
---   click (default: it does); the row's hint (texts.rowHelp) and the click follow.
+--   click (default: it does); the row's hint (texts.rowHelp) and the click ask it when used.
 --   Optional GLOBAL = { key, part, presence }: the pinned row gets the part's switch when
 --   presence is set (options.switches; the model's Presence/Locked/SetPresence take this def).
 --   Layer(key) -> { label, color }, LayerBlocked(ui, key) (the setting that
@@ -206,6 +208,12 @@ local function RowControls(panel, row, def)
     return row.action or row.switch or row.lock
 end
 
+-- Asked by the right click and the row's tooltip only, never by a paint.
+local function RightClickDiffers(panel, def)
+    local differs = panel.model.RightClickDiffers
+    return differs == nil or differs(panel.ui, def) == true
+end
+
 local function Row(panel, def)
     local ui, model, texts, options = panel.ui, panel.model, panel.texts, panel.options
     local label = RowLabel(model, def)
@@ -237,7 +245,7 @@ local function Row(panel, def)
     row.text:SetMaxLines(2)
     row:SetScript("OnClick", function(_, button)
         if button == "RightButton" then
-            if row.rightClick and not P.Combat() then
+            if not P.Combat() and RightClickDiffers(panel, def) then
                 model.OpenLayer(ui, def.key)
             end
             return
@@ -251,8 +259,8 @@ local function Row(panel, def)
     if M.AddTooltip then
         -- The right click, where it differs from a left click, and the setting that keeps the element off (RowState).
         M.AddTooltip(row, function() return Tr(row.label) end, function(self)
-            local help = self.rightClick and Tr(texts.rowHelp) or nil
             if self.lock and self.lock:IsShown() then return self.reason or Tr("This part cannot be switched off.") end
+            local help = RightClickDiffers(panel, def) and Tr(texts.rowHelp) or nil
             if not self.reason then return help or "" end
             return help and help .. "\n\n" .. self.reason or self.reason
         end, { hook = true })
@@ -342,12 +350,12 @@ function List.PaintSelection(panel, row, selected, active)
 end
 
 -- The switch side of a row: -/+ (default) or the always-visible switch.
-local function PaintControls(panel, row, presenceKey, on, active, other)
+local function PaintControls(panel, row, presenceKey, on, rule, active, other)
     local ui, model, def = panel.ui, panel.model, row.def
     if row.switch then
         row.switch:SetShown(presenceKey ~= nil)
         if presenceKey then
-            local locked = model.Locked(ui, def)
+            local locked = model.Locked(ui, def, presenceKey, on, rule)
             List.PaintSwitch(row.switch, on == true, locked == nil)
             row.switch.reason = type(locked) == "string" and locked or nil
         end
@@ -357,7 +365,7 @@ local function PaintControls(panel, row, presenceKey, on, active, other)
         row.action:SetShown(presenceKey ~= nil and not def.locked and (active or not on and not other))
         if presenceKey then
             P.SetButtonText(row.action, on and "-" or "+")
-            row.action:SetEnabled(model.Locked(ui, def) == nil)
+            row.action:SetEnabled(model.Locked(ui, def, presenceKey, on, rule) == nil)
         end
     end
 end
@@ -381,15 +389,13 @@ local function RowState(panel, row)
     local ui, model = panel.ui, panel.model
     local def = row.def
     List.Rename(panel, row)
-    local presenceKey, on = model.Presence(ui, def)
-    local active, hiddenBy = model.On(ui, def)
+    local presenceKey, on, rule = model.Presence(ui, def)
+    local active, hiddenBy = model.On(ui, def, presenceKey, on, rule)
     local other = presenceKey ~= nil and not on and model.Blocker(ui, def)
     if other == presenceKey then other = nil end
-    PaintControls(panel, row, presenceKey, on, active, other)
+    PaintControls(panel, row, presenceKey, on, rule, active, other)
     local blocker = not active and (other or hiddenBy ~= presenceKey and (hiddenBy or true))
     row.reason = blocker and model.ReasonText(blocker) or nil
-    local differs = model.RightClickDiffers
-    row.rightClick = differs == nil or differs(ui, def) == true
     P.SetTranslatedText(row.status, StatusText(panel, row, presenceKey, active))
     List.PaintSelection(panel, row, model.Current(ui) == def, active)
     if row.eye then row.eye:Refresh() end

@@ -228,16 +228,17 @@ local function Model(mod)
         return mod.registry.HasScope(def.part.applies, scope) and not (listed and listed(def.part, scope) == false)
     end
     function model.Presence(_, def) return Presence(mod, def) end
-    function model.On(ui, def)
-        local key, on = Presence(mod, def)
+    -- key, on, rule: Presence's values when the parts list just read them (a nil key reads them here).
+    function model.On(ui, def, key, on)
+        if key == nil then key, on = Presence(mod, def) end
         if key and not on then return false, key end
         local blocker = Blocker(mod, ui, def)
         if blocker then return false, blocker end
         return true
     end
     function model.Blocker(ui, def) return Blocker(mod, ui, def) end
-    function model.Locked(_, def)
-        local key, _, rule = Presence(mod, def)
+    function model.Locked(_, def, key, _, rule)
+        if key == nil then key, _, rule = Presence(mod, def) end
         if not key then return nil end
         if P.Combat() then return true end
         -- A switch without a catalog rule (a module store) is held only by combat.
@@ -393,7 +394,8 @@ local function PlacePreview(ui, columns, height)
 end
 
 local function Layout(ui)
-    local width = math.floor(ui.body:GetWidth() or 0)
+    ui.laidWidth, ui.laidHeight = ui.body:GetWidth(), ui.body:GetHeight()
+    local width = math.floor(ui.laidWidth or 0)
     -- Laid out by size (the body's OnSizeChanged; ui:Layout() after a resize).
     if width < 200 then return end
     local columns = Shell.Columns(width, ui.preview ~= nil, nil, ui.body)
@@ -404,7 +406,7 @@ local function Layout(ui)
     inspector:SetPoint("TOPLEFT", ui.body, "TOPLEFT", columns.inspectorX, 0)
     inspector:SetPoint("BOTTOMLEFT", ui.body, "BOTTOMLEFT", columns.inspectorX, 0)
     inspector:SetWidth(columns.inspector)
-    PlacePreview(ui, columns, math.floor(ui.body:GetHeight() or 0))
+    PlacePreview(ui, columns, math.floor(ui.laidHeight or 0))
     ui:Paint()
 end
 
@@ -554,13 +556,25 @@ function Shell.Attach(ctx, spec)
         column:SetShown(ui.preview ~= nil)
     end
     mod.nav.AttachPage(ctx, ui)
+    -- Menu2 runs a page's refreshers once right after building it (SelectPage); the build's Layout below has
+    -- laid the list out by then, so that run skips. A refresher run at once (no build in progress) never skips.
+    local skipFirst
     M.TrackRefresh(ctx, function()
-        if ui.elementPanel:IsVisible() then P.ElementList.Layout(ui.elementPanel) end
+        local skip = skipFirst
+        skipFirst = false
+        if not skip and ui.elementPanel:IsVisible() then P.ElementList.Layout(ui.elementPanel) end
     end)
     body:SetScript("OnSizeChanged", function()
-        if Shell.PageAttached(ui) then Layout(ui) end
+        if not Shell.PageAttached(ui) then return end
+        -- The size the last Layout used (the build's own): the list stands, the inspector (cleared on show) repaints as Paint would.
+        if body:GetWidth() == ui.laidWidth and body:GetHeight() == ui.laidHeight then
+            if ui.laidWidth >= 200 then mod.inspector.Refresh(ui) end
+            return
+        end
+        Layout(ui)
     end)
     Layout(ui)
+    if skipFirst == nil and ui.elementPanel.contentHeight then skipFirst = true end
     ui.building = nil
     return ui
 end

@@ -85,11 +85,12 @@ local function PresenceLabel(ui, def)
     return on and Tr("On") or Tr("Off")
 end
 
--- Why the switch cannot change now, or nil.
-local function Locked(ui, def)
+-- Why the switch cannot change now, or nil. key, on, rule: Presence's values when the parts list just read them (a
+-- nil key reads them here).
+local function Locked(ui, def, key, _, rule)
     local part = OwnPart(def)
     if not part then return Elements.Locked(ui, def) end
-    local key, _, rule = Presence(ui, def)
+    if key == nil then key, _, rule = Presence(ui, def) end
     if not key then return nil end
     if P.Combat() then return true end
     local enabled, reason = P.RuleEnabled(ID, rule, nil, true)
@@ -97,9 +98,9 @@ local function Locked(ui, def)
     return reason or true
 end
 
--- On the plate: its switch is on and no other setting (or Blizzard) hides it.
-local function On(ui, def)
-    local key, on = Presence(ui, def)
+-- On the plate: its switch is on and no other setting (or Blizzard) hides it. key, on: as Locked's.
+local function On(ui, def, key, on)
+    if key == nil then key, on = Presence(ui, def) end
     if key and not on then return false, key end
     local blocker = Elements.Blocker(ui, def)
     if blocker then return false, type(blocker) == "string" and blocker or nil end
