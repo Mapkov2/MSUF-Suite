@@ -52,11 +52,15 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     assert(options.Set(ID, BAR .. "Dock", dock.FREE))
     CheckPoint("CENTER", 0, 0)
     assert(history == 1 and config.bar1Y == previousY, "undocking must make one history entry for the selected bar")
-    local mover = assert(world.movers[OWNER .. "/" .. BAR])
+    -- A bar added outside Edit Mode gets its mover when Edit Mode opens (Suite.lua ApplyModule).
+    assert(not world.movers[OWNER .. "/" .. BAR], "a refresh outside Edit Mode registered a mover")
+    S.SetEditMode(true)
+    local mover = assert(world.movers[OWNER .. "/" .. BAR], "Edit Mode opened without the new bar's mover")
     assert(mover.movePosition({ state = mover.captureState(), deltaX = 30, deltaY = -21, phase = "commit" }))
     CheckPoint("CENTER", 30, -21)
     assert(options.Set(ID, BAR .. "Dock", dock.FREE))
     CheckPoint("CENTER", 30, -21)
+    S.SetEditMode(false)
 
     assert(S.Set(ID, BAR .. "Dock", dock.TOP))
     local companion = Suite.DataTextPresetValues("minimap", 42, config)

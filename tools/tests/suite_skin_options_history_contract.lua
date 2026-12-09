@@ -32,8 +32,9 @@ skin.Safety = { Dispatch = function(callback, ...)
     end
     return unpack(results, 2)
 end }
-local engineListener
-skin.Registry = { AddListener = function(_, callback) engineListener = callback end }
+local engineListener, stopped
+skin.Registry = { AddListener = function(_, callback) engineListener = callback end,
+    RemoveListener = function(owner) stopped = owner end }
 -- Retail and Forever always have C_Timer; this stand-in repaints at once.
 local function RunAtOnce(_, callback) callback() end
 C_Timer = { After = RunAtOnce }
@@ -156,6 +157,9 @@ end
 -- change repaints once, not again for its own notification.
 local timers = {}
 C_Timer = { After = function(_, callback) timers[#timers + 1] = callback end }
+-- They are heard while a Skinning surface shows, here the standalone window.
+local window = Shown(true)
+options.embeddedHost, options.windowState = nil, { window = window }
 local repaints = 0
 options.TrackRefresh(function() repaints = repaints + 1 end)
 for _ = 1, 5 do engineListener(options, "color", "accent") end
@@ -170,6 +174,11 @@ engineListener(options, "color", "accent")
 options.CommitUserChange("Click")
 for index = 1, #timers do timers[index]() end
 assert(repaints == 1, "one click repainted the options " .. repaints .. " times")
+-- A repaint queued while no surface shows stops listening; the next surface's OnShow (RefreshAll) listens again.
+window.shown, repaints = false, 0
+engineListener(options, "color", "accent")
+timers[#timers]()
+assert(repaints == 0 and stopped == options, "a closed Skinning surface still repaints or hears the engine")
 C_Timer = { After = RunAtOnce }
 
 -- Every search entry names a control that exists on the page it opens, and

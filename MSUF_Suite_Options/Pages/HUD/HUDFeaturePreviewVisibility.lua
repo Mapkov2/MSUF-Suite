@@ -75,7 +75,7 @@ function Scene.paint(ui, config)
         ui.dimDelay, ui.hudDim = config.delay, dim
         ui.dimReady = dim and config.delay == 0
         if dim and config.delay > 0 then
-            ui.dimTimer = C_Timer.NewTimer(config.delay, function()
+            ui.dimTimer = P.MenuTimer.NewTimer(config.delay, function()
                 ui.dimTimer, ui.dimReady = nil, true
                 ui:Paint()
             end)

@@ -525,7 +525,7 @@ function List.Find(panel)
 end
 
 -- Ctrl+F focuses the field while the page shows. The watcher passes every other key on; it hides in combat,
--- where it may not change that.
+-- where it may not change that. It hears the combat events only while `owner` shows.
 local function WatchKeys(panel, owner)
     local watcher = CreateFrame("Frame", nil, owner)
     if not (watcher.EnableKeyboard and watcher.SetPropagateKeyboardInput) then return end
@@ -539,13 +539,18 @@ local function WatchKeys(panel, owner)
         List.Find(panel)
         C_Timer.After(0, function() if not P.Combat() then self:SetPropagateKeyboardInput(true) end end)
     end)
-    watcher:RegisterEvent("PLAYER_REGEN_DISABLED")
-    watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
     watcher:SetScript("OnEvent", function(self, event)
         self:SetShown(event == "PLAYER_REGEN_ENABLED")
         if event == "PLAYER_REGEN_DISABLED" then panel.find.box:ClearFocus() end
     end)
-    watcher:SetShown(not P.Combat())
+    local function Shown()
+        watcher:RegisterEvent("PLAYER_REGEN_DISABLED")
+        watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+        watcher:SetShown(not P.Combat())
+    end
+    owner:HookScript("OnShow", Shown)
+    owner:HookScript("OnHide", function() watcher:UnregisterAllEvents() end)
+    if owner:IsVisible() then Shown() end
 end
 
 -- A popup's results close on a click outside the field and the results.

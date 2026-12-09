@@ -20,11 +20,11 @@ local function Current(session)
         and session.source == P.Get(ID, session.block) and not P.Combat()
 end
 
-Suite.Registry.AddListener(Picker, function(_, domain)
+P.listeners[Picker] = function(_, domain)
     if domain ~= "profile" then return end
     epoch, detailSession = epoch + 1, nil
     if popup then popup:Hide() end
-end)
+end
 local hookedAnchors = setmetatable({}, { __mode = "k" })
 local GROUPS = {
     { "Everyday", { "clock", "date", "gold", "sessionGold", "todayGold", "bags", "durability", "location", "coordinates" } },

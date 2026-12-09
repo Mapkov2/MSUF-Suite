@@ -90,7 +90,7 @@ function Preview.Play(ui)
     -- Match the actual banner: fade-in and the display clock start together;
     -- only the one-shot deadline starts the independent fade-out group.
     local timer
-    timer = C_Timer.NewTimer(duration, function()
+    timer = P.MenuTimer.NewTimer(duration, function()
         if ui.dismissTimer ~= timer then return end
         ui.dismissTimer = nil
         if ui.playing and ui.id == "announcements" and ui.host:IsVisible() then

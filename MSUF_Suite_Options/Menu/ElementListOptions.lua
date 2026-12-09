@@ -422,7 +422,7 @@ end
 function List.ReleaseKeys(panel, row)
     if not panel.options.keyboard then return end
     row:HookScript("OnLeave", function()
-        C_Timer.After(KEYS_RELEASE_DELAY, function()
+        P.MenuTimer.After(KEYS_RELEASE_DELAY, function()
             if panel.focused and not panel:IsMouseOver() then List.Blur(panel) end
         end)
     end)

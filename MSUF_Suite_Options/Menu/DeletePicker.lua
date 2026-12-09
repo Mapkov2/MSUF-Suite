@@ -136,9 +136,9 @@ local function Ensure()
         SetHovered(self)
         self.anchor, self.snapshot, self.ready, self.selected, self.spec, self.accept = nil, nil, nil, nil, nil, nil
     end)
-    P.Suite.Registry.AddListener(self, function(_, domain)
+    P.listeners[self] = function(_, domain)
         if domain == "profile" then self:Hide() end
-    end)
+    end
     self.SmartNavigationCloseHandler = function()
         self:Hide()
         return true

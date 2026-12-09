@@ -157,7 +157,7 @@ function Q.Play(ui)
     end
     local function After(delay, callback)
         local timer
-        timer = C_Timer.NewTimer(delay, function()
+        timer = P.MenuTimer.NewTimer(delay, function()
             if state.timer ~= timer then return end
             state.timer = nil
             if ui.playing and ui.id == ID and ui.host:IsVisible() then callback() end

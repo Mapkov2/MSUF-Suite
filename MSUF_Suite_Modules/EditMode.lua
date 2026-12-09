@@ -316,6 +316,8 @@ end
 -- Opens MSUF Edit Mode, preferably with the given element selected.
 function S.OpenEditMode(id, elementID, strict, showPopup)
     if NS.IsCombatLocked() then return false end
+    -- A refresh outside Edit Mode registers no new mover (Suite.lua ApplyModule).
+    if id and S.states[id] and S.states[id].active then S.RefreshEditMover(id) end
     local api = API()
     if api and id and owners[id] and api.EnterEditMode then
         local owner = OwnerName(id)
@@ -343,6 +345,12 @@ function S.SetEditMode(active)
     active = active == true
     if S.editMode == active then return end
     S.editMode = active
+    -- Movers a refresh created outside Edit Mode register now; the loop below re-applies their module.
+    if active then
+        for id, state in pairs(S.states) do
+            if state.active and not owners[id] then S.RefreshEditMover(id) end
+        end
+    end
     for id in pairs(owners) do
         if S.states[id].active and S.states[id].editMode ~= active then
             local instance=S.instances and S.instances[id]
@@ -353,8 +361,12 @@ function S.SetEditMode(active)
     end
 end
 
--- The controller calls this right after the module started or refreshed.
+-- The controller calls this when a module starts and after each refresh in Edit Mode. Edit Mode entry registers
+-- the movers a module adds later (S.SetEditMode), so a module that starts without one still listens for it.
 function S.RefreshEditMover(id)
     local instance = S.instances[id]
-    if instance.RegisterMovers then instance:RegisterMovers() end
+    if not instance.RegisterMovers then return end
+    instance:RegisterMovers()
+    local api = not (anyListener or sessionAPI) and API()
+    if api then EnsureSession(api) end
 end

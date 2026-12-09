@@ -112,6 +112,8 @@ C_Timer = { NewTimer = function(delay, callback)
     timer = { delay = delay, run = callback, Cancel = function(self) self.cancelled = true end }
     return timer
 end }
+-- The samples schedule on the menu's timer (the host MenuTimer, cancelled when the window closes).
+F.optionsNS.MenuTimer = C_Timer
 Enum.StatusBarInterpolation = { ExponentialEaseOut = 1 }
 F.optionsNS.HUDPreview.Play(preview)
 assert(row.count.text == "1 / 6")

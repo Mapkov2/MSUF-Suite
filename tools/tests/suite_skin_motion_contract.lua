@@ -1016,10 +1016,11 @@ NS.Theme.SetAppearance("reduceMotion", false)
 -- The actual Options callback also accepts already-running legacy providers.
 local pageCallback, providedClient
 local compatibilitySuite = { SuiteOrder = {}, Menu = {}, Skin = { RegisterMenu = Noop, Acquire = function() return providedClient end },
+    Registry = { profiles = 0, AddListener = Noop, RemoveListener = Noop },
     HostBridge = { WatchMenuContent = function(_, callback) pageCallback = callback end,
         RegisterPageResets = function() return "test" end, RegisterPageExtension = function() return false end } }
 local compatibilityOptions = { LoadEditors = function() return true end, Suite = compatibilitySuite, M = { navItems = {} }, S = {}, catalog = {}, pages = {},
-    Refresh = function() end }
+    listeners = {}, Refresh = function() end, Get = function() end }
 -- The actual Register file also registers icon-skin areas. Use its real
 -- core catalog metadata while keeping the motion provider boundary isolated.
 local iconCatalog = { Client = NS.Client, Text = function(text) return text end }

@@ -504,6 +504,8 @@ local S = {
         return true
     end,
     Install = function(_, module) installed = module end,
+    -- The menu repaint after a Shared texture change (Textures.lua) has no menu here.
+    MenuChanged = function() end,
 }
 S.NameplateUnits, S.NameplateUnit = {}, {}
 for index = 1, 40 do

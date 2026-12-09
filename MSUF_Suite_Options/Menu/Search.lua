@@ -425,7 +425,7 @@ local function QualityOfLifeRows(rows, page, modules, pageRow, checkpoint)
     local categories, features = P.QualityOfLifeCategories, P.QualityOfLifeSearchFeatures
     if type(categories) ~= "table" or type(features) ~= "table" then return false end
     -- Keep cold search row ordering identical without sorting an unseen page
-    -- during ADDON_LOADED. Later page builds also re-sort for locale changes.
+    -- during ADDON_LOADED.
     if not P.qualityOfLifeSorted then P.SortQualityOfLifeCategories() end
     PrepareFeatureWords()
     local particles = Suite.L and rawget(Suite.L, "msufsuite.search.particles")
@@ -789,9 +789,9 @@ end
 Suite.HostBridge.RegisterSearchTargetResolver(M, "MSUF_Suite.FormerVisibility", ResolveFormerVisibility)
 
 if M.RegisterSearchAvailability then M.RegisterSearchAvailability("MSUF_Suite", P.SearchRowAvailable) end
-Suite.Registry.AddListener(P.SearchRows, function(_, domain)
+P.listeners[P.SearchRows] = function(_, domain)
     if domain == "profile" then
         P.ForgetAvailability()
         P.InvalidateSearch()
     end
-end)
+end

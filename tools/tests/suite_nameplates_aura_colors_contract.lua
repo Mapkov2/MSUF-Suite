@@ -638,11 +638,11 @@ assert(writes == disabledWrites, "disabled detached helpers kept repainting")
 
 local listener, watcher, changes = nil, nil, 0
 NS.DB = {}
-NS.Registry = { AddListener = function(_, callback) listener = callback end }
 local config = { enemyAuraColorsEnabled = false, enemyAuraColorsAll = "ffffff", enemyAuraColorsNone = "dddddd",
     enemyAuraColorsIndividual = false, enemyAuraColorsNoneEnabled = false, enemyAuraColorsData = encoded }
 local P = { catalog = { nameplates = { rules = { enemyAuraColorsEnabled = {}, neutralAuraColorsEnabled = {} } } }, Suite = NS, Combat = function() return combat end, Refresh = function() end,
-    S = { Config = function() return config end }, Get = function(_, key) return config[key] end }
+    S = { Config = function() return config end, MenuChanged = function() end }, Get = function(_, key) return config[key] end,
+    listeners = {} }
 function P.Set(_, key, value) changes = changes + 1; config[key] = value; return true end
 function P.SetMany(_, values)
     changes = changes + 1
@@ -659,6 +659,8 @@ CreateFrame = function()
 end
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesAuraDraft.lua"))("MSUF_Suite_Options", P)
 local D = P.NameplatesAuraDraft
+-- The page's profile listener (Register.lua fans profile notifications out to P.listeners while the menu is open).
+listener = P.listeners[D]
 spec = 101
 combat = true
 D.Set("enemyAuraColorsEnabled", true)

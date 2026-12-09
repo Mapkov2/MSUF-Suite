@@ -316,7 +316,7 @@ local function PortalPopup()
     frame.note = P.Text(frame.content, "Until the game sends the current season, every learned portal is listed.",
         0, -2, PORTAL_WIDTH - 48)
     frame.empty = P.Text(frame, "No matching portals.", 14, -160, PORTAL_WIDTH - 48)
-    NS.Registry.AddListener(frame, function(_, domain) if domain == "profile" then frame:Hide() end end)
+    P.listeners[frame] = function(_, domain) if domain == "profile" then frame:Hide() end end
     frame:Hide()
     return frame
 end

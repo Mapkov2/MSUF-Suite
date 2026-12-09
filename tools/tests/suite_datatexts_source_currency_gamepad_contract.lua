@@ -44,7 +44,7 @@ local function New(gamepad)
             return menu
         end
     end
-    local P = { Suite = W.Suite, S = { Config = function() return config end }, T = {}, HM = {},
+    local P = { Suite = W.Suite, S = { Config = function() return config end }, T = {}, HM = {}, listeners = {},
         Tr = function(value) return value end, Combat = function() return W.combat end,
         M = { TrackRefresh = function(_, callback) callback() end }, Meta = function() return {} end,
         Get = function(_, key) return config[key] end,

@@ -125,7 +125,8 @@ assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateTextureRegions.lua"))("Name
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Textures.lua"))("Nameplates", private)
 local textures = private.Textures
 local refreshed = 0
-private.Suite = { Apply = function(id)
+-- The menu repaint that follows a plate refresh (Suite.lua MenuChanged) is not under test here.
+private.Suite = { MenuChanged = function() end, Apply = function(id)
     assert(id == "nameplates")
     refreshed = refreshed + 1
     textures.Configure(Views(config), {})

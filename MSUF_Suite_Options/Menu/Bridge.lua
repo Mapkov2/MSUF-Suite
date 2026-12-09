@@ -12,7 +12,8 @@ P.W, P.T = setmetatable({}, { __index = widgets }), setmetatable({}, { __index =
 -- and read Menu2's per-widget state only through these functions.
 P.HM = Suite.HostBridge.Menu2(M)
 P.catalog, P.order = Suite.SuiteCatalog, Suite.SuiteOrder
-P.pages = {}
+-- listeners: owner -> profile callback, heard while the window is open (Register.lua). MenuTimer tasks end with it.
+P.pages, P.listeners, P.MenuTimer = {}, {}, M.MenuTimer or C_Timer
 local S, T, HM = P.S, P.T, P.HM
 
 -- Suite-owned menu chrome uses the host's font roles and selected font.
@@ -266,7 +267,6 @@ function P.InvalidateSearch() end
 
 -- Repaints the visible suite page; controller changes queued in combat reach
 -- the menu through Suite.Options.RefreshAll (set in Register.lua).
-local trackerEnabled
 function P.Refresh()
     local repaint = rawget(P, "RefreshMinimapPreview")
     if repaint then repaint() end
@@ -275,13 +275,6 @@ function P.Refresh()
     if rawget(P, "RefreshSkinPageShape") then P.RefreshSkinPageShape() end
     if rawget(P, "RefreshDataTextPageShape") then P.RefreshDataTextPageShape() end
     if M.RequestRefresh then M.RequestRefresh(nil, "suite") end
-    local enabled = P.Get("objectives", "enabled") == true
-    local changed = trackerEnabled ~= nil and trackerEnabled ~= enabled
-    trackerEnabled = enabled
-    if changed then
-        P.Confirm("quest-tracker-reload", Tr("Reload the UI now to finish switching quest trackers?"),
-            function() if not P.Combat() then ReloadUI() end end)
-    end
 end
 
 -- Combat refuses from PLAYER_REGEN_DISABLED on, while InCombatLockdown() is
@@ -305,21 +298,19 @@ function P.Combat() return Suite.InCombat() end
 -- there the pages use the runtime only once a module loaded it, as before.
 local GENERIC_CONFIRMATION, GENERIC_INPUT_BOX = "GENERIC_CONFIRMATION", "GENERIC_INPUT_BOX"
 local questions = {}
-local answerSessions, questionEpoch = {}, 0
-Suite.Registry.AddListener(questions, function(_, domain)
-    if domain == "profile" then answerSessions, questionEpoch = {}, questionEpoch + 1 end
-end)
+-- An answer or a guard ends with its profile: a profile notification counts up Suite.Registry.profiles.
+local answerSessions = {}
 
 function P.ProfileGuard()
-    local profile, epoch = Suite.DB, questionEpoch
-    return function() return profile == Suite.DB and epoch == questionEpoch and not P.Combat() end
+    local profile, epoch = Suite.DB, Suite.Registry.profiles
+    return function() return profile == Suite.DB and epoch == Suite.Registry.profiles and not P.Combat() end
 end
 
 local function BoundAnswer(key, onAccept)
-    local session = { profile = Suite.DB, epoch = questionEpoch }
+    local session = { profile = Suite.DB, epoch = Suite.Registry.profiles }
     answerSessions[key] = session
     return function(...)
-        if answerSessions[key] ~= session or session.profile ~= Suite.DB or session.epoch ~= questionEpoch or P.Combat() then return end
+        if answerSessions[key] ~= session or session.profile ~= Suite.DB or session.epoch ~= Suite.Registry.profiles or P.Combat() then return end
         answerSessions[key] = nil
         return onAccept(...)
     end
@@ -698,7 +689,8 @@ local function SecureOverlay()
         SecureForward(owner, "OnLeave")
     end)
     secure:SetScript("OnEvent", SecureCombat)
-    secure:RegisterEvent("PLAYER_REGEN_DISABLED")
+    secure:HookScript("OnShow", function(self) self:RegisterEvent("PLAYER_REGEN_DISABLED") end)
+    secure:HookScript("OnHide", function(self) self:UnregisterEvent("PLAYER_REGEN_DISABLED") end)
     secure:Hide()
     RegisterStateDriver(secure, "visibility", "[combat] hide")
     return secure

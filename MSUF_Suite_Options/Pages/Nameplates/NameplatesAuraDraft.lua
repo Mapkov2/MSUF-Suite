@@ -63,7 +63,8 @@ local function Flush()
     draft = nil
     if pending and valid then P.SetMany("nameplates", pending.values) end
     if watcher then watcher:UnregisterEvent("PLAYER_REGEN_ENABLED") end
-    P.Refresh()
+    -- Combat may have ended after the window closed: then the menu repaints at its next open.
+    S.MenuChanged()
 end
 
 function D.Set(key, value)
@@ -239,9 +240,9 @@ function D.ResetColors(scope)
     for key, value in pairs(values) do D.Set(key, value) end
 end
 
-NS.Registry.AddListener(D, function(_, domain)
+P.listeners[D] = function(_, domain)
     if domain ~= "profile" then return end
     draft, D.selected = nil, nil
     colorEpoch = colorEpoch + 1
     if watcher then watcher:UnregisterEvent("PLAYER_REGEN_ENABLED") end
-end)
+end

@@ -364,14 +364,16 @@ do
         assert(id == "actionTracker")
         notifications = notifications + 1
     end
+    -- Outside Edit Mode a dock change notifies no mover: Edit Mode entry re-reads them (EditMode.lua S.SetEditMode).
     S.RefreshActionTrackerMeterAnchor()
     local point = M.host.point
     assert(point[1] == "BOTTOMLEFT" and point[2] == header and point[3] == "TOPLEFT"
-        and point[4] == -1 and point[5] == 0 and not mover.isEnabled(),
+        and point[4] == -1 and point[5] == 0 and not mover.isEnabled() and notifications == 0,
         "the first icon does not follow the meter's scaled top-left edge")
-    header = nil
+    header, S.editMode = nil, true
     S.RefreshActionTrackerMeterAnchor()
-    assert(M.host.point[2] == UIParent and mover.isEnabled() and notifications == 2,
+    S.editMode = false
+    assert(M.host.point[2] == UIParent and mover.isEnabled() and notifications == 1,
         "turning off the meter kept the tracker docked")
 end
 

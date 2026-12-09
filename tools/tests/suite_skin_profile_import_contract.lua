@@ -73,6 +73,8 @@ for _, file in ipairs({ "Platform", "SuiteCatalog", "Catalog/Tooltips" }) do
     Load("MSUF_Suite/Core/" .. file .. ".lua", core, "MSUF_Suite")
 end
 NS.SuiteCore = function() return core end
+-- No MSUF menu is loaded here, so the import confirmation's timer runs on C_Timer (Shell/Widgets.lua).
+core.HostBridge = { LoadedMenu = Noop }
 for _, file in ipairs({ "Defaults", "DefaultsLooks", "Database", "DatabaseProfiles", "DeflateSize", "ProfileIO" }) do
     Load("MSUF_Suite_Skin/Core/" .. file .. ".lua", NS)
 end

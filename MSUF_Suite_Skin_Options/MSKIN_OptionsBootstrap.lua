@@ -76,11 +76,19 @@ end
 -- Engine notifications arrive once per setting write, so a slider drag or a
 -- color picker move sends many per frame. They share one repaint on the next
 -- frame; a direct RefreshAll (a finished user change, a page switch) makes a
--- pending one unnecessary.
+-- pending one unnecessary. They are heard while a surface shows: each
+-- surface's OnShow repaints through RefreshAll, which starts listening, and a
+-- queued repaint that finds no surface shown stops it.
 local refreshQueued = false
+
+local function SurfaceShown()
+    local host, window = O.embeddedHost, O.windowState and O.windowState.window
+    return host ~= nil and host:IsVisible() or window ~= nil and window:IsShown()
+end
 
 function O.RefreshAll()
     refreshQueued = false
+    NS.Registry.AddListener(O, O.QueueRefresh)
     RunList(shellRefreshers)
     for index = 1, #pageRefreshers do
         local entry = pageRefreshers[index]
@@ -91,7 +99,10 @@ function O.RefreshAll()
 end
 
 local function RunQueuedRefresh()
-    if refreshQueued then O.RefreshAll() end
+    if not refreshQueued then return end
+    if SurfaceShown() then return O.RefreshAll() end
+    refreshQueued = false
+    NS.Registry.RemoveListener(O)
 end
 
 function O.QueueRefresh()
@@ -285,5 +296,3 @@ function O.DiscardLastChange(label)
     end
     return false
 end
-
-NS.Registry.AddListener(O, O.QueueRefresh)

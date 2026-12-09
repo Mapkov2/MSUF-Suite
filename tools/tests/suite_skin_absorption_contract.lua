@@ -2056,6 +2056,8 @@ local pages = { "dashboard", "looks", "icons", "colors", "typography", "geometry
     "skins", "coverage", "hud", "profiles", "advanced" }
 for _, key in ipairs(pages) do assert(options.GetPageDefinition(key), "Missing skin submenu " .. key) end
 local host = assert(options.Mount(new_frame("Frame", "SkinMount", UIParent), 980, 900))
+-- The options hear engine notifications while their host is visible; these frames have no IsVisible.
+host.IsVisible = host.IsShown
 assert(namespace.MountOptions(new_frame("Frame", "SuiteMenuMount", UIParent), 980, 900) == host,
     "Suite skin API did not mount its own embedded editor")
 assert(host:ShowPage("looks") and host.key == "looks")

@@ -58,7 +58,7 @@ end
 
 local function RefreshNameplates()
     private.Suite.Apply("nameplates")
-    if NS.Options then NS.Dispatch(NS.Options.RefreshAll) end
+    private.Suite.MenuChanged()
 end
 
 -- True while a plate type shows MSUF's shared bar look (its own bar override is off).

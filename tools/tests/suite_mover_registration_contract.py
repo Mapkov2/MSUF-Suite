@@ -1,7 +1,8 @@
 """Edit Mode movers are registered once per Enable or Refresh.
 
 The controller (MSUF_Suite/Core/Suite.lua ApplyModule) calls S.RefreshEditMover
-right after every module Enable and Refresh, and that calls the module's
+right after every module Enable and every Refresh in Edit Mode (Edit Mode entry
+and Move register the rest), and that calls the module's
 RegisterMovers (MSUF_Suite_Modules/EditMode.lua). A module that also calls it
 from its own Enable or Refresh registers twice per start: the DataTexts bars
 even drop and re-add their whole owner each time (Movers.Register). Only the

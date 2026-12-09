@@ -22,6 +22,8 @@ local ApplyVisibility = Visibility.Apply
 local EDIT_OWNER, EDIT_ID = "MSUFSuite.Skin", "microBar"
 local owner, bar, place, applyOwned
 local editProfile, editEpoch = nil, 0
+-- True while an MSUF Edit Mode session runs (onSessionChanged); a session start syncs every mover.
+local session = false
 
 -- owner is the OwnedMicroBar table (active, suspended) and bar its frame,
 -- created once. place(settings) puts the bar at its saved position;
@@ -188,6 +190,7 @@ local editElement = {
         return place(settings)
     end,
     onSessionChanged = function(enabled)
+        session = enabled == true
         Visibility.SetEditSession(enabled)
         if owner.active and not owner.suspended then
             ApplyVisibility(Settings())
@@ -222,8 +225,8 @@ function EditMode.Register()
 end
 
 function EditMode.RefreshOwner()
-    local api = EditAPI()
-    if EditMode.registered and api and api.RefreshOwner then api.RefreshOwner(EDIT_OWNER) end
+    local api = session and EditMode.registered and EditAPI()
+    if api and api.RefreshOwner then api.RefreshOwner(EDIT_OWNER) end
 end
 
 function EditMode.Enter()

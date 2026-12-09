@@ -1503,13 +1503,15 @@ do (function()
     local ui = assert(Page.ui, "the HUD page has no tabs")
     local ids = { "objectives", "runSummary", "announcements", "afkScreen" }
     local saved, historyBefore = {}, historyWrites
-    local timerAPI, now, pending = C_Timer, 0, {}
+    local timerAPI, menuTimer, now, pending = C_Timer, optionsNS.MenuTimer, 0, {}
     C_Timer = { NewTimer = function(delay, callback)
         local timer = { due = now + delay, callback = callback }
         function timer:Cancel() self.cancelled = true end
         pending[#pending + 1] = timer
         return timer
     end }
+    -- The samples' timers are menu tasks (Bridge.lua P.MenuTimer); this host has no MenuTimer.
+    optionsNS.MenuTimer = C_Timer
     local function Advance(seconds)
         now = now + seconds
         for _, timer in ipairs(pending) do
@@ -1627,7 +1629,7 @@ do (function()
         for key, value in pairs(values) do S.Config(id)[key] = value end
     end
     Preview.SetMode(tracker, "quests")
-    C_Timer = timerAPI
+    C_Timer, optionsNS.MenuTimer = timerAPI, menuTimer
     -- Each HUD switch changes only its feature; the quest tracker's switch offers a reload.
     local switches, questions, reloads = {}, {}, 0
     local oldConfirm, oldReload, oldCombat = S.Confirm, ReloadUI, InCombatLockdown
@@ -3083,9 +3085,13 @@ do
     -- PLAYER_REGEN_DISABLED comes before the lockdown: the overlay lets go of
     -- the menu then and no hover takes it back until combat ends.
     extra.scripts.OnEnter(extra)
+    -- The client runs the overlay's OnShow and OnHide as it shows and hides; these stubs do not.
+    overlay.scripts.OnShow(overlay)
     assert(overlay.shown and overlay.events.PLAYER_REGEN_DISABLED, "the overlay does not watch the combat start")
     overlay.scripts.OnEvent(overlay, "PLAYER_REGEN_DISABLED")
     assert(not overlay.shown and #overlay.points == 0, "the combat start left the secure overlay on the menu")
+    overlay.scripts.OnHide(overlay)
+    assert(not overlay.events.PLAYER_REGEN_DISABLED, "a hidden overlay still watches the combat start")
     extra.scripts.OnEnter(extra)
     assert(not overlay.shown, "a hover in the combat start attached the secure overlay")
     overlay.scripts.OnEvent(overlay, "PLAYER_REGEN_ENABLED")

@@ -438,7 +438,7 @@ end
 function S.RefreshActionTrackerMeterAnchor()
     if M.active and M.config.anchorTarget == DAMAGE_METER_ANCHOR then
         Place(M)
-        S.RefreshOwnedMovers(ID)
+        if S.editMode then S.RefreshOwnedMovers(ID) end
     end
 end
 

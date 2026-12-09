@@ -58,11 +58,11 @@ GameTooltip = { SetOwner = function(_, owner) tooltip.owner = owner end, Show = 
     SetSpellByID = function(_, id) tooltip.spell = id end, IsOwned = function(_, owner) return tooltip.owner == owner end,
     Hide = function() tooltip.owner = nil end }
 
+-- The pages' profile listeners (Register.lua fans profile notifications out to them while the menu is open).
 local listeners = {}
-local P = { S = {}, Tr = function(text) return text end,
+local P = { S = {}, Tr = function(text) return text end, listeners = listeners,
     Suite = { DungeonPortalSet = { ALL = 1, SEASON = 2, CUSTOM = 3 }, Finite = function(v) return type(v) == "number" end,
-        Safety = { IsForbidden = function() return false end },
-        Registry = { AddListener = function(owner, callback) listeners[owner] = callback end } },
+        Safety = { IsForbidden = function() return false end } },
     catalog = { dungeonPortals = { rules = { portalSet = { choices = { "All learned portals", "Current season", "Custom set" } } } } },
     T = { colors = { text = {} }, SkinEditBox = NOOP, StyleScrollFrame = NOOP,
         Button = function(parent, text) local button = Widget("Button", parent); button.text = text; return button end },

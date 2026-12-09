@@ -338,13 +338,13 @@ end
 -- shows them (NS.StatusText through MSUF_Suite_Options/Menu/Bridge.lua).
 local FAILED = "Stopped after an error"
 
--- Repaints the menu. A menu error is reported without failing the change
--- that was already applied.
--- NS.Options exists once the load-on-demand options addon has loaded.
+-- Repaints the menu; a menu error does not fail the change already applied. NS.Options exists once its addon
+-- loaded; it has RefreshAll only while its window is open, and a closed menu repaints on open.
 local function Changed()
     local options = NS.Options
-    if options then Dispatch(options.RefreshAll) end
+    if options and options.RefreshAll then Dispatch(options.RefreshAll) elseif options then options.stale = true end
 end
+S.MenuChanged = Changed
 
 -- Hands a module's saved CVars back. The load-on-demand runtime defines
 -- S.RestoreSaved; before it loads, no module has saved a CVar this session.
@@ -475,11 +475,13 @@ local function ApplyModule(id)
     instance.active = true
     instance.context = instance.context or S.NewContext(id)
     -- A completed callback is required before publishing an active state.
-    if state.active then instance:Refresh() else instance:Enable() end
+    local starting = not state.active
+    if starting then instance:Enable() else instance:Refresh() end
     state.active = true
     -- Followers or a nested apply may already have refreshed this transition.
     state.editMode = S.editMode == true
-    S.RefreshEditMover(id)
+    -- Outside Edit Mode only a start registers movers; Edit Mode entry registers the rest (S.SetEditMode).
+    if starting or state.editMode then S.RefreshEditMover(id) end
 end
 
 local function ApplyOne(id)
@@ -754,14 +756,16 @@ function S.Preset(kind)
     return true
 end
 
--- A profile switch starts every module afresh: a module stopped after an
--- error in the previous profile is tried again with the new settings.
+-- A profile switch starts every module afresh (retrying one stopped after an error); the menu's Applied runs at once,
+-- open or closed, as a switch can need a reload question.
 local function ApplyProfile(_, domain)
     if domain ~= "profile" then return end
     if NS.DB then Dispatch(S.Normalize, NS.DB) end
     Dispatch(NS.HostBridge.MigrateLegacyCastbarArtwork, NS.RootDB)
     for i = 1, #S.order do S.states[S.order[i]].error = nil end
     S.ApplyAll()
+    local options = NS.Options
+    if options then Dispatch(options.Applied) end
 end
 
 function S.Start()

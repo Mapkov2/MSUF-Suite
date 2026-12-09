@@ -441,7 +441,6 @@ local function FlushShapes(refreshed)
     end
     for key in pairs(marked) do marked[key] = nil end
 end
-Suite.HostBridge.OnIconSkinsChanged("MSUF_Suite_Options.shapes", FlushShapes)
 local function SkinArea(key, group, label, order, id, skinKeys, shapeKeys, ids, icon, borderKeys)
     areaWrites[key] = { id = id, skinKeys = skinKeys, shapeKeys = shapeKeys, ids = ids, borderKeys = borderKeys }
     local deferred
@@ -572,11 +571,58 @@ if added and M.frame then
     Suite.Print(P.Tr("Reload the interface to show the Suite pages in the MSUF menu."))
 end
 
+-- Switching quest trackers needs a reload. Applied asks when the tracker flipped: at once on a profile or spec
+-- switch (Suite.lua ApplyProfile, window open or closed), else with the menu's next RefreshAll.
+local trackerEnabled
+local function Applied()
+    local enabled = P.Get("objectives", "enabled") == true
+    local changed = trackerEnabled ~= nil and trackerEnabled ~= enabled
+    trackerEnabled = enabled
+    if changed then
+        P.Confirm("quest-tracker-reload", P.Tr("Reload the UI now to finish switching quest trackers?"),
+            function() if not P.Combat() then ReloadUI() end end)
+    end
+end
+-- RefreshAll, the pages' profile listeners (P.listeners) and the shape hook live while the window is open
+-- (MenuRuntime Resume to its quiesce), so a closed menu runs no Suite code. The next open repaints after a
+-- closed write (Suite.Options.stale) and replays a missed profile switch. A host without that runtime keeps them.
+local function RefreshAll()
+    Applied()
+    P.Refresh()
+end
+local function NotifyPages(_, domain, reason)
+    for owner, callback in pairs(P.listeners) do Suite.Dispatch(callback, owner, domain, reason) end
+end
+local closedAt
+local function Session(open)
+    local options = Suite.Options
+    options.RefreshAll = open and RefreshAll or nil
+    Suite.HostBridge.OnIconSkinsChanged("MSUF_Suite_Options.shapes", open and FlushShapes or nil)
+    if not open then
+        Suite.Registry.RemoveListener(P.listeners)
+        closedAt = closedAt or Suite.Registry.profiles
+        return
+    end
+    Suite.Registry.AddListener(P.listeners, NotifyPages)
+    if closedAt and closedAt ~= Suite.Registry.profiles then NotifyPages(nil, "profile") end
+    closedAt = nil
+    if options.stale then
+        options.stale = nil
+        RefreshAll()
+    end
+end
 Suite.Options = {
-    RefreshAll = function() P.Refresh() end,
+    Applied = Applied,
     BuildColorsCategory = function(ctx, builder) return P.BuildColorsCategory(ctx, builder) end,
     ApplyForeverStyle = function() return P.ApplyForeverStyle() end,
 }
+local runtime = M.MenuRuntime
+local sessions = runtime and runtime.Resume and runtime.SetQuiesceSettler
+if sessions then
+    hooksecurefunc(runtime, "Resume", function() Session(true) end)
+    runtime:SetQuiesceSettler("MSUF_Suite_Options", function() Session(false) end)
+end
+Session(not sessions or M.frame ~= nil and M.frame:IsShown())
 Suite.Menu.attached = true
 -- Seed transition tracking after the initialized Suite has attached its menu.
-P.Refresh()
+Applied()

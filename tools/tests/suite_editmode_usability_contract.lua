@@ -17,7 +17,8 @@ S.Set=function(id,k,v) return S.SetMany(id,{[k]=v}) end
 S.CommitEditPosition=function(id,values) if combat then return false end;return S.SetMany(id,values) end
 S.Apply=function() applies=applies+1 end
 S.Dispatch=function(fn,...) return pcall(fn,...) end
-S.instances.main={HideEditPreview=function() hides=hides+1 end}
+-- An active module has its instance (Suite.lua ApplyModule); Edit Mode entry asks it for its movers.
+S.instances.main,S.instances.secondary={HideEditPreview=function() hides=hides+1 end},{}
 local records={}
 MSUF_EditModeAPI={RegisterElement=function(owner,element) registers=registers+1;records[owner.."/"..element.id]=element;return true end,
     RegisterSessionListener=function(_,callback) S.session=callback end,IsActive=function() return false end,
@@ -132,6 +133,25 @@ do
     assert(mover.isEnabled() and free.origin.x == -28 and free.origin.y == -346,
         "the requested dock overrode the fallback position with no minimap")
     assert(mover.resetPosition() and config.dockBelowMinimap == false, "reset kept the active dock")
+end
+
+-- A module that starts without a mover still hears Edit Mode entry, which registers the one it added outside it.
+do
+    S.UnregisterEditElements("secondary")
+    S.UnregisterEditElements("objectives")
+    assert(not S.session, "the session listener outlived the last mover")
+    local added = false
+    configs.later, S.catalog.later, S.states.later = { x = 0, y = 0 }, { rules = rules }, { active = true }
+    S.instances.later = { RegisterMovers = function()
+        if added then S.RegisterOwnedMover("later", "bar", { label = "Bar", getFrame = function() return frame end, xKey = "x", yKey = "y" }) end
+    end }
+    S.RefreshEditMover("later")
+    assert(S.session and not records["MSUFSuite.later/bar"], "a module that started without a mover hears no Edit Mode entry")
+    added = true
+    NS.HostBridge = { RefreshSuppressedEditElements = function() end }
+    S.session(true)
+    assert(records["MSUFSuite.later/bar"], "Edit Mode entry did not register the mover added outside it")
+    S.session(false)
 end
 
 print("PASS shared owned mover visibility, explicit sizing, localization, save/discard/profile/combat lifecycle")

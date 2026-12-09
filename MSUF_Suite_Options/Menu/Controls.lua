@@ -1,12 +1,8 @@
 local _, P = ...
 local S, M, W, T, Tr, HM = P.S, P.M, P.W, P.T, P.Tr, P.HM
-local colorEpoch = 0
-local colorOwner = {}
-P.Suite.Registry.AddListener(colorOwner, function(_, domain)
-    if domain == "profile" then colorEpoch = colorEpoch + 1 end
-end)
 
-function P.ColorHistoryEpoch() return colorEpoch end
+-- A profile notification starts a new color history epoch.
+function P.ColorHistoryEpoch() return P.Suite.Registry.profiles end
 
 -- Skinning search reads declarations without running callbacks or building widgets.
 function P.SkinSearchRow(ctx, row, section, title, help)

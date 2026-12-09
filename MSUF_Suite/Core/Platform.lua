@@ -576,9 +576,10 @@ function Suite.Print(message)
 end
 
 -- Listeners are configuration-only. Registering one allocates no frame and
--- profile notifications never pass through MapkoSkin's registry.
+-- profile notifications never pass through MapkoSkin's registry. profiles
+-- counts the profile notifications, so a listener added later can tell one it missed.
 local listeners = {}
-Suite.Registry = {}
+Suite.Registry = { profiles = 0 }
 function Suite.Registry.AddListener(owner, callback)
     assert(PublicFunction(callback), "profile listener must be callable")
     listeners[owner] = callback
@@ -588,6 +589,7 @@ function Suite.Registry.RemoveListener(owner)
 end
 -- One failing listener is reported and does not stop the others.
 function Suite.Registry.NotifyListeners(domain, reason)
+    if domain == "profile" then Suite.Registry.profiles = Suite.Registry.profiles + 1 end
     local dispatch = Suite.Dispatch
     for owner, callback in pairs(listeners) do dispatch(callback, owner, domain, reason) end
 end

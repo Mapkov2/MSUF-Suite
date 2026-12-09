@@ -9,6 +9,16 @@ local revision = 0
 local covers = setmetatable({}, { __mode = "k" })
 -- owner -> { [watch] = true }: every watch whose owners map holds owner.
 local ownerWatches = {}
+-- Hears combat (StopAll) only while a fade runs.
+local events = CreateFrame("Frame")
+local function Track(record, playing)
+    Content.active[record] = playing
+    if playing then
+        events:RegisterEvent("PLAYER_REGEN_DISABLED")
+    elseif not next(Content.active) then
+        events:UnregisterEvent("PLAYER_REGEN_DISABLED")
+    end
+end
 
 -- A window whose owner presents the opening itself (the Character Glass view)
 -- skips the alpha fade over its whole native subtree. Its children's deferred
@@ -20,7 +30,7 @@ end
 local function Stop(record)
     if Content.active[record] then record.group:Stop() end
     record.token = nil
-    Content.active[record] = nil
+    Track(record, nil)
 end
 
 
@@ -78,7 +88,7 @@ function Content.InstantOpening(frame, explicitChange)
     if frame == root or Descendant(frame, root) then return root end
 end
 
-local function Finished(group) Content.active[group.record] = nil end
+local function Finished(group) Track(group.record, nil) end
 
 local function IsWindowWatch(watch)
     if not watch then return end
@@ -204,7 +214,7 @@ function Content.Play(frame, owner, token, window)
         record.alpha:SetToAlpha(alpha)
         record.toAlpha = alpha
     end
-    Content.active[record] = true
+    Track(record, true)
     record.group:Play()
     return true
 end
@@ -320,8 +330,6 @@ local function StopAll(_, event, key)
             or Safety.Read(record.target, "IsVisible") ~= true then Stop(record) end
     end
 end
-local events = CreateFrame("Frame")
-events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:SetScript("OnEvent", StopAll)
 NS.Registry.AddListener(Content, StopAll)
 function NS.PublicAPI.PlayContent(frame, owner, token)

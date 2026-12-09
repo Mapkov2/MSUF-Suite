@@ -150,6 +150,7 @@ EXTRA = {
     "suite_menu_ownership_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_auto_responses_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_menu_lifecycle_budget_contract.lua": [[flavor] for flavor in FLAVORS],
+    "suite_menu_closed_state_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_options_load_budget_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_minimap_sections_contract.lua": [[], ["Forever"]],
     "suite_skin_micro_bar_frame_contract.lua": [[flavor] for flavor in FLAVORS],

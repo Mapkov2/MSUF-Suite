@@ -30,9 +30,9 @@ local function PanelPass()
     if BankFrame:IsShown() and not NS.IsCombatLocked() then UpdateUIPanelPositions(BankFrame) end
 end
 
--- Edit Mode lists the bank while it is open.
+-- Edit Mode lists the bank while it is open (its entry reads the bank's state).
 local function MoverStateChanged()
-    if M.active then S.RefreshOwnedMovers("bags") end
+    if M.active and S.editMode then S.RefreshOwnedMovers("bags") end
 end
 
 local function InstallHooks()

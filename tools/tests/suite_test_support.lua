@@ -390,12 +390,16 @@ function Support.MenuOptions(root, flavor)
         DoesAddOnExist = function(name) return name:match("^MSUF_Suite") ~= nil end,
         GetAddOnEnableState = function() return 2 end,
         LoadAddOn = function() return false, "MISSING" end, GetNumAddOns = function() return 0 end,
+        GetAddOnMetadata = function() end,
     }
     env.InCombatLockdown = function() return false end
     env.C_CVar.GetCVar = function() return "1" end
     env.C_GameRules = { IsGameRuleActive = function() return false end }
+    -- A client string; the world stubs unknown globals as tables (the profile variants format this title).
+    env.TRAINING_ROOM_ENCOUNTER_PANEL_TITLE = "Training Room"
     local function LoadAddon(addon, ns)
-        for _, name in ipairs(Support.TocFiles(root, addon, flavor)) do
+        -- WoW Forever loads the Mainline TOC, as in the host world.
+        for _, name in ipairs(Support.TocFiles(root, addon, world.client.tocSuffix or flavor)) do
             local ok, err = world:LoadFile(root .. "/" .. addon .. "/" .. name, addon, ns)
             assert(ok, tostring(err))
         end

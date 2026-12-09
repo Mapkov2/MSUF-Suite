@@ -5,12 +5,17 @@ arg[3] = "coverage"
 local H = assert(loadfile(root .. "/tools/tests/suite_skin_menu_transitions_contract.lua"))()
 arg[3] = prior
 local NS, Frame = H.NS, H.Frame
+-- ContentMotion's frame hears combat only while a fade runs: it joins by its handler.
 local callbacks = {}
 for _, frame in ipairs(H.frames) do
-    if frame.events.PLAYER_REGEN_DISABLED then callbacks[#callbacks + 1] = frame end
+    local handler = frame.scripts.OnEvent
+    local content = handler and debug.getinfo(handler, "S").source:find("ContentMotion.lua", 1, true)
+    if frame.events.PLAYER_REGEN_DISABLED or content then callbacks[#callbacks + 1] = frame end
 end
 local function Edge()
-    for _, frame in ipairs(callbacks) do frame:Fire("OnEvent", "PLAYER_REGEN_DISABLED") end
+    for _, frame in ipairs(callbacks) do
+        if frame.events.PLAYER_REGEN_DISABLED then frame:Fire("OnEvent", "PLAYER_REGEN_DISABLED") end
+    end
 end
 local function LeaveCombat()
     for _, frame in ipairs(H.frames) do
@@ -41,6 +46,8 @@ for _, method in ipairs({ "Hide", "SetAlpha", "ClearAllPoints" }) do
         return native(self, ...)
     end
 end
+-- One visible fade keeps ContentMotion listening, so a combat scan over hidden records would count.
+Result("live-results")
 Edge()
 local base = Steps(Edge)
 assert(veilWrites == 0, "inactive cached focus veil received combat writes")
@@ -74,6 +81,7 @@ assert(not record.group:IsPlaying() and record.owner == nil, "unsafe visible res
 shown.protected = false
 shown:Hide()
 NS.ResultMotion.ReleaseOwner("hidden-results")
+NS.ResultMotion.ReleaseOwner("live-results")
 
 LeaveCombat()
 local parent = Frame(nil, true)

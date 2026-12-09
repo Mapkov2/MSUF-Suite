@@ -77,7 +77,8 @@ end
 -- A two-click confirmation on one button. Arm(subject) relabels the button
 -- and remembers what it was armed for; the arm expires on its own after
 -- `seconds` (a one-shot timer that ends only the arm it was started for), so
--- a much later click arms again instead of confirming.
+-- a much later click arms again instead of confirming. The host menu's
+-- MenuTimer drops that timer when the menu closes; hiding the button disarms it.
 function O.CreateConfirmation(button, restLabel, armedLabel, seconds)
     local confirmation = { arms = 0 }
     local function SetLabel(text) O.widgetStates[button].label:SetText(text) end
@@ -85,6 +86,7 @@ function O.CreateConfirmation(button, restLabel, armedLabel, seconds)
         confirmation.armed, confirmation.subject = nil, nil
         SetLabel(restLabel)
     end
+    button:HookScript("OnHide", confirmation.Disarm)
     -- True while armed for subject (nil for a button with one subject).
     function confirmation.IsArmed(subject)
         return confirmation.armed ~= nil and confirmation.subject == subject
@@ -94,7 +96,9 @@ function O.CreateConfirmation(button, restLabel, armedLabel, seconds)
         local arm = confirmation.arms
         confirmation.armed, confirmation.subject = arm, subject
         SetLabel(armedLabel)
-        C_Timer.After(seconds, function()
+        local menu = NS.SuiteCore().HostBridge.LoadedMenu()
+        local timers = menu and menu.MenuTimer or C_Timer
+        timers.After(seconds, function()
             if confirmation.armed == arm then confirmation.Disarm() end
         end)
     end

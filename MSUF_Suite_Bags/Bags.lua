@@ -406,7 +406,7 @@ function M:UpdateVisible()
 end
 
 local function RefreshMovers()
-    if M.active then S.RefreshOwnedMovers("bags") end
+    if M.active and S.editMode then S.RefreshOwnedMovers("bags") end
 end
 
 local function CombinedItemsUpdated()
