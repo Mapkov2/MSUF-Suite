@@ -13,6 +13,9 @@ local _, P = ...
 -- whether a layer is switched on and shown in the sample. List.Build adds
 -- ui.elementPanel (the frame; its fields stay readable) and ui.layerButtons
 -- (the preview squares, which the owner refreshes while it paints).
+-- The rows build with the layouts: a layout builds the rows that can show, the
+-- queue (panel.queue) the rest over the next frames, and List.BuildRest all of
+-- them at once where a row may be needed (the search, a jump, the keys).
 --
 -- model: the owner's data and rules, all functions take (ui, def) unless noted.
 --   GROUPS { id, title }, LIST { key, group, locked?, presence?, parent? } (presence:
@@ -81,6 +84,8 @@ local ROW, HEADER, TITLE, PAD, SQUARE, SEARCH, INDENT = 22, 24, 28, 6, 12, 24, 1
 List.BOTTOM = 4
 local GRAY = { 0.6, 0.6, 0.6 }
 local NONE = {}
+-- The rows the queue builds per frame: the rest of the Nameplates list (49 rows on the lowest menu) takes two frames.
+local ROWS_PER_FRAME = 25
 
 local function Accent() return T.colors.accent or T.colors.coreGlow or T.colors.text end
 List.Accent = Accent
@@ -223,6 +228,8 @@ local function Row(panel, def)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.def, row.label = def, label
     List.RowMarks(row)
+    -- A row built while the preview hovers its element carries the mark (List.Link).
+    if panel.linkedDef == def then row.linked:Show() end
     row.indent = options.indent and def.parent and INDENT or 0
     if not options.noEye then
         row.eye = Eye(panel, row, def.key)
@@ -403,6 +410,54 @@ local function RowState(panel, row)
 end
 List.RowState = RowState
 
+-- Whether a part is on: its row's paint, or the model's answer for a row still queued.
+local function Active(panel, row, def)
+    if row then return RowState(panel, row) end
+    return (panel.model.On(panel.ui, def))
+end
+
+-- A row joins the panel's lookups. The last one ends the queue and puts the rows in the model's order, as one
+-- build of them all left them.
+local function BuildRow(panel, def)
+    local row = Row(panel, def)
+    local rows, byKey, list = panel.rows, panel.rowByKey, panel.model.LIST
+    rows[#rows + 1], byKey[def.key] = row, row
+    if row.eye then panel.ui.layerButtons[#panel.ui.layerButtons + 1] = row.eye end
+    if #rows == #list then
+        panel.queue:Hide()
+        for index, each in ipairs(list) do rows[index] = byKey[each.key] end
+    end
+    return row
+end
+
+-- Builds up to `limit` of the rows still queued, in the model's order. Returns how many it built.
+local function BuildQueued(panel, limit)
+    local built = 0
+    for _, def in ipairs(panel.model.LIST) do
+        if built >= limit then break end
+        if not panel.rowByKey[def.key] then
+            BuildRow(panel, def)
+            built = built + 1
+        end
+    end
+    return built
+end
+
+-- Every row still queued, built now (a layout follows: the caller's). True when it built any.
+function List.BuildRest(panel)
+    return panel.queue:IsShown() and BuildQueued(panel, math.huge) > 0
+end
+
+-- The queue's frame (a child of the list: it pauses while the page is away); the frame that ends it lays the
+-- whole list out.
+local function NextRows(queue)
+    -- A frame shown in the click may update within that frame: the queue starts with the next one.
+    if GetTime() == queue.since then return end
+    local panel = queue:GetParent()
+    if BuildQueued(panel, ROWS_PER_FRAME) == 0 then queue:Hide() end
+    if not queue:IsShown() then List.Layout(panel) end
+end
+
 -- Read wrapped glyph height after assigning the drawable width. Center-anchored native status text clips at narrow widths.
 local function WrappedHeight(font, width)
     font:SetWidth(math.max(1, width))
@@ -486,39 +541,58 @@ local function Listed(panel, row)
     order[#order + 1] = row
 end
 
--- options.dimOff: every row in place (the On filter hides the off ones). A
--- folded group (options.fold) still counts its rows. row.slot: the rows the
--- keys reach before this one (the keys step from a row left out there).
-local function CollectRows(panel, group, folded)
-    local ui, model = panel.ui, panel.model
-    local on, total = 0, 0
-    for _, row in ipairs(panel.groupRows[group.id]) do
-        row.slot = #panel.order
-        if model.Applies(ui, row.def) then
-            total = total + 1
-            local active = RowState(panel, row)
-            if active then on = on + 1 end
-            if not folded and (active or not panel.onlyOn) then
-                Listed(panel, row)
-            else
-                row:Hide()
-            end
-        else
-            row:Hide()
-        end
-    end
-    return on, total, panel.onlyOn and on or total
+-- A part in an open group takes its room in the view (panel.room, List.Layout): its group's header above the first
+-- one, then at least a row. A queued part builds its row while room is left; past that its place stays a gap.
+local function TakeRoom(panel, row, def, first)
+    if first then panel.room = panel.room - HEADER end
+    -- The followed row scrolls into view after the layout: the rows that can show below it build too.
+    if def == panel.followDef then panel.room = panel.view end
+    if not row and panel.room > 0 then row = BuildRow(panel, def) end
+    panel.room = panel.room - (panel.options.rowHeight or ROW)
+    return row
 end
 
--- Default: the rows that are on in place, the rest collected in `off`.
+-- options.dimOff: every row in place (the On filter hides the off ones). A
+-- folded group (options.fold) still counts its rows. row.slot: the rows the
+-- keys reach before this one (the keys step from a row left out there). A queued part (none under the On filter:
+-- List.Layout builds them all) is listed whatever its state: its room comes first, then its paint or the model's count.
+local function CollectRows(panel, group, folded)
+    local ui, model = panel.ui, panel.model
+    local on, total, gaps, shown = 0, 0, 0, 0
+    for _, def in ipairs(panel.groupDefs[group.id]) do
+        local applies = model.Applies(ui, def)
+        local open = applies and not folded
+        local row = panel.rowByKey[def.key]
+        if open then
+            row = TakeRoom(panel, row, def, shown == 0)
+            shown = shown + 1
+        end
+        local active = applies and Active(panel, row, def)
+        if applies then total = total + 1 end
+        if active then on = on + 1 end
+        if row then row.slot = #panel.order end
+        if not (open and (active or not panel.onlyOn)) then
+            if row then row:Hide() end
+        elseif row then
+            Listed(panel, row)
+        else
+            gaps = gaps + 1
+        end
+    end
+    return on, total, panel.onlyOn and on or total, gaps
+end
+
+-- Default: the rows that are on in place, the rest collected in `off` (each
+-- row builds with its group's first layout: only the dimOff list waits).
 local function SplitRows(panel, group, off, folded)
     local ui, model = panel.ui, panel.model
     local shown, total = 0, 0
-    for _, row in ipairs(panel.groupRows[group.id]) do
+    for _, def in ipairs(panel.groupDefs[group.id]) do
+        local row = panel.rowByKey[def.key] or BuildRow(panel, def)
         row.slot = #panel.order
-        if model.Applies(ui, row.def) then
+        if model.Applies(ui, def) then
             total = total + 1
-            if not RowState(panel, row) and not row.def.locked then
+            if not RowState(panel, row) and not def.locked then
                 off[#off + 1] = row
             elseif folded then
                 shown = shown + 1
@@ -531,7 +605,7 @@ local function SplitRows(panel, group, off, folded)
             row:Hide()
         end
     end
-    return shown, total, total
+    return shown, total, total, 0
 end
 
 -- One group: its header, its rows and the group's button while one of its
@@ -542,11 +616,11 @@ local function LayoutGroup(panel, group, y, width, off)
     local button = panel.positions[group.id]
     local firstRow = #panel.order + 1
     local folded = List.Folded(panel, group.id)
-    local on, total, listed
+    local on, total, listed, gaps
     if panel.options.dimOff then
-        on, total, listed = CollectRows(panel, group, folded)
+        on, total, listed, gaps = CollectRows(panel, group, folded)
     else
-        on, total, listed = SplitRows(panel, group, off, folded)
+        on, total, listed, gaps = SplitRows(panel, group, off, folded)
     end
     if button then
         local selected = model.Current(panel.ui)
@@ -563,6 +637,8 @@ local function LayoutGroup(panel, group, y, width, off)
     for i = firstRow, #panel.order do
         y = List.Place(panel.order[i], panel.content, y, width)
     end
+    -- The queued rows (below the view): one row high each until the queue lays the list out.
+    y = y + gaps * (panel.options.rowHeight or ROW)
     if button and button:IsShown() then y = List.Place(button, panel.content, y, width) end
     if on == 0 and not panel.options.dimOff then y = y + 4 end
     return y, on
@@ -596,6 +672,16 @@ local function ClearOrder(panel)
     for index = #order, 1, -1 do order[index] = nil end
 end
 
+-- The room (px) this layout builds rows in, from `y` (under the pinned row): to the view's bottom edge (rows and headers
+-- count their least height, so a row past it cannot show), or unbounded up to the followed row (then panel.view). All
+-- rows build for the On filter (it lists a part by its state) and for a clip lower than one row (no settled height).
+local function Window(panel, y)
+    local seen = panel.clip:GetHeight() or 0
+    if panel.onlyOn or seen < (panel.options.rowHeight or ROW) then List.BuildRest(panel) end
+    panel.view = seen
+    panel.room = panel.followDef and math.huge or (panel.offset or 0) + seen - y
+end
+
 -- Lays the rows out for the sample shown: the rows that are on in their
 -- groups, the rest under the off group (or in place, options.dimOff). While
 -- the search field holds text (panel.query), the matching parts and settings
@@ -607,9 +693,14 @@ function List.Layout(panel)
     local off, onCount = panel.offRows, 0
     for index = #off, 1, -1 do off[index] = nil end
     List.FollowSelection(panel)
-    if panel.query then return List.LayoutResults(panel, width) end
+    if panel.query then
+        -- The results show the list's own rows (by def.key): the queued ones build first.
+        List.BuildRest(panel)
+        return List.LayoutResults(panel, width)
+    end
     List.LeaveResults(panel)
     local y = List.LayoutGlobal(panel, width)
+    Window(panel, y)
     for _, group in ipairs(panel.model.GROUPS) do
         local on
         y, on = LayoutGroup(panel, group, y, width, off)
@@ -621,7 +712,7 @@ function List.Layout(panel)
     end
     panel.contentHeight = y
     List.Scroll(panel, panel.offset or 0, true)
-    if panel.followRow then List.ShowFollowed(panel) end
+    if panel.followDef then List.ShowFollowed(panel) end
 end
 
 -- The clipped, scrolling area of a panel, `top` px under its top edge (the parts list; the page search's results).
@@ -658,7 +749,7 @@ local function BuildGroup(panel, group)
     local ui, buttons = panel.ui, panel.model.GROUP_BUTTONS
     local fold = panel.options.fold and function() List.ToggleFold(panel, group.id) end
     panel.headers[group.id] = Header(panel.content, group.title, nil, fold)
-    panel.groupRows[group.id] = {}
+    panel.groupDefs[group.id] = {}
     local spec = buttons and buttons[group.id]
     if not spec then return end
     local button = T.Button(panel.content, spec.label, 100, ROW)
@@ -698,17 +789,21 @@ function List.Build(parent, ui, model, texts)
     panel.options = model.OPTIONS or NONE
     panel.order, panel.offRows = {}, {}
     BuildFrame(panel)
-    panel.headers, panel.groupRows, panel.rows, panel.rowByKey = {}, {}, {}, {}
+    panel.headers, panel.groupDefs, panel.rows, panel.rowByKey = {}, {}, {}, {}
     panel.positions = {}
     ui.layerButtons = {}
     for _, group in ipairs(model.GROUPS) do BuildGroup(panel, group) end
     for _, def in ipairs(model.LIST) do
-        local row = Row(panel, def)
-        panel.rows[#panel.rows + 1], panel.rowByKey[def.key] = row, row
-        local list = panel.groupRows[def.group]
-        list[#list + 1] = row
-        if row.eye then ui.layerButtons[#ui.layerButtons + 1] = row.eye end
+        local defs = panel.groupDefs[def.group]
+        defs[#defs + 1] = def
     end
     BuildExtras(panel)
+    -- The rows wait for the layouts and this queue (see the top of this file).
+    local queue = CreateFrame("Frame", nil, panel)
+    queue.since = GetTime()
+    queue:SetScript("OnUpdate", NextRows)
+    queue:SetScript("OnShow", function(self) self.since = GetTime() end)
+    queue:SetShown(#model.LIST > 0)
+    panel.queue = queue
     return panel
 end

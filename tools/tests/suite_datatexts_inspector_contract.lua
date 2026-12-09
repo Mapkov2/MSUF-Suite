@@ -81,7 +81,7 @@ assert(not inspector.chip:IsShown() and mod.scope == "bar2", "the bar tab has a 
 SetScope("bar1")
 local panel = Ui().elementPanel
 local labels = {}
-for _, row in ipairs(panel.groupRows.places) do labels[row.def.key] = row.label end
+for _, row in ipairs(panel.rows) do if row.def.group == "places" then labels[row.def.key] = row.label end end
 assert(labels.place1 == P.Tr("Place %d"):format(1) .. " \194\183 " .. P.Tr("Clock"), "place 1 is not named with its data: "
     .. tostring(labels.place1))
 assert(labels.place4:find(P.Tr("Add data"), 1, true), "the free place is not named as empty")
@@ -94,8 +94,7 @@ assert(hit and hit.partKey == "place1" and hit.label == clockName, "the page sea
 assert(P.S.SetMany(ID, { bar1Slot1 = SOURCE.gold }))
 mw:RunTimers(1000)
 local goldName = P.Tr("Place %d"):format(1) .. " \194\183 " .. P.Tr("Gold")
-local row1
-for _, row in ipairs(Ui().elementPanel.groupRows.places) do if row.def.key == "place1" then row1 = row end end
+local row1 = Ui().elementPanel.rowByKey.place1
 assert(row1.label == goldName and row1.text:GetText() == goldName, "the list row kept the old data name")
 assert(Ui().inspector.title:GetText() == goldName, "the breadcrumb kept the old data name")
 assert(P.S.SetMany(ID, { bar1Slot1 = SOURCE.clock }))

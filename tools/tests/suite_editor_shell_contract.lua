@@ -309,7 +309,7 @@ do
     local group, rows
     for _, candidate in ipairs(model.GROUPS) do
         rows = {}
-        for _, row in ipairs(panel.groupRows[candidate.id] or {}) do if row:IsShown() then rows[#rows + 1] = row end end
+        for _, row in ipairs(panel.rows) do if row.def.group == candidate.id and row:IsShown() then rows[#rows + 1] = row end end
         if #rows > 0 then group = candidate break end
     end
     -- A module whose only part is its global part (one display) has no list group to fold.
@@ -737,6 +737,11 @@ local landed = dofile(root .. "/tools/tests/editor_shell_hooks.lua").Run({ mod =
 -- and the module's MSUF Colors section (editor_layout_checks.lua).
 assert(loadfile(root .. "/tools/tests/editor_layout_checks.lua"))({ env = env, P = P, M = M, mw = mw, mod = mod, ui = ui,
     Check = Check, ID = ID, SetScope = SetScope })
+
+------------------------------------------------------------------ (v) rows over frames
+-- The parts list builds the rows that can show first and the rest over the next frames (element_list_queue_checks.lua).
+assert(loadfile(root .. "/tools/tests/element_list_queue_checks.lua"))({ P = P, widgets = world.widgets, panel = panel,
+    Check = Check, label = ID })
 
 if #failures > 0 then
     for index = 1, math.min(#failures, 60) do print("FAIL " .. failures[index]) end

@@ -6,6 +6,7 @@ C_GameRules = { IsGameRuleActive = function() return false end }
 Enum = { GameRule = { PlayerNameplateDifficultyIcon = 1 } }
 local nextFrame = {}
 C_Timer = { After = function(_, callback) nextFrame[#nextFrame + 1] = callback end }
+GetTime = function() return 0 end
 local function RunNextFrame()
     local pending = nextFrame
     nextFrame = {}

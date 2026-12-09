@@ -833,5 +833,9 @@ do
     assert(Nav.SelectPart("plate", { tab = "basics" }))
 end
 
+-- The parts list builds the rows that can show first and the rest over the next frames (element_list_queue_checks.lua).
+assert(loadfile(root .. "/tools/tests/element_list_queue_checks.lua"))({ P = P, widgets = world.widgets, panel = panel,
+    Check = assert, label = "Nameplates" })
+
 P.AnchoredContextMenu = anchored
 print("ok Nameplates shell (" .. flavor .. ")")

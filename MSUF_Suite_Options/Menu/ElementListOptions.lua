@@ -160,6 +160,7 @@ end
 -- and its group open: where a search hit on the part's own switch lands. nil without such a row.
 function List.RevealSwitch(panel, partKey, global)
     if global and global.key == partKey then return panel.globalRow and panel.globalRow.switch or nil end
+    if List.BuildRest(panel) then List.Layout(panel) end
     for _, row in ipairs(panel.rows) do
         if row.def.key == partKey and row.switch then
             List.Reveal(panel, row.def)
@@ -282,14 +283,15 @@ end
 
 -- The selected element's group opens when the selection moves to it (a row,
 -- the preview, the search); a group the player folds while its element stays
--- selected stays folded. After the layout its row scrolls into view
+-- selected stays folded. The layout builds its row and the rows above it (a
+-- queued row has no height yet), then the row scrolls into view
 -- (List.ShowFollowed).
 function List.FollowSelection(panel)
     if not panel.options.fold then return end
     local def = panel.model.Current(panel.ui)
     if def == panel.foldFollow then return end
     panel.foldFollow = def
-    panel.followRow = def and RowOf(panel, def)
+    panel.followDef = def
     local closed = Closed(panel)
     if def and def.group and closed[def.group] then closed[def.group] = nil end
 end
@@ -300,10 +302,9 @@ function List.Reveal(panel, def)
     if not (panel and def and panel.options.fold) then return end
     panel.foldFollow = def
     local closed = Closed(panel)
-    if closed[def.group] then
-        closed[def.group] = nil
-        List.Layout(panel)
-    end
+    local opened = closed[def.group]
+    closed[def.group] = nil
+    if List.BuildRest(panel) or opened then List.Layout(panel) end
     for _, row in ipairs(panel.rows) do
         if row.def == def and row:IsShown() then List.EnsureVisible(panel, row) end
     end
@@ -330,8 +331,8 @@ List.EnsureVisible = EnsureVisible
 -- The end of List.Layout: a row the selection moved to (the preview, a key,
 -- a group that opened for it) scrolls into view, only when it is out of view.
 function List.ShowFollowed(panel)
-    local row = panel.followRow
-    panel.followRow = nil
+    local row = RowOf(panel, panel.followDef)
+    panel.followDef = nil
     if row and row:IsShown() and (panel.clip:GetHeight() or 0) >= (row:GetHeight() or 0) then EnsureVisible(panel, row) end
 end
 
@@ -404,6 +405,8 @@ function List.BuildKeys(panel)
     end)
     sink:SetScript("OnEditFocusGained", function(self)
         self:RegisterEvent("GLOBAL_MOUSE_DOWN")
+        -- The keys step through every row: the queued ones build first (SetFocused lays them out).
+        List.BuildRest(panel)
         SetFocused(panel, true)
     end)
     sink:SetScript("OnEditFocusLost", function(self)
