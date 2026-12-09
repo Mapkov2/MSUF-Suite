@@ -258,8 +258,9 @@ end
 function EnemyPower.SnapshotLoss(bar, value)
     local trail = bar.enemyPowerLoss
     if not trail or trail.animation:IsPlaying() then return end
-    local old = bar:GetValue()
-    if NS.Public(old) and NS.Public(value) and old <= value then return end
+    -- The last written UnitPower keeps its quantity tag; 12.2 bars refuse the untagged GetValue copy.
+    local old = bar.enemyPowerLast
+    if NS.Public(old) and (old == nil or NS.Public(value) and old <= value) then return end
     trail.bar:SetValue(old)
     trail.bar:Show()
     trail.animation:Play()
@@ -292,6 +293,7 @@ end
 
 function EnemyPower.SetValue(bar, value, interpolation)
     interpolation = interpolation or Enum.StatusBarInterpolation.Immediate
+    bar.enemyPowerLast = value
     if not NS.Public(value) then
         bar.enemyPowerValue = nil
         bar:SetValue(value, interpolation)
