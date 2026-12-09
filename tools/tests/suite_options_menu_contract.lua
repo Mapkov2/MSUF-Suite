@@ -2580,6 +2580,8 @@ end
     castSample.castMover(1.5)
     assert(progress.value == 50, "the editor's cast preview does not play its cast")
     ui.expander:Close()
+    -- Compacting paints next frame (leaving the page hides it before then); settle that frame here.
+    ui.host.flush()
     assert(not castSample.animateCast and progress.value == 65, "the compact cast preview is not a still example fill")
     ui.expander:Open()
     assert(cast._npProgress:GetStatusBarTexture().texture == "ui-castingbar-filling-standard",

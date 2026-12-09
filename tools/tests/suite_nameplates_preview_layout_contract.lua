@@ -362,6 +362,29 @@ local function CheckButtonLabel(button, expected)
     CheckInside(label, button, "button label escaped its frame: " .. expected)
 end
 
+local function CheckActivation(ui, fixed)
+    local layout, passes = ui.LayoutElements, 0
+    function ui:LayoutElements()
+        passes = passes + 1
+        return layout(self)
+    end
+    fixed.onActivate()
+    assert(passes == 0, "opening the dock synchronously laid out the parts list " .. passes .. " times")
+    ui.body.scripts.OnSizeChanged(ui.body)
+    ui.body.scripts.OnSizeChanged(ui.body)
+    RunNextFrame()
+    assert(passes == 1, "the settled dock must lay out the parts list once, got " .. passes)
+    for _, gesture in ipairs({ "panning", "dragging" }) do
+        ui.body.scripts.OnSizeChanged(ui.body)
+        ui[gesture] = true
+        passes = 0
+        RunNextFrame()
+        ui[gesture] = nil
+        assert(passes == 1, "resize was lost when " .. gesture .. " began before the queued paint")
+    end
+    ui.LayoutElements = layout
+end
+
 local function CheckWindowResize(P, window, ui)
     local resize = assert(window:GetScript("OnSizeChanged"), "the active editor did not hook its host window")
     local layout = P.NameplatesPreviewLayout
@@ -805,6 +828,8 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         assert(not body.events.PLAYER_REGEN_DISABLED, "a hidden preview still repaints on every combat start")
         body:Show()
         assert(body.events.PLAYER_REGEN_DISABLED, "a preview shown again does not end its drag on combat start")
+        -- A hidden preview is not painted; showing it again asks for the next frame's paint.
+        ui.host.flush()
         local fixed = assert(ctx.entry.pageHeaders[1], "preview was not registered in the fixed header")
         local expander = assert(fixed.previewExpander)
         assert(builder.y == 0, "fixed preview still consumes scrolling content height")
@@ -818,7 +843,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         -- Pinned ownership checks can hide the body before the page wrapper
         -- shows. Compact activation must recover without opening the expander.
         body:Hide()
-        fixed.onActivate()
+        CheckActivation(ui, fixed)
         assert(body:IsVisible() and ui.canvas:IsVisible() and ui.stage:IsVisible(),
             "compact activation left the renderer hidden until Expand")
         assert(body:GetFrameLevel() > section:GetFrameLevel(),

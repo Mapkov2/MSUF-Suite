@@ -167,11 +167,11 @@ end
 
 function Editor:CanMoveHandle(handle) return CanEdit(handle) and not Layers.NPCWorldNames(self) end
 
-function Editor:CancelDrag()
+function Editor:CancelDrag(deferPaint)
     self.kit:Cancel()
     if self.grips then self.grips:Cancel() end
     Layout.StopPan(self)
-    self:Paint()
+    if not deferPaint then self:Paint() end
 end
 
 -- Which setting a preview element opens when it is clicked (its legacy name; Rekey gives the plate type's key).
@@ -299,7 +299,12 @@ local function InDungeon()
 end
 
 function Editor:Paint()
-    if self.dragging or self.panning then return end
+    local pendingLayout = self.pendingDockLayout
+    self.pendingDockLayout = nil
+    if self.dragging or self.panning then
+        if pendingLayout then self:Layout() end
+        return
+    end
     if self.compact or self.groupPreviewEnabled then self.forceCastDemo = nil end
     self.painting = true
     State().Refresh(self)
@@ -382,7 +387,9 @@ local function BuildInput(ui)
     body:SetScript("OnHide", function(self)
         ui.forceCastDemo, ui.hoverHealth = nil, nil
         self:UnregisterEvent("PLAYER_REGEN_DISABLED")
-        Release()
+        -- No paint while hidden: showing the preview again requests one (TrackCombat).
+        ui:CancelDrag(true)
+        ui:Select(nil)
         ui.host:Deactivate()
     end)
     body:SetScript("OnEvent", Release)
@@ -391,14 +398,13 @@ end
 -- After P.NameplatesPreviewLayout.Attach, which owns the body's OnShow script.
 local function TrackCombat(ui)
     local body = ui.body
-    body:HookScript("OnShow", function(self)
+    local function Shown(self)
         self:RegisterEvent("PLAYER_REGEN_DISABLED")
         ui.host:Activate()
-    end)
-    if body:IsVisible() then
-        body:RegisterEvent("PLAYER_REGEN_DISABLED")
-        ui.host:Activate()
+        ui.host:Request("show")
     end
+    body:HookScript("OnShow", Shown)
+    if body:IsVisible() then Shown(body) end
 end
 
 -- The page's area header shows the matching sample (NameplatesWorkspace.lua).

@@ -330,7 +330,7 @@ local function PlaceToolbar(self, x, width)
     return height > 0 and height + P.PreviewToolbar.BELOW or 0
 end
 
-function Layout.Apply(self)
+function Layout.Apply(self, geometryOnly)
     local body, canvas = self.body, self.canvas
     local editing = not self.compact and not self.groupPreviewEnabled
     local width = body:GetWidth() or 0
@@ -353,6 +353,7 @@ function Layout.Apply(self)
     P.EditorShell.PlaceList(self, columns, 4)
     PlaceColumn(self.inspector, body, columns.inspectorX, 0, columns.inspector)
     PlacePreview(self, columns.previewX, columns.preview)
+    if geometryOnly then return end
     self:LayoutElements()
     P.NameplatesInspector.Refresh(self)
     Layout.Samples(self)
@@ -615,8 +616,10 @@ end
 function Layout.Attach(ui, section, toolbar, record)
     local body, ctx = ui.body, ui.ctx
     local function Refresh()
-        ui:Layout()
-        ui:Paint()
+        -- Dock callbacks share one preview paint after the host settles its geometry.
+        ui:Layout(true)
+        ui.pendingDockLayout = true
+        ui.host:Request("layout")
     end
     body.Refresh = Refresh
     function body:ApplyCompactPreviewPresentation(compact)
@@ -624,10 +627,11 @@ function Layout.Attach(ui, section, toolbar, record)
         -- Settings links and header resizing reapply the current presentation.
         -- Keep the selected element and its X/Y input during a reflow.
         if ui.compact ~= compact then
-            ui:CancelDrag()
+            ui:CancelDrag(true)
             ui:Select(nil)
             ui.compact = compact
         end
+        -- Refresh's paint waits a frame: leaving the page compacts the editor just before hiding it, which drops that paint.
         Refresh()
         -- Only leaving the page closes the editor; anything else reopens it.
         if compact and section:IsVisible() then
