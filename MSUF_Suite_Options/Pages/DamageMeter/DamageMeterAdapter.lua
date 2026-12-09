@@ -60,6 +60,11 @@ function A.OnScope(scope)
     P.Refresh()
 end
 
+-- On a window tab the pinned row holds only that window's meter and fight, and says so.
+function A.PartLabel(part, scope)
+    if part.key == "meter" and scope and scope ~= Window.ALL then return "Meter and fight" end
+end
+
 -- The tab a part opens on when the current one lacks it: the window's own settings on the selected
 -- window's tab, the shared ones on All windows.
 function A.ScopeFor(part)

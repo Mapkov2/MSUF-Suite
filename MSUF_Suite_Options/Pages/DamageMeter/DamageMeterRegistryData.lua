@@ -5,8 +5,9 @@ local _, P = ...
 -- (the top bar's tabs): SH is All windows, the first tab, which holds only what every window shares;
 -- W1..W5 are the window tabs, each with only that window's own settings (a setting of a window is the
 -- template "*Suffix" with WIN: token w<N> -> w<N>Suffix); ANY is every tab (ANY - SH the window tabs).
--- Whole meter is on every tab (the shared settings on All windows, a window's fight, meter and
--- visibility on its tab); Window and its settings are only on the window tabs.
+-- Whole meter is on every tab (the shared settings on All windows; on a window tab it is named Meter
+-- and fight and holds that window's fight and meter); Window and Visibility (when the window shows)
+-- are only on the window tabs.
 -- A font or texture whose own switch was a checkbox is one dropdown row (control = the value key,
 -- editor = "pickOrOff", first = the name of its first, "off" choice); the gloss pair one number row.
 local Data = {}
@@ -34,14 +35,6 @@ Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY)
         { "shown",
             { "enabled", SH, "damageMeter_module", presence = true, noControl = true },
             { "visibility", SH, "globalVisibility", basics = true },
-            { "*LoadVisibility", WIN, "loadConditions", basics = true },
-            { "*GroupCondition", WIN, "loadConditions" },
-            { "*RequireTarget", WIN, "loadConditions" },
-            { "*HideDungeon", WIN, "loadConditions" },
-            { "*HideDelve", WIN, "loadConditions" },
-            { "*HideRaid", WIN, "loadConditions" },
-            { "*HidePvP", WIN, "loadConditions" },
-            { "*HideWorld", WIN, "loadConditions" },
         },
         { "data",
             { "windowCount", SH, "general", basics = true },
@@ -80,6 +73,17 @@ Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY)
         { "mouse",
             { "*Locked", WIN, "windows", basics = true },
             { "*ClickThrough", WIN, "windows", basics = true },
+        },
+        { "windowShown", "Visibility", "window", ANY - SH, locked = true },
+        { "shown",
+            { "*LoadVisibility", WIN, "loadConditions", basics = true },
+            { "*GroupCondition", WIN, "loadConditions" },
+            { "*RequireTarget", WIN, "loadConditions" },
+            { "*HideDungeon", WIN, "loadConditions" },
+            { "*HideDelve", WIN, "loadConditions" },
+            { "*HideRaid", WIN, "loadConditions" },
+            { "*HidePvP", WIN, "loadConditions" },
+            { "*HideWorld", WIN, "loadConditions" },
         },
     }
 end

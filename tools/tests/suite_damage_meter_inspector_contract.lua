@@ -129,6 +129,11 @@ for id, home in pairs(mod.spec.legacy()) do
     end
 end
 Check(legacy > 50, "too few old section ids: " .. legacy)
+-- A window tab lists the window's own Visibility; its pinned row names the meter and fight it holds there.
+Check(Registry.PartOf("w2LoadVisibility") == Registry.Part("windowShown") and Registry.PartOf("w2Type") == Registry.Part("meter"),
+    "a window's visibility is not a part of its own")
+Check(Registry.Label("meter", "w2") == "Meter and fight" and Registry.Label("meter", "all") == "Whole meter",
+    "the pinned row does not follow the tab")
 
 -- 3. Gate: a timer part turns Show combat time on with it; Blocker names what keeps a part off.
 assert(P.SetMany(ID, { combatTime = false, headerTimer = false, timer = false }))
