@@ -402,6 +402,20 @@ progressRules.barHeight.enableKey = "showBar"
 progressRules.borderSize.enableKey = "showBorder"
 progressRules.borderOpacity.enableKey = "showBorder"
 
+local isInTrainingRoom = C_TrainingRoom and C_TrainingRoom.IsInTrainingRoom
+if isInTrainingRoom then
+    local title = TRAINING_ROOM_ENCOUNTER_PANEL_TITLE
+    B.Module("chamberControls", {
+        title = title, description = "Move in Edit Mode", page = "suite_hud", core = true, editElement = "controls",
+        isInTrainingRoom = isInTrainingRoom,
+    })
+    B.Section("chamberControls", "position", title, {
+        B.Bool("moved", "Position", false),
+        B.Number("x", "Horizontal position", 0, -4000, 4000),
+        B.Number("y", "Vertical position", 0, -3000, 3000),
+    }, { hidden = true })
+end
+
 -- The AFK screen has only its standard enable switch.
 B.Module("afkScreen", {
     title = "AFK Screen", page = "suite_hud", core = true,

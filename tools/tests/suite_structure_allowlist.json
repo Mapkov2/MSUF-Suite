@@ -20,6 +20,18 @@
  },
  "allowed": [
   {
+   "file": "MSUF_Suite/Core/Catalog/HUD.lua",
+   "kind": "client",
+   "reason": "Retail 12.2 adds C_TrainingRoom. Retail 12.1.x and Forever omit the module when the room membership query is absent.",
+   "symbol": "C_TrainingRoom"
+  },
+  {
+   "file": "MSUF_Suite_HUD/ChamberControls.lua",
+   "kind": "client",
+   "reason": "Retail 12.2 creates TrainingRoomEncounterPanel when Blizzard_TrainingRoom loads. It is absent from Retail 12.1.x and Forever.",
+   "symbol": "TrainingRoomEncounterPanel"
+  },
+  {
    "file": "MSUF_Suite/Appearance/CombatGate.lua",
    "kind": "state",
    "reason": "The shared appearance bootstrap accepts the Suite namespace or the standalone appearance owner. Initialization depends on which owner supplied the namespace.",

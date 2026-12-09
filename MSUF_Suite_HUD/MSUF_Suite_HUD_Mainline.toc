@@ -13,6 +13,7 @@ MythicPlusPull.lua
 MythicPlus.lua
 RaidRecords.lua
 Raid.lua
+ChamberControls.lua
 ObjectivesData.lua
 ObjectivesQuestLog.lua
 ObjectivesArrangement.lua

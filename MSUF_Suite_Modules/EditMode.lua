@@ -239,8 +239,10 @@ local function Element(id, elementID, spec)
                 and (supportsPositionLock or not positionLock or not positionLock())
                 and (not spec.visible or spec.visible()) and Frame() ~= nil
         end,
-        openSettings = spec.openSettings or function() return S.Open(id) end,
     }
+    if spec.openSettings ~= false then
+        element.openSettings = spec.openSettings or function() return S.Open(id) end
+    end
     if supportsPositionLock then element.isPositionLocked = positionLock end
     -- false drops the popup's W/H readout (hosts without the field show it).
     if spec.sizeSummary == false then element.sizeSummary = false end
@@ -275,7 +277,7 @@ end
 -- onPreviewMove() updates dependent surfaces after standard placement,
 -- move(x, y, request) handles a compound move or returns nil for the normal path,
 -- capture(origin) (live drag start x/y; undo keeps the saved values),
--- sizeSummary=false hides the popup's W/H readout. openSettings can route to this element's own page.
+-- sizeSummary=false hides the popup's W/H readout. openSettings routes to a page, or false for a mover without one.
 -- Native owners supply nativePosition = { capture, restore, move } instead
 -- of profile keys and can provide their own extraControls.
 -- Returns true when MSUF Edit Mode accepted the element.
