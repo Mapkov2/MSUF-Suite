@@ -105,7 +105,7 @@ do
     fresh.Settle()
     red, green, blue = Bytes(unpack(native.color))
     assert(red == 0xcc and green == 0x88 and blue == 0x44, "Bank tabs ignores a color edit while open")
-    fresh.Native(function() fresh.BankFrame:GetTabButton(fresh.BankFrame.accountBankTabID):Click() end)
+    fresh.Native(function() fresh.BankFrame:GetTabButton(2):Click() end)
     assert(fresh.BankFrame:GetActiveBankType() == Enum.BankType.Account and #fresh.taint == 0, "native tab click was lost")
     local panel = fresh.BankFrame.BankPanel
     local tab = CreateFrame("Button", nil, panel)

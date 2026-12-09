@@ -402,7 +402,8 @@ local function Bank(W, env)
     end
     -- TabSystemOwnerMixin: Blizzard's tab buttons select their tab
     -- (TabSystemButtonMixin:OnClick -> BankFrame:SetTab).
-    bank.characterBankTabID, bank.accountBankTabID, bank.tabButtons = 1, 2, {}
+    -- 12.2 (71330) keeps only TabIDToBankType, no accountBankTabID/characterBankTabID.
+    bank.tabButtons = {}
     for id = 1, 2 do
         local button = env.NewWidget("Button", nil, bank.TabSystem, true)
         button.scripts.OnClick = function() bank:SetTab(id) end

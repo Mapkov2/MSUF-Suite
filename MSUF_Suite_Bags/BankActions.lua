@@ -179,7 +179,12 @@ function BankActions.Enter(button)
     end
     -- Camelot's side page tabs handle native OnMouseUp; there is no TabSystem click target.
     if NS.Client.isForever then return end
-    local target = BankFrame.accountBankTabID and BankFrame:GetTabButton(BankFrame.accountBankTabID)
+    -- 12.2 dropped BankFrame.accountBankTabID; the tab map exists on 12.1 and 12.2 (BankFrameTemplates.lua).
+    local map, target = BankFrame.TabIDToBankType, nil
+    if type(map) ~= "table" then return end
+    for tabID, bankType in pairs(map) do
+        if bankType == ACCOUNT then target = BankFrame:GetTabButton(tabID) break end
+    end
     if not target then return end
     local overlay = TabOverlay()
     if overlay.owner == button and overlay:IsShown() then return end

@@ -81,7 +81,7 @@ do
     local tab = assert(W.P.BankActions.tabOverlay, "hovering a warband item attached no secure tab overlay")
     assert(tab.protected and tab.parent == W.UIParent and tab.shown and tab.points[1][2] == warband
         and tab:GetAttribute("type1") == "click" and tab:GetAttribute("useOnKeyDown") == false
-        and tab:GetAttribute("clickbutton1") == W.BankFrame:GetTabButton(W.BankFrame.accountBankTabID),
+        and tab:GetAttribute("clickbutton1") == W.BankFrame:GetTabButton(2),
         "the tab overlay is not a secure Warband Bank tab click over the hovered item")
     assert(tab.stateDrivers and tab.stateDrivers.visibility == "[combat] hide", "the tab overlay shows in combat")
     -- Moving onto the overlay keeps the item's tooltip.
