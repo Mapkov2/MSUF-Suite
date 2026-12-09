@@ -503,9 +503,11 @@ function Suite.FontFileApplied(fontString, path)
 end
 
 function Suite.Safety.IsForbidden(frame)
-    if not frame or not PublicFunction(frame.IsForbidden) then return false end
-    local forbidden = frame:IsForbidden()
-    return not Public(forbidden) or forbidden == true
+    if not frame then return false end
+    local check = frame.IsForbidden
+    if IsSecret(check) or type(check) ~= "function" then return false end
+    local forbidden = check(frame)
+    return IsSecret(forbidden) or forbidden == true
 end
 
 -- Some native frames deny addon reads for the current restriction state.

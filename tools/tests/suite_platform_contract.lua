@@ -63,6 +63,28 @@ assert(not Suite.Public(SECRET) and Suite.Public(1) and Suite.Number(1) and not 
     and Suite.ReadText(function(value) return value end, "Dornogal") == "Dornogal"
     and Suite.Text("Active") == "Aktiv" and Suite.Text("Off") == "Off",
     "the core lacks the shared secret-safe readers or the translation lookup")
+do
+    local lookups, calls, result = 0, 0, false
+    local frame
+    local function Guard(self)
+        assert(self == frame)
+        calls = calls + 1
+        return result
+    end
+    frame = setmetatable({}, { __index = function(_, key)
+        assert(key == "IsForbidden")
+        lookups = lookups + 1
+        return Guard
+    end })
+    for _, value in ipairs({ false, true, SECRET, false }) do
+        result = value
+        assert(Suite.Safety.IsForbidden(frame) == (value ~= false), "pooled frame restriction went stale")
+    end
+    assert(calls == 4 and lookups == calls, "resolve and call the checked frame method once per guard")
+    assert(not Suite.Safety.IsForbidden(nil) and not Suite.Safety.IsForbidden({})
+        and not Suite.Safety.IsForbidden({ IsForbidden = SECRET })
+        and not Suite.Safety.IsForbidden({ IsForbidden = true }))
+end
 -- Statuses stay English until shown; one that names an addon is translated
 -- once, from its English format, and keeps the name.
 Suite.L["Managed by %s"] = "Verwaltet von %s"
