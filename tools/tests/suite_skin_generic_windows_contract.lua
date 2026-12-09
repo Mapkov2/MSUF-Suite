@@ -1757,6 +1757,162 @@ Section("legacy windows", function()
     _G.MerchantPrevPageButton, _G.MerchantNextPageButton = nil, nil
 end)
 
+Section("Retail achievement summary and recycled category rows", function()
+    local getSurface = NS.Registry.GetSurface
+    NS.Registry.GetSurface = function(target) return target.surfaceSpec and { spec = target.surfaceSpec } end
+    local box = RowBox()
+    local row = { Button = Frame("Category") }
+    row.Button.Background, row.Button.Highlight = {}, {}
+    function row.Button:GetHighlightTexture() return self.Highlight end
+    box.rows[1] = row
+    AchievementFrame = { Background = {}, Header = { PointBorder = {}, Shield = {} }, Categories = { ScrollBox = box } }
+    ACHIEVEMENT_GOLD_BORDER_COLOR = {}
+    local border = { backdropBorderColor = ACHIEVEMENT_GOLD_BORDER_COLOR, TopEdge = {} }
+    local other = { TopEdge = {} }
+    AchievementFrameSummary = Frame("AchievementFrameSummary", { border, other })
+    AchievementFrameMetalBorderLeft = {}
+    local barName = "AchievementFrameSummaryCategoriesCategory12"
+    local bar = Frame(barName)
+    _G[barName], _G[barName .. "Middle"], _G[barName .. "Bar"] = bar, {}, {}
+    local card = Frame("AchievementFrameSummaryAchievement1")
+    card.Description, card.Background, card.Icon, card.Shield = Text(0, 0, 0), {}, {}, {}
+    AchievementFrameSummaryAchievements = {}
+    function AchievementFrameSummary_UpdateAchievements(incomplete)
+        AchievementFrameSummaryAchievements.buttons = { card }
+        if incomplete then
+            card.saturatedStyle = nil
+            card.Description:SetTextColor(1, 1, 1, 1)
+        else
+            card.saturatedStyle = "normal"
+            card.Description:SetTextColor(0, 0, 0, 1)
+        end
+    end
+    local faded, fade = {}, NS.Cosmetics.Fade
+    local hide = NS.Cosmetics.HideDecoration
+    card.TitleBar = {}
+    NS.Cosmetics.HideDecoration = function(region) faded[region] = true end
+    local tinted, track = {}, NS.Checkmarks.TrackTexture
+    NS.Checkmarks.TrackTexture = function(region, _, role) if region then tinted[region] = role end end
+    NS.Cosmetics.Fade = function(region) faded[region] = true; return true end
+    NS.LegacyWindows.Apply("achievement-test")
+    Check(faded[AchievementFrame.Background], "Retail rock background survived")
+    Check(faded[border.TopEdge] and not faded[other.TopEdge], "incorrect summary border targeted")
+    Check(tinted[AchievementFrame.Header.PointBorder] == "rim" and not tinted[AchievementFrame.Header.Shield], "incorrect points badge tinted")
+    Check(tinted[_G[barName .. "Bar"]] == "accentBright" and tinted[row.Button.Highlight] == "accent", "progress or selection missed the accent")
+    Check(bar.surfaceSpec and faded[_G[barName .. "Middle"]] and not faded[_G[barName .. "Bar"]], "progress bar lost its fill or kept its frame")
+    Check(faded[row.Button.Background] and row.Button.surfaceSpec and not faded[row.Button.Highlight], "existing category missed its skin")
+    local recycled = { Button = Frame("NewCategory") }
+    recycled.Button.Background = {}
+    box:Initialize(recycled)
+    Check(recycled.Button.surfaceSpec and faded[recycled.Button.Background], "late category missed its skin")
+    AchievementFrameSummary_UpdateAchievements()
+    Check(card.surfaceSpec and faded[card.Background] and faded[card.TitleBar] and not faded[card.Icon] and not faded[card.Shield],
+        "late summary card lost its content or skin")
+    Check(card.Description:GetTextColor() == 1, "completed description stayed black on the dark surface")
+    local originalDefer, replay = NS.CombatGate.RunOrDefer, nil
+    NS.CombatGate.RunOrDefer = function(_, callback) replay = callback end
+    locked = true
+    local combatRow = { Button = Frame("CombatCategory") }
+    box.rows[1] = combatRow
+    box:Initialize(combatRow)
+    AchievementFrameSummary_UpdateAchievements()
+    Check(replay and not combatRow.Button.surfaceSpec and card.Description:GetTextColor() == 0, "combat update wrote to a row")
+    locked = false
+    replay()
+    NS.CombatGate.RunOrDefer = originalDefer
+    Check(combatRow.Button.surfaceSpec and card.Description:GetTextColor() == 1, "combat replay missed the visible row or card")
+    NS.LegacyWindows.Disable("achievement-test")
+    Check(not next(box.callbacks) and card.surfaceVisible == false and card.Description:GetTextColor() == 0, "disable did not restore summary")
+    AchievementFrameSummary_UpdateAchievements()
+    Check(card.Description:GetTextColor() == 0, "disabled summary hook repainted the card")
+    NS.LegacyWindows.Apply("achievement-test")
+    Check(card.Description:GetTextColor() == 1 and next(box.callbacks), "warm enable missed existing cards or categories")
+    local empty, heading = { shown = true, text = "No recent guild achievements" }, { text = "Recent achievements" }
+    function empty:IsShown() return self.shown end
+    function empty:GetText() return self.text end
+    heading.GetText = empty.GetText
+    function heading:SetText(value) self.text = value end
+    AchievementFrameSummaryAchievementsEmptyText, AchievementFrameSummaryAchievementsHeaderTitle = empty, heading
+    card.shown = true
+    function card:IsShown() return self.shown end
+    local desc = card.Description
+    desc.y, desc.height = -27, 13
+    function desc:GetNumPoints() return 1 end
+    function desc:GetPoint() return "TOP", card, "TOP", 0, self.y end
+    function desc:SetPoint(_, _, _, _, y) self.y = y end
+    function desc:GetHeight() return self.height end
+    function desc:SetHeight(value) self.height = value end
+    AchievementFrameSummary_UpdateAchievements(true)
+    Check(faded[empty] and heading.text == empty.text, "empty message overlapped the first suggested achievement")
+    Check(desc.y <= -20 and desc.height >= 24 and -desc.y + desc.height <= 50, "long summary description clipped")
+    card.shown = false
+    AchievementFrameSummary_UpdateAchievements(true)
+    Check(heading.text == "Recent achievements", "a genuinely empty summary lost its native heading")
+    card.shown = true
+    empty.shown = false
+    AchievementFrameSummary_UpdateAchievements()
+    Check(heading.text == "Recent achievements", "personal summary kept the empty guild heading")
+    empty.shown = true
+    AchievementFrameSummary_UpdateAchievements(true)
+    NS.LegacyWindows.Disable("achievement-test")
+    Check(desc.height == 13 and desc.y == -27 and heading.text == "Recent achievements", "disable failed to restore localized summary geometry or heading")
+    AchievementFrameSummaryAchievementsEmptyText, AchievementFrameSummaryAchievementsHeaderTitle = nil, nil
+    Check(card.Description:GetTextColor() == 1, "disable restored a completed card's black text on an incomplete card")
+    NS.Cosmetics.Fade, NS.Cosmetics.HideDecoration = fade, hide
+    NS.Checkmarks.TrackTexture = track
+    NS.Registry.GetSurface = getSurface
+    AchievementFrameSummary, ACHIEVEMENT_GOLD_BORDER_COLOR = nil, nil
+    AchievementFrame, AchievementFrameMetalBorderLeft, AchievementFrameSummaryAchievements, AchievementFrameSummary_UpdateAchievements = nil, nil, nil, nil
+    _G[barName], _G[barName .. "Middle"], _G[barName .. "Bar"] = nil, nil, nil
+end)
+
+Section("Retail first open tabs and recycled statistics headers", function()
+    Load("LegacyWindows.lua")
+    local loaded, events = NS.Client.IsAddOnLoaded, EventUtil
+    local applyTab, fade = NS.ControlSkin.ApplyPanelTab, NS.Cosmetics.Fade
+    local getSurface = NS.Registry.GetSurface
+    NS.Registry.GetSurface = function(target) return target.surfaceSpec and { spec = target.surfaceSpec } end
+    local ready, painted, faded = nil, {}, {}
+    NS.Client.IsAddOnLoaded = function(addon) return addon ~= "Blizzard_AchievementUI" or AchievementFrame ~= nil end
+    EventUtil = { ContinueOnAddOnLoaded = function(_, callback) ready = callback end }
+    NS.ControlSkin.ApplyPanelTab = function(tab) painted[tab] = true; return {} end
+    NS.Cosmetics.Fade = function(region) faded[region] = true; return true end
+    NS.LegacyWindows.Apply("cold-achievement")
+    Check(ready, "missing achievement addon continuation")
+    AchievementFrame = Frame("AchievementFrame")
+    for i = 1, 3 do AchievementFrame["Tab" .. i] = Frame("AchievementFrameTab" .. i) end
+    local stats, comparison = RowBox(), RowBox()
+    AchievementFrameStats = { ScrollBox = stats }
+    AchievementFrameComparison = { StatContainer = { ScrollBox = comparison } }
+    local header = Frame("Character")
+    header.isHeader, header.Left, header.Middle, header.Right, header.Title, header.Value = true, {}, {}, {}, {}, {}
+    stats.rows[1] = header
+    ready()
+    Check(painted[AchievementFrame.Tab1] and painted[AchievementFrame.Tab2] and painted[AchievementFrame.Tab3], "cold open missed a bottom tab")
+    Check(header.surfaceSpec and faded[header.Left] and faded[header.Middle] and faded[header.Right], "first Character header kept its plate")
+    header.isHeader = false
+    stats:Initialize(header)
+    Check(header.surfaceVisible == false and not faded[header.Value] and not faded[header.Title], "value row kept its header surface or lost text")
+    header.isHeader = true
+    stats:Initialize(header)
+    Check(header.surfaceVisible == true, "recycled Wealth header lost its surface")
+    local compare = Frame("Skills")
+    compare.isHeader, compare.Middle2 = true, {}
+    comparison:Initialize(compare)
+    Check(compare.surfaceSpec and faded[compare.Middle2], "comparison header kept its second plate")
+    -- GenericWindows can take the row's single surface after our callback.
+    compare.surfaceSpec, compare.surfaceVisible, compare.isHeader = {}, true, false
+    comparison:Initialize(compare)
+    Check(compare.surfaceVisible, "stat row hid a surface taken over by GenericWindows")
+    NS.LegacyWindows.Disable("cold-achievement")
+    Check(not next(stats.callbacks) and not next(comparison.callbacks) and not header.surfaceVisible, "statistics callback survived disable")
+    Check(compare.surfaceVisible, "disable hid a surface owned by GenericWindows")
+    NS.Registry.GetSurface = getSurface
+    NS.ControlSkin.ApplyPanelTab, NS.Cosmetics.Fade = applyTab, fade
+    NS.Client.IsAddOnLoaded, EventUtil = loaded, events
+    AchievementFrame, AchievementFrameStats, AchievementFrameComparison = nil, nil, nil
+end)
+
 -- Native pagers can receive secret Booleans. Paint their glyphs using the
 -- public state available during the skin pass without binding script events.
 Section("glyph buttons can keep a native enabled state", function()
