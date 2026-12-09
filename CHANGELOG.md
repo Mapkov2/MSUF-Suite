@@ -1,5 +1,75 @@
 # MSUF Suite Changelog
 
+## Unreleased - 2026-12-09
+
+Changes for MSUF Suite 0.82 Alpha since 0.81 Alpha. Requires Midnight Simple Unit Frames (MSUF) 7.0. Supports WoW Retail and WoW Forever.
+
+### Nameplates
+
+- Edit health bar textures, outlines, highlights, absorbs and bar shapes directly in Nameplates. Pick the plate type and select Health bar, Castbar or a text element in the preview to edit its settings. On hosts with the new Nameplates integration, the former Bars and Castbar links open the Suite editor. Nameplate font settings stay in sync with the MSUF Fonts page.
+  <!-- msuf-menu-link: {"pageKey":"suite_nameplates","sectionId":"suite_nameplates_health_look","settingKey":"msufsuite.nameplates.enemyNativeHealthFillTexture","label":"Nameplate health bar look"} -->
+- The More menu can reset bar appearance and castbar textures separately across all plate types. Castbar width and positioning use the selected plate layout, with less work when Blizzard reuses a plate in combat.
+  <!-- msuf-menu-link: {"pageKey":"suite_nameplates","sectionId":"suite_nameplates_cast_look","label":"Nameplate castbar look"} -->
+- Nameplate cast timing and the Dead badge listen for nameplate units only. Existing plates pick up later styling hooks, and switching target indicator styles reuses the border artwork.
+  <!-- msuf-menu-link: {"pageKey":"suite_nameplates","sectionId":"suite_nameplates_castbar","label":"Nameplate castbar settings"} -->
+- On Retail 12.2, the enemy resource bar keeps its power-loss trail when Blizzard restricts the power value.
+  <!-- msuf-menu-link: {"pageKey":"suite_nameplates","sectionId":"suite_nameplates_enemyPower","label":"Enemy power bar"} -->
+
+### Damage Meter
+
+- Add a window from the top bar and the editor opens its tab. Remove window confirms and removes the selected additional window. Use the main Edit Mode toggle to move and resize windows.
+  <!-- msuf-menu-link: {"pageKey":"suite_damageMeter","sectionId":"suite_damageMeter_meter_shown","controlId":"menu2.suite.damage.meter.suite.damage.meter.action.add.window","label":"Add window"} -->
+- On each window tab, Visibility under Window controls when that window shows. Meter and fight holds the window's meter and session choices. Hidden and faded windows do less work while the meter keeps tracking the current session where needed.
+  <!-- msuf-menu-link: {"pageKey":"suite_damageMeter","sectionId":"suite_damageMeter_windowShown_shown","settingKey":"msufsuite.damageMeter.w1LoadVisibility","label":"Window visibility"} -->
+- The threat meter preserves Blizzard's original threat percentages when painting its bars.
+  <!-- msuf-menu-link: {"pageKey":"suite_damageMeter","sectionId":"suite_damageMeter_meter_meter","settingKey":"msufsuite.damageMeter.w1Type","label":"Window meter type"} -->
+
+### Tooltips, skinning and HUD
+
+- When the MSUF host supplies a separate native unit-frame tooltip, Suite appearance, positioning, class colors, details, IDs, scale and health and resource bars follow it. Fitted bars follow the visible tooltip card. The Mythic+ score line skips tooltip data that Blizzard makes unreadable.
+  <!-- msuf-menu-link: {"pageKey":"suite_tooltips","sectionId":"suite_skin_unit_tooltips","label":"Unit-frame tooltips"} -->
+- On Retail, the Achievements skin covers the summary, category and statistics lists, progress bars and tabs. On Retail 12.2, skinning skips native cooldown viewer items and spell alerts that Blizzard temporarily makes inaccessible.
+  <!-- msuf-menu-link: {"pageKey":"suite_skin","sectionId":"suite_skin_coverage","label":"Blizzard window skin coverage"} -->
+- On WoW Forever, the Group Finder skin covers the listing, browse and Who headings and filters, result selection, the search field and the action rows. Category cards use the Suite border and retain Blizzard's illustrations. Post and Invite use the primary button style.
+  <!-- msuf-menu-link: {"pageKey":"suite_skin","sectionId":"suite_skin_coverage","label":"Blizzard window skin coverage"} -->
+
+On Retail 12.2, enter the training room and open Edit Mode to move the encounter controls. Reset the position to return them to Blizzard's layout.
+
+### Action Bars and Cooldown Manager
+
+- Blizzard's rotation recommendation fits resized or rectangular Action Bar buttons. Spell availability updates on specialization changes, and hidden native bars skip unnecessary feedback work.
+  <!-- msuf-menu-link: {"pageKey":"suite_actionbars","sectionId":"suite_actionbars_assist_look","settingKey":"msufsuite.actionbars.assistStyle","client":"retail","fallbackSectionId":"suite_actionbars_appearance","label":"Rotation recommendation"} -->
+- Cooldown Manager builds its settings over successive frames and still opens the exact setting from search. Spell usability updates also reuse the saved resource requirement for each entry.
+  <!-- msuf-menu-link: {"pageKey":"suite_cooldownManager","sectionId":"suite_cooldownManager_basics","label":"Cooldown Manager Basics"} -->
+- On Retail 12.2, automatic summon timers from Blizzard's totem slots are unavailable. Native aura clocks and manually configured cast timers still run. Retail 12.1 and WoW Forever keep automatic summon timers.
+  <!-- msuf-menu-link: {"pageKey":"suite_cooldownManager","sectionId":"suite_cooldownManager_spells","label":"Cooldown Manager spell settings"} -->
+
+### Bags, profiles and Quality of Life
+
+- Auto Split recognizes the held item when the cursor and bag slot use different item-link text. The Warband shortcut finds Blizzard's account-bank tab on Retail 12.2.
+  <!-- msuf-menu-link: {"pageKey":"suite_bags","sectionId":"suite_bags_bank","label":"Bank settings"} -->
+- Pressing Up or Down with a secure slash command such as /cast or /use in the input line keeps the draft intact.
+  <!-- msuf-menu-link: {"pageKey":"suite_chat","sectionId":"suite_chat_input_shown","settingKey":"msufsuite.chat.saveInputHistory","label":"Chat input history"} -->
+- Suite Setup saves a restore point before overwriting a shared profile. The installation record follows profile renames. Profile imports handle long pasted whitespace without the former delay, and unchanged snapshots avoid redundant profile copies.
+  <!-- msuf-menu-link: {"pageKey":"profiles","sectionId":"workbench_versions","controlId":"menu2.profile.tools.profiles.version.save","label":"Profile restore points"} -->
+- Dungeon cast stacks keep their raid markers on Retail 12.2 when Blizzard restricts the marker index.
+  <!-- msuf-menu-link: {"pageKey":"suite_qualityOfLife","sectionId":"suite_qualityOfLife_enemyCastStack_dungeon_casts","settingKey":"msufsuite.enemyCastStack.showMarkers","client":"retail","fallbackSectionId":"suite_qualityOfLife_combatLog_log_dungeons","label":"Dungeon cast stack raid markers"} -->
+- On Retail, a running keystone countdown survives settings, font and profile refreshes.
+  <!-- msuf-menu-link: {"pageKey":"suite_qualityOfLife","sectionId":"suite_qualityOfLife_keystoneReadyCheck_keystone_preparation","settingKey":"msufsuite.keystoneReadyCheck.countdownSeconds","client":"retail","fallbackSectionId":"suite_qualityOfLife_combatLog_log_dungeons","label":"Keystone ready check and countdown"} -->
+- Automatic combat logging can stop on leaving selected content after a reload.
+  <!-- msuf-menu-link: {"pageKey":"suite_qualityOfLife","sectionId":"suite_qualityOfLife_combatLog_log_dungeons","label":"Combat logging"} -->
+- Context sound profiles restore your account-wide volume settings on logout.
+  <!-- msuf-menu-link: {"pageKey":"suite_qualityOfLife","sectionId":"suite_qualityOfLife_soundProfiles_sound_volumes","label":"Volume profiles"} -->
+
+### Menu and performance
+
+- Suite editors and the Nameplates indexes preload alongside the host during login. Editors build off-screen part rows over subsequent frames. Search, keyboard navigation and selection can still reach queued rows. The Nameplates preview combines resize and dock updates, and minimap preview icons avoid extra layout reads.
+  <!-- msuf-menu-link: {"pageKey":"suite_nameplates","sectionId":"suite_nameplates_preview_current","label":"Nameplates preview"} -->
+- The closed menu pauses Suite settings listeners, preview timers and animation work. Hidden MSUF options controls receive their skin when first shown and refresh when they next open. Quality of Life translates and sorts the feature list once per session, and automatic menu attachment stays quiet in chat.
+  <!-- msuf-menu-link: {"pageKey":"suite_skin","sectionId":"suite_skin_style","label":"Suite skin style"} -->
+
+Release tooling packages committed snapshots and can format the release notes for Discord.
+
 ## 0.81 Alpha - 2026-12-03
 
 Adds support for WoW Retail 12.2.0. Requires Midnight Simple Unit Frames (MSUF) 7.0. WoW Forever remains supported.
