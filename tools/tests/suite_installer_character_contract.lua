@@ -34,7 +34,7 @@ local function Login(stored, guid, forever, options)
     MSUF_SwitchProfile = function() switches = switches + 1; return false end
     -- Only unrelated runtime modules are inert; profile sync and installer stay real.
     suite.Skin.EnsureEngine, suite.Skin.SetEnabled, suite.Skin.SettleChatColors = Noop, Noop, Noop
-    suite.Menu = { Watch = Noop }
+    suite.Menu = { Watch = Noop, EndLogin = Noop }
     suite.Suite.Start = function() suite.Suite.started = true end
     suite.ProfileVariants.Register, suite.ProfileVariants.Start = Noop, Noop
     suite.SuiteProfiles.EnsureModernPanelLayout = Noop

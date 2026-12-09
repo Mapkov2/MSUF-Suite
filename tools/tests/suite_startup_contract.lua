@@ -88,7 +88,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
                 dataTextRepairs = dataTextRepairs + 1
             end,
             EnsureRetailForeverCooldownLayout = Noop, EnsureModernPanelLayout = Noop, EnsureModernDarkPetBar = Noop, EnsureRetailResourceStack = Noop },
-        Menu = { Watch = Noop },
+        Menu = { Watch = Noop, EndLogin = Noop },
         Installer = { MaybeShow = Noop },
     }
     owner.Suite.Start = function() starts = starts + 1; owner.Suite.started = true end
@@ -99,7 +99,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
             SetEnabled = function() error("skin switch failed") end,
             SettleChatColors = Settle,
         }
-        owner.Menu = { Watch = function() error("menu watch failed") end }
+        owner.Menu = { Watch = function() error("menu watch failed") end, EndLogin = Noop }
     end
     if legacyOnDemand then
         owner.Skin = {

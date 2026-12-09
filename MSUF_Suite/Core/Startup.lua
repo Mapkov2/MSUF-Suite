@@ -235,6 +235,7 @@ local function QueueStart(beforeSkinLogin)
 end
 
 function FinishWorldEntry()
+    Step(Suite.Menu, "EndLogin")
     if waitingForCombat and not startupFinished then
         if not startQueued then RunStart() end
     else

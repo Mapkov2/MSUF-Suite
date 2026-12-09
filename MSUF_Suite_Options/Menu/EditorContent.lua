@@ -2,13 +2,14 @@ local _, P = ...
 P.Suite.Menu.EditorNamespace = P
 local busy, ready, lastReason = false, false, nil
 local native = "MSUF_Suite_EditorContent"
-function P.LoadEditors()
+-- quiet: the login preload (Menu.lua) says nothing, so the first Suite page still reports a failed load.
+function P.LoadEditors(quiet)
     if ready then return true end
     if busy then return false end
     busy = true
     local _, reason = C_AddOns.LoadAddOn(native)
     busy = false
-    if not ready then
+    if not ready and not quiet then
         local message = P.Suite.Client.LoadReasonText(reason, P.Tr("not loaded"))
         if message ~= lastReason then
             P.Suite.Print(native .. ": " .. message)

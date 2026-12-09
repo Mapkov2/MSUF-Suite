@@ -44,7 +44,7 @@ local Suite = {
     },
     Suite = {},
     EquipmentProfiles = { Start = function() end }, UpdateNotice = { MaybeShow = function() end },
-    Menu = { Watch = function() end },
+    Menu = { Watch = function() end, EndLogin = function() end },
     Installer = { MaybeShow = function() end },
     Print = function(message) error(message) end,
 }

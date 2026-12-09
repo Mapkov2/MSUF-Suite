@@ -85,7 +85,7 @@ local function Scenario(late, combatAtFlush, listenerFirst, installerFirst, reco
         CaptureSessionGold = Noop,
         Skin = { LoadLegacyDatabase = Noop, EnsureEngine = Noop, SetEnabled = Noop, SettleChatColors = Noop,
             IsAvailable = function() return skinLoaded == true end },
-        Menu = { Watch = Noop },
+        Menu = { Watch = Noop, EndLogin = Noop },
         Installer = { IsFirstRunPending = function() return recovery == "installer" end },
         SuiteProfiles = setmetatable({}, { __index = function() return Noop end }),
         EquipmentProfiles = { Start = Noop }, UpdateNotice = { MaybeShow = Noop },

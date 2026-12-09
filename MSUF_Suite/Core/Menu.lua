@@ -7,6 +7,8 @@ Suite.Menu = Menu
 local HOST_OPTIONS = "MidnightSimpleUnitFrames_Options"
 local SUITE_OPTIONS = "MSUF_Suite_Options"
 local watcher
+-- MSUF preloads its options during the first world entry; Startup ends this window one frame later (EndLogin).
+local loginWindow = true
 
 local function LoadAddOnByName(name)
     local loaded, reason = C_AddOns.LoadAddOn(name)
@@ -37,7 +39,9 @@ end
 local function OnEvent(frame, _, name)
     if name ~= HOST_OPTIONS then return end
     frame:UnregisterEvent("ADDON_LOADED")
-    Menu.Attach(true)
+    -- The editors join MSUF's login preload on the same loading screen, never in combat. A later attach (after a
+    -- login in combat) or a refused load leaves them to the first Suite page.
+    if Menu.Attach(true) and loginWindow and not Suite.InCombat() then Menu.EditorNamespace.LoadEditors(true) end
 end
 
 -- Called from startup. Allocates the watcher only while MSUF's options are
@@ -47,6 +51,10 @@ function Menu.Watch()
     watcher = CreateFrame("Frame")
     watcher:SetScript("OnEvent", OnEvent)
     watcher:RegisterEvent("ADDON_LOADED")
+end
+
+function Menu.EndLogin()
+    loginWindow = false
 end
 
 -- Opens a suite page through MSUF's public menu entry point. MSUF's facade
