@@ -678,7 +678,7 @@ for _, file in ipairs({ "Menu/Bridge.lua", "Menu/MediaValues.lua", "Menu/Control
     "Pages/CooldownManager/CooldownManagerSounds.lua", "Pages/CooldownManager/CooldownManagerPopoverFields.lua",
     "Pages/CooldownManager/CooldownManagerPopoverInputs.lua", "Pages/CooldownManager/CooldownManagerPopover.lua",
     "Pages/CooldownManager/CooldownManagerPreviewIcons.lua", "Pages/CooldownManager/CooldownManagerScreen.lua", "Pages/CooldownManager/CooldownManagerPreview.lua", "Pages/CooldownManager/CooldownManagerOverrides.lua", "Pages/CooldownManager/CooldownManagerInspection.lua", "Pages/CooldownManager/CooldownManager.lua",
-    "Pages/Appearance/AppearanceKit.lua", "Pages/Appearance/Appearance.lua", "Pages/Gameplay.lua", "Pages/Nameplates/NameplateBarTextures.lua", "Pages/Nameplates/NameplateFonts.lua", "Pages/QualityOfLife/QualityOfLifeOwners.lua", "Menu/OutlineOverview.lua", "Menu/Register.lua" }) do
+    "Pages/Appearance/AppearanceKit.lua", "Pages/Appearance/Appearance.lua", "Pages/Gameplay.lua", "Pages/Nameplates/NameplateBarTextures.lua", "Pages/Nameplates/NameplateBarsHostScope.lua", "Pages/Nameplates/NameplateFonts.lua", "Pages/QualityOfLife/QualityOfLifeOwners.lua", "Menu/OutlineOverview.lua", "Menu/Register.lua" }) do
     local chunk = assert(loadfile(root .. "/MSUF_Suite_Options/" .. file))
     if file:find("CooldownManager", 1, true) then setfenv(chunk, strict) end
     chunk("MSUF_Suite_Options", P)

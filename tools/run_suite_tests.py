@@ -109,6 +109,7 @@ EXTRA = {
     "suite_nameplates_preview_truth_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_nameplates_shell_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_nameplates_search_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_nameplate_bars_hook_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     # The shared editor shell (Menu/EditorShell.lua), once per module page that uses it; a module
     # whose page is not ported yet runs on the contract's fixture registry (the generic page).
     "suite_editor_shell_contract.lua": [[flavor, str(MSUF_70), module] for flavor in FLAVORS

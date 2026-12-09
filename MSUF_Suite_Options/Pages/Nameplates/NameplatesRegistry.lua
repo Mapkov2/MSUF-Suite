@@ -66,6 +66,7 @@ local function LegacyTable() return {
     ["opt_bars:bars_rounded"] = "health shape",
     ["opt_bars:bars_slanted"] = "health shape",
     ["opt_bars:suite_nameplate_absorbs"] = "health absorbs",
+    ["opt_bars:suite_nameplate_bars_note"] = "health look",
     ["opt_bars:suite_nameplate_health_textures"] = "health look",
     ["opt_bars:suite_nameplate_highlights"] = "highlightBorders size",
     ["opt_bars:suite_nameplate_outline"] = "border look",

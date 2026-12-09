@@ -92,6 +92,7 @@ end
 local HOST_COLORS = {
     defaultFontColor = function() return not P.NameplatesSettingRows.SuiteFont() and P.NameplateFonts.DefaultColorTarget() end,
     friendlyNpcColor = function() return P.NameplateFonts.FriendlyNPCColorTarget() end,
+    playerCustomColor = function() return P.NameplateFonts.NameColorTarget() end,
 }
 function A.HostColor(_, record)
     local target = HOST_COLORS[record.editor]

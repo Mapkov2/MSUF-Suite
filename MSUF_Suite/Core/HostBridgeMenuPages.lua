@@ -179,6 +179,17 @@ function HostBridge.RegisterBarsScope(menu, key, label, provider)
     return menu.RegisterBarsScope(key, label, provider) == true
 end
 
+-- A target of MSUF's "Apply slanted bars to all frames" preset: { getEnabled, setEnabled }. It draws no page,
+-- row or card. Hosts without it keep the Bars scope (NameplateBarsHostScope.lua) for the preset.
+function HostBridge.HasSlantedPresetTarget(menu)
+    return AppearanceAction(menu, "RegisterSlantedPresetTarget") ~= nil
+end
+
+function HostBridge.RegisterSlantedPresetTarget(menu, key, target)
+    local register = AppearanceAction(menu, "RegisterSlantedPresetTarget")
+    return register ~= nil and register(key, target) == true
+end
+
 function HostBridge.HighlightPriorityRows(menu, parent, definitions, options)
     local build = AppearanceAction(menu.UnitSectionsShared, "MakeDragSortRows")
     if not build then return end

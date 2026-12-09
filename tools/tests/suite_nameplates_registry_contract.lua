@@ -108,6 +108,11 @@ local hostRows = P.NameplateFonts.HostRows()
 for _, row in ipairs(hostRows or {}) do
     assert(editors[row.id], "NameplateFonts.HostRows row " .. row.id .. " has no registry editor")
 end
+-- The player and NPC name colors of MSUF's Fonts page are rows of the Name part too.
+for _, row in ipairs(P.NameplateFonts.NameColorRows() or {}) do
+    assert(editors[row.id], "NameplateFonts.NameColorRows row " .. row.id .. " has no registry editor")
+    assert(P.NameplatesSettingRows.EDITORS[row.id], "NameplateFonts.NameColorRows row " .. row.id .. " has no row builder")
+end
 for _, key in ipairs(Suite.NameplateHostSettings.Keys("nameplates")) do Mapped("nameplates." .. key, "NameplatesHostOptions") end
 for _, key in ipairs({ "nameplates.fontColorR", "nameplates.fontColorG", "nameplates.fontColorB",
     "colors.npc.color.friendly", "general.kickReadyShowNameplates" }) do Mapped(key, "NameplateFonts") end

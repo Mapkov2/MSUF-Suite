@@ -3748,12 +3748,6 @@
   {
    "file": "MSUF_Suite_Options/Pages/Nameplates/NameplateBarTextures.lua",
    "kind": "addon",
-   "reason": "This Menu2 widget helper focuses the host accordion. Older hosts use the Suite page route.",
-   "symbol": "P.W.FocusCollapsibleSection"
-  },
-  {
-   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplateBarTextures.lua",
-   "kind": "addon",
    "reason": "The external Menu2 theme may not implement explicit button-caption centering.",
    "symbol": "theme.CenterButtonLabel"
   },

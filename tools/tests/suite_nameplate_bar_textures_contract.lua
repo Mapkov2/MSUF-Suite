@@ -734,29 +734,47 @@ T.PrepareFocus()
 T.Apply(uf)
 assert(health.barTexture.path == "normal" and visuals[health].focusFill == nil)
 
-local callbacks, resets = { resolvers = {} }, {}
+local callbacks, resets = { resolvers = {}, presets = {}, scopes = {} }, {}
 local scopedKinds = private.NS.NameplateKinds
+local store, confirmed, known = {}, {}, {}
+-- hook: the host has RegisterSlantedPresetTarget; scopeTaken: its Bars scope registration is accepted.
+local state = { hook = true, scopeTaken = true, sharedSlanted = false, sharedRounded = false }
 local P = {
     W = {},
     Gates = {},
     Tr = function(text) return text end,
+    Combat = function() return combat end,
     NameplatesWorkspace = { Kind = function() return "enemy" end },
-    Suite = { NameplateKinds = scopedKinds, Client = { isMainline = true }, HostBridge = {
-        HasSharedSlantedBars = function() return false end,
-        HasSharedRoundedBars = function() return false end,
-        RegisterBarsScope = function() return false end,
+    NameplatesRegistry = {
+        Setting = function(key) return known[key] and {} or nil end,
+        LegacySection = function(id) return known[id] and id or nil end,
+    },
+    Suite = { NameplateKinds = scopedKinds, NameplateStyle = private.NS.NameplateStyle, Client = { isMainline = true }, HostBridge = {
+        HasSlantedPresetTarget = function() return state.hook end,
+        RegisterSlantedPresetTarget = function(_, key, target) callbacks.presets[key] = target return true end,
+        HasSharedSlantedBars = function() return state.sharedSlanted end,
+        HasSharedRoundedBars = function() return state.sharedRounded end,
+        RegisterBarsScope = function(_, key, _, provider) callbacks.scopes[key] = provider return state.scopeTaken end,
+        SelectBarsExtension = function(_, key) callbacks.extension = key end,
         RegisterSearchTargetResolver = function(_, name, resolver) callbacks.resolvers[name] = resolver return true end,
-        RegisterPageTail = function(_, page, _, provider) callbacks[page] = provider return true end,
-        OpenExactMenuSetting = function(_, page, section, key)
-            assert(section and key:match("^msufsuite%.nameplates%."))
-            callbacks.opened, callbacks.section, callbacks.setting = page, section, key
-            return true
-        end,
     } },
     catalog = { nameplates = { rules = {} } },
     S = { ResetKeys = function(_, values) resets = values return true end },
-    Meta = function() return {} end,
+    Meta = function(page, _, key, kind, section)
+        return { pageKey = page, key = key, kind = kind, sectionId = section, controlId = page .. "/" .. section .. "/" .. key }
+    end,
+    Get = function(_, key) return store[key] end,
+    Set = function(_, key, value) store[key] = value return true end,
+    SetMany = function(_, values)
+        for key, value in pairs(values) do store[key] = value end
+        return true
+    end,
+    Confirm = function(key, text, accept) confirmed[#confirmed + 1] = { key = key, text = text } accept() end,
+    WithHistory = function(label, source, fn) callbacks.history = { label = label, source = source } return fn() end,
+    Refresh = function() callbacks.refreshed = (callbacks.refreshed or 0) + 1 end,
+    OpenNameplateSetting = function(key) callbacks.opened = key return true end,
     Button = function(_, _, _, _, _, _, click) click() end,
+    M = { SelectPage = function(page) callbacks.selected = page end, TrackRefresh = function() end },
 }
 local function EnemyKey(key)
     return scopedKinds.BitsOf[key] and scopedKinds.Key("enemy", key) or key
@@ -765,44 +783,180 @@ scopedKinds.Each(function(legacy, _, key) P.catalog.nameplates.rules[key] = { ke
 for key in pairs(config) do P.catalog.nameplates.rules[key] = { key = key, default = "" } end
 P.catalog.nameplates.rules.nativeFocusHealthFillTexture = { key = "nativeFocusHealthFillTexture", default = "" }
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplateBarTextures.lua"))("Options", P)
-P.NameplateBarTextures.Register()
-assert(not P.NameplateBarTextures.Target("enemySlantedHealth"),
-    "a Bars page without a shared Slanted section left Nameplates no Slanted switch")
-assert(P.NameplateBarTextures.Target(EnemyKey("nativeHealthBackgroundTexture")).page == "opt_bars")
-assert(P.NameplateBarTextures.Target(EnemyKey("nativeFocusHealthFillTexture")).page == "opt_bars")
-assert(P.NameplateBarTextures.Target(EnemyKey("nativeCastBackgroundTexture")).page == "opt_castbar")
-assert(P.NameplateBarTextures.Target(EnemyKey("castTargetHighlightStyle")).section == "suite_nameplate_highlights")
-P.NameplateBarTextures.LinkCastTarget(nil, nil, 0, 400, "style")
-assert(callbacks.opened == "opt_bars" and callbacks.section == "suite_nameplate_highlights"
-    and callbacks.setting == "msufsuite.nameplates." .. EnemyKey("castTargetHighlightStyle"))
-assert(P.NameplateBarTextures.Target(EnemyKey("nameplateHealAbsorbMode")).section == "suite_nameplate_absorbs")
-P.NameplateBarTextures.LinkAbsorbs(nil, nil, 0, 400, "style")
-assert(callbacks.opened == "opt_bars" and callbacks.section == "suite_nameplate_absorbs"
-    and callbacks.setting == "msufsuite.nameplates." .. EnemyKey("nameplateAbsorbMode"))
-P.NameplateBarTextures.Link(nil, nil, 0, 400, "basics")
-assert(callbacks.opened == "opt_bars")
-P.NameplateBarTextures.Link(nil, nil, 0, 400, "castbar", true)
-assert(callbacks.opened == "opt_castbar")
-assert(callbacks.opt_castbar.reset() and resets[EnemyKey("nativeCastFillTexture")] == "" and not resets[EnemyKey("nativeHealthFillTexture")])
-assert(callbacks.opt_bars.reset() and resets[EnemyKey("nativeHealthBackgroundTexture")] == "" and resets[EnemyKey("nativeFocusHealthFillTexture")] == ""
-    and not resets[EnemyKey("nativeCastFillTexture")])
-local fallback = P.NameplateBarTextures.Target(EnemyKey("nativeCastBackgroundTexture"))
-local body = {}
-P.M = {
-    SelectPage = function(page) callbacks.selected = page end,
-    cache = { [fallback.page] = { sections = { [fallback.section] = body } } },
-}
-P.HM = {
-    GetSectionEntry = function(frame)
-        assert(frame == body)
-        return { SetOpenImmediate = function(open) callbacks.expanded = open end }
-    end,
-    GetSectionEnsureVisible = function() return function() callbacks.revealed = true end end,
-}
-P.Suite.HostBridge.OpenExactMenuSetting = function() return false end
-P.NameplateBarTextures.Link(nil, nil, 0, 400, "castbar", true)
-assert(callbacks.selected == "opt_castbar" and callbacks.revealed and callbacks.expanded,
-    "the fallback link did not reveal and open its accordion")
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplateBarsHostScope.lua"))("Options", P)
+local Bars = P.NameplateBarTextures
+local function Same(a, b)
+    for key, value in pairs(a) do if b[key] ~= value then return false end end
+    for key, value in pairs(b) do if a[key] ~= value then return false end end
+    return true
+end
+-- The keys a call changes, with their new values.
+local function Written(call)
+    local before = {}
+    for key, value in pairs(store) do before[key] = value end
+    call()
+    local changed = {}
+    for key, value in pairs(store) do if before[key] ~= value then changed[key] = value end end
+    return changed
+end
+local barKeys = { EnemyKey("nativeHealthBackgroundTexture"), EnemyKey("nativeFocusHealthFillTexture"),
+    EnemyKey("nativeCastBackgroundTexture"), EnemyKey("castTargetHighlightStyle"), EnemyKey("nameplateHealAbsorbMode") }
+local slantedKeys, roundedKeys = Bars.Expand({ "enemySlantedHealth" }), Bars.Expand({ "roundedHealth" })
+local directionKeys = Bars.Expand({ "slantedDirection" })
+assert(#slantedKeys > 1 and #roundedKeys > 1 and #directionKeys > 1, "the shape settings are not split by plate type")
+
+-- A host with the preset target: no Bars scope, no section, no Nameplates switch on MSUF's Bars and Castbar pages;
+-- "Apply slanted bars to all frames" reaches nameplates through the data-only target.
+Bars.Register()
+assert(next(callbacks.scopes) == nil and not callbacks.resolvers["MSUF_Suite.NameplateHealthTextures"],
+    "a host with the preset target still got a Bars scope")
+for _, key in ipairs(barKeys) do
+    assert(not Bars.Target(key), "a host with the preset target still has a Bars page target for " .. key)
+end
+assert(not Bars.Target("enemySlantedHealth") and not Bars.Target(EnemyKey("roundedHealth")),
+    "a host with the preset target still has a Slanted or Rounded section target")
+local preset = assert(callbacks.presets.suite_nameplates, "the Suite registered no preset target")
+assert(preset.getEnabled() == false)
+local expected = {}
+for _, key in ipairs(slantedKeys) do expected[key] = true end
+assert(Same(Written(function() assert(preset.setEnabled(true)) end), expected),
+    "the preset changed other keys than the Slanted switch of every plate type")
+assert(preset.getEnabled() == true)
+store[slantedKeys[#slantedKeys]] = false
+assert(preset.getEnabled() == false, "the preset read on while one plate type had Slanted off")
+for key in pairs(expected) do expected[key] = false end
+store[slantedKeys[#slantedKeys]] = true
+assert(Same(Written(function() assert(preset.setEnabled(false)) end), expected))
+assert(preset.getEnabled() == false)
+
+-- The two resets of MSUF's Bars and Castbar pages are editor actions now: one question, one undo step, the same keys
+-- and the same defaults.
+local bar, castDefaults = Bars.BarDefaults(), Bars.CastDefaults()
+assert(bar[EnemyKey("nativeHealthBackgroundTexture")] == "" and bar[EnemyKey("nativeFocusHealthFillTexture")] == ""
+    and not bar[EnemyKey("nativeCastFillTexture")], "the bar reset lost or gained a texture")
+for _, scope in ipairs(scopedKinds.List) do
+    assert(bar[scopedKinds.Key(scope, "barsOverrideSaved")] == false, "the bar reset kept a saved first custom look")
+end
+assert(castDefaults[EnemyKey("nativeCastFillTexture")] == "" and not castDefaults[EnemyKey("nativeHealthFillTexture")])
+for key in pairs(castDefaults) do assert(bar[key] == nil, key .. " is in both resets") end
+assert(Bars.ConfirmReset("bars") and #confirmed == 1 and confirmed[1].key == "nameplate-bars-reset")
+assert(Same(resets, bar) and callbacks.history.label == "Reset nameplate bars", "the bar reset wrote other keys")
+assert(Bars.ConfirmReset("cast") and #confirmed == 2 and confirmed[2].key == "nameplate-cast-textures-reset")
+assert(Same(resets, castDefaults) and callbacks.history.label == "Reset nameplate castbar textures")
+assert((callbacks.refreshed or 0) == 2, "a reset did not refresh the editor")
+combat = true
+assert(not Bars.ConfirmReset("bars") and #confirmed == 2, "a reset ran in combat")
+combat = false
+assert(not Bars.ConfirmReset("nothing") and #confirmed == 2)
+
+-- The links of the Fonts and Bars notes open the setting in the Nameplates editor.
+Bars.LinkCastTarget(nil, nil, 0, 400, "style")
+assert(callbacks.opened == EnemyKey("castTargetHighlightStyle"))
+Bars.LinkAbsorbs(nil, nil, 0, 400, "style")
+assert(callbacks.opened == EnemyKey("nameplateAbsorbMode"))
+Bars.Link(nil, nil, 0, 400, "basics")
+assert(callbacks.opened == EnemyKey("nativeHealthFillTexture"))
+Bars.Link(nil, nil, 0, 400, "castbar", true)
+assert(callbacks.opened == EnemyKey("nativeCastFillTexture"))
+
+-- Old targets (saved searches, favourites, links) of the rows that left MSUF's Bars and Castbar pages open the editor.
+local resolve = assert(callbacks.resolvers["MSUF_Suite.FormerNameplateBars"])
+local healthKey, castKey, roundedKey = EnemyKey("nativeHealthFillTexture"), EnemyKey("nativeCastFillTexture"), EnemyKey("roundedHealth")
+for _, key in ipairs({ healthKey, castKey, roundedKey }) do known[key] = true end
+for _, id in ipairs({ "opt_bars:suite_nameplate_outline", "opt_castbar:suite_nameplate_cast_textures",
+    "opt_bars:suite_nameplate_bars_note" }) do known[id] = true end
+P.NameplatesSearchHost = { ResolveTarget = function(page, target) return page, target, { routed = true } end }
+local saved = { settingKey = "msufsuite.nameplates." .. healthKey, sectionId = "suite_nameplate_health_textures" }
+local page, target, route = resolve("opt_bars", saved)
+assert(page == "suite_nameplates" and target.pageKey == "suite_nameplates" and target.settingKey == saved.settingKey and route.routed,
+    "an old Bars setting target did not open the editor")
+assert(saved.pageKey == nil, "a saved target was changed in place")
+page, target = resolve("opt_bars", { controlId = P.Meta("opt_bars", "nameplates", healthKey, "setting",
+    "suite_nameplate_health_textures").controlId })
+assert(page == "suite_nameplates" and target.settingKey == "msufsuite.nameplates." .. healthKey and target.controlId == nil,
+    "a favourite of a Bars control did not open its editor row")
+page, target = resolve("opt_castbar", { controlId = P.Meta("opt_castbar", "nameplates", castKey, "setting",
+    "suite_nameplate_cast_textures").controlId })
+assert(page == "suite_nameplates" and target.settingKey == "msufsuite.nameplates." .. castKey,
+    "a favourite of a Castbar control did not open its editor row")
+page, target = resolve("opt_bars", { sectionId = "suite_nameplate_outline" })
+assert(page == "suite_nameplates" and target.sectionId == "opt_bars:suite_nameplate_outline",
+    "an old Bars section did not open its editor group")
+page, target = resolve("opt_bars", { sectionId = "bars_rounded", settingKey = "msufsuite.nameplates." .. roundedKey })
+assert(page == "suite_nameplates" and target.settingKey == "msufsuite.nameplates." .. roundedKey,
+    "the old Rounded switch of Nameplates did not open the editor")
+-- MSUF's own sections and settings of those pages are not ours to redirect.
+assert(resolve("opt_bars", { sectionId = "bars_slanted", settingKey = "general.slantedBarsEnabled" }) == nil)
+assert(resolve("opt_castbar", { sectionId = "castbar_interrupt_ready", settingKey = "general.castbarInterruptShake" }) == nil)
+assert(resolve("opt_fonts", { settingKey = "msufsuite.nameplates." .. healthKey }) == nil)
+assert(resolve("opt_bars", { settingKey = "msufsuite.nameplates.noSuchKey" }) == nil)
+
+-- A host without the preset target (the 7.0 core) keeps the Bars scope.
+state.hook, state.sharedSlanted, state.sharedRounded, callbacks.presets = false, true, true, {}
+Bars.Register()
+local scope = assert(callbacks.scopes.suite_nameplates, "a host without the preset target got no Bars scope")
+assert(next(callbacks.presets) == nil and scope.slanted and scope.rounded)
+assert(Bars.Target(EnemyKey("nativeHealthBackgroundTexture")).page == "opt_bars"
+    and Bars.Target(EnemyKey("nameplateHealAbsorbMode")).section == "suite_nameplate_absorbs"
+    and Bars.Target("enemySlantedHealth").section == "bars_slanted" and not Bars.Target(EnemyKey("nativeCastFillTexture")))
+assert(scope.reset() and Same(resets, bar), "the Bars page reset wrote other keys than the editor reset")
+local everySlanted = {}
+for _, key in ipairs(slantedKeys) do everySlanted[key] = true end
+assert(scope.slanted.getEnabled() == false and Same(Written(function() scope.slanted.setEnabled(true) end), everySlanted),
+    "the Slanted provider wrote other keys")
+local Style = P.Suite.NameplateStyle
+assert(scope.slanted.getDirection() == (Style.SlantedDirections[store[directionKeys[1]]] or "DEFAULT"))
+local picked = {}
+for _, key in ipairs(directionKeys) do picked[key] = 2 end
+assert(Same(Written(function() assert(scope.slanted.setDirection(Style.SlantedDirections[2])) end), picked)
+    and scope.slanted.getDirection() == Style.SlantedDirections[2])
+local rounded = {}
+for _, key in ipairs(roundedKeys) do rounded[key] = true end
+assert(Same(Written(function() scope.rounded.setEnabled(true) end), rounded) and scope.rounded.getEnabled() == true)
+-- The scope builds one note and one button.
+local built = {}
+P.LazySection = function(_, section, title, open, spec)
+    built.section, built.title, built.open = section, title, open
+    local body = {}
+    spec.finish(body, spec.content(body))
+    return body
+end
+P.HM = { GetSectionWidth = function() return 480 end }
+P.Text = function(_, text) built.note = text return { GetStringHeight = function() return 14 end } end
+P.Button = function(_, _, label, _, _, _, click, _, meta) built.button, built.click, built.meta = label, click, meta end
+P.FinishBody = function(_, _, bottom) built.bottom = bottom end
+scope.build({}, {})
+assert(built.section == "suite_nameplate_bars_note" and built.title == "Nameplates" and built.open == true)
+assert(built.note == "Nameplate bars are now set on the Nameplates page, next to the preview.")
+assert(built.button == "Edit in Nameplates" and built.meta.sectionId == built.section and built.meta.kind == "action")
+callbacks.selected = nil
+built.click()
+assert(callbacks.selected == "suite_nameplates", "the button did not open the Nameplates page")
+local opened
+P.NameplatesNav = { SelectPart = function(part, options) opened = part .. ":" .. options.tab end }
+built.click()
+assert(opened == "health:all", "the button did not select the Health bar part")
+P.NameplatesNav = nil
+-- The scope's resolver sends the sections it no longer builds to the note; MSUF's shared sections keep their route.
+local hostResolve = assert(callbacks.resolvers["MSUF_Suite.NameplateHealthTextures"])
+for _, section in ipairs({ "suite_nameplate_health_textures", "suite_nameplate_outline", "suite_nameplate_highlights",
+    "suite_nameplate_absorbs", "suite_enemyStyle", "suite_friendlyNpcStyle" }) do
+    local noted, note, noteRoute = hostResolve("opt_bars", { sectionId = section, settingKey = "msufsuite.nameplates.highlightFocus" })
+    assert(noted == "opt_bars" and note.sectionId == built.section and note.pageKey == "opt_bars"
+        and noteRoute.accordion["opt_bars:" .. built.section], "an old Bars section did not land on the note: " .. section)
+end
+local _, kept = hostResolve("opt_bars", { sectionId = "bars_rounded", settingKey = "msufsuite.nameplates." .. roundedKey })
+assert(kept.sectionId == "bars_rounded", "the shared Rounded section lost its route")
+assert(callbacks.extension == "suite_nameplates", "the shared Rounded section did not select the Nameplates entry")
+assert(not hostResolve("opt_bars", { sectionId = "bars_outline" }) and not hostResolve("opt_castbar", { sectionId = "suite_nameplate_outline" }))
+-- While the scope owns the Bars targets the editor redirect leaves them to it; Castbar targets still reach the editor.
+assert(resolve("opt_bars", { settingKey = "msufsuite.nameplates." .. healthKey }) == nil)
+assert(resolve("opt_castbar", { settingKey = "msufsuite.nameplates." .. castKey }) == "suite_nameplates")
+-- A host that refuses the scope keeps no sections and no targets.
+state.scopeTaken, callbacks.scopes = false, {}
+Bars.Register()
+assert(not Bars.Target(EnemyKey("nativeHealthBackgroundTexture")) and not Bars.Target("enemySlantedHealth"))
+state.scopeTaken, state.hook = true, true
 
 do
     local shared = true
@@ -810,7 +964,19 @@ do
     local route
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", P.Suite)
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenuPages.lua"))("MSUF_Suite", P.Suite)
-    P.Suite.HostBridge.OpenSharedAggroBorder({ SearchBridge = { OpenSearchTarget = function(page, _, _, _, path, target)
+    -- The preset target goes to the host only when it has the hook; the answer says whether the host took it.
+    local taken = {}
+    local target = { getEnabled = function() end, setEnabled = function() end }
+    local bridge = P.Suite.HostBridge
+    assert(bridge.HasSlantedPresetTarget(P.M) == false and bridge.RegisterSlantedPresetTarget(P.M, "suite_nameplates", target) == false,
+        "a host without the hook claimed the preset target")
+    P.M.RegisterSlantedPresetTarget = function(key, value) taken[#taken + 1] = { key, value } return true end
+    assert(bridge.HasSlantedPresetTarget(P.M) == true and bridge.RegisterSlantedPresetTarget(P.M, "suite_nameplates", target) == true
+        and taken[1][1] == "suite_nameplates" and taken[1][2] == target, "the preset target did not reach the host hook")
+    P.M.RegisterSlantedPresetTarget = function() return false end
+    assert(bridge.RegisterSlantedPresetTarget(P.M, "suite_nameplates", target) == false, "a refused target read as taken")
+    P.M.RegisterSlantedPresetTarget = nil
+    bridge.OpenSharedAggroBorder({ SearchBridge = { OpenSearchTarget = function(page, _, _, _, path, target)
         assert(page == "opt_bars" and path.state.barsHighlightTab == "modes" and path.accordion["opt_bars:bars_highlight"])
         assert(path.general.hpPowerTextSelectedKey == "shared")
         route = target.controlId
@@ -818,7 +984,7 @@ do
     assert(route == "menu2.opt.bars.global.highlight.border.mode.aggro.outline.mode")
     local config = { highlightAggro = false, highlightAggroOverride = false }
     local rules = P.catalog.nameplates.rules
-    for _, key in ipairs(P.NameplateBarTextures.BarDetailKeys()) do rules[key] = { key = key, default = false } end
+    for _, key in ipairs(Bars.BarDetailKeys()) do rules[key] = { key = key, default = false } end
     P.catalog.nameplates.controlAvailable = function() return true end
     P.Get = function(_, key) return config[key] end
     P.Set = function(_, key, value) config[key] = value end
@@ -827,8 +993,8 @@ do
     end
     P.Text = function() return { GetStringHeight = function() return 14 end } end
     P.Button, P.AttachRuleColors, P.M.TrackRefresh = function() end, function() end, function() end
-    P.Suite.HostBridge.SharedAggroBorderEnabled = function() return shared end
-    P.Suite.HostBridge.HighlightPriorityRows = function() end
+    bridge.SharedAggroBorderEnabled = function() return shared end
+    bridge.HighlightPriorityRows = function() end
     P.Suite.NameplateStyle = private.NS.NameplateStyle
     P.RuleRows = function(_, _, controls)
         for _, rule in ipairs(controls) do
@@ -840,50 +1006,7 @@ do
         if built and built.rows[1] then selected = built.rows[1] end
         return y - 24, {}
     end
-    local editors = 0
-    P.RuleSection = function() editors = editors + 1 end
-    P.Suite.HostBridge.RegisterBarsScope = function(_, _, _, provider) callbacks.opt_bars = provider return true end
-    P.Suite.HostBridge.RegisterSearchTargetResolver = function(_, name, resolver) callbacks.resolvers[name] = resolver return true end
-    P.Meta = function(page, _, key, kind, section) return { pageKey = page, key = key, kind = kind, sectionId = section } end
-    P.NameplateBarTextures.Register()
-    -- The Bars scope builds one note and one button; its editors live on the Nameplates page.
-    local built = {}
-    P.LazySection = function(_, section, title, open, spec)
-        built.section, built.title, built.open = section, title, open
-        local body = {}
-        spec.finish(body, spec.content(body))
-        return body
-    end
-    P.HM.GetSectionWidth = function() return 480 end
-    P.Text = function(_, text) built.note = text return { GetStringHeight = function() return 14 end } end
-    P.Button = function(_, _, label, _, _, _, click, _, meta) built.button, built.click, built.meta = label, click, meta end
-    P.FinishBody = function(_, _, bottom) built.bottom = bottom end
-    callbacks.opt_bars.build({}, {})
-    assert(built.section == "suite_nameplate_bars_note" and built.title == "Nameplates" and built.open == true)
-    assert(built.note == "Nameplate bars are now set on the Nameplates page, next to the preview.")
-    assert(built.button == "Edit in Nameplates" and built.meta.sectionId == built.section and built.meta.kind == "action")
-    assert(editors == 0 and built.bottom, "the Bars scope still builds editing sections")
-    callbacks.selected = nil
-    built.click()
-    assert(callbacks.selected == "suite_nameplates", "the button did not open the Nameplates page")
-    local picked
-    P.NameplatesNav = { SelectPart = function(part, options) picked = part .. ":" .. options.tab end }
-    callbacks.selected = nil
-    built.click()
-    assert(callbacks.selected == "suite_nameplates" and picked == "health:all", "the button did not select the Health bar part")
-    P.NameplatesNav = nil
-    -- Old targets of a removed section land on the note; shared host sections keep their own route.
-    local resolve = assert(callbacks.resolvers["MSUF_Suite.NameplateHealthTextures"])
-    for _, section in ipairs({ "suite_nameplate_health_textures", "suite_nameplate_outline", "suite_nameplate_highlights",
-        "suite_nameplate_absorbs", "suite_enemyStyle", "suite_friendlyNpcStyle" }) do
-        local page, target, route = resolve("opt_bars", { sectionId = section, settingKey = "msufsuite.nameplates.highlightFocus" })
-        assert(page == "opt_bars" and target.sectionId == built.section and target.pageKey == "opt_bars"
-            and route.accordion["opt_bars:" .. built.section], "an old Bars section did not land on the note: " .. section)
-    end
-    local _, rounded = resolve("opt_bars", { sectionId = "bars_rounded", settingKey = "msufsuite.nameplates.roundedHealth" })
-    assert(rounded.sectionId == "bars_rounded", "the shared Rounded section lost its route")
-    assert(not resolve("opt_bars", { sectionId = "bars_outline" }) and not resolve("opt_castbar", { sectionId = "suite_nameplate_outline" }))
-    P.NameplateBarTextures.HighlightGrid({}, {}, { EnemyKey("highlightAggro") }, 0, 400)
+    Bars.HighlightGrid({}, {}, { EnemyKey("highlightAggro") }, 0, 400)
     assert(selected and selected.kind == "dropdown" and selected.get() == 1 and selected.values()[1].text == "Shared (On)")
     selected.set(3)
     assert(selected.get() == 3 and not config[EnemyKey("highlightAggro")])

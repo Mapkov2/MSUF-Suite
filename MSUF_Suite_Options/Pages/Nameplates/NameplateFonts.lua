@@ -234,6 +234,82 @@ function Fonts.HostRows()
           end },
     }
 end
+
+-- The player and NPC name colors of MSUF's Fonts page (Global FontTextColorModeGetFor/SetFor, Nameplates scope):
+-- the same two modes per kind and the same keys and values, written through the portable settings like the face.
+local NAME_MODES = {
+    player = { { "DEFAULT", "Default (Font Color)" }, { "CLASS", "Class Color" }, { "CUSTOM", "Custom Color" } },
+    npc = { { "DEFAULT", "Default (Font Color)" }, { "NPC", "NPC / Reaction Color" }, { "CLASS", "Class Color (Reaction fallback)" } },
+}
+
+local function NameMode(kind)
+    local text, stored = HostText()
+    if kind == "player" then
+        if text.nameColorMode == "CUSTOM" then return "CUSTOM" end
+        return text.nameClassColor and "CLASS" or "DEFAULT"
+    end
+    -- A custom player color blanks both NPC flags in the captured values; the Fonts page reads the stored ones.
+    if text.nameColorMode == "CUSTOM" and stored and stored.fontOverride == true then text = stored end
+    if text.nameNpcClassColor then return "CLASS" end
+    return text.npcNameRed and "NPC" or "DEFAULT"
+end
+
+local function WriteNameMode(kind, value)
+    if kind == "player" then
+        if value ~= "CLASS" and value ~= "CUSTOM" then value = "DEFAULT" end
+        return WriteHostText({ nameColorMode = value, nameClassColor = value == "CLASS" })
+    end
+    if value ~= "CLASS" and value ~= "NPC" then value = "DEFAULT" end
+    return WriteHostText({ nameNpcClassColor = value == "CLASS", npcNameRed = value == "NPC" })
+end
+
+local function NameModeRow(id, label, kind)
+    local choices = {}
+    for index, choice in ipairs(NAME_MODES[kind]) do choices[index] = { value = choice[1], text = P.Tr(choice[2]) } end
+    return { id = id, kind = "dropdown", label = P.Tr(label), values = choices,
+        get = function() return NameMode(kind) end, set = function(value) return WriteNameMode(kind, value) end }
+end
+
+-- The two name color rows (registry editors hostPlayerNameColor and hostNpcNameColor); nil without a host nameplate
+-- font scope, where the registry rows fall back to the host toggles.
+function Fonts.NameColorRows()
+    if not NativeScope() or not HostSettings() then return nil end
+    return { NameModeRow("hostPlayerNameColor", "Player Name Color", "player"),
+        NameModeRow("hostNpcNameColor", "NPC / Boss Name Color", "npc") }
+end
+
+local NAME_COLOR_FIELDS = { "nameColorMode", "nameColorR", "nameColorG", "nameColorB" }
+
+-- The custom player name color for the part's ::: palette. Like MSUF's color picker it is offered only while the
+-- player name color is Custom, and picking it sets that mode.
+function Fonts.NameColorTarget()
+    if not (NativeScope() and HostSettings()) or NameMode("player") ~= "CUSTOM" then return end
+    return {
+        label = P.Tr("Custom name color"), settingKey = "nameplates.nameColorR",
+        get = function()
+            local text = HostText()
+            return text.nameColorR or 1, text.nameColorG or 1, text.nameColorB or 1
+        end,
+        set = function(r, g, b)
+            return WriteHostText({ nameColorMode = "CUSTOM", nameColorR = r, nameColorG = g, nameColorB = b })
+        end,
+        captureState = function()
+            local _, _, exact = Bridge.CaptureNameplateSettings()
+            if not exact then return end
+            local values, clear, stored = {}, {}, exact.nameplates or {}
+            for _, field in ipairs(NAME_COLOR_FIELDS) do
+                if stored[field] == nil then clear[#clear + 1] = "nameplates." .. field else values[field] = stored[field] end
+            end
+            return { values = values, clear = clear }
+        end,
+        restoreState = function(saved)
+            if P.Combat() then return false end
+            local ok = Bridge.ApplyNameplateSettings({ version = 1, nameplates = saved.values, clear = saved.clear })
+            if ok then P.Refresh() end
+            return ok
+        end,
+    }
+end
 local SHORTEN = "fonts_name_shortening"
 
 function Fonts.OwnsColor(rule)

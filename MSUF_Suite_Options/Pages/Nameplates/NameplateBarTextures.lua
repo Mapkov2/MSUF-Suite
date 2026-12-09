@@ -1,8 +1,11 @@
 local _, P = ...
--- The bar look of every plate type on MSUF's Bars page and in the Nameplates editor. Every setting is stored per
+-- The bar look of every plate type in the Nameplates editor: the stored keys, the shared bar look, the editors of
+-- gradient, aggro border and highlight priority, the actions that set a shape on every plate type, the bar resets
+-- and the redirects for the rows the Suite had on MSUF's Bars and Castbar pages. Every setting is stored per
 -- plate type (NameplateKinds.lua): a key named here is the stored key of one type, the page's current type or the
 -- type a key belongs to decides which look a row shows. "Use custom settings for this scope" is the type's own
 -- <type>BarsOverride: while it is off the type draws with MSUF's shared bar look (HostBridge.SharedNameplateBars).
+-- page and section of a group below are the ones it had on MSUF's pages: old targets name them.
 local Bridge = P.Suite.HostBridge
 local Kinds = P.Suite.NameplateKinds
 local ID = "nameplates"
@@ -94,6 +97,9 @@ for _, spec in ipairs(sections) do spec.keys = Expand(spec.legacy) end
 local REMOVED = { [health.section] = true, [outline.section] = true, [highlight.section] = true,
     [absorb.section] = true }
 for _, scope in ipairs(Kinds.List) do REMOVED["suite_" .. scope .. "Style"] = true end
+Textures.Specs = { health = health, cast = cast, outline = outline, rounded = rounded, slanted = slanted,
+    highlight = highlight, absorb = absorb }
+Textures.NOTE_SECTION, Textures.REMOVED = NOTE_SECTION, REMOVED
 
 -- Settings the old Bars page showed that have no row of their own any more.
 local legacyRules = {}
@@ -101,8 +107,6 @@ for _, key in ipairs(Expand({ "enemyBorderEnabled", "friendlyBorderEnabled", "en
     "friendlyNativeBorderEnabled", "hideHealthBarBorders" })) do
     legacyRules[key] = true
 end
-local roundedRules = {}
-for _, key in ipairs(rounded.keys) do roundedRules[key] = true end
 
 -- The settings a plate type takes from MSUF's shared bar look while its own switch is off, by stored key
 -- (legacy: the name in HostBridge.SharedNameplateBars). snapshot: the same per plate type, copied by the first
@@ -307,7 +311,7 @@ function Textures.Target(key)
 end
 
 function Textures.LegacyRule(key)
-    return legacyRules[key] == true or roundedRules[key] == true and not rounded.registered
+    return legacyRules[key] == true
 end
 
 function Textures.BarDetailKeys()
@@ -328,28 +332,15 @@ local function ScopeOfSection(section)
     return found or "enemy"
 end
 
+-- The button of a section that opens the setting's part in the editor (these links opened MSUF's Bars and
+-- Castbar pages before the rows moved here).
 local function Link(ctx, body, y, width, section, spec, label, legacyTarget)
-    if not spec.registered then return y end
     local scope = ScopeOfSection(section)
     local target = KeyFor(scope, legacyTarget or spec.legacy[1])
     if not P.catalog[ID].rules[target] then target = spec.keys[1] end
     local buttonWidth = math.min(width, 240)
     local button = P.Button(ctx, body, label, 16, y, buttonWidth, function()
-        local key = "msufsuite.nameplates." .. target
-        if not Bridge.OpenExactMenuSetting(P.M, spec.page, spec.section, key) then
-            P.M.SelectPage(spec.page)
-            local page = P.M.cache and P.M.cache[spec.page]
-            local sections = page and page.sections
-            local target = sections and (sections[spec.section] or sections[NOTE_SECTION])
-            local entry = target and P.HM.GetSectionEntry(target)
-            local reveal = entry and P.HM.GetSectionEnsureVisible(entry)
-            if reveal then reveal() end
-            if target and P.W.FocusCollapsibleSection then
-                P.W.FocusCollapsibleSection(target, { persist = true })
-            elseif entry then
-                entry.SetOpenImmediate(true)
-            end
-        end
+        if not P.Combat() then P.OpenNameplateSetting(target) end
     end, nil, P.Meta("suite_nameplates", ID, "link." .. target, "action", section))
     if spec == outline or (spec == highlight and label == highlight.title) then
         local gear = Bridge.AttachOutlineOverview(P.M, button, function()
@@ -571,44 +562,8 @@ end
 
 Textures.Editors = { gradient = GradientDirections, aggro = AggroModeRow, priority = HighlightPriority }
 
--- The enemy plate type's view of the settings: the shape samples of MSUF's Bars page follow it.
-local function SampleView()
-    Kinds.Resolve(P.S.Config(ID))
-    return Kinds.Views.enemy
-end
-
-local function ShapePreview(card, width, height, settings)
-    local Style = P.Suite.NameplateStyle
-    local host = CreateFrame("Frame", nil, card)
-    host:SetPoint("TOPLEFT", card, "TOPLEFT", 20, -36)
-    host:SetSize(width, height)
-    local function Bar(y, size, value, r, g, b)
-        local bar = CreateFrame("StatusBar", nil, host)
-        bar:SetPoint("TOPLEFT", host, "TOPLEFT", 0, y)
-        bar:SetSize(width, size)
-        bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-        bar:SetStatusBarColor(r, g, b)
-        bar:SetMinMaxValues(0, 100)
-        bar:SetValue(value)
-        local background = bar:CreateTexture(nil, "BACKGROUND")
-        background:SetAllPoints(bar)
-        background:SetColorTexture(.11, .11, .11, 1)
-        return bar, background, Style.CreateBorder(bar)
-    end
-    local health, healthBack, healthBorder = Bar(0, height - 10, 78, .72, .24, .18)
-    local power, powerBack, powerBorder = Bar(10 - height, 10, 66, .25, .48, .81)
-    function host:Refresh()
-        local enabled, material, shapedPower = settings(SampleView())
-        Style.SetShapeSample(health, healthBorder, enabled, health:GetStatusBarTexture(), nil, material, healthBack)
-        Style.SetShapeSample(power, powerBorder, enabled and shapedPower, power:GetStatusBarTexture(), nil, material, powerBack)
-        Style.PaintBorder(healthBorder, health, 1, "000000")
-        Style.PaintBorder(powerBorder, power, 1, "000000")
-    end
-    return host
-end
-
--- MSUF's Bars page has one row for the shape: it reads on while every plate type has the shape on and writes
--- every type's own setting.
+-- The shape of every plate type at once: the switch reads on while every plate type has the shape on and
+-- writes every type's own setting (the Nameplates switch and the cut direction of MSUF's Bars page did this).
 local function EveryType(keys, value)
     local values = {}
     for _, key in ipairs(keys) do values[key] = value end
@@ -621,41 +576,17 @@ local function AllOn(keys)
     end
     return true
 end
+Textures.EveryType, Textures.AllOn = EveryType, AllOn
 
-local function ShapeProvider(legacy, section, settings)
-    local keys = Expand({ legacy })
-    return {
-        enabledMeta = P.Meta("opt_bars", ID, keys[1], "setting", section),
-        getEnabled = function() return AllOn(keys) end,
-        setEnabled = function(value) return EveryType(keys, value) end,
-        preview = function(card, width, height) return ShapePreview(card, width, height, settings) end,
-    }
-end
-
-local function SlantedProvider()
-    local Style = P.Suite.NameplateStyle
-    local provider = ShapeProvider("enemySlantedHealth", "bars_slanted", Style.SlantedSettings)
-    local directions = Expand({ "slantedDirection" })
-    provider.getDirection = function() return Style.SlantedDirections[P.Get(ID, directions[1])] or "DEFAULT" end
-    provider.setDirection = function(value)
-        for index, direction in ipairs(Style.SlantedDirections) do
-            if direction == value then return EveryType(directions, index) end
-        end
-        return false
-    end
-    return provider
-end
-
--- Custom editors of the sections the scope no longer builds. The Nameplates page
--- hosts them as group rows (plan D4); page and section default to the old Bars ids.
+-- Custom editors of the groups the Nameplates page hosts as rows (plan D4); page and section default to the
+-- ids the group had on MSUF's Bars page.
 Textures.GradientDirections = GradientDirections
 Textures.AggroModeRow = AggroModeRow
 Textures.HighlightGrid = HighlightGrid
 Textures.HighlightPriority = HighlightPriority
 
--- The Nameplates page holds every nameplate bar setting next to the preview
--- (plan D8), so the Bars scope keeps one note and this button instead of a
--- second copy of the controls. part is the Nameplates part the button selects.
+-- The Nameplates page holds every nameplate bar setting next to the preview (plan D8). A note on another
+-- page (the Fonts note, the Bars host scope) says so with this button. part is the part the button selects.
 function Textures.OpenNameplates(part)
     P.M.SelectPage("suite_nameplates")
     local nav = P.NameplatesNav
@@ -677,103 +608,116 @@ function Textures.NoteSection(ctx, builder, page, section, text, part)
     })
 end
 
-local function BaseProvider(spec)
-    local rules, defaults = {}, {}
-    for _, key in ipairs(spec.keys) do
-        local rule = P.catalog[ID].rules[key]
-        if rule then
-            rules[#rules + 1] = rule
-            defaults[key] = rule.default
-        end
+---------------------------------------------------------------- resets
+-- The two resets MSUF's Bars page (Nameplates scope) and Castbar page had for the Suite: every key of the set back
+-- to its catalog default. The bar set also clears the retired border flags and the saved first custom looks.
+function Textures.BarDefaults()
+    local rules, defaults = P.catalog[ID].rules, {}
+    local function Add(key)
+        local rule = rules[key]
+        if rule then defaults[key] = rule.default end
     end
-    return {
-        build = function(ctx, builder)
-            P.M.TrackRefresh(ctx, P.ForgetAvailability)
-            P.RuleSection(ctx, builder, spec.page, ID, spec.section, P.Tr(spec.title), rules, { open = false })
-        end,
-        canReset = function() return P.Available(ID) end,
-        prepare = function() return not P.Combat() end,
-        reset = function() return P.S.ResetKeys(ID, defaults) end,
-        finish = P.Refresh,
-        warning = function() return P.Tr("This also resets the nameplate textures on this page.") end,
-    }, defaults
-end
-
--- The scope builds the note only. Saved values, Reset, the Rounded and Slanted
--- switches in the shared host sections and the search targets stay as they were.
-local function BarsProvider()
-    local provider, defaults = BaseProvider(health)
+    for _, key in ipairs(health.keys) do Add(key) end
     for _, scope in ipairs(SCOPES) do defaults[Kinds.Key(scope, "barsOverrideSaved")] = false end
-    provider.build = function(ctx, builder)
-        P.M.TrackRefresh(ctx, P.ForgetAvailability)
-        Textures.NoteSection(ctx, builder, health.page, NOTE_SECTION,
-            P.Tr("Nameplate bars are now set on the Nameplates page, next to the preview."), "health")
-    end
-    provider.warning = function() return P.Tr("Reset %s to defaults?"):format(P.Tr("Nameplates")) end
-    local reset = provider.reset
-    provider.reset = function()
-        for key in pairs(legacyRules) do
-            local rule = P.catalog[ID].rules[key]
-            if rule then defaults[key] = rule.default end
-        end
-        for _, key in ipairs(Textures.BarDetailKeys()) do
-            local rule = P.catalog[ID].rules[key]
-            if rule then defaults[key] = rule.default end
-        end
-        return reset()
-    end
-    if Bridge.HasSharedSlantedBars(P.M) then provider.slanted = SlantedProvider() end
-    if Bridge.HasSharedRoundedBars(P.M) then
-        provider.rounded = ShapeProvider("roundedHealth", rounded.section, P.Suite.NameplateStyle.RoundedSettings)
-    end
-    return provider
+    for key in pairs(legacyRules) do Add(key) end
+    for _, key in ipairs(Textures.BarDetailKeys()) do Add(key) end
+    return defaults
 end
 
--- The setting key of a search target: the shape's first stored key, or the name it had before the split.
-local function IsTarget(spec, key)
-    local prefix = "msufsuite.nameplates."
-    return key == prefix .. spec.keys[1] or key == prefix .. spec.legacy[1]
+function Textures.CastDefaults()
+    local rules, defaults = P.catalog[ID].rules, {}
+    for _, key in ipairs(cast.keys) do
+        if rules[key] then defaults[key] = rules[key].default end
+    end
+    return defaults
 end
 
--- Old targets (saved searches, favourites, links) of a section the scope no
--- longer builds land on the note and its button; the shared Rounded and
--- Slanted sections still open themselves.
-local function ResolveBars(provider, page, target)
-    local section = page == health.page and target and target.sectionId
-    if not section then return end
-    local key = target.settingKey
-    if provider.slanted and section == slanted.section and IsTarget(slanted, key)
-        or provider.rounded and section == rounded.section and IsTarget(rounded, key) then
-        Bridge.SelectBarsExtension(P.M, "suite_nameplates")
-    end
-    if section == rounded.section or provider.slanted and section == slanted.section then
-        return page, target, { accordion = { [page .. ":" .. section] = true } }
-    end
-    if REMOVED[section] or not provider.slanted and section == slanted.section then
-        local note = P.Meta(page, ID, "action.editInNameplates", "action", NOTE_SECTION)
-        note.pageKey = page
-        return page, note, { accordion = { [page .. ":" .. NOTE_SECTION] = true } }
-    end
-end
-
-local function RegisterBars()
-    local provider = BarsProvider()
-    health.registered = Bridge.RegisterBarsScope(P.M, "suite_nameplates", P.Tr("Nameplates"), provider)
-    if health.registered then
-        if provider.slanted then slanted.section = "bars_slanted" end
-        rounded.registered, slanted.registered = provider.rounded ~= nil, provider.slanted ~= nil
-    else
-        provider.slanted, provider.rounded = nil, nil
-        health.registered = Bridge.RegisterPageTail(P.M, health.page, "MSUF_Suite." .. health.section, provider)
-    end
-    outline.registered, highlight.registered, absorb.registered = health.registered, health.registered, health.registered
-    Bridge.RegisterSearchTargetResolver(P.M, "MSUF_Suite.NameplateHealthTextures", function(page, target)
-        return ResolveBars(provider, page, target)
+-- One question, one undo step; the editor and its preview refresh after.
+local RESETS = {
+    bars = { key = "nameplate-bars-reset", label = "Reset nameplate bars", defaults = Textures.BarDefaults,
+        question = "Reset the bar look, outline, highlights, absorbs and shape of every plate type to their defaults?" },
+    cast = { key = "nameplate-cast-textures-reset", label = "Reset nameplate castbar textures", defaults = Textures.CastDefaults,
+        question = "Reset the castbar textures and colors of every plate type to their defaults?" },
+}
+function Textures.ConfirmReset(which)
+    local reset = RESETS[which]
+    if not reset or P.Combat() then return false end
+    P.Confirm(reset.key, P.Tr(reset.question), function()
+        P.WithHistory(P.Tr(reset.label), "nameplates:" .. reset.key, function() return P.S.ResetKeys(ID, reset.defaults()) end)
+        P.Refresh()
     end)
+    return true
 end
 
+---------------------------------------------------------------- old targets
+-- Old targets (saved searches, favourites, links) of the Suite's rows on MSUF's Bars and Castbar pages open the
+-- Nameplates editor: a setting through its key (a favourite through the control id it had), one of the removed
+-- sections through the registry's old section id. MSUF's own sections of those pages are not touched. While the
+-- Bars host scope is registered (hostScope), the Bars targets stay with its resolver.
+local hostScope = false
+local formerControls
+
+local function FormerKey(controlId)
+    if not controlId then return end
+    if not formerControls then
+        formerControls = {}
+        local function Add(page, section, key)
+            local id = P.Meta(page, ID, key, "setting", section).controlId
+            if id then formerControls[id] = key end
+        end
+        for _, spec in pairs(Textures.Specs) do
+            for _, key in ipairs(spec.keys) do Add(spec.page, spec.section, key) end
+        end
+        Add("opt_bars", "bars_slanted", slanted.keys[1])
+        Add("opt_bars", "bars_rounded", rounded.keys[1])
+    end
+    return formerControls[controlId]
+end
+
+local function FormerSection(page, section)
+    if not (REMOVED[section] or section == cast.section or section == NOTE_SECTION) then return end
+    for _, id in ipairs({ page .. ":" .. section, section, (section:gsub("^suite_", "")) }) do
+        if P.NameplatesRegistry.LegacySection(id) then return id end
+    end
+end
+
+local function ResolveFormer(page, target)
+    if type(target) ~= "table" or page ~= "opt_castbar" and (page ~= "opt_bars" or hostScope) then return end
+    local key = (target.settingKey or ""):match("^msufsuite%.nameplates%.(.+)$") or FormerKey(target.controlId)
+    if key and not P.NameplatesRegistry.Setting(key) then key = nil end
+    local section = not key and FormerSection(page, target.sectionId)
+    if not (key or section) then return end
+    local copy = {}
+    for field, value in pairs(target) do copy[field] = value end
+    copy.pageKey = "suite_nameplates"
+    if key then
+        copy.settingKey = "msufsuite.nameplates." .. key
+        copy.controlId, copy.controlPath, copy.identityKey, copy.actionKey = nil, nil, nil, nil
+    else
+        copy.sectionId = section
+    end
+    local host = P.NameplatesSearchHost
+    local nextPage, nextTarget, route
+    if host then nextPage, nextTarget, route = host.ResolveTarget("suite_nameplates", copy) end
+    if nextPage then return nextPage, nextTarget, route end
+    return "suite_nameplates", copy, {}
+end
+Textures.ResolveFormer = ResolveFormer
+
+---------------------------------------------------------------- registration
+-- MSUF's "Apply slanted bars to all frames" turns nameplate slanting on through one target: every plate type that
+-- has the setting. A host without the target keeps the Bars scope for it (the 7.0 core has no preset hook yet).
 function Textures.Register()
     if not P.Suite.Client.isMainline then return end
-    RegisterBars()
-    cast.registered = Bridge.RegisterPageTail(P.M, cast.page, "MSUF_Suite." .. cast.section, (BaseProvider(cast)))
+    hostScope = false
+    if Bridge.HasSlantedPresetTarget(P.M) then
+        local keys = Expand({ "enemySlantedHealth" })
+        Bridge.RegisterSlantedPresetTarget(P.M, "suite_nameplates", {
+            getEnabled = function() return AllOn(keys) end,
+            setEnabled = function(value) return EveryType(keys, value) end,
+        })
+    else
+        hostScope = P.NameplateBarsHostScope.Register() == true
+    end
+    Bridge.RegisterSearchTargetResolver(P.M, "MSUF_Suite.FormerNameplateBars", ResolveFormer)
 end

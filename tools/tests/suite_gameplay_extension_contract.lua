@@ -438,24 +438,27 @@ end
 
 local function CheckNameplateBarTextures()
     for _, key in ipairs({ "enemyNativeHealthFillTexture", "enemyNativeFocusHealthFillTexture", "enemyNativeCastBackgroundTexture" }) do
-        local spec = assert(P.NameplateBarTextures.Target(key))
-        Select(spec.page)
-        local sections = M.cache[spec.page].sections
-        if spec.page == "opt_bars" then
+        -- Only a core without the preset hook keeps the Bars scope (its note and button); the Castbar page and a core
+        -- with the hook hold no Suite section, and the old targets open the editor.
+        local spec = P.NameplateBarTextures.Target(key)
+        local former = spec or { page = key:find("Cast") and "opt_castbar" or "opt_bars",
+            section = key:find("Cast") and "suite_nameplate_cast_textures" or "suite_nameplate_health_textures" }
+        Select(former.page)
+        local sections = M.cache[former.page].sections
+        if not spec then
+            for section in pairs(sections) do
+                Check(not tostring(section):find("^suite_nameplate"), former.page .. " builds the Suite section " .. tostring(section))
+            end
+        else
             -- The Bars scope holds a note and a button; the picker lives on the Nameplates page.
             Check(not sections[spec.section] and sections.suite_nameplate_bars_note,
                 "the Bars scope builds a texture picker or lost its note")
             M.Widgets.EnsureSectionContent(sections.suite_nameplate_bars_note)
             Settle()
             Check(not Widget("msufsuite.nameplates." .. key), "the Bars scope still shows the native texture picker")
-        else
-            local body = assert(sections[spec.section])
-            M.Widgets.EnsureSectionContent(body)
-            Settle()
-            Check(Widget("msufsuite.nameplates." .. key), "the native texture picker is missing from " .. spec.page)
         end
         -- The search hit lands on the picker's row in the Nameplates editor (its part's Look group);
-        -- the host page keeps its own picker (castbar) or a note with the way there (Bars).
+        -- the Bars scope of a core without the hook keeps a note with the way there.
         local found, row
         local section = P.NameplateSearchTarget(P.catalog.nameplates.rules[key])
         local part = P.NameplatesRegistry.PartOf(key)
@@ -474,11 +477,11 @@ local function CheckNameplateBarTextures()
         Check(hit and opened and focused and M.activeKey == "suite_nameplates" and shownPart == part.key and tab == "all",
             "the texture search hit did not select its part in the Nameplates editor")
         Select("home")
-        Check(NS.HostBridge.OpenExactMenuSetting(M, spec.page, spec.section, "msufsuite.nameplates." .. key),
+        Check(NS.HostBridge.OpenExactMenuSetting(M, former.page, former.section, "msufsuite.nameplates." .. key),
             "the Nameplates link did not focus the texture picker")
         Settle()
-        Check(M.activeKey == spec.page, "the Nameplates link opened the wrong menu")
-        if spec.page == "opt_bars" then
+        Check(M.activeKey == (spec and spec.page or "suite_nameplates"), "the Nameplates link opened the wrong menu")
+        if spec then
             local meta = P.Meta("opt_bars", "nameplates", "action.editInNameplates", "action", "suite_nameplate_bars_note")
             local button = assert(M.RuntimeControlCatalog.Get(meta.controlId), "the Bars scope has no Edit in Nameplates button")
             Check(button.widget:IsVisible(), "the Nameplates link did not show the note and its button")

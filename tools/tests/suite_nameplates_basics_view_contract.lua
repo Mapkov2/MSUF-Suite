@@ -345,6 +345,65 @@ if Fonts.HostTypography() then
     hostRows[2].set(3)
     payload = settings.Capture()
     assert(payload.nameplates.noOutline == true and hostRows[2].get() == 3, "the outline choice did not reach MSUF")
+
+    -- The player and NPC name colors (registry editors hostPlayerNameColor and hostNpcNameColor; the custom color is a
+    -- host color of the name part's :::): MSUF's Fonts page and this editor write and read the same keys, both ways.
+    local colors = assert(Fonts.NameColorRows(), "a host with a nameplate font scope has no name color rows")
+    assert(colors[1].id == "hostPlayerNameColor" and colors[2].id == "hostNpcNameColor")
+    for _, key in ipairs({ "nameColorMode", "nameClassColor", "npcNameRed", "nameNpcClassColor" }) do
+        local record = assert(P.NameplatesRegistry.Setting("nameplates." .. key), key .. " is not in the registry")
+        assert(P.NameplatesSettingRows.EDITORS[record.editor], key .. " has no editor row")
+    end
+    local GP, db = M.GlobalPage, M.EnsureDB()
+    GP.ScopeSetOverride("nameplates", "fontOverride", true)
+    local KEYS = { "nameColorMode", "nameClassColor", "npcNameRed", "nameNpcClassColor" }
+    local function Stored()
+        local values = {}
+        for _, key in ipairs(KEYS) do values[key] = db.nameplates[key] end
+        return values
+    end
+    local function Clear() for _, key in ipairs(KEYS) do db.nameplates[key] = nil end end
+    local function SampleName(sampleNPC)
+        local look = P.Suite.NameplateText.Compile(P.NameplatesPreviewState.View("enemy"), "enemy", "enemy")
+        local label = { SetTextColor = function(self, r, g, b) self.color = { r, g, b } end }
+        P.Suite.NameplateText.PaintColor(label, { sampleNPC = sampleNPC }, look)
+        return label.color
+    end
+    for index, kind in ipairs({ "player", "npc" }) do
+        for _, mode in ipairs(kind == "player" and { "CLASS", "CUSTOM", "DEFAULT" } or { "NPC", "CLASS", "DEFAULT" }) do
+            -- This editor to MSUF's Fonts page: the same keys with the same values as the Fonts page writes ...
+            Clear()
+            assert(colors[index].set(mode), kind .. " name color " .. mode .. " did not reach MSUF")
+            local fromSuite = Stored()
+            assert(GP.FontTextColorModeGetFor("nameplates", kind) == mode,
+                "MSUF's Fonts page does not show the " .. kind .. " name color " .. mode .. " set in the editor")
+            Clear()
+            GP.FontTextColorModeSetFor("nameplates", kind, mode)
+            for _, key in ipairs(KEYS) do
+                assert(fromSuite[key] == db.nameplates[key], kind .. " " .. mode .. " wrote another " .. key .. " than the Fonts page")
+            end
+            -- ... and the other way: a Fonts page change shows in the editor's row after its refresh.
+            P.Refresh()
+            assert(colors[index].get() == mode, "the editor's " .. kind .. " name color did not follow the Fonts page")
+        end
+    end
+    colors[1].set("CLASS")
+    assert(not Fonts.NameColorTarget(), "the custom name color is offered while the player name color is not Custom")
+    GP.FontTextColorModeSetFor("nameplates", "player", "CUSTOM")
+    local target = assert(Fonts.NameColorTarget(), "no custom name color while the player name color is Custom")
+    local before = target.captureState()
+    assert(target.set(.2, .4, .6), "the custom name color did not reach MSUF")
+    assert(GP.FontScopeGetFor("nameplates", "nameColorR", 1) == .2 and GP.FontScopeGetFor("nameplates", "nameColorG", 1) == .4
+        and GP.FontScopeGetFor("nameplates", "nameColorB", 1) == .6 and GP.FontTextColorModeGetFor("nameplates", "player") == "CUSTOM",
+        "the custom name color is not what MSUF's Fonts page reads")
+    GP.FontScopeSetFor("nameplates", "nameColorR", .9, nil, nil, true)
+    assert(target.get() == .9, "the editor did not follow a custom color set on the Fonts page")
+    P.Refresh()
+    local painted = SampleName(false)
+    assert(math.abs(painted[1] - .9) < 1e-6 and math.abs(painted[2] - .4) < 1e-6 and math.abs(painted[3] - .6) < 1e-6,
+        "the preview's name sample did not follow the custom color")
+    assert(target.restoreState(before))
+    assert(GP.FontScopeGetFor("nameplates", "nameColorR", 1) == 1, "cancelling the picker kept the custom name color")
 else
     local proxyFont = setmetatable({ autoOverride = true, enableKey = false }, { __index = rules.enemyNameFont })
     P.RuleRow("suite_nameplates", ID, proxyFont).set("Interface\AddOns\Fixture.ttf")

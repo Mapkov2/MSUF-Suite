@@ -19,6 +19,7 @@ Pages\Gameplay.lua
 Pages\QualityOfLife\QualityOfLifeOwners.lua
 Pages\Nameplates\NameplatesHostOptions.lua
 Pages\Nameplates\NameplateBarTextures.lua
+Pages\Nameplates\NameplateBarsHostScope.lua
 Pages\Nameplates\NameplateFonts.lua
 Menu\LayerProvider.lua
 Menu\PageDeclarations.lua

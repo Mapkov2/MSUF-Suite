@@ -130,10 +130,43 @@ function Editors.barLook(env, row, spec)
     return y
 end
 
--- The slanted bar's cut direction: its own (hidden) choice rule.
-function Editors.slantedCut(env, row, spec)
-    return Rows.CatalogRow(env, row, spec)
+-- A shape setting of a plate type, and under it the same setting for every plate type. MSUF's Bars page had one
+-- Nameplates switch and one cut direction that wrote every type at once; the keys and values are the same
+-- (NameplateBarTextures.EveryType). The switch reads on while every type has the shape on.
+local function EveryPlateType(legacy, isSwitch)
+    return function(env, row, spec)
+        local textures = P.NameplateBarTextures
+        local keys, y = textures.Expand({ legacy }), Rows.CatalogRow(env, row, spec)
+        local rule = Rows.Rule(keys[1])
+        if not rule or #keys < 2 then return y end
+        local data = { id = "every." .. legacy, kind = isSwitch and "toggle" or "dropdown",
+            label = Tr(isSwitch and "On for every plate type" or "Cut direction for every plate type") }
+        if isSwitch then
+            data.get = function() return textures.AllOn(keys) end
+            data.set = function(value) textures.EveryType(keys, value == true) end
+        else
+            data.values = function()
+                local values = {}
+                for index, choice in ipairs(rule.choices) do values[index] = { value = index, text = Tr(choice) } end
+                return values
+            end
+            data.get = function() return P.Get(ID, keys[1]) end
+            data.set = function(value) textures.EveryType(keys, tonumber(value) or rule.default) end
+        end
+        local frame = CreateFrame("Frame", nil, row.frame)
+        frame:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 0, y)
+        frame:SetSize(env.width, 30)
+        local grid = P.W.SettingsRows(env.ctx, frame, { x = 16, y = 0, width = env.controlWidth, columns = 1, rows = { data } })
+        for _, widget in ipairs(grid.list) do row.widgets[#row.widgets + 1] = widget end
+        local control = grid.controls[data.id]
+        M.TrackRefresh(env.ctx, function() control:SetEnabled(not P.Combat() and P.RuleEnabled(ID, rule) == true) end)
+        return y + grid.bottomY
+    end
 end
+Editors.slantedAll = EveryPlateType("enemySlantedHealth", true)
+Editors.roundedAll = EveryPlateType("roundedHealth", true)
+-- The slanted bar's cut direction: its own (hidden) choice rule.
+Editors.slantedCut = EveryPlateType("slantedDirection", false)
 
 -- MSUF's interrupt-ready glow: a host setting, shown with the way there,
 -- and the way to MSUF's shared castbar settings (interrupt shake and look).
@@ -152,17 +185,27 @@ function Editors.kickReadyLink(env, row, spec)
     return bottom - 30
 end
 
--- MSUF's nameplate font face and outline (NameplateFonts.HostRows).
-local function FontRow(id)
+-- MSUF's nameplate font face and outline (NameplateFonts.HostRows) and the player and NPC name colors
+-- (NameplateFonts.NameColorRows, `source`). Without MSUF's nameplate font scope the name color rows are the keys' own
+-- host rows (the toggles of NameplatesHostOptions), else the link.
+local function FontRow(id, source)
     return function(env, row, spec)
-        for _, data in ipairs(P.NameplateFonts.HostRows() or {}) do
+        for _, data in ipairs(P.NameplateFonts[source or "HostRows"]() or {}) do
             if data.id == id then return HostRows(env, row, { data }, spec.keys) end
+        end
+        local host = source and P.NameplatesHostOptions
+        for _, key in ipairs(host and host.HostRow and spec.keys or {}) do
+            if host.HostRow(key, {}) then
+                return Rows.HostRow(env, row, setmetatable({ keys = { key } }, { __index = spec }))
+            end
         end
         return Rows.LinkRow(env, row, spec.keys[1])
     end
 end
 Editors.hostNameplateFont = FontRow("hostNameplateFont")
 Editors.hostNameplateOutline = FontRow("hostNameplateOutline")
+Editors.hostPlayerNameColor = FontRow("hostPlayerNameColor", "NameColorRows")
+Editors.hostNpcNameColor = FontRow("hostNpcNameColor", "NameColorRows")
 
 -- A host nameplate setting (MSUF_DB.nameplates) through MSUF's portable
 -- settings (NameplatesHostOptions), or the link to the page that owns it.

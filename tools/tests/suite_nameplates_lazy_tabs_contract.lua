@@ -235,7 +235,8 @@ local function AssertBarsNote(message)
     return button
 end
 
-if M.RegisterBarsScope then
+-- A core without the preset hook (7.0) keeps the Bars scope; a core with it (8.0) gets no Suite row on Bars.
+if M.RegisterBarsScope and not M.RegisterSlantedPresetTarget then
     local scopeBar
     local BuildScopeBar = M.Widgets.ScopeOverrideBar
     M.Widgets.ScopeOverrideBar = function(ctx, ...)
@@ -366,6 +367,8 @@ if M.RegisterBarsScope then
         "native search did not switch back to the native Bars view")
     M.Widgets.ScopeOverrideBar = BuildScopeBar
 end
+
+-- The hook host and the Castbar page: suite_nameplate_bars_hook_contract.lua.
 
 -- The enemy name part in the editor (it was the Enemy Text accordion's Name tab).
 local function OpenNameTextCard()
@@ -639,7 +642,7 @@ local function SlantedLink()
     ShapeSwitch("enemySlantedHealth")
 end
 local function RoundedLink()
-    if not M.BarsRoundedProvider then return end
+    if not (M.BarsRoundedProvider and M.BarsRoundedProvider()) then return end -- no Bars scope: a core with the preset hook
     local target = assert(P.NameplateBarTextures.Target("enemyRoundedHealth"), "Rounded Nameplates lacks a Bars target")
     assert(target.section == "bars_rounded")
     assert(not placements.enemyRoundedHealth, "the Nameplates menu built a second Rounded toggle")

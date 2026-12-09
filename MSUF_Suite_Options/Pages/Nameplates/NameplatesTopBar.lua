@@ -1,7 +1,7 @@
 local _, P = ...
 -- The Nameplates page's top bar (plan D7), right of the plate type tabs
 -- (NameplatesWorkspace.Header, the shared Menu/EditorTopBar.lua header):
--- "Copy Enemy to…" and More (Compare plate types, Layout templates).
+-- "Copy Enemy to…" and More (Compare plate types, Layout templates, the bar and castbar texture resets).
 -- The page search is the field under "Parts" (Menu/ElementListSearch.lua).
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PAGE = "suite_nameplates"
@@ -10,6 +10,7 @@ P.NameplatesTopBar = TopBar
 local GAP, EDGE = 8, 12
 local COPY_LABEL, COPY_MIN_WIDTH, COPY_PADDING = "Copy %s to…", 120, 26
 local KINDS = { "enemy", "neutral", "friendly", "friendlyNpc" }
+local RESETS = { { "bars", "Reset nameplate bars" }, { "cast", "Reset nameplate castbar textures" } }
 
 local function Workspace() return P.NameplatesWorkspace end
 
@@ -59,6 +60,10 @@ local function MoreMenu(ui, button, menu)
         if templates and templates.SetEnabled and not P.NameplatesLayoutTemplates.Available(preview) then
             templates:SetEnabled(false)
         end
+    end
+    -- The two resets MSUF's Bars and Castbar pages had for the Suite's rows (they ask first, one undo step).
+    for _, reset in ipairs(RESETS) do
+        menu:CreateButton(Tr(reset[2]), function() P.NameplateBarTextures.ConfirmReset(reset[1]) end)
     end
 end
 
