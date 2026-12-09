@@ -635,6 +635,44 @@ clock:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
 button.protected = false
 Check(state.fill.points.BOTTOMLEFT.x == 0 and next(Motion.deferred) == nil,
     "a newly protected target retained transformed artwork after combat")
+-- Each restore rechecks the same widget before asking about its protection.
+do
+    local blocked, protected, forbiddenReads, protections, paints = true, true, 0, 0, 0
+    local target = {}
+    function target:IsForbidden() forbiddenReads = forbiddenReads + 1; return blocked end
+    function target:IsProtected()
+        assert(blocked == false, "forbidden target received another native read")
+        protections = protections + 1
+        return protected, false
+    end
+    local oldCombat = Motion.combat
+    local record = { state = { target = target }, paint = function() paints = paints + 1 end }
+    local function Replies(expectedProtected, expectedExplicit, ...)
+        local actualProtected, actualExplicit = ...
+        return select("#", ...) == 2 and actualProtected == expectedProtected and actualExplicit == expectedExplicit
+    end
+    Check(Replies(true, true, NS.Safety.GetProtection(target)) and Replies(true, true, NS.Safety.GetProtection(target, true))
+        and Replies(true, true, NS.Safety.GetProtection(target, secret)), "forwarded arguments changed public protection")
+    local opaque = newproxy(true)
+    getmetatable(opaque).__index = function() error("a non-table target was indexed") end
+    Check(Replies(false, false, NS.Safety.GetProtection(opaque, secret))
+        and Replies(false, false, NS.Safety.GetAccessibleProtection(opaque)), "a non-table target changed protection")
+    Motion.deferred[record] = true
+    local function Restore(inaccessible, protection, combat, deferred, expectedPaints, expectedProtectionReads)
+        blocked, protected, Motion.combat = inaccessible, protection, combat
+        local before = forbiddenReads
+        Motion.Restore(record)
+        Check(forbiddenReads == before + 1 and protections == expectedProtectionReads and paints == expectedPaints
+            and Motion.deferred[record] == deferred, "restore duplicated a read or reused stale protection")
+    end
+    Restore(true, true, true, true, 0, 0)
+    Restore(false, true, true, true, 0, 1)
+    Restore(false, false, true, nil, 1, 2)
+    Restore(secret, true, true, nil, 1, 2)
+    Restore(false, secret, true, true, 1, 3)
+    Restore(false, true, false, nil, 2, 4)
+    Motion.combat = oldCombat
+end
 local geometryBefore = anchorWrites
 for _ = 1, 50 do Surface.Refresh(button) end
 Check(anchorWrites == geometryBefore, "idle refresh added native geometry writes")

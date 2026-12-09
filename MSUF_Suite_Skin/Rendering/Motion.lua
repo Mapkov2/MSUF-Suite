@@ -41,8 +41,9 @@ function Motion.New(state, paint, safe, reset, record)
 end
 
 function Motion.Restore(record)
-    if Safety.IsForbidden(record.state.target) then return end
-    if Safety.GetProtection(record.state.target) and (Motion.combat or NS.IsCombatLocked()) then
+    local protected = Safety.GetAccessibleProtection(record.state.target)
+    if protected == nil then return end
+    if protected and (Motion.combat or NS.IsCombatLocked()) then
         Motion.deferred[record] = true
     else
         Motion.deferred[record] = nil

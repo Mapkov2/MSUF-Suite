@@ -164,6 +164,14 @@ local function ReadProtection(target)
     return protected == true, explicit == true
 end
 
+-- Return nil for a forbidden target before touching any other method.
+-- Ordinary GetProtection callers retain their two conservative boolean answers.
+function Safety.GetAccessibleProtection(target)
+    if type(target) ~= "table" then return false, false end
+    if IsForbidden(target) then return nil end
+    return ReadProtection(target)
+end
+
 function Safety.GetProtection(target)
     if type(target) ~= "table" then return false, false end
     if IsForbidden(target) then return true, true end
