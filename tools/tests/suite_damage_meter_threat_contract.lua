@@ -322,6 +322,29 @@ assert(RunThreatPaint()==1 and reads==3 and rawequal(second.session,win.session)
 assert(S.Set("damageMeter","w2Type",1))
 assert(Registered("DAMAGE_METER_COMBAT_SESSION_UPDATED") and Registered("UNIT_THREAT_LIST_UPDATE"),
     "a damage window beside a threat window lost its data or threat events")
+do
+    -- The first window remains a live threat meter. The second decides whether
+    -- current-session and data updates have a consumer, in a single visit.
+    local windows, visits = D.windows, 0
+    D.windows = setmetatable({}, { __index = function(_, index)
+        if index == 2 then visits = visits + 1 end
+        return windows[index]
+    end })
+    local function CheckEvents(shown, faded, data, current)
+        second.shown, second.faded, visits = shown, faded, 0
+        D.UpdateEvents()
+        assert(visits == 1 and M.dataVisible == data and Registered("UNIT_THREAT_LIST_UPDATE")
+            and not not Registered("DAMAGE_METER_COMBAT_SESSION_UPDATED") == data
+            and not not Registered("DAMAGE_METER_CURRENT_SESSION_UPDATED") == current,
+            "meter visibility repeated a window read or changed its subscriptions")
+    end
+    local wasShown, wasFaded = second.shown, second.faded
+    CheckEvents(true, false, true, true)
+    CheckEvents(true, true, false, true)
+    CheckEvents(false, false, false, false)
+    CheckEvents(wasShown, wasFaded, true, true)
+    D.windows = windows
+end
 assert(S.Set("damageMeter","windowCount",1))
 
 ------------------------------------------------------------------ restricted (secret) enemy: sinks only, roster order

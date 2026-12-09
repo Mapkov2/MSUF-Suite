@@ -499,10 +499,8 @@ local function Want(event, on, handler, unit)
     M.events[event], M.eventUnits[event] = on or nil, on and unit or nil
     if on then M.context:Event(event, handler, EVENT_OPTIONS[event] or IN_COMBAT, unit) else M.context:RemoveEvent(event) end
 end
--- Threat (WoW Forever, Threat.lua) listens only while a shown window shows it:
--- the watched enemy's threat list (filtered to the target unless a friendly
--- target's enemy is watched), target and pet changes. The roster follows
--- GROUP_ROSTER_UPDATE through Roster.
+-- A visible Forever threat meter watches target/pet changes and filters threat events
+-- to the target unless it watches a friendly target's enemy. Roster handles GROUP_ROSTER_UPDATE.
 local function TargetChanged()
     if M.load.target and not M.forced and not M.sessionHidden and D.LoadTargetChanged() then
         D.EvaluateVisibility()
@@ -519,25 +517,27 @@ local function WantThreat(threat)
     Want("UNIT_TARGET", threat, D.ThreatTargetsTarget, "target")
     Want("UNIT_PET", threat, D.ThreatPetChanged)
 end
-local function MeterShown(includeFaded)
-    for i = 1, M.config.windowCount do
-        local win = D.windows[i]
-        if win and win.shown and (includeFaded or not win.faded) and win.meterType ~= D.THREAT then return true end
-    end
-    return false
-end
--- Data events only while a window is shown (meter data only while a window
--- shows a meter, not threat); combat and zone events while a window could
--- appear (or the standalone timer runs). A combat that started keeps
--- PLAYER_REGEN_ENABLED until it ends: Edit Mode or the preview can force
--- windows at combat start and stop forcing them inside it.
+-- A faded meter still follows the current session. Combat tracking also serves
+-- windows that could appear and the standalone timer. Keep the matching combat
+-- end when Edit Mode or preview stops forcing windows after the pull.
 function D.UpdateEvents()
     local c = M.config
     local possible = M.forced or M.load.possible
     local clock = possible or (c.combatTime and c.timer)
     local threat = M.anyShown and D.THREAT ~= nil and D.ThreatShown()
-    local shown = M.anyShown and MeterShown(true)
-    local data = shown and MeterShown(false)
+    local shown = M.anyShown
+    local data = shown
+    if shown then
+        local windows = D.windows
+        shown, data = false, false
+        for i = 1, c.windowCount do
+            local win = windows[i]
+            if win and win.shown and win.meterType ~= D.THREAT then
+                shown, data = true, not win.faded
+                if data then break end
+            end
+        end
+    end
     M.dataVisible = data == true
     local remoteSpecs = M.available and c.inspectRemoteSpecs and c.iconStyle == D.ICON.SPEC and not M.preview
         and (shown or (M.load.combat and not M.sessionHidden))
