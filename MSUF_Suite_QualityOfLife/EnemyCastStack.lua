@@ -6,8 +6,14 @@ local ID = "enemyCastStack"
 local Public = S.Public
 local GAP, ICON_GAP, STRIPE_WIDTH, TIME_WIDTH, FADE, FALLBACK_ICON = 3, 4, 3, 44, .4, 134400
 local DIM, RANGE_TICK = .45, .25
--- Blizzard's raid marker sheet: 4 x 4 cells, markers 1-8 (TargetFrame.lua).
+-- Blizzard's raid marker sheet: 4 x 4 cells, markers 1-8 (TargetFrame.lua). GetRaidTargetIndex is secret
+-- and 12.2 sprite cells refuse it (no Quantity tag), so there one marker file per index takes it in its path.
 local MARKER_SHEET, MARKER_ROWS, MARKER_COLUMNS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons", 4, 4
+local MARKER_FILE = NS.Client.requiresQuantityTag and "Interface\\TargetingFrame\\UI-RaidTargetingIcon_" or nil
+local function SetMarker(marker, index)
+    if MARKER_FILE then marker:SetTexture(MARKER_FILE .. index)
+    else marker:SetSpriteSheetCell(index, MARKER_ROWS, MARKER_COLUMNS) end
+end
 local EMPTY = {}
 -- Cast kinds, and the settings' choices (MSUF_Suite/Core/Catalog/
 -- QualityOfLifeHUD.lua): castKinds lists casts and channels, casts or
@@ -320,20 +326,14 @@ local function OutOfRange(self, unit)
     return true
 end
 
--- GetRaidTargetIndex is secret (RaidMarkersDocumentation); the sprite-sheet
--- cell takes it as it is, the way Blizzard's SetRaidTargetIconTexture does.
 local function PaintMarker(self, entry)
     local marker = entry.row.marker
-    if not self.config.showMarkers then
+    local index = self.config.showMarkers and GetRaidTargetIndex(entry.unit)
+    if Public(index) and not index then
         marker:Hide()
         return
     end
-    local index = GetRaidTargetIndex(entry.unit)
-    if Public(index) and index == nil then
-        marker:Hide()
-        return
-    end
-    marker:SetSpriteSheetCell(index, MARKER_ROWS, MARKER_COLUMNS)
+    SetMarker(marker, index)
     marker:Show()
 end
 
@@ -678,7 +678,7 @@ local function PaintSample(self, row, index)
     row.stripe:SetAlpha(1)
     SetStripe(row, c.readyStripe == true and c.readyStyle ~= READY_WHOLE_BAR and not sample.locked)
     if c.showMarkers and sample.marker then
-        row.marker:SetSpriteSheetCell(sample.marker, MARKER_ROWS, MARKER_COLUMNS)
+        SetMarker(row.marker, sample.marker)
         row.marker:Show()
     else
         row.marker:Hide()
