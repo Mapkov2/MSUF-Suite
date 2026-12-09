@@ -115,7 +115,23 @@ end
 
 -- The stored key of a setting for a plate type: name is a setting's legacy name (the key it had before every plate
 -- type got its own copy) or a stored key. nil where the plate type has no copy of a split setting.
-function State.SettingKey(scope, name) return P.NameplatesRegistry.Stored(scope, name) end
+-- A key depends only on the plate type split (NameplateKinds), complete at load, so each is derived once per plate
+-- type (false: no copy; nil cannot key the memo). Values are never kept: State.Setting reads the profile every time.
+local storedKeys = {}
+function State.SettingKey(scope, name)
+    if not (scope and name) then return P.NameplatesRegistry.Stored(scope, name) end
+    local memo = storedKeys[scope]
+    if not memo then
+        memo = {}
+        storedKeys[scope] = memo
+    end
+    local key = memo[name]
+    if key == nil then
+        key = P.NameplatesRegistry.Stored(scope, name) or false
+        memo[name] = key
+    end
+    return key or nil
+end
 
 -- What the runtime reads through the plate type's view (NameplateKinds.lua), with the catalog default for a
 -- setting the profile does not hold yet.
