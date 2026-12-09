@@ -39,12 +39,28 @@ local function Canonical(snapshot)
         nameplateCVars = Suite.CopyValue(profile.nameplateCVars), nameplateShared = Suite.CopyValue(profile.nameplateShared) }
 end
 
+-- Deep equality of saved settings (plain trees): one walk, nothing allocated.
+local function SameValue(left, right)
+    if left == right then return true end
+    if type(left) ~= "table" or type(right) ~= "table" then return false end
+    for key, value in pairs(left) do if not SameValue(value, right[key]) then return false end end
+    for key in pairs(right) do if left[key] == nil then return false end end
+    return true
+end
+
+-- PrepareTable refuses by the suite table and the catalog alone (complete before
+-- this file loads) and never writes its argument: a table deep-equal to the last
+-- one that passed gets the same answer without the whole-profile pass.
+local passedSuite
 local function OwnsSnapshot(snapshot)
-    snapshot = Canonical(snapshot)
-    if not snapshot then return nil end
-    if snapshot.suite == nil then return false end
-    local clean, why = IO.PrepareTable({ suite = snapshot.suite }, false)
+    if type(snapshot) == "table" and snapshot.root ~= nil then snapshot = Canonical(snapshot) end
+    if type(snapshot) ~= "table" then return nil end
+    local suite = snapshot.suite
+    if suite == nil then return false end
+    if SameValue(suite, passedSuite) then return true end
+    local clean, why = IO.PrepareTable({ suite = suite }, false)
     if not clean then return nil, why end
+    passedSuite = Suite.CopyValue(suite)
     return true
 end
 local function MergeRoots(snapshot, roots)
@@ -73,6 +89,13 @@ local session
 local function SkinEpoch(skin)
     session = session or GetTime()
     return skin.Database.GetHistoryEpoch(), session
+end
+
+-- The skin store's profile `name`, read in place, and whether it is the active one.
+local function StoredSkinProfile(db, name)
+    local root = db.GetRoot and db.GetRoot()
+    if not root or not root.profiles then return nil end
+    return root.profiles[name], root.activeProfile == name
 end
 
 -- Ordinary restore points include deliberate automation choices too. The
@@ -105,8 +128,7 @@ function P.CaptureWorkbenchSkin()
     if not skin then result.present = false return result end
     local db = skin.Database
     local name = db.GetHistoryProfile and db.GetHistoryProfile() or db.GetActiveProfileName()
-    local root = db.GetRoot and db.GetRoot()
-    local profile = root and root.profiles and root.profiles[name]
+    local profile = StoredSkinProfile(db, name)
     if profile then profile = Suite.CopyValue(profile) else profile, reason = P.WorkbenchSkinSnapshot(skin) end
     if not profile then return false, reason end
     result.present, result.profile, result.skinProfileName = true, profile, name
@@ -126,6 +148,9 @@ local function RestoreSkin(snapshot, historyReason)
     local epoch, current = SkinEpoch(skin)
     if historyReason ~= nil and snapshot.skinSession == current and snapshot.skinEpoch ~= epoch then return true end
     local name = snapshot.skinProfileName or Suite.HostBridge.ActiveFrameProfileName() or skin.Database.GetActiveProfileName()
+    -- Activating the active profile with its own data again changes nothing but re-skins every window.
+    local stored, active = StoredSkinProfile(skin.Database, name)
+    if stored and active and SameValue(stored, snapshot.profile) then return true end
     local ok, reason = skin.Database.SetProfile(name, Suite.CopyValue(snapshot.profile))
     if not ok then return false, reason end
     if not skin.Database.SetActiveProfile(name) then return false, "Skin profile unavailable" end
