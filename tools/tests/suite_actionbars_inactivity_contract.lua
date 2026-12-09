@@ -315,6 +315,9 @@ assert(w.duration == 0 and w.evaluations == 0 and w.writes == 0,
     "zero-fade mouseover bar performed cooldown paint")
 assert(w.boundaries == 0 and w.checks == 0,
     "all dormant native bars still entered a boundary or native secret check")
+local dormantWalkVM = Instructions(function() w:Walk(100) end)
+print("ActionBars dormant native walk VM/100=" .. dormantWalkVM)
+assert(dormantWalkVM <= 500, "an all-dormant native walk inspected the bars")
 local dormantVM = Instructions(function() for _ = 1, 100 do w:Paint(active, idle, idle) end end)
 assert(dormantVM <= 1300, "all-dormant hook exceeded its early-return budget")
 print("ActionBars dormant native hook VM/100=" .. dormantVM .. "; native checks=0; boundaries=0")

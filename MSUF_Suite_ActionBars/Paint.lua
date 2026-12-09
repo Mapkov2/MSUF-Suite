@@ -752,8 +752,10 @@ local function Walk(fn)
 end
 
 WalkNative = function(fn)
+    if AB.nativeFeedbackVisible == false then return end
+    local bars = AB.bars
     for index = 1, 8 do
-        local bar = AB.bars[index]
+        local bar = bars[index]
         if bar and bar.native and Visible(bar) then
             for i = 1, #bar.buttons do
                 local rec = bar.buttons[i]
