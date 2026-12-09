@@ -419,6 +419,7 @@ local function BuildSection(ctx, b, ui, spec)
     -- (refreshers run in order), also while Basics is closed on a lazy host.
     if spec.id == "basics" then M.TrackRefresh(ctx, function() if not P.Combat() then PaintChoices() end end) end
     return P.LazySection(b, sectionId, Tr(spec.title), spec.open == true, {
+        deferOpen = true,
         head = spec.id == "basics" and function(body) BuildBarSwitch(ctx, body, sectionId) end or nil,
         content = Content, shell = Shell, finish = function(body, y) P.FinishBody(b, body, y) end,
     })
@@ -458,9 +459,7 @@ function Page.Summary(slot)
 end
 
 -- After the module actions: what applies to every bar.
-local function BuildGeneral(ctx, card)
-    local width = max(240, (HM.GetSectionWidth(card) or 720) - 32)
-    local y = min(tonumber(HM.GetSectionCursor(card)) or -80, -40)
+local function BuildGeneral(ctx, card, y, width)
     Divider(card, y)
     y = y - 12
     local rules, seen = {}, {}
@@ -477,8 +476,8 @@ local function BuildGeneral(ctx, card)
     local row = P.RuleRow(PAGE, native, rule, nil, MODULE_SECTION)
     local grid = W.SettingsRows(ctx, card, { x = 16, y = y, width = width, columns = 1, rows = { row } })
     P.GateControls(ctx, native, { { rule = rule, widget = grid.controls[rule.key] } })
-    HM.SetSectionCursor(card, grid.bottomY)
     P.AttachRuleColors(card, "Basics", ID, rules)
+    return grid.bottomY
 end
 
 -- The bar's name (custom bars) and type, next to the bar choice.
@@ -508,10 +507,8 @@ end
 
 -- The bar choice closes the Basics card: the bar being edited, + Add
 -- bar and the bar's actions, its name and type, and its summary.
-local function BuildBars(ctx, b, ui, body)
-    local width = max(240, (HM.GetSectionWidth(body) or b.width or 720) - 32)
+local function BuildBars(ctx, ui, body, y, width)
     local half = floor((width - 12) / 2)
-    local y = min(tonumber(HM.GetSectionCursor(body)) or -80, -40)
     Divider(body, y)
     y = y - 12
     local values = {}
@@ -553,8 +550,7 @@ local function BuildBars(ctx, b, ui, body)
         actions:SetEnabled(available)
         Page.SetRaw(summary, Page.Summary(Page.selected))
     end)
-    ui.sections.bars = body
-    P.FinishBody(b, body, y)
+    return y
 end
 
 ------------------------------------------------------------------ spells
@@ -694,34 +690,33 @@ local function Build(ctx)
     -- FixedPreviewSection releases the first builder slot from scroll flow.
     Page.BuildPreview(ctx, b, ui)
     Page.BindUndo(ui.previewUndo)
-    -- Eager: the page builds the general settings and bar list into this card.
-    local card = P.ModuleCard(ctx, b, PAGE, ID, {
+    ui.sections.bars = P.ModuleCard(ctx, b, PAGE, ID, {
         { "Move in Edit Mode", function()
             local slot = Page.MoveTarget()
             if slot then P.MoveOnScreen(ID, slot, true) end
         end,
             function() return S.Availability(ID) and P.Get(ID, "enabled") and Page.MoveTarget() ~= nil end, key = "move" },
         { "Open Blizzard's Cooldown Settings", Page.OpenBlizzardSettings, Page.CanOpenBlizzardSettings, key = "blizzard" },
-    }, { eager = true, title = "Cooldown manager", setEnabled = function(value)
-        if value == true then return Page.SetBarEnabled(Page.selected, true) end
-        return P.Set(ID, "enabled", false)
-    end })
-    -- These actions navigate, or record their own history entry (reset), so
-    -- a click never takes Menu2's full settings snapshot.
-    if card and card.GetChildren then
-        local children = { card:GetChildren() }
-        for i = 1, #children do HM.SkipHistoryCheckpoint(children[i]) end
-    end
-    if card then
-        BuildGeneral(ctx, card)
-        BuildBars(ctx, b, ui, card)
-        P.AttachSectionReset(ctx, card, "Cooldown manager", function()
+    }, {
+        title = "Cooldown manager", deferOpen = true,
+        setEnabled = function(value)
+            if value == true then return Page.SetBarEnabled(Page.selected, true) end
+            return P.Set(ID, "enabled", false)
+        end,
+        prepareControl = function(_, button, _, kind)
+            if kind == "action" then HM.SkipHistoryCheckpoint(button) end
+        end,
+        buildBody = function(body, y, width)
+            y = BuildGeneral(ctx, body, y, width)
+            return BuildBars(ctx, ui, body, y, width)
+        end,
+        reset = function()
             local rules = P.SectionRules(ID, "general")
             rules[#rules + 1] = RULES[KEYS.c1.name]
             rules[#rules + 1] = RULES[KEYS.c1.kind]
             return P.ResetRules(ID, rules, Page.ResetKeyFn, { "enabled" })
-        end)
-    end
+        end,
+    })
     -- Keep the complete list available below the frequently used bar settings.
     for _, spec in ipairs(SECTIONS) do
         BuildSection(ctx, b, ui, spec)

@@ -301,8 +301,10 @@ end
 -- The name input of the selected custom bar takes the keyboard (a new or
 -- renamed bar); Basics comes into view first.
 function Page.FocusName()
-    local input = Page.ui and Page.ui.nameInput
-    if P.Combat() or not (input and input.SetFocus) or not Page.SlotInfo(Page.selected).custom then return false end
+    if P.Combat() or not Page.ui or not Page.SlotInfo(Page.selected).custom then return false end
+    P.EnsureSectionContent(Page.ui.sections.bars)
+    local input = Page.ui.nameInput
+    if not (input and input.SetFocus) then return false end
     Page.FocusSection("bars")
     input:SetFocus()
     if input.HighlightText then input:HighlightText() end

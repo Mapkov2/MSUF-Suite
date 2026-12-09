@@ -530,7 +530,7 @@ function P.LazySection(b, sectionId, title, open, spec)
     return b:LazyCollapsibleSection(sectionId, title, 120, open, function(body)
         local y = spec.content(body)
         if spec.finish then spec.finish(body, y) end
-    end, { deferWhileHidden = spec.deferWhileHidden, shell = function(body)
+    end, { deferWhileHidden = spec.deferWhileHidden, deferOpen = spec.deferOpen, shell = function(body)
         -- In build order: the summary before "..." keeps its header place.
         if spec.head then spec.head(body) end
         if spec.summary then spec.summary(body) end
@@ -794,6 +794,7 @@ function P.ModuleCard(ctx, b, pageKey, id, actions, opts)
     local card = { built = opts.rules and P.RuleRows(pageKey, id, opts.rules, nil, sectionId) }
     return P.LazySection(b, sectionId, Tr(opts.title or "Basics"), opts.open ~= false, {
         eager = opts.eager,
+        deferOpen = opts.deferOpen,
         head = function(body) card.toggle = ModuleSwitch(ctx, body, pageKey, id, sectionId, opts) end,
         content = opts.content or function(body) return ModuleBody(ctx, b, body, pageKey, id, actions, opts, card) end,
         shell = function(body) ModuleHeader(ctx, body, id, opts, card) end,
