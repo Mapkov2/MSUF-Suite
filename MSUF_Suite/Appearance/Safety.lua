@@ -199,8 +199,13 @@ end
 -- combat (GenericWindowsCatalog.lua LeftForCombat).
 local implicitRefusals = 0
 
+-- 12.2 cooldown viewer items and spell alerts refuse every addon call while
+-- their data is secret; skin walks reach them through viewers and buttons.
+local CanAccessFrame = owner.Client.restrictsCooldownViewerItems and owner.Safety.CanAccessFrame or nil
+
 local function CanDecorate(target, allowImplicitProtected)
     if type(target) ~= "table" or IsForbidden(target) then return false end
+    if CanAccessFrame and not CanAccessFrame(target) then return false end
     local protected, explicit = ReadProtection(target)
     if explicit then return false end
     if protected then
