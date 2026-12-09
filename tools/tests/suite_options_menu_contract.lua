@@ -5757,6 +5757,8 @@ end)()
 
 ;(function()
     local original = M.Tr
+    local cues = optionsNS.QoLView.GameplayCategory.subgroups[2]
+    local first = cues.features[1]
     M.Tr = function(text)
         if text == "Interface" or text == "Pet status warning" then return "!" .. text end
         if text == "Character" or text == "Burning Rush cue (Retail Warlock)" then return "~" .. text end
@@ -5768,9 +5770,9 @@ end)()
     local categories = optionsNS.QoLView.GetCategories()
     assert(categories[1].id == "character" and categories[6].id == "interface",
         "Quality of Life primary categories moved after a locale change")
-    local cues = optionsNS.QoLView.GameplayCategory.subgroups[2]
-    assert(cues.id == "combatCues" and cues.features[1].id == "combatPetStatus",
-        "Quality of Life subgroup features did not re-sort after a locale change")
+    -- A language change needs a reload, so a page build keeps the session's order and does not sort again.
+    assert(cues.id == "combatCues" and cues.features[1] == first and first.id ~= "combatPetStatus",
+        "Quality of Life subgroup features re-sorted inside one session")
     M.Tr = original
 end)()
 

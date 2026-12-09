@@ -73,6 +73,6 @@ function P.BuildQoLComfortActions(ctx, body, id, section, y, width)
 end
 
 function P.QoLTitleLess(a, b)
-    local left, right = Tr(a.title), Tr(b.title)
+    local left, right = a.sortTitle, b.sortTitle
     return left == right and a.title < b.title or left < right
 end

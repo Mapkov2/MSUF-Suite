@@ -171,13 +171,34 @@ for pass = 1, 2 do
         "cold navigation/search identities disappeared")
     if P.SortQualityOfLifeCategories then
         assert(not P.qualityOfLifeSorted, "hidden QoL categories were sorted during load")
+        -- A translation that moves two features: the order must follow it, not the English titles.
+        world.L["Pet status warning"], world.L["Character sheet additions (Retail)"] = "!Pet status", "~Character sheet"
         P.SortQualityOfLifeCategories()
+        local less, compared = P.QoLTitleLess, 0
+        P.QoLTitleLess = function(a, b)
+            compared = compared + 1
+            return less(a, b)
+        end
+        P.SortQualityOfLifeCategories()
+        P.QoLTitleLess = less
+        assert(compared == 0, "a page build sorted the QoL features again in the same session")
+    end
+    -- The cached sort titles keep the order a translation per comparison gives: compare the whole list.
+    local function TranslatedLess(a, b)
+        local left, right = P.Tr(a.title), P.Tr(b.title)
+        return left == right and a.title < b.title or left < right
     end
     local function Ordered(list)
-        for index = 2, #list do
-            assert(P.Tr(list[index - 1].title) <= P.Tr(list[index].title), "visible QoL order changed")
+        local expected = {}
+        for index, feature in ipairs(list) do expected[index] = feature end
+        table.sort(expected, TranslatedLess)
+        for index, feature in ipairs(expected) do
+            assert(list[index] == feature and (index == 1 or TranslatedLess(expected[index - 1], feature)),
+                "visible QoL order changed")
         end
     end
+    Ordered(P.QualityOfLifeSearchFeatures)
+    for _, view in ipairs(P.QoLView.GetCategories()) do Ordered(view.features) end
     local categoryOrder = { "character", "lootMerchants", "questsProfessions", "groups", "travel", "interface" }
     assert(#P.QualityOfLifeCategories == #categoryOrder, "QoL primary categories changed")
     for index, category in ipairs(P.QualityOfLifeCategories) do

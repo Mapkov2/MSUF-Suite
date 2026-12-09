@@ -264,6 +264,8 @@ local function Initialize()
     for _, group in ipairs(GROUPS) do
         local key = group.switch == "enabled" and group.id or group.id .. "." .. group.switch
         byKey[key] = group
+        -- Titles are static and a language change needs a reload: one translation per record holds the session.
+        group.sortTitle = P.Tr(group.title)
     end
     -- A layer editor's sections follow the feature's own (Pages/QoLLayerEditor.lua).
     for _, group in ipairs(GROUPS) do
@@ -322,13 +324,17 @@ local function SortCategory(category)
     for _, subgroup in ipairs(category.subgroups) do table.sort(subgroup.features, P.QoLTitleLess) end
 end
 
+-- The order holds for the session (see sortTitle); page keys refresh on every call because a host page
+-- (Gameplay, the QoL owner pages) can take features over later.
 function P.SortQualityOfLifeCategories()
     Initialize()
-    table.sort(GROUPS, P.QoLTitleLess)
-    for _, category in ipairs(CATEGORIES) do SortCategory(category) end
-    SortCategory(V.GameplayCategory)
+    if not P.qualityOfLifeSorted then
+        table.sort(GROUPS, P.QoLTitleLess)
+        for _, category in ipairs(CATEGORIES) do SortCategory(category) end
+        SortCategory(V.GameplayCategory)
+        P.qualityOfLifeSorted = true
+    end
     for _, group in ipairs(GROUPS) do group.pageKey = V.GetFeaturePage(group) end
-    P.qualityOfLifeSorted = true
 end
 P.QualityOfLifeCategories = CATEGORIES
 P.QualityOfLifeSearchFeatures = GROUPS
