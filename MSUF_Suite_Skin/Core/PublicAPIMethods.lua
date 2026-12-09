@@ -15,8 +15,10 @@ local GuardedCall = Shared.GuardedCall
 local clientRecords = Shared.clientRecords
 local scopeRecords = Shared.scopeRecords
 local WeakSet = Shared.WeakSet
+local CopyTable = Shared.CopyTable
 local ReadOption = Shared.ReadOption
-local SanitizeSpec = Shared.SanitizeSpec
+local VisualSpec = Shared.VisualSpec
+local ButtonControl = Shared.ButtonControl
 local RuntimeEnabled = Shared.RuntimeEnabled
 local SafeTarget = Shared.SafeTarget
 local ResolveIconSpec = Shared.ResolveIconSpec
@@ -63,12 +65,6 @@ local capabilities = {
     surfaces = true,
 }
 
-local function CopyTable(source)
-    local copy = {}
-    for key, value in pairs(source or {}) do copy[key] = value end
-    return copy
-end
-
 local windowActionSetters = {
     "SetNormalTexture", "SetHighlightTexture", "SetPushedTexture", "SetDisabledTexture",
 }
@@ -87,12 +83,6 @@ local function GetClient(facade)
     return record
 end
 
-local function VisualSpec(facade, options)
-    local spec, scope = SanitizeSpec(options), GetScope(facade)
-    if scope and scope.client.name == "MidnightSimpleUnitFrames" and spec.motion == nil then spec.motion = false end
-    return spec
-end
-
 local function NewScope(client, key)
     local facade = setmetatable({}, { __index = ScopeMethods })
     local scope = {
@@ -109,7 +99,7 @@ local function NewScope(client, key)
     return scope
 end
 
-local function QueueVisual(scope, target, entry)
+local function QueueVisual(scope, target, entry, checked)
     if scope.batchDeferred then
         entry.status = "queued"
         if not entry.batchJob then
@@ -121,14 +111,14 @@ local function QueueVisual(scope, target, entry)
         NS.Registry.QueueJob(entry.batchJob)
         return true, "queued"
     end
-    return QueueEntry(scope, target, entry)
+    return QueueEntry(scope, target, entry, checked)
 end
 
-local function RequestVisual(facade, target, aspect, value, needsRegions)
+local function RequestVisual(facade, target, aspect, value, needsRegions, checked)
     local scope, reason = GetScope(facade)
     if not scope then return false, reason end
     local entry
-    entry, reason = TargetEntry(scope, target, needsRegions)
+    entry, reason = TargetEntry(scope, target, needsRegions, checked)
     if not entry then return false, reason end
     if aspect == "surface" and entry.control then return false, "kind-conflict" end
     if aspect == "control" and entry.surface then return false, "kind-conflict" end
@@ -144,7 +134,18 @@ local function RequestVisual(facade, target, aspect, value, needsRegions)
         parent.ownedClose, parent.skipClose, entry.sponsor, entry.captionHost = nil, true, nil, nil
     end
     entry[aspect] = value
-    return QueueVisual(scope, target, entry)
+    return QueueVisual(scope, target, entry, checked)
+end
+
+-- MSUF registers its options controls while most are hidden: the option copy
+-- waits for the paint (ReconcileNow), and the caller's target checks are not
+-- repeated in this call. Every other client keeps the full path.
+local function RequestSpec(facade, target, aspect, make, options)
+    local scope = GetScope(facade)
+    if scope and scope.client.name == "MidnightSimpleUnitFrames" then
+        return RequestVisual(facade, target, aspect, { aspect = aspect, make = make, options = options }, true, true)
+    end
+    return RequestVisual(facade, target, aspect, make(facade, options), true)
 end
 
 local function ContentOwner(scope, frame)
@@ -194,32 +195,23 @@ function ScopeMethods:SkinLabel(label)
     return RequestVisual(self, label, "label", true, false)
 end
 
+-- SafeTarget proved each target readable and not forbidden, so the method
+-- checks read members directly.
 function ScopeMethods:SkinFrame(frame, options)
     local safe, reason = SafeTarget(frame, true)
     if not safe then return false, reason end
-    if not HasMethod(frame, "CreateTexture") then return false, "unsupported-frame" end
-    return RequestVisual(self, frame, "surface", VisualSpec(self, options), true)
+    if not ReadableMethod(frame, "CreateTexture") then return false, "unsupported-frame" end
+    return RequestSpec(self, frame, "surface", VisualSpec, options)
 end
 
 function ScopeMethods:SkinButton(button, options)
     local safe, reason = SafeTarget(button, true)
     if not safe then return false, reason end
-    if not HasMethod(button, "SetHighlightTexture")
-        or not HasMethod(button, "SetPushedTexture") then
+    if not ReadableMethod(button, "SetHighlightTexture")
+        or not ReadableMethod(button, "SetPushedTexture") then
         return false, "unsupported-control"
     end
-    local spec = VisualSpec(self, options)
-    local scope = GetScope(self)
-    -- MSUF's sidebar uses the ordinary dark menu selection. Normalize older
-    -- MSUF callers too, so a separately installed frame addon cannot bring
-    -- back the bright blue navigation material.
-    if scope and scope.client.name == "MidnightSimpleUnitFrames"
-        and spec.role == "navigation" and spec.listItem == true then
-        spec.activeRole = "button"
-    end
-    return RequestVisual(self, button, "control", {
-        kind = "button", spec = spec,
-    }, true)
+    return RequestSpec(self, button, "control", ButtonControl, options)
 end
 
 -- Explicit role for authored addon buttons; never guess from names or scripts.

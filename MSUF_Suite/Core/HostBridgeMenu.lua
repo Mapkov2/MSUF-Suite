@@ -747,16 +747,18 @@ end
 -- Only the Options window refuses every combat open and hides at the combat
 -- edge. Its hidden art can wait for OnShow; Edit Mode and other public skin
 -- clients retain eager preparation, including controls first shown in combat.
+-- Walked afresh on every call: Menu2 reparents its rows between calls.
 function HostBridge.IsOptionsSurface(frame)
     local root = _G.MSUF2_Window
     if not root then return false end
+    local IsSecret = Suite.IsSecret
     for _ = 1, 32 do
-        if not Suite.Public(frame) or type(frame) ~= "table" then return false end
+        if IsSecret(frame) or type(frame) ~= "table" then return false end
         if frame == root then return true end
         local isForbidden = AppearanceAction(frame, "IsForbidden")
         if isForbidden then
             local forbidden = isForbidden(frame)
-            if not Suite.Public(forbidden) or forbidden then return false end
+            if IsSecret(forbidden) or forbidden then return false end
         end
         local getParent = AppearanceAction(frame, "GetParent")
         if not getParent then return false end

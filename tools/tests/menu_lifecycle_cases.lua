@@ -16,7 +16,7 @@ local function Prepare(count, hidden)
     pageClient = host
     pageRoot = Target("Frame", UIParent)
     pageRoot.children, targets = {}, {}
-    suite.Public = NS.Safety.Public
+    suite.Public, suite.IsSecret = NS.Safety.Public, issecretvalue
     MSUFSuite, MSUF2_Window = suite, pageRoot
     for index = 1, count do
         local frame = Target("Button", pageRoot, index * 10, 0)
@@ -74,12 +74,13 @@ local function ShowPage()
     for _, frame in ipairs(targets) do frame:Fire("OnShow") end
 end
 local vm, kb, calls = Measure("hidden-window-40", Requests, function() Prepare(40, true) end)
-Require(vm < 100000 and kb < 60 and calls < 2900, "hidden window built skin art")
+Require(vm < 56000 and kb < 50 and calls < 1700, "hidden window built skin art")
 for _, frame in ipairs(targets) do
     Require(NS.Registry.GetSurface(frame) == nil, "unseen surface was skinned")
 end
 vm, kb, calls = Measure("build-show-window-40", function() Requests(); ShowPage() end, function() Prepare(40, true) end)
-Require(vm < 300000 and kb < 730 and calls < 8300, "first show repeated the pending selection paint")
+-- The kb include each deferred request (PublicAPIMethods RequestSpec) until its show.
+Require(vm < 272000 and kb < 737 and calls < 7150, "first show repeated the pending selection paint")
 for _, frame in ipairs(targets) do
     local visual = assert(NS.Registry.GetSurface(frame))
     Check(visual.kind == "button" and visual.active and visual.visible and visual.spec.role == "navigation",

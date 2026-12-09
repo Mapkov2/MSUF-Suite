@@ -18,6 +18,8 @@ end
 
 function Registry.RegisterSurface(target, state, tokens)
     Registry.surfaces[target] = state
+    -- Every caller paints the surface right after this.
+    state.stale = nil
 
     -- Reuse the target's membership set. A repeated attach refreshes the full
     -- spec, but must not tear down identical token subscriptions or allocate
@@ -54,7 +56,32 @@ end
 local function RefreshTarget(target)
     local state = Registry.surfaces[target]
     if state and type(state.refresh) == "function" then
+        state.stale = nil
         NS.Safety.Dispatch(state.refresh, state)
+    end
+end
+Registry.RefreshTarget = RefreshTarget
+
+-- PublicAPI names the hidden surfaces a settings pass may leave stale; its
+-- show handler repaints them through RefreshTarget.
+local WaitsForShow = function() return false end
+function Registry.SetShowDeferral(callback) WaitsForShow = callback end
+
+-- Every deferral is decided before the first paint. Those reads reparent no
+-- frame, so known, the answers they share within this pass, stays true.
+local function RefreshPass(targets)
+    local known, eager, count = {}, {}, 0
+    for target in pairs(targets) do
+        local state = Registry.surfaces[target]
+        if state and WaitsForShow(target, known) then
+            state.stale = true
+        else
+            count = count + 1
+            eager[count] = target
+        end
+    end
+    for index = 1, count do
+        RefreshTarget(eager[index])
     end
 end
 
@@ -63,12 +90,7 @@ function Registry.RefreshToken(token)
         return false
     end
     local consumers = Registry.tokenConsumers[token]
-    if not consumers then
-        return true
-    end
-    for target in pairs(consumers) do
-        RefreshTarget(target)
-    end
+    if consumers then RefreshPass(consumers) end
     return true
 end
 
@@ -76,9 +98,7 @@ function Registry.RefreshAll()
     if NS.IsCombatLocked() then
         return false
     end
-    for target in pairs(Registry.surfaces) do
-        RefreshTarget(target)
-    end
+    RefreshPass(Registry.surfaces)
     return true
 end
 

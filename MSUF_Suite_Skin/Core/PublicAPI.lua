@@ -56,6 +56,12 @@ local function WeakSet()
     return setmetatable({}, { __mode = "k" })
 end
 
+local function CopyTable(source)
+    local copy = {}
+    for key, value in pairs(source or {}) do copy[key] = value end
+    return copy
+end
+
 -- A number between minimum and maximum; nil for anything else.
 local function ClampOption(value, minimum, maximum)
     value = tonumber(value)
@@ -189,9 +195,13 @@ local function ExistingOwner(target)
         or IconSkin.GetOwner(target) or Cosmetics.GetOwner(target)
 end
 
-local function TargetEntry(scope, target, needsRegions)
-    local safe, reason = SafeTarget(target, needsRegions)
-    if not safe then return nil, reason end
+-- checked: the caller ran SafeTarget(target, true) in this call, with no
+-- frame write or foreign code since.
+local function TargetEntry(scope, target, needsRegions, checked)
+    if not checked then
+        local safe, reason = SafeTarget(target, needsRegions)
+        if not safe then return nil, reason end
+    end
     local claimed = claims[target]
     local entry = scope.targets[target]
     if entry then
@@ -253,9 +263,12 @@ local function EntryNeedsRegions(entry)
     return entry.surface ~= nil or entry.control ~= nil or entry.icon ~= nil or entry.menu ~= nil or entry.window ~= nil
 end
 
-local function ValidateEntry(entry)
-    local safe, reason = SafeTarget(entry.target, EntryNeedsRegions(entry))
-    if not safe then return false, reason end
+local function ValidateEntry(entry, checked)
+    local safe, reason
+    if not checked then
+        safe, reason = SafeTarget(entry.target, EntryNeedsRegions(entry))
+        if not safe then return false, reason end
+    end
     if entry.label and not NS.LabelStyle.CanStyle(entry.target) then return false, "protected-target" end
     if entry.icon then
         safe, reason = SafeTarget(entry.icon.icon, false)
@@ -429,27 +442,62 @@ local function FailEntry(scope, target, entry, reason)
     return false, reason
 end
 
+-- The one show handler of every hooked target or part: a waiting entry
+-- reconciles, then a surface a settings pass left stale repaints once. A
+-- released or cleaned entry paints nothing.
 local function Shown(target)
     local entry = claims[target]
-    if entry and entry.pendingVisible then QueueEntry(entry.scope, target, entry) end
+    if not entry then return end
+    if entry.pendingVisible then QueueEntry(entry.scope, entry.target, entry) end
+    -- Read inline, not through a Registry call: this runs on every show.
+    local state = entry.applied and Registry.surfaces[target]
+    if state and state.stale then Registry.RefreshTarget(target) end
+end
+
+-- Callers check showHooks first: one hook per target, all with one handler.
+local function HookShow(target)
+    target:HookScript("OnShow", Shown)
+    showHooks[target] = true
 end
 
 -- Build the requested art only when this frame can display it. Repeated
 -- setters/refreshes while hidden update the same entry, then paint once.
--- Menu-only watches remain cheap and must precede their first OnShow.
+-- Painted art waits too: a profile or skin switch with the window closed
+-- repaints at the next show. Menu-only watches remain cheap and must precede
+-- their first OnShow.
 local function DeferHidden(scope, target, entry)
-    if entry.applied or entry.release or not (entry.surface or entry.control or entry.icon)
+    if entry.release or not (entry.surface or entry.control or entry.icon)
         or scope.client.name ~= "MidnightSimpleUnitFrames"
         or not NS.Safety.HasMethod(target, "HookScript")
         or NS.Safety.Read(target, "IsVisible") ~= false then return false end
     if not NS.SuiteOwnership.IsOptionsSurface(target) then return false end
-    if not showHooks[target] then
-        target:HookScript("OnShow", Shown)
-        showHooks[target] = true
-    end
+    if not showHooks[target] then HookShow(target) end
     entry.scope, entry.pendingVisible = scope, true
     return true
 end
+
+-- Registry's settings passes (profile and master switch, theme and colors)
+-- leave a hidden surface of the internal client under the options window
+-- stale for its show. A registered surface is a frame that passed CanPaint;
+-- known keeps the window answers by parent for one pass (RefreshPass).
+local IsSecretValue = issecretvalue
+local function WaitsForShow(target, known)
+    local entry = claims[target]
+    if not entry or entry.release or entry.scope.client.name ~= "MidnightSimpleUnitFrames" then return false end
+    local parent = target:GetParent()
+    if IsSecretValue ~= nil and IsSecretValue(parent) or not parent then return false end
+    local under = known[parent]
+    if under == nil then
+        under = NS.SuiteOwnership.IsOptionsSurface(parent)
+        known[parent] = under
+    end
+    if not under then return false end
+    local visible = target:IsVisible()
+    if IsSecretValue ~= nil and IsSecretValue(visible) or visible ~= false then return false end
+    if not showHooks[target] then HookShow(target) end
+    return true
+end
+Registry.SetShowDeferral(WaitsForShow)
 
 local function ApplyWindow(scope, entry)
     local options = entry.window
@@ -481,7 +529,7 @@ local function ApplyWindow(scope, entry)
     return NS.AddonWindowControls.Apply(entry, options, scope.client.name)
 end
 
-local function ReconcileNow(scope, target, entry)
+local function ReconcileNow(scope, target, entry, checked)
     if scope.released or scope.client.released or scope.client.unregisterPending
         or entry.release then
         return ReleaseEntry(scope, target, entry)
@@ -490,7 +538,7 @@ local function ReconcileNow(scope, target, entry)
     -- change the requested state. Recheck all parts when painting is possible.
     if entry.pendingVisible and not scope.suspended and RuntimeEnabled(scope)
         and NS.Safety.ReadUnprotected(target, "IsVisible") == false then return true, "applied" end
-    local safe, reason = ValidateEntry(entry)
+    local safe, reason = ValidateEntry(entry, checked)
     if not safe then return FailEntry(scope, target, entry, reason) end
     if scope.suspended or not RuntimeEnabled(scope) then
         local cleaned, cleanReason = CleanupEntry(entry)
@@ -500,6 +548,9 @@ local function ReconcileNow(scope, target, entry)
     -- The host suppresses its fallback only for an accepted "applied" result.
     -- This entry owns that presentation now; its one paint waits for visibility.
     if DeferHidden(scope, target, entry) then return true, "applied" end
+    -- The internal client's option copy waits for the paint (RequestSpec).
+    local request = entry.surface or entry.control
+    if request and request.make then entry[request.aspect] = request.make(scope.facade, request.options) end
     if entry.pendingVisible and entry.active ~= nil and entry.control and entry.control.kind == "button" then
         entry.control.spec.active = entry.active
     end
@@ -546,9 +597,9 @@ local function ReconcileNow(scope, target, entry)
     return true, "applied"
 end
 
-ReconcileEntry = function(scope, target, entry)
+ReconcileEntry = function(scope, target, entry, checked)
     local previous = entry.status
-    local ok, reason = GuardedCall(ReconcileNow, scope, target, entry)
+    local ok, reason = GuardedCall(ReconcileNow, scope, target, entry, checked)
     entry.status = ok and (entry.pendingVisible and "pending-visible" or reason == "applied" and entry.nativeAction and "native" or reason) or "failed"
     entry.failure = not ok and reason or nil
     if scope.notifyTargets and (previous == "queued" or previous == "pending" or previous == "deferred" or previous == "pending-visible")
@@ -566,7 +617,8 @@ local function OwnedCharacterNavigation(scope, entry)
         and entry.visible == nil and not scope.suspended and scope.pendingOperation ~= "release" and RuntimeEnabled(scope)
 end
 
-QueueEntry = function(scope, target, entry)
+-- checked holds only for a reconcile in this call; the deferred paths drop it.
+QueueEntry = function(scope, target, entry, checked)
     if not PublicAPI.playerReady then entry.status = "pending" return true, "pending" end
     if NS.IsCombatLocked() and not (OwnedCharacterNavigation(scope, entry) and ValidateEntry(entry)) then
         entry.status = "deferred"
@@ -578,7 +630,7 @@ QueueEntry = function(scope, target, entry)
         NS.CombatGate.RunOrDefer(entry.pendingKey, entry.afterCombat)
         return true, "deferred"
     end
-    local applied, reason = ReconcileEntry(scope, target, entry)
+    local applied, reason = ReconcileEntry(scope, target, entry, checked)
     return applied == true, reason
 end
 
@@ -631,6 +683,36 @@ local function GetScope(facade)
     return scope
 end
 
+-- The internal client never changes an options table it passed, so each is
+-- sanitized once. Every caller gets its own copy: entries change their spec.
+local checkedSpecs = setmetatable({}, { __mode = "k" })
+
+local function VisualSpec(facade, options)
+    local scope = GetScope(facade)
+    if not scope or scope.client.name ~= "MidnightSimpleUnitFrames" then return SanitizeSpec(options) end
+    local key = type(options) == "table" and Public(options) and options
+    local spec = key and checkedSpecs[key]
+    if not spec then
+        spec = SanitizeSpec(options)
+        if spec.motion == nil then spec.motion = false end
+        if key then checkedSpecs[key] = spec end
+    end
+    return CopyTable(spec)
+end
+
+local function ButtonControl(facade, options)
+    local spec = VisualSpec(facade, options)
+    local scope = GetScope(facade)
+    -- MSUF's sidebar uses the ordinary dark menu selection. Normalize older
+    -- MSUF callers too, so a separately installed frame addon cannot bring
+    -- back the bright blue navigation material.
+    if scope and scope.client.name == "MidnightSimpleUnitFrames"
+        and spec.role == "navigation" and spec.listItem == true then
+        spec.activeRole = "button"
+    end
+    return { kind = "button", spec = spec }
+end
+
 -- For clients whose authored controls keep their artwork between shows.
 local function ScopeIsCurrent(facade)
     local scope = GetScope(facade)
@@ -652,8 +734,10 @@ NS.PublicAPIShared = {
     clientRecords = clientRecords,
     scopeRecords = scopeRecords,
     WeakSet = WeakSet,
+    CopyTable = CopyTable,
     ReadOption = ReadOption,
-    SanitizeSpec = SanitizeSpec,
+    VisualSpec = VisualSpec,
+    ButtonControl = ButtonControl,
     RuntimeEnabled = RuntimeEnabled,
     SafeTarget = SafeTarget,
     ResolveIconSpec = ResolveIconSpec,
