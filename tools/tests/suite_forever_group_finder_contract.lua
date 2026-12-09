@@ -36,8 +36,8 @@ function CreateFrame(_, _, parent)
     -- Owned child frames are parented after creation.
     assert(parent == nil, "an owned frame was created with a parent (Forever SmartNavigation hook)")
     function frame:SetParent(newParent)
-        assert(not childFrames[newParent], "reapply created a duplicate owned frame")
-        self.parent, childFrames[newParent] = newParent, self
+        self.parent = newParent
+        childFrames[#childFrames + 1] = self
     end
     function frame:SetPoint(point, relative, anchor, x, y)
         self[point] = { relative, anchor, x, y }
@@ -104,6 +104,7 @@ local namespace = {
             assert(not inCombat or not (button.IsProtected and button:IsProtected()), "protected button paint during combat")
             if button.objectType == "Frame" then return nil, "invalid button" end
             buttons[button] = { owner = owner, role = spec.role, regions = spec.regions }
+            textTracked[button] = true
             surfaces[button] = { spec = spec, visible = true }
             return true
         end,
@@ -278,10 +279,12 @@ assert(frames[_G.LFGParentFrame].role == "shell"
     and frames[_G.LFGBrowseFrame].role == "panel"
     and frames[_G.LFGWhoListFrame].role == "panel")
 assert(faded[roleArt] and not faded[roleIcon]
-    and textTracked[card] and not buttons[card] and not faded[cardArt] and not faded[cardLabel],
+    and textTracked[card] and buttons[card] and not faded[cardArt] and not faded[cardLabel],
     "decorative LFG art or semantic controls were misidentified")
 for index, button in ipairs(categoryCards) do
-    assert(textTracked[button] and not faded[button.Icon] and not faded[button.Cover] and not buttons[button])
+    assert(textTracked[button] and buttons[button].role == "card" and not faded[button.Icon] and faded[button.Cover]
+        and surfaces[button].spec.fillVisible == false and surfaces[button].spec.border == 1,
+        "category lost its skinned frame or Blizzard illustration")
     button.OnClick()
     assert(chosen == categoryNames[index] and sounds == index, "category click or sound changed")
 end
@@ -309,19 +312,27 @@ assert(newcomerIcon and newcomerIcon.atlas == "newplayerchat-chaticon-newcomer" 
 assert(checked[newPlayerButton.CheckButton], "new-player checkbox kept Blizzard's check")
 -- The eye gets an owned bezel above it: theme-tinted ring, nothing written to the eye.
 local eye = _G.LFGParentFramePortrait
-local bezel = childFrames[eye]
+local bezel = childFrames[#childFrames]
 assert(bezel and bezel.parent == eye and bezel.level == 13 and bezel.ring.desaturated
     and bezel.ring.anchors[1] == eye and bezel.ring.color[1] == 0.25 and bezel.shown,
     "the Group Finder eye kept its stone ring instead of the owned bezel")
 local browse, who = _G.LFGBrowseFrame, _G.LFGWhoListFrame
-local caption, filters = childFrames[LFGParentFrame], childFrames[browse]
+local bands = adapter.bands
+local caption, filters = bands[LFGParentFrame], bands[browse]
 assert(caption and caption.TOPLEFT[1] == LFGParentFrame and filters and filters.allPoints == browse.Bg,
     "title and search controls are missing their anchored bands")
-local whoHeader = childFrames[who]
+local whoHeader = bands[who]
 assert(whoHeader and whoHeader.allPoints == who.headerBackground, "Who filters are missing their anchored band")
-for _, band in ipairs({ caption, filters, whoHeader, rolesSection }) do
-    assert(surfaces[band].spec.role == "navigation" and surfaces[band].visible,
-        "group finder band did not use the Suite palette")
+local browseFooter, listingFooter = bands[browse.GroupInviteButton], bands[listingFrame.PostButton]
+assert(browseFooter and browseFooter.TOPLEFT[1] == browse.SendMessageButton and browseFooter.BOTTOMRIGHT[1] == browse.GroupInviteButton
+    and listingFooter and listingFooter.TOPLEFT[1] == listingFrame.BackButton and listingFooter.BOTTOMRIGHT[1] == listingFrame.PostButton,
+    "action bars do not follow the native buttons")
+assert(buttons[browse.GroupInviteButton].role == "buttonPrimary" and buttons[listingFrame.PostButton].role == "buttonPrimary",
+    "primary actions are missing their emphasis")
+local installedBands = { caption, filters, whoHeader, rolesSection, browseFooter, listingFooter }
+for _, band in ipairs(installedBands) do
+    assert(surfaces[band].spec.opaqueFill and surfaces[band].spec.border == 1 and surfaces[band].visible,
+        "group finder band is missing solid contrast")
 end
 for label, region in pairs({
     ["listing inset CustomBG"] = listingInset.CustomBG, ["listing inset Border"] = listingInset.Border,
@@ -373,7 +384,7 @@ assert(surfaces[browseTab].active == false, "side tab selection did not follow B
 local later = { Icon = {}, Cover = {}, Label = {}, HighlightTexture = {} }
 _G.LFGListingFrame.CategoryView.CategoryButtons[5] = later
 hooks.LFGListingCategorySelection_UpdateCategoryButtons()
-assert(textTracked[later] and not buttons[later] and not faded[later.Icon] and not faded[later.Cover],
+assert(textTracked[later] and buttons[later] and not faded[later.Icon] and faded[later.Cover],
     "new category card lost the native art or text skinning")
 local browseRow = { ResultBG = {}, Selected = Texture(), Highlight = {}, Name = {}, PartyIcon = {},
     DataDisplay = { DelistButton = Button(), Enumerate = { Icon1 = {} } } }
@@ -442,7 +453,7 @@ assert(surfaces[browseTab].active == true, "post-combat replay missed side-tab s
 assert(adapter.Disable() and next(frames) == nil)
 for _, icon in pairs(adapter.flatIcons) do assert(icon.visible == false, "disable left a flat role icon visible") end
 assert(bezel.shown == false, "disable left the eye bezel visible")
-for _, band in ipairs({ caption, filters, whoHeader, rolesSection }) do
+for _, band in ipairs(installedBands) do
     assert(not surfaces[band].visible, "disable left a group finder band visible")
 end
 assert(next(_G.LFGBrowseFrame.ScrollBox.callbacks) == nil
@@ -456,10 +467,11 @@ local disabledActive = surfaces[browseTab].active
 browseTab:SetChecked(false)
 assert(surfaces[browseTab].active == disabledActive and surfaces[browseTab].visible == false,
     "disabled side tab repainted or left its surface visible")
-assert(adapter.Apply(), "re-enable failed")
+local frameCount = #childFrames
+assert(adapter.Apply() and #childFrames == frameCount, "re-enable did not reuse the owned frames")
 assert(buttons[combatRow] and surfaces[browseTab].visible == true,
     "re-enable did not replay already visible rows/tabs")
-for _, band in ipairs({ caption, filters, whoHeader, rolesSection }) do
+for _, band in ipairs(installedBands) do
     assert(surfaces[band].visible, "re-enable failed to reuse the bands")
 end
 adapter.Disable()

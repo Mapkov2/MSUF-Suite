@@ -32,6 +32,8 @@ local function Frame(name, parent)
     function frame:GetObjectType() return "Frame" end
     function frame:GetParent() return self.parent end
     function frame:SetParent(newParent) self.parent = newParent end
+    function frame:SetFrameLevel(level) self.level = level end
+    function frame:GetFrameLevel() return self.level or 3 end
     frame.SetPoint, frame.SetAllPoints = Noop, Noop
     function frame:GetRegions() return unpack(self.regions) end
     function frame:GetNumChildren() return 0 end
@@ -131,9 +133,11 @@ LFGBrowseFrame.regions[#LFGBrowseFrame.regions + 1] = semantic
 
 assert(NS.ForeverGroupFinder.Apply())
 assert(surfaces[LFGParentFrame].fill:IsShown(), "group finder shell has no fill")
-local caption = assert(NS.ForeverGroupFinder.headers[LFGParentFrame])
-local filters = assert(NS.ForeverGroupFinder.headers[LFGBrowseFrame])
+local caption = assert(NS.ForeverGroupFinder.bands[LFGParentFrame])
+local filters = assert(NS.ForeverGroupFinder.bands[LFGBrowseFrame])
 assert(surfaces[caption].fill:IsShown() and surfaces[filters].fill:IsShown(), "group finder bands have no fill")
+assert(caption.level == LFGParentFrame:GetFrameLevel() and filters.level == LFGBrowseFrame:GetFrameLevel(),
+    "opaque bands can cover native controls")
 assert(LFGBrowseFrame.inheritedRock:GetAlpha() == 0 and unnamedRock:GetAlpha() == 0,
     "displaced inherited PortraitFrame rock still covers the group finder shell")
 for _, pane in ipairs(windows) do

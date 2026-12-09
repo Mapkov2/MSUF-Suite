@@ -10,7 +10,7 @@ local ForeverGroupFinder = {
     hooks = {},
     scrollBoxes = setmetatable({}, { __mode = "k" }),
     surfaces = setmetatable({}, { __mode = "k" }),
-    headers = setmetatable({}, { __mode = "k" }),
+    bands = setmetatable({}, { __mode = "k" }),
     selectionHooks = setmetatable({}, { __mode = "k" }),
     rows = setmetatable({}, { __mode = "k" }),
 }
@@ -36,8 +36,12 @@ local TAB_SPEC = {
     role = "navigation", activeRole = "navigationActive", radius = 4,
     inset = 0, allowImplicitProtected = true,
 }
-local HEADER_SPEC = {
-    role = "navigation", radius = 4, border = 0, motion = false,
+local BAND_SPEC = {
+    role = "navigation", radius = 4, border = 1, opaqueFill = true, motion = false,
+}
+local CATEGORY_SPEC = {
+    role = "card", radius = 4, inset = 5, border = 1, fillVisible = false,
+    useControlShape = false, allowImplicitProtected = true,
 }
 local RESULT_SPEC = {
     role = "card", activeRole = "navigationActive", radius = 4,
@@ -62,6 +66,9 @@ local SEARCH_SPEC = { role = "input", radius = 4, inset = 1, allowImplicitProtec
 local BUTTON_SPEC = {
     role = "button", radius = 4, inset = 1, allowImplicitProtected = true,
 }
+local PRIMARY_SPEC = {
+    role = "buttonPrimary", radius = 4, inset = 1, allowImplicitProtected = true,
+}
 -- LargeSideTabButtonTemplate is a Frame, not a Button. It has no native
 -- state-texture setters, so use the surface renderer for the background and
 -- selection. Its native HIGHLIGHT layer retains mouseover (Surface's automatic
@@ -83,9 +90,8 @@ local INPUT_MODE = {
     allowImplicitProtected = true,
 }
 local BROWSE_CONTROLS = {
-    "CategoryDropdown", "ActivityDropdown", "RefreshButton", "SendMessageButton", "GroupInviteButton",
+    "CategoryDropdown", "ActivityDropdown", "RefreshButton", "OptionsButton",
 }
-local LISTING_CONTROLS = { "BackButton", "PostButton" }
 -- The role strip's background has no parentKey, so it is found by its atlas.
 local ROLE_BACKGROUND_ATLAS = "groupfinder-roles-background"
 local PORTRAIT_BACKGROUND_PATH = "interface\\framegeneral\\ui-background-rock"
@@ -163,7 +169,7 @@ local function FadeRoleBackground(roles)
     FadeRoleRegions(Safety.Call(roles, "GetRegions"))
 end
 
-local function SkinCategoryLabels()
+local function SkinCategoryCards()
     if not Enabled() then return end
     local listing = _G.LFGListingFrame
     local view = listing and listing.CategoryView
@@ -172,10 +178,9 @@ local function SkinCategoryLabels()
     for index = 1, #buttons do
         local button = buttons[index]
         local label = Kit.Path(button, "Label")
-        if label and CanPaintTarget(button) then
-            -- Cover uses an atlas-sized region and contributes to ResizeLayoutFrame.
-            -- Keep its art, full hit area, and native click feedback together.
-            NS.BlizzardYellow.TrackFrame(button)
+        if label and CanPaintTarget(button) and NS.ControlSkin.ApplyButton(button, OWNER, CATEGORY_SPEC) then
+            -- The atlas supplies the card's layout size even with its alpha at zero.
+            Fade(Kit.Path(button, "Cover"))
         end
     end
 end
@@ -212,7 +217,7 @@ end
 -- A post-hook on Blizzard's global: the card pass is its own error boundary,
 -- so a raising pass never reaches Blizzard's caller.
 local function OnCategoryButtonsUpdated()
-    Safety.Dispatch(SkinCategoryLabels)
+    Safety.Dispatch(SkinCategoryCards)
 end
 
 local function SkinResultRow(row, kind, selectionBehavior)
@@ -281,20 +286,27 @@ local function SkinPortraitPanel(frame)
     Kit.ForEachRegion(frame, FadePortraitBackground, type(name) == "string" and name .. "Bg" or false)
 end
 
-local function SkinHeader(frame, background)
+local function SkinBand(frame, anchor, rightButton)
     if not CanPaintTarget(frame) then return end
-    local header = ForeverGroupFinder.headers[frame]
-    if not header then
-        header = Safety.CreateChildFrame("Frame", frame)
-        if background then
-            header:SetAllPoints(background)
+    local key = rightButton or frame
+    local band = ForeverGroupFinder.bands[key]
+    if not band then
+        band = Safety.CreateChildFrame("Frame", frame)
+        -- Place the opaque strip behind the native controls in this pane.
+        local level = Safety.Read(frame, "GetFrameLevel")
+        if type(level) == "number" then band:SetFrameLevel(level) end
+        if rightButton then
+            band:SetPoint("TOPLEFT", anchor, "TOPLEFT", -7, 5)
+            band:SetPoint("BOTTOMRIGHT", rightButton, "BOTTOMRIGHT", 7, -5)
+        elseif anchor then
+            band:SetAllPoints(anchor)
         else
-            header:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -2)
-            header:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -3, -24)
+            band:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -2)
+            band:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -3, -24)
         end
-        ForeverGroupFinder.headers[frame] = header
+        ForeverGroupFinder.bands[key] = band
     end
-    Kit.Ensure(ForeverGroupFinder, header, HEADER_SPEC)
+    Kit.Ensure(ForeverGroupFinder, band, BAND_SPEC)
 end
 
 local function SkinPanels(listing, browse, who)
@@ -303,19 +315,19 @@ local function SkinPanels(listing, browse, who)
     SkinPortraitPanel(who)
 
     local roles = Kit.Path(listing, "RolesSection")
-    if roles and CanPaintTarget(roles) then Kit.Ensure(ForeverGroupFinder, roles, HEADER_SPEC) end
+    if roles and CanPaintTarget(roles) then Kit.Ensure(ForeverGroupFinder, roles, BAND_SPEC) end
     FadeRoleBackground(roles)
     FadeInset(listing.Inset)
     Fade(listing.DividerFrame and listing.DividerFrame.Divider)
     FadeListChrome(listing.ActivityView)
     Fade(browse.BackgroundArt)
     local browseHeader = Kit.Path(browse, "Bg")
-    if browseHeader then SkinHeader(browse, browseHeader) end
+    if browseHeader then SkinBand(browse, browseHeader) end
     FadeListChrome(browse)
     FadeInset(browse.Inset)
     if who then
         local whoHeader = Kit.Path(who, "headerBackground")
-        if whoHeader then SkinHeader(who, whoHeader) end
+        if whoHeader then SkinBand(who, whoHeader) end
         Fade(who.BackgroundArt)
         Fade(whoHeader)
         Fade(who.insideFrame)
@@ -388,14 +400,20 @@ local function SkinRoleButtons(listing)
     SkinNewPlayerButton(Kit.Path(listing, "NewPlayerFriendlyButton"))
 end
 
+local function SkinFooter(pane, left, right)
+    if left and right then SkinBand(pane, left, right) end
+    SkinButton(left)
+    SkinButton(right, PRIMARY_SPEC)
+end
+
 local function SkinControls(listing, browse, who)
     SkinRoleButtons(listing)
     for index = 1, #BROWSE_CONTROLS do
         local key = BROWSE_CONTROLS[index]
         SkinButton(browse[key], key:find("Dropdown", 1, true) and FILTER_SPEC or BUTTON_SPEC)
     end
-    SkinButton(browse.OptionsButton)
-    for index = 1, #LISTING_CONTROLS do SkinButton(listing[LISTING_CONTROLS[index]]) end
+    SkinFooter(browse, browse.SendMessageButton, browse.GroupInviteButton)
+    SkinFooter(listing, listing.BackButton, listing.PostButton)
     SkinButton(Kit.Path(listing, "GroupRoleButtons", "RolePollButton"))
     SkinButton(Kit.Path(listing, "GroupRoleButtons", "RoleDropdown"), FILTER_SPEC)
     SkinButton(who and who.WhoSearch)
@@ -456,14 +474,14 @@ SkinLoadedWindow = function()
         and Safety.CanCreateRegions(browse)) then return false, "combat" end
     local who = _G.LFGWhoListFrame
     SkinFrame(parent, ROOT_MODE)
-    SkinHeader(parent)
+    SkinBand(parent)
     SkinPanels(listing, browse, who)
     SkinControls(listing, browse, who)
     SkinTabs(parent)
     -- The eye's stone ring is part of its animated art: an owned bezel covers it.
     local eye = _G.LFGParentFramePortrait
     if eye and CanPaintTarget(eye) then Kit.PortraitBezel(eye, eye, OWNER, 0) end
-    SkinCategoryLabels()
+    SkinCategoryCards()
     RegisterRows(browse.ScrollBox, "browse", browse.selectionBehavior)
     RegisterRows(who and who.ScrollBox, "who", who and who.selectionBehavior)
 
