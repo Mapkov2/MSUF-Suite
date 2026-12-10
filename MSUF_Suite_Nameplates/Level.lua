@@ -217,13 +217,17 @@ function Level.Paint(uf, prefix, unit, config)
     local value
     if NS.Client.isForever then value = UnitEffectiveLevel(unit) else value = UnitLevel(unit) end
     if S.Public(value) and type(value) == "number" and value <= 0 then
-        -- Only an enemy boss level reads "??". Quest objects and script helpers on
-        -- friendly plates (and level 0) have no level, and Blizzard shows none.
+        -- Friendly quest objects and level-zero helpers have no level to display.
         if prefix ~= "enemy" or value == 0 then
             Level.Hide(uf)
             return
         end
         value = "??"
+        -- Forever can report an unknown effective level for an ordinary high-level enemy.
+        if NS.Client.isForever then
+            local rawLevel = UnitLevel(unit)
+            if S.Finite(rawLevel) and rawLevel > 0 then value = rawLevel end
+        end
     end
     -- SetText accepts secret text in the engine; never compare or format a
     -- secret level in addon Lua.

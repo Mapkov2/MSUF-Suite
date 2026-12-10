@@ -81,10 +81,11 @@ end
 
 -- A dialog answered after the stock changed must not buy another offer.
 local function StillOffered(offer)
-    if not M.active or not MerchantFrame:IsShown() then return false end
-    local info = C_MerchantFrame.GetItemInfo(offer.index)
-    local same = S.PublicText(GetMerchantItemLink(offer.index)) == offer.link
-        and S.Public(info) and type(info) == "table" and S.PublicText(info.name) == offer.name
+    if not Showing(M) then return false end
+    local current = Offer(offer.index, offer.quantity)
+    local same = current and current.link == offer.link and current.name == offer.name
+        and current.amount == offer.amount and current.gold == offer.gold and current.cost == offer.cost
+        and current.extended == offer.extended and current.refundable == offer.refundable
     if not same then NS.Print(S.Text("The merchant's offers changed; nothing was bought.")) end
     return same
 end

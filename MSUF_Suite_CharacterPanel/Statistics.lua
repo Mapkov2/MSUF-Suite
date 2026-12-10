@@ -1,92 +1,153 @@
 local _, NS = ...
 local Number, String, Public = NS.Number, NS.String, NS.Public
 
--- The Statistics page reads every statistic of every category (26 categories,
--- about 170 rows). Its values change only with achievement criteria, so a
--- reopen or tab switch reuses the last complete read. Blizzard's own
--- StatisticsFrame refreshes on show and on CRITERIA_UPDATE
--- (Blizzard_Statistics/Camelot/StatisticsFrame.lua:97-110). The cache drops on
--- CRITERIA_UPDATE or RECEIVED_ACHIEVEMENT_LIST (AchievementInfoDocumentation.lua,
--- Forever and Retail). The watcher is registered only while a read is cached
--- and unregisters on its first event. An empty read is never cached: the
--- achievement data may not be loaded yet.
 local Statistics = {}
 NS.Statistics = Statistics
-local cache = { groups = {} }
-local watcher
--- Pages' buffer helpers, handed over by Statistics.Read.
-local Group, Row
 
-local function IsTable(value)
-    return Public(value) and type(value) == "table"
-end
+-- A category and a statistic each cost at most two native API calls. Large
+-- Retail categories must yield inside the category as well as between them.
+local STEPS_PER_FRAME = 16
+local cached, scan, watcher
+local finishedEmpty = setmetatable({}, { __mode = "k" })
 
-local function ReadStatisticsCategory(buffer, category)
-    local title = String(GetCategoryInfo(category))
-    local count = Number(GetCategoryNumAchievements(category))
-    if not title or not count or count < 1 then return end
-    local group
-    for index = 1, count do
-        local quantity, skip, statistic = GetStatistic(category, index)
-        statistic = Number(statistic)
-        if Public(skip) and not skip and statistic then
-            local name = String(select(2, GetAchievementInfo(statistic)))
-            if name then
-                group = group or Group(buffer, title)
-                local value = String(quantity)
-                local amount = Number(quantity) or (value and Number(tonumber(value)))
-                Row(group, name, amount and amount > 0 and amount)
-            end
-        end
+local function StopWork()
+    if watcher then
+        watcher:SetScript("OnUpdate", nil)
+        watcher:UnregisterAllEvents()
     end
+    scan = nil
 end
 
-local function ReadStatistics(buffer)
+function Statistics.Drop(observer)
+    if observer and scan then
+        scan.waiting[observer] = nil
+        if next(scan.waiting) then return end
+    end
+    StopWork()
+    cached = nil
+    for observer in pairs(finishedEmpty) do finishedEmpty[observer] = nil end
+end
+
+local function WatchCriteria()
+    watcher:RegisterEvent("CRITERIA_UPDATE")
+    watcher:RegisterEvent("RECEIVED_ACHIEVEMENT_LIST")
+end
+
+local function Begin(job)
+    job.groups = {}
+    job.buffer = job.Buffer(job.groups)
     local categories = GetStatisticsCategoryList()
-    if not IsTable(categories) then return end
-    -- Blizzard also handles sparse ordinal keys in the returned category list.
-    local keys, count = buffer.keys, 0
-    for index, category in pairs(categories) do
-        if Number(index) and Number(category) then
-            count = count + 1
-            keys[count] = index
+    local keys = job.buffer.keys
+    if Public(categories) and type(categories) == "table" then
+        for index, category in pairs(categories) do
+            if Number(index) and Number(category) then keys[#keys + 1] = index end
+        end
+        table.sort(keys)
+    end
+    job.categories, job.nextCategory, job.index, job.count = categories, 1, 1, 0
+    job.restart = nil
+end
+
+local function ReadRow(job)
+    local quantity, skip, statistic = GetStatistic(job.category, job.index)
+    job.index = job.index + 1
+    statistic = Number(statistic)
+    if not statistic or not Public(skip) or skip then return end
+    local name = String(select(2, GetAchievementInfo(statistic)))
+    if not name then return end
+    job.group = job.group or job.Group(job.buffer, job.title)
+    local value = String(quantity)
+    local amount = Number(quantity) or (value and Number(tonumber(value)))
+    job.Row(job.group, name, amount and amount > 0 and amount)
+end
+
+local function Advance(job)
+    if job.restart then Begin(job) end
+    for step = 1, STEPS_PER_FRAME do
+        if job.index <= job.count then
+            ReadRow(job)
+        else
+            local key = job.buffer.keys[job.nextCategory]
+            if not key then return true end
+            job.nextCategory = job.nextCategory + 1
+            job.category, job.group = job.categories[key], nil
+            job.title = String(GetCategoryInfo(job.category))
+            job.count = Number(GetCategoryNumAchievements(job.category)) or 0
+            job.index = job.title and 1 or job.count + 1
         end
     end
-    for index = #keys, count + 1, -1 do keys[index] = nil end
-    table.sort(keys)
-    for index = 1, count do ReadStatisticsCategory(buffer, categories[keys[index]]) end
 end
 
-local function Invalidate(self)
-    self:UnregisterAllEvents()
-    cache.valid = nil
+local function Complete(job)
+    StopWork()
+    if job.buffer.count > 0 then
+        cached = job.Finish(job.buffer, job.groups)
+        WatchCriteria()
+    end
 end
 
--- Fills groups with the cached statistics groups (shared, read-only) and
--- returns it, or returns nil when nothing could be read.
-function Statistics.Read(groups, Buffer, group, row, Finish)
-    if not cache.valid then
-        Group, Row = group, row
-        local buffer = Buffer(cache.groups)
-        ReadStatistics(buffer)
-        if buffer.count == 0 then return nil end
-        Finish(buffer, cache.groups)
+local function Update()
+    local job = scan
+    for observer in pairs(job.waiting) do
+        if not observer:StatisticsVisible() then job.waiting[observer] = nil end
+    end
+    if not next(job.waiting) then StopWork() return end
+    if NS.Host.InCombat() then
+        watcher:SetScript("OnUpdate", nil)
+        watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    if not Advance(job) then return end
+    Complete(job)
+    for observer in pairs(job.waiting) do
+        -- An empty result is delivered to its waiting paint once. The next
+        -- independent read retries data the client may not have loaded yet.
+        if not cached then finishedEmpty[observer] = true end
+        observer:StatisticsReady()
+    end
+end
+
+local function OnEvent(_, event)
+    if event == "PLAYER_REGEN_ENABLED" then
+        if scan then
+            watcher:UnregisterEvent("PLAYER_REGEN_ENABLED")
+            watcher:SetScript("OnUpdate", Update)
+        end
+    elseif scan then
+        scan.restart = true
+    else
+        Statistics.Drop()
+    end
+end
+
+-- Publish only complete groups. Multiple paints and preview windows join a
+-- single scan without spending another frame's budget.
+function Statistics.Read(groups, Buffer, Group, Row, Finish, observer)
+    if observer and finishedEmpty[observer] then
+        finishedEmpty[observer] = nil
+        if not cached then return nil end
+    end
+    if not cached then
         if not watcher then
             watcher = CreateFrame("Frame")
-            watcher:SetScript("OnEvent", Invalidate)
+            watcher:SetScript("OnEvent", OnEvent)
         end
-        watcher:RegisterEvent("CRITERIA_UPDATE")
-        watcher:RegisterEvent("RECEIVED_ACHIEVEMENT_LIST")
-        cache.valid = true
+        if not scan then
+            scan = { Buffer = Buffer, Group = Group, Row = Row, Finish = Finish, waiting = {}, restart = true }
+            WatchCriteria()
+            if not NS.Host.InCombat() and Advance(scan) then
+                Complete(scan)
+            else
+                watcher:SetScript("OnUpdate", Update)
+            end
+        end
+        if scan then
+            if observer then scan.waiting[observer] = true end
+            return nil, true
+        end
+        if not cached then return nil end
     end
-    local source = cache.groups
-    for index = 1, #source do groups[index] = source[index] end
-    for index = #groups, #source + 1, -1 do groups[index] = nil end
+    for i = 1, #cached do groups[i] = cached[i] end
+    for i = #groups, #cached + 1, -1 do groups[i] = nil end
     return groups
-end
-
--- The module stops: forget the read and stop listening.
-function Statistics.Drop()
-    if watcher then watcher:UnregisterAllEvents() end
-    cache.valid = nil
 end

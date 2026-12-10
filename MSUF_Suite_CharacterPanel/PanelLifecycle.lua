@@ -85,6 +85,15 @@ end
 
 function NS.BindPanelLifecycle(valueModule, valuePlayer, valueInspect)
     Module, PLAYER, INSPECT = valueModule, valuePlayer, valueInspect
+    function Module:StatisticsVisible()
+        return self.running and self.kind and self.view.frame:IsVisible()
+            and (self.tab == "statistics" or self.custom and self.custom.data.statistics)
+    end
+    function Module:StatisticsReady()
+        if self.custom then self.custom.data.statistics.stale = true end
+        self.dirtyPage = true
+        self.paintJob:Request()
+    end
     return CancelInspect, ClearPendingPaint, Close, HideTooltip,
         Identity, OnClose, OnEnter, OnLeave,
         SuspendPaint, Unsubscribe

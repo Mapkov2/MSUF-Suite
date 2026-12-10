@@ -250,13 +250,14 @@ end
 
 local function VisitValues(callback, a, b, c, ...)
     for index = 1, select("#", ...) do
-        callback((select(index, ...)), a, b, c)
+        local region = select(index, ...)
+        if Safety.CanAccessFrame(region) then callback(region, a, b, c) end
     end
 end
 
 -- callback(region, a, b, c) for each direct region, without a result table.
 function AdapterKit.ForEachRegion(frame, callback, a, b, c)
-    if Safety.IsForbidden(frame) or type((Field(frame, "GetRegions"))) ~= "function" then return end
+    if not Safety.CanAccessFrame(frame) or not Safety.ReadableMethod(frame, "GetRegions") then return end
     VisitValues(callback, a, b, c, frame:GetRegions())
 end
 

@@ -10,7 +10,7 @@ local MODE = NS.BagsBarVisibility
 local driverFrame, driverWasShown, driver, deviceHooks
 local nativeBagShowHooks = setmetatable({}, { __mode = "k" })
 local hoverRoots = setmetatable({}, { __mode = "k" })
-local hoverFrame, hoverAlpha, hoverApplied, hoverTimer
+local hoverFrame, hoverAlpha, hoverApplied, hoverTimer, hoverComplete
 local events, requested
 local Sync
 
@@ -50,20 +50,27 @@ local function HoverLeave(widget)
 end
 
 local function HookHover(widget, root)
-    if hoverRoots[widget] == root then return end
+    if not NS.Safety.CanAccessFrame(widget) then return false end
     if not hoverRoots[widget] then
+        local enter, leave = widget:HasScript("OnEnter"), widget:HasScript("OnLeave")
+        if not NS.Public(enter) or not NS.Public(leave) then return false end
+        if not enter or not leave then return true end
         widget:HookScript("OnEnter", HoverEnter)
         widget:HookScript("OnLeave", HoverLeave)
     end
     hoverRoots[widget] = root
-    for _, child in ipairs({ widget:GetChildren() }) do HookHover(child, root) end
+    local complete = true
+    for _, child in ipairs({ widget:GetChildren() }) do
+        if not HookHover(child, root) then complete = false end
+    end
+    return complete
 end
 
 local function ReleaseHover()
     if not hoverFrame then return end
     CancelHoverTimer()
     local frame, alpha, applied = hoverFrame, hoverAlpha, hoverApplied
-    hoverFrame, hoverAlpha, hoverApplied = nil, nil, nil
+    hoverFrame, hoverAlpha, hoverApplied, hoverComplete = nil, nil, nil, nil
     M.context:RestoreProperty(frame, "SetMouseMotionEnabled")
     local current = frame:GetAlpha()
     if Finite(current) and current == applied then frame:SetAlpha(alpha) end
@@ -75,10 +82,10 @@ local function ApplyHover(frame)
         local alpha = frame:GetAlpha()
         if not Finite(alpha) then return end
         hoverFrame, hoverAlpha = frame, alpha
-        HookHover(frame, frame)
         -- Follow the mouse across gaps between the native buttons.
         M.context:Property(frame, "IsMouseMotionEnabled", "SetMouseMotionEnabled", true)
     end
+    if not hoverComplete then hoverComplete = HookHover(frame, frame) end
     CancelHoverTimer()
     SampleHover()
 end

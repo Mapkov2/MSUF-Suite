@@ -22,8 +22,8 @@ local reportSamples = {
     statistics = ReportSample("Statistics", "Quests", 84),
 }
 
-local function ReadBuiltIn(tab, groups, config)
-    Pages.Read(tab, groups, config)
+local function ReadBuiltIn(tab, groups, config, preview)
+    Pages.Read(tab, groups, config, nil, preview)
     local sample = reportSamples[tab]
     if sample and (#groups == 0 or (#groups == 1 and groups[1].title == NO_DATA and #groups[1].rows == 0)) then
         if tab == REPUTATION then Reputation.Sample(sample.rows[1], config) end
@@ -89,7 +89,7 @@ local function PaintBody(preview)
         elseif preview.definition then
             Pages.Custom(groups, Pages.CustomPlan(preview.definition), nil, nil, preview.config)
         else
-            ReadBuiltIn(tab, groups, preview.config)
+            ReadBuiltIn(tab, groups, preview.config, preview)
         end
         view:ShowGroups(groups)
     end
@@ -97,6 +97,14 @@ local function PaintBody(preview)
 end
 
 local function Noop() end
+
+function Preview:StatisticsVisible()
+    return self.tab == "statistics" and self.view.frame:IsVisible()
+end
+
+function Preview:StatisticsReady()
+    PaintBody(self)
+end
 
 function Preview.New(parent, samples, selectTab)
     local preview = setmetatable({

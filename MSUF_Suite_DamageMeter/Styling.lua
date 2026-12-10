@@ -50,6 +50,11 @@ local function WindowRect(win)
         width, height, scale, parent, anchor, gap
 end
 
+function D.WindowScreenPosition(win)
+    local x, y, _, _, scale = WindowRect(win)
+    return math.floor(x / scale + .5), math.floor(y / scale + .5)
+end
+
 local function Snap(value, pixel)
     return pixel and math.floor(value / pixel + .5) * pixel or value
 end

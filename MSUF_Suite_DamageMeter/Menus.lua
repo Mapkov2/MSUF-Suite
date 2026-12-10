@@ -399,12 +399,7 @@ function D.WindowSuffixes()
     return list
 end
 
--- Closing window N shifts the settings of windows N+1.. down one slot, resets
--- the freed last slot to defaults and moves the runtime objects with them.
-function D.CloseWindow(win)
-    local c = M.config
-    local count, index = c.windowCount, win.index
-    if index < 2 or index > count or M.inCombat or NS.IsCombatLocked() then return false end
+local function RemovalValues(c, index, count)
     local rules, values = S.catalog[M.id].rules, { windowCount = count - 1 }
     for slot = index, count do
         local to, from = D.KEYS[slot], "w" .. (slot + 1)
@@ -412,27 +407,57 @@ function D.CloseWindow(win)
             local key = to[suffix] or ("w" .. slot .. suffix)
             if slot < count then values[key] = c[from .. suffix] else values[key] = rules[key].default end
         end
+        local parent = slot < count and D.AnchorParent(slot + 1)
+        if parent and parent.index == index then
+            values[to.AnchorWindow] = 1
+            values[to.X], values[to.Y] = D.WindowScreenPosition(D.windows[slot + 1])
+        elseif parent and parent.index > index then
+            values[to.AnchorWindow] = parent.index
+        end
     end
-    local list = D.windows
-    if D.typePanel and D.typePanel.win == win then D.HideTypeMenu() end
-    D.CloseBreakdown(win, true)
-    D.HideTip()
+    if c.timerWindow >= index and c.timerWindow <= count then values.timerWindow = c.timerWindow - 1 end
+    return values
+end
+
+local windowRemovals = 0
+
+-- Refresh reuses these objects in their new slots, including their pinned fights.
+function D.CloseWindow(win)
+    if not M.active or M.inCombat or NS.InCombat() then return false end
+    local c, index, list = M.config, win.index, D.windows
+    local count = c.windowCount
+    if index < 2 or index > count or list[index] ~= win then return false end
+    local values = RemovalValues(c, index, count)
     for slot = index, count - 1 do
         local moved = list[slot + 1]
         list[slot] = moved
         if moved then moved.index = slot end
     end
     list[count], win.index = win, count
-    win.cfgType, win.cfgSession, win.sessionID, win.shown, win.hover = nil, nil, nil, false, false
-    D.SyncWatch()
-    win.frame:Hide()
-    return S.SetMany(M.id, values)
+    if not S.SetMany(M.id, values) then
+        for slot = count, index + 1, -1 do
+            local moved = list[slot - 1]
+            list[slot] = moved
+            if moved then moved.index = slot end
+        end
+        list[index], win.index = win, index
+        return false
+    end
+    windowRemovals = windowRemovals + 1
+    D.SetShown(win, false)
+    win.cfgType, win.cfgSession, win.sessionID = nil, nil, nil
+    return true
 end
 
--- The options page's Remove window (MSUF_Suite_Options/Pages/DamageMeter/DamageMeter.lua).
-function S.DamageMeterCloseWindow(index)
+-- Capture the target before asking; closing and reopening a slot can reuse its frame.
+function S.DamageMeterPrepareCloseWindow(index)
     local win = M.active and D.windows[index]
-    return win and D.CloseWindow(win) or false
+    if not win or index < 2 or index > M.config.windowCount then return end
+    local c, count, removals = M.config, M.config.windowCount, windowRemovals
+    return function()
+        if c ~= M.config or count ~= c.windowCount or removals ~= windowRemovals then return false end
+        return D.CloseWindow(win)
+    end
 end
 
 local function KeyChecked(data) return M.config[D.KEYS[data.win.index][data.suffix]] == true end

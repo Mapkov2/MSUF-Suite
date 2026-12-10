@@ -170,12 +170,21 @@ local function SetSkinShown(textures, shown)
 end
 
 local function FindPortraitRouter(...)
+    local missing = false
     for i = 1, select("#", ...) do
         local child = select(i, ...)
-        local route = child.routeToSibling
-        if S.Public(route) and route == "PortraitButton" and child.GetRouteSibling then return child end
+        if NS.Safety.CanAccessFrame(child) then
+            local route = child.routeToSibling
+            if S.Public(route) then
+                if route == "PortraitButton" and child.GetRouteSibling then return child end
+            else
+                missing = true
+            end
+        else
+            missing = true
+        end
     end
-    return false
+    if not missing then return false end
 end
 
 local function OwnChrome(self, frame, textures)

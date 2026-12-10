@@ -6,14 +6,8 @@ local ID = "enemyCastStack"
 local Public = S.Public
 local GAP, ICON_GAP, STRIPE_WIDTH, TIME_WIDTH, FADE, FALLBACK_ICON = 3, 4, 3, 44, .4, 134400
 local DIM, RANGE_TICK = .45, .25
--- Blizzard's raid marker sheet: 4 x 4 cells, markers 1-8 (TargetFrame.lua). GetRaidTargetIndex is secret
--- and 12.2 sprite cells refuse it (no Quantity tag), so there one marker file per index takes it in its path.
+-- Blizzard's raid marker sheet: 4 x 4 cells, markers 1-8 (TargetFrame.lua).
 local MARKER_SHEET, MARKER_ROWS, MARKER_COLUMNS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons", 4, 4
-local MARKER_FILE = NS.Client.requiresQuantityTag and "Interface\\TargetingFrame\\UI-RaidTargetingIcon_" or nil
-local function SetMarker(marker, index)
-    if MARKER_FILE then marker:SetTexture(MARKER_FILE .. index)
-    else marker:SetSpriteSheetCell(index, MARKER_ROWS, MARKER_COLUMNS) end
-end
 local EMPTY = {}
 -- Cast kinds, and the settings' choices (MSUF_Suite/Core/Catalog/
 -- QualityOfLifeHUD.lua): castKinds lists casts and channels, casts or
@@ -329,11 +323,13 @@ end
 local function PaintMarker(self, entry)
     local marker = entry.row.marker
     local index = self.config.showMarkers and GetRaidTargetIndex(entry.unit)
-    if Public(index) and not index then
+    local public = Public(index)
+    -- Restricted raid indices lack the Quantity tag required by 12.2 sprite cells.
+    if (public and not index) or (not public and NS.Client.requiresQuantityTag) then
         marker:Hide()
         return
     end
-    SetMarker(marker, index)
+    marker:SetSpriteSheetCell(index, MARKER_ROWS, MARKER_COLUMNS)
     marker:Show()
 end
 
@@ -678,7 +674,7 @@ local function PaintSample(self, row, index)
     row.stripe:SetAlpha(1)
     SetStripe(row, c.readyStripe == true and c.readyStyle ~= READY_WHOLE_BAR and not sample.locked)
     if c.showMarkers and sample.marker then
-        SetMarker(row.marker, sample.marker)
+        row.marker:SetSpriteSheetCell(sample.marker, MARKER_ROWS, MARKER_COLUMNS)
         row.marker:Show()
     else
         row.marker:Hide()

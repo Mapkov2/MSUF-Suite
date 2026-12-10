@@ -154,7 +154,7 @@ end
 local function OpenAttached()
     local owner = StackSplitFrame.owner
     if not M.active or not M.config.stackSplitter or NS.IsCombatLocked() or StackSplitFrame.minSplit ~= 1
-        or not owner or not P.SplitInventory.Source(owner) then
+        or not P.SplitInventory.Source(owner) then
         if Splitter.attached then Close() end
         return
     end

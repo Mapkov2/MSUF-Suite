@@ -37,7 +37,7 @@ Pages.Events = {
     pvp = Forever and { "UPDATE_FACTION", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" }
         or { "HONOR_XP_UPDATE", "HONOR_LEVEL_UPDATE" },
     currency = { "CURRENCY_DISPLAY_UPDATE" },
-    statistics = { "CRITERIA_UPDATE" },
+    statistics = { "CRITERIA_UPDATE", "RECEIVED_ACHIEVEMENT_LIST" },
 }
 
 local reputationEvents = { unpack(Pages.Events.reputation) }
@@ -579,7 +579,7 @@ local function ReadCustomData(plan, state, combat, config)
                             Pages.Read(domain, value, config)
                         end
                     else
-                        Pages.Read(domain, value, config)
+                        Pages.Read(domain, value, config, nil, state)
                     end
                 end
             end
@@ -747,12 +747,17 @@ local readers = {
     skills = Forever and ReadSkills or ReadProfessions, pvp = Forever and ReadPvP or ReadHonor,
 }
 
-function Pages.Read(tab, groups, config, catalog)
-    if tab == "statistics" and NS.Statistics.Read(groups, Buffer, Group, Row, Finish) then return groups end
+function Pages.Read(tab, groups, config, catalog, observer)
+    local loading
+    if tab == "statistics" then
+        local ready, pending = NS.Statistics.Read(groups, Buffer, Group, Row, Finish, observer)
+        if ready then return groups end
+        loading = pending
+    end
     local buffer = Buffer(groups)
     local reader = readers[tab]
     if reader then reader(buffer, config, catalog) end
-    if buffer.count == 0 then Group(buffer, Text("No data available")) end
+    if buffer.count == 0 then Group(buffer, loading and RETRIEVING_DATA or Text("No data available")) end
     return Finish(buffer, groups)
 end
 

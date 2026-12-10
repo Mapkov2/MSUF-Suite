@@ -4,6 +4,7 @@ local SplitInventory = {}
 P.SplitInventory = SplitInventory
 
 function SplitInventory.Source(owner)
+    if not NS.Safety.CanAccessFrame(owner) then return nil end
     if S.Finite(owner.bankTabID) and S.Finite(owner.containerSlotID) then
         return { kind = "bank", bag = owner.bankTabID, slot = owner.containerSlotID, bankType = owner.bankType }
     end
@@ -13,11 +14,11 @@ function SplitInventory.Source(owner)
     end
     local frame = owner
     for _ = 1, 6 do
-        if not frame then break end
         if frame == _G.GuildBankFrame then
             return { kind = "guild", bag = GetCurrentGuildBankTab(), slot = owner:GetID() }
         end
         frame = frame:GetParent()
+        if not NS.Safety.CanAccessFrame(frame) then break end
     end
 end
 

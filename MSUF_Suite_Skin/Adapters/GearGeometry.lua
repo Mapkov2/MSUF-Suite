@@ -299,7 +299,7 @@ end
 local function FadeTextures(owner, ...)
     for index = 1, select("#", ...) do
         local region = select(index, ...)
-        if Read(region, "GetObjectType") == "Texture" and Read(region, "GetAlpha") ~= 0 then
+        if Safety.CanAccessFrame(region) and Read(region, "GetObjectType") == "Texture" and Read(region, "GetAlpha") ~= 0 then
             NS.Cosmetics.Fade(region, owner)
         end
     end
@@ -385,7 +385,7 @@ local function ApplySlot(v, slot, plan)
     ApplyHitInsets(v, frame, slot.hitInsets)
     FadeTextures(v, frame:GetRegions())
     local border = Safety.Field(frame, "BorderFrame")
-    if Public(border) and border then FadeTextures(v, Safety.Call(border, "GetRegions")) end
+    if Safety.CanAccessFrame(border) then FadeTextures(v, Safety.Call(border, "GetRegions")) end
 end
 
 local function ApplyModel(v, model, plan, ratio, controls)

@@ -248,7 +248,7 @@ local function Pass(now)
     local bubbles = C_ChatBubbles.GetAllChatBubbles(false)
     for i = 1, math.min(#bubbles, MAX_BUBBLES) do
         local content = bubbles[i]:GetChildren()
-        if content and not IsForbidden(content) and content.String then Update(content) end
+        if Public(content) and content and not IsForbidden(content) and content.String then Update(content) end
     end
     return Expire(now)
 end

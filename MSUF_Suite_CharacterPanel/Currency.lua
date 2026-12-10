@@ -4,7 +4,6 @@ NS.Currency = Currency
 
 local API = C_CurrencyInfo
 local Suite, Host = NS.Suite, NS.Host
-local Forever = Host.Client.isForever
 local Number, String, Public, Text = NS.Number, NS.String, NS.Public, NS.Text
 local ALL, WARBAND, CHARACTER = 1, 2, 3
 local CATEGORY, NAME, QUANTITY = 1, 2, 3
@@ -25,10 +24,6 @@ local function FormatAmount(value)
 end
 
 local function Walk(tx, snapshot)
-    if tx.previous ~= tx.target then
-        Suite.Dispatch(API.SetCurrencyFilter, tx.target)
-        if Number(API.GetCurrencyFilter()) ~= tx.target then tx.refused = true return end
-    end
     local index, count = 1, Number(API.GetCurrencyListSize()) or 0
     local parents, group = {}, nil
     while index <= count do
@@ -60,18 +55,14 @@ local function Walk(tx, snapshot)
     return true
 end
 
-local function Read(state, target)
+local function Read(state)
     if state.scanning or Host.InCombat() then return end
-    local previous = target and Number(API.GetCurrencyFilter())
-    if target and (not previous or previous ~= target and state.refused[target]) then return end
     local snapshot = { rows = {}, ids = {} }
-    local tx = { previous = previous, target = target }
+    local tx = {}
     state.scanning = true
     local finished, read = Suite.Dispatch(Suite.Finish, Walk, tx, snapshot)
     for i = #tx, 1, -1 do Suite.Dispatch(API.ExpandCurrencyList, tx[i], false) end
-    if target and Number(API.GetCurrencyFilter()) ~= previous then Suite.Dispatch(API.SetCurrencyFilter, previous) end
     state.scanning = nil
-    if tx.refused then state.refused[target] = true end
     if finished and read then return snapshot end
 end
 
@@ -95,7 +86,10 @@ local function RefreshQuantities(snapshot)
     end
 end
 
-local function RefreshForever(state, mode, ready)
+local function Refresh(state, mode)
+    local ready = Yes(API.IsAccountCharacterCurrencyDataReady())
+    if ready then state.waiting = nil
+    elseif mode ~= CHARACTER and not state.requested then RequestAccount(state) end
     -- The native filter is protected. Read whichever list Blizzard exposes and
     -- apply the Suite's filters to the snapshot.
     local filter = Number(API.GetCurrencyFilter())
@@ -112,30 +106,6 @@ local function RefreshForever(state, mode, ready)
     if mode ~= WARBAND or ready then return state.nativeList end
 end
 
-local function Refresh(state, mode)
-    local ready = Yes(API.IsAccountCharacterCurrencyDataReady())
-    local wantsAccount = mode ~= CHARACTER
-    if ready then state.waiting = nil
-    elseif wantsAccount and not state.requested then RequestAccount(state) end
-    if Forever then return RefreshForever(state, mode, ready) end
-    local filters = Enum.CurrencyFilterType
-    if mode == CHARACTER or not ready then
-        if not state.character then state.character = Read(state, filters.DiscoveredOnly) end
-    elseif not state.account then
-        state.account = Read(state, filters.DiscoveredAndAllAccountTransferable)
-    end
-    if wantsAccount and not state.account and not state.character then state.character = Read(state, filters.DiscoveredOnly) end
-    if state.quantitiesDirty then
-        RefreshQuantities(state.account)
-        RefreshQuantities(state.character)
-        state.quantitiesDirty = nil
-    end
-    state.loading = wantsAccount and state.waiting == true
-    state.unavailable = wantsAccount and not state.loading and not state.account
-    if mode == CHARACTER then return state.character end
-    return state.account or (mode == ALL and state.character or nil)
-end
-
 function Currency.Invalidate(state, event, id)
     if not state or state.scanning then return false end
     if event == UPDATE_EVENT and not Number(id) then
@@ -144,17 +114,13 @@ function Currency.Invalidate(state, event, id)
         state.quantitiesDirty = true
         return true
     end
-    state.account, state.nativeList = nil, nil
-    if event ~= ACCOUNT_EVENT then state.character = nil end
-    if event == RESTRICTION_EVENT then wipe(state.refused) end
+    state.nativeList = nil
     if event == "CURRENCY_TRANSFER_SUCCESS" then state.requested = nil end
     return true
 end
 
 function Currency.Reload(state)
-    state.account, state.character, state.requested, state.waiting = nil, nil, nil, nil
-    state.nativeList = nil
-    wipe(state.refused)
+    state.nativeList, state.requested, state.waiting = nil, nil, nil
     Currency.Paint(state.module, false, true)
 end
 
@@ -241,14 +207,14 @@ local function Project(state, config, snapshot)
     local sort = config.currencySort or CATEGORY
     local favorites = "," .. (config.currencyFavorites or "") .. ","
     local mode = config.currencyView
-    local discoveredOnly = Forever and (mode == CHARACTER or state.loading or state.unavailable)
+    local discoveredOnly = mode == CHARACTER or state.loading or state.unavailable
     if snapshot then
         for _, entry in ipairs(snapshot.rows) do
             local name = entry.name
             if (not discoveredOnly or entry.discovered) and (mode ~= WARBAND or entry.transferable)
                 and (config.currencyShowInactive or not entry.inactive) and Matches(entry, name, state.query) then
                 local amount = entry.quantity
-                if mode == WARBAND and (Forever or state.account == snapshot) then
+                if mode == WARBAND then
                     entry.other = entry.other or Roster(entry.id)
                     if amount then amount = amount + entry.other end
                 end
@@ -286,7 +252,7 @@ end
 function Currency.Paint(module, combat, reset)
     local state = module.currencies
     if not state then
-        state = { query = "", closed = {}, refused = {}, module = module }
+        state = { query = "", closed = {}, module = module }
         module.currencies = state
     end
     if not combat then

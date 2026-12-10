@@ -51,7 +51,7 @@ end
 local function MuteChildren(...)
     for i = 1, select("#", ...) do
         local child = select(i, ...)
-        if not Reagent.pooled[child] then
+        if NS.Safety.CanAccessFrame(child) and not Reagent.pooled[child] then
             P.BagLayout.HideControl(Reagent.context, child, true)
             Reagent.controls[child] = true
         end

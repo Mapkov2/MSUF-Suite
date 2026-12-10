@@ -238,7 +238,9 @@ end
 -- Native buttons stay above the passive hover area. Observe their own motion
 -- so moving from the map into a Blizzard button keeps mouseover controls open.
 function MM.HookHover(frame)
-    if not MM.Usable(frame) or hoverHooked[frame] then return end
+    if not NS.Safety.CanAccessFrame(frame) or hoverHooked[frame] then return end
+    local enter, leave = frame:HasScript("OnEnter"), frame:HasScript("OnLeave")
+    if not S.Public(enter) or not S.Public(leave) or not enter or not leave then return end
     hoverHooked[frame] = true
     frame:HookScript("OnEnter", MM.HoverEnter)
     frame:HookScript("OnLeave", MM.HoverLeave)

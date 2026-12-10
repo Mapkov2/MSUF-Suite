@@ -191,10 +191,13 @@ local function SavePosition(state, point)
     local frame = state.frame
     if not point then return false end
     local positions = NS.DB.windowControls.positions
-    CommitWithHistory(NS.L["Move %s"]:format(Chrome.Title(state)), "positions." .. state.name, function()
-        positions[state.name] = point
-        return true
-    end)
+    local previous = positions[state.name]
+    if type(previous) ~= "table" or previous.x ~= point.x or previous.y ~= point.y then
+        CommitWithHistory(NS.L["Move %s"]:format(Chrome.Title(state)), "positions." .. state.name, function()
+            positions[state.name] = point
+            return true
+        end)
+    end
     state.customPosition = true
     if not CanChangeFrameGeometry(frame) then NS.CombatGate.RunOrDefer(state.replayKey, state.replayShow) return true end
     ApplyStoredPosition(state)
@@ -285,10 +288,12 @@ local function EndDrag(state)
     if not PublicNumber(scale) or scale == drag.scale then return end
     if NS.DB and NS.DB.windowControls and NS.DB.windowControls.scales then
         local value = math.floor(scale * 100 + 0.5) / 100
-        CommitWithHistory(NS.L["Scale %s"]:format(Chrome.Title(state)), "scales." .. state.name, function()
-            NS.DB.windowControls.scales[state.name] = value
-            return true
-        end)
+        if NS.DB.windowControls.scales[state.name] ~= value then
+            CommitWithHistory(NS.L["Scale %s"]:format(Chrome.Title(state)), "scales." .. state.name, function()
+                NS.DB.windowControls.scales[state.name] = value
+                return true
+            end)
+        end
         state.customScale = true
         InstallPanelPositionHook()
         if state.customPosition then ApplyStoredPosition(state) end

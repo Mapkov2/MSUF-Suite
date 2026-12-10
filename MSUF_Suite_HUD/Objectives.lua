@@ -307,7 +307,8 @@ local NATIVE_HIDDEN_SCALE = .001
 
 local function SuppressNativeChildren(context, ...)
     for i = 1, select("#", ...) do
-        context:Scale(select(i, ...), NATIVE_HIDDEN_SCALE)
+        local child = select(i, ...)
+        if Public(child) then context:Scale(child, NATIVE_HIDDEN_SCALE) end
     end
 end
 
@@ -335,7 +336,9 @@ local function NativeFocused(native)
     M.nativeRevealed = true
     local context = M.context
     context:HideControl(native, false)
-    for _, child in ipairs({ native:GetChildren() }) do context:RestoreProperty(child, "SetScale") end
+    for _, child in ipairs({ native:GetChildren() }) do
+        if Public(child) then context:RestoreProperty(child, "SetScale") end
+    end
 end
 
 local function NativeUnfocused()

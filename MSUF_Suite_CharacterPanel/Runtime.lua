@@ -161,7 +161,7 @@ local function Paint(event)
         Gear.Compare(groups, Module.ownGear, model)
         view:ShowGroups(groups)
     else
-        if Module.custom then Pages.Custom(groups, Module.custom, Module, combat) else Pages.Read(tab, groups, Module.config) end
+        if Module.custom then Pages.Custom(groups, Module.custom, Module, combat) else Pages.Read(tab, groups, Module.config, nil, Module) end
         view:ShowGroups(groups, combat and Module.custom and Module.custom.hasReports)
     end
 end
@@ -784,7 +784,7 @@ function Module:Disable()
     Routing.Sync(nil)
     Close()
     if self.nativeJob then self.nativeJob:Clear() self.nativeFitJob:Clear() end
-    NS.Statistics.Drop()
+    NS.Statistics.Drop(self)
     ReleaseNativeLayout()
     if self.characterView then self.characterView:RefreshAppearance(nil) end
     if self.dockView then self.dockView:RefreshAppearance(nil) end
