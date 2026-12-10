@@ -504,6 +504,15 @@ function HostBridge.CurrentFramePreview()
     return type(frames) == "table" and frames or nil
 end
 
+local LEVEL_UP_SOUND = 888
+
+function HostBridge.PlaySetupSuccess()
+    local frames = HostBridge.CurrentFramePreview()
+    if not (frames and frames.general and frames.general.muteMenuSounds == true) then
+        PlaySound(LEVEL_UP_SOUND)
+    end
+end
+
 function HostBridge.ModernDarkFrameCompact()
     local host = HostNamespace()
     return host and host.MSUF_MODERN_DARK_PROFILE_COMPACT or Suite.Presets.Get("ModernDarkFramesCompact")
@@ -693,6 +702,13 @@ function HostBridge.FirstRunPending()
     local firstLoad = HostNamespace().FirstLoad6
     return type(firstLoad) == "table" and type(firstLoad.IsFirstRunPending) == "function"
         and firstLoad:IsFirstRunPending() == true
+end
+
+function HostBridge.HasFreshFrameSetup()
+    local firstLoad = HostNamespace().FirstLoad6
+    local state = firstLoad and firstLoad:GetState()
+    return state and state.installKind == "fresh" and state.status == "pending"
+        and HostBridge.ActiveFrameProfileName() == "Default"
 end
 
 function HostBridge.FactoryFrameCompact(forever)

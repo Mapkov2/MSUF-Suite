@@ -441,11 +441,13 @@ local function PreMidnightExtras(scene, frames, modules)
     local party = frames and frames.gf_party
     if party and party.enabled ~= false and not scene.keepFrames then
         local anchor = party.anchorToFrame == "MSUF_player" and scene.player
-        local x = party.offsetX + (anchor and anchor.x or 0)
-        local y = (anchor and anchor.y or 0) - party.offsetY
+        local x = Number(party.offsetX, 0) + (anchor and anchor.x or 0)
+        local y = (anchor and anchor.y or 0) - Number(party.offsetY, 0)
+        local height = Number(party.height, 30)
         for index = 1, 4 do
-            Add(scene, "party" .. index, "Party", x, y + (index - 1) * (party.height + party.spacing),
-                party.width, party.height, "bar", party)
+            local rect = Add(scene, "party" .. index, "Party", x, y + (index - 1) * (height + Number(party.spacing, 4)),
+                Number(party.width, 120), height, "bar", party)
+            rect.fillColor = Suite.InstallerFrameColors.HealthFill(frames, "group", party)
         end
     end
     local tracker = modules.actionTracker

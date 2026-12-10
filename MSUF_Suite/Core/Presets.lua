@@ -1,11 +1,7 @@
 local _, Suite = ...
--- Setup presets: the encoded frame, module and skin profiles of the optional
--- installer layouts (Modern Dark, MSUF Blizzard, Dark Raid, Pre-Midnight and
--- Wayfarer). Only setup reads them, so they live in the load-on-demand
--- MSUF_Suite_Presets addon instead of loading with the core at every login.
--- A caller runs Presets.Load() before it reads a Suite.<Layout>...Compact
--- string. The standard Suite and Forever factories stay in the core: every new
--- profile starts from them (Database.lua).
+-- The setup presets and legacy bundles live in the load-on-demand
+-- MSUF_Suite_Presets addon. The standard Suite and Forever factories used
+-- to seed new profiles remain in the core (Database.lua).
 local Presets = { addon = "MSUF_Suite_Presets" }
 Suite.Presets = Presets
 local published, attempted = false, false

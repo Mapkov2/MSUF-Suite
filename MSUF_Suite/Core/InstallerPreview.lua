@@ -204,13 +204,13 @@ function Preview.Show(window, shown, layout)
     if not panel then return end
     window:SetWidth(shown and 940 or 580)
     panel:SetShown(shown)
-    if not shown then
-        window:SetScale(1)
-        return
-    end
     local width, height = _G.UIParent:GetWidth(), _G.UIParent:GetHeight()
     local scale = min(1, max(.1, (width - 32) / window:GetWidth()), max(.1, (height - 32) / window:GetHeight()))
     window:SetScale(scale)
+    if not shown then
+        Suite.InstallerFrameColors.Show(panel, false)
+        return
+    end
     local profile, overrides, options = panel.profile()
     local viewport = Suite.InstallerPreviewModel.Viewport(options)
     local frames = options and options.keepFrames and Suite.HostBridge.CurrentFramePreview() or nil

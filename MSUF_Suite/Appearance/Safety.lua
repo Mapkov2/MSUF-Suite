@@ -18,6 +18,7 @@ NS.Safety = Safety
 local Public = owner.Public
 local IsSecretValue = owner.Client.hasSecrets and owner.IsSecret or nil
 Safety.Public = Public
+Safety.CanAccessFrame = owner.Safety.CanAccessFrame
 
 -- Every helper below returns at least one value, so a result can go straight
 -- into type(), tonumber() or a comparison.

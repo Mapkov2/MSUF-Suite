@@ -47,7 +47,7 @@ end
 
 local function ShowInstaller()
     if Suite.startupError or not Suite.Suite.started then return end
-    if Suite.InCombat() and Suite.Installer.IsFirstRunPending() then
+    if Suite.InCombat() and (Suite.Installer.IsFirstRunPending() or Suite.RootDB.installerEditor) then
         SetCombatWait(true)
         return
     end

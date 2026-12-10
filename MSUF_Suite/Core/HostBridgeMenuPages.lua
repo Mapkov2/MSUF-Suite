@@ -2,6 +2,74 @@ local _, Suite = ...
 local HostBridge = Suite.HostBridge
 local LoadedMenu, AppearanceAction = HostBridge.LoadedMenu, HostBridge.MenuAction
 
+local moveTargets = setmetatable({}, { __mode = "k" })
+local hookedToolbar
+
+function HostBridge.MoveToolbar(menu, label)
+    if label and label ~= "Move in Edit Mode" and label ~= "Edit Mode" and label ~= "Move / resize in Edit Mode" then return end
+    if menu.IsMSUFEditModeActive and menu.IsEditModeCombatLocked and menu.ParkMenuForEditMode then
+        return menu.dashboardToolbarEditModeButton
+    end
+end
+
+local enteringMove
+function HostBridge.EnteringToolbarMove() return enteringMove end
+
+local function ReadyMove(menu)
+    local found
+    for widget, target in pairs(moveTargets) do
+        if target.page == menu.activeKey and widget:IsVisible() and target.owner:IsVisible()
+            and (not target.shown or target.shown()) and (not target.enabled or target.enabled()) then
+            if found then return end
+            found = target
+        end
+    end
+    return found
+end
+
+-- Enter the selected mover directly so another host Edit Mode provider cannot take it.
+-- The native button still owns toggle-off, the combat response and pages without a target.
+local function WatchMoveToolbar(menu, toolbar)
+    if toolbar == hookedToolbar then return end
+    hookedToolbar = toolbar
+    local toggle = HostBridge.ToolbarClickHandler(toolbar)
+    toolbar:SetScript("OnClick", function(self, ...)
+        if not menu.IsMSUFEditModeActive(true) and not Suite.InCombat() and not menu.IsEditModeCombatLocked(true) then
+            local target = ReadyMove(menu)
+            if target then
+                enteringMove = true
+                Suite.Dispatch(target.click)
+                enteringMove = nil
+                if menu.IsMSUFEditModeActive(true) then
+                    menu.ParkMenuForEditMode()
+                    return
+                end
+            end
+        end
+        return toggle(self, ...)
+    end)
+end
+
+-- Each retained page owns its search identity. The highlight lands on the native button.
+function HostBridge.BindMoveToolbar(menu, page, parent, label, click, enabled, meta, shown)
+    local toolbar = HostBridge.MoveToolbar(menu, label)
+    if not toolbar then return end
+    WatchMoveToolbar(menu, toolbar)
+    local widget = CreateFrame("Button", nil, parent)
+    widget:SetAllPoints(toolbar)
+    widget:EnableMouse(false)
+    moveTargets[widget] = { page = page, owner = parent, click = click, enabled = enabled, shown = shown }
+    widget:SetScript("OnClick", function()
+        if page == menu.activeKey and parent:IsVisible() and not Suite.InCombat()
+            and (not shown or shown()) and (not enabled or enabled()) then click() end
+    end)
+    meta.pageKey = page
+    local register = AppearanceAction(menu, "RegisterControlMetadata")
+    if register then register(widget, meta, label, "button") end
+    HostBridge.PlaceToolbarSearchTarget(menu, page, widget, parent, toolbar)
+    return widget
+end
+
 function HostBridge.OpenExactMenuSetting(menu, page, section, settingKey)
     local search = menu.SearchBridge
     if not (search and search.OpenSearchTarget) then return false end
@@ -93,6 +161,44 @@ local function InstallExtensionResets(menu, records)
         if committed and provider.finish then Suite.Dispatch(provider.finish, key) end
         return committed == true and success
     end
+end
+
+local function GameplaySearchValue(rule)
+    local db = HostBridge.CurrentFrameProfile()
+    if not db or type(db.gameplay) ~= "table" then return end
+    local key = rule.target.settingKey and rule.target.settingKey:match("^gameplay%.([^.]+)$")
+    local value = db.gameplay[key]
+    if type(value) == "boolean" or type(value) == "number" or type(value) == "string" then return value end
+end
+
+-- Use the host's client-specific control identities even when a Gameplay accordion is still closed.
+function HostBridge.GameplaySearchSections(menu, builder, onReady)
+    local sections, byId = {}, {}
+    local getSearchMeta = HostBridge.Menu2(menu).GetControlSearchMeta
+    for _, entry in ipairs(builder.collapsibles or {}) do
+        local meta = entry.outer and getSearchMeta(entry.outer)
+        local section = { id = entry.sectionId, title = meta and meta.label or entry.label:GetText(),
+            group = "gameplay", rules = {}, read = GameplaySearchValue }
+        byId[section.id], sections[#sections + 1] = section, section
+    end
+    local search = menu.Search
+    local index = search and search.StaticIndex
+    if not (index and index.GetRecords) then return sections end
+    if not index.IsDecoded() then
+        local api = search._CoreAPI
+        return sections, api and api.WhenIndexReady and api.WhenIndexReady(onReady)
+    end
+    for _, row in ipairs(index.GetRecords()) do
+        if row.key == "gameplay" then
+            local target = row.exactTarget
+            local section = target and byId[target.sectionId]
+            if section then
+                section.rules[#section.rules + 1] = { key = target.settingKey or target.controlId or target.actionKey,
+                    label = row.label, words = row.sourceLabelNorm, target = target }
+            end
+        end
+    end
+    return sections
 end
 
 local function BuildLegacyExtension(menu, record, ctx)

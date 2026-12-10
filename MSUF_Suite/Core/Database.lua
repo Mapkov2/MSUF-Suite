@@ -252,7 +252,7 @@ function Database.StageFactoryReset()
     -- setup state). Runtime data the modules keep in the root stays: saved
     -- CVars a module still has to hand back, gold, run and XP history.
     local settings = { profiles = true, installation = true, characterInstallations = true, profileInstallations = true,
-        quarantinedProfiles = true, recoveryPackedProfiles = true, migration = true }
+        quarantinedProfiles = true, recoveryPackedProfiles = true, migration = true, installerEditor = true }
     for _, key in ipairs(Database.ROOT_SETTINGS) do settings[key] = true end
     for key, value in pairs(Suite.RootDB) do
         if root[key] == nil and not settings[key] then root[key] = value end

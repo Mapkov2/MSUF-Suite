@@ -5,7 +5,8 @@ Suite.InstallerFrameColors = F
 local choices = {}
 local SCOPES = { { "unit", "Unit Frames" }, { "group", "Group Frames" } }
 local MODES = {
-    { "profile", "Profile colors" }, { "class", "Class Colors" }, { "dark", "Dark Mode" }, { "unified", "Unified" },
+    { "profile", "Profile colors" }, { "dark", "Dark Mode" }, { "class", "Class Colors" },
+    { "gradient", "Health Gradient" }, { "unified", "Unified" },
 }
 local UNITS = { "player", "target", "targettarget", "focus", "focustarget", "pet", "pettarget", "boss", "arena",
     "boss1", "boss2", "boss3", "boss4", "boss5", "arena1", "arena2", "arena3", "arena4", "arena5" }
@@ -13,14 +14,27 @@ local GROUPS = { "gf_party", "gf_raid", "gf_mythicraid", "gf_priority" }
 local cachedSource, cachedPreview
 local pickerSession, hookedPicker
 local WHITE = "Interface\\Buttons\\WHITE8X8"
+local STOPS = { "Low", "Mid", "High" }
 
-local function Valid(mode) return mode == "class" or mode == "dark" or mode == "unified" end
+local GRADIENT = {
+    healthGradientLowR = 1, healthGradientLowG = 0, healthGradientLowB = 0,
+    healthGradientMidR = 1, healthGradientMidG = 1, healthGradientMidB = 0,
+    healthGradientHighR = 0, healthGradientHighG = 1, healthGradientHighB = 0,
+}
+
+local function Valid(mode)
+    return mode == "class" or mode == "dark" or mode == "unified" or mode == "gradient"
+end
+
+local function SetGradient(config, previous)
+    for key, value in pairs(GRADIENT) do config[key] = previous and (config[key] or previous[key]) or value end
+end
 
 local function GlobalMode(general)
     local mode = general and general.barMode
     mode = type(mode) == "string" and string.lower(mode)
     if mode == "gradient" and general.enableHealthGradient == false then return "class" end
-    return (Valid(mode) or mode == "gradient") and mode or general and general.useClassColors and "class" or "dark"
+    return Valid(mode) and mode or general and general.useClassColors and "class" or "dark"
 end
 
 local function UnifiedRGB(frames, scope)
@@ -41,18 +55,20 @@ local function GroupConfig(frames, key)
     return config
 end
 
-local function RetainGroupModes(copy, retainUnifiedColor)
+local function RetainGroupModes(copy, newUnitMode, retainUnifiedColor)
     local previous = GlobalMode(copy.general)
     local r, g, b = UnifiedRGB(copy, "unit")
     for _, key in ipairs(GROUPS) do
         local config = GroupConfig(copy, key)
         if config then
             local mode = type(config.gfBarMode) == "string" and string.lower(config.gfBarMode)
-            if not Valid(mode) and mode ~= "gradient" and mode ~= "custom" then
+            if not Valid(mode) and mode ~= "custom" then
                 mode = previous
                 config.gfBarMode = mode == "class" and "CLASS" or mode
             end
-            if retainUnifiedColor and mode == "unified" then
+            if newUnitMode == "gradient" and mode == "gradient" then
+                SetGradient(config, copy.general or {})
+            elseif retainUnifiedColor and mode == "unified" then
                 config.gfUnifiedR, config.gfUnifiedG, config.gfUnifiedB = config.gfUnifiedR or r, config.gfUnifiedG or g,
                     config.gfUnifiedB or b
             end
@@ -82,11 +98,14 @@ function F.Apply(frames, modes)
     if modes.unit then
         -- GLOBAL groups must keep their effective mode when the unit-only
         -- choice changes the general fallback used by MSUF's compiler.
-        if not modes.group then RetainGroupModes(copy, modes.unit == "unified" and modes.unitColor ~= nil) end
+        if not modes.group then RetainGroupModes(copy, modes.unit, modes.unitColor ~= nil) end
         copy.general = copy.general or {}
         copy.general.barMode = modes.unit
         copy.general.darkMode, copy.general.useClassColors = modes.unit == "dark", modes.unit == "class"
-        if modes.unit == "unified" and modes.unitColor then
+        if modes.unit == "gradient" then
+            copy.general.enableHealthGradient = true
+            SetGradient(copy.general)
+        elseif modes.unit == "unified" and modes.unitColor then
             copy.general.unifiedBarR, copy.general.unifiedBarG, copy.general.unifiedBarB = Suite.RGB(modes.unitColor)
         end
         for _, key in ipairs(UNITS) do
@@ -100,6 +119,7 @@ function F.Apply(frames, modes)
             local config = GroupConfig(copy, key)
             if config then
                 config.gfBarMode = modes.group == "class" and "CLASS" or modes.group
+                if modes.group == "gradient" then SetGradient(config) end
                 if r then config.gfUnifiedR, config.gfUnifiedG, config.gfUnifiedB = r, g, b end
             end
         end
@@ -128,7 +148,7 @@ local function Hex(r, g, b)
         math.floor(math.max(0, math.min(1, g)) * 255 + .5), math.floor(math.max(0, math.min(1, b)) * 255 + .5))
 end
 
-function F.HealthFill(frames, scope, config, sampleReaction)
+function F.HealthFill(frames, scope, config, sampleReaction, stop)
     local general = frames and frames.general or {}
     local mode
     if scope == "group" then
@@ -137,7 +157,7 @@ function F.HealthFill(frames, scope, config, sampleReaction)
         config = config or frames and frames.player
         mode = config and config.healthColorMode
         mode = type(mode) == "string" and string.lower(mode)
-        if not Valid(mode) and mode ~= "gradient" then
+        if not Valid(mode) then
             mode = GlobalMode(general)
         end
     end
@@ -154,6 +174,12 @@ function F.HealthFill(frames, scope, config, sampleReaction)
     local group = scope == "group" and frames and frames.gf_party or {}
     if mode == "unified" then
         return Hex(UnifiedRGB(frames, scope))
+    end
+    if mode == "gradient" then
+        local key = "healthGradient" .. (stop or "Mid")
+        return Hex(group[key .. "R"] or general[key .. "R"] or GRADIENT[key .. "R"],
+            group[key .. "G"] or general[key .. "G"] or GRADIENT[key .. "G"],
+            group[key .. "B"] or general[key .. "B"] or GRADIENT[key .. "B"])
     end
     if mode == "dark" then
         local gray = general.darkBarGray or general.darkBgBrightness or .07
@@ -221,19 +247,24 @@ end
 
 function F.Build(panel)
     local A = Suite.InstallerAppearance
+    local window = panel:GetParent()
     panel.frameColors = {}
     for index, scope in ipairs(SCOPES) do
         local key = scope[1]
-        local row = { scope = key, buttons = {} }
-        row.label = A.Label(panel, "GameFontNormalSmall", 14, -228 - (index - 1) * 54, 260, 18)
+        local top = 274 - (index - 1) * 90
+        local row = { scope = key, buttons = {}, swatches = {} }
+        row.label = A.Label(window, "GameFontNormal", 36, top - 442, 280, 24)
         row.label:SetText(Suite.Text(scope[2]))
-        row.sample = panel:CreateTexture(nil, "ARTWORK")
-        row.sample:SetTexture(WHITE)
-        row.sample:SetSize(40, 10)
-        row.sample:SetPoint("TOPRIGHT", row.label, "TOPRIGHT", 52, -3)
+        for slot = 1, 3 do
+            local sample = window:CreateTexture(nil, "ARTWORK")
+            sample:SetTexture(WHITE)
+            sample:SetSize(22, 10)
+            sample:SetPoint("TOPLEFT", row.label, "TOPLEFT", 436 + (slot - 1) * 24, -4)
+            row.swatches[slot] = sample
+        end
         for slot, mode in ipairs(MODES) do
             local value = mode[1]
-            local button = A.Button(panel, 14 + (slot - 1) * 79, 112 - (index - 1) * 54, 75,
+            local button = A.Button(window, 36 + (slot - 1) * 103, top, 96,
                 Suite.Text(mode[2]), function()
                     if value == "unified" then
                         OpenUnifiedPicker(panel, key)
@@ -244,26 +275,33 @@ function F.Build(panel)
                     end
                 end)
             button.mode = value
-            button.caption:SetSize(71, 28)
+            button.caption:SetSize(90, 28)
             row.buttons[slot] = button
         end
         panel.frameColors[index] = row
     end
-    panel.frameColorHint = A.Label(panel, "GameFontHighlightSmall", 14, -338, 312, 44)
+    panel.frameColorHint = A.Label(window, "GameFontHighlightSmall", 36, -365, 508, 32)
     panel.frameColorHint:SetText(Suite.Text("Changing colors saves a new profile."))
+end
+
+function F.Label(scope)
+    local value = choices[scope] or "profile"
+    for _, mode in ipairs(MODES) do
+        if mode[1] == value then return Suite.Text(mode[2]) end
+    end
 end
 
 function F.Show(panel, shown, keepFrames, frames)
     if not shown then F.ClosePicker() end
     panel.frameColorFrames = shown and frames or nil
-    for _, label in ipairs({ panel.viewport, panel.frameSource, panel.info, panel.note, panel.modules }) do
-        label:SetShown(not shown)
-    end
     for _, row in ipairs(panel.frameColors) do
         row.label:SetShown(shown)
-        row.sample:SetShown(shown)
-        local color = F.HealthFill(frames, row.scope)
-        row.sample:SetVertexColor(Suite.RGB(color or "e6ecf2"))
+        local gradient = shown and Mode(frames, row.scope) == "gradient"
+        for index, stop in ipairs(STOPS) do
+            local swatch = row.swatches[index]
+            swatch:SetShown(shown and (gradient or index == 3))
+            if shown then swatch:SetVertexColor(Suite.RGB(F.HealthFill(frames, row.scope, nil, nil, stop) or "e6ecf2")) end
+        end
         for _, button in ipairs(row.buttons) do
             button:SetShown(shown)
             Suite.InstallerAppearance.Style(button, button.mode == (choices[row.scope] or "profile"))

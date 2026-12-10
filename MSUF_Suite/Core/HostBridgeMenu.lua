@@ -272,6 +272,13 @@ function HostBridge.Menu2(M)
     local adapter = adapters[M]
     if not adapter then
         adapter = Build(M)
+        adapter.ScopedSearch = function(text)
+            local search = M.Search and M.Search.Text
+            local query = search and search.ScopedQuery
+            if not query then return end
+            local subject, clauses = query(text)
+            return subject, clauses, search.ScopedTarget(text)
+        end
         adapters[M] = adapter
     end
     return adapter
@@ -663,30 +670,21 @@ function HostBridge.WatchMenuAppearance(owner, callback)
     end
 end
 
--- The visible page action already enters Edit Mode with the selected Suite element.
--- Restore the host toolbar when the last such action leaves the screen.
-local visibleMoves = setmetatable({}, { __mode = "k" })
-local hiddenToolbar
-function HostBridge.WatchPageMoveButton(menu, button, meta)
-    if not meta or meta.pageKey == "suite_cooldownManager" or meta.pageKey == "suite_buffReminders" then return end
-    local function Shown()
-        visibleMoves[button] = true
-        local toolbar = menu.dashboardToolbarEditModeButton
-        if toolbar and toolbar:IsShown() then
-            hiddenToolbar = toolbar
-            toolbar:Hide()
-        end
-    end
-    local function Hidden()
-        visibleMoves[button] = nil
-        if not next(visibleMoves) and hiddenToolbar then
-            hiddenToolbar:Show()
-            hiddenToolbar = nil
-        end
-    end
-    button:HookScript("OnShow", Shown)
-    button:HookScript("OnHide", Hidden)
-    if button:IsVisible() then Shown() end
+-- Menu2's GetScript returns the theme dispatcher, which reads the current handler at click time.
+function HostBridge.ToolbarClickHandler(button)
+    return button._msuf2OnClickHandler or button:GetScript("OnClick")
+end
+
+-- Menu2 draws an exact-search highlight in the target's parent and clips it there.
+-- Keep it in the toolbar while its page is visible and return it to its owner on hide.
+function HostBridge.PlaceToolbarSearchTarget(menu, page, widget, owner, toolbar)
+    local entry = menu.cache and menu.cache[page]
+    if not entry then return end
+    widget._msuf2PageOwnerWrapper = entry.wrapper
+    local function Dock() widget:SetParent(toolbar) end
+    owner:HookScript("OnShow", Dock)
+    owner:HookScript("OnHide", function() widget:SetParent(owner) end)
+    Dock()
 end
 
 -- Install once on the already loaded Menu2. Pending search skeletons never

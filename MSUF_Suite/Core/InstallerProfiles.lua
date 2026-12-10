@@ -13,30 +13,27 @@ local COLORS = {
     { "classColor", "Class Style" },
 }
 
-local LAYOUTS = {
-    { "classic", "Modern MSUF Suite", "Modern Suite layout with DataTexts, damage meters and optional Skin." },
-    { "forever", "MSUF Suite Forever", "Forever Suite layout with Antique Map and optional parchment Skin." },
-    { "modernDark", "Modern Dark", "Dark unit frames, class colors and square cooldown icons." },
-    { "blizzard", "MSUF Blizzard", "Gold portraits, centered cooldowns and a familiar Blizzard layout." },
-    { "darkRaid", "Dark Raid", "Compact dark frames, a corner raid grid and centered cooldowns." },
-    { "wayfarer", "Wayfarer", "Brass frames, three action rows and a quest tracker below the map." },
+Picker.DefaultLayout = "preMidnight"
+Picker.Layouts = {
     { "preMidnight", "Pre-Midnight", "Dark Rogue HUD, compact side panels and narrow action bars." },
+    { "blizzard", "MSUF Blizzard", "Gold portraits, centered cooldowns and a familiar Blizzard layout." },
+    { "modernDark", "Modern Dark", "Dark unit frames, class colors and square cooldown icons." },
+    { "wayfarer", "Wayfarer", "Brass frames, three action rows and a quest tracker below the map." },
 }
 
 function Picker.LayoutName(layout)
-    for _, entry in ipairs(LAYOUTS) do
+    for _, entry in ipairs(Picker.Layouts) do
         if entry[1] == layout then return entry[2] end
     end
-    return LAYOUTS[1][2]
+    return Picker.Layouts[1][2]
+end
+
+function Picker.FrameLayout(layout)
+    return Suite.Client.isForever and layout == Picker.DefaultLayout and "blizzard" or layout
 end
 
 function Picker.HasPaletteChoice(layout)
-    return layout ~= "blizzard" and layout ~= "wayfarer" and layout ~= "preMidnight"
-end
-
-function Picker.IsFullLayout(layout)
-    return layout == "modernDark" or layout == "blizzard" or layout == "darkRaid"
-        or layout == "wayfarer" or layout == "preMidnight"
+    return layout == "modernDark"
 end
 
 local function ExistingRows(window, button, choose)
@@ -112,7 +109,7 @@ end
 local function Sample(parent)
     local frame = CreateFrame("Frame", nil, parent)
     frame:SetSize(104, 10)
-    frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 388, -12)
+    frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 388, -23)
     frame.edge = frame:CreateTexture(nil, "BACKGROUND")
     frame.edge:SetTexture("Interface\\Buttons\\WHITE8X8")
     frame.edge:SetAllPoints(frame)
@@ -175,20 +172,17 @@ end
 
 function Picker.Build(window, label, card, button, style, chooseLayout, chooseLook, previewProfile)
     local cards = {}
-    for index, entry in ipairs(LAYOUTS) do
+    for index, entry in ipairs(Picker.Layouts) do
         local layout, name, description = entry[1], entry[2], entry[3]
         local control = card(window, 36, 0, function() chooseLayout(layout) end)
         control.layout = layout
         control.title:SetText(Text(name))
         control.detail:SetText(Text(description))
-        control:SetHeight(23)
-        control.mark:SetPoint("TOPLEFT", control, "TOPLEFT", 388, -1)
-        control.mark:SetHeight(11)
-        control.title:SetFontObject("GameFontNormalSmall")
-        control.title:SetPoint("TOPLEFT", control, "TOPLEFT", 16, -1)
-        control.title:SetHeight(11)
-        control.detail:SetPoint("TOPLEFT", control, "TOPLEFT", 16, -12)
-        control.detail:SetHeight(11)
+        control:SetHeight(38)
+        control.mark:SetPoint("TOPLEFT", control, "TOPLEFT", 388, -4)
+        control.title:SetPoint("TOPLEFT", control, "TOPLEFT", 16, -3)
+        control.detail:SetPoint("TOPLEFT", control, "TOPLEFT", 16, -20)
+        control.detail:SetHeight(17)
         control.preview = Sample(control)
         cards[index], window[layout] = control, control
     end
@@ -214,12 +208,11 @@ function Picker.Show(window, shown, layout, look)
     window.colorChoice = look
     for index, card in ipairs(window.layoutCards) do
         local selected = card.layout == layout
-        local slot = Suite.Client.isForever and index <= 2 and 3 - index or index
         card:ClearAllPoints()
-        card:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 36, 309 - (slot - 1) * 24)
+        card:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 36, 309 - (index - 1) * 42)
         card:SetShown(shown)
         window.colorStyle(card, selected)
-        card.mark:SetText(Text(selected and "SELECTED" or "CHOOSE"))
+        card.mark:SetText(Text(selected and "SELECTED" or card.layout == Picker.DefaultLayout and "Recommended" or "CHOOSE"))
     end
     if shown then PaintPreviews(window, layout, look) end
     local palettes = shown and Picker.HasPaletteChoice(layout)

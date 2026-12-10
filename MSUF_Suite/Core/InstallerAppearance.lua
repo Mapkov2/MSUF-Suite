@@ -13,6 +13,8 @@ local panels, panelOrder, labels = {}, {}, {}
 local window, progressPage, events, repaintPending
 local unpack = unpack
 local WHITE = "Interface\\Buttons\\WHITE8X8"
+local CORE_MEDIA = "Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\"
+local SLIDER_THUMB = CORE_MEDIA .. (Suite.Client.isForever and "Menu2\\Classic\\slider_thumb.tga" or "msuf_slider_thumb.tga")
 local BACKDROP = { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1,
     insets = { left = 1, right = 1, top = 1, bottom = 1 } }
 local NEUTRAL, TEXT = { 0.08, 0.08, 0.08, 0.98 }, { 1, 1, 1, 1 }
@@ -22,7 +24,17 @@ local FALLBACK_FIELDS = { bg = "bgColor", popup = "bgColor", panel2 = "headerCol
     pillBase = "headerColor", pillHover = "trackColor", pillActive = "headerColor",
     border = "borderColor", borderSoft = "borderColor", pillEdgeActive = "barColor",
     accent = "barColor", title = "titleColor", text = "leftColor", muted = "rightColor" }
-local fallback = {}
+local fallback, installerColors = {}, {}
+local installerHex = Suite.Client.isForever and {
+    popup = "0e1013", panel2 = "111317", pillBase = "212426", pillHover = "303332",
+    pillActive = "675e40", border = "35322c", borderSoft = "16191e",
+    pillEdgeActive = "ddb45e", accent = "ddb45e", title = "f5e7cc", text = "f8f6ed", muted = "dbe4ef",
+} or { pillEdgeActive = "78b8f0", accent = "78b8f0", title = "edf3fc", muted = "bdc9d8" }
+
+for token, hex in pairs(installerHex) do
+    local r, g, b = Suite.RGB(hex)
+    installerColors[token] = { r, g, b, 1 }
+end
 -- Older hosts can lack both shared UI and Menu2. Reuse the core catalog's
 -- authored palette rather than maintain another blue/dark/gold palette.
 local presets = Suite.DamageMeterLookPresets
@@ -34,28 +46,38 @@ if preset then
     end
 end
 
-local function Color(token, alternate)
-    local color = Bridge.MenuColor(token, alternate)
+local function UsesInstallerPalette(region)
+    while window and region and region ~= UIParent do
+        if region == window then return true end
+        region = region:GetParent()
+    end
+    return false
+end
+
+local function Color(token, alternate, installer)
+    local color = installer and (installerColors[token] or installerColors[alternate])
+        or not installer and Bridge.MenuColor(token, alternate)
     return color or fallback[token] or fallback[alternate]
         or ((token == "text" or token == "title" or token == "muted") and TEXT or NEUTRAL)
 end
 
 local function PaintPanel(record)
     local selected = record.selected or record.primary
+    local installer = record.installer
     if record.marker then
-        record.marker:SetColorTexture(unpack(Color("accent")))
+        record.marker:SetColorTexture(unpack(Color("accent", nil, installer)))
         record.marker:SetShown(selected == true)
     end
     if record.nativeButton then
         record.frame:SetActive(selected)
         return
     end
-    local fill = record.shell and Color("popup", "bg")
+    local fill = record.shell and Color("popup", "bg", installer)
         or Color(selected and "pillActive" or record.hovered and "pillHover"
-            or record.button and "pillBase" or "panel2", "card")
-    local edge = selected and (record.accent or Color("pillEdgeActive", "accent"))
-        or Color(record.shell and "border" or "borderSoft", "border")
-    if record.button or not Bridge.MenuMaterial(record.frame, record.shell and "popup" or "card") then
+            or record.button and "pillBase" or "panel2", "card", installer)
+    local edge = selected and (record.accent or Color("pillEdgeActive", "accent", installer))
+        or Color(record.shell and "border" or "borderSoft", "border", installer)
+    if installer or record.button or not Bridge.MenuMaterial(record.frame, record.shell and "popup" or "card") then
         PixelLayoutRegion(record.frame, "SetBackdrop", BACKDROP)
         record.frame:SetBackdropColor(unpack(fill))
         record.frame:SetBackdropBorderColor(unpack(edge))
@@ -69,12 +91,13 @@ function A.Style(panel, selected, primary, accent)
 end
 
 function A.Panel(parent, x, y, width, height, button)
-    local panel = button and Bridge.MenuButton(parent, width, height) or nil
+    local installer = UsesInstallerPalette(parent)
+    local panel = button and not installer and Bridge.MenuButton(parent, width, height) or nil
     local nativeButton = panel ~= nil
     panel = panel or PixelLayoutRegion(CreateFrame(button and "Button" or "Frame", nil, parent, "BackdropTemplate"))
     panel:SetSize(width, height)
     panel:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x, y)
-    local record = { frame = panel, button = button, nativeButton = nativeButton }
+    local record = { frame = panel, button = button, nativeButton = nativeButton, installer = installer }
     panels[panel], panelOrder[#panelOrder + 1] = record, record
     if button then
         -- Ordinary skin buttons share their idle and active material. Keep
@@ -110,7 +133,7 @@ local function PaintLabel(record)
     -- Palette buttons retain their compact two-line captions.
     local role = type(record.parent.look) == "string" and "supporting" or record.role
     local title = role == "hero" or role == "heading" or role == "section" or role == "card"
-    local color = Color(title and "title" or (role == "supporting" or role == "caption") and "muted" or "text", "text")
+    local color = Color(title and "title" or (role == "supporting" or role == "caption") and "muted" or "text", "text", record.installer)
     if not Bridge.MenuFont(label, color, role) then
         label:SetTextColor(unpack(color))
         label:SetShadowColor(0, 0, 0, 0)
@@ -124,7 +147,7 @@ function A.Label(parent, template, x, y, width, height, role)
     label:SetSize(width, height)
     label:SetJustifyH("LEFT")
     label:SetJustifyV("TOP")
-    local record = { label = label, parent = parent, role = role or TEMPLATE_ROLES[template] or "body" }
+    local record = { label = label, parent = parent, role = role or TEMPLATE_ROLES[template] or "body", installer = UsesInstallerPalette(parent) }
     labels[#labels + 1] = record
     PaintLabel(record)
     return label
@@ -150,11 +173,43 @@ function A.Button(parent, x, y, width, caption, callback, primary)
     return button
 end
 
+function A.StyleSlider(slider, minimum, maximum, onChange)
+    local accent = Color("accent", nil, true)
+    local track = PixelLayoutRegion(slider:CreateTexture(nil, "BACKGROUND"))
+    track:SetPoint("LEFT", slider, "LEFT", 8, 0)
+    track:SetPoint("RIGHT", slider, "RIGHT", -8, 0)
+    track:SetHeight(8)
+    track:SetColorTexture(unpack(Color("border", "borderSoft", true)))
+
+    local fill = PixelLayoutRegion(slider:CreateTexture(nil, "ARTWORK"))
+    fill:SetPoint("LEFT", track, "LEFT")
+    fill:SetHeight(4)
+    fill:SetColorTexture(unpack(accent))
+
+    local thumb = PixelLayoutRegion(slider:CreateTexture(nil, "OVERLAY"))
+    thumb:SetSize(18, 18)
+    thumb:SetTexture(SLIDER_THUMB)
+    thumb:SetVertexColor(unpack(accent))
+    PixelLayoutRegion(slider, "SetThumbTexture", thumb)
+
+    local function Paint(value)
+        local fraction = math.max(0, math.min(1, (value - minimum) / (maximum - minimum)))
+        fill:SetWidth(math.max(1, (slider:GetWidth() - 16) * fraction))
+        fill:SetShown(fraction > 0)
+    end
+    Paint(slider:GetValue())
+    slider:SetScript("OnValueChanged", function(_, value)
+        Paint(value)
+        onChange(value)
+    end)
+end
+
 function A.Progress(frame, page)
     progressPage = page
-    local accent, idle = Color("accent"), Color("borderSoft", "border")
+    local installer = UsesInstallerPalette(frame)
+    local accent, idle = Color("accent", nil, installer), Color("borderSoft", "border", installer)
     for index, segment in ipairs(frame.progress) do
-        segment:SetColorTexture(unpack(index <= math.min(page, 5) and accent or idle))
+        segment:SetColorTexture(unpack(index <= page and accent or idle))
     end
 end
 
@@ -196,7 +251,7 @@ end
 
 function A.Window(frame)
     window = frame
-    local record = { frame = frame, shell = true }
+    local record = { frame = frame, shell = true, installer = UsesInstallerPalette(frame) }
     panels[frame], panelOrder[#panelOrder + 1] = record, record
     PaintPanel(record)
     frame:HookScript("OnShow", A.Refresh)

@@ -402,9 +402,9 @@ progressRules.barHeight.enableKey = "showBar"
 progressRules.borderSize.enableKey = "showBorder"
 progressRules.borderOpacity.enableKey = "showBorder"
 
-local isInTrainingRoom = C_TrainingRoom and C_TrainingRoom.IsInTrainingRoom
-if isInTrainingRoom then
-    local title = TRAINING_ROOM_ENCOUNTER_PANEL_TITLE
+local isInTrainingRoom = type(C_TrainingRoom) == "table" and NS.PublicFunction(C_TrainingRoom.IsInTrainingRoom)
+local title = isInTrainingRoom and NS.PublicText(TRAINING_ROOM_ENCOUNTER_PANEL_TITLE)
+if title then
     B.Module("chamberControls", {
         title = title, description = "Move in Edit Mode", page = "suite_hud", core = true, editElement = "controls",
         isInTrainingRoom = isInTrainingRoom,

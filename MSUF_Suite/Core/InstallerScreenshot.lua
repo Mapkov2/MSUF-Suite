@@ -8,7 +8,6 @@ local MODERN = {
     { art = MEDIA .. "ModernDarkLayout.tga", ratio = 16 / 9, bottom = 576 / 1024, reference = true },
     { art = MEDIA .. "ModernDarkPreview.tga", ratio = 2559 / 1439, bottom = 1152 / 2048 },
 }
-local DARK_RAID = { art = MEDIA .. "DarkRaidPreview.tga", ratio = 2550 / 1438, bottom = 577 / 1024 }
 local WAYFARER = { art = MEDIA .. "WayfarerPreview.tga", ratio = 2552 / 1204, bottom = 483 / 512 }
 local BLIZZARD = {
     { art = MEDIA .. "BlizzardPreviewSolo.tga", ratio = 2560 / 1072, bottom = 429 / 512 },
@@ -54,7 +53,6 @@ local function Enlarge(panel)
     zoom.title:SetWidth(width)
     local layout = panel.screenshotLayout
     zoom.title:SetText(Text(layout == "wayfarer" and "Wayfarer - layout reference"
-        or layout == "darkRaid" and "Dark Raid - layout reference"
         or layout == "blizzard" and "MSUF Blizzard - layout reference"
         or spec.reference and "Layout reference" or "Modern Dark - in-game screenshot"))
     Paint(zoom.art, spec)
@@ -88,7 +86,7 @@ function Shot.Build(panel, refresh, window)
 end
 
 function Shot.Show(panel, layout, options)
-    local available = (layout == "modernDark" or layout == "blizzard" or layout == "darkRaid" or layout == "wayfarer")
+    local available = (layout == "modernDark" or layout == "blizzard" or layout == "wayfarer")
         and options and options.layoutStep == true
     local showing = available and not panel.showLayout
     if panel.screenshotLayout ~= layout then panel.screenshotIndex = 1 end
@@ -96,7 +94,7 @@ function Shot.Show(panel, layout, options)
     local gallery = layout == "modernDark" and MODERN or layout == "blizzard" and BLIZZARD or nil
     panel.screenshotGallery = gallery
     panel.screenshotSpec = gallery and gallery[panel.screenshotIndex]
-        or layout == "wayfarer" and WAYFARER or DARK_RAID
+        or layout == "wayfarer" and WAYFARER
     panel.screenshotToggle:SetShown(available)
     panel.screenshotToggle.caption:SetText(Text(showing and "Layout" or "Screenshot"))
     panel.screenshot:SetShown(showing)

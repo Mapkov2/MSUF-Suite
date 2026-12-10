@@ -48,15 +48,15 @@ function API.OpenInstaller() return Suite.Installer.Open() end
 function API.OpenAfterUnitFrameSetup(onBack) return Suite.Installer.Open(onBack) end
 function API.GetSetupFramePresets()
     local host, presets = Suite.HostBridge, Suite.Presets
-    return {
-        { name = "Modern MSUF Suite", compact = host.FactoryFrameCompact(false) },
-        { name = "MSUF Suite Forever", compact = host.FactoryFrameCompact(true) },
-        { name = "Modern Dark", compact = presets.Get("ModernDarkUnitFramesCompact") },
-        { name = "MSUF Blizzard", compact = presets.Layout("blizzard", "Frames") },
-        { name = "Dark Raid", compact = presets.Layout("darkRaid", "Frames") },
-        { name = "Wayfarer", compact = presets.Layout("wayfarer", "Frames") },
-        { name = "Pre-Midnight", compact = host.LayoutFrameCompact("preMidnight") },
-    }
+    local profiles = {}
+    for _, entry in ipairs(Suite.InstallerProfiles.Layouts) do
+        local id = entry[1]
+        local compact = id == "modernDark" and presets.Get("ModernDarkUnitFramesCompact") or host.LayoutFrameCompact(id)
+        profiles[#profiles + 1] = {
+            name = entry[2], compact = compact, recommended = Suite.Client.isForever and id == "blizzard",
+        }
+    end
+    return profiles
 end
 function API.MaybeShowInstaller(reason) return Suite.Installer.MaybeShow(reason) end
 function API.IsInstallerPending() return Suite.Installer.IsFirstRunPending() end
@@ -109,7 +109,7 @@ end
 ------------------------------------------------------------------ options
 -- MSUF_Suite_Options (load-on-demand) publishes Suite.Options when it loads.
 function API.HasColorsCategory() return Suite.Options ~= nil end
-function API.BuildColorsCategory(ctx, builder) return Suite.Options.BuildColorsCategory(ctx, builder) end
+function API.BuildColorsCategory(ctx, builder, id) return Suite.Options.BuildColorsCategory(ctx, builder, id) end
 
 ------------------------------------------------------------------ profiles
 API.Profiles = {
