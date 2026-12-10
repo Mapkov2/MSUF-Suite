@@ -210,10 +210,11 @@ def build(root, output, curseforge_client_beta=False, release_channel="alpha"):
     files = tracked_files(root)
     core_toc = (root / "MSUF_Suite/MSUF_Suite_Mainline.toc").read_text(encoding="utf-8-sig")
     version = field(core_toc, "Version")
-    match = re.fullmatch(r"(\d+(?:\.\d+)+)-alpha(?:([1-9]\d*))?", version)
+    match = re.fullmatch(r"(\d+(?:\.\d+)+)-(alpha|beta)(?:([1-9]\d*))?", version)
     if not match:
-        raise ValueError("This publisher accepts Alpha versions only")
-    release_name = f"{match[1]} Alpha" + (f" {match[2]}" if match[2] else "")
+        raise ValueError("This publisher accepts Alpha or Beta versions only")
+    channel_label = match[2].title()
+    release_name = f"{match[1]} {channel_label}" + (f" {match[3]}" if match[3] else "")
     title = "MSUF Suite " + release_name
     addons = validate_addons(root, files, version)
     changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8-sig").replace("\r\n", "\n")
@@ -221,7 +222,7 @@ def build(root, output, curseforge_client_beta=False, release_channel="alpha"):
     heading = entry.split(" - ", 1)[0]
     if heading != release_name:
         raise ValueError("Latest changelog does not match the release version")
-    requirements = ("**Alpha build. Requires Midnight Simple Unit Frames (MSUF) 7.0. "
+    requirements = (f"**{channel_label} build. Requires Midnight Simple Unit Frames (MSUF) 7.0+. "
                     "CurseForge installs MSUF as a required dependency.**\n\n"
                     "Supported clients: WoW Retail 12.1.5, 12.1.7 and 12.2.0, and WoW Forever 1.60.1.\n")
     notes = "# " + title + "\n\n" + requirements + "\n## " + entry + "\n"

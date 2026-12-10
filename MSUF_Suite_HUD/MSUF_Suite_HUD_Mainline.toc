@@ -2,7 +2,7 @@
 ## Title: MSUF Suite - HUD
 ## Notes: Objective tracker, run summary, announcements, quest progress and AFK screen for MSUF Suite.
 ## Author: Mapko
-## Version: 0.82-alpha
+## Version: 0.83-beta
 ## Dependencies: MSUF_Suite, MSUF_Suite_Modules
 ## Group: MSUF_Suite
 ## LoadOnDemand: 1

@@ -1,5 +1,27 @@
 # MSUF Suite Changelog
 
+## 0.83 Beta - 2026-12-10
+
+First Beta release of MSUF Suite (changes since 0.82 Alpha). Requires Midnight Simple Unit Frames (MSUF) 7.0+. Supports WoW Retail and WoW Forever.
+
+### Menu & UX
+
+- Colors page now embeds live, synchronized Suite color controls directly inline under a unified Suite selector instead of separate link-only cards. Changes stay in sync with each Suite module page.
+- Updated all Suite sidebar and element-list On/Off toggles to the modern rounded pill switch style with improved dark-skin contrast.
+- Improved Suite search routing, page search, top bar controls, and editor preview toolbars across all Suite pages.
+
+### Installer & Host Integration
+
+- Refined the Suite Setup installer flow, appearance and frame color previews, profile handling, and HostBridge menu page integration for MSUF 8.0 compatibility.
+
+### Modules & Fixes
+
+- Improved Character Panel statistics, currency display, native pages, and lifecycle handling.
+- Refined Bags window layout, bank actions, native bag bar, reagent merging, and stack splitter behavior.
+- Improved Damage Meter menus and styling, HUD Objectives, Chat Bubbles, Minimap input, Nameplate level handling, Merchant list, and Skinning window controls.
+- On Retail 12.2, dungeon cast stacks show readable raid markers and safely hide restricted marker indices.
+- Updated all 10 Suite locale catalogs.
+
 ## 0.82 Alpha - 2026-12-09
 
 Changes since 0.81 Alpha. Requires Midnight Simple Unit Frames (MSUF) 7.0. Supports WoW Retail and WoW Forever.
@@ -52,7 +74,7 @@ On Retail 12.2, enter the training room and open Edit Mode to move the encounter
   <!-- msuf-menu-link: {"pageKey":"suite_chat","sectionId":"suite_chat_input_shown","settingKey":"msufsuite.chat.saveInputHistory","label":"Chat input history"} -->
 - Suite Setup saves a restore point before overwriting a shared profile. The installation record follows profile renames. Profile imports handle long pasted whitespace without the former delay, and unchanged snapshots avoid redundant profile copies.
   <!-- msuf-menu-link: {"pageKey":"profiles","sectionId":"workbench_versions","controlId":"menu2.profile.tools.profiles.version.save","label":"Profile restore points"} -->
-- Dungeon cast stacks keep their raid markers on Retail 12.2 when Blizzard restricts the marker index.
+- On Retail 12.2, dungeon cast stacks show readable raid markers and hide markers whose index Blizzard restricts.
   <!-- msuf-menu-link: {"pageKey":"suite_qualityOfLife","sectionId":"suite_qualityOfLife_enemyCastStack_dungeon_casts","settingKey":"msufsuite.enemyCastStack.showMarkers","client":"retail","fallbackSectionId":"suite_qualityOfLife_combatLog_log_dungeons","label":"Dungeon cast stack raid markers"} -->
 - On Retail, a running keystone countdown survives settings, font and profile refreshes.
   <!-- msuf-menu-link: {"pageKey":"suite_qualityOfLife","sectionId":"suite_qualityOfLife_keystoneReadyCheck_keystone_preparation","settingKey":"msufsuite.keystoneReadyCheck.countdownSeconds","client":"retail","fallbackSectionId":"suite_qualityOfLife_combatLog_log_dungeons","label":"Keystone ready check and countdown"} -->
