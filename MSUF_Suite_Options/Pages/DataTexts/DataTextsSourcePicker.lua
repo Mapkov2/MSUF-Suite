@@ -46,7 +46,7 @@ local function Available(key)
 end
 
 -- Static catalog only: filtering does not load addons or inspect game data.
-function Picker.Choices(query)
+function Picker.Choices(query, adding)
     local entries = {}
     query = (query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     for index, raw in ipairs(Suite.DataTextSources) do
@@ -55,7 +55,7 @@ function Picker.Choices(query)
         local category = GROUPS[group] and GROUPS[group][1] or "Other"
         local name = Tr(raw)
         local search = (name .. " " .. raw .. " " .. key .. " " .. Tr(category)):lower()
-        if query == "" or search:find(query, 1, true) then
+        if (not adding or key ~= "none") and (query == "" or search:find(query, 1, true)) then
             entries[#entries + 1] = { index = index, key = key, name = name, group = group,
                 category = Tr(category), available = Available(key) }
         end
@@ -84,8 +84,8 @@ end
 
 local function Filter()
     if not popup then return end
-    local choices = Picker.Choices(popup.search:GetText())
     local selected = P.Get(ID, "bar" .. popup.bar .. "Slot" .. popup.slot)
+    local choices = Picker.Choices(popup.search:GetText(), not Suite.DataTextSourceKeys[selected])
     local y, category, headings = -2, nil, 0
     popup.firstChoice = nil
     for i, entry in ipairs(choices) do
@@ -193,6 +193,10 @@ local function Ensure()
     frame:HookScript("OnHide", function() frame.session = nil end)
     frame:Hide()
     return frame
+end
+
+function Picker.Close()
+    if popup then popup:Hide() end
 end
 
 function Picker.Open(anchor, bar, slot, onChanged)

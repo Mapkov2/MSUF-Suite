@@ -46,7 +46,9 @@ local function ButtonWidth(label) return math.max(BUTTON_MIN, TopBar.TextWidth(T
 
 function TopBar.Room(width, spec)
     local total = EDGE
-    for _, item in ipairs(spec.buttons or {}) do total = total + ButtonWidth(item.label) + ACTION_GAP end
+    for _, item in ipairs(spec.buttons or {}) do
+        if not P.MoveToolbar(item.label) then total = total + ButtonWidth(item.label) + ACTION_GAP end
+    end
     if spec.more then total = total + ButtonWidth(MORE_LABEL) + ACTION_GAP end
     if spec.switch then
         total = total + SWITCH_W + SWITCH_LABEL_GAP + TopBar.TextWidth(Tr(spec.switch.label)) + ACTION_GAP
@@ -56,7 +58,11 @@ end
 
 -- One button at `x` px from the head's right edge; returns the next x. press(button) replaces click() for
 -- a button that needs itself (a menu that opens at it).
-local function PlaceButton(ctx, head, shell, item, x)
+local function PlaceButton(ctx, head, shell, page, item, x)
+    if P.MoveToolbar(item.label) then
+        shell.topActions[item.id] = P.BindMoveToolbar(page, head, item.label, item.click, item.enabled, item.meta, item.shown)
+        return x
+    end
     local button = P.Button(ctx, head, item.label, 0, 0, BUTTON_MIN, item.click or function() end, item.enabled,
         item.meta, { role = item.role, height = ACTION_H })
     if item.press then
@@ -115,7 +121,7 @@ function TopBar.Actions(ctx, head, shell, spec)
     if spec.switch then x = PlaceSwitch(ctx, head, shell, spec.switch, x) end
     if spec.more then x = PlaceMore(head, shell, spec, x) end
     local buttons = spec.buttons or {}
-    for index = #buttons, 1, -1 do x = PlaceButton(ctx, head, shell, buttons[index], x) end
+    for index = #buttons, 1, -1 do x = PlaceButton(ctx, head, shell, spec.page, buttons[index], x) end
 end
 
 -- Keep the active scope on the row even when it follows the last tab that fits.

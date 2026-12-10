@@ -22,8 +22,8 @@ local _, P = ...
 --   the element has a switch, even when Presence finds none now); optional
 --   HEADER_LAYERS[groupId] = layer key
 --   (a preview square on that group's header) and GROUP_BUTTONS[groupId] =
---   { label, open(ui, button), available(ui) } (a button under the group
---   while one of its elements is selected). Optional SEARCH = mod.search.List()
+--   { label, open(ui, button), available(ui, button), always?, style(button)? } (a button under the group
+--   while one of its elements is selected, or on every selection with always). Optional SEARCH = mod.search.List()
 --   (EditorSearch): the search field under the heading and its result list (the
 --   results use the list's own row of a part, found by def.key = the part's key).
 --   Applies, Presence (key, on, rule), On (active, hiddenBy), Blocker, Locked,
@@ -623,9 +623,9 @@ local function LayoutGroup(panel, group, y, width, off)
         on, total, listed, gaps = SplitRows(panel, group, off, folded)
     end
     if button then
-        local selected = model.Current(panel.ui)
-        button:SetShown(not folded and total > 0 and selected ~= nil and selected.group == group.id
-            and model.GROUP_BUTTONS[group.id].available(panel.ui))
+        local spec, selected = model.GROUP_BUTTONS[group.id], model.Current(panel.ui)
+        button:SetShown(not folded and total > 0 and (spec.always or selected and selected.group == group.id)
+            and spec.available(panel.ui, button))
     end
     if total == 0 or listed == 0 then
         header:Hide()
@@ -753,6 +753,7 @@ local function BuildGroup(panel, group)
     local spec = buttons and buttons[group.id]
     if not spec then return end
     local button = T.Button(panel.content, spec.label, 100, ROW)
+    if spec.style then spec.style(button) end
     HM.SkipHistoryCheckpoint(button)
     button:SetScript("OnClick", function() spec.open(ui, button) end)
     panel.model.Register(button, "position." .. group.id, spec.label)

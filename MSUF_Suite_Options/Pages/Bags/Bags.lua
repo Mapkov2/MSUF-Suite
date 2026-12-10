@@ -79,13 +79,18 @@ end
 
 -- The old module card's shortcuts, now in the top bar (same action ids, so
 -- favourites and search hits of "Open bags" and "Move in Edit Mode" land).
--- Left to right as on every page: the page's own actions, then Move in Edit Mode.
+-- The window toolbar uses the selected bag window when it has a mover.
 local ACTIONS = {
     { "Open bags", "open", function() if OpensBags() then OpenAllBags() end end,
         function() return Ready() and (OpensBags() or BagButton() ~= nil) end },
     { "Edit categories", "categories", function() if S.OpenBagCategoryEditor then S.OpenBagCategoryEditor() end end,
         function() return P.Get(ID, "enabled") and S.OpenBagCategoryEditor ~= nil end },
-    { "Move in Edit Mode", "move", function() P.BagsOpenEditMode("combined") end,
+    { "Move in Edit Mode", "move", function()
+        local preview = P.MoveToolbar() and P.BagsAdapter.preview
+        local part = preview and preview.selectedPart
+        local element = (part == "bank" and "bank") or (part == "reagentWindow" and "reagent") or "combined"
+        P.BagsOpenEditMode(element)
+    end,
         function() return P.EditModeReady() and Ready() end },
 }
 

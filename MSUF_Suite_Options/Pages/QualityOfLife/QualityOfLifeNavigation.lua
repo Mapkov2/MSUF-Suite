@@ -267,7 +267,17 @@ end
 
 function V.BuildGameplay(ctx, builder)
     P.SortQualityOfLifeCategories()
-    return V.BuildSelected(ctx, builder, { V.GameplayCategory }, "gameplay", { compact = true })
+    local category = V.GameplayCategory
+    local function Sections(onReady)
+        local sections, pending = P.Suite.HostBridge.GameplaySearchSections(P.M, builder, onReady)
+        for _, section in ipairs(V.SearchSections(ctx, category.subgroups)) do
+            if P.Available(section.module) then sections[#sections + 1] = section end
+        end
+        return sections, pending
+    end
+    P.PageSearch.Attach(ctx, builder, { title = category.title, page = "gameplay",
+        groups = { category, unpack(category.subgroups) }, Sections = Sections })
+    return V.BuildSelected(ctx, builder, { category }, "gameplay", { compact = true })
 end
 
 function V.RevealFeature(group, entry, expand)

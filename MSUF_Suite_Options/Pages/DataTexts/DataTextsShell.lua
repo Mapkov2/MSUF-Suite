@@ -93,6 +93,7 @@ function Adapter.PartLabel(part, scope)
 end
 
 function Adapter.OnScope(scope)
+    P.DataTextsSourcePicker.Close()
     local bar = Registry.BarOf(scope)
     if bar then Page.selectedBar = bar end
     Registry.SetBar(bar)
@@ -108,7 +109,14 @@ end
 local function PlaceSwitch(part, scope, on)
     local bar, slot = Registry.BarOf(scope), part.row and part.row.index
     if not (bar and slot) then return nil end
-    if not on then return P.SetMany(ID, P.Suite.DataTextRemoveSlotValues(P.S.Config(ID), bar, slot)) and true or false end
+    if not on then
+        if not P.SetMany(ID, P.Suite.DataTextRemoveSlotValues(P.S.Config(ID), bar, slot)) then return false end
+        local ui = Shell.ui
+        if ui and ui.inspectedKey == part.key and Registry.Bar() == bar and not Registry.PlaceSource(bar, slot) then
+            Shell.SelectElement("places")
+        end
+        return true
+    end
     -- Turning a place on asks for its data (the picker writes it).
     local ui = Shell.ui
     local anchor = ui and (ui.inspector or ui.body)
@@ -283,13 +291,27 @@ function Adapter.Hover(ui, partKey, entering)
     if button and button.hover then button.hover:SetShown(entering == true and button:IsShown()) end
 end
 
--- "Add data" (the Places chip): the next free place's data, then that place.
+-- Both Add data controls open the picker for the first free place, then select what was added.
 function Shell.AddData(anchor)
     local bar = Registry.Bar()
     if not bar or P.Combat() then return end
     local slot = Registry.FirstFreePlace(bar)
     if slot then P.DataTextsSourcePicker.Open(anchor, bar, slot, function() Shell.SelectPlace(slot) end) end
 end
+
+local addLabel = "+ " .. Tr("Add data")
+Adapter.groupButtons = { places = {
+    label = "Add data", style = P.T.SkinSuccessButton, always = true,
+    open = function(_, button) Shell.AddData(button) end,
+    available = function(_, button)
+        local bar = Registry.Bar()
+        if not bar then return false end
+        local slot = Registry.FirstFreePlace(bar)
+        button:SetEnabled(slot ~= nil and not P.Combat())
+        P.SetButtonText(button, slot and addLabel or Tr("This bar is full."))
+        return true
+    end,
+} }
 
 local function Preview(ctx, ui, parent)
     if #Registry.Bars() == 0 then return nil end
@@ -384,8 +406,7 @@ local function Restore(mod, state)
     if part and mod.registry.HasScope(part.applies, mod.scope) then mod.nav.SelectPart(part.key) end
 end
 
--- The parts list shows a bar's places with data and its next free place (the others stay in the
--- registry, so both searches find and open them; EditorShell asks adapter.Listed).
+-- The parts list shows filled places. Both searches can still open any place.
 function Adapter.Listed(part, scope)
     local slot = part and part.row and part.row.index
     return not slot or Registry.PlaceListed(Registry.BarOf(scope), slot)

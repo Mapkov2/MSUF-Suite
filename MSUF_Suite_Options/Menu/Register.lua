@@ -613,7 +613,9 @@ local function Session(open)
 end
 Suite.Options = {
     Applied = Applied,
-    BuildColorsCategory = function(ctx, builder) return P.BuildColorsCategory(ctx, builder) end,
+    BuildColorsCategory = function(ctx, builder, id)
+        if P.LoadEditors() then P.BuildColorsCategory(ctx, builder, id) end
+    end,
     ApplyForeverStyle = function() return P.ApplyForeverStyle() end,
 }
 local runtime = M.MenuRuntime

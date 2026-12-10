@@ -111,6 +111,17 @@ end
 
 local ShowActions
 local DIRECT_ACTIONS = 1
+
+local function HeaderActions(tab)
+    local direct, overflow, count = {}, {}, 0
+    for _, action in ipairs(Page.Actions(tab.id)) do
+        local move = P.MoveToolbar(action[1])
+        if not move then count = count + 1 end
+        local list = (move or count <= DIRECT_ACTIONS) and direct or overflow
+        list[#list + 1] = action
+    end
+    return direct, overflow
+end
 Choose = function(ui, id)
     local tab = TabById(id)
     if not (tab and Available(tab)) then tab = ui.tabs[1] end
@@ -147,15 +158,11 @@ ShowActions = function(ui, tab)
         holder = CreateFrame("Frame", nil, ui.actionParent)
         holder:SetAllPoints(ui.actionParent)
         ui.actionBars[tab.id] = holder
-        local buttons, overflow = {}, {}
-        local actions = Page.Actions(tab.id)
-        for index, action in ipairs(actions) do
-            if index <= DIRECT_ACTIONS then
-                buttons[#buttons + 1] = { id = action.key, label = action[1], click = action[2], enabled = action[3],
-                    meta = P.Meta(PAGE, tab.registry, "action." .. action.key, "action", PAGE .. "_" .. tab.registry .. "_module") }
-            else
-                overflow[#overflow + 1] = action
-            end
+        local buttons = {}
+        local direct, overflow = HeaderActions(tab)
+        for _, action in ipairs(direct) do
+            buttons[#buttons + 1] = { id = action.key, label = action[1], click = action[2], enabled = action[3],
+                meta = P.Meta(PAGE, tab.registry, "action." .. action.key, "action", PAGE .. "_" .. tab.registry .. "_module") }
         end
         P.EditorTopBar.Actions(ui.ctx, holder, holder, { page = PAGE, module = tab.registry, buttons = buttons,
             more = #overflow > 0 and function(menu) AddOverflow(menu, overflow) end or nil })
@@ -176,8 +183,9 @@ local function ResolveAction(page, target)
     local tab = id and TabById(id)
     if not tab or not Available(tab) then return end
     local sectionId = PAGE .. "_" .. tab.registry .. "_module"
-    for index, action in ipairs(Page.Actions(tab.id)) do
-        if index > DIRECT_ACTIONS and target.controlId == P.Meta(PAGE, tab.registry, "action." .. action.key, "action", sectionId).controlId then
+    local _, overflow = HeaderActions(tab)
+    for _, action in ipairs(overflow) do
+        if target.controlId == P.Meta(PAGE, tab.registry, "action." .. action.key, "action", sectionId).controlId then
             return PAGE, P.Meta(PAGE, tab.registry, "view.more", "ephemeral", sectionId), {}
         end
     end
@@ -189,13 +197,14 @@ local function Header(ctx, builder, ui)
     local width = builder.width or ctx.width or 720
     for _, tab in ipairs(ui.tabs) do
         values[#values + 1] = { value = tab.id, text = Tr(tab.label) }
-        local actions, buttons = Page.Actions(tab.id), {}
-        if actions[1] then buttons[1] = { label = actions[1][1] } end
+        local direct, overflow = HeaderActions(tab)
+        local buttons = {}
+        for _, action in ipairs(direct) do buttons[#buttons + 1] = { label = action[1] } end
         if tab.registry == "characterPanel" then
             buttons[#buttons + 1] = { label = "Own character" }
             buttons[#buttons + 1] = { label = "Inspect" }
         end
-        right = math.max(right, P.EditorTopBar.Room(width, { buttons = buttons, more = #actions > DIRECT_ACTIONS }))
+        right = math.max(right, P.EditorTopBar.Room(width, { buttons = buttons, more = #overflow > 0 }))
     end
     ui.head = P.EditorTopBar.Header(ctx, builder, nil, { values = values, title = "HUD", oneRow = true,
         get = function() return ui.selected end, set = function(id) Choose(ui, id) end,

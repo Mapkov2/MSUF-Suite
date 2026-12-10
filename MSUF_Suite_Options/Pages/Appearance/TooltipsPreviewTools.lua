@@ -5,7 +5,7 @@ local _, P = ...
 -- combat restrictions, and where the tooltip is placed. Then the layer shortcut and, on All
 -- tooltips, Move in Edit Mode for the fixed corner. Built once; the toolbar repaints after a paint,
 -- a selection change and a tab change.
-local M, Tr = P.M, P.Tr
+local Tr = P.Tr
 local Tools = {}
 P.TooltipPreviewTools = Tools
 local ALL_SCOPE, DETAILS, FIXED_CORNER = "all", "tooltipDetails", 3
@@ -88,11 +88,12 @@ function Tools.Build(preview)
             layer = function() return not P.Combat() and P.TooltipsPage.LayerOptions(preview) or nil end,
             state = function() return LayerState(preview) end },
         { id = "move", label = "Move in Edit Mode", shown = function() return P.TooltipKinds.Current() == ALL_SCOPE end,
-            run = MoveTooltip,
+            run = MoveTooltip, moveMeta = MoveMeta,
             state = MoveState },
     }
     for _, action in ipairs(preview.viewZoom.actions) do actions[#actions + 1] = action end
     local bar = P.PreviewToolbar.New(preview.root, {
+        page = "suite_tooltips",
         sample = { tip = "Choose what the sample shows: its variant, combat restrictions and where it is placed.",
             menu = function(menu) FillMenu(preview, menu) end,
             active = function() return preview.restricted == true or Preview.IsVariant(preview.selected) end },
@@ -102,8 +103,4 @@ function Tools.Build(preview)
         end,
     })
     preview.toolbar = bar
-    -- Move in Edit Mode keeps its search identity (the old button was a row of the Default position part).
-    if M.RegisterControlMetadata then
-        M.RegisterControlMetadata(bar.actions.move, MoveMeta(), "Move in Edit Mode", "button")
-    end
 end

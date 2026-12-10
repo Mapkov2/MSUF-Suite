@@ -14,7 +14,7 @@ local _, P = ...
 local T, Tr, HM = P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local List = P.ElementList
-local PAD, MAX_LETTERS = 6, 40
+local PAD, MAX_LETTERS = 6, 120
 local HINT, COUNT, EMPTY = "Search this page", "%d parts \194\183 %d settings", "No part or setting matches."
 local MORE = "%s \226\128\186 %d more"
 local KEYS = "Up/Down choose \194\183 Enter open \194\183 Esc clear"
@@ -361,7 +361,10 @@ local function PlaceUnit(panel, unit, y, width, settings)
         Record(find, row)
         first = first or row
     end
-    if not find.first then find.first = (unit.partHit or not first) and partRow or first end
+    if not find.first then
+        local partFirst = unit.partHit and (unit.hit.tier or 5) <= (first and unit.settings[1].tier or 5)
+        find.first = (partFirst or not first) and partRow or first
+    end
     return y + UNIT_GAP
 end
 

@@ -16,7 +16,7 @@ local _, P = ...
 --   "bar*Width"        a bar key: "*" is the bar id
 --   "bar*Slot3Scale"   a key of the part place3 (places 1..12 are parts place1..place12, on every
 --                      bar, so both searches find and open every place's settings); the parts list
---                      shows a place while it holds data or is the next free one (PlaceListed)
+--                      shows filled places (PlaceListed) and a button to add data
 -- Fields beyond the shared format (the page adapter or the framework reads them):
 --   spec.keyFor(key, scope[, bar]) -> the stored key; spec.templateOf(key) -> template, bar, place;
 --   spec.legacyTarget(sectionId) -> part, group, { scope, bar, slot, overlay }; spec.sectionScope(id)
@@ -74,16 +74,9 @@ function Registry.FirstFreePlace(bar)
 end
 
 
--- Whether the parts list shows a place of a bar: while it holds data, and the first free place
--- (where "Add data" goes). Read live from the profile; the list asks on every layout.
+-- Empty places remain searchable. The list offers one Add data button below the filled places.
 function Registry.PlaceListed(bar, slot)
-    local config = P.S.Config(ID)
-    if not (bar and slot) then return true end
-    if PlaceSource(config, bar, slot) then return true end
-    for earlier = 1, slot - 1 do
-        if not PlaceSource(config, bar, earlier) then return false end
-    end
-    return true
+    return not (bar and slot) or Registry.PlaceSource(bar, slot) ~= nil
 end
 
 -- The configured bars the editor lists (one scope each), in bar order, and the bars with their

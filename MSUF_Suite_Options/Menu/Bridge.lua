@@ -609,6 +609,13 @@ function P.Description(parent, text, x, y, width, title)
     return P.Text(parent, text, x, y, width, nil, "section")
 end
 
+function P.MoveToolbar(label)
+    return Suite.HostBridge.MoveToolbar(M, label)
+end
+function P.BindMoveToolbar(page, parent, label, click, enabled, meta, shown)
+    return Suite.HostBridge.BindMoveToolbar(M, page, parent, label, click, enabled, meta, shown)
+end
+
 -- Buttons follow the page's enable rules: pass `enabled` (function) to gate.
 function P.Button(ctx, parent, label, x, y, width, onClick, enabled, meta, options)
     local height = options and options.height or 26
@@ -630,7 +637,6 @@ function P.Button(ctx, parent, label, x, y, width, onClick, enabled, meta, optio
         P.Refresh()
     end)
     if meta and M.RegisterControlMetadata then M.RegisterControlMetadata(button, meta, label, "button") end
-    if label == "Move in Edit Mode" then P.Suite.HostBridge.WatchPageMoveButton(M, button, meta) end
     M.TrackRefresh(ctx, function()
         button:SetEnabled((not enabled or enabled()) and not P.Combat() and true or false)
         P.ReconcileSecure(button)
@@ -789,7 +795,8 @@ end
 
 -- Opens MSUF Edit Mode with a module's element selected; closes the menu.
 function P.MoveOnScreen(id, element, showPopup)
-    if P.OpenEditMode(id, element, showPopup) and M.frame and M.frame.Hide then M.frame:Hide() end
+    if P.OpenEditMode(id, element, showPopup) and M.frame and M.frame.Hide
+        and not Suite.HostBridge.EnteringToolbarMove() then M.frame:Hide() end
 end
 
 function P.SkinningEnabled()

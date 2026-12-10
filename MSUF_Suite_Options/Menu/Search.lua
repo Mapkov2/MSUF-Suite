@@ -145,13 +145,7 @@ local function RuleKind(rule)
     if value == "string" then return "textinput" end
 end
 
--- English words stay searchable next to the translated text.
-local function AddWords(list, text)
-    if type(text) ~= "string" or text == "" then return end
-    list[#list + 1] = text
-    local translated = Tr(text)
-    if translated ~= text then list[#list + 1] = translated end
-end
+local AddWords = P.AddSearchWords
 
 -- The navigation group title a page row sits under.
 local function GroupTitle(pageKey)
@@ -308,7 +302,7 @@ local function RuleRow(page, spec, rule, template, feature, category, config)
         pageKey = page.key, kind = kind, controlId = controlId,
         label = rule.key == "enabled" and spec.title ~= page.title and Tr(spec.title) or Tr(rule.label),
         suiteModuleId = spec.id, suiteFeatureSwitch = feature and feature.switch or nil, suiteRuleKey = rule.key,
-        section = section, keywords = keywords, help = rule.help and Tr(rule.help) or nil,
+        section = section, keywords = keywords, choiceLabels = P.SearchChoiceLabels(rule.choices), help = rule.help and Tr(rule.help) or nil,
         settingKey = exact and settingKey or nil,
         sectionId = spec.id ~= "macroBuilder" and
             (sectionId == P.TooltipLayoutSection and sectionId

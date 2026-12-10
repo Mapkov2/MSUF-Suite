@@ -24,20 +24,23 @@ end
 
 local function SettingRecord(section, rule)
     local label = rule == section.switch and "Enable" or rule.label
-    local words = { section.title, Tr(section.title), section.words or "", rule.key, rule.label, Tr(rule.label) }
+    local words = { section.title, Tr(section.title), section.words or "", rule.key, rule.label, Tr(rule.label), rule.words }
+    if rule.help then words[#words + 1], words[#words + 2] = rule.help, Tr(rule.help) end
     for _, choice in ipairs(rule.choices or NONE) do
         words[#words + 1], words[#words + 2] = choice, Tr(choice)
     end
     local item = Record(label, table.concat(words, " "))
     item.key, item.label, item.rule, item.section = rule.key, Tr(label), rule, section
+    item.settingKey = rule.target and rule.target.settingKey or section.module and ("msufsuite." .. section.module .. "." .. rule.key)
     return item
 end
 
-local function Index(source)
+local function Index(source, onReady)
     local stamp = Find.LanguageStamp()
     if source.index and source.index.stamp == stamp then return source.index end
-    local index = { stamp = stamp, sections = {}, byId = {} }
-    for _, section in ipairs(source.Sections()) do
+    local sections, pending = source.Sections(onReady)
+    local index = { stamp = stamp, pending = pending, sections = {}, byId = {} }
+    for _, section in ipairs(sections) do
         local record = Record(section.title, section.words)
         record.id, record.title, record.group, record.settings, record.source = section.id, Tr(section.title), section.group, {}, section
         for _, rule in ipairs(section.rules) do
@@ -64,15 +67,15 @@ local function Query(index, text)
     local result = { parts = {}, settings = {} }
     local query = Find.Fold(text)
     if query == "" then return result end
-    if index.query == query then return index.results end
-    local words = Find.QueryWords(query, index)
+    if index.query == text then return index.results end
+    local words = Find.QueryWords(query, index, text)
     local parts, settings = {}, {}
     for tier = 1, TIERS do parts[tier], settings[tier] = {}, {} end
     for _, section in ipairs(index.sections) do
         local tier = Find.Tier(section, query, words)
         if tier then parts[tier][#parts[tier] + 1] = PartHit(section, tier) end
         for _, item in ipairs(section.settings) do
-            tier = Find.Tier(item, query, words)
+            tier = words.target and item.settingKey == words.target and 1 or Find.Tier(item, query, words)
             if tier then settings[tier][#settings[tier] + 1] = SettingHit(section, item, tier) end
         end
     end
@@ -80,7 +83,7 @@ local function Query(index, text)
         for _, hit in ipairs(parts[tier]) do result.parts[#result.parts + 1] = hit end
         for _, hit in ipairs(settings[tier]) do result.settings[#result.settings + 1] = hit end
     end
-    index.query, index.results = query, result
+    index.query, index.results = text, result
     return result
 end
 
@@ -99,10 +102,11 @@ local function Open(source, hit)
     if item then
         local section, key = item.section, item.key
         local classification = section.classification or "setting"
-        if item.rule.color and item.rule.inlineColorPage ~= source.page and section.colorAction then
-            key, classification = section.colorAction, "action"
+        if item.rule.color and item.rule.inlineColorPage ~= source.page and section.switch then
+            key, classification = "action.colors." .. section.switch.key, "action"
         end
-        if Land(source.page, P.Meta(source.page, section.module, key, classification, section.id)) then return true end
+        local target = item.rule.target or P.Meta(source.page, section.module, key, classification, section.id)
+        if Land(source.page, target) then return true end
     end
     -- A host without the exact widget still has the feature's own accordion or switch row.
     if Land(source.page, { pageKey = source.page, sectionId = hit.partKey }) then return true end
@@ -119,23 +123,24 @@ local function Open(source, hit)
     return true
 end
 
-local function NewApi(source)
+local function NewApi(source, onReady)
     local api = { hint = HINT, count = COUNT, empty = EMPTY }
     function api.Scope() return Find.LanguageStamp() end
     function api.Units(text)
-        local index = Index(source)
+        local index = Index(source, onReady)
         local host = { groupOf = function(id) return index.byId[id].group end }
         return Find.Units(host, Query(index, text))
     end
     function api.Open(hit) return Open(source, hit) end
     function api.On(unit)
-        local section = Index(source).byId[unit.partKey].source
+        local section = Index(source, onReady).byId[unit.partKey].source
         return not section.switch or section.read(section.switch) ~= false
     end
     function api.Value(hit)
         local item = hit.record
         if item.rule.color then return Find.COLOR_MARK end
         local value = item.section.read(item.rule)
+        if item.rule.target and value == nil then return end
         return P.EditorSettingRows.FormatValue(item.rule, value), value ~= false
     end
     return api
@@ -151,8 +156,10 @@ local function Fit(panel, strip)
 end
 
 -- The results while the field holds text; the page itself otherwise.
-local function Relayout(panel, strip)
+local function Relayout(panel, strip, source)
     if not panel.query then
+        -- Closing the menu can cancel the host's pending callback. Retry on the next search.
+        if source.index and source.index.pending then source.index = nil end
         List.LeaveResults(panel)
         panel:Hide()
         return
@@ -184,8 +191,12 @@ local function BuildPopup(strip, source)
     Paint(panel)
     panel.texts, panel.options = { title = source.title }, NONE
     panel.rows, panel.headers, panel.positions, panel.rowByKey = {}, {}, {}, {}
-    panel.model = { SEARCH = NewApi(source), GROUPS = source.groups }
-    panel.relayout = function() Relayout(panel, strip) end
+    local function RefreshIndex()
+        source.index, panel.find.view = nil, nil
+        if panel.query and strip:IsVisible() then panel.relayout() end
+    end
+    panel.model = { SEARCH = NewApi(source, RefreshIndex), GROUPS = source.groups }
+    panel.relayout = function() Relayout(panel, strip, source) end
     List.BuildClip(panel, POPUP_TOP)
     List.BuildSearch(panel, FIELD_TOP, FIELD_HEIGHT, { parent = strip, inset = FIELD_INSET, popup = true })
 end
@@ -195,6 +206,15 @@ function PageSearch.Attach(ctx, builder, source)
     if not builder.Section then return end
     local strip = builder:Section(Tr(source.title), STRIP_HEIGHT)
     if strip.title then strip.title:Hide() end
-    if W.AttachStickyPageHeader then W.AttachStickyPageHeader(strip, { ctx = ctx, builder = builder, gap = STRIP_GAP }) end
+    local dock = { ctx = ctx, builder = builder, gap = STRIP_GAP }
+    local flow = builder.layoutEntries
+    if flow and flow[#flow] and flow[#flow].frame == strip then
+        -- A host extension runs after the native accordions. Keep the search above them on both layouts.
+        local entry = table.remove(flow)
+        if W.AttachStickyPageHeader then dock.builder, dock.top = nil, 0
+        else table.insert(flow, 1, entry) end
+        builder:RelayoutCollapsibles()
+    end
+    if W.AttachStickyPageHeader then W.AttachStickyPageHeader(strip, dock) end
     BuildPopup(strip, source)
 end

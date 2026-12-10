@@ -1,5 +1,31 @@
 local _, P = ...
 local M, Suite = P.M, P.Suite
+local Tr = P.Tr
+
+-- English words stay searchable next to the translated text.
+local function AddWords(list, text)
+    if type(text) ~= "string" or text == "" then return end
+    list[#list + 1] = text
+    local translated = Tr(text)
+    if translated ~= text then list[#list + 1] = translated end
+end
+
+P.AddSearchWords = AddWords
+
+function P.SearchLanguageStamp() return Tr("Look") .. "\031" .. Tr("Colors") .. "\031" .. Tr("When shown") end
+
+local choiceLists = setmetatable({}, { __mode = "k" })
+function P.SearchChoiceLabels(choices)
+    if type(choices) ~= "table" then return end
+    local locale = P.SearchLanguageStamp()
+    local cached = choiceLists[choices]
+    if cached and cached.locale == locale then return cached.words end
+    local words = {}
+    for _, choice in ipairs(choices) do AddWords(words, choice) end
+    choiceLists[choices] = { locale = locale, words = words }
+    return words
+end
+
 if type(M.RegisterSearchProvider) ~= "function" then return end
 local EMPTY_ROWS = {}
 

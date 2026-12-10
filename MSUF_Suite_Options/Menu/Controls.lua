@@ -611,9 +611,8 @@ local function ApplyLookPresets(id, values)
     end
 end
 
--- An accordion reset resolves its catalog keys at click time and can include dependent values.
-function P.ResetRules(id, rules, keyFn, extraKeys, adjust)
-    if P.Combat() then return false end
+-- Collect default/look-aware values for a catalog rule list without writing yet.
+function P.CollectResetValues(id, rules, keyFn, extraKeys, adjust)
     local values = {}
     for _, rule in ipairs(rules or {}) do
         local key = rule.key
@@ -627,6 +626,13 @@ function P.ResetRules(id, rules, keyFn, extraKeys, adjust)
     end
     ApplyLookPresets(id, values)
     if adjust then adjust(values) end
+    return values
+end
+
+-- An accordion reset resolves its catalog keys at click time and can include dependent values.
+function P.ResetRules(id, rules, keyFn, extraKeys, adjust)
+    if P.Combat() then return false end
+    local values = P.CollectResetValues(id, rules, keyFn, extraKeys, adjust)
     if not next(values) then return false end
     local ok = P.WithHistory("Reset section", "suite:" .. id .. ".section-reset", function()
         return S.ResetKeys(id, values)
@@ -635,14 +641,14 @@ function P.ResetRules(id, rules, keyFn, extraKeys, adjust)
     return ok
 end
 
-local function ModuleControls(id)
+function P.ModuleControls(id)
     local spec = P.catalog[id]
     return spec.getControls and spec.getControls(S.Config(id)) or spec.controls
 end
 
 function P.ResetPrefix(id, prefix)
     local rules = {}
-    for _, rule in ipairs(ModuleControls(id)) do
+    for _, rule in ipairs(P.ModuleControls(id)) do
         if rule.key:sub(1, #prefix) == prefix
             and not rule.key:sub(#prefix + 1, #prefix + 1):match("%d") then
             rules[#rules + 1] = rule
@@ -654,7 +660,7 @@ end
 -- Catalog rules of one section, in declaration order.
 function P.SectionRules(id, section, filter, checkpoint)
     local out = {}
-    for _, rule in ipairs(ModuleControls(id)) do
+    for _, rule in ipairs(P.ModuleControls(id)) do
         if checkpoint then checkpoint() end
         if rule.section == section and rule.key ~= "enabled" and not rule.previewOnly
             and (not filter or filter(rule)) then
@@ -662,30 +668,6 @@ function P.SectionRules(id, section, filter, checkpoint)
         end
     end
     return out
-end
-
--- The MSUF Colors painter shares the Suite controls and their history. Editor-owned palettes link to the editor (P.EditorColorsNote).
-function P.BuildColorsCategory(ctx, b)
-    -- A refresh pass starts with fresh module availability (Bridge.lua).
-    M.TrackRefresh(ctx, P.ForgetAvailability)
-    for _, id in ipairs(P.order) do
-        local colors = {}
-        for _, rule in ipairs(ModuleControls(id)) do
-            if rule.color and not rule.hidden then
-                local entry = {}
-                for key, value in pairs(rule) do entry[key] = value end
-                -- Joined text cannot be looked up, so each part translates first.
-                entry.label = (rule.sectionTitle and (Tr(rule.sectionTitle) .. " - ") or "") .. Tr(rule.label)
-                colors[#colors + 1] = entry
-            end
-        end
-        if #colors > 0 and P.EditorRegistry.Get(id) then
-            P.EditorColorsNote(ctx, b, id, "colors_suite_" .. id, nil, function() return P.ResetRules(id, colors) end)
-        elseif #colors > 0 then
-            P.RuleSection(ctx, b, "colors", id, "colors_suite_" .. id, Tr(P.catalog[id].title), colors)
-        end
-    end
-    P.BuildSkinColors(ctx, b)
 end
 
 -- Preserve catalog identity while giving warm exact search a way to reveal
@@ -787,6 +769,9 @@ end
 function P.ModuleCard(ctx, b, pageKey, id, actions, opts)
     opts = opts or {}
     local sectionId = pageKey .. "_" .. id .. "_module"
+    if actions and P.MoveToolbar() then
+        actions = P.PageMoveActions(ctx.wrapper, pageKey, id, sectionId, actions)
+    end
     local card = { built = opts.rules and P.RuleRows(pageKey, id, opts.rules, nil, sectionId) }
     return P.LazySection(b, sectionId, Tr(opts.title or "Basics"), opts.open ~= false, {
         eager = opts.eager,

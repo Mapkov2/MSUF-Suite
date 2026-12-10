@@ -284,13 +284,21 @@ local function Toolbar(ui, holder, preview)
     end
     local actions = {
         { id = "moveMicro", label = "Move in Edit Mode", shown = function() return preview.stage == "micro" end,
+            state = function()
+                if not P.MoveToolbar() then return true end
+                local skin = Store.Loaded()
+                return skin and skin.DB.skins.microMenu and skin.DB.icons.microMenu.layoutMode == "owned" or false
+            end,
+            moveMeta = function() return P.Meta("suite_skin", "skin", "micro.move", "action", "suite_skin_micro") end,
             run = function() local skin = Store.Loaded() if skin then P.SkinPageKit.MoveMicroBar(skin) end end },
         { id = "moveToast", label = "Move in Edit Mode", shown = function() return preview.stage == "toast" end,
+            moveMeta = function() return P.Meta("suite_skin", "bnetToast", "action.edit", "action", "suite_skin_notifications") end,
             run = function() P.OpenEditMode("bnetToast", P.catalog.bnetToast.editElement) end,
             state = function() return P.EditModeReady() and P.S.Status("bnetToast") == "Active" end },
     }
     for _, action in ipairs(preview.viewZoom.actions) do actions[#actions + 1] = action end
     local bar = P.PreviewToolbar.New(holder, {
+        page = "suite_skin",
         sample = { tip = "Choose what the sample window shows: inactive, an open dropdown, minimized or maximized.",
             items = SampleItems(preview),
             get = function() return preview.sample ~= "active" and preview.sample or nil end,
@@ -299,13 +307,6 @@ local function Toolbar(ui, holder, preview)
         actions = actions,
         onHeight = function(height) preview.SetToolbarHeight(height) end,
     })
-    if P.M.RegisterControlMetadata then
-        for _, entry in ipairs({ { "moveMicro", "skin", "micro.move", "suite_skin_micro" },
-            { "moveToast", "bnetToast", "action.edit", "suite_skin_notifications" } }) do
-            P.M.RegisterControlMetadata(bar.actions[entry[1]], P.Meta("suite_skin", entry[2], entry[3], "action", entry[4]),
-                "Move in Edit Mode", "button")
-        end
-    end
     bar:SetPoint("TOPLEFT", holder, "TOPLEFT", 8, -8)
     preview.toolbar = bar
     ui.skinToolbar = bar

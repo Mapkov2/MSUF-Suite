@@ -600,7 +600,21 @@ function Toolbar.New(parent, spec)
         bar.sample = BindControl(bar, ToolbarButton(bar, spec.sample.label or "Sample", KIND_SAMPLE, true))
         ControlTip(bar.sample, spec.sample.label or "Sample", spec.sample.tip)
     end
-    for _, action in ipairs(spec.actions or EMPTY) do bar.actions[action.id] = BuildToolbarAction(bar, action) end
+    for index = #(spec.actions or EMPTY), 1, -1 do
+        local action = spec.actions[index]
+        if action.moveMeta and P.MoveToolbar(action.label) then
+            local function Enabled() return OwnReason(action.state) == nil end
+            bar.actions[action.id] = P.BindMoveToolbar(spec.page, parent, action.label, action.run, Enabled, action.moveMeta(), action.shown)
+            table.remove(spec.actions, index)
+        end
+    end
+    for _, action in ipairs(spec.actions or EMPTY) do
+        local button = BuildToolbarAction(bar, action)
+        bar.actions[action.id] = button
+        if button and action.moveMeta and P.M.RegisterControlMetadata then
+            P.M.RegisterControlMetadata(button, action.moveMeta(), action.label, "button")
+        end
+    end
     WatchShown(bar)
     return bar
 end

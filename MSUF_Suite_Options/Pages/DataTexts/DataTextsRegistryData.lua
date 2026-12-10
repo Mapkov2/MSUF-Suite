@@ -66,7 +66,7 @@ Data[#Data + 1] = function(BITS, ALL) local BAR, SHARED = BITS.bar, BITS.allBars
     },
 } end
 -- The places 1..12 of the bar scopes (one part each, on every bar: both searches find them); the
--- parts list shows a place while it holds data or is the next free one (DataTextsRegistry.PlaceListed).
+-- parts list shows a place while it holds data (DataTextsRegistry.PlaceListed).
 Data[#Data + 1] = function(BITS) local BAR, rows = BITS.bar, {}
     for slot = 1, 12 do
         local slotText = tostring(slot)

@@ -8,7 +8,16 @@ local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local List = P.ElementList
 local ROW, PAD, SQUARE = 22, 6, 12
-local SWITCH_W, SWITCH_H, FILTER_W, FILTER_H, FILTER_PAD = 26, 14, 26, 18, 8
+local SWITCH_W, SWITCH_H, KNOB_SIZE, KNOB_PAD = 30, 16, 12, 2
+local FILTER_W, FILTER_H, FILTER_PAD = 26, 18, 8
+local SWITCH_BG_ON = { 0.020, 0.090, 0.135, 0.96 }
+local SWITCH_BG_OFF = { 0.085, 0.105, 0.145, 0.96 }
+local SWITCH_EDGE_ON = { 0.160, 0.560, 0.760, 0.86 }
+local SWITCH_EDGE_OFF = { 0.250, 0.310, 0.420, 0.90 }
+local SWITCH_KNOB_ON = { 0.380, 0.760, 0.900, 1.00 }
+local SWITCH_KNOB_OFF = { 0.720, 0.780, 0.900, 1.00 }
+local ACCENT_BG_ON, ACCENT_EDGE_ON, ACCENT_KNOB_ON = { 0, 0, 0, 0.96 }, { 0, 0, 0, 0.86 }, { 0, 0, 0, 1.00 }
+local SKIN_BG_OFF, SKIN_EDGE_OFF = { 0, 0, 0, 0.96 }, { 0, 0, 0, 0.90 }
 -- How long the pointer may be off the list before it gives the keys back.
 local KEYS_RELEASE_DELAY = 0.15
 -- A closed padlock in flat shapes (MSUF's zoom lock): body, two posts, bow.
@@ -16,21 +25,89 @@ local LOCK_RECTS = { { 10, 7, 0, -3 }, { 2, 5, -3, 2 }, { 2, 5, 3, 2 }, { 8, 2, 
 local NONE = {}
 local Accent = List.Accent
 
--- The presence switch (options.switches): the element's own setting, always
--- visible. A track with a knob; the accent fill means on.
+local function SwitchMedia()
+    local media = T.media
+    local track = media and (media.switchTrack or media.superellipse) or nil
+    local knob = media and (media.switchKnob or media.sliderThumb or media.superellipse) or nil
+    return track, knob
+end
+
+local function PreparePillTexture(tex, path)
+    if not path then return false end
+    tex:SetTexture(path)
+    if tex.SetTexCoord then tex:SetTexCoord(0, 1, 0, 1) end
+    if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
+    if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
+    return true
+end
+
+local HostBridge = P.Suite.HostBridge
+local function SwitchColors(on, enabled)
+    local colors = T.colors
+    if not enabled then
+        return colors.disabledSurface or SWITCH_BG_OFF, colors.disabledEdge or SWITCH_EDGE_OFF,
+            colors.disabled or SWITCH_KNOB_OFF
+    end
+    local hostNS = HostBridge and HostBridge.Namespace and HostBridge.Namespace()
+    local skin = hostNS and hostNS.MenuSkin
+    if skin and skin.IsActive and skin.IsActive() then
+        if on then
+            return colors.checkActive or SWITCH_BG_ON, colors.checkActiveEdge or SWITCH_EDGE_ON,
+                colors.title or SWITCH_KNOB_ON
+        end
+        local bg = colors.checkInactive or SWITCH_BG_OFF
+        local br = colors.checkInactiveEdge or SWITCH_EDGE_OFF
+        SKIN_BG_OFF[1], SKIN_BG_OFF[2], SKIN_BG_OFF[3], SKIN_BG_OFF[4] =
+            math.max(bg[1] or 0, 0.09), math.max(bg[2] or 0, 0.10), math.max(bg[3] or 0, 0.12), math.max(bg[4] or 1, 0.92)
+        SKIN_EDGE_OFF[1], SKIN_EDGE_OFF[2], SKIN_EDGE_OFF[3], SKIN_EDGE_OFF[4] =
+            math.max(br[1] or 0, 0.28), math.max(br[2] or 0, 0.30), math.max(br[3] or 0, 0.34), math.max(br[4] or 1, 0.88)
+        return SKIN_BG_OFF, SKIN_EDGE_OFF, colors.muted or SWITCH_KNOB_OFF
+    end
+    if not on then return SWITCH_BG_OFF, SWITCH_EDGE_OFF, SWITCH_KNOB_OFF end
+    if T.MenuAccentActive and T.MenuAccentActive() then
+        local a = Accent()
+        ACCENT_BG_ON[1], ACCENT_BG_ON[2], ACCENT_BG_ON[3] = a[1] * 0.16, a[2] * 0.16, a[3] * 0.16
+        ACCENT_EDGE_ON[1], ACCENT_EDGE_ON[2], ACCENT_EDGE_ON[3] = a[1] * 0.78, a[2] * 0.78, a[3] * 0.78
+        ACCENT_KNOB_ON[1] = math.min(a[1] + (1 - a[1]) * 0.35, 1)
+        ACCENT_KNOB_ON[2] = math.min(a[2] + (1 - a[2]) * 0.35, 1)
+        ACCENT_KNOB_ON[3] = math.min(a[3] + (1 - a[3]) * 0.35, 1)
+        return ACCENT_BG_ON, ACCENT_EDGE_ON, ACCENT_KNOB_ON
+    end
+    return SWITCH_BG_ON, SWITCH_EDGE_ON, SWITCH_KNOB_ON
+end
+
+local function OnSwitchEnter(self)
+    self.hovered = true
+    List.PaintSwitch(self, self.on, self.enabled, true)
+end
+local function OnSwitchLeave(self)
+    self.hovered = nil
+    List.PaintSwitch(self, self.on, self.enabled, true)
+end
+
+-- The presence switch (options.switches): matches Menu2's rounded pill switch
+-- (Quality of Life / Gameplay) in compact list-row proportions.
 function List.Switch(panel, row, def)
     local texts = panel.texts
+    local trackTex, knobTex = SwitchMedia()
     local switch = PixelLayoutRegion(CreateFrame("Button", nil, row))
     switch:SetSize(SWITCH_W, SWITCH_H)
     switch:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
-    switch.track = PixelLayoutRegion(switch:CreateTexture(nil, "BACKGROUND"))
-    switch.track:SetAllPoints(switch)
-    switch.knob = PixelLayoutRegion(switch:CreateTexture(nil, "ARTWORK"))
-    switch.knob:SetSize(SWITCH_H - 4, SWITCH_H - 4)
+    switch.edge = PixelLayoutRegion(switch:CreateTexture(nil, "BACKGROUND", nil, 0))
+    switch.edge:SetAllPoints(switch)
+    switch.track = PixelLayoutRegion(switch:CreateTexture(nil, "BACKGROUND", nil, 1))
+    switch.track:SetPoint("TOPLEFT", switch, "TOPLEFT", 1, -1)
+    switch.track:SetPoint("BOTTOMRIGHT", switch, "BOTTOMRIGHT", -1, 1)
+    switch.knob = PixelLayoutRegion(switch:CreateTexture(nil, "ARTWORK", nil, 1))
+    switch.knob:SetSize(KNOB_SIZE, KNOB_SIZE)
+    switch.hasPill = PreparePillTexture(switch.edge, trackTex) and PreparePillTexture(switch.track, trackTex)
+    switch.hasKnob = PreparePillTexture(switch.knob, knobTex)
     HM.SkipHistoryCheckpoint(switch)
     -- The setting's search hit is its row in All settings, not this copy.
     HM.ExcludeFromSearch(switch, panel)
     switch:SetScript("OnClick", function() List.TogglePresence(panel, def) end)
+    switch:HookScript("OnEnter", OnSwitchEnter)
+    switch:HookScript("OnLeave", OnSwitchLeave)
     HM.SetCommandAction(switch, { kind = "toggle", historyMode = "none",
         get = function() return select(2, panel.model.Presence(panel.ui, def)) == true end,
         set = function(desired)
@@ -48,26 +125,35 @@ function List.Switch(panel, row, def)
     return switch
 end
 
-function List.PaintSwitch(switch, on, enabled)
-    if switch.on == on and switch.enabled == enabled then return end
+function List.PaintSwitch(switch, on, enabled, force)
+    on, enabled = on == true, enabled ~= false
+    if not force and switch.on == on and switch.enabled == enabled then return end
     switch.on, switch.enabled = on, enabled
-    local accent = Accent()
-    if on then
-        switch.track:SetColorTexture(accent[1], accent[2], accent[3], enabled and 0.9 or 0.4)
+    local bg, br, kb = SwitchColors(on, enabled)
+    local mul = enabled and switch.hovered and 1.10 or 1
+    local alpha = enabled and 1 or 0.58
+    if switch.hasPill then
+        switch.edge:SetVertexColor(math.min(br[1] * mul, 1), math.min(br[2] * mul, 1), math.min(br[3] * mul, 1), (br[4] or 1) * alpha)
+        switch.track:SetVertexColor(math.min(bg[1] * mul, 1), math.min(bg[2] * mul, 1), math.min(bg[3] * mul, 1), (bg[4] or 1) * alpha)
     else
-        switch.track:SetColorTexture(0.30, 0.32, 0.36, enabled and 1 or 0.5)
+        switch.edge:SetColorTexture(br[1], br[2], br[3], (br[4] or 1) * alpha)
+        switch.track:SetColorTexture(bg[1], bg[2], bg[3], (bg[4] or 1) * alpha)
     end
     switch.knob:ClearAllPoints()
-    switch.knob:SetPoint(on and "RIGHT" or "LEFT", switch, on and "RIGHT" or "LEFT", on and -2 or 2, 0)
-    switch.knob:SetColorTexture(1, 1, 1, enabled and 1 or 0.6)
+    switch.knob:SetPoint(on and "RIGHT" or "LEFT", switch, on and "RIGHT" or "LEFT", on and -KNOB_PAD or KNOB_PAD, 0)
+    if switch.hasKnob then
+        switch.knob:SetVertexColor(kb[1], kb[2], kb[3], (kb[4] or 1) * alpha)
+    else
+        switch.knob:SetColorTexture(kb[1], kb[2], kb[3], (kb[4] or 1) * alpha)
+    end
     switch:SetEnabled(enabled)
 end
 
 -- A part that cannot leave the plate (the health bar).
 function List.Lock(row)
     local lock = PixelLayoutRegion(CreateFrame("Frame", nil, row))
-    lock:SetSize(SWITCH_H + 2, SWITCH_H + 2)
-    lock:SetPoint("RIGHT", row, "RIGHT", -PAD - 5, 0)
+    lock:SetSize(SWITCH_H, SWITCH_H)
+    lock:SetPoint("RIGHT", row, "RIGHT", -PAD - 7, 0)
     local color = T.colors.muted or T.colors.text
     for _, rect in ipairs(LOCK_RECTS) do
         local part = PixelLayoutRegion(lock:CreateTexture(nil, "ARTWORK"))
@@ -371,8 +457,13 @@ end
 
 function List.ToggleCurrent(panel)
     local _, row = CurrentRow(panel)
-    if row and row.def then return List.TogglePresence(panel, row.def) end
-    return false
+    if not (row and row.def) then return false end
+    local action = row.def.locked and panel.positions[row.def.key]
+    if action and action:IsVisible() and action:IsEnabled() then
+        action:Click()
+        return true
+    end
+    return List.TogglePresence(panel, row.def)
 end
 
 local function SetFocused(panel, focused)

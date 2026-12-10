@@ -84,12 +84,17 @@ P.QualityOfLifeEditElements = EDIT_ELEMENTS
 
 
 local function AddEditModeAction(ctx, body, id, sectionId, y, width, element)
-    P.Button(ctx, body, "Move / resize in Edit Mode", 16, y, width,
-        function() P.OpenEditMode(id, element) end,
-        function()
-            return P.EditModeReady() and S.Status(id) == "Active" and (not EDIT_READY[id] or EDIT_READY[id]())
-        end,
-        P.Meta(PageFor(id), id, "action.edit", "action", sectionId))
+    local label = "Move / resize in Edit Mode"
+    local function Move() P.OpenEditMode(id, element) end
+    local function Ready()
+        return P.EditModeReady() and S.Status(id) == "Active" and (not EDIT_READY[id] or EDIT_READY[id]())
+    end
+    local meta = P.Meta(PageFor(id), id, "action.edit", "action", sectionId)
+    if P.MoveToolbar(label) then
+        P.BindMoveToolbar(PageFor(id), body, label, Move, Ready, meta)
+        return y
+    end
+    P.Button(ctx, body, label, 16, y, width, Move, Ready, meta)
     return y - ((id == "xpBar" or id == "innervateCue") and 34 or 38)
 end
 
@@ -399,7 +404,7 @@ function V.HasDetails(group, rules)
         or group.id == "innervateCue" or group.id == "loadoutReminder" or group.id == "worldQuestTab"
 end
 
-local function SearchSections(ctx, categories)
+function V.SearchSections(ctx, categories)
     local sections = {}
     for _, category in ipairs(categories) do
         for _, group in ipairs(category.features) do
@@ -410,7 +415,7 @@ local function SearchSections(ctx, categories)
             for _, alias in ipairs(group.aliases or {}) do words[#words + 1] = alias end
             sections[#sections + 1] = {
                 id = FeatureSectionId(group), title = group.title, group = category.id, module = group.id,
-                rules = rules, switch = switch, words = table.concat(words, " "), colorAction = "action.colors." .. group.switch,
+                rules = rules, switch = switch, words = table.concat(words, " "),
                 read = function(rule)
                     if rule == switch then return GroupEnabled(group) end
                     return P.Get(group.id, rule.key)
@@ -427,7 +432,7 @@ local function Build(ctx)
     local builder = P.W.PageBuilder(ctx)
     local categories = V.GetCategories()
     P.PageSearch.Attach(ctx, builder, { title = "Quality of Life", page = PAGE, groups = categories,
-        Sections = function() return SearchSections(ctx, categories) end })
+        Sections = function() return V.SearchSections(ctx, categories) end })
     V.BuildSelected(ctx, builder, categories, PAGE)
 end
 

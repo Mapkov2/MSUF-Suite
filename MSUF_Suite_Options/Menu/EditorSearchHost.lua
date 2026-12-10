@@ -120,6 +120,7 @@ local function SettingRow(mod, page, spec, entry)
     return {
         pageKey = page.key, kind = kind, label = label, section = section,
         keywords = Keywords(mod, owner, entry, entry.info, rule), help = rule and rule.help and Tr(rule.help) or nil,
+        choiceLabels = rule and P.SearchChoiceLabels(rule.choices),
         suiteModuleId = owner.id, suiteRuleKey = rule and key or nil, settingKey = rule and meta.settingKey or nil,
         sectionId = meta.sectionId, anchorText = kind == "color" and section or nil,
     }

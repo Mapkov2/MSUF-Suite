@@ -108,12 +108,12 @@ local function EditIn(id)
 end
 
 -- reset: the section's Reset (its "..."), as the color section had it.
-function P.EditorColorsNote(ctx, b, id, sectionId, title, reset)
+function P.EditorColorsNote(ctx, b, id, sectionId, title, reset, open)
     local page = PageTitle(P.EditorRegistry.Module(id).page)
     title = Tr(title or P.catalog[id].title)
     -- The button's search identity keeps the old notes' ids (action.editInChat, action.editInDamageMeter).
     local action = "action.editIn" .. page:gsub("(%a)(%w*)", function(first, rest) return first:upper() .. rest end):gsub("%s", "")
-    P.LazySection(b, sectionId, title, false, {
+    P.LazySection(b, sectionId, title, open or false, {
         content = function(body)
             local width = math.max(240, (HM.GetSectionWidth(body) or b.width or 720) - 32)
             local note = P.Text(body, "", 16, -18, width)
@@ -134,7 +134,7 @@ end
 -- The Skin palette's reset: the engine loads on demand (never in combat); one undo step.
 local function ResetSkinColors()
     local Kit = P.SkinPageKit
-    local skin = Kit.Engine()
+    local skin = Kit and Kit.Engine and Kit.Engine()
     if not skin then return false end
     return Kit.Change(skin, "Reset Suite skin colors", "colors.reset", function()
         skin.Theme.ResetColors()
@@ -142,7 +142,462 @@ local function ResetSkinColors()
     end)
 end
 
--- MSUF Colors > Suite skin: the palette is edited in the Skinning editor; its reset stays here.
-function P.BuildSkinColors(ctx, b)
-    return P.EditorColorsNote(ctx, b, "skinning", "colors_suite_skin", "Suite skin", ResetSkinColors)
+local function SkinColorsProvider()
+    local Kit = P.SkinPageKit
+    local skin = Kit and Kit.Engine and Kit.Engine()
+    if not skin and not (P.Combat and P.Combat()) and P.Suite and P.Suite.Skin and P.Suite.Skin.EnsureEngine then
+        P.Suite.Skin.EnsureEngine()
+        skin = Kit and Kit.Engine and Kit.Engine()
+    end
+    if not (skin and skin.addonName == "MSUF_Suite_Skin" and skin.Theme and skin.ColorOrder) then return nil end
+    return skin
+end
+
+local function SkinColorRow(skin, entry)
+    local key = entry[1]
+    local label = skin.SourceText and skin.SourceText(entry[2]) or key
+    local Kit = P.SkinPageKit
+    local row = {
+        id = "skin." .. key,
+        kind = "color",
+        label = Tr(label),
+        hasOpacity = true,
+        get = function()
+            local color = skin.Theme.GetColorTable(key)
+            return color[1], color[2], color[3], color[4]
+        end,
+        set = function(r, g, blue, alpha)
+            if Kit and Kit.Change then
+                Kit.Change(skin, label, "color." .. key, function()
+                    return skin.Theme.SetColor(key, r, g, blue, alpha)
+                end)
+                return
+            end
+            skin.Theme.SetColor(key, r, g, blue, alpha)
+            if P.Refresh then P.Refresh() end
+        end,
+        settingKey = "msufsuite.skin." .. key,
+        sectionId = "colors_suite_skin",
+    }
+    row.getColorTargets = function() return { P.SkinColorTarget(skin, row) } end
+    return row
+end
+
+local function AddPreviewLink(ctx, parent, editorId, sectionId, y, width)
+    if not (P.EditorRegistry and P.EditorRegistry.Module) then return y end
+    local spec = editorId == "skinning" and P.EditorRegistry.Module("skinning") or P.EditorRegistry.Get(editorId)
+    if not spec then return y end
+    local page = PageTitle(spec.page)
+    local action = "action.editIn" .. page:gsub("(%a)(%w*)", function(first, rest) return first:upper() .. rest end):gsub("%s", "")
+    local button = P.Button(ctx, parent, "", 16, y - 4, math.min(width, 240), function() EditIn(editorId) end, nil,
+        P.Meta("colors", editorId, action, "action", sectionId), { height = 24 })
+    P.SetButtonText(button, Tr("Open %s preview"):format(Tr(page)))
+    button._msufSuitePreviewEditor = editorId
+    return y - 34
+end
+
+-- MSUF Colors > Suite skin: live RGBA palette synced with the Skinning editor; loads the engine on open.
+function P.BuildSkinColors(ctx, b, open)
+    local title = Tr("Suite skin")
+    P.LazySection(b, "colors_suite_skin", title, open or false, {
+        content = function(body)
+            local width = math.max(240, (HM.GetSectionWidth(body) or b.width or 720) - 32)
+            local skin = SkinColorsProvider()
+            if not skin then
+                local note = P.Text(body, "", 16, -16, width, P.T and P.T.colors and P.T.colors.muted)
+                P.SetTranslatedText(note, Tr("Turn on the Skinning add-on to edit Suite skin colors."))
+                local y = -16 - math.max(14, math.ceil(note:GetStringHeight() or 14)) - 12
+                return AddPreviewLink(ctx, body, "skinning", "colors_suite_skin", y, width)
+            end
+            local rows = {}
+            for _, entry in ipairs(skin.ColorOrder) do rows[#rows + 1] = SkinColorRow(skin, entry) end
+            local cols = width >= 560 and 2 or 1
+            local grid = W.SettingsRows(ctx, body, { x = 16, y = -16, width = width, columns = cols, rows = rows })
+            local y = P.LayoutColorRows(body, grid.controls, rows, -16, width, cols)
+            return AddPreviewLink(ctx, body, "skinning", "colors_suite_skin", y - 4, width)
+        end,
+        shell = function(section) P.AttachSectionReset(ctx, section, title, ResetSkinColors) end,
+        finish = function(section, y) P.FinishBody(b, section, y) end,
+    })
+end
+
+local PRIMARY_MODULES = {
+    "actionbars", "minimap", "nameplates", "chat", "damageMeter",
+    "bags", "dataTexts", "cooldownManager", "buffReminders",
+}
+local HUD_MODULES = {
+    "characterPanel", "objectives", "announcements", "xpBar",
+    "skyriding", "flightTimer", "runSummary", "questProgress",
+}
+local QOL_GROUPS = {
+    { id = "combat", label = "Combat Text & Alerts",
+        modules = { "floatingCombatText", "selfCombatText", "procAlerts", "castEnhancements" } },
+    { id = "indicators", label = "Tracking & Indicators",
+        modules = { "combatStatsHUD", "enemyCastStack", "actionTracker", "playerAuras", "targetDistance", "glimmer" } },
+    { id = "navigation", label = "Navigation & Cursor",
+        modules = { "navigation", "navigationHUD", "cursorEffects" } },
+}
+local CLAIMED_MODULES = {}
+for _, id in ipairs(PRIMARY_MODULES) do CLAIMED_MODULES[id] = true end
+for _, id in ipairs(HUD_MODULES) do CLAIMED_MODULES[id] = true end
+for _, group in ipairs(QOL_GROUPS) do
+    for _, id in ipairs(group.modules) do CLAIMED_MODULES[id] = true end
+end
+
+local function ModuleAvailable(id)
+    if not P.catalog[id] then return false end
+    return not P.Available or P.Available(id) == true
+end
+
+local function HasStaticColors(id)
+    local spec = P.catalog[id]
+    for _, rule in ipairs(spec and spec.controls or {}) do
+        if rule.color and not rule.hidden then return true end
+    end
+    return false
+end
+
+local function ColorRuleCopy(rule)
+    local copy = {}
+    for key, value in pairs(rule) do copy[key] = value end
+    return copy
+end
+
+local function ModuleColorRules(id)
+    local colors = {}
+    for _, rule in ipairs(P.ModuleControls(id)) do
+        if rule.color and not rule.hidden then colors[#colors + 1] = ColorRuleCopy(rule) end
+    end
+    return colors
+end
+
+local function ResetModuleColors(id)
+    local colors = ModuleColorRules(id)
+    if #colors == 0 then return false end
+    return P.ResetRules(id, colors)
+end
+
+local function ResetColorModules(sectionId, moduleIds)
+    if P.Combat and P.Combat() then return false end
+    local changed = false
+    local ok = P.WithHistory("Reset section", "suite:" .. sectionId .. ".section-reset", function()
+        for _, id in ipairs(moduleIds) do
+            local values = P.CollectResetValues(id, ModuleColorRules(id))
+            if next(values) and P.S.ResetKeys(id, values) then changed = true end
+        end
+        return changed
+    end)
+    if ok then P.Refresh() end
+    return ok == true
+end
+
+local function AddSubheading(parent, text, y, width, divider)
+    if divider and parent.CreateTexture then
+        local line = parent:CreateTexture(nil, "ARTWORK")
+        line:SetColorTexture(1, 1, 1, 0.08)
+        line:SetSize(width, 1)
+        line:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y - 2)
+        y = y - 14
+    end
+    local accent = P.T and P.T.colors and (P.T.colors.accent or P.T.colors.text)
+    local heading = P.Text(parent, "", 16, y, width, accent, "section")
+    P.SetTranslatedText(heading, text)
+    return y - math.max(18, math.ceil(heading:GetStringHeight() or 18)) - 6
+end
+
+local function GroupBySection(rules, defaultTitle)
+    local order, buckets = {}, {}
+    for _, rule in ipairs(rules) do
+        local name = rule.sectionTitle or defaultTitle or ""
+        if name == "bubbles" then name = "Speech bubbles" end
+        if not buckets[name] then
+            order[#order + 1] = name
+            buckets[name] = {}
+        end
+        buckets[name][#buckets[name] + 1] = rule
+    end
+    return order, buckets
+end
+
+local function RenderRuleBuckets(ctx, parent, id, rules, sectionId, y, width, showSingleHeading)
+    local order, buckets = GroupBySection(rules, P.catalog[id].title)
+    local titled = showSingleHeading or #order > 1
+    for index, name in ipairs(order) do
+        if titled and name ~= "" then
+            y = AddSubheading(parent, Tr(name), y, width, index > 1)
+        end
+        y = P.RuleGrid(ctx, parent, "colors", id, buckets[name], y, width, nil, sectionId) - 6
+    end
+    return y
+end
+
+-- Tabbed body inside a lazy accordion: each sub-tab builds lazily on its first visit and auto-sizes the card.
+local function BuildTabbedBody(ctx, b, body, tabs, state)
+    local width = math.max(240, (HM.GetSectionWidth(body) or b.width or 720) - 32)
+    if #tabs == 1 or not W.SegmentTabs then
+        local y = -16
+        for index, tab in ipairs(tabs) do
+            if index > 1 then y = AddSubheading(body, tab.translated and tab.label or Tr(tab.label), y, width, true) end
+            y = tab.build(body, width, y)
+        end
+        return y
+    end
+    local panels, heights, built, values, tabById = {}, {}, {}, {}, {}
+    for _, tab in ipairs(tabs) do
+        local panel = CreateFrame("Frame", nil, body)
+        panel:SetSize(width + 32, 60)
+        panel:Hide()
+        panels[tab.id], tabById[tab.id] = panel, tab
+        values[#values + 1] = { value = tab.id, text = tab.translated and tab.label or Tr(tab.label) }
+    end
+    local segment
+    local function PanelTop()
+        local segH = segment and segment.GetHeight and segment:GetHeight() or 26
+        return -14 - math.max(26, math.ceil(segH)) - 10
+    end
+    local function EnsureTab(tabId)
+        local tab = tabById[tabId] or tabs[1]
+        local panel = panels[tab.id]
+        if not built[tab.id] then
+            built[tab.id] = true
+            local bottomY = tab.build(panel, width, -4)
+            heights[tab.id] = math.max(36, -bottomY + 8)
+            panel:SetHeight(heights[tab.id])
+        end
+        return tab, panel
+    end
+    local function LayoutActive(tabId)
+        local tab, panel = EnsureTab(tabId)
+        local top = PanelTop()
+        panel:ClearAllPoints()
+        panel:SetPoint("TOPLEFT", body, "TOPLEFT", 0, top)
+        P.FinishBody(b, body, top - heights[tab.id])
+    end
+    local refresh
+    segment, refresh = W.SegmentTabs(ctx, body, {
+        label = "", compact = true, wrap = true, values = values, width = width, frames = panels,
+        defaultTab = tabs[1].id,
+        get = function() return state.tab end,
+        set = function(tab)
+            state.tab = tab
+            EnsureTab(tab)
+        end,
+        afterRefresh = LayoutActive,
+        x = 16, y = 10,
+    })
+    P.HideControlTitle(segment)
+    if segment and segment.HookScript then
+        segment:HookScript("OnSizeChanged", function()
+            LayoutActive(state.tab or tabs[1].id)
+        end)
+    end
+    refresh()
+    return PanelTop() - (heights[state.tab or tabs[1].id] or 60)
+end
+
+local function PartitionRules(rules, specs, classify)
+    local buckets, out = {}, {}
+    for _, rule in ipairs(rules) do
+        local key = classify(rule)
+        buckets[key] = buckets[key] or {}
+        buckets[key][#buckets[key] + 1] = rule
+    end
+    for _, spec in ipairs(specs) do
+        if buckets[spec.id] and #buckets[spec.id] > 0 then
+            out[#out + 1] = { id = spec.id, label = spec.label, rules = buckets[spec.id] }
+        end
+    end
+    return out
+end
+
+local MINIMAP_FRAME_SECTIONS = {
+    ["Group finder"] = true, ["Shape, border and shadow"] = true, ["Decorative border"] = true,
+    ["Outer glow"] = true, ["Background plate"] = true,
+}
+
+local function ModuleSubTabs(id, rules)
+    if id == "actionbars" then
+        return PartitionRules(rules, { { id = "general", label = "General" }, { id = "bars", label = "Bars" } },
+            function(rule)
+                local sec = rule.sectionTitle or ""
+                return (sec == "Button appearance" or sec == "Cooldowns and states" or sec == "Text") and "general" or "bars"
+            end)
+    elseif id == "minimap" then
+        return PartitionRules(rules, { { id = "frame", label = "Map & Frame" }, { id = "texts", label = "Info Texts" } },
+            function(rule) return MINIMAP_FRAME_SECTIONS[rule.sectionTitle or ""] and "frame" or "texts" end)
+    elseif id == "chat" then
+        return PartitionRules(rules, { { id = "window", label = "Chat window" }, { id = "bubbles", label = "Speech bubbles" } },
+            function(rule)
+                return (rule.section == "bubbles" or rule.sectionTitle == "Speech bubbles") and "bubbles" or "window"
+            end)
+    elseif id == "nameplates" then
+        return PartitionRules(rules, {
+            { id = "shared", label = "Shared" }, { id = "enemy", label = "Enemy" },
+            { id = "neutral", label = "Neutral" }, { id = "friendly", label = "Friendly" },
+            { id = "friendlyNpc", label = "Friendly NPC" }, { id = "auras", label = "Auras" },
+        }, function(rule)
+            local sec = rule.sectionTitle or ""
+            if sec == "Shared aura appearance" then return "auras" end
+            if sec:sub(1, 12) == "Friendly NPC" then return "friendlyNpc" end
+            if sec:sub(1, 8) == "Friendly" then return "friendly" end
+            if sec:sub(1, 7) == "Neutral" then return "neutral" end
+            if sec:sub(1, 5) == "Enemy" then return "enemy" end
+            return "shared"
+        end)
+    elseif id == "cooldownManager" then
+        return PartitionRules(rules, {
+            { id = "general", label = "General" }, { id = "ess", label = "Essential" },
+            { id = "uti", label = "Utility" }, { id = "def", label = "Defensives" },
+            { id = "ext", label = "Potions" }, { id = "buf", label = "Buffs" },
+            { id = "custom", label = "Custom bars" },
+        }, function(rule)
+            local slot = rule.slot
+            if slot == "ess" or slot == "uti" or slot == "def" or slot == "ext" then return slot end
+            if slot == "buf" or slot == "bar" then return "buf" end
+            if slot and slot:sub(1, 1) == "c" then return "custom" end
+            return "general"
+        end)
+    elseif id == "dataTexts" then
+        local order, buckets, labels, config = {}, {}, {}, P.S.Config("dataTexts")
+        for _, rule in ipairs(rules) do
+            local bar = rule.key:match("^bar(%d+)")
+            local tabId = bar and ("bar" .. bar) or "shared"
+            if not buckets[tabId] then
+                order[#order + 1] = tabId
+                buckets[tabId] = {}
+                local name = bar and config and config["bar" .. bar .. "Name"]
+                labels[tabId] = bar and ((type(name) == "string" and name ~= "") and name or (Tr("Bar %d"):format(tonumber(bar)))) or Tr("Shared")
+            end
+            buckets[tabId][#buckets[tabId] + 1] = rule
+        end
+        local out = {}
+        for _, tabId in ipairs(order) do
+            out[#out + 1] = { id = tabId, label = labels[tabId], translated = true, rules = buckets[tabId] }
+        end
+        return out
+    end
+end
+
+local function BuildModuleColorSection(ctx, b, id, open)
+    local sectionId, title = "colors_suite_" .. id, Tr(P.catalog[id].title)
+    local state = {}
+    P.LazySection(b, sectionId, title, open or false, {
+        content = function(body)
+            local rules = ModuleColorRules(id)
+            if #rules == 0 then return -16 end
+            local sub = ModuleSubTabs(id, rules)
+            if sub and #sub > 1 then
+                local tabs = {}
+                for _, part in ipairs(sub) do
+                    tabs[#tabs + 1] = {
+                        id = part.id, label = part.label, translated = part.translated,
+                        build = function(panel, width, y)
+                            y = RenderRuleBuckets(ctx, panel, id, part.rules, sectionId, y, width, false)
+                            return AddPreviewLink(ctx, panel, id, sectionId, y, width)
+                        end,
+                    }
+                end
+                return BuildTabbedBody(ctx, b, body, tabs, state)
+            end
+            local width = math.max(240, (HM.GetSectionWidth(body) or b.width or 720) - 32)
+            local y = RenderRuleBuckets(ctx, body, id, rules, sectionId, -16, width, false)
+            return AddPreviewLink(ctx, body, id, sectionId, y, width)
+        end,
+        shell = function(section) P.AttachSectionReset(ctx, section, title, function() return ResetModuleColors(id) end) end,
+        finish = function(section, y) P.FinishBody(b, section, y) end,
+    })
+end
+
+local function BuildHudColorsSection(ctx, b, moduleIds)
+    local sectionId, title, state = "colors_suite_hud", Tr("HUD"), {}
+    P.LazySection(b, sectionId, title, false, {
+        content = function(body)
+            local tabs = {}
+            for _, id in ipairs(moduleIds) do
+                tabs[#tabs + 1] = {
+                    id = id, label = P.catalog[id].title,
+                    build = function(panel, width, y)
+                        local rules = ModuleColorRules(id)
+                        y = RenderRuleBuckets(ctx, panel, id, rules, sectionId, y, width, false)
+                        return AddPreviewLink(ctx, panel, id, sectionId, y, width)
+                    end,
+                }
+            end
+            return BuildTabbedBody(ctx, b, body, tabs, state)
+        end,
+        shell = function(section)
+            P.AttachSectionReset(ctx, section, title, function() return ResetColorModules(sectionId, moduleIds) end)
+        end,
+        finish = function(section, y) P.FinishBody(b, section, y) end,
+    })
+end
+
+local function BuildQolColorsSection(ctx, b, groups, allIds)
+    local sectionId, title, state = "colors_suite_qol", Tr("Gameplay & QoL"), {}
+    P.LazySection(b, sectionId, title, false, {
+        content = function(body)
+            local tabs = {}
+            for _, group in ipairs(groups) do
+                tabs[#tabs + 1] = {
+                    id = group.id, label = group.label,
+                    build = function(panel, width, y)
+                        for index, id in ipairs(group.members) do
+                            local rules = ModuleColorRules(id)
+                            if #rules > 0 then
+                                y = AddSubheading(panel, Tr(P.catalog[id].title), y, width, index > 1)
+                                y = P.RuleGrid(ctx, panel, "colors", id, rules, y, width, nil, sectionId) - 6
+                            end
+                        end
+                        return y
+                    end,
+                }
+            end
+            return BuildTabbedBody(ctx, b, body, tabs, state)
+        end,
+        shell = function(section)
+            P.AttachSectionReset(ctx, section, title, function() return ResetColorModules(sectionId, allIds) end)
+        end,
+        finish = function(section, y) P.FinishBody(b, section, y) end,
+    })
+end
+
+function P.BuildColorsCategory(ctx, b, id)
+    if not ctx.suiteColorsAvailabilityTracked then
+        ctx.suiteColorsAvailabilityTracked = true
+        P.M.TrackRefresh(ctx, P.ForgetAvailability)
+    end
+    if id then
+        if id == "skin" then return P.BuildSkinColors(ctx, b, true) end
+        if ModuleAvailable(id) and HasStaticColors(id) then BuildModuleColorSection(ctx, b, id, true) end
+        return
+    end
+    local present, extra = {}, {}
+    for _, moduleId in ipairs(P.order) do
+        if ModuleAvailable(moduleId) and HasStaticColors(moduleId) then
+            present[moduleId] = true
+            if not CLAIMED_MODULES[moduleId] then extra[#extra + 1] = moduleId end
+        end
+    end
+    P.BuildSkinColors(ctx, b, false)
+    for _, moduleId in ipairs(PRIMARY_MODULES) do
+        if present[moduleId] then BuildModuleColorSection(ctx, b, moduleId, false) end
+    end
+    local hudIds = {}
+    for _, moduleId in ipairs(HUD_MODULES) do
+        if present[moduleId] then hudIds[#hudIds + 1] = moduleId end
+    end
+    if #hudIds > 0 then BuildHudColorsSection(ctx, b, hudIds) end
+    local qolGroups, qolIds = {}, {}
+    for _, group in ipairs(QOL_GROUPS) do
+        local members = {}
+        for _, moduleId in ipairs(group.modules) do
+            if present[moduleId] then
+                members[#members + 1] = moduleId
+                qolIds[#qolIds + 1] = moduleId
+            end
+        end
+        if #members > 0 then qolGroups[#qolGroups + 1] = { id = group.id, label = group.label, members = members } end
+    end
+    if #qolGroups > 0 then BuildQolColorsSection(ctx, b, qolGroups, qolIds) end
+    for _, moduleId in ipairs(extra) do BuildModuleColorSection(ctx, b, moduleId, false) end
 end

@@ -75,7 +75,7 @@ local function Build(view, partKey)
         Add("Reset position", function() P.Set(ID, moved, false) end, function() return P.Get(ID, moved) == true end)
     end
     local element = EDIT_MODE[partKey]
-    if element and #keys > 0 then
+    if element and #keys > 0 and not P.MoveToolbar() then
         Add("Move in Edit Mode", function() P.BagsOpenEditMode(element) end,
             function() return P.EditModeReady() and P.Get(ID, "enabled") == true end)
     end

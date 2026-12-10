@@ -186,7 +186,7 @@ local function AddEntry(mod, state, info, groupInfo, key, rule)
     return entry
 end
 
-function EditorSearch.LanguageStamp() return Tr("Look") .. "\031" .. Tr("Colors") .. "\031" .. Tr("When shown") end
+function EditorSearch.LanguageStamp() return P.SearchLanguageStamp() end
 
 local function Visit(mod, state, spec, part, group, kind, checkpoint)
     local info = PartInfo(mod, state, part)
@@ -220,7 +220,7 @@ local function NewVocabulary()
         if seen[word] then return end
         seen[word] = true
         local length = CharacterCount(word)
-        if length >= 5 then
+        if length >= 5 or length >= 2 and word:find("[\227-\237][\128-\191]") then
             local bucket = lengths[length] or {}
             lengths[length] = bucket
             bucket[#bucket + 1] = word
@@ -257,14 +257,16 @@ local function Finish(mod, state)
         local label = ScopeLabel(mod, kind)
         kindWords[kind] = label and Term(Both(label)) or ""
     end
+    local pageWords = Term(Both(P.EditorRegistry.Catalog(mod).title or mod.id))
     for _, entry in ipairs(state.entries) do
         entry.fold, entry.foldEnglish, entry.foldVisible = Term(entry.label), Term(entry.english), Term(entry.visible)
         entry.words = " " .. entry.fold .. " " .. Term(Both(entry.english)) .. " "
-        local words = { entry.words, entry.info.hay, entry.groupInfo.fold }
+        local words = { entry.words, entry.info.hay, entry.groupInfo.fold, pageWords }
         for _, kind in ipairs(entry.kindList) do words[#words + 1] = kindWords[kind] end
         words[#words + 1] = Term(entry.key) .. " "
         -- The registry's searchWords (English and translated): what the setting's former help named.
         if entry.extraWords then words[#words + 1] = Term(Both(entry.extraWords)) .. " " end
+        if entry.rule and entry.rule.help then words[#words + 1] = Term(Both(entry.rule.help)) end
         for _, label in ipairs(entry.controlWords or {}) do words[#words + 1] = Term(Both(label)) end
         for _, choice in ipairs(entry.rule and type(entry.rule.choices) == "table" and entry.rule.choices or {}) do
             if type(choice) == "string" then words[#words + 1] = Term(Both(choice)) end
@@ -349,9 +351,11 @@ local PLAYER_WORDS = {
     { "hp", "health" }, { "mana", "power" }, { "cd", "cooldown" },
     { "nameplate", "plate" }, { "bag", "inventory" }, { "minimap", "map" },
     { "tooltip", "tip" }, { "scale", "size" }, { "font", "text" },
-    { "border", "edge" }, { "hide", "show", "visibility" },
+    { "border", "edge" }, { "color", "colour", caption = true }, { "randfarbe", "rahmenfarbe", caption = true },
+    { "border color", "border colour", caption = true }, { "цвет рамки", "цвет границы", caption = true },
+    { "рамки", "границы" }, { "hide", "show", "visibility" },
 }
-local EMPTY_ALIASES, aliases = {}
+local EMPTY_ALIASES, captionForms, aliases = {}, {}
 local function PlayerAliases()
     if not aliases then
         aliases = {}
@@ -362,6 +366,7 @@ local function PlayerAliases()
                     if other ~= word then alternatives[#alternatives + 1] = " " .. other end
                 end
                 aliases[word] = alternatives
+                if group.caption then captionForms[word] = group[1] end
             end
         end
     end
@@ -411,9 +416,15 @@ end
 
 local function Spellings(index, word)
     local length = CharacterCount(word)
-    if length < 4 then return EMPTY_ALIASES end
+    local minimum = word:find("[\227-\237][\128-\191]") and 2 or 5
+    if length < math.max(2, minimum - 1) then return EMPTY_ALIASES end
     local lexicon, found = Vocabulary(index), {}
-    for size = math.max(5, length - 1), length + 1 do
+    for candidate, alternatives in pairs(PlayerAliases()) do
+        if candidate ~= word and OneEdit(word, candidate) then
+            for _, alias in ipairs(alternatives) do found[#found + 1] = alias .. " " end
+        end
+    end
+    for size = math.max(minimum, length - 1), length + 1 do
         for _, candidate in ipairs(lexicon[size] or EMPTY_ALIASES) do
             if candidate ~= word and OneEdit(word, candidate) then found[#found + 1] = " " .. candidate .. " " end
         end
@@ -432,19 +443,34 @@ local function WordTier(hay, term)
     end
 end
 
-local function Tier(record, query, terms)
+local function CaptionTier(record, query, terms)
     if record.fold == query or record.foldEnglish == query or record.foldVisible == query then return 1 end
+    if #terms == 0 then return end
+    query = terms.subject or query
+    if record.fold == query or record.foldEnglish == query or record.foldVisible == query then return 1 end
+    local equivalent = captionForms[query]
+    if equivalent and (captionForms[record.fold] == equivalent or captionForms[record.foldEnglish] == equivalent
+        or captionForms[record.foldVisible] == equivalent) then return 2 end
     if record.fold:sub(1, #query) == query or record.foldEnglish:sub(1, #query) == query then return 2 end
     if record.words:find(" " .. query, 1, true) then return 3 end
     if #query >= 3 and record.words:find(query, 1, true) then return 4 end
+    if terms.compact and OneEdit(query, record.fold) then return 4 end
+end
+
+local function WordMatch(record, terms)
+    if #terms == 0 then return end
     local inLabel, tier = #terms > 1, 4
     for _, term in ipairs(terms) do
-        if inLabel and not record.words:find(term.prefix, 1, true) then inLabel = false end
-        local found = WordTier(record.hay, term)
+        local labelMatch = inLabel and WordTier(record.words, term)
+        if not labelMatch then inLabel = false end
+        local found = labelMatch or WordTier(record.hay, term)
         if not found then return end
         tier = math.max(tier, found)
     end
-    return inLabel and 3 or tier
+    return inLabel and (tier == 5 and 4 or 3) or tier
+end
+local function Tier(record, query, terms)
+    return CaptionTier(record, query, terms) or WordMatch(record, terms)
 end
 EditorSearch.Tier = Tier
 
@@ -504,9 +530,25 @@ end
 
 local function Buckets() return { {}, {}, {}, {}, {} } end
 
-local function QueryWords(query, index)
+local function QueryWords(query, index, raw)
     local words = {}
     local groups = PlayerAliases()
+    local subject, clauses, target = P.HM.ScopedSearch(raw or query)
+    if subject then
+        words.subject = Fold(subject)
+        words.compact = #subject >= 6 and not subject:find(" ", 1, true) and subject:find("[\227-\237][\128-\191]") ~= nil
+        words.target = target
+        for _, clause in ipairs(clauses) do
+            local word, alternatives = clause.word, {}
+            for _, alias in ipairs(groups[word] or EMPTY_ALIASES) do alternatives[#alternatives + 1] = alias end
+            for _, term in ipairs(clause.terms) do
+                if term ~= word then alternatives[#alternatives + 1] = term:find("[\227-\237][\128-\191]") and term or " " .. term end
+            end
+            local prefix = word:find("[\227-\237][\128-\191]") and word or " " .. word
+            words[#words + 1] = { word = word, prefix = prefix, aliases = alternatives, spellings = Spellings(index, word) }
+        end
+        return words
+    end
     for word in query:gmatch("%S+") do
         words[#words + 1] = { word = word, prefix = " " .. word, aliases = groups[word] or EMPTY_ALIASES, spellings = Spellings(index, word) }
     end
@@ -521,11 +563,13 @@ local function ResultIdentity(mod, entry)
 end
 -- Only matching is cached. The current scope and enabled state still decide where each
 -- result lands and how it ranks when the player opens another tab or toggles a part.
-local function Matches(state, query)
+local function Matches(mod, state, query, raw)
     local matches = state.matches
-    if matches and matches.query == query then return matches end
-    matches = { query = query, entries = {}, parts = {}, tiers = {} }
-    local words = QueryWords(query, state)
+    if matches and matches.query == raw then return matches end
+    matches = { query = raw, entries = {}, parts = {}, tiers = {} }
+    local words = QueryWords(query, state, raw)
+    local module, key = (words.target or ""):match("^msufsuite%.([^.]+)%.(.+)$")
+    local target = key and state.byKey[module == mod.id and key or module .. ":" .. key]
     local groups = {}
     for _, group in pairs(state.groups) do
         local eligible = true
@@ -538,7 +582,7 @@ local function Matches(state, query)
         groups[group] = eligible
     end
     for _, entry in ipairs(state.entries) do
-        local tier = groups[entry.groupInfo] and Tier(entry, query, words)
+        local tier = entry == target and 1 or CaptionTier(entry, query, words) or groups[entry.groupInfo] and WordMatch(entry, words)
         if tier then
             matches.entries[#matches.entries + 1] = entry
             matches.tiers[entry] = tier
@@ -555,9 +599,9 @@ local function Matches(state, query)
     return matches
 end
 
-local function Collect(mod, state, query, kind, scopes)
+local function Collect(mod, state, query, kind, scopes, raw)
     local settings, other, parts, otherParts = Buckets(), Buckets(), Buckets(), Buckets()
-    local matches, chosen = Matches(state, query), {}
+    local matches, chosen = Matches(mod, state, query, raw), {}
     for _, entry in ipairs(matches.entries) do
         local record = ResultIdentity(mod, entry)
         local held = chosen[record]
@@ -609,7 +653,7 @@ function Impl.Query(mod, text, kind, limit)
     for _, scope in ipairs(scopes) do if scope == kind then valid = true end end
     if not valid then kind = scopes[1] end
     local index = Index(mod)
-    local settings, other, parts, otherParts = Collect(mod, index, query, kind, scopes)
+    local settings, other, parts, otherParts = Collect(mod, index, query, kind, scopes, text)
     local states = {}
     for _, item in ipairs(Ranked(mod, parts, limit, states)) do result.parts[#result.parts + 1] = PartResult(mod, item) end
     for _, item in ipairs(Ranked(mod, settings, limit, states)) do

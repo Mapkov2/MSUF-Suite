@@ -215,7 +215,7 @@ end
 
 local function Model(mod)
     local model = { GROUPS = ListGroups(mod), LIST = ListDefs(mod), FOLD_STATE = "MSUF_Suite_EditorParts_" .. mod.id,
-        SEARCH = mod.search.List(),
+        SEARCH = mod.search.List(), GROUP_BUTTONS = mod.adapter.groupButtons,
         OPTIONS = { switches = true, global = true, dimOff = true, filter = true, indent = true, keyboard = true,
             rowHeight = 28, fold = true, noEye = true } }
     -- The pinned row has the module's own switch when the global part has one (the inspector has none).

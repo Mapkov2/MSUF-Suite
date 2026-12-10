@@ -2,6 +2,19 @@ local _, P = ...
 local M, W, T, Tr, HM = P.M, P.W, P.T, P.Tr, P.HM
 local Controller = P.Suite.Client
 
+-- Register the mover even if the module card has never been expanded.
+function P.PageMoveActions(parent, page, id, section, actions)
+    local inline = {}
+    for index, action in ipairs(actions) do
+        if P.MoveToolbar(action[1]) then
+            P.BindMoveToolbar(page, parent, action[1], action[2], action[3], P.Meta(page, id, "action." .. (action.key or index), "action", section))
+        else
+            inline[#inline + 1] = action
+        end
+    end
+    return inline
+end
+
 -- The "..." button in a Suite section header and its popup: Reset section,
 -- plus Copy section where the page offers one (P.AttachSectionReset).
 -- Same header action pattern as the GF/UF accordions. The color shortcut in

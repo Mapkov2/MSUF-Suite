@@ -27,17 +27,26 @@ local function AddWindow(shell)
     end
 end
 
+local function WindowTabIndex(shell)
+    local scope = P.EditorRegistry.Scope(shell.mod)
+    return tonumber(type(scope) == "string" and scope:match("^w(%d+)$"))
+end
+
 -- Window 1 stays, as in the meter's own menu. The runtime shifts the later windows' settings down.
-local function CanRemove()
-    return Window.OwnTab() and Window.Selected() > 1 and S.DamageMeterCloseWindow ~= nil and P.Get(ID, "enabled")
+local function RemovableWindow(shell)
+    local index = WindowTabIndex(shell)
+    if index and index > 1 and index <= P.Get(ID, "windowCount")
+        and S.DamageMeterPrepareCloseWindow and P.Get(ID, "enabled") then return index end
 end
 
 local function RemoveWindow(shell)
-    local index = Window.Selected()
+    local index = RemovableWindow(shell)
+    local close = index and S.DamageMeterPrepareCloseWindow(index)
+    if not close then return end
     P.Confirm("damage-meter-remove-window",
         Tr("Remove Window %d? Its own settings are deleted and the windows after it move up one place."):format(index),
         function()
-            if S.DamageMeterCloseWindow(index) then shell.mod.adapter.SetScope("w" .. (index - 1)) end
+            if close() then shell.mod.adapter.SetScope("w" .. (index - 1)) end
         end)
 end
 
@@ -58,8 +67,7 @@ local function PaintTabs(shell)
     local count = P.Get(ID, "windowCount")
     local selector = shell.selector
     for index, choice in ipairs(selector and selector.buttons or {}) do choice:SetShown(index == 1 or index - 1 <= count) end
-    local scope = P.EditorRegistry.Scope(shell.mod)
-    local index = tonumber(type(scope) == "string" and scope:match("^w(%d+)$"))
+    local index = WindowTabIndex(shell)
     if index and index > count then shell.mod.adapter.SetScope(Window.ALL) end
 end
 
@@ -71,7 +79,8 @@ local function Actions(ctx, head, shell)
         function() if S.DamageMeterReset then S.DamageMeterReset() end end,
         function() return S.DamageMeterReset ~= nil and P.Get(ID, "enabled") end,
         P.Meta(PAGE, ID, "action.reset_data", "action", ACTIONS_SECTION))
-    local remove = P.Button(ctx, head, "Remove window", 0, 0, BUTTON_WIDTH, function() RemoveWindow(shell) end, CanRemove,
+    local remove = P.Button(ctx, head, "Remove window", 0, 0, BUTTON_WIDTH, function() RemoveWindow(shell) end,
+        function() return RemovableWindow(shell) end,
         P.Meta(PAGE, ID, "action.remove_window", "action", ACTIONS_SECTION), { role = "destructive" })
     local add = P.Button(ctx, head, "+ " .. Tr("Add window"), 0, 0, BUTTON_WIDTH, function() AddWindow(shell) end,
         function() return P.Get(ID, "windowCount") < Suite.DamageMeterMaxWindows end,
