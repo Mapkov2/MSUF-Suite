@@ -16,6 +16,15 @@ function world:LoadFile(path, addon, ns)
     end
     return loadOriginal(self, path, addon, ns)
 end
+world.env.MAX_BOSS_FRAMES = 5
+-- Uncreated, named Core frames are nil until CreateFrame registers them.
+local globals = getmetatable(world.env)
+local fallback = globals.__index
+globals.__index = function(t, key)
+    if type(key) == "string" and key:match("^MidnightSimpleUnitFrames_") then return nil end
+    return fallback(t, key)
+end
+assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))().InstallNativeUnitInputs(world)
 world:Boot()
 local failure = world:FirstFailure()
 assert(not failure, tostring(failure and failure.file) .. ": " .. tostring(failure and failure.message))

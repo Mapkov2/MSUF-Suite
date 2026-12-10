@@ -53,15 +53,20 @@ for _, forever in ipairs({ false, true }) do
         label .. ": the standard factories left the core")
     assert(Loads() == 0, label .. ": the core boot loaded the presets")
 
-    local offered = {}
-    for _, preset in ipairs(Suite.API.GetSetupFramePresets()) do offered[preset.name] = preset.compact end
+    local offered, recommended = {}, nil
+    for _, preset in ipairs(Suite.API.GetSetupFramePresets()) do
+        offered[preset.name] = preset.compact
+        if preset.recommended then recommended = preset.name end
+    end
     assert(Loads() == 1, label .. ": the host's preset list did not load the presets once")
     for _, name in ipairs(PRESET_NAMES) do
         assert(type(Suite[name]) == "string", label .. ": " .. name .. " missing after the load")
     end
     assert(offered["Modern Dark"] == Suite.ModernDarkUnitFramesCompact, label .. ": Modern Dark frames")
     assert(offered["MSUF Blizzard"] == Suite.BlizzardFramesCompact, label .. ": MSUF Blizzard frames")
-    assert(offered["Dark Raid"] == Suite.DarkRaidFramesCompact, label .. ": Dark Raid frames")
+    assert(not offered["Dark Raid"] and not offered["Modern MSUF Suite"] and not offered["MSUF Suite Forever"],
+        label .. ": retired layouts still appear in the Core picker")
+    assert(recommended == (forever and "MSUF Blizzard" or nil), label .. ": wrong suggested UF/GF profile")
     assert(offered["Wayfarer"] == Suite.WayfarerFramesCompact, label .. ": Wayfarer frames")
     -- Pre-Midnight's WoW Forever edition only runs on Forever (Bootstrap.lua reads Suite.Client).
     assert((Suite.PreMidnightForeverFramesCompact ~= nil) == forever, label .. ": Forever Pre-Midnight edition")

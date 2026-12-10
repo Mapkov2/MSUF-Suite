@@ -187,11 +187,19 @@ do
     -- Edit Mode lists the bank while it is open.
     local refreshes = 0
     W.S.RefreshOwnedMovers = function(id) if id == "bags" then refreshes = refreshes + 1 end end
+    assert(not W.S.editMode, "the bank test already entered Edit Mode")
+    W.CloseBank()
+    assert(refreshes == 0, "closing the bank refreshed movers outside Edit Mode")
+    W.S.editMode = true
+    W.OpenBank(Enum.BankType.Character)
+    W.Settle()
+    refreshes = 0
     W.CloseBank()
     assert(refreshes > 0 and not mover.isEnabled(), "Edit Mode still lists the closed bank")
     W.OpenBank(Enum.BankType.Character)
     W.Settle()
     assert(mover.isEnabled(), "Edit Mode does not list the open bank")
+    W.S.editMode = false
 
     -- Reset position: the panel manager's place again.
     W.S.Set("bags", "bankWindowMoved", false)

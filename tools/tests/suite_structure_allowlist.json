@@ -1472,12 +1472,6 @@
    "symbol": "owner.GetBagID"
   },
   {
-   "file": "MSUF_Suite_Bags/StackSplitter.lua",
-   "kind": "state",
-   "reason": "The shared native stack-split window has no item owner when closed or used without an inventory slot.",
-   "symbol": "owner (= StackSplitFrame.owner)"
-  },
-  {
    "file": "MSUF_Suite_BuffReminders/Anchors.lua",
    "kind": "addon",
    "reason": "Anchor capture accepts foreign objects. Only readable regions with a point list can participate.",
@@ -2226,12 +2220,6 @@
    "kind": "addon",
    "symbol": "em.State.Enter (= MSUF_EM2)",
    "reason": "Foreign MSUF Edit Mode API: older hosts can omit MSUF_EM2, State.Enter or ExternalElements.GetRecord. HostBridge now owns suppression claims so Minimap and Damage Meter can initialize before optional Modules. suite_runtime_owner_contract covers early claims, late native records and release."
-  },
-  {
-   "file": "MSUF_Suite_Modules/EditMode.lua",
-   "kind": "state",
-   "reason": "optional module hook: only modules with movers define RegisterMovers",
-   "symbol": "instance.RegisterMovers"
   },
   {
    "file": "MSUF_Suite_Modules/EditMode.lua",
@@ -2984,7 +2972,7 @@
    "symbol": "group.SetScrollMode"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Appearance/SkinningPreviewGrips.lua",
+   "file": "MSUF_Suite_Options/Menu/PreviewToolbar.lua",
    "kind": "addon",
    "reason": "Earlier Menu2 hosts omit the metadata registration entry point. The control still works and the Suite can provide its own search row.",
    "symbol": "P.M.RegisterControlMetadata"

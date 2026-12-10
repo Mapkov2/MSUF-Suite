@@ -312,6 +312,9 @@
 "ActionBarButtonEventsFrameMixin.UnregisterShownFrame": [
 "12.2.0"
 ],
+"ActionBarButtonMixin.ActionBarButtonMixin_OnShow": [
+"12.2.0"
+],
 "ActionBarButtonRangeCheckBaseMixin": [
 "12.1.7",
 "12.2.0"
@@ -569,6 +572,21 @@
 "12.2.0",
 "Forever"
 ],
+"AuraButtonPrivateMixin.OnAuraDisplayResumed": [
+"12.2.0"
+],
+"AuraButtonPrivateMixin.OnAuraDisplaySuspended": [
+"12.2.0"
+],
+"AuraButtonSharedMixin.IsAuraDisplaySuspended": [
+"12.2.0"
+],
+"AuraButtonSharedMixin.ResumeAuraDisplay": [
+"12.2.0"
+],
+"AuraButtonSharedMixin.SuspendAuraDisplay": [
+"12.2.0"
+],
 "AuraButtonTimedSignalMap": [
 "12.1.5",
 "12.1.7",
@@ -814,6 +832,15 @@
 "12.2.0",
 "Forever"
 ],
+"BLIZZARD_COLLECTIONS_TABCONTAINER_Y": [
+"12.2.0"
+],
+"BLIZZARD_COLLECTIONS_TAB_PADDING_X": [
+"12.2.0"
+],
+"BLIZZARD_COLLECTIONS_TAB_SELECTED_OFFSET_Y": [
+"12.2.0"
+],
 "BLIZZARD_COLLECTIONS_TAB_STYLE": [
 "12.1.7",
 "12.2.0",
@@ -1035,10 +1062,28 @@
 "BankBagCostMoneyDisplayMixin.Refresh": [
 "Forever"
 ],
+"BankCleanUpConfirmationPopupMixin.OnEvent": [
+"12.2.0"
+],
+"BankCleanUpConfirmationPopupMixin.OnHide": [
+"12.2.0"
+],
+"BankCleanUpConfirmationPopupMixin.RegisterForTransitions": [
+"12.2.0"
+],
+"BankCleanUpConfirmationPopupMixin.SetupGamepad": [
+"12.2.0"
+],
 "BankFrameBaseMixin": [
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"BankFrameBaseMixin.CanDepositItems": [
+"12.2.0"
+],
+"BankFrameBaseMixin.CanEquipFocusedItem": [
+"12.2.0"
 ],
 "BankFrameBaseMixin.GenerateBankTypeTabs": [
 "12.1.7",
@@ -1077,7 +1122,6 @@
 ],
 "BankFrameBaseMixin.RefreshTabVisibility": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "BankFrameBaseMixin.SelectDefaultTab": [
@@ -1087,7 +1131,6 @@
 ],
 "BankFrameBaseMixin.SelectFirstAvailableTab": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "BankFrameBaseMixin.SetTab": [
@@ -1102,17 +1145,18 @@
 ],
 "BankFrameBaseMixin.UpdateWidthForSelectedTab": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "BankFrameMixin": [
 "12.1.0",
 "12.1.5",
+"12.2.0",
 "Forever"
 ],
 "BankFrameMixin.GenerateBankTypeTabs": [
 "12.1.0",
-"12.1.5"
+"12.1.5",
+"12.2.0"
 ],
 "BankFrameMixin.GetActiveBankType": [
 "12.1.0",
@@ -1126,7 +1170,8 @@
 ],
 "BankFrameMixin.InitializeTabSystem": [
 "12.1.0",
-"12.1.5"
+"12.1.5",
+"12.2.0"
 ],
 "BankFrameMixin.OnEvent": [
 "Forever"
@@ -1139,6 +1184,7 @@
 "BankFrameMixin.OnLoad": [
 "12.1.0",
 "12.1.5",
+"12.2.0",
 "Forever"
 ],
 "BankFrameMixin.OnPageInfoChanged": [
@@ -1147,6 +1193,7 @@
 "BankFrameMixin.OnShow": [
 "12.1.0",
 "12.1.5",
+"12.2.0",
 "Forever"
 ],
 "BankFrameMixin.OnShowOrHideBagCost": [
@@ -1176,24 +1223,29 @@
 ],
 "BankFrameMixin.RefreshTabVisibility": [
 "12.1.0",
-"12.1.5"
+"12.1.5",
+"12.2.0"
 ],
 "BankFrameMixin.SelectDefaultTab": [
 "12.1.0",
-"12.1.5"
+"12.1.5",
+"12.2.0"
 ],
 "BankFrameMixin.SelectFirstAvailableTab": [
 "12.1.0",
-"12.1.5"
+"12.1.5",
+"12.2.0"
 ],
 "BankFrameMixin.SetTab": [
 "12.1.0",
 "12.1.5",
+"12.2.0",
 "Forever"
 ],
 "BankFrameMixin.UpdateWidthForSelectedTab": [
 "12.1.0",
-"12.1.5"
+"12.1.5",
+"12.2.0"
 ],
 "BankFramePurchaseButton": [
 "Forever"
@@ -1263,9 +1315,101 @@
 "BankPageTabTemplate": [
 "Forever"
 ],
+"BankPanelBaseMixin": [
+"12.2.0"
+],
+"BankPanelBaseMixin.CanDepositItems": [
+"12.2.0"
+],
+"BankPanelBaseMixin.CanEquipFocusedItem": [
+"12.2.0"
+],
+"BankPanelBaseMixin.CloseAllBankPopups": [
+"12.2.0"
+],
+"BankPanelBaseMixin.EnumerateValidItems": [
+"12.2.0"
+],
+"BankPanelBaseMixin.FetchPurchasedBankTabData": [
+"12.2.0"
+],
+"BankPanelBaseMixin.FindItemButtonByBankTabAndContainerSlotID": [
+"12.2.0"
+],
+"BankPanelBaseMixin.GetActiveBankType": [
+"12.2.0"
+],
+"BankPanelBaseMixin.GetBankContainerFrame": [
+"12.2.0"
+],
+"BankPanelBaseMixin.GetSelectedTabData": [
+"12.2.0"
+],
+"BankPanelBaseMixin.GetSelectedTabID": [
+"12.2.0"
+],
+"BankPanelBaseMixin.GetTabData": [
+"12.2.0"
+],
+"BankPanelBaseMixin.HideAllPrompts": [
+"12.2.0"
+],
+"BankPanelBaseMixin.IsBankTypeLocked": [
+"12.2.0"
+],
+"BankPanelBaseMixin.OnBankTabClicked": [
+"12.2.0"
+],
+"BankPanelBaseMixin.OnEvent": [
+"12.2.0"
+],
+"BankPanelBaseMixin.OnHide": [
+"12.2.0"
+],
+"BankPanelBaseMixin.OnLoad": [
+"12.2.0"
+],
+"BankPanelBaseMixin.OnNewBankTabSelected": [
+"12.2.0"
+],
+"BankPanelBaseMixin.OnShow": [
+"12.2.0"
+],
+"BankPanelBaseMixin.RefreshAllItemsForSelectedTab": [
+"12.2.0"
+],
+"BankPanelBaseMixin.RequestTitleRefresh": [
+"12.2.0"
+],
+"BankPanelBaseMixin.Reset": [
+"12.2.0"
+],
+"BankPanelBaseMixin.SelectTab": [
+"12.2.0"
+],
+"BankPanelBaseMixin.SetBankType": [
+"12.2.0"
+],
+"BankPanelBaseMixin.UpdateSearchResults": [
+"12.2.0"
+],
+"BankPanelItemButtonMixin.Release": [
+"12.2.0"
+],
+"BankPanelMixin.CloseAllBankPopups": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"BankPanelMixin.FetchPurchasedBankTabData": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
 "BankPanelMixin.FindItemButtonByBankTabAndContainerSlotID": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "BankPanelMixin.FindItemButtonByContainerSlotID": [
@@ -1274,39 +1418,112 @@
 ],
 "BankPanelMixin.GenerateAndPlaceOnePageOfItemButtons": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "BankPanelMixin.GenerateColumnMajorItemSlotsForSelectedTab": [
+"12.1.7",
 "12.2.0"
+],
+"BankPanelMixin.GetActiveBankType": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"BankPanelMixin.GetBankContainerFrame": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
 ],
 "BankPanelMixin.GetMaximumTotalSlotsPerPage": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "BankPanelMixin.GetNumSlotsForSelectedTab": [
 "12.1.7",
 "12.2.0"
 ],
+"BankPanelMixin.GetSelectedTabData": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"BankPanelMixin.GetSelectedTabID": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"BankPanelMixin.GetTabData": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
 "BankPanelMixin.GetTotalSlotsInAllTabs": [
 "12.1.7",
-"12.2.0",
+"Forever"
+],
+"BankPanelMixin.HideAllPrompts": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"BankPanelMixin.IsBankTypeLocked": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"BankPanelMixin.OnBankTabClicked": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"BankPanelMixin.OnNewBankTabSelected": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
 "Forever"
 ],
 "BankPanelMixin.OnPageSelected": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "BankPanelMixin.OnPageSwitched": [
 "12.1.7",
-"12.2.0",
+"Forever"
+],
+"BankPanelMixin.RefreshAllItemsForSelectedTab": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"BankPanelMixin.RequestTitleRefresh": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"BankPanelMixin.SelectTab": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
 "Forever"
 ],
 "BankPanelMixin.ToggleButtonGlowForItemsOfBankBag": [
 "12.1.7",
-"12.2.0",
+"Forever"
+],
+"BankPanelMixin.UpdateSearchResults": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
 "Forever"
 ],
 "BarberShopSDToggleMixin": [
@@ -1328,6 +1545,9 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"BaseActionButtonMixin.BaseActionButtonMixin_OnShow": [
+"12.2.0"
 ],
 "BaseActionButtonMixin.UpdateFlyoutPopup": [
 "12.1.7",
@@ -1459,6 +1679,9 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"BattleNetInviteFrameMixin.OnBattleTagFriendInviteToRecentAllyRequested": [
+"12.2.0"
 ],
 "BindingGroupMixin": [
 "12.1.7",
@@ -1737,6 +1960,12 @@
 "12.1.7",
 "Forever"
 ],
+"ButtonStateBehaviorMixin.OnLoad": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
 "CHARACTERFRAME_EXPANDED_WIDTH": [
 "12.1.0",
 "12.1.5"
@@ -1871,7 +2100,6 @@
 ],
 "C_Bank.ShouldUsePlayerBagsInBank": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "C_BattleNet.AreHighResTexturesInstalled": [
@@ -1882,6 +2110,12 @@
 "C_BattleNet.AreRealIDFriendsEnabled": [
 "12.1.7",
 "12.2.0",
+"Forever"
+],
+"C_BattleNet.BNCheckBattleTagInviteToRecentAlly": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
 "Forever"
 ],
 "C_BattleNet.GetDefaultTitleWhisperTarget": [
@@ -1903,6 +2137,12 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"C_BattleNet.IsSelf": [
+"12.2.0"
+],
+"C_BattleNet.SendBattleTagFriendInviteToRecentAlly": [
+"12.2.0"
 ],
 "C_BattleNet.SetBlocked": [
 "12.1.7",
@@ -2282,6 +2522,15 @@
 "12.2.0"
 ],
 "C_HousingDecor.HasCopiedDecor": [
+"12.2.0"
+],
+"C_HousingDecor.IsDecorCopyPasteAvailable": [
+"12.2.0"
+],
+"C_HousingDecor.IsDecorGroupingAvailable": [
+"12.2.0"
+],
+"C_HousingDecor.IsDecorMultiselectAvailable": [
 "12.2.0"
 ],
 "C_HousingDecor.IsGridEnabled": [
@@ -2796,6 +3045,9 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"C_PlayerInfo.IsUnitSelfFound": [
+"12.2.0"
 ],
 "C_PlayerInfo.ShouldDisplaySurname": [
 "12.1.7",
@@ -6325,6 +6577,9 @@
 "12.2.0",
 "Forever"
 ],
+"CollectionsJournal_UpdateTabPosition": [
+"12.2.0"
+],
 "CollectionsMicroButton_CanAlertBeShown": [
 "12.1.7",
 "12.2.0",
@@ -7039,6 +7294,10 @@
 "12.1.7",
 "12.2.0"
 ],
+"Constants.CatalogShopConsts.PRODUCT_TYPE_SERVICES": [
+"12.1.7",
+"12.2.0"
+],
 "Constants.CatalogShopConsts.PRODUCT_TYPE_TOY": [
 "12.1.7",
 "12.2.0"
@@ -7682,6 +7941,9 @@
 "12.2.0",
 "Forever"
 ],
+"ContainerFrameItemButtonMixin.GamepadCanSelect": [
+"12.2.0"
+],
 "ContainerFrameItemButtonMixin.GetBagIcon": [
 "12.1.7",
 "12.2.0",
@@ -7697,9 +7959,6 @@
 "12.2.0",
 "Forever"
 ],
-"ContainerFrameItemButtonMixin.OnSignal": [
-"12.2.0"
-],
 "ContainerFrameItemButtonMixin.SetAppearanceToEmptyBagSlot": [
 "12.1.7",
 "12.2.0",
@@ -7709,6 +7968,9 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"ContainerFrameItemButtonMixin.SplitStack": [
+"12.2.0"
 ],
 "ContainerFrameItemButtonMixin.SyncAppearanceWithHasItem": [
 "12.1.7",
@@ -7747,6 +8009,24 @@
 "12.1.7",
 "12.2.0"
 ],
+"CooldownViewerDraggedItemBaseMixin.SetGamepadAnchor": [
+"12.2.0"
+],
+"CooldownViewerDraggedItem_SetGamepadAnchor": [
+"12.2.0"
+],
+"CooldownViewerEditAlertBaseMixin.FocusGamepad": [
+"12.2.0"
+],
+"CooldownViewerEditAlertBaseMixin.GetInitialGamepadButton": [
+"12.2.0"
+],
+"CooldownViewerEditAlertBaseMixin.SetupGamepad": [
+"12.2.0"
+],
+"CooldownViewerEditAlertBaseMixin.UnfocusGamepad": [
+"12.2.0"
+],
 "CooldownViewerItemDataMixin.CancelSpellDataLoad": [
 "12.1.0",
 "12.1.5",
@@ -7769,8 +8049,38 @@
 "12.2.0",
 "Forever"
 ],
+"CooldownViewerSettingsCategoryMixin.GetFirstItem": [
+"12.2.0"
+],
+"CooldownViewerSettingsDataProviderMixin.OneTimeInit": [
+"12.2.0"
+],
+"CooldownViewerSettingsEditAlertMixin.GetInitialGamepadButton": [
+"12.2.0"
+],
+"CooldownViewerSettingsItemMixin.OnSmartNavClick": [
+"12.2.0"
+],
+"CooldownViewerSettingsMixin.CancelActiveDrag": [
+"12.2.0"
+],
+"CooldownViewerSettingsMixin.ClearGamepadReorderCursorItem": [
+"12.2.0"
+],
+"CooldownViewerSettingsMixin.FindItemForCooldownID": [
+"12.2.0"
+],
 "CooldownViewerSettingsMixin.FocusGamepad": [
 "12.1.7",
+"12.2.0"
+],
+"CooldownViewerSettingsMixin.GetFirstGamepadItem": [
+"12.2.0"
+],
+"CooldownViewerSettingsMixin.GetGamepadReorderPoint": [
+"12.2.0"
+],
+"CooldownViewerSettingsMixin.LoadCooldownSettings": [
 "12.2.0"
 ],
 "CooldownViewerSettingsMixin.MarkTabsSeen": [
@@ -7778,16 +8088,34 @@
 "12.2.0",
 "Forever"
 ],
+"CooldownViewerSettingsMixin.OnDataSaved": [
+"12.2.0"
+],
 "CooldownViewerSettingsMixin.RegisterForTransitions": [
 "12.1.7",
+"12.2.0"
+],
+"CooldownViewerSettingsMixin.ResetGamepadCursorLocation": [
+"12.2.0"
+],
+"CooldownViewerSettingsMixin.SetGamepadReorderCursorItem": [
 "12.2.0"
 ],
 "CooldownViewerSettingsMixin.SetupGamepad": [
 "12.1.7",
 "12.2.0"
 ],
+"CooldownViewerSettingsMixin.SmartNavigationCloseHandler": [
+"12.2.0"
+],
+"CooldownViewerSettingsMixin.SmartNavigationOnSelect": [
+"12.2.0"
+],
 "CooldownViewerSettingsMixin.UnfocusGamepad": [
 "12.1.7",
+"12.2.0"
+],
+"CooldownViewerSettingsMixin.UpdateTabIndicators": [
 "12.2.0"
 ],
 "CooldownViewerSettingsTabMixin": [
@@ -7802,11 +8130,17 @@
 "12.2.0",
 "Forever"
 ],
+"CooldownViewerSettingsTabMixin.IsForceDisabled": [
+"12.2.0"
+],
 "CooldownViewerSettingsTabMixin.SetTooltipTextSetupFunction": [
 "12.1.5",
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"CooldownViewerUtil.GetFirstItemInPool": [
+"12.2.0"
 ],
 "CopyCharacterConstants": [
 "12.1.7",
@@ -7869,6 +8203,9 @@
 "12.2.0",
 "Forever"
 ],
+"CreateSettingsCheckboxCompositeData": [
+"12.2.0"
+],
 "CreditsFrameMixin.OnLoad": [
 "12.1.7",
 "12.2.0",
@@ -7895,11 +8232,20 @@
 "CustomAuraButtonPrivateMixin.ApplyPandemicRegions": [
 "12.1.0"
 ],
+"CustomAuraButtonPrivateMixin.CancelPandemicUpdateSignal": [
+"12.2.0"
+],
+"CustomAuraButtonPrivateMixin.ConsumeDeferredUpdateMode": [
+"12.2.0"
+],
 "CustomAuraButtonPrivateMixin.EnterPandemicWindow": [
 "12.1.5",
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"CustomAuraButtonPrivateMixin.GetDeferredUpdateMode": [
+"12.2.0"
 ],
 "CustomAuraButtonPrivateMixin.LeavePandemicWindow": [
 "12.1.5",
@@ -7907,8 +8253,17 @@
 "12.2.0",
 "Forever"
 ],
+"CustomAuraButtonPrivateMixin.OnAuraDisplayResumed": [
+"12.2.0"
+],
+"CustomAuraButtonPrivateMixin.OnAuraDisplaySuspended": [
+"12.2.0"
+],
 "CustomAuraButtonPrivateMixin.OnUpdate": [
 "12.1.0"
+],
+"CustomAuraButtonPrivateMixin.SetDeferredUpdateMode": [
+"12.2.0"
 ],
 "CustomAuraButtonPrivateMixin.ShouldEnableOnUpdate": [
 "12.1.0"
@@ -7920,6 +8275,15 @@
 "12.1.5",
 "12.1.7",
 "12.2.0",
+"Forever"
+],
+"CustomAuraButtonPrivateMixin.UpdatePandemicUpdateSignal": [
+"12.2.0"
+],
+"CustomAuraButtonPrivateMixin.UpdatePandemicWindow": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
 "Forever"
 ],
 "CustomAuraButtonSharedMixin.AddAuraAssignedAnimation": [
@@ -8298,6 +8662,9 @@
 "12.2.0",
 "Forever"
 ],
+"DefaultTooltipMixin.InitButtonStateTooltipScriptHandlers": [
+"12.2.0"
+],
 "DelveChallengesContainerFrameMixin.UpdateAllTalentButtonPositions": [
 "12.1.7",
 "12.2.0"
@@ -8340,6 +8707,12 @@
 "DelvesDifficultyPickerStartNewRunButtonMixin.OnShow": [
 "12.1.7",
 "12.2.0"
+],
+"DialogButtonMixin.OnLoad": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
 ],
 "DialogFrameGlowTemplate": [
 "12.1.7",
@@ -8569,6 +8942,15 @@
 "EditModeActionBarSystemMixin.UpdateSystemSettingFlyoutsStride": [
 "12.2.0"
 ],
+"EditModeBaseDialogMixin.FocusGamepad": [
+"12.2.0"
+],
+"EditModeBaseDialogMixin.SetupGamepad": [
+"12.2.0"
+],
+"EditModeBaseDialogMixin.UnfocusGamepad": [
+"12.2.0"
+],
 "EditModeBossFrameSystemMixin": [
 "12.2.0"
 ],
@@ -8719,6 +9101,13 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"EditModeImportLayoutDialogMixin.FocusGamepad": [
+"12.2.0"
+],
+"EditModeLossOfControlSystemMixin.ApplySystemAnchor": [
+"12.1.7",
+"12.2.0"
 ],
 "EditModeMainActionBarEndCapLeftSystemTemplate": [
 "12.1.7",
@@ -8922,6 +9311,12 @@
 "EncounterJournal_GetDisplayedJourneyFactionID": [
 "12.2.0"
 ],
+"EncounterTimelineTimerViewMixin.OnViewActivated": [
+"12.2.0"
+],
+"EncounterTimelineTrackViewMixin.OnViewActivated": [
+"12.2.0"
+],
 "Enum.AccountDataUpdateStatus.ContentSetTooLarge": [
 "12.1.7",
 "12.2.0"
@@ -8982,6 +9377,9 @@
 ],
 "Enum.ActionBarSpellTypeRestriction.WoWHackUltimateActions": [
 "12.1.7",
+"12.2.0"
+],
+"Enum.AuctionHouseError.NotAuctionable": [
 "12.2.0"
 ],
 "Enum.AuctionHouseError.SelfFound": [
@@ -9059,6 +9457,9 @@
 "Enum.BindingContext.ReservedFutureFeatureBinding01": [
 "12.1.0",
 "12.1.5"
+],
+"Enum.BnetAccountFlag.DisableBlueprintExport": [
+"12.2.0"
 ],
 "Enum.BnetAccountFlag.Unused": [
 "12.1.7",
@@ -10069,6 +10470,15 @@
 "Enum.EditModeActionBarSetting.FlyoutsStride": [
 "12.2.0"
 ],
+"Enum.EditModeDamageMeterSetting.ObsoleteDeprecated": [
+"12.2.0"
+],
+"Enum.EditModeDamageMeterSetting.ObsoleteReuse1": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
 "Enum.EditModeGamepadMainActionBarSetting": [
 "12.1.7",
 "12.2.0",
@@ -10385,6 +10795,9 @@
 "Enum.FragmentID.FHousingShowcaseData": [
 "12.2.0"
 ],
+"Enum.FragmentID.FHousingShowcasePlayerVisit": [
+"12.2.0"
+],
 "Enum.FragmentID.RemoteMirrorState": [
 "12.1.7",
 "12.2.0"
@@ -10598,6 +11011,15 @@
 "Forever"
 ],
 "Enum.HouseEditorPlayerType.ShowcaseVisitor": [
+"12.2.0"
+],
+"Enum.HousingCatalogSortType.DateAcquired": [
+"12.2.0"
+],
+"Enum.HousingCatalogSortType.Expansion": [
+"12.2.0"
+],
+"Enum.HousingCatalogSortType.PlacementCost": [
 "12.2.0"
 ],
 "Enum.HousingResult.IncorrectInstanceType": [
@@ -10941,6 +11363,15 @@
 "12.2.0",
 "Forever"
 ],
+"Enum.ItemSubclassFlag.WeaponsubclassDeprecatedReuseMe": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"Enum.ItemSubclassFlag.WeaponsubclassRangednoattackpowerDeprecated": [
+"12.2.0"
+],
 "Enum.LFGEntryVoiceMode": [
 "12.1.7",
 "12.2.0",
@@ -11283,6 +11714,24 @@
 ],
 "Enum.PlayerCompanionRole.Tank": [
 "12.2.0"
+],
+"Enum.PlayerCurrencyFlagsDbFlags.Deprecated1": [
+"12.2.0"
+],
+"Enum.PlayerCurrencyFlagsDbFlags.Deprecated2": [
+"12.2.0"
+],
+"Enum.PlayerCurrencyFlagsDbFlags.Reuse1": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"Enum.PlayerCurrencyFlagsDbFlags.Reuse2": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
 ],
 "Enum.PlayerDataElementAccountFlags": [
 "12.1.5",
@@ -14145,6 +14594,10 @@
 "12.1.7",
 "12.2.0"
 ],
+"Enum.ViewRaidSize.Twenty": [
+"12.2.0",
+"Forever"
+],
 "Enum.VoiceChatStatusCode.PlayerVoiceChatAgeVerificationRestricted": [
 "12.1.7",
 "12.2.0",
@@ -15028,6 +15481,24 @@
 "12.1.7",
 "12.2.0"
 ],
+"FriendsListSocialCardMixin.AnchorSecondaryTextLineBelow": [
+"12.2.0"
+],
+"FriendsListSocialCardMixin.HasCharacterRuleSetOrServerToDisplay": [
+"12.2.0"
+],
+"FriendsListSocialCardMixin.RefreshCharacterRuleSetOrServerDisplayText": [
+"12.2.0"
+],
+"FriendsListSocialCardMixin.ShouldShowCharacterRuleSetOrServerOnSeparateLine": [
+"12.2.0"
+],
+"FriendsListUtil.BuildCharacterRuleSetOrServerAndLocationDisplayText": [
+"12.2.0"
+],
+"FriendsListUtil.BuildCharacterRuleSetOrServerDisplayText": [
+"12.2.0"
+],
 "FriendsListUtil.BuildTooltipBroadcastText": [
 "12.1.0",
 "12.1.5",
@@ -15038,6 +15509,18 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"FriendsListUtil.GetLocalizedFactionName": [
+"12.2.0"
+],
+"FriendsListUtil.HasCharacterRuleSet": [
+"12.2.0"
+],
+"FriendsListUtil.HasCharacterRuleSetOrServerToDisplay": [
+"12.2.0"
+],
+"FriendsListUtil.ShouldShowCharacterServer": [
+"12.2.0"
 ],
 "GAMEPADACTIONBUTTON1": [
 "12.1.7",
@@ -20638,6 +21121,27 @@
 "12.1.7",
 "12.2.0"
 ],
+"GroupBuffFilterEditVisualAlertMixin.GetInitialGamepadButton": [
+"12.2.0"
+],
+"GroupBuffFilterItemMixin.DisplayContextMenu": [
+"12.2.0"
+],
+"GroupBuffFilterItemMixin.OnSmartNavClick": [
+"12.2.0"
+],
+"GroupBuffFilterMixin.GetFirstItem": [
+"12.2.0"
+],
+"GroupBuffFilterMixin.IsDraggingGamepadItem": [
+"12.2.0"
+],
+"GroupBuffFilterMixin.IsDraggingItem": [
+"12.2.0"
+],
+"GroupBuffFilterSectionMixin.GetFirstItem": [
+"12.2.0"
+],
 "GroupFinderVanillaStyle_LoadUI": [
 "12.1.7",
 "Forever"
@@ -20762,6 +21266,51 @@
 "12.2.0"
 ],
 "GuestbookMessageEntryDialogTemplate": [
+"12.2.0"
+],
+"GuildBankFrameMixin.FocusGamepad": [
+"12.2.0"
+],
+"GuildBankFrameMixin.InitializeGamepad": [
+"12.2.0"
+],
+"GuildBankFrameMixin.RegisterForTransitions": [
+"12.2.0"
+],
+"GuildBankFrameMixin.SetUpGamepad": [
+"12.2.0"
+],
+"GuildBankFrameMixin.UnfocusGamepad": [
+"12.2.0"
+],
+"GuildBankFrameMixin.UninitializeGamepad": [
+"12.2.0"
+],
+"GuildBankFrameTab1": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"GuildBankFrameTab2": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"GuildBankFrameTab3": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"GuildBankFrameTab4": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"GuildBankTabMixin.Click": [
 "12.2.0"
 ],
 "GuildInviteFrame_OnHide": [
@@ -21552,7 +22101,13 @@
 "HousingShowcaseFrameMixin.AreFiltersAtDefault": [
 "12.2.0"
 ],
+"HousingShowcaseFrameMixin.GetCheckedFilterIDs": [
+"12.2.0"
+],
 "HousingShowcaseFrameMixin.GetShowcaseEntries": [
+"12.2.0"
+],
+"HousingShowcaseFrameMixin.InitializeShowcaseFilters": [
 "12.2.0"
 ],
 "HousingShowcaseFrameMixin.OnEvent": [
@@ -22018,9 +22573,6 @@
 "12.1.7",
 "Forever"
 ],
-"InputBindingManager.BindSet": [
-"12.2.0"
-],
 "InputBindingManager.BindToCoreBindingActive": [
 "12.1.7",
 "Forever"
@@ -22044,6 +22596,9 @@
 "12.2.0",
 "Forever"
 ],
+"InputBindingManager.FindStackEntry": [
+"12.2.0"
+],
 "InputBindingManager.Init": [
 "12.1.7",
 "12.2.0",
@@ -22057,9 +22612,15 @@
 "12.2.0",
 "Forever"
 ],
+"InputBindingManager.OnEvent": [
+"12.2.0"
+],
 "InputBindingManager.PeekName": [
 "12.1.7",
 "Forever"
+],
+"InputBindingManager.RefreshBindings": [
+"12.2.0"
 ],
 "InputBindingManager.RemoveSet": [
 "12.1.7",
@@ -22126,6 +22687,9 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"InputBindingSet.ContainsBinding": [
+"12.2.0"
 ],
 "InputBindingSet.GetAllBindingsUsingName": [
 "12.1.7",
@@ -22468,7 +23032,6 @@
 ],
 "InputPromptLegendMixin.AddModifierSection": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "InputPromptLegendMixin.ApplyDefaultPromptPositioning": [
@@ -22483,12 +23046,10 @@
 ],
 "InputPromptLegendMixin.ApplyEnabledStyleToModifierSection": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "InputPromptLegendMixin.ApplyFocusedStyleToModifierSection": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "InputPromptLegendMixin.ApplyFocusedStyleToPromptContainer": [
@@ -22582,12 +23143,10 @@
 ],
 "InputPromptMixin.GetDividerSpacingForPrompt": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "InputPromptMixin.GetDividerSpacingInfo": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "InputPromptMixin.GetIconDividerControl": [
@@ -22667,12 +23226,10 @@
 ],
 "InputPromptOneIconTemplate": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "InputPromptOneIconWithDividerTemplate": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "InputPromptOneIconWithTextTemplate": [
@@ -22694,6 +23251,9 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"InputPromptTwoIconWithTextDividerTemplate": [
+"12.2.0"
 ],
 "InputPromptTwoIconWithTextTemplate": [
 "12.1.7",
@@ -23172,6 +23732,117 @@
 "Forever"
 ],
 "IsStringAHexColorCode": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadBindToActionBar": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanBindToActionBar": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanDestroy": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanEquip": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanFeedPet": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanOpen": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanOpenMoreActions": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanRead": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanRepair": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanSelect": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanShare": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanSplit": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanUse": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanUseScreenAction": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanViewAppearance": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadCanWithdraw": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadDestroy": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadEquipFromCursor": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadFeedPet": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadGetBagAndSlot": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadGetItemID": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadGetItemLink": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadGetItemLocation": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadHasItem": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadIsActionEnabled": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadIsInteractable": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadIsOwned": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadOpenWithAutoLoot": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadShare": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadSplit": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadUse": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.GamepadViewAppearance": [
+"12.2.0"
+],
+"ItemButtonGamepadMixin.OnSignal": [
+"12.2.0"
+],
+"ItemButtonGamepadTemplate": [
+"12.2.0"
+],
+"ItemButtonGamepadUtil": [
+"12.2.0"
+],
+"ItemButtonGamepadUtil.CreatePromptedBindings": [
 "12.2.0"
 ],
 "ItemButtonMixin.PostOnLoad": [
@@ -25293,6 +25964,9 @@
 "12.2.0",
 "Forever"
 ],
+"LegacyMicroButtonMixin.UpdateTooltipText": [
+"12.2.0"
+],
 "LegacyPointShield": [
 "12.1.7",
 "Forever"
@@ -26086,6 +26760,9 @@
 "12.2.0",
 "Forever"
 ],
+"MainlineBankPanelTemplate": [
+"12.2.0"
+],
 "ManaAlternatePowerMixin.AreRequirementsMet": [
 "12.1.7",
 "12.2.0",
@@ -26327,6 +27004,15 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"MapQuestInfoRewardItemButtonTemplate": [
+"12.2.0"
+],
+"MapQuestInfoRewardItemMixin": [
+"12.2.0"
+],
+"MapQuestInfoRewardItemMixin.SetTooltipOwner": [
+"12.2.0"
 ],
 "MarchingAntsMixin": [
 "12.1.5",
@@ -26976,6 +27662,57 @@
 "12.1.7",
 "Forever"
 ],
+"MoneyFrameEditBoxMixin.CanDonateCarryCoin": [
+"12.2.0"
+],
+"MoneyFrameEditBoxMixin.ChangeValue": [
+"12.2.0"
+],
+"MoneyFrameEditBoxMixin.HandleCarryDonate": [
+"12.2.0"
+],
+"MoneyFrameEditBoxMixin.NeedsCarryCoin": [
+"12.2.0"
+],
+"MoneyFrameEditBoxMixin.OnFocusGained": [
+"12.2.0"
+],
+"MoneyFrameEditBoxMixin.OnFocusLost": [
+"12.2.0"
+],
+"MoneyFrameEditBoxMixin.UpdateHighlight": [
+"12.2.0"
+],
+"MoneyInputFrameMixin.DisableBindings": [
+"12.2.0"
+],
+"MoneyInputFrameMixin.EnableBindings": [
+"12.2.0"
+],
+"MoneyInputFrameMixin.ModifyIncrement": [
+"12.2.0"
+],
+"MoneyInputFrameMixin.NavigateLeft": [
+"12.2.0"
+],
+"MoneyInputFrameMixin.NavigateRight": [
+"12.2.0"
+],
+"MoneyInputFrameMixin.OnLoad": [
+"12.2.0"
+],
+"MoneyInputFrameMixin.OnShow": [
+"12.2.0"
+],
+"MoneyInputFrameMixin.OnUpdate": [
+"12.2.0"
+],
+"MoneyInputFrameMixin.ProcessDpad": [
+"12.2.0"
+],
+"MoneyInputFrameMixin.SetupGamepad": [
+"12.2.0"
+],
 "MountJournalMixin": [
 "12.1.7",
 "12.2.0"
@@ -27407,6 +28144,33 @@
 "MultiCastSummonSpellButton_Update": [
 "12.1.7",
 "Forever"
+],
+"MultiSelectFrameMixin": [
+"12.2.0"
+],
+"MultiSelectFrameMixin.OnEvent": [
+"12.2.0"
+],
+"MultiSelectFrameMixin.OnHide": [
+"12.2.0"
+],
+"MultiSelectFrameMixin.OnLoad": [
+"12.2.0"
+],
+"MultiSelectFrameMixin.OnShow": [
+"12.2.0"
+],
+"MultiSelectFrameMixin.StartDrag": [
+"12.2.0"
+],
+"MultiSelectFrameMixin.StopDrag": [
+"12.2.0"
+],
+"MultiSelectFrameMixin.UpdateDrag": [
+"12.2.0"
+],
+"MultiSelectFrameTemplate": [
+"12.2.0"
 ],
 "MultipleSpellsMixin": [
 "Forever"
@@ -28504,10 +29268,19 @@
 "12.2.0",
 "Forever"
 ],
+"PagedContentFrameBaseMixin.PostCurrentPageDisplay": [
+"12.2.0"
+],
+"PagedContentFrameBaseMixin.PreCurrentPageDisplay": [
+"12.2.0"
+],
 "PagedContentFrameBaseMixin.ShouldContinueFiller": [
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"PagedContentFrameBaseMixin.WantsSpacerBetweenGroups": [
+"12.2.0"
 ],
 "PagedSpellsTemplate": [
 "12.1.7",
@@ -29127,6 +29900,9 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"PetActionButtonMixin.PetActionButtonMixin_OnShow": [
+"12.2.0"
 ],
 "PetActionButtonMixin.UpdateButtonState": [
 "12.1.7",
@@ -29836,6 +30612,9 @@
 "12.2.0",
 "Forever"
 ],
+"Professions.ConfirmRecraftReagentReplacement": [
+"12.2.0"
+],
 "Professions.GetDefaultShowUnlearned": [
 "12.1.7",
 "12.2.0",
@@ -29850,6 +30629,9 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"Professions.GetReplacedModificationReagent": [
+"12.2.0"
 ],
 "Professions.InitChildProfessionFilter": [
 "12.1.7",
@@ -30215,6 +30997,9 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"ProfessionsRankBarMixin.AnchorFlare": [
+"12.2.0"
 ],
 "ProfessionsRankBarMixin.GetMaskWidth": [
 "12.1.7",
@@ -30693,6 +31478,9 @@
 "12.2.0",
 "Forever"
 ],
+"QuestFrameDetailPanel_OnFadingEnded": [
+"12.2.0"
+],
 "QuestFrameDetailPanel_OnHide": [
 "12.1.7",
 "12.2.0",
@@ -30705,7 +31493,6 @@
 ],
 "QuestFrame_ActivateRewardsCursor": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "QuestFrame_GeneralProgressAction": [
@@ -30743,6 +31530,9 @@
 "12.2.0",
 "Forever"
 ],
+"QuestInfoRewardItemMixin.SetTooltipOwner": [
+"12.2.0"
+],
 "QuestInfo_FadeInAlphaDependentText": [
 "12.1.7",
 "12.2.0",
@@ -30757,6 +31547,21 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"QuestItemMixin": [
+"12.2.0"
+],
+"QuestItemMixin.OnClick": [
+"12.2.0"
+],
+"QuestItemMixin.OnEnter": [
+"12.2.0"
+],
+"QuestItemMixin.OnLeave": [
+"12.2.0"
+],
+"QuestItemMixin.OnUpdate": [
+"12.2.0"
 ],
 "QuestLogCount": [
 "12.1.7",
@@ -31242,6 +32047,15 @@
 "QuickJoinToastMixin.UninitMKB": [
 "12.1.7",
 "12.2.0",
+"Forever"
+],
+"RTTSMixin.ApplyEnabledState": [
+"12.2.0"
+],
+"RTTSMixin.EvaluateState": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
 "Forever"
 ],
 "RUSSIAN_DECLENSION_PATTERNS": [
@@ -32193,6 +33007,9 @@
 "ScriptErrorsDisplayQueue.RegisterDisplayHandler": [
 "12.2.0"
 ],
+"ScriptErrorsEventFrame": [
+"12.2.0"
+],
 "ScriptErrorsFrameMixin.DisplayScriptError": [
 "12.2.0"
 ],
@@ -32562,6 +33379,66 @@
 "12.2.0",
 "Forever"
 ],
+"Settings.RegisterCVarMaskSetting": [
+"12.2.0"
+],
+"SettingsAdvancedQualitySectionMixin.NarrationGetIndexInfo": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsAdvancedQualitySectionMixin.Release": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsBindingGroupMixin": [
+"12.2.0"
+],
+"SettingsBindingGroupMixin.OnSmartNavDeselect": [
+"12.2.0"
+],
+"SettingsBindingGroupMixin.OnSmartNavSelect": [
+"12.2.0"
+],
+"SettingsBindingGroupUtil": [
+"12.2.0"
+],
+"SettingsBindingGroupUtil.Create": [
+"12.2.0"
+],
+"SettingsButtonControlMixin.AnchorButton": [
+"12.2.0"
+],
+"SettingsButtonControlMixin.EvaluateEnabled": [
+"12.2.0"
+],
+"SettingsButtonControlMixin.EvaluateName": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsButtonControlMixin.EvaluateState": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsButtonPartMixin": [
+"12.2.0"
+],
+"SettingsButtonPartMixin.CreateButton": [
+"12.2.0"
+],
+"SettingsButtonPartMixin.EvaluateName": [
+"12.2.0"
+],
+"SettingsButtonPartMixin.ReleaseButton": [
+"12.2.0"
+],
 "SettingsCategoryListMixin.EnumerateCategoryButtons": [
 "12.1.7",
 "12.2.0",
@@ -32577,34 +33454,286 @@
 "12.2.0",
 "Forever"
 ],
+"SettingsCheckboxControlMixin.ApplyEnabledState": [
+"12.2.0"
+],
+"SettingsCheckboxControlMixin.EvaluateState": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxControlMixin.IsEnabled": [
+"12.2.0"
+],
+"SettingsCheckboxControlMixin.IsLockedByOption": [
+"12.2.0"
+],
+"SettingsCheckboxControlMixin.OnCheckboxValueChanged": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxControlMixin.OnSettingValueChanged": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxControlMixin.SetValue": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxDropdownControlMixin.ApplyEnabledState": [
+"12.2.0"
+],
+"SettingsCheckboxDropdownControlMixin.EvaluateState": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxDropdownControlMixin.GetSettings": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxDropdownControlMixin.IsEnabled": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxDropdownControlMixin.OnCheckboxValueChanged": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
 "SettingsCheckboxDropdownControlMixin.OnSmartNavDeselect": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "SettingsCheckboxDropdownControlMixin.OnSmartNavSelect": [
 "12.1.7",
+"Forever"
+],
+"SettingsCheckboxDropdownControlMixin.bindingGroup": [
+"12.1.7",
 "12.2.0",
+"Forever"
+],
+"SettingsCheckboxPartMixin": [
+"12.2.0"
+],
+"SettingsCheckboxPartMixin.CreateCheckbox": [
+"12.2.0"
+],
+"SettingsCheckboxPartMixin.EvaluateCompanionEnabled": [
+"12.2.0"
+],
+"SettingsCheckboxPartMixin.GetCheckboxSetting": [
+"12.2.0"
+],
+"SettingsCheckboxPartMixin.InitCheckbox": [
+"12.2.0"
+],
+"SettingsCheckboxPartMixin.OnCheckboxSettingValueChanged": [
+"12.2.0"
+],
+"SettingsCheckboxPartMixin.OnCheckboxValueChanged": [
+"12.2.0"
+],
+"SettingsCheckboxPartMixin.PlayCheckboxSound": [
+"12.2.0"
+],
+"SettingsCheckboxPartMixin.ReleaseCheckbox": [
+"12.2.0"
+],
+"SettingsCheckboxPartMixin.SetCheckboxValue": [
+"12.2.0"
+],
+"SettingsCheckboxPartMixin.SetValue": [
+"12.2.0"
+],
+"SettingsCheckboxSliderControlMixin.ApplyEnabledState": [
+"12.2.0"
+],
+"SettingsCheckboxSliderControlMixin.EvaluateState": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxSliderControlMixin.GetSettings": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxSliderControlMixin.OnCheckboxValueChanged": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxSliderControlMixin.OnSliderValueChanged": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
 "Forever"
 ],
 "SettingsCheckboxSliderControlMixin.OnSmartNavDeselect": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "SettingsCheckboxSliderControlMixin.OnSmartNavSelect": [
 "12.1.7",
+"Forever"
+],
+"SettingsCheckboxSliderControlMixin.bindingGroup": [
+"12.1.7",
 "12.2.0",
+"Forever"
+],
+"SettingsCheckboxWithButtonControlMixin.ApplyEnabledState": [
+"12.2.0"
+],
+"SettingsCheckboxWithButtonControlMixin.EvaluateName": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxWithButtonControlMixin.EvaluateState": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxWithButtonControlMixin.OnCheckboxValueChanged": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxWithButtonControlMixin.OnSettingValueChanged": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxWithButtonControlMixin.SetValue": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxWithColorSwatchControlMixin.ApplyEnabledState": [
+"12.2.0"
+],
+"SettingsCheckboxWithColorSwatchControlMixin.EvaluateState": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxWithColorSwatchControlMixin.OnCheckboxValueChanged": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxWithColorSwatchControlMixin.OnSettingValueChanged": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
 "Forever"
 ],
 "SettingsCheckboxWithColorSwatchControlMixin.OnSmartNavDeselect": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "SettingsCheckboxWithColorSwatchControlMixin.OnSmartNavSelect": [
 "12.1.7",
+"Forever"
+],
+"SettingsCheckboxWithColorSwatchControlMixin.SetButtonState": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxWithColorSwatchControlMixin.SetValue": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsCheckboxWithColorSwatchControlMixin.bindingGroup": [
+"12.1.7",
 "12.2.0",
+"Forever"
+],
+"SettingsColorSwatchControlMixin.ApplyEnabledState": [
+"12.2.0"
+],
+"SettingsColorSwatchControlMixin.EvaluateState": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsColorSwatchControlMixin.OnSettingValueChanged": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsColorSwatchControlMixin.SetButtonState": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsColorSwatchPartMixin": [
+"12.2.0"
+],
+"SettingsColorSwatchPartMixin.CreateColorSwatch": [
+"12.2.0"
+],
+"SettingsColorSwatchPartMixin.EnableSwatchTooltipClick": [
+"12.2.0"
+],
+"SettingsColorSwatchPartMixin.InitSwatchTooltip": [
+"12.2.0"
+],
+"SettingsColorSwatchPartMixin.ReleaseColorSwatch": [
+"12.2.0"
+],
+"SettingsControlMixin.ShouldInterceptSetting": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsDropdownControlMixin.ApplyEnabledState": [
+"12.2.0"
+],
+"SettingsDropdownControlMixin.EvaluateState": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsDropdownControlMixin.InitDropdown": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
 "Forever"
 ],
 "SettingsDropdownControlMixin.OnEvent": [
@@ -32613,21 +33742,61 @@
 ],
 "SettingsDropdownControlMixin.OnSmartNavDeselect": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "SettingsDropdownControlMixin.OnSmartNavSelect": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
-"SettingsDropdownControlMixin.UpdateSelectionText": [
+"SettingsDropdownControlMixin.SetupDropdownMenu": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsDropdownControlMixin.bindingGroup": [
+"12.2.0"
+],
+"SettingsDropdownPartMixin": [
+"12.2.0"
+],
+"SettingsDropdownPartMixin.CreateDropdown": [
+"12.2.0"
+],
+"SettingsDropdownPartMixin.GetDropdownOptions": [
+"12.2.0"
+],
+"SettingsDropdownPartMixin.GetDropdownSetting": [
+"12.2.0"
+],
+"SettingsDropdownPartMixin.InitDropdown": [
+"12.2.0"
+],
+"SettingsDropdownPartMixin.OnDropdownSettingValueChanged": [
+"12.2.0"
+],
+"SettingsDropdownPartMixin.SetupDropdownMenu": [
+"12.2.0"
+],
+"SettingsDropdownPartMixin.ShouldHideSteppers": [
+"12.2.0"
+],
+"SettingsDropdownPartMixin.UpdateSelectionText": [
 "12.2.0"
 ],
 "SettingsElementHierarchyMixin.GetGameEventCallbacks": [
 "12.2.0"
 ],
 "SettingsElementHierarchyMixin.OnGameEvent": [
+"12.2.0"
+],
+"SettingsElementHierarchyMixin.RegisterGameEventCallbacks": [
+"12.2.0"
+],
+"SettingsEvaluateOnValueChangedMixin": [
+"12.2.0"
+],
+"SettingsEvaluateOnValueChangedMixin.OnSettingValueChanged": [
 "12.2.0"
 ],
 "SettingsKeybindingSectionInitializer.IsNewTagShown": [
@@ -32640,12 +33809,41 @@
 "12.2.0",
 "Forever"
 ],
-"SettingsListElementMixin.SetSmartNavCursorAnchor": [
+"SettingsListElementInitializer.InitTooltip": [
+"12.2.0"
+],
+"SettingsListElementMixin.ApplyEnabledState": [
+"12.2.0"
+],
+"SettingsListElementMixin.EvaluateEnabled": [
+"12.2.0"
+],
+"SettingsListElementMixin.EvaluateShown": [
+"12.2.0"
+],
+"SettingsListElementMixin.IsAllowed": [
+"12.2.0"
+],
+"SettingsListElementMixin.NarrationGetIndexInfo": [
+"12.1.0",
+"12.1.5",
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
+"SettingsListElementMixin.SetSmartNavCursorAnchor": [
+"12.1.7",
+"Forever"
+],
+"SettingsListElementMixin.ShouldInterceptSetting": [
+"12.2.0"
+],
 "SettingsListSectionHeaderMixin.EvaluateState": [
+"12.1.7",
+"Forever"
+],
+"SettingsListSectionHeaderMixin.NarrationGetIndexInfo": [
+"12.1.0",
+"12.1.5",
 "12.1.7",
 "Forever"
 ],
@@ -32653,10 +33851,40 @@
 "12.1.7",
 "Forever"
 ],
-"SettingsListSectionHeaderMixin.Release": [
+"SettingsListSectionHeaderMixin.UpdateTitle": [
 "12.2.0"
 ],
-"SettingsListSectionHeaderMixin.UpdateTitle": [
+"SettingsMultiSettingMixin": [
+"12.2.0"
+],
+"SettingsMultiSettingMixin.GetCheckboxSetting": [
+"12.2.0"
+],
+"SettingsMultiSettingMixin.GetDropdownOptions": [
+"12.2.0"
+],
+"SettingsMultiSettingMixin.GetDropdownSetting": [
+"12.2.0"
+],
+"SettingsMultiSettingMixin.GetSettings": [
+"12.2.0"
+],
+"SettingsMultiSettingMixin.GetSliderSetting": [
+"12.2.0"
+],
+"SettingsMultiSettingMixin.OnCheckboxValueChanged": [
+"12.2.0"
+],
+"SettingsMultiSettingMixin.SetPartNarrationDescription": [
+"12.2.0"
+],
+"SettingsNewTagFrameMixin": [
+"12.2.0"
+],
+"SettingsNewTagFrameMixin.ApplyNewTag": [
+"12.2.0"
+],
+"SettingsNewTagFrameMixin.ApplyNewTagForVariable": [
 "12.2.0"
 ],
 "SettingsPanelMixin.ActivateCategory": [
@@ -32728,15 +33956,96 @@
 "12.2.0",
 "Forever"
 ],
+"SettingsRowMixin": [
+"12.2.0"
+],
+"SettingsRowMixin.Init": [
+"12.2.0"
+],
+"SettingsRowMixin.NarrationGetIndexInfo": [
+"12.2.0"
+],
+"SettingsRowMixin.OnLoad": [
+"12.2.0"
+],
+"SettingsRowMixin.Release": [
+"12.2.0"
+],
+"SettingsSliderControlMixin.ApplyEnabledState": [
+"12.2.0"
+],
+"SettingsSliderControlMixin.EvaluateState": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsSliderControlMixin.OnSettingValueChanged": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
+"SettingsSliderControlMixin.OnSliderValueChanged": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
+"Forever"
+],
 "SettingsSliderControlMixin.OnSmartNavDeselect": [
 "12.1.7",
-"12.2.0",
 "Forever"
 ],
 "SettingsSliderControlMixin.OnSmartNavSelect": [
 "12.1.7",
+"Forever"
+],
+"SettingsSliderControlMixin.bindingGroup": [
+"12.1.7",
 "12.2.0",
 "Forever"
+],
+"SettingsSliderPartMixin": [
+"12.2.0"
+],
+"SettingsSliderPartMixin.CreateSlider": [
+"12.2.0"
+],
+"SettingsSliderPartMixin.GetSliderSetting": [
+"12.2.0"
+],
+"SettingsSliderPartMixin.InitSlider": [
+"12.2.0"
+],
+"SettingsSliderPartMixin.OnSliderSettingValueChanged": [
+"12.2.0"
+],
+"SettingsSliderPartMixin.OnSliderValueChanged": [
+"12.2.0"
+],
+"SettingsSliderPartMixin.ReleaseSlider": [
+"12.2.0"
+],
+"SettingsSliderPartMixin.SetSliderValue": [
+"12.2.0"
+],
+"SettingsSmartNavMixin": [
+"12.2.0"
+],
+"SettingsSmartNavMixin.AddSmartNavVerticalJumps": [
+"12.2.0"
+],
+"SettingsSmartNavMixin.SetSmartNavCompanion": [
+"12.2.0"
+],
+"SettingsSmartNavMixin.SetSmartNavCursorAnchor": [
+"12.2.0"
+],
+"SettingsSmartNavMixin.SetSmartNavFocusable": [
+"12.2.0"
+],
+"SettingsSmartNavMixin.SetSmartNavPart": [
+"12.2.0"
 ],
 "ShapedBagSlotButtonTemplate": [
 "12.1.7",
@@ -33562,6 +34871,9 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"SmartNavigationMixin.IsCursorSuspended": [
+"12.2.0"
 ],
 "SmartNavigationMixin.IsInFocusGroup": [
 "12.1.7",
@@ -35052,9 +36364,11 @@
 "Forever"
 ],
 "StableActivePetButtonTemplateMixin.IsEnabled": [
-"12.1.7",
-"12.2.0",
 "Forever"
+],
+"StableActivePetButtonTemplateMixin.IsSlotSupported": [
+"12.1.7",
+"12.2.0"
 ],
 "StableActivePetListMixin.OnLoad": [
 "12.1.7",
@@ -35149,6 +36463,9 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"StanceButtonMixin.StanceButtonMixin_OnShow": [
+"12.2.0"
 ],
 "StanceButtonMixin.UpdateForm": [
 "12.2.0"
@@ -35419,6 +36736,12 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"StatusTrackingBarContainerMixin.UpdateStatusTrackingBarFrameTexture": [
+"12.2.0"
+],
+"StatusTrackingBarContainerMixin.UpdateStatusTrackingBarFrameTextureAtlas": [
+"12.2.0"
 ],
 "StatusTrackingManagerMixin.CheckForLayoutChange": [
 "12.1.7",
@@ -37469,9 +38792,17 @@
 "12.1.7",
 "12.2.0"
 ],
+"VoicePushToTalkMixin.ApplyEnabledState": [
+"12.2.0"
+],
 "VoicePushToTalkMixin.EvaluateState": [
 "12.1.7",
-"12.2.0",
+"Forever"
+],
+"VoicePushToTalkMixin.OnLoad": [
+"12.1.0",
+"12.1.5",
+"12.1.7",
 "Forever"
 ],
 "Voice_GetChatChannelType": [
@@ -37483,6 +38814,9 @@
 "12.1.7",
 "12.2.0",
 "Forever"
+],
+"WarbandSceneCollection_WarbandScenesAvailable": [
+"12.2.0"
 ],
 "WardrobeCollectionFrameMixin.InitItemsFilterButtonSetupMenu": [
 "12.1.7",
@@ -38120,6 +39454,9 @@
 "12.2.0",
 "Forever"
 ],
+"WorldMapNavBarMixin.OnSizeChanged": [
+"12.2.0"
+],
 "WorldMapTrackingOptionsButtonMixin.BuildGameSpecificFilterTable": [
 "12.1.7",
 "12.2.0",
@@ -38145,6 +39482,9 @@
 "12.2.0",
 "Forever"
 ],
+"WowStyle1FilterDropdownMixin.OnShow": [
+"12.2.0"
+],
 "YellowSoftCursorPointerTemplate": [
 "12.1.7",
 "12.2.0",
@@ -38154,8 +39494,8 @@
 "refs": {
 "12.1.0": "12.1.0",
 "12.1.5": "12.1.5",
-"12.1.7": "fbb18ce126862cedee284308dec404ff93fa27b1",
-"12.2.0": "74ed16a8532cde358ea16129af4d0af5678182a6",
-"Forever": "upstream/forever"
+"12.1.7": "80b603e11a77e36327fa890584004bc3eb3a6f6c",
+"12.2.0": "d5933a2b90802685e49fa74054132dffa60c145b",
+"Forever": "733304ddcbc8d5253be566457fd2e95f59985d76"
 }
 }

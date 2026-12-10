@@ -48,8 +48,8 @@ local Suite = {
     Installer = { MaybeShow = function() end },
     Print = function(message) error(message) end,
 }
-Suite.Public = function() return true end
-Suite.IsSecret = function() return false end
+local core = dofile(root .. "/tools/fixtures/core_public_values.lua")
+Suite.Public, Suite.IsSecret, Suite.Safety = core.Public, core.IsSecret, core.Safety
 for _, shared in ipairs({ "Bootstrap", "Safety", "CombatGate", "Cosmetics" }) do
     assert(loadfile(root .. "/MSUF_Suite/Appearance/" .. shared .. ".lua"))("MSUF_Suite", Suite)
 end

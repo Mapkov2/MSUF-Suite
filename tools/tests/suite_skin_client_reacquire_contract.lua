@@ -72,7 +72,8 @@ local NS = { Client = { hasSecrets = false }, Public = function() return true en
             end
         end,
     },
-    Registry = { AddListener = Noop, NotifyListeners = Noop, QueueJob = Noop, GetSurface = Noop },
+    Registry = { AddListener = Noop, NotifyListeners = Noop, QueueJob = Noop, GetSurface = Noop,
+        SetShowDeferral = function(callback) assert(type(callback) == "function") end },
     Clamp = function(value, low, high)
         value = tonumber(value) or low
         if value < low then return low end

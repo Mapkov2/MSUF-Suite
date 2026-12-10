@@ -980,13 +980,17 @@ local Suite={DB=a, DataTextSources={'None','Clock'},DataTextSourceKeys={'none','
 MSUF_NS={Client={Flavor='Mainline',IsForever=false}}
 securecallfunction=function(fn,...) return fn(...) end
 assert(loadfile(root..'/MSUF_Suite/Core/Platform.lua'))('MSUF_Suite',Suite)
-local P={Suite=Suite,HM={SkipHistoryCheckpoint=function() end},M={frame=UIParent},
+local P={Suite=Suite,listeners={},HM={SkipHistoryCheckpoint=function() end},M={frame=UIParent},
     T={Button=Widget,colors={text={}}},Tr=function(v) return v end,Combat=function() return combat end,
     Text=Widget,SetButtonText=function() end,SetTranslatedText=function() end}
 P.S={Config=function() return current end}
 P.Get=function(_,key) return current[key] end
 P.Set=function(_,key,value) writes=writes+1;current[key]=value;return true end
 assert(loadfile(root..'/MSUF_Suite_Options/Pages/DataTexts/DataTextsSourcePicker.lua'))('MSUF_Suite_Options',P)
+-- Register.lua dispatches profile changes to page listeners while the editor is open.
+Suite.Registry.AddListener(P.listeners, function(_, domain)
+    for owner, notify in pairs(P.listeners) do notify(owner, domain) end
+end)
 local anchor=Widget()
 assert(P.DataTextsSourcePicker.Open(anchor,1,1))
 local popup

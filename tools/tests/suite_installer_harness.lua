@@ -29,7 +29,7 @@ local function Widget(kind)
     function methods:SetHeight(height) self.height = height end
     function methods:GetWidth() return self.width end
     function methods:GetHeight() return self.height end
-    function methods:GetParent() return self.parent end
+    function methods:GetParent() return rawget(self, "parent") end
     function methods:SetFrameStrata(value) self.strata = value end
     function methods:GetFrameStrata() return self.strata end
     function methods:SetScale(value) self.scale = value end
@@ -125,6 +125,7 @@ function H.Setup(options)
     hooksecurefunc = function() end
     IsLoggedIn = function() return true end
     ReloadUI = function() end
+    PlaySound = function() end
     CreateFrame = function(kind, name, parent)
         local w = Widget(kind)
         w.parent = parent
@@ -261,7 +262,7 @@ end
 function H.Install(Suite)
     assert(Suite.Installer.Open())
     local frame = assert(_G.MSUFSuiteInstallFrame, "the installer window is missing")
-    for _ = 1, 4 do frame.next.scripts.OnClick() end
+    for _ = 1, 5 do frame.next.scripts.OnClick() end
     frame.next.scripts.OnClick()
     return frame
 end

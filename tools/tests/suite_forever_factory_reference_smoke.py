@@ -71,9 +71,11 @@ for _, height in ipairs({ 1440, 1080, 768 }) do
         Layout(MSUF_DB)
         return true
     end
-    local frame = H.Install(Suite)
-    assert(MSUF_ActiveProfile:find("^MSUF Suite Forever"), "the Forever profile was not installed: "
-        .. tostring(frame.status.text))
+    local compact = Suite.HostBridge.FactoryFrameCompact(true)
+    local modules = assert(Suite.ProfileIO.PrepareProfile(Suite.ForeverFactoryModuleCompact, false))
+    local ok, why = Suite.SuiteProfiles.InstallFactory("MSUF Suite Forever", compact, modules,
+        nil, nil, nil, { screenHeight = false, preserveSkinLayout = true })
+    assert(ok and MSUF_ActiveProfile == "MSUF Suite Forever", tostring(why))
     assert(#H.reported == 0, "a call raised: " .. tostring(H.reported[1]))
     for _, key in ipairs(ADAPTED) do
         local authored, conf = FRAMES[key], MSUF_DB[key]

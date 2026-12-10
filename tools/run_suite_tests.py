@@ -19,6 +19,7 @@ BRANCH = ROOT.parent
 MSUF_LEGACY = BRANCH / "_repo_backups" / "6.22"
 # MSUF 7.0: the host with icon skins (MSUF_HostAPI.GetIconSkins).
 MSUF_70 = BRANCH / "MidnightSimpleUnitFrames-7.0"
+MSUF_80 = BRANCH / "MidnightSimpleUnitFrames-8.0"
 def lua_executable():
     configured = os.environ.get("MSUF_LUA51")
     if configured:
@@ -52,6 +53,7 @@ EXTRA = {
     "suite_nameplates_friendly_visibility_contract.lua": [[], ["Forever"]],
     "suite_nameplates_friendly_rollback_contract.lua": [[], ["Forever"]],
     "suite_nameplate_extras_contract.lua": [[], ["Forever"]],
+    "suite_enemy_cast_stack_contract.lua": [[], ["12.2"]],
     "suite_dev_bar_animation_contract.lua": [[str(MSUF_70 / "tools/tests/classpower_secrets.lua")]],
     # The monitor engine lives in MSUF 7.0's Options addon.
     "suite_dev_stutter_contract.lua": [[str(MSUF_70)]],
@@ -108,7 +110,7 @@ EXTRA = {
     "suite_nameplates_inspector_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_nameplates_preview_truth_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_nameplates_shell_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
-    "suite_nameplates_search_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_nameplates_search_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_nameplate_bars_hook_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     # The shared editor shell (Menu/EditorShell.lua), once per module page that uses it; a module
     # whose page is not ported yet runs on the contract's fixture registry (the generic page).
@@ -203,8 +205,9 @@ EXTRA = {
     # The pandemic window search in German (default) and English.
     "suite_cdm_pandemic_search_contract.lua": [[], ["Mainline", "enUS"]],
     "suite_search_findability_contract.lua": [
-        [flavor, locale, str(MSUF_70)] for flavor in FLAVORS
+        [flavor, locale, str(host), *mode] for flavor in FLAVORS
         for locale in ("enUS", "enGB", "deDE", "esES", "esMX", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "zhTW")
+        for host, mode in ((MSUF_70, ()), (MSUF_80, ("conversation",)))
     ],
     "suite_skin_absorption_contract.lua": [[str(BRANCH / "MapkoSkin"), str(MSUF_LEGACY)],
                                            [str(BRANCH / "MapkoSkin"), "Forever"]],

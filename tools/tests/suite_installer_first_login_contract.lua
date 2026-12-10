@@ -68,29 +68,43 @@ for _, host in ipairs({ "MidnightSimpleUnitFrames-7.0" }) do
         H.combat = false
         Check(suite.Installer.MaybeShow("login") == true, "setup did not open after combat")
         MSUFSuiteInstallFrame:Hide()
+        firstLoad:Reset()
+        firstLoad:GetState().installReason = "no_saved_variables"
+        MSUF_ActiveProfile = "Default"
         local coreOpens, fresh = 0, true
         namespace.HostAPI = { OpenUnitFrameSetup = function(freshOnly)
             coreOpens = coreOpens + 1
             return fresh or not freshOnly
         end }
         Check(suite.Installer.MaybeShow("login"), "fresh shared setup was refused")
-        Check(coreOpens == 1 and not suite.Installer.IsOpen(), "Suite opened ahead of Core setup")
+        if forever then
+            local window = MSUFSuiteInstallFrame
+            Check(coreOpens == 0 and window:IsShown(), "fresh Forever deferred to an old Core frame picker")
+            for _ = 1, 4 do window.next.scripts.OnClick() end
+            Check(window.keepFrames.caption:GetText():find(suite.Text("OFF"), 1, true),
+                "fresh Forever kept the standalone Core frames")
+            window:Hide()
+            firstLoad:GetState().installKind = "upgrade"
+        else
+            Check(coreOpens == 1 and not suite.Installer.IsOpen(), "Suite opened ahead of Core setup")
+        end
         fresh = false
         Check(suite.Installer.MaybeShow("login"), "configured Core did not open Suite setup")
         local window = MSUFSuiteInstallFrame
         Check(window:IsShown() and not window.back:IsShown(), "configured Core entered the shared continuation")
-        for _ = 1, 3 do window.next.scripts.OnClick() end
+        for _ = 1, 4 do window.next.scripts.OnClick() end
         Check(window.keepFrames:IsShown() and window.keepFrames.caption:GetText():find(suite.Text("ON"), 1, true),
             "Suite first login must offer the full installer and default to keeping existing frames")
         window:Hide()
         Check(suite.Installer.Open(function() namespace.HostAPI.OpenUnitFrameSetup(false) end), "continuation failed to open")
         Check(window:IsShown() and window.back:IsShown(), "shared setup lost the return to Core")
         window.back.scripts.OnClick()
-        Check(coreOpens == 3 and not window:IsShown(), "Back did not return to the shared setup")
+        Check(coreOpens == (forever and 2 or 3) and not window:IsShown(), "Back did not return to the shared setup")
 
         -- Opening an already loaded Core menu can succeed with no return value.
         -- The real host boundary must still claim the first-login handoff.
         firstLoad:Reset("fresh")
+        if forever then MSUF_ActiveProfile = "Personal frames" end
         namespace.Util = { InCombat = function() return false end }
         namespace.ExportPublic = function() end
         UnitAffectingCombat = function() return false end
@@ -101,7 +115,7 @@ for _, host in ipairs({ "MidnightSimpleUnitFrames-7.0" }) do
         end
         assert(loadfile(hostRoot .. "Runtime/MSUF_HostAPI.lua"))("MidnightSimpleUnitFrames", namespace)
         Check(suite.Installer.MaybeShow("login"), "loaded Core could not claim the setup")
-        Check(coreOpens == 4 and not window:IsShown(), "loaded Core opened both setups")
+        Check(coreOpens == (forever and 3 or 4) and not window:IsShown(), "loaded Core opened both setups")
 
         Check(#H.reported == 0, "real installer raised: " .. tostring(H.reported[1]))
     end

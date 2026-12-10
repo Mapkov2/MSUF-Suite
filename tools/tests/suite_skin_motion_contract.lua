@@ -144,6 +144,7 @@ NS.IconSkin = { GetOwner = Noop, Disable = Noop, DisableOwner = Noop }
 NS.Cosmetics = { GetOwner = Noop, RestoreOwner = Noop }
 NS.CombatGate = { Cancel = Noop }
 Load("Rendering/ControlSkin.lua")
+Load("Core/SuiteOwnership.lua")
 Load("Core/PublicAPIControls.lua")
 Load("Core/PublicAPI.lua")
 Load("Core/PublicAPIMethods.lua")

@@ -9,14 +9,14 @@ local H = dofile(root .. "/tools/tests/suite_installer_harness.lua")
 -- the next free name instead of failing on every attempt.
 do
     local stale = { enabled = true, stale = true }
-    local skin = H.FakeSkin({ Default = { enabled = true }, ["MSUF Suite Forever"] = stale }, "Default")
+    local skin = H.FakeSkin({ Default = { enabled = true }, ["Pre-Midnight"] = stale }, "Default")
     local Suite = H.Setup({ root = root, forever = true, addons = { MSUF_Suite_Skin = true } })
-    assert(not MSUF_GlobalDB.profiles["MSUF Suite Forever"] and not Suite.Database.GetProfile("MSUF Suite Forever"))
+    assert(not MSUF_GlobalDB.profiles["Pre-Midnight"] and not Suite.Database.GetProfile("Pre-Midnight"))
     local frame = H.Install(Suite)
-    assert(MSUF_ActiveProfile == "MSUF Suite Forever 2", "the install failed: " .. tostring(frame.status.text))
+    assert(MSUF_ActiveProfile == "Pre-Midnight 2", "the install failed: " .. tostring(frame.status.text))
     assert(Suite.RootDB.installation.status == "complete", "the installation is still pending")
-    assert(skin.Database.GetActiveProfileName() == "MSUF Suite Forever 2", "the new skin profile is not active")
-    assert(skin.Database.GetProfile("MSUF Suite Forever") == stale, "the older skin profile was replaced")
+    assert(skin.Database.GetActiveProfileName() == "Pre-Midnight 2", "the new skin profile is not active")
+    assert(skin.Database.GetProfile("Pre-Midnight") == stale, "the older skin profile was replaced")
     assert(#H.reported == 0, "a call raised: " .. tostring(H.reported[1]))
 end
 
@@ -25,7 +25,7 @@ end
 do
     MapkoSkin = nil
     local suite = H.Setup({ root = root, forever = true })
-    local name, occupied = "MSUF Suite Forever", "MSUF3:invalid packed profile"
+    local name, occupied = "Pre-Midnight", "MSUF3:invalid packed profile"
     local database = suite.Database
     suite.RootDB.profiles[name] = occupied
     local read = database.GetProfile
@@ -51,13 +51,13 @@ do
     local Suite = H.Setup({ root = root, forever = true })
     assert(Suite.Installer.Open())
     local f = _G.MSUFSuiteInstallFrame
-    for _ = 1, 3 do f.next.scripts.OnClick() end
+    for _ = 1, 4 do f.next.scripts.OnClick() end
     f.scaleToggle.scripts.OnClick()
     f.presets[3].scripts.OnClick()
     assert(f.scaleSlider:GetValue() == 0.7 and f.scaleLabel:GetText() == "70%", "the Medium preset was not chosen")
     f.close.scripts.OnClick()
     assert(Suite.Installer.Open())
-    for _ = 1, 3 do f.next.scripts.OnClick() end
+    for _ = 1, 4 do f.next.scripts.OnClick() end
     f.scaleToggle.scripts.OnClick()
     assert(f.scaleLabel:GetText() == "100%", "the reopened setup does not start at 100 percent")
     assert(f.scaleSlider:GetValue() == 1, "the slider still shows the previous session's "
@@ -98,10 +98,10 @@ for _, forever in ipairs({ false, true }) do
     UnitGUID = function() return "Player-Setup" end
     assert(Suite.Installer.Open())
     local window = MSUFSuiteInstallFrame
-    for step = 1, 5 do
+    for step = 1, 6 do
         assert(window.close:IsShown() and window.close.caption:GetText() == Suite.Text("Skip setup"),
             "step " .. step .. " has no visible skip")
-        if step < 5 then window.next.scripts.OnClick() end
+        if step < 6 then window.next.scripts.OnClick() end
     end
     window.close.scripts.OnClick()
     assert(not Suite.Installer.IsFirstRunPending())
@@ -124,11 +124,27 @@ for _, forever in ipairs({ false, true }) do
     local opened
     Suite.Menu.Open = function(page) opened = page return true end
     local done = H.Install(Suite)
-    assert(done.next.caption:GetText() == Suite.Text("Open the editor") and done.close:IsShown())
+    assert(done.next.caption:GetText() == Suite.Text("Reload UI")
+        and done.close.caption:GetText() == Suite.Text("Reload and open editor"))
+    local reloads = 0
+    ReloadUI = function() reloads = reloads + 1 end
     H.addons.MSUF_Suite_Nameplates, H.addons.MSUF_Suite_Bags = true, true
     Suite.Suite.Config("nameplates").enabled = true
-    done.next.scripts.OnClick()
-    assert(opened == "suite_nameplates" and not done:IsShown(), "finished setup did not open the Nameplates editor")
+    H.combat = true
+    done.close.scripts.OnClick()
+    assert(reloads == 0 and not Suite.RootDB.installerEditor, "setup reloaded during combat")
+    H.combat = false
+    done.close.scripts.OnClick()
+    assert(reloads == 1 and Suite.RootDB.installerEditor and opened == nil, "setup opened the editor before reload")
+    done:Hide()
+    local guid = UnitGUID
+    UnitGUID = function() return "Other player" end
+    Suite.Installer.MaybeShow("login")
+    assert(opened == nil and Suite.RootDB.installerEditor, "a different character consumed the post-reload route")
+    done:Hide()
+    UnitGUID = guid
+    assert(Suite.Installer.MaybeShow("login") and opened == "suite_nameplates" and not Suite.RootDB.installerEditor,
+        "finished setup did not open the Nameplates editor once after reload")
     Suite.Suite.Config("nameplates").enabled = false
     Suite.Suite.Config("bags").enabled = true
     assert(Suite.Menu.OpenFirstEditor() and opened == "suite_bags", "setup opened a disabled editor")

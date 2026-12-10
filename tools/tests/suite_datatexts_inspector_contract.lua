@@ -4,8 +4,7 @@
 --    own (a style part only while the bar has its own style, then on the bar's own keys);
 --  * "Applies to" names the tab; the adapter's exact texts follow the own style;
 --  * places are named with their data (adapter.PartLabel: the list row, the breadcrumb and the page
---    search follow a data change); a bar lists its places with data and the next free one, which only
---    the All filter shows;
+--    search follow a data change); a bar lists filled places and a button to add the next source;
 --  * the bar and place actions are header chips (adapter.Actions, drawn by EditorChips) that act at
 --    once; a long "Applies to" stops where they begin;
 --  * the preset gallery overlay opens on a rebuilt page and paints its buttons' state at once;
@@ -77,14 +76,83 @@ SetScope("bar2")
 inspector = Select("background")
 assert(not inspector.chip:IsShown() and mod.scope == "bar2", "the bar tab has a duplicate scope chip")
 
--- 4. Places name their data; the next free place shows only in the All filter.
+-- 4. Places name their data. Add data opens the source picker from any selection on a bar tab.
 SetScope("bar1")
 local panel = Ui().elementPanel
 local labels = {}
 for _, row in ipairs(panel.rows) do if row.def.group == "places" then labels[row.def.key] = row.label end end
 assert(labels.place1 == P.Tr("Place %d"):format(1) .. " \194\183 " .. P.Tr("Clock"), "place 1 is not named with its data: "
     .. tostring(labels.place1))
-assert(labels.place4:find(P.Tr("Add data"), 1, true), "the free place is not named as empty")
+do
+    local add = assert(panel.positions.places, "the places list has no Add data button")
+    local popup, create = nil, P.MenuPopupPanel
+    P.MenuPopupPanel = function(...)
+        popup = create(...)
+        return popup
+    end
+    Select("bar")
+    F.MenuWorld.FireScript(panel.filterOn, "OnClick")
+    assert(add:IsVisible() and add:IsEnabled(), "Add data is hidden while only On parts show")
+    F.MenuWorld.FireScript(add, "OnClick")
+    assert(popup and popup:IsShown() and popup.bar == 1 and popup.slot == 4, "Add data did not open the next free place")
+    for _, row in ipairs(popup.rows) do
+        assert(not row:IsShown() or row.entry.key ~= "none", "an empty place offers None as data to add")
+    end
+    SetScope("bar2")
+    assert(not popup:IsShown(), "changing bars left a picker targeting the previous bar")
+    local clear, saved = {}, {}
+    for slot = 1, P.Suite.DataTextSlotLimit do
+        local key = "bar2Slot" .. slot
+        clear[key], saved[key] = 1, P.Get(ID, key)
+    end
+    assert(P.S.SetMany(ID, clear))
+    mw:RunTimers(1000)
+    Select("places")
+    for _, filter in ipairs({ panel.filterAll, panel.filterOn }) do
+        F.MenuWorld.FireScript(filter, "OnClick")
+        assert(add:IsVisible() and add:IsEnabled(), "an empty bar cannot add its first data source")
+        F.MenuWorld.FireScript(panel.keys, "OnSpacePressed")
+        assert(popup:IsShown() and popup.bar == 2 and popup.slot == 1, "Space on Places did not add to the empty bar")
+        F.MenuWorld.FireScript(popup.search, "OnEscapePressed")
+    end
+    assert(P.S.SetMany(ID, saved))
+    SetScope("allBars")
+    assert(not add:IsShown(), "All bars offers to write to an unspecified bar")
+    SetScope("bar1")
+    local setFocus, focused = popup.search.SetFocus, false
+    popup.search.SetFocus = function() focused = true end
+    F.MenuWorld.FireScript(add, "OnClick")
+    assert(focused, "Add data did not focus the source search")
+    popup.search.SetFocus = setFocus
+    popup.search:SetText("FPS")
+    F.MenuWorld.FireScript(popup.search, "OnTextChanged")
+    F.MenuWorld.FireScript(popup.search, "OnEnterPressed")
+    mw:RunTimers(1000)
+    assert(not popup:IsShown() and config.bar1Slot4 == SOURCE.fps and Ui().inspectedKey == "place4",
+        "typing FPS and pressing Enter did not add and select FPS")
+    assert(Ui().preview.slots[4]:IsShown() and panel.rowByKey.place4.text:GetText():find("FPS", 1, true)
+        and config.bar1Slot1 == SOURCE.clock and config.bar1Slot3 == SOURCE.gold, "adding FPS displaced existing data")
+    local fill, restore = {}, {}
+    for slot = 4, P.Suite.DataTextSlotLimit do
+        local key = "bar1Slot" .. slot
+        fill[key], restore[key] = SOURCE.clock, P.Get(ID, key)
+    end
+    assert(P.S.SetMany(ID, fill))
+    mw:RunTimers(1000)
+    assert(add:IsShown() and not add:IsEnabled() and P.HM.GetControlLabel(add):GetText() == P.Tr("This bar is full."),
+        "a full bar still offers a free place")
+    assert(P.S.Set(ID, "bar1Slot4", 1))
+    mw:RunTimers(1000)
+    F.MenuWorld.FireScript(add, "OnClick")
+    assert(popup:IsShown() and popup.slot == 4, "a gap before a filled place cannot be reused")
+    F.MenuWorld.FireScript(popup.search, "OnEscapePressed")
+    assert(P.Get(ID, "bar1Slot4") == 1 and P.Get(ID, "bar1Slot5") == SOURCE.clock, "cancelling the add changed the bar")
+    restore.bar1Slot4 = 1
+    assert(P.S.SetMany(ID, restore))
+    F.MenuWorld.FireScript(panel.filterAll, "OnClick")
+    mw:RunTimers(1000)
+    P.MenuPopupPanel = create
+end
 -- The breadcrumb and the page search read the same name; a data change renames all three.
 local clockName = P.Tr("Place %d"):format(1) .. " \194\183 " .. P.Tr("Clock")
 assert(Select("place1").title:GetText() == clockName, "the breadcrumb does not name the place's data: "
@@ -102,7 +170,7 @@ mw:RunTimers(1000)
 local model = panel.model
 local function Shown(key) return model.Applies(Ui(), { key = key, part = mod.registry.Part(key) }) end
 assert(Listed("place5", "bar1"), "an empty place left the registry (the searches would lose it)")
-assert(Shown("place4") and not Shown("place5"), "bar 1 lists more than its next free place")
+assert(Shown("place3") and not Shown("place4") and not Shown("place5"), "bar 1 lists empty placeholders")
 local _, on = model.Presence(Ui(), { part = mod.registry.Part("place4") })
 assert(not on and model.On(Ui(), { part = mod.registry.Part("place4"), key = "place4" }) == false,
     "the free place counts as on (the On filter would list it)")
@@ -134,8 +202,8 @@ Select("place3")
 assert(mod.rows.SetPresence(mod.registry.Part("place3"), "bar1", false) ~= false, "the place switch did not turn off")
 mw:RunTimers(1000)
 panel, model = Ui().elementPanel, Ui().elementPanel.model
-assert(P.Get(ID, "bar1Slot3") == 1 and Shown("place3") and not Shown("place4"),
-    "Remove data did not empty the place and move the free place up")
+assert(P.Get(ID, "bar1Slot3") == 1 and not Shown("place3") and Ui().inspectedKey == "places" and panel.positions.places:IsEnabled(),
+    "Remove data did not free the place for another source")
 assert(Chips("places").add, "Places has no Add data chip")
 assert(not Chips("place1").move, "a place shows the bar's chips")
 assert(P.S.Set(ID, "bar1Slot3", SOURCE.gold))

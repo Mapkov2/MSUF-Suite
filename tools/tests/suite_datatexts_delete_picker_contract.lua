@@ -114,6 +114,8 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     P.DataTextPage.OpenBarRemoval(anchor)
     W.Fire(row.toggle, "OnEnter")
     Suite.Registry.NotifyListeners("profile", "switch")
+    -- This fixture loads the picker page without the open menu's Register.lua dispatcher.
+    P.listeners[picker](picker, "profile", "switch")
     assert(not picker:IsShown() and not outline:IsShown(), "profile switch retained the hover")
 
     P.DataTextPage.OpenBarRemoval(anchor)

@@ -1,5 +1,7 @@
 local root = assert(arg[1], "repository root required")
 local flavor = arg[2] or "Mainline"
+local secret = setmetatable({}, { __index = function() error("read secret bag-bar child") end })
+issecretvalue = function(value) return rawequal(value, secret) end
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 securecallfunction = function(fn, ...) return fn(...) end
 MSUF_NS = { Client = { Family = "Mainline", Flavor = "Mainline", IsForever = flavor == "Forever", IsRetail = flavor == "Mainline" } }
@@ -50,6 +52,7 @@ end
 S.RefreshEditMover, S.UnregisterEditElements = function() end, function() end
 NS.Skin = { SurfacesChanged = function() end }
 local backpack = { scripts = {} }
+function backpack:HasScript() return true end
 function backpack:HookScript(event, fn) self.scripts[event] = fn end
 function backpack:GetChildren() end
 BagsBar = { shown = true, alpha = .8, scripts = {}, motion = false, over = false }
@@ -60,7 +63,13 @@ function BagsBar:Show()
     if self.scripts.OnShow then self.scripts.OnShow(self) end
 end
 function BagsBar:HookScript(event, fn) self.scripts[event] = fn end
-function BagsBar:GetChildren() return backpack end
+function BagsBar:HasScript() return true end
+local restricted = { accessible = false, scripts = {}, HasScript = backpack.HasScript,
+    HookScript = backpack.HookScript, GetChildren = backpack.GetChildren }
+function restricted:CanBeAccessedInContext() return self.accessible end
+local unsupported = { HasScript = function() return false end }
+local secretScript = { HasScript = function() return secret end }
+function BagsBar:GetChildren() return secret, restricted, unsupported, secretScript, backpack end
 function BagsBar:IsMouseOver() return self.over end
 function BagsBar:IsMouseMotionEnabled() return self.motion end
 function BagsBar:SetMouseMotionEnabled(enabled) self.motion = enabled end
@@ -126,6 +135,10 @@ S.Apply("bags")
 assert(not BagsBar.shown and BagsBar.driver == "hide" and S.OwnsBlizzardSurface("bagBar"),
     "Blizzard grid ignores the existing hide setting")
 assert(S.Set("bags", "bagBarVisibility", mode.MOUSEOVER))
+assert(not restricted.scripts.OnEnter, "mouseover touched an inaccessible bag button")
+restricted.accessible = true
+S.Apply("bags")
+assert(restricted.scripts.OnEnter, "mouseover did not discover the newly accessible bag button")
 assert(BagsBar.shown and not BagsBar.driver and BagsBar.alpha == 0 and BagsBar.motion
     and not S.OwnsBlizzardSurface("bagBar"), "mouseover displaced Blizzard buttons or their skin")
 BagsBar.over = true

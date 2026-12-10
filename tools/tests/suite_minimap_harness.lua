@@ -336,7 +336,12 @@ function H.New(root, client, options)
     function F:AddRoleset(value) self.roleset = value end
     function F:SetScript(key, value) self.scripts[key] = value end
     function F:GetScript(key) return self.scripts[key] end
+    function F:HasScript(key)
+        if self.kind == "AnimationGroup" then return key == "OnPlay" or key == "OnFinished" end
+        return true
+    end
     function F:HookScript(key, value)
+        assert(self:HasScript(key) == true, "invalid script handler '" .. key .. "' on " .. self.kind)
         self.hookedScripts[key] = self.hookedScripts[key] or {}
         table.insert(self.hookedScripts[key], value)
     end

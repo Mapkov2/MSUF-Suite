@@ -23,7 +23,7 @@ local function InstallLineMethods(world)
         if not methods[name] then methods[name] = function(self, ...) self[name .. "Args"] = { ... } end end
     end
 end
-local mw = MenuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true, beforeCore = InstallLineMethods })
+local mw = MenuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true, nativeButtonLifecycle = true, beforeCore = InstallLineMethods })
 local env, M, world = mw.env, mw.M, mw.world
 local methods = world.widgets.Methods
 methods.SetTextHeight = function(self, value) self.textHeight = value end
@@ -238,7 +238,46 @@ else
         Check(opens == 1, "Open bags ran OpenAllBags from the page under the Gamepad UI")
         P.S.GamepadUI, env.OpenAllBags = gamepad, openAll
     end
-    Check(Action("move") and Action("categories"), "the top bar lost Move in Edit Mode or Edit categories")
+    local move, toolbar = Action("move"), M.dashboardToolbarEditModeButton
+    Check(move and Action("categories"), "the Bags move or categories action lost its search identity")
+    if toolbar then
+        local _, neighbor = M.frame.status.seeNewFeaturesButton:GetPoint(1)
+        Check(neighbor == toolbar and toolbar:IsShown(), "the native toggle is missing beside See New Features")
+        Check(not move:GetFontString(), "the Bags header still paints a second move button")
+        local target = { controlId = ControlId(move) }
+        local called, opened, focused, exact = M.SearchBridge.OpenSearchTarget("suite_bags", "", nil, nil, nil, target)
+        mw:RunTimers(1000)
+        local highlight = M.cache.suite_bags.wrapper._msuf2SearchHighlight
+        Check(called and opened and focused and exact and highlight and highlight:GetParent() == toolbar,
+            "the saved Bags move action did not highlight the native toolbar")
+        local state, moved = assert(env.MSUF_EditState), {}
+        local toggle, open = M.ToggleDashboardEditMode, P.S.OpenEditMode
+        local nativeClicks = 0
+        M.ToggleDashboardEditMode = function()
+            nativeClicks = nativeClicks + 1
+            state.active = not state.active
+        end
+        P.S.OpenEditMode = function(id, element)
+            state.active = true
+            moved[#moved + 1] = id .. "." .. element
+            return true
+        end
+        Nav.SelectPart("bank")
+        toolbar:Click()
+        Check(state.active and nativeClicks == 0 and moved[1] == "bags.bank", "the native toolbar did not enter the current bag mover directly")
+        Check(M.frame._msuf2EditModeParked and M.minimizedBar:IsShown(), "the selected mover did not park the menu")
+        M.RestoreMinimizedSlashMenu(M.frame)
+        mw:RunTimers(1000)
+        toolbar:Click()
+        Check(not state.active and nativeClicks == 1 and #moved == 1, "turning Edit Mode off re-entered the Bags mover")
+        local inCombat = Suite.InCombat
+        Suite.InCombat = function() return true end
+        toolbar:Click()
+        Check(#moved == 1, "a combat click dispatched a Suite mover")
+        Suite.InCombat = inCombat
+        state.active = false
+        M.ToggleDashboardEditMode, P.S.OpenEditMode = toggle, open
+    end
     -- A tool keeps its own Open action (the old tool card's id) under its switch.
     Nav.Reveal("inventoryArchive:enabled", { quiet = true })
     local toolOpen

@@ -1,4 +1,5 @@
 local root = assert(arg[1], "repository root required")
+local requiresQuantityTag = arg[2] == "12.2"
 -- Offline contract for the dungeon cast stack. Enemy cast details are secret
 -- on the live client (SecretWhenUnitSpellCastRestricted): the sentinels below
 -- raise on comparison, arithmetic, concatenation, indexing and tostring, so
@@ -56,6 +57,7 @@ local function Widget(kind)
     function w:Clear() self.cooldown = nil end
     function w:SetSpriteSheetCell(cell, rows, columns)
         assert(rows == 4 and columns == 4, "raid markers use Blizzard's 4 x 4 sheet")
+        assert(not requiresQuantityTag or not IsSecret(cell), "an untagged raid marker reached the 12.2 sprite cell")
         self.cell = cell
     end
     function w:SetCooldownFromDurationObject(duration, clearIfZero)
@@ -163,7 +165,7 @@ local S = { Install = function(_, m) module = m end, Public = function(v) return
         tonumber(hex:sub(5, 6), 16) / 255 end }
 -- The Suite's one nameplate token list (MSUF_Suite_Modules/Runtime.lua).
 S.NameplateUnits, S.NameplateUnit = dofile(root .. "/tools/tests/suite_test_support.lua").NameplateUnits(root)
-local NS = { Client = {}, Dispatch = function(callback, ...) return callback(...) end,
+local NS = { Client = { requiresQuantityTag = requiresQuantityTag }, Dispatch = function(callback, ...) return callback(...) end,
     InCombat = function() return false end }
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/EnemyCastStack.lua"))("test", { NS = NS, Suite = S })
 module.active = true
@@ -444,11 +446,23 @@ local unitA, unitB = module.ordered[1].unit, module.ordered[2].unit
 markers[unitA], markers[unitB] = Secret(), nil
 module:Refresh()
 local rowA, rowB = module.ordered[1].row, module.ordered[2].row
-assert(module.context.events.RAID_TARGET_UPDATE and rowA.marker.shown and Same(rowA.marker.cell, markers[unitA])
-    and not rowB.marker.shown, "a secret marker must reach the sprite sheet and no marker must hide the badge")
+assert(module.context.events.RAID_TARGET_UPDATE and not rowB.marker.shown, "unmarked cast showed a badge")
+if requiresQuantityTag then
+    assert(rowA.shown and not rowA.marker.shown, "12.2 must keep the cast visible when its marker is restricted")
+else
+    assert(rowA.marker.shown and Same(rowA.marker.cell, markers[unitA]), "pre-12.2 restricted marker lost its sprite")
+end
 markers[unitB] = 6
 Fire("RAID_TARGET_UPDATE")
 assert(rowB.marker.shown and rowB.marker.cell == 6, "a new raid marker did not repaint the badge")
+if requiresQuantityTag then
+    markers[unitB] = Secret()
+    Fire("RAID_TARGET_UPDATE")
+    assert(rowB.shown and not rowB.marker.shown, "previous public badge survived a restricted marker update")
+    markers[unitB] = 4
+    Fire("RAID_TARGET_UPDATE")
+    assert(rowB.marker.shown and rowB.marker.cell == 4, "badge did not recover when its marker became public")
+end
 module.config.showMarkers = false; module:Refresh()
 assert(not module.ordered[1].row.marker.shown and not module.context.events.RAID_TARGET_UPDATE,
     "switched-off markers kept the badge or the listener")

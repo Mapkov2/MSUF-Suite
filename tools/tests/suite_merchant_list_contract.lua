@@ -327,6 +327,17 @@ Check(#bought == 1 and Confirmation() and Confirmation().text == "Buy item:2 for
     "a currency purchase did not ask first")
 dialogs.Accept(Confirmation())
 Check(bought[2][1] == 2, "the confirmed currency purchase was not bought")
+Click(2, "RightButton")
+local originalCost = GetMerchantItemCostItem
+GetMerchantItemCostItem = function() return 777, 100, nil, "Valorstones" end
+dialogs.Accept(Confirmation())
+GetMerchantItemCostItem = originalCost
+Check(#bought == 2, "accepted a higher currency cost than the confirmed price")
+Click(2, "RightButton")
+MerchantFrame.selectedTab = 2
+dialogs.Accept(Confirmation())
+MerchantFrame.selectedTab = 1
+Check(#bought == 2, "bought a merchant offer after switching to buyback")
 Click(2, "LeftButton")
 Check(#picked == 1 and Confirmation(), "a left click picked up an offer that needs a confirmation")
 offers = 1

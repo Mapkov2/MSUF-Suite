@@ -24,13 +24,12 @@ dofile(arg[1] .. "/tools/tests/suite_test_support.lua").SuiteSkinBoundary(arg[1]
 MSUFSuite.InCombat = dofile(arg[1] .. "/tools/tests/suite_test_support.lua").InCombat(
     arg[1], function() return InCombatLockdown() end)
 -- The embedded skin's mandatory Suite dependency has both bridges before
--- its TOC starts. Use real providers, including the equivalent public-value
--- predicate from skin Safety, rather than an incomplete bootstrap table.
+-- its TOC starts. Appearance consumes the public-value and hierarchy readers
+-- that the core's Platform has already installed on the Suite namespace.
 do
-    local readers = {}
-    assert(loadfile(arg[1] .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", readers)
+    local core = dofile(arg[1] .. "/tools/fixtures/core_public_values.lua")
     securecallfunction = function(callback, ...) return callback(...) end
-    MSUFSuite.Public, MSUFSuite.IsSecret = readers.Safety.Public, issecretvalue
+    MSUFSuite.Public, MSUFSuite.IsSecret, MSUFSuite.Safety = core.Public, core.IsSecret, core.Safety
     MSUFSuite.Client = MSUFSuite.Client or { hasSecrets = true }
     MSUFSuite.Suite = MSUFSuite.Suite or {}
     for _, shared in ipairs({ "Bootstrap", "Safety", "CombatGate", "Cosmetics" }) do

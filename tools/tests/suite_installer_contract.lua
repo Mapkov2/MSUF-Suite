@@ -1,7 +1,8 @@
 local root = assert(arg[1], "repository root required")
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local Suite = {
-    Skin = { RegisterMenu = function() end, AnimateContent = function() end },
+    Skin = { RegisterMenu = function() end, AnimateContent = function() end,
+        EnsureEngine = function() return true end, SetEnabled = function() end },
     Client = { isForever = false, isMainline = true },
     Host = { build = "Classic" },
     RootDB = { profiles = { Default = {} } },
@@ -9,7 +10,16 @@ local Suite = {
     RetailProfileModuleCompact = "MSUFM1:MSUF3:modern-retail",
     ModernDarkModuleCompact = "MSUFM1:MSUF3:modern-dark",
     BlizzardModuleCompact = "MSUFM1:MSUF3:blizzard",
-    DarkRaidModuleCompact = "MSUFM1:MSUF3:dark-raid",
+    PreMidnightModuleCompact = "MSUFM1:MSUF3:pre-midnight",
+    PreMidnightForeverModuleCompact = "MSUFM1:MSUF3:pre-midnight-forever",
+    WayfarerModuleCompact = "MSUFM1:MSUF3:wayfarer",
+    PreMidnightFramesCompact = "MSUF3:pre-midnight-frames",
+    PreMidnightForeverFramesCompact = "MSUF3:pre-midnight-forever-frames",
+    BlizzardFramesCompact = "MSUF3:blizzard-frames",
+    ModernDarkFramesCompact = "MSUF3:modern-dark-frames",
+    PreMidnightSkinCompact = "MSKIN1:pre-midnight",
+    PreMidnightForeverSkinCompact = "MSKIN1:pre-midnight-forever",
+    ModernDarkSkinCompact = "MSKIN1:modern-dark",
     RetailProfileSkinCompact = "MSKIN1:modern-retail",
     ForeverFactoryScreenHeight = 1440,
     RetailFactorySkinCompact = "MSKIN1:modern",
@@ -124,50 +134,17 @@ Suite.ProfileIO = {
     PrepareProfile = function(text, shared)
         decodes = decodes + 1
         assert(shared == false, "installer factory was sanitized as an external import")
-        assert(text == Suite.RetailFactoryModuleCompact or text == Suite.ForeverFactoryModuleCompact
-            or text == Suite.RetailProfileModuleCompact or text == Suite.ModernDarkModuleCompact
-            or text == Suite.BlizzardModuleCompact or text == Suite.DarkRaidModuleCompact)
+        assert(text == Suite.PreMidnightModuleCompact or text == Suite.PreMidnightForeverModuleCompact
+            or text == Suite.ModernDarkModuleCompact or text == Suite.BlizzardModuleCompact or text == Suite.WayfarerModuleCompact)
         local modules = {}
         for _, id in ipairs(Suite.SuiteOrder) do modules[id] = { enabled = true } end
+        local forever = text == Suite.PreMidnightForeverModuleCompact
         modules.damageMeter = { enabled = true, bgColor = "101010", bgAlpha = 82,
-            borderColor = "333333", leftColor = "f5f5f5", barColor = text == Suite.ForeverFactoryModuleCompact
-                and "d8b66a" or "e6ecf2" }
-        modules.nameplates = { enabled = true, look = 4, nativeStyle = 2, barGeometry = 2 }
-        modules.bags.enabled = text == Suite.RetailFactoryModuleCompact
-        modules.actionbars.enabled = true
-        for _, index in ipairs({ 3, 5 }) do
-            local prefix = "bar" .. index
-            modules.actionbars[prefix .. "Buttons"], modules.actionbars[prefix .. "Rows"] = 12, 12
-            modules.actionbars[prefix .. "Size"], modules.actionbars[prefix .. "Spacing"] = 40, 2
-        end
-        if text == Suite.ForeverFactoryModuleCompact then
-            modules.actionbars.bar1Point = 8
-            modules.actionbars.bar3Point = 7
-            modules.actionbars.bar3X, modules.actionbars.bar3Y = 1039, 145
-            modules.cooldownManager.captured = false
-            modules.cooldownManager.defaultsVersion = 0
-            modules.cooldownManager.ext_anchor = 3
-            modules.cooldownManager.ext_y = -380
-            modules.cooldownManager.listsData = ""
-        end
-        if text == Suite.RetailProfileModuleCompact then
-            modules.actionbars.bar1Point, modules.actionbars.bar1X, modules.actionbars.bar1Y = 8, 10, 0
-            modules.actionbars.bar2Point, modules.actionbars.bar2X, modules.actionbars.bar2Y = 8, 9, 40
-            modules.actionbars.bar3Point, modules.actionbars.bar3X, modules.actionbars.bar3Y = 7, 2480, 236
-            modules.actionbars.bar5Point, modules.actionbars.bar5X, modules.actionbars.bar5Y = 7, 2520, 233
-            modules.dataTexts.bar1Point, modules.dataTexts.bar1X, modules.dataTexts.bar1Y = 8, 1020, 170
-            modules.minimap.x, modules.minimap.y = 0, -10
-            modules.cooldownManager.listsData = "MSUF3:authoredRetail"
-        end
-        if text == Suite.ForeverFactoryModuleCompact then
-            modules.minimap.x = -20
-            modules.xpBar.point, modules.xpBar.y = 2, -24
-        end
-        if text == Suite.RetailFactoryModuleCompact then
-            modules.cooldownManager.listsData = "MSUF3:factoryRogue"
-        end
-        return { suite = { schema = 1, globalLook = text == Suite.ForeverFactoryModuleCompact
-            and "foreverGlass" or "cleanModern", modules = modules } }
+            borderColor = "333333", leftColor = "f5f5f5", barColor = forever and "d8b66a" or "e6ecf2" }
+        modules.bags.enabled = false
+        modules.cooldownManager.listsData = "MSUF3:factoryRogue"
+        modules.actionbars.bar1Point, modules.actionbars.bar1X, modules.actionbars.bar1Y = 8, 10, 0
+        return { suite = { schema = 1, globalLook = forever and "foreverGlass" or "cleanModern", modules = modules } }
     end,
 }
 -- The installer's last step (finish: the UI scale) runs inside the profile
@@ -194,24 +171,10 @@ Suite.SuiteProfiles = {
     SkinProfileExists = function() return false end,
     InstallSuiteFactory = function(name, profile, skin, look, finish, options)
         assert(name == "Default")
-        if options and options.preserveSkinLayout then
-            assert(skin == Suite.RetailProfileSkinCompact and look == nil
-                and profile.suite.modules.dataTexts.bar1Point == 9 and profile.suite.modules.dataTexts.bar1X == 0
-                and profile.suite.modules.actionbars.bar1X == 10
-                and profile.suite.modules.minimap.x == 0,
-                "keeping current frames must preserve the authored Retail Suite layout")
-        else
-            assert(skin == (Suite.Client.isForever and Suite.ForeverFactorySkinCompact or Suite.RetailFactorySkinCompact))
-            assert(look == "cleanModern")
-            assert(profile.suite.modules.dataTexts.bar1Point == 9
-                and profile.suite.modules.dataTexts.bar1X == 0
-                and profile.suite.modules.actionbars.bar1X == 0
-                and profile.suite.modules.actionbars.bar2X == 0
-                and profile.suite.modules.actionbars.bar1Point == 8
-                and profile.suite.modules.actionbars.bar3Point == 7
-                and profile.suite.modules.minimap.x == -20,
-                "legacy Suite-only positions did not use screen anchors")
-        end
+        assert(options and options.preserveSkinLayout)
+        assert(profile.suite.modules.actionbars.bar1X == 10, "keeping the frames must preserve the Suite layout")
+        assert(skin == (Suite.Client.isForever and Suite.PreMidnightForeverSkinCompact or Suite.PreMidnightSkinCompact))
+        assert(look == nil)
         local previous = Suite.RootDB.profiles[name]
         Suite.RootDB.profiles[name] = profile
         Suite.Database.Activate(name)
@@ -222,61 +185,23 @@ Suite.SuiteProfiles = {
     end,
     InstallFactory = function(name, frames, profile, skin, look, finish, options)
         factoryCalls = factoryCalls + 1
-        assert(options and options.preserveSkinLayout, "authored Skin layout must be preserved")
-        if skin == Suite.RetailProfileSkinCompact then
-            assert(name == (Suite.Client.isForever and "Modern MSUF Suite 2" or "Modern MSUF Suite")
-                and frames == (Suite.Client.isForever and Suite.ClassicFactoryFramesCompact
-                    or MSUF_NS.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT)
-                and profile.suite.globalLook == (look or "cleanModern")
-                and options.screenHeight == false,
-                "Retail must use the original unitframe factory and the authored Suite/Skin profile")
-            assert(profile.suite.modules.actionbars.bar1X == 10
-                and profile.suite.modules.actionbars.bar2X == 9
-                and profile.suite.modules.actionbars.bar3Point == 9 and profile.suite.modules.actionbars.bar3X == -40
-                and profile.suite.modules.dataTexts.bar1Point == 9 and profile.suite.modules.dataTexts.bar1X == 0
-                and profile.suite.modules.minimap.x == 0,
-                "Retail authored positions were replaced by installer defaults")
-            local previousFrames = MSUF_ActiveProfile
-            MSUF_GlobalDB.profiles[name] = {}
-            Suite.RootDB.profiles[name] = profile
-            MSUF_ActiveProfile = name
-            Suite.Database.Activate(name)
-            return FinishInstall(finish, function()
-                MSUF_ActiveProfile = previousFrames
-                MSUF_GlobalDB.profiles[name], Suite.RootDB.profiles[name] = nil, nil
-            end, name)
+        assert(options and options.preserveSkinLayout and options.screenHeight == false)
+        if name == "Pre-Midnight" then
+            assert(look == nil and skin == (Suite.Client.isForever and Suite.PreMidnightForeverSkinCompact or Suite.PreMidnightSkinCompact))
+            assert(frames == (Suite.Client.isForever and Suite.BlizzardFramesCompact or Suite.PreMidnightFramesCompact),
+                "default layout used the wrong unit frames for this client")
+        elseif name == "Modern Dark" then
+            assert(frames == Suite.ModernDarkFramesCompact and skin == Suite.ModernDarkSkinCompact)
         end
-        -- The Forever frames carry their own screen reference (suite_forever_factory_reference_smoke.py).
-        assert(name == "MSUF Suite Forever" and options.screenHeight == false)
-        assert(frames == "MSUF3:frames")
-        assert(skin == "MSKIN1:forever")
-        assert(profile.suite.modules.chat.enabled)
-        assert(profile.suite.modules.nameplates.enabled
-            and profile.suite.modules.nameplates.look == 4
-            and profile.suite.modules.nameplates.barGeometry == 2
-            and profile.suite.modules.nameplates.nativeStyle == 2,
-            "Forever factory omitted the portable Mapko nameplate preset")
-        assert(profile.suite.modules.bags.enabled)
-        assert(profile.suite.modules.actionbars.enabled
-            and profile.suite.modules.actionbars.bar3Point == 7
-            and profile.suite.modules.actionbars.bar3X == 1039
-            and profile.suite.modules.actionbars.bar3Y == 145,
-            "Forever factory must preserve exported Action Bars settings")
-        assert(profile.suite.modules.minimap.x == -20
-            and profile.suite.modules.xpBar.point == 2
-            and profile.suite.modules.xpBar.y == -24
-            and profile.suite.modules.actionbars.bar1Point == 8,
-            "Forever factory retained display-specific offsets")
-        local cdm = profile.suite.modules.cooldownManager
-        assert(cdm.enabled and cdm.raidEssentials == true and cdm.captured == true
-            and cdm.defaultsVersion == 3
-            and cdm.def_anchor == 14 and cdm.def_side == 2
-            and cdm.def_gap == 44 and cdm.def_align == 3 and cdm.def_y == 0
-            and cdm.ext_anchor == 14 and cdm.ext_side == 1
-            and cdm.ext_gap == 22 and cdm.ext_align == 2 and cdm.ext_y == 0
-            and cdm.listsData == "MSUF3:factoryRogue",
-            "Retail Forever did not retain CDM presets and anchor its side rows to Player")
-        return FinishInstall(finish, function() end, name)
+        local previous = MSUF_ActiveProfile
+        MSUF_GlobalDB.profiles[name] = {}
+        Suite.RootDB.profiles[name] = profile
+        MSUF_ActiveProfile = name
+        Suite.Database.Activate(name)
+        return FinishInstall(finish, function()
+            MSUF_ActiveProfile = previous
+            MSUF_GlobalDB.profiles[name], Suite.RootDB.profiles[name] = nil, nil
+        end, name)
     end,
 }
 
@@ -299,7 +224,11 @@ local function FakeFrame()
     local frame = { scripts = {}, shown = true }
     local methods = {
         SetScript = function(self, name, callback) self.scripts[name] = callback end,
-        CreateFontString = function() return FakeFrame() end,
+        CreateFontString = function(self)
+            local label = FakeFrame()
+            label.parent = self
+            return label
+        end,
         CreateTexture = function() return FakeFrame() end,
         SetSize = function(self, width, height) self.width, self.height = width, height end,
         SetHeight = function(self, height) self.height = height end,
@@ -312,8 +241,12 @@ local function FakeFrame()
             self.value = value
             if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, value) end
         end,
+        GetValue = function(self) return self.value end,
+        SetTexture = function(self, texture) self.texture = texture end,
+        SetThumbTexture = function(self, thumb) self.thumb = thumb end,
         GetWidth = function(self) return self.width end,
         GetHeight = function(self) return self.height end,
+        GetParent = function(self) return rawget(self, "parent") end,
         SetClipsChildren = function(self, value) self.clipped = value end,
         SetScrollChild = function(self, child) self.child = child end,
         GetScrollChild = function(self) return self.child end,
@@ -385,7 +318,7 @@ assert(Suite.Installer.Apply())
 assert(installerFinished == 1, "completed setup did not release CDM consent")
 assert(factoryCalls == 0 and activations == 1)
 assert(Suite.RootDB.profiles.Default.suite.modules.chat.enabled)
-assert(Suite.RootDB.profiles.Default.suite.modules.bags.enabled)
+assert(not Suite.RootDB.profiles.Default.suite.modules.bags.enabled)
 assert(Suite.RootDB.profiles.Default.suite.modules.cooldownManager.raidEssentials == true
     and Suite.RootDB.profiles.Default.suite.modules.cooldownManager.listsData == "MSUF3:factoryRogue",
     "fresh Modern install should keep the bundled Rogue layout and use spec defaults elsewhere")
@@ -474,10 +407,13 @@ Suite.Installer.Open()
 local window = assert(MSUFSuiteInstallFrame)
 copies = 0
 local function CheckLayout()
-    local panels = { window.classic, window.forever, window.modernDark, window.blizzard, window.darkRaid, window.wayfarer,
+    local panels = { window.preMidnight, window.blizzard, window.modernDark, window.wayfarer,
         window.cooldowns, window.scaleToggle, window.keepFrames,
-        window.back, window.close, window.next, window.scaleSlider }
+        window.back, window.close, window.next, window.scaleSlider, window.scaleLabel }
     for _, color in ipairs(window.colors) do panels[#panels + 1] = color end
+    for _, row in ipairs(window.layoutPreview.frameColors) do
+        for _, button in ipairs(row.buttons) do panels[#panels + 1] = button end
+    end
     if rawget(window, "moduleScroll") then
         panels[#panels + 1] = window.moduleScroll
         for _, tab in pairs(window.moduleTabs) do panels[#panels + 1] = tab end
@@ -486,39 +422,67 @@ local function CheckLayout()
     for _, group in ipairs({ window.intro, rows, window.presets, window.review, window.done }) do
         for _, panel in ipairs(group) do panels[#panels + 1] = panel end
     end
+    local function Position(panel)
+        local parent = panel.parent
+        local y = panel.anchor == "TOPLEFT" and parent.height + panel.y - panel.height or panel.y
+        if parent == window then return panel.x, y end
+        assert(parent == window.scaleControls, "unexpected layout parent")
+        assert(panel.x >= 0 and y >= 0 and panel.x + panel.width <= parent.width
+            and y + panel.height <= parent.height, "scale control outside its panel")
+        return parent.x + panel.x, parent.y + y
+    end
     for i, a in ipairs(panels) do
         if a.shown then
-            assert(a.x >= 0 and a.y >= 0 and a.x + a.width <= window.width
-                and a.y + a.height <= window.height, "installer control outside frame")
+            local ax, ay = Position(a)
+            assert(ax >= 0 and ay >= 0 and ax + a.width <= window.width
+                and ay + a.height <= window.height, "installer control outside frame")
             for j = i + 1, #panels do
                 local b = panels[j]
                 if b.shown then
-                    assert(a.x + a.width <= b.x or b.x + b.width <= a.x
-                        or a.y + a.height <= b.y or b.y + b.height <= a.y,
-                        "installer controls overlap")
+                    local bx, by = Position(b)
+                    assert(ax + a.width <= bx or bx + b.width <= ax
+                        or ay + a.height <= by or by + b.height <= ay,
+                        (a == window.scaleLabel or b == window.scaleLabel) and "scale value overlaps another control"
+                            or "installer controls overlap")
                 end
             end
         end
     end
 end
-assert(window.intro[1].shown and window.colors[1].shown == false and window.classic.shown == false
-    and window.forever.shown == false)
+local levelSounds, reloads = 0, 0
+PlaySound = function(id)
+    assert(id == 888, "setup used a sound other than the stock level-up cue")
+    levelSounds = levelSounds + 1
+end
+ReloadUI = function() reloads = reloads + 1 end
+local function Advance(n)
+    for _ = 1, n do window.next.scripts.OnClick() end
+end
+assert(window.intro[1].shown and not window.colors[1].shown and not window.preMidnight.shown)
+assert(not window.layoutPreview.frameColors[1].buttons[1].shown, "welcome shows the frame color options")
 CheckLayout()
 assert(window.close.x + window.close.width < window.next.x)
-window.next.scripts.OnClick() -- welcome -> profile
-assert(window.colors[1].shown and window.classic.shown and window.forever.shown and window.cooldowns.shown
+Advance(1)
+assert(not window.colors[1].shown and window.preMidnight.shown and window.blizzard.shown and window.cooldowns.shown
     and window.cooldowns.mark.text == "ON")
-assert(window.classic.mark.text == "SELECTED" and window.colorChoice == "authored"
-    and window.forever.mark.text == "CHOOSE", "Retail must default to Modern MSUF Suite with its authored colors")
-assert(window.classic.y > window.forever.y, "Retail default must be the first profile card")
+assert(window.preMidnight.mark.text == "SELECTED" and window.colorChoice == "authored",
+    "Retail must default to Pre-Midnight with its authored colors")
+assert(window.preMidnight.y > window.blizzard.y, "Pre-Midnight must be the first profile card")
+assert(not rawget(window, "darkRaid") and not rawget(window, "classic") and not rawget(window, "forever"),
+    "retired layouts still appear in setup")
 assert(window.cooldowns.detail.height >= 30 and window.cooldowns.title.height >= 15,
     "cooldown choice must fit a title and two translated description lines")
 CheckLayout()
-assert(window.close.x + window.close.width < window.next.x)
-window.forever.scripts.OnClick() -- Retail can choose the full Forever factory
-assert(window.cooldowns.shown and window.cooldowns.mark.text == "ON",
-    "Retail Forever hid the spec cooldown choice")
-window.next.scripts.OnClick() -- profile -> modules
+window.blizzard.scripts.OnClick()
+window.preMidnight.scripts.OnClick()
+assert(levelSounds == 1, "previewing layouts played a success sound")
+Advance(1)
+assert(window.layoutPreview.frameColors[1].buttons[1].shown and not window.moduleRows[2].shown,
+    "frame colors must follow the layout before modules")
+CheckLayout()
+window.back.scripts.OnClick()
+assert(levelSounds == 2, "Back played a success sound")
+Advance(2)
 assert(window.moduleRows[2].shown)
 CheckLayout()
 local viewport = assert(rawget(window, "moduleScroll"), "large module catalogs need a bounded scroll viewport")
@@ -554,6 +518,12 @@ assert(window.scaleToggle.shown and not window.scaleSlider.shown and not viewpor
 CheckLayout()
 window.scaleToggle.scripts.OnClick()
 CheckLayout()
+assert(window.scaleControls.shown and window.scaleSlider.shown and window.scaleLabel.shown)
+assert(window.scaleLabel.parent == window.scaleControls, "scale panel background covers the percentage")
+assert(window.scaleLabel.x > window.scaleSlider.x + window.scaleSlider.width,
+    "scale value does not have its own space beside the slider")
+assert(rawget(window.scaleSlider, "template") == nil and window.scaleSlider.thumb.texture:find("msuf_slider_thumb.tga", 1, true),
+    "installer slider is missing the MSUF thumb")
 window.presets[3].scripts.OnClick()
 assert(window.scaleSlider.value == 0.7 and window.scaleLabel.text == "70%")
 window.scaleSlider.scripts.OnValueChanged(nil, 0.75)
@@ -561,47 +531,50 @@ window.next.scripts.OnClick() -- scaling -> review
 assert(window.review[1].shown and window.next.caption.text == "Install")
 CheckLayout()
 window.next.scripts.OnClick() -- install
-assert(factoryCalls == 1 and Suite.RootDB.installation.profile == "forever")
--- The legacy initial profile plus five authored card profiles decode once each.
--- Module clicks, palette swatches and repeated page paints reuse the cache.
-assert(decodes == 6, "the installer decoded a factory profile " .. decodes .. " times")
+assert(factoryCalls == 1 and Suite.RootDB.installation.profile == "preMidnight")
+-- Module clicks and repeated page paints reuse the four decoded factories.
+assert(decodes == 4, "the installer decoded a factory profile " .. decodes .. " times")
 -- The install copies the cached factory; nameplates are already bundled.
 assert(copies == 1, "the installer copied the factory profile " .. copies .. " times")
-assert(Suite.RootDB.installation.raidEssentials == true
-    and Suite.RootDB.installation.foreverAnchorRevision == 1,
-    "Retail Forever did not record its CDM spec and anchor defaults")
+assert(Suite.RootDB.installation.raidEssentials == true, "Retail setup did not save its CDM choice")
 assert(Suite.RootDB.installation.moduleOverrides.bags == true)
 assert(Suite.RootDB.installation.uiScaleEnabled and Suite.RootDB.installation.uiScale == 0.75)
 assert(scaleChanges[#scaleChanges][1] == "global" and scaleChanges[#scaleChanges][2] == 0.75)
-assert(window.done[1].shown and window.next.caption.text == "Open the editor")
+assert(window.done[1].shown and window.next.caption.text == "Reload UI")
+assert(levelSounds == 7 and reloads == 0, "an accepted step missed its cue or installation reloaded too early")
+local installed = Suite.RootDB.installation
+Advance(1)
+assert(reloads == 1 and Suite.RootDB.installation == installed, "finish did not reload the applied profile")
 assert(rawget(window, "openModules") == nil and rawget(window, "modulesHint") == nil,
     "the completed installer still points to the removed Suite Modules page")
 CheckLayout()
 Suite.Client.isForever = true
 Suite.Installer.Open()
 window.next.scripts.OnClick()
-assert(window.forever.mark.text == "SELECTED" and window.colorChoice == "authored"
-    and window.classic.mark.text == "CHOOSE" and not window.cooldowns.shown,
-    "Forever must default to its complete Forever factory")
-assert(window.forever.y > window.classic.y, "Forever default must be the first profile card")
+assert(window.preMidnight.mark.text == "SELECTED" and window.colorChoice == "authored" and not window.cooldowns.shown,
+    "Forever must default to Pre-Midnight")
+assert(Suite.InstallerProfiles.FrameLayout("preMidnight") == "blizzard",
+    "Forever Pre-Midnight did not select Blizzard frames")
 assert(viewport:GetVerticalScroll() == 0, "reopening setup must reset the module scroll position")
 CheckLayout()
 Suite.Client.isForever = false
-MSUF_GetPixelPerfectScale = function() return 768 / 2160 end
-Suite.Installer.Open()
-window.next.scripts.OnClick() -- profile
-window.next.scripts.OnClick() -- modules
-window.next.scripts.OnClick() -- scaling
-window.keepFrames.scripts.OnClick() -- isolate the successful pixel-scale transaction
-window.scaleToggle.scripts.OnClick()
-window.presets[1].scripts.OnClick()
-assert(window.scaleLabel.text == "35.56%", "4K pixel scale was clipped to slider minimum")
-window.next.scripts.OnClick() -- review
-window.next.scripts.OnClick() -- install
-assert(Suite.RootDB.installation.uiScalePreset == "pixel"
-    and Suite.RootDB.installation.uiScale == 768 / 2160
-    and scaleChanges[#scaleChanges][2] == 768 / 2160,
-    "pixel-perfect selection lost its exact screen scale")
+MSUF_ActiveProfile = "Default"
+for _, pixelCase in ipairs({ { 2160, "35.56%", "36%" }, { 640, "120.00%", "120%" } }) do
+    local expected = 768 / pixelCase[1]
+    MSUF_GetPixelPerfectScale = function() return expected end
+    Suite.Installer.Open()
+    Advance(4)
+    window.keepFrames.scripts.OnClick()
+    window.scaleToggle.scripts.OnClick()
+    window.presets[1].scripts.OnClick()
+    assert(window.scaleLabel.text == pixelCase[2], "pixel-perfect label lost its exact value")
+    assert(window.layoutPreview.viewport.text:find(pixelCase[3], 1, true), "preview rounded to the slider maximum")
+    CheckLayout()
+    Advance(2)
+    assert(Suite.RootDB.installation.uiScalePreset == "pixel"
+        and Suite.RootDB.installation.uiScale == expected
+        and scaleChanges[#scaleChanges][2] == expected, "pixel-perfect selection lost its exact screen scale")
+end
 -- An unreadable pixel-perfect scale makes an invalid scale: both host paths
 -- refuse before the profile install.
 MSUF_GetPixelPerfectScale = function() return 0 / 0 end
@@ -609,6 +582,7 @@ for _, api in ipairs({ hostAPI, false }) do
     UseHost(api or nil)
     Suite.Installer.Open()
     window.next.scripts.OnClick() -- profile
+    window.next.scripts.OnClick() -- colors
     window.next.scripts.OnClick() -- modules
     window.next.scripts.OnClick() -- scaling
     if not window.scaleSlider.shown then window.scaleToggle.scripts.OnClick() end
@@ -627,6 +601,7 @@ for _, api in ipairs({ hostAPI, false }) do
     UseHost(api or nil)
     Suite.Installer.Open()
     window.next.scripts.OnClick() -- profile
+    window.next.scripts.OnClick() -- colors
     window.next.scripts.OnClick() -- modules
     window.next.scripts.OnClick() -- scaling
     if not window.scaleSlider.shown then window.scaleToggle.scripts.OnClick() end
@@ -646,6 +621,7 @@ Suite.Installer.Open()
 window.next.scripts.OnClick() -- profile
 window.cooldowns.scripts.OnClick()
 assert(window.cooldowns.mark.text == "OFF", "Retail onboarding must allow Blizzard CDM")
+window.next.scripts.OnClick() -- colors
 window.next.scripts.OnClick() -- modules
 window.next.scripts.OnClick() -- scaling
 window.keepFrames.scripts.OnClick() -- explicitly retain current frames and personal CDM lists
@@ -658,77 +634,25 @@ assert(Suite.RootDB.installation.raidEssentials == false
     and Suite.RootDB.profiles.Default.suite.modules.cooldownManager.spellsData == "MSUF3:spells",
     "Modern onboarding must retain personal CDM lists while applying the chosen default")
 
+-- Palette selection applies only to the compatible layout and reuses the factory.
 Suite.Installer.Open()
-window.next.scripts.OnClick() -- welcome -> profile
-window.classic.scripts.OnClick()
-window.colors[2].scripts.OnClick() -- choose Midnight Blue independently from Retail layout
-assert(window.classic.mark.text == "SELECTED"
-    and window.colorChoice == "midnight"
-    and window.review[1].shown == false,
-    "Classic MSUF is not a separate setup choice")
-local repairsBeforeRetail = resourceRepairs
-assert(Suite.Installer.Apply()
-    and Suite.RootDB.installation.profile == "classic"
-    and MSUF_ActiveProfile == "Modern MSUF Suite"
-    and Suite.RootDB.profiles[MSUF_ActiveProfile].suite.globalLook == "midnight"
-    and Suite.RootDB.profiles[MSUF_ActiveProfile].suite.modules.cooldownManager.listsData == "MSUF3:authoredRetail",
-    "Classic MSUF did not install complete frames with its palette")
-assert(resourceRepairs == repairsBeforeRetail and Suite.RootDB.installation.resourceStackRevision == 1,
-    "Retail installer changed the unitframe factory resource layout")
-Suite.Client.isForever = true
-Suite.Installer.Open()
-window.next.scripts.OnClick() -- welcome -> profiles
-window.classic.scripts.OnClick()
-assert(Suite.Installer.Apply() and MSUF_ActiveProfile == "Modern MSUF Suite 2"
-    and Suite.RootDB.installation.profile == "classic",
-    "Forever Classic selection did not import the bundled non-Forever MSUF frames")
-Suite.Client.isForever = false
-
--- Changing colors does not select another layout. Explicit choices survive
--- layout switches; reopening starts from the client default again.
-Suite.Installer.Open()
-window.next.scripts.OnClick()
+Advance(1)
+window.modernDark.scripts.OnClick()
 for _, choice in ipairs(window.colors) do
+    assert(choice.shown, "a Modern Dark palette was removed")
     choice.scripts.OnClick()
-    assert(window.classic.mark.text == "SELECTED" and window.colorChoice == choice.look)
-    window.forever.scripts.OnClick()
-    assert(window.forever.mark.text == "SELECTED" and window.colorChoice == choice.look,
-        "switching layout reset the chosen colors")
-    window.classic.scripts.OnClick()
-    assert(window.colorChoice == choice.look)
-end
--- Stage a Forever profile with Clean Modern colors, retaining its geometry
--- and screen reference through the real installer's transaction arguments.
-local paletteFactory = Suite.SuiteProfiles.InstallFactory
-Suite.SuiteProfiles.InstallFactory = function(_, frames, profile, skin, look, finish, options)
-    assert(frames == Suite.ForeverFactoryFramesCompact and skin == Suite.ForeverFactorySkinCompact
-        and look == "cleanModern" and profile.suite.globalLook == "cleanModern"
-        and profile.suite.modules.actionbars.bar3X == 1039 and options.screenHeight == false,
-        "color and layout choices were not independent at installation")
-    return FinishInstall(finish, function() end, "Colors")
+    assert(window.modernDark.mark.text == "SELECTED" and window.colorChoice == choice.look)
 end
 window.colors[5].scripts.OnClick()
-window.forever.scripts.OnClick()
-assert(Suite.Installer.Apply() and Suite.RootDB.installation.layout == "forever"
-    and Suite.RootDB.installation.look == "cleanModern")
-Suite.SuiteProfiles.InstallFactory = paletteFactory
+assert(Suite.Installer.Apply() and Suite.RootDB.installation.profile == "modernDark"
+    and Suite.RootDB.installation.look == "cleanModern"
+    and Suite.RootDB.profiles[MSUF_ActiveProfile].suite.globalLook == "cleanModern",
+    "explicit Clean Modern did not restyle Modern Dark")
 Suite.Installer.Open()
-window.next.scripts.OnClick()
-assert(window.classic.mark.text == "SELECTED" and window.colorChoice == "authored")
--- Choosing the default-named palette explicitly still recolors the
--- authored layout; Profile colors is the only choice that preserves it.
-local explicitFactory = Suite.SuiteProfiles.InstallFactory
-Suite.SuiteProfiles.InstallFactory = function(_, _, profile, skin, look, finish)
-    assert(look == "cleanModern" and skin == Suite.RetailProfileSkinCompact
-        and profile.suite.globalLook == "cleanModern", "explicit Clean Modern was treated as authored colors")
-    return FinishInstall(finish, function() end, "ExplicitColors")
-end
-window.colors[5].scripts.OnClick()
-assert(Suite.Installer.Apply())
-Suite.SuiteProfiles.InstallFactory = explicitFactory
--- The scale is the profile transaction's last step: a scale MSUF refuses at
--- apply rolls the Forever install back, so the retry installs "MSUF Suite
--- Forever" again, never a "MSUF Suite Forever 2".
+Advance(1)
+assert(window.preMidnight.mark.text == "SELECTED" and window.colorChoice == "authored")
+
+-- A refused scale rolls back a new profile so a retry can reuse its name.
 local created, installFactory = {}, Suite.SuiteProfiles.InstallFactory
 Suite.SuiteProfiles.InstallFactory = function(name, _, _, _, _, finish)
     created[#created + 1] = name
@@ -740,20 +664,20 @@ hostRefusal = "invalid"
 Suite.Client.isForever = true
 Suite.Installer.Open()
 window.next.scripts.OnClick()
-window.forever.scripts.OnClick()
+window.blizzard.scripts.OnClick()
 local installedBefore = Suite.RootDB.installation
 local refusedForever, foreverWhy = Suite.Installer.Apply()
 assert(refusedForever == false and foreverWhy == "MSUF refused this UI scale"
-    and Suite.RootDB.installation == installedBefore and not MSUF_GlobalDB.profiles["MSUF Suite Forever"],
+    and Suite.RootDB.installation == installedBefore and not MSUF_GlobalDB.profiles["MSUF Blizzard"],
     "a scale MSUF refused at apply left the Forever profile behind")
 hostRefusal = nil
-assert(Suite.Installer.Apply() and #created == 2 and created[2] == "MSUF Suite Forever"
-    and Suite.RootDB.installation.profile == "forever",
+assert(Suite.Installer.Apply() and #created == 2 and created[2] == "MSUF Blizzard"
+    and Suite.RootDB.installation.profile == "blizzard",
     "the retry after a refused scale installed a second Forever profile")
 Suite.SuiteProfiles.InstallFactory = installFactory
 UseHost(nil)
 Suite.Client.isForever = false
-MSUF_GlobalDB.profiles["MSUF Suite Forever"] = nil
+MSUF_GlobalDB.profiles["MSUF Blizzard"] = nil
 
 -- Texts use the Suite localization in every language: MSUF's table by English
 -- key, where MSUF's own wording comes first and MSUF_Suite/Locales adds the
@@ -795,7 +719,9 @@ assert(window.title.text == welcome and window.next.caption.text == "Fortfahren"
 Suite.IsCombatLocked = function() return true end
 local refused, refusal = Suite.Installer.Apply()
 assert(not refused and refusal == "Finish combat first.", "the installer translated a refusal before showing it")
-for _ = 1, 5 do window.next.scripts.OnClick() end
+local beforeRefusal = levelSounds
+Advance(6)
+assert(levelSounds == beforeRefusal + 5, "a failed install played a success cue")
 assert(window.status.text == "|cffff6666" .. combat .. "|r",
     "the installer status line did not translate the refusal")
 Suite.IsCombatLocked = function() return false end
@@ -824,7 +750,7 @@ do
     GameTooltip.AddLine, Suite.Suite.Availability = nil, nil
     assert(GameTooltip.text == "Discussion" and lines[1] == "Description du chat",
         "a module tooltip shows its English catalog title or description")
-    for _ = 1, 4 do window.next.scripts.OnClick() end
+    Advance(5)
     assert(window.review[2].detail.text:find("^%d+ sur %d+ activÃƒÆ’Ã‚Â©s"),
         "the module count is not one translated format: " .. tostring(window.review[2].detail.text))
     chat.title, chat.description = "chat", nil

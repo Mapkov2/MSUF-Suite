@@ -143,6 +143,7 @@ Frame = function(parent)
     f.events = {}
     function f:RegisterEvent(event) self.events[event] = true end
     function f:UnregisterEvent(event) self.events[event] = nil end
+    function f:UnregisterAllEvents() self.events = {} end
     function f:SetScale(scale) self.scale = scale end
     function f:GetEffectiveScale()
         return (self.scale or 1) * (self.parent and self.parent:GetEffectiveScale() or 1)

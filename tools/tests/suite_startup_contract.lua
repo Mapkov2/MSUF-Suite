@@ -49,7 +49,10 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
     IsLoggedIn = function() return loggedIn end
     MSUFSuiteDB, MapkoSkinDB = stored, legacy
     MSUF2 = nil
-    MSUF_NS.FirstLoad6 = hostPending and { IsFirstRunPending = function() return true end } or nil
+    MSUF_NS.FirstLoad6 = hostPending and {
+        IsFirstRunPending = function() return true end,
+        GetState = function() return { installKind = "fresh", status = "pending" } end,
+    } or nil
     MapkoSkin = oldRunning and { Suite = { started = true } } or nil
     local owner = {
         Client = { isForever = staleRegenFlag == true, IsAddOnLoaded = function() return false end },
@@ -66,6 +69,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
         Dispatch = Dispatch,
         PublicText = PublicText,
         Finite = Finite,
+        RGB = function() return 1, 1, 1 end,
         -- The modules Startup.lua drives (MapkoSkin.lua, Profiles.lua, Menu.lua,
         -- Installer.lua): no legacy skin database, nothing else to do here.
         Skin = { LoadLegacyDatabase = function() return false end, EnsureEngine = Noop, SetEnabled = Noop,

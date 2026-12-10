@@ -319,6 +319,8 @@ def main():
                            ("ModernDarkFactory.lua", "ModernDarkFramesCompact"),
                            ("ModernDarkFactory.lua", "ModernDarkUnitFramesCompact"),
                            ("BlizzardFactory.lua", "BlizzardModuleCompact"),
+                           ("BlizzardFactory.lua", "BlizzardFramesCompact"),
+                           ("PreMidnightFactory.lua", "PreMidnightFramesCompact"),
                            ("DarkRaidFactory.lua", "DarkRaidModuleCompact"),
                            ("WayfarerFactory.lua", "WayfarerModuleCompact"),
                            ("PreMidnightFactory.lua", "PreMidnightModuleCompact"),

@@ -170,6 +170,7 @@ if not os.getenv("SUITE_A1_MEASURE_ONLY") then
     assert(refreshed > 0, "unchanged registration skipped host handle refresh")
 end
 local barMover = assert(W.movers["MSUFSuite.dataTexts/bar1"])
+Enter()
 assert(S.SetMany("dataTexts", { bar1FullScreen = false, bar1Vertical = false, bar1Layout = 1 }))
 local oldWidth = barMover.getFrame():GetWidth()
 assert(S.Set("dataTexts", "bar1Width", 321))
@@ -183,7 +184,6 @@ if not os.getenv("SUITE_A1_MEASURE_ONLY") then
     assert(barMover.receiptEnabled == false, "disabled bar left its mover visible")
 end
 assert(S.Set("dataTexts", "bar1Enabled", true))
-S.SetEditMode(false)
 assert(S.Set("dataTexts", "bar1Name", "Renamed"))
 assert(W.movers["MSUFSuite.dataTexts/bar1"].label == "Renamed", "renamed mover label is stale")
 assert(S.Set("dataTexts", "enabled", false))
@@ -202,6 +202,7 @@ copy.suite.modules.dataTexts.bar1Name = "Other profile"
 assert(db.CreateFromProfile("A1 test profile", copy) and db.Activate("A1 test profile"))
 assert(W.movers["MSUFSuite.dataTexts/bar1"].label == "Other profile")
 assert(db.Activate(activeName) and W.movers["MSUFSuite.dataTexts/bar1"].label == "Renamed")
+Leave()
 -- A nested/follower apply already paints the new state. Do not paint it again
 -- when the outer Edit Mode loop reaches that module.
 local owners

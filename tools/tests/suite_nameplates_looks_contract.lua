@@ -554,6 +554,17 @@ do
     private.Level.PaintNative(ufA, "enemy")
     private.Level.Paint(ufA, "enemy", "nameplate1")
     assert(module.levelLabels[ufA].shown, "the Suite number did not take over after masking the native badge")
+    local effectiveLevel = UnitEffectiveLevel
+    UnitEffectiveLevel = function() return -1 end
+    levelValue = 80
+    private.Level.Paint(ufA, "enemy", "nameplate1")
+    assert(module.levelLabels[ufA].text == 80, "Forever hid a known enemy level behind its unknown effective level")
+    for _, raw in ipairs({ -1, 0, Secret(80) }) do
+        levelValue = raw
+        private.Level.Paint(ufA, "enemy", "nameplate1")
+        assert(module.levelLabels[ufA].text == "??", "Forever exposed an unusable raw level")
+    end
+    UnitEffectiveLevel, levelValue = effectiveLevel, 70
     private.Level.PaintNative(ufA, nil)
     NS.Client.isForever, c.enemyLevelEnabled, c.enemyLevelAppearance = previousForever, previousLevel, previousAppearance
     ufA.PlayerLevelDiffFrame = nil

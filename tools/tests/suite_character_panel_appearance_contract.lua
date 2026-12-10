@@ -731,10 +731,12 @@ do
         return data
     end
     ns.Pages.EquipmentSummary = function() end
-    local reputationReads = 0
-    ns.Pages.Read = function(tab, data, config)
+    local reputationReads, statisticsObserver, statisticsReady = 0
+    ns.Pages.Read = function(tab, data, config, catalog, observer)
         if tab == "statistics" then
-            data[1] = { title = "No data available", rows = {} }
+            statisticsObserver = observer
+            data[1] = statisticsReady and { title = "Live statistics", rows = { { label = "Quests", value = 105 } } }
+                or { title = "No data available", rows = {} }
             return
         end
         assert(tab == "reputation")
@@ -812,6 +814,10 @@ do
     assert(embedded.report.cards[1].title.label.text == "Statistics"
         and embedded.report.cards[1].rows[1].left.text == "Quests",
         "an empty built-in report did not show safe sample content")
+    assert(statisticsObserver == preview and preview:StatisticsVisible(), "preview omitted its live statistics observer")
+    statisticsReady = true
+    preview:StatisticsReady()
+    assert(embedded.report.cards[1].title.label.text == "Live statistics", "the preview never displayed the completed read")
     local custom = {}
     for i = 1, 8 do
         custom[i] = { id = "custom" .. i, name = "A longer custom preview tab " .. i, cards = {} }

@@ -50,6 +50,7 @@ local panel = P.ElementList.Build(parent, {}, {
     GROUPS = { { id = "parts", title = "Parts" } },
     LIST = { { key = "locked", label = "Bar", group = "parts", locked = true } },
 }, {})
+assert(P.ElementList.BuildRest(panel), "the queued preview handle did not materialize")
 local locked, group = panel.rowByKey.locked, panel.headers.parts
 locked.lock:Show()
 assert(Help(locked).help(locked) == "This part cannot be switched off.")

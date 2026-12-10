@@ -14,6 +14,8 @@ local function Check(value, label)
     checks = checks + 1
 end
 local function Noop() end
+local restricted = setmetatable({}, { __index = function() error("read restricted equipment art") end })
+issecretvalue = function(value) return rawequal(value, restricted) end
 
 securecallfunction = function(callback, ...) return callback(...) end
 C_Timer = { After = Noop }
@@ -34,7 +36,7 @@ local openingCovers = {}
 
 local NS = {
     -- Retail: the dossier and its modern equipment rows are available.
-    Public = function() return true end, -- The fixture supplies public geometry.
+    Public = function(value) return not issecretvalue(value) end,
     Client = { isForever = false, isMainline = true, modernEquipment = true },
     IsCombatLocked = function() return false end,
     SuiteCore = function() return MSUFSuite end,
@@ -48,7 +50,7 @@ local NS = {
 }
 local skin = root .. "/MSUF_Suite_Skin/"
 MSUFSuite = { Skin = {} }
-for _, file in ipairs({ "../MSUF_Suite/Appearance/Safety", "../MSUF_Suite/Appearance/Cosmetics", "Core/Defaults", "Core/DefaultsLooks", "Core/Database",
+for _, file in ipairs({ "../tools/fixtures/appearance_safety", "../MSUF_Suite/Appearance/Cosmetics", "Core/Defaults", "Core/DefaultsLooks", "Core/Database",
     "Rendering/WindowControlPolicy", "Adapters/AdapterKit", "Adapters/CharacterDetails", "Adapters/GearGeometry" }) do
     assert(loadfile(skin .. file .. ".lua"))("MSUF_Suite_Skin", NS)
 end
@@ -348,8 +350,10 @@ local function Art(kind, alpha)
     return region
 end
 local icon, border, count, cooldown = Art("Texture", 0.8), Art("Texture", 0.7), Art("FontString", 1), Art("Texture", 0.4)
-head.regions, head.BorderFrame = { icon, count }, Layered(Region(1, 1), head)
+head.regions, head.BorderFrame = { restricted, icon, count }, Layered(Region(1, 1), head)
 head.BorderFrame.regions = { border }
+weapon.BorderFrame = { CanBeAccessedInContext = function() return false end,
+    GetRegions = function() error("enumerated a restricted equipment border") end }
 head.Cooldown = Layered(Region(1, 1), head)
 head.Cooldown.regions = { cooldown }
 model.BackgroundTopLeft, model.BackgroundOverlay = Art("Texture", 0.9), Art("Texture", 0.5)

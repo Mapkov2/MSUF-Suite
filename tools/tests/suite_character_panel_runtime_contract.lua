@@ -703,9 +703,10 @@ local function Run(forever)
     Load("Pages", ns)
     Load("Statistics", ns)
     local reputationConfig
-    ns.Pages.Read = function(tab, _, config)
+    ns.Pages.Read = function(tab, _, config, catalog, observer)
         lastGroup, groupReads = tab, groupReads + 1
         if tab == "reputation" then reputationConfig = config end
+        if tab == "statistics" then assert(observer == runtime, "statistics omitted its live paint observer") end
     end
     ns.Pages.Toggle = function() return true end
     do
@@ -1827,9 +1828,15 @@ local function Run(forever)
         CharacterFrame:ToggleTokenFrame()
         Flush()
         assert(TokenFrame:IsVisible() and lastTab == "statistics", "the Blizzard Currency command missed its remap")
+        assert(runtime:StatisticsVisible(), "the active statistics tab rejected its pending scan")
+        local beforeStats = groupReads
+        runtime:StatisticsReady()
+        Flush()
+        assert(groupReads == beforeStats + 1 and lastGroup == "statistics", "finished statistics never repainted")
         assert(controller.OpenCharacterPanelTab("currency"))
         Flush()
         assert(lastTab == "currency", "the Suite Currency link inherited the binding remap")
+        assert(not runtime:StatisticsVisible(), "the previous statistics tab kept its scan alive")
         if forever then
             ApplyBinding(bindings.SetNativeTab(config, "pvp", "reputation"))
             Press("PVPRankFrame")

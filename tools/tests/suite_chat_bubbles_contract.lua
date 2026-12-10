@@ -75,8 +75,9 @@ GetTime = function() return now end
 C_Timer = { NewTimer = function() error("bubble discovery used a timer") end, After = function() error("bubble discovery used a timer") end }
 local scanner
 local fontReads = 0
+local secretChild = setmetatable({}, { __index = function() error("restricted bubble child was indexed") end })
 local S = {
-    Public = function() return true end,
+    Public = function(value) return not rawequal(value, secretChild) end,
     PublicText = function(v) return type(v) == "string" and v ~= "" and v or nil end,
     Finite = function(v) return type(v) == "number" end,
     ResolveFont = function() fontReads = fontReads + 1; return "Custom" end, GlobalFontPath = function() return "Custom" end,
@@ -260,8 +261,10 @@ local locked = setmetatable({ forbidden = true }, { __index = function(_, key)
 end })
 local lockedEntry = { holder = { GetChildren = function() return locked end } }
 live[#live + 1] = lockedEntry
+live[#live + 1] = { holder = { GetChildren = function() return secretChild end } }
 Speech("CHAT_MSG_SAY", "x")
 Frames(1)
+table.remove(live)
 table.remove(live)
 -- A full set of heard lines (48 found within their time) stops discovery;
 -- once they expired, the next line is still heard and styled.

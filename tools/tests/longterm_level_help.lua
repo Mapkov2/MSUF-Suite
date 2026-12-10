@@ -7,6 +7,8 @@ local marker = "local body, section = ui.body, ui.body.parent"
 local at = assert(source:find(marker, 1, true))
 local probe = [=[
 do
+    P.ElementList.BuildRest(ui.elementPanel)
+    ui:LayoutElements()
     local level
     for _, row in ipairs(ui.elementPanel.rows) do
         if row.def.key == "level" then level = row.switch end

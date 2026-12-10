@@ -590,12 +590,13 @@ do
     assert(MSUF_ActiveProfile == "Default", "preview changed the active profile")
     local ok, why = Suite.Installer.Apply()
     assert(ok, tostring(why))
-    assert(installed == Suite.PreMidnightForeverFramesCompact and MSUF_ActiveProfile == "Pre-Midnight")
+    assert(installed == Suite.BlizzardFramesCompact and MSUF_ActiveProfile == "Pre-Midnight",
+        "Forever must install the Blizzard Standard unit and group frames with the Pre-Midnight Suite layout")
     local modules = Suite.DB.suite.modules
     CheckNameplates(Suite.DB)
     CheckCooldownTint(modules)
-    CheckAuraBorders(fixtures[installed], modules)
-    CheckTargetPower(fixtures[installed], true)
+    CheckAuraBorders(fixtures[setup], modules)
+    CheckTargetPower(fixtures[setup], true)
     assert(modules.nameplates.enabled and modules.nameplates.enemy and modules.nameplates.enemyQuestMarker,
         "Forever Pre-Midnight must enable the enemy quest marker on install")
     local config = modules.hudVisibility
@@ -606,8 +607,8 @@ do
     CheckMenuDataText(Suite, modules, appliedSkin)
     CheckFlightTimer(modules)
     CheckTooltip(modules)
-    CheckUpperRightLayout(Suite, Suite.DB, fixtures[installed].msuf6.payload)
-    CheckUpperRightLayout(Suite, Suite.DB, fixtures[installed].payload)
+    CheckUpperRightLayout(Suite, Suite.DB, fixtures[setup].msuf6.payload)
+    CheckUpperRightLayout(Suite, Suite.DB, fixtures[setup].payload)
     CheckObjectiveTracker(modules)
     CheckMeterTypography(Suite, modules)
     CheckMinimapInfoRow(Suite, modules.minimap)
@@ -641,7 +642,7 @@ do
     hud:Refresh()
     events.PLAYER_TARGET_CHANGED(hud, "PLAYER_TARGET_CHANGED")
     assert(Suite.HUDVisibility.Factor("cooldownManager", false) == 1)
-    local bundle = "MSUFS3:" .. installed .. "\n" .. Suite.PreMidnightForeverModuleCompact .. "\n" .. Suite.PreMidnightForeverSkinCompact
+    local bundle = "MSUFS3:" .. setup .. "\n" .. Suite.PreMidnightForeverModuleCompact .. "\n" .. Suite.PreMidnightForeverSkinCompact
     local staged = assert(Suite.SuiteProfiles.WorkbenchPrepareBundle(bundle), "the Forever export must go through normal bundle import")
     assert(staged.modules.nameplates.enemyQuestMarker, "Forever bundle import must keep the enemy quest marker enabled")
     CheckFlightTimer(staged.modules)

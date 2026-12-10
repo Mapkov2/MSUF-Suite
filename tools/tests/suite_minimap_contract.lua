@@ -568,9 +568,20 @@ end
 do
     local W = H.New(root, "Mainline")
     W.editModeReady = true
+    -- The simulator includes animation groups in GetChildren. The 12.2
+    -- client may restrict a returned frame or its HasScript result.
+    local animation = W.New("AnimationGroup", nil, W.G.GameTimeFrame)
+    local obscured = W.New("Frame", nil, W.G.GameTimeFrame)
+    function obscured:HasScript(key)
+        if key == "OnLeave" then return W.secret end
+        return true
+    end
     H.Enable(W, { captured = true })
     W.Step()
     local G, S, MM, cluster = W.G, W.S, W.MM, W.cluster
+    MM.HookHover(W.secret)
+    check(not animation.hookedScripts.OnEnter and not obscured.hookedScripts.OnEnter,
+        "unusable hover scripts left a partial hook")
     local host = MM.host
     local tracking, calendar = cluster.Tracking, G.GameTimeFrame
     local mail, crafting = cluster.IndicatorFrame.MailFrame, cluster.IndicatorFrame.CraftingOrderFrame

@@ -2,6 +2,46 @@
   "removed": [
     {
       "category": "locale",
+      "item": "Classic MSUF factory profile unavailable",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Installer.lua FactoryProfile and tools/tests/suite_installer_contract.lua.",
+      "reason": "The shared factory loader reports Suite factory profile unavailable for a missing layout.",
+      "date": "2026-12-10"
+    },
+    {
+      "category": "locale",
+      "item": "Forever factory profile unavailable",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Installer.lua FactoryProfile and MSUF_Suite/Core/InstallerProfiles.lua FrameLayout.",
+      "reason": "Forever setup now uses the shared factory loader and its missing-profile message.",
+      "date": "2026-12-10"
+    },
+    {
+      "category": "locale",
+      "item": "Move this window",
+      "basis": "moved",
+      "evidence": "ec24c0a7 moved meter positioning to the main Edit Mode toggle. MSUF_Suite_Options/Pages/DamageMeter/DamageMeter.lua directs users to it.",
+      "reason": "The search alias belonged to the former per-window move action. The main Edit Mode toggle moves and resizes these windows.",
+      "date": "2026-12-10"
+    },
+    {
+      "category": "locale",
+      "item": "CDM player-frame anchor unavailable",
+      "basis": "owner",
+      "evidence": "MSUF_Suite/Core/InstallerProfiles.lua and tools/tests/suite_installer_contract.lua.",
+      "reason": "The retired MSUF Suite Forever template no longer needs its special Retail anchor check.",
+      "date": "2026-12-09"
+    },
+    {
+      "category": "locale",
+      "item": "Your selected settings have been saved.",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Installer.lua and tools/tests/suite_installer_session_contract.lua.",
+      "reason": "The completion page now tells the player to reload the interface and offers to reopen the editor.",
+      "date": "2026-12-09"
+    },
+    {
+      "category": "locale",
       "item": "Not now",
       "basis": "owner",
       "evidence": "v0.7-alpha:tools/suite_inventory_baseline.json (locale). MSUF_Suite/Core/Installer.lua and tools/tests/suite_installer_session_contract.lua.",

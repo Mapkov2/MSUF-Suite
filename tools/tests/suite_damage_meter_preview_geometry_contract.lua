@@ -289,7 +289,7 @@ end
 -- + Add window opens the new window's tab; Remove window asks, then removes the selected window
 -- (never Window 1) and opens the window before it. Moving is MSUF's own Edit Mode button.
 do
-    local count, close, confirm = c.windowCount, P.S.DamageMeterCloseWindow, P.Confirm
+    local count, prepare, confirm = c.windowCount, P.S.DamageMeterPrepareCloseWindow, P.Confirm
     local function Button(text)
         local found
         Walk(shell.head, function(frame)
@@ -300,12 +300,12 @@ do
     end
     assert(not Button(P.Tr("Move in Edit Mode")), "the top bar still has its own Move in Edit Mode")
     local add, remove = assert(Button("+ " .. P.Tr("Add window"))), assert(Button(P.Tr("Remove window")))
-    local closed
-    P.S.DamageMeterCloseWindow = function(index)
-        closed = index
-        return P.SetMany("damageMeter", { windowCount = P.Get("damageMeter", "windowCount") - 1 })
+    local target, accept
+    P.S.DamageMeterPrepareCloseWindow = function(index)
+        target = index
+        return function() return P.SetMany("damageMeter", { windowCount = c.windowCount - 1 }) end
     end
-    P.Confirm = function(_, _, accept) accept() end
+    P.Confirm = function(_, _, callback) accept = callback end
     assert(P.SetMany("damageMeter", { windowCount = 1 }))
     mod.adapter.SetScope("w1")
     mw:RunTimers()
@@ -315,12 +315,21 @@ do
     assert(c.windowCount == 2 and P.EditorRegistry.Scope(mod) == "w2", "+ Add window did not open the new window's tab")
     assert(remove:IsEnabled(), "Remove window is off on Window 2")
     remove:GetScript("OnClick")(remove, "LeftButton")
+    assert(target == 2 and accept and c.windowCount == 2, "Remove window did not wait for confirmation of Window 2")
+    accept()
     mw:RunTimers()
-    assert(closed == 2 and c.windowCount == 1 and P.EditorRegistry.Scope(mod) == "w1", "Remove window did not remove Window 2")
+    assert(c.windowCount == 1 and P.EditorRegistry.Scope(mod) == "w1", "Remove window did not remove Window 2")
     mod.adapter.SetScope("all")
     mw:RunTimers()
     assert(not remove:IsEnabled(), "Remove window is on without a window tab")
-    P.S.DamageMeterCloseWindow, P.Confirm = close, confirm
+    assert(P.SetMany("damageMeter", { windowCount = 3 }))
+    mod.adapter.SetScope("w3")
+    mw:RunTimers()
+    assert(remove:IsEnabled(), "Remove window is off on Window 3")
+    c.windowCount, target, accept = 2, nil, nil
+    remove:GetScript("OnClick")(remove, "LeftButton")
+    assert(not target and not accept, "a stale tab tried to remove a different window")
+    P.S.DamageMeterPrepareCloseWindow, P.Confirm = prepare, confirm
     assert(P.SetMany("damageMeter", { windowCount = count }))
     mod.adapter.SetScope("w1")
 end

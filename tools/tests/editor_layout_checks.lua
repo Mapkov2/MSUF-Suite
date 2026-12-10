@@ -306,17 +306,13 @@ local colorRules = 0
 for _, rule in pairs(P.catalog[ID] and P.catalog[ID].rules or {}) do
     if rule.color and not rule.hidden then colorRules = colorRules + 1 end
 end
-local sectionId = ID == "skinning" and "colors_suite_skin" or "colors_suite_" .. ID
+local HUD_IDS = {
+    characterPanel = true, objectives = true, announcements = true, xpBar = true,
+    skyriding = true, flightTimer = true, runSummary = true, questProgress = true,
+}
+local sectionId = ID == "skinning" and "colors_suite_skin"
+    or HUD_IDS[ID] and "colors_suite_hud" or ("colors_suite_" .. ID)
 if colorRules > 0 or ID == "skinning" then
-    local notes, sections, note, rule = {}, {}, P.EditorColorsNote, P.RuleSection
-    P.EditorColorsNote = function(ctx, b, id, section, ...)
-        notes[section] = id
-        return note(ctx, b, id, section, ...)
-    end
-    P.RuleSection = function(ctx, b, page, id, section, ...)
-        sections[section] = id
-        return rule(ctx, b, page, id, section, ...)
-    end
     local ctx = { key = "opt_colors", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
     local b = P.W.PageBuilder(ctx)
     local built = {}
@@ -327,20 +323,30 @@ if colorRules > 0 or ID == "skinning" then
         return body
     end
     P.BuildColorsCategory(ctx, b)
-    P.EditorColorsNote, P.RuleSection = note, rule
-    Check(notes[sectionId] and not sections[sectionId], ID .. ": MSUF Colors still lists the module's color rows")
     local body = built[sectionId]
-    if Check(body, ID .. ": MSUF Colors lost the module's section " .. sectionId) then
+    if Check(body, ID .. ": MSUF Colors lost section " .. sectionId) then
         P.EnsureSectionContent(body)
-        local button
-        Walk(body, function(frame) if frame:GetObjectType() == "Button" and frame:GetScript("OnClick") then button = frame end end)
-        if Check(button, ID .. ": the note has no Edit button") then
-            button:GetScript("OnClick")(button)
+        if HUD_IDS[ID] then
+            Walk(body, function(frame)
+                local view = frame._msuf2ExactTabView
+                if view and view.value == ID and view.select then view.select(ID) end
+            end)
+        end
+        local button, colorWidget
+        Walk(body, function(frame)
+            if frame:GetObjectType() == "Button" and frame._msufSuitePreviewEditor == ID then button = frame end
+            if frame._msuf2CommandAction and frame.GetRGB and frame:IsShown() then colorWidget = frame end
+        end)
+        if ID ~= "skinning" then
+            Check(colorWidget ~= nil, ID .. ": MSUF Colors did not expose live synced color pickers")
+        end
+        if Check(button, ID .. ": MSUF Colors section has no Open preview button") then
+            button:GetScript("OnClick")(button, "LeftButton")
             mw:RunTimers(200)
             local scope, partKey = Nav.Current()
             local inspector = (Nav.ui or ui).inspector
             local offer = P.EditorChips.Offer(mod, inspector, Registry.Part(partKey), scope)
-            Check(offer.colors, ID .. ": Edit in did not land on a part with the colors shortcut: " .. tostring(partKey))
+            Check(offer.colors, ID .. ": Open preview did not land on a part with the colors shortcut: " .. tostring(partKey))
         end
     end
 end

@@ -7,6 +7,7 @@ local P = { NS = { Client = { SupportsEvent = function() return true end }, IsCo
     Suite = { Public = function(value) return value ~= "secret" end,
         Finite = function(value) return type(value) == "number" end, CreateFrame = function() return frame end },
     BagsModule = { active = true } }
+P.NS.Safety = assert(loadfile(root .. "/tools/fixtures/core_public_values.lua"))().Safety
 -- The Bags module's context timers (MSUF_Suite_Modules/Timers.lua): a zero
 -- delay is the next frame (Drain); the 3-second timeout waits on the clock.
 local now, later = 100, {}

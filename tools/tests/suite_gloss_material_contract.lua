@@ -157,9 +157,8 @@ if hostRoot then
         MSUF_EventBus_Register = function() end, MSUF_EventBus_Unregister = function() end }
     dofile(root .. "/tools/tests/suite_test_support.lua").HostMediaProviders(providers, MSUF.Util)
     function MSUF.Require(name) return assert(providers[name], name) end
-    function MSUF.RunHostAPIStep(_, step, ...) return true, step(...) end
-    function MSUF.ExportPublic(name, value) MSUF[name] = value end
-    for _, path in ipairs({ "Runtime/MSUF_BorderStyles.lua", "Auras3/MSUF_Auras3_IconShape.lua",
+    for _, path in ipairs({ "Kernel/MSUF_Bootstrap.lua", "Kernel/MSUF_Boundary.lua",
+        "Runtime/MSUF_BorderStyles.lua", "Auras3/MSUF_Auras3_IconShape.lua",
         "Auras3/MSUF_Auras3_IconSkins.lua", "Auras3/MSUF_Auras3_IconSkins_Catalog.lua",
         "Auras3/MSUF_Auras3_IconSkins_Host.lua" }) do
         assert(loadfile(hostRoot .. "/MidnightSimpleUnitFrames/" .. path))("MidnightSimpleUnitFrames", MSUF)

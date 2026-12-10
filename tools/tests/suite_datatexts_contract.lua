@@ -524,8 +524,10 @@ assert(M.bars[1].slots[4].text == "Session: —", "secret character ID was inspe
 G.UnitGUID = function() return "Player-1" end
 W.Event("PLAYER_MONEY")
 assert(S.SetMany("dataTexts", { bar2Enabled = true, bar2Slot1 = 7, bar2Slot2 = 8 }))
+S.SetEditMode(true)
 assert(M.bars[2].frame:IsShown() and W.movers["MSUFSuite.dataTexts/bar2"],
     "second bar did not become movable")
+S.SetEditMode(false)
 assert(M.bars[2].style.valueColor == "fedcba", "second bar did not inherit the shared style")
 assert(S.SetMany("dataTexts", { bar2StyleOverride = true, bar2CustomColors = true,
     bar2ValueColor = "00ff00", bar2BorderEnabled = true }))

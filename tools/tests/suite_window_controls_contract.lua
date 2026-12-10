@@ -444,6 +444,22 @@ Check(character.point and character.point[4] ==
     "Blizzard reflow replaced the saved position")
 Check(historyCalls == 2, "move and scale were not committed through MSUF history")
 Check(bridgeHistoryCalls == 2, "window geometry bypassed the Suite's host history boundary")
+-- Releasing the title at the saved screen coordinates has no new undo step.
+local previousPoint = NS.DB.windowControls.positions.CharacterFrame
+state.titleDrag.scripts.OnDragStart(state.titleDrag)
+character.left, character.top = 420, 840
+state.titleDrag.scripts.OnDragStop(state.titleDrag)
+Check(bridgeHistoryCalls == 2 and NS.DB.windowControls.positions.CharacterFrame == previousPoint,
+    "returning to the same window position scanned history and replaced the saved point")
+-- A fit-limited native scale can differ while rounding to the saved value.
+local previousScale = NS.DB.windowControls.scales.CharacterFrame
+character:SetScale(previousScale - 0.02)
+state.grip.scripts.OnMouseDown(state.grip, "LeftButton")
+character:SetScale(previousScale - 0.001)
+state.grip.scripts.OnMouseUp(state.grip)
+Check(bridgeHistoryCalls == 2 and NS.DB.windowControls.scales.CharacterFrame == previousScale,
+    "releasing at an already saved scale scanned the profile history")
+character:SetScale(previousScale)
 character:Hide()
 character:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 30, -90)
 character:Show()

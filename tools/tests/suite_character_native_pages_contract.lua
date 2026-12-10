@@ -49,16 +49,29 @@ local function CheckClient(forever)
     env.UnitHonor = Native("honor", false, function() return 2 end)
     env.UnitHonorMax = Native("honorMax", false, function() return 10 end)
     -- Statistics: two categories; the first statistic of the second is skipped.
-    local statCalls, emptyList = 0, false
+    local statCalls, emptyList, large, locked = 0, false, false, false
+    ns.Host.InCombat = function() return locked end
+    env.RETRIEVING_DATA = "Retrieving data"
     local function Stat(id, fn)
         return function(...)
             statCalls, calls[id] = statCalls + 1, (calls[id] or 0) + 1
             return fn(...)
         end
     end
-    env.GetStatisticsCategoryList = Stat("categories", function() return emptyList and {} or { 10, 20 } end)
-    env.GetCategoryInfo = Stat("categoryInfo", function(id) return id == 10 and "Combat" or "Quests" end)
-    env.GetCategoryNumAchievements = Stat("categoryCount", function() return 2 end)
+    env.GetStatisticsCategoryList = Stat("categories", function()
+        if emptyList then return {} end
+        if large then
+            local result = {}
+            for i = 26, 1, -1 do result[i * 3] = i end
+            return result
+        end
+        return { 10, 20 }
+    end)
+    env.GetCategoryInfo = Stat("categoryInfo", function(id)
+        if large then return "Category " .. id end
+        return id == 10 and "Combat" or "Quests"
+    end)
+    env.GetCategoryNumAchievements = Stat("categoryCount", function() return large and 80 or 2 end)
     env.GetStatistic = Stat("statistic", function(category, index)
         if category == 20 and index == 1 then return "--", true, 2001 end
         return tostring(category * 10 + index), false, category * 100 + index
@@ -69,6 +82,7 @@ local function CheckClient(forever)
         assert(kind == "Frame" and #watchers == 0, "the statistics cache created more than one watcher")
         local frame = { events = {} }
         function frame:RegisterEvent(event) self.events[event] = true end
+        function frame:UnregisterEvent(event) self.events[event] = nil end
         function frame:UnregisterAllEvents() for event in pairs(self.events) do self.events[event] = nil end end
         function frame:SetScript(script, callback) self[script] = callback end
         watchers[1] = frame
@@ -130,6 +144,73 @@ local function CheckClient(forever)
     ns.Pages.Read("statistics", empty, {})
     assert(calls.categories == before + 2 and #empty == 1 and empty[1].title == "No data available"
         and not next(watcher.events), "an empty statistics read was cached")
+
+    -- Retail captured timeouts in GetStatistic and in Pages.Row during a full
+    -- native read. A single category can exceed a whole frame's budget.
+    emptyList, large = false, true
+    local visible, completed = true, 0
+    local observer = {
+        StatisticsVisible = function() return visible end,
+        StatisticsReady = function() completed = completed + 1 end,
+    }
+    local function Request()
+        local start = statCalls
+        ns.Pages.Read("statistics", groups, {}, nil, observer)
+        assert(statCalls - start <= 36, "statistics exceeded the native-call budget while painting")
+    end
+    local function Tick()
+        local start = statCalls
+        assert(watcher.OnUpdate, "missing deferred statistics work")(watcher, 1 / 60)
+        assert(statCalls - start <= 36, "statistics exceeded the native-call budget in a frame")
+    end
+    Request()
+    assert(#groups == 1 and groups[1].title == env.RETRIEVING_DATA)
+    before = statCalls
+    Request()
+    assert(statCalls == before, "a repaint spent another frame's budget")
+    visible = false
+    Tick()
+    assert(statCalls == before and not watcher.OnUpdate and not next(watcher.events) and completed == 0,
+        "a hidden view kept scanning or completed")
+    visible = true
+    Request()
+    locked, before = true, statCalls
+    Tick()
+    assert(statCalls == before and not watcher.OnUpdate, "combat kept reading statistics")
+    locked = false
+    watcher.OnEvent(watcher, "PLAYER_REGEN_ENABLED")
+    Tick()
+    ns.Statistics.Drop()
+    assert(not watcher.OnUpdate and not next(watcher.events) and completed == 0, "disable retained pending work")
+    Request()
+    Tick()
+    before = calls.categories
+    watcher.OnEvent(watcher, "CRITERIA_UPDATE")
+    local frames = 0
+    repeat
+        Tick()
+        frames = frames + 1
+        assert(frames < 1000, "statistics scan never finished")
+    until not watcher.OnUpdate
+    assert(calls.categories == before + 1 and completed == 1 and frames > 2, "stale or duplicate statistics result")
+    before = statCalls
+    Request()
+    assert(statCalls == before and #groups == 26 and groups[1].title == "Category 1"
+        and #groups[1].rows == 80 and #groups[20].rows == 79 and groups[26].title == "Category 26"
+        and groups[26].rows[80].label == "Statistic 2680" and groups[26].rows[80].value == 340,
+        "staged statistics changed the native rows, display order or warm cache")
+    ns.Statistics.Drop()
+    Request()
+    local previewReady = 0
+    local preview = {
+        StatisticsVisible = function() return true end,
+        StatisticsReady = function() previewReady = previewReady + 1 end,
+    }
+    ns.Pages.Read("statistics", {}, {}, nil, preview)
+    ns.Statistics.Drop(observer)
+    assert(watcher.OnUpdate, "disabling the character panel cancelled its visible options preview")
+    repeat Tick() until not watcher.OnUpdate
+    assert(completed == 1 and previewReady == 1, "completion went to the wrong statistics viewer")
 end
 
 CheckClient(false)

@@ -379,6 +379,7 @@ local function Context(id, module)
     end
     ctx.HideUnprotected = ctx.HideControl
     function ctx:RestoreProperty(frame, setter)
+        assert(S.Public(frame), "a restricted tracker child was used as a restore key")
         local saved = self.saved[frame]
         if saved and saved[setter] ~= nil then
             frame[setter](frame, saved[setter])
@@ -456,7 +457,7 @@ do
     function native:SetParent() error("the Suite reparented Blizzard's managed objective tracker") end
     function native:Hide() error("the Suite hid Blizzard's managed objective tracker") end
     function native:SetScale() error("the Suite scaled Blizzard's Edit Mode objective tracker") end
-    function native:GetChildren() return unpack(nativeTrackerChildren) end
+    function native:GetChildren() return secret, unpack(nativeTrackerChildren) end
     function native:AddModule(module)
         module:SetParent(self)
         nativeTrackerChildren[#nativeTrackerChildren + 1] = module

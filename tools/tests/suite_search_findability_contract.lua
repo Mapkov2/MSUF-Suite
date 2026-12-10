@@ -130,6 +130,49 @@ local function Got(rows)
     return table.concat(got, ", ")
 end
 
+-- The 8.0 global and page searches must agree on an independently worded request, even
+-- before opening the editor. Verify translated option lists beyond the free-text budget too.
+if arg[5] == "conversation" then
+    local questions = {
+        enUS = "how do I make my minimap bigger", enGB = "how do I make my minimap bigger",
+        deDE = "wie mache ich meine Minikarte größer", frFR = "comment agrandir ma minicarte",
+        esES = "cómo puedo agrandar el minimapa", esMX = "cómo hago el minimapa más grande",
+        itIT = "come posso ingrandire la minimappa", ptBR = "como posso aumentar o minimapa",
+        ruRU = "как мне увеличить миникарту", koKR = "미니맵을 더 크게 하려면 어떻게 해요",
+        zhCN = "怎么把小地图调大一点", zhTW = "要怎麼把小地圖調大一點",
+    }
+    local query, mod = assert(questions[locale]), assert(P.EditorRegistry.Module("minimap"))
+    local scope = assert(mod.search.EntryFor("size")).kindList[1]
+    local first = mod.search.Query(query, scope).settings[1]
+    assert(first and first.key == "size", flavor .. ": local minimap question missed")
+    assert(Rank(query, function(row) return row.exactTarget and row.exactTarget.settingKey == "msufsuite.minimap.size" end) == 1,
+        flavor .. ": global minimap question missed")
+    if locale == "deDE" then
+        local border = mod.search.Query("wie ändere ich die Rahmenfarbe", scope).settings[1]
+        assert(border and border.key == "borderColor", "general border color lost to the outer border")
+    end
+    local label = assert(mod.search.EntryFor("borderColor")).label
+    local typo = label:gsub("^.[\128-\191]*", "", 1)
+    local found = false
+    for _, hit in ipairs(mod.search.Query(typo, mod.search.EntryFor("borderColor").kindList[1]).settings) do
+        if hit.key == "borderColor" then found = true break end
+    end
+    assert(found, flavor .. ": translated caption with one missing character: " .. label)
+    local choices = 0
+    for _, rec in ipairs(ReadySearchRecords()) do
+        if rec.exactTarget and rec.exactTarget.settingKey == "msufsuite.dataTexts.bar1Slot1" then
+            for _, option in ipairs(P.catalog.dataTexts.rules.bar1Slot1.choices) do
+                local word = M.Search.Text.NormalizeSearchText(P.Tr(option))
+                assert(rec.haystack:find(word, 1, true), flavor .. ": missing DataTexts choice " .. option)
+                choices = choices + 1
+            end
+        end
+    end
+    assert(choices > 30, flavor .. ": large dropdown unavailable")
+    print("PASS 8.0 conversational Suite search " .. flavor)
+    return
+end
+
 ------------------------------------------------------------------ every uniquely named Suite row
 local rows = P.SearchRows()
 -- Both Suite boxes rank against the shown page. Count actual settings reached by

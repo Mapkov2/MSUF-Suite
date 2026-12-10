@@ -996,6 +996,12 @@ SCHEMA_DYNAMIC_FIELDS = {
 def schema_identifier(f, sink, literals):
     if not literals or any(not re.fullmatch(r"[a-zA-Z0-9_.*:|]+", value) for value in literals):
         return False
+    # These concatenations build lookup keys. The editor translates the rule's label separately.
+    if sink == "model.On#2":
+        return (f.rel.endswith("/ActionBarsAdapter.lua") and literals == [":enabled"]
+                or f.rel.endswith("/CharacterPanelEditors.lua") and literals == ["tabVisible."])
+    if sink == "field:rows" and f.rel.endswith("/NameplatesSettingEditors.lua") and literals == ["every."]:
+        return True
     if sink.startswith("field:"):
         field = sink[6:]
         if field == "sectionId" or f.rel.endswith("PreviewMeta.lua") and sink not in PREVIEW_META_TEXT:

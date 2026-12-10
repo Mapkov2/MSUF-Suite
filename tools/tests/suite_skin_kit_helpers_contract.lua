@@ -10,6 +10,8 @@ local function Check(value, message)
     checks = checks + 1
 end
 
+local restricted = setmetatable({}, { __index = function() error("read a restricted UI object") end })
+issecretvalue = function(value) return rawequal(value, restricted) end
 local reported = {}
 securecallfunction = function(callback, ...)
     local results = { pcall(callback, ...) }
@@ -28,6 +30,29 @@ for _, file in ipairs({ "../tools/fixtures/appearance_safety.lua", "Adapters/Ada
     assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file))("MSUF_Suite_Skin", NS)
 end
 local Safety, Kit = NS.Safety, NS.AdapterKit
+
+local observed = {}
+local function VisitRegion(region, first, second, third)
+    Check(first == "first" and second == nil and third == "third", "region arguments changed")
+    observed[#observed + 1] = region:GetName()
+end
+local function Named(name)
+    return { GetName = function() return name end }
+end
+local forbidden = { IsForbidden = function() return true end }
+local contextual = {
+    CanBeAccessedInContext = function() return false end,
+    GetName = function() error("read artwork while restricted") end,
+    GetRegions = function() error("enumerated a restricted frame") end,
+}
+local panel = { GetRegions = function()
+    return Named("before"), restricted, forbidden, contextual, Named("after")
+end }
+Kit.ForEachRegion(panel, VisitRegion, "first", nil, "third")
+Kit.ForEachRegion(restricted, VisitRegion, "first", nil, "third")
+Kit.ForEachRegion(contextual, VisitRegion, "first", nil, "third")
+Check(#observed == 2 and observed[1] == "before" and observed[2] == "after",
+    "restricted regions prevented public artwork from being read in order")
 
 -- Isolated: one wrapper per callback; an error is reported and the caller goes on.
 local calls = 0

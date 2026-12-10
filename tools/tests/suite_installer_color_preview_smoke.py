@@ -22,20 +22,15 @@ MSUF_TryDecodeCompactString = function(text)
     decodes = decodes + 1
     return Copy(text == Suite.RetailProfileModuleCompact:sub(8) and MODERN
         or text == Suite.ModernDarkModuleCompact:sub(8) and DARK or text == Suite.BlizzardModuleCompact:sub(8) and BLIZZARD
-        or text == Suite.DarkRaidModuleCompact:sub(8) and RAID
         or text == Suite.WayfarerModuleCompact:sub(8) and WAYFARER
-        or text == Suite.PreMidnightModuleCompact:sub(8) and PRE_MIDNIGHT or FOREVER)
+        or text == Suite.PreMidnightModuleCompact:sub(8) and PRE_MIDNIGHT)
 end
 Suite.ModernDarkModuleCompact = "MSUFM1:MSUF3:dark"
 Suite.BlizzardModuleCompact = "MSUFM1:MSUF3:blizzard"
-Suite.DarkRaidModuleCompact = "MSUFM1:MSUF3:raid"
 Suite.WayfarerModuleCompact = "MSUFM1:MSUF3:wayfarer"
 Suite.PreMidnightModuleCompact = "MSUFM1:MSUF3:pre-midnight"
-profiles.classic = assert(Suite.ProfileIO.PrepareProfile(Suite.RetailProfileModuleCompact, false))
-profiles.forever = assert(Suite.ProfileIO.PrepareProfile(Suite.ForeverFactoryModuleCompact, false))
 profiles.modernDark = assert(Suite.ProfileIO.PrepareProfile(Suite.ModernDarkModuleCompact, false))
 profiles.blizzard = assert(Suite.ProfileIO.PrepareProfile(Suite.BlizzardModuleCompact, false))
-profiles.darkRaid = assert(Suite.ProfileIO.PrepareProfile(Suite.DarkRaidModuleCompact, false))
 profiles.wayfarer = assert(Suite.ProfileIO.PrepareProfile(Suite.WayfarerModuleCompact, false))
 profiles.preMidnight = assert(Suite.ProfileIO.PrepareProfile(Suite.PreMidnightModuleCompact, false))
 local originals = Copy(profiles)
@@ -118,13 +113,13 @@ end
 local looks = { "authored", "midnight", "midnightDark", "foreverGlass", "cleanModern", "classColor" }
 local slots = { "bgColor", "borderColor", "barColor", "leftColor" }
 local paints = 0
-local layouts = { "classic", "forever", "modernDark", "blizzard", "darkRaid", "wayfarer", "preMidnight" }
+local layouts = { "preMidnight", "blizzard", "modernDark", "wayfarer" }
 for _, layout in ipairs(layouts) do
     for _, look in ipairs(looks) do
         Suite.InstallerProfiles.Show(window, true, layout, look)
         for _, card in ipairs(layouts) do CheckCard(card, look) end
         assert(window[layout].selected, "layout highlight lost")
-        local palettes = layout ~= "blizzard" and layout ~= "wayfarer" and layout ~= "preMidnight"
+        local palettes = layout == "modernDark"
         for index, control in ipairs(window.colors) do
             local expected = Expected(layout, looks[index])
             assert(control.selected == (looks[index] == look), "palette highlight lost")
@@ -143,7 +138,7 @@ for _, layout in ipairs(layouts) do
         end
         paints = paints + 1
         Suite.InstallerProfiles.Show(window, false, layout, look)
-        assert(not window.classic.preview:IsVisible() and not window.forever.preview:IsVisible(),
+        assert(not window.preMidnight.preview:IsVisible() and not window.modernDark.preview:IsVisible(),
             "preview visible outside the profile page")
     end
 end
@@ -152,12 +147,10 @@ assert(decodes == #layouts, "painting redecoded full profiles")
 assert(Equal(originals, profiles), "preview modified the authored profiles")
 assert(Suite.DB == nil and MSUF_DB == nil and MSUFSuiteDB == nil, "preview initialized saved settings")
 assert(#reported == 0, tostring(reported[1]))
-assert(Expected("forever", "authored").bgColor ~= Expected("forever", "cleanModern").bgColor,
-    "fixture must distinguish authored Profile colors from Clean Modern")
-local class = Expected("classic", "classColor").barColor
+local class = Expected("modernDark", "classColor").barColor
 assert(class ~= "e6ecf2", "Class Style is not a character color")
 print("Installer preview on " .. client .. ": " .. paints .. " layout/palette states, class " .. class
-    .. ", two card colors, six swatch strips; no authored or saved-setting writes")
+    .. ", four profile cards, six swatch strips; no authored or saved-setting writes")
 """
 
 
@@ -167,14 +160,10 @@ def main():
     modern_source = (core / "RetailProfile.lua").read_text(encoding="utf-8")
     modern_compact = "".join(re.findall(r"\[\[(.*?)\]\]",
         modern_source.split("Suite.RetailProfileSkinCompact =")[0], re.S))
-    forever_source = (core / "ForeverFactory.lua").read_text(encoding="utf-8")
-    forever_compact = re.search(r"Suite.ForeverFactoryModuleCompact = \[\[(.*?)\]\]",
-        forever_source, re.S).group(1)
-    modern, forever = [decode(text, "MSUFM1:MSUF3:") for text in (modern_compact, forever_compact)]
+    modern = decode(modern_compact, "MSUFM1:MSUF3:")
     dark = decode(literal(factory_file(root, "ModernDarkFactory.lua"), "Suite.ModernDarkModuleCompact"), "MSUFM1:MSUF3:")
     blizzard = decode(literal(factory_file(root, "BlizzardFactory.lua"), "Suite.BlizzardModuleCompact"), "MSUFM1:MSUF3:")
     setup = SETUP.split("local S, defaults")[0].replace("ENVELOPE", lua_literal(modern), 1)
-    raid = decode(literal(factory_file(root, "DarkRaidFactory.lua"), "Suite.DarkRaidModuleCompact"), "MSUFM1:MSUF3:")
     wayfarer = decode(literal(factory_file(root, "WayfarerFactory.lua"), "Suite.WayfarerModuleCompact"), "MSUFM1:MSUF3:")
     video = decode(literal(factory_file(root, "PreMidnightFactory.lua"), "Suite.PreMidnightModuleCompact"), "MSUFM1:MSUF3:")
     for client in ("retail", "forever"):
@@ -184,10 +173,8 @@ def main():
             fixture += "C_ClassColor = { GetClassColor = function() return { "
             fixture += color + " } end }\n"
             script = fixture + setup + CHECK.replace("MODERN", lua_literal(modern), 1)
-            script = script.replace("FOREVER", lua_literal(forever), 1)
             script = script.replace("DARK", lua_literal(dark), 1)
             script = script.replace("BLIZZARD", lua_literal(blizzard), 1)
-            script = script.replace("RAID", lua_literal(raid), 1)
             script = script.replace("and WAYFARER", "and " + lua_literal(wayfarer), 1)
             script = script.replace("PRE_MIDNIGHT", lua_literal(video), 1)
             run = subprocess.run([LUA, "-", str(root), client, "RetailProfile.lua"], input=script,

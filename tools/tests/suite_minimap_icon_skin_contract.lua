@@ -125,11 +125,10 @@ if arg[2] then
                 MSUF_EventBus_Register = function() end, MSUF_EventBus_Unregister = function() end }
             dofile(root .. "/tools/tests/suite_test_support.lua").HostMediaProviders(providers, MSUF.Util)
             function MSUF.Require(name) return assert(providers[name], name) end
-            function MSUF.RunHostAPIStep(_, fn, ...) return true, fn(...) end
-            function MSUF.ExportPublic(name, value) MSUF[name] = value end
             G.UnitAffectingCombat = function() return world.combat end
             local addon = arg[2] .. "/MidnightSimpleUnitFrames/"
-            for _, file in ipairs({ "Runtime/MSUF_BorderStyles.lua", "Auras3/MSUF_Auras3_IconShape.lua",
+            for _, file in ipairs({ "Kernel/MSUF_Bootstrap.lua", "Kernel/MSUF_Boundary.lua",
+                "Runtime/MSUF_BorderStyles.lua", "Auras3/MSUF_Auras3_IconShape.lua",
                 "Auras3/MSUF_Auras3_IconSkins.lua", "Auras3/MSUF_Auras3_IconSkins_Catalog.lua",
                 "Auras3/MSUF_Auras3_IconSkins_Host.lua" }) do
                 local chunk = assert(loadfile(addon .. file))

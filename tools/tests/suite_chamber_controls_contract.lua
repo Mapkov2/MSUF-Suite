@@ -6,6 +6,8 @@ end
 local id, inside, combat, secret = "chamberControls", false, false, {}
 local NS = { Client = { SupportsEvent = function() return true end }, Suite = { instances = {}, states = {} },
     Public = function(v) return v ~= secret end, Number = function(v) return type(v) == "number" end,
+    PublicFunction = function(v) return type(v) == "function" and v end,
+    PublicText = function(v) return type(v) == "string" and v ~= "" and v end,
     Finite = function(v) return type(v) == "number" end, Text = function(v) return v end,
     IsCombatLocked = function() return combat end, Safety = { IsForbidden = function(f) return f.forbidden end } }
 MSUFSuite = NS
@@ -18,8 +20,18 @@ S.catalog = NS.SuiteCatalog
 Load("MSUF_Suite_HUD/ChamberControls.lua", private)
 assert(not S.instances[id])
 
-TRAINING_ROOM_ENCOUNTER_PANEL_TITLE = "localized chamber title"
 C_TrainingRoom = { IsInTrainingRoom = function() return inside end }
+Load("MSUF_Suite/Core/SuiteCatalog.lua", NS)
+Load("MSUF_Suite/Core/Catalog/HUD.lua", NS)
+assert(not NS.SuiteCatalog[id], "a partial client API must not register an untitled chamber module")
+
+TRAINING_ROOM_ENCOUNTER_PANEL_TITLE = "localized chamber title"
+C_TrainingRoom.IsInTrainingRoom = {}
+Load("MSUF_Suite/Core/SuiteCatalog.lua", NS)
+Load("MSUF_Suite/Core/Catalog/HUD.lua", NS)
+assert(not NS.SuiteCatalog[id], "chamber controls require a callable room query")
+
+C_TrainingRoom.IsInTrainingRoom = function() return inside end
 Load("MSUF_Suite/Core/SuiteCatalog.lua", NS)
 Load("MSUF_Suite/Core/Catalog/HUD.lua", NS)
 S.catalog = NS.SuiteCatalog

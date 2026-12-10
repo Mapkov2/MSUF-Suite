@@ -359,10 +359,9 @@ local function Scoped(P, config)
             end
         end
     end
-    -- Bar 1 holds data in places 1-3 by default; bar 13 none. The list shows the places with data and
-    -- the next free one; every place keeps its settings on every bar (both searches find them).
-    assert(R.PlaceListed(1, 3) and R.PlaceListed(1, 4) and not R.PlaceListed(1, 5), "bar 1 lists the wrong places")
-    assert(R.PlaceListed(13, 1) and not R.PlaceListed(13, 2), "an empty bar lists more than one free place")
+    -- Filled places appear as rows. Empty places stay in both searches and the add button targets the first.
+    assert(R.PlaceListed(1, 3) and not R.PlaceListed(1, 4) and R.FirstFreePlace(1) == 4, "bar 1 lists the wrong places")
+    assert(not R.PlaceListed(13, 1) and R.FirstFreePlace(13) == 1, "an empty bar lists a placeholder")
     assert(Has(parts.place12, bits.bar13) and owners.bar13Slot1Scale and owners.bar13Slot12Scale, "a place lost its settings")
     assert(owners.bar7BackgroundColor == bits.bar7 and owners.bar1BackgroundColor == nil, "own-style copies on the wrong bars")
     assert(owners.backgroundColor == bits.allBars and owners.clockSource == bits.allBars, "a shared setting shows on a bar")

@@ -13,7 +13,19 @@ local function Equal(a, b)
     for key in pairs(b) do if a[key] == nil then return false end end
     return true
 end
-local MODES = { "class", "dark", "unified" }
+local MODES = { "class", "dark", "unified", "gradient" }
+local LAYOUTS = { "preMidnight", "blizzard", "modernDark" }
+local GRADIENT = {
+    healthGradientLowR = 1, healthGradientLowG = 0, healthGradientLowB = 0,
+    healthGradientMidR = 1, healthGradientMidG = 1, healthGradientMidB = 0,
+    healthGradientHighR = 0, healthGradientHighG = 1, healthGradientHighB = 0,
+}
+local function CheckAndRemoveGradient(config)
+    for channel, value in pairs(GRADIENT) do
+        assert(config[channel] == value, channel .. " did not receive its red/yellow/green stop")
+        config[channel] = nil
+    end
+end
 local UNIT_COLOR, GROUP_COLOR = "336699", "cc3366"
 local authored = { general = { barMode = "dark", darkBarGray = .2,
     unifiedBarR = .1, unifiedBarG = .6, unifiedBarB = .9, font = "Expressway" },
@@ -40,7 +52,7 @@ local function Setup(forever)
         if text == "MSUF3:frames" then
             return { addon = "MSUF", fmt = 2, schema = 600, kind = "all", payload = Copy(MSUF_DB) }
         end
-        if text == Suite.ClassicFactoryFramesCompact or text == Suite.ForeverFactoryFramesCompact
+        if text == Suite.PreMidnightFramesCompact or text == Suite.BlizzardFramesCompact
             or text == Suite.ModernDarkFramesCompact then
             return { addon = "MSUF", fmt = 2, schema = 1, kind = "all", payload = { player = { width = 1 } },
                 msuf6 = { schema = 600, kind = "all", payload = Copy(authored) } }
@@ -101,18 +113,17 @@ local function Choose(Suite, window, index, mode, cancel)
 end
 
 for _, forever in ipairs({ false, true }) do
-    for _, layout in ipairs({ "classic", "forever", "modernDark" }) do
+    for _, layout in ipairs(LAYOUTS) do
         for _, unit in ipairs(MODES) do
             for _, group in ipairs(MODES) do
                 local Suite, window = Setup(forever)
                 window.next.scripts.OnClick() -- layouts
                 window[layout].scripts.OnClick()
-                window.next.scripts.OnClick() -- modules
-                window.next.scripts.OnClick() -- frame choices + scale
+                window.next.scripts.OnClick() -- frame colors
                 local rows = assert(window.layoutPreview.frameColors, "setup has no independent frame color choices")
-                assert(#rows == 2 and #rows[1].buttons == 4 and #rows[2].buttons == 4)
+                assert(#rows == 2 and #rows[1].buttons == 5 and #rows[2].buttons == 5)
                 local beforeFrames, beforeSuite = Copy(MSUF_DB), Copy(Suite.RootDB)
-                local source = Suite.HostBridge.FactoryFramePreview(layout)
+                local source = Suite.HostBridge.FactoryFramePreview(Suite.InstallerProfiles.FrameLayout(layout))
                 local pristine = Copy(source)
                 Choose(Suite, window, 1, unit)
                 Choose(Suite, window, 2, group)
@@ -124,7 +135,8 @@ for _, forever in ipairs({ false, true }) do
                     if region.label == "Target of Target" then tot = region end
                 end
                 assert(sample, "player preview missing")
-                local expected = unit == "class" and "c79c6e" or unit == "dark" and "333333" or UNIT_COLOR
+                local expected = unit == "class" and "c79c6e" or unit == "dark" and "333333"
+                    or unit == "gradient" and "ffff00" or UNIT_COLOR
                 local r, g, b = Suite.RGB(expected)
                 assert(math.abs(sample.fill.color[1] - r) < .00001
                     and math.abs(sample.fill.color[2] - g) < .00001
@@ -133,8 +145,7 @@ for _, forever in ipairs({ false, true }) do
                     and math.abs(tot.fill.color[2] - g) < .00001 and math.abs(tot.fill.color[3] - b) < .00001,
                     "target-of-target preview ignores the staged frame color")
                 window.back.scripts.OnClick()
-                window.back.scripts.OnClick()
-                window[layout == "classic" and "forever" or "classic"].scripts.OnClick()
+                window[layout == "preMidnight" and "modernDark" or "preMidnight"].scripts.OnClick()
                 window[layout].scripts.OnClick()
                 assert(Suite.InstallerFrameColors.Choices().unit == unit
                     and Suite.InstallerFrameColors.Choices().group == group, "layout switching lost explicit frame colors")
@@ -155,12 +166,21 @@ for _, forever in ipairs({ false, true }) do
                 end
                 for _, key in ipairs({ "gf_party", "gf_raid", "gf_mythicraid" }) do
                     comparable[key].gfBarMode = authored[key].gfBarMode
+                    if group == "gradient" then CheckAndRemoveGradient(comparable[key]) end
                     if group == "unified" then
                         local r, g, b = Suite.RGB(GROUP_COLOR)
                         assert(comparable[key].gfUnifiedR == r and comparable[key].gfUnifiedG == g and comparable[key].gfUnifiedB == b)
                         comparable[key].gfUnifiedR, comparable[key].gfUnifiedG, comparable[key].gfUnifiedB =
                             authored[key].gfUnifiedR, authored[key].gfUnifiedG, authored[key].gfUnifiedB
                     end
+                end
+                if unit == "gradient" then
+                    assert(comparable.general.enableHealthGradient == true)
+                    assert(Suite.InstallerFrameColors.HealthFill(MSUF_DB, "unit", nil, nil, "Low") == "ff0000")
+                    assert(Suite.InstallerFrameColors.HealthFill(MSUF_DB, "unit", nil, nil, "Mid") == "ffff00")
+                    assert(Suite.InstallerFrameColors.HealthFill(MSUF_DB, "unit", nil, nil, "High") == "00ff00")
+                    CheckAndRemoveGradient(comparable.general)
+                    comparable.general.enableHealthGradient = nil
                 end
                 if unit == "unified" then
                     assert(Suite.InstallerFrameColors.HealthFill(MSUF_DB, "unit") == UNIT_COLOR)
@@ -180,7 +200,10 @@ for _, forever in ipairs({ false, true }) do
     window.next.scripts.OnClick()
     window.next.scripts.OnClick()
     MSUF_DB.player = { width = 310, offsetX = -320 }
+    window.next.scripts.OnClick() -- scaling
     window.keepFrames.scripts.OnClick()
+    window.back.scripts.OnClick() -- modules
+    window.back.scripts.OnClick() -- colors
     local before = Copy(MSUF_DB)
     local old = MSUF_DB
     assert(window.layoutPreview.frameColorHint:IsShown())
@@ -203,7 +226,6 @@ for _, forever in ipairs({ false, true }) do
     assert(#H.reported == 0, "frame color setup raised errors")
     H.combat = false
     assert(Suite.Installer.Open())
-    window.next.scripts.OnClick()
     window.next.scripts.OnClick()
     window.next.scripts.OnClick()
     Choose(Suite, window, 1, "dark")
@@ -230,15 +252,14 @@ for _, forever in ipairs({ false, true }) do
     local inherited = { general = { barMode = "class" }, player = { healthColorMode = "DARK" }, target = {} }
     assert(Suite.InstallerFrameColors.HealthFill(inherited, "unit", inherited.target) == "c79c6e",
         "unoverridden target inherited the player's override instead of the global mode")
-    for _, layout in ipairs({ "classic", "forever", "modernDark" }) do
+    for _, layout in ipairs(LAYOUTS) do
         for scope = 1, 2 do
             for _, mode in ipairs(MODES) do
                 local stagedSuite, stagedWindow = Setup(forever)
                 stagedWindow.next.scripts.OnClick()
                 stagedWindow[layout].scripts.OnClick()
                 stagedWindow.next.scripts.OnClick()
-                stagedWindow.next.scripts.OnClick()
-                local source = stagedSuite.HostBridge.FactoryFramePreview(layout)
+                local source = stagedSuite.HostBridge.FactoryFramePreview(stagedSuite.InstallerProfiles.FrameLayout(layout))
                 local unchosen = scope == 1 and "group" or "unit"
                 local beforeColor = stagedSuite.InstallerFrameColors.HealthFill(source, unchosen)
                 Choose(stagedSuite, stagedWindow, scope, mode)
@@ -252,4 +273,4 @@ for _, forever in ipairs({ false, true }) do
         end
     end
 end
-print("installer frame colors: 54 paired + 36 single-scope client/layout/mode combinations, preview, retention and reopen passed")
+print("installer frame colors: 96 paired + 48 single-scope client/layout/mode combinations, preview, retention and reopen passed")

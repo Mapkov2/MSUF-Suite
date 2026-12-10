@@ -616,8 +616,69 @@ Check(S.Config("dailyComfort").enabled and first.outer:IsVisible(),"changed feat
 view:SetFilter("disabled")
 Settle()
 Check(not first.outer:IsVisible(),"clearing retained row did not reapply disabled filter")
--- Warm native headers must not displace the feature master aliases.
+-- The local Gameplay search covers both owners while native accordion bodies are closed.
 Select("gameplay")
+do
+    local entry = M.cache.gameplay
+    local header = entry.pageHeader
+    Check(header and header.active and header.hostHeight < 85, "Gameplay search must dock above the native accordions")
+    local popup
+    for _, frame in ipairs(mw.world.widgets.frames) do
+        if frame:GetParent() == header.section and frame.model and frame.model.SEARCH then popup = frame break end
+    end
+    Check(popup and popup.find.hint:GetText() == P.Tr("Search this page"), "Gameplay lost the QoL search field")
+    local search = popup.model.SEARCH
+    local function Find(query, section, key)
+        for _, unit in ipairs(search.Units(query)) do
+            if unit.partKey == section then
+                if not key then return unit.hit end
+                for _, hit in ipairs(unit.settings) do if hit.key == key then return hit end end
+            end
+        end
+    end
+    local section = "gameplay_crosshair"
+    local native = P.HM.GetSectionEntry(entry.sections[section])
+    native.SetOpenByUser(false)
+    local box = popup.find.box
+    -- The frame fixture stores SetText without firing the client's OnTextChanged callback.
+    local setText = box.SetText
+    function box:SetText(text)
+        setText(self, text)
+        self:GetScript("OnTextChanged")(self, false)
+    end
+    M.Search.MarkIndexDirty()
+    M.Search.StaticIndex.ClearCache()
+    box:SetText("crosshair thickness")
+    Check(not Find("crosshair thickness", section, "gameplay.crosshairThickness"),
+        "Gameplay unexpectedly built the native index synchronously")
+    M.Search.CancelBackgroundIndex()
+    box:GetScript("OnEscapePressed")(box)
+    Check(not popup:IsShown(), "Escape did not dismiss the Gameplay results")
+    box:SetText("crosshair thickness")
+    for i = 1, 1000 do
+        if Find("crosshair thickness", section, "gameplay.crosshairThickness") then break end
+        mw:RunTimers()
+    end
+    local hit = Find("crosshair thickness", section, "gameplay.crosshairThickness")
+    Check(popup:IsShown() and hit and not native.open, "typing did not find a collapsed native Gameplay setting")
+    box:GetScript("OnEnterPressed")(box)
+    Settle()
+    Check(not popup:IsShown(), "Enter did not dismiss the Gameplay results")
+    local flash = entry.wrapper._msuf2SearchHighlight
+    Check(native.open and flash and flash.allPoints == Widget("gameplay.crosshairThickness"),
+        "Gameplay search did not reveal the exact native control")
+    native.SetOpenByUser(false)
+    local crosshair = Find("Combat Crosshair", section)
+    Check(crosshair and search.Open(crosshair) and native.open, "Gameplay search could not open the native section")
+    local action = Section("actionTracker")
+    local switch = Find("cast history", action, "enabled")
+    local before = S.Config("actionTracker").enabled
+    Check(switch and search.Open(switch), "Gameplay search missed the Suite module alias")
+    Settle()
+    Check(S.Config("actionTracker").enabled == before, "search toggled the Suite module")
+    Check(#search.Units("hide tutorial prompts") == 0, "another page leaked into Gameplay search")
+end
+-- Warm native headers must not displace the feature master aliases.
 for _,feature in ipairs(P.QoLView.GameplayCategory.features) do
     if P.Available(feature.id) then
         S.Config(feature.id).enabled=false

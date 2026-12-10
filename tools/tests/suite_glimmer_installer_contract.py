@@ -14,7 +14,7 @@ CHECK = r'''
 local root, fixtures = arg[1], FIXTURES
 local H = dofile(root .. "/tools/tests/suite_installer_harness.lua")
 for _, forever in ipairs({ false, true }) do
-    for _, layout in ipairs({ "forever", "classic", "blizzard" }) do
+    for _, layout in ipairs({ "preMidnight", "modernDark", "blizzard" }) do
         local Suite = H.Setup({ root = root, forever = forever,
             addons = { MSUF_Suite_QualityOfLife = true } })
         MSUF_TryDecodeCompactString = function(text)
@@ -33,7 +33,8 @@ for _, forever in ipairs({ false, true }) do
         assert(staged.enabled == forever and staged.questSparkle and staged.style == 3,
             layout .. " has incorrect Glimmer defaults")
         assert(Suite.Suite.Availability("glimmer") == forever, "Glimmer availability escaped Forever")
-        window.next.scripts.OnClick()
+        window.next.scripts.OnClick() -- frame colors
+        window.next.scripts.OnClick() -- modules
         local row
         for _, candidate in ipairs(window.moduleRows) do
             if candidate.id == "glimmer" then row = candidate end
@@ -68,6 +69,7 @@ for _, forever in ipairs({ false, true }) do
             window.next.scripts.OnClick()
             window[layout].scripts.OnClick()
             window.next.scripts.OnClick()
+            window.next.scripts.OnClick()
             for _, candidate in ipairs(window.moduleRows) do
                 if candidate.id == "glimmer" then candidate.scripts.OnClick() end
             end
@@ -90,6 +92,7 @@ def main():
     for filename, name in (
         ("ForeverFrames.lua", "ForeverFactoryFramesCompact"),
         ("BlizzardFactory.lua", "BlizzardFramesCompact"),
+        ("PreMidnightFactory.lua", "PreMidnightFramesCompact"),
         ("ModernDarkFactory.lua", "ModernDarkFramesCompact"),
         ("ClassicFramesFactory.lua", "ClassicFactoryFramesCompact"),
         ("ForeverFactory.lua", "ForeverFactoryModuleCompact"),

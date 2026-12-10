@@ -429,14 +429,41 @@ end
 
 ------------------------------------------------------------------ Remove window (the options page's button)
 do
-    Settings({ windowCount = 3, w2Type = 3, w3Type = 5, w3Width = 333 })
-    assert(D.windows[3], "window 3 was not built")
-    assert(S.DamageMeterCloseWindow(1) == false, "window 1 must stay")
-    assert(S.DamageMeterCloseWindow(2) == true, "window 2 was not removed")
+    Settings({ windowCount = 4, visibility = 1, w2Type = 3, w2X = -500, w2Y = 500,
+        w3Type = 5, w3Width = 333, w3Height = 160, w3Scale = 125, w3AnchorWindow = 3, w3AnchorGap = 10,
+        w4AnchorWindow = 4, timerWindow = 4 })
     local c = S.Config(ID)
-    assert(c.windowCount == 2 and c.w2Type == 5 and c.w2Width == 333, "window 3 did not move up into slot 2")
-    assert(c.w3Type == rules.w3Type.default and c.w3Width == rules.w3Width.default, "the freed slot kept old settings")
-    assert(S.DamageMeterCloseWindow(3) == false, "a window above the count was removed")
+    local first, removed, child, docked = unpack(D.windows, 1, 4)
+    assert(not D.CloseWindow(first), "window 1 must stay")
+    assert(D.CloseWindow(removed), "window 2 was not removed")
+    assert(c.windowCount == 3 and c.w2Type == 5 and c.w2Width == 333, "window 3 did not move up into slot 2")
+    assert(D.windows[1] == first and D.windows[2] == child and D.windows[3] == docked and not removed.shown,
+        "removing one window replaced or hid another window")
+    assert(c.w2AnchorWindow == 1 and c.w2X == -400 and c.w2Y == 230,
+        "a window attached to the removed window did not keep its screen position")
+    assert(c.w3AnchorWindow == 3 and D.AnchorParent(3) == child, "another window lost its surviving anchor")
+    assert(c.timerWindow == 3, "the docked timer lost its surviving window")
+    assert(c.w4AnchorWindow == rules.w4AnchorWindow.default, "the freed slot kept old settings")
+    assert(not D.CloseWindow(removed), "the removed frame closed another window")
+
+    local write = S.SetMany
+    S.SetMany = function() return false end
+    local closed = D.CloseWindow(child)
+    S.SetMany = write
+    assert(not closed and c.windowCount == 3 and D.windows[2] == child and child.index == 2 and child.shown
+        and D.windows[3] == docked and docked.index == 3, "a refused delete changed the live windows")
+
+    local pending = assert(S.DamageMeterPrepareCloseWindow(3))
+    assert(D.CloseWindow(docked) and c.timerWindow == 2, "the timer did not fall back to the preceding window")
+    Settings({ windowCount = 3, w3Type = 3 })
+    assert(D.windows[3] == docked and not pending() and c.windowCount == 3 and c.w3Type == 3,
+        "a pending confirmation deleted a replacement in the same slot")
+    for index = 3, 2, -1 do
+        local remove = assert(S.DamageMeterPrepareCloseWindow(index))
+        assert(remove() and not remove(), "one confirmation removed more than one window")
+    end
+    assert(c.windowCount == 1 and D.windows[1] == first and first.shown and not S.DamageMeterPrepareCloseWindow(1)
+        and not S.DamageMeterPrepareCloseWindow(2), "the last window was not protected")
 end
 
 print("Damage meter audit: Delves, reports, Mythic+ reset, header timer and buttons, threat fights, search aliases and Remove window passed")

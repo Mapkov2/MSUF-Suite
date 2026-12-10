@@ -345,7 +345,7 @@ for _, forever in ipairs({ false, true }) do
         H.combat = true
         assert(not Suite.Installer.Apply(), "combat installation was allowed")
         H.combat = false
-        w.next.scripts.OnClick(); w.next.scripts.OnClick(); w.next.scripts.OnClick()
+        for _ = 1, 4 do w.next.scripts.OnClick() end
         assert(w.review[1].detail.text:find("MSUF Blizzard", 1, true))
         if skin then
             local load = C_AddOns.LoadAddOn

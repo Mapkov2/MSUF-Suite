@@ -205,16 +205,15 @@ local function RealHost()
     }
     dofile(root .. "/tools/tests/suite_test_support.lua").HostMediaProviders(providers, MSUF.Util)
     function MSUF.Require(name) return assert(providers[name], "unexpected dependency " .. tostring(name)) end
-    function MSUF.RunHostAPIStep(_, step, ...) return true, step(...) end
-    function MSUF.ExportPublic(name, value) MSUF[name] = value end
     UnitAffectingCombat = function() return inCombat end
     local addon = hostRoot .. "/MidnightSimpleUnitFrames/"
-    for _, file in ipairs({ "Runtime/MSUF_BorderStyles.lua", "Auras3/MSUF_Auras3_IconShape.lua",
+    for _, file in ipairs({ "Kernel/MSUF_Bootstrap.lua", "Kernel/MSUF_Boundary.lua",
+        "Runtime/MSUF_BorderStyles.lua", "Auras3/MSUF_Auras3_IconShape.lua",
         "Auras3/MSUF_Auras3_IconSkins.lua", "Auras3/MSUF_Auras3_IconSkins_Catalog.lua",
         "Auras3/MSUF_Auras3_IconSkins_Host.lua", "Runtime/MSUF_HostAPI.lua" }) do
         assert(loadfile(addon .. file))("MidnightSimpleUnitFrames", MSUF)
     end
-    return MSUF.MSUF_HostAPI, A3, shared
+    return MSUF.HostAPI, A3, shared
 end
 
 -- A fresh HostBridge (it resolves the host once) on the given host table.

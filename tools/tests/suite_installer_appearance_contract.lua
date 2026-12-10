@@ -177,20 +177,21 @@ for _, forever in ipairs({ false, true }) do
     local suite, _, loads = Setup(forever)
     Check(suite.Installer.Open(), "older host could not open setup")
     local frame = MSUFSuiteInstallFrame
-    local preset = suite.DamageMeterLookPresets[forever and 3 or 2]
-    SameColor(frame.next.edge, Hex(suite, preset.barColor), "catalog fallback action")
+    SameColor(frame.next.edge, Hex(suite, forever and "ddb45e" or "78b8f0"), "client-specific action")
+    SameColor(frame.fill, Hex(suite, forever and "0e1013" or "151719"), "client-specific background")
     Check(frame.backdrop.edgeFile == "Interface\\Buttons\\WHITE8X8" and frame.backdrop.edgeSize == 1,
         "cold installer kept its separate tooltip frame")
     Check(loads() == 0, "appearance loaded an optional addon")
 end
 
 do
-    local suite, emit, loads, flush = Setup(false)
+    local suite, emit, loads, flush = Setup(true)
     local host = SharedUI()
     Check(suite.Installer.Open(), "cold shared UI installer could not open")
     local frame = MSUFSuiteInstallFrame
-    SameColor(frame.fill, host.UI.colors.popup, "cold shared popup")
-    SameColor(frame.next._msufUIEdge.edge, host.UI.colors.pillEdgeActive, "cold shared action")
+    local graphite, gold = Hex(suite, "0e1013"), Hex(suite, "ddb45e")
+    SameColor(frame.fill, graphite, "Forever graphite background")
+    SameColor(frame.next.edge, gold, "Forever gold action")
     Check(frame.title.font[2] == host.UI.FontSize("hero") and frame.next.caption.font[2] == host.UI.FontSize("control"),
         "cold installer ignored shared font roles")
     Check(MSUF2 == nil and MSUF_AddUIThemeListener == nil and loads() == 0,
@@ -214,18 +215,17 @@ do
         Check(refreshes > before, "appearance continuation did not run")
         Check(#H.reported == 0, "shared provider repaint raised: " .. tostring(H.reported[1]))
         Check(frame:IsShown(), "provider transition hid the installer")
-        Check(surfaces[frame].role == "popup", "live shared popup got the wrong material")
-        Check(surfaces[frame.next].role == "button" and surfaces[frame.next].active == true,
-            "live shared primary lost its active material state")
+        Check(not surfaces[frame] and not surfaces[frame.next], "the host skin recolored the installer")
+        SameColor(frame.fill, graphite, "Forever background after a host look change")
         Check(frame.next.suiteSelectionMarker:IsShown(), "skin hid the primary action marker")
-        SameColor(frame.next.suiteSelectionMarker.color, host.UI.colors.accent, "live primary marker")
-        SameColor(frame.progress[1].color, host.UI.colors.accent, "live shared progress")
+        SameColor(frame.next.suiteSelectionMarker.color, gold, "Forever primary marker")
+        SameColor(frame.progress[1].color, gold, "Forever progress")
     end
     setLook(3, false)
     api:OnAppearanceChanged("adapter", "master")
     flush()
     Check(not host.MenuSkin.IsActive(), "disabled skin still owns the cold palette")
-    SameColor(frame.fill, host.UI.colors.popup, "disabled provider fallback")
+    SameColor(frame.fill, graphite, "disabled provider fallback")
     -- A late Menu2 must replace the cold accessor; an absent theme is never cached.
     local colors = { popup = { .12, .13, .14, .99 }, panel2 = { .17, .18, .19, .88 },
         pillBase = { .20, .21, .22, .91 }, pillHover = { .30, .31, .32, .95 },
@@ -242,16 +242,17 @@ do
         end } }
     host.UI.BindMenu2Theme(MSUF2.Theme)
     emit("MidnightSimpleUnitFrames_Options")
-    SameColor(frame.fill, colors.popup, "late Menu2 popup")
+    SameColor(frame.fill, graphite, "late Menu2 changed the Forever color palette")
     Check(frame.title.role == "hero" and frame.next.caption.role == "control", "late Menu2 font roles were not applied")
     frame.next.scripts.OnEnter(frame.next)
-    SameColor(frame.next._msufUIFill.color, colors.pillActive, "primary hovered action")
+    SameColor(frame.next.fill, Hex(suite, "675e40"), "primary hovered action")
     frame.next.scripts.OnLeave(frame.next)
-    SameColor(frame.next._msufUIEdge.edge, colors.pillEdgeActive, "primary after leave")
+    SameColor(frame.next.edge, gold, "primary after leave")
     frame.next.scripts.OnClick()
-    Check(frame.classic.mark:GetText() == suite.Text("SELECTED"), "appearance changed the layout selection")
-    Check(frame.classic.suiteSelectionMarker:IsShown() and not frame.forever.suiteSelectionMarker:IsShown(),
+    Check(frame.preMidnight.mark:GetText() == suite.Text("SELECTED"), "appearance changed the layout selection")
+    Check(frame.preMidnight.suiteSelectionMarker:IsShown() and not frame.blizzard.suiteSelectionMarker:IsShown(),
         "layout selection has no independent accent marker")
+    frame.modernDark.scripts.OnClick()
     local selected = frame.colors[1]
     local swatch = selected.swatches[3]
     local previewColor = { unpack(swatch.color) }
@@ -260,16 +261,17 @@ do
     SameColor(swatch.color, previewColor, "profile color swatch after menu accent edit")
     selected.scripts.OnEnter(selected)
     selected.scripts.OnLeave(selected)
-    SameColor(selected._msufUIFill.color, colors.pillActive, "selected palette after hover")
+    SameColor(selected.fill, Hex(suite, "675e40"), "selected palette after hover")
     frame.colors[2].scripts.OnClick()
     Check(frame.colorChoice == "midnight", "appearance changed the chosen install palette")
     Check(frame.colors[2].suiteSelectionMarker:IsShown() and not selected.suiteSelectionMarker:IsShown(),
         "palette marker did not follow the staged choice")
     frame.next.scripts.OnClick()
+    frame.next.scripts.OnClick()
     frame.moduleTabs.qol.scripts.OnEnter(frame.moduleTabs.qol)
     frame.moduleTabs.qol.scripts.OnClick()
     frame.moduleTabs.qol.scripts.OnLeave(frame.moduleTabs.qol)
-    SameColor(frame.moduleTabs.qol._msufUIFill.color, colors.pillActive, "selected module tab after hover")
+    SameColor(frame.moduleTabs.qol.fill, Hex(suite, "675e40"), "selected module tab after hover")
     Check(frame.moduleTabs.qol.suiteSelectionMarker:IsShown() and not frame.moduleTabs.modules.suiteSelectionMarker:IsShown(),
         "module tab marker did not follow the active group")
     Check(suite.RootDB.installation == installation and installation.status == "pending" and loads() == 1
@@ -279,7 +281,7 @@ do
 end
 
 do
-    local suite, emit, loads = Setup(false)
+    local suite, emit, loads = Setup(true)
     local tint, popup = { .71, .64, .23, 1 }, { .04, .045, .05, .95 }
     -- Older hosts may publish colors plus only the core font renderer.
     -- Unsupported or absent renderer entries use owned chrome instead.
@@ -288,8 +290,8 @@ do
         ApplyFontRole = function(label, role) label.role = role end }
     Check(suite.Installer.Open(), "partial older appearance prevented setup")
     local frame = MSUFSuiteInstallFrame
-    SameColor(frame.fill, popup, "partial older popup")
-    SameColor(frame.next.edge, tint, "partial older color getter")
+    SameColor(frame.fill, Hex(suite, "0e1013"), "Forever popup with partial older appearance")
+    SameColor(frame.next.edge, Hex(suite, "ddb45e"), "Forever button with partial older appearance")
     Check(frame.title.role == "hero" and frame.next.caption.role == "control",
         "partial older font renderer was not bound")
     local menuPopup = { .11, .12, .13, .98 }
@@ -298,7 +300,7 @@ do
         label:SetTextColor(unpack(color))
     end } }
     emit("MidnightSimpleUnitFrames_Options")
-    SameColor(frame.fill, menuPopup, "late partial Menu2 popup")
+    SameColor(frame.fill, Hex(suite, "0e1013"), "Forever popup after late partial Menu2")
     Check(frame.title.menuRole == "hero" and frame.next.caption.menuRole == "control",
         "late partial Menu2 renderer did not replace core font roles")
     Check(#H.reported == 0 and loads() == 0, "partial appearance raised or loaded dependencies")
@@ -316,5 +318,18 @@ do
     callback()
     flush()
     Check(#H.reported == 0, "legacy theme callback raised")
+end
+do
+    local suite, emit = Setup(false)
+    local host = SharedUI()
+    Check(suite.Installer.Open(), "Retail dark installer could not open")
+    local frame = MSUFSuiteInstallFrame
+    local dark = Hex(suite, suite.DamageMeterLookPresets[2].bgColor)
+    SameColor(frame.fill, dark, "Retail dark background")
+    host.UI.colors.popup = { .8, .6, .2, 1 }
+    emit("MidnightSimpleUnitFrames_Options")
+    suite.InstallerAppearance.Refresh()
+    SameColor(frame.fill, dark, "external palette changed the Retail installer")
+    SameColor(frame.next.edge, Hex(suite, "78b8f0"), "Retail action border")
 end
 print("installer appearance: " .. checks .. " shared UI/provider/Menu2/state checks passed")

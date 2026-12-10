@@ -44,13 +44,15 @@ for _, forever in ipairs({ true, false }) do
 
     assert(Suite.Installer.Open())
     local window = MSUFSuiteInstallFrame
-    for _, layout in ipairs({ "suite", "classic", "forever", "modernDark", "blizzard", "darkRaid" }) do
+    for _, entry in ipairs(Suite.InstallerProfiles.Layouts) do
+        local layout = entry[1]
         local staged = assert(window.previewProfile(layout))
         local config = staged.suite.modules.floatingCombatText
-        assert(config.enabled and config.font == "", "wrong combat text default for " .. layout)
+        assert(config.enabled == (layout ~= "wayfarer") and config.font == "", "wrong combat text default for " .. layout)
         assert(config.showXP == false and config.showLevelUp == true and config.xpSide == 1,
             "wrong XP defaults for " .. layout)
-        assert(config.hitSide == (forever and 1 or 3) and config.hitSource == (forever and 1 or 3),
+        local hitMode = (forever or layout == "wayfarer") and 1 or 3
+        assert(config.hitSide == hitMode and config.hitSource == hitMode,
             "wrong combat text placement or hit scope for " .. layout)
     end
     assert(old.enabled == false and old.font == "EXPLICIT_FONT", "preview changed the current profile")
@@ -62,15 +64,13 @@ print("Floating combat text preset defaults passed on Forever and Mainline")
 
 def main():
     root = Path(sys.argv[1]).resolve()
-    core = root / "MSUF_Suite/Core"
     fixtures = {}
     for filename, name in (
-        ("RetailFactory.lua", "RetailFactoryModuleCompact"),
-        ("ForeverFactory.lua", "ForeverFactoryModuleCompact"),
-        ("RetailProfile.lua", "RetailProfileModuleCompact"),
         ("ModernDarkFactory.lua", "ModernDarkModuleCompact"),
         ("BlizzardFactory.lua", "BlizzardModuleCompact"),
-        ("DarkRaidFactory.lua", "DarkRaidModuleCompact"),
+        ("WayfarerFactory.lua", "WayfarerModuleCompact"),
+        ("PreMidnightFactory.lua", "PreMidnightModuleCompact"),
+        ("PreMidnightForeverFactory.lua", "PreMidnightForeverModuleCompact"),
     ):
         text = literal(factory_file(root, filename), "Suite." + name)
         fixtures[text[7:]] = decode(text, "MSUFM1:MSUF3:")

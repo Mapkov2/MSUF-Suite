@@ -211,12 +211,7 @@ vault:Disable()
 -- The lines join Blizzard's build through the shared post-calls of
 -- TooltipLines.lua; nothing asks the tooltip to rebuild.
 local alt = false
-local callbacks = {}
 Enum = { TooltipDataType = { Item = 1, Spell = 2, Unit = 3, Quest = 4, Currency = 5 } }
-TooltipDataProcessor = {
-    AddTooltipPostCall = function(kind, callback) callbacks[kind] = callback end,
-}
-canaccesstable = function() return true end
 IsAltKeyDown = function() return alt end
 strsplit = function(delimiter, value)
     local parts = {}
@@ -233,8 +228,7 @@ GameTooltip = {
     GetPrimaryTooltipData = function(self) return self.data end,
     Show = function(self) self.shows = (self.shows or 0) + 1 end,
 }
-assert(loadfile(root .. "/MSUF_Suite_Modules/TooltipLines.lua"))(
-    "MSUF_Suite_QualityOfLife", { NS = owner, Suite = suite })
+local runTooltip = dofile(root .. "/tools/tests/suite_test_support.lua").TooltipFixture(root, suite, owner).Run
 -- Tooltip IDs load with MSUF_Suite_Tooltips (split off on 2026-11-29).
 assert(loadfile(root .. "/MSUF_Suite_Tooltips/TooltipIDs.lua"))("MSUF_Suite_Tooltips", { NS = owner, Suite = suite })
 local tooltip = assert(suite.instances.tooltipIDs)
@@ -242,7 +236,7 @@ tooltip.active, tooltip.context = true, Context()
 tooltip.config = { showQuestCurrency = true, showSpellIcon = false, showTempEnchant = true, showAccountCurrency = false }
 tooltip:Enable()
 GameTooltip.data = { id = 77, type = Enum.TooltipDataType.Item }
-callbacks[Enum.TooltipDataType.Item](GameTooltip, GameTooltip.data)
+runTooltip(Enum.TooltipDataType.Item, GameTooltip, GameTooltip.data)
 assert(#GameTooltip.lines == 0, "tooltip ID appeared without Alt")
 -- Alt pressed over that open tooltip adds its ID to it and lays it out
 -- again; nothing asks Blizzard to rebuild it, and a second press adds nothing.
@@ -266,7 +260,7 @@ tooltip.config.showAccountCurrency = true
 tooltip:Refresh()
 GameTooltip.lines, GameTooltip.shows = {}, 0
 GameTooltip.data = { id = 3008, type = Enum.TooltipDataType.Currency }
-callbacks[Enum.TooltipDataType.Currency](GameTooltip, GameTooltip.data)
+runTooltip(Enum.TooltipDataType.Currency, GameTooltip, GameTooltip.data)
 assert(#GameTooltip.lines == 1 and GameTooltip.lines[1][2] == "3008" and requests == 1,
     "the currency ID is missing, or the missing account data was not requested")
 ready = true
@@ -279,16 +273,16 @@ tooltip.config.showAccountCurrency = false
 tooltip:Refresh()
 assert(not tooltip.context.events.ACCOUNT_CHARACTER_CURRENCY_DATA_RECEIVED, "the account data listener outlived its option")
 GameTooltip.lines, GameTooltip.data = {}, nil
-callbacks[Enum.TooltipDataType.Item](GameTooltip, { id = 123 })
-callbacks[Enum.TooltipDataType.Spell](GameTooltip, { id = secret })
-callbacks[Enum.TooltipDataType.Unit](GameTooltip,
+runTooltip(Enum.TooltipDataType.Item, GameTooltip, { id = 123 })
+runTooltip(Enum.TooltipDataType.Spell, GameTooltip, { id = secret })
+runTooltip(Enum.TooltipDataType.Unit, GameTooltip,
     { guid = "Creature-0-1-2-3-98765-0000" })
 assert(GameTooltip.refreshes == 0 and #GameTooltip.lines == 2
     and GameTooltip.lines[1][2] == "123" and GameTooltip.lines[2][2] == "98765",
     "Alt tooltip did not show only public item and creature IDs")
 tooltip.active = false
 tooltip:Disable()
-callbacks[Enum.TooltipDataType.Item](GameTooltip, { id = 456 })
+runTooltip(Enum.TooltipDataType.Item, GameTooltip, { id = 456 })
 assert(#GameTooltip.lines == 2, "disabled tooltip callback added a line")
 
 print("Suite QoL utilities: merchant, vault and tooltip lifecycle passed")

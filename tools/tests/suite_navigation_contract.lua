@@ -31,6 +31,7 @@ local function Widget(kind)
         if shown and self.scripts.OnHide then self.scripts.OnHide(self) end
     end
     function w:IsShown() return self.shown end
+    function w:GetParent() return self.parent end
     function w:SetText(t) self.text = t end
     function w:GetText() return self.text end
     function w:SetWidth(v) self.width = v end
@@ -52,6 +53,7 @@ local function Widget(kind)
     function w:SetEnabled(v) self.enabled = v and true or false end
     function w:SetAlpha(v) self.alpha = v end
     function w:SetValue(v) self.value = v end
+    function w:GetValue() return self.value end
     function w:CreateTexture() return Widget("Texture") end
     function w:CreateFontString()
         local fs = Widget("FontString")
@@ -682,11 +684,14 @@ do
     local due, asked = true, 0
     local previousFrame = M.frame
     M.frame = Widget("Frame")
-    MSUF_NS.FirstLoad6 = { IsFirstRunPending = function(self)
-        assert(self == MSUF_NS.FirstLoad6)
-        asked = asked + 1
-        return due
-    end }
+    MSUF_NS.FirstLoad6 = {
+        IsFirstRunPending = function(self)
+            assert(self == MSUF_NS.FirstLoad6)
+            asked = asked + 1
+            return due
+        end,
+        GetState = function() return { installKind = "fresh", status = due and "pending" or "completed" } end,
+    }
     assert(Suite.Installer.MaybeShow("login") == false and MSUFSuiteInstallFrame == nil and asked == 1,
         "the installer opened while MSUF's own first run is pending")
     -- The host calls MaybeShow() when its first run resolves; it never asks.

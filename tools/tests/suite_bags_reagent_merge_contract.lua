@@ -1,5 +1,26 @@
 local root = assert(arg[1])
 local H = dofile(root .. "/tools/tests/suite_bags_harness.lua")
+-- 12.2 can restrict individual objects returned by native GetChildren/GetParent.
+do
+    local secret = setmetatable({}, { __index = function() error("read a restricted bag relative") end })
+    local W = H.New(root, { client = arg[2] or "Mainline", unprotectedBags = true,
+        isSecret = function(value) return rawequal(value, secret) end, config = { combineReagentBag = true } })
+    W.sizes[0], W.sizes[5] = 8, 4
+    local function IncludeRestrictedChild(frame)
+        local children = frame.GetChildren
+        frame.GetChildren = function(self) return secret, children(self) end
+    end
+    IncludeRestrictedChild(W.CF)
+    IncludeRestrictedChild(W.Reagent)
+    W.Apply()
+    W.OpenBags()
+    W.Settle()
+    assert(#W.errors == 0, table.concat(W.errors, "\n"))
+    assert(W.P.ReagentInventory.active and not W.P.ReagentInventory.controls[secret])
+    assert(not W.backpackRouter:IsMouseEnabled(), "a restricted sibling hid the public backpack title router")
+    assert(W.P.SplitInventory.Source({ GetParent = function() return secret end }) == nil,
+        "a restricted bag parent supplied a native stack-split source")
+end
 local function Ready(protected, combine)
     local W = H.New(root, {client=arg[2] or "Mainline", unprotectedBags=not protected,
         config={combineReagentBag=combine,showRecent=false,showPinned=false}})

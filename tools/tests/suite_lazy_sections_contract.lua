@@ -164,6 +164,7 @@ local bridge = { HostBridge = {} }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", bridge)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenuPages.lua"))("MSUF_Suite", bridge)
 P.HM = bridge.HostBridge.Menu2(P.M)
+function P.MoveToolbar(label) return bridge.HostBridge.MoveToolbar(P.M, label) end
 -- The pages reach the same bridge through P.Suite (the section colors' outline gear:
 -- HostBridge.ConsiderOutlineColorShortcut); this host has no MSUF2, so it attaches nothing.
 bridge.HostBridge.KickReady = P.Suite.HostBridge.KickReady
@@ -307,10 +308,10 @@ do
     Check(rowAllocations - before == 96, "warm palette allocated rows again")
     Clear()
     P.EnsureSectionContent(sections.colors_suite_skin)
-    Check(loads == 0 and rowAllocations - before == 96 and Count("button") == 1,
-        "the Suite skin note loaded the skin engine or built color rows")
+    Check(loads == 1 and rowAllocations - before == 160 and Count("button") == 1,
+        "opening Suite skin did not lazily load its live color palette and preview button")
     -- Legacy hosts still expose every color without the lazy API.
-    lazyHost, _G.MapkoSkin = false, nil
+    lazyHost, _G.MapkoSkin, loads = false, nil, 0
     before = rowAllocations
     ctx = Ctx()
     beforeFrames = frameCalls
@@ -318,7 +319,7 @@ do
     local legacyFrames = frameCalls - beforeFrames
     Check(coldInstructions < legacyInstructions and coldFrames < legacyFrames,
         "cold Colors did not reduce VM work and native frame requests")
-    Check(rowAllocations - before == 194 and loads == 0, "legacy Colors lost palette coverage")
+    Check(rowAllocations - before == 258 and loads == 1, "legacy Colors lost palette coverage")
     lazyHost = true
     P.catalog, P.order, P.Suite.Skin, _G.MapkoSkin = oldCatalog, oldOrder, oldSkin, oldProvider
     P.EditorRegistry, P.pages, P.Button, P.SetTranslatedText = oldRegistry, oldPages, oldButton, oldTranslated

@@ -32,7 +32,7 @@ for _, forever in ipairs({ false, true }) do
     assert(p.canvas:IsShown(), "frame color selection lost its interactive preview")
     w.back.scripts.OnClick()
     w.back.scripts.OnClick()
-    w.classic.scripts.OnClick()
+    w.preMidnight.scripts.OnClick()
     assert(not p.screenshot:IsShown() and p.canvas:IsShown(), "another preset shows Modern Dark art")
     w.wayfarer.scripts.OnClick()
     assert(p.screenshot:IsShown() and p.screenshot.art.texture:match("WayfarerPreview%.tga$"))

@@ -39,10 +39,7 @@ for _, forever in ipairs({false, true}) do
     assert(Suite.Installer.Open())
     local w = MSUFSuiteInstallFrame
     w.next.scripts.OnClick()
-    w.darkRaid.scripts.OnClick()
-    assert(w.darkRaid.mark.text == Suite.Text("SELECTED"))
-    assert(w.layoutPreview.screenshotSpec.art == "Interface\\AddOns\\MSUF_Suite\\Media\\DarkRaidPreview.tga")
-    assert(w.layoutPreview.screenshotSpec.bottom == 577 / 1024)
+    assert(not rawget(w, "darkRaid"), "the legacy factory is still offered in setup")
     assert(Equal(Suite.HostBridge.FactoryFramePreview("darkRaid"), frames.payload))
     local staged = assert(Suite.ProfileIO.PrepareProfile(Suite.DarkRaidModuleCompact, false))
     local modules = staged.suite.modules
@@ -70,9 +67,9 @@ for _, forever in ipairs({false, true}) do
     H.combat = false
     local expectedModules = Copy(priorModules)
     expectedModules.nameplateCVars = Suite.ProfileIO.NameplateSnapshot(priorModules.nameplateCVars)
-    local ok, why = Suite.Installer.Apply()
+    local ok, why = Suite.SuiteProfiles.InstallFactory("Dark Raid", Suite.DarkRaidFramesCompact,
+        staged, nil, nil, nil, { screenHeight = false, preserveSkinLayout = true })
     assert(ok, tostring(why))
-    assert(Suite.RootDB.installation.profile == "darkRaid")
     assert(MSUF_ActiveProfile == "Dark Raid")
     assert(Equal(MSUF_GlobalDB.profiles.Default, priorFrames), "existing frame profile overwritten")
     assert(Equal(Suite.RootDB.profiles.Default, expectedModules), "existing Suite profile overwritten")
@@ -356,7 +353,7 @@ for _, flavor in ipairs({"Mainline", "Forever"}) do
     print('PASS '..flavor..': compile/refresh keeps scoped RGB; missing flag restores global; dynamic modes keep precedence')
     end
 end
-print("Dark Raid: installer selection, combat refusal, profile preservation, real UF/GF import and boss auras passed")
+print("Dark Raid: retired picker, legacy profile preservation, real UF/GF import and boss auras passed")
 '''
 
 

@@ -1787,6 +1787,82 @@ do
     current, registeredControls, previewControls = oldContext, oldControls, oldPreview
 end
 
+do
+    local colorSections, previousContext = {}, current
+    local oldEncode, oldDecode = MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString
+    MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString = function() return "" end, function() return nil end
+    optionsNS.ForgetAvailability()
+    local function NewColorContext()
+        return { key = "opt_colors", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
+    end
+    local data = Suite.SuiteCatalog.dataTexts
+    local dynamic = data.getControls
+    data.getControls = function() error("opening Suite Colors materialized the Data Texts profile") end
+    local combined = NewColorContext()
+    current = combined
+    -- Keep LazyCollapsibleSection lazy during this cold check so dataTexts stays cold until expanded.
+    local coldBuilder = W.PageBuilder(combined)
+    local eagerCollapsible = coldBuilder.CollapsibleSection
+    function coldBuilder:LazyCollapsibleSection(id, title, height, open, build, opts)
+        local body = eagerCollapsible(self, id, title, height, open)
+        if opts and opts.shell then opts.shell(body) end
+        body._msuf2EnsureContent = function()
+            if body._built then return end
+            body._built = true
+            build(body)
+        end
+        if open then body._msuf2EnsureContent() end
+        return body
+    end
+    Suite.API.BuildColorsCategory(combined, coldBuilder)
+    data.getControls = dynamic
+    for _, section in ipairs(combined.sections) do colorSections[section.sectionId] = section end
+    assert(colorSections.colors_suite_skin and colorSections.colors_suite_actionbars
+        and colorSections.colors_suite_minimap and colorSections.colors_suite_nameplates
+        and colorSections.colors_suite_chat and colorSections.colors_suite_damageMeter
+        and colorSections.colors_suite_dataTexts and colorSections.colors_suite_cooldownManager
+        and colorSections.colors_suite_buffReminders and colorSections.colors_suite_hud
+        and colorSections.colors_suite_qol,
+        "grouped Suite Colors missed one of its 12 clean sections")
+    assert(not colorSections.colors_suite_announcements and not colorSections.colors_suite_floatingCombatText
+        and not colorSections.colors_suite_editors,
+        "HUD/QoL modules leaked as standalone top-level color sections")
+    -- Expanding HUD and QoL exposes client-filtered sub-tabs with live color pickers.
+    colorSections.colors_suite_hud._msuf2EnsureContent()
+    colorSections.colors_suite_qol._msuf2EnsureContent()
+    local hudTabs = {}
+    for _, tc in ipairs(combined.tabControls or {}) do
+        if tc.sectionId == "colors_suite_hud" then
+            for _, item in ipairs(tc.segment.values) do hudTabs[item.value] = true end
+        end
+    end
+    if flavor == "Forever" then
+        assert(hudTabs.flightTimer and not hudTabs.skyriding, "Forever HUD Colors showed Retail-only Skyriding tab")
+    else
+        assert(hudTabs.skyriding and not hudTabs.flightTimer, "Retail HUD Colors showed Forever-only Flight Timer tab")
+    end
+    -- Grouped HUD and QoL resets restore their modules cleanly.
+    local annRule = Suite.SuiteCatalog.announcements.rules.zoneColor
+    local oldAnnColor = S.Config("announcements").zoneColor
+    S.Config("announcements").zoneColor = "112233"
+    assert(colorSections.colors_suite_hud._msufSuiteSectionReset
+        and colorSections.colors_suite_hud._msufSuiteSectionReset(), "HUD Colors reset did not run")
+    assert(S.Config("announcements").zoneColor == annRule.default, "HUD Colors reset missed Announcements")
+    S.Config("announcements").zoneColor = oldAnnColor
+
+    local fctRule, procRule = Suite.SuiteCatalog.floatingCombatText.rules.hitColor, Suite.SuiteCatalog.procAlerts.rules.color
+    local oldFct, oldProc = S.Config("floatingCombatText").hitColor, S.Config("procAlerts").color
+    S.Config("floatingCombatText").hitColor, S.Config("procAlerts").color = "112233", "445566"
+    assert(colorSections.colors_suite_qol._msufSuiteSectionReset
+        and colorSections.colors_suite_qol._msufSuiteSectionReset(), "QoL Colors reset did not run")
+    assert(S.Config("floatingCombatText").hitColor == fctRule.default and S.Config("procAlerts").color == procRule.default,
+        "QoL Colors reset missed a module")
+    S.Config("floatingCombatText").hitColor, S.Config("procAlerts").color = oldFct, oldProc
+    MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString = oldEncode, oldDecode
+    optionsNS.ForgetAvailability()
+    current = previousContext
+end
+
 if flavor == "Forever" then
     local plates = S.Config("nameplates")
     assert(plates.enemyLook == 4 and plates.enemyBarGeometry == 2 and plates.enemyLevelEnabled == false,
@@ -4331,35 +4407,45 @@ do
     battleRes.set(false)
     assert(not battleRes.get(), "battle resurrection switch did not disable its module")
 end
+local oldColorEncode, oldColorDecode = MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString
+MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString = function() return "" end, function() return nil end
+optionsNS.ForgetAvailability()
 local colorContext = { key = "opt_colors", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
 current = colorContext
 Suite.Options.BuildColorsCategory(colorContext, W.PageBuilder(colorContext))
 local colorSections = {}
 for _, section in ipairs(colorContext.sections) do colorSections[section.sectionId] = true end
--- Editor modules keep their section ids as notes ("Edit in <page>"); the accordion pages keep rows.
-assert(colorSections.colors_suite_minimap and colorSections.colors_suite_actionbars
-    and colorSections.colors_suite_damageMeter and colorSections.colors_suite_buffReminders
-    and colorSections.colors_suite_chat and colorSections.colors_suite_dataTexts
-    and colorSections.colors_suite_objectives and colorSections.colors_suite_announcements
-    and colorSections.colors_suite_nameplates and colorSections.colors_suite_skin,
-    "MSUF Colors missed Suite module colors")
+-- Every available Suite module exposes its live synced color pickers across the grouped Suite Colors sections.
+assert(colorSections.colors_suite_skin and colorSections.colors_suite_actionbars
+    and colorSections.colors_suite_minimap and colorSections.colors_suite_nameplates
+    and colorSections.colors_suite_chat and colorSections.colors_suite_damageMeter
+    and colorSections.colors_suite_dataTexts and colorSections.colors_suite_cooldownManager
+    and colorSections.colors_suite_buffReminders and colorSections.colors_suite_hud
+    and colorSections.colors_suite_qol,
+    "MSUF Colors missed grouped Suite color sections")
+
+-- Visit every lazy sub-tab inside tabbed color sections so every color control is verified.
+for _, tc in ipairs(colorContext.tabControls or {}) do
+    for _, item in ipairs(tc.segment.values or {}) do tc.segment:Choose(item.value) end
+end
+
 local globalColors = {}
 for _, widget in ipairs(colorContext.widgets) do
     if widget.rowKind == "color" and widget.meta then globalColors[widget.meta.settingKey] = widget end
 end
--- Each color has one control: an editor module's colors live in its inspector (:::), none here.
+-- Every available module's visible color rules are directly editable and synced; unavailable-client colors stay hidden.
 local expectedColorCount = 0
 for _, id in ipairs(Suite.SuiteOrder) do
     local spec = Suite.SuiteCatalog[id]
-    local controls = spec.getControls and spec.getControls(S.Config(id)) or spec.controls
-    local owned = optionsNS.EditorRegistry.Get(id) ~= nil
+    local available = optionsNS.Available(id) == true
+    local controls = available and (spec.getControls and spec.getControls(S.Config(id)) or spec.controls) or spec.controls
     for _, rule in ipairs(controls) do
         if rule.color and not rule.hidden then
             local key = "msufsuite." .. id .. "." .. rule.key
-            if owned then
-                assert(not globalColors[key], "MSUF Colors repeats an editor color: " .. key)
+            if not available then
+                assert(not globalColors[key], "MSUF Colors exposed an unavailable-client color: " .. key)
             else
-                assert(globalColors[key], "MSUF Colors missed Suite color: " .. key)
+                assert(globalColors[key], "MSUF Colors missed live Suite color: " .. key)
                 expectedColorCount = expectedColorCount + 1
             end
         end
@@ -4368,17 +4454,31 @@ end
 local actualColorCount = 0
 for _ in pairs(globalColors) do actualColorCount = actualColorCount + 1 end
 assert(actualColorCount == expectedColorCount, "MSUF Colors has incomplete or duplicate Suite color rows")
-assert(not globalColors["msufsuite.dataTexts.bar1BackgroundColor"] and globalColors["msufsuite.cooldownManager.c1_borderColor"],
-    "MSUF Colors lists an editor's bar colors or omits the cooldown manager's")
+assert(globalColors["msufsuite.dataTexts.bar1BackgroundColor"] and globalColors["msufsuite.cooldownManager.c1_borderColor"],
+    "MSUF Colors missed live Data bars or Cooldown manager colors")
+-- Live two-way sync: editing in Colors updates the Suite DB, and editor DB writes reflect in Colors getters.
+local annSwatch = assert(globalColors["msufsuite.announcements.zoneColor"], "missing live Announcements swatch")
+local prevAnnColor, prevAnnStyle = S.Config("announcements").zoneColor, S.Config("announcements").colorStyle
+annSwatch.set(0x22/255, 0x44/255, 0x66/255)
+assert(S.Config("announcements").zoneColor == "224466", "Colors swatch did not sync live to Announcements config")
+S.Config("announcements").zoneColor = "aa5500"
+local ar, ag, ab = annSwatch.get()
+assert(math.abs(ar - 0xaa/255) < 0.01 and math.abs(ag - 0x55/255) < 0.01 and ab < 0.01,
+    "Announcements editor change did not reflect in MSUF Colors swatch")
+S.Config("announcements").zoneColor, S.Config("announcements").colorStyle = prevAnnColor, prevAnnStyle
+
 local barColor = globalColors["msufsuite.cooldownManager.c1_borderColor"]
 local previousBarColor = S.Config("cooldownManager").c1_borderColor
 barColor.set(0x12/255, 0x34/255, 0x56/255)
 assert(S.Config("cooldownManager").c1_borderColor == "123456",
     "MSUF Colors did not write the individual cooldown bar color")
 S.Config("cooldownManager").c1_borderColor = previousBarColor
+MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString = oldColorEncode, oldColorDecode
+optionsNS.ForgetAvailability()
 local skinColor = { 0.4, 0.5, 0.6, 0.7 }
 MapkoSkin = {
-    addonName = "MSUF_Suite_Skin", ColorOrder = { { "accent", "ACCENT" } }, L = { ACCENT = "Accent" },
+    GetAPI = function() return nil end,
+    addonName = "MSUF_Suite_Skin", DB = {}, ColorOrder = { { "accent", "ACCENT" } }, L = { ACCENT = "Accent" },
     SourceText = function(key) return key == "ACCENT" and "Accent" or key end,
     Theme = {
         GetColorTable = function() return skinColor end,
@@ -4388,11 +4488,17 @@ MapkoSkin = {
 local skinColorContext = { key = "opt_colors", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
 current = skinColorContext
 Suite.Options.BuildColorsCategory(skinColorContext, W.PageBuilder(skinColorContext))
--- The Skin palette is edited in the Skinning editor (its parts' :::): MSUF Colors shows the note.
+-- Suite skin exposes live RGBA color pickers synced directly with MapkoSkin.Theme.
+local skinAccent
 for _, widget in ipairs(skinColorContext.widgets) do
-    assert(not (widget.meta and widget.meta.settingKey == "msufsuite.skin.accent"), "MSUF Colors repeats the Skin palette")
+    if widget.meta and widget.meta.settingKey == "msufsuite.skin.accent" then skinAccent = widget; break end
 end
-assert(skinColor[1] == 0.4, "MSUF Colors wrote the Skin palette")
+assert(skinAccent, "MSUF Colors did not expose live Suite skin color pickers")
+local sr, sg, sb, sa = skinAccent.get()
+assert(sr == 0.4 and sg == 0.5 and sb == 0.6 and sa == 0.7, "Suite skin swatch did not read live Theme color")
+skinAccent.set(0.2, 0.3, 0.8, 0.9)
+assert(skinColor[1] == 0.2 and skinColor[2] == 0.3 and skinColor[3] == 0.8 and skinColor[4] == 0.9,
+    "Suite skin swatch did not sync live to MapkoSkin.Theme")
 MapkoSkin = nil
 -- The primary Skinning page owns native MSUF controls and a fixed preview;
 -- it must not mount the old second navigation rail or require its options addon.
