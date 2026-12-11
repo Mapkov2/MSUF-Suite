@@ -390,15 +390,29 @@ function D.UnitIcon(row, spec, class, iconStyle)
     D.SetIconShown(row, true)
 end
 
+-- Precomputed descending bar fill ratios for 12.2 untagged combat secrets:
+-- C_DamageMeter returns entries already sorted by amount, so rank preserves the
+-- visual meter silhouette with zero secret touches and memoized C-sink writes.
+local RANK_FILL = {}
+for i = 1, 40 do
+    local ratio = 0.88 ^ (i - 1)
+    RANK_FILL[i] = ratio > 0.15 and ratio or 0.15
+end
+local function RankFill(rank)
+    if type(rank) ~= "number" or rank < 1 then return 1 end
+    return RANK_FILL[rank] or 0.15
+end
+
 -- tagged: the caller's secrets carry the Quantity tag (threat values), which 12.2 bars accept.
-local function SetPlainBar(row, maxValue, value, tagged)
+local function SetPlainBar(row, maxValue, value, tagged, rank)
     local bar = row.bar
     row.full = nil
     maxValue, value = Num(maxValue), Num(value)
     local secretMax, secretValue = IsSecret(maxValue), IsSecret(value)
-    -- shortcut: turn off the fill for restricted amounts until C_DamageMeter returns Quantity-tagged values.
+    -- 12.2 StatusBars require Enum.SecretTag.Quantity on secret numbers; fall back to
+    -- a sorted rank curve until C_DamageMeter tags its combat amounts.
     if (secretMax or secretValue) and Client.requiresQuantityTag and not tagged then
-        maxValue, value, secretMax, secretValue = 1, 0, false, false
+        maxValue, value, secretMax, secretValue = 1, RankFill(rank), false, false
     end
     if not secretMax then
         if maxValue ~= row.mMax then
@@ -425,12 +439,22 @@ end
 -- client has Enum.StatusBarInterpolation (tools/tests/client_api_snapshot.json:
 -- 12.1.0, 12.1.5, Forever). The plain writes' memo stays empty here.
 local fillInterpolation
-local function SetSmoothBar(row, maxValue, value, tagged)
-    if Client.requiresQuantityTag and not tagged and (IsSecret(maxValue) or IsSecret(value)) then
-        return SetPlainBar(row, 1, 0)
-    end
+local function SetSmoothBar(row, maxValue, value, tagged, rank)
     local bar = row.bar
-    row.full, row.mMax, row.mVal = nil, nil, nil
+    row.full = nil
+    if Client.requiresQuantityTag and not tagged and (IsSecret(maxValue) or IsSecret(value)) then
+        local fill = RankFill(rank)
+        if row.mMax ~= 1 then
+            row.mMax = 1
+            bar:SetMinMaxValues(0, 1, fillInterpolation)
+        end
+        if row.mVal ~= fill then
+            row.mVal = fill
+            bar:SetValue(fill, fillInterpolation)
+        end
+        return
+    end
+    row.mMax, row.mVal = nil, nil
     bar:SetMinMaxValues(0, Num(maxValue), fillInterpolation)
     bar:SetValue(Num(value), fillInterpolation)
 end
@@ -588,7 +612,17 @@ function D.PaintSource(row, source, index, session, win)
             local guid = source.sourceGUID
             if not IsSecret(guid) then spec = liveSpecs[guid] or spec end
         end
-        D.UnitIcon(row, Finite(spec) and spec or 0, class, style.iconStyle)
+        if Finite(spec) then
+            D.UnitIcon(row, spec, class, style.iconStyle)
+        elseif style.iconStyle == ICON.SPEC and class ~= "" and IsSecret(spec) then
+            row.iconKey = nil
+            local icon, zoom = row.icon, style.zoom
+            icon:SetTexture(spec)
+            icon:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
+            D.SetIconShown(row, true)
+        else
+            D.UnitIcon(row, 0, class, style.iconStyle)
+        end
     end
     -- Threat rows number the members themselves (Threat.lua).
     if meterType == D.THREAT then
@@ -616,12 +650,12 @@ function D.PaintSource(row, source, index, session, win)
         return
     end
     row.mDeath = nil
-    D.SetBar(row, session.maxAmount, source.totalAmount)
+    D.SetBar(row, session.maxAmount, source.totalAmount, false, index)
     D.SetValueText(row, meterType, source.totalAmount, source.amountPerSecond, session.totalAmount, false)
 end
 
 -- Breakdown spell row; percent of the source total whenever values are plain.
-function D.PaintSpell(row, spell, source, meterType, class)
+function D.PaintSpell(row, spell, source, meterType, class, rank)
     if row.styleGen ~= M.styleGen then D.StyleRow(row) end
     if class ~= row.class then
         row.class = class
@@ -679,7 +713,7 @@ function D.PaintSpell(row, spell, source, meterType, class)
     if unitLabel and (not Public(id) or id ~= nil) then
         row.nameText:SetFormattedText("%s - %s", row.spellName, D.Short(unitName))
     end
-    D.SetBar(row, source.maxAmount, spell.totalAmount)
+    D.SetBar(row, source.maxAmount, spell.totalAmount, false, rank)
     D.SetValueText(row, meterType, spell.totalAmount, spell.amountPerSecond, source.totalAmount, true)
 end
 

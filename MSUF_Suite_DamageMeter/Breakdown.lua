@@ -254,7 +254,7 @@ function D.RenderBreakdown(win)
             if groups then
                 D.PaintGroup(row, groups[index], groups[1].amount, sum, duration, win.meterType, targets)
             else
-                D.PaintSpell(row, spells[index], source, win.meterType, bd.class)
+                D.PaintSpell(row, spells[index], source, win.meterType, bd.class, index)
             end
             row:Show()
         elseif row then
@@ -345,7 +345,7 @@ local function TipContent(frame, win, source, session)
         if spellGroups then
             D.PaintGroup(row, spellGroups[i], spellGroups[1].amount, spellSum, duration, win.meterType)
         else
-            D.PaintSpell(row, spells[i], detail, win.meterType, class)
+            D.PaintSpell(row, spells[i], detail, win.meterType, class, i)
         end
         row:Show()
     end
