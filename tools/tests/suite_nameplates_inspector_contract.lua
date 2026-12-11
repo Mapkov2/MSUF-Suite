@@ -477,10 +477,16 @@ Check(not castRow.reset:IsShown(), "the marker stays after the reset")
 P.SetMany(ID, { [DURATION] = look + 0.3, [FLASH] = not Rows.LookValue(FLASH) })
 mw:RunTimers(200)
 history = 0
+local origConfirm, resetConfirmed = P.Confirm, 0
+P.Confirm = function(_, _, onAccept)
+    resetConfirmed = resetConfirmed + 1
+    onAccept()
+end
 inspector.statusReset:GetScript("OnClick")(inspector.statusReset)
+P.Confirm = origConfirm
 mw:RunTimers(200)
-Check(history == 1 and P.Get(ID, DURATION) == look and P.Get(ID, FLASH) == Rows.LookValue(FLASH),
-    "the part's Reset is not one undo step")
+Check(resetConfirmed == 1 and history == 1 and P.Get(ID, DURATION) == look and P.Get(ID, FLASH) == Rows.LookValue(FLASH),
+    "the part's Reset is not a confirmed single undo step")
 M.RunWithHistory = RunWithHistory
 
 -- The overlay: opens over the list and inspector, Back/Done/Esc close it.

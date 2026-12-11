@@ -668,8 +668,11 @@ do
         D.UseBarFill(smooth)
         local session=D.FetchSession(win)
         D.PaintSource(row,session.combatSources[1],1,session,win)
-        assert(row.bar.value==0 and Label(row.valueText.text.args[1])=="abbr:total1",
-            "the meter must paint the real text and clear an unsupported fill")
+        assert(row.bar.max==1 and row.bar.value==1 and Label(row.valueText.text.args[1])=="abbr:total1",
+            "rank 1 must paint full fallback bar and real secret text on 12.2")
+        D.PaintSource(row,session.combatSources[2],2,session,win)
+        assert(row.bar.max==1 and row.bar.value>0 and row.bar.value<1,
+            "rank 2 must paint a descending fallback bar on 12.2")
         D.SetBar(row,10,5)
         assert(row.bar.max==10 and row.bar.value==5,"public damage should restore the bar immediately")
     end
