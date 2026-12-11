@@ -1,5 +1,26 @@
 # MSUF Suite Changelog
 
+## 0.84 Beta - 2026-12-11
+
+Changes since 0.83 Beta. Requires Midnight Simple Unit Frames (MSUF) 7.0+. Supports WoW Retail (including 12.2.0) and WoW Forever.
+
+### Menu & UX
+
+- Editor Shell & Inspector: Added `Full list (N)` counts, confirmation dialogs before resetting a part, direct `Turn on ›` links on disabled parts, module-aware `Reset to defaults`, `Default value` hints across non-Nameplate editors, and a `Search all settings` handoff in element list search.
+- HUD & Damage Meter: Dynamic top-bar overflow sizing (`More tabs` vs `More`), per-tab header room on HUD, and moved `Clear combat data` into `More` with a confirmation prompt.
+- Colors & Gameplay: Added amber modified markers and right-click single-color reset on Suite color swatches, confirmed per-tab `Reset this tab`, QoL jump links from Colors, 3-tab subgroup filtering on Gameplay, and cross-links between QoL and Bags/HUD/Tooltips/Skinning.
+- Skinning & Tooltips: Pages automatically rebuild once combat ends after a combat-deferred fallback.
+
+### Installer & Host Integration
+
+- Suite Setup skips the duplicate Health Bar Colors step when continuing directly from MSUF 8.0, fixes the `SUITE SETUP` header and step counter, clarifies the fixed layout palette note, and adds module filtering, override markers, and `Reset defaults` to Step 4.
+
+### Modules & Fixes
+
+- On Retail 12.2.0, Damage Meter combat bars render a clean descending rank fill across main windows, spell breakdowns, tooltips, and smooth fill mode while Blizzard restricts combat quantities, then restore exact bar ratios immediately out of combat.
+- On Retail 12.2.0, Damage Meter player rows display specialization icons during combat without exceeding the raid combat update budget.
+- Updated all 10 Suite locale catalogs.
+
 ## 0.83 Beta - 2026-12-10
 
 First Beta release of MSUF Suite (changes since 0.82 Alpha). Requires Midnight Simple Unit Frames (MSUF) 7.0+. Supports WoW Retail and WoW Forever.

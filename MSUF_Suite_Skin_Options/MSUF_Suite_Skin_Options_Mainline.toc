@@ -2,7 +2,7 @@
 ## Title: MSUF Suite - Skinning Options
 ## Notes: Suite skinning pages inside MSUF.
 ## Author: Mapko
-## Version: 0.83-beta
+## Version: 0.84-beta
 ## Dependencies: MSUF_Suite_Skin, MSUF_Suite_Options
 ## Group: MSUF_Suite
 ## LoadOnDemand: 1
