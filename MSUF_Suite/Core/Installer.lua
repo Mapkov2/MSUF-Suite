@@ -313,14 +313,19 @@ local function BuildHeader(window)
     end
 end
 
+local function ResetModuleOverrides()
+    moduleOverrides[selected] = {}
+    Installer.Refresh()
+end
+
 -- Welcome cards and profile choice with the cooldown switch.
 local function BuildProfileSteps(window)
     window.intro = {
-        InfoCard(window, 36, 231, Text("1. Choose a Suite layout"),
-            Text("Preview a layout and choose your health bar colors.")),
-        InfoCard(window, 36, 157, Text("2. Select modules"),
+        InfoCard(window, 36, 231, Text("1. Layout & colors"),
+            Text("Choose a Suite layout, palette, and optional health bar colors.")),
+        InfoCard(window, 36, 157, Text("2. Modules"),
             Text("Keep the profile defaults or switch individual Suite modules on or off.")),
-        InfoCard(window, 36, 83, Text("3. Set UI scale"),
+        InfoCard(window, 36, 83, Text("3. UI scale & review"),
             Text("Scaling starts off and changes only if you enable it.")),
     }
     Suite.InstallerProfiles.BuildExisting(window, NavButton, function(name)
@@ -347,7 +352,7 @@ local function BuildProfileSteps(window)
         Installer.Refresh()
     end)
     window.cooldowns = cooldowns
-    Suite.InstallerModules.Build(window, Panel, Label, NavButton, Style, ToggleModule)
+    Suite.InstallerModules.Build(window, Panel, Label, NavButton, Style, ToggleModule, ResetModuleOverrides)
 end
 
 local MIN_SCALE, MAX_SCALE = 0.3, 1.15
@@ -438,6 +443,7 @@ local function OnContinue(window)
             end
         end
         page = page + 1
+        if backToUnitFrames and page == COLORS_STEP then page = MODULES_STEP end
         Installer.Refresh()
         Suite.HostBridge.PlaySetupSuccess()
     elseif page == REVIEW_STEP then
@@ -463,6 +469,7 @@ local function BuildNavigation(window)
             return
         end
         page = math.max(1, page - 1)
+        if backToUnitFrames and page == COLORS_STEP then page = 2 end
         Installer.Refresh()
     end)
     window.close = NavButton(window, 150, 15, 170, Text("Skip setup"), function()
@@ -512,9 +519,12 @@ local function ShowPage(f)
     f.body:SetHeight(page == 2 and 32 or 57)
     f.status:ClearAllPoints()
     f.status:SetPoint("TOPLEFT", f, "TOPLEFT", 36, page == 2 and -143 or scaling and -376 or -403)
-    f.brand:SetText(backToUnitFrames and "MSUF SUITE  /  2 / 2" or "MSUF SUITE  /  " .. Text("INSTALLATION"))
-    f.step:SetText(complete and Text("DONE") or ("%d / %d"):format(page, REVIEW_STEP))
-    Appearance.Progress(f, page)
+    local totalSteps = backToUnitFrames and (REVIEW_STEP - 1) or REVIEW_STEP
+    local shownStep = backToUnitFrames and page > COLORS_STEP and (page - 1) or page
+    f.brand:SetText(backToUnitFrames and ("MSUF SUITE  /  " .. Text("SUITE SETUP"))
+        or "MSUF SUITE  /  " .. Text("INSTALLATION"))
+    f.step:SetText(complete and Text("DONE") or ("%d / %d"):format(shownStep, totalSteps))
+    Appearance.Progress(f, complete and totalSteps or shownStep, totalSteps)
     Suite.InstallerProfiles.ShowExisting(f, page == 1 and not backToUnitFrames)
     SetShownAll(f.intro, page == 1 and not f.existingProfilesOpen)
     f.next:SetShown(not (page == 1 and f.existingProfilesOpen))
@@ -573,7 +583,7 @@ local function PaintProfiles(f)
     SetPageText(f, "Choose a Suite layout",
         Suite.Client.isForever and selected == Picker.DefaultLayout and not keepFrames
             and "Pre-Midnight uses MSUF Blizzard frames on Forever."
-            or "Preview a layout and choose your health bar colors.")
+            or "Preview a layout and choose its Suite color palette.")
     f.cooldowns.title:SetText(Text("MSUF spec cooldown profiles"))
     f.cooldowns.detail:SetText(Text("Raid essentials, utility and buffs for your spec; off follows Blizzard's CDM."))
     f.cooldowns.mark:SetText(useRaidEssentials and Text("ON") or Text("OFF"))
@@ -588,10 +598,17 @@ local function PaintModules(f)
     SetPageText(f, "Choose Suite modules",
         "Choose which Suite modules the chosen profile enables.")
     local profile = PreviewProfile(f)
+    local overrides = moduleOverrides[selected]
     for _, row in ipairs(f.moduleRows) do
         local enabled = profile ~= nil and ModuleEnabled(profile, row.id) == true
         Style(row, enabled)
-        row.state:SetText(enabled and Text("ON") or Text("OFF"))
+        local tag = enabled and Text("ON") or Text("OFF")
+        row.state:SetText(overrides[row.id] ~= nil and ("* " .. tag) or tag)
+    end
+    if f.moduleReset then
+        local dirty = next(overrides) ~= nil
+        f.moduleReset:SetAlpha(dirty and 1 or 0.45)
+        if f.moduleReset.SetEnabled then f.moduleReset:SetEnabled(dirty) end
     end
 end
 
@@ -644,7 +661,8 @@ local function PaintReview(f)
         or ("%d%%"):format(scale * 100 + 0.5))
         or Text(backToUnitFrames and "Off" or "Off · Blizzard setting retained", true))
     local colors = Suite.InstallerFrameColors
-    f.review[4].detail:SetText(Text("Unit frames (%s) · Group frames (%s)", true):format(colors.Label("unit"), colors.Label("group")))
+    f.review[4].detail:SetText(backToUnitFrames and Text("Kept from MSUF setup")
+        or Text("Unit frames (%s) · Group frames (%s)", true):format(colors.Label("unit"), colors.Label("group")))
 end
 
 local function PaintComplete(f)
@@ -675,6 +693,8 @@ function Installer.Open(onBack, preserveFrames)
     useRaidEssentials = not (current and current.raidEssentials == false)
     for _, entry in ipairs(Picker.Layouts) do moduleOverrides[entry[1]] = {} end
     Build().moduleTab = "modules"
+    if frame.moduleFilter and frame.moduleFilter.SetText then frame.moduleFilter:SetText("") end
+    frame.moduleFilterText = ""
     frame.existingProfilesOpen = false
     frame.moduleFocus, frame.moduleFocusPending, frame.layoutPreview.selectedModule = nil, nil, nil
     -- A reopened window still shows the last session's slider position.

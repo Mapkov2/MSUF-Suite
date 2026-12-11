@@ -35,15 +35,28 @@ local function ModuleRow(parent, id, panel, label, toggle)
     return card
 end
 
+local function MatchesFilter(row, query)
+    if query == "" then return true end
+    local text = row.searchText or ""
+    return text:find(query, 1, true) ~= nil
+end
+
 function List.Show(window, shown)
     local scroll = window.moduleScroll
     scroll:SetShown(shown)
+    if window.moduleFilterBox then window.moduleFilterBox:SetShown(shown) end
+    if window.moduleReset then window.moduleReset:SetShown(shown) end
     for key, tab in pairs(window.moduleTabs) do
         tab:SetShown(shown)
         window.moduleTabStyle(tab, key == window.moduleTab)
     end
-    local group = window.moduleGroups[window.moduleTab]
-    local perColumn = math.ceil(#group / 2)
+    local query = (window.moduleFilterText or ""):lower()
+    local source = query ~= "" and window.moduleRows or window.moduleGroups[window.moduleTab]
+    local group = {}
+    for _, row in ipairs(source) do
+        if MatchesFilter(row, query) then group[#group + 1] = row end
+    end
+    local perColumn = math.max(1, math.ceil(#group / 2))
     Suite.Skin.RegisterMenu(scroll, "installerMotion")
     local content = scroll:GetScrollChild()
     content:SetSize(508, math.max(172, perColumn * 25))
@@ -77,7 +90,40 @@ function List.Focus(window, id)
     return false
 end
 
-function List.Build(window, panel, label, navButton, style, toggle)
+local function BuildFilterBar(window, panel, label, navButton, scroll, onReset)
+    local box = panel(window, 36, 260, 342, 24)
+    local input = CreateFrame("EditBox", nil, box)
+    input:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -2)
+    input:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -8, 2)
+    if input.SetAutoFocus then input:SetAutoFocus(false) end
+    if input.SetFontObject then input:SetFontObject("GameFontHighlightSmall") end
+    local hint = label(box, "GameFontDisableSmall", 8, -5, 320, 14, "muted")
+    hint:SetText(Text("Filter modules…"))
+    window.moduleFilterText = ""
+    local function Sync()
+        local raw = input.GetText and input:GetText() or ""
+        window.moduleFilterText = raw:match("^%s*(.-)%s*$") or ""
+        hint:SetShown(window.moduleFilterText == "")
+        if scroll:IsShown() then
+            List.Show(window, true)
+            scroll:SetVerticalScroll(0)
+        end
+    end
+    input:SetScript("OnTextChanged", Sync)
+    input:SetScript("OnEscapePressed", function(self)
+        if self.SetText and self.GetText and self:GetText() ~= "" then self:SetText("") end
+        if self.ClearFocus then self:ClearFocus() end
+    end)
+    input:SetScript("OnEnterPressed", function(self) if self.ClearFocus then self:ClearFocus() end end)
+    window.moduleFilterBox, window.moduleFilter = box, input
+    local reset = navButton(window, 386, 260, 158, Text("Reset defaults"), function()
+        if onReset then onReset() end
+    end)
+    reset:SetHeight(24)
+    window.moduleReset = reset
+end
+
+function List.Build(window, panel, label, navButton, style, toggle, onReset)
     -- ScrollFrameTemplate supplies native wheel input and a draggable bar on
     -- Retail and Forever. Content never extends into the footer/navigation.
     local scroll = CreateFrame("ScrollFrame", nil, window, "ScrollFrameTemplate")
@@ -91,13 +137,15 @@ function List.Build(window, panel, label, navButton, style, toggle)
     window.moduleGroups, window.moduleTabs = { modules = {}, qol = {} }, {}
     for index, id in ipairs(Suite.SuiteOrder) do
         local row = ModuleRow(content, id, panel, label, toggle)
+        local title = (Suite.SuiteCatalog[id] and Suite.SuiteCatalog[id].title) or id
+        row.searchText = (Text(title) .. " " .. title .. " " .. id):lower()
         window.moduleRows[index] = row
         local spec = Suite.SuiteCatalog[id]
         local group = window.moduleGroups[spec and spec.addon == "MSUF_Suite_QualityOfLife" and "qol" or "modules"]
         group[#group + 1] = row
     end
     for index, key in ipairs({ "modules", "qol" }) do
-        local tab = navButton(window, 36 + (index - 1) * 258, 266, 250,
+        local tab = navButton(window, 36 + (index - 1) * 258, 292, 250,
             Text(key == "modules" and "Modules" or "Quality of Life"), function()
                 window.moduleTab = key
                 List.Show(window, true)
@@ -106,4 +154,5 @@ function List.Build(window, panel, label, navButton, style, toggle)
         tab:SetScript("OnLeave", function(self) style(self, key == window.moduleTab) end)
         window.moduleTabs[key] = tab
     end
+    BuildFilterBar(window, panel, label, navButton, scroll, onReset)
 end

@@ -204,12 +204,24 @@ function A.StyleSlider(slider, minimum, maximum, onChange)
     end)
 end
 
-function A.Progress(frame, page)
+local progressTotal
+
+function A.Progress(frame, page, total)
     progressPage = page
+    local count = total or #frame.progress
+    progressTotal = count
     local installer = UsesInstallerPalette(frame)
     local accent, idle = Color("accent", nil, installer), Color("borderSoft", "border", installer)
+    local width = (508 - (count - 1) * 7) / math.max(1, count)
     for index, segment in ipairs(frame.progress) do
-        segment:SetColorTexture(unpack(index <= page and accent or idle))
+        local shown = index <= count
+        segment:SetShown(shown)
+        if shown then
+            segment:SetSize(width, 3)
+            segment:ClearAllPoints()
+            segment:SetPoint("TOPLEFT", frame, "TOPLEFT", 36 + (index - 1) * (width + 7), -87)
+            segment:SetColorTexture(unpack(index <= page and accent or idle))
+        end
     end
 end
 
@@ -217,7 +229,7 @@ function A.Refresh()
     if not window then return end
     for _, record in ipairs(panelOrder) do PaintPanel(record) end
     for _, record in ipairs(labels) do PaintLabel(record) end
-    if progressPage then A.Progress(window, progressPage) end
+    if progressPage then A.Progress(window, progressPage, progressTotal) end
 end
 
 local function FinishRepaint()

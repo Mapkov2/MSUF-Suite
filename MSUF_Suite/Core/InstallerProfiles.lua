@@ -189,6 +189,9 @@ function Picker.Build(window, label, card, button, style, chooseLayout, chooseLo
     window.layoutCards, window.previewProfile = cards, previewProfile
     window.colorLabel = label(window, "GameFontNormalSmall", 36, -337, 508, 16)
     window.colorLabel:SetText(Text("Colors"))
+    window.colorFixedNote = label(window, "GameFontHighlightSmall", 36, -341, 508, 28, "muted")
+    window.colorFixedNote:SetText(Text("This layout uses its own built-in color palette."))
+    window.colorFixedNote:Hide()
     window.colors, window.colorStyle = {}, style
     for index, choice in ipairs(COLORS) do
         local key = choice[1]
@@ -217,6 +220,7 @@ function Picker.Show(window, shown, layout, look)
     if shown then PaintPreviews(window, layout, look) end
     local palettes = shown and Picker.HasPaletteChoice(layout)
     window.colorLabel:SetShown(palettes)
+    if window.colorFixedNote then window.colorFixedNote:SetShown(shown and not palettes) end
     for _, control in ipairs(window.colors) do
         control:SetShown(palettes)
         window.colorStyle(control, control.look == look)
