@@ -51,13 +51,47 @@ function P.AttachSkinColors(body, title, rows, getEngine)
     end
 end
 
-function P.LayoutColorRows(parent, controls, rows, y, width, columns)
+local function AttachColorDefault(ctx, widget, row)
+    if not (widget and row and row.isModified and row.resetDefault) then return end
+    if widget._suiteDefaultHooked then return end
+    widget._suiteDefaultHooked = true
+    local marker = widget.CreateTexture and widget:CreateTexture(nil, "OVERLAY")
+    if marker then
+        marker:SetColorTexture(0.98, 0.74, 0.26, 1)
+        marker:SetWidth(3)
+        marker:SetPoint("TOPLEFT", widget, "TOPLEFT", 1, -1)
+        marker:SetPoint("BOTTOMLEFT", widget, "BOTTOMLEFT", 1, 1)
+    end
+    local function Paint()
+        if marker then marker:SetShown(row.isModified() == true) end
+    end
+    if widget.RegisterForClicks then widget:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    local baseClick = widget.GetScript and widget:GetScript("OnClick")
+    widget:SetScript("OnClick", function(self, button, ...)
+        if button == "RightButton" then
+            if P.Combat and P.Combat() then return end
+            if self.IsEnabled and not self:IsEnabled() then return end
+            row.resetDefault()
+            Paint()
+            return
+        end
+        if baseClick then baseClick(self, button, ...) end
+    end)
+    if P.M and P.M.AddTooltip and row.label then
+        P.M.AddTooltip(widget, row.label, "Right-click resets this color to its default.", { hook = true })
+    end
+    if ctx and P.M and P.M.TrackRefresh then P.M.TrackRefresh(ctx, Paint) end
+    Paint()
+end
+
+function P.LayoutColorRows(parent, controls, rows, y, width, columns, ctx)
     local gap, left = 18, 16
     local cell = math.floor((width - gap * (columns - 1)) / columns)
     local height = 34
     for i, row in ipairs(rows) do
         local column = (i - 1) % columns
         local widget = controls[row.id]
+        AttachColorDefault(ctx, widget, row)
         local label = widget and HM.GetControlTitle(widget)
         if label then
             local x = left + column * (cell + gap)
@@ -183,17 +217,46 @@ local function SkinColorRow(skin, entry)
     return row
 end
 
-local function AddPreviewLink(ctx, parent, editorId, sectionId, y, width)
-    if not (P.EditorRegistry and P.EditorRegistry.Module) then return y end
-    local spec = editorId == "skinning" and P.EditorRegistry.Module("skinning") or P.EditorRegistry.Get(editorId)
-    if not spec then return y end
-    local page = PageTitle(spec.page)
-    local action = "action.editIn" .. page:gsub("(%a)(%w*)", function(first, rest) return first:upper() .. rest end):gsub("%s", "")
-    local button = P.Button(ctx, parent, "", 16, y - 4, math.min(width, 240), function() EditIn(editorId) end, nil,
-        P.Meta("colors", editorId, action, "action", sectionId), { height = 24 })
-    P.SetButtonText(button, Tr("Open %s preview"):format(Tr(page)))
-    button._msufSuitePreviewEditor = editorId
-    return y - 34
+local function AddPreviewLink(ctx, parent, editorId, sectionId, y, width, tabReset)
+    local x, nextY = 16, y
+    if P.EditorRegistry and P.EditorRegistry.Module then
+        local spec = editorId == "skinning" and P.EditorRegistry.Module("skinning") or P.EditorRegistry.Get(editorId)
+        if spec then
+            local page = PageTitle(spec.page)
+            local action = "action.editIn"
+                .. page:gsub("(%a)(%w*)", function(first, rest) return first:upper() .. rest end):gsub("%s", "")
+            local btnW = math.min(tabReset and math.floor((width - 8) / 2) or width, 240)
+            local button = P.Button(ctx, parent, "", x, y - 4, btnW, function() EditIn(editorId) end, nil,
+                P.Meta("colors", editorId, action, "action", sectionId), { height = 24 })
+            P.SetButtonText(button, Tr("Open %s preview"):format(Tr(page)))
+            button._msufSuitePreviewEditor = editorId
+            x = x + btnW + 8
+            nextY = y - 34
+        end
+    end
+    if tabReset then
+        local resetW = math.min(width - (x - 16), 180)
+        if resetW < 110 then x, nextY, resetW = 16, nextY - 4, math.min(width, 180) end
+        local resetBtn = P.Button(ctx, parent, "Reset this tab", x, (nextY == y and y or nextY + 34) - 4, resetW, function()
+            if P.Combat and P.Combat() then return end
+            P.Confirm("colors-reset-tab-" .. tabReset.key, tabReset.question, tabReset.run)
+        end, nil, nil, { height = 24 })
+        if resetBtn and P.M and P.M.AddTooltip then
+            P.M.AddTooltip(resetBtn, "Reset this tab", tabReset.question, { hook = true })
+        end
+        nextY = math.min(nextY, y - 34)
+    end
+    return nextY
+end
+
+local function AddModuleJumpLink(ctx, parent, id, y, width)
+    if not (P.Suite and P.Suite.Menu and P.Suite.Menu.FocusQualityOfLifeModule) then return y end
+    local label = Tr("Open %s"):format(Tr(P.catalog[id].title))
+    local btn = P.Button(ctx, parent, "", 16, y - 2, math.min(width, 240), function()
+        if not (P.Combat and P.Combat()) then P.Suite.Menu.FocusQualityOfLifeModule(id) end
+    end, nil, nil, { height = 22 })
+    P.SetButtonText(btn, label)
+    return y - 30
 end
 
 -- MSUF Colors > Suite skin: live RGBA palette synced with the Skinning editor; loads the engine on open.
@@ -213,7 +276,7 @@ function P.BuildSkinColors(ctx, b, open)
             for _, entry in ipairs(skin.ColorOrder) do rows[#rows + 1] = SkinColorRow(skin, entry) end
             local cols = width >= 560 and 2 or 1
             local grid = W.SettingsRows(ctx, body, { x = 16, y = -16, width = width, columns = cols, rows = rows })
-            local y = P.LayoutColorRows(body, grid.controls, rows, -16, width, cols)
+            local y = P.LayoutColorRows(body, grid.controls, rows, -16, width, cols, ctx)
             return AddPreviewLink(ctx, body, "skinning", "colors_suite_skin", y - 4, width)
         end,
         shell = function(section) P.AttachSectionReset(ctx, section, title, ResetSkinColors) end,
@@ -489,11 +552,17 @@ local function BuildModuleColorSection(ctx, b, id, open)
             if sub and #sub > 1 then
                 local tabs = {}
                 for _, part in ipairs(sub) do
+                    local partName = part.translated and part.label or Tr(part.label)
+                    local tabReset = {
+                        key = id .. "_" .. part.id,
+                        question = Tr("Reset %s colors to defaults?"):format(partName),
+                        run = function() P.ResetRules(id, part.rules) end,
+                    }
                     tabs[#tabs + 1] = {
                         id = part.id, label = part.label, translated = part.translated,
                         build = function(panel, width, y)
                             y = RenderRuleBuckets(ctx, panel, id, part.rules, sectionId, y, width, false)
-                            return AddPreviewLink(ctx, panel, id, sectionId, y, width)
+                            return AddPreviewLink(ctx, panel, id, sectionId, y, width, tabReset)
                         end,
                     }
                 end
@@ -514,12 +583,17 @@ local function BuildHudColorsSection(ctx, b, moduleIds)
         content = function(body)
             local tabs = {}
             for _, id in ipairs(moduleIds) do
+                local tabReset = {
+                    key = "hud_" .. id,
+                    question = Tr("Reset %s colors to defaults?"):format(Tr(P.catalog[id].title)),
+                    run = function() ResetModuleColors(id) end,
+                }
                 tabs[#tabs + 1] = {
                     id = id, label = P.catalog[id].title,
                     build = function(panel, width, y)
                         local rules = ModuleColorRules(id)
                         y = RenderRuleBuckets(ctx, panel, id, rules, sectionId, y, width, false)
-                        return AddPreviewLink(ctx, panel, id, sectionId, y, width)
+                        return AddPreviewLink(ctx, panel, id, sectionId, y, width, tabReset)
                     end,
                 }
             end
@@ -538,6 +612,11 @@ local function BuildQolColorsSection(ctx, b, groups, allIds)
         content = function(body)
             local tabs = {}
             for _, group in ipairs(groups) do
+                local tabReset = {
+                    key = "qol_" .. group.id,
+                    question = Tr("Reset %s colors to defaults?"):format(Tr(group.label)),
+                    run = function() ResetColorModules(sectionId .. "_" .. group.id, group.members) end,
+                }
                 tabs[#tabs + 1] = {
                     id = group.id, label = group.label,
                     build = function(panel, width, y)
@@ -545,10 +624,11 @@ local function BuildQolColorsSection(ctx, b, groups, allIds)
                             local rules = ModuleColorRules(id)
                             if #rules > 0 then
                                 y = AddSubheading(panel, Tr(P.catalog[id].title), y, width, index > 1)
-                                y = P.RuleGrid(ctx, panel, "colors", id, rules, y, width, nil, sectionId) - 6
+                                y = P.RuleGrid(ctx, panel, "colors", id, rules, y, width, nil, sectionId) - 4
+                                y = AddModuleJumpLink(ctx, panel, id, y, width) - 4
                             end
                         end
-                        return y
+                        return AddPreviewLink(ctx, panel, nil, sectionId, y, width, tabReset)
                     end,
                 }
             end

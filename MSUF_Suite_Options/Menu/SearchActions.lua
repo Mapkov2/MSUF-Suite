@@ -242,10 +242,10 @@ end
 local actionTargets = {}
 local function ActionTargets(page)
     local targets = {}
-    local function Add(id, key, section, newKey, owner, prepare)
+    local function Add(id, key, section, newKey, owner, prepare, kind)
         local old = P.Meta(page, id, key, "action").controlId
         if old then targets[old] = { key = newKey or key, owner = owner or id,
-            section = page .. "_" .. section, prepare = prepare } end
+            section = section and (page .. "_" .. section) or nil, prepare = prepare, kind = kind } end
     end
     local function Same(id, section, keys)
         for key in keys:gmatch("%S+") do Add(id, key, section) end
@@ -275,7 +275,8 @@ local function ActionTargets(page)
         Add("minimap", "action.rescan", "drawer_kept", "rescan", nil, "drawerHide")
         Add("minimap", "action.button_positions", "drawer_kept", "button_positions", nil, "drawerHide")
     elseif page == "suite_damageMeter" then
-        for _, action in ipairs({ "reset_data", "add_window", "remove_window" }) do Add("damageMeter", "action." .. action, "meter_shown") end
+        Add("damageMeter", "action.reset_data", nil, "view.more", nil, nil, "ephemeral")
+        for _, action in ipairs({ "add_window", "remove_window" }) do Add("damageMeter", "action." .. action, "meter_shown") end
     elseif page == "suite_tooltips" then
         Add("tooltipDetails", "action.edit", "position_default", "editor.move")
     elseif page == "suite_hud" then
@@ -318,7 +319,7 @@ local function ResolveMovedAction(page, target)
         mod.searchHost.ResolveTarget(page, color)
         return page, { sectionId = section, label = target.label, suiteRevealOwner = route.owner, suiteRevealKey = route.color }
     end
-    local focus = P.Meta(page, route.owner, route.key, "action", route.section)
+    local focus = P.Meta(page, route.owner, route.key, route.kind or "action", route.section)
     focus.label = target.label
     if route.prepare then
         focus.suiteRevealOwner, focus.suiteRevealKey = route.owner, route.prepare

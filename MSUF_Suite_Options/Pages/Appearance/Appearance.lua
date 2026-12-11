@@ -700,13 +700,35 @@ function P.SkinSearchRows(checkpoint)
 end
 Kit.SkinUtilityButtons = function(...) return SkinUtilityButtons(...) end
 
+local combatWatcher
+local function WatchCombatEnd(pageKey)
+    if not combatWatcher then
+        combatWatcher = CreateFrame("Frame")
+        combatWatcher.pages = {}
+        combatWatcher:SetScript("OnEvent", function(self)
+            self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+            local active = M.activeKey
+            local rebuild = active and self.pages[active]
+            wipe(self.pages)
+            if rebuild and not P.Combat() and M.InvalidatePage and M.SelectPage then
+                M.InvalidatePage(active)
+                M.SelectPage(active)
+            end
+        end)
+    end
+    combatWatcher.pages[pageKey] = true
+    combatWatcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+end
+Kit.WatchCombatEnd = WatchCombatEnd
+
 local function Build(ctx)
     local skin = Engine()
     if not skin then
         local b = W.PageBuilder(ctx)
+        if P.Combat() then WatchCombatEnd(PAGE) end
         -- The chat colors the skin themes outlive the engine.
         BuildBasicsWithoutEngine(ctx, b,
-            P.Combat() and "Open Skinning outside combat to load its settings." or "The Suite skin engine is unavailable.")
+            P.Combat() and "Settings will load automatically once combat ends." or "The Suite skin engine is unavailable.")
         -- Suite modules shown here keep their settings without the engine.
         P.QoLOwners.Build(ctx, b, PAGE)
         return

@@ -133,7 +133,10 @@ Choose = function(ui, id)
     selected, ui.selected = tab.id, tab.id
     local shell = Shell(ui, tab)
     for key, panel in pairs(ui.panels) do panel:SetShown(key == tab.id) end
-    if ui.head and ui.head.selector and ui.head.selector.Refresh then ui.head.selector:Refresh() end
+    if ui.head and ui.head.selector then
+        if ui.head.selector.Fit then ui.head.selector:Fit()
+        elseif ui.head.selector.Refresh then ui.head.selector:Refresh() end
+    end
     ShowActions(ui, tab)
     P.EditorShell.Layout(shell)
     if changed and M.RefreshToolbarPageReset then M.RefreshToolbarPageReset() end
@@ -192,24 +195,27 @@ local function ResolveAction(page, target)
 end
 P.EditorTargets.HUDOverflowAction = ResolveAction
 
+local function TabHeaderRoom(tab, width)
+    if not tab then return 24 end
+    local direct, overflow = HeaderActions(tab)
+    local buttons = {}
+    for _, action in ipairs(direct) do buttons[#buttons + 1] = { label = action[1] } end
+    if tab.registry == "characterPanel" then
+        buttons[#buttons + 1] = { label = "Own character" }
+        buttons[#buttons + 1] = { label = "Inspect" }
+    end
+    return P.EditorTopBar.Room(width, { buttons = buttons, more = #overflow > 0 })
+end
+
 local function Header(ctx, builder, ui)
-    local values, right = {}, 0
-    local width = builder.width or ctx.width or 720
+    local values = {}
     for _, tab in ipairs(ui.tabs) do
         values[#values + 1] = { value = tab.id, text = Tr(tab.label) }
-        local direct, overflow = HeaderActions(tab)
-        local buttons = {}
-        for _, action in ipairs(direct) do buttons[#buttons + 1] = { label = action[1] } end
-        if tab.registry == "characterPanel" then
-            buttons[#buttons + 1] = { label = "Own character" }
-            buttons[#buttons + 1] = { label = "Inspect" }
-        end
-        right = math.max(right, P.EditorTopBar.Room(width, { buttons = buttons, more = #overflow > 0 }))
     end
     ui.head = P.EditorTopBar.Header(ctx, builder, nil, { values = values, title = "HUD", oneRow = true,
         get = function() return ui.selected end, set = function(id) Choose(ui, id) end,
         meta = P.Meta(PAGE, "objectives", "view.feature", "ephemeral"),
-        room = function() return right end,
+        room = function(w) return TabHeaderRoom(TabById(ui.selected) or ui.tabs[1], w) end,
         actions = function(head)
             ui.actionParent, ui.actionBars = head, {}
         end })

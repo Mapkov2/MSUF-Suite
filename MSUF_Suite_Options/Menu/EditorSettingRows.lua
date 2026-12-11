@@ -513,7 +513,8 @@ local function LookTooltip(mod, row)
         local rule = #row.keys > 1 and mod.rows.Rule(key)
         lines[#lines + 1] = rule and (Tr(rule.label) .. ": " .. value) or value
     end
-    return Tr("Look value: %s"):format(table.concat(lines, ", "))
+    local template = mod.id == "nameplates" and "Look value: %s" or "Default value: %s"
+    return Tr(template):format(table.concat(lines, ", "))
 end
 
 -- The reset of a changed setting, top right in frame: MSUF's undo mark (a texture, no glyph).

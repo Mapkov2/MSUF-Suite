@@ -180,6 +180,16 @@ function P.SummaryPriority(id, key)
     return ranks and ranks[(key or ""):gsub("^bar%d+", "bar"):gsub("^w%d+", "w")]
 end
 
+local function PopulateColorRow(row, id, rule, Key)
+    row.kind = "color"
+    row.get = function() return RuleRGB(rule, P.Get(id, Key())) end
+    row.set = function(r, g, b) P.Set(id, Key(), RuleHex(rule, r, g, b)) end
+    if rule.default ~= nil then
+        row.isModified = function() return P.Get(id, Key()) ~= rule.default end
+        row.resetDefault = function() P.Set(id, Key(), rule.default) end
+    end
+end
+
 -- One W.SettingsRows row for a catalog rule. `keyFn` maps the template key to
 -- the live key when shared controls edit the selected bar or window.
 function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
@@ -193,9 +203,7 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     row.summary = not rule.font and not rule.texture and not rule.border and not rule.color and P.SummaryPriority(id, rule.key)
     row.summaryEnabled = function() return P.RuleEnabled(id, rule, keyFn) end
     if rule.color then
-        row.kind = "color"
-        row.get = function() return RuleRGB(rule, P.Get(id, Key())) end
-        row.set = function(r, g, b) P.Set(id, Key(), RuleHex(rule, r, g, b)) end
+        PopulateColorRow(row, id, rule, Key)
     elseif rule.font or rule.texture or rule.border then
         row.kind = "dropdown"
         local list = rule.font and P.FontValues or rule.border and P.BorderValues or P.TextureValues
@@ -338,7 +346,7 @@ function P.RuleGrid(ctx, parent, pageKey, id, rules, y, width, keyFn, sectionId,
             x = 16, y = y, width = width, columns = cols, rows = rows,
         })
         local layoutColors = pageKey == "colors" and P.LayoutColorRows
-        if layoutColors then grid.bottomY = layoutColors(parent, grid.controls, rows, y, width, cols) end
+        if layoutColors then grid.bottomY = layoutColors(parent, grid.controls, rows, y, width, cols, ctx) end
         for index, rule in ipairs(pending) do
             local widget = grid.controls[rule.key]
             local data = rows[index]

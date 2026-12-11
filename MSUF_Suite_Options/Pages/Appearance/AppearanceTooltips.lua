@@ -122,6 +122,9 @@ local function BuildPage(ctx)
     local skin = Appearance.Engine()
     Page.preview = nil
     local hasPreview = skin and skin.ItemTooltipCard
+    if not hasPreview and P.Combat() and Appearance.WatchCombatEnd then
+        Appearance.WatchCombatEnd(PAGE)
+    end
     local move = not hasPreview and P.TooltipPreviewTools.MoveSpec()
     Page.ui = P.EditorShell.Attach(ctx, { module = ID, title = "Tooltips", height = 660,
         preview = hasPreview and function(shell, parent) return Page.Preview(shell, parent, skin) end or nil,

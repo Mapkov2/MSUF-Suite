@@ -22,6 +22,27 @@ local function Resize(ui)
     P.FinishBody(ui.builder, ui.body, -height, 0)
 end
 
+local function LayoutExtras(ui, panel, flow, index, count, accordion)
+    if panel.graphics then
+        local graphics = HM.GetSectionEntry(panel.graphics)
+        local visible = ui.filter == "all" or ui.retained == panel.graphics
+        graphics.outer:SetShown(visible)
+        if visible then
+            index, count = index + 1, count + 1
+            flow[index], accordion = graphics, graphics
+        end
+    end
+    if panel.related then
+        local visible = ui.filter == "all"
+        panel.related.frame:SetShown(visible)
+        if visible then
+            index = index + 1
+            flow[index] = panel.related.flow
+        end
+    end
+    return index, count, accordion
+end
+
 local function Layout(ui)
     local panel = ui.panels[ui.selected]
     if not panel or panel.building then return end
@@ -61,15 +82,7 @@ local function Layout(ui)
             end
         end
     end
-    if panel.graphics then
-        local graphics = HM.GetSectionEntry(panel.graphics)
-        local visible = ui.filter == "all" or ui.retained == panel.graphics
-        graphics.outer:SetShown(visible)
-        if visible then
-            index, count = index + 1, count + 1
-            flow[index], accordion = graphics, graphics
-        end
-    end
+    index, count, accordion = LayoutExtras(ui, panel, flow, index, count, accordion)
     for item = #flow, index + 1, -1 do flow[item] = nil end
     P.Suite.HostBridge.SetMenuFlowEntries(panel.builder, flow)
     -- A category can also have one visible section because of the player's filter.
@@ -91,6 +104,43 @@ local function Layout(ui)
         end
     end
     Resize(ui)
+end
+
+local RELATED_LINKS = {
+    lootMerchants = { { label = "Bags & loot settings", page = "suite_bags" } },
+    travel = { { label = "HUD (Skyriding & flight timer)", page = "suite_hud" } },
+    interface = {
+        { label = "Tooltips", page = "suite_tooltips" },
+        { label = "Skinning (Battle.net toast)", page = "suite_skin" },
+    },
+}
+
+local function BuildRelatedLinks(ui, panel, category)
+    local links = ui.page == QOL_PAGE and RELATED_LINKS[category.id]
+    if not links then return nil end
+    local body = P.Suite.HostBridge.MenuFlowSection(panel.builder, 44, 6)
+    local note = P.Text(body, "Related settings on other pages:", 8, -4, ui.width - 16, P.T.colors.textMuted)
+    local x, y = 8, -22
+    for _, item in ipairs(links) do
+        local label = Tr(item.label)
+        local btnW = math.min(260, math.max(120, #label * 7 + 26))
+        if x + btnW > ui.width - 8 and x > 8 then
+            x, y = 8, y - 28
+        end
+        local btn = P.T.Button(body, label, btnW, 22)
+        btn:SetPoint("TOPLEFT", body, "TOPLEFT", x, y)
+        btn:SetScript("OnClick", function()
+            if not P.Combat() and P.Suite and P.Suite.Menu and P.Suite.Menu.Open then
+                P.Suite.Menu.Open(item.page)
+            end
+        end)
+        x = x + btnW + 8
+    end
+    local entry = panel.builder.layoutEntries[#panel.builder.layoutEntries]
+    local h = math.abs(y) + 26
+    body:SetHeight(h)
+    if entry then entry.height = h end
+    return { frame = body, flow = entry, note = note }
 end
 
 local function RevealGraphics(ui)
@@ -131,6 +181,7 @@ local function BuildPanel(ui, category)
             return RevealGraphics(ui)
         end)
     end
+    panel.related = BuildRelatedLinks(ui, panel, category)
     panel.building = false
     return panel
 end
@@ -189,6 +240,14 @@ local function InstallRoutes(ui, categories)
             end
           end
         end
+    end
+    if ui.page == "gameplay" and categories[1] then
+        local function RevealGameplay()
+            if not ui:SelectCategory(categories[1].id) then return nil end
+            return ui.panels[categories[1].id].frame
+        end
+        ui.routes["suite_qualityOfLife_category_gameplay"] = RevealGameplay
+        ui.routes["suite_qualityOfLife_category_combatAlerts"] = RevealGameplay
     end
     ui.ctx.qualityOfLifeFeatureRows, ui.ctx.qualityOfLifeFeatureOrder = ui.rows, ui.order
     if not entry then return end
@@ -277,7 +336,11 @@ function V.BuildGameplay(ctx, builder)
     end
     P.PageSearch.Attach(ctx, builder, { title = category.title, page = "gameplay",
         groups = { category, unpack(category.subgroups) }, Sections = Sections })
-    return V.BuildSelected(ctx, builder, { category }, "gameplay", { compact = true })
+    local tabs = {}
+    for _, subgroup in ipairs(category.subgroups) do
+        tabs[#tabs + 1] = { id = subgroup.id, title = subgroup.title, features = subgroup.features, subgroups = { subgroup } }
+    end
+    return V.BuildSelected(ctx, builder, tabs, "gameplay")
 end
 
 function V.RevealFeature(group, entry, expand)

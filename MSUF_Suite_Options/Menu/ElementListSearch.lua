@@ -418,6 +418,31 @@ local function EnterResults(panel)
     if panel.globalRow then panel.globalRow:Hide() end
 end
 
+local function SearchEverywhere(panel)
+    local M = P.M
+    local field = M and M.nav and M.nav.searchBox
+    local query = panel.find and panel.find.box and panel.find.box:GetText() or ""
+    if not field or query == "" or P.Combat() then return false end
+    Clear(panel)
+    field:SetText(query)
+    field:SetFocus()
+    return true
+end
+
+local function EverywhereButton(panel)
+    local find = panel.find
+    if not find.everywhere then
+        local button = T.Button(panel.content, Tr("Search all settings"), 132, 22, { noSearch = true })
+        HM.SkipHistoryCheckpoint(button)
+        HM.ExcludeFromSearch(button, panel)
+        button:SetScript("OnClick", function() SearchEverywhere(panel) end)
+        if T.FitButtonWidth then T.FitButtonWidth(button, 96, 168) end
+        button:Hide()
+        find.everywhere = button
+    end
+    return find.everywhere
+end
+
 local function Begin(panel)
     local find = panel.find
     EnterResults(panel)
@@ -426,6 +451,7 @@ local function Begin(panel)
         for _, row in ipairs(pool) do row:Hide() end
         find.used[kind] = 0
     end
+    if find.everywhere then find.everywhere:Hide() end
     for index = #find.order, 1, -1 do find.order[index] = nil end
     find.first, find.cursorIndex = nil, nil
 end
@@ -451,6 +477,13 @@ function List.LayoutResults(panel, width)
     local api = panel.model.SEARCH
     if hereParts + otherParts == 0 then
         y = Line(panel, Tr(api.empty or EMPTY), y, width)
+        if P.M and P.M.nav and P.M.nav.searchBox then
+            local button = EverywhereButton(panel)
+            button:ClearAllPoints()
+            button:SetPoint("TOPLEFT", panel.content, "TOPLEFT", PAD, -(y + 4))
+            button:Show()
+            y = y + 30
+        end
     else
         y = Line(panel, Tr(api.count or COUNT):format(hereParts + otherParts, hereSettings + otherSettings), y, width)
         y = Section(panel, view.here, y, width)
@@ -574,7 +607,8 @@ local function BindKeys(panel, box, owner)
     box:SetScript("OnEnterPressed", function()
         local find = panel.find
         local row = find.cursorIndex and find.order[find.cursorIndex]
-        if row then Activate(panel, row) else box:ClearFocus() end
+        if row then Activate(panel, row)
+        elseif not SearchEverywhere(panel) then box:ClearFocus() end
     end)
     box:SetScript("OnEscapePressed", function() Clear(panel) end)
     box:SetScript("OnTextChanged", function() Apply(panel) end)

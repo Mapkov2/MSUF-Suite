@@ -6,11 +6,9 @@ local _, P = ...
 -- Copy settings to. Windows move in MSUF Edit Mode (the menu's own Edit Mode button, top right).
 -- The registry, adapter and editors are in DamageMeterRegistry*.lua, DamageMeterAdapter.lua and
 -- DamageMeterEditors.lua; the preview column in DamageMeterPreviewNav.lua.
-local Suite, S, M, T, Tr = P.Suite, P.S, P.M, P.T, P.Tr
+local Suite, S, M, Tr = P.Suite, P.S, P.M, P.Tr
 local PAGE, ID = "suite_damageMeter", "damageMeter"
 local Window = P.DamageMeterWindow
--- The widest a top bar button grows to fit its label.
-local BUTTON_WIDTH, BUTTON_MAX = 132, 220
 -- The top bar's actions land where the module's own section does (the legacy damageMeter_module id).
 local ACTIONS_SECTION = PAGE .. "_meter_shown"
 
@@ -57,8 +55,11 @@ for index = 1, Suite.DamageMeterMaxWindows do
 end
 P.ChoiceGates[ID] = ANCHOR_GATES
 
-local function FitButton(button)
-    if T.FitButtonWidth then T.FitButtonWidth(button, BUTTON_WIDTH, BUTTON_MAX) end
+local function ClearCombatData()
+    if not (S.DamageMeterReset and P.Get(ID, "enabled")) then return end
+    P.Confirm("damage-meter-clear-data", Tr("Clear all recorded combat data?"), function()
+        if S.DamageMeterReset then S.DamageMeterReset() end
+    end)
 end
 
 -- All windows, then the configured windows are the tabs; a window above the count keeps its
@@ -71,23 +72,42 @@ local function PaintTabs(shell)
     if index and index > count then shell.mod.adapter.SetScope(Window.ALL) end
 end
 
--- Top bar buttons right of the tabs, left to right: + Add window, Remove window, Clear combat data,
--- Copy settings to. Remove and copy work on a window tab.
+local function HeaderRoom(width)
+    return P.EditorTopBar.Room(width, {
+        buttons = {
+            { label = "+ " .. Tr("Add window") },
+            { label = "Remove window" },
+            { label = "Copy settings to" },
+        },
+        more = true,
+    })
+end
+
+-- Top bar controls right of the tabs: + Add window, Remove window, Copy settings to, and More
+-- (Clear combat data). Remove and copy work on a window tab.
 local function Actions(ctx, head, shell)
+    P.EditorTopBar.Actions(ctx, head, shell, {
+        page = PAGE, module = ID,
+        more = function(menu)
+            local entry = menu:CreateButton(Tr("Clear combat data"), ClearCombatData)
+            entry:SetEnabled(S.DamageMeterReset ~= nil and P.Get(ID, "enabled") == true and not P.Combat())
+        end,
+    })
     local copy = P.MeterWindows.CopyAction(ctx, head, { selected = Window.Selected, select = Window.Select })
-    local reset = P.Button(ctx, head, "Clear combat data", 0, 0, BUTTON_WIDTH,
-        function() if S.DamageMeterReset then S.DamageMeterReset() end end,
-        function() return S.DamageMeterReset ~= nil and P.Get(ID, "enabled") end,
-        P.Meta(PAGE, ID, "action.reset_data", "action", ACTIONS_SECTION))
-    local remove = P.Button(ctx, head, "Remove window", 0, 0, BUTTON_WIDTH, function() RemoveWindow(shell) end,
+    local remove = P.Button(ctx, head, "Remove window", 0, 0, 60, function() RemoveWindow(shell) end,
         function() return RemovableWindow(shell) end,
-        P.Meta(PAGE, ID, "action.remove_window", "action", ACTIONS_SECTION), { role = "destructive" })
-    local add = P.Button(ctx, head, "+ " .. Tr("Add window"), 0, 0, BUTTON_WIDTH, function() AddWindow(shell) end,
+        P.Meta(PAGE, ID, "action.remove_window", "action", ACTIONS_SECTION), { role = "destructive", height = 24 })
+    local add = P.Button(ctx, head, "+ " .. Tr("Add window"), 0, 0, 60, function() AddWindow(shell) end,
         function() return P.Get(ID, "windowCount") < Suite.DamageMeterMaxWindows end,
-        P.Meta(PAGE, ID, "action.add_window", "action", ACTIONS_SECTION), { role = "success" })
+        P.Meta(PAGE, ID, "action.add_window", "action", ACTIONS_SECTION), { role = "success", height = 24 })
+    local more = shell.topActions and shell.topActions.more
+    if more then
+        copy:ClearAllPoints()
+        copy:SetPoint("RIGHT", more, "LEFT", -6, 0)
+    end
     local left = copy
-    for _, button in ipairs({ reset, remove, add }) do
-        FitButton(button)
+    for _, button in ipairs({ remove, add }) do
+        P.PreviewCanvas.FitToolbarButton(button)
         button:ClearAllPoints()
         button:SetPoint("RIGHT", left, "LEFT", -6, 0)
         left = button
@@ -133,7 +153,7 @@ local function Build(ctx)
     P.MergedRows.Watch(ctx, ID)
     P.EditorShell.Attach(ctx, { module = ID, title = "Damage meter", height = 640, adapter = P.DamageMeterAdapter,
         preview = function(shell, parent) return P.DamageMeterPreviewNav.Build(shell, parent) end,
-        room = function(width) return math.min(math.floor(width * 0.62), 700) end,
+        room = HeaderRoom,
         actions = function(head, shell) Actions(ctx, head, shell) end })
 end
 

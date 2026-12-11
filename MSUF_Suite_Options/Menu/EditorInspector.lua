@@ -109,7 +109,17 @@ local function BuildReason(mod, inspector)
     HM.SkipHistoryCheckpoint(button)
     HM.ExcludeFromSearch(button, inspector)
     button:SetScript("OnClick", function(self)
-        if self.target and not P.Combat() then mod.nav.Reveal(self.target) end
+        if P.Combat() then return end
+        if self.turnOnDef then
+            local ui = inspector.ui
+            local model = ui and ui.elementPanel and ui.elementPanel.model
+            if model and model.SetPresence then
+                model.SetPresence(ui, self.turnOnDef, true)
+                mod.inspector.Refresh(ui, true)
+            end
+            return
+        end
+        if self.target then mod.nav.Reveal(self.target) end
     end)
     button:Hide()
     inspector.reason = button
@@ -140,8 +150,19 @@ local function BuildHeader(mod, ui, inspector)
     local reset = T.Button(inspector, "Reset", 60, 18)
     reset:SetPoint("TOPRIGHT", inspector, "TOPRIGHT", -PAD, -61)
     HM.SkipHistoryCheckpoint(reset)
-    reset:SetScript("OnClick", function() mod.rows.Reset(mod.inspector.ChangedKeys(inspector.part, inspector.kind)) end)
-    M.AddTooltip(reset, "Reset to the Look value", "Resets every changed setting of this part.")
+    local hasLook = mod.id == "nameplates"
+    reset:SetScript("OnClick", function()
+        if P.Combat() then return end
+        local part, kind = inspector.part, inspector.kind
+        local keys = mod.inspector.ChangedKeys(part, kind)
+        if #keys == 0 then return end
+        local label = part and mod.registry.Label(part, kind) or ""
+        local question = Tr("Reset %d changed settings?"):format(#keys)
+        if label ~= "" then question = Tr(label) .. ": " .. question end
+        P.Confirm("editor-reset-part", question, function() mod.rows.Reset(keys) end)
+    end)
+    M.AddTooltip(reset, hasLook and "Reset to the Look value" or "Reset to defaults",
+        "Resets every changed setting of this part.")
     inspector.statusReset = reset
     P.EditorChips.Attach(mod, ui, inspector, reset)
 end
@@ -253,23 +274,36 @@ end
 
 -- What keeps a part off although its own switch is on, as the parts list reads it (model.On: for the
 -- Shell's pages the adapter's Blocker): a setting key, a hint code or any value model.ReasonText names.
-local function Blocker(model, ui, part)
+local function PartDef(model, part)
+    if model.GLOBAL and model.GLOBAL.key == part.key then return model.GLOBAL end
     for _, def in ipairs(model.LIST) do
-        if def.key == part.key then
-            local key, on = model.Presence(ui, def)
-            if key ~= nil and not on then return nil end
-            local active, hiddenBy = model.On(ui, def)
-            return not active and hiddenBy or nil
-        end
+        if def.key == part.key then return def end
     end
 end
 
--- Why a part whose own switch is on does not show: "Off because: <setting> ›" with the setting to jump
--- to, or the page's sentence for a reason that is no setting. nil: nothing holds it.
+local function Blocker(model, ui, part)
+    local def = PartDef(model, part)
+    if not def then return nil end
+    local key, on = model.Presence(ui, def)
+    if key ~= nil and not on then return nil, def end
+    local active, hiddenBy = model.On(ui, def)
+    return not active and hiddenBy or nil, nil
+end
+
+-- Why a part does not show: either its own switch is off ("<Part> is off. Turn on ›"),
+-- or a blocker holds it ("Off because: <setting> ›"). nil: nothing holds it.
 local function Reason(mod, inspector, part)
     local ui = inspector.ui
     local model = ui and ui.elementPanel and ui.elementPanel.model
-    local blocker = model and Blocker(model, ui, part)
+    if not model then return nil end
+    local blocker, offDef = Blocker(model, ui, part)
+    if offDef then
+        local label = mod.registry.Label(part, inspector.kind) or part.key
+        local canTurnOn = model.SetPresence and not (model.Locked and model.Locked(ui, offDef))
+        local text = Tr("%s is off."):format(Tr(label))
+        if canTurnOn then return text .. "  " .. Tr("Turn on") .. LINK, nil, offDef end
+        return text
+    end
     if not blocker then return nil end
     local label = type(blocker) == "string" and SettingLabel(mod, blocker)
     if label then return Tr("Off because: %s"):format(label) .. LINK, mod.registry.Setting(blocker) and blocker or nil end
@@ -277,14 +311,15 @@ local function Reason(mod, inspector, part)
 end
 
 local function PaintReason(mod, inspector, part, width)
-    local text, target = Reason(mod, inspector, part)
+    local text, target, turnOnDef = Reason(mod, inspector, part)
     local button = inspector.reason
-    button.target = target
+    button.target, button.turnOnDef = target, turnOnDef
+    local clickable = target ~= nil or turnOnDef ~= nil
     button:SetShown(text ~= nil)
-    button:EnableMouse(target ~= nil)
+    button:EnableMouse(clickable)
     if not text then return false end
     P.SetTranslatedText(button.text, text)
-    local color = target and (T.colors.accent or T.colors.text) or T.colors.muted
+    local color = clickable and (T.colors.accent or T.colors.text) or T.colors.muted
     button.text:SetTextColor(color[1], color[2], color[3], 1)
     button.text:SetWidth(0)
     local room = math.max(60, width - 70)
@@ -356,7 +391,7 @@ end
 
 local function PaintTabs(mod, inspector, part, kind, tab)
     P.SetButtonText(inspector.basicsTab, Tr("Basics"))
-    P.SetButtonText(inspector.allTab, Tr("All settings (%d)"):format(mod.registry.Count(part, kind, mod.rows.SuiteFont())))
+    P.SetButtonText(inspector.allTab, Tr("Full list (%d)"):format(mod.registry.Count(part, kind, mod.rows.SuiteFont())))
     if T.FitButtonWidth then
         T.FitButtonWidth(inspector.basicsTab, 80, 180)
         T.FitButtonWidth(inspector.allTab, 110, 220)

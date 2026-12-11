@@ -80,8 +80,8 @@ local function PlaceButton(ctx, head, shell, page, item, x)
     return x + button:GetWidth() + ACTION_GAP
 end
 
-local function MoreButton(parent, build)
-    local more = T.Button(parent, MORE_LABEL, BUTTON_MIN, ACTION_H)
+local function MoreButton(parent, build, label)
+    local more = T.Button(parent, label or MORE_LABEL, BUTTON_MIN, ACTION_H)
     P.PreviewCanvas.FitToolbarButton(more)
     HM.SkipHistoryCheckpoint(more)
     more:SetScript("OnClick", function(self)
@@ -166,7 +166,7 @@ local function OneRow(ctx, head, opts, width)
                 menu:CreateButton(item.text, function() opts.set(item.value) end)
             end
         end
-    end)
+    end, opts.moreLabel or "More tabs")
     function bar:Refresh()
         self:SetValue(opts.get())
         LayoutTabs(self)
@@ -179,6 +179,7 @@ local function OneRow(ctx, head, opts, width)
         bar:SetWidth(math.max(1, w - opts.room(w) - 24))
         bar:Refresh()
     end
+    bar.Fit = Fit
     M.BindSegment(ctx, bar, opts.get, opts.set, opts.meta)
     head:HookScript("OnSizeChanged", Fit)
     P.MenuWorkspace.TrackZoomLayout(bar, function() bar:Refresh() end)

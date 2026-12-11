@@ -314,13 +314,19 @@ local function Plain(width, gap)
 end
 
 local COLUMN_STEPS = { { LIST_WIDTH, INSPECTOR_WIDE }, { LIST_WIDTH, INSPECTOR_NARROW }, { LIST_WIDTH, 360 },
-    { LIST_WIDTH, INSPECTOR_MIN }, { LIST_NARROW, INSPECTOR_MIN }, { LIST_MIN, INSPECTOR_MIN } }
+    { LIST_NARROW, 360 }, { LIST_WIDTH, INSPECTOR_MIN }, { LIST_NARROW, INSPECTOR_MIN }, { LIST_MIN, INSPECTOR_MIN } }
+local PREVIEW_COMFORT = 600
 
 function Shell.Columns(width, hasPreview, gap, frame)
     gap = gap or GAP
     if not hasPreview then return Plain(width, gap) end
     local minimum = P.EditorPreviewUnits(frame)
     local room = width - 2 * gap
+    -- Prefer keeping a comfortable 600px preview before growing inspector/list past 360/200 (matching 8.0).
+    for _, step in ipairs(COLUMN_STEPS) do
+        local preview = room - step[1] - step[2]
+        if preview >= PREVIEW_COMFORT then return Measure(step[1], step[2], preview, gap) end
+    end
     for _, step in ipairs(COLUMN_STEPS) do
         local preview = room - step[1] - step[2]
         if preview >= minimum then return Measure(step[1], step[2], preview, gap) end
