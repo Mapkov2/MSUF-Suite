@@ -288,13 +288,7 @@ local function HeaderTipTitle(header)
 end
 
 local function Header(content, title, toggle, fold)
-    local header = CreateFrame((toggle or fold) and "Button" or "Frame", nil, content)
-    header:SetHeight(HEADER)
-    local titleColor = T.colors.title or T.colors.accent or T.colors.text
-    header.title = T.Font(header, "GameFontNormalSmall", title, titleColor, "accordion")
-    header.count = T.Font(header, "GameFontDisableSmall", "", T.colors.muted)
-    header.line = header:CreateTexture(nil, "BORDER")
-    header.line:SetHeight(1)
+    local header = List.Heading(content, title, toggle or fold)
     if toggle then
         -- A disclosure arrow, like the menu's own collapsible sections.
         header.arrow = header:CreateTexture(nil, "ARTWORK")
@@ -317,7 +311,6 @@ local function Header(content, title, toggle, fold)
     header.title:SetWordWrap(true)
     header.title:SetNonSpaceWrap(true)
     header.title:SetMaxLines(2)
-    header.baseHeight = HEADER
     return header
 end
 

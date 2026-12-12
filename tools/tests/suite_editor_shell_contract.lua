@@ -814,8 +814,9 @@ assert(loadfile(root .. "/tools/tests/element_list_queue_checks.lua"))({ P = P, 
     Check = Check, label = ID })
 
 ------------------------------------------------------------------ (vi) the view onto a picked part
--- On the pages whose preview zooms and pans (editor_view_checks.lua).
+-- On the pages whose preview zooms and pans (editor_view_checks.lua); then All settings' sections (editor_all_settings_checks.lua).
 assert(loadfile(root .. "/tools/tests/editor_view_checks.lua"))({ P = P, ui = ui, mod = mod, panel = panel, Check = Check, ID = ID })
+assert(loadfile(root .. "/tools/tests/editor_all_settings_checks.lua"))(env, P, mod, ui, Check, ID, OpenAll, scopes)
 
 ------------------------------------------------------------------ (vii) maximize, then restore
 -- Maximize builds a second copy of the page; Restore shows the first again. The parts list, the inspector

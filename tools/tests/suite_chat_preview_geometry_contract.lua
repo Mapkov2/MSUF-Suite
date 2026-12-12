@@ -179,20 +179,23 @@ combat = false
 
 ------------------------------------------------------------------ (d) group summary
 -- Moved from suite_options_menu_contract (old accordion section summary). The
--- Tabs part is one settings page (owner, 2026-12-01: small parts never fold):
--- its groups stay open without caret or count, and their rows follow a change.
+-- Tabs part is one settings page: a group of more than one row folds (as MSUF
+-- 8.0's full list) and starts open, and its rows follow a change.
 -- (A closed folding group's summary is checked in suite_nameplates_shell_contract.)
 Check(mod.nav.SelectPart("tabs", { tab = "all" }), "the Tabs part did not open in All settings")
 mw:RunTimers(1000)
 local panel = assert(mod.allSettings.Current(ui), "Tabs has no All settings panel")
-local tabsGroup
+local tabsGroup, tabsRows = nil, 0
 for _, group in ipairs(panel.order) do
     for _, spec in ipairs(group.plan or {}) do
         if spec.keys[1] == "tabPanel" then tabsGroup = group end
     end
 end
-Check(tabsGroup and tabsGroup.open and tabsGroup.style ~= "fold" and not tabsGroup.chevron:IsShown()
-    and not tabsGroup.count:IsShown(), "a group of the one-page Tabs part folds")
+for _, spec in ipairs(tabsGroup and tabsGroup.plan or {}) do
+    if not spec.note then tabsRows = tabsRows + 1 end
+end
+Check(tabsGroup and tabsGroup.open and (tabsGroup.style == "fold") == (tabsRows > 1)
+    and (tabsGroup.chevron ~= nil and tabsGroup.chevron:IsShown()) == (tabsRows > 1), "a group of the one-page Tabs part does not start open with its fold")
 local tabRow = panel.rowByKey.tabPanel
 Check(tabRow and tabRow.frame:IsShown(), "the Tabs group does not show its tabPanel row")
 local tabPanel = P.Get("chat", "tabPanel")

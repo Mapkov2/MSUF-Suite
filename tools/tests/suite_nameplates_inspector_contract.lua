@@ -192,32 +192,27 @@ for _, kind in ipairs(Registry.KINDS) do
                     if want then revealKeys[#revealKeys + 1] = { key = key, kind = kind, part = part } end
                 end
             end
-            local counted, settingsGroups = 0, 0
-            for _, group in ipairs(panel.order) do
-                for _, row in ipairs(group.shown or {}) do
-                    if not row.spec.note then settingsGroups = settingsGroups + 1 break end
-                end
-            end
+            local counted = 0
             for _, group in ipairs(panel.order) do
                 local settings = 0
                 for _, row in ipairs(group.shown or {}) do
                     if not row.spec.note then settings = settings + 1 end
                 end
                 counted = counted + settings
+                -- Every group of more than one setting row folds, on every part; one of one row has its title and
+                -- rule (no caret, count or click), one of notes only no heading.
                 if group.style == "fold" then
-                    Check(tonumber((group.count:GetText() or ""):match("%d+")) == settings,
+                    Check(settings > 1 and tonumber((group.count:GetText() or ""):match("%d+")) == settings,
                         ("%s %s %s: the group header does not count its rows"):format(kind, part.key, group.registry.id))
                 else
-                    -- A one-page part never folds (owner, 2026-12-01): no caret, no count, always open,
-                    -- and its only group has no header at all.
-                    Check(group.open and not group.chevron:IsShown() and not group.count:IsShown(),
-                        ("%s %s %s: a one-page part's group folds"):format(kind, part.key, group.registry.id))
-                    Check((settings == 0 or settingsGroups <= 1) == (group.style == "none") and group.header:IsShown() == (group.style ~= "none"),
-                        ("%s %s %s: header %s for %d groups"):format(kind, part.key, group.registry.id, group.style, #panel.order))
+                    local caret = group.chevron and group.chevron:IsShown()
+                    Check(settings <= 1 and group.open and not caret and not group.count:IsShown()
+                        and not group.header:IsMouseEnabled(), ("%s %s %s: a group of %d rows folds"):format(kind, part.key,
+                        group.registry.id, settings))
+                    Check((settings == 0) == (group.style == "none") and group.header:IsShown() == (group.style ~= "none"),
+                        ("%s %s %s: header %s for %d rows"):format(kind, part.key, group.registry.id, group.style, settings))
                 end
             end
-            Check(Inspector.Split(ui, part, kind) == (panel.order[1] ~= nil and panel.order[1].style == "fold")
-                or panel.order[1] == nil, ("%s %s: folds do not follow the part's size"):format(kind, part.key))
             Check(counted == Registry.Count(part, kind, suiteFont), ("%s %s: %d rows, registry counts %d"):format(kind,
                 part.key, counted, Registry.Count(part, kind, suiteFont)))
             for _, group in ipairs(panel.order) do

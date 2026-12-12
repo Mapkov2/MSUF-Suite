@@ -1,33 +1,42 @@
 local _, P = ...
 -- The inspector's "All settings" tab of an editor: the selected part's groups
 -- in registry order (size, look, colors, text, when shown, then the part's
--- own) with the real controls (EditorSettingRows). Only a big part (the one
--- with a Basics tab, EditorInspector.Split) folds its groups: the first is
--- open until the user opens others, a closed group shows a one-line summary,
--- and open groups are remembered per part in the menu state
--- (spec.inspectorState, default "MSUF_Suite_Editor_<id>"). A one-page part
--- never folds (owner, 2026-12-01): its groups are plain titles, or no title
--- at all when it has one group; the inspector header's Reset covers them. A group
--- that holds only notes (the hints of settings without a row) is no group for
--- that count and shows no "(0)". A checklist group (registry part field
--- checklist) holds the checkboxes of its items; the checkbox of the item the
--- preview selected is marked (Mark).
+-- own) with the real controls (EditorSettingRows). A group's heading is the
+-- parts list's (List.Heading, List.FoldHeader, List.HeadingLook), as in MSUF
+-- 8.0's full list: a group of more than one setting row folds on every part
+-- (a click folds or opens it with the host's fold motion, a Shift-click all of
+-- the part at once), a group of one row has its title and rule only, and a
+-- group that holds only notes (the hints of settings without a row) has no
+-- heading. A folded group keeps its row count, how many of its settings differ
+-- from the Look and a one-line summary. Never set, every group of a one-page
+-- part is open and only the first of a big part (the one with a Basics tab,
+-- EditorInspector.Split); the menu state (spec.inspectorState, default
+-- "MSUF_Suite_Editor_<id>") keeps only what the player, a reveal or a
+-- Shift-click set. A row whose registry `requires` names a switch above it in
+-- its group sits one step (INDENT) under it. A checklist group (registry part
+-- field checklist) holds the checkboxes of its items; the checkbox of the item
+-- the preview selected is marked (Mark).
 --
 -- Cost: one panel per part, built on its first open; its rows are built when
--- their group first opens on a scope and reused for every scope that lists
--- them. The rows' refreshers stay with the rows, and the one page refresher
--- runs only the shown panel's open rows. Nothing runs per frame.
+-- their group first opens on a scope (a folded group builds none) and reused
+-- for every scope that lists them. The rows' refreshers stay with the rows,
+-- and the one page refresher runs only the shown panel's open rows. Nothing
+-- runs per frame but a moving fold (the host's 150 ms driver).
 -- P.EditorAllSettings.New(mod) returns mod.allSettings (P.NameplatesAllSettings).
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local EditorAllSettings = {}
 P.EditorAllSettings = EditorAllSettings
-local HEADER, LABEL, SUMMARY, GROUP_GAP, BODY_GAP, EDGE = 26, 20, 18, 6, 4, 8
-local FOLD_INDENT = 20
--- A group's header: folding (a big part), a plain title (a one-page part with
--- several groups) or none (a one-page part's only group).
+-- SUMMARY: a folded group's line under its heading; GROUP_GAP: between groups, on top of a row's own room under its
+-- control and the next heading's 6 units of air: more than the 6 between a rule and its first row (the rule's 2 and
+-- BODY_GAP); SCROLL_ROOM: the scroll thumb's lane right of the rows, where Basics' rows end too; MARGIN: what a reveal
+-- keeps above or below its row; INDENT: a dependent row's step under its switch (ElementList's child-row step).
+local SUMMARY, GROUP_GAP, BODY_GAP, SCROLL_ROOM, MARGIN, INDENT = 16, 8, 4, 10, 8, 12
+-- A group's heading: folding (more than one setting row), a plain title (one row) or none (notes only).
 local STYLE_FOLD, STYLE_LABEL, STYLE_NONE = "fold", "label", "none"
 local Impl = {}
+
+local function Holder(ui) return ui.inspector and ui.inspector.allHolder end
 
 -- The inspector's remembered tab and open groups, per part.
 function Impl.State(mod)
@@ -38,12 +47,13 @@ function Impl.State(mod)
     return state
 end
 
--- A folding group the player has opened, or the big part's first group.
+-- A folding group the player, a reveal or a Shift-click opened or closed; never set, every group of a one-page part
+-- (`single`) and a big part's first group are open.
 local Links
-local function IsOpen(mod, part, group, index)
+local function IsOpen(mod, part, group, index, single)
     local open = Impl.State(mod).open[part.key]
     local value = open and open[group.id]
-    if value == nil then return index == 1 end
+    if value == nil then return single or index == 1 end
     return value == true
 end
 
@@ -96,15 +106,13 @@ local function CountChanged(mod, group)
     return count
 end
 
--- Only a folding header has the caret and the row count; a closed one also
--- says how many of its settings differ from the Look. Resetting stays with
--- the rows' undo marks and the inspector's Reset (owner: one reset each).
+-- A folding heading's caret, its row count and, folded, how many of its settings differ from the Look. Resetting
+-- stays with the rows' undo marks and the inspector's Reset (owner: one reset each).
 local function PaintHeader(mod, group)
     local fold = group.style == STYLE_FOLD
-    group.chevron:SetShown(fold)
     group.count:SetShown(fold)
     if not fold then return end
-    P.FoldArrow(group.chevron, group.open)
+    P.ElementList.PaintFold(group.header, not group.open)
     local rows = #Plan(mod, group)
     local text = rows > 0 and ("(%d)"):format(rows) or ""
     local changed = group.open and 0 or CountChanged(mod, group)
@@ -112,41 +120,121 @@ local function PaintHeader(mod, group)
     group.count:SetText(text)
 end
 
-local function NewGroup(mod, ui, panel, registryGroup)
+-- A group's frame (or the links under the groups) `top` px under the panel's top.
+local function Place(frame, panel, top)
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", panel.frame, "TOPLEFT", 0, -top)
+end
+
+-- What follows a folding group slides with its edge (`delta`: px it stands under its laid-out place).
+local function Follow(panel, group, delta)
+    local after = false
+    for _, other in ipairs(panel.order) do
+        if after then Place(other.frame, panel, other.top + delta) end
+        after = after or other == group
+    end
+    if panel.linkFrame then Place(panel.linkFrame, panel, panel.linkFrame.top + delta) end
+end
+
+-- A fold step (at: 0 where the group stood, 1 laid out): the group's height follows, its rows show once the fold's
+-- edge has passed them, what follows slides and the scroll height follows. At rest the panel stands as laid out.
+local function PaintFold(driver)
+    local fold = driver.suiteAllFold
+    local group, panel, holder = fold.group, fold.panel, fold.holder
+    if not group then return end
+    local moving = driver:GetScript("OnUpdate") ~= nil
+    local height = moving and fold.from + (group.height - fold.from) * driver.channels[1].value or group.height
+    group.frame:SetHeight(height)
+    local edge = height - group.bodyTop + 0.01
+    for _, row in ipairs(fold.rows) do row.frame:SetShown(not moving or row.top + row.height <= edge) end
+    group.body:SetShown(moving or group.open)
+    group.summary:SetShown(not moving and not group.open)
+    Follow(panel, group, height - group.height)
+    if holder.current == panel then
+        holder.contentHeight = panel.height + height - group.height
+        P.BasicsPanel.Scroll(holder, holder.offset or 0, true)
+    end
+    if not moving then fold.group, fold.rows = nil, nil end
+end
+
+local function StopFold(holder)
+    local fold = holder and holder.allFold
+    if fold and fold.group then fold.driver:Stop() end
+end
+
+-- Opens or closes one group with Menu2's fold (W.CreateLayoutMotion + W.PlayLayoutMotion, 150 ms) from the height it
+-- stands at; "Reduce menu motion" or a host without the helpers lays the panel out at once.
+local function Fold(mod, ui, panel, group, open)
+    local holder, W = Holder(ui), P.W
+    local from, rows = group.frame:GetHeight(), group.shown
+    SetOpen(mod, panel.part, group.registry, open)
+    mod.allSettings.Layout(ui, panel)
+    if not (W.CreateLayoutMotion and W.PlayLayoutMotion) or P.Suite.HostBridge.MenuReducedMotion() then
+        if open then P.BasicsPanel.Opened(group.body) end
+        return
+    end
+    local fold = holder.allFold
+    if not fold then
+        fold = { holder = holder, driver = W.CreateLayoutMotion(holder, PaintFold) }
+        fold.driver.suiteAllFold, fold.driver.channels[1] = fold, { value = 0, velocity = 0, target = 1 }
+        holder.allFold = fold
+    end
+    fold.group, fold.panel, fold.from, fold.rows = group, panel, from, open and group.shown or rows or {}
+    local at = fold.driver.channels[1]
+    at.value, at.velocity, at.target = 0, 0, 1
+    W.PlayLayoutMotion(fold.driver)
+    PaintFold(fold.driver)
+end
+
+-- Shift-click on a heading (8.0's FoldAll): folds every group of the part when one is open, else opens them all, at
+-- once; the clicked heading keeps its place in the view. In combat a group without rows stays folded.
+local function FoldAll(mod, ui, panel, clicked)
+    local holder, open = Holder(ui), true
+    for _, group in ipairs(panel.order) do
+        if group.style == STYLE_FOLD and group.open then open = false end
+    end
+    for _, group in ipairs(panel.order) do
+        if group.style == STYLE_FOLD and (not open or group.built or not P.Combat()) then
+            SetOpen(mod, panel.part, group.registry, open)
+        end
+    end
+    local at = clicked.top - (holder.offset or 0)
+    mod.allSettings.Layout(ui, panel)
+    P.BasicsPanel.Scroll(holder, clicked.top - at)
+end
+
+local function Toggle(mod, ui, panel, group)
+    if group.style ~= STYLE_FOLD then return end
+    if IsShiftKeyDown() then return FoldAll(mod, ui, panel, group) end
+    if P.Combat() and not group.built then return end
+    Fold(mod, ui, panel, group, not group.open)
+end
+
+-- A group's fold, built the first time it folds on a scope: the caret, hover and click (List.FoldHeader), the fold
+-- tooltip and the summary line of the folded group.
+local function Foldable(mod, ui, panel, group)
+    local header = group.header
+    P.ElementList.FoldHeader(header, function() Toggle(mod, ui, panel, group) end)
+    if M.AddTooltip then
+        M.AddTooltip(header, "Click: fold or open this section", "Shift-click: fold or open all sections", { hook = true })
+    end
+    group.chevron = header.fold
+    group.summary = T.Font(group.frame, "GameFontDisableSmall", "", T.colors.muted)
+    group.summary:SetJustifyH("LEFT")
+    group.summary:SetWordWrap(false)
+end
+
+local function NewGroup(panel, registryGroup)
     local frame = PixelLayoutRegion(CreateFrame("Frame", nil, panel.frame))
     frame:SetWidth(panel.width)
     local group = { registry = registryGroup, frame = frame, rows = {} }
-    local header = PixelLayoutRegion(CreateFrame("Button", nil, frame))
+    local header = PixelLayoutRegion(P.ElementList.Heading(frame, registryGroup.title or registryGroup.id, true))
     header:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-    header:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-    header:SetHeight(HEADER)
-    HM.SkipHistoryCheckpoint(header)
-    local line = header:CreateTexture(nil, "BACKGROUND")
-    local soft = T.colors.borderSoft or T.colors.muted
-    line:SetColorTexture(soft[1], soft[2], soft[3], 0.6)
-    line:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
-    line:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
-    line:SetHeight(1)
-    -- MSUF's fold caret (the sidebar's texture: the fonts have no triangles).
-    group.chevron = PixelLayoutRegion(header:CreateTexture(nil, "OVERLAY"))
-    group.chevron:SetSize(10, 10)
-    group.chevron:SetPoint("LEFT", header, "LEFT", 5, 0)
-    group.title = T.Font(header, "GameFontNormal", registryGroup.title or registryGroup.id, T.colors.text, "card")
-    group.count = T.Font(header, "GameFontDisableSmall", "", T.colors.muted)
-    group.count:SetPoint("LEFT", group.title, "RIGHT", 6, 0)
-    header:SetScript("OnClick", function()
-        if P.Combat() and not group.built then return end
-        SetOpen(mod, panel.part, registryGroup, not group.open)
-        mod.allSettings.Layout(ui, panel)
-        if group.open then P.BasicsPanel.Opened(group.body) end
-        HM.PlayMenuClickSound()
-    end)
-    group.header = header
-    group.summary = T.Font(frame, "GameFontDisableSmall", "", T.colors.muted)
-    group.summary:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 20, -3)
-    group.summary:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", -4, -3)
-    group.summary:SetJustifyH("LEFT")
-    group.summary:SetWordWrap(false)
+    -- The rule and count end where the rows' controls end, left of their reset slot: one right edge.
+    header:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -P.EditorSettingRows.RESET_SLOT, 0)
+    header.title:SetJustifyH("LEFT")
+    header.title:SetWordWrap(false)
+    group.header, group.title, group.count = header, header.title, header.count
     group.body = PixelLayoutRegion(CreateFrame("Frame", nil, frame))
     panel.groups[registryGroup.id] = group
     return group
@@ -157,6 +245,25 @@ local function RowEnv(mod, ui, panel, group)
         sectionId = mod.rows.SectionId(panel.part, group.registry) }
 end
 
+-- A row whose registry `requires` names a switch (a setting that is on or off) that a row above it in its group holds
+-- on the scope sits one step under it; a look-alike dependency the registry does not declare stays flush.
+local function Under(mod, group, spec, scope)
+    local requires, rowShown = spec.record and spec.record.requires, mod.adapter.RowShown
+    if not requires then return 0 end
+    local above = {}
+    for _, other in ipairs(group.plan) do
+        if other == spec then break end
+        if not rowShown or rowShown(other, scope) ~= false then
+            for _, key in ipairs(other.keys) do above[key] = true end
+        end
+    end
+    for key in requires:gmatch("([^;=]+)=") do
+        local rule = above[key] and mod.rows.Rule(key)
+        if rule and type(rule.default) == "boolean" then return INDENT end
+    end
+    return 0
+end
+
 -- A row per control and key set: one overlay button per overlay (its
 -- settings follow the scope), one control per setting otherwise.
 local function EnsureRow(mod, ui, panel, group, spec)
@@ -164,7 +271,10 @@ local function EnsureRow(mod, ui, panel, group, spec)
     local row = group.rows[cacheKey]
     if not row then
         if P.Combat() then return nil end
-        row = mod.rows.Build(RowEnv(mod, ui, panel, group), spec)
+        local env, indent = RowEnv(mod, ui, panel, group), Under(mod, group, spec, panel.kind)
+        env.width = env.width - indent
+        row = mod.rows.Build(env, spec)
+        row.indent = indent
         group.rows[cacheKey] = row
     end
     row.spec, row.keys = spec, spec.keys
@@ -189,40 +299,46 @@ local function LayoutRows(mod, ui, panel, group)
         if not shown[row] then row.frame:Hide() end
     end
     y = P.EditorSettingRows.PlaceGroup(group, group.body, group.shown, panel.width, y)
+    for _, row in ipairs(group.shown) do
+        if row.indent > 0 then row.frame:SetPoint("TOPLEFT", group.body, "TOPLEFT", row.indent, -row.top) end
+    end
     group.built = true
     group.body:SetHeight(math.max(1, -y))
     return -y
 end
 
--- The header for `style` and the body under it; only a folding header takes clicks.
-local function PlaceHeader(group, style)
+-- The heading for `style` and the body under it; only a folding heading has the caret and takes clicks.
+local function PlaceHeader(mod, ui, panel, group, style)
     if group.style == style then return end
     group.style = style
-    local header, height = group.header, style == STYLE_FOLD and HEADER or LABEL
+    local header, fold = group.header, style == STYLE_FOLD
+    if fold and not header.fold then Foldable(mod, ui, panel, group) end
     header:SetShown(style ~= STYLE_NONE)
-    header:EnableMouse(style == STYLE_FOLD)
-    header:SetHeight(height)
-    group.title:ClearAllPoints()
-    group.title:SetPoint("LEFT", header, "LEFT", style == STYLE_FOLD and FOLD_INDENT or 0, 0)
-    group.bodyTop = style == STYLE_NONE and 0 or height + BODY_GAP
+    P.ElementList.SetFolds(header, fold)
+    if fold then
+        group.summary:ClearAllPoints()
+        group.summary:SetPoint("TOPLEFT", header, "BOTTOMLEFT", header.titleX, -BODY_GAP)
+        group.summary:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", -4, -BODY_GAP)
+    end
+    group.bodyTop = style == STYLE_NONE and 0 or header.baseHeight + BODY_GAP
     group.body:ClearAllPoints()
     group.body:SetPoint("TOPLEFT", group.frame, "TOPLEFT", 0, -group.bodyTop)
     group.body:SetPoint("TOPRIGHT", group.frame, "TOPRIGHT", 0, -group.bodyTop)
 end
 
 local function LayoutGroup(mod, ui, panel, group, open, style)
-    PlaceHeader(group, style)
+    PlaceHeader(mod, ui, panel, group, style)
     group.open = open
     PaintHeader(mod, group)
     group.body:SetShown(open)
-    group.summary:SetShown(not open)
+    if group.summary then group.summary:SetShown(not open) end
     local height
     if open then
         height = group.bodyTop + LayoutRows(mod, ui, panel, group)
     else
         group.shown = {}
         group.summary:SetText(Summary(mod, group))
-        height = HEADER + SUMMARY
+        height = group.bodyTop + SUMMARY
     end
     group.height = height
     group.frame:SetHeight(height)
@@ -230,16 +346,14 @@ local function LayoutGroup(mod, ui, panel, group, open, style)
 end
 
 ------------------------------------------------------------------ panels
-local function Holder(ui) return ui.inspector and ui.inspector.allHolder end
-
 -- The module's link rows of the part (adapter.BasicsLinks) under the groups of
 -- a one-page part; a big part has them under Basics. Built once per panel and scope.
-function Links(mod, ui, panel, single, y)
+function Links(mod, ui, panel, single, top)
     local hook = mod.adapter.BasicsLinks
     local scope, frames = tostring(panel.kind), panel.links or {}
-    panel.links = frames
+    panel.links, panel.linkFrame = frames, nil
     for key, other in pairs(frames) do other:SetShown(single and key == scope) end
-    if not (hook and single) then return y end
+    if not (hook and single) then return top end
     local frame = frames[scope]
     if not frame then
         frame = PixelLayoutRegion(CreateFrame("Frame", nil, panel.frame))
@@ -248,74 +362,70 @@ function Links(mod, ui, panel, single, y)
         frame.height = -((hook(ui, frame, panel.part, panel.kind, 0, panel.width - 32)) or 0)
         frame:SetHeight(math.max(1, frame.height))
     end
-    if frame.height <= 0 then return y end
-    frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", panel.frame, "TOPLEFT", 0, y)
-    return y - frame.height - GROUP_GAP
+    if frame.height <= 0 then return top end
+    frame.top, panel.linkFrame = top, frame
+    Place(frame, panel, top)
+    return top + frame.height + GROUP_GAP
 end
 
+-- The panel's left edge is the holder's, as Basics' rows; its rows end where Basics' rows end.
 local function NewPanel(mod, ui, holder, part)
     local frame = PixelLayoutRegion(CreateFrame("Frame", nil, holder.content))
-    frame:SetPoint("TOPLEFT", holder.content, "TOPLEFT", EDGE, 0)
-    frame:SetPoint("TOPRIGHT", holder.content, "TOPRIGHT", -EDGE, 0)
+    frame:SetPoint("TOPLEFT", holder.content, "TOPLEFT", 0, 0)
+    frame:SetPoint("TOPRIGHT", holder.content, "TOPRIGHT", 0, 0)
     -- Rows are built at the inspector's width (inspector WIDTH, NARROW_WIDTH in
     -- narrow windows); a new width drops the panels (Discard).
     local base = holder.clip:GetWidth() or 0
     if base < 200 then base = ui.inspector:GetWidth() or 0 end
     if base < 200 then base = mod.inspector.WIDTH end
-    local width = math.floor(math.max(240, base - 2 * EDGE - 10))
+    local width = math.floor(math.max(240, base - SCROLL_ROOM))
     local panel = { part = part, frame = frame, width = width, groups = {}, rowByKey = {}, order = {}, plans = {} }
     holder.panels[part.key] = panel
     return panel
 end
 
--- Only visible rows occupy space. Note-only groups still show the note and do not count as a settings group.
-local function VisibleGroup(plan, rowShown, scope)
-    local notes = false
+-- Whether a group shows on the scope (a note shows too) and how many setting rows it has there.
+local function Counted(plan, rowShown, scope)
+    local visible, rows = false, 0
     for _, spec in ipairs(plan) do
         if not rowShown or rowShown(spec, scope) ~= false then
-            if not spec.note then return true, true end
-            notes = true
+            visible = true
+            if not spec.note then rows = rows + 1 end
         end
     end
-    return notes, false
+    return visible, rows
 end
 
--- Places the panel's groups for its scope; returns its height.
+-- Places the panel's groups for its scope; returns its height. A moving fold ends first: the panel stands as laid out.
 function Impl.Layout(mod, ui, panel)
     local holder = Holder(ui)
+    StopFold(holder)
     local suiteFont = mod.rows.SuiteFont()
     panel.suiteFont = suiteFont
-    local y, shown = 0, {}
+    local top, shown, index = 0, {}, 0
     panel.order = {}
     local planKey = tostring(panel.kind) .. (suiteFont and ":suite" or "")
     local plans = panel.plans[planKey] or {}
     panel.plans[planKey] = plans
     local single = not mod.inspector.Split(ui, panel.part, panel.kind)
-    local filled, settingsGroups, counted = {}, {}, 0
     for _, registryGroup in ipairs(mod.registry.GroupsFor(panel.part, panel.kind)) do
         local plan = plans[registryGroup.id] or mod.rows.Plan(panel.part, registryGroup, panel.kind, suiteFont)
         plans[registryGroup.id] = plan
-        local visible, settings = VisibleGroup(plan, mod.adapter.RowShown, panel.kind)
-        if visible then filled[#filled + 1] = registryGroup end
-        if settings then settingsGroups[registryGroup.id], counted = true, counted + 1 end
-    end
-    local style = not single and STYLE_FOLD or (counted > 1 and STYLE_LABEL or STYLE_NONE)
-    for index, registryGroup in ipairs(filled) do
-        local group = panel.groups[registryGroup.id] or NewGroup(mod, ui, panel, registryGroup)
-        group.plan, shown[group] = plans[registryGroup.id], true
-        panel.order[#panel.order + 1] = group
-        group.frame:ClearAllPoints()
-        group.frame:SetPoint("TOPLEFT", panel.frame, "TOPLEFT", 0, y)
-        group.frame:SetPoint("TOPRIGHT", panel.frame, "TOPRIGHT", 0, y)
-        group.top = -y
-        local header = settingsGroups[registryGroup.id] and style or STYLE_NONE
-        local open = header ~= STYLE_FOLD or IsOpen(mod, panel.part, registryGroup, index)
-        y = y - LayoutGroup(mod, ui, panel, group, open, header) - GROUP_GAP
+        local visible, rows = Counted(plan, mod.adapter.RowShown, panel.kind)
+        if visible then
+            index = index + 1
+            local group = panel.groups[registryGroup.id] or NewGroup(panel, registryGroup)
+            group.plan, group.top, shown[group] = plan, top, true
+            panel.order[#panel.order + 1] = group
+            Place(group.frame, panel, top)
+            local style = rows > 1 and STYLE_FOLD or rows == 1 and STYLE_LABEL or STYLE_NONE
+            local open = style ~= STYLE_FOLD or IsOpen(mod, panel.part, registryGroup, index, single)
+            top = top + LayoutGroup(mod, ui, panel, group, open, style) + GROUP_GAP
+        end
     end
     for _, group in pairs(panel.groups) do group.frame:SetShown(shown[group] == true) end
-    y = Links(mod, ui, panel, single, y)
-    panel.height = math.max(1, -y)
+    top = Links(mod, ui, panel, single, top)
+    panel.height = math.max(1, top)
     panel.frame:SetHeight(panel.height)
     if holder and holder.current == panel then
         holder.contentHeight = panel.height
@@ -357,6 +467,7 @@ end
 function Impl.Discard(_, ui)
     local holder = Holder(ui)
     if not holder then return end
+    StopFold(holder)
     for _, panel in pairs(holder.panels) do
         panel.frame:Hide()
         for _, group in pairs(panel.groups) do
@@ -409,9 +520,9 @@ local function EnsureVisible(holder, top, height)
     local visible = holder.clip:GetHeight() or 0
     local offset = holder.offset or 0
     if top < offset then
-        offset = top - EDGE
+        offset = top - MARGIN
     elseif top + height > offset + visible then
-        offset = top + height - visible + EDGE
+        offset = top + height - visible + MARGIN
     end
     P.BasicsPanel.Scroll(holder, offset)
 end
@@ -439,7 +550,7 @@ function Impl.Reveal(mod, ui, key, opts)
     if not group or not group.frame:IsShown() then return nil end
     local row = FindRow(group, key)
     if not row then
-        EnsureVisible(holder, group.top, HEADER)
+        EnsureVisible(holder, group.top, group.header.baseHeight)
         return nil, group
     end
     EnsureVisible(holder, group.top + group.bodyTop + row.top, row.height)
@@ -474,7 +585,7 @@ function Impl.RevealGroup(mod, ui, groupId)
     mod.allSettings.Layout(ui, panel)
     local group = panel.groups[groupId]
     if not group or not group.frame:IsShown() then return nil end
-    EnsureVisible(holder, group.top, math.min(group.height, HEADER * 3))
+    EnsureVisible(holder, group.top, math.min(group.height, group.header.baseHeight * 3))
     return group
 end
 

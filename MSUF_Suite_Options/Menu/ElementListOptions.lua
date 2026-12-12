@@ -337,6 +337,19 @@ end
 -- right end, muted (8.0 has none). Panel-relative the caret sits 8 units in, the title 20, a row's name 14 (8.0's).
 local AIR, HEADING, GAP, CARET, TITLE = 6, 22, 2, 7, 19
 
+-- A group heading's parts (the parts list's Header, the inspector's full list, EditorAllSettings): title, count and
+-- rule; List.HeadingLook places them. `button`: the heading takes clicks (a fold or a toggle).
+function List.Heading(content, title, button)
+    local header = CreateFrame(button and "Button" or "Frame", nil, content)
+    header.baseHeight = AIR + HEADING + GAP
+    header:SetHeight(header.baseHeight)
+    header.title = T.Font(header, "GameFontNormalSmall", title, T.colors.title or T.colors.accent or T.colors.text, "accordion")
+    header.count = T.Font(header, "GameFontDisableSmall", "", T.colors.muted)
+    header.line = header:CreateTexture(nil, "BORDER")
+    header.line:SetHeight(1)
+    return header
+end
+
 -- A fold on a group header (options.fold): the caret, the header's hover, the header is the switch.
 function List.FoldHeader(header, toggle)
     header.fold = PixelLayoutRegion(header:CreateTexture(nil, "OVERLAY"))
@@ -359,32 +372,46 @@ local function Tint(text, color, role)
 end
 
 -- Menu2's section caret (8.0's: accent while open, accent2 while folded), or the same caret texture where the host has
--- none (P.FoldArrow); the title of the folded group (`id`) that holds the selected part lights, as 8.0's PaintHeading.
+-- none (P.FoldArrow); the title of the folded group (`id`) that holds the selected part lights, as 8.0's PaintHeading
+-- (a heading without a parts list, `panel` nil, has no selected part).
 function List.PaintFold(header, folded, panel, id)
     header.folded = folded
     if not HostBridge.MenuArrow(header.fold, not folded, "section") then P.FoldArrow(header.fold, not folded) end
-    local def = folded and panel.model.Current(panel.ui)
+    local def = folded and panel and panel.model.Current(panel.ui)
     local lit = def and def.group == id or nil
     if header.lit == lit then return end
     header.lit = lit
     Tint(header.title, lit and Accent() or T.colors.title or Accent(), "accordion")
 end
 
--- Places a header's parts (ElementList Header): the caret (a fold's, or the off group's arrow) left of the title.
+-- Places a header's parts (ElementList Header): the caret (a fold's, or the off group's arrow) left of the title. A fold
+-- whose caret is hidden (List.SetFolds) is drawn as a heading that does not fold. titleX: where the title starts.
 function List.HeadingLook(header)
     -- The heading's middle sits under the air, 8.0's title and caret one unit above it.
-    local caret, y = header.fold or header.arrow, (GAP - AIR) / 2 + 1
-    local tone = header.fold and Accent() or T.colors.borderSoft or T.colors.muted
+    local fold = header.fold and header.fold:IsShown() and header.fold
+    local caret, y = fold or header.arrow, (GAP - AIR) / 2 + 1
+    local tone = fold and Accent() or T.colors.borderSoft or T.colors.muted
     local title = caret and TITLE or CARET
-    header.labelInset = title + 2 * PAD
+    header.labelInset, header.titleX = title + 2 * PAD, title
     header.line:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, GAP)
     header.line:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, GAP)
-    header.line:SetColorTexture(tone[1], tone[2], tone[3], header.fold and 0.55 or 0.65)
+    header.line:SetColorTexture(tone[1], tone[2], tone[3], fold and 0.55 or 0.65)
     if caret then caret:SetPoint("LEFT", header, "LEFT", CARET, y) end
     header.title:SetPoint("LEFT", header, "LEFT", title, y)
     header.count:SetPoint("RIGHT", header, "RIGHT", -PAD, y)
     header.title:SetPoint("RIGHT", header.count, "LEFT", -6, 0)
     Tint(header.count, T.colors.muted, "card")
+end
+
+-- A fold heading that folds on one scope and not on another (EditorAllSettings: a group of one row): without the fold it
+-- has no caret, hover or click (a heading that never folded has no List.FoldHeader parts).
+function List.SetFolds(header, folds)
+    if header.fold then
+        header.fold:SetShown(folds)
+        header.hover:SetShown(folds)
+    end
+    header:EnableMouse(folds)
+    List.HeadingLook(header)
 end
 
 local function RowOf(panel, def)
