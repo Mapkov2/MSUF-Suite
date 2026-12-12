@@ -323,15 +323,29 @@ local function RecordPrivateIcon(self, spellID)
     return true
 end
 
+local spellNames, spellIcons = {}, {}
+local function ClearSpellCache()
+    for id in pairs(spellNames) do spellNames[id] = nil end
+    for id in pairs(spellIcons) do spellIcons[id] = nil end
+end
+local function ClearSpellIcon(_, _, spellID)
+    if S.Finite(spellID) then spellIcons[spellID] = nil else ClearSpellCache() end
+end
+
 local function Cast(self, _, _, _, spellID)
     if self.contextVisible == false then return end
     if S.Finite(spellID) then
         if spellID <= 0 then return end
-        -- The separate getters avoid building a spell info table per cast.
-        local name = S.PublicText(C_Spell.GetSpellName(spellID))
-        if not name then return end
-        local icon = C_Spell.GetSpellTexture(spellID)
-        if not S.Finite(icon) or icon <= 0 then return end
+        -- Cache valid public spell metadata across repeated casts; cleared on SPELLS_CHANGED and Disable.
+        local name, icon = spellNames[spellID], spellIcons[spellID]
+        if not name or not icon then
+            -- The separate getters avoid building a spell info table per cast.
+            name = S.PublicText(C_Spell.GetSpellName(spellID))
+            if not name then return end
+            icon = C_Spell.GetSpellTexture(spellID)
+            if not S.Finite(icon) or icon <= 0 then return end
+            spellNames[spellID], spellIcons[spellID] = name, icon
+        end
         local entry = NewestEntry(self)
         if entry.private then entry.source:SetTexture(nil) end
         entry.private, entry.name, entry.icon = nil, name, icon
@@ -375,6 +389,8 @@ local function SyncEvents(self)
         self.context:RemoveEvent("PLAYER_REGEN_DISABLED")
         self.context:RemoveEvent("PLAYER_REGEN_ENABLED")
     end
+    self.context:Event("SPELLS_CHANGED", ClearSpellCache, IN_COMBAT)
+    self.context:Event("SPELL_UPDATE_ICON", ClearSpellIcon, IN_COMBAT)
     if c.showDungeons == false or c.showRaids == false or c.showDelves == false
         or c.showPvP == false or c.showWorld == false then
         self.context:Event("PLAYER_ENTERING_WORLD", ContextChanged, IN_COMBAT)
@@ -412,6 +428,7 @@ function M:Refresh()
 end
 
 function M:Disable()
+    ClearSpellCache()
     WatchGloss(self, false)
     HidePrivateIcons(self)
     for index = #(self.history or {}), 1, -1 do RecycleEntry(self, index) end

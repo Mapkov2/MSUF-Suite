@@ -39,19 +39,19 @@ local function ReadRating(rating)
     end
 end
 
-local function Percent(value)
-    return S.Finite(value) and string.format("%.1f%%", value) or "--"
-end
-
-local function Rating(_, rating)
-    return S.Finite(rating) and string.format("%.0f", rating) or "--"
-end
-
-local function Both(value, rating)
-    return Percent(value) .. "\n" .. Rating(nil, rating)
-end
-
-local function SetValue(field, text)
+local function PaintValue(field, mode, value, rating)
+    local vKey = mode ~= RATINGS and (S.Finite(value) and math.floor(value * 10 + .5) or false) or nil
+    local rKey = mode ~= 1 and (S.Finite(rating) and math.floor(rating + .5) or false) or nil
+    if field.lastMode == mode and field.lastV == vKey and field.lastR == rKey then return end
+    field.lastMode, field.lastV, field.lastR = mode, vKey, rKey
+    local text
+    if mode == RATINGS then
+        text = rKey and string.format("%.0f", rKey) or "--"
+    elseif mode == BOTH then
+        text = (vKey and string.format("%.1f%%", vKey / 10) or "--") .. "\n" .. (rKey and string.format("%.0f", rKey) or "--")
+    else
+        text = vKey and string.format("%.1f%%", vKey / 10) or "--"
+    end
     if field.lastText ~= text then
         field.lastText = text
         field.value:SetText(text)
@@ -106,7 +106,10 @@ end
 
 local function PaintFPS(self)
     local value = GetFramerate()
-    self.fpsText:SetText(S.Finite(value) and string.format(self.fpsFormat, value) or self.fpsUnknown)
+    local key = S.Finite(value) and math.floor(value + .5) or false
+    if key == self.lastFPS then return end
+    self.lastFPS = key
+    self.fpsText:SetText(key and string.format(self.fpsFormat, key) or self.fpsUnknown)
 end
 
 -- Cold: placement and the sampling ticker follow the settings, the session
@@ -180,7 +183,7 @@ local function Layout(self)
     local active = {}
     self.activeFields = active
     self.wantRating = c.valueFormat == RATINGS or c.valueFormat == BOTH
-    self.formatValue = c.valueFormat == RATINGS and Rating or c.valueFormat == BOTH and Both or Percent
+    self.valueMode = c.valueFormat == RATINGS and RATINGS or c.valueFormat == BOTH and BOTH or 1
     for i = 1, #FIELDS do
         local definition, field = FIELDS[i], self.fields[i]
         if Enabled(c, definition) then
@@ -205,7 +208,7 @@ local function Layout(self)
             field.value:ClearAllPoints()
             field.value:SetPoint("BOTTOM", host, "BOTTOMLEFT", x, 5)
         else
-            SetValue(field, self.formatValue())
+            PaintValue(field, self.valueMode)
         end
     end
 end
@@ -220,11 +223,11 @@ local function Update(self, event)
     local visible = Wanted(self, event)
     self.host:SetShown(visible)
     if not visible then return end
-    local formatValue = self.formatValue
+    local mode = self.valueMode
     if S.editMode then
         for _, field in ipairs(self.activeFields) do
             local i = field.index
-            SetValue(field, formatValue(12.3 + i, 500 + i * 100))
+            PaintValue(field, mode, 12.3 + i, 500 + i * 100)
         end
         return
     end
@@ -237,7 +240,7 @@ local function Update(self, event)
             if constant == nil then constant = dynamicRating end
             rating = ReadRating(constant)
         end
-        SetValue(field, formatValue(value, rating))
+        PaintValue(field, mode, value, rating)
     end
 end
 

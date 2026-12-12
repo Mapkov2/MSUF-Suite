@@ -636,7 +636,8 @@ local function Gate(self)
     if want ~= self.listening then
         self.listening = want
         for _, event in ipairs(CAST_EVENTS) do
-            if want then self.context:Event(event, OnCast, IN_COMBAT) else self.context:RemoveEvent(event) end
+            local units = event:sub(1, 5) == "UNIT_" and PLATE_TOKENS or nil
+            if want then self.context:Event(event, OnCast, IN_COMBAT, units) else self.context:RemoveEvent(event) end
         end
         Clear(self)
         if want then

@@ -128,17 +128,42 @@ local function AddEffect(self, aura)
     effect.rate, effect.duration, effect.expires = info.rate, duration, expires
 end
 
-local function Update(self, event)
+local Update
+
+local function SyncTargetEvents(self, wantAura, wantHealth)
+    if not self.dynamicEvents then return end
+    if wantAura ~= self.watchAura then
+        self.watchAura = wantAura
+        if wantAura then
+            self.context:Event("UNIT_AURA", Update, IN_COMBAT, "target")
+        else
+            self.context:RemoveEvent("UNIT_AURA")
+        end
+    end
+    if wantHealth ~= self.watchHealth then
+        self.watchHealth = wantHealth
+        if wantHealth then
+            self.context:Event("UNIT_HEALTH", Paint, IN_COMBAT, "target")
+        else
+            self.context:RemoveEvent("UNIT_HEALTH")
+        end
+    end
+end
+
+Update = function(self, event)
     self.count = 0
     if not NS.InCombat(event) then Prepare(self) end
     local secret = C_Secrets.ShouldAurasBeSecret()
-    local hostile = UnitCanAttack("player", "target")
-    if S.Public(secret) and secret == false and S.Public(hostile) and hostile == true then
+    local unsecret = S.Public(secret) and secret == false
+    local hostile = unsecret and UnitCanAttack("player", "target")
+    local readable = unsecret and S.Public(hostile) and hostile == true
+    if readable then
         local auras = C_UnitAuras.GetUnitAuras("target", FILTER, MAX_AURAS)
         if S.Public(auras) and type(auras) == "table" and canaccesstable(auras) then
             for index = 1, math.min(MAX_AURAS, #auras) do AddEffect(self, auras[index]) end
         end
     end
+    SyncTargetEvents(self, readable, readable and self.count > 0)
     if self.count > 0 then Paint(self, event) else Clear(self) end
 end
 
@@ -154,8 +179,16 @@ function Module:Enable()
     self.locale = GetLocale()
     self.rateCount = 0
     for index = 1, MAX_AURAS do self.effects[index] = self.effects[index] or {} end
-    self.context:Event("UNIT_AURA", Update, IN_COMBAT, "target")
-    self.context:Event("UNIT_HEALTH", Paint, IN_COMBAT, "target")
+    self.dynamicEvents = self.context.RemoveEvent ~= nil and NS.Client ~= nil
+        and NS.Client.SupportsEvent ~= nil and NS.Client.SupportsEvent("ADDON_RESTRICTION_STATE_CHANGED")
+    self.watchAura, self.watchHealth = nil, nil
+    if self.dynamicEvents then
+        self.context:Event("ADDON_RESTRICTION_STATE_CHANGED", Update, IN_COMBAT)
+        self.context:Event("UNIT_FACTION", Update, IN_COMBAT, "target")
+    else
+        self.context:Event("UNIT_AURA", Update, IN_COMBAT, "target")
+        self.context:Event("UNIT_HEALTH", Paint, IN_COMBAT, "target")
+    end
     self.context:Event("PLAYER_TARGET_CHANGED", Update, IN_COMBAT)
     self.context:Event("PLAYER_REGEN_DISABLED", Update, IN_COMBAT)
     self.context:Event("PLAYER_REGEN_ENABLED", Update, IN_COMBAT)
@@ -164,6 +197,9 @@ function Module:Enable()
     Update(self)
 end
 
-function Module:Disable() Clear(self) end
+function Module:Disable()
+    self.watchAura, self.watchHealth, self.dynamicEvents = nil, nil, nil
+    Clear(self)
+end
 
 S.Install(ID, Module)

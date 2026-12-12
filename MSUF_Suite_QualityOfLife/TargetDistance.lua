@@ -259,7 +259,7 @@ function M:Enable()
         self.label:SetWordWrap(false)
     end
     self.context:Event("SPELLS_CHANGED", SpellsChanged, IN_COMBAT)
-    self.context:Event("PLAYER_SPECIALIZATION_CHANGED", SpecChanged, IN_COMBAT)
+    self.context:Event("PLAYER_SPECIALIZATION_CHANGED", SpecChanged, IN_COMBAT, "player")
     self.context:Event("TRAIT_CONFIG_UPDATED", Rediscover, IN_COMBAT)
     self.context:Event("LEARNED_SPELL_IN_SKILL_LINE", Rediscover, IN_COMBAT)
     self.context:Event("PLAYER_ENTERING_WORLD", Rediscover, IN_COMBAT)

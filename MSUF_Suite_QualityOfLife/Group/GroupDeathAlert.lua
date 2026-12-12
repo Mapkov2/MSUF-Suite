@@ -176,9 +176,16 @@ local function PrepareRoster(self, raid, previous)
         local unit = units[i]
         -- Like upstream/live CompactUnitFrame, compare identity rather than
         -- token text. Raid lists include the player; watch that identity only
-        -- through "player" below, and skip restricted comparisons.
-        local isPlayer = raid and UnitIsUnit(unit, "player")
-        if S.Public(isPlayer) and not isPlayer then watched[#watched + 1] = unit end
+        -- through "player" below, and skip absent slots and restricted compares.
+        if not raid then
+            watched[#watched + 1] = unit
+        else
+            local exists = UnitExists(unit)
+            if not S.Public(exists) or exists == true then
+                local isPlayer = UnitIsUnit(unit, "player")
+                if S.Public(isPlayer) and not isPlayer then watched[#watched + 1] = unit end
+            end
+        end
     end
     if self.config.includePlayer then watched[#watched + 1] = "player" end
     for i = 1, #watched do
