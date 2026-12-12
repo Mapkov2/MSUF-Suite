@@ -242,9 +242,10 @@ end
 Geometry.Moving = Moving
 
 -- The meter windows on the screen show the sample of the shown tab: every window on All
--- windows, the tab's window on a window tab. `on` false ends it.
+-- windows, the tab's window on a window tab. `on` false ends it. Retail only: on WoW Forever
+-- the windows on the screen keep their live data while the page is open.
 local function ScreenSample(preview, on)
-    local show = P.S.DamageMeterPreview
+    local show = not P.Suite.Client.isForever and P.S.DamageMeterPreview
     if not show then return end
     if on then on = Window.OwnTab() and Window.Selected() or true end
     preview.screenSample = show(on) and on or false

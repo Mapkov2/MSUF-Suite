@@ -125,8 +125,70 @@ S.DamageMeterDrawMenuPreview(stage, 1, true)
 assert(win.detailsSample and win.panel and win.panel:IsShown() and win.bdRows[1].nameText.shadowColor[4] > 0,
     "detail preview did not use native breakdown painter and font")
 assert(win.bdRows[1].bar:GetStatusBarTexture().texture == M.style.breakdownTexture, "detail preview lost its separate texture")
+-- "Breakdown open" is the breakdown a click on the top player opens (D.ShowPanel, D.RenderBreakdown):
+-- back arrow, the player's name as the title up to the shown Targets tab, Spells active, the player's
+-- spells in spell rows, largest first; "Same as bars" paints them with the bar texture.
+do
+    -- MSUF's texture resolver (S.ResolveTexture) knows the breakdown's own texture.
+    MSUF_ResolveStatusbarTextureKey = function(key) return key == "BreakdownSample" and "Interface\\Sample\\Breakdown" or nil end
+    c.breakdownTexture = "BreakdownSample"
+    S.DamageMeterDrawMenuPreview(stage, 1, true)
+    local panel, rows = win.panel, win.bdRows
+    local ids = { 12294, 1680, 6343, 772, 6603 }
+    assert(panel.title.text == "Player 1" and panel.back:IsShown() and panel.title.points[1][2] == panel.back,
+        "the breakdown sample's title is not the top player after the back arrow: " .. tostring(panel.title.text))
+    assert(panel.targetsTab:IsShown() and panel.spellsTab:IsShown() and panel.title.points[2][2] == panel.targetsTab
+        and panel.spellsTab.text.textColor[1] == M.style.leftR and panel.targetsTab.text.textColor[1] == .6,
+        "the breakdown sample has no Targets / Spells tabs with Spells active")
+    for i = 1, math.min(#ids, win.capacity - 1) do
+        local row = rows[i]
+        assert(row:IsShown() and row.kind == "spell" and row.spellID == ids[i] and row.nameText.text == C_Spell.GetSpellName(ids[i])
+            and row.icon.texture == C_Spell.GetSpellTexture(ids[i]), "breakdown sample row " .. i .. " is not the spell row")
+        assert(i == 1 or row.bar.value < rows[i - 1].bar.value, "the breakdown sample's spells are not largest first")
+        assert(row.bar:GetStatusBarTexture().texture == M.style.breakdownTexture, "a breakdown sample row lost the texture")
+    end
+    assert(M.style.breakdownTexture == "Interface\\Sample\\Breakdown", "the own breakdown texture did not resolve")
+    c.breakdownOwnTexture = false
+    S.DamageMeterDrawMenuPreview(stage, 1, true)
+    assert(rows[1].bar:GetStatusBarTexture().texture == M.style.texture, "Same as bars did not paint the bar texture")
+    -- A count-only meter's breakdown counts.
+    c.w1Type = D.TYPE.Interrupts + 1
+    S.DamageMeterDrawMenuPreview(stage, 1, true)
+    assert(rows[1].bar.value == 5 and tostring(rows[1].valueText.text):sub(1, 2) == "5 " and not panel.targetsTab:IsShown()
+        and panel.title.points[2][2] == panel, "the Interrupts breakdown sample does not count: " .. tostring(rows[1].valueText.text))
+    c.w1Type = 1
+    S.DamageMeterDrawMenuPreview(stage, 1, true)
+    -- A blocked breakdown hides its tabs, and its title takes their room (a hidden tab kept it: "..").
+    D.ShowPanel(win, true)
+    assert(not panel.targetsTab:IsShown() and panel.title.points[2][2] == panel and panel.title.points[2][3] == "RIGHT",
+        "the title of a breakdown without tabs ends at the hidden Targets tab")
+    c.breakdownOwnTexture, c.breakdownTexture, MSUF_ResolveStatusbarTextureKey = true, "Interface\\Buttons\\WHITE8X8", nil
+end
 S.DamageMeterDrawMenuPreview(stage, 1, false)
 assert(not win.panel:IsShown(), "detail sample remained over main rows")
+-- Sample players carry the player's realm: Show server names shows it in the rows, the hover
+-- tooltip and the breakdown title, the name length acts on the longer name; off, D.Short drops it.
+-- WoW Forever's sample players keep the bare name (owner 2026-12-11).
+do
+    local forever = arg[2] == "Forever"
+    local full = forever and "Player 1" or "Player 1-Realm"
+    c.hoverTooltip, c.showRealm = true, true
+    S.DamageMeterDrawMenuPreview(stage, 1, false, "hover")
+    local prefix = full .. " - "
+    assert(row.nameText.text == full and win.sampleTip.title.text:sub(1, #prefix) == prefix,
+        "Show server names did not show the sample's name: " .. tostring(row.nameText.text))
+    S.DamageMeterDrawMenuPreview(stage, 1, true)
+    assert(win.panel.title.text == full, "the breakdown sample's title lost the name")
+    c.nameMaxChars = 10
+    S.DamageMeterDrawMenuPreview(stage, 1, false)
+    assert(row.nameText.text == (forever and full or "Player 1-R..."),
+        "the name length did not act on the sample's name: " .. tostring(row.nameText.text))
+    c.nameMaxChars, c.showRealm = 0, false
+    S.DamageMeterDrawMenuPreview(stage, 1, false, "hover")
+    assert(row.nameText.text == "Player 1" and win.sampleTip.title.text:sub(1, 11) == "Player 1 - ", "the realm showed while off")
+    c.hoverTooltip = false
+    S.DamageMeterDrawMenuPreview(stage, 1, false)
+end
 c.namesFontCustom, c.valuesFontCustom, c.rendering = false, false, 1
 c.font = "Fonts\\FRIZQT__.TTF"
 Draw()

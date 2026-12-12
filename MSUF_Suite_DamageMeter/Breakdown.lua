@@ -30,18 +30,24 @@ local function SetTitle(panel, name)
     end
 end
 
+-- The title runs from the back arrow to the Targets tab while the tabs show, else to the panel's
+-- edge: a hidden tab keeps its place, so a title anchored to it gets only the room the tabs leave.
+local function PlaceTitle(panel)
+    local baseline, tabs = M.style.baseline, panel.targetsTab:IsShown()
+    panel.title:ClearAllPoints()
+    panel.title:SetPoint("LEFT", panel.back, "RIGHT", 3, baseline)
+    panel.title:SetPoint("RIGHT", tabs and panel.targetsTab or panel, tabs and "LEFT" or "RIGHT", -3, baseline)
+end
+
 local function StylePanel(win)
     local panel, style = win.panel, M.style
     panel.styleGen = M.styleGen
-    panel.styledType = win.meterType
     local height = style.barHeight
     panel.back:ClearAllPoints()
     panel.back:SetSize(height, height)
     panel.back:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
     D.FontStyle(panel.title, style.leftSize, "details")
     panel.title:SetTextColor(style.leftR, style.leftG, style.leftB)
-    panel.title:ClearAllPoints()
-    panel.title:SetPoint("LEFT", panel.back, "RIGHT", 3, style.baseline)
     panel.spellsTab:ClearAllPoints()
     panel.spellsTab:SetSize(58, height)
     panel.spellsTab:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -2, 0)
@@ -50,11 +56,7 @@ local function StylePanel(win)
     panel.targetsTab:SetPoint("RIGHT", panel.spellsTab, "LEFT", -2, 0)
     D.FontStyle(panel.targetsTab.text, 10, "details")
     D.FontStyle(panel.spellsTab.text, 10, "details")
-    if D.targetTypes[win.meterType] then
-        panel.title:SetPoint("RIGHT", panel.targetsTab, "LEFT", -3, style.baseline)
-    else
-        panel.title:SetPoint("RIGHT", panel, "RIGHT", -3, style.baseline)
-    end
+    PlaceTitle(panel)
     D.FontStyle(panel.message, style.leftSize, "details")
     panel.message:SetTextColor(.8, .8, .8)
     local top = -(height + style.spacing + 6)
@@ -109,12 +111,12 @@ end
 
 function D.ShowPanel(win, blocked)
     local panel = D.EnsurePanel(win)
-    if panel.styleGen ~= M.styleGen or panel.styledType ~= win.meterType then StylePanel(win) end
-    local bd = win.bd
-    bd.open, bd.blocked, bd.offset = true, blocked, 0
     local tabs = not blocked and D.targetTypes[win.meterType] == true
     panel.targetsTab:SetShown(tabs)
     panel.spellsTab:SetShown(tabs)
+    if panel.styleGen ~= M.styleGen then StylePanel(win) else PlaceTitle(panel) end
+    local bd = win.bd
+    bd.open, bd.blocked, bd.offset = true, blocked, 0
     local name = bd.name
     panel.title:SetText(D.Short(name))
     D.HideTip()
@@ -225,7 +227,7 @@ function D.RenderBreakdown(win)
     local bd, panel = win.bd, win.panel
     if bd.recap then D.RenderRecap(win) return end
     if bd.blocked then return end
-    if panel.styleGen ~= M.styleGen or panel.styledType ~= win.meterType then StylePanel(win) end
+    if panel.styleGen ~= M.styleGen then StylePanel(win) end
     local source = bd.source
     local capacity = max(0, win.capacity - 1)
     local groups, count, sum, targets

@@ -137,6 +137,7 @@ UnitClassBase=function(unit) return unit=="player" and "MAGE" or nil end
 C_DeathRecap={HasRecapEvents=function() return false end}
 UnitName=function() return "Tester" end
 GetRealmName=function() return "Realm" end
+GetNormalizedRealmName=function() return "Realm" end
 -- No other AddOn is loaded, so no conflict claims the meter.
 C_AddOns={IsAddOnLoaded=function() return false end}
 Ambiguate=function(name,context)

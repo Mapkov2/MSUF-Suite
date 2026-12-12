@@ -100,13 +100,26 @@ end
 assert(rawequal(two.session, D.previewCounts) and D.IsSample(D.FetchSession(two)), "the Interrupts window fetched amounts")
 assert(Amounts(two) == "13 11 9 7 5" and Value(two) == "13", "Interrupts did not start at small counts: " .. Amounts(two))
 assert(Amounts(one):find("^125000 107000 "), "the damage window's amounts changed: " .. Amounts(one))
-assert(Menu(2, true).bdRows[1].valueText.text == "13" and Menu(1, true).bdRows[1].valueText.text == Value(one),
-    "the breakdown sample does not count Interrupts or changed damage")
+-- The breakdown sample: the top player's spells, the largest 40 % of the player's total.
+local function TopSpell(win) return win.bdRows[1].bar.value end
+assert(TopSpell(Menu(2, true)) == 5 and TopSpell(Menu(1, true)) == 50000,
+    "the breakdown sample does not count Interrupts or show the top player's damage spells")
 assert(Tick(125, 30) == 2 and Amounts(two) == "17 15 11 10 6" and Value(two) == "17" and Value(Menu(2)) == "17",
     "the counts did not grow with the clock: " .. Amounts(two))
 assert(Amounts(one):find("^540350 500000 "), "the damage window's amounts changed: " .. Amounts(one))
 assert(S.DamageMeterPreview(false) and not two.previewed and not two.shown, "the Interrupts window stayed on the sample")
 Settings({ w2Type = 1 })
+
+-- Sample players carry the player's realm on the screen too: Show server names shows it, off
+-- D.Short drops it. Edit Mode's sample players carry it the same way (threat: the threat contract).
+assert(S.DamageMeterPreview(true))
+Settings({ showRealm = true })
+assert(one.rows[1].nameText.text:find("^Player %d%-Realm$"), "the screen sample hid the realm: " .. one.rows[1].nameText.text)
+Settings({ showRealm = false })
+assert(one.rows[1].nameText.text:find("^Player %d$"), "the screen sample showed the realm while off")
+assert(S.DamageMeterPreview(false))
+local editMode = D.Sample(D.TYPE.DamageDone).combatSources[1]
+assert(editMode.name == "WARRIOR-Realm" and D.Short(editMode.name) == "WARRIOR", "an Edit Mode sample player has no realm")
 
 -- Switching the module off ends it.
 assert(S.DamageMeterPreview(2))

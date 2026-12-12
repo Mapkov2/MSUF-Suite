@@ -6,30 +6,31 @@ local floor, min = math.floor, math.min
 local SAMPLE_SECONDS = 95
 local CLASS = { "WARRIOR", "MAGE", "PALADIN", "PRIEST", "DRUID" }
 local SPEC = { 132355, 135932, 135920, 135940, 136096 }
--- "Hover a bar": the top player's abilities (a warrior) in the hover tooltip, sized as
--- D.ShowTip draws it (Breakdown.lua TIP_WIDTH, TIP_PAD, TIP_ROW).
+-- "Hover a bar" and "Breakdown open": the top player's abilities (a warrior), in the hover
+-- tooltip sized as D.ShowTip draws it (Breakdown.lua TIP_WIDTH, TIP_PAD, TIP_ROW) and in the breakdown.
 local SPELLS = { 12294, 1680, 6343, 772, 6603 }
 local TIP_WIDTH, TIP_PAD, TIP_ROW = 260, 6, 17
 -- Each sample player's pace in the live sample (a share of its rate per second): the bars
 -- move apart and the order can change, as in a fight.
 local PACE = { 1, 1.35, .8, 1.5, 1.1 }
+-- The sample players, made on first use (their names carry the realm, known after login:
+-- D.SampleName). "In a raid" has more: the five classes again, each one dealing a little less.
 local sources = {}
-for i = 1, #CLASS do
-    sources[i] = { name = S.Text("Player %d"):format(i), classFilename = CLASS[i],
-        specIconID = SPEC[i], totalAmount = 125000 - (i - 1) * 18000,
-        amountPerSecond = 12500 - (i - 1) * 1800, deathTimeSeconds = 95 - i,
-        percent = 100 - (i - 1) * 16, points = 125000 - (i - 1) * 18000, rank = i }
-end
-
--- "In a raid" has more players: the five classes again, each one dealing a little less.
 local function Source(i)
     local source = sources[i]
     if source then return source end
-    local first = sources[(i - 1) % #CLASS + 1]
-    local amount = floor(53000 * .9 ^ (i - #CLASS))
-    source = { name = S.Text("Player %d"):format(i), classFilename = first.classFilename, specIconID = first.specIconID,
-        totalAmount = amount, amountPerSecond = floor(amount / 10), deathTimeSeconds = math.max(1, 95 - i),
-        percent = math.max(1, floor(amount / 1250)), points = amount, rank = i }
+    local name = D.SampleName(S.Text("Player %d"):format(i))
+    if i <= #CLASS then
+        source = { name = name, classFilename = CLASS[i], specIconID = SPEC[i], totalAmount = 125000 - (i - 1) * 18000,
+            amountPerSecond = 12500 - (i - 1) * 1800, deathTimeSeconds = 95 - i,
+            percent = 100 - (i - 1) * 16, points = 125000 - (i - 1) * 18000, rank = i }
+    else
+        local first = Source((i - 1) % #CLASS + 1)
+        local amount = floor(53000 * .9 ^ (i - #CLASS))
+        source = { name = name, classFilename = first.classFilename, specIconID = first.specIconID,
+            totalAmount = amount, amountPerSecond = floor(amount / 10), deathTimeSeconds = math.max(1, 95 - i),
+            percent = math.max(1, floor(amount / 1250)), points = amount, rank = i }
+    end
     sources[i] = source
     return source
 end
@@ -113,7 +114,7 @@ local function Passive(frame, scripts)
 end
 local function Create(parent, index)
     local win = D.NewWindow(parent, index)
-    win.menuPreview, win.sampleFight, win.detailFight = true, {}, {}
+    win.menuPreview, win.sampleFight = true, {}
     Passive(win.header, D.headerScripts)
     Passive(win.body, D.bodyScripts)
     Passive(win.grip, D.gripScripts)
@@ -141,38 +142,42 @@ local function EnsureRows(win, count)
     end
 end
 
+-- A player's sample abilities (SPELLS), largest first, as a fetched source holds them (combatSpells,
+-- maxAmount, totalAmount): in counts for a count-only meter's player.
+local function SpellSource(player)
+    local total = player.totalAmount
+    local top, spells = floor(total * .4), {}
+    for i = 1, #SPELLS do
+        local amount = floor(top * .7 ^ (i - 1))
+        spells[i] = { spellID = SPELLS[i], totalAmount = amount, amountPerSecond = floor(amount / SAMPLE_SECONDS) }
+    end
+    return { combatSpells = spells, maxAmount = top, totalAmount = total }
+end
+
+-- "Breakdown open": the breakdown a click on the top player's row opens (Breakdown.lua D.ShowPanel,
+-- D.RenderBreakdown): back arrow, name, the tabs where the meter has them, the spell rows. The
+-- window's scripts come off its panel, tabs and rows; the tick never repaints it.
 local function Details(win, enabled)
     if not enabled then
-        if win.panel then win.panel:Hide() end
+        D.CloseBreakdown(win, true)
         return
     end
-    local panel = D.EnsurePanel(win)
-    Passive(panel, D.panelScripts)
-    for _, button in ipairs({ panel.targetsTab, panel.spellsTab }) do
-        button:SetScript("OnClick", nil)
-    end
-    D.StyleBreakdownPanel(win)
-    panel.title:SetText(S.Text("Targets"))
-    panel.back:Hide()
-    panel.targetsTab:Hide()
-    panel.spellsTab:Hide()
-    panel.message:Hide()
-    -- The still sample, in counts for a count-only meter.
-    local fight = win.detailFight
-    local players = Players(fight, #CLASS, 0, D.countOnly[win.meterType])
-    for i = 1, #CLASS do
-        local row = win.bdRows[i]
-        if not row then
-            row = D.CreateRow(panel, win, "spell")
+    if not win.panel then
+        local panel = D.EnsurePanel(win)
+        Passive(panel, D.panelScripts)
+        panel.targetsTab:SetScript("OnClick", nil)
+        panel.spellsTab:SetScript("OnClick", nil)
+        for i = 1, #SPELLS do
+            local row = D.CreateRow(panel, win, "spell")
             Passive(row, D.spellScripts)
             win.bdRows[i] = row
         end
-        D.AnchorRow(row, panel, i + 1)
-        D.StyleRow(row)
-        D.PaintSource(row, players[i], i, fight, win)
-        row:SetShown(i < win.capacity)
     end
-    panel:Show()
+    local player = D.countOnly[win.meterType] and CountSource(1) or Source(1)
+    local bd = win.bd
+    bd.name, bd.class, bd.view, bd.source = player.name, player.classFilename, "spells", SpellSource(player)
+    D.ShowPanel(win, false)
+    D.RenderBreakdown(win)
 end
 
 local function PreviewFight(win)
@@ -217,8 +222,7 @@ local function TipFrame(win, parent)
 end
 
 local function TipRows(tip, win, player, count)
-    local total = player.totalAmount
-    local spells = { maxAmount = floor(total * .4), totalAmount = total }
+    local source = SpellSource(player)
     for i = 1, #SPELLS do
         local row = tip.rows[i]
         if i <= count then
@@ -230,9 +234,7 @@ local function TipRows(tip, win, player, count)
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", tip, "TOPLEFT", TIP_PAD, y)
             row:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -TIP_PAD, y)
-            local amount = floor(spells.maxAmount * .7 ^ (i - 1))
-            D.PaintSpell(row, { spellID = SPELLS[i], totalAmount = amount, amountPerSecond = floor(amount / 95) }, spells,
-                win.meterType, player.classFilename)
+            D.PaintSpell(row, source.combatSpells[i], source, win.meterType, player.classFilename)
             row:Show()
         elseif row then
             row:Hide()

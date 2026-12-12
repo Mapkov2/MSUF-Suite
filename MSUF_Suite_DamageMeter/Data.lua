@@ -246,6 +246,15 @@ end
 -- sample here, the options page's sample fight in Preview.lua).
 function D.SampleCount(rank) return math.max(1, 15 - 2 * rank) end
 
+-- A sample player's name on the player's own realm, as a server-qualified name reads, so Show server
+-- names and the name length act on it through D.Short as on a real one. Samples are made after login,
+-- when GetNormalizedRealmName has its value; GetRealmName stands in for a nil. WoW Forever keeps the
+-- bare name (owner 2026-12-11).
+function D.SampleName(name)
+    if NS.Client.isForever then return name end
+    return format("%s-%s", name, GetNormalizedRealmName() or GetRealmName())
+end
+
 local samples = {}
 local sampleClasses = { "WARRIOR", "MAGE", "PRIEST", "HUNTER", "ROGUE", "DRUID", "PALADIN" }
 -- Static sample sessions for Edit Mode (built once).
@@ -258,9 +267,8 @@ function D.Sample(meterType)
     local list, total = {}, 0
     for i, class in ipairs(sampleClasses) do
         local amount = kind == "count" and D.SampleCount(i) or floor(52e6 / (i + .35))
-        local name = names[class] or class
         list[i] = {
-            name = name,
+            name = D.SampleName(names[class] or class),
             classFilename = class,
             specIconID = 0,
             totalAmount = amount,

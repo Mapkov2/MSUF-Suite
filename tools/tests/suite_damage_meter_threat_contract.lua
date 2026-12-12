@@ -91,6 +91,7 @@ IsInInstance=function() return false,"none" end
 IsInGroup=function() return true end
 UnitGUID=function(unit) return unit=="player" and "Player-1" or nil end
 GetRealmName=function() return "Realm" end
+GetNormalizedRealmName=function() return "Realm" end
 C_AddOns={IsAddOnLoaded=function() return false end}
 Ambiguate=function(name) if IsSecret(name) then return Secret() end;return (name:gsub("%-.*$","")) end
 AbbreviateNumbers=function(value)
@@ -414,4 +415,7 @@ UnitIsUnit=originalIsUnit
 D.SetWindowType(win,0)
 assert(not Registered("UNIT_THREAT_LIST_UPDATE") and not Registered("PLAYER_TARGET_CHANGED") and not Registered("UNIT_TARGET")
     and not Registered("UNIT_PET"),"threat events stayed registered without a threat window")
+-- WoW Forever's sample players keep the bare name (owner 2026-12-11; Retail's carry the realm, Data.lua D.SampleName).
+local samplePlayer=D.ThreatSample().combatSources[2]
+assert(samplePlayer.name=="WARRIOR" and D.SampleName("Player 1")=="Player 1","a WoW Forever sample player carries a realm")
 print("suite_damage_meter_threat_contract: OK (picker tile, Omen rows, pull row, restricted sinks, C filter, coalesced paints)")

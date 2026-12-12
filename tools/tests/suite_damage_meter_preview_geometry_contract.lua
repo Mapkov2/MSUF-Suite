@@ -158,6 +158,15 @@ assert(preview.sample == "details" and preview.viewport._selectedHandle == targe
     "Details did not open the breakdown sample")
 mod.nav.SelectPart("bars", { show = true })
 assert(preview.sample == nil and Part() == "bars", "a row part did not close the breakdown sample")
+-- Every way to the breakdown textures shows the breakdown: a search hit on either key, the part's full list.
+for _, reach in ipairs({ function() return mod.nav.Reveal("breakdownTexture") end,
+    function() return mod.nav.Reveal("breakdownOwnTexture") end,
+    function() return mod.nav.SelectPart("details", { tab = "all" }) end }) do
+    mod.nav.SelectPart("bars", { show = true })
+    assert(reach() and preview.sample == "details" and preview.viewport._selectedHandle == targets.details
+        and Part() == "details", "a way to Breakdown bar texture did not show the breakdown sample")
+end
+mod.nav.SelectPart("bars", { show = true })
 
 -- 3. Move: drag and arrows write the handle's move keys (DamageMeterPreviewEditor, the shared kit).
 local handle = targets.rows[1].name
@@ -375,22 +384,31 @@ do
         calls[#calls + 1] = which
         return true
     end
+    -- WoW Forever: the page never touches the windows on the screen.
+    local forever = flavor == "Forever"
+    local function Screen(which, message)
+        if forever then
+            assert(#calls == 0 and not preview.screenSample, "the Forever page put the meter windows on the sample")
+        else
+            assert(calls[#calls] == which and (preview.screenSample or false) == which, message)
+        end
+    end
     mod.adapter.SetScope("all")
     mw:RunTimers()
-    assert(calls[#calls] == true and preview.screenSample == true, "All windows did not put every window on the sample")
+    Screen(true, "All windows did not put every window on the sample")
     mod.adapter.SetScope("w1")
     mw:RunTimers()
-    assert(calls[#calls] == 1 and preview.screenSample == 1, "Window 1 did not put its own window on the sample")
+    Screen(1, "Window 1 did not put its own window on the sample")
     preview.showScreen(true)
-    assert(preview.motion.armed, "the windows on the screen stopped moving in the Screen view")
+    assert(preview.motion.armed == not forever, "the Screen view moves only while the windows on the screen show the sample")
     preview.showScreen(false)
     frame:GetScript("OnHide")(frame)
-    assert(calls[#calls] == false and not preview.screenSample, "hiding the preview left the windows on the sample")
+    Screen(false, "hiding the preview left the windows on the sample")
     ui.refreshPreview()
     mw:RunTimers()
-    assert(calls[#calls] == 1 and preview.screenSample == 1, "showing the preview again did not resume the sample")
+    Screen(1, "showing the preview again did not resume the sample")
     frame:GetScript("OnEvent")(frame, "PLAYER_REGEN_DISABLED")
-    assert(calls[#calls] == false and not preview.screenSample, "combat did not end the sample on the screen")
+    Screen(false, "combat did not end the sample on the screen")
     P.S.DamageMeterPreview = show
 end
 

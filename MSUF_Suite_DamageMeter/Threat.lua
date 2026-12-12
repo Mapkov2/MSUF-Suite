@@ -315,7 +315,7 @@ function D.ThreatSample()
     sources[1] = { name = pull.name, classFilename = "PULL", specIconID = 0, isLocalPlayer = false,
         order = 0, pull = true, totalAmount = 57.2e3, points = 57.2e3, percent = 110 }
     for i, data in ipairs(SAMPLE) do
-        sources[i + 1] = { name = names[data[1]] or data[1], classFilename = data[1], specIconID = 0, rank = i,
+        sources[i + 1] = { name = D.SampleName(names[data[1]] or data[1]), classFilename = data[1], specIconID = 0, rank = i,
             isLocalPlayer = data[4] == true, order = i, totalAmount = data[3], points = data[3], percent = data[2] }
     end
     sample = { combatSources = sources, maxAmount = 57.2e3 }
