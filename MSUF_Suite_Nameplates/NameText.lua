@@ -10,6 +10,46 @@ local Names = { states = states, inUse = false }
 private.NameText = Names
 local M, looks, hooked, threatHooked
 local customNameColors = {}
+local secretEpochs = setmetatable({}, { __mode = "k" })
+local restrictionEpochCounter, restrictionEpoch = 0, 0
+local IN_COMBAT = { inCombat = true }
+
+local function IdentitySecretQuery()
+    return C_Secrets and C_Secrets.ShouldUnitIdentityBeSecret
+end
+
+local function RefreshRestrictionEpoch()
+    if M and M.active and M.nameRestrictListening and IdentitySecretQuery() then
+        restrictionEpochCounter = restrictionEpochCounter + 1
+        restrictionEpoch = restrictionEpochCounter
+    else
+        restrictionEpoch = 0
+    end
+end
+
+function Names.OnRestrictionChanged()
+    RefreshRestrictionEpoch()
+end
+
+local function SyncRestriction()
+    local context = M and M.context
+    if not context then
+        restrictionEpoch = 0
+        return
+    end
+    local want = M.active == true and Names.inUse == true
+        and IdentitySecretQuery() ~= nil
+        and NS.Client.SupportsEvent("ADDON_RESTRICTION_STATE_CHANGED") and true or false
+    if want ~= M.nameRestrictListening then
+        M.nameRestrictListening = want
+        if want then
+            context:Event("ADDON_RESTRICTION_STATE_CHANGED", Names.OnRestrictionChanged, IN_COMBAT)
+        elseif context.RemoveEvent then
+            context:RemoveEvent("ADDON_RESTRICTION_STATE_CHANGED")
+        end
+    end
+    RefreshRestrictionEpoch()
+end
 
 function Names.Bind(module) M = module end
 
@@ -214,6 +254,7 @@ end
 -- A name can become readable before the next native update. Keep the
 -- combat-end replay even when the current text would be secret.
 local function Defer(uf, state, label)
+    secretEpochs[uf] = nil
     M.pendingPlates[uf], state.look, state.tintRevision = true, nil, nil
     if not uf.UpdateNameOverride then
         local shown = label:IsShown()
@@ -235,6 +276,12 @@ local function OnNativeName(uf)
     -- looks holds owning plate types only; this test stands in for Names.inUse.
     local look = looks[state.scope]
     if not look or not module.config[look.visualSide] then return end
+    local locked, epoch
+    if restrictionEpoch > 0 then
+        locked = IsCombatLocked()
+        epoch = restrictionEpoch * 2 + (locked and 1 or 0)
+        if secretEpochs[uf] == epoch then return end
+    end
     local flag = uf:IsForbidden()
     if IsSecret(flag) or flag then
         state.look = nil
@@ -250,7 +297,8 @@ local function OnNativeName(uf)
         state.look = nil
         return
     end
-    if IsCombatLocked() then
+    if locked == nil then locked = IsCombatLocked() end
+    if locked then
         flag = uf:IsProtected()
         if IsSecret(flag) or flag then return Defer(uf, state, label) end
         flag = label:IsProtected()
@@ -264,7 +312,13 @@ local function OnNativeName(uf)
     local raw
     if settled then
         raw = label:GetText()
-        if IsSecret(raw) then return end
+        if IsSecret(raw) then
+            if epoch then
+                local restricted = C_Secrets.ShouldUnitIdentityBeSecret(state.unit)
+                if not IsSecret(restricted) and restricted == true then secretEpochs[uf] = epoch end
+            end
+            return
+        end
     end
     flag = label:IsShown()
     if IsSecret(flag) or not flag then return end
@@ -272,6 +326,10 @@ local function OnNativeName(uf)
     if IsSecret(raw) then
         if state.captured then ForgetPlain(state) end
         state.look, state.nativeDirty = look, nil
+        if epoch then
+            local restricted = C_Secrets.ShouldUnitIdentityBeSecret(state.unit)
+            if not IsSecret(restricted) and restricted == true then secretEpochs[uf] = epoch end
+        end
         return
     end
     Capture(state, label, raw, look)
@@ -292,6 +350,7 @@ local function RestoreInactive()
 end
 
 function Names.FlushRestores()
+    RefreshRestrictionEpoch()
     if Names.pendingRestore then RestoreInactive() end
 end
 
@@ -352,6 +411,7 @@ function Names.Configure()
         threatHooked = true
         hooksecurefunc("CompactUnitFrame_UpdateName", private.EasyFeatures.NativeName)
     end
+    SyncRestriction()
 end
 
 function Names.Apply(uf, prefix, unit)
@@ -359,6 +419,7 @@ function Names.Apply(uf, prefix, unit)
     local scope = PlateScope(uf)
     local look = scope and looks and looks[scope]
     local enabled = Names.inUse and look and unit and M.config[prefix]
+    secretEpochs[uf] = nil
     -- Other skin events do no native text/color work on an unchanged look.
     if enabled and state and state.unit == unit and state.look == look then return end
     if not enabled and (not state or not state.formatted and not state.tinted) then
@@ -395,16 +456,19 @@ function Names.Apply(uf, prefix, unit)
 end
 
 function Names.Begin(uf)
+    secretEpochs[uf] = nil
     local state = states[uf]
     if state then Clear(state) end
 end
 
 function Names.Invalidate(uf)
+    secretEpochs[uf] = nil
     local state = states[uf]
     if state then state.look, state.tintRevision = nil, nil end
 end
 
 function Names.ColorOwnerChanged(uf, acquired)
+    secretEpochs[uf] = nil
     local state = states[uf]
     if not state then return end
     if acquired and state.tinted then
@@ -417,6 +481,7 @@ function Names.ColorOwnerChanged(uf, acquired)
 end
 
 function Names.Suspend(uf)
+    secretEpochs[uf] = nil
     local state = states[uf]
     if not state then return end
     state.unit = nil
@@ -425,6 +490,7 @@ function Names.Suspend(uf)
 end
 
 function Names.Release(uf)
+    secretEpochs[uf] = nil
     local state = states[uf]
     if not state then return end
     if (state.formatted or state.tinted) and Safe(uf) then Restore(state, uf.name) end

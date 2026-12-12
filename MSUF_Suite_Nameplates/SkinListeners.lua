@@ -4,6 +4,7 @@ local _, private = ...
 -- display and the range checks, Blizzard Edit Mode, and the aggro highlight's
 -- threat routing.
 local NS, S = private.NS, private.Suite
+local IsForbidden, Public, type = NS.Safety.IsForbidden, S.Public, type
 local AuraColors, AuraDisplay = private.AuraColors, private.AuraDisplay
 local Extensions, Selection = private.Extensions, private.Selection
 local suppressed = private.SkinScopes.suppressed
@@ -15,7 +16,7 @@ local AURA_CONFIG_EVENTS = { "SPELLS_CHANGED", "TRAIT_CONFIG_UPDATED", "ACTIVE_P
     "COOLDOWN_VIEWER_DATA_LOADED", "COOLDOWN_VIEWER_TABLE_HOTFIXED", "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" }
 
 local function Safe(frame)
-    return frame and not NS.Safety.IsForbidden(frame)
+    return frame and not IsForbidden(frame)
 end
 
 local function OnAuraSpellsChanged(owner)
@@ -65,18 +66,25 @@ function Listeners.Sync(owner, auraListeners)
     end
 end
 
-function Listeners.RefreshAggro(owner, unit)
-    if not S.Public(unit) or type(unit) ~= "string" then return end
-    local uf = owner.activeUnits[unit]
-    if not uf and (unit == "target" or unit == "focus") then
-        local plate = C_NamePlate.GetNamePlateForUnit(unit)
-        uf = Safe(plate) and plate.UnitFrame
-        if Safe(uf) then unit = uf.unit end
+function Listeners.RefreshAggro(owner, unit, uf, health)
+    if not Public(unit) or type(unit) ~= "string" then return end
+    if not uf then
+        uf = owner.activeUnits[unit]
+        if not uf and (unit == "target" or unit == "focus") then
+            local plate = C_NamePlate.GetNamePlateForUnit(unit)
+            uf = Safe(plate) and plate.UnitFrame
+            if not Safe(uf) then return end
+            unit = uf.unit
+        elseif not Safe(uf) then
+            return
+        end
     end
-    if Safe(uf) and not suppressed[uf] then
-        local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-        if Safe(health) then Selection.ThreatChanged(health, unit) end
+    if suppressed[uf] then return end
+    if not health then
+        health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
+        if not Safe(health) then return end
     end
+    Selection.ThreatChanged(health, unit)
 end
 local RefreshAggro = Listeners.RefreshAggro
 
@@ -84,15 +92,17 @@ local RefreshAggro = Listeners.RefreshAggro
 -- unit handler first, then the highlight of the plate (of target and focus
 -- when the player's own threat changed).
 function Listeners.OnHighlightThreat(owner, event, unit)
+    if not Public(unit) or type(unit) ~= "string" then return end
     local neutralEvent = event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_FLAGS"
     local handler = neutralEvent and owner.neutralHandler or owner.unitEvents
-    handler(owner, event, unit)
-    if event == "UNIT_THREAT_SITUATION_UPDATE" and S.Public(unit) and unit == "player" then
+    local uf, health = handler(owner, event, unit)
+    if event == "UNIT_THREAT_SITUATION_UPDATE" and unit == "player" then
         RefreshAggro(owner, "target")
         RefreshAggro(owner, "focus")
         return
     end
-    RefreshAggro(owner, unit)
+    if not uf and unit ~= "target" and unit ~= "focus" and not owner.activeUnits[unit] then return end
+    RefreshAggro(owner, unit, uf, health)
 end
 
 -- owner: the nameplate module; on(owner, event, callback) listens in combat

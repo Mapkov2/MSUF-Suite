@@ -434,7 +434,7 @@ local function OnUnitChanged(module, event, unit)
                 RefreshRole(uf)
             end
         end
-        return
+        return uf, health
     end
     local kind = event == "UNIT_FLAGS" and UnitKind(uf, unit) or nil
     if event == "UNIT_FACTION" or not facts or event == "UNIT_FLAGS" and kind ~= UnitKinds[uf]
@@ -442,7 +442,7 @@ local function OnUnitChanged(module, event, unit)
         and Names.NeutralDisplayChanged(uf, unit, kind or UnitKinds[uf]) then
         SetRole(uf, unit, kind)
         Paint(uf)
-        return
+        return uf, health
     end
     local role, marker, quest = module.roles[health], facts.marker, facts.quest
     if FACT_EVENTS[event] then
@@ -462,8 +462,8 @@ local function OnUnitChanged(module, event, unit)
         or marker ~= facts.marker or quest ~= facts.quest then
         RefreshRole(uf)
     end
+    return uf, health
 end
-
 
 local function OnScopedUnitChanged(module, event, unit)
     if not IsSecret(unit) and type(unit) == "string" then
@@ -474,18 +474,18 @@ local function OnScopedUnitChanged(module, event, unit)
                 if kind ~= UnitKinds[uf] then
                     SetRole(uf, unit, kind)
                     Paint(uf)
-                    return
+                    return uf
                 end
             end
             if not scopes.Allowed(uf, unit) then return SuppressSkin(uf) end
             if suppressed[uf] then
                 SetRole(uf, unit)
                 Paint(uf)
-                return
+                return uf
             end
         end
     end
-    OnUnitChanged(module, event, unit)
+    return OnUnitChanged(module, event, unit)
 end
 
 local function RepaintAuraColors(module)
@@ -510,6 +510,7 @@ local function OnContextChanged(module, event)
     Extensions.OnContext(changed, event)
     if event == "ZONE_CHANGED" and not changed then return end
     CancelQuestRefresh(module)
+    NameText.OnRestrictionChanged()
     Roles.ClearQuest()
     RefreshActive(module, not FULL_CONTEXT[event], event == "PLAYER_SPECIALIZATION_CHANGED")
     -- A specialization brings other interrupt spells: casts that already run
@@ -584,8 +585,7 @@ local function OnCombatEnded(module)
     Status.Flush()
     AuraDisplay.Resume()
     NS.SyncFriendlyNameplates(module)
-    -- CVar writes held back for combat (CVars.Apply).
-    if module.cvarsPending then CVars.Apply(module) end
+    if module.cvarsPending then CVars.Apply(module) end -- CVar writes held back for combat (CVars.Apply).
     NameText.FlushRestores()
     local retryQuests = Roles.RetryQuests()
     local pending = module.pendingPlates
@@ -678,7 +678,7 @@ function M:Enable()
     end
     Listen(self, "PLAYER_TARGET_CHANGED", OnTargetChanged)
     Listen(self, "PLAYER_FOCUS_CHANGED", OnFocusChanged)
-    self.unitEvents, self.castListening, self.questListening = nil, nil, nil
+    self.unitEvents, self.castListening, self.questListening, self.nameRestrictListening = nil, nil, nil, nil
     for _, event in ipairs(CONTEXT_EVENTS) do Listen(self, event, OnContextChanged) end
     Listen(self, "PLAYER_REGEN_ENABLED", OnCombatEnded)
     Listen(self, "CVAR_UPDATE", NS.SyncFriendlyNameplates)
@@ -767,7 +767,7 @@ function M:Disable()
     Extensions.Disable()
     private.PersonalDisplay.Disable()
     AuraDisplay.Release()
-    self.auraSpellsListening, self.rangeSpellsListening = nil, nil
+    self.auraSpellsListening, self.rangeSpellsListening, self.nameRestrictListening = nil, nil, nil
     Decor.Disable()
     Power.Disable()
     Threat.Disable()

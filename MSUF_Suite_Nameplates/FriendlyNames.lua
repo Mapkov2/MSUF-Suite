@@ -23,22 +23,26 @@ local visualFields = { "HealthBarsContainer", "CastBarsContainer", "AurasFrame",
 
 function Names.Bind(module) M = module end
 
+local IsForbidden = NS.Safety.IsForbidden
+local Public = S.Public
+local InCombat = NS.InCombat
+
 local function Safe(frame)
-    return frame and not NS.Safety.IsForbidden(frame)
+    return frame and not IsForbidden(frame)
 end
 
 local function Writable(uf, region)
     if not Safe(region) then return false end
     if region.CanBeAccessedInContext then
         local accessible = region:CanBeAccessedInContext()
-        if not S.Public(accessible) or accessible ~= true then
-            if NS.InCombat() then M.pendingPlates[uf] = true end
+        if not Public(accessible) or accessible ~= true then
+            if InCombat() then M.pendingPlates[uf] = true end
             return false
         end
     end
-    if NS.InCombat() then
+    if InCombat() then
         local protected = region:IsProtected()
-        if not S.Public(protected) or protected ~= false then
+        if not Public(protected) or protected ~= false then
             M.pendingPlates[uf] = true
             return false
         end
@@ -465,13 +469,27 @@ end
 local function OnNativeTint(label, r, g, b, a)
     local uf, state = NPCColorOwner(label)
     if not state then return end
-    if not PublicColor(r, g, b, a) then return end
+    if not PublicColor(r, g, b, a) then
+        if state.label == label then state.nativeTintDirty = true end
+        return
+    end
     if state.label == label then state.beforeR, state.beforeG, state.beforeB = r, g, b end
-    ApplyNameColor(uf, state, false, "font", r, g, b, a)
+    ApplyNameColor(uf, state, not SameRGB(r, g, b, state.colorR, state.colorG, state.colorB), "font", r, g, b, a)
 end
 
 local function OnVertexColor(label, r, g, b, a)
-    local uf, state = NPCColorOwner(label)
+    local uf = labelOwners[label]
+    local state = uf and onlyNames[uf]
+    if not M.active or not state or state.writingColor or state.player ~= false or not state.scope then return end
+    if state.label == label and not state.deferredLabel and not state.nativeTintDirty
+        and not state.retryColor and not state.reaction and state.colorR and PublicColor(r, g, b, a)
+        and SameRGB(r, g, b, state.colorR, state.colorG, state.colorB)
+        and SameRGB(state.appliedR, state.appliedG, state.appliedB, state.colorR, state.colorG, state.colorB)
+        and Safe(uf) and uf.name == label then
+        state.vertexR, state.vertexG, state.vertexB = r, g, b
+        return
+    end
+    uf, state = NPCColorOwner(label)
     if not state or not PublicColor(r, g, b, a) then return end
     if state.label == label then state.vertexR, state.vertexG, state.vertexB = r, g, b end
     -- The native setter can change the visible glyph even when the font

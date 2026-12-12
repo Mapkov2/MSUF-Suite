@@ -224,8 +224,16 @@ local function Metadata(state)
     state.metadataReady = true
 end
 
+local TARGET_OF = setmetatable({}, {
+    __index = function(list, unit)
+        local target = unit .. "target"
+        list[unit] = target
+        return target
+    end,
+})
+
 local function Target(state)
-    local values, unit = state.textValues, state.unit .. "target"
+    local values, unit = state.textValues, TARGET_OF[state.unit]
     local exists = UnitExists(unit)
     values.target = nil
     if not NS.IsSecret(exists) and exists == true then values.target = UnitName(unit) end
@@ -236,7 +244,7 @@ local function Threat(state)
     local _, _, scaled, _, amount = UnitDetailedThreatSituation("player", unit)
     values.threat, values.difference = scaled, nil
     if not state.interaction.sources[7] or not S.Finite(amount) then return end
-    local tanking, _, _, _, tankAmount = UnitDetailedThreatSituation(unit .. "target", unit)
+    local tanking, _, _, _, tankAmount = UnitDetailedThreatSituation(TARGET_OF[unit], unit)
     if not NS.IsSecret(tanking) and tanking == true and S.Finite(tankAmount) then
         values.difference = amount - tankAmount
     end

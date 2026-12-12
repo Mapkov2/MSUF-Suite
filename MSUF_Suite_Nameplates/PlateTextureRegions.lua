@@ -1,5 +1,6 @@
 local _, private = ...
 local NS, Selection = private.NS, private.Selection
+local Public, IsForbidden = NS.Public, NS.Safety.IsForbidden
 local healthStates, spareHealth
 
 local CLASSIC_HEALTH = "Interface\\TargetingFrame\\UI-TargetingFrame-BarFill"
@@ -9,13 +10,14 @@ local CLASSIC_CAST_FILL = "Interface\\TargetingFrame\\UI-StatusBar"
 -- Reuse the native regions. Only layout resets and cast fill changes need
 -- a write during play. Progress events and OnUpdate stay with Blizzard.
 local function Accessible(region)
-    if not region.CanBeAccessedInContext then return true end
-    local allowed = region:CanBeAccessedInContext()
-    return NS.Public(allowed) and allowed == true
+    local check = region.CanBeAccessedInContext
+    if not check then return true end
+    local allowed = check(region)
+    return Public(allowed) and allowed == true
 end
 
 local function Writable(region)
-    return NS.Public(region) and region and not NS.Safety.IsForbidden(region) and Accessible(region)
+    return Public(region) and region and not IsForbidden(region) and Accessible(region)
 end
 
 local function SetAsset(region, path, keepSlice)
