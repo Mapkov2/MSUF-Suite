@@ -270,7 +270,10 @@ local CHAT_WATCH = {
 -- runs no Suite code at all.
 local HOVER_WATCH = setmetatable({ hover = HoverReported }, { __index = CHAT_WATCH })
 local function Watch(self)
-    NS.ChatState.Watch(self, C.HoverWanted() and HOVER_WATCH or CHAT_WATCH)
+    local watch = C.HoverWanted() and HOVER_WATCH or CHAT_WATCH
+    if self.chatWatch == watch then return end
+    self.chatWatch = watch
+    NS.ChatState.Watch(self, watch)
 end
 
 function M:Enable()
@@ -293,6 +296,7 @@ function M:Refresh()
 end
 
 function M:Disable()
+    self.chatWatch = nil
     NS.ChatState.Unwatch(self)
     self.toolbarRefreshPending, self.toolbarRefreshContext, self.nativeDragRefreshPending = nil, nil, nil
     S.SuppressHostElement("chat", HOST_CHAT, false)

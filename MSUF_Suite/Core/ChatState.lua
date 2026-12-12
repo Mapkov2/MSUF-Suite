@@ -461,7 +461,13 @@ local function Create()
     for event in pairs(WINDOW_EVENTS) do events:RegisterEvent(event) end
     for event in pairs(ARM_EVENTS) do events:RegisterEvent(event) end
     for event in pairs(GEOMETRY_EVENTS) do
-        if Suite.Client.SupportsEvent(event) then events:RegisterEvent(event) end
+        if Suite.Client.SupportsEvent(event) then
+            if event == "PLAYER_SPECIALIZATION_CHANGED" and events.RegisterUnitEvent then
+                events:RegisterUnitEvent(event, "player")
+            else
+                events:RegisterEvent(event)
+            end
+        end
     end
     events:SetScript("OnEvent", OnEvent)
     local registry = _G.EventRegistry
