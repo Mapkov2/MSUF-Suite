@@ -686,9 +686,9 @@ do
     SlashCmdList.MSUFSUITEINSTALL = install
     SlashCmdList.MSUFSUITE("help")
     local help = table.concat(chat, "\n")
-    assert(chat[1] == "MSUF Suite: " .. Suite.Text("Commands:") and help:find("\nMSUF Suite: /msuite - ", 1, true)
-        and help:find("\nMSUF Suite: /msuite setup (/msufsuite) - ", 1, true) and help:find("/msufplan (/plan) - ", 1, true)
-        and help:find("/msufloot settings | test | last - ", 1, true) and help:find("/msufmacro - ", 1, true),
+    assert(chat[1] == "MSUF Suite: " .. Suite.Text("Commands:") and help:find("\nMSUF Suite: /msuite – ", 1, true)
+        and help:find("\nMSUF Suite: /msuite setup (/msufsuite) – ", 1, true) and help:find("/msufplan (/plan) – ", 1, true)
+        and help:find("/msufloot settings | test | last – ", 1, true) and help:find("/msufmacro – ", 1, true),
         "/msuite help does not list the Suite commands:\n" .. help)
     assert(not help:find("/msufraid", 1, true), "the command of a module that is off was listed")
     local lines = #chat
