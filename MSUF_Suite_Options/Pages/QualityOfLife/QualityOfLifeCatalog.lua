@@ -1,10 +1,10 @@
 local _, P = ...
 -- Aliases name feature switches; keywords also describe their detail controls.
 local GROUPS = {
-    { id = "navigation", title = "Navigation & waypoints", switch = "enabled",
+    { id = "navigation", title = "Navigation and waypoints", switch = "enabled",
         sections = { "navigation_basics", "navigation_appearance", "navigation_sources", "navigation_audio", "navigation_integrations" },
         aliases = { "waypoint", "navigation", "navigator", "pinpoint", "route", "wegpunkt", "zielfuehrung" } },
-    { id = "navigationHUD", title = "Map overlay & compass", switch = "enabled", sections = { "navigation_hud" },
+    { id = "navigationHUD", title = "Map overlay and compass", switch = "enabled", sections = { "navigation_hud" },
         aliases = { "overlay map", "compass", "minimap", "map keybind", "kartenoverlay", "kompass", "übersichtskarte" } },
     { id = "foreverFlightPoints", title = "Show all flight points (Forever)", switch = "enabled",
         sections = { "forever_flight_points" },
@@ -75,7 +75,7 @@ local GROUPS = {
         sections = { "group_finder_double_click" } },
     { id = "groupFinderApplicantSort", title = "Mythic+ applicant score sorting (Retail)", switch = "enabled",
         sections = { "group_finder_applicant_sort" } },
-    { id = "mythicAutoQueue", title = "Mythic+ Auto Queue (Retail)", switch = "enabled", sections = { "mythic_auto_queue" },
+    { id = "mythicAutoQueue", title = "Mythic+ auto queue (Retail)", switch = "enabled", sections = { "mythic_auto_queue" },
         aliases = { "auto queue", "auto que", "auto accept", "auto invite", "auto role check", "rollenabfrage", "automatisch annehmen" } },
     { id = "guildChatPrivacy", title = "Guild chat privacy cover (Retail)", switch = "enabled",
         sections = { "guild_privacy" } },
@@ -172,14 +172,19 @@ local GROUPS = {
 }
 -- Keep registration cheap: only identities are collected while Options loads.
 -- Feature widgets and translated sorting belong to the selected page.
+-- The host aura menu takes these identities out of the list; their category keeps them as signposts.
+local RELOCATED = {}
+for _, group in ipairs(GROUPS) do
+    if P.PlayerAurasPage.Relocated(group.id) then RELOCATED[group.id] = group end
+end
 P.PlayerAurasPage.FilterQualityOfLife(GROUPS, {})
 P.ExtendQoLTools(GROUPS, {})
 local V = {}
 P.QoLView = V
 local CATEGORIES = {
     { id = "character", title = "Character" },
-    { id = "lootMerchants", title = "Loot & Merchants" },
-    { id = "questsProfessions", title = "Quests & Professions" },
+    { id = "lootMerchants", title = "Loot and merchants" },
+    { id = "questsProfessions", title = "Quests and professions" },
     { id = "groups", title = "Groups" },
     { id = "travel", title = "Travel" },
     { id = "interface", title = "Interface" },
@@ -196,28 +201,28 @@ return {
             "chatProfileLinks xpBar loadoutReminder characterExtras collectionNewMarkers autoUprank playerAuras playerAuraSkins"),
         Subgroup("gear", "Gear", "characterUpgradeWindow socketGemSuggestions durabilityAlert"),
     } },
-    { id = "lootMerchants", title = "Loot & Merchants", subgroups = {
+    { id = "lootMerchants", title = "Loot and merchants", subgroups = {
         Subgroup("loot", "Loot", "loot.quickLoot lootWindow lootRolls manualRolls lootToastFilter vaultSpec loot.manageHistory lootContainers cheapestItem"),
         Subgroup("merchants", "Merchants", "merchantLevel qol.repair qol.autoJunk lootVendorRules merchantList merchantQuestNeeds inventoryProtection"),
     } },
-    { id = "questsProfessions", title = "Quests & Professions", subgroups = {
+    { id = "questsProfessions", title = "Quests and professions", subgroups = {
         Subgroup("quests", "Quests", "quests dialogKeys questRewardValue worldQuestTab"),
         Subgroup("professions", "Professions", "trainerLearnAll fishingComfort professionAppearance gatheringTooltips professionHints"),
     } },
     { id = "groups", title = "Groups", subgroups = {
-        Subgroup("groupRaid", "Group & Raid", "groupRaidShortcuts trustedPartyInvites autoResponses releaseProtection"),
+        Subgroup("groupRaid", "Group and raid", "groupRaidShortcuts trustedPartyInvites autoResponses releaseProtection"),
         Subgroup("groupFinder", "Group Finder",
             "groupFinderLocations groupFinderExitReminder groupFinderDoubleClick groupFinderTools groupFinderApplicantSort"),
-        Subgroup("mythic", "Dungeons & Raids", "keystoneReadyCheck mythicKeyShare mythicAutoQueue mythicResetReminder combatLog delveSolePower"),
+        Subgroup("mythic", "Dungeons and raids", "keystoneReadyCheck mythicKeyShare mythicAutoQueue mythicResetReminder combatLog delveSolePower"),
     } },
     { id = "travel", title = "Travel", subgroups = {
-        Subgroup("travel", "Map & Travel",
+        Subgroup("travel", "Map and travel",
             "navigationHUD navigation mapLandingShortcuts skyriding waypoints flightTimer glimmer waypointLists "
                 .. "dungeonPortals foreverFlightPoints foreverWorldMap foreverPartyMap"),
     } },
     { id = "interface", title = "Interface", subgroups = {
         Subgroup("interface", "Interface", "dailyComfort soundProfiles"),
-        Subgroup("chat", "Chat & Mail", "mailRecipients mailTemplates mailReceipts guildChatPrivacy"),
+        Subgroup("chat", "Chat and mail", "mailRecipients mailTemplates mailReceipts guildChatPrivacy"),
         Subgroup("notifications", "Notifications", "quietPopups uiErrorFilter popupAttention bonusRollConfirm bnetToast notificationHistory"),
         Subgroup("tooltips", "Tooltips",
             "auctionPriceTooltip tooltipClassColors tooltipSpellCopy itemCounts tooltipIDs tooltipVisibility tooltipDetails tooltipMPlusScore"),
@@ -239,20 +244,18 @@ V.LegacyCategories = {
 }
 
 local function Resolve(category, byKey)
-    category.features = {}
+    category.features, category.relocated = {}, {}
     for _, subgroup in ipairs(category.subgroups) do
         for key in subgroup.keys:gmatch("%S+") do
-            local group = byKey[key]
-            -- Embedded host pages remove the identities they now own.
-            if group then
-                assert(not group.category, "Duplicate Quality of Life feature: " .. key)
-                group.category, group.categoryTitle = category.id, category.title
-                group.tab, group.tabTitle = subgroup.id, subgroup.title
+            local group = byKey[key] or assert(RELOCATED[key], "Unknown Quality of Life feature: " .. key)
+            assert(not group.category, "Duplicate Quality of Life feature: " .. key)
+            group.category, group.categoryTitle = category.id, category.title
+            group.tab, group.tabTitle = subgroup.id, subgroup.title
+            if byKey[key] then
                 subgroup.features[#subgroup.features + 1] = group
                 category.features[#category.features + 1] = group
             else
-                assert(P.PlayerAurasPage.Relocated(key),
-                    "Unknown Quality of Life feature: " .. key)
+                category.relocated[#category.relocated + 1] = group
             end
         end
         subgroup.keys = nil
@@ -267,6 +270,7 @@ local function Initialize()
         -- Titles are static and a language change needs a reload: one translation per record holds the session.
         group.sortTitle = P.Tr(group.title)
     end
+    for _, group in pairs(RELOCATED) do group.sortTitle = P.Tr(group.title) end
     -- A layer editor's sections follow the feature's own (Pages/QoLLayerEditor.lua).
     for _, group in ipairs(GROUPS) do
         local spec = group.switch == "enabled" and P.catalog[group.id]
@@ -294,25 +298,31 @@ end
 function V.GetFeaturePage(group)
     if group.id == "macroBuilder" then return "suite_macros" end
     if P.GameplayPage.Relocated(group.id) then return "gameplay" end
+    if P.PlayerAurasPage.Relocated(group.id) then return P.PlayerAurasPage.page end
     return P.QoLOwners.PageFor(group.id) or "suite_qualityOfLife"
 end
 
+-- A category's moved list holds the features another page owns now; the QoL page shows them as signposts.
 function V.GetCategories()
     Initialize()
     local result = {}
     for _, category in ipairs(CATEGORIES) do
-        local view = { id = category.id, title = category.title, features = {}, subgroups = {} }
+        local view = { id = category.id, title = category.title, features = {}, subgroups = {}, moved = {} }
         for _, subgroup in ipairs(category.subgroups) do
             local group = { id = subgroup.id, title = subgroup.title, features = {} }
             for _, feature in ipairs(subgroup.features) do
                 if V.GetFeaturePage(feature) == "suite_qualityOfLife" then
                     group.features[#group.features + 1] = feature
                     view.features[#view.features + 1] = feature
+                else
+                    view.moved[#view.moved + 1] = feature
                 end
             end
             if #group.features > 0 then view.subgroups[#view.subgroups + 1] = group end
         end
+        for _, feature in ipairs(category.relocated) do view.moved[#view.moved + 1] = feature end
         table.sort(view.features, P.QoLTitleLess)
+        table.sort(view.moved, P.QoLTitleLess)
         if #view.features > 0 then result[#result + 1] = view end
     end
     if not P.GameplayPage.registered then result[#result + 1] = V.GameplayCategory end

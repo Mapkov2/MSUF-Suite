@@ -1501,7 +1501,7 @@ do (function()
     M.pages.suite_hud.build(hudCtx)
     local Page, Preview = optionsNS.HUDMenu, optionsNS.HUDPreview
     local ui = assert(Page.ui, "the HUD page has no tabs")
-    local ids = { "objectives", "runSummary", "announcements", "afkScreen" }
+    local ids = { "objectives", "announcements", "afkScreen" }
     local saved, historyBefore = {}, historyWrites
     local timerAPI, menuTimer, now, pending = C_Timer, optionsNS.MenuTimer, 0, {}
     C_Timer = { NewTimer = function(delay, callback)
@@ -1604,12 +1604,7 @@ do (function()
     config.showWorldQuests = false
     tracker:Paint()
     assert(tracker.used == 0, "disabled tracker content still appears in the sample")
-    local card = Sample("runSummary")
-    local summary = S.Config("runSummary")
-    summary.showDuration, summary.showBest, summary.showGroupSize, summary.showKills = false, false, false, false
-    card:Paint()
-    assert(card.used == 2, "result details do not follow content switches")
-    assert(#Preview.Choices.runSummary == (flavor == "Forever" and 1 or 2), "Forever exposes a Mythic+ result example")
+    assert(Preview.Choices.runSummary == nil, "the retired run summary still has preview samples")
     local afk = Sample("afkScreen")
     assert(afk.afk.model._modelUnit == "player" and afk.host._events.PLAYER_EQUIPMENT_CHANGED,
         "AFK preview lacks the character or visible event refresh")
@@ -3327,10 +3322,9 @@ do
         local registry = assert(registries.Get(id), "HUD registry missing: " .. id)
         return registry.LegacySection(sectionId) ~= nil
     end
-    for _, id in ipairs({ "objectives", "runSummary", "announcements" }) do
-        local prefix = id == "runSummary" and "summary" or id
+    for _, id in ipairs({ "objectives", "announcements" }) do
         for _, kind in ipairs({ "content", "layout", "type" }) do
-            assert(Home(id, "suite_hud_" .. prefix .. "_" .. kind), "old HUD topic has no home: " .. prefix .. "_" .. kind)
+            assert(Home(id, "suite_hud_" .. id .. "_" .. kind), "old HUD topic has no home: " .. id .. "_" .. kind)
         end
         local record = registries.Get(id).Setting("x")
         assert(record and record.editMode and registries.Get(id).PartOf("x"), id .. ": the screen X lost its part")

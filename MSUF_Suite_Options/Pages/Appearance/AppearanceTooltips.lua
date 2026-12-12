@@ -142,4 +142,4 @@ local function ResetPage()
 end
 
 P.RegisterPage({ key = PAGE, label = "Tooltips", title = "Tooltips", build = BuildPage,
-    resetPage = ResetPage, icon = { 4, 0 }, nav = "style", navOrder = 2, aliases = { "suite_tooltips" } })
+    resetPage = ResetPage, icon = { 4, 0 }, nav = "style", navOrder = 2, aliases = { "suite_tooltips", "tooltipids" } })

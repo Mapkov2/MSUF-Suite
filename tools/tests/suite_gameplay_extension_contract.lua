@@ -137,6 +137,8 @@ local function Widget(key)
     end
 end
 Check(P.GameplayPage.registered, "Suite Gameplay extension not registered")
+Check(M.ALIASES.brez == "gameplay" and M.ALIASES.innervate == "gameplay" and M.ALIASES.qol == "suite_qualityOfLife",
+    "the Gameplay words do not open the Gameplay page")
 local function CheckProcAlertMover()
     local previousAPI, alerts, mover = env.MSUF_EditModeAPI, nil, nil
     local runtime = setmetatable({ Text = NS.Text, Install = function(_, module) alerts = module end }, { __index = S })

@@ -174,6 +174,9 @@ local function AddNavigation()
         for _, page in ipairs(P.pages) do M.navPrimaryForKey[page.key] = page.key end
     end
     if type(M.ALIASES) == "table" then
+        for _, alias in ipairs(P.GameplayPage.registered and P.GameplayPage.aliases or {}) do
+            if M.ALIASES[alias] == nil then M.ALIASES[alias] = "gameplay" end
+        end
         for _, page in ipairs(P.pages) do
             if M.ALIASES[page.key] == nil then M.ALIASES[page.key] = page.key end
             for _, alias in ipairs(page.aliases or {}) do

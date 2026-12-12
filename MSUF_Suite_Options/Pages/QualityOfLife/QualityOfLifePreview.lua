@@ -216,11 +216,11 @@ function P.BuildQoLIndicatorPreview(ctx, parent, id, width, y, stageHeight)
     if editor then
         y = editor.BuildRail(ui, parent, y, room)
     elseif id == "xpBar" then
-        y = SampleSlider(ui, parent, "xp", "Preview XP (percent)", 100, 1, y)
-        y = SampleSlider(ui, parent, "rested", "Preview rested XP (percent)", 100, 1, y)
+        y = SampleSlider(ui, parent, "xp", "Preview XP (%)", 100, 1, y)
+        y = SampleSlider(ui, parent, "rested", "Preview rested XP (%)", 100, 1, y)
     elseif id == "skyriding" then
         y = SampleSlider(ui, parent, "vigor", "Preview Vigor", 6, .1, y)
-        y = SampleSlider(ui, parent, "speed", "Preview speed (percent)", 1500, 10, y)
+        y = SampleSlider(ui, parent, "speed", "Preview speed (%)", 1500, 10, y)
     end
     stage:SetScript("OnShow", function()
         stage:RegisterEvent("PLAYER_REGEN_ENABLED")

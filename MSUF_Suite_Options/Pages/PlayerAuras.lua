@@ -9,7 +9,7 @@ if not Bridge.HasPlayerAuraMenu(P.M) then
     }
     return
 end
-local AuraMenu = {}
+local AuraMenu = { page = PAGE }
 P.PlayerAurasPage = AuraMenu
 local MODULES = { playerAuras = true, playerAuraSkins = true }
 local SECTIONS = {

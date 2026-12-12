@@ -2,7 +2,7 @@ local _, P = ...
 local Graphics, Tr = P.GraphicsPerformance, P.Tr
 local PAGE, SECTION = "suite_qualityOfLife", "suite_qualityOfLife_graphics_performance"
 P.GraphicsPerformanceSection = SECTION
-local TITLE = "Graphics & performance"
+local TITLE = "Graphics and performance"
 local ACTIONS = {
     { key = "apply", label = "Apply graphics preset" },
     { key = "restore", label = "Restore previous graphics settings" },

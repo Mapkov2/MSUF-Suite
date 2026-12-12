@@ -404,6 +404,13 @@ function V.HasDetails(group, rules)
         or group.id == "innervateCue" or group.id == "loadoutReminder" or group.id == "worldQuestTab"
 end
 
+local function SectionWords(group)
+    local words = FeatureKeywords(group)
+    for _, alias in ipairs(group.aliases or {}) do words[#words + 1] = alias end
+    return table.concat(words, " ")
+end
+
+-- A signpost section has no settings: its hit lands on the QoL section id, which the owner resolvers redirect.
 function V.SearchSections(ctx, categories)
     local sections = {}
     for _, category in ipairs(categories) do
@@ -411,11 +418,9 @@ function V.SearchSections(ctx, categories)
             local _, rules = FeatureRules(group)
             local switch = P.catalog[group.id].rules[group.switch]
             table.insert(rules, 1, switch)
-            local words = FeatureKeywords(group)
-            for _, alias in ipairs(group.aliases or {}) do words[#words + 1] = alias end
             sections[#sections + 1] = {
                 id = FeatureSectionId(group), title = group.title, group = category.id, module = group.id,
-                rules = rules, switch = switch, words = table.concat(words, " "),
+                rules = rules, switch = switch, words = SectionWords(group),
                 read = function(rule)
                     if rule == switch then return GroupEnabled(group) end
                     return P.Get(group.id, rule.key)
@@ -423,6 +428,10 @@ function V.SearchSections(ctx, categories)
             }
         end
         if category.id == "interface" then sections[#sections + 1] = P.GraphicsPageSearchSection(ctx, category.id) end
+        for _, group in ipairs(category.moved or {}) do
+            sections[#sections + 1] = { id = FeatureSectionId(group), title = V.SignpostText(group), group = category.id,
+                rules = {}, words = SectionWords(group) }
+        end
     end
     return sections
 end
@@ -431,14 +440,23 @@ local function Build(ctx)
     P.SortQualityOfLifeCategories()
     local builder = P.W.PageBuilder(ctx)
     local categories = V.GetCategories()
+    local searched = { unpack(categories) }
+    -- The Gameplay category moved whole and has no tab here: the search alone keeps its features as signposts.
+    if P.GameplayPage.registered then
+        local moved = {}
+        for _, group in ipairs(V.GameplayCategory.features) do
+            if P.Available(group.id) then moved[#moved + 1] = group end
+        end
+        searched[#searched + 1] = { features = {}, moved = moved }
+    end
     P.PageSearch.Attach(ctx, builder, { title = "Quality of Life", page = PAGE, groups = categories,
-        Sections = function() return V.SearchSections(ctx, categories) end })
+        Sections = function() return V.SearchSections(ctx, searched) end })
     V.BuildSelected(ctx, builder, categories, PAGE)
 end
 
 P.RegisterPage({ key = PAGE, label = "Quality of Life", title = "Quality of Life", build = Build, notice = P.BuildGraphicsNotice, icon = { 7, 1 },
     nav = "general", navOrder = 1,
     aliases = { "qol", "qualityoflife", "quality_of_life", "actiontracker", "actions", "casts", "merchant",
-        "itemlevel", "vault", "lootspec", "tooltipids", "loot", "quests", "combatlog", "logging", "comfort",
-        "experience", "xpbar", "xp", "innervate", "whisper", "durability", "repairwarning", "battleres", "brez",
-        "combatres", "skyriding", "vigor", "secondwind", "groupfinder", "keys", "keystone", "bloodlust" } })
+        "itemlevel", "vault", "lootspec", "loot", "quests", "combatlog", "logging", "comfort",
+        "innervate", "whisper", "durability", "repairwarning", "battleres", "brez",
+        "combatres", "groupfinder", "keys", "keystone", "bloodlust" } })

@@ -60,9 +60,9 @@ P.DeclarePage({ key = "suite_qualityOfLife", label = "Quality of Life", title = 
     build = Action("suite_qualityOfLife", "build"), notice = Action("suite_qualityOfLife", "notice"), icon = { 7, 1 },
     nav = "general", navOrder = 1,
     aliases = { "qol", "qualityoflife", "quality_of_life", "actiontracker", "actions", "casts", "merchant",
-        "itemlevel", "vault", "lootspec", "tooltipids", "loot", "quests", "combatlog", "logging", "comfort",
-        "experience", "xpbar", "xp", "innervate", "whisper", "durability", "repairwarning", "battleres", "brez",
-        "combatres", "skyriding", "vigor", "secondwind", "groupfinder", "keys", "keystone", "bloodlust" } })
+        "itemlevel", "vault", "lootspec", "loot", "quests", "combatlog", "logging", "comfort",
+        "innervate", "whisper", "durability", "repairwarning", "battleres", "brez",
+        "combatres", "groupfinder", "keys", "keystone", "bloodlust" } })
 
 P.HUDPageAliases = {
     "objectives", "objective tracker", "mythic plus", "announcements", "events", "afk", "hud",
@@ -70,6 +70,7 @@ P.HUDPageAliases = {
     "suite_characterPanel", "character", "character panel", "inspect", "paperdoll", "reputation", "currency",
     "suite_planningTools", "planner", "adventure", "weekly", "preparation", "loadouts", "raid", "goals", "lfg", "notes",
     "experience bar", "exp bar", "erfahrungsleiste", "skyriding", "flight timer", "loot notice",
+    "experience", "xpbar", "xp", "vigor", "secondwind",
 }
 P.DeclarePage({ key = "suite_hud", label = "HUD", title = "HUD", build = Action("suite_hud", "build"), icon = { 7, 1 },
     nav = "interface", navOrder = 7,
@@ -95,7 +96,7 @@ P.DeclarePage({ key = "suite_cooldownManager", label = "Cooldown manager", title
     aliases = { "cdm", "cooldowns", "cooldown manager", "tracked buffs", "received buffs", "buffs", "buff bars", "timer bars", "ccm" } })
 
 P.DeclarePage({ key = "suite_tooltips", label = "Tooltips", title = "Tooltips", build = Action("suite_tooltips", "build"),
-    resetPage = Action("suite_tooltips", "resetPage"), icon = { 4, 0 }, nav = "style", navOrder = 2, aliases = { "suite_tooltips" } })
+    resetPage = Action("suite_tooltips", "resetPage"), icon = { 4, 0 }, nav = "style", navOrder = 2, aliases = { "suite_tooltips", "tooltipids" } })
 
 P.DeclarePage({ key = "suite_skin", label = "Skinning", title = "Skinning",
     build = Action("suite_skin", "build"), notice = Action("suite_skin", "notice"), icon = { 4, 1 },

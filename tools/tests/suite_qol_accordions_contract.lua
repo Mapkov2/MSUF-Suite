@@ -397,6 +397,130 @@ for _, case in ipairs({
         end
     end
 end
+-- Signposts: every feature another page owns now keeps exactly one link row in its QoL category, made from the
+-- ownership data. The link and a page-search hit take the sidebar search's route to the owning page and section;
+-- the page search finds the signpost and no setting row of a moved feature. The Gameplay category moves whole and
+-- the Macro builder has no QoL category: neither has signposts.
+do
+    -- Unknown globals are stub handles in this world; the Chat page's crafting window row counts the chat windows.
+    env.Constants = { ChatFrameConstants = { MaxChatWindows = 10 } }
+    local QOL, V = "suite_qualityOfLife", P.QoLView
+    local expected, keys, rows = {}, {}, {}
+    for _, feature in ipairs(P.QualityOfLifeSearchFeatures) do
+        local page = V.GetFeaturePage(feature)
+        if page ~= QOL and feature.category ~= "macros" and feature.category ~= "gameplay" then
+            expected[feature.id .. "." .. feature.switch] = { page = page, category = feature.category }
+        end
+    end
+    if P.PlayerAurasPage.registered then
+        for _, id in ipairs({ "playerAuras", "playerAuraSkins" }) do
+            expected[id .. ".enabled"] = { page = "auras3_styling", category = "character" }
+        end
+    end
+    for key in pairs(expected) do keys[#keys + 1] = key end
+    table.sort(keys)
+    Check(#keys >= 20, "the ownership data lists too few moved features")
+    Select(QOL)
+    view = M.cache.suite_qualityOfLife.qualityOfLifeView
+    local filter = view.filter
+    local function Row(key)
+        Check(view:SelectCategory(expected[key].category), "moved feature's category is not on the page: " .. key)
+        Settle()
+        for _, row in ipairs(view.panels[expected[key].category].signposts.rows) do
+            if row.group.id .. "." .. row.group.switch == key then return row end
+        end
+    end
+    for id in pairs(view.categories) do
+        view:SelectCategory(id)
+        for _, row in ipairs(view.panels[id].signposts and view.panels[id].signposts.rows or {}) do
+            local key = row.group.id .. "." .. row.group.switch
+            Check(expected[key] and expected[key].category == id and not rows[key],
+                "signpost is not the one row of a moved feature in its category: " .. key)
+            rows[key] = true
+        end
+    end
+    local open, landed = M.SearchBridge.OpenSearchTarget, nil
+    M.SearchBridge.OpenSearchTarget = function(...)
+        local called, opened, focused = open(...)
+        landed = { called = called, opened = opened, focused = focused }
+        return called, opened, focused
+    end
+    for _, key in ipairs(keys) do
+        Check(rows[key], "moved feature has no signpost: " .. key)
+        local want, available = expected[key], P.Available(key:match("^[^.]+")) and true or false
+        Select(QOL)
+        view = M.cache.suite_qualityOfLife.qualityOfLifeView
+        view:SetFilter(available and "all" or "unavailable")
+        local row = Row(key)
+        Check(row.frame:IsVisible() and row.link:GetText() == V.SignpostText(row.group)
+            and V.SignpostText(row.group):find(P.Tr(M.GetMenuPageLabel(want.page)), 1, true),
+            "signpost is hidden from its filter or does not name its page: " .. key)
+        landed = nil
+        row.link:GetScript("OnClick")(row.link)
+        Settle()
+        Check(landed and landed.called and landed.opened and M.activeKey == want.page,
+            "signpost did not open " .. want.page .. ": " .. key)
+        Check(landed.focused or not available, "signpost did not reach its section on " .. want.page .. ": " .. key)
+    end
+    M.SearchBridge.OpenSearchTarget = open
+    Select(QOL)
+    view = M.cache.suite_qualityOfLife.qualityOfLifeView
+    view:SetFilter("all")
+    local popup
+    for _, frame in ipairs(mw.world.widgets.frames) do
+        if frame.texts and frame.texts.title == "Quality of Life" and frame.model and frame.model.SEARCH
+            and frame.find.box:IsVisible() then popup = frame break end
+    end
+    local search = assert(popup, "QoL page search is missing").model.SEARCH
+    for _, key in ipairs(keys) do
+        local row = Row(key)
+        local section, signpost = V.FeatureSectionId(row.group), nil
+        for _, unit in ipairs(search.Units(V.FeatureTitle(row.group))) do
+            if unit.partKey == section then signpost = unit end
+            for _, hit in ipairs(unit.settings) do
+                Check(not expected[hit.record.section.module .. ".enabled"],
+                    "QoL search shows a setting of a moved feature: " .. key)
+            end
+        end
+        Check(signpost and signpost.partHit and #signpost.settings == 0 and signpost.label == V.SignpostText(row.group),
+            "QoL search did not return the signpost of " .. key)
+        if P.Available(row.group.id) then
+            Check(search.Open(signpost.hit) and M.activeKey == expected[key].page, "signpost search hit failed: " .. key)
+            Select(QOL)
+            view = M.cache.suite_qualityOfLife.qualityOfLifeView
+        end
+    end
+    -- Typing and Enter take the first hit; an empty result offers the sidebar search's hand-off.
+    local box, setText = popup.find.box, popup.find.box.SetText
+    function box:SetText(text)
+        setText(self, text)
+        self:GetScript("OnTextChanged")(self, false)
+    end
+    box:SetText("qqzx none")
+    Check(popup:IsShown() and popup.find.everywhere and popup.find.everywhere:IsShown(),
+        "an empty QoL search lost the Search all settings hand-off")
+    box:SetText(V.FeatureTitle(Feature("xpBar")))
+    box:GetScript("OnEnterPressed")(box)
+    Settle()
+    Check(M.activeKey == V.GetFeaturePage(Feature("xpBar")), "Enter on a signpost hit did not open its page")
+    -- The Gameplay category has no tab here while the host page shows it: only the search signposts its features.
+    if P.GameplayPage.registered then
+        local feature, found
+        for _, group in ipairs(V.GameplayCategory.features) do
+            if P.Available(group.id) then feature = group break end
+        end
+        for _, unit in ipairs(search.Units(V.FeatureTitle(feature))) do
+            if unit.partKey == V.FeatureSectionId(feature) then found = unit end
+        end
+        Check(found and #found.settings == 0 and found.label == V.SignpostText(feature),
+            "QoL search lost the Gameplay signposts")
+        Check(search.Open(found.hit) and M.activeKey == "gameplay", "a Gameplay signpost hit did not open Gameplay")
+    end
+    box.SetText = setText
+    Select(QOL)
+    view = M.cache.suite_qualityOfLife.qualityOfLifeView
+    view:SetFilter(filter)
+end
 for _,case in ipairs({
     {id="actionTracker",page="gameplay"},
 }) do

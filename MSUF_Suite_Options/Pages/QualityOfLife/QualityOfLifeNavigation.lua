@@ -22,6 +22,15 @@ local function Resize(ui)
     P.FinishBody(ui.builder, ui.body, -height, 0)
 end
 
+-- Shows or hides one flow row (a heading or a signpost); a shown row takes the next flow slot.
+local function Place(item, visible, flow, index)
+    if item.shown ~= visible then item.frame:SetShown(visible) item.shown = visible end
+    if not visible then return index end
+    flow[index + 1] = item.flow
+    return index + 1
+end
+
+-- Signposts follow the filter by the moved feature's own state, as its row did on this page.
 local function LayoutExtras(ui, panel, flow, index, count, accordion)
     if panel.graphics then
         local graphics = HM.GetSectionEntry(panel.graphics)
@@ -32,15 +41,12 @@ local function LayoutExtras(ui, panel, flow, index, count, accordion)
             flow[index], accordion = graphics, graphics
         end
     end
-    if panel.related then
-        local visible = ui.filter == "all"
-        panel.related.frame:SetShown(visible)
-        if visible then
-            index = index + 1
-            flow[index] = panel.related.flow
-        end
-    end
-    return index, count, accordion
+    local signposts, moved = panel.signposts, false
+    if not signposts then return index, count, accordion, moved end
+    for _, row in ipairs(signposts.rows) do moved = moved or Matches(ui, row.group) end
+    index = Place(signposts.heading, moved, flow, index)
+    for _, row in ipairs(signposts.rows) do index = Place(row, Matches(ui, row.group), flow, index) end
+    return index, count, accordion, moved
 end
 
 local function Layout(ui)
@@ -68,10 +74,7 @@ local function Layout(ui)
     for _, subgroup in ipairs(panel.category.subgroups) do
         local heading, shown = panel.headings[subgroup.id], false
         for _, group in ipairs(subgroup.features) do if Matches(ui, group) then shown = true end end
-        if heading then
-            if heading.shown ~= shown then heading.frame:SetShown(shown) heading.shown = shown end
-            if shown then index = index + 1 flow[index] = heading.flow end
-        end
+        if heading then index = Place(heading, shown, flow, index) end
         for _, group in ipairs(subgroup.features) do
             local record, visible = panel.records[group], Matches(ui, group)
             if record.shown ~= visible then record.row:SetShown(visible) record.shown = visible end
@@ -82,7 +85,8 @@ local function Layout(ui)
             end
         end
     end
-    index, count, accordion = LayoutExtras(ui, panel, flow, index, count, accordion)
+    local moved
+    index, count, accordion, moved = LayoutExtras(ui, panel, flow, index, count, accordion)
     for item = #flow, index + 1, -1 do flow[item] = nil end
     P.Suite.HostBridge.SetMenuFlowEntries(panel.builder, flow)
     -- A category can also have one visible section because of the player's filter.
@@ -91,7 +95,7 @@ local function Layout(ui)
         ui.onlyVisible = only
         if only and not only.open then only.SetOpenImmediate(true) end
     end
-    ui.emptyShown = count == 0
+    ui.emptyShown = count == 0 and not moved
     if ui.empty then
         ui.empty:SetShown(ui.emptyShown)
         ui.clearFilter:SetShown(ui.emptyShown)
@@ -106,41 +110,46 @@ local function Layout(ui)
     Resize(ui)
 end
 
-local RELATED_LINKS = {
-    lootMerchants = { { label = "Bags & loot settings", page = "suite_bags" } },
-    travel = { { label = "HUD (Skyriding & flight timer)", page = "suite_hud" } },
-    interface = {
-        { label = "Tooltips", page = "suite_tooltips" },
-        { label = "Skinning (Battle.net toast)", page = "suite_skin" },
-    },
-}
+local function Heading(ui, panel, title)
+    local body = P.Suite.HostBridge.MenuFlowSection(panel.builder, 26, 4)
+    P.Text(body, title, 8, -5, ui.width - 16, P.T.colors.textMuted)
+    return { frame = body, flow = panel.builder.layoutEntries[#panel.builder.layoutEntries] }
+end
 
-local function BuildRelatedLinks(ui, panel, category)
-    local links = ui.page == QOL_PAGE and RELATED_LINKS[category.id]
-    if not links then return nil end
-    local body = P.Suite.HostBridge.MenuFlowSection(panel.builder, 44, 6)
-    local note = P.Text(body, "Related settings on other pages:", 8, -4, ui.width - 16, P.T.colors.textMuted)
-    local x, y = 8, -22
-    for _, item in ipairs(links) do
-        local label = Tr(item.label)
-        local btnW = math.min(260, math.max(120, #label * 7 + 26))
-        if x + btnW > ui.width - 8 and x > 8 then
-            x, y = 8, y - 28
-        end
-        local btn = P.T.Button(body, label, btnW, 22)
-        btn:SetPoint("TOPLEFT", body, "TOPLEFT", x, y)
-        btn:SetScript("OnClick", function()
-            if not P.Combat() and P.Suite and P.Suite.Menu and P.Suite.Menu.Open then
-                P.Suite.Menu.Open(item.page)
-            end
-        end)
-        x = x + btnW + 8
+-- The sidebar's name of a page: a Suite page's declared label, else the host's (the player aura menu).
+local function PageLabel(page)
+    for _, spec in ipairs(P.pages) do
+        if spec.key == page then return spec.label end
     end
-    local entry = panel.builder.layoutEntries[#panel.builder.layoutEntries]
-    local h = math.abs(y) + 26
-    body:SetHeight(h)
-    if entry then entry.height = h end
-    return { frame = body, flow = entry, note = note }
+    return P.M.GetMenuPageLabel(page)
+end
+
+-- "<Feature> › <page>"
+function V.SignpostText(group)
+    return V.FeatureTitle(group) .. " \226\128\186 " .. Tr(PageLabel(V.GetFeaturePage(group)))
+end
+
+-- The sidebar search's route: the owners' search resolvers send the QoL section to the owning page.
+local function OpenMoved(group)
+    if P.Combat() then return end
+    P.M.SearchBridge.OpenSearchTarget(QOL_PAGE, "", nil, nil, {},
+        { pageKey = QOL_PAGE, sectionId = V.FeatureSectionId(group) })
+end
+
+-- One link row per feature that left this category for another page (V.GetCategories).
+local function BuildSignposts(ui, panel, moved)
+    if #moved == 0 then return nil end
+    local signposts = { heading = Heading(ui, panel, "On other pages"), rows = {} }
+    for _, group in ipairs(moved) do
+        local row = P.Suite.HostBridge.MenuFlowSection(panel.builder, 24, 4)
+        local link = P.T.Button(row, V.SignpostText(group), 120, 22, { noSearch = true, history = false })
+        link:SetPoint("LEFT", row, "LEFT", 8, 0)
+        P.Suite.HostBridge.MenuFitButton(link, 120, ui.width - 16)
+        link:SetScript("OnClick", function() OpenMoved(group) end)
+        signposts.rows[#signposts.rows + 1] = { group = group, frame = row, link = link,
+            flow = panel.builder.layoutEntries[#panel.builder.layoutEntries] }
+    end
+    return signposts
 end
 
 local function RevealGraphics(ui)
@@ -170,9 +179,7 @@ local function BuildPanel(ui, category)
     panel.builder = P.W.PageBuilder(panel)
     for _, subgroup in ipairs(category.subgroups) do
         if #category.subgroups > 1 or ui.heading then
-            local body = P.Suite.HostBridge.MenuFlowSection(panel.builder, 26, 4)
-            P.Text(body, ui.heading or subgroup.title, 8, -5, ui.width - 16, P.T.colors.textMuted)
-            panel.headings[subgroup.id] = { frame = body, flow = panel.builder.layoutEntries[#panel.builder.layoutEntries] }
+            panel.headings[subgroup.id] = Heading(ui, panel, ui.heading or subgroup.title)
         end
         for _, group in ipairs(subgroup.features) do V.BuildAccordionRecord(ui, panel, group) end
     end
@@ -181,7 +188,7 @@ local function BuildPanel(ui, category)
             return RevealGraphics(ui)
         end)
     end
-    panel.related = BuildRelatedLinks(ui, panel, category)
+    if category.moved then panel.signposts = BuildSignposts(ui, panel, category.moved) end
     panel.building = false
     return panel
 end

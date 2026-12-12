@@ -1,6 +1,8 @@
 local _, P = ...
 local Bridge = P.Suite.HostBridge
-local Gameplay = { registered = false }
+-- The aliases open the host page while it shows these helpers; without it they stay Quality of Life's.
+local Gameplay = { registered = false,
+    aliases = { "actiontracker", "actions", "casts", "innervate", "whisper", "battleres", "brez", "combatres", "bloodlust" } }
 P.GameplayPage = Gameplay
 
 -- These features stay in the Suite catalogue and profile. Only their menu
