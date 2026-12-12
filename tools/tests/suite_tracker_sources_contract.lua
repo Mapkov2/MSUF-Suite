@@ -850,6 +850,179 @@ do
     assert(not Row("section:questFocus") and Row("entry:quests:106"), "removing the last pin must restore other rows")
 end
 
+------------------------------------------------------------------ group order (Retail and Forever)
+-- The player's order of the groups (ObjectivesArrangement.lua O.GroupOrder), the twin of the zone order:
+-- drag a group heading onto another or use its menu; the full order is saved in one write.
+do
+    local DEFAULT = { "scenario", "zone", "focused", "localQuests", "campaign", "important", "complete", "quests",
+        "otherQuests", "world", "bonus", "collectibles", "achievements", "travelersLog", "endeavors", "recipes" }
+    -- The zone widgets moved after or before the collectibles: nine groups lie between them by default.
+    local ZONE_AFTER = { "scenario", "focused", "localQuests", "campaign", "important", "complete", "quests",
+        "otherQuests", "world", "bonus", "collectibles", "zone", "achievements", "travelersLog", "endeavors", "recipes" }
+    local ZONE_BEFORE = { "scenario", "focused", "localQuests", "campaign", "important", "complete", "quests",
+        "otherQuests", "world", "bonus", "zone", "collectibles", "achievements", "travelersLog", "endeavors", "recipes" }
+    local config, writes = tracker.config, {}
+    -- S.Set and S.SetMany refuse in combat (Suite.lua); a write applies and refreshes.
+    local function Store(values)
+        if combat then return false end
+        writes[#writes + 1] = values
+        for key, value in pairs(values) do config[key] = value end
+        tracker:Refresh()
+        return true
+    end
+    S.SetMany = function(id, values) assert(id == "objectives") return Store(values) end
+    S.Set = function(id, key, value) assert(id == "objectives") return Store({ [key] = value }) end
+    local function InUse() return table.concat(tracker.groupOrder or {}, " ") end
+    local function Above(first, second)
+        return assert(Row(first), first .. " is not drawn").layoutY < assert(Row(second), second .. " is not drawn").layoutY
+    end
+    local function Menu(key)
+        lastMenu = nil
+        Click(assert(Row(key), key .. " is not drawn"), "RightButton")
+        return lastMenu
+    end
+    local function Drop(picked, target)
+        local from, onto = assert(Row(picked), picked .. " is not drawn"), assert(Row(target), target .. " is not drawn")
+        for _, row in pairs(tracker.rows) do
+            row.IsVisible = function(self) return self.shown end
+            row.IsMouseOver = function(self) return self == onto end
+        end
+        assert(from.OnDragStart and from.OnDragStop, picked .. " cannot be dragged")
+        from.OnDragStart(from)
+        from.OnDragStop(from)
+    end
+    local function Saved(order, count)
+        local write = writes[#writes]
+        assert(#writes == count + 1 and write.trackerGroupSort == 2 and write.trackerGroupOrder == table.concat(order, "\n"),
+            "the move did not save the full order in one write: " .. tostring(write and write.trackerGroupOrder))
+    end
+    C_QuestLog.GetNumQuestWatches = function() return 0 end
+    C_SuperTrack.GetSuperTrackedQuestID = function() return 0 end
+    config.groupQuestsByHeader = false
+    Fire("QUEST_LOG_UPDATE")
+
+    -- The settings and the default order; an unchanged order is not rebuilt by a render.
+    assert(rules.trackerGroupSort and #rules.trackerGroupSort.choices == 2 and config.trackerGroupSort == 1
+        and rules.trackerGroupOrder and rules.trackerGroupOrder.hidden and config.trackerGroupOrder == "",
+        "the tracker group order settings are missing")
+    assert(InUse() == table.concat(DEFAULT, " ") and Above("section:zone", "section:collectibles"),
+        "the default group order changed: " .. InUse())
+    local inUse = tracker.groupOrder
+    tracker:Refresh()
+    Fire("QUEST_LOG_UPDATE")
+    assert(inUse and rawequal(tracker.groupOrder, inUse), "a render rebuilt an unchanged group order")
+
+    -- A saved order: unknown and doubled groups are dropped, the missing ones follow in default order.
+    config.trackerGroupSort, config.trackerGroupOrder = 2, "endeavors\nbogus\ncollectibles\nendeavors\n\nzone"
+    tracker:Refresh()
+    local expected = { "endeavors", "collectibles", "zone" }
+    for _, group in ipairs(DEFAULT) do
+        if group ~= "endeavors" and group ~= "collectibles" and group ~= "zone" then expected[#expected + 1] = group end
+    end
+    assert(InUse() == table.concat(expected, " "), "the saved group order was read wrongly: " .. InUse())
+    assert(Above("section:collectibles", "section:zone"), "the saved group order is not drawn")
+    if not forever then
+        assert(Above("section:endeavors", "section:collectibles") and Above("section:zone", "section:travelersLog"))
+    end
+    config.trackerGroupSort = 1
+    tracker:Refresh()
+    assert(InUse() == table.concat(DEFAULT, " ") and Above("section:zone", "section:collectibles"),
+        "Default order did not ignore the saved order")
+
+    -- The menu moves a group past the next group drawn and saves every group, also those not shown.
+    local count = #writes
+    local menu = Menu("section:zone")
+    assert(menu and #menu.buttons == 1 and menu.buttons[1] == "Move group down", "the first group heading has no Move group down")
+    menu.buttons["Move group down"]()
+    Saved(ZONE_AFTER, count)
+    assert(Above("section:collectibles", "section:zone"), "Move group down was not drawn")
+    menu = Menu("section:zone")
+    assert(menu.buttons[1] == "Move group up" and menu.buttons["Use default group order"]
+        and (menu.buttons["Move group down"] ~= nil) == not forever, "the custom order's menu is incomplete")
+    count = #writes
+    menu.buttons["Move group up"]()
+    Saved(ZONE_BEFORE, count)
+    menu = Menu("section:zone")
+    menu.buttons["Use default group order"]()
+    assert(writes[#writes].trackerGroupSort == 1 and writes[#writes].trackerGroupOrder == nil
+        and config.trackerGroupOrder == table.concat(ZONE_BEFORE, "\n") and InUse() == table.concat(DEFAULT, " "),
+        "Use default group order did not keep the saved order for later")
+
+    -- Dragging: below the target when moving down, above it when moving up.
+    count = #writes
+    Drop("section:zone", "section:collectibles")
+    Saved(ZONE_AFTER, count)
+    count = #writes
+    Drop("section:zone", "section:collectibles")
+    Saved(ZONE_BEFORE, count)
+    assert(Above("section:zone", "section:collectibles"))
+
+    -- Combat refuses the menu, the drag and a menu opened before combat.
+    count = #writes
+    combat = true
+    assert(not Menu("section:collectibles"), "a group menu opened in combat")
+    Drop("section:collectibles", "section:zone")
+    combat = false
+    menu = Menu("section:collectibles")
+    assert(menu and menu.buttons["Move group up"], "no group menu after combat")
+    combat = true
+    menu.buttons["Move group up"]()
+    combat = false
+    assert(#writes == count, "a group moved in combat")
+
+    -- Zone headings follow the Quests group; they and the pinned heading are not group headings.
+    local log = { { isHeader = true, title = "Elwynn" }, { questID = 201, title = "Quest 201" },
+        { isHeader = true, title = "Westfall" }, { questID = 202, title = "Quest 202" } }
+    C_QuestLog.GetNumQuestWatches = function() return 2 end
+    C_QuestLog.GetQuestIDForQuestWatchIndex = function(index) return 200 + index end
+    C_QuestLog.IsOnQuest = function() return true end
+    C_QuestLog.GetTitleForQuestID = function(id) return "Quest " .. id end
+    C_QuestLog.GetNumQuestLogEntries = function() return #log, 2 end
+    C_QuestLog.GetInfo = function(index) return log[index] end
+    config.groupQuestsByHeader = true
+    Fire("QUEST_LOG_UPDATE")
+    assert(Above("section:questLog:Westfall", "section:zone"), "the zone headings did not follow the Quests group")
+    S.editMode = true
+    tracker:Refresh()
+    assert(Above("section:questLog:Westfall", "section:zone"), "Edit Mode did not draw the custom group order")
+    S.editMode = false
+    tracker:Refresh()
+    count = #writes
+    Drop("section:questLog:Westfall", "section:zone")
+    Drop("section:zone", "section:questLog:Elwynn")
+    assert(#writes == count, "a zone heading and a group heading were moved among each other")
+    menu = Menu("section:questLog:Elwynn")
+    assert(menu and menu.buttons[1] == "Move group down" and not menu.buttons["Use default group order"],
+        "a zone heading did not get the zone menu")
+    menu.buttons["Move group down"]()
+    assert(#writes == count + 1 and writes[#writes].questZoneSort == 4 and writes[#writes].questZoneOrder == "Westfall\nElwynn"
+        and not writes[#writes].trackerGroupOrder, "the zone menu no longer orders the zones")
+    Click(Entry("quests", 201), "RightButton")
+    lastMenu.buttons["Pin quest"]()
+    assert(Row("section:questFocus"), "probe: the pinned heading is not drawn")
+    assert(not Menu("section:questFocus") and not Row("section:questFocus").OnDragStart, "the pinned heading moves like a group")
+    Click(Entry("quests", 201), "RightButton")
+    lastMenu.buttons["Unpin quest"]()
+
+    -- The scenario heading keeps its own menu entries above the group moves.
+    ToggleEncounterJournal, ENCOUNTER_JOURNAL = function() end, "Encounter Journal"
+    local drawn = tracker.previousFlat
+    tracker.previousFlat = { { kind = "section", group = "scenario", collapseKey = "scenario" },
+        { kind = "section", group = "zone", collapseKey = "zone" } }
+    lastMenu = nil
+    O.QuestGroupMenu(tracker, tracker.previousFlat[1])
+    tracker.previousFlat = drawn
+    assert(lastMenu and lastMenu.title == "Objective" and lastMenu.buttons[1] == "Encounter Journal"
+        and lastMenu.buttons[2] == "Move group down" and lastMenu.buttons["Use default group order"],
+        "the scenario heading lost its entries or got no group moves")
+    ToggleEncounterJournal, ENCOUNTER_JOURNAL = nil, nil
+
+    config.trackerGroupSort, config.trackerGroupOrder, config.groupQuestsByHeader = 1, "", false
+    config.questZoneSort, config.questZoneOrder = 1, ""
+    C_QuestLog.GetNumQuestWatches = function() return 0 end
+    Fire("QUEST_LOG_UPDATE")
+end
+
 ------------------------------------------------------------------ disable
 tracker:Disable()
 for _, source in ipairs({ "collectibles", "zone" }) do

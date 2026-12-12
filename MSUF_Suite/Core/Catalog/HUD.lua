@@ -31,6 +31,9 @@ local objectiveContent = {
         "Drag a group name in the tracker to set the custom order."),
     B.Bool("questCurrentZoneFirst", "Show the current quest zone first"),
     B.String("questZoneOrder", "Custom quest group order", "", 3800),
+    B.Tooltip(B.Choice("trackerGroupSort", "Tracker group order", 1, { "Default order", "Custom order" }),
+        "Drag a group heading in the tracker, or right-click it, to set the custom order."),
+    B.String("trackerGroupOrder", "Custom tracker group order", "", 400),
     B.Bool("focusQuestInCombat", "Show only the focused quest in combat", false),
     B.Bool("groupReadyQuests", "Group quests ready to turn in separately", false),
     B.Bool("altClickQuestCollapse", "Alt-click to expand or collapse a quest", false),
@@ -69,6 +72,7 @@ local objectiveRules = NS.SuiteCatalog.objectives.rules
 objectiveRules.hideDuringBoss.disabledBy = "hideInRaid"
 objectiveRules.pauseInRaidCombat.disabledBy = "hideInRaid"
 objectiveRules.questZoneOrder.hidden = true
+objectiveRules.trackerGroupOrder.hidden = true
 objectiveRules.questZoneSort.enableKey = "groupQuestsByHeader"
 objectiveRules.questCurrentZoneFirst.enableKey = "groupQuestsByHeader"
 if not NS.Client.isForever then

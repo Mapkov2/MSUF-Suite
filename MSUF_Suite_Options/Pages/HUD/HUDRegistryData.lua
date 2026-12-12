@@ -29,6 +29,9 @@ rowsObjectives[#rowsObjectives + 1] = function(_, ALL) ALL = ALL or 1 return {
         { "backgroundOpacity", ALL, "suite_hud_objectives_type", basics = true },
         { "backgroundColor", ALL, "suite_hud_objectives_type" },
         { "compactQuestRows", ALL, "suite_hud_objectives_type", basics = true },
+        -- The order of the tracker's groups is a setting of the whole tracker (owner 2026-12-11).
+        { "trackerGroupSort", ALL, "suite_hud_objectives_content", basics = true },
+        { "trackerGroupOrder", ALL, "suite_hud_objectives_content", noControl = true, hidden = true },
     },
     { "text",
         { "font", ALL, "suite_hud_objectives_type", basics = true },

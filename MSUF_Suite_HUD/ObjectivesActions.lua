@@ -404,7 +404,8 @@ local function BuildQuestMenu(root, button)
     end
 end
 
-local function ShowContextMenu(button)
+-- extra(root) adds entries below the row's own (the scenario heading's group moves).
+local function ShowContextMenu(button, extra)
     local group, title = button.group, button.menuTitle or Tr("Objective")
     if not (Finite(button.questID) or Finite(button.achievementID) or Finite(button.recipeID)
         or Finite(button.contentID) or group == "scenario") then return end
@@ -424,6 +425,7 @@ local function ShowContextMenu(button)
         else
             BuildQuestMenu(root, button)
         end
+        if extra then extra(root) end
     end)
 end
 

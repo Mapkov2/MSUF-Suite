@@ -41,6 +41,7 @@ local function Widget(parent, fontString)
     function w:IsMouseEnabled() return self.mouse ~= false end
     function w:EnableMouseWheel() end
     function w:RegisterForClicks(...) self.registeredClicks = { ... } end
+    function w:RegisterForDrag() end
     function w:SetScript(key, fn) self[key] = fn end
     function w:HookScript(key, fn)
         local inherited = self[key]

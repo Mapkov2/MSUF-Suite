@@ -10,8 +10,8 @@ local Tr = S.Text
 
 -- The objective tracker's frame: rows, clicks and context menus, countdowns,
 -- theme and layout (see ObjectivesData.lua for how the files fit together).
--- Blizzard's own module order puts the zone widgets after the scenario and the
--- collectibles before the achievements.
+-- The default group order (O.GroupOrder) is Blizzard's own module order: the zone
+-- widgets after the scenario and the collectibles before the achievements.
 local ORDER = { "scenario", "zone", "focused", "localQuests", "campaign", "important", "complete", "quests",
     "otherQuests", "world", "bonus",
     "collectibles", "achievements", "travelersLog", "endeavors", "recipes" }
@@ -754,7 +754,8 @@ Render = function(self, finishMotion)
     local motion = not finishMotion and body and body.owner and body
     local closingKey = motion and body.targetHeight == 0 and body.owner.collapseKey
     local grouped = GroupEntries(self)
-    local flat, flatCount, totalEntries = BuildFlat(self, c, grouped, closingKey, ORDER, GROUP, SECTION_KEYS)
+    local order = O.GroupOrder(self, c, ORDER)
+    local flat, flatCount, totalEntries = BuildFlat(self, c, grouped, closingKey, order, GROUP, SECTION_KEYS)
     local previous = self.previousFlat
     local themeChanged = self.retheme or not self.font
     local questSource = c.showQuestLogCount and self.sources.quests
@@ -767,7 +768,7 @@ Render = function(self, finishMotion)
     if body and body.owner then
         O.StopQuestMotion(self, true)
         if closingKey and self.collapsedEntries[closingKey] then
-            flat, flatCount, totalEntries = BuildFlat(self, c, grouped, nil, ORDER, GROUP, SECTION_KEYS)
+            flat, flatCount, totalEntries = BuildFlat(self, c, grouped, nil, order, GROUP, SECTION_KEYS)
         end
     end
     self.previousFlat, self.flatWork = flat, previous or {}
