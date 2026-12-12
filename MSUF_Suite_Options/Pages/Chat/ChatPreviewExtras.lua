@@ -229,6 +229,9 @@ local function Fit(ui, view, width, height)
     local scale = ui.zoom:Scale(fit)
     view.stage:SetScale(scale)
     view.stage:SetSize(width, height)
+    -- The view onto a picked part moves the stage by the zoom's pan (canvas units, the canvas clips it).
+    view.stage:ClearAllPoints()
+    view.stage:SetPoint("TOP", ui.viewport, "TOP", ui.zoom.x / scale, ui.zoom.y / scale)
     ui.viewport:SetHeight(math.max(40, height * scale))
 end
 
@@ -247,6 +250,9 @@ end
 function Extras.Build(ui)
     ui.view, ui.views = "chat", { bubbles = Stage(ui), messenger = Stage(ui) }
     ui.zoom = P.PreviewToolbar.NewZoom(function() if ui.runtimeRefresh then ui.runtimeRefresh() end end)
+    -- The view onto a picked part (ChatEditorPreview A.Focus) pans inside the clipping canvas; Escape ends it first.
+    ui.zoom.canvas = ui.canvas
+    P.PreviewToolbar.EscapeFits(ui.kit.opts, ui.zoom)
     local bar = P.PreviewToolbar.New(ui.header, {
         actions = ui.zoom.actions, views = VIEWS, view = function() return ui.view end, viewShown = Extras.Available,
         setView = function(view) Extras.Show(ui, view, true) end,
@@ -289,7 +295,8 @@ function Extras.Refresh(ui)
     PaintToolbar(ui)
     if ui.repaintChat and ui.runtimeRefresh and not ui.repaintingChat then
         ui.repaintChat, ui.repaintingChat = nil, true
-        ui.runtimeRefresh()
+        -- A part's zoom ended with its view: Fit repaints.
+        if not P.PreviewToolbar.FitPart(ui.zoom) then ui.runtimeRefresh() end
         ui.repaintingChat = nil
     end
 end
@@ -300,6 +307,8 @@ function Extras.Show(ui, view, select)
     local changed = ui.view ~= view
     ui.view = view
     if changed then
+        -- Another view ends a part's zoom (its pan belongs to the view it was picked in).
+        P.PreviewToolbar.FitPart(ui.zoom)
         P.ChatPreview.Select(ui, nil, true)
         Extras.Refresh(ui)
         -- The chat window skipped its paints while hidden: paint it now.

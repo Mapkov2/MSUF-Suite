@@ -103,6 +103,10 @@ function Paint.Fit(ui, width, height)
     local fit = math.min(2, math.max(1, ui.width - 24) / width, available / height)
     local scale = ui.zoom and ui.zoom:Scale(fit) or math.min(1, fit)
     ui.stage:SetScale(scale)
+    -- The view onto a picked part moves the stage by the zoom's pan (canvas units, the canvas clips it).
+    local zoom = ui.zoom
+    ui.stage:ClearAllPoints()
+    ui.stage:SetPoint("CENTER", ui.viewport, "CENTER", (zoom and zoom.x or 0) / scale, (zoom and zoom.y or 0) / scale)
     ui.canvasHeight = math.max(1, math.min(available, height * scale))
     ui.viewport:SetHeight(ui.canvasHeight)
 end
@@ -117,15 +121,16 @@ end
 -- After the measured fit: is the window visibly in the canvas? Not when a measured part lies far from the window
 -- (the stage over 3 times the window alone: a native tab or dock read before Blizzard laid it out), when a rect is
 -- missing, or when less than half the window (or of the canvas, for a larger window) is inside the canvas.
+-- The layout is judged without the zoom's pan: a picked part's pan moves the view, not the layout.
 local function Visible(ui, width, height)
-    local Finite, sample, canvas = P.Suite.Finite, ui.parts.sample, ui.canvas
+    local Finite, sample, canvas, zoom = P.Suite.Finite, ui.parts.sample, ui.canvas, ui.zoom
     if ui.stage:GetWidth() > 3 * width or ui.stage:GetHeight() > 3 * height then return false end
     local x, y, w, h = sample:GetRect()
     local cx, cy, cw, ch = canvas:GetRect()
     local scale = sample:GetEffectiveScale() / canvas:GetEffectiveScale()
     if not (Finite(x) and Finite(y) and Finite(w) and Finite(h) and Finite(cx) and Finite(cy) and Finite(cw)
         and Finite(ch) and Finite(scale)) then return false end
-    x, y, w, h = x * scale, y * scale, w * scale, h * scale
+    x, y, w, h = x * scale - (zoom and zoom.x or 0), y * scale - (zoom and zoom.y or 0), w * scale, h * scale
     return math.min(x + w, cx + cw) - math.max(x, cx) >= math.min(w, cw) / 2
         and math.min(y + h, cy + ch) - math.max(y, cy) >= math.min(h, ch) / 2
 end

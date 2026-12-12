@@ -189,6 +189,8 @@ function P.ActionBarsPreviewHost(ctx, shell, parent)
     ui.host:ClearAllPoints()
     ui.host:SetPoint("TOPLEFT", column, "TOPLEFT", PAD, -PAD)
     Adapter.preview, ui.shell = ui, shell
+    -- Maximize builds its own copy of the page: the copy that shows is the one the adapter drives.
+    column:HookScript("OnShow", function() Adapter.preview = ui end)
     ui.zoom = P.PreviewToolbar.NewZoom(function() ui.Paint() end)
     ui.zoomBar = P.PreviewToolbar.New(column, { actions = ui.zoom.actions })
     ui.zoomBar:SetPoint("TOPLEFT", column, "TOPLEFT", PAD, -PAD)

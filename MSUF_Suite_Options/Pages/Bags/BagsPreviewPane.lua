@@ -255,5 +255,7 @@ function Pane.New(shell, parent)
     view.motion = P.PreviewMotion.New(frame)
     frame:SetScript("OnSizeChanged", function() Fit(view) end)
     P.BagsAdapter.preview = view
+    -- Maximize builds its own copy of the page: the copy that shows is the one the adapter drives.
+    frame:HookScript("OnShow", function() P.BagsAdapter.preview = view end)
     return view
 end

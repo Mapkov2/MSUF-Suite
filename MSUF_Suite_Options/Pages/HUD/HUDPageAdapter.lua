@@ -1,6 +1,6 @@
 local _, P = ...
 -- The HUD tabs' shell adapters and preview columns (HUDPage.lua attaches them per tab).
---   P.HUDPageAdapter.For(ui, tab) -> adapter: search words, SelectInPreview (the tab's preview shows the
+--   P.HUDPageAdapter.For(tab) -> adapter: search words, SelectInPreview (the tab's preview shows the
 --     part's element: the HUD sample of that feature, the character window, the experience bar or the
 --     Skyriding HUD); on the tabs whose colors paint only with the Custom style (Tracker, Result card,
 --     Banner: colorStyle; Experience bar: its Custom style) the "Use Custom style" chip and the :::
@@ -180,9 +180,10 @@ end
 
 ------------------------------------------------------------------ adapter
 -- A search hit on a geometry key: the tab's preview shows that feature's sample, on the key's element.
-local function SelectInPreview(ui, tab)
+local function SelectInPreview(tab)
     return function(partKey, settingKey)
         if P.Combat() or not tab.preview then return false end
+        local ui = P.HUDMenu.ui
         local shared = ui.hudPreviews and ui.hudPreviews[tab.registry]
         if HUD_FEATURES[tab.registry] and shared then
             -- The sample that shows the part, its element selected (exact: the handle that edits the key).
@@ -266,9 +267,10 @@ local function PageSearch(tab)
     return api
 end
 
-function Adapter.For(ui, tab)
+-- Every hook reads the HUD page copy on screen (P.HUDMenu.ui): Maximize builds a second copy of the page.
+function Adapter.For(tab)
     local search = PageSearch(tab)
-    local adapter = { SelectInPreview = SelectInPreview(ui, tab),
+    local adapter = { SelectInPreview = SelectInPreview(tab),
         SearchApi = function() return search end }
     function adapter.Select(_, part, show)
         if show and part then adapter.SelectInPreview(part.key) end
@@ -277,6 +279,7 @@ function Adapter.For(ui, tab)
     -- The view onto a list pick or a search hit (EditorNav opts.view) on the sample tabs (zoom tools and a pan).
     if HUD_FEATURES[tab.registry] then
         function adapter.Focus(_, part)
+            local ui = P.HUDMenu.ui
             local shared = ui.hudPreviews and ui.hudPreviews[tab.registry]
             if shared then P.HUDPreview.Tools.Focus(shared.preview, part and part.key) end
         end
@@ -290,10 +293,12 @@ function Adapter.For(ui, tab)
     if tab.registry == "xpBar" then
         -- The inspector's Layer chip selects the bar, then opens MSUF's layer overview for it (owner rule 6).
         adapter.LayerOptions = function()
+            local ui = P.HUDMenu.ui
             local preview = ui.indicatorPreviews and ui.indicatorPreviews.xpBar
             return preview ~= nil and preview.LayerOptions() or nil
         end
         adapter.OpenLayer = function(_, anchor)
+            local ui = P.HUDMenu.ui
             local preview = ui.indicatorPreviews and ui.indicatorPreviews.xpBar
             return preview ~= nil and preview.OpenLayer(anchor)
         end
@@ -315,6 +320,7 @@ function Adapter.For(ui, tab)
         P.CharacterPanelEditors.Presence(adapter)
         -- One scope: the top-bar segment, a search or an old id that switches it also switches the preview's mode.
         adapter.OnScope = function(scope)
+            local ui = P.HUDMenu.ui
             if ui.characterPreview and ui.characterPreview.ChooseMode then ui.characterPreview:ChooseMode(scope) end
             if ui.scopeBar then ui.scopeBar:Refresh() end
         end

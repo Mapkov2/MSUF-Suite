@@ -879,4 +879,45 @@ do
     preview.kit:Release()
     Kind("item")
 end
+-- 17. Maximize, then Restore: Maximize builds a second copy of the page, Restore shows the first again. A list
+-- pick selects the element in the copy on screen, not in the hidden copy.
+do
+    local state = M.frame._msuf2WindowState
+    local function Reopen(to)
+        M.frame._msuf2WindowState = to
+        assert(M.SelectPage("home") and M.SelectPage("suite_tooltips"), "could not reopen the page " .. to)
+        mw:RunTimers(200)
+    end
+    -- The client fires OnShow down the shown copy's frames, from the one that differs from the other copy's.
+    local function FireShown(frame)
+        MenuWorld.FireScript(frame, "OnShow")
+        for _, child in ipairs({ frame:GetChildren() }) do
+            if child:IsShown() then FireShown(child) end
+        end
+    end
+    local function Copy(frame, other)
+        local theirs = {}
+        while other do
+            theirs[other] = true
+            other = other:GetParent()
+        end
+        while frame:GetParent() and not theirs[frame:GetParent()] do frame = frame:GetParent() end
+        return frame
+    end
+    local function Picks(shown, hidden, step)
+        assert(Nav.SelectPart("title", { show = true, view = true }), "the title cannot be selected after " .. step)
+        assert(shown.kit:Selected() == shown.handles.title and hidden.kit:Selected() ~= hidden.handles.title,
+            "after " .. step .. " a list pick does not select the title in the copy on screen")
+        Nav.SelectPart(mod.spec.global)
+    end
+    Reopen("maximized")
+    local second = Page.preview
+    assert(second and second ~= preview, "fixture: maximize did not build its own preview")
+    Picks(second, preview, "Maximize")
+    Reopen("normal")
+    FireShown(Copy(preview.root, second.root))
+    assert(Page.ui == ui and Page.preview == preview, "after Restore the Tooltips page drives the hidden maximized copy")
+    Picks(preview, second, "Restore")
+    M.frame._msuf2WindowState = state
+end
 print("ok suite_tooltips_basics_view_contract " .. flavor)

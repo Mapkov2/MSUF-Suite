@@ -12,16 +12,18 @@ local function Hud()
     local shared = page and page.hudPreviews and page.hudPreviews[ID]
     return shared and shared.preview.view
 end
+-- Each getter takes the editor copy (ui); the pages that keep one module pointer read the copy it names.
 local VIEWS = {
-    minimap = function() return ui.minimapPreview and ui.minimapPreview.state end,
+    minimap = function(copy) return copy.minimapPreview and copy.minimapPreview.state end,
     actionbars = function() return P.ActionBarsAdapter.preview.zoom end,
     bags = function() return P.BagsAdapter.preview.zoom end,
-    dataTexts = function() return ui.preview and ui.preview.view end,
-    nameplates = function() return ui.view end,
+    chat = function() return P.ChatEditorPreview.Current().zoom end,
+    dataTexts = function(copy) return copy.preview and copy.preview.view end,
+    nameplates = function(copy) return copy.view end,
     objectives = Hud, announcements = Hud, questProgress = Hud, afkScreen = Hud,
 }
 local listed = VIEWS[ID] ~= nil
-local view = listed and VIEWS[ID]() or nil
+local view = listed and VIEWS[ID](ui) or nil
 if not Check((mod.adapter.Focus ~= nil) == listed and (view ~= nil) == listed, ID .. ": the view onto a part is not wired as listed")
     or not view then
     return
@@ -41,3 +43,5 @@ Check(#panel.rows == 0 or zoomed and asked and asked ~= view.Fit(), ID .. ": no 
 model.SelectGlobal(ui)
 Check(view.part == nil and asked == nil, ID .. ": the whole object did not go back to Fit")
 view.Set = set
+-- (vii) picks the part again in each copy of the page after Maximize and Restore.
+return VIEWS[ID], zoomed

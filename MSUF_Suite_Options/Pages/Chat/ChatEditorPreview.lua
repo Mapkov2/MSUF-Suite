@@ -121,6 +121,23 @@ function A.Select(_, part)
     return true
 end
 
+-- The view onto a list pick or a search hit (EditorNav opts.view): the part's shown elements, in the view
+-- they live in (P.PreviewToolbar.FocusPart); part nil or Whole chat: Fit.
+function A.Focus(_, part)
+    local chat = current
+    if not (chat and chat.viewport:IsVisible()) or chat.inCombat or P.Combat() then return end
+    local key = part and part.key ~= (Mod().spec.global or "chat") and part.key or nil
+    local handles = {}
+    if key then
+        ShowView(chat, Extras().ViewOf(key))
+        for _, handle in ipairs(chat.handles) do
+            local meta = Meta().handles[HandleId(handle) or ""]
+            if meta and meta.part == key and Shown(handle) then handles[#handles + 1] = handle end
+        end
+    end
+    P.PreviewToolbar.FocusPart(chat.zoom, key, handles)
+end
+
 local function Focus(chat, entry)
     local axis = entry.axis
     local edit

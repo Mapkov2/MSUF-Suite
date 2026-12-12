@@ -292,6 +292,87 @@ ui.runtimeRefresh()
 unresolved = false
 Check(ui.parts.painter == nil, "a paint without rects counted as measured")
 Sees("a paint without rects")
+ui.runtimeRefresh()
+
+-- (f) The view onto a picked part (ChatEditorPreview A.Focus; a list pick with opts.view): the part's shown elements
+-- come to the canvas centre, in the view they live in, and the measured fit stays (the guard judges the layout
+-- without the part's pan). The far tab of (a) under a part's zoom still falls back to the window alone. A view switch,
+-- a zoom set by hand, Fit, Escape and the whole chat behave as on the other pages.
+local nav, zoom = P.EditorRegistry.Modules().chat.nav, ui.zoom
+Check(P.ChatEditor.adapter.Focus ~= nil, "the Chat editor has no view onto a picked part (adapter.Focus)")
+local function Pick(key) nav.SelectPart(key, { show = true, view = true }) mw:RunTimers() end
+local function Measured()
+    local left, right, top, bottom = Suite.Suite.ChatPreviewBounds(ui.parts, ui.stage)
+    return left ~= nil and math.abs(ui.stage:GetWidth() - (right - left + 24)) < .01
+        and math.abs(ui.stage:GetHeight() - (top - bottom + 24)) < .01
+end
+local function Centred(label, key)
+    local left, bottom, right, top
+    for _, handle in ipairs(ui.handles) do
+        local meta = P.ChatPreviewMeta.handles[P.ChatEditorPreview.HandleId(handle) or ""]
+        local l, b, r, t = Screen(handle)
+        if l and meta and meta.part == key and handle:IsVisible() and handle.hitVisible ~= false then
+            left, bottom = math.min(left or l, l), math.min(bottom or b, b)
+            right, top = math.max(right or r, r), math.max(top or t, t)
+        end
+    end
+    local cl, cb, cr, ct = Screen(ui.canvas)
+    local dx, dy = left and (left + right - cl - cr) / 2, left and (bottom + top - cb - ct) / 2
+    Check(zoom.part == key and zoom.partScale and zoom.partScale > zoom.Fit(), label .. ": the list pick did not zoom in")
+    Check(dx and math.abs(dx) < 1 and math.abs(dy) < 1,
+        ("%s: the picked part is %s, %s from the canvas centre"):format(label, tostring(dx), tostring(dy)))
+end
+Pick("sidebar")
+Centred("the Button sidebar", "sidebar")
+Check(Measured(), "the Button sidebar's pan made the visibility guard fall back to the window alone")
+tabs[2]:ClearAllPoints()
+tabs[2]:SetPoint("BOTTOMLEFT", dock, "BOTTOMLEFT", 1500, -6)
+ui.runtimeRefresh()
+Check(not Measured() and ui.stage:GetWidth() < 3 * config.windowWidth, "under a part's zoom a far tab did not fall back")
+LayTab(2)
+ui.runtimeRefresh()
+Check(Measured() and zoom.part == "sidebar", "the dock laid out again: the part's zoom did not keep the measured fit")
+Pick("chat")
+Check(zoom.part == nil and zoom.partScale == nil and zoom.x == 0 and zoom.y == 0, "Whole chat did not go back to Fit")
+Sees("Whole chat after a part's zoom")
+assert(P.SetMany("chat", { styleBubbles = true, bubbleStyleNearby = true, bubbleStyleYell = true }))
+mw:RunTimers()
+Pick("input")
+Pick("bubbles")
+Check(ui.view == "bubbles", "the Speech bubbles pick did not show their view")
+Centred("the Speech bubbles", "bubbles")
+-- Their whole stage is the part (centred at any zoom): the pan itself must move the view's stage.
+local function Centre(region) local l, b, r, t = Screen(region) return (l + r) / 2, (b + t) / 2 end
+local bx, by = Centre(ui.targets.bubbleNearby)
+zoom.Pan(zoom.x + 30, zoom.y - 20)
+local ax, ay = Centre(ui.targets.bubbleNearby)
+local k = ui.canvas:GetEffectiveScale()
+Check(math.abs(ax - bx - 30 * k) < .01 and math.abs(ay - by + 20 * k) < .01, "the Speech bubbles do not move by the zoom's pan")
+P.ChatPreviewExtras.Show(ui, "chat", true)
+mw:RunTimers()
+Check(zoom.part == nil and zoom.partScale == nil and zoom.x == 0 and zoom.y == 0, "switching the view kept the part's zoom")
+Pick("input")
+Centred("the input line", "input")
+Check(Measured(), "the input line's pan made the visibility guard fall back to the window alone")
+Check(ui.kit.opts.keydown(ui.viewport, "ESCAPE") == true and zoom.part == nil and zoom.x == 0,
+    "Escape did not end the part's zoom first")
+-- The copy in combat (its PLAYER_REGEN_DISABLED) or hidden: the adapter's view does nothing.
+local input, Focus = P.EditorRegistry.Modules().chat.registry.Part("input"), P.ChatEditor.adapter.Focus or function() end
+ui.inCombat = true
+Focus(nil, input)
+ui.inCombat = false
+ui.viewport:Hide()
+Focus(nil, input)
+ui.viewport:Show()
+Check(zoom.part == nil and zoom.partScale == nil, "the adapter's view zoomed in combat or while its copy was hidden")
+Pick("input")
+One()
+local hand = zoom.x
+Pick("sidebar")
+Check(zoom.part == nil and zoom.selected == 1 and zoom.x == hand, "a list pick moved a zoom set by hand")
+Fit()
+Check(zoom.part == nil and not zoom.hand and zoom.x == 0 and zoom.y == 0, "Fit did not end the zoom set by hand")
+Sees("Fit after the part's zoom")
 
 assert(#failed == 0, table.concat(failed, "\n"))
 print(("Chat preview visibility %s: %d checks"):format(flavor, checks))

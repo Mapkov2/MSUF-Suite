@@ -101,7 +101,7 @@ local function Shell(ui, tab)
     ui.panels[tab.id] = panel
     local preview = tab.preview and P.HUDPagePreview.For(ui, tab) or nil
     shell = P.EditorShell.Attach(ui.ctx, { module = tab.registry, body = panel, title = tab.label, preview = preview,
-        adapter = P.HUDPageAdapter.For(ui, tab) or nil })
+        adapter = P.HUDPageAdapter.For(tab) or nil })
     if mod.adapter.RowShown then P.MergedRows.Watch(ui.ctx, tab.registry) end
     shell.hudTab = tab
     ui.shells[tab.id] = shell
@@ -252,6 +252,8 @@ function Page.Build(ctx)
     body:SetPoint("TOPLEFT", section, "TOPLEFT", 12, -8)
     body:SetPoint("BOTTOMRIGHT", section, "BOTTOMRIGHT", -12, 8)
     ui.body = body
+    -- Maximize builds its own copy of the page: the copy that shows is the one the tabs' adapters drive.
+    body:HookScript("OnShow", function() Page.ui = ui end)
     P.EditorShell.FillPage(ctx, ui, builder, section, PAGE)
     Choose(ui, selected)
     return ui

@@ -798,9 +798,6 @@ mod.adapter.SelectInPreview = selectInPreview
 local landed = dofile(root .. "/tools/tests/editor_shell_hooks.lua").Run({ mod = mod, ui = ui, Nav = Nav, Registry = Registry,
     Rows = Rows, Inspector = Inspector, AllSettings = AllSettings, P = P, mw = mw, Check = Check, Click = Click,
     SetScope = SetScope, RowOf = RowOf, scopes = scopes, global = global, OpenAll = OpenAll, resolvers = resolvers })
--- The Frame group's Anchor, Visibility and Opacity: their order and the moved settings' old routes.
-assert(loadfile(root .. "/tools/tests/editor_frame_parts_checks.lua"))({ P = P, M = M, mw = mw, mod = mod, ui = ui,
-    Registry = Registry, Nav = Nav, Check = Check, SetScope = SetScope })
 
 ------------------------------------------------------------------ (i)-(iv) layout, exact fields, MSUF Colors
 -- Columns at every menu width, the preview column's scroll, the exact fields under the preview
@@ -815,7 +812,8 @@ assert(loadfile(root .. "/tools/tests/element_list_queue_checks.lua"))({ P = P, 
 
 ------------------------------------------------------------------ (vi) the view onto a picked part
 -- On the pages whose preview zooms and pans (editor_view_checks.lua); then All settings' sections (editor_all_settings_checks.lua).
-assert(loadfile(root .. "/tools/tests/editor_view_checks.lua"))({ P = P, ui = ui, mod = mod, panel = panel, Check = Check, ID = ID })
+local ViewOf, viewKey = assert(loadfile(root .. "/tools/tests/editor_view_checks.lua"))({ P = P, ui = ui, mod = mod,
+    panel = panel, Check = Check, ID = ID })
 assert(loadfile(root .. "/tools/tests/editor_all_settings_checks.lua"))(env, P, mod, ui, Check, ID, OpenAll, scopes)
 
 ------------------------------------------------------------------ (vii) maximize, then restore
@@ -828,8 +826,38 @@ do
         Check(M.SelectPage("home") and M.SelectPage(mod.page), "could not reopen the page " .. to)
         mw:RunTimers(200)
     end
+    -- A list pick with opts.view zooms the view of the copy on screen, not the hidden copy's (each copy's view as built).
+    -- The checks before may have left a part in view on this copy: back to Fit first.
+    if ViewOf and viewKey then Nav.SelectPart(nil, { view = true }) end
+    local views = { ViewOf and viewKey and ViewOf(ui) }
+    local function Zooms(shown, step)
+        if not (views[1] and views[2]) then return end
+        Nav.SelectPart(viewKey, { show = true, view = true })
+        Check(views[shown].part == viewKey and views[3 - shown].part ~= viewKey,
+            "after " .. step .. " a list pick does not zoom the view of the copy on screen")
+        Nav.SelectPart(nil, { view = true })
+    end
+    -- The client fires OnShow down the shown copy's frames (from the one that differs from the other copy's).
+    local function FireShown(frame)
+        MenuWorld.FireScript(frame, "OnShow")
+        for _, child in ipairs({ frame:GetChildren() }) do
+            if child:IsShown() then FireShown(child) end
+        end
+    end
+    local function Copy(frame, other)
+        local theirs = {}
+        while other do
+            theirs[other] = true
+            other = other:GetParent()
+        end
+        while frame:GetParent() and not theirs[frame:GetParent()] do frame = frame:GetParent() end
+        return frame
+    end
     Reopen("maximized")
     if Check(Nav.ui ~= ui, "fixture: maximize did not build its own copy of the editor") then
+        views[2] = views[1] and ViewOf(Nav.ui)
+        Check(not views[1] or views[2] ~= views[1], "fixture: the maximized copy shares the view of the first")
+        Zooms(2, "Maximize")
         Reopen("normal")
         -- The fixture does not dispatch OnShow to the shown copy's frames; the client does.
         MenuWorld.FireScript(ui.body, "OnShow")
@@ -843,9 +871,18 @@ do
             section.IsVisible = own
             Check(asked, "after Restore the page fits the hidden maximized copy")
         end
+        -- The page copy whose view was picked first (a HUD tab's search may have rebuilt the page since `ui`).
+        if views[2] then FireShown(Copy(views[1].canvas, views[2].canvas)) end
+        Zooms(1, "Restore")
     end
     M.frame._msuf2WindowState = state
 end
+
+------------------------------------------------------------------ (viii) the Frame group's parts
+-- Anchor, Visibility and Opacity: their order and the moved settings' old routes. The last check: the old route of a
+-- section that no longer exists (objectives) makes MSUF's search build the page anew.
+assert(loadfile(root .. "/tools/tests/editor_frame_parts_checks.lua"))({ P = P, M = M, mw = mw, mod = mod, ui = ui,
+    Registry = Registry, Nav = Nav, Check = Check, SetScope = SetScope })
 
 if #failures > 0 then
     for index = 1, math.min(#failures, 60) do print("FAIL " .. failures[index]) end

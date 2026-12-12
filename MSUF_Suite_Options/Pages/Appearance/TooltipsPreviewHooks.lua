@@ -241,6 +241,9 @@ function Page.Preview(shell, parent, skin)
     Hooks(shell, host)
     Page.lastSelected = nil
     Page.preview = P.TooltipPreview.Build(host, skin)
+    -- Maximize builds its own copy of the page: the copy that shows is the one the editor drives.
+    local preview = Page.preview
+    frame:HookScript("OnShow", function() Page.ui, Page.preview, Page.lastSelected = shell, preview, preview.kit:Selected() end)
     P.TooltipsPreviewGrips.Attach(Page.preview)
     P.TooltipLineOrder.Attach(Page.preview)
     P.TooltipPreviewLayout.Place(Page.preview)
