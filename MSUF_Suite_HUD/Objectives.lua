@@ -13,6 +13,8 @@ local IN_COMBAT = { inCombat = true }
 -- The objective tracker module: events, the refresh flow and the lifecycle
 -- (see ObjectivesData.lua for how the files fit together).
 
+local SyncWorkEvents
+
 ------------------------------------------------------------------ refresh flow
 local function Flush(self)
     self.flushJob:Clear()
@@ -55,6 +57,7 @@ local function StopMythicPlus(self)
     MythicPlus.Stop(self)
     self.previousFlat = nil
     MarkAllDirty(self)
+    SyncWorkEvents(self)
     return true
 end
 
@@ -63,6 +66,7 @@ local function StopRaid(self)
     Raid.Stop(self)
     self.previousFlat = nil
     MarkAllDirty(self)
+    SyncWorkEvents(self)
     return true
 end
 
@@ -82,6 +86,7 @@ local function ShowRaid(self)
     CancelPending(self)
     self.timedRows, self.previousFlat = nil, nil
     Raid.Show(self)
+    SyncWorkEvents(self)
     self.scroll:SetVerticalScroll(0)
     Render(self)
     return true
@@ -100,6 +105,7 @@ local function StartMythicPlus(self, mapID)
     self.timedRows = nil
     self.previousFlat = nil
     MythicPlus.Start(self, mapID)
+    SyncWorkEvents(self)
     self.scroll:SetVerticalScroll(0)
     Render(self)
     return true
@@ -404,23 +410,21 @@ local function ContentSignature(c)
         .. ":" .. tostring(c.groupReadyQuests) .. ":" .. tostring(c.showQuestObjectiveIcons)
 end
 
-local TRACKER_EVENTS = {
-    "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE", "QUEST_WATCH_LIST_CHANGED",
-    "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_AUTOCOMPLETE", "SUPER_TRACKING_CHANGED", "ZONE_CHANGED",
-    "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "QUEST_POI_UPDATE", "SCENARIO_BONUS_VISIBILITY_UPDATE",
-    "SCENARIO_UPDATE", "SCENARIO_CRITERIA_UPDATE", "ACTIVE_DELVE_DATA_UPDATE", "TRACKED_ACHIEVEMENT_UPDATE",
-    "UPDATE_ALL_UI_WIDGETS", "UPDATE_UI_WIDGET",
-    "CRITERIA_UPDATE", "ACHIEVEMENT_EARNED", "CONTENT_TRACKING_UPDATE", "SCENARIO_POI_UPDATE",
+local PIN_EVENTS = { "QUEST_LOG_UPDATE", "QUEST_REMOVED", "QUEST_TURNED_IN" }
+local MPLUS_SCENARIO_EVENTS = { "SCENARIO_UPDATE", "SCENARIO_CRITERIA_UPDATE", "SCENARIO_POI_UPDATE" }
+local ACHIEVEMENT_EVENTS = { "TRACKED_ACHIEVEMENT_UPDATE", "CRITERIA_UPDATE", "ACHIEVEMENT_EARNED" }
+local RECIPE_EVENTS = not NS.Client.isForever
+    and { "TRACKED_RECIPE_UPDATE", "BAG_UPDATE_DELAYED", "CURRENCY_DISPLAY_UPDATE", "ITEM_DATA_LOAD_RESULT" } or nil
+local LIST_EVENTS = {
+    "QUEST_WATCH_UPDATE", "QUEST_WATCH_LIST_CHANGED",
+    "QUEST_ACCEPTED", "QUEST_AUTOCOMPLETE", "SUPER_TRACKING_CHANGED", "ZONE_CHANGED",
+    "ZONE_CHANGED_INDOORS", "QUEST_POI_UPDATE", "SCENARIO_BONUS_VISIBILITY_UPDATE",
+    "ACTIVE_DELVE_DATA_UPDATE", "CONTENT_TRACKING_UPDATE",
 }
-if not NS.Client.isForever then
-    for _, event in ipairs({ "TRACKED_RECIPE_UPDATE", "BAG_UPDATE_DELAYED", "CURRENCY_DISPLAY_UPDATE", "ITEM_DATA_LOAD_RESULT" }) do
-        TRACKER_EVENTS[#TRACKER_EVENTS + 1] = event
-    end
-end
 -- The events of the sources in ObjectivesContent.lua.
 for event, sources in pairs(O.CONTENT_EVENTS) do
     EVENT_SOURCES[event] = sources
-    TRACKER_EVENTS[#TRACKER_EVENTS + 1] = event
+    LIST_EVENTS[#LIST_EVENTS + 1] = event
 end
 for event in pairs(O.COLLECTED_EVENTS) do EVENT_SOURCES[event] = COLLECTIBLE_SOURCES end
 local MYTHIC_PLUS_EVENTS = {
@@ -445,11 +449,41 @@ local function RaidCombatPauseWanted(self, event)
     return not Raid or not Raid.Detect(self)
 end
 
+local function SetEventGroup(self, key, list, enabled)
+    local state = self.eventState
+    if not state or state[key] == enabled then return end
+    state[key] = enabled
+    for i = 1, #list do
+        if enabled then
+            self.context:Event(list[i], Event, IN_COMBAT)
+        else
+            self.context:RemoveEvent(list[i])
+        end
+    end
+end
+
+local function SetSingleEvent(self, key, event, enabled, handler)
+    local state = self.eventState
+    if not state or state[key] == enabled then return end
+    state[key] = enabled
+    if enabled then
+        self.context:Event(event, handler or Event, IN_COMBAT)
+    else
+        self.context:RemoveEvent(event)
+    end
+end
+
 -- The events of collected items (ObjectivesContent.lua) are heard only while
 -- collectibles are shown and the tracker works.
 local function SyncCollectedEvents(self, enabled)
+    local want = enabled and self.config.showCollectibles == true
+    local state = self.eventState
+    if state then
+        if state.collected == want then return end
+        state.collected = want
+    end
     for event in pairs(O.COLLECTED_EVENTS) do
-        if enabled and self.config.showCollectibles then
+        if want then
             self.context:Event(event, Event, IN_COMBAT)
         else
             self.context:RemoveEvent(event)
@@ -457,38 +491,28 @@ local function SyncCollectedEvents(self, enabled)
     end
 end
 
-local function SetWorkEvents(self, enabled)
-    SyncCollectedEvents(self, enabled)
-    for _, event in ipairs(TRACKER_EVENTS) do
-        if event ~= "PLAYER_ENTERING_WORLD" and event ~= "ZONE_CHANGED_NEW_AREA" then
-            if enabled then
-                self.context:Event(event, Event, IN_COMBAT)
-            else
-                self.context:RemoveEvent(event)
-            end
-        end
-    end
-    if MythicPlus then
-        for _, event in ipairs(MYTHIC_PLUS_EVENTS) do
-            if enabled then
-                self.context:Event(event, Event, IN_COMBAT)
-            else
-                self.context:RemoveEvent(event)
-            end
-        end
-    end
-    if enabled then
-        self.context:Event("GROUP_ROSTER_UPDATE", M.SuppressNative, IN_COMBAT)
-    else
-        self.context:RemoveEvent("GROUP_ROSTER_UPDATE")
-    end
+local WIDGET_EVENTS = { "UPDATE_UI_WIDGET", "UPDATE_ALL_UI_WIDGETS" }
+
+SyncWorkEvents = function(self)
+    local working = not self.pausedForRaidCombat
+    local listMode = working and not self.raidActive and not self.mplusActive
+    local c = self.config
+    SyncCollectedEvents(self, working)
+    SetEventGroup(self, "pin", PIN_EVENTS, working)
+    SetEventGroup(self, "mplusScenario", MPLUS_SCENARIO_EVENTS, listMode or (working and self.mplusActive == true))
+    SetEventGroup(self, "list", LIST_EVENTS, listMode)
+    SetEventGroup(self, "achievements", ACHIEVEMENT_EVENTS, listMode and c.showAchievements == true)
+    if RECIPE_EVENTS then SetEventGroup(self, "recipes", RECIPE_EVENTS, listMode and c.showRecipes == true) end
+    SetEventGroup(self, "widgets", WIDGET_EVENTS, listMode and c.showScenario == true)
+    if MythicPlus then SetEventGroup(self, "mplus", MYTHIC_PLUS_EVENTS, working) end
+    SetSingleEvent(self, "roster", "GROUP_ROSTER_UPDATE", working, M.SuppressNative)
 end
 
 UpdateRaidCombatPause = function(self, event)
     local wanted = RaidCombatPauseWanted(self, event)
     if wanted == self.pausedForRaidCombat then return wanted end
     self.pausedForRaidCombat = wanted
-    SetWorkEvents(self, not wanted)
+    SyncWorkEvents(self)
     CancelPending(self)
     self.timedRows = nil
     self.previousFlat = nil
@@ -559,7 +583,7 @@ function M:Enable()
     self.retheme = true
     LoadCollapseState(self)
     O.LoadQuestFocus(self)
-    self.pausedForRaidCombat = false
+    self.pausedForRaidCombat, self.eventState = false, {}
     self.context:Event("PLAYER_ENTERING_WORLD", Event, IN_COMBAT)
     self.context:Event("ZONE_CHANGED_NEW_AREA", Event, IN_COMBAT)
     self.context:Event("UI_SCALE_CHANGED", ScaleChanged, IN_COMBAT)
@@ -567,7 +591,7 @@ function M:Enable()
     self.context:Event("PLAYER_REGEN_ENABLED", RaidCombatEvent, IN_COMBAT)
     self.context:Event("ENCOUNTER_START", Event, IN_COMBAT)
     self.context:Event("ENCOUNTER_END", Event, IN_COMBAT)
-    SetWorkEvents(self, true)
+    SyncWorkEvents(self)
     self.context:Event("ADDON_LOADED", NativeAddonLoaded, IN_COMBAT)
     if NS.Client.isForever then self.context:Event("INPUT_DEVICE_INTERFACE_TRANSITION", M.SuppressNative, IN_COMBAT) end
     self:SuppressNative()
@@ -588,7 +612,8 @@ function M:Refresh()
     UpdateMinimapDock(self)
     self.retheme = true
     if UpdateRaidCombatPause(self) then return end
-    SyncCollectedEvents(self, true)
+    SyncCollectedEvents(self, not self.pausedForRaidCombat)
+    SyncWorkEvents(self)
     local c = self.config
     local mapID = MythicPlus and MythicPlus.Detect(self)
     if mapID then
@@ -626,7 +651,7 @@ function M:Refresh()
 end
 
 function M:Disable()
-    self.wantsMapDock = nil
+    self.wantsMapDock, self.eventState = nil, nil
     self.scenarioWidgetSetID, self.scenarioTopWidgetSetID = nil, nil
     O.UpdateQuestItem(self, true)
     if MythicPlus then MythicPlus.Stop(self) end

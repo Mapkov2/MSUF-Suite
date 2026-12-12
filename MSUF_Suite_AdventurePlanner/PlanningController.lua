@@ -76,7 +76,7 @@ local function Arm(self)
             self.context:Event(event, Queue)
         end
     end
-    if NS.Client.isForever then self.context:Event("UNIT_NAME_UPDATE", Queue) end
+    if NS.Client.isForever then self.context:Event("UNIT_NAME_UPDATE", Queue, nil, "player") end
     self.context:Event("READY_CHECK", Ready)
 end
 
