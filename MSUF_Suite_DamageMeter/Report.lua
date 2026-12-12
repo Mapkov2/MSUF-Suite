@@ -66,6 +66,7 @@ end
 -- value format; the percent always shows, as in the breakdown.
 local sink = { valueText = {} }
 function sink.valueText:SetText(text) self.text = text end
+function sink.valueText:SetFormattedText(pattern, ...) self.text = format(pattern, ...) end
 
 local function ValueText(win, session, source)
     if win.meterType == D.TYPE.Deaths then

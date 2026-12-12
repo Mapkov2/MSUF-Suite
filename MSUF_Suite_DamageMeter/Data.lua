@@ -137,12 +137,40 @@ end
 local TIMER_FORMAT = NS.DamageMeterTimerFormat or { PLAIN = 1, PARENTHESES = 2, BRACKETS = 3, BRACES = 4 }
 D.TIMER_FORMAT = TIMER_FORMAT
 local clockFormats = { [TIMER_FORMAT.PARENTHESES] = "(%s)", [TIMER_FORMAT.BRACKETS] = "[%s]", [TIMER_FORMAT.BRACES] = "{%s}" }
+local clockShort = { [TIMER_FORMAT.PLAIN] = "%d:%02d", [TIMER_FORMAT.PARENTHESES] = "(%d:%02d)",
+    [TIMER_FORMAT.BRACKETS] = "[%d:%02d]", [TIMER_FORMAT.BRACES] = "{%d:%02d}" }
+local clockLong = { [TIMER_FORMAT.PLAIN] = "%d:%02d:%02d", [TIMER_FORMAT.PARENTHESES] = "(%d:%02d:%02d)",
+    [TIMER_FORMAT.BRACKETS] = "[%d:%02d:%02d]", [TIMER_FORMAT.BRACES] = "{%d:%02d:%02d}" }
+local clockShortTenths = { [TIMER_FORMAT.PLAIN] = "%d:%02d.%d", [TIMER_FORMAT.PARENTHESES] = "(%d:%02d.%d)",
+    [TIMER_FORMAT.BRACKETS] = "[%d:%02d.%d]", [TIMER_FORMAT.BRACES] = "{%d:%02d.%d}" }
+local clockLongTenths = { [TIMER_FORMAT.PLAIN] = "%d:%02d:%02d.%d", [TIMER_FORMAT.PARENTHESES] = "(%d:%02d:%02d.%d)",
+    [TIMER_FORMAT.BRACKETS] = "[%d:%02d:%02d.%d]", [TIMER_FORMAT.BRACES] = "{%d:%02d:%02d.%d}" }
 
 function D.CombatClock(seconds, timerFormat, tenths)
     local text = D.Clock(seconds)
     if tenths then text = text .. "." .. tenths end
     local wrapper = clockFormats[timerFormat]
     return wrapper and format(wrapper, text) or text
+end
+
+function D.SetCombatClock(fontString, seconds, timerFormat, tenths)
+    seconds = floor(seconds)
+    local fmt = timerFormat or TIMER_FORMAT.PLAIN
+    if seconds >= 3600 then
+        local h, m, s = floor(seconds / 3600), floor(seconds / 60) % 60, seconds % 60
+        if tenths then
+            fontString:SetFormattedText(clockLongTenths[fmt] or clockLongTenths[TIMER_FORMAT.PLAIN], h, m, s, tenths)
+        else
+            fontString:SetFormattedText(clockLong[fmt] or clockLong[TIMER_FORMAT.PLAIN], h, m, s)
+        end
+    else
+        local m, s = floor(seconds / 60), seconds % 60
+        if tenths then
+            fontString:SetFormattedText(clockShortTenths[fmt] or clockShortTenths[TIMER_FORMAT.PLAIN], m, s, tenths)
+        else
+            fontString:SetFormattedText(clockShort[fmt] or clockShort[TIMER_FORMAT.PLAIN], m, s)
+        end
+    end
 end
 
 -- Blizzard ships localized meter strings with Blizzard_DamageMeter on every

@@ -316,7 +316,7 @@ SessionUpdated = function(self, _, meterType, sessionID)
             if not clean and not win.dirty and kind ~= D.THREAT then clean = true end
         end
     end
-    if dirty then D.RequestPaint() end
+    if dirty and not paintJob.pending then D.RequestPaint() end
     if not clean and paintJob.pending then MuteSessionUpdates() end
 end
 local function CurrentUpdated(self)

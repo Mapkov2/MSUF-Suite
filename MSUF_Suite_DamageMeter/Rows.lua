@@ -30,7 +30,16 @@ local ranks = setmetatable({}, {
     end
 })
 D.ranks = ranks
+local percents = setmetatable({}, {
+    __index = function(list, value)
+        local text = value .. "%"
+        list[value] = text
+        return text
+    end
+})
+D.percents = percents
 local separators = { [VALUE_FORMAT.PARENTHESES] = "%s (%s)", [VALUE_FORMAT.BAR] = "%s | %s" }
+local separatorsPct = { [VALUE_FORMAT.PARENTHESES] = "%s (%s) %d%%", [VALUE_FORMAT.BAR] = "%s | %s %d%%" }
 -- The values of the custom layout, in the valueOrder choices' order.
 local TOTAL, RATE, PERCENT = 1, 2, 3
 local customOrders = {
@@ -493,7 +502,7 @@ local function PaintValueColumns(row, meterType, total, rate, denominator)
         row.mB = plainRate and rate or nil
     end
     if not row.percentPainted or row.mP ~= percent then
-        row.percentText:SetText(percent and format("%d%%", percent) or "")
+        row.percentText:SetText(percent and percents[percent] or "")
         row.mP, row.percentPainted = percent, true
     end
 end
@@ -536,12 +545,8 @@ local function SetCustomValueText(row, meterType, total, perSecond, denominator,
     local totalText = Abbreviate(total)
     local rateText
     if not countOnly then rateText = Abbreviate(rate) end
-    local percentText = percent and format("%d%%", percent)
-    if allPlain then
-        row.valueText:SetText(format(plan.pattern, plan.args(totalText, rateText, percentText)))
-    else
-        row.valueText:SetFormattedText(plan.pattern, plan.args(totalText, rateText, percentText))
-    end
+    local percentText = percent and percents[percent]
+    row.valueText:SetFormattedText(plan.pattern, plan.args(totalText, rateText, percentText))
 end
 
 -- Value formats: per second only, primary only, "a (b)", "a | b", or the
@@ -574,9 +579,15 @@ function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPer
         if a == row.mA and b == row.mB and percent == row.mP and fmt == row.mF then return end
         row.mA, row.mB, row.mP, row.mF = a, b, percent, fmt
         local value = Abbreviate(a)
-        if two then value = format(separators[fmt], value, Abbreviate(b)) end
-        if percent then value = format("%s %d%%", value, percent) end
-        text:SetText(value)
+        if two and percent then
+            text:SetFormattedText(separatorsPct[fmt], value, Abbreviate(b), percent)
+        elseif two then
+            text:SetFormattedText(separators[fmt], value, Abbreviate(b))
+        elseif percent then
+            text:SetFormattedText("%s %d%%", value, percent)
+        else
+            text:SetText(value)
+        end
         return
     end
     row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
@@ -749,7 +760,11 @@ function D.PaintGroup(row, entry, maxAmount, total, duration, meterType, targetA
         -- Target hover always shows damage, even when the meter displays only DPS.
         local percent = Percent(entry.amount, total, true)
         local amount = Abbreviate(entry.amount)
-        row.valueText:SetText(percent and format("%s %d%%", amount, percent) or amount)
+        if percent then
+            row.valueText:SetFormattedText("%s %d%%", amount, percent)
+        else
+            row.valueText:SetText(amount)
+        end
         row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
         return
     end

@@ -24,7 +24,7 @@ local Public, Finite = S.Public, S.Finite
 local IsSecret = NS.IsSecret
 local Abbreviate = D.Abbreviate
 local VALUE_FORMAT = D.VALUE_FORMAT
-local floor, format, sort, min = math.floor, string.format, table.sort, math.min
+local floor, sort, min = math.floor, table.sort, math.min
 local UPDATE_DELAY = .2
 -- Omen's red pull bar; its text a lighter red that reads on any bar color.
 local PULL_R, PULL_G, PULL_B = .86, .16, .12
@@ -41,6 +41,8 @@ end
 -- The value formats that show a second value: there it is the threat points.
 local SECOND_VALUE = { [VALUE_FORMAT.PARENTHESES] = "%s (%s)", [VALUE_FORMAT.BAR] = "%s | %s",
     [VALUE_FORMAT.CUSTOM] = "%s (%s)" }
+local SECOND_VALUE_PCT = { [VALUE_FORMAT.PARENTHESES] = "%d%% (%s)", [VALUE_FORMAT.BAR] = "%d%% | %s",
+    [VALUE_FORMAT.CUSTOM] = "%d%% (%s)" }
 
 local RAID, PARTY, PARTY_PET = {}, {}, {}
 for i = 1, 40 do RAID[i] = "raid" .. i end
@@ -234,9 +236,11 @@ function D.PaintThreatValue(row, source, maxAmount)
     local share = floor(percent + .5)
     if share == row.mP and points == row.mA and -fmt == row.mF then return end
     row.mP, row.mA, row.mF = share, points, -fmt
-    local text = format("%d%%", share)
-    if second then text = format(second, text, Abbreviate(points)) end
-    row.valueText:SetText(text)
+    if second then
+        row.valueText:SetFormattedText(SECOND_VALUE_PCT[fmt], share, Abbreviate(points))
+    else
+        row.valueText:SetText(D.percents[share])
+    end
 end
 
 -- One paint per UPDATE_DELAY for every threat event since the last one; all

@@ -436,7 +436,11 @@ function D.SetTimerText(win, seconds)
     if seconds == win.timerSecond then return end
     win.timerSecond = seconds
     local timerFormat = M.config.headerTimerFormat or D.TIMER_FORMAT.PARENTHESES
-    win.timer:SetText(seconds and seconds > 0 and D.CombatClock(seconds, timerFormat) or "")
+    if seconds and seconds > 0 then
+        D.SetCombatClock(win.timer, seconds, timerFormat)
+    else
+        win.timer:SetText("")
+    end
 end
 
 function D.SetShown(win, show)
@@ -624,6 +628,9 @@ function D.ApplyHover(win, deferred)
     if fade ~= win.faded then
         win.faded, win.dirty = fade, true
         win.frame:SetAlpha(fade and 0 or 1)
+        win.body:SetShown(not fade)
+        win.border:SetShown(not fade)
+        win.bg:SetShown(not fade)
         if not fade then
             win.filteredCache, win.targetCache = nil, nil
             D.InvalidateTargets()
