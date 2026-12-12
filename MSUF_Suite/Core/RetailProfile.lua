@@ -4,7 +4,7 @@ local _, Suite = ...
 Suite.RetailProfileModuleCompact =
     (
         [[MSUFM1:MSUF3:tL1bjGtZeh5G1jk96u5pj5XxRKgzM1aO0nKkaDSa2rzTsKVTp26836uKbE/U3kVuVrGLxc3mJk9VteGXIMhDnuwggiEgF0mWFEs2LAVS7BaQC/IS6MFPeUqCPDhI8hA]] ..
-        [[ggf1APtgKMFn//6/Lv9bebAWBdRqYKZL7stZ/+f7rWuvvnvmTSbioNfuX55/2N7N1cD4NVw/+On2xXIXT2Tz49bMIvv6ti4dwspkH0Ze16o2/Xs+DXhD9vePn8sHXj5/KL//R2TKcLdb]] ..
+        [[ggf1APtgKMFn//6/Lv9bebAWBdRqYKZL7stZ/+f7rWuvvnvmTSbioNfuX55/2N7N1cD4NVw/+On2xXIXT2Tz49bMIvv6ti4dwspkH0Zf16o2/Xs+DXhD9vePn8sHXj5/KL//R2TKcLdb]] ..
         [[vXQQL/2YeTHbnd8Hs9m59+POn8zC8f3kWjf15cDg5e5xN1neH/2Hr4Xl9NxvXg+f+nb8KflPfV50tomC1Fj9sK9Nwse7Pvgi+UX+cLSbhY5+e0XwIVuM7f7FuBO+C+a/rWzu3m9l8cnL]] ..
         [[nrzur2Tt//Kx/2rbW/uo2WJ/OorW/GAf/QN+j3/Hjzgj/8Pi59AvHT99viLn647sB3r+7oE/D1Nk4nIer8yn+kyRr/Y2Vv7gN/ubrv7FZzNZ/88yfz24XB/KW0c+0b1fhZnka+Ou747m]] ..
         [[Y4m/pQTRni/F8Mwk6c/85WO3OonCzEBSMxqsgWOxOxVzXuyu8+1zQIVidhhtx38l8Nr7/rUp0Fz62wnWwPV2I/31T+3wjvj5eLufP21rwtAxXa/xVv6wuLgjWnXC5WUaa7Nsq3lYTPNz]] ..
@@ -284,10 +284,10 @@ Suite.RetailProfileModuleCompact =
         [[qhdWRt1m0q1ZXSdI0dAoVXCwIxVX42dIFDatgZ5IFSDDlX8ql0FDfBDPVZxG76aFlYZuktqd7S0AdMRSoYoIO+S37/sBrkVUfkySJ1ZB0tjRjFM2qA1OTSoavmKJ+YyUYWOqmNRpKX6n]] ..
         [[2qdO+SCNcR4Hs/KjLXSeZXVK9FCpdqfoweE8VdnUkucKqrcFj/qsyUchkaOR7JlcwgTcZZ5WDpy0QtmJKzraNjyTXcKmGfVyPgR+oN5NVJhHHY5WI/L5KBCmvyodiUaTN6xbADB2b8HZ]] ..
         [[dq21FscwYp0vLeYotpcta6+EK7tMrqsy9a3NjCe5o1/4C2IATkbEg/ClpqS2VXm4DEistelN51xQ6d6yGMXhoh0dPiA9msY1cu4DlZ0jbEiIb6DPOtPhytghWjcBfLY7nc7OnXvUduGK]] ..
-        [[wzF5/tzv/fBNE6+jv16L72fI6CO7nz9vqdLaK1qAl23PY/m253tbh58Fq9m4G+Sz4UD0VRIA/Tv2ZuOciXMyf4Tvz5NtQ+BRLEfeEsP50LR62wk1CtjXYufwECBT9hr68dvOsljBvK7B]] ..
-        [[RILiLP1F/CCebeQA7dEb/GLcXpO0GZ3Nh/CsPcoWrMAnr9Rz2/60L78BfwILm1eL0xr+1vmjMFgtYnb+GLQitK2FXR/6FeJMInTbrnnDwoGOW/9YCsVq+FWOZzDeRdVvrZoOr2nub6E6]] ..
-        [[8Qo/v7Gn51rceUp/4D/5t0BRksb6vTgRDgdXWwLu0h2BT8BjUiD+6PTFL3eci4rVmQbd1gjXtkKNvqvljoLMQIes1zfFmFYWrs+k0GNsDgKToVBHD+kVt/ee811qtzX9L2tdRj8vZhtE]] ..
-        [[aAQ0ZdwFwSBbdP69m8ED+7Xk0vgse/HRNeCI3/hwEiP/8/w4A]]
+        [[wzF5/tzv/fBNE6+jv16L72fI6CO7nz9vqdLaK1qAl23PY/m253tbh58Fq9m4G+Sz4UD0VRIA/Tv2ZuOciXMyf4Tvz5NtQ+BRLEfeEsP50LR62wk1CtjXYufwECBT9hr68dvOsljBvO8C]] ..
+        [[55fkMmlVhdXtkxluBPQTBk/yJ+kM42cwD2Lwz+se48yDtRDibC7+g8iAXvwprsV7PYWvgunAc/AWsdV4tTm/8W+uLxmyxgIX7a9id0LoSNnzkX4g3iahqs+4J3w/Gx39r4bjfirFM5pv]] ..
+        [[Iuq11s8EF771NdCdeocd39rR861sPqU/8B/82aAqKWd9XJ4LXIAXWwLu0vWBTsB80jD+6PTGr4OciGLZmQbd1gjVtnqNvqvljYIGQLus1zfFmFYWrs+k0GNsDgHzpVBHD+kXtCui811r]] ..
+        [[IzX9L2vJRj8vZodEaAQ0ZNwhwSBbdP69m8ED+7Xk0vgse/P93jF7ARkpSYg4oASFLAwA=]]
     )
 
 Suite.RetailProfileSkinCompact =

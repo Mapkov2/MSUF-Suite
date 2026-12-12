@@ -489,7 +489,7 @@ Suite.ModernDarkUnitFramesCompact =
 Suite.ModernDarkModuleCompact =
     (
         [[MSUFM1:MSUF3:tb1LjCxZeh6WWfd2s6fZGg3IMVG3Zzi+VpOSwOGj8p1pENStW698v6sqixqzFZUZWZW8WRk5EZm3qkYQDAiCF15ZsglBgGGTFEmLlGzSMC03DT+glbn]] ..
-        [[QyvDCMLywYXhhA4a5iARsckGf///P4z8nIpteTN8GZiozI06c8z++/3lO/OMzbzYLVs3O6PL889F2sfHP50H44G2yF+swmC+W/m+cRfD1b188BLPt0o++aDVuvc1m6Q/]] ..
+        [[QyvDCMLywYXhhA4a5iARsckGf///P4z8nIpteTN8GZiozI06c8z++/3lO/OMzbzYLVs3O6PL889F2sfHP50H44G2yF+swmC+W/m+cRfD1b188BLPt0o++aDduvc1m6Q/]] ..
         [[96J8cP9cOfvT4qfbyn5+tg8Vq88GFv/Jul/5sd37vL+7uN4c/e7oMgncvz6Kpt/QPZ2ePi9nm/vAfdB+eN/eLact/Ht17of9b+r7GYhX54Ub8ENfnwWozWvzA/3rrcbG]] ..
         [[aBY8jGqPz4IfTe2+1afvv/eVv6Fv7d9vFcnZy72364eK9N33WP8XdjRfe+ZvTRbTxVlP/n+l79DO+4czwD4+fqz9//PRzbbFWb3o/xvt3F/RpkjmbBssgPJ/jP0my7t8]] ..
         [[OvdWd/3de/+3tarH5O2fecnG3OpC33Py13l0YbNenvre5P16KJf62nkRnsZoutzO/v/Se/XB3FgXblaBgNA19f7U7FWvd7K7w7nNBBz88DbbivpPlYvrut+vRffDYDTZ]] ..
@@ -779,9 +779,10 @@ Suite.ModernDarkModuleCompact =
         [[bvNPmntMWCHvxJGd7xkWSm3hUxzY25OMHas5jpT7E8UQlorSvEkHKq/KhWBTp8boFMEOHJrxf0+oDUSwzxunS8p0Se6kK1oaosjt6XdWNdz1uLMEbHdhfABtwITIWhD8]] ..
         [[lLbWl0vstQGKlRe8o55pC577VgQWD9nnwhPhgdlvI5nWs50LalhDZQJ/xpcWXi5Uftn0vXB0vl+bkvcZ78MRgx7v+bnf+/a0fbaJ/2ozeLdbXvv9u+Rw35osw2oCWxOd]] ..
         [[wSNx6E7fg53G4eL+AfBZ8aJwKIsAfp95C3HMRrJbP8J0Z+S4QPsVahD0BbD/ciMFCPLAjbsKZ7SdAoOg39eXN22e11zZurVFEAMmj/1hf0VhM1d7aYhP+Vhtrz0njPrm]] ..
-        [[QhH7ZDGFjP/790fHTd4/h3dxmT23KeRJfwQ5KfeziN3CPtQK6XR2OSgRP+CdaD8Fsu/Th5NXov8ADFunAxcVSzKL+IB8tzN1ms4RTnVvC8/FWsG86XJ3eenfWF+3FagW]] ..
-        [[HAGzgEEbrSjjXkn8hniSiwu1mKJxXaAflv3VBZdZvxVxmy21k3da93eLm+eE2uheP0PMTq3/rWYO0Zt6Dd+d3BMut7xszIawgxtbEB3SKYkfIL0AEH7o3MzvqlyKYt1Z]] ..
-        [[Bt/X9DR3ro29qelOgs1AP6zGd6TaMgvBsPven9gQg4TtXxLB+UYcfOs+1NiLz39JOttTzcg6itGZAU8bDBhySRe+ewwUMyL89j6b3/oOXbQov69ZbggDxn/8/]]
+        [[QhH7ZDGFjP/790fHTd4/h3dxmT23KeRJfwQ5KfeziN3CPtQK6XR+kcn2+gE5M2EQfGV7U4RRFcJJ/ovUQzLZLHw5ljf4LPHuRzmJcLMUE6w9yVsISbjZLOPC5JZwibwV]] ..
+        [[bqsPV6a13Z33RXqxWcD7ABs5ntK6EIy/5F+JJImDcbobCr4X58d+6OO+3Yi6z5TaybuvebnFf/XAb3YtH6PkJwrz1rEFaM+/Bu/M7Qhqs7xszIccg4dbEB3TAYkeINqA]] ..
+        [[HH7o3M5vtlyLOt1ZBt/X9DZ34o29qelNggdAc6zGd6TaMgvBsPven9gQgFzxXxLB+UeciOs+19ijz39IOvdTzcs6otGZAU8ZzCBySRe+ewwUMyL89j6b3/oOXbQoH7NZ]] ..
+        [[bggDxn/8/]]
     )
 Suite.ModernDarkSkinCompact =
     (

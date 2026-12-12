@@ -571,6 +571,9 @@ def main():
             text = literal(factory_file(root, filename), 'Suite.' + name)
             module = 'Module' in name
             fixtures[text[7:] if module else text] = decode(text, 'MSUFM1:MSUF3:' if module else 'MSUF3:')
+            if module and 'Forever' not in name:  # every profile a Retail player can install starts with the Group finder panel on
+                panel = fixtures[text[7:]][b'profile'][b'suite'][b'modules'].get(b'groupFinderTools', {})
+                assert panel.get(b'enabled') is True, name + ' lost groupFinderTools.enabled; a rebuild must carry it'
     frame = decode(literal(factory_file(root, 'BlizzardFactory.lua'), 'Suite.BlizzardFramesCompact'), 'MSUF3:')
     skin = decode(literal(factory_file(root, 'BlizzardFactory.lua'), 'Suite.BlizzardSkinCompact'), 'MSKIN1:')
     for name in ('MidnightSimpleUnitFrames-7.0',):

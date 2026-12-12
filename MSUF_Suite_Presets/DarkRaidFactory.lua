@@ -338,7 +338,7 @@ Suite.DarkRaidFramesCompact =
 Suite.DarkRaidModuleCompact =
     (
         [[MSUFM1:MSUF3:tL1bjGtZeh5G1jkz7ukZtwfORKnTM5qcUUu2Yd1q807DkU6duvF+rypyrKi9i9xVxTksbvbe5KmqNvwSBHnIkw1YMBwEiSRLSiQrkQMpSQtxEgQIED3]] ..
-        [[4wcljkAAJnLwECOwHEggsIMr6/39d/rX2ZiuAZ04DM0VyX9b6r99/WWv9/TN/NguXjfbw8vzT4Wa+Ds5vw+jBX2cvVlF4O18Ev3YWw9e/efEQzjaLIP6iWb/x1+tFMAj]] ..
+        [[4wcljkAAJnLwECOwHEggsIMr6/39d/rX2ZiuAZ04DM0VyX9b6r99/WWv9/TN/NguXjfbw8vzT4Wa+Ds5vw+jBX2cvVlF4O18Ev3YWw9e/efEQzjaLIP6iVb/x1+tFMAj]] ..
         [[i3z1+rmZfHD9Vs8WzVThfrr9yESz9m0Uw253fB/O7+/U3Txdh+O7lWTz1F8Hh7OxxPlvfH57X1sHTurtcPO9Ob8PlelyvL9dBdOtPg186ns26y/iX2vPZEh4wnD+sFsH]] ..
         [[lcr4+j/yHQPwQzOb+L52Lu+JfOntaRUEcP/rPr9+Gi9nPrde3NXjecP558PXW3SKM4zMaz7bz8Ly+n0+bwfPw3o+C39ADrc+XcRCtxQ9bfe9Hzcf5chY+DmnU7Ycgmt7]] ..
         [[7y3UreB8sfk3f2rvbzBezk3t/3Yvm7/3ps/5p21n70V2wPp3Ha385DX5X36Pf8U2HJn9w/Fz5ueOnn20J4vrT+xHev7ugT+PM2TRchNH5Lf6TPOr8jchf3gV/8/Xf2Aj]] ..
@@ -631,10 +631,10 @@ Suite.DarkRaidModuleCompact =
         [[DwqpLwGPwVbkoZDI0tT0f/kRHLxGzmZNzWv497YKwL1GytmswklzRpNrXcXECfqBGRVbpQ0OeqEQU91UiSHtVPhRrIl1etwBu6NiE965afSCKZ8Y7XVrgKbGwLG+tDiu]] ..
         [[5T6+psvGuy70lwNG+/QXwASciY0H4U9JSuyq99gREVrr0tkLXFDr3rA4seGiPR09oIMzKE9nJj+VcSNuSSTa2j4FpELwA1kWezyMBi4il7AtsYLE+553PBfsB4jXzZRC]] ..
         [[1Aj9aHi8WZmfE+nsAd7Algf5ud/7ZJojX8T9oxO/mq+sgeLd43tZv4UGgeNtz2MRvtd424edRNH8/hwwZfKifCrLCH6f+XNxzES4Xz/CdefJdKGDKSkRSIaztXIuHRbi]] ..
-        [[hyrYBm+qfAMnjX9eXN26e1WLobXOFQgfOIf5P9BX1+VQtfv5uA/6WK5+/e05K/NGFzv1GsPMC7f5z/FT5X4+fv8c3QEvZ8IPWp/5Q1xTrfTG/jqvglfHc1WAvS0DXP9Z]] ..
-        [[8CGebRQB748b/Je6ASTtizhdiFLUH+WrhQtfrBey73RRoyl/CyvZoeXrj31lftObLJWzTsIZdMq0rYeNR/oV4k4g0N+uBAMTQbct/64AWrt6KscwWm9i6rXOzwe0NBpv]] ..
-        [[4Xrzi/xvcfUDfOyWiGOKdkpibmJ7qC4xzFHHPFGD6B+UMFIcHQo659AVmCVCpg2y0fwrizIOc1CJUX0C0BaSWQHZgwzV5JSaDwhmY41Cs8U0uLSrOL3JNS0tNRnUAaAw]] ..
-        [[5DRYYKDKw0ynR7EXZ5o0sh+3oUbi70E4KRXEBxMng4yDQgqw4u7IoE2QgsqhbcXJGam4ioxew5ZaUmANKQMjSAA==]]
+        [[hyrYBm+qfAMnjX9eXN26e1WLobXOFQgfOIf5P9BX1+VQtfv5uA/6WK5+/e05K/NGFzv1GsPMC7f5z/FT5X4+fv8c3QEvZ8IPWp/5Q1xTrfTG/jqvglfHc9UDQV+dzaHS]] ..
+        [[FbQ5iw4wabHMJwPvHmg/hbLMIYNvc+L/EzTFps8z5Qgyw9iBHJbzrer2ALbmbAmj5S1j0Hi1Pb/w764vWfLmEHRzWsIGmdSXsScq/EG8SQehmPRBYGcbHf+vguN+Kscw]] ..
+        [[Wm9i6rfP/tXFFKwyDMJD92mCDdci6/UGqsS1rGeh82N8vqdR5stcEkzPmRITckDblg0eKk6Qo+KQwR4IgV0crjWykHcB+cUINJQ0Av2cFTCNs0QupDn1zPzmEhQPuIi/]] ..
+        [[r+Z2Hs8uijqwegZAR0hibQnyFk/dsEYB+L/u9GODZhSubvDABXvv+qZIWXI2IKCDIkDeliKZk8fkJswasredoJ17p0MmjbqBFG6h2fwE=]]
     )
 Suite.DarkRaidSkinCompact =
     (

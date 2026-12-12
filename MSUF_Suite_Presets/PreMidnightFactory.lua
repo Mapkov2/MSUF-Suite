@@ -389,7 +389,7 @@ Suite.PreMidnightFramesCompact =
 Suite.PreMidnightModuleCompact =
     (
         [[MSUFM1:MSUF3:jL1ZjGNZeiYWjMqqqS6VSm25LTByqYrq6s0qdTu4k8ZolJEZGxnclwhSY0tzg7wRwU4GyeZlZGT0YF5kwMAI82LAY8EPhiW1WmPJgmXDGqMEwzYMGJh]] ..
-        [[5GMCAH+wXvxiwHw0P4EvAGD3I5/z/Wf6zXJa6ACnj8i5n+dfvX87PjoPJZDGvNXqDk9/u3U/X4cn1YnUXrFOny9XiejoLf3Yc8cs/P71bTO5nYfRVq3oVrNezsBtGf37]] ..
+        [[5GMCAH+wXvxiwHw0P4EvAGD3I5/z/Wf6zXJa6ACnj8i5n+dfvX87PjoPJZDGvNXqDk9/u3U/X4cn1YnUXrFOny9XiejoLf3Yc8cs/P71bTO5nYfRVu3oVrNezsBtGf37]] ..
         [[4mP6nh+/eP14upvP13zoN58HVLJxsTm7D6c3t+ptHs8XizZPjaBzMwvTk+GE6Wd+mL87W4bt1az573BxdL+brl2f8//amPw1/oX4zW0TRMb4lrvH7TmA0u7W302h6NZ1]] ..
         [[N14+79WA+vl2s+sHqJlzvNu8e17fT8Xn42LsNVuEfqUFUp/MoXK3ZD7H6wifnD9P5ZPHQwxE17sLV+DaYr+vh23D2B+rR9s39dDZ5fRus26vp22D8qH6Km2v47NE0WrN]] ..
         [[hhH+mflDf+KY13784fCz/6PDdD+ts1YLxLQ57c4p/DXeOx4vZYnVyDf8Ti9/8+6tgfhP+g/2/fz+frv/BcTCb3sx3xSOj77duVov75VEYrG8PZ2yKP1cDb0zn49n9JGz]] ..
@@ -796,19 +796,19 @@ Suite.PreMidnightModuleCompact =
         [[fqT/+z5e/uf2jv/9lKZQM1//X05XlaCk7ZsHzf/6z+S/+6wc/U3/873//N7Nf/J0/T+odKuHB//nVfy/+q+//bfjjP+I//+mbL/4HfumXv/3NF7+UGi8LL+54YIjEV0g]]
     ) ..
     (
-        [[CPdn+rUQikawg2Uu0t/Q5CnXb/RY/eNGdjUfDnruuthunW3VilNnm8BdOH4kXyK4nRTFR2xLuk4qR5g+qk9kQGICbM0f/jnZX5d1WR2MwbKXJaDhFTgGcXAKhwG9VIbI]] ..
-        [[IpjiuxfT8JrjzLtRG0yluS7LEHVi9J3FTW30BvhQMQUI7EBziFHd9r4Gjmp9CX4ZjIJ1362ZF23l0VtE9fML27+Jxfhp4jVSHwQQ0sQ4GzbvuFFNfbfMGqnXQSvTAuun]] ..
-        [[m0O3xMQ4X/ij4tVa4lP0KzEuVYIAmCbyP95n6YLWIZouL29tw4HcA6ym3hhjeHbPvaey7nrnR9/Zta2v7FduD1usBd5m2P4mRLHpYL0bYoL5aiAb34SRIViCKuQnGKEA]] ..
-        [[epzB/Ncfw8+wFUOHrL/qf2Cu4CU9hAdo9HK9b5EJwB2Vwmfmj/se4rTKCxsZMztk7A8iECoAX4YGPbDMX03CybswH6H9kq7XTg+ILe/+cjLbEuvmjtmm5NItAlhuts3z]] ..
-        [[qqju7XfKM04btHZio09TzrruFfoI+Bp//kWnFDAD9NHhbaI46mKqaB5pvp/i8N2ruUtScmrehC45QoHcgxXYor174XaA9f4BL+VTPvlOmvU/M2BWNffp6JDrr/3AvK4C]] ..
-        [[UUT7VtveAKQQZz44+z/W6ZJTAwNC22KMFsBoedsQmMAZ07q3nYXR6kO9/aG81B4PxahhylFAHaAMNZlteFwD/6FEBmjQrKE9zR5aiyLKj/mfem7jnMbEDQII3ZHzJGw4]] ..
-        [[eAjEO5i9Kqc9ThCb6h66lEWAf8lLU//yBvgdfIe73ZuA9QUYvvVvCNfhU/yffIuHm5d5OuyMkZP/Xv+VdsC/4pi8N/Ej+6Gq3o8C4FbTZNXTjVoqr0XgIX/rR3i8B2B5]] ..
-        [[PWMU69gEUG9p86iz1+VH/w7joc7ss9jGZMv1grVac5VUXuCl06ejzo3QW+PDCtGsEfPRGtNPcUK3J1z76FnL5cmk6w0SsT7Wa59PqwRD3lA2HNF7dQu8eDZDSHifZIHQ]] ..
-        [[D+oLpaPzLCEHpEAi44XOj9aLVQ+wBYu+NshVKQ/0j29JlpA6q3Cvo+IovRdzYrvIXPP2WwV7tcNb0wmeBx/AdcfAYtF+e3TC04SM1UncayqrgbmhH/V/b5WdxBbBmFJD]] ..
-        [[T+I1vkQb93Mdxo9MCaZlNgzGFMOAi4saiBEJ6QsaigaPt4pbvbNlTTdVWAID8FxV7Ifr6oxpmCsy2ahsVsdD6OTmOZkv1Jxr0abJ0Ay4dgcmGhq+2WqJ15adBFOKiOw5]] ..
-        [[qEkW8Vg3X/TIpDeLsL/PDYXMafVkXX082LcRu09b5cCMEOnyJGzVFXwJgQpT4Nlj/+BS++/lyebtbQUtyv8eru+2+te3l6UxWAm66EUKNkJgPxhtTD9H7+uLZGKIUGPJ]] ..
-        [[Fp1ws9YhUvG18IX962rl4QVdouJ2k+7uYpFWQSBVyHkndJPlTTPU5KhaTNW5ZqF23LSEouTir5bvdmmpCv9tJEvfBCepDYW0Dp9Ct+QBf6gCmbuBr9dl0NrhfzCD+LkJ]] ..
-        [[kD6Zr/LtXDyPc1DcYrrF7FlNEm+IbLu0k/x8=]]
+        [[CPdn+rUQikawg2Uu0t/Q5CnXb/RY/eNGdjUfDnruuthunW3VilNnm8BdOH4kXyK4nRTFR2xa+OC+McHY5ylDkLE0Jt1DFIPQH1clsCLzBfZujf0cbr/JGrKMx2LzSZDS]] ..
+        [[cIhMBaS6BhuDSqhB0BFMc8mJ6fhPceRdqo+kUdyxZ4uas3pO4362+AF8KhiC8HYgbsX/6XoP6fQp9GY6Bqt6tmxXt9NFZRffwCdu/i8f5aeA1Uh0GE1DSOtg677rTWX2]] ..
+        [[1zXur1kFh0TnrpptDt/3HOFz4o+DXWuFStjIwL1WCAVorcEzeZ+qD1SKaLS5ub8OB3wEstdwaYnh3zJaose96lkjf27fjre1XbHtarwfcZdoZJUay6GG9GGGD+mohGty]] ..
+        [[HkyBZgQDnJhijAHmcwtTWHCPTsxdAha+/6H9ir+D+PIUFKP5wvG6Rd8HNlcGb5o/6H+OOy4gnGzM5gu8M0BTqBl6EBz6yzVxMw8m6MR+ga5Jd2E4Pii/s/XOy5xIG54/]] ..
+        [[apuXSLAJZbrTO8qmr7ux2yZNRG7Z3YL1OU8+77ha6EPoYfP5HphUzAHTh4IihOepgqmoeaL6d4vPeqLlLUXNq3oYuOEKB3oEU26G8euF3gbYDAi7lUz37Tpm2RTFjVzT]] ..
+        [[26euR6Kz/w72sAFJG+VTb3gOmEJo8O/o81+uSvQLbQztmjxbAanjYEZtwGtC5t56H0elBvv+hvdUcDMarYcgBRB1QDzSYbXldAGikRwVA0yyuPM0dWYoiy476n3lv4nb]] ..
+        [[IxA7AD96Q8SVvOHg+xDiYvyilPk8R0OgfupZGAIvIgVH/8wf6HnyFuN+bgWMFGb30bgnX4FP9n3yLhJuXezvtjpCQ/V//lnfBvuCbvjTwI/mjq92OAuNW0GbX0I1bKa5]] ..
+        [[G4yF86Ud7vwQ4fDxhFevYB1BsaF+qs9TnR/0P46LP7bLYx2TK9IO1WnGWF2TgftGlo8+P0lngwwvTrhHw0RvRTnNDtSZf++hbyOXLpekME7E+1WqeT6sHQ9xuNhzSeHU]] ..
+        [[LvXs0QEp7nGSD0A3oC6aj8S8jOqXzIeCGz43Wi1YPYQmIvTfKVigN9Y9sS5eROsNyr6DjK74UcWO7yl/w9FsGe7XDWdMLnwUew3fEwWPQfnl2w9CGj9RI3Wkoq4IbpR3]] ..
+        [[1f22Xn8UVIJ5RQE7jN75FGvRzH8eNTgukZTYNxhTdgIuIG4sSCOkJGYsGjraLu8GzZU81VVsBYPVfVOyF6OuPaphEMDuubVQwQ0vr5KSaLZWmaNCnydINuHQEJhsavtq]] ..
+        [[FiZacnwZRiOvxON5JFPFaNVz3y6Q0CMG/zA+HzWn0ZV18Pdm0ELtNu+rDjRDo8CXu4RR9CYAJAeTbYP3jU/ju58vl7W5xLcn9Hq/utvuWvZenM1kkuOlGCDVCYj4Yb8x]] ..
+        [[KRO/ri2djCGBgyBedcrHUI1LxjvKF/Olp5+IFXaHhdpLu72KSFkgiVch5JHWT5E8xC+ioWEzWuGWhdt22hKDk4qyW73Zrqgn9bidJ3AcnqM+LtQ2cQrfmA3ypA/i5ga/]] ..
+        [[VZ9PZ4H4xg9C8CEE/mK7x7149jHC/32C4xu5ZTBFtim+46pP8fw==]]
     )
 Suite.PreMidnightSkinCompact =
     (
