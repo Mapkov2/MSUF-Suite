@@ -591,7 +591,8 @@ local function PaintProfiles(f)
 end
 
 local function PaintFrameColors(f)
-    SetPageText(f, "Health bar colors", "Choose health bar colors for unit frames and group frames.")
+    SetPageText(f, "Health bar colors",
+        "Choose health bar colors for unit frames and group frames, or keep Blizzard's own frames.")
 end
 
 local function PaintModules(f)

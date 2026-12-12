@@ -272,5 +272,109 @@ for _, forever in ipairs({ false, true }) do
             end
         end
     end
+    -- Blizzard default: a row leaves its frames to Blizzard and writes no colors.
+    local Apply = Suite.InstallerFrameColors.Apply
+    local owned = Copy(authored)
+    owned.pettarget, owned.boss1 = { enabled = true, width = 120 }, { enabled = true }
+    owned.gf_party.blizzardFallbackMode, owned.gf_raid.blizzardFallbackMode = "NONE", false
+    owned.gf_mythicraid.blizzardFallbackMode = "SHOW"
+    owned.gf_priority = { enabled = true, blizzardFallbackMode = "HIDE" }
+    local pristineOwned = Copy(owned)
+    local function Blizzard(frames, units, groups)
+        local expected = Copy(frames)
+        for _, key in ipairs(units and { "player", "target", "targettarget", "arena3", "pettarget", "boss1" } or {}) do
+            expected[key].enabled = false
+            if key ~= "pettarget" then expected[key].useBlizzardFrame = true end
+        end
+        for _, key in ipairs(groups and { "gf_party", "gf_raid", "gf_mythicraid", "gf_priority" } or {}) do
+            expected[key].enabled = false
+            if expected[key].blizzardFallbackMode ~= "SHOW" then expected[key].blizzardFallbackMode = "AUTO" end
+        end
+        return expected
+    end
+    assert(Equal(Apply(owned, { unit = "blizzard" }), Blizzard(owned, true)),
+        "unit Blizzard default changed more than unit frame ownership")
+    assert(Equal(Apply(owned, { group = "blizzard" }), Blizzard(owned, false, true)),
+        "group Blizzard default changed more than group frame ownership or kept a hiding fallback")
+    assert(Equal(Apply(owned, { unit = "blizzard", group = "blizzard" }), Blizzard(owned, true, true)),
+        "Blizzard default on both rows changed more than frame ownership")
+    for _, mode in ipairs(MODES) do
+        assert(Equal(Apply(owned, { unit = "blizzard", group = mode }), Blizzard(Apply(owned, { group = mode }), true)),
+            "unit Blizzard default changed the group " .. mode .. " colors")
+        assert(Equal(Apply(owned, { unit = mode, group = "blizzard" }), Blizzard(Apply(owned, { unit = mode }), false, true)),
+            "group Blizzard default changed the unit " .. mode .. " colors")
+    end
+    assert(Equal(owned, pristineOwned), "Blizzard default changed its source frames")
+    local function Drawn(shownWindow, label)
+        for _, region in ipairs(shownWindow.layoutPreview.regions) do
+            if region:IsShown() and region.label == label then return true end
+        end
+        return false
+    end
+    local blizzardSuite, blizzardWindow = Setup(forever)
+    blizzardWindow.next.scripts.OnClick()
+    blizzardWindow.preMidnight.scripts.OnClick()
+    blizzardWindow.next.scripts.OnClick()
+    local rows, staged = blizzardWindow.layoutPreview.frameColors, blizzardSuite.InstallerFrameColors
+    -- Blizzard's own frames are a switch on each row, never one of its health bar colors.
+    local function ToggleBlizzard(index)
+        local switch = rows[index].blizzard
+        assert(switch:IsShown(), "Blizzard frames switch is hidden")
+        switch.scripts.OnClick()
+        return switch
+    end
+    for _, row in ipairs(rows) do
+        for _, button in ipairs(row.buttons) do
+            assert(button.mode ~= "blizzard", "Blizzard frames are offered as a health bar color again")
+        end
+    end
+    local unitBlizzard = rows[1].blizzard
+    assert(unitBlizzard.point[4] + unitBlizzard.width <= 36 + 508, "Blizzard frames switch leaves the content width")
+    assert(unitBlizzard.caption:GetText() == "Blizzard's own frames instead of MSUF: OFF", "switch does not name its state")
+    assert(Drawn(blizzardWindow, "Player") and Drawn(blizzardWindow, "Party"), "preview fixture draws no MSUF frames")
+    ToggleBlizzard(1)
+    assert(staged.Choices().unit == "blizzard" and unitBlizzard.suiteSelectionMarker:IsShown()
+        and unitBlizzard.caption:GetText() == "Blizzard's own frames instead of MSUF: ON"
+        and not rows[1].swatches[3]:IsShown() and rows[2].swatches[3]:IsShown(), "Blizzard frames were not switched on for their row")
+    assert(not Drawn(blizzardWindow, "Player") and not Drawn(blizzardWindow, "Target of Target")
+        and Drawn(blizzardWindow, "Party"), "preview still draws MSUF unit frames")
+    ToggleBlizzard(1)
+    assert(staged.Choices() == nil and not unitBlizzard.suiteSelectionMarker:IsShown() and Drawn(blizzardWindow, "Player"),
+        "switching Blizzard frames off kept them")
+    ToggleBlizzard(1)
+    Choose(blizzardSuite, blizzardWindow, 1, "class")
+    assert(staged.Choices().unit == "class" and not unitBlizzard.suiteSelectionMarker:IsShown() and Drawn(blizzardWindow, "Player"),
+        "picking a color did not switch Blizzard frames off")
+    Choose(blizzardSuite, blizzardWindow, 1, "profile")
+    ToggleBlizzard(2)
+    assert(not Drawn(blizzardWindow, "Party") and Drawn(blizzardWindow, "Player"), "preview still draws MSUF party frames")
+    Choose(blizzardSuite, blizzardWindow, 2, "class")
+    ToggleBlizzard(1)
+    assert(staged.Label("unit") == "Blizzard's own frames" and staged.Label("group") == "Class Colors")
+    for _ = 1, 3 do blizzardWindow.next.scripts.OnClick() end -- review
+    local review = blizzardWindow.review[4].detail:GetText()
+    assert(review:find("Unit frames (Blizzard's own frames)", 1, true) and review:find("Group frames (Class Colors)", 1, true),
+        "review does not name Blizzard's own frames")
+    assert(blizzardSuite.Installer.Apply())
+    for _, key in ipairs({ "player", "target", "targettarget", "arena3" }) do
+        assert(MSUF_DB[key].enabled == false and MSUF_DB[key].useBlizzardFrame == true
+            and MSUF_DB[key].healthColorMode == authored[key].healthColorMode, "install did not leave the unit frames to Blizzard")
+    end
+    assert(MSUF_DB.general.barMode == authored.general.barMode and MSUF_DB.gf_party.gfBarMode == "CLASS"
+        and MSUF_DB.gf_party.enabled == nil and blizzardSuite.RootDB.installation.frameColors.unit == "blizzard",
+        "unit Blizzard default changed unit colors or the group frames")
+    local keepSuite, keepWindow = Setup(forever)
+    for _ = 1, 4 do keepWindow.next.scripts.OnClick() end -- scaling
+    keepWindow.keepFrames.scripts.OnClick()
+    keepWindow.back.scripts.OnClick()
+    keepWindow.back.scripts.OnClick() -- colors
+    local kept = MSUF_DB
+    local keptBefore = Copy(kept)
+    keepWindow.layoutPreview.frameColors[2].blizzard.scripts.OnClick()
+    assert(keepSuite.Installer.Apply())
+    assert(MSUF_DB ~= kept and Equal(kept, keptBefore) and MSUF_DB.gf_party.enabled == false
+        and MSUF_DB.gf_raid.enabled == false and MSUF_DB.gf_mythicraid.enabled == false,
+        "keep frames did not save Blizzard group frames in a new profile")
+    assert(#H.reported == 0, "Blizzard default raised errors")
 end
-print("installer frame colors: 96 paired + 48 single-scope client/layout/mode combinations, preview, retention and reopen passed")
+print("installer frame colors: 96 paired + 48 single-scope client/layout/mode combinations, preview, retention, reopen and Blizzard default passed")

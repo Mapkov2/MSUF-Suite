@@ -413,6 +413,7 @@ local function CheckLayout()
     for _, color in ipairs(window.colors) do panels[#panels + 1] = color end
     for _, row in ipairs(window.layoutPreview.frameColors) do
         for _, button in ipairs(row.buttons) do panels[#panels + 1] = button end
+        panels[#panels + 1] = row.blizzard
     end
     if rawget(window, "moduleScroll") then
         panels[#panels + 1] = window.moduleScroll

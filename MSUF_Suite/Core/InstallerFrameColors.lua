@@ -1,5 +1,7 @@
 local _, Suite = ...
--- Frame colors are staged separately from the Suite and Skin palettes.
+-- Stages, per scope (unit frames, group frames), a health bar color mode or
+-- Blizzard's own frames instead of MSUF's, separately from the Suite and
+-- Skin palettes.
 local F = {}
 Suite.InstallerFrameColors = F
 local choices = {}
@@ -76,6 +78,35 @@ local function RetainGroupModes(copy, newUnitMode, retainUnifiedColor)
     end
 end
 
+-- MSUF keeps a Blizzard unit frame only with useBlizzardFrame; Blizzard has no
+-- pet target frame, so that unit is only switched off. Missing unit tables are
+-- left out: the shipped factories carry every unit except pettarget, which
+-- MSUF's defaults keep disabled.
+local function UseBlizzardUnits(copy)
+    for _, key in ipairs(UNITS) do
+        local config = copy[key]
+        if type(config) == "table" then
+            config.enabled = false
+            if key ~= "pettarget" then config.useBlizzardFrame = true end
+        end
+    end
+end
+
+-- A disabled MSUF group scope leaves Blizzard's frames alone unless its
+-- fallback hides them (NONE, HIDE or false); AUTO follows Blizzard's settings.
+local function UseBlizzardGroups(copy)
+    for _, key in ipairs(GROUPS) do
+        local config = GroupConfig(copy, key)
+        if config then
+            config.enabled = false
+            local fallback = config.blizzardFallbackMode
+            if fallback == "NONE" or fallback == "HIDE" or fallback == false then
+                config.blizzardFallbackMode = "AUTO"
+            end
+        end
+    end
+end
+
 function F.Reset()
     F.ClosePicker()
     choices, cachedSource, cachedPreview = {}, nil, nil
@@ -90,15 +121,21 @@ local function ValidColor(color)
     return color == nil or type(color) == "string" and #color == 6 and color:match("^%x+$") ~= nil
 end
 
+local function Choice(mode)
+    return mode == nil or mode == "blizzard" or Valid(mode)
+end
+
 function F.Apply(frames, modes)
     if type(frames) ~= "table" or type(modes) ~= "table" then return nil end
-    if modes.unit ~= nil and not Valid(modes.unit) or modes.group ~= nil and not Valid(modes.group) then return nil end
+    if not Choice(modes.unit) or not Choice(modes.group) then return nil end
     if not ValidColor(modes.unitColor) or not ValidColor(modes.groupColor) then return nil end
     local copy = Suite.CopyValue(frames)
-    if modes.unit then
-        -- GLOBAL groups must keep their effective mode when the unit-only
-        -- choice changes the general fallback used by MSUF's compiler.
-        if not modes.group then RetainGroupModes(copy, modes.unit, modes.unitColor ~= nil) end
+    if modes.unit == "blizzard" then
+        UseBlizzardUnits(copy)
+    elseif modes.unit then
+        -- Without a group color, GLOBAL groups must keep their effective mode
+        -- when the unit choice changes the general fallback used by MSUF's compiler.
+        if not Valid(modes.group) then RetainGroupModes(copy, modes.unit, modes.unitColor ~= nil) end
         copy.general = copy.general or {}
         copy.general.barMode = modes.unit
         copy.general.darkMode, copy.general.useClassColors = modes.unit == "dark", modes.unit == "class"
@@ -112,7 +149,9 @@ function F.Apply(frames, modes)
             if type(copy[key]) == "table" then copy[key].healthColorMode = string.upper(modes.unit) end
         end
     end
-    if modes.group then
+    if modes.group == "blizzard" then
+        UseBlizzardGroups(copy)
+    elseif modes.group then
         local r, g, b
         if modes.group == "unified" and modes.groupColor then r, g, b = Suite.RGB(modes.groupColor) end
         for _, key in ipairs(GROUPS) do
@@ -253,8 +292,17 @@ function F.Build(panel)
         local key = scope[1]
         local top = 274 - (index - 1) * 90
         local row = { scope = key, buttons = {}, swatches = {} }
-        row.label = A.Label(window, "GameFontNormal", 36, top - 442, 280, 24)
+        row.label = A.Label(window, "GameFontNormal", 36, top - 442, 136, 24)
         row.label:SetText(Suite.Text(scope[2]))
+        -- Blizzard's own frames are no health bar color: a separate switch on the row's title line.
+        row.blizzard = A.Button(window, 176, top + 34, 290, "", function()
+            F.ClosePicker()
+            SelectColor(key, choices[key] ~= "blizzard" and "blizzard" or nil)
+            Suite.Installer.Refresh()
+        end)
+        row.blizzard:SetHeight(24)
+        row.blizzard.caption:SetSize(282, 24)
+        row.blizzard.caption:SetFontObject("GameFontHighlightSmall")
         for slot = 1, 3 do
             local sample = window:CreateTexture(nil, "ARTWORK")
             sample:SetTexture(WHITE)
@@ -281,11 +329,12 @@ function F.Build(panel)
         panel.frameColors[index] = row
     end
     panel.frameColorHint = A.Label(window, "GameFontHighlightSmall", 36, -365, 508, 32)
-    panel.frameColorHint:SetText(Suite.Text("Changing colors saves a new profile."))
+    panel.frameColorHint:SetText(Suite.Text("Changing colors or keeping Blizzard's own frames saves a new profile."))
 end
 
 function F.Label(scope)
     local value = choices[scope] or "profile"
+    if value == "blizzard" then return Suite.Text("Blizzard's own frames") end
     for _, mode in ipairs(MODES) do
         if mode[1] == value then return Suite.Text(mode[2]) end
     end
@@ -297,13 +346,20 @@ function F.Show(panel, shown, keepFrames, frames)
     for _, row in ipairs(panel.frameColors) do
         row.label:SetShown(shown)
         local gradient = shown and Mode(frames, row.scope) == "gradient"
+        local blizzard = choices[row.scope] == "blizzard"
         for index, stop in ipairs(STOPS) do
             local swatch = row.swatches[index]
-            swatch:SetShown(shown and (gradient or index == 3))
+            swatch:SetShown(shown and not blizzard and (gradient or index == 3))
             if shown then swatch:SetVertexColor(Suite.RGB(F.HealthFill(frames, row.scope, nil, nil, stop) or "e6ecf2")) end
         end
+        row.blizzard:SetShown(shown)
+        row.blizzard.caption:SetText(Suite.Text("Blizzard's own frames instead of MSUF: %s")
+            :format(blizzard and Suite.Text("ON") or Suite.Text("OFF")))
+        Suite.InstallerAppearance.Style(row.blizzard, blizzard)
+        -- Colors do not apply while Blizzard draws the frames; picking one turns the switch off.
         for _, button in ipairs(row.buttons) do
             button:SetShown(shown)
+            button:SetAlpha(blizzard and .45 or 1)
             Suite.InstallerAppearance.Style(button, button.mode == (choices[row.scope] or "profile"))
         end
     end
