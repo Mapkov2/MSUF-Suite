@@ -305,8 +305,8 @@ function D.StyleRow(row)
     local icon, bar = row.icon, row.bar
     icon:ClearAllPoints()
     bar:ClearAllPoints()
+    local size = list and c.iconSize > 0 and c.iconSize or height
     if hasIcon then
-        local size = list and c.iconSize > 0 and c.iconSize or height
         icon:SetSize(size, size)
         icon:SetPoint("LEFT", row, "LEFT", list and c.iconOffsetX or 0, list and c.iconOffsetY or 0)
         bar:SetPoint("TOPLEFT", row, "TOPLEFT", height + 1, 0)
@@ -323,7 +323,7 @@ function D.StyleRow(row)
         row.glossActive = P.NS.GlossMaterial.Bar(bar, style.glossEnabled, style.glossStrength, style.barAlpha)
     end
     StyleRowBorder(row, hasIcon)
-    D.StyleIconSkin(row, hasIcon)
+    D.StyleIconSkin(row, hasIcon, size)
     D.StyleRowSeparators(row, hasIcon)
     row.track:ClearAllPoints()
     row.track:SetAllPoints(bar)

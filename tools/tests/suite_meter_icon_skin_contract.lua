@@ -130,6 +130,13 @@ local hiddenSpell = { spellID = capturedSecret, totalAmount = 5, amountPerSecond
 for i = 1, 1000 do D.PaintSpell(row, hiddenSpell, session, win.meterType, "WARRIOR") end
 row.iconSkinHost.SetShown = setShown
 assert(skinVisibilityWrites == 0, "unchanged secret spell updates rewrite skin visibility: " .. skinVisibilityWrites)
+-- A secret spec texture makes live icon geometry secret; restyle must not read it.
+local getWidth, getHeight = row.icon.GetWidth, row.icon.GetHeight
+row.icon.GetWidth = function() return capturedSecret end
+row.icon.GetHeight = row.icon.GetWidth
+D.StyleRow(row)
+row.icon.GetWidth, row.icon.GetHeight = getWidth, getHeight
+assert(row.iconSkinW == 37 and row.iconSkinH == 37, "restyle read secret icon geometry")
 assert(paints == beforePaint and compiles == beforeCompile, "identity changes repainted the skin")
 shared.iconSkinDefault.styleSkin = "SHADOW4"
 assert(subscribed.MSUF_Suite, "bridge did not subscribe")("apply")

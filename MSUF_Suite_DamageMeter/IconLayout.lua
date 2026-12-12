@@ -42,7 +42,8 @@ local function SkinShown(row, shown)
 end
 
 -- Material changes run with row style, never with a meter data update.
-function D.StyleIconSkin(row, hasIcon)
+-- size comes from StyleRow: a secret spec texture makes icon:GetWidth() secret.
+function D.StyleIconSkin(row, hasIcon, size)
     local look, host = M.style.iconSkin, row.iconSkinHost
     if not look and not host then return end
     if not host then
@@ -52,7 +53,7 @@ function D.StyleIconSkin(row, hasIcon)
         row.iconSkinHost = host
     end
     host:SetFrameLevel((row.iconHost or row):GetFrameLevel() + 1)
-    local w, h = row.icon:GetWidth(), row.icon:GetHeight()
+    local w, h = size, size
     if row.iconSkinLook ~= look or row.iconSkinW ~= w or row.iconSkinH ~= h then
         row.iconSkinLook, row.iconSkinW, row.iconSkinH = look, w, h
         row.iconSkinApplied = P.NS.HostBridge.PaintIconSkin(host, look, w, h, row.icon) == true
