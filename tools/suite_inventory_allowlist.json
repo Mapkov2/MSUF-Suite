@@ -1,6 +1,406 @@
 {
   "removed": [
     {
+      "category": "rules",
+      "item": "[\"*:mapLandingShortcuts.showLandingPage\"]",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "defaults",
+      "item": "[\"*:mapLandingShortcuts.showLandingPage\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:mapLandingShortcuts.showLandingPage\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "sections",
+      "item": "[\"*:mapLandingShortcuts.showLandingPage\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"*:mapLandingShortcuts.showLandingPage\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "rules",
+      "item": "[\"*:mapLandingShortcuts.size\"]",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "defaults",
+      "item": "[\"*:mapLandingShortcuts.size\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:mapLandingShortcuts.size\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "sections",
+      "item": "[\"*:mapLandingShortcuts.size\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"*:mapLandingShortcuts.size\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "rules",
+      "item": "[\"*:mapLandingShortcuts.offsetX\"]",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "defaults",
+      "item": "[\"*:mapLandingShortcuts.offsetX\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:mapLandingShortcuts.offsetX\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "sections",
+      "item": "[\"*:mapLandingShortcuts.offsetX\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"*:mapLandingShortcuts.offsetX\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "rules",
+      "item": "[\"*:mapLandingShortcuts.offsetY\"]",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "defaults",
+      "item": "[\"*:mapLandingShortcuts.offsetY\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:mapLandingShortcuts.offsetY\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "sections",
+      "item": "[\"*:mapLandingShortcuts.offsetY\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"*:mapLandingShortcuts.offsetY\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "rules",
+      "item": "[\"*:mapLandingShortcuts.look\"]",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "defaults",
+      "item": "[\"*:mapLandingShortcuts.look\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:mapLandingShortcuts.look\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "sections",
+      "item": "[\"*:mapLandingShortcuts.look\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"*:mapLandingShortcuts.look\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "choices",
+      "item": "[\"*:mapLandingShortcuts.look\",*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "module_traits",
+      "item": "[\"*:mapLandingShortcuts\",\"look.*",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "module_traits",
+      "item": "[\"*:mapLandingShortcuts\",\"description\",\"Open expansion, Great Vault, Adventure Guide and map pages from a small menu by the minimap.\"]",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The description now names the right-click on the expansion button and its three shortcuts.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Expansion landing page",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Include expansion landing page",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Open expansion, Great Vault, Adventure Guide and map pages from a small menu by the minimap.",
+      "basis": "owner",
+      "evidence": "owner decision 2026-12-11: one expansion button; the separate shortcuts box, its size/position/look settings and its duplicate landing-page entry are removed",
+      "reason": "The expansion shortcuts are now a right-click menu on Blizzard's expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua): no box of their own, so its size, offsets, look and landing-page entry act on nothing; saved values stay in profiles, unread.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:minimap.*\",\"Border opacity (percent)\"]",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "Same rule, key, default and range; only the unit in its label changed from (percent) to (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:minimap.*\",\"Shadow opacity (percent)\"]",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "Same rule, key, default and range; only the unit in its label changed from (percent) to (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:minimap.*\",\"Outer shadow opacity (percent)\"]",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "Same rule, key, default and range; only the unit in its label changed from (percent) to (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:minimap.*\",\"Artwork opacity (percent)\"]",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "Same rule, key, default and range; only the unit in its label changed from (percent) to (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:minimap.*\",\"Artwork scale (percent)\"]",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "Same rule, key, default and range; only the unit in its label changed from (percent) to (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:minimap.*\",\"Glow opacity (percent)\"]",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "Same rule, key, default and range; only the unit in its label changed from (percent) to (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:minimap.*\",\"Glow scale (percent)\"]",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "Same rule, key, default and range; only the unit in its label changed from (percent) to (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:minimap.*\",\"Plate opacity (percent)\"]",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "Same rule, key, default and range; only the unit in its label changed from (percent) to (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:minimap.*\",\"Low durability threshold (percent)\"]",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "Same rule, key, default and range; only the unit in its label changed from (percent) to (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:minimap.*\",\"Medium durability threshold (percent)\"]",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "Same rule, key, default and range; only the unit in its label changed from (percent) to (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:minimap.*\",\"Minimap tooltip scale (percent)\"]",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "Same rule, key, default and range; only the unit in its label changed from (percent) to (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Artwork scale (percent)",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "No Suite label uses this text any more; the minimap labels read (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Glow opacity (percent)",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "No Suite label uses this text any more; the minimap labels read (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Glow scale (percent)",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "No Suite label uses this text any more; the minimap labels read (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Low durability threshold (percent)",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "No Suite label uses this text any more; the minimap labels read (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Medium durability threshold (percent)",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "No Suite label uses this text any more; the minimap labels read (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Minimap tooltip scale (percent)",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "No Suite label uses this text any more; the minimap labels read (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Outer shadow opacity (percent)",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "No Suite label uses this text any more; the minimap labels read (%).",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Plate opacity (percent)",
+      "basis": "owner",
+      "evidence": "owner wording rule 2026-12-11 for Minimap-owned text: units read (%), not (percent); MSUF_Suite/Core/Catalog/Minimap.lua relabels the same rules",
+      "reason": "No Suite label uses this text any more; the minimap labels read (%).",
+      "date": "2026-12-11"
+    },
+    {
       "category": "locale",
       "item": "Classic MSUF factory profile unavailable",
       "basis": "moved",
@@ -19175,6 +19575,1766 @@
       "evidence": "Frozen 29ca197 MSUF_Suite_Options/Pages/NameplatesPreview.lua:227. Nameplate marker kind passed to the renderer.",
       "reason": "The extractor previously treated this internal identifier as translatable text. Its runtime use remains.",
       "date": "2026-12-02"
+    },
+    {
+      "category": "modules",
+      "item": "[\"*:runSummary\"]",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "module_traits",
+      "item": "[\"*:runSummary\",*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "rules",
+      "item": "[\"*:runSummary.*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "defaults",
+      "item": "[\"*:runSummary.*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "choices",
+      "item": "[\"*:runSummary.*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:runSummary*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "sections",
+      "item": "[\"*:runSummary.*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"*:runSummary.*",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "slash",
+      "item": "/msufruns",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "+%d upgrades",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "A movable summary after a Mythic+ run or raid boss kill.",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Add combat figures",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Add combat figures and loot",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "After closing the chest loot",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Build",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Characters and scores",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Clear run history",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Click again to delete",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Close automatically after (seconds; 0 = manual)",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Delete run",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Detail size",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Erase this character's Mythic+ history? The removed runs cannot be restored.",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Example Dungeon  +%d",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Fastest kill",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Group size",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "In time",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Keystone level",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Kicks",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Kill time",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Kills recorded",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "MYTHIC+ COMPLETE",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Mythic+ party and history",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Mythic+ run summaries",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "New best",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "New dungeon record",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Next run",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "No upgrade",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Open run history",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Over time",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Party table",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Player row height",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Preview Mythic+ result",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Preview raid result",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Previous run",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "RAID BOSS DEFEATED",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Rating",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Record",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Results and details",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Run Summaries",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Run Summary",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Run time",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Runs kept per character",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Score",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Show Mythic+ deaths",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Show Mythic+ time penalty",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Show Mythic+ timer result",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Show after Mythic+ runs",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Show after raid boss kills",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Show completion time",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Show fastest raid kill",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Show keystone upgrade",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Show last result",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Show new dungeon record",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Show raid group size",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Show rating change when available",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Show recorded raid kills",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Show the Mythic+ card",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Summary colors",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Summary text",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Summary width",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Taken",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Time penalty",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Timer",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Title size",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "When the key ends",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "movers",
+      "item": "MSUFSuite.runSummary:summary",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "exports",
+      "item": "S.ReadDamageMeterTotals",
+      "basis": "owner",
+      "evidence": "Owner order 2026-12-11 to delete Run Summaries before the release (it cannot be finished in time): runSummary retired from Core/Catalog/HUD.lua, MSUF_Suite_HUD/RunSummary.lua and RunSummaryParty.lua deleted, its options/search/preview surfaces removed, the Adventure Planner Mythic+ archive tab it fed removed, and its only data source S.ReadDamageMeterTotals (MSUF_Suite_DamageMeter/Data.lua) removed. suite_runtime_owner_contract pins inert legacy data and rejected writes; load-graph, menu and search contracts pin absence.",
+      "reason": "Explicitly requested removal of the Run Summaries module and its exclusive surface; legacy profile and character data stay untouched.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "choices",
+      "item": "[\"*:chat*\"Follow Blizzard\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Same as Blizzard' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "choices",
+      "item": "[\"*:nameplates*\"Follow MSUF\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Same as MSUF' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:actionTracker*\"Row opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Row opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:actionTracker*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:actionbars*\"Action bars\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Action Bars' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:actionbars*\"Background opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Background opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:actionbars*\"Bar opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Bar opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:actionbars*\"Button frame scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Button frame scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:actionbars*\"Button opacity while on cooldown (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Button opacity while on cooldown (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:actionbars*\"Cooldown swipe opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Cooldown swipe opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:actionbars*\"Empty slot opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Empty slot opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:actionbars*\"Icon zoom (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Icon zoom (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:actionbars*\"Opacity without mouseover (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Opacity without mouseover (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:actionbars*\"Recommendation opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Recommendation opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:actionbars*\"Shadow opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Shadow opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:announcements*\"Background opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Background opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:announcements*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:bags*\"Background opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Background opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:bags*\"Shadow opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Shadow opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:battleRes*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:burningRushCue*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:characterExtras*\"Crop gear slot icons on the character and Inspect sheets (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Crop gear slot icons on the character and Inspect sheets (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:chat*\"*: bubble background opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads '%s: bubble background opacity (%%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:chat*\"*: widest bubble text (pixels)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads '%s: widest bubble text (px)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:chat*\"Accent opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Accent opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:chat*\"Background opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Background opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:chat*\"Border opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Border opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:chat*\"Bubble background opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Bubble background opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:chat*\"Idle panel opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Idle panel opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:chat*\"Input opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Input opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:chat*\"Shadow opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Shadow opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:chat*\"Widest bubble text (pixels)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Widest bubble text (px)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:combatMovementCue*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:combatPetStatus*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:combatStatsHUD*\"Background opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Background opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:combatStatsHUD*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:cooldownManager*\"Shadow opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Shadow opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:cursorEffects*\"Circle opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Circle opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:cursorEffects*\"Opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:damageMeter*\"Background opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Background opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:damageMeter*\"Bar background opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Bar background opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:damageMeter*\"Bar opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Bar opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:damageMeter*\"Breakdown scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Breakdown scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:damageMeter*\"Damage meter\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Damage Meter' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:damageMeter*\"Gradient strength (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Gradient strength (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:damageMeter*\"Header opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Header opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:damageMeter*\"Icon zoom (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Icon zoom (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:damageMeter*\"Shadow opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Shadow opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:damageMeter*\"Text opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Text opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:damageMeter*\"Timer background opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Timer background opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:dataTexts*\"Background opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Background opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:dataTexts*\"Shadow opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Shadow opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:dungeonPortals*\"Dungeon portal flyout scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Dungeon portal flyout scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:dungeonPortals*\"Dungeon portal suggestion scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Dungeon portal suggestion scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:durabilityAlert*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:durabilityAlert*\"Warn below (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Warn below (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:enemyCastStack*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:flightTimer*\"Flight route timer (Forever)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Flight Route Timer (Forever)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:flightTimer*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:groupBloodlust*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:groupRaidShortcuts*\"Raid tools scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Raid tools scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:innervateCue*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:loadoutReminder*\"Talent and loot spec reminder\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Loadout reminder' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:loot*\"Fast loot\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Collecting loot and loot history' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:lootToastFilter*\"Filtered loot notice\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Filtered Loot Notice' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:mythicKeyShare*\"Keystone window scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Keystone window scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:objectives*\"Background opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Background opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:objectives*\"Enemy forces bar width (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Enemy forces bar width (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:objectives*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:qol*\"Merchant helpers\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Repair and sell junk' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:skyriding*\"Empty bar opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Empty bar opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:skyriding*\"Panel opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Panel opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:skyriding*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:skyriding*\"Shadow opacity (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Shadow opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:skyriding*\"Speed bar maximum (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Speed bar maximum (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:skyriding*\"Thrill speed (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Thrill speed (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:skyriding*\"Vigor gem scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Vigor gem scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:targetDistance*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:threatMeter*\"Alert sound at this share of your pull threshold (percent, 0 = off)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Alert sound at this share of your pull threshold (%, 0 = off)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:threatMeter*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:vaultSpec*\"Great Vault loot specialization\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Great Vault loot spec' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:xpBar*\"Experience bar\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Experience Bar' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:xpBar*\"Scale (percent)\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "%s: bubble background opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads '%s: bubble background opacity (%%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "%s: widest bubble text (pixels)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads '%s: widest bubble text (px)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Accent opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Accent opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Alert sound at this share of your pull threshold (percent, 0 = off)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Alert sound at this share of your pull threshold (%, 0 = off)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Background opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Background opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Bar opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Bar opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Breakdown scale (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Breakdown scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Bubble background opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Bubble background opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Button frame scale (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Button frame scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Button opacity while on cooldown (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Button opacity while on cooldown (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Circle opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Circle opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Cooldown swipe opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Cooldown swipe opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Copy Selected",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Copy selected' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Crop gear slot icons on the character and Inspect sheets (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Crop gear slot icons on the character and Inspect sheets (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Damage meter details",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Damage Meter details' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Damage meter rows",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Damage Meter rows' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Damage meter windows",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Damage Meter windows' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Dungeon portal flyout scale (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Dungeon portal flyout scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Dungeon portal suggestion scale (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Dungeon portal suggestion scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Empty bar opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Empty bar opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Empty slot opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Empty slot opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Enemy forces bar width (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Enemy forces bar width (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Fast loot",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Collecting loot and loot history' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Follow Blizzard",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Same as Blizzard' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Follow Blizzard settings",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Same as Blizzard' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Follow MSUF",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Same as MSUF' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Follow skin look",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Same as Suite look' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Gradient strength (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Gradient strength (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Great Vault loot specialization",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Great Vault loot spec' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Header opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Header opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Idle panel opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Idle panel opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Input opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Input opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Keystone window scale (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Keystone window scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Merchant helpers",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Repair and sell junk' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Opacity without mouseover (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Opacity without mouseover (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Panel opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Panel opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Raid tools scale (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Raid tools scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Recommendation opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Recommendation opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Row opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Row opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Scale (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Speed bar maximum (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Speed bar maximum (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Talent and loot spec reminder",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Loadout reminder' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Text opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Text opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Thrill speed (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Thrill speed (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Timer background opacity (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Timer background opacity (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Vigor gem scale (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Vigor gem scale (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Warn below (percent)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Warn below (%)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Widest bubble text (pixels)",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Widest bubble text (px)' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "sections",
+      "item": "[\"*:flightTimer*\"Flight route timer\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Flight Route Timer' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "sections",
+      "item": "[\"*:lootToastFilter*\"Filtered loot notice\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Filtered Loot Notice' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "sections",
+      "item": "[\"*:xpBar*\"Experience bar\"*",
+      "basis": "owner",
+      "evidence": "UX11-WORDS sandbox suite-ux-words: the label reads 'Experience Bar' now (plan-*.tsv, units-applied.txt).",
+      "reason": "UX11 one wording language (owner order): same setting and key, only the shown text changed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Group & Raid",
+      "basis": "owner",
+      "evidence": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeCatalog.lua (CATEGORIES) and the 10 MSUF_Suite/Locales files",
+      "reason": "UX11 one wording language (owner order): renamed to \"Group and raid\", translations re-keyed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Loot & Merchants",
+      "basis": "owner",
+      "evidence": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeCatalog.lua (CATEGORIES) and the 10 MSUF_Suite/Locales files",
+      "reason": "UX11 one wording language (owner order): renamed to \"Loot and merchants\", translations re-keyed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Map & Travel",
+      "basis": "owner",
+      "evidence": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeCatalog.lua (CATEGORIES) and the 10 MSUF_Suite/Locales files",
+      "reason": "UX11 one wording language (owner order): renamed to \"Map and travel\", translations re-keyed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Artwork opacity (percent)",
+      "basis": "owner",
+      "evidence": "MSUF_Suite/Core/Catalog (Bags, Chat, HUD, DamageMeter, DataTexts, Minimap) and the 10 MSUF_Suite/Locales files",
+      "reason": "UX11 one wording language (owner order): the unit reads \"(%)\" now, translations re-keyed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Border opacity (percent)",
+      "basis": "owner",
+      "evidence": "MSUF_Suite/Core/Catalog (Bags, Chat, HUD, DamageMeter, DataTexts, Minimap) and the 10 MSUF_Suite/Locales files",
+      "reason": "UX11 one wording language (owner order): the unit reads \"(%)\" now, translations re-keyed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Shadow opacity (percent)",
+      "basis": "owner",
+      "evidence": "MSUF_Suite/Core/Catalog (Bags, Chat, HUD, DamageMeter, DataTexts, Minimap) and the 10 MSUF_Suite/Locales files",
+      "reason": "UX11 one wording language (owner order): the unit reads \"(%)\" now, translations re-keyed.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"forever:cooldownManager\",\"Cooldown manager\"]",
+      "basis": "owner",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua title and MSUF_Suite_Options/Menu/PageDeclarations.lua",
+      "reason": "UX11 one wording language (owner order): page names are Title Case, the module reads \"Cooldown Manager\" now; same key.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "labels",
+      "item": "[\"retail:cooldownManager\",\"Cooldown manager\"]",
+      "basis": "owner",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua title and MSUF_Suite_Options/Menu/PageDeclarations.lua",
+      "reason": "UX11 one wording language (owner order): page names are Title Case, the module reads \"Cooldown Manager\" now; same key.",
+      "date": "2026-12-11"
+    },
+    {
+      "category": "locale",
+      "item": "Texts",
+      "basis": "owner",
+      "evidence": "UX11-STRUCT parts-list titles; MSUF_Suite_Options/Pages/ActionBars/ActionBarsRegistry.lua, ExperienceBar/XPBarRegistry.lua and the 10 MSUF_Suite/Locales files",
+      "reason": "UX11 one word per kind (owner order): the list group 'Texts' is titled 'Text' now; translations removed.",
+      "date": "2026-12-11"
     }
   ]
 }
