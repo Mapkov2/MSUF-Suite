@@ -112,9 +112,9 @@ local function MinimapRefresh(owner)
     local radius = C_Minimap.GetViewRadius()
     if not Suite.Finite(x) or not Suite.Finite(y) or not Suite.Finite(width) or not Suite.Finite(height)
         or not Suite.Finite(radius) or radius <= 0 then
-            Release(Pins.mini)
-            return
-        end
+        Release(Pins.mini)
+        return
+    end
     local rotating = C_CVar.GetCVarBool("rotateMinimap")
     if not Suite.Public(rotating) then
         Release(Pins.mini)
@@ -197,7 +197,63 @@ end
 local function Modifier(owner)
     if owner.placement then owner.placement:EnableMouse(owner.config.minimapPlacement and IsControlKeyDown() and not NS.InCombat()) end
 end
-Navigation.RefreshMapInput = Modifier
+
+local function SyncMapModifier(owner)
+    if not owner.paused and owner.config.minimapPlacement then
+        owner.context:Event("MODIFIER_STATE_CHANGED", Modifier, true)
+    else
+        owner.context:RemoveEvent("MODIFIER_STATE_CHANGED")
+    end
+    Modifier(owner)
+end
+
+local function NeedsMapTicker(owner)
+    if owner.moving or owner.traveling then return true end
+    local rotating = C_CVar.GetCVarBool("rotateMinimap")
+    if Suite.Public(rotating) and rotating == true then
+        if owner.camera and next(owner.camera) then return true end
+        local mouse = IsMouselooking()
+        if Suite.Public(mouse) and mouse == true then return true end
+    end
+    return false
+end
+
+local function SyncMapPace(owner)
+    if not owner or not owner.config then return end
+    if not owner.config.minimapPins or owner.paused or not owner.mapPoints or #owner.mapPoints == 0 or not Minimap:IsVisible() then
+        owner.context:Cancel(MinimapRefresh)
+        return
+    end
+    if NeedsMapTicker(owner) then
+        owner.context:Ticker(.2, MinimapRefresh)
+    else
+        owner.context:Cancel(MinimapRefresh)
+        MinimapRefresh(owner)
+    end
+end
+
+local function MinimapZoomed(owner)
+    SyncMapPace(owner)
+end
+
+local function MinimapCVar(owner, _, name)
+    if Suite.Public(name) and (name == "rotateMinimap" or name == "ROTATE_MINIMAP") then SyncMapPace(owner) end
+end
+
+local function SyncMapEvents(owner, active)
+    if active then
+        owner.context:Event("MINIMAP_UPDATE_ZOOM", MinimapZoomed, true)
+        owner.context:Event("CVAR_UPDATE", MinimapCVar, true)
+    else
+        owner.context:RemoveEvent("MINIMAP_UPDATE_ZOOM")
+        owner.context:RemoveEvent("CVAR_UPDATE")
+    end
+end
+
+Navigation.RefreshMapInput = function(owner, paceOnly)
+    if not paceOnly then Modifier(owner) end
+    SyncMapPace(owner)
+end
 
 function Navigation.RefreshMap(owner)
     ClearMiniCache()
@@ -211,12 +267,18 @@ function Navigation.RefreshMap(owner)
     end
     WorldQueue()
     owner.context:Cancel(MinimapRefresh)
-    if owner.config.minimapPins and not owner.paused and #owner.mapPoints > 0 and Minimap:IsVisible() then
-        owner.context:Ticker(.2, MinimapRefresh)
+    local active = owner.config.minimapPins and not owner.paused and #owner.mapPoints > 0 and Minimap:IsVisible()
+    SyncMapEvents(owner, active)
+    if active then
+        if NeedsMapTicker(owner) then
+            owner.context:Ticker(.2, MinimapRefresh)
+        else
+            MinimapRefresh(owner)
+        end
     else
         Release(Pins.mini)
     end
-    Modifier(owner)
+    SyncMapModifier(owner)
 end
 
 -- Navigation is paused (Navigation.lua, combat inside an instance): no minimap
@@ -224,13 +286,13 @@ end
 -- when the player opens or moves the map.
 function Navigation.PauseMap(owner)
     owner.context:Cancel(MinimapRefresh)
+    SyncMapEvents(owner, false)
     owner.context:RemoveEvent("MODIFIER_STATE_CHANGED")
     Release(Pins.mini)
     if owner.placement then owner.placement:EnableMouse(false) end
 end
 
 function Navigation.ResumeMap(owner)
-    owner.context:Event("MODIFIER_STATE_CHANGED", Modifier, true)
     Navigation.RefreshMap(owner)
 end
 
@@ -251,13 +313,22 @@ function Navigation.EnableMap(owner)
         owner.placement:SetFrameLevel(Minimap:GetFrameLevel() + 20)
         owner.placement:RegisterForClicks("LeftButtonUp")
         owner.placement:SetScript("OnClick", PlaceOnMinimap)
+        owner.placement:SetScript("OnSizeChanged", function()
+            local current = Navigation.owner
+            if current and not current.paused and current.config.minimapPins and current.mapPoints and #current.mapPoints > 0 then
+                SyncMapPace(current)
+            end
+        end)
         owner.placement:EnableMouse(false)
     end
     if not hookedMinimap then
         hookedMinimap = true
         Minimap:HookScript("OnHide", function()
             local current = Navigation.owner
-            if current then current.context:Cancel(MinimapRefresh) end
+            if current then
+                current.context:Cancel(MinimapRefresh)
+                SyncMapEvents(current, false)
+            end
             Release(Pins.mini)
         end)
         Minimap:HookScript("OnShow", function()
@@ -265,7 +336,7 @@ function Navigation.EnableMap(owner)
             if current then Navigation.RefreshMap(current) end
         end)
     end
-    owner.context:Event("MODIFIER_STATE_CHANGED", Modifier, true)
+    SyncMapModifier(owner)
 end
 
 function Navigation.DisableMap(owner)

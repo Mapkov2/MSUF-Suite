@@ -146,6 +146,7 @@ function Sky.Build(ring, createFrame, createTexture)
     sky.flash = Layer(sky, createTexture, "ARTWORK", 2)
     sky.flash:SetBlendMode("ADD")
     sky.flash:SetAlpha(0)
+    sky.flash:Hide()
     Flash(sky.flash)
     sky.ring = createTexture(sky, nil, "OVERLAY", nil, 7)
     sky.ring:SetAtlas(Sky.RING_ATLAS)
@@ -225,7 +226,9 @@ function Sky.Paint(sky, force)
     sky.base:SetGradient("VERTICAL", CreateColor(mix[4], mix[5], mix[6], 1), CreateColor(mix[1], mix[2], mix[3], 1))
     local look = state.look
     local light = look and look.light or 1
-    sky.stars:SetAlpha(mix[7] * (look and .25 or 1))
+    local starAlpha = mix[7] * (look and .25 or 1)
+    sky.stars:SetAlpha(starAlpha)
+    sky.stars:SetShown(starAlpha > 0)
     PlaceBody(sky, sky.sun, SUN, hour, light)
     PlaceBody(sky, sky.moon, MOON, hour, math.min(1, light + .15))
     local shade = look and .7 or 1
@@ -280,6 +283,7 @@ function Sky.ApplyWeather(sky, play)
         sky.tint:Hide()
         sky.far:Hide()
         sky.near:Hide()
+        sky.flash:Hide()
         return
     end
     local strength = .45 + .55 * state.intensity
@@ -289,6 +293,7 @@ function Sky.ApplyWeather(sky, play)
     sky.tint:Show()
     PlaceScroll(sky, sky.far, look, FAR_ALPHA * strength, FAR_SLOWER)
     PlaceScroll(sky, sky.near, look, strength, 1)
+    sky.flash:SetShown(look.flash == true)
     if not play then return end
     local far, near, flash = Sky.Motion(sky)
     far:Play()

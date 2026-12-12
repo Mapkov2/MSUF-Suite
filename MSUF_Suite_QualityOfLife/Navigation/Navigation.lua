@@ -446,6 +446,7 @@ Tick = function(self)
         self.camera.GamePad = nil
         Paint(self)
         Pace(self)
+        Navigation.RefreshMapInput(self, true)
         return
     end
     if not self.settled then
@@ -493,6 +494,7 @@ local function CameraInput(self, control, active)
     if not self.active or self.paused or (self.camera[control] == true) == active then return end
     self.camera[control] = active and true or nil
     if active then Pace(self) else Pulse(self) end
+    Navigation.RefreshMapInput(self, true)
 end
 
 -- The stock bindings call these functions even when the player only turns
@@ -512,7 +514,10 @@ local function HookCamera(self)
     for name, control in pairs(CAMERA_STEPS) do
         if type(_G[name]) == "function" then
             hooksecurefunc(name, function()
-                if control then self.camera[control] = nil end
+                if control and self.camera[control] then
+                    self.camera[control] = nil
+                    if self.active and not self.paused then Suite.Dispatch(Navigation.RefreshMapInput, self, true) end
+                end
                 if self.active then Suite.Dispatch(Pulse, self) end
             end)
         end
@@ -643,6 +648,7 @@ StateChanged = function(self, event, unit)
     -- client tables on every read). Stopping takes one final visual sample.
     if event == "PLAYER_STARTED_MOVING" or event == "PLAYER_STOPPED_MOVING" then
         self.moving, self.settled = event == "PLAYER_STARTED_MOVING", false
+        Navigation.RefreshMapInput(self, true)
         if self.running then
             Pace(self)
             if not self.interval then RequestSample(self) end
@@ -652,8 +658,10 @@ StateChanged = function(self, event, unit)
     if event == "UNIT_ENTERED_VEHICLE" or event == "UNIT_EXITED_VEHICLE" then
         if not Public(unit) or unit ~= "player" then return end
         Travel(self)
+        Navigation.RefreshMapInput(self, true)
     elseif event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED" or event == "PLAYER_ENTERING_WORLD" then
         ReadMovement(self)
+        Navigation.RefreshMapInput(self, true)
     end
     if event == "ZONE_CHANGED_NEW_AREA" or event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS"
         or event == "PLAYER_ENTERING_WORLD" then Navigation.RefreshMap(self) end
