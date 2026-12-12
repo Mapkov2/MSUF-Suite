@@ -1,13 +1,13 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
 local Lists = NS.InventoryLists
-local M = { items = {}, locations = {} }
+local M = { items = {} }
 local POOR = 0 -- Enum.ItemQuality.Poor: the quality native junk selling takes
 S.InventoryProtection = M
 
 function M:Prepare()
     if not self.active then return end
-    self.locations, self.unknownSets, self.protectGear = {}, false, false
+    self.unknownSets, self.protectGear = false, false
     if not self.config.sets then return end
     local sets = C_EquipmentSet.GetEquipmentSetIDs()
     if not S.Public(sets) or type(sets) ~= "table" or #sets > 100 then
@@ -75,11 +75,10 @@ function M:Refresh()
 end
 function M:Enable()
     self.context:Event("EQUIPMENT_SETS_CHANGED", M.Prepare)
-    self.context:Event("BAG_UPDATE_DELAYED", M.Prepare)
     self:Refresh()
 end
 function M:Disable()
-    self.items, self.locations, self.unknownSets = {}, {}, false
+    self.items, self.unknownSets = {}, false
     S.ToolListWindow.Close(self)
 end
 S.Install("inventoryProtection", M)

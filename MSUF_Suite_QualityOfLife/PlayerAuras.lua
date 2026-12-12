@@ -7,7 +7,7 @@ local buffFrame, debuffFrame
 -- All snapshots, style generations and placements live in Suite side tables.
 local saved, borders, hooked, debuffs, laid, styled = {}, {}, {}, {}, {}, {}
 local looks, skinned, shifted, handles = {}, {}, {}, {}
-local generation, fontPath = 0, nil
+local generation, scaleGen, fontPath, combatDirty = 0, 0, nil, false
 local borderRed, borderGreen, borderBlue
 local buffGeometry, debuffGeometry = {}, {}
 local countPoint = { "BOTTOMRIGHT", -2, 1 }
@@ -15,7 +15,6 @@ local timerPoints = { { "BOTTOMLEFT", 2, 1 }, { "CENTER", 0, 0 } }
 local timerPoint
 local unpack, select, floor, ceil, max, min = unpack, select, math.floor, math.ceil, math.max, math.min
 local IsSecret, Finite = NS.IsSecret, S.Finite
-
 -- Prepare the native pool before show: buff refills keep geometry and skin; debuffs reflow active and private anchors.
 local function Readable(...)
     local values = { n = select("#", ...), ... }
@@ -24,7 +23,6 @@ local function Readable(...)
     end
     return values
 end
-
 local BUTTON = { points = true, size = true, scale = true }
 -- SetAllPoints resizes textures by default. Save their intrinsic size independently of the resolved rectangle.
 local ICON = { points = true, intrinsicSize = true }
@@ -33,7 +31,6 @@ local DURATION = { points = true, alpha = true, text = true }
 local BORDER = { size = true }
 local FRAME = { points = true }
 local CONTAINER = { points = true, size = true }
-
 local function Points(region)
     local count = region:GetNumPoints()
     if not Finite(count) or count < 0 or count ~= floor(count) then return end
@@ -47,7 +44,6 @@ local function Points(region)
     end
     return points
 end
-
 local function Numbers(count, ...)
     local values = { n = select("#", ...), ... }
     if values.n ~= count then return end
@@ -56,14 +52,12 @@ local function Numbers(count, ...)
     end
     return values
 end
-
 -- Opposite corners fill the button without changing an unreadable intrinsic size.
 local function FillIconCorners(icon, button)
     icon:ClearAllPoints()
     icon:SetPoint("TOPLEFT", button, "TOPLEFT")
     icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT")
 end
-
 local function CapturePoints(region, state, button, container)
     state.points = Points(region)
     -- The native anchor can be writeable even when its resolved offsets are secret.
@@ -107,16 +101,13 @@ local function Snapshot(region, aspects, button, container)
     end
     return state
 end
-
 local function Remember(region, aspects, button, container)
     if not saved[region] then saved[region] = Snapshot(region, aspects, button, container) end
     return saved[region]
 end
-
 local function Put(region, setter, values)
     if values then region[setter](region, unpack(values, 1, values.n)) end
 end
-
 local function RestoreRegion(region, state)
     if not state then return end
     if NS.Safety.IsForbidden(region) then
@@ -145,7 +136,6 @@ local function RestoreRegion(region, state)
     Put(region, "SetShadowOffset", state.shadowOffset)
     saved[region] = nil
 end
-
 local function Restore()
     for region, state in pairs(saved) do
         NS.Dispatch(RestoreRegion, region, state)
@@ -159,14 +149,12 @@ local function Restore()
     end
     for frame in pairs(shifted) do shifted[frame] = nil end
 end
-
 local function Invalidate()
     generation = generation + 1
     for _, list in pairs(laid) do
-        list.n, list.anchored, list.framed, list.attempts = -1, false, false, nil
+        list.n, list.anchored, list.framed, list.attempts, list.containerW = -1, false, false, nil, nil
     end
 end
-
 -- Protected writes resume after combat.
 local function Refused(region, list)
     local protected = region:IsProtected()
@@ -175,7 +163,6 @@ local function Refused(region, list)
     list.n = -1
     return true
 end
-
 local function Border(button, icon, c)
     local border = borders[button]
     if not border then
@@ -191,7 +178,6 @@ local function Border(button, icon, c)
     S.PlaceEdges(border.edges, border, c.borderSize, borderRed, borderGreen, borderBlue, 1)
     border:SetShown(c.borderSize > 0)
 end
-
 local function Font(region, size)
     if not saved[region] then return end
     region:SetFont(fontPath, size, "OUTLINE")
@@ -199,24 +185,29 @@ local function Font(region, size)
     region:SetShadowColor(0, 0, 0, 1)
     region:SetShadowOffset(1, -1)
 end
-
 local function Pin(region, button, anchor, container)
     if not region then return end
     if not saved[region] then
-        if not region.SetFont or not Remember(region, container and DURATION or TEXT, button, container) then return end
+        if not region.SetFont then return end
+        if not Remember(region, container and DURATION or TEXT, button, container) then
+            combatDirty = true
+            return
+        end
         styled[button] = nil
     end
     region:ClearAllPoints()
     region:SetPoint(anchor[1], button, anchor[1], anchor[2], anchor[3])
 end
-
 local function NativeBorder(region, geometry, atlasScale)
-    if not (region and Remember(region, BORDER)) then return end
+    if not region then return end
+    if not Remember(region, BORDER) then
+        combatDirty = true
+        return
+    end
     local padding = atlasScale and 0 or 2
     atlasScale = atlasScale or 1
     region:SetSize(geometry.width * atlasScale + padding, geometry.height * atlasScale + padding)
 end
-
 local function Style(button, icon, geometry, dispelAtlasScale)
     local c = M.config
     if icon.SetTexCoord then
@@ -224,7 +215,11 @@ local function Style(button, icon, geometry, dispelAtlasScale)
         if not (buffFrame and button == buffFrame.ConsolidatedBuffs) then
             local original = saved[icon]
             original.coords = original.coords or Numbers(8, icon:GetTexCoord())
-            if original.coords then icon:SetTexCoord(geometry.left, geometry.right, geometry.top, geometry.bottom) end
+            if original.coords then
+                icon:SetTexCoord(geometry.left, geometry.right, geometry.top, geometry.bottom)
+            else
+                combatDirty = true
+            end
         end
         Border(button, icon, c)
     end
@@ -236,7 +231,6 @@ local function Style(button, icon, geometry, dispelAtlasScale)
     if saved[button.Duration] then button.Duration:SetAlpha(c.showDuration and 1 or 0) end
     styled[button] = generation
 end
-
 local DISPEL_ATLAS_SCALE = 40 / 30 -- Blizzard's 40 x 40 dispel atlas centers on a 30 x 30 icon.
 local style = Style
 local function StyleSkinned(button, icon, geometry)
@@ -245,16 +239,19 @@ local function StyleSkinned(button, icon, geometry)
     Style(button, icon, geometry, painted and DISPEL_ATLAS_SCALE)
     if painted then borders[button]:Hide() end
 end
-
 local function Place(button, icon, slot, container, geometry, auraAnchor)
-    if not saved[button] or (not auraAnchor and not saved[icon]) then
+    local original = saved[button]
+    if not original or (not auraAnchor and not saved[icon]) then
         if not icon then return end
-        local original = saved[button] or Snapshot(button, BUTTON)
+        original = original or Snapshot(button, BUTTON)
         if not original or (not auraAnchor and not Remember(icon, ICON, button, container)) then return end
         saved[button] = original
     end
     local col, row = (slot - 1) % geometry.perRow, floor((slot - 1) / geometry.perRow)
-    button:SetScale(1)
+    if original.scaled ~= scaleGen then
+        button:SetScale(1)
+        if scaleGen >= 0 and original.scale[1] == 1 then original.scaled = scaleGen end
+    end
     button:SetSize(geometry.width, geometry.height)
     button:ClearAllPoints()
     button:SetPoint("TOPRIGHT", container, "TOPRIGHT", -col * geometry.stepX, -row * geometry.stepY)
@@ -271,9 +268,9 @@ local function Place(button, icon, slot, container, geometry, auraAnchor)
     end
     if artwork.points then
         artwork.fill(icon, button)
-    elseif artwork.size then
-        -- When we cannot restore the anchor, only override a size we can restore.
-        icon:SetSize(geometry.width, geometry.height)
+    else
+        combatDirty = true
+        if artwork.size then icon:SetSize(geometry.width, geometry.height) end
     end
     Pin(button.Duration, button, timerPoint, container)
     if styled[button] ~= generation then style(button, icon, geometry) end
@@ -322,10 +319,11 @@ local function SeatFrame(frame, list)
     local set = frame.SetPointBase or frame.SetPoint
     clear(frame)
     set(frame, "TOPRIGHT", Minimap, "TOPLEFT", debuff and c.x + c.debuffX or c.x, debuff and c.y - c.debuffOffset or c.y)
+    local nativeScale = frame.AuraContainer.iconScale
+    list.unitScale = not IsSecret(nativeScale) and (nativeScale == nil or nativeScale == 1)
     saved[frame].reanchored, list.framed, list.captureContainer = nil, true, true
     return true
 end
-
 local function Anchor(frame, list, rows, geometry)
     local container = frame.AuraContainer
     local original = saved[container] or Remember(container, CONTAINER)
@@ -339,11 +337,14 @@ local function Anchor(frame, list, rows, geometry)
     local shift = shifted[frame]
     local x, y = shift and shift[1] or 0, shift and shift[2] or 0
     if not AnchorRegions(frame, x, y, not list.anchored) then return end
-    container:SetSize(geometry.fullWidth, geometry.height + (rows - 1) * geometry.stepY)
+    local w, h = geometry.fullWidth, geometry.height + (rows - 1) * geometry.stepY
+    if list.containerW ~= w or list.containerH ~= h then
+        container:SetSize(w, h)
+        list.containerW, list.containerH = w, h
+    end
     list.anchored = true
     return true
 end
-
 local function RestoreButton(button)
     RestoreRegion(button, saved[button])
     RestoreRegion(button.Icon, saved[button.Icon])
@@ -358,23 +359,20 @@ local function RestoreButton(button)
     end
     skinned[button], styled[button] = nil, nil
 end
-
 -- Prepaint under Blizzard geometry ownership so ordinary native refills retain the Suite look.
 local function PaintNativeSkins(frame)
     local look = looks[frame]
     if look then P.PlayerAuraSkins.PaintNativeRow(frame, look, skinned) end
 end
-
 local function RestoreNative(frame, list)
+    list.n, list.anchored, list.containerW = -1, false, nil
     RestoreRegion(frame.CollapseAndExpandButton, saved[frame.CollapseAndExpandButton])
     local container, collect = frame.AuraContainer, frame.ConsolidatedBuffs
     RestoreRegion(container, saved[container])
     if collect then RestoreButton(collect) end
     for _, button in ipairs(frame.auraFrames) do RestoreButton(button) end
     shifted[frame] = nil
-    list.n, list.anchored = -1, false
 end
-
 local function RollBack(frame, list)
     if list.attempts == 2 then return end
     list.restoring, list.attempts = true, (list.attempts or 0) + 1
@@ -386,7 +384,6 @@ local function RollBack(frame, list)
     if not solved then list.rollback = restored and "grid" or true end
     return solved
 end
-
 local function FallBack(frame, list, failed, locked)
     list.failed, list.attempts = failed, nil
     if locked then
@@ -396,7 +393,6 @@ local function FallBack(frame, list, failed, locked)
     end
     RollBack(frame, list)
 end
-
 -- Check unused slots only after geometry fails. Hidden malformed buttons stay native until a usable refill.
 local function Unused(frame, button)
     if button == frame then return false end
@@ -408,7 +404,6 @@ local function Unused(frame, button)
     local shown = button:IsShown()
     return not IsSecret(shown) and not shown
 end
-
 local function CanRetry(frame, failed)
     if failed == frame then
         local arrow = frame.CollapseAndExpandButton
@@ -423,7 +418,6 @@ local function CanRetry(frame, failed)
     end
     return failed.Icon and Snapshot(failed, BUTTON) and (failed.isAuraAnchor or Snapshot(failed.Icon, ICON))
 end
-
 -- FrameXML fills buttons in order. For row extent, sample buff row starts and reserve room at unreadable boundaries.
 local function Filled(buttons, ordinary, offset, step)
     for index = ordinary - (ordinary + offset - 1) % step, 1, -step do
@@ -433,7 +427,6 @@ local function Filled(buttons, ordinary, offset, step)
     end
     return 0
 end
-
 local function Bounds(frame, list, ordinary, private, offset)
     if private > 0 then
         -- Before UpdateSize reports the exact native count including private anchors, use the pool.
@@ -486,11 +479,10 @@ local function Sync(frame)
     end
     if list.restyle then
         generation, list.n, list.restyle = generation + 1, -1, false
-        list.anchored, list.framed = false, false
+        list.anchored, list.framed, list.unitScale, list.containerW = false, false, false, nil
     end
     local buttons, collect = frame.auraFrames, frame.ConsolidatedBuffs
-    local offset = Offset(collect, list)
-    local private = frame.PrivateAuraAnchors and #frame.PrivateAuraAnchors or 0
+    local offset, private = Offset(collect, list), frame.PrivateAuraAnchors and #frame.PrivateAuraAnchors or 0
     local ordinary = #buttons - private
     local filled = Bounds(frame, list, ordinary, private, offset)
     local reset = list.reset and (frame.doNotAnchorDisabledFrames and private > 0 and filled or ordinary) or -1
@@ -499,6 +491,7 @@ local function Sync(frame)
     if valid == #buttons and list.anchored and not list.reset and list.filled == filled
         and list[0] == collect and SamePool(buttons, list) then return end
     local geometry = list.geometry
+    scaleGen = list.unitScale and generation or -1
     for index = collect and 0 or 1, #buttons do
         local button = index == 0 and collect or buttons[index]
         local anchor = index > ordinary
@@ -512,7 +505,7 @@ local function Sync(frame)
             if anchor then slot = filled + index - ordinary end
             if Place(button, button.Icon, slot, frame.AuraContainer, geometry, anchor) then list[index] = button
             elseif Unused(frame, button) then
-                list[index] = nil
+                list[index], combatDirty = nil, true
             else
                 FallBack(frame, list, button, locked)
                 return
@@ -541,24 +534,27 @@ local function Relayout(frame)
     list.reset, list.anchored = true, false
     Sync(frame)
 end
-
 local function Restyle(frame)
     local list = laid[frame]
     if list then list.restyle = true end
 end
-
 local function Moved(frame)
     local list = laid[frame]
-    if list then
-        list.anchored, list.framed = false, false
-    end
+    if list then list.anchored, list.framed = false, false end
     Sync(frame)
 end
-
+local function RefreshScale(frame)
+    local list = M.active and laid[frame]
+    if not list then return end
+    local scale = frame.AuraContainer and frame.AuraContainer.iconScale
+    local unit = not IsSecret(scale) and (scale == nil or scale == 1)
+    if unit == list.unitScale then return end
+    list.unitScale = unit
+    if not unit then list.reset = true Sync(frame) end
+end
 local function Reanchor()
     if M.active and buffFrame and buffFrame:IsInDefaultPosition() then Moved(buffFrame) end
 end
-
 local function Hook(frame, debuff)
     if not frame or hooked[frame] or not frame.UpdateGridLayout then return end
     hooked[frame] = true
@@ -584,8 +580,9 @@ local function Hook(frame, debuff)
     end
     if frame.SetIsEditing then hooksecurefunc(frame, "SetIsEditing", Restyle) end
     if frame.ApplySystemAnchor then hooksecurefunc(frame, "ApplySystemAnchor", Moved) end
+    if frame.UpdateSystem then hooksecurefunc(frame, "UpdateSystem", RefreshScale) end
+    if frame.UpdateSystemSettingIconSize then hooksecurefunc(frame, "UpdateSystemSettingIconSize", RefreshScale) end
 end
-
 local function SetLook(name, choice)
     local frame = _G[name]
     if not frame then return end
@@ -594,7 +591,6 @@ local function SetLook(name, choice)
     local container = frame.AuraContainer
     if container then looks[container] = look end
 end
-
 local function ResolveLooks()
     local c = M.config
     SetLook("BuffFrame", c.buffSkin)
@@ -609,7 +605,6 @@ local function ResolveLooks()
     end
     style = next(looks) and StyleSkinned or Style
 end
-
 local function UpdateGeometry(geometry, width, height, c)
     geometry.width, geometry.height, geometry.perRow = width, height, c.perRow
     geometry.stepX, geometry.stepY = width + c.spacing, height + c.rowSpacing
@@ -618,7 +613,6 @@ local function UpdateGeometry(geometry, width, height, c)
     local x, y = half * min(1, width / height), half * min(1, height / width)
     geometry.left, geometry.right, geometry.top, geometry.bottom = .5 - x, .5 + x, .5 - y, .5 + y
 end
-
 local function Adopt()
     buffFrame, debuffFrame = _G.BuffFrame, _G.DebuffFrame
     local c = M.config
@@ -631,6 +625,7 @@ local function Adopt()
     local debuffTimerSize = c.debuffTimerTextSize or 0
     debuffGeometry.timerTextSize = debuffTimerSize > 0 and debuffTimerSize or c.fontSize
     -- Any refresh, including drag commit or cancel, returns preview containers to their frames.
+    combatDirty = false
     for frame in pairs(shifted) do shifted[frame] = nil end
     Invalidate()
     Hook(buffFrame, false)
@@ -642,7 +637,6 @@ local function Adopt()
         trayHooked = true
     end
 end
-
 local function FinishCleanup()
     if NS.IsCombatLocked() then return end
     if cleanup then cleanup:UnregisterEvent("PLAYER_REGEN_ENABLED") end
@@ -653,7 +647,22 @@ local function FinishCleanup()
     end
     P.PlayerAuraSkins.Yield(false)
 end
-
+local function FrameNeedsAdopt(frame)
+    if not frame then return false end
+    local list, container, arrow = laid[frame], frame.AuraContainer, frame.CollapseAndExpandButton
+    return not hooked[frame] or not list or list.failed or list.rollback
+        or not list.framed or not list.anchored or list.reset or list.restyle
+        or not frame.auraFrames or list.n ~= #frame.auraFrames or list[0] ~= frame.ConsolidatedBuffs
+        or (container and saved[container] and saved[container].reanchored)
+        or (arrow and saved[arrow] and saved[arrow].reanchored)
+end
+local function OnCombatEnded()
+    if combatDirty or next(shifted) ~= nil or not buffFrame or not debuffFrame
+        or (not trayHooked and StatusTrayManager)
+        or FrameNeedsAdopt(buffFrame) or FrameNeedsAdopt(debuffFrame) then
+        Adopt()
+    end
+end
 function M:Enable()
     if cleanup then cleanup:UnregisterEvent("PLAYER_REGEN_ENABLED") end
     self.active = true
@@ -661,7 +670,7 @@ function M:Enable()
     P.PlayerAuraSkins.Yield(true)
     NS.HostBridge.WatchIconSkins("playerAuras", true)
     self.context:Event("PLAYER_ENTERING_WORLD", Adopt)
-    self.context:Event("PLAYER_REGEN_ENABLED", Adopt)
+    self.context:Event("PLAYER_REGEN_ENABLED", OnCombatEnded)
     self.context:Event("ADDON_LOADED", function(_, _, addon)
         if addon == "Blizzard_BuffFrame" then S.Apply(ID) end
     end)
@@ -697,7 +706,6 @@ local BUFF_LAYOUT = { "iconWidth", "iconHeight", "iconZoom", "perRow", "spacing"
 local DEBUFF_LAYOUT = { "debuffIconWidth", "debuffIconHeight", "iconZoom", "perRow", "spacing", "rowSpacing", "debuffTimerTextSize" }
 local DEBUFF_LABELS = { debuffX = "X", debuffOffset = "Y", debuffIconWidth = "Width",
     debuffIconHeight = "Height", debuffTimerTextSize = "Timer text size" }
-
 local function Round(value) return floor(value + .5) end
 local function Handle(frame)
     local container = frame and frame.AuraContainer
@@ -711,12 +719,10 @@ local function Handle(frame)
     end
     return handle
 end
-
 local function Visible(frame)
     local visible = frame and frame:IsVisible()
     return not IsSecret(visible) and visible == true
 end
-
 local function Shift(frame, dx, dy)
     local list, container = laid[frame], frame and frame.AuraContainer
     if not (list and list.anchored and container and saved[container] and SaveNativePoints(container)) then return false end
@@ -728,11 +734,9 @@ local function Shift(frame, dx, dy)
     shift[1], shift[2] = dx, dy
     return AnchorRegions(frame, dx, dy, true) == true
 end
-
 local function InRange(delta, rule, value)
     return max(rule.min - value, min(rule.max - value, delta))
 end
-
 local function OnScreen(frame, scale, dx, dy)
     if not frame then return dx, dy end
     local left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
@@ -746,7 +750,6 @@ local function OnScreen(frame, scale, dx, dy)
     end
     return max(-left, min(width / scale - right, dx)), max(-bottom, min(height / scale - top, dy))
 end
-
 -- Convert host deltas to the frame scale. Buff drags carry the relative debuff row.
 local function Drag(debuffRow, request)
     local frame, state = debuffRow and debuffFrame or buffFrame, request.state
@@ -774,7 +777,6 @@ local function Drag(debuffRow, request)
     if moved and not debuffRow then Shift(debuffFrame, dx, dy) end
     return moved
 end
-
 local function Control(key, axis)
     local rule = S.catalog[ID].rules[key]
     return { id = key, label = S.Text(DEBUFF_LABELS[key] or rule.label), kind = "number",
@@ -782,13 +784,11 @@ local function Control(key, axis)
         get = function() return S.Config(ID)[key] end,
         set = function(value) return S.Set(ID, key, value) end }
 end
-
 local function DebuffControls()
     local controls = { Control("debuffX", "x"), Control("debuffOffset", "y") }
     for _, key in ipairs(DEBUFF_LAYOUT) do controls[#controls + 1] = Control(key) end
     return controls
 end
-
 function M:RegisterMovers()
     S.RegisterOwnedMover(ID, "buffs", {
         label = "Player buffs", order = 650, xKey = "x", yKey = "y",
@@ -806,5 +806,4 @@ function M:RegisterMovers()
         quickPosition = false, extraControls = debuffControls, historyKeys = DEBUFF_LAYOUT,
     })
 end
-
 S.Install("playerAuras", M)

@@ -11,8 +11,8 @@ local CURSOR_WORDS = { mine = "ore", herb = "herb", quest = "quest", important =
     recurring = "quest", wrapper = "quest" }
 local OBJECT_CVARS = { softtargeticongameobject = "SoftTargetIconGameObject",
     softtargetinteractonlyinrange = "SoftTargetInteractOnlyInRange" }
-local EVENTS = { "CVAR_UPDATE", "PLAYER_SOFT_INTERACT_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED",
-    "PLAYER_REGEN_ENABLED", "QUEST_LOG_UPDATE" }
+local LIFECYCLE_EVENTS = { "CVAR_UPDATE", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }
+local ACTIVE_EVENTS = { "PLAYER_SOFT_INTERACT_CHANGED", "QUEST_LOG_UPDATE" }
 
 local function CursorKinds(self)
     for name, kind in pairs(CURSORS) do
@@ -141,9 +141,12 @@ local function ApplySparkle(self)
     self.applying = nil
 end
 
+local SyncActiveEvents
+
 local function Apply(self)
     if NS.InCombat() then
         self.pending = true
+        SyncActiveEvents(self)
         return Visuals.Hide(self.host)
     end
     self.pending = nil
@@ -159,13 +162,7 @@ local function Apply(self)
     self.context:CVar("SoftTargetInteractArc", "2")
     self.applying = nil
     ApplySparkle(self)
-    -- Looting or skinning can change the cursor without changing the interact target.
-    if self.config.skinning then
-        self.context:Event("LOOT_CLOSED", LootClosed, IN_COMBAT)
-    else
-        self.context:RemoveEvent("LOOT_CLOSED")
-        self.context:Cancel(Update)
-    end
+    SyncActiveEvents(self)
     Update(self)
 end
 
@@ -191,6 +188,7 @@ local function Event(self, event, unit)
         self.changedCVars[key] = true
         return Apply(self)
     end
+    SyncActiveEvents(self, event)
     if event == "PLAYER_REGEN_ENABLED" and (self.pending or self.pendingSparkle) then return Apply(self) end
     Update(self, event)
 end
@@ -221,14 +219,43 @@ local function PlateAdded(self, event, unit)
     Update(self, event)
 end
 
+SyncActiveEvents = function(self, event)
+    local instance = S.InstanceKind()
+    local active = not NS.InCombat(event) and not (self.config.hideInstances and instance ~= nil and instance ~= "world")
+    if active ~= self.activeEvents then
+        self.activeEvents = active
+        for _, name in ipairs(ACTIVE_EVENTS) do
+            if active then self.context:Event(name, Update, IN_COMBAT) else self.context:RemoveEvent(name) end
+        end
+        if active then
+            self.context:Event("NAME_PLATE_UNIT_ADDED", PlateAdded, IN_COMBAT)
+            self.context:Event("NAME_PLATE_UNIT_REMOVED", PlateRemoved, IN_COMBAT)
+        else
+            self.context:RemoveEvent("NAME_PLATE_UNIT_ADDED")
+            self.context:RemoveEvent("NAME_PLATE_UNIT_REMOVED")
+            self.plate, self.removedPlate = nil, nil
+        end
+    end
+    -- Looting or skinning can change the cursor without changing the interact target.
+    local loot = active and self.config.skinning == true
+    if loot ~= self.lootEvent then
+        self.lootEvent = loot
+        if loot then
+            self.context:Event("LOOT_CLOSED", LootClosed, IN_COMBAT)
+        else
+            self.context:RemoveEvent("LOOT_CLOSED")
+            self.context:Cancel(Update)
+        end
+    end
+end
+
 function M:Enable()
     self.host = self.host or Visuals.Create()
     self.probe = self.probe or S.CreateTexture(self.host, nil, "BACKGROUND")
     self.probe:Hide()
+    self.activeEvents, self.lootEvent = nil, nil
     CursorKinds(self)
-    for _, event in ipairs(EVENTS) do self.context:Event(event, Event, IN_COMBAT) end
-    self.context:Event("NAME_PLATE_UNIT_ADDED", PlateAdded, IN_COMBAT)
-    self.context:Event("NAME_PLATE_UNIT_REMOVED", PlateRemoved, IN_COMBAT)
+    for _, event in ipairs(LIFECYCLE_EVENTS) do self.context:Event(event, Event, IN_COMBAT) end
     Apply(self)
 end
 
@@ -245,6 +272,7 @@ function M:Disable()
         self.changedCVars[key] = nil
     end
     self.pending, self.pendingSparkle, self.plate, self.removedPlate, self.applying = nil, nil, nil, nil, nil
+    self.activeEvents, self.lootEvent = nil, nil
     self.context:Cancel(ApplySparkle)
     self.context:Cancel(Update)
     if self.host then Visuals.Hide(self.host) end
