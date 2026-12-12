@@ -1,6 +1,6 @@
 local _, NS = ...
 local B = NS.CatalogBuild.ForAddon("MSUF_Suite_QualityOfLife")
-local ID, SECTION, TITLE = "xpBar", "xp_bar", "Experience bar"
+local ID, SECTION, TITLE = "xpBar", "xp_bar", "Experience Bar"
 local anchors = { "Automatic" }
 for _, label in ipairs(NS.AnchorLabels) do anchors[#anchors + 1] = label end
 B.Add(ID, B.Texture("barTexture", "Foreground texture"), SECTION, TITLE)

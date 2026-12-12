@@ -2073,11 +2073,11 @@ do
         .. "suite_cdm_custom suite_actionbars suite_playerauras_buffs suite_playerauras_debuffs "
         .. "suite_minimap suite_buffreminders suite_damageMeter",
         "icon skin areas: " .. table.concat(keys, " "))
-    local GROUPS = { suite_actionbars = "Action bars", suite_playerauras_buffs = "Player aura layout",
+    local GROUPS = { suite_actionbars = "Action Bars", suite_playerauras_buffs = "Player aura layout",
         suite_playerauras_debuffs = "Player aura layout", suite_minimap = "Minimap",
-        suite_buffreminders = "Buff reminders", suite_damageMeter = "Damage meter" }
+        suite_buffreminders = "Buff Reminders", suite_damageMeter = "Damage Meter" }
     for _, spec in ipairs(areas) do
-        assert(spec.group == "T:" .. (GROUPS[spec.key] or "Cooldown manager") and spec.label:sub(1, 2) == "T:",
+        assert(spec.group == "T:" .. (GROUPS[spec.key] or "Cooldown Manager") and spec.label:sub(1, 2) == "T:",
             spec.key .. ": the Suite translates its own group and row labels")
         local default = spec.module == "minimap" or spec.module == "buffReminders" or spec.module == "damageMeter"
         assert(spec.read() == (default and "CUSTOM" or "DEFAULT") and (not spec.shape or spec.shape() == "RECTANGLE"),
@@ -5628,7 +5628,7 @@ assert(copiedConfig[q .. "Background"] == false, "layout copy changed another ca
 assert(S.SetMany("actionbars", { [q .. "Visibility"] = 6 }))
 assert(mod.adapter.BarOff(target) and not mod.adapter.BarOff(source), "a switched-off bar reports itself active")
 assert(S.SetMany("actionbars", { [q .. "Visibility"] = S.catalog.actionbars.rules[q .. "Visibility"].default }))
-assert(o.runLabel == "Copy Selected" and o.sourceKey() == source, "Copy To does not copy from the selected bar")
+assert(o.runLabel == "Copy selected" and o.sourceKey() == source, "Copy To does not copy from the selected bar")
 local categoryKeys = {}
 for _, category in ipairs(o.categories) do categoryKeys[#categoryKeys + 1] = category.key end
 assert(table.concat(categoryKeys, " ") == "visibility layout text ornaments background", "Copy To categories: " .. table.concat(categoryKeys, " "))

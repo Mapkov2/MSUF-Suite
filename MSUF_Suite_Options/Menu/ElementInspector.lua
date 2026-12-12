@@ -115,12 +115,12 @@ end
 
 -- The "Open in all settings" button under the basics.
 local function BuildFooter(adapter, host, inspector)
-    local button = T.Button(inspector, "Open in all settings", 150, 22)
+    local button = T.Button(inspector, "Open full list", 150, 22)
     HM.SkipHistoryCheckpoint(button)
     button:SetScript("OnClick", function() adapter.openAll((adapter.bind(host)), inspector) end)
     button:SetPoint("BOTTOMLEFT", inspector, "BOTTOMLEFT", PAD, 8)
     button:SetPoint("BOTTOMRIGHT", inspector, "BOTTOMRIGHT", -PAD, 8)
-    if M.AddTooltip then M.AddTooltip(button, "Open in all settings", ALL_HELP, { hook = true }) end
+    if M.AddTooltip then M.AddTooltip(button, "Open full list", ALL_HELP, { hook = true }) end
     inspector.allSettings = button
 end
 

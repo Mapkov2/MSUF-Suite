@@ -615,21 +615,18 @@ for _, case in ipairs(PAGE_QUERIES) do
 end
 for _, query in ipairs({ "mythic plus", "mythic+", "m+", "m+ mythic plus" }) do
     local results = Search(query)
-    local timer, summary
+    local timer
     for i = 1, math.min(6, #results) do
         local rec = results[i]
         if rec.key == "suite_hud" and rec.label == "Mythic+ settings" then timer = rec end
-        if rec.key == "suite_hud" and rec.label == "Mythic+ run summaries" then summary = rec end
     end
     if flavor == "Mainline" then
         Check(timer and timer.route and timer.route.accordion["suite_hud:suite_hud_objectives_content"],
             "'" .. query .. "' did not put the timer section in the search palette")
-        Check(summary and summary.route and summary.route.accordion["suite_hud:suite_hud_summary_content"],
-            "'" .. query .. "' did not put run summaries in the search palette")
-        Check(timer.hint:find("^MSUF Suite > ") and summary.hint:find("^MSUF Suite > "),
+        Check(timer.hint:find("^MSUF Suite > "),
             "'" .. query .. "' did not identify the Suite in its result breadcrumbs")
     else
-        Check(not timer and not summary, "'" .. query .. "' exposed Retail-only HUD options")
+        Check(not timer, "'" .. query .. "' exposed Retail-only HUD options")
     end
 end
 Check(api.GetSearchProviderCache().skipped == 0, "the host skipped Suite rows as malformed")
@@ -656,10 +653,10 @@ end
 -- A disabled module of a shared page stays findable through its own switch
 -- (through the host cache, after a controller setter); its settings leave.
 do
-    for _, id in ipairs({"runSummary", "announcements", "afkScreen"}) do
+    for _, id in ipairs({"announcements", "afkScreen"}) do
         Check(Suite.Suite.Set(id, "enabled", false), "could not disable HUD sibling: " .. id)
     end
-    for _, case in ipairs({ {"run summaries", "runSummary"}, {"announcements", "announcements"}, {"afk screen", "afkScreen"} }) do
+    for _, case in ipairs({ {"announcements", "announcements"}, {"afk screen", "afkScreen"} }) do
         local switch
         for _, row in ipairs(Search(case[1])) do
             if row.key == "suite_hud" and row.exactTarget
@@ -676,7 +673,7 @@ do
         end
     end
     Check(activeSibling, "active HUD sibling disappeared")
-    for _, id in ipairs({"runSummary", "announcements", "afkScreen"}) do
+    for _, id in ipairs({"announcements", "afkScreen"}) do
         Check(Suite.Suite.Set(id, "enabled", true), "could not reenable HUD sibling: " .. id)
     end
 end
@@ -1264,8 +1261,6 @@ do
             for _, case in ipairs({
                 { label = "Mythic+ settings", sectionId = "suite_hud_objectives_content",
                     settingKey = "msufsuite.objectives.showMythicPlus" },
-                { label = "Mythic+ run summaries", sectionId = "suite_hud_summary_content",
-                    settingKey = "msufsuite.runSummary.showMythicPlus" },
             }) do
                 local target
                 -- Native warm search merges provider keywords into the actual
@@ -1653,15 +1648,6 @@ do
     }) do
         local id=P.Meta(P.catalog[case[1]].page,case[1],case[2],"action",case[3]).controlId
         Check(seen[id] and seen[id].label==german[case[4]],"new action has no translated exact target: "..case[2])
-    end
-    -- The run history action exists only where the catalog offers Mythic+ results.
-    local summary=P.catalog.runSummary
-    local history=P.Meta(summary.page,"runSummary","action.history","action","suite_hud_runSummary_module").controlId
-    if summary.rules.showMythicPlus then
-        Check(german["Open run history"] and seen[history] and seen[history].label==german["Open run history"],
-            "run history action has no translated exact target")
-    else
-        Check(not seen[history],"run history action indexed without Mythic+ results")
     end
     M.Tr=nativeTr
     P.InvalidateSearch()

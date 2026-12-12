@@ -557,8 +557,8 @@ local function AuraPicker(ui, menu, add, includeNative)
     for _, row in ipairs(model.Containers) do
         local group = menu:CreateButton(Tr(row.label))
         add(group, "Position", "auras", row.element)
-        add(group, "Cooldown Text", "auras", row.element .. "Time")
-        add(group, "Stack Count", "auras", row.element .. "Stack")
+        add(group, "Cooldown text", "auras", row.element .. "Time")
+        add(group, "Stack count", "auras", row.element .. "Stack")
     end
     add(menu, "Aura countdown position", "auras", "CustomOneTime", true)
     add(menu, "Aura stack position", "auras", "CustomOneStack", true)
@@ -592,7 +592,7 @@ function Editor:BuildElementMenu(menu)
     Add(text, "Name", "text", "Name")
     Add(text, "HP Text", "text", "HealthText")
     if self.sampleKind == "enemy" then
-        Add(menu, "Resource Bar", "power", "Power")
+        Add(menu, "Resource bar", "power", "Power")
         Add(text, "Power Text", "text", "PowerText")
     end
     local cast = menu:CreateButton(Tr("Castbar"))

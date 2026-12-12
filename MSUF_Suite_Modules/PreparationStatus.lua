@@ -105,7 +105,7 @@ function S.PlanningReadiness()
     if NS.InCombat() then
         row.detail = S.Text("Check preparation outside combat.")
     elseif not owner or not owner.active then
-        row.detail = S.Text("Enable Buff reminders to include their checks.")
+        row.detail = S.Text("Enable Buff Reminders to include their checks.")
     elseif not Entries() then
         row.detail = S.Text("Waiting for the next reminder update.")
     else

@@ -325,9 +325,9 @@ end
 
 function Adapter.ReasonText(reason)
     if reason == "unavailable" then return Tr("Not available on this client") end
-    if reason == "enabled" then return Tr("Hidden by: %s"):format(Tr(Rule("enabled").label)) end
+    if reason == "enabled" then return Tr("Off because: %s"):format(Tr(Rule("enabled").label)) end
     local rule = type(reason) == "string" and Rule(reason)
-    return rule and Tr("Hidden by: %s"):format(Tr(rule.label)) or nil
+    return rule and Tr("Off because: %s"):format(Tr(rule.label)) or nil
 end
 
 -- MSUF's search rows for the bar switches ("Pet bar", "Action bar 3": Menu/SearchActions.lua

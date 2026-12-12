@@ -26,7 +26,7 @@ local MICRO_PRESET_LABELS = {
 }
 local BAR_MATERIAL_LABELS = {
     modern = "Midnight Blue", midnightDark = "Midnight Dark",
-    forever = "MSUF Forever", theme = "Follow skin look",
+    forever = "MSUF Forever", theme = "Same as Suite look",
 }
 
 ------------------------------------------------------------------ Micro Bar
@@ -259,9 +259,9 @@ local function BuildLook(ctx, b, skin)
 end
 
 local HUD_TOGGLES = {
-    { "Damage meter windows", "damageMeterWindows" },
-    { "Damage meter rows", "damageMeterRows" },
-    { "Damage meter details", "damageMeterDetails" },
+    { "Damage Meter windows", "damageMeterWindows" },
+    { "Damage Meter rows", "damageMeterRows" },
+    { "Damage Meter details", "damageMeterDetails" },
 }
 
 -- The Suite damage meter turns Blizzard's meter off, and the skin leaves it

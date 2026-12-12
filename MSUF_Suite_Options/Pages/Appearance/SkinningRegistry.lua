@@ -308,9 +308,9 @@ local function Labels3() return {
     ["skin:windowControls.enabled"] = "Move, resize and minimize Blizzard windows",
 } end
 local function Labels4() return {
-    ["skin:hud.damageMeterWindows"] = "Damage meter windows",
-    ["skin:hud.damageMeterRows"] = "Damage meter rows",
-    ["skin:hud.damageMeterDetails"] = "Damage meter details",
+    ["skin:hud.damageMeterWindows"] = "Damage Meter windows",
+    ["skin:hud.damageMeterRows"] = "Damage Meter rows",
+    ["skin:hud.damageMeterDetails"] = "Damage Meter details",
     ["skin:skins.damageMeter"] = "Style Blizzard damage meter",
     ["skin:addonSkins.registered"] = "Skin registered addons",
     ["skin:addonSkins.enabled"] = "Skin other addons",

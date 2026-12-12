@@ -206,7 +206,7 @@ function NS.ToggleMapOverlay()
     local suite = NS.Suite
     local hud = suite.instances.navigationHUD
     if hud and hud.active then return hud:ToggleMap() end
-    if not NS.InCombat() then suite.Print(Text("Enable Map overlay & compass in Suite to use this shortcut.")) end
+    if not NS.InCombat() then suite.Print(Text("Enable Map overlay and compass in Suite to use this shortcut.")) end
     return false
 end
 _G["BINDING_NAME_CLICK MSUFSuiteQuestItem:LeftButton"] = Text("Use tracked quest item")

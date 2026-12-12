@@ -77,7 +77,7 @@ local function SetupRules(scope, container, prefix, L)
         "Hide duplicate auras", { enableKey = prefix .. "Visible" })
     setup[#setup + 1] = Rule(B.Bool(prefix .. "Missing", L("%s missing auras faded"), dots), "Show missing auras faded",
         { requiresChoice = fixed })
-    setup[#setup + 1] = Rule(B.Number(prefix .. "MissingAlpha", L("%s placeholder opacity (percent)"), 25, 5, 80, 5),
+    setup[#setup + 1] = Rule(B.Number(prefix .. "MissingAlpha", L("%s placeholder opacity (%%)"), 25, 5, 80, 5),
         "Placeholder opacity", { enableKey = prefix .. "Missing", requiresChoice = fixed })
     return setup
 end
@@ -88,7 +88,7 @@ local function LayoutRules(container, prefix, L)
         Rule(B.Choice(prefix .. "Growth", L("%s growth direction"), container.growth or 1, Model.Growth), "Growth"),
         Rule(B.Number(prefix .. "Max", L("%s maximum icons"), 8, 1, Model.MAX_ICONS), "Max"),
         Rule(B.Number(prefix .. "Size", L("%s icon size"), 24, 10, 80), "Size"),
-        Rule(B.Number(prefix .. "HeightPercent", L("%s icon height (percent)"), 100, 25, 200, 5), "Icon height (percent)"),
+        Rule(B.Number(prefix .. "HeightPercent", L("%s icon height (%%)"), 100, 25, 200, 5), "Icon height (%)"),
         Rule(B.Number(prefix .. "PerRow", L("%s icons per row"), 8, 1, 40), "Per row"),
         Rule(B.Number(prefix .. "Gap", L("%s icon spacing"), 2, 0, 20), "Gap"),
         Rule(B.Number(prefix .. "Layer", L("%s layer"), 5, 0, 30), "Layer (0-30)"),
@@ -115,9 +115,9 @@ local function StyleRules(prefix, L, name)
     return {
         Rule(B.Tooltip(B.Bool(prefix .. "IconSkin", L("%s use MSUF icon skin"), false),
             "Uses the default rectangular Icon Skin from MSUF when available."), "Use MSUF icon skin"),
-        Rule(B.Bool(prefix .. "Pandemic", L("%s pandemic state"), true), "Show Pandemic State"),
-        Rule(B.Number(prefix .. "Zoom", L("%s icon zoom (percent)"), 100, 100, 200, 5), "Icon Zoom (%)"),
-        Rule(B.Number(prefix .. "Alpha", L("%s opacity (percent)"), 100, 10, 100, 5), "Opacity"),
+        Rule(B.Bool(prefix .. "Pandemic", L("%s pandemic state"), true), "Show pandemic state"),
+        Rule(B.Number(prefix .. "Zoom", L("%s icon zoom (%%)"), 100, 100, 200, 5), "Icon zoom (%)"),
+        Rule(B.Number(prefix .. "Alpha", L("%s opacity (%%)"), 100, 10, 100, 5), "Opacity"),
         Rule(B.Bool(prefix .. "Tooltip", L("%s tooltip"), true), "Tooltip"),
         ClickthroughRule(prefix, name),
         Rule(B.Number(prefix .. "Padding", L("%s lane padding"), 0, 0, 16), "Lane Padding"),
@@ -177,9 +177,9 @@ for _, scope in ipairs(Model.Scopes) do
             local name = NS.Text("%s: %s"):format(NS.Text(scope.label), NS.Text(row.label))
             local clickthrough = ClickthroughRule(prefix, name)
             B.Section(id, prefix, name, {
-                Rule(B.Number(prefix .. "Scale", NS.Text("%s icon size (percent)"):format(name), 100, 50, 200, 5), "Icon size (%)"),
+                Rule(B.Number(prefix .. "Scale", NS.Text("%s icon size (%%)"):format(name), 100, 50, 200, 5), "Icon size (%)"),
                 Rule(B.Number(prefix .. "Layer", NS.Text("%s layer"):format(name), 0, 0, 30), "Layer (0-30)"),
-                Rule(B.Number(prefix .. "Alpha", NS.Text("%s opacity (percent)"):format(name), 100, 10, 100, 5), "Opacity"),
+                Rule(B.Number(prefix .. "Alpha", NS.Text("%s opacity (%%)"):format(name), 100, 10, 100, 5), "Opacity"),
                 clickthrough,
             })
             spec.look.visualKeys[clickthrough.key] = true

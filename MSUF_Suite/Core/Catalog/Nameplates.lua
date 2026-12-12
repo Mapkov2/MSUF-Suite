@@ -620,12 +620,12 @@ local function AddCastPresentationRules()
             rule.requiresChoice = { key = "enemyCastEnabled", values = { [1] = true, [2] = true } }
             cast[#cast + 1] = rule
         end
-        Add(B.Choice(prefix .. "WidthMode", "Width mode", 1, { "Nameplate width with offset", "Match health bar", "Manual width" }))
+        Add(B.Choice(prefix .. "WidthMode", "Width mode", 1, { "Nameplate width with offset", "Same as health bar", "Manual width" }))
         local manual = B.Number(prefix .. "ManualWidth", "Manual width", 160, 30, 600)
         Add(manual)
         spec.rules[prefix .. "WidthDelta"].castWidthMode = 1
         manual.castWidthMode = 3
-        Add(B.Number(prefix .. "IconZoom", "Icon Zoom (%)", 100, 100, 200, 5))
+        Add(B.Number(prefix .. "IconZoom", "Icon zoom (%)", 100, 100, 200, 5))
         Add(B.Bool(prefix .. "IconBorder", "Show icon border", false))
         Add(B.Number(prefix .. "IconBorderSize", "Border thickness", 1, 1, 6), prefix .. "IconBorder")
         Add(B.Color(prefix .. "IconBorderColor", "Icon border color", "000000"), prefix .. "IconBorder")

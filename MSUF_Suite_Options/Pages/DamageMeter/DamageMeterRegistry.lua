@@ -24,7 +24,7 @@ local LIST_GROUPS = {
     { id = "titleBar", title = "Title bar" },
     { id = "bars", title = "Bars" },
     { id = "barTexts", title = "Bar texts" },
-    { id = "extras", title = "Extras" },
+    { id = "extras", title = "Other settings" },
 }
 
 local function GroupTitles() return {

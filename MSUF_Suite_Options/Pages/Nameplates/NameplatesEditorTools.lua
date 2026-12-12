@@ -417,7 +417,7 @@ function Tools.BuildSelection(ui)
         return Action(key, label, function(def) if def and def.auraContainer then ui:Edit("auras", def.handle .. suffix) end end)
     end
     bar.auraTime = AuraText("selectedAuraTime", "Cooldown text", "Time")
-    bar.auraStack = AuraText("selectedAuraStack", "Stack Count", "Stack")
+    bar.auraStack = AuraText("selectedAuraStack", "Stack count", "Stack")
     bar.buttons = { bar.reset, bar.layer, bar.arrows, bar.auraTime, bar.auraStack }
     PixelLayoutRegion(bar) -- after the chrome and actions exist.
     bar:Hide()

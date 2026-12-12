@@ -23,7 +23,7 @@ B.Section("selfCombatText", "self_combat_text", "Own combat text", {
     Bool("showDamage", "Show incoming damage", true),
     Bool("showHealing", "Show incoming healing", true),
     Number("fontSize", "Font size", 20, 10, 48),
-    Number("critScale", "Critical text size (percent)", 130, 100, 200, 5),
+    Number("critScale", "Critical text size (%)", 130, 100, 200, 5),
     Number("duration", "Text duration (seconds)", 2, 1, 5, .1),
     Number("maxMessages", "Maximum visible messages", 12, 1, 20),
     Choice("direction", "Scroll direction", 1, { "Up", "Down" }),
@@ -75,7 +75,7 @@ local forever = NS.Client.isForever
 B.Section("floatingCombatText", "floating_combat_text", "Appearance", {
     B.Font("font", "Font"),
     Number("fontSize", "Font size", 28, 10, 48),
-    Number("critScale", "Critical text size (percent)", 140, 100, 200, 5),
+    Number("critScale", "Critical text size (%)", 140, 100, 200, 5),
     Number("duration", "Text duration (seconds)", 0.9, 0.4, 2, 0.1),
     Choice("scrollStyle", "Scroll style", 1, { "Up", "Down", "Outward" }),
     Number("travel", "Scroll distance", 42, 16, 96, 2),

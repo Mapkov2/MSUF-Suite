@@ -5,19 +5,19 @@ local Number, Bool, Choice = B.Number, B.Bool, B.Choice
 
 
 B.Module("hudVisibility", {
-    title = "HUD visibility", description = "Use the same dimming rules for selected HUD modules.",
+    title = "HUD Visibility", description = "Use the same dimming rules for selected HUD modules.",
     optIn = true, defaultEnabled = false, page = "suite_hud",
 })
-B.Section("hudVisibility", "hud_visibility", "HUD visibility", {
+B.Section("hudVisibility", "hud_visibility", "HUD Visibility", {
     Choice("mode", "Show HUD at full opacity", 3, { "With a target", "In combat", "In combat or with a target", "Always" }),
     Bool("worldOnly", "Dim only in the open world", true),
     Bool("onTaxi", "Dim while on a flight path", false),
     Bool("hover", "Reveal dimmed bars on hover where supported", true),
-    Number("opacity", "Dimmed opacity (percent)", 25, 5, 100, 5),
+    Number("opacity", "Dimmed opacity (%)", 25, 5, 100, 5),
     Number("delay", "Delay before dimming (seconds)", 2, 0, 20),
-    Bool("actionBars", "Include Suite action bars", true),
+    Bool("actionBars", "Include Suite Action Bars", true),
     Bool("cooldownManager", "Include the Cooldown Manager", false),
-    Bool("dataTexts", "Include data bars", false),
+    Bool("dataTexts", "Include Data Bars", false),
     Bool("procAlerts", "Include proc alerts", false),
 })
 
@@ -40,7 +40,7 @@ B.Section("procAlerts", "proc_alerts", "Proc alerts", {
     Number("minimumStacks", "Minimum stacks when count is readable", 0, 0, 40),
     B.String("auraOverrides", "Spell-to-buff IDs (spell:buff, separated by commas)", "", 720),
     Bool("sound", "Play a sound when a proc appears", false),
-    Number("scale", "Scale (percent)", 100, 60, 175, 5),
+    Number("scale", "Scale (%)", 100, 60, 175, 5),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 170, -3000, 3000),
 })
@@ -73,7 +73,7 @@ B.Module("targetDotEstimate", {
 })
 
 B.Section("targetDotEstimate", "target_dot_estimate", "Target DoT estimate", {
-    Number("opacity", "Prediction opacity (percent)", 55, 15, 100, 5),
+    Number("opacity", "Prediction opacity (%)", 55, 15, 100, 5),
 })
 
 B.Module("castEnhancements", {
@@ -119,10 +119,10 @@ B.Section("combatStatsHUD", "secondary_stats", "Secondary stats", {
     Bool("combatOnly", "Show only in combat"),
     Number("width", "Display width", 300, 180, 480),
     Number("fontSize", "Text size", 15, 10, 24),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     B.Color("backgroundColor", "Background color", "10151b"),
     B.Color("accentColor", "Accent color", "d9ad60"),
-    Number("opacity", "Background opacity (percent)", 90, 0, 100, 5),
+    Number("opacity", "Background opacity (%)", 90, 0, 100, 5),
     Choice("point", "Screen anchor", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 0, -3000, 3000),
@@ -177,7 +177,7 @@ B.Module("enemyCastStack", {
 })
 B.Section("enemyCastStack", "dungeon_casts", "Dungeon cast stack", {
     Bool("glossEnabled", "Glossy bars and icons"),
-    Number("glossStrength", "Gloss strength (percent)", 50, 0, 100, 5),
+    Number("glossStrength", "Gloss strength (%)", 50, 0, 100, 5),
     Number("listSize", "Casts listed at once", 4, 1, 12),
     Choice("castKinds", "Cast types", 1, { "Casts and channels", "Casts", "Channels" }),
     Bool("fadeMinor", "Fade casts the game does not mark as important"),
@@ -192,7 +192,7 @@ B.Section("enemyCastStack", "dungeon_casts", "Dungeon cast stack", {
     Number("width", "Display width", 280, 180, 550, 5),
     Number("rowHeight", "Row height", 30, 22, 52),
     Number("fontSize", "Text size", 12, 9, 18),
-    Number("scale", "Scale (percent)", 100, 60, 160, 5),
+    Number("scale", "Scale (%)", 100, 60, 160, 5),
     Number("x", "Horizontal position", 350, -4000, 4000),
     Number("y", "Vertical position", 0, -3000, 3000),
     B.Color("castColor", "Cast color", "b88a4a"),

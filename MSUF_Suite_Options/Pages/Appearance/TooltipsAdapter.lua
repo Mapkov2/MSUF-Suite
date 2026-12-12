@@ -320,7 +320,7 @@ end
 
 function adapter.ReasonText(reason)
     local label = type(reason) == "string" and Keys.Label(reason)
-    if label then return Tr("Hidden by: %s"):format(Tr(label)) end
+    if label then return Tr("Off because: %s"):format(Tr(label)) end
     return Tr("Unavailable with the current settings.")
 end
 

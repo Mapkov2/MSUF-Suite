@@ -76,9 +76,9 @@ B.Section("fishingComfort", "fishing_comfort", "Fishing comfort", {
     B.Bool("bobberHint", "Show when the Fishing key can reel in"),
     B.Bool("audio", "Use fishing sound profile during your cast"),
     B.Bool("warnInInstance", "Warn if a fishing rod is equipped when entering an instance", true),
-    B.Number("music", "Fishing music volume (percent)", 10, 0, 100, 5),
-    B.Number("ambience", "Fishing ambience volume (percent)", 20, 0, 100, 5),
-    B.Number("effects", "Fishing effects volume (percent)", 100, 0, 100, 5),
+    B.Number("music", "Fishing music volume (%)", 10, 0, 100, 5),
+    B.Number("ambience", "Fishing ambience volume (%)", 20, 0, 100, 5),
+    B.Number("effects", "Fishing effects volume (%)", 100, 0, 100, 5),
 })
 
 NS.SuiteCatalog.fishingComfort.rules.bobberHint.enableKey = "sameKeyInteract"

@@ -119,7 +119,7 @@ local function PaintTextHandle(record, sample, plan, c, facts, previewText)
         handle:SetFrameLevel(part.frame:GetFrameLevel() + 3)
         handles[previewText] = handle
         local id = sample.prefix .. "." .. c.element .. previewText
-        facts.editor:Bind(handle, id, Tr(previewText == "Time" and "Cooldown Text" or "Stack Count"), key .. "X", key .. "Y", c.prefix)
+        facts.editor:Bind(handle, id, Tr(previewText == "Time" and "Cooldown text" or "Stack count"), key .. "X", key .. "Y", c.prefix)
     else
         handle._legacyX, handle._legacyY = key .. "X", key .. "Y"
     end

@@ -130,7 +130,7 @@ local function BuildBarAnimation(ctx, builder)
         { value = "all", text = Tr("All bars") },
         { value = "health", text = Tr("Health bars") },
         { value = "power", text = Tr("Power Bars") },
-        { value = "class", text = Tr("Class Resources") },
+        { value = "class", text = Tr("Class resources") },
         { value = "cast", text = Tr("Castbars") },
     }
     if P.Suite.Client.isForever then

@@ -88,7 +88,7 @@ if not NS.Client.isForever then
         B.Bool("showForcesText", "Show the enemy forces text", true),
         B.Bool("showObservedPull", "Show observed enemy forces projection"),
         B.Number("forcesBarHeight", "Enemy forces bar height", 5, 2, 16, 1),
-        B.Number("forcesBarWidth", "Enemy forces bar width (percent)", 100, 30, 100, 5),
+        B.Number("forcesBarWidth", "Enemy forces bar width (%)", 100, 30, 100, 5),
         B.Number("forcesTextSize", "Enemy forces text size", 13, 9, 20, 1),
     })
     -- Target times need a pace reference; the forces size settings need the
@@ -110,7 +110,7 @@ B.Section("objectives", "layout", "Size and position", {
     B.Number("minimapDockGap", "Gap below the minimap", 13, 0, 80),
     B.Number("width", "Tracker width", 310, 220, 520, 5),
     B.Number("height", "Maximum tracker height", 570, 220, 900, 10),
-    B.Number("scale", "Scale (percent)", 100, 60, 160, 5),
+    B.Number("scale", "Scale (%)", 100, 60, 160, 5),
     B.Number("x", "Horizontal position", -35, -4000, 4000),
     B.Number("y", "Vertical position", -290, -3000, 3000),
 })
@@ -128,7 +128,7 @@ objectiveRules.showQuestObjectiveIcons.enableKey = "questProgressColumn"
 B.TextStyle("objectives", "type", "Tracker text", 70)
 B.Section("objectives", "colors", "Tracker colors", {
     B.Choice("colorStyle", "Color source", 1, { "Suite skin + default accents", "Custom colors" }),
-    B.Number("backgroundOpacity", "Background opacity (percent)", 0, 0, 100, 1),
+    B.Number("backgroundOpacity", "Background opacity (%)", 0, 0, 100, 1),
     B.Color("backgroundColor", "Background", "090a0c"),
     B.Color("titleColor", "Tracker title", "f5f7fa"),
     B.Color("textColor", "Quest titles", "f2f5fa"),
@@ -198,7 +198,7 @@ B.Section("announcements", "levelUp", "Level-up banner", {
 B.Section("announcements", "layout", "Timing and position", {
     B.Number("duration", "Display time (seconds)", 4, 2, 8),
     B.Bool("animateBanner", "Fade announcements in and out", true),
-    B.Number("scale", "Scale (percent)", 100, 60, 160, 5),
+    B.Number("scale", "Scale (%)", 100, 60, 160, 5),
     B.Choice("anchor", "Position relative to", 1, { "Top center", "Screen center" }),
     B.Number("x", "Horizontal position", 0, -4000, 4000),
     B.Number("y", "Vertical position", -90, -3000, 3000),
@@ -207,7 +207,7 @@ B.Section("announcements", "artwork", "Banner artwork", {
     B.Tooltip(B.Bool("showBoxArt", "Show box art", true),
         "The frame around the banner has its own switch."),
     B.Choice("artStyle", "Artwork style", 1, { "Classic lines", "Twin arrows", "Gilded edges", "Soft glow" }),
-    B.Number("artOpacity", "Artwork opacity (percent)", 100, 10, 100, 5),
+    B.Number("artOpacity", "Artwork opacity (%)", 100, 10, 100, 5),
 })
 -- The frame around the banner (MSUF_Suite/Core/AnnouncementArt.lua). Its
 -- default is the gold one pixel box the banner always drew.
@@ -215,7 +215,7 @@ B.Section("announcements", "frame", "Banner frame", {
     B.Bool("showFrame", "Show frame around the banner", true),
     B.Choice("frameStyle", "Frame shape", 1, { "Full box", "Top and bottom lines", "Corner brackets" }),
     B.Number("frameThickness", "Frame thickness", 1, 1, 4, 1),
-    B.Number("frameOpacity", "Frame opacity (percent)", 48, 5, 100, 1),
+    B.Number("frameOpacity", "Frame opacity (%)", 48, 5, 100, 1),
     B.Choice("frameColorSource", "Frame color", 1, { "Classic gold", "Headline color", "Custom color" }),
     B.Color("frameColor", "Frame", "f5cf70"),
 })
@@ -250,7 +250,7 @@ end
 B.TextStyle("announcements", "type", "Announcement text", 70)
 B.Section("announcements", "colors", "Announcement colors", {
     B.Choice("colorStyle", "Color source", 1, { "Suite skin + default accents", "Custom colors" }),
-    B.Number("backgroundOpacity", "Background opacity (percent)", 57, 0, 100, 1),
+    B.Number("backgroundOpacity", "Background opacity (%)", 57, 0, 100, 1),
     B.Color("backgroundColor", "Background", "050609"),
     B.Color("subtitleColor", "Subtitle", "e8edf5"),
     B.Color("zoneColor", "Zone headline", "f5e0ab"),
@@ -299,7 +299,7 @@ B.Section("questProgress", "layout", "Quest progress timing and position", {
     B.Number("maxNotices", "Maximum quest notices on screen", 3, 1, 4),
     B.Number("spacing", "Spacing between notices", 5, 0, 20),
     B.Number("width", "Quest notice width", 320, 220, 520, 5),
-    B.Number("scale", "Scale (percent)", 100, 60, 160, 5),
+    B.Number("scale", "Scale (%)", 100, 60, 160, 5),
     B.Number("x", "Horizontal position", 0, -4000, 4000),
     B.Number("y", "Vertical position", -238, -2500, 2500),
 })
@@ -316,8 +316,8 @@ B.Section("questProgress", "type", "Quest progress appearance", {
     B.Number("barHeight", "Bar height", 3, 1, 12),
     B.Bool("showBorder", "Show border", false),
     B.Number("borderSize", "Border thickness", 1, 1, 4),
-    B.Number("backgroundOpacity", "Background opacity (percent)", 88, 0, 100),
-    B.Number("borderOpacity", "Border opacity (percent)", 75, 0, 100),
+    B.Number("backgroundOpacity", "Background opacity (%)", 88, 0, 100),
+    B.Number("borderOpacity", "Border opacity (%)", 75, 0, 100),
     B.Color("backgroundColor", "Background", "0f1318"),
     B.Color("borderColor", "Border color", "5b6674"),
     B.Color("textColor", "Objective", "ffffff"),

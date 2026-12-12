@@ -1,11 +1,11 @@
 local _, NS = ...
 local B = NS.CatalogBuild.ForAddon("MSUF_Suite_AdventurePlanner")
 B.Module("planningTools", {
-    title = "Adventure planner",
+    title = "Adventure Planner",
     description = "Your character week, preparation, dungeon goals, saved runs and personal notes in one place.",
     optIn = true, defaultEnabled = false, page = "suite_hud",
 })
-B.Section("planningTools", "planning_tools", "Adventure planner", {
+B.Section("planningTools", "planning_tools", "Adventure Planner", {
     B.Bool("weekly", "Remember weekly progress on visited characters", true),
     B.Bool("preparation", "Offer a personal preparation check on ready checks", true),
     B.Bool("loadouts", "Check saved loadouts for this instance", true),

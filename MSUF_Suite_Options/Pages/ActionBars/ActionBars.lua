@@ -205,7 +205,7 @@ local function AttachCopyTo(head, copy)
         isTargetVisible = function(key, source) return key == "all" or (key ~= source and Available(key)) end,
         onTargetClick = SelectCopyDestination,
         targetLabel = Tr("Destination bars (select one or more)"),
-        runLabel = "Copy Selected", runWidth = 128,
+        runLabel = "Copy selected", runWidth = 128,
         onRun = function(_, popup) return RunCopyTo(popup) end,
     })
     copy:SetScript("OnClick", function(self) api.Show(self) end)
@@ -227,15 +227,32 @@ local function MoreMenu(menu)
     menu:CreateButton(Tr("Reset bar switches"), function() if not P.Combat() then Adapter.ResetQuick() end end)
 end
 
+-- The copy button names the shown bar tab ("Copy Bar 1 to…"); on All bars it waits ("Copy to…"). It is as wide
+-- as its widest caption.
+function Adapter.PaintCopy(button)
+    local bar = not Adapter.AllBars() and P.ActionBarsScopeLabel("bar" .. Adapter.Bar()) or nil
+    P.SetButtonText(button, P.EditorTopBar.CopyCaption(bar))
+end
+
+local function CopyLabels()
+    local labels = {}
+    for index = 1, COUNT do labels[index] = P.ActionBarsScopeLabel("bar" .. index) end
+    return labels
+end
+
 -- Copy To copies one bar's own settings: a bar tab only. head and shell are nil while only the row's
 -- width is asked (EditorTopBar.Room).
 local function TopSpec(head, shell)
     local section = PAGE .. "_actionBar_shown"
     return { page = PAGE, module = ID, more = MoreMenu,
         buttons = {
-            { id = "copy", label = "Copy settings to", role = "success", enabled = function() return not Adapter.AllBars() end,
+            { id = "copy", label = P.EditorTopBar.CopyWidest(CopyLabels()), role = "success",
+              enabled = function() return not Adapter.AllBars() end,
               meta = P.Meta(PAGE, ID, "editor.copyTo", "ephemeral", "suite_actionbars_editor"),
-              after = function(button) if head then shell.copyPopup = AttachCopyTo(head, button) end end },
+              after = function(button)
+                  if head then shell.copyPopup = AttachCopyTo(head, button) end
+                  Adapter.PaintCopy(button)
+              end },
             { id = "keybinds", label = "Keybind Mode", click = OpenKeybinds,
               enabled = function() return S.OpenQuickKeybind ~= nil end,
               meta = P.Meta(PAGE, ID, "action.keybindMode", "action", section) },
@@ -247,7 +264,7 @@ local function TopSpec(head, shell)
               end,
               meta = P.Meta(PAGE, ID, "editor.move", "action", "suite_actionbars_editor") },
         },
-        switch = { label = "Enable action bars", get = function() return P.Get(ID, "enabled") end,
+        switch = { label = "Enable Action Bars", get = function() return P.Get(ID, "enabled") end,
             set = function(value) P.Set(ID, "enabled", value) end, meta = P.Meta(PAGE, ID, "enabled", "setting", section) } }
 end
 
@@ -289,7 +306,7 @@ do
 end
 
 local function Build(ctx)
-    P.EditorShell.Attach(ctx, { module = ID, title = "Action bars", height = 660, adapter = Adapter,
+    P.EditorShell.Attach(ctx, { module = ID, title = "Action Bars", height = 660, adapter = Adapter,
         room = function(width) return P.EditorTopBar.Room(width, TopSpec()) end,
         preview = function(ui, parent) return P.ActionBarsPreviewHost(ctx, ui, parent) end,
         actions = function(head, shell)
@@ -299,6 +316,6 @@ local function Build(ctx)
     P.MergedRows.Watch(ctx, ID)
 end
 
-P.RegisterPage({ key = PAGE, label = "Action bars", title = "Action bars", build = Build, icon = { 2, 2 },
+P.RegisterPage({ key = PAGE, label = "Action Bars", title = "Action Bars", build = Build, icon = { 2, 2 },
     nav = "interface", navOrder = 1,
     aliases = { "actionbars", "action_bars", "bars_suite" } })

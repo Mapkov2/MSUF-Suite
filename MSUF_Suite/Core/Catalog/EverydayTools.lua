@@ -13,7 +13,7 @@ Module("currencyGoals", "Currency goals", "Choose a currency, set a target and r
 B.Section("currencyGoals", "currency_goals", "Currency goals", {
     B.Bool("notifyGoal", "Notify when a currency goal is reached", true),
     B.Bool("notifyCap", "Notify when near a currency cap", true),
-    B.Number("capPercent", "Currency cap warning (percent)", 90, 50, 100, 5),
+    B.Number("capPercent", "Currency cap warning (%)", 90, 50, 100, 5),
 })
 Module("keywordAlerts", "Chat keyword notices", "Get a notice when chosen words appear in selected chat channels.")
 B.Section("keywordAlerts", "keyword_notices", "Chat keyword notices", {
@@ -49,9 +49,9 @@ local SOUND_AREAS = {
 }
 for _, area in ipairs(SOUND_AREAS) do
     local rules = {
-        B.Number(area[1] .. "Music", "Music volume (percent)", 30, 0, 100, 5),
-        B.Number(area[1] .. "Ambience", "Ambience volume (percent)", 50, 0, 100, 5),
-        B.Number(area[1] .. "Effects", "Effects volume (percent)", 100, 0, 100, 5),
+        B.Number(area[1] .. "Music", "Music volume (%)", 30, 0, 100, 5),
+        B.Number(area[1] .. "Ambience", "Ambience volume (%)", 50, 0, 100, 5),
+        B.Number(area[1] .. "Effects", "Effects volume (%)", 100, 0, 100, 5),
     }
     if area[3] then table.insert(rules, 1, area[3]) end
     B.Section("soundProfiles", "sound_" .. area[1], area[2], rules)

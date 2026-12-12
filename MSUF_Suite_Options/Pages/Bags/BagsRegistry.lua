@@ -108,7 +108,7 @@ P.EditorShell.Register("bags", {
         { id = "items", title = "Items" },
         { id = "footer", title = "Footer" },
         { id = "windows", title = "Other windows" },
-        { id = "tools", title = "Extras" },
+        { id = "tools", title = "Other settings" },
     },
     groupTitles = GroupTitles(),
     data = P.BagsRegistryData,

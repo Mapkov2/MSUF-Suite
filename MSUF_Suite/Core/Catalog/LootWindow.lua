@@ -22,7 +22,7 @@ B.Section("lootWindow", "loot_window", "Loot window", {
     Choice("growth", "Growth direction", 1, { "Down", "Up" }),
     Number("fadeIn", "Fade in (seconds)", .15, 0, 2, .05),
     Number("fadeOut", "Fade out (seconds)", .20, 0, 2, .05),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     B.Font("font", "Font"),
     Choice("point", "Screen anchor", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", -260, -4000, 4000),
@@ -46,7 +46,7 @@ B.Section("lootWindow", "loot_feed", "Loot feed", {
 
 -- The editable parts of every row. Preview drags move an element in all rows.
 lootWindow.layers = {
-    { "background", "Background", { Number("backgroundOpacity", "Background opacity (percent)", 70, 0, 100, 5) },
+    { "background", "Background", { Number("backgroundOpacity", "Background opacity (%)", 70, 0, 100, 5) },
         shown = false, fixed = true },
     { "icon", "Icon", { Number("iconSize", "Icon size", 24, 12, 48), Bool("iconBorder", "Quality border", true) } },
     { "name", "Name", { Number("nameSize", "Font size", 12, 8, 24), Bool("nameQuality", "Color names by quality", true) } },

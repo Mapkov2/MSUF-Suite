@@ -1,9 +1,9 @@
 -- Real-host Tooltips page on the shared editor (pattern v2, Menu/EditorShell.lua): Parts |
--- Preview | Inspector, the tooltip kinds as the top bar's scopes and Copy settings to next to the
+-- Preview | Inspector, the tooltip kinds as the top bar's scopes and Copy Items to… next to the
 -- page search. The list, fold, filter, live state, chips, geometry rows, reveal and both searches
 -- are suite_editor_shell_contract.lua's (run for tooltipAppearance); this contract keeps what is
 -- the Tooltips page's own: the true preview, the kind <-> sample link, the preview selection <->
--- inspected part link, the part switches of card and module settings, Copy settings to (only
+-- inspected part link, the part switches of card and module settings, Copy Items to… (only
 -- what the profile stores per kind, one undo step), the copy popup's widths, the lines the game
 -- adds while they are on, a drag that repaints the editor once, when it ends, the shared resize
 -- grips (bars, whole tooltip scale), Move earlier / later on a selected line, the true-preview
@@ -52,13 +52,6 @@ local details = Suite.Suite.Config("tooltipDetails")
 local layout = Suite.Suite.Config("tooltipAppearance")
 local retail = Suite.Client.modernEquipment == true
 
-local function Walk(frame, visit, depth)
-    depth = depth or 0
-    if depth > 30 or not frame or not frame.GetChildren then return end
-    visit(frame)
-    for _, child in ipairs({ frame:GetChildren() }) do Walk(child, visit, depth + 1) end
-end
-
 local mod = assert(P.EditorRegistry.Modules().tooltipAppearance, "the Tooltips editor is not registered")
 local Registry, Rows, Nav, adapter = mod.registry, mod.rows, mod.nav, mod.adapter
 
@@ -66,8 +59,9 @@ local Registry, Rows, Nav, adapter = mod.registry, mod.rows, mod.nav, mod.adapte
 local roles = {}
 local RoleButton = assert(P.W.RoleButton, "the host has no role buttons")
 P.W.RoleButton = function(parent, label, role, ...)
-    roles[label] = role
-    return RoleButton(parent, label, role, ...)
+    local button = RoleButton(parent, label, role, ...)
+    roles[button] = role
+    return button
 end
 details.enabled = true
 assert(M.SelectPage("suite_tooltips"))
@@ -99,13 +93,13 @@ local function RowShown(key)
     return false
 end
 
--- 1. The shell: Parts | Preview | Inspector, no accordion page, Copy settings to is the green page action.
+-- 1. The shell: Parts | Preview | Inspector, no accordion page, the copy button is the green page action.
 assert(ui.elementPanel and ui.inspector and ui.preview and ui.preview.frame == preview.ui.header,
     "the page is not Parts | Preview | Inspector")
 assert(ui.columns and ui.columns.preview > 0, "the preview column has no room")
 assert((M.cache.suite_tooltips or {}).suiteWorkspace == nil and P.TooltipBasics == nil and P.TooltipElements == nil and P.TooltipInspector == nil,
     "the old accordion page or its element list and inspector are still loaded")
-assert(roles["Copy settings to"] == "success", "Copy settings to is not the green page action")
+assert(Copy.button and roles[Copy.button] == "success", "the copy button is not the green page action")
 assert(ui.searchBar == nil and ui.elementPanel.find and ui.elementPanel.find.box, "the parts list has no search field")
 -- True preview (pattern v2): no caption, no layer rail, no preview-only flags, no label buttons on the canvas.
 assert(preview.toolbar and preview.sampleSelector == nil and preview.stateSelector == nil and preview.chips == nil
@@ -331,16 +325,15 @@ do
     assert(Copy.Apply(preview, "item", "spell", all) and entries == 1, "a style copy is not one undo step")
     M.RunWithHistory = copyHistory
     -- The button opens the shared popup, and choosing another kind closes it.
-    local popup = assert(Copy.popup, "Copy settings to built no popup")
-    local copyButton
-    Walk(ui.head, function(frame)
-        if frame.GetText and frame:GetText() == P.Tr("Copy settings to") then copyButton = frame end
-    end)
-    assert(copyButton and copyButton:IsShown(), "the Copy settings to button is missing")
+    local popup = assert(Copy.popup, "the copy button built no popup")
+    local copyButton = Copy.button
+    assert(copyButton and copyButton:IsShown(), "the copy button is missing")
     copyButton:GetScript("OnClick")(copyButton)
     assert(popup.GetPopup() and popup.GetPopup():IsShown(), "the copy popup did not open")
     Kind("loot")
     assert(not popup.GetPopup():IsShown(), "the copy popup stayed open for another kind")
+    assert(copyButton:GetText() == P.Tr("Copy %s to…"):format(P.Tr("Loot")),
+        "the copy button does not name the Loot tab: " .. tostring(copyButton:GetText()))
     copyButton:GetScript("OnClick")(copyButton)
     assert(popup.GetPopup():IsShown(), "the copy popup did not reopen")
     popup.Hide()
@@ -370,11 +363,7 @@ do
     fits, width = Fits(Names(long))
     assert(fits and width == 720, "names beyond the largest popup do not shrink to fit")
     -- The opened popup: for every source kind the five targets sit inside the panel.
-    local copyButton
-    Walk(ui.head, function(frame)
-        if frame.GetText and frame:GetText() == P.Tr("Copy settings to") then copyButton = frame end
-    end)
-    local popup = Copy.popup
+    local copyButton, popup = Copy.button, Copy.popup
     for _, kind in ipairs(Kinds.KINDS) do
         Kind(kind.id)
         copyButton:GetScript("OnClick")(copyButton)

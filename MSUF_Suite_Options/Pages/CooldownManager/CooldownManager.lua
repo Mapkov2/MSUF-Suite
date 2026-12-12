@@ -698,7 +698,7 @@ local function Build(ctx)
             function() return S.Availability(ID) and P.Get(ID, "enabled") and Page.MoveTarget() ~= nil end, key = "move" },
         { "Open Blizzard's Cooldown Settings", Page.OpenBlizzardSettings, Page.CanOpenBlizzardSettings, key = "blizzard" },
     }, {
-        title = "Cooldown manager", deferOpen = true,
+        title = "Cooldown Manager", deferOpen = true,
         setEnabled = function(value)
             if value == true then return Page.SetBarEnabled(Page.selected, true) end
             return P.Set(ID, "enabled", false)
@@ -732,6 +732,6 @@ function Suite.Menu.FocusCooldownBar(slot)
     return true
 end
 
-P.RegisterPage({ key = PAGE, label = "Cooldown manager", title = "Cooldown manager", build = Build, icon = { 1, 1 },
+P.RegisterPage({ key = PAGE, label = "Cooldown Manager", title = "Cooldown Manager", build = Build, icon = { 1, 1 },
     nav = "combat", navOrder = 2, resetPage = Page.ResetModule,
     aliases = { "cdm", "cooldowns", "cooldown manager", "tracked buffs", "received buffs", "buffs", "buff bars", "timer bars", "ccm" } })

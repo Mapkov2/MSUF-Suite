@@ -20,7 +20,7 @@ local COPY_CATEGORIES = {
     { key = "text", label = "Text" }, { key = "cast", label = "Castbar" },
     { key = "status", label = "Status icons" }, { key = "positions", label = "Position" },
     { key = "visibility", label = "Visibility" }, { key = "opacity", label = "Opacity" },
-    { key = "range", label = "Range Check" }, { key = "clicks", label = "Click area" },
+    { key = "range", label = "Range check" }, { key = "clicks", label = "Click area" },
 }
 local current = "enemy"
 
@@ -221,7 +221,7 @@ local function AttachCopy(ctx, head, button)
         targetLabelText = function(key) return LABELS[key] end, selectedTarget = function() return target end,
         isTargetVisible = function(key, from) return key ~= from end, onTargetClick = SetTarget,
         isCategoryAvailable = function(key) return available[key] == true end,
-        runLabel = "Copy Selected", runWidth = 128,
+        runLabel = "Copy selected", runWidth = 128,
         onRun = function(_, panel)
             if ApplyCopy(source, target, selected) then
                 if P.M.ShowStatusFeedback then P.M.ShowStatusFeedback(Tr("Copied to %s"):format(Tr(LABELS[target])), "ok", 1.8) end

@@ -39,7 +39,7 @@ local TEXT = {
     routeStart = S.Text("Turn-in route (%d)"), routeStop = S.Text("Stop route"),
     routeStartHelp = S.Text("Guides you to every quest that is ready to turn in, nearest first."),
     routeStopHelp = S.Text("Stops the route and clears its map pin."),
-    routeEnable = S.Text("Navigation & waypoints is turned off. Turn it on and start the turn-in route?"),
+    routeEnable = S.Text("Navigation and waypoints is turned off. Turn it on and start the turn-in route?"),
     routePlanned = S.Text("Turn-in route planned. Stops: %d"), routeStopped = S.Text("Turn-in route stopped."),
 }
 

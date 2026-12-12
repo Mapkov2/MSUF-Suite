@@ -1,11 +1,11 @@
 local _, P = ...
 -- The tooltip kinds are the editor's scopes (the top bar's tabs, TooltipsRegistry.lua),
--- the way Nameplates lists Enemy, Neutral and Friendly; Copy settings to (a top bar
+-- the way Nameplates lists Enemy, Neutral and Friendly; "Copy Items to…" (a top bar
 -- action) hands one kind's own settings to another (not from All tooltips: nothing there is one kind's). Only what the profile stores per kind is
 -- copied: the type's style, and the content order of unit and creature
 -- tooltips. The look every kind shares (the card, the bars, the colors) and the
 -- detail switches (one key for every kind) are never written.
-local W, M, HM, Tr, Kit = P.W, P.M, P.HM, P.Tr, P.SkinPageKit
+local M, HM, Tr, Kit = P.M, P.HM, P.Tr, P.SkinPageKit
 local DETAILS, ALL_SCOPE = "tooltipDetails", "all"
 local Copy = {}
 P.TooltipKinds = Copy
@@ -18,7 +18,7 @@ Copy.KINDS = {
 Copy.LABELS = {}
 for _, kind in ipairs(Copy.KINDS) do Copy.LABELS[kind.id] = kind.label end
 
--- What Copy settings to can hand over (Copy.Plan decides per pair of kinds).
+-- What the copy can hand over (Copy.Plan decides per pair of kinds).
 Copy.CATEGORIES = {
     { key = "style", label = "Tooltip styles by type" },
     { key = "order", label = "Tooltip content order" },
@@ -138,7 +138,7 @@ local function BuildPopup(ctx, head, button, preview)
         selectedTarget = function() return aim.kind end, onTargetClick = Aim,
         isTargetVisible = function(kind, from) return kind ~= from end,
         isCategoryAvailable = function(key) return categories[key] == true end,
-        runLabel = "Copy Selected", runWidth = 128,
+        runLabel = "Copy selected", runWidth = 128,
         onRun = function(_, panel)
             if aim.kind and Copy.Apply(preview(), Copy.Current(preview()), aim.kind, choice) then
                 if M.ShowStatusFeedback then M.ShowStatusFeedback(Tr("Copied to %s"):format(KindLabel(aim.kind)), "ok", 1.8) end
@@ -156,29 +156,18 @@ local function BuildPopup(ctx, head, button, preview)
     return popup
 end
 
--- A green button wide enough for its translated caption.
-local function CopyButton(head)
-    local label = "Copy settings to"
-    local button = W.RoleButton and W.RoleButton(head, label, "success", 120, 24) or P.T.Button(head, label, 120, 24)
-    local text = HM.GetControlLabel(button)
-    if text then
-        text:SetWordWrap(false)
-        local measure = text.GetUnboundedStringWidth or text.GetStringWidth
-        button:SetWidth(math.max(120, math.ceil(measure(text) or 0) + 26))
-    end
-    button:SetPoint("TOPRIGHT", head, "TOPRIGHT", -12, -14)
-    return button
-end
-
 -- The kind the editor shows (its scope).
 function Copy.Current()
     local mod = P.EditorRegistry.Module("tooltipAppearance")
     return P.EditorRegistry.Scope(mod) or "item"
 end
 
--- The button waits on All tooltips and in combat.
+-- The button names the shown kind ("Copy Items to…") and waits on All tooltips and in combat.
 function Copy.Gate()
-    if Copy.button then Copy.button:SetEnabled(Copy.Current() ~= ALL_SCOPE and not P.Combat()) end
+    local button, current = Copy.button, Copy.Current()
+    if not button then return end
+    P.SetButtonText(button, P.EditorTopBar.CopyCaption(current ~= ALL_SCOPE and KindLabel(current) or nil))
+    button:SetEnabled(current ~= ALL_SCOPE and not P.Combat())
 end
 
 -- A tab change closes the copy popup (its source kind changed) and gates the button.
@@ -187,10 +176,17 @@ function Copy.Refresh()
     Copy.Gate()
 end
 
--- The top bar's Copy settings to (EditorShell.Attach's actions).
+-- The kinds' labels, for the copy button's widest caption.
+local function Labels()
+    local labels = {}
+    for index, kind in ipairs(Copy.KINDS) do labels[index] = KindLabel(kind.id) end
+    return labels
+end
+
+-- The top bar's "Copy Items to…" (EditorShell.Attach's actions).
 -- `source` = fn -> { card, skin } (the tooltip card the copy reads and writes).
 function Copy.Actions(ctx, head, source)
-    local copy = CopyButton(head)
+    local copy = P.EditorTopBar.CopyButton(head, Labels())
     Copy.button = copy
     Copy.popup = BuildPopup(ctx, head, copy, source)
     M.TrackRefresh(ctx, Copy.Gate)

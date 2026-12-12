@@ -473,10 +473,10 @@ local hudTabs = {
     { id = "afkScreen", label = "AFK Screen", modules = { "afkScreen" } },
     { id = "characterPanel", label = "Character Panel", modules = { "characterPanel" } },
     -- The additional displays are tabs of their own on the pattern v2 page (Pages/HUD/HUDRegistry.lua).
-    { id = "xpBar", label = "Experience bar", modules = { "xpBar" } },
-    { id = visibleFlightModule, label = flavor == "Forever" and "Flight route timer" or "Skyriding HUD",
+    { id = "xpBar", label = "Experience Bar", modules = { "xpBar" } },
+    { id = visibleFlightModule, label = flavor == "Forever" and "Flight Route Timer" or "Skyriding HUD",
         modules = { visibleFlightModule } },
-    { id = "lootToastFilter", label = "Filtered loot notice", modules = { "lootToastFilter" } },
+    { id = "lootToastFilter", label = "Filtered Loot Notice", modules = { "lootToastFilter" } },
 }
 local hudSettings = {
     objectives = { key = "width", value = 345 },

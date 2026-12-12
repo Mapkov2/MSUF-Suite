@@ -16,7 +16,7 @@ if NS.Client.isForever then
     B.Add("dailyComfort", Bool("restedLogout", "Warn when logging out outside a rest area"),
         "daily_moments", "Screenshots and logout")
 end
-B.Section("lootToastFilter", "filtered_loot", "Filtered loot notice", {
+B.Section("lootToastFilter", "filtered_loot", "Filtered Loot Notice", {
     B.Tooltip(B.String("itemGoals", "Loot goals by item ID and amount", "", 800),
         "Item ID:amount pairs separated by commas, for example 4304:20."),
     Bool("goalSound", "Play a sound when a loot goal is reached", true),
@@ -38,19 +38,19 @@ B.Section("threatMeter", "threat_meter", "Threat meter", {
     Bool("includePets", "List group pets"),
     Choice("numberMode", "Shown value", 1, { "Threat points", "Share of the tank's threat", "Share of your pull threshold" }),
     Bool("showThreshold", "Mark where you would pull aggro", true),
-    Number("pullAlert", "Alert sound at this share of your pull threshold (percent, 0 = off)", 0, 0, 100, 5),
+    Number("pullAlert", "Alert sound at this share of your pull threshold (%, 0 = off)", 0, 0, 100, 5),
     Number("rows", "Rows shown", 6, 1, 20), Number("width", "Width", 260, 140, 600),
     Number("rowHeight", "Row height", 20, 10, 40), Number("fontSize", "Font size", 11, 8, 24),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Number("mainX", "Main window X", 350, -4000, 4000), Number("mainY", "Main window Y", -150, -3000, 3000),
     Number("focusX", "Focus window X", 350, -4000, 4000), Number("focusY", "Focus window Y", 100, -3000, 3000),
 })
 NS.AddQoLTextStyle("threatMeter", "threat_meter", "Threat meter", 80)
 B.Module("flightTimer", {
-    title = "Flight route timer (Forever)", description = "Learn flight-master route times, show the route and request landing at the next stop.",
+    title = "Flight Route Timer (Forever)", description = "Learn flight-master route times, show the route and request landing at the next stop.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
-        if not NS.Client.isForever then return false, "Flight route timer is available in WoW Forever" end
+        if not NS.Client.isForever then return false, "Flight Route Timer is available in WoW Forever" end
         return true
     end,
     editElement = "flight",
@@ -58,17 +58,17 @@ B.Module("flightTimer", {
 -- displayStyle: the card it always was (route, stops, time, status and the
 -- landing button) or one slim Timer bar (destination, time and a fill the
 -- client runs); FlightTimer.lua draws both.
-B.Section("flightTimer", "flight_route", "Flight route timer", {
+B.Section("flightTimer", "flight_route", "Flight Route Timer", {
     Bool("hideDisplay", "Hide the flight timer"),
     Choice("displayStyle", "Layout", 1, { "Card", "Timer bar" }),
     Bool("showStops", "Show intermediate flight stops", true),
     Bool("routePreview", "Flight route preview in the taxi tooltip", true), Bool("classColor", "Use class color"),
     Number("width", "Width", 340, 180, 700), Number("fontSize", "Font size", 12, 8, 24),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Number("x", "Horizontal position", 0, -4000, 4000), Number("y", "Vertical position", 180, -3000, 3000),
 })
 
-NS.AddQoLTextStyle("flightTimer", "flight_route", "Flight route timer")
+NS.AddQoLTextStyle("flightTimer", "flight_route", "Flight Route Timer")
 -- The Timer bar's own look, and whether it takes the MSUF experience bar's
 -- place while the player flies (replaceXPBar; ExperienceBarSlot.lua lends it).
 -- barLook: Modern, the slim frameless bar, or MSUF Forever, matching the
@@ -166,7 +166,7 @@ B.Section("characterExtras", "character_model", "On the character sheet", {
     Bool("modelDurability", "Total durability on the character model"),
     Number("modelDurabilityX", "Durability text X offset", 0, -200, 200),
     Number("modelDurabilityY", "Durability text Y offset", -150, -250, 250),
-    Number("slotIconCrop", "Crop gear slot icons on the character and Inspect sheets (percent)", 0, 0, 20),
+    Number("slotIconCrop", "Crop gear slot icons on the character and Inspect sheets (%)", 0, 0, 20),
 })
 B.Section("characterExtras", "character_flyouts", "Equipment choices", {
     Bool("choiceItemLevels", "Item levels on equipment choices", true),
@@ -324,9 +324,9 @@ B.Module("bnetToast", {
 B.Section("bnetToast", "bnet_toast", "Battle.net toast", {
     Choice("look", "Toast style", 1,
         { "Blizzard", "Midnight Blue", "Midnight Dark", "MSUF Forever", "Clean Modern", "Class Style" }),
-    Number("opacity", "Background opacity (percent)", 92, 20, 100, 5),
+    Number("opacity", "Background opacity (%)", 92, 20, 100, 5),
     Bool("accent", "Accent stripe on the left", true),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Bool("raise", "Show the toast above other frames"),
     Bool("suiteFont", "Suite font for the toast text"),
     B.Font("font", "Font"),

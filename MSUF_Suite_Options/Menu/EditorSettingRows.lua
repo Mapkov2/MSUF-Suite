@@ -544,7 +544,8 @@ local function Decorate(mod, row)
     row.dot:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -7)
     row.dot:SetColorTexture(Accent())
     local reset = EditorRows.ResetButton(frame, function() mod.rows.Reset(ResetKeys(mod, row)) end)
-    M.AddTooltip(reset, function() return Tr("Reset to the Look value") end, function() return LookTooltip(mod, row) end)
+    M.AddTooltip(reset, function() return Tr(mod.id == "nameplates" and "Reset to Look" or "Reset to default") end,
+        function() return LookTooltip(mod, row) end)
     row.reset = reset
     row.flash = frame:CreateTexture(nil, "BACKGROUND")
     row.flash:SetAllPoints(frame)

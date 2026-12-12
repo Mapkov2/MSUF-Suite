@@ -4,7 +4,7 @@
 --   (registry legacy) lands on its part and group; the adapter: a timer part turns Show combat
 --   time on with it (gate), a part held off by another setting says so (Blocker, ReasonText), Outline chips on
 --   the outlined parts; the page's own rows (gradient pad, border edges) have four buttons and keep
---   one edge on; the top bar lists only the configured windows; Copy settings to hands over only a
+--   one edge on; the top bar lists only the configured windows; Copy Window 1 to… hands over only a
 --   window's own non-position settings, in one undo step, from the top bar's popup.
 -- usage: lua suite_damage_meter_inspector_contract.lua <root> <flavor> <host>
 --       sidebar search gets one row per setting and part from the registry.
@@ -208,7 +208,7 @@ end
 assert(P.SetMany(ID, { windowCount = 5 }))
 mw:RunTimers(500)
 mod.adapter.SetScope("w1")
--- 6. Copy settings to (kept from the accordion-era basics view contract): only the window's own non-position settings, in one undo step.
+-- 6. Copy Window 1 to… (kept from the accordion-era basics view contract): only the window's own non-position settings, in one undo step.
 do
     local source, target = 1, 2
     local rules = P.catalog[ID].rules
@@ -267,21 +267,28 @@ do
     P.SetMany = function(...) writes = writes + 1 return setMany(...) end
     assert(not Windows.Copy(1, 3, all) and writes == 0, "a copy of identical windows wrote again")
     P.SetMany = setMany
-    -- The button is there for more than one window, and opens the shared popup.
-    local popup = assert(Windows.popup, "Copy settings to built no popup")
+    -- The button is there for more than one window, names the shown window tab, and opens the shared popup.
+    local popup = assert(Windows.popup, "the copy button built no popup")
+    local function Caption(index) return P.Tr("Copy %s to…"):format(P.Tr("Window %d"):format(index)) end
+    mw:RunTimers(500)
     local copyButton
     Walk(ui.head, function(frame)
         local label = frame.GetObjectType and frame:GetObjectType() == "Button" and P.HM.GetControlLabel(frame)
-        if label and label:GetText() == P.Tr("Copy settings to") then copyButton = frame end
+        if label and label:GetText() == Caption(1) then copyButton = frame end
     end)
-    assert(copyButton and copyButton:IsShown(), "the Copy settings to button is missing")
+    assert(copyButton and copyButton:IsShown(), "the Copy Window 1 to… button is missing")
+    local function Shown() return P.HM.GetControlLabel(copyButton):GetText() end
     copyButton:GetScript("OnClick")(copyButton)
     assert(popup.GetPopup() and popup.GetPopup():IsShown(), "the copy popup did not open")
     -- Choosing another window closes a popup that is aimed at the old one.
     local kinds = ui.selector.buttons
     kinds[3]:GetScript("OnClick")(kinds[3])
     assert(not popup.GetPopup():IsShown(), "the copy popup stayed open for another window")
+    mw:RunTimers(500)
+    assert(Shown() == Caption(2), "the copy button does not name the Window 2 tab: " .. tostring(Shown()))
     kinds[1]:GetScript("OnClick")(kinds[1])
+    mw:RunTimers(500)
+    assert(Shown() == P.Tr("Copy to…"), "the copy button names a window on All windows: " .. tostring(Shown()))
     copyButton:GetScript("OnClick")(copyButton)
     assert(popup.GetPopup():IsShown(), "the copy popup did not reopen")
     popup.Hide()

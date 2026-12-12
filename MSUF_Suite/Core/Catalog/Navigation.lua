@@ -3,7 +3,7 @@ local Build = NS.CatalogBuild.ForAddon("MSUF_Suite_QualityOfLife")
 local Bool, Number, Choice, Color = Build.Bool, Build.Number, Build.Choice, Build.Color
 
 local spec = Build.Module("navigation", {
-    title = "Navigation & waypoints", page = "suite_qualityOfLife", optIn = true, defaultEnabled = false,
+    title = "Navigation and waypoints", page = "suite_qualityOfLife", optIn = true, defaultEnabled = false,
     description = "Follow quests, map pins and saved places with a world marker, destination card and direction arrow.",
     available = function()
         return C_Navigation ~= nil, "World navigation is not available on this client."
@@ -32,14 +32,14 @@ Build.Section("navigation", "navigation_appearance", "Appearance", {
     Bool("beam", "Show waypoint light beam", true),
     Bool("beamPulse", "Animate the light beam", true),
     Number("beamHeight", "Light beam height", 180, 40, 500, 5),
-    Number("beamOpacity", "Light beam opacity (percent)", 45, 0, 100, 5),
-    Number("opacity", "Navigation opacity (percent)", 95, 10, 100, 5),
+    Number("beamOpacity", "Light beam opacity (%)", 45, 0, 100, 5),
+    Number("opacity", "Navigation opacity (%)", 95, 10, 100, 5),
     Number("cardWidth", "Destination card width", 280, 180, 480, 10),
     Number("fontSize", "Navigation text size", 14, 10, 24),
     Build.Font("font", "Navigation font"),
     Bool("worldScale", "Scale the waypoint with its distance"),
-    Number("minScale", "Minimum waypoint scale (percent)", 65, 30, 100, 5),
-    Number("maxScale", "Maximum waypoint scale (percent)", 120, 100, 180, 5),
+    Number("minScale", "Minimum waypoint scale (%)", 65, 30, 100, 5),
+    Number("maxScale", "Maximum waypoint scale (%)", 120, 100, 180, 5),
     Number("navigatorX", "Direction display horizontal offset", 0, -600, 600),
     Number("navigatorY", "Direction display vertical offset", 0, -400, 400),
     Bool("dynamicOffset", "Use adaptive direction spacing"),
@@ -51,7 +51,7 @@ Build.Section("navigation", "navigation_appearance", "Appearance", {
     Color("beamColor", "Light beam color", "b5e1ff"),
     Color("backgroundColor", "Destination card background", "111820"),
 })
-Build.Section("navigation", "navigation_sources", "Destinations & maps", {
+Build.Section("navigation", "navigation_sources", "Destinations and maps", {
     Bool("trackQuests", "Follow the focused quest", true),
     Bool("trackerLinks", "Offer navigation in the objective tracker", true),
     Bool("trackPins", "Follow map waypoints", true),
@@ -73,7 +73,7 @@ Build.Section("navigation", "navigation_audio", "Sounds", {
     Number("soundDistance", "Sound proximity (yards)", 30, 5, 200, 5),
     Number("soundFile", "Custom navigation sound file ID (0 = default)", 0, 0, 10000000),
 })
-Build.Section("navigation", "navigation_integrations", "Guides & routes", {
+Build.Section("navigation", "navigation_integrations", "Guides and routes", {
     Bool("guideTomTom", "Follow TomTom destinations"),
     Bool("guideRestedXP", "Follow RestedXP destinations"),
     Bool("guideAPR", "Follow Azeroth Pilot Reloaded destinations"),
@@ -103,10 +103,10 @@ Build.Tooltip(spec.rules.guideTomTom,
 Build.Tooltip(spec.rules.pathfinding, "Route providers are separate addons; plan with Plan current route.")
 
 local hud = Build.Module("navigationHUD", {
-    title = "Map overlay & compass", page = "suite_qualityOfLife", optIn = true, defaultEnabled = false,
+    title = "Map overlay and compass", page = "suite_qualityOfLife", optIn = true, defaultEnabled = false,
     description = "Open a click-through map with a shortcut and add a separate heading compass.",
 })
-Build.Section("navigationHUD", "navigation_hud", "Map overlay & compass", {
+Build.Section("navigationHUD", "navigation_hud", "Map overlay and compass", {
     Choice("shortcutMode", "Map overlay shortcut", 1, { "Shift+M (default)", "Custom key binding" }),
     Bool("showCompass", "Compass"),
     Bool("showMarkers", "Show Suite markers", true),
@@ -121,7 +121,7 @@ Build.Section("navigationHUD", "navigation_hud", "Map overlay & compass", {
     Bool("showGatheringMinimap", "Show gathering spots on the minimap"),
     Bool("hideInCombat", "Hide in combat", true),
     Number("mapWidth", "Map overlay width", 360, 200, 600, 10),
-    Number("mapOpacity", "Map opacity (percent)", 55, 15, 95, 5),
+    Number("mapOpacity", "Map opacity (%)", 55, 15, 95, 5),
     Choice("mapZoom", "Map overlay zoom", 2, { "Close-up", "Standard view", "Wide view" }),
     Number("compassWidth", "Compass width", 280, 180, 520, 10),
     Color("accentColor", "Accent color", "57c7df"),

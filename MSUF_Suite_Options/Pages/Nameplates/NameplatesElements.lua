@@ -12,7 +12,7 @@ local Layers, Registry = P.NameplatesEditorLayers, P.NameplatesRegistry
 Elements.GROUPS = {
     { id = "health", title = "Health and text" },
     { id = "cast", title = "Castbar" },
-    { id = "power", title = "Resource Bar" },
+    { id = "power", title = "Resource bar" },
     { id = "auras", title = "Auras" },
     { id = "icons", title = "Icons and markers", layer = "status" },
     { id = "status", title = "Status icons", layer = "status" },
@@ -303,7 +303,7 @@ end
 -- Elements.Blocker / Elements.On).
 function Elements.ReasonText(blocker)
     local rule = type(blocker) == "string" and P.catalog[ID].rules[blocker]
-    if rule then return P.Tr("Hidden by: %s"):format(P.Tr(rule.label or blocker)) end
+    if rule then return P.Tr("Off because: %s"):format(P.Tr(rule.label or blocker)) end
     return P.Tr("Not available on these nameplates.")
 end
 

@@ -534,13 +534,13 @@ local function RegisterIconSkinAreas()
             customSkins[#customSkins + 1], customShapes[#customShapes + 1] = keys.iconSkin, keys.iconShape
             customBorders[#customBorders + 1] = keys.showIconBorder
         else
-            specs[#specs + 1] = SkinArea(P.IconSkinKey(slot.key), "Cooldown manager", slot.title, i, "cooldownManager",
+            specs[#specs + 1] = SkinArea(P.IconSkinKey(slot.key), "Cooldown Manager", slot.title, i, "cooldownManager",
                 { keys.iconSkin }, { keys.iconShape }, Suite.IconShapeIds, SKIN_SAMPLES[slot.key], { keys.showIconBorder })
         end
     end
-    specs[#specs + 1] = SkinArea(P.IconSkinKey("c1"), "Cooldown manager", "Custom bars", #CDM.SLOTS, "cooldownManager",
+    specs[#specs + 1] = SkinArea(P.IconSkinKey("c1"), "Cooldown Manager", "Custom bars", #CDM.SLOTS, "cooldownManager",
         customSkins, customShapes, Suite.IconShapeIds, nil, customBorders)
-    specs[#specs + 1] = SkinArea(P.IconSkinKey("actionbars"), "Action bars", "All action bars", 1, "actionbars",
+    specs[#specs + 1] = SkinArea(P.IconSkinKey("actionbars"), "Action Bars", "All action bars", 1, "actionbars",
         { "iconSkin" }, { "buttonShape" }, Suite.ActionBarEnum.BUTTON_SHAPE_IDS, "Interface\\Icons\\Ability_Warrior_Charge")
     -- Blizzard's own player buffs and debuffs beside the minimap, as the
     -- Player aura layout module draws them.
@@ -548,15 +548,15 @@ local function RegisterIconSkinAreas()
     specs[#specs + 1] = PlayerAuraArea("suite_playerauras_debuffs", "Debuffs", 2, "debuffSkin")
     specs[#specs + 1] = FixedShapeArea(P.IconSkinKey("minimap"), "Minimap", "Map", 1, "minimap",
         "iconSkin", "shape", { "RECTANGLE", "CIRCLE", "RECTANGLE" }, "Interface\\Icons\\INV_Misc_Map_01")
-    specs[#specs + 1] = SkinArea(P.IconSkinKey("buffReminders"), "Buff reminders", "Icons", 1, "buffReminders",
+    specs[#specs + 1] = SkinArea(P.IconSkinKey("buffReminders"), "Buff Reminders", "Icons", 1, "buffReminders",
         { "iconSkin" }, { "iconShape" }, Suite.IconShapeIds, SKIN_SAMPLES.buf)
-    specs[#specs + 1] = SquareArea(P.IconSkinKey("damageMeter"), "Damage meter", "Bar icons", 1, "damageMeter", "iconSkin")
+    specs[#specs + 1] = SquareArea(P.IconSkinKey("damageMeter"), "Damage Meter", "Bar icons", 1, "damageMeter", "iconSkin")
     local running = {
         minimap = Running({ "minimap" }, "Turn on the Minimap to skin this map."),
-        buffReminders = Running({ "buffReminders" }, "Turn on Buff reminders to skin these icons."),
-        damageMeter = Running({ "damageMeter" }, "Turn on the Damage meter to skin these icons."),
-        cooldownManager = Running({ "cooldownManager" }, "Turn on the Cooldown manager to skin these icons."),
-        actionbars = Running({ "actionbars" }, "Turn on Action bars to skin these buttons."),
+        buffReminders = Running({ "buffReminders" }, "Turn on Buff Reminders to skin these icons."),
+        damageMeter = Running({ "damageMeter" }, "Turn on the Damage Meter to skin these icons."),
+        cooldownManager = Running({ "cooldownManager" }, "Turn on the Cooldown Manager to skin these icons."),
+        actionbars = Running({ "actionbars" }, "Turn on Action Bars to skin these buttons."),
         playerAuras = Running({ "playerAuraSkins", "playerAuras" },
             "Turn on Player aura skins (Quality of Life) to skin these icons."),
     }

@@ -22,7 +22,7 @@ end
 CDM.Available = Available
 
 B.Module("cooldownManager", {
-    title = "Cooldown manager",
+    title = "Cooldown Manager",
     description = "Blizzard's cooldowns, buffs and buff bars on fast MSUF bars, with custom bars, glows and sounds.",
     core = true, page = "suite_cooldownManager", available = Available,
     conflicts = { "CooldownManagerCentered", "EllesmereUICooldownManager", "Ayije_CDM", "SkironCooldownManager",

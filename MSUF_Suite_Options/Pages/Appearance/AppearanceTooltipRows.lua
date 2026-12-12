@@ -70,7 +70,7 @@ Rows.hostSpecs = {
         { value = "CURSOR", text = "MSUF cursor" },
     } },
     { "unitTooltipMode", "Show unitframe tooltips", {
-        { value = "ALWAYS", text = "Always" }, { value = "OOC", text = "Out of Combat" },
+        { value = "ALWAYS", text = "Always" }, { value = "OOC", text = "Out of combat" },
         { value = "MODIFIER", text = "Modifier Key" }, { value = "NEVER", text = "Never" },
     } },
     { "unitTooltipModifier", "Modifier key", {
@@ -108,9 +108,9 @@ local TEXTURES = { backgroundTexture = "Background texture", headerTexture = "He
 local CHOICES = {
     cardSurface = { "Tooltip card background", { "unified", "split" }, { unified = "Unified", split = "Separate header" } },
     lootSurface = { "Loot row background", { "auto", "match", "native" },
-        { auto = "Default", match = "Match tooltip", native = "Blizzard" } },
+        { auto = "Default", match = "Same as tooltip", native = "Blizzard" } },
     borderMode = { "Tooltip frame", { "suite", "title", "custom", "native" },
-        { suite = "Suite style", title = "Match tooltip title", custom = "Custom", native = "Keep" } },
+        { suite = "Suite style", title = "Same as tooltip title", custom = "Custom", native = "Keep" } },
     unitHealth = { "Health bar", { "native", "show", "hide" }, { native = "Blizzard", show = "Custom", hide = "Disabled" } },
     unitHealthTextFormat = { "Health text", { "", "off", "percent", "value" },
         { [""] = "Default", off = "Disabled", percent = "Percentage", value = "Current / maximum" } },

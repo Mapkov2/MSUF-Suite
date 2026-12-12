@@ -67,7 +67,7 @@ function View.PaintStrip(ui, strip, all)
     if not strip then return end
     local texts = ui.view.texts
     P.SetTranslatedText(strip.text, Tr(all and texts.all or texts.basics))
-    P.SetButtonText(strip.button, Tr(all and "Show basics only" or "Show all settings"))
+    P.SetButtonText(strip.button, Tr(all and "Show basics only" or "Show full list"))
     P.PreviewCanvas.FitToolbarButton(strip.button)
 end
 
@@ -77,12 +77,12 @@ local STRIP_HEIGHT, STRIP_BUTTON = 40, 150
 function View.Strip(ui, builder, pageKey, id)
     local frame = P.Suite.HostBridge.MenuFlowSection(builder, STRIP_HEIGHT, 8)
     local entry = builder.layoutEntries[#builder.layoutEntries]
-    local button = P.T.Button(frame, "Show all settings", STRIP_BUTTON, 24)
+    local button = P.T.Button(frame, "Show full list", STRIP_BUTTON, 24)
     button:SetPoint("RIGHT", frame, "RIGHT", -16, 0)
     HM.SkipHistoryCheckpoint(button)
     button:SetScript("OnClick", function() View.SetAll(ui, not View.ShowsAll(ui)) end)
     if P.M.RegisterControlMetadata then
-        P.M.RegisterControlMetadata(button, P.Meta(pageKey, id, "view.allSettings", "ephemeral"), "Show all settings", "button")
+        P.M.RegisterControlMetadata(button, P.Meta(pageKey, id, "view.allSettings", "ephemeral"), "Show full list", "button")
     end
     local text = P.T.Font(frame, "GameFontHighlightSmall", "", P.T.colors.muted)
     text:SetPoint("LEFT", frame, "LEFT", 16, 0)

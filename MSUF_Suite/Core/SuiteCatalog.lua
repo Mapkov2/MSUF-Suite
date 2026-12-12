@@ -189,7 +189,7 @@ function Build.TextSection(id, extra)
         Build.Choice("fontOutline", "Text outline", 1, { "Outline", "Thick outline", "None" }),
         Build.Choice("fontRendering", "Font rendering", RENDERING.SLUG, { "Smooth", "Sharp / pixel", "Slug" }),
         Build.Bool("fontShadow", "Text shadow"),
-        Build.Number("fontShadowOpacity", "Shadow opacity (percent)", 100, 20, 100, 5),
+        Build.Number("fontShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
         Build.Choice("fontShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }),
     }
     for i = 1, #extra do rules[#rules + 1] = extra[i] end
@@ -206,7 +206,7 @@ function Build.TextStyle(id, section, sectionTitle, shadowOpacity)
         Build.Choice("fontOutline", "Text outline", 2, { "None", "Outline", "Thick outline" }),
         Build.Choice("fontRendering", "Font rendering", RENDERING.SMOOTH, { "Smooth", "Sharp / pixel", "Slug" }),
         Build.Bool("fontShadow", "Text shadow", shadowOpacity ~= nil),
-        Build.Number("fontShadowOpacity", "Shadow opacity (percent)", shadowOpacity or 100, 20, 100, 5),
+        Build.Number("fontShadowOpacity", "Shadow opacity (%)", shadowOpacity or 100, 20, 100, 5),
         Build.Choice("fontShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }),
     })
     Build.LinkFontShadow(catalog[id].rules)

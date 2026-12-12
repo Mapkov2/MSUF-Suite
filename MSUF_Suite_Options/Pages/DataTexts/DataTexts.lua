@@ -104,6 +104,6 @@ P.DataTextEditors = { CrestCurrencyMenu = CrestCurrencyMenu, SeasonStagesMenu = 
 -- The page runs on the editor shell (DataTextsShell.lua builds it).
 local function Build(ctx) return P.DataTextsShell.Build(ctx) end
 
-P.RegisterPage({ key = PAGE, label = "Data bars", title = "Data bars", build = Build, icon = { 5, 2 },
+P.RegisterPage({ key = PAGE, label = "Data Bars", title = "Data Bars", build = Build, icon = { 5, 2 },
     nav = "interface", navOrder = 6,
     aliases = { "datatext", "datatexts", "data bars", "info bar", "system info" } })

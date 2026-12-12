@@ -80,7 +80,7 @@ local function EntryMenu(menu, skin, entry, valid)
             Kit.Change(skin, entry.label, "addonSkins.looks", function() return engine.SetLook(id, key, value) end)
         end
     end
-    item:CreateButton(Tr("Follow the Suite look"), function() Look("reset") end)
+    item:CreateButton(Tr("Same as Suite look"), function() Look("reset") end)
 end
 
 local function Conflicts(menu, skin, current)

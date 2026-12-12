@@ -246,7 +246,7 @@ function Data.Layout() return {
         { id = "global" },
         { id = "places", title = "Places" },
         { id = "look", title = "Bar look" },
-        { id = "other", title = "Other" },
+        { id = "other", title = "Other settings" },
     },
     groupTitles = {
         "format", "Data names and units", "data", "Data", "menu", "Menu button",

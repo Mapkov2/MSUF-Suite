@@ -97,7 +97,7 @@ end
 
 function A.ReasonText(reason)
     local rule = type(reason) == "string" and P.catalog[ID].rules[reason]
-    return rule and Tr("Hidden by: %s"):format(Tr(rule.label)) or nil
+    return rule and Tr("Off because: %s"):format(Tr(rule.label)) or nil
 end
 
 ------------------------------------------------------------------ chips

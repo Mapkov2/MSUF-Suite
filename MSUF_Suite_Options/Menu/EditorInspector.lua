@@ -161,7 +161,7 @@ local function BuildHeader(mod, ui, inspector)
         if label ~= "" then question = Tr(label) .. ": " .. question end
         P.Confirm("editor-reset-part", question, function() mod.rows.Reset(keys) end)
     end)
-    M.AddTooltip(reset, hasLook and "Reset to the Look value" or "Reset to defaults",
+    M.AddTooltip(reset, hasLook and "Reset to Look" or "Reset to default",
         "Resets every changed setting of this part.")
     inspector.statusReset = reset
     P.EditorChips.Attach(mod, ui, inspector, reset)

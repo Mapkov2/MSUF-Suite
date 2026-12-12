@@ -394,7 +394,7 @@ local function TopSpec()
               click = Move, enabled = CanMove,
               meta = P.Meta(PAGE, ID, "action.moveBar", "action") },
         },
-        switch = { label = "Enable data bars", get = function() return P.Get(ID, "enabled") end,
+        switch = { label = "Enable Data Bars", get = function() return P.Get(ID, "enabled") end,
             set = function(value) P.Set(ID, "enabled", value) end, meta = P.Meta(PAGE, ID, "enabled", "setting", section) } }
 end
 
@@ -428,7 +428,7 @@ local function BuildEditor(ctx)
     if not ValidScope(mod.scope) then mod.scope = "allBars" end
     Shell.ui = nil
     Adapter.OnScope(mod.scope)
-    local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Data bars", height = 660, compactScopesAbove = 8,
+    local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Data Bars", height = 660, compactScopesAbove = 8,
         preview = function(shell, parent) return Preview(ctx, shell, parent) end,
         room = function(width) return P.EditorTopBar.Room(width, TopSpec()) end,
         actions = function(head, shell) P.EditorTopBar.Actions(ctx, head, shell, TopSpec()) end })

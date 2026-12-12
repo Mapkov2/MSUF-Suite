@@ -28,7 +28,7 @@ local function PrepareEditorActions()
         { "buffReminders", "composer", "composer.spell", "Spell name or ID", "ephemeral", "textinput" },
         { "buffReminders", "composer", "composer.item", "Item ID", "ephemeral", "textinput" },
         { "buffReminders", "composer", "action.addReminder", "Add reminder" },
-        { "actionbars", "editor", "editor.copyTo", "Copy settings to", "ephemeral", "button", { "Copy To" } },
+        { "actionbars", "editor", "editor.copyTo", "Copy to…", "ephemeral", "button", { "Copy To", "Copy settings to" } },
         { "actionbars", "paging_bar1", "pagingTarget", "Page bar 1 by friendly or hostile target", "setting", "dropdown" },
         { "actionbars", "paging_bar1", "pagingModifiers", "Page bar 1 with Shift, Ctrl and Alt", "setting", "dropdown" },
         { "actionbars", "editor", "editor.preset.row", "One row" },

@@ -15,5 +15,5 @@ assert(S.CDMInspectionRow("c1").reason == reason, "unavailable module must take 
 available, reason, state.error = true, nil, "Stopped after an error"
 assert(S.CDMInspectionRow("c1").reason == state.error, "module load/runtime failure must be first")
 state.error, config.enabled = nil, false
-assert(S.CDMInspectionRow("c1").reason == "Cooldown manager is switched off.", "disabled module must be first")
+assert(S.CDMInspectionRow("c1").reason == "Cooldown Manager is switched off.", "disabled module must be first")
 print("suite_cdm_usability_inspection_contract: availability, failure and disabled precedence passed")

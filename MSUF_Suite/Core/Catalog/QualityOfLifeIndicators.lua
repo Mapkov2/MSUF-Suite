@@ -10,14 +10,14 @@ local Number, Bool, Choice, String = B.Number, B.Bool, B.Choice, B.String
 -- The XP display shares the Quality of Life addon but has its own independent
 -- profile switch, runtime and Edit Mode element.
 B.Module("xpBar", {
-    title = "Experience bar",
+    title = "Experience Bar",
     description = "Movable experience bar with rested XP, session gain, XP per hour and time to level.",
     optIn = true, page = "suite_qualityOfLife",
     editElement = "experience",
 })
 -- The XP bar paints its look itself; it has no Custom choice.
 NS.SuiteCatalog.xpBar.look = { key = "look", global = true }
-B.Section("xpBar", "xp_bar", "Experience bar", {
+B.Section("xpBar", "xp_bar", "Experience Bar", {
     Choice("look", "MSUF style", NS.Client.isForever and 3 or 2,
         { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style" }),
     Choice("displayStyle", "Bar layout", 1, { "Framed", "Minimal", "Segmented" }),
@@ -27,7 +27,7 @@ B.Section("xpBar", "xp_bar", "Experience bar", {
     Choice("track", "Track", 1, { "Experience", "Reputation", "Honor", "Automatic" }),
     Number("width", "Bar width", 400, 220, 800, 5),
     Number("height", "Bar height", 18, 8, 40),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Number("layer", "MSUF layer (-1 = Auto)", -1, -1, 30),
     Bool("hideBlizzard", "Hide Blizzard experience bar", true),
     Bool("hideBlizzardTracking", "Hide all Blizzard progress bars", false),
@@ -51,7 +51,7 @@ B.Section("xpBar", "xp_bar", "Experience bar", {
     B.Color("customBorder", "Custom style: border and text color", "aab8c4"),
 })
 
-B.Add("xpBar", Bool("foreverOptimizer", "Forever XP Optimizer", false), "xp_bar", "Experience bar",
+B.Add("xpBar", Bool("foreverOptimizer", "Forever XP Optimizer", false), "xp_bar", "Experience Bar",
     { hidden = not NS.Client.isForever })
 
 -- The native player aura buttons keep Blizzard ownership and interactions.
@@ -70,7 +70,7 @@ B.Section("playerAuras", "player_auras", "Player aura layout", {
     Number("debuffIconWidth", "Debuff icon width", 52, 16, 100),
     Number("debuffIconHeight", "Debuff icon height", 26, 12, 100),
     -- The icon artwork cut from each side (7: the crop this layout always had).
-    Number("iconZoom", "Icon zoom (percent)", 7, 0, 30),
+    Number("iconZoom", "Icon zoom (%)", 7, 0, 30),
     Number("perRow", "Icons per row", 12, 1, 32),
     Number("spacing", "Icon spacing", 4, 0, 30),
     Number("rowSpacing", "Row spacing", 8, 0, 40),
@@ -130,7 +130,7 @@ B.Section("innervateCue", "innervate_cue", "Innervate whisper cue", {
     Number("duration", "Alert duration (seconds)", 4, 2, 10),
     Number("width", "Alert width", 280, 180, 500),
     Number("height", "Alert height", 54, 44, 90),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Screen anchor", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 180, -3000, 3000),
@@ -148,11 +148,11 @@ B.Module("durabilityAlert", {
     editElement = "warning",
 })
 B.Section("durabilityAlert", "durability_warning", "Low durability warning", {
-    Number("threshold", "Warn below (percent)", 40, 1, 99),
+    Number("threshold", "Warn below (%)", 40, 1, 99),
     Bool("sound", "Play a warning sound"),
     Number("width", "Warning width", 250, 180, 500),
     Number("height", "Warning height", 62, 56, 90),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Screen anchor", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 180, -3000, 3000),
@@ -177,10 +177,10 @@ B.Section("battleRes", "battle_res", "Battle resurrection", {
     B.Font("font", "Font"),
     Number("fontSize", "Font size", 11, 8, 24),
     Bool("glossEnabled", "Glossy icons"),
-    Number("glossStrength", "Gloss strength (percent)", 50, 0, 100, 5),
+    Number("glossStrength", "Gloss strength (%)", 50, 0, 100, 5),
     Number("width", "Display width", 146, 60, 350),
     Number("height", "Display height", 44, 14, 80),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("anchorTarget", "Anchor point", 1, { "Screen anchor", "Chat" }),
     Choice("point", "Screen anchor", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
@@ -197,13 +197,13 @@ for _, label in ipairs(NS.AnchorLabels) do battleResAnchors[#battleResAnchors + 
 -- inherit the original appearance, and zero dimensions follow the card.
 battleRes.layers = {
     { "background", "Background", {
-        Number("backgroundOpacity", "Background opacity (percent)", 92, 0, 100),
+        Number("backgroundOpacity", "Background opacity (%)", 92, 0, 100),
         B.Texture("backgroundTexture", "Background texture"),
         Number("backgroundWidth", "Width (0 = automatic)", 0, 0, 350),
         Number("backgroundHeight", "Height (0 = automatic)", 0, 0, 180),
     } },
     { "border", "Border", {
-        Number("borderOpacity", "Border opacity (percent)", 95, 0, 100),
+        Number("borderOpacity", "Border opacity (%)", 95, 0, 100),
         B.Texture("borderTexture", "Border texture"),
         Number("borderWidth", "Width (0 = automatic)", 0, 0, 350),
         Number("borderHeight", "Height (0 = automatic)", 0, 0, 180),
@@ -226,7 +226,7 @@ battleRes.layers = {
     } },
     { "timer", "Recharge timer", {
         Choice("timerPoint", "Anchor point", 1, battleResAnchors),
-        Number("timerSize", "Timer size (percent)", 100, 40, 250),
+        Number("timerSize", "Timer size (%)", 100, 40, 250),
         Bool("timerSwipe", "Cooldown swipe", true),
         B.Texture("timerTexture", "Cooldown swipe texture"),
     } },
@@ -293,17 +293,17 @@ B.Section("skyriding", "flight_hud", "Skyriding HUD", {
     Choice("look", "MSUF style", 1, { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style" }),
     Choice("displayStyle", "HUD layout", 1, { "Framed", "Minimal" }),
     Number("width", "HUD width", 350, 220, 600, 5),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Bool("airborneOnly", "Show only while airborne"),
     Bool("showSpeed", "Show speed and Thrill threshold", true),
     Bool("showVigor", "Show Vigor charges", true),
     Choice("vigorDisplay", "Vigor appearance", 1, { "Bars", "Blizzard gems" }),
-    Number("gemScale", "Vigor gem scale (percent)", 100, 50, 160, 5),
+    Number("gemScale", "Vigor gem scale (%)", 100, 50, 160, 5),
     Bool("chargeSound", "Sound when a Vigor charge refills"),
     Bool("showSecondWind", "Show Second Wind charges", true),
     Bool("showWhirlingSurge", "Show Whirling Surge cooldown", true),
-    Number("speedMax", "Speed bar maximum (percent)", 1200, 500, 2000, 50),
-    Number("thrillSpeed", "Thrill speed (percent)", 830, 300, 1500, 10),
+    Number("speedMax", "Speed bar maximum (%)", 1200, 500, 2000, 50),
+    Number("thrillSpeed", "Thrill speed (%)", 830, 300, 1500, 10),
     Choice("point", "Screen anchor", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", -145, -3000, 3000),
@@ -314,11 +314,11 @@ B.Section("skyriding", "flight_typography", "Text and bars", {
     Choice("fontOutline", "Text outline", 1, { "None", "Outline", "Thick outline" }),
     Choice("fontRendering", "Font rendering", 3, { "Smooth", "Sharp / pixel", "Slug" }),
     Bool("fontShadow", "Text shadow"),
-    Number("fontShadowOpacity", "Shadow opacity (percent)", 100, 20, 100, 5),
+    Number("fontShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
     Choice("fontShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }),
     B.Texture("barTexture", "Bar texture"),
     Bool("glossEnabled", "Glossy bars"),
-    Number("glossStrength", "Gloss strength (percent)", 50, 0, 100, 5),
+    Number("glossStrength", "Gloss strength (%)", 50, 0, 100, 5),
     Number("barHeight", "Bar height", 10, 6, 18),
     Number("vigorHeight", "Vigor bar height (0 inherits)", 0, 0, 32),
     Number("windHeight", "Second Wind bar height (0 inherits)", 0, 0, 32),
@@ -334,11 +334,11 @@ NS.SuiteCatalog.skyriding.rules.font.defaultLabel = "MSUF global font (default)"
 B.LinkFontShadow(NS.SuiteCatalog.skyriding.rules)
 B.Section("skyriding", "flight_colors", "Colors and panel", {
     B.Color("panelColor", "Panel color", initialSky.panelColor),
-    Number("panelOpacity", "Panel opacity (percent)", 94, 0, 100),
+    Number("panelOpacity", "Panel opacity (%)", 94, 0, 100),
     B.Color("borderColor", "Border color", initialSky.borderColor),
     Number("borderSize", "Border thickness", 1, 0, 3),
     B.Color("trackColor", "Empty bar color", initialSky.trackColor),
-    Number("trackOpacity", "Empty bar opacity (percent)", 100, 0, 100),
+    Number("trackOpacity", "Empty bar opacity (%)", 100, 0, 100),
     B.Color("accentColor", "Vigor and speed color", initialSky.accentColor),
     B.Color("windColor", "Second Wind color", initialSky.windColor),
     B.Color("thrillColor", "Thrill speed color", initialSky.thrillColor),
@@ -354,7 +354,7 @@ for _, entry in ipairs({
     { "combatMovementCue", "movement_cue", "Movement ability cue" },
     { "burningRushCue", "burning_rush_cue", "Burning Rush cue" },
     { "loadoutReminder", "loadout_reminder", "When to remind" },
-    { "lootToastFilter", "filtered_loot", "Filtered loot notice" },
+    { "lootToastFilter", "filtered_loot", "Filtered Loot Notice" },
     { "innervateCue", "innervate_cue", "Innervate whisper cue" },
     { "durabilityAlert", "durability_warning", "Low durability warning" },
     { "battleRes", "battle_res", "Battle resurrection" },

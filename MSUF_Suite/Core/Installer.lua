@@ -321,11 +321,11 @@ end
 -- Welcome cards and profile choice with the cooldown switch.
 local function BuildProfileSteps(window)
     window.intro = {
-        InfoCard(window, 36, 231, Text("1. Layout & colors"),
+        InfoCard(window, 36, 231, Text("1. Layout and colors"),
             Text("Choose a Suite layout, palette, and optional health bar colors.")),
         InfoCard(window, 36, 157, Text("2. Modules"),
             Text("Keep the profile defaults or switch individual Suite modules on or off.")),
-        InfoCard(window, 36, 83, Text("3. UI scale & review"),
+        InfoCard(window, 36, 83, Text("3. UI scale and review"),
             Text("Scaling starts off and changes only if you enable it.")),
     }
     Suite.InstallerProfiles.BuildExisting(window, NavButton, function(name)

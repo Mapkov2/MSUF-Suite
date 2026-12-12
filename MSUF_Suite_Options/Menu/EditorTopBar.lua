@@ -44,6 +44,37 @@ end
 
 local function ButtonWidth(label) return math.max(BUTTON_MIN, TopBar.TextWidth(Tr(label)) + BUTTON_PAD) end
 
+-- The copy button of a page with scope tabs names the shown tab, "Copy Bar 1 to…"; the All tab (label nil) has
+-- nothing of its own to copy, "Copy to…". CopyWidest(labels) is the widest caption over the tabs' translated
+-- labels: the button keeps that width, so the tabs' room never changes. CopyButton(head, labels) is the green
+-- button at the head's right edge.
+local COPY_ONE, COPY_ANY, COPY_MIN, COPY_PAD = "Copy %s to…", "Copy to…", 120, 26
+function TopBar.CopyCaption(label) return label and Tr(COPY_ONE):format(label) or Tr(COPY_ANY) end
+
+function TopBar.CopyWidest(labels)
+    local widest, most = TopBar.CopyCaption(nil), 0
+    for _, label in ipairs(labels) do
+        local caption = TopBar.CopyCaption(label)
+        local width = TopBar.TextWidth(caption)
+        if width > most then widest, most = caption, width end
+    end
+    return widest
+end
+
+function TopBar.CopyButton(head, labels)
+    local caption = TopBar.CopyWidest(labels)
+    local button = W.RoleButton and W.RoleButton(head, caption, "success", COPY_MIN, ACTION_H)
+        or T.Button(head, caption, COPY_MIN, ACTION_H)
+    local text = HM.GetControlLabel(button)
+    if text then
+        text:SetWordWrap(false)
+        local measure = text.GetUnboundedStringWidth or text.GetStringWidth
+        button:SetWidth(math.max(COPY_MIN, math.ceil(measure(text) or 0) + COPY_PAD))
+    end
+    button:SetPoint("TOPRIGHT", head, "TOPRIGHT", -EDGE, ACTION_TOP)
+    return button
+end
+
 function TopBar.Room(width, spec)
     local total = EDGE
     for _, item in ipairs(spec.buttons or {}) do

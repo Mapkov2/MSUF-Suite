@@ -410,7 +410,7 @@ end
 
 function Status.More(ctx, parent, y, width, sectionId, spec)
     if spec then
-        local card = Card(parent, "Advanced Placement", 16, y, width, 232)
+        local card = Card(parent, "Advanced placement", 16, y, width, 232)
         local Current = spec.currentStatus
         local function LayerRule()
             local item = Current()
@@ -459,8 +459,8 @@ local function BasicCards(ctx, parent, width, spec, sectionId)
     local narrow = width < 492
     local left = narrow and width or math.min(316, math.max(236, math.floor((width - 28) * .46)))
     local right = narrow and width or math.min(336, width - left - 28)
-    local choice = Card(parent, "Selected Indicator", 16, -12, left, narrow and 160 or 214)
-    local preview = Card(parent, "Status Preview", narrow and 16 or 44 + left, narrow and -184 or -12, right, 214)
+    local choice = Card(parent, "Selected indicator", 16, -12, left, narrow and 160 or 214)
+    local preview = Card(parent, "Status preview", narrow and 16 or 44 + left, narrow and -184 or -12, right, 214)
     local Current = spec.currentStatus
     local refreshButtons = PreviewButtons(preview, right, -54, Current, sectionId, spec.positionSide, "basic")
     local paintIcon = IconSample(preview, right, spec.positionSide)

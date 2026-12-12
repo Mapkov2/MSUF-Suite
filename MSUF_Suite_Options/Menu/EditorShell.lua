@@ -265,7 +265,7 @@ local function Model(mod)
         local hook = mod.adapter.ReasonText
         if hook then return hook(reason) end
         local rule = type(reason) == "string" and mod.rows.Rule(reason)
-        return rule and Tr("Hidden by: %s"):format(Tr(rule.label)) or nil
+        return rule and Tr("Off because: %s"):format(Tr(rule.label)) or nil
     end
     function model.SelectGlobal() return mod.nav.SelectPart(Global(mod).key) end
     function model.Hover(ui, def, entering)
@@ -286,7 +286,7 @@ local function Model(mod)
 end
 
 local function ListTexts(mod)
-    return { title = "Parts", rowHelp = "Right-click opens All settings.", global = Global(mod).label, shortGlobal = mod.adapter.shortGlobalLabel,
+    return { title = "Parts", rowHelp = "Right-click opens the full list.", global = Global(mod).label, shortGlobal = mod.adapter.shortGlobalLabel,
         presenceTitle = "On", presenceHelp = "Turning it off keeps its settings.",
         filterAll = { "All parts", "Lists every part, including the ones that are off." },
         filterOn = { "Parts that are on", "Lists only the parts that are on." } }

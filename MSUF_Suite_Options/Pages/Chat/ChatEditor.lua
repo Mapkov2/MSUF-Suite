@@ -104,7 +104,7 @@ function A.ReasonText(reason)
     local text = mod and mod.registry.Hint(reason)
     if text then return Tr(text) end
     local rule = type(reason) == "string" and mod and mod.rows.Rule(reason)
-    return rule and Tr("Hidden by: %s"):format(Tr(rule.label)) or nil
+    return rule and Tr("Off because: %s"):format(Tr(rule.label)) or nil
 end
 
 ------------------------------------------------------------------ rows

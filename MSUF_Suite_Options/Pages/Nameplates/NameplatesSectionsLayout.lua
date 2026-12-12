@@ -324,7 +324,7 @@ local function CastTabs(side)
     local interrupt = CastCard(nil, { side .. "InterruptFeedbackEnabled", side .. "InterruptFeedbackWho" },
         { side .. "InterruptFeedbackColor" })
     interrupt.interrupt, interrupt.enabledKey = true, side .. "InterruptFeedbackEnabled"
-    local surface = CastCard("Provider & Surface", { "enemyCastDisplay" })
+    local surface = CastCard("Provider and surface", { "enemyCastDisplay" })
     surface.group, surface.links = true, true
     local general = CastTab("general", "General", interrupt, surface, size)
     local iconCard = CastCard(nil, { "enemyCastSpellIcon", p .. "IconRelativeAnchor", p .. "IconSize", p .. "IconZoom",
@@ -333,14 +333,14 @@ local function CastTabs(side)
     local icon = CastTab("icon", "Icon", iconCard)
     local spellCard = CastCard(nil, { "enemyCastSpellName", p .. "TextEnabled", p .. "Size" })
     spellCard.toggle = true
-    local target = CastCard("Cast Target Text", { "enemyCastSpellTarget" })
+    local target = CastCard("Cast target text", { "enemyCastSpellTarget" })
     target.group, target.toggle = true, true
-    local spell = CastTab("spell", "Spell Text", spellCard, target)
+    local spell = CastTab("spell", "Spell text", spellCard, target)
     local timeCard = CastCard(nil, { p .. "TimeEnabled", p .. "TimeFormat", p .. "TimeSize" })
     timeCard.toggle = true
-    local time = CastTab("time", "Time Text", timeCard)
-    local behavior = CastCard("Spell Text Behavior", { side .. "NameDuringCast", side .. "NameCastAlpha" })
-    local layer = CastCard("Whole Castbar Layer", { p .. "Foreground" })
+    local time = CastTab("time", "Time text", timeCard)
+    local behavior = CastCard("Spell text behavior", { side .. "NameDuringCast", side .. "NameCastAlpha" })
+    local layer = CastCard("Whole castbar layer", { p .. "Foreground" })
     local feedback = CastCard("Interrupted casts", { side .. "InterruptFeedbackShared", side .. "InterruptFeedbackDuration",
         side .. "InterruptFeedbackFlash" })
     local details = CastCard("Castbar details", { "enemyCastImportant", "enemyCastTargetHighlight", side .. "CastSeamLine" })
@@ -503,9 +503,9 @@ function Layout.CastCards(ctx, panel, y, width, tab, sectionId, opacity, links)
 end
 
 local POWER_CARDS = {
-    { title = "Visibility & Size", keys = { "enemyPowerEnabled", "enemyPowerHeight", "enemyPowerWidth", "enemyPowerSource",
+    { title = "Visibility and size", keys = { "enemyPowerEnabled", "enemyPowerHeight", "enemyPowerWidth", "enemyPowerSource",
         "enemyPowerEmbed", "enemyPowerDetached" } },
-    { title = "Border & fill", keys = { "enemyPowerBorder", "enemyPowerBorderSize", "enemyPowerSmooth", "enemyPowerChunked",
+    { title = "Border and fill", keys = { "enemyPowerBorder", "enemyPowerBorderSize", "enemyPowerSmooth", "enemyPowerChunked",
         "enemyPowerByType", "enemyPowerBackgroundAlpha" }, colors = { "enemyPowerColor", "enemyPowerBackgroundColor",
         "enemyPowerBorderColor", "enemyPowerLossColor" } },
     { title = "Position", keys = { "enemyPowerDetachedWidth",
@@ -600,7 +600,7 @@ local function StatusSections(sections, by, side, identity, target, options)
     local alternate = side == "enemy" and "neutral" or "friendlyNpc"
     for _, scope in ipairs({ side, alternate }) do
         local spec = { positionSide = side, plateScope = scope }
-        local more = Tab("more", "More Options", {}, P.NameplatesStatus.More)
+        local more = Tab("more", "More options", {}, P.NameplatesStatus.More)
         P.NameplatesStatus.Configure(spec, side, identity, target, more, by.signals, options)
         Add(sections, scope .. "Markers", "Status icons", { [scope] = true }, 70, spec)
     end
@@ -621,11 +621,11 @@ local function PlaceEnemy(sections, by)
     Text(sections, "enemy", ENEMY)
     local options = { "enemyThresholdEnabled", "enemyThresholdPercent", "enemyThresholdWidth", "enemyThresholdColor" }
     StatusSections(sections, by, "enemy", by.plateIdentity.tabs[1].keys, target.keys, options)
-    ResourceSection(Relocate(by, "enemyPower", "Resource Bar", ENEMY, 50))
+    ResourceSection(Relocate(by, "enemyPower", "Resource bar", ENEMY, 50))
     local frameResource = { "targetUnitFrameResource", "targetUnitFrameResourceWidth", "targetUnitFrameResourceHeight",
         "targetUnitFrameResourceY" }
     if P.Suite.Client.isForever then frameResource[#frameResource + 1] = "targetUnitFrameResourceStyle" end
-    Add(sections, "classResources", "Class Resources", { enemy = true }, 55, { tabs = {
+    Add(sections, "classResources", "Class resources", { enemy = true }, 55, { tabs = {
         Tab("plate", "Nameplates", { "enemyTargetClassResource", "enemyTargetClassResourceWidth",
             "enemyTargetClassResourceHeight", "enemyTargetClassResourceY" }),
         Tab("frame", "Target", frameResource),
@@ -675,7 +675,7 @@ local VISIBILITY = { enemy = "What enemies to show", neutral = "What neutral NPC
     friendly = "What friendly players to show", friendlyNpc = "What friendly NPCs to show" }
 
 local function ExtendBasics(sections, basics, scope, kinds, display, suffixes)
-    local health = Tab("health", "Health Bar", basics.keys)
+    local health = Tab("health", "Health bar", basics.keys)
     basics.keys = nil
     health.help = basics.help
     local visibility = Tab("visibility", VISIBILITY[scope], display)
@@ -698,7 +698,7 @@ local function ExtendBasics(sections, basics, scope, kinds, display, suffixes)
     spell.help = "plateRange"
     local distance = Tab("distance", "Distance", DISTANCE)
     distance.help = "distance"
-    Add(sections, scope .. "Range", "Range Check", { [scope] = true }, 85,
+    Add(sections, scope .. "Range", "Range check", { [scope] = true }, 85,
         { tabs = { spell, distance }, tabWidth = 140, switch = scope .. "RangeEnabled", spellPicker = scope .. "RangeSpell" })
     for _, tab in ipairs(ContextTabs(kinds, suffixes)) do
         tabs[#tabs + 1] = tab
@@ -709,16 +709,16 @@ end
 local function OpacityTabs(key, kinds)
     local prefix = key .. "Fade"
     local general = CastTab("general", "General",
-        CastCard("Health Bar", { prefix .. "Health", prefix .. "HealthBackground" }),
+        CastCard("Health bar", { prefix .. "Health", prefix .. "HealthBackground" }),
         CastCard("Options", { prefix .. "KeepText", prefix .. "KeepPrediction" }))
     if key == "enemy" or key == "neutral" then
-        local card = CastCard("Resource Bar", { prefix .. "Power", prefix .. "PowerBackground" })
+        local card = CastCard("Resource bar", { prefix .. "Power", prefix .. "PowerBackground" })
         table.insert(general.cards, 2, card)
         for _, rule in ipairs(card.keys) do general.keys[#general.keys + 1] = rule end
     end
-    local ooc = CastTab("ooc", "Out of Combat",
-        CastCard("Out of Combat", { prefix .. "OutOfCombat", prefix .. "OutOfCombatAlpha" }))
-    local whole = CastTab("plate", "Whole Plate")
+    local ooc = CastTab("ooc", "Out of combat",
+        CastCard("Out of combat", { prefix .. "OutOfCombat", prefix .. "OutOfCombatAlpha" }))
+    local whole = CastTab("plate", "Whole plate")
     for _, tab in ipairs(ContextTabs(kinds, { "Opacity" })) do
         whole.cards[#whole.cards + 1] = CastCard(tab.label, tab.keys)
         whole.keys[#whole.keys + 1] = tab.keys[1]
@@ -773,7 +773,7 @@ local function NativeStyle(by)
     end
     for _, scope in ipairs(X.OpacityScopes) do
         local style = by[scope .. "Style"]
-        local tab = Tab("blizzard", "Blizzard & presets", ScopeKeys(by.native.keys, scope), Links)
+        local tab = Tab("blizzard", "Blizzard and presets", ScopeKeys(by.native.keys, scope), Links)
         tab.help = "native"
         style.tabs[#style.tabs + 1] = tab
     end

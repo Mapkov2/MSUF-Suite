@@ -19,7 +19,7 @@ local SPECS = {
     { "chat", "Chat", "Border", "borderSize", "borderColor" },
     { "chat", "Chat", "Tab border thickness", "tabBorderSize", "tabActiveBorder" },
     { "actionbars", "Action Bars", "Button border", "borderSize", "borderColor" },
-    { "xpBar", "Experience bar", "Border", "borderSize" },
+    { "xpBar", "Experience Bar", "Border", "borderSize" },
     { "playerAuras", "Player Auras", "Border", "borderSize", "borderColor" },
     { "skyriding", "Skyriding", "Border", "borderSize", "borderColor" },
 }
@@ -340,13 +340,13 @@ local function Collect(rows)
         local keys = Suite.CDM.KEYS[slot.key]
         if keys.border then Add(rows, "cooldownManager", "Cooldown Manager", slot.title, keys.border, keys.borderColor) end
     end
-    Add(rows, "dataTexts", "Data bars", "Shared", "borderSize", "borderColor")
+    Add(rows, "dataTexts", "Data Bars", "Shared", "borderSize", "borderColor")
     local config = S.Config("dataTexts")
     for _, id in ipairs(Suite.DataTextBarIDs(config)) do
         local prefix = "bar" .. id
         local name = config[prefix .. "Name"]
         if type(name) ~= "string" or name == "" then name = P.Tr("Bar %d"):format(id) end
-        Add(rows, "dataTexts", "Data bars", name, prefix .. "BorderSize", prefix .. "BorderColor", false, true)
+        Add(rows, "dataTexts", "Data Bars", name, prefix .. "BorderSize", prefix .. "BorderColor", false, true)
     end
 end
 

@@ -31,7 +31,8 @@ local _, P = ...
 --     its element); nil while no shown field edits it.
 --   P.PreviewFields.Rule(module, key, opts) -> data for a catalog setting: its label and limits,
 --     P.Get / P.Set, on while its rule is, changed against its Look value and reset to it (one
---     undo step); opts.get, set, enabled, label replace, opts.auto is data.auto, opts.unit data.unit.
+--     undo step); opts.get, set, enabled, label replace, opts.auto is data.auto, opts.unit data.unit;
+--     data.module names the reset ("Reset to Look" on Nameplates, else "Reset to default").
 --   P.PreviewFields.PartKeys(mod, partKey, scope) -> { { key, kind } }: the settings of a part that only the
 --     preview edits (X, Y, sizes, layer; the registry's geometry flags), in registry order.
 --   P.PreviewFields.Columns(width) -> n: how many fields a line holds under a preview (every page's
@@ -84,7 +85,7 @@ local function Decorate(field)
     local reset = P.EditorSettingRows.ResetButton(frame, function()
         if not P.Combat() and data.reset then data.reset(field) end
     end)
-    M.AddTooltip(reset, function() return Tr("Reset to the Look value") end)
+    M.AddTooltip(reset, function() return Tr(data.module == "nameplates" and "Reset to Look" or "Reset to default") end)
     field.resetButton = reset
     field.flash = frame:CreateTexture(nil, "BACKGROUND")
     field.flash:SetAllPoints(frame)
@@ -306,5 +307,5 @@ function Fields.Rule(module, key, opts)
         enabled = opts.enabled or function() return P.RuleEnabled(module, rule) == true end,
         changed = function() return P.EditorSettingRows.Changed(module, key) end,
         reset = function() return P.ResetRules(module, nil, nil, { key }) end,
-        auto = opts.auto, unit = opts.unit, keys = { key } }
+        auto = opts.auto, unit = opts.unit, keys = { key }, module = module }
 end

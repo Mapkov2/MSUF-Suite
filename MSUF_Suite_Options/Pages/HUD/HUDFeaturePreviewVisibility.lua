@@ -8,11 +8,11 @@ local Scene = { global = "dimming", initial = "world", samples = {
 } }
 F.scenes.hudVisibility = Scene
 local ROWS = {
-    { key = "includeActionBars", flag = "actionBars", label = "Action bars", icons = {
+    { key = "includeActionBars", flag = "actionBars", label = "Action Bars", icons = {
         "Ability_Warrior_Charge", "Ability_MeleeDamage", "Ability_Warrior_ShieldWall", "Ability_Warrior_BattleShout" } },
     { key = "includeCooldownManager", flag = "cooldownManager", label = "Cooldown Manager", icons = {
         "Spell_Nature_Lightning", "Spell_Frost_Frostbolt02", "Spell_Fire_FlameBolt" } },
-    { key = "includeDataTexts", flag = "dataTexts", label = "Data bars", text = true },
+    { key = "includeDataTexts", flag = "dataTexts", label = "Data Bars", text = true },
     { key = "includeProcAlerts", flag = "procAlerts", label = "Proc alerts", icons = { "Spell_Holy_InnerFire" } },
 }
 

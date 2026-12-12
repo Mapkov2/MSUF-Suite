@@ -1271,7 +1271,7 @@ do
             local button = Frame("Button")
             button.click = onClick
             P.button = button
-            if label == "Global Aura Appearance" then P.appearanceButton = button end
+            if label == "Global aura appearance" then P.appearanceButton = button end
             return button
         end
         P.AttachRuleColors = function(_, _, _, rules) P.colors = #rules end

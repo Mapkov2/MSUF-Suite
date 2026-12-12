@@ -688,7 +688,7 @@ local PAGE = "suite_cooldownManager"
 
 -- Registration, navigation icon and aliases.
 local spec = assert(M.pages[PAGE], "page not registered")
-assert(spec.title == "Cooldown manager" and type(spec.build) == "function")
+assert(spec.title == "Cooldown Manager" and type(spec.build) == "function")
 local icon = T.navIconGrid[PAGE]
 assert(icon and icon[1] == 1 and icon[2] == 1, "navigation icon missing")
 for _, page in ipairs(P.pages) do
@@ -721,7 +721,7 @@ end
 assert(cardButtons == 4 and registered["menu2." .. PAGE .. ".cooldownManager.editor.add"].parent == ctx.sections[1]
     and registered["menu2." .. PAGE .. ".cooldownManager.editor.actions"].parent == ctx.sections[1],
     "Basics must hold the two module actions, + Add bar and Bar actions")
-assert(ctx.sections[1].title == "Cooldown manager" and ctx.sections[1].defaultOpen,
+assert(ctx.sections[1].title == "Cooldown Manager" and ctx.sections[1].defaultOpen,
     "the module header must identify its scope and start open")
 for _, section in ipairs(ctx.sections) do
     for _, child in ipairs(section.children or {}) do

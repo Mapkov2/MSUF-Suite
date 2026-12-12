@@ -58,7 +58,7 @@ local LAYERS = {
 local VITAL_LAYERS = {
     { "health", "Health bar", "unitHealth", "unitHealth" },
     { "healthText", "Health text", "unitHealthTextFormat", "unitHealthText" },
-    { "power", "Resource Bar", "unitPower", "unitPower" },
+    { "power", "Resource bar", "unitPower", "unitPower" },
 }
 
 -- True preview: the custom card shows only while the kind's style draws it in the game.
@@ -343,7 +343,7 @@ local function BuildScaleHandle(preview)
     local button = CreateFrame("Button", nil, preview.stage)
     button:SetAllPoints(preview.frame)
     button:SetFrameLevel(preview.stage:GetFrameLevel() + 40)
-    button.spec = { "scale", "Main tooltip scale (percent)" }
+    button.spec = { "scale", "Main tooltip scale (%)" }
     button.open = function() return Open(preview, button.spec) end
     preview.scaleButton = button
     button:Hide()

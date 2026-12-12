@@ -37,7 +37,7 @@ Style.Status = {
     { key = "StatusRace", label = "Race text", player = true, sample = "Tauren", x = 16, y = 29 },
     { key = "StatusClass", label = "Class text", player = true, sample = "Warrior", x = 16, y = 14 },
     { key = "StatusGroup", label = "Raid group", player = true, side = "friendly", sample = "4", x = 48 },
-    { key = "StatusDead", label = "Dead / Offline text", sample = "Dead", anchor = 5, y = 0 },
+    { key = "StatusDead", label = "Dead / offline text", sample = "Dead", anchor = 5, y = 0 },
     { key = "StatusGhost", label = "Ghost text", player = true, sample = "Ghost", anchor = 5, y = -15 },
     { key = "StatusAFK", label = "AFK text", player = true, sample = "AFK", x = -30, y = 26 },
     { key = "StatusAFKTimer", label = "AFK timer", player = true, sample = "5:00", x = -30, y = 13 },
@@ -255,7 +255,7 @@ Style.Roles = {
 Style.RoleLabels = {}
 for index, role in ipairs(Style.Roles) do Style.RoleLabels[index] = role.label end
 Style.Outline = { "OUTLINE", "THICKOUTLINE", "", "OUTLINE,SLUG", "THICKOUTLINE,SLUG", "MONOCHROME,OUTLINE" }
-Style.OutlineLabels = { "Outline", "Thick outline", "None", "Outline + SLUG", "Thick outline + SLUG", "Monochrome outline", "Follow MSUF" }
+Style.OutlineLabels = { "Outline", "Thick outline", "None", "Outline + SLUG", "Thick outline + SLUG", "Monochrome outline", "Same as MSUF" }
 for _, option in ipairs({
     { "Monochrome", "MONOCHROME" }, { "Monochrome thick outline", "THICKOUTLINE,MONOCHROME" },
     { "SLUG", "SLUG" }, { "Monochrome + SLUG", "MONOCHROME,SLUG" },

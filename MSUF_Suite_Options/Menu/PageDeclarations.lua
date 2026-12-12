@@ -7,13 +7,13 @@ P.HUDRegistryTabs = {
     { id = "announcements", registry = "announcements", label = "Announcements", preview = true },
     { id = "questProgress", registry = "questProgress", label = "Quest Progress Notices", preview = true },
     { id = "afkScreen", registry = "afkScreen", label = "AFK Screen", preview = true },
-    { id = "planningTools", registry = "planningTools", label = "Adventure planner", preview = true },
+    { id = "planningTools", registry = "planningTools", label = "Adventure Planner", preview = true },
     { id = "characterPanel", registry = "characterPanel", label = "Character Panel", preview = true },
-    { id = "hudVisibility", registry = "hudVisibility", label = "HUD visibility", preview = true },
-    { id = "xpBar", registry = "xpBar", label = "Experience bar", preview = true },
+    { id = "hudVisibility", registry = "hudVisibility", label = "HUD Visibility", preview = true },
+    { id = "xpBar", registry = "xpBar", label = "Experience Bar", preview = true },
     { id = "skyriding", registry = "skyriding", label = "Skyriding HUD", preview = true, client = "retail" },
-    { id = "flightTimer", registry = "flightTimer", label = "Flight route timer", preview = true, client = "forever" },
-    { id = "lootToastFilter", registry = "lootToastFilter", label = "Filtered loot notice", preview = true },
+    { id = "flightTimer", registry = "flightTimer", label = "Flight Route Timer", preview = true, client = "forever" },
+    { id = "lootToastFilter", registry = "lootToastFilter", label = "Filtered Loot Notice", preview = true },
 }
 for _, tab in ipairs(P.HUDRegistryTabs) do
     local function Forward(method)
@@ -29,7 +29,7 @@ for _, tab in ipairs(P.HUDRegistryTabs) do
         prepareReset = tab.id == "characterPanel" and Forward("prepareReset") or nil }
 end
 
-P.DeclarePage({ key = "suite_actionbars", label = "Action bars", title = "Action bars", build = Action("suite_actionbars", "build"), icon = { 2, 2 },
+P.DeclarePage({ key = "suite_actionbars", label = "Action Bars", title = "Action Bars", build = Action("suite_actionbars", "build"), icon = { 2, 2 },
     nav = "interface", navOrder = 1,
     aliases = { "actionbars", "action_bars", "bars_suite" } })
 
@@ -37,7 +37,7 @@ P.DeclarePage({ key = "suite_minimap", label = "Minimap", title = "Minimap", bui
     nav = "interface", navOrder = 2,
     aliases = { "minimap", "map" } })
 
-P.DeclarePage({ key = "suite_damageMeter", label = "Damage meter", title = "Damage meter", build = Action("suite_damageMeter", "build"), icon = { 7, 0 },
+P.DeclarePage({ key = "suite_damageMeter", label = "Damage Meter", title = "Damage Meter", build = Action("suite_damageMeter", "build"), icon = { 7, 0 },
     nav = "interface", navOrder = 3,
     aliases = { "damage_meter", "damagemeter", "meter", "dps", "details", "skada", "recount" } })
 
@@ -45,7 +45,7 @@ P.DeclarePage({ key = "suite_bags", label = "Bags", title = "Bags", build = Acti
     nav = "interface", navOrder = 4,
     aliases = { "bags", "bag", "inventory", "itemlevel", "item_level" } })
 
-P.DeclarePage({ key = "suite_dataTexts", label = "Data bars", title = "Data bars", build = Action("suite_dataTexts", "build"), icon = { 5, 2 },
+P.DeclarePage({ key = "suite_dataTexts", label = "Data Bars", title = "Data Bars", build = Action("suite_dataTexts", "build"), icon = { 5, 2 },
     nav = "interface", navOrder = 6,
     aliases = { "datatext", "datatexts", "data bars", "info bar", "system info" } })
 
@@ -90,7 +90,7 @@ P.DeclarePage({ key = "suite_nameplates", label = "Nameplates", title = "Namepla
     nav = "combat", navOrder = 1,
     aliases = { "nameplate", "plates", "enemynameplates", "friendlynameplates" } })
 
-P.DeclarePage({ key = "suite_cooldownManager", label = "Cooldown manager", title = "Cooldown manager",
+P.DeclarePage({ key = "suite_cooldownManager", label = "Cooldown Manager", title = "Cooldown Manager",
     build = Action("suite_cooldownManager", "build"), icon = { 1, 1 },
     nav = "combat", navOrder = 2, resetPage = Action("suite_cooldownManager", "resetPage"),
     aliases = { "cdm", "cooldowns", "cooldown manager", "tracked buffs", "received buffs", "buffs", "buff bars", "timer bars", "ccm" } })

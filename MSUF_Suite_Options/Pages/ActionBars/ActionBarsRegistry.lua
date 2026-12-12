@@ -117,7 +117,7 @@ P.EditorRegistry.Register("actionbars", {
         { id = "buttons", title = "Buttons" },
         { id = "texts", title = "Texts" },
         { id = "decor", title = "Background and endcaps" },
-        { id = "more", title = "More" },
+        { id = "more", title = "Other settings" },
     },
     groupTitles = { "actions", "Actions and clicks", "rules", "Page switching rules", "bar1", "Bar 1 paging", "ranks", "New spell ranks" },
     data = P.ActionBarsRegistryData,

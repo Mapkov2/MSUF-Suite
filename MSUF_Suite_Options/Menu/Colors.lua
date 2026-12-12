@@ -293,11 +293,11 @@ local HUD_MODULES = {
     "skyriding", "flightTimer", "questProgress",
 }
 local QOL_GROUPS = {
-    { id = "combat", label = "Combat Text & Alerts",
+    { id = "combat", label = "Combat text and alerts",
         modules = { "floatingCombatText", "selfCombatText", "procAlerts", "castEnhancements" } },
-    { id = "indicators", label = "Tracking & Indicators",
+    { id = "indicators", label = "Tracking and indicators",
         modules = { "combatStatsHUD", "enemyCastStack", "actionTracker", "playerAuras", "targetDistance", "glimmer" } },
-    { id = "navigation", label = "Navigation & Cursor",
+    { id = "navigation", label = "Navigation and cursor",
         modules = { "navigation", "navigationHUD", "cursorEffects" } },
 }
 local CLAIMED_MODULES = {}
@@ -486,7 +486,7 @@ local function ModuleSubTabs(id, rules)
                 return (sec == "Button appearance" or sec == "Cooldowns and states" or sec == "Text") and "general" or "bars"
             end)
     elseif id == "minimap" then
-        return PartitionRules(rules, { { id = "frame", label = "Map & Frame" }, { id = "texts", label = "Info Texts" } },
+        return PartitionRules(rules, { { id = "frame", label = "Map and frame" }, { id = "texts", label = "Info texts" } },
             function(rule) return MINIMAP_FRAME_SECTIONS[rule.sectionTitle or ""] and "frame" or "texts" end)
     elseif id == "chat" then
         return PartitionRules(rules, { { id = "window", label = "Chat window" }, { id = "bubbles", label = "Speech bubbles" } },
@@ -607,7 +607,7 @@ local function BuildHudColorsSection(ctx, b, moduleIds)
 end
 
 local function BuildQolColorsSection(ctx, b, groups, allIds)
-    local sectionId, title, state = "colors_suite_qol", Tr("Gameplay & QoL"), {}
+    local sectionId, title, state = "colors_suite_qol", Tr("Gameplay and QoL"), {}
     P.LazySection(b, sectionId, title, false, {
         content = function(body)
             local tabs = {}

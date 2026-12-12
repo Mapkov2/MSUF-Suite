@@ -3,7 +3,7 @@ local _, P = ...
 -- meter's parts, the inspector and the true preview of the selected window. The top bar's scope
 -- tabs are All windows (the settings every window shares) and the configured windows (each
 -- one's own settings); the top bar also holds + Add window, Remove window, Clear combat data and
--- Copy settings to. Windows move in MSUF Edit Mode (the menu's own Edit Mode button, top right).
+-- "Copy Window 1 to…". Windows move in MSUF Edit Mode (the menu's own Edit Mode button, top right).
 -- The registry, adapter and editors are in DamageMeterRegistry*.lua, DamageMeterAdapter.lua and
 -- DamageMeterEditors.lua; the preview column in DamageMeterPreviewNav.lua.
 local Suite, S, M, Tr = P.Suite, P.S, P.M, P.Tr
@@ -77,13 +77,13 @@ local function HeaderRoom(width)
         buttons = {
             { label = "+ " .. Tr("Add window") },
             { label = "Remove window" },
-            { label = "Copy settings to" },
+            { label = P.EditorTopBar.CopyWidest(P.MeterWindows.Labels()) },
         },
         more = true,
     })
 end
 
--- Top bar controls right of the tabs: + Add window, Remove window, Copy settings to, and More
+-- Top bar controls right of the tabs: + Add window, Remove window, Copy Window 1 to…, and More
 -- (Clear combat data). Remove and copy work on a window tab.
 local function Actions(ctx, head, shell)
     P.EditorTopBar.Actions(ctx, head, shell, {
@@ -93,7 +93,8 @@ local function Actions(ctx, head, shell)
             entry:SetEnabled(S.DamageMeterReset ~= nil and P.Get(ID, "enabled") == true and not P.Combat())
         end,
     })
-    local copy = P.MeterWindows.CopyAction(ctx, head, { selected = Window.Selected, select = Window.Select })
+    local copy = P.MeterWindows.CopyAction(ctx, head, { selected = Window.Selected, select = Window.Select,
+        own = Window.OwnTab })
     local remove = P.Button(ctx, head, "Remove window", 0, 0, 60, function() RemoveWindow(shell) end,
         function() return RemovableWindow(shell) end,
         P.Meta(PAGE, ID, "action.remove_window", "action", ACTIONS_SECTION), { role = "destructive", height = 24 })
@@ -151,12 +152,12 @@ P.Gates[ID] = Gate
 local function Build(ctx)
     -- The adapter again: its preview hooks (DamageMeterPreviewNav.lua) load after the registry.
     P.MergedRows.Watch(ctx, ID)
-    P.EditorShell.Attach(ctx, { module = ID, title = "Damage meter", height = 640, adapter = P.DamageMeterAdapter,
+    P.EditorShell.Attach(ctx, { module = ID, title = "Damage Meter", height = 640, adapter = P.DamageMeterAdapter,
         preview = function(shell, parent) return P.DamageMeterPreviewNav.Build(shell, parent) end,
         room = HeaderRoom,
         actions = function(head, shell) Actions(ctx, head, shell) end })
 end
 
-P.RegisterPage({ key = PAGE, label = "Damage meter", title = "Damage meter", build = Build, icon = { 7, 0 },
+P.RegisterPage({ key = PAGE, label = "Damage Meter", title = "Damage Meter", build = Build, icon = { 7, 0 },
     nav = "interface", navOrder = 3,
     aliases = { "damage_meter", "damagemeter", "meter", "dps", "details", "skada", "recount" } })

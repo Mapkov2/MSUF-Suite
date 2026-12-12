@@ -104,12 +104,12 @@ B.Section("bags", "look", "Choose a look", {
 })
 B.Section("bags", "appearance", "Window appearance", {
     B.Color("backgroundColor", "Background color", initial.backgroundColor),
-    B.Number("backgroundOpacity", "Background opacity (percent)", initial.backgroundOpacity, 0, 100, 1),
+    B.Number("backgroundOpacity", "Background opacity (%)", initial.backgroundOpacity, 0, 100, 1),
     B.Color("accentColor", "Accent color", initial.accentColor),
     B.Choice("backpackBorderStyle", "Backpack border", NS.BagsBorderStyle.DEFAULT, { "Default", "Custom" }),
     B.Color("backpackBorderColor", "Border color", "101010"),
     B.Number("backpackBorderWidth", "Thickness (px, 0 = skin border, -1 = no border)", 1, 0, 4, 1),
-    B.Number("backpackBorderOpacity", "Border opacity (percent)", 100, 0, 100, 1),
+    B.Number("backpackBorderOpacity", "Border opacity (%)", 100, 0, 100, 1),
     B.Number("slotBorderWidth", "Item slot border thickness (px)", 1, 0, 4, 1),
     B.Number("emptySlotBorderWidth", "Empty slot border thickness (px)", 1, 0, 4, 1),
     B.Choice("animationMode", "Bag animations", NS.BagsAnimation.SIMPLE, { "Off", "Simple", "Full" }),
@@ -125,7 +125,7 @@ B.Section("bags", "itemLevels", "Item levels", {
     B.Choice("fontRendering", "Font rendering", NS.FontRendering.SLUG, { "Smooth", "Sharp / pixel", "Slug" }),
     B.Choice("fontOutline", "Text outline", 1, { "Outline", "Thick outline", "None" }),
     B.Bool("fontShadow", "Text shadow"),
-    B.Number("fontShadowOpacity", "Shadow opacity (percent)", 100, 20, 100, 5),
+    B.Number("fontShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
     B.Choice("fontShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }),
 })
 B.LinkFontShadow(NS.SuiteCatalog.bags.rules)
@@ -233,7 +233,7 @@ B.Section("bags", "bank", "Bank organisation", {
     B.Bool("showBankTabs", "Show individual bank tabs in the sidebar", true),
 })
 B.Section("bags", "bankWindow", "Bank window", {
-    B.Choice("bankBackground", "Bank background", NS.BagsBankBackground.DARK, { "Dark panel", "Match the bag window" }),
+    B.Choice("bankBackground", "Bank background", NS.BagsBankBackground.DARK, { "Dark panel", "Same as bag window" }),
     B.Number("bankWindowScale", "Bank window size", 1, 0.65, 1.5, 0.05),
     B.Bool("bankWindowMoved", "Use custom bank window position", false),
     B.Number("bankWindowX", "Horizontal offset", 0, -4096, 4096),

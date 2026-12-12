@@ -46,7 +46,7 @@ local function BuildRow(slot, config)
     local state = S.states.cooldownManager
     if not available then reasons[1] = NS.Text(why or "Unavailable on this client")
     elseif state.error then reasons[1] = NS.Text(state.error)
-    elseif not config.enabled then reasons[1] = NS.Text("Cooldown manager is switched off.") end
+    elseif not config.enabled then reasons[1] = NS.Text("Cooldown Manager is switched off.") end
     if #reasons == 0 then
         if not config[keys.on] then reasons[#reasons + 1] = NS.Text("This bar is switched off.") end
         if config[keys.vis] == catalog.VIS.HIDDEN then reasons[#reasons + 1] = NS.Text("Visibility is set to Hidden.")

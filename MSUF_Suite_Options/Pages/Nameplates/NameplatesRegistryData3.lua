@@ -87,7 +87,7 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
     { "shown",
         { "friendlyStatusGroup", F, "friendlyMarkers", presence = true },
     },
-    { "StatusDead", "Dead / Offline text", "status", ALL },
+    { "StatusDead", "Dead / offline text", "status", ALL },
     { "size",
         { "*StatusDeadAnchor", K4, "*Markers", basics = true },
         { "*StatusDeadOffsetX", K4, "offset", position = true },

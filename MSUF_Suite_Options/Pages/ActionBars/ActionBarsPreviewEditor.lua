@@ -110,7 +110,10 @@ function Adapter.OnScope(scope)
     if dropped then ui.selectedHandle = "canvas" end
     ui.Paint()
     if ui.selectedHandle then Show(ui, ui.selectedHandle) end
-    if ui.shell and ui.shell.copy then ui.shell.copy:SetEnabled(not Adapter.AllBars() and not P.Combat()) end
+    if ui.shell and ui.shell.copy then
+        ui.shell.copy:SetEnabled(not Adapter.AllBars() and not P.Combat())
+        Adapter.PaintCopy(ui.shell.copy)
+    end
 end
 
 ------------------------------------------------------------------ paint and motion

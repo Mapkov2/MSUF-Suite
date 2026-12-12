@@ -14,7 +14,7 @@ B.Section("groupDeathAlert", "group_death_alert", "Group death alert", {
     B.Tooltip(Bool("screen", "Show deaths on screen"),
         "Large red death notices with a skull appear near the center of the screen, including during combat."),
     Bool("sound", "Play a sound for group deaths"),
-    Number("scale", "On-screen notice scale (percent)", 100, 50, 200, 5),
+    Number("scale", "On-screen notice scale (%)", 100, 50, 200, 5),
     Choice("point", "Screen anchor", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 55, -3000, 3000),
@@ -83,7 +83,7 @@ B.Module("groupFinderApplicantSort", {
 })
 
 B.Module("mythicAutoQueue", {
-    title = "Mythic+ Auto Queue",
+    title = "Mythic+ auto queue",
     description = "Confirm Mythic+ role checks automatically and remind you of active invitations.",
     optIn = true, automation = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
@@ -91,7 +91,7 @@ B.Module("mythicAutoQueue", {
         return true
     end,
 })
-B.Section("mythicAutoQueue", "mythic_auto_queue", "Mythic+ Auto Queue", {
+B.Section("mythicAutoQueue", "mythic_auto_queue", "Mythic+ auto queue", {
     Bool("roleCheck", "Automatically confirm Mythic+ role checks", true),
     Bool("invites", "Remind me to accept Mythic+ invitations", true),
 })
@@ -159,7 +159,7 @@ B.Section("groupRaidShortcuts", "raid_shortcuts", "Raid shortcuts", {
     Bool("panelCompact", "Compact raid control tab"),
     Number("panelPullSeconds", "Pull countdown (seconds)", 10, 1, 60, 1),
     Number("panelColumns", "Panel columns", 3, 1, 3, 1),
-    Number("panelScale", "Raid tools scale (percent)", 100, 60, 160, 5),
+    Number("panelScale", "Raid tools scale (%)", 100, 60, 160, 5),
     Choice("panelPoint", "Screen anchor", 5, NS.AnchorLabels),
     Number("panelX", "Raid tools horizontal position", 0, -4000, 4000),
     Number("panelY", "Raid tools vertical position", 160, -3000, 3000),
@@ -204,7 +204,7 @@ B.Section("mythicKeyShare", "keystone_command", "Keystone overview", {
     B.Tooltip(Bool("otherAddons", "Also read keys from other keystone addons", true),
         "Also asks LibKeystone or LibOpenRaid, so players without the Suite are listed."),
     Number("fontSize", "Keystone text size", 14, 10, 20, 1),
-    Number("windowScale", "Keystone window scale (percent)", 100, 60, 160, 5),
+    Number("windowScale", "Keystone window scale (%)", 100, 60, 160, 5),
 })
 
 B.Module("delveSolePower", {
@@ -245,7 +245,7 @@ B.Section("groupBloodlust", "bloodlust_lockout", "Bloodlust lockout", {
     Bool("onlyWhenLocked", "Show only while exhausted"),
     Number("width", "Display width", 172, 160, 350),
     Number("height", "Display height", 42, 42, 80),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Screen anchor", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 120, -3000, 3000),
@@ -272,9 +272,9 @@ B.Section("dungeonPortals", "dungeon_portals", "Dungeon portals", {
         { "All learned portals", "Current season", "Custom set" }),
         "Current season follows the game; an empty custom set lists every learned portal."),
     Bool("showMinimap", "Show dungeon portals beside the minimap", true),
-    Number("flyoutScale", "Dungeon portal flyout scale (percent)", 100, 60, 160, 5),
+    Number("flyoutScale", "Dungeon portal flyout scale (%)", 100, 60, 160, 5),
     Bool("joinPopup", "Suggest a learned portal when joining a dungeon group"),
-    Number("popupScale", "Dungeon portal suggestion scale (percent)", 100, 60, 160, 5),
+    Number("popupScale", "Dungeon portal suggestion scale (%)", 100, 60, 160, 5),
     -- Spell IDs, set through the portal picker (Options Pages/ComfortPickers.lua).
     B.String("customPortals", "Custom portal set", "", 1200),
 })

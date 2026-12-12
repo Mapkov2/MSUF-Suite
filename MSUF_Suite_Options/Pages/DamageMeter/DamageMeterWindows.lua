@@ -1,9 +1,9 @@
 local _, P = ...
 -- The meter windows as the page's window tabs (after All windows, which holds what they share), the
--- way Action bars lists its bars: a window tab picks the window the preview draws, and Copy settings to
+-- way Action Bars lists its bars: a window tab picks the window the preview draws, and "Copy Window 1 to…"
 -- hands one window's own settings to another. Copying never touches a window's screen position or its
 -- anchor, which would stack two windows, and never the styling, which every window shares.
-local W, M, HM, Tr = P.W, P.M, P.HM, P.Tr
+local M, HM, Tr = P.M, P.HM, P.Tr
 local ID, PAGE = "damageMeter", "suite_damageMeter"
 local Windows = {}
 P.MeterWindows = Windows
@@ -120,7 +120,7 @@ local function CopyPopup(ctx, head, button, access)
         selectedTarget = function() return state.target end, onTargetClick = Aim,
         isTargetVisible = function(key, from) return key ~= from and key <= WindowCount() end,
         isCategoryAvailable = function(key) return state.available and state.available[key] == true end,
-        runLabel = "Copy Selected", runWidth = 128,
+        runLabel = "Copy selected", runWidth = 128,
         onRun = function(_, panel)
             local from, to = access.selected(), state.target
             if to and Windows.Copy(from, to, selected) then
@@ -138,30 +138,24 @@ local function CopyPopup(ctx, head, button, access)
     return popup
 end
 
-local COPY_LABEL, COPY_PADDING = "Copy settings to", 26
-
--- A green button wide enough for its translated caption.
-local function CopyButton(head)
-    local button = W.RoleButton and W.RoleButton(head, COPY_LABEL, "success", 120, 24) or P.T.Button(head, COPY_LABEL, 120, 24)
-    local label = HM.GetControlLabel(button)
-    if label then
-        label:SetWordWrap(false)
-        local measure = label.GetUnboundedStringWidth or label.GetStringWidth
-        button:SetWidth(math.max(120, math.ceil(measure(label) or 0) + COPY_PADDING))
-    end
-    button:SetPoint("TOPRIGHT", head, "TOPRIGHT", -12, -14)
-    return button
+-- Every window's tab label, for the copy button's widest caption.
+function Windows.Labels()
+    local labels = {}
+    for index = 1, P.Suite.DamageMeterMaxWindows do labels[index] = WindowLabel(index) end
+    return labels
 end
 
--- "Copy settings to" in the editor's top bar (right edge of `head`): the shared Copy popup
+-- "Copy Window 1 to…" in the editor's top bar (right edge of `head`): the shared Copy popup
 -- from the selected window to another configured one. access = { selected = fn -> index,
--- select = fn(index) }. Shown while there are two windows or more. Returns the button.
+-- select = fn(index), own = fn -> true on a window tab }. Shown while there are two windows or more.
+-- Returns the button.
 function Windows.CopyAction(ctx, head, access)
-    local copy = CopyButton(head)
+    local copy = P.EditorTopBar.CopyButton(head, Windows.Labels())
     local shownCount
     M.TrackRefresh(ctx, function()
         local count = WindowCount()
         copy:SetShown(count > 1)
+        P.SetButtonText(copy, P.EditorTopBar.CopyCaption(access.own() and WindowLabel(access.selected()) or nil))
         if shownCount ~= count and Windows.popup then Windows.popup.Hide() end
         shownCount = count
     end)

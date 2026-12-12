@@ -10,7 +10,7 @@ local Data = {}
 P.ChatRegistryData = Data
 -- Text shadow in one choice over { fontShadow, fontShadowDistance }: Follow Blizzard (1), Off (3),
 -- on (2) with 1 or 2 px. The opacity row follows only while the shadow is on.
-local SHADOW = { { "Follow Blizzard", 1 }, { "Off", 3 }, { "1 px", 2, 1 }, { "2 px", 2, 2 } }
+local SHADOW = { { "Same as Blizzard", 1 }, { "Off", 3 }, { "1 px", 2, 1 }, { "2 px", 2, 2 } }
 local SOURCES = { "Nearby", "Yell", "Party", "Raid", "Creature", "Emote" }
 -- The speech bubble sources by key (ChatRegistry.lua reads them for the old section ids).
 Data.SOURCES = SOURCES
@@ -139,7 +139,7 @@ Data[#Data + 1] = function(_, ALL) return {
     },
     { "look",
         { "inputPanel", ALL, "input", basics = true, editor = "numberOff", control = "inputBackground", off = 0,
-            label = "Input background (percent, 0 = off)" },
+            label = "Input background (%, 0 = off)" },
         { "inputAlpha", ALL, "input", editor = "numberOff", control = "inputBackground" },
     },
     { "colors",

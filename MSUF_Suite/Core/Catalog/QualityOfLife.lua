@@ -56,7 +56,7 @@ B.Section("actionTracker", "action_tracker", "Recent actions", {
     Choice("look", "Style", 1, { "Classic UI", "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style" }),
     Choice("displayPreset", "Display preset", 1, { "Standard rows", "Icons only" }),
     Bool("glossEnabled", "Glossy icons"),
-    Number("glossStrength", "Gloss strength (percent)", 50, 0, 100, 5),
+    Number("glossStrength", "Gloss strength (%)", 50, 0, 100, 5),
     Number("rows", "Visible actions", 5, 1, 8),
     Number("width", "Display width", 210, 150, 420, 5),
     Number("rowHeight", "Row height", 31, 24, 48),
@@ -64,14 +64,14 @@ B.Section("actionTracker", "action_tracker", "Recent actions", {
     Choice("growth", "History growth direction", 1, { "Down", "Up", "Right", "Left" }),
     Choice("insertAnimation", "New action animation", 1, { "None", "Fade in", "Pop in" }),
     Bool("showHeader", "Show recent-spell header"),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Number("hideAfter", "Hide after inactivity (seconds; 0 = stay)", 15, 0, 60),
     Bool("pauseInCombat", "Pause inactivity timeout in combat", true),
     Bool("showNames", "Show spell names", true),
     Bool("showChevron", "Show gold action markers", true),
     B.Font("font", "Font"),
     Number("fontSize", "Spell name size", 12, 9, 20),
-    Choice("anchorTarget", "Anchor point", 1, { "Screen anchor", "Damage meter" }),
+    Choice("anchorTarget", "Anchor point", 1, { "Screen anchor", "Damage Meter" }),
     Choice("point", "Screen anchor", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", -40, -3000, 3000),
@@ -92,7 +92,7 @@ for _, key in ipairs({ "point", "x", "y" }) do
 end
 B.Section("actionTracker", "action_tracker_colors", "Colors", {
     B.Color("panelColor", "Row background", actionLook.panelColor),
-    Number("panelOpacity", "Row opacity (percent)", actionLook.panelOpacity, 0, 100),
+    Number("panelOpacity", "Row opacity (%)", actionLook.panelOpacity, 0, 100),
     B.Color("borderColor", "Row border", actionLook.borderColor),
     B.Color("accentColor", "Action marker", actionLook.accentColor),
     B.Color("textColor", "Spell name", actionLook.textColor),
@@ -131,7 +131,7 @@ local function MerchantAvailable()
     return true
 end
 B.Module("qol", {
-    title = "Merchant helpers",
+    title = "Repair and sell junk",
     description = "Repair equipment and sell poor-quality items when a merchant opens.",
     optIn = true, automation = true, page = "suite_qualityOfLife",
     available = MerchantAvailable,
@@ -192,7 +192,7 @@ B.Module("merchantLevel", {
 })
 
 B.Module("vaultSpec", {
-    title = "Great Vault loot specialization",
+    title = "Great Vault loot spec",
     description = "Show your selected loot specialization in the Great Vault window.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
@@ -232,7 +232,7 @@ B.Section("tooltipVisibility", "tooltip_visibility", "Tooltip visibility", {
     Bool("hideUnits", "Hide unit tooltips"),
     B.Tooltip(Choice("revealModifier", "Hold a key to show hidden tooltips", 1, { "None", "Shift", "Ctrl", "Alt" }),
         "While you hold the key, a tooltip that the rules above would hide is shown."),
-    B.Tooltip(Number("scale", "Main tooltip scale (percent)", 100, 50, 150, 5),
+    B.Tooltip(Number("scale", "Main tooltip scale (%)", 100, 50, 150, 5),
         "Other tooltips keep their size."),
 })
 -- Keep retired location and combat switches readable in imported profiles.
@@ -434,7 +434,7 @@ B.Section("cursorEffects", "cursor_effects", "Pointer highlight", {
     B.Color("color", "Highlight color", "ffffff"),
     Choice("ringShape", "Ring shape", 1, { "Segments", "Thin ring", "Dots", "No ring" }),
     Number("size", "Highlight size", 36, 20, 72),
-    Number("opacity", "Opacity (percent)", 85, 10, 100, 5),
+    Number("opacity", "Opacity (%)", 85, 10, 100, 5),
     Bool("showTrail", "Leave a short trail behind the pointer"),
     Bool("showDot", "Mark the pointer's centre with a dot"),
     Number("dotSize", "Dot size", 4, 1, 12),
@@ -448,7 +448,7 @@ B.Section("cursorEffects", "cursor_progress", "Progress inside the ring", {
 B.Section("cursorEffects", "cursor_gcd", "Global cooldown on its own", {
     Bool("gcdDetached", "Show the global cooldown in its own circle instead of the ring"),
     Number("gcdSize", "Circle size", 40, 20, 120),
-    Number("gcdOpacity", "Circle opacity (percent)", 80, 10, 100, 5),
+    Number("gcdOpacity", "Circle opacity (%)", 80, 10, 100, 5),
     Choice("gcdPoint", "Screen anchor", 5, NS.AnchorLabels),
     Number("gcdX", "Horizontal position", 0, -4000, 4000),
     Number("gcdY", "Vertical position", -140, -3000, 3000),
@@ -510,7 +510,7 @@ B.Section("combatPetStatus", "pet_status", "Pet status warning", {
     Bool("combatOnly", "Show only in combat"),
     Bool("anyClass", "Warn on classes without a permanent pet"),
     Bool("sound", "Play a warning sound"),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Screen anchor", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 0, -3000, 3000),
@@ -536,7 +536,7 @@ B.Section("combatMovementCue", "movement_cue", "Movement ability cue", {
     Bool("combatOnly", "Show only in combat", true),
     Number("duration", "Display duration (seconds)", 2.5, 1, 10, .5),
     Bool("sound", "Play a warning sound"),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Screen anchor", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", -120, -3000, 3000),
@@ -558,7 +558,7 @@ B.Module("burningRushCue", {
     editElement = "combat",
 })
 B.Section("burningRushCue", "burning_rush_cue", "Burning Rush cue", {
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Screen anchor", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", -170, -3000, 3000),
@@ -568,7 +568,7 @@ for _, key in ipairs({ "point", "x", "y" }) do
 end
 
 B.Module("loadoutReminder", {
-    title = "Talent and loot spec reminder",
+    title = "Loadout reminder",
     description = "Show your talent build and loot specialization on ready checks or instance entry.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
@@ -584,7 +584,7 @@ B.Section("loadoutReminder", "loadout_reminder", "When to remind", {
     Bool("onlyMismatch", "Show only when saved selection differs"),
     Number("duration", "Display duration (seconds)", 8, 3, 20),
     Bool("sound", "Play a warning sound"),
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Screen anchor", 2, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", -155, -3000, 3000),
@@ -622,7 +622,7 @@ B.Section("quietPopups", "quiet_popups", "Popups", {
 })
 
 B.Module("loot", {
-    title = "Fast loot",
+    title = "Collecting loot and loot history",
     description = "Collect all unlocked loot slots at once; roll decisions stay manual.",
     optIn = true, page = "suite_qualityOfLife",
 })
@@ -676,19 +676,19 @@ B.Module("lootVendorRules", {
 })
 
 B.Module("lootToastFilter", {
-    title = "Filtered loot notice",
+    title = "Filtered Loot Notice",
     description = "Show compact notices for your loot, filtered by item quality and item list.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     editElement = "notices",
 })
 local toastIDs = String("itemIDs", "Item IDs (empty: all qualifying items)", "", 800)
 toastIDs.ids = true
-B.Section("lootToastFilter", "filtered_loot", "Filtered loot notice", {
+B.Section("lootToastFilter", "filtered_loot", "Filtered Loot Notice", {
     Number("minQuality", "Minimum item quality", 4, 0, 6),
     Choice("kindFilter", "Item type filter", 1,
         { "All matching items", "Mount items only", "Pet items only", "Mount and pet items" }),
     toastIDs,
-    Number("scale", "Scale (percent)", 100, 50, 200, 5),
+    Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Screen anchor", 3, NS.AnchorLabels),
     Number("x", "Horizontal position", -24, -4000, 4000),
     Number("y", "Vertical position", -162, -3000, 3000),

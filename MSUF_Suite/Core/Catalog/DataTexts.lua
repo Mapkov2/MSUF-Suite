@@ -99,7 +99,7 @@ local function Capital(key) return key:sub(1, 1):upper() .. key:sub(2) end
 function NS.DataTextBarStyleKey(bar, key) return "bar" .. bar .. Capital(key) end
 
 B.Module("dataTexts", {
-    title = "Data bars",
+    title = "Data Bars",
     description = "Movable information bars with individually chosen data sources.",
     core = NS.Client.isForever, optIn = not NS.Client.isForever,
     page = "suite_dataTexts",
@@ -113,7 +113,7 @@ B.Module("dataTexts", {
 -- New Forever setups use the small information strip shown by the selected
 -- look. Existing profiles keep their explicit module switch and placement.
 NS.SuiteCatalog.dataTexts.rules.enabled.default = true
-NS.SuiteCatalog.dataTexts.rules.enabled.label = "Enable data bars"
+NS.SuiteCatalog.dataTexts.rules.enabled.label = "Enable Data Bars"
 -- A global look selects its palette for the shared style and for every bar
 -- with its own style, and drops custom colors that would hide it.
 NS.SuiteCatalog.dataTexts.look = {
@@ -133,7 +133,7 @@ local barStyle = {
     Choice("look", "MSUF style", initialLook, { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style" }),
     Bool("backgroundEnabled", "Show background", true),
     Texture("backgroundTexture", "Background texture"),
-    Number("backgroundOpacity", "Background opacity (percent)", NS.Client.isForever and 94 or 82, 0, 100, 5),
+    Number("backgroundOpacity", "Background opacity (%)", NS.Client.isForever and 94 or 82, 0, 100, 5),
     Bool("backgroundGradient", "Fade background vertically", false),
     Color("backgroundFadeColor", "Background fade color", "10283a"),
     Bool("borderEnabled", "Show outline", true),
@@ -158,7 +158,7 @@ local textStyle = {
     Choice("textOutline", "Text outline", 1, { "Outline", "Thick outline", "None", "Monochrome outline" }),
     Choice("fontRendering", "Font rendering", NS.FontRendering.SLUG, { "Smooth", "Sharp / pixel", "Slug" }),
     Bool("fontShadow", "Text shadow"),
-    Number("fontShadowOpacity", "Shadow opacity (percent)", 100, 20, 100, 5),
+    Number("fontShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
     Choice("fontShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }),
     Choice("textAlign", "Text alignment", 2, { "Left", "Center", "Right" }),
     Bool("showLabels", "Show data names", true),
@@ -237,7 +237,7 @@ B.Section("dataTexts", "clock", "Clock", {
     Bool("clockSeconds", "Show seconds", false),
 })
 B.Section("dataTexts", "warnings", "Warning thresholds", {
-    Number("durabilityWarning", "Durability warns at or below (percent)", 20, 1, 99),
+    Number("durabilityWarning", "Durability warns at or below (%)", 20, 1, 99),
     Number("bagSpaceWarning", "Warn at or below this many free bag slots (0 = off)", NS.Client.isForever and 4 or 0, 0, 50),
     Number("fpsWarning", "FPS warns below", 30, 1, 300),
     Number("latencyWarning", "Latency warns at or above (ms)", 200, 20, 2000),
@@ -317,7 +317,7 @@ local function AddBar(bar, add)
         add(B.Tooltip(weight, "Changes this place's share of the bar in the Fixed width layout."), target, title)
         add(Number(block .. "Padding", Label("Place %d padding (px)"), 5, 0, 30), target, title)
         add(Color(block .. "Background", Label("Place %d background"), "101010"), target, title)
-        add(Number(block .. "Alpha", Label("Place %d background opacity (percent)"), 0, 0, 100), target, title)
+        add(Number(block .. "Alpha", Label("Place %d background opacity (%%)"), 0, 0, 100), target, title)
         add(Color(block .. "IconColor", Label("Place %d icon color"), "ffffff"), target, title)
         add(Number(block .. "Scale", Label("Place %d scale"), 100, 50, 200, 5), target, title)
         local menu = B.String(block .. "MenuLabel", "Button label", "", 64)

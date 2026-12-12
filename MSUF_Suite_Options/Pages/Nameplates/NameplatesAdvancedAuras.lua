@@ -252,8 +252,8 @@ end
 
 local STYLE_PARTS = {
     { title = "Basics", keys = { "Zoom", "Tooltip", "Clickthrough", "Alpha", "Padding", "Dispel", "IconSkin" } },
-    { title = "Stack Count", keys = { "StackText", "StackSize", "StackPoint" } },
-    { title = "Cooldown Text", keys = { "TimeText", "Swipe", "TimeSize", "TimePoint", "TimeDecimals", "SwipeDirection" } },
+    { title = "Stack count", keys = { "StackText", "StackSize", "StackPoint" } },
+    { title = "Cooldown text", keys = { "TimeText", "Swipe", "TimeSize", "TimePoint", "TimeDecimals", "SwipeDirection" } },
     { title = "Duration bar", keys = { "DurationBar", "DurationBarHeight", "DurationBarDisplay", "DurationBarPosition",
         "DurationBarDirection", "DurationBarColor" } },
     { title = "Pandemic", keys = { "Pandemic" } },
@@ -425,7 +425,7 @@ local function Dropdowns(ctx, body, width, select)
 end
 
 local function Footer(ctx, body, width, y, select)
-    P.Button(ctx, body, "Global Aura Appearance", 16, y - 4, 170, function()
+    P.Button(ctx, body, "Global aura appearance", 16, y - 4, 170, function()
         view.appearance, view.dotColors = not view.appearance, false
         select()
     end, nil, P.Meta(PAGE, ID, "action.auraWorkspace.appearance", "action", SECTION))
