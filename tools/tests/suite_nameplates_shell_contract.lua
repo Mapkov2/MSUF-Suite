@@ -415,11 +415,11 @@ assert(panel.filterAll.fill.colorTexture[4] > 0 and panel.filterOn.fill.colorTex
 -- setting on hover and in the inspector's "Off because" line) and follows that
 -- setting without a click on the list.
 do
-    local health, before = panel.headers.health, tonumber(panel.headers.health.count:GetText():match("^(%d+)"))
+    local text, before = panel.headers.text, tonumber(panel.headers.text.count:GetText():match("^(%d+)"))
     Click(name.switch)
     assert(P.Get(ID, "enemyNameVisible") ~= false and name.text:GetAlpha() == 1 and name.status:GetText() == "",
         "the name's row stayed dimmed after its switch turned it on")
-    assert(tonumber(health.count:GetText():match("^(%d+)")) == before + 1, "the group's on count did not follow the switch")
+    assert(tonumber(text.count:GetText():match("^(%d+)")) == before + 1, "the group's on count did not follow the switch")
     Click(name.switch)
     local custom, countdown, auras = Row("CustomOne"), Row("auraCountdown"), panel.headers.auras
     local firstKey = "auraEnemyCustom1Visible"
@@ -559,28 +559,29 @@ assert(P.Get(ID, "enemyNameVisible") == true, "Space did not switch the selected
 -- The player folds the selected part's group: Down goes to the row after the
 -- group, Up to the row before it (not to the ends of the list); Space
 -- switches the part and Enter goes on with it; the group stays folded.
+-- (The Text group: Castbar is the last group, as on the unit frame.)
 do
-    local cast, castTime, model = panel.headers.cast, Row("castTime"), panel.model
-    local def = Elements.BY_KEY.castTime
-    local function FoldOnCastTime()
-        assert(Nav.SelectPart("castTime", { tab = "basics" }) and castTime:IsShown(), "the cast time could not be selected")
-        Click(cast)
-        assert(cast.folded and not castTime:IsShown() and Elements.Current(preview) == def,
-            "the castbar group did not fold around its selected part")
+    local text, row, model = panel.headers.text, Row("healthText"), panel.model
+    local def = Elements.BY_KEY.healthText
+    local function FoldOnPart()
+        assert(Nav.SelectPart("healthText", { tab = "basics" }) and row:IsShown(), "the health text could not be selected")
+        Click(text)
+        assert(text.folded and not row:IsShown() and Elements.Current(preview) == def,
+            "the text group did not fold around its selected part")
     end
-    FoldOnCastTime()
-    local before, after = panel.order[castTime.slot], panel.order[castTime.slot + 1]
-    assert(before and before.def and before.listY < cast.listY and after and after.def and after.listY > cast.listY,
+    FoldOnPart()
+    local before, after = panel.order[row.slot], panel.order[row.slot + 1]
+    assert(before and before.def and before.listY < text.listY and after and after.def and after.listY > text.listY,
         "the keys' rows around the folded group are not its neighbours")
     keys:GetScript("OnArrowPressed")(keys, "DOWN")
-    assert(Elements.Current(preview) == after.def and cast.folded, "Down from a folded part did not go to the row after its group")
-    FoldOnCastTime()
+    assert(Elements.Current(preview) == after.def and text.folded, "Down from a folded part did not go to the row after its group")
+    FoldOnPart()
     keys:GetScript("OnArrowPressed")(keys, "UP")
-    assert(Elements.Current(preview) == before.def and cast.folded, "Up from a folded part did not go to the row before its group")
-    FoldOnCastTime()
+    assert(Elements.Current(preview) == before.def and text.folded, "Up from a folded part did not go to the row before its group")
+    FoldOnPart()
     local key, on = model.Presence(preview, def)
     keys:GetScript("OnSpacePressed")(keys)
-    assert(key and select(2, model.Presence(preview, def)) == not on and cast.folded and not castTime:IsShown(),
+    assert(key and select(2, model.Presence(preview, def)) == not on and text.folded and not row:IsShown(),
         "Space did not switch the folded part, or unfolded its group")
     keys:GetScript("OnSpacePressed")(keys)
     assert(select(2, model.Presence(preview, def)) == on, "Space did not switch the folded part back")
@@ -588,9 +589,9 @@ do
     model.Enter = function(_, part) entered = part end
     keys:GetScript("OnEnterPressed")(keys)
     model.Enter = enter
-    assert(entered == def and cast.folded, "Enter did not go on with the folded part")
-    Click(cast)
-    assert(not cast.folded and Nav.SelectPart("plate", { tab = "basics" }))
+    assert(entered == def and text.folded, "Enter did not go on with the folded part")
+    Click(text)
+    assert(not text.folded and Nav.SelectPart("plate", { tab = "basics" }))
 end
 
 -- A row click selects through NameplatesNav: the part's remembered tab

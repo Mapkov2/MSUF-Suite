@@ -171,7 +171,8 @@ Editors.slantedCut = EveryPlateType("slantedDirection", false)
 -- MSUF's interrupt-ready glow: a host setting, shown with the way there,
 -- and the way to MSUF's shared castbar settings (interrupt shake and look).
 function Editors.kickReadyLink(env, row, spec)
-    local text = P.Suite.HostBridge.KickReady() and "Set in Castbars > Interrupt ready" or "Needs MSUF's interrupt ready indicator."
+    -- No menu path in the note: MSUF 7 has the setting under Cast Bars, MSUF 8 under Frame Defaults; "Open" leads there.
+    local text = P.Suite.HostBridge.KickReady() and "Set in MSUF's castbar settings." or "Needs MSUF's interrupt ready indicator."
     local bottom = Rows.LinkRow(env, row, spec.keys[1], "Open")
     local note = P.Text(row.frame, "", 16, bottom, env.controlWidth, P.T.colors.muted)
     P.SetTranslatedText(note, Tr(text, true))

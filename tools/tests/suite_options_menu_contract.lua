@@ -3740,7 +3740,7 @@ do
     -- Blizzard's own enemy elements sit in their element's part; every castbar switch sits in a part of the
     -- castbar group (the castbar and its details), with a control there.
     local Elements = optionsNS.NameplatesElements
-    for key, group in pairs({ enemyTextMode = "health", enemyRarityIcon = "icons", enemyRaidIcon = "icons",
+    for key, group in pairs({ enemyTextMode = "text", enemyRarityIcon = "icons", enemyRaidIcon = "icons",
         enemyCastEnabled = "cast", enemyCastDisplay = "cast", enemyCastSpellName = "cast",
         enemyCastSpellIcon = "cast", enemyCastSpellTarget = "cast" }) do
         local part = plateRegistry.PartOf(key)

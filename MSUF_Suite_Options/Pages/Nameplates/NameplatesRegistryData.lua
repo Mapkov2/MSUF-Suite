@@ -54,7 +54,6 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
         { "enemy", E + N, false, noControl = true },
         { "friendly", F + FN, false, noControl = true },
         { "*SkinEnabled", K4, "*Basics", presence = true, hint = "C4" },
-        { "plateShowAll", ALL, "enemyBasics", basics = true, hint = "TB" },
         { "plateStackEnemy", E + N, "enemyBasics", editor = "overlay:stackingDistance", hint = "TBE" },
         { "plateStackFriendly", F + FN, "friendlyBasics", editor = "overlay:stackingDistance", hint = "TBF" },
         { "plateEnemyMinions", E, "enemyBasics", editor = "overlay:visibilityRules" },
@@ -147,9 +146,6 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
     local K4 = { "enemy", E, "neutral", N, "friendly", F, "friendlyNpc", FN }
     return {
     { "shown",
-        { "*FadeOutOfCombat", K4, "*Opacity",
-            editor = "numberOff", control = "fadeCombat", label = "Out of combat opacity (%, 100 = no change)", off = 100 },
-        { "*FadeOutOfCombatAlpha", K4, "*Opacity", editor = "numberOff", control = "fadeCombat" },
         { "*RangeAuto", K4, "*Range", editor = "overlay:clickAndRange" },
     },
     { "health", "Health bar", "health", ALL, locked = true, handles = "Health" },
@@ -265,7 +261,7 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
         { "*NameplateHealAbsorbMode", K4, "opt_bars:suite_nameplate_absorbs" },
         { "*NameplateHideIncomingHeals", K4, "plateHealthDisplay" },
     },
-    { "name", "Name", "health", ALL, handles = "Name" },
+    { "name", "Name", "text", ALL, handles = "Name" },
     { "size",
         { "*NameOffsetX", K4, "preview_*", position = true },
         { "*NameOffsetY", K4, "preview_*", position = true },
@@ -340,7 +336,7 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
 } end
 Data[#Data + 1] = function(E, N, F, FN, ALL)
     return {
-    { "healthText", "Health text", "health", ALL, handles = "HealthText" },
+    { "healthText", "Health text", "text", ALL, handles = "HealthText" },
     { "size",
         { "*MirrorHeader", { "enemy", E, "neutral", N }, "enemyText", requires = "enemyTextMode=2", hint = "C3" },
         { "*HealthTextOffsetX", { "enemy", E, "neutral", N }, "preview_enemy", position = true },
@@ -368,7 +364,7 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
         { "*HealthTextFadeIn", { "friendly", F, "friendlyNpc", FN }, "friendlyText", hint = "C6" },
         { "*HealthTextFadeOut", { "friendly", F, "friendlyNpc", FN }, "friendlyText", hint = "C6" },
     },
-    { "level", "Level", "health", ALL, handles = "Level" },
+    { "level", "Level", "text", ALL, handles = "Level" },
     { "size",
         { "*LevelAnchor", K4, "*Markers", basics = true },
         { "*LevelOffsetX", K4, "offset", position = true },
@@ -510,7 +506,7 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
         { "*CastShieldOffsetX", { "friendly", F, "friendlyNpc", FN, "enemy", E, "neutral", N }, "preview_*", position = true },
         { "*CastShieldOffsetY", { "friendly", F, "friendlyNpc", FN, "enemy", E, "neutral", N }, "preview_*", position = true },
     },
-    { "enemyPower", "Resource bar", "power", E + N, handles = "Power PowerText" },
+    { "enemyPower", "Resource bar", "health", E + N, handles = "Power PowerText" },
     { "size",
         { "*PowerEmbed", { "enemy", E, "neutral", N }, "enemyPower" },
         { "*PowerDetached", { "enemy", E, "neutral", N }, "enemyPower" },

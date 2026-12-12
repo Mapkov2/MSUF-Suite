@@ -9,14 +9,17 @@ local Elements = {}
 P.NameplatesElements = Elements
 local Layers, Registry = P.NameplatesEditorLayers, P.NameplatesRegistry
 
+-- The unit frame's list order (MSUF 8.0 UnitEditorSections): Frame, Bars, Text, Auras, Status icons, Castbar. The
+-- ids stay where parts stayed (saved fold state): Bars keeps the health bar's id. Icons and markers has no unit frame
+-- counterpart and sits next to Status icons, the same preview layer.
 Elements.GROUPS = {
-    { id = "frame", title = "Frame and highlights" },
-    { id = "health", title = "Health and text" },
-    { id = "cast", title = "Castbar" },
-    { id = "power", title = "Resource bar" },
+    { id = "frame", title = "Frame" },
+    { id = "health", title = "Bars" },
+    { id = "text", title = "Text" },
     { id = "auras", title = "Auras" },
     { id = "icons", title = "Icons and markers", layer = "status" },
     { id = "status", title = "Status icons", layer = "status" },
+    { id = "cast", title = "Castbar" },
 }
 Elements.GROUP_TITLE = {}
 for _, group in ipairs(Elements.GROUPS) do Elements.GROUP_TITLE[group.id] = group.title end
@@ -67,16 +70,16 @@ local TARGET_ARROWS = {
 -- shows it; highlight: the highlight sample; side: only on that side.
 Elements.LIST = {
     { key = "health", group = "health", handle = "Health", context = "anchor", locked = true },
-    { key = "name", group = "health", handle = "Name", context = "text", presence = Side("NameVisible") },
-    { key = "healthText", group = "health", handle = "HealthText", context = "text", presence = Side("HealthTextVisible") },
-    { key = "level", group = "health", status = "Level", presence = Side("LevelEnabled") },
+    { key = "name", group = "text", handle = "Name", context = "text", presence = Side("NameVisible") },
+    { key = "healthText", group = "text", handle = "HealthText", context = "text", presence = Side("HealthTextVisible") },
+    { key = "level", group = "text", status = "Level", presence = Side("LevelEnabled") },
     { key = "cast", group = "cast", handle = "Cast", context = "cast", presence = Choice("enemyCastEnabled", 3) },
     { key = "castText", group = "cast", parent = "cast", handle = "CastText", context = "cast", presence = CastDetail("enemyCastSpellName") },
     { key = "castTime", group = "cast", parent = "cast", handle = "CastTime", context = "cast", presence = Side("CastTimeEnabled") },
     { key = "castIcon", group = "cast", parent = "cast", handle = "CastIcon", context = "cast", presence = CastDetail("enemyCastSpellIcon") },
     { key = "castTarget", group = "cast", parent = "cast", handle = "CastTarget", context = "cast", presence = CastDetail("enemyCastSpellTarget") },
     { key = "castShield", group = "cast", parent = "cast", handle = "CastShield", context = "cast" },
-    { key = "enemyPower", group = "power", handle = "Power", context = "power", side = "enemy", presence = Bool("enemyPowerEnabled") },
+    { key = "enemyPower", group = "health", handle = "Power", context = "power", side = "enemy", presence = Bool("enemyPowerEnabled") },
     { key = "auras", group = "auras", handle = "Auras", context = "auras", presence = Aura("auras") },
     { key = "buffs", group = "auras", handle = "Buffs", context = "auras", presence = Aura("buffs"), notFriendlyNpc = true },
     { key = "controlAura", group = "auras", handle = "ControlAura", context = "auras", presence = Aura("controlAura"),
@@ -102,6 +105,9 @@ Elements.LIST = {
     { key = "threatFlash", group = "frame", side = "enemy", status = "Aggro", presence = Threat("threatFlash") },
     { key = "threatHighlight", group = "frame", side = "enemy", status = "Aggro", presence = Threat("threatHighlight") },
     { key = "targetScale", group = "frame" },
+    -- The whole plate's Visibility and Opacity: no element of their own, the view shows the whole plate (Fit).
+    { key = "visibility", group = "frame", wholePlate = true },
+    { key = "opacity", group = "frame", wholePlate = true },
 }
 
 -- The rest of each plate kind's Status icons section (status texts and icons,
@@ -109,9 +115,9 @@ Elements.LIST = {
 -- inside their parent preview layer. Their switch is the kind's own setting.
 local Style, Auras, X = P.Suite.NameplateStyle, P.Suite.NameplateAuraDisplay, P.Suite.NameplateExtensions
 local function StatusItem(ui, element) return P.NameplatesStatus.Item(ui.scope or ui.sampleKind, element) end
-local function AddStatus(element, label, nameOnly)
+local function AddStatus(element, label, nameOnly, group)
     Layers.AddChild(element, "status", label, nameOnly)
-    Elements.LIST[#Elements.LIST + 1] = { key = element, group = "status", status = element, label = label, statusItem = true,
+    Elements.LIST[#Elements.LIST + 1] = { key = element, group = group or "status", status = element, label = label, statusItem = true,
         presence = {
             key = function(ui) local item = StatusItem(ui, element) return item and (item.toggle or item.mode) end,
             off = function(ui) local item = StatusItem(ui, element) return item and not item.toggle and 1 or false end,
@@ -121,9 +127,10 @@ for _, item in ipairs(Style.Status or {}) do AddStatus(item.key, item.label) end
 AddStatus("identity", "Player identity icons")
 local texts = X.TextIndicators or {}
 Elements.NPC_TITLE = X.NPCTitleSource and texts[X.NPCTitleSource].element
+-- The extra text lines are listed under Text (still children of the status layer).
 for source = X.FirstTextSource or 1, X.LastTextSource or 0 do
     local text = texts[source]
-    AddStatus(text.element, text.label, text.element == Elements.NPC_TITLE)
+    AddStatus(text.element, text.label, text.element == Elements.NPC_TITLE, "text")
 end
 for _, container in ipairs(Auras and Auras.Containers or {}) do
     Layers.AddChild(container.element, "auras", container.label)

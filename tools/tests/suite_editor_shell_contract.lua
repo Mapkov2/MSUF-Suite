@@ -326,9 +326,13 @@ local SHAPES = {
     flightTimer = { "frame=Frame bars=Bars", visibility = "frame" },
     characterPanel = { "window=Frame header=Header tabs=Tabs and pages screen=On your screen blizzard=Blizzard windows" },
     skinning = { "frame=Frame controls=Controls text=Text and icons windows=Windows interface=Interface addons=Addons" },
-    nameplates = { "frame=Frame and highlights health=Health and text cast=Castbar power=Resource bar auras=Auras "
-        .. "icons=Icons and markers status=Status icons", backdrop = "frame", glow = "frame" },
+    nameplates = { "frame=Frame health=Bars text=Text auras=Auras icons=Icons and markers status=Status icons cast=Castbar",
+        backdrop = "frame", glow = "frame", visibility = "frame", opacity = "frame", health = "health", enemyPower = "health",
+        name = "text", healthText = "text", level = "text", ExtraTextTarget = "text", ExtraTextForces = "text",
+        raidIcon = "icons", StatusDead = "status", identity = "status", cast = "cast" },
 }
+-- The group headers every scope shows, in order (a group without a part on the scope shows none).
+local SCOPE_GROUPS = { nameplates = "Frame|Bars|Text|Auras|Icons and markers|Status icons|Castbar" }
 if SHAPES[ID] then
     local names = {}
     for _, group in ipairs(model.GROUPS) do
@@ -344,6 +348,16 @@ if SHAPES[ID] then
     end
     SetScope(scopes[1])
 end
+for _, scope in ipairs(SCOPE_GROUPS[ID] and scopes or {}) do
+    SetScope(scope)
+    P.ElementList.Layout(panel)
+    local shown = {}
+    for _, group in ipairs(model.GROUPS) do
+        if panel.headers[group.id]:IsShown() then shown[#shown + 1] = group.title end
+    end
+    Check(table.concat(shown, "|") == SCOPE_GROUPS[ID], scope .. " list groups: " .. table.concat(shown, "|"))
+end
+if SCOPE_GROUPS[ID] then SetScope(scopes[1]) end
 
 ------------------------------------------------------------------ (b) fold, (c) filter
 do

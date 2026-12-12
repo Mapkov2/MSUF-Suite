@@ -18,7 +18,6 @@ local Registry = P.NameplatesRegistry
 local ID = "nameplates"
 local Panel = {}
 P.NameplatesElementPanel = Panel
-local POSITION_LABEL = { power = "Power Text" }
 local TEXTS = {
     title = "Parts",
     rowHelp = "Right-click opens the related setting.",
@@ -192,13 +191,16 @@ local function Control(def)
     end
 end
 
--- The Power Text position menu opens from the preview's element picker.
-local GROUP_BUTTONS = {}
-for group, label in pairs(POSITION_LABEL) do
-    GROUP_BUTTONS[group] = { label = label,
-        open = function(ui, button) ui:OpenElementPositions(button, group) end,
-        available = function(ui) return ui:CanPickElement() end }
-end
+-- The Power Text position menu opens from the preview's element picker: its button sits under Bars while the
+-- resource bar is selected.
+local GROUP_BUTTONS = {
+    health = { label = "Power Text",
+        open = function(ui, button) ui:OpenElementPositions(button, "power") end,
+        available = function(ui)
+            local def = Elements.Current(ui)
+            return def ~= nil and def.key == "enemyPower" and ui:CanPickElement()
+        end },
+}
 
 local Model = {
     GROUPS = Elements.GROUPS, LIST = Elements.LIST, GLOBAL = Elements.GLOBAL,

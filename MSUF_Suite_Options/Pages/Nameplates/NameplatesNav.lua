@@ -42,11 +42,13 @@ function A.Select(ui, part, show)
     return true
 end
 
--- The view onto a list pick or a search hit (EditorNav opts.view): the part's element, part nil the whole plate (Fit).
--- The compact strip and Compare plate types keep their view.
+-- The view onto a list pick or a search hit (EditorNav opts.view): the part's element, part nil the whole plate (Fit),
+-- as for the parts of the whole plate (Visibility, Opacity). The compact strip and Compare plate types keep their view.
 function A.Focus(ui, part)
     if ui.compact or ui.groupPreviewEnabled or not ui.body:IsVisible() then return end
-    local handle = part and P.NameplatesElementPanel.Handle(ui, P.NameplatesElements.BY_KEY[part.key])
+    local def = part and P.NameplatesElements.BY_KEY[part.key]
+    if def and def.wholePlate then part, def = nil, nil end
+    local handle = def and P.NameplatesElementPanel.Handle(ui, def)
     local shown = handle and handle:IsVisible() and handle or nil
     P.PreviewToolbar.FocusPart(P.NameplatesPreviewLayout.View(ui), part and part.key, { shown })
 end
@@ -92,10 +94,12 @@ function P.OpenNameplateSetting(key)
     return Nav.Reveal(key)
 end
 
+-- The status parts: the icons and markers, and every status item (the extra text lines sit under Text).
 local STATUS_GROUPS = { status = true, icons = true }
 local function StatusPart(key)
     local part = key and Registry.PartOf(key)
-    if part and STATUS_GROUPS[part.listGroup] then return part end
+    local def = part and P.NameplatesElements.BY_KEY[part.key]
+    if part and (STATUS_GROUPS[part.listGroup] or def and def.statusItem) then return part end
 end
 
 function P.NameplateStatusTarget(_, key)

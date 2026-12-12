@@ -377,6 +377,11 @@ local function DisabledFeature(ui, key, c)
     if (key == "threatFlash" or key == "threatHighlight") and not ThreatOn(ui, key) then
         return c.threatSignalMode == 2 and key or "threatSignalMode"
     end
+    -- The out-of-combat opacity needs MSUF's look and the side's skin (NameplatesExtensions Gates, plateOpacity).
+    if key == "opacity" then
+        if c.look == 2 then return Key(ui, "look") end
+        if not c[ui.sampleKind] then return ui.sampleKind end
+    end
 end
 
 local function DisabledHighlight(ui, key)
