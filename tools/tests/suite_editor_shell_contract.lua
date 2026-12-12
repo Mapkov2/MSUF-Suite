@@ -319,10 +319,15 @@ do
     end
     if listed and Check(group and panel.headers[group.id].fold, "no group folds") then
         local header = panel.headers[group.id]
+        -- "Reduce menu motion" lays a fold out at once (the fold's motion: suite_menu_motion_contract).
+        local general = env.MSUF_DB.general
+        local reduced = general.reduceMotion
+        general.reduceMotion = true
         Click(header)
         Check(panel.foldClosed[group.id] == true and not rows[1]:IsShown(), "a folded group kept its rows")
         Click(header)
         Check(not panel.foldClosed[group.id] and rows[1]:IsShown(), "an opened group kept its rows hidden")
+        general.reduceMotion = reduced
     end
     -- The list's look (ElementList options.unitLook): the Minimap page draws MSUF 8.0's unit editor list (the caret left
     -- of the title, an accent rule under the header, the count kept, no marker square on the pinned row, the selected

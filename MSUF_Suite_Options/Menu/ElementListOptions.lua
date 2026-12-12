@@ -339,8 +339,7 @@ end
 
 function List.ToggleFold(panel, id)
     Closed(panel)[id] = not List.Folded(panel, id) or nil
-    List.Layout(panel)
-    if not List.Folded(panel, id) then P.BasicsPanel.Opened(panel.content) end
+    P.BasicsPanel.Fold(panel, panel.headers[id], not List.Folded(panel, id), List.Layout)
 end
 
 -- MSUF's sidebar fold on a group header: the caret on the right (right:

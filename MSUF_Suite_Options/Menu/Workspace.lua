@@ -290,6 +290,7 @@ local function LayoutSelector(row)
         item.button:SetSize(size, 26)
         x = x + size + 8
     end
+    if W.RefreshSelectionMotion then W.RefreshSelectionMotion(row, true) end
     local height = 26 - y
     if row.layoutWidth == width and row.layoutHeight == height then return end
     row.layoutWidth, row.layoutHeight = width, height
@@ -346,16 +347,19 @@ function Workspace.WrappingTabs(ui, values, apply)
         RefreshSelected()
         return selected
     end
-    for _, value in ipairs(values) do
+    local buttons = {}
+    for index, value in ipairs(values) do
         local button = P.T.Button(row, value.text, 56, 26)
         P.HM.MarkSegmentChoice(button)
         row.items[#row.items + 1] = { id = value.value, button = button }
+        buttons[index] = button
         button:SetScript("OnClick", function() Choose(value.value) end)
         if P.M.RegisterControlMetadata then
             local meta = value.meta or P.Meta(ui.spec.page, ui.spec.module, "view.topic." .. value.value, "ephemeral")
             P.M.RegisterControlMetadata(button, meta, value.text, "button")
         end
     end
+    if W.AttachSelectionMotion then W.AttachSelectionMotion(row, buttons, false) end
     Workspace.TrackZoomLayout(row, MeasureSelector)
     ui.header:HookScript("OnSizeChanged", function() MeasureSelector(row) end)
     P.M.TrackRefresh(ui.ctx, RefreshSelected)

@@ -375,15 +375,16 @@ function P.ContextMenu(owner, generator, ...)
 end
 
 function P.AnchoredContextMenu(owner, generator)
-    if SuiteDialogs() and S.StyledContextMenu then
-        local c = T.colors
-        return S.StyledContextMenu(owner, {
-            panel = { c.panel[1], c.panel[2], c.panel[3], 1 },
-            border = c.border, accent = c.accent, text = c.text,
-            idle = c.panel, hover = c.panel2, selected = c.panel2,
-        }, generator)
+    if not (SuiteDialogs() and S.StyledContextMenu) then return P.ContextMenu(owner, generator) end
+    local c = T.colors
+    local palette = { panel = { c.panel[1], c.panel[2], c.panel[3], 1 }, border = c.border, accent = c.accent,
+        text = c.text, idle = c.panel, hover = c.panel2, selected = c.panel2 }
+    local panel = S.StyledContextMenu(owner, palette, generator)
+    -- A gamepad can get a pad or Blizzard menu instead, which keeps its own look: only the Suite's list holds this palette.
+    if panel and panel.palette == palette and T.PlayMotion and not Suite.HostBridge.MenuReducedMotion() then
+        T.PlayMotion(panel, "dropdownIn", { fromAlpha = 0 })
     end
-    return P.ContextMenu(owner, generator)
+    return panel
 end
 
 -- "Save setup as…": the MSUF frames, the Suite and the skin of the active

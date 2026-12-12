@@ -579,7 +579,8 @@ function HostBridge.MenuArrow(arrow, open, kind)
         return apply ~= nil
     end
     local c = open and theme.colors.navArrowOpen or theme.colors.navArrowClosed
-    arrow:SetRotation(open and (math.pi * 0.5) or 0)
+    local turn = AppearanceAction(theme, "ApplyCollapseRotation")
+    if turn then turn(arrow, open) else arrow:SetRotation(open and (math.pi * 0.5) or 0) end
     if c then arrow:SetVertexColor(c[1], c[2], c[3], c[4] or 1) end
     return true
 end

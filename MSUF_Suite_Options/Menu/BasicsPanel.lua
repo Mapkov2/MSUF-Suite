@@ -98,6 +98,88 @@ function Panel.Opened(frame)
     end
 end
 
+-- The regions List.Place put in `content` that show, by their top (px under the content's top).
+local function Placed(content)
+    local placed = {}
+    for _, region in ipairs({ content:GetChildren() }) do
+        if region.listY and region:IsShown() then placed[region] = region.listY end
+    end
+    return placed
+end
+
+-- A fold step (at: 0 closed, 1 open). What follows the group slides between its two places (span: closed, open, laid
+-- out), the group's rows show once the fold's edge has passed them and the scroll height follows.
+local function PaintFold(driver)
+    local fold = driver.suiteFold
+    if not fold.spans then return end
+    for region, span in pairs(fold.spans) do
+        -- A layout during the fold placed the list anew; it stands as laid out.
+        if region.listY ~= span[3] then
+            fold.spans = nil
+            return driver:Stop()
+        end
+    end
+    local holder, at = fold.holder, driver.channels[1].value
+    for region, span in pairs(fold.spans) do
+        region:SetPoint("TOPLEFT", holder.content, "TOPLEFT", 0, -(span[1] + (span[2] - span[1]) * at))
+    end
+    local edge = fold.top + fold.full * at + 0.01
+    for region, y in pairs(fold.rows) do region:SetShown(y + region:GetHeight() <= edge) end
+    holder.contentHeight = fold.closedHeight + (fold.openHeight - fold.closedHeight) * at
+    Panel.Scroll(holder, holder.offset or 0, true)
+    if not driver:GetScript("OnUpdate") then fold.spans = nil end
+end
+
+-- The group's rows (shown only while it is open) and what follows them, from the places before and after the layout.
+local function FoldPlaces(fold, before, after, open)
+    local group, other = open and after or before, open and before or after
+    local rows, spans, full = {}, {}, 0
+    for region, y in pairs(group) do
+        if y >= fold.top and not other[region] then
+            rows[region] = y
+            full = math.max(full, y + region:GetHeight() - fold.top)
+        end
+    end
+    for region, y in pairs(after) do
+        if y >= fold.top and not rows[region] then
+            local was = before[region]
+            spans[region] = open and { was or y - full, y, y } or { y, was or y + full, y }
+        end
+    end
+    fold.rows, fold.spans, fold.full = rows, full > 0 and spans or nil, full
+    return fold.spans ~= nil
+end
+
+-- A group of a parts list opens or closes with Menu2's fold motion, as 8.0's editor list does: W.PlayLayoutMotion's
+-- 150 ms accordion curve, which "Reduce menu motion" snaps. layout(holder) places the list once, for the end; the fold
+-- moves only what List.Place put under the group's `header`. A click while a fold moves ends that one first.
+function Panel.Fold(holder, header, open, layout)
+    local W, fold = P.W, holder.foldMotion
+    if fold and fold.spans then fold.driver:Stop() end
+    if not (W.CreateLayoutMotion and W.PlayLayoutMotion) or P.Suite.HostBridge.MenuReducedMotion() then
+        layout(holder)
+        if open then Panel.Opened(holder.content) end
+        return
+    end
+    local before, height, offset = Placed(holder.content), holder.contentHeight or 0, holder.offset or 0
+    layout(holder)
+    if not (header.listY and header:IsShown()) then return end
+    if not fold then
+        fold = { holder = holder, driver = W.CreateLayoutMotion(holder, PaintFold) }
+        fold.driver.suiteFold, fold.driver.channels[1] = fold, { value = 0, velocity = 0, target = 0 }
+        holder.foldMotion = fold
+    end
+    fold.top = header.listY + header:GetHeight()
+    if not FoldPlaces(fold, before, Placed(holder.content), open) then return end
+    local laid = holder.contentHeight or 0
+    fold.closedHeight, fold.openHeight = open and height or laid, open and laid or height
+    holder.offset = offset
+    local at = fold.driver.channels[1]
+    at.value, at.velocity, at.target = open and 0 or 1, 0, open and 1 or 0
+    W.PlayLayoutMotion(fold.driver)
+    PaintFold(fold.driver)
+end
+
 -- Adds holder.clip (the caller places it), holder.content and holder.empty
 -- (shown for an empty signature) to the frame `holder`.
 function Panel.Attach(holder, emptyText)

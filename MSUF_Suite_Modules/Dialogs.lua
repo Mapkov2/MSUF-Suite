@@ -594,6 +594,8 @@ function S.StyledContextMenu(owner, palette, generator, ...)
         owner.suiteStyledMenuHook = true
         owner:HookScript("OnHide", S.CloseStyledContextMenu)
     end
+    -- A menu page fades this shared list in; a fade cut short by a click away must not leave it clear for the next opener.
+    panel:SetAlpha(1)
     panel:Show()
     panel:RegisterEvent("GLOBAL_MOUSE_DOWN")
     panel:RegisterEvent("PLAYER_REGEN_DISABLED")

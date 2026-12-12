@@ -119,14 +119,17 @@ end
 
 local function BuildViewSwitch(bar, views)
     bar.views, bar.viewLabels = {}, {}
-    for _, view in ipairs(views) do
+    local buttons = {}
+    for index, view in ipairs(views) do
         local button = ToolbarButton(bar, view.label, KIND_VIEW)
         HM.MarkSegmentChoice(button)
         button.toolbarId = view.id
         ControlTip(button, view.label, view.tip)
         bar.views[view.id], bar.viewLabels[view.id] = BindControl(bar, button), view.label
+        buttons[index] = button
     end
     if #views < 2 then return end
+    if P.W.AttachSelectionMotion then P.W.AttachSelectionMotion(bar, buttons, false) end
     bar.viewMenu = BindControl(bar, ToolbarButton(bar, views[1].label, KIND_VIEWS, true))
     bar.viewMenu.caption = views[1].label
     ControlTip(bar.viewMenu, function(self) return self.caption end, nil)

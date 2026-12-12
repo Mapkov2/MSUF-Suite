@@ -528,6 +528,11 @@ Case("styled menus", function()
         local panel = assert(W.S.StyledContextMenu(owner, palette, Generator(state)))
         assert(panel.background.color[3] == palette.panel[3] and InsecureCalls(W) == "",
             "styled dropdown lost its panel palette or opened a native menu")
+        -- A menu page fades the list in; a fade cut short by a click away must not leave it clear.
+        panel:SetAlpha(0)
+        panel:Hide()
+        panel = assert(W.S.StyledContextMenu(owner, palette, Generator(state)))
+        assert(panel:GetAlpha() == 1, "a cut fade left the styled menu clear for the next opening")
         assert(Row(panel, "Submenu") and not Row(panel, "Radio"), "submenu choices leaked into the root")
         W.Click(Row(panel, "Submenu"))
         assert(Row(panel, "Radio") and Row(panel, "Back"), "styled submenu did not open")
