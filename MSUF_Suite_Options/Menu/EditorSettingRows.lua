@@ -285,7 +285,7 @@ end
 -- The overlay's own settings of one part on one scope (every group).
 function Impl.OverlayKeys(mod, part, overlay, scope)
     local keys, editor, registry = {}, "overlay:" .. overlay, mod.registry
-    for _, group in ipairs(registry.GroupsFor(part, scope)) do
+    for _, group in ipairs(registry.ShownGroupsFor(part, scope)) do
         for _, key in ipairs(registry.RowKeys(part, group, scope)) do
             local record = registry.Setting(key)
             if record and record.editor == editor and not registry.Dropped(key) then keys[#keys + 1] = key end

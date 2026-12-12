@@ -315,7 +315,7 @@ local function Signature(mod, panel)
     local hook, scope, parts = mod.adapter.RowShown, panel.kind, {}
     local planKey = tostring(scope) .. (panel.suiteFont and ":suite" or "")
     local plans = panel.plans[planKey] or {}
-    for _, group in ipairs(mod.registry.GroupsFor(panel.part, scope)) do
+    for _, group in ipairs(mod.registry.ShownGroupsFor(panel.part, scope)) do
         for _, spec in ipairs(plans[group.id] or {}) do
             if spec.record and spec.record.showWhen then parts[#parts + 1] = hook(spec, scope) == false and "0" or "1" end
         end

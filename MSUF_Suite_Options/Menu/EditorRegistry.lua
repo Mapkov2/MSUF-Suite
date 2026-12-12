@@ -217,16 +217,25 @@ local function Checklists(index)
 end
 
 -- A setting with shared = "<part> ..." shows in those parts too: its record goes into their group of the same id
--- as a borrowed one (group.borrowed, which only RowKeys and Count read: the rows a part shows). The key keeps its
--- one owner and group, so its search identity, its home, the part's switch, chips and reset stay as they were.
+-- as a borrowed one (group.borrowed, which only RowKeys, ShownGroupsFor and Count read: what a part's view shows).
+-- The key keeps its one owner and group, so its search identity, its home, the part's own settings and groups,
+-- its switch, chips and reset stay as they were. A group made for it keeps the group order (GROUP_ORDER first).
+local RANK = {}
+for rank, id in ipairs(Registry.GROUP_ORDER) do RANK[id] = rank end
 local function Into(target, group)
     local into = target.groupById[group.id]
     if not into then
         into = { id = group.id, title = group.title, part = target, records = {}, keys = {}, entries = {} }
-        target.groups[#target.groups + 1], target.groupById[group.id] = into, into
+        local at, rank = #target.groups + 1, RANK[group.id]
+        for i, other in ipairs(target.groups) do
+            if rank and not (RANK[other.id] and RANK[other.id] < rank) then at = i break end
+        end
+        table.insert(target.groups, at, into)
+        target.groupById[group.id] = into
     end
     -- Group-shaped (records), so GroupEntries flattens and caches the borrowed settings like a group's own.
     into.borrowed, into.rowKeys = into.borrowed or { records = {} }, into.rowKeys or {}
+    target.shownGroupsFor = target.shownGroupsFor or {}
     return into
 end
 
@@ -469,7 +478,7 @@ function Impl.RowKeys(mod, part, group, scope)
     return keys
 end
 
--- The groups of a part that show settings on that scope (RowKeys), in order.
+-- The groups of a part that hold settings on that scope, in order.
 function Impl.GroupsFor(mod, part, scope)
     local index = Build(mod)
     scope = ScopeOf(index, scope)
@@ -479,9 +488,27 @@ function Impl.GroupsFor(mod, part, scope)
     if list then return list end
     list = {}
     for _, group in ipairs(part.groups) do
-        if #Impl.RowKeys(mod, part, group, scope) > 0 then list[#list + 1] = group end
+        if #Impl.SettingsFor(mod, part, group, scope) > 0 then list[#list + 1] = group end
     end
     part.groupsFor[scope] = list
+    return list
+end
+
+-- The groups the part's view shows on that scope (RowKeys), in order: GroupsFor, with those only settings of
+-- other parts stand in (Borrow) where the part shows any.
+function Impl.ShownGroupsFor(mod, part, scope)
+    local index = Build(mod)
+    scope = ScopeOf(index, scope)
+    part = Impl.Part(mod, part)
+    if not (part and part.shownGroupsFor) then return Impl.GroupsFor(mod, part, scope) end
+    if not index.bits[scope] then return {} end
+    local list = part.shownGroupsFor[scope]
+    if list then return list end
+    list = {}
+    for _, group in ipairs(part.groups) do
+        if #Impl.RowKeys(mod, part, group, scope) > 0 then list[#list + 1] = group end
+    end
+    part.shownGroupsFor[scope] = list
     return list
 end
 

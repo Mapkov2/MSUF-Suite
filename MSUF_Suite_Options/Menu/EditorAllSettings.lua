@@ -412,7 +412,7 @@ function Impl.Layout(mod, ui, panel)
     local plans = panel.plans[planKey] or {}
     panel.plans[planKey] = plans
     local single = not mod.inspector.Split(ui, panel.part, panel.kind)
-    for _, registryGroup in ipairs(mod.registry.GroupsFor(panel.part, panel.kind)) do
+    for _, registryGroup in ipairs(mod.registry.ShownGroupsFor(panel.part, panel.kind)) do
         local plan = plans[registryGroup.id] or mod.rows.Plan(panel.part, registryGroup, panel.kind, suiteFont)
         plans[registryGroup.id] = plan
         local visible, rows = Counted(plan, mod.adapter.RowShown, panel.kind)

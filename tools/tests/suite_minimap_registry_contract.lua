@@ -187,6 +187,17 @@ for index, p in ipairs(parts) do
     for _, child in ipairs(parts) do
         if child.row.checklist == p.key and Here(child.row) then count = count + 1 end
     end
+    -- A setting another part shares here (shared = "<part> ...") has its row here too (EditorRegistry Borrow).
+    for _, other in ipairs(parts) do
+        for _, group in ipairs(other ~= p and other.groups or {}) do
+            for _, record in ipairs(group.records) do
+                local key, shared = record[1], " " .. (type(record.shared) == "string" and record.shared or "") .. " "
+                local row = shared:find(" " .. p.key .. " ", 1, true) and Here(record) and not dropped[key]
+                    and not record.presence and RowId(record, key)
+                if row and not rows[row] then rows[row], count = true, count + 1 end
+            end
+        end
+    end
     counts[p.key] = count
     basicsTotal = basicsTotal + basics
     Check(basics <= 8, p.key .. " has " .. basics .. " basics")

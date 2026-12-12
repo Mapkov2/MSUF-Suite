@@ -159,7 +159,7 @@ Section("shared", function()
     -- Whether the part's rows (rows.Plan) show the key; own: whether the part's own settings list it.
     local function Holds(name, own)
         local part = registry.Part(name)
-        for _, group in ipairs(registry.GroupsFor(part, "all")) do
+        for _, group in ipairs(registry.ShownGroupsFor(part, "all")) do
             for _, key in ipairs(own and registry.SettingsFor(part, group, "all") or {}) do
                 if key == KEY then return true end
             end
