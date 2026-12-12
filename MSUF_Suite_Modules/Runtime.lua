@@ -31,7 +31,7 @@ do
     end
     S.NameplateUnits, S.NameplateUnit = units, isUnit
 end
-local Public, Dispatch = S.Public, S.Dispatch
+local Public, Dispatch, type, select = S.Public, S.Dispatch, type, select
 
 local function Accessible(frame)
     return frame and not NS.Safety.IsForbidden(frame)
@@ -322,14 +322,8 @@ function Context:UnprotectedProperty(frame, getter, setter, value)
     return SetOwnedProperty(self, frame, getter, setter, value)
 end
 
-function Context:Scale(frame, value)
-    self:Property(frame, "GetScale", "SetScale", value)
-end
-
-function Context:Alpha(frame, value)
-    self:Property(frame, "GetAlpha", "SetAlpha", value)
-end
-
+function Context:Scale(frame, value) self:Property(frame, "GetScale", "SetScale", value) end
+function Context:Alpha(frame, value) self:Property(frame, "GetAlpha", "SetAlpha", value) end
 -- Leaves a later foreign change alone: only our applied value is undone.
 function Context:RestoreProperty(frame, setter)
     local properties = self.properties[frame]
@@ -343,10 +337,21 @@ function Context:RestoreProperty(frame, setter)
     if not next(properties) then self.properties[frame] = nil end
 end
 
-local function Pack(...)
-    return { n = select("#", ...), ... }
+local tupleBefore, tupleWanted = { n = 0 }, { n = 0 }
+local function FillTuple(dest, ...)
+    local n, old = select("#", ...), dest.n or 0
+    dest.n = n
+    for i = 1, n do dest[i] = select(i, ...) end
+    for i = n + 1, old do dest[i] = nil end
+    return dest
 end
-
+local function CopyTuple(dest, src)
+    local n, old = src.n, dest.n or 0
+    dest.n = n
+    for i = 1, n do dest[i] = src[i] end
+    for i = n + 1, old do dest[i] = nil end
+    return dest
+end
 local function SameTuple(a, b)
     if a.n ~= b.n then return false end
     for i = 1, a.n do
@@ -354,7 +359,6 @@ local function SameTuple(a, b)
     end
     return true
 end
-
 -- Font triples and texture coordinates are cold configuration, never sampled
 -- from action/cooldown events. Preserve foreign changes when releasing ownership.
 function Context:Tuple(frame, getter, setter, ...)
@@ -365,10 +369,11 @@ function Context:Tuple(frame, getter, setter, ...)
     if not Accessible(frame) or type(frame[getter]) ~= "function" or type(frame[setter]) ~= "function" then
         return
     end
-    local before, wanted = Pack(frame[getter](frame)), Pack(...)
+    local before = FillTuple(tupleBefore, frame[getter](frame))
     for i = 1, before.n do
         if not Public(before[i]) then return end
     end
+    local wanted = FillTuple(tupleWanted, ...)
     self.tuples = self.tuples or {}
     local values = self.tuples[frame]
     if not values then
@@ -377,13 +382,16 @@ function Context:Tuple(frame, getter, setter, ...)
     end
     local record = values[setter]
     if not record then
-        record = { getter = getter, before = before }
+        record = { getter = getter, before = CopyTuple({}, before) }
         values[setter] = record
     end
-    if not SameTuple(before, wanted) then frame[setter](frame, unpack(wanted, 1, wanted.n)) end
-    record.applied = Pack(frame[getter](frame))
+    local applied = before
+    if not SameTuple(before, wanted) then
+        frame[setter](frame, unpack(wanted, 1, wanted.n))
+        applied = FillTuple(tupleBefore, frame[getter](frame))
+    end
+    record.applied = CopyTuple(record.applied or {}, applied)
 end
-
 function Context:TextColor(frame, r, g, b, a)
     if not NS.IsCombatLocked() then return self:Tuple(frame, "GetTextColor", "SetTextColor", r, g, b, a) end
     local values = self.tuples and self.tuples[frame]
@@ -393,12 +401,11 @@ function Context:TextColor(frame, r, g, b, a)
     local applied = record.applied
     applied[1], applied[2], applied[3], applied[4] = r, g, b, a
 end
-
 function Context:RestoreTuple(frame, setter)
     local values = self.tuples and self.tuples[frame]
     local record = values and values[setter]
     if not record then return end
-    if Accessible(frame) and SameTuple(Pack(frame[record.getter](frame)), record.applied) then
+    if Accessible(frame) and SameTuple(FillTuple(tupleBefore, frame[record.getter](frame)), record.applied) then
         frame[setter](frame, unpack(record.before, 1, record.before.n))
     end
     values[setter] = nil
@@ -763,7 +770,6 @@ local function ReleaseEvents(self)
         for event in pairs(self.registryCallbacks) do self:RemoveCallback(event) end
     end
 end
-
 -- Undoes everything this context changed: native frame state, events, the
 -- skin client and saved CVars. Every record (one tuple or property setter,
 -- one frame's anchor points) is restored on its own through
@@ -790,9 +796,7 @@ function Context:Release()
     Dispatch(NS.Skin.Release, self.id)
     S.RestoreSaved(self.id)
 end
-
 local function NoopRefresh() end
-
 function S.Install(id, module)
     assert(S.catalog[id] and not S.instances[id], "Invalid suite module")
     -- Event-only modules keep their registrations when an active profile is reapplied.
