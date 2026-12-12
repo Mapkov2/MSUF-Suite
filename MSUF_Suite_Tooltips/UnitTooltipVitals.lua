@@ -283,7 +283,7 @@ end
 local function Stop(view)
     if not view then return end
     view.mirror, view.mirrorPending, view.mirrorDirty = nil, nil, nil
-    view.mirrorPercent, view.mirrorText = nil, nil
+    view.mirrorPercent, view.mirrorText, view.mirrorValue = nil, nil, nil
     if view.faded then FadeNative(view, false) end
     if view.unit then SetWatch(view, nil) end
     view.pending, view.unitShown, view.healthOn, view.powerOn = nil, nil, nil, nil
@@ -314,7 +314,7 @@ local function WantsMirror(view)
 end
 
 local function EndMirror(view)
-    view.mirror, view.mirrorDirty, view.mirrorPending = nil, nil, nil
+    view.mirror, view.mirrorDirty, view.mirrorPending, view.mirrorValue = nil, nil, nil, nil
     HideBar(view.healthShape)
     FadeNative(view, false)
 end
@@ -332,6 +332,7 @@ local function StartMirror(view)
         or (Safety.Public(value) and value == nil) or not FadeNative(view, true) then return end
     view.mirror = true
     view.mirrorPercent = Safety.Public(minimum) and minimum == 0 and Safety.Public(maximum) and maximum == 1
+    view.mirrorValue = Safety.Public(value) and value or nil
     view.health:SetMinMaxValues(minimum, maximum)
     view.health:SetValue(value)
     PaintMirrorText(view, value, true)
@@ -346,9 +347,10 @@ local function BindHealthSource(view)
         if not view.mirror then return end
         EndMirror(view)
     end)
+    local Public = Safety.Public
     bar:HookScript("OnValueChanged", function(_, value)
         if Client.requiresQuantityTag then
-            if not Safety.Public(value) then
+            if not Public(value) then
                 if view.mirror then EndMirror(view) end
                 return
             end
@@ -358,8 +360,13 @@ local function BindHealthSource(view)
         if view.mirrorPending then
             view.mirrorDirty = true
         else
+            local public = Public(value)
+            if public and view.mirrorValue == value then return end
+            view.mirrorValue = public and value or nil
             view.health:SetValue(value)
-            PaintMirrorText(view, value)
+            if (view.mirrorPercent and public) or view.mirrorText then
+                PaintMirrorText(view, value)
+            end
         end
     end)
 end
@@ -479,6 +486,7 @@ local function ResumeMirror(view)
     if Safety.Public(value) and value == nil then Stop(view) return end
     if view.mirrorDirty then
         view.mirrorDirty = nil
+        view.mirrorValue = Safety.Public(value) and value or nil
         view.health:SetValue(value)
     end
     PaintMirrorText(view, value, restyle)

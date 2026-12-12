@@ -230,23 +230,6 @@ local function InspectWindowLevel(unit)
     if S.Public(matches) and matches and Identity(unit) == M.inspectGUID then return ReadInspect(unit) end
 end
 
-local function UnitLevel(t, unit)
-    if M.inspectTooltip ~= t then ClearHoverInspect() end
-    M.inspectTooltip, M.inspectTooltipUnit = t, nil
-    if not M.config.itemLevel then return end
-    local value, spec
-    local own = UnitIsUnit(unit, "player")
-    if S.Public(own) and own then
-        value, spec = select(2, GetAverageItemLevel()), M.config.spec and OwnSpec() or nil
-    elseif _G.InspectFrame and S.PublicText(InspectFrame.unit) then
-        value, spec = InspectWindowLevel(unit)
-    elseif M.config.inspectHovered then
-        M.inspectTooltipUnit = unit
-        if P.TooltipDetailKeyHeld(DetailKeyMode()) then value, spec = HoverLevel(unit) end
-    end
-    LevelLines(t, value, spec)
-end
-
 local function InspectModifier(_, _, key, down)
     local unit = M.inspectTooltipUnit
     if not unit or M.inspectLinesAdded or not P.TooltipDetailKeyPressed(DetailKeyMode(), key, down) then return end
@@ -258,11 +241,30 @@ local function InspectModifier(_, _, key, down)
 end
 
 local function ListenForInspectKey(self)
-    if self.config.itemLevel and self.config.inspectHovered then
-        self.context:Event("MODIFIER_STATE_CHANGED", InspectModifier)
-    else
-        self.context:RemoveEvent("MODIFIER_STATE_CHANGED")
+    local want = self.active == true and self.inspectTooltipUnit ~= nil and self.config.itemLevel
+        and self.config.inspectHovered and DetailKeyMode() ~= 4
+    if want == (self.inspectKeyListening == true) then return end
+    self.inspectKeyListening = want or nil
+    if want then self.context:Event("MODIFIER_STATE_CHANGED", InspectModifier) else self.context:RemoveEvent("MODIFIER_STATE_CHANGED") end
+end
+
+local function UnitLevel(t, unit)
+    if M.inspectTooltip ~= t then ClearHoverInspect() end
+    M.inspectTooltip, M.inspectTooltipUnit = t, nil
+    if M.config.itemLevel then
+        local value, spec
+        local own = UnitIsUnit(unit, "player")
+        if S.Public(own) and own then
+            value, spec = select(2, GetAverageItemLevel()), M.config.spec and OwnSpec() or nil
+        elseif _G.InspectFrame and S.PublicText(InspectFrame.unit) then
+            value, spec = InspectWindowLevel(unit)
+        elseif M.config.inspectHovered then
+            M.inspectTooltipUnit = unit
+            if P.TooltipDetailKeyHeld(DetailKeyMode()) then value, spec = HoverLevel(unit) end
+        end
+        LevelLines(t, value, spec)
     end
+    ListenForInspectKey(M)
 end
 
 ------------------------------------------------------------------ unit lines
@@ -709,7 +711,10 @@ local function ReleaseLegacyHealth() Restore(M) end
 
 local function Cleared(tooltip)
     DetailText.Clear(tooltip)
-    if M.inspectTooltip == tooltip then M.inspectTooltipUnit, M.inspectLinesAdded = nil, nil end
+    if M.inspectTooltip == tooltip then
+        M.inspectTooltipUnit, M.inspectLinesAdded = nil, nil
+        ListenForInspectKey(M)
+    end
     Border.Restore(tooltip)
     Restore(M, tooltip)
 end
@@ -736,6 +741,7 @@ local function Reset(self)
     DetailText.Clear()
     ClearHoverInspect()
     self.inspectTooltip, self.inspectTooltipUnit, self.inspectLinesAdded = nil, nil, nil
+    ListenForInspectKey(self)
     self.inspectGUID, self.pendingInspect = nil, nil
     self.mountGUID, self.mountName, self.mountCollected = nil, nil, nil
     self.forcesGUID, self.forcesPercent = nil, nil
@@ -777,9 +783,8 @@ end
 function M:Enable()
     ReadOrder(self)
     if NS.Client.modernEquipment and NS.HostBridge then NS.HostBridge.ReleaseLegacyTooltipHealth = ReleaseLegacyHealth end
-    self.lastInspect = Now()
+    self.lastInspect, self.inspectKeyListening = Now(), nil
     self.context:Event("INSPECT_READY", InspectReady)
-    ListenForInspectKey(self)
     Install(self)
     RefreshAnchor()
     LayoutPreview(self)
@@ -787,7 +792,6 @@ end
 
 function M:Refresh()
     ReadOrder(self)
-    ListenForInspectKey(self)
     RefreshAnchor()
     LayoutPreview(self)
     Reset(self)
