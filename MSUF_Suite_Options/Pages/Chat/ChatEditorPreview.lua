@@ -350,6 +350,8 @@ function Preview.Build(ui, parent)
     frame:SetSize(400, 400)
     local chat = P.ChatPreview.Build(ui.ctx, frame)
     current, shell = chat, ui
+    -- Maximize builds its own copy of the page: the copy that shows is the one the adapter drives.
+    chat.viewport:HookScript("OnShow", function() current, shell = chat, ui end)
     BuildGrips(chat)
     P.ChatPreviewExtras.Build(chat)
     local clip = ui.previewColumn or parent

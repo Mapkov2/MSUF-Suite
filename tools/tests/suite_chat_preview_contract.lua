@@ -188,6 +188,23 @@ do
     Check(math.abs(fit - ui.zoom.current) < .001 and ui.stage:GetWidth() * fit <= ui.viewport:GetWidth() + 1,
         "Fit leaves Chat outside its canvas or reports a different scale")
 end
+-- The column can show before the window has placed the sample, so its first paint finds no rect to fit.
+-- Shown again with the same sizes, the sample is painted and fitted.
+do
+    local getLeft, fit = parts.sample.GetLeft, ui.stage:GetScale()
+    parts.sample.GetLeft = function() return nil end
+    ui.stage:SetScale(1)
+    ui.zoom.current = 1
+    ui.runtimeRefresh()
+    Check(ui.stage:GetScale() == 1, "fixture: the preview fitted a sample without a rect")
+    parts.sample.GetLeft = getLeft
+    Check(M.SelectPage("home") and M.SelectPage("suite_chat"), "could not reopen Chat")
+    -- The fixture does not dispatch OnShow to the page; the client does.
+    ctx.wrapper:GetScript("OnShow")(ctx.wrapper)
+    mw:RunTimers()
+    Check(math.abs(ui.stage:GetScale() - fit) < .001 and math.abs(ui.zoom.current - fit) < .001,
+        "the sample is not painted and fitted after the column shows")
+end
 local bridge = M.SearchBridge
 -- A click on a preview element selects its part in the inspector (pattern v2).
 local Meta = P.ChatPreviewMeta
@@ -1132,5 +1149,23 @@ do
     P.S.SetMany("chat", { animateInput = savedAnimate, inputPushMessages = savedPush })
     mod.nav.SelectPart("chat", { tab = "basics" })
     mw:RunTimers(200)
+end
+
+-- Maximize builds a second copy of the page; Restore shows the first again. Clicks and
+-- selections then reach the preview on screen, not the hidden copy.
+do
+    local normal = ui
+    local function Reopen(state)
+        M.frame._msuf2WindowState = state
+        Check(M.SelectPage("home") and M.SelectPage("suite_chat"), "could not reopen Chat as " .. state)
+        mw:RunTimers()
+    end
+    Reopen("maximized")
+    Check(ui ~= normal and P.ChatEditorPreview.Current() == ui, "fixture: maximize did not build its own Chat preview")
+    Reopen("normal")
+    -- The fixture does not dispatch OnShow to the shown copy; the client does.
+    normal.viewport:GetScript("OnShow")(normal.viewport)
+    Check(P.ChatEditorPreview.Current() == normal, "after Restore the Chat page drives the hidden maximized preview")
+    M.frame._msuf2WindowState, ui = nil, normal
 end
 print("Chat interactive preview " .. flavor .. ": " .. checks .. " checks passed")

@@ -143,7 +143,8 @@ function Paint.Refresh(ui)
     if painter then
         painter(parts, config)
         P.ChatPreviewText.Apply(ui, config)
-        P.S.ChatFitPreview(ui)
+        -- No laid-out sample to measure yet: not done, so the next show or resize paints and fits again.
+        if not P.S.ChatFitPreview(ui) then parts.painter = nil end
     else
         Paint.Fit(ui, totalWidth, totalHeight)
     end

@@ -236,4 +236,5 @@ function S.ChatFitPreview(ui)
     parts.sample:ClearAllPoints()
     parts.sample:SetPoint("TOPLEFT", ui.stage, "TOPLEFT", (12 - left) / native, -(12 + top) / native)
     ui.fitSample(ui, width, height)
+    return true
 end
