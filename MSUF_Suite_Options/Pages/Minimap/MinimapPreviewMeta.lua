@@ -16,7 +16,6 @@ local _, P = ...
 --            only in that preview sample (default otherwise); display: only while
 --            infoWeatherDisplay is one of these values. A size with a width beside it
 --            takes the corner grips, the width the side grips (texts).
---            "<module>:<rule>" keys belong to another catalog module (the shortcuts).
 --   shared   the resize writes a setting other handles share (the button row)
 --   grow     where a resize grows from: CENTER (both sides, no X/Y write),
 --            "anchor:<key>" (away from the anchor point the setting names),
@@ -25,15 +24,7 @@ local _, P = ...
 --   limits   where min, max and step come from: the catalog rule of the key
 local Meta = {}
 P.MinimapPreviewMeta = Meta
-Meta.LIMITS = "catalog" -- P.catalog[<module>].rules[key].min / .max / .step
-
--- A key's catalog module and rule name: "<module>:<rule>" (the expansion
--- shortcuts' own module) or a minimap rule.
-function Meta.Split(key)
-    local module, rule = tostring(key):match("^(%w+):(%w+)$")
-    if module then return module, rule end
-    return "minimap", key
-end
+Meta.LIMITS = "catalog" -- P.catalog.minimap.rules[key].min / .max / .step
 
 local ROW = "elementSize"
 local function Text(name, part)
@@ -60,7 +51,7 @@ Meta.HANDLES = {
     -- selects the smallest ring there. Border and shadow thickness stay number fields (line widths).
     glow = { part = "glow", resize = { { "size", "styleGlowScale", percent = true } }, grow = "CENTER" },
     plate = { part = "plate", resize = { { "size", "styleBackdropPadding", pad = true } }, grow = "CENTER" },
-    outerBorder = { part = "outerBorder" },
+    outerBorder = { part = "border" },
     shadow = { part = "shadow" },
     infoClock = Text("Clock", "clock"),
     infoFPS = Text("FPS", "fps"),
@@ -96,11 +87,7 @@ Meta.HANDLES = {
     folio = { part = "folio", move = { "landingX", "landingY" }, client = "retail" },
     specialization = { part = "specialization", move = { "specX", "specY" }, resize = { { "size", "specSize" } },
         grow = "anchor:specCorner", client = "retail" },
-    -- The shortcuts card beside the expansion button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua:101)
-    -- and Forever's day/night ring on the rim (MSUF_Suite_Minimap/Elements.lua LayoutDiel; Blizzard places it).
-    landingShortcuts = { part = "landingShortcuts", client = "retail",
-        move = { "mapLandingShortcuts:offsetX", "mapLandingShortcuts:offsetY" },
-        resize = { { "size", "mapLandingShortcuts:size" } }, grow = "TOPLEFT" },
+    -- Forever's day/night ring on the rim (MSUF_Suite_Minimap/Elements.lua LayoutDiel; Blizzard places it).
     dayNight = { part = "dayNight", client = "forever" },
 }
 

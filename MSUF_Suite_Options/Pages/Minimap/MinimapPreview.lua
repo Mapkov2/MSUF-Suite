@@ -37,8 +37,7 @@ local function ReadOffsets(key)
     end
     local xKey, yKey = OffsetKeys(key)
     if not xKey then return 0, 0 end
-    local module, xName = P.MinimapPreviewMeta.Split(xKey)
-    return P.Get(module, xName), P.Get(module, select(2, P.MinimapPreviewMeta.Split(yKey)))
+    return P.Get(ID, xKey), P.Get(ID, yKey)
 end
 local function RoundOffset(value, rule)
     local step = rule.step or 1
@@ -48,10 +47,7 @@ local function WriteOffsets(key, x, y)
     if P.Combat() then return false end
     local xKey, yKey = OffsetKeys(key)
     if not xKey then return false end
-    local module
-    module, xKey = P.MinimapPreviewMeta.Split(xKey)
-    yKey = select(2, P.MinimapPreviewMeta.Split(yKey))
-    local rules = Suite.SuiteCatalog[module].rules
+    local rules = Suite.SuiteCatalog[ID].rules
     local xRule, yRule = rules[xKey], rules[yKey]
     if not xRule or not yRule then return false end
     local values = {}
@@ -64,7 +60,7 @@ local function WriteOffsets(key, x, y)
         end
     end
     values[xKey], values[yKey] = RoundOffset(x, xRule), RoundOffset(y, yRule)
-    return P.SetMany(module, values) ~= false
+    return P.SetMany(ID, values) ~= false
 end
 
 ------------------------------------------------------------------ selection and focus
@@ -467,10 +463,8 @@ local function BuildSelectionBar(ui)
         ResetOffsets = function(_, handle)
             local xKey, yKey = OffsetKeys(handle._key)
             if not xKey then return false end
-            local Split, catalog = P.MinimapPreviewMeta.Split, Suite.SuiteCatalog
-            local xModule, xName = Split(xKey)
-            local yModule, yName = Split(yKey)
-            return WriteOffsets(handle._key, catalog[xModule].rules[xName].default, catalog[yModule].rules[yName].default)
+            local rules = Suite.SuiteCatalog[ID].rules
+            return WriteOffsets(handle._key, rules[xKey].default, rules[yKey].default)
         end,
         OpenSettings = function(_, handle)
             local partKey = handle and P.MinimapAdapter.PartOfHandle(handle.previewKey)

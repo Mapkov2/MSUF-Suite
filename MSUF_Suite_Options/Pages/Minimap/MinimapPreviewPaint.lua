@@ -236,8 +236,6 @@ end
 
 local function OffsetKeys(key)
     if key == "map" then return "x", "y" end
-    -- The expansion shortcuts card: the mapLandingShortcuts module's own offsets.
-    if key == "landingShortcuts" then return "mapLandingShortcuts:offsetX", "mapLandingShortcuts:offsetY" end
     local prefix = OffsetPrefix(key)
     if prefix then return prefix .. "X", prefix .. "Y" end
 end

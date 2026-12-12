@@ -3,10 +3,7 @@ local _, NS = ...
 -- (NS.QoLVisualStyles, Catalog/QualityOfLife.lua) by a module's look choice,
 -- and the card colours drawn from them. One owner for the Quality of Life
 -- addon (MSUF_Suite_QualityOfLife/Bootstrap.lua publishes these as
--- S.QoLStyle, S.QoLPalette, S.QoLColor and S.PaintQoLCard) and the minimap
--- options preview, whose expansion shortcuts card
--- (MSUF_Suite_Options/Pages/Minimap/MinimapPreviewExtras.lua) draws in the
--- module's look without the Quality of Life addon.
+-- S.QoLStyle, S.QoLPalette, S.QoLColor and S.PaintQoLCard).
 local Palette = {}
 NS.QoLCardPalette = Palette
 
@@ -19,7 +16,6 @@ local CARD_ALPHA = {
     combatMovementCue = { fill = .92 },
     combatPetStatus = { fill = .91 },
     loadoutReminder = { fill = .94 },
-    mapLandingShortcuts = { fill = .95 },
 }
 
 -- Pure palette lookup for Suite-owned QoL surfaces. Semantic warning/status
@@ -50,13 +46,4 @@ function Palette.Paint(id, config, fill, lines)
         for i = 1, #lines do Palette.Color(lines[i], style.border, alpha.lines) end
     end
     return style
-end
-
--- The expansion shortcuts button (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua)
--- and its minimap preview card: the fill, the accent stripe and the accent
--- "..." glyph in the module's look.
-function Palette.PaintShortcuts(config, fill, stripe, glyph)
-    local style = Palette.Paint("mapLandingShortcuts", config, fill)
-    Palette.Color(stripe, style.accent)
-    glyph:SetTextColor(NS.RGB(style.accent))
 end

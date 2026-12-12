@@ -4,8 +4,8 @@ local _, P = ...
 --   resize grips (Menu/PreviewResize.lua): the selected element's sizes in the
 --     preview's sample (map size, a text's font size on the corners and its
 --     width on the sides, the mouseover W/H, the button row, the eye, the
---     artwork and glow scale, the backdrop padding, the weather icon, the
---     shortcuts card); one write on release, one history step;
+--     artwork and glow scale, the backdrop padding, the weather icon); one
+--     write on release, one history step;
 --   layer (MSUF's layer overview, Menu/PreviewLayerMenu.lua): the artwork in front of
 --     or behind the map (stylePlacement: a two-state layer, 0 behind and 1 above), from
 --     the layer icon on the preview toolbar (MinimapPreview BuildToolbar) while the
@@ -26,16 +26,8 @@ Methods.__index = Methods
 -- Blizzard's searching eye (Blizzard_LFGUtil LFGEye.xml): 11 columns, 8 rows; MinimapStyle.lua draws its first cell.
 local EYE, EYE_COLUMNS, EYE_ROWS, EYE_FRAMES, EYE_SECONDS = "groupfinder-eye-flipbook-searching", 11, 8, 80, 2
 
-local function Split(key) return P.MinimapPreviewMeta.Split(key) end
-local function Rule(key)
-    local module, name = Split(key)
-    local catalog = P.catalog[module]
-    return catalog and catalog.rules[name]
-end
-local function Value(key)
-    local module, name = Split(key)
-    return P.Get(module, name)
-end
+local function Rule(key) return P.catalog[ID].rules[key] end
+local function Value(key) return P.Get(ID, key) end
 local function HoverSize(key) return key == "hoverWidth" or key == "hoverHeight" end
 
 -- Start the first resize at the map size actually visible in the mouseover sample.
@@ -48,15 +40,10 @@ function Tools.SizeValue(key)
     return Value(key)
 end
 
--- One P.SetMany of one module (one history step).
+-- One P.SetMany (one history step).
 local function Write(values)
-    local module, out = ID, {}
-    for key, value in pairs(values) do
-        local owner, name = Split(key)
-        module, out[name] = owner, value
-    end
-    if out.hoverWidth or out.hoverHeight then out.hoverResize = true end
-    return P.SetMany(module, out)
+    if values.hoverWidth or values.hoverHeight then values.hoverResize = true end
+    return P.SetMany(ID, values)
 end
 function Tools.WriteSize(key, value) return Write({ [key] = value }) end
 local function Meta(handle) return handle and P.MinimapPreviewMeta.HANDLES[handle.previewKey] end
@@ -144,13 +131,12 @@ end
 -- One value that scales the element (a font size, a size, a percent).
 local function UniformSpec(entry, meta)
     local key, rule = entry[2], Rule(entry[2])
-    local own = Split(key) == ID
     local tag = entry.font and "Font %d" or entry.percent and "%d%%" or "Size %d"
     return { mode = "uniform", grow = Grow(meta), live = entry.font and "scale" or "size",
         read = function() return tonumber(Value(key)) or rule.default end,
         clamp = function(value, _, free, tolerance)
             local rounded = Round(value, rule)
-            local look = own and P.EditorRegistry.Module(ID).rows.LookValue(key) or nil
+            local look = P.EditorRegistry.Module(ID).rows.LookValue(key)
             if not free and type(look) == "number" and math.abs(rounded - look) <= (tolerance or 0) then rounded = look end
             return rounded, nil, rounded == rule.min or rounded == rule.max, rounded == look
         end,

@@ -399,7 +399,7 @@ def panels(entries):
         showBoxArt=False, showFrame=False, backgroundOpacity=0, levelClean=False)
     put(entries.setdefault(b"buffReminders", {}), enabled=True, anchorTarget="", point=2, x=0, y=-208)
     put(entries.setdefault(b"bnetToast", {}), enabled=True, moved=True, point=7, x=22, y=212, look=3)
-    put(entries.setdefault(b"mapLandingShortcuts", {}), enabled=True, size=24, offsetX=4, offsetY=24)
+    put(entries.setdefault(b"mapLandingShortcuts", {}), enabled=True)
     tooltip_appearance(entries)
     put(entries[b"targetDistance"], enabled=False)
     put(entries[b"actionTracker"], enabled=True, displayPreset=2, growth=3,

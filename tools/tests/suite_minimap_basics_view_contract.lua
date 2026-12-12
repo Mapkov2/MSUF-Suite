@@ -142,7 +142,7 @@ for _, part in ipairs(Registry.PartsFor()) do
 end
 assert(splitParts < #Registry.PartsFor(), "every part shows Basics | All settings")
 -- The parts of one client list on that client only.
-for key, onRetail in pairs({ folio = true, specialization = true, landingShortcuts = true, dayNight = false }) do
+for key, onRetail in pairs({ folio = true, specialization = true, dayNight = false }) do
     local available = false
     for _, part in ipairs(Registry.PartsFor()) do
         if part.key == key then
@@ -196,7 +196,7 @@ local function Reason(key, text)
     local said = not on and model.ReasonText(blocker) or nil
     assert(said == text, key .. " says " .. tostring(said) .. ", not " .. text)
 end
-local function Hidden(key) return Tr("Hidden by: %s"):format(Tr(P.catalog[ID].rules[key].label)) end
+local function Hidden(key) return Tr("Off because: %s"):format(Tr(P.catalog[ID].rules[key].label)) end
 config.iconSkin, config.shadowSize = "SHADOW1", 8
 Reason("shadow", Hidden("iconSkin"))
 config.iconSkin = "CUSTOM"
@@ -258,10 +258,13 @@ do
         "the spelling result did not select Tracking in the parts list and preview")
 end
 
--- 5. The expansion shortcuts (Retail) are the QoL module's rows on this page.
+-- 5. The expansion shortcuts (Retail) are the QoL module's rows on the expansion button's part;
+-- the part the Suite adds itself is named "· Suite".
 if retail and P.catalog.mapLandingShortcuts then
-    assert(Nav.Reveal("mapLandingShortcuts:showVault", { quiet = true }) and Part() == "landingShortcuts",
-        "the expansion shortcuts did not reveal")
+    assert(Nav.Reveal("mapLandingShortcuts:showVault", { quiet = true }) and Part() == "folio",
+        "the expansion shortcuts did not reveal on the expansion button")
+    assert(Row("specialization").text:GetText() == Tr("%s · Suite"):format(Tr("Specialization")),
+        "the specialization part does not say it is the Suite's")
 end
 -- 6. Geometry in the preview only: no geometry key has a row or control in the inspector
 -- (suite_editor_shell_contract), the grips resize the selected element's size key with
@@ -333,12 +336,15 @@ config.styleTexture = Suite.MinimapStyleTexture.NONE
 -- module's own setting key.
 do
     local Search, A = mod.search, mod.adapter
-    for _, name in ipairs({ "size", "offsetX", "offsetY", "look", "enabled", "showLandingPage", "showVault",
-        "showJournal", "showMap" }) do
+    -- The separate shortcuts box and its landing-page entry are gone (owner 2026-12-11).
+    for _, name in ipairs({ "size", "offsetX", "offsetY", "look", "showLandingPage" }) do
+        assert(Search.EntryFor("mapLandingShortcuts:" .. name) == nil, "the removed shortcut setting " .. name .. " is listed")
+    end
+    for _, name in ipairs({ "enabled", "showVault", "showJournal", "showMap" }) do
         local key = "mapLandingShortcuts:" .. name
         local found = Search.EntryFor(key)
         if retail then
-            assert(found and found.partKey == "landingShortcuts", "the search misses " .. key)
+            assert(found and found.partKey == "folio", "the search misses " .. key)
             local hit
             for _, item in ipairs(Search.Query(found.label, found.kindList[1]).settings) do
                 if item.key == key then hit = item end
@@ -353,7 +359,7 @@ do
     local rows, shortcutRows = {}, 0
     assert(P.EditorSearchHost.AppendRows(rows, { key = PAGE }, P.catalog[ID]), "MSUF's search took no minimap rows")
     for _, row in ipairs(rows) do
-        if type(row.sectionId) == "string" and row.sectionId:find("landingShortcuts_", 1, true) then
+        if type(row.sectionId) == "string" and row.sectionId:find("folio_rightClick", 1, true) then
             shortcutRows = shortcutRows + 1
         end
     end
@@ -526,35 +532,15 @@ P.PreviewLayerMenu.Open = open
 config.styleTexture = Suite.MinimapStyleTexture.NONE
 preview.kit.opts.escape()
 Refresh()
--- The expansion shortcuts card (Retail): drawn beside the expansion button, dragged and sized there.
+-- The expansion shortcuts are a right-click on Blizzard's button: the preview draws no card for them,
+-- and the outer frame is a group of the border (owner 2026-12-11).
 if retail and P.Available("mapLandingShortcuts") then
-    local qol = Suite.Suite.Config("mapLandingShortcuts")
-    qol.enabled = true
+    Suite.Suite.Config("mapLandingShortcuts").enabled = true
     Refresh()
-    local card = Handle("landingShortcuts")
-    if card and card:IsShown() then
-        preview.SelectElement(card)
-        assert(Part() == "landingShortcuts", "the shortcuts card did not select its part")
-        local cardSpec = assert(tools.grips.spec, "the shortcuts card has no grip")
-        assert(Write(cardSpec, 24) and qol.size == 24, "the card grip did not write the shortcuts' size")
-        -- The card wears the module's QoL look, as the button does (MSUF_Suite/Core/QoLCardPalette.lua):
-        -- the fill in the look's background, the stripe and the glyph in its accent.
-        for _, look in ipairs({ 3, 1 }) do
-            qol.look = look
-            Refresh()
-            local style = Suite.QoLVisualStyles[look]
-            local fill, stripe, glyph = card.fill.colorTexture, card.stripe.colorTexture, card.glyph.textColor
-            local r, g, b = Suite.RGB(style.background)
-            local ar, ag, ab = Suite.RGB(style.accent)
-            assert(fill and fill[1] == r and fill[2] == g and fill[3] == b and fill[4] == 0.95,
-                "the shortcuts card's fill is not the look's background (look " .. look .. ")")
-            assert(stripe and stripe[1] == ar and stripe[2] == ag and stripe[3] == ab and glyph and glyph[1] == ar
-                and glyph[2] == ag and glyph[3] == ab, "the shortcuts card's stripe and glyph are not the look's accent")
-        end
-        ran[#ran + 1] = "shortcuts"
-    end
-    qol.enabled = false
+    assert(Handle("landingShortcuts") == nil, "the preview still draws a shortcuts card")
+    Suite.Suite.Config("mapLandingShortcuts").enabled = false
 end
+assert(P.MinimapAdapter.PartOfHandle("outerBorder") == "border", "the outer frame ring does not select the border")
 -- The day/night ring (Forever): drawn on the rim while it is on, selectable, with the game's living sky.
 if not retail and env.C_Texture.GetAtlasInfo("UI-HUD-Minimap-Frame-Cycle") then
     config.showDayNight = true

@@ -481,7 +481,7 @@ B.Add("cursorEffects", Choice("look", "MSUF style", 5,
 
 B.Module("mapLandingShortcuts", {
     title = "Expansion shortcuts",
-    description = "Open expansion, Great Vault, Adventure Guide and map pages from a small menu by the minimap.",
+    description = "Right-click the expansion button for Great Vault, Adventure Guide and world map shortcuts.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
         if NS.Client.isForever then return false, "Expansion shortcuts are available only in Retail" end
@@ -489,13 +489,9 @@ B.Module("mapLandingShortcuts", {
     end,
 })
 B.Section("mapLandingShortcuts", "expansion_shortcuts", "Expansion shortcuts", {
-    Bool("showLandingPage", "Include expansion landing page", true),
     Bool("showVault", "Include Great Vault", true),
     Bool("showJournal", "Include Adventure Guide", true),
     Bool("showMap", "Include world map", true),
-    Number("size", "Button size", 18, 14, 32),
-    Number("offsetX", "Horizontal offset", 4, -60, 60),
-    Number("offsetY", "Vertical offset", 0, -60, 60),
 })
 
 B.Module("combatPetStatus", {

@@ -48,6 +48,11 @@ local titles, listGroups = {}, {}
 for i = 1, #spec.groupTitles, 2 do titles[spec.groupTitles[i]] = spec.groupTitles[i + 1] end
 for _, group in ipairs(spec.listGroups) do listGroups[group.id] = group end
 Check(listGroups.global and listGroups.global.title == nil, "global list group must have no title (N2)")
+-- Owner 2026-12-11: Frame, Text and one Buttons group for Blizzard's and the Suite's buttons.
+local groupNames = {}
+for _, group in ipairs(spec.listGroups) do groupNames[#groupNames + 1] = group.id .. "=" .. tostring(group.title) end
+Check(table.concat(groupNames, " ") == "global=nil map=Frame texts=Text buttons=Buttons",
+    "list groups: " .. table.concat(groupNames, " "))
 local parts, byKey, owner, listedCount = {}, {}, {}, {}
 local part
 for _, chunk in ipairs(spec.data) do
@@ -77,6 +82,12 @@ for _, chunk in ipairs(spec.data) do
     end
 end
 Check(parts[1] and parts[1].key == spec.global and parts[1].listGroup == "global", "global part must come first")
+local buttons = {}
+for _, p in ipairs(parts) do
+    if p.listGroup == "buttons" and not p.row.checklist then buttons[#buttons + 1] = p.key end
+end
+Check(table.concat(buttons, " ") == "buttonRow tracking calendar difficulty queueStatus zoom folio drawer specialization",
+    "buttons order: " .. table.concat(buttons, " "))
 for key, count in pairs(listedCount) do Check(count == 1, key .. " listed " .. count .. " times") end
 
 ------------------------------------------------------------------ dropped, hints, catalog keys
@@ -235,7 +246,7 @@ end
 local preview = Read(folder .. "MinimapPreview.lua") .. Read(folder .. "MinimapPreviewPaint.lua")
 local extras = Read(folder .. "MinimapPreviewExtras.lua")
 local existing = { ornament = true }
--- MinimapPreviewExtras.lua: the rings, the weather icon, the shortcuts card, the day/night ring.
+-- MinimapPreviewExtras.lua: the rings, the weather icon, the day/night ring.
 for key in (extras:match("local RINGS = {(.-)}%s") or ""):gmatch('{ "(%w+)", "') do existing[key] = true end
 for key in extras:gmatch('ui%.Target%("(%w+)"') do existing[key] = true end
 for key in extras:gmatch('SelectOnly%(ui, %w+, "(%w+)"') do existing[key] = true end
@@ -278,7 +289,7 @@ for key, record in pairs(owner) do
     end
 end
 -- Every size PreviewMeta gives a grip (text widths, the mouseover size, glow and plate, the weather
--- icon, the shortcuts card included) is preview geometry: no number field or slider for it.
+-- icon included) is preview geometry: no number field or slider for it.
 for key in pairs(edited) do
     Check(owner[key] and owner[key].geometry and not owner[key].number, "PreviewMeta edits " .. key .. ", no geometry key")
 end
@@ -318,6 +329,10 @@ if framework then
         end
         Check(not R.PreviewEdited(R.Setting("borderSize")), "real registry: border thickness became geometry")
         Check(R.Part("ornament") and R.Part("ornament").key == "artwork", "real registry: retired element keys")
+        -- Owner 2026-12-11: the outer frame is a group of the border, the shortcuts live on the expansion button.
+        Check(R.Part("outerBorder") and R.Part("outerBorder").key == "border", "real registry: outer frame not on the border")
+        Check(flavor == "forever" or R.Part("landingShortcuts") and R.Part("landingShortcuts").key == "folio",
+            "real registry: shortcuts not on folio")
         frameworkNote = "ok (" .. path .. ")"
     else
         frameworkNote = "not found"

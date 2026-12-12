@@ -359,10 +359,9 @@ for _, forever in ipairs({ false }) do
     CheckTooltip(modules)
     local minimap = modules.minimap
     local shortcuts = modules.mapLandingShortcuts
-    assert(shortcuts.enabled and shortcuts.showLandingPage and shortcuts.showVault and shortcuts.showJournal
-        and shortcuts.showMap and shortcuts.size >= 24 and shortcuts.offsetY == shortcuts.size
+    assert(shortcuts.enabled and shortcuts.showVault and shortcuts.showJournal and shortcuts.showMap
         and minimap.showLanding == 1 and minimap.landingY == 34,
-        "expansion shortcuts must stay visible and sit above the map readouts")
+        "the expansion shortcuts must stay on and the expansion button above the map readouts")
     assert(loadfile(root .. "/MSUF_Suite/Core/MinimapElements.lua"))("MSUF_Suite", Suite)
     local size, x, y = Suite.MinimapElements.QueueLayout(minimap)
     local radius = size / 2

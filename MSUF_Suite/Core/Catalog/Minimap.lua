@@ -202,10 +202,10 @@ B.Section(id, "shape", "Shape, border and shadow", {
     Number("outerBorderSize", "Outer border size (px)", 0, 0, 6),
     Number("outerBorderGap", "Outer border gap (px)", 4, 0, 20),
     Color("outerBorderColor", "Outer border color", "000000"),
-    Number("borderAlpha", "Border opacity (percent)", 100, 0, 100, 5),
+    Number("borderAlpha", "Border opacity (%)", 100, 0, 100, 5),
     Number("shadowSize", "Outer shadow size (px)", 0, 0, 24),
     Color("shadowColor", "Outer shadow color", "000000"),
-    Number("shadowAlpha", "Outer shadow opacity (percent)", 45, 0, 100, 5),
+    Number("shadowAlpha", "Outer shadow opacity (%)", 45, 0, 100, 5),
 })
 -- A preset writes ordinary settings so every result can be tuned afterwards.
 -- The texture paths are Suite-owned original art; Custom accepts a local WoW
@@ -290,8 +290,8 @@ B.Section(id, "style_art", "Decorative border", {
     Choice("styleTexture", "Border artwork", clean.styleTexture, NS.MinimapStyleTextureNames),
     String("styleTexturePath", "Custom texture path or file ID", clean.styleTexturePath, 260),
     Color("styleColor", "Artwork color", clean.styleColor),
-    Number("styleAlpha", "Artwork opacity (percent)", clean.styleAlpha, 0, 100, 5),
-    Number("styleScale", "Artwork scale (percent)", clean.styleScale, 60, 200),
+    Number("styleAlpha", "Artwork opacity (%)", clean.styleAlpha, 0, 100, 5),
+    Number("styleScale", "Artwork scale (%)", clean.styleScale, 60, 200),
     Number("styleX", "Artwork horizontal offset", clean.styleX, -100, 100),
     Number("styleY", "Artwork vertical offset", clean.styleY, -100, 100),
     Choice("stylePlacement", "Artwork layer", clean.stylePlacement, { "Above the map", "Behind the map" }),
@@ -301,13 +301,13 @@ B.Section(id, "style_art", "Decorative border", {
 B.Section(id, "style_glow", "Outer glow", {
     Bool("styleGlow", "Show outer glow", clean.styleGlow),
     Color("styleGlowColor", "Glow color", clean.styleGlowColor),
-    Number("styleGlowAlpha", "Glow opacity (percent)", clean.styleGlowAlpha, 0, 100, 5),
-    Number("styleGlowScale", "Glow scale (percent)", clean.styleGlowScale, 100, 200),
+    Number("styleGlowAlpha", "Glow opacity (%)", clean.styleGlowAlpha, 0, 100, 5),
+    Number("styleGlowScale", "Glow scale (%)", clean.styleGlowScale, 100, 200),
 })
 B.Section(id, "style_backdrop", "Background plate", {
     Bool("styleBackdrop", "Show background plate", clean.styleBackdrop),
     Color("styleBackdropColor", "Plate color", clean.styleBackdropColor),
-    Number("styleBackdropAlpha", "Plate opacity (percent)", clean.styleBackdropAlpha, 0, 100, 5),
+    Number("styleBackdropAlpha", "Plate opacity (%)", clean.styleBackdropAlpha, 0, 100, 5),
     Number("styleBackdropPadding", "Plate padding", clean.styleBackdropPadding, 0, 32),
 })
 B.Section(id, "behavior", "Map behavior", {
@@ -324,7 +324,7 @@ B.Section(id, "behavior", "Map behavior", {
 })
 B.Section(id, "visibility", "Map visibility", {
     Choice("visibility", "Show the minimap", 1, { "Always", "In combat", "Out of combat", "Mouseover", "Never" }),
-    Number("mapOpacity", "Map opacity (percent)", 100, 10, 100),
+    Number("mapOpacity", "Map opacity (%)", 100, 10, 100),
     Bool("hidePetBattle", "Hide during pet battles", false),
     Bool("hideVehicle", "Hide in vehicles", false),
     Choice("hideInstances", "Hide inside instances", NS.MinimapInstanceHide.NEVER,
@@ -439,7 +439,7 @@ for _, field in ipairs(infoFields) do
     Info(Choice(prefix .. "Outline", "Text outline", 2, { "None", "Outline", "Thick outline", "Monochrome outline" }))
     Info(Choice(prefix .. "Rendering", "Font rendering", NS.FontRendering.SLUG, { "Smooth", "Sharp / pixel", "Slug" }))
     Info(Bool(prefix .. "Shadow", "Text shadow"))
-    Info(Number(prefix .. "ShadowOpacity", "Shadow opacity (percent)", 100, 20, 100, 5))
+    Info(Number(prefix .. "ShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5))
     Info(Choice(prefix .. "ShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }))
     Info(Color(prefix .. "Color", "Text color", "ffffff"))
     Info(Bool(prefix .. "ClassColor", "Use class color"))
@@ -482,8 +482,8 @@ InfoOption("Coordinates", Number("infoCoordinatesDecimals", "Coordinate decimal 
 InfoOption("Durability", Bool("infoDurabilityIcon", "Show durability icon", true))
 InfoOption("Durability", Choice("infoDurabilityMode", "Durability value", 1, { "Lowest equipped item", "Combined equipped durability" }))
 InfoOption("Durability", Bool("infoDurabilityStatusColors", "Use durability status colors", true))
-InfoOption("Durability", Number("infoDurabilityBad", "Low durability threshold (percent)", 20, 0, 100))
-InfoOption("Durability", Number("infoDurabilityWarning", "Medium durability threshold (percent)", 50, 0, 100))
+InfoOption("Durability", Number("infoDurabilityBad", "Low durability threshold (%)", 20, 0, 100))
+InfoOption("Durability", Number("infoDurabilityWarning", "Medium durability threshold (%)", 50, 0, 100))
 for _, spec in ipairs({
     { "Good", "High durability color", "75d36f" },
     { "Warning", "Medium durability color", "ffd166" },
@@ -507,7 +507,7 @@ B.Section(id, "info_colors", "Performance colors", {
     Color("infoBadColor", "Bad status color", "ff6677"),
 })
 B.Section(id, "info_tooltips", "Hover details", {
-    Number("tooltipScale", "Minimap tooltip scale (percent)", 100, 50, 200, 5),
+    Number("tooltipScale", "Minimap tooltip scale (%)", 100, 50, 200, 5),
     Choice("tooltipInstanceKind", "Instance lockout filter", 1, { "Raids and dungeons", "Raids", "Dungeons" }),
     Bool("tooltipExpired", "Include expired lockouts"),
     Bool("tooltipWorldBosses", "Include world bosses", true),
@@ -523,7 +523,7 @@ for _, rule in ipairs({
     Choice("infoDifficultyOutline", "Text outline", 2, { "None", "Outline", "Thick outline", "Monochrome outline" }),
     Choice("infoDifficultyRendering", "Font rendering", NS.FontRendering.SLUG, { "Smooth", "Sharp / pixel", "Slug" }),
     Bool("infoDifficultyShadow", "Text shadow"),
-    Number("infoDifficultyShadowOpacity", "Shadow opacity (percent)", 100, 20, 100, 5),
+    Number("infoDifficultyShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
     Choice("infoDifficultyShadowDistance", "Shadow distance", 1, { "1 px", "2 px" }),
     Bool("infoDifficultyColors", "Color by difficulty", true),
     Color("infoDifficultyColor", "Text color", "ffffff"),

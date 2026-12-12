@@ -7,10 +7,11 @@ local _, P = ...
 --   SelectInPreview / Select / CurrentPart / Hover  the preview selection
 --   LayerOptions, OpenLayer                         the Layer chip's layer (MSUF's overview; the Suite's menu on an older host)
 --   Blocker / ReasonText                            what keeps a part off
---   Outline                                         the Outline chip (border, outer frame)
+--   PartLabel                                       "· Suite" on the part the Suite adds
+--   Outline                                         the Outline chip (border)
 --   Editors / BasicsRows / Overlays                 preset tiles, icon skin status,
 --                                                   text style copy, the expansion
---                                                   shortcuts (another catalog module),
+--                                                   button's right-click menu (another catalog module),
 --                                                   the kept and hidden addon buttons, the merged
 --                                                   rows (Pages/MergedRows.lua)
 --   WritePresence / RowShown                        the list switch of a part with a "Show as"
@@ -161,20 +162,17 @@ end
 -- What keeps a part off besides its own switch: another setting, a moved
 -- element (drawer, group finder) or an addon collector.
 function Adapter.Blocker(_, part)
-    if part.key == "landingShortcuts" then
-        return P.Available(QOL) and not P.Get(QOL, "enabled") and { qol = true } or nil
-    end
     local Elements = P.MinimapElements
     local def = Elements and Elements.BY_KEY[ElementKey(part)]
     if not def or not Elements.Applies(nil, def) then return nil end
     return Elements.Blocker(nil, def)
 end
 
-function Adapter.ReasonText(reason)
-    if type(reason) == "table" and reason.qol then
-        return Tr("Hidden by: %s"):format(Tr(P.catalog[QOL].rules.enabled.label))
-    end
-    return P.MinimapElements.ReasonText(reason)
+function Adapter.ReasonText(reason) return P.MinimapElements.ReasonText(reason) end
+
+-- The part the Suite adds itself (owner 2026-12-11): its name ends in "· Suite".
+function Adapter.PartLabel(part)
+    if part.key == "specialization" then return Tr("%s · Suite"):format(Tr(part.label)) end
 end
 
 ------------------------------------------------------------------ list switch of a merged part
@@ -206,7 +204,8 @@ end
 Adapter.RowShown = MR.RowShown(ID)
 
 ------------------------------------------------------------------ chips
-local OUTLINE = { border = "borderSize", outerBorder = "outerBorderSize" }
+-- One focus per part: the overview it opens also lists the outer frame's size.
+local OUTLINE = { border = "borderSize" }
 function Adapter.Outline(part) return OUTLINE[part.key] end
 
 ------------------------------------------------------------------ search words
@@ -220,17 +219,23 @@ local WORDS = {
     tracking = "tracking menu", calendar = "date events day number text button", mail = "post inbox",
     crafting = "orders work order", difficulty = "instance flag heroic mythic dungeon raid text icon",
     buttonRow = "event banner", queueStatus = "queue eye lfg group finder button dungeon",
-    zoom = "plus minus buttons scroll", folio = "expansion landing omnium",
+    zoom = "plus minus buttons scroll", folio = "expansion landing omnium shortcuts great vault journal map page",
     drawer = "drawer libdbicon collect addons compartment launchers",
     specialization = "spec loot menu",
-    landingShortcuts = "expansion shortcuts great vault journal map landing page",
 }
 function Adapter.Words(partKey) return WORDS[partKey] end
 
 ------------------------------------------------------------------ editors
--- The expansion shortcuts are the mapLandingShortcuts module's own settings
--- (QualityOfLifeOwners puts them on this page): a row of that module.
-local function QolRule(key) return P.catalog[QOL] and P.catalog[QOL].rules[(key:gsub("^" .. QOL .. ":", ""))] end
+-- The expansion button's right-click menu is the mapLandingShortcuts module's own settings
+-- (QualityOfLifeOwners puts them on this page): a row of that module. Its switch is named
+-- by the module (the catalog's "Enable module" says nothing).
+local function QolRule(key)
+    local module = P.catalog[QOL]
+    local name = key:gsub("^" .. QOL .. ":", "")
+    local rule = module and module.rules[name]
+    if rule and name == "enabled" then return setmetatable({ label = module.title }, { __index = rule }) end
+    return rule
+end
 
 -- Both searches find the shortcuts' settings by their module's labels (they
 -- have no minimap rule); a hit naming the module's own setting key lands on
@@ -258,19 +263,11 @@ local function QolRow(env, row, spec)
     return y
 end
 
--- The Basics rows of the shortcuts part (its basics settings, as rule rows of their module).
-local function QolBasics()
-    local rows, mod = {}, Module()
-    local part = Registry().Part("landingShortcuts")
-    if not (part and P.Available(QOL)) then return rows end
-    for _, group in ipairs(Registry().GroupsFor(part)) do
-        for _, key in ipairs(Registry().SettingsFor(part, group)) do
-            local record, rule = Registry().Setting(key), QolRule(key)
-            local data = record and record.basics and rule and P.RuleRow(PAGE, QOL, rule, nil, mod.prefix .. "landingShortcuts_" .. group.id)
-            if data then rows[#rows + 1] = data end
-        end
-    end
-    return rows
+-- The Basics row of one right-click menu setting (a rule row of its module).
+local function QolBasics(key, record)
+    local rule = P.Available(QOL) and QolRule(key)
+    local group = record.group
+    return { rule and P.RuleRow(PAGE, QOL, rule, nil, Module().prefix .. group.part.key .. "_" .. group.id) or nil }
 end
 Adapter.BasicsRows = { qolRule = QolBasics }
 

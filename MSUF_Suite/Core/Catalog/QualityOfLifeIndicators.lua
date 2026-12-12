@@ -349,7 +349,6 @@ NS.SuiteCatalog.skyriding.rules.speedMax.enableKey = "showSpeed"
 NS.SuiteCatalog.skyriding.rules.thrillSpeed.enableKey = "showSpeed"
 
 for _, entry in ipairs({
-    { "mapLandingShortcuts", "expansion_shortcuts", "Expansion shortcuts" },
     { "combatPetStatus", "pet_status", "Pet status warning" },
     { "combatMovementCue", "movement_cue", "Movement ability cue" },
     { "burningRushCue", "burning_rush_cue", "Burning Rush cue" },

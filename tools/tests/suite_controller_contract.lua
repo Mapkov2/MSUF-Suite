@@ -66,7 +66,7 @@ Support.Load(root, "MSUF_Suite", Suite, "Core/MinimizedWindows.lua")
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/ProfileVariants.lua"))("MSUF_Suite", Suite)
-for _, id in ipairs({ "cursorEffects", "mapLandingShortcuts",
+for _, id in ipairs({ "cursorEffects",
     "combatStatsHUD", "combatPetStatus", "combatMovementCue", "burningRushCue",
     "loadoutReminder", "lootToastFilter", "groupBloodlust", "innervateCue",
     "durabilityAlert", "battleRes" }) do

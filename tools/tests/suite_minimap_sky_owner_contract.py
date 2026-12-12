@@ -5,9 +5,10 @@ ring for the live minimap (MSUF_Suite_Minimap/DielSky.lua) and for the minimap
 options preview (MSUF_Suite_Options/Pages/Minimap/MinimapPreviewExtras.lua,
 which draws without the minimap addon). The painter returns on Retail before
 it defines anything, so Retail neither loads nor shows a sky.
-MSUF_Suite/Core/QoLCardPalette.lua colours the Quality of Life cards and the
-preview's expansion shortcuts card. Both load with the core (the manifest's
-shared group) and exist once: no other Suite file keeps a copy of either.
+MSUF_Suite/Core/QoLCardPalette.lua colours the Quality of Life cards. Both load
+with the core (the manifest's shared group) and exist once: no other Suite file
+keeps a copy of either. The expansion shortcuts are a right-click menu on
+Blizzard's expansion button (owner 2026-12-11): no card, in the game or the preview.
 The behaviour is checked by suite_minimap_diel_sky_contract.lua (runtime) and
 suite_minimap_basics_view_contract.lua (preview, both clients).
 
@@ -29,7 +30,7 @@ SHORTCUTS = "MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua"
 SKY_MARKS = ("UI-HUD-Minimap-Frame-Cycle", "UI-HUD-Minimap-DayCycle", "SkyStars", "SkyClouds", "SkyMoon",
              "SkyRain", "STORM_INTENSITY", "MOON.size")
 # Marks of the card palette: the card alphas and the palette lookups.
-PALETTE_MARKS = ("CARD_ALPHA", "looks[index] or looks[1]", "looks[config and config.look]", "function Palette.PaintShortcuts")
+PALETTE_MARKS = ("CARD_ALPHA", "looks[index] or looks[1]", "looks[config and config.look]")
 PAINTER_CALLS = ("Sky.Build(", "Sky.Size(", "Sky.ReadWeather(", "Sky.ApplyWeather(", "Sky.Paint(")
 failures = []
 
@@ -92,15 +93,16 @@ check("local Sky = NS.MinimapSky" in sources[RUNTIME], RUNTIME + " does not take
 check("local Sky = Suite.MinimapSky" in sources[PREVIEW], PREVIEW + " does not take the core painter")
 check("Sky.Motion(" in sources[PREVIEW], PREVIEW + " does not play the painter's weather motion")
 
-# The runtime card and the preview card share the palette's shortcuts look.
 check("local Palette = suite.QoLCardPalette" in sources[BOOTSTRAP]
       and "S.QoLStyle, S.QoLPalette, S.QoLColor, S.PaintQoLCard = Palette.Style, Palette.ByIndex, Palette.Color, "
-          "Palette.Paint" in sources[BOOTSTRAP]
-      and "S.PaintQoLShortcuts = Palette.PaintShortcuts" in sources[BOOTSTRAP],
+          "Palette.Paint" in sources[BOOTSTRAP],
       BOOTSTRAP + " does not publish the core's QoL card palette")
-check("S.PaintQoLShortcuts(c, self.panel, self.border, self.glyph)" in sources[SHORTCUTS],
-      SHORTCUTS + " does not paint its button through the shared palette")
-check("Suite.QoLCardPalette.PaintShortcuts(" in sources[PREVIEW], PREVIEW + " does not paint its card through the shared palette")
+# The expansion shortcuts draw nothing of their own: no shortcuts painter, card or frame.
+for rel, text in sources.items():
+    check("PaintShortcuts" not in text and "PaintQoLShortcuts" not in text, rel + " keeps a shortcuts card painter")
+check("CreateFrame" not in sources[SHORTCUTS] and "S.QoLCard(" not in sources[SHORTCUTS],
+      SHORTCUTS + " builds a frame of its own")
+check("landingShortcuts" not in sources[PREVIEW], PREVIEW + " still draws the shortcuts card")
 
 if failures:
     print("\n".join("FAIL " + failure for failure in failures))

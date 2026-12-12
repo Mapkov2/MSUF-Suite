@@ -26,13 +26,13 @@ local function Unit(entry)
 end
 
 local function Data(item)
-    local module, key = P.MinimapPreviewMeta.Split(item.id)
+    local key = item.id
     local opts = { label = Tr(Label(item.entry, item.kind)), unit = Unit(item.entry) }
     if item.entry.sample == "mouseover" then
         opts.get = function() return P.MinimapPreviewTools.SizeValue(key) end
         opts.set = function(value) return P.MinimapPreviewTools.WriteSize(key, value) end
     end
-    return P.PreviewFields.Rule(module, key, opts)
+    return P.PreviewFields.Rule("minimap", key, opts)
 end
 
 -- The fields of the selected handle (none without one); returns their height.

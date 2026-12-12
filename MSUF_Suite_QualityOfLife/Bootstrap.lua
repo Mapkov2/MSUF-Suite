@@ -3,14 +3,11 @@ local suite = assert(_G.MSUFSuite, 'MSUF_Suite is required')
 private.NS, private.Suite = suite, suite.Suite
 local S = private.Suite
 
--- The QoL card palette (MSUF_Suite/Core/QoLCardPalette.lua; the minimap
--- preview's expansion shortcuts card shares it): the module's look
+-- The QoL card palette (MSUF_Suite/Core/QoLCardPalette.lua): the module's look
 -- (S.QoLStyle), a look by its index (S.QoLPalette), one colour on a texture
--- (S.QoLColor), a module card's fill and frame lines (S.PaintQoLCard) and the
--- expansion shortcuts button's colours (S.PaintQoLShortcuts).
+-- (S.QoLColor) and a module card's fill and frame lines (S.PaintQoLCard).
 local Palette = suite.QoLCardPalette
 S.QoLStyle, S.QoLPalette, S.QoLColor, S.PaintQoLCard = Palette.Style, Palette.ByIndex, Palette.Color, Palette.Paint
-S.PaintQoLShortcuts = Palette.PaintShortcuts
 
 -- The warning sound of the alerts that offer one ("Play a warning sound",
 -- config.sound).

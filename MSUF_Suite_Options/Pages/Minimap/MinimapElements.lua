@@ -168,7 +168,7 @@ function Elements.ReasonText(blocker)
     if type(blocker) == "table" and blocker.moved then return Tr("Shown in: %s"):format(Tr(MOVED_TO[blocker.moved])) end
     if type(blocker) == "table" then return Tr("%s manages your addon buttons while it is loaded."):format(blocker.collector) end
     local rule = type(blocker) == "string" and P.catalog[ID].rules[blocker]
-    if rule then return Tr("Hidden by: %s"):format(Tr(rule.label or blocker)) end
+    if rule then return Tr("Off because: %s"):format(Tr(rule.label or blocker)) end
     return Tr("Unavailable with the current settings.")
 end
 

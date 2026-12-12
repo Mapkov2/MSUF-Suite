@@ -233,8 +233,9 @@ cursor:Disable()
 assert(not cursor.host.shown and not cursor.host.scripts.OnUpdate,
     "disabled cursor left its per-frame position callback running")
 
-local menuRoot
-MenuUtil = { CreateContextMenu = function(_, builder)
+local menuRoot, menuOwner
+MenuUtil = { CreateContextMenu = function(owner, builder)
+    menuOwner = owner
     local function Node()
         local node = { children = {} }
         function node:CreateTitle() end
@@ -256,50 +257,94 @@ MenuUtil = { CreateContextMenu = function(_, builder)
     menuRoot = Node()
     builder(nil, menuRoot)
 end }
+-- The expansion shortcuts are a right-click on Blizzard's expansion button: HookScript only, once per
+-- button; no frame of their own and no write to Blizzard's button.
 local landing = assert(installed.mapLandingShortcuts)
 landing.active, landing.context = true, Context()
 combat = false
-landing.config = { showLandingPage = true, showVault = true,
-    showJournal = true, showMap = true, size = 18, offsetX = 4, offsetY = 0 }
+landing.config = { showVault = true, showJournal = true, showMap = true }
 local native = ExpansionLandingPageMinimapButton
 local nativeClick = native.scripts.OnClick
+local function Forbid(frame)
+    for _, name in ipairs({ "SetScript", "RegisterForClicks", "SetPoint", "ClearAllPoints", "SetSize", "SetParent" }) do
+        frame[name] = function() error("the shortcuts called " .. name .. " on Blizzard's expansion button") end
+    end
+end
+local function Fields(frame)
+    local count = 0
+    for _ in pairs(frame) do count = count + 1 end
+    return count
+end
+Forbid(native)
+local hooks, HookScript = 0, native.HookScript
+function native:HookScript(name, value) hooks = hooks + 1 return HookScript(self, name, value) end
+local fields = Fields(native)
 ExpansionLandingPageMinimapButton = nil
 landing:Enable()
-assert(not landing.button and landing.context.events.ADDON_LOADED,
-    "landing shortcut must wait for Blizzard's lazy-loaded native button")
+assert(not native.scripts.hook_OnMouseUp and landing.context.events.ADDON_LOADED,
+    "landing shortcuts must wait for Blizzard's lazy-loaded native button")
 ExpansionLandingPageMinimapButton = native
 landing.context.events.ADDON_LOADED(landing, "ADDON_LOADED", "Blizzard_MidnightLandingPage")
+local onMouseUp, onEnter = native.scripts.hook_OnMouseUp, native.scripts.hook_OnEnter
+assert(onMouseUp and onEnter and native.scripts.OnClick == nativeClick and Fields(native) == fields,
+    "the shortcuts must hook Blizzard's button without touching its click or fields")
+landing:Refresh()
 landing:Enable()
-assert(landing.button.shown and ExpansionLandingPageMinimapButton.scripts.OnClick == nativeClick,
-    "landing shortcuts replaced Blizzard's native click")
-landing.button.scripts.OnClick(landing.button)
-assert(#menuRoot.children == 4, "landing context did not expose four native destinations")
+assert(native.scripts.hook_OnMouseUp == onMouseUp and native.scripts.hook_OnEnter == onEnter
+    and hooks == 2, "the shortcuts hooked Blizzard's button more than once")
+menuRoot = nil
+onMouseUp(native, "LeftButton")
+onMouseUp(native, "MiddleButton")
+assert(menuRoot == nil, "a button other than the right one opened the shortcuts")
+onMouseUp(native, "RightButton")
+assert(menuRoot and #menuRoot.children == 3, "a right-click did not open the three wanted shortcuts")
+assert(menuOwner == UIParent, "the menu is owned by Blizzard's button, so it closes when a mouseover button hides")
+for _, entry in ipairs(menuRoot.children) do entry.callback() end
+assert(landingOpens == 0 and vaultOpens == 1 and journalOpens == 1 and mapOpens == 1,
+    "the right-click menu did not call the native page openers")
+landing.config.showJournal = false
+onMouseUp(native, "RightButton")
+assert(#menuRoot.children == 2 and menuRoot.children[2].name == "World map", "a switched-off entry stayed in the menu")
+landing.config.showVault, landing.config.showMap = false, false
+menuRoot = nil
+onMouseUp(native, "RightButton")
+assert(menuRoot == nil, "a right-click opened a menu without entries")
+landing.config.showVault, landing.config.showJournal, landing.config.showMap = true, true, true
+combat = true
+onMouseUp(native, "RightButton")
+assert(menuRoot.children[1].enabled == false and menuRoot.children[3].enabled == false,
+    "the shortcuts stayed enabled during combat")
 menuRoot.children[1].callback()
-menuRoot.children[2].callback()
-menuRoot.children[3].callback()
-menuRoot.children[4].callback()
-assert(landingOpens == 1 and vaultOpens == 1 and journalOpens == 1 and mapOpens == 1,
-    "landing menu did not call native page openers")
-combat = true
-landing.button.scripts.OnClick(landing.button)
-assert(menuRoot.children[1].enabled == false and menuRoot.children[4].enabled == false,
-    "landing shortcuts stayed enabled during combat")
-menuRoot.children[2].callback()
-assert(vaultOpens == 1, "combat guard did not protect landing shortcut")
+assert(vaultOpens == 1, "the combat guard did not protect the shortcuts")
 combat = false
-ExpansionLandingPageMinimapButton:Hide()
-ExpansionLandingPageMinimapButton.scripts.hook_OnHide()
-assert(not landing.button.shown, "landing shortcut remained after native button hid")
-landing:Disable()
-ExpansionLandingPageMinimapButton:Show()
-combat = true
-landing:Enable()
-assert(not landing.button.shown and landing.context.events.PLAYER_REGEN_ENABLED,
-    "landing shortcuts changed native-adjacent layout during combat")
+-- One tooltip line on Blizzard's own tooltip, only while it owns the shared tooltip.
+local tooltipOwner, lines, shows = native, {}, 0
+GameTooltip.IsOwned = function(_, owner) return owner == tooltipOwner end
+GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
+GameTooltip.Show = function() shows = shows + 1 end
+onEnter(native)
+assert(lines[1] == "Right-click: shortcuts" and #lines == 1 and shows == 1, "the tooltip has no right-click line")
+tooltipOwner = nil
+onEnter(native)
+assert(#lines == 1 and shows == 1, "the line joined a tooltip Blizzard's button does not own")
+-- Off: the hooks stay (they cannot be removed) and do nothing.
+tooltipOwner, landing.active, menuRoot = native, false, nil
+onMouseUp(native, "RightButton")
+onEnter(native)
+assert(menuRoot == nil and #lines == 1, "the shortcuts acted while the module is off")
+landing.active = true
+-- In combat lockdown the hook waits for the combat's end.
+local later = Region()
+Forbid(later)
+ExpansionLandingPageMinimapButton, combat = later, true
+landing:Refresh()
+assert(not later.scripts.hook_OnMouseUp and landing.context.events.PLAYER_REGEN_ENABLED,
+    "the shortcuts hooked Blizzard's button in combat lockdown")
 combat = false
 landing.context.events.PLAYER_REGEN_ENABLED(landing)
-assert(landing.button.shown, "deferred landing shortcut did not resume after combat")
-landing:Disable()
+assert(later.scripts.hook_OnMouseUp and not landing.context.events.PLAYER_REGEN_ENABLED,
+    "the deferred hook did not follow after combat")
+ExpansionLandingPageMinimapButton = native
 
 local hud = assert(installed.combatStatsHUD)
 local TimerContext = Support.ModuleTimers(root, suite, ns)

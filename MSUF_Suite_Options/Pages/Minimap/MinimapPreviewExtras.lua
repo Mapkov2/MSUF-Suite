@@ -9,10 +9,6 @@ local _, P = ...
 --               ring there, so every ring stays reachable.
 --   Weather icon  with Weather display "Icon and text" the icon is a handle
 --               of its own (its size grip); its drag moves the whole weather.
---   Shortcuts   the expansion shortcuts card beside the expansion button
---               (MSUF_Suite_QualityOfLife/MapLandingShortcuts.lua: TOPLEFT at
---               the button's BOTTOMRIGHT plus its offsets, its size, its look
---               in the module's QoL palette, MSUF_Suite/Core/QoLCardPalette.lua).
 --   Day/night   WoW Forever's day/night ring on the rim, placed as
 --               MSUF_Suite_Minimap/Elements.lua LayoutDiel places it, with the
 --               game's living sky (MSUF_Suite/Core/MinimapSky.lua, the painter
@@ -21,8 +17,7 @@ local _, P = ...
 --               it has something to show (Extras.SampleShown).
 -- Built once with the canvas, painted with it; nothing runs per frame. The
 -- sky's motion plays on the page's preview driver (Extras.Motion).
-local Suite, T = P.Suite, P.T
-local ID, QOL = "minimap", "mapLandingShortcuts"
+local Suite = P.Suite
 local HANDLE_COLOR = { 0.30, 0.74, 1.00 }
 local RINGS = { { "plate", "Backdrop" }, { "glow", "Glow" }, { "outerBorder", "Outer frame" }, { "shadow", "Shadow" } }
 -- The direction LayoutDiel puts the ring in (Blizzard_Minimap/Camelot/Diel.lua).
@@ -157,45 +152,6 @@ local function PaintWeatherIcon(ui, config)
     icon.handle:SetShown(shown == true)
 end
 
------------------------------------------------------------------- the expansion shortcuts card
-local function BuildShortcuts(ui)
-    local card = ui.Target("landingShortcuts", "Expansion shortcuts", 18, 18)
-    card.fill = card:CreateTexture(nil, "BACKGROUND")
-    card.fill:SetAllPoints(card)
-    card.stripe = card:CreateTexture(nil, "BORDER")
-    card.stripe:SetPoint("TOPLEFT", card, "TOPLEFT")
-    card.stripe:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT")
-    card.stripe:SetWidth(2)
-    -- The runtime card's glyph: three ASCII periods, in every WoW font.
-    card.glyph = T.Font(card, "GameFontHighlightSmall", "...", T.colors.text)
-    card.glyph:SetPoint("CENTER", card, "CENTER", 0, 1)
-    card:Hide()
-    ui.shortcuts = card
-end
-
--- Shown as the runtime shows it: the module on, one menu entry or more, the expansion button drawn.
-local function ShortcutsWanted(folio)
-    if not (folio and folio.button:IsShown() and P.Available(QOL) and P.Get(QOL, "enabled")) then return false end
-    return P.Get(QOL, "showLandingPage") or P.Get(QOL, "showVault") or P.Get(QOL, "showJournal") or P.Get(QOL, "showMap")
-end
-
-local function PaintShortcuts(ui)
-    local card, folio = ui.shortcuts, Item(ui.iconItems, "folio")
-    local shown = ui.ShowLayer("landingShortcuts", ShortcutsWanted(folio) and true or false)
-    card:SetShown(shown)
-    if not shown then return end
-    local scale, rules = ui.art.scale or 1, P.catalog[QOL].rules
-    local size = (tonumber(P.Get(QOL, "size")) or rules.size.default) * scale
-    card:SetSize(size, size)
-    card:ClearAllPoints()
-    card:SetPoint("TOPLEFT", folio.button, "BOTTOMRIGHT", (tonumber(P.Get(QOL, "offsetX")) or 0) * scale,
-        (tonumber(P.Get(QOL, "offsetY")) or 0) * scale)
-    local font = card.glyph:GetFont()
-    if font then card.glyph:SetFont(font, math.max(6, 13 * scale), "OUTLINE") end
-    -- The runtime card's colours: the module's look, an accent stripe and glyph.
-    Suite.QoLCardPalette.PaintShortcuts(P.S.Config(QOL), card.fill, card.stripe, card.glyph)
-end
-
 ------------------------------------------------------------------ the day/night ring (WoW Forever)
 -- The ring is a handle above the sky's own frame: the sky (with its copy of Blizzard's ring) keeps the
 -- ring's atlas size, as in the game, and the preview's zoom scales it.
@@ -297,7 +253,6 @@ function Extras.Build(ui)
     local level = tonumber((ui.canvas:GetFrameLevel())) or 0
     BuildRings(ui, level + 1)
     BuildWeatherIcon(ui)
-    BuildShortcuts(ui)
     BuildDayNight(ui)
 end
 
@@ -305,6 +260,5 @@ end
 function Extras.Paint(ui, config)
     PaintRings(ui)
     PaintWeatherIcon(ui, config)
-    PaintShortcuts(ui)
     PaintDayNight(ui, config)
 end

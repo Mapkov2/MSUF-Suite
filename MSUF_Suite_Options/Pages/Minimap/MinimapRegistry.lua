@@ -27,12 +27,13 @@ local Data = P.MinimapRegistryData
 -- BEGIN REGISTRY TABLES
 local LIST_GROUPS = {
     { id = "global" },
-    { id = "map", title = "Map and shape" },
-    { id = "texts", title = "Information texts" },
-    { id = "blizzard", title = "Blizzard buttons" },
-    { id = "suite", title = "Suite buttons" },
+    { id = "map", title = "Frame" },
+    { id = "texts", title = "Text" },
+    { id = "buttons", title = "Buttons" },
 }
 local GROUP_TITLES = {
+    "outerFrame", "Outer frame",
+    "rightClick", "Right-click menu · Suite",
     "hover", "Hover details",
     "mouseZoom", "Mouse and zoom",
     "time", "Time and date",
@@ -42,7 +43,6 @@ local GROUP_TITLES = {
     "durability", "Durability value",
     "place", "Place name",
     "menu", "Menu choices",
-    "entries", "Menu entries",
 }
 -- Old section ids (suite_minimap_<id>, favourites, links) -> "part group".
 local function LegacySections() return {
@@ -166,5 +166,5 @@ P.EditorShell.Register("minimap", {
     -- Element keys of the old element list (favourites, menu state) -> today's parts.
     retired = { addons = "drawer", backdrop = "plate", calendarDay = "calendar", compartment = "drawer", compass = "map",
         difficultyText = "difficulty", dungeon = "queueStatus", externalEvent = "buttonRow", north = "map", ornament = "artwork",
-        player = "map" },
+        player = "map", outerBorder = "border", landingShortcuts = "folio" },
 }, P.MinimapAdapter)
