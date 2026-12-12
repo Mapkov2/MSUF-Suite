@@ -6,7 +6,7 @@ local _, P = ...
 --     Banner: colorStyle; Experience bar: its Custom style) the "Use Custom style" chip and the :::
 --     note while they wait for it (CONSISTENCY 8: one click, one undo step, nothing flips silently);
 --     on Quest Progress the card colors (border, bar background) are unused in the Text only style: the
---     "Use Card style" chip and the ::: note.
+--     "Use Card style" chip and the ::: note; on the Experience bar what holds its Visibility part (Blocker).
 --   P.HUDPagePreview.For(ui, tab) -> spec.preview builder: each HUD feature tab its HUD sample, the
 --     Character Panel, the experience bar and the Skyriding HUD their own previews; built on the tab's
 --     first visit (ui.hudPreview is the shown HUD sample).
@@ -296,6 +296,11 @@ function Adapter.For(ui, tab)
         adapter.OpenLayer = function(_, anchor)
             local preview = ui.indicatorPreviews and ui.indicatorPreviews.xpBar
             return preview ~= nil and preview.OpenLayer(anchor)
+        end
+        -- Visibility holds "Hide at maximum level", which needs Track on Experience (a setting of the whole bar):
+        -- the inspector says "Off because: Track ›" and links there.
+        adapter.Blocker = function(_, part)
+            if part.key == "visibility" and P.Get("xpBar", "track") ~= 1 then return "track" end
         end
     end
     if tab.registry == "characterPanel" then

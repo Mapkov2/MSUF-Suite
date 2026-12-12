@@ -723,8 +723,8 @@ for _, button in ipairs(parts.toolbar.buttons) do
 end
 Check(not P.Get("chat", "hideNativeButtons"), "compact look left native controls hidden")
 
--- Old routes land on the v2 parts (the parts list replaced the topic tabs).
-for _, old in ipairs({ { "chat", "idleSeconds", "window", "chat" }, { "chat", "messageFading", "text", "messages" },
+-- Old routes land on the v2 parts (the parts list replaced the topic tabs); the idle fade is the Frame group's Opacity.
+for _, old in ipairs({ { "chat", "idleSeconds", "window", "opacity" }, { "chat", "messageFading", "text", "messages" },
     { "chatComfort", "noChatFade", "chatComfort_module", "features" } }) do
     mod.nav.SelectPart("window")
     local meta = P.Meta("suite_chat", old[1], old[2], "setting", "suite_chat_" .. old[3])

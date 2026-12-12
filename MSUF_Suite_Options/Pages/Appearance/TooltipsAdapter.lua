@@ -332,12 +332,14 @@ function adapter.HostAvailable(key) return not Own(key) and Keys.Available(key) 
 function adapter.SearchHidden(_, key) return key == PRESET_KEY end
 -- Words the lines and positions are found by besides their names (the lines are one part now).
 adapter.Words = {
-    tooltip = "module switch look details visibility hide reveal key detail key layout preset custom colors",
+    tooltip = "module switch look details detail key layout preset custom colors",
     header = "accent line rule texture card background",
     lines = "titles realm faction guild rank pvp class icons combat status target specialization zone mount classification " ..
         "threat forces maximum stack icon id ids item counts mythic score auction price gathering skill targeted by order " ..
         "inspect self",
-    position = "anchor cursor fixed corner growth world units objects unit frames buttons windows side offset position",
+    -- "where tooltips appear": the part's former name.
+    position = "where tooltips appear cursor fixed corner growth world units objects unit frames buttons windows side offset position",
+    visibility = "hide reveal key",
     -- The parts list's former group title.
     health = "unit bars", healthText = "unit bars", power = "unit bars",
 }

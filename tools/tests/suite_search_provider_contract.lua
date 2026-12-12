@@ -445,8 +445,8 @@ do
     local expectedTargets = {
         bar13Name = "suite_dataTexts_bar_look",
         bar13Width = "suite_dataTexts_bar_size",
-        bar13Visibility = "suite_dataTexts_bar_shown",
-        bar13LoadCondHideInCombat = "suite_dataTexts_bar_shown",
+        bar13Visibility = "suite_dataTexts_visibility_shown",
+        bar13LoadCondHideInCombat = "suite_dataTexts_visibility_shown",
         bar13Slot1 = "suite_dataTexts_place1_data",
         bar13Slot12 = "suite_dataTexts_place12_data",
         bar13Slot12Scale = "suite_dataTexts_place12_size",

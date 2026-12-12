@@ -21,7 +21,7 @@ local function LegacyTable()
         comfortVisibility = "features comfort",
         highlight = "highlight words",
         historyRules = "features history",
-        idleVisibility = "chat shown",
+        idleVisibility = "opacity shown",
         input = "input size",
         keywordAlerts_module = "features keywords",
         look = "chat look",

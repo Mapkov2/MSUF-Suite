@@ -6,8 +6,8 @@ local _, P = ...
 -- W1..W5 are the window tabs, each with only that window's own settings (a setting of a window is the
 -- template "*Suffix" with WIN: token w<N> -> w<N>Suffix); ANY is every tab (ANY - SH the window tabs).
 -- Whole meter is on every tab (the shared settings on All windows; on a window tab it is named Meter
--- and fight and holds that window's fight and meter); Window and Visibility (when the window shows)
--- are only on the window tabs.
+-- and fight and holds that window's fight and meter); Window and Anchor are only on the window tabs;
+-- Visibility (when the windows show) is on every tab.
 -- A font or texture whose own switch was a checkbox is one dropdown row (control = the value key,
 -- editor = "pickOrOff", first = the name of its first, "off" choice); the gloss pair one number row.
 local Data = {}
@@ -34,7 +34,6 @@ Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY)
         },
         { "shown",
             { "enabled", SH, "damageMeter_module", presence = true, noControl = true },
-            { "visibility", SH, "globalVisibility", basics = true },
         },
         { "data",
             { "windowCount", SH, "general", basics = true },
@@ -66,28 +65,15 @@ Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY)
             { "*Layer", WIN, "windows", geometry = "layer" },
             { "*X", WIN, "preview_offset_*X", geometry = "x", editMode = true },
             { "*Y", WIN, "preview_offset_*Y", geometry = "y", editMode = true },
-            { "*AnchorWindow", WIN, "windows", basics = true, editor = "attachment", control = "windowAttachment", label = "Attach window" },
-            { "*AnchorSide", WIN, "windows", editor = "attachment", control = "windowAttachment" },
-            { "*AnchorGap", WIN, "windows", showWhen = "@AnchorWindow!=1" },
         },
         { "mouse",
             { "*Locked", WIN, "windows", basics = true },
             { "*ClickThrough", WIN, "windows", basics = true },
         },
-        { "windowShown", "Visibility", "window", ANY - SH, locked = true },
-        { "shown",
-            { "*LoadVisibility", WIN, "loadConditions", basics = true },
-            { "*GroupCondition", WIN, "loadConditions" },
-            { "*RequireTarget", WIN, "loadConditions" },
-            { "*HideDungeon", WIN, "loadConditions" },
-            { "*HideDelve", WIN, "loadConditions" },
-            { "*HideRaid", WIN, "loadConditions" },
-            { "*HidePvP", WIN, "loadConditions" },
-            { "*HideWorld", WIN, "loadConditions" },
-        },
     }
 end
-Data[#Data + 1] = function(_, _, _, _, _, SH)
+Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY)
+    local WIN = { "w1", W1, "w2", W2, "w3", W3, "w4", W4, "w5", W5 }
     return {
         { "windowBg", "Background", "window", SH, locked = true, sharedHandle = "body" },
         { "look",
@@ -115,6 +101,28 @@ Data[#Data + 1] = function(_, _, _, _, _, SH)
             { "borderColor", SH, "window", basics = true },
             { "borderAlpha", SH, "borders", basics = true },
         },
+        { "anchor", "Anchor", "window", ANY - SH },
+        { "size",
+            { "*AnchorWindow", WIN, "windows", basics = true, editor = "attachment", control = "windowAttachment", label = "Attach window" },
+            { "*AnchorSide", WIN, "windows", editor = "attachment", control = "windowAttachment" },
+            { "*AnchorGap", WIN, "windows", showWhen = "@AnchorWindow!=1" },
+        },
+        { "windowShown", "Visibility", "window", ANY, locked = true },
+        { "shown",
+            { "visibility", SH, "globalVisibility", basics = true },
+            { "*LoadVisibility", WIN, "loadConditions", basics = true },
+            { "*GroupCondition", WIN, "loadConditions" },
+            { "*RequireTarget", WIN, "loadConditions" },
+            { "*HideDungeon", WIN, "loadConditions" },
+            { "*HideDelve", WIN, "loadConditions" },
+            { "*HideRaid", WIN, "loadConditions" },
+            { "*HidePvP", WIN, "loadConditions" },
+            { "*HideWorld", WIN, "loadConditions" },
+        },
+    }
+end
+Data[#Data + 1] = function(_, _, _, _, _, SH)
+    return {
         { "header", "Header", "titleBar", SH, presence = "headerVisible", handles = "header" },
         { "size",
             { "headerHeight", SH, "window", geometry = "height" },

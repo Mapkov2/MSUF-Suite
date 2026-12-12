@@ -44,8 +44,8 @@ local function ObjectivesLegacy() return {
 } end
 -- Objective Tracker: hint codes.
 local function ObjectivesHints() return {} end
-local ObjectivesGroups = { { id = "global" }, { id = "tracker", title = "Tracker" }, { id = "groups", title = "Tracked groups" },
-        { id = "instances", title = "Dungeons and raids" } }
+local ObjectivesGroups = { { id = "global" }, { id = "frame", title = "Frame" }, { id = "tracker", title = "Tracker" },
+        { id = "groups", title = "Tracked groups" }, { id = "instances", title = "Dungeons and raids" } }
 -- Announcements: old section ids -> "part group".
 local function AnnouncementsLegacy() return {
     ["opt_colors:colors_suite_announcements"] = "banner look",
@@ -60,7 +60,8 @@ local function AnnouncementsLegacy() return {
 } end
 -- Announcements: hint codes.
 local function AnnouncementsHints() return {} end
-local AnnouncementsGroups = { { id = "global" }, { id = "banner", title = "Banner" }, { id = "types", title = "Announcement types" } }
+local AnnouncementsGroups = { { id = "global" }, { id = "frame", title = "Frame" }, { id = "banner", title = "Banner" },
+        { id = "types", title = "Announcement types" } }
 -- Quest Progress Notices: old section ids -> "part group".
 local function QuestProgressLegacy() return {
     ["opt_colors:colors_suite_questProgress"] = "notice look",
@@ -134,7 +135,8 @@ local function FlightTimerHints() return {
 local function LootToastFilterHints() return {} end
 local function NoHints() return {} end
 local ExtrasGroups = { { id = "global" }, { id = "bars", title = "Bars" }, { id = "notices", title = "Notices" } }
-local SkyridingGroups = { { id = "global" }, { id = "text", title = "Text" }, { id = "bars", title = "Bars" } }
+local FlightTimerGroups = { { id = "global" }, { id = "frame", title = "Frame" }, { id = "bars", title = "Bars" } }
+local SkyridingGroups = { { id = "global" }, { id = "frame", title = "Frame" }, { id = "text", title = "Text" }, { id = "bars", title = "Bars" } }
 -- Nothing on the HUD page is left out: every display is drawn by the Suite itself.
 local function NoDrops() return {} end
 -- EditorShell.Register makes each module's editor parts at load, so the menu search finds every setting
@@ -163,7 +165,7 @@ Register("skyriding", { page = PAGE, module = "skyriding", prefix = "suite_hud_s
         listGroups = SkyridingGroups, groupTitles = GROUP_TITLES, data = Rows("skyriding"), legacy = SkyridingLegacy, dropped = NoDrops,
         hints = NoHints })
 Register("flightTimer", { page = PAGE, module = "flightTimer", prefix = "suite_hud_flightTimer_", global = "flightTimer",
-        listGroups = ExtrasGroups, groupTitles = GROUP_TITLES, data = Rows("flightTimer"), legacy = FlightTimerLegacy, dropped = NoDrops,
+        listGroups = FlightTimerGroups, groupTitles = GROUP_TITLES, data = Rows("flightTimer"), legacy = FlightTimerLegacy, dropped = NoDrops,
         hints = FlightTimerHints })
 Register("lootToastFilter", { page = PAGE, module = "lootToastFilter", prefix = "suite_hud_lootToastFilter_", global = "lootNotice",
         listGroups = ExtrasGroups, groupTitles = GROUP_TITLES, data = Rows("lootToastFilter"), legacy = LootToastFilterLegacy,

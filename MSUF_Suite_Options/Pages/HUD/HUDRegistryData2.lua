@@ -10,7 +10,6 @@ rowsAnnouncements[#rowsAnnouncements + 1] = function(_, ALL) ALL = ALL or 1 retu
     { "banner", "Whole banner", "global", ALL, presence = "enabled", newHandles = "banner" },
     { "size",
         { "scale", ALL, "suite_hud_announcements_layout", basics = true, number = true },
-        { "anchor", ALL, "suite_hud_announcements_layout" },
         { "x", ALL, "suite_hud_announcements_layout", geometry = "x", editMode = true },
         { "y", ALL, "suite_hud_announcements_layout", geometry = "y", editMode = true },
     },
@@ -128,6 +127,10 @@ rowsAnnouncements[#rowsAnnouncements + 1] = function(_, ALL) ALL = ALL or 1 retu
     },
     { "shown",
         { "eventToasts", ALL, "suite_hud_announcements_content", presence = true },
+    },
+    { "anchor", "Anchor", "frame", ALL },
+    { "size",
+        { "anchor", ALL, "suite_hud_announcements_layout" },
     },
 } end
 local rowsQuestProgress = Data.questProgress or {}
@@ -314,7 +317,6 @@ Data.skyriding = rowsSkyriding
 rowsSkyriding[#rowsSkyriding + 1] = function(_, ALL) ALL = ALL or 1 return {
     { "skyriding", "Skyriding HUD", "global", ALL, presence = "enabled", client = "retail", handles = "state", newHandles = "host" },
     { "size",
-        { "point", ALL, "suite_qualityOfLife_skyriding_flight_hud" },
         { "x", ALL, "suite_qualityOfLife_skyriding_flight_hud", geometry = "x", editMode = true },
         { "y", ALL, "suite_qualityOfLife_skyriding_flight_hud", geometry = "y", editMode = true },
         { "width", ALL, "suite_qualityOfLife_skyriding_flight_hud", geometry = "width" },
@@ -341,7 +343,6 @@ rowsSkyriding[#rowsSkyriding + 1] = function(_, ALL) ALL = ALL or 1 return {
     },
     { "shown",
         { "enabled", ALL, "suite_qualityOfLife_skyriding_flight_hud", presence = true },
-        { "airborneOnly", ALL, "suite_qualityOfLife_skyriding_flight_hud", basics = true },
     },
     -- The text settings are their own part (the global part stays under 25 rows).
     { "skyText", "Text", "text", ALL, client = "retail", handles = "title" },
@@ -409,6 +410,14 @@ rowsSkyriding[#rowsSkyriding + 1] = function(_, ALL) ALL = ALL or 1 return {
     { "shown",
         { "showWhirlingSurge", ALL, "suite_qualityOfLife_skyriding_flight_hud", presence = true },
     },
+    { "anchor", "Anchor", "frame", ALL, client = "retail" },
+    { "size",
+        { "point", ALL, "suite_qualityOfLife_skyriding_flight_hud" },
+    },
+    { "visibility", "Visibility", "frame", ALL, client = "retail" },
+    { "shown",
+        { "airborneOnly", ALL, "suite_qualityOfLife_skyriding_flight_hud", basics = true },
+    },
 } end
 local rowsFlightTimer = Data.flightTimer or {}
 Data.flightTimer = rowsFlightTimer
@@ -438,7 +447,6 @@ rowsFlightTimer[#rowsFlightTimer + 1] = function(_, ALL) ALL = ALL or 1 return {
     },
     { "shown",
         { "enabled", ALL, "suite_qualityOfLife_flightTimer_flight_route", presence = true },
-        { "hideDisplay", ALL, "suite_qualityOfLife_flightTimer_flight_route", basics = true, hint = "H1" },
         { "showStops", ALL, "suite_qualityOfLife_flightTimer_flight_route", requires = "displayStyle=1", basics = true },
         { "routePreview", ALL, "suite_qualityOfLife_flightTimer_flight_route", basics = true },
     },
@@ -456,6 +464,10 @@ rowsFlightTimer[#rowsFlightTimer + 1] = function(_, ALL) ALL = ALL or 1 return {
     },
     { "shown",
         { "replaceXPBar", ALL, "suite_qualityOfLife_flightTimer_flight_route", requires = "displayStyle=2" },
+    },
+    { "visibility", "Visibility", "frame", ALL, client = "forever" },
+    { "shown",
+        { "hideDisplay", ALL, "suite_qualityOfLife_flightTimer_flight_route", basics = true, hint = "H1" },
     },
 } end
 local rowsLootToastFilter = Data.lootToastFilter or {}

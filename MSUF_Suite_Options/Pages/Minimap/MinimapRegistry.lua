@@ -74,8 +74,8 @@ local function LegacySections() return {
     style_backdrop = "plate shown",
     style_glow = "glow shown",
     style_presets = "minimap look",
-    suite_qualityOfLife_mapLandingShortcuts_expansion_shortcuts = "landingShortcuts shown",
-    visibility = "minimap shown",
+    suite_qualityOfLife_mapLandingShortcuts_expansion_shortcuts = "folio rightClick",
+    visibility = "visibility shown",
 } end
 -- The preview's exact X/Y targets (suite_minimap_preview_offset_<key>) land on the part's size and position.
 local function LegacyOffsets() return {

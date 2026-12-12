@@ -304,17 +304,26 @@ end
 SetScope(scopes[1])
 
 -- The unit frame's list structure (owner 2026-12-11): Frame first, then the kinds of element, Other settings last;
--- the parts that moved sit in their new group (group ids stay where no part moved: saved fold state).
+-- the parts that moved sit in their new group (group ids stay where no part moved: saved fold state). The Frame
+-- group's Anchor, Visibility and Opacity parts are pinned on the first scope that has them.
 local SHAPES = {
-    damageMeter = { "window=Frame titleBar=Title bar bars=Bars barTexts=Text extras=Other settings", name = "barTexts" },
-    tooltipAppearance = { "frame=Frame header=Text bars=Bars", position = "frame", lines = "header", health = "bars" },
-    chat = { "window=Frame header=Header text=Text buttons=Buttons windows=Other windows features=Other settings",
+    damageMeter = { "window=Frame titleBar=Title bar bars=Bars barTexts=Text extras=Other settings", name = "barTexts",
+        anchor = "window", windowShown = "window" },
+    tooltipAppearance = { "frame=Frame header=Text bars=Bars", position = "frame", visibility = "frame", lines = "header", health = "bars" },
+    chat = { "window=Frame header=Header text=Text buttons=Buttons windows=Other windows features=Other settings", opacity = "window",
         input = "window", messages = "text", links = "text", tabs = "header", toolbar = "buttons", sidebar = "buttons" },
-    bags = { "window=Frame items=Items layout=Layout footer=Footer windows=Other windows tools=Other settings",
+    bags = { "window=Frame items=Items layout=Layout footer=Footer windows=Other windows tools=Other settings", anchor = "window",
         items = "items", groups = "layout", sidebar = "layout", pinned = "layout", recent = "layout", list = "layout" },
-    actionbars = { "buttons=Buttons texts=Text decor=Background and endcaps more=Other settings" },
-    xpBar = { "bar=Bar texts=Text" },
-    dataTexts = { "places=Places look=Frame other=Other settings" },
+    actionbars = { "frame=Frame buttons=Buttons texts=Text decor=Background and endcaps more=Other settings",
+        anchor = "frame", visibility = "frame", opacity = "frame" },
+    xpBar = { "frame=Frame bar=Bar texts=Text", anchor = "frame", visibility = "frame" },
+    dataTexts = { "places=Places look=Frame other=Other settings", anchor = "look", visibility = "look" },
+    minimap = { "map=Frame texts=Text buttons=Buttons", anchor = "map", visibility = "map" },
+    objectives = { "frame=Frame tracker=Tracker groups=Tracked groups instances=Dungeons and raids", anchor = "frame",
+        visibility = "frame" },
+    announcements = { "frame=Frame banner=Banner types=Announcement types", anchor = "frame" },
+    skyriding = { "frame=Frame text=Text bars=Bars", anchor = "frame", visibility = "frame" },
+    flightTimer = { "frame=Frame bars=Bars", visibility = "frame" },
     characterPanel = { "window=Frame header=Header tabs=Tabs and pages screen=On your screen blizzard=Blizzard windows" },
     skinning = { "frame=Frame controls=Controls text=Text and icons windows=Windows interface=Interface addons=Addons" },
     nameplates = { "frame=Frame and highlights health=Health and text cast=Castbar power=Resource bar auras=Auras "
@@ -327,9 +336,13 @@ if SHAPES[ID] then
     end
     Check(table.concat(names, " ") == SHAPES[ID][1], "list groups: " .. table.concat(names, " "))
     for key, group in pairs(SHAPES[ID]) do
-        local row = key ~= 1 and RowOf(key)
+        local part, row = key ~= 1 and Registry.Part(key), nil
+        for _, scope in ipairs(part and scopes or {}) do
+            if not row and Registry.HasScope(part.applies, scope) then SetScope(scope) row = RowOf(key) end
+        end
         Check(key == 1 or row and row.def.group == group, tostring(key) .. " is not listed in " .. tostring(group))
     end
+    SetScope(scopes[1])
 end
 
 ------------------------------------------------------------------ (b) fold, (c) filter
@@ -785,6 +798,9 @@ mod.adapter.SelectInPreview = selectInPreview
 local landed = dofile(root .. "/tools/tests/editor_shell_hooks.lua").Run({ mod = mod, ui = ui, Nav = Nav, Registry = Registry,
     Rows = Rows, Inspector = Inspector, AllSettings = AllSettings, P = P, mw = mw, Check = Check, Click = Click,
     SetScope = SetScope, RowOf = RowOf, scopes = scopes, global = global, OpenAll = OpenAll, resolvers = resolvers })
+-- The Frame group's Anchor, Visibility and Opacity: their order and the moved settings' old routes.
+assert(loadfile(root .. "/tools/tests/editor_frame_parts_checks.lua"))({ P = P, M = M, mw = mw, mod = mod, ui = ui,
+    Registry = Registry, Nav = Nav, Check = Check, SetScope = SetScope })
 
 ------------------------------------------------------------------ (i)-(iv) layout, exact fields, MSUF Colors
 -- Columns at every menu width, the preview column's scroll, the exact fields under the preview

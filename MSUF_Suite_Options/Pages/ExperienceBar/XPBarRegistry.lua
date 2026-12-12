@@ -13,7 +13,6 @@ rows[#rows + 1] = function(_, ALL) ALL = ALL or 1 return {
         { "width", ALL, "suite_qualityOfLife_xpBar_xp_bar", geometry = "width" },
         { "height", ALL, "suite_qualityOfLife_xpBar_xp_bar", geometry = "height" },
         { "scale", ALL, "suite_qualityOfLife_xpBar_xp_bar", basics = true, number = true },
-        { "point", ALL, "suite_qualityOfLife_xpBar_xp_bar", basics = true },
         { "x", ALL, "suite_qualityOfLife_xpBar_xp_bar", geometry = "x", editMode = true },
         { "y", ALL, "suite_qualityOfLife_xpBar_xp_bar", geometry = "y", editMode = true },
         { "layer", ALL, "suite_qualityOfLife_xpBar_xp_bar", geometry = "layer" },
@@ -29,9 +28,16 @@ rows[#rows + 1] = function(_, ALL) ALL = ALL or 1 return {
     { "shown",
         { "enabled", ALL, "suite_qualityOfLife_xpBar_xp_bar", presence = true, noControl = true },
         { "track", ALL, "suite_qualityOfLife_xpBar_xp_bar", basics = true },
-        { "hideAtMax", ALL, "suite_qualityOfLife_xpBar_xp_bar", requires = "track=1", basics = true },
         { "hideBlizzard", ALL, "suite_qualityOfLife_xpBar_xp_bar", basics = true },
         { "hideBlizzardTracking", ALL, "suite_qualityOfLife_xpBar_xp_bar" },
+    },
+    { "anchor", "Anchor", "frame", ALL },
+    { "size",
+        { "point", ALL, "suite_qualityOfLife_xpBar_xp_bar", basics = true },
+    },
+    { "visibility", "Visibility", "frame", ALL },
+    { "shown",
+        { "hideAtMax", ALL, "suite_qualityOfLife_xpBar_xp_bar", requires = "track=1", basics = true },
     },
     { "background", "Background", "bar", ALL, locked = true, newHandles = "panel" },
     { "look",
@@ -201,7 +207,7 @@ local function Hints() return {
     minimal = { kind = "override", text = "Automatic hides this text in the Minimal layout." },
     segmented = { kind = "override", text = "The Segmented layout always shows the divisions." },
 } end
-local LIST_GROUPS = { { id = "global" }, { id = "bar", title = "Bar" }, { id = "texts", title = "Text" } }
+local LIST_GROUPS = { { id = "global" }, { id = "frame", title = "Frame" }, { id = "bar", title = "Bar" }, { id = "texts", title = "Text" } }
 -- Dropped settings: { code, user-facing reason, client = the client it is dropped on, keys... }.
 local function Dropped() return {
     { "D1", "The quest XP strip and turn-in route of the XP Optimizer exist only on WoW Forever.", client = "retail", "foreverOptimizer" },

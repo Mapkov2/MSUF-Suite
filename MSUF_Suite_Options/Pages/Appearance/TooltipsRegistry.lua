@@ -64,7 +64,7 @@ local function LegacyTable() return {
     suite_qualityOfLife_tooltipIDs_tooltip_ids = "lines lines",
     suite_qualityOfLife_tooltipMPlusScore_mplus_score = "lines lines",
     suite_qualityOfLife_tooltipSpellCopy_copy_spell_id = "lines options",
-    suite_qualityOfLife_tooltipVisibility_tooltip_visibility = "tooltip shown",
+    suite_qualityOfLife_tooltipVisibility_tooltip_visibility = "visibility shown",
     suite_skin_tooltip_builder = "border look",
     suite_skin_tooltip_layout = "header size",
     suite_skin_tooltip_source_positions = "position default",

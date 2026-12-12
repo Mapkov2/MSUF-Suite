@@ -43,7 +43,6 @@ Data[#Data + 1] = function(_, ALL) return {
         { "inventoryColumns", ALL, "organisation", geometry = "size" },
         { "inventoryRows", ALL, "organisation", geometry = "size" },
         { "autoSizeWindow", ALL, "organisation", basics = true, searchWords = "unused space window height" },
-        { "keepResizeCorner", ALL, "window" },
     },
     { "look",
         { "look", ALL, "look", basics = true },
@@ -86,6 +85,10 @@ Data[#Data + 1] = function(_, ALL) return {
     { "buttons", "Window buttons", "window", ALL, locked = true, handles = "equipped cleanup" },
     { "cleanup",
         { "sortDirection", ALL, "organisation", basics = true },
+    },
+    { "anchor", "Anchor", "window", ALL },
+    { "size",
+        { "keepResizeCorner", ALL, "window" },
     },
 } end
 Data[#Data + 1] = function(_, ALL) return {

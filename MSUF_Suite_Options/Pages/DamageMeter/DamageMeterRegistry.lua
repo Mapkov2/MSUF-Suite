@@ -50,7 +50,7 @@ local function LegacyTable() return {
     details = "details shown",
     detailsFont = "details text",
     general = "meter data",
-    globalVisibility = "meter shown",
+    globalVisibility = "windowShown shown",
     headerFont = "header text",
     iconBorder = "iconBorder look",
     loadConditions = "windowShown shown",

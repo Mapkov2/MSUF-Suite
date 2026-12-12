@@ -30,7 +30,7 @@ for _, row in ipairs(rows) do
     if row.kind == "section" then sourceRows[row.label] = row end
 end
 assert(result and result.sectionId == setting.sectionId, "the cold search sent the detail key elsewhere")
-assert(sourceRows[options.Tr("Where tooltips appear")], "missing position part in search")
+assert(sourceRows[options.Tr("Anchor")], "missing position part in search")
 for _, id in ipairs({ "worldUnit", "worldObject", "unitFrame", "uiElement" }) do
     local part, group = registry.PartOf("tooltipDetails:" .. id .. "Anchor")
     local found = false

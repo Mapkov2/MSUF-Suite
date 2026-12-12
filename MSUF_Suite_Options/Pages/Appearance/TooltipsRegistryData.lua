@@ -45,10 +45,6 @@ Data[#Data + 1] = function(B, ALL)
         { "shown",
             { "enabled", SH, MODULE, basics = true },
             { "tooltipDetails:enabled", SH, DETAILS, basics = true, shared = "lines position border" },
-            { "tooltipVisibility:enabled", SH, VISIBILITY, basics = true, shared = "icon" },
-            { "tooltipVisibility:hide*", { "Items", I, "Spells", S, "Units", U + C }, VISIBILITY, basics = true,
-                control = "hideKind", requires = "tooltipVisibility:enabled=true" },
-            { "tooltipVisibility:revealModifier", SH, VISIBILITY, requires = "tooltipVisibility:enabled=true" },
             { "tooltipIDs:idModifier", SH, MODULE, basics = true, shared = "lines" },
         },
         { "header", "Header", "header", SH, handles = "header" },
@@ -219,8 +215,8 @@ Data[#Data + 1] = function(B)
         },
     }
 end
--- The frame (what every tooltip shares) and where tooltips appear: the default position on
--- All tooltips, one group per source on the tabs whose tooltips that source places.
+-- The frame (what every tooltip shares), its Anchor (the default position on All tooltips, one group per
+-- source on the tabs whose tooltips that source places) and its Visibility (when tooltips show).
 Data[#Data + 1] = function(B, ALL)
     local SH, I, S, U, C, Q, L = B.all, B.item, B.spell, B.unit, B.creature, B.quest, B.loot
     local PREVIEW = "suite_tooltips_preview"
@@ -256,7 +252,7 @@ Data[#Data + 1] = function(B, ALL)
             { CARD .. "endColor", SH, BUILDER, requires = CARD .. "paletteGradient=true" },
             { CARD .. "paletteDirection", SH, BUILDER, requires = CARD .. "paletteGradient=true" },
         },
-        { "position", "Where tooltips appear", "frame", ALL, handles = "anchorSurface" },
+        { "position", "Anchor", "frame", ALL, handles = "anchorSurface" },
         { "default",
             { "tooltipDetails:anchor", SH, LAYOUT, basics = true, requires = "tooltipDetails:enabled=true" },
             { "tooltipDetails:cursorX", SH, PREVIEW, geometry = "x" },
@@ -275,5 +271,12 @@ Data[#Data + 1] = function(B, ALL)
             { "general.unitTooltipModifier", BOTH, UNITS, requires = "general.unitTooltipMode=MODIFIER" }),
         Source("uiElement", I + S + Q + L,
             { "tooltipDetails:uiElementSide", I + S + Q + L, PREVIEW, basics = true, requires = "tooltipDetails:uiElementAnchor=5" }),
+        { "visibility", "Visibility", "frame", SH + I + S + U + C },
+        { "shown",
+            { "tooltipVisibility:enabled", SH, VISIBILITY, basics = true, shared = "icon" },
+            { "tooltipVisibility:hide*", { "Items", I, "Spells", S, "Units", U + C }, VISIBILITY, basics = true,
+                control = "hideKind", requires = "tooltipVisibility:enabled=true" },
+            { "tooltipVisibility:revealModifier", SH, VISIBILITY, requires = "tooltipVisibility:enabled=true" },
+        },
     }
 end

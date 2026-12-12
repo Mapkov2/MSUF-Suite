@@ -358,13 +358,13 @@ end
 -- The Experience bar is a HUD editor tab now (no QoL helper group there): suite_hud_basics_view_contract checks
 -- that its Edit Mode settings and searches open that tab.
 -- Inventory protection and tooltip visibility live in editor pages (pattern v2: the Bags tool part, the
--- Tooltips "tooltip" part) instead of QoL accordions there: their rows are hidden while another part is
+-- Tooltips "visibility" part) instead of QoL accordions there: their rows are hidden while another part is
 -- selected, and a search hit (the editor's section or a saved QoL section id) opens the page with the owning
 -- part selected and the setting shown, without switching the helper on. suite_bags_inspector_contract and
 -- suite_tooltips_registry_contract check their switches and rows.
 for _, case in ipairs({
     { id = "inventoryProtection", page = "suite_bags", module = "bags", part = "tools" },
-    { id = "tooltipVisibility", page = "suite_tooltips", module = "tooltipAppearance", part = "tooltip" },
+    { id = "tooltipVisibility", page = "suite_tooltips", module = "tooltipAppearance", part = "visibility" },
 }) do
     if P.Available(case.id) then
         Check(P.QoLView.GetFeaturePage(Feature(case.id)) == case.page, case.id .. " left its editor page")
