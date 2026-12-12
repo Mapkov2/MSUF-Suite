@@ -318,6 +318,32 @@ reads=0
 Event("UNIT_THREAT_LIST_UPDATE","target")
 assert(RunThreatPaint()==1 and reads==3 and rawequal(second.session,win.session),
     "two threat windows read the threat list twice")
+-- The options page's sample fight (Preview.lua) on threat windows: a window on it fetches the
+-- sample, a due tick moves it and a threat list update leaves it alone; beside a live threat
+-- window neither borrows the other's session; the end puts the live threat list back.
+do
+    local menu=assert(S.DamageMeterDrawMenuPreview(CreateFrame("Frame",nil,UIParent),1))
+    assert(S.DamageMeterPreview(true) and rawequal(D.FetchSession(win),D.previewSample)
+        and rawequal(win.session,D.previewSample) and rawequal(second.session,D.previewSample),
+        "a threat window on All windows did not fetch the sample fight")
+    local still=Text(rows[1])
+    S.DamageMeterTickMenuPreview(menu,105,10)
+    local moved=Text(rows[1])
+    assert(moved~=still and Text(second.rows[1])==moved,"a due tick did not move the threat sample")
+    reads=0
+    Event("UNIT_THREAT_LIST_UPDATE","target")
+    RunThreatPaint()
+    assert(reads==0 and rawequal(win.session,D.previewSample) and Text(rows[1])==moved,
+        "a threat list update overwrote the sample")
+    assert(S.DamageMeterPreview(2) and not D.IsSample(win.session) and rawequal(second.session,D.previewSample),
+        "Window 2 alone did not split the live and the sampled threat window")
+    Event("UNIT_THREAT_LIST_UPDATE","target")
+    RunThreatPaint()
+    assert(not D.IsSample(win.session) and rows[1].nameText.text=="Me" and rawequal(second.session,D.previewSample),
+        "a threat list update gave one window the other's session")
+    assert(S.DamageMeterPreview(false) and not D.IsSample(second.session) and second.rows[1].nameText.text=="Me",
+        "the end of the sample did not put the live threat list back")
+end
 -- A damage window beside the threat window hears its data again.
 assert(S.Set("damageMeter","w2Type",1))
 assert(Registered("DAMAGE_METER_COMBAT_SESSION_UPDATED") and Registered("UNIT_THREAT_LIST_UPDATE"),

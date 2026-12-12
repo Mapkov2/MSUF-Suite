@@ -493,7 +493,7 @@ end
 
 function D.UpdateStatus(win, count)
     local text = ""
-    if not M.available and not M.preview and win.meterType ~= D.THREAT then
+    if not M.available and not win.previewed and win.meterType ~= D.THREAT then
         text = M.reason or ""
     elseif count == 0 then
         if win.damageTarget and not win.session then
@@ -616,7 +616,8 @@ function D.HoverLeave(region)
 end
 
 function D.ApplyHover(win, deferred)
-    local fade = M.uiHidden or (D.WindowVisibility(win.index) == D.VISIBILITY.MOUSEOVER and not M.forced and not win.hover)
+    local fade = M.uiHidden
+        or (D.WindowVisibility(win.index) == D.VISIBILITY.MOUSEOVER and not M.forced and not win.hover and not win.previewed)
     if fade ~= win.faded then
         win.faded, win.dirty = fade, true
         win.frame:SetAlpha(fade and 0 or 1)

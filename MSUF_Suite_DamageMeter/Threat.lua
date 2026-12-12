@@ -240,12 +240,13 @@ function D.PaintThreatValue(row, source, maxAmount)
 end
 
 -- One paint per UPDATE_DELAY for every threat event since the last one; all
--- threat windows share the one snapshot it reads.
+-- threat windows share the one snapshot it reads. A window the options page
+-- previews keeps its sample (Preview.lua paints it).
 function D.ThreatTick()
     local session
     for i = 1, M.config.windowCount do
         local win = D.windows[i]
-        if win and win.shown and win.dirty and not win.faded and win.meterType == D.THREAT then
+        if win and win.shown and win.dirty and not win.faded and win.meterType == D.THREAT and not win.previewed then
             if session then D.Paint(win, session, true) else D.Paint(win) end
             session = win.session
         end

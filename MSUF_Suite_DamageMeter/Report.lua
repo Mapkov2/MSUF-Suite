@@ -101,6 +101,8 @@ local function BuildLines(win, count)
     local session = D.FetchSession(win)
     if session == nil then return EMPTY end
     if not Public(session) or type(session) ~= "table" then return nil end
+    -- Sample rows (Edit Mode, the options page's sample fight) are no fight to report.
+    if D.IsSample(session) then return EMPTY end
     local sources = session.combatSources
     if not Public(sources) or not Public(session.totalAmount) or not Public(session.durationSeconds) then return nil end
     local total = D.Count(sources)

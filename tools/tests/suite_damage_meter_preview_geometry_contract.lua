@@ -366,6 +366,34 @@ preview.motion:Refresh()
 assert(not preview.motion.armed, "the motion driver runs while the preview is hidden")
 ui.header:Show()
 
+-- 8a. The meter windows on the screen follow the shown tab (Preview.lua S.DamageMeterPreview):
+-- All windows puts every window on the sample, a window tab its own window; the Screen view
+-- keeps them moving; the driver's stop (the preview hides, combat starts) ends it.
+do
+    local calls, show, frame = {}, P.S.DamageMeterPreview, preview.motion.frame
+    P.S.DamageMeterPreview = function(which)
+        calls[#calls + 1] = which
+        return true
+    end
+    mod.adapter.SetScope("all")
+    mw:RunTimers()
+    assert(calls[#calls] == true and preview.screenSample == true, "All windows did not put every window on the sample")
+    mod.adapter.SetScope("w1")
+    mw:RunTimers()
+    assert(calls[#calls] == 1 and preview.screenSample == 1, "Window 1 did not put its own window on the sample")
+    preview.showScreen(true)
+    assert(preview.motion.armed, "the windows on the screen stopped moving in the Screen view")
+    preview.showScreen(false)
+    frame:GetScript("OnHide")(frame)
+    assert(calls[#calls] == false and not preview.screenSample, "hiding the preview left the windows on the sample")
+    ui.refreshPreview()
+    mw:RunTimers()
+    assert(calls[#calls] == 1 and preview.screenSample == 1, "showing the preview again did not resume the sample")
+    frame:GetScript("OnEvent")(frame, "PLAYER_REGEN_DISABLED")
+    assert(calls[#calls] == false and not preview.screenSample, "combat did not end the sample on the screen")
+    P.S.DamageMeterPreview = show
+end
+
 -- 8b. Samples, Shift + corner scale, value columns, every click selects, the layer popup.
 do
     -- Hover a bar: the tooltip is drawn and selectable; its corners set the tooltip scale.

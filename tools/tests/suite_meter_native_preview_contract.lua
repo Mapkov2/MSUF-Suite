@@ -235,13 +235,12 @@ do
     end
     Set({ headerTimerFormat = formats.BRACKETS, timerFormat = formats.BRACES, timerDecimals = true })
     assert(win.timer:GetText() == "[1:35]" and sampleTimer.text:GetText() == "{1:35.0}", "preview ignored independent timer formats")
-    D.M.lastDuration = 95.75
-    Set({ timerKeep = true })
-    assert(D.M.timerFrame.text:GetText() == "{1:35.7}", "live timer placed tenths outside the selected format")
+    -- While the page shows, the floating timer on the screen runs the page's sample clock (Preview.lua).
+    assert(D.M.preview and D.M.timerFrame.text:GetText() == "{1:35.0}", "the screen timer placed tenths outside the selected format")
     Set({ headerTimerFormat = formats.PLAIN, timerFormat = formats.PARENTHESES })
     assert(win.timer:GetText() == "1:35" and sampleTimer.text:GetText() == "(1:35.0)"
-        and D.M.timerFrame.text:GetText() == "(1:35.7)", "same-duration format changes left an old string")
-    Set({ headerTimerFormat = formats.PARENTHESES, timerFormat = formats.PLAIN, timerDecimals = false, timerKeep = false })
+        and D.M.timerFrame.text:GetText() == "(1:35.0)", "same-duration format changes left an old string")
+    Set({ headerTimerFormat = formats.PARENTHESES, timerFormat = formats.PLAIN, timerDecimals = false })
 end
 local points = { "TOPLEFT", "BOTTOMLEFT", "BOTTOMRIGHT", "TOPLEFT", "TOPRIGHT" }
 for _, outside in ipairs({ false, true }) do

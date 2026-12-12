@@ -1,7 +1,9 @@
 local _, P = ...
-local S, D = P.Suite, P.DamageMeter
+local NS, S, D = P.NS, P.Suite, P.DamageMeter
 local M = D.M
 local floor, min = math.floor, math.min
+-- Where the sample fight's clock starts.
+local SAMPLE_SECONDS = 95
 local CLASS = { "WARRIOR", "MAGE", "PALADIN", "PRIEST", "DRUID" }
 local SPEC = { 132355, 135932, 135920, 135940, 136096 }
 -- "Hover a bar": the top player's abilities (a warrior) in the hover tooltip, sized as
@@ -11,7 +13,6 @@ local TIP_WIDTH, TIP_PAD, TIP_ROW = 260, 6, 17
 -- Each sample player's pace in the live sample (a share of its rate per second): the bars
 -- move apart and the order can change, as in a fight.
 local PACE = { 1, 1.35, .8, 1.5, 1.1 }
-local sample = { maxAmount = 125000, totalAmount = 440000 }
 local sources = {}
 for i = 1, #CLASS do
     sources[i] = { name = S.Text("Player %d"):format(i), classFilename = CLASS[i],
@@ -33,16 +34,31 @@ local function Source(i)
     return source
 end
 
+-- Interrupts and Dispels: the same player counting what Edit Mode's sample counts (D.SampleCount),
+-- one more every 95 / count seconds at its pace.
+local countSources = {}
+local function CountSource(i)
+    local source = countSources[i]
+    if source then return source end
+    local count = D.SampleCount(i)
+    source = setmetatable({ totalAmount = count, amountPerSecond = count / SAMPLE_SECONDS }, { __index = Source(i) })
+    countSources[i] = source
+    return source
+end
+
 -- The sample players `elapsed` seconds into the live sample (0: the still sample), largest
--- first. One table per player, kept on the window: a tick allocates nothing.
-local fight = { maxAmount = 0, totalAmount = 0 }
+-- first, in `fight`, a session (combatSources, maxAmount, totalAmount); `counted` (a count-only
+-- meter) counts instead of amounts. One table per player, kept on the fight: a tick allocates nothing.
 local function Larger(a, b) return a.totalAmount > b.totalAmount end
-local function Players(win, count, elapsed)
-    local live = win.samplePlayers
-    if not live or #live ~= count then
+local function Players(fight, count, elapsed, counted)
+    local live = fight.combatSources
+    if not live or #live ~= count or fight.counted ~= counted then
         live = {}
-        for i = 1, count do live[i] = setmetatable({ base = Source(i) }, { __index = Source(i) }) end
-        win.samplePlayers = live
+        for i = 1, count do
+            local base = counted and CountSource(i) or Source(i)
+            live[i] = setmetatable({ base = base }, { __index = base })
+        end
+        fight.combatSources, fight.counted = live, counted
     end
     local total = 0
     for _, player in ipairs(live) do
@@ -54,11 +70,21 @@ local function Players(win, count, elapsed)
     end
     table.sort(live, Larger)
     fight.maxAmount, fight.totalAmount = live[1] and live[1].totalAmount or 0, total
-    return live, fight
+    return live
 end
 
+-- The sample fight's clock, shared by the menu sample and the windows on the screen (one fight,
+-- one time): the elapsed time its rows last repainted at.
+local paintedAt
+-- The session the windows on the screen fetch while the options page shows them the sample
+-- (D.FetchSession, D.IsSample); its durationSeconds is the clock their timers show.
+-- A count-only window fetches the same fight's counts.
+local screen, screenCounts = { durationSeconds = SAMPLE_SECONDS }, {}
+D.previewSample, D.previewCounts = screen, screenCounts
+
 local function PaintRows(win, elapsed)
-    local players, session = Players(win, win.sampleCount or #CLASS, elapsed or 0)
+    local session = win.sampleFight
+    local players = Players(session, win.sampleCount or #CLASS, elapsed or 0, D.countOnly[win.meterType])
     for i, row in ipairs(win.rows) do
         if players[i] then D.PaintSource(row, players[i], i, session, win) end
     end
@@ -87,7 +113,7 @@ local function Passive(frame, scripts)
 end
 local function Create(parent, index)
     local win = D.NewWindow(parent, index)
-    win.menuPreview = true
+    win.menuPreview, win.sampleFight, win.detailFight = true, {}, {}
     Passive(win.header, D.headerScripts)
     Passive(win.body, D.bodyScripts)
     Passive(win.grip, D.gripScripts)
@@ -131,6 +157,9 @@ local function Details(win, enabled)
     panel.targetsTab:Hide()
     panel.spellsTab:Hide()
     panel.message:Hide()
+    -- The still sample, in counts for a count-only meter.
+    local fight = win.detailFight
+    local players = Players(fight, #CLASS, 0, D.countOnly[win.meterType])
     for i = 1, #CLASS do
         local row = win.bdRows[i]
         if not row then
@@ -140,7 +169,7 @@ local function Details(win, enabled)
         end
         D.AnchorRow(row, panel, i + 1)
         D.StyleRow(row)
-        D.PaintSource(row, sources[i], i, sample, win)
+        D.PaintSource(row, players[i], i, fight, win)
         row:SetShown(i < win.capacity)
     end
     panel:Show()
@@ -153,7 +182,7 @@ local function PreviewFight(win)
     else
         D.UpdateTitle(win)
     end
-    D.SetTimerText(win, M.style.headerClock and not win.overall and (win.previewDuration or 95) or nil)
+    D.SetTimerText(win, M.style.headerClock and not win.overall and (win.previewDuration or SAMPLE_SECONDS) or nil)
 end
 
 function D.SelectPreviewSession(win, value, sessionID, duration)
@@ -224,7 +253,8 @@ local function HoverTip(win, parent, shown)
     tip.title:ClearAllPoints()
     tip.title:SetPoint("TOPLEFT", tip, "TOPLEFT", TIP_PAD, -TIP_PAD + M.style.baseline)
     tip.title:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -TIP_PAD, -TIP_PAD + M.style.baseline)
-    local player = win.samplePlayers and win.samplePlayers[1] or Source(1)
+    local players = win.sampleFight.combatSources
+    local player = players and players[1] or Source(1)
     tip.title:SetFormattedText("%s - %s", D.Short(player.name), D.TypeName(win.meterType))
     local count = min(#SPELLS, c.tooltipRows or #SPELLS)
     TipRows(tip, win, player, count)
@@ -292,7 +322,7 @@ function S.DamageMeterDrawMenuPreview(parent, index, details, kind)
             D.StyleRow(row)
             row:SetShown(i <= win.capacity and i <= win.sampleCount)
         end
-        PaintRows(win, win.sampleElapsed)
+        PaintRows(win, paintedAt)
         Details(win, details)
         HoverTip(win, parent, kind == "hover")
         HoldTip(win, parent)
@@ -302,22 +332,77 @@ function S.DamageMeterDrawMenuPreview(parent, index, details, kind)
     return win
 end
 
--- The menu sample's clocks tick and its bars grow (the options preview's motion driver; the
--- menu sample only, never M.style, the clock jobs or the live windows): the header timer and
--- the floating timer show `seconds`, tenths with Show tenths, as D.SetTimerText and
--- D.UpdateTimer draw them; `elapsed` seconds into the sample fight the rows repaint through
--- D.PaintSource once per Update interval in combat, as the game paints them (Controller.lua
--- D.RequestPaint). Returns whether the rows repainted.
-function S.DamageMeterTickMenuPreview(win, seconds, elapsed)
-    if not (win and win.menuPreview and seconds) then return end
-    local painted = false
-    if elapsed and not win.detailsSample then
-        local last = win.sampleElapsed
-        if not last or elapsed < last or elapsed - last >= (M.config.refreshRate or 1) then
-            win.sampleElapsed, painted = elapsed, true
-            PaintRows(win, elapsed)
+------------------------------------------------------------------ the windows on the screen
+-- Whether the sample's rows repaint `elapsed` seconds into the fight: once per Update interval
+-- in combat, as the game paints them (Controller.lua D.RequestPaint).
+local function Due(elapsed)
+    local last = paintedAt
+    if not last or elapsed < last or elapsed - last >= (M.config.refreshRate or 1) then
+        paintedAt = elapsed
+        return true
+    end
+    return false
+end
+
+-- The screen's sessions at the fight's clock.
+local function Advance()
+    local elapsed = paintedAt or 0
+    Players(screen, #CLASS, elapsed)
+    Players(screenCounts, #CLASS, elapsed, true)
+end
+
+-- The windows showing the sample repaint through the module's own paint (D.PaintDirty).
+local function PaintScreen()
+    Advance()
+    for i = 1, M.config.windowCount do
+        local win = D.windows[i]
+        if win and win.previewed then win.dirty = true end
+    end
+    D.PaintDirty()
+end
+
+-- The meter windows on the screen show the options page's sample fight (out of combat only):
+-- `which` = true for every configured window (forced and unlocked, as in Edit Mode), a window
+-- index for that window alone (shown whatever its rules; the others keep their data and rules),
+-- false for none. Combat start (Controller.lua CombatStart), M:Disable and a lower window count
+-- (D.EvaluateVisibility) end it as well. Returns false when refused.
+function S.DamageMeterPreview(which)
+    if which ~= true and not (type(which) == "number" and D.KEYS[which]) then which = false end
+    if which and (not M.active or NS.InCombat()) then return false end
+    if (M.preview or false) == which then return true end
+    M.preview = which
+    D.InvalidateTargets()
+    if not M.active then return true end
+    for i = 1, D.MAX do
+        local win = D.windows[i]
+        if win then
+            D.CloseBreakdown(win, true)
+            win.offset, win.timerSecond = 0, false
         end
     end
+    D.HideTip()
+    D.EvaluateVisibility()
+    Advance()
+    D.MarkAll()
+    D.PaintDirty()
+    return true
+end
+
+-- The options page's one motion driver (DamageMeterPreviewGeometry.lua) runs the sample fight:
+-- the header timer and the floating timer show `seconds`, tenths with Show tenths, as
+-- D.SetTimerText and D.UpdateTimer draw them; `elapsed` seconds into the fight the rows repaint
+-- through D.PaintSource once per Update interval. The menu sample always, and while
+-- S.DamageMeterPreview is on the windows on the screen too, on the same clock. Returns whether
+-- the menu sample's rows repainted.
+function S.DamageMeterTickMenuPreview(win, seconds, elapsed)
+    if not (win and win.menuPreview and seconds) then return end
+    screen.durationSeconds = seconds
+    local due = elapsed ~= nil and Due(elapsed)
+    if M.preview then
+        if due then PaintScreen() else D.UpdateTimers() end
+    end
+    local painted = due and not win.detailsSample
+    if painted then PaintRows(win, elapsed) end
     if M.style.headerClock and not win.overall then D.SetTimerText(win, seconds) end
     local frame, c = win.sampleTimer, M.config
     if frame and win.previewTimerShown and frame.text then

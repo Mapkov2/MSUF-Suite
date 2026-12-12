@@ -326,7 +326,7 @@ Support.Load(root,"MSUF_Suite",Suite,"Core/HostBridge.lua")
 assert(loadfile(root.."/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite",Suite)
 assert(Suite.Database.Initialize(nil))
 Suite.Suite.Normalize(Suite.DB)
-local files={"Data","TargetFilter","CombatDetails","Recap","Navigation","Favorites","Styling","IconLayout","Rows","Window","Breakdown","Menus","PullCompareData","PullCompare","FightSummary","Report","TimerStyle","Timer","Visibility","Controller"}
+local files={"Data","TargetFilter","CombatDetails","Recap","Navigation","Favorites","Styling","IconLayout","Rows","Window","Breakdown","Menus","PullCompareData","PullCompare","FightSummary","Report","TimerStyle","Timer","Visibility","Preview","Controller"}
 local private={}
 -- Blizzard builds its shared font objects at startup on every client.
 GameFontHighlightSmall = { GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end }
@@ -937,9 +937,9 @@ S.SetEditMode(false)
 assert(not M.forced and not D.CanMove(win) and #win.rows>0 and not Row(win,1).shown,"Edit Mode state leaked")
 api.empty=false
 S.Set("damageMeter","w1Locked",false)
-assert(S.DamageMeterPreview(true) and win.session.isSample and win.timer.text=="(1:35)","preview did not show sample data")
+assert(S.DamageMeterPreview(true) and D.IsSample(win.session) and win.timer.text=="(1:35)","preview did not show sample data")
 fetches=api.fetch
-assert(S.DamageMeterPreview(false) and api.fetch==fetches+1 and not win.session.isSample,"preview off did not restore live data")
+assert(S.DamageMeterPreview(false) and api.fetch==fetches+1 and not D.IsSample(win.session),"preview off did not restore live data")
 combat=true;assert(S.DamageMeterPreview(true)==false,"preview must refuse combat");combat=false
 
 ------------------------------------------------------------------ windows: new, close and shift

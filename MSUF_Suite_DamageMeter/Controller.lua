@@ -30,7 +30,6 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- gives the Delves their own switch; the other scenarios stay with Hide in
 -- dungeons, as they did before Hide in Delves existed.
 local ZONES = { party = "HideDungeon", scenario = "HideDungeon", raid = "HideRaid", pvp = "HidePvP", arena = "HidePvP" }
-local PREVIEW_SECONDS = 95
 local TEXT_STYLE, SESSION = D.TEXT_STYLE, D.SESSION
 local OUTLINED = { [TEXT_STYLE.OUTLINE] = "OUTLINE", [TEXT_STYLE.OUTLINE_SHADOW] = "OUTLINE",
     [TEXT_STYLE.THICK] = "THICKOUTLINE", [TEXT_STYLE.THICK_SHADOW] = "THICKOUTLINE" }
@@ -89,8 +88,9 @@ function D.MarkAll()
     end
 end
 
--- Header timers: live Current duration (memoized per displayed second), the
--- stored duration of a pinned fight, nothing for Overall.
+-- Header timers: the options page's sample clock (Preview.lua), the stored
+-- duration of a pinned fight, live Current duration (memoized per displayed
+-- second), nothing for Overall.
 function D.UpdateTimers()
     local c = M.config
     local current, currentResolved
@@ -99,13 +99,13 @@ function D.UpdateTimers()
         if win and win.shown and not win.faded then
             local seconds
             if M.style.headerClock then
-                if win.sessionID then
+                if win.previewed and not win.overall then
+                    seconds = D.previewSample.durationSeconds
+                elseif win.sessionID then
                     seconds = win.pinDuration
                 elseif not win.overall then
                     if not currentResolved then
-                        if M.preview then
-                            current = PREVIEW_SECONDS
-                        elseif M.inCombat then
+                        if M.inCombat then
                             current = D.LiveDuration()
                         else
                             current = D.Duration(D.CURRENT)
@@ -173,11 +173,13 @@ function D.PaintDirty()
             if not win.bd.open then
                 for j = 1, i - 1 do
                     local candidate = D.windows[j]
-                    -- Threat reads the watched enemy whatever fight a window has picked.
+                    -- Threat reads the watched enemy whatever fight a window has picked. A window
+                    -- on the options page's sample neither lends nor borrows live data.
                     if candidate and candidate.paintBatch == batch and candidate.meterType == win.meterType
                         and candidate.damageTarget == win.damageTarget
                         and (win.meterType == D.THREAT
-                            or candidate.sessionType == win.sessionType and candidate.sessionID == win.sessionID) then
+                            or candidate.sessionType == win.sessionType and candidate.sessionID == win.sessionID)
+                        and candidate.previewed == win.previewed then
                         previous = candidate
                         break
                     end
@@ -522,7 +524,7 @@ end
 -- end when Edit Mode or preview stops forcing windows after the pull.
 function D.UpdateEvents()
     local c = M.config
-    local possible = M.forced or M.load.possible
+    local possible = M.forced or M.preview or M.load.possible
     local clock = possible or (c.combatTime and c.timer)
     local threat = M.anyShown and D.THREAT ~= nil and D.ThreatShown()
     local shown = M.anyShown
@@ -539,7 +541,7 @@ function D.UpdateEvents()
         end
     end
     M.dataVisible = data == true
-    local remoteSpecs = M.available and c.inspectRemoteSpecs and c.iconStyle == D.ICON.SPEC and not M.preview
+    local remoteSpecs = M.available and c.inspectRemoteSpecs and c.iconStyle == D.ICON.SPEC and M.preview ~= true
         and (shown or (M.load.combat and not M.sessionHidden))
     M.watchRemoteSpecs = remoteSpecs
     if not remoteSpecs then D.ClearRemoteSpecs() end
@@ -566,23 +568,28 @@ function D.UpdateEvents()
     Want("ADDON_RESTRICTION_STATE_CHANGED", shown, Restriction)
 end
 
--- Visibility: Edit Mode (out of combat) and the options preview force every
--- configured window; otherwise each window follows its own load conditions.
--- Mouseover keeps windows shown and fades them (see D.ApplyHover).
+-- Visibility: Edit Mode (out of combat) and the options preview of All windows
+-- force every configured window; the preview of one window shows that window
+-- (Preview.lua S.DamageMeterPreview). Otherwise each window follows its own
+-- load conditions. Mouseover keeps windows shown and fades them (see D.ApplyHover).
 function D.EvaluateVisibility()
     local c = M.config
+    -- A window's preview ends with the window (a lower window count).
+    if M.preview ~= true and M.preview and M.preview > c.windowCount then M.preview = false end
     M.forced = M.preview == true or (S.editMode == true and not M.inCombat)
     D.ReadLoadConditions()
     local any = false
     for i = 1, D.MAX do
         local win = D.windows[i]
         local show, prepareCombat = false, false
-        if i <= c.windowCount then show, prepareCombat = D.WindowLoadState(i) end
+        local previewed = i <= c.windowCount and (M.preview == true or M.preview == i)
+        if previewed then show = true elseif i <= c.windowCount then show, prepareCombat = D.WindowLoadState(i) end
         if show and not win then
             win = D.EnsureWindow(i)
             D.SyncWindow(win)
         end
         if win then
+            win.previewed = previewed
             D.SetShown(win, show)
             D.ApplyMouse(win)
             if (show or prepareCombat) and not M.forced and not M.inCombat and M.available then
@@ -695,7 +702,7 @@ function M:Disable()
             D.CloseBreakdown(win, true)
             win.targetCache = nil
             D.ClearTarget(win)
-            win.shown, win.hover = false, false
+            win.shown, win.hover, win.previewed = false, false, false
             win.frame:Hide()
         end
     end
@@ -771,29 +778,6 @@ function M:RegisterMovers()
     local list = Movers()
     for i = 1, D.MAX do S.RegisterOwnedMover(self.id, list[i].elementID, list[i]) end
     S.RegisterOwnedMover(self.id, "timer", list.timer)
-end
-
--- Sample data while the options page is open (out of combat only); combat
--- start or on=false restores live data.
-function S.DamageMeterPreview(on)
-    on = on == true
-    if on and (not M.active or M.inCombat or NS.IsCombatLocked()) then return false end
-    if (M.preview == true) == on then return true end
-    M.preview = on
-    D.InvalidateTargets()
-    if not M.active then return true end
-    for i = 1, D.MAX do
-        local win = D.windows[i]
-        if win then
-            D.CloseBreakdown(win, true)
-            win.offset, win.timerSecond = 0, false
-        end
-    end
-    D.HideTip()
-    D.EvaluateVisibility()
-    D.MarkAll()
-    D.PaintDirty()
-    return true
 end
 
 function S.ToggleDamageMeterViews()

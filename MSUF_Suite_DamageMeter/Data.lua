@@ -190,9 +190,9 @@ function S.DamageMeterAvailability()
 end
 
 -- One C API call per paint. Edit Mode shows sample rows while there is no
--- data; the options preview always shows them.
+-- data; a window the options page previews shows its sample fight (Preview.lua).
 function D.FetchSession(win)
-    if M.preview then return D.Sample(win.meterType) end
+    if win.previewed then return D.countOnly[win.meterType] and D.previewCounts or D.previewSample end
     if win.meterType == D.THREAT then
         local session = D.ThreatSession()
         if M.forced and D.Count(session.combatSources) == 0 then return D.Sample(D.THREAT) end
@@ -242,9 +242,13 @@ function D.Identity(source, win)
     return guid, creature
 end
 
+-- A sample player's Interrupts or Dispels after the 95 s sample fight, by rank (Edit Mode's
+-- sample here, the options page's sample fight in Preview.lua).
+function D.SampleCount(rank) return math.max(1, 15 - 2 * rank) end
+
 local samples = {}
 local sampleClasses = { "WARRIOR", "MAGE", "PRIEST", "HUNTER", "ROGUE", "DRUID", "PALADIN" }
--- Static sample sessions for Edit Mode and the options preview (built once).
+-- Static sample sessions for Edit Mode (built once).
 function D.Sample(meterType)
     if meterType == D.THREAT then return D.ThreatSample() end
     local kind = D.countOnly[meterType] and "count" or "amount"
@@ -253,7 +257,7 @@ function D.Sample(meterType)
     local names = _G.LOCALIZED_CLASS_NAMES_MALE
     local list, total = {}, 0
     for i, class in ipairs(sampleClasses) do
-        local amount = kind == "count" and 15 - 2 * i or floor(52e6 / (i + .35))
+        local amount = kind == "count" and D.SampleCount(i) or floor(52e6 / (i + .35))
         local name = names[class] or class
         list[i] = {
             name = name,
@@ -274,7 +278,8 @@ end
 
 -- Identity test: never probe fields that C-returned sessions do not define.
 function D.IsSample(session)
-    return session ~= nil and (session == samples.count or session == samples.amount or session == D.threatSample)
+    return session ~= nil and (session == samples.count or session == samples.amount or session == D.threatSample
+        or session == D.previewSample or session == D.previewCounts)
 end
 
 local groupIndex, groups = {}, {}
@@ -496,7 +501,7 @@ function D.InvalidateTargets()
 end
 
 function D.TargetGroups(win, source, detail)
-    if M.inCombat or NS.IsCombatLocked() or M.preview then return nil end
+    if M.inCombat or NS.IsCombatLocked() or win.previewed then return nil end
     if win.damageTarget and source and source.targets then return source.targets, 1, source.totalAmount end
     if D.healingTypes[win.meterType] then return HealingTargets(detail) end
     if not D.damageTypes[win.meterType] then return nil end

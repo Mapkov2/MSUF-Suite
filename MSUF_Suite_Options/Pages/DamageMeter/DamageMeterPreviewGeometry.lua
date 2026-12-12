@@ -14,7 +14,9 @@ local _, P = ...
 --   motion        Menu/PreviewMotion.lua: the header and floating timers tick (1 s, tenths with
 --                 Show tenths) and the sample bars grow (repainted once per Update interval in
 --                 combat) through S.DamageMeterTickMenuPreview; armed only while the preview
---                 shows, out of combat, and the rows or a timer are drawn
+--                 shows, out of combat, and the rows or a timer are drawn, or the meter windows
+--                 on the screen show the sample (S.DamageMeterPreview: All windows every window,
+--                 a window tab its window; on after each paint, off when the driver stops)
 -- Nothing runs while idle: the grips' OnUpdate exists during a gesture only, the motion
 -- driver only while the preview shows something that moves.
 local Geometry = {}
@@ -225,10 +227,12 @@ function Geometry.OpenLayer(preview, button)
 end
 
 ------------------------------------------------------------------ motion
--- The sample fight runs from 95 s while the rows (bars grow) or a timer are drawn; nothing
--- ticks otherwise (the Screen view, a breakdown without a timer).
+-- The sample fight runs from 95 s while the rows (bars grow) or a timer are drawn, and while the
+-- meter windows on the screen show it; nothing ticks otherwise (the Screen view, a breakdown
+-- without a timer).
 local function Moving(preview)
     local win = preview.win
+    if win and preview.screenSample then return true end
     if not win or preview.screenMode then return false end
     if not win.detailsSample then return true end
     local c = P.S.Config(ID)
@@ -237,8 +241,19 @@ local function Moving(preview)
 end
 Geometry.Moving = Moving
 
+-- The meter windows on the screen show the sample of the shown tab: every window on All
+-- windows, the tab's window on a window tab. `on` false ends it.
+local function ScreenSample(preview, on)
+    local show = P.S.DamageMeterPreview
+    if not show then return end
+    if on then on = Window.OwnTab() and Window.Selected() or true end
+    preview.screenSample = show(on) and on or false
+end
+
 function Geometry.Motion(preview)
-    local motion = P.PreviewMotion.New(preview.viewport, { fps = 10, paused = function() return not Moving(preview) end })
+    -- The driver stops when the preview hides (page, menu) and when combat starts.
+    local motion = P.PreviewMotion.New(preview.viewport, { fps = 10, paused = function() return not Moving(preview) end,
+        rest = function() ScreenSample(preview, false) end })
     preview.motion, preview.clock = motion, 95
     motion:Track("sample", function(dt)
         local tick = P.S.DamageMeterTickMenuPreview
@@ -250,8 +265,10 @@ function Geometry.Motion(preview)
     end)
 end
 
--- After a paint: the driver arms while a timer is drawn and disarms otherwise.
+-- After a paint: the windows on the screen follow the shown tab, and the driver arms while
+-- something moves and disarms otherwise.
 function Geometry.AfterPaint(preview)
+    ScreenSample(preview, preview.viewport:IsVisible())
     if preview.motion then preview.motion:Refresh() end
     Geometry.Refresh(preview)
 end

@@ -167,6 +167,10 @@ assert(Tick() and #sent == 3 and sent[3].text == "2. Me 900K (9K) 33%")
 assert(Tick() and #sent == 4 and sent[4].text == "3. Healer 300K (3K) 11%")
 assert(not M.report and not Tick(), "the last line ends the report")
 assert(sent[4].target == nil and sent[4].language == nil)
+-- A window on the options page's sample fight has nothing to report.
+assert(S.DamageMeterPreview(1) and not D.SendReport(win, "PARTY") and #sent == 4 and not M.report,
+    "a report sent the options page's sample fight")
+assert(S.DamageMeterPreview(false))
 
 -- A report starts outside combat, but its staggered tail can become due
 -- after combat begins. Test both the event edge before lockdown and the

@@ -41,13 +41,18 @@ function D.UpdateTimer(liveDuration, liveResolved)
         frame:Hide()
         return
     end
-    if M.sessionHidden and c.toggleTimer and not M.forced then
+    -- The options page's sample fight runs the timer it shows with a previewed window: a free
+    -- timer, or one docked to that window (as the page's own sample, TimerStyle.lua).
+    local sample = M.preview and (c.timerAnchor == 1 or D.windows[c.timerWindow].previewed)
+    if M.sessionHidden and c.toggleTimer and not M.forced and not sample then
         frame:Hide()
         return
     end
     local seconds
-    -- Edit Mode and the options preview need a visible, placeable value.
-    if M.forced then
+    -- Edit Mode needs a visible, placeable value.
+    if sample then
+        seconds = D.previewSample.durationSeconds
+    elseif M.forced then
         seconds = M.lastDuration or SAMPLE_SECONDS
     elseif M.inCombat then
         if c.timerDecimals and M.combatStart then
@@ -65,7 +70,7 @@ function D.UpdateTimer(liveDuration, liveResolved)
         return
     end
     local r, g, b = frame.liveR, frame.liveG, frame.liveB
-    if frame.dim and not M.inCombat then r, g, b = frame.dim, frame.dim, frame.dim end
+    if frame.dim and not M.inCombat and not sample then r, g, b = frame.dim, frame.dim, frame.dim end
     if frame.textR ~= r or frame.textG ~= g or frame.textB ~= b then
         frame.text:SetTextColor(r, g, b)
         frame.textR, frame.textG, frame.textB = r, g, b
