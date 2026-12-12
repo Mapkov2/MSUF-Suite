@@ -43,9 +43,8 @@ local _, P = ...
 --   keeps the layer off), LayerToggle(ui, key), LayerSet(ui, key, shown),
 --   OpenLayer(ui, key, setting) (settings of the layer or of that setting),
 --   Register(widget, id, label) (search and command identity).
--- model.OPTIONS (optional; every option is off unless the page turns it on,
--- so the Damage Meter, Minimap and Tooltips lists keep their behaviour;
--- Menu/ElementListOptions.lua builds them):
+-- model.OPTIONS (optional; every option is off unless the page turns it on, so a list keeps its look and
+-- behaviour until then; Menu/ElementListOptions.lua builds them):
 --   switches  a visible on/off switch per row instead of -/+ (rows without a
 --             presence key have none; locked rows show a lock)
 --   global    pins the whole object first (texts.global; model.SelectGlobal(ui);
@@ -66,6 +65,7 @@ local _, P = ...
 --             row's switch is the one truth of what shows, so the model's
 --             Layer* functions are not needed and rows never read "Hidden"
 --   rowHeight the row height (default 22)
+--   unitLook  (with fold) the parts list of MSUF 8.0's unit editor (List.UnitHeader in Menu/ElementListOptions.lua)
 --   model.Hover(ui, def, entering) runs while the pointer is over a row;
 --   List.Link(panel, def) marks the row of what the preview hovers.
 -- panel.foldState is the page's menu state (options.fold).
@@ -241,8 +241,8 @@ local function Row(panel, def)
     row.status:SetWordWrap(true)
     row.status:SetNonSpaceWrap(true)
     row.status:SetMaxLines(2)
-    row.text = T.Font(row, "GameFontHighlightSmall", label, T.colors.text)
-    local leftInset = row.eye and PAD - 3 + row.eye:GetWidth() + 4 or PAD + 2
+    row.text = List.RowText(row, label, options)
+    local leftInset = row.eye and PAD - 3 + row.eye:GetWidth() + 4 or options.unitLook and List.UNIT_LEFT or PAD + 2
     row.labelLeft = leftInset + row.indent
     row.labelInset = row.labelLeft + 8
     row.rightControl = right
@@ -348,9 +348,9 @@ end
 
 function List.PaintSelection(panel, row, selected, active)
     active = active and panel.wholeOn ~= false
-    local accent = Accent()
-    row.selected:SetColorTexture(accent[1], accent[2], accent[3], selected and 0.14 or 0)
-    local color = not active and T.colors.muted or selected and accent or T.colors.text
+    local accent, unit = Accent(), panel.options.unitLook
+    row.selected:SetColorTexture(accent[1], accent[2], accent[3], selected and (unit and 0.28 or 0.14) or 0)
+    local color = not active and T.colors.muted or selected and not unit and accent or T.colors.text
     row.text:SetTextColor(color[1], color[2], color[3], 1)
     row.text:SetAlpha(active and 1 or 0.88)
     List.FocusRing(panel, row, selected)
@@ -633,7 +633,7 @@ local function LayoutGroup(panel, group, y, width, off)
     end
     header.count:SetText(total > 1 and (on .. "/" .. total) or "")
     y = List.Place(header, panel.content, y, width)
-    if header.fold then List.PaintFold(header, folded) end
+    if header.fold then List.PaintFold(header, folded, panel, group.id) end
     for i = firstRow, #panel.order do
         y = List.Place(panel.order[i], panel.content, y, width)
     end
@@ -748,7 +748,7 @@ end
 local function BuildGroup(panel, group)
     local ui, buttons = panel.ui, panel.model.GROUP_BUTTONS
     local fold = panel.options.fold and function() List.ToggleFold(panel, group.id) end
-    panel.headers[group.id] = Header(panel.content, group.title, nil, fold)
+    panel.headers[group.id] = List.UnitHeader(panel, Header(panel.content, group.title, nil, fold))
     panel.groupDefs[group.id] = {}
     local spec = buttons and buttons[group.id]
     if not spec then return end

@@ -26,6 +26,7 @@ local _, P = ...
 --       groupTitles = { "<id>", "<Title>", ... }, retired = { [old] = new },
 --       listGroups = { { id, title }, ... } (parts list order), appliesAll / appliesOne
 --       scopeTabs = false (no top-bar scope tabs: the page draws its own scope picker),
+--       unitLook = true (the parts list drawn as MSUF 8.0's unit editor list: Menu/ElementListOptions.lua),
 --       ("Applies to" texts), differText, searchTexts = { otherKinds } (the title of the other scopes in the search results),
 --       inspectorState / searchResolver (menu state and resolver names).
 --     Settings flagged geometry/position/size/layer have no row and never a
@@ -213,11 +214,12 @@ local function Blocker(mod, ui, def)
     return hook and hook(ui, def.part) or nil
 end
 
+-- spec.unitLook: the list as MSUF 8.0's unit editor list, with its 24-unit rows.
 local function Model(mod)
     local model = { GROUPS = ListGroups(mod), LIST = ListDefs(mod), FOLD_STATE = "MSUF_Suite_EditorParts_" .. mod.id,
         SEARCH = mod.search.List(), GROUP_BUTTONS = mod.adapter.groupButtons,
         OPTIONS = { switches = true, global = true, dimOff = true, filter = true, indent = true, keyboard = true,
-            rowHeight = 28, fold = true, noEye = true } }
+            rowHeight = mod.spec.unitLook and 24 or 28, fold = true, noEye = true, unitLook = mod.spec.unitLook == true or nil } }
     -- The pinned row has the module's own switch when the global part has one (the inspector has none).
     local global = Global(mod)
     model.GLOBAL = { key = global.key, part = global, label = global.label, presence = HasPresence(mod, global) }

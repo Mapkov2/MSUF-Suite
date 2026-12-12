@@ -232,6 +232,48 @@ assert(mod.adapter.SelectInPreview("clock", "infoClockX") and preview.body._sele
     "a geometry setting did not select its element")
 assert(Nav.Reveal("infoLocationY", { quiet = true }) == true or preview.body._selectedHandle ~= nil,
     "a geometry key did not land")
+-- 4b. A part picked in the list comes into view as in MSUF 8.0's unit editor (MinimapPreview Focus): zoomed in and
+-- centred on the canvas, a part larger than the canvas zoomed out until it shows whole; the same part again, a pick in
+-- the preview and a zoom set by hand move nothing; the whole minimap and Escape go back to Fit.
+do
+    local state, canvas, stage, map = preview.state, preview.canvas, preview.art.stage, preview.map
+    local function Tool(id)
+        for _, action in ipairs(preview.toolbar.spec.actions) do if action.id == id then return action.run() end end
+    end
+    local function Pan() return select(4, stage:GetPoint(1)), select(5, stage:GetPoint(1)) end
+    local width, height = canvas:GetWidth(), canvas:GetHeight()
+    Tool("zoomFit")
+    local fit = state.zoom
+    canvas:SetSize(600, 400)
+    selected.left, selected.bottom = 520, 360
+    assert(Nav.SelectPart("fps") and state.partZoom == "fps" and state.zoom > fit, "a list pick did not zoom onto the part")
+    local x, y = Pan()
+    local cx, cy = selected:GetCenter()
+    assert(math.abs(x + cx - 300) < 0.01 and math.abs(y + cy - 200) < 0.01, "the picked part is not centred on the canvas")
+    local zoom = state.zoom
+    assert(Nav.SelectPart("fps") and state.zoom == zoom and Pan() == x, "the same part again moved the view")
+    canvas:SetSize(200, 150)
+    assert(Nav.SelectPart("map") and state.partZoom == "map" and state.zoom < fit, "a part larger than the canvas was not zoomed out")
+    assert(math.max(map:GetWidth() / 200, map:GetHeight() / 150) < 0.91, "the map does not show whole")
+    preview.SelectElement(selected)
+    assert(Part() == "fps" and state.partZoom == "map", "a pick in the preview moved the view")
+    assert(Nav.SelectPart("minimap") and state.partZoom == nil and state.zoom == fit and Pan() == 0,
+        "the whole minimap did not go back to Fit")
+    canvas:SetSize(600, 400)
+    assert(Nav.SelectPart("fps") and state.partZoom == "fps", "the part did not zoom in again")
+    assert(preview.kit.opts.keydown(preview.body, "ESCAPE") == true and state.partZoom == nil and state.zoom == fit
+        and preview.body._selectedHandle == selected, "Escape did not end the part's zoom first")
+    local combat = P.Combat
+    P.Combat = function() return true end
+    assert(Nav.SelectPart("map") == false and state.partZoom == nil and state.zoom == fit, "a pick in combat moved the view")
+    P.Combat = combat
+    Tool("zoomIn")
+    local hand = state.zoom
+    assert(Nav.SelectPart("map") and state.zoom == hand and state.partZoom == nil, "a list pick changed a zoom set by hand")
+    Tool("zoomFit")
+    canvas:SetSize(width, height)
+    selected.left, selected.bottom = 0, 0
+end
 
 -- A spelling correction from the scoped parts field opens the matched inspector and selects its sample.
 do
@@ -406,6 +448,8 @@ Extras.SetSample(preview, "default")
 assert(Nav.Reveal("hoverHeight", { quiet = true }) ~= false and preview.sample == "mouseover",
     "a search hit on the mouseover height did not show the mouseover sample")
 Extras.SetSample(preview, "default")
+-- The search hit brought the view onto the map (4b): the sizes below are drawn at that zoom.
+scale = preview.art.scale
 config.hoverResize = false
 -- The rings: plate, glow, outer frame and shadow are drawn, selectable and (plate, glow) sized by grips.
 config.styleBackdrop, config.styleBackdropAlpha, config.styleBackdropPadding = true, 80, 6

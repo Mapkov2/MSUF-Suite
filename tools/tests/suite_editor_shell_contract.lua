@@ -324,6 +324,28 @@ do
         Click(header)
         Check(not panel.foldClosed[group.id] and rows[1]:IsShown(), "an opened group kept its rows hidden")
     end
+    -- The list's look (ElementList options.unitLook): the Minimap page draws MSUF 8.0's unit editor list (the caret left
+    -- of the title, an accent rule under the header, the count kept, no marker square on the pinned row, the selected
+    -- row filled more); every other page keeps its own look.
+    local unit = ID == "minimap"
+    Check((model.OPTIONS.unitLook == true) == unit, ID .. ": the 8.0 list look is " .. (unit and "off" or "on"))
+    local header = listed and panel.headers[group.id]
+    if header then
+        local foldPoint, _, _, foldX = header.fold:GetPoint(1)
+        local titlePoint, _, _, titleX = header.title:GetPoint(1)
+        local accent, line = P.ElementList.Accent(), header.line.colorTexture or {}
+        if unit then
+            Check(foldPoint == "LEFT" and titlePoint == "LEFT" and foldX < titleX and header.count:GetPoint(1) == "RIGHT"
+                and (header.count:GetText() or ""):find("/", 1, true) and header.band:IsShown() == false
+                and line[1] == accent[1] and line[4] == 0.55, "the 8.0 look: no caret left of the title, rule or count")
+        else
+            Check(foldPoint == "RIGHT" and header.band:IsShown() ~= false, ID .. ": the list header lost its own look")
+        end
+        P.ElementList.PaintSelection(panel, rows[1], true, true)
+        Check(rows[1].selected.colorTexture[4] == (unit and 0.28 or 0.14), ID .. ": the selected row's fill changed")
+        P.ElementList.Layout(panel)
+    end
+    Check((panel.globalRow.swatch == nil) == unit, ID .. ": the pinned row's marker square " .. (unit and "stayed" or "went"))
     if Check(panel.filterOn and panel.filterAll, "the list has no All | On filter") then
         Click(panel.filterOn)
         for _, row in ipairs(panel.rows) do

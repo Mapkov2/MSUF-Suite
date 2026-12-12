@@ -3,7 +3,7 @@ local _, P = ...
 -- page turns on: the presence switch and the lock of a row, the pinned row of
 -- the whole object, the "All | On" filter, the folding groups, the keys of the
 -- list and the row the preview hovers. The parts list of every editor page
--- (EditorShell, Nameplates) uses them all.
+-- (EditorShell, Nameplates) uses them all; the unit look only where the page asks (EditorShell spec.unitLook).
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local List = P.ElementList
@@ -172,20 +172,23 @@ function List.GlobalRow(panel)
     row:SetHeight(row.baseHeight)
     row.global, row.label = true, texts.global
     List.RowMarks(row)
-    local swatch = PixelLayoutRegion(row:CreateTexture(nil, "ARTWORK"))
-    swatch:SetSize(SQUARE, SQUARE)
-    swatch:SetPoint("LEFT", row, "LEFT", PAD, 0)
-    local accent = Accent()
-    swatch:SetColorTexture(accent[1], accent[2], accent[3], 1)
-    row.swatch = swatch
-    row.text = T.Font(row, "GameFontHighlightSmall", "", T.colors.text)
+    -- The square only marks the row (its switch and its name's tone carry the state): the unit look has none.
+    if not options.unitLook then
+        local swatch = PixelLayoutRegion(row:CreateTexture(nil, "ARTWORK"))
+        swatch:SetSize(SQUARE, SQUARE)
+        swatch:SetPoint("LEFT", row, "LEFT", PAD, 0)
+        local accent = Accent()
+        swatch:SetColorTexture(accent[1], accent[2], accent[3], 1)
+        row.swatch = swatch
+    end
+    row.text = List.RowText(row, "", options)
     P.SetTranslatedText(row.text, Tr(texts.shortGlobal or texts.global))
-    row.text:SetPoint("LEFT", swatch, "RIGHT", 7, 0)
+    if row.swatch then row.text:SetPoint("LEFT", row.swatch, "RIGHT", 7, 0) else row.text:SetPoint("LEFT", row, "LEFT", List.UNIT_LEFT, 0) end
     -- The whole object's own switch (the module's), where the model has one: the parts list's switch is its one.
     local def = model.GLOBAL
     if options.switches and def and List.ControlKind(model, def) == "switch" then row.switch = List.Switch(panel, row, def) end
     row.text:SetPoint("RIGHT", row.switch or row, row.switch and "LEFT" or "RIGHT", row.switch and -4 or -PAD, 0)
-    row.labelInset = PAD + SQUARE + 7 + PAD + (row.switch and row.switch:GetWidth() + 4 or 0)
+    row.labelInset = (row.swatch and PAD + SQUARE + 7 or List.UNIT_LEFT) + PAD + (row.switch and row.switch:GetWidth() + 4 or 0)
     row.text:SetJustifyH("LEFT")
     row.text:SetWordWrap(true)
     row.text:SetNonSpaceWrap(true)
@@ -220,8 +223,10 @@ function List.PaintGlobal(panel)
     local active = not key or on == true
     panel.wholeOn = active
     List.PaintSelection(panel, row, selected, active)
-    local color = active and Accent() or T.colors.muted
-    row.swatch:SetColorTexture(color[1], color[2], color[3], 1)
+    if row.swatch then
+        local color = active and Accent() or T.colors.muted
+        row.swatch:SetColorTexture(color[1], color[2], color[3], 1)
+    end
     return active
 end
 
@@ -345,9 +350,9 @@ function List.FoldHeader(header, toggle)
     header.fold:SetSize(10, 10)
     header.fold:SetPoint("RIGHT", header, "RIGHT", -6, -2)
     header.count:SetPoint("RIGHT", header.fold, "LEFT", -6, 0)
-    local hover = header:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetAllPoints(header)
-    hover:SetColorTexture(1, 1, 1, 0.04)
+    header.hover = header:CreateTexture(nil, "HIGHLIGHT")
+    header.hover:SetAllPoints(header)
+    header.hover:SetColorTexture(1, 1, 1, 0.04)
     header:SetScript("OnClick", function(self, button)
         toggle(self, button)
         HM.PlayMenuClickSound()
@@ -355,10 +360,67 @@ function List.FoldHeader(header, toggle)
     HM.SkipHistoryCheckpoint(header)
 end
 
--- MSUF's caret, or the same caret texture where the host has none (P.FoldArrow).
-function List.PaintFold(header, folded)
+-- A header text in a tone that holds through a skin change (the host tracks it), where the host can.
+local function Tint(text, color, role)
+    if T.StyleFontString then return T.StyleFontString(text, color, 1, role) end
+    text:SetTextColor(color[1], color[2], color[3], 1)
+end
+
+-- MSUF's caret, or the same caret texture where the host has none (P.FoldArrow). The unit look turns Menu2's section
+-- caret (8.0's: accent while open, accent2 while folded) and lights the title of the folded group (`id`) that holds the
+-- selected part, as 8.0's PaintHeading does.
+function List.PaintFold(header, folded, panel, id)
     header.folded = folded
-    P.FoldArrow(header.fold, not folded)
+    if not header.unitLook then return P.FoldArrow(header.fold, not folded) end
+    if not HostBridge.MenuArrow(header.fold, not folded, "section") then P.FoldArrow(header.fold, not folded) end
+    local def = folded and panel.model.Current(panel.ui)
+    local lit = def and def.group == id or nil
+    if header.lit == lit then return end
+    header.lit = lit
+    Tint(header.title, lit and Accent() or T.colors.title or Accent(), "accordion")
+end
+
+------------------------------------------------------------------ unit look
+-- options.unitLook (an EditorShell page, so with fold; spec.unitLook): the list drawn as MSUF 8.0's unit editor list
+-- (MSUF_Menu2_EditorShellPanels.lua HeadingFrame, SetFolds, PaintHeading, MakeRow, SetActive). A group header is 6
+-- units of air, the 22-unit heading and 2 units over the next row: the 10x10 caret left of the title, a 1-unit rule in
+-- the accent (alpha 0.55) under both, the on/total count kept at the right end, muted (8.0 has none). Rows and the
+-- pinned row name their part in 8.0's body font, 13 units in (14 from the panel's edge, as 8.0's); the selected row
+-- is filled in the accent at alpha 0.28 and keeps its name's tone (List.PaintSelection); the pinned row has no square.
+local UNIT_AIR, UNIT_HEADING, UNIT_GAP, UNIT_CARET, UNIT_TITLE = 6, 22, 2, 7, 19
+List.UNIT_LEFT = 13
+
+-- A row's name: 8.0's body font in the unit look, the list's small font otherwise.
+function List.RowText(row, text, options)
+    if options.unitLook then return T.Font(row, "GameFontNormal", text, T.colors.text, "body") end
+    return T.Font(row, "GameFontHighlightSmall", text, T.colors.text)
+end
+
+-- A group header (ElementList BuildGroup) in the unit look; any other list's header comes back as it was built.
+function List.UnitHeader(panel, header)
+    if not panel.options.unitLook then return header end
+    -- The heading's middle sits under the air, 8.0's title and caret one unit above it.
+    local accent, y = Accent(), (UNIT_GAP - UNIT_AIR) / 2 + 1
+    header.unitLook, header.baseHeight = true, UNIT_AIR + UNIT_HEADING + UNIT_GAP
+    header.labelInset = UNIT_TITLE + 2 * PAD
+    header.band:Hide()
+    header.line:ClearAllPoints()
+    header.line:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, UNIT_GAP)
+    header.line:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, UNIT_GAP)
+    header.line:SetColorTexture(accent[1], accent[2], accent[3], 0.55)
+    header.hover:ClearAllPoints()
+    header.hover:SetPoint("TOPLEFT", header, "TOPLEFT", 0, -UNIT_AIR)
+    header.hover:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, UNIT_GAP)
+    header.hover:SetColorTexture(1, 1, 1, 0.06)
+    header.fold:ClearAllPoints()
+    header.fold:SetPoint("LEFT", header, "LEFT", UNIT_CARET, y)
+    header.title:ClearAllPoints()
+    header.title:SetPoint("LEFT", header, "LEFT", UNIT_TITLE, y)
+    header.count:ClearAllPoints()
+    header.count:SetPoint("RIGHT", header, "RIGHT", -PAD, y)
+    header.title:SetPoint("RIGHT", header.count, "LEFT", -6, 0)
+    Tint(header.count, T.colors.muted, "card")
+    return header
 end
 
 local function RowOf(panel, def)

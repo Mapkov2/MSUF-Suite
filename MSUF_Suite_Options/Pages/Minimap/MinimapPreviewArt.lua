@@ -104,11 +104,11 @@ local function PlayerClassRGB(r, g, b)
 end
 P.MinimapPlayerClassRGB = PlayerClassRGB
 
--- The map clip: fallback artwork, 3x3 terrain tiles, shape mask and arrow.
-local function BuildMap(art, canvas, canvasLevel)
-    local map = CreateFrame("Button", nil, canvas)
+-- The map clip: fallback artwork, 3x3 terrain tiles, shape mask and arrow; the map sits at the stage's centre.
+local function BuildMap(art, stage, canvasLevel)
+    local map = CreateFrame("Button", nil, stage)
     map:SetFrameLevel(canvasLevel + 2)
-    map:SetPoint("CENTER", canvas, "CENTER", 0, 0)
+    map:SetPoint("CENTER", stage, "CENTER", 0, 0)
     map:RegisterForClicks("LeftButtonUp")
     map:SetSize(190, 190)
     art.map = map
@@ -294,11 +294,21 @@ function Art:Paint(config, scale, shown, hover)
     end
 end
 
+-- The stage is the canvas' twin that carries the map and the style art (backdrop, glow, artwork; every other element
+-- hangs on the map). Pan moves it, so the part a list pick zooms onto sits at the canvas centre (MinimapPreview Focus).
+function Art:Pan(x, y)
+    local stage, canvas = self.stage, self.canvas
+    stage:ClearAllPoints()
+    stage:SetPoint("TOPLEFT", canvas, "TOPLEFT", x, y)
+    stage:SetPoint("BOTTOMRIGHT", canvas, "BOTTOMRIGHT", x, y)
+end
+
 function P.CreateMinimapPreviewArt(canvas)
-    local art = setmetatable({}, Art)
+    local art = setmetatable({ canvas = canvas, stage = CreateFrame("Frame", nil, canvas) }, Art)
     local canvasLevel = tonumber((canvas:GetFrameLevel())) or 0
-    BuildMap(art, canvas, canvasLevel)
+    art:Pan(0, 0)
+    BuildMap(art, art.stage, canvasLevel)
     BuildFrame(art, canvas)
-    art.style = Suite.MinimapStyle.Create(canvas, canvasLevel, canvasLevel + 5)
+    art.style = Suite.MinimapStyle.Create(art.stage, canvasLevel, canvasLevel + 5)
     return art
 end

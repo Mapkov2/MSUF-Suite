@@ -298,7 +298,7 @@ local function PaintReal(panel, row, unit)
         active = List.PaintGlobal(panel)
         local def, handle = model.Current(panel.ui)
         selected = def == nil and handle == nil
-        row.swatch:Hide()
+        if row.swatch then row.swatch:Hide() end
     else
         active = List.RowState(panel, row)
         selected = model.Current(panel.ui) == row.def

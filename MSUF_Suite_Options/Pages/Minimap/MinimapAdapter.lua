@@ -4,7 +4,7 @@ local _, P = ...
 -- the registry (MinimapRegistry.lua), so both searches find every setting
 -- before the page opens. The preview (MinimapPreview.lua) is the page's
 -- right column; its handles are the registry parts' `handles`.
---   SelectInPreview / Select / CurrentPart / Hover  the preview selection
+--   SelectInPreview / Select / CurrentPart / Hover  the preview selection (Select: and the view onto the part)
 --   LayerOptions, OpenLayer                         the Layer chip's layer (MSUF's overview; the Suite's menu on an older host)
 --   Blocker / ReasonText                            what keeps a part off
 --   PartLabel                                       "· Suite" on the part the Suite adds
@@ -69,6 +69,15 @@ local function HandleFor(preview, part, key)
     return first
 end
 
+-- Every shown preview handle of a part: the zoom onto the part frames them together (the artwork's four edges are its ring).
+local function ShownHandles(preview, part)
+    local shown = {}
+    for _, handle in ipairs(preview.handles or {}) do
+        if PartOfHandle(handle.previewKey) == part.key and handle:IsShown() then shown[#shown + 1] = handle end
+    end
+    return shown
+end
+
 -- A size the preview edits in one sample only (the mouseover size): that sample shows first.
 local function ShowSample(preview, part, key)
     for _, handleKey in ipairs(part.handles or {}) do
@@ -103,8 +112,9 @@ function Adapter.SelectInPreview(partKey, key, ui)
 end
 
 -- A list click or a search hit: the part's element is selected in the preview
--- when it is drawn (the shell then shows the part in the inspector).
-function Adapter.Select(ui, part)
+-- when it is drawn (the shell then shows the part in the inspector). With show the view comes onto the part as in
+-- MSUF 8.0's editors, the whole minimap back to Fit (MinimapPreview Focus); a pick in the preview never gets here.
+function Adapter.Select(ui, part, show)
     local preview = Preview(ui)
     if not preview or preview.syncing then return nil end
     local global = part.key == Module().spec.global
@@ -115,6 +125,7 @@ function Adapter.Select(ui, part)
         preview.SelectElement(handle, nil, true)
         preview.syncing = nil
     end
+    if show then preview.Focus(not global and part.key or nil, not global and ShownHandles(preview, part) or nil) end
     return nil
 end
 
