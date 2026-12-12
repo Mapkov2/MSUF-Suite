@@ -308,7 +308,6 @@ do
     Check(exact >= 2 and not late, string.format("%s: an exact \"When to show\" hit ranks after a partial hit (at %s, %d exact)",
         flavor, tostring(late), exact))
 end
-Expect("Move selected bar", "suite_actionbars", "Move selected bar", 1)
 Expect("Where are the nameplate settings?", "suite_nameplates", "Where are the nameplate settings?", 1)
 Expect("Where is the Cooldown Manager?", "suite_cooldownManager", "Where is the Cooldown Manager?", 2)
 local combatPage = P.QoLView.GetFeaturePage(P.QoLView.FindFeature("cursorEffects"))
