@@ -3,7 +3,7 @@ local NS, Tr = P.Suite, P.Tr
 P.QoLComfortGroups = {
     { id = "questRewardValue", title = "Quest reward value (Forever)", switch = "enabled", sections = { "quest_reward_value" } },
     { id = "mailRecipients", title = "Mail recipients (Retail)", switch = "enabled", sections = { "mail_recipients" } },
-    { id = "groupFinderTools", title = "Group finder filters and statistics (Retail)", switch = "enabled",
+    { id = "groupFinderTools", title = "Group finder panel (Retail)", switch = "enabled",
         sections = { "group_finder_tools", "group_finder_statistics" } },
     { id = "bonusRollConfirm", title = "Bonus roll protection", switch = "enabled", sections = { "bonus_roll" } },
     { id = "dialogKeys", title = "Quest dialogue keys", switch = "enabled", sections = { "dialog_keys" } },

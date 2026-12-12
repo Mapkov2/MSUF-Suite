@@ -2,7 +2,7 @@ local _, P = ...
 local NS, S, Plan = P.NS, P.Suite, P.PlanningTools
 local LFG = {}
 Plan.LFG = LFG
-local KEYS = { "difficulty", "minimumRating", "activities", "needsRole", "hasTank", "hasHealer" }
+local KEYS = { "difficulty", "minimumRating", "activities", "needsRole", "hasTank", "hasHealer", "battleRes", "bloodlust", "needsMyClass" }
 
 local function Entries()
     local account = Plan.Account()

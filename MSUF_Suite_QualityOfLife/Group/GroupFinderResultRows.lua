@@ -1,0 +1,116 @@
+local _, P = ...
+local NS, S = P.NS, P.Suite
+if NS.Client.isForever then return end
+local Rules, Data = P.GroupFinderRules, P.GroupFinderResultData
+-- Suite marks on Blizzard's listing rows: the leader's score, battle res and
+-- Bloodlust icons and a veil over a listing that fails a client-side rule.
+-- Rows cannot be removed without taint, so they are dimmed, never hidden.
+-- Each pooled row gets one overlay of ours; no field is written on a row.
+local Rows = { state = {} }
+P.GroupFinderResultRows = Rows
+local overlays = setmetatable({}, { __mode = "k" })
+local ICONS = { battleRes = "Interface\\Icons\\Spell_Nature_Reincarnation", bloodlust = "Interface\\Icons\\Spell_Nature_BloodLust" }
+local ICON_X = { battleRes = -62, bloodlust = -48 }
+
+local function Overlay(row)
+    local overlay = S.CreateFrame("Frame", nil, row)
+    overlay:SetAllPoints(row)
+    overlay:SetFrameLevel(row:GetFrameLevel() + 8)
+    overlay:EnableMouse(false)
+    local veil = S.CreateTexture(overlay, nil, "OVERLAY")
+    veil:SetPoint("TOPLEFT", 3, -2)
+    veil:SetPoint("BOTTOMRIGHT", -3, 0)
+    veil:SetColorTexture(0, 0, 0, .55)
+    overlay.veil = veil
+    -- The strip above Blizzard's role icons, right of the title, is empty.
+    local score = S.CreateFontString(overlay, nil, "OVERLAY")
+    S.SetFont(score, nil, 11, "OUTLINE")
+    score:SetJustifyH("RIGHT")
+    score:SetSize(36, 12)
+    score:SetPoint("TOPRIGHT", -8, -3)
+    overlay.score = score
+    for kind, texture in pairs(ICONS) do
+        local icon = S.CreateTexture(overlay, nil, "OVERLAY")
+        icon:SetTexture(texture)
+        icon:SetSize(12, 12)
+        icon:SetPoint("TOPRIGHT", ICON_X[kind], -3)
+        overlay[kind] = icon
+    end
+    overlays[row] = overlay
+    return overlay
+end
+
+local function ScoreColor(score)
+    local color = C_ChallengeMode.GetDungeonScoreRarityColor(score)
+    local r, g, b = S.PublicField(color, "r"), S.PublicField(color, "g"), S.PublicField(color, "b")
+    if S.Finite(r) and S.Finite(g) and S.Finite(b) then return r, g, b end
+    return 1, 1, 1
+end
+
+local function Paint(row, state)
+    local overlay, applied = overlays[row], row.isApplication
+    -- Own sign-ups keep Blizzard's spinner and cancel button uncovered.
+    local data = not state.off and S.Public(applied) and not applied and Data.Read(row.resultID)
+    if not data then
+        if overlay then overlay:Hide() end
+        return
+    end
+    overlay = overlay or Overlay(row)
+    local details = state.config.listingMarks
+    -- A score of 0 is no score: a column of zeros would read as a defect.
+    local score = details and data.score and data.score > 0
+    overlay.score:SetShown(score)
+    if score then
+        overlay.score:SetText(math.floor(data.score))
+        overlay.score:SetTextColor(ScoreColor(data.score))
+    end
+    for kind in pairs(ICONS) do
+        overlay[kind]:SetShown(details and Rules.Brings(data.classes, data.complete, kind) == true)
+    end
+    overlay.veil:SetShown(state.config.filters and Rules.Fails(data, state.config, state.me))
+    overlay:Show()
+end
+
+-- Recomputes the shared paint state: one lockdown check per batch repaint and
+-- one per row Blizzard updates (the hook path), so a state never goes stale.
+-- Listings turn secret in chat messaging lockdown; then nothing is shown.
+local function Prepare(config)
+    local state = Rows.state
+    state.config = config
+    state.off = NS.ChatLocked()
+        or LFGListFrame.CategorySelection.selectedCategory ~= GROUP_FINDER_CATEGORY_ID_DUNGEONS
+    state.me = not state.off and Data.Me() or nil
+end
+
+local function PaintPrepared(row) Paint(row, Rows.state) end
+
+-- hooksecurefunc("LFGListSearchEntry_Update"): runs after Blizzard filled the
+-- row. Pooled rows start hidden in 12.2, so the row's shown state is not asked.
+function Rows.Paint(row)
+    if not Rows.shown then return end
+    Prepare(Rows.state.config)
+    Paint(row, Rows.state)
+end
+
+function Rows.Repaint(config)
+    Prepare(config)
+    LFGListFrame.SearchPanel.ScrollBox:ForEachFrame(PaintPrepared)
+end
+
+-- Matches and listings in the current result list while a client-side rule is
+-- on, else nil.
+function Rows.Count()
+    local state, panel = Rows.state, LFGListFrame.SearchPanel
+    local results = panel.results
+    if state.off or not state.config.filters or not Rules.Active(state.config) or not S.Public(panel.searching)
+        or panel.searching or type(results) ~= "table" then return nil end
+    local match = 0
+    for _, id in ipairs(results) do
+        if not Rules.Fails(Data.Read(id), state.config, state.me) then match = match + 1 end
+    end
+    return match, #results
+end
+
+function Rows.HideAll()
+    for _, overlay in pairs(overlays) do overlay:Hide() end
+end

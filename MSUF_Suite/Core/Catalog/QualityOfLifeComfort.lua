@@ -30,8 +30,8 @@ B.Section("mailRecipients", "mail_recipients", "Mail recipients", {
     B.Bool("showHidden", "Show hidden recipients"),
 })
 B.Module("groupFinderTools", {
-    title = "Group finder filters and statistics",
-    description = "Apply saved native search filters with one click and count your Mythic+ application outcomes.",
+    title = "Group finder panel",
+    description = "Filters beside Premade Groups, leader scores and group marks on listings, and Mythic+ statistics.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", available = Retail,
     conflicts = { "PremadeGroupsFilter" },
 })
@@ -42,6 +42,9 @@ B.Section("groupFinderTools", "group_finder_tools", "Search filters", {
     B.String("activities", "Dungeon activity group IDs (empty: all)", "", 400),
     B.Bool("needsRole", "Require room for your selected roles"),
     B.Bool("hasTank", "Require a tank"), B.Bool("hasHealer", "Require a healer"),
+    B.Bool("battleRes", "Require a battle res"), B.Bool("bloodlust", "Require Bloodlust"),
+    B.Bool("needsMyClass", "No other player of my class"),
+    B.Bool("listingMarks", "Show leader score and group marks on listings", true),
 })
 B.Section("groupFinderTools", "group_finder_statistics", "Application statistics", {
     B.Bool("statistics", "Count Mythic+ applications", true),

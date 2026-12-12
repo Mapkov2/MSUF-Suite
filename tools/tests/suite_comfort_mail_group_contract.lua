@@ -32,6 +32,7 @@ C_LFGList.GetAdvancedFilter = function() return native end
 C_LFGList.SaveAdvancedFilter = function(data) saved = data end
 LFGListSearchPanel_DoSearch = function() searches = searches + 1 end
 GetLFGRoles = function() return false, true, false, true end
+C_LFGList.GetAvailableRoles = function() return true, true, true end
 GROUP_FINDER_CATEGORY_ID_DUNGEONS = 2
 GameRulesUtil = { IsPlayerAtEffectiveMaxLevel = function() return true end }
 LFGListFrame = { SearchPanel = e.Frame(), CategorySelection = { selectedCategory = 2 } }
@@ -40,35 +41,17 @@ e.modules.groupFinderTools = { active = true, config = { filters = true, difficu
 e:Load("MSUF_Suite_QualityOfLife/Group/GroupFinderFilters.lua")
 local filters = e.P.GroupFinderFilters
 assert(filters.Apply() and searches == 0, "saving the filter must leave the search to the player")
-assert(saved.futureField == 77 and saved.generalPlaystyle3 and saved.needsMyClass, "native unrelated filters must survive")
+assert(saved.futureField == 77 and saved.generalPlaystyle3 and saved.needsMyClass == false,
+    "native unrelated filters must survive; the class filter belongs to the panel")
 assert(saved ~= native and not native.minimumRating, "must not mutate returned native data")
 assert(saved.difficultyMythicPlus and not saved.difficultyNormal and saved.minimumRating == 1700)
-assert(saved.needsTank and saved.needsDamage and not saved.needsHealer and #saved.activities == 2)
+assert(not saved.needsTank and not saved.needsDamage and not saved.needsHealer and #saved.activities == 2,
+    "several ticked roles must not reach the AND-combined native role flags")
 local savedBefore = saved
 e:Combat(true); assert(not filters.Apply() and saved == savedBefore and searches == 0, "combat must not save a filter or issue a search")
 e:Combat(false); LFGListFrame.CategorySelection.selectedCategory = 3
 assert(not filters.Apply() and saved == savedBefore and searches == 0, "raid search cannot be overwritten by dungeon filters")
 LFGListFrame.CategorySelection.selectedCategory = 2
-Enum = { LFGListFilter = { PvE = 1 } }
-C_LFGList.GetAvailableActivityGroups = function() return { 7, 8 } end
-C_LFGList.GetActivityGroupInfo = function(id) return "Dungeon" .. id end
-local menuActions = {}
-e.S.ContextMenu = function(_, build)
-    local menu = {}
-    function menu:CreateTitle() end
-    function menu:CreateButton(title, fn) menuActions[title] = fn; return self end
-    function menu:CreateCheckbox(title, _, fn) menuActions[title] = fn; return self end
-    build(nil, menu)
-end
-local m = e.modules.groupFinderTools
-m.Refresh = function() end
-filters.Menu({})
-local original = m.config.activities
-m.active = false; menuActions["All dungeons"]()
-assert(m.config.activities == original, "a retained dungeon menu cannot write after disable")
-m.active = true; filters.Menu({})
-e.NS.DB = {}; menuActions.Dungeon7()
-assert(m.config.activities == original, "a retained dungeon menu cannot write after profile switch")
 print("comfort group finder: terminal transitions, scope, bounded identities, native preservation and search eligibility passed")
 -- Every eligible mail recipient remains reachable; only a hardware click fills the address.
 e = F.New(root, false); UIParent = e.Frame(); SendMailFrame = nil; MailFrame = e.Frame(); SendMailNameEditBox = e.Frame()
@@ -126,23 +109,3 @@ do
 end
 print("comfort mail: bounded recipient list keeps the newest characters")
 
--- Delayed Group Finder build, eligibility and reason use the same native contract.
-e = F.New(root, false); UIParent = e.Frame(); LFGListFrame = nil
-local categoryChanged
-hooksecurefunc = function(name, fn) assert(name == "LFGListSearchPanel_SetCategory"); categoryChanged = fn end
-e:Load("MSUF_Suite_QualityOfLife/Group/GroupFinderStatistics.lua")
-e:Load("MSUF_Suite_QualityOfLife/Group/GroupFinderFilters.lua")
-e:Load("MSUF_Suite_QualityOfLife/Group/GroupFinderTools.lua")
-m = e:Start("groupFinderTools", { filters = true, statistics = false, scope = 1 })
-assert(not m.frame, "finder can load after Suite")
-LFGListFrame = { SearchPanel = e.Frame(), CategorySelection = { selectedCategory = 3 } }
-e:Emit(m, "ADDON_LOADED"); e:Flush()
-assert(not m.filters.enabled and m.reason.shown, "unsupported category must show a disabled control and reason")
-assert(m.frame.height == 110 and m.reason.point[1] == "TOPLEFT" and m.reason.point[3] == -62,
-    "filters-only explanation must sit below the controls")
-assert(not m.context.events.ADDON_LOADED, "completed build must stop observing unrelated addon loads")
-LFGListFrame.CategorySelection.selectedCategory = 2; categoryChanged(); e:Flush()
-assert(m.filters.enabled and not m.reason.shown, "eligible dungeon search must become usable")
-GameRulesUtil.IsPlayerAtEffectiveMaxLevel = function() return false end
-categoryChanged(); e:Flush(); assert(not m.filters.enabled and m.reason.shown, "low level must explain availability")
-print("comfort finder UI: late build, category changes, level gate and listener cleanup passed")

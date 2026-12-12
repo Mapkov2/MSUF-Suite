@@ -63,6 +63,7 @@ function F.New(root, forever)
         local ctx = { events = {} }
         function ctx:Event(event, fn) self.events[event] = fn end
         function ctx:RemoveEvent(event) self.events[event] = nil end
+        function ctx:Skin() return self.skin end
         function ctx:Coalesce(_, fn)
             if jobs[fn] then return jobs[fn] end
             local job = { fn = fn }

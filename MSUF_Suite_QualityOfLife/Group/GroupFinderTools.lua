@@ -1,41 +1,48 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
 if NS.Client.isForever then return end
-local Stats, Filters = P.GroupFinderStatistics, P.GroupFinderFilters
+local Stats, Filters, Data = P.GroupFinderStatistics, P.GroupFinderFilters, P.GroupFinderResultData
+local Rows, Panel = P.GroupFinderResultRows, P.GroupFinderPanel
 local M = { CanApplyFilters = Filters.Eligible, ApplyFilters = Filters.Apply }
 local ID, IN_COMBAT = "groupFinderTools", { inCombat = true }
-local function Text(parent, size)
-    local text = S.CreateFontString(parent, nil, "OVERLAY")
-    S.SetFont(text, nil, size, "")
-    text:SetJustifyH("LEFT")
-    return text
+-- Listened to only while the search panel is shown.
+local SHOWN_EVENTS = { "LFG_LIST_SEARCH_RESULTS_RECEIVED", "LFG_LIST_SEARCH_RESULT_UPDATED", "GROUP_ROSTER_UPDATE",
+    "PLAYER_ROLES_ASSIGNED", "LFG_ROLE_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_LEVEL_UP" }
+local PARTY_EVENTS = { GROUP_ROSTER_UPDATE = true, PLAYER_ROLES_ASSIGNED = true, LFG_ROLE_UPDATE = true }
+local SCOPES = { "Session", "Character", "Account" }
+-- Listings path: a listing changed, so only the rows and the match line repaint.
+local function Listings()
+    if not M.frame or not M.active or not Rows.shown then return end
+    Rows.Repaint(M.config)
+    Panel.Count()
 end
+-- Panel path: the whole layout, listings included.
 local function Draw()
     if not M.frame then return end
-    S.QoLColor(M.back, S.QoLStyle(M.config).background, .96)
-    if not M.active or not LFGListFrame.SearchPanel:IsVisible() then M.frame:Hide()
+    if not M.active or not Rows.shown then M.frame:Hide()
     return end
-    M.filters:SetShown(M.config.filters)
+    M.listings:Cancel()
+    local c = M.config
+    S.QoLColor(M.back, S.QoLStyle(c).background, .96)
+    Rows.Repaint(c)
     local eligible = Filters.Eligible()
-    M.filters:SetEnabled(eligible)
-    M.reason:SetShown(M.config.filters and not eligible)
-    if M.config.filters and not eligible then
+    local y = -32 - Panel.Draw(c, c.filters and eligible)
+    M.reason:SetShown(c.filters and not eligible)
+    if c.filters and not eligible then
         M.reason:ClearAllPoints()
-        M.reason:SetPoint("TOPLEFT", 8, M.config.statistics and -160 or -62)
+        M.reason:SetPoint("TOPLEFT", 8, y)
+        y = y - 48
     end
-    M.scope:SetShown(M.config.statistics)
-    M.reset:SetShown(M.config.statistics)
-    M.lines:SetText(M.config.statistics and Stats.Lines(M.config.scope) or "")
-    M.frame:SetHeight((M.config.statistics and 205 or 62) + (M.config.filters and not eligible and 48 or 0))
-    M.frame:SetShown(M.config.filters or M.config.statistics)
-end
-local function Button(parent, title, x, action)
-    local button = S.CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    button:SetSize(104, 24)
-    button:SetPoint("TOPLEFT", x, -29)
-    button:SetText(S.Text(title))
-    button:SetScript("OnClick", action)
-    return button
+    M.stats:SetShown(c.statistics)
+    if c.statistics then
+        M.stats:ClearAllPoints()
+        M.stats:SetPoint("TOPLEFT", 0, y)
+        M.scope:SetText(S.Text(SCOPES[c.scope]))
+        M.lines:SetText(Stats.Lines(c.scope))
+        y = y - 140
+    end
+    M.frame:SetHeight(4 - y)
+    M.frame:SetShown(c.filters or c.statistics)
 end
 local function CycleScope()
     if M.active and not NS.InCombat() then S.Set(ID, "scope", M.config.scope % 3 + 1) end
@@ -48,36 +55,47 @@ local function Reset()
         Draw() end
     end)
 end
+local function BuildStats(frame)
+    local stats = S.CreateFrame("Frame", nil, frame)
+    stats:SetSize(252, 140)
+    local title = Panel.Text(stats, 12)
+    title:SetPoint("TOPLEFT", 8, -4)
+    title:SetText(S.Text("Application statistics"))
+    M.scope = Panel.Button(stats, "Statistics scope", 104, CycleScope)
+    M.scope:SetPoint("TOPLEFT", 8, -22)
+    M.reset = Panel.Button(stats, "Reset statistics", 124, Reset)
+    M.reset:SetPoint("TOPLEFT", 120, -22)
+    M.lines = Panel.Text(stats, 11)
+    M.lines:SetPoint("TOPLEFT", 8, -52)
+    M.lines:SetPoint("TOPRIGHT", -8, -52)
+    M.lines:SetWordWrap(true)
+    M.stats = stats
+end
+local function OpenSettings() S.Open(ID) end
+-- Built on the first search panel show, not at login.
 local function Build()
-    if M.frame or not _G.LFGListFrame then return end
+    if M.frame then return end
     local frame = S.CreateFrame("Frame", nil, LFGListFrame.SearchPanel)
     frame:SetPoint("TOPLEFT", LFGListFrame, "TOPRIGHT", 8, -26)
     frame:SetSize(252, 205)
-    local back = S.CreateTexture(frame, nil, "BACKGROUND")
-    back:SetAllPoints(frame)
-    back:SetColorTexture(.04, .05, .07, .96)
-    M.back = back
+    M.back = S.CreateTexture(frame, nil, "BACKGROUND")
+    M.back:SetAllPoints(frame)
     M.frame = frame
-    local title = Text(frame, 12)
-    title:SetPoint("TOPLEFT", 8, -8)
-    title:SetText(S.Text("Group finder filters and statistics"))
-    M.filters = Button(frame, "Search filters", 8, Filters.Menu)
-    M.scope = Button(frame, "Statistics scope", 120, CycleScope)
-    M.lines = Text(frame, 11)
-    M.lines:SetPoint("TOPLEFT", 8, -62)
-    M.lines:SetPoint("TOPRIGHT", -8, -62)
-    M.lines:SetWordWrap(true)
-    M.reason = Text(frame, 11)
-    M.reason:SetPoint("BOTTOMLEFT", 8, 35)
+    local title = Panel.Text(frame, 12)
+    title:SetPoint("TOPLEFT", 8, -10)
+    title:SetText(S.Text("Group finder panel"))
+    Panel.Button(frame, "Settings", 80, OpenSettings):SetPoint("TOPRIGHT", -8, -6)
+    Panel.Build(frame)
+    M.reason = Panel.Text(frame, 11)
     M.reason:SetSize(236, 42)
     M.reason:SetWordWrap(true)
     M.reason:SetText(S.Text("Saved filters require a dungeon search at maximum level, outside combat."))
-    M.reset = Button(frame, "Reset statistics", 8, Reset)
-    M.reset:ClearAllPoints()
-    M.reset:SetPoint("BOTTOMLEFT", 8, 6)
-    local function Changed() if M.active then M.job:Request() end end
-    LFGListFrame.SearchPanel:HookScript("OnShow", Changed)
-    hooksecurefunc("LFGListSearchPanel_SetCategory", Changed)
+    BuildStats(frame)
+    local skin = M.context:Skin()
+    if skin then
+        skin:SkinFrame(frame)
+        Panel.Style(skin)
+    end
 end
 local function Event(_, event, id, status, old)
     if event == "LFG_LIST_APPLICATION_STATUS_UPDATED" then
@@ -85,11 +103,54 @@ local function Event(_, event, id, status, old)
     elseif event == "ADDON_LOADED" then
         M:Refresh()
     else
-        M.job:Request() end
+        if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" then
+            Data.Clear()
+            return M.listings:Request()
+        elseif event == "LFG_LIST_SEARCH_RESULT_UPDATED" then
+            Data.Drop(id)
+            return M.listings:Request()
+        elseif PARTY_EVENTS[event] then Data.me = nil end
+        M.job:Request()
+    end
+end
+local function Shown()
+    if not M.active then return end
+    Rows.state.config, Rows.shown = M.config, true
+    Build()
+    Panel.LoadDungeons()
+    if not Filters.searched then Filters.Searched() end
+    for _, event in ipairs(SHOWN_EVENTS) do M.context:Event(event, Event, IN_COMBAT) end
+    M.job:Request()
+end
+local function Hidden()
+    if not Rows.shown then return end
+    Rows.shown = false
+    Data.Clear()
+    -- Roster and role events are not observed while closed.
+    Data.me = nil
+    for _, event in ipairs(SHOWN_EVENTS) do M.context:RemoveEvent(event) end
+end
+local function CategoryChanged()
+    if Rows.shown then M.job:Request() end
+end
+local function Searched()
+    if not Rows.shown then return end
+    Filters.Searched()
+    Data.Clear()
+    M.job:Request()
+end
+local function Attach()
+    if M.attached or not _G.LFGListFrame then return end
+    M.attached = true
+    LFGListFrame.SearchPanel:HookScript("OnShow", Shown)
+    LFGListFrame.SearchPanel:HookScript("OnHide", Hidden)
+    hooksecurefunc("LFGListSearchPanel_SetCategory", CategoryChanged)
+    hooksecurefunc("LFGListSearchPanel_DoSearch", Searched)
+    hooksecurefunc("LFGListSearchEntry_Update", Rows.Paint)
 end
 function M:Refresh()
-    Build()
-    if self.frame then self.context:RemoveEvent("ADDON_LOADED") end
+    Attach()
+    if self.attached then self.context:RemoveEvent("ADDON_LOADED") end
     if self.config.statistics then
         if not self.tracking then Stats.Start() end
         self.tracking = true
@@ -98,25 +159,22 @@ function M:Refresh()
         self.tracking = nil
         self.context:RemoveEvent("LFG_LIST_APPLICATION_STATUS_UPDATED")
     end
-    for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_LEVEL_UP" }) do
-        if self.config.filters then self.context:Event(event, Event, IN_COMBAT)
-        else
-            self.context:RemoveEvent(event)
-        end
+    if self.attached and not Rows.shown and LFGListFrame.SearchPanel:IsVisible() then Shown() end
+    if Rows.shown then
+        Rows.state.config = self.config
+        self.job:Request()
     end
-    if self.scope then
-        local labels = { "Session", "Character", "Account" }
-        self.scope:SetText(S.Text(labels[self.config.scope]))
-    end
-    self.job:Request()
 end
 function M:Enable()
     self.job = self.context:Coalesce(.05, Draw)
+    self.listings = self.context:Coalesce(.05, Listings)
     self.context:Event("ADDON_LOADED", Event)
     self:Refresh()
 end
 function M:Disable()
     self.tracking = nil
+    Hidden()
+    Rows.HideAll()
     if self.frame then self.frame:Hide() end
     for id in pairs(Stats.applications) do Stats.applications[id] = nil end
 end

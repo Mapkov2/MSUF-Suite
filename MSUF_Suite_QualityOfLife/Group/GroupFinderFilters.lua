@@ -5,6 +5,9 @@ local Filters = {}
 P.GroupFinderFilters = Filters
 local ID = "groupFinderTools"
 local DIFFICULTIES = { "difficultyNormal", "difficultyHeroic", "difficultyMythic", "difficultyMythicPlus" }
+-- The native filter fields this helper owns; Signature compares them.
+local FLAGS = { "difficultyNormal", "difficultyHeroic", "difficultyMythic", "difficultyMythicPlus",
+    "hasTank", "hasHealer", "needsTank", "needsHealer", "needsDamage", "needsMyClass" }
 local function Eligible()
     local frame = LFGListFrame
     return not NS.InCombat() and frame.SearchPanel:IsVisible()
@@ -22,74 +25,100 @@ local function Groups(text)
     end
     return ids, seen
 end
+Filters.Groups = Groups
+
+-- The activities text with one dungeon added or removed.
+function Filters.Toggle(text, id)
+    local ids, seen = Groups(text)
+    if seen[id] then
+        for i = #ids, 1, -1 do if ids[i] == id then table.remove(ids, i) end end
+    elseif #ids < 64 then
+        ids[#ids + 1] = id end
+    return table.concat(ids, ",")
+end
+
+local function On(value) return S.Public(value) and value == true end
+
+-- My ticked roles that I may play, keyed TANK/HEALER/DAMAGER, and the role
+-- when exactly one is ticked. Unreadable roles count as not ticked.
+function Filters.Roles()
+    local _, tank, healer, damage = GetLFGRoles()
+    local canTank, canHeal, canDamage = C_LFGList.GetAvailableRoles()
+    local roles = { TANK = On(tank) and On(canTank), HEALER = On(healer) and On(canHeal),
+        DAMAGER = On(damage) and On(canDamage) }
+    local single, count = nil, 0
+    for role, ticked in pairs(roles) do
+        if ticked then single, count = role, count + 1 end
+    end
+    return roles, count == 1 and single or nil
+end
+
+-- The native filter values the profile asks for.
+local function Desired(c)
+    local d = {}
+    for index, key in ipairs(DIFFICULTIES) do d[key] = c.difficulty == 1 or c.difficulty == index + 1 end
+    d.minimumRating, d.activities = c.minimumRating, Groups(c.activities)
+    d.hasTank, d.hasHealer, d.needsMyClass = c.hasTank, c.hasHealer, c.needsMyClass == true
+    -- Blizzard combines needsTank/Healer/Damage with AND (LFGList.lua
+    -- EntryStillSatisfiesFilters), so only one role fits the search. Several
+    -- ticked roles are judged on the listings (GroupFinderRules.Room).
+    local _, single = Filters.Roles()
+    local role = c.needsRole and single
+    d.needsTank, d.needsHealer, d.needsDamage = role == "TANK", role == "HEALER", role == "DAMAGER"
+    return d
+end
+
+local function Signature(d)
+    local parts, ids = {}, {}
+    for i, key in ipairs(FLAGS) do parts[i] = S.PublicField(d, key) == true and "1" or "0" end
+    local rating, list = S.PublicField(d, "minimumRating"), S.PublicField(d, "activities")
+    parts[#parts + 1] = S.Finite(rating) and rating or 0
+    if type(list) == "table" then
+        for _, id in ipairs(list) do if S.Finite(id) then ids[#ids + 1] = id end end
+    end
+    table.sort(ids)
+    parts[#parts + 1] = table.concat(ids, ",")
+    return table.concat(parts, ";")
+end
+
+-- Records the native filter the last search used (DoSearch hook, first show).
+function Filters.Searched()
+    local native = C_LFGList.GetAdvancedFilter()
+    Filters.searched = S.Public(native) and type(native) == "table" and Signature(native) or nil
+end
+
+-- True while the profile asks for a server-side filter the last search did not use.
+function Filters.Pending(c)
+    return Filters.searched ~= nil and Signature(Desired(c)) ~= Filters.searched
+end
+
 function Filters.Apply()
     local m = S.instances[ID]
     if not m.active or not m.config.filters or not Eligible() then return false end
     local native = C_LFGList.GetAdvancedFilter()
     if not S.Public(native) or type(native) ~= "table" then return false end
     -- The API returns data, not a native frame. Preserve every field this
-    -- helper does not own (playstyle, class and future native filter fields).
+    -- helper does not own (playstyle and future native filter fields).
     local data = {}
     for key, value in pairs(native) do data[key] = value end
-    local c = m.config
-    for index, key in ipairs(DIFFICULTIES) do data[key] = c.difficulty == 1 or c.difficulty == index + 1 end
-    data.minimumRating, data.activities = c.minimumRating, Groups(c.activities)
-    data.hasTank, data.hasHealer = c.hasTank, c.hasHealer
-    if c.needsRole then
-        local _, tank, healer, damage = GetLFGRoles()
-        if not S.Public(tank) or not S.Public(healer) or not S.Public(damage) then return false end
-        data.needsTank, data.needsHealer, data.needsDamage = tank == true, healer == true, damage == true
-    else
-        data.needsTank, data.needsHealer, data.needsDamage = false, false, false end
+    for key, value in pairs(Desired(m.config)) do data[key] = value end
     -- The next search the player starts uses the saved filter. Running
     -- LFGListSearchPanel_DoSearch from here would taint the search panel
     -- fields Blizzard reads when it handles the results.
     C_LFGList.SaveAdvancedFilter(data)
     return true
 end
-local function SelectGroup(id, config, save)
-    local ids, seen = Groups(config.activities)
-    if seen[id] then
-        for i = #ids, 1, -1 do if ids[i] == id then table.remove(ids, i) end end
-    elseif #ids < 64 then
-        ids[#ids + 1] = id end
-    save(table.concat(ids, ","))
-end
-local function DungeonMenu(root, current, save, valid)
-    local groups = C_LFGList.GetAvailableActivityGroups(GROUP_FINDER_CATEGORY_ID_DUNGEONS, Enum.LFGListFilter.PvE)
-    if not S.Public(groups) or type(groups) ~= "table" then return end
-    root:CreateButton(S.Text("All dungeons"), function() save("") end)
-    for i = 1, math.min(#groups, 100) do
+
+-- This season's dungeons as Blizzard's own filter lists them: { id, name }.
+function Filters.Dungeons()
+    local list = {}
+    local groups = C_LFGList.GetAvailableActivityGroups(GROUP_FINDER_CATEGORY_ID_DUNGEONS,
+        bit.bor(Enum.LFGListFilter.CurrentSeason, Enum.LFGListFilter.PvE))
+    if not S.Public(groups) or type(groups) ~= "table" then return list end
+    for i = 1, math.min(#groups, 24) do
         local id = groups[i]
-        if S.Finite(id) then
-            local name = C_LFGList.GetActivityGroupInfo(id)
-            if S.PublicText(name) then
-                root:CreateCheckbox(name, function()
-                    local _, selected = Groups(current().activities)
-                    return selected[id] == true
-                end, function()
-                    if valid() then SelectGroup(id, current(), save) end
-                end)
-            end
-        end
+        local name = S.Finite(id) and S.PublicText((C_LFGList.GetActivityGroupInfo(id)))
+        if name then list[#list + 1] = { id = id, name = name } end
     end
-end
-function Filters.Menu(button)
-    local m = S.instances[ID]
-    if not m.active or not m.config.filters or not Eligible() then return end
-    local config, profile, baseline = m.config, NS.DB, m.config.activities
-    local function Valid()
-        return m.active and m.config.filters and m.config == config and NS.DB == profile
-            and config.activities == baseline and Eligible()
-    end
-    local function Save(value)
-        if Valid() and S.Set(ID, "activities", value) then config, baseline = m.config, m.config.activities end
-    end
-    S.ContextMenu(button, function(_, root)
-        root:CreateTitle(S.Text("Search filters"))
-        root:CreateButton(S.Text("Apply saved filters"), function() if Valid() then Filters.Apply() end end)
-        local dungeons = root:CreateButton(S.Text("Dungeons"))
-        DungeonMenu(dungeons, function() return config end, Save, Valid)
-        root:CreateButton(S.Text("Configure saved filters"), function() S.Open(ID) end)
-    end)
+    return list
 end
