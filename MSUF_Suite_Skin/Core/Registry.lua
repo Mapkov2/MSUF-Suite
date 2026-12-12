@@ -16,21 +16,59 @@ function Registry.GetSurface(target)
     return Registry.surfaces[target]
 end
 
-function Registry.RegisterSurface(target, state, tokens)
+local sharedTokenSets = setmetatable({}, { __mode = "k" })
+
+local function UnsubscribeTokens(target, previous)
+    local consumersByToken = Registry.tokenConsumers
+    if sharedTokenSets[previous] then
+        for index = 1, #previous do
+            local consumers = consumersByToken[previous[index]]
+            if consumers then consumers[target] = nil end
+        end
+    else
+        for token in pairs(previous) do
+            local consumers = consumersByToken[token]
+            if consumers then consumers[target] = nil end
+        end
+    end
+end
+
+local function SubscribeTokens(target, tokens)
+    local consumersByToken = Registry.tokenConsumers
+    for index = 1, tokens and #tokens or 0 do
+        local token = tokens[index]
+        local consumers = consumersByToken[token]
+        if not consumers then
+            consumers = WeakSet()
+            consumersByToken[token] = consumers
+        end
+        consumers[target] = true
+    end
+end
+
+function Registry.RegisterSurface(target, state, tokens, shared)
     Registry.surfaces[target] = state
     -- Every caller paints the surface right after this.
     state.stale = nil
+    if shared and tokens then sharedTokenSets[tokens] = true end
 
-    -- Reuse the target's membership set. A repeated attach refreshes the full
-    -- spec, but must not tear down identical token subscriptions or allocate
-    -- a new hash table. False marks old memberships until this pass confirms them.
-    local bound = Registry.surfaceTokens[target]
-    if not bound then
+    local previous = Registry.surfaceTokens[target]
+    if tokens and sharedTokenSets[tokens] then
+        if previous == tokens then return end
+        if previous then UnsubscribeTokens(target, previous) end
+        SubscribeTokens(target, tokens)
+        Registry.surfaceTokens[target] = tokens
+        return
+    end
+
+    -- Mutable caller token lists keep a per-target membership set.
+    local bound = previous
+    if not bound or sharedTokenSets[bound] then
+        if bound then UnsubscribeTokens(target, bound) end
         bound = {}
         Registry.surfaceTokens[target] = bound
-    end
-    for token in pairs(bound) do
-        bound[token] = false
+    else
+        for token in pairs(bound) do bound[token] = false end
     end
     for index = 1, tokens and #tokens or 0 do
         local token = tokens[index]

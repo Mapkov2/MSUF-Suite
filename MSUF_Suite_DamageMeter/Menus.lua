@@ -355,14 +355,21 @@ local function PinSelected(data) return data.win.sessionID == data.id end
 local function PinChosen(data) D.SetWindowSession(data.win, D.SESSION.CURRENT, data.id, data.duration) end
 local previewFights = { { sessionID = 1, durationSeconds = 43 }, { sessionID = 2, durationSeconds = 128 },
     { sessionID = 3, durationSeconds = 76 } }
+-- An entry greyed for combat says why on hover (Blizzard's menu and S.StyledContextMenu both take SetTooltip).
+local function CombatReason(tooltip) tooltip:AddLine(S.Text("Not available in combat."), 1, 1, 1) end
+local function CombatLocked(item)
+    item:SetEnabled(false)
+    item:SetTooltip(CombatReason)
+end
+
 -- The 20 most recent fights (oldest first), then Current and Overall.
 local function SessionMenu(_, root, win)
     if not win.menuPreview and win.meterType ~= D.THREAT then
-        local available = not M.inCombat and not NS.IsCombatLocked()
+        local locked = M.inCombat or NS.IsCombatLocked()
         local summary = root:CreateButton(S.Text("Fight summary"), D.OpenFightSummary, win)
-        summary:SetEnabled(available)
+        if locked then CombatLocked(summary) end
         local compare = root:CreateButton(S.Text("Compare pulls"), D.OpenPullCompare, win)
-        compare:SetEnabled(available)
+        if locked then CombatLocked(compare) end
         root:CreateDivider()
     end
     local list = win.menuPreview and previewFights or C_DamageMeter.GetAvailableCombatSessions()
@@ -476,23 +483,23 @@ local function SettingsMenu(_, root, win)
     local locked = M.inCombat or NS.IsCombatLocked()
     local item = root:CreateCheckbox(S.BlizzardText("DAMAGE_METER_LOCK_WINDOW", rules[keys.Locked].label), KeyChecked, KeyToggled,
         data.keys.Locked)
-    if locked then item:SetEnabled(false) end
+    if locked then CombatLocked(item) end
     root:CreateDivider()
     for _, suffix in ipairs(HIDES) do
         item = root:CreateCheckbox(S.Text(rules[keys[suffix]].label), KeyChecked, KeyToggled, data.keys[suffix])
-        if locked then item:SetEnabled(false) end
+        if locked then CombatLocked(item) end
     end
     root:CreateDivider()
     D.ReportMenu(root, win)
     if win.index == 1 then
         item = root:CreateButton(S.BlizzardText("DAMAGE_METER_SHOW_NEW_WINDOW", "New window"), NewWindow)
-        if locked or c.windowCount >= D.MAX then item:SetEnabled(false) end
+        if locked then CombatLocked(item) elseif c.windowCount >= D.MAX then item:SetEnabled(false) end
     else
         item = root:CreateButton(S.BlizzardText("DAMAGE_METER_HIDE_WINDOW", "Close window"), CloseChosen, win)
-        if locked or c[keys.Locked] then item:SetEnabled(false) end
+        if locked then CombatLocked(item) elseif c[keys.Locked] then item:SetEnabled(false) end
     end
     item = root:CreateButton(S.Text("Open settings"), OpenOptions)
-    if locked then item:SetEnabled(false) end
+    if locked then CombatLocked(item) end
 end
 
 local function ResetNow()
@@ -512,7 +519,7 @@ function S.DamageMeterReset(skipConfirm)
     end
     S.Confirm(RESET_QUESTION, {
         text = "%s?", text_arg1 = S.BlizzardText("DAMAGE_METER_RESET_ALL_SESSIONS", "Reset all sessions"),
-        acceptText = S.BlizzardText("YES", "Yes"), cancelText = S.BlizzardText("NO", "No"),
+        acceptText = S.Text("Reset"), cancelText = S.BlizzardText("CANCEL", "Cancel"),
         callback = ResetNow,
     })
     return true

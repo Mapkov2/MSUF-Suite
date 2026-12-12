@@ -50,7 +50,7 @@ local function OnEntryClick(entry, button)
     if not doubleClick or not S.Public(dialogShown) or dialogShown == true then return end
     M.lastResult, M.lastAt = nil, nil
     if not S.Dispatch(NS.Finish, LFGListSearchPanel_SignUp, panel) then
-        S.Print(S.Text("Group finder dialog could not be opened by the client."))
+        S.Print(S.Text("Group Finder dialog could not be opened by the client."))
         return
     end
     -- This hook runs within the user's second hardware click. Shift keeps

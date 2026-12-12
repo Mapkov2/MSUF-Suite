@@ -437,6 +437,8 @@ local function DataEvent(_, event, unit)
         if plan.execute and event == "UNIT_HEALTH" and L.Mutable(state, uf) then E.Execute(state) end
         return
     end
+    if event ~= "UNIT_NAME_UPDATE" and state.metadataReady and state.textPlan == state.interaction
+        and not (state.interaction and state.interaction.textRoutes[event]) then return end
     if not L.Mutable(state, uf) then return end
     if event == "UNIT_NAME_UPDATE" then state.metadataReady = nil E.Identity(state) end
     T.Apply(state, event)
@@ -763,7 +765,7 @@ function Extensions.Configure(module)
             end
         end
     end
-    if plan.enabled then T.Configure(plan.interaction) end
+    Extensions.unitEvents = plan.enabled and T.Configure(plan.interaction) or nil
     ReadContext()
     E.Configure(plan)
     if hadInterrupt and not (plan.enabled and plan.interrupt) then
@@ -795,7 +797,7 @@ end
 function Extensions.Disable()
     if not M then return end
     plan.enabled, plan.range = false, false
-    Extensions.usesRange, Extensions.usesCasts = nil, nil
+    Extensions.usesRange, Extensions.usesCasts, Extensions.unitEvents = nil, nil, nil
     Subscriptions()
     for uf in pairs(states) do Extensions.Restore(uf) end
     targetState = nil

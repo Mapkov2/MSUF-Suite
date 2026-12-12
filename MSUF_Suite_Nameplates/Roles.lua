@@ -1,5 +1,7 @@
 local _, private = ...
 local S = private.Suite
+local Finite = S.Finite
+local IsSecret = private.NS.IsSecret or function(value) return not S.Public(value) end
 local RoleKey = private.RoleKey
 local Kinds, PlateScope = private.NS.NameplateKinds, private.PlateScope
 local views = Kinds.Views
@@ -15,13 +17,13 @@ private.Roles = Roles
 -- The first result of a unit query, or nil while it is restricted.
 local function Read(api, ...)
     local value = api(...)
-    if S.Public(value) then return value end
+    if not IsSecret(value) then return value end
 end
 
 local function Level(unit)
     local level = Read(UnitEffectiveLevel, unit)
-    if not S.Finite(level) then level = Read(UnitLevel, unit) end
-    if S.Finite(level) then return level end
+    if not Finite(level) then level = Read(UnitLevel, unit) end
+    if Finite(level) then return level end
 end
 
 function Roles.Configure()
@@ -214,7 +216,7 @@ end
 -- status is unknown: not on the list, as before.
 local function OnThreatList(unit)
     local _, status = UnitDetailedThreatSituation("player", unit)
-    return S.Public(status) and status ~= nil
+    return not IsSecret(status) and status ~= nil
 end
 
 -- Blizzard live CompactUnitFrame_GetThreatSituation: tanks use lead status
@@ -222,12 +224,12 @@ end
 local function Threat(uf, unit)
     if not Roles.grouped then return nil end
     local explicit = uf.explicitThreatSituation
-    if S.Finite(explicit) and explicit > 0 then return explicit end
+    if Finite(explicit) and explicit > 0 then return explicit end
     local displayed = uf.displayedUnit
-    if S.Public(displayed) and type(displayed) == "string" then unit = displayed end
+    if not IsSecret(displayed) and type(displayed) == "string" then unit = displayed end
     local options = uf.optionTable
-    local usePlayer = S.Public(options) and type(options) == "table"
-        and S.Public(options.usePlayerForAggroHighlightThreat)
+    local usePlayer = not IsSecret(options) and type(options) == "table"
+        and not IsSecret(options.usePlayerForAggroHighlightThreat)
         and options.usePlayerForAggroHighlightThreat == true
     local status
     if usePlayer then
@@ -235,8 +237,9 @@ local function Threat(uf, unit)
     else
         status = UnitThreatSituation(unit)
     end
-    if not S.Public(status) then return nil end
-    if S.Finite(status) and status > 0 then return status end
+    if not IsSecret(status) and type(status) == "number" and status - status == 0 and status > 0 then
+        return status
+    end
 end
 
 -- Another tank of the group tanks the unit (EQoL 13.8 "other tank" color).
@@ -244,7 +247,7 @@ end
 local function HeldByOtherTank(unit)
     for i = 1, #otherTanks do
         local tanking = UnitDetailedThreatSituation(otherTanks[i], unit)
-        if S.Public(tanking) and tanking == true then return true end
+        if not IsSecret(tanking) and tanking == true then return true end
     end
     return false
 end
@@ -281,8 +284,8 @@ function Roles.Classify(unit, classification)
     if type(usesMana) == "boolean" then return usesMana and "Caster" or "Melee" end
     local power, token = UnitPowerType(unit)
     -- These results can be restricted independently. Keep any public hint.
-    if not S.Public(power) then power = nil end
-    if not S.Public(token) then token = nil end
+    if IsSecret(power) then power = nil end
+    if IsSecret(token) then token = nil end
     if token == "MANA" or power == mana then return "Caster" end
     -- A restricted or absent power hint cannot identify a caster. EQoL's
     -- normal-NPC rule falls back to melee in this case as well.
@@ -303,7 +306,7 @@ function Roles.Base(facts, unit, uf, kind)
     kind = kind or private.NS.NameplateExtensions.UnitKind(uf, unit)
     if kind ~= "enemyNpc" and kind ~= "neutralNpc" then return end
     local controlled = UnitPlayerControlled(unit)
-    if S.Public(controlled) and controlled == true then return end
+    if not IsSecret(controlled) and controlled == true then return end
     if Read(UnitIsDead, unit) == true or Read(UnitIsConnected, unit) == false then return end
     facts.eligible = true
     -- The type roles' fill when the plates share the unit frames' NPC colors.

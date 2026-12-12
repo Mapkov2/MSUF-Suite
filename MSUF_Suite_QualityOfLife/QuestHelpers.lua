@@ -18,7 +18,7 @@ local function PaintModifierHint(self, frame)
         self.hints[frame] = label
     end
     local key = MODIFIER_LABELS[self.config.pauseModifier] or "Shift"
-    label:SetText(S.Text("Hold %s when opening the dialogue to automate quests."):format(S.Text(key)))
+    label:SetText(S.Text("Hold %s when opening the dialog to automate quests."):format(S.Text(key)))
     label:Show()
 end
 

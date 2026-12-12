@@ -260,12 +260,18 @@ local function SpellState(entry, icon, spell, reason, reads)
                 ClearMain(icon)
             end
             -- Desaturation, opacity and the ready check ignore the GCD.
-            local base = duration
-            if not ignoreGCD and (icon.desatCurve or icon.alphaCurve or icon.chargeAlphaCurve or reason ~= "cooldown") then
-                base = reads.duration(spell, true)
+            if ignoreGCD then
+                Feedback(icon, duration)
+                cooling, exact = Real(info, duration, reason, entry.cooling)
+            elseif reason == "cooldown" and not issecret(info.isOnGCD) and info.isOnGCD == true then
+                Feedback(icon, nil)
+                cooling, exact = false, true
+            else
+                local base = (icon.desatCurve or icon.alphaCurve or icon.chargeAlphaCurve or reason ~= "cooldown")
+                    and reads.duration(spell, true) or duration
+                Feedback(icon, base)
+                cooling, exact = Real(info, base, reason, entry.cooling)
             end
-            Feedback(icon, base)
-            cooling, exact = Real(info, base, reason, entry.cooling)
         else
             ClearMain(icon)
             Feedback(icon, nil)

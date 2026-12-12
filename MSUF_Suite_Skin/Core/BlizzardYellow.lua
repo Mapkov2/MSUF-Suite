@@ -123,9 +123,12 @@ local function ApplyObject(object, states)
     if not r then return false end
     local state = states[object]
     if state then
-        if ColorMatches(state.applied, r, g, b, a, COLOR_OWN) then
-            if state.applied[1] == desired[1] and state.applied[2] == desired[2]
-                and state.applied[3] == desired[3] and state.applied[4] == desired[4] then return true end
+        local applied = state.applied
+        local aa = applied[4] or 1
+        if abs(r - applied[1]) <= COLOR_OWN and abs(g - applied[2]) <= COLOR_OWN
+            and abs(b - applied[3]) <= COLOR_OWN and abs(a - aa) <= COLOR_OWN then
+            if applied[1] == desired[1] and applied[2] == desired[2]
+                and applied[3] == desired[3] and aa == desired[4] then return true end
         elseif not IsNativeYellow(r, g, b) then
             return false
         end
@@ -189,31 +192,78 @@ local function CanTrack(frame)
         and type(frame) == "table" and not IsForbidden(frame)
 end
 
+local function TrackRegionChunk(record, isSecret, known, states, count, n, r1, r2, r3, r4, ...)
+    if isSecret ~= nil and isSecret(r1) then
+        if record then record.regions = false end
+    elseif type(r1) == "table" then
+        local fontString = known[r1]
+        if fontString == nil then
+            fontString = ClassifyRegion(r1)
+            if fontString == nil and record then record.regions = false end
+        end
+        if fontString then
+            if record then record[#record + 1] = r1 end
+            if ApplyObject(r1, states) then count = count + 1 end
+        end
+    end
+    if n >= 2 then
+        if isSecret ~= nil and isSecret(r2) then
+            if record then record.regions = false end
+        elseif type(r2) == "table" then
+            local fontString = known[r2]
+            if fontString == nil then
+                fontString = ClassifyRegion(r2)
+                if fontString == nil and record then record.regions = false end
+            end
+            if fontString then
+                if record then record[#record + 1] = r2 end
+                if ApplyObject(r2, states) then count = count + 1 end
+            end
+        end
+    end
+    if n >= 3 then
+        if isSecret ~= nil and isSecret(r3) then
+            if record then record.regions = false end
+        elseif type(r3) == "table" then
+            local fontString = known[r3]
+            if fontString == nil then
+                fontString = ClassifyRegion(r3)
+                if fontString == nil and record then record.regions = false end
+            end
+            if fontString then
+                if record then record[#record + 1] = r3 end
+                if ApplyObject(r3, states) then count = count + 1 end
+            end
+        end
+    end
+    if n >= 4 then
+        if isSecret ~= nil and isSecret(r4) then
+            if record then record.regions = false end
+        elseif type(r4) == "table" then
+            local fontString = known[r4]
+            if fontString == nil then
+                fontString = ClassifyRegion(r4)
+                if fontString == nil and record then record.regions = false end
+            end
+            if fontString then
+                if record then record[#record + 1] = r4 end
+                if ApplyObject(r4, states) then count = count + 1 end
+            end
+        end
+    end
+    if n > 4 then return TrackRegionChunk(record, isSecret, known, states, count, n - 4, ...) end
+    return count
+end
+
 -- 12.1 can return secret regions (Hierarchy aspect); they are skipped before
 -- any comparison or lookup. Every node of a window pass comes here with all
 -- its regions, so Safety.Public and IsFontString's cache are inlined. With a
 -- record (TrackNode), the FontStrings are also appended to it, and a secret
 -- region leaves it unusable (record.regions = false).
 local function TrackRegions(record, ...)
-    local count = 0
-    local isSecret, known = issecretvalue, fontStringRegions
-    for index = 1, select("#", ...) do
-        local region = select(index, ...)
-        if isSecret ~= nil and isSecret(region) then
-            if record then record.regions = false end
-        elseif type(region) == "table" then
-            local fontString = known[region]
-            if fontString == nil then
-                fontString = ClassifyRegion(region)
-                if fontString == nil and record then record.regions = false end
-            end
-            if fontString then
-                if record then record[#record + 1] = region end
-                if ApplyObject(region, BlizzardYellow.directStates) then count = count + 1 end
-            end
-        end
-    end
-    return count
+    local n = select("#", ...)
+    if n == 0 then return 0 end
+    return TrackRegionChunk(record, issecretvalue, fontStringRegions, BlizzardYellow.directStates, 0, n, ...)
 end
 
 -- Blizzard initializes a pooled row again on every scroll, and its nodes keep
@@ -283,20 +333,24 @@ function BlizzardYellow.TrackFrames(frames, count)
     return tracked
 end
 
+local knownSeen = false
+
+local function TrackOneKnownRegion(region, Public, text, _, _, count)
+    if Public(region) then
+        if region == text then knownSeen = true end
+        if IsFontString(region) and ApplyKnownNativeObject(region) then return count + 1, false end
+    end
+    return count, false
+end
+
 -- Returns the number recolored and whether text was one of the regions.
 local function TrackKnownRegions(text, ...)
-    local count, textSeen = 0, false
-    local Public = Safety.Public
-    for index = 1, select("#", ...) do
-        local region = select(index, ...)
-        if Public(region) then
-            if region == text then textSeen = true end
-            if IsFontString(region) and ApplyKnownNativeObject(region) then
-                count = count + 1
-            end
-        end
-    end
-    return count, textSeen
+    local previous = knownSeen
+    knownSeen = false
+    local count = Safety.ReduceArgs(TrackOneKnownRegion, Safety.Public, text, nil, nil, 0, ...)
+    local seen = knownSeen
+    knownSeen = previous
+    return count, seen
 end
 
 local function TrackKnownFrame(frame)
@@ -304,13 +358,14 @@ local function TrackKnownFrame(frame)
     RefreshDesiredColor()
     -- Text is usually one of the regions, but a template may parent its
     -- label to a child frame. It is visited once either way.
-    local text = frame.Text
+    local rawText = frame.Text
+    local text = Safety.Public(rawText) and rawText or nil
     local count, textSeen = 0, false
     local getRegions = Safety.ReadableMethod(frame, "GetRegions")
     if getRegions then
         count, textSeen = TrackKnownRegions(text, getRegions(frame))
     end
-    if not textSeen and IsFontString(text) and ApplyKnownNativeObject(text) then
+    if not textSeen and text ~= nil and IsFontString(text) and ApplyKnownNativeObject(text) then
         count = count + 1
     end
     return count

@@ -184,7 +184,7 @@ local function OnRowEnter(button)
         GameTooltip:SetText(button.menuTitle)
     end
     if button.altCollapse and M.config.altClickQuestCollapse then
-        GameTooltip:AddLine(Tr("Alt-click to expand or collapse."), .8, .8, .8, true)
+        GameTooltip:AddLine(Tr("Alt-click: Expand or collapse"), .8, .8, .8, true)
     end
     GameTooltip:Show()
 end

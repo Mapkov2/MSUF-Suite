@@ -1,5 +1,6 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
+local IsSecret = NS.IsSecret or function(value) return not S.Public(value) end
 local Mode, Key, RoleKey = private.Mode, private.Key, private.RoleKey
 local LOOK_BLIZZARD = Mode.LOOK_BLIZZARD
 local Style = NS.NameplateStyle
@@ -49,8 +50,6 @@ local UnitKinds, UnitKind = private.UnitKinds, NS.NameplateExtensions.UnitKind
 local scopes = private.SkinScopes
 local suppressed = scopes.suppressed
 local scopedSkins, ApplyAuras = false, Auras.Apply
-
-
 local PaintHealth, PaintTarget, PaintFonts = private.HealthAppearance.Bind(M, ShowVisual, outlineSizes, Safe)
 
 -- The plate's type and whether the skin styles it (its look is not Blizzard's and its side is switched on).
@@ -76,14 +75,14 @@ local function Paint(uf)
         local barHex = config.look ~= LOOK_BLIZZARD and prefix and config[prefix]
             and private.HealthAppearance.RoleFillColor(health, config, prefix) or nil
         onlyName, paintPlayerName = Names.ApplyNameOnly(uf, unit, facts and facts.kind, barHex, kind)
-        if onlyName and S.Public(uf.isTarget) and uf.isTarget == true then M.nameOnlyTargetUF = uf end
+        if onlyName and not IsSecret(uf.isTarget) and uf.isTarget == true then M.nameOnlyTargetUF = uf end
     end
     if Names.npcHealthBars[uf] or (kind == "neutralNpc" or kind == "friendlyNpc")
-        and S.Public(uf.showOnlyName) and uf.showOnlyName == true then
+        and not IsSecret(uf.showOnlyName) and uf.showOnlyName == true then
         Names.SyncNPCHealth(uf, kind, onlyName)
     end
     CastTime.Paint(cast, prefix, unit, uf, config, scope)
-    KickReady.Paint(cast, prefix, unit, config)
+    if KickReady.inUse ~= false then KickReady.Paint(cast, prefix, unit, config) end
     Threat.Apply(uf, config)
     FilterFriendlyName(uf, prefix)
     if Status.Paint then Status.Paint(uf, prefix, unit) end
@@ -115,10 +114,12 @@ local function Paint(uf)
     end
     if Decor.inUse and not onlyName then Decor.Paint(uf, health, cast, scope, unit) elseif onlyName then Decor.Restore(health) end
     -- DoT colors are applied after the role tint.
-    AuraColors.Apply(uf, unit, prefix == "enemy" and not onlyName, scope)
+    if AuraColors.inUse ~= false then AuraColors.Apply(uf, unit, prefix == "enemy" and not onlyName, scope) end
     if NameText.inUse then NameText.Apply(uf, prefix, unit, kind) end
     if M.extras then private.EasyFeatures.Paint(uf, health, cast, prefix, unit, styled and not onlyName, M.roles[health]) end
-    if onlyName then AuraDisplay.Restore(uf) else AuraDisplay.Apply(uf, unit, prefix == "enemy", scope) end
+    if AuraDisplay.inUse ~= false then
+        if onlyName then AuraDisplay.Restore(uf) else AuraDisplay.Apply(uf, unit, prefix == "enemy", scope) end
+    end
     if Extensions.inUse then Extensions.Apply(uf, health, cast, prefix, unit, styled) end
     if paintPlayerName then Names.PaintNameOnly(uf) end
 end
@@ -138,19 +139,19 @@ local function RestorePlate(uf, keepUnit, recycled)
     if Textures.inUse then Textures.Restore(uf, recycled) end
     if Power.enemyEnabled then Power.RestoreEnemy(uf) end
     if keepUnit then NameText.Suspend(uf) else NameText.Release(uf) end
-    AuraDisplay.Restore(uf)
-    Extensions.Restore(uf)
-    AuraColors.Restore(uf)
+    if AuraDisplay.inUse ~= false then AuraDisplay.Restore(uf) end
+    if Extensions.inUse then Extensions.Restore(uf) end
+    if AuraColors.inUse ~= false then AuraColors.Restore(uf) end
     Threat.Restore(uf)
     Mouseover.Restore(uf)
-    RestoreFriendlyName(uf.name, uf)
+    if uf.name and M.friendlyNames[uf.name] ~= nil then RestoreFriendlyName(uf.name, uf) end
     Level.PaintNative(uf, nil)
     Level.Hide(uf)
     if Status.Restore then Status.Restore(uf) end
     Layout.Restore(uf, recycled)
     local cast = uf.CastBarsContainer and uf.CastBarsContainer.castBar
-    CastTime.Restore(cast)
-    KickReady.Restore(cast)
+    if cast and M.castTimes[cast] then CastTime.Restore(cast) end
+    if cast and M.kicks[cast] then KickReady.Restore(cast) end
     local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
     if not Safe(health) then return Text.CancelHealth(health) end
     Decor.Restore(health)
@@ -202,7 +203,7 @@ local function ApplyPlate(plate)
         RestorePlate(uf)
         return
     end
-    if S.Public(unit) and type(unit) == "string" then
+    if not IsSecret(unit) and type(unit) == "string" then
         M.activeUnits[unit] = uf
         SetRole(uf, unit)
     else
@@ -258,7 +259,7 @@ end
 
 local ClearQuest, BeginName = Roles.ClearQuest, NameText.Begin
 local function OnAdded(self, _, unit)
-    if not S.Public(unit) or type(unit) ~= "string" then return end
+    if IsSecret(unit) or type(unit) ~= "string" then return end
     ClearQuest(unit)
     local plate = C_NamePlate.GetNamePlateForUnit(unit)
     local uf = Safe(plate) and plate.UnitFrame
@@ -275,7 +276,7 @@ local function OnAdded(self, _, unit)
 end
 
 local function OnRemoved(self, _, unit)
-    if not S.Public(unit) or type(unit) ~= "string" then return end
+    if IsSecret(unit) or type(unit) ~= "string" then return end
     local uf = self.activeUnits[unit]
     self.activeUnits[unit] = nil
     Roles.ClearQuest(unit)
@@ -288,7 +289,7 @@ local function OnRemoved(self, _, unit)
         -- ClearUnit runs before the driver releases the pooled frame. If
         -- the frame still has a unit, perform the full visible rollback.
         local nativeUnit = Safe(uf) and uf.unit
-        RestorePlate(uf, nil, S.Public(nativeUnit) and nativeUnit == nil)
+        RestorePlate(uf, nil, not IsSecret(nativeUnit) and nativeUnit == nil)
     end
 end
 
@@ -387,9 +388,9 @@ local function OnTargetChanged(self)
     if Safe(current) then
         local health = current.HealthBarsContainer and current.HealthBarsContainer.healthBar
         local unit = current.unit
-        if S.Public(unit) and type(unit) == "string" and Safe(health)
+        if not IsSecret(unit) and type(unit) == "string" and Safe(health)
             and (self.activeUnits[unit] ~= current or self.units[health] ~= unit)
-            and unit:match("^nameplate%d+$") and S.Public(plate.unitToken) and plate.unitToken == unit then
+            and unit:match("^nameplate%d+$") and not IsSecret(plate.unitToken) and plate.unitToken == unit then
             -- The native driver acquires its pooled UnitFrame in the same
             -- event as OnAdded. The selected frame can now be fully bound.
             local prior = self.units[health]
@@ -403,7 +404,7 @@ local function OnTargetChanged(self)
             OnAdded(self, nil, unit)
         end
     end
-    AuraDisplay.TargetChanged(current)
+    if AuraDisplay.inUse ~= false then AuraDisplay.TargetChanged(current) end
     if Decor.inUse then Decor.TargetChanged(current) end
     if previous and previous ~= current then RefreshTarget(previous, true) end
     self.nameOnlyTargetUF = current and RefreshTarget(current, true, "target") and current or nil
@@ -415,7 +416,7 @@ local FACT_EVENTS = { UNIT_LEVEL = true, UNIT_CLASSIFICATION_CHANGED = true, UNI
 
 -- The skin and extensions both need a mapping in activeUnits.
 local function OnUnitChanged(module, event, unit)
-    if not S.Public(unit) or type(unit) ~= "string" then return end
+    if IsSecret(unit) or type(unit) ~= "string" then return end
     local uf = module.activeUnits[unit]
     if not uf then return end
     if Extensions.inUse then Extensions.OnUnit(module, event, unit) end
@@ -465,7 +466,7 @@ end
 
 
 local function OnScopedUnitChanged(module, event, unit)
-    if S.Public(unit) and type(unit) == "string" then
+    if not IsSecret(unit) and type(unit) == "string" then
         local uf = module.activeUnits[unit]
         if Safe(uf) then
             if event == "UNIT_FACTION" or event == "UNIT_FLAGS" then
@@ -545,10 +546,10 @@ local function OnFrameOptions(uf)
 end
 
 local function OnNativeShowOnlyName(uf)
-    local kind = UnitKinds[uf]
-    if not M.active or not (kind == "neutralNpc" or kind == "friendlyNpc" or Names.npcHealthBars[uf])
-        or suppressed[uf] or not Safe(uf) then return end
-    local unit = uf.unit
+    if not M.active or suppressed[uf] or not Safe(uf) then return end
+    if Mouseover.textInUse then Mouseover.SyncPointer(uf) end
+    local kind, unit = UnitKinds[uf], uf.unit
+    if not (kind == "neutralNpc" or kind == "friendlyNpc" or Names.npcHealthBars[uf]) then return end
     if S.Public(unit) and unit and M.activeUnits[unit] == uf then Names.SyncNPCHealth(uf, kind, Names.IsNameOnly(uf)) end
 end
 

@@ -521,7 +521,10 @@ local function PlaceNorth(_, bearing)
     north:ClearAllPoints()
     north:SetPoint("CENTER", MM.host, "CENTER", dx * reach, dy * reach)
 end
-local function WatchNorth() S.CompassHeading.Watch(north, PlaceNorth) end
+local function WatchNorth()
+    PlaceNorth(nil, S.CompassHeading.Read())
+    S.CompassHeading.Watch(north, PlaceNorth, north.bearing or false)
+end
 local function StopNorth() S.CompassHeading.Watch(north, nil) end
 local function NorthChanged(_, _, name)
     if name == "rotateMinimap" and M.active then MM.ApplyNorth() end

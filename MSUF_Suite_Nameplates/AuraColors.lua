@@ -326,7 +326,12 @@ end
 
 function Colors.Configure(c, force)
     config = c
-    for kind, set in pairs(sets) do ConfigureSet(set, c, kind, force) end
+    local any = false
+    for kind, set in pairs(sets) do
+        ConfigureSet(set, c, kind, force)
+        if set.enabled and #set.rows > 0 then any = true end
+    end
+    Colors.inUse = any or next(states) ~= nil
 end
 
 function Colors.Apply(uf, unit, enemy, scope)

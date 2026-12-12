@@ -698,6 +698,7 @@ end
 
 function Display.Configure(config, spellDataChanged)
     active = config and Model.Active(config) or false
+    Display.inUse = active
     if not active then
         Display.Release()
         return
@@ -747,7 +748,7 @@ function Display.Bind(module, refresh, listenEvent)
 end
 
 function Display.Release()
-    active, targetUF = false, nil
+    active, Display.inUse, targetUF = false, false, nil
     SyncArtEvent()
     if NS.HostBridge and plan and plan.iconSkin then NS.HostBridge.WatchIconSkins("nameplates", false) end
     plan = nil

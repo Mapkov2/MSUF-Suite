@@ -351,7 +351,7 @@ local OnAdoptedArtKitChangedHook = Isolated(OnAdoptedArtKitChanged)
 
 -- Mixin copies and XML key values are plain instance fields: rawget reads them
 -- without running any foreign __index handler.
-local function AdoptFrame(frame, managesAuraButton)
+local function AdoptFrame(frame, managesAuraButton, Public, ReadableMethod, setButtonArtKit, controllerOnShow, legacyOnShow)
     -- MSUF Auras3 manages Blizzard's native aura-container buttons, and
     -- HasAnyForbiddenAspects can raise "forbidden object" on them from addon
     -- code. The Suite's host bridge answers from the host's raw marker first
@@ -363,16 +363,14 @@ local function AdoptFrame(frame, managesAuraButton)
     -- Button's own GetButtonState for the legacy OnShow script. Other frames
     -- get no further call: HasAnyForbiddenAspects raises on some (Auras3 Cooldowns).
     local rawArtKit, rawOnShow = rawget(frame, "SetButtonArtKit"), rawget(frame, "OnShow")
-    local hasArtKit = native.setButtonArtKit ~= nil
-        and NS.Safety.Public(rawArtKit) and rawArtKit == native.setButtonArtKit
-    local hasController = native.controllerOnShow ~= nil
-        and NS.Safety.Public(rawOnShow) and rawOnShow == native.controllerOnShow
-    local isButton = native.legacyOnShow ~= nil and NS.Safety.ReadableMethod(frame, "GetButtonState") ~= nil
+    local hasArtKit = setButtonArtKit ~= nil and Public(rawArtKit) and rawArtKit == setButtonArtKit
+    local hasController = controllerOnShow ~= nil and Public(rawOnShow) and rawOnShow == controllerOnShow
+    local isButton = legacyOnShow ~= nil and ReadableMethod(frame, "GetButtonState") ~= nil
     if not hasArtKit and not hasController and not isButton then return end
     -- SmartNavigation's helper forbids script bindings without IsForbidden.
     -- Skip restricted or unreadable objects before inspecting native handlers.
     local forbiddenAspects = Call(frame, "HasAnyForbiddenAspects")
-    if not NS.Safety.Public(forbiddenAspects) or forbiddenAspects then return end
+    if not Public(forbiddenAspects) or forbiddenAspects then return end
     if hasArtKit then
         hooksecurefunc(frame, "SetButtonArtKit", OnAdoptedArtKitChangedHook)
         -- A later-created button reports its initial art kit from InitButton;
@@ -384,7 +382,7 @@ local function AdoptFrame(frame, managesAuraButton)
         hooksecurefunc(frame, "OnShow", OnAdoptedControllerShownHook)
     end
     if isButton and not NativeListAction(frame) and HasMethod(frame, "HookScript")
-        and frame:GetScript("OnShow") == native.legacyOnShow then
+        and frame:GetScript("OnShow") == legacyOnShow then
         NS.Safety.HookScript(frame, "OnShow", OnAdoptedPanelButtonShownHook)
     end
 end
@@ -397,14 +395,22 @@ end
 -- older Suite without that capability still adopts; each frame then goes
 -- straight to the candidate filter in AdoptFrame.
 local function AdoptExistingButtons()
-    if UIPanelButtons.adopted or type(EnumerateFrames) ~= "function" then return end
+    local enumerate = EnumerateFrames
+    if UIPanelButtons.adopted or type(enumerate) ~= "function" then return end
     local bridge = Field(Field(_G, "MSUFSuite"), "HostBridge")
     local managesAuraButton = HasMethod(bridge, "ManagesAuraButton") and bridge.ManagesAuraButton or nil
+    local safety = NS.Safety
+    local IsForbidden, Public, ReadableMethod = safety.IsForbidden, safety.Public, safety.ReadableMethod
+    local setButtonArtKit = native.setButtonArtKit
+    local controllerOnShow = native.controllerOnShow
+    local legacyOnShow = native.legacyOnShow
     UIPanelButtons.adopted = true
-    local frame = EnumerateFrames()
+    local frame = enumerate()
     while frame do
-        if not NS.Safety.IsForbidden(frame) then AdoptFrame(frame, managesAuraButton) end
-        frame = EnumerateFrames(frame)
+        if not IsForbidden(frame) then
+            AdoptFrame(frame, managesAuraButton, Public, ReadableMethod, setButtonArtKit, controllerOnShow, legacyOnShow)
+        end
+        frame = enumerate(frame)
     end
 end
 

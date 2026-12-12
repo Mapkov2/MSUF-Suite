@@ -121,6 +121,7 @@ function D.ShowPanel(win, blocked)
     panel.title:SetText(D.Short(name))
     D.HideTip()
     for _, row in pairs(win.rows) do row:Hide() end
+    win.paintedRows = 0
     win.statusText = ""
     win.status:SetText("")
     panel:Show()

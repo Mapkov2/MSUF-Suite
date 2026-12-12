@@ -131,8 +131,7 @@ local function ObjectName(object)
     return type(name) == "string" and name or ""
 end
 
-local function HasAnyField(object, fields)
-    if type(object) ~= "table" then return false end
+local function HasAnyFieldTable(object, fields)
     for index = 1, #fields do
         if object[fields[index]] ~= nil then return true end
     end
@@ -213,12 +212,12 @@ local function FadeFields(owner, object, fields, targets)
 end
 
 local function HasDirectTextureMember(frame, key)
-    local region = Field(frame, key)
-    return Kit.ObjectType(region) == "Texture" and Kit.ParentIs(region, frame)
+    local region = frame[key]
+    return type(region) == "table" and Kit.ObjectType(region) == "Texture" and Kit.ParentIs(region, frame)
 end
 
 local function HasTranslucentFrameChrome(frame)
-    if not HasDirectTextureMember(frame, "Bg") then return false end
+    if type(frame) ~= "table" or not HasDirectTextureMember(frame, "Bg") then return false end
     for index = 1, #translucentFrameBorderFields do
         if not HasDirectTextureMember(frame, translucentFrameBorderFields[index]) then
             return false
@@ -228,7 +227,9 @@ local function HasTranslucentFrameChrome(frame)
 end
 
 local function HasDialogBorderChrome(frame)
-    if Field(frame, "layoutType") ~= "Dialog" then return false end
+    if type(frame) ~= "table" then return false end
+    local layout = frame.layoutType
+    if not Safety.Public(layout) or layout ~= "Dialog" then return false end
     for index = 1, #dialogBorderFields do
         if not HasDirectTextureMember(frame, dialogBorderFields[index]) then
             return false
@@ -238,8 +239,11 @@ local function HasDialogBorderChrome(frame)
 end
 
 local function HasChrome(frame)
-    return HasAnyField(frame, backgroundFields) or HasAnyField(frame, nineSliceFields)
-        or HasTranslucentFrameChrome(frame) or HasDialogBorderChrome(frame)
+    if type(frame) ~= "table" then return false end
+    if HasAnyFieldTable(frame, backgroundFields) or HasAnyFieldTable(frame, nineSliceFields) then
+        return true
+    end
+    return HasTranslucentFrameChrome(frame) or HasDialogBorderChrome(frame)
 end
 
 local function FadeDialogBorderChrome(owner, frame, targets)

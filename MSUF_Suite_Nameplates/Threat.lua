@@ -1,5 +1,6 @@
 local _, private = ...
 local NS = private.NS
+local IsSecret = NS.IsSecret or function(value) return not NS.Public(value) end
 local LOOK_BLIZZARD = private.Mode.LOOK_BLIZZARD
 local Kinds, PlateConfig = NS.NameplateKinds, private.PlateConfig
 local Threat = {}
@@ -109,6 +110,8 @@ function Threat.Enable(module)
 end
 
 function Threat.Restore(uf)
+    if not uf or IsSecret(uf) then return end
+    if not flashes[uf] and not highlights[uf] then return end
     if not Safe(uf) then return end
     RestoreFlash(uf)
     RestoreHighlight(uf)

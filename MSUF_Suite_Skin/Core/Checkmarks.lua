@@ -105,7 +105,7 @@ local acceptedPaths = {
 
 -- A texture still shows our tint within COLOR_OWN; its native color is
 -- classified within COLOR_NATIVE.
-local ColorMatches = Safety.ColorMatches
+local ColorMatches, Public, IsForbidden = Safety.ColorMatches, Safety.Public, Safety.IsForbidden
 local COLOR_OWN, COLOR_NATIVE = Safety.COLOR_OWN, Safety.COLOR_NATIVE
 
 -- Vertex color as plain numbers; nil when missing or secret.
@@ -159,36 +159,34 @@ end
 -- The first result of object:name() for an object already checked to be a
 -- readable table (not forbidden): Safety.Call without its check per call.
 -- TrackButton and AssetRole read several getters of one checked object.
-local function CheckedCall(object, name)
-    local method = object[name]
-    if type(method) ~= "function" then return nil end
-    return (method(object))
+local function CallMethod(object, fn)
+    if type(fn) ~= "function" then return nil end
+    return (fn(object))
 end
-
--- A string getter of a texture AssetRole has checked; nil when missing,
--- secret or not a string.
-local function ReadString(texture, name)
-    local value = CheckedCall(texture, name)
-    if Safety.Public(value) and type(value) == "string" then return value end
-    return nil
+local function CheckedCall(object, name)
+    return CallMethod(object, object[name])
 end
 
 -- With an art record, an unrecognized slot supplies the same public values
 -- used for classification. A texture with a known role needs no signature.
+local function ReadMethodString(texture, fn)
+    local v = CallMethod(texture, fn)
+    if Public(v) and type(v) == "string" then return v end
+end
+
 local function AssetRole(texture, art, slot)
-    if type(texture) ~= "table" or not Safety.Public(texture) then texture = nil end
+    if type(texture) ~= "table" or not Public(texture) then texture = nil end
     local atlas, path, file
-    if texture and not Safety.IsForbidden(texture) then
-        atlas = ReadString(texture, "GetAtlas")
+    if texture and not IsForbidden(texture) then
+        atlas = ReadMethodString(texture, texture.GetAtlas)
         if atlas then
-            local key = lowerAtlases.values[atlas] or Remember(lowerAtlases, atlas, atlas:lower())
-            local role = acceptedAtlases[key]
+            local role = acceptedAtlases[lowerAtlases.values[atlas] or Remember(lowerAtlases, atlas, atlas:lower())]
             if role then return role end
         end
-        path = ReadString(texture, "GetTextureFilePath")
+        path = ReadMethodString(texture, texture.GetTextureFilePath)
         local role = path and PathRole(path)
         if role then return role end
-        file = ReadString(texture, "GetTexture")
+        file = ReadMethodString(texture, texture.GetTexture)
         role = file and PathRole(file)
         if role then return role end
     end
@@ -604,19 +602,17 @@ local function TrackSingleFrame(frame, owner, buttonTracked)
 end
 
 local function HasReadableChildren(frame)
-    return type(Safety.Field(frame, "GetChildren")) == "function" and not Safety.IsForbidden(frame)
+    return type(frame) == "table" and not IsForbidden(frame) and Safety.ReadableMethod(frame, "GetChildren") ~= nil
+end
+
+local function TrackOneChildButton(child, owner, _, _, _, changed)
+    if Public(child) then return Checkmarks.TrackButton(child, owner) or changed, false end
+    return changed, false
 end
 
 -- A secret child (12.1 Hierarchy aspect) is skipped.
 local function TrackChildButtons(owner, changed, ...)
-    local Public = Safety.Public
-    for index = 1, select("#", ...) do
-        local child = select(index, ...)
-        if Public(child) then
-            changed = Checkmarks.TrackButton(child, owner) or changed
-        end
-    end
-    return changed
+    return Safety.ReduceArgs(TrackOneChildButton, owner, nil, nil, nil, changed, ...)
 end
 
 -- buttonTracked: a frame walk already ran TrackButton on frame as a child of
@@ -628,17 +624,19 @@ function Checkmarks.TrackFrame(frame, owner, buttonTracked)
     return TrackChildButtons(owner, changed, frame:GetChildren())
 end
 
+local function PushChild(child, queue, depths, visited, depth, maxNodes)
+    if #queue >= maxNodes then return maxNodes, true end
+    if Public(child) and child and not visited[child] then
+        local nextIndex = #queue + 1
+        queue[nextIndex], depths[nextIndex] = child, depth
+    end
+    return maxNodes, #queue >= maxNodes
+end
+
 -- 12.1 can return a secret child (Hierarchy aspect); a secret is never used
 -- as a key or visited.
 local function AppendChildren(queue, depths, visited, depth, maxNodes, ...)
-    local Public = Safety.Public
-    for index = 1, select("#", ...) do
-        local child = select(index, ...)
-        if Public(child) and child and not visited[child] and #queue < maxNodes then
-            queue[#queue + 1] = child
-            depths[#depths + 1] = depth
-        end
-    end
+    if #queue < maxNodes then return Safety.ReduceArgs(PushChild, queue, depths, visited, depth, maxNodes, ...) end
 end
 
 -- Walk scratch, reused because Settings rows are walked on every ScrollBox

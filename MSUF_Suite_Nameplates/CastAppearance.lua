@@ -1,6 +1,7 @@
 local _, private = ...
 local NS = private.NS
-local Public, Finite = NS.Public, NS.Finite
+local Public, Finite, IsForbidden = NS.Public, NS.Finite, NS.Safety.IsForbidden
+local IsSecret = NS.IsSecret or function(value) return not Public(value) end
 local CastAppearance = {}
 private.CastAppearance = CastAppearance
 
@@ -13,18 +14,19 @@ local states = setmetatable({}, { __mode = "k" })
 local UNREADABLE = {}
 
 local function Writable(region)
-    if not NS.Public(region) or not region or NS.Safety.IsForbidden(region) then return false end
+    if IsSecret(region) or not region or IsForbidden(region) then return false end
     local canAccess = region.CanBeAccessedInContext
     if not canAccess then return true end
     local allowed = canAccess(region)
-    return Public(allowed) and allowed == true
+    return not IsSecret(allowed) and allowed == true
 end
 
 local function Mutable(cast)
     if not Writable(cast) then return false end
     if not NS.InCombat() then return true end
     local protected = cast:IsProtected()
-    return NS.Public(protected) and protected == false
+    if IsSecret(protected) or protected ~= false then return false end
+    return true, false
 end
 CastAppearance.Accessible, CastAppearance.Mutable = Writable, Mutable
 
@@ -665,8 +667,9 @@ end
 
 function CastAppearance.Apply(cast, settings, reset, deferSpark)
     if not settings then return CastAppearance.Restore(cast) end
-    local state = NS.Public(cast) and states[cast]
-    if not Mutable(cast) then
+    local state = not IsSecret(cast) and states[cast]
+    local mutable, knownProtected = Mutable(cast)
+    if not mutable then
         -- The layout or profile change this Apply answers still happened: the
         -- next paint that may write takes the sample this edge owed.
         if state then state.sparkFit, state.artFit, state.stale = nil, nil, true end
@@ -688,8 +691,12 @@ function CastAppearance.Apply(cast, settings, reset, deferSpark)
     local preparePanel = panel and not state.observer
     local protected
     if preparePanel or state.sizing or state.interrupt then
-        local value = cast:IsProtected()
-        protected = not Public(value) or value ~= false
+        if knownProtected ~= nil then
+            protected = knownProtected
+        else
+            local value = cast:IsProtected()
+            protected = IsSecret(value) or value ~= false
+        end
         if protected and preparePanel then state.prepaint = Prepare(cast, state) end
     end
     state.prepaintSpark = protected and state.sizing or nil
@@ -726,7 +733,7 @@ end
 -- Layout reports a settled pass. On the first lease Textures.Paint reports
 -- the end of the whole paint, including when no Suite layout writes occur.
 function CastAppearance.OnLayout(cast, finishSpark)
-    local state = Public(cast) and states[cast]
+    local state = not IsSecret(cast) and states[cast]
     if not state or not state.sizing then return end
     if (state.sparkPending == true) ~= (finishSpark == true) then return end
     state.sparkPending = nil

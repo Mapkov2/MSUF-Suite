@@ -6,7 +6,6 @@ local function Descending(a, b)
 end
 
 function P.MemoryTooltip(tooltip)
-    tooltip:AddLine(S.Text("Left-click") .. " - " .. S.Text("Refresh"), .7, .7, .7)
     local rows, total = S.GetAddonMemoryReport()
     if not rows then return end
     if not rows.sorted then

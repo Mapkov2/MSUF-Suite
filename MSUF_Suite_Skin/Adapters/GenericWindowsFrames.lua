@@ -103,31 +103,19 @@ end
 -- Settings, AddOnList, ColorPicker and similar dialogs useful full coverage
 -- without a global scan or semantic-art guessing.
 local explicitButtonFields = {
-    "OkayButton", "OKButton", "CancelButton", "ApplyButton", "CloseButton",
-    "DoneButton", "AcceptButton", "DeclineButton", "ResetButton",
-    "EnableAllButton", "DisableAllButton", "RefreshButton", "SearchButton",
-    "BackButton", "NextButton", "PreviousButton",
-    "MinimizeButton", "MaximizeButton", "CollapseButton", "ExpandButton",
-    "PlusButton", "MinusButton",
+    "OkayButton", "OKButton", "CancelButton", "ApplyButton", "CloseButton", "DoneButton", "AcceptButton",
+    "DeclineButton", "ResetButton", "EnableAllButton", "DisableAllButton", "RefreshButton", "SearchButton",
+    "BackButton", "NextButton", "PreviousButton", "MinimizeButton", "MaximizeButton",
+    "CollapseButton", "ExpandButton", "PlusButton", "MinusButton",
 }
-
-local explicitTabFields = {
-    "GameTab", "AddOnsTab", "GeneralTab", "AdvancedTab",
-}
-
+local explicitTabFields = { "GameTab", "AddOnsTab", "GeneralTab", "AdvancedTab" }
 local explicitInputFields = {
-    "SearchBox", "SearchEditBox", "FilterBox", "NameEditBox", "EditBox",
-    "HexBox", "HexEditBox",
+    "SearchBox", "SearchEditBox", "FilterBox", "NameEditBox", "EditBox", "HexBox", "HexEditBox",
 }
-
-local explicitScrollFields = {
-    "ScrollBar", "Scrollbar", "ScrollBoxScrollBar", "CategoryListScrollBar",
-}
-
+local explicitScrollFields = { "ScrollBar", "Scrollbar", "ScrollBoxScrollBar", "CategoryListScrollBar" }
 local explicitPanelFields = {
     "Inset", "Content", "Container", "Footer", "Header", "CategoryList",
-    "SearchPreviewContainer", "LeftInset", "RightInset", "MainPanel",
-    "GameTimeTutorial",
+    "SearchPreviewContainer", "LeftInset", "RightInset", "MainPanel", "GameTimeTutorial",
 }
 
 -- Named parentKey chains are not globals and are therefore invisible to the
@@ -225,19 +213,20 @@ local function SkinExplicitFields(frame, owner, metrics, nativeListChrome)
     end
 end
 
+local function AppendOneChild(child, queue, depths, depth, limit)
+    if #queue >= limit then return true, true end
+    if Safety.Public(child) and type(child) == "table" then
+        local nextIndex = #queue + 1
+        queue[nextIndex], depths[nextIndex] = child, depth
+    end
+    return false, false
+end
+
 -- Appends the given children for the next traversal depth. True when the
 -- node limit cut the list short. A secret child is skipped: it is never
 -- compared, used as a key or skinned.
 local function AppendChildren(queue, depths, depth, limit, ...)
-    for index = 1, select("#", ...) do
-        if #queue >= limit then return true end
-        local child = select(index, ...)
-        if Safety.Public(child) and type(child) == "table" then
-            queue[#queue + 1] = child
-            depths[#depths + 1] = depth
-        end
-    end
-    return false
+    return Safety.ReduceArgs(AppendOneChild, queue, depths, depth, limit, false, ...)
 end
 
 local function IsOwnedEquipmentHost(frame)
@@ -247,10 +236,13 @@ local function IsOwnedEquipmentHost(frame)
         or NS.EQoLCharacter.IsHost(frame)
 end
 
--- rootIsNode: root is a descendant of an applied root (see ApplyDescendant)
--- and takes the node pass instead of the root's chrome pass.
-local function TraverseTree(root, owner, metrics, maxDepth, maxNodes, rootIsNode)
-    local queue, depths = { root }, { 0 }
+local walkQueue, walkDepths, walkBusy = setmetatable({}, { __mode = "v" }), {}, false
+local scratchSurfaceTargets, scratchControlTargets = Kit.WeakSet(), Kit.WeakSet()
+local scratchScrollTargets, scratchDynamicScrollBoxes = Kit.WeakSet(), Kit.WeakSet()
+local metricsBusy = false
+
+local function RunTraversal(queue, depths, root, owner, metrics, maxDepth, maxNodes, rootIsNode)
+    queue[1], depths[1] = root, 0
     local head = 1
     while head <= #queue and metrics.nodes < maxNodes do
         local current, depth = queue[head], depths[head]
@@ -263,51 +255,59 @@ local function TraverseTree(root, owner, metrics, maxDepth, maxNodes, rootIsNode
             metrics.protected = metrics.protected + 1
         else
             metrics.nodes = metrics.nodes + 1
-            -- Every node but the root came from its visited parent's children,
-            -- which that parent's Checkmarks child pass has already tracked.
             SkinNode(current, owner, metrics, current == root and not rootIsNode, current ~= root)
             if depth < maxDepth then
                 if AppendChildren(queue, depths, depth + 1, maxNodes, Call(current, "GetChildren")) then
-                    metrics.truncated = true
-                    metrics.nodeLimited = true
+                    metrics.truncated, metrics.nodeLimited = true, true
                 end
             elseif (Safety.Read(current, "GetNumChildren") or 0) > 0 then
                 metrics.truncated = true
             end
         end
     end
-    if head <= #queue or #queue >= maxNodes then
-        metrics.truncated = true
-        metrics.nodeLimited = true
-    end
+    if head <= #queue or #queue >= maxNodes then metrics.truncated, metrics.nodeLimited = true, true end
+end
+
+local function TraverseTree(root, owner, metrics, maxDepth, maxNodes, rootIsNode)
+    if walkBusy then return RunTraversal({}, {}, root, owner, metrics, maxDepth, maxNodes, rootIsNode) end
+    walkBusy = true
+    RunTraversal(walkQueue, walkDepths, root, owner, metrics, maxDepth, maxNodes, rootIsNode)
+    for index = #walkQueue, 1, -1 do walkQueue[index], walkDepths[index] = nil, nil end
+    walkBusy = false
 end
 
 local function TraversalLimits(mode)
     local maxDepth = tonumber(ModeValue(mode, "maxDepth", nil)) or GenericWindows.maxDepth
     local maxNodes = tonumber(ModeValue(mode, "maxNodes", nil)) or GenericWindows.maxNodes
-    return math.max(0, math.min(12, math.floor(maxDepth))),
-        math.max(1, math.min(1200, math.floor(maxNodes)))
+    return math.max(0, math.min(12, math.floor(maxDepth))), math.max(1, math.min(1200, math.floor(maxNodes)))
+end
+
+local function WipeTable(target)
+    for key in pairs(target) do target[key] = nil end
+end
+
+local function ReleaseWorkingSets(metrics)
+    if not metrics._scratch then return end
+    WipeTable(scratchSurfaceTargets)
+    WipeTable(scratchControlTargets)
+    WipeTable(scratchScrollTargets)
+    WipeTable(scratchDynamicScrollBoxes)
+    metrics.surfaceTargets, metrics.controlTargets = nil, nil
+    metrics.scrollTargets, metrics.dynamicScrollBoxes = nil, nil
+    metrics._scratch, metricsBusy = nil, false
 end
 
 local function NewMetrics(mode, allowImplicitProtected)
+    local useScratch = not metricsBusy
+    if useScratch then metricsBusy = true end
     return {
-        nodes = 0,
-        surfaces = 0,
-        controls = 0,
-        scrollBars = 0,
-        protected = 0,
-        errors = 0,
-        -- truncated: the depth or node limit cut the tree short;
-        -- nodeLimited: the node limit did, so nodes within depth were missed.
-        truncated = false,
-        nodeLimited = false,
-        -- Working sets for this pass only; StoreFrameState removes them.
-        surfaceTargets = {},
-        controlTargets = {},
-        scrollTargets = {},
-        dynamicScrollBoxes = {},
-        childSurfaceTargets = Kit.WeakSet(),
-        rootChromeTargets = Kit.WeakSet(),
+        nodes = 0, surfaces = 0, controls = 0, scrollBars = 0, protected = 0, errors = 0,
+        truncated = false, nodeLimited = false, _scratch = useScratch or nil,
+        surfaceTargets = useScratch and scratchSurfaceTargets or {},
+        controlTargets = useScratch and scratchControlTargets or {},
+        scrollTargets = useScratch and scratchScrollTargets or {},
+        dynamicScrollBoxes = useScratch and scratchDynamicScrollBoxes or {},
+        childSurfaceTargets = Kit.WeakSet(), rootChromeTargets = Kit.WeakSet(),
         allowImplicitProtected = allowImplicitProtected,
         menuPopup = ModeValue(mode, "menuPopup", false) == true,
         legacyDropdown = ModeValue(mode, "legacyDropdown", false) == true,
@@ -320,23 +320,16 @@ end
 local metricWorkingSets = {
     "surfaceTargets", "childSurfaceTargets", "controlTargets", "scrollTargets",
     "dynamicScrollBoxes", "allowImplicitProtected", "menuPopup", "legacyDropdown",
-    "preserveRootArt", "accentOnly", "childSurfaces", "rootChromeTargets",
+    "preserveRootArt", "accentOnly", "childSurfaces", "rootChromeTargets", "_scratch",
 }
 
 local function StoreFrameState(frame, owner, mode, metrics, previousState, rootSurfaceAttached)
     local state = previousState or {}
-    state.owner = owner
-    state.mode = mode
-    state.bagPass, state.preparedShell = nil, nil
-    state.rootSurfaceAttached = rootSurfaceAttached
-    state.childSurfaceTargets = metrics.childSurfaceTargets
-    state.rootChromeTargets = metrics.rootChromeTargets
-    state.active = true
-    for index = 1, #metricWorkingSets do
-        metrics[metricWorkingSets[index]] = nil
-    end
-    -- The pass metrics are not kept: nothing reads them from the frame state,
-    -- and their table keeps the hash size of the pass (~1.3 KB per frame).
+    state.owner, state.mode, state.bagPass, state.preparedShell = owner, mode, nil, nil
+    state.rootSurfaceAttached, state.active = rootSurfaceAttached, true
+    state.childSurfaceTargets, state.rootChromeTargets = metrics.childSurfaceTargets, metrics.rootChromeTargets
+    ReleaseWorkingSets(metrics)
+    for index = 1, #metricWorkingSets do metrics[metricWorkingSets[index]] = nil end
     frameStates[frame] = state
 end
 
@@ -556,6 +549,7 @@ local function ApplyFrameNow(frame, owner, mode)
     local rootSurfaceAttached = false
     if wantsRootSurface and not metrics.fullscreenGuarded then
         if not Attach(owner, frame, RootSpec(mode, allowImplicitProtected), metrics, NS.Surface.Ensure) then
+            ReleaseWorkingSets(metrics)
             return false, "surface", metrics
         end
         rootSurfaceAttached = true
@@ -620,16 +614,18 @@ local function CollectRowTree(nodes, frame, mode, depth, budget)
     return CollectRowChildren(nodes, mode, depth + 1, budget, Call(frame, "GetChildren"))
 end
 
-CollectRowChildren = function(nodes, mode, depth, budget, ...)
-    for index = 1, select("#", ...) do
-        if budget <= 0 then return 0 end
-        local child = select(index, ...)
-        if Safety.Public(child) and type(child) == "table" and not IsOwnedEquipmentHost(child)
-            and CanSkin(child, mode.allowImplicitProtected) then
-            budget = CollectRowTree(nodes, child, mode, depth, budget - 1)
-        end
+local function CollectOneRowChild(child, nodes, mode, depth, _, budget)
+    if budget <= 0 then return 0, true end
+    if Safety.Public(child) and type(child) == "table" and not IsOwnedEquipmentHost(child)
+        and CanSkin(child, mode.allowImplicitProtected) then
+        budget = CollectRowTree(nodes, child, mode, depth, budget - 1)
     end
-    return budget
+    return budget, budget <= 0
+end
+
+CollectRowChildren = function(nodes, mode, depth, budget, ...)
+    if budget <= 0 then return 0 end
+    return Safety.ReduceArgs(CollectOneRowChild, nodes, mode, depth, nil, budget, ...)
 end
 
 -- Blizzard initializes pooled ScrollBox rows on every scroll and data
@@ -769,6 +765,7 @@ function GenericWindows.ApplyDescendant(frame, owner, mode)
             RegisterDynamicScrollBox(scrollBox, owner, allowImplicitProtected, metrics.menuPopup)
         end
     end
+    ReleaseWorkingSets(metrics)
     return true
 end
 

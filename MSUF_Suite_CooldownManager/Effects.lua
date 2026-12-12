@@ -4,7 +4,7 @@ local C = P.CDM
 -- Native animations start and stop on edges. Proc, ready and aura share one
 -- glow per icon; assisted combat uses separate ants (AssistIcon owns its own icon).
 -- Range checks are reference counted per spell until the last icon lets go.
-local K = C.Const
+local K, bars, views = C.Const, C.bars, C.views
 local KIND = K.KIND
 local USABLE = S.USABLE
 local USABLE_TINT = S.USABLE_TINT
@@ -62,7 +62,7 @@ end
 
 function Effects.Press(entry)
     local icon = entry.icon
-    local bar = C.bars[entry.slot]
+    local bar = bars[entry.slot]
     if not icon or not icon:IsShown() or entry.hidden or not bar or bar.hidden then return end
     local pulse = icon.pressPulse
     if not pulse then
@@ -313,7 +313,7 @@ end
 function Effects.Tint(entry)
     local icon = entry.icon
     if not icon then return end
-    local view = C.views[entry.slot]
+    local view = views[entry.slot]
     local code = entry.outOfRange and USABLE.OUT_OF_RANGE or entry.usableCode or USABLE.USABLE
     local gen = view and view.behaviorGen or 0
     if icon.tint == code and icon.tintGen == gen then return end
@@ -330,10 +330,10 @@ local Tint = Effects.Tint
 -- Only the broadcast defers hidden icons. Bars catch up through Visibility.Paint.
 function Effects.UsableShown(entry)
     if not entry.icon then return false end
-    local bar = C.bars[entry.slot]
+    local bar = bars[entry.slot]
     if not bar or bar.hidden == true then return false end
     if not entry.outOfRange then return true end
-    local view, rules = C.views[entry.slot], entry.cooldownRules
+    local view, rules = views[entry.slot], entry.cooldownRules
     if not view then return false end
     if rules then return rules.readyResources end
     return K.Pick(entry.ov or EMPTY, view, "readyResources")
@@ -344,11 +344,11 @@ function Effects.Usable(entry, queries, shownOnly)
     local slot = entry.slot
     if shownOnly then
         if not entry.icon then return end
-        local bar = C.bars[slot]
+        local bar = bars[slot]
         if not bar or bar.hidden == true then return end
     end
     -- Range tint wins unless the ready glow needs a fresh resource answer.
-    local view = C.views[slot]
+    local view = views[slot]
     local rules = entry.cooldownRules
     local needResources = view and (rules or entry.ov or view).readyResources
     if not rules and view then
@@ -396,7 +396,7 @@ function Effects.Usable(entry, queries, shownOnly)
     -- after a range or behavior change. All compared values are local codes.
     if icon and (icon.tint ~= code
         or icon.tintGen ~= (view and view.behaviorGen or 0)) then Tint(entry) end
-    if needResources and (not queries or previousResources ~= entry.resourcesAvailable) then Effects.RefreshReady(entry) end
+    if needResources and (not (queries or shownOnly) or previousResources ~= entry.resourcesAvailable) then Effects.RefreshReady(entry) end
     entry.usablePending = nil
 end
 

@@ -58,11 +58,12 @@ end
 local function Enabled(state)
     local db = NS.DB
     if not db or not db.enabled or db.theme.smoothScrolling == false or db.theme.reduceMotion == true then return false end
+    local bar = state.bar
     return next(state.leases) ~= nil and Safety.CanCreateRegions(state.box)
-        and (state.bar == nil or Safety.CanCreateRegions(state.bar))
+        and (bar == nil or Safety.CanCreateRegions(bar))
         and Safety.Read(state.box, "CanInterpolateScroll") ~= true
         and Safety.Read(state.box, "IsVisible") == true
-        and Safety.Read(state.bar, "IsThumbMouseDown") ~= true
+        and (bar == nil or Safety.Read(bar, "IsThumbMouseDown") ~= true)
 end
 
 local function Finished(group)

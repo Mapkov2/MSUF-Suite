@@ -447,7 +447,7 @@ function M:RegisterMovers()
     S.RegisterOwnedMover("groupRaidShortcuts", "tools", {
         label = "Raid tools", order = 650, getFrame = function() return self.panel end,
         xKey = "panelX", yKey = "panelY", pointKey = "panelPoint", point = function() return PanelPoint(self) end,
-        quickPosition = true,
+        quickPosition = true, sizeKeys = { "panelScale" },
         isEnabled = function() return self.config.showPanel == true end,
     })
 end

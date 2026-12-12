@@ -152,7 +152,7 @@ end
 local function NextSample(key, now)
     if FPS[key] then return S.NextFPSDeadline(now, 1) end
     if key == "clock" then return now + (M.config.clockSeconds and 1 or NextClock()) end
-    return now + (key == "date" and NextClock() or INTERVAL[key])
+    return now + (key == "date" and (S.NextMidnight and S.NextMidnight() or NextClock()) or INTERVAL[key])
 end
 
 local TickDataTexts

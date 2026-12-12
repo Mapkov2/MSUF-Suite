@@ -248,11 +248,12 @@ function AdapterKit.IsDescendantOf(frame, ancestor, maxDepth)
     return current == ancestor
 end
 
+local function VisitOne(region, callback, a, b, c)
+    if Safety.CanAccessFrame(region) then callback(region, a, b, c) end
+end
+
 local function VisitValues(callback, a, b, c, ...)
-    for index = 1, select("#", ...) do
-        local region = select(index, ...)
-        if Safety.CanAccessFrame(region) then callback(region, a, b, c) end
-    end
+    return Safety.ReduceArgs(VisitOne, callback, a, b, c, nil, ...)
 end
 
 -- callback(region, a, b, c) for each direct region, without a result table.

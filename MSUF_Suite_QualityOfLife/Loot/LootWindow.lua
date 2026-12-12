@@ -560,7 +560,7 @@ function M:RegisterMovers()
         xKey = "feedX", yKey = "feedY", pointKey = "feedPoint",
         point = function() return NS.AnchorPoints[self.config.feedPoint] or "CENTER" end,
         visible = function() return self.config.feed == true end,
-        quickPosition = true, historyKeys = { "scale" }, sizeKeys = { "scale" },
+        quickPosition = true, historyKeys = { "scale" }, sizeKeys = { "width", "rowHeight", "scale" },
     })
 end
 

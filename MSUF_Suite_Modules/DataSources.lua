@@ -1,7 +1,8 @@
 local _, Private = ...
 local S, NS = Private.Suite, Private.NS
 local Dispatch, Finite, PublicText = S.Dispatch, S.Finite, S.PublicText
-local max, abs, floor = math.max, math.abs, math.floor
+local IsSecret = NS and NS.IsSecret or function(value) return not S.Public(value) end
+local type, max, abs, floor = type, math.max, math.abs, math.floor
 local MIN_TICK_DELAY = 0.05
 local HasSecret = hasanysecretvalues
 
@@ -17,6 +18,14 @@ local tasks, taskPool, ready, readyGenerations = {}, {}, {}, {}
 local timer, timerDue, dispatching = nil, nil, false
 local signals, taskOfKey = nil, {}
 
+
+function S.NextMidnight()
+    local t = date("*t")
+    if S.Public(t) and type(t) == "table" and Finite(t.hour) and Finite(t.min) and Finite(t.sec) then
+        return math.min(3600, max(1, 86400 - (t.hour * 3600 + t.min * 60 + t.sec)))
+    end
+    return 60
+end
 
 local Arm
 local function FireTimer()
@@ -182,7 +191,7 @@ function S.ReadPlayerMapPosition(map, openWorld)
     if movingUntil and now < movingUntil then return Project(map) end
     if not openWorld then
         local inside = IsInInstance()
-        if not S.Public(inside) or inside ~= false then
+        if IsSecret(inside) or inside ~= false then
             positionMap = nil
             return Project(map)
         end
@@ -195,7 +204,9 @@ function S.ReadPlayerMapPosition(map, openWorld)
     local sameMap = positionMap == map
     local samePosition = sameMap and x == worldX and y == worldY and z == worldZ and instance == worldInstance
     if samePosition and now < positionUntil then return positionX, positionY end
-    if not (Finite(x) and Finite(y) and Finite(z) and Finite(instance)) or instance < 0 or (x == 0 and y == 0) then
+    if type(x) ~= "number" or x - x ~= 0 or type(y) ~= "number" or y - y ~= 0
+        or type(z) ~= "number" or z - z ~= 0 or type(instance) ~= "number" or instance - instance ~= 0
+        or instance < 0 or (x == 0 and y == 0) then
         positionMap = nil
         return Project(map)
     end

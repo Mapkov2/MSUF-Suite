@@ -60,7 +60,7 @@ end
 -- Blizzard's OnEnter (Minimap.lua:995-1004) shows its tooltip first; the hint joins it while it owns it.
 local function OnEnter(native)
     if Active() and GameTooltip:IsOwned(native) then
-        GameTooltip:AddLine(S.Text("Right-click: shortcuts"))
+        GameTooltip:AddLine(S.Text("Right-click: Shortcuts"))
         GameTooltip:Show()
     end
 end

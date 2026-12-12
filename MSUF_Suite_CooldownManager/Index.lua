@@ -187,10 +187,44 @@ local function RouteChoices()
     end
 end
 
+local function ComputeSharedFlags()
+    local bySpell, byCategory = Index.bySpell, Index.byCategory
+    local sharedTime, sharedGCD = false, false
+    for _, list in pairs(bySpell) do
+        if #list > 1 then
+            sharedTime = true
+            break
+        end
+    end
+    if not sharedTime then
+        for _, list in pairs(byCategory) do
+            if #list > 1 then
+                sharedTime = true
+                break
+            end
+        end
+    end
+    if sharedTime then
+        local gcd = Index.gcd
+        for i = 1, #gcd do
+            local entry = gcd[i]
+            local cat = entry.spellCategory
+            local b, o, t = entry.base, entry.override, entry.tooltip
+            if (b and bySpell[b] and #bySpell[b] > 1) or (o and bySpell[o] and #bySpell[o] > 1)
+                or (t and bySpell[t] and #bySpell[t] > 1)
+                or (cat and cat ~= 0 and byCategory[cat] and #byCategory[cat] > 1) then
+                sharedGCD = true
+                break
+            end
+        end
+    end
+    Index.hasSharedTimeSpells, Index.hasSharedGCDSpells = sharedTime, sharedGCD
+end
+
 function Index.Rebuild()
     local gcd = C.state.showGCD == true
     if indexedGlobalGCD ~= gcd then Index.RefreshGlobalGCD(gcd) end
-    Index.hasSharedTimeSpells = false
+    Index.hasSharedTimeSpells, Index.hasSharedGCDSpells = false, false
     Index.usableInterval = .2
     for i = 1, #MAPS do Release(Index[MAPS[i]]) end
     for i = 1, #ARRAYS do
@@ -233,20 +267,7 @@ function Index.Rebuild()
     if C.routedChoices then RouteChoices() end
     -- Aliases and categories can converge on the same current spell. Enable
     -- within-flush snapshots only when the cold routing plan has sharing.
-    for _, list in pairs(Index.bySpell) do
-        if #list > 1 then
-            Index.hasSharedTimeSpells = true
-            break
-        end
-    end
-    if not Index.hasSharedTimeSpells then
-        for _, list in pairs(Index.byCategory) do
-            if #list > 1 then
-                Index.hasSharedTimeSpells = true
-                break
-            end
-        end
-    end
+    ComputeSharedFlags()
 end
 
 -- An override that arrived in combat routes its new ID without a rebuild.
@@ -255,7 +276,10 @@ function Index.AddSpell(entry, id)
     if id == nil or entry.family ~= COOLDOWN_FAMILY then return end
     local list = Index.bySpell[id]
     if list then
-        if #list > 1 or list[1] ~= entry then Index.hasSharedTimeSpells = true end
+        if #list > 1 or list[1] ~= entry then
+            Index.hasSharedTimeSpells = true
+            if entry.indexedShowGCD or list[1].indexedShowGCD then Index.hasSharedGCDSpells = true end
+        end
         for i = 1, #list do
             if list[i] == entry then
                 return

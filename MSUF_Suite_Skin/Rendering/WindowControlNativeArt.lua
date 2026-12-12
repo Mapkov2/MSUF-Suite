@@ -254,16 +254,13 @@ function Art.Shown(state)
     return false
 end
 
--- Field report: one chat line per window when Blizzard's X or size toggle
--- shows under our cells, before the caption fades it again.
-function Art.Report(state, moment)
+-- Marks a window once when Blizzard's X or size toggle shows under our cells, before the caption fades it
+-- again: from then on its opening is watched (Art.NeedsOpeningWatch). Nothing goes to the player's chat.
+function Art.Report(state)
     local close, cell = state.close, state.closeCell
     if state.reported or not cell or not cell:IsShown() then return end
     local native = Safety.Read(close, "GetAlpha") == 0 and state.sizeToggle or close
     local alpha = Safety.Read(native, "GetAlpha")
     if not alpha or alpha == 0 or not Safety.Read(native, "IsShown") then return end
     state.reported = true
-    NS.Print(("caption check: %s %s, %s alpha %.2f, faded %s, owned %s, path %s, restores %d"):format(state.name,
-        tostring(moment or "next frame"), native == close and "X" or "toggle", alpha, tostring(Art.IsFaded(native)),
-        tostring(state.nativeRoots and state.nativeRoots[native] ~= nil), tostring(state.captionPath), state.restores or 0))
 end

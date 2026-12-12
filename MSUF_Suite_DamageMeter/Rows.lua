@@ -176,7 +176,7 @@ function D.AnchorRow(row, parent, slot)
 end
 
 function D.ClearMemo(row)
-    row.rank, row.rawName, row.class, row.iconKey, row.spellID = nil, nil, nil, nil, nil
+    row.rank, row.rawName, row.class, row.iconKey, row.iconZoom, row.spellID = nil, nil, nil, nil, nil, nil
     row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
     row.percentPainted = nil
     row.mMax, row.mVal, row.full, row.mDeath = nil, nil, nil, nil
@@ -375,6 +375,7 @@ function D.UnitIcon(row, spec, class, iconStyle)
     if bySpec then
         icon:SetTexture(spec)
         icon:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
+        row.iconZoom = zoom
         D.SetIconShown(row, true)
         return
     end
@@ -387,6 +388,7 @@ function D.UnitIcon(row, spec, class, iconStyle)
     local dx, dy = (r - l) * zoom, (b - t) * zoom
     icon:SetTexture(CLASS_SHEET)
     icon:SetTexCoord(l + dx, r - dx, t + dy, b - dy)
+    row.iconZoom = nil
     D.SetIconShown(row, true)
 end
 
@@ -586,6 +588,21 @@ function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPer
     end
 end
 
+local function PaintDeathRow(row, source, win)
+    if not row.full then
+        row.full, row.mMax, row.mVal = true, nil, nil
+        row.bar:SetMinMaxValues(0, 1)
+        row.bar:SetValue(1)
+    end
+    row.mA = nil
+    local seconds = source.deathTimeSeconds
+    seconds = (Finite(seconds) and seconds >= 0 and not win.overall) and floor(seconds) or -1
+    if seconds ~= row.mDeath then
+        row.mDeath = seconds
+        row.valueText:SetText(seconds >= 0 and D.Clock(seconds) or "")
+    end
+end
+
 function D.PaintSource(row, source, index, session, win)
     if row.styleGen ~= M.styleGen then D.StyleRow(row) end
     local style, meterType = M.style, win.meterType
@@ -606,22 +623,29 @@ function D.PaintSource(row, source, index, session, win)
         D.RowColors(row, class)
     end
     if row.hasIcon then
-        local spec = source.specIconID
-        local liveSpecs = M.remoteSpecs
-        if liveSpecs and style.iconStyle == ICON.SPEC and not win.sessionID and meterType ~= D.THREAT then
-            local guid = source.sourceGUID
-            if not IsSecret(guid) then spec = liveSpecs[guid] or spec end
-        end
-        if Finite(spec) then
-            D.UnitIcon(row, spec, class, style.iconStyle)
-        elseif style.iconStyle == ICON.SPEC and class ~= "" and IsSecret(spec) then
-            row.iconKey = nil
-            local icon, zoom = row.icon, style.zoom
-            icon:SetTexture(spec)
-            icon:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
-            D.SetIconShown(row, true)
+        local iconStyle = style.iconStyle
+        if iconStyle ~= ICON.SPEC then
+            D.UnitIcon(row, 0, class, iconStyle)
         else
-            D.UnitIcon(row, 0, class, style.iconStyle)
+            local spec, liveSpecs = source.specIconID, M.remoteSpecs
+            if liveSpecs and not win.sessionID and meterType ~= D.THREAT then
+                local guid = source.sourceGUID
+                if not IsSecret(guid) then spec = liveSpecs[guid] or spec end
+            end
+            if Finite(spec) then
+                D.UnitIcon(row, spec, class, ICON.SPEC)
+            elseif class ~= "" and IsSecret(spec) then
+                row.iconKey = nil
+                local icon, zoom = row.icon, style.zoom
+                icon:SetTexture(spec)
+                if row.iconZoom ~= zoom then
+                    row.iconZoom = zoom
+                    icon:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
+                end
+                D.SetIconShown(row, true)
+            else
+                D.UnitIcon(row, 0, class, ICON.SPEC)
+            end
         end
     end
     -- Threat rows number the members themselves (Threat.lua).
@@ -635,18 +659,7 @@ function D.PaintSource(row, source, index, session, win)
         row.rankText:SetText(ranks[index])
     end
     if meterType == TYPE.Deaths then
-        if not row.full then
-            row.full, row.mMax, row.mVal = true, nil, nil
-            row.bar:SetMinMaxValues(0, 1)
-            row.bar:SetValue(1)
-        end
-        row.mA = nil
-        local seconds = source.deathTimeSeconds
-        seconds = (Finite(seconds) and seconds >= 0 and not win.overall) and floor(seconds) or -1
-        if seconds ~= row.mDeath then
-            row.mDeath = seconds
-            row.valueText:SetText(seconds >= 0 and D.Clock(seconds) or "")
-        end
+        PaintDeathRow(row, source, win)
         return
     end
     row.mDeath = nil
@@ -680,6 +693,7 @@ function D.PaintSpell(row, spell, source, meterType, class, rank)
             if texture then
                 row.icon:SetTexture(texture)
                 row.icon:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
+                row.iconZoom = zoom
                 D.SetIconShown(row, true)
             else
                 D.SetIconShown(row, false)

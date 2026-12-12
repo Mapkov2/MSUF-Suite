@@ -711,7 +711,7 @@ end
 -- The controller registers the movers after Enable and Refresh (S.RefreshEditMover).
 function M:RegisterMovers()
     S.RegisterOwnedMover(ID, "flight", { label = "Flight route timer", order = 651, getFrame = function() return self.host end,
-        xKey = "x", yKey = "y", sizeKeys = { "width" }, point = function() return "CENTER" end })
+        xKey = "x", yKey = "y", sizeKeys = { "width", "scale" }, point = function() return "CENTER" end })
 end
 function M:Refresh()
     local state = ModuleState()

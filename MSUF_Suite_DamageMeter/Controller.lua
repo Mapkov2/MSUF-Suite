@@ -243,7 +243,8 @@ function D.SyncClock()
     end
     if clockJob.pending then return end
     local origin = M.combatStart or 0
-    M.context:Coalesce(1 - ((GetTime() - origin) % 1) + .02, D.ClockTick):Request()
+    clockJob.delay = 1 - ((GetTime() - origin) % 1) + .02
+    clockJob:Request()
 end
 
 -- The paint job: one paint for every request since the last one.
@@ -259,7 +260,8 @@ function D.RequestPaint()
         local now = GetTime()
         delay = max(.01, (M.nextPaint or now) - now)
     end
-    M.context:Coalesce(delay, D.DeferredPaint):Request()
+    paintJob.delay = delay
+    paintJob:Request()
 end
 
 -- A pinned historic fight returns to Current (autoCurrent, resets).
@@ -750,7 +752,7 @@ local function Movers()
             end,
             moveValues = { [keys.AnchorWindow] = 1 },
             resetKeys = { keys.AnchorWindow },
-            historyKeys = { keys.Width, keys.Height, keys.AnchorWindow },
+            historyKeys = { keys.Width, keys.Height, keys.Scale, keys.AnchorWindow },
             extraControls = {
                 { id = "width", label = "Width", kind = "number", min = 150, max = 900, step = 1,
                     get = function() return S.Config("damageMeter")[keys.Width] end,
@@ -758,6 +760,9 @@ local function Movers()
                 { id = "height", label = "Height", kind = "number", min = 50, max = 900, step = 1,
                     get = function() return S.Config("damageMeter")[keys.Height] end,
                     set = function(value) return S.Set("damageMeter", keys.Height, value) end },
+                { id = "scale", label = "Scale %", kind = "number", min = 50, max = 200, step = 5,
+                    get = function() return S.Config("damageMeter")[keys.Scale] end,
+                    set = function(value) return S.Set("damageMeter", keys.Scale, value) end },
             },
         }
     end

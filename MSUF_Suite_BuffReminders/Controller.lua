@@ -142,8 +142,8 @@ local function Tooltip(button)
     if entry.notice == "food" and not entry.restock then
         GameTooltip:AddLine(S.Text("No food for this buff in your bags."), 1, .65, .2, true)
     end
-    if entry.kind == "food" then GameTooltip:AddLine(S.Text("Shift-right-click to choose your preferred food."), .7, .7, .7, true) end
-    GameTooltip:AddLine(S.Text("Right-click to hide this reminder until you reload the UI."), .7, .7, .7, true)
+    if entry.kind == "food" then GameTooltip:AddLine(S.Text("Shift-right-click: Choose your preferred food"), .7, .7, .7, true) end
+    GameTooltip:AddLine(S.Text("Right-click: Hide until you reload the UI"), .7, .7, .7, true)
     GameTooltip:Show()
 end
 
@@ -735,7 +735,7 @@ function M:Enable()
         view.host, view.buttons, self.food.ids = host, {}, {}
         view.preview = S.CreateFontString(host, nil, "OVERLAY", "GameFontHighlightSmall")
         view.preview:SetPoint("CENTER", host, "CENTER")
-        view.preview:SetText(S.Text("Buff reminders"))
+        view.preview:SetText(S.Text("Buff Reminders"))
     end
     R.WatchBorderScale(self, true)
     view.host:Show()
@@ -794,7 +794,7 @@ end
 
 function M:RegisterMovers()
     S.RegisterOwnedMover("buffReminders", "buffs", {
-        label = "Buff reminders", order = 620, getFrame = function() return self.view.host end,
+        label = "Buff Reminders", order = 620, getFrame = function() return self.view.host end,
         xKey = "x", yKey = "y", pointKey = "point", screenPosition = false,
         point = function() return R.ScreenPoint(self.config) end,
         place = function(x, y) return R.PlaceAnchor(self, x, y) end,

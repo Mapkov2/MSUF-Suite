@@ -121,10 +121,7 @@ local function CanShareCooldown(spellID, baseSpellID, category, recovery, itemID
     local a = Index.bySpell[spellID]
     local b = not issecret(baseSpellID) and Index.bySpell[baseSpellID]
     if a and #a > 1 or b and #b > 1 or a and b and a[1] ~= b[1] then return true end
-    if not issecret(recovery) and recovery == GCD then
-        local gcd = Index.gcd
-        if #gcd > 1 or #gcd == 1 and (a or b) and gcd[1] ~= (a or b)[1] then return true end
-    end
+    if not issecret(recovery) and recovery == GCD and Index.hasSharedGCDSpells then return true end
     if not issecret(itemID) and itemID and not issecret(category) and category and category ~= 0 then
         local list = Index.byCategory[category]
         if list and (#list > 1 or (a or b) and list[1] ~= (a or b)[1]) then return true end

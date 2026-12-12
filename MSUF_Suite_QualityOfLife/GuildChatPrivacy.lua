@@ -11,16 +11,16 @@ local MAX_CHAT_FRAMES = 64
 -- revealClick choice -> the key a left-click on a cover needs (false: none).
 local REVEAL_KEYS = { false, IsControlKeyDown, IsShiftKeyDown, IsAltKeyDown }
 local WINDOW_HINTS = {
-    "Whole window hidden. Click to reveal.",
-    "Whole window hidden. Ctrl + left-click to reveal.",
-    "Whole window hidden. Shift + left-click to reveal.",
-    "Whole window hidden. Alt + left-click to reveal.",
+    "Whole window hidden. Left-click: Reveal",
+    "Whole window hidden. Ctrl-click: Reveal",
+    "Whole window hidden. Shift-click: Reveal",
+    "Whole window hidden. Alt-click: Reveal",
 }
 local CLUB_HINTS = {
-    "Click to reveal.",
-    "Ctrl + left-click to reveal.",
-    "Shift + left-click to reveal.",
-    "Alt + left-click to reveal.",
+    "Left-click: Reveal",
+    "Ctrl-click: Reveal",
+    "Shift-click: Reveal",
+    "Alt-click: Reveal",
 }
 
 local function Affected(frame)

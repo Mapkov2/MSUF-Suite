@@ -6,7 +6,7 @@ local NS, S = P.NS, P.Suite
 local Movers = {}
 P.DataTextMovers = Movers
 local ID = "dataTexts"
-local BAR_LABEL = S.Text("DataTexts bar %d")
+local BAR_LABEL = S.Text("Data bar %d")
 local specs = {}
 
 local function Spec(module, index)

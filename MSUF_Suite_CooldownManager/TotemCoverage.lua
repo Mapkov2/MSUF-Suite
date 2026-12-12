@@ -322,7 +322,7 @@ function Coverage.Hover(icon)
 end
 
 local function Notice(text)
-    DEFAULT_CHAT_FRAME:AddMessage(S.Text(text))
+    NS.Print(S.Text(text))
 end
 
 local lastReport
@@ -355,7 +355,7 @@ function NS.ReportTotemCoverage(slot)
     if with + without == 0 then return Notice("Totem coverage is unavailable.") end
     local message = S.Text("%s — %d with your buff, %d without, %d unknown."):format(family.name, with, without, unknown)
     if locked or NS.ChatLocked() then
-        DEFAULT_CHAT_FRAME:AddMessage(S.Text("Totem coverage cannot be sent right now.") .. " " .. message)
+        NS.Print(S.Text("Totem coverage cannot be sent right now.") .. " " .. message)
         return
     end
     lastReport = now

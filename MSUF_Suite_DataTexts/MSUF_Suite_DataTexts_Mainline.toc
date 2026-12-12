@@ -1,5 +1,5 @@
 ## Interface: 120100, 120105, 120107, 120200, 16001
-## Title: MSUF Suite - DataTexts
+## Title: MSUF Suite - Data Bars
 ## Notes: Optional information bars for MSUF Suite.
 ## Author: Mapko
 ## Version: 0.84-beta

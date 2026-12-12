@@ -148,7 +148,8 @@ end
 
 local function Delete(_, row)
     local data, point = NS.DB, row.point
-    Suite.Confirm("suite-navigation-remove", { text = Suite.Text("Remove this saved waypoint?"), callback = function()
+    Suite.Confirm("suite-navigation-remove", { text = Suite.Text("Remove saved waypoint \"%s\"?"), text_arg1 = point.name,
+        acceptText = Suite.Text("Remove"), cancelText = Suite.BlizzardText("CANCEL", "Cancel"), callback = function()
         if NS.DB == data and not NS.InCombat() then Navigation.Remove(point) end
     end })
 end

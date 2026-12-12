@@ -192,15 +192,22 @@ end
 -- managed friendly name labels, without taking mouse focus or clicks.
 local function PointerTick()
     if hovered then return end
-    if IsMouselooking() then return SetTextHovered(nil) end
-    local focus = GetMouseFoci()[1]
-    if NS.Public(focus) and (not focus or focus == WorldFrame) then
-        local current = textHovered and pointerNames[textHovered]
-        if current and NameUnderPointer(textHovered, current) then return end
+    local mouselook = IsMouselooking()
+    if NS.Public(mouselook) and mouselook then return SetTextHovered(nil) end
+    local current = textHovered and pointerNames[textHovered]
+    local hit = current and NameUnderPointer(textHovered, current) and textHovered or nil
+    if not hit then
         for uf, label in pairs(pointerNames) do
-            if uf ~= textHovered and NameUnderPointer(uf, label) then return SetTextHovered(uf) end
+            if uf ~= textHovered and NameUnderPointer(uf, label) then
+                hit = uf
+                break
+            end
         end
     end
+    if not hit then return SetTextHovered(nil) end
+    local foci = GetMouseFoci()
+    local focus = foci and foci[1]
+    if NS.Public(focus) and (not focus or focus == WorldFrame) then return SetTextHovered(hit) end
     SetTextHovered(nil)
 end
 
@@ -253,7 +260,9 @@ function Hover.Apply(uf, health, prefix, styled)
     if changed then Reveal(uf, textHovered == uf, true) end
     if prefix == "friendly" and plan and plan.name and plan.name.mouse then
         local record = label and records[label]
-        if record and record.rule == plan.name then
+        local onlyName = uf.showOnlyName
+        local needsPointer = not NS.Public(onlyName) or onlyName ~= false
+        if record and record.rule == plan.name and needsPointer then
             pointerNames[uf] = label
             if not pointerTicker then pointerTicker = M.context:Ticker(POINTER_INTERVAL, PointerTick) end
         elseif pointerNames[uf] then
@@ -264,6 +273,22 @@ function Hover.Apply(uf, health, prefix, styled)
     end
     if not next(records) then plates[uf], spareRegions[uf] = nil, records end
     if not visibilityActive and not next(plates) then Hover.textInUse = false end
+end
+
+function Hover.SyncPointer(uf)
+    local records = plates[uf]
+    local label = records and uf.name
+    local record = label and records[label]
+    local plan = record and plans[PlateScope(uf)]
+    if Prefix(uf) == "friendly" and plan and plan.name and plan.name.mouse and record.rule == plan.name then
+        local onlyName = uf.showOnlyName
+        if not NS.Public(onlyName) or onlyName ~= false then
+            pointerNames[uf] = label
+            if not pointerTicker then pointerTicker = M.context:Ticker(POINTER_INTERVAL, PointerTick) end
+            return
+        end
+    end
+    if pointerNames[uf] then StopTrackingName(uf) end
 end
 
 function Hover.SetOpacity(uf, health, prefix, text, power, cast)

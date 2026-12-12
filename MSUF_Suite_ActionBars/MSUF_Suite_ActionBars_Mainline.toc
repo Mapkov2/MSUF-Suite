@@ -1,6 +1,6 @@
 ## Interface: 120100, 120105, 120107, 120200, 16001
-## Title: MSUF Suite - Action bars
-## Notes: Optional Action bars module for MSUF Suite.
+## Title: MSUF Suite - Action Bars
+## Notes: Optional Action Bars module for MSUF Suite.
 ## Author: Mapko
 ## Version: 0.84-beta
 ## Dependencies: MSUF_Suite, MSUF_Suite_Modules

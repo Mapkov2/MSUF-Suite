@@ -553,6 +553,7 @@ function D.Render(win)
     -- The pinned top row shifts the offset by one; a pinned bottom row may
     -- occupy the last slot when the scrollable sources are already exhausted.
     local shown = max(pinSlot, min(capacity, count - offset + (pinSlot == 1 and 1 or 0)))
+    local previousShown = win.paintedRows or 0
     local rows = win.rows
     for slot = 1, shown do
         local index = offset + slot
@@ -562,10 +563,12 @@ function D.Render(win)
         D.PaintSource(row, sources[index], index, session, win)
         if slot == pinSlot then
             Separator(row, slot == 1 and "BOTTOM" or "TOP")
-        elseif row.separator then
+            row.sepShown = true
+        elseif row.sepShown then
+            row.sepShown = nil
             row.separator:Hide()
         end
-        row:Show()
+        if slot > previousShown then row:Show() end
     end
     for slot = shown + 1, win.paintedRows do
         local row = rows[slot]

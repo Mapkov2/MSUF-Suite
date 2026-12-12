@@ -15,18 +15,23 @@ local darkColors = Shared.darkColors
 -- layers, four text levels, three action colors, three interaction states and
 -- two structural lines.  Shared semantic colors stay stable across looks so
 -- success, warning and danger never change meaning.
+local SHARED_SUCCESS = Hex("58C78B")
+local SHARED_WARNING = Hex("E2B85C")
+local SHARED_DANGER = Hex("E45D68")
+
 local function CuratedPalette(spec)
     local neutral, text, action, state, line =
         spec.neutral, spec.text, spec.action, spec.state, spec.line
-    local success = Hex("58C78B")
-    local warning = Hex("E2B85C")
-    local danger = Hex("E45D68")
+    local surface = WithAlpha(neutral[3], 0.970)
+    local raised = WithAlpha(neutral[4], 0.980)
+    local rim = WithAlpha(line[1], 0.900)
+    local disabled = WithAlpha(text[4], 0.820)
     return {
         background = WithAlpha(neutral[1], 0.985),
         ink = WithAlpha(neutral[2], 0.980),
-        surface = WithAlpha(neutral[3], 0.970),
-        raised = WithAlpha(neutral[4], 0.980),
-        rim = WithAlpha(line[1], 0.900),
+        surface = surface,
+        raised = raised,
+        rim = rim,
         blue = action[1],
         accent = action[2],
         accentBright = action[3],
@@ -34,22 +39,22 @@ local function CuratedPalette(spec)
         title = text[2],
         muted = WithAlpha(text[3], 0.960),
         dim = WithAlpha(text[4], 0.920),
-        disabled = WithAlpha(text[4], 0.820),
-        border = WithAlpha(line[1], 0.900),
+        disabled = disabled,
+        border = rim,
         borderSoft = WithAlpha(line[2], 0.760),
         card = WithAlpha(neutral[4], 0.970),
         popup = WithAlpha(neutral[1], 0.995),
         input = WithAlpha(neutral[1], 0.990),
-        buttonFill = WithAlpha(neutral[4], 0.980),
-        buttonFillAlt = WithAlpha(neutral[3], 0.970),
-        buttonBorder = WithAlpha(line[1], 0.900),
+        buttonFill = raised,
+        buttonFillAlt = surface,
+        buttonBorder = rim,
         iconBorder = WithAlpha(line[1], 0.920),
         hover = WithAlpha(state[1], 0.950),
         pressed = state[2],
         active = WithAlpha(state[3], 0.960),
-        success = success,
-        warning = warning,
-        blizzardYellow = warning,
+        success = SHARED_SUCCESS,
+        warning = SHARED_WARNING,
+        blizzardYellow = SHARED_WARNING,
         blizzardArrow = action[3],
         blizzardExpand = action[3],
         blizzardExpandPressed = action[2],
@@ -58,8 +63,8 @@ local function CuratedPalette(spec)
         blizzardClose = action[3],
         blizzardClosePressed = action[2],
         blizzardCloseHover = text[2],
-        blizzardCloseDisabled = WithAlpha(text[4], 0.820),
-        danger = danger,
+        blizzardCloseDisabled = disabled,
+        danger = SHARED_DANGER,
         accentAlt = spec.alt,
     }
 end

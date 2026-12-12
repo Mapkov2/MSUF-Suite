@@ -99,7 +99,7 @@ local function ConfirmPurchase(offer)
     if not offer.refundable then text = text .. "\n\n" .. S.Text("This purchase cannot be refunded.") end
     S.Confirm(CONFIRM, {
         text = "%s", text_arg1 = text,
-        acceptText = S.BlizzardText("YES", "Yes"), cancelText = S.BlizzardText("NO", "No"),
+        acceptText = S.Text("Buy"), cancelText = S.BlizzardText("CANCEL", "Cancel"),
         showAlert = true,
         callback = function()
             if StillOffered(offer) then BuyMerchantItem(offer.index, offer.quantity) end
@@ -240,7 +240,7 @@ local function SellCursorItem()
     local link = equipped and GetInventoryItemLink("player", slot) or C_Container.GetContainerItemLink(bag, slot)
     S.Confirm(REFUND, {
         text = S.Text("Refund %s for its purchase price?"), text_arg1 = S.PublicText(link) or "",
-        acceptText = S.BlizzardText("YES", "Yes"), cancelText = S.BlizzardText("NO", "No"),
+        acceptText = S.Text("Refund"), cancelText = S.BlizzardText("CANCEL", "Cancel"),
         callback = function() RefundAccepted(question) end,
         cancelCallback = function() Declined(question) end,
     })

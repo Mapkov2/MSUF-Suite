@@ -337,7 +337,7 @@ local function OnClick()
     S.Confirm(POPUP, {
         text = S.Text("Learn %d available abilities for %s? Profession choices and rank steps are excluded."),
         text_arg1 = #plan.entries, text_arg2 = Coins(plan.total),
-        acceptText = S.BlizzardText("ACCEPT", "Accept"), cancelText = S.BlizzardText("CANCEL", "Cancel"),
+        acceptText = S.Text("Learn all"), cancelText = S.BlizzardText("CANCEL", "Cancel"),
         showAlert = true,
         callback = function() OnAccept(plan) end,
     })

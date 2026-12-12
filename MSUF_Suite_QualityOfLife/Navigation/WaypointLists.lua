@@ -92,8 +92,8 @@ local function Activate(_, row, window)
 end
 local function Remove(_, row)
     local profile, point = NS.DB, row.point
-    S.Confirm("suite-waypoint-remove", { text = S.Text("Remove this saved waypoint?"),
-        callback = function()
+    S.Confirm("suite-waypoint-remove", { text = S.Text("Remove saved waypoint \"%s\"?"), text_arg1 = point.name,
+        acceptText = S.Text("Remove"), cancelText = S.BlizzardText("CANCEL", "Cancel"), callback = function()
             if NS.DB ~= profile or NS.InCombat() or not M.active then return end
             for i, p in ipairs(Store() or {}) do if p == point then table.remove(Store(), i) break end end
             PointsChanged()

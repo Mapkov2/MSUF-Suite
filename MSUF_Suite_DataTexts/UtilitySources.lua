@@ -260,10 +260,7 @@ function Played.Event(event, total, level)
 end
 
 function Played.Lines(tooltip)
-    if not played then
-        tooltip:AddLine(Text("Click to request time played."), 1, 1, 1)
-        return
-    end
+    if not played then return end -- the click hint asks for it (Bars.lua)
     tooltip:AddDoubleLine(Text("Total"), PlayedText(played))
     if levelPlayed then tooltip:AddDoubleLine(Text("This level"), PlayedText(levelPlayed)) end
 end

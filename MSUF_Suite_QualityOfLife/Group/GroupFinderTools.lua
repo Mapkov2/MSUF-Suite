@@ -95,10 +95,10 @@ end
 local function Reset()
     if not M.active or NS.InCombat() then return end
     local scope, profile = M.config.scope, NS.DB
-    S.Confirm("suite-application-statistics", S.Text("Reset the selected application statistics?"), function()
+    S.Confirm("suite-application-statistics", { text = S.Text("Reset the selected application statistics?"), callback = function()
         if M.active and NS.DB == profile and M.config.scope == scope then Stats.Reset(scope)
         Draw() end
-    end)
+    end })
 end
 -- A cell of the statistics grid: the count over its name.
 local function Cell(parent, index, name)
@@ -149,7 +149,7 @@ local function Build()
     local title = Panel.Text(frame, G.title, "text")
     title:SetPoint("LEFT", frame, "TOPLEFT", G.inset, -G.header / 2)
     title:SetPoint("RIGHT", settings, "LEFT", -8, 0)
-    title:SetText(S.Text("Group finder panel"))
+    title:SetText(S.Text("Group Finder panel"))
     Panel.Build(frame)
     M.reason = Panel.Text(frame, G.body, "muted")
     M.reason:SetWidth(G.width)

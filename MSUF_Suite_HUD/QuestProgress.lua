@@ -327,7 +327,7 @@ end
 function M:RegisterMovers()
     S.RegisterOwnedMover(ID, "notices", {
         label = "Quest Progress Notices", order = 627, getFrame = function() return self.host end,
-        xKey = "x", yKey = "y", point = "TOP",
+        xKey = "x", yKey = "y", point = "TOP", sizeKeys = { "width", "scale" },
     })
 end
 

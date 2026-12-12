@@ -112,6 +112,32 @@ local function Bodies(record, remember, owner)
     return true
 end
 
+local function SameChildrenChunk(children, offset, n, c1, c2, c3, c4, c5, c6, c7, c8, ...)
+    if children[offset] ~= c1 then return false end
+    if n >= 2 and children[offset + 1] ~= c2 then return false end
+    if n >= 3 and children[offset + 2] ~= c3 then return false end
+    if n >= 4 and children[offset + 3] ~= c4 then return false end
+    if n >= 5 and children[offset + 4] ~= c5 then return false end
+    if n >= 6 and children[offset + 5] ~= c6 then return false end
+    if n >= 7 and children[offset + 6] ~= c7 then return false end
+    if n >= 8 and children[offset + 7] ~= c8 then return false end
+    if n > 8 then return SameChildrenChunk(children, offset + 8, n - 8, ...) end
+    return true
+end
+
+local function SamePublicChildrenChunk(Public, children, offset, n, c1, c2, c3, c4, c5, c6, c7, c8, ...)
+    if not Public(c1) or children[offset] ~= c1 then return false end
+    if n >= 2 and (not Public(c2) or children[offset + 1] ~= c2) then return false end
+    if n >= 3 and (not Public(c3) or children[offset + 2] ~= c3) then return false end
+    if n >= 4 and (not Public(c4) or children[offset + 3] ~= c4) then return false end
+    if n >= 5 and (not Public(c5) or children[offset + 4] ~= c5) then return false end
+    if n >= 6 and (not Public(c6) or children[offset + 5] ~= c6) then return false end
+    if n >= 7 and (not Public(c7) or children[offset + 6] ~= c7) then return false end
+    if n >= 8 and (not Public(c8) or children[offset + 7] ~= c8) then return false end
+    if n > 8 then return SamePublicChildrenChunk(Public, children, offset + 8, n - 8, ...) end
+    return true
+end
+
 local function SameChildren(record, ...)
     local count = select("#", ...)
     -- The discovery walk uses Safety.Call, which represents no returns as
@@ -124,11 +150,13 @@ local function SameChildren(record, ...)
     end
     if HasSecret then
         if HasSecret(...) then return false end
+        if count > 32 then return SameChildrenChunk(record.children, 1, count, ...) end
         for index = 1, record.count do
             if record.children[index] ~= select(index, ...) then return false end
         end
         return true
     end
+    if count > 32 then return SamePublicChildrenChunk(Safety.Public, record.children, 1, count, ...) end
     for index = 1, record.count do
         local child = select(index, ...)
         if not Safety.Public(child) or record.children[index] ~= child then return false end

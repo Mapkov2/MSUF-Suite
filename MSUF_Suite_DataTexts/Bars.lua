@@ -58,6 +58,32 @@ function Bars.ResetKeys()
     for key in pairs(BAR_KEYS) do BAR_KEYS[key] = nil end
 end
 
+-- Click hints (N15), from what a click on the place does: Standard.Click, Actions.Click and the providers' Click.
+local LEFT, RIGHT = S.Text("Left-click: %s"), S.Text("Right-click: %s")
+local LEFT_CLICK = {
+    gold = "Open bags", sessionGold = "Open bags", todayGold = "Open bags", bags = "Open bags",
+    date = "Open calendar", clock = "Open calendar", durability = "Open character", coordinates = "Open world map",
+    location = "Open world map", memory = "Refresh", hearth = "Use", specialization = "Open talents",
+    specLoot = "Open talents", currency = "Open currencies", crests = "Open currencies", friends = "Open friends list",
+    guild = "Open guild", vault = "Open the Great Vault", professions = "Open professions", microMenu = "Open micro menu",
+    equipmentSet = "Choose an equipment set", talentLoadout = "Choose a talent loadout",
+    timePlayed = "Request time played", audio = "Volume +5%",
+}
+
+local function ClickHint(tooltip, button)
+    local key = button.extra and button.extra.kind or button.source
+    if not LEFT_CLICK[key] then return end
+    tooltip:AddLine(LEFT:format(S.Text(LEFT_CLICK[key])), .7, .7, .7)
+    local cheapest = S.instances and S.instances.cheapestItem
+    if key == "audio" then
+        tooltip:AddLine(RIGHT:format(S.Text("Volume -5%")), .7, .7, .7)
+        tooltip:AddLine(S.Text("Mouse wheel: Volume up or down"), .7, .7, .7)
+    elseif key == "bags" and NS.Client.isForever and cheapest and cheapest.active then
+        tooltip:AddLine(RIGHT:format(S.Text("Show the cheapest items")), .7, .7, .7)
+    end
+end
+P.DataTextClickHint = ClickHint
+
 local function Tooltip(button)
     if not M.active or not button.source then return end
     local title = S.Text(NS.DataTextSources[button.sourceIndex] or "")
@@ -75,6 +101,7 @@ local function Tooltip(button)
     elseif Standard.TooltipLines(GameTooltip, button, M.config) then
         Actions.GoldTooltip(GameTooltip)
     end
+    ClickHint(GameTooltip, button)
     GameTooltip:Show()
 end
 

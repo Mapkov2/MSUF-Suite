@@ -16,7 +16,14 @@ function NS.RegisterLocale(locale, values)
 end
 
 function NS.InitializeLocalization()
-    local english = localeTables.enUS
+    local raw = localeTables.enUS
+    -- Drop identity entries and rebuild so the Lua hash array shrinks too.
+    local english = {}
+    if type(raw) == "table" then
+        for key, value in pairs(raw) do
+            if key ~= value then english[key] = value end
+        end
+    end
     -- MSUF_Suite is this addon's dependency (the TOC's Dependencies line).
     local Text = _G.MSUFSuite.Text
 

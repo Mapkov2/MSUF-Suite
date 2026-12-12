@@ -671,6 +671,8 @@ function OwnedMicroBar.Apply(root, settings)
     desired = IsOwnedMode(settings)
     if not desired then
         OwnedMicroBar.Disable(root)
+        -- MSUF Edit Mode offers the menu in Blizzard's layout too.
+        EnsureEditRegistration()
         return root, "blizzard"
     end
     if NS.IsCombatLocked() then return nil, "combat" end
@@ -760,3 +762,5 @@ function OwnedMicroBar.OpenEditMode()
     if NS.IsCombatLocked() or not EnsureEditRegistration() then return false end
     return EditMode.Enter()
 end
+
+EditMode.Attach(OwnedMicroBar, nil, ApplyPosition, ApplyToActiveRoot)

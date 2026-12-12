@@ -184,8 +184,7 @@ local function EntryUnit(entry, reason)
 end
 local function UsableUnit()
     usableQueries.used = true
-    local list = C.Index.usable
-    local fx = C.Effects
+    local list, fx = C.Index.usable, C.Effects
     for i = 1, #list do
         local entry = list[i]
         if entry.hidden and not C.state.preview then
@@ -315,12 +314,16 @@ local function FlushEntries()
         usableQueries.used = false
         -- Run isolates raising units; Settle only re-marks them for a later
         -- pass. Cleanup therefore also runs after a failed rebind or sweep.
-        wipe(usableSpells.seen)
-        wipe(usableSpells.usable)
-        wipe(usableSpells.noPower)
-        wipe(usableItems.seen)
-        wipe(usableItems.usable)
-        wipe(usableItems.noPower)
+        if next(usableSpells.seen) ~= nil then
+            wipe(usableSpells.seen)
+            wipe(usableSpells.usable)
+            wipe(usableSpells.noPower)
+        end
+        if next(usableItems.seen) ~= nil then
+            wipe(usableItems.seen)
+            wipe(usableItems.usable)
+            wipe(usableItems.noPower)
+        end
     end
     if dirty.effects then
         dirty.effects = false

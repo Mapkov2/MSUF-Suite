@@ -623,8 +623,14 @@ local function RoutingFrame(ctx, onEvent)
     -- The context keeps this table for its lifetime (Release empties it).
     frame.callbacks = ctx.callbacks
     -- Install owns this instance for the context's lifetime.
-    frame.module = S.instances[ctx.id]
-    frame:SetScript("OnEvent", onEvent or RouteEvent)
+    local module = S.instances[ctx.id]
+    frame.module = module
+    local handler = onEvent
+    if not handler then
+        handler = (module and (module.geometry or module.addons)) and RouteEvent or DirectEvent
+    end
+    frame.onEvent = handler
+    frame:SetScript("OnEvent", handler)
     return frame
 end
 
@@ -666,7 +672,23 @@ function Context:Event(event, callback, options, unit)
     if options and options ~= true then inCombat, direct = options.inCombat, options.direct == true end
     assert(not direct or (inCombat and unit == nil and event ~= "ADDON_LOADED"), "a direct event needs inCombat, no unit")
     local alreadyRegistered = self.callbacks[event] ~= nil
-    if not self.frame then self.frame = RoutingFrame(self) end
+    if not self.frame then
+        self.frame = RoutingFrame(self)
+    elseif self.frame.onEvent ~= RouteEvent then
+        local module = self.frame.module
+        if module and (module.geometry or module.addons) then
+            self.frame.onEvent = RouteEvent
+            self.frame:SetScript("OnEvent", RouteEvent)
+            if self.unitFrames then
+                for _, unitFrame in ipairs(self.unitFrames) do
+                    if unitFrame.onEvent ~= RouteEvent then
+                        unitFrame.onEvent = RouteEvent
+                        unitFrame:SetScript("OnEvent", RouteEvent)
+                    end
+                end
+            end
+        end
+    end
     self.combatEvents[event] = inCombat or nil
     self.callbacks[event] = callback
     if alreadyRegistered then return end

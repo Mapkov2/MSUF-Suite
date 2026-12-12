@@ -120,35 +120,27 @@ local function ContainsNameToken(name, tokens)
 end
 
 local function IsTab(button, name)
-    return name:find("Tab", 1, true) ~= nil
-        or Field(button, "LeftActive") ~= nil
-        or Field(button, "MiddleActive") ~= nil
-        or Field(button, "RightActive") ~= nil
+    return button.LeftActive ~= nil or button.MiddleActive ~= nil or button.RightActive ~= nil
+        or name:find("Tab", 1, true) ~= nil
 end
 
 local function IsMinimalTab(button)
     -- MinimalTabTemplate instances declared with parentKey are anonymous, so
     -- their GetName() cannot identify them. These exact atlas key-values plus
     -- SelectableButtonMixin:IsSelected form the stable native contract.
-    return type((Field(button, "IsSelected"))) == "function"
-        and type((Field(button, "selectedLeftTexture"))) == "string"
-        and type((Field(button, "selectedMiddleTexture"))) == "string"
-        and type((Field(button, "selectedRightTexture"))) == "string"
-        and Field(button, "Left") ~= nil
-        and Field(button, "Middle") ~= nil
-        and Field(button, "Right") ~= nil
+    return button.Left ~= nil and button.Middle ~= nil and button.Right ~= nil
+        and type(button.selectedLeftTexture) == "string"
+        and type(button.selectedMiddleTexture) == "string"
+        and type(button.selectedRightTexture) == "string"
+        and Safety.ReadableMethod(button, "IsSelected") ~= nil
 end
 
 local function HasThreeSlice(button)
-    return Field(button, "Left") ~= nil
-        and Field(button, "Center") ~= nil
-        and Field(button, "Right") ~= nil
+    return button.Left ~= nil and button.Center ~= nil and button.Right ~= nil
 end
 
 local function HasPanelButtonSlices(button)
-    return Field(button, "Left") ~= nil
-        and Field(button, "Middle") ~= nil
-        and Field(button, "Right") ~= nil
+    return button.Left ~= nil and button.Middle ~= nil and button.Right ~= nil
 end
 
 -- Every button node compares its state textures against two art sets, and
@@ -335,20 +327,19 @@ local function SkinInput(editBox, owner, metrics, name)
 end
 
 local function LooksLikeScrollBar(frame, objectType, name)
-    if name:find("ScrollBar", 1, true) ~= nil
-        or Field(frame, "ScrollUpButton") ~= nil
-        or Field(frame, "ScrollDownButton") ~= nil
-        or (Field(frame, "Back") ~= nil and Field(frame, "Forward") ~= nil) then
+    if frame.ScrollUpButton ~= nil or frame.ScrollDownButton ~= nil
+        or (frame.Back ~= nil and frame.Forward ~= nil)
+        or name:find("ScrollBar", 1, true) ~= nil then
         return true
     end
     return objectType == "Slider" and Safety.Read(frame, "GetOrientation") == "VERTICAL"
 end
 
 local function LooksLikeScrollBox(frame, name)
-    return (name:find("ScrollBox", 1, true) ~= nil
-            or type((Field(frame, "GetView"))) == "function")
-        and type((Field(frame, "RegisterCallback"))) == "function"
-        and type((Field(frame, "ForEachFrame"))) == "function"
+    if type(frame.ForEachFrame) == "nil" or type(frame.RegisterCallback) == "nil" then return false end
+    return Safety.ReadableMethod(frame, "RegisterCallback") ~= nil
+        and Safety.ReadableMethod(frame, "ForEachFrame") ~= nil
+        and (Safety.ReadableMethod(frame, "GetView") ~= nil or name:find("ScrollBox", 1, true) ~= nil)
 end
 
 local function GlyphForButton(button, hint)
@@ -511,8 +502,8 @@ local function SkinPanel(frame, owner, metrics, name)
         return true
     end
     local translucentFrame = HasTranslucentFrameChrome(frame)
-    if not HasChrome(frame)
-        or (not translucentFrame and not ContainsNameToken(name, panelNameTokens)) then
+    if (not translucentFrame and not ContainsNameToken(name, panelNameTokens))
+        or not HasChrome(frame) then
         return false
     end
 

@@ -629,9 +629,9 @@ end
 function Chrome.Settle(state, level, allowed)
     if Safety.Read(state.frame, "IsVisible") ~= true then return end
     state.settleLevel, state.settleAllowed = level, allowed
-    state.settle = state.settle or function(moment)
+    state.settle = state.settle or function()
         if not state.settleAllowed(state) then return end
-        Report(state, moment)
+        Report(state)
         if finalTimers[state] and state.reported and not opening[state] then WatchOpening(state) end
         Chrome.ShowCaption(state, state.settleLevel)
     end

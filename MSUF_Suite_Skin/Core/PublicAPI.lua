@@ -64,8 +64,10 @@ end
 
 -- A number between minimum and maximum; nil for anything else.
 local function ClampOption(value, minimum, maximum)
-    value = tonumber(value)
-    if not value then return nil end
+    if type(value) ~= "number" then
+        value = tonumber(value)
+        if not value then return nil end
+    end
     if value < minimum then return minimum end
     if value > maximum then return maximum end
     return value
@@ -75,7 +77,7 @@ end
 local Public = NS.Safety.Public
 local function OptionValue(options, key)
     local value = rawget(options, key)
-    if type(value) ~= "nil" and Public(value) then return value end
+    if Public(value) and value ~= nil then return value end
 end
 
 local function ReadOption(options, key)
@@ -93,7 +95,7 @@ local specFlags = { "active", "forceEdge", "listItem", "slice", "useControlShape
 -- allowImplicitProtected exception used by a few built-in Blizzard adapters.
 local function SanitizeSpec(source)
     local spec = { allowImplicitProtected = false }
-    if type(source) ~= "table" or not Public(source) then return spec end
+    if not Public(source) or type(source) ~= "table" then return spec end
     local role = OptionValue(source, "role")
     local activeRole = OptionValue(source, "activeRole")
     local shape = OptionValue(source, "shape")

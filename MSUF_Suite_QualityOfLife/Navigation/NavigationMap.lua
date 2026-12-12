@@ -2,12 +2,29 @@ local _, Private = ...
 local NS, Suite, Navigation = Private.NS, Private.Suite, Private.Navigation
 local Pins = { world = {}, mini = {} }
 local hookedMap, hookedMinimap
+local mapWorldSizes = {}
+local miniState = {}
+
+local function ClearMiniCache()
+    miniState.map = nil
+end
+
+local function MapWorldSize(map)
+    local cached = mapWorldSizes[map]
+    if cached then return cached[1], cached[2] end
+    local width, height = C_Map.GetMapWorldSize(map)
+    if Suite.Finite(width) and Suite.Finite(height) and width > 0 and height > 0 then
+        mapWorldSizes[map] = { width, height }
+    end
+    return width, height
+end
 
 local function Enter(pin)
     if not pin.point or NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
     GameTooltip:SetText(pin.point.name)
-    GameTooltip:AddLine(Suite.Text("Click to track. Ctrl-click to remove."), .75, .85, 1)
+    GameTooltip:AddLine(Suite.Text("Left-click: Track"), .75, .85, 1)
+    GameTooltip:AddLine(Suite.Text("Ctrl-click: Remove"), .75, .85, 1)
     GameTooltip:Show()
 end
 local function Leave(pin)
@@ -37,6 +54,7 @@ local function Acquire(pool, index, parent)
     return pin
 end
 local function Release(pool, first)
+    if pool == Pins.mini and not first then ClearMiniCache() end
     for index = first or 1, #pool do pool[index].point = nil pool[index]:Hide() end
 end
 
@@ -90,7 +108,7 @@ local function MinimapRefresh(owner)
         return
     end
     local x, y = position.x, position.y
-    local width, height = C_Map.GetMapWorldSize(map)
+    local width, height = MapWorldSize(map)
     local radius = C_Minimap.GetViewRadius()
     if not Suite.Finite(x) or not Suite.Finite(y) or not Suite.Finite(width) or not Suite.Finite(height)
         or not Suite.Finite(radius) or radius <= 0 then
@@ -112,6 +130,14 @@ local function MinimapRefresh(owner)
         Release(Pins.mini)
         return
     end
+    local pinSize = owner.config.pinSize
+    if miniState.map == map and miniState.x == x and miniState.y == y and miniState.radius == radius
+        and miniState.angle == angle and miniState.w == minimapWidth and miniState.h == minimapHeight
+        and miniState.size == pinSize then
+        return
+    end
+    miniState.map, miniState.x, miniState.y, miniState.radius = map, x, y, radius
+    miniState.angle, miniState.w, miniState.h, miniState.size = angle, minimapWidth, minimapHeight, pinSize
     local cosine, sine = math.cos(angle), math.sin(angle)
     local pixelsX, pixelsY = minimapWidth / (radius * 2), minimapHeight / (radius * 2)
     local count = 0
@@ -123,9 +149,12 @@ local function MinimapRefresh(owner)
                 local pin = Acquire(Pins.mini, count, Minimap)
                 local px, py = (dx * cosine + dy * sine) * pixelsX, (dy * cosine - dx * sine) * pixelsY
                 pin.point = point
-                pin:SetSize(owner.config.pinSize, owner.config.pinSize)
+                if pin.size ~= pinSize then
+                    pin:SetSize(pinSize, pinSize)
+                    pin.size = pinSize
+                end
                 if pin.x ~= px or pin.y ~= py then pin:SetPoint("CENTER", Minimap, "CENTER", px, py) pin.x, pin.y = px, py end
-                pin:Show()
+                if not pin:IsShown() then pin:Show() end
             end
         end
     end
@@ -171,6 +200,7 @@ end
 Navigation.RefreshMapInput = Modifier
 
 function Navigation.RefreshMap(owner)
+    ClearMiniCache()
     owner.mapPoints = owner.mapPoints or {}
     for index = #owner.mapPoints, 1, -1 do owner.mapPoints[index] = nil end
     local map = C_Map.GetBestMapForUnit("player")

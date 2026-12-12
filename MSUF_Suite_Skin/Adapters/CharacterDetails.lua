@@ -763,11 +763,16 @@ function Details.SetOption(key, value)
     return true
 end
 
+-- Whether a new view shows only after a reload (the menu asks first); WoW Forever's Suite dossier applies it at once.
+function Details.ViewNeedsReload()
+    return not (NS.Client.isForever and NS.SuiteOwnership.Owns("characterDossier"))
+end
+
 function Details.SetView(value)
     if not Details.IsAvailable() or NS.IsCombatLocked() or not VIEWS[value] then return false end
     if Config().view == value then return true end
     Config().view = value
-    if NS.Client.isForever and NS.SuiteOwnership.Owns("characterDossier") then
+    if not Details.ViewNeedsReload() then
         NS.Registry.NotifyListeners("characterDetails", "view")
         NS.Safety.Dispatch(NS.SuiteCore().Suite.Apply, "characterPanel")
         return true

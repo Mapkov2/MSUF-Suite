@@ -1,6 +1,7 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
-local IsSecret, PlateScope = NS.IsSecret, private.PlateScope
+local PlateScope = private.PlateScope
+local IsSecret = NS.IsSecret or function(value) return not S.Public(value) end
 -- Click-through for Blizzard's nameplate aura buttons. A protected button
 -- refuses SetMouseClickEnabled in combat with ADDON_ACTION_BLOCKED, which is
 -- not a Lua error, so such a change waits for the end of combat.
@@ -364,16 +365,16 @@ local function ApplyPool(pool, auras, policy)
     if count and peak and count <= peak then return end
     local done = count ~= nil
     local button = pool:GetNextActive()
-    while S.Public(button) and button do
+    while not IsSecret(button) and button do
         if not SetClickthrough(button, auras) then done = false end
         button = pool:GetNextActive(button)
     end
-    peaks[pool] = done and S.Public(button) and count or nil
+    peaks[pool] = done and not IsSecret(button) and count or nil
 end
 
 local function LossOfControlItem(auras)
     local frame = auras.LossOfControlFrame
-    return S.Public(frame) and frame and frame.AuraItemFrame
+    return not IsSecret(frame) and frame and frame.AuraItemFrame
 end
 
 local function AfterList(auras, lane)
@@ -401,7 +402,7 @@ local function ApplyLossOfControl(auras, policy)
     if policy and policy ~= true then policy = policy.control end
     if not policy and not clickFrames[auras] then return end
     local item = LossOfControlItem(auras)
-    if S.Public(item) and item then ApplyButtonPolicy(item, auras, policy) end
+    if not IsSecret(item) and item then ApplyButtonPolicy(item, auras, policy) end
 end
 
 local function OnRefreshLossOfControl(auras)

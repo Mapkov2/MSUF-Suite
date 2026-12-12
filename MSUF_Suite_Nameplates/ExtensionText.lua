@@ -30,6 +30,7 @@ local EVENT_SOURCES = {
 }
 
 function T.Configure(scopes)
+    local activeEvents
     for _, scope in pairs(scopes) do
         local routes = {}
         for event, sources in pairs(EVENT_SOURCES) do
@@ -40,10 +41,15 @@ function T.Configure(scopes)
                     slots[#slots + 1] = slot
                 end
             end
-            routes[event] = slots
+            if slots then
+                routes[event] = slots
+                activeEvents = activeEvents or {}
+                activeEvents[event] = true
+            end
         end
         scope.textRoutes = routes
     end
+    return activeEvents
 end
 
 local function PublicTable(value)

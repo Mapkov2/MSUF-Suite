@@ -1,5 +1,8 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
+local IsSecret = NS.IsSecret or function(value) return not S.Public(value) end
+local IsForbidden, Finite = NS.Safety.IsForbidden, S.Finite
+local HasSecret = hasanysecretvalues
 local Style, Kinds = NS.NameplateStyle, NS.NameplateKinds
 local originals = setmetatable({}, { __mode = "k" })
 local Text = { originals = originals }
@@ -25,7 +28,7 @@ end
 
 function Text.Restore(region)
     local original = originals[region]
-    if not original or original.restored or NS.Safety.IsForbidden(region) then return end
+    if not original or original.restored or IsForbidden(region) then return end
     if original.fontSet then
         local scale = original.fontScale
         if scale then
@@ -104,25 +107,34 @@ local function ApplyShadowOffset(region, original, style, fontChanged, Finite)
 end
 
 function Text.Apply(region, style, size, tint)
-    if not region or NS.Safety.IsForbidden(region) then return end
+    if not region or IsForbidden(region) then return end
     if not style.enabled then
         Text.Restore(region)
         return true
     end
-    local Finite, Public = S.Finite, S.Public
     local path, nativeSize, flags = region:GetFont()
-    if not Public(path) or type(path) ~= "string" or path == ""
-        or not Finite(nativeSize) or not Public(flags) then return end
+    if HasSecret then
+        if HasSecret(path, nativeSize, flags) then return end
+    elseif IsSecret(path) or IsSecret(nativeSize) or IsSecret(flags) then
+        return
+    end
     local original = originals[region]
-    if not original then
-        original = { false, false, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            restored = true, fontSet = false, fontScale = false, shadowState = false, offsetState = false,
-            colorState = false, appliedColor = false, appliedPath = false, appliedSize = false,
-            appliedFlags = false, appliedShadow = false }
-        originals[region] = original
+    local fontChanged
+    if original and original.appliedPath and path == original.appliedPath
+        and nativeSize == original.appliedSize and flags == original.appliedFlags then
+        fontChanged = false
+    else
+        if type(path) ~= "string" or path == "" or type(nativeSize) ~= "number" or nativeSize - nativeSize ~= 0 then return end
+        if not original then
+            original = { false, false, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                restored = true, fontSet = false, fontScale = false, shadowState = false, offsetState = false,
+                colorState = false, appliedColor = false, appliedPath = false, appliedSize = false,
+                appliedFlags = false, appliedShadow = false }
+            originals[region] = original
+        end
+        fontChanged = true
     end
     local shadowRead, sr, sg, sb, sa
-    local fontChanged = path ~= original.appliedPath or nativeSize ~= original.appliedSize or flags ~= original.appliedFlags
     if fontChanged then
         original[1], original[2], original[3] = path, nativeSize, flags or ""
         original.appliedPath, original.appliedSize, original.appliedFlags = path, nativeSize, flags
@@ -147,7 +159,7 @@ function Text.Apply(region, style, size, tint)
         S.SetFont(region, face, height, styleFlags)
         -- 2026-10-26 M+ trace: only a font write can change the values just read.
         local appliedPath, appliedSize, appliedFlags = region:GetFont()
-        if Public(appliedPath) and Finite(appliedSize) and Public(appliedFlags) then
+        if not IsSecret(appliedPath) and Finite(appliedSize) and not IsSecret(appliedFlags) then
             original.appliedPath, original.appliedSize, original.appliedFlags = appliedPath, appliedSize, appliedFlags
         end
     elseif original.appliedShadow == shadowKey then

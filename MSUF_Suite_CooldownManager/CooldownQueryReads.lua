@@ -19,7 +19,7 @@ local LiveReads = {
 Time.LiveReads = LiveReads
 
 local function SharedReader(reader, reads, argument)
-    local seen, values = {}, {}
+    local seen, values, dirty = {}, {}, false
     local function Read(spell)
         if reads.invalidated or issecret(spell) then
             if argument ~= nil then return reader(spell, argument) end
@@ -28,11 +28,13 @@ local function SharedReader(reader, reads, argument)
         if not seen[spell] then
             local value
             if argument ~= nil then value = reader(spell, argument) else value = reader(spell) end
-            seen[spell], values[spell] = true, value
+            seen[spell], values[spell], dirty = true, value, true
         end
         return values[spell]
     end
     local function Clear()
+        if not dirty then return end
+        dirty = false
         wipe(seen)
         wipe(values)
     end

@@ -328,12 +328,12 @@ end
 local function ClaimList(list, slot, family, shared)
     for j = 1, #list do
         local key = Canon(list[j])
-        local claim = key
-        if shared or hasSharedClaims then claim = ClaimKey(key, shared and FamilyOf(key) == family) end
-        if claimed[claim] == nil and FamilyOf(key) == family then
+        local fam = FamilyOf(key)
+        local claim = (shared or hasSharedClaims) and ClaimKey(key, shared and fam == family) or key
+        if claimed[claim] == nil and fam == family then
             claimed[claim] = slot
-            local src, id = Parse(key)
-            if src == "e" and slotHome[id] == nil then slotHome[id] = slot end
+            local id = type(key) == "string" and key:byte(1) == 101 and select(2, Parse(key)) or nil
+            if id and slotHome[id] == nil then slotHome[id] = slot end
         end
     end
 end
@@ -408,8 +408,8 @@ local function CollectList(list, explicit, slot, hidden, out, n)
             used[claim] = true
             n = n + 1
             out[n] = key
-            local src, id = Parse(key)
-            if src == "e" then usedSlot[id] = true end
+            local id = type(key) == "string" and key:byte(1) == 101 and select(2, Parse(key)) or nil
+            if id then usedSlot[id] = true end
         end
     end
     return n

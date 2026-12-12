@@ -307,7 +307,7 @@ function M:RegisterMovers()
     S.RegisterOwnedMover(ID, "fps", {
         label = "FPS", order = 646, getFrame = function() return self.fpsHost end,
         xKey = "fpsX", yKey = "fpsY", point = function() return "CENTER" end,
-        visible = function() return FPSPlacement(self) == FPS_ALONE end,
+        visible = function() return FPSPlacement(self) == FPS_ALONE end, sizeKeys = { "scale" },
     })
     S.RegisterOwnedMover(ID, "combat", {
         label = "Secondary stats", order = 645,

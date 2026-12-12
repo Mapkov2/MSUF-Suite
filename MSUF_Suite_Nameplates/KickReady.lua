@@ -387,6 +387,7 @@ local function OnEngineChange(reason)
         PrepareProjection(look)
         private.Textures.RefreshCastColors()
         SetShown(look.show == true)
+        Kick.inUse = shown
         private.CastTime.SyncEvents(M)
         if shown then RepaintCasts() else RestoreAll() end
         return
@@ -413,12 +414,14 @@ function Kick.Configure()
     local nextShown = look ~= nil and look.show == true
     if shown and not nextShown then RestoreAll() end
     SetShown(nextShown)
+    Kick.inUse = shown
 end
 
 function Kick.Disable()
     PrepareProjection(nil)
     RestoreAll()
     SetShown(false)
+    Kick.inUse = false
     if not registered then return end
     registered = false
     NS.HostBridge.KickReady().Unregister(OWNER)

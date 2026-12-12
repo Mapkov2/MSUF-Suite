@@ -6,6 +6,14 @@ NS.Theme = Theme
 local unpack = unpack
 local Clamp = NS.Clamp
 local IsListed = NS.IsListed
+local microColorSources = NS.MicroColorSources
+local materials = NS.Materials
+local defaultPanelMaterial = materials.panel
+local defaultTheme = NS.Defaults.theme
+local defaultColors = defaultTheme.colors
+local defaultText = defaultColors.text
+local presetOverrides = NS.PresetOverrides
+local baseColors = NS.BaseColors
 
 local WHITE = { 1, 1, 1 }
 
@@ -254,14 +262,15 @@ function Theme.StyleProfile(profile, lookName)
 end
 
 function Theme.GetColorTable(key)
-    local source = NS.MicroColorSources[key]
+    local source = microColorSources[key]
     if source then
-        local micro = NS.DB and NS.DB.icons and NS.DB.icons.microMenu
+        local db = NS.DB
+        local micro = db and db.icons and db.icons.microMenu
         local paletteName = micro and microNamedPalettes[micro.preset]
         if micro and micro.preset == "modern" then
-            if NS.DB.theme.look == "cleanModern" then
+            if db.theme.look == "cleanModern" then
                 paletteName = "cleanModern"
-            elseif NS.DB.theme.look == "classColor" then
+            elseif db.theme.look == "classColor" then
                 -- The look installed these tokens at login or style/profile
                 -- changes. Color reads reuse them without class API calls or
                 -- palette allocations; independently selected styles still win.
@@ -269,12 +278,13 @@ function Theme.GetColorTable(key)
             end
         end
         if paletteName then
-            local palette = NS.PresetOverrides[paletteName]
-            return palette[key] or palette[source] or NS.BaseColors[key] or NS.BaseColors[source]
+            local palette = presetOverrides[paletteName]
+            return palette[key] or palette[source] or baseColors[key] or baseColors[source]
         end
     end
-    local colors = NS.DB and NS.DB.theme and NS.DB.theme.colors
-    return colors and colors[key] or NS.Defaults.theme.colors[key] or NS.Defaults.theme.colors.text
+    local db = NS.DB
+    local colors = db and db.theme and db.theme.colors
+    return colors and colors[key] or defaultColors[key] or defaultText
 end
 
 function Theme.GetColor(key)
@@ -286,7 +296,7 @@ end
 -- The exact channels cover in-place palette edits and changes of opacity.
 -- Animated or caller-prepared colors keep their own previous value.
 local materialGradients = {}
-for _, material in pairs(NS.Materials) do materialGradients[material] = {} end
+for _, material in pairs(materials) do materialGradients[material] = {} end
 
 function Theme.ReuseColor(color, r, g, b, a, material, endpoint)
     if color and color.r == r and color.g == g and color.b == b and color.a == a then
@@ -304,11 +314,12 @@ function Theme.ReuseColor(color, r, g, b, a, material, endpoint)
 end
 
 function Theme.GetMaterial(role)
-    return NS.Materials[role] or NS.Materials.panel
+    return materials[role] or defaultPanelMaterial
 end
 
 function Theme.GetMaterialOpacity(material)
-    local theme = NS.DB and NS.DB.theme or NS.Defaults.theme
+    local db = NS.DB
+    local theme = db and db.theme or defaultTheme
     local kind = material and material.opacity or "panel"
     if kind == "shell" then return theme.shellOpacity end
     if kind == "control" then return theme.controlOpacity end
@@ -316,7 +327,8 @@ function Theme.GetMaterialOpacity(material)
 end
 
 function Theme.GetBorderOpacity()
-    local theme = NS.DB and NS.DB.theme or NS.Defaults.theme
+    local db = NS.DB
+    local theme = db and db.theme or defaultTheme
     return theme.borderOpacity
 end
 

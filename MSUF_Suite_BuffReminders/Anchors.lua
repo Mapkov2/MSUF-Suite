@@ -141,16 +141,16 @@ function R.AnchorControls()
     local controls = {}
     if NS.HostBridge.EditChoiceControls() then
         for _, def in ipairs({ { "anchorTarget", "Attach to", Choices },
-            { "point", "Reminder point", function() return PointChoices(true) end },
-            { "relativePoint", "Anchor point", function() return PointChoices(false) end } }) do
+            { "point", "Anchor on screen", function() return PointChoices(true) end },
+            { "relativePoint", "Anchor on the attached frame", function() return PointChoices(false) end } }) do
             local key = def[1]
             controls[#controls + 1] = { id = key, label = S.Text(def[2]), kind = "choice", values = def[3],
                 get = function() return S.Config("buffReminders")[key] end,
                 set = function(value) return S.Set("buffReminders", key, value) end }
         end
     end
-    for _, def in ipairs({ { "size", "Icon size", 22, 72 }, { "spacing", "Spacing", 0, 20 },
-        { "columns", "Per row", 1, 12 } }) do
+    for _, def in ipairs({ { "size", "Icon size", 22, 72 }, { "spacing", "Icon spacing (px)", 0, 20 },
+        { "columns", "Icons per row", 1, 12 } }) do
         local key = def[1]
         controls[#controls + 1] = { id = key, label = S.Text(def[2]), kind = "number", min = def[3], max = def[4], step = 1,
             get = function() return S.Config("buffReminders")[key] end,

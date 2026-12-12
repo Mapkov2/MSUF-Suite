@@ -382,7 +382,7 @@ end
 -- secret, and the secret reading itself, which only reaches SetFormattedText.
 local function ReadPercent(unit)
     local percent = UnitHealthPercent(unit, true, CurveConstants.ScaleTo100)
-    if not Public(percent) then return nil, true, percent end
+    if IsSecret(percent) then return nil, true, percent end
     return Finite(percent) and percent >= 0 and percent <= 100 and percent or nil, false, nil
 end
 
@@ -390,7 +390,7 @@ end
 local function ReadBoss(view, index, unit, keepMissing)
     local before = view.live[index]
     local exists = UnitExists(unit)
-    if Public(exists) and exists == false then
+    if not IsSecret(exists) and exists == false then
         -- Encounter-end tokens can already be gone. Keep their last identity
         -- for the phase result instead of replacing it with an absent token.
         if keepMissing then return false end

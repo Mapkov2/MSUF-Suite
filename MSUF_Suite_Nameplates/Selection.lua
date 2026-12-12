@@ -1,6 +1,10 @@
 local _, private = ...
 local NS = private.NS
+local Finite = NS.Finite
+local IsSecret = NS.IsSecret or function(value) return not NS.Public(value) end
 local Style = NS.NameplateStyle
+local TARGET_OF = {}
+for i = 1, 150 do TARGET_OF["nameplate" .. i] = "nameplate" .. i .. "target" end
 local Mode = private.Mode
 local Roles = private.Roles
 local Kinds = NS.NameplateKinds
@@ -58,29 +62,29 @@ local function Safe(region)
 end
 
 local function Writable(region)
-    if not NS.Public(region) or not Safe(region) then return false end
+    if IsSecret(region) or not Safe(region) then return false end
     local allowed = region:CanBeAccessedInContext()
-    return NS.Public(allowed) and allowed == true
+    return not IsSecret(allowed) and allowed == true
 end
 
 -- Blizzard's own border color for the plate's state (Restore).
 local function NativeColor(health, badge)
     local target, focus = health.isTarget, health.isFocus
     if badge then
-        if NS.Public(target) and target == true then return NamePlateConstants.TARGET_BORDER_COLOR end
-        if NS.Public(focus) and focus == true then return NamePlateConstants.FOCUS_TARGET_BORDER_COLOR end
+        if not IsSecret(target) and target == true then return NamePlateConstants.TARGET_BORDER_COLOR end
+        if not IsSecret(focus) and focus == true then return NamePlateConstants.FOCUS_TARGET_BORDER_COLOR end
         return
     end
-    if NS.Public(target) and target == true then return NAMEPLATE_BORDER_TARGET_COLOR end
-    if NS.Public(focus) and focus == true then return NAMEPLATE_BORDER_FOCUS_TARGET_COLOR end
+    if not IsSecret(target) and target == true then return NAMEPLATE_BORDER_TARGET_COLOR end
+    if not IsSecret(focus) and focus == true then return NAMEPLATE_BORDER_FOCUS_TARGET_COLOR end
 end
 
 -- isTarget / isFocus can be secret on restricted maps. Only a known focus
 -- that is not known as the target takes the focus color.
 local function CustomColor(health, look)
     local target, focus = health.isTarget, health.isFocus
-    local isTarget = NS.Public(target) and target == true
-    local isFocus = NS.Public(focus) and focus == true
+    local isTarget = not IsSecret(target) and target == true
+    local isFocus = not IsSecret(focus) and focus == true
     return (isFocus and not isTarget) and look.focusRGB or look.targetRGB
 end
 
@@ -200,9 +204,9 @@ local function PaintOutline(health, state)
     if not Safe(health) then return end
     local plan = state.look.plan
     local target, focus = health.isTarget, health.isFocus
-    local publicTarget = NS.Public(target)
+    local publicTarget = not IsSecret(target)
     local color, selected = Style.HighlightColor(plan, publicTarget and target == true,
-        NS.Public(focus) and focus == true, state.aggro, state.mouseover)
+        not IsSecret(focus) and focus == true, state.aggro, state.mouseover)
     local visual = state.outline
     local size = color and plan.size or state.outlineSize
     local hex = color or state.outlineColor
@@ -222,17 +226,17 @@ local function PaintOutline(health, state)
 end
 
 local function ReadAggro(unit)
-    if not NS.Public(unit) or type(unit) ~= "string" then return false end
+    if IsSecret(unit) or type(unit) ~= "string" then return false end
     local status = UnitThreatSituation("player", unit)
-    if NS.Finite(status) then return status >= 2 end
+    if Finite(status) then return status >= 2 end
     -- Solo fights can have a visible NPC target even without a threat result.
     if Roles.grouped then return false end
     local combat = UnitAffectingCombat(unit)
-    if not NS.Public(combat) or combat ~= true then return false end
+    if IsSecret(combat) or combat ~= true then return false end
     local player = UnitIsPlayer(unit)
-    if not NS.Public(player) or player ~= false then return false end
-    local attacksPlayer = UnitIsUnit(unit .. "target", "player")
-    return NS.Public(attacksPlayer) and attacksPlayer == true
+    if IsSecret(player) or player ~= false then return false end
+    local attacksPlayer = UnitIsUnit(TARGET_OF[unit] or (unit .. "target"), "player")
+    return not IsSecret(attacksPlayer) and attacksPlayer == true
 end
 
 function Selection.ThreatChanged(health, unit)
@@ -248,7 +252,7 @@ end
 function Selection.HighlightMouseover(uf, current)
     if not mouseoverUsed or not Safe(uf) then return end
     local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-    if not NS.Public(health) then return end
+    if IsSecret(health) then return end
     local state = health and plates[health]
     if not state or not state.highlight or state.mouseover == current or not Safe(health) then return end
     local plan = state.look.plan

@@ -3,18 +3,26 @@ local NS, S = P.NS, P.Suite
 local L = {}
 P.ExtensionLayout = L
 local Point, views = P.Geometry.Point, NS.NameplateKinds.Views
+local IsSecret, IsForbidden = NS.IsSecret, NS.Safety.IsForbidden
 
 local function Safe(region)
-    return not NS.IsSecret(region) and region and not NS.Safety.IsForbidden(region)
+    return not IsSecret(region) and region and not IsForbidden(region)
 end
 
 function L.Mutable(state, region)
     if not Safe(region) then return false end
     if NS.IsCombatLocked() then
-        local protected, ownerProtected = region:IsProtected(), state.uf:IsProtected()
-        if NS.IsSecret(protected) or NS.IsSecret(ownerProtected) or protected ~= false or ownerProtected ~= false then
+        local protected = region:IsProtected()
+        if IsSecret(protected) or protected ~= false then
             state.owner.pendingPlates[state.uf] = true
             return false
+        end
+        if region ~= state.uf then
+            local ownerProtected = state.uf:IsProtected()
+            if IsSecret(ownerProtected) or ownerProtected ~= false then
+                state.owner.pendingPlates[state.uf] = true
+                return false
+            end
         end
     end
     return true

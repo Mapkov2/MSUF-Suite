@@ -69,15 +69,18 @@ end
 local function NativeCount(rec)
     local count = rec.button.Count
     if not count then return end
-    if not M.config.hideEmptyCharges then
-        count:SetAlpha(1)
-        return
+    local want = 1
+    if M.config.hideEmptyCharges then
+        local charges = api.Charges(rec.slot)
+        local readable = not IsSecret(charges) and type(charges) == "table"
+        local maximum, current = readable and charges.maxCharges, readable and charges.currentCharges
+        if not IsSecret(maximum) and type(maximum) == "number" and maximum > 1
+            and not IsSecret(current) and current == 0 then want = 0 end
     end
-    local charges = api.Charges(rec.slot)
-    local readable = Public(charges) and type(charges) == "table"
-    local maximum, current = readable and charges.maxCharges, readable and charges.currentCharges
-    count:SetAlpha((Public(maximum) and type(maximum) == "number" and maximum > 1
-        and Public(current) and current == 0) and 0 or 1)
+    if rec.nativeCountAlpha ~= want then
+        rec.nativeCountAlpha = want
+        count:SetAlpha(want)
+    end
 end
 
 local function NativeState(rec)
@@ -158,7 +161,11 @@ local function NativeStateHook(button)
         Dispatch(NativeStatePost, rec)
     end
 end
-local function NativeCountdownHook(button) Dispatch(NativeCountdownPost, button) end
+local function NativeCountdownHook(button)
+    if not M.active or IsSecret(button) then return end
+    local rec = AB.records[button]
+    if rec and rec.native then Dispatch(NativeCountdownPost, button) end
+end
 local function NativeAlertHook(manager, button) Dispatch(NativeAlertPost, manager, button) end
 local function NativeCooldownHook(normal, info, charge, chargeInfo, loss, lossInfo)
     if not M.active or AB.directDuration or AB.nativeFeedbackVisible == false or IsSecret(normal) then return end
@@ -210,6 +217,7 @@ local function NativeSpellBookHighlightHook(animation, texture)
 end
 
 local function RefreshNativeButton(rec)
+    rec.nativeCountAlpha = nil
     InvalidateFeedback(rec)
     if not rec.nativeHooks then
         rec.nativeHooks = true

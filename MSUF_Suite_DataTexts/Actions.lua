@@ -759,13 +759,12 @@ function Actions.Tooltip(button, title)
             P.SuppliesDataText.Tooltip(GameTooltip)
         elseif kind == "crests" then
             CrestLines(S.Config("dataTexts"))
-        elseif kind == "audio" then
-            GameTooltip:AddLine(S.Text("Mouse wheel or left/right click changes volume by 5%."), 1, 1, 1)
-        else
+        elseif kind ~= "audio" then
             -- A provider's own detail lines (Social.lua, Stats.lua).
             Sources.AddLines(kind, GameTooltip, button)
         end
     end
+    P.DataTextClickHint(GameTooltip, button)
     GameTooltip:Show()
 end
 

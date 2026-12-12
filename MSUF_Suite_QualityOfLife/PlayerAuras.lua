@@ -14,8 +14,7 @@ local countPoint = { "BOTTOMRIGHT", -2, 1 }
 local timerPoints = { { "BOTTOMLEFT", 2, 1 }, { "CENTER", 0, 0 } }
 local timerPoint
 local unpack, select, floor, ceil, max, min = unpack, select, math.floor, math.ceil, math.max, math.min
-local IsSecret = NS.IsSecret
-local Finite = S.Finite
+local IsSecret, Finite = NS.IsSecret, S.Finite
 
 -- Prepare the native pool before show: buff refills keep geometry and skin; debuffs reflow active and private anchors.
 local function Readable(...)
@@ -60,6 +59,7 @@ end
 
 -- Opposite corners fill the button without changing an unreadable intrinsic size.
 local function FillIconCorners(icon, button)
+    icon:ClearAllPoints()
     icon:SetPoint("TOPLEFT", button, "TOPLEFT")
     icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT")
 end
@@ -201,9 +201,9 @@ local function Font(region, size)
 end
 
 local function Pin(region, button, anchor, container)
-    if not (region and region.SetFont) then return end
+    if not region then return end
     if not saved[region] then
-        if not Remember(region, container and DURATION or TEXT, button, container) then return end
+        if not region.SetFont or not Remember(region, container and DURATION or TEXT, button, container) then return end
         styled[button] = nil
     end
     region:ClearAllPoints()
@@ -270,7 +270,6 @@ local function Place(button, icon, slot, container, geometry, auraAnchor)
         end
     end
     if artwork.points then
-        icon:ClearAllPoints()
         artwork.fill(icon, button)
     elseif artwork.size then
         -- When we cannot restore the anchor, only override a size we can restore.
@@ -298,11 +297,12 @@ local function SaveNativePoints(region)
 end
 local function AnchorRegions(frame, x, y, moveArrow)
     local container, arrow = frame.AuraContainer, frame.CollapseAndExpandButton
-    if arrow and moveArrow then
+    local arrowState = arrow and saved[arrow]
+    if arrow and moveArrow and (not arrowState or arrowState.reanchored or arrowState.x ~= x or arrowState.y ~= y) then
         if not Remember(arrow, FRAME) or not SaveNativePoints(arrow) then return end
         arrow:ClearAllPoints()
         arrow:SetPoint("TOPRIGHT", frame, "TOPRIGHT", x, y)
-        saved[arrow].reanchored = nil
+        saved[arrow].reanchored, saved[arrow].x, saved[arrow].y = nil, x, y
     end
     container:ClearAllPoints()
     if arrow then
@@ -795,7 +795,7 @@ function M:RegisterMovers()
         getFrame = function() return Handle(buffFrame) end,
         visible = function() return Visible(buffFrame) end,
         move = function(_, _, request) return Drag(false, request) end,
-        sizeSummary = false, sizeKeys = BUFF_LAYOUT,
+        sizeKeys = BUFF_LAYOUT,
     })
     debuffControls = debuffControls or DebuffControls()
     S.RegisterOwnedMover(ID, "debuffs", {
@@ -803,7 +803,7 @@ function M:RegisterMovers()
         getFrame = function() return Handle(debuffFrame) end,
         visible = function() return Visible(debuffFrame) end,
         move = function(_, _, request) return Drag(true, request) end,
-        quickPosition = false, extraControls = debuffControls, historyKeys = DEBUFF_LAYOUT, sizeSummary = false,
+        quickPosition = false, extraControls = debuffControls, historyKeys = DEBUFF_LAYOUT,
     })
 end
 

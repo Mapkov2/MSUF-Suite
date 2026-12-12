@@ -7,15 +7,29 @@ NS.Geometry = Geometry
 
 local shapePath = NS.path .. "Media\\Shapes\\"
 local pillHeights = { 20, 24, 28, 32 }
+local pillHeightSet = { [20] = 20, [24] = 24, [28] = 28, [32] = 32 }
+local validShapes = { pill = true, round = true, continuous = true, squircle = true }
 local assets = {}
 local STRETCHED = Enum.UITextureSliceMode.Stretched
+local abs, tonumber, tostring = math.abs, tonumber, tostring
+local borderSetSource, borderSet = nil, nil
+local radiusSetSource, radiusSet = nil, nil
+
+local function BuildExactSet(values)
+    local set = {}
+    for index = 1, #values do
+        local value = values[index]
+        set[value] = value
+    end
+    return set
+end
 
 local function ClosestValue(values, requested)
     requested = tonumber(requested) or values[1]
     local best = values[1]
-    local distance = math.abs(requested - best)
+    local distance = abs(requested - best)
     for index = 2, #values do
-        local candidateDistance = math.abs(requested - values[index])
+        local candidateDistance = abs(requested - values[index])
         if candidateDistance < distance then
             best = values[index]
             distance = candidateDistance
@@ -58,61 +72,6 @@ local function CornerMargin(radius)
     return (size - 1) / 2
 end
 
--- Windows and menus (shell and popup surfaces). Rounded windows replace the
--- adapter's radius; a part that asks for radius 0 (a title band, a card
--- inside a tooltip) keeps its square corners. Forever windows always follow
--- the global corner radius.
-local function WindowRadius(spec, geometry)
-    if spec.role ~= "shell" and spec.role ~= "popup" then return nil end
-    if geometry.roundWindows == true and spec.radius ~= 0 then return geometry.windowRadius end
-    if forever then return geometry.radius end
-end
-
-function Geometry.Resolve(spec, result)
-    spec = spec or emptySpec
-    local geometry = NS.DB and NS.DB.geometry or NS.Defaults.geometry
-    local shape = spec.shape
-    if spec.useControlShape then
-        shape = geometry.controlShape
-    end
-    shape = shape or geometry.family
-
-    local border = spec.border
-    if border == nil then
-        border = geometry.border
-    end
-    -- List entries use fill/hover contrast instead of a boxed outline. This
-    -- keeps dense Blizzard lists clean while preserving borders on windows,
-    -- dialogs, inputs, tabs and action buttons.
-    if spec.listItem == true then
-        border = 0
-    end
-    border = ClosestValue(NS.GeometryBorders, border)
-
-    if shape ~= "pill" and shape ~= "round" and shape ~= "continuous" and shape ~= "squircle" then
-        shape = "continuous"
-    end
-    local pill = shape == "pill"
-    local windowRadius = WindowRadius(spec, geometry)
-    local radius = windowRadius or spec.radius or geometry.radius
-    local extent = pill and ClosestValue(pillHeights, spec.pillHeight or 24) or ClosestValue(NS.ShapeRadii, radius)
-    local asset = GetAssets(shape, extent, border)
-    -- Callers may reuse their own result, but never share mutable geometry
-    -- between surfaces. Every spec/default is resolved again on every refresh.
-    result = result or {}
-    local margins = result.margins or {}
-    local margin = pill and extent / 2 or CornerMargin(extent)
-    margins[1], margins[3] = margin, margin
-    margins[2], margins[4] = pill and 0 or margin, pill and 0 or margin
-    result.fill, result.edge, result.hoverEdge = asset.fill, asset.edge, asset.hoverEdge
-    result.margins, result.shape = margins, shape
-    result.radius = not pill and extent or nil
-    result.border, result.slice = border, spec.slice ~= false
-    result.roundWindows = geometry.roundWindows == true
-    result.outside = result.roundWindows and windowRadius and spec.radius ~= 0 and not pill and result.slice and asset.outside or nil
-    return result
-end
-
 -- These textures are owned by the skin. Their tint and visibility can change
 -- independently of the asset and slice applied here.
 local appliedShapes = setmetatable({}, { __mode = "k" })
@@ -131,15 +90,94 @@ local function SliceToken(asset, left, top, right, bottom)
     return slice
 end
 
+function Geometry.Resolve(spec)
+    spec = spec or emptySpec
+    local db = NS.DB
+    local geometry = db and db.geometry or NS.Defaults.geometry
+    local shape = spec.shape
+    if spec.useControlShape then shape = geometry.controlShape end
+    shape = shape or geometry.family
+    if not validShapes[shape] then shape = "continuous" end
+
+    local border = spec.listItem == true and 0 or spec.border
+    if border == nil then border = geometry.border end
+    local borderSource = NS.GeometryBorders
+    if borderSetSource ~= borderSource then
+        borderSetSource = borderSource
+        borderSet = BuildExactSet(borderSource)
+    end
+    border = borderSet[border] or ClosestValue(borderSource, border)
+
+    local pill = shape == "pill"
+    local role = spec.role
+    local windowRadius
+    if role == "shell" or role == "popup" then
+        if geometry.roundWindows == true and spec.radius ~= 0 then
+            windowRadius = geometry.windowRadius
+        elseif forever then
+            windowRadius = geometry.radius
+        end
+    end
+    local extent
+    if pill then
+        local requested = spec.pillHeight or 24
+        extent = pillHeightSet[requested] or ClosestValue(pillHeights, requested)
+    else
+        local radiusSource = NS.ShapeRadii
+        if radiusSetSource ~= radiusSource then
+            radiusSetSource = radiusSource
+            radiusSet = BuildExactSet(radiusSource)
+        end
+        local radius = windowRadius or spec.radius or geometry.radius
+        extent = radiusSet[radius] or ClosestValue(radiusSource, radius)
+    end
+    local asset = GetAssets(shape, extent, border)
+    local slice = spec.slice ~= false
+    local roundWindows = geometry.roundWindows == true
+    local wantOutside = roundWindows and windowRadius ~= nil and spec.radius ~= 0 and not pill and slice
+    local key = (slice and 1 or 0) + (roundWindows and 2 or 0) + (wantOutside and 4 or 0)
+    local resolved = asset[key]
+    if not resolved then
+        local margin = pill and extent / 2 or CornerMargin(extent)
+        local vMargin = pill and 0 or margin
+        local fillToken = slice and SliceToken(asset.fill, margin, vMargin, margin, vMargin) or nil
+        local edgeToken = asset.edge and slice and SliceToken(asset.edge, margin, vMargin, margin, vMargin) or nil
+        local hoverEdgeToken = slice and SliceToken(asset.hoverEdge, margin, vMargin, margin, vMargin) or nil
+        if not slice then
+            fillToken, edgeToken, hoverEdgeToken = asset.fill, asset.edge, asset.hoverEdge
+        end
+        resolved = {
+            fill = asset.fill, edge = asset.edge, hoverEdge = asset.hoverEdge,
+            margins = { margin, vMargin, margin, vMargin },
+            shape = shape, radius = not pill and extent or nil,
+            border = border, slice = slice, roundWindows = roundWindows,
+            outside = wantOutside and asset.outside or nil,
+            fillToken = fillToken, edgeToken = edgeToken, hoverEdgeToken = hoverEdgeToken,
+        }
+        asset[key] = resolved
+    end
+    return resolved
+end
+
 function Geometry.ConfigureShape(texture, asset, geometry, alwaysApply)
     if not texture or not asset then return end
+    local token
+    if not alwaysApply then
+        if asset == geometry.fill then
+            token = geometry.fillToken
+        elseif asset == geometry.edge then
+            token = geometry.edgeToken
+        elseif asset == geometry.hoverEdge then
+            token = geometry.hoverEdgeToken
+        end
+        if token and appliedShapes[texture] == token then return end
+    end
     local margins = geometry.slice and geometry.margins
     local left, top, right, bottom
-    local token
     if margins then
         left, top, right, bottom = margins[1], margins[2], margins[3], margins[4]
-        if not alwaysApply then token = SliceToken(asset, left, top, right, bottom) end
-    elseif not alwaysApply then
+        if not alwaysApply and not token then token = SliceToken(asset, left, top, right, bottom) end
+    elseif not alwaysApply and not token then
         token = asset
     end
     if token and appliedShapes[texture] == token then return end

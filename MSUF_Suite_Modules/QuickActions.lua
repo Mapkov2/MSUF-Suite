@@ -168,7 +168,7 @@ local function Run(owner, row)
     elseif OpenAction(action) then
         Remember(state, action.key)
     else
-        NS.Print(S.Text("Unavailable on this client or in combat."))
+        NS.Print(S.Text("Not available on this client."))
     end
 end
 

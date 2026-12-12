@@ -276,7 +276,7 @@ function M:RegisterMovers()
     for _, key in ipairs({ "main", "focus" }) do
         S.RegisterOwnedMover(ID, key, { label = key == "focus" and "Focus threat" or "Threat meter", order = 650,
             getFrame = function() return self.windows[key] end, xKey = key .. "X", yKey = key .. "Y",
-            point = function() return "CENTER" end, sizeKeys = { "width", "scale" },
+            point = function() return "CENTER" end, sizeKeys = { "width", "rowHeight", "scale" },
             visible = function() return key ~= "focus" or self.config.windows == BOTH end })
     end
 end

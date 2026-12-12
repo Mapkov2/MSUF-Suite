@@ -31,28 +31,40 @@ end
 
 local function ReadTarget(record, material)
     local state, values = record.state, record.to
-    local first, last = Theme.GetColorTable(material.from), Theme.GetColorTable(material.to)
-    local strength = NS.DB.theme.gradient and (NS.DB.theme.gradientStrength or 1) or 0
-    local opacity = Theme.GetMaterialOpacity(material) * (tonumber(state.spec.fillAlphaScale) or 1)
+    local spec = state.spec
+    local theme = NS.DB.theme
+    local getColor = Theme.GetColorTable
+    local first = getColor(material.from)
+    local opacity = Theme.GetMaterialOpacity(material)
+    local fillScale = spec.fillAlphaScale
+    if fillScale ~= nil then opacity = opacity * (tonumber(fillScale) or 1) end
     local edgeColor, borderOpacity = NS.Surface.GetEdgePaint(state, material)
-    local edge = Theme.GetColorTable(edgeColor)
-    local changed = false
-    for index = 1, 4 do
-        local from = first[index]
-        local to = from + (last[index] - from) * strength
-        local border = edge[index]
-        if index == 4 then
-            if state.spec.opaqueFill == true then
-                from, to = 1, 1
-            else
-                from, to = from * opacity, to * opacity
-            end
-            border = border * borderOpacity
-        end
-        changed = changed or values[index] ~= from or values[index + 4] ~= to or values[index + 8] ~= border
-        values[index], values[index + 4], values[index + 8] = from, to, border
+    local edge = getColor(edgeColor)
+    local f1, f2, f3, f4 = first[1], first[2], first[3], first[4]
+    local t1, t2, t3, t4
+    if theme.gradient then
+        local last = getColor(material.to)
+        local strength = theme.gradientStrength or 1
+        t1 = f1 + (last[1] - f1) * strength
+        t2 = f2 + (last[2] - f2) * strength
+        t3 = f3 + (last[3] - f3) * strength
+        t4 = f4 + (last[4] - f4) * strength
+    else
+        t1, t2, t3, t4 = f1, f2, f3, f4
     end
-    record.direction = NS.DB.theme.gradientDirection or "VERTICAL"
+    if spec.opaqueFill == true then
+        f4, t4 = 1, 1
+    else
+        f4, t4 = f4 * opacity, t4 * opacity
+    end
+    local e1, e2, e3, e4 = edge[1], edge[2], edge[3], edge[4] * borderOpacity
+    local changed = values[1] ~= f1 or values[2] ~= f2 or values[3] ~= f3 or values[4] ~= f4
+        or values[5] ~= t1 or values[6] ~= t2 or values[7] ~= t3 or values[8] ~= t4
+        or values[9] ~= e1 or values[10] ~= e2 or values[11] ~= e3 or values[12] ~= e4
+    values[1], values[2], values[3], values[4] = f1, f2, f3, f4
+    values[5], values[6], values[7], values[8] = t1, t2, t3, t4
+    values[9], values[10], values[11], values[12] = e1, e2, e3, e4
+    record.direction = theme.gradientDirection or "VERTICAL"
     return changed
 end
 

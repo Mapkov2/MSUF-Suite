@@ -9,6 +9,11 @@ local OnPalettePainted = function() end
 function Surface.SetPaletteMotionProvider(callback) OnPalettePainted = callback end
 
 local BlizzardYellow = NS.BlizzardYellow
+local Theme = NS.Theme
+local Registry = NS.Registry
+local Safety = NS.Safety
+local Geometry = NS.Geometry
+local tonumber, type, unpack, max = tonumber, type, unpack, math.max
 
 -- Blizzard's special highlight must remain on HIGHLIGHT so it renders above
 -- the normal button edge. Text safety comes from the outline asset's fully
@@ -28,18 +33,15 @@ local GLASS_COMPOSITING_ALPHA_CUTOFF = 0.94
 -- Parent levels searched for an enclosing filled surface.
 local MAX_ANCESTOR_DEPTH = 12
 
-local structuralRoles = {
-    shell = true,
-    panel = true,
-    card = true,
-    popup = true,
-}
+local structuralRoles = { shell = true, panel = true, card = true, popup = true }
 
 local ConfigureShape = NS.Geometry.ConfigureShape
 
 -- Settings can change every material. Only glass panels that inherit an
 -- enclosing fill also depend on other surfaces or a native reparent.
 local paintGeneration = 0
+local glassFromKey, glassToKey, glassFromTable, glassToTable
+local glassFromAlpha, glassToAlpha, glassOpacity, glassResult = nil, nil, nil, false
 
 local function NextPaintGeneration()
     paintGeneration = paintGeneration + 1
@@ -47,22 +49,22 @@ end
 
 -- Owned regions are created on the target, so the target must accept them.
 local function CanPaint(target, spec)
-    return NS.Safety.CanCreateRegions(target, spec and spec.allowImplicitProtected)
+    return Safety.CanCreateRegions(target, spec and spec.allowImplicitProtected)
 end
 
 local function CanRefreshState(state)
-    return state ~= nil and CanPaint(state.target, state.spec)
+    return state ~= nil and Safety.CanCreateRegions(state.target, state.spec and state.spec.allowImplicitProtected)
 end
 
 local function AnchorTexture(texture, target, inset)
     texture:ClearAllPoints()
-    inset = tonumber(inset) or 0
+    inset = type(inset) == "number" and inset or tonumber(inset) or 0
     texture:SetPoint("TOPLEFT", target, "TOPLEFT", inset, -inset)
     texture:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", -inset, inset)
 end
 
 local function SetVertexColor(texture, colorKey, alphaScale)
-    local r, g, b, a = NS.Theme.GetColor(colorKey)
+    local r, g, b, a = Theme.GetColor(colorKey)
     texture:SetVertexColor(r, g, b, a * (alphaScale or 1))
 end
 
@@ -71,19 +73,24 @@ local function ResolveFill(material, spec, alphaScale)
         local r, g, b, a, tr, tg, tb, ta, gradient, direction = spec.resolveFill(spec, alphaScale)
         if r ~= nil then return r, g, b, a, tr, tg, tb, ta, gradient, direction end
     end
-    local themeProvider = NS.Theme
-    local getColor = themeProvider.GetColorTable
-    local from, to = getColor(material.from), getColor(material.to)
-    local opacity = themeProvider.GetMaterialOpacity(material)
-        * (tonumber(spec.fillAlphaScale) or 1) * (alphaScale or 1)
+    local from = Theme.GetColorTable(material.from)
+    local opacity = Theme.GetMaterialOpacity(material)
+    local fillScale = spec.fillAlphaScale
+    if fillScale ~= nil then opacity = opacity * (tonumber(fillScale) or 1) end
+    if alphaScale ~= nil then opacity = opacity * alphaScale end
     local theme = NS.DB.theme
-    local strength = theme.gradientStrength or 1
     local opaque = spec.opaqueFill == true
     local r, g, b, a = from[1], from[2], from[3], from[4]
-    return r, g, b, opaque and 1 or a * opacity,
+    local fromA = opaque and 1 or a * opacity
+    if theme.gradient ~= true then
+        return r, g, b, fromA, r, g, b, fromA, false, theme.gradientDirection or "VERTICAL"
+    end
+    local to = Theme.GetColorTable(material.to)
+    local strength = theme.gradientStrength or 1
+    return r, g, b, fromA,
         r + (to[1] - r) * strength, g + (to[2] - g) * strength, b + (to[3] - b) * strength,
         opaque and 1 or (a + (to[4] - a) * strength) * opacity,
-        theme.gradient == true, theme.gradientDirection or "VERTICAL"
+        true, theme.gradientDirection or "VERTICAL"
 end
 
 function Surface.PrepareFill(material, spec)
@@ -100,10 +107,10 @@ local function ApplyFill(texture, material, state, alphaScale, prepared)
         r, g, b, fromA, toR, toG, toB, toA, shaded, direction = ResolveFill(material, spec, alphaScale)
         if spec.resolveFill then material = nil end
     end
-    texture:SetVertexColor(1, 1, 1, 1)
     if shaded or state.gradientFrom then
+        texture:SetVertexColor(1, 1, 1, 1)
         -- Replace the previous per-corner colors even when the shade is turned off.
-        local reuse = NS.Theme.ReuseColor
+        local reuse = Theme.ReuseColor
         state.gradientFrom = reuse(state.gradientFrom, r, g, b, fromA, material, 1)
         local finish = state.gradientFrom
         if shaded then
@@ -119,25 +126,27 @@ end
 Surface.PaintFill = ApplyFill
 
 local function RoleForState(state)
-    if state.active and state.spec.activeRole then
-        return state.spec.activeRole
-    end
+    if state.active and state.spec.activeRole then return state.spec.activeRole end
     return state.spec.role or "panel"
 end
 
 local function SupportsDepth(state)
-    if state.kind == "button" or state.spec.listItem == true then
-        return false
-    end
+    if state.kind == "button" or state.spec.listItem == true then return false end
     return structuralRoles[RoleForState(state)] == true
 end
 
 local function RefreshDepth(state, geometry, material, suppressFill)
-    local amount = tonumber((NS.DB and NS.DB.theme and NS.DB.theme.materialDepth)
-        or NS.Defaults.theme.materialDepth) or 0
     if state.preparedShell then state.preparedDepth = nil end
-    if amount <= 0 or state.spec.fillVisible == false or state.spec.depth == false or suppressFill
-        or not SupportsDepth(state) or not geometry.hoverEdge then
+    if state.kind == "button" or state.spec.listItem == true or state.spec.fillVisible == false
+        or state.spec.depth == false or suppressFill or not SupportsDepth(state) or not geometry.hoverEdge then
+        if state.depth then state.depth:Hide() end
+        return
+    end
+    local db = NS.DB
+    local rawAmount = db and db.theme and db.theme.materialDepth
+    if rawAmount == nil then rawAmount = NS.Defaults.theme.materialDepth end
+    local amount = type(rawAmount) == "number" and rawAmount or tonumber(rawAmount) or 0
+    if amount <= 0 then
         if state.depth then state.depth:Hide() end
         return
     end
@@ -146,7 +155,7 @@ local function RefreshDepth(state, geometry, material, suppressFill)
         AnchorTexture(state.depth, state.target, (tonumber(state.spec.inset) or 0) + 1)
     end
     ConfigureShape(state.depth, geometry.hoverEdge, geometry)
-    SetVertexColor(state.depth, "background", amount * NS.Theme.GetMaterialOpacity(material))
+    SetVertexColor(state.depth, "background", amount * Theme.GetMaterialOpacity(material))
     if state.preparedShell then
         state.preparedDepth = state.visible ~= false
         state.depth:Hide()
@@ -162,29 +171,45 @@ function Surface.UsesGlassCompositing()
     -- actual shell material instead of coupling compositing to either name:
     -- a Glass look with another palette and an opaque look with a translucent
     -- palette must both retain the same single-base-fill behavior.
-    local material = NS.Theme.GetMaterial("shell")
+    local db = NS.DB
+    local theme = db and db.theme
+    if theme and glassFromTable then
+        local colors = theme.colors
+        local opacity = theme.shellOpacity
+        if colors and colors[glassFromKey] == glassFromTable and colors[glassToKey] == glassToTable
+            and glassFromTable[4] == glassFromAlpha and glassToTable[4] == glassToAlpha
+            and opacity == glassOpacity then
+            return glassResult
+        end
+    end
+    local material = Theme.GetMaterial("shell")
     if type(material) ~= "table" then return false end
-    local from = NS.Theme.GetColorTable(material.from)
-    local to = NS.Theme.GetColorTable(material.to)
+    local from = Theme.GetColorTable(material.from)
+    local to = Theme.GetColorTable(material.to)
     local fromAlpha = type(from) == "table" and tonumber(from[4]) or nil
     local toAlpha = type(to) == "table" and tonumber(to[4]) or nil
-    local opacity = tonumber(NS.Theme.GetMaterialOpacity(material))
+    local opacity = tonumber(Theme.GetMaterialOpacity(material))
     if not fromAlpha or not toAlpha or not opacity then return false end
-    return math.max(fromAlpha, toAlpha) * opacity < GLASS_COMPOSITING_ALPHA_CUTOFF
-end
-
-local function FlattensNestedFill(state)
-    return state.spec.keepGlassFill == false
-        or (state.spec.keepGlassFill == nil and RoleForState(state) == "panel")
+    local result = max(fromAlpha, toAlpha) * opacity < GLASS_COMPOSITING_ALPHA_CUTOFF
+    if theme and material.opacity == "shell"
+        and not NS.MicroColorSources[material.from] and not NS.MicroColorSources[material.to]
+        and theme.colors and theme.colors[material.from] == from and theme.colors[material.to] == to
+        and theme.shellOpacity == opacity then
+        glassFromKey, glassToKey = material.from, material.to
+        glassFromTable, glassToTable = from, to
+        glassFromAlpha, glassToAlpha = from[4], to[4]
+        glassOpacity, glassResult = opacity, result
+    end
+    return result
 end
 
 local function HasFilledStructuralSurfaceAncestor(state)
     local current = state.target
     for _ = 1, MAX_ANCESTOR_DEPTH do
         -- A secret parent is not a public registry key.
-        current = NS.Safety.Read(current, "GetParent")
+        current = Safety.Read(current, "GetParent")
         if not current then return false end
-        local ancestor = NS.Registry.GetSurface(current)
+        local ancestor = Registry.GetSurface(current)
         -- A flattened ancestor already has another filled ancestor. Thus the
         -- first visible structural fill establishes the same composited base.
         if ancestor and not ancestor.preparedShell and ancestor.visible ~= false and ancestor.spec.fillVisible ~= false and SupportsDepth(ancestor) then
@@ -208,35 +233,59 @@ local function AddToken(tokens, key)
 end
 
 local function AddMaterialTokens(tokens, role)
-    local material = NS.Theme.GetMaterial(role)
+    local material = Theme.GetMaterial(role)
     AddToken(tokens, material.from)
     AddToken(tokens, material.to)
     AddToken(tokens, material.border)
 end
 
+-- Token sets depend only on static material names and surface flags; share
+-- immutable arrays across all surfaces with the same signature.
+local sharedTokensByRole = {}
+
 local function SurfaceTokens(state)
-    local tokens = state.tokens
+    local spec = state.spec
+    local role = spec.role or "panel"
+    local activeKey = spec.activeRole or false
+    local appearanceKey = spec.appearanceToken or false
+    local isButton = state.kind == "button"
+    local hasHover = not isButton and state.hoverOverlay ~= nil
+    local hasDepth = SupportsDepth(state)
+    local flags = (spec.selectionEdge and 1 or 0) + (isButton and 2 or 0)
+        + (hasHover and 4 or 0) + (hasDepth and 8 or 0)
+    local byActive = sharedTokensByRole[role]
+    if not byActive then
+        byActive = {}
+        sharedTokensByRole[role] = byActive
+    end
+    local byAppearance = byActive[activeKey]
+    if not byAppearance then
+        byAppearance = {}
+        byActive[activeKey] = byAppearance
+    end
+    local byFlags = byAppearance[appearanceKey]
+    if not byFlags then
+        byFlags = {}
+        byAppearance[appearanceKey] = byFlags
+    end
+    local tokens = byFlags[flags]
     if not tokens then
         tokens = {}
-        state.tokens = tokens
+        AddMaterialTokens(tokens, role)
+        if appearanceKey then AddToken(tokens, appearanceKey) end
+        if activeKey then AddMaterialTokens(tokens, activeKey) end
+        if spec.selectionEdge then AddToken(tokens, "title") end
+        if isButton then
+            AddToken(tokens, "hover")
+            AddToken(tokens, "pressed")
+            AddToken(tokens, "disabled")
+        elseif hasHover then
+            AddToken(tokens, "hover")
+        end
+        if hasDepth then AddToken(tokens, "background") end
+        byFlags[flags] = tokens
     end
-    for index = #tokens, 1, -1 do tokens[index] = nil end
-    AddMaterialTokens(tokens, state.spec.role or "panel")
-    AddToken(tokens, state.spec.appearanceToken)
-    if state.spec.activeRole then
-        AddMaterialTokens(tokens, state.spec.activeRole)
-    end
-    if state.spec.selectionEdge then AddToken(tokens, "title") end
-    if state.kind == "button" then
-        AddToken(tokens, "hover")
-        AddToken(tokens, "pressed")
-        AddToken(tokens, "disabled")
-    elseif state.hoverOverlay then
-        AddToken(tokens, "hover")
-    end
-    if SupportsDepth(state) then
-        AddToken(tokens, "background")
-    end
+    state.tokens = tokens
     return tokens
 end
 
@@ -244,10 +293,12 @@ local controlOpacityMaterial = { opacity = "control" }
 
 -- Hover asset and alpha scale for the configured hover style.
 local function HoverStyle(geometry, scale)
-    local theme = NS.DB and NS.DB.theme or NS.Defaults.theme
+    local db = NS.DB
+    local theme = db and db.theme or NS.Defaults.theme
     local hoverStyle = theme.hoverStyle or NS.Defaults.theme.hoverStyle
     local asset = geometry.fill
-    scale = scale * (tonumber(theme.hoverIntensity) or 1)
+    local intensity = theme.hoverIntensity
+    scale = scale * (type(intensity) == "number" and intensity or tonumber(intensity) or 1)
     if hoverStyle == "outline" then
         asset = geometry.hoverEdge
     elseif hoverStyle == "softFill" then
@@ -260,37 +311,31 @@ end
 Surface.HoverStyle = HoverStyle
 
 local function RefreshButtonState(state, geometry)
-    if state.kind ~= "button" then
-        return
-    end
-    local visibleScale = state.visible == false and 0
-        or NS.Theme.GetMaterialOpacity(controlOpacityMaterial)
+    if state.kind ~= "button" then return end
+    local visibleScale = state.visible == false and 0 or Theme.GetMaterialOpacity(controlOpacityMaterial)
     local hoverAsset, hoverScale = HoverStyle(geometry, visibleScale)
     -- Blizzard can rewrite textures installed in native button slots.
     ConfigureShape(state.highlight, hoverAsset, geometry, true)
     ConfigureShape(state.pushed, geometry.fill, geometry, true)
     ConfigureShape(state.disabled, geometry.fill, geometry, true)
-    SetVertexColor(state.highlight, "hover", hoverScale)
-    SetVertexColor(state.pushed, "pressed", visibleScale)
-    SetVertexColor(state.disabled, "disabled", 0.45 * visibleScale)
+    local getColor = Theme.GetColorTable
+    local hover = getColor("hover")
+    state.highlight:SetVertexColor(hover[1], hover[2], hover[3], hover[4] * hoverScale)
+    local pressed = getColor("pressed")
+    state.pushed:SetVertexColor(pressed[1], pressed[2], pressed[3], pressed[4] * visibleScale)
+    local disabled = getColor("disabled")
+    state.disabled:SetVertexColor(disabled[1], disabled[2], disabled[3], disabled[4] * (0.45 * visibleScale))
 end
 
 local function RefreshInteractiveHover(state, geometry)
     local overlay = state.hoverOverlay
     if not overlay then return end
-    if state.kind == "button" then
-        overlay:Hide()
-        return
-    end
-    local asset, scale = HoverStyle(geometry, NS.Theme.GetMaterialOpacity(controlOpacityMaterial))
+    if state.kind == "button" then overlay:Hide() return end
+    local asset, scale = HoverStyle(geometry, Theme.GetMaterialOpacity(controlOpacityMaterial))
     ConfigureShape(overlay, asset, geometry)
     SetVertexColor(overlay, "hover", scale)
     state.hoverEnabled = scale > 0
-    if state.visible and state.hovered and state.hoverEnabled then
-        overlay:Show()
-    else
-        overlay:Hide()
-    end
+    if state.visible and state.hovered and state.hoverEnabled then overlay:Show() else overlay:Hide() end
 end
 Surface.RefreshInteractiveHover = RefreshInteractiveHover
 
@@ -386,28 +431,31 @@ local function RefreshState(state, checked)
             state.active = selected == true
         end
     end
-    local geometry = NS.Geometry.Resolve(state.spec, state.geometry)
+    local spec = state.spec
+    local geometry = Geometry.Resolve(spec)
     state.geometry = geometry
-    local material = NS.Theme.GetMaterial(RoleForState(state))
-    local hideIdleListFill = state.spec.listItem == true and state.active ~= true
+    local role = state.active and spec.activeRole or spec.role or "panel"
+    local material = Theme.GetMaterial(role)
+    local hideIdleListFill = spec.listItem == true and state.active ~= true
     -- Square chrome at a window's edge (a title band) would cut into rounded corners.
-    local hideSquareChrome = state.spec.hideWhenRounded == true and geometry.roundWindows
+    local hideSquareChrome = spec.hideWhenRounded == true and geometry.roundWindows
     local filledGlassAncestor
-    if FlattensNestedFill(state) and state.spec.listItem ~= true and Surface.UsesGlassCompositing() then
+    local flattens = spec.keepGlassFill == false or (spec.keepGlassFill == nil and role == "panel")
+    if flattens and spec.listItem ~= true and Surface.UsesGlassCompositing() then
         filledGlassAncestor = HasFilledStructuralSurfaceAncestor(state)
     end
     local suppressNestedGlassFill = filledGlassAncestor
     local tintLayer = suppressNestedGlassFill and forever
-        and state.spec.keepGlassFill ~= false and not state.spec.opaqueFill
+        and spec.keepGlassFill ~= false and not spec.opaqueFill
     if tintLayer then suppressNestedGlassFill = false end
     ConfigureShape(state.fill, geometry.fill, geometry)
     ApplyFill(state.fill, material, state, tintLayer and 0.32 or nil)
 
     local edgeAsset = geometry.edge
-    if state.active and (state.spec.activeEdge or state.spec.selectionEdge) then
+    if state.active and (spec.activeEdge or spec.selectionEdge) then
         edgeAsset = geometry.hoverEdge
     end
-    if not edgeAsset and state.spec.forceEdge then
+    if not edgeAsset and spec.forceEdge then
         edgeAsset = geometry.hoverEdge
     end
     if edgeAsset then
@@ -456,7 +504,7 @@ local function AttachNow(target, spec, deferRefresh, prepareShell)
         end
         if state.hoverOverlay then AnchorTexture(state.hoverOverlay, target, state.spec.inset) end
         if not deferRefresh then
-            NS.Registry.RegisterSurface(target, state, SurfaceTokens(state))
+            Registry.RegisterSurface(target, state, SurfaceTokens(state), true)
             state.refresh(state)
         end
         return state
@@ -479,7 +527,7 @@ local function AttachNow(target, spec, deferRefresh, prepareShell)
     }
     EnsureInteractiveHover(target, state)
     if not deferRefresh then
-        NS.Registry.RegisterSurface(target, state, SurfaceTokens(state))
+        Registry.RegisterSurface(target, state, SurfaceTokens(state), true)
         state.refresh(state)
     end
     return state
@@ -636,7 +684,7 @@ function Surface.SkinOwnedButton(button, spec, active, syncNativeSelected, nativ
         AddButtonStateTextures(button, state)
     end
     SetButtonPresentation(state, active, syncNativeSelected)
-    NS.Registry.RegisterSurface(button, state, SurfaceTokens(state))
+    Registry.RegisterSurface(button, state, SurfaceTokens(state), true)
     state.refresh(state)
     return state
 end
@@ -644,11 +692,11 @@ end
 -- repaint: paint even a surface that already shows this state (a public
 -- selection change repaints once, as its full reconcile did).
 function Surface.SetActive(target, active, repaint)
-    local state = NS.Registry.GetSurface(target)
+    local state = Registry.GetSurface(target)
     if not state then
         return false
     end
-    if not CanPaint(state.target, state.spec) then
+    if not Safety.CanCreateRegions(state.target, state.spec and state.spec.allowImplicitProtected) then
         if not NS.IsCombatLocked() then return false, "protected" end
         local key = "surface-active:" .. tostring(target)
         state.pendingActive = key
@@ -676,11 +724,11 @@ function Surface.SetActive(target, active, repaint)
 end
 
 function Surface.SetVisible(target, visible)
-    local state = NS.Registry.GetSurface(target)
+    local state = Registry.GetSurface(target)
     if not state then
         return false
     end
-    if not CanPaint(state.target, state.spec) then
+    if not Safety.CanCreateRegions(state.target, state.spec and state.spec.allowImplicitProtected) then
         if not NS.IsCombatLocked() then return false, "protected" end
         local key = "surface-visible:" .. tostring(target)
         state.pendingVisible = key

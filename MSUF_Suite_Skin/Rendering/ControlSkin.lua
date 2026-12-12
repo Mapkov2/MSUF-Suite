@@ -16,6 +16,8 @@ function ControlSkin.SetTabMotionProvider(track) TrackTabMotion = track end
 local Safety = NS.Safety
 local Checkmarks = NS.Checkmarks
 local WindowActionSkin = NS.WindowActionSkin
+local states = ControlSkin.states
+local pairs, type, tonumber = pairs, type, tonumber
 
 local nineSlicePieces = {
     "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
@@ -70,11 +72,20 @@ local function CopySpec(spec, target)
 end
 
 -- Snapshot of the caller's extra region lists, reusing the previous lists.
+-- Returns nil without allocating when the spec names no extra regions or slices.
 local function CopyCosmeticSpec(spec, target)
+    local hasRegions = spec and type(spec.regions) == "table"
+    local hasSlices = spec and type(spec.nineSlices) == "table"
+    if not hasRegions and not hasSlices then
+        if target then
+            target.regions, target.nineSlices = nil, nil
+        end
+        return target
+    end
     target = target or {}
     for index = 1, #cosmeticListKeys do
         local key = cosmeticListKeys[index]
-        local source = spec and spec[key]
+        local source = spec[key]
         if type(source) == "table" then
             local list = Wipe(target[key] or {})
             for position = 1, #source do
@@ -115,15 +126,15 @@ local function BindOwner(target, state, owner)
 end
 
 local function GetState(target, kind, owner)
-    local state = ControlSkin.states[target]
+    local state = states[target]
     if not state then
         state = {
             kind = kind,
             enabled = false,
             faded = setmetatable({}, { __mode = "k" }),
-            native = {},
+            native = kind ~= "searchBox" and {} or nil,
         }
-        ControlSkin.states[target] = state
+        states[target] = state
     elseif state.kind ~= kind then
         return nil, "control already uses a different skin kind"
     end
@@ -264,7 +275,7 @@ local function AssignOwnedButtonStates(button, reuseTab)
 end
 
 local function ForgetNativeStates(state)
-    Wipe(state.native)
+    if state.native then Wipe(state.native) end
     state.nativeCaptured = false
 end
 

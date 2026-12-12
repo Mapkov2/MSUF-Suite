@@ -7,7 +7,8 @@ local NS, S = P.NS, P.Suite
 local owners, sessionAPI = {}, nil
 local profile, epoch = nil, 0
 local EMPTY = {}
-local SIZE_LABELS = { width = "Width", height = "Height", scale = "Scale %" }
+local SIZE_LABELS = { width = "Width", height = "Height", scale = "Scale %", panelScale = "Scale %",
+    minHeight = "Minimum height" }
 
 -- Captured states belong to one profile. A profile switch invalidates them.
 local function Epoch()
@@ -221,6 +222,14 @@ local function MovePosition(id, spec, request)
     return S.CommitEditPosition(id, values)
 end
 
+-- Sidebar titles of the Suite pages (MSUF_Suite_Options/Menu/PageDeclarations.lua labels), by page key.
+local PAGE_TITLES = {
+    suite_actionbars = "Action Bars", suite_bags = "Bags", suite_buffReminders = "Buff Reminders", suite_chat = "Chat",
+    suite_cooldownManager = "Cooldown Manager", suite_damageMeter = "Damage Meter", suite_dataTexts = "Data Bars",
+    suite_devMode = "Dev Mode", suite_hud = "HUD", suite_macros = "Macros", suite_minimap = "Minimap",
+    suite_nameplates = "Nameplates", suite_qualityOfLife = "Quality of Life", suite_skin = "Skinning", suite_tooltips = "Tooltips",
+}
+
 local function Element(id, elementID, spec)
     local function Frame() return SpecFrame(spec) end
     local positionLock = spec.isPositionLocked
@@ -232,6 +241,8 @@ local function Element(id, elementID, spec)
         label = S.Text(spec.label),
         group = "MSUF Suite",
         centerPopup = spec.centerPopup == true,
+        -- A size the popup shows is one of its fields; the host's read-only W/H line never shows.
+        sizeSummary = false,
         order = spec.order or 1000,
         getFrame = Frame,
         isEnabled = function()
@@ -243,9 +254,14 @@ local function Element(id, elementID, spec)
     if spec.openSettings ~= false then
         element.openSettings = spec.openSettings or function() return S.Open(id) end
     end
+    -- The host's captions name the module's page (the one openSettings opens); over its 120 bytes the host keeps its own.
+    local title = spec.openSettings ~= false and PAGE_TITLES[S.catalog[id].page or "suite_" .. id]
+    local caption = title and S.Text("Open %s settings"):format(S.Text(title))
+    if caption and #caption <= 120 then element.settingsLabel = caption end
     if supportsPositionLock then element.isPositionLocked = positionLock end
-    -- false drops the popup's W/H readout (hosts without the field show it).
-    if spec.sizeSummary == false then element.sizeSummary = false end
+    -- An older host refuses no unknown field but is not handed this one (it shows "Set in MSUF Suite").
+    local reason = supportsPositionLock and title and capabilities.positionLockReason == true and S.Text("Set in %s ›"):format(S.Text(title))
+    if reason and #reason <= 120 then element.positionLockReason = reason end
     if spec.nativePosition then
         element.captureState = spec.nativePosition.capture
         element.restoreState = spec.nativePosition.restore
@@ -277,7 +293,7 @@ end
 -- onPreviewMove() updates dependent surfaces after standard placement,
 -- move(x, y, request) handles a compound move or returns nil for the normal path,
 -- capture(origin) (live drag start x/y; undo keeps the saved values),
--- sizeSummary=false hides the popup's W/H readout. openSettings routes to a page, or false for a mover without one.
+-- openSettings routes to a page, or false for a mover without one.
 -- Native owners supply nativePosition = { capture, restore, move } instead
 -- of profile keys and can provide their own extraControls.
 -- Returns true when MSUF Edit Mode accepted the element.
@@ -286,7 +302,17 @@ function S.RegisterOwnedMover(id, elementID, spec)
     if not api or not S.catalog[id] then return false end
     owners[id] = owners[id] or {}
     if owners[id][elementID] then return true end
-    local ok = api.RegisterElement(OwnerName(id), Element(id, elementID, spec)) == true
+    local element = Element(id, elementID, spec)
+    -- The host refuses a whole element when one control label is over 40 bytes, which a translation can be.
+    for _, control in ipairs(element.extraControls or EMPTY) do
+        local label, cut = control.label, 40
+        if type(label) == "string" and #label > cut then
+            -- Never split a UTF-8 sequence: step back while the next byte continues a character.
+            while cut > 0 and label:byte(cut + 1) >= 128 and label:byte(cut + 1) < 192 do cut = cut - 1 end
+            control.label = label:sub(1, cut)
+        end
+    end
+    local ok = api.RegisterElement(OwnerName(id), element) == true
     if ok then
         owners[id][elementID] = true
         EnsureSession(api)

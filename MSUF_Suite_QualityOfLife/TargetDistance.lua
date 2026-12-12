@@ -274,11 +274,11 @@ end
 -- (S.RefreshEditMover).
 function M:RegisterMovers()
     S.RegisterOwnedMover(ID, "distance", { label = "Target spell-range estimate", order = 648,
-        getFrame = function() return self.host end, xKey = "x", yKey = "y", sizeKeys = { "width" },
+        getFrame = function() return self.host end, xKey = "x", yKey = "y", sizeKeys = { "width", "scale" },
         point = function() return "CENTER" end, quickPosition = true,
         visible = function() return not self.config.attachTarget end })
     S.RegisterOwnedMover(ID, "attached", { label = "Target spell-range estimate", order = 649,
-        getFrame = function() return self.host end, xKey = "attachX", yKey = "attachY", sizeKeys = { "width" },
+        getFrame = function() return self.host end, xKey = "attachX", yKey = "attachY", sizeKeys = { "width", "scale" },
         point = function() return "TOP" end, quickPosition = true,
         place = function(x, y)
             Place(self, x, y)
