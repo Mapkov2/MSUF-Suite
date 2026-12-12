@@ -123,7 +123,7 @@ CombatStart(function(_, event)
     results.look = S.ApplyGlobalLook("midnight")
 end)
 CombatEnd()
-assert(results.set[1] == false and results.set[2] == "Finish combat before editing the suite",
+assert(results.set[1] == false and results.set[2] == "Not available in combat.",
     "S.Set accepted a change at the combat start")
 assert(results.setMany[1] == false and results.resetKeys[1] == false,
     "S.SetMany or S.ResetKeys accepted a change at the combat start")

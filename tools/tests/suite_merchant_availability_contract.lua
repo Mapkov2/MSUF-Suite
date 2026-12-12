@@ -27,8 +27,11 @@ local function Available(expected, reason)
     local ok, why = F.S.Availability("qol")
     assert(ok == expected and why == reason, tostring(ok) .. ": " .. tostring(why))
     P.ForgetAvailability()
+    -- "All" lists every helper (an unavailable one muted with its reason); "Unavailable" names the refused ones.
     ui:SetFilter("all")
-    assert(repair.row:IsShown() == expected and junk.row:IsShown() == expected,
+    assert(repair.row:IsShown() and junk.row:IsShown(), "All hid a merchant helper")
+    ui:SetFilter("unavailable")
+    assert(repair.row:IsShown() ~= expected and junk.row:IsShown() ~= expected,
         "merchant rows disagree with actual automation availability")
     checks = checks + 1
 end

@@ -39,7 +39,8 @@ for _, forever in ipairs({ false, true }) do
         for _, candidate in ipairs(window.moduleRows) do
             if candidate.id == "glimmer" then row = candidate end
         end
-        assert(row and row.state.text == Suite.Text(forever and "ON" or "OFF"),
+        -- Glimmer runs only on Forever: Retail setup does not offer it.
+        assert(forever and row and row.state.text == Suite.Text("On") or not forever and row == nil,
             "installer picker disagrees with factory Glimmer default")
         local ok, why = Suite.Installer.Apply()
         assert(ok, why)

@@ -344,9 +344,13 @@ eq(#M.updates, 0, "an event refreshed at once")
 Run()
 eq(#M.updates, 1, "a burst of events folds into one refresh")
 eq(M.updates[1], friends, "the burst refreshed another place")
+-- Bars.lua (not loaded here) adds the click hint below a source's own lines.
+local hinted
+P.DataTextClickHint = function(tooltip, button) hinted = tooltip == GameTooltip and button end
 local function Tooltip(button, title)
-    GameTooltip.lines = {}
+    GameTooltip.lines, hinted = {}, nil
     A.Tooltip(button, title)
+    assert(hinted == button, "an additional source's tooltip lost its click hint")
     return GameTooltip.lines
 end
 GameTooltip = { lines = {} }

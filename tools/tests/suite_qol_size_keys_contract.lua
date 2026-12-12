@@ -22,6 +22,10 @@ C_AddOns = { IsAddOnLoaded = function() return false end, DoesAddOnExist = funct
 local Suite = Support.Load(root, "MSUF_Suite", {}, "Core/Suite.lua")
 local catalog = assert(Suite.SuiteCatalog, "the Suite catalog did not load")
 
+local editMode = assert(io.open(root .. "/MSUF_Suite_Modules/EditMode.lua", "rb"))
+local sizeLabels = assert(editMode:read("*a"):match("local SIZE_LABELS = (%b{})"), "EditMode.lua has no SIZE_LABELS table")
+editMode:close()
+
 local checked = 0
 for _, file in ipairs(Support.TocFiles(root, "MSUF_Suite_QualityOfLife")) do
     if file:match("%.lua$") then
@@ -39,6 +43,9 @@ for _, file in ipairs(Support.TocFiles(root, "MSUF_Suite_QualityOfLife")) do
                     local rule = catalog[id].rules[key]
                     assert(rule and type(rule.min) == "number" and type(rule.max) == "number",
                         file .. ": size key " .. key .. " has no ranged rule in " .. id)
+                    -- The host refuses a whole element when one control label is over 40 characters.
+                    assert(sizeLabels:find("%f[%w_]" .. key .. "%s*=") or #rule.label <= 40,
+                        file .. ": size key " .. key .. " needs a short popup label in SIZE_LABELS")
                     checked = checked + 1
                 end
             end

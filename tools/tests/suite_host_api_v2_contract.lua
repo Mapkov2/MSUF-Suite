@@ -262,7 +262,7 @@ local function SuiteNamespace()
         Database = { StageFactoryReset = Logger("StageFactoryReset", true), GetActiveProfileName = function() return "A" end },
         GetOverview = Logger("GetOverview", { version = "1.0" }),
         Changelog = { entries = { { version = "1.0" } } },
-        Installer = { Open = Logger("Open", true), MaybeShow = Logger("MaybeShow"),
+        Installer = { Open = Logger("Open", true), OpenKeepingFramesInUse = Logger("OpenKeepingFramesInUse", true), MaybeShow = Logger("MaybeShow"),
             IsFirstRunPending = Logger("IsFirstRunPending", false), IsOpen = Logger("IsOpen", true) },
         OnMSUFProfileLifecycle = Logger("OnMSUFProfileLifecycle", false),
         OnMSUFProfileChanged = Logger("OnMSUFProfileChanged"),
@@ -344,6 +344,11 @@ local apiAnswers, apiCalls = Drive(Link(suite))
 local hidden = SuiteNamespace()
 hidden.API = nil
 local pathAnswers, pathCalls = Drive(Link(hidden))
+-- An old host opens Setup by path through Installer.Open (the first-run start value); the API opens it keeping
+-- the MSUF frames in use. Every other call is the same.
+Check(apiCalls:find("OpenKeepingFramesInUse(nil,nil)", 1, true) and pathCalls:find(" Open(nil,nil)", 1, true),
+    "the API must open Setup keeping the MSUF frames in use: " .. apiCalls)
+apiCalls = apiCalls:gsub("OpenKeepingFramesInUse%(", "Open(")
 Check(apiAnswers == pathAnswers and apiCalls == pathCalls,
     "an old host's by-path reads and the Suite API answer differently:\n" .. apiAnswers .. "\n--\n" .. pathAnswers
     .. "\n" .. apiCalls .. "\n--\n" .. pathCalls)

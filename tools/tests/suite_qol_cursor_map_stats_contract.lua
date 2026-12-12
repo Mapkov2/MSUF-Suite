@@ -323,7 +323,7 @@ GameTooltip.IsOwned = function(_, owner) return owner == tooltipOwner end
 GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
 GameTooltip.Show = function() shows = shows + 1 end
 onEnter(native)
-assert(lines[1] == "Right-click: shortcuts" and #lines == 1 and shows == 1, "the tooltip has no right-click line")
+assert(lines[1] == "Right-click: Shortcuts" and #lines == 1 and shows == 1, "the tooltip has no right-click line")
 tooltipOwner = nil
 onEnter(native)
 assert(#lines == 1 and shows == 1, "the line joined a tooltip Blizzard's button does not own")

@@ -317,7 +317,8 @@ local SHAPES = {
     actionbars = { "frame=Frame buttons=Buttons texts=Text decor=Background and endcaps more=Other settings",
         anchor = "frame", visibility = "frame", opacity = "frame" },
     xpBar = { "frame=Frame bar=Bar texts=Text", anchor = "frame", visibility = "frame" },
-    dataTexts = { "places=Places look=Frame other=Other settings", anchor = "look", visibility = "look" },
+    dataTexts = { "places=Places look=Frame text=Text other=Other settings", anchor = "look", visibility = "look",
+        text = "text" },
     minimap = { "map=Frame texts=Text buttons=Buttons", anchor = "map", visibility = "map" },
     objectives = { "frame=Frame tracker=Tracker groups=Tracked groups instances=Dungeons and raids", anchor = "frame",
         visibility = "frame" },
@@ -433,6 +434,11 @@ do
         local record = keys[1] and Registry.Setting(keys[1])
         local plain = record and record.on == nil and record.off == nil
             and (rule and type(rule.default) == "boolean" or STORES[ID] and keys[1] and type(on) == "boolean")
+        -- Not plain: a switch that reads off for another reason too (the Minimap shadow at size 0, adapter.PresenceOn).
+        if plain and not STORES[ID] then
+            local module, name = keys[1]:match("^(%w+):(.+)$")
+            plain = P.Get(module or ID, name or keys[1]) == on
+        end
         if not checkbox and part.checklistParent and #keys == 1 and plain then
             checkbox = { part = part, key = keys[1], on = on }
         end
@@ -716,7 +722,8 @@ do
                         CheckHelp(text, 80, scope .. " " .. row.keys[1] .. " hint")
                         local _, hintKind = Registry.Hint(row.spec.record.hint)
                         Check(hintKind == "tag" or not lines[text], ("%s %s: %q shows twice in one group"):format(scope, row.keys[1], text))
-                        Check(not text:find("[|=]"), ("%s %s: %q shows a raw requirement"):format(scope, row.keys[1], text))
+                        -- "0 = off" is the one form for a special value (wording rule N14); any other "=" or "|" is raw.
+                        Check(not text:gsub("%-?%d+ = %a", ""):find("[|=]"), ("%s %s: %q shows a raw requirement"):format(scope, row.keys[1], text))
                         lines[text] = true
                     end
                 end

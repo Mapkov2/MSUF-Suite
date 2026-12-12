@@ -117,7 +117,7 @@ assert(module.button:IsShown() and module.button.enabled, "visible opt-in button
 Click()
 assert(Question() and Question().text
     == "Learn 2 available abilities for 500c? Profession choices and rank steps are excluded."
-    and Question().acceptText == "Accept" and Question().alert and #buys == 0,
+    and Question().acceptText == "Learn all" and Question().cancelText == "Cancel" and Question().alert and #buys == 0,
     "confirm exactly the two non-profession abilities and total cost")
 dialogs.Accept(Question())
 assert(#buys == 1 and buys[1] == 3, "first service requested after confirmation")

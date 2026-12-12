@@ -688,19 +688,9 @@ do
     assert(Nav.SelectPart("anchor"), "Default position cannot be selected")
     Refresh()
     assert(preview.cursorMarker and preview.cursorMarker:IsShown(), "the cursor mode draws no cursor")
-    -- The shared toolbar exposes the fixed corner's Edit Mode mover on All tooltips.
+    -- UX12 E40: the fixed corner moves in MSUF Edit Mode (host toolbar); the preview toolbar has no own mover.
     Kind("all")
-    local move = assert(preview.toolbar.actions.move)
-    assert(move:IsVisible(), "All tooltips has no Move in Edit Mode")
-    local moved, MoveOnScreen = nil, P.MoveOnScreen
-    P.MoveOnScreen = function(id, element) moved = id .. ":" .. element end
-    move:GetScript("OnClick")(move, "LeftButton")
-    assert(moved == nil, "Move in Edit Mode opened a mover the cursor mode does not have")
-    details.anchor = 3
-    Refresh()
-    move:GetScript("OnClick")(move, "LeftButton")
-    P.MoveOnScreen = MoveOnScreen
-    assert(moved == "tooltipDetails:tooltip", "Move in Edit Mode did not open the tooltip's mover")
+    assert(preview.toolbar.actions.move == nil, "All tooltips still has its own Move in Edit Mode")
     details.anchor = 1
     P.Refresh()
     Nav.SelectPart(mod.spec.global)
@@ -919,5 +909,50 @@ do
     assert(Page.ui == ui and Page.preview == preview, "after Restore the Tooltips page drives the hidden maximized copy")
     Picks(preview, second, "Restore")
     M.frame._msuf2WindowState = state
+end
+-- UX12 (Tooltips review): E6, E13, E14, E15, E16 as the player meets them.
+do
+    -- E6: a row that needs another tooltip module's switch ("tooltipDetails:enabled=true") says so in a visible line
+    -- (a row behind one of that module's own settings greys through its catalog's enableKey / requiresChoice).
+    for _, part in ipairs(Registry.Parts()) do
+        for _, kind in ipairs(Registry.KINDS) do
+            for _, group in ipairs(Registry.GroupsFor(part, kind)) do
+                for _, key in ipairs(Registry.SettingsFor(part, group, kind)) do
+                    local record = Registry.Setting(key)
+                    if type(record.requires) == "string" and record.requires:find("^tooltip%a+:enabled=") then
+                        assert(record.hint and Registry.Hint(record.hint), "E6: " .. key .. " greys without a visible reason")
+                    end
+                end
+            end
+        end
+    end
+    assert(P.catalog.tooltipIDs.rules.idModifier.label == "Key for tooltip IDs and player details",
+        "E6: the detail key does not say what it reveals")
+    -- E13: the Resource bar's switch is the parts list's switch only (no second "Resource bar" row in Basics).
+    local power = Registry.Setting("skin:theme.tooltipLayout.unitPower")
+    assert(power and power.noControl and not power.basics, "E13: the Resource bar is still a row of its own part")
+    -- E14: the inherit choice of the border colors says what it follows.
+    assert(P.catalog.tooltipDetails.rules.borderColor.choices[1] == "Same as Tooltip frame",
+        "E14: Tooltip border color still offers a bare \"Keep\"")
+    -- E15: MSUF's unit-frame tooltip position greys while Tooltip details and anchor places the tooltips.
+    local anchor = Rows.Rule("general.unitTooltipAnchor")
+    if anchor then
+        local enabled = details.enabled
+        details.enabled = true
+        local open, why = P.RuleEnabled("tooltipAppearance", anchor, nil, true)
+        assert(open == false and why == P.Tr("Set in \"%s\""):format(P.Tr("Position")),
+            "E15: the unit-frame tooltip position stays editable while the Suite places every tooltip")
+        details.enabled = false
+        assert(P.RuleEnabled("tooltipAppearance", anchor, nil, true), "E15: the position greys without Tooltip details")
+        details.enabled = enabled
+    end
+    -- E16: a part whose rows reach other kinds names all of them ("Items and Spells"), not only shared ones.
+    local spells, named = P.Tr(mod.spec.scopeLabels.spell), false
+    for _, part in ipairs(Registry.Parts()) do
+        local text = adapter.AppliesText(part, "item")
+        assert(not text or not text:find(" + ", 1, true), "E16: Applies to still joins kinds with +")
+        named = named or text ~= nil and text:find(spells, 1, true) ~= nil
+    end
+    assert(named, "E16: no Items part says its settings reach Spells too")
 end
 print("ok suite_tooltips_basics_view_contract " .. flavor)

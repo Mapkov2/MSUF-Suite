@@ -3095,9 +3095,42 @@ end
     S.Set("nameplates", "enemyLook", 1)
 
 end)()
+-- UX12 Action Bars: Find my bar shows where the bar stands and moves nothing (E31); a layout preset asks
+-- first, with the verb on its button (E31, N10); Copy is offered on a bar tab only (E32).
+do
+    local previousContext = current
+    current = contexts.suite_actionbars
+    local mod, config = optionsNS.EditorRegistry.Module("actionbars"), S.Config("actionbars")
+    local enabled, availability, SetMany, confirm = config.enabled, S.Availability, optionsNS.SetMany, optionsNS.Confirm
+    local writes, asked = 0, nil
+    config.enabled, S.Availability = true, function() return true end
+    optionsNS.SetMany = function(...) writes = writes + 1 return SetMany(...) end
+    optionsNS.Confirm = function(_, _, _, accept) asked = accept end
+    mod.adapter.SetScope("bar1")
+    MSUFSuiteBar1 = Widget("Frame")
+    MSUFSuiteBar1.GetRect = function() return 100, 50, 300, 40 end
+    assert(optionsNS.ActionBarsAdapter.FindBar() and writes == 0, "E31: Find my bar moved the bar or showed nothing")
+    assert(mod.nav.Reveal("bar1Vertical", { quiet = true }), "the bar's Size tools are not revealable")
+    local preset = assert(registeredControls["menu2.suite_actionbars.actionbars.editor.preset.row"], "One row is missing")
+    preset.scripts.OnClick(preset)
+    assert(asked == optionsNS.Tr("Apply") and writes == 0, "E31: a layout preset rewrote the bar without asking")
+    local function RefreshBars() for _, fn in ipairs(contexts.suite_actionbars.refreshers) do fn() end end
+    local copy = mod.nav.ui and mod.nav.ui.topActions and mod.nav.ui.topActions.copy
+    if copy then
+        mod.adapter.SetScope("all")
+        RefreshBars()
+        assert(not copy:IsShown(), "E32: All bars offers Copy, which has nothing to copy there")
+        mod.adapter.SetScope("bar1")
+        RefreshBars()
+        assert(copy:IsShown(), "E32: a bar tab lost Copy")
+    end
+    optionsNS.SetMany, optionsNS.Confirm, MSUFSuiteBar1 = SetMany, confirm, nil
+    config.enabled, S.Availability = enabled, availability
+    current = previousContext
+end
 -- Blizzard enters its Edit Mode only from secure code (the game menu,
 -- /editmode: Blizzard_GameMenu, SlashCommandsOverrides.lua). The action bar
--- page's "Move extra action button" runs /editmode from one secure overlay
+-- page's "Move in Blizzard's Edit Mode" button runs /editmode from one secure overlay
 -- in UIParent that covers the hovered button out of combat (P.SecureMacroButton);
 -- the page never opens Edit Mode itself, which would run EnterEditMode
 -- tainted, and the Suite never reparents the protected button.
@@ -3421,8 +3454,9 @@ do
     for _, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
         local key = kind .. "AuraClickthrough"
         local clickthrough = plateRegistry.Setting(key)
-        assert(clickthrough and clickthrough.noControl and clickthrough.hidden and not plateNav.Reveal(key, { quiet = true })
-            and not PlateControl(key), "the legacy click-through value is still a menu control: " .. key)
+        -- UX12 E11: the all-auras click-through has its own row per plate type.
+        assert(clickthrough and not clickthrough.noControl and not clickthrough.hidden and plateNav.Reveal(key, { quiet = true })
+            and PlateControl(key), "the all-auras click-through has no control: " .. key)
     end
     for feature, keys in pairs(dofile(root .. "/tools/fixtures/nameplates_eqol_features.lua")) do
         local scoped = {}
@@ -3860,13 +3894,8 @@ M.RequestRefresh()
 -- runtime: until MSUF_Suite_Modules loads they stay disabled and do nothing.
 do
     local EDIT_BUTTONS = {
-        { "suite_bags", "bags.action.move", "bags", "combined" },
-        { "suite_buffReminders", "buffReminders.action.edit", "buffReminders", "buffs" },
-        { "suite_dataTexts", "dataTexts.action.moveBar", "dataTexts", "bar1", true },
-        { "suite_hud", "xpBar.action.edit", "xpBar", "experience" },
         { "suite_qualityOfLife", "combatMovementCue.action.edit", "combatMovementCue", "combat" },
         { "suite_qualityOfLife", "burningRushCue.action.edit", "burningRushCue", "combat" },
-        { "suite_hud", "skyriding.action.edit", "skyriding", "flight" },
     }
     local status, availability = S.Status, S.Availability
     assert(S.OpenEditMode == nil, "this fixture must not load the Suite runtime")
@@ -3874,13 +3903,11 @@ do
     local bagsEnabled, bar1Enabled = S.Config("bags").enabled, S.Config("dataTexts").bar1Enabled
     S.Config("bags").enabled, S.Config("dataTexts").bar1Enabled = true, true
     OpenAllBags = function() end
-    -- Data bars' Move follows the selected bar in the fixed header and disables when it cannot act,
-    -- and its click checks again.
-    local dataMod, previousContext = optionsNS.EditorRegistry.Module("dataTexts"), current
-    current = contexts.suite_dataTexts
-    dataMod.adapter.SetScope("bar1")
-    assert(dataMod.nav.SelectPart("bar"), "the Whole data bar part did not open")
-    current = previousContext
+    -- UX12 E40: Data bars and the HUD displays move in MSUF Edit Mode (host toolbar), not from a page button.
+    assert(registeredControls["menu2.suite_dataTexts.dataTexts.action.moveBar"] == nil
+        and registeredControls["menu2.suite_hud.xpBar.action.edit"] == nil
+        and registeredControls["menu2.suite_hud.skyriding.action.edit"] == nil,
+        "a page still has its own Move in Edit Mode button")
     local function Enabled(entry, button)
         if entry.chip then return button:IsShown() and button.alpha == 0.9 end
         return button.enabled == true
@@ -3928,6 +3955,79 @@ do
             "Retail consumables section should appear only with modern equipment")
     end
     Suite.Client.modernEquipment = original
+end
+-- Buff Reminders (UX12): Edit Mode is the host toolbar's button, the map button shows only while
+-- its reminder is on, one name per thing, and the typed item and spell fields get "Choose": it
+-- opens the Cooldown Manager's picker and writes the ID as typing it would.
+do
+    local editor, page = optionsNS.ReminderEditor, optionsNS.CDMPage
+    local chosen, chooseButton, toggle = {}, editor.ChooseButton, page.TogglePicker
+    editor.ChooseButton = function(ctx, input, kind, enabled, pick)
+        local button = chooseButton(ctx, input, kind, enabled, pick)
+        chosen[input.meta.controlId:match("^menu2%.suite_buffReminders%.buffReminders%.(.+)$")] =
+            { input = input, kind = kind, pick = pick, button = button }
+        return button
+    end
+    local availability, config, spellApi = S.Availability, S.Config("buffReminders"), C_Spell
+    local saved = { config.enabled, config.mapPotion, config.mapPotionItem, config.spellIDs }
+    C_Spell = { GetSpellName = function(id) return "Spell " .. id end, GetSpellTexture = function() return 134400 end }
+    S.Availability, config.enabled, config.mapPotion, config.spellIDs = function() return true end, true, false, ""
+    optionsNS.Refresh()
+    local ctx = { key = "suite_buffReminders", width = 720, refreshers = {}, widgets = {}, sections = {}, pageItems = {} }
+    current = ctx
+    M.pages.suite_buffReminders.build(ctx)
+    for _, section in ipairs(ctx.sections) do section._msuf2CollapsibleEntry.SetOpenByUser(true) end
+    editor.ChooseButton = chooseButton
+    assert(registeredControls["menu2.suite_buffReminders.buffReminders.action.edit"] == nil,
+        "Buff Reminders still has its own Edit Mode button")
+    local potionMap = assert(registeredControls["menu2.suite_buffReminders.buffReminders.action.potionMap"])
+    M.RequestRefresh()
+    assert(not potionMap:IsShown(), "the potion map button shows while its reminder is off")
+    config.mapPotion = true
+    M.RequestRefresh()
+    assert(potionMap:IsShown(), "the potion map button stays hidden while its reminder is on")
+    local titles, labels = {}, {}
+    for _, section in ipairs(ctx.sections) do titles[section.title] = true end
+    for _, widget in ipairs(ctx.widgets) do labels[widget.label] = true end
+    assert(titles["General reminders"] and titles["All reminders"] and titles["Add a personal spell"] and titles.Position
+        and not titles["What to remind"] and not titles["When to show"] and not titles.Anchors,
+        "a Buff Reminders accordion repeats a tab or the composer's name")
+    assert(labels["Where to show"] and not labels["When to show"], "the visibility dropdown still repeats the tab's name")
+    -- X and Y are set in Edit Mode (the reminders' mover): one line in Position keeps their search hits.
+    for _, key in ipairs({ "x", "y" }) do
+        local settingKey = "msufsuite.buffReminders." .. key
+        for _, widget in ipairs(ctx.widgets) do
+            local meta = rawget(widget, "registeredMeta") or widget.meta
+            assert(not (meta and meta.settingKey == settingKey), "Position still shows a " .. key .. " row")
+        end
+        local hit = registeredControls["menu2.suite_buffReminders.buffReminders." .. key]
+        assert(hit and hit.registeredMeta.sectionId == "suite_buffReminders_position" and hit.registeredMeta.settingKey == settingKey,
+            key .. "'s search hit does not land on Position's Edit Mode line")
+        assert(optionsNS.catalog.buffReminders.rules[key].help == "Set in Edit Mode: drag the reminders or type X and Y in their popup.",
+            key .. "'s search hit does not say where the position is set")
+    end
+    for _, key in ipairs({ "mainHandItem", "offHandItem", "mapPotionItem", "spellIDs", "composer.spell", "composer.item" }) do
+        assert(chosen[key], key .. " has no Choose button")
+    end
+    assert(not chosen.items and not chosen.mapPotionMaps, "the item:aura and map lists keep their typed form only")
+    local spec
+    page.TogglePicker = function(anchor, choice)
+        spec = { anchor = anchor, choice = choice }
+        return true
+    end
+    local field = chosen.mapPotionItem
+    field.button.scripts.OnClick(field.button)
+    assert(spec and spec.anchor == field.button and spec.choice.items and spec.choice.Pick == field.pick,
+        "Choose did not open the Cooldown Manager's item picker")
+    assert(field.pick(191380) == nil and config.mapPotionItem == "191380", "a picked item did not fill its field")
+    field.input.set("124640")
+    assert(config.mapPotionItem == "124640", "a typed item ID no longer saves")
+    assert(chosen.spellIDs.kind == "spell" and chosen.spellIDs.pick(1459) == nil and config.spellIDs == "1459",
+        "a picked spell did not join the spell list")
+    assert(chosen.spellIDs.pick(1459) == "This reminder is already listed.", "a repeated pick did not say why")
+    page.TogglePicker, S.Availability, C_Spell = toggle, availability, spellApi
+    config.enabled, config.mapPotion, config.mapPotionItem, config.spellIDs = saved[1], saved[2], saved[3], saved[4]
+    optionsNS.Refresh()
 end
 assert(dataPage.dataTextShell.enableSwitch.parent == dataPage.dataTextShell.head, "Data bars lost its module switch")
 for index = 1, 3 do
@@ -5924,11 +6024,16 @@ end)()
     C_Spell, MapkoSkin = spell, previousSkin
     local controls = {}
     for _, row in ipairs(searchRows) do if row.controlId then controls[row.controlId] = true end end
+    -- The Battle.net toast's Edit Mode button is gone (its X/Y rows carry the Edit Mode words; an old favourite
+    -- still lands: suite_menu_ux12_contract.lua). The HUD and Tooltips pages list no mover (UX12 D2): no entry there.
+    local noEntry = { suite_hud = true, suite_tooltips = true }
     for _, feature in ipairs(optionsNS.QualityOfLifeSearchFeatures) do
-        if optionsNS.QualityOfLifeEditElements[feature.id] and optionsNS.Available(feature.id) then
+        if optionsNS.QualityOfLifeEditElements[feature.id] and optionsNS.Available(feature.id) and feature.id ~= "bnetToast" then
             local sectionId = "suite_qualityOfLife_" .. feature.id .. "_" .. feature.sections[1]
-            local wanted = optionsNS.Meta(optionsNS.QoLView.GetFeaturePage(feature), feature.id, "action.edit", "action", sectionId).controlId
-            assert(controls[wanted], "the Edit Mode button of " .. feature.id .. " is not searchable")
+            local page = optionsNS.QoLView.GetFeaturePage(feature)
+            local wanted = optionsNS.Meta(page, feature.id, "action.edit", "action", sectionId).controlId
+            assert((controls[wanted] == true) == not noEntry[page],
+                "the Edit Mode entry of " .. feature.id .. " is " .. (noEntry[page] and "still searchable" or "not searchable"))
         end
     end
     for id, values in pairs(saved) do
@@ -6238,7 +6343,12 @@ end)()
             local more = assert(optionsNS.EditorShell.Module("actionbars").nav.ui.topActions.more)
             more:GetScript("OnClick")(more)
             optionsNS.AnchoredContextMenu = anchored
+            -- UX12 E5: the reset asks first, with a verb button (N10).
+            local confirm, asked = optionsNS.Confirm, nil
+            optionsNS.Confirm = function(_, _, onAccept, accept) asked = accept; onAccept() end
             assert(reset, "the Action Bars More menu lost its bar-switch reset")()
+            optionsNS.Confirm = confirm
+            assert(asked == optionsNS.Tr("Reset"), "Reset bar switches ran without asking first")
             assert(config.bar3Visibility == rule.default, "the Action Bars More menu did not reset visibility")
             config.bar3Visibility = saved
         end

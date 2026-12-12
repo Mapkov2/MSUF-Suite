@@ -572,16 +572,16 @@ for _, case in ipairs({
         Check(not S.Config(case.id).enabled, "revealing a Forever setting activated the module")
     end
 end
--- Unavailable client features are omitted by default, but explicitly discoverable.
+-- All lists the features of the other client too (muted after the others, with their reason); the Unavailable
+-- filter shows only them.
 Select("suite_qualityOfLife")
 view=M.cache.suite_qualityOfLife.qualityOfLifeView
 local unavailable=flavor=="Forever" and "mailRecipients" or "fishingComfort"
 view:SetFilter("all")
 view:SelectCategory(Feature(unavailable).category)
 Settle()
-local unavailableBody=M.cache.suite_qualityOfLife.sections[Section(unavailable)]
-local unavailableEntry=unavailableBody and P.HM.GetSectionEntry(unavailableBody)
-Check(not unavailableEntry or not unavailableEntry.outer:IsVisible(),"unavailable feature shown by default")
+local unavailableEntry=Native(unavailable)
+Check(unavailableEntry.outer:IsVisible(),"All hid a feature of the other client")
 view:SetFilter("unavailable")
 Settle()
 unavailableEntry=Native(unavailable)

@@ -5,6 +5,16 @@ local catalog = suite.SuiteCatalog
 local off = suite.ActionBarEnum.VISIBILITY.NEVER
 local selected, combat, writes, status = 1, false, 0
 local widgets, refreshers = {}, {}
+-- A frame stub: the status text moves below the older-row link, which is a small button (UX12 E4).
+local function Frame()
+    local frame = { scripts = {}, shown = true, GetStringHeight = function() return 14 end }
+    for _, name in ipairs({ "SetPoint", "ClearAllPoints", "SetSize", "SetJustifyH" }) do frame[name] = function() end end
+    function frame:SetShown(on) self.shown = on end
+    function frame:Hide() self.shown = false end
+    function frame:SetScript(name, fn) self.scripts[name] = fn end
+    return frame
+end
+CreateFrame = Frame
 local P = {
     Suite = suite, S = { Config = function() return config end }, catalog = catalog,
     M = {}, W = {}, HM = {}, Tr = function(text) return text end,
@@ -14,10 +24,13 @@ local P = {
     Set = function(_, key, text) writes = writes + 1; config[key] = text end,
     RuleEnabled = function() return not combat end,
     Description = function() return { GetStringHeight = function() return 14 end } end,
-    Text = function() return { GetStringHeight = function() return 14 end } end,
+    Text = Frame,
     SetTranslatedText = function(_, text) status = text end,
     FinishBody = function() end,
+    T = { Font = Frame, colors = { text = {} } },
 }
+P.HM.SkipHistoryCheckpoint = function() end
+P.W.SetControlDisabledReason = function(widget, reason) widget.reason = reason end
 P.M.TrackRefresh = function(_, refresh) refreshers[#refreshers + 1] = refresh end
 P.M.BindDropdownAt = function(_, _, _, _, _, values, _, get, set, key)
     local widget = { values = values, get = get, set = set, SetValue = function(self, value) self.value = value end }
@@ -63,6 +76,20 @@ assert(config.bar1Paging == "[@target,harm] 3", "No rule removed another trigger
 trigger.set("[@target,harm]")
 target.set(0)
 assert(config.bar1Paging == "", "removing the final rule did not restore normal paging")
+
+-- UX12 E4: bar 1's older "Page while holding Shift" row comes first in the page driver. While it is set, the
+-- guided page for Hold Shift is greyed, refuses a write and names that row; another trigger stays editable.
+config.pageShift = 2
+trigger.set("[mod:shift]")
+local beforeOlder = writes
+target.set(3)
+assert(writes == beforeOlder and not target.enabled
+    and target.reason() == "Set in \"" .. catalog.actionbars.rules.pageShift.label .. "\"",
+    "the guided Hold Shift page ignored the older Shift row that wins in the page driver")
+trigger.set("[mod:ctrl]")
+assert(target.enabled and target.reason() == nil, "the older Shift row greyed another trigger")
+config.pageShift = 0
+Refresh()
 
 config.bar1Paging = "[MOD:Shift] 2; [combat] 3"
 Refresh()

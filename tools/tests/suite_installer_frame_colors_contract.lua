@@ -196,18 +196,17 @@ for _, forever in ipairs({ false, true }) do
         end
     end
     local Suite, window = Setup(forever)
-    window.next.scripts.OnClick()
-    window.next.scripts.OnClick()
-    window.next.scripts.OnClick()
     MSUF_DB.player = { width = 310, offsetX = -320 }
-    window.next.scripts.OnClick() -- scaling
+    window.next.scripts.OnClick()
     window.keepFrames.scripts.OnClick()
-    window.back.scripts.OnClick() -- modules
-    window.back.scripts.OnClick() -- colors
+    window.next.scripts.OnClick() -- colors
     local before = Copy(MSUF_DB)
     local old = MSUF_DB
-    assert(window.layoutPreview.frameColorHint:IsShown())
+    -- The hint says what Install does with the current choice, in both modes: a color saves a new profile.
+    local hint = window.layoutPreview.frameColorHint
+    assert(hint:IsShown() and hint:GetText() == 'Install replaces the Suite settings of profile "Default".', hint:GetText())
     Choose(Suite, window, 1, "class")
+    assert(hint:GetText():find('Install creates the profile "MSUF Suite Setup"', 1, true), hint:GetText())
     Choose(Suite, window, 1, "unified", true)
     assert(Suite.InstallerFrameColors.Choices().unit == "class", "Cancel lost the previous choice")
     Choose(Suite, window, 1, "unified")
@@ -262,6 +261,7 @@ for _, forever in ipairs({ false, true }) do
                 local source = stagedSuite.HostBridge.FactoryFramePreview(stagedSuite.InstallerProfiles.FrameLayout(layout))
                 local unchosen = scope == 1 and "group" or "unit"
                 local beforeColor = stagedSuite.InstallerFrameColors.HealthFill(source, unchosen)
+                assert(stagedWindow.layoutPreview.frameColorHint:IsShown(), "the color step hides what Install creates")
                 Choose(stagedSuite, stagedWindow, scope, mode)
                 local preview = stagedSuite.InstallerFrameColors.Preview(source)
                 assert(stagedSuite.InstallerFrameColors.HealthFill(preview, unchosen) == beforeColor,
@@ -330,11 +330,11 @@ for _, forever in ipairs({ false, true }) do
     end
     local unitBlizzard = rows[1].blizzard
     assert(unitBlizzard.point[4] + unitBlizzard.width <= 36 + 508, "Blizzard frames switch leaves the content width")
-    assert(unitBlizzard.caption:GetText() == "Blizzard's own frames instead of MSUF: OFF", "switch does not name its state")
+    assert(unitBlizzard.caption:GetText() == "Blizzard's own frames instead of MSUF: Off", "switch does not name its state")
     assert(Drawn(blizzardWindow, "Player") and Drawn(blizzardWindow, "Party"), "preview fixture draws no MSUF frames")
     ToggleBlizzard(1)
     assert(staged.Choices().unit == "blizzard" and unitBlizzard.suiteSelectionMarker:IsShown()
-        and unitBlizzard.caption:GetText() == "Blizzard's own frames instead of MSUF: ON"
+        and unitBlizzard.caption:GetText() == "Blizzard's own frames instead of MSUF: On"
         and not rows[1].swatches[3]:IsShown() and rows[2].swatches[3]:IsShown(), "Blizzard frames were not switched on for their row")
     assert(not Drawn(blizzardWindow, "Player") and not Drawn(blizzardWindow, "Target of Target")
         and Drawn(blizzardWindow, "Party"), "preview still draws MSUF unit frames")
@@ -350,10 +350,10 @@ for _, forever in ipairs({ false, true }) do
     assert(not Drawn(blizzardWindow, "Party") and Drawn(blizzardWindow, "Player"), "preview still draws MSUF party frames")
     Choose(blizzardSuite, blizzardWindow, 2, "class")
     ToggleBlizzard(1)
-    assert(staged.Label("unit") == "Blizzard's own frames" and staged.Label("group") == "Class Colors")
+    assert(staged.Label("unit") == "Blizzard's own frames" and staged.Label("group") == "Class colors")
     for _ = 1, 3 do blizzardWindow.next.scripts.OnClick() end -- review
     local review = blizzardWindow.review[4].detail:GetText()
-    assert(review:find("Unit frames (Blizzard's own frames)", 1, true) and review:find("Group frames (Class Colors)", 1, true),
+    assert(review:find("Unit frames (Blizzard's own frames)", 1, true) and review:find("Group frames (Class colors)", 1, true),
         "review does not name Blizzard's own frames")
     assert(blizzardSuite.Installer.Apply())
     for _, key in ipairs({ "player", "target", "targettarget", "arena3" }) do
@@ -364,10 +364,9 @@ for _, forever in ipairs({ false, true }) do
         and MSUF_DB.gf_party.enabled == nil and blizzardSuite.RootDB.installation.frameColors.unit == "blizzard",
         "unit Blizzard default changed unit colors or the group frames")
     local keepSuite, keepWindow = Setup(forever)
-    for _ = 1, 4 do keepWindow.next.scripts.OnClick() end -- scaling
+    keepWindow.next.scripts.OnClick()
     keepWindow.keepFrames.scripts.OnClick()
-    keepWindow.back.scripts.OnClick()
-    keepWindow.back.scripts.OnClick() -- colors
+    keepWindow.next.scripts.OnClick() -- colors
     local kept = MSUF_DB
     local keptBefore = Copy(kept)
     keepWindow.layoutPreview.frameColors[2].blizzard.scripts.OnClick()

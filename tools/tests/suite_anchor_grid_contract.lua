@@ -155,7 +155,7 @@ do
             end
         end
     end
-    Check(counts.grids == 236 and counts.A == 122 and counts.B == 104 and counts.C == 9 and counts.E == 1 and counts.D == 36,
+    Check(counts.grids == 235 and counts.A == 121 and counts.B == 104 and counts.C == 9 and counts.E == 1 and counts.D == 36,
         ("anchor rule counts changed: A %d B %d C %d E %d D %d"):format(counts.A, counts.B, counts.C, counts.E, counts.D))
     local catalog = Suite.SuiteCatalog
     for _, pair in ipairs({ { "actionbars", "bar1Start" }, { "minimap", "dungeonAnchor" }, { "minimap", "specCorner" },
@@ -207,15 +207,15 @@ local function OpenReminders()
     return ui
 end
 OpenReminders()
-local point = assert(Holder("msufsuite.buffReminders.point"), "Reminder point is not a grid")
-local relative = assert(Holder("msufsuite.buffReminders.relativePoint"), "Anchor point is not a grid")
+local point = assert(Holder("msufsuite.buffReminders.point"), "Anchor on screen is not a grid")
+local relative = assert(Holder("msufsuite.buffReminders.relativePoint"), "Anchor on the attached frame is not a grid")
 do
-    Check(point._msuf2ControlKind == "dropdown" and HM.GetControlTitle(point):GetText() == Tr("Reminder point"),
+    Check(point._msuf2ControlKind == "dropdown" and HM.GetControlTitle(point):GetText() == Tr("Anchor on screen"),
         "the grid is not a titled dropdown control")
     local expected = { 3, 2, 4, 5, 1, 6, 7, 8, 9 }
     for index, cell in ipairs(point.cells) do
         Check(cell.value == expected[index] and cell._msuf2ControlKind == nil and cell._msuf2ControlPartOf == point,
-            "Reminder point cell " .. index .. " holds the wrong value or is not a part")
+            "Anchor on screen cell " .. index .. " holds the wrong value or is not a part")
     end
     Check(P.Get("buffReminders", "point") == 2 and point:GetValue() == 2, "the default reminder point changed")
     local active = Color("pillActive")
@@ -232,7 +232,7 @@ do
         "a click on the top left cell did not save 3")
     Check(#M.historyUndo == before + 1, "a cell click was not exactly one undo step")
     local step = M.historyUndo[#M.historyUndo]
-    Check(step and step.label == Tr("Reminder point"), "the undo step is not labelled with the setting")
+    Check(step and step.label == Tr("Anchor on screen"), "the undo step is not labelled with the setting")
     Check(point.cells[1].state == "selected" and point.cells[2].state == "normal", "the selection did not move")
     local writes, set = 0, P.Set
     P.Set = function(...)
@@ -244,11 +244,20 @@ do
     Check(writes == 0 and #M.historyUndo == before + 1, "clicking the current point wrote again")
     local x1, y1 = TitleXY(point)
     local x2, y2 = TitleXY(relative)
-    Check(y1 == y2 and x1 == 16 and x2 == 16 + point:GetWidth() + 18, "the two anchor grids do not share one line")
+    Check(y1 == y2 and x1 == 16 and x2 == 16 + point:GetWidth() + P.T.spacing.lg, "the two anchor grids do not share one line")
+    -- X and Y are set in Edit Mode: no rows; their search hits sit on one line below the grids.
+    local note = Tr("X and Y are set in Edit Mode: drag the reminders or type them in their popup.")
     for _, key in ipairs({ "x", "y" }) do
-        local slider = assert(Find(env.UIParent, "msufsuite.buffReminders." .. key)[1], key .. " slider missing")
-        local _, y = TitleXY(slider)
-        Check(y == y1 - 126, key .. " offset does not start one grid line lower")
+        local hits = Find(env.UIParent, "msufsuite.buffReminders." .. key)
+        Check(#hits > 0, key .. " has no search hit")
+        for _, hit in ipairs(hits) do
+            local line = false
+            for _, region in ipairs({ hit:GetParent():GetRegions() }) do
+                line = line or region.GetText ~= nil and region:GetText() == note
+            end
+            Check(not HM.GetControlTitle(hit) and not HM.GetControlLabel(hit) and line,
+                key .. " is still a row instead of the Edit Mode line")
+        end
     end
     Check(point:Height() == 120, "a grid without chips is not 120 high")
 end
@@ -452,7 +461,7 @@ do
     -- From another page: the route reveals the section and highlights the title.
     assert(M.SelectPage("suite_bags"))
     mw:RunTimers(1000)
-    Check(Jump("suite_buffReminders", "buffReminders", "point", "suite_buffReminders_position", Tr("Reminder point"))
+    Check(Jump("suite_buffReminders", "buffReminders", "point", "suite_buffReminders_position", Tr("Anchor on screen"))
         and holder:IsVisible(), "an exact jump did not reveal the grid")
     local highlight = M.cache.suite_buffReminders.wrapper._msuf2SearchHighlight
     Check(highlight and highlight:IsShown() and HM.GetControlSearchMeta(holder).anchor == HM.GetControlTitle(holder),
@@ -461,7 +470,7 @@ do
     for _, section in pairs(ui.sections) do
         if section._suiteWorkspaceSection == "suite_buffReminders_position" then body = section end
     end
-    local text = Tr("%s: %s"):format(Tr("Reminder point"), Tr(LABELS[holder.map.pointOf[holder:GetValue()]]))
+    local text = Tr("%s: %s"):format(Tr("Anchor on screen"), Tr(LABELS[holder.map.pointOf[holder:GetValue()]]))
     M.Refresh(M.cache.suite_buffReminders.context)
     mw:RunTimers(1000)
     Check(body and summaries[body] and summaries[body]:find(text, 1, true), "the collapsed summary lost the point")

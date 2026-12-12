@@ -140,7 +140,7 @@ FORMATS = [
     ("Sound kit %s", OPTIONS + "CooldownManager/CooldownManagerData.lua"),
     ("Sound file %s", OPTIONS + "CooldownManager/CooldownManagerData.lua"),
     ("Trinket slot %d: %s", OPTIONS + "CooldownManager/CooldownManagerPicker.lua"),
-    ("Click: settings · Drag: reorder · Middle-click: remove", OPTIONS + "CooldownManager/CooldownManagerPreview.lua"),
+    ("Left-click: settings · Drag: reorder · Middle-click: remove", OPTIONS + "CooldownManager/CooldownManagerPreview.lua"),
 ]
 packs = {locale: tool.read_locale(locale) for locale in tool.LOCALES}
 for english, rel in FORMATS:

@@ -75,7 +75,7 @@ do
     H.combat = true
     SlashCmdList.MSUFSUITEINSTALL("")
     assert(not Suite.Installer.IsOpen(), "setup opened in combat")
-    assert(H.chat[#H.chat] == "MSUF Suite: " .. Suite.Text("Finish combat first."),
+    assert(H.chat[#H.chat] == "MSUF Suite: " .. Suite.Text("Not available in combat."),
         "/msufsuite in combat gave no feedback")
     H.combat = false
     SlashCmdList.MSUFSUITEINSTALL("")
@@ -99,8 +99,9 @@ for _, forever in ipairs({ false, true }) do
     assert(Suite.Installer.Open())
     local window = MSUFSuiteInstallFrame
     for step = 1, 6 do
-        assert(window.close:IsShown() and window.close.caption:GetText() == Suite.Text("Skip setup"),
-            "step " .. step .. " has no visible skip")
+        assert(window.close:IsShown() and window.close.caption:GetText()
+            == Suite.Text(step == 1 and "Skip Suite Setup" or "Close without installing"),
+            "step " .. step .. " has no visible skip named for what it does")
         if step < 6 then window.next.scripts.OnClick() end
     end
     window.close.scripts.OnClick()
@@ -122,20 +123,18 @@ for _, forever in ipairs({ false, true }) do
 
     assert(loadfile(root .. "/MSUF_Suite/Core/Menu.lua"))("MSUF_Suite", Suite)
     local opened
-    Suite.Menu.Open = function(page) opened = page return true end
+    Suite.Menu.Open = function(page) opened = page or "home" return true end
     local done = H.Install(Suite)
     assert(done.next.caption:GetText() == Suite.Text("Reload UI")
-        and done.close.caption:GetText() == Suite.Text("Reload and open editor"))
+        and done.close.caption:GetText() == Suite.Text("Reload and open Dashboard"))
     local reloads = 0
     ReloadUI = function() reloads = reloads + 1 end
-    H.addons.MSUF_Suite_Nameplates, H.addons.MSUF_Suite_Bags = true, true
-    Suite.Suite.Config("nameplates").enabled = true
     H.combat = true
     done.close.scripts.OnClick()
     assert(reloads == 0 and not Suite.RootDB.installerEditor, "setup reloaded during combat")
     H.combat = false
     done.close.scripts.OnClick()
-    assert(reloads == 1 and Suite.RootDB.installerEditor and opened == nil, "setup opened the editor before reload")
+    assert(reloads == 1 and Suite.RootDB.installerEditor and opened == nil, "setup opened the Dashboard before reload")
     done:Hide()
     local guid = UnitGUID
     UnitGUID = function() return "Other player" end
@@ -143,11 +142,8 @@ for _, forever in ipairs({ false, true }) do
     assert(opened == nil and Suite.RootDB.installerEditor, "a different character consumed the post-reload route")
     done:Hide()
     UnitGUID = guid
-    assert(Suite.Installer.MaybeShow("login") and opened == "suite_nameplates" and not Suite.RootDB.installerEditor,
-        "finished setup did not open the Nameplates editor once after reload")
-    Suite.Suite.Config("nameplates").enabled = false
-    Suite.Suite.Config("bags").enabled = true
-    assert(Suite.Menu.OpenFirstEditor() and opened == "suite_bags", "setup opened a disabled editor")
+    assert(Suite.Installer.MaybeShow("login") and opened == "home" and not Suite.RootDB.installerEditor,
+        "finished setup did not open the Dashboard once after reload")
 
     local oldSuite = Suite.DB.suite
     local config = oldSuite.modules
@@ -172,6 +168,96 @@ for _, forever in ipairs({ false, true }) do
     assert(plates.enemyBorderColor == Suite.DataTextLooks[1].border and plates.neutralBackdropColor == Suite.DataTextLooks[1].background)
     assert(plates.friendlyNpcBorderColor == Suite.DataTextLooks[1].border and plates.friendlyBorderColor == "ee1100")
     assert(plates.enemyTargetColor == signal and config.minimap.stylePreset ~= 10, "explicit palette changed signals or ignored Minimap")
+end
+
+-- Every way in (Dashboard through the API, /msufsuite, the automatic open) starts with the MSUF frames kept, on
+-- the preset step, unless MSUF's own first run is still pending on Default (the true first run keeps Off).
+do
+    local Suite = H.Setup({ root = root, forever = false })
+    assert(loadfile(root .. "/MSUF_Suite/Core/API.lua"))("MSUF_Suite", Suite)
+    local function Keep(opened)
+        assert(opened, "setup did not open")
+        local f = MSUFSuiteInstallFrame
+        f.next.scripts.OnClick()
+        local caption = f.keepFrames:IsShown() and f.keepFrames.caption:GetText()
+        f:Hide()
+        return caption
+    end
+    local on = Suite.Text("Keep current MSUF frames: %s"):format(Suite.Text("On"))
+    local off = Suite.Text("Keep current MSUF frames: %s"):format(Suite.Text("Off"))
+    assert(Keep(Suite.API.OpenInstaller()) == on, "the Dashboard way in did not start with the MSUF frames kept")
+    SlashCmdList.MSUFSUITEINSTALL("")
+    assert(Keep(true) == on, "/msufsuite did not start with the MSUF frames kept")
+    MSUF_NS.FirstLoad6 = { GetState = function() return { installKind = "fresh", status = "pending" } end }
+    assert(Keep(Suite.API.OpenInstaller()) == off, "MSUF's pending first run started with the frames kept")
+    assert(Keep(Suite.Installer.MaybeShow("manual")) == off, "the automatic true first run started with the frames kept")
+    MSUF_NS.FirstLoad6 = nil
+    assert(Keep(Suite.Installer.MaybeShow("manual")) == on, "the automatic open dropped the MSUF frames in use")
+end
+
+-- presetKey from MSUF's first-run card selects that preset (the key GetSetupFramePresets supplies, or an older
+-- host's name); nil or an unknown key keeps the default. The counter counts the steps of this way in.
+do
+    local Suite = H.Setup({ root = root, forever = false })
+    assert(loadfile(root .. "/MSUF_Suite/Core/API.lua"))("MSUF_Suite", Suite)
+    local presets = Suite.API.GetSetupFramePresets()
+    assert(presets[3].key == "modernDark" and presets[4].key == "wayfarer", "setup presets carry no key")
+    local selected = Suite.Text("Selected")
+    for _, case in ipairs({ { presets[3].key, "modernDark" }, { "Wayfarer", "wayfarer" }, { nil, "preMidnight" },
+        { "retired", "preMidnight" } }) do
+        assert(Suite.API.OpenInstaller(case[1]))
+        local f = MSUFSuiteInstallFrame
+        assert(f.step:GetText() == "" and f.intro[5]:IsShown(), "the welcome page counts itself as a step")
+        f.next.scripts.OnClick()
+        assert(f[case[2]].mark:GetText() == selected and f.step:GetText() == "1 / 5",
+            tostring(case[1]) .. " did not select " .. case[2])
+        assert(f.preMidnight.title:GetText() == Suite.Text("%s (recommended)"):format(Suite.Text("Pre-Midnight")),
+            "the recommendation is lost once a preset is selected")
+        f:Hide()
+    end
+    assert(Suite.API.OpenAfterUnitFrameSetup(function() end, presets[4].key))
+    local f = MSUFSuiteInstallFrame
+    assert(f.brand:GetText() == Suite.Text("Suite Setup"), "the way in from MSUF's card has its own header")
+    assert(not f.intro[5]:IsShown() and f.intro[2].title:GetText() == "2. " .. Suite.Text("Modules"),
+        "the welcome cards name a step this way in skips")
+    f.next.scripts.OnClick()
+    assert(f.wayfarer.mark:GetText() == selected and f.step:GetText() == "1 / 4" and not f.keepFrames:IsShown(),
+        "the preset picked in MSUF's card was not selected after its unit frame setup")
+    f:Hide()
+end
+
+-- Review says what Install does with the real profile names, and the last page names the active profile and the
+-- way back: a new profile keeps the previous one; a replaced one keeps a restore point through the workbench.
+do
+    local Suite = H.Setup({ root = root, forever = false })
+    local checkpoints = {}
+    MSUF_HostAPI.GetProfileWorkbench = function()
+        return { Checkpoint = function(label) checkpoints[#checkpoints + 1] = label return true end }
+    end
+    assert(Suite.Installer.Open())
+    local f = MSUFSuiteInstallFrame
+    for _ = 1, 5 do f.next.scripts.OnClick() end
+    assert(f.body:GetText() == Suite.Text('Install creates the profile "%s" and switches to it. "%s" stays as it is.')
+        :format("Pre-Midnight", "Default"), "Review does not say which profile Install creates: " .. f.body:GetText())
+    for _ = 1, 4 do f.back.scripts.OnClick() end
+    f.keepFrames.scripts.OnClick()
+    for _ = 1, 4 do f.next.scripts.OnClick() end
+    local replace = 'Install replaces the Suite settings of profile "%s" and keeps a restore point "Before Suite setup".'
+    assert(f.body:GetText() == Suite.Text(replace):format("Default"), "Review hides the replace: " .. f.body:GetText())
+    f.next.scripts.OnClick()
+    assert(checkpoints[1] == "Before Suite setup", "Review promised a restore point the install did not keep")
+    assert(f.title:GetText() == Suite.Text("Suite Setup complete") and f.brand:GetText() == Suite.Text("Suite Setup"))
+    assert(f.done[1].title:GetText() == Suite.Text("Active profile: %s"):format("Default")
+        and f.done[1].detail:GetText() == Suite.Text('To undo, restore "Before Suite setup" on the Profiles page.'),
+        "the last page does not say how to undo the replace")
+    MSUF_HostAPI.GetProfileWorkbench = nil
+    assert(Suite.Installer.Open())
+    for _ = 1, 6 do f.next.scripts.OnClick() end
+    assert(f.done[1].title:GetText() == Suite.Text("Active profile: %s"):format("Pre-Midnight")
+        and f.done[1].detail:GetText()
+            == Suite.Text('Your previous profile "%s" is kept. Switch back on the Profiles page.'):format("Default"),
+        "the last page does not name the new profile and the way back")
+    assert(#H.reported == 0, "a call raised: " .. tostring(H.reported[1]))
 end
 
 print("installer session contract: ok")

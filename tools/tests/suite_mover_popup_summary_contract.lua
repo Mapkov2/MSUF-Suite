@@ -1,5 +1,5 @@
 -- Real host registration and popup (MSUF 7.0 Shell/EditMode): an element with
--- sizeSummary = false (the player aura movers) shows no W/H readout and its
+-- sizeSummary = false (every Suite element) shows no W/H readout and its
 -- rows move up into that line; every other element keeps the readout.
 local root = assert(arg[1]):gsub("\\", "/"):gsub("/$", "")
 local host = arg[3] or root .. "/../MidnightSimpleUnitFrames-7.0"
@@ -76,7 +76,9 @@ Check(not f._summaryFS:IsShown() and f._summaryFS:GetText() == "", "the W/H read
 Check(f._activeControlSet ~= readoutSet, "the lifted rows reused the default layout")
 Check(Top(f._activeControlSet.rows[1]) == -76 and Top(f._activeControlSet.rows[2]) == -116,
     "the rows did not move into the readout line")
-Check(f:GetHeight() == 276 and Top(f._settingsBtn) == -162 and Top(f._resetBtn) == -162,
+-- MSUF 8.0 has "Reset position" in the footer (_resetPosBtn); MSUF 7.0 keeps its reset beside the settings button.
+local resetInPlace = f._resetPosBtn and f._resetPosBtn:IsShown() or f._resetBtn and Top(f._resetBtn) == -162
+Check(f:GetHeight() == 276 and Top(f._settingsBtn) == -162 and resetInPlace,
     "the popup kept the readout's height")
 
 -- Opted out without owner coordinates: the generic row moves up as well.

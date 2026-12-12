@@ -371,6 +371,85 @@ Check(State(bar).shown and State(menu).parent == bar, "the Micro Bar did not com
 Clean("following Blizzard's own hide and show")
 Owned.Disable(menu)
 
+-- MSUF Edit Mode always offers the Micro Bar: in Blizzard's layout the menu
+-- itself is the element, and the first edit hands it to the owned bar on the
+-- spot it has, without a trip to the layout engine setting. Undo hands it back.
+local element
+local hostMover = false
+MSUF_EditModeAPI = {
+    RegisterElement = function(_, registered) element = registered; return true end,
+    RefreshOwner = Noop,
+    GetElementCapabilities = function(owner, id)
+        Check(owner == "MSUF.Blizzard" and id == "micromenu", "asked the host for another mover")
+        return { available = hostMover }
+    end,
+}
+NS.DB.skins.microMenu = true
+NS.MicroMenuSkin.active = true
+NS.MicroMenuSkin.SetOption = function(key, value)
+    settings[key] = value
+    if key == "layoutMode" and settings.preset == "blizzard" then settings.preset = "custom" end
+    return NS.MicroMenuSkin.RefreshActive()
+end
+menuMethods.GetCenter = function() return 900, 40 end -- scale 1.1, the screen's center is 500, 100
+settings.layoutMode, settings.preset, settings.positionPreset = "blizzard", "blizzard", "bottomCenter"
+settings.visibility = "never"
+Owned.Apply(menu, settings)
+local function Native(step)
+    Check(settings.layoutMode == "blizzard" and settings.preset == "blizzard" and settings.layoutPoint == "BOTTOM"
+        and settings.layoutX == 0 and settings.layoutY == 0 and settings.positionPreset == "bottomCenter"
+        and settings.spacing == 0 and State(menu).parent == container, step)
+end
+Check(element and element.isEnabled() and element.getFrame() == menu,
+    "MSUF Edit Mode has no mover for the Micro Bar in Blizzard's layout")
+element.onSessionChanged(true)
+local before = element.captureState()
+Check(element.movePosition({ state = before, deltaX = 0, deltaY = 0, phase = "preview" }), "a click on the mover failed")
+Native("a click on the mover took the menu from Blizzard")
+Check(element.movePosition({ state = before, deltaX = 30, deltaY = 10, phase = "preview" })
+    and State(menu).parent == bar and element.getFrame() == bar and element.isEnabled(),
+    "dragging the Micro Bar did not hand the menu to the owned bar")
+local function At(x, y)
+    local placed = State(bar).points[1]
+    return #State(bar).points == 1 and placed[1] == "CENTER" and placed[2] == UIParent and placed[3] == "CENTER"
+        and math.abs(placed[4] - x) < 1e-6 and math.abs(placed[5] - y) < 1e-6
+end
+Check(At(490 + 30, -56 + 10), "the dragged bar did not start at the menu's own spot")
+Check(State(bar).shown, "Never visibility hid the bar that was just dragged")
+Check(element.movePosition({ state = before, deltaX = 40, deltaY = 12, phase = "commit" })
+    and settings.layoutMode == "owned" and settings.preset == "custom" and settings.positionPreset == "custom"
+    and settings.layoutX == 530 and settings.layoutY == -44 and At(530, -44), "the drop did not save the position")
+local after = element.captureState()
+Check(element.restoreState(before), "undo of the first move failed")
+Native("undo did not hand the menu back to Blizzard's layout")
+Check(element.restoreState(after) and State(menu).parent == bar and At(530, -44) and State(bar).shown
+    and settings.preset == "custom", "redo did not give the bar its menu and position again")
+Check(element.restoreState(before), "undo after redo failed")
+Check(not element.resetPosition(), "reset claimed to move a menu Blizzard places")
+Native("reset wrote a position while Blizzard places the menu")
+Check(element.extraControls[2].set(5) and settings.spacing == 5 and State(menu).parent == bar and At(490, -56)
+    and State(bar).shown, "a popup control had no effect in Blizzard's layout or left the bar hidden")
+Check(element.restoreState(before), "undo of a popup control failed")
+Native("undo of a popup control did not hand the menu back")
+combat = true
+Check(not element.movePosition({ state = before, deltaX = 40, deltaY = 12, phase = "commit" })
+    and not element.restoreState(after), "the menu changed hands in combat")
+combat = false
+Native("a refused move changed the settings")
+hostMover = true
+Check(not element.isEnabled() and not element.getFrame(), "the Micro Menu got a second mover beside MSUF's own")
+hostMover = false
+AsBlizzard(menu.OverrideMicroMenuPosition, menu, overrideBar, "BOTTOM", overrideBar, "BOTTOM", 0, 0)
+Check(not element.isEnabled(), "a vehicle's menu got a mover")
+AsBlizzard(menu.ResetMicroMenuPosition, menu)
+AsBlizzard(menu.Hide, menu)
+Check(not element.isEnabled(), "a menu Blizzard hid got a mover")
+AsBlizzard(menu.Show, menu)
+NS.MicroMenuSkin.active = false
+Check(not element.isEnabled() and element.restoreState(before), "a switched-off Micro Bar skin kept its mover or broke discard")
+element.onSessionChanged(false)
+Clean("moving the menu from Blizzard's layout")
+
 -- No Blizzard field changed through the skin.
 Check(fields.stride == 2 and fields.overrideScale == nil and fields.oldGridSettings == nil
     and fields.dirty == nil and fields.isHorizontal == true, "a MicroMenu field changed")

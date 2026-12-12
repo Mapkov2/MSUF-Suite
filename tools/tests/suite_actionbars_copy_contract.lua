@@ -14,6 +14,8 @@ local P = { Suite = { ActionBarCount = 4, ActionBarTitles = {"Action bar 1", "Ac
 -- The selected bar is the editor's scope (ActionBarsAdapter.lua); every bar exists here.
 P.ActionBarsAdapter = { Bar = function() return 1 end, Available = function() return true end,
     BarOff = function() return false end }
+-- The bar's tab name (ActionBarsRegistry.lua), the one name the page uses for a bar (UX12 E30).
+P.ActionBarsScopeLabel = function(scope) return "Bar " .. scope:match("%d+") end
 P.catalog.actionbars.rules = setmetatable(rules, { __index = function() return {} end })
 P.Help = function(a) return a end
 P.Get = function(_, key) return config[key] end

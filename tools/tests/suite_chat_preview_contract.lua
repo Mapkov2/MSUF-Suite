@@ -323,6 +323,69 @@ do
         and comfort.whisperWindows == 1 and daily.muteMusic, "Chat behavior reset escaped its part or its switch")
     daily.muteMusic, comfort.enabled = originalMusic, false
 end
+-- E24: a channel sound is picked by name over its stored kit number; a number no name holds stays and
+-- shows as Custom (<number>). E23: the features part opens on Basics (its switches and the whisper sound).
+do
+    local savedKits = env.SOUNDKIT
+    local SOUNDKIT = { RAID_WARNING = 8959, READY_CHECK = 8960, IG_QUEST_LOG_OPEN = 844, ALARM_CLOCK_WARNING_3 = 12889,
+        MAP_PING = 3175, TELL_MESSAGE = 3081 }
+    env.SOUNDKIT = SOUNDKIT
+    local data = P.ChatEditor.adapter.BasicsRows.soundKit("partySoundKit")[1]
+    local function Texts()
+        local texts = {}
+        for _, value in ipairs(data.values()) do texts[value.value] = value.text end
+        return texts
+    end
+    Check(data.kind == "dropdown" and P.Set("chat", "partySoundKit", 4242), "a channel sound is still a number field")
+    local texts = Texts()
+    Check(texts[0] == P.Tr("Off") and texts[SOUNDKIT.RAID_WARNING] == P.Tr("Raid warning")
+        and texts[4242] == P.Tr("Custom (%s)"):format(4242), "the sound list lacks Off, a named sound or the stored custom kit")
+    data.set(SOUNDKIT.RAID_WARNING)
+    Check(P.Get("chat", "partySoundKit") == SOUNDKIT.RAID_WARNING and Texts()[4242] == nil,
+        "picking a named sound did not store its kit number")
+    data.set(0)
+    Check(P.Get("chat", "partySoundKit") == 0, "Off did not store 0")
+    -- The last entry asks for any number in the rule's range: a non-number, a number out of range and Cancel (no
+    -- answer) store nothing; a typed number is stored and listed as Custom (<number>).
+    local values = data.values()
+    local custom = values[#values]
+    Check(custom.text == P.Tr("Custom number…"), "the sound list has no Custom number entry")
+    local savedAsk, answer = P.AskText, nil
+    P.AskText = function(_, _, accept) answer = accept end
+    for _, typed in ipairs({ "loud", "1000001", "-1", "2.5" }) do
+        data.set(custom.value)
+        answer(typed)
+        Check(P.Get("chat", "partySoundKit") == 0, "a bad sound kit number was stored: " .. typed)
+    end
+    answer = nil
+    data.set(custom.value)
+    Check(answer and P.Get("chat", "partySoundKit") == 0, "Custom number did not ask, or changed the sound before an answer")
+    answer("123456")
+    Check(P.Get("chat", "partySoundKit") == 123456 and Texts()[123456] == P.Tr("Custom (%s)"):format(123456),
+        "a typed sound kit number was not stored or listed")
+    P.AskText = savedAsk
+    P.Set("chat", "partySoundKit", 0)
+    env.SOUNDKIT = savedKits
+    for _, key in ipairs({ "whisperSoundKit", "bnWhisperSoundKit", "officerSoundKit" }) do
+        Check(mod.registry.Setting(key).editor == "soundKit", "a channel sound row has no named list: " .. key)
+    end
+    local basics = {}
+    local part = mod.registry.Part("features")
+    for _, group in ipairs(mod.registry.GroupsFor(part)) do
+        for _, key in ipairs(mod.registry.SettingsFor(part, group)) do
+            if mod.registry.Setting(key).basics then basics[key] = true end
+        end
+    end
+    Check(basics.saveHistory and basics.spamFilter and basics.whisperSoundKit and basics["chatComfort:enabled"],
+        "Chat features opens on its long Full list (no Basics)")
+    -- E18: a part with no element in the preview names itself in the host's selection bar (SB.NamePart); the
+    -- whole chat drops the name. A host without NamePart keeps its idle text.
+    local SB, bar = M.PreviewSelectionBar, ui.viewport._msuf2SelectionBar
+    mod.nav.SelectPart("features")
+    Check(not SB.NamePart or bar.partName == mod.registry.Label("features"), "the selection bar does not name the Chat features part")
+    mod.nav.SelectPart("chat")
+    Check(bar.partName == nil, "the whole chat kept the name of the features part")
+end
 for key, spec in pairs(R.keys) do
     Exact(key)
     if ui.targets[spec.prefix]:IsVisible() then
@@ -952,9 +1015,9 @@ do
         end
     end
     local function Refresh() ui.runtimeRefresh() P.Refresh() mw:RunTimers() end
-    local rail = { create = assert(LinkButton("tabPanel", "Create New Chat Tab"), "no Create New Chat Tab link row"),
-        rename = assert(LinkButton("tabPanel", "Rename Chat Tab"), "no Rename Chat Tab link row"),
-        delete = assert(LinkButton("tabPanel", "Delete Chat Tabs"), "no Delete Chat Tabs link row") }
+    local rail = { create = assert(LinkButton("tabPanel", "Create new chat tab"), "no Create new chat tab link row"),
+        rename = assert(LinkButton("tabPanel", "Rename chat tab"), "no Rename chat tab link row"),
+        delete = assert(LinkButton("tabPanel", "Delete chat tabs"), "no Delete chat tabs link row") }
     local function Detached()
         local items, oldMenu = {}, P.AnchoredContextMenu
         P.AnchoredContextMenu = function(owner, generator)
@@ -1080,7 +1143,7 @@ do
     P.OpenDeletePicker = function(...)
         popup = openPicker(...) or popup
     end
-    P.ContextMenu = function() error("Delete Chat Tabs opened a Blizzard context menu") end
+    P.ContextMenu = function() error("Delete chat tabs opened a Blizzard context menu") end
     P.Confirm = function(_, text, callback) question, confirm = text, callback end
     env.FCF_GetCurrentChatFrameID = function() return filters end
     env.FCF_PopInWindow = function(frame)

@@ -233,6 +233,7 @@ local function Description()
     function node:SetIsSelected(selected) self.selected=selected end
     function node:IsSelected() return self.selected and self.selected(self.data) or false end
     function node:SetEnabled(enabled) self.enabled=enabled end
+    function node:SetTooltip(initializer) self.tooltip=initializer end
     return node
 end
 MenuUtil={CreateContextMenu=function(owner,generator,...) local rootNode=Description();rootNode.owner=owner;generator(owner,rootNode,...);lastMenu=rootNode;return rootNode end}
@@ -756,6 +757,8 @@ assert(win.meterType==2 and c.w1Type==1,"combat pick must apply at once and wait
 assert(M.pendingWrites and M.pendingWrites.w1Type==3)
 D.HeaderButtonClick(win.buttons.settings)
 assert(Find(lastMenu,"Lock window").enabled==false,"window settings must be disabled in combat")
+local reason={};Find(lastMenu,"Lock window").tooltip({AddLine=function(_,text) reason[#reason+1]=text end})
+assert(reason[1]==S.Text("Not available in combat."),"a setting greyed in combat does not say why")
 
 -- Combat end: final paint, clock stops, a delayed repaint follows.
 Row(win,1).scripts.OnClick(Row(win,1),"LeftButton")
@@ -795,14 +798,17 @@ for i=1,5 do
     local state=element.captureState()
     assert(state.values["w"..i.."X"]~=nil and state.values["w"..i.."Y"]~=nil,"mover keys wrong for window "..i)
     assert(state.values["w"..i.."Width"]~=nil and state.values["w"..i.."Height"]~=nil
-        and #element.extraControls==4,"meter popup omitted position or window size from Edit Mode history")
+        and state.values["w"..i.."Scale"]~=nil
+        and #element.extraControls==5,"meter popup omitted position or window size from Edit Mode history")
 end
 local windowState=elements.window1.captureState()
 assert(elements.window1.extraControls[1].id=="w1X" and elements.window1.extraControls[2].id=="w1Y"
     and elements.window1.extraControls[3].set(340) and c.w1Width==340
     and elements.window1.extraControls[4].set(240) and c.w1Height==240
+    and elements.window1.extraControls[5].id=="scale" and elements.window1.extraControls[5].set(120) and c.w1Scale==120
     and elements.window1.restoreState(windowState)
-    and c.w1Width==windowState.values.w1Width and c.w1Height==windowState.values.w1Height,
+    and c.w1Width==windowState.values.w1Width and c.w1Height==windowState.values.w1Height
+    and c.w1Scale==windowState.values.w1Scale,
     "meter popup dimensions did not apply and restore")
 assert(elements.window1.label=="Damage Meter 1" and elements.window1.isEnabled() and not elements.window2.isEnabled())
 do
@@ -998,7 +1004,7 @@ local resets=api.resets
 assert(S.DamageMeterReset(false) and dialogs.Count("GENERIC_CONFIRMATION")==1 and api.resets==resets,
     "reset must confirm first")
 local question=dialogs.Last("GENERIC_CONFIRMATION")
-assert(question.text=="Reset all sessions?" and question.acceptText=="Yes" and question.cancelText=="No",
+assert(question.text=="Reset all sessions?" and question.acceptText=="Reset" and question.cancelText=="Cancel",
     "the reset question lost its text or buttons")
 assert(S.DamageMeterReset(false) and dialogs.Count("GENERIC_CONFIRMATION")==1,
     "a second reset question stacked on the first")

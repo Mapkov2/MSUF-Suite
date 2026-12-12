@@ -80,8 +80,8 @@ for _, host in ipairs({ "MidnightSimpleUnitFrames-7.0" }) do
         if forever then
             local window = MSUFSuiteInstallFrame
             Check(coreOpens == 0 and window:IsShown(), "fresh Forever deferred to an old Core frame picker")
-            for _ = 1, 4 do window.next.scripts.OnClick() end
-            Check(window.keepFrames.caption:GetText():find(suite.Text("OFF"), 1, true),
+            window.next.scripts.OnClick()
+            Check(window.keepFrames.caption:GetText() == suite.Text("Keep current MSUF frames: %s"):format(suite.Text("Off")),
                 "fresh Forever kept the standalone Core frames")
             window:Hide()
             firstLoad:GetState().installKind = "upgrade"
@@ -92,8 +92,9 @@ for _, host in ipairs({ "MidnightSimpleUnitFrames-7.0" }) do
         Check(suite.Installer.MaybeShow("login"), "configured Core did not open Suite setup")
         local window = MSUFSuiteInstallFrame
         Check(window:IsShown() and not window.back:IsShown(), "configured Core entered the shared continuation")
-        for _ = 1, 4 do window.next.scripts.OnClick() end
-        Check(window.keepFrames:IsShown() and window.keepFrames.caption:GetText():find(suite.Text("ON"), 1, true),
+        window.next.scripts.OnClick()
+        Check(window.keepFrames:IsShown()
+            and window.keepFrames.caption:GetText() == suite.Text("Keep current MSUF frames: %s"):format(suite.Text("On")),
             "Suite first login must offer the full installer and default to keeping existing frames")
         window:Hide()
         Check(suite.Installer.Open(function() namespace.HostAPI.OpenUnitFrameSetup(false) end), "continuation failed to open")

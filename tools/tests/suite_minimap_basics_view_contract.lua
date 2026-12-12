@@ -200,6 +200,21 @@ local function Hidden(key) return Tr("Off because: %s"):format(Tr(P.catalog[ID].
 config.iconSkin, config.shadowSize = "SHADOW1", 8
 Reason("shadow", Hidden("iconSkin"))
 config.iconSkin = "CUSTOM"
+-- The shadow's switch (E19): size 0 reads as off and names no size; + gives it a size, - keeps the size.
+config.shadowSize, config.shadowShown = 0, true
+Refresh()
+do
+    local shadow = assert(Row("shadow"), "the shadow has no row")
+    local on, blocker = model.On(ui, shadow.def)
+    assert(on == false and shadow.switch and shadow.switch.on == false, "a shadow of size 0 does not read as off")
+    assert(not blocker or model.ReasonText(blocker) ~= Hidden("shadowSize"), "the shadow is off because of its size")
+    assert(model.SetPresence(ui, shadow.def, true) and config.shadowShown == true and config.shadowSize == 8,
+        "+ did not give the shadow a visible size")
+    Refresh()
+    assert(model.SetPresence(ui, shadow.def, false) and config.shadowShown == false and config.shadowSize == 8,
+        "- did not keep the shadow's size")
+    config.shadowShown, config.shadowSize = true, 0
+end
 config.queueStatusEnabled, config.queueStatusHidden = true, true
 Reason("queueStatus", Hidden("queueStatusHidden"))
 config.queueStatusHidden = false
@@ -218,11 +233,37 @@ assert(selected and selected.previewKey == "infoFPS", "selecting FPS did not sel
 config.infoFPS = false
 Refresh()
 assert(preview.body._selectedHandle == nil and Part() == "fps", "a hidden text lost its part or stayed selected")
+-- E18: the host's bar names the inspected part that has no element on show (SB.NamePart), not "No element selected";
+-- the host drops the name when a handle takes the selection.
+local SB, bar = M.PreviewSelectionBar, preview.body._msuf2SelectionBar
+local function Named(key) return bar.partName == (key and mod.registry.Label(key) or nil) end
+assert(not SB.NamePart or Named("fps") and bar.label:GetText() == Tr(mod.registry.Label("fps")),
+    "the selection bar does not name the hidden FPS part")
 config.infoFPS = true
 Refresh()
-assert(preview.body._selectedHandle == selected, "the text was not selected again when it showed")
+assert(preview.body._selectedHandle == selected and Named(nil), "the text was not selected again when it showed")
+-- The shadow without a drawn ring selects the border's rim, which draws it.
+config.shadowSize = 0
+assert(Nav.SelectPart("shadow") and preview.body._selectedHandle and preview.body._selectedHandle.previewKey == "style"
+    and Named(nil), "Shadow did not select the rim that draws it")
 preview.kit.opts.escape()
-assert(preview.body._selectedHandle == nil and Part() == "minimap", "Escape did not return to the whole minimap")
+assert(preview.body._selectedHandle == nil and Part() == "minimap" and Named(nil),
+    "Escape did not return to the whole minimap")
+-- A list pick of a part with no element on show names it as well; Escape drops the name.
+config.infoFPS = false
+Refresh()
+assert(Nav.SelectPart("fps") and (not SB.NamePart or Named("fps")), "picking the hidden FPS part did not name it")
+preview.kit.opts.escape()
+assert(Part() == "minimap" and Named(nil), "Escape kept the name of the hidden part")
+-- A host without SB.NamePart keeps saying "No element selected" for such a part, without an error.
+do
+    local namePart, idle = SB.NamePart, bar.label:GetText()
+    SB.NamePart = nil
+    Refresh()
+    assert(Nav.SelectPart("fps") and bar.label:GetText() == idle, "a host without NamePart lost its idle text")
+    SB.NamePart, config.infoFPS = namePart, true
+    Refresh()
+end
 -- A click in the preview selects the part in the editor; a geometry setting selects its element.
 preview.SelectElement(selected)
 assert(Part() == "fps", "a preview click did not select the part")

@@ -36,25 +36,11 @@ assert(preview.playButton == nil and preview.questStylePicker == nil and preview
 local function Refresh()
     for _, refresh in ipairs(ctx.refreshers) do refresh() end
 end
--- "Move in Edit Mode" is the tab's Actions entry (one entry point).
-local move
-for _, action in ipairs(Page.Actions("questProgress")) do if action.key == "edit" then move = action end end
-assert(move, "the Quest Progress tab lost its Edit Mode action")
-local selected, menuHidden, allowEntry
-local openEditMode, hasOwnedMover, menu = F.S.OpenEditMode, F.S.HasOwnedMover, F.M.frame
-F.S.HasOwnedMover = function(id, element) return id == "questProgress" and element == "notices" end
-F.S.OpenEditMode = function(id, element)
-    selected = id == "questProgress" and element == "notices"
-    return selected and allowEntry
+-- UX12 E40: the notices move in MSUF Edit Mode (host toolbar); the tab has no second "Move in Edit Mode" entry.
+for _, action in ipairs(Page.Actions("questProgress")) do
+    assert(action.key ~= "edit", "the Quest Progress tab still has its own Move in Edit Mode action")
 end
-F.M.frame = { Hide = function() menuHidden = true end }
 assert(F.S.Set("questProgress", "enabled", true))
-move[2]()
-assert(selected and not menuHidden, "a refused Edit Mode entry must keep the options window open")
-allowEntry = true
-move[2]()
-assert(selected and menuHidden, "the action must select the Quest Progress mover and clear the options window")
-F.S.OpenEditMode, F.S.HasOwnedMover, F.M.frame = openEditMode, hasOwnedMover, menu
 
 assert(F.S.Set("questProgress", "cardStyle", 3))
 Refresh()

@@ -163,11 +163,10 @@ for _, id in ipairs({ "xpBar", "lootToastFilter", flavor == "Forever" and "fligh
     assert(P.Suite.Menu.FocusQualityOfLifeModule(id) and ui.selected == id, "Edit Mode settings of " .. id .. " missed its tab")
 end
 
--- Every tab that QoL's extras cards could move (Move / resize in Edit Mode) keeps that action in its menu.
-for _, id in ipairs({ "xpBar", "lootToastFilter", flavor == "Forever" and "flightTimer" or "skyriding" }) do
-    local found = false
-    for _, action in ipairs(Page.Actions(id)) do found = found or action.key == "edit" end
-    assert(found, id .. " lost its Edit Mode action")
+-- UX12 E40: displays move in MSUF Edit Mode (host toolbar); no tab keeps its own "Move in Edit Mode" action.
+for _, id in ipairs({ "objectives", "announcements", "questProgress", "xpBar", "lootToastFilter",
+    flavor == "Forever" and "flightTimer" or "skyriding" }) do
+    for _, action in ipairs(Page.Actions(id)) do assert(action.key ~= "edit", id .. " still has its own Edit Mode action") end
 end
 -- The planner tab keeps one entry per planner area this client supports (was one button per planner card).
 local plannerKeys = {}
@@ -196,5 +195,60 @@ if ui.characterPreview then
     assert(ui.characterPreview.ChooseMode, "the Character Panel preview cannot follow the scope")
 end
 character.adapter.SetScope("own")
+
+-- UX12 (HUD page review): E7, E8, E9, E10, E39 as the player meets them.
+do
+    local mods = P.EditorRegistry.Modules()
+    -- E7: the quest sounds grey while "Quest progress sound" does not play them.
+    local rules, sound = P.catalog.questProgress.rules, P.Get("questProgress", "sound")
+    local function Open(key) return P.RuleEnabled("questProgress", rules[key], nil, nil, true) end
+    P.Set("questProgress", "sound", 1)
+    assert(not Open("objectiveTone") and not Open("progressTone"), "E7: the quest sounds stay editable while the sound is Off")
+    P.Set("questProgress", "sound", 2)
+    assert(Open("objectiveTone") and not Open("progressTone"), "E7: Completion only did not open just the completion sound")
+    P.Set("questProgress", "sound", sound)
+    -- E8: Minimum item quality names the game's qualities (inspector and Basics).
+    env.ITEM_QUALITY2_DESC = "Uncommon"
+    local loot = P.EditorRegistry.Get("lootToastFilter")
+    local named = false
+    for _, choice in ipairs(P.HUDLootLists.QualityChoices(P.catalog.lootToastFilter.rules.minQuality)) do
+        named = named or choice.value == 2 and choice.text == "Uncommon"
+    end
+    assert(named and loot.Setting("minQuality").editor == "quality", "E8: item quality is still a bare number")
+    -- E9: the style chip names the choice it picks (the Tracker's "Custom colors", not "Custom style").
+    local look = P.catalog.objectives.look
+    local savedLook = P.Get("objectives", look.key)
+    P.Set("objectives", look.key, look.custom == 1 and 2 or 1)
+    local chip
+    for _, part in ipairs(P.EditorRegistry.Get("objectives").Parts()) do
+        local actions = mods.objectives.adapter.Actions(part, P.EditorRegistry.Scope(mods.objectives))
+        chip = chip or actions and actions[1]
+    end
+    P.Set("objectives", look.key, savedLook)
+    local choice = P.catalog.objectives.rules[look.key].choices[look.custom]
+    assert(chip and chip.label == "Use " .. choice, "E9: the style chip label is " .. tostring(chip and chip.label))
+    -- E10: the tracked groups are parts of their own, not a checklist under the Tracker.
+    for _, part in ipairs(P.EditorRegistry.Get("objectives").Parts()) do
+        local parent = part.checklistParent
+        assert(not (parent and parent.key == "tracker"), "E10: " .. part.key .. " is still a checklist item of the Tracker")
+    end
+    -- E39: the shadow rows stay listed and grey for Slug rendering (a hidden row read as a missing option).
+    for _, id in ipairs({ "objectives", "announcements", "questProgress", flavor == "Forever" and "flightTimer" or "skyriding" }) do
+        local record = P.EditorRegistry.Get(id).Setting("fontShadowOpacity")
+        assert(record and record.showWhen == nil and record.requires, "E39: " .. id .. " hides its shadow opacity row")
+    end
+    -- Skyriding is a Retail tab, the flight route timer a Forever one (the other client keeps an empty module record).
+    if flavor ~= "Forever" then
+        local proxy = {}
+        mods.skyriding.adapter.Proxy(proxy, { key = "gemScale" })
+        assert(proxy.requiresChoice and proxy.requiresChoice.values[2], "E39: Vigor gem scale is not greyed for Bars")
+    else
+        local style = P.Get("flightTimer", "displayStyle")
+        P.Set("flightTimer", "displayStyle", style == 2 and 1 or style)
+        assert(mods.flightTimer.adapter.Blocker(nil, { key = "flightBar" }) == "displayStyle",
+            "E39: the Timer bar does not say it needs the Bar display style")
+        P.Set("flightTimer", "displayStyle", style)
+    end
+end
 
 print("ok suite_hud_basics_view_contract " .. flavor)

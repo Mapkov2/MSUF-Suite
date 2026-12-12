@@ -112,7 +112,7 @@ local function Place()
 end
 Place()
 -- The overlay frame is built on its first open; size its clip the same way.
-Overlay.Open(ui, "visibilityRules", "plate", "enemy")
+Overlay.Open(ui, "visibilityRules", "visibility", "enemy")
 Overlay.frame.clip:SetSize(680, 700)
 Overlay.Close()
 Check(builds > 0, "opening an overlay built nothing")

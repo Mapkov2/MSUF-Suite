@@ -600,7 +600,7 @@ end
 local Overlay = P.NameplatesOverlay
 AllSettings.State().partTab.name = nil
 Click(global)
-Overlay.Open(preview, "visibilityRules", "plate", "enemy")
+Overlay.Open(preview, "visibilityRules", "visibility", "enemy")
 Click(name)
 local _, selectedPart, selectedTab = Nav.Current()
 assert(selectedPart == "name" and selectedTab == "basics" and not Overlay.IsOpen(),

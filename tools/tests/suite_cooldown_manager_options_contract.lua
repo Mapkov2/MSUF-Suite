@@ -685,6 +685,18 @@ for _, file in ipairs({ "Menu/Bridge.lua", "Menu/MediaValues.lua", "Menu/Control
 end
 local Page = assert(P.CDMPage, "page state missing")
 local PAGE = "suite_cooldownManager"
+-- Questions (N10) answer Yes at once; their texts and buttons stay for the checks below.
+local questions = {}
+P.Confirm = function(_, text, accept, acceptLabel, cancelLabel)
+    questions[#questions + 1] = text
+    questions.buttons = { acceptLabel, cancelLabel }
+    accept()
+end
+-- The last question named its action on the accept button and offered Cancel.
+local function Asked(verb)
+    local last = questions.buttons
+    return last and last[1] == verb and last[2] == "Cancel"
+end
 
 -- Registration, navigation icon and aliases.
 local spec = assert(M.pages[PAGE], "page not registered")
@@ -718,9 +730,12 @@ for _, child in ipairs(ctx.sections[1].children or {}) do
         assert(child._msuf2SkipHistoryCheckpoint, "module card action takes a history snapshot: " .. tostring(child.text))
     end
 end
-assert(cardButtons == 4 and registered["menu2." .. PAGE .. ".cooldownManager.editor.add"].parent == ctx.sections[1]
+assert(cardButtons == 3 and registered["menu2." .. PAGE .. ".cooldownManager.editor.add"].parent == ctx.sections[1]
     and registered["menu2." .. PAGE .. ".cooldownManager.editor.actions"].parent == ctx.sections[1],
-    "Basics must hold the two module actions, + Add bar and Bar actions")
+    "Basics must hold Blizzard's settings, + Add bar and Bar actions")
+-- Edit Mode is the host toolbar's button (UX12 D2): the card has no move action.
+assert(registered["menu2." .. PAGE .. ".cooldownManager.action.move"] == nil
+    and registered["menu2." .. PAGE .. ".cooldownManager.action.blizzard"], "the card still offers its own Edit Mode button")
 assert(ctx.sections[1].title == "Cooldown Manager" and ctx.sections[1].defaultOpen,
     "the module header must identify its scope and start open")
 for _, section in ipairs(ctx.sections) do
@@ -809,15 +824,33 @@ for _, section in ipairs(ctx.sections) do
     end
 end
 local catalog = Suite.SuiteCatalog[ID]
-local checked = 0
-for key, rule in pairs(catalog.rules) do
-    if not rule.hidden and not rule.previewOnly then
-        local template = rule.suffix and CDM.KEYS.c1[rule.suffix] or key
-        assert(covered["msufsuite.cooldownManager." .. template], "no menu control for " .. key)
-        checked = checked + 1
+-- A bar's and the assisted icon's X and Y are set in Edit Mode: one line in their section
+-- keeps their search entries (section, line, search help).
+do
+    local BAR_NOTE = { PAGE .. "_layout", "X and Y are set in Edit Mode: drag the bar or type them in its popup.",
+        "Set in Edit Mode: drag the bar or type X and Y in its popup." }
+    local ICON_NOTE = { PAGE .. "_cooldownManager_module",
+        "Assisted icon X and Y are set in Edit Mode: drag the icon or type them in its popup.",
+        "Set in Edit Mode: drag the icon or type X and Y in its popup." }
+    local NOTES = { [CDM.KEYS.c1.x] = BAR_NOTE, [CDM.KEYS.c1.y] = BAR_NOTE, assistIconX = ICON_NOTE, assistIconY = ICON_NOTE }
+    local checked = 0
+    for key, rule in pairs(catalog.rules) do
+        if not rule.hidden and not rule.previewOnly then
+            local template = rule.suffix and CDM.KEYS.c1[rule.suffix] or key
+            local note = NOTES[template] and registered["menu2." .. PAGE .. ".cooldownManager." .. template]
+            assert(covered["msufsuite.cooldownManager." .. template] or note, "no menu control for " .. key)
+            checked = checked + 1
+        end
+    end
+    assert(checked > 500, "coverage check is vacuous")
+    for key, spec in pairs(NOTES) do
+        local note = registered["menu2." .. PAGE .. ".cooldownManager." .. key]
+        assert(not covered["msufsuite.cooldownManager." .. key] and note and note.meta == nil
+            and note.parent and note.parent.sectionId == spec[1], "the page still shows a row for " .. key)
+        assert(note.points[1][2].text == spec[2], key .. "'s search hit does not land on the Edit Mode line")
+        assert(cdmRules[key].help == spec[3], key .. "'s search hit does not say where the position is set")
     end
 end
-assert(checked > 500, "coverage check is vacuous")
 local function Control(suffix) return assert(covered["msufsuite.cooldownManager." .. (CDM.KEYS.c1[suffix] or suffix)], suffix) end
 -- The former General section lives in Basics, each rule once: the two
 -- lists side by side, then the switches; the bar's name and type follow.
@@ -869,7 +902,7 @@ assert(picker.values()[3].value == "def" and picker.values()[4].value == "ext" a
 -- selected bar, but disabling it leaves the module and every other bar on its saved setting.
 do
     local toggle, bar = ctx.sections[1].headerSwitch, ctx.sections[2].headerSwitch
-    assert(bar == Control("on") and bar.displayLabel == "Enable", "the bar Enable must be the visibility control in its header")
+    assert(bar == Control("on") and bar.displayLabel == "Show this bar", "the bar switch must read Show this bar in its header")
     local enabled, selected, saved = Config().enabled, Page.selected, {}
     for _, slot in ipairs(CDM.SLOTS) do saved[slot.key] = Config()[CDM.KEYS[slot.key].on] end
     for _, slot in ipairs(CDM.SLOTS) do
@@ -1537,7 +1570,11 @@ do
     assert(clear.tooltip:find("other bars", 1, true), "the reset must say what it drops")
     local listsNow = Config().listsData
     local writes = historyWrites
+    local asked = #questions
     Pick("clear")
+    assert(#questions == asked + 1 and questions[#questions]
+        == "Replace the spells of Essential cooldowns with the raid essentials for this specialization?" and Asked("Replace"),
+        "replacing an edited list must ask first and name what is lost")
     assert(not (Lists().specs[62] and Lists().specs[62].ess) and historyWrites == writes + 1
         and Page.note == "Essential cooldowns is back to its raid essentials." and Page.undo, "restore raid essentials")
     Page.RunUndo()
@@ -1550,6 +1587,8 @@ do
     local restore = Item("restore")
     assert(not restore.disabled and restore.text == "Restore removed spells from all bars (1)", "restore count")
     Pick("restore")
+    assert(questions[#questions] == "Bring back the spells you removed from the built-in bars for this specialization (1)?"
+        and Asked("Restore"), "bringing removed spells back must ask first")
     assert(not Lists().hidden[62] and Page.note == "Brought back the removed spells (1)." and Page.undo, "show removed spells")
     Page.RunUndo()
     assert(Config().listsData == hiddenNow, "undo did not hide the spells again")
@@ -2531,14 +2570,71 @@ do
     potionItems[9011], potionItems[9012], potionItems[9013], SPELLS[7744], SPELLS[20600] = nil, nil, nil, nil, nil
     M.RequestRefresh()
 end
+-- Buff Reminders' ID fields open this picker to choose one ID (UX12 SO-35): the usable
+-- items in the bags or the known spells, or a typed ID; no bar, list or runtime logic.
+do
+    local chunk = assert(loadfile(root .. "/MSUF_Suite_Options/Pages/BuffReminders/BuffRemindersEditor.lua"))
+    setfenv(chunk, strict)
+    chunk("MSUF_Suite_Options", P)
+    local previousBook, bank, blocked = C_SpellBook, Enum.SpellBookSpellBank, Page.EditorBlocked
+    Enum.SpellBookSpellBank, SPELLS[700101] = { Player = 1 }, { "Test Shield", 1101 }
+    C_SpellBook = {
+        GetNumSpellBookSkillLines = function() return 1 end,
+        GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = 1 } end,
+        GetSpellBookItemInfo = function() return { spellID = 700101 } end,
+        IsSpellKnown = function() return true end,
+    }
+    potionBags[0] = { 9031, 9032 }
+    potionItems[9031], potionItems[9032] = { name = "Test Flask", cached = true, spell = 70031 }, { name = "Rock", cached = true }
+    Page.EditorBlocked = function() return "runtime not loaded" end
+    local picked, note = {}, nil
+    local body = Widget("Frame")
+    local function Pick(id)
+        picked[#picked + 1] = id
+        return note
+    end
+    local function Row(key)
+        for _, row in ipairs(pick.rows) do if row.shown and row.item and row.item.key == key then return row end end
+    end
+    local item = P.ReminderEditor.ChooseButton(ctx, Widget("EditBox", body), "item", nil, Pick)
+    Fire(item, "OnClick")
+    assert(pick.shown and pick.choose and pick.anchor == item and pick.title.text == "Choose an item"
+        and not pick.addB.shown and not pick.hint.shown and not pick.inBags.shown,
+        "Choose must open the picker for one item, without the Cooldown Manager runtime")
+    assert(Row(9031) and not Row(9032), "only usable bag items are offered")
+    Fire(Row(9031), "OnClick")
+    assert(picked[1] == 9031 and not pick.shown, "a picked item must fill its field and close the picker")
+    Fire(item, "OnClick")
+    pick.idBox:SetText("9031")
+    Fire(pick.idBox, "OnTextChanged", true)
+    assert(pick.addA.enabled, "a typed item ID must be choosable")
+    Fire(pick.addA, "OnClick")
+    assert(picked[2] == 9031 and not pick.shown, "a typed item ID must fill its field")
+    local spell = P.ReminderEditor.ChooseButton(ctx, Widget("EditBox", body), "spell", nil, Pick)
+    note = "This reminder is already listed."
+    Fire(spell, "OnClick")
+    assert(pick.title.text == "Choose a spell" and Row(700101), "Choose must offer the known spells")
+    Fire(Row(700101), "OnClick")
+    assert(picked[3] == 700101 and pick.shown and pick.note.text == note, "a refused pick must stay open and say why")
+    Fire(pick.close, "OnClick")
+    Page.EditorBlocked = blocked
+    assert(Page.TogglePicker(grid.plus) and not pick.choose and pick.addB.shown and pick.hint.shown,
+        "the Cooldown Manager's own picker must come back whole")
+    Fire(pick.close, "OnClick")
+    C_SpellBook, Enum.SpellBookSpellBank, SPELLS[700101] = previousBook, bank, nil
+    potionBags[0], potionItems[9031], potionItems[9032] = nil, nil, nil
+    M.RequestRefresh()
+end
 picker.set("ess")
 assert(not pop.shown, "changing the bar closes the popover")
 M.RequestRefresh()
 
 do
     local confirm, skinShape = P.Confirm, Suite.HostBridge.IconSkinShape
-    local asked, accept
-    P.Confirm = function(key, text, callback) asked, accept = text, callback end
+    local asked, accept, verb, cancel
+    P.Confirm = function(key, text, callback, acceptLabel, cancelLabel)
+        asked, accept, verb, cancel = text, callback, acceptLabel, cancelLabel
+    end
     local border, masque = Control("showIconBorder"), Control("masque")
     local cdm = Config()
     local previous = { ess_iconShape = cdm.ess_iconShape, ess_showIconBorder = cdm.ess_showIconBorder,
@@ -2549,8 +2645,8 @@ do
         "turning the border back on restores the skin's shape")
     cdm.uti_showIconBorder = true
     border.set(false)
-    assert(cdm.ess_showIconBorder and accept and asked:find("Icon skins and Masque", 1, true),
-        "disabling borders must wait for an explicit confirmation")
+    assert(cdm.ess_showIconBorder and accept and asked:find("Icon skins and Masque", 1, true)
+        and verb == "Turn off" and cancel == "Cancel", "disabling borders must wait for an explicit confirmation")
     accept = nil -- Cancel/escape does not invoke the dialog's accept callback.
     assert(cdm.ess_showIconBorder)
     border.set(false)
@@ -2560,8 +2656,8 @@ do
     picker.set("ess")
     cdm.ess_masque, accept = false, nil
     masque.set(true)
-    assert(not cdm.ess_masque and not cdm.ess_showIconBorder and accept and asked:find("require", 1, true),
-        "Masque must check the border before applying")
+    assert(not cdm.ess_masque and not cdm.ess_showIconBorder and accept and asked:find("require", 1, true)
+        and verb == "Turn on" and cancel == "Cancel", "Masque must check the border before applying")
     local getConfig = S.Config
     S.Config = function(id) return id == "cooldownManager" and {} or getConfig(id) end
     accept()
@@ -2587,7 +2683,7 @@ end
 do
     local SEPARATOR = " - "
     local HINT = "Click HUD or preview icons to edit; + adds spells."
-    local TIP = "Click: settings" .. SEPARATOR .. "Drag: reorder" .. SEPARATOR .. "Middle-click: remove"
+    local TIP = "Left-click: settings" .. SEPARATOR .. "Drag: reorder" .. SEPARATOR .. "Middle-click: remove"
     local listsBefore = Config().listsData
     local hits, drag, canvas = ui.hits, ui.drag, runtime.frame
     local function Idle()
@@ -3005,7 +3101,7 @@ do
     local beforeCustomClick, customSelection = historyWrites, Page.selected
     local customMenu = BarMenu(ui.chips.c1, "LeftButton")
     assert(Page.selected == "c1" and Page.menuSlot == "c1" and Config().c1_on
-        and historyWrites == beforeCustomClick and customMenu.values[5].value == "delete",
+        and historyWrites == beforeCustomClick and customMenu.values[4].value == "delete",
         "left-click must select the custom bar and expose Delete without changing its settings")
     Page.Select(customSelection)
 end
@@ -3013,10 +3109,10 @@ local menu = BarMenu(ui.chips.c1, "RightButton")
 local menuValues = {}
 for i, item in ipairs(menu.values) do menuValues[i] = tostring(item.value) end
 assert(Page.selected == "c2" and table.concat(menuValues, ",")
-    == "hide,rename,move,reset,delete,copy,copy:ess,copy:uti,copy:def,copy:ext,copy:buf,copy:bar,copy:c2"
-    and menu.values[1].text == "Disable this bar"
-    and menu.values[6].header and menu.values[7].translate == false and menu.values[7].text == "Essential cooldowns"
-    and not menu.values[3].disabled and menu.values[5].tooltip:find("undo", 1, true),
+    == "hide,rename,reset,delete,copy,copy:ess,copy:uti,copy:def,copy:ext,copy:buf,copy:bar,copy:c2"
+    and menu.values[1].text == "Hide this bar" and menu.values[3].text == "Reset this bar"
+    and menu.values[5].header and menu.values[6].translate == false and menu.values[6].text == "Essential cooldowns"
+    and not menu.values[3].disabled and menu.values[4].tooltip:find("undo", 1, true),
     "bar actions of a custom bar: " .. table.concat(menuValues, ","))
 for _, item in ipairs(menu.values) do
     assert((item.destructive == true) == (item.value == "delete"), "only Delete should have the destructive style")
@@ -3026,6 +3122,8 @@ Config().buf_zoom, Config().buf_border, Config().buf_size = 20, 3, 30
 local c1Anchor, c1Name = Config().c1_anchor, Config().c1_name
 writes = historyWrites
 menu.onSelect("copy:buf")
+assert(questions[#questions] == "Replace the settings of Buffs 1 with those of Buffs? Name, type and position stay."
+    and Asked("Replace"), "copying over a bar's settings must ask first")
 assert(Config().c1_zoom == 20 and Config().c1_border == 3 and Config().c1_size == 30 and Config().c1_kind == 2
     and Config().c1_anchor == c1Anchor and Config().c1_name == c1Name and Config().c1_on and historyWrites == writes + 1,
     "copying bar settings failed")
@@ -3037,6 +3135,8 @@ Config().buf_zoom, Config().buf_border = 8, 1
 -- Reset, and an Undo refused once the bar changed since.
 Config().c1_size = 50
 BarMenu(ui.chips.c1, "RightButton").onSelect("reset")
+assert(questions[#questions] == "Reset Buffs 1 to its defaults? Name, type and spells stay." and Asked("Reset"),
+    "Reset this bar must ask first")
 assert(Config().c1_size == 36 and Config().c1_name == c1Name and Config().c1_on and Page.undo, "reset this bar failed")
 Config().c1_size = 44
 Page.RunUndo()
@@ -3050,10 +3150,10 @@ local utiPoints = ui.chips.buf.points
 M.RequestRefresh()
 assert(ui.chips.buf.points == utiPoints, "a repaint of the same strip moved its chips")
 menu = BarMenu(ui.chips.uti, "RightButton")
-assert(menu.values[1].value == "show" and menu.values[1].text == "Enable this bar"
-    and menu.values[2].value == "move" and menu.values[2].disabled
-    and menu.values[2].tooltip == "Enable this bar first." and menu.values[4].value == "copy",
-    "a disabled bar offers Enable and cannot move")
+assert(menu.values[1].value == "show" and menu.values[1].text == "Show this bar"
+    and menu.values[2].value == "reset" and menu.values[3].value == "copy",
+    "a hidden bar offers Show this bar; moving is Edit Mode's")
+for _, item in ipairs(menu.values) do assert(item.value ~= "move", "the bar actions still offer a move") end
 assert(menu.values[5] and not menu.values[5].destructive, "reopening on a built-in bar must clear the destructive style")
 menu.onSelect("show")
 assert(Config().uti_on, "showing a bar failed")
@@ -3071,6 +3171,8 @@ writes = historyWrites
 BarMenu(actionsButton)
 assert(Page.menuSlot == "c1", "Basics actions must still target the selected bar")
 BarMenu(ui.chips.c1, "LeftButton").onSelect("delete")
+assert(questions[#questions] == "Delete Buffs 1 with its settings and its spells in every specialization?"
+    and Asked("Delete"), "deleting a bar must ask first")
 assert(not Config().c1_on and Config().c1_name == "" and Config().c1_kind == 1 and not Lists().specs[62].c1
     and Page.selected == "ess" and historyWrites == writes + 1 and Page.note == "Deleted Buffs 1.", "deleting a bar failed")
 M.RequestRefresh()
@@ -3109,7 +3211,7 @@ do
     for key, value in pairs(Config()) do before[key] = value end
     writes = historyWrites
     assert(M.ResetPageToDefaults(PAGE) and historyWrites == writes + 1, "the page Reset was not one history entry")
-    assert(Page.note == L["The cooldown manager was reset: settings, spell lists and spell options."] and Page.undo,
+    assert(Page.note == L["Cooldown Manager was reset: settings, spell lists and spell options."] and Page.undo,
         "the page Reset showed no Undo line")
     -- Catalog defaults, with the shared look on top as on every page Reset.
     local expected = {}
@@ -3135,7 +3237,7 @@ do
     local function Note(section)
         for _, child in ipairs(section.children or {}) do
             if child.kind == "FontString" and type(child.text) == "string"
-                and (child.text:find("Turn the cooldown manager on", 1, true) or child.text:find("Not used by", 1, true)
+                and (child.text:find("Turn on the Cooldown Manager switch", 1, true) or child.text:find("Not used by", 1, true)
                     or child.text:find("Greyed", 1, true) or child.text:find("own options", 1, true)) then
                 return child.text
             end
@@ -3151,7 +3253,8 @@ do
     assert(text._msuf2CollapsibleEntry.label.text == "Text: Buff bars", "the text switches apply to timer bars too")
     Config().enabled = false
     M.RequestRefresh()
-    assert(Note(ctx.sections[2]) == "Turn the cooldown manager on in Basics to edit these.", "module off: " .. Note(ctx.sections[2]))
+    assert(Note(ctx.sections[2]) == "Turn on the Cooldown Manager switch at the top to edit these.",
+        "module off: " .. Note(ctx.sections[2]))
     Config().enabled = true
     Page.Select("ess")
     M.RequestRefresh()
@@ -3186,24 +3289,12 @@ assert(Page.Summary("uti"):find("anchor off; takes the place of Essential cooldo
     "summary hides that the parent bar is off: " .. Page.Summary("uti"))
 assert(Page.Summary("buf"):find("Utility cooldowns", 1, true) and not Page.Summary("buf"):find("(off)", 1, true),
     "a bar on a shown parent is attached as usual")
-local opened
-S.OpenEditMode = function(_, element, strict, popup)
-    assert(strict and popup, "the selected Edit Mode mover must open with its size controls")
-    opened = element
-    return false
-end
+-- Moving a bar is the host toolbar's Edit Mode (UX12 D2): no page button opens a mover.
 Page.selected = "ess"
 M.RequestRefresh()
-local move = registered["menu2." .. PAGE .. ".cooldownManager.action.move"]
-assert(move and not move.enabled, "an off bar cannot move")
-Fire(move, "OnClick")
-assert(opened == nil, "an off bar must not open another mover")
+assert(registered["menu2." .. PAGE .. ".cooldownManager.action.move"] == nil and Page.MoveTarget == nil,
+    "the page still has its own Edit Mode button")
 Config().ess_on = true
-assert(Page.Select("uti"))
-assert(move.enabled)
-Fire(move, "OnClick")
-assert(opened == "uti", "Edit Mode must open on the requested bar")
-S.OpenEditMode = nil
 Page.selected = "c1"
 M.RequestRefresh()
 Fire(ui.chips.ess, "OnClick")

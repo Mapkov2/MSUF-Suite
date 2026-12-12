@@ -240,8 +240,8 @@ for _, label in ipairs({ "Shaded surfaces", "Light direction", "Shading strength
     assert(SearchRecord(label).expert == true,
         "a result for a control Guided mode hides does not switch to Expert: " .. label)
 end
-for _, label in ipairs({ "Style preset", "Window opacity", "Button style", "Micro Bar style",
-    "Verified item icon borders", "Color palette (colors only)", "Find a color or UI element..." }) do
+for _, label in ipairs({ "Style", "Window opacity", "Button style", "Micro Bar style",
+    "Verified item icon borders", "Color palette (colors only)", "Find a color or UI element…" }) do
     assert(SearchRecord(label).expert == false, "a result for a Guided control switches to Expert: " .. label)
 end
 for line in ReadFile("MSUF_Suite_Skin_Options/MSUF_Suite_Skin_Options_Mainline.toc"):gmatch("[^\n]+") do

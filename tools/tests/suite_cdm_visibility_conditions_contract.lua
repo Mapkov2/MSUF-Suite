@@ -187,7 +187,7 @@ local VIS = CDM.VIS
 local NEW = {
     { "hideResting", "Hide while resting", false }, { "hideSolo", "Hide when not in a group", false },
     { "hideWorld", "Hide outside instances", false }, { "hideFlying", "Hide while flying", false },
-    { "hideDead", "Hide while dead", false }, { "hiddenAlpha", "Opacity while hidden (percent)", 0 },
+    { "hideDead", "Hide while dead", false }, { "hiddenAlpha", "Opacity while hidden (%)", 0 },
     { "hoverShow", "Show on mouseover", false }, { "fadeTime", "Fade time (seconds)", 0 },
 }
 for _, slot in ipairs(CDM.SLOTS) do

@@ -193,7 +193,7 @@ end
 local retail, retailCommand = Load(false)
 retailCommand("on")
 Check(not retail.DevQuestTurnIn and #frames == 0, "Retail started the Forever quest diagnostic")
-Check(lines[#lines] == "This diagnostic setting is unavailable on this client.", "Retail quest slash did not explain unavailability")
+Check(lines[#lines] == "Not available on this client.", "Retail quest slash did not explain unavailability")
 local suite, command = Load(true)
 Event("QUEST_COMPLETE")
 Check(reads == 0 and not suite.RootDB.devQuestTurnIn, "probe observed a quest before opt-in")

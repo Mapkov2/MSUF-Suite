@@ -206,6 +206,7 @@ do
     Check(#hooks == 2, "appearance hooks accumulated")
     local refresh, refreshes = suite.InstallerAppearance.Refresh, 0
     suite.InstallerAppearance.Refresh = function() refreshes = refreshes + 1; refresh() end
+    frame.next.scripts.OnClick() -- the preset step lights the first progress segment; Welcome is no step
     for _, index in ipairs({ 1, 2, 3, 1 }) do
         local before = refreshes
         setLook(index)
@@ -248,8 +249,7 @@ do
     SameColor(frame.next.fill, Hex(suite, "675e40"), "primary hovered action")
     frame.next.scripts.OnLeave(frame.next)
     SameColor(frame.next.edge, gold, "primary after leave")
-    frame.next.scripts.OnClick()
-    Check(frame.preMidnight.mark:GetText() == suite.Text("SELECTED"), "appearance changed the layout selection")
+    Check(frame.preMidnight.mark:GetText() == suite.Text("Selected"), "appearance changed the layout selection")
     Check(frame.preMidnight.suiteSelectionMarker:IsShown() and not frame.blizzard.suiteSelectionMarker:IsShown(),
         "layout selection has no independent accent marker")
     frame.modernDark.scripts.OnClick()

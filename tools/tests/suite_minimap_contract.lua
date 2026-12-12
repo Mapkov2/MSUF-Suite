@@ -232,6 +232,12 @@ do
     check(disc.shown and not edges[1].shown and disc.width == discSize and disc.height == discSize, "round border disc")
     check(H.Near(disc.vertex[2], 0.4) and disc.texture:find("Circle.tga", 1, true), "disc art and tint")
     check(MM.shadows[1].disc.shown and not MM.shadows[1].edges[1].shown, "round shadow follows map shape")
+    -- The shadow's switch (E19): off hides it and keeps its size, on brings it back as it was.
+    assert(S.Set("minimap", "shadowShown", false))
+    check(not MM.shadows[1].disc.shown and MM.host.clampInsets[1] == -3 and S.Config("minimap").shadowSize == 9,
+        "Show outer shadow off did not hide the shadow, or lost its size")
+    assert(S.Set("minimap", "shadowShown", true))
+    check(MM.shadows[1].disc.shown, "Show outer shadow on did not bring the shadow back")
     assert(S.Set("minimap", "shadowSize", 0))
     check(not MM.shadows[1].disc.shown and MM.host.clampInsets[1] == -3, "shadow can be removed")
     assert(S.Set("minimap", "borderSize", 0))

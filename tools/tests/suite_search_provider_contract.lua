@@ -1162,7 +1162,7 @@ do
             "could not open the group finder section")
         OpenMail("Mail indicator")
 
-        for _, offset in ipairs({ "Mail horizontal offset", "Mail vertical offset" }) do
+        for _, offset in ipairs({ "Mail horizontal position", "Mail vertical position" }) do
             local row = Check(api.SearchPages(offset)[1], "missing Minimap position result")
             local selected, anchored, exact =
                 api.OpenSearchTarget(row.key, offset, row.label, row.anchor, row.route, row.exactTarget)

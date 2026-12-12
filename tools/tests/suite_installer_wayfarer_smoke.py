@@ -54,7 +54,7 @@ for _, forever in ipairs({ false, true }) do
     window.next.scripts.OnClick()
     window.colors[2].scripts.OnClick()
     window.wayfarer.scripts.OnClick()
-    assert(window.wayfarer:IsShown() and window.wayfarer.mark:GetText() == Suite.Text("SELECTED"))
+    assert(window.wayfarer:IsShown() and window.wayfarer.mark:GetText() == Suite.Text("Selected"))
     assert(not window.colors[2]:IsShown() and window.colorChoice == "authored")
     assert(MSUF_DB == previous and Suite.Database.GetActiveProfileName() == "Default")
 

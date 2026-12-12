@@ -86,7 +86,7 @@ local anchorChoices = P.Suite.HostBridge.EditAnchorChoices("external:msufsuite.b
 Check(#anchorChoices > 1 and anchorChoices[1].value == "", "disabled runtime modules lost their anchor picker")
 Check(anchorRow and anchorRow.kind == "dropdown" and #anchorRow.values() > 1,
     "the anchor setting is not a usable target dropdown")
-Check(pointRow and pointRow.label == P.Tr("Reminder point"), "own reminder point was not labeled")
+Check(pointRow and pointRow.label == P.Tr("Anchor on screen"), "own reminder point was not labeled")
 local savedAnchor = anchorRow.get()
 anchorRow.set("player")
 Check(anchorRow.get() == "player" and P.Get("buffReminders", "anchorTarget") == "player", "selected anchor was not saved by key")

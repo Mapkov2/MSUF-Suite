@@ -18,7 +18,7 @@ S.ToolListWindow = {
     Refresh = function() end, Close = function() end,
     Edit = function(owner, spec) window.editOwner, window.edit = owner, spec end,
 }
-S.Confirm = function(_, data) assert(type(data) == "table"); window.confirm = data.callback end
+S.Confirm = function(_, data) assert(type(data) == "table"); window.confirm, window.question = data.callback, data end
 S.Open = function(id) window.opened = id end
 E:Load("MSUF_Suite_Modules/SuiteNotices.lua")
 local history = E:Start("notificationHistory", { limit = 10, mergeSeconds = 60 })
@@ -127,6 +127,9 @@ assert(setPoint.map == 84 and setPoint.x == .25 and tracked, "explicit activatio
 window.spec.actions[2].run(waypoints, nil, window)
 assert(#points == 1, "restricted map pin ignored")
 window.spec.actions[5].run(waypoints, rows[1]); local previous = NS.DB; NS.DB = {}
+local question = window.question
+assert(question.text == "Remove saved waypoint \"%s\"?" and question.text_arg1 == rows[1].point.name and question.text_arg1 ~= nil
+    and question.acceptText == "Remove" and question.cancelText == "Cancel", "the remove question does not name the waypoint")
 window.confirm(); assert(#points == 1, "stale remove confirmation rejected")
 NS.DB = previous
 

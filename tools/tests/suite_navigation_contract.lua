@@ -316,7 +316,8 @@ assert(M.PageHasReset("suite_bags") == true and M.PageHasReset("suite_skin") == 
 
 ------------------------------------------------------------------ availability and unavailable pages
 do
-    local notice = "You need to turn on the module in Blizzard's AddOn list"
+    local notice = "Turned off in the game's AddOns list."
+    local pageNotice = "%s is turned off in the game's AddOns list.\nTurn it on there: game menu \226\128\186 AddOns."
     local addonForPage = {
         suite_bags = "MSUF_Suite_Bags", suite_qualityOfLife = "MSUF_Suite_QualityOfLife",
         suite_hud = "MSUF_Suite_HUD", suite_skin = "MSUF_Suite_Skin",
@@ -353,17 +354,21 @@ do
             local graphics = key == "suite_qualityOfLife"
             local actions = (key == "suite_skin" or graphics) and 2 or 0
             if graphics then
-                assert(ctx.height > 62 and #ctx.sections == 1
+                assert(ctx.height > 98 and #ctx.sections == 1
                     and ctx.sections[1].sectionId == "suite_qualityOfLife_graphics_performance",
                     "disabled QoL lost its graphics recovery accordion")
             else
-                assert(ctx.height == (actions > 0 and 122 or 62), key .. ": notice has no content height: "
+                assert(ctx.height == (actions > 0 and 158 or 98), key .. ": notice has no content height: "
                     .. tostring(ctx.height))
             end
-            assert(fonts[before + 1] and fonts[before + 1].text == notice and fonts[before + 1].parent == ctx.wrapper,
+            local shown = fonts[before + 1]
+            assert(shown and shown.text == pageNotice:format(rows[key].label) and shown.parent == ctx.wrapper,
                 key .. ": unavailable page must show the AddOn notice first")
-            assert(#buttons - buttonsBefore == actions, key .. ": unavailable page shows the wrong actions")
-            for index = buttonsBefore + 1, #buttons do
+            -- "Reload" comes first and stays hidden until the AddOn is turned on.
+            local reload = buttons[buttonsBefore + 1]
+            assert(#buttons - buttonsBefore == actions + 1 and reload.label == "Reload" and reload.parent == ctx.wrapper
+                and reload.shown == false, key .. ": unavailable page shows the wrong actions")
+            for index = buttonsBefore + 2, #buttons do
                 if graphics then
                     assert(buttons[index].parent == ctx.sections[1] and (buttons[index].label == "Apply graphics preset"
                         or buttons[index].label == "Restore previous graphics settings"), "disabled QoL shows another action")
@@ -668,6 +673,33 @@ S.Open("bags")
 assert(Suite.Menu.Open())
 assert(opened[1] == "home" and opened[2] == "suite_bags" and opened[3] == "home",
     "/msuite must open the MSUF dashboard: " .. table.concat(opened, ","))
+
+-- /msuite setup is the /msufsuite way in; /msuite help, and any other word after either command, lists the
+-- Suite commands, long form first, from one list.
+do
+    local chat, previous = {}, Suite.PrintChatMessage
+    Suite.PrintChatMessage = function(_, text) chat[#chat + 1] = text end
+    local install, setups = SlashCmdList.MSUFSUITEINSTALL, 0
+    SlashCmdList.MSUFSUITEINSTALL = function(message) setups = setups + 1 assert(message == "") end
+    SlashCmdList.MSUFSUITE(" Setup ")
+    assert(setups == 1 and #chat == 0, "/msuite setup did not take the /msufsuite way in")
+    SlashCmdList.MSUFSUITEINSTALL = install
+    SlashCmdList.MSUFSUITE("help")
+    local help = table.concat(chat, "\n")
+    assert(chat[1] == "MSUF Suite: " .. Suite.Text("Commands:") and help:find("\nMSUF Suite: /msuite - ", 1, true)
+        and help:find("\nMSUF Suite: /msuite setup (/msufsuite) - ", 1, true) and help:find("/msufplan (/plan) - ", 1, true)
+        and help:find("/msufloot settings | test | last - ", 1, true) and help:find("/msufmacro - ", 1, true),
+        "/msuite help does not list the Suite commands:\n" .. help)
+    assert(not help:find("/msufraid", 1, true), "the command of a module that is off was listed")
+    local lines = #chat
+    install(" sideways ")
+    assert(#chat == 2 * lines and chat[lines + 1] == chat[1], "/msufsuite with an unknown word did not list the commands")
+    SlashCmdList.MSUFSUITE("anything")
+    assert(#chat == 3 * lines, "/msuite with an unknown word did not list the commands")
+    assert(SLASH_MSUFSUITE1 == "/msuite" and SLASH_MSUFSUITEINSTALL1 == "/msufsuite" and SLASH_MSUFPLANNER1 == "/plan"
+        and SLASH_MSUFPLANNER2 == "/msufplan", "a Suite command name changed")
+    Suite.PrintChatMessage = previous
+end
 
 ------------------------------------------------------------------ first-run order
 do

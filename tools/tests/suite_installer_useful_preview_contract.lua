@@ -57,7 +57,7 @@ for _, forever in ipairs({ false, true }) do
     local mapRow = Row(window, "minimap")
     assert(mapRow:IsShown() and mapRow.focus:IsShown(), "the clicked module is not identified in the list")
     mapRow.scripts.OnClick()
-    assert(not Region(panel, "minimap") and panel.info:GetText():find("OFF", 1, true),
+    assert(not Region(panel, "minimap") and panel.info:GetText():find("Off", 1, true),
         "disabled module remains visible or its selected state is lost")
     assert(profile.suite.modules.minimap.enabled, "module selection edited the cached factory")
     mapRow.scripts.OnClick()
@@ -72,7 +72,10 @@ for _, forever in ipairs({ false, true }) do
     assert(last.focus:IsShown(), "the focused module was not marked")
     window.next.scripts.OnClick() -- scale
     assert(panel:IsShown() and window.scaleToggle:IsShown(), "scaling lost the decision preview")
+    for _ = 1, 3 do window.back.scripts.OnClick() end -- the preset step holds the keep-frames switch
+    assert(window.keepFrames:IsShown(), "the keep-frames switch is not on the preset step")
     window.keepFrames.scripts.OnClick()
+    for _ = 1, 3 do window.next.scripts.OnClick() end -- scale
     local player = assert(Region(panel, "frames", "Player"), "current frames were replaced by no data")
     local expected = 312 / 1920
     assert(math.abs(player.point[4] - 67 * expected) < .000001

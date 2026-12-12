@@ -323,7 +323,7 @@ Click(1, "LeftButton")
 Check(picked[1] == 1 and #bought == 1, "a left click did not pick the offer up")
 Click(2, "RightButton")
 Check(#bought == 1 and Confirmation() and Confirmation().text == "Buy item:2 for 50 |T777|t Valorstones?"
-    and Confirmation().acceptText == "Yes" and Confirmation().cancelText == "No" and Confirmation().alert,
+    and Confirmation().acceptText == "Buy" and Confirmation().cancelText == "Cancel" and Confirmation().alert,
     "a currency purchase did not ask first")
 dialogs.Accept(Confirmation())
 Check(bought[2][1] == 2, "the confirmed currency purchase was not bought")
@@ -401,7 +401,8 @@ Check(#picked == 3 and picked[3] == 0 and #bought == 4, "dropping a bag item on 
 purchase = { refundSeconds = 3600, money = 5000, itemCount = 0, currencyCount = 0 }
 Click(2, "RightButton")
 Check(#picked == 3 and #bought == 4 and Confirmation()
-    and Confirmation().text == "Refund bagitem for its purchase price?", "a refundable item was sold without asking")
+    and Confirmation().text == "Refund bagitem for its purchase price?" and Confirmation().acceptText == "Refund"
+    and Confirmation().cancelText == "Cancel", "a refundable item was sold without asking or without Refund and Cancel")
 dialogs.Accept(Confirmation())
 Check(refunds[1] and refunds[1][1] == 0 and refunds[1][2] == 3 and refunds[1][3] == false, "the accepted refund did not run")
 -- A release over a row is the row's click; over the list itself it sells.

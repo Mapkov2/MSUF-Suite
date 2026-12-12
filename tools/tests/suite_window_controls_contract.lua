@@ -1309,26 +1309,25 @@ do
         "a secret SetAlpha argument was overwritten by the caption")
     -- Guild, the AddOn list and Settings show Blizzard's buttons again while
     -- they open, past any alpha write: the next frame of the opening fades
-    -- them again, and says so once in chat.
+    -- them again and marks the window (its opening is watched from then on);
+    -- nothing of it reaches the player's chat.
     Check(watcher.shown, "the opening window is not looked at")
     close.alpha, art.alpha = 1, 1
     Watch(0.02)
     Check(close.alpha == 0 and art.alpha == 0, "Blizzard's X stayed visible after the window opened")
-    local function Reports()
-        local found = {}
+    local mapState = NS.WindowControls.states[map]
+    local function Chatted()
         for _, message in ipairs(printed) do
-            if message:find("caption check: WorldMapFrame", 1, true) then found[#found + 1] = message end
+            if message:find("caption check", 1, true) then return true end
         end
-        return found
+        return false
     end
-    Check(#Reports() == 1 and Reports()[1]:find("WorldMapFrame 0.02s, X alpha 1.00, faded true", 1, true),
-        "the opening did not report Blizzard's X under the cells")
-    -- Under the pointer it fades at once, without a second report.
+    Check(mapState.reported == true and not Chatted(), "the opening did not mark Blizzard's X, or told the chat")
+    -- Under the pointer it fades at once.
     close.alpha = 1
     for _, enter in ipairs(close.hooks.OnEnter) do enter(close) end
-    Check(close.alpha == 0 and #Reports() == 1, "Blizzard's X stayed visible under the pointer")
+    Check(close.alpha == 0 and not Chatted(), "Blizzard's X stayed visible under the pointer")
     -- Back without its fade (the caption let it go) under a shown cell: faded too.
-    local mapState = NS.WindowControls.states[map]
     corner.alpha = privateAlpha -- native changes can bypass the hooked setter
     NS.WindowControlChrome.HideCaption(mapState)
     Check(rawequal(privateArt.alpha, privateAlpha), "release restored a stale public alpha over a private one")

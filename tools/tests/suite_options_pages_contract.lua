@@ -519,7 +519,10 @@ do
             if widget.meta and widget.meta.settingKey == "msufsuite.dataTexts.bar1Slot1MenuLabel" then return widget end
         end
     end
-    assert(not CaptionInput(), "an unrelated slot built the menu caption editor")
+    -- Owner D4 (UX12 E2): on another data the caption row stays findable but greyed, never editable.
+    local early = CaptionInput()
+    assert(not early or early.enabled == false or early.IsEnabled and not early:IsEnabled(),
+        "an unrelated slot offered an editable menu caption")
     local config = S.Config("dataTexts")
     assert(NS.Set("dataTexts", "bar1Slot1", source.microMenu))
     for _, refresh in ipairs(ctx.refreshers) do refresh() end

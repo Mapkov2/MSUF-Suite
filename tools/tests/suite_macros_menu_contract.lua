@@ -110,6 +110,8 @@ NS.Client = { IsAddOnLoaded = function() return true end, isForever = arg[2] == 
 local color = { 1, 1, 1, 1 }
 local P = { Suite = NS, Tr = function(text) return text end, Combat = function() return combat end,
     Meta = function() return {} end, M = {}, S = {}, W = {}, T = { colors = { text = color, muted = color } }, HM = {} }
+-- The theme sizes the page reads (Menu/Bridge.lua sets them in the game).
+P.T.spacing, P.T.controlHeights = { hairline = 1 }, { button = 24, input = 26 }
 assert(loadfile(root .. "/MSUF_Suite_Options/Menu/Workspace.lua"))("MSUF_Suite_Options", P)
 function P.Text(parent, text) local result = Frame(parent) result.text = text return result end
 function P.T.Button(parent, text) return P.Text(parent, text) end
@@ -442,10 +444,20 @@ page.document.name = "Retained draft"
 page.document.steps[1].branches[1].value = "Kick"
 page.tab = "rules"
 page.Render()
+-- SO-37: the name field shows its limit; each button says what it does to WoW's macro list, and the drag hint
+-- what the macro still needs before it can go on an action bar.
+local macroButtons = page.ui.pools.button
+assert(page.ui.pools.label["name:label"].text:find("16", 1, true), "the name field hides its 16-character limit")
+assert(macroButtons["save-draft"].text == "Save draft in MSUF only" and macroButtons.publish.text == "Add to WoW macros"
+    and macroButtons.pickup.text == "Put on an action bar", "the macro buttons do not say what they do to WoW's macro list")
+assert(page.ui.dragLabel.text == "Add to WoW macros first", "the drag hint does not say that the WoW macro is missing")
 page.ui.pools.button["save-draft"].action()
 assert(serial == 1 and publications == 0, "save draft is separate from publishing")
 page.ui.pools.button["publish"].action()
 assert(publications == 1, "explicit publish")
+page.Render()
+assert(macroButtons.publish.text == "Update in WoW macros" and page.ui.dragLabel.text == "Drag to an action bar",
+    "after the first publish the buttons still offer to create the WoW macro")
 assert(page.pickupReady and native[1].icon == page.document.icon, "saved icon matches draggable macro")
 page.ui.pools.button["tab:library"].action()
 page.ui.pools.button["tab:rules"].action()

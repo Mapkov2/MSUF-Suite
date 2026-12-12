@@ -8,7 +8,7 @@ local root = assert(arg[1], "repository root required")
 arg[2], arg[3] = arg[2] or "Mainline", arg[3] or "enUS"
 dofile(root .. "/tools/tests/suite_bh3_state_support.lua").Run("suite_search_findability_contract.lua", [=[
 local LABELS = { "Hide while resting", "Hide when not in a group", "Hide outside instances", "Hide while flying",
-    "Hide while dead", "Opacity while hidden (percent)", "Show on mouseover", "Fade time (seconds)" }
+    "Hide while dead", "Opacity while hidden (%)", "Show on mouseover", "Fade time (seconds)" }
 for _, english in ipairs(LABELS) do
     local label = P.Tr(english)
     local row

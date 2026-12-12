@@ -89,7 +89,7 @@ local function MenuOpen()
     end
 end
 vm, kb, calls = Measure("menu-open-20-skins", MenuOpen, PrepareMenu)
-B.Limit(kb, 380, "cold menu lazy motion")
+B.Limit(kb, 355, "cold menu lazy motion")
 for _, current in ipairs(menuStates) do
     if not os.getenv("SUITE_A4_MEASURE_ONLY") then
         assert(not current.paletteMotion.channels, "idle palette allocated spring channels")

@@ -283,7 +283,7 @@ for _, forever in ipairs({ false }) do
     local window = MSUFSuiteInstallFrame
     window.next.scripts.OnClick()
     window.preMidnight.scripts.OnClick()
-    assert(window.preMidnight.mark.text == Suite.Text("SELECTED"))
+    assert(window.preMidnight.mark.text == Suite.Text("Selected"))
     assert(MSUF_ActiveProfile == "Default" and Suite.DB == prior, "preview installed the layout")
     local frames = assert(Suite.HostBridge.FactoryFramePreview("preMidnight"))
     assert(frames.general.enablePlayerCastbar and frames.general.castbarPlayerMatchWidth == "utility"

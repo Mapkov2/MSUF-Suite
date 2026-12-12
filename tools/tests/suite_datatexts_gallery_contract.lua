@@ -219,13 +219,17 @@ local previewSlot = preview.slots[1]
 assert(previewSlot.dataCompass.showing and not previewSlot.label:IsShown(), "the panel preview lost the compass strip")
 assert(P.Suite.Compass.SlotText(previewSlot) == "90\194\176", "the preview did not use the static sample")
 
--- 5. The menu button label shows only on a Micro Menu place (search follows); the sound row too.
+-- 5. Owner D4 (UX12 E2): the menu label and sound rows stay listed and findable on every place; on a place
+-- that is not a Micro Menu they are greyed and say why. On a Micro Menu place they work.
 local soundKey, labelKey = prefix .. "Slot1MenuSound", prefix .. "Slot1MenuLabel"
 assert(mod.nav.SelectPart("place1", { tab = "all", group = "menu" }) ~= false)
 mw:RunTimers(200)
-assert(not RowControl(labelKey) and not FindSetting(Shell().inspector, labelKey),
-    "the compass slot offered the menu label setting")
-assert(not mod.nav.Reveal(labelKey, { quiet = true }), "search landed on a row the compass place does not show")
+local greyed = RowControl(soundKey)
+assert(greyed and not greyed:IsEnabled(), "the compass place hid the menu sound row or left it editable")
+local open, why = P.Gates[ID](nil, labelKey)
+assert(open == false and why and why:find("Micro menu", 1, true), "the greyed menu label row does not say why")
+assert(mod.nav.Reveal(labelKey, { quiet = true }), "search did not land on the greyed menu label row")
+mw:RunTimers(200)
 assert(P.S.Set(ID, prefix .. "Slot1", P.Suite.DataTextSourceIndex.microMenu))
 mw:RunTimers(1000)
 assert(mod.nav.Reveal(labelKey, { quiet = true }), "the Micro Menu place did not reveal its menu label")
@@ -237,6 +241,19 @@ local target = P.DataTextSearchTarget({ key = soundKey })
 assert(target == PAGE .. "_place1_menu", "search did not point to the menu sound option: " .. tostring(target))
 sound:Click()
 assert(config[soundKey] == false, "the sound option did not save the disabled value")
+
+-- UX12 E3: a "Hide when" box that the bar's Visibility already decides is greyed and names where it is set;
+-- the other boxes stay open.
+do
+    local visibility = config[prefix .. "Visibility"]
+    assert(P.S.Set(ID, prefix .. "Visibility", P.Suite.DataTextVisibility.OUT_OF_COMBAT))
+    local open, why = P.Gates[ID](nil, prefix .. "LoadCondHideInCombat")
+    assert(open == false and why and why:find("Visibility", 1, true), "E3: a box the Visibility decides stays editable")
+    assert(P.Gates[ID](nil, prefix .. "LoadCondHideMounted") ~= false, "E3: an open box was greyed")
+    assert(P.S.Set(ID, prefix .. "Visibility", P.Suite.DataTextVisibility.ALWAYS))
+    assert(P.Gates[ID](nil, prefix .. "LoadCondHideInCombat") ~= false, "E3: the box stayed greyed under Always")
+    P.S.Set(ID, prefix .. "Visibility", visibility)
+end
 
 -- 6. Preset search hits and links (suite_dataTexts_presets, bar<N>_presets) open the gallery; a
 -- setting's id from the gallery returns to the editor; a bar that is not listed opens nothing.

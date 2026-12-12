@@ -172,7 +172,7 @@ for _,field in ipairs({"## Interface:[^\n]*","## Version:[^\n]*","## Author:[^\n
     local line=assert(chat:match(field))
     assert(toc:find(line,1,true),"TOC header differs from the Chat addon: "..line)
 end
-assert(toc:find("## Title: MSUF Suite - Cooldown manager\n",1,true),"TOC title")
+assert(toc:find("## Title: MSUF Suite - Cooldown Manager\n",1,true),"TOC title")
 assert(toc:find("## Dependencies: MSUF_Suite, MSUF_Suite_Modules\n",1,true),"TOC dependencies")
 assert(toc:find("## LoadOnDemand: 1\n",1,true),"runtime must load on demand")
 local HEADER="local _, P = ...\nlocal NS, S = P.NS, P.Suite\nlocal C = P.CDM\n"

@@ -80,7 +80,7 @@ assert(module.covered and module.overlays[ChatFrame1] and module.overlays[ChatFr
     "only guild chat windows should be covered")
 -- The reveal click is the player's choice; the cover names it.
 local cover = module.overlays[ChatFrame1]
-assert(cover.hint.text == "Whole window hidden. Ctrl + left-click to reveal.",
+assert(cover.hint.text == "Whole window hidden. Ctrl-click: Reveal",
     "the cover did not name the chosen reveal click")
 cover.scripts.OnClick(cover, "LeftButton")
 assert(module.covered and cover.shown, "a plain left-click revealed a Ctrl + left-click cover")
@@ -92,7 +92,7 @@ keys.ctrl = false
 assert(not module.covered and not cover.shown, "Ctrl + left-click did not reveal the cover")
 module.config.revealClick = 1
 assert(slash.Type("/msufguildprivacy"))
-assert(cover.hint.text == "Whole window hidden. Click to reveal.", "the hint kept the old reveal click")
+assert(cover.hint.text == "Whole window hidden. Left-click: Reveal", "the hint kept the old reveal click")
 cover.scripts.OnClick(cover, "LeftButton")
 assert(not module.covered, "the left-click choice still asked for a key")
 module.config.revealClick = 2
@@ -148,7 +148,7 @@ local club = assert(module.clubCover, "the Communities cover was not built ahead
 assert(not club.shown, "the Communities chat was covered while privacy was off")
 combat = true
 assert(slash.Type("/msufguildprivacy"))
-assert(club.parent == CommunitiesFrame.Chat and club.shown and club.hint.text == "Ctrl + left-click to reveal.",
+assert(club.parent == CommunitiesFrame.Chat and club.shown and club.hint.text == "Ctrl-click: Reveal",
     "the Communities cover is not a child of the chat pane or names the wrong click")
 combat = false
 guild = false

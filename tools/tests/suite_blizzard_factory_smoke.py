@@ -283,7 +283,7 @@ for _, forever in ipairs({ false, true }) do
         w.colors[6].scripts.OnClick()
         w.blizzard.scripts.OnClick()
         assert(not w.colors[6]:IsShown(), "global palette can overwrite the reference geometry")
-        assert(w.blizzard.mark.text == Suite.Text("SELECTED"))
+        assert(w.blizzard.mark.text == Suite.Text("Selected"))
         local p = w.layoutPreview
         assert(p.screenshot:IsShown() and p.screenshot.art.texture:match("BlizzardPreviewSolo.tga$"))
         assert(p.screenshotNext:IsShown() and p.note.text:find("another UI", 1, true), "reference is misrepresented")

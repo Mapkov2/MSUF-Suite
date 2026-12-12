@@ -2809,13 +2809,15 @@ do
         and liveCVars.nameplateShowFriendlyNpcs == "1", "NPC binding did not enable native Off on the first press")
     assert(NS.ToggleFriendlyNPCNameplates() and module.config.friendlyNpcSkinEnabled == false
         and liveCVars.nameplateShowFriendlyNpcs == "0", "NPC binding did not disable native plates")
+    local said
+    S.Print = function(text) said = text end
     combat = true
-    assert(not NS.ToggleFriendlyNPCNameplates())
+    assert(not NS.ToggleFriendlyNPCNameplates() and said == "Not available in combat.", "the binding refused combat silently")
     combat, module.config.enabled = false, false
     assert(not NS.ToggleFriendlyNPCNameplates())
     module.config.enabled, module.config.friendlyNpcSkinEnabled = true, true
     assert(writes == 2)
-    module.config.friendlyNPCs, S.SetMany = previousNpcMode, setMany
+    module.config.friendlyNPCs, S.SetMany, S.Print = previousNpcMode, setMany, nil
 end
 
 -- Interrupt readiness through the real plate lifecycle (KickReady.lua; the

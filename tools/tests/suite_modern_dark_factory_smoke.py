@@ -74,7 +74,7 @@ for _, forever in ipairs({ false, true }) do
         local window = MSUFSuiteInstallFrame
         window.next.scripts.OnClick()
         window.modernDark.scripts.OnClick()
-        assert(window.modernDark.mark.text == Suite.Text("SELECTED"))
+        assert(window.modernDark.mark.text == Suite.Text("Selected"))
         local preview = assert(Suite.HostBridge.FactoryFramePreview("modernDark"))
         assert(Equal(preview, frameData.payload), "preview differs from installed frame payload")
         local staged = assert(Suite.ProfileIO.PrepareProfile(Suite.ModernDarkModuleCompact, false))

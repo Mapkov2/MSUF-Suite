@@ -269,7 +269,7 @@ assert(not owner.TooltipAppearance.ImportLegacy({ tooltipLayout = { x = 4 } }, n
 assert(owner.Suite.Set("tooltipAppearance", "enabled", false))
 assert(tooltipLoads == 0, "an off module loaded its addon before the page requested it")
 config.enabled = true
-assert(owner.Suite.Status("tooltipAppearance") == "Loads after /reload", "dormant On was reported as Off")
+assert(owner.Suite.Status("tooltipAppearance") == "Reload the UI to start this module", "dormant On was reported as Off")
 config.enabled = false
 local tooltips = assert(owner.TooltipAppearance.Engine(), "configuration did not load without Skinning")
 local card = tooltips.ItemTooltipCard
@@ -299,7 +299,7 @@ C_AddOns.LoadAddOn = function(name)
 end
 S.Config("dataTexts").enabled = true
 S.states.dataTexts.unavailable = nil
-assert(S.Status("dataTexts") == "Loads after /reload")
+assert(S.Status("dataTexts") == "Reload the UI to start this module")
 InCombatLockdown = function() return true end
 assert(not S.Set("dataTexts", "enabled", true) and dataLoads == 0)
 InCombatLockdown = lock

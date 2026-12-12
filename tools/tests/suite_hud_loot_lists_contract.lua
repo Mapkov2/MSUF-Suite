@@ -114,7 +114,7 @@ assert(list.message == "This item is already listed." and writes == before + 1, 
 cursor = 19019
 list.drop.scripts.OnReceiveDrag(list.drop)
 assert(P.Get(ID, "itemIDs") == "4304,19019" and cursor == nil and writes == before + 2, "a dropped item was not added")
-assert(list.lines[2].name.text == "Loading item..." and list.lines[2].idText.text == "19019" and requested[19019],
+assert(list.lines[2].name.text == "Loading item…" and list.lines[2].idText.text == "19019" and requested[19019],
     "a name that is not loaded does not wait for it")
 assert(items.height == height + 24 and layouts > 0, "the row did not grow with its list")
 loaded[19019] = true

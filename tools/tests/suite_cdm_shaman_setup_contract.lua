@@ -5,8 +5,10 @@ do (function()
     UnitClass = function() return "Shaman", "SHAMAN", 7 end
     GetNumTotemSlots = function() return 4 end
     EARTH_TOTEM_SLOT, WATER_TOTEM_SLOT, AIR_TOTEM_SLOT = 2, 3, 4
-    local accept, preview
-    P.Confirm = function(_, text, callback) accept, preview = callback, text end
+    local accept, preview, verb, cancel
+    P.Confirm = function(_, text, callback, acceptLabel, cancelLabel)
+        accept, preview, verb, cancel = callback, text, acceptLabel, cancelLabel
+    end
     local families = P.Suite.CDM.FAMILY
     S.CooldownManagerGroupKeys = function(plain, family, current)
         assert(not plain and current)
@@ -22,6 +24,7 @@ do (function()
     local oldMap, before = Page.SpellOverrides(), historyWrites
     Page.OpenShamanSetup()
     assert(accept and preview:find("Totem t3", 1, true), "setup must preview the new entries")
+    assert(verb == "Add" and cancel == "Cancel", "the setup's question must offer Add and Cancel")
     assert(P.Get(Page.ID, "listsData") == oldLists and P.Get(Page.ID, "spellsData") == oldSpells,
         "opening or dismissing a preview writes settings")
     assert(not oldMap.e.t3, "preview mutated the decoded settings view")

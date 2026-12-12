@@ -1,6 +1,6 @@
 -- Buff reminders audit: the note texts follow a size setting that defaults to
 -- today's Blizzard font objects, the dependent settings are greyed through the
--- catalog's links, and the "Screen anchor" offers every Suite anchor while the
+-- catalog's links, and the "Anchor on screen" choice offers every Suite anchor while the
 -- two numbers older profiles stored (1 Center, 2 Top) still mean the same.
 -- arg 2 names a mutation: the test loads the module or the catalog with one
 -- piece of the change taken out and must then fail.
@@ -16,8 +16,8 @@ local MUTATIONS = {
         [["CENTER", "TOP" }]] },
     cursor = { MODULE .. "Cursor.lua", "R.ScreenPoint(self.config)", [[self.config.point == 2 and "TOP" or "CENTER"]] },
     mover = { MODULE .. "Controller.lua", "return R.ScreenPoint(self.config) end", [[return "CENTER" end]] },
-    catalogAnchors = { CATALOG, [[Choice("point", "Screen anchor", 2, screenAnchors)]],
-        [[Choice("point", "Screen anchor", 2, { "Center", "Top" })]] },
+    catalogAnchors = { CATALOG, [[Choice("point", "Anchor on screen", 2, screenAnchors)]],
+        [[Choice("point", "Anchor on screen", 2, { "Center", "Top" })]] },
     legacyOrder = { CATALOG, [[local screenAnchors = { "Center", "Top" }]], "local screenAnchors = {}" },
     sizeNote = { MODULE .. "Visuals.lua", "if size > 0 then", "if false then" },
     defaultLook = { MODULE .. "Visuals.lua", "elseif label.sized then", "else" },

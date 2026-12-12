@@ -31,6 +31,8 @@ assert(S.RegisterOwnedMover("main","main",{label="Main",getFrame=function() retu
     visible=function() return visible end,sizeKeys={"width","height","scale"},historyKeys={"width"},
     onPreviewMove=function() previewX=frame.points[4] end}))
 local element=records["MSUFSuite.main/main"]
+-- Sizes are popup fields only: the host's read-only W/H line stays off for every Suite element.
+assert(element.sizeSummary==false,"a Suite element keeps the host's W/H readout")
 assert(element.isEnabled());visible=false;assert(not element.isEnabled(),"inactive element visibility predicate ignored");visible=true
 local controls={};for _,control in ipairs(element.extraControls) do controls[control.id]=control end
 assert(controls.width.label=="translated:Width" and controls.height.label=="translated:Height","generic sizing labels not localized")
@@ -47,6 +49,13 @@ assert(S.RegisterOwnedMover("main","main",{getFrame=function() return frame end,
 assert(S.RegisterOwnedMover("secondary","child",{label="Child",getFrame=function() return frame end,xKey="x",yKey="y"}))
 local child=records["MSUFSuite.secondary/child"]
 for _,control in ipairs(child.extraControls) do assert(control.id~="width" and control.id~="height" and control.id~="scale","child mover incorrectly edits parent module size") end
+assert(S.RegisterOwnedMover("secondary","native",{label="Native",getFrame=function() return frame end,
+    nativePosition={capture=function() return {} end,restore=function() return true end,move=function() return true end}}))
+assert(records["MSUFSuite.secondary/native"].sizeSummary==false,"a native-position element keeps the host's W/H readout")
+-- The host refuses an element with a control label over 40 bytes: a long translation is cut at a character boundary.
+assert(S.RegisterOwnedMover("secondary","long",{label="Long",getFrame=function() return frame end,xKey="x",yKey="y",quickPosition=false,
+    extraControls={{id="w",label="a"..("\209\143"):rep(20),kind="number",min=1,max=2,get=function() return 1 end,set=function() return true end}}}))
+assert(records["MSUFSuite.secondary/long"].extraControls[1].label=="a"..("\209\143"):rep(19),"a long control label was not cut at a character boundary")
 S.UnregisterEditElements("main");assert(not records["MSUFSuite.main/main"],"removed owner record survived")
 -- Action bars and the Minimap can both be anchored to a screen edge with
 -- local X = 0. Use the host's screen coordinate row when it supports one.
@@ -152,6 +161,36 @@ do
     S.session(true)
     assert(records["MSUFSuite.later/bar"], "Edit Mode entry did not register the mover added outside it")
     S.session(false)
+end
+
+-- The host seam: the settings caption names the module's page; a locked element names where its
+-- position is set, handed only to a host that announces positionLockReason.
+do
+    local locked = true
+    configs.dataTexts, S.states.dataTexts = { x = 0, y = 0 }, { active = true }
+    S.catalog.dataTexts = { rules = rules, page = "suite_dataTexts" }
+    local function Bar(elementID, extra)
+        local spec = { label = "Data bar 1", getFrame = function() return frame end, xKey = "x", yKey = "y",
+            isPositionLocked = function() return locked end }
+        for key, value in pairs(extra or {}) do spec[key] = value end
+        assert(S.RegisterOwnedMover("dataTexts", elementID, spec))
+        return records["MSUFSuite.dataTexts/" .. elementID]
+    end
+    MSUF_EditModeAPI.GetCapabilities = function() return { positionLock = true } end
+    local old = Bar("old")
+    assert(old.settingsLabel == ("translated:Open %s settings"):format("translated:Data Bars"),
+        "the settings caption does not name the Data Bars page: " .. tostring(old.settingsLabel))
+    assert(old.isPositionLocked and old.positionLockReason == nil, "a host without positionLockReason was handed the field")
+    MSUF_EditModeAPI.GetCapabilities = function() return { positionLock = true, positionLockReason = true } end
+    local new = Bar("new")
+    assert(new.positionLockReason == ("translated:Set in %s ›"):format("translated:Data Bars"),
+        "the locked data bar does not say where its position is set: " .. tostring(new.positionLockReason))
+    local none = Bar("none", { openSettings = false })
+    assert(none.settingsLabel == nil and none.positionLockReason == nil, "a mover without settings named a page")
+    local text = S.Text
+    S.Text = function(v) return v == "Open %s settings" and ("\209\143"):rep(60) .. " %s" or text(v) end
+    assert(Bar("long").settingsLabel == nil, "a caption over the host's 120 bytes was handed over")
+    S.Text = text
 end
 
 print("PASS shared owned mover visibility, explicit sizing, localization, save/discard/profile/combat lifecycle")

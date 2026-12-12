@@ -50,6 +50,8 @@ end
 -- Exercise a catalog larger than the installer viewport, including future modules.
 for index = 18, 86 do Suite.SuiteOrder[index] = "contractModule" .. index end
 for _, id in ipairs(Suite.SuiteOrder) do Suite.SuiteCatalog[id] = { title = id, addon = id:find("contractModule") and "MSUF_Suite_QualityOfLife" or "MSUF_Suite_Modules" } end
+-- The catalog's client requirement: setup does not offer a module this client cannot run.
+Suite.SuiteCatalog.contractModule86.available = function() return false, "Unavailable on this client" end
 local factoryCalls, activations, scaleChanges, decodes = 0, 0, {}, 0
 local resourceRepairs = 0
 
@@ -108,6 +110,7 @@ Suite.CopyValue = function(value)
 end
 Suite.Print = function() end
 Suite.Client.AddOnEnabled = function() return true end
+Suite.Client.IsAddOnLoaded = function() return false end
 Suite.Client.AttachControllerWindow = function() end
 Suite.Client.ResumeControllerWindow = function() end
 Suite.Client.RaiseControllerCursor = function() end
@@ -465,8 +468,8 @@ CheckLayout()
 assert(window.close.x + window.close.width < window.next.x)
 Advance(1)
 assert(not window.colors[1].shown and window.preMidnight.shown and window.blizzard.shown and window.cooldowns.shown
-    and window.cooldowns.mark.text == "ON")
-assert(window.preMidnight.mark.text == "SELECTED" and window.colorChoice == "authored",
+    and window.cooldowns.mark.text == "On")
+assert(window.preMidnight.mark.text == "Selected" and window.colorChoice == "authored",
     "Retail must default to Pre-Midnight with its authored colors")
 assert(window.preMidnight.y > window.blizzard.y, "Pre-Midnight must be the first profile card")
 assert(not rawget(window, "darkRaid") and not rawget(window, "classic") and not rawget(window, "forever"),
@@ -485,6 +488,7 @@ window.back.scripts.OnClick()
 assert(levelSounds == 2, "Back played a success sound")
 Advance(2)
 assert(window.moduleRows[2].shown)
+for _, row in ipairs(window.moduleRows) do assert(row.id ~= "contractModule86", "setup offers a module this client cannot run") end
 CheckLayout()
 local viewport = assert(rawget(window, "moduleScroll"), "large module catalogs need a bounded scroll viewport")
 assert(viewport.kind == "ScrollFrame" and viewport.template == "ScrollFrameTemplate" and rawget(viewport, "clipped") ~= true
@@ -508,8 +512,9 @@ local last = window.moduleRows[#window.moduleRows]
 local lastTop = viewport.child.height - last.y - last.height - viewport:GetVerticalScroll()
 assert(lastTop >= 0 and lastTop + last.height <= viewport.height, "the scrollbar cannot reach the last module")
 last.scripts.OnClick()
-assert(last.state.text == "OFF" and viewport:GetVerticalScroll() == viewport:GetVerticalScrollRange(),
+assert(last.state.text == "* Off" and viewport:GetVerticalScroll() == viewport:GetVerticalScrollRange(),
     "the last module cannot be toggled without losing scroll position")
+assert(window.moduleLegend.shown and window.moduleLegend.text == "* = changed from the preset", "the * mark is not explained")
 window.moduleTabs.modules.scripts.OnClick()
 assert(viewport:GetVerticalScroll() == 0 and window.moduleRows[2].shown and not last.shown,
     "switching back to the primary modules did not reset the viewport")
@@ -552,7 +557,7 @@ CheckLayout()
 Suite.Client.isForever = true
 Suite.Installer.Open()
 window.next.scripts.OnClick()
-assert(window.preMidnight.mark.text == "SELECTED" and window.colorChoice == "authored" and not window.cooldowns.shown,
+assert(window.preMidnight.mark.text == "Selected" and window.colorChoice == "authored" and not window.cooldowns.shown,
     "Forever must default to Pre-Midnight")
 assert(Suite.InstallerProfiles.FrameLayout("preMidnight") == "blizzard",
     "Forever Pre-Midnight did not select Blizzard frames")
@@ -564,8 +569,9 @@ for _, pixelCase in ipairs({ { 2160, "35.56%", "36%" }, { 640, "120.00%", "120%"
     local expected = 768 / pixelCase[1]
     MSUF_GetPixelPerfectScale = function() return expected end
     Suite.Installer.Open()
-    Advance(4)
+    Advance(1)
     window.keepFrames.scripts.OnClick()
+    Advance(3)
     window.scaleToggle.scripts.OnClick()
     window.presets[1].scripts.OnClick()
     assert(window.scaleLabel.text == pixelCase[2], "pixel-perfect label lost its exact value")
@@ -621,11 +627,11 @@ Suite.RootDB.profiles.Default.suite.modules.cooldownManager.spellsData = "MSUF3:
 Suite.Installer.Open()
 window.next.scripts.OnClick() -- profile
 window.cooldowns.scripts.OnClick()
-assert(window.cooldowns.mark.text == "OFF", "Retail onboarding must allow Blizzard CDM")
+assert(window.cooldowns.mark.text == "Off", "Retail onboarding must allow Blizzard CDM")
+window.keepFrames.scripts.OnClick() -- explicitly retain current frames and personal CDM lists
 window.next.scripts.OnClick() -- colors
 window.next.scripts.OnClick() -- modules
 window.next.scripts.OnClick() -- scaling
-window.keepFrames.scripts.OnClick() -- explicitly retain current frames and personal CDM lists
 window.next.scripts.OnClick() -- review
 assert(window.review[2].detail.text:find("Blizzard cooldowns",1,true), "review names the CDM choice")
 window.next.scripts.OnClick() -- install
@@ -642,7 +648,7 @@ window.modernDark.scripts.OnClick()
 for _, choice in ipairs(window.colors) do
     assert(choice.shown, "a Modern Dark palette was removed")
     choice.scripts.OnClick()
-    assert(window.modernDark.mark.text == "SELECTED" and window.colorChoice == choice.look)
+    assert(window.modernDark.mark.text == "Selected" and window.colorChoice == choice.look)
 end
 window.colors[5].scripts.OnClick()
 assert(Suite.Installer.Apply() and Suite.RootDB.installation.profile == "modernDark"
@@ -651,7 +657,7 @@ assert(Suite.Installer.Apply() and Suite.RootDB.installation.profile == "modernD
     "explicit Clean Modern did not restyle Modern Dark")
 Suite.Installer.Open()
 Advance(1)
-assert(window.preMidnight.mark.text == "SELECTED" and window.colorChoice == "authored")
+assert(window.preMidnight.mark.text == "Selected" and window.colorChoice == "authored")
 
 -- A refused scale rolls back a new profile so a retry can reuse its name.
 local created, installFactory = {}, Suite.SuiteProfiles.InstallFactory
@@ -714,7 +720,7 @@ local welcome, combat = rawget(de, "Welcome to MSUF Suite"), rawget(de, "Finish 
 assert(welcome and welcome ~= "Welcome to MSUF Suite" and combat, "the German Suite pack lacks the installer texts")
 window = OpenLocalized("deDE", de)
 assert(window.title.text == welcome and window.next.caption.text == "Fortfahren"
-    and window.close.caption.text == (rawget(de, "Skip setup") or "Skip setup"),
+    and window.close.caption.text == (rawget(de, "Skip Suite Setup") or "Skip Suite Setup"),
     "the German installer does not read the Suite pack, or it replaced MSUF's own wording")
 -- A refusal stays English until the status line shows it, translated once.
 Suite.IsCombatLocked = function() return true end

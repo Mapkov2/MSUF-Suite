@@ -407,6 +407,7 @@ fps = 40
 TickFPS()
 local dataMover = assert(W.movers["MSUFSuite.dataTexts/bar1"], "DataTexts bar is missing in Edit Mode")
 assert(not dataMover.centerPopup, "DataTexts popup must leave the centered bar accessible for dragging")
+assert(dataMover.label == "Bar 1", "Edit Mode names the bar as the Data Bars page does (its Bar name): " .. tostring(dataMover.label))
 assert(#dataMover.extraControls == 4
     and dataMover.extraControls[1].id == "bar1X"
     and dataMover.extraControls[2].id == "bar1Y"
@@ -455,6 +456,7 @@ do
     W.Fire(slots[1], "OnEnter")
     assert(tip.shown and tip.owner == slots[1] and tip.lines[1] == W.Suite.DataTextSources[slots[1].sourceIndex]
         and tip.lines[2] == "Current | 11G 23S 45K", "the gold DataText tooltip did not show the full amount")
+    assert(tip.lines[#tip.lines] == "Left-click: Open bags", "the gold DataText does not say what a click does: " .. tostring(tip.lines[#tip.lines]))
     W.Fire(slots[1], "OnLeave")
     assert(not tip.shown, "leaving a DataText kept its tooltip")
     local original = G.GetInventoryItemDurability
@@ -470,7 +472,8 @@ do
     W.Fire(slots[2], "OnEnter")
     local details = table.concat(tip.lines, "\n")
     assert(tip.owner == slots[2] and details:find("Cracked Helm | 0%", 1, true)
-        and details:find("Equipment slot 3 | 25%", 1, true) and not details:find("100%", 1, true),
+        and details:find("Equipment slot 3 | 25%", 1, true) and not details:find("100%", 1, true)
+        and tip.lines[#tip.lines] == "Left-click: Open character",
         "Durability should identify broken and worn gear and skip new or unreadable items")
     W.Fire(slots[2], "OnLeave")
     assert(not tip.shown, "leaving Durability left its tooltip pinned")

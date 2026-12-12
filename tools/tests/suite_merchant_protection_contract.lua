@@ -314,7 +314,7 @@ Click(1, "LeftButton")
 Check(picked[1] == 1 and #bought == 1, "a left click did not pick the offer up")
 Click(2, "RightButton")
 Check(#bought == 1 and Confirmation() and Confirmation().text == "Buy item:2 for 50 |T777|t Valorstones?"
-    and Confirmation().acceptText == "Yes" and Confirmation().cancelText == "No" and Confirmation().alert,
+    and Confirmation().acceptText == "Buy" and Confirmation().cancelText == "Cancel" and Confirmation().alert,
     "a currency purchase did not ask first")
 dialogs.Accept(Confirmation())
 Check(bought[2][1] == 2, "the confirmed currency purchase was not bought")

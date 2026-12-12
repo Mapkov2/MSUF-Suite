@@ -96,10 +96,17 @@ local function VerifyLaunch(forever)
     local E, calls = NewWorld(forever)
     local NS, S = E.NS, E.S
     local slash = SlashCmdList.MSUFSUITEQUICKACTIONS
+    local said, print = {}, NS.Print
+    NS.Print = function(text) said[#said + 1] = text end
     E.combat = true
     Check(false, slash(), "launcher blocks combat before LoD")
     Check(0, calls.loads, "no LoD in combat")
+    Check(NS.Text("Not available in combat."), said[1], "the combat refusal names only combat")
     E.combat = false
+    S.started = false
+    Check(false, slash(), "launcher waits for the Suite start")
+    Check(NS.Text("Not available on this client."), said[2], "the refusal out of combat names only the client")
+    S.started, NS.Print = true, print
 
     local archive = E:Start("inventoryArchive", { characters = 5, tooltips = false })
     E:Item(0, 1, 123, 2)

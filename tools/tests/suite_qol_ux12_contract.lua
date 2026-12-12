@@ -1,0 +1,113 @@
+-- UX12 on the Quality of Life page. A helper with an MSUF Edit Mode element shows no X/Y rows; the screen anchor and
+-- the sizes, which the Edit Mode popup does not set, stay rows (SO-18). On a host with the menu's own Edit Mode
+-- button the helper's Move button gives way to a line that says so, and that line keeps the button's search
+-- identity, so a search for a hidden position lands on it (SO-20, D2). "All" lists the helpers of the other client
+-- muted after the others, with the one N12 reason (SO-21). Each helper's Style list starts with
+-- "Same as Suite style (<style>)", and picking it writes the Suite style's values again (SO-17).
+local root = assert(arg[1], "repository root required")
+SUITE_OPTIONS_FIXTURE = true
+local F = dofile(root .. "/tools/tests/suite_options_menu_contract.lua")
+SUITE_OPTIONS_FIXTURE = nil
+local P, S, M, V = F.optionsNS, F.S, F.M, F.optionsNS.QoLView
+local LINE, MOVE = "Position is set in Edit Mode (top right).", "Move / resize in Edit Mode"
+
+local POSITION = {
+    innervateCue = { hidden = { "x", "y" }, kept = { "point", "width", "height", "scale" } },
+    durabilityAlert = { hidden = { "x", "y" }, kept = { "point", "width", "height", "scale" } },
+    groupRaidShortcuts = { hidden = { "panelX", "panelY" }, kept = { "panelPoint", "panelScale" } },
+    threatMeter = { hidden = { "mainX", "mainY", "focusX", "focusY" }, kept = { "width", "rowHeight", "scale" } },
+    selfCombatText = { hidden = { "x", "y" }, kept = { "point", "width", "fontSize", "distance" } },
+}
+for id, keys in pairs(POSITION) do
+    local rules = P.catalog[id].rules
+    assert(P.catalog[id].editElement, id .. " lost its Edit Mode element")
+    for _, key in ipairs(keys.hidden) do assert(rules[key].hidden, id .. "." .. key .. " is still a row beside Edit Mode") end
+    for _, key in ipairs(keys.kept) do assert(not rules[key].hidden, id .. "." .. key .. " lost its row") end
+end
+
+-- A host with the menu's own Edit Mode button (MSUF 7.0 and 8.0 have it).
+local toolbar = CreateFrame("Button")
+M.IsMSUFEditModeActive, M.IsEditModeCombatLocked = function() return false end, function() return false end
+M.ParkMenuForEditMode, M.dashboardToolbarEditModeButton = function() end, toolbar
+assert(P.MoveToolbar() == toolbar, "probe: the fixture host has no Edit Mode button")
+F.Suite.DB.suite.globalLook = "midnightDark"
+
+local active
+M.RequestRefresh = function()
+    if active then for _, refresh in ipairs(active.refreshers) do refresh() end end
+end
+local ctx = { key = "suite_qualityOfLife", width = 1000, refreshers = {}, widgets = {}, sections = {}, pageItems = {},
+    entry = { sections = {} } }
+F.SetCurrent(ctx)
+active = ctx
+M.pages.suite_qualityOfLife.build(ctx)
+M.RequestRefresh()
+local ui = assert(ctx.entry.qualityOfLifeView)
+local resolve = P.HM.GetMissingSectionResolver(ctx.entry)
+local function Row(id, key)
+    for _, widget in ipairs(ctx.widgets) do
+        if widget.meta and widget.meta.settingKey == "msufsuite." .. id .. "." .. key then return widget end
+    end
+end
+
+assert(resolve(V.FeatureSectionId(assert(V.FindFeature("durabilityAlert")))), "the durability warning did not open")
+assert(not Row("durabilityAlert", "x") and not Row("durabilityAlert", "y"), "the warning's X/Y are still rows")
+assert(Row("durabilityAlert", "point") and Row("durabilityAlert", "width"), "the warning lost its anchor or size row")
+local line = F.registeredControls["menu2.suite_qualityOfLife.durabilityAlert.action.edit"]
+assert(line and line.registeredLabel == LINE and not (line.scripts and line.scripts.OnClick),
+    "the helper's Move button stayed beside the menu's Edit Mode button")
+for id, widget in pairs(F.registeredControls) do
+    assert(not id:find("^menu2%.suite_qualityOfLife%.") or widget.registeredLabel ~= MOVE, "a Move button is left: " .. id)
+end
+local landed, searchRows, pages = nil, {}, {}
+for key in pairs(M.pages) do pages[key] = true end
+P.AppendSearchActionRows(searchRows, pages)
+for _, row in ipairs(searchRows) do
+    if row.controlId == line.registeredMeta.controlId then
+        for _, word in ipairs(row.keywords) do landed = landed or word == P.catalog.durabilityAlert.rules.x.label end
+    end
+end
+assert(landed, "a search for the warning's hidden position does not land on the Edit Mode line")
+
+-- SO-17: the Style list of a helper that follows the Suite style.
+local look, config = Row("durabilityAlert", "look"), S.Config("durabilityAlert")
+assert(look and look.rowKind == "dropdown", "the warning has no Style row")
+local values = look.row.values()
+assert(values[1].value == 0 and values[1].text == "Same as Suite style (Midnight Dark)", "the Style list lost its inherit entry")
+assert(#values == #P.catalog.durabilityAlert.rules.look.choices + 1, "the inherit entry replaced a style")
+config.look = 2
+assert(look.get() == 0, "the Suite style's own choice does not read as Same as Suite style")
+look.set(4)
+assert(config.look == 4 and look.get() == 4, "a chosen style does not stay its own")
+look.set(0)
+assert(config.look == 2 and look.get() == 0, "Same as Suite style did not write the Suite style back")
+
+-- SO-21: All lists the helpers of the other client after the others, muted, with the one N12 reason.
+local forever = F.Suite.Client.isForever
+local other = assert(V.FindFeature(forever and "mailRecipients" or "fishingComfort"))
+assert(not P.Available(other.id), "probe: " .. other.id .. " runs on this client")
+ui:SetFilter("all")
+assert(ui:SelectCategory(other.category))
+M.RequestRefresh()
+local panel, record = ui.panels[other.category], ui.rows[V.FeatureSectionId(other)]
+assert(record.row:IsShown(), "All hid " .. other.id .. ", a helper of the other client")
+local function Place(target)
+    for index, entry in ipairs(panel.visibleFlow) do if entry == target.flow then return index end end
+end
+for _, subgroup in ipairs(panel.category.subgroups) do
+    local contains = false
+    for _, group in ipairs(subgroup.features) do contains = contains or group == other end
+    for _, group in ipairs(contains and subgroup.features or {}) do
+        local sibling = ui.rows[V.FeatureSectionId(group)]
+        if P.Available(group.id) and sibling.row:IsShown() then
+            assert(Place(sibling) < Place(record), other.id .. " is not after " .. group.id)
+        end
+    end
+end
+local entry = P.HM.GetSectionEntry(record.body)
+local title = entry and entry.label or record.label
+assert(title:GetText():find("Not available on this client.", 1, true) and title:GetAlpha() < 1,
+    other.id .. " is not muted with the N12 reason: " .. tostring(title:GetText()))
+ui:SetFilter("enabled")
+assert(not record.row:IsShown(), "the Enabled filter listed a helper of the other client")
+print("PASS QoL UX12: no X/Y rows beside Edit Mode, the Edit Mode line and its search, Same as Suite style, All with reasons")

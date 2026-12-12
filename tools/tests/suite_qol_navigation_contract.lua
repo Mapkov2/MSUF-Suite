@@ -185,6 +185,7 @@ if F.Suite.Client.isForever then
     hintsRow.toggle.set(true)
     assert(F.S.Config("professionHints").enabled, "the profile must allow hints to turn on again")
 else
-    assert(not P.Available("professionHints") and not hintsRow.row:IsShown(), "Retail exposed the Forever switch")
+    -- All lists the Forever helper too, muted after the others with its reason (the Disabled filter above hid it).
+    assert(not P.Available("professionHints") and hintsRow.row:IsShown(), "All hid the Forever switch on Retail")
 end
 print("PASS QoL fixed categories, lazy rows/details, wrapping clickable groups, filters, state, exact routes and Suite Gameplay")

@@ -331,6 +331,11 @@ do
     mod.adapter.SetScope("all")
     mw:RunTimers()
     assert(not remove:IsEnabled(), "Remove window is on without a window tab")
+    -- Number of windows has no inspector row (E21): the top bar sets it, and its search hit flashes + Add window.
+    local flashed, flash = nil, P.EditorChips.FlashWidget
+    P.EditorChips.FlashWidget = function(widget) flashed = widget return true end
+    assert(mod.nav.Reveal("windowCount") and flashed == add, "a Number of windows hit did not land on + Add window")
+    P.EditorChips.FlashWidget = flash
     assert(P.SetMany("damageMeter", { windowCount = 3 }))
     mod.adapter.SetScope("w3")
     mw:RunTimers()
@@ -425,8 +430,16 @@ do
     local spec = assert(Geometry.Spec(preview, tip), "the hover tooltip has no resize spec")
     assert(spec.mode == "uniform" and spec.write(120) and c.tooltipScale == 120, "the tooltip grip did not write tooltipScale")
     assert(toolbar:ChooseSample("hover") and preview.sample == nil and not tip:IsVisible(), "Hover a bar did not turn off")
+    -- E18: a part whose element is not on show names itself in the host's selection bar (SB.NamePart); the
+    -- handle that takes the selection drops the name.
+    local SB, bar = M.PreviewSelectionBar, preview.viewport._msuf2SelectionBar
+    mod.nav.SelectPart("tooltip", { show = false })
+    assert(preview.viewport._selectedHandle == nil and (not SB.NamePart or bar.partName == mod.registry.Label("tooltip")),
+        "the selection bar does not name the hidden Hover tooltip part")
+    mod.adapter.SetScope("w1") -- the list pick opened the tooltip's own tab; the checks below run on Window 1
     mod.adapter.SelectInPreview("tooltip", "tooltipScale", shell)
-    assert(preview.sample == "hover" and preview.viewport._selectedHandle == tip, "tooltipScale did not select the hover tooltip")
+    assert(preview.sample == "hover" and preview.viewport._selectedHandle == tip and bar.partName == nil,
+        "tooltipScale did not select the hover tooltip, or kept the part's name")
     -- In a raid with Rows in raids: the rows decide the window's height, so its grips size the width.
     c.w1RaidRows = 10
     toolbar:ChooseSample("raid")

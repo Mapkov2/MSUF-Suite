@@ -60,6 +60,13 @@ local function Check(value, label)
     checks = checks + 1
 end
 local function Noop() end
+-- The inspector's part Reset asks first (P.Confirm); these checks answer "Reset".
+local function ClickReset(reset)
+    local confirm = optionsNS.Confirm
+    optionsNS.Confirm = function(_, _, accept) accept() end
+    reset:GetScript("OnClick")(reset, "LeftButton")
+    optionsNS.Confirm = confirm
+end
 
 ------------------------------------------------------------------ the skin engine
 -- The engine of suite_options_menu_contract.lua with its real Defaults and,
@@ -298,6 +305,19 @@ do
         if key == "msufsuite.skin.character.view" then
             widget.set("list")
             Check(skin.DB.characterDetails.view == "list", "Character view did not write through the moved control")
+            -- A4 / N11: a view that needs a reload asks first; until the answer nothing is written and the
+            -- dropdown keeps the old view ("Not now" and Escape stop there), "Reload" applies it once.
+            local confirm, setView, asked, views = optionsNS.Confirm, skin.CharacterDetails.SetView, nil, 0
+            skin.CharacterDetails.ViewNeedsReload = function() return true end
+            skin.CharacterDetails.SetView = function(value) views = views + 1 return setView(value) end
+            optionsNS.Confirm = function(_, text, accept, yes, no) asked = { text = text, accept = accept, yes = yes, no = no } end
+            widget.set("classic")
+            Check(asked and views == 0 and widget.get() == "list", "Character view reloaded before the player answered")
+            Check(asked and asked.text:find("Reload now%?$") and asked.yes == "Reload" and asked.no == "Not now",
+                "the Character view prompt lacks its reason or the Reload / Not now buttons")
+            if asked then asked.accept() end
+            Check(views == 1 and skin.DB.characterDetails.view == "classic", "Reload did not apply the new Character view once")
+            skin.CharacterDetails.SetView, skin.CharacterDetails.ViewNeedsReload, optionsNS.Confirm = setView, nil, confirm
         end
     end
     local equipmentRows, sectionRow = {}, nil
@@ -622,7 +642,7 @@ do
     Repaint()
     local reset = Skinning.nav.ui.inspector.statusReset
     Check(reset:IsShown(), "the changed window buttons offer no reset")
-    reset:GetScript("OnClick")(reset, "LeftButton")
+    ClickReset(reset)
     Check(skin.DB.icons.windowActions.closeStyle == "bare", "window-button reset did not restore the Suite X")
 end
 
@@ -646,7 +666,7 @@ do
     Repaint()
     local reset = Skinning.nav.ui.inspector.statusReset
     Check(reset:IsShown(), "the changed scroll settings offer no reset")
-    reset:GetScript("OnClick")(reset, "LeftButton")
+    ClickReset(reset)
     Check(mode.get() == "smooth" and bounce.get() == true, "appearance section reset did not restore scroll defaults")
 end
 
@@ -673,7 +693,7 @@ do
     Repaint()
     local reset = Skinning.nav.ui.inspector.statusReset
     Check(reset:IsShown(), "the Fonts part offers no reset")
-    reset:GetScript("OnClick")(reset, "LeftButton")
+    ClickReset(reset)
     Check(typography.GetSelection() == "msuf" and skin.DB.typography.followMSUF == true,
         "Reset section left the custom font choice: " .. typography.GetSelection())
     Check(skin.DB.typography.customPath == "" and skin.DB.typography.face == skin.Defaults.typography.face,

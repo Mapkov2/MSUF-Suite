@@ -222,13 +222,31 @@ end
 -- top bar. Wide and narrow, every tab is visible inside the header, a click selects that feature and
 -- shows only its panel with an editor shell (Parts | Inspector). At the wide menu its columns fit the
 -- body (the fixture lays out no anchors: the body gets the wide menu's size, as the Minimap check does).
+-- Which tabs go into More depends on their order and the row's width only (E37): at one width the same tabs stand
+-- in the row whichever is selected, and a tab picked from More stays there with the More button carrying its name.
+-- (The HUD page gives the row the room its selected tab's buttons leave, so the width itself may change.)
+local function ButtonText(button)
+    local label = P.HM.GetControlLabel(button)
+    return label and label:GetText() or button:GetText()
+end
 local function CheckHUDTabs(hud, wide)
     local head, selector = hud.head and hud.head.head, hud.head and hud.head.selector
     Check(head and selector and selector:IsVisible() and selector.buttons and #selector.buttons == #hud.tabs,
         "the HUD top bar lost its feature tabs")
-    local selected = hud.selected
+    local selected, rows, overflow = hud.selected, {}, 0
+    local function InRow()
+        local shown = {}
+        for index, button in ipairs(selector.buttons) do
+            shown[index] = button:IsVisible() and "row" or "more"
+            if shown[index] == "more" then overflow = overflow + 1 end
+        end
+        return table.concat(shown, " ")
+    end
+    rows[selector:GetWidth()] = InRow()
+    Check(wide or overflow > 0, "probe: the narrow HUD top bar has no tab in More")
     for index, button in ipairs(selector.buttons) do
         local tab = hud.tabs[index]
+        local fromMore = not button:IsVisible()
         if button:IsVisible() then
             local _, relative, _, x, y = button:GetPoint()
             Check(relative == selector and y == 0 and x + button:GetWidth() <= selector:GetWidth() + .01,
@@ -248,8 +266,14 @@ local function CheckHUDTabs(hud, wide)
             Check(type(choose) == "function", "HUD More omitted " .. tab.id)
             choose()
         end
-        Check(button:IsVisible(), "the selected HUD tab " .. tab.id .. " stayed inside More")
         mw:RunTimers(1000)
+        local width, shown = selector:GetWidth(), InRow()
+        Check(rows[width] == nil or rows[width] == shown, ("selecting HUD tab %s changed which tabs stand in the row"
+            .. " at the same width: %s, before %s"):format(tab.id, shown, tostring(rows[width])))
+        rows[width] = rows[width] or shown
+        Check(button:IsVisible() or selector.more:IsVisible() and ButtonText(selector.more) == P.Tr(selector.values[index].text),
+            ("the More button does not name the selected HUD tab %s (from More: %s): %s"):format(tab.id, tostring(fromMore),
+                tostring(ButtonText(selector.more))))
         Check(hud.selected == tab.id, "the HUD tab click did not select " .. tab.id)
         for id, panel in pairs(hud.panels) do
             Check(panel:IsShown() == (id == tab.id), "the HUD tab " .. tab.id .. " showed the panel of " .. id)

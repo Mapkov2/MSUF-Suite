@@ -94,7 +94,7 @@ EXTRA = {
     # The Suite pages' menu motion through each host's own Menu2 helpers (8.0 is the reference).
     "suite_menu_motion_contract.lua": [["Mainline", str(host)] for host in (MSUF_70, MSUF_80)],
     "suite_chat_mover_popup_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
-    "suite_mover_popup_summary_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_mover_popup_summary_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_chat_screen_coordinates_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_cdm_group_buffs_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_cdm_self_target_contract.lua": [[flavor] for flavor in FLAVORS],
@@ -144,6 +144,7 @@ EXTRA = {
     "suite_planner_motion_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_gameplay_extension_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_qol_navigation_contract.lua": [[flavor] for flavor in FLAVORS],
+    "suite_qol_ux12_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_loot_roll_menu_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_qol_accordions_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_xp_editor_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],

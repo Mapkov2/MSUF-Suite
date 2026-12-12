@@ -2870,10 +2870,10 @@
    "symbol": "S.OpenQuickKeybind"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsAdapter.lua",
-   "kind": "review",
-   "reason": "Pre-existing in a page file pass 4 touched for the framework hooks; the page's owner confirms or removes the guard.",
-   "symbol": "S.KeepActionBarPosition"
+   "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsPaging.lua",
+   "kind": "addon",
+   "reason": "An older host widget set may not display disabled reasons on controls.",
+   "symbol": "W.SetControlDisabledReason"
   },
   {
    "file": "MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreview.lua",

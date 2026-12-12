@@ -39,7 +39,7 @@ C_ChatInfo = {
         used = used + 1
     end,
 }
-DEFAULT_CHAT_FRAME = { AddMessage = function() notices = notices + 1 end }
+DEFAULT_CHAT_FRAME = { AddMessage = function() error("Totem notices use the Suite chat prefix (NS.Print)") end }
 
 local function Public(v) return v ~= SECRET end
 local function Nop() end
@@ -86,6 +86,7 @@ local NS = {
     Client = { isForever = true, AuraBuildBlocked = function() return false end },
     InCombat = function() return combat end,
     ChatLocked = function() return chatLocked end,
+    Print = function() notices = notices + 1 end,
 }
 local P = { CDM = C, Suite = S, NS = NS }
 assert(loadfile(root .. "/MSUF_Suite_CooldownManager/TotemCoverage.lua"))("CDM", P)

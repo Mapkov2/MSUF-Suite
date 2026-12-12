@@ -120,6 +120,8 @@ function H.Setup(options)
         SetCVar = function(key, value) nativeCVars[key] = tostring(value) end,
     }
     C_Timer = { After = function() end }
+    -- Setup asks each module's client requirement (Forever's Auto-uprank reads the spell book).
+    C_SpellBook = {}
     DEFAULT_CHAT_FRAME = { AddMessage = function(_, message) H.chat[#H.chat + 1] = message end }
     Enum = {}
     hooksecurefunc = function() end

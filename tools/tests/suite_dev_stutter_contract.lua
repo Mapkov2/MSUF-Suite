@@ -67,10 +67,10 @@ assert(not actions["Start or stop stutter monitor"] and not actions["Stutter Rep
 assert(texts[#texts] == "Update MSUF to use the stutter monitor.", "an older host got no note")
 assert(Dev.GetStutterMonitor() == nil and Dev.SetStutter(true) == false)
 Run("stutter on")
-assert(prints[#prints] == "This diagnostic setting is unavailable on this client.", tostring(prints[#prints]))
+assert(prints[#prints] == "Not available on this client.", tostring(prints[#prints]))
 combat = true
 Run("stutter report")
-assert(prints[#prints] == "Change diagnostics outside combat.", "a combat refusal was reported as unsupported")
+assert(prints[#prints] == "Not available in combat.", "a combat refusal was reported as unsupported")
 combat = false
 assert(Dev.SetAll(false) == false, "turning diagnostics off failed on an older host")
 MSUF_HostAPI = nil
@@ -117,9 +117,15 @@ Run("off")
 assert(not running and loads[#loads] == false, "/msufdev off did not stop the monitor")
 Run("stutter report")
 assert(calls[#calls] == "show")
+-- The verbs of /msuf stutter work here too.
+Run("stutter start")
+assert(running and calls[#calls] == "start", "/msufdev stutter start did not start the monitor")
+Run("stutter stop")
+assert(not running and calls[#calls] == "stop", "/msufdev stutter stop did not stop the monitor")
 local before = #calls
 Run("stutter sideways")
-assert(#calls == before and prints[#prints]:find("/msufdev stutter on | off | report", 1, true), "an unknown word was not answered")
+assert(#calls == before and prints[#prints]:find("/msufdev stutter start | stop | report", 1, true)
+    and prints[#prints]:find("/msuf stutter)", 1, true), "an unknown word was not answered or does not name /msuf stutter")
 served = { version = 2, Start = Unused, Stop = Unused, IsRunning = Unused, ShowReport = Unused }
 Build()
 assert(not actions["Start or stop stutter monitor"] and Dev.SetAll(false) == false, "an unknown monitor version was used")

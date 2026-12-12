@@ -76,7 +76,8 @@ function S.ResetKeys(id, values)
     return true
 end
 function S.Open(id) opened = id end
-function S.Confirm() end
+local asked
+function S.Confirm(_, data) asked = data end
 NS.ChatLocked = function() return locked end
 local Frame = e.Frame
 -- Edges(region, across): a region's edges from the panel's top left (below).
@@ -874,6 +875,15 @@ for _, control in ipairs({ Panel.slider, mine, Chip("hasTank"), Panel.chips[8], 
         and point[4] == G.outer and math.abs(point[5] - Edges(control) * 2) < 1e-9, "a tooltip opens over the panel")
 end
 m.frame.scale = nil
+
+-- Reset of the statistics asks with the Suite's question data (S.Confirm takes
+-- a table); only the answer resets, and only the scope that was shown.
+local resets = {}
+P.GroupFinderStatistics.Reset = function(scope) resets[#resets + 1] = scope end
+Click(m.reset)
+Check(type(asked) == "table" and type(asked.text) == "string" and #resets == 0, "statistics Reset asks without question data")
+asked.callback()
+Check(#resets == 1 and resets[1] == m.config.scope, "the confirmed statistics Reset did not reset the shown scope")
 
 -- Closing stops everything; disabling clears the marks.
 panel.shown = false; panel.scripts.OnHide(panel)

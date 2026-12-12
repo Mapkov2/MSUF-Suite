@@ -70,6 +70,7 @@ M.context = { Event = function(_, event) registered[event] = (registered[event] 
     RemoveEvent = function(_, event) registered[event] = nil end }
 Load("Sources", P)
 Load("Actions", P)
+P.DataTextClickHint = function() end -- Bars.lua (not loaded here) adds the click hints
 local X, A = P.DataTextSources, P.DataTextActions
 function M:Rebind()
     X.Rebind(self)

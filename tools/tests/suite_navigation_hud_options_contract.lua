@@ -100,7 +100,7 @@ zone.scripts.OnEvent(zone, "CVAR_UPDATE", "showBattlefieldMinimap")
 assert(not zone:IsEnabled() and not zone:GetChecked())
 
 local shortcut = Action("mapShortcut")
-assert(shortcut.mapShortcutLabel:find("No shortcut assigned", 1, true))
+assert(shortcut.mapShortcutLabel == "Custom key binding (not set)", "the button must name the custom binding it opens")
 key = "ALT-M"
 shortcut.scripts.OnEvent()
 assert(shortcut.mapShortcutLabel:find(key, 1, true))
@@ -111,7 +111,8 @@ mode.set(1)
 status, config.enabled, config.showCompass = "Active", true, true
 key, effective = nil, "MSUFSUITE_TOGGLE_MAP_OVERLAY"
 for _, refresh in ipairs(ctx.refreshers) do refresh() end
-assert(shortcut.mapShortcutLabel:find("SHIFT-M", 1, true), "effective default shortcut is missing from the options")
+-- The Map overlay shortcut row names Shift+M; the button keeps naming the custom binding (one state per row).
+assert(shortcut.mapShortcutLabel == "Custom key binding (not set)", "the button repeated the default shortcut")
 Action("toggleMap").scripts.OnClick()
 assert(toggled, "settings did not reach the native shortcut's action")
 Action("moveMap").scripts.OnClick()

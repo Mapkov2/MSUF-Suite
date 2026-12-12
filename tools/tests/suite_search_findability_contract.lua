@@ -293,22 +293,24 @@ Expect("stance bar", "suite_actionbars", "Stance bar", 1)
 Expect("sound when ready", "suite_cooldownManager", "Sound when ready", 1)
 Expect("Say the name when ready", "suite_cooldownManager", "Say the name when ready", 1)
 Expect("Copy to all specs", "suite_cooldownManager", "Copy to all specs", 1)
--- "When to show" is the exact name of several settings (Damage meter windows, Minimap texts, Buff
--- reminders): every exact hit ranks before any partial hit, and Buff reminders' is one of them.
+-- "When to show" is the exact name of several settings (Damage meter windows, Minimap texts): every
+-- exact hit ranks before any partial hit. Buff Reminders' dropdown is "Where to show" (UX12 SO-34).
 do
     local label = P.Tr("When to show")
-    local rank, results = Rank(label, function(rec) return rec.key == "suite_buffReminders" and rec.label == label end)
-    local exact = 0
-    for _, rec in ipairs(results) do
-        if rec.label ~= label then break end
-        exact = exact + 1
+    local _, results = Rank(label, function() return false end)
+    local exact, late = 0, nil
+    for index, rec in ipairs(results) do
+        if rec.label == label then
+            exact = exact + 1
+            if exact ~= index then late = late or index end
+        end
     end
-    Check(rank and rank <= exact, string.format("%s: Buff reminders' \"When to show\" is not among the %d exact hits (at %s)",
-        flavor, exact, tostring(rank)))
+    Check(exact >= 2 and not late, string.format("%s: an exact \"When to show\" hit ranks after a partial hit (at %s, %d exact)",
+        flavor, tostring(late), exact))
 end
 Expect("Move selected bar", "suite_actionbars", "Move selected bar", 1)
 Expect("Where are the nameplate settings?", "suite_nameplates", "Where are the nameplate settings?", 1)
-Expect("Where is the cooldown manager?", "suite_cooldownManager", "Where is the cooldown manager?", 2)
+Expect("Where is the Cooldown Manager?", "suite_cooldownManager", "Where is the Cooldown Manager?", 2)
 local combatPage = P.QoLView.GetFeaturePage(P.QoLView.FindFeature("cursorEffects"))
 if HasRow(combatPage, "Global cooldown") then
     Expect("Global cooldown", combatPage, "Global cooldown", 1)

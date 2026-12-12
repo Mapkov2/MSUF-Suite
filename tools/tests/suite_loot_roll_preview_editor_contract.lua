@@ -130,6 +130,7 @@ B.Number = Rule
 function B.Bool(key, label, default) return Rule(key, label, default == true) end
 function B.Choice(key, label, default) return Rule(key, label, default) end
 function B.Font(key, label) return Rule(key, label, "") end
+function B.Tooltip(rule, text) rule.tooltip = text return rule end
 function B.Module(id) catalog.SuiteCatalog[id] = { rules = {} } end
 function B.Add(id, rule) catalog.SuiteCatalog[id].rules[rule.key] = rule end
 function B.Section(id, _, _, list) for _, rule in ipairs(list) do B.Add(id, rule) end end
@@ -321,6 +322,7 @@ for _, widget in ipairs(everyWidget) do
 end
 assert(ui.stage.points[1][5] == -42 - 34, "the stage does not start under the test toolbar")
 assert(editor.bar.noOpen and not editor.bar.openButton:IsShown(), "the X/Y bar still offers Open settings")
+assert(editor.bar.resetButton.label == "Reset position", "the X/Y bar's reset does not say it resets the position (N9)")
 assert(bottom < -42 - ui.height - editor.bar:GetHeight(), "the fields overlap the stage or the bar")
 local test = assert(ui.testButton, "40-player test button is missing from the loot roll menu")
 assert(test.enabled and not config.enabled and not ui.stage.suiteLootRollListTest,
@@ -332,7 +334,7 @@ assert(sample.players.total == 40 and sample.players.range:GetText() == "6/40" a
 for _ = 1, 8 do Click(sample.players.next) end
 assert(sample.players.range:GetText() == "40/40" and not sample.players.next.enabled, "sample is scrollable to player 40")
 Click(test)
-assert(view.host:IsVisible() and not sample.frame:IsShown() and test.label == "Test loot rolls (40 players)")
+assert(view.host:IsVisible() and not sample.frame:IsShown() and test.label == "Test loot rolls")
 Click(test)
 assert(sample.players.range:GetText() == "6/40" and sample == ui.stage.suiteLootRollListTest.rollListPanel,
     "the test reuses the panel and starts at the first participant")

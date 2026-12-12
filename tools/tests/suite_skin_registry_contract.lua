@@ -188,6 +188,75 @@ end
 Check(mod.adapter.TargetKey({ settingKey = "msufsuite.skin.theme.look" }) == "skin:theme.look", "an old favourite lost its key")
 Check(mod.adapter.TargetKey({ settingKey = "msufsuite.bnetToast.scale" }) == "bnetToast:scale", "a toast favourite lost its key")
 
+------------------------------------------------------------------ UX12: skin switches, corners, glyph texts, Micro Bar
+-- SO-08: whether a window, an addon or the Micro Bar is skinned sits in the group "Skin", never under "When shown".
+local switches = 0
+for _, scope in ipairs(Registry.Scopes()) do
+    for _, part in ipairs(Registry.PartsFor(scope)) do
+        for _, group in ipairs(Registry.GroupsFor(part, scope)) do
+            for _, key in ipairs(Registry.SettingsFor(part, group, scope)) do
+                if key:find("^skin:") and (Registry.Setting(key).presence or part.checklist == true) and not group.checklist then
+                    switches = switches + 1
+                    Check(group.id == "skin" and group.title == "Skin",
+                        ("%s: the skin switch %s sits under %s"):format(part.key, key, tostring(group.title)))
+                end
+            end
+        end
+    end
+end
+Check(switches > 30, "only " .. switches .. " skin switches were found")
+-- An addon part's switch is its parts-list row only; a switch-only addon's toggle says what it does.
+local addonPart
+for _, entry in ipairs(P.Suite.AddonSkinDefinitions) do
+    local part = Registry.Part(P.SkinningRegistryData.AddonPart(entry.id) or "")
+    addonPart = addonPart or part
+    for _, key in ipairs(part and Registry.PresenceFor(part, "addons") or {}) do
+        Check(Registry.Setting(key).noControl == true, part.key .. ": its switch has a second row in the inspector")
+    end
+end
+for id, label in pairs({ spoken = "Skin Spoken", restedXP = "Skin RestedXP", aceGUI = "Skin addon windows made with Ace" }) do
+    local key = "skin:addonSkins." .. id
+    Check(mod.adapter.HostLabels[key] == label and Store.Row(key).label == label, key .. " is not labelled " .. label)
+end
+-- Old links to the groups that were "When shown" land on the group that holds those settings now.
+local formerShown = { skin_shown = "skin", window_shown = "look", menus_shown = "look", categories_shown = "skin",
+    windows_shown = "skin", addons_shown = "skin", worldMap_shown = "skin", damageMeter_shown = "skin" }
+if Check(addonPart, "no addon part was found") then formerShown[addonPart.key .. "_shown"] = "skin" end
+for id, groupId in pairs(formerShown) do
+    local _, group = Registry.LegacySection("suite_skin_" .. id)
+    Check(group and group.id == groupId, "the old link suite_skin_" .. id .. " lands on " .. tostring(group and group.id))
+end
+-- SO-09: the general corner and outline rows come first, each exception under it with the text of what it overrides.
+local position = {}
+for index, key in ipairs(Registry.SettingsFor("window", "look", "style")) do position[key] = index end
+local function Before(first, second) return position[first] and position[second] and position[first] < position[second] end
+Check(Before("skin:geometry.radius", "skin:geometry.roundWindows") and Before("skin:geometry.roundWindows", "skin:geometry.windowRadius")
+    and Before("skin:geometry.border", "skin:theme.windowOutline")
+    and Before("skin:theme.windowOutline", "skin:theme.windowOutlineMatchTooltip"), "the corner and outline rows are out of order")
+for key, code in pairs({ ["skin:geometry.roundWindows"] = "roundWindows", ["skin:theme.windowOutlineMatchTooltip"] = "matchTooltip" }) do
+    Check(Registry.Setting(key).hint == code and Registry.Hint(code), key .. " does not say what it overrides")
+end
+-- SO-13: one condition text per window-button inspector: the glyph offsets (edited in the preview, their texts
+-- show above the groups) carry none, and Line weight's text is not the glyph size's.
+for _, key in ipairs({ "skin:icons.windowActions.glyphOffsetX", "skin:icons.windowActions.glyphOffsetY" }) do
+    Check(Registry.Setting(key).hint == nil, key .. " repeats a condition text")
+end
+Check(Registry.Hint("anyGlyph") ~= Registry.Hint("actionGlyph"), "Line weight repeats the glyph size's condition text")
+-- SO-10: the Micro Bar anchors are the 3x3 grid of the other pages, with N16 names and anchor texts; its X and Y have
+-- no row in the list (the preview and Edit Mode set them).
+for key, label in pairs({ ["skin:icons.microMenu.layoutPoint"] = "Anchor on the bar",
+    ["skin:icons.microMenu.layoutRelativePoint"] = "Anchor on screen" }) do
+    local row = Store.Row(key)
+    Check(row and row.label == label and mod.adapter.HostLabels[key] == label, key .. " is not named " .. label)
+    Check(row and P.AnchorGrid.Usable(row), key .. " is no 3x3 anchor grid")
+    for _, item in ipairs(row and P.AnchorGrid.Values(row) or {}) do
+        Check(item.text ~= item.value, key .. " shows the raw point " .. tostring(item.value))
+    end
+end
+for _, key in ipairs({ "skin:icons.microMenu.layoutX", "skin:icons.microMenu.layoutY" }) do
+    Check(Registry.RowId(Registry.Setting(key), key) == nil, key .. " has a row in the list")
+end
+
 ------------------------------------------------------------------ changed on a fresh profile
 -- No key reads as changed on the factory profile ("Skin Suite windows" is off
 -- in this world: Suite.Skin is not enabled here).
@@ -204,9 +273,18 @@ for _, row in ipairs(rows) do if row.suiteModuleId == "skin" or row.suiteModuleI
 Check(own >= #mod.search.Entries(), ("MSUF's search has %d Skinning rows for %d settings"):format(own, #mod.search.Entries()))
 local found = {}
 for _, row in ipairs(rows) do found[row.label or ""] = true end
-for _, label in ipairs({ "Style preset", "Window outline", "Micro Bar", "Save setup as…", "Restore chat colors" }) do
+for _, label in ipairs({ "Style", "Window outline (px)", "Micro Bar", "Save setup as…", "Restore chat colors" }) do
     Check(found[P.Tr(label)], "MSUF's search misses " .. label)
 end
+-- SO-10: a hit on the Micro Bar position (no row in the list) says where it is set.
+local positionHits = 0
+for _, row in ipairs(rows) do
+    if row.settingKey == "msufsuite.skin.icons.microMenu.layoutX" or row.settingKey == "msufsuite.skin.icons.microMenu.layoutY" then
+        positionHits = positionHits + 1
+        Check(row.help == P.Tr("Set in the preview or in Edit Mode."), "the Micro Bar position hit does not say where it is set")
+    end
+end
+Check(positionHits == 2, ("MSUF's search has %d hits for the Micro Bar position"):format(positionHits))
 
 ------------------------------------------------------------------ inspector: every row revealable
 Check(M.SelectPage(mod.page), "the Skinning page did not open")
@@ -230,9 +308,27 @@ local buttons = {}
 for _, row in ipairs(rows) do if row.kind == "button" then buttons[row.label] = buttons[row.label] or row end end
 for _, action in ipairs(mod.spec.actions()) do
     local label = action[2] == "look.default" and (P.SkinningEditors.Restore(skin)) or P.Tr(action[3])
-    if action[2] ~= "colors" and action[1] ~= "bnetToast" then Check(buttons[label], "MSUF's search misses the button " .. label) end
+    if action[2] ~= "colors" then Check(buttons[label], "MSUF's search misses the button " .. label) end
 end
-for _, label in ipairs({ "Reset window buttons", "Midnight Dark", "Reset Micro Bar to client default", "Replay opening",
+-- D2: no Move button in the page's search; "move micro bar" and "move toast" find the position, whose hit says
+-- where it is set (Edit Mode moves the Micro Bar with either layout engine).
+Check(not buttons[P.Tr("Move in Edit Mode")], "MSUF's search still offers the Skinning page's Move in Edit Mode")
+local function Finds(settingKey, words)
+    for _, row in ipairs(rows) do
+        local keywords = type(row.keywords) == "table" and table.concat(row.keywords, " ") or row.keywords or ""
+        local hay = ((row.label or "") .. " " .. keywords):lower()
+        local all = row.settingKey == settingKey
+        for word in words:gmatch("%S+") do all = all and hay:find(word, 1, true) ~= nil end
+        if all then return row end
+    end
+end
+local microHit = Finds("msufsuite.skin.icons.microMenu.layoutX", "move micro bar")
+Check(microHit and microHit.help == P.Tr("Set in the preview or in Edit Mode."),
+    "searching move micro bar misses the Micro Bar's position or does not say where it is set")
+local toastHit = Finds("msufsuite.bnetToast.x", "move toast")
+Check(toastHit and toastHit.help == P.Tr("Set in the preview or in Edit Mode."),
+    "searching move toast misses the toast position or does not say where it is set")
+for _, label in ipairs({ "Reset window buttons", "Midnight Dark", "Reset Micro Bar", "Replay opening",
     "Reset Blizzard window positions and sizes", "Addon skin status", "Find open addon windows" }) do
     local row = buttons[P.Tr(label)]
     Check(row and Lands(row), "a search hit did not land on " .. label)
@@ -240,6 +336,36 @@ end
 -- The Data Texts "Micro Bar skin" link names the Micro Bar part's switch key.
 Check(Lands(P.Meta(mod.page, "skin", "skins.microMenu", "setting", "suite_skin_micro")), "the Data Texts Micro Bar link did not land")
 Check(mod.nav.Current and select(2, mod.nav.Current()) == "microBar", "the Data Texts Micro Bar link did not select the Micro Bar")
+
+------------------------------------------------------------------ UX12: a reset of more than one setting asks first
+-- SO-11 / N10: "Reset style" names what is replaced and waits for "Reset" / "Cancel" before it applies the style.
+local confirm, asked = P.Confirm, nil
+P.Confirm = function(_, text, accept, yes, no) asked = { text = text, accept = accept, yes = yes, no = no } end
+local applyLook, applied = skin.Theme.ApplyLook, 0
+skin.Theme.ApplyLook = function(...) applied = applied + 1 return applyLook(...) end
+local restoreLabel, restore = P.SkinningEditors.Restore(skin)
+restore()
+Check(restoreLabel == "Reset style" and asked and applied == 0, "Reset style ran before the player answered")
+Check(asked and asked.yes == "Reset" and asked.no == "Cancel" and asked.text:find("?", 1, true),
+    "Reset style asks without a question or without the Reset / Cancel buttons")
+if asked then asked.accept() end
+Check(applied == 1, "the answered Reset style did not apply the style once")
+skin.Theme.ApplyLook, P.Confirm = applyLook, confirm
+
+------------------------------------------------------------------ UX12: a reset keeps the style it returns to
+-- SO-12: a changed corner radius detaches the style ("Custom"); its reset brings every value back, so the Style
+-- dropdown shows the style again.
+local theme, styleRow = skin.DB.theme, Store.Row("skin:theme.look")
+local style, otherRadius = theme.look, nil
+for _, value in ipairs(skin.GeometryRadii) do
+    if value ~= skin.DB.geometry.radius then otherRadius = otherRadius or value end
+end
+Check(style ~= "custom", "the profile wears no style before the corner radius test")
+Store.Row("skin:geometry.radius").set(otherRadius)
+Check(theme.look == "custom", "a changed corner radius kept the style " .. tostring(theme.look))
+Check(mod.rows.Reset({ "skin:geometry.radius" }), "the corner radius reset did not run")
+Check(styleRow.get() == style, ("after the corner radius reset the Style dropdown shows %s, not %s"):format(
+    tostring(styleRow.get()), tostring(style)))
 
 ------------------------------------------------------------------ reset: one undo step
 local changedKeys = {}
@@ -279,6 +405,10 @@ end
 -- have grips; the glyph offset is nudged with the arrow keys.
 local ui = mod.nav.ui
 Check(ui and ui.skinPreview, "the editor has no Skinning preview")
+-- D2: the preview toolbar has no Move button; the host toolbar's Edit Mode Off/On is the one way in.
+local toolbar = ui and ui.skinToolbar
+Check(toolbar and toolbar.actions.moveMicro == nil and toolbar.actions.moveToast == nil,
+    "the Skinning preview toolbar still has its own Move in Edit Mode")
 EachKey(function(_, key)
     local record = Registry.Setting(key)
     local row = Registry.PreviewEdited(record) and Store.Row(key)

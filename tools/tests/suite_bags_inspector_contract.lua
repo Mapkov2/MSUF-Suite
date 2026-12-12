@@ -238,18 +238,13 @@ else
         Check(opens == 1, "Open bags ran OpenAllBags from the page under the Gamepad UI")
         P.S.GamepadUI, env.OpenAllBags = gamepad, openAll
     end
-    local move, toolbar = Action("move"), M.dashboardToolbarEditModeButton
-    Check(move and Action("categories"), "the Bags move or categories action lost its search identity")
+    -- Bag windows move in MSUF Edit Mode: the menu's own toolbar button is the one way in (owner D2,
+    -- as on Damage Meter), so the page has no Move in Edit Mode of its own.
+    local toolbar = M.dashboardToolbarEditModeButton
+    Check(not Action("move") and Action("categories"), "the Bags top bar still has its own Move in Edit Mode")
     if toolbar then
         local _, neighbor = M.frame.status.seeNewFeaturesButton:GetPoint(1)
         Check(neighbor == toolbar and toolbar:IsShown(), "the native toggle is missing beside See New Features")
-        Check(not move:GetFontString(), "the Bags header still paints a second move button")
-        local target = { controlId = ControlId(move) }
-        local called, opened, focused, exact = M.SearchBridge.OpenSearchTarget("suite_bags", "", nil, nil, nil, target)
-        mw:RunTimers(1000)
-        local highlight = M.cache.suite_bags.wrapper._msuf2SearchHighlight
-        Check(called and opened and focused and exact and highlight and highlight:GetParent() == toolbar,
-            "the saved Bags move action did not highlight the native toolbar")
         local state, moved = assert(env.MSUF_EditState), {}
         local toggle, open = M.ToggleDashboardEditMode, P.S.OpenEditMode
         local nativeClicks = 0
@@ -264,17 +259,7 @@ else
         end
         Nav.SelectPart("bank")
         toolbar:Click()
-        Check(state.active and nativeClicks == 0 and moved[1] == "bags.bank", "the native toolbar did not enter the current bag mover directly")
-        Check(M.frame._msuf2EditModeParked and M.minimizedBar:IsShown(), "the selected mover did not park the menu")
-        M.RestoreMinimizedSlashMenu(M.frame)
-        mw:RunTimers(1000)
-        toolbar:Click()
-        Check(not state.active and nativeClicks == 1 and #moved == 1, "turning Edit Mode off re-entered the Bags mover")
-        local inCombat = Suite.InCombat
-        Suite.InCombat = function() return true end
-        toolbar:Click()
-        Check(#moved == 1, "a combat click dispatched a Suite mover")
-        Suite.InCombat = inCombat
+        Check(state.active and nativeClicks == 1 and #moved == 0, "the toolbar did not open MSUF Edit Mode itself")
         state.active = false
         M.ToggleDashboardEditMode, P.S.OpenEditMode = toggle, open
     end
