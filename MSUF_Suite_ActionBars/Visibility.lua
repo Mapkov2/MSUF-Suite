@@ -355,11 +355,12 @@ function AB.ApplyDrag()
     if AB.panelPending and not NS.IsCombatLocked() then AB.SyncPanelReveal() end
     local kind, id = GetCursorInfo()
     local dragging = S.Public(kind) and PLACEABLE[kind] or false
+    local wasDragging = AB.dragging
     if dragging or AB.flyoutDrag then AB.FlyoutEdit.CursorChanged(kind, id) end
     AB.dragging = dragging
     if dragging then secureReveal = true end
     if NS.IsCombatLocked() then
-        AB.UpdateAllAlpha()
+        if dragging ~= wasDragging then AB.UpdateAllAlpha() end
         AB.dragPending = true
         return
     end
@@ -381,7 +382,7 @@ local function Settle()
     AB.settling = nil
     if M.active then AB.ApplyDrag() end
 end
-function AB.CursorChanged()
+function AB.CursorChanged(force)
     -- A pickup from a suite button sets bit 4 in restricted code; the cursor
     -- holds something placeable at this event even if the drag is over
     -- before the settle runs.
@@ -390,6 +391,10 @@ function AB.CursorChanged()
     local dragging = readable and PLACEABLE[kind]
     if dragging or AB.flyoutDrag then AB.FlyoutEdit.CursorChanged(kind, id) end
     if not readable or dragging then secureReveal = true end
+    if not force and readable and not dragging and not AB.dragging and not AB.dragPending
+        and not AB.panelPending and not secureReveal and not AB.flyoutDrag then
+        return
+    end
     if AB.settling then return end
     AB.settling = true
     C_Timer.After(0.05, Settle)
@@ -657,10 +662,12 @@ end
 
 local function CastChanged(_, event)
     if not M.active then return end
+    local previous = visibilityContext.casting
     -- Event identity supplies the initial state even when names are secret.
     visibilityContext.casting = event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START"
         or event == "UNIT_SPELLCAST_EMPOWER_START"
     ReadCasting()
+    if visibilityContext.casting == previous then return end
     ContextChanged()
 end
 

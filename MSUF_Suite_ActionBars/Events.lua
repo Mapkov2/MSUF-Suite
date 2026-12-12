@@ -395,8 +395,8 @@ local EVENTS = {
     ACTION_RANGE_CHECK_UPDATE = RangeChanged,
     UPDATE_BINDINGS = Bindings,
     CVAR_UPDATE = CVarChanged,
-    ACTIONBAR_SHOWGRID = function() AB.CursorChanged() end,
-    ACTIONBAR_HIDEGRID = function() AB.CursorChanged() end,
+    ACTIONBAR_SHOWGRID = function() AB.CursorChanged(true) end,
+    ACTIONBAR_HIDEGRID = function() AB.CursorChanged(true) end,
     CURSOR_CHANGED = function()
         AB.CursorChanged()
         if AB.snapshotReady then AB.snapshotReady() end
