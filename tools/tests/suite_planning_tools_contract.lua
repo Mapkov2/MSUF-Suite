@@ -369,20 +369,6 @@ end
 
 local function HistoryChecks()
     local st, NS, S, Plan, owner = Fixture()
-    S.CharacterData("runSummary").history = {
-        { historyID = 2, subtitle = "Dungeon +12", level = 12, mapID = 1, time = 110, deaths = 3,
-            recordedAt = 2, onTime = true, splits = { [3] = 100 } },
-        { historyID = 1, subtitle = "Dungeon +10", level = 10, mapID = 1, time = 100, deaths = 1,
-            recordedAt = 1, onTime = true, splits = { [3] = 80 } },
-    }
-    equal(#Plan.History.Runs("", 11), 1, "minimum level filter")
-    equal(Plan.History.Runs("", 0, "time")[1].key, "1", "time sort")
-    equal(#Plan.History.Runs("notfound"), 0, "text filter")
-    equal(Plan.History.SaveRunNote("2", "Personal note"), true, "run note")
-    equal(Plan.History.SaveRunNote("2", ""), true, "clear run note")
-    equal(Plan.History.SaveRunNote("gone", "bad"), false, "orphan note rejected")
-    local runs = Plan.History.Runs("")
-    equal(Plan.History.Compare(runs[1].run, runs[2].run):find("Split 3: +20.0 s", 1, true) ~= nil, true, "pair splits")
     for i = 1, 25 do Plan.History.Attempt(1, "Boss", 16, 0, i, { remaining = 10 }) end
     equal(#Plan.History.Attempts(""), 20, "attempt bound")
     equal(Plan.History.Attempts("")[1].attempt.duration, 25, "chronology latest first")
@@ -392,35 +378,10 @@ local function HistoryChecks()
     equal(Plan.History.Attempts("")[1].label, "Boss", "disabled history silent")
     owner.active = true
     equal(Plan.History.SaveGoal(1, "Dungeon", 15), true, "goal saved")
-    equal(Plan.History.Goals("")[1].checked, false, "local best below goal")
+    equal(Plan.History.Goals("")[1].checked, false, "no season best yet")
     st.best = { level = 16 }
     equal(Plan.History.Goals("")[1].checked, true, "native timed best")
     equal(Plan.History.SaveGoal(1, "Dungeon", 2.5), false, "fractional goal rejected")
-end
-
--- A run saved without a time must not make the "time" sort circular: timed
--- runs come first by time, the rest follow, and the order never depends on
--- the order the archive lists them in.
-local function HistoryOrderChecks()
-    local st, NS, S, Plan = Fixture()
-    local function Run(id, recordedAt, time)
-        return { historyID = id, subtitle = "Run " .. id, level = 10, mapID = 1, time = time, deaths = 0, recordedAt = recordedAt }
-    end
-    local a, b, c = Run(1, 1, 100), Run(2, 5, nil), Run(3, 9, 200)
-    local function Order(sort, ...)
-        S.CharacterData("runSummary").history = { ... }
-        local keys = {}
-        for _, row in ipairs(Plan.History.Runs("", 0, sort)) do keys[#keys + 1] = row.key end
-        return table.concat(keys, ",")
-    end
-    equal(Order("time", a, b, c), "1,3,2", "timed runs first by time, the untimed run last")
-    equal(Order("time", c, b, a), "1,3,2", "time order ignores the archive order")
-    equal(Order("time", b, a, c), "1,3,2", "time order ignores the archive order again")
-    equal(Order("date", a, b, c), "3,2,1", "date sort is newest first")
-    equal(Order("level", a, b, c), "3,2,1", "equal levels fall back to newest first")
-    local same = Run(4, 9, 200)
-    equal(Order("time", c, same), "4,3", "equal runs keep a fixed order by id")
-    equal(Order("time", same, c), "4,3", "equal runs keep a fixed order by id in any archive order")
 end
 
 local function WorkspaceChecks()
@@ -458,10 +419,10 @@ local function NotesAndWindowChecks()
     st.instance = 200
     equal(#Plan.Notes.Rows(true), 0, "context notes filter")
     equal(Plan.Window.Open("notes"), true, "normal window reachable")
-    equal(#st.window.tabs, 8, "loot goals and existing tabs are reachable; Mythic+ goals stay hidden")
-    st.window.selectTab(owner, "runs")
-    equal(st.window.currentTab(), "runs", "tab change")
-    equal(#st.window.actions, 5, "tab actions installed")
+    equal(#st.window.tabs, 7, "loot goals and existing tabs are reachable; Mythic+ goals stay hidden")
+    st.window.selectTab(owner, "raid")
+    equal(st.window.currentTab(), "raid", "tab change")
+    equal(#st.window.actions, 1, "tab actions installed")
     st.combat = true
     equal(Plan.Notes.Toggle("100", 1), false, "combat checklist blocked")
     equal(Plan.Window.Open(), false, "combat window blocked")
@@ -486,42 +447,6 @@ local function NotesAndWindowChecks()
     owner:Disable()
     equal(Plan.owner, nil, "owner released")
     equal(st.closed, true, "owned window closed")
-end
-
--- A finished comparison replaces the details of the run it was made on until
--- the selection moves; it never outlives the window or the tab.
-local function ComparisonChecks()
-    local st, NS, S, Plan, owner = Fixture()
-    S.CharacterData("runSummary").history = {
-        { historyID = 2, subtitle = "Dungeon +12", level = 12, mapID = 1, time = 110, deaths = 3, recordedAt = 2 },
-        { historyID = 1, subtitle = "Dungeon +10", level = 10, mapID = 1, time = 100, deaths = 1, recordedAt = 1 },
-    }
-    local compare = Plan.Window.RunActions()[1]
-    local function Compare()
-        local rows = st.window.rows()
-        compare.run(owner, rows[1], { spec = st.window })
-        compare.run(owner, rows[2], { spec = st.window })
-        return rows[2].key
-    end
-    local function Shown(key)
-        for _, row in ipairs(st.window.rows()) do
-            if row.key == key then return row.detail:find("compared with", 1, true) ~= nil end
-        end
-    end
-    equal(Plan.Window.Open("runs"), true, "runs tab opens")
-    equal(type(st.window.onSelect), "function", "the window asks to hear selection changes")
-    local key = Compare()
-    equal(Shown(key), true, "the comparison fills the details of the compared run")
-    st.window.onSelect(owner, { key = "other" })
-    equal(Shown(key), false, "choosing another run clears the comparison")
-    key = Compare()
-    equal(Shown(key), true, "a new comparison shows")
-    st.window.selectTab(owner, "notes")
-    st.window.selectTab(owner, "runs")
-    equal(Shown(key), false, "leaving the tab clears the comparison")
-    key = Compare()
-    equal(Plan.Window.Open("runs"), true, "reopened")
-    equal(Shown(key), false, "a reopened planner starts without the old comparison")
 end
 
 local function StaleEditorChecks()
@@ -650,9 +575,7 @@ LoadoutChecks()
 CorrectionChecks()
 LootChecks()
 HistoryChecks()
-HistoryOrderChecks()
 WorkspaceChecks()
 NotesAndWindowChecks()
-ComparisonChecks()
 StaleEditorChecks()
 print("suite_planning_tools_contract: " .. checks .. " checks passed")

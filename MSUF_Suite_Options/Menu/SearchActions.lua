@@ -16,9 +16,6 @@ local function PrepareModuleActions()
             { "button_positions", "Arrange individual addon buttons" }, { "reload", "Reload UI" } },
         cooldownManager = { { "move", "Move in Edit Mode" }, { "blizzard", "Open Blizzard's Cooldown Settings" } },
         objectives = { { "edit", "Move in Edit Mode" }, { "colors", "Tracker colors" } },
-        -- Clear run history exists only with Mythic+ results (see the block below).
-        runSummary = { { "edit", "Move in Edit Mode" }, { "preview_raid", "Preview raid result" },
-            { "last", "Show last result" }, { "colors", "Summary colors" } },
         announcements = { { "edit", "Move in Edit Mode" }, { "colors", "Announcement colors" } },
         questProgress = { { "preview", "Preview quest progress" }, { "edit", "Move in Edit Mode" } },
     }
@@ -286,7 +283,7 @@ local function ActionTargets(page)
             local action = tab.key == "characters" and "openPlanner" or "planner." .. tab.key
             Add("planningTools", "action.open." .. tab.key, "planningTools_module", "action." .. action)
         end
-        for id, key in pairs({ objectives = "backgroundColor", runSummary = "backgroundColor", announcements = "backgroundColor",
+        for id, key in pairs({ objectives = "backgroundColor", announcements = "backgroundColor",
                 xpBar = "customFill", skyriding = "thrillColor" }) do
             local old = (id == "xpBar" or id == "skyriding") and "action.colors.enabled" or "action.colors"
             local control = P.Meta(page, id, old, "action").controlId
@@ -379,12 +376,6 @@ function P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
             Add(id, "action." .. action[1], action[2], spec.page .. "_" .. id .. "_module", nil, nil, nil,
                 action[3] and { words = FormerNameWords(action[3]) })
         end
-    end
-    local summary = P.catalog.runSummary
-    if summary and summary.rules.showMythicPlus then
-        Add("runSummary", "action.preview_mythic", "Preview Mythic+ result", "suite_hud_runSummary_module")
-        Add("runSummary", "action.history", "Open run history", "suite_hud_runSummary_module")
-        Add("runSummary", "action.clear_history", "Clear run history", "suite_hud_runSummary_module")
     end
     for _, action in ipairs(EDITOR_ACTIONS) do
         local spec = P.catalog[action[1]]

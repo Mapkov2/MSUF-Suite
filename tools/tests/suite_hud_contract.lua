@@ -2369,7 +2369,7 @@ do
         "a recovered kill must count once without setting a fastest-kill time")
     local bestTimed, newBestTimed, killsTimed = S.RaidRecords.Kill(tracker.raid.records, "800:16", 20)
     assert(bestTimed == 20 and newBestTimed and killsTimed == priorKills + 1,
-        "Run Summary may supply the native time for the same kill without counting it again")
+        "a timed report of the same kill must set its time without counting it again")
     inEncounter = true
     clock = 420
     dbmBoss.encounterId = 801

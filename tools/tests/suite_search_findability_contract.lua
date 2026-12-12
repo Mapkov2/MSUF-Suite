@@ -196,7 +196,7 @@ local function CheckSuitePageFindability()
         { "skinning", "color palete", "skin:theme.preset" }, { "tooltipAppearance", "tip size", "tooltipVisibility:scale" },
         { "nameplates", "plate scale", "nativeSize" }, { "objectives", "tracker widht", "width" },
         { "characterPanel", "panel sytle", "mode" }, { "announcements", "backgrund opacity", "backgroundOpacity" },
-        { "questProgress", "quest notice widht", "width" }, { "runSummary", "sumary width", "width" },
+        { "questProgress", "quest notice widht", "width" },
         { "xpBar", "bar heigth", "height" },
         { "afkScreen", "enabel module", "enabled" }, { "planningTools", "weekly progres", "weekly" },
         { "hudVisibility", "dimmed opactiy", "opacity" }, { "lootToastFilter", "minimum item qulity", "minQuality" },
@@ -516,14 +516,11 @@ end
 
 ------------------------------------------------------------------ only controls this client builds
 local modern = P.Requires.modernEquipment and P.Requires.modernEquipment()
-local mythicPlus = P.catalog.runSummary and P.catalog.runSummary.rules.showMythicPlus ~= nil
 for _, row in ipairs(rows) do
     if row.suiteRuleKey == "autoFlask" then
         Check(modern, flavor .. ": a Buff Reminders consumable rule is searchable where the page never builds it")
     end
-    if row.label == P.Tr("Clear run history") then
-        Check(mythicPlus, flavor .. ": Clear run history is searchable where the button never exists")
-    end
+    Check(row.suiteModuleId ~= "runSummary", flavor .. ": the retired run summary is still searchable")
 end
 
 -- Supply the native Widget methods omitted by the client-world fixture, as in

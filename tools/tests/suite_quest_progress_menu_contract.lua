@@ -196,31 +196,6 @@ assert(F.S.Set("objectives", "showQuestItems", false))
 Refresh()
 assert(not trackerGeo.buttons.questItem:IsShown(), "quest item buttons show while switched off")
 assert(F.S.Set("objectives", "showQuestItems", true))
-local card, cardGeo, cardNav = Sample("runSummary")
-assert(Click(cardNav, cardGeo, "rowDuration") == "rowDuration" and Click(cardNav, cardGeo, "title") == "summaryTitle")
-assert(cardGeo:Spec(cardGeo.buttons.rowDuration).mode == "uniform", "the result rows have no font grip")
--- The Mythic+ card (Retail): the party table and the run history buttons are drawn and select their parts; the
--- table's height grip moves every row (playerRowHeight); an off table is not drawn.
-if not F.Suite.Client.isForever then
-    AbbreviateLargeNumbers = AbbreviateLargeNumbers or function(value) return tostring(value) end
-    HUDPreview.SetMode(card, "mythic")
-    assert(Click(cardNav, cardGeo, "party") == "summaryParty" and Click(cardNav, cardGeo, "history") == "summaryHistory",
-        "the party table or the history buttons do not select their parts")
-    local partySpec = assert(cardGeo:Spec(cardGeo.buttons.party), "the party table has no row height grip")
-    local rows = F.S.Config("runSummary").playerRowHeight
-    assert(partySpec.mode == "wh" and partySpec.axes == "y" and select(2, partySpec.read()) == rows * 6,
-        "the party grip does not start from the table's rows")
-    assert(partySpec.write(nil, 30 * 6) and F.S.Config("runSummary").playerRowHeight == 30, "the party grip did not write the row height")
-    assert(F.S.Set("runSummary", "playerRowHeight", rows) and F.S.Set("runSummary", "partyDetails", 1))
-    Refresh()
-    assert(not cardGeo.buttons.party:IsShown() and cardGeo.buttons.history:IsShown(), "an off party table is drawn")
-    assert(F.S.Set("runSummary", "partyDetails", 3))
-    HUDPreview.SetMode(card, "raid")
-    assert(not cardGeo.buttons.history:IsShown(), "a raid result shows the Mythic+ history buttons")
-    assert(HUDPreview.Tools.Show(card, "summaryParty", "playerRowHeight") and HUDPreview.Mode("runSummary") == "mythic"
-        and cardGeo.selected == "party", "Select in preview of the row height did not land on the party table")
-    HUDPreview.SetMode(card, "raid")
-end
 local banner, bannerGeo, bannerNav = Sample("announcements")
 local chosen
 local selectPart = bannerNav.SelectPart

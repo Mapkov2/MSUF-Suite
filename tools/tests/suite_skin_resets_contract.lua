@@ -9,7 +9,7 @@
 --    not just the selection, and the custom path shows a font problem;
 --  * "Reset page" on Skinning restores the factory look for the Suite too and
 --    keeps both Skinning switches as the player set them;
---  * the run summary repaints when the skin changes, like the other HUDs;
+--  * the HUDs repaint when the skin changes;
 --  * a loaded addon that restyles Blizzard's windows is named once in chat,
 --    and nothing is ever switched off;
 --  * a module page reset keeps whether the module is switched on, while the
@@ -198,7 +198,7 @@ local function ControlsOf(ctx, sectionId)
     return list
 end
 
------------------------------------------------------------------- the run summary follows the skin
+------------------------------------------------------------------ the HUDs follow the skin
 do
     local api = { RegisterAddon = function() return { ReleaseAll = Noop } end, OnAppearanceChanged = Noop }
     skin.GetAPI = function() return api end
@@ -206,14 +206,13 @@ do
     Check(Suite.Skin.Acquire("resetsContract"), "the skin gave no client")
     local applied, previous = {}, S.Apply
     S.Apply = function(id) applied[#applied + 1] = id end
-    for _, id in ipairs({ "objectives", "runSummary", "announcements" }) do S.states[id].active = true end
+    for _, id in ipairs({ "objectives", "announcements" }) do S.states[id].active = true end
     api:OnAppearanceChanged("theme", "look")
     S.Apply = previous
     local repainted = {}
     for _, id in ipairs(applied) do repainted[id] = true end
     Check(repainted.objectives and repainted.announcements, "a skin change did not repaint the HUDs")
-    Check(repainted.runSummary, "a skin change left an open run summary on the old look")
-    for _, id in ipairs({ "objectives", "runSummary", "announcements" }) do S.states[id].active = false end
+    for _, id in ipairs({ "objectives", "announcements" }) do S.states[id].active = false end
     skin.GetAPI = function() return nil end
 end
 

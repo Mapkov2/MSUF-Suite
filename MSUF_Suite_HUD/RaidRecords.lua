@@ -2,22 +2,21 @@ local _, P = ...
 local S = P.Suite
 local Finite = S.Finite
 
--- The one store of the character's raid encounter records, shared by the
--- objective tracker's raid view (Raid.lua) and the run summary's raid card
--- (RunSummary.lua): CharacterData("objectives").raidRecords[encounterID ..
--- ":" .. difficultyID] = { fastest, kills, best, bestPhases }. The raid view
--- owns best and bestPhases (wipe progress); fastest and kills are recorded
--- here, by whichever module hears the kill first.
+-- The one store of the character's raid encounter records, kept by the
+-- objective tracker's raid view (Raid.lua):
+-- CharacterData("objectives").raidRecords[encounterID .. ":" .. difficultyID]
+-- = { fastest, kills, best, bestPhases }. The raid view owns best and
+-- bestPhases (wipe progress); fastest and kills are recorded here.
 local R = {}
 S.RaidRecords = R
 
--- Both modules hear one ENCOUNTER_END; a second report of the same kill within
--- this many seconds is that kill again.
+-- A second report of the same kill within this many seconds is that kill
+-- again.
 local SAME_KILL = 5
 local lastKey, lastAt, lastBest, lastNewBest, lastKills, lastTimed
 
--- The run summary once kept its own { best, kills } per encounter in its
--- character data. Its best was the fastest kill, now record.fastest. The old
+-- The retired run summary once kept its own { best, kills } per encounter in
+-- its character data. Its best was the fastest kill, now record.fastest. The old
 -- records move once and are dropped, so nothing is counted twice.
 local function AdoptSummaryRecords(records)
     local legacy = S.CharacterData("runSummary")
@@ -55,7 +54,7 @@ function R.Kill(records, key, elapsed)
     local now = GetTime()
     local timed = Finite(elapsed)
     local duplicate = key == lastKey and now - lastAt < SAME_KILL
-    -- A recovered HUD pull can count the kill before Run Summary supplies its time.
+    -- A timed report of the same kill replaces an untimed one.
     if duplicate and (lastTimed or not timed) then return lastBest, lastNewBest, lastKills end
     local record = records and records[key]
     if records and type(record) ~= "table" then

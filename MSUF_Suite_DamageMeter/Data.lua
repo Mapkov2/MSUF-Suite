@@ -525,33 +525,3 @@ function D.TargetGroups(win, source, detail)
     if not player then return nil end
     return player.list, #player.list, player.sum
 end
-
--- Public snapshot for challenge lifecycle consumers. This never resets or
--- relabels a native session. The consumer owns start/end boundaries and must
--- invalidate a baseline on DAMAGE_METER_RESET.
-local SNAPSHOT_TYPES = { damage = TYPE.DamageDone, damageTaken = TYPE.DamageTaken,
-    interrupts = TYPE.Interrupts, deaths = TYPE.Deaths }
-function S.ReadDamageMeterTotals()
-    if NS.IsCombatLocked() then return nil end
-    local available = C_DamageMeter.IsDamageMeterAvailable()
-    if not Public(available) or not available then return nil end
-    local result = {}
-    for key, meterType in pairs(SNAPSHOT_TYPES) do
-        local session = C_DamageMeter.GetCombatSessionFromType(D.OVERALL, meterType)
-        if not Public(session) or type(session) ~= "table" then return nil end
-        local sources = session.combatSources
-        if not Public(sources) or type(sources) ~= "table" then return nil end
-        local count = #sources
-        if not Public(count) then return nil end
-        local values = {}
-        for i = 1, count do
-            local source = sources[i]
-            if not Public(source) or type(source) ~= "table" then return nil end
-            local guid, amount = source.sourceGUID, source.totalAmount
-            if not Public(guid) or not Finite(amount) or amount < 0 then return nil end
-            if type(guid) == "string" and guid ~= "" then values[guid] = (values[guid] or 0) + amount end
-        end
-        result[key] = values
-    end
-    return result
-end

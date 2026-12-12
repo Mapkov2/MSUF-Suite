@@ -75,6 +75,8 @@ local retiredCelebrations = { enabled = true, onLust = true }
 Suite.DB.suite.modules.partyEffects = retiredCelebrations
 local retiredRoutes = { enabled = true, radar = true }
 Suite.DB.suite.modules.gatheringRoutes = retiredRoutes
+local retiredSummary = { enabled = true, showMythicPlus = true, keepRuns = 30 }
+Suite.DB.suite.modules.runSummary = retiredSummary
 Suite.Suite.Normalize(Suite.DB)
 assert(Suite.DB.suite.modules.partyEffects == retiredCelebrations, "normalization changed legacy profile data")
 -- Native spellbook enums/namespaces exist even while the new opt-in helper is off.
@@ -93,7 +95,7 @@ assert(private.NS == Suite and #frames == 0 and pixelVisits == 0)
 -- (Core/Catalog: ForAddon("MSUF_Suite_Modules")); the HUD modules belong to
 -- MSUF_Suite_HUD, which loads after it.
 local SHARED = { notificationHistory = true, worldQuestTab = true, nativeCooldownVisibility = true }
-local HUD = { afkScreen = true, objectives = true, runSummary = true, announcements = true, questProgress = true }
+local HUD = { afkScreen = true, objectives = true, announcements = true, questProgress = true }
 local shared, hud = {}, {}
 for id in pairs(Suite.Suite.instances) do
     assert(SHARED[id], "shared runtime registered a module it does not own: " .. id)
@@ -112,7 +114,7 @@ end
 table.sort(shared)
 table.sort(hud)
 for id in pairs(HUD) do assert(Suite.Suite.instances[id], "the HUD lost its module " .. id) end
-assert(#shared == 3 and #hud == 5, "shared: " .. table.concat(shared, ", ") .. " | hud: " .. table.concat(hud, ", "))
+assert(#shared == 3 and #hud == 4, "shared: " .. table.concat(shared, ", ") .. " | hud: " .. table.concat(hud, ", "))
 assert(Suite.Suite.MythicPlus == nil, "Forever loaded the Mythic+ view")
 Support.Load(root, "MSUF_Suite_QualityOfLife", {})
 Enum.TooltipDataType = { Item = 1, Spell = 2, Unit = 3, UnitAura = 4, PetAction = 5, Totem = 6, Flyout = 7, Macro = 8 }
@@ -126,6 +128,10 @@ assert(Suite.DB.suite.modules.gatheringRoutes == retiredRoutes, "legacy route se
 assert(not Suite.SuiteCatalog.gatheringRoutes and not Suite.Suite.instances.gatheringRoutes
     and not SlashCmdList.MSUFSUITEGATHER and not Suite.Suite.Set("gatheringRoutes", "enabled", true),
     "retired resource routes registered from a legacy profile")
+assert(Suite.DB.suite.modules.runSummary == retiredSummary and retiredSummary.keepRuns == 30
+    and not Suite.SuiteCatalog.runSummary and not Suite.Suite.instances.runSummary
+    and not SlashCmdList.MSUFSUITERUNS and not Suite.Suite.Set("runSummary", "enabled", true),
+    "the retired run summary registered from a legacy profile or rewrote its settings")
 local count = 0
 for id in pairs(Suite.Suite.instances) do
     assert(Suite.Suite.catalog[id], "unknown module registration")
@@ -133,7 +139,7 @@ for id in pairs(Suite.Suite.instances) do
 end
 -- The shared notice owner and supported QoL tools are available on Forever.
 -- Craft shopping and mail templates remain Retail-only.
-assert(count == 106 and Suite.Suite.instances.auctionPriceTooltip
+assert(count == 105 and Suite.Suite.instances.auctionPriceTooltip
     and Suite.Suite.instances.bnetToast and Suite.Suite.instances.cheapestItem
     and Suite.Suite.instances.lootRolls and Suite.Suite.instances.navigation and Suite.Suite.instances.foreverWorldMap and Suite.Suite.instances.gatheringTooltips
     and Suite.Suite.instances.groupFinderLocations

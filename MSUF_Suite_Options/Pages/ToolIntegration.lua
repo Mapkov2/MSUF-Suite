@@ -195,7 +195,7 @@ function P.AppendToolSearchActions(Add)
         characters = { "Characters", P.Tr("Characters"), "Planning & Collections", P.Tr("Planning & Collections") },
         goals = { "Goals", P.Tr("Goals") }, lfg = { "LFG", P.Tr("LFG") },
         loadouts = { "Loadouts", P.Tr("Loadouts") }, notes = { "Notes", P.Tr("Notes") },
-        raid = { "Raid night", P.Tr("Raid night") }, runs = { "Runs", P.Tr("Runs") },
+        raid = { "Raid night", P.Tr("Raid night") },
     }
     for _, id in ipairs(P.order) do
         local label, spec = P.OwnedTools[id], P.catalog[id]
@@ -212,7 +212,6 @@ function P.AppendToolSearchActions(Add)
     Add("buffReminders", "action.planner.preparation", "Preparation", "suite_buffReminders_buffReminders_module")
     Add("objectives", "action.planner.raid", "Raid attempts", "suite_hud_objectives_module")
     if not P.Suite.Client.isForever then
-        Add("runSummary", "action.planner.runs", "Mythic+ archive", "suite_hud_runSummary_module")
         Add("loadoutReminder", "action.planner.loadouts", "Instance loadouts", "suite_qualityOfLife_loadoutReminder_loadout_reminder")
         Add("groupFinderTools", "action.planner.lfg", "Group finder workspaces", "suite_qualityOfLife_groupFinderTools_group_finder_tools")
     end

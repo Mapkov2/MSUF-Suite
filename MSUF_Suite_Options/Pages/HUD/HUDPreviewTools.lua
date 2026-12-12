@@ -14,13 +14,12 @@ local _, P = ...
 local V, Tr = P.HUDPreview, P.Tr
 local Tools = {}
 V.Tools = Tools
-local GLOBAL = { objectives = "tracker", runSummary = "card", announcements = "banner", questProgress = "card",
+local GLOBAL = { objectives = "tracker", announcements = "banner", questProgress = "card",
     afkScreen = "afk" }
 -- Hit levels above the canvas: the whole object under its blocks, blocks under their texts.
-local LEVEL = { tracker = 1, card = 1, afk = 1, rows = 3, mythic = 3, raid = 3, quests = 3, world = 3, scenario = 3,
+local LEVEL = { tracker = 1, card = 1, afk = 1, mythic = 3, raid = 3, quests = 3, world = 3, scenario = 3,
     achievements = 3, collectibles = 3, zone = 3, travelersLog = 3, endeavors = 3, focused = 3, campaign = 3,
-    important = 3, complete = 3, bonus = 3, recipes = 3, countdown = 8, timerBar = 7, forcesBar = 7, questItem = 8,
-    party = 5, history = 5 }
+    important = 3, complete = 3, bonus = 3, recipes = 3, countdown = 8, timerBar = 7, forcesBar = 7, questItem = 8 }
 -- The sample that shows a part (parts that every sample shows are missing); a list: any of these samples
 -- shows it (the first is the one a part switches to).
 local SAMPLE = {
@@ -30,9 +29,6 @@ local SAMPLE = {
         recipes = "recipes", mythic = "mythic", mythicTimer = "mythic", mythicForcesText = "mythic",
         mythicForcesBar = "mythic", observedPull = "mythic", mythicBosses = "mythic", raid = "raid",
         questItems = { "quests", "world", "focused", "campaign", "important", "bonus" } },
-    runSummary = { rowTimer = "mythic", rowDeaths = "mythic", rowPenalty = "mythic", rowUpgrades = "mythic",
-        rowScore = "mythic", rowRecord = "mythic", rowBest = "raid", rowGroupSize = "raid", rowKills = "raid",
-        summaryParty = "mythic", summaryHistory = "mythic" },
     announcements = { zoneType = "zone", questType = "quest", achievementType = "achievement", levelType = "level",
         scenarioType = "scenario", eventType = "notice" },
     questProgress = { completedNotice = "complete", readyNotice = "complete" },

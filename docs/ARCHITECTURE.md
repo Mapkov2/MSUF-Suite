@@ -68,7 +68,9 @@ named runtime reader.
 `MSUF_Suite_AdventurePlanner` is an independent load-on-demand feature addon.
 Core owns its `planningTools` catalog and saved module settings; the addon
 requires only Core and the shared Modules runtime. It retains the existing
-`RootDB.suitePlanning`, `CharacterData("planning")` and run-summary storage.
+`RootDB.suitePlanning` and `CharacterData("planning")` storage. The retired
+run summary's `CharacterData("runSummary")` records stay saved; only the
+raid-record migration in `MSUF_Suite_HUD/RaidRecords.lua` still reads them.
 Moving code never introduces another SavedVariables owner or resets records.
 Shared loadout reading lives in `Modules/LoadoutSnapshot.lua`; optional group
 finder operations are accessed through the active tool instance.
@@ -83,8 +85,8 @@ mouse-held driver. Reduced motion bypasses transitions.
 ## HUD
 
 `MSUF_Suite_HUD` holds the modules of `Core/Catalog/HUD.lua`: the objective
-tracker with its raid and Mythic+ views, run summary, announcements, quest
-progress and the AFK screen. Like other feature addons it loads on demand
+tracker with its raid and Mythic+ views, announcements, quest progress and the
+AFK screen. Like other feature addons it loads on demand
 after the shared runtime, so a profile without HUD modules never compiles
 them. `MSUF_Suite_Modules` keeps the code several addons share (surfaces,
 timers, dialogs, edit mode, data sources and the like) plus the small modules

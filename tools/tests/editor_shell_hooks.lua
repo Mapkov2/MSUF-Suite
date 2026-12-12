@@ -211,7 +211,7 @@ local HUD = {
         return button and button.entry and button.entry.part
     end,
 }
-for _, id in ipairs({ "objectives", "runSummary", "announcements", "questProgress", "afkScreen", "xpBar", "skyriding" }) do
+for _, id in ipairs({ "objectives", "announcements", "questProgress", "afkScreen", "xpBar", "skyriding" }) do
     SYNC[id] = HUD
 end
 

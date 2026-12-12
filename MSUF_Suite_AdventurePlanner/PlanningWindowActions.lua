@@ -176,7 +176,6 @@ function W.Actions(tab)
         actions[1].enabled = function() return Plan.CanEdit() and not NS.Client.isForever and Plan.Instance() ~= nil end
         return actions
     end
-    if tab == "runs" then return W.RunActions() end
     if tab == "raid" then return { W.Action("Today / all", function() W.today = not W.today W.Refresh() end) } end
     if tab == "goals" then return W.GoalActions() end
     if tab == "lfg" then return WorkspaceActions() end

@@ -16,10 +16,9 @@ local Tr = P.Tr
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local Adapter, Preview, Scope = {}, {}, {}
 P.HUDPageAdapter, P.HUDPagePreview, P.HUDPageScope = Adapter, Preview, Scope
-local HUD_FEATURES = { objectives = true, runSummary = true, announcements = true, questProgress = true, afkScreen = true }
+local HUD_FEATURES = { objectives = true, announcements = true, questProgress = true, afkScreen = true }
 local WORDS = {
     objectives = "objective tracker quests mythic plus m+ raid encounter",
-    runSummary = "run summary result card mythic plus m+ raid kill history",
     xpBar = "experience bar exp bar xp bar erfahrungsleiste rested",
     characterPanel = "character panel paperdoll inspect reputation currency",
     skyriding = "skyriding dragonriding vigor speed",

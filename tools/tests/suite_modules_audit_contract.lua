@@ -1,8 +1,8 @@
 local root = assert(arg[1], "repository root required")
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 
--- The HUD modules (objective tracker, run summary, announcements, Mythic+,
--- raid view, AFK screen) after the modules audit: one check per finding.
+-- The HUD modules (objective tracker, announcements, Mythic+, raid view,
+-- AFK screen) after the modules audit: one check per finding.
 -- Catalog checks load the real catalog file for both clients; the runtime
 -- checks load the shipped module files over small client stand-ins.
 
@@ -58,7 +58,7 @@ end
 do
     for _, client in ipairs({ RETAIL, FOREVER }) do
         local ns = Catalog(client)
-        for _, id in ipairs({ "objectives", "runSummary", "announcements" }) do
+        for _, id in ipairs({ "objectives", "announcements" }) do
             local rules = ns.SuiteCatalog[id].rules
             Check(rules.fontOutline and rules.fontOutline.default == 2 and rules.fontOutline.choices[2] == "Outline",
                 id .. ": the outline does not default to Outline")
@@ -91,8 +91,7 @@ do
             "the text style choices are not passed on")
     end
     -- No module draws a hard-coded outline and shadow any more.
-    for _, file in ipairs({ "ObjectivesTracker", "ObjectivesDetails", "MythicPlus", "Raid", "RunSummary", "RunSummaryParty",
-        "Announcements" }) do
+    for _, file in ipairs({ "ObjectivesTracker", "ObjectivesDetails", "MythicPlus", "Raid", "Announcements" }) do
         Check(not Read(dofile(root .. "/tools/tests/runtime_files.lua")(root, file .. ".lua"):sub(#root + 2)):find('"OUTLINE", 1, true', 1, true),
             file .. ".lua still draws a fixed outline and shadow")
     end
@@ -101,7 +100,7 @@ end
 ------------------------------------------------------------------ 3. greying links
 do
     local retail = Catalog(RETAIL).SuiteCatalog
-    local rules, summary = retail.objectives.rules, retail.runSummary.rules
+    local rules = retail.objectives.rules
     -- A setting that needs a choice is greyed for the choices not listed.
     local function Needs(rule, ruleset, key, values, name)
         Check(rule.requiresChoice and rule.requiresChoice.key == key, name .. " is not tied to " .. key)
@@ -111,7 +110,6 @@ do
         end
     end
     Needs(rules.bossTargets, rules, "bossPace", { false, true, true, true, true }, "bossTargets")
-    Needs(summary.playerRowHeight, summary, "partyDetails", { false, true, true, true }, "playerRowHeight")
     Check(rules.forcesBarHeight.enableKey == "showForcesBar" and rules.forcesBarWidth.enableKey == "showForcesBar",
         "the forces bar size is not tied to the forces bar")
     Check(rules.forcesTextSize.enableKey == "showForcesText", "the forces text size is not tied to the forces text")
@@ -320,40 +318,11 @@ do
     Check(Bracket({ lateRGB = chosen }, 0) == chosen, "the over-time bar ignores the chosen color")
 end
 
------------------------------------------------------------------- 8. /msufruns without runs
+------------------------------------------------------------------ 8. retired run summary
 do
-    local printed, history = {}, {}
-    local S = { Finite = function(v) return type(v) == "number" end, Public = function() return true end,
-        PublicText = function(v) return v end, Text = function(v) return v end, ClockText = tostring,
-        PublicField = function() end, Print = function(text) printed[#printed + 1] = text end,
-        CharacterData = function() return { history = history } end, Install = function(_, module) Installed = module end,
-        RaidRecords = {} }
-    local private = { NS = { Client = RETAIL, AnchorPoints = {}, HUDTextArgs = function() end,
-        IsCombatLocked = function() return true end }, Suite = S, RunSummaryParty = {} }
-    SlashCmdList = {}
-    assert(loadfile(root .. "/MSUF_Suite_HUD/RunSummary.lua"))("MSUF_Suite_Modules", private)
-    local module = Installed
-    -- An inactive module shows nothing (Show returns first), so only the answer is observed.
-    local self = setmetatable({ active = false, config = {} }, { __index = module })
-    Check(module.ShowHistory(self) == false, "an empty history reported a run to show")
-    history[1] = { kind = "mythic", historyID = 1 }
-    Check(module.ShowHistory(self) == true, "a saved run was not reported")
-    history[1] = nil
-    local register = Upvalue(module.Enable, "RegisterCommand")
-    self.active = true
-    register(self)
-    SlashCmdList.MSUFSUITERUNS()
-    Check(#printed == 1 and printed[1] == "No Mythic+ runs recorded yet.", "/msufruns said nothing without saved runs")
-    history[1] = { kind = "mythic", historyID = 1 }
-    SlashCmdList.MSUFSUITERUNS()
-    Check(#printed == 1, "/msufruns complained although a run exists")
-    self.active = false
-    history[1] = nil
-    SlashCmdList.MSUFSUITERUNS()
-    Check(#printed == 1, "/msufruns answered while the module is off")
-    -- The card no longer keeps raid records of its own.
-    Check(not Read("MSUF_Suite_HUD/RunSummary.lua"):find("data.raidRecords", 1, true),
-        "the run summary still owns a raid record store")
+    -- Owner order 2026-12-11: the result card and its Mythic+ archive are gone; the HUD addon ships neither file.
+    local toc = Read("MSUF_Suite_HUD/MSUF_Suite_HUD_Mainline.toc")
+    Check(not toc:find("RunSummary", 1, true), "the HUD addon still loads the retired run summary")
 end
 
 ------------------------------------------------------------------ 9. one raid record store
@@ -380,12 +349,12 @@ do
     -- A stronger saved record of the shared store wins over a weaker former one.
     data.runSummary.raidRecords = { ["9003:16"] = { best = 200, kills = 5 } }
     Check(R.Store()["9003:16"].fastest == 90 and records["9003:16"].kills == 5, "a weaker former record replaced a stronger one")
-    -- One kill reported by both modules counts once and keeps its answer.
+    -- A second report of the same kill counts once and keeps its answer.
     local best, new, kills = R.Kill(records, "9100:16", 200)
     Check(best == 200 and new == true and kills == 1, "a first kill is not a new best")
     local best2, new2, kills2 = R.Kill(records, "9100:16", 200)
     Check(best2 == 200 and new2 == true and kills2 == 1 and records["9100:16"].kills == 1,
-        "the second module's report of the same kill counted it again or lost the new best")
+        "a second report of the same kill counted it again or lost the new best")
     now = 110
     local best3, new3, kills3 = R.Kill(records, "9100:16", 250)
     Check(best3 == 200 and new3 == false and kills3 == 2, "a slower later kill changed the fastest time")
@@ -611,43 +580,7 @@ do
     Check(not events.TRANSMOG_COLLECTION_SOURCE_ADDED, "collected items are heard while the tracker is paused")
 end
 
------------------------------------------------------------------- 15. saved Mythic+ splits
-do
-    local S = { Finite = function(v) return type(v) == "number" and v == v end, Public = function() return true end,
-        PublicText = function(v) return v end, Text = function(v) return v end, ClockText = tostring,
-        PublicField = function() end, RaidRecords = {}, CharacterData = function() return nil end,
-        Install = function(_, module) Installed = module end }
-    local private = { NS = { Client = RETAIL, HUDTextArgs = function() end }, Suite = S, RunSummaryParty = {} }
-    assert(loadfile(root .. "/MSUF_Suite_HUD/RunSummary.lua"))("MSUF_Suite_Modules", private)
-    -- SaveRunSplits sits under the run events; find it by walking the closures.
-    local function Find(fn, wanted, seen)
-        seen = seen or {}
-        if seen[fn] then return nil end
-        seen[fn] = true
-        for i = 1, 200 do
-            local name, value = debug.getupvalue(fn, i)
-            if not name then break end
-            if name == wanted then return value end
-            if type(value) == "function" then
-                local found = Find(value, wanted, seen)
-                if found then return found end
-            end
-        end
-    end
-    local save = Find(Installed.Enable, "SaveRunSplits")
-    Check(save, "the run split writer was not found")
-    -- MythicPlus.lua keys a split by the criterion ID as text, or by the name without an ID.
-    S.instances = { objectives = { active = true, mplusActive = true,
-        mplus = { mapID = 42, level = 10, splits = { ["101"] = 300, ["102"] = 612.5, ["Boss without ID"] = 90 } } } }
-    local result = { mapID = 42, level = 10 }
-    save(result)
-    Check(result.splits and result.splits[101] == 300 and result.splits[102] == 612.5,
-        "the run kept none of the boss splits, or kept them under a text key")
-    Check(result.splits["101"] == nil and result.splits["Boss without ID"] == nil,
-        "a split was kept under a key the planner cannot compare")
-end
-
------------------------------------------------------------------- 16. tracker help text
+------------------------------------------------------------------ 15. tracker help text
 do
     -- The tracker's groups are parts of the Objective Tracker tab (pattern v2 registry), each with its own row.
     local parts = Read("MSUF_Suite_Options/Pages/HUD/HUDRegistryData.lua")

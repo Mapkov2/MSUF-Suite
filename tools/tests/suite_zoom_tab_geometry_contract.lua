@@ -7,7 +7,7 @@ local M, P, env, methods = F.M, F.P, F.env, F.world.widgets.Methods
 local pack = dofile(root .. "/tools/tests/suite_test_support.lua").SuitePack(root, "esES")
 local english = M.Tr
 M.Tr = function(text, ...) return pack[text] or english(text, ...) end
-assert(P.Tr("Run Summaries") ~= "Run Summaries", "fixture did not apply the Suite locale")
+assert(P.Tr("Announcements") ~= "Announcements", "fixture did not apply the Suite locale")
 local function Noop() end
 methods.SetMaxBytes = methods.SetMaxBytes or Noop
 methods.SetMotionScriptsWhileDisabled = methods.SetMotionScriptsWhileDisabled or Noop

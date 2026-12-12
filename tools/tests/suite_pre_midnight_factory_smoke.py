@@ -337,7 +337,7 @@ for _, forever in ipairs({ false }) do
         and frames.targettarget.totInlineColorMode == "TOT_NAME")
     local preset = assert(Suite.ProfileIO.PrepareProfile(Suite.PreMidnightModuleCompact, false))
     local modules = preset.suite.modules
-    assert(not modules.runSummary.enabled and modules.buffReminders.enabled)
+    assert(modules.buffReminders.enabled)
     local reminders = modules.buffReminders
     assert(reminders.point == 2 and reminders.x == 0 and reminders.y == -208 and reminders.anchorTarget == ""
         and reminders.showMythicPlus and reminders.showDungeonNormal and reminders.showRaidNormal,

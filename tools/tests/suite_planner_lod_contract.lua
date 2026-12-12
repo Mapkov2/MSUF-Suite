@@ -109,8 +109,8 @@ local Plan = assert(S.PlanningTools)
 Check(Plan.Account() == account and account.characters.previous == previous, "LoD activation replaced account data")
 Check(previous.money == 670010000 and previous.ilvl == 731.5, "LoD activation changed another character's values")
 Check(Plan.Character() == character and Plan.Bucket("notes") == notes, "character planning namespace changed")
-Check(S.CharacterData("runSummary") == history and Plan.History.Runs("")[1].note == "Saved run note",
-    "saved runs or run notes moved to a new namespace")
+Check(S.CharacterData("runSummary") == history and Plan.Bucket("runNotes")["7"] == "Saved run note",
+    "the retired archive's saved runs or run notes were touched")
 Check(Plan.Notes.Rows(false)[1].note == notes["42"], "saved notes no longer resolve")
 Check(account.windowScale == .83 and account.overviewFolded.vault, "LoD activation reset window preferences")
 Check(namespaces.MSUF_Suite_AdventurePlanner.NS == NS, "Planner Bootstrap bound a different Suite owner")

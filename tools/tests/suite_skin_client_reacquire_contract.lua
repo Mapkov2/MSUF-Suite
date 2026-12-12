@@ -3,7 +3,7 @@
 -- (client:ReleaseAll); the skin keeps the client's name registered, so a
 -- fresh RegisterAddon of that name is refused ("already-registered") and the
 -- Suite must reuse the client it already holds. Without that, the Objectives
--- tracker, Announcements and Run summary paint fallback colours after being
+-- tracker and Announcements paint fallback colours after being
 -- turned off and on, after Suite skinning off/on, or after a failed module
 -- restarts, until /reload.
 -- Loads the real MSUF_Suite/Appearance/Safety.lua, PublicAPI.lua,
@@ -113,8 +113,8 @@ local function Region()
     return { SetAlpha = Noop, GetAlpha = function() return 1 end }
 end
 
--- The three HUD modules that paint with skin colours: stop, start again.
-for _, id in ipairs({ "objectives", "announcements", "runSummary" }) do
+-- The HUD modules that paint with skin colours: stop, start again.
+for _, id in ipairs({ "objectives", "announcements" }) do
     local context = Suite.Suite.NewContext(id)
     local first = context:Skin()
     Check(first and first:GetColor("surface") == 0.1, id .. " gets a skin client")
@@ -137,13 +137,13 @@ end
 
 -- Suite skinning off and on (the master switch releases every client).
 local held = {}
-for _, id in ipairs({ "objectives", "announcements", "runSummary" }) do held[id] = Skin.Acquire(id) end
+for _, id in ipairs({ "objectives", "announcements" }) do held[id] = Skin.Acquire(id) end
 Check(Skin.SetEnabled(false), "Suite skinning turns off")
-for _, id in ipairs({ "objectives", "announcements", "runSummary" }) do
+for _, id in ipairs({ "objectives", "announcements" }) do
     Check(Skin.Acquire(id) == nil, id .. " gets no skin client while Suite skinning is off")
 end
 Check(Skin.SetEnabled(true), "Suite skinning turns on again")
-for _, id in ipairs({ "objectives", "announcements", "runSummary" }) do
+for _, id in ipairs({ "objectives", "announcements" }) do
     local client = Skin.Acquire(id)
     Check(client ~= nil and client == held[id], id .. " gets its skin client back after skinning off/on")
 end

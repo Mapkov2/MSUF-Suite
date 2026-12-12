@@ -17,7 +17,7 @@ lua = (sys.argv[2] if len(sys.argv) > 2 else os.environ.get("MSUF_LUA")
 if not lua:
     raise SystemExit("Lua 5.1 required; pass its executable as arg2")
 cases = [sys.argv[3]] if len(sys.argv) > 3 else [
-    "run_summary", "meter", "profile_catalog", "timer_pool", "datatext_style", "preview_font", "feedback",
+    "meter", "profile_catalog", "timer_pool", "datatext_style", "preview_font", "feedback",
 ]
 env = os.environ.copy()
 for key in ("MSUF_TEST_AURAS_FILE", "MSUF_TEST_AURA_TIMERS_FILE", "MSUF_TEST_ALERTS_FILE"):

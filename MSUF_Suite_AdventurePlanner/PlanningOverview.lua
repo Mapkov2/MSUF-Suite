@@ -56,7 +56,6 @@ function Overview.Hint(tab)
     if tab == "lfg" then return S.Text("Save Group Finder filters, roles and your note as reusable workspaces.") end
     if tab == "loadouts" then return S.Text("Enter a dungeon or raid and select a talent loadout first.") end
     if tab == "raid" then return S.Text("Saved attempts remain available. Combat recording is disabled.") end
-    if tab == "runs" then return S.Text("Saved locally. Only visited characters and recorded activities are shown.") end
     if tab == "notes" then return S.Text("Use [ ] at the start of a line for a checklist. Right-click to tick items.") end
     return S.Text("Choose a tab, search and select an entry for details.")
 end

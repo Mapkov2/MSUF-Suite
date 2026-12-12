@@ -290,7 +290,7 @@ local PRIMARY_MODULES = {
 }
 local HUD_MODULES = {
     "characterPanel", "objectives", "announcements", "xpBar",
-    "skyriding", "flightTimer", "runSummary", "questProgress",
+    "skyriding", "flightTimer", "questProgress",
 }
 local QOL_GROUPS = {
     { id = "combat", label = "Combat Text & Alerts",

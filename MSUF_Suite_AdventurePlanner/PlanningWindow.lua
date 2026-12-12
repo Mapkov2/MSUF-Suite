@@ -1,6 +1,6 @@
 local _, P = ...
 local NS, S, Plan = P.NS, P.Suite, P.PlanningTools
-local Window = { tab = "characters", sort = "date", minimum = 0, today = false, contextOnly = false }
+local Window = { tab = "characters", today = false, contextOnly = false }
 Plan.Window = Window
 -- Navigation order; group names the rail title (Board.NAV_GROUPS) and nav a
 -- shorter rail label where the page title is long.
@@ -10,7 +10,6 @@ local TABS = { { key = "characters", label = "Weekly overview", group = "week" }
     { key = "preparation", label = "Preparation", group = "week" },
     { key = "loot", label = "Loot goals", group = "week" },
     { key = "goals", label = "Mythic+ goals", group = "history", hidden = true },
-    { key = "runs", label = "Mythic+ archive", group = "history" },
     { key = "raid", label = "Raid archive", group = "history" }, { key = "loadouts", label = "Instance loadouts", group = "tools" },
     { key = "lfg", label = "Group finder workspaces", nav = "Group finder", group = "tools" },
     { key = "notes", label = "Instance notes and checklists", nav = "Notes", group = "tools" } }
@@ -92,17 +91,6 @@ function Window.Rows()
     if tab == "preparation" then return Preparation() end
     if tab == "loot" then return Plan.Loot.Rows(Window.hideEquipped) end
     if tab == "loadouts" then return Plan.Loadouts.Rows() end
-    if tab == "runs" then
-        local rows = Plan.History.Runs("", Window.minimum, Window.sort)
-        for _, row in ipairs(rows) do
-            row.label = S.Text("%s — %s"):format(row.label, Plan.Date(row.run.recordedAt))
-            row.detail = row.detail .. "\n" .. row.note
-            if Window.comparison and Window.comparison.key == row.key then row.detail = Window.comparison.text end
-            row.search = row.label .. " " .. row.note
-            row.checked = Window.first == row.key
-        end
-        return rows
-    end
     if tab == "raid" then
         if not Plan.owner.config.raidHistory then return {} end
         local rows = Plan.History.Attempts("", Window.today)
@@ -122,10 +110,6 @@ end
 
 local function Status()
     if Window.tab == "loot" and Window.hideEquipped then return S.Text("Equipped items are hidden.") end
-    if Window.tab == "runs" then
-        return S.Text("Minimum +%d | Sort: %s | Compare: select a first run, then another run.")
-            :format(Window.minimum, S.Text(Window.sort == "level" and "Level" or Window.sort == "time" and "Time" or "Date"))
-    end
     if Window.tab == "raid" then return S.Text("Saved attempts remain available. Combat recording is disabled.") end
     if Window.tab == "notes" then return S.Text("Use [ ] at the start of a line for a checklist. Right-click to tick items.") end
     if NS.Client.isForever and (Window.tab == "lfg" or Window.tab == "goals" or Window.tab == "loadouts") then
@@ -137,7 +121,7 @@ end
 local function SupportedTabs()
     local tabs, forever = {}, NS.Client.isForever
     for _, tab in ipairs(TABS) do
-        if not tab.hidden and not (forever and (tab.key == "lfg" or tab.key == "loadouts" or tab.key == "runs")) then
+        if not tab.hidden and not (forever and (tab.key == "lfg" or tab.key == "loadouts")) then
             tabs[#tabs + 1] = tab
         end
     end
@@ -151,14 +135,11 @@ function Window.Open(tab)
     if not supported then requested = "characters" end
     tab = requested
     Window.tab = tab or Window.tab
-    -- A comparison answers one visit: a new window, tab or selection starts without it.
-    Window.comparison = nil
     local spec = { title = "Adventure planner", help = "Choose a tab, search and select an entry for details.",
         empty = "Select an entry to see its details.", tabs = tabs, rows = Window.Rows, status = Status,
-        currentTab = function() return Window.tab end, valid = Plan.CanEdit, menu = Window.Menu,
-        onSelect = function() Window.comparison = nil end }
+        currentTab = function() return Window.tab end, valid = Plan.CanEdit, menu = Window.Menu }
     spec.selectTab = function(_, key)
-        Window.tab, Window.comparison = key, nil
+        Window.tab = key
         spec.actions = Window.Actions(key)
     end
     spec.actions = Window.Actions(Window.tab)

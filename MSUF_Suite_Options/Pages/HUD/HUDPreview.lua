@@ -7,7 +7,7 @@ local Art = Suite.AnnouncementArt
 -- the one animation driver ticks the clocks and replays the notice and the banner (HUDPreviewTools.lua).
 local Preview = {}
 P.HUDPreview = Preview
-local modes = { objectives = "quests", runSummary = "raid", announcements = "zone",
+local modes = { objectives = "quests", announcements = "zone",
     questProgress = "progress", afkScreen = "character" }
 -- The banner's frame edges and outline share one target (MarkBanner, HUDPreviewMeta "frame").
 local FRAME = { label = "Banner frame" }
@@ -432,9 +432,6 @@ local function ClickCanvas(ui)
 end
 
 local INSET, TOOLBAR_TOP, CANVAS_HEIGHT, BAR_GAP = 16, 4, 186, 8
--- The Mythic+ result card with its party table and history buttons is about 490 units tall: the run
--- summary tab's sample gets a taller canvas.
-local CANVAS_HEIGHTS = { runSummary = 300 }
 
 -- Keep the sample, selection and exact fields inside the editor's current preview column.
 local function Layout(ui, width)
@@ -458,9 +455,9 @@ local function Layout(ui, width)
     if changed and ui.id then ui:Paint() end
 end
 
--- id: the HUD tab the sample is for (its canvas height).
+-- id: the HUD tab the sample is for.
 function Preview.Build(ctx, parent, width, id, onHeight)
-    local canvasHeight = CANVAS_HEIGHTS[id] or CANVAS_HEIGHT
+    local canvasHeight = CANVAS_HEIGHT
     local host = CreateFrame("Frame", nil, parent)
     host:SetPoint("TOPLEFT", parent, "TOPLEFT", INSET, -TOOLBAR_TOP)
     host:SetSize(width, canvasHeight)

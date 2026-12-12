@@ -129,8 +129,7 @@ assert(#frames == 3 and frames[3].events.ADDON_LOADED and optionLoads == 0)
 local owner = assert(MSUFSuite)
 assert((owner.Suite.catalog.objectives.rules.showMythicPlus ~= nil) == (flavor == "Mainline"),
     "Mythic+ HUD setting must be available only on Retail")
-assert((owner.Suite.catalog.runSummary.rules.showMythicPlus ~= nil) == (flavor == "Mainline"),
-    "Mythic+ result card must be available only on Retail")
+assert(owner.Suite.catalog.runSummary == nil, "the retired run summary is still in the catalog")
 assert(owner.Suite.Availability("innervateCue") == (flavor == "Mainline"),
     "Innervate cue must be restricted to Retail Druids")
 assert(owner.Suite.Availability("releaseProtection") and not owner.Suite.Config("releaseProtection").enabled
@@ -138,7 +137,6 @@ assert(owner.Suite.Availability("releaseProtection") and not owner.Suite.Config(
     "release protection must be opt-in with Shift on Retail and Forever")
 do
     assert(owner.Suite.Config("objectives").enabled
-        and owner.Suite.Config("runSummary").enabled
         and owner.Suite.Config("announcements").enabled
         and owner.Suite.catalog.objectives.available == nil
         and owner.Suite.catalog.announcements.available == nil,
@@ -175,7 +173,6 @@ do
     -- HUD contract exercises both live module implementations.
     owner.Suite.Normalize(owner.DB)
     owner.Suite.Config("objectives").enabled = false
-    owner.Suite.Config("runSummary").enabled = false
     owner.Suite.Config("announcements").enabled = false
     assert(owner.Suite.Availability("floatingCombatText") and owner.Suite.Config("floatingCombatText").enabled,
         "Floating combat text must be available and enabled by default on both clients")

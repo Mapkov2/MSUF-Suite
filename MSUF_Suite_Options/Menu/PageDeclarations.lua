@@ -4,7 +4,6 @@ local Action = P.EditorPageAction
 local hudTargets = {}
 P.HUDRegistryTabs = {
     { id = "objectives", registry = "objectives", label = "Objective Tracker", preview = true },
-    { id = "runSummary", registry = "runSummary", label = "Run Summaries", preview = true },
     { id = "announcements", registry = "announcements", label = "Announcements", preview = true },
     { id = "questProgress", registry = "questProgress", label = "Quest Progress Notices", preview = true },
     { id = "afkScreen", registry = "afkScreen", label = "AFK Screen", preview = true },
@@ -66,10 +65,10 @@ P.DeclarePage({ key = "suite_qualityOfLife", label = "Quality of Life", title = 
         "combatres", "skyriding", "vigor", "secondwind", "groupfinder", "keys", "keystone", "bloodlust" } })
 
 P.HUDPageAliases = {
-    "objectives", "objective tracker", "run summary", "mythic plus", "raid kill", "announcements", "events", "afk", "hud",
+    "objectives", "objective tracker", "mythic plus", "announcements", "events", "afk", "hud",
     "quest progress", "quest notices",
     "suite_characterPanel", "character", "character panel", "inspect", "paperdoll", "reputation", "currency",
-    "suite_planningTools", "planner", "adventure", "weekly", "preparation", "loadouts", "runs", "raid", "goals", "lfg", "notes",
+    "suite_planningTools", "planner", "adventure", "weekly", "preparation", "loadouts", "raid", "goals", "lfg", "notes",
     "experience bar", "exp bar", "erfahrungsleiste", "skyriding", "flight timer", "loot notice",
 }
 P.DeclarePage({ key = "suite_hud", label = "HUD", title = "HUD", build = Action("suite_hud", "build"), icon = { 7, 1 },

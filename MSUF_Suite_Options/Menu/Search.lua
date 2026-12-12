@@ -40,7 +40,6 @@ local PAGE_TRANSLATED_WORDS = {
 }
 local HUD_MODULE_WORDS = {
     objectives = "objective tracker|quest tracker|questtracker|objectives",
-    runSummary = "mythic plus summary|raid boss kill summary|run summary|raid kill",
     announcements = "announcements|events",
     afkScreen = "afk screen|afk",
 }
@@ -251,9 +250,8 @@ local function RuleTarget(page, spec, rule)
         return P.DataTextSearchTarget(rule)
     elseif page.key == "suite_hud" then
         if rule.key == "enabled" or not section then return page.key .. "_" .. spec.id .. "_module" end
-        local prefix = spec.id == "runSummary" and "summary" or spec.id
         if spec.id ~= "characterPanel" and (rule.color or section:find("Colors$") or section == "colors") then section = "type" end
-        return page.key .. "_" .. prefix .. "_" .. section
+        return page.key .. "_" .. spec.id .. "_" .. section
     end
     return section and page.key .. "_" .. section or nil
 end
@@ -500,17 +498,6 @@ local function AppendMythicSearchRows(rows, page, pageRow)
             keywords = { "mythic plus", "m+", "mythic plus timer", "mythic plus objective tracker" },
         }
     end
-    local summary = P.catalog.runSummary
-    if summary and summary.rules.showMythicPlus then
-        rows[#rows + 1] = {
-            pageKey = page.key, kind = "section", label = Tr("Mythic+ run summaries"),
-            suiteModuleId = "runSummary", suiteRuleKey = "showMythicPlus",
-            settingKey = "msufsuite.runSummary.showMythicPlus",
-            hint = pageRow.hint .. " > " .. Tr("Mythic+ run summaries") .. " > " .. Tr("Results and details"),
-            sectionId = "suite_hud_summary_content", anchorText = Tr("Results and details"),
-            keywords = { "mythic plus", "m+", "mythic plus result", "mythic plus summary" },
-        }
-    end
 end
 
 -- Produce the visible rows in the collector's private array.
@@ -618,7 +605,6 @@ local function ModuleForRecord(pageKey, settingKey, record)
                 break
             end
         end
-        if pageKey == "suite_hud" and sectionId:find("^suite_hud_summary_") then id = "runSummary" end
     end
     if not id then
         for _, moduleId in ipairs(P.order) do

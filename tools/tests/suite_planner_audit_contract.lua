@@ -72,21 +72,13 @@ Case('combat then leave then combat end waits for actual world enter',function()
  st.Event('PLAYER_ENTERING_WORLD');Check(st.Flush(),'actual enter must restore capture')
  Check(Plan.CanEdit(),'enter failed to restore editability')
 end)
-Case('run minimum filter redraws actual Planner Board',function()
+Case('retired Mythic+ archive tab opens the weekly overview',function()
  arg[2],arg[3],arg[4]='--fixture','-','Mainline'
  local F=assert(loadfile(root..'/tools/tests/suite_planner_board_contract.lua'))()
- local st,Plan,owner,S=F.st,F.Plan,F.owner,F.S
+ local st,Plan,owner=F.st,F.Plan,F.owner
  owner:Enable();st.Flush()
- S.CharacterData('runSummary').history={
-  {historyID=1,level=5,recordedAt=1000,time=120,subtitle='Dungeon +5'},
-  {historyID=2,level=15,recordedAt=1001,time=120,subtitle='Dungeon +15'} }
- Plan.Window.Open('runs')
- local w=Plan.Board.window
- Equal(#w.items,2,'fixture must initially show both runs')
- Plan.Window.RunActions()[3].run(owner,nil,w)
- Check(st.editor.onSave(owner,'10'),'minimum level save rejected valid input')
- Equal(#w.items,1,'minimum level save must redraw visible list immediately')
- Equal(w.items[1].run.level,15,'minimum level save kept wrong row')
+ Check(Plan.Window.Open('runs'),'planner did not open')
+ Equal(Plan.Window.tab,'characters','a retired tab must open the weekly overview')
 end)
 Case('checklist state refreshes live and rejects replaced entry',function()
  local st,NS,S,Plan=New()

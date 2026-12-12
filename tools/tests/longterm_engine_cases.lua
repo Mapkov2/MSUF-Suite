@@ -9,57 +9,7 @@ local function PrefixFixture(name, marker, body)
     assert(loadstring(source:sub(1,edge-1).."\n"..body,"@longterm:"..name))()
 end
 
-if selected == "run_summary" then
-    PrefixFixture("suite_run_summary_contract.lua", "-- Counts the cards shown", [=[
-local function Event(event,...)
-    assert(context.events[event],"missing event "..event)(summary,event,...)
-end
-UnitGUID=function(unit) return unit=="player" and "Player-1" or nil end
-UnitFullName=function() return "Player" end
-C_SpecializationInfo={GetSpecialization=function() return 1 end,GetSpecializationInfo=function() return 62 end}
-GetSpecializationInfoByID=function() return 62,"Arcane" end
-GetAverageItemLevel=function() return 220,219 end
-C_PlayerInfo={GetPlayerMythicPlusRatingSummary=function() return {currentSeasonScore=1100} end}
-local readable=true
-S.ReadDamageMeterTotals=function()
- if not readable then return nil end
- return {damage={['Player-1']=1000},damageTaken={['Player-1']=10},interrupts={['Player-1']=1},deaths={['Player-1']=0}}
-end
-info.members={{memberGUID='Player-1',name='Player'}}
-summary.config.keepRuns=30
-Event('CHALLENGE_MODE_START')
-readable=false
-combat=true
-Event('CHALLENGE_MODE_COMPLETED')
-assert(#state.history==1)
-combat=false
-summary.active=false
-summary:Disable()
-context:CancelTimers()
-summary.active=true
-summary:Enable()
-print('history before unrelated combat end',#state.history)
-Event('PLAYER_REGEN_ENABLED')
-print('history after unrelated combat end',#state.history)
-local duplicated = #state.history ~= 1
--- Saved history remains available, while a real new run has fresh aggregates.
-summary:ShowHistory()
-assert(summary.current==state.history[1], 'legitimate saved history became inaccessible')
-summary:Close()
-readable=true
-local beforeNewRun=#state.history
-Event('CHALLENGE_MODE_START')
-info.level=16
-Event('CHALLENGE_MODE_COMPLETED')
-assert(#state.history==beforeNewRun+1 and state.history[1].level==16,
- 'a new actual run after re-enable was not saved')
-Event('CHALLENGE_MODE_COMPLETED_REWARDS')
-assert(#state.history==beforeNewRun+1, 'reward update duplicated the actual new run')
-print('real new run and reward dedup PASS; saved history accessible PASS')
-assert(not duplicated, 'disable/re-enable duplicated a previous completion at unrelated combat end')
-
-]=])
-elseif selected == "meter" then
+if selected == "meter" then
     PrefixFixture("suite_damage_meter_contract.lua", "-- The outline frames", [=[
 local before=dispatches
 D.MarkAll();D.PaintDirty()

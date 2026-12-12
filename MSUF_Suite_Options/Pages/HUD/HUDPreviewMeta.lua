@@ -55,29 +55,6 @@ local function Objectives() return {
     raid = { part = "raid" },
 } end
 
--- Each result row also carries the rows' font size (a grip on any row resizes them all).
-local function Row(part) return { part = part, resize = { size = "detailSize" }, font = true, grow = "TOPLEFT", limits = "catalog" } end
-
--- The party table is its header row and five player rows of playerRowHeight (HUDPreviewSamples.lua Party):
--- its height grip moves every row at once.
-local function PartyRows(_, axis) return axis == "y" and 6 or 1 end
-
-local function RunSummary()
-    local list = {
-        card = { part = "card", move = { x = "x", y = "y" }, screen = true, resize = { width = "width" },
-            grow = "@point", limits = "catalog" },
-        title = { part = "summaryTitle", resize = { size = "titleSize" }, font = true, grow = "TOPLEFT", limits = "catalog" },
-        accent = { part = "summaryAccent" },
-        rows = Row("summaryRows"),
-        party = { part = "summaryParty", resize = { height = "playerRowHeight" }, grow = "TOPLEFT", unit = PartyRows,
-            limits = "catalog", note = "Mythic+ sample (Retail); the loot column keeps rows at least 28 px" },
-        history = { part = "summaryHistory", note = "Previous run / Next run / Delete run of a recorded Mythic+ run" },
-    }
-    for _, id in ipairs({ "rowDuration", "rowBest", "rowGroupSize", "rowKills", "rowTimer", "rowDeaths", "rowPenalty",
-        "rowUpgrades", "rowScore", "rowRecord" }) do list[id] = Row(id) end
-    return list
-end
-
 local function Announcements() return {
     banner = { part = "banner", move = { x = "x", y = "y" }, screen = true,
         note = "the canvas (empty space); scale stays a number field (whole object); anchor is a two-way switch" },
@@ -140,7 +117,7 @@ local function OwnExtras(registry)
         return own
     end
 end
-local HANDLES = { objectives = Objectives, runSummary = RunSummary, announcements = Announcements,
+local HANDLES = { objectives = Objectives, announcements = Announcements,
     questProgress = QuestProgress, afkScreen = AFKScreen, skyriding = OwnExtras("skyriding"),
     flightTimer = OwnExtras("flightTimer"), lootToastFilter = OwnExtras("lootToastFilter") }
 local built = {}

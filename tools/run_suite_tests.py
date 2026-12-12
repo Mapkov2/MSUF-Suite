@@ -40,7 +40,7 @@ HELPERS = {"suite_test_support.lua", "suite_minimap_harness.lua", "suite_bags_ha
 FLAVORS = ("Mainline", "Forever")
 EDITOR_MODULES = ("nameplates", "minimap", "bags", "chat", "actionbars", "damageMeter", "skinning", "tooltipAppearance", "dataTexts")
 # The HUD page's tabs: one editor registry each (Pages/HUD/HUDRegistry.lua P.HUDRegistryTabs), per client.
-HUD_EDITOR_MODULES = {flavor: ("objectives", "runSummary", "announcements", "questProgress", "afkScreen", "planningTools",
+HUD_EDITOR_MODULES = {flavor: ("objectives", "announcements", "questProgress", "afkScreen", "planningTools",
                                "hudVisibility", "characterPanel", "xpBar", "lootToastFilter",
                                "skyriding" if flavor == "Mainline" else "flightTimer") for flavor in ("Mainline", "Forever")}
 EXTRA = {

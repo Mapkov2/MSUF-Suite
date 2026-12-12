@@ -469,7 +469,6 @@ local visibleFlightModule = flavor == "Forever" and "flightTimer" or "skyriding"
 local hiddenFlightModule = flavor == "Forever" and "skyriding" or "flightTimer"
 local hudTabs = {
     { id = "objectives", label = "Objective Tracker", modules = { "objectives" } },
-    { id = "runSummary", label = "Run Summaries", modules = { "runSummary" } },
     { id = "announcements", label = "Announcements", modules = { "announcements" } },
     { id = "afkScreen", label = "AFK Screen", modules = { "afkScreen" } },
     { id = "characterPanel", label = "Character Panel", modules = { "characterPanel" } },
@@ -481,7 +480,6 @@ local hudTabs = {
 }
 local hudSettings = {
     objectives = { key = "width", value = 345 },
-    runSummary = { key = "width", value = 450 },
     announcements = { key = "duration", value = 6 },
     characterPanel = { key = "reputationBarHeight", value = 6 },
     xpBar = { key = "width", value = 445 },

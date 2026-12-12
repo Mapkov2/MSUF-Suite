@@ -2072,12 +2072,6 @@
    "symbol": "view.dbm.UnregisterCallback"
   },
   {
-   "file": "MSUF_Suite_HUD/RunSummary.lua",
-   "kind": "lod",
-   "reason": "DamageMeter is independently load-on-demand; dungeon summaries omit unavailable native overall-meter deltas.",
-   "symbol": "S.ReadDamageMeterTotals"
-  },
-  {
    "file": "MSUF_Suite_Minimap/Controller.lua",
    "kind": "client",
    "reason": "only WoW Forever's Camelot minimap has MinimapCompassTextureUnderlay (and its own mask); 12.1.0 and 12.1.5 lack it",

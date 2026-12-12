@@ -21,7 +21,7 @@ for _, file in ipairs(Support.TocFiles(root, "MSUF_Suite")) do
     if file == "Core/Suite.lua" then break end
 end
 
-local MODULES = { "objectives", "runSummary", "announcements", "questProgress", "afkScreen", "planningTools",
+local MODULES = { "objectives", "announcements", "questProgress", "afkScreen", "planningTools",
     "hudVisibility", "skyriding", "flightTimer", "lootToastFilter", "characterPanel", "reputationBar", "xpBar" }
 local SKIN = { "character.view", "characterDetails.enabled", "characterDetails.expanded", "characterDetails.styleEQoL",
     "characterDetails.inlineGear", "characterDetails.wideLayout", "characterStats.enabled",
@@ -224,9 +224,9 @@ for _, path in ipairs({ "MSUF_Suite_Options/Pages/HUD/HUD.lua", "MSUF_Suite_Opti
     "MSUF_Suite_Options/Pages/Appearance/AppearanceKit.lua" }) do
     for id in Read(path):gmatch('"(suite_hud_[%w]+_[%w_]+)"') do old[id] = true end
 end
-for _, id in ipairs({ "objectives", "runSummary", "announcements", "questProgress", "afkScreen", "planningTools",
+for _, id in ipairs({ "objectives", "announcements", "questProgress", "afkScreen", "planningTools",
     "hudVisibility", "characterPanel", "reputationBar" }) do old["suite_hud_" .. id .. "_module"] = true end
-for _, id in ipairs({ "objectives", "runSummary", "announcements", "questProgress", "characterPanel" }) do
+for _, id in ipairs({ "objectives", "announcements", "questProgress", "characterPanel" }) do
     old["suite_hud_" .. id .. "_basics"] = true
 end
 for key in Read("MSUF_Suite_Options/Pages/PlanningTools.lua"):gmatch('{ key = "(%w+)", title') do
@@ -242,12 +242,11 @@ for _, id in ipairs(MODULES) do
         if r.color then hasColor = true end
         -- Menu/Search.lua:273-277 (suite_hud catalog pages) and the QoL page key.
         if spec.page == "suite_hud" and id ~= "characterPanel" then
-            local prefix = id == "runSummary" and "summary" or id
             if r.key == "enabled" or not section then
                 old["suite_hud_" .. id .. "_module"] = true
             else
                 if r.color or section:find("Colors$") or section == "colors" then section = "type" end
-                old["suite_hud_" .. prefix .. "_" .. section] = true
+                old["suite_hud_" .. id .. "_" .. section] = true
             end
         elseif spec.page ~= "suite_hud" and section then
             old["suite_qualityOfLife_" .. section] = true
@@ -290,7 +289,7 @@ P.Suite = ns
 for _, file in ipairs({ "MSUF_Suite_Options/Pages/HUD/HUDPreviewMeta.lua",
     "MSUF_Suite_Options/Pages/CharacterPanel/CharacterPanelPreviewMeta.lua",
     "MSUF_Suite_Options/Pages/ExperienceBar/XPBarPreviewMeta.lua" }) do assert(loadfile(root .. "/" .. file))("MSUF_Suite_Options", P) end
-local META = { objectives = P.HUDPreviewMeta, runSummary = P.HUDPreviewMeta, announcements = P.HUDPreviewMeta,
+local META = { objectives = P.HUDPreviewMeta, announcements = P.HUDPreviewMeta,
     questProgress = P.HUDPreviewMeta, afkScreen = P.HUDPreviewMeta, skyriding = P.HUDPreviewMeta,
     flightTimer = P.HUDPreviewMeta, lootToastFilter = P.HUDPreviewMeta,
     characterPanel = P.CharacterPanelPreviewMeta, xpBar = P.XPBarPreviewMeta }

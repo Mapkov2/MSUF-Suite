@@ -1311,21 +1311,10 @@ assert(not M.inCombat,"combat state stuck after Edit Mode combat")
 S.SetEditMode(false)
 assert(S.DamageMeterPreview(true) and S.DamageMeterPreview(false),"options preview refused after combat")
 assert(S.SetMany("damageMeter",{visibility=visibility,combatTime=combatTime}))
--- Snapshot boundaries, native English secret formatting, fill geometry and
--- fractional standalone timer do not depend on Lua-readable combat values.
+-- Native English secret formatting, fill geometry and fractional standalone
+-- timer do not depend on Lua-readable combat values.
 do
-    local nativeFetch=C_DamageMeter.GetCombatSessionFromType
-    C_DamageMeter.GetCombatSessionFromType=function(session,kind)
-        assert(session==0)
-        return {combatSources={{sourceGUID="Player-test",totalAmount=kind+1}}}
-    end
-    local totals=S.ReadDamageMeterTotals()
-    assert(totals.damage["Player-test"]==1 and totals.damageTaken["Player-test"]==8
-        and totals.interrupts["Player-test"]==6 and totals.deaths["Player-test"]==10)
-    combat=true;assert(S.ReadDamageMeterTotals()==nil);combat=false
-    C_DamageMeter.GetCombatSessionFromType=function() return {combatSources={{sourceGUID=Secret("guid"),totalAmount=1}}} end
-    assert(S.ReadDamageMeterTotals()==nil,"secret snapshot GUID escaped public boundary")
-    C_DamageMeter.GetCombatSessionFromType=nativeFetch
+    assert(S.ReadDamageMeterTotals==nil,"the retired run summary's meter snapshot is still exported")
     local cachedOptions
     CreateAbbreviateConfig=function() error("restricted abbreviation config used") end
     local formatter,plainEnglish=AbbreviateNumbers,0

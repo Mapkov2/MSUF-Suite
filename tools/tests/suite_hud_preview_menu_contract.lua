@@ -3,17 +3,11 @@ local actions, page, combat = {}, nil, false
 local plannerTab
 local menu = { shown = true, hides = 0 }
 function menu:Hide() self.shown = false; self.hides = self.hides + 1 end
-local calls = {}
-local summary = { active = true }
-function summary:Preview(kind)
-    calls[#calls + 1] = kind
-    assert(menu.shown, "preview is dispatched before the normal menu dismissal")
-end
-function summary:ShowLast() calls[#calls + 1] = "last" end
-function summary:ClearHistory() calls[#calls + 1] = "clear" end
+local previews = 0
+local notices = { active = true }
+function notices:Preview() previews = previews + 1 end
 local P = {
-    S = { instances = { runSummary = summary }, catalog = {
-        runSummary = { rules = { showMythicPlus = {} } } } },
+    S = { instances = { questProgress = notices }, catalog = {} },
     M = { frame = menu }, W = { PageBuilder = function() return {} end },
     Suite = { Client = { isForever = false } },
     catalog = { characterPanel = { description = "Character Panel" }, planningTools = { rules = {} } },
@@ -25,9 +19,10 @@ local P = {
     Help = function(a) return a end,
     RegisterPage = function(spec) page = spec end,
 }
--- The Run Summaries tab's actions (the top bar's Actions menu, Pages/HUD/HUD.lua Page.Actions).
-local function Build()
-    for _, action in ipairs(P.HUDMenu.Actions("runSummary")) do actions[action.key] = action[2] end
+-- A HUD tab's actions (the top bar's Actions menu, Pages/HUD/HUD.lua Page.Actions).
+local function Build(id)
+    actions = {}
+    for _, action in ipairs(P.HUDMenu.Actions(id)) do actions[action.key] = action[2] end
 end
 P.S.PlanningTools = { Active = function() return true end, Window = {
     Open = function(tab) plannerTab = tab return true end,
@@ -35,57 +30,26 @@ P.S.PlanningTools = { Active = function() return true end, Window = {
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/PlanningTools.lua"))("MSUF_Suite_Options", P)
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/HUD/HUD.lua"))("MSUF_Suite_Options", P)
 assert(page and page.key == "suite_hud", "the HUD page did not register")
-Build()
-actions["planner.runs"]()
-assert(plannerTab == "runs" and menu.shown, "HUD planner link must retain its exact archive tab")
-actions.preview_raid()
-assert(calls[1] == "raid" and not menu.shown and menu.hides == 1,
-    "raid preview must dismiss the options window that otherwise obscures the result")
-menu.shown = true
-actions.preview_mythic()
-assert(calls[2] == "mythic" and not menu.shown and menu.hides == 2,
-    "the equivalent Mythic+ preview must present its on-screen result too")
+Build("objectives")
+actions["planner.raid"]()
+assert(plannerTab == "raid" and menu.shown, "HUD planner link must retain its exact archive tab")
+assert(#P.HUDMenu.Actions("runSummary") == 0, "the retired run summary still has HUD actions")
+-- The quest preview closes the menu so the real on-screen notice is not hidden behind it.
+Build("questProgress")
+actions.preview()
+assert(previews == 1 and not menu.shown and menu.hides == 1,
+    "the quest preview must dismiss the options window that otherwise obscures the notice")
 menu.shown, combat = true, true
-actions.preview_raid()
-assert(menu.shown and #calls == 2 and menu.hides == 2,
-    "a combat-blocked preview must not dismiss the menu")
-combat, summary.active = false, false
-actions.preview_raid()
-assert(menu.shown and #calls == 2, "inactive module must leave the menu open")
-summary.active = true
-local preview = summary.Preview
-summary.Preview = nil
-actions.preview_raid()
-assert(menu.shown and #calls == 2, "unavailable runtime preview must leave the menu open")
-summary.Preview = preview
-actions.last()
-assert(menu.shown and calls[3] == "last", "non-preview menu actions retain their existing behavior")
--- Clearing the run history asks first, in Blizzard's generic confirmation
--- (P.Confirm, MSUF_Suite_Options/Menu/Bridge.lua).
-local asked
-P.Confirm = function(key, text, onAccept) asked = { key = key, text = text, accept = onAccept } end
-actions.clear_history()
-assert(#calls == 3 and asked and type(asked.accept) == "function", "clearing the run history did not ask first")
--- The question is the Suite's own wording.
-assert(asked.text == "Erase this character's Mythic+ history? The removed runs cannot be restored.",
-    "the run history question lost its own wording")
-asked.accept()
-assert(calls[4] == "clear", "confirming did not clear the run history")
-calls[4] = nil
-P.S.catalog.runSummary.rules.showMythicPlus = nil
-P.Suite.Client.isForever = true
-actions = {}
-Build()
-assert(actions.preview_raid and not actions.preview_mythic, "Forever retains only its supported preview action")
-assert(not actions["planner.runs"], "Forever must not offer the unsupported Mythic+ archive")
-actions.preview_raid()
-assert(not menu.shown and calls[4] == "raid", "Forever raid preview dismisses the menu")
-menu.shown, P.M.frame = true, nil
-actions.preview_raid()
-assert(calls[5] == "raid" and menu.hides == 3,
-    "a host without an exported menu frame still dispatches the preview")
+actions.preview()
+assert(menu.shown and previews == 1 and menu.hides == 1, "a combat-blocked preview must not dismiss the menu")
+combat, notices.active = false, false
+actions.preview()
+assert(menu.shown and previews == 1, "inactive module must leave the menu open")
+notices.active = true
+P.M.frame = nil
+actions.preview()
+assert(previews == 2 and menu.hides == 1, "a host without an exported menu frame still dispatches the preview")
 P.M.frame = {}
-actions.preview_raid()
-assert(calls[6] == "raid" and menu.hides == 3,
-    "a host without the optional Hide method still dispatches the preview")
-print("HUD explicit result preview menu dismissal and unavailable/combat guards passed")
+actions.preview()
+assert(previews == 3 and menu.hides == 1, "a host without the optional Hide method still dispatches the preview")
+print("HUD preview menu dismissal and unavailable/combat guards passed")

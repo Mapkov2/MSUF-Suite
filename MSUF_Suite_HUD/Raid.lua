@@ -239,7 +239,7 @@ local function MergeRecord(record, pending)
     end
 end
 
--- The records are the store the run summary's raid card shares (RaidRecords.lua).
+-- The character's raid records (RaidRecords.lua).
 local function BindRecords(view)
     local records, data = RaidRecords.Store()
     if not data then

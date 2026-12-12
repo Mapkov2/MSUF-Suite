@@ -8,7 +8,6 @@ P.PlannerSections = {
     { key = "preparation", title = "Preparation", keys = { "preparation" } },
     { key = "loot", title = "Loot goals", keys = {} },
     { key = "loadouts", title = "Instance loadouts", keys = { "loadouts" }, retail = true },
-    { key = "runs", title = "Mythic+ archive", keys = {}, retail = true },
     { key = "raid", title = "Raid archive", keys = { "raidHistory", "keepAttempts" } },
     { key = "goals", title = "Mythic+ goals", keys = {}, retail = true, hidden = true },
     { key = "lfg", title = "Group finder workspaces", keys = {}, retail = true },

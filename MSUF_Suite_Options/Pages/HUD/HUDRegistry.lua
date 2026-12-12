@@ -46,19 +46,6 @@ local function ObjectivesLegacy() return {
 local function ObjectivesHints() return {} end
 local ObjectivesGroups = { { id = "global" }, { id = "tracker", title = "Tracker" }, { id = "groups", title = "Tracked groups" },
         { id = "instances", title = "Dungeons and raids" } }
--- Run Summaries: old section ids -> "part group".
-local function RunSummaryLegacy() return {
-    ["opt_colors:colors_suite_runSummary"] = "card look",
-    ["basics"] = "card shown",
-    ["module"] = "card shown",
-    ["suite_hud_summary_content"] = "card shown",
-    ["suite_hud_summary_history"] = "summaryParty shown",
-    ["suite_hud_summary_layout"] = "card size",
-    ["suite_hud_summary_type"] = "card text",
-} end
--- Run Summaries: hint codes.
-local function RunSummaryHints() return {} end
-local RunSummaryGroups = { { id = "global" }, { id = "card", title = "Result card" } }
 -- Announcements: old section ids -> "part group".
 local function AnnouncementsLegacy() return {
     ["opt_colors:colors_suite_announcements"] = "banner look",
@@ -158,8 +145,6 @@ local function Register(id, spec)
 end
 Register("objectives", { page = PAGE, module = "objectives", prefix = "suite_hud_objectives_", global = "tracker", listGroups = ObjectivesGroups,
         groupTitles = GROUP_TITLES, data = Rows("objectives"), legacy = ObjectivesLegacy, dropped = NoDrops, hints = ObjectivesHints })
-Register("runSummary", { page = PAGE, module = "runSummary", prefix = "suite_hud_runSummary_", global = "card", listGroups = RunSummaryGroups,
-        groupTitles = GROUP_TITLES, data = Rows("runSummary"), legacy = RunSummaryLegacy, dropped = NoDrops, hints = RunSummaryHints })
 Register("announcements", { page = PAGE, module = "announcements", prefix = "suite_hud_announcements_", global = "banner",
         listGroups = AnnouncementsGroups, groupTitles = GROUP_TITLES, data = Rows("announcements"), legacy = AnnouncementsLegacy, dropped = NoDrops,
         hints = AnnouncementsHints })

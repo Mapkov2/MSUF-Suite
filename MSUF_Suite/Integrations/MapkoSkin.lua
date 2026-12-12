@@ -8,7 +8,7 @@ Suite.Skin = Skin
 local clients = {}
 local appearanceHooked = false
 -- The HUD modules read skin colors and fonts when they paint.
-local SKINNED_HUD = { "objectives", "runSummary", "announcements", "characterPanel" }
+local SKINNED_HUD = { "objectives", "announcements", "characterPanel" }
 -- Addons that restyle Blizzard's windows as the skin does (folder names).
 local WINDOW_SKIN_ADDONS = { "ElvUI", "NDui", "Aurora", "DarkMode", "DaylightUI_Skins" }
 -- The Suite's own skin engine while it is loaded.

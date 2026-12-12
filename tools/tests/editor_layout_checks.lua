@@ -308,7 +308,7 @@ for _, rule in pairs(P.catalog[ID] and P.catalog[ID].rules or {}) do
 end
 local HUD_IDS = {
     characterPanel = true, objectives = true, announcements = true, xpBar = true,
-    skyriding = true, flightTimer = true, runSummary = true, questProgress = true,
+    skyriding = true, flightTimer = true, questProgress = true,
 }
 local sectionId = ID == "skinning" and "colors_suite_skin"
     or HUD_IDS[ID] and "colors_suite_hud" or ("colors_suite_" .. ID)
