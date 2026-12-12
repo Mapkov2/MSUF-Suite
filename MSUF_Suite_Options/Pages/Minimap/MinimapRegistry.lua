@@ -155,8 +155,6 @@ P.EditorShell.Register("minimap", {
     prefix = "suite_minimap_",
     global = "minimap",
     listGroups = LIST_GROUPS,
-    -- The parts list as MSUF 8.0's unit editor list (owner 2026-12-11: the Minimap page goes first).
-    unitLook = true,
     groupTitles = GROUP_TITLES,
     data = Data,
     legacy = LegacyTable,

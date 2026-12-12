@@ -87,6 +87,18 @@ function Adapter.Select(_, part)
     return nil
 end
 
+-- The view onto a list pick or a search hit (EditorNav opts.view): the part's drawn handles; part nil: the whole bar.
+function Adapter.Focus(_, part)
+    local ui = PreviewUi()
+    if not (ui and ui.host:IsVisible()) then return end
+    local regions = {}
+    for handle, info in pairs(Meta.handles) do
+        local region = part and info.part == part.key and Preview.Region(ui, handle)
+        if region then regions[#regions + 1] = region end
+    end
+    P.PreviewToolbar.FocusPart(ui.zoom, part and part.key, regions)
+end
+
 -- "Select in preview" and geometry search hits: the element that key edits.
 function Adapter.SelectInPreview(partKey, key)
     local ui = PreviewUi()
@@ -185,6 +197,7 @@ function P.ActionBarsPreviewHost(ctx, shell, parent)
     clip:SetPoint("BOTTOMRIGHT", ui.host, "BOTTOMRIGHT", 0, 40)
     clip:SetClipsChildren(true)
     ui.canvas:SetParent(clip)
+    ui.zoom.canvas = clip
     -- A click selects the element's part, on the tab that holds its settings.
     ui.onSelect = function(handle)
         local info = Meta.handles[handle]
@@ -193,6 +206,7 @@ function P.ActionBarsPreviewHost(ctx, shell, parent)
         Module().nav.SelectPart(part, { show = true, kind = Adapter.ScopeFor(part) })
     end
     Drag.Attach(ui)
+    P.PreviewToolbar.EscapeFits(ui.handleKit.opts, ui.zoom)
     Motion.Attach(ui)
     Freeze(ui)
     P.ActionBarsPreviewFields.Build(ctx, ui, column)

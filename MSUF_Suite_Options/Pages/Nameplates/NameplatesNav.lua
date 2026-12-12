@@ -42,6 +42,15 @@ function A.Select(ui, part, show)
     return true
 end
 
+-- The view onto a list pick or a search hit (EditorNav opts.view): the part's element, part nil the whole plate (Fit).
+-- The compact strip and Compare plate types keep their view.
+function A.Focus(ui, part)
+    if ui.compact or ui.groupPreviewEnabled or not ui.body:IsVisible() then return end
+    local handle = part and P.NameplatesElementPanel.Handle(ui, P.NameplatesElements.BY_KEY[part.key])
+    local shown = handle and handle:IsVisible() and handle or nil
+    P.PreviewToolbar.FocusPart(P.NameplatesPreviewLayout.View(ui), part and part.key, { shown })
+end
+
 -- The editor's scope (Menu/EditorRegistry.lua Scope): the plate kind shown.
 function A.Scope() return P.NameplatesWorkspace.Kind() end
 function A.SetScope(kind) P.NameplatesWorkspace.Open(kind) end

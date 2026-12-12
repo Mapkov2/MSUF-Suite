@@ -500,7 +500,7 @@ do
     -- A host without MSUF's arrow media: the caret is the same texture.
     local cast, menuArrow = panel.headers.cast, bridge.MenuArrow
     bridge.MenuArrow = function() return false end
-    P.ElementList.PaintFold(cast, true)
+    P.ElementList.PaintFold(cast, true, panel, "cast")
     bridge.MenuArrow = menuArrow
     assert(cast.fold:IsShown() and cast.fold.texture == "Interface\\ChatFrame\\ChatFrameExpandArrow" and cast.fold.rotation == 0,
         "the fold caret disappeared without the host's arrow media")

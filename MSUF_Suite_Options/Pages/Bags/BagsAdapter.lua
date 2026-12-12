@@ -216,6 +216,12 @@ function A.Select(_, part)
     if preview and preview.Select then preview:Select(part.key) end
 end
 
+-- The view onto a list pick or a search hit (EditorNav opts.view; part nil: the whole window).
+function A.Focus(_, part)
+    local preview = A.preview
+    if preview and preview.View then preview:View(part) end
+end
+
 function A.ReasonText(reason)
     if type(reason) == "table" and reason.unavailable then return Tr(reason.unavailable) end
     local rule = type(reason) == "string" and P.catalog[ID].rules[reason]

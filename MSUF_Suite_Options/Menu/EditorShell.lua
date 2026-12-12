@@ -26,7 +26,6 @@ local _, P = ...
 --       groupTitles = { "<id>", "<Title>", ... }, retired = { [old] = new },
 --       listGroups = { { id, title }, ... } (parts list order), appliesAll / appliesOne
 --       scopeTabs = false (no top-bar scope tabs: the page draws its own scope picker),
---       unitLook = true (the parts list drawn as MSUF 8.0's unit editor list: Menu/ElementListOptions.lua),
 --       ("Applies to" texts), differText, searchTexts = { otherKinds } (the title of the other scopes in the search results),
 --       inspectorState / searchResolver (menu state and resolver names).
 --     Settings flagged geometry/position/size/layer have no row and never a
@@ -214,12 +213,11 @@ local function Blocker(mod, ui, def)
     return hook and hook(ui, def.part) or nil
 end
 
--- spec.unitLook: the list as MSUF 8.0's unit editor list, with its 24-unit rows.
 local function Model(mod)
     local model = { GROUPS = ListGroups(mod), LIST = ListDefs(mod), FOLD_STATE = "MSUF_Suite_EditorParts_" .. mod.id,
         SEARCH = mod.search.List(), GROUP_BUTTONS = mod.adapter.groupButtons,
         OPTIONS = { switches = true, global = true, dimOff = true, filter = true, indent = true, keyboard = true,
-            rowHeight = mod.spec.unitLook and 24 or 28, fold = true, noEye = true, unitLook = mod.spec.unitLook == true or nil } }
+            fold = true, noEye = true } }
     -- The pinned row has the module's own switch when the global part has one (the inspector has none).
     local global = Global(mod)
     model.GLOBAL = { key = global.key, part = global, label = global.label, presence = HasPresence(mod, global) }
@@ -256,7 +254,7 @@ local function Model(mod)
         local key = part and part.key
         for _, def in ipairs(model.LIST) do if def.key == key then return def end end
     end
-    function model.Inspect(_, def, show) return mod.nav.SelectPart(def.key, { show = show }) end
+    function model.Inspect(_, def, show) return mod.nav.SelectPart(def.key, { show = show, view = show }) end
     function model.Control(def) return def.locked and "lock" or def.presence and "switch" or nil end
     function model.SetPresence(ui, def, on)
         if mod.rows.SetPresence(def.part, Scope(mod), on) == false then return false end
@@ -269,7 +267,7 @@ local function Model(mod)
         local rule = type(reason) == "string" and mod.rows.Rule(reason)
         return rule and Tr("Off because: %s"):format(Tr(rule.label)) or nil
     end
-    function model.SelectGlobal() return mod.nav.SelectPart(Global(mod).key) end
+    function model.SelectGlobal() return mod.nav.SelectPart(Global(mod).key, { view = true }) end
     function model.Hover(ui, def, entering)
         local hover = mod.adapter.Hover
         if hover then hover(ui, def.key, entering) end
@@ -462,6 +460,9 @@ local function SetScope(mod, ui, scope)
     if onScope then onScope(scope) end
     DropInspected(mod, ui, scope)
     SelectInspected(mod, ui)
+    -- A new scope shows the whole object again (8.0's editors release a part's zoom on a scope change).
+    local focus = ui and mod.adapter.Focus
+    if focus then focus(ui, nil) end
     if ui and ui.selector then ui.selector:Refresh() end
     if ui and ui.elementPanel then ui:Paint() end
 end
@@ -517,11 +518,22 @@ end
 
 local function FillPage(ctx, ui, builder, section, module)
     local function Fit() FitPage(ctx, ui, builder, section) end
+    local function FitShown() if section:IsVisible() then Fit() end end
     Fit()
     if ctx.AddResizeCallback then ctx:AddResizeCallback(Fit) end
-    section:HookScript("OnShow", Fit)
-    fitters[module] = function() if section:IsVisible() then Fit() end end
+    -- Maximize builds a second copy of the page and Restore shows the first again: the copy on screen fits.
+    section:HookScript("OnShow", function()
+        fitters[module] = FitShown
+        Fit()
+    end)
+    fitters[module] = FitShown
     WatchScroll()
+end
+
+-- The same for the editor: the copy on screen is the one the parts list, the inspector and the search drive.
+local function AttachShown(mod, ctx, ui, frame)
+    mod.nav.AttachPage(ctx, ui)
+    frame:HookScript("OnShow", function() mod.nav.ui = ui end)
 end
 
 Shell.FillPage = FillPage
@@ -531,7 +543,7 @@ function Shell.Attach(ctx, spec)
     local mod = Shell.Ensure(P.EditorRegistry.Module(spec.module))
     Merge(mod, spec.adapter)
     if spec.ui then
-        mod.nav.AttachPage(ctx, spec.ui)
+        AttachShown(mod, ctx, spec.ui, spec.ui.body)
         return spec.ui
     end
     if not mod.adapter.SetScope then mod.adapter.SetScope = function(scope) SetScope(mod, mod.nav.ui, scope) end end
@@ -563,7 +575,7 @@ function Shell.Attach(ctx, spec)
         ui.preview = spec.preview(ui, column)
         column:SetShown(ui.preview ~= nil)
     end
-    mod.nav.AttachPage(ctx, ui)
+    AttachShown(mod, ctx, ui, body)
     -- Menu2 runs a page's refreshers once right after building it (SelectPage); the build's Layout below has
     -- laid the list out by then, so that run skips. A refresher run at once (no build in progress) never skips.
     local skipFirst

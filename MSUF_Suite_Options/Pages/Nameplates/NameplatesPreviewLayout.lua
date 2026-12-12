@@ -405,6 +405,7 @@ function Layout.UpdateViewport(ui)
         local height = ui.canvas:GetHeight() - 2 * FIT_PADDING - topInset - bottomInset
         -- The narrowest preview can need less than 5% for widely separated parts.
         ui.zoom = left and math.min(1, math.max(1, width) / (right - left), math.max(1, height) / (top - bottom)) or 1
+        ui.fitZoom = ui.zoom
         if left then
             x, y = -(left + right) * ui.zoom / 2, -(bottom + top) * ui.zoom / 2 + (bottomInset - topInset) / 2
         end
@@ -416,7 +417,28 @@ end
 function Layout.Fit(ui)
     if ui.kit.drag or ui.panning then return end
     ui.fitMode, ui.panX, ui.panY = true, 0, 0
+    if ui.view then ui.view.part, ui.view.hand = nil, nil end
     Layout.UpdateViewport(ui)
+end
+
+-- The view onto a part picked in the list or found by the search (P.PreviewToolbar.FocusPart, NameplatesNav
+-- A.Focus): Fit is the fit mode's zoom; a part's zoom leaves fit mode; Fit and a zoom set by hand end it.
+function Layout.View(ui)
+    if ui.view then return ui.view end
+    local view = { canvas = ui.canvas }
+    function view.Fit() return ui.fitZoom or ui.zoom end
+    function view.Current() return ui.zoom end
+    function view.Set(zoom)
+        if not zoom then return Layout.Fit(ui) end
+        ui.fitMode, ui.zoom, ui.panX, ui.panY = nil, zoom, 0, 0
+        Layout.UpdateViewport(ui)
+    end
+    function view.Pan(x, y)
+        ui.panX, ui.panY = x, y
+        Layout.UpdateViewport(ui)
+    end
+    ui.view = view
+    return view
 end
 
 function Layout.KeepViewport(ui)
@@ -428,6 +450,7 @@ end
 function Layout.SetZoom(ui, zoom)
     if ui.kit.drag or ui.panning then return end
     ui.fitMode, ui.zoom = nil, zoom
+    if ui.view then ui.view.part, ui.view.hand = nil, true end
     Layout.UpdateViewport(ui)
 end
 
@@ -661,6 +684,7 @@ function Layout.Attach(ui, section, toolbar, record)
     body:ApplyCompactPreviewPresentation(expander ~= nil)
     body:SetScript("OnSizeChanged", Refresh)
     body:SetScript("OnShow", Refresh)
+    P.PreviewToolbar.EscapeFits(ui.kit.opts, Layout.View(ui))
     if ctx.AddResizeCallback then
         ctx:AddResizeCallback(function() if section:IsVisible() then Layout.FitHeight(ui) end end)
     end

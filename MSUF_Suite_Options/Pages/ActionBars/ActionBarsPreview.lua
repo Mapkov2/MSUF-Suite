@@ -715,8 +715,9 @@ local function Paint(ui)
     ui.canvas:SetSize(width, height)
     ui.canvas:SetScale(fit)
     ui.canvas:ClearAllPoints()
-    -- Native anchors scale these local offsets together with the canvas.
-    ui.canvas:SetPoint("CENTER", ui.host, "CENTER", -(left + right) / 2, 2 / fit - (top + bottom) / 2)
+    -- Native anchors scale these local offsets together with the canvas; the pan (host units) is the view onto a part.
+    local panX, panY = ui.zoom and ui.zoom.x or 0, ui.zoom and ui.zoom.y or 0
+    ui.canvas:SetPoint("CENTER", ui.host, "CENTER", panX / fit - (left + right) / 2, (2 + panY) / fit - (top + bottom) / 2)
     ui.canvas:SetAlpha(Preview.BarAlpha(c, p))
     PageArrows(ui, arrowSide)
     local color = ClassColor(c, "borderClassColor", "borderColor")

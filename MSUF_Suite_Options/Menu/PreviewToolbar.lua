@@ -570,14 +570,18 @@ end
 -- and viewport so resize, shape changes and sample swaps update the percentage immediately.
 local ZOOM_STEPS = { .25, .5, .75, 1, 1.25, 1.5, 2, 3 }
 function Toolbar.NewZoom(refresh)
-    local zoom = { current = 1 }
+    local zoom = { current = 1, x = 0, y = 0 }
     function zoom:Scale(fit)
-        self.current = self.selected or math.max(.01, fit)
+        self.fit = math.max(.01, fit)
+        self.current = self.selected or self.partScale or self.fit
         return self.current
     end
+    -- A zoom set by hand (a step, 1:1) keeps the pan and stays until Fit; Fit ends a part's zoom (Toolbar.FocusPart)
+    -- and always refits, also on Fit (the page repaints at its fit for the current size).
     local function Select(value)
-        if zoom.selected == value then return end
-        zoom.selected = value
+        if value ~= nil and zoom.selected == value then return end
+        zoom.selected, zoom.hand, zoom.part, zoom.partScale = value, value ~= nil, nil, nil
+        if value == nil then zoom.x, zoom.y = 0, 0 end
         refresh()
     end
     local function Step(direction)
@@ -590,7 +594,80 @@ function Toolbar.NewZoom(refresh)
     end
     zoom.actions = Toolbar.ZoomActions({ fit = function() Select(nil) end, step = Step, one = function() Select(1) end,
         percent = function() return Tr("%d%%"):format(math.floor(zoom.current * 100 + .5)) end })
+    -- Toolbar.FocusPart's view: the page sets zoom.canvas and moves its content by zoom.x, zoom.y as it paints.
+    function zoom.Fit() return zoom.fit or zoom.current end
+    function zoom.Current() return zoom.current end
+    function zoom.Set(value) zoom.partScale, zoom.x, zoom.y = value, 0, 0 refresh() end
+    function zoom.Pan(x, y) zoom.x, zoom.y = x, y refresh() end
     return zoom
+end
+
+------------------------------------------------------------------ the view onto a picked part
+-- MSUF 8.0's editors' rule (MSUF_Menu2_EditorPreview.lua Focus) for every editor preview with zoom tools and a pan: a
+-- part picked in the list or found by the search (EditorNav opts.view, the page's adapter.Focus) comes into view. Its
+-- shown elements (handles) make one box whose larger side takes PART_SHARE of the canvas, at least PART_STEP times
+-- Fit and at most PART_FILL of it (a part larger than that shows whole, below Fit); the pan brings the box's centre to
+-- the canvas centre. The whole object (key nil) goes back to Fit while a part zoom is on; the same part again, a zoom
+-- set by hand and a part without a shown element move nothing. No animation; nothing runs per frame.
+-- view: { canvas, part (the zoomed part's key), hand (a zoom set by hand), Fit() -> zoom, Current() -> zoom,
+--   Set(zoom|nil) (repaints at that zoom with no pan; nil: Fit), Pan(x, y) (canvas units; repaints) }
+local PART_SHARE, PART_STEP, PART_FILL = 0.55, 1.5, 0.9
+
+-- The handles as one box: its centre from the canvas centre and its larger side's share of the canvas.
+local function PartBounds(canvas, handles)
+    local cx, cy = canvas:GetCenter()
+    local width, height = canvas:GetWidth() or 0, canvas:GetHeight() or 0
+    if not (cx and cy and width > 0 and height > 0) then return end
+    local base, left, bottom, right, top = canvas:GetEffectiveScale()
+    for _, handle in ipairs(handles or EMPTY) do
+        local x, y, w, h = handle:GetRect()
+        if x and y and w and h then
+            local k = handle:GetEffectiveScale() / base
+            x, y, w, h = x * k, y * k, w * k, h * k
+            left, bottom = math.min(left or x, x), math.min(bottom or y, y)
+            right, top = math.max(right or x + w, x + w), math.max(top or y + h, y + h)
+        end
+    end
+    if not left then return end
+    return (left + right) / 2 - cx, (bottom + top) / 2 - cy, math.max((right - left) / width, (top - bottom) / height)
+end
+
+-- Back to Fit while a part zoom is on (the whole object, Escape, a new scope): true when one was on. Not in combat.
+function Toolbar.FitPart(view)
+    if not view.part or P.Combat() then return false end
+    view.part = nil
+    view.Set(nil)
+    return true
+end
+
+-- Escape on the preview's keyboard (its kit's keydown with PreviewInteraction rekey, else its escape) ends a part's
+-- zoom first.
+function Toolbar.EscapeFits(opts, view)
+    local keydown, escape = opts.keydown, opts.escape
+    if not keydown then
+        if escape then opts.escape = function() if not Toolbar.FitPart(view) then escape() end end end
+        return
+    end
+    opts.keydown = function(frame, key)
+        if key ~= "ESCAPE" or not Toolbar.FitPart(view) then return keydown(frame, key) end
+        frame:SetPropagateKeyboardInput(false)
+        return true
+    end
+end
+
+function Toolbar.FocusPart(view, key, handles)
+    if view.hand then return end
+    if key == nil then return Toolbar.FitPart(view) end
+    if key == view.part then return end
+    local _, _, side = PartBounds(view.canvas, handles)
+    if not (side and side > 0) then return end
+    -- The elements grow with the zoom: the part's side at Fit.
+    local fit = view.Fit()
+    side = side * fit / view.Current()
+    view.Set(fit * math.min(math.max(PART_STEP, PART_SHARE / side), PART_FILL / side))
+    local x, y = PartBounds(view.canvas, handles)
+    if x then view.Pan(-x, -y) end
+    view.part = key
 end
 
 function Toolbar.New(parent, spec)

@@ -65,12 +65,45 @@ local function SampleMenu(ui, menu)
     end
 end
 
+-- A zoom set by hand keeps the pan and stays until Fit; Fit centres the sample again. Both end a part's zoom.
 local function Zoom(ui, value)
+    local view = ui.view
     ui.zoom = value and math.max(ZOOM_MIN, math.min(ZOOM_MAX, value))
+    view.part, view.hand = nil, value ~= nil
+    if not value then view.x, view.y = 0, 0 end
     ui.Paint(ui)
 end
 
+-- The view onto a part picked in the list or found by the search (P.PreviewToolbar.FocusPart, Tools.Focus): a zoom
+-- of its own in ui.zoom, the sample moved by x, y in the clipping host (HUDPreview Paint).
+local function NewView(ui)
+    local view = { canvas = ui.host, x = 0, y = 0 }
+    function view.Fit() return ui.fit or ui.scale or 1 end
+    function view.Current() return ui.scale or 1 end
+    function view.Set(zoom)
+        ui.zoom, view.x, view.y = zoom, 0, 0
+        ui.Paint(ui)
+    end
+    function view.Pan(x, y)
+        view.x, view.y = x, y
+        ui.Paint(ui)
+    end
+    return view
+end
+
+-- A list pick or a search hit (HUDPageAdapter Focus): the part's shown handles come into view; partKey nil: Fit.
+function Tools.Focus(ui, partKey)
+    local geo = ui.geo
+    if not (geo and ui.host:IsVisible()) then return end
+    local handles = {}
+    for _, button in pairs(geo.buttons) do
+        if partKey and button:IsShown() and button.entry and button.entry.part == partKey then handles[#handles + 1] = button end
+    end
+    P.PreviewToolbar.FocusPart(ui.view, partKey, handles)
+end
+
 function Tools.Toolbar(ui, parent, width)
+    ui.view = NewView(ui)
     ui.toolbar = P.PreviewToolbar.New(parent, {
         sample = { shown = function() return ui.id and HasSamples(ui) end,
             menu = function(menu) SampleMenu(ui, menu) end },

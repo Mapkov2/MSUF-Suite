@@ -176,60 +176,23 @@ local function FitZoom(ui)
     return Clamp(math.min((ui.width - 160) / size, 250 / size), 0.2, 1)
 end
 
--- Every zoom ends the part's zoom (Focus): Fit centres the map again; a zoom set by hand (a step, 1:1) keeps the view
--- where it is and stays until Fit, so a part picked meanwhile leaves it alone (MSUF 8.0's rules).
+-- Every zoom ends a part's zoom (P.PreviewToolbar.FocusPart): Fit centres the map again; a zoom set by hand (a step,
+-- 1:1) keeps the view where it is and stays until Fit, so a part picked meanwhile leaves it alone.
 local function SetZoom(ui, zoom, byHand)
     local state = ui.state
-    state.zoom, state.partZoom, state.handZoom = Clamp(zoom, 0.2, 1.5), nil, byHand
+    state.zoom, state.part, state.hand = Clamp(zoom, 0.2, 1.5), nil, byHand
     if not byHand then ui.art:Pan(0, 0) end
     ui.Paint()
 end
 
--- A part picked in the list (or found by the search) comes into view as in MSUF 8.0's unit editor
--- (MSUF_Menu2_EditorPreview.lua Focus): its larger side takes PART_SHARE of the canvas, at least PART_STEP times Fit,
--- and never more than PART_FILL of it (a part larger than that shows whole, below Fit); the stage pans its centre to
--- the canvas centre. The same part again, a pick in the preview and a zoom set by hand move nothing (in combat
--- EditorNav.SelectPart takes no pick); the whole minimap and Escape go back to Fit. No animation; nothing runs per frame.
-local PART_SHARE, PART_STEP, PART_FILL = 0.55, 1.5, 0.9
-
--- The part's shown elements as one box: its centre from the canvas centre and its larger side's share of the canvas.
-local function Bounds(ui, handles)
-    local canvas = ui.canvas
-    local cx, cy = canvas:GetCenter()
-    local width, height = canvas:GetWidth() or 0, canvas:GetHeight() or 0
-    if not (cx and cy and width > 0 and height > 0) then return end
-    local base, left, bottom, right, top = canvas:GetEffectiveScale()
-    for _, handle in ipairs(handles) do
-        local x, y, w, h = handle:GetRect()
-        if x and y and w and h then
-            local k = handle:GetEffectiveScale() / base
-            x, y, w, h = x * k, y * k, w * k, h * k
-            left, bottom = math.min(left or x, x), math.min(bottom or y, y)
-            right, top = math.max(right or x + w, x + w), math.max(top or y + h, y + h)
-        end
-    end
-    if not left then return end
-    return (left + right) / 2 - cx, (bottom + top) / 2 - cy, math.max((right - left) / width, (top - bottom) / height)
-end
-
--- key: the part picked (nil: the whole minimap); handles: its shown elements (MinimapAdapter.Select).
-local function Focus(ui, key, handles)
-    local state = ui.state
-    if state.handZoom or not ui.body:IsVisible() then return end
-    if key == nil then
-        if state.partZoom then SetZoom(ui, FitZoom(ui)) end
-        return
-    end
-    if key == state.partZoom then return end
-    local _, _, side = Bounds(ui, handles)
-    if not (side and side > 0) then return end
-    -- The elements grow with the zoom: the part's side at Fit.
-    local fit = FitZoom(ui)
-    side = side * fit / state.zoom
-    SetZoom(ui, fit * math.min(math.max(PART_STEP, PART_SHARE / side), PART_FILL / side))
-    local x, y = Bounds(ui, handles)
-    if x then ui.art:Pan(-x, -y) end
-    state.partZoom = key
+-- ui.state is the Minimap's view for P.PreviewToolbar.FocusPart: the stage pans (MinimapPreviewArt Art:Pan).
+local function NewState(ui)
+    local state = { selected = nil, zoom = FitZoom(ui), canvas = ui.canvas }
+    function state.Fit() return FitZoom(ui) end
+    function state.Current() return state.zoom end
+    function state.Set(zoom) SetZoom(ui, zoom or FitZoom(ui)) end
+    function state.Pan(x, y) ui.art:Pan(x, y) end
+    return state
 end
 
 ------------------------------------------------------------------ build steps
@@ -275,12 +238,12 @@ local function EscapeFirst(ui)
     local keydown = opts.keydown
     if not keydown then return end
     opts.keydown = function(frame, key)
-        local zoomed = key == "ESCAPE" and ui.state.partZoom
-        if key ~= "ESCAPE" or not (zoomed or ui.body._selectedHandle or ui.shell.inspectedKey) then return keydown(frame, key) end
-        if zoomed then SetZoom(ui, FitZoom(ui)) else opts.escape() end
+        if key ~= "ESCAPE" or not (ui.body._selectedHandle or ui.shell.inspectedKey) then return keydown(frame, key) end
+        opts.escape()
         frame:SetPropagateKeyboardInput(false)
         return true
     end
+    P.PreviewToolbar.EscapeFits(opts, ui.state)
 end
 
 -- The kit host and its handle controller, then the body's hide and show: the
@@ -715,7 +678,7 @@ function P.BuildMinimapPreview(ctx, parent, shell)
     local ui = { ctx = ctx, shell = shell }
     BuildCanvas(ui, parent)
     ctx.minimapPreview, shell.minimapPreview = ui, ui
-    ui.state = { selected = nil, zoom = FitZoom(ui) }
+    ui.state = NewState(ui)
     -- layerShown[key]: the element is drawn; layerWanted[key]: the live minimap shows it now.
     ui.layerShown, ui.layerWanted = {}, {}
     -- An element the settings put on the minimap is drawn in full, also where the
@@ -730,7 +693,10 @@ function P.BuildMinimapPreview(ctx, parent, shell)
     end
     ui.SelectElement = function(handle, key, fromShell) SelectElement(ui, handle, key, fromShell) end
     ui.ClearSelection = function() ClearSelection(ui) end
-    ui.Focus = function(key, handles) Focus(ui, key, handles) end
+    -- MinimapAdapter.Focus: key nil is the whole minimap; handles are the part's shown elements.
+    ui.Focus = function(key, handles)
+        if ui.body:IsVisible() then P.PreviewToolbar.FocusPart(ui.state, key, handles) end
+    end
     ui.BindHandle = function(button, key, label) BindHandle(ui, button, key, label, nil) end
     ui.AddHandle = function(button, key, follow) AddHandle(ui, button, key, follow) end
     ui.Target = function(key, label, w, h) return Target(ui, key, label, nil, w, h) end

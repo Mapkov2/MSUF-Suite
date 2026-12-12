@@ -43,8 +43,7 @@ local _, P = ...
 --   keeps the layer off), LayerToggle(ui, key), LayerSet(ui, key, shown),
 --   OpenLayer(ui, key, setting) (settings of the layer or of that setting),
 --   Register(widget, id, label) (search and command identity).
--- model.OPTIONS (optional; every option is off unless the page turns it on, so a list keeps its look and
--- behaviour until then; Menu/ElementListOptions.lua builds them):
+-- model.OPTIONS (optional; every option is off unless the page turns it on; Menu/ElementListOptions.lua builds them):
 --   switches  a visible on/off switch per row instead of -/+ (rows without a
 --             presence key have none; locked rows show a lock)
 --   global    pins the whole object first (texts.global; model.SelectGlobal(ui);
@@ -54,7 +53,7 @@ local _, P = ...
 --             that is on does not show (the row's tooltip names it too)
 --   filter    "All | On" in the heading, a two-part switch
 --   fold      a click on a group's header folds its rows, as MSUF's sidebar
---             categories (caret on the right; the count stays); per page in
+--             categories (the caret left of the title; the count stays); per page in
 --             the menu state (model.FOLD_STATE); the selected element's
 --             group opens and its row scrolls into view (List.Reveal); the
 --             keys skip folded rows and step on from a folded selection
@@ -64,8 +63,6 @@ local _, P = ...
 --   noEye     pattern v2: no preview squares (rows and HEADER_LAYERS); the
 --             row's switch is the one truth of what shows, so the model's
 --             Layer* functions are not needed and rows never read "Hidden"
---   rowHeight the row height (default 22)
---   unitLook  (with fold) the parts list of MSUF 8.0's unit editor (List.UnitHeader in Menu/ElementListOptions.lua)
 --   model.Hover(ui, def, entering) runs while the pointer is over a row;
 --   List.Link(panel, def) marks the row of what the preview hovers.
 -- panel.foldState is the page's menu state (options.fold).
@@ -79,7 +76,10 @@ local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion
 local List = {}
 P.ElementList = List
-local ROW, HEADER, TITLE, PAD, SQUARE, SEARCH, INDENT = 22, 24, 28, 6, 12, 24, 12
+-- Every list draws MSUF 8.0's unit editor list (MSUF_Menu2_EditorShellPanels.lua): 24-unit rows, their names LEFT units
+-- in, the 30-unit group heading of List.HeadingLook (Menu/ElementListOptions.lua).
+local ROW, HEADER, TITLE, PAD, SQUARE, SEARCH, INDENT, LEFT = 24, 30, 28, 6, 12, 24, 12, 13
+List.ROW, List.ROW_LEFT = ROW, LEFT
 -- The gap between the list's scrolling area and the panel's bottom edge (the search footer sits in it).
 List.BOTTOM = 4
 local GRAY = { 0.6, 0.6, 0.6 }
@@ -177,7 +177,7 @@ end
 function List.RowMarks(row)
     local hover = row:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints(row)
-    hover:SetColorTexture(1, 1, 1, 0.05)
+    hover:SetColorTexture(1, 1, 1, 0.06)
     row.selected = row:CreateTexture(nil, "BACKGROUND")
     row.selected:SetAllPoints(row)
     -- The preview's hover marks its row (List.Link).
@@ -223,7 +223,7 @@ local function Row(panel, def)
     local ui, model, texts, options = panel.ui, panel.model, panel.texts, panel.options
     local label = RowLabel(model, def)
     local row = PixelLayoutRegion(CreateFrame("Button", nil, panel.content))
-    row.baseHeight = options.rowHeight or ROW
+    row.baseHeight = ROW
     row:SetHeight(row.baseHeight)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.def, row.label = def, label
@@ -241,8 +241,8 @@ local function Row(panel, def)
     row.status:SetWordWrap(true)
     row.status:SetNonSpaceWrap(true)
     row.status:SetMaxLines(2)
-    row.text = List.RowText(row, label, options)
-    local leftInset = row.eye and PAD - 3 + row.eye:GetWidth() + 4 or options.unitLook and List.UNIT_LEFT or PAD + 2
+    row.text = T.Font(row, "GameFontNormal", label, T.colors.text, "body")
+    local leftInset = row.eye and PAD - 3 + row.eye:GetWidth() + 4 or LEFT
     row.labelLeft = leftInset + row.indent
     row.labelInset = row.labelLeft + 8
     row.rightControl = right
@@ -275,25 +275,8 @@ local function Row(panel, def)
     return row
 end
 
--- toggle: the off group's disclosure (left arrow); fold: a group that folds
--- its rows (options.fold, the caret on the right, List.FoldHeader).
--- A group header reads as MSUF's accordion header, not as one more row: a
--- quiet band with a baseline, the title in the accordion title color, the
--- count and the fold caret on the right.
-local function HeaderBand(header)
-    local colors = T.colors
-    local band = header:CreateTexture(nil, "BACKGROUND")
-    band:SetPoint("TOPLEFT", header, "TOPLEFT", 1, -2)
-    band:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -1, 1)
-    local tone = colors.borderSoft or colors.muted
-    band:SetColorTexture(tone[1], tone[2], tone[3], 0.16)
-    local line = header:CreateTexture(nil, "BORDER")
-    line:SetHeight(1)
-    line:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 1, 0)
-    line:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -1, 0)
-    line:SetColorTexture(tone[1], tone[2], tone[3], 0.55)
-    header.band, header.line = band, line
-end
+-- toggle: the off group's disclosure (arrow); fold: a group that folds its rows (options.fold, List.FoldHeader). The
+-- title in the accordion title color, the caret, the rule under them and the count: List.HeadingLook.
 
 local function CountHelp(header)
     if (header.count:GetText() or ""):find("/", 1, true) then return Tr("Enabled parts out of all parts in this group.") end
@@ -309,35 +292,27 @@ local function Header(content, title, toggle, fold)
     header:SetHeight(HEADER)
     local titleColor = T.colors.title or T.colors.accent or T.colors.text
     header.title = T.Font(header, "GameFontNormalSmall", title, titleColor, "accordion")
-    HeaderBand(header)
-    local left = PAD
+    header.count = T.Font(header, "GameFontDisableSmall", "", T.colors.muted)
+    header.line = header:CreateTexture(nil, "BORDER")
+    header.line:SetHeight(1)
     if toggle then
         -- A disclosure arrow, like the menu's own collapsible sections.
         header.arrow = header:CreateTexture(nil, "ARTWORK")
         header.arrow:SetSize(10, 10)
-        header.arrow:SetPoint("LEFT", header, "LEFT", PAD, -2)
-        left = PAD + 14
         header:SetScript("OnClick", function(self, button)
             toggle(self, button)
             HM.PlayMenuClickSound()
         end)
         HM.SkipHistoryCheckpoint(header)
     end
-    header.title:SetPoint("LEFT", header, "LEFT", left, -2)
-    header.count = T.Font(header, "GameFontDisableSmall", "", T.colors.muted)
     if M.AddTooltip then
         header:EnableMouse(true)
         M.AddTooltip(header, HeaderTipTitle, CountHelp, {
             hook = true, enabled = function(self) return self.fold ~= nil or CountHelp(self) ~= nil end,
         })
     end
-    if fold then
-        List.FoldHeader(header, fold)
-    else
-        header.count:SetPoint("RIGHT", header, "RIGHT", -PAD, -2)
-    end
-    header.title:SetPoint("RIGHT", header.count, "LEFT", -6, 0)
-    header.labelInset = left + PAD + 6 + (header.fold and header.fold:GetWidth() + 6 or 0)
+    if fold then List.FoldHeader(header, fold) end
+    List.HeadingLook(header)
     header.title:SetJustifyH("LEFT")
     header.title:SetWordWrap(true)
     header.title:SetNonSpaceWrap(true)
@@ -348,9 +323,10 @@ end
 
 function List.PaintSelection(panel, row, selected, active)
     active = active and panel.wholeOn ~= false
-    local accent, unit = Accent(), panel.options.unitLook
-    row.selected:SetColorTexture(accent[1], accent[2], accent[3], selected and (unit and 0.28 or 0.14) or 0)
-    local color = not active and T.colors.muted or selected and not unit and accent or T.colors.text
+    -- 8.0's selected row: the accent fill; the name keeps its tone.
+    local accent = Accent()
+    row.selected:SetColorTexture(accent[1], accent[2], accent[3], selected and 0.28 or 0)
+    local color = active and T.colors.text or T.colors.muted
     row.text:SetTextColor(color[1], color[2], color[3], 1)
     row.text:SetAlpha(active and 1 or 0.88)
     List.FocusRing(panel, row, selected)
@@ -548,7 +524,7 @@ local function TakeRoom(panel, row, def, first)
     -- The followed row scrolls into view after the layout: the rows that can show below it build too.
     if def == panel.followDef then panel.room = panel.view end
     if not row and panel.room > 0 then row = BuildRow(panel, def) end
-    panel.room = panel.room - (panel.options.rowHeight or ROW)
+    panel.room = panel.room - ROW
     return row
 end
 
@@ -638,7 +614,7 @@ local function LayoutGroup(panel, group, y, width, off)
         y = List.Place(panel.order[i], panel.content, y, width)
     end
     -- The queued rows (below the view): one row high each until the queue lays the list out.
-    y = y + gaps * (panel.options.rowHeight or ROW)
+    y = y + gaps * ROW
     if button and button:IsShown() then y = List.Place(button, panel.content, y, width) end
     if on == 0 and not panel.options.dimOff then y = y + 4 end
     return y, on
@@ -677,7 +653,7 @@ end
 -- rows build for the On filter (it lists a part by its state) and for a clip lower than one row (no settled height).
 local function Window(panel, y)
     local seen = panel.clip:GetHeight() or 0
-    if panel.onlyOn or seen < (panel.options.rowHeight or ROW) then List.BuildRest(panel) end
+    if panel.onlyOn or seen < ROW then List.BuildRest(panel) end
     panel.view = seen
     panel.room = panel.followDef and math.huge or (panel.offset or 0) + seen - y
 end
@@ -748,11 +724,11 @@ end
 local function BuildGroup(panel, group)
     local ui, buttons = panel.ui, panel.model.GROUP_BUTTONS
     local fold = panel.options.fold and function() List.ToggleFold(panel, group.id) end
-    panel.headers[group.id] = List.UnitHeader(panel, Header(panel.content, group.title, nil, fold))
+    panel.headers[group.id] = Header(panel.content, group.title, nil, fold)
     panel.groupDefs[group.id] = {}
     local spec = buttons and buttons[group.id]
     if not spec then return end
-    local button = T.Button(panel.content, spec.label, 100, ROW)
+    local button = T.Button(panel.content, spec.label, 100, 22)
     if spec.style then spec.style(button) end
     HM.SkipHistoryCheckpoint(button)
     button:SetScript("OnClick", function() spec.open(ui, button) end)

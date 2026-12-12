@@ -291,6 +291,15 @@ function Adapter.Hover(ui, partKey, entering)
     if button and button.hover then button.hover:SetShown(entering == true and button:IsShown()) end
 end
 
+-- The view onto a list pick or a search hit (EditorNav opts.view): a place's data text; part nil: the whole bar.
+function Adapter.Focus(ui, part)
+    local preview = ui.preview
+    if not (preview and preview.view and preview.host:IsVisible()) then return end
+    local slot = part and tonumber(part.key:match("^place(%d+)$"))
+    local button = slot and preview.slots[slot]
+    P.PreviewToolbar.FocusPart(preview.view, part and part.key, { button and button:IsShown() and button or nil })
+end
+
 -- Both Add data controls open the picker for the first free place, then select what was added.
 function Shell.AddData(anchor)
     local bar = Registry.Bar()

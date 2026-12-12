@@ -277,4 +277,20 @@ assert(plain:OpenSample() and Entry(plain.sample, "Target"), "the page's own Sam
 state.compare = true
 plain:Refresh()
 assert(plain.actions.back:IsShown() and select(3, plain.actions.back:GetPoint(1)) == "TOPLEFT", "a shown action is not placed")
+
+------------------------------------------------------------------ 10. the zoom tools (NewZoom)
+-- Fit always refits, also while the zoom is on Fit (owner: Fit on an empty preview did nothing); 1:1 twice repaints once.
+do
+    local paints = 0
+    local zoom = Toolbar.NewZoom(function() paints = paints + 1 end)
+    local function Run(id) for _, action in ipairs(zoom.actions) do if action.id == id then action.run() end end end
+    Run("zoomFit")
+    Run("zoomFit")
+    assert(paints == 2, "Fit on Fit did not refit the preview")
+    Run("zoomOne")
+    Run("zoomOne")
+    assert(paints == 3 and zoom.hand, "1:1 on 1:1 repainted again or is no zoom set by hand")
+    Run("zoomFit")
+    assert(paints == 4 and not zoom.hand and zoom.x == 0 and zoom.y == 0, "Fit did not end the zoom set by hand")
+end
 print("preview toolbar contract passed (" .. flavor .. ")")

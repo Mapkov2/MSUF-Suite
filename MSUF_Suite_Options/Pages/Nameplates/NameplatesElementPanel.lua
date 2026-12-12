@@ -167,13 +167,13 @@ end
 -- attached its navigation (a bare editor), the element model selects.
 local function Inspect(ui, def, show)
     local nav = P.NameplatesNav
-    if nav and nav.ui == ui and OwnPart(def) then return nav.SelectPart(def.key, { show = show }) end
+    if nav and nav.ui == ui and OwnPart(def) then return nav.SelectPart(def.key, { show = show, view = show }) end
     return Elements.Inspect(ui, def, show)
 end
 
 local function SelectGlobal(ui)
     local nav = P.NameplatesNav
-    if nav and nav.ui == ui then return nav.SelectPart("plate") end
+    if nav and nav.ui == ui then return nav.SelectPart("plate", { view = true }) end
     return Elements.SelectGlobal(ui)
 end
 
@@ -203,7 +203,7 @@ end
 local Model = {
     GROUPS = Elements.GROUPS, LIST = Elements.LIST, GLOBAL = Elements.GLOBAL,
     OPTIONS = { switches = true, global = true, dimOff = true, filter = true, indent = true, keyboard = true,
-        rowHeight = 28, fold = true, noEye = true },
+        fold = true, noEye = true },
     FOLD_STATE = "MSUF_Suite_NameplatesParts",
     GROUP_BUTTONS = GROUP_BUTTONS,
     Applies = Applies, Presence = SwitchPresence, On = On, Blocker = Elements.Blocker, RightClickDiffers = Layers.RightClickDiffers,

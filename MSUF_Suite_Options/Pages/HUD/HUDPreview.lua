@@ -227,8 +227,11 @@ local function Paint(ui)
     local fit = math.min((ui.config.scale or 100) / 100 * zoom, ui.width / width, (ui.canvasHeight - 4) / height)
     local scale = ui.zoom or fit
     local resized = scale ~= ui.scale
-    ui.scale = scale
+    ui.scale, ui.fit = scale, fit
     ui.canvas:SetScale(scale)
+    -- The view onto a part moves the sample in the clipping host (HUDPreviewTools View; offsets in host units).
+    ui.canvas:ClearAllPoints()
+    ui.canvas:SetPoint("CENTER", ui.host, "CENTER", ui.view.x / scale, ui.view.y / scale)
     if not ui.playing then ui.canvas:SetAlpha(ui.finished and 0 or 1) end
     if art then SyncBanner(ui) end
     Preview.Tools.Sync(ui)

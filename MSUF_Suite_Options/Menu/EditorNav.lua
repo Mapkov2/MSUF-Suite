@@ -11,7 +11,9 @@ local _, P = ...
 --   SelectPart(partKey, opts)  opts.tab "basics" | "all", opts.kind, opts.group;
 --     the part's element is selected in the preview (brought into the sample
 --     when it hides it) unless opts.show == false: a list click, a breadcrumb,
---     a search hit and a link all select it there (owner, 2026-12-01).
+--     a search hit and a link all select it there (owner, 2026-12-01). With
+--     opts.view (a list pick, a search hit) the preview's view comes onto the part
+--     (adapter.Focus; P.PreviewToolbar.FocusPart); a pick in the preview has none.
 --     Without opts.kind a part the current scope lacks opens on one that holds
 --     it (adapter.ScopeFor(part), else the first such scope).
 --   SelectInPreview(part, key)  the part's element in the preview, focused on
@@ -28,7 +30,8 @@ local _, P = ...
 -- Module hooks (mod.adapter, optional): Select(ui, part, show) -> true when the
 -- module selected it (an element of its preview), Expand(ui) (open a folded
 -- editor), SetScope(scope) (the top bar's scope), Nav() (the navigation the
--- search opens through; contracts replace it).
+-- search opens through; contracts replace it), Focus(ui, part) (the view onto
+-- the part, nil: the whole object; also on a new scope).
 local M, HM = P.M, P.HM
 local EditorNav = {}
 P.EditorNav = EditorNav
@@ -107,6 +110,8 @@ function Impl.SelectPart(mod, partKey, opts)
     end
     mod.inspector.ShowTab(ui, opts.tab)
     if opts.group then mod.allSettings.RevealGroup(ui, opts.group) end
+    local focus = opts.view and mod.adapter.Focus
+    if focus then focus(ui, part ~= GlobalPart(mod) and part or nil) end
     return true
 end
 
@@ -130,7 +135,7 @@ function Impl.Reveal(mod, key, opts, visited)
     end
     local overlay = mod.overlay.Current()
     if overlay and (not record or record.editor ~= "overlay:" .. overlay.overlay) then mod.overlay.Close() end
-    mod.nav.SelectPart(part.key, { tab = "all" })
+    mod.nav.SelectPart(part.key, { tab = "all", view = true })
     -- A color (a catalog one, or a host color: flag color) has no row: the hit lands on the part's :::.
     local rule = record and not record.editor and mod.rows.Rule(key)
     if record and record.color or rule and rule.color then
@@ -222,7 +227,7 @@ function Impl.RevealSection(mod, sectionId)
     end
     if not part then return false end
     if kind and not mod.registry.HasScope(part.applies, kind) then kind = nil end
-    return mod.nav.SelectPart(part.key, { tab = "all", kind = kind, group = group and group.id })
+    return mod.nav.SelectPart(part.key, { tab = "all", kind = kind, group = group and group.id, view = true })
 end
 
 ------------------------------------------------------------------ search targets

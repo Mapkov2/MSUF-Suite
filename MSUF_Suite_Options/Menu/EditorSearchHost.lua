@@ -340,7 +340,7 @@ local function Open(mod, nav, sectionId, key, storedScope)
         return sectionId
     end
     if not info then return nil end
-    nav.SelectPart(info.key, { kind = info.kinds[current] and current or info.kindList[1], tab = "all" })
+    nav.SelectPart(info.key, { kind = info.kinds[current] and current or info.kindList[1], tab = "all", view = true })
     return sectionId
 end
 

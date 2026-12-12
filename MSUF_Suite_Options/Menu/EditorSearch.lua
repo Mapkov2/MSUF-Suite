@@ -673,7 +673,7 @@ end
 function Impl.Open(mod, result)
     local nav = mod.search.Nav()
     if not result or P.Combat() then return false end
-    if result.type == "part" then return nav.SelectPart(result.partKey, { kind = result.kind }) ~= false end
+    if result.type == "part" then return nav.SelectPart(result.partKey, { kind = result.kind, view = true }) ~= false end
     return nav.Reveal(result.key, { kind = result.kind }) == true
 end
 

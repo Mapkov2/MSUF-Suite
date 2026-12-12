@@ -26,7 +26,7 @@ local function Build(rows, current)
     local ui = setmetatable({}, { __index = page.ui })
     local panel = List.Build(page:GetParent(), ui, Model(current), page.texts)
     panel.clip:SetWidth(page.clip:GetWidth())
-    panel.clip:SetHeight(rows and rows * (panel.options.rowHeight or 22) or 1)
+    panel.clip:SetHeight(rows and rows * List.ROW or 1)
     List.Layout(panel)
     lists[#lists + 1] = panel
     return panel

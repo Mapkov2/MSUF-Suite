@@ -353,13 +353,14 @@ local function Geometry(preview, c, bank, native)
     if preview.zoom then scale = preview.zoom:Scale(scale) end
     preview.content:SetScale(scale)
     preview.content:ClearAllPoints()
-    -- The sample sits at the pane's left, under the selection bar; the window
-    -- (its click target, outline and grip handle) is exactly the sample.
+    -- The sample sits at the pane's left, under the selection bar, moved by the view onto a part (BagsPreviewPane
+    -- View); the window (its click target, outline and grip handle) is exactly the sample.
     preview.content:SetPoint("TOPLEFT", preview.window, "TOPLEFT")
     preview.window:SetSize(math.ceil(outerWidth * scale), math.ceil(outerHeight * scale))
     preview.window:ClearAllPoints()
-    preview.window:SetPoint("TOPLEFT", preview.stage, "TOPLEFT", 12 + reagentWidth * scale,
-        -8 - math.max(0, reagentHeight - outerHeight) * scale)
+    local zoom = preview.zoom or EMPTY
+    preview.window:SetPoint("TOPLEFT", preview.stage, "TOPLEFT", 12 + reagentWidth * scale + (zoom.x or 0),
+        (zoom.y or 0) - 8 - math.max(0, reagentHeight - outerHeight) * scale)
     preview.reagentScale = reagentWidth > 0 and scale or nil
     preview.footer:ClearAllPoints()
     preview.footer:SetPoint("TOPLEFT", preview.window, "BOTTOMLEFT", -4, -10)

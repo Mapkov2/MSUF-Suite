@@ -112,21 +112,24 @@ function Adapter.SelectInPreview(partKey, key, ui)
 end
 
 -- A list click or a search hit: the part's element is selected in the preview
--- when it is drawn (the shell then shows the part in the inspector). With show the view comes onto the part as in
--- MSUF 8.0's editors, the whole minimap back to Fit (MinimapPreview Focus); a pick in the preview never gets here.
-function Adapter.Select(ui, part, show)
+-- when it is drawn (the shell then shows the part in the inspector).
+function Adapter.Select(ui, part)
     local preview = Preview(ui)
     if not preview or preview.syncing then return nil end
-    local global = part.key == Module().spec.global
-    local handle = not global and HandleFor(preview, part, nil)
+    local handle = part.key ~= Module().spec.global and HandleFor(preview, part, nil)
     local selected = preview.body._selectedHandle
     if handle ~= selected and (handle or selected) then
         preview.syncing = true
         preview.SelectElement(handle, nil, true)
         preview.syncing = nil
     end
-    if show then preview.Focus(not global and part.key or nil, not global and ShownHandles(preview, part) or nil) end
     return nil
+end
+
+-- The view onto a list pick or a search hit (EditorNav opts.view), part nil: the whole minimap (MinimapPreview Focus).
+function Adapter.Focus(ui, part)
+    local preview = Preview(ui)
+    if preview then preview.Focus(part and part.key, part and ShownHandles(preview, part)) end
 end
 
 -- What the inspector shows: the part the shell selected (the preview follows it).

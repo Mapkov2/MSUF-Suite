@@ -406,6 +406,7 @@ local function UpdateZoom(ui)
     ui.viewWidth = math.max(1, ui.width - 2 * VIEW_INSET - 16)
     ui.viewHeight = math.max(1, ui.height - ui.viewTop - VIEW_BOTTOM - (ui.footer or 0) - 12)
     local fitZoom = math.min(1, ui.viewWidth / (ui.sampleWidth * native), ui.viewHeight / (ui.sampleHeight * native))
+    ui.fitZoom = fitZoom
     local zoom = ui.zoom or fitZoom
     local scale = zoom * native
     if ui.fit ~= scale then
@@ -456,7 +457,7 @@ local function SetZoom(ui, zoom)
     CancelDrag(ui)
     StopPan(ui, false)
     local previous = ui.fit
-    ui.zoom = zoom
+    ui.zoom, ui.view.part, ui.view.hand = zoom, nil, zoom ~= nil
     UpdateZoom(ui)
     local ratio = zoom and ui.fit / previous or 0
     PlaceCamera(ui, ui.panX * ratio, ui.panY * ratio)
@@ -657,6 +658,18 @@ local function BuildToolbar(ui)
         end,
     })
     ui.toolbar:SetPoint("TOPLEFT", ui.host, "TOPLEFT", VIEW_INSET, -TOOL_TOP)
+    -- The view onto a place picked in the list or found by the search (P.PreviewToolbar.FocusPart, DataTextsShell
+    -- Adapter.Focus); the zoom tools and the wheel end it (SetZoom).
+    local view = { canvas = ui.viewport }
+    function view.Fit() return ui.fitZoom end
+    function view.Current() return ui.viewZoom end
+    function view.Set(zoom)
+        SetZoom(ui, zoom)
+        view.hand = nil
+        PlaceCamera(ui, 0, 0)
+    end
+    function view.Pan(x, y) PlaceCamera(ui, x, y) end
+    ui.view = view
 end
 
 local function MakeCanvas(ui)

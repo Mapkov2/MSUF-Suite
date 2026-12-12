@@ -220,7 +220,7 @@ local function Heading(row, limit, side)
     local heading = row.heading
     if heading then return heading end
     heading = T.Font(row, "GameFontNormalSmall", "", T.colors.text, "accordion")
-    heading:SetPoint("LEFT", row, "LEFT", PAD + 2, 0)
+    heading:SetPoint("LEFT", row, "LEFT", List.ROW_LEFT, 0)
     heading:SetPoint("RIGHT", limit, side, -4, 0)
     heading:SetJustifyH("LEFT")
     heading:SetWordWrap(false)
@@ -236,7 +236,7 @@ end
 
 -- A part without a row of the list (another scope's, one the list leaves out): name and the tab it is on.
 local function NewPart(panel)
-    local row = NewRow(panel, PART, panel.options.rowHeight or 22)
+    local row = NewRow(panel, PART, List.ROW)
     row.status = Muted(row)
     row.status:SetPoint("RIGHT", row, "RIGHT", -PAD - 2, 0)
     row.status:SetJustifyH("RIGHT")
@@ -292,17 +292,8 @@ end
 
 -- The list's own row of a part, painted as it is in the list and named in the bold heading.
 local function PaintReal(panel, row, unit)
-    local find, model = panel.find, panel.model
-    local active, selected = true, false
-    if row == panel.globalRow then
-        active = List.PaintGlobal(panel)
-        local def, handle = model.Current(panel.ui)
-        selected = def == nil and handle == nil
-        if row.swatch then row.swatch:Hide() end
-    else
-        active = List.RowState(panel, row)
-        selected = model.Current(panel.ui) == row.def
-    end
+    local find, active = panel.find, nil
+    if row == panel.globalRow then active = List.PaintGlobal(panel) else active = List.RowState(panel, row) end
     if not find.realSet[row] then
         find.realSet[row] = true
         find.real[#find.real + 1] = row
@@ -312,7 +303,8 @@ local function PaintReal(panel, row, unit)
     active = active and panel.wholeOn ~= false
     local label = Tr(row.label)
     P.SetTranslatedText(heading, active and Marked(find, unit, label) or label)
-    local color = not active and T.colors.muted or selected and List.Accent() or T.colors.text
+    -- The selected hit as the selected row: the row's fill (RowState), the name in its own tone.
+    local color = active and T.colors.text or T.colors.muted
     heading:SetTextColor(color[1], color[2], color[3], 1)
     heading:Show()
 end
@@ -518,7 +510,6 @@ function List.LeaveResults(panel)
     for _, row in ipairs(find.real) do
         row.text:Show()
         if row.heading then row.heading:Hide() end
-        if row.swatch then row.swatch:Show() end
         if row.cursor then row.cursor:Hide() end
         find.realSet[row] = nil
     end

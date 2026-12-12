@@ -274,6 +274,13 @@ function Adapter.For(ui, tab)
         if show and part then adapter.SelectInPreview(part.key) end
         return false
     end
+    -- The view onto a list pick or a search hit (EditorNav opts.view) on the sample tabs (zoom tools and a pan).
+    if HUD_FEATURES[tab.registry] then
+        function adapter.Focus(_, part)
+            local shared = ui.hudPreviews and ui.hudPreviews[tab.registry]
+            if shared then P.HUDPreview.Tools.Focus(shared.preview, part and part.key) end
+        end
+    end
     if P.catalog[tab.registry].rules.fontShadowDistance and tab.registry ~= "characterPanel" then
         adapter.Editors = { choice = P.MergedRows.Editors.choice, numberOff = P.MergedRows.Editors.numberOff,
             sliderOff = P.MergedRows.Editors.sliderOff }

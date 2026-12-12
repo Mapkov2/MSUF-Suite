@@ -358,28 +358,26 @@ do
         Check(not panel.foldClosed[group.id] and rows[1]:IsShown(), "an opened group kept its rows hidden")
         general.reduceMotion = reduced
     end
-    -- The list's look (ElementList options.unitLook): the Minimap page draws MSUF 8.0's unit editor list (the caret left
-    -- of the title, an accent rule under the header, the count kept, no marker square on the pinned row, the selected
-    -- row filled more); every other page keeps its own look.
-    local unit = ID == "minimap"
-    Check((model.OPTIONS.unitLook == true) == unit, ID .. ": the 8.0 list look is " .. (unit and "off" or "on"))
+    -- One look on every page, MSUF 8.0's unit editor list: the caret left of the title, an accent rule under the
+    -- 30-unit header, the count kept at the right, 24-unit rows, the selected row filled at 0.28 with its name's tone
+    -- kept, no marker square on the pinned row.
+    Check(model.OPTIONS.rowHeight == nil and model.OPTIONS.unitLook == nil, ID .. ": the list still has a second look")
     local header = listed and panel.headers[group.id]
     if header then
         local foldPoint, _, _, foldX = header.fold:GetPoint(1)
         local titlePoint, _, _, titleX = header.title:GetPoint(1)
         local accent, line = P.ElementList.Accent(), header.line.colorTexture or {}
-        if unit then
-            Check(foldPoint == "LEFT" and titlePoint == "LEFT" and foldX < titleX and header.count:GetPoint(1) == "RIGHT"
-                and (header.count:GetText() or ""):find("/", 1, true) and header.band:IsShown() == false
-                and line[1] == accent[1] and line[4] == 0.55, "the 8.0 look: no caret left of the title, rule or count")
-        else
-            Check(foldPoint == "RIGHT" and header.band:IsShown() ~= false, ID .. ": the list header lost its own look")
-        end
+        Check(foldPoint == "LEFT" and titlePoint == "LEFT" and foldX < titleX and header.count:GetPoint(1) == "RIGHT"
+            and (#rows < 2 or (header.count:GetText() or ""):find("/", 1, true)) and header.band == nil
+            and header.baseHeight == 30 and line[1] == accent[1] and line[4] == 0.55,
+            ID .. ": the 8.0 look: no caret left of the title, rule or count")
         P.ElementList.PaintSelection(panel, rows[1], true, true)
-        Check(rows[1].selected.colorTexture[4] == (unit and 0.28 or 0.14), ID .. ": the selected row's fill changed")
+        local tone = rows[1].text.textColor or {}
+        Check(rows[1].selected.colorTexture[4] == 0.28 and rows[1].baseHeight == 24 and tone[1] == P.T.colors.text[1],
+            ID .. ": the selected row is not 8.0's")
         P.ElementList.Layout(panel)
     end
-    Check((panel.globalRow.swatch == nil) == unit, ID .. ": the pinned row's marker square " .. (unit and "stayed" or "went"))
+    Check(panel.globalRow.swatch == nil, ID .. ": the pinned row kept its marker square")
     if Check(panel.filterOn and panel.filterAll, "the list has no All | On filter") then
         Click(panel.filterOn)
         for _, row in ipairs(panel.rows) do
@@ -798,6 +796,39 @@ assert(loadfile(root .. "/tools/tests/editor_layout_checks.lua"))({ env = env, P
 -- The parts list builds the rows that can show first and the rest over the next frames (element_list_queue_checks.lua).
 assert(loadfile(root .. "/tools/tests/element_list_queue_checks.lua"))({ P = P, widgets = world.widgets, panel = panel,
     Check = Check, label = ID })
+
+------------------------------------------------------------------ (vi) the view onto a picked part
+-- On the pages whose preview zooms and pans (editor_view_checks.lua).
+assert(loadfile(root .. "/tools/tests/editor_view_checks.lua"))({ P = P, ui = ui, mod = mod, panel = panel, Check = Check, ID = ID })
+
+------------------------------------------------------------------ (vii) maximize, then restore
+-- Maximize builds a second copy of the page; Restore shows the first again. The parts list, the inspector
+-- and the page's fit then drive the copy on screen, not the hidden one.
+do
+    local state = M.frame._msuf2WindowState
+    local function Reopen(to)
+        M.frame._msuf2WindowState = to
+        Check(M.SelectPage("home") and M.SelectPage(mod.page), "could not reopen the page " .. to)
+        mw:RunTimers(200)
+    end
+    Reopen("maximized")
+    if Check(Nav.ui ~= ui, "fixture: maximize did not build its own copy of the editor") then
+        Reopen("normal")
+        -- The fixture does not dispatch OnShow to the shown copy's frames; the client does.
+        MenuWorld.FireScript(ui.body, "OnShow")
+        Check(Nav.ui == ui, "after Restore the editor drives the hidden maximized copy")
+        local section = ui.head and M.scrollFrame and ui.body:GetParent()
+        if section then
+            MenuWorld.FireScript(section, "OnShow")
+            local own, isVisible, asked = rawget(section, "IsVisible"), section.IsVisible, false
+            section.IsVisible = function(self) asked = true; return isVisible(self) end
+            MenuWorld.FireScript(M.scrollFrame, "OnSizeChanged")
+            section.IsVisible = own
+            Check(asked, "after Restore the page fits the hidden maximized copy")
+        end
+    end
+    M.frame._msuf2WindowState = state
+end
 
 if #failures > 0 then
     for index = 1, math.min(#failures, 60) do print("FAIL " .. failures[index]) end

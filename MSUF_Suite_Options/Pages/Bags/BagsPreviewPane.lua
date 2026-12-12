@@ -148,6 +148,14 @@ local function Select(view, partKey, key)
     return true
 end
 
+-- The view onto a list pick or a search hit (BagsAdapter.Focus): the part's drawn handle, the one Select outlines
+-- (P.PreviewToolbar.FocusPart); part nil: the whole window.
+local function View(view, part)
+    if not view.frame:IsVisible() then return end
+    local frame = part and PartFrame(view, part.key)
+    P.PreviewToolbar.FocusPart(view.zoom, part and part.key, { frame })
+end
+
 -- A click in the sample: the part of what was clicked (empty canvas: the window).
 local function Focus(view, partKey)
     if not Module().registry.Part(partKey) then partKey = "window" end
@@ -227,6 +235,7 @@ function Pane.New(shell, parent)
         selected = "bags" }
     function view:Focus(partKey) Focus(self, partKey) end
     function view:Select(partKey, key) return Select(self, partKey, key) end
+    function view:View(part) View(self, part) end
     function view:Painted()
         if self.selectedPart then Outline(self, PartFrame(self, self.selectedPart, self.selectedKey)) end
         self.toolbar:Refresh()
@@ -241,6 +250,7 @@ function Pane.New(shell, parent)
     fields:SetHeight(1)
     view.fieldsBar = fields
     view.preview = P.BuildBagsMenuPreview(view)
+    view.zoom.canvas = view.preview.stage
     P.BagsPreviewFields.Grips(view)
     view.motion = P.PreviewMotion.New(frame)
     frame:SetScript("OnSizeChanged", function() Fit(view) end)
