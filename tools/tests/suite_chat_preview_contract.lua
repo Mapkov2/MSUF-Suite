@@ -188,15 +188,16 @@ do
     Check(math.abs(fit - ui.zoom.current) < .001 and ui.stage:GetWidth() * fit <= ui.viewport:GetWidth() + 1,
         "Fit leaves Chat outside its canvas or reports a different scale")
 end
--- The column can show before the window has placed the sample, so its first paint finds no rect to fit.
--- Shown again with the same sizes, the sample is painted and fitted.
+-- The column can show before the window has placed the sample, so its first paint finds no rect to fit: it fits
+-- the window alone (ChatPreviewPaint Visible) and stays unmeasured. Shown again, the sample is painted and fitted.
 do
     local getLeft, fit = parts.sample.GetLeft, ui.stage:GetScale()
     parts.sample.GetLeft = function() return nil end
     ui.stage:SetScale(1)
     ui.zoom.current = 1
     ui.runtimeRefresh()
-    Check(ui.stage:GetScale() == 1, "fixture: the preview fitted a sample without a rect")
+    Check(parts.painter == nil and ui.stage:GetScale() ~= 1 and math.abs(ui.stage:GetScale() - ui.zoom.current) < .001,
+        "a paint without a rect did not fit the window alone, or counted as measured")
     parts.sample.GetLeft = getLeft
     Check(M.SelectPage("home") and M.SelectPage("suite_chat"), "could not reopen Chat")
     -- The fixture does not dispatch OnShow to the page; the client does.

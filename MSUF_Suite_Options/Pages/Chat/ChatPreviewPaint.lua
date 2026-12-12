@@ -107,6 +107,29 @@ function Paint.Fit(ui, width, height)
     ui.viewport:SetHeight(ui.canvasHeight)
 end
 
+-- The window alone on the stage: its size with the tab, input and sidebar room, the window at its place in it.
+local function Place(ui, width, height, x, y)
+    ui.stage:SetSize(width, height)
+    ui.parts.sample:ClearAllPoints()
+    ui.parts.sample:SetPoint("TOPLEFT", ui.stage, "TOPLEFT", x, y)
+end
+
+-- After the measured fit: is the window visibly in the canvas? Not when a measured part lies far from the window
+-- (the stage over 3 times the window alone: a native tab or dock read before Blizzard laid it out), when a rect is
+-- missing, or when less than half the window (or of the canvas, for a larger window) is inside the canvas.
+local function Visible(ui, width, height)
+    local Finite, sample, canvas = P.Suite.Finite, ui.parts.sample, ui.canvas
+    if ui.stage:GetWidth() > 3 * width or ui.stage:GetHeight() > 3 * height then return false end
+    local x, y, w, h = sample:GetRect()
+    local cx, cy, cw, ch = canvas:GetRect()
+    local scale = sample:GetEffectiveScale() / canvas:GetEffectiveScale()
+    if not (Finite(x) and Finite(y) and Finite(w) and Finite(h) and Finite(cx) and Finite(cy) and Finite(cw)
+        and Finite(ch) and Finite(scale)) then return false end
+    x, y, w, h = x * scale, y * scale, w * scale, h * scale
+    return math.min(x + w, cx + cw) - math.max(x, cx) >= math.min(w, cw) / 2
+        and math.min(y + h, cy + ch) - math.max(y, cy) >= math.min(h, ch) / 2
+end
+
 function Paint.Refresh(ui)
     local parts = ui.parts
     if not parts.sample:IsVisible() then return end
@@ -129,11 +152,9 @@ function Paint.Refresh(ui)
     local nativeScale = parts.nativeScale or 1
     local totalWidth = width * nativeScale + side + 2 * config.padding
     local totalHeight = (height + top + bottom) * nativeScale
-    ui.stage:SetSize(totalWidth, totalHeight)
+    local x = (config.padding + (config.sidebarSide == 1 and side or 0)) / nativeScale
     parts.sample:SetScale(nativeScale)
-    parts.sample:ClearAllPoints()
-    parts.sample:SetPoint("TOPLEFT", ui.stage, "TOPLEFT",
-        (config.padding + (config.sidebarSide == 1 and side or 0)) / nativeScale, -top)
+    Place(ui, totalWidth, totalHeight, x, -top)
     parts.sample:SetSize(width, height)
     for _, line in ipairs(parts.messageLines) do line:SetWidth(width) end
     parts.width = width
@@ -144,8 +165,11 @@ function Paint.Refresh(ui)
         painter(parts, config)
         P.ChatPreviewText.Apply(ui, config)
         -- No laid-out sample to measure yet: not done, so the next show or resize paints and fits again.
-        if not P.S.ChatFitPreview(ui) then parts.painter = nil end
-    else
-        Paint.Fit(ui, totalWidth, totalHeight)
+        local fitted = P.S.ChatFitPreview(ui)
+        if not fitted then parts.painter = nil end
+        if fitted and Visible(ui, totalWidth, totalHeight) then return end
+        -- Not visibly in the canvas: the window alone, so the player always sees the window.
+        Place(ui, totalWidth, totalHeight, x, -top)
     end
+    Paint.Fit(ui, totalWidth, totalHeight)
 end

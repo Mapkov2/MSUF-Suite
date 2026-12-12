@@ -130,6 +130,7 @@ EXTRA = {
         [flavor, str(MSUF_70)] + (["fallback"] if fallback else [])
         for flavor in FLAVORS for fallback in (False, True)],
     "suite_chat_preview_native_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
+    "suite_chat_preview_visibility_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_chat_snapshot_parity_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_chat_sidebar_parity_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
     "suite_chat_positions_contract.lua": [[flavor, str(MSUF_70)] for flavor in FLAVORS],
