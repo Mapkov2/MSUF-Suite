@@ -710,7 +710,7 @@ local function UpdateEvents()
     local target = TargetWatch() or C.ActionGlows.targetWanted
         or C.state.assistIcon and C.state.assistIconVis == K.VIS.COMBAT_OR_TARGET
     Want("PLAYER_TARGET_CHANGED", #Index.ranged > 0 or target, OnTarget)
-    Want("UNIT_FACTION", target, OnTargetUnitChanged)
+    Want("UNIT_FACTION", target, OnTargetUnitChanged, "target")
     local watchTargetHealth, auraEntries = false, Index.aura
     for i = 1, #auraEntries do
         if C.AuraButtons.WantsTargetMissing(auraEntries[i]) then

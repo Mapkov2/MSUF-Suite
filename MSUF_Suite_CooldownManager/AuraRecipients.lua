@@ -16,6 +16,8 @@ for i = 1, 40 do units[#units + 1] = "raid" .. i end
 units[#units + 1], units[#units + 2] = "target", "focus"
 for i = 1, #units do known[units[i]] = i end
 local driver, listening, armed, all, generation = nil, false, false, false, 0
+local UNITS_PER_FRAME = 4
+local auraFrames, auraList, auraRosterKey = {}, {}, nil
 local FILTER = "HELPFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY"
 
 local function Visible(rec)
@@ -154,6 +156,8 @@ local function ResetMatches(state)
     state.firstMatch, state.displayUnit = 0, nil
 end
 
+local SyncAuraUnits
+
 local function Event(event, unit)
     if not listening then return end
     if event == "UNIT_AURA" then
@@ -167,6 +171,7 @@ local function Event(event, unit)
         -- A token may now name a different person, or a previously readable
         -- identity may become restricted. Do not retain stale associations.
         if event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" then
+            if driver and driver.RegisterUnitEvent then SyncAuraUnits(true) end
             for _, state in pairs(records) do ResetMatches(state) end
         end
     end
@@ -179,6 +184,56 @@ end
 local function OnEvent(_, event, unit)
     if event == "UNIT_AURA" and not (Public(unit) and known[unit]) then return end
     S.Dispatch(Event, event, unit)
+end
+
+SyncAuraUnits = function(active)
+    if not active then
+        auraRosterKey = nil
+        for i = 1, #auraFrames do auraFrames[i]:UnregisterAllEvents() end
+        return
+    end
+    local raid = IsInRaid()
+    local inRaid = Public(raid) and raid == true
+    local group = inRaid or IsInGroup()
+    local inGroup = inRaid or (Public(group) and group == true)
+    local key, raidCount = "s", 0
+    if inRaid then
+        local members = GetNumGroupMembers()
+        raidCount = (Public(members) and type(members) == "number" and members > 0)
+            and math.min(40, math.floor(members)) or 40
+        key = "r:" .. raidCount
+    elseif inGroup then
+        key = "p"
+    end
+    if key == auraRosterKey then return end
+    auraRosterKey = key
+    auraList[1], auraList[2], auraList[3] = "player", "target", "focus"
+    local count = 3
+    if inGroup then
+        for i = 1, 4 do
+            count = count + 1
+            auraList[count] = units[1 + i]
+        end
+    end
+    if inRaid then
+        for i = 1, raidCount do
+            count = count + 1
+            auraList[count] = units[5 + i]
+        end
+    end
+    for i = #auraList, count + 1, -1 do auraList[i] = nil end
+    local used = 0
+    for first = 1, count, UNITS_PER_FRAME do
+        used = used + 1
+        local frame = auraFrames[used]
+        if not frame then
+            frame = S.CreateFrame("Frame")
+            frame:SetScript("OnEvent", OnEvent)
+            auraFrames[used] = frame
+        end
+        frame:RegisterUnitEvent("UNIT_AURA", unpack(auraList, first, math.min(count, first + UNITS_PER_FRAME - 1)))
+    end
+    for i = used + 1, #auraFrames do auraFrames[i]:UnregisterAllEvents() end
 end
 
 function Recipients.Watch(refreshed)
@@ -201,7 +256,11 @@ function Recipients.Watch(refreshed)
     if not driver then return end
     driver:UnregisterAllEvents()
     if wanted then
-        driver:RegisterEvent("UNIT_AURA")
+        if driver.RegisterUnitEvent then
+            SyncAuraUnits(true)
+        else
+            driver:RegisterEvent("UNIT_AURA")
+        end
         driver:RegisterEvent("GROUP_ROSTER_UPDATE")
         driver:RegisterEvent("PLAYER_TARGET_CHANGED")
         driver:RegisterEvent("PLAYER_FOCUS_CHANGED")
@@ -210,6 +269,8 @@ function Recipients.Watch(refreshed)
             driver:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
         end
         if not refreshed then Event("refresh") end
+    else
+        SyncAuraUnits(false)
     end
 end
 
