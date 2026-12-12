@@ -104,8 +104,9 @@ local function Attach()
     local browse = _G.LFGBrowseFrame
     if not browse or not browse.ScrollBox or type(_G.LFGBrowseSearchEntry_Update) ~= "function" then return false end
     Locations.browse = browse
-    browse:HookScript("OnShow", BrowseChanged)
-    browse:HookScript("OnHide", BrowseChanged)
+    -- Forever LFGBrowseFrame has no native OnHide (Blizzard_LFGVanilla_Browse.xml).
+    NS.Safety.HookScript(browse, "OnShow", BrowseChanged)
+    NS.Safety.HookScript(browse, "OnHide", BrowseChanged)
     hooksecurefunc("LFGBrowseSearchEntry_Update", NativeRowUpdated)
     Locations.context:RemoveEvent("ADDON_LOADED")
     return true

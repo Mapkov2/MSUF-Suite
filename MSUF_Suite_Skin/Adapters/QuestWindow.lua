@@ -167,10 +167,10 @@ end
 
 local function HookWindow()
     if hooked then return end
-    QuestFrame:HookScript("OnShow", Window.Refresh)
+    Safety.HookScript(QuestFrame, "OnShow", Window.Refresh)
     for name in pairs(pages) do
         local page = Safety.Field(_G, name)
-        if Kit.ParentIs(page, QuestFrame) then page:HookScript("OnShow", Window.Refresh) end
+        if Kit.ParentIs(page, QuestFrame) then Safety.HookScript(page, "OnShow", Window.Refresh) end
     end
     hooksecurefunc("QuestFrame_SetMaterial", Window.Refresh)
     NS.Registry.AddListener(Window, function(_, domain)

@@ -456,7 +456,7 @@ end
 
 -- Callers check showHooks first: one hook per target, all with one handler.
 local function HookShow(target)
-    target:HookScript("OnShow", Shown)
+    NS.Safety.HookScript(target, "OnShow", Shown)
     showHooks[target] = true
 end
 

@@ -12,9 +12,10 @@ UIPanelButton_OnShow = function(button)
     end
 end
 UIPanelCloseButton_SetBorderAtlas = Noop
-hooksecurefunc = function(name, callback)
-    local previous = assert(_G[name])
-    _G[name] = function(...) previous(...); callback(...) end
+hooksecurefunc = function(target, name, callback)
+    if callback == nil then target, name, callback = _G, target, name end
+    local previous = assert(target[name])
+    target[name] = function(...) previous(...); callback(...) end
 end
 local host, hostReads = {}, 0
 NS.SuiteCore = function() hostReads = hostReads + 1; return host end

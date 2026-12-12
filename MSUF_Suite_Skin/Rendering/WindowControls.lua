@@ -699,8 +699,8 @@ function WindowControls.Attach(frame, owner)
     if not deferLayout then ApplyStoredPosition(state) elseif IsCombat() then QueuePosition(state) end
     EnsureCaption(state)
     ShowControls(state)
-    frame:HookScript("OnShow", OnPanelShow)
-    frame:HookScript("OnHide", OnPanelHide)
+    Safety.HookScript(frame, "OnShow", OnPanelShow)
+    Safety.HookScript(frame, "OnHide", OnPanelHide)
     return true
 end
 

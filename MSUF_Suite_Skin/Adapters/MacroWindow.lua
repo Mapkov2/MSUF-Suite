@@ -245,7 +245,7 @@ end
 
 local function HookFrame(state, frame)
     if not state.showHooked and Safety.HasMethod(frame, "HookScript") then
-        frame:HookScript("OnShow", state.refresh)
+        Safety.HookScript(frame, "OnShow", state.refresh)
         state.showHooked = true
     end
     -- Blizzard rebuilds the macro selector on opening, tab changes and

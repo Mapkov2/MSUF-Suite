@@ -122,7 +122,7 @@ function Cards.Enable()
     if not hooked then
         hooksecurefunc("QuestInfoItem_OnClick", AfterNative)
         hooksecurefunc("QuestInfo_ShowRewards", AfterNative)
-        QuestFrame:HookScript("OnHide", OnHide)
+        Safety.HookScript(QuestFrame, "OnHide", OnHide)
         hooked = true
     end
     enabled = true

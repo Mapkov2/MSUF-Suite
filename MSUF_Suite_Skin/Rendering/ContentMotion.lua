@@ -187,7 +187,7 @@ function Content.Play(frame, owner, token, window)
         group.record = record
         group:SetScript("OnFinished", Finished)
         Content.records[frame] = record
-        if not Content.watchers[frame] then frame:HookScript("OnHide", Hidden) end
+        if not Content.watchers[frame] then Safety.HookScript(frame, "OnHide", Hidden) end
     end
     local from = 0
     if Content.active[record] and record.group:IsPlaying() then
@@ -280,8 +280,8 @@ function Content.Watch(frame, owner, window, bodyRoot)
         if NS.Client.isForever and frame == CommunitiesFrame and watch.shown then watch.openedAt = GetTime() end
         -- A previously skinned mailbox opens its bags and reads mail after OnShow.
         local onShow = NS.Client.isForever and frame == Safety.Field(_G, "MailFrame") and QueueMailboxOpening or Shown
-        frame:HookScript("OnShow", onShow)
-        if not Content.records[frame] then frame:HookScript("OnHide", Hidden) end
+        Safety.HookScript(frame, "OnShow", onShow)
+        if not Content.records[frame] then Safety.HookScript(frame, "OnHide", Hidden) end
     end
     if window then
         watch.owners[owner] = "window"

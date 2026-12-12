@@ -272,6 +272,12 @@ local function StartCombat()
 end
 
 CharacterFrame, GameMenuFrame = Widget(), Widget()
+-- Both have native OnShow and OnHide (CharacterFrame.xml, GameMenuFrame.xml), so
+-- HookScript post-hooks them.
+for _, panel in ipairs({ CharacterFrame, GameMenuFrame }) do
+    panel.scripts.OnShow, panel.scripts.OnHide = Noop, Noop
+    function panel:GetScript(script) return self.scripts[script] end
+end
 local nativeNormal = {}
 if os.getenv("SUITE_MICRO_NATIVE_SIGNALS") == "1" then
     LoadMicroButtonTextures = Noop
@@ -280,6 +286,9 @@ if os.getenv("SUITE_MICRO_NATIVE_SIGNALS") == "1" then
         local region = Widget(nil, button)
         region.shown = false
         function region:HasScript(script) return script == "OnShow" or script == "OnHide" end
+        -- The native PushedBackground texture has no OnShow/OnHide handler; its Show/Hide
+        -- calls are followed instead (suite_safety_hookscript_contract.lua).
+        function region:IsVisible() return self.shown end
         function region:SetShown(value)
             if self.shown == value then return end
             self.shown = value

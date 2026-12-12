@@ -8,6 +8,15 @@ end
 local function Noop() end
 wipe = function(t) for key in pairs(t) do t[key] = nil end end
 securecallfunction = function(callback, ...) return callback(...) end
+hooksecurefunc = function(target, name, callback)
+    if callback == nil then target, name, callback = _G, target, name end
+    local original = target[name]
+    target[name] = function(...)
+        local a, b, c, d = original(...)
+        callback(...)
+        return a, b, c, d
+    end
+end
 local secret = {}
 issecretvalue = function(value) return value == secret end
 local lockdown, combat = false, false
@@ -43,8 +52,11 @@ local function AnimationGroup(target)
     end
     return group
 end
+-- Blizzard's frames have native OnShow and OnHide handlers, so HookScript post-hooks
+-- them (a frame without one: suite_safety_hookscript_contract.lua).
 local function Frame(parent, native)
-    local frame = { parent = parent, native = native, hooks = {}, scripts = {}, events = {}, callbacks = {},
+    local frame = { parent = parent, native = native, hooks = {}, events = {}, callbacks = {},
+        scripts = native and { OnShow = Noop, OnHide = Noop } or {},
         shown = true, alpha = 1, top = 400, width = 500, height = 400, scale = 1, points = {} }
     frames[#frames + 1] = frame
     function frame:IsForbidden() return self.forbidden == true end

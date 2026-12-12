@@ -19,6 +19,7 @@ local Public = owner.Public
 local IsSecretValue = owner.Client.hasSecrets and owner.IsSecret or nil
 Safety.Public = Public
 Safety.CanAccessFrame = owner.Safety.CanAccessFrame
+Safety.HookScript = owner.Safety.HookScript
 
 -- Every helper below returns at least one value, so a result can go straight
 -- into type(), tonumber() or a comparison.

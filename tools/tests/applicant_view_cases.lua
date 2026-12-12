@@ -58,7 +58,9 @@ C_LFGList={
 }
 local hooks={}
 hooksecurefunc=function(name,callback) hooks[name]=callback end
-local P={NS={InCombat=function() return combat end},Suite={}}
+-- NS.Safety.HookScript (MSUF_Suite/Core/Platform.lua) as on a frame with a native handler.
+local P={NS={InCombat=function() return combat end,
+    Safety={HookScript=function(frame,script,callback) frame:HookScript(script,callback) end}},Suite={}}
 local S=P.Suite
 S.Public=function(v) return v~="secret" end
 S.Finite=function(v) return type(v)=="number" and v==v and v<math.huge and v>-math.huge end

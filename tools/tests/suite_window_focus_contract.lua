@@ -251,8 +251,10 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
             and not record.overlay.mouseEnabled and record.overlay.frameLevel > 5500,
             "protected root received an anchored, interactive or low veil")
     end
+    -- These windows have no native OnSizeChanged (CharacterFrame.xml and the others):
+    -- the client resizes them through a size setter.
     local function Resize(frame)
-        for _, callback in ipairs(frame.hooks.OnSizeChanged or {}) do callback(frame) end
+        frame:SetSize(frame.width, frame.height)
         Tick()
     end
     local secret = setmetatable({ secret = true }, { __add = function() error("secret arithmetic") end,
@@ -275,7 +277,13 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
 
     -- Native unskinned context menus and pooled submenus can live above the
     -- active root's bounds; they keep clear even with dropdown dimming off.
-    local existingMenu = Native("ExistingUnskinnedMenu", 1120, 250, 130, 100)
+    -- MenuTemplateBase has native nop OnShow and OnHide (Blizzard_Menu/Menu.xml).
+    local function Menu(...)
+        local frame = Native(...)
+        frame.scripts.OnShow, frame.scripts.OnHide = function() end, function() end
+        return frame
+    end
+    local existingMenu = Menu("ExistingUnskinnedMenu", 1120, 250, 130, 100)
     manager.root = existingMenu -- opened before this addon could observe its description
     NS.DB.theme.windowFocusDimming = false
     listeners[F](F, "motion")
@@ -289,8 +297,8 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     existingMenu.GetLeft = function() error("closed preexisting menu geometry read") end
     Tick()
     Check(Dimmed(c), "closing a preexisting menu left a stale popup exclusion")
-    local popup = Native("UnskinnedMenu", 1120, 250, 130, 100)
-    local submenu = Native("UnskinnedSubmenu", 1280, 300, 130, 100)
+    local popup = Menu("UnskinnedMenu", 1120, 250, 130, 100)
+    local submenu = Menu("UnskinnedSubmenu", 1280, 300, 130, 100)
     local description = { root = popup, acquired = {}, released = {} }
     function description:AddMenuAcquiredCallback(callback) self.acquired[#self.acquired + 1] = callback end
     function description:AddMenuReleasedCallback(callback) self.released[#self.released + 1] = callback end
@@ -310,10 +318,18 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
             "in-place menu layout escaped the popup clipping rectangle")
     end
     for _, released in ipairs(description.released) do released(submenu) end
-    submenu.hooks = {} -- compositor pool removes native scripts on release
+    -- The pool's SetToDefaults clears native scripts and hooks on release (Menu.lua
+    -- ResetMenu); size and visibility then follow the frame's own setters.
+    submenu.hooks, submenu.scripts = {}, {}
     for _, acquired in ipairs(description.acquired) do acquired(submenu) end
-    Check(submenu.hooks.OnSizeChanged and #submenu.hooks.OnSizeChanged == 1
-        and submenu.hooks.OnHide and #submenu.hooks.OnHide == 1,
+    local function Hooked(method)
+        local count = 0
+        for _, hook in ipairs(nativeHooks) do
+            if hook[1] == submenu and hook[2] == method then count = count + 1 end
+        end
+        return count
+    end
+    Check(Hooked("SetSize") == 1 and Hooked("Hide") == 1 and not next(submenu.hooks),
         "pooled submenu lost or duplicated its layout observer")
     NS.DB.theme.windowFocusDimming = false
     listeners[F](F, "motion")

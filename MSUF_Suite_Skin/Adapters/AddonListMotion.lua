@@ -167,7 +167,7 @@ local function Collect(row)
     if not record then
         record = { row = row, state = state }
         state.records[row], AddonListMotion.records[row] = record, record
-        if Safety.HasMethod(row, "HookScript") then row:HookScript("OnHide", RowHidden) end
+        if Safety.HasMethod(row, "HookScript") then Safety.HookScript(row, "OnHide", RowHidden) end
     end
     local collapsed, parent
     if state.collection then node, collapsed, parent = state.resolve(state, row)
@@ -386,8 +386,8 @@ local function CreateState(root, scrollBox)
         currentTops = {}, seenKeys = {} }
     AddonListMotion.states[root], AddonListMotion.scrollStates[scrollBox] = state, state
     state.baselineJob = function() ShownBaseline(state) end
-    root:HookScript("OnHide", RootHidden)
-    root:HookScript("OnShow", RootShown)
+    Safety.HookScript(root, "OnHide", RootHidden)
+    Safety.HookScript(root, "OnShow", RootShown)
     return state
 end
 

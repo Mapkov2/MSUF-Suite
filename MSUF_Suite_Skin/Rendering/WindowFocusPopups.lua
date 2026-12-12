@@ -58,9 +58,9 @@ local function Acquired(menu)
     if not record.observing then
         -- Acquired precedes native positioning and Show. Pool reset removes
         -- scripts, so every lease renews these shared callbacks.
-        menu:HookScript("OnShow", Shown)
-        menu:HookScript("OnSizeChanged", Moved)
-        menu:HookScript("OnHide", Hidden)
+        Safety.HookScript(menu, "OnShow", Shown)
+        Safety.HookScript(menu, "OnSizeChanged", Moved)
+        Safety.HookScript(menu, "OnHide", Hidden)
         record.observing = true
     end
     openMenus[menu] = record
@@ -93,9 +93,9 @@ function Popups.Track(frame)
     if records[frame] and records[frame].modern then Acquired(frame) return end
     if not records[frame] then
         records[frame] = {}
-        frame:HookScript("OnShow", Shown)
-        frame:HookScript("OnHide", Hidden)
-        frame:HookScript("OnSizeChanged", Moved)
+        Safety.HookScript(frame, "OnShow", Shown)
+        Safety.HookScript(frame, "OnHide", Hidden)
+        Safety.HookScript(frame, "OnSizeChanged", Moved)
         if Safety.HasMethod(frame, "SetPoint") then hooksecurefunc(frame, "SetPoint", Moved) end
         if Safety.HasMethod(frame, "SetScale") then hooksecurefunc(frame, "SetScale", Moved) end
     end

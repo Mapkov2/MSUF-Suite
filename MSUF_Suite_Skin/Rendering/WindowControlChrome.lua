@@ -637,7 +637,7 @@ function Chrome.Settle(state, level, allowed)
     end
     if not state.watchHooked then
         state.watchHooked = true
-        state.frame:HookScript("OnHide", function()
+        Safety.HookScript(state.frame, "OnHide", function()
             NS.Registry.CancelJob(state.settle)
             if opening[state] or finalTimers[state] then EndOpening(state) end
         end)

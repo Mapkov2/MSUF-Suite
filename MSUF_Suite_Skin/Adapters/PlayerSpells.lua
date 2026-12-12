@@ -672,7 +672,7 @@ function PlayerSpellsSkin.AttachWindowControls(frame, owner)
     local state = GetState(frame, owner or "playerSpells")
     state.windowControlsRequested = true
     if not state.showHooked then
-        frame:HookScript("OnShow", Safety.Isolated(OnShown))
+        Safety.HookScript(frame, "OnShow", Safety.Isolated(OnShown))
         state.showHooked = true
     end
     if Safety.Read(frame, "IsShown") then OnShown(frame) end
@@ -762,7 +762,7 @@ function PlayerSpellsSkin.Apply(frame, owner)
     state.combatPrepared = nil
     Activate(state)
     if not state.showHooked then
-        frame:HookScript("OnShow", Safety.Isolated(OnShown))
+        Safety.HookScript(frame, "OnShow", Safety.Isolated(OnShown))
         state.showHooked = true
     end
     PlayerSpellsSkin:QueueRefresh(frame)

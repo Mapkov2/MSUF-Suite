@@ -58,7 +58,7 @@ local function WatchScript(frame, script, callback)
         scripts[frame] = watched
     end
     if watched[script] then return end
-    frame:HookScript(script, callback)
+    Safety.HookScript(frame, script, callback)
     watched[script] = true
 end
 

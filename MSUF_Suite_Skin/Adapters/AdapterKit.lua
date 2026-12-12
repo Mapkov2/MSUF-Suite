@@ -85,7 +85,7 @@ function AdapterKit.DeferHidden(frame, owner, callback, a, b, c, priority)
     if not Safety.HasMethod(frame, "HookScript") then return false end
     if not requests then
         requests = {}
-        frame:HookScript("OnShow", OnDeferredShow)
+        Safety.HookScript(frame, "OnShow", OnDeferredShow)
         hiddenRequests[frame] = requests
     end
     local job = requests[owner]
@@ -219,8 +219,8 @@ end
 function AdapterKit.WaitForWindowSize(frame, owner, callback, a, b)
     if not sizeObserved[frame] then
         if not Safety.HasMethod(frame, "HookScript") then return end
-        frame:HookScript("OnShow", RetryWindowSize)
-        if Read(frame, "HasScript", "OnSizeChanged") ~= false then frame:HookScript("OnSizeChanged", RetryWindowSize) end
+        Safety.HookScript(frame, "OnShow", RetryWindowSize)
+        if Read(frame, "HasScript", "OnSizeChanged") ~= false then Safety.HookScript(frame, "OnSizeChanged", RetryWindowSize) end
         sizeObserved[frame] = true
     end
     local requests = sizeRequests[frame]
@@ -741,7 +741,7 @@ function AdapterKit.DiscloseCharacterSidecar(v, config)
 end
 
 function AdapterKit.WatchNativeLayout(frame, changed)
-    frame:HookScript("OnSizeChanged", changed)
+    Safety.HookScript(frame, "OnSizeChanged", changed)
     AdapterKit.HookFunction(frame, "SetPoint", changed)
     AdapterKit.HookFunction(frame, "ClearAllPoints", changed)
     AdapterKit.HookFunction(frame, "SetScale", changed)

@@ -156,7 +156,7 @@ Registered = function(_, widget, force)
         for _, key in ipairs({ "AddItem", "SetTabs", "RefreshTree" }) do
             if Safety.HasMethod(widget, key) then hooksecurefunc(widget, key, ChildAdded) end
         end
-        if not rested then frame:HookScript("OnShow", Shown) end
+        if not rested then Safety.HookScript(frame, "OnShow", Shown) end
     end
     state.root = state.root or force == true or roots[Safety.Field(widget, "type")] == true
     if state.root then Schedule(state) end

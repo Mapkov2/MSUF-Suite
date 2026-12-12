@@ -138,7 +138,7 @@ function NativeList.Track(target, owner)
     if not state then
         state = { box = box, leases = {} }
         NativeList.states[box] = state
-        box:HookScript("OnHide", Hidden)
+        Safety.HookScript(box, "OnHide", Hidden)
     end
     state.bar = bar
     local targets = NativeList.targets[target]
@@ -578,8 +578,8 @@ local function AddController(lease, target)
         state = { target = target, leases = {} }
         ScrollMotion.states[target] = state
         Adaptive.Bind(state, lease.ownedPreview and target == lease.target)
-        target:HookScript("OnHide", Safety.Isolated(Hidden))
-        target:HookScript("OnShow", Safety.Isolated(Shown))
+        Safety.HookScript(target, "OnHide", Safety.Isolated(Hidden))
+        Safety.HookScript(target, "OnShow", Safety.Isolated(Shown))
         hooksecurefunc(target, "SetInterpolateScroll", Safety.Isolated(FlagChanged))
         hooksecurefunc(target, "Interpolate", Safety.Isolated(Interpolating))
         if Safety.HasMethod(target, "ScrollToOffset") then

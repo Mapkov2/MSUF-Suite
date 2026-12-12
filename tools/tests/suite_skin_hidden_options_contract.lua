@@ -95,6 +95,9 @@ NS = { Client = { hasSecrets = false }, Public = Public,
 for _, file in ipairs({ "Safety", "CombatGate" }) do
     Load("MSUF_Suite/Appearance/" .. file .. ".lua", "MSUF_Suite_Skin", NS)
 end
+-- Platform's safe script hook (MSUF_Suite/Core/Platform.lua) takes the plain
+-- HookScript for a frame without GetScript, as every frame below is.
+NS.Safety.HookScript = function(frame, script, callback) frame:HookScript(script, callback) end
 Load("MSUF_Suite_Skin/Core/Registry.lua", "MSUF_Suite_Skin", NS)
 -- Queued jobs run at once here; the settings passes are the real ones.
 NS.Registry.QueueJob = function(job) job() end

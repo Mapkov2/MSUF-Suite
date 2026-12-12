@@ -130,7 +130,7 @@ function FocusVeil.Open(lease, dropdown, menu)
     overlay:SetFrameLevel(level - 1)
     if not FocusVeil.roots[root] then
         FocusVeil.roots[root] = true
-        root:HookScript("OnHide", RootHidden)
+        Safety.HookScript(root, "OnHide", RootHidden)
     end
     overlay:Show()
     Fade(1)

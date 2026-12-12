@@ -135,7 +135,7 @@ function M:Enable()
     if not self.hooked then
         self.hooked = true
         hooksecurefunc("LFGListSearchEntry_OnClick", OnEntryClick)
-        LFGListApplicationDialog:HookScript("OnShow", function() ShowNote(self) end)
+        NS.Safety.HookScript(LFGListApplicationDialog, "OnShow", function() ShowNote(self) end)
     end
     self:Refresh()
 end

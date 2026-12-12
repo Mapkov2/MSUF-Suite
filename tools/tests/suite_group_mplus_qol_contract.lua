@@ -25,6 +25,8 @@ ns.AnchorPoints, ns.IsCombatLocked = { "CENTER" }, function() return false end
 -- Platform.lua's IsSecret is the client's issecretvalue.
 ns.IsSecret = function(value) return value == "secret" end
 ns.Dispatch = function(callback, ...) return callback(...) end
+-- Platform.lua's Safety.HookScript post-hooks this mock dialog's OnShow directly.
+ns.Safety = { HookScript = function(frame, script, callback) frame:HookScript(script, callback) end }
 support.QoLStyleFixture(root, suite)
 local function context()
     return { events = {},

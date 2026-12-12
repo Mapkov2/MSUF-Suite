@@ -80,7 +80,7 @@ function GlyphMotion.Refresh(target, owner, size, glyphMode)
         record.owner = owner
         GlyphMotion.records[target] = record
         for event, callback in pairs(hooks) do
-            if target:HasScript(event) then target:HookScript(event, callback) end
+            if target:HasScript(event) then Safety.HookScript(target, event, callback) end
         end
     end
     if not record then return end

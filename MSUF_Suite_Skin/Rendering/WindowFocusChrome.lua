@@ -52,7 +52,7 @@ local function Observe(frame, state, visible)
         for index = 1, #layoutScripts do
             local script = layoutScripts[index]
             if Safety.Read(frame, "HasScript", script) == true then
-                frame:HookScript(script, script == "OnSizeChanged" and LayoutChanged or VisibilityChanged)
+                Safety.HookScript(frame, script, script == "OnSizeChanged" and LayoutChanged or VisibilityChanged)
             end
         end
         for _, method in ipairs(layoutMethods) do

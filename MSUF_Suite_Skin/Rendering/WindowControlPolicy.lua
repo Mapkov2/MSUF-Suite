@@ -265,7 +265,7 @@ function Policy.WatchPosition(state, queue)
     end
     hooksecurefunc(state.frame, "SetPoint", Changed)
     hooksecurefunc(state.frame, "SetScale", Changed)
-    state.frame:HookScript("OnSizeChanged", Changed)
+    Safety.HookScript(state.frame, "OnSizeChanged", Changed)
 end
 
 function Policy.HasManagedVisibility(state)
@@ -639,7 +639,7 @@ function Policy.MapCaptionCallback(state, repaint)
         timer = nil
         if Safety.Read(state.frame, "IsVisible") == true then repaint() end
     end
-    state.frame:HookScript("OnHide", function()
+    Safety.HookScript(state.frame, "OnHide", function()
         if timer then
             timer:Cancel()
             timer = nil
@@ -687,15 +687,15 @@ function Policy.ObserveCaptionToggle(state, toggle, repaint)
         end
         Repaint()
     end
-    toggle:HookScript("OnShow", ParentShown)
-    toggle:HookScript("OnHide", Repaint)
+    Safety.HookScript(toggle, "OnShow", ParentShown)
+    Safety.HookScript(toggle, "OnHide", Repaint)
     for _, key in ipairs({ "MaximizeButton", "MinimizeButton" }) do
         local button = Safety.Field(toggle, key)
         if Safety.Public(button) and Safety.HasMethod(button, "HookScript") then
-            button:HookScript("OnHide", function()
+            Safety.HookScript(button, "OnHide", function()
                 hidden[button] = Safety.Read(button, "IsShown") == true and Safety.Read(toggle, "IsVisible") == false and key or nil
             end)
-            button:HookScript("OnShow", function()
+            Safety.HookScript(button, "OnShow", function()
                 hidden[button] = nil
                 Repaint()
             end)

@@ -273,8 +273,8 @@ function Windows.Apply(entry, options, addon)
     if not state then
         state = { frame = frame, name = S.Read(frame, "GetName") or addon }
         states[frame] = state
-        frame:HookScript("OnShow", OnShown)
-        frame:HookScript("OnHide", Closed)
+        S.HookScript(frame, "OnShow", OnShown)
+        S.HookScript(frame, "OnHide", Closed)
     end
     state.options, state.addon, state.enabled, entry.addonWindow = options, addon, true, state
     if not next(activeWindows) then NS.Registry.AddListener(Windows, Setting) end

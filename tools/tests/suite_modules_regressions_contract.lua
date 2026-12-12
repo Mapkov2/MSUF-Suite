@@ -222,7 +222,8 @@ Case("group-note-profile", function()
         end })
         return w
     end
-    local ns = { DB = profile, IsCombatLocked = function() return false end }
+    local ns = { DB = profile, IsCombatLocked = function() return false end,
+        Safety = { HookScript = function(frame, script, callback) frame:HookScript(script, callback) end } }
     local suite = { Install = function(_, value) module = value end, CreateFrame = Widget, CreateTexture = Widget,
         CreateFontString = Widget, SetStyledFont = function() end, GlobalFontPath = function() return "font" end,
         Text = function(v) return v end, Set = function(_, _, text) writes = writes + 1; module.config.note = text end }

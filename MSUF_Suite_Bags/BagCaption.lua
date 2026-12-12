@@ -410,8 +410,8 @@ local function HookNative(native)
     native:HookScript("OnLeave", function(self) NativeHover(self, false) end)
     native:HookScript("OnMouseDown", function(self) NativePress(self, true) end)
     native:HookScript("OnMouseUp", function(self) NativePress(self, false) end)
-    native:HookScript("OnShow", NativeVisibility)
-    native:HookScript("OnHide", NativeVisibility)
+    NS.Safety.HookScript(native, "OnShow", NativeVisibility)
+    NS.Safety.HookScript(native, "OnHide", NativeVisibility)
     hooksecurefunc(native, "SetAlpha", KeepFaded)
 end
 
@@ -469,8 +469,8 @@ local function New(frame, t)
     for _, cell in ipairs(state.cells) do cell:SetFrameLevel(level) end
     natives[native] = state
     HookNative(native)
-    frame:HookScript("OnShow", WindowShown)
-    frame:HookScript("OnHide", WindowHidden)
+    NS.Safety.HookScript(frame, "OnShow", WindowShown)
+    NS.Safety.HookScript(frame, "OnHide", WindowHidden)
     return state
 end
 

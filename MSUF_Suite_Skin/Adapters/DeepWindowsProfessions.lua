@@ -639,7 +639,7 @@ local function HookInstance(frame, method, callback)
     local installed
     if method == "OnShow" then
         installed = Safety.HasMethod(frame, "HookScript")
-        if installed then frame:HookScript("OnShow", callback) end
+        if installed then Safety.HookScript(frame, "OnShow", callback) end
     else
         installed = Kit.HookFunction(frame, method, callback)
     end

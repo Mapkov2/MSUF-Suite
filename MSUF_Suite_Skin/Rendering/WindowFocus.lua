@@ -471,9 +471,9 @@ local geometryMethods = { "SetPoint", "ClearAllPoints", "SetScale", "SetFrameLev
 local geometryHooks = { SetPoint = GeometryChanged, ClearAllPoints = GeometryChanged, SetScale = ScaleChanged,
     SetFrameLevel = LayerChanged, SetFrameStrata = LayerChanged, Raise = LayerChanged }
 local function Observe(frame)
-    frame:HookScript("OnShow", Shown)
-    frame:HookScript("OnHide", Hidden)
-    frame:HookScript("OnSizeChanged", LayoutChanged)
+    Safety.HookScript(frame, "OnShow", Shown)
+    Safety.HookScript(frame, "OnHide", Hidden)
+    Safety.HookScript(frame, "OnSizeChanged", LayoutChanged)
     for index = 1, #geometryMethods do
         local method = geometryMethods[index]
         if Safety.HasMethod(frame, method) then hooksecurefunc(frame, method, geometryHooks[method]) end

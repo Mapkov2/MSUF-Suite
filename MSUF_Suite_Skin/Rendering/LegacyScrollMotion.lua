@@ -166,7 +166,7 @@ function Legacy.Track(frame, owner, bar)
         Legacy.states[frame] = state
         frame:HookScript("OnVerticalScroll", Changed)
         frame:HookScript("OnScrollRangeChanged", RangeChanged)
-        frame:HookScript("OnHide", Hidden)
+        Safety.HookScript(frame, "OnHide", Hidden)
     end
     state.snapToTop, state.nativeMail = renderOnly, nativeMail
     state.owners[owner] = true
@@ -174,8 +174,8 @@ function Legacy.Track(frame, owner, bar)
         state.bar = bar
         if not bars[bar] then
             bars[bar] = true
-            bar:HookScript("OnShow", BarShown)
-            bar:HookScript("OnHide", BarHidden)
+            Safety.HookScript(bar, "OnShow", BarShown)
+            Safety.HookScript(bar, "OnHide", BarHidden)
         end
         if Safety.Read(bar, "IsVisible") == true then shownBars[bar] = true end
         Watch()

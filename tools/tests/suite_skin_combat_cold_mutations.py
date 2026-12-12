@@ -21,7 +21,7 @@ MUTANTS = (
      "if frame ~= nil then return Release(Content.records[frame], owner) end",
      "-- direct lookup removed"),
     ("reopened result cancellation", "ResultMotion.lua",
-     'target:HookScript("OnShow", Shown)', "-- visibility resumption removed"),
+     'Safety.HookScript(target, "OnShow", Shown)', "-- visibility resumption removed"),
     ("completed content invalidation", "ContentMotion.lua",
      "revision = revision + 1", "revision = revision"),
 )

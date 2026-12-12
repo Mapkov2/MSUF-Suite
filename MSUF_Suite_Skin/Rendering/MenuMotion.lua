@@ -366,8 +366,8 @@ Observe = function(state, frame)
     if not states then
         states = {}
         Menus.observers[frame] = states
-        frame:HookScript("OnShow", Shown)
-        if Safety.Read(frame, "HasScript", "OnSizeChanged") then frame:HookScript("OnSizeChanged", NotifyObservers) end
+        Safety.HookScript(frame, "OnShow", Shown)
+        if Safety.Read(frame, "HasScript", "OnSizeChanged") then Safety.HookScript(frame, "OnSizeChanged", NotifyObservers) end
     end
     if not states[state] then
         -- Authored bodies may intentionally live outside the tree. Only require
@@ -441,7 +441,7 @@ local function HiddenPane(state, frame)
     if state.panes[frame] == "active" or Safety.Read(frame, "HasScript", "OnShow") ~= true then return end
     local hidden = Safety.Read(frame, "IsShown") == false
     state.panes[frame] = hidden and "hidden" or "active"
-    if not paneHooks[frame] then frame:HookScript("OnShow", PaneShown) end
+    if not paneHooks[frame] then Safety.HookScript(frame, "OnShow", PaneShown) end
     paneHooks[frame] = state
     return hidden
 end
@@ -517,7 +517,7 @@ local function RegisterRoot(root, owner, window)
         end
         Menus.states[root] = state
         state.rootHidden = Safety.Read(root, "IsVisible") ~= true
-        root:HookScript("OnHide", Hidden)
+        Safety.HookScript(root, "OnHide", Hidden)
     end
     state.owners[owner] = window and "window" or state.owners[owner] or true
     state.owner = owner

@@ -385,7 +385,7 @@ local function AdoptFrame(frame, managesAuraButton)
     end
     if isButton and not NativeListAction(frame) and HasMethod(frame, "HookScript")
         and frame:GetScript("OnShow") == native.legacyOnShow then
-        frame:HookScript("OnShow", OnAdoptedPanelButtonShownHook)
+        NS.Safety.HookScript(frame, "OnShow", OnAdoptedPanelButtonShownHook)
     end
 end
 

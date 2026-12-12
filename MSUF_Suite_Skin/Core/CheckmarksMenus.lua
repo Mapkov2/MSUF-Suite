@@ -412,7 +412,7 @@ local function TrackLegacyFocus(listFrame)
     if not state then
         state = {}
         legacyFocus[listFrame] = state
-        listFrame:HookScript("OnHide", LegacyHidden)
+        Safety.HookScript(listFrame, "OnHide", LegacyHidden)
     end
     state.active, state.dropdown = true, dropdown
     focusSerial = focusSerial + 1

@@ -691,8 +691,8 @@ local function PickerHidden() Dispatch(OnPickerHidden) end
 local function HookColorPicker()
     local frame = ColorPickerFrame
     if ChatFramesSkin.hooks.ColorPickerFrame or not HasMethod(frame, "HookScript") then return end
-    frame:HookScript("OnShow", PickerShown)
-    frame:HookScript("OnHide", PickerHidden)
+    Safety.HookScript(frame, "OnShow", PickerShown)
+    Safety.HookScript(frame, "OnHide", PickerHidden)
     ChatFramesSkin.hooks.ColorPickerFrame = true
     if Safety.Read(frame, "IsShown") == true then OnPickerShown() end
 end

@@ -537,6 +537,116 @@ function Suite.Safety.CanAnchor(region)
     return not IsSecret(restricted) and not restricted
 end
 
+-- HookScript post-hooks securely only a script that has a handler. On a script
+-- without one it is SetScript (warcraft.wiki.gg API ScriptRegion HookScript,
+-- patch 3.0.8): the callback becomes the frame's own handler, runs inside
+-- whatever shows, hides or resizes the frame, and that caller goes on tainted.
+-- WoW Forever's bank opens the bags in its OnShow (Gethe forever 733304dd,
+-- Mainline/BankFrameTemplates.lua BankFrameBaseMixin:OnShow), then buys the free
+-- first tab with the protected C_Bank.PurchaseBankTab (Camelot/BankFrame.lua
+-- PurchaseFirstSlot): a bag child with a skin handler made it forbidden.
+-- Without a handler, OnShow and OnHide follow the frame's visibility changes and
+-- OnSizeChanged follows its size setters, all through secure post-hooks. The
+-- callback gets the frame. A repeated call with the same callback (pooled frames
+-- renew their hooks on every lease) follows once.
+-- shortcut: a later SetParent, a script reset of the followed ancestor and
+-- anchor-driven size changes are not followed; hook those where a caller needs them.
+local VISIBILITY_METHODS = { "Show", "Hide", "SetShown" }
+local SIZE_METHODS = { "SetSize", "SetWidth", "SetHeight" }
+local FOLLOWED_SCRIPTS = { OnShow = true, OnHide = true, OnSizeChanged = true }
+-- Hooked object -> script or method -> relays: one native hook per pair.
+local followers = setmetatable({}, { __mode = "k" })
+-- Followed frame -> script -> callbacks, and the frame's last visibility.
+local watchers = setmetatable({}, { __mode = "k" })
+
+local function FanOut(relays)
+    return function()
+        for index = 1, #relays do relays[index]() end
+    end
+end
+
+local function Follow(object, key, relay, isScript)
+    local byKey = followers[object] or {}
+    followers[object] = byKey
+    local relays = byKey[key]
+    if not relays then
+        relays = {}
+        byKey[key] = relays
+        if isScript then object:HookScript(key, FanOut(relays)) else hooksecurefunc(object, key, FanOut(relays)) end
+    end
+    relays[#relays + 1] = relay
+end
+
+-- Test doubles without GetScript or IsVisible keep the plain post-hook.
+local function HasHandler(object, script)
+    return object.GetScript == nil or object.IsVisible == nil or object:GetScript(script) ~= nil
+end
+
+-- Each callback is its own error boundary, as separate script hooks would be.
+local function Notify(frame, callbacks)
+    for index = 1, #callbacks do securecallfunction(callbacks[index], frame) end
+end
+
+-- OnShow (OnHide) of the nearest frame on the parent chain with a native handler
+-- for it hears every show (hide) above it, in the client's parent-first order;
+-- below it, Show, Hide and SetShown of the frame and its ancestors are followed.
+local function FollowVisibility(frame, watcher)
+    watcher.visible = frame:IsVisible()
+    local function relay()
+        local now = frame:IsVisible()
+        if now == watcher.visible then return end
+        watcher.visible = now
+        Notify(frame, now and watcher.OnShow or watcher.OnHide)
+    end
+    local needShow, needHide = true, true
+    local object = frame
+    while object and not Suite.Safety.IsForbidden(object) do
+        if needShow and HasHandler(object, "OnShow") then
+            Follow(object, "OnShow", relay, true)
+            needShow = false
+        end
+        if needHide and HasHandler(object, "OnHide") then
+            Follow(object, "OnHide", relay, true)
+            needHide = false
+        end
+        if not (needShow or needHide) then return end
+        for index = 1, #VISIBILITY_METHODS do
+            local method = VISIBILITY_METHODS[index]
+            if object[method] then Follow(object, method, relay) end
+        end
+        object = object.GetParent and object:GetParent()
+    end
+end
+
+local function FollowSize(frame, watcher)
+    local function relay() Notify(frame, watcher.OnSizeChanged) end
+    for index = 1, #SIZE_METHODS do
+        local method = SIZE_METHODS[index]
+        if frame[method] then Follow(frame, method, relay) end
+    end
+end
+
+-- Use this, not frame:HookScript, for OnShow, OnHide and OnSizeChanged of any
+-- frame the Suite does not own.
+function Suite.Safety.HookScript(frame, script, callback)
+    if not FOLLOWED_SCRIPTS[script] or HasHandler(frame, script) then return frame:HookScript(script, callback) end
+    local watcher = watchers[frame]
+    if not watcher then
+        watcher = { OnShow = {}, OnHide = {}, OnSizeChanged = {} }
+        watchers[frame] = watcher
+    end
+    local callbacks = watcher[script]
+    for index = 1, #callbacks do
+        if callbacks[index] == callback then return end
+    end
+    if script == "OnSizeChanged" then
+        if #callbacks == 0 then FollowSize(frame, watcher) end
+    elseif #watcher.OnShow + #watcher.OnHide == 0 then
+        FollowVisibility(frame, watcher)
+    end
+    callbacks[#callbacks + 1] = callback
+end
+
 function Suite.Client.HasAddOn(name)
     return C_AddOns.DoesAddOnExist(name) == true
 end

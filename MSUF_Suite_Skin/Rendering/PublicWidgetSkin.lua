@@ -151,8 +151,8 @@ local function Watch(target, dropdown)
         target:HookScript("OnLeave", Leave)
         target:HookScript("OnMouseDown", Down)
         target:HookScript("OnMouseUp", Up)
-        target:HookScript("OnHide", Hide)
-        target:HookScript("OnShow", Enabled)
+        S.HookScript(target, "OnHide", Hide)
+        S.HookScript(target, "OnShow", Enabled)
     end
     watched[target] = dropdown and "dropdown" or "enabled"
 end

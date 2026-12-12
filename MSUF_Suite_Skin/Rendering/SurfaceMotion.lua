@@ -234,7 +234,7 @@ local function Bind(state)
     if target:HasScript("OnShow") then
         local onShow = window and NS.Client.isForever and target == Safety.Field(_G, "MailFrame")
             and QueueMailboxOpening or Show
-        target:HookScript("OnShow", onShow)
+        Safety.HookScript(target, "OnShow", onShow)
     end
     -- Mouse hooks can opt passive tooltips into hit testing. Preserve their
     -- native input policy while retaining the owned opening animation.

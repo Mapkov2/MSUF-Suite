@@ -69,8 +69,8 @@ function Results.Track(target, owner)
     if not state then
         state = { target = target, owners = {} }
         Results.states[target] = state
-        target:HookScript("OnHide", Hidden)
-        target:HookScript("OnShow", Shown)
+        Safety.HookScript(target, "OnHide", Hidden)
+        Safety.HookScript(target, "OnShow", Shown)
     end
     state.owners[owner] = true
     if not state.registered then

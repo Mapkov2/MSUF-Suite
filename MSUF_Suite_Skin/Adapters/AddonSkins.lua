@@ -197,7 +197,7 @@ function Skins.Watch(frame, id, embedded, chrome)
             owner = id == "restedXP" and "addon-skin:restedXP" or "addon-skin:" .. id .. ":" .. tostring(frame) }
         state.paint = function() RunPaint(state) end
         Skins.roots[frame] = state
-        frame:HookScript("OnShow", Shown)
+        Safety.HookScript(frame, "OnShow", Shown)
     end
     if embedded then state.embedded = true end
     if chrome then state.chrome = true end

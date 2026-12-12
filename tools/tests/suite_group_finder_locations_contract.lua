@@ -91,6 +91,8 @@ function suite.Install(id, module)
     module.context, module.active = context, false
 end
 local ns = { Client = { isForever = false }, Finish = Noop }
+-- NS.Safety.HookScript (MSUF_Suite/Core/Platform.lua) as on a frame with a native handler.
+ns.Safety = { HookScript = function(frame, script, callback) frame:HookScript(script, callback) end }
 function ns.InCombat(event)
     if event == "PLAYER_REGEN_DISABLED" then return true end
     if event == "PLAYER_REGEN_ENABLED" then return false end

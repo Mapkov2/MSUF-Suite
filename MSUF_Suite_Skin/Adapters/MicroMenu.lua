@@ -226,7 +226,7 @@ end
 local closeHooks = Kit.WeakSet()
 local function HookPanelClose(frame)
     if frame and not closeHooks[frame] and HasMethod(frame, "HookScript") then
-        frame:HookScript("OnHide", FinishPanelClose)
+        Safety.HookScript(frame, "OnHide", FinishPanelClose)
         closeHooks[frame] = true
     end
 end
@@ -371,15 +371,15 @@ local function HookNativeSelection(button, buttonName)
         textureLoaderHooked = Kit.HookGlobal("LoadMicroButtonTextures", OnButtonVisualLifecycle)
         if not textureLoaderHooked then return false end
     end
-    pushed:HookScript("OnShow", SelectionChanged)
-    pushed:HookScript("OnHide", SelectionChanged)
+    Safety.HookScript(pushed, "OnShow", SelectionChanged)
+    Safety.HookScript(pushed, "OnHide", SelectionChanged)
     if gatedNames[buttonName] then
         gatedButtons[button] = true
     else
         button:HookScript("OnEnable", OnButtonVisualLifecycle)
         button:HookScript("OnDisable", OnButtonVisualLifecycle)
     end
-    button:HookScript("OnShow", OnButtonVisualLifecycle)
+    Safety.HookScript(button, "OnShow", OnButtonVisualLifecycle)
     return true
 end
 

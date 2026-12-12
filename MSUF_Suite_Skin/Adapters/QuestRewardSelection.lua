@@ -191,8 +191,8 @@ function Selection.Enable()
     if active then return end
     if not hooked then
         hooksecurefunc("QuestInfoItem_OnClick", Safety.Isolated(Remember))
-        QuestFrameRewardPanel:HookScript("OnShow", Safety.Isolated(Shown))
-        QuestFrameRewardPanel:HookScript("OnHide", Hidden)
+        Safety.HookScript(QuestFrameRewardPanel, "OnShow", Safety.Isolated(Shown))
+        Safety.HookScript(QuestFrameRewardPanel, "OnHide", Hidden)
         -- Item updates and learned-spell updates both rebuild this block outside Display.
         hooksecurefunc("QuestInfo_ShowRewards", Queue)
         hooked = true

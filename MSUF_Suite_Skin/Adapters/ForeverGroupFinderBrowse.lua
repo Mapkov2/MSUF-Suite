@@ -541,9 +541,9 @@ local function CreateState(pane, box, dividerType)
     end
     state.listener = Safety.CreateChildFrame("Frame", pane)
     state.listener:SetScript("OnEvent", Safety.Isolated(function(_, ...) OnWhisper(state, ...) end))
-    box:HookScript("OnSizeChanged", state.queue)
-    pane:HookScript("OnShow", state.queue)
-    pane:HookScript("OnHide", Safety.Isolated(function()
+    Safety.HookScript(box, "OnSizeChanged", state.queue)
+    Safety.HookScript(pane, "OnShow", state.queue)
+    Safety.HookScript(pane, "OnHide", Safety.Isolated(function()
         if state.active then state.clear() end
     end))
     Kit.HookFunction(pane, "UpdateButtonState", state.queue)

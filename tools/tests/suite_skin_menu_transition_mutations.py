@@ -36,7 +36,7 @@ MUTANTS = (
      "and Safety.Public(dropdown) and dropdown == state.dropdown then",
      "and Safety.Public(dropdown) then"),
     ("legacy root close", "Core/CheckmarksMenus.lua",
-     "listFrame:HookScript(\"OnHide\", LegacyHidden)", "-- root hide observer removed"),
+     "Safety.HookScript(listFrame, \"OnHide\", LegacyHidden)", "-- root hide observer removed"),
     ("mixed dropdown generation", "Core/CheckmarksMenus.lua",
      "state.active and state.serial == focusSerial and Checkmarks.legacyRegistered",
      "state.active and Checkmarks.legacyRegistered"),

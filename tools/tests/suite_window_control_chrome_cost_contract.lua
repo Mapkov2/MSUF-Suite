@@ -329,14 +329,19 @@ do
     C_Timer.NewTimer, ns.IsCombatLocked, ns.Registry.QueueJob = originalTimer, originalCombat, originalQueue
 end
 
--- A locally shown caption inherits its window's visibility. The native size
--- toggle and its visible child each emit OnShow during the same opening.
+-- A locally shown caption inherits its window's visibility. CommunitiesFrame has
+-- native OnShow and OnHide, MaximizeMinimizeButtonFrameTemplate a native OnShow only
+-- and its size buttons neither (SharedUIPanelTemplates.xml). The client delivers
+-- OnShow parent-first; the toggle's native OnShow lays the window out.
 do
     local host = Frame("CommunitiesFrame", UIParent)
     local toggle = Frame(nil, host)
     local max, min = Frame(nil, toggle), Frame(nil, toggle)
     toggle.MaximizeButton, toggle.MinimizeButton = max, min
     min.shown = false
+    host.scripts.OnShow, host.scripts.OnHide = function() end, function() end
+    toggle.scripts.OnShow = function() host.width = host.width + 150 end
+    local children = { [host] = { toggle }, [toggle] = { max, min } }
     local state = { frame = host, name = "CommunitiesFrame", closeCell = Frame(nil, host), captionLevel = 8 }
     local oldShow = chrome.ShowCaption
     local paints, width = 0, nil
@@ -344,8 +349,13 @@ do
         paints, width = paints + 1, s.frame:GetWidth()
     end
     chrome.FollowSizeToggle(state, toggle)
-    local function Fire(widget, script)
+    -- The client: the frame's handler and hooks, then its locally shown children.
+    local function Deliver(widget, script)
+        if widget.scripts[script] then widget.scripts[script](widget) end
         for _, callback in ipairs(widget.hooks[script] or {}) do callback(widget) end
+        for _, child in ipairs(children[widget] or {}) do
+            if child.shown then Deliver(child, script) end
+        end
     end
     local queue = {}
     local queueJob, cancelJob = ns.Registry.QueueJob, ns.Registry.CancelJob
@@ -353,63 +363,49 @@ do
     ns.Registry.CancelJob = function(job) queue[job] = nil end
     for i = 1, 10 do
         host.shown = false
-        Fire(toggle, "OnHide")
-        Fire(max, "OnHide")
+        Deliver(host, "OnHide")
         assert(paints == i - 1, "an inherited toggle hide laid out a closed window")
         host.shown, host.width = true, 500 + i
-        Fire(toggle, "OnShow")
-        -- The final native layout changes before its child becomes visible.
-        host.width = 650 + i
-        Fire(max, "OnShow")
-        assert(paints == i and width == host.width and not next(queue), "duplicate/missed parent-first toggle layout")
+        Deliver(host, "OnShow")
+        assert(paints == i and width == 650 + i and not next(queue), "duplicate/missed parent-first toggle layout")
     end
-    max.shown, min.shown = false, true
-    Fire(max, "OnHide")
-    Fire(min, "OnShow")
+    max:Hide()
+    min:Show()
     assert(paints == 11, "explicit native size change did not paint synchronously")
     host.shown = false
-    Fire(min, "OnHide")
-    Fire(toggle, "OnHide")
-    host.shown = true
-    Fire(min, "OnShow")
-    host.width = 800
-    Fire(toggle, "OnShow")
-    assert(width == 800 and not next(queue), "child-first propagation missed the final parent layout")
-    host.shown = false
-    Fire(min, "OnHide")
-    Fire(toggle, "OnHide")
+    Deliver(host, "OnHide")
     min.parent, host.shown = UIParent, true
-    Fire(toggle, "OnShow")
+    Deliver(host, "OnShow")
     assert(width == host.width and not next(queue), "a reparented child suppressed its old toggle")
     min.parent = toggle
     host.shown = false
-    Fire(min, "OnHide")
-    Fire(toggle, "OnHide")
+    Deliver(host, "OnHide")
+    -- Another addon's OnShow hook on the toggle hides the child before its event.
+    table.insert(toggle.hooks.OnShow, 2, function() min.shown = false end)
     host.shown = true
-    Fire(toggle, "OnShow")
+    Deliver(host, "OnShow")
     local pending = next(queue)
     assert(pending, "missing fallback when the child event is interrupted")
-    min.shown = false
     queue[pending] = nil
     local before = paints
     pending()
     assert(paints == before + 1, "interrupted native propagation left a stale caption")
     min.shown, host.shown = true, false
-    Fire(min, "OnHide")
-    Fire(toggle, "OnHide")
+    Deliver(host, "OnHide")
     host.shown = true
-    Fire(toggle, "OnShow")
+    Deliver(host, "OnShow")
     assert(next(queue), "missing late callback guard")
     host.shown = false
-    Fire(toggle, "OnHide")
+    Deliver(host, "OnHide")
     assert(not next(queue), "closed-window toggle retained a fallback job")
+    table.remove(toggle.hooks.OnShow, 2)
     host.shown = true
     local realParent = min.GetParent
     local restricted = {}
     secrets[restricted] = true
     function min:GetParent() return restricted end
     before = paints
-    Fire(toggle, "OnShow")
+    Deliver(host, "OnShow")
     assert(paints == before + 1 and not next(queue), "unreadable child parent suppressed native layout")
     min.GetParent = realParent
     ns.Registry.QueueJob, ns.Registry.CancelJob = queueJob, cancelJob

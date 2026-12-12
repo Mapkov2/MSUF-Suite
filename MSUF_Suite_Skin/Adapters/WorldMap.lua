@@ -41,7 +41,7 @@ local readinessOwner = {}
 local function ObserveMapHide(frame)
     if observedMapHides[frame] then return end
     observedMapHides[frame] = true
-    frame:HookScript("OnHide", function()
+    Safety.HookScript(frame, "OnHide", function()
         completedMapOpens[frame] = nil
         local state = frameStates[frame]
         if state then
@@ -189,8 +189,8 @@ local function EnsureQuestHover(row, state)
         row:HookScript("OnLeave", PaintQuestHover)
         -- Native pool resets can show or hide rows during the map open stack.
         local onVisibility = NS.Client.isForever and OnQuestRowVisibilityChanged or PaintQuestHover
-        row:HookScript("OnHide", onVisibility)
-        row:HookScript("OnShow", onVisibility)
+        Safety.HookScript(row, "OnHide", onVisibility)
+        Safety.HookScript(row, "OnShow", onVisibility)
     end
     record.state = state
     record.enabled = true

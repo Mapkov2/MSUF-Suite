@@ -700,16 +700,16 @@ local function EnsurePanelShowHooks()
         local panel = Safety.Field(_G, questPanels[index])
         if Safety.HasMethod(panel, "HookScript") and not QuestText.hooks[panel] then
             if panel == QuestFrameRewardPanel then
-                panel:HookScript("OnShow", RewardPageShownHook)
+                Safety.HookScript(panel, "OnShow", RewardPageShownHook)
             else
-                panel:HookScript("OnShow", PaintCurrentHook)
+                Safety.HookScript(panel, "OnShow", PaintCurrentHook)
             end
             QuestText.hooks[panel] = true
         end
     end
     if not offerHooks and Safety.HasMethod(QuestFrameDetailPanel, "HookScript") then
         if Safety.HasMethod(QuestFrameRewardPanel, "HookScript") then
-            QuestFrameRewardPanel:HookScript("OnHide", Isolated(CancelTurnInCheck))
+            Safety.HookScript(QuestFrameRewardPanel, "OnHide", Isolated(CancelTurnInCheck))
         end
         -- Enable() follows the last reading-fade update, after the Disable()
         -- in QuestFrameDetailPanel_OnShow, so the button's OnEnable fires.
@@ -722,7 +722,7 @@ local function EnsurePanelShowHooks()
         -- The detail page hides inside the next page's OnShow; the fallback
         -- line goes with its hidden parent and is settled after that build.
         if Safety.HasMethod(QuestFrameDetailPanel, "HookScript") then
-            QuestFrameDetailPanel:HookScript("OnHide", Isolated(OfferHidden))
+            Safety.HookScript(QuestFrameDetailPanel, "OnHide", Isolated(OfferHidden))
         end
         offerHooks = true
     end

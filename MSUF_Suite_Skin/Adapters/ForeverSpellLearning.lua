@@ -529,10 +529,10 @@ function Learning.Attach(state, book, paged)
         end
         local button = CreateLearningButton(book, paged, Toggle)
         state.learningButton = button
-        book:HookScript("OnShow", Safety.Isolated(function()
+        Safety.HookScript(book, "OnShow", Safety.Isolated(function()
             if state.active and Enabled() then button:Show() end
         end))
-        book:HookScript("OnHide", Safety.Isolated(function() Learning.Hide(state) end))
+        Safety.HookScript(book, "OnHide", Safety.Isolated(function() Learning.Hide(state) end))
     end
     local button = state.learningButton
     local red, green, blue = NS.Theme.GetColor("accentBright")

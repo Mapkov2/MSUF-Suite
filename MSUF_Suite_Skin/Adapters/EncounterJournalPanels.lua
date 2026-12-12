@@ -328,8 +328,8 @@ local function StyleTip(state, tip)
         context.owner = context
         context.restore = function() RestoreTip(tip) end
         tipContexts[tip] = context
-        tip:HookScript("OnHide", Safety.Isolated(RestoreTip))
-        tip:HookScript("OnShow", function()
+        Safety.HookScript(tip, "OnHide", Safety.Isolated(RestoreTip))
+        Safety.HookScript(tip, "OnShow", function()
             if Safety.Read(tip, "GetParent") ~= Field(_G, "EncounterJournalJourneysTab") then
                 Safety.Dispatch(RestoreTip, tip)
             end

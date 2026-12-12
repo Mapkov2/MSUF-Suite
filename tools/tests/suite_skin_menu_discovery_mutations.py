@@ -97,8 +97,8 @@ def run(override=None, flavor="Mainline"):
 result = run()
 assert result.returncode == 0, result.stdout + result.stderr
 pane_cases = [
-    ("initially visible pane", '    if not paneHooks[frame] then frame:HookScript("OnShow", PaneShown) end',
-     '    if hidden and not paneHooks[frame] then frame:HookScript("OnShow", PaneShown) end',
+    ("initially visible pane", '    if not paneHooks[frame] then Safety.HookScript(frame, "OnShow", PaneShown) end',
+     '    if hidden and not paneHooks[frame] then Safety.HookScript(frame, "OnShow", PaneShown) end',
      "initially visible pane missed a child inserted while hidden"),
     ("cold visible budget", "for pane in pairs(state.panes) do state.panes[pane] = true end",
      'for pane, status in pairs(state.panes) do if status ~= "active" then state.panes[pane] = true end end',

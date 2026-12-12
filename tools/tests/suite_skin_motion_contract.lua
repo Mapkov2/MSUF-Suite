@@ -8,6 +8,12 @@ wipe = function(values) for key in pairs(values) do values[key] = nil end end
 local secret = {}
 issecretvalue = function(value) return value == secret end
 securecallfunction = function(callback, ...) return callback(...) end
+-- The client's hooksecurefunc: a global function or a table member.
+hooksecurefunc = function(target, name, callback)
+    if callback == nil then target, name, callback = _G, target, name end
+    local original = assert(target[name])
+    target[name] = function(...) original(...) callback(...) end
+end
 local lockdown = false
 InCombatLockdown = function() return lockdown end
 Enum = { UITextureSliceMode = { Stretched = 1 } }
@@ -41,10 +47,12 @@ local function Texture()
 end
 
 local created = {}
+-- Blizzard's frames have native OnShow and OnHide handlers, so HookScript post-hooks
+-- them (a frame without one: suite_safety_hookscript_contract.lua).
 local function Target(kind, parent, x, y, width, height)
     local target = { kind = kind or "Frame", parent = parent, shown = true, enabled = true,
         x = x or 0, y = y or 0, width = width or 100, height = height or 24,
-        scale = 1, scripts = {}, hooks = {}, events = {}, slots = {} }
+        scale = 1, scripts = { OnShow = Noop, OnHide = Noop }, hooks = {}, events = {}, slots = {} }
     function target:IsForbidden() return self.forbidden == true end
     function target:IsProtected() return self.protected == true, self.explicit == true end
     function target:GetObjectType() return self.kind end

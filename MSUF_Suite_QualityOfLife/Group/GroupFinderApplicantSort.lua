@@ -113,7 +113,7 @@ function M:Enable()
     self.refreshJob = update
     if not self.hooked then
         hooksecurefunc("LFGListApplicationViewer_UpdateResultList", SortAfterNative)
-        LFGListFrame.ApplicationViewer:HookScript("OnHide", View.Hide)
+        NS.Safety.HookScript(LFGListFrame.ApplicationViewer, "OnHide", View.Hide)
         LFGListFrame.ApplicationViewer:HookScript("OnShow", QueueView)
         self.hooked = true
     end

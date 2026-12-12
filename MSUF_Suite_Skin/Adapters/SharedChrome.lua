@@ -412,7 +412,7 @@ end
 
 local function WatchDressingRoom(target)
     if target and not SharedChrome.hooks[target] and Safety.HasMethod(target, "HookScript") then
-        target:HookScript("OnShow", QueueDressingRoomSkin)
+        Safety.HookScript(target, "OnShow", QueueDressingRoomSkin)
         SharedChrome.hooks[target] = true
     end
 end

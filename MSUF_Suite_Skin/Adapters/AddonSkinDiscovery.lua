@@ -89,7 +89,7 @@ local function Watch(frame, name)
         watch = { name = name, owner = {} }
         watch.paint = function() Paint(frame, watch) end
         watched[frame] = watch
-        frame:HookScript("OnShow", Shown)
+        Safety.HookScript(frame, "OnShow", Shown)
     end
     if watch.name == name then NS.Registry.QueueJob(watch.paint) end
 end

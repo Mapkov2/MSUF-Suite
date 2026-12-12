@@ -133,7 +133,7 @@ do
     Check(firstOpening.group.plays == 1 and visits > 0,
         "the first catalog paint skipped menu discovery or replayed the opening")
     local initialVisits = visits
-    coldWindow:Fire("OnSizeChanged")
+    coldWindow:SetSize(520, 410) -- no native OnSizeChanged: the size setter is what is followed
     Flush()
     Check(visits > initialVisits, "cold-prepared window stayed dormant after its first catalog paint")
     NS.GenericWindows.menuRelease(coldOwner)
@@ -401,7 +401,7 @@ local function CheckPopupScrollOwnership(contentOnly)
     pane._msuf2ScrollBar = rail
     local owner = {}
     Check(Menus.Track(popup, owner, contentOnly), "authored popup motion refused")
-    popup:Fire("OnShow")
+    popup:Hide() popup:Show() -- a Suite popup has no native OnShow: its Show call opens it
     local fade = Content.records[popup]
     Check(fade and fade.group:IsPlaying(), "popup lost its opening content fade")
     local beforeScroll = #H.groups
