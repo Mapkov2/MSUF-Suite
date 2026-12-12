@@ -104,8 +104,9 @@ local function HintTable() return {
 P.EditorShell.Register("bags", {
     page = "suite_bags", prefix = "suite_bags_", global = "window",
     listGroups = {
-        { id = "window", title = "Window" },
+        { id = "window", title = "Frame" },
         { id = "items", title = "Items" },
+        { id = "layout", title = "Layout" },
         { id = "footer", title = "Footer" },
         { id = "windows", title = "Other windows" },
         { id = "tools", title = "Other settings" },

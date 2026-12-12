@@ -245,7 +245,7 @@ function Data.Layout() return {
     listGroups = {
         { id = "global" },
         { id = "places", title = "Places" },
-        { id = "look", title = "Bar look" },
+        { id = "look", title = "Frame" },
         { id = "other", title = "Other settings" },
     },
     groupTitles = {

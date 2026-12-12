@@ -115,7 +115,7 @@ P.EditorRegistry.Register("actionbars", {
     listGroups = {
         { id = "global" },
         { id = "buttons", title = "Buttons" },
-        { id = "texts", title = "Texts" },
+        { id = "texts", title = "Text" },
         { id = "decor", title = "Background and endcaps" },
         { id = "more", title = "Other settings" },
     },

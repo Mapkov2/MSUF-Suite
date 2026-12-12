@@ -43,11 +43,9 @@ local function GroupTitles() return {
 
 local LIST_GROUPS = {
     { id = "global" },
-    { id = "header", title = "Header" },
-    { id = "lines", title = "Details" },
-    { id = "bars", title = "Unit bars" },
     { id = "frame", title = "Frame" },
-    { id = "position", title = "Position" },
+    { id = "header", title = "Text" },
+    { id = "bars", title = "Bars" },
 }
 
 -- BEGIN REGISTRY TABLES

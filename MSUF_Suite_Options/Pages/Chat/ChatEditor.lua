@@ -73,7 +73,9 @@ end
 
 A.Words = { sidebar = "buttons icons friends channels voice text to speech chat menu newest messages",
     messenger = "whisper window", bubbles = "speech bubble nearby yell party raid creature emote",
-    features = "history scrollback spam filter crafting tradeskill sounds keyword notices behavior wheel guild privacy" }
+    features = "history scrollback spam filter crafting tradeskill sounds keyword notices behavior wheel guild privacy",
+    -- The parts list's former group title.
+    messages = "chat window", highlight = "chat window", timestamps = "chat window", links = "chat window", input = "chat window" }
 A.RowShown = P.MergedRows.RowShown(ID)
 
 ------------------------------------------------------------------ switches

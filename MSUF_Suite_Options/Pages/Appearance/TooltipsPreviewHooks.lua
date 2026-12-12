@@ -228,7 +228,7 @@ local function Hooks(shell, host)
     end
     function host.AnchorEditing()
         local part = mod.inspector.Part(shell)
-        return part ~= nil and part.listGroup == "position"
+        return part ~= nil and part.key == "position"
     end
 end
 

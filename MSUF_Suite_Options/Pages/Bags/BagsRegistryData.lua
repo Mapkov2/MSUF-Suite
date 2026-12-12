@@ -169,7 +169,7 @@ Data[#Data + 1] = function(_, ALL) return {
     },
 } end
 Data[#Data + 1] = function(_, ALL) return {
-    { "groups", "Groups and headers", "items", ALL, locked = true, handles = "groups listTitles" },
+    { "groups", "Groups and headers", "layout", ALL, locked = true, handles = "groups listTitles" },
     { "look",
         { "compactGroups", ALL, "organisation", basics = true },
         { "hideEmptyCategories", ALL, "organisation", basics = true, shared = "bank" },
@@ -180,7 +180,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "groupExpansions", ALL, "organisation", basics = true },
         { "groupReagentTypes", ALL, "organisation", basics = true },
     },
-    { "sidebar", "Category sidebar", "items", ALL, presence = "collapseCategorySidebar", handles = "categories" },
+    { "sidebar", "Category sidebar", "layout", ALL, presence = "collapseCategorySidebar", handles = "categories" },
     { "shown",
         { "collapseCategorySidebar", ALL, "organisation",
             basics = true, presence = true, on = false, off = true, gate = "inventoryView=3" },
@@ -202,12 +202,12 @@ Data[#Data + 1] = function(_, ALL) return {
     },
 } end
 Data[#Data + 1] = function(_, ALL) return {
-    { "pinned", "Pinned items", "items", ALL, presence = "showPinned" },
+    { "pinned", "Pinned items", "layout", ALL, presence = "showPinned" },
     { "shown",
         { "showPinned", ALL, "collections", basics = true, presence = true, searchWords = "pin recent items" },
         { "showPinnedHint", ALL, "collections", basics = true },
     },
-    { "recent", "Recent items", "items", ALL, presence = "showRecent" },
+    { "recent", "Recent items", "layout", ALL, presence = "showRecent" },
     { "text",
         { "showRecentGains", ALL, "collections", basics = true },
     },
@@ -217,7 +217,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "recentHours", ALL, "collections", basics = true },
         { "recentNewTypesOnly", ALL, "collections", basics = true },
     },
-    { "list", "List view", "items", ALL, presence = "listView", handles = "listBand listRows" },
+    { "list", "List view", "layout", ALL, presence = "listView", handles = "listBand listRows" },
     { "shown",
         { "listView", ALL, "listView", basics = true, presence = true, searchWords = "columns sort archive other characters warband filters" },
     },

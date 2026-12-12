@@ -104,7 +104,7 @@ Data[#Data + 1] = function(B)
     local function Detail(field, bits, label, flags) return Line("tooltipDetails:" .. field, bits, label, DETAILS, flags) end
     local function Hide(field, bits, label) return Detail(field, bits, label, { on = false, off = true, client = "retail" }) end
     return {
-        { "lines", "Lines", "lines", I + S + U + C + Q, handles = "detailRow" },
+        { "lines", "Lines", "header", I + S + U + C + Q, handles = "detailRow" },
         { "lines",
             Detail("titles", U, "Unit titles", RETAIL),
             Hide("hideRealm", U, "Realm names"),
@@ -256,7 +256,7 @@ Data[#Data + 1] = function(B, ALL)
             { CARD .. "endColor", SH, BUILDER, requires = CARD .. "paletteGradient=true" },
             { CARD .. "paletteDirection", SH, BUILDER, requires = CARD .. "paletteGradient=true" },
         },
-        { "position", "Where tooltips appear", "position", ALL, handles = "anchorSurface" },
+        { "position", "Where tooltips appear", "frame", ALL, handles = "anchorSurface" },
         { "default",
             { "tooltipDetails:anchor", SH, LAYOUT, basics = true, requires = "tooltipDetails:enabled=true" },
             { "tooltipDetails:cursorX", SH, PREVIEW, geometry = "x" },

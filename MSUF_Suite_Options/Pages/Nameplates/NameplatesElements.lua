@@ -10,13 +10,13 @@ P.NameplatesElements = Elements
 local Layers, Registry = P.NameplatesEditorLayers, P.NameplatesRegistry
 
 Elements.GROUPS = {
+    { id = "frame", title = "Frame and highlights" },
     { id = "health", title = "Health and text" },
     { id = "cast", title = "Castbar" },
     { id = "power", title = "Resource bar" },
     { id = "auras", title = "Auras" },
     { id = "icons", title = "Icons and markers", layer = "status" },
     { id = "status", title = "Status icons", layer = "status" },
-    { id = "frame", title = "Frame and highlights" },
 }
 Elements.GROUP_TITLE = {}
 for _, group in ipairs(Elements.GROUPS) do Elements.GROUP_TITLE[group.id] = group.title end

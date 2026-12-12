@@ -141,4 +141,6 @@ A.Words = {
     bars = "rows bar texture rank numbers", floatingTimer = "combat time clock",
     headerTimer = "combat time clock",
     buttons = "fight and meter buttons selectors filter damage by target current overall toggle",
+    -- The parts list's former group title.
+    name = "bar texts", value = "bar texts",
 }

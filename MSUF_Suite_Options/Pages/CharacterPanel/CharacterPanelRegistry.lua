@@ -40,7 +40,7 @@ local function Hints() return {
     H4 = { kind = "warning", text = "Caps do not show in the Warband view." },
     H7 = { kind = "requires", text = "Right-click a faction in the Reputation tab to show it as the bar." },
 } end
-local LIST_GROUPS = { { id = "global" }, { id = "window", title = "Window" }, { id = "header", title = "Header" },
+local LIST_GROUPS = { { id = "global" }, { id = "window", title = "Frame" }, { id = "header", title = "Header" },
         { id = "tabs", title = "Tabs and pages" }, { id = "screen", title = "On your screen" }, { id = "blizzard", title = "Blizzard windows" } }
 -- Dropped settings: { code, user-facing reason, client = the client it is dropped on, keys... }.
 local function Dropped() return {

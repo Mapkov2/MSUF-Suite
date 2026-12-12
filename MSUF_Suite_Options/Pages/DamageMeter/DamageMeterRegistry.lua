@@ -20,10 +20,10 @@ local SCOPES = { ALL, "w1", "w2", "w3", "w4", "w5" }
 -- The parts list's groups in order; the pinned global row has no title.
 local LIST_GROUPS = {
     { id = "global" },
-    { id = "window", title = "Window" },
+    { id = "window", title = "Frame" },
     { id = "titleBar", title = "Title bar" },
     { id = "bars", title = "Bars" },
-    { id = "barTexts", title = "Bar texts" },
+    { id = "barTexts", title = "Text" },
     { id = "extras", title = "Other settings" },
 }
 

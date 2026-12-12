@@ -337,7 +337,9 @@ adapter.Words = {
     lines = "titles realm faction guild rank pvp class icons combat status target specialization zone mount classification " ..
         "threat forces maximum stack icon id ids item counts mythic score auction price gathering skill targeted by order " ..
         "inspect self",
-    position = "anchor cursor fixed corner growth world units objects unit frames buttons windows side offset",
+    position = "anchor cursor fixed corner growth world units objects unit frames buttons windows side offset position",
+    -- The parts list's former group title.
+    health = "unit bars", healthText = "unit bars", power = "unit bars",
 }
 
 -- Old identities: msufsuite.skin.theme.tooltipLayout.<field>, msufsuite.<module>.<rule>,

@@ -5,7 +5,7 @@
 --   (a) the parts: Register made every editor part (a module that registered
 --       its data alone gets them on MSUF's first search); the parts list has
 --       the global row first, a row for every part of the scope and no preview
---       squares (the switch is the one truth);
+--       squares (the switch is the one truth); a page's list groups in order and its moved parts (SHAPES);
 --   (b) fold: a group header folds its rows, remembers it, opens again;
 --   (c) filter: "On" lists only parts that are on, "All" every part;
 --   (d) live state: a part's switch written elsewhere repaints its row; the
@@ -302,6 +302,35 @@ for _, scope in ipairs(scopes) do
     end
 end
 SetScope(scopes[1])
+
+-- The unit frame's list structure (owner 2026-12-11): Frame first, then the kinds of element, Other settings last;
+-- the parts that moved sit in their new group (group ids stay where no part moved: saved fold state).
+local SHAPES = {
+    damageMeter = { "window=Frame titleBar=Title bar bars=Bars barTexts=Text extras=Other settings", name = "barTexts" },
+    tooltipAppearance = { "frame=Frame header=Text bars=Bars", position = "frame", lines = "header", health = "bars" },
+    chat = { "window=Frame header=Header text=Text buttons=Buttons windows=Other windows features=Other settings",
+        input = "window", messages = "text", links = "text", tabs = "header", toolbar = "buttons", sidebar = "buttons" },
+    bags = { "window=Frame items=Items layout=Layout footer=Footer windows=Other windows tools=Other settings",
+        items = "items", groups = "layout", sidebar = "layout", pinned = "layout", recent = "layout", list = "layout" },
+    actionbars = { "buttons=Buttons texts=Text decor=Background and endcaps more=Other settings" },
+    xpBar = { "bar=Bar texts=Text" },
+    dataTexts = { "places=Places look=Frame other=Other settings" },
+    characterPanel = { "window=Frame header=Header tabs=Tabs and pages screen=On your screen blizzard=Blizzard windows" },
+    skinning = { "frame=Frame controls=Controls text=Text and icons windows=Windows interface=Interface addons=Addons" },
+    nameplates = { "frame=Frame and highlights health=Health and text cast=Castbar power=Resource bar auras=Auras "
+        .. "icons=Icons and markers status=Status icons", backdrop = "frame", glow = "frame" },
+}
+if SHAPES[ID] then
+    local names = {}
+    for _, group in ipairs(model.GROUPS) do
+        if group.title then names[#names + 1] = group.id .. "=" .. group.title end
+    end
+    Check(table.concat(names, " ") == SHAPES[ID][1], "list groups: " .. table.concat(names, " "))
+    for key, group in pairs(SHAPES[ID]) do
+        local row = key ~= 1 and RowOf(key)
+        Check(key == 1 or row and row.def.group == group, tostring(key) .. " is not listed in " .. tostring(group))
+    end
+end
 
 ------------------------------------------------------------------ (b) fold, (c) filter
 do

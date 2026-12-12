@@ -384,7 +384,7 @@ P.SkinningEditor.Register({
     retired = RetiredParts(),
     listGroups = {
         { id = "global" },
-        { id = "frame", title = "Window" },
+        { id = "frame", title = "Frame" },
         { id = "controls", title = "Controls" },
         { id = "text", title = "Text and icons" },
         { id = "windows", title = "Windows" },

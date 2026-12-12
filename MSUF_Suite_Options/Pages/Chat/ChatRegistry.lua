@@ -66,9 +66,10 @@ local function HintTable() return {
 } end
 
 local function ListGroups() return {
-    { id = "window", title = "Chat window" },
+    { id = "window", title = "Frame" },
     { id = "header", title = "Header" },
-    { id = "sidebar", title = "Sidebar" },
+    { id = "text", title = "Text" },
+    { id = "buttons", title = "Buttons" },
     { id = "windows", title = "Other windows" },
     { id = "features", title = "Other settings" },
 } end
