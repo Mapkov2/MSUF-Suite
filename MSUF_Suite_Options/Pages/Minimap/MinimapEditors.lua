@@ -74,11 +74,8 @@ end
 
 ------------------------------------------------------------------ icon skin
 -- MSUF's Icon Skins status row (the skin, a hint and the way to the page).
-function Editors.iconSkinStatus(env, row)
-    local height = Suite.HostBridge.IconSkinStatusRow(M, env.ctx, row.frame, 16, -4, env.controlWidth - 16, P.IconSkinKey(ID))
-    -- Without the host's row the hint (H8) names where the skin is set.
-    return height > 0 and -4 - height or -4
-end
+-- Without the host's row the hint (H8) names where the skin is set.
+function Editors.iconSkinStatus(env, row) return P.EditorSettingRows.IconSkinStatus(env, row, ID) end
 
 ------------------------------------------------------------------ text style
 -- A text's font row, then the button that gives every minimap text its style.

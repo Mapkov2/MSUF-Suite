@@ -12,9 +12,9 @@ local BADGE = "Interface\\AddOns\\MSUF_Suite_DataTexts\\Media\\BagMedallion.tga"
 local OUTLINES, ALIGN = { "OUTLINE", "THICKOUTLINE", "", "MONOCHROME,OUTLINE" }, { "LEFT", "CENTER", "RIGHT" }
 local DOCK = Suite.DataTextDock
 local DOCK_POINTS = { [DOCK.TOP] = "TOP", [DOCK.BOTTOM] = "BOTTOM", [DOCK.LEFT] = "LEFT", [DOCK.RIGHT] = "RIGHT" }
--- The viewport's inset, the toolbar's top margin, the room under the viewport for the selection bar row
--- (the fields' room, ui.footer, comes on top) and the least height of the viewport.
-local VIEW_INSET, TOOL_TOP, VIEW_BOTTOM, MIN_VIEW = 12, 8, 39, 180
+-- The viewport's inset, the toolbar's inset (left, top and right, as on every page), the room under the viewport
+-- for the selection bar row (the fields' room, ui.footer, comes on top) and the least height of the viewport.
+local VIEW_INSET, TOOL_TOP, VIEW_BOTTOM, MIN_VIEW = 12, P.PreviewToolbar.INSET, 39, 180
 -- The first toolbar row's height before the toolbar says its own.
 local TOOLBAR_ROW = 22
 local ZOOM_STEPS = { .2, .35, .5, .65, .85, 1, 1.25, 1.5, 2, 3, 4 }
@@ -657,7 +657,7 @@ local function BuildToolbar(ui)
             ui:Refresh()
         end,
     })
-    ui.toolbar:SetPoint("TOPLEFT", ui.host, "TOPLEFT", VIEW_INSET, -TOOL_TOP)
+    ui.toolbar:SetPoint("TOPLEFT", ui.host, "TOPLEFT", TOOL_TOP, -TOOL_TOP)
     -- The view onto a place picked in the list or found by the search (P.PreviewToolbar.FocusPart, DataTextsShell
     -- Adapter.Focus); the zoom tools and the wheel end it (SetZoom).
     local view = { canvas = ui.viewport }
@@ -737,7 +737,7 @@ local function Lifecycle(ui)
         LayoutWidth(ui)
         if ui.toolbar then
             ui.toolbar:Refresh()
-            ui.toolbar:Layout(width - 2 * VIEW_INSET)
+            ui.toolbar:Layout(width - 2 * TOOL_TOP)
         end
         ui:Refresh()
     end)

@@ -28,7 +28,19 @@ local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return r
 local EditorRows = {}
 P.EditorSettingRows = EditorRows
 EditorRows.RESET_SLOT = 24
-local HINT_TOP, ROW_GAP, BOX_WIDTH = 2, 4, 52
+-- A hint stands right under its controls' cell and HINT_BELOW above the row's end: nearer its own row than the next.
+local HINT_BELOW, ROW_GAP, BOX_WIDTH = T.spacing.xs, T.spacing.xs, 52
+-- A number field's value cluster: -, the box, +, then the reset slot; the + ends on the controls' right edge.
+-- PLUS_ROOM is the + with its gap; STEPPER_ROOM both steppers with theirs; FIELD_ROOM the whole cluster (a label
+-- ends before it).
+local MINI, FIELD_H, STEP_GAP = T.controlHeights.buttonMini, T.controlHeights.inputCompact, T.spacing.optical
+local PLUS_ROOM = STEP_GAP + MINI
+-- A one-line field's content height: with the row's own gap, fields stand a box and one md gap apart. A button
+-- row's: the row ends md under its button, as under a switch or a slider.
+local FIELD_LINE, BUTTON_LINE = FIELD_H + T.spacing.md - ROW_GAP, T.controlHeights.button + T.spacing.md - ROW_GAP
+EditorRows.BUTTON_LINE = BUTTON_LINE
+EditorRows.STEPPER_ROOM = 2 * PLUS_ROOM
+EditorRows.FIELD_ROOM = EditorRows.RESET_SLOT + EditorRows.STEPPER_ROOM + BOX_WIDTH
 local Impl = {}
 
 local function Rule(mod, key) return P.EditorRegistry.Catalog(mod).rules[key] end
@@ -361,7 +373,7 @@ function Impl.LinkRow(mod, env, row, key, text)
     end, function() return page ~= nil end, P.Meta(mod.page, mod.id, "link." .. key, "action", env.sectionId))
     row.widgets[#row.widgets + 1] = button
     row.label = label
-    return -28
+    return -BUTTON_LINE
 end
 
 -- A host setting without a catalog rule: the link to the page that owns it.
@@ -374,7 +386,7 @@ local function OverlayRow(mod, env, row, spec)
     end, nil, P.Meta(mod.page, mod.id, "overlay." .. spec.overlay .. "." .. env.part.key, "action", env.sectionId))
     row.widgets[#row.widgets + 1] = button
     row.overlayButton = button
-    return -30
+    return -BUTTON_LINE
 end
 
 ------------------------------------------------------------------ number fields
@@ -387,13 +399,13 @@ local function Step(value, data)
 end
 
 -- A "-" or "+" step button as MSUF draws them beside a slider: the control
--- font, centered (T.Button pads its label, which clips a one-character text).
-local function FieldButton(frame, text, x, box, commit)
-    local button = T.Button(frame, text, 20, 20, { noSearch = true, history = false })
+-- font, centered (T.Button pads its label, which clips a one-character text). side: -1 left of the box, 1 right.
+local function FieldButton(frame, text, side, box, commit)
+    local button = T.Button(frame, text, MINI, MINI, { noSearch = true, history = false })
     local label = HM.GetControlLabel(button)
     if T.ApplyMenuFont and label then T.ApplyMenuFont(label, 0, "control") end
     if T.CenterButtonLabel then T.CenterButtonLabel(button) end
-    button:SetPoint(x < 0 and "RIGHT" or "LEFT", box, x < 0 and "LEFT" or "RIGHT", x, 0)
+    button:SetPoint(side < 0 and "RIGHT" or "LEFT", box, side < 0 and "LEFT" or "RIGHT", side * STEP_GAP, 0)
     HM.SkipHistoryCheckpoint(button)
     button:SetScript("OnClick", commit)
     return button
@@ -413,8 +425,10 @@ function Impl.NumberField(_, env, row, data)
         row.label:SetWidth(math.max(60, env.controlWidth - 68 - boxWidth))
     end
     local box = PixelLayoutRegion(CreateFrame("EditBox", nil, frame, "InputBoxTemplate"))
-    box:SetSize(boxWidth, 20)
-    box:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(EditorRows.RESET_SLOT + 28), -2)
+    box:SetSize(boxWidth, FIELD_H)
+    -- Where the box stands from the row's top right corner (PreviewFields moves it under a label that takes the line).
+    row.boxX, row.boxY = -(EditorRows.RESET_SLOT + PLUS_ROOM), -STEP_GAP
+    box:SetPoint("TOPRIGHT", frame, "TOPRIGHT", row.boxX, row.boxY)
     box:SetAutoFocus(false)
     if not data.offLabel then box:SetMaxLetters(8) end
     if T.SkinEditBox then T.SkinEditBox(box) end
@@ -440,13 +454,13 @@ function Impl.NumberField(_, env, row, data)
     box:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
     box:SetScript("OnEditFocusLost", function(self) Commit(self:GetText()) end)
     local step = tonumber(data.step) or 1
-    row.minus = FieldButton(frame, "-", -2, box, function() Commit((tonumber(data.get()) or 0) - step) end)
-    row.plus = FieldButton(frame, "+", 2, box, function() Commit((tonumber(data.get()) or 0) + step) end)
+    row.minus = FieldButton(frame, "-", -1, box, function() Commit((tonumber(data.get()) or 0) - step) end)
+    row.plus = FieldButton(frame, "+", 1, box, function() Commit((tonumber(data.get()) or 0) + step) end)
     box.editBox, row.box = box, box
     row.widgets[#row.widgets + 1] = box
     M.TrackRefresh(env.ctx, Paint)
     row.label:SetWordWrap(true)
-    return -math.max(26, math.ceil(row.label:GetStringHeight() or 12) + 10)
+    return -math.max(FIELD_LINE, math.ceil(row.label:GetStringHeight() or 12) + 10)
 end
 
 -- A catalog setting flagged `number`: its RuleRow's getter, setter and gate,
@@ -632,14 +646,15 @@ local function Hint(mod, env, row, y)
     local text = hint and Tr(hint) or record.requires and RequiresText(mod, record.requires)
     row.tag = kind == "tag" and text or nil
     if not text then return y end
-    row.hint = P.Text(row.frame, "", 16, y - HINT_TOP, env.controlWidth, T.colors.muted)
+    row.hint = P.Text(row.frame, "", T.indent, y, env.controlWidth, T.colors.muted)
     P.SetTranslatedText(row.hint, text)
     row.hint:SetWordWrap(true)
-    return y - HINT_TOP - math.ceil(row.hint:GetStringHeight() or 12) - 2
+    return y - math.ceil(row.hint:GetStringHeight() or 12) - HINT_BELOW
 end
 
 -- The Suite applies its settings font after the host grid measures the original caption.
--- A title above a single field needs room for the second line in that final font.
+-- A title above a single field needs room for the second line in that final font: every title wider than its
+-- region, also by a fraction of a unit (the client wraps it all the same).
 local function FitFieldCaption(row, bottom)
     if #row.widgets ~= 1 then return bottom end
     local field = row.widgets[1]
@@ -647,7 +662,7 @@ local function FitFieldCaption(row, bottom)
     if not title or not title.GetPoint or not field.GetPoint then return bottom end
     local width = title:GetWidth()
     local measure = title.GetUnboundedStringWidth or title.GetStringWidth
-    if width <= 0 or measure(title) <= width + 1 then return bottom end
+    if width <= 0 or measure(title) <= width then return bottom end
     local tp, parent, ta, tx, ty = title:GetPoint(1)
     local fp, owner, fa, fx, fy = field:GetPoint(1)
     if tp ~= "TOPLEFT" or fp ~= tp or parent ~= row.frame or owner ~= parent or ta ~= fa or tx ~= fx or fy >= ty then
@@ -669,7 +684,7 @@ function Impl.Build(mod, env, spec)
     local frame = PixelLayoutRegion(CreateFrame("Frame", nil, env.parent))
     frame:SetSize(env.width, 30)
     local row = { spec = spec, id = spec.id, keys = spec.keys, frame = frame, widgets = {} }
-    env.controlWidth = env.width - EditorRows.RESET_SLOT - 16
+    env.controlWidth = env.width - EditorRows.RESET_SLOT - T.indent
     local y
     row.refreshers, y = mod.rows.Capture(env.ctx, Content, mod, env, row, spec)
     y = FitFieldCaption(row, y or 0)
@@ -688,6 +703,24 @@ function Impl.Build(mod, env, spec)
     end
     mod.rows.Refresh(row)
     return row
+end
+
+-- MSUF's Icon Skins status row as an editor (EDITORS[id]) of the module `id`. The host sets its two texts beside
+-- its button and needs STATUS_WIDE for that; an inspector row is narrower: there the texts take the row's width
+-- and the button stands under them. STATUS_TEXT: the host's value line and a hint of up to three lines.
+local STATUS_WIDE, STATUS_TEXT = 356, 56
+function EditorRows.IconSkinStatus(env, row, id)
+    local top, width = -T.spacing.xs, env.controlWidth
+    local height, open, value, hint = P.Suite.HostBridge.IconSkinStatusRow(M, env.ctx, row.frame, T.indent, top, width,
+        P.IconSkinKey(id))
+    if hint and width < STATUS_WIDE then
+        value:SetWidth(width)
+        hint:SetWidth(width)
+        open:ClearAllPoints()
+        open:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 0, -T.spacing.sm)
+        height = STATUS_TEXT + T.spacing.sm + open:GetHeight()
+    end
+    return top - height
 end
 
 -- A group of explicitly scoped rows names its common owner once. Exceptions retain their own tag,

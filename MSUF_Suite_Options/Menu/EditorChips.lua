@@ -34,7 +34,8 @@ local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local Chips = {}
 P.EditorChips = Chips
-local SIZE, GAP, TOP = 20, 4, -36
+local SIZE, GAP, TOP = T.controlHeights.buttonMini, T.spacing.xs, -36 -- every chip is one mini button high
+Chips.SIZE, Chips.TOP = SIZE, TOP -- the inspector's "Applies to" pill stands on the chips' line
 local GEAR = "Interface\\Buttons\\UI-OptionsButton"
 -- MSUF's color shortcut dots (Menu2 ContextColors COLOR_SHORTCUT_DOTS).
 local PALETTE = { { 1.000, 0.384, 0.373 }, { 0.380, 0.839, 0.514 }, { 0.353, 0.655, 1.000 } }
@@ -55,7 +56,7 @@ end
 
 local function Chip(inspector, id, text)
     local button = PixelLayoutRegion(CreateFrame("Button", nil, inspector))
-    button:SetSize(SIZE, SIZE - 2)
+    button:SetSize(SIZE, SIZE)
     local hover = button:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints(button)
     hover:SetColorTexture(1, 1, 1, 0.10)
@@ -80,7 +81,7 @@ local function ColorsChip(mod, inspector)
     local shared = P.W._Shared
     local add = shared and shared.AddThreeDotShortcutTextures
     local tip = function() return ColorsTip(mod, inspector) end
-    local button = add and T.Button(inspector, "", 34, 20, { noSearch = true, history = false }) or Chip(inspector, "colors", tip)
+    local button = add and T.Button(inspector, "", 34, SIZE, { noSearch = true, history = false }) or Chip(inspector, "colors", tip)
     if add then
         HM.SkipHistoryCheckpoint(button)
         HM.ExcludeFromSearch(button, inspector)
@@ -142,7 +143,7 @@ local function OutlineChip(inspector)
     local attach = M.AttachOutlineOverview
     if type(attach) ~= "function" then return nil end
     local slot = PixelLayoutRegion(CreateFrame("Frame", nil, inspector))
-    slot:SetSize(SIZE, SIZE - 2)
+    slot:SetSize(SIZE, SIZE)
     local gear = attach(slot, function() return inspector.chipOutline end, { anchor = slot, offsetX = 0 })
     if not gear then return nil end
     gear:ClearAllPoints()
@@ -264,7 +265,7 @@ local function LayerChip(mod, ui, inspector)
         button:SetScript("OnClick", function() OpenLayer(mod, ui, inspector) end)
         return button
     end
-    local button = HM.LayerShortcut(inspector, focus, { width = SIZE + 2, height = SIZE - 2, tooltip = OVERVIEW_TIP })
+    local button = HM.LayerShortcut(inspector, focus, { width = SIZE + 2, height = SIZE, tooltip = OVERVIEW_TIP })
     button:HookScript("PreClick", function()
         local part = inspector.part
         local keys = part and LayerKeys(mod, part, inspector.kind)
@@ -284,7 +285,7 @@ end
 -- One chip per action id: an icon, or a short text on the chip's fill.
 local function ActionChip(inspector, action)
     local button = PixelLayoutRegion(CreateFrame("Button", nil, inspector))
-    button:SetSize(SIZE, SIZE - 2)
+    button:SetSize(SIZE, SIZE)
     if action.icon then
         button.icon = button:CreateTexture(nil, "ARTWORK")
         button.icon:SetPoint("CENTER", button, "CENTER", 0, 0)

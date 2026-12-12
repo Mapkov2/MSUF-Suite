@@ -15,6 +15,8 @@ local HALF_GAP = 8
 
 local function Rules() return P.catalog[ID].rules end
 local function Width(env) return env.controlWidth end
+-- A button row's content height: the row ends as far under its button as under any control.
+local function ButtonLine() return P.EditorSettingRows.BUTTON_LINE end
 
 -- Two buttons side by side (left and right half of the row), at y.
 local function Pair(env, row, y, first, second)
@@ -24,9 +26,9 @@ local function Pair(env, row, y, first, second)
     if second then
         local b = P.Button(env.ctx, row.frame, second[1], 16 + half + HALF_GAP, y, half, second[2], second[3], second[4])
         row.widgets[#row.widgets + 1] = b
-        return y - 34, a, b
+        return y - ButtonLine(), a, b
     end
-    return y - 34, a
+    return y - ButtonLine(), a
 end
 
 local function Meta(key, sectionId) return P.Meta(PAGE, ID, key, "action", sectionId) end
@@ -126,7 +128,7 @@ local function SourcePicker(env, row, spec)
     end, Ready, P.Meta(PAGE, ID, block, "setting", env.sectionId))
     row.widgets[#row.widgets + 1] = change
     M.TrackRefresh(env.ctx, function() P.SetButtonText(change, Tr("Data") .. ": " .. SourceName(block)) end)
-    return -34
+    return -ButtonLine()
 end
 
 -- The broker name (or currency id) row, then the loaded broker / discovered currency picker.
@@ -153,8 +155,8 @@ local function WithCatalogRow(env, row, spec, label, key, open)
     local y = P.EditorShell.Module(ID).rows.CatalogRow(env, row, spec) or 0
     local button = MenuButton(env, row, label, key, open)
     button:ClearAllPoints()
-    button:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16, y - 4)
-    return y - 38
+    button:SetPoint("TOPLEFT", row.frame, "TOPLEFT", T.indent, y - T.spacing.xs)
+    return y - T.spacing.xs - ButtonLine()
 end
 
 local function CrestCurrencies(env, row, spec)
@@ -186,7 +188,7 @@ local function Gold(env, row, spec)
     local button = P.Button(env.ctx, row.frame, "Clear saved character gold", 16, y - 4, Width(env), P.ClearCharacterGold,
         function() return type(P.Suite.RootDB) == "table" end, Meta("action.clearGold", env.sectionId))
     row.widgets[#row.widgets + 1] = button
-    return y - 38
+    return y - T.spacing.xs - ButtonLine()
 end
 
 -- Every "Hide when" condition of the bar in one block of checkboxes (two columns).

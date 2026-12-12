@@ -6,7 +6,7 @@ local _, P = ...
 -- that bar's own settings); the preview (ActionBarsPreview.lua)
 -- selects parts through ActionBarsPreviewMeta.lua's handles. Nothing here runs
 -- per frame: rows build when their group first opens, repaints follow writes.
-local Suite, S, M, T, Tr, HM = P.Suite, P.S, P.M, P.T, P.Tr, P.HM
+local Suite, S, T, Tr, HM = P.Suite, P.S, P.T, P.Tr, P.HM
 local ID, PAGE = "actionbars", "suite_actionbars"
 local Adapter = { Editors = {}, Overlays = nil }
 P.ActionBarsAdapter = Adapter
@@ -123,16 +123,26 @@ local function Own(env, row, spec, y)
     return Grid(env, row, ID, rules, y)
 end
 
--- A row of buttons under a row's controls: { label, onClick, enabled, metaKey }.
+-- A row of buttons under a row's controls: { label, onClick, enabled, metaKey }. Equal widths out to the controls'
+-- right edge; captions that do not fit side by side stand two buttons to a line (CAPTION_PAD: a button's caption
+-- insets).
+local BUTTON_PITCH, CAPTION_PAD = T.controlHeights.button + T.spacing.sm, 24
 local function Buttons(env, row, y, list)
-    local gap, count = 8, #list
-    local width = math.floor((env.controlWidth - (count - 1) * gap) / count)
+    local gap, count, widest = T.spacing.sm, #list, 0
+    for _, entry in ipairs(list) do widest = math.max(widest, P.EditorTopBar.TextWidth(Tr(entry[1]))) end
+    local per = count
+    if (env.controlWidth - (count - 1) * gap) / count < widest + CAPTION_PAD then per = math.min(count, 2) end
+    local width = math.floor((env.controlWidth - (per - 1) * gap) / per)
     for index, entry in ipairs(list) do
-        local button = P.Button(env.ctx, row.frame, entry[1], 16 + (index - 1) * (width + gap), y, width, entry[2], entry[3],
+        local column = (index - 1) % per
+        if column == 0 and index > 1 then y = y - BUTTON_PITCH end
+        -- The last button of a line takes the rounding rest: the line ends on the controls' edge.
+        local last = column == per - 1 and env.controlWidth - column * (width + gap) or width
+        local button = P.Button(env.ctx, row.frame, entry[1], T.indent + column * (width + gap), y, last, entry[2], entry[3],
             P.Meta(PAGE, ID, entry[4], "action", env.sectionId))
         row.widgets[#row.widgets + 1] = button
     end
-    return y - 34
+    return y - BUTTON_PITCH
 end
 
 -- The catalog calls a hosted tool's switch "Enable module"; the row names what it switches.
@@ -276,10 +286,7 @@ local function AllBarsSwitch(env, row, spec)
 end
 
 -- The icon skin comes from MSUF's Icon Skins page: the status row names it and opens that page.
-local function IconSkin(env, row)
-    local height = Suite.HostBridge.IconSkinStatusRow(M, env.ctx, row.frame, 16, -4, env.controlWidth, P.IconSkinKey(ID))
-    return -(height or 0) - 6
-end
+local function IconSkin(env, row) return P.EditorSettingRows.IconSkinStatus(env, row, ID) end
 
 Adapter.Editors = { triggerPage = TriggerPage, hosted = Hosted, spellIdList = Hosted, barTools = BarTools, extraMove = ExtraMove,
     flyoutTools = FlyoutTools, pagingRules = PagingRules, iconSkinStatus = IconSkin, allBarsSwitch = AllBarsSwitch }

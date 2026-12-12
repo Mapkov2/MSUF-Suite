@@ -308,12 +308,13 @@ end
 -- skin an area shows, a hint and the button to the page; skins are chosen
 -- only there. `key` is an area key. Returns the row's height, or 0 where the
 -- host offers none (also without the painter: the row would name a skin no
--- Suite icon shows).
+-- Suite icon shows), then the host's button and its two texts.
 function HostBridge.IconSkinStatusRow(M, ctx, parent, x, y, width, key)
     local page = M and M.IconSkinsPage
     local row = page and page.StatusRow
     if not row or not HostBridge.IconSkins() then return 0 end
-    return row(ctx, parent, x, y, width, key) or 0
+    local height, open, value, hint = row(ctx, parent, x, y, width, key)
+    return height or 0, open, value, hint
 end
 
 -- The same for a page with a bar selector: keyFn returns the selected bar's

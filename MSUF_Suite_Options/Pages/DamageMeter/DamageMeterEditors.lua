@@ -8,7 +8,7 @@ local _, P = ...
 -- builder(env, row, spec) -> y (negative height); env.ctx, env.controlWidth, env.sectionId.
 -- Each control registers its setting's search identity, so search and links land on it.
 local ID, PAGE = "damageMeter", "suite_damageMeter"
-local Suite, M, T, W, Tr = P.Suite, P.M, P.T, P.W, P.Tr
+local M, T, W, Tr = P.M, P.T, P.W, P.Tr
 local A = P.DamageMeterAdapter
 local Editors = {}
 A.Editors = Editors
@@ -89,9 +89,7 @@ function Editors.gradientDirection(env, row)
     return -108
 end
 
-function Editors.iconSkinStatus(env, row)
-    return -Suite.HostBridge.IconSkinStatusRow(M, env.ctx, row.frame, 16, 0, env.controlWidth, P.IconSkinKey(ID))
-end
+function Editors.iconSkinStatus(env, row) return P.EditorSettingRows.IconSkinStatus(env, row, ID) end
 
 local EDGE_LABELS = { Top = "Top", Bottom = "Bottom", Left = "Left", Right = "Right" }
 
@@ -102,7 +100,9 @@ function Editors.edgeSwitches(env, row, spec)
     local buttons = {}
     for index, key in ipairs(keys) do
         local edge = key:match("(%u%l+)$") or key
-        local button = T.Button(body, EDGE_LABELS[edge] or edge, cell - 4, 22)
+        local button = T.Button(body, EDGE_LABELS[edge] or edge, cell - T.spacing.xs, T.controlHeights.buttonCompact)
+        -- A cell is narrower than a padded caption ("Bottom"): the caption is centred, without the side padding.
+        if T.CenterButtonLabel then T.CenterButtonLabel(button) end
         button:SetPoint("TOPLEFT", body, "TOPLEFT", 96 + (index - 1) * cell, 0)
         button:SetScript("OnClick", function() ToggleEdge(keys, key) end)
         Meta(button, key, env.sectionId)

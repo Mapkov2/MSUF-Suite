@@ -309,7 +309,7 @@ local function PlacePreview(self, left, width)
         self.sizeBar:ClearAllPoints()
         self.sizeBar:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", left, 4)
         self.selection:SetPoint("BOTTOMLEFT", self.sizeBar, "TOPLEFT", 0, 3)
-        self.selection:SetWidth(width)
+        P.PreviewInteraction.LayoutSelectionBar(self.selection, width)
         tools:SetPoint("BOTTOMLEFT", self.selection, "TOPLEFT", 0, 5)
     else
         tools:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", left, 4)

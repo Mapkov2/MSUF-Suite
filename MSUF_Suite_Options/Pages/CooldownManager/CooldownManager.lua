@@ -269,6 +269,7 @@ local function RuleGrid(ctx, body, rules, y, width, sectionId)
             function(value) P.Set(ID, Page.InputKey(input, rule.key), value or "") end, true,
             P.Meta(PAGE, ID, rule.key, "setting", sectionId))
         Page.TrackInput(input)
+        input:SetHeight(T.controlHeights.input)
         -- Bytes, as the setter counts them (Menu/Controls.lua).
         if input.SetMaxBytes and rule.maxLength then input:SetMaxBytes(rule.maxLength + 1) end
         entries[#entries + 1] = { rule = rule, widget = input }

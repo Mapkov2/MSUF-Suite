@@ -414,6 +414,9 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         })
     for _, useShared in ipairs({ true, false }) do
         local M, W, T = {}, {}, { colors = { muted = { .6, .6, .6 }, text = { 1, 1, 1 }, accent = { .3, .74, 1 } } }
+        -- The layout tokens of Menu/Bridge.lua that the loaded menu files read.
+        T.spacing, T.indent = { hairline = 1, optical = 2, xs = 4, sm = 8, md = 12, lg = 16, xl = 24, xxl = 32 }, 16
+        T.controlHeights = { button = 24, buttonCompact = 22, buttonMini = 20, input = 26, inputCompact = 20, tab = 24, switchList = 16 }
         function T.PlayAlpha(frame, _, target, _, done)
             frame:SetAlpha(target)
             if done then done() end
@@ -447,7 +450,10 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         M.PreviewSelectionBar = {
             Create = function(body, options)
                 body.selectionOptions = options
-                local bar = Frame(body); bar:SetHeight(24); body.selection = bar; return bar
+                local bar = Frame(body); bar:SetHeight(24); body.selection = bar
+                -- The host bar's parts, which the page lays out for its column's width.
+                for _, part in ipairs({ "openButton", "resetButton", "swatch", "label", "axisX", "axisY" }) do bar[part] = Frame(bar) end
+                return bar
             end,
             SetShown = function(body, shown) body.selection:SetShown(shown) end,
             Refresh = Noop,

@@ -11,8 +11,8 @@ local _, P = ...
 -- and repainted when the value changes elsewhere (one page refresher paints the shown fields; a
 -- focused box keeps what is being typed).
 --   local bar = P.PreviewFields.New(ctx, parent, opts)   a frame; the page anchors it under its
---     selection bar. opts.width: a field's width in a flow (196); opts.columns(width) -> n: equal
---     cells instead (n per line); opts.indent: the labels' x in the bar (0).
+--     selection bar. opts.width: a field's width before the bar is laid out (196); opts.columns(width)
+--     -> n: equal cells, n per line (Fields.Columns); opts.indent: the labels' x in the bar (0).
 --   bar:Field(id, data) -> field (built once per id; bar.fields[id]). data: label, unit (Fields.PX or
 --     Fields.PERCENT: named in the label, "Width (px)"), get(field),
 --     set(value, field), min, max, step, enabled(field) -> bool, changed(field) -> bool and
@@ -46,9 +46,12 @@ local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local Fields = {}
 P.PreviewFields = Fields
--- NumberField draws its label LABEL_X px into the field's frame and keeps its right edge free for
--- the reset (EditorSettingRows.ResetButton).
-local ROW_H, GAP, FIELD_W, LABEL_X, BOX_ROOM = 26, 6, 196, 16, 120
+-- NumberField draws its label LABEL_X px into the field's frame; its value cluster (-, box, +, reset:
+-- EditorSettingRows.FIELD_ROOM) stands at the right edge. The label keeps LABEL_GAP to the cluster and wraps in
+-- its room (the line grows by LINE_PAD around the text); with less than LABEL_MIN of room the label takes the
+-- line and the cluster stands STACK_GAP under it.
+local ROW_H, GAP, FIELD_W, LABEL_X = 26, 6, 196, T.indent
+local LABEL_GAP, LABEL_MIN, LINE_PAD, STACK_GAP, BOX_MIN = T.spacing.xs, 60, 10, T.spacing.sm, 28
 local WIDE_WIDTH, TWO_WIDTH = 640, 420
 Fields.PX, Fields.PERCENT = "px", "%"
 local PIXEL_KINDS = { x = true, y = true, width = true, height = true }
@@ -130,9 +133,13 @@ function Bar:Field(id, data)
     -- The field's repaints join its own list (not the page's): a page refresh paints shown fields only.
     P.EditorSettingRows.NumberField({ ctx = { refreshers = field.paints }, controlWidth = self.fieldWidth }, field,
         field.data)
-    -- One line per field: a long setting name is cut at the field (search keeps it whole).
-    if field.label then field.label:SetWordWrap(false) end
     Decorate(field)
+    -- A word wider than the label's room breaks inside the word rather than being cut. Place moves the value box
+    -- (built at field.boxX, field.boxY) under a label that takes the line and may narrow it.
+    if field.label then
+        field.label:SetNonSpaceWrap(true)
+        field.boxWidth = field.box:GetWidth()
+    end
     Search(field, data.search)
     self.fields[id] = field
     return field
@@ -150,44 +157,52 @@ function Bar:PaintFields()
     end
 end
 
+-- Places a field `width` wide and returns its height. No label is cut: it wraps in the room left of the value
+-- cluster. Where that room is under LABEL_MIN the field stacks: the label takes the line up to the reset, and
+-- -, the box and + stand under it, out to the field's right edge (the reset's column).
 local function Place(bar, field, x, y, width)
-    local frame = field.frame
+    local frame, label = field.frame, field.label
     -- A page's own frame (a button) has no label inset: it starts where the labels start.
-    local own = field.label == nil
+    local own = label == nil
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", bar, "TOPLEFT", own and x + LABEL_X or x, y)
-    if width then
-        frame:SetWidth(own and width - LABEL_X or width)
-        if field.label then field.label:SetWidth(math.max(40, width - BOX_ROOM)) end
+    frame:SetWidth(own and width - LABEL_X or width)
+    local height = ROW_H
+    if label then
+        local rows = P.EditorSettingRows
+        local room = width - LABEL_X - LABEL_GAP - rows.FIELD_ROOM
+        local stacked = room < LABEL_MIN
+        label:SetWidth(math.max(1, stacked and width - LABEL_X - rows.RESET_SLOT or room))
+        local text = math.ceil(label:GetStringHeight() or 0)
+        local drop = stacked and text + STACK_GAP or 0
+        field.box:SetPoint("TOPRIGHT", frame, "TOPRIGHT", field.boxX + (stacked and rows.RESET_SLOT or 0), field.boxY - drop)
+        -- In a field narrower than its stacked cluster the box gives the difference up, down to BOX_MIN.
+        local box = stacked and math.min(field.boxWidth, width - LABEL_X - rows.STEPPER_ROOM) or field.boxWidth
+        field.box:SetWidth(math.max(BOX_MIN, box))
+        height = math.max(ROW_H, stacked and drop + ROW_H or text + LINE_PAD)
+        frame:SetHeight(height)
     end
     frame:Show()
     bar.visibleFields[#bar.visibleFields + 1] = field
+    return height
 end
 
--- Equal cells, n per line (Chat, Damage meter, Tooltips); returns the height.
+-- Equal cells, n per line; a line is as high as its highest field. Returns the height.
 local function Cells(bar, list, width, count)
-    local cell = math.floor((width - (count - 1) * GAP) / count)
+    local cell = math.floor((width - bar.indent - (count - 1) * GAP) / count)
+    local y, line = 0, 0
     for index, field in ipairs(list) do
-        local column, line = (index - 1) % count, math.floor((index - 1) / count)
-        Place(bar, field, bar.indent - LABEL_X + column * (cell + GAP), -line * ROW_H, cell + LABEL_X)
+        local column = (index - 1) % count
+        if column == 0 then y, line = y - line, 0 end
+        line = math.max(line, Place(bar, field, bar.indent - LABEL_X + column * (cell + GAP), y, cell + LABEL_X))
     end
-    return math.ceil(#list / count) * ROW_H
-end
-
--- Left to right, a new line when the next one does not fit (Bags, QoL); returns the height.
-local function Flow(bar, list, width)
-    local x, y = 0, 0
-    for _, field in ipairs(list) do
-        local w = field.frame:GetWidth() or bar.fieldWidth
-        if x > 0 and x + w > width then x, y = 0, y - ROW_H end
-        Place(bar, field, bar.indent - LABEL_X + x, y)
-        x = x + w + GAP
-    end
-    return ROW_H - y
+    return line - y
 end
 
 function Bar:ShowFields(ids, width)
-    width = math.max(self.fieldWidth, math.floor(width or self:GetWidth() or 0))
+    -- The bar is as wide as the room it is given, never wider: a narrow column stacks its fields instead.
+    width = math.floor(width or self:GetWidth() or 0)
+    if width < 1 then width = self.fieldWidth end
     local list = {}
     for _, id in ipairs(ids or {}) do
         local field = self.fields[id]
@@ -210,10 +225,7 @@ function Bar:ShowFields(ids, width)
     end
     for _, field in ipairs(list) do field.wanted = nil end
     local height = 0
-    if #list > 0 then
-        local count = self.columns and self.columns(width)
-        height = count and Cells(self, list, width, count) or Flow(self, list, width)
-    end
+    if #list > 0 then height = Cells(self, list, width, self.columns(width)) end
     self:SetWidth(width)
     self:SetHeight(math.max(1, height))
     self:SetShown(height > 0)
@@ -290,7 +302,7 @@ function Fields.New(ctx, parent, opts)
     local bar = PixelLayoutRegion(CreateFrame("Frame", nil, parent))
     for name, method in pairs(Bar) do bar[name] = method end
     bar.fields, bar.visibleFields = {}, {}
-    bar.fieldWidth, bar.indent, bar.columns = opts.width or FIELD_W, opts.indent or 0, opts.columns
+    bar.fieldWidth, bar.indent, bar.columns = opts.width or FIELD_W, opts.indent or 0, opts.columns or Fields.Columns
     bar:SetSize(bar.fieldWidth, 1)
     bar:Hide()
     bars[bar] = true

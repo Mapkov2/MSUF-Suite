@@ -211,6 +211,8 @@ local P = {
     S = Suite, Suite = Suite, Gates = {}, Tr = function(text) return text end,
     Combat = function() return combat end,
     T = { colors = { accent = { 1, .8, .2 }, border = { .1, .1, .1 }, text = { 1, 1, 1 }, muted = { .6, .6, .6 } },
+        -- Menu/Bridge.lua's scale and indent step (PreviewFields reads them).
+        spacing = { hairline = 1, optical = 2, xs = 4, sm = 8, md = 12, lg = 16 }, indent = 16,
         Font = function(parent, _, text) local label = Widget(parent, "FontString") label.text = text return label end,
         Button = function(parent, label, width, height)
             local button = Widget(parent, "Button")

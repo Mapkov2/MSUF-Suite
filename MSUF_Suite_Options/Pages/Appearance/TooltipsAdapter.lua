@@ -137,14 +137,15 @@ end
 local function MissingRow(env, row, key, kind)
     row.label = P.Text(row.frame, Keys.Label(key), 16, -4, env.controlWidth - 96)
     if kind ~= "host" then
-        P.Text(row.frame, "Unavailable on this client or in combat.", 16, -22, env.controlWidth - 16)
-        return -42
+        -- The note stands one line (16) under the name; the row ends as far under it as under a control.
+        P.Text(row.frame, "Unavailable on this client or in combat.", P.T.indent, -20, env.controlWidth - P.T.indent)
+        return -40
     end
     row.widgets[#row.widgets + 1] = P.Button(env.ctx, row.frame, Tr("Open in MSUF"), env.controlWidth - 72, 0, 88,
         function()
             if not P.Combat() then P.Suite.HostBridge.OpenExactMenuSetting(M, "opt_misc", "misc_tooltips", key) end
         end, nil, P.Meta(mod.page, mod.id, "link." .. key, "action", env.sectionId))
-    return -28
+    return -P.EditorSettingRows.BUTTON_LINE
 end
 
 -- The Look row: the layout preset dropdown.

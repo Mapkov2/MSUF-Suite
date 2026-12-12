@@ -518,7 +518,8 @@ local function ShowPage(f)
     local complete, scaling = page == COMPLETE, page == SCALE_STEP
     f.body:SetHeight(page == 2 and 32 or 57)
     f.status:ClearAllPoints()
-    f.status:SetPoint("TOPLEFT", f, "TOPLEFT", 36, page == 2 and -143 or scaling and -376 or -403)
+    -- Step 2: the status line ends where the first layout card begins (its text stood 2 px on the card).
+    f.status:SetPoint("TOPLEFT", f, "TOPLEFT", 36, page == 2 and -141 or scaling and -376 or -403)
     local totalSteps = backToUnitFrames and (REVIEW_STEP - 1) or REVIEW_STEP
     local shownStep = backToUnitFrames and page > COLORS_STEP and (page - 1) or page
     f.brand:SetText(backToUnitFrames and ("MSUF SUITE  /  " .. Text("SUITE SETUP"))

@@ -211,6 +211,8 @@ local function OneRow(ctx, head, opts, width)
         bar:Refresh()
     end
     bar.Fit = Fit
+    -- The host squeezes all its choices into the bar on every size change; the row's own layout follows it.
+    bar:HookScript("OnSizeChanged", LayoutTabs)
     M.BindSegment(ctx, bar, opts.get, opts.set, opts.meta)
     head:HookScript("OnSizeChanged", Fit)
     P.MenuWorkspace.TrackZoomLayout(bar, function() bar:Refresh() end)

@@ -1,6 +1,8 @@
 local _, P = ...
 local S, Tr, HM = P.S, P.Tr, P.HM
 local PAGE, V = "suite_qualityOfLife", P.QoLView
+-- A button and the gap under it in a card.
+local BUTTON_STEP = P.T.controlHeights.button + P.T.spacing.md
 local function PageFor(id)
     local group = V.FindFeature(id)
     return group and V.GetFeaturePage(group) or PAGE
@@ -40,17 +42,17 @@ local function AddLoadoutAction(ctx, body, id, sectionId, y, width)
         function() if S.LoadoutReminder then S.LoadoutReminder:Test() end end,
         function() return S.Status(id) == "Active" and not P.Combat() end,
         P.Meta(PageFor(id), id, "action.test", "action", sectionId))
-    y = y - 38
+    y = y - BUTTON_STEP
     P.Button(ctx, body, "Save current build and loot spec", 16, y, width,
         function() if S.LoadoutReminder then S.LoadoutReminder:SaveCurrent() end end,
         function() return S.Status(id) == "Active" and not P.Combat() end,
         P.Meta(PageFor(id), id, "action.saveCurrent", "action", sectionId))
-    y = y - 38
+    y = y - BUTTON_STEP
     P.Button(ctx, body, "Clear saved selection", 16, y, width,
         function() if S.LoadoutReminder then S.LoadoutReminder:ClearSaved() end end,
         function() return S.Status(id) == "Active" and not P.Combat() end,
         P.Meta(PageFor(id), id, "action.clearSaved", "action", sectionId))
-    y = y - 38
+    y = y - BUTTON_STEP
     P.Button(ctx, body, "Set required abilities for this dungeon", 16, y, width,
         function()
             local reminder = S.LoadoutReminder
@@ -67,7 +69,7 @@ local function AddLoadoutAction(ctx, body, id, sectionId, y, width)
         end,
         function() return S.LoadoutReminder and S.LoadoutReminder:CanSetDungeonAbilities() end,
         P.Meta(PageFor(id), id, "action.dungeonAbilities", "action", sectionId))
-    return y - 38
+    return y - BUTTON_STEP
 end
 
 
@@ -95,7 +97,7 @@ local function AddEditModeAction(ctx, body, id, sectionId, y, width, element)
         return y
     end
     P.Button(ctx, body, label, 16, y, width, Move, Ready, meta)
-    return y - ((id == "xpBar" or id == "innervateCue") and 34 or 38)
+    return y - ((id == "xpBar" or id == "innervateCue") and BUTTON_STEP - P.T.spacing.xs or BUTTON_STEP)
 end
 
 local function FeatureSectionId(group)
@@ -267,12 +269,12 @@ local function BuildSettingRows(ctx, details, group, sectionId, y, width, sectio
             function() if S.ResetXPSession then S.ResetXPSession() end end,
             function() return S.Status(group.id) == "Active" end,
             P.Meta(V.GetFeaturePage(group), group.id, "action.resetSession", "action", sectionId))
-        y = y - 38
+        y = y - BUTTON_STEP
     elseif group.id == "innervateCue" then
         P.Button(ctx, details, "Use current player target", 16, y, width - 32,
             SelectInnervateTarget, HasPlayerTarget,
             P.Meta(V.GetFeaturePage(group), group.id, "action.target", "action", sectionId))
-        y = y - 38
+        y = y - BUTTON_STEP
     elseif group.id == "loadoutReminder" then
         y = AddLoadoutAction(ctx, details, group.id, sectionId, y, width - 32)
     end

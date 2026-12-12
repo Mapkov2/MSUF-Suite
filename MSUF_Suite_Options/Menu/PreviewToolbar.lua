@@ -53,6 +53,8 @@ local BELOW = 6
 local KIND_VIEW, KIND_VIEWS, KIND_SAMPLE, KIND_ACTION = "view", "views", "sample", "action"
 local EMPTY = {}
 Toolbar.ROW, Toolbar.ROW_GAP, Toolbar.BELOW, Toolbar.COMBAT_REASON = ROW, ROW_GAP, BELOW, COMBAT_REASON
+-- Where every page puts the row in its preview column: this far from the column's left, top and right edge.
+Toolbar.INSET = T.spacing.sm
 local Methods = {}
 
 ------------------------------------------------------------------ controls
@@ -340,7 +342,8 @@ local function PlaceToolbarActions(bar, width, actions)
         if control and control.toolbarShown then
             local room = math.min(width, control.natural)
             if actions > width then x, y = TakeRowSpace(bar, room) end
-            PlaceControl(bar, control, x, y + math.floor((ROW - control:GetHeight()) / 2), room)
+            -- Rounded: a height a hair over ROW (the client's floats) must not lift the control a pixel.
+            PlaceControl(bar, control, x, y + math.floor((ROW - control:GetHeight()) / 2 + 0.5), room)
             x = x + room + ACTION_GAP
         end
     end

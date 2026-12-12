@@ -15,6 +15,14 @@ P.catalog, P.order = Suite.SuiteCatalog, Suite.SuiteOrder
 -- listeners: owner -> profile callback, heard while the window is open (Register.lua). MenuTimer tasks end with it.
 P.pages, P.listeners, P.MenuTimer = {}, {}, M.MenuTimer or C_Timer
 local S, T, HM = P.S, P.T, P.HM
+-- Layout tokens of the Suite's own controls, defined here only: the spacing scale (the host's), the one indent step
+-- (a row's content from its card's edge), a slider's cell in a settings grid (the host's 48 and the 2 units a
+-- switch and a dropdown have under them in their own cells) and the control heights with their denser variants
+-- (compact: tools and chips; mini: steppers and glyph buttons; list: list rows).
+T.spacing = theme.spacing or { hairline = 1, optical = 2, xs = 4, sm = 8, md = 12, lg = 16, xl = 24, xxl = 32 }
+T.indent, T.sliderRow = T.spacing.lg, 50
+T.controlHeights = { switch = 28, switchList = 16, slider = 24, input = 26, inputCompact = 20, tab = 24, button = 24,
+    buttonCompact = 22, buttonMini = 20, swatch = 18 }
 
 -- Suite-owned menu chrome uses the host's font roles and selected font.
 -- Gameplay samples and native Blizzard frames keep their own renderers.
@@ -36,9 +44,7 @@ end
 -- settings role: card weight at the settings size. Hosts without it, and
 -- plain action buttons, keep "card". Dropdown titles align left on every
 -- host (HostBridgeMenu.lua StyleDropdownField).
-function P.SettingFontRole()
-    return theme.SETTING_CARD_ROLE or "card"
-end
+function P.SettingFontRole() return theme.SETTING_CARD_ROLE or "card" end
 function P.StyleMenuControl(widget, role)
     local title, label = HM.GetControlTitle(widget), HM.GetControlLabel(widget)
     role = role or P.SettingFontRole()
@@ -57,6 +63,8 @@ function P.W.Dropdown(parent, label, values, width)
 end
 
 function P.W.SettingsRows(ctx, parent, spec)
+    spec.colGap = spec.colGap or T.spacing.lg -- the host's own default is 18
+    for _, row in ipairs(spec.rows or {}) do if (row.kind or row.type) == "slider" then row.height = row.height or T.sliderRow end end
     local grid = widgets.SettingsRows(ctx, parent, spec)
     if grid then
         for _, widget in pairs(grid.list or grid.controls) do P.StyleMenuControl(widget) end
@@ -77,9 +85,7 @@ P.StylePreviewFont = S.SetStyledFont
 
 -- The Suite Core provider owns history and Workbench payloads alike. Its
 -- decoder also accepts older root-shaped Options points.
-function P.CaptureHistoryState()
-    return Suite.SuiteProfiles.CaptureWorkbenchSkin()
-end
+function P.CaptureHistoryState() return Suite.SuiteProfiles.CaptureWorkbenchSkin() end
 function P.RestoreHistoryState(state)
     local ok = Suite.SuiteProfiles.RestoreWorkbenchSkin(Suite.CopyValue(state), "MSUF2_SUITE_HISTORY")
     if ok then P.Refresh() end
@@ -577,10 +583,7 @@ function P.ResetIcon(parent, size)
     return icon
 end
 -- Hides the title Menu2 puts above a dropdown or segment control.
-function P.HideControlTitle(widget)
-    local title = HM.GetControlTitle(widget)
-    if title then title:Hide() end
-end
+function P.HideControlTitle(widget) local title = HM.GetControlTitle(widget) if title then title:Hide() end end
 
 -- English text; Menu2's font string translates it.
 function P.Text(parent, text, x, y, width, color, role)
@@ -610,17 +613,14 @@ function P.Description(parent, text, x, y, width, title)
     return P.Text(parent, text, x, y, width, nil, "section")
 end
 
-function P.MoveToolbar(label)
-    return Suite.HostBridge.MoveToolbar(M, label)
-end
-function P.BindMoveToolbar(page, parent, label, click, enabled, meta, shown)
-    return Suite.HostBridge.BindMoveToolbar(M, page, parent, label, click, enabled, meta, shown)
-end
+function P.MoveToolbar(label) return Suite.HostBridge.MoveToolbar(M, label) end
+function P.BindMoveToolbar(...) return Suite.HostBridge.BindMoveToolbar(M, ...) end
 
 -- Buttons follow the page's enable rules: pass `enabled` (function) to gate.
 function P.Button(ctx, parent, label, x, y, width, onClick, enabled, meta, options)
-    local height = options and options.height or 26
+    local height = options and options.height or T.controlHeights.button
     local button = T.Button(parent, label, width or 180, height)
+    if not (options and options.height) then button:SetHitRectInsets(0, 0, 0, -T.spacing.optical) end -- 26 high before: same click area
     if options then
         if options.role == "success" then T.SkinSuccessButton(button)
         elseif options.role then T.ApplyButtonRole(button, options.role) end

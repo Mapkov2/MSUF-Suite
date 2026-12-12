@@ -316,7 +316,9 @@ local function Lifecycle(ui)
     if owner:IsVisible() then Activate() end
     ui.header:HookScript("OnSizeChanged", function(_, width)
         if not width or width <= 16 then return end
-        ui.width = math.max(200, width - 16)
+        -- The column's width without its margins, also in a narrow column: the tools wrap and the fields stack
+        -- there (60: the canvas keeps room beside its own margins).
+        ui.width = math.max(60, width - 2 * P.T.spacing.sm)
         ui.viewport:SetWidth(ui.width)
         Refresh(ui)
     end)

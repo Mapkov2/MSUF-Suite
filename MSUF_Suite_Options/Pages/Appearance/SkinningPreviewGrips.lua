@@ -246,7 +246,8 @@ local function PaintFields(ui, preview)
         if data then bar:Field(key, data) end
         if bar.fields[key] then ids[#ids + 1] = key end
     end
-    local width = math.max(200, (preview.section:GetWidth() or 0) - 32)
+    -- The section's width without its margins, also in a narrow column (the fields stack there).
+    local width = math.max(60, (preview.section:GetWidth() or 0) - 2 * P.T.spacing.lg)
     ui.fieldsHeight = bar:ShowFields(ids, width)
     preview.Layout()
 end

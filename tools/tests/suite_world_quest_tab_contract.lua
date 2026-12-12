@@ -254,7 +254,9 @@ local options = {
     RegisterPage = Noop, Text = Noop, QoLHelpText = function() return "" end,
     BuildQoLIndicatorPreview = function(_, _, _, y) return y end, AttachRuleColors = Noop,
     BuildQoLComfortActions = Unchanged, BuildInventoryToolActions = Unchanged, BuildPlanningToolsActions = Unchanged,
-    T = { colors = {} }, Meta = function(_, _, key) assert(key == "action.open") end,
+    -- Menu/Bridge.lua's tokens that QualityOfLife.lua reads for its button step.
+    T = { colors = {}, controlHeights = { button = 24 }, spacing = { xs = 4, md = 12 } },
+    Meta = function(_, _, key) assert(key == "action.open") end,
     Button = function(_, _, label, _, _, _, click, enabled)
         assert(label == "Open world quests")
         option = { click = click, enabled = enabled }

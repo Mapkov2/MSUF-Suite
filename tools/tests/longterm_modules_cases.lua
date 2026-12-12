@@ -901,6 +901,7 @@ local function Widget()
     function f:GetFrameLevel() return self.level end
     function f:SetFrameStrata() end
     function f:SetFrameLevel(v) self.level = v end
+    function f:SetHitRectInsets() end
     created[#created+1] = f
     return f
 end

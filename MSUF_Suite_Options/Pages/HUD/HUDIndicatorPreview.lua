@@ -16,6 +16,8 @@ local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return r
 local EXPORTS = { xpBar = "DrawExperienceBarPreview", skyriding = "DrawSkyridingPreview" }
 local HEIGHTS = { xpBar = 160, skyriding = 230 }
 local ROW, GAP = 24, 6
+-- TOOL: the toolbar's inset, as on every page (left, top and right); SIDE: the stage's and its rows'.
+local TOOL, SIDE = P.PreviewToolbar.INSET, T.spacing.md
 -- The Sample menu: { sample key, menu title, values, label format }.
 local SAMPLES = {
     xpBar = { { "xp", "Experience", { 0, 25, 62, 90, 100 }, "%d%%" }, { "rested", "Rested XP", { 0, 25, 50 }, "%d%%" } },
@@ -201,7 +203,7 @@ local function SampleMenu(ui, menu)
 end
 
 local function ReportHeight(ui)
-    local height = 2 + ui.toolbar.rowHeight + P.PreviewToolbar.BELOW + ui.height + GAP + ROW + (ui.fieldsHeight or 0) + GAP
+    local height = TOOL + ui.toolbar.rowHeight + P.PreviewToolbar.BELOW + ui.height + GAP + ROW + (ui.fieldsHeight or 0) + GAP
     if ui.onHeight and height ~= ui.contentHeight then
         ui.contentHeight = height
         ui.onHeight(height)
@@ -228,7 +230,7 @@ end
 ------------------------------------------------------------------ build
 local function Stage(ui, parent, width, height)
     local stage = CreateFrame("Button", nil, parent)
-    stage:SetPoint("TOPLEFT", ui.toolbar, "BOTTOMLEFT", 0, -P.PreviewToolbar.BELOW)
+    stage:SetPoint("TOPLEFT", ui.toolbar, "BOTTOMLEFT", SIDE - TOOL, -P.PreviewToolbar.BELOW)
     stage:SetSize(width, height)
     stage:SetClipsChildren(true)
     HM.SkipHistoryCheckpoint(stage)
@@ -313,13 +315,13 @@ function Indicator.OpenLayer(ui, anchor)
 end
 
 local function Layout(ui, width)
-    local room = math.floor(width) - 24
+    local room = math.floor(width) - 2 * SIDE
     if room < 1 or room == ui.width then return end
     ui.width, ui.viewport.width = room, room
     ui.stage:SetWidth(room)
     ui.status:SetWidth(room)
     ui.selectionRow:SetWidth(room)
-    ui.toolbar:Layout(room)
+    ui.toolbar:Layout(room + 2 * (SIDE - TOOL))
     ui.geo:SetValuesWidth(room)
     ReportHeight(ui)
     ui.Paint()
@@ -328,7 +330,7 @@ end
 function Indicator.Build(ctx, parent, id, width, onHeight)
     if not EXPORTS[id] then return nil end
     local parentWidth = parent:GetWidth()
-    local room = math.max(1, math.floor(parentWidth > 24 and parentWidth or width) - 24)
+    local room = math.max(1, math.floor(parentWidth > 2 * SIDE and parentWidth or width) - 2 * SIDE)
     local height = HEIGHTS[id]
     local ui = { id = id, ctx = ctx, width = room, height = height, onHeight = onHeight, targets = {},
         viewport = { width = room, height = height }, sample = {} }
@@ -337,9 +339,9 @@ function Indicator.Build(ctx, parent, id, width, onHeight)
     ui.Paint = function() Paint(ui) end
     ui.toolbar = P.PreviewToolbar.New(parent, { sample = { tip = "The example values the preview shows. Nothing is saved.",
         menu = function(menu) SampleMenu(ui, menu) end } })
-    ui.toolbar:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, -2)
+    ui.toolbar:SetPoint("TOPLEFT", parent, "TOPLEFT", TOOL, -TOOL)
     ui.toolbar:Refresh()
-    ui.toolbar:Layout(room)
+    ui.toolbar:Layout(room + 2 * (SIDE - TOOL))
     ui.sampleButton = ui.toolbar.sample
     ui.stage = Stage(ui, parent, room, height)
     local geo = P.HUDPreviewGeometry.New({ module = id, meta = Meta(ui), layer = ui.stage, paint = ui.Paint,

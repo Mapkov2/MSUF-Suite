@@ -434,7 +434,9 @@ local function ClickCanvas(ui)
     if mod and mod.nav then mod.nav.SelectPart(nil) end
 end
 
-local INSET, TOOLBAR_TOP, CANVAS_HEIGHT, BAR_GAP = 16, 4, 186, 8
+-- TOOLBAR_TOP: the toolbar's inset, as on every page (left, top and right); INSET: the sample's and its bars'.
+local INSET, TOOLBAR_TOP, CANVAS_HEIGHT, BAR_GAP = 16, P.PreviewToolbar.INSET, 186, 8
+local TOOLBAR_WIDER = 2 * (INSET - TOOLBAR_TOP)
 
 -- Keep the sample, selection and exact fields inside the editor's current preview column.
 local function Layout(ui, width)
@@ -443,7 +445,7 @@ local function Layout(ui, width)
     ui.width = width
     if changed then
         ui.host:SetWidth(width)
-        ui.toolbar:Layout(width)
+        ui.toolbar:Layout(width + TOOLBAR_WIDER)
         P.PreviewInteraction.SizeBar(ui.selection, width)
         if ui.geo then ui.geo:SetValuesWidth(width) end
     end
@@ -481,7 +483,7 @@ function Preview.Build(ctx, parent, width, id, onHeight)
             if ui.handles then ui.handles:Release() end
             Preview.Stop(ui)
         end })
-    Preview.Tools.Toolbar(ui, parent, width)
+    Preview.Tools.Toolbar(ui, parent, width + TOOLBAR_WIDER)
     ui.selection = P.PreviewInteraction.Bar(ctx, parent, width)
     ui.selection:SetPoint("TOPLEFT", host, "BOTTOMLEFT", 0, -BAR_GAP)
     ui.Layout = Layout

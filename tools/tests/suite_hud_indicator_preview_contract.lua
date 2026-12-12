@@ -70,7 +70,8 @@ end
 function Methods:HasFocus() return self.focused == true end
 function Methods:Click() if self.scripts.OnClick then self.scripts.OnClick(self, "LeftButton") end end
 local NOOP = { "SetClipsChildren", "EnableMouse", "RegisterForClicks", "SetColorTexture", "SetJustifyH",
-    "SetTextColor", "SetHitRectInsets", "SetAutoFocus", "SetMaxLetters", "ClearFocus", "SetDrawLayer", "SetMaxLines" }
+    "SetTextColor", "SetHitRectInsets", "SetAutoFocus", "SetMaxLetters", "ClearFocus", "SetDrawLayer", "SetMaxLines",
+    "SetNonSpaceWrap" }
 for _, name in ipairs(NOOP) do Methods[name] = function() end end
 Widget = function(kind, parent) return setmetatable(Base(kind, parent), { __index = Methods }) end
 UIParent = Widget("Frame")
@@ -116,6 +117,9 @@ P.S = { Config = function(id) return configs[id] end }
 P.Suite = { AnchorPoints = NS.AnchorPoints, PixelLayoutRegion = function(region) return region end, ExperienceBarLayout = NS.ExperienceBarLayout,
     Client = { isForever = false } }
 P.T = { PlayAlpha = function(f) f.played = true end, colors = { text = { 1, 1, 1 }, muted = { .7, .7, .7 }, accent = { 1, .8, .2 } },
+    -- The layout tokens of Menu/Bridge.lua that the loaded menu files read.
+    spacing = { hairline = 1, optical = 2, xs = 4, sm = 8, md = 12, lg = 16, xl = 24, xxl = 32 }, indent = 16,
+    controlHeights = { button = 24, buttonCompact = 22, buttonMini = 20, input = 26, inputCompact = 20, tab = 24 },
     Button = function(parent, text) local button = Widget("Button", parent) button.text = text return button end,
     Font = function(parent, _, text) local label = Widget("FontString", parent) label.text = text return label end }
 P.HM = { GetControlLabel = function(button) return button._msuf2Label end, SkipHistoryCheckpoint = function() end, AllowCombatClick = function() end }

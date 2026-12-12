@@ -42,15 +42,18 @@ local function Enabled(data)
 end
 
 ------------------------------------------------------------------ text field
--- The custom font path: MSUF's text input and the font status line under it.
+-- The custom font path: MSUF's text input and the font status line under it (FIELD_STEP: the title's line of
+-- 24 units, the field, then the gap the line had under the lower field).
+local FIELD_STEP = 24 + T.controlHeights.input + T.spacing.sm
 local function FontPath(env, row, data)
     local skin = Store.Loaded()
     local meta = Store.Placed(data, env.sectionId)
     local input = M.BindTextInputAt(env.ctx, row.frame, data.label, 16, 0, env.controlWidth, data.get, data.set, true, meta)
+    input:SetHeight(T.controlHeights.input)
     P.SetTextPlaceholder(input, "Interface\\AddOns\\MyMedia\\Fonts\\MyFont.ttf")
     row.widgets[#row.widgets + 1] = input
-    if not skin then return -56 end
-    return Kit.FontStatusLine(env.ctx, row.frame, skin, -56, env.controlWidth)
+    if not skin then return -FIELD_STEP end
+    return Kit.FontStatusLine(env.ctx, row.frame, skin, -FIELD_STEP, env.controlWidth)
 end
 
 ------------------------------------------------------------------ placement

@@ -115,7 +115,7 @@ function Tools.Toolbar(ui, parent, width)
         }),
         onHeight = function() if ui.Layout then ui:Layout() end end,
     })
-    ui.toolbar:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, -4)
+    ui.toolbar:SetPoint("TOPLEFT", parent, "TOPLEFT", P.PreviewToolbar.INSET, -P.PreviewToolbar.INSET)
     ui.toolbar:Refresh()
     ui.toolbar:Layout(width)
 end

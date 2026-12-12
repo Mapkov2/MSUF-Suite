@@ -111,7 +111,7 @@ function Properties.Refresh(chat)
     bar:ClearAllPoints()
     if selection and selection:IsShown() then bar:SetPoint("TOPLEFT", selection, "BOTTOMLEFT", 0, -4)
     else bar:SetPoint("TOPLEFT", chat.viewport, "BOTTOMLEFT", 0, -8) end
-    chat.fieldsHeight = bar:ShowFields(ids, math.max(200, chat.width or 200))
+    chat.fieldsHeight = bar:ShowFields(ids, chat.width)
     if chat.onFields then chat.onFields() end
 end
 

@@ -11,7 +11,8 @@ local _, P = ...
 -- Nothing runs per frame: paints follow setting writes (K.Watch), the sample
 -- switch and selection changes; BagsPreviewMotion plays the live samples.
 local ID = "bags"
-local GAP, MARGIN, TOP_PAD = 4, 12, 8
+-- TOP_PAD: the toolbar's inset, as on every page (left, top and right); MARGIN: the fields' under the sample.
+local GAP, MARGIN, TOP_PAD = 4, 12, P.PreviewToolbar.INSET
 -- Height kept for the selection bar (three rows) and the footer line.
 local FIELDS_RESERVE, FOOTER = 3 * 26, 28
 local VIEWS = { { id = "bags", label = "Bags" }, { id = "bank", label = "Bank" } }
@@ -173,7 +174,7 @@ local function Fit(view)
     if view.toolbarWidth ~= width then
         view.toolbarWidth = width
         view.toolbar:Refresh()
-        view.toolbar:Layout(width - 2 * MARGIN)
+        view.toolbar:Layout(width - 2 * TOP_PAD)
     end
     local inner = math.max(260, width - 24)
     local reserve = view.fieldsReserve or FIELDS_RESERVE
@@ -214,7 +215,7 @@ local function BuildBar(view)
             Reflow(view)
         end,
     })
-    view.toolbar:SetPoint("TOPLEFT", view.frame, "TOPLEFT", MARGIN, -TOP_PAD)
+    view.toolbar:SetPoint("TOPLEFT", view.frame, "TOPLEFT", TOP_PAD, -TOP_PAD)
 end
 
 -- Empty space in the pane selects the whole bag window (pattern v2 item 7).

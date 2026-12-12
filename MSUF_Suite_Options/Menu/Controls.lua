@@ -365,6 +365,7 @@ function P.RuleGrid(ctx, parent, pageKey, id, rules, y, width, keyFn, sectionId,
             function() return P.Get(id, Key()) end, function(value) P.Set(id, Key(), value or "") end, true,
             P.Meta(pageKey, id, rule.key, "setting", sectionId))
         P.StyleMenuControl(input)
+        input:SetHeight(T.controlHeights.input)
         P.SetTextPlaceholder(input, rule.placeholder)
         -- The setters count bytes (Suite.lua ValidText): a CJK or Cyrillic
         -- text the box takes is one they take. The limit counts the

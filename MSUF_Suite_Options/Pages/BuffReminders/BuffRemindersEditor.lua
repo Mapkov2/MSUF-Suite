@@ -92,6 +92,7 @@ local function Input(ctx, body, label, y, width, state, key, section)
     local meta = P.Meta(PAGE, ID, "composer." .. key, "ephemeral", PAGE .. "_composer")
     local input = P.M.BindTextInputAt(ctx, body, Tr(label), 16, y, width,
         function() return state[key] end, function(value) state[key] = value or "" end, true, meta)
+    input:SetHeight(P.T.controlHeights.input)
     input:SetMaxBytes(128)
     P.HM.SetSearchTargetPrepare(input, function()
         if key == "item" then state.kind = "item" end
@@ -138,7 +139,7 @@ function Editor.Build(ctx, builder)
             item:SetPoint("TOPLEFT", 0, -130)
             item:SetSize(width + 32, 58)
             Input(ctx, item, "Item ID", 0, width, state, "item", body)
-            local status = P.Text(body, "", 16, -226, width)
+            local status = P.Text(body, "", P.T.indent, -224, width) -- one step (8) under the button above
             P.Button(ctx, body, "Add reminder", 16, -192, width, function()
                 local ok, reason = Editor.Add(state.kind, state.spell, state.item)
                 P.SetTranslatedText(status, Tr(ok and "Added" or reason or "Unavailable"))

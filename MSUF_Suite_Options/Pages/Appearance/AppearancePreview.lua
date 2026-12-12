@@ -578,18 +578,20 @@ local function Layout(preview, fallbackWidth)
     local section = preview.section
     if not section:IsShown() then return end
     local actual = section:GetWidth()
-    local width = math.min(1000, math.max(120, (actual and actual > 100 and actual or fallbackWidth) - 32))
+    local room = (actual and actual > 100 and actual or fallbackWidth) - 32
+    local width = math.min(1000, math.max(120, room))
     local fit = math.min(1.5, width / (preview.samples.NaturalWidth(preview) or STAGE_MAX))
     local scale = preview.viewZoom and preview.viewZoom:Scale(fit) or 1
     local stageWidth = math.max(120, math.min(STAGE_MAX, width / scale))
     preview.inLayout = true
-    -- The toolbar starts 8 px from the left edge and takes the stage's margins.
+    -- The toolbar starts 8 px from the left edge and takes the stage's margins; in a column narrower than the
+    -- smallest stage it keeps to the column and wraps.
     if preview.toolbar then
         if preview.lastZoom ~= scale then
             preview.lastZoom = scale
             preview.toolbar:Refresh()
         end
-        preview.toolbar:Layout(width + 16)
+        preview.toolbar:Layout(math.min(width, room) + 16)
     end
     preview.inLayout = nil
     local top = preview.stageTop

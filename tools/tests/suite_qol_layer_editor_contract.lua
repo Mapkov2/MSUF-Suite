@@ -84,6 +84,8 @@ local moved, hidden, writes, sets = {}, {}, {}, {}
 local controllers = {}
 local combat, profileEpoch = false, 0
 local P = { catalog = catalog, T = { colors = { border = { 0, 0, 0, 1 }, text = { 1, 1, 1 } } }, HM = {}, M = {} }
+-- Menu/Bridge.lua's scale and indent step (PreviewFields reads them).
+P.T.spacing, P.T.indent = { hairline = 1, optical = 2, xs = 4, sm = 8, md = 12, lg = 16 }, 16
 P.EditorTargets = {}
 P.Tr = function(text) return text end
 P.W = { SwitchAt = function(panel, name) return New(panel) end }

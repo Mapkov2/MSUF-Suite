@@ -110,15 +110,16 @@ end
 -- calls below go to it directly, so a wrapper installed later (a test) still
 -- sees one call per logical grid.
 local Rows = P.W.SettingsRows
--- Cell heights of the host grid (CARD_ROW_HEIGHT in MSUF_Menu2_Widgets_PageBuilder.lua).
-local HOST_HEIGHT = { toggle = 30, switch = 30, button = 30, color = 34, slider = 48, dropdown = 48, segment = 48,
+-- Cell heights of the host grid (CARD_ROW_HEIGHT in MSUF_Menu2_Widgets_PageBuilder.lua); a slider takes the Suite's
+-- cell (Menu/Bridge.lua's P.W.SettingsRows).
+local HOST_HEIGHT = { toggle = 30, switch = 30, button = 30, color = 34, slider = P.T.sliderRow, dropdown = 48, segment = 48,
     textinput = 50 }
 local function HostHeight(row) return row.height or HOST_HEIGHT[row.kind or row.type] or 30 end
 
--- The host grid's arithmetic (W.SettingsRows defaults).
+-- The host grid's arithmetic (W.SettingsRows defaults; the column gap is the one Menu/Bridge.lua gives every grid).
 local function Geometry(parent, spec)
     local width = spec.width or ((HM.GetSectionWidth(parent) or 400) - 32)
-    local columns, colGap = math.max(1, spec.columns or 2), spec.colGap or 18
+    local columns, colGap = math.max(1, spec.columns or 2), spec.colGap or P.T.spacing.lg
     return { width = width, columns = columns, colGap = colGap, rowGap = spec.rowGap or 6, x0 = spec.x or 16,
         colW = math.floor((width - colGap * (columns - 1)) / columns) }
 end

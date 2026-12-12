@@ -8,8 +8,10 @@ local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local List = P.ElementList
 local PAD = 6
-local SWITCH_W, SWITCH_H, KNOB_SIZE, KNOB_PAD = 30, 16, 12, 2
-local FILTER_W, FILTER_H, FILTER_PAD = 26, 18, 8
+local SWITCH_W, SWITCH_H, KNOB_SIZE, KNOB_PAD = 30, T.controlHeights.switchList, 12, 2
+-- The filter's track holds its two parts a pixel inside: the parts are mini buttons. FILTER_TOP centres the track
+-- in the list's title line (28 high).
+local FILTER_W, FILTER_H, FILTER_PAD, FILTER_TOP = 26, T.controlHeights.buttonMini + 2, 8, -3
 local SWITCH_BG_ON = { 0.020, 0.090, 0.135, 0.96 }
 local SWITCH_BG_OFF = { 0.085, 0.105, 0.145, 0.96 }
 local SWITCH_EDGE_ON = { 0.160, 0.560, 0.760, 0.86 }
@@ -296,7 +298,7 @@ end
 function List.BuildFilter(panel)
     local holder = PixelLayoutRegion(CreateFrame("Frame", nil, panel))
     holder:SetHeight(FILTER_H)
-    holder:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD - 2, -6)
+    holder:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD - 2, FILTER_TOP)
     local track = holder:CreateTexture(nil, "BACKGROUND")
     track:SetAllPoints(holder)
     track:SetColorTexture(0.30, 0.32, 0.36, 0.55)

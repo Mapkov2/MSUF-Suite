@@ -73,6 +73,7 @@ local function NavigationHUDActions(ctx, details, id, section, y, width)
     local function HasMover(element)
         return Ready() and S.HasOwnedMover and S.HasOwnedMover(id, element)
     end
+    y = y - P.T.spacing.lg   -- the section's colours shortcut stands in the top right corner: the buttons start under it
     P.Button(ctx, details, "Toggle map overlay", 16, y, width, function() P.Suite.ToggleMapOverlay() end,
         Ready, P.Meta(page, id, "action.toggleMap", "action", section))
     local keys = P.Button(ctx, details, "Open Blizzard key bindings", 16, y - 34, width, function()

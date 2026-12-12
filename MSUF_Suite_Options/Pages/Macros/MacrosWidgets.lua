@@ -74,7 +74,9 @@ Page.initializers[#Page.initializers + 1] = function()
     local Page, Helpers, T, HM, Tr = P.MacroPage, P.MacroPage.helpers, P.T, P.HM, P.Tr
     function Page.Button(ui, key, text, x, y, width, callback, enabled)
         local button = Helpers.Remember(ui, "button", key, function()
-            local result = T.Button(ui.body, text, width, 26, { history = false, noSearch = true })
+            local result = T.Button(ui.body, text, width, T.controlHeights.button, { history = false, noSearch = true })
+            -- The page's rows give a button 26 units: it stands centred in them and its click area keeps them.
+            result:SetHitRectInsets(0, 0, -T.spacing.hairline, -T.spacing.hairline)
             result:SetScript("OnClick", function(self)
                 if Page.Active(ui) and self.action then self.action() end
             end)
@@ -83,7 +85,7 @@ Page.initializers[#Page.initializers + 1] = function()
         end)
         button:ClearAllPoints()
         local isTab = key:match("^tab:")
-        button:SetPoint("TOPLEFT", isTab and ui.body or ui.origin, "TOPLEFT", x + (ui.offsetX or 0), y)
+        button:SetPoint("TOPLEFT", isTab and ui.body or ui.origin, "TOPLEFT", x + (ui.offsetX or 0), y - T.spacing.hairline)
         button:SetWidth(width)
         button:SetText(Tr(text))
         local label = HM.GetControlLabel(button)
@@ -149,7 +151,7 @@ Page.initializers[#Page.initializers + 1] = function()
         end)
         edit:ClearAllPoints()
         edit:SetPoint("TOPLEFT", ui.origin, "TOPLEFT", x + 4 + (ui.offsetX or 0), y - (label == "" and 0 or 23))
-        edit:SetSize(width - 8, multiline and 150 or 25)
+        edit:SetSize(width - 8, multiline and 150 or T.controlHeights.input)
         edit.action = callback
         edit:SetText(value or "")
         return edit
