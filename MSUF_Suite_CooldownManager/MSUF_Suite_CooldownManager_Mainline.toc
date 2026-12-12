@@ -2,7 +2,7 @@
 ## Title: MSUF Suite - Cooldown Manager
 ## Notes: Optional cooldown, buff and buff bar manager for Retail and Forever.
 ## Author: Mapko
-## Version: 0.84-beta
+## Version: 0.85-beta
 ## Dependencies: MSUF_Suite, MSUF_Suite_Modules
 ## Group: MSUF_Suite
 ## LoadOnDemand: 1

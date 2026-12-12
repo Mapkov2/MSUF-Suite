@@ -1,5 +1,26 @@
 # MSUF Suite Changelog
 
+## 0.85 Beta - 2026-12-12
+
+Changes since 0.84 Beta. Requires Midnight Simple Unit Frames (MSUF) 7.0+ on Retail or WoW Forever.
+
+### Performance
+
+- Nameplates now listen for changes on the plates they track. The Cooldown Manager limits target and aura updates, and the Damage Meter combines repeated redraw requests.
+- Navigation adjusts how often it updates the map. Chat, objectives, action bars and combat helpers skip more work while their displays are inactive.
+
+### Editors and setup
+
+- Expand or collapse sections in the full settings list. Shared settings appear in the relevant parts while keeping their original reset behavior.
+- Select a minimap part to focus its preview. Adjust more X and Y offsets directly in previews, and see a sample fight while configuring the Damage Meter.
+- Suite Setup now offers a separate switch for Blizzard frames. Use MSUF Edit Mode to move action bars.
+
+### Gameplay and chat
+
+- Filter premade groups beside the listing and refresh results when filters change. Retail presets now enable the Group Finder tools.
+- Choose the order of objective tracker groups and use the arrow keys to browse chat history.
+- Removed Run Summaries and the Adventure Planner's Mythic+ archive.
+
 ## 0.84 Beta - 2026-12-11
 
 Changes since 0.83 Beta. Requires Midnight Simple Unit Frames (MSUF) 7.0+. Supports WoW Retail (including 12.2.0) and WoW Forever.

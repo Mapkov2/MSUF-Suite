@@ -2,7 +2,7 @@
 ## Title: MSUF Suite - Buff Reminders
 ## Notes: Optional Buff Reminders module for MSUF Suite.
 ## Author: Mapko
-## Version: 0.84-beta
+## Version: 0.85-beta
 ## Dependencies: MSUF_Suite, MSUF_Suite_Modules
 ## Group: MSUF_Suite
 ## LoadOnDemand: 1

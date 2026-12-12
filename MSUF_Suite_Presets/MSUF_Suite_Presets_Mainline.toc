@@ -2,7 +2,7 @@
 ## Title: MSUF Suite - Setup presets
 ## Notes: Presets for Suite Setup. Loads only when Suite Setup reads them.
 ## Author: Mapko
-## Version: 0.84-beta
+## Version: 0.85-beta
 ## Dependencies: MSUF_Suite
 ## Group: MSUF_Suite
 ## LoadOnDemand: 1
