@@ -16,6 +16,17 @@ local _, P = ...
 --             auto(setId, key) -> the drawn size while 0 keeps it automatic
 --             (optional; the field shows "Auto")
 --   Fields.Show(owner, setId)   the selected element's set (nil: none)
+--   Fields.ForFeature(owner, ctx, id, parent, y, width, sets, select) -> y
+--     Build for a feature of the Quality of Life page: a search hit reveals the
+--     feature (refused in combat), then select(setId) shows its element
+--   Fields.Without(rules, keys) -> the grid rules: those whose key is not in the
+--     set keys (the keys a preview's fields edit; nil: all rules)
+--   Fields.Write(id, values) -> ok   a drag's values clamped to their rules
+--     (min, max, step); only a change is stored, with the rows' own setter
+--   Fields.Drag(stage, paint, on) -> the handle controller of a static
+--     preview (PreviewInteraction.Handles): no arrow keys, refused in combat,
+--     an OnUpdate only while a drag runs; on.select(handle), on.click(handle,
+--     button, moved)
 --   Fields.Clamp(value, rule, floor) -> value, atLimit
 --   Fields.Uniform(id, key, label, drawn) -> a uniform grip spec for one size
 --     (drawn() resolves an automatic 0 to the drawn size)
@@ -70,6 +81,49 @@ function Fields.Show(owner, setId)
     if not views or owner.sizeShown == setId then return end
     owner.sizeShown = setId
     for key, body in pairs(views) do body:SetShown(key == setId) end
+end
+
+function Fields.ForFeature(owner, ctx, id, parent, y, width, sets, select)
+    local group = P.QoLView.FindFeature(id)
+    return Fields.Build(owner, { ctx = ctx, id = id, page = P.QoLView.GetFeaturePage(group),
+        section = P.QoLView.FeatureSectionId(group), parent = parent, y = y, width = width, sets = sets,
+        prepare = function(set)
+            return function()
+                if P.Combat() or (group and group.reveal and group.reveal(true) == nil) then return false end
+                select(set)
+                return true
+            end
+        end })
+end
+
+function Fields.Without(rules, keys)
+    if not keys then return rules end
+    local grid = {}
+    for _, rule in ipairs(rules) do
+        if not keys[rule.key] then grid[#grid + 1] = rule end
+    end
+    return grid
+end
+
+function Fields.Write(id, values)
+    if P.Combat() then return false end
+    local rules, changed, count, last = P.catalog[id].rules, {}, 0, nil
+    for key, value in pairs(values) do
+        local clamped = Fields.Clamp(value, rules[key])
+        if clamped ~= P.Get(id, key) then changed[key], count, last = clamped, count + 1, key end
+    end
+    if count == 0 then return false end
+    if count == 1 then return P.Set(id, last, changed[last]) end
+    return P.SetMany(id, changed)
+end
+
+function Fields.Drag(stage, paint, on)
+    return P.PreviewInteraction.Handles({ frame = stage, Paint = paint }, {
+        owner = stage, keys = false, keep = true, manualDrag = true, click = on.click, select = on.select,
+        pointerHeld = IsMouseButtonDown and function() return IsMouseButtonDown("LeftButton") end,
+        combat = function() return P.Combat() or not stage:IsVisible() end,
+        mark = function(handle, selected) P.PreviewInteraction.Outline(handle, selected) end,
+    })
 end
 
 function Fields.Clamp(value, rule, floor)

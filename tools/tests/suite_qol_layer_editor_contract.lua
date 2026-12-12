@@ -1,6 +1,8 @@
 -- The shared Quality of Life layer editor (MSUF_Suite_Options/Pages/
 -- QoLLayerEditor.lua) for battle resurrection and the minimal loot window:
--- battle resurrection keeps its rail (it toggles <key>Shown); the loot window
+-- battle resurrection keeps its rail (it toggles <key>Shown) and edits each
+-- layer's exact X/Y and the display's screen position in searchable fields
+-- under it (no grid row); the loot window
 -- has the current preview UX (owner 2026-12-01): no rail, the profile decides
 -- what is drawn, a click selects the layer and its settings tab follows, sizes
 -- are grips and fields under the X/Y bar (never a grid row). Targets cover the
@@ -427,10 +429,28 @@ profile.lootWindow.feed = true
 local battleUI = { stage = New(), targets = {}, width = 300, height = 190, ctx = {}, Paint = function() end }
 P.BattleResEditor.BuildRail(battleUI, New(), -20, 300)
 Check(battleUI.selectedLayer == "background" and not battleUI.offsetBar, "battle resurrection must retain its existing editor")
+-- UX11: each layer's X/Y is a pair of searchable fields under the rail (QoLPreviewFields), never a grid row.
+for _, layer in ipairs(catalog.battleRes.layers) do
+    for _, axis in ipairs({ "X", "Y" }) do
+        local key = layer[1] .. axis
+        local box = battleUI.sizeBoxes and battleUI.sizeBoxes[key]
+        Check(box and box.searchMeta.settingKey == "msufsuite.battleRes." .. key and box.prepare,
+            key .. " needs one searchable exact field under the battle resurrection preview")
+        Check(box and box.data.min == catalog.battleRes.rules[key].min and box.data.max == catalog.battleRes.rules[key].max,
+            key .. " field must keep the rule's range")
+        Check(catalog.battleRes.rules[key].searchSection == layer[2] and not catalog.battleRes.rules[key].hidden,
+            key .. " must stay searchable under its layer's name")
+    end
+end
+Check(battleUI.sizeShown == "background" and battleUI.sizeViews.background.shown and not battleUI.sizeViews.timer.shown,
+    "the selected layer's X/Y fields must show, one layer at a time")
 local battleRules = {}
 P.BattleResEditor.BuildProperties(battleUI, New(), -100, 300, "suite_qualityOfLife", "section", function(entries)
     for _, entry in ipairs(entries) do battleRules[entry.rule.key] = entry.rule end
 end)
+for key in pairs(battleRules) do
+    Check(not key:match("^%l+[XY]$"), "a battle resurrection layer offset is still a grid row: " .. key)
+end
 for _, key in ipairs({ "count", "maximum", "timer" }) do
     local rule = battleRules[key .. "Point"]
     Check(rule and rule.section == "battle_res_" .. key and rule.default == 1
@@ -448,6 +468,35 @@ Check(battleUI.targets.border.level < battleUI.targets.icon.level and battleMove
     "battle resurrection layers must keep their order and stay movable")
 battleMoves.title.info.follow(nil, 2, 1)
 Check(moved[2][1] == "battleRes" and moved[2][2] == "title", "battle resurrection drags must reach its runtime")
+Check(battleMoves.timer.write(500.4, -500) and profile.battleRes.timerX == 160 and profile.battleRes.timerY == -120,
+    "a battle resurrection drag must write clamped, rounded offsets")
+Check(battleUI.targets.timer.scripts.OnKeyDown ~= nil, "a selected battle resurrection layer must take the arrow keys")
+battleUI.moves:Select(battleUI.targets.title)
+Check(battleUI.selectedLayer == "title" and battleUI.sizeShown == "title", "a click on a layer must show its X/Y fields")
+local timerY = battleUI.sizeBoxes.timerY
+Check(timerY.prepare() and battleUI.moves:Selected() == battleUI.targets.timer and battleUI.selectedLayer == "timer"
+    and battleUI.sizeShown == "timer" and battleUI.layerPanels.timer.shown, "a search hit must select its layer and show its field")
+local before = #sets
+Check(timerY.data.set(40) and profile.battleRes.timerY == 40 and #sets == before + 1 and sets[#sets][2] == "timerY",
+    "the exact field must write its offset through the setting's own write")
+-- UX11: the display's screen position is an always shown pair of fields under the layer fields, not a row.
+local screen = battleUI.screenFields
+for _, key in ipairs({ "x", "y" }) do
+    local box, rule = screen and screen.sizeBoxes[key], catalog.battleRes.rules[key]
+    Check(box and box.searchMeta.settingKey == "msufsuite.battleRes." .. key and box.prepare and box.prepare()
+        and box.data.min == rule.min and box.data.max == rule.max and not rule.hidden,
+        "the battle resurrection screen " .. key .. " needs one searchable field in its rule's range")
+end
+Check(screen.sizeShown == "screen" and screen.sizeViews.screen.shown and battleUI.sizeShown == "timer",
+    "the screen fields must show beside the selected layer's fields")
+local main = P.QoLPreviewFields.Without(P.SectionRules("battleRes", "battle_res"), battleUI.inFields)
+local mainKeys = {}
+for _, rule in ipairs(main) do mainKeys[rule.key] = true end
+Check(mainKeys.scale and mainKeys.point and not mainKeys.x and not mainKeys.y,
+    "the screen position must leave the feature's grid while its fields edit it")
+before = #sets
+Check(screen.sizeBoxes.y.data.set(-3000) and profile.battleRes.y == -3000 and #sets == before + 1 and sets[#sets][2] == "y",
+    "the screen field must write through the setting's own write")
 
 ------------------------------------------------------------------ page wiring
 local function Read(path)
@@ -464,6 +513,9 @@ Check(page:find("spec and spec.layers", 1, true) and not page:find("P.catalog.ba
 local details = Read("MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLife.lua")
 Check(details:find("if P.QoLLayerSection(group.id, section.key) then break end", 1, true),
     "the feature grid must leave layer sections to the editor")
+Check(details:find("or preview and P.QoLPreviewFields.Without(section.rules, preview.inFields)", 1, true)
+    and details:find("BuildSettingRows(ctx, details, group, sectionId, y, width, sections, keywords, preview)", 1, true),
+    "the feature grid must leave the keys the preview's fields edit to them")
 local preview = Read("MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifePreview.lua")
 Check(preview:find('lootWindow = "DrawLootWindowPreview"', 1, true) and preview:find("ui.stage[ui.editor.view]", 1, true),
     "the preview must draw the loot window and bind any editor to its own view")

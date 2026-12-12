@@ -14,11 +14,17 @@ local SECTION_TAB = {
 local BLIZZARD = { hideBlizzard = true, hideBlizzardWorldText = true }
 local COMBAT = { showCombatState = true, combatSide = true, combatColor = true }
 local GAINS = { "showXP", "showLevelUp", "showReputation", "showHonor", "showPower" }
+local Fields = P.QoLPreviewFields
+-- The preview's lanes and nameplate: drags and the fields under it edit these, not rows (UX11). The lane
+-- anchors are FloatingTextDisplay's sides 2 (left) and 3 (right).
+local IN_PREVIEW = { sideOffset = true, screenY = true, offset = true }
+local PLATE, LANE_SIDES = "plate", { [-1] = 2, [1] = 3 }
+local SETS = { { key = "lanes", keys = { "sideOffset", "screenY" } }, { key = PLATE, keys = { "offset" } } }
 
-local function GroupRules(sections)
+local function GroupRules(sections, inPreview)
     local groups = { appearance = {}, hits = {}, gains = {}, combat = {}, blizzard = {} }
     for _, section in ipairs(sections) do
-        for _, rule in ipairs(section.rules) do
+        for _, rule in ipairs(Fields.Without(section.rules, inPreview)) do
             local tab = BLIZZARD[rule.key] and "blizzard" or COMBAT[rule.key] and "combat"
                 or SECTION_TAB[section.key] or "appearance"
             local rules = groups[tab]
@@ -98,9 +104,67 @@ local function BuildBlizzardSettings(view, body, panels, rules, prepare)
     end
 end
 
+-- A drag handle over the preview. read() -> its x, y; values(x, y) -> the settings that position means.
+local function AddHandle(editor, key, parent, level, read, values)
+    local preview, rules = editor.preview, P.catalog[ID].rules
+    local handle = CreateFrame("Button", nil, parent)
+    handle:SetFrameLevel(preview.content:GetFrameLevel() + level)
+    handle.set = key == PLATE and PLATE or "lanes"
+    P.HM.SkipHistoryCheckpoint(handle)
+    local function At(drawn, name) return (Fields.Clamp(drawn[name] or P.Get(ID, name), rules[name])) end
+    editor.moves:Add(key, handle, read, function(x, y) return Fields.Write(ID, values(x, y)) end, {
+        follow = function(_, dx, dy)
+            local x, y = read()
+            local drawn = values(x + dx, y + dy)
+            preview.Move(At(drawn, "sideOffset"), At(drawn, "screenY"), At(drawn, "offset"))
+        end })
+    return handle
+end
+
+local function PlaceLanes(editor)
+    local preview = editor.preview
+    local placed = preview.laneHeight ~= nil and preview.display ~= nil
+    for side, handle in pairs(editor.lanes) do
+        if placed then
+            handle:ClearAllPoints()
+            handle:SetPoint(side < 0 and "RIGHT" or "LEFT", preview.display.sides[LANE_SIDES[side]], "CENTER")
+            handle:SetSize(preview.laneWidth, preview.laneHeight)
+        end
+        handle:SetShown(placed)
+    end
+end
+
+-- A drag on a lane moves both (they mirror); a drag on the nameplate sets the enemy hits' offset.
+local function BuildPreviewEditor(view, body, y, preview)
+    local editor = { preview = preview, lanes = {} }
+    editor.moves = Fields.Drag(preview.stage, function() end, { select = function(handle)
+        Fields.Show(editor, handle and handle.set or "lanes")
+    end })
+    for side in pairs(LANE_SIDES) do
+        editor.lanes[side] = AddHandle(editor, side < 0 and "left" or "right", preview.content, 20,
+            function() return side * P.Get(ID, "sideOffset"), P.Get(ID, "screenY") end,
+            function(x, laneY) return { sideOffset = side * x, screenY = laneY } end)
+    end
+    editor.plate = AddHandle(editor, PLATE, preview.plate, 21, function() return 0, -P.Get(ID, "offset") end,
+        function(_, plateY) return { offset = -plateY } end)
+    editor.plate:SetAllPoints(preview.plate)
+    y = Fields.ForFeature(editor, view.ctx, ID, body, y, view.width, SETS, function(set)
+        local handle = set == PLATE and editor.plate or editor.lanes[-1]
+        editor.moves:Select(handle:IsVisible() and handle or nil)
+        Fields.Show(editor, set)
+    end)
+    Fields.Show(editor, "lanes")
+    -- The preview paints on show and on every refresh before these run (its scripts and refresher come first).
+    preview.stage:HookScript("OnShow", function() PlaceLanes(editor) end)
+    P.M.TrackRefresh(view.ctx, function() PlaceLanes(editor) end)
+    PlaceLanes(editor)
+    return y - 8
+end
+
 function P.BuildFloatingCombatTextSettings(ctx, body, y, width, page, section, sections, preview, register, resize)
     local view = { ctx = ctx, width = width, page = page, section = section, register = register }
-    local groups = GroupRules(sections)
+    if preview then y = BuildPreviewEditor(view, body, y, preview) end
+    local groups = GroupRules(sections, preview and IN_PREVIEW)
     local values, panels = P.MenuWorkspace.FeatureTabPanels(body, width, TABS)
     local choose
     for _, tab in ipairs(TABS) do

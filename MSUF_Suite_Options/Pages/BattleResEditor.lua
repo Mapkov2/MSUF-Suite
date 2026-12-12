@@ -11,7 +11,7 @@ local function Region(view, key)
 end
 
 P.BattleResEditor = P.QoLLayerEditor("battleRes", {
-    view = "suiteBattleResPreview", region = Region, behind = 2,
+    view = "suiteBattleResPreview", region = Region, behind = 2, fields = true, screen = { "x", "y" },
     move = function(view, key, x, y) S.MoveBattleResPreviewLayer(view, key, x, y) end,
     hide = function(stage) S.HideBattleResPreview(stage) end,
     -- Blizzard's cooldown frame draws at its own scale.

@@ -13,6 +13,11 @@ local _, P = ...
 --   initial            the layer selected first (default: the first layer)
 --   scale(view, region)  the scale of a region drawn at its own (optional)
 --   offsets            show the host's exact X/Y controls for movable layers
+--   fields             the exact X/Y of each movable layer as searchable fields
+--                      under the rail (QoLPreviewFields.lua), not grid rows
+--   screen = { keys }  with fields: the whole display's screen offsets as fields
+--                      under them (the sample has no screen to drag on; Edit Mode
+--                      moves the display), not rows of the feature's own grid
 --   previewLayers      keep layer-rail visibility in the preview
 --   rail = false       no "Preview Layers" rail: the preview draws exactly what
 --                      the layers' own switches turn on, and the X/Y bar has no
@@ -20,7 +25,7 @@ local _, P = ...
 --   extras(ui, parent, y, width) -> y   more preview tools under the X/Y bar
 --   selected(ui, handle)   after a selection change
 --   bound(ui, host, view)  after every paint (targets placed)
-local Interaction = P.PreviewInteraction
+local Interaction, Fields = P.PreviewInteraction, P.QoLPreviewFields
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local CANVAS = { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 }
 
@@ -41,6 +46,7 @@ local function Select(editor, ui, key)
         if ui.layerButtons then Interaction.Outline(ui.layerButtons[index], layer[1] == key, 1) end
         if ui.layerPanels then ui.layerPanels[layer[1]]:SetShown(layer[1] == key) end
     end
+    if editor.spec.fields and ui.sizeViews then Fields.Show(ui, key) end
 end
 
 local function PreviewConfig(editor, ui, config)
@@ -108,6 +114,23 @@ local function BuildOffsetBar(editor, ui, parent, y, width)
     return y - bar:GetHeight() - 8
 end
 
+-- One X/Y set per movable layer; the selected layer's shows. The screen set always shows.
+local function BuildOffsetFields(editor, ui, parent, y, width)
+    local sets = {}
+    for _, layer in ipairs(editor.layers) do
+        if not layer.fixed then sets[#sets + 1] = { key = layer[1], keys = { layer[1] .. "X", layer[1] .. "Y" } } end
+    end
+    y = Fields.ForFeature(ui, ui.ctx, editor.id, parent, y, width, sets, function(key) Focus(editor, ui, key) end)
+    Fields.Show(ui, ui.selectedLayer)
+    ui.inFields = editor.inFields
+    if not editor.spec.screen then return y end
+    ui.screenFields = {}
+    y = Fields.ForFeature(ui.screenFields, ui.ctx, editor.id, parent, y, width,
+        { { key = "screen", keys = editor.spec.screen } }, function() end)
+    Fields.Show(ui.screenFields, "screen")
+    return y
+end
+
 local function BuildRail(editor, ui, parent, y, width)
     local id = editor.id
     ui.stage:SetBackdrop(CANVAS)
@@ -140,7 +163,18 @@ local function BuildRail(editor, ui, parent, y, width)
     Select(editor, ui, editor.spec.initial or editor.layers[1][1])
     y = y - ui.chips:GetHeight() - 8
     if editor.spec.offsets then y = BuildOffsetBar(editor, ui, parent, y, width) end
+    if editor.spec.fields then y = BuildOffsetFields(editor, ui, parent, y, width) end
     return y
+end
+
+-- The keys the fields under the rail edit: no grid shows them (Fields.Without).
+local function FieldKeys(editor)
+    local keys = {}
+    for _, layer in ipairs(editor.layers) do
+        if not layer.fixed then keys[layer[1] .. "X"], keys[layer[1] .. "Y"] = true, true end
+    end
+    for _, key in ipairs(editor.spec.screen or {}) do keys[key] = true end
+    return keys
 end
 
 local function BuildProperties(editor, ui, parent, y, width, page, section, register)
@@ -153,7 +187,7 @@ local function BuildProperties(editor, ui, parent, y, width, page, section, regi
         panel:SetWidth(width + 32)
         local title = P.Text(panel, label, 16, 0, width, P.T.colors.text)
         local top = -math.max(16, math.ceil(title:GetStringHeight() or 16)) - 6
-        local bottom, entries = P.RuleGrid(ui.ctx, panel, page, editor.id, layer.rules, top, width,
+        local bottom, entries = P.RuleGrid(ui.ctx, panel, page, editor.id, Fields.Without(layer.rules, ui.inFields), top, width,
             nil, section, nil, nil, true)
         register(entries, function() Focus(editor, ui, key) end)
         panel:SetHeight(-bottom)
@@ -217,7 +251,7 @@ local function AddTarget(editor, ui, host, view, layer, priority)
     ui.moves:Add(key, target, Read, movable and Write or nil, {
         follow = movable and Follow or nil, scale = function() return host:GetEffectiveScale() end,
     })
-    if movable and ui.offsetBar then
+    if movable and (ui.offsetBar or editor.spec.fields) then
         target:SetScript("OnKeyDown", function(frame, pressed)
             if not P.Combat() then return ui.moves:Key(frame, pressed) end
         end)
@@ -290,6 +324,7 @@ end
 -- editor.Bind(ui, host, ui.stage[editor.view], config) and editor.Release(ui).
 function P.QoLLayerEditor(id, spec)
     local editor = { id = id, spec = spec, view = spec.view, layers = P.catalog[id].layers }
+    if spec.fields then editor.inFields = FieldKeys(editor) end
     editor.BuildRail = function(...) return BuildRail(editor, ...) end
     editor.BuildProperties = function(...) return BuildProperties(editor, ...) end
     editor.PreviewConfig = function(...) return PreviewConfig(editor, ...) end

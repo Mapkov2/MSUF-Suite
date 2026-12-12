@@ -96,6 +96,8 @@ B.Section("floatingCombatText", "floating_combat_text_hits", "Enemy hits", {
     Bool("hideBlizzard", "Hide Blizzard damage numbers", forever),
     Number("offset", "Vertical offset", 5, 0, 60),
 })
+-- "Vertical offset" alone matches other settings: search names the enemy hits.
+NS.SuiteCatalog.floatingCombatText.rules.offset.searchSection = "Enemy hits"
 local xpGains = B.Tooltip(Bool("showXP", "XP gains (Suite)", false),
     "Show Suite XP in addition to Blizzard's XP text.")
 local xpPlacement = Choice("xpSide", "XP placement", 1, { "Progression placement", "Left", "Right" })

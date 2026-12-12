@@ -46,7 +46,7 @@ local configs = { lootRolls = { enabled = false, width = 380, height = 182, scal
     actionTracker = { enabled = false, width = 360, height = 120, scale = 200 },
     battleRes = { enabled = false, width = 120, height = 48, scale = 200 },
     enemyCastStack = { enabled = false, width = 320, height = 180, scale = 200 },
-    glimmer = { enabled = false, width = 160, height = 120 },
+    glimmer = { enabled = false, width = 160, height = 120, offsetY = -20 },
     lootWindow = { enabled = false, width = 240, height = 140, scale = 200 } }
 local combat, loads, draws, skips, glimmerHides = true, 0, 0, 0, 0
 local available = true
@@ -75,15 +75,46 @@ for id, key in pairs({ lootRolls = "width", xpBar = "displayStyle", skyriding = 
     battleRes = "scale", enemyCastStack = "rowHeight", glimmer = "size", lootWindow = "width" }) do
     P.catalog[id] = { rules = { [key] = { label = key } } }
 end
+P.catalog.glimmer.rules.offsetY = { key = "offsetY", label = "Vertical offset", default = -20, min = -120, max = 120, step = 2 }
 function P.W.SettingsRows() error("sample sliders must not enter profile bindings/history") end
 -- Scene loading and viewport policy are isolated here. The real-menu XP
 -- editor contract exercises text handles and their actual property controls.
 P.XPBarPreviewEditor = { Bind = function() end, Build = function(_, _, y) return y end }
 P.LootRollPreviewEditor = { Bind = function() end, Build = function(_, _, y) return y end }
+-- UX11: Glimmer's offset is a drag on the effect and a field under the stage (QoLPreviewFields.lua, real).
+local handles, fieldSets, sets, opened, moves = {}, {}, {}, {}, {}
+P.PreviewInteraction = { Outline = function() end, Handles = function(host, opts)
+    local controller = { host = host, opts = opts, entries = {} }
+    function controller:Add(key, region, read, write, info)
+        self.entries[key] = { region = region, read = read, write = write, info = info }
+    end
+    handles[#handles + 1] = controller
+    return controller
+end }
+P.Get = function(id, key) return configs[id][key] end
+P.Set = function(id, key, value)
+    sets[#sets + 1] = { id, key, value }
+    configs[id][key] = value
+    return true
+end
+P.QoLView = { FindFeature = function(id) return { id = id, reveal = function() return true end } end,
+    GetFeaturePage = function() return "suite_qualityOfLife" end, FeatureSectionId = function() return "section" end }
+P.Meta = function(_, id, key) return { settingKey = "msufsuite." .. id .. "." .. key } end
+P.M.SearchBridge = { OpenSearchTarget = function(_, _, _, _, _, exact)
+    opened[#opened + 1] = exact.settingKey
+    return true, true, true
+end }
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/QualityOfLife/QoLPreviewFields.lua"))("MSUF_Suite_Options", P)
+P.QoLPreviewFields.Build = function(owner, spec)
+    fieldSets[#fieldSets + 1] = { owner = owner, spec = spec }
+    owner.sizeViews = { [spec.sets[1].key] = Widget() }
+    return spec.y - 30
+end
 local function Draw(parent, config, sample, viewport)
     draws = draws + 1
     assert(config.enabled == false, "preview enabled a disabled module")
     parent.host = parent.host or Widget(parent)
+    parent.host.effect = parent.host.effect or Widget(parent.host)
     parent.host:SetSize(config.width, config.height + 23)
     parent.host:SetScale(viewport.scale * math.min(1, viewport.width / (config.width * viewport.scale),
         viewport.height / ((config.height + 23) * viewport.scale)))
@@ -98,6 +129,7 @@ C_AddOns = { LoadAddOn = function(name)
     S.DrawLootRollPreview, S.DrawLootWindowPreview = Draw, Draw
     S.DrawGlimmerPreview = Draw
     S.HideGlimmerPreview = function() glimmerHides = glimmerHides + 1 end
+    S.MoveGlimmerPreview = function(_, offsetY) moves[#moves + 1] = offsetY end
 end }
 assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewCanvas.lua"))("MSUF_Suite_Options", P)
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifePreview.lua"))("MSUF_Suite_Options", P)
@@ -148,6 +180,33 @@ for _, width in ipairs({ 260, 720 }) do
 end
 assert(loads == 1, "preview repeatedly loaded its renderer")
 assert(glimmerHides == 2, "Glimmer preview did not release on hide at both widths")
+do
+    local ctx = { refresh = {} }
+    P.BuildQoLIndicatorPreview(ctx, Widget(UIParent), "glimmer", 720, -42)
+    local ui, built = ctx.qolIndicatorPreviews.glimmer, fieldSets[#fieldSets]
+    assert(built and built.owner == ui and built.spec.id == "glimmer" and #built.spec.sets == 1 and built.spec.sets[1].keys[1] == "offsetY"
+        and #built.spec.sets[1].keys == 1 and ui.inFields.offsetY and ui.sizeShown == "effect",
+        "Glimmer's vertical offset needs its field under the preview in place of its row")
+    assert(built.spec.prepare("effect")() == true, "a search hit on the Glimmer offset field did not reveal the feature")
+    local controller = handles[#handles]
+    local entry = controller.entries.effect
+    assert(entry and entry.info.select == false and entry.region.allPoints == ui.stage.host.effect
+        and controller.opts.keys == false and controller.opts.manualDrag, "Glimmer's effect is not a drag handle")
+    local x, y = entry.read()
+    assert(x == 0 and y == -20)
+    entry.info.follow(entry.region, 9, 7)
+    assert(moves[#moves] == -12, "a Glimmer drag must draw the stepped offset live, vertically only")
+    assert(entry.write(50, 500) and configs.glimmer.offsetY == 120 and sets[#sets][2] == "offsetY",
+        "a Glimmer drag must write its offset within the rule's range")
+    assert(entry.write(0, -33) and configs.glimmer.offsetY == -32 and not entry.write(0, -32), "a Glimmer drag ignores the step")
+    controller.opts.click(entry.region, "LeftButton", true)
+    assert(#opened == 0, "a drag on the Glimmer effect opened a setting")
+    controller.opts.click(entry.region, "LeftButton", false)
+    assert(opened[#opened] == "msufsuite.glimmer.size", "a click on the Glimmer effect no longer opens its size")
+    combat = true
+    assert(not entry.write(0, 10) and configs.glimmer.offsetY == -32, "a Glimmer drag wrote in combat")
+    combat = false
+end
 P.Suite.Client.isForever = true
 for _, id in ipairs({ "skyriding", "battleRes", "enemyCastStack" }) do
     assert(P.BuildQoLIndicatorPreview({ refresh = {} }, Widget(), id, 720, -42) == -42)

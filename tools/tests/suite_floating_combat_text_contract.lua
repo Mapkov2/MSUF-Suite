@@ -299,6 +299,22 @@ assert(allocated < 0.25, "Warm all-hits path allocated Lua data")
 -- above: 3,619 Stop plus 3,653 Play calls).
 assert(animationCalls.Restart - restarted == 96 and animationCalls.Stop == stopped
     and animationCalls.Play == played, "A recycled line was stopped and played instead of restarted")
+-- UX11: the options preview's drags re-place the mirrored lanes and the nameplate lines (FloatingTextDisplay).
+do
+    local plateLine
+    for _, each in ipairs(D.slots) do
+        if each.anchor and each.motion == 1 then plateLine = each end
+    end
+    local offset, step = D.offset, D.placements[1].step
+    D:SetPlateOffset(offset + 17)
+    assert(plateLine and plateLine.frame.y == offset + 17 + plateLine.row * step and plateLine.frame.anchor == plateLine.anchor,
+        "a preview drag did not move the nameplate lines")
+    D:SetPlateOffset(offset)
+    D:PlaceSides(200, -12)
+    assert(D.sides[2].x == -200 and D.sides[3].x == 200 and D.sides[2].y == -12 and D.sides[3].y == -12,
+        "the preview's lanes must mirror")
+    D:PlaceSides(M.config.sideOffset, M.config.screenY)
+end
 Hit("target")
 Hit("nameplate2")
 Hit("nameplate3")

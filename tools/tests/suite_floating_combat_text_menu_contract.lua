@@ -17,6 +17,10 @@ function Frame:GetParent() return self.parent end
 function Frame:ClearAllPoints() end
 function Frame:SetPoint(...) self.anchor = { ... } end
 function Frame:HookScript(script, callback) self[script] = callback end
+function Frame:SetFrameLevel(level) self.level = level end
+function Frame:GetFrameLevel() return self.level or 1 end
+function Frame:SetSize(width, height) self.width, self.height = width, height end
+function Frame:SetAllPoints(region) self.all = region end
 CreateFrame = function(_, _, parent) return New(parent) end
 
 local SECTION_NAMES = { "floating_combat_text", "floating_combat_text_hits", "floating_combat_text_gains" }
@@ -39,7 +43,7 @@ local function Run(forever)
         sections[#sections + 1] = { key = section, rules = rules }
     end
 
-    local actions, batches, controls, sizes, sampleTabs = {}, {}, {}, {}, {}
+    local actions, batches, controls, sizes, sampleTabs, sets = {}, {}, {}, {}, {}, {}
     local combat, choose, picker, tabs = false
     local P = { catalog = ns.SuiteCatalog, Tr = ns.Text, M = {} }
     P.Combat = function() return combat end
@@ -49,6 +53,7 @@ local function Run(forever)
         assert(id == ID and not combat)
         batches[#batches + 1] = batch
         for key, value in pairs(batch) do values[key] = value end
+        return true
     end
     P.Button = function(_, panel, label, _, _, _, onClick, enabled)
         local button = New(panel)
@@ -69,11 +74,45 @@ local function Run(forever)
         picker, tabs, choose = state, items, select
         return New(state.header), select
     end
-    Load("MSUF_Suite_Options/Pages/FloatingCombatTextSettings.lua", P)
-    local preview = { BuildSamples = function(_, tab, y)
-        sampleTabs[tab] = true
-        return tab == "appearance" and y or y - 29
+    -- UX11: the preview's drags and fields (QoLPreviewFields.lua, real) edit the lanes and the enemy hits' offset.
+    local handles, built, moved = {}, nil, nil
+    P.Set = function(id, key, value)
+        assert(id == ID and not combat)
+        sets[#sets + 1] = key
+        values[key] = value
+        return true
+    end
+    P.HM = { SkipHistoryCheckpoint = function() end }
+    P.M.TrackRefresh = function(_, refresh) P.refresh = refresh end
+    P.QoLView = { FindFeature = function(id) return { id = id, reveal = function() return true end } end,
+        GetFeaturePage = function() return "gameplay" end, FeatureSectionId = function() return "fct" end }
+    P.PreviewInteraction = { Outline = function() end, Handles = function(_, opts)
+        local controller = { opts = opts, entries = {} }
+        function controller:Add(key, region, read, write, info)
+            self.entries[key] = { region = region, read = read, write = write, info = info }
+        end
+        function controller:Select(region)
+            self.selected = region
+            opts.select(region)
+        end
+        handles[#handles + 1] = controller
+        return controller
     end }
+    Load("MSUF_Suite_Options/Pages/QualityOfLife/QoLPreviewFields.lua", P)
+    P.QoLPreviewFields.Build = function(owner, spec)
+        built, owner.sizeViews = { owner = owner, spec = spec }, {}
+        for _, set in ipairs(spec.sets) do owner.sizeViews[set.key] = New() end
+        return spec.y - 30
+    end
+    Load("MSUF_Suite_Options/Pages/FloatingCombatTextSettings.lua", P)
+    local content = New()
+    local preview = { stage = New(), content = content, plate = New(content), laneWidth = 60, laneHeight = 120,
+        display = { sides = { [2] = New(content), [3] = New(content) } },
+        Move = function(...) moved = { ... } end,
+        BuildSamples = function(_, tab, y)
+            sampleTabs[tab] = true
+            return tab == "appearance" and y or y - 29
+        end }
     local bottom = P.BuildFloatingCombatTextSettings({}, New(), -330, 540, "gameplay", "fct", sections, preview,
         function(entries, prepare)
             for _, entry in ipairs(entries) do
@@ -82,7 +121,14 @@ local function Run(forever)
                 controls[key] = { widget = entry.widget, prepare = prepare }
             end
         end, function(height) sizes[#sizes + 1] = height end)
-    for key in pairs(values) do assert(controls[key], "lost setting " .. key) end
+    local inPreview = { sideOffset = "lanes", screenY = "lanes", offset = "plate" }
+    for key in pairs(values) do
+        local set = inPreview[key]
+        assert(set and not controls[key] or controls[key], "lost setting " .. key)
+    end
+    assert(built and built.spec.id == ID and built.spec.sets[1].key == "lanes" and built.spec.sets[1].keys[1] == "sideOffset"
+        and built.spec.sets[1].keys[2] == "screenY" and built.spec.sets[2].keys[1] == "offset" and built.owner.sizeShown == "lanes",
+        "the lanes and the enemy hits' offset need their fields under the preview in place of their rows")
     assert(#tabs == 4 and picker.selected == "appearance" and bottom < -330)
     assert(sampleTabs.appearance and sampleTabs.hits and sampleTabs.gains and sampleTabs.combat)
     assert(controls.font.widget:IsVisible() and not controls.showHits.widget:IsVisible())
@@ -134,8 +180,56 @@ local function Run(forever)
     combat = true
     enable.click()
     assert(#batches == 2 and not enable.enabled(), "combat must block profile writes")
+    combat = false
+    local moves = handles[#handles].entries
+    local left, right, plate = moves.left, moves.right, moves.plate
+    assert(left.region.anchor[1] == "RIGHT" and left.region.anchor[2] == preview.display.sides[2]
+        and right.region.anchor[2] == preview.display.sides[3] and right.region.width == 60 and left.region.height == 120
+        and plate.region.all == preview.plate, "the drag handles do not cover the lanes and the nameplate")
+    local x, y = left.read()
+    assert(x == -124 and y == 0)
+    left.info.follow(left.region, -10, 6)
+    assert(moved[1] == 134 and moved[2] == 6 and moved[3] == 5, "a lane drag must draw both lanes live")
+    assert(left.write(-201, 31) and values.sideOffset == 202 and values.screenY == 32,
+        "a lane drag must write both values on the rule's step")
+    assert(right.write(500, -500) and values.sideOffset == 360 and values.screenY == -220,
+        "a lane drag must stay within the rules' ranges")
+    x, y = plate.read()
+    assert(x == 0 and y == -5)
+    plate.info.follow(plate.region, 3, -4)
+    assert(moved[1] == 360 and moved[3] == 9, "a nameplate drag must draw the enemy hits' offset live, vertically only")
+    assert(plate.write(9, -20) and values.offset == 20 and sets[#sets] == "offset", "a nameplate drag must write the offset")
+    assert(plate.write(0, 40) and values.offset == 0 and not plate.write(0, 0),
+        "the offset must stay within its range, and an unchanged drag must not write")
+    assert(built.spec.prepare("plate")() and handles[#handles].selected == plate.region and built.owner.sizeShown == "plate",
+        "a search hit on the offset field must select the nameplate and show its field")
+    combat = true
+    assert(not left.write(0, 0) and values.sideOffset == 360, "combat must block preview drags")
 end
 
 Run(false)
 Run(true)
+-- Without the QoL runtime there is no preview: the rows stay the editor of these settings.
+do
+    local ns = { Client = { isForever = false }, Text = function(text) return text end }
+    Load("MSUF_Suite/Core/SuiteCatalog.lua", ns)
+    Load("MSUF_Suite/Core/Catalog/QualityOfLifeCombatText.lua", ns)
+    local rules, rows = {}, {}
+    for _, rule in pairs(ns.SuiteCatalog[ID].rules) do
+        if rule.section == SECTION_NAMES[1] or rule.section == SECTION_NAMES[2] then rules[#rules + 1] = rule end
+    end
+    local P = { catalog = ns.SuiteCatalog, Tr = ns.Text, M = {}, Text = function() return New() end,
+        Button = function() return New() end }
+    P.RuleGrid = function(_, _, _, _, list, y)
+        for _, rule in ipairs(list) do rows[rule.key] = true end
+        return y - #list * 34, {}
+    end
+    Load("MSUF_Suite_Options/Menu/Workspace.lua", P)
+    P.MenuWorkspace.WrappingTabs = function(state, _, select) return New(state.header), select end
+    Load("MSUF_Suite_Options/Pages/QualityOfLife/QoLPreviewFields.lua", P)
+    Load("MSUF_Suite_Options/Pages/FloatingCombatTextSettings.lua", P)
+    P.BuildFloatingCombatTextSettings({}, New(), -330, 540, "gameplay", "fct",
+        { { key = SECTION_NAMES[1], rules = rules } }, nil, function() end, function() end)
+    assert(rows.sideOffset and rows.screenY and rows.offset, "without a preview the positions lost their rows")
+end
 print("Floating combat text tabs, exact routes, preserved controls, and bulk gains passed on both clients")

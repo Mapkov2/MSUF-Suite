@@ -201,7 +201,7 @@ end
 local function BuildIndicatorPreview(ctx, details, group, sectionId, width, y, keywords, resize, sections)
     local bottom, ui = P.BuildQoLIndicatorPreview(ctx, details, group.id, width, y)
     local id = group.id
-    if id ~= "floatingCombatText" and id ~= "actionTracker" and not (ui and ui.editor) then return bottom end
+    if id ~= "floatingCombatText" and id ~= "actionTracker" and not (ui and ui.editor) then return bottom, nil, ui end
     local function Register(entries, prepare)
         RegisterFeatureRuleSearch(group, sectionId, entries, keywords, prepare)
     end
@@ -217,7 +217,7 @@ local function BuildIndicatorPreview(ctx, details, group, sectionId, width, y, k
         if ui then ui.prepareOpenTarget = function() select("layout") end end
         return settingsBottom, true
     end
-    return ui.editor.BuildProperties(ui, details, bottom, width - 32, page, sectionId, Register)
+    return ui.editor.BuildProperties(ui, details, bottom, width - 32, page, sectionId, Register), nil, ui
 end
 
 local function FeatureColors(details, group, sectionId, rules)
@@ -231,8 +231,9 @@ local function FeatureColors(details, group, sectionId, rules)
 end
 
 -- The settings rows of a feature: its tool actions, the rule grids of its sections, the
--- Edit Mode button and the feature's own extra buttons. Returns the next y.
-local function BuildSettingRows(ctx, details, group, sectionId, y, width, sections, keywords)
+-- Edit Mode button and the feature's own extra buttons. Returns the next y. preview: the feature's preview,
+-- whose fields replace the rows of preview.inFields (QoLPreviewFields.lua).
+local function BuildSettingRows(ctx, details, group, sectionId, y, width, sections, keywords, preview)
     y = P.BuildNewToolActions(ctx, details, group.id, sectionId, y, width - 32)
     for _, section in ipairs(sections) do
         if P.QoLLayerSection(group.id, section.key) then break end
@@ -243,7 +244,8 @@ local function BuildSettingRows(ctx, details, group, sectionId, y, width, sectio
         if #section.rules > 0 then
             local _, entries
             local rules = group.id == "xpBar" and P.XPBarTextOptions.BarRules(section.rules)
-                or group.id == "lootRolls" and P.LootRollPreviewProperties.GridRules(section.rules) or section.rules
+                or group.id == "lootRolls" and P.LootRollPreviewProperties.GridRules(section.rules)
+                or preview and P.QoLPreviewFields.Without(section.rules, preview.inFields) or section.rules
             local page, built = V.GetFeaturePage(group)
             if page == "suite_tooltips" and group.id == "tooltipDetails" and ctx.suiteWorkspace then
                 built = P.RuleRows(page, group.id, rules, nil, sectionId)
@@ -341,10 +343,10 @@ local function BuildFeatureDetails(ctx, details, group, sectionId, width, sectio
             16, y, width - 32, P.T.colors.warning or P.T.colors.accent2)
         y = y - math.max(16, math.ceil(warning:GetStringHeight() or 16)) - 10
     end
-    local settingsBuilt
-    y, settingsBuilt = BuildIndicatorPreview(ctx, details, group, sectionId, width, y, keywords, resize, sections)
+    local settingsBuilt, preview
+    y, settingsBuilt, preview = BuildIndicatorPreview(ctx, details, group, sectionId, width, y, keywords, resize, sections)
     if settingsBuilt then return y, math.max(72, -y + 12), FeatureColors(details, group, sectionId, allRules) end
-    y = BuildSettingRows(ctx, details, group, sectionId, y, width, sections, keywords)
+    y = BuildSettingRows(ctx, details, group, sectionId, y, width, sections, keywords, preview)
     return y, math.max(72, -y + 12), FeatureColors(details, group, sectionId, allRules)
 end
 

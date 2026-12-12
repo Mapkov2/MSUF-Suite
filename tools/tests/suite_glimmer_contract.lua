@@ -444,6 +444,11 @@ for style = 1, 5 do
     assert(sample.effect.pulse.playing, "preview pulse is not active")
 end
 assert(#writes == cvars and module.host.point == worldPoint, "preview changed live state or CVars")
+-- UX11: the menu's drag draws the effect at a new offset; the next paint puts it back at the stored one.
+S.MoveGlimmerPreview(preview, 44)
+assert(sample.effect.point[2] == sample and sample.effect.point[5] == 44, "a preview drag did not move the effect")
+S.DrawGlimmerPreview(preview, module.config, {}, { width=220, height=190, scale=1 })
+assert(sample.effect.point[5] == module.config.offsetY, "a paint after a drag kept the drawn offset")
 S.HideGlimmerPreview(preview)
 assert(not sample.shown and not sample.effect.shown and not sample.effect.pulse.playing and not sample.effect.point,
     "hidden preview retained its animation or anchor")

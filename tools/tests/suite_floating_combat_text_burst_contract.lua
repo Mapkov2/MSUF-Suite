@@ -124,4 +124,12 @@ Click("Play sample burst")
 assert(activeTimer)
 preview.stage.scripts.OnHide()
 assert(not activeTimer and #shown == 0, "closing the preview must stop pending waves")
+-- UX11: the options page's drags draw through Move: both lanes, the nameplate and its lines' offset.
+scene.PlaceSides = function(_, sideOffset, screenY) scene.sides = { sideOffset, screenY } end
+scene.SetPlateOffset = function(_, offset) scene.plateOffset = offset end
+local point
+preview.plate.SetPoint = function(_, ...) point = { ... } end
+preview.Move(150, 10, 20)
+assert(scene.sides[1] == 150 and scene.sides[2] == 10 and scene.plateOffset == 20 and point[5] == -preview.plateSpan / 2 - 28
+    and preview.laneWidth >= 48 and preview.laneHeight == 180, "a preview drag must draw the lanes and the nameplate offset")
 print("Floating combat text burst filters saved events, fits lanes, and cancels pending waves")

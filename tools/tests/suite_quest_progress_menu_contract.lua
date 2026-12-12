@@ -175,7 +175,26 @@ assert(Click(trackerNav, trackerGeo, "objective") == "objectiveLines" and Click(
 assert(Click(trackerNav, trackerGeo, "tracker") == "tracker")
 local trackerSpec = assert(trackerGeo:Spec(trackerGeo.buttons.tracker), "the tracker has no width grip")
 assert(trackerSpec.mode == "wh" and trackerSpec.axes == "x")
-assert(#trackerGeo.values.visibleFields == 3, "the tracker's X, Y and width are not in the selection bar")
+assert(#trackerGeo.values.visibleFields == 4, "the tracker's X, Y, gap and width are not in the selection bar")
+-- UX11: the gap below the minimap is the tracker's Gap field (open while it is attached there), not an inspector row.
+do
+    local gap = trackerGeo.values.fields.minimapDockGap
+    local rule = F.S.catalog.objectives.rules.minimapDockGap
+    assert(gap and gap.data.label == "Gap (px)" and gap.data.min == rule.min and gap.data.max == rule.max,
+        "the gap below the minimap has no exact field on the tracker")
+    assert(F.S.Set("objectives", "dockBelowMinimap", false))
+    assert(not gap.data.enabled(), "the gap field is open while the tracker is detached")
+    assert(F.S.Set("objectives", "dockBelowMinimap", true))
+    assert(gap.data.enabled() and gap.data.set(500) and F.S.Config("objectives").minimapDockGap == rule.max,
+        "the gap field must write within the rule's range")
+    assert(gap.data.set(rule.default) and F.S.Set("objectives", "dockBelowMinimap", false))
+    trackerGeo:Select(nil, true)
+    assert(trackerGeo:Focus("minimapDockGap", "tracker") == "tracker", "a search for the gap does not select the tracker")
+    local record = registries.objectives.registry.Setting("minimapDockGap")
+    local dock = registries.objectives.registry.Setting("dockBelowMinimap")
+    assert(record.geometry == "y" and record.requires == "dockBelowMinimap=true" and dock.basics and not dock.editor,
+        "the gap must be preview-edited and the attach switch a row of its own")
+end
 assert(F.optionsNS.HUDPreview.Tools.Show(tracker, "world", "worldColor") and F.optionsNS.HUDPreview.Mode("objectives") == "world"
     and trackerGeo.selected == "world", "Select in preview did not bring the world quests into the sample")
 assert(tracker.motion and tracker.motion.movers.sample, "the tracker's clocks do not tick")

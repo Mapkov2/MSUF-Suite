@@ -67,11 +67,38 @@ local function Target(ui, host, region, key, priority)
     handle:SetShown(region:IsShown())
 end
 
+-- Glimmer: the effect drags up and down (its offsetY field is under the stage); a click still opens the size.
+local GLIMMER = "glimmer"
+local function BindGlimmer(ui, host)
+    if ui.targets.effect then return end
+    local handle = CreateFrame("Button", nil, host)
+    handle:SetFrameLevel(host:GetFrameLevel() + 21)
+    handle:SetAllPoints(host.effect)
+    P.HM.SkipHistoryCheckpoint(handle)
+    local rule, Fields = P.catalog[GLIMMER].rules.offsetY, P.QoLPreviewFields
+    ui.moves:Add("effect", handle, function() return 0, P.Get(GLIMMER, "offsetY") end,
+        function(_, y) return Fields.Write(GLIMMER, { offsetY = y }) end, { select = false,
+            follow = function(_, _, dy) S.MoveGlimmerPreview(ui.stage, (Fields.Clamp(P.Get(GLIMMER, "offsetY") + dy, rule))) end })
+    ui.targets.effect = handle
+end
+
+local function BuildGlimmerEditor(ui, parent, y)
+    ui.moves = P.QoLPreviewFields.Drag(ui.stage, ui.Paint, { click = function(_, _, moved)
+        if not moved then OpenTarget(ui, "size") end
+    end })
+    ui.inFields = { offsetY = true }
+    y = P.QoLPreviewFields.ForFeature(ui, ui.ctx, GLIMMER, parent, y, ui.width, { { key = "effect", keys = { "offsetY" } } },
+        function() end)
+    P.QoLPreviewFields.Show(ui, "effect")
+    return y
+end
+
 local function BindTargets(ui, host, config)
     if ui.editor then return ui.editor.Bind(ui, host, ui.stage[ui.editor.view], config) end
     if ui.id == "lootRolls" then return P.LootRollPreviewEditor.Bind(ui, ui.stage.suiteLootRollPreview) end
     local spec = TARGETS[ui.id]
     Target(ui, host, host, spec.key, 0)
+    if ui.id == GLIMMER then BindGlimmer(ui, host) end
     if ui.id == "xpBar" then P.XPBarPreviewEditor.Bind(ui, ui.stage.suiteXPPreview) end
     local view = spec.view and ui.stage[spec.view]
     if not view then return end
@@ -221,6 +248,8 @@ function P.BuildQoLIndicatorPreview(ctx, parent, id, width, y, stageHeight)
     elseif id == "skyriding" then
         y = SampleSlider(ui, parent, "vigor", "Preview Vigor", 6, .1, y)
         y = SampleSlider(ui, parent, "speed", "Preview speed (%)", 1500, 10, y)
+    elseif id == GLIMMER then
+        y = BuildGlimmerEditor(ui, parent, y)
     end
     stage:SetScript("OnShow", function()
         stage:RegisterEvent("PLAYER_REGEN_ENABLED")

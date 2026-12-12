@@ -165,14 +165,16 @@ function Visuals.Hide(frame)
     frame.active, frame.anchor = nil, nil
 end
 
+local function Place(frame, anchor, offsetY)
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER", anchor, "CENTER", 0, offsetY)
+    frame.anchor, frame.offsetY = anchor, offsetY
+end
+
 function Visuals.Show(frame, plate, config)
     local changed = frame.style ~= config.style or frame.size ~= config.size
         or frame.color ~= config.color or frame.opacity ~= config.opacity
-    if frame.anchor ~= plate or frame.offsetY ~= config.offsetY then
-        frame:ClearAllPoints()
-        frame:SetPoint("CENTER", plate, "CENTER", 0, config.offsetY)
-        frame.anchor, frame.offsetY = plate, config.offsetY
-    end
+    if frame.anchor ~= plate or frame.offsetY ~= config.offsetY then Place(frame, plate, config.offsetY) end
     if changed then
         Visuals.Paint(frame, config)
         frame.style, frame.size, frame.color, frame.opacity = config.style, config.size, config.color, config.opacity
@@ -205,6 +207,12 @@ function S.DrawGlimmerPreview(parent, config, _, viewport)
     host:SetScale(scale * fit)
     Visuals.Show(host.effect, host, config)
     return host
+end
+
+-- The menu's drag draws the effect at this offset until the value is stored.
+function S.MoveGlimmerPreview(parent, offsetY)
+    local host = parent.glimmerPreview
+    Place(host.effect, host, offsetY)
 end
 
 function S.HideGlimmerPreview(parent)

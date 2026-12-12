@@ -30,8 +30,8 @@ Geometry.__index = Geometry
 P.HUDPreviewGeometry = Geometry
 local Tr, HM = P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
-local LABELS = { x = "X", y = "Y", width = "Width", height = "Height", size = "Size" }
-local ORDER = { "x", "y", "width", "height", "size" }
+local LABELS = { x = "X", y = "Y", docked = "Gap", width = "Width", height = "Height", size = "Size" }
+local ORDER = { "x", "y", "docked", "width", "height", "size" }
 
 function Geometry.New(opts)
     local geo = setmetatable({ opts = opts, buttons = {} }, Geometry)
@@ -318,6 +318,7 @@ local function AddField(geo, key, kind, entry)
         local data = P.PreviewFields.Rule(module, stored, { unit = unit,
             enabled = function()
                 return (not entry.enabled or entry.enabled()) and P.RuleEnabled(module, rule, nil, false, true)
+                    and (kind ~= "docked" or P.Get(module, entry.dockedWhen) == true)
             end,
             label = Tr(kind == "size" and entry.font and "Font size" or LABELS[kind]),
             set = function(value) return geo:Write({ [key] = value }) end })

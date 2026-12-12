@@ -243,6 +243,8 @@ function NS.AddQoLLayers(id, prefix, layers, rangeX, rangeY)
         if not layer.fixed then
             rules[2] = Number(key .. "X", "Horizontal offset", 0, -rangeX, rangeX)
             rules[3] = Number(key .. "Y", "Vertical offset", 0, -rangeY, rangeY)
+            -- Every layer's offsets share their labels: search tells them apart by the layer.
+            rules[2].searchSection, rules[3].searchSection = label, label
         end
         for _, rule in ipairs(extras) do rules[#rules + 1] = rule end
         layer.rules, layer.section = rules, prefix .. key

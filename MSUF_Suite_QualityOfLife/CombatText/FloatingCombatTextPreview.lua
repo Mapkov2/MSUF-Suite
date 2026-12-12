@@ -49,6 +49,19 @@ local function MeasureSamples(ui, config, font)
     end
 end
 
+local function PlacePlate(ui, offset)
+    ui.plate:ClearAllPoints()
+    ui.plate:SetPoint("CENTER", ui.content, "CENTER", 0, -ui.plateSpan / 2 - offset - 8)
+end
+
+-- The options page drags the lanes and the nameplate (Pages/FloatingCombatTextSettings.lua): this draws
+-- the dragged values until they are stored, and the next paint places everything again.
+local function Move(ui, sideOffset, screenY, offset)
+    ui.display:PlaceSides(sideOffset, screenY)
+    ui.display:SetPlateOffset(offset)
+    PlacePlate(ui, offset)
+end
+
 local function Fit(ui, c)
     local display, sizes = ui.display, ui.widths
     local plate, left = display.placements[1], display.placements[2]
@@ -67,8 +80,8 @@ local function Fit(ui, c)
     local scale = min(1, (ui.width - 32) / (2 * halfWidth), (ui.height - 40) / (2 * halfHeight))
     ui.content:SetScale(scale)
     ui.content:SetSize(ui.width / scale, ui.height / scale)
-    ui.plate:ClearAllPoints()
-    ui.plate:SetPoint("CENTER", ui.content, "CENTER", 0, -plateSpan / 2 - c.offset - 8)
+    ui.plateSpan, ui.laneWidth, ui.laneHeight = plateSpan, max(sideWidth, 48), left.rows * left.step
+    PlacePlate(ui, c.offset)
     ui.plate:SetShown(usesPlate)
     ui.modelWidth = min(172, c.sideOffset * 1.8)
     if ui.model then ui.model:SetWidth(ui.modelWidth) end
@@ -247,6 +260,7 @@ function S.BuildFloatingCombatTextPreview(menu, ctx, parent, width, y, grouped)
         settings = {}, widths = {}, samples = {}, waveCounts = {} }
     for _, sample in ipairs(S.FloatingTextSamples) do ui.samples[sample.key] = sample end
     ui.BuildSamples = function(panel, tab, top) return BuildSamples(ui, panel, tab, top) end
+    ui.Move = function(sideOffset, screenY, offset) Move(ui, sideOffset, screenY, offset) end
     CreateStage(ui, parent, y)
     y = y - ui.height - 8
     if not grouped then y = BuildSamples(ui, parent, nil, y) end

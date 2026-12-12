@@ -129,6 +129,15 @@ local function StyleRoutes(self, c)
     combat[1], combat[2], combat[3] = S.RGB(c.combatColor)
 end
 
+-- The two side lanes mirror each other around the parent's center.
+function Display:PlaceSides(sideOffset, screenY)
+    for side = LEFT, RIGHT do
+        local anchor = self.sides[side]
+        anchor:ClearAllPoints()
+        anchor:SetPoint("CENTER", self.parent, "CENTER", side == LEFT and -sideOffset or sideOffset, screenY)
+    end
+end
+
 function Display:Configure(c, font)
     self:Clear()
     StyleRoutes(self, c)
@@ -136,12 +145,8 @@ function Display:Configure(c, font)
     local height = critSize * 1.5
     self.offset, self.height = c.offset, height
     StylePlacement(self.placements[NAMEPLATE], NAMEPLATE, height, PLATE_TRAVEL, 1)
-    for side = LEFT, RIGHT do
-        StylePlacement(self.placements[side], side, height, c.travel, c.scrollStyle)
-        local anchor = self.sides[side]
-        anchor:ClearAllPoints()
-        anchor:SetPoint("CENTER", self.parent, "CENTER", side == LEFT and -c.sideOffset or c.sideOffset, c.screenY)
-    end
+    for side = LEFT, RIGHT do StylePlacement(self.placements[side], side, height, c.travel, c.scrollStyle) end
+    self:PlaceSides(c.sideOffset, c.screenY)
     for _, slot in ipairs(self.slots) do
         slot.positionAnchor, slot.positionRow, slot.motion = nil, nil, nil
         slot.normalColor, slot.criticalColor = nil, nil
@@ -197,13 +202,26 @@ local function TakeSlot(self, anchor, rows)
     return slot, wasActive, running
 end
 
+local function PlaceOnPlate(self, slot, step)
+    slot.frame:ClearAllPoints()
+    slot.frame:SetPoint("BOTTOM", slot.anchor, "TOP", 0, self.offset + slot.row * step)
+end
+
+-- The options preview's drag: the nameplate lines take a new offset without restarting.
+function Display:SetPlateOffset(offset)
+    self.offset = offset
+    for _, slot in ipairs(self.slots) do
+        if slot.anchor and slot.motion == NAMEPLATE then PlaceOnPlate(self, slot, self.placements[NAMEPLATE].step) end
+    end
+end
+
 local function Position(self, slot, placement, plan)
     if slot.positionAnchor ~= slot.anchor or slot.positionRow ~= slot.row then
-        local frame = slot.frame
-        frame:ClearAllPoints()
         if placement == NAMEPLATE then
-            frame:SetPoint("BOTTOM", slot.anchor, "TOP", 0, self.offset + slot.row * plan.step)
+            PlaceOnPlate(self, slot, plan.step)
         else
+            local frame = slot.frame
+            frame:ClearAllPoints()
             local y = (slot.row - (plan.rows - 1) / 2) * plan.step - plan.dy / 2
             frame:SetPoint(POINTS[placement], slot.anchor, "CENTER", 0, y)
         end
