@@ -19,6 +19,8 @@ B.Module("chatComfort", {
 })
 B.Section("chatComfort", "chatComfort_module", "Chat behavior", {
     B.Bool("chatWheel", "Scroll chat with the mouse wheel"),
+    B.Tooltip(B.Bool("chatArrows", "Scroll chat with the arrow keys"),
+        "While you type, Up and Down page through chat out of combat, unless typed lines are remembered."),
     B.Bool("chatClassColors", "Color chat names by class"),
     B.Choice("whisperWindows", "Whisper windows", 1,
         { "Same as Blizzard", "Separate window", "Window and main chat" }),

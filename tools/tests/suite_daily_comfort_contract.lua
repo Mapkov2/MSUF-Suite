@@ -314,8 +314,81 @@ chat.config.noChatFade = true
 chat:Refresh()
 assert(ChatFrame1.fading == false and ChatFrame2.fading == false and not chat.context.events.ADDON_LOADED,
     "chat fade did not apply to the existing chat frames at once")
+-- chatArrows: while a permanent input line has focus, Up and Down run
+-- Blizzard's own page commands through override bindings (no Suite code per
+-- key, no Suite write to the chat frame). Bindings are protected in combat:
+-- PLAYER_REGEN_DISABLED comes before the lockdown (Suite.InCombat's edges).
+local bound = {}
+SetOverrideBinding = function(owner, priority, key, command)
+    assert(not combat and priority == true and owner, "an arrow binding was set in combat or without priority")
+    bound[key] = command
+end
+ClearOverrideBindings = function()
+    assert(not combat, "arrow bindings were cleared in combat")
+    for key in pairs(bound) do bound[key] = nil end
+end
+local nativeInCombat = ns.InCombat
+ns.InCombat = function(event)
+    if event == "PLAYER_REGEN_DISABLED" then return true end
+    if event == "PLAYER_REGEN_ENABLED" then return false end
+    return combat
+end
+ChatFrame1EditBox = { GetName = function() return "ChatFrame1EditBox" end }
+local function Box(kind) boxEvents["ChatFrame.OnEditBoxFocus" .. kind](nil, ChatFrame1EditBox) end
+local function Paged() return bound.UP == "CHATPAGEUP" and bound.DOWN == "CHATPAGEDOWN" end
+Box("Gained")
+assert(not next(bound), "arrows were bound while the option is off")
+Box("Lost")
+chat.config.chatArrows = true
+chat:Refresh()
+assert(not next(bound) and chat.context.events.PLAYER_REGEN_DISABLED, "arrows were bound before the input had focus")
+Box("Gained")
+assert(Paged(), "focused input did not page chat with Up and Down")
+Box("Lost")
+assert(not next(bound), "arrows stayed bound after the input lost focus")
+Box("Gained")
+chat.context.events.PLAYER_REGEN_DISABLED(chat, "PLAYER_REGEN_DISABLED")
+assert(not next(bound), "arrows stayed bound into combat")
+combat = true
+Box("Lost")
+Box("Gained")
+assert(not next(bound), "arrows were bound in combat")
+combat = false
+chat.context.events.PLAYER_REGEN_ENABLED(chat, "PLAYER_REGEN_ENABLED")
+assert(Paged(), "arrows did not return after combat while the input kept focus")
+chat.config.chatArrows = false
+chat:Refresh()
+assert(not next(bound) and not chat.context.events.PLAYER_REGEN_DISABLED, "turning arrows off kept the bindings")
+chat.config.chatArrows = true
+chat:Refresh()
+Box("Lost")
+Box("Gained")
+-- The option goes off while the line has focus and nothing else keeps the
+-- watch: the focus loss after that is never reported.
+chat.config.noChatFade, chat.config.chatArrows = false, false
+chat:Refresh()
+assert(not next(bound) and not ns.ChatState.owners[chat], "arrows off did not release bindings and watch")
+Box("Lost")
+chat.config.chatArrows = true
+chat:Refresh()
+chat.context.events.PLAYER_REGEN_DISABLED(chat, "PLAYER_REGEN_DISABLED")
+chat.context.events.PLAYER_REGEN_ENABLED(chat, "PLAYER_REGEN_ENABLED")
+assert(not next(bound), "arrows were bound after combat although no input has focus")
+-- Focus moves to another permanent line before the first one reports its loss.
+ChatFrame3 = ChatFrame()
+ChatFrame3EditBox = { GetName = function() return "ChatFrame3EditBox" end }
+boxEvents["ChatFrame.OnEditBoxFocusGained"](nil, ChatFrame1EditBox)
+boxEvents["ChatFrame.OnEditBoxFocusGained"](nil, ChatFrame3EditBox)
+boxEvents["ChatFrame.OnEditBoxFocusLost"](nil, ChatFrame1EditBox)
+assert(Paged(), "a late focus loss of the previous line unbound the focused one")
+boxEvents["ChatFrame.OnEditBoxHide"](nil, ChatFrame3EditBox)
+assert(not next(bound), "hiding the focused line kept the arrow bindings")
+Box("Gained")
 chat:Disable()
 chat.active = false
+assert(not next(bound), "disabling Chat behavior kept the arrow bindings")
+ns.InCombat = nativeInCombat
+SetOverrideBinding, ClearOverrideBindings, ChatFrame1EditBox, ChatFrame3, ChatFrame3EditBox = nil, nil, nil, nil, nil
 assert(ChatFrame1.fading and ChatFrame2.fading and not ns.ChatState.owners[chat],
     "disabling Chat behavior did not release chat fading and its watcher")
 -- Cinematics as the client builds them (Blizzard_FrameXML/Shared/CinematicFrame

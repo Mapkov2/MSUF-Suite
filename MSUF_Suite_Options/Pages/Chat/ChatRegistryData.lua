@@ -298,6 +298,7 @@ Data[#Data + 1] = function(_, ALL) return {
     { "comfort",
         { "chatComfort:enabled", ALL, "chatComfort_module", label = "Chat behavior" },
         { "chatComfort:chatWheel", ALL, "chatComfort_module" },
+        { "chatComfort:chatArrows", ALL, "chatComfort_module" },
         { "chatComfort:chatClassColors", ALL, "chatComfort_module" },
         { "chatComfort:whisperWindows", ALL, "chatComfort_module" },
         { "chatComfort:noChatFade", ALL, "comfortVisibility" },
