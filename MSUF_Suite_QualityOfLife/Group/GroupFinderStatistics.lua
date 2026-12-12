@@ -1,7 +1,7 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
 if NS.Client.isForever then return end
-local Stats = { session = {}, applications = {}, serial = 0 }
+local Stats = { session = {}, applications = {}, serial = 0, counts = {} }
 P.GroupFinderStatistics = Stats
 local KEYS = { "applied", "invited", "accepted", "declined", "cancelled", "expired" }
 local OUTCOME = { invited = "invited", inviteaccepted = "accepted", declined = "declined", declined_full = "declined",
@@ -92,11 +92,9 @@ function Stats.Reset(scope)
     local data = Stats.Data(scope)
     if data then for _, key in ipairs(KEYS) do data[key] = nil end end
 end
-function Stats.Lines(scope)
-    local data = Stats.Data(scope) or {}
-    local values = {}
-    for i, key in ipairs(KEYS) do values[i] = S.Finite(data[key]) and math.floor(math.max(0, data[key])) or 0 end
-    return S.Text("Applied: %d"):format(values[1]) .. "\n" .. S.Text("Invited: %d"):format(values[2])
-        .. "\n" .. S.Text("Accepted: %d"):format(values[3]) .. "\n" .. S.Text("Declined: %d"):format(values[4])
-        .. "\n" .. S.Text("Cancelled: %d"):format(values[5]) .. "\n" .. S.Text("Expired: %d"):format(values[6])
+-- The six counts of a scope in KEYS order (the panel's cells); unreadable is 0.
+function Stats.Counts(scope)
+    local data, counts = Stats.Data(scope) or {}, Stats.counts
+    for i, key in ipairs(KEYS) do counts[i] = S.Finite(data[key]) and math.floor(math.max(0, data[key])) or 0 end
+    return counts
 end

@@ -8,9 +8,10 @@ local DIFFICULTIES = { "difficultyNormal", "difficultyHeroic", "difficultyMythic
 -- The native filter fields this helper owns; Signature compares them.
 local FLAGS = { "difficultyNormal", "difficultyHeroic", "difficultyMythic", "difficultyMythicPlus",
     "hasTank", "hasHealer", "needsTank", "needsHealer", "needsDamage", "needsMyClass" }
-local function Eligible()
+-- opening: the search that opens the panel, which runs before the panel shows.
+local function Eligible(opening)
     local frame = LFGListFrame
-    return not NS.InCombat() and frame.SearchPanel:IsVisible()
+    return not NS.InCombat() and (opening or frame.SearchPanel:IsVisible())
         and frame.CategorySelection.selectedCategory == GROUP_FINDER_CATEGORY_ID_DUNGEONS
         and GameRulesUtil.IsPlayerAtEffectiveMaxLevel()
 end
@@ -58,7 +59,10 @@ local function Desired(c)
     local d = {}
     for index, key in ipairs(DIFFICULTIES) do d[key] = c.difficulty == 1 or c.difficulty == index + 1 end
     d.minimumRating, d.activities = c.minimumRating, Groups(c.activities)
-    d.hasTank, d.hasHealer, d.needsMyClass = c.hasTank, c.hasHealer, c.needsMyClass == true
+    -- Blizzard ANDs Has tank with my own tank seat: it steps aside while I or my party bring one.
+    local covers = P.GroupFinderResultData.Me().covers
+    d.hasTank, d.hasHealer = c.hasTank and not covers.TANK, c.hasHealer and not covers.HEALER
+    d.needsMyClass = c.needsMyClass == true
     -- Blizzard combines needsTank/Healer/Damage with AND (LFGList.lua
     -- EntryStillSatisfiesFilters), so only one role fits the search. Several
     -- ticked roles are judged on the listings (GroupFinderRules.Room).
@@ -87,14 +91,24 @@ function Filters.Searched()
     Filters.searched = S.Public(native) and type(native) == "table" and Signature(native) or nil
 end
 
--- True while the profile asks for a server-side filter the last search did not use.
-function Filters.Pending(c)
-    return Filters.searched ~= nil and Signature(Desired(c)) ~= Filters.searched
+-- A failed search used no filter: whatever the profile asks for waits for the next one.
+function Filters.Failed()
+    Filters.searched = ""
 end
 
-function Filters.Apply()
+-- The server-side filter the profile asks for, as one comparable string.
+function Filters.Wanted(c)
+    return Signature(Desired(c))
+end
+
+-- True while the profile asks for a server-side filter the last search did not use.
+function Filters.Pending(c)
+    return Filters.searched ~= nil and Filters.Wanted(c) ~= Filters.searched
+end
+
+function Filters.Apply(opening)
     local m = S.instances[ID]
-    if not m.active or not m.config.filters or not Eligible() then return false end
+    if not m.active or not m.config.filters or not Eligible(opening) then return false end
     local native = C_LFGList.GetAdvancedFilter()
     if not S.Public(native) or type(native) ~= "table" then return false end
     -- The API returns data, not a native frame. Preserve every field this

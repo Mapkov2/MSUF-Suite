@@ -6,42 +6,87 @@ local Rows, Panel = P.GroupFinderResultRows, P.GroupFinderPanel
 local M = { CanApplyFilters = Filters.Eligible, ApplyFilters = Filters.Apply }
 local ID, IN_COMBAT = "groupFinderTools", { inCombat = true }
 -- Listened to only while the search panel is shown.
-local SHOWN_EVENTS = { "LFG_LIST_SEARCH_RESULTS_RECEIVED", "LFG_LIST_SEARCH_RESULT_UPDATED", "GROUP_ROSTER_UPDATE",
-    "PLAYER_ROLES_ASSIGNED", "LFG_ROLE_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_LEVEL_UP" }
+local SHOWN_EVENTS = { "LFG_LIST_SEARCH_RESULTS_RECEIVED", "LFG_LIST_SEARCH_RESULT_UPDATED", "LFG_LIST_SEARCH_FAILED",
+    "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "LFG_ROLE_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+    "PLAYER_LEVEL_UP" }
 local PARTY_EVENTS = { GROUP_ROSTER_UPDATE = true, PLAYER_ROLES_ASSIGNED = true, LFG_ROLE_UPDATE = true }
 local SCOPES = { "Session", "Character", "Account" }
+local CELLS = { "Applied", "Invited", "Accepted", "Declined", "Cancelled", "Expired" }
+local G = Panel.GRID
+-- The statistics section: its header line, then two rows of cells, a count over its name.
+local ROW = G.title + 2 + G.small
+local STATS = G.pill + 6 + ROW + 6 + ROW
 -- Listings path: a listing changed, so only the rows and the match line repaint.
 local function Listings()
     if not M.frame or not M.active or not Rows.shown then return end
     Rows.Repaint(M.config)
     Panel.Count()
 end
--- Panel path: the whole layout, listings included.
+-- The statistics: the scope switch sized to its name and one count per cell,
+-- a zero one quiet; returns the section height.
+local function Statistics(scope)
+    M.scope.label:SetText(S.Text(SCOPES[scope]))
+    Panel.Fit(M.scope)
+    for i, count in ipairs(Stats.Counts(scope)) do
+        M.cells[i]:SetText(count)
+        Panel.texts[M.cells[i]] = count > 0 and "text" or "muted"
+    end
+    return STATS
+end
+local function Paint(style)
+    S.QoLColor(M.back, style.background, .96)
+    Panel.Paint(style)
+end
+-- With the Skin on, the controls take its control shape and the frame the
+-- shell of the Blizzard window beside it (the family's corners; the window
+-- radius with rounded windows): the fill is clipped to it and a shaped
+-- outline replaces the square lines. Runs on show and refresh; the same
+-- shape and look return at once.
+local function Shape()
+    local skin, style = P.NS.Skin, S.QoLStyle(M.config)
+    Panel.Shape(skin, style)
+    local geometry = skin.GetOwnedWindowGeometry()
+    if geometry == M.shape and style == M.edgeStyle then return end
+    if geometry or M.mask then M.mask = skin.MaskOwnedWindow(M.frame, M.mask, geometry, M.back) end
+    -- A refused mask keeps the square look; the next refresh retries.
+    local rounded = M.mask and M.mask.active == true
+    local r, g, b = S.RGB(style.border)
+    S.PlaceEdges(M.edges, M.frame, rounded and 0 or 1, r, g, b)
+    if rounded then
+        M.outline = M.outline or Panel.Ring(M.frame)
+        skin.ShapeOwnedTexture(M.outline, geometry, true)
+        M.outline:SetVertexColor(r, g, b)
+    end
+    if M.outline then M.outline:SetShown(rounded) end
+    M.shape, M.edgeStyle = rounded and geometry or nil, style
+end
+-- Panel path: the whole layout, listings included. Sections stack from the
+-- header down; the frame ends one inset below the last one shown.
 local function Draw()
     if not M.frame then return end
     if not M.active or not Rows.shown then M.frame:Hide()
     return end
     M.listings:Cancel()
     local c = M.config
-    S.QoLColor(M.back, S.QoLStyle(c).background, .96)
     Rows.Repaint(c)
     local eligible = Filters.Eligible()
-    local y = -32 - Panel.Draw(c, c.filters and eligible)
+    local y = -G.header
+    local body = Panel.Draw(c, c.filters and eligible)
+    if body > 0 then y = y - body - G.section end
     M.reason:SetShown(c.filters and not eligible)
     if c.filters and not eligible then
         M.reason:ClearAllPoints()
-        M.reason:SetPoint("TOPLEFT", 8, y)
-        y = y - 48
+        M.reason:SetPoint("TOPLEFT", G.inset, y)
+        y = y - math.ceil(M.reason:GetStringHeight()) - G.section
     end
     M.stats:SetShown(c.statistics)
     if c.statistics then
         M.stats:ClearAllPoints()
-        M.stats:SetPoint("TOPLEFT", 0, y)
-        M.scope:SetText(S.Text(SCOPES[c.scope]))
-        M.lines:SetText(Stats.Lines(c.scope))
-        y = y - 140
+        M.stats:SetPoint("TOPLEFT", G.inset, y)
+        y = y - Statistics(c.scope) - G.section
     end
-    M.frame:SetHeight(4 - y)
+    Paint(S.QoLStyle(c))
+    M.frame:SetHeight(G.inset - G.section - y)
     M.frame:SetShown(c.filters or c.statistics)
 end
 local function CycleScope()
@@ -55,20 +100,33 @@ local function Reset()
         Draw() end
     end)
 end
+-- A cell of the statistics grid: the count over its name.
+local function Cell(parent, index, name)
+    local count = Panel.Text(parent, G.title)
+    count:SetPoint("TOPLEFT", (index - 1) % 3 * (G.third + G.gap), -(G.pill + 6) - math.floor((index - 1) / 3) * (ROW + 6))
+    local label = Panel.Text(parent, G.small, "muted")
+    label:SetPoint("TOPLEFT", count, "BOTTOMLEFT", 0, -2)
+    label:SetWidth(G.third)
+    label:SetText(S.Text(name))
+    return count
+end
+-- The statistics header line: the caption, then the scope switch and Reset.
 local function BuildStats(frame)
     local stats = S.CreateFrame("Frame", nil, frame)
-    stats:SetSize(252, 140)
-    local title = Panel.Text(stats, 12)
-    title:SetPoint("TOPLEFT", 8, -4)
-    title:SetText(S.Text("Application statistics"))
-    M.scope = Panel.Button(stats, "Statistics scope", 104, CycleScope)
-    M.scope:SetPoint("TOPLEFT", 8, -22)
-    M.reset = Panel.Button(stats, "Reset statistics", 124, Reset)
-    M.reset:SetPoint("TOPLEFT", 120, -22)
-    M.lines = Panel.Text(stats, 11)
-    M.lines:SetPoint("TOPLEFT", 8, -52)
-    M.lines:SetPoint("TOPRIGHT", -8, -52)
-    M.lines:SetWordWrap(true)
+    stats:SetSize(G.width, STATS)
+    M.reset = Panel.Control(stats, "pill", G.pill, Reset)
+    M.reset.label:SetText(S.Text("Reset"))
+    Panel.Fit(M.reset)
+    M.reset:SetPoint("TOPRIGHT")
+    Panel.Tooltip(M.reset, S.Text("Reset statistics"))
+    M.scope = Panel.Control(stats, "pill", G.pill, CycleScope)
+    M.scope:SetPoint("TOPRIGHT", M.reset, "TOPLEFT", -G.gap, 0)
+    local caption = Panel.Text(stats, G.small, "muted")
+    caption:SetPoint("LEFT", stats, "TOPLEFT", 0, -G.pill / 2)
+    caption:SetPoint("RIGHT", M.scope, "LEFT", -8, 0)
+    caption:SetText(S.Text("Application statistics"))
+    M.cells = {}
+    for i, name in ipairs(CELLS) do M.cells[i] = Cell(stats, i, name) end
     M.stats = stats
 end
 local function OpenSettings() S.Open(ID) end
@@ -76,26 +134,28 @@ local function OpenSettings() S.Open(ID) end
 local function Build()
     if M.frame then return end
     local frame = S.CreateFrame("Frame", nil, LFGListFrame.SearchPanel)
-    frame:SetPoint("TOPLEFT", LFGListFrame, "TOPRIGHT", 8, -26)
-    frame:SetSize(252, 205)
+    -- Flush with the top of Blizzard's window, the frame the Skin's shell
+    -- covers (PVEFrame; LFGListFrame ends a pixel inside it), one gap beside it.
+    frame:SetPoint("TOPLEFT", PVEFrame, "TOPRIGHT", G.outer, 0)
+    frame:SetSize(G.width + 2 * G.inset, 205)
     M.back = S.CreateTexture(frame, nil, "BACKGROUND")
     M.back:SetAllPoints(frame)
+    M.edges = Panel.Edges(frame)
     M.frame = frame
-    local title = Panel.Text(frame, 12)
-    title:SetPoint("TOPLEFT", 8, -10)
+    local settings = Panel.Control(frame, "pill", G.pill, OpenSettings)
+    settings.label:SetText(S.Text("Settings"))
+    Panel.Fit(settings)
+    settings:SetPoint("RIGHT", frame, "TOPRIGHT", -G.inset, -G.header / 2)
+    local title = Panel.Text(frame, G.title, "text")
+    title:SetPoint("LEFT", frame, "TOPLEFT", G.inset, -G.header / 2)
+    title:SetPoint("RIGHT", settings, "LEFT", -8, 0)
     title:SetText(S.Text("Group finder panel"))
-    Panel.Button(frame, "Settings", 80, OpenSettings):SetPoint("TOPRIGHT", -8, -6)
     Panel.Build(frame)
-    M.reason = Panel.Text(frame, 11)
-    M.reason:SetSize(236, 42)
+    M.reason = Panel.Text(frame, G.body, "muted")
+    M.reason:SetWidth(G.width)
     M.reason:SetWordWrap(true)
     M.reason:SetText(S.Text("Saved filters require a dungeon search at maximum level, outside combat."))
     BuildStats(frame)
-    local skin = M.context:Skin()
-    if skin then
-        skin:SkinFrame(frame)
-        Panel.Style(skin)
-    end
 end
 local function Event(_, event, id, status, old)
     if event == "LFG_LIST_APPLICATION_STATUS_UPDATED" then
@@ -109,6 +169,7 @@ local function Event(_, event, id, status, old)
         elseif event == "LFG_LIST_SEARCH_RESULT_UPDATED" then
             Data.Drop(id)
             return M.listings:Request()
+        elseif event == "LFG_LIST_SEARCH_FAILED" then Filters.Failed()
         elseif PARTY_EVENTS[event] then Data.me = nil end
         M.job:Request()
     end
@@ -117,7 +178,9 @@ local function Shown()
     if not M.active then return end
     Rows.state.config, Rows.shown = M.config, true
     Build()
+    -- New dungeon chips first, so they take the shape too.
     Panel.LoadDungeons()
+    Shape()
     if not Filters.searched then Filters.Searched() end
     for _, event in ipairs(SHOWN_EVENTS) do M.context:Event(event, Event, IN_COMBAT) end
     M.job:Request()
@@ -125,17 +188,28 @@ end
 local function Hidden()
     if not Rows.shown then return end
     Rows.shown = false
+    Panel.list:Hide()
     Data.Clear()
     -- Roster and role events are not observed while closed.
     Data.me = nil
     for _, event in ipairs(SHOWN_EVENTS) do M.context:RemoveEvent(event) end
 end
-local function CategoryChanged()
+-- Blizzard searches right after it sets the category (LFGList.lua
+-- LFGListCategorySelection_StartFindGroup), before the panel shows: the
+-- filter saved here is the one that search uses.
+local function CategoryChanged(_, category)
+    if category == GROUP_FINDER_CATEGORY_ID_DUNGEONS and M.active then
+        -- My party is read fresh: roster events are not observed while closed.
+        if not Rows.shown then Data.me = nil end
+        Filters.Apply(true)
+    end
     if Rows.shown then M.job:Request() end
 end
+-- Every search records its filter, also the one that opens the panel.
 local function Searched()
-    if not Rows.shown then return end
+    if not M.active then return end
     Filters.Searched()
+    if not Rows.shown then return end
     Data.Clear()
     M.job:Request()
 end
@@ -143,13 +217,16 @@ local function Attach()
     if M.attached or not _G.LFGListFrame then return end
     M.attached = true
     LFGListFrame.SearchPanel:HookScript("OnShow", Shown)
-    LFGListFrame.SearchPanel:HookScript("OnHide", Hidden)
+    -- The search panel has no OnHide of its own: a plain HookScript would make
+    -- ours its handler, which runs inside whoever hides the panel and taints it.
+    NS.Safety.HookScript(LFGListFrame.SearchPanel, "OnHide", Hidden)
     hooksecurefunc("LFGListSearchPanel_SetCategory", CategoryChanged)
     hooksecurefunc("LFGListSearchPanel_DoSearch", Searched)
     hooksecurefunc("LFGListSearchEntry_Update", Rows.Paint)
 end
 function M:Refresh()
     Attach()
+    if self.frame then Shape() end
     if self.attached then self.context:RemoveEvent("ADDON_LOADED") end
     if self.config.statistics then
         if not self.tracking then Stats.Start() end

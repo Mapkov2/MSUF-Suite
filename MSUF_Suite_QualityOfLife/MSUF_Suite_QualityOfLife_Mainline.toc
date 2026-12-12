@@ -72,6 +72,10 @@ QuestRewardValue.lua
 Mail\MailRecipients.lua
 Group\GroupFinderStatistics.lua
 Group\GroupFinderFilters.lua
+Group\GroupFinderRules.lua
+Group\GroupFinderResultData.lua
+Group\GroupFinderResultRows.lua
+Group\GroupFinderPanel.lua
 Group\GroupFinderTools.lua
 FishingComfort.lua
 Merchant\MerchantItemLevel.lua

@@ -44,6 +44,11 @@ local function ChangesWindowShape(domain, key)
         or domain == "adapter" and key == "master"
         or domain == "geometry" and (key == "roundWindows" or key == "windowRadius" or key == "family")
 end
+-- The one control setting outside the window shape changes above: the shape of
+-- the Suite's own controls (GetOwnedControlGeometry).
+local function ChangesControlShape(domain, key)
+    return domain == "geometry" and key == "controlShape"
+end
 
 local function HookOwnedAppearance(api)
     -- hooksecurefunc raises when the hooked field is not a function.
@@ -62,6 +67,10 @@ local function HookOwnedAppearance(api)
             if config.backpackBorderStyle ~= Suite.BagsBorderStyle.CUSTOM or ChangesWindowShape(domain, key) then
                 controller.Apply("bags")
             end
+        end
+        local finder = controller.states.groupFinderTools
+        if finder and finder.active and (ChangesWindowShape(domain, key) or ChangesControlShape(domain, key)) then
+            controller.Apply("groupFinderTools")
         end
     end)
     appearanceHooked = true
@@ -155,6 +164,67 @@ function Skin.GetRoundedWindowGeometry()
         roundedWindow = engine.Geometry.Resolve(WINDOW_SHAPE)
     end
     return roundedWindow
+end
+
+-- Shapes for art the Suite draws itself beside skinned Blizzard windows,
+-- resolved like the Skin's own surfaces. A spec keeps its table until a
+-- setting Resolve reads for it changes (each spec names its border), so a
+-- painter compares identity.
+local ownedShapes, ownedStamp = {}, {}
+local function OwnedShape(spec)
+    local engine = LoadedEngine()
+    local db = engine and Skin.WindowsEnabled() and engine.Geometry and engine.DB
+    local geometry = db and db.geometry
+    if not geometry then return end
+    EnsureAppearanceHook(engine)
+    local stamp = ownedStamp
+    if stamp[1] ~= engine or stamp[2] ~= geometry.family or stamp[3] ~= geometry.controlShape or stamp[4] ~= geometry.radius
+        or stamp[5] ~= geometry.roundWindows or stamp[6] ~= geometry.windowRadius then
+        stamp[1], stamp[2], stamp[3] = engine, geometry.family, geometry.controlShape
+        stamp[4], stamp[5], stamp[6] = geometry.radius, geometry.roundWindows, geometry.windowRadius
+        ownedShapes = {}
+    end
+    local shape = ownedShapes[spec]
+    if not shape then
+        shape = engine.Geometry.Resolve(spec)
+        ownedShapes[spec] = shape
+    end
+    return shape
+end
+
+-- Blizzard windows take this shell under the Skin (Adapters/CommonArt.lua
+-- SHELL_SPEC, GenericWindowsFrames.lua RootSpec): 8 px corners of the family,
+-- the window radius while rounded windows are on.
+local OWNED_WINDOW = { role = "shell", radius = 8, border = 0 }
+function Skin.GetOwnedWindowGeometry()
+    return OwnedShape(OWNED_WINDOW)
+end
+
+-- Controls take the shape of the Skin's buttons in Blizzard windows
+-- (CommonArt.lua BUTTON_SPEC: the control shape with 4 px corners), with a
+-- pill as tall as the control and a 1 px edge for a selection.
+local ownedControls = {}
+function Skin.GetOwnedControlGeometry(height)
+    local spec = ownedControls[height]
+    if not spec then
+        spec = { role = "button", useControlShape = true, radius = 4, border = 1, pillHeight = height }
+        ownedControls[height] = spec
+    end
+    return OwnedShape(spec)
+end
+
+-- Shapes a Suite texture with a geometry from the two getters above, its 1 px
+-- edge or its fill: a white asset the caller tints with SetVertexColor.
+-- Without a geometry the texture is plain again for the caller's colour.
+function Skin.ShapeOwnedTexture(texture, geometry, edge)
+    if not geometry then
+        texture:ClearTextureSlice()
+        texture:SetVertexColor(1, 1, 1, 1)
+        return
+    end
+    local engine = LoadedEngine()
+    -- Always applied: the caller's square paint replaces the asset in between.
+    if engine then engine.Geometry.ConfigureShape(texture, edge and geometry.hoverEdge or geometry.fill, geometry, true) end
 end
 
 function Skin.SetOwnedWindowContour(frame, inset)

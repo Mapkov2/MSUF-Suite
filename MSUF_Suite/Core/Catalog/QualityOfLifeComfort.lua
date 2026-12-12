@@ -40,10 +40,10 @@ B.Section("groupFinderTools", "group_finder_tools", "Search filters", {
     B.Choice("difficulty", "Dungeon difficulty", 1, { "All difficulties", "Normal", "Heroic", "Mythic", "Mythic+" }),
     B.Number("minimumRating", "Minimum leader rating", 0, 0, 5000, 50),
     B.String("activities", "Dungeon activity group IDs (empty: all)", "", 400),
-    B.Bool("needsRole", "Require room for your selected roles"),
-    B.Bool("hasTank", "Require a tank"), B.Bool("hasHealer", "Require a healer"),
-    B.Bool("battleRes", "Require a battle res"), B.Bool("bloodlust", "Require Bloodlust"),
-    B.Bool("needsMyClass", "No other player of my class"),
+    B.Bool("needsRole", "Require room for your selected roles", true),
+    B.Bool("hasTank", "Require a tank", true), B.Bool("hasHealer", "Require a healer", true),
+    B.Bool("battleRes", "Require a battle res", true), B.Bool("bloodlust", "Require Bloodlust", true),
+    B.Bool("needsMyClass", "No other player of my class", true),
     B.Bool("listingMarks", "Show leader score and group marks on listings", true),
 })
 B.Section("groupFinderTools", "group_finder_statistics", "Application statistics", {

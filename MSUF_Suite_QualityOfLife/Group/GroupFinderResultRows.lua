@@ -10,6 +10,8 @@ local Rows = { state = {} }
 P.GroupFinderResultRows = Rows
 local overlays = setmetatable({}, { __mode = "k" })
 local ICONS = { battleRes = "Interface\\Icons\\Spell_Nature_Reincarnation", bloodlust = "Interface\\Icons\\Spell_Nature_BloodLust" }
+-- The panel's battle res and Bloodlust filters show the same marks.
+Rows.ICONS = ICONS
 local ICON_X = { battleRes = -62, bloodlust = -48 }
 
 local function Overlay(row)

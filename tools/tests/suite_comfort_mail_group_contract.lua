@@ -38,7 +38,11 @@ GameRulesUtil = { IsPlayerAtEffectiveMaxLevel = function() return true end }
 LFGListFrame = { SearchPanel = e.Frame(), CategorySelection = { selectedCategory = 2 } }
 e.modules.groupFinderTools = { active = true, config = { filters = true, difficulty = 5, minimumRating = 1700,
     activities = "7,7,8", needsRole = true, hasTank = false, hasHealer = true } }
-e:Load("MSUF_Suite_QualityOfLife/Group/GroupFinderFilters.lua")
+-- Has tank / Has healer read my party (GroupFinderResultData): solo here.
+GetNumGroupMembers, UnitClass, UnitGroupRolesAssigned = function() return 1 end, function() end, function() return "NONE" end
+for _, name in ipairs({ "GroupFinderFilters", "GroupFinderRules", "GroupFinderResultData" }) do
+    e:Load("MSUF_Suite_QualityOfLife/Group/" .. name .. ".lua")
+end
 local filters = e.P.GroupFinderFilters
 assert(filters.Apply() and searches == 0, "saving the filter must leave the search to the player")
 assert(saved.futureField == 77 and saved.generalPlaystyle3 and saved.needsMyClass == false,

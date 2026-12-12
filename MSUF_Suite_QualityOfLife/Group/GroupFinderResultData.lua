@@ -82,16 +82,18 @@ local function Member(me, unit, single, classes)
 end
 
 -- My side of the room and party rules: group size, ticked roles, the seats my
--- party needs per assigned role and what it already brings.
+-- party needs per assigned role, what it already brings and which seat it
+-- covers (solo: a ticked role; in a party: an assigned one).
 function Data.Me()
     if Data.me then return Data.me end
     local size = GetNumGroupMembers(LE_PARTY_CATEGORY_HOME)
     size = S.Finite(size) and math.max(size, 1) or 1
     local roles, single = Filters.Roles()
-    local me, classes = { size = size, roles = roles, need = { TANK = 0, HEALER = 0, DAMAGER = 0 }, brings = {} }, {}
+    local me, classes = { size = size, roles = roles, need = { TANK = 0, HEALER = 0, DAMAGER = 0 }, brings = {}, covers = {} }, {}
     Member(me, "player", single, classes)
     for i = 1, math.min(size - 1, 4) do Member(me, "party" .. i, nil, classes) end
     for kind in pairs(Rules.BRINGS) do me.brings[kind] = Rules.Brings(classes, true, kind) == true end
+    for _, role in ipairs(ROLES) do me.covers[role] = me.need[role] > 0 or size == 1 and roles[role] end
     Data.me = me
     return me
 end

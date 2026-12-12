@@ -8,7 +8,12 @@ function F.New(root, forever)
         Finite = function(v) return v ~= secret and type(v) == "number" and v == v end,
         SetFont = function() end, RGB = function() return 1, 1, 1 end }
     local NS = { Client = { isForever = forever, HasAddOn = function() return true end }, RootDB = {}, DB = {},
-        Safety = { IsForbidden = function() return false end }, Suite = S }
+        Safety = { IsForbidden = function() return false end, followed = {} }, Suite = S }
+    -- The safe script hook (Core/Platform.lua); followed: the frame each script was hooked on through it.
+    function NS.Safety.HookScript(frame, script, fn)
+        NS.Safety.followed[script] = frame
+        frame:HookScript(script, fn)
+    end
     NS.Public, NS.PublicText, NS.Finite, NS.Text = S.Public, S.PublicText, S.Finite, S.Text
     NS.BlizzardText = function(_, fallback) return fallback end
     S.BlizzardText = NS.BlizzardText
