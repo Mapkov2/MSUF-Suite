@@ -47,8 +47,8 @@ end
 P.ChoiceGates[ID] = { infoClockTooltip = TooltipChoice, infoFPSTooltip = TooltipChoice, infoLatencyTooltip = TooltipChoice }
 
 ------------------------------------------------------------------ page
--- The top bar's buttons, left to right as on every page: Reload UI while a change needs one, the
--- navigation page, then Move in Edit Mode (the map in MSUF's mover).
+-- The top bar's buttons, left to right as on every page: Reload UI while a change needs one, then the
+-- navigation page. The map moves in MSUF Edit Mode (the menu's own Edit Mode button, top right).
 local function TopSpec()
     local section = PAGE .. "_minimap_shown"
     return { page = PAGE, module = ID, buttons = {
@@ -58,9 +58,6 @@ local function TopSpec()
         { id = "navigation", label = "Open navigation settings",
           click = function() Suite.Menu.FocusQualityOfLifeModule("navigation") end,
           meta = P.Meta(PAGE, "navigation", "action.open", "action", section) },
-        { id = "move", label = "Move in Edit Mode", click = function() P.MoveOnScreen(ID, "map") end,
-          enabled = function() return P.EditModeReady() and S.Status(ID) == "Active" end,
-          meta = P.Meta(PAGE, ID, "move", "action", section) },
     } }
 end
 

@@ -195,7 +195,7 @@ local function Padding(ui, region)
             local px, py = Pads(a, b)
             return ui.canvas:GetWidth() + 2 * px, ui.canvas:GetHeight() + 2 * py, px == rule.max or py == rule.max, false
         end,
-        text = function(a, b) return P.Tr("Padding %d · %d"):format(Pads(a, b)) end,
+        text = function(a, b) return P.Tr("Space %d · %d"):format(Pads(a, b)) end,
         write = function(a, b)
             if P.Combat() then return false end
             local px, py = Pads(a, b)

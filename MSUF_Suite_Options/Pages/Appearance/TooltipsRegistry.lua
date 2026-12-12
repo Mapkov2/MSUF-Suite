@@ -95,6 +95,10 @@ local function DroppedTable() return {
 -- Conditions a setting works under, and why a mapped setting has no control (hint codes).
 local function HintTable() return {
     T1 = { kind = "requires", text = "Works only while the Health bar uses Blizzard's bar." },
+    -- Rows of another module's switch: the shared RequiresText reads only this page's catalog.
+    T2 = { kind = "requires", text = "Works only while \"Tooltip details and anchor\" is on." },
+    T3 = { kind = "requires", text = "Works only while \"Tooltip visibility\" is on." },
+    T4 = { kind = "requires", text = "Works only while \"Tooltip details and anchor\" is off." },
 } end
 -- END REGISTRY TABLES
 

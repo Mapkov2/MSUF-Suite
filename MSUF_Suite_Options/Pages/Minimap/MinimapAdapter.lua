@@ -14,8 +14,8 @@ local _, P = ...
 --                                                   button's right-click menu (another catalog module),
 --                                                   the kept and hidden addon buttons, the merged
 --                                                   rows (Pages/MergedRows.lua)
---   WritePresence / RowShown                        the list switch of a part with a "Show as"
---                                                   choice; rows that come and go with a value
+--   WritePresence / PresenceOn / RowShown           the list switch of a part with a "Show as"
+--                                                   choice and of the shadow; rows that come and go with a value
 -- Nothing here runs per frame: every hook answers a click, a write or a build.
 local M, Tr = P.M, P.Tr
 local MR = P.MergedRows
@@ -111,18 +111,26 @@ function Adapter.SelectInPreview(partKey, key, ui)
     return true
 end
 
+-- A part the preview draws as part of another one's element: the shadow is drawn by the border's rim.
+local DRAWN_BY = { shadow = "border" }
+
 -- A list click or a search hit: the part's element is selected in the preview
--- when it is drawn (the shell then shows the part in the inspector).
+-- when it is drawn (the shell then shows the part in the inspector). A part with
+-- no element on show names itself in the selection bar (P.NamePreviewPart).
 function Adapter.Select(ui, part)
     local preview = Preview(ui)
     if not preview or preview.syncing then return nil end
-    local handle = part.key ~= Module().spec.global and HandleFor(preview, part, nil)
+    local own = part.key ~= Module().spec.global
+    local handle = own and HandleFor(preview, part, nil)
+    local host = own and not handle and DRAWN_BY[part.key]
+    handle = handle or host and HandleFor(preview, Registry().Part(host), nil)
     local selected = preview.body._selectedHandle
     if handle ~= selected and (handle or selected) then
         preview.syncing = true
         preview.SelectElement(handle, nil, true)
         preview.syncing = nil
     end
+    if not handle then P.NamePreviewPart(preview.body, Module(), part.key) end
     return nil
 end
 
@@ -194,6 +202,11 @@ end
 -- every switch off and remembers the switches, including a native button hidden behind the selected text.
 local lastChoice = setmetatable({}, { __mode = "k" })
 function Adapter.WritePresence(part, _, on, keys)
+    -- The shadow's switch keeps its size when off; on gives a shadow of size 0 a visible size.
+    if part.key == "shadow" then
+        if not on then return P.Set(ID, "shadowShown", false) end
+        return P.SetMany(ID, { shadowShown = true, shadowSize = P.MinimapElements.ShadowOnSize(P.S.Config(ID)) })
+    end
     local record = keys[1] and Registry().Setting(keys[1])
     if not (record and record.choices) then return nil end
     local config = P.S.Config(ID)
@@ -216,6 +229,11 @@ function Adapter.WritePresence(part, _, on, keys)
     return P.SetMany(ID, written)
 end
 Adapter.RowShown = MR.RowShown(ID)
+
+-- The shadow's switch reads off at size 0 (MinimapElements.Presence).
+function Adapter.PresenceOn(key)
+    if key == "shadowShown" then return P.Get(ID, key) ~= false and (P.Get(ID, "shadowSize") or 0) > 0 end
+end
 
 ------------------------------------------------------------------ chips
 -- One focus per part: the overview it opens also lists the outer frame's size.

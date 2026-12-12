@@ -384,6 +384,11 @@ function Page.ResetBar(slot)
     if not ok then Page.Fail(reason) end
     return ok
 end
+-- "Reset this bar" (Layout and the bar actions) asks first.
+function Page.AskResetBar(slot)
+    P.Confirm("suite.cdm.resetBar", format(Tr("Reset %s to its defaults? Name, type and spells stay."), Page.BarName(slot)),
+        function() Page.ResetBar(slot) end, Tr("Reset"), Tr("Cancel"))
+end
 -- The page's Reset (Menu2's toolbar, Menu/Register.lua, which owns the
 -- confirmation and the one history entry): everything of the module back
 -- to the catalog defaults, settings, every specialization's spell lists and
@@ -392,7 +397,7 @@ function Page.ResetModule()
     if P.Combat() then return false end
     local keys = {}
     for key in pairs(RULES) do keys[#keys + 1] = key end
-    return Page.WithUndo(Tr("The cooldown manager was reset: settings, spell lists and spell options."), keys, function()
+    return Page.WithUndo(Tr("Cooldown Manager was reset: settings, spell lists and spell options."), keys, function()
         return S.Reset(ID) == true
     end)
 end
@@ -484,7 +489,8 @@ local function BarPicked(value)
     if P.Combat() or not (slot and KEYS[slot]) then return end
     local from = COPY_FROM[value]
     if from then
-        Page.CopyBarSettings(from, slot)
+        P.Confirm("suite.cdm.copyBar", format(Tr("Replace the settings of %s with those of %s? Name, type and position stay."),
+            Page.BarName(slot), Page.BarName(from)), function() Page.CopyBarSettings(from, slot) end, Tr("Replace"), Tr("Cancel"))
     elseif value == "show" then
         if Page.SlotInfo(slot).custom then Page.EnableBar(slot) else Page.SetBarEnabled(slot, true) end
     elseif value == "hide" then
@@ -492,33 +498,28 @@ local function BarPicked(value)
     elseif value == "rename" then
         Page.Select(slot)
         Page.FocusName()
-    elseif value == "move" then
-        P.MoveOnScreen(ID, slot, true)
     elseif value == "reset" then
-        Page.ResetBar(slot)
+        Page.AskResetBar(slot)
     elseif value == "delete" then
-        Page.DeleteBar(slot)
+        P.Confirm("suite.cdm.deleteBar", format(Tr("Delete %s with its settings and its spells in every specialization?"),
+            Page.BarName(slot)), function() Page.DeleteBar(slot) end, Tr("Delete"), Tr("Cancel"))
     end
 end
-local RESET_TIP = "Keeps name, type and spells; resets attachment, side, gap, growth and attached offsets."
+local RESET_TIP = "Keeps name, type and spells; resets attachment, side, gap and growth; an attached bar sits flush again."
 function Page.OpenBarMenu(owner, slot)
     slot = slot or Page.selected
     if P.Combat() or not (W.OpenDropdown and owner and KEYS[slot]) then return false end
     local custom = Page.SlotInfo(slot).custom
     local on = P.Get(ID, "enabled") and Page.IsOn(slot)
     local n = 1
-    MenuItem(n, on and "hide" or "show", on and "Disable this bar" or "Enable this bar")
+    MenuItem(n, on and "hide" or "show", on and "Hide this bar" or "Show this bar")
     if custom then
         n = n + 1
         MenuItem(n, "rename", "Rename this bar")
     end
     n = n + 1
-    local move = MenuItem(n, "move", "Move in Edit Mode")
-    move.disabled = not (on and Page.Movable(slot))
-    if move.disabled then move.tooltip = Tr(on and "This bar cannot be moved on its own right now." or "Enable this bar first.") end
-    n = n + 1
     local free = P.Get(ID, KEYS[slot].anchor) == FREE and RULES[KEYS[slot].anchor].default == FREE
-    MenuItem(n, "reset", "Reset this bar's settings").tooltip =
+    MenuItem(n, "reset", "Reset this bar").tooltip =
         Tr(free and "Keeps its name, type and position." or RESET_TIP)
     if custom then
         n = n + 1

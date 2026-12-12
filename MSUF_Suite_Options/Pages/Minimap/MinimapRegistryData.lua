@@ -82,13 +82,16 @@ Data[#Data + 1] = function(_, ALL) return {
     },
 } end
 Data[#Data + 1] = function(_, ALL) return {
-    { "shadow", "Shadow", "map", ALL, handles = "shadow" },
+    { "shadow", "Shadow", "map", ALL, presence = "shadowShown", handles = "shadow" },
     { "look",
         { "shadowSize", ALL, "shape", basics = true, number = true },
         { "shadowAlpha", ALL, "shape", basics = true },
     },
     { "colors",
         { "shadowColor", ALL, "shape", basics = true },
+    },
+    { "shown",
+        { "shadowShown", ALL, "shape", presence = true },
     },
     { "artwork", "Decorative artwork", "map", ALL, presence = "styleTexture", handles = "ornament ornament_bottom ornament_left ornament_right" },
     { "size",

@@ -191,15 +191,24 @@ local function Gold(env, row, spec)
     return y - T.spacing.xs - ButtonLine()
 end
 
--- Every "Hide when" condition of the bar in one block of checkboxes (two columns).
+-- Every "Hide when" condition of the bar in one block of checkboxes (two columns) under its "Hide when" heading.
+-- A box the bar's Visibility already decides is greyed (DataTextsShell's gate); the line under the block says so.
 local function HideWhen(env, row, spec)
-    local rules = {}
+    local heading = P.Text(row.frame, "Hide when", 16, 0, Width(env))
+    local top = -math.ceil(heading:GetStringHeight() or 14) - T.spacing.xs
+    local rules, decided = {}, P.DataTextsShell.Decided
     for _, key in ipairs(spec.keys) do rules[#rules + 1] = Rules()[key] end
-    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, rules, 0, Width(env), nil, env.sectionId, 2)
+    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, rules, top, Width(env), nil, env.sectionId, 2)
     for _, entry in ipairs(entries or {}) do
         if entry.widget then row.widgets[#row.widgets + 1] = entry.widget end
     end
-    return y
+    local note = P.Text(row.frame, "", 16, y - T.spacing.xs, Width(env), T.colors.muted)
+    M.TrackRefresh(env.ctx, function()
+        local any = false
+        for _, rule in ipairs(rules) do any = any or decided(rule.key) end
+        P.SetTranslatedText(note, any and Tr("Greyed boxes are set in \"%s\"."):format(Tr("Visibility")) or "")
+    end)
+    return y - T.spacing.xs - math.max(14, math.ceil(note:GetStringHeight() or 14))
 end
 
 Editors.EDITORS = {

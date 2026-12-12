@@ -4,6 +4,7 @@ local _, NS = ...
 -- same label, range and default, and the references between rules (enableKey, disabledBy, the look presets) follow
 -- the plate type they belong to.
 local Kinds, spec = NS.NameplateKinds, NS.SuiteCatalog.nameplates
+local Derive = NS.CatalogBuild.Derive
 local bitsOf, Key, Bit = Kinds.BitsOf, Kinds.Key, Kinds.Bit
 local KEY_FIELDS = { "enableKey", "disabledBy", "previewFontSizeOverride" }
 
@@ -20,7 +21,11 @@ local function Follow(rule, kind)
     for _, field in ipairs(KEY_FIELDS) do
         if rule[field] then rule[field] = Remap(rule[field], kind) end
     end
-    if rule.requiresChoice then rule.requiresChoice.key = Remap(rule.requiresChoice.key, kind) end
+    local req = rule.requiresChoice
+    if req then
+        local remapped = Remap(req.key, kind)
+        if remapped ~= req.key then rule.requiresChoice = { key = remapped, values = req.values } end
+    end
 end
 
 -- The side's name in a label becomes the plate type's name on a copy made for another type of the side.
@@ -35,10 +40,16 @@ local function Named(text, kind, legacy)
 end
 
 local function Clone(rule, kind, key)
-    local clone = NS.CopyValue(rule)
-    clone.key = key
-    clone.label, clone.sectionTitle = Named(clone.label, kind, rule.key), Named(clone.sectionTitle, kind, rule.key)
-    Follow(clone, kind)
+    local clone = Derive(rule, key)
+    local label = Named(rule.label, kind, rule.key)
+    if label ~= rule.label then clone.label = label end
+    local sectionTitle = Named(rule.sectionTitle, kind, rule.key)
+    if sectionTitle ~= rule.sectionTitle then clone.sectionTitle = sectionTitle end
+    for _, field in ipairs(KEY_FIELDS) do
+        if rule[field] then clone[field] = Remap(rule[field], kind) end
+    end
+    local req = rule.requiresChoice
+    if req then clone.requiresChoice = { key = Remap(req.key, kind), values = req.values } end
     return clone
 end
 

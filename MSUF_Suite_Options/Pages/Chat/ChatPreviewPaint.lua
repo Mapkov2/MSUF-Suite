@@ -137,7 +137,7 @@ end
 
 function Paint.Refresh(ui)
     local parts = ui.parts
-    if not parts.sample:IsVisible() then return end
+    if not parts.sample:IsVisible() then ui.diagPath = "sample not visible" return end
     local config = P.S.Config(ID)
     local changed = P.PreviewCanvas.Changed(parts.settings, config, P.catalog[ID].rules)
     local font = P.Suite.GlobalFontPath()
@@ -146,7 +146,10 @@ function Paint.Refresh(ui)
     local nativeChanged = ready and P.S.ChatPreviewSnapshot(parts)
     if ready then P.S.ChatWatchPreview(ui.viewport, ui.runtimeRefresh, parts.source) end
     if not changed and not nativeChanged and parts.fontPath == font and parts.fontReady == ready and parts.viewWidth == ui.width
-        and parts.painter == painter and parts.fitHeight == ui.fitHeight and parts.zoomScale == (ui.zoom and ui.zoom.selected) then return end
+        and parts.painter == painter and parts.fitHeight == ui.fitHeight and parts.zoomScale == (ui.zoom and ui.zoom.selected) then
+        ui.diagPath = "cached"
+        return
+    end
     parts.fontPath, parts.fontReady, parts.viewWidth = font, ready, ui.width
     parts.painter, parts.fitHeight, parts.zoomScale = painter, ui.fitHeight, ui.zoom and ui.zoom.selected
     local width = config.lockWindowSize and config.windowWidth or parts.nativeWidth or 420
@@ -172,9 +175,51 @@ function Paint.Refresh(ui)
         -- No laid-out sample to measure yet: not done, so the next show or resize paints and fits again.
         local fitted = P.S.ChatFitPreview(ui)
         if not fitted then parts.painter = nil end
-        if fitted and Visible(ui, totalWidth, totalHeight) then return end
+        if fitted and Visible(ui, totalWidth, totalHeight) then ui.diagPath = "fitted" return end
         -- Not visibly in the canvas: the window alone, so the player always sees the window.
         Place(ui, totalWidth, totalHeight, x, -top)
     end
+    ui.diagPath = ("%s %.0fx%.0f"):format(painter and (parts.painter and "fallback" or "unmeasured") or "no painter", totalWidth, totalHeight)
     Paint.Fit(ui, totalWidth, totalHeight)
+end
+
+-- shortcut: on-screen diagnosis of the empty chat preview on the owner's client (2026-12-11), remove with its three
+-- callers (ChatPreview.lua Refresh, ChatEditorPreview.lua canvas click) once the cause is fixed.
+local function Num(value) return type(value) == "number" and ("%.2f"):format(value) or tostring(value) end
+local function Ask(region, method)
+    if region[method] then return region[method](region) end
+end
+local function State(name, region)
+    if not region then return name .. " none" end
+    local x, y, w, h = Ask(region, "GetRect")
+    return ("%s shown %s/%s alpha %s/%s scale %s/%s rect %s,%s %sx%s"):format(name, tostring(Ask(region, "IsShown")),
+        tostring(Ask(region, "IsVisible")), Num(Ask(region, "GetAlpha")), Num(Ask(region, "GetEffectiveAlpha")),
+        Num(Ask(region, "GetScale")), Num(Ask(region, "GetEffectiveScale")), Num(x), Num(y), Num(w), Num(h))
+end
+function Paint.Diag(ui, why)
+    local text, parts, zoom, live = ui.diag, ui.parts, ui.zoom or {}, ui.liveState
+    if not text then
+        local holder = CreateFrame("Frame", nil, ui.header)
+        holder:SetAllPoints(ui.header)
+        holder:SetFrameLevel(ui.header:GetFrameLevel() + 60)
+        text = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        text:SetPoint("BOTTOMLEFT", holder, "BOTTOMLEFT", 8, 8)
+        text:SetJustifyH("LEFT")
+        text:SetTextColor(1, .85, .2)
+        ui.diag, ui.diagCount = text, 0
+    end
+    ui.diagCount = ui.diagCount + 1
+    text:SetWidth(math.max(200, ui.width - 16))
+    text:SetText(table.concat({
+        ("diag #%d %s | paint: %s | view %s combat %s/%s gate %s/%s"):format(ui.diagCount, why, tostring(ui.diagPath), tostring(ui.view),
+            tostring(ui.inCombat), tostring(P.Combat()), tostring(ui.header:IsVisible()), tostring(ui.ctx.wrapper:IsVisible())),
+        ("width %s fitHeight %s canvasHeight %s zoom %s fit %s selected %s part %s pan %s,%s"):format(Num(ui.width), Num(ui.fitHeight),
+            Num(ui.canvasHeight), Num(zoom.current), Num(zoom.fit), tostring(zoom.selected), tostring(zoom.part), Num(zoom.x), Num(zoom.y)),
+        State("sample", parts.sample), State("stage", ui.stage), State("canvas", ui.canvas), State("viewport", ui.viewport),
+        State("header", ui.header), State("textClip", parts.textClip), State("panel", parts.visual and parts.visual.panel),
+        ("native scale %s size %sx%s dock %s,%s scale %s tabs %s | painter %s ready %s | live %s"):format(Num(parts.nativeScale),
+            Num(parts.nativeWidth), Num(parts.nativeHeight), Num(parts.dockX), Num(parts.dockY), Num(parts.dockScale),
+            tostring(parts.nativeTabCount), tostring(parts.painter ~= nil), tostring(parts.fontReady),
+            live and ("idle %s lines %s chrome %s"):format(Num(live.idle), Num(live.lines), Num(live.chrome)) or "none"),
+    }, "\n"))
 end

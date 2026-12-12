@@ -9,7 +9,7 @@ local _, P = ...
 -- the first tab, with only the shared settings; then "bar1".."bar12" (Bar 1 ..
 -- Bar 10, Stance, Pet), each with only that bar's own settings. A shared key
 -- never lists on a bar tab; a bar's override of a shared value is its own
--- setting (the bar's "Show this bar" row has "Shared rules" as its first choice). Rows as Nameplates:
+-- setting (the bar's "Show this bar" row has "Same as All bars" as its first choice). Rows as Nameplates:
 -- Part row:  { key, label, listGroup, applies, parent =, locked =, client =, presence =, handles = }
 --            applies: scope bits. handles: preview handle ids (ActionBarsPreviewMeta.lua).
 -- Group row: { id, setting, ... } in the order size, look, colors, text, shown, then the part's own ids.
@@ -22,7 +22,7 @@ local _, P = ...
 --            section: the old page section (suite_actionbars_<section>), false = none.
 --            flags: basics; presence (+ off/on values); geometry = x|y|width|height|size|layer
 --            (preview only, never a slider); editMode (screen position: exact X/Y in the selection
---            bar + "Move in Edit Mode"); anchor = grid|grid+default|corner; noControl (+ keep:
+--            bar, on screen MSUF Edit Mode); anchor = grid|grid+default|corner; noControl (+ keep:
 --            survives a reset); editor ("overlay:<id>" opens a wide overlay); control (one row for
 --            several keys; with editor "choice", "numberOff", "pickOrOff", "mirror" or "aggregate" one merged control,
 --            Pages/MergedRows.lua); showWhen (the row shows only while the condition holds, MergedRows.lua);

@@ -79,6 +79,49 @@ NS.AnchorLabels = { "Top left", "Top", "Top right", "Left", "Center", "Right", "
 NS.IconShapeIds = { "RECTANGLE", "CIRCLE", "ROUNDED", "DIAMOND", "HEXAGON", "BLIZZARD" }
 NS.IconShapeLabels = { "Square", "Circle", "Rounded", "Diamond", "Hexagon", "Blizzard portrait" }
 
+local internedChoices, protoMeta = {}, {}
+local function InternChoices(labels)
+    if not internedChoices then return labels end
+    local key = table.concat(labels, "\0")
+    local existing = internedChoices[key]
+    if existing then return existing end
+    internedChoices[key] = labels
+    return labels
+end
+local function ProtoMeta(proto)
+    if not protoMeta then return { __index = proto } end
+    local mt = protoMeta[proto]
+    if not mt then
+        mt = { __index = proto }
+        protoMeta[proto] = mt
+    end
+    return mt
+end
+Build.ProtoMeta = ProtoMeta
+
+function Build.Derive(proto, key, default, overrides)
+    local rule = { key = key }
+    if default ~= nil and default ~= proto.default then rule.default = default end
+    if overrides then
+        for field, value in pairs(overrides) do
+            if value ~= proto[field] then rule[field] = value end
+        end
+    end
+    return setmetatable(rule, ProtoMeta(proto))
+end
+
+function NS.CopyRule(rule)
+    local copy = {}
+    local mt = getmetatable(rule)
+    local base = mt and mt.__index
+    if type(base) == "table" then
+        local inherited = NS.CopyRule(base)
+        for key, value in pairs(inherited) do copy[key] = value end
+    end
+    for key, value in pairs(rule) do copy[key] = value end
+    return copy
+end
+
 function Build.Number(key, label, value, min, max, step)
     return { key=key, label=label, default=value, min=min, max=max, step=step or 1 }
 end
@@ -87,7 +130,7 @@ function Build.Bool(key, label, value)
 end
 function Build.Choice(key, label, value, labels)
     local rule = Build.Number(key, label, value, 1, #labels)
-    rule.choices = labels
+    rule.choices = InternChoices(labels)
     return rule
 end
 -- A short note a rule's control shows as its tooltip (English source text,
@@ -150,9 +193,12 @@ end
 function Build.Add(id, rule, section, sectionTitle, opts)
     local spec = assert(catalog[id], "unknown suite module " .. tostring(id))
     assert(not spec.rules[rule.key], id .. "." .. rule.key .. " declared twice")
-    rule.section, rule.sectionTitle = section, sectionTitle
+    if rule.section ~= section then rule.section = section end
+    if rule.sectionTitle ~= sectionTitle then rule.sectionTitle = sectionTitle end
     if opts then
-        for field, value in pairs(opts) do rule[field] = value end
+        for field, value in pairs(opts) do
+            if rule[field] ~= value then rule[field] = value end
+        end
     end
     spec.controls[#spec.controls + 1] = rule
     spec.rules[rule.key] = rule
@@ -253,7 +299,7 @@ local function CollectAutomation(id)
 end
 
 function NS.FinalizeCatalog()
-    NS.Defaults.suite = { schema=1, modules={} }
+    internedChoices, protoMeta = nil, nil
     for i = 1, #order do
         local id = order[i]
         local look = catalog[id].look
@@ -262,10 +308,22 @@ function NS.FinalizeCatalog()
             -- colors follow Class Style through profile export/import.
             Build.Add(id, Build.Bool("classStyle", "Class Style", false), nil, nil, { hidden = true })
         end
-        local defaults = {}
-        for key, rule in pairs(catalog[id].rules) do defaults[key] = rule.default end
-        NS.Defaults.suite.modules[id] = defaults
     end
+    -- Materialize per-module default tables lazily on first access rather than
+    -- duplicating every catalog rule's default (~8,200 entries) at login.
+    NS.Defaults.suite = {
+        schema = 1,
+        modules = setmetatable({}, {
+            __index = function(self, id)
+                local spec = catalog[id]
+                if not spec then return nil end
+                local defaults = {}
+                for key, rule in pairs(spec.rules) do defaults[key] = rule.default end
+                rawset(self, id, defaults)
+                return defaults
+            end,
+        }),
+    }
     for i = 1, #order do CollectAutomation(order[i]) end
 end
 

@@ -62,18 +62,18 @@ end
 
 -- The unitframe tooltip settings the host owns: field, label, choices.
 Rows.hostSpecs = {
-    { "unitTooltipProvider", "Tooltip source", {
-        { value = "GAME", text = "GameTooltip (addon-compatible)" }, { value = "MSUF", text = "MSUF custom panel" },
+    { "unitTooltipProvider", "Unit frame tooltip", {
+        { value = "GAME", text = "Blizzard tooltip (works with other addons)" }, { value = "MSUF", text = "MSUF's own tooltip" },
     } },
-    { "unitTooltipAnchor", "Tooltip anchor", {
-        { value = "EXTERNAL", text = "Addon / Blizzard controlled" }, { value = "FIXED", text = "MSUF fixed position" },
-        { value = "CURSOR", text = "MSUF cursor" },
+    { "unitTooltipAnchor", "MSUF tooltip position", {
+        { value = "EXTERNAL", text = "Set by Blizzard or another addon" }, { value = "FIXED", text = "Fixed spot" },
+        { value = "CURSOR", text = "At the cursor" },
     } },
-    { "unitTooltipMode", "Show unitframe tooltips", {
+    { "unitTooltipMode", "Show unit frame tooltips", {
         { value = "ALWAYS", text = "Always" }, { value = "OOC", text = "Out of combat" },
-        { value = "MODIFIER", text = "Modifier Key" }, { value = "NEVER", text = "Never" },
+        { value = "MODIFIER", text = "While holding a key" }, { value = "NEVER", text = "Never" },
     } },
-    { "unitTooltipModifier", "Modifier key", {
+    { "unitTooltipModifier", "Key to hold", {
         { value = "ALT", text = "Alt" }, { value = "CTRL", text = "Ctrl" }, { value = "SHIFT", text = "Shift" },
     } },
 }
@@ -110,7 +110,7 @@ local CHOICES = {
     lootSurface = { "Loot row background", { "auto", "match", "native" },
         { auto = "Default", match = "Same as tooltip", native = "Blizzard" } },
     borderMode = { "Tooltip frame", { "suite", "title", "custom", "native" },
-        { suite = "Suite style", title = "Same as tooltip title", custom = "Custom", native = "Keep" } },
+        { suite = "Suite style", title = "Same as tooltip title", custom = "Custom", native = "Blizzard" } },
     unitHealth = { "Health bar", { "native", "show", "hide" }, { native = "Blizzard", show = "Custom", hide = "Disabled" } },
     unitHealthTextFormat = { "Health text", { "", "off", "percent", "value" },
         { [""] = "Default", off = "Disabled", percent = "Percentage", value = "Current / maximum" } },

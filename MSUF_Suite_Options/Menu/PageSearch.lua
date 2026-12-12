@@ -7,7 +7,7 @@ local PageSearch = {}
 P.PageSearch = PageSearch
 
 local SCOPE, NONE = "page", {}
-local HINT, COUNT, EMPTY = "Search this page", "%d sections \194\183 %d settings", "No section or setting matches."
+local HINT, COUNT, EMPTY = "Search this page", "%d sections \194\183 %d settings", "No setting matches."
 -- The strip: its height and the field's place in it; the popup: how far it stands over the page.
 local STRIP_HEIGHT, STRIP_GAP, FIELD_TOP, FIELD_HEIGHT, FIELD_INSET = 44, 4, 10, 24, 16
 local POPUP_LEVEL, POPUP_GAP, POPUP_TOP, POPUP_FOOT, POPUP_ALPHA = 300, 2, 4, 8, 0.98

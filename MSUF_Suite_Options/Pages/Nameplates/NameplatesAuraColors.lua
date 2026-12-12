@@ -265,7 +265,7 @@ function UI.Build(ctx, body, width, resize, scope)
     local help = P.Description(body, HELP, 16, -12, width, Tr("DoT health colors"))
     local y = -24 - math.max(14, math.ceil(help:GetStringHeight() or 14))
     local settings = { SpecRow(scope),
-        LabelRow(D.Key("auraColorsEnabled", scope), "Color enemy health by your DoTs", "toggle", scope),
+        LabelRow(D.Key("auraColorsEnabled", scope), "Color health by your DoTs", "toggle", scope),
         LabelRow(D.Key("auraColorsNoneEnabled", scope), "Warn when no selected DoT is active", "toggle", scope),
         LabelRow(D.Key("auraColorsIndividual", scope), "Use individual DoT colors in list order", "toggle", scope),
         PreviewRows(scope) }

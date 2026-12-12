@@ -52,7 +52,7 @@ local FAQ = {
     { page = "suite_nameplates", label = "Where are the nameplate settings?",
         help = "The Suite Nameplates page styles Blizzard's enemy and friendly nameplates. MSUF's aura filters only decide whether nameplate-only auras show on MSUF frames.",
         words = "nameplate|nameplates|enable nameplates|nameplate size|nameplate castbar|plates" },
-    { page = "suite_cooldownManager", label = "Where is the cooldown manager?",
+    { page = "suite_cooldownManager", label = "Where is the Cooldown Manager?",
         help = "The Suite Cooldown manager page (CDM) shows Blizzard's tracked cooldowns and buffs as bars you arrange and style freely.",
         words = "cdm|cooldown manager|cooldowns|essential cooldowns|utility cooldowns|tracked buffs|enable cooldown manager" },
 }
@@ -241,7 +241,7 @@ local function RuleTarget(page, spec, rule)
     local visibilitySection, visibilityTitle = VisibilityTarget(page.key, spec.id, rule.key)
     if visibilitySection then return visibilitySection, visibilityTitle end
     if spec.id == "damageMeter" then
-        if rule.loadCondition then return page.key .. "_loadConditions", "Load Conditions" end
+        if rule.loadCondition then return page.key .. "_loadConditions", "Load conditions" end
         if rule.key == "iconBorder" then return page.key .. "_iconBorder", "Icon border styling" end
         if rule.key == "targetSelector" then return page.key .. "_button_target", "Filter damage by target" end
     end

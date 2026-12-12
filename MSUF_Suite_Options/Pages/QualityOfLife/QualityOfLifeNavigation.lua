@@ -7,9 +7,8 @@ local function Matches(ui, group)
     if ui.retained == group then return true end
     local available = P.Available(group.id)
     if ui.filter == "unavailable" then return not available end
-    if not available then return false end
-    if ui.filter == "enabled" then return V.GroupEnabled(group) end
-    if ui.filter == "disabled" then return not V.GroupEnabled(group) end
+    if ui.filter == "enabled" then return available and V.GroupEnabled(group) end
+    if ui.filter == "disabled" then return available and not V.GroupEnabled(group) end
     return true
 end
 
@@ -75,13 +74,18 @@ local function Layout(ui)
         local heading, shown = panel.headings[subgroup.id], false
         for _, group in ipairs(subgroup.features) do if Matches(ui, group) then shown = true end end
         if heading then index = Place(heading, shown, flow, index) end
-        for _, group in ipairs(subgroup.features) do
-            local record, visible = panel.records[group], Matches(ui, group)
-            if record.shown ~= visible then record.row:SetShown(visible) record.shown = visible end
-            if visible then
-                index, count = index + 1, count + 1
-                flow[index] = record.flow
-                accordion = record.hasDetails and record.flow
+        -- The helpers this client cannot run come after the others, muted with their reason (RefreshTitle).
+        for pass = 1, 2 do
+            for _, group in ipairs(subgroup.features) do
+                if (P.Available(group.id) == true) == (pass == 1) then
+                    local record, visible = panel.records[group], Matches(ui, group)
+                    if record.shown ~= visible then record.row:SetShown(visible) record.shown = visible end
+                    if visible then
+                        index, count = index + 1, count + 1
+                        flow[index] = record.flow
+                        accordion = record.hasDetails and record.flow
+                    end
+                end
             end
         end
     end
@@ -178,7 +182,8 @@ local function BuildPanel(ui, category)
     end
     panel.builder = P.W.PageBuilder(panel)
     for _, subgroup in ipairs(category.subgroups) do
-        if #category.subgroups > 1 or ui.heading then
+        -- A heading that would only repeat the category's tab stays off.
+        if #category.subgroups > 1 and subgroup.title ~= category.title or ui.heading then
             panel.headings[subgroup.id] = Heading(ui, panel, ui.heading or subgroup.title)
         end
         for _, group in ipairs(subgroup.features) do V.BuildAccordionRecord(ui, panel, group) end

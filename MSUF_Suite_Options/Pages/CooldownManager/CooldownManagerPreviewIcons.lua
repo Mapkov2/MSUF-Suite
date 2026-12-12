@@ -270,6 +270,9 @@ local function HitHide(self)
     if self.hovered then HitLeave(self) end
 end
 
+local HIT_SIDES = { { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" },
+    { "TOPRIGHT", "BOTTOMRIGHT" } }
+
 local function NewHit(ui, index)
     local hit = CreateFrame("Button", nil, ui.canvas)
     hit:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
@@ -284,12 +287,10 @@ local function NewHit(ui, index)
     hit.hover:SetColorTexture(r, g, b, 0.16)
     hit.hover:Hide()
     -- Outline: top, bottom, left, right.
-    local sides = { { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" },
-        { "TOPRIGHT", "BOTTOMRIGHT" } }
     for i = 1, 4 do
         local line = hit:CreateTexture(nil, "OVERLAY", nil, 1)
-        line:SetPoint(sides[i][1], hit, sides[i][1], 0, 0)
-        line:SetPoint(sides[i][2], hit, sides[i][2], 0, 0)
+        line:SetPoint(HIT_SIDES[i][1], hit, HIT_SIDES[i][1], 0, 0)
+        line:SetPoint(HIT_SIDES[i][2], hit, HIT_SIDES[i][2], 0, 0)
         if i <= 2 then line:SetHeight(2) else line:SetWidth(2) end
         line:SetColorTexture(r, g, b, 1)
         line:Hide()
@@ -407,7 +408,10 @@ local function PaintHits(ui, frame, editable)
             hit:ClearAllPoints()
             hit:SetAllPoints(region)
         end
-        if hit:GetFrameLevel() ~= level then hit:SetFrameLevel(level) end
+        if hit.level ~= level then
+            hit.level = level
+            hit:SetFrameLevel(level)
+        end
         local key = keys[i]
         if key == nil then key = false end
         if hit.key ~= key and ui.drag.hit == hit then DragCancel(ui.drag) end
@@ -444,7 +448,10 @@ local function PaintHits(ui, frame, editable)
             plus:ClearAllPoints()
             plus:SetPoint(left and "RIGHT" or "LEFT", anchor, left and "LEFT" or "RIGHT", left and -PLUS_GAP or PLUS_GAP, 0)
         end
-        if plus:GetFrameLevel() ~= level then plus:SetFrameLevel(level) end
+        if plus.level ~= level then
+            plus.level = level
+            plus:SetFrameLevel(level)
+        end
     end
     if plus.pvShown ~= show then
         plus.pvShown = show

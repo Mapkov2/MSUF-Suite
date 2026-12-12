@@ -12,11 +12,12 @@ Page.initializers[#Page.initializers + 1] = function()
         return ui ~= nil and Page.ui == ui and ui.body:IsVisible() and not P.Combat()
     end
 
-    function Page.Confirm(key, text, callback)
+    -- verb: the action button's English label ("Discard", "Delete", ...); the other button is "Cancel".
+    function Page.Confirm(key, text, callback, verb)
         local ui, document = Page.ui, Page.document
         P.Confirm(key, text, function()
             if Page.Active(ui) and Page.document == document then callback() end
-        end)
+        end, P.Tr(verb), P.Tr("Cancel"))
     end
 
     function Page.Meta(key)
@@ -229,7 +230,7 @@ Page.initializers[#Page.initializers + 1] = function()
             control:SetScript("OnClick", Pick)
             control:SetScript("OnDragStart", Pick)
             P.M.AddTooltip(control, function() return Page.document.name end, function()
-                return Tr(Page.pickupReady and "Drag to an action bar" or "Save before dragging")
+                return Tr(Page.DragHint())
             end, { hook = true })
             return control
         end)

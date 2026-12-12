@@ -190,8 +190,7 @@ local function PopulateColorRow(row, id, rule, Key)
     end
 end
 
--- One W.SettingsRows row for a catalog rule. `keyFn` maps the template key to
--- the live key when shared controls edit the selected bar or window.
+-- One W.SettingsRows row for a catalog rule. `keyFn` maps the template key to the live key when shared controls edit the selected bar or window.
 function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     if rule.color and pageKey ~= "colors" and not (rule.inlineColorPage and pageKey == rule.inlineColorPage) then return nil end
     local function Key() return keyFn and keyFn(rule.key) or rule.key end
@@ -298,8 +297,7 @@ function P.GateControls(ctx, id, entries, keyFn, editWhileOff)
     end)
 end
 
--- The W.SettingsRows rows of a rule list, the rules behind them and the text
--- rules shown as inputs. A lazy section's header reuses them for its summary.
+-- The W.SettingsRows rows of a rule list, the rules behind them and the text rules shown as inputs. A lazy section's header reuses them for its summary.
 function P.RuleRows(pageKey, id, rules, keyFn, sectionId)
     local rows, pending, strings = {}, {}, {}
     for _, rule in ipairs(rules) do
@@ -333,9 +331,8 @@ function P.SetTextPlaceholder(box, example)
     Refresh()
 end
 
--- Adds a rule grid (two columns) plus full-width text inputs to `parent`,
--- starting at y. Returns the next free y and the list of {rule, widget}.
--- `built` (P.RuleRows of the same rules) skips building the rows again.
+-- Adds a rule grid (two columns) plus full-width text inputs to `parent`, starting at y. Returns the next free y and the
+-- list of {rule, widget}. `built` (P.RuleRows of the same rules) skips building the rows again.
 function P.RuleGrid(ctx, parent, pageKey, id, rules, y, width, keyFn, sectionId, columns, built, editWhileOff)
     built = built or P.RuleRows(pageKey, id, rules, keyFn, sectionId)
     local rows, pending, strings = built.rows, built.pending, built.strings
@@ -379,8 +376,8 @@ function P.RuleGrid(ctx, parent, pageKey, id, rules, y, width, keyFn, sectionId,
     return y, entries
 end
 
--- A collapsed section still answers what it currently does. Read the same
--- declared getters as its controls, including the selected bar/window scope.
+-- A collapsed section still answers what it currently does. Read the same declared getters as its controls, including
+-- the selected bar/window scope.
 function P.AttachRowsSummary(ctx, body, rows)
     if not W.SetCollapsibleSummary or not HM.GetSectionEntry(body)
         or body._msufSuiteSummary or body._msufSuiteSkipSummary then return end
@@ -521,8 +518,8 @@ function P.AttachRuleColors(body, title, id, rules, keyFn, isRelevant, extraTarg
     return shortcut
 end
 
--- Lazy hosts build content on first open. The header, summary and actions also serve a closed section.
--- Eager hosts run head, content, shell and finish immediately.
+-- Lazy hosts build content on first open (header, summary and actions also serve a closed section); eager hosts run
+-- head, content, shell and finish at once.
 function P.LazySection(b, sectionId, title, open, spec)
     if spec.eager or not b.LazyCollapsibleSection then
         local body = b:CollapsibleSection(sectionId, title, 120, open)
@@ -598,8 +595,7 @@ function P.RuleSection(ctx, b, pageKey, id, sectionId, title, rules, opts)
     return body, entries
 end
 
--- Resetting a look puts back its whole preset; resetting other settings gives each the value its current look
--- gives it (the look of its own plate type where the module has one per type).
+-- Resetting a look puts back its whole preset; any other setting gets the value its current look (its plate type's) gives.
 local function ApplyLookPresets(id, values)
     local look = P.catalog[id].look
     if not look then return end
@@ -679,9 +675,8 @@ function P.SectionRules(id, section, filter, checkpoint)
     return out
 end
 
--- Preserve catalog identity while giving warm exact search a way to reveal
--- controls inside a selected workspace. The fresh keyword list invalidates
--- older hosts whose registry equality predates prepare-contract fields.
+-- Preserve catalog identity while giving warm exact search a way to reveal controls inside a selected workspace. The
+-- fresh keyword list invalidates older hosts whose registry equality predates prepare-contract fields.
 function P.RegisterWorkspaceSearch(widget, identity, rule, kind, reveal, label)
     if not M.RegisterControlMetadata then return end
     local meta, original = {}, HM.GetControlSearchMeta(widget) or {}
@@ -706,11 +701,28 @@ local function ModuleSwitch(ctx, body, pageKey, id, sectionId, opts)
     return toggle
 end
 
-local function RefreshModuleStatus(status, id, available)
-    P.SetTranslatedText(status, P.StatusText(id))
-    local colors = T.colors
-    local inactive = not P.feedback[id] and (not available or not P.Get(id, "enabled"))
-    local c = inactive and (colors.disabled or colors.dim or colors.muted) or colors.text
+-- Off in the Suite: "<Module> is off. Turn on <Module> ›" on its card; the link (built when first needed) turns it on.
+local function OffLink(card, id, opts)
+    if card.statusLink then return card.statusLink end
+    local link = CreateFrame("Button", nil, card.status:GetParent())
+    link:SetAllPoints(card.status)
+    HM.SkipHistoryCheckpoint(link)
+    link:SetScript("OnClick", function()
+        if P.Combat() then return end
+        if opts.setEnabled then opts.setEnabled(true) else P.Set(id, "enabled", true) end
+    end)
+    card.statusLink = link
+    return link
+end
+
+local function RefreshModuleStatus(card, id, available, opts)
+    local status, colors = card.status, T.colors
+    local off = available and not P.feedback[id] and not P.Get(id, "enabled")
+    local title = Tr(P.catalog[id].title)
+    P.SetTranslatedText(status, off and Tr("%s is off."):format(title) .. " " .. P.StatusLine("turnOn", title) or P.StatusText(id))
+    if off or card.statusLink then OffLink(card, id, opts):SetShown(off) end
+    local inactive = not P.feedback[id] and not available
+    local c = off and (colors.accent or colors.text) or inactive and (colors.disabled or colors.dim or colors.muted) or colors.text
     if c and c[1] and T.StyleFontString then T.StyleFontString(status, c, nil, "card") end
     if inactive then
         local gray = c and c[1] and (c[1] * 0.2126 + c[2] * 0.7152 + c[3] * 0.0722) or 0.635
@@ -720,8 +732,8 @@ local function RefreshModuleStatus(status, id, available)
     end
 end
 
--- Status line, actions and rules: the card's body. No paragraph under the
--- header: the module's description is the installer's tooltip and search text.
+-- Status line, actions and rules: the card's body. No paragraph under the header: the module's description is the
+-- installer's tooltip and search text.
 local function ModuleBody(ctx, b, body, pageKey, id, actions, opts, card)
     local sectionId = pageKey .. "_" .. id .. "_module"
     local title = opts.title or "Basics"
@@ -744,24 +756,22 @@ local function ModuleBody(ctx, b, body, pageKey, id, actions, opts, card)
         P.AttachRuleColors(body, title, id, opts.rules)
     end
     -- Built after the header (lazy host): its refresher ran without the line.
-    if card.header then RefreshModuleStatus(card.status, id, P.Available(id)) end
+    if card.header then RefreshModuleStatus(card, id, P.Available(id), opts) end
     return y
 end
 
--- The card's refresher (switch, status once built, title suffix) and "...".
+-- The card's refresher (switch, status once built, title suffix while the client cannot run it) and "...". The
+-- preference stays editable on such a client; S.Apply still enforces availability before starting the module.
 local function ModuleHeader(ctx, body, id, opts, card)
     local title = opts.title or "Basics"
     card.header = true
     M.TrackRefresh(ctx, function()
         local ok, why = P.Available(id)
-        -- The preference remains editable even when this client cannot run the
-        -- module. S.Apply still enforces Availability before starting it.
         W.SetControlEnabled(card.toggle, not P.Combat())
-        if card.status then RefreshModuleStatus(card.status, id, ok) end
+        if card.status then RefreshModuleStatus(card, id, ok, opts) end
         local entry = HM.GetSectionEntry(body)
         if entry and entry.label then
-            local suffix = not ok and (" - " .. P.Suite.StatusText(why or "Unavailable on this client", Tr))
-                or not P.Get(id, "enabled") and Tr(" - Off") or ""
+            local suffix = not ok and (" - " .. P.Suite.StatusText(why or "Unavailable on this client", Tr)) or ""
             P.SetTranslatedText(entry.label, Tr(title) .. suffix)
         end
     end)
@@ -770,11 +780,10 @@ local function ModuleHeader(ctx, body, id, opts, card)
     end)
 end
 
--- Standard module header card: enable switch, live status and actions.
--- actions: list of { label, onClick, enabled(optional), key = id }. A lazy
--- host builds a closed card's body on first open; switch, title suffix,
--- summary and "..." are there at once. opts: eager (the page adds to the card
--- after this returns), reset, content(body) -> y, buildBody(body, y, width) -> y, colorSections.
+-- Standard module header card: enable switch, live status and actions. actions: list of { label, onClick,
+-- enabled(optional), key = id }. A lazy host builds a closed card's body on first open; switch, title suffix, summary
+-- and "..." are there at once. opts: eager (the page adds to the card after this returns), reset, content(body) -> y,
+-- buildBody(body, y, width) -> y, colorSections, setEnabled(on) (the switch's and the off line's write).
 function P.ModuleCard(ctx, b, pageKey, id, actions, opts)
     opts = opts or {}
     local sectionId = pageKey .. "_" .. id .. "_module"

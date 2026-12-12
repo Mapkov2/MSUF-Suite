@@ -22,7 +22,7 @@ B.Section("keywordAlerts", "keyword_notices", "Chat keyword notices", {
     B.Bool("party", "Watch party chat", true), B.Bool("raid", "Watch raid chat", true),
     B.Bool("guild", "Watch guild chat"), B.Bool("say", "Watch nearby chat"),
     B.Bool("channels", "Watch public channels"),
-    B.Number("cooldown", "Seconds between notices for the same phrase", 30, 5, 300, 5),
+    B.Number("cooldown", "Time between notices per phrase (seconds)", 30, 5, 300, 5),
     B.Bool("sound", "Play a sound for matching messages"),
 })
 NS.SuiteCatalog.keywordAlerts.rules.words.hidden = true
@@ -65,10 +65,11 @@ do
     rules.pvpProfile.enableKey = "applyVolumes"
 end
 -- FileDataIDs handed to MuteSoundFile while the helper runs (SoundProfiles.lua).
-local mutedFiles = B.String("mutedFileIDs", "Sound file IDs to mute (separated by commas)", "", 2000)
+local mutedFiles = B.String("mutedFileIDs", "Sound file IDs to mute", "", 2000)
 mutedFiles.ids = true
 B.Section("soundProfiles", "sound_files", "Muted sound files", {
-    B.Tooltip(mutedFiles, "Up to 200 IDs; remove an ID to hear that sound again."),
+    B.Tooltip(mutedFiles,
+        "Up to 200 IDs separated by commas, listed on wago.tools under Files; remove one to hear it again."),
 })
 -- The history runs in the shared runtime addon (MSUF_Suite_Modules/SuiteNotices.lua);
 -- naming Quality of Life here would load that whole addon for it.

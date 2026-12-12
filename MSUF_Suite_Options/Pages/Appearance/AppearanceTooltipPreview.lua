@@ -620,30 +620,33 @@ local function Build(ui, skin)
     Position.BuildSelection(preview, Movable, ReadOffsets, WriteOffsets, BarPrefix, SizeField)
     preview.bar:Hide()
     P.TooltipPreviewTools.Build(preview)
-    root:HookScript("OnShow", function()
+    local function OnMedia(_, domain)
+        if domain == "tooltipMedia" and root:IsVisible() then Paint(preview) end
+    end
+    local function Activate()
         root:RegisterEvent("PLAYER_REGEN_DISABLED")
         preview.host:Activate()
+        skin.Registry.AddListener(preview, OnMedia)
         if preview.stale then
             preview.stale = nil
             Paint(preview)
         end
-    end)
+    end
+    root:HookScript("OnShow", Activate)
     root:HookScript("OnHide", function()
         root:UnregisterEvent("PLAYER_REGEN_DISABLED")
         preview.host:Deactivate()
+        skin.Registry.RemoveListener(preview)
+        preview.stale = true
     end)
     root:SetScript("OnEvent", function() preview.kit:Release() end)
     M.TrackRefresh(ui.ctx, function() if root:IsVisible() then Paint(preview) end end)
-    -- A media change while the preview is hidden repaints it at its next show.
-    skin.Registry.AddListener(preview, function(_, domain)
-        if domain ~= "tooltipMedia" then return end
-        if root:IsVisible() then Paint(preview) else preview.stale = true end
-    end)
     ui.header:HookScript("OnSizeChanged", function(_, width)
         if preview.width == width then return end
         preview.width = width
         Layout.Place(preview)
     end)
+    preview.activate = Activate
     return preview
 end
 
@@ -652,8 +655,7 @@ end
 function Preview.Build(host, skin)
     local preview = Build(host, skin)
     host.tooltipPreview = preview
-    preview.root:RegisterEvent("PLAYER_REGEN_DISABLED")
-    preview.host:Activate()
+    if preview.root:IsVisible() then preview.activate() end
     Layout.Place(preview)
     Paint(preview)
     return preview

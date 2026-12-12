@@ -54,7 +54,7 @@ local function IndexOf(rules, key)
 end
 if not NS.Client.isForever then
     table.insert(objectiveContent, 1,
-        B.Bool("showMythicPlus", "Replace objectives with the Mythic+ timer during a key", true))
+        B.Bool("showMythicPlus", "Mythic+ timer replaces objectives in a key", true))
     -- The Traveler's Log and Housing endeavors exist on Retail only: the
     -- Traveler's Log is a Mainline-only part of the Adventure Guide and the
     -- Housing addons do not load in Forever's Camelot client. Tracked recipes
@@ -126,7 +126,8 @@ B.Section("objectives", "type", "Tracker text", {
     B.Number("objectiveSize", "Objective text size", 13, 9, 20),
     B.Bool("compactQuestRows", "Compact quest rows", false),
     B.Bool("questProgressColumn", "Align quest progress on the right", false),
-    B.Bool("showQuestObjectiveIcons", "Show objective type icons next to quest progress", false),
+    B.Tooltip(B.Bool("showQuestObjectiveIcons", "Show objective type icons", false),
+        "Shows each objective's type icon next to its quest progress."),
 })
 objectiveRules.showQuestObjectiveIcons.enableKey = "questProgressColumn"
 B.TextStyle("objectives", "type", "Tracker text", 70)
@@ -242,10 +243,10 @@ B.Section("announcements", "type", "Announcement text", {
     B.Number("subtitleSize", "Subtitle size", 16, 10, 24),
     -- Moves from each row's usual place: right and up are positive. The menu
     -- preview drags the rows (MSUF_Suite_Options/Pages/HUD/HUDPreview.lua).
-    B.Number("titleOffsetX", "Headline horizontal offset", 0, -250, 250, 1),
-    B.Number("titleOffsetY", "Headline vertical offset", 0, -60, 60, 1),
-    B.Number("subtitleOffsetX", "Subtitle horizontal offset", 0, -250, 250, 1),
-    B.Number("subtitleOffsetY", "Subtitle vertical offset", 0, -60, 60, 1),
+    B.Number("titleOffsetX", "Headline X", 0, -250, 250, 1),
+    B.Number("titleOffsetY", "Headline Y", 0, -60, 60, 1),
+    B.Number("subtitleOffsetX", "Subtitle X", 0, -250, 250, 1),
+    B.Number("subtitleOffsetY", "Subtitle Y", 0, -60, 60, 1),
 })
 for _, key in ipairs({ "titleOffsetX", "titleOffsetY", "subtitleOffsetX", "subtitleOffsetY" }) do
     B.Tooltip(NS.SuiteCatalog.announcements.rules[key],
@@ -333,6 +334,9 @@ B.Section("questProgress", "type", "Quest progress appearance", {
 B.TextStyle("questProgress", "type", "Quest progress appearance")
 local progressRules = NS.SuiteCatalog.questProgress.rules
 progressRules.readyTone.enableKey = "showReady"
+-- The objective tones play only with a sound setting that includes them (QuestProgressArt.lua).
+progressRules.progressTone.requiresChoice = { key = "sound", values = { [3] = true } }
+progressRules.objectiveTone.requiresChoice = { key = "sound", values = { [2] = true, [3] = true } }
 local cardStyles = { key = "cardStyle", values = { [1] = true, [2] = true } }
 for _, key in ipairs({ "showAccent", "showBar", "barHeight", "barTrackColor", "showBorder",
     "borderSize", "borderOpacity", "borderColor", "backgroundColor", "backgroundOpacity" }) do

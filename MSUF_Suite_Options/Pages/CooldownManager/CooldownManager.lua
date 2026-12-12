@@ -317,7 +317,7 @@ local function SectionState(spec)
 end
 local function StateText(state, why, kind)
     if state == STATE.UNAVAILABLE then return Suite.StatusText(why or "Unavailable on this client", Tr) end
-    if state == STATE.MODULE_OFF then return Tr("Turn the cooldown manager on in Basics to edit these.") end
+    if state == STATE.MODULE_OFF then return Tr("Turn on the Cooldown Manager switch at the top to edit these.") end
     if state == STATE.NONE_USED then return format(Tr("Not used by the %s type. Pick another bar to edit these."), kind) end
     if state == STATE.MODULE_PART then
         return format(Tr("Not used by the %s type; the settings below apply to every bar."), kind)
@@ -332,7 +332,7 @@ local function ColorEnabled(rule) return P.RuleEnabled(ID, rule, Page.KeyFn) end
 -- Layout's bar actions below its controls.
 local function LayoutButtons(ctx, body, y, width, sectionId)
     -- The reset records its own history entry.
-    HM.SkipHistoryCheckpoint(P.Button(ctx, body, "Reset this bar's settings", 16, y - 4, width, function() Page.ResetBar(Page.selected) end,
+    HM.SkipHistoryCheckpoint(P.Button(ctx, body, "Reset this bar", 16, y - 4, width, function() Page.AskResetBar(Page.selected) end,
         function() return S.Availability(ID) and true or false end,
         P.Meta(PAGE, ID, "editor.reset", "action", sectionId)))
     return Page.Tools().CopyButton(ctx, body, y - 40, width, sectionId)
@@ -360,7 +360,7 @@ end
 local function BuildBarSwitch(ctx, body, sectionId)
     local rule = RULES[KEYS.c1.on]
     local toggle = P.BindSectionSwitch(ctx, body, {
-        label = Tr(rule.label), displayLabel = Tr("Enable"),
+        label = Tr(rule.label), displayLabel = Tr(rule.label),
         get = function() return P.Get(ID, "enabled") == true and Page.IsOn(Page.selected) end,
         set = function(value) return Page.SetBarEnabled(Page.selected, value == true) end,
         meta = P.Meta(PAGE, ID, rule.key, "setting", sectionId),
@@ -368,12 +368,21 @@ local function BuildBarSwitch(ctx, body, sectionId)
     P.GateControls(ctx, ID, { { rule = rule, widget = toggle } }, Page.KeyFn, true)
 end
 
+-- X and Y of the bars and the assisted icon are set in Edit Mode (a drag or the
+-- popup, on every client and in every attachment): no rows here; their search
+-- hits land on these lines. Resets, copy and import still cover them.
+local POSITION_SUFFIX = { x = true, y = true }
+local BAR_POSITION = { text = "X and Y are set in Edit Mode: drag the bar or type them in its popup.",
+    page = PAGE, id = ID, section = PAGE .. "_layout", keys = { KEYS.c1.x, KEYS.c1.y } }
+local ASSIST_POSITION = { text = "Assisted icon X and Y are set in Edit Mode: drag the icon or type them in its popup.",
+    page = PAGE, id = ID, section = MODULE_SECTION, keys = { "assistIconX", "assistIconY" } }
+local ASSIST_KEYS = { assistIconX = true, assistIconY = true }
 local function BuildSection(ctx, b, ui, spec)
     local sectionId = "suite_cooldownManager_" .. spec.id
     local own, rules = {}, {}
     for _, suffix in ipairs(spec.suffixes) do
         local rule = RULES[KEYS.c1[suffix]]
-        if suffix ~= "on" then own[#own + 1] = rule end
+        if suffix ~= "on" and not POSITION_SUFFIX[suffix] then own[#own + 1] = rule end
         rules[#rules + 1] = rule
     end
     local shared = spec.module and P.SectionRules(ID, spec.module) or {}
@@ -390,7 +399,7 @@ local function BuildSection(ctx, b, ui, spec)
             y = RuleGrid(ctx, body, shared, y - 28, width, sectionId)
         end
         P.AttachRuleColors(body, spec.title, ID, rules, Page.KeyFn, ColorEnabled)
-        if spec.id == "layout" then y = LayoutButtons(ctx, body, y, width, sectionId) end
+        if spec.id == "layout" then y = LayoutButtons(ctx, body, Page.PositionNote(body, y, width, BAR_POSITION), width, sectionId) end
         M.TrackRefresh(ctx, function()
             if P.Combat() then return end
             local state, why = SectionState(spec)
@@ -469,9 +478,9 @@ local function BuildGeneral(ctx, card, y, width)
         if rule and rule.section == "general" then rules[#rules + 1], seen[key] = rule, true end
     end
     for _, rule in ipairs(P.SectionRules(ID, "general")) do
-        if not seen[rule.key] then rules[#rules + 1] = rule end
+        if not seen[rule.key] and not ASSIST_KEYS[rule.key] then rules[#rules + 1] = rule end
     end
-    y = RuleGrid(ctx, card, rules, y, width, MODULE_SECTION)
+    y = Page.PositionNote(card, RuleGrid(ctx, card, rules, y, width, MODULE_SECTION), width, ASSIST_POSITION)
     local native = "nativeCooldownVisibility"
     local rule = P.catalog[native].rules.enabled
     local row = P.RuleRow(PAGE, native, rule, nil, MODULE_SECTION)
@@ -558,13 +567,19 @@ end
 -- The preview is the spell editor; this closed list keeps every entry
 -- (unlearned and rule-hidden ones too) and the list-wide actions, each with
 -- an Undo line.
+-- Each list action that replaces the player's list asks first (tip, question, button).
 local CLEAR_TIPS = {
-    ["Reset to Blizzard's list"] = "Drops this bar's own order and added spells for this specialization; removed spells stay hidden.",
-    ["Restore raid essentials"] = "Returns this specialization to raid essentials; other bars and specializations stay.",
-    ["Restore spec defaults"] = "Restores this bar's default spells for this specialization; other bars stay as they are.",
-    ["Restore default spells"] = "Goes back to your class's defensive cooldowns for this specialization.",
-    ["Remove all spells"] = "Empties this bar for this specialization.",
+    ["Reset to Blizzard's list"] = { "Drops this bar's own order and added spells for this specialization; removed spells stay hidden.",
+        "Remove the spells added to %s and its own order for this specialization?", "Remove" },
+    ["Restore raid essentials"] = { "Returns this specialization to raid essentials; other bars and specializations stay.",
+        "Replace the spells of %s with the raid essentials for this specialization?", "Replace" },
+    ["Restore spec defaults"] = { "Restores this bar's default spells for this specialization; other bars stay as they are.",
+        "Replace the spells of %s with its default spells for this specialization?", "Replace" },
+    ["Restore default spells"] = { "Goes back to your class's defensive cooldowns for this specialization.",
+        "Replace the spells of %s with its default spells for this specialization?", "Replace" },
+    ["Remove all spells"] = { "Empties this bar for this specialization.", "Remove every spell from %s for this specialization?", "Remove" },
 }
+local SHARED_CLEAR = { "Empties this shared group for all specializations.", "Remove every spell from %s for all specializations?", "Remove" }
 local function PasteBlizzardLayout()
     if Page.EditorBlocked() or Page.ForeignSpec() or not S.CooldownManagerReadBlizzardString then return end
     local spec, profile = Page.Spec(), S.Database.GetActiveProfileName()
@@ -579,7 +594,7 @@ local function PasteBlizzardLayout()
             end
             local ok, why = Page.ImportBlizzard(bars)
             if not ok and why then S.Print(Tr(why)) end
-        end)
+        end, Tr("Import"), Tr("Cancel"))
     end, 16384, 16384)
 end
 
@@ -589,12 +604,12 @@ local function OpenListActions(button)
     local live = not Page.ForeignSpec()
     local hidden, shared = Page.HiddenCount(), Page.SharedList(slot)
     local clear = Page.ClearLabel(slot)
+    local clearTexts = shared and SHARED_CLEAR or CLEAR_TIPS[clear]
     local restore = format(Tr("Restore removed spells from all bars (%d)"), hidden)
     local rows = {
         { value = "restore", text = restore, translate = false, disabled = hidden == 0,
             tooltip = Tr("Brings back spells you removed from the built-in bars for this specialization.") },
-        { value = "clear", text = Tr(clear), translate = false, disabled = not Page.HasList(slot),
-            tooltip = Tr(shared and "Empties this shared group for all specializations." or CLEAR_TIPS[clear]) },
+        { value = "clear", text = Tr(clear), translate = false, disabled = not Page.HasList(slot), tooltip = Tr(clearTexts[1]) },
         { value = "copy", text = Tr("Copy to other specializations"), translate = false, disabled = shared or not Page.HasOwnEntries(slot),
             tooltip = Tr(shared and "This shared group's list already applies to all specializations."
                 or "Copies the spells and items you added to this bar to your other specializations.") },
@@ -610,14 +625,28 @@ local function OpenListActions(button)
         rows[#rows + 1] = { value = "starter", text = Tr("Shaman starter setup"), translate = false, disabled = not live }
     end
     if Page.dropdownOpen ~= button then Page.ClosePopups() end
+    local function Still()
+        return not (P.Combat() or Page.EditorBlocked()) and Page.selected == slot and Page.Spec() == spec and S.Config(ID) == config
+    end
+    -- The answer acts only on the bar, specialization and profile it was asked for.
+    local function Ask(question, verb, run)
+        P.Confirm("suite.cdm.listAction", question, function() if Still() then run() end end, Tr(verb), Tr("Cancel"))
+    end
     local opened = W.OpenDropdown(button, rows, nil, function(value)
         Page.dropdownOpen = nil
-        if P.Combat() or Page.EditorBlocked() or not button:IsVisible() then return end
-        if Page.selected ~= slot or Page.Spec() ~= spec or S.Config(ID) ~= config then return end
-        if value == "restore" then Page.RestoreWithUndo() end
-        if value == "clear" then Page.ClearWithUndo(slot) end
+        if not Still() or not button:IsVisible() then return end
+        if value == "restore" then
+            Ask(format(Tr("Bring back the spells you removed from the built-in bars for this specialization (%d)?"), hidden),
+                "Restore", Page.RestoreWithUndo)
+        end
+        if value == "clear" then
+            Ask(format(Tr(clearTexts[2]), Page.BarName(slot)), clearTexts[3], function() Page.ClearWithUndo(slot) end)
+        end
+        if value == "import" then
+            Ask(Tr("Replace the spells of this specialization's five built-in bars with Blizzard's current selection and order?"),
+                "Replace", Page.ImportBlizzardWithUndo)
+        end
         if value == "copy" then Page.CopyListWithUndo(slot) end
-        if value == "import" then Page.ImportBlizzardWithUndo() end
         if value == "paste" then PasteBlizzardLayout() end
         if value == "custom" then P.CDMOverrides.Open(button) end
         if value == "starter" then Page.OpenShamanSetup() end
@@ -669,7 +698,7 @@ local function BuildSpells(ctx, b, ui)
         local _, specName = Page.Spec()
         -- A shared group's list applies to every specialization.
         if Page.SharedList(Page.selected) then specName = Tr("Shared by all specializations") end
-        Page.SetRaw(spec, Page.BarName(Page.selected) .. "  -  " .. (specName or Tr("No specialization")))
+        Page.SetRaw(spec, Page.BarName(Page.selected) .. " \194\183 " .. (specName or Tr("No specialization")))
         Layout(grid:Refresh())
         ui.PaintNote()
         actions:SetEnabled(not Page.EditorBlocked())
@@ -692,11 +721,6 @@ local function Build(ctx)
     Page.BuildPreview(ctx, b, ui)
     Page.BindUndo(ui.previewUndo)
     ui.sections.bars = P.ModuleCard(ctx, b, PAGE, ID, {
-        { "Move in Edit Mode", function()
-            local slot = Page.MoveTarget()
-            if slot then P.MoveOnScreen(ID, slot, true) end
-        end,
-            function() return S.Availability(ID) and P.Get(ID, "enabled") and Page.MoveTarget() ~= nil end, key = "move" },
         { "Open Blizzard's Cooldown Settings", Page.OpenBlizzardSettings, Page.CanOpenBlizzardSettings, key = "blizzard" },
     }, {
         title = "Cooldown Manager", deferOpen = true,

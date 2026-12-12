@@ -350,8 +350,7 @@ local function ColorRules(ctx, body, y, width, sectionId)
         rules[#rules + 1], scopes[entry[1]] = catalog[entry[1]], entry[2]
     end
     for _, entry in ipairs(OTHER_TEXT_COLORS) do
-        local rule = {}
-        for field, value in pairs(catalog[entry[1]]) do rule[field] = value end
+        local rule = P.Suite.CopyRule(catalog[entry[1]])
         rule.inlineColorPage = PAGE
         rules[#rules + 1], scopes[rule.key] = rule, entry[2]
     end
@@ -415,11 +414,11 @@ local function OpenHPColors(anchor, body)
     local target, enabled, enable = DefaultColorTarget()
     if not target then return false end
     local function Pick()
-        return P.OpenRuleColors(body, "HP Text", ID, {}, nil, function() return { target } end)
+        return P.OpenRuleColors(body, "Health text", ID, {}, nil, function() return { target } end)
     end
     if enabled then return Pick() end
     P.AnchoredContextMenu(anchor, function(_, menu)
-        menu:CreateTitle(P.Tr("HP Text"))
+        menu:CreateTitle(P.Tr("Health text"))
         menu:CreateButton(P.Tr("Use custom settings for this scope"), function()
             if enable() then Pick() end
         end)

@@ -232,7 +232,7 @@ function Dev.ToggleStutter(enable)
     if not ok then return end
     local monitor = Dev.GetStutterMonitor()
     if monitor and monitor.IsRunning() then
-        Suite.Print(Suite.Text("Stutter monitor on. Use /msufdev stutter to stop it and /msufdev stutter report to see the report."))
+        Suite.Print(Suite.Text("Stutter monitor on. Use /msufdev stutter stop to stop it and /msufdev stutter report to see the report."))
     else
         Suite.Print(Suite.Text("Stutter monitor off."))
     end
@@ -323,9 +323,9 @@ end
 function Dev.Report(ok, reason, key)
     if ok then return end
     if reason == "combat" then
-        Suite.Print(Suite.Text("Change diagnostics outside combat."))
+        Suite.Print(Suite.Text("Not available in combat."))
     elseif reason == "unsupported" then
-        Suite.Print(Suite.Text("This diagnostic setting is unavailable on this client."))
+        Suite.Print(Suite.Text("Not available on this client."))
     else
         Suite.Print(Suite.Text("The client refused a diagnostic setting. Check the current values."))
         if key then Suite.Print(key) end
@@ -334,6 +334,7 @@ end
 
 local function StutterCommand(value)
     if value == "report" then return Dev.ShowStutterReport() end
+    value = value == "start" and "on" or value == "stop" and "off" or value -- the verbs of /msuf stutter
     local monitor = Dev.GetStutterMonitor()
     local running = monitor ~= nil and monitor.IsRunning()
     local enable = value == "on" or (value == "" and not running)
@@ -376,7 +377,7 @@ local function Command(message)
     end
     Suite.Print(Suite.Text("Use /msufdev to open Dev Mode, /msufdev on or off, or /msufdev taint 0, 1 or 2."))
     Suite.Print("/msufdev log (" .. Suite.Text("Taint logging") .. ")")
-    Suite.Print("/msufdev stutter on | off | report (" .. Suite.Text("Stutter monitor") .. ")")
+    Suite.Print("/msufdev stutter start | stop | report (" .. Suite.Text("Stutter monitor, the same as /msuf stutter") .. ")")
     if Suite.Client.isForever then Suite.Print("/msufdev quest on | off | capture | report | latest") end
 end
 

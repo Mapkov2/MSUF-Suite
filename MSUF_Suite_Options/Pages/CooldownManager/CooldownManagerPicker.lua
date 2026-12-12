@@ -3,7 +3,7 @@ local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return r
 -- Cooldown manager page, spell picker: Blizzard's cooldowns or buffs for the
 -- selected bar, totem slots, equipment slots with a use and custom spell,
 -- item and aura IDs. A pooled popup (CooldownManagerWidgets.lua) that stays
--- open for several picks.
+-- open for several picks. Buff Reminders' ID fields open it to choose one ID.
 local Page = P.CDMPage
 local Stock = Page.PickerStock
 local Tr = P.Tr
@@ -156,10 +156,15 @@ local function PickerRowLeave(self)
     self.hover:Hide()
     HideTip(self)
 end
+-- Choose mode (Stock.Choose): the pick fills a field; a returned note keeps the picker open.
+local function Chosen(id)
+    local note = picker.choose.Pick(id)
+    if note then SetRaw(picker.note, Tr(note)) else picker:Hide() end
+end
 local function PickerRowClick(self)
     local item = self.item
     if not item or item.kind == "header" or P.Combat() then return end
-    Page.PickItem(item)
+    if picker.choose then Chosen(item.key) else Page.PickItem(item) end
 end
 -- Rows fill the viewport; forward their wheel input to the current styled
 -- handler so the host remains the sole owner of scrolling and its easing.
@@ -241,7 +246,7 @@ end
 function Page.FilterPicker()
     if not picker then return end
     local query = Page.Query(picker.search)
-    local spec = Page.Spec()
+    local spec = not picker.choose and Page.Spec()
     picker.removed = spec and Page.ListsView().hidden[spec] or EMPTY
     local items, count = picker.items, picker.count
     local any, section = false, nil
@@ -278,7 +283,7 @@ function Page.FilterPicker()
     picker.content:SetHeight(max(1, shown * 24))
     if picker.query ~= query then picker.scroll:SetVerticalScroll(0) end
     picker.query = query
-    SetRaw(picker.empty, any and "" or Tr("Nothing matches. Try a spell ID below."))
+    SetRaw(picker.empty, any and "" or Tr("Nothing matches. Try an ID below."))
     picker.empty:SetShown(not any)
     picker.lookup:SetShown(not any and query ~= "")
     -- The host already smooths this ScrollFrame. Adopt authored content only,
@@ -388,23 +393,12 @@ local function AddExternalDefensives(n)
     if not P.Suite.Client.isForever and Plain(C_SpellBook.IsSpellKnown(190456)) == true then
         n, header = AddDefensiveRow(n, 190456, "a190456", header) -- Ignore Pain
     end
-    local lines = Plain(C_SpellBook.GetNumSpellBookSkillLines())
-    if type(lines) ~= "number" then return n end
-    for line = 1, lines do
-        local info = Plain(C_SpellBook.GetSpellBookSkillLineInfo(line))
-        local offset = info and Plain(info.itemIndexOffset)
-        local count = info and Plain(info.numSpellBookItems)
-        if type(offset) == "number" and type(count) == "number" then
-            for index = offset + 1, offset + count do
-                local item = Plain(C_SpellBook.GetSpellBookItemInfo(index, Enum.SpellBookSpellBank.Player))
-                local id = item and RowSpell(item.spellID)
-                if id and not seen[id] and Plain(C_SpellBook.IsSpellKnown(id)) == true and Plain(C_Spell.IsExternalDefensive(id)) == true then
-                    seen[id] = true
-                    n, header = AddDefensiveRow(n, id, "g" .. id, header)
-                end
-            end
+    Stock.EachBookSpell(function(id)
+        if not seen[id] and Plain(C_Spell.IsExternalDefensive(id)) == true then
+            seen[id] = true
+            n, header = AddDefensiveRow(n, id, "g" .. id, header)
         end
-    end
+    end)
     return n
 end
 
@@ -613,6 +607,7 @@ local function AddEquipment(n, equip)
 end
 
 function Page.RebuildPicker()
+    if picker.choose then return Stock.Choose(picker, Item, RequestItemData) end
     local slot = Page.selected
     local family = Page.Family(slot)
     SetRaw(picker.title, format(Tr("Add to %s"), Page.BarName(slot)))
@@ -675,13 +670,15 @@ end
 function Page.EchoCustom()
     local text = (picker.idBox:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
     picker.pendingItem = nil
-    local spellID, spellName, spellIcon = ResolveSpell(text)
+    local choose = picker.choose
+    local spellID, spellName, spellIcon = ResolveSpell(choose and choose.items and "" or text)
     local itemID, itemName, itemIcon
     if picker.family == FAMILY.COOLDOWN then itemID, itemName, itemIcon = ResolveItem(text) end
     -- Cooldowns reuse Blizzard's entry. A received buff must keep its own
     -- a<spellID> key: Blizzard's entry can be unlearned or caster-filtered.
+    -- A chosen spell keeps the typed ID (the field stores what was typed).
     local blizzard = picker.family == FAMILY.COOLDOWN and spellID and picker.bySpell[spellID] or nil
-    picker.customSpell, picker.customItem, picker.customBlizzard = (SpellRanks(spellID)), itemID, blizzard
+    picker.customSpell, picker.customItem, picker.customBlizzard = choose and spellID or (SpellRanks(spellID)), itemID, blizzard
     local r, g, b = MutedColor()
     if text == "" then
         SetRaw(picker.echo, Tr("Type an ID or a spell name."))
@@ -697,13 +694,15 @@ function Page.EchoCustom()
     picker.echo:SetTextColor(r, g, b)
     picker.echoIcon:SetTexture(spellIcon or itemIcon or QUESTION)
     picker.echoIcon:SetShown((spellID or itemID) ~= nil)
-    picker.addA:SetEnabled(spellID ~= nil)
+    picker.addA:SetEnabled((choose and choose.items and itemID or spellID) ~= nil)
     picker.addB:SetEnabled(picker.family == FAMILY.COOLDOWN and itemID ~= nil or picker.family ~= FAMILY.COOLDOWN and spellID ~= nil)
 end
 local function AddCustom(prefix)
     if P.Combat() then return end
-    local id = prefix == "i" and picker.customItem or picker.customSpell
+    local choose = picker.choose
+    local id = (prefix == "i" or choose and choose.items) and picker.customItem or picker.customSpell
     if not id then return end
+    if choose then return Chosen(id) end
     local blizzard = prefix ~= "i" and picker.customBlizzard or nil
     local keys = CDM.KEYS[Page.selected]
     if keys.shareContents and P.Get(Page.ID, keys.shareContents) then blizzard = nil end
@@ -784,14 +783,15 @@ local function EnsurePicker()
     return picker
 end
 
-function Page.TogglePicker(anchor)
+-- choose: Buff Reminders' field (Stock.Choose); it needs no Cooldown Manager runtime.
+function Page.TogglePicker(anchor, choose)
     if picker and picker:IsShown() and picker.anchor == anchor then
         picker:Hide()
         return false
     end
-    if P.Combat() or Page.EditorBlocked() then return false end
+    if P.Combat() or not choose and Page.EditorBlocked() then return false end
     EnsurePicker()
-    picker.potionLoads, picker.useItem, picker.useAnswer = {}, {}, {}
+    picker.potionLoads, picker.useItem, picker.useAnswer, picker.choose = {}, {}, {}, choose
     Page.ClosePopups(picker)
     Page.PlacePopup(picker, anchor)
     picker.note:SetText("")

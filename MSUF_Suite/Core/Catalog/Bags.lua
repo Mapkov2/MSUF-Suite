@@ -108,7 +108,7 @@ B.Section("bags", "appearance", "Window appearance", {
     B.Color("accentColor", "Accent color", initial.accentColor),
     B.Choice("backpackBorderStyle", "Backpack border", NS.BagsBorderStyle.DEFAULT, { "Default", "Custom" }),
     B.Color("backpackBorderColor", "Border color", "101010"),
-    B.Number("backpackBorderWidth", "Thickness (px, 0 = skin border, -1 = no border)", 1, 0, 4, 1),
+    B.Tooltip(B.Number("backpackBorderWidth", "Thickness (px)", 1, 0, 4, 1), "0 = skin border, -1 = no border."),
     B.Number("backpackBorderOpacity", "Border opacity (%)", 100, 0, 100, 1),
     B.Number("slotBorderWidth", "Item slot border thickness (px)", 1, 0, 4, 1),
     B.Number("emptySlotBorderWidth", "Empty slot border thickness (px)", 1, 0, 4, 1),
@@ -131,8 +131,8 @@ B.Section("bags", "itemLevels", "Item levels", {
 B.LinkFontShadow(NS.SuiteCatalog.bags.rules)
 
 B.Section("bags", "transmog", "Transmog collection", {
-    B.Bool("showTransmogStatus", "Show transmog collection status in item tooltips"),
-    B.Tooltip(B.Bool("showTransmogBadges", "Mark missing transmog appearances and sources in Suite bag and bank views", true),
+    B.Bool("showTransmogStatus", "Show transmog status in item tooltips"),
+    B.Tooltip(B.Bool("showTransmogBadges", "Mark missing transmog on items", true),
         "\"!\" = appearance missing, \"+\" = appearance known but this source missing."),
 })
 
@@ -143,9 +143,9 @@ B.Section("bags", "window", "Combined bag window", {
     B.Bool("showSessionGold", "Show gold summary", true),
     B.Number("windowScale", "Window size", 1, 0.65, 1.5, 0.05),
     B.Bool("windowMoved", "Use custom window position", false),
-    B.Bool("keepResizeCorner", "Keep the nearest bag corner in place when resizing", false),
-    B.Number("windowX", "Horizontal offset", 0, -4096, 4096),
-    B.Number("windowY", "Vertical offset", 0, -4096, 4096),
+    B.Bool("keepResizeCorner", "Keep the nearest corner in place on resize", false),
+    B.Number("windowX", "Horizontal position", 0, -4096, 4096),
+    B.Number("windowY", "Vertical position", 0, -4096, 4096),
 })
 B.Section("bags", "organisation", "Inventory organisation", {
     B.Choice("inventoryView", "Default inventory view", NS.BagsView.ALL, {
@@ -191,10 +191,10 @@ B.Section("bags", "organisation", "Inventory organisation", {
 B.Section("bags", "listView", "List view", {
     B.Bool("listView", "Show bag items as a sortable list"),
     B.Bool("bankListView", "Show bank items as a sortable list"),
-    B.Bool("listShowTrack", "List: show the upgrade track", true),
-    B.Bool("listShowBinding", "List: show the binding", true),
-    B.Bool("listShowValue", "List: show the vendor value", true),
-    B.Bool("listShowType", "List: show the item type"),
+    B.Bool("listShowTrack", "Upgrade track column", true),
+    B.Bool("listShowBinding", "Binding column", true),
+    B.Bool("listShowValue", "Vendor value column", true),
+    B.Bool("listShowType", "Item type column"),
     B.String("listColumnOrder", "List column order", "", 80),
 })
 B.Section("bags", "categories", "Built-in categories", {
@@ -220,8 +220,9 @@ B.Section("bags", "collections", "Pinned and recent items", {
     B.Bool("showRecent", "Show recent items", true),
     B.Bool("showPinnedHint", "Show pinned item hints", true),
     B.Bool("showRecentHint", "Show recent item hints", true),
-    B.Bool("recentNewTypesOnly", "Recent items: hide gains of stackable items I already carry", false),
-    B.Bool("showRecentGains", "Recent items: show the amount picked up", false),
+    B.Tooltip(B.Bool("recentNewTypesOnly", "Skip stacks I already carry", false),
+        "More of a stackable item you already carry does not count as a recent item."),
+    B.Bool("showRecentGains", "Show the amount picked up", false),
     B.Number("recentHours", "Keep recent items for (hours)", 24, 1, 168),
 })
 B.Section("bags", "bank", "Bank organisation", {
@@ -236,13 +237,13 @@ B.Section("bags", "bankWindow", "Bank window", {
     B.Choice("bankBackground", "Bank background", NS.BagsBankBackground.DARK, { "Dark panel", "Same as bag window" }),
     B.Number("bankWindowScale", "Bank window size", 1, 0.65, 1.5, 0.05),
     B.Bool("bankWindowMoved", "Use custom bank window position", false),
-    B.Number("bankWindowX", "Horizontal offset", 0, -4096, 4096),
-    B.Number("bankWindowY", "Vertical offset", 0, -4096, 4096),
+    B.Number("bankWindowX", "Horizontal position", 0, -4096, 4096),
+    B.Number("bankWindowY", "Vertical position", 0, -4096, 4096),
 })
 B.Section("bags", "reagentWindow", "Reagent bag window", {
     B.Bool("reagentWindowMoved", "Use custom reagent bag position", false),
-    B.Number("reagentWindowX", "Horizontal offset", 0, -4096, 4096),
-    B.Number("reagentWindowY", "Vertical offset", 0, -4096, 4096),
+    B.Number("reagentWindowX", "Horizontal position", 0, -4096, 4096),
+    B.Number("reagentWindowY", "Vertical position", 0, -4096, 4096),
 })
 
 local rules = NS.SuiteCatalog.bags.rules

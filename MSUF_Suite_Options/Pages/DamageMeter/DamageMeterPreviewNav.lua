@@ -109,6 +109,7 @@ function A.Select(ui, part, show)
     preview.picked = handle and { handle = handle, part = part.key } or nil
     if not handle then
         if preview.viewport._selectedHandle then E.Select(preview, nil) end
+        P.NamePreviewPart(preview.viewport, Mod(), part.key)
         return false
     end
     ui.inspectedKey = nil
@@ -177,6 +178,7 @@ function A.SelectInPreview(partKey, key, ui)
     ui = ui or mod.nav.ui
     if ui then ui.inspectedKey = not handle and partKey or nil end
     E.Select(preview, handle)
+    if not handle then P.NamePreviewPart(preview.viewport, mod, partKey) end
     if ui then ui:Paint() end
     if handle and key then
         local frame = Field(preview, handle, key)

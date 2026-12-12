@@ -72,7 +72,10 @@ local function QuestProgressLegacy() return {
     ["type"] = "notice look",
 } end
 -- Quest Progress Notices: hint codes.
-local function QuestProgressHints() return {} end
+local function QuestProgressHints() return {
+    -- Two of three sound choices: the generated "is X / Y" line would run past one short sentence.
+    QP1 = { kind = "requires", text = "Works only while \"Quest progress sound\" is not \"Off\"." },
+} end
 local QuestProgressGroups = { { id = "global" }, { id = "notice", title = "Notice" }, { id = "events", title = "When notices appear" } }
 -- AFK Screen: old section ids -> "part group".
 local function AfkScreenLegacy() return {

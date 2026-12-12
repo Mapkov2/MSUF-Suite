@@ -557,12 +557,19 @@ local function MoveClick(self)
         if ok then Page.Note(format(Tr("Moved %s to %s."), name, Page.BarName(slot))) else Page.Fail(reason) end
     end)
 end
+-- Every option of the spell goes back to its bar's setting: asks first.
 local function ResetSpellClick()
-    for _, row in pairs(pop.rows) do
-        if row.edit then row.edit.dirty = nil end
-    end
-    local ok, reason = Page.ResetSpell(pop.key)
-    if not ok then Page.Fail(reason) end
+    local key = pop.key
+    local name = Public(pop.entryName) and pop.entryName or key
+    P.Confirm("suite.cdm.resetSpell", format(Tr("Reset every option of %s?"), name), function()
+        if pop.key == key then
+            for _, row in pairs(pop.rows) do
+                if row.edit then row.edit.dirty = nil end
+            end
+        end
+        local ok, reason = Page.ResetSpell(key)
+        if not ok then Page.Fail(reason) end
+    end, Tr("Reset"), Tr("Cancel"))
 end
 local function CopyClick()
     local ok, result = Page.CopyToSpecs(pop.slot, pop.key)

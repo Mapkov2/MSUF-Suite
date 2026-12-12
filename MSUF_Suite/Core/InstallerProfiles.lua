@@ -5,7 +5,7 @@ local Picker = {}
 Suite.InstallerProfiles = Picker
 local Text = Suite.Text
 local COLORS = {
-    { "authored", "Profile colors" },
+    { "authored", "Same as preset" },
     { "midnight", "Midnight Blue" },
     { "midnightDark", "Midnight Dark" },
     { "foreverGlass", "MSUF Forever" },
@@ -26,6 +26,14 @@ function Picker.LayoutName(layout)
         if entry[1] == layout then return entry[2] end
     end
     return Picker.Layouts[1][2]
+end
+
+-- The layout of a preset key from MSUF's first-run card: the key GetSetupFramePresets supplies, or the name an
+-- older host passes. nil for anything else.
+function Picker.Find(key)
+    for _, entry in ipairs(Picker.Layouts) do
+        if key == entry[1] or key == entry[2] then return entry[1] end
+    end
 end
 
 function Picker.FrameLayout(layout)
@@ -87,7 +95,7 @@ function Picker.LookLabel(look)
     for _, choice in ipairs(COLORS) do
         if choice[1] == look then return Text(choice[2]) end
     end
-    return Text("Profile colors")
+    return Text(COLORS[1][2])
 end
 
 -- Only a temporary module-sized palette is restyled. Previewing never
@@ -176,7 +184,7 @@ function Picker.Build(window, label, card, button, style, chooseLayout, chooseLo
         local layout, name, description = entry[1], entry[2], entry[3]
         local control = card(window, 36, 0, function() chooseLayout(layout) end)
         control.layout = layout
-        control.title:SetText(Text(name))
+        control.title:SetText(layout == Picker.DefaultLayout and Text("%s (recommended)"):format(Text(name)) or Text(name))
         control.detail:SetText(Text(description))
         control:SetHeight(38)
         control.mark:SetPoint("TOPLEFT", control, "TOPLEFT", 388, -4)
@@ -188,9 +196,9 @@ function Picker.Build(window, label, card, button, style, chooseLayout, chooseLo
     end
     window.layoutCards, window.previewProfile = cards, previewProfile
     window.colorLabel = label(window, "GameFontNormalSmall", 36, -337, 508, 16)
-    window.colorLabel:SetText(Text("Colors"))
+    window.colorLabel:SetText(Text("Style"))
     window.colorFixedNote = label(window, "GameFontHighlightSmall", 36, -341, 508, 28, "muted")
-    window.colorFixedNote:SetText(Text("This layout uses its own built-in color palette."))
+    window.colorFixedNote:SetText(Text("This preset uses its own style."))
     window.colorFixedNote:Hide()
     window.colors, window.colorStyle = {}, style
     for index, choice in ipairs(COLORS) do
@@ -215,7 +223,7 @@ function Picker.Show(window, shown, layout, look)
         card:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 36, 309 - (index - 1) * 42)
         card:SetShown(shown)
         window.colorStyle(card, selected)
-        card.mark:SetText(Text(selected and "SELECTED" or card.layout == Picker.DefaultLayout and "Recommended" or "CHOOSE"))
+        card.mark:SetText(selected and Text("Selected") or "")
     end
     if shown then PaintPreviews(window, layout, look) end
     local palettes = shown and Picker.HasPaletteChoice(layout)

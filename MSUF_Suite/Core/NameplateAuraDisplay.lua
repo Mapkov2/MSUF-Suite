@@ -42,7 +42,7 @@ Display.Containers = {
 Display.NativeGroups = { enemy = { "enemyNpc", "enemyPlayer" }, neutral = { "enemyNpc" },
     friendly = { "friendlyPlayer" }, friendlyNpc = { "friendlyNpc" } }
 Display.NativeShared = { "auraScaleMode", "auraScalePercent", "auraDebuffPadding", "personalAuras" }
-Display.ClickthroughChoices = { "Global setting", "On", "Off" }
+Display.ClickthroughChoices = { "Same as all auras", "On", "Off" }
 
 function Display.Clickthrough(choice, fallback)
     if Public(choice) then

@@ -155,7 +155,7 @@ local function SelectionBar(editor, parent, y)
             return true
         end,
     })
-    P.PreviewInteraction.DropOpenSettings(bar)
+    P.PreviewInteraction.DropOpenSettings(bar, nil, "Reset position")
     bar:SetParent(parent)
     bar:ClearAllPoints()
     bar:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y)

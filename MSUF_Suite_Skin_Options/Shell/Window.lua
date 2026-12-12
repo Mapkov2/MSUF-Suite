@@ -77,10 +77,10 @@ end
 ------------------------------------------------------------------ standalone window
 local GROUP_ORDER = { "start", "design", "coverage", "manage" }
 local GROUP_LABELS = {
-    start = L["START"],
-    design = L["DESIGN"],
-    coverage = L["BLIZZARD UI"],
-    manage = L["MANAGE"],
+    start = L["Start"],
+    design = L["Design"],
+    coverage = L["Blizzard UI"],
+    manage = L["Manage"],
 }
 
 local function BuildFrame(layout)
@@ -119,7 +119,7 @@ local function BuildHeader(state)
     state.headerTitle:SetPoint("TOPLEFT", 18, -18)
     state.headerSubtitle = O.CreateText(window, L["Independent UI skinning engine"], 11, "muted")
     state.headerSubtitle:SetPoint("LEFT", state.headerTitle, "RIGHT", 12, 0)
-    state.status = O.CreateText(window, L["OUT OF COMBAT ONLY"], 9, "success", "RIGHT")
+    state.status = O.CreateText(window, L["Out of combat only"], 9, "success", "RIGHT")
     state.status:SetPoint("TOPRIGHT", -242, -20)
 
     local close = O.CreateWindowActionButton(window, "close", 30, 28, function() window:Hide() end)
@@ -144,7 +144,7 @@ local function BuildRail(state, layout)
 
     local brand = O.CreateText(rail, "M  MAPKO", 13, "accent")
     brand:SetPoint("TOPLEFT", 15, -16)
-    local brandSub = O.CreateText(rail, L["SKIN ENGINE"], 9, "dim")
+    local brandSub = O.CreateText(rail, L["Skin engine"], 9, "dim")
     brandSub:SetPoint("TOPLEFT", brand, "BOTTOMLEFT", 20, -4)
 
     for index = 1, #GROUP_ORDER do
@@ -233,7 +233,7 @@ end
 -- Search box and its result popup with pooled result rows.
 local function BuildSearch(state)
     local content = state.content
-    state.searchInput = O.CreateSearchBox(content, L["Search every setting..."], function(query)
+    state.searchInput = O.CreateSearchBox(content, L["Search every setting…"], function(query)
         SearchChanged(state, query)
     end, 310)
     state.searchInput:SetPoint("TOPRIGHT", -12, -9)
@@ -283,8 +283,8 @@ local function ShowWindowPage(state, key, focusLabel)
     page:Show()
     state.activePage = key
     O.ui.lastPage = key
-    state.pageTitle:SetText(string.upper(definition.label))
-    state.pageContext:SetText(focusLabel and L["FOUND: %s"]:format(string.upper(focusLabel)) or "")
+    state.pageTitle:SetText(definition.label)
+    state.pageContext:SetText(focusLabel and L["Found: %s"]:format(focusLabel) or "")
     O.SetButtonActive(state.navButtons[key], true)
     O.RefreshAll()
     NS.MenuMotion.Track(page, O)

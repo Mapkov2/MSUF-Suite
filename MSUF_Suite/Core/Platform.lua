@@ -1,4 +1,5 @@
 local _, Suite = ...
+local type = type
 local MSUF = assert(_G.MSUF_NS, "MSUF_Suite requires MSUF")
 
 -- MSUF has finalized its saved menu language before this dependent addon runs.
@@ -295,7 +296,6 @@ end
 -- module paths call Suite.IsSecret themselves: on a client with secrets it is
 -- the client's issecretvalue, so a test costs one C call and no Lua call.
 local IsSecret = type(issecretvalue) == "function" and issecretvalue or function() return false end
-local HUGE = math.huge
 
 local function Public(value)
     return not IsSecret(value)
@@ -308,8 +308,7 @@ end
 
 -- A readable number that is also not infinite.
 local function Finite(value)
-    return not IsSecret(value) and type(value) == "number" and value == value
-        and value > -HUGE and value < HUGE
+    return not IsSecret(value) and type(value) == "number" and value - value == 0
 end
 
 -- Readable text: a non-empty, non-secret string, else nil.
@@ -505,7 +504,7 @@ end
 function Suite.Safety.IsForbidden(frame)
     if not frame then return false end
     local check = frame.IsForbidden
-    if IsSecret(check) or type(check) ~= "function" then return false end
+    if type(check) ~= "function" then return false end
     local forbidden = check(frame)
     return IsSecret(forbidden) or forbidden == true
 end
@@ -710,6 +709,6 @@ end
 -- A missing translation must not suppress setup or any enabled module. On
 -- Forever the completed registration, rather than LoadAddOn's result, wins.
 if not localeAddonLoaded and localeAddonReason ~= "DISABLED" then
-    Suite.Print(Suite.Text("Cannot load %s: %s"):format(localeAddonName,
+    Suite.Print(Suite.Text("Cannot load %s: %s"):format("MSUF Suite - Locales",
         Suite.Client.LoadReasonText(localeAddonReason, Suite.Text("not installed"))))
 end

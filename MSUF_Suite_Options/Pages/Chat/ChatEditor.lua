@@ -5,9 +5,10 @@ local _, P = ...
 -- the editor id of its module), Blizzard CVars are "cvar:<name>" and the MSUF
 -- Skin theme value is "skin:theme.<key>" (host rows, P.ChatRows in Chat.lua).
 -- Here: the other modules' rows, switches and search names; the host rows;
--- the old page's actions as link rows under the setting they belong to (Move
--- in Edit Mode, tab actions, saved history, the messenger and the keyword
+-- the old page's actions as link rows under the setting they belong to
+-- (detached windows, tab actions, saved history, the messenger and the keyword
 -- tool); the merged rows (Pages/MergedRows.lua and the background choice);
+-- the channel sounds by name;
 -- the Outline chip; the list's blockers and search words.
 -- Nothing runs at load besides tables; rows build when their group opens.
 local M, Tr = P.M, P.Tr
@@ -197,6 +198,53 @@ local function FadeOrTexture(env, row, spec)
     return y
 end
 
+-- A channel's sound picked by name (the Buff Reminders sound list); the stored sound kit number stays the truth
+-- (0 = off). A number that no name holds keeps playing and shows as Custom (<number>); the last entry asks for one.
+local SOUND_KITS = { { "Raid warning", "RAID_WARNING" }, { "Ready check", "READY_CHECK" }, { "Quest log", "IG_QUEST_LOG_OPEN" },
+    { "Alarm clock", "ALARM_CLOCK_WARNING_3" }, { "Map ping", "MAP_PING" }, { "Whisper", "TELL_MESSAGE" } }
+local CUSTOM_KIT = "custom"
+-- Any sound kit number in the rule's range, typed into the text prompt; anything else, and Cancel, store nothing.
+local function AskSoundKit(key)
+    local rule = P.catalog[ID].rules[key]
+    P.AskText("chat-sound-kit", Tr("Sound kit number from %d to %d:"):format(rule.min, rule.max), function(text)
+        local number = tonumber(text)
+        if number and number % 1 == 0 and number >= rule.min and number <= rule.max and not P.Combat() then
+            P.Set(ID, key, number)
+        end
+    end, #tostring(rule.max))
+end
+local function SoundKitData(key, sectionId)
+    local proxy = Editor.mod.rows.Proxy(P.catalog[ID].rules[key])
+    local data = P.RuleRow(PAGE, ID, proxy, nil, sectionId)
+    data.kind = "dropdown"
+    data.values = function()
+        local stored, values, named = P.Get(ID, key), { { value = 0, text = Tr("Off") } }, false
+        for _, sound in ipairs(SOUND_KITS) do
+            local kit = SOUNDKIT[sound[2]]
+            if kit then
+                values[#values + 1] = { value = kit, text = Tr(sound[1]) }
+                named = named or kit == stored
+            end
+        end
+        if stored ~= 0 and not named then values[#values + 1] = { value = stored, text = Tr("Custom (%s)"):format(stored) } end
+        values[#values + 1] = { value = CUSTOM_KIT, text = Tr("Custom number…") }
+        return values
+    end
+    data.set = function(value)
+        if value == CUSTOM_KIT then return AskSoundKit(key) end
+        P.Set(ID, key, tonumber(value) or 0)
+    end
+    return data, proxy
+end
+
+local function SoundKitRow(env, row, spec)
+    local data, proxy = SoundKitData(spec.keys[1], env.sectionId)
+    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, { proxy }, 0, env.controlWidth, nil, env.sectionId, 1,
+        { rows = { data }, pending = { proxy }, strings = {} })
+    Remember(row, entries)
+    return y
+end
+
 -- A host setting (CVar, Skin theme value, the crafting window list): its row builder.
 local function HostRow(build, tip)
     return function(env, row, spec)
@@ -234,11 +282,11 @@ local ACTION_ROWS = {
         end, key = "previewInputAnimation" },
     },
     tabActionsRow = {
-        { "Create New Chat Tab", function() Windows().CreateTab(ChatPreviewUi()) end,
+        { "Create new chat tab", function() Windows().CreateTab(ChatPreviewUi()) end,
             function() return Windows().CanCreate() end, key = "createTab", role = "success" },
-        { "Rename Chat Tab", function() Windows().OpenRenameMenu(ChatPreviewUi(), Editor.lastButton) end,
+        { "Rename chat tab", function() Windows().OpenRenameMenu(ChatPreviewUi(), Editor.lastButton) end,
             function() return Windows().CanEdit() end, key = "renameTab" },
-        { "Delete Chat Tabs", function() Windows().OpenDeleteMenu(ChatPreviewUi(), Editor.lastButton) end,
+        { "Delete chat tabs", function() Windows().OpenDeleteMenu(ChatPreviewUi(), Editor.lastButton) end,
             function() return Windows().CanEdit() end, key = "deleteTabs", role = "destructive" },
     },
     historyRow = {
@@ -271,7 +319,7 @@ A.Editors = {
     systemMessageColorRow = HostRow("SystemMessageColor", SYSTEM_TIP), craftingWindowRow = HostRow("CraftingWindow"),
     ["tool:keywordAlerts"] = KeywordTool, messengerOpen = MessengerOpen, fadeOrTexture = FadeOrTexture,
     windowMoveRow = ActionRow("windowMoveRow"), inputAnimationRow = ActionRow("inputAnimationRow"),
-    tabActionsRow = ActionRow("tabActionsRow"), historyRow = ActionRow("historyRow"),
+    tabActionsRow = ActionRow("tabActionsRow"), historyRow = ActionRow("historyRow"), soundKit = SoundKitRow,
 }
 -- The merged rows: choice, numberOff, pickOrOff, mirror, aggregate (the registry flag `editor`).
 for id, build in pairs(P.MergedRows.Editors) do A.Editors[id] = build end
@@ -298,6 +346,7 @@ end
 A.BasicsRows = {
     chatMessenger = ForeignBasics("chatMessenger"),
     timestampRow = function() return { P.ChatRows.Timestamp(PAGE .. "_timestamps_text") } end,
+    soundKit = function(key) return { (SoundKitData(key, PAGE .. "_features_sounds")) } end,
 }
 
 ------------------------------------------------------------------ install

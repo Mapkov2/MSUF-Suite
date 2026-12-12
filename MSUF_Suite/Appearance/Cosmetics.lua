@@ -43,7 +43,8 @@ local function WriteAlpha(region, state, value)
 end
 
 function Cosmetics.Fade(region, owner)
-    if not NS.Safety.Public(region) or not NS.Safety.CanDecorate(region, true)
+    local Safety = NS.Safety
+    if not Safety.Public(region) or not Safety.CanDecorate(region, true)
         or type(region.SetAlpha) ~= "function" then
         return false
     end

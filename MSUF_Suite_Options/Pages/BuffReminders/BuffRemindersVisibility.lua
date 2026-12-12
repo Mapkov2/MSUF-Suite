@@ -30,8 +30,8 @@ function Visibility.Build(ctx, builder, section, title)
     return P.LazySection(builder, sectionId, P.Tr(title), false, {
         content = function(body)
             local width = math.max(240, (P.HM.GetSectionWidth(body) or builder.width) - 32)
-            local picker = P.M.BindDropdownAt(ctx, body, P.Tr("When to show"), 16, -12, {
-                { value = false, text = P.Tr("Use global locations") },
+            local picker = P.M.BindDropdownAt(ctx, body, P.Tr("Where to show"), 16, -12, {
+                { value = false, text = P.Tr("Same as All reminders") },
                 { value = true, text = P.Tr("Custom locations") },
             }, width, function() return custom end, function(value)
                 custom = value == true

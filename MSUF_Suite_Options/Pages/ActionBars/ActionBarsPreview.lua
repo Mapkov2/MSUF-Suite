@@ -33,6 +33,8 @@ local FLYOUT_DIRECTIONS = { [2] = "UP", [3] = "DOWN", [4] = "LEFT", [5] = "RIGHT
 local FLYOUT_ICONS = { "Interface\\Icons\\INV_Misc_Food_15", "Interface\\Icons\\INV_Potion_54" }
 local FLYOUT_COUNTS = { 7, 18 }
 local FLYOUT_GAP = 4
+local GROUP_KEYS = { "Keybind", "Count", "Macro", "Cooldown" }
+local GROUP_LOWER = { Keybind = "keybind", Count = "count", Macro = "macro", Cooldown = "cooldown" }
 local function Edges(parent, layer)
     local edges = {}
     for i = 1, 4 do edges[i] = parent:CreateTexture(nil, layer or "OVERLAY") end
@@ -109,6 +111,7 @@ local function NewTile(ui, ordinal)
     tile.edges = Edges(tile)
     tile.art = tile:CreateTexture(nil, "OVERLAY")
     tile.cooldown, tile.chargeCooldown = NewCooldown(tile), NewCooldown(tile)
+    tile.cooldowns = { tile.cooldown, tile.chargeCooldown }
     -- Blizzard's recharge draws the moving edge and no swipe (ActionButtonTemplate.xml chargeCooldown).
     tile.chargeCooldown:SetDrawSwipe(false)
     tile.chargeCooldown:SetDrawEdge(true)
@@ -127,6 +130,9 @@ local function NewTile(ui, ordinal)
     tile.key = tile.text:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     tile.count = tile.text:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     tile.name = tile.text:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    tile.key:SetWordWrap(false)
+    tile.count:SetWordWrap(false)
+    tile.name:SetWordWrap(false)
     tile.textHit = TextHit(ui, tile, tile.key, "key", "key" .. ordinal)
     tile.nameHit = TextHit(ui, tile, tile.name, "name")
     tile.countHit = TextHit(ui, tile, tile.count, "count")
@@ -136,51 +142,46 @@ local function NewTile(ui, ordinal)
     return tile
 end
 
-local function Font(label, config, prefix, group, default, x, y, size, color, shown, owner)
-    local kind = group:lower()
-    local custom = config[kind .. "FontOverride"]
-    local chosen = custom and config[kind .. "Font"]
-    local font = chosen and chosen ~= "" and chosen or config.font
-    local outline = custom and config[kind .. "FontOutline"] or config.fontOutline
-    P.StylePreviewFont(label, Suite.ResolveFont(font), math.max(6, size), OUTLINES[outline] or "",
+local function Font(label, config, prefix, group, default, x, y, size, color, shown, owner, look)
+    local style = look.fonts[group]
+    P.StylePreviewFont(label, style.path, math.max(6, size), style.outline,
         config.fontRendering, config.fontShadow, config.fontShadowOpacity, config.fontShadowDistance)
     local point = Suite.AnchorPoints[(config[prefix .. group .. "Point"] or 1) - 1]
     if point then x, y = 0, 0 else point = default end
     label:ClearAllPoints()
     label:SetPoint(point, owner, point, x + config[prefix .. group .. "X"], y + config[prefix .. group .. "Y"])
     label:SetTextColor(P.RGB(color))
-    label:SetWordWrap(false)
     label:SetShown(shown)
+end
+local function StyleCountdown(cooldown, tile, c, p, size, nativeFont, look)
+    local text = cooldown and cooldown:GetCountdownFontString()
+    if not text then return end
+    local fontSize = math.max(6, c[p .. "CooldownSize"] - nativeFont)
+    if c[p .. "CooldownAutoSize"] then fontSize = math.min(fontSize, math.max(6, math.floor(math.min(size, tile:GetHeight()) * .42))) end
+    Font(text, c, p, "Cooldown", "CENTER", 0, 0, fontSize, c.cooldownColor, c.cooldownNumbers, tile, look)
 end
 -- `border`: the border the tile draws (none under an icon skin, as on the
 -- bars: Style.lua's StyleTexts gets AB.style.border).
-local function StyleText(tile, c, p, bar, size, border)
+local function StyleText(tile, c, p, bar, size, border, look)
     local nativeFont = bar >= 11 and 2 or 0
     -- "Range warning on" Keybind or Icon and keybind colors the key of an
     -- out-of-range button (RangeText.lua AB.RangeKey).
     local keyColor = tile.tint == "rangeColor" and c.rangeIndicator ~= 1 and c.rangeColor or c.keybindColor
     Font(tile.key, c, p, "Keybind", "TOPRIGHT", -1 - border, -2 - border,
-        c[p .. "KeybindSize"] - nativeFont, keyColor, c[p .. "Keybind"], tile)
+        c[p .. "KeybindSize"] - nativeFont, keyColor, c[p .. "Keybind"], tile, look)
     Font(tile.count, c, p, "Count", "BOTTOMRIGHT", -1 - border, 2 + border,
-        c[p .. "CountSize"], c.countColor, true, tile)
+        c[p .. "CountSize"], c.countColor, true, tile, look)
     Font(tile.name, c, p, "Macro", "BOTTOM", 0, 2 + border,
-        c[p .. "MacroSize"], c.macroColor, bar <= 10 and c[p .. "Macro"], tile)
+        c[p .. "MacroSize"], c.macroColor, bar <= 10 and c[p .. "Macro"], tile, look)
     tile.key:SetWidth(math.max(1, size - 2))
     tile.name:SetWidth(math.max(1, size - 2))
-    for _, cooldown in ipairs({ tile.cooldown, tile.chargeCooldown }) do
-        local text = cooldown:GetCountdownFontString()
-        if text then
-            local fontSize = math.max(6, c[p .. "CooldownSize"] - nativeFont)
-            if c[p .. "CooldownAutoSize"] then fontSize = math.min(fontSize, math.max(6, math.floor(math.min(size, tile:GetHeight()) * .42))) end
-            Font(text, c, p, "Cooldown", "CENTER", 0, 0, fontSize, c.cooldownColor, c.cooldownNumbers, tile)
-        end
-    end
+    StyleCountdown(tile.cooldown, tile, c, p, size, nativeFont, look)
+    StyleCountdown(tile.chargeCooldown, tile, c, p, size, nativeFont, look)
     tile.cooldown:SetHideCountdownNumbers(not c.cooldownNumbers)
     tile.chargeCooldown:SetHideCountdownNumbers(not (c.cooldownNumbers and c.rechargeNumbers))
     -- The recharge's ready flash follows "Flash when cooldown ends" (Style.lua StyleAnimations).
     tile.chargeCooldown:SetDrawBling(c.cooldownReadyFlash == true)
-    local r, g, b = P.RGB(c.swipeColor)
-    tile.cooldown:SetSwipeColor(r, g, b, c.swipeAlpha / 100)
+    tile.cooldown:SetSwipeColor(look.swipeR, look.swipeG, look.swipeB, look.swipeA)
 end
 -- A color setting that can follow the player's class: the border and the
 -- highlights (the bars' AB.BuildStyle).
@@ -224,12 +225,28 @@ local function ShapeTile(tile, shape, legacy)
     end
 end
 -- The shape, the icon skin and the glow color every tile of one preview pass shows.
-local form = {}
+local form = { fonts = { Keybind = {}, Count = {}, Macro = {}, Cooldown = {} } }
 local function TileForm(c)
     form.shape, form.ring, form.legacy, form.fill = TileShape(c)
     form.skin = Suite.HostBridge.IconSkinLook(c.iconSkin, form.shape)
     form.mediaBorder = Suite.ResolveActionBarMediaBorder(c.mediaBorder)
     form.glow = ClassColor(c, "interactionClassColor", "interactionColor")
+    form.swipeR, form.swipeG, form.swipeB = P.RGB(c.swipeColor)
+    form.swipeA = c.swipeAlpha / 100
+    form.slotR, form.slotG, form.slotB = P.RGB(c.slotColor)
+    form.slotA = c.slotAlpha / 100
+    local basePath, baseOutline = Suite.ResolveFont(c.font), OUTLINES[c.fontOutline] or ""
+    for i = 1, 4 do
+        local group = GROUP_KEYS[i]
+        local kind, slot = GROUP_LOWER[group], form.fonts[group]
+        if c[kind .. "FontOverride"] then
+            local chosen = c[kind .. "Font"]
+            slot.path = chosen and chosen ~= "" and Suite.ResolveFont(chosen) or basePath
+            slot.outline = OUTLINES[c[kind .. "FontOutline"]] or baseOutline
+        else
+            slot.path, slot.outline = basePath, baseOutline
+        end
+    end
     return form
 end
 -- The icon tint of an action button: the usability or range color its bar
@@ -291,8 +308,7 @@ local function StyleTile(tile, c, p, bar, size, height, color, look)
     tile.icon:SetVertexColor(IconTint(tile, c, bar))
     StateHit(tile, "rangeHit", "range", bar <= 10 and c.rangeColoring == true and tile.tint == "rangeColor")
     tile.fill:SetAllPoints(tile.icon)
-    local r, g, b = P.RGB(c.slotColor)
-    tile.fill:SetColorTexture(r, g, b, c.slotAlpha / 100)
+    tile.fill:SetColorTexture(look.slotR, look.slotG, look.slotB, look.slotA)
     ShapeTile(tile, shape, legacy)
     local fancy = round or (c.borderArt == Suite.ActionBarEnum.BORDER_ART.BLIZZARD and not skin)
     Border(tile.edges, tile, border, color, not fancy)
@@ -310,7 +326,7 @@ local function StyleTile(tile, c, p, bar, size, height, color, look)
         local extent = (size + c.borderExpansion * 2) * c.borderScale / 100
         tile.art:SetSize(extent, extent * height / size)
     end
-    StyleText(tile, c, p, bar, size, border)
+    StyleText(tile, c, p, bar, size, border, look)
     Glow(tile, c, look, size, height)
 end
 
@@ -567,7 +583,8 @@ end
 local function Bounds(c, p, width, height, size, buttonHeight, arrowSide)
     local edge = math.max(0, ((size + c.borderExpansion * 2) * c.borderScale / 100 - size) / 2)
     local padX, padY = edge, edge
-    for _, group in ipairs({ "Keybind", "Count", "Macro", "Cooldown" }) do
+    for i = 1, 4 do
+        local group = GROUP_KEYS[i]
         local shown = group == "Count" or group == "Cooldown" and c.cooldownNumbers
             or (group == "Keybind" or group == "Macro") and c[p .. group]
         if shown then

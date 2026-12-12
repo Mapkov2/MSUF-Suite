@@ -147,14 +147,14 @@ end
 
 -- "Copy Window 1 to…" in the editor's top bar (right edge of `head`): the shared Copy popup
 -- from the selected window to another configured one. access = { selected = fn -> index,
--- select = fn(index), own = fn -> true on a window tab }. Shown while there are two windows or more.
--- Returns the button.
+-- select = fn(index), own = fn -> true on a window tab }. Shown on a window tab while there are two
+-- windows or more (All windows has no window to copy from). Returns the button.
 function Windows.CopyAction(ctx, head, access)
     local copy = P.EditorTopBar.CopyButton(head, Windows.Labels())
     local shownCount
     M.TrackRefresh(ctx, function()
         local count = WindowCount()
-        copy:SetShown(count > 1)
+        copy:SetShown(count > 1 and access.own() == true)
         P.SetButtonText(copy, P.EditorTopBar.CopyCaption(access.own() and WindowLabel(access.selected()) or nil))
         if shownCount ~= count and Windows.popup then Windows.popup.Hide() end
         shownCount = count

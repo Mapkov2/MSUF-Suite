@@ -102,7 +102,7 @@ function A.CurrentPart()
     if meta then return meta.part, handle end
 end
 
--- A list click: the part's element in the preview, else no selection there.
+-- A list click: the part's element in the preview, else no selection there (the selection bar names the part).
 function A.Select(_, part)
     local chat = current
     if not chat then return false end
@@ -112,6 +112,7 @@ function A.Select(_, part)
     if not Shown(handle) then
         P.ChatPreview.Select(chat, nil, true)
         Preview.Selected(chat)
+        P.NamePreviewPart(chat.viewport, Mod(), part.key)
         return false
     end
     P.ChatPreview.Select(chat, id, true)
@@ -384,6 +385,7 @@ function Preview.Build(ui, parent)
     P.ChatPreviewProperties.Build(chat)
     chat.onSelect = function(handle)
         ui.inspectedKey = nil
+        if not handle then P.NamePreviewPart(chat.viewport, Mod(), nil) end
         AttachGrips(chat)
         P.ChatPreviewProperties.Refresh(chat)
         if handle == nil or Meta().handles[HandleId(handle) or ""] then RefreshShell() end
@@ -400,10 +402,12 @@ function Preview.Build(ui, parent)
     -- Empty canvas: the shown view's own part (Whole chat in the chat window view).
     chat.canvas:EnableMouse(true)
     chat.canvas:SetScript("OnMouseUp", function()
+        P.ChatPreviewPaint.Diag(chat, "click")
         if P.Combat() then return end
         local part = P.ChatPreviewExtras.ViewPart(chat)
         P.ChatPreview.Select(chat, nil, true)
         ui.inspectedKey = part ~= (Mod().spec.global or "chat") and part or nil
+        P.NamePreviewPart(chat.viewport, Mod(), part)
         AttachGrips(chat)
         P.ChatPreviewProperties.Refresh(chat)
         RefreshShell()

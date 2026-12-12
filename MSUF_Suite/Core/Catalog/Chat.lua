@@ -154,14 +154,14 @@ B.Section(id, "window", "Chat window", {
     B.Bool("lockWindowSize", "Keep the main chat window at a fixed size", false),
     B.Number("windowWidth", "Locked width", 420, 200, 1200),
     B.Number("windowHeight", "Locked height", 180, 80, 800),
-    B.Tooltip(B.Bool("lockWindowPosition", "Anchor the main chat window to the bottom left", false),
+    B.Tooltip(B.Bool("lockWindowPosition", "Pin the main chat window to the bottom left", false),
         "While off, Blizzard's Edit Mode places the window."),
     B.Number("windowX", "Horizontal position", 12, -4000, 4000, 0.01),
     B.Number("windowY", "Vertical position", 12, -3000, 3000, 0.01),
-    B.Number("idleSeconds", "Fade after inactivity (seconds; 0 disables)", 0, 0, 300),
+    B.Tooltip(B.Number("idleSeconds", "Fade after inactivity (seconds)", 0, 0, 300), "0 = off."),
     B.Number("idleAlpha", "Idle panel opacity (%)", 20, 0, 100),
-    B.Number("idleFadeDuration", "Idle fade duration (seconds; 0 is instant)", 0, 0, 2, 0.05),
-    B.Tooltip(B.Bool("idleIgnoreProgress", "Keep loot and progress messages from waking idle chat", false),
+    B.Tooltip(B.Number("idleFadeDuration", "Idle fade duration (seconds)", 0, 0, 2, 0.05), "0 = instant."),
+    B.Tooltip(B.Bool("idleIgnoreProgress", "Loot and progress do not wake idle chat", false),
         "Those messages still appear in chat and saved history."),
     B.Bool("panelGradient", "Fade background edges to transparent", false),
     B.Bool("minimalChrome", "Minimal chat style", false),
@@ -169,8 +169,8 @@ B.Section(id, "window", "Chat window", {
     B.Number("panelAlpha", "Background opacity (%)", initial.panelAlpha, 0, 100, 5),
     B.Color("borderColor", "Border color", initial.borderColor),
     B.Number("borderAlpha", "Border opacity (%)", initial.borderAlpha, 0, 100, 5),
-    B.Number("borderSize", "Border thickness", initial.borderSize, 0, 4),
-    B.Number("padding", "Background padding", initial.padding, 0, 16),
+    B.Number("borderSize", "Border thickness (px)", initial.borderSize, 0, 4),
+    B.Number("padding", "Space around messages (px)", initial.padding, 0, 16),
 })
 B.Section(id, "tabs", "Tabs and accent", {
     B.Bool("headerToolbar", "Show chat header tools", false),
@@ -178,15 +178,15 @@ B.Section(id, "tabs", "Tabs and accent", {
     B.Number("tabX", "Horizontal position", 0, -400, 400),
     B.Number("tabY", "Vertical position", 0, -300, 300),
     B.Number("tabHeight", "Tab height", 24, 18, 48),
-    B.Number("tabPadding", "Tab text padding", 0, 0, 24),
-    B.Number("tabGap", "Space between docked tabs", 0, 0, 24),
-    B.Number("tabPanelGap", "Tab strip distance from messages", 0, 0, 24),
+    B.Number("tabPadding", "Space around tab text (px)", 0, 0, 24),
+    B.Number("tabGap", "Space between docked tabs (px)", 0, 0, 24),
+    B.Number("tabPanelGap", "Tab strip distance from messages (px)", 0, 0, 24),
     B.Bool("tabIndividualPanels", "Individual tab backgrounds and borders", false),
     B.Color("tabActiveBackground", "Active tab background", initial.panelColor),
     B.Color("tabInactiveBackground", "Inactive tab background", initial.panelColor),
-    B.Number("tabActiveAlpha", "Active tab background opacity", 80, 0, 100),
-    B.Number("tabInactiveAlpha", "Inactive tab background opacity", 50, 0, 100),
-    B.Number("tabBorderSize", "Tab border thickness", 0, 0, 4),
+    B.Number("tabActiveAlpha", "Active tab background opacity (%)", 80, 0, 100),
+    B.Number("tabInactiveAlpha", "Inactive tab background opacity (%)", 50, 0, 100),
+    B.Number("tabBorderSize", "Tab border thickness (px)", 0, 0, 4),
     B.Color("tabActiveBorder", "Active tab border", initial.accentColor),
     B.Color("tabInactiveBorder", "Inactive tab border", initial.borderColor),
     B.Bool("hideTabArt", "Hide Blizzard tab backgrounds", false),
@@ -207,8 +207,8 @@ B.Section(id, "tabs", "Tabs and accent", {
 B.Section(id, "sidebar", "Button sidebar", {
     B.Choice("sidebarSide", "Sidebar side", 1, {"Left", "Right"}),
     B.Color("sidebarColor", "Sidebar background", initial.panelColor),
-    B.Number("sidebarAlpha", "Sidebar background opacity", 82, 0, 100),
-    B.Number("sidebarGap", "Sidebar button spacing", 2, 0, 20),
+    B.Number("sidebarAlpha", "Sidebar background opacity (%)", 82, 0, 100),
+    B.Number("sidebarGap", "Sidebar button spacing (px)", 2, 0, 20),
     B.Choice("scrollButtonPlace", "Newest message button", 1, {"Sidebar", "Chat panel"}),
     B.Bool("sidebarPanel", "Use MSUF chat icons and button sidebar", initial.sidebarPanel),
     B.Bool("hideNativeButtons", "Hide Blizzard chat buttons", false),
@@ -225,8 +225,8 @@ B.Section(id, "input", "Input line", {
     B.Number("inputX", "Horizontal position", 0, -400, 400),
     B.Number("inputY", "Vertical position", 0, -300, 300),
     B.Bool("inputTop", "Place input above the chat panel", false),
-    B.Number("inputHeight", "Input height (0 follows Blizzard)", 0, 0, 60),
-    B.Number("inputWidth", "Input width (0 matches chat)", 0, 0, 1600),
+    B.Tooltip(B.Number("inputHeight", "Input height (px)", 0, 0, 60), "0 = Blizzard's height."),
+    B.Tooltip(B.Number("inputWidth", "Input width (px)", 0, 0, 1600), "0 = same as the chat."),
     B.Bool("inputPanel", "Show input background", initial.inputPanel),
     B.Color("inputColor", "Input background color", initial.inputColor),
     B.Number("inputAlpha", "Input opacity (%)", initial.inputAlpha, 0, 100, 5),
@@ -278,9 +278,9 @@ B.Section(id, "tools", "Chat tools", {
     B.Bool("showClassIcons", "Show class icons next to known players", false),
     B.Bool("showItemIcons", "Show item icons next to item links", false),
     B.Bool("shortenChannels", "Abbreviate channel prefixes", false),
-    B.String("channelShortcuts", "World channel shortcuts (name=short; name=short)", "", 256),
+    B.String("channelShortcuts", "World channel shortcuts", "", 256),
     B.Bool("colorMentionNames", "Class colors for group names in message text", false),
-    B.Number("whisperSoundKit", "Whisper sound kit ID (0 disables)", 0, 0, 1000000),
+    B.Number("whisperSoundKit", "Whisper sound", 0, 0, 1000000),
     B.String("whisperSound", "Custom whisper sound file", "", 240),
     B.Bool("completeMessages", "Show only complete messages", false),
     B.Bool("ownTradeskillsOnly", "Show only my crafting in Tradeskills chat", false),
@@ -297,7 +297,7 @@ B.Section(id, "historyRules", "What to save", {
     B.Bool("historyPublic", "Save public channels and local chat", true),
     B.Bool("historyGroup", "Save party, raid and instance chat", true),
     B.Bool("historyGuild", "Save guild and officer chat", true),
-    B.Bool("historySystem", "Save other messages, including system messages", true),
+    B.Bool("historySystem", "Save system and other messages", true),
 })
 
 B.Section(id, "spamFilterRules", "Public chat spam filter", {
@@ -307,7 +307,7 @@ B.Section(id, "spamFilterRules", "Public chat spam filter", {
         "Up to 32 phrases separated by semicolons, ignoring case."),
     B.Tooltip(B.Number("spamRepeatSeconds", "Hide repeats for (seconds)", 30, 0, 600),
         "Identical messages from one player in one channel; 0 keeps them."),
-    B.Tooltip(B.String("spamChannels", "Channels to filter (empty = all)", "", 512),
+    B.Tooltip(B.String("spamChannels", "Channels to filter", "", 512),
         "Channel names separated by commas, without numbers or zones; empty = all public channels."),
 })
 
@@ -334,7 +334,7 @@ local soundRules = {}
 for index = 2, #NS.ChatSoundChannels do
     local channel = NS.ChatSoundChannels[index]
     local name = NS.Text(channel.label)
-    soundRules[#soundRules + 1] = B.Number(channel.kit, NS.Text("%s sound kit ID (0 disables)"):format(name), 0, 0, 1000000)
+    soundRules[#soundRules + 1] = B.Number(channel.kit, NS.Text("%s sound"):format(name), 0, 0, 1000000)
     soundRules[#soundRules + 1] = B.String(channel.file, NS.Text("%s custom sound file"):format(name), "", 240)
 end
 B.Section(id, "sounds", "Channel sounds", soundRules)
@@ -363,7 +363,7 @@ NS.ChatBubbleSources = {
       events = { "CHAT_MSG_EMOTE", "CHAT_MSG_TEXT_EMOTE", "CHAT_MSG_MONSTER_EMOTE" } },
 }
 B.Section(id, "bubbles", "Speech bubbles", {
-    B.Bool("styleBubbles", "MSUF look for speech bubbles outside instances", false),
+    B.Bool("styleBubbles", "MSUF look for bubbles outside instances", false),
     B.Bool("hideInstanceBubbles", "Turn speech bubbles off inside instances", false),
     B.Font("bubbleFont", "Bubble font"),
     B.Number("bubbleFontSize", "Bubble text size", 14, 8, 30),
@@ -402,6 +402,7 @@ end
 local textRules = NS.SuiteCatalog[id].rules
 textRules.timestampFormat.placeholder = "[%H:%M]"
 textRules.spamChannels.placeholder = "Trade, General"
+textRules.channelShortcuts.placeholder = "Trade=T; General=G"
 textRules.highlightWords.placeholder = "raid, boss, tank"
 for _, channel in ipairs(NS.ChatSoundChannels) do
     textRules[channel.file].placeholder = "Interface\\AddOns\\MyMedia\\notice.ogg"

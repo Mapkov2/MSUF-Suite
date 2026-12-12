@@ -45,7 +45,7 @@ local ShapeLabel = O.Labeler({
     continuous = L["Smooth"],
     squircle = L["Squircle"],
 })
-local LayoutModeLabel = O.Labeler({ owned = L["MSKIN Bar"], blizzard = L["Blizzard"] })
+local LayoutModeLabel = O.Labeler({ owned = L["Suite bar"], blizzard = L["Blizzard"] })
 local OrientationLabel = O.Labeler({ horizontal = L["Horizontal"], vertical = L["Vertical"] })
 local GrowthLabel = O.Labeler({
     RIGHT_DOWN = L["Right / down"],
@@ -79,7 +79,7 @@ end
 -- set/get override them. essential rows stay in Guided mode. gate: "layout"
 -- rows need the Suite-owned bar, "micro" rows need Micro Bar skinning.
 local ROWS = {
-    { kind = "heading", label = L["WINDOW ACTIONS"], essential = true },
+    { kind = "heading", label = L["Window actions"], essential = true },
     { kind = "segmented", label = L["Button style"], source = "action", key = "style",
         values = NS.WindowActionStyles, format = WindowActionStyleLabel, essential = true },
     { kind = "segmented", label = L["Maximize / minimize symbols"], source = "action", key = "glyphMode",
@@ -96,22 +96,22 @@ local ROWS = {
         values = NS.GeometryRadii, format = Pixel },
     { kind = "slider", label = L["Visual inset (larger makes the button smaller)"], source = "action",
         key = "surfaceInset", min = 0, max = 6, format = Pixel },
-    { kind = "slider", label = L["Glyph horizontal offset"], source = "action", key = "glyphOffsetX",
+    { kind = "slider", label = L["Glyph X (px)"], source = "action", key = "glyphOffsetX",
         min = -4, max = 4, format = Pixel },
-    { kind = "slider", label = L["Glyph vertical offset"], source = "action", key = "glyphOffsetY",
+    { kind = "slider", label = L["Glyph Y (px)"], source = "action", key = "glyphOffsetY",
         min = -4, max = 4, format = Pixel },
     { kind = "slider", label = L["Idle glyph opacity"], source = "action", key = "opacity",
         min = 0.35, max = 1, step = 0.05, format = Percent },
     { kind = "preview", essential = true },
 
-    { kind = "heading", label = L["MICRO BAR"], essential = true },
+    { kind = "heading", label = L["Micro Bar"], essential = true },
     { kind = "toggle", label = L["Skin the Blizzard Micro Bar"], essential = true,
         get = function() return NS.DB.skins.microMenu end,
         set = function(value) NS.Adapters.SetEnabled("microMenu", value) end },
     { kind = "toggle", label = L["Micro Bar frame"], source = "micro", key = "barFrame",
         essential = true, gate = "micro" },
 
-    { kind = "heading", label = L["MSKIN-OWNED MICRO BAR"], essential = true },
+    { kind = "heading", label = L["Suite-owned Micro Bar"], essential = true },
     { kind = "segmented", label = L["Layout engine"], source = "micro", key = "layoutMode",
         values = NS.MicroMenuLayoutModes, format = LayoutModeLabel, essential = true, gate = "micro" },
     { kind = "segmented", label = L["Screen position"], source = "micro", key = "positionPreset",
@@ -127,18 +127,18 @@ local ROWS = {
     { kind = "slider", label = L["Bar scale"], source = "micro", key = "scale",
         min = 0.5, max = 1.5, step = 0.05, format = Percent, essential = true, gate = "layout" },
 
-    { kind = "heading", label = L["ADVANCED BAR LAYOUT"] },
+    { kind = "heading", label = L["Advanced bar layout"] },
     { kind = "segmented", label = L["Growth direction"], source = "micro", key = "growth",
         values = NS.MicroMenuGrowthModes, format = GrowthLabel, gate = "layout" },
     { kind = "slider", label = L["Buttons per line"], source = "micro", key = "buttonsPerLine",
         min = 1, max = NS.MicroMenuMaxButtonsPerLine, format = ButtonCount, gate = "layout" },
     { kind = "slider", label = L["Button spacing"], source = "micro", key = "spacing",
         min = -8, max = 16, format = Pixel, gate = "layout" },
-    { kind = "slider", label = L["Bar padding"], source = "micro", key = "padding",
+    { kind = "slider", label = L["Space around buttons (px)"], source = "micro", key = "padding",
         min = 0, max = 16, format = Pixel, gate = "layout" },
-    { kind = "slider", label = L["Horizontal offset"], source = "micro", key = "layoutX",
+    { kind = "slider", label = L["Horizontal position (px)"], source = "micro", key = "layoutX",
         min = -4096, max = 4096, format = Pixel, gate = "layout" },
-    { kind = "slider", label = L["Vertical offset"], source = "micro", key = "layoutY",
+    { kind = "slider", label = L["Vertical position (px)"], source = "micro", key = "layoutY",
         min = -4096, max = 4096, format = Pixel, gate = "layout" },
 
     { kind = "segmented", label = L["Micro Bar style"], source = "micro", key = "preset",
@@ -167,7 +167,7 @@ local ROWS = {
     { kind = "segmented", label = L["Verified item icon borders"], source = "theme", key = "iconBorderStyle",
         values = NS.IconBorderStyles, format = IconBorderLabel, essential = true },
 
-    { kind = "heading", label = L["MICRO BAR MATERIALS"] },
+    { kind = "heading", label = L["Micro Bar materials"] },
     { kind = "toggle", label = L["Bar background"], source = "micro", key = "barBackground", gate = "micro" },
     { kind = "segmented", label = L["Bar border"], source = "micro", key = "barBorder",
         values = { 0, 1, 2 }, format = BorderLabel, gate = "micro" },
@@ -182,7 +182,7 @@ local ROWS = {
     { kind = "segmented", label = L["Corner radius"], source = "micro", key = "radius",
         values = NS.GeometryRadii, format = Pixel, gate = "micro" },
 
-    { kind = "heading", label = L["MICRO ICON STATES"] },
+    { kind = "heading", label = L["Micro icon states"] },
     { kind = "slider", label = L["Normal icon opacity"], source = "micro", key = "normalOpacity",
         min = 0, max = 1, step = 0.05, format = Percent, gate = "micro" },
     { kind = "slider", label = L["Mouse-over icon opacity"], source = "micro", key = "hoverOpacity",
@@ -192,10 +192,10 @@ local ROWS = {
     { kind = "slider", label = L["Disabled icon opacity"], source = "micro", key = "disabledOpacity",
         min = 0, max = 1, step = 0.05, format = Percent, gate = "micro" },
 
-    { kind = "heading", label = L["GLOBAL ITEM ICON BORDERS"] },
+    { kind = "heading", label = L["Global item icon borders"] },
     { kind = "slider", label = L["Border thickness"], source = "theme", key = "iconBorderThickness",
         min = 1, max = 3, format = Pixel },
-    { kind = "slider", label = L["Distance from icon"], source = "theme", key = "iconBorderPadding",
+    { kind = "slider", label = L["Space around item icon (px)"], source = "theme", key = "iconBorderPadding",
         min = 0, max = 3, format = Pixel },
     { kind = "slider", label = L["Border opacity"], source = "theme", key = "iconBorderOpacity",
         min = 0, max = 1, step = 0.05, format = Percent },
@@ -246,7 +246,7 @@ local function CreateWindowActionPreview(parent)
     note:SetPoint("BOTTOMLEFT", 12, 12)
 
     local reset = O.CreateSettingButton(row, L["Reset actions"], 104, 24, function()
-        ResetWithHistory(L["Reset Window Actions"], NS.WindowActionSkin.ResetRecommended)
+        ResetWithHistory(L["Reset window actions"], NS.WindowActionSkin.ResetRecommended)
     end)
     reset:SetPoint("BOTTOMRIGHT", -10, 8)
 
@@ -431,7 +431,7 @@ local function BuildSafetyNote(preview, itemPreview, view)
     safety:SetPoint("TOPLEFT", itemPreview, "BOTTOMLEFT", 0, -12)
     safety:SetPoint("TOPRIGHT", itemPreview, "BOTTOMRIGHT", 0, -12)
     safety:SetHeight(116)
-    local safetyTitle = O.CreateText(safety, L["NATIVE BEHAVIOR, INDEPENDENT ART"], 10, "success")
+    local safetyTitle = O.CreateText(safety, L["Native behavior, independent art"], 10, "success")
     safetyTitle:SetPoint("TOPLEFT", 12, -12)
     view.safetyText = O.CreateText(safety,
         L["Blizzard keeps the button artwork, clicks, tooltips, enabled states and notifications. Optional glyph artwork is available in the detail controls. Visual changes apply outside combat only."],
@@ -468,8 +468,8 @@ local STATUS_TEXT = {
 local SAFETY_TEXT = {
     owned = {
         icons = L["Blizzard supplies the icons. The Suite keeps its own button plates, bar frame and spacing. Native clicks, tooltips and notifications stay intact."],
-        art = L["The Suite frames Blizzard's original Micro Buttons. Their artwork, clicks, tooltips, enabled states and notifications stay native. Queue and FPS indicators stay at Blizzard's Edit Mode position. No recurring MSKIN update runs."],
-        glyphs = L["The optional glyph layer changes appearance while Blizzard keeps clicks, tooltips, enabled states and notifications. Queue and FPS indicators stay at Blizzard's Edit Mode position. No recurring MSKIN update runs."],
+        art = L["The Suite frames Blizzard's original Micro Buttons. Their artwork, clicks, tooltips, enabled states and notifications stay native. Queue and FPS indicators stay at Blizzard's Edit Mode position. No recurring Suite update runs."],
+        glyphs = L["The optional glyph layer changes appearance while Blizzard keeps clicks, tooltips, enabled states and notifications. Queue and FPS indicators stay at Blizzard's Edit Mode position. No recurring Suite update runs."],
     },
     blizzard = {
         icons = L["Blizzard Edit Mode owns position. The Suite keeps its button plates and Blizzard supplies only the icons."],
@@ -567,7 +567,7 @@ local function BuildPreview(page, gates)
     local preview = O.CreatePanel(page, "navigation")
     preview:SetPoint("TOPLEFT", 534, -70)
     preview:SetPoint("BOTTOMRIGHT", -4, 4)
-    local heading = O.CreateText(preview, L["LIVE ICON PREVIEW"], 11, "muted")
+    local heading = O.CreateText(preview, L["Live icon preview"], 11, "muted")
     heading:SetPoint("TOPLEFT", 16, -16)
 
     local view = {}

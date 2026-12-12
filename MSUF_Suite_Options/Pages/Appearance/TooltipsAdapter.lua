@@ -56,6 +56,7 @@ end
 -- Settings other parts share stay editable while their own module is off (the ID key also
 -- reveals the item level).
 local EDIT_WHILE_OFF = { ["tooltipIDs:idModifier"] = true }
+local HOST_ANCHOR = { ["general.unitTooltipAnchor"] = true }
 local BaseRuleEnabled = P.RuleEnabled
 function P.RuleEnabled(id, rule, resolve, explain, editWhileOff)
     if rule._tooltipModule then
@@ -64,8 +65,12 @@ function P.RuleEnabled(id, rule, resolve, explain, editWhileOff)
     if rule._tooltipCard or rule._tooltipHost then
         if P.Combat() then return false, explain and Tr("Finish combat before editing the suite") or nil end
         local ready = rule._tooltipCard and Keys.Card() ~= nil or rule._tooltipHost and P.Suite.HostBridge.UnitFrameTooltipAPI()
-        if ready then return true end
-        return false, explain and Tr("Unavailable on this client.") or nil
+        if not ready then return false, explain and Tr("Unavailable on this client.") or nil end
+        -- MSUF's own unit frame tooltip position counts only while the Suite places tooltips (its Position row).
+        if HOST_ANCHOR[rule.key] and P.Get("tooltipDetails", "enabled") == true then
+            return false, explain and Tr("Set in \"%s\""):format(Tr("Position")) or nil
+        end
+        return true
     end
     return BaseRuleEnabled(id, rule, resolve, explain, editWhileOff)
 end
@@ -390,24 +395,29 @@ end
 ------------------------------------------------------------------ applies to
 local ALL_SCOPE = "all"
 
--- Whether every setting of the part on `scope` also reaches `kind`.
-local function SharedBy(part, scope, kind)
+-- The tooltip kinds any setting of the part on `scope` reaches (the Items part's Type row also reaches Spells).
+local function Reached(part, scope)
+    local reached = {}
     for _, group in ipairs(registry.GroupsFor(part, scope)) do
         for _, key in ipairs(registry.SettingsFor(part, group, scope)) do
             local _, bits = registry.Setting(key)
-            if not registry.HasScope(bits, kind) then return false end
+            for _, kind in ipairs(registry.Scopes()) do
+                if kind ~= ALL_SCOPE and registry.HasScope(bits, kind) then reached[kind] = true end
+            end
         end
     end
-    return true
+    return reached
 end
 
--- State a scope only when these settings affect other kinds too (Units and Enemy unit share their bars).
+-- State the kinds only when these settings affect other kinds too (Units and Enemy unit share their bars):
+-- "Applies to: Items, Spells and Loot tooltips".
 function adapter.AppliesText(part, scope)
     if scope == ALL_SCOPE then return end
-    local labels, names = mod.spec.scopeLabels, {}
+    local labels, names, reached = mod.spec.scopeLabels, {}, Reached(part, scope)
     for _, kind in ipairs(registry.Scopes()) do
-        if kind ~= ALL_SCOPE and SharedBy(part, scope, kind) then names[#names + 1] = Tr(labels[kind]) end
+        if reached[kind] then names[#names + 1] = Tr(labels[kind]) end
     end
     if #names < 2 then return end
-    return Tr("Applies to: %s tooltips"):format(table.concat(names, " + "))
+    local last = table.remove(names)
+    return Tr("Applies to: %s and %s tooltips"):format(table.concat(names, ", "), last)
 end

@@ -1,6 +1,6 @@
 ## Interface: 120100, 120105, 120107, 120200, 16001
 ## Title: MSUF Suite - Setup presets
-## Notes: Setup layouts for the MSUF Suite installer. Loads only when setup reads them.
+## Notes: Presets for Suite Setup. Loads only when Suite Setup reads them.
 ## Author: Mapko
 ## Version: 0.84-beta
 ## Dependencies: MSUF_Suite

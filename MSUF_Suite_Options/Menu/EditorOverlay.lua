@@ -134,7 +134,8 @@ local function Title(mod, kind, part, overlay)
     local label = type(labels) == "function" and labels(kind) or labels and labels[kind]
     if label then parts[#parts + 1] = Tr(label) end
     parts[#parts + 1] = Tr(mod.registry.Label(part, kind))
-    parts[#parts + 1] = Tr(mod.rows.OVERLAY_TITLES[overlay] or overlay)
+    local first = mod.rows.OverlayKeys(part, overlay, kind)[1]
+    parts[#parts + 1] = mod.rows.OverlayTitle(overlay, first and mod.registry.Setting(first))
     return table.concat(parts, " \226\128\186 ")
 end
 

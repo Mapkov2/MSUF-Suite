@@ -54,11 +54,11 @@ local EXPERT = true
 -- control names on that page, so a result reads like the control it opens.
 local entries = {
     { "addonSkins", L["Skin other addons"], "addon skins addons fremde addons" },
-    { "addonSkins", L["AceGUI / AceConfig windows"], "acegui aceconfig ace3 settings options" },
+    { "addonSkins", L["Skin addon windows made with Ace"], "acegui aceconfig ace3 settings options" },
     { "dashboard", NS.L.MASTER_ENABLE, "master on off engine" },
     { "looks", L["Window animations"], "fade open close resize minimize maximize motion" },
     { "looks", L["Reduced motion"], "animations movement accessibility" },
-    { "looks", L["Style preset"], "complete coordinated authored look " .. lookCatalogKeywords },
+    { "looks", L["Style"], "style preset complete coordinated authored look " .. lookCatalogKeywords },
     { "looks", L["Shaded surfaces"], "material gradient on off", EXPERT },
     { "looks", L["Light direction"], "gradient horizontal vertical", EXPERT },
     { "looks", L["Shading strength"], "gradient intensity", EXPERT },
@@ -85,7 +85,7 @@ local entries = {
     { "colors", L["Borders"], "border colors rim soft button icon outline", EXPERT },
     { "colors", L["Controls"], "button interaction colors fill hover pressed active checkmark selection", EXPERT },
     { "colors", L["Blizzard"], "blizzard symbol colors arrow dropdown plus minus expand close x pressed hover disabled", EXPERT },
-    { "colors", L["Find a color or UI element..."], "exact rgba hex alpha color picker precise entry" },
+    { "colors", L["Find a color or UI element…"], "exact rgba hex alpha color picker precise entry" },
     { "typography", L["Override Blizzard fonts"], "global font typeface enable disable" },
     { "typography", L["Font"], "typeface dropdown sharedmedia media addons" },
     { "typography", L["Chat, Communities and console text"], "chat font" },
@@ -124,7 +124,7 @@ local entries = {
     { "profiles", L["Active profile"], "switch" },
     { "profiles", L["Create clean"], "create copy current new duplicate profile" },
     { "profiles", L["Delete active"], "delete remove profile" },
-    { "profiles", L["IMPORT / EXPORT"], "import export share backup MSKIN1 all profiles" },
+    { "profiles", L["Import and export"], "import export share backup MSKIN1 all profiles" },
     { "advanced", NS.L.RESET_ALL, "reset all defaults" },
     { "advanced", L["Runtime contract"], "no polling ticker onupdate combat performance" },
 }

@@ -80,7 +80,7 @@ local function EntryMenu(menu, skin, entry, valid)
             Kit.Change(skin, entry.label, "addonSkins.looks", function() return engine.SetLook(id, key, value) end)
         end
     end
-    item:CreateButton(Tr("Same as Suite look"), function() Look("reset") end)
+    item:CreateButton(Tr("Same as Suite style"), function() Look("reset") end)
 end
 
 local function Conflicts(menu, skin, current)
@@ -195,14 +195,20 @@ local function LookOption(skin, id, key, label)
     return row
 end
 
+-- The switches of the Supported addons checklist say what they do (an addon part's switch is its parts-list row);
+-- a checked row titles the sample window with the addon's name.
+local SWITCH_LABELS = { spoken = "Skin Spoken", restedXP = "Skin RestedXP" }
+
 function P.BuildSkinAddonSection(ctx, builder, skin)
     local rows = {
         Option(skin, "Skin registered addons", "registered"),
         Option(skin, "Skin other addons", "enabled"),
-        Option(skin, "AceGUI / AceConfig windows", "aceGUI"),
+        Option(skin, "Skin addon windows made with Ace", "aceGUI"),
     }
+    rows[#rows].subject = "Addon window"
     for _, entry in ipairs(P.Suite.AddonSkinDefinitions) do
-        rows[#rows + 1] = Option(skin, entry.label, entry.id)
+        rows[#rows + 1] = Option(skin, SWITCH_LABELS[entry.id] or entry.label, entry.id)
+        rows[#rows].subject = entry.label
         if P.SkinningRegistryData.AddonPart(entry.id) then
             rows[#rows + 1] = LookOption(skin, entry.id, "nativeFont", "Keep the addon's font")
             rows[#rows + 1] = LookOption(skin, entry.id, "softerWindow", "Less opaque window")

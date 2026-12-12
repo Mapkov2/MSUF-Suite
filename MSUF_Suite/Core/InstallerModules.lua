@@ -46,6 +46,7 @@ function List.Show(window, shown)
     scroll:SetShown(shown)
     if window.moduleFilterBox then window.moduleFilterBox:SetShown(shown) end
     if window.moduleReset then window.moduleReset:SetShown(shown) end
+    window.moduleLegend:SetShown(shown)
     for key, tab in pairs(window.moduleTabs) do
         tab:SetShown(shown)
         window.moduleTabStyle(tab, key == window.moduleTab)
@@ -121,6 +122,8 @@ local function BuildFilterBar(window, panel, label, navButton, scroll, onReset)
     end)
     reset:SetHeight(24)
     window.moduleReset = reset
+    window.moduleLegend = label(window, "GameFontHighlightSmall", 36, -424, 508, 14, "muted")
+    window.moduleLegend:SetText(Text("* = changed from the preset"))
 end
 
 function List.Build(window, panel, label, navButton, style, toggle, onReset)
@@ -135,14 +138,17 @@ function List.Build(window, panel, label, navButton, style, toggle, onReset)
     window.moduleScroll, window.moduleRows = scroll, {}
     window.moduleTab, window.moduleTabStyle = "modules", style
     window.moduleGroups, window.moduleTabs = { modules = {}, qol = {} }, {}
-    for index, id in ipairs(Suite.SuiteOrder) do
-        local row = ModuleRow(content, id, panel, label, toggle)
-        local title = (Suite.SuiteCatalog[id] and Suite.SuiteCatalog[id].title) or id
-        row.searchText = (Text(title) .. " " .. title .. " " .. id):lower()
-        window.moduleRows[index] = row
+    for _, id in ipairs(Suite.SuiteOrder) do
         local spec = Suite.SuiteCatalog[id]
-        local group = window.moduleGroups[spec and spec.addon == "MSUF_Suite_QualityOfLife" and "qol" or "modules"]
-        group[#group + 1] = row
+        -- The catalog's client requirement: a module this client cannot run is not offered.
+        if not (spec and spec.available and not spec.available()) then
+            local row = ModuleRow(content, id, panel, label, toggle)
+            local title = (spec and spec.title) or id
+            row.searchText = (Text(title) .. " " .. title .. " " .. id):lower()
+            window.moduleRows[#window.moduleRows + 1] = row
+            local group = window.moduleGroups[spec and spec.addon == "MSUF_Suite_QualityOfLife" and "qol" or "modules"]
+            group[#group + 1] = row
+        end
     end
     for index, key in ipairs({ "modules", "qol" }) do
         local tab = navButton(window, 36 + (index - 1) * 258, 292, 250,

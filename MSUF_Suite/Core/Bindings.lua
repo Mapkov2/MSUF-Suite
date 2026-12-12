@@ -129,7 +129,10 @@ end
 
 _G.BINDING_NAME_MSUFSUITE_TOGGLE_FRIENDLY_NPCS = Text("Toggle friendly NPC nameplates")
 function NS.ToggleFriendlyNPCNameplates()
-    if NS.InCombat() then return false end
+    if NS.InCombat() then
+        NS.Suite.Print(Text("Not available in combat."))
+        return false
+    end
     local config = NS.Suite.Config("nameplates")
     if not config.enabled then return false end
     return NS.SetFriendlyNameplates("friendlyNpc", not NS.FriendlyNameplateShown("friendlyNpc", config))
@@ -160,14 +163,14 @@ end
 _G.BINDING_NAME_MSUFSUITE_TOGGLE_DAMAGE_METER = Text("Toggle damage meter")
 _G.BINDING_NAME_MSUFSUITE_RESET_DAMAGE_METER = Text("Reset damage meter")
 _G.BINDING_NAME_MSUFSUITE_TOGGLE_FPS = Text("Toggle FPS display")
-_G.BINDING_NAME_MSUFSUITE_QUICK_ACTIONS = Text("Quick actions")
+_G.BINDING_NAME_MSUFSUITE_QUICK_ACTIONS = Text("Toggle quick actions")
 _G.BINDING_NAME_MSUFSUITE_TOGGLE_MAP_OVERLAY = Text("Toggle map overlay")
 _G.BINDING_HEADER_MSUFSUITE_MINIMAP = Text("Minimap")
-_G.BINDING_NAME_MSUFSUITE_TOGGLE_MINIMAP = Text("Show or hide the minimap")
-_G.BINDING_NAME_MSUFSUITE_TOGGLE_MINIMAP_DRAWER = Text("Open or close the addon button drawer")
+_G.BINDING_NAME_MSUFSUITE_TOGGLE_MINIMAP = Text("Toggle minimap")
+_G.BINDING_NAME_MSUFSUITE_TOGGLE_MINIMAP_DRAWER = Text("Toggle addon button drawer")
 _G.BINDING_HEADER_MSUFSUITE_LOOT_ROLLS = Text("Loot roll window")
-_G.BINDING_NAME_MSUFSUITE_LOOT_ROLL_HISTORY = Text("Show or hide the loot roll history")
-_G.BINDING_NAME_MSUFSUITE_LOOT_ROLL_RECENT = Text("Show recent loot rolls")
+_G.BINDING_NAME_MSUFSUITE_LOOT_ROLL_HISTORY = Text("Toggle loot roll history")
+_G.BINDING_NAME_MSUFSUITE_LOOT_ROLL_RECENT = Text("Toggle recent loot rolls")
 _G.BINDING_NAME_MSUFSUITE_LOOT_ROLL_LIST = Text("Toggle automatic roll lists")
 _G.BINDING_NAME_MSUFSUITE_LOOT_ROLL_OPTIONS = Text("Open loot roll settings")
 
@@ -179,9 +182,9 @@ end
 function NS.ToggleLootRollLists()
     local suite = NS.Suite
     local module = suite.instances.lootRolls
-    if module and module.active and not NS.InCombat() then
-        suite.Set("lootRolls", "showParticipants", not module.config.showParticipants)
-    end
+    if not module or not module.active then return end
+    if NS.InCombat() then return suite.Print(Text("Not available in combat.")) end
+    suite.Set("lootRolls", "showParticipants", not module.config.showParticipants)
 end
 
 function NS.OpenLootRollSettings()
@@ -189,15 +192,13 @@ function NS.OpenLootRollSettings()
 end
 
 -- The minimap is protected: both shortcuts refuse in combat. Hiding lasts
--- for this session; the Minimap page keeps the saved visibility.
+-- for this session; the Minimap page keeps the saved visibility. Each refused
+-- press says why once (a binding fires on key down only).
 local function MinimapShortcut(method)
     local suite = NS.Suite
     local map = suite.instances.minimap
-    if map and map.active then
-        if NS.InCombat() then return false end
-        return map[method](map)
-    end
-    if not NS.InCombat() then suite.Print(Text("Enable the Suite minimap to use this shortcut.")) end
+    if map and map.active and not NS.InCombat() then return map[method](map) end
+    suite.Print(Text(map and map.active and "Not available in combat." or "Enable the Suite minimap to use this shortcut."))
     return false
 end
 function NS.ToggleMinimap() return MinimapShortcut("ToggleShown") end
@@ -206,12 +207,12 @@ function NS.ToggleMapOverlay()
     local suite = NS.Suite
     local hud = suite.instances.navigationHUD
     if hud and hud.active then return hud:ToggleMap() end
-    if not NS.InCombat() then suite.Print(Text("Enable Map overlay and compass in Suite to use this shortcut.")) end
+    suite.Print(Text("Enable Map overlay and compass in Suite to use this shortcut."))
     return false
 end
 _G["BINDING_NAME_CLICK MSUFSuiteQuestItem:LeftButton"] = Text("Use tracked quest item")
 _G["BINDING_NAME_CLICK MSUFSuiteQuestContinue:LeftButton"] = Text("Advance NPC dialogue")
-_G["BINDING_NAME_CLICK MSUFSuiteFishing:LeftButton"] = Text("Fishing")
+_G["BINDING_NAME_CLICK MSUFSuiteFishing:LeftButton"] = Text("Cast Fishing or reel in")
 _G["BINDING_NAME_CLICK MSUFSuiteFishingLure:LeftButton"] = Text("Apply fishing lure")
 _G["BINDING_NAME_CLICK MSUFSuiteSelfBuff:LeftButton"] = Text("Cast next missing self-buff")
 local buttonFormat = Text("%s button %d")

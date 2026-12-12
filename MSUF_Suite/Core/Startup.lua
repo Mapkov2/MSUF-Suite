@@ -144,7 +144,7 @@ local function PrepareProfiles(transition)
         -- A manually loaded suite must not take ownership from a running old
         -- development runtime. Reloading allows the owner guard to run first.
         Suite.startupError = "legacy-runtime-active"
-        Suite.Print(Suite.Text("Reload the interface to start the standalone suite."))
+        Suite.Print(Suite.Text("Reload the UI to start MSUF Suite."))
         return false
     end
     if profilesPrepared then return true end

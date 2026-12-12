@@ -24,7 +24,7 @@ B.Section("lootWindow", "loot_window", "Loot window", {
     Number("fadeOut", "Fade out (seconds)", .20, 0, 2, .05),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     B.Font("font", "Font"),
-    Choice("point", "Screen anchor", 5, NS.AnchorLabels),
+    Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", -260, -4000, 4000),
     Number("y", "Vertical position", 80, -3000, 3000),
 })
@@ -39,7 +39,7 @@ B.Section("lootWindow", "loot_feed", "Loot feed", {
     Number("feedFadeOut", "Fade out (seconds)", .25, 0, 2, .05),
     Number("feedQuality", "Minimum item quality", 0, 0, 6),
     Bool("feedMoney", "Show money in the feed", true),
-    Choice("feedPoint", "Screen anchor", 5, NS.AnchorLabels),
+    Choice("feedPoint", "Anchor on screen", 5, NS.AnchorLabels),
     Number("feedX", "Horizontal position", 300, -4000, 4000),
     Number("feedY", "Vertical position", -60, -3000, 3000),
 })

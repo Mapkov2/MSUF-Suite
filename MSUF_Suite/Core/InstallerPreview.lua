@@ -186,7 +186,7 @@ local function Context(panel, profile, overrides, options, viewport, scene)
     local config = spec and profile and profile.suite.modules[id]
     local enabled = config and config.enabled == true
     if overrides and id and overrides[id] ~= nil then enabled = overrides[id] == true end
-    panel.selectionText = spec and Text("%s - %s"):format(Text(spec.title), enabled and Text("ON") or Text("OFF"))
+    panel.selectionText = spec and Text("%s - %s"):format(Text(spec.title), enabled and Text("On") or Text("Off"))
         or Text("Click an element to choose its module.")
     panel.info:SetText(panel.selectionText)
     local scaleText = options and options.useScale and Text("%d x %d - UI scale %.0f%%")
@@ -218,6 +218,6 @@ function Preview.Show(window, shown, layout)
     frames = Suite.InstallerFrameColors.Preview(frames)
     local scene = Paint(panel, profile, frames, layout, overrides, viewport)
     Context(panel, profile, overrides, options, viewport, scene)
-    Suite.InstallerFrameColors.Show(panel, options and options.frameColorsStep, options and options.keepFrames, frames)
+    Suite.InstallerFrameColors.Show(panel, options and options.frameColorsStep, options and options.plan, frames)
     Suite.InstallerScreenshot.Show(panel, layout, options)
 end

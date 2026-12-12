@@ -166,7 +166,7 @@ function O.CreateSearchBox(parent, placeholderText, callback, width)
     local input = CreateInputBox(parent, 10)
     input:SetSize(width or 300, 28)
 
-    local placeholder = O.CreateText(input, placeholderText or L["Search..."], 11, "dim")
+    local placeholder = O.CreateText(input, placeholderText or L["Search…"], 11, "dim")
     placeholder:SetPoint("LEFT", 10, 0)
     placeholder:SetPoint("RIGHT", -10, 0)
 

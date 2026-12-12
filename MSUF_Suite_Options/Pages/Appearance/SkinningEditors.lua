@@ -60,7 +60,7 @@ end
 function Editors.ToastAnchor(mod, env, row, spec)
     local values = { { value = 0, text = Tr("Blizzard position") } }
     for i, label in ipairs(P.Suite.AnchorLabels) do values[#values + 1] = { value = i, text = Tr(label) } end
-    local data = { kind = "dropdown", label = Tr("Screen anchor"), values = values,
+    local data = { kind = "dropdown", label = Tr("Anchor on screen"), values = values,
         get = function() return P.Get(TOAST, "moved") and P.Get(TOAST, "point") or 0 end,
         set = function(value)
             if value == 0 then return P.Set(TOAST, "moved", false) end
@@ -89,7 +89,7 @@ function Editors.SkinRow(mod, env, row, spec)
     if env.part and env.part.row.checklist and widget and widget.HookScript then
         widget:HookScript("OnClick", function()
             local preview = env.ui and env.ui.skinPreview
-            if preview then preview.SetSubject(data.label) end
+            if preview then preview.SetSubject(data.subject and Tr(data.subject) or data.label) end
         end)
     end
     return y
@@ -107,6 +107,12 @@ function Editors.ToastRow(mod, env, row, spec)
     return y
 end
 
+------------------------------------------------------------------ resets
+-- N10: a page button that resets more than one setting asks first and names what goes back.
+local function AskReset(id, question, run)
+    return function() P.Confirm("skin-reset-" .. id, question, run, Tr("Reset"), Tr("Cancel")) end
+end
+
 ------------------------------------------------------------------ Micro Bar presets
 -- The four looks, the selected look's note, the Data Texts button preset and
 -- the Micro Bar reset; Move is on the preview toolbar.
@@ -115,9 +121,10 @@ function Editors.MicroPresets(mod, env, row)
     if not skin then return 0 end
     local prepare = function() return true end
     local y = Kit.MicroPresetExtra(env.ctx, skin)(row.frame, 0, env.controlWidth, prepare)
-    local reset = P.Button(env.ctx, row.frame, "Reset Micro Bar to client default", 16, y, env.controlWidth, function()
+    local question = Tr("Reset the Micro Bar? Its style, size, position and when it shows go back to this client's default.")
+    local reset = P.Button(env.ctx, row.frame, "Reset Micro Bar", 16, y, env.controlWidth, AskReset("micro", question, function()
         Kit.Change(skin, "Reset Micro Bar", "micro.reset", skin.MicroMenuSkin.ResetRecommended)
-    end, nil, P.Meta(mod.page, "skin", "micro.reset", "action", env.sectionId))
+    end), nil, P.Meta(mod.page, "skin", "micro.reset", "action", env.sectionId))
     row.widgets[#row.widgets + 1] = reset
     return y - 40
 end
@@ -151,8 +158,12 @@ end
 ------------------------------------------------------------------ actions
 local function Restore(skin)
     local look = skin.Defaults.theme.look
-    local label = string.format(Tr("Reset style to %s"), Tr(skin.LookPresets[look].label))
-    return label, function() Kit.Change(skin, label, "look.default", function() return skin.Theme.ApplyLook(look) end) end
+    local label = Tr("Reset style")
+    local question = string.format(Tr("Reset the style to %s? Your color, shape and surface changes are replaced."),
+        Tr(skin.LookPresets[look].label))
+    return label, AskReset("style", question, function()
+        Kit.Change(skin, label, "look.default", function() return skin.Theme.ApplyLook(look) end)
+    end)
 end
 
 Editors.Restore = Restore
@@ -176,13 +187,16 @@ local function Actions(partKey, scope, skin, preview)
                 skin.Registry.RefreshAll()
             end } }
     elseif partKey == "skin" and scope == "windows" then
-        return { { "Reset Blizzard window positions and sizes", "windowControls.layout", function()
-            Kit.Change(skin, "Reset Blizzard window layout", "windowControls.layout", skin.WindowControls.ResetLayout)
-        end } }
+        local label = "Reset Blizzard window positions and sizes"
+        return { { label, "windowControls.layout", AskReset("windows",
+            Tr("Reset every Blizzard window you moved or resized? They go back to Blizzard's place and size."), function()
+            Kit.Change(skin, label, "windowControls.layout", skin.WindowControls.ResetLayout)
+        end) } }
     elseif partKey == "titleButtons" then
-        return { { "Reset window buttons", "icons.windowActions.reset", function()
+        return { { "Reset window buttons", "icons.windowActions.reset", AskReset("buttons",
+            Tr("Reset the window buttons? Their styles, glyph sizes and the resize grip go back to the default."), function()
             Kit.Change(skin, "Reset window buttons", "icons.windowActions.reset", function() return Kit.ResetWindowButtons(skin) end)
-        end } }
+        end) } }
     end
 end
 

@@ -20,16 +20,16 @@ Page.initializers[#Page.initializers + 1] = function()
             actionsY = actionsY - 38
         end
         local column = math.floor((width - 42) / 2)
-        ui.publish = Page.Button(ui, "publish", Page.bound and "Update WoW macro" or "Create WoW macro",
+        ui.publish = Page.Button(ui, "publish", Page.bound and "Update in WoW macros" or "Add to WoW macros",
             16, actionsY, column, function()
                 if Page.bound then Helpers.ConfirmUpdate(ui)
                 else Helpers.Publish(false) end
             end)
         T.SkinPrimaryButton(ui.publish)
-        Page.Button(ui, "save-draft", "Save draft", 26 + column, actionsY, column, function()
-            if Helpers.Saved() then Page.message = "Draft saved" Page.Preview() end
+        Page.Button(ui, "save-draft", "Save draft in MSUF only", 26 + column, actionsY, column, function()
+            if Helpers.Saved() then Page.message = "Draft saved in MSUF only" Page.Preview() end
         end)
-        local pickup = Page.Button(ui, "pickup", "Pick up macro", 16, actionsY - 38, column, Page.DragMacro, Page.pickupReady)
+        local pickup = Page.Button(ui, "pickup", "Put on an action bar", 16, actionsY - 38, column, Page.DragMacro, Page.pickupReady)
         ui.pickup = pickup
         pickup:RegisterForDrag("LeftButton")
         pickup:SetScript("OnDragStart", function() if Page.Active(ui) then Page.DragMacro() end end)
@@ -43,7 +43,7 @@ Page.initializers[#Page.initializers + 1] = function()
         Page.Toggle(ui, "showtooltip", "Show tooltip", Page.document.showTooltip, 16, actionsY - 76, column,
             function(value) Page.document.showTooltip = value Page.Changed(false) end)
         if Page.bound then
-            Page.Button(ui, "create-copy", "Create another macro", 26 + column, actionsY - 76, column,
+            Page.Button(ui, "create-copy", "Add as another WoW macro", 26 + column, actionsY - 76, column,
                 function() Helpers.Publish(false) end)
         end
         ui.autoIcon = Page.Button(ui, "icon:auto", "Use spell icon", 16, actionsY - 114, column, function()
@@ -85,7 +85,7 @@ Page.initializers[#Page.initializers + 1] = function()
             ui.icon.texture:SetTexture(Helpers.DisplayIcon(Page.document))
             ui.icon:SetAlpha(Page.pickupReady and 1 or 0.45)
         end
-        if ui.dragLabel then ui.dragLabel:SetText(Tr(Page.pickupReady and "Drag to an action bar" or "Save before dragging")) end
+        if ui.dragLabel then ui.dragLabel:SetText(Tr(Page.DragHint())) end
         if ui.pickup then ui.pickup:SetEnabled(Page.pickupReady and not P.Combat()) end
     end
 end
@@ -126,8 +126,10 @@ Page.initializers[#Page.initializers + 1] = function()
         body:HookScript("OnHide", function(self)
             if Page.ui and Page.ui.body == self then Page.Close() end
         end)
-        body:RegisterEvent("PLAYER_REGEN_DISABLED")
-        body:RegisterEvent("UPDATE_MACROS")
+        if body:IsVisible() then
+            body:RegisterEvent("PLAYER_REGEN_DISABLED")
+            body:RegisterEvent("UPDATE_MACROS")
+        end
         if P.T.TrackTabLayout then
             P.T.TrackTabLayout(body, function()
                 if Page.ui == ui then Page.Render() end
@@ -165,7 +167,7 @@ Page.initializers[#Page.initializers + 1] = function()
             Page.Render()
         end
         if tab == "rules" and Page.document.mode == "raw" then
-            Page.Confirm("macro-builder", Tr("Return to the saved builder rules? Custom code stays in the Code tab."), Apply)
+            Page.Confirm("macro-builder", Tr("Return to the saved builder rules? Custom code stays in the Code tab."), Apply, "Return")
         else
             Apply()
         end
@@ -242,7 +244,7 @@ Page.initializers[#Page.initializers + 1] = function()
             function(id) if id ~= "" then Helpers.New(id) end end)
         Page.Button(ui, "new", "New macro", 26 + column, y - 23, column, function() Helpers.New("spell") end)
         y = y - 61
-        Page.Edit(ui, "name", "Name", Page.document.name, 16, y, column, function(value)
+        Page.Edit(ui, "name", "Name (up to 16 characters)", Page.document.name, 16, y, column, function(value)
             Page.document.name, Page.message = value, nil
             Page.Changed(false)
         end):SetMaxLetters(16)
@@ -267,7 +269,7 @@ Page.initializers[#Page.initializers + 1] = function()
             Page.tab = document.mode == "consumable" and "consumable" or document.mode == "raw" and "raw" or "rules"
             Page.Render()
         end
-        if Page.dirty then Page.Confirm("macro-open", Tr("Discard unsaved changes?"), Apply) else Apply() end
+        if Page.dirty then Page.Confirm("macro-open", Tr("Discard unsaved changes?"), Apply, "Discard") else Apply() end
     end
 
     Helpers.New = function(templateID, prepare, publish)
@@ -282,7 +284,7 @@ Page.initializers[#Page.initializers + 1] = function()
             Page.Render()
             if publish then Helpers.Publish(false) end
         end
-        if Page.dirty then Page.Confirm("macro-new", Tr("Discard unsaved changes?"), Apply) else Apply() end
+        if Page.dirty then Page.Confirm("macro-new", Tr("Discard unsaved changes?"), Apply, "Discard") else Apply() end
     end
 end
 
@@ -367,7 +369,7 @@ Page.initializers[#Page.initializers + 1] = function()
             if Page.Active(ui) and Page.document == document and Page.id == id and Page.tab ~= "library" then
                 Helpers.Publish(true, target)
             end
-        end)
+        end, "Replace")
     end
 
     Helpers.Publish = function(replace, updateTarget)
@@ -375,7 +377,7 @@ Page.initializers[#Page.initializers + 1] = function()
         if not id then return end
         local ok, errorKey = Store.Publish(id, replace, updateTarget)
         if updateTarget and errorKey == "The WoW macro changed; import it again before replacing it" then
-            errorKey = "The WoW macro changed again. Click Update WoW macro to retry."
+            errorKey = "The WoW macro changed again. Click Update in WoW macros to retry."
         end
         if not ok then Page.Error(errorKey) return end
         Page.bound, Page.message = true, "Macro saved to WoW"
@@ -428,9 +430,15 @@ Page.initializers[#Page.initializers + 1] = function()
         return id
     end
 
+    -- What the macro needs before it can go on an action bar: the WoW macro, made or brought up to date.
+    function Page.DragHint()
+        if Page.pickupReady then return "Drag to an action bar" end
+        return Page.bound and "Update in WoW macros first" or "Add to WoW macros first"
+    end
+
     function Page.DragMacro()
         if not Page.Active(Page.ui) then return end
-        if not Page.pickupReady then Page.Error("Save before dragging") return end
+        if not Page.pickupReady then Page.Error(Page.DragHint()) return end
         local ok, errorKey = Store.Pickup(Page.id)
         if not ok then Page.Error(errorKey) end
     end
@@ -533,7 +541,7 @@ Page.initializers[#Page.initializers + 1] = function()
 
     Helpers.ConfirmBinding = function(input, expected, label, apply)
         if expected.occupied then
-            Page.Confirm("macro-binding", Tr("Replace the existing binding for %s?"):format(label), apply)
+            Page.Confirm("macro-binding", Tr("Replace the existing binding for %s?"):format(label), apply, "Replace")
         else
             apply()
         end
@@ -563,7 +571,8 @@ Page.initializers[#Page.initializers + 1] = function()
     end
 
     Helpers.BindingRow = function(ui, y, width)
-        ui.bindClick = BindingButton(ui, "bind-click", "Bind click casting", "Click here with a mouse button (Esc)", y, width, true)
+        ui.bindClick = BindingButton(ui, "bind-click", "Bind a click on unit frames", "Click here with a mouse button (Esc)", y, width,
+            true)
         ui.bindKey = BindingButton(ui, "bind-key", "Bind keyboard shortcut", "Press a key. Escape cancels.", y - 32, width, false)
         ui.restoreClicks = Page.Button(ui, "restore-clicks", "Restore plain left and right click", 16, y - 64, width,
             Helpers.RestorePlainClicks)
@@ -588,7 +597,7 @@ local function Search(ctx)
     Page.helpers.EditorChoices()
     for _, tab in ipairs(Page.tabs) do
         ctx.searchRows[#ctx.searchRows + 1] = { pageKey = "suite_macros",
-            label = P.Tr(tab[2]), kind = "section", section = P.Tr("Macro workshop"),
+            label = P.Tr(tab[2]), kind = "section", section = P.Tr("Macros"),
             prepareKind = "suiteMacroTab", prepareValue = tab[1], keywords = { "macro", "macros", "sequence", "consumable", P.Tr(tab[2]) } }
     end
 end
@@ -610,10 +619,10 @@ local function Build(ctx)
         Page.initializers, Page.initialized = nil, true
     end
     local builder = P.W.PageBuilder(ctx)
-    local body = builder:Section(P.Tr("Macro workshop"), 650)
+    local body = builder:Section(P.Tr("Macros"), 650)
     if body.title then body.title:Hide() end
     Page.helpers.BuildContent(ctx, builder, body)
 end
 
-P.RegisterPage({ key = "suite_macros", label = "Macros", title = "Macro workshop", build = Build,
+P.RegisterPage({ key = "suite_macros", label = "Macros", title = "Macros", build = Build,
     icon = { 7, 1 }, nav = "general", navOrder = 2, aliases = { "macro", "macros", "sequence", "consumables", "makros" } })

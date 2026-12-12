@@ -126,11 +126,9 @@ end
 
 function Rows.MessengerReady() return not P.Combat() and P.S.Status(MESSENGER) == "Active" end
 
+-- The chat window moves in MSUF Edit Mode (the menu's own Edit Mode button, top right).
 local function Build(ctx)
-    local actions = { page = PAGE, module = ID, buttons = { { id = "move", label = "Move in Edit Mode",
-        click = function() P.OpenEditMode(ID, "window") end,
-        enabled = function() return P.EditModeReady() and P.S.Status(ID) == "Active" end,
-        meta = P.Meta(PAGE, ID, "edit", "action", "suite_chat_window_size") } } }
+    local actions = { page = PAGE, module = ID, buttons = {} }
     P.EditorShell.Attach(ctx, { module = ID, title = "Chat", height = 640,
         room = function(width) return P.EditorTopBar.Room(width, actions) end,
         actions = function(head, shell) P.EditorTopBar.Actions(ctx, head, shell, actions) end,

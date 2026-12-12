@@ -18,7 +18,7 @@ B.Module("xpBar", {
 -- The XP bar paints its look itself; it has no Custom choice.
 NS.SuiteCatalog.xpBar.look = { key = "look", global = true }
 B.Section("xpBar", "xp_bar", "Experience Bar", {
-    Choice("look", "MSUF style", NS.Client.isForever and 3 or 2,
+    Choice("look", "Style", NS.Client.isForever and 3 or 2,
         { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style" }),
     Choice("displayStyle", "Bar layout", 1, { "Framed", "Minimal", "Segmented" }),
     -- Experience is the bar as it always was. The others replace its hide at
@@ -41,7 +41,7 @@ B.Section("xpBar", "xp_bar", "Experience Bar", {
     Bool("showETA", "Show time to level", true),
     Bool("showLevelTime", "Show time played this level", false),
     Bool("hideAtMax", "Hide at maximum level", true),
-    Choice("point", "Screen anchor", 2, NS.AnchorLabels),
+    Choice("point", "Anchor on screen", 2, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", -24, -3000, 3000),
     -- The Custom style (choice 4) paints these.
@@ -128,10 +128,10 @@ B.Section("innervateCue", "innervate_cue", "Innervate whisper cue", {
     Bool("highlightTarget", "Outline preferred target's MSUF group frame", true),
     String("targetName", "Preferred target (Name or Name-Realm)", "", 100),
     Number("duration", "Alert duration (seconds)", 4, 2, 10),
-    Number("width", "Alert width", 280, 180, 500),
-    Number("height", "Alert height", 54, 44, 90),
+    Number("width", "Alert width (px)", 280, 180, 500),
+    Number("height", "Alert height (px)", 54, 44, 90),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
-    Choice("point", "Screen anchor", 5, NS.AnchorLabels),
+    Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 180, -3000, 3000),
 })
@@ -150,10 +150,10 @@ B.Module("durabilityAlert", {
 B.Section("durabilityAlert", "durability_warning", "Low durability warning", {
     Number("threshold", "Warn below (%)", 40, 1, 99),
     Bool("sound", "Play a warning sound"),
-    Number("width", "Warning width", 250, 180, 500),
-    Number("height", "Warning height", 62, 56, 90),
+    Number("width", "Warning width (px)", 250, 180, 500),
+    Number("height", "Warning height (px)", 62, 56, 90),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
-    Choice("point", "Screen anchor", 5, NS.AnchorLabels),
+    Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 180, -3000, 3000),
 })
@@ -178,17 +178,23 @@ B.Section("battleRes", "battle_res", "Battle resurrection", {
     Number("fontSize", "Font size", 11, 8, 24),
     Bool("glossEnabled", "Glossy icons"),
     Number("glossStrength", "Gloss strength (%)", 50, 0, 100, 5),
-    Number("width", "Display width", 146, 60, 350),
-    Number("height", "Display height", 44, 14, 80),
+    Number("width", "Display width (px)", 146, 60, 350),
+    Number("height", "Display height (px)", 44, 14, 80),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
-    Choice("anchorTarget", "Anchor point", 1, { "Screen anchor", "Chat" }),
-    Choice("point", "Screen anchor", 5, NS.AnchorLabels),
+    Choice("anchorTarget", "Attach to", 1, { "Screen", "Chat" }),
+    Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 120, -3000, 3000),
 })
 
 NS.SuiteCatalog.battleRes.rules.glossStrength.enableKey = "glossEnabled"
 NS.SuiteCatalog.battleRes.rules.textFormat.enableKey = "textOnly"
+-- MSUF Edit Mode's popup sets X and Y; the rules stay for the movers, profile import and undo.
+-- The screen anchor keeps its row: the popup does not offer it. Battle resurrection's X and Y are fields
+-- under its preview already (BattleResEditor.lua), not rows.
+for _, id in ipairs({ "innervateCue", "durabilityAlert" }) do
+    NS.SuiteCatalog[id].rules.x.hidden, NS.SuiteCatalog[id].rules.y.hidden = true, true
+end
 
 local battleResAnchors = { "Default position" }
 for _, label in ipairs(NS.AnchorLabels) do battleResAnchors[#battleResAnchors + 1] = label end
@@ -199,33 +205,33 @@ battleRes.layers = {
     { "background", "Background", {
         Number("backgroundOpacity", "Background opacity (%)", 92, 0, 100),
         B.Texture("backgroundTexture", "Background texture"),
-        Number("backgroundWidth", "Width (0 = automatic)", 0, 0, 350),
-        Number("backgroundHeight", "Height (0 = automatic)", 0, 0, 180),
+        B.Tooltip(Number("backgroundWidth", "Width (px)", 0, 0, 350), "0 = automatic."),
+        B.Tooltip(Number("backgroundHeight", "Height (px)", 0, 0, 180), "0 = automatic."),
     } },
     { "border", "Border", {
         Number("borderOpacity", "Border opacity (%)", 95, 0, 100),
         B.Texture("borderTexture", "Border texture"),
-        Number("borderWidth", "Width (0 = automatic)", 0, 0, 350),
-        Number("borderHeight", "Height (0 = automatic)", 0, 0, 180),
-        Number("borderThickness", "Border thickness", 1, 1, 12),
+        B.Tooltip(Number("borderWidth", "Width (px)", 0, 0, 350), "0 = automatic."),
+        B.Tooltip(Number("borderHeight", "Height (px)", 0, 0, 180), "0 = automatic."),
+        Number("borderThickness", "Border thickness (px)", 1, 1, 12),
     } },
     { "icon", "Icon", {
-        Number("iconSize", "Icon size", 38, 8, 100),
+        Number("iconSize", "Icon size (px)", 38, 8, 100),
         B.Tooltip(B.String("iconTexture", "Icon texture path or file ID", "", 260), "Leave blank to use the spell icon."),
     } },
     { "title", "Title", { Number("titleSize", "Font size", 11, 6, 48), B.Font("titleFont", "Font") } },
     { "count", "Charges", {
-        Choice("countPoint", "Anchor point", 1, battleResAnchors),
-        Number("countSize", "Size (0 = automatic)", 0, 0, 48),
+        Choice("countPoint", "Position in card", 1, battleResAnchors),
+        B.Tooltip(Number("countSize", "Font size", 0, 0, 48), "0 = automatic."),
         B.Font("countFont", "Font"),
     } },
     { "maximum", "Maximum charges", {
-        Choice("maximumPoint", "Anchor point", 1, battleResAnchors),
+        Choice("maximumPoint", "Position in card", 1, battleResAnchors),
         Number("maximumSize", "Font size", 12, 6, 48),
         B.Font("maximumFont", "Font"),
     } },
     { "timer", "Recharge timer", {
-        Choice("timerPoint", "Anchor point", 1, battleResAnchors),
+        Choice("timerPoint", "Position in card", 1, battleResAnchors),
         Number("timerSize", "Timer size (%)", 100, 40, 250),
         Bool("timerSwipe", "Cooldown swipe", true),
         B.Texture("timerTexture", "Cooldown swipe texture"),
@@ -241,8 +247,8 @@ function NS.AddQoLLayers(id, prefix, layers, rangeX, rangeY)
         local key, label, extras = unpack(layer)
         local rules = { Bool(key .. "Shown", "Show element", layer.shown ~= false) }
         if not layer.fixed then
-            rules[2] = Number(key .. "X", "Horizontal offset", 0, -rangeX, rangeX)
-            rules[3] = Number(key .. "Y", "Vertical offset", 0, -rangeY, rangeY)
+            rules[2] = Number(key .. "X", "X (px)", 0, -rangeX, rangeX)
+            rules[3] = Number(key .. "Y", "Y (px)", 0, -rangeY, rangeY)
             -- Every layer's offsets share their labels: search tells them apart by the layer.
             rules[2].searchSection, rules[3].searchSection = label, label
         end
@@ -292,7 +298,7 @@ NS.SuiteCatalog.skyriding.look = {
 }
 local initialSky = NS.SkyridingLookPresets[1]
 B.Section("skyriding", "flight_hud", "Skyriding HUD", {
-    Choice("look", "MSUF style", 1, { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style" }),
+    Choice("look", "Style", 1, { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style" }),
     Choice("displayStyle", "HUD layout", 1, { "Framed", "Minimal" }),
     Number("width", "HUD width", 350, 220, 600, 5),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
@@ -306,7 +312,7 @@ B.Section("skyriding", "flight_hud", "Skyriding HUD", {
     Bool("showWhirlingSurge", "Show Whirling Surge cooldown", true),
     Number("speedMax", "Speed bar maximum (%)", 1200, 500, 2000, 50),
     Number("thrillSpeed", "Thrill speed (%)", 830, 300, 1500, 10),
-    Choice("point", "Screen anchor", 5, NS.AnchorLabels),
+    Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", -145, -3000, 3000),
 })

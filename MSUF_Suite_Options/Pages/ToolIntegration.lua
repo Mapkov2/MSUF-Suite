@@ -2,8 +2,8 @@ local _, P = ...
 local S = P.S
 P.OwnedTools = {
     keyAudit = "Review actions and keys", currencyGoals = "Manage currency goals",
-    keywordAlerts = "Manage keyword alerts", inventoryArchive = "Open inventory tool",
-    restockPlanner = "Open inventory tool", craftShopping = "Open inventory tool", bankTransfer = "Open inventory tool",
+    keywordAlerts = "Manage keyword alerts", inventoryArchive = "Open inventory archive",
+    restockPlanner = "Open stock targets", craftShopping = "Open crafting shopping list", bankTransfer = "Open bank transfer preview",
 }
 local QOL_CATEGORY = {
     inventoryProtection = "merchants", mailTemplates = "everydayAutomation", mailReceipts = "interfaceChat",
@@ -68,7 +68,7 @@ end
 
 local function NavigationHUDActions(ctx, details, id, section, y, width)
     local page, Text, PublicText = "suite_qualityOfLife", P.Tr, P.Suite.PublicText
-    local command, defaultKey = "MSUFSUITE_TOGGLE_MAP_OVERLAY", "SHIFT-M"
+    local command = "MSUFSUITE_TOGGLE_MAP_OVERLAY"
     local function Ready() return S.Status(id) == "Active" end
     local function HasMover(element)
         return Ready() and S.HasOwnedMover and S.HasOwnedMover(id, element)
@@ -80,13 +80,11 @@ local function NavigationHUDActions(ctx, details, id, section, y, width)
         Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID, "MSUF Suite")
     end, nil,
         P.Meta(page, id, "action.mapShortcut", "action", section), { wrap = true })
+    -- The Map overlay shortcut row above names Shift+M; this button shows the custom binding it can open.
     local function UpdateKeyLabel()
         local key = GetBindingKey and PublicText((GetBindingKey(command)))
-        if Ready() and PublicText(GetBindingAction(defaultKey, true)) == command then
-            key = defaultKey
-        end
-        local label = key and GetBindingText and PublicText(GetBindingText(key)) or key or Text("No shortcut assigned")
-        local text = Text("Map overlay shortcut (%s)"):format(label)
+        local label = key and GetBindingText and PublicText(GetBindingText(key)) or key or Text("not set")
+        local text = Text("Custom key binding (%s)"):format(label)
         if keys.mapShortcutLabel ~= text then
             P.SetButtonText(keys, text)
             keys.mapShortcutLabel = text
@@ -102,6 +100,10 @@ local function NavigationHUDActions(ctx, details, id, section, y, width)
     if keys:IsVisible() then KeyRowShown() else UpdateKeyLabel() end
     P.M.TrackRefresh(ctx, UpdateKeyLabel)
     y = NativeZoneMapControl(ctx, details, page, id, section, y - 44 - keys:GetHeight(), width) - 8
+    -- The menu's own Edit Mode button (top right) places both; a host without it keeps the two buttons.
+    if P.MoveToolbar() then
+        return P.QoLView.EditModeLine(details, y, width, P.Meta(page, id, "action.moveMap", "action", section))
+    end
     P.Button(ctx, details, "Move map overlay", 16, y, width, function() P.MoveOnScreen(id, "map", true) end,
         function() return HasMover("map") end, P.Meta(page, id, "action.moveMap", "action", section))
     P.Button(ctx, details, "Move compass", 16, y - 34, width, function() P.MoveOnScreen(id, "compass", true) end,
@@ -214,7 +216,7 @@ function P.AppendToolSearchActions(Add)
     Add("objectives", "action.planner.raid", "Raid attempts", "suite_hud_objectives_module")
     if not P.Suite.Client.isForever then
         Add("loadoutReminder", "action.planner.loadouts", "Instance loadouts", "suite_qualityOfLife_loadoutReminder_loadout_reminder")
-        Add("groupFinderTools", "action.planner.lfg", "Group finder workspaces", "suite_qualityOfLife_groupFinderTools_group_finder_tools")
+        Add("groupFinderTools", "action.planner.lfg", "Group Finder workspaces", "suite_qualityOfLife_groupFinderTools_group_finder_tools")
     end
     if P.Suite.Client.isForever then
         Add("autoUprank", "action.updateRanks", "Update placed spell ranks now", "suite_qualityOfLife_autoUprank_auto_uprank")

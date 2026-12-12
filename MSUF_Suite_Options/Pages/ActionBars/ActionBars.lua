@@ -5,14 +5,14 @@ local _, P = ...
 -- then Bar 1 .. Bar 10, Stance and Pet (each bar's own settings). The registry
 -- (ActionBarsRegistry*.lua) holds every setting's part, group and tab, the
 -- adapter (ActionBarsAdapter.lua) the hooks and inline editors. This file
--- builds the page, its top bar (Copy To and Move in Edit Mode on a bar tab, Keybind Mode, the More menu, the
--- module switch) and keeps the per-bar copy, reset and gate rules.
+-- builds the page, its top bar (Copy To on a bar tab, Keybind Mode, the More menu, the module switch; bars move in
+-- MSUF Edit Mode, the menu's own Edit Mode button, top right) and keeps the per-bar copy, reset and gate rules.
 local Suite, S, M, T, Tr, HM = P.Suite, P.S, P.M, P.T, P.Tr, P.HM
 local PAGE, ID = "suite_actionbars", "actionbars"
 local COUNT = Suite.ActionBarCount
 local NEVER = Suite.ActionBarEnum.VISIBILITY.NEVER
 local Adapter = P.ActionBarsAdapter
-local Available, BarOff = Adapter.Available, Adapter.BarOff
+local Available = Adapter.Available
 
 -- Per-bar settings the copy carries, by topic; position (Point/X/Y) is never copied.
 local COPY_GROUPS = {
@@ -38,9 +38,9 @@ local COPY_CATEGORIES = {
       description = "Copies buttons, rows, size, spacing, growth direction, empty slots and flyout direction. Position is never copied." },
     { key = "text", label = "Text", default = true,
       description = "Copies keybind and macro name visibility and every text size." },
-    { key = "ornaments", label = "Endcaps", default = true, description = "Copies both endcaps, their sizes and offsets." },
+    { key = "ornaments", label = "Endcaps", default = true, description = "Copies both endcaps, their sizes and positions." },
     { key = "background", label = "Background", default = true,
-      description = "Copies the bar background with its color, opacity and padding." },
+      description = "Copies the bar background with its color, opacity and space around the buttons." },
 }
 local copyScopes = {}
 for _, category in ipairs(COPY_CATEGORIES) do copyScopes[category.key] = category.default end
@@ -48,7 +48,8 @@ for _, category in ipairs(COPY_CATEGORIES) do copyScopes[category.key] = categor
 local copyDestinations
 
 local function Rule(key) return P.catalog[ID].rules[key] end
-local function BarTitle(index) return Tr(Suite.ActionBarTitles[index]) end
+-- The bar's name as its tab says it (Bar 1, Stance, Pet): one name per bar on the page.
+local function BarTitle(index) return P.ActionBarsScopeLabel("bar" .. index) end
 
 -- Adds what bar `to` needs to match bar `from` in the chosen groups. A
 -- setting either bar does not have (hidden, such as macro names on the
@@ -218,16 +219,28 @@ end
 local function OpenKeybinds() if not P.Combat() and S.OpenQuickKeybind then S.OpenQuickKeybind() end end
 
 -- More: what is only overflow (Reload UI while a change needs one, the bar's reset, the bar switches' reset).
+-- Both resets change many settings: they ask first and name what goes back (N10; the 4th argument is the
+-- accept button's verb).
+local function AskReset(key, text, run)
+    if P.Combat() then return end
+    P.Confirm(key, text, function() if not P.Combat() then run() end end, Tr("Reset"))
+end
 local function MoreMenu(menu)
     if S.states[ID] and S.states[ID].reloadRequired ~= nil then menu:CreateButton(Tr("Reload UI"), function() ReloadUI() end) end
     if not Adapter.AllBars() then
         local bar = Adapter.Bar()
-        menu:CreateButton(Tr("Reset %s"):format(BarTitle(bar)), function() if not P.Combat() then Adapter.ResetBar(bar) end end)
+        menu:CreateButton(Tr("Reset %s"):format(BarTitle(bar)), function()
+            AskReset("actionbars-reset-bar", Tr("Reset %s?\n\nEvery setting of this bar returns to its default. "
+                .. "Whether the bar is shown stays as it is."):format(BarTitle(bar)), function() Adapter.ResetBar(bar) end)
+        end)
     end
-    menu:CreateButton(Tr("Reset bar switches"), function() if not P.Combat() then Adapter.ResetQuick() end end)
+    menu:CreateButton(Tr("Reset bar switches"), function()
+        AskReset("actionbars-reset-switches", Tr("Reset bar switches?\n\nEvery bar's switch and the Action Bars switch "
+            .. "return to their defaults."), Adapter.ResetQuick)
+    end)
 end
 
--- The copy button names the shown bar tab ("Copy Bar 1 to…"); on All bars it waits ("Copy to…"). It is as wide
+-- The copy button names the shown bar tab ("Copy Bar 1 to…"); All bars has no copy button. It is as wide
 -- as its widest caption.
 function Adapter.PaintCopy(button)
     local bar = not Adapter.AllBars() and P.ActionBarsScopeLabel("bar" .. Adapter.Bar()) or nil
@@ -240,14 +253,14 @@ local function CopyLabels()
     return labels
 end
 
--- Copy To copies one bar's own settings: a bar tab only. head and shell are nil while only the row's
--- width is asked (EditorTopBar.Room).
+-- Copy To copies one bar's own settings: a bar tab only (All bars has nothing of its own to copy, so the
+-- button is not there). head and shell are nil while only the row's width is asked (EditorTopBar.Room).
 local function TopSpec(head, shell)
     local section = PAGE .. "_actionBar_shown"
     return { page = PAGE, module = ID, more = MoreMenu,
         buttons = {
             { id = "copy", label = P.EditorTopBar.CopyWidest(CopyLabels()), role = "success",
-              enabled = function() return not Adapter.AllBars() end,
+              shown = function() return not Adapter.AllBars() end,
               meta = P.Meta(PAGE, ID, "editor.copyTo", "ephemeral", "suite_actionbars_editor"),
               after = function(button)
                   if head then shell.copyPopup = AttachCopyTo(head, button) end
@@ -256,13 +269,6 @@ local function TopSpec(head, shell)
             { id = "keybinds", label = "Keybind Mode", click = OpenKeybinds,
               enabled = function() return S.OpenQuickKeybind ~= nil end,
               meta = P.Meta(PAGE, ID, "action.keybindMode", "action", section) },
-            -- The bar in MSUF's mover, on a bar tab; the old Size row's search identity stays (SearchActions "editor.move").
-            { id = "move", label = "Move in Edit Mode", click = function() P.MoveOnScreen(ID, "bar" .. Adapter.Bar()) end,
-              enabled = function()
-                  local bar = Adapter.Bar()
-                  return not Adapter.AllBars() and P.Get(ID, "enabled") and Available(bar) and not BarOff(bar)
-              end,
-              meta = P.Meta(PAGE, ID, "editor.move", "action", "suite_actionbars_editor") },
         },
         switch = { label = "Enable Action Bars", get = function() return P.Get(ID, "enabled") end,
             set = function(value) P.Set(ID, "enabled", value) end, meta = P.Meta(PAGE, ID, "enabled", "setting", section) } }

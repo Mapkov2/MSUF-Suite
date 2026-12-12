@@ -18,6 +18,7 @@ local CONTROLS = {
 function Layers.Control(layer, config)
     local key = CONTROLS[layer]
     if layer == "border" and (config.borderSize or 0) > 0 then return "borderAlpha" end
+    if layer == "shadow" and config.shadowShown == false then return "shadowShown" end
     if layer == "shadow" and (config.shadowSize or 0) > 0 then return "shadowAlpha" end
     if layer == "ornament" and config.styleTexture ~= Suite.MinimapStyleTexture.NONE then return "styleAlpha" end
     if layer == "glow" and config.styleGlow and config.styleGlowAlpha == 0 then return "styleGlowAlpha" end

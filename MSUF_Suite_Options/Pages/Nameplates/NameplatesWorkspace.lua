@@ -265,12 +265,13 @@ local function OwnReason(key, rule, scope)
     local Style, Stored = P.Suite.NameplateStyle, P.NameplatesRegistry.Stored
     local field = key:match("^" .. scope .. "Border(%u%a*)$")
     if field and OUTLINE_FIELDS[field] and not Style.CustomOutlineEnabled(P.S.Config(ID), scope) then
-        return Tr("Choose %s for \"%s\"."):format(Tr("Custom"), Tr("Frame Outline"))
+        return Tr("Choose %s for \"%s\"."):format(Tr("Custom"), Tr("Frame outline"))
     end
     local base = key:sub(#scope + 1)
-    if base == "SelectionTargetColor" and not P.Get(ID, Stored(scope, "enemyHighlightTarget"))
-        or base == "SelectionFocusColor" and not P.Get(ID, Stored(scope, "enemyHighlightFocus")) then
-        if P.Get(ID, Stored(scope, "enemySelectionBorder")) ~= 2 then return Tr("Unavailable with the current settings.") end
+    local border = base == "SelectionTargetColor" and not P.Get(ID, Stored(scope, "enemyHighlightTarget")) and "Target border"
+        or base == "SelectionFocusColor" and not P.Get(ID, Stored(scope, "enemyHighlightFocus")) and "Focus border"
+    if border and P.Get(ID, Stored(scope, "enemySelectionBorder")) ~= 2 then
+        return Tr("Turn on %s, or choose %s for \"%s\"."):format(Tr(border), Tr("Custom colors"), Tr("Target and focus border"))
     end
     if rule.castWidthMode and P.Get(ID, scope .. "CastWidthMode") ~= rule.castWidthMode then
         return Tr("Select the matching Width mode.")

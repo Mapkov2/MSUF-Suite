@@ -239,7 +239,7 @@ local function AddPreviewLink(ctx, parent, editorId, sectionId, y, width, tabRes
         if resetW < 110 then x, nextY, resetW = 16, nextY - 4, math.min(width, 180) end
         local resetBtn = P.Button(ctx, parent, "Reset this tab", x, (nextY == y and y or nextY + 34) - 4, resetW, function()
             if P.Combat and P.Combat() then return end
-            P.Confirm("colors-reset-tab-" .. tabReset.key, tabReset.question, tabReset.run)
+            P.Confirm("colors-reset-tab-" .. tabReset.key, tabReset.question, tabReset.run, Tr("Reset"), Tr("Cancel"))
         end, nil, nil, { height = 24 })
         if resetBtn and P.M and P.M.AddTooltip then
             P.M.AddTooltip(resetBtn, "Reset this tab", tabReset.question, { hook = true })
@@ -320,16 +320,10 @@ local function HasStaticColors(id)
     return false
 end
 
-local function ColorRuleCopy(rule)
-    local copy = {}
-    for key, value in pairs(rule) do copy[key] = value end
-    return copy
-end
-
 local function ModuleColorRules(id)
     local colors = {}
     for _, rule in ipairs(P.ModuleControls(id)) do
-        if rule.color and not rule.hidden then colors[#colors + 1] = ColorRuleCopy(rule) end
+        if rule.color and not rule.hidden then colors[#colors + 1] = P.Suite.CopyRule(rule) end
     end
     return colors
 end

@@ -170,7 +170,7 @@ end
 
 B.Section(id, "layout", "Size and position", {
     Number("size", "Minimap size", 190, 100, 600),
-    Choice("point", "Screen anchor", 3, NS.MinimapAnchorLabels),
+    Choice("point", "Anchor on screen", 3, NS.MinimapAnchorLabels),
     Number("x", "Horizontal position", -20, -4000, 4000),
     Number("y", "Vertical position", -20, -3000, 3000),
     Bool("captured", "Blizzard layout imported", false),
@@ -185,8 +185,8 @@ B.Section(id, "dungeon", "Group finder", {
     Number("dungeonWidth", "Width", 52, 20, 100),
     Number("dungeonHeight", "Height", 26, 16, 60),
     Choice("dungeonAnchor", "Anchor", 1, { "Bottom right", "Bottom left", "Top right", "Top left" }),
-    Number("dungeonX", "Horizontal offset", 0, -600, 600),
-    Number("dungeonY", "Vertical offset", -12, -600, 600),
+    Number("dungeonX", "Horizontal position", 0, -600, 600),
+    Number("dungeonY", "Vertical position", -12, -600, 600),
 })
 B.Section(id, "hover_size", "Mouseover size", {
     Bool("hoverResize", "Resize on mouseover", false),
@@ -203,6 +203,8 @@ B.Section(id, "shape", "Shape, border and shadow", {
     Number("outerBorderGap", "Outer border gap (px)", 4, 0, 20),
     Color("outerBorderColor", "Outer border color", "000000"),
     Number("borderAlpha", "Border opacity (%)", 100, 0, 100, 5),
+    -- The shadow shows while this is on and it has a size: off keeps the size, a size of 0 reads as off.
+    Bool("shadowShown", "Show outer shadow", true),
     Number("shadowSize", "Outer shadow size (px)", 0, 0, 24),
     Color("shadowColor", "Outer shadow color", "000000"),
     Number("shadowAlpha", "Outer shadow opacity (%)", 45, 0, 100, 5),
@@ -217,7 +219,7 @@ NS.MinimapStylePresetNames = { "Custom", "Clean", "Arcane", "Ember", "Astral", "
 local clean = {
     shape = NS.MinimapShape.SQUARE, borderSize = 1, borderColor = "000000", borderClassColor = false, borderAlpha = 100,
     outerBorderSize = 0, outerBorderGap = 4, outerBorderColor = "000000",
-    shadowSize = 0, shadowColor = "000000", shadowAlpha = 45,
+    shadowShown = true, shadowSize = 0, shadowColor = "000000", shadowAlpha = 45,
     styleTexture = NS.MinimapStyleTexture.NONE, styleTexturePath = "", styleColor = "ffffff", styleAlpha = 100,
     styleScale = 100, styleX = 0, styleY = 0, stylePlacement = NS.MinimapStylePlacement.ABOVE,
     styleBlend = NS.MinimapStyleBlend.NORMAL, styleRotation = 0,
@@ -292,11 +294,11 @@ B.Section(id, "style_art", "Decorative border", {
     Color("styleColor", "Artwork color", clean.styleColor),
     Number("styleAlpha", "Artwork opacity (%)", clean.styleAlpha, 0, 100, 5),
     Number("styleScale", "Artwork scale (%)", clean.styleScale, 60, 200),
-    Number("styleX", "Artwork horizontal offset", clean.styleX, -100, 100),
-    Number("styleY", "Artwork vertical offset", clean.styleY, -100, 100),
+    Number("styleX", "Artwork horizontal position", clean.styleX, -100, 100),
+    Number("styleY", "Artwork vertical position", clean.styleY, -100, 100),
     Choice("stylePlacement", "Artwork layer", clean.stylePlacement, { "Above the map", "Behind the map" }),
     Choice("styleBlend", "Blend", clean.styleBlend, { "Normal", "Additive" }),
-    Number("styleRotation", "Rotation (degrees per second, 0: still)", clean.styleRotation, -30, 30),
+    B.Tooltip(Number("styleRotation", "Rotation (degrees per second)", clean.styleRotation, -30, 30), "0 = still."),
 })
 B.Section(id, "style_glow", "Outer glow", {
     Bool("styleGlow", "Show outer glow", clean.styleGlow),
@@ -308,13 +310,13 @@ B.Section(id, "style_backdrop", "Background plate", {
     Bool("styleBackdrop", "Show background plate", clean.styleBackdrop),
     Color("styleBackdropColor", "Plate color", clean.styleBackdropColor),
     Number("styleBackdropAlpha", "Plate opacity (%)", clean.styleBackdropAlpha, 0, 100, 5),
-    Number("styleBackdropPadding", "Plate padding", clean.styleBackdropPadding, 0, 32),
+    Number("styleBackdropPadding", "Space around the map (px)", clean.styleBackdropPadding, 0, 32),
 })
 B.Section(id, "behavior", "Map behavior", {
     Choice("rotate", "Map rotation", 1, { "Blizzard setting", "Rotate with the player", "North stays up" }),
     Bool("showNorth", "North marker while the map rotates", false),
     Bool("scrollZoom", "Scroll to zoom", true),
-    Number("zoomResetSeconds", "Reset zoom after manual zoom (seconds, 0 = never)", 0, 0, 15),
+    B.Tooltip(Number("zoomResetSeconds", "Reset zoom after (seconds)", 0, 0, 15), "Counts from your last zoom; 0 = never."),
     Choice("zoomButtons", "Zoom buttons", 1, { "Show on mouseover", "Always show", "Hide" }),
     Choice("zoomLayout", "Zoom button arrangement", NS.MinimapZoomLayout.FREE,
         { "Free positioning", "Plus above minus", "Plus below minus", "Plus left of minus", "Plus right of minus" }),
@@ -330,8 +332,8 @@ B.Section(id, "visibility", "Map visibility", {
     Choice("hideInstances", "Hide inside instances", NS.MinimapInstanceHide.NEVER,
         { "Never", "In raids", "In dungeons", "In raids and dungeons" }),
 })
--- Offset labels are built here, so their format strings translate here.
-local HORIZONTAL, VERTICAL = NS.Text("%s horizontal offset"), NS.Text("%s vertical offset")
+-- Position labels are built here, so their format strings translate here.
+local HORIZONTAL, VERTICAL = NS.Text("%s horizontal position"), NS.Text("%s vertical position")
 for _, zoom in ipairs({ { "zoomIn", NS.Text("Zoom in") }, { "zoomOut", NS.Text("Zoom out") } }) do
     local name, label = zoom[1], zoom[2]
     B.Add(id, Number(name .. "X", HORIZONTAL:format(label), 0, -600, 600, .5), "behavior")
@@ -348,14 +350,14 @@ B.Section(id, "elements", "Blizzard buttons", {
     Bool("showMail", "Mail indicator", true),
     Bool("showCrafting", "Crafting order indicator", true),
     Bool("showDifficulty", "Instance difficulty", true),
-    Number("difficultyButtonX", "Difficulty icon horizontal offset", 0, -300, 300),
-    Number("difficultyButtonY", "Difficulty icon vertical offset", 0, -300, 300),
+    Number("difficultyButtonX", "Difficulty icon horizontal position", 0, -300, 300),
+    Number("difficultyButtonY", "Difficulty icon vertical position", 0, -300, 300),
     Bool("showCompartment", "Addon compartment", false),
     Bool("queueStatusHidden", "Hide queue status eye", false),
     Bool("queueStatusEnabled", "Anchor queue status to minimap", false),
     Number("queueStatusSize", "Queue status eye size", 32, 16, 64),
-    Number("queueStatusX", "Queue status horizontal offset", -2, -600, 600),
-    Number("queueStatusY", "Queue status vertical offset", -52, -600, 600),
+    Number("queueStatusX", "Queue status horizontal position", -2, -600, 600),
+    Number("queueStatusY", "Queue status vertical position", -52, -600, 600),
     Choice("elementRow", "Button row placement", 1, NS.MinimapRowLabels),
     Number("elementSize", "Button size (px)", 21, 16, 40),
     Number("elementSpacing", "Button spacing (px)", 2, -20, 40),
@@ -369,10 +371,10 @@ for _, name in ipairs({ "Tracking", "Calendar", "Mail", "Crafting", "Compartment
     B.Add(id, Number(prefix .. "Y", VERTICAL:format(label), 0, -600, 600), "elements").category = "advanced"
 end
 B.Section(id, "landing", "Expansion feature button", {
-    Choice("showLanding", "Show Omnium Folio / expansion button", 2, { "Always", "Mouseover", "Never" }),
+    Choice("showLanding", "Show the expansion button", 2, { "Always", "Mouseover", "Never" }),
     Choice("landingIcon", "Button icon", 1, { "Blizzard artwork", "Simple book" }),
-    Number("landingX", "Folio horizontal offset", 0, -300, 300),
-    Number("landingY", "Folio vertical offset", 0, -300, 300),
+    Number("landingX", "Expansion button horizontal position", 0, -300, 300),
+    Number("landingY", "Expansion button vertical position", 0, -300, 300),
 })
 B.Section(id, "specialization", "Minimap specialization menu", {
     Bool("specButton", "Minimap specialization menu", false),
@@ -380,8 +382,8 @@ B.Section(id, "specialization", "Minimap specialization menu", {
     Bool("specShowLoot", "Show loot specialization choices", true),
     Choice("specCorner", "Minimap corner", 1, { "Top right", "Top left", "Bottom right", "Bottom left" }),
     Number("specSize", "Button size", 24, 18, 40),
-    Number("specX", "Horizontal offset", 0, -600, 600),
-    Number("specY", "Vertical offset", 0, -600, 600),
+    Number("specX", "Horizontal position", 0, -600, 600),
+    Number("specY", "Vertical position", 0, -600, 600),
 })
 local drawerVisibility = Bool("drawerMouseover", "Drawer button visibility", false)
 drawerVisibility.choices = { "Always", "Mouseover" }
@@ -395,9 +397,9 @@ B.Section(id, "addons", "Addon buttons", {
     Number("drawerColumns", "Drawer columns", 4, 1, 8),
     Bool("drawerList", "Show addon names in a list", false),
     Bool("drawerOpenOnHover", "Open the drawer on mouseover", false),
-    Number("drawerAutoClose", "Close the open drawer after (seconds, 0 = stay open)", 0, 0, 30),
-    Number("drawerX", "Drawer horizontal offset", 0, -600, 600),
-    Number("drawerY", "Drawer vertical offset", 0, -600, 600),
+    B.Tooltip(Number("drawerAutoClose", "Close the open drawer after (seconds)", 0, 0, 30), "0 = stays open."),
+    Number("drawerX", "Drawer horizontal position", 0, -600, 600),
+    Number("drawerY", "Drawer vertical position", 0, -600, 600),
     -- Edited by the page's picker and list (MinimapButtonList.lua), not as text.
     String("drawerKeep", "Keep these buttons on the minimap", "", 1200),
     -- Buttons the player hides completely, edited like drawerKeep.
@@ -445,8 +447,8 @@ for _, field in ipairs(infoFields) do
     Info(Bool(prefix .. "ClassColor", "Use class color"))
     Info(Number(prefix .. "Width", "Text width", field[5], 40, 400))
     Info(Choice(prefix .. "Anchor", "Text anchor", field[2], NS.MinimapTextAnchorLabels))
-    Info(Number(prefix .. "X", "Horizontal offset", field[3], -300, 300)).category = "advanced"
-    Info(Number(prefix .. "Y", "Vertical offset", field[4], -300, 300)).category = "advanced"
+    Info(Number(prefix .. "X", "Horizontal position", field[3], -300, 300)).category = "advanced"
+    Info(Number(prefix .. "Y", "Vertical position", field[4], -300, 300)).category = "advanced"
     Info(Choice(prefix .. "Box", "Text background", 1, { "None", "Box in the border color", "Box in custom color" }))
     Info(Color(prefix .. "BoxColor", "Text background color", "000000")).requiresChoice = {
         key = prefix .. "Box", values = { [2] = true, [3] = true },
@@ -529,8 +531,8 @@ for _, rule in ipairs({
     Color("infoDifficultyColor", "Text color", "ffffff"),
     Number("infoDifficultyWidth", "Text width", 120, 40, 400),
     Choice("infoDifficultyAnchor", "Text anchor", 1, NS.MinimapTextAnchorLabels),
-    Number("infoDifficultyX", "Horizontal offset", 4, -300, 300),
-    Number("infoDifficultyY", "Vertical offset", -20, -300, 300),
+    Number("infoDifficultyX", "Horizontal position", 4, -300, 300),
+    Number("infoDifficultyY", "Vertical position", -20, -300, 300),
     Choice("infoDifficultyBox", "Text background", 1, { "None", "Box in the border color", "Box in custom color" }),
     Color("infoDifficultyBoxColor", "Text background color", "000000"),
 }) do
@@ -626,6 +628,7 @@ rules.infoDifficultyBoxColor.requiresChoice = { key = "infoDifficultyBox", value
 for _, key in ipairs({ "infoGoodColor", "infoWarningColor", "infoBadColor" }) do rules[key].enableKey = "infoStatusColors" end
 local ART = NS.MinimapStyleTexture
 rules.styleTexturePath.requiresChoice = { key = "styleTexture", values = { [ART.CUSTOM] = true } }
+for _, key in ipairs({ "shadowSize", "shadowColor", "shadowAlpha" }) do rules[key].enableKey = "shadowShown" end
 for _, key in ipairs({ "styleGlowColor", "styleGlowAlpha", "styleGlowScale" }) do rules[key].enableKey = "styleGlow" end
 for _, key in ipairs({ "styleBackdropColor", "styleBackdropAlpha", "styleBackdropPadding" }) do rules[key].enableKey = "styleBackdrop" end
 local artworkSelected = { key = "styleTexture", values = {} }

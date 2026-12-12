@@ -27,32 +27,45 @@ local SCOPES = { "style", "windows", "addons" }
 local SCOPE_LABELS = { style = "Style", windows = "Blizzard windows", addons = "Addon skins" }
 local function ScopeLabel(scope) return P.Tr(SCOPE_LABELS[scope] or scope) end
 
--- Old section ids (suite_skin_<id>, tabs, the QoL toast section, MSUF Colors) -> "part group".
-local function LegacyTable() return {
-    ["frame_basic"] = "skin shown",
-    ["basic"] = "skin look",
-    ["colors"] = "skin colors",
-    ["editor"] = "skin look",
-    ["micro"] = "microBar look",
-    ["micro_load_conditions"] = "microBar shown",
-    ["micro_details"] = "microBar look",
-    ["hud"] = "damageMeter look",
-    ["material"] = "material look",
-    ["shape"] = "window look",
-    ["fonts"] = "fonts text",
-    ["icons"] = "titleButtons look",
-    ["window_controls"] = "skin windowControls",
-    ["windows"] = "windows shown",
-    ["quests"] = "worldMap look",
-    ["coverage"] = "categories shown",
-    ["addon_skins"] = "skin shown",
-    ["style"] = "skin look",
-    ["addons"] = "addons shown",
-    ["notifications"] = "bnetToast look",
-    ["suite_qualityOfLife_bnetToast_bnet_toast"] = "bnetToast look",
-    ["suite_qualityOfLife:suite_qualityOfLife_bnetToast_bnet_toast"] = "bnetToast look",
-    ["opt_colors:colors_suite_skin"] = "skin colors",
-} end
+-- Old section ids (suite_skin_<id>, tabs, the QoL toast section, MSUF Colors, the groups that were "shown" before
+-- the skin switches got their "skin" group) -> "part group".
+local function LegacyTable()
+    local legacy = {
+        ["frame_basic"] = "skin skin",
+        ["basic"] = "skin look",
+        ["colors"] = "skin colors",
+        ["editor"] = "skin look",
+        ["micro"] = "microBar look",
+        ["micro_load_conditions"] = "microBar shown",
+        ["micro_details"] = "microBar look",
+        ["hud"] = "damageMeter look",
+        ["material"] = "material look",
+        ["shape"] = "window look",
+        ["fonts"] = "fonts text",
+        ["icons"] = "titleButtons look",
+        ["window_controls"] = "skin windowControls",
+        ["windows"] = "windows skin",
+        ["quests"] = "worldMap look",
+        ["coverage"] = "categories skin",
+        ["addon_skins"] = "skin skin",
+        ["style"] = "skin look",
+        ["addons"] = "addons skin",
+        ["notifications"] = "bnetToast look",
+        ["suite_qualityOfLife_bnetToast_bnet_toast"] = "bnetToast look",
+        ["suite_qualityOfLife:suite_qualityOfLife_bnetToast_bnet_toast"] = "bnetToast look",
+        ["opt_colors:colors_suite_skin"] = "skin colors",
+        ["window_shown"] = "window look",
+        ["menus_shown"] = "menus look",
+    }
+    for _, part in ipairs({ "skin", "categories", "windows", "addons", "worldMap", "damageMeter" }) do
+        legacy[part .. "_shown"] = part .. " skin"
+    end
+    for _, entry in ipairs(P.Suite.AddonSkinDefinitions) do
+        local part = P.SkinningRegistryData.AddonPart(entry.id)
+        if part then legacy[part .. "_shown"] = part .. " skin" end
+    end
+    return legacy
+end
 -- The tab an old section id opened on (EditorNav SectionKind): ids of the old accordion page that now sit on the
 -- Blizzard windows or the Addon skins tab; every other id opens on Style.
 local LEGACY_SCOPES = { micro = "windows", micro_load_conditions = "windows", micro_details = "windows", hud = "windows",
@@ -86,13 +99,16 @@ local function DroppedTable() return {
 } end
 -- Condition texts (setting field hint; when-codes reuse them).
 local function HintTable() return {
-    lookAll = { kind = "warning", text = "Choosing a look also restyles every enabled Suite module." },
+    lookAll = { kind = "warning", text = "Choosing a style also restyles every enabled Suite module." },
+    roundWindows = { kind = "override", text = "Windows and menus use Window corner radius instead of Corner radius." },
+    windowOutline = { kind = "warning", text = "Extra outline around Blizzard windows, in Outline color; 0 = off." },
+    matchTooltip = { kind = "override", text = "Blizzard windows use the tooltip border instead of Window outline." },
     layoutEngine = { kind = "override", text = "Blizzard layout keeps Blizzard's visibility and position." },
     outlineColor = { kind = "requires", text = "Works only with a window outline that does not follow the tooltip border." },
     hoverOn = { kind = "requires", text = "Works only while Hover highlight is on." },
     actionGlyph = { kind = "requires", text = "Choose a custom window action style to change its glyphs." },
     closeGlyph = { kind = "requires", text = "Choose a custom close X style to change its glyph." },
-    anyGlyph = { kind = "requires", text = "Choose a custom window action style to change its glyphs." },
+    anyGlyph = { kind = "requires", text = "Choose a custom window action or close X style to change the glyphs." },
     actionSurface = { kind = "requires", text = "Requires the Soft or Outline window action style." },
     actionRadius = { kind = "requires", text = "Requires rounded action buttons." },
     iconBorderOn = { kind = "requires", text = "Works only while Item icon border is on." },
@@ -103,26 +119,24 @@ local function ActionTable() return {
     { "skin", "maintenance.saveSetup", "Save setup as…", "style" },
     { "skin", "maintenance.restoreChatColors", "Restore chat colors", "style" },
     { "skin", "maintenance.refresh", "Refresh Blizzard skins", "style" },
-    { "skin", "look.default", "Reset style to %s", "style" },
+    { "skin", "look.default", "Reset style", "style" },
     { "skin", "colors", "All colors", "style" },
     { "microBar", "micro.preset.modern", "Midnight Blue", "windows", "suite_skin_micro" },
     { "microBar", "micro.preset.midnightDark", "Midnight Dark", "windows", "suite_skin_micro" },
     { "microBar", "micro.preset.forever", "MSUF Forever", "windows", "suite_skin_micro" },
     { "microBar", "micro.preset.blizzard", "Blizzard original", "windows", "suite_skin_micro" },
-    { "microBar", "micro.move", "Move in Edit Mode", "windows", "suite_skin_micro" },
     { "microBar", "micro.dataTexts", "Open the micro menu button preset", "windows", "suite_skin_micro" },
-    { "microBar", "micro.reset", "Reset Micro Bar to client default", "windows", "suite_skin_micro" },
+    { "microBar", "micro.reset", "Reset Micro Bar", "windows", "suite_skin_micro" },
     { "titleButtons", "icons.windowActions.reset", "Reset window buttons", "style" },
     { "skin", "windowControls.layout", "Reset Blizzard window positions and sizes", "windows" },
     { "skin", "addonSkins.status", "Addon skin status", "addons", "suite_skin_addon_skins" },
     { "skin", "addonSkins.scan", "Find open addon windows", "addons", "suite_skin_addon_skins" },
     { "window", "replay.window", "Replay opening", "style" },
     { "menus", "replay.menu", "Replay opening", "style" },
-    { "bnetToast", "action.edit", "Move in Edit Mode", "windows" },
 } end
 -- Labels of the skin keys (no catalog rule holds them; cold search and rows use them).
 local function Labels1() return {
-    ["skin:theme.look"] = "Style preset",
+    ["skin:theme.look"] = "Style",
     ["skin:theme.preset"] = "Color palette",
     ["skin:theme.reduceMotion"] = "Reduced motion",
     ["skin:color.blue"] = "Interaction blue",
@@ -140,7 +154,7 @@ local function Labels1() return {
     ["skin:geometry.border"] = "Outline thickness",
     ["skin:geometry.roundWindows"] = "Round all windows and menus",
     ["skin:geometry.windowRadius"] = "Window corner radius",
-    ["skin:theme.windowOutline"] = "Window outline",
+    ["skin:theme.windowOutline"] = "Window outline (px)",
     ["skin:theme.windowOutlineMatchTooltip"] = "Match tooltip border",
     ["skin:theme.windowAnimations"] = "Window animations",
     ["skin:color.windowOutline"] = "Outline color",
@@ -174,8 +188,8 @@ local function Labels1() return {
     ["skin:color.blizzardExpandHover"] = "Blizzard expand icons hover",
     ["skin:icons.windowActions.glyphSize"] = "Maximize/minimize size",
     ["skin:icons.windowActions.closeGlyphSize"] = "Close X size",
-    ["skin:icons.windowActions.glyphOffsetX"] = "Glyph horizontal offset",
-    ["skin:icons.windowActions.glyphOffsetY"] = "Glyph vertical offset",
+    ["skin:icons.windowActions.glyphOffsetX"] = "Glyph X (px)",
+    ["skin:icons.windowActions.glyphOffsetY"] = "Glyph Y (px)",
     ["skin:icons.windowActions.style"] = "Window action style",
     ["skin:icons.windowActions.closeStyle"] = "Close X style",
     ["skin:icons.windowActions.glyphMode"] = "Maximize/minimize symbols",
@@ -210,13 +224,13 @@ local function Labels2() return {
     ["skin:theme.readableValues"] = "Readable values and status symbols",
     ["skin:theme.iconBorderStyle"] = "Item icon border",
     ["skin:theme.iconBorderThickness"] = "Item border thickness",
-    ["skin:theme.iconBorderPadding"] = "Item border padding",
+    ["skin:theme.iconBorderPadding"] = "Space around item icon (px)",
     ["skin:theme.iconBorderOpacity"] = "Item border opacity",
     ["skin:color.iconBorder"] = "Icon border",
     ["skin:icons.microMenu.scale"] = "Scale",
     ["skin:icons.microMenu.layoutWidth"] = "Width",
-    ["skin:icons.microMenu.layoutPoint"] = "Anchor point",
-    ["skin:icons.microMenu.layoutRelativePoint"] = "Screen anchor",
+    ["skin:icons.microMenu.layoutPoint"] = "Anchor on the bar",
+    ["skin:icons.microMenu.layoutRelativePoint"] = "Anchor on screen",
     ["skin:icons.microMenu.layoutX"] = "Horizontal position",
     ["skin:icons.microMenu.layoutY"] = "Vertical position",
     ["skin:icons.microMenu.locked"] = "Lock position",
@@ -225,7 +239,7 @@ local function Labels2() return {
     ["skin:icons.microMenu.buttonsPerLine"] = "Buttons per line",
     ["skin:icons.microMenu.growth"] = "Growth direction",
     ["skin:icons.microMenu.spacing"] = "Button spacing",
-    ["skin:icons.microMenu.padding"] = "Bar padding",
+    ["skin:icons.microMenu.padding"] = "Space around buttons (px)",
     ["skin:icons.microMenu.layoutMode"] = "Layout engine",
     ["skin:icons.microMenu.preset"] = "Micro Bar style",
     ["skin:icons.microMenu.barFrame"] = "Micro Bar frame",
@@ -316,7 +330,7 @@ local function Labels4() return {
     ["skin:addonSkins.enabled"] = "Skin other addons",
     ["skin:addonSkins.discovered"] = "Find open addon windows",
     ["skin:addonSkins.looks"] = "Addon look choices",
-    ["skin:addonSkins.aceGUI"] = "AceGUI / AceConfig windows",
+    ["skin:addonSkins.aceGUI"] = "Skin addon windows made with Ace",
     ["skin:addonSkins.bugSack"] = "BugSack",
     ["skin:addonSkins.campingKit"] = "Camping Kit",
     ["skin:addonSkins.dialogueUI"] = "Dialogue UI",
@@ -334,7 +348,7 @@ local function Labels4() return {
     ["skin:addonSkins.questie"] = "Questie",
     ["skin:addonSkins.rareScanner"] = "RareScanner",
     ["skin:addonSkins.shortestPath"] = "Shortest Path Forever",
-    ["skin:addonSkins.spoken"] = "Spoken",
+    ["skin:addonSkins.spoken"] = "Skin Spoken",
     ["skin:addonSkins.totalRP3"] = "Total RP 3",
     ["skin:addonSkins.trueshotLodge"] = "TrueshotLodge",
     ["skin:addonSkins.lfgForever"] = "LFG Forever",
@@ -350,7 +364,7 @@ local function Labels4() return {
     ["skin:addonSkins.details"] = "Details!",
     ["skin:addonSkins.leatrix"] = "Leatrix Plus",
     ["skin:addonSkins.enhanceQoL"] = "Enhance QoL",
-    ["skin:addonSkins.restedXP"] = "RestedXP",
+    ["skin:addonSkins.restedXP"] = "Skin RestedXP",
     ["skin:addonSkins.addonProfiler"] = "AddonProfiler",
 } end
 local function LabelTable()
@@ -391,7 +405,7 @@ P.SkinningEditor.Register({
         { id = "interface", title = "Interface" },
         { id = "addons", title = "Addons" },
     },
-    groupTitles = { "windowControls", "Move, resize and minimize" },
+    groupTitles = { "windowControls", "Move, resize and minimize", "skin", "Skin" },
     data = P.SkinningRegistryData,
     legacy = LegacyTable,
     dropped = DroppedTable,

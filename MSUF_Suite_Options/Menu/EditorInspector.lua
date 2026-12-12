@@ -7,8 +7,8 @@ local _, P = ...
 --   "Applies to: …" (spec.appliesAll / appliesOne; cut short where the chips
 --   begin), the shortcut chips (EditorChips: Colors, Outline, Layer, and the
 --   module's action chips left of them) and the status line (only what no
---   control shows: why a part that is on does not show, "Off because:
---   <setting> ›", a link to that setting) with the part's Reset while a
+--   control shows: why a part does not show, "Turn on <part> ›" or "Set in
+--   <setting> ›", a link: P.StatusLine) with the part's Reset while a
 --   setting the player changed differs from the Look.
 --   A checklist item (registry part field checklist) has no inspector of its
 --   own: its parent shows, on All settings, with the item's checkbox marked.
@@ -35,6 +35,7 @@ local LEFT = BORDER + T.indent
 -- A part shows "Basics | All settings" only when it has more rows than this
 -- and some basics; every other part is one settings page (owner, 2026-12-01).
 local SPLIT_ROWS = 12
+local ResetQuestion
 -- The header's lines stand on the 4 grid: crumbs at 12, chips at 36 (EditorChips TOP), the status line (its height:
 -- one line of the reason, the reset button), the tabs with the gap under them, then the holders. A part without
 -- tabs starts where they would.
@@ -164,10 +165,8 @@ local function BuildHeader(mod, ui, inspector)
         local part, kind = inspector.part, inspector.kind
         local keys = mod.inspector.ChangedKeys(part, kind)
         if #keys == 0 then return end
-        local label = part and mod.registry.Label(part, kind) or ""
-        local question = Tr("Reset %d changed settings?"):format(#keys)
-        if label ~= "" then question = Tr(label) .. ": " .. question end
-        P.Confirm("editor-reset-part", question, function() mod.rows.Reset(keys) end)
+        P.Confirm("editor-reset-part", ResetQuestion(mod, part, kind, keys), function() mod.rows.Reset(keys) end,
+            Tr("Reset"), Tr("Cancel"))
     end)
     M.AddTooltip(reset, hasLook and "Reset to Look" or "Reset to default",
         "Resets every changed setting of this part.")
@@ -269,15 +268,29 @@ local function CountChanged(mod, part, kind)
 end
 
 ------------------------------------------------------------------ reason
-local LINK = "  \226\128\186"
-
--- The name of a setting the page knows: its catalog label, or the page's label of a host setting.
+-- The name of a setting the page knows: the label its row shows (registry), its catalog label, or the page's label
+-- of a host setting.
 local function SettingLabel(mod, key)
+    local record = mod.registry.Setting(key)
+    if record and record.label then return Tr(record.label) end
     local rule = mod.rows.Rule(key)
     if rule and rule.label then return Tr(rule.label) end
     local labels = mod.adapter.HostLabels
     local host = labels and labels[key]
     return host and Tr(host) or nil
+end
+
+-- The part reset's question, MSUF 8.0's sentence: the part, then up to five of the changed settings by name.
+function ResetQuestion(mod, part, kind, keys)
+    local names = {}
+    for _, key in ipairs(keys) do
+        local name = #names < 5 and SettingLabel(mod, key)
+        if name then names[#names + 1] = name end
+    end
+    local more = #keys - #names
+    if more > 0 then names[#names + 1] = Tr("and %d more"):format(more) end
+    local question = Tr("Reset %s to defaults?"):format(Tr(mod.registry.Label(part, kind) or part.label))
+    return question .. "\n\n" .. table.concat(names, "\n")
 end
 
 -- What keeps a part off although its own switch is on, as the parts list reads it (model.On: for the
@@ -298,23 +311,34 @@ local function Blocker(model, ui, part)
     return not active and hiddenBy or nil, nil
 end
 
--- Why a part does not show: either its own switch is off ("<Part> is off. Turn on ›"),
--- or a blocker holds it ("Off because: <setting> ›"). nil: nothing holds it.
+-- A part whose switch is off and cannot be turned on: the switch it waits for ("Turn on <setting> ›", a link to it)
+-- or the reason its switch is locked.
+local function LockedReason(mod, model, ui, def, locked, label)
+    local _, _, rule = model.Presence(ui, def)
+    local why, need = type(locked) == "string" and locked or nil, nil
+    if rule then _, why, need = P.RuleEnabled(mod.id, rule, nil, true) end
+    local name = need and mod.registry.Setting(need) and SettingLabel(mod, need)
+    if name then return P.StatusLine("turnOn", name), need end
+    return why or Tr("%s is off."):format(label)
+end
+
+-- Why a part does not show, as a status line (P.StatusLine): its own switch is off ("Turn on <part> ›" turns it on;
+-- LockedReason when it cannot), or a setting holds it ("Set in <setting> ›", a link to it). nil: nothing holds it.
 local function Reason(mod, inspector, part)
     local ui = inspector.ui
     local model = ui and ui.elementPanel and ui.elementPanel.model
     if not model then return nil end
     local blocker, offDef = Blocker(model, ui, part)
     if offDef then
-        local label = mod.registry.Label(part, inspector.kind) or part.key
-        local canTurnOn = model.SetPresence and not (model.Locked and model.Locked(ui, offDef))
-        local text = Tr("%s is off."):format(Tr(label))
-        if canTurnOn then return text .. "  " .. Tr("Turn on") .. LINK, nil, offDef end
-        return text
+        if P.Combat() then return P.StatusLine("combat") end
+        local label = Tr(mod.registry.Label(part, inspector.kind) or part.label)
+        local locked = model.Locked and model.Locked(ui, offDef)
+        if model.SetPresence and not locked then return P.StatusLine("turnOn", label), nil, offDef end
+        return LockedReason(mod, model, ui, offDef, locked, label)
     end
     if not blocker then return nil end
-    local label = type(blocker) == "string" and SettingLabel(mod, blocker)
-    if label then return Tr("Off because: %s"):format(label) .. LINK, mod.registry.Setting(blocker) and blocker or nil end
+    local name = type(blocker) == "string" and mod.registry.Setting(blocker) and SettingLabel(mod, blocker)
+    if name then return P.StatusLine("set", name), blocker end
     return model.ReasonText(blocker)
 end
 

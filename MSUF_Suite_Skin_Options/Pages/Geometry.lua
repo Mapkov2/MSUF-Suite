@@ -72,7 +72,7 @@ local function BuildControls(page)
     end, function(value)
         NS.Theme.SetGeometry("border", value)
     end, 520, BorderLabel, { outlineSetting = "msufsuite.skin.geometry.border" }))
-    Add(O.CreateSlider(list, L["Window outline"], 0, 10, 1, function()
+    Add(O.CreateSlider(list, L["Window outline (px)"], 0, 10, 1, function()
         return NS.DB.theme.windowOutline
     end, function(value)
         NS.Theme.SetAppearance("windowOutline", value)
@@ -107,7 +107,7 @@ local function BuildCurveComparison(page)
     preview:SetPoint("TOPLEFT", 544, -70)
     preview:SetPoint("BOTTOMRIGHT", -4, 4)
 
-    local heading = O.CreateText(preview, L["CURVE COMPARISON"], 11, "muted")
+    local heading = O.CreateText(preview, L["Curve comparison"], 11, "muted")
     heading:SetPoint("TOPLEFT", 16, -16)
     local y = -48
     for index = 1, #FAMILY_SAMPLES do

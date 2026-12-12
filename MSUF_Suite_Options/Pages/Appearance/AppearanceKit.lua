@@ -258,9 +258,6 @@ local function ResetSkinSection(skin, id, rows, contextRows)
         if id == "addon_skins" then
             skin.DB.addonSkins.discovered, skin.DB.addonSkins.looks = {}, {}
         end
-        if id == "material" or id == "shape" or id == "icons" then
-            skin.DB.theme.look = "custom"
-        end
         skin.Typography.ApplyConfigured()
         skin.Adapters.ApplyAll()
         skin.Registry.RefreshAll()
@@ -411,7 +408,7 @@ function Kit.AddWindowRoundingRows(shape, skin)
     ConfigRow(skin, shape, "shape", "Window corner radius", "geometry", "windowRadius", "dropdown",
         skin.WindowRadii, nil, nil, nil, skin.Theme.SetWindowRounding)
     shape[#shape].unavailable = function()
-        if skin.DB.geometry.roundWindows ~= true then return Tr("Requires rounded windows.") end
+        if skin.DB.geometry.roundWindows ~= true then return Tr("Turn on Round all windows and menus.") end
     end
 end
 
@@ -429,7 +426,7 @@ local CHARACTER_TOGGLES = {
     { "Diminishing returns", "characterStats", "diminishingReturns", "CharacterStats" },
 }
 
-local CHARACTER_HELP = "Changing the character view reloads the UI."
+local CHARACTER_HELP = "A new character view needs a reload; you are asked first."
 local function RetailCharacterOption()
     return "This feature is available only in Retail"
 end
@@ -445,7 +442,16 @@ local function CharacterRows()
             end,
             function(value)
                 local skin = Engine()
-                Change(skin, "Character view", "character.view", function() return skin.CharacterDetails.SetView(value) end)
+                local function Apply()
+                    Change(skin, "Character view", "character.view", function() return skin.CharacterDetails.SetView(value) end)
+                end
+                -- N11: a view that needs a reload asks first; "Not now" writes nothing (the dropdown reads the old view).
+                local details = skin and skin.CharacterDetails
+                if details and details.ViewNeedsReload and details.ViewNeedsReload() and skin.DB.characterDetails.view ~= value then
+                    return P.Confirm("character-view-reload",
+                        Tr("The Character window shows the new view only after a reload. Reload now?"), Apply, Tr("Reload"), Tr("Not now"))
+                end
+                Apply()
             end,
             Values({ "modern", "list", "classic" })),
     }

@@ -72,6 +72,49 @@ function Editor.Identity(entry)
     return name, texture
 end
 
+-- Typed spell and item IDs: "Choose" on the field's title line opens the
+-- Cooldown Manager's picker (CooldownManagerPicker.lua) with your spells or
+-- the usable items in your bags. Typing an ID keeps working.
+local function Plain(value) if Public(value) then return value end end
+local function ChoiceRows(row, header, list, icon)
+    table.sort(list, function(a, b) return a.name < b.name or a.name == b.name and a.id < b.id end)
+    row(1, "header", Tr(header))
+    for i, entry in ipairs(list) do row(i + 1, "entry", entry.name, entry.id, Plain(icon(entry.id)), true) end
+    return #list + 1
+end
+
+local function ItemRows(row, request)
+    local list = {}
+    P.CDMPage.PickerStock.EachBagItem(function(id)
+        local _, spell = C_Item.GetItemSpell(id)
+        local name = Plain(spell) and Plain(C_Item.GetItemNameByID(id))
+        if type(name) == "string" then list[#list + 1] = { id = id, name = name } else request(id) end
+    end)
+    return ChoiceRows(row, "Usable items in your bags", list, C_Item.GetItemIconByID)
+end
+
+local function SpellRows(row)
+    local list = {}
+    P.CDMPage.PickerStock.EachBookSpell(function(id)
+        local name = Plain(C_Spell.GetSpellName(id))
+        local passive = C_Spell.IsSpellPassive and Plain(C_Spell.IsSpellPassive(id))
+        if type(name) == "string" and passive ~= true then list[#list + 1] = { id = id, name = name } end
+    end)
+    return ChoiceRows(row, "Your spells", list, C_Spell.GetSpellTexture)
+end
+
+-- pick(id) -> nil closes the picker; a text keeps it open with that note.
+function Editor.ChooseButton(ctx, input, kind, enabled, pick)
+    local button
+    button = P.Button(ctx, input:GetParent(), "Choose", 0, 0, 96, function()
+        P.CDMPage.TogglePicker(button, { title = kind == "item" and "Choose an item" or "Choose a spell",
+            items = kind == "item", Rows = kind == "item" and ItemRows or SpellRows, Pick = pick })
+    end, enabled, nil, { height = 20 })
+    button:ClearAllPoints()
+    button:SetPoint("BOTTOMRIGHT", input, "TOPRIGHT", 0, 2)
+    return button
+end
+
 local function WatchItemData(body)
     local events = CreateFrame("Frame", nil, body)
     events:SetScript("OnShow", function(self) self:RegisterEvent("ITEM_DATA_LOAD_RESULT") end)
@@ -125,20 +168,27 @@ end
 
 function Editor.Build(ctx, builder)
     local state = { kind = "spell", spell = "", item = "" }
-    return P.LazySection(builder, PAGE .. "_composer", Tr("Personal spell reminders"), true, {
+    return P.LazySection(builder, PAGE .. "_composer", Tr("Add a personal spell"), true, {
         content = function(body)
             local width = math.max(240, (P.HM.GetSectionWidth(body) or builder.width) - 32)
             P.M.BindDropdownAt(ctx, body, Tr("Reminder"), 16, -12, {
-                { value = "spell", text = Tr("Personal spell reminders") },
-                { value = "item", text = Tr("Consumable and weapon reminders") },
+                { value = "spell", text = Tr("Spell") },
+                { value = "item", text = Tr("Item") },
             }, width, function() return state.kind end, function(value) state.kind = value
                 P.Refresh() end,
                 P.Meta(PAGE, ID, "composer.kind", "ephemeral", PAGE .. "_composer"))
-            Input(ctx, body, "Spell name or ID", -72, width, state, "spell")
+            local function Fill(key)
+                return function(id)
+                    state[key] = tostring(id)
+                    P.Refresh()
+                end
+            end
+            local spellChoose = Editor.ChooseButton(ctx, Input(ctx, body, "Spell name or ID", -72, width, state, "spell"),
+                "spell", nil, Fill("spell"))
             local item = CreateFrame("Frame", nil, body)
             item:SetPoint("TOPLEFT", 0, -130)
             item:SetSize(width + 32, 58)
-            Input(ctx, item, "Item ID", 0, width, state, "item", body)
+            Editor.ChooseButton(ctx, Input(ctx, item, "Item ID", 0, width, state, "item", body), "item", nil, Fill("item"))
             local status = P.Text(body, "", P.T.indent, -224, width) -- one step (8) under the button above
             P.Button(ctx, body, "Add reminder", 16, -192, width, function()
                 local ok, reason = Editor.Add(state.kind, state.spell, state.item)
@@ -149,6 +199,7 @@ function Editor.Build(ctx, builder)
             WatchItemData(body)
             P.M.TrackRefresh(ctx, function()
                 item:SetShown(state.kind == "item")
+                spellChoose:SetShown(state.kind == "spell")
                 local entries = Editor.Entries(P.S.Config(ID))
                 for i, row in ipairs(rows) do
                     row.entry = entries[i] or false
@@ -157,7 +208,7 @@ function Editor.Build(ctx, builder)
                         local name, texture = Editor.Identity(row.entry)
                         if row.entry.aura then
                             local auraName = Editor.Identity({ kind = "spell", id = row.entry.aura })
-                            name = Tr("%s - %s"):format(name, auraName)
+                            name = Tr("%s \194\183 %s"):format(name, auraName)
                         end
                         row.icon:SetTexture(texture)
                         P.SetTranslatedText(row.label, name)

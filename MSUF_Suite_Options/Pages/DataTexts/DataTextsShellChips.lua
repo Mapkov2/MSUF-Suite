@@ -4,7 +4,7 @@ local _, P = ...
 -- Menu/EditorChips.lua) as texture buttons left of :::, the outline gear and Layer; the tooltip
 -- names each one.
 --   Whole data bar (a bar tab)  Apply preset to this bar, Duplicate bar (a bar is deleted from the top
---                               bar's Delete bars only; Move in Edit Mode is a top bar button too)
+--                               bar's Delete bars only; the bar moves in MSUF Edit Mode)
 --   Places (a bar tab)          Add data (the next free place)
 --   A place                     Move earlier, Move later, Style the Blizzard Micro Bar (only while the
 --                               place holds the Micro menu); its switch (list, header) removes its data

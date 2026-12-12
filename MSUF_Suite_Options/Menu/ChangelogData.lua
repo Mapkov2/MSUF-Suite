@@ -579,9 +579,9 @@ local groups = {
     function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Gathering and Quality of Life", bullets = {
-            "Add Resource Routes for known herbs, ore, fishing pools, skinning spots, and Retail timber. Open the route panel with `/msufgather` or from Quality of Life.",
+            "Add Resource Routes for known herbs, ore, fishing pools, skinning spots, and Retail timber. Open the route panel from Quality of Life.",
             "Guide to the nearest known location with a direction arrow and distance in meters, then select another spot on arrival. Switch targets manually, place a Blizzard map waypoint, or stop guidance. The open-world arrow continues in combat and pauses in instances.",
-            "Add an optional gathering radar with a configurable 50-300 meter range, profession filters and tracking status. Use `/msufgather hud` to toggle the radar and `/msufgather stop` to stop guidance.",
+            "Add an optional gathering radar with a configurable 50-300 meter range, profession filters and tracking status.",
             "Use available GatherMate2 locations, save spots from the current position or map, and remove custom locations. Optionally remember successful herb and ore harvests.",
             "Add optional Current Zone and Other Zones groups for watched quests, including parent-zone matching for submaps. Keep focused quests separate and preserve ordinary grouping for quests with unreadable locations.",
             "Reduce repeated quest completion and log reads and reuse Objective Tracker rows. Quest reward actions still check the current quest state when clicked.",
@@ -628,7 +628,7 @@ function P.CreateChangelog()
     local entries = {}
     for _, append in ipairs(groups) do append(entries) end
     return {
-        sourceSha256 = "B354FE2A97FDBBE7D08FF22A7DD7BCEA0D1CE416D3D8A7AC7064AEC4E8404004",
+        sourceSha256 = "5F116BA48D5D1B0CE1FA7C8BC8399802464A069724D0B16647D867BB5EC45668",
         currentVersion = "0.84 Beta",
         entries = entries,
     }

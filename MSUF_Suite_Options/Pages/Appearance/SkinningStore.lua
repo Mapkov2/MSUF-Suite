@@ -165,6 +165,38 @@ function Store.Changed(key)
     return not Same(row.get(), default)
 end
 
+-- Whether every value a style installs (palette, appearance, geometry) is the profile's own again.
+local function Wears(skin, name)
+    local probe, theme = { theme = {}, geometry = {} }, skin.DB.theme
+    if not skin.Theme.StyleProfile(probe, name) or probe.theme.preset ~= theme.preset then return false end
+    for key, value in pairs(probe.theme) do
+        if key ~= "look" and key ~= "preset" and key ~= "colors" and not Same(theme[key], value) then return false end
+    end
+    for key, value in pairs(probe.geometry) do
+        if not Same(skin.DB.geometry[key], value) then return false end
+    end
+    for key, color in pairs(probe.theme.colors) do
+        local own = theme.colors[key]
+        if not own then return false end
+        for channel = 1, 4 do
+            if not Same(own[channel] or 1, color[channel] or 1) then return false end
+        end
+    end
+    return true
+end
+
+-- A reset writes through rows whose setters detach the style ("Custom"); once every value is a style's own
+-- again, the Style dropdown shows that style.
+local function KeepStyle(skin)
+    if skin.DB.theme.look ~= "custom" or not skin.Theme.StyleProfile then return end
+    for _, name in ipairs(skin.LookOrder or {}) do
+        if Wears(skin, name) then
+            skin.DB.theme.look = name
+            return
+        end
+    end
+end
+
 -- Resets skin keys to the factory profile through their own rows, as one
 -- history step with one repaint; more() runs inside it (the toast rules).
 function Store.Reset(keys, more)
@@ -201,6 +233,7 @@ function Store.Reset(keys, more)
             end
             done = done or default ~= nil
         end
+        KeepStyle(skin)
         Kit.batch = nil
         if more then done = more() or done end
         return done

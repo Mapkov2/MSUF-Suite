@@ -26,7 +26,7 @@ local MICRO_PRESET_LABELS = {
 }
 local BAR_MATERIAL_LABELS = {
     modern = "Midnight Blue", midnightDark = "Midnight Dark",
-    forever = "MSUF Forever", theme = "Same as Suite look",
+    forever = "MSUF Forever", theme = "Same as Suite style",
 }
 
 ------------------------------------------------------------------ Micro Bar
@@ -86,20 +86,7 @@ local function MicroHint(preset)
     return format(Tr("Selected: %s. %s"), Tr(label), Tr(detail))
 end
 
--- Makes sure the Suite owns a styled bar before MSUF Edit Mode opens it.
-local function MoveMicroBar(skin)
-    if not skin.DB.skins.microMenu then
-        Change(skin, "Style Micro Bar", "skins.microMenu",
-            function() return skin.Adapters.SetEnabled("microMenu", true) end)
-    end
-    if skin.DB.icons.microMenu.layoutMode ~= "owned" then
-        Change(skin, "Move Micro Bar", "micro.layoutMode",
-            function() return skin.MicroMenuSkin.SetOption("layoutMode", "owned") end)
-    end
-    if skin.OwnedMicroBar then skin.OwnedMicroBar.OpenEditMode() end
-end
-
--- Preset buttons, the selected preset's note and the Edit Mode shortcut: the
+-- Preset buttons, the selected preset's note and the Data Texts link: the
 -- Micro Bar's microPresets editor (SkinningEditors.lua).
 function Kit.MicroPresetExtra(ctx, skin)
     return function(body, y, width, prepare)
@@ -126,14 +113,14 @@ end
 -- { label, key, kind, values, min, max, step } of the detail rows.
 local function MicroDetailSpecs(skin)
     return {
-        { "Anchor point", "layoutPoint", "dropdown", skin.MicroMenuPoints },
-        { "Screen anchor", "layoutRelativePoint", "dropdown", skin.MicroMenuPoints },
+        { "Anchor on the bar", "layoutPoint", "dropdown", skin.MicroMenuPoints },
+        { "Anchor on screen", "layoutRelativePoint", "dropdown", skin.MicroMenuPoints },
         { "Horizontal position", "layoutX", "slider", nil, -4096, 4096, 1 },
         { "Vertical position", "layoutY", "slider", nil, -4096, 4096, 1 },
         { "Layout engine", "layoutMode", "dropdown", skin.MicroMenuLayoutModes },
         { "Growth direction", "growth", "dropdown", skin.MicroMenuGrowthModes },
         { "Button spacing", "spacing", "slider", nil, -8, 16, 1 },
-        { "Bar padding", "padding", "slider", nil, 0, 16, 1 },
+        { "Space around buttons (px)", "padding", "slider", nil, 0, 16, 1 },
         { "Width", "layoutWidth", "slider", nil, 0, 800, 4 },
         { "Bar material", "barMaterial", "dropdown", skin.MicroMenuBarMaterials },
         { "Icon artwork", "iconStyle", "dropdown", skin.MicroMenuIconStyles },
@@ -163,18 +150,32 @@ local function SetMicroDetail(skin, key, value)
     return skin.MicroMenuSkin.SetOption(key, value)
 end
 
+-- The two anchor rows store point names: the 3x3 grid of the other pages (Menu/AnchorGrid.lua) maps each name to
+-- its place, the labels are the Suite's anchor names.
+local function AnchorGridMap()
+    local map, labels = { pointOf = {}, valueAt = {}, extras = {}, extraOf = {} }, {}
+    for index, point in ipairs(Suite.AnchorPoints) do
+        map.pointOf[point], map.valueAt[index], labels[point] = index, point, Suite.AnchorLabels[index]
+    end
+    return map, labels
+end
+
 -- The style itself is chosen with the preset buttons in the Micro Bar section.
 local function MicroDetailRows(skin)
     local details = {}
+    local anchorMap, anchorLabels = AnchorGridMap()
     for _, spec in ipairs(MicroDetailSpecs(skin)) do
         local label, key, kind = spec[1], spec[2], spec[3]
+        local anchor = spec[4] == skin.MicroMenuPoints
         local values = kind == "dropdown"
-            and Values(spec[4], key == "barMaterial" and BAR_MATERIAL_LABELS or nil) or nil
-        details[#details + 1] = Row(kind, label, "icons.microMenu." .. key, "micro",
+            and Values(spec[4], key == "barMaterial" and BAR_MATERIAL_LABELS or anchor and anchorLabels or nil) or nil
+        local row = Row(kind, label, "icons.microMenu." .. key, "micro",
             function() return skin.DB.icons.microMenu[key] end,
             function(value)
                 Change(skin, label, "micro." .. key, function() return SetMicroDetail(skin, key, value) end)
             end, values, spec[5], spec[6], spec[7])
+        if anchor then row.anchorGrid = anchorMap end
+        details[#details + 1] = row
     end
     return details
 end
@@ -185,7 +186,7 @@ local function BuildMicroBar(ctx, _, skin)
     ctx.collect("micro_load_conditions", MicroLoadRows(skin))
     ctx.collect("micro_details", MicroDetailRows(skin))
 end
-Kit.MicroHint, Kit.MoveMicroBar = MicroHint, MoveMicroBar
+Kit.MicroHint = MicroHint
 
 ------------------------------------------------------------------ sections
 -- The whole Skinning module: Blizzard windows and Suite windows together.
@@ -239,12 +240,12 @@ local function BuildLook(ctx, b, skin)
     for _, entry in ipairs(skin.ColorOrder or {}) do
         paletteRows[#paletteRows + 1] = SkinColorRow(skin, entry[1], skin.SourceText(entry[2]) or entry[1])
     end
-    Section(ctx, b, "basic", "Choose a look",
-        "Choosing a look also restyles every enabled Suite module.", {
-            Row("dropdown", "Style preset", "theme.look", "basic",
+    Section(ctx, b, "basic", "Choose a style",
+        "Choosing a style also restyles every enabled Suite module.", {
+            Row("dropdown", "Style", "theme.look", "basic",
                 function() return skin.DB.theme.look end,
                 function(value)
-                    Change(skin, "Skin look", "look", function() return skin.Theme.ApplyLook(value) end)
+                    Change(skin, "Style", "look", function() return skin.Theme.ApplyLook(value) end)
                 end, looks),
             Row("dropdown", "Color palette", "theme.preset", "basic",
                 function()
@@ -253,7 +254,7 @@ local function BuildLook(ctx, b, skin)
                 end,
                 function(value)
                     local palette = value == "style" and LookPalette(true) or value
-                    Change(skin, "Skin color palette", "palette", function() return skin.Theme.ApplyPreset(palette) end)
+                    Change(skin, "Color palette", "palette", function() return skin.Theme.ApplyPreset(palette) end)
                 end, paletteValues),
         }, true, nil, paletteRows)
 end
@@ -353,7 +354,7 @@ local function BuildShape(ctx, b, skin)
         function(value) Change(skin, "Menu animations", "theme.menuAnimations",
             function() return skin.Theme.SetAppearance("menuAnimations", value) end) end)
     Kit.AddWindowAnimationRow(shape, skin)
-    ConfigRow(skin, shape, "shape", "Window outline", "theme", "windowOutline", "slider", nil,
+    ConfigRow(skin, shape, "shape", "Window outline (px)", "theme", "windowOutline", "slider", nil,
         0, 10, 1, skin.Theme.SetAppearance)
     shape[#shape].outlineOverview = "suite.skin.windowOutline"
     ConfigRow(skin, shape, "shape", "Match tooltip border", "theme", "windowOutlineMatchTooltip", "toggle", nil,
@@ -454,8 +455,10 @@ function Kit.WindowActionUnavailable(skin, key)
         end
     elseif key == "closeGlyphSize" and closeStyle == "native" then
         return Tr("Choose a custom close X style to change its glyph.")
-    elseif style == "native" and (key == "glyphSize" or closeStyle == "native") then
+    elseif key == "glyphSize" and style == "native" then
         return Tr("Choose a custom window action style to change its glyphs.")
+    elseif style == "native" and closeStyle == "native" then
+        return Tr("Choose a custom window action or close X style to change the glyphs.")
     end
 end
 
@@ -471,8 +474,8 @@ local function BuildIcons(ctx, b, skin)
         { "Action button shape", "surfaceShape", "dropdown", skin.WindowActionShapes },
         { "Action corner radius", "surfaceRadius", "dropdown", skin.GeometryRadii },
         { "Visual inset", "surfaceInset", "slider", nil, 0, 6, 1 },
-        { "Glyph horizontal offset", "glyphOffsetX", "slider", nil, -4, 4, 1 },
-        { "Glyph vertical offset", "glyphOffsetY", "slider", nil, -4, 4, 1 },
+        { "Glyph X (px)", "glyphOffsetX", "slider", nil, -4, 4, 1 },
+        { "Glyph Y (px)", "glyphOffsetY", "slider", nil, -4, 4, 1 },
         { "Idle glyph opacity", "opacity", "slider", nil, 0.35, 1, 0.05 },
     }) do
         local label, key, kind = spec[1], spec[2], spec[3]
@@ -491,7 +494,7 @@ local function BuildIcons(ctx, b, skin)
     for _, spec in ipairs({
         { "Item icon border", "iconBorderStyle", "dropdown", skin.IconBorderStyles },
         { "Item border thickness", "iconBorderThickness", "slider", nil, 1, 3, 1 },
-        { "Item border padding", "iconBorderPadding", "slider", nil, 0, 3, 1 },
+        { "Space around item icon (px)", "iconBorderPadding", "slider", nil, 0, 3, 1 },
         { "Item border opacity", "iconBorderOpacity", "slider", nil, 0, 1, 0.05 },
     }) do
         ConfigRow(skin, icons, "icons", spec[1], "theme", spec[2], spec[3], spec[4], spec[5], spec[6], spec[7],
@@ -634,7 +637,7 @@ function P.RestoreChatColors()
             else
                 M.ShowStatusFeedback(Tr("Some chat colors could not be restored"), "warning", 2)
             end
-        end)
+        end, Tr("Restore"), Tr("Cancel"))
     return true
 end
 
@@ -727,8 +730,8 @@ local function Build(ctx)
         local b = W.PageBuilder(ctx)
         if P.Combat() then WatchCombatEnd(PAGE) end
         -- The chat colors the skin themes outlive the engine.
-        BuildBasicsWithoutEngine(ctx, b,
-            P.Combat() and "Settings will load automatically once combat ends." or "The Suite skin engine is unavailable.")
+        BuildBasicsWithoutEngine(ctx, b, P.Combat() and "Settings will load automatically once combat ends."
+            or "The Suite skin engine did not load. Check that \"MSUF Suite - Skinning\" is on and up to date in the AddOn list, then reload.")
         -- Suite modules shown here keep their settings without the engine.
         P.QoLOwners.Build(ctx, b, PAGE)
         return

@@ -5,10 +5,10 @@ local _, Suite = ...
 local F = {}
 Suite.InstallerFrameColors = F
 local choices = {}
-local SCOPES = { { "unit", "Unit Frames" }, { "group", "Group Frames" } }
+local SCOPES = { { "unit", "Unit frames" }, { "group", "Group frames" } }
 local MODES = {
-    { "profile", "Profile colors" }, { "dark", "Dark Mode" }, { "class", "Class Colors" },
-    { "gradient", "Health Gradient" }, { "unified", "Unified" },
+    { "profile", "Profile colors" }, { "dark", "Dark mode" }, { "class", "Class colors" },
+    { "gradient", "Health gradient" }, { "unified", "Unified" },
 }
 local UNITS = { "player", "target", "targettarget", "focus", "focustarget", "pet", "pettarget", "boss", "arena",
     "boss1", "boss2", "boss3", "boss4", "boss5", "arena1", "arena2", "arena3", "arena4", "arena5" }
@@ -329,7 +329,6 @@ function F.Build(panel)
         panel.frameColors[index] = row
     end
     panel.frameColorHint = A.Label(window, "GameFontHighlightSmall", 36, -365, 508, 32)
-    panel.frameColorHint:SetText(Suite.Text("Changing colors or keeping Blizzard's own frames saves a new profile."))
 end
 
 function F.Label(scope)
@@ -340,7 +339,8 @@ function F.Label(scope)
     end
 end
 
-function F.Show(panel, shown, keepFrames, frames)
+-- plan: the installer's sentence on what Install does with the current choice.
+function F.Show(panel, shown, plan, frames)
     if not shown then F.ClosePicker() end
     panel.frameColorFrames = shown and frames or nil
     for _, row in ipairs(panel.frameColors) do
@@ -354,7 +354,7 @@ function F.Show(panel, shown, keepFrames, frames)
         end
         row.blizzard:SetShown(shown)
         row.blizzard.caption:SetText(Suite.Text("Blizzard's own frames instead of MSUF: %s")
-            :format(blizzard and Suite.Text("ON") or Suite.Text("OFF")))
+            :format(blizzard and Suite.Text("On") or Suite.Text("Off")))
         Suite.InstallerAppearance.Style(row.blizzard, blizzard)
         -- Colors do not apply while Blizzard draws the frames; picking one turns the switch off.
         for _, button in ipairs(row.buttons) do
@@ -363,5 +363,6 @@ function F.Show(panel, shown, keepFrames, frames)
             Suite.InstallerAppearance.Style(button, button.mode == (choices[row.scope] or "profile"))
         end
     end
-    panel.frameColorHint:SetShown(shown and keepFrames == true)
+    panel.frameColorHint:SetText(plan or "")
+    panel.frameColorHint:SetShown(shown)
 end

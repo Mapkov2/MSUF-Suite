@@ -26,11 +26,6 @@ local Finite = NS.Finite
 -- Every stored number of a history snapshot passes here: keep the math
 -- functions as upvalues instead of two table reads per call.
 local max, min, floor = math.max, math.min, math.floor
-local function ClampNumber(rule, value)
-    value = max(rule.min, min(rule.max, value))
-    if rule.choices or rule.step == 1 then value = floor(value) end
-    return value
-end
 
 local function CheckedValue(rule, value)
     local kind = type(value)
@@ -48,15 +43,16 @@ local function CheckedValue(rule, value)
 end
 S.CheckProfileValue = CheckedValue
 local function RepairedValue(rule, value)
-    if type(value) ~= type(rule.default) then value = rule.default end
+    local kind = type(value)
+    if kind ~= type(rule.default) then value, kind = rule.default, type(rule.default) end
     if rule.copy then return rule.copy(value) end
-    if type(value) == "number" then
+    if kind == "number" then
         if not Finite(value) then value = rule.default end
-        return ClampNumber(rule, value)
+        value = max(rule.min, min(rule.max, value))
+        return (rule.choices or rule.step == 1) and floor(value) or value
     end
-    if type(value) == "string" then
+    if kind == "string" then
         if #value > rule.maxLength then
-            -- Cut at a character boundary, never inside a UTF-8 character.
             local edge = rule.maxLength + 1
             while edge > 1 and value:byte(edge) >= 128 and value:byte(edge) < 192 do edge = edge - 1 end
             value = value:sub(1, edge - 1)
@@ -279,16 +275,19 @@ end
 -- readers see a copy too, so no setter can write into the shared defaults.
 local defaultsCopies = {}
 function S.Config(id)
-    local defaults = NS.Defaults.suite.modules[id]
-    local db = ActiveSuite()
-    local modules = db and db.modules
+    local raw = NS.DB
+    local db = raw and raw.suite
+    local modules = db and db.schema == 1 and db.modules
     if modules then
         local config = modules[id]
-        if config ~= nil or not defaults then return config end
+        if config ~= nil then return config end
+        local defaults = NS.Defaults.suite.modules[id]
+        if not defaults then return nil end
         config = NS.CopyValue(defaults)
         modules[id] = config
         return config
     end
+    local defaults = NS.Defaults.suite.modules[id]
     if not defaults then return nil end
     local copy = defaultsCopies[id]
     if not copy then
@@ -581,7 +580,7 @@ end
 
 ------------------------------------------------------------------ settings
 function S.Set(id, key, value)
-    if NS.InCombat() then return false, "Finish combat before editing the suite" end
+    if NS.InCombat() then return false, "Not available in combat." end
     local db = ActiveSuite()
     if not db then return false, "Unsupported suite profile" end
     local reason
@@ -686,7 +685,7 @@ local function SetMany(id, values, confirm)
 end
 
 function S.SetMany(id, values, confirm)
-    if NS.InCombat() then return false, "Finish combat before editing the suite" end
+    if NS.InCombat() then return false, "Not available in combat." end
     return SetMany(id, values, confirm)
 end
 
@@ -696,7 +695,7 @@ end
 -- movePosition's commit and restoreState). Only lockdown refuses these
 -- writes; the public setters refuse from the combat start.
 function S.CommitEditPosition(id, values)
-    if NS.IsCombatLocked() then return false, "Finish combat before editing the suite" end
+    if NS.IsCombatLocked() then return false, "Not available in combat." end
     return SetMany(id, values)
 end
 
@@ -704,7 +703,7 @@ end
 -- normal setter applies the active look to unrelated appearance settings;
 -- that behavior is intentionally skipped for a scoped reset.
 function S.ResetKeys(id, values)
-    if NS.InCombat() then return false, "Finish combat before editing the suite" end
+    if NS.InCombat() then return false, "Not available in combat." end
     local db = ActiveSuite()
     local spec = S.catalog[id]
     if not db or not spec or type(values) ~= "table" then return false, "Invalid settings" end
@@ -793,7 +792,7 @@ function S.Status(id)
     end
     if state.unavailable then return state.unavailable end
     if not state.active and S.Config(id).enabled and not NS.Client.IsAddOnLoaded(S.catalog[id].addon) then
-        return "Loads after /reload"
+        return "Reload the UI to start this module"
     end
     return state.active and "Active" or "Off"
 end
@@ -807,4 +806,4 @@ function S.Open(id)
 end
 
 SLASH_MSUFSUITE1 = "/msuite"
-SlashCmdList.MSUFSUITE = function() S.Open() end
+SlashCmdList.MSUFSUITE = function(message) NS.Menu.Command(message) end

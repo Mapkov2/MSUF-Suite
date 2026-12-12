@@ -106,7 +106,7 @@ local function BuildOffsetBar(editor, ui, parent, y, width)
     })
     bar:SetParent(parent)
     bar:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y)
-    if editor.spec.rail == false then Interaction.DropOpenSettings(bar) end
+    if editor.spec.rail == false then Interaction.DropOpenSettings(bar, nil, "Reset position") end
     Interaction.LayoutSelectionBar(bar, width)
     TrackOffsetInput(ui, bar.editX)
     TrackOffsetInput(ui, bar.editY)

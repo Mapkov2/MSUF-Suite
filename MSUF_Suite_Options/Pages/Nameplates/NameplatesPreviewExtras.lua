@@ -162,7 +162,7 @@ end
 -- pips under the health bar, three of five full.
 function Extras.ClassResource(editor, s, m)
     local on = Placed(editor, s, m) and not m.namesOnly and Get(m, "targetClassResource") == true
-        and editor:LayerOn("target") and State.Shown(editor, "target")
+        and editor:LayerOn("target") and editor:LayerOn("classResource") and State.Shown(editor, "target")
     local row = s.classResource
     if not on then
         if row then row:Hide() end

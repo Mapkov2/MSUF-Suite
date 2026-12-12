@@ -31,10 +31,12 @@ B.Section("selfCombatText", "self_combat_text", "Own combat text", {
     Number("width", "Display width", 320, 180, 600),
     B.Color("damageColor", "Incoming damage color", "ff7373"),
     B.Color("healColor", "Incoming healing color", "73e6a3"),
-    Choice("point", "Screen anchor", 5, NS.AnchorLabels),
+    Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", -220, -4000, 4000),
     Number("y", "Vertical position", -120, -3000, 3000),
 })
+-- MSUF Edit Mode's popup sets X and Y; the screen anchor keeps its row (the popup does not offer it).
+NS.SuiteCatalog.selfCombatText.rules.x.hidden, NS.SuiteCatalog.selfCombatText.rules.y.hidden = true, true
 
 local DAMAGE_CVAR = "floatingCombatTextCombatDamage_v2"
 local Feed = { WorldTextScale = "WorldTextScale_v2" }

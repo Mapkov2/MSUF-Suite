@@ -32,6 +32,21 @@ end
 -- Captions built from data skip the locale lookup and the search index.
 local ButtonText = P.SetButtonText
 Page.Button, Page.Label, Page.ButtonText = Button, Label, ButtonText
+-- X and Y of an element on the screen are set where it is moved (MSUF Edit Mode):
+-- one muted line replaces their rows and each key's search hit lands on it.
+-- spec = { text, page, id, section, keys }; Buff Reminders' Position uses it too.
+function Page.PositionNote(body, y, width, spec)
+    local note = P.Text(body, spec.text, 16, y - 6, width, T.colors.muted)
+    for _, key in ipairs(spec.keys) do
+        local hit = CreateFrame("Frame", nil, body)
+        hit:SetAllPoints(note)
+        if M.RegisterControlMetadata then
+            M.RegisterControlMetadata(hit, P.Meta(spec.page, spec.id, key, "setting", spec.section),
+                P.catalog[spec.id].rules[key].label)
+        end
+    end
+    return y - 30
+end
 -- A button that opens a list carries Menu2's dropdown chevron; its caption
 -- ends before the chevron.
 local CHEVRON = "Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\msuf_dropdown_chevron_down.tga"
@@ -294,7 +309,7 @@ local function TileEnter(self)
     local state = not self.known and Tr("Not learned right now.") or self.hidden and Page.HiddenText(self.hiddenBy)
         or self.movedTo and Page.MovedText(self.movedTo) or nil
     ShowTip(self, Public(self.name) and self.name or self.key, Page.Identity(self.key) .. (state and ("\n" .. state) or ""),
-        Tr("Click: spell options \194\183 Middle-click: remove \194\183 Drag: reorder or onto a bar", true),
+        Tr("Left-click: spell options \194\183 Middle-click: remove \194\183 Drag: reorder or onto a bar", true),
         Page.CustomLine(self.key))
 end
 local function TileLeave(self)

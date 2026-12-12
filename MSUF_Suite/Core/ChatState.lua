@@ -40,8 +40,11 @@ local ChatState = { owners = {} }
 Suite.ChatState = ChatState
 local owners = ChatState.owners
 local Dispatch = Suite.Dispatch
+local G = _G
+local IsForbidden = Suite.Safety.IsForbidden
+local IsSecret = Suite.IsSecret or function(value) return not Suite.Public(value) end
 local ARM_SECONDS, WINDOW_CHECK, HOVER_PROBE, MAX_FRAMES = 0.5, 0.5, 0.1, 64
-local GEOMETRY_SECONDS, GEOMETRY_CHECK = 2, 0.1
+local GEOMETRY_SECONDS, GEOMETRY_CHECK, SIZE_CHECK = 2, 0.1, 0.05
 local BOX_EVENTS = {
     ["ChatFrame.OnEditBoxShow"] = "show", ["ChatFrame.OnEditBoxHide"] = "hide",
     ["ChatFrame.OnEditBoxFocusGained"] = "focus", ["ChatFrame.OnEditBoxFocusLost"] = "release",
@@ -67,10 +70,10 @@ local hovered = setmetatable({}, { __mode = "k" })
 local sizes = setmetatable({}, { __mode = "k" })
 local geometry = setmetatable({}, { __mode = "k" })
 local HasSecret = hasanysecretvalues
-local geometryWanted, geometryDue, sinceGeometry = false, false, 0
+local geometryWanted, geometryDue, geometryArmed, sinceGeometry = false, false, false, 0
 local follower, events, probe, windowsDue, layoutDue, checkDue, editMode
 local lastSelected, lastChat, lastDocked, lastFrames, lastMoving, lastWindows = false, false, -1, -1, nil, nil
-local armedUntil, sinceCheck = 0, 0
+local armedUntil, geometryArmedUntil, sinceCheck, sinceSize = 0, 0, 0, 0
 
 local signals = { "box", "key", "windows", "selection", "layout", "moved", "resized", "geometry", "settled", "hover" }
 local subscribers = {}
@@ -125,10 +128,15 @@ function ChatState.IsMoving()
     return not not _G.MOVING_CHATFRAME
 end
 
-local function Arm(seconds)
+local function Arm(seconds, skipGeometry)
     if not (follower and next(owners)) then return end
-    armedUntil = math.max(armedUntil, GetTime() + (seconds or ARM_SECONDS))
-    geometryDue = true
+    local untilTime = GetTime() + (seconds or ARM_SECONDS)
+    if untilTime > armedUntil then armedUntil = untilTime end
+    sinceSize = SIZE_CHECK
+    if not skipGeometry then
+        geometryDue, geometryArmed = true, true
+        if untilTime > geometryArmedUntil then geometryArmedUntil = untilTime end
+    end
     follower:Show()
 end
 
@@ -188,11 +196,11 @@ local function CheckSizes(observed)
     for index = 1, count do
         local frame = frames[index]
         if not observed then frame = _G[frame] end
-        if frame and not Suite.Safety.IsForbidden(frame) then
+        if frame and not IsForbidden(frame) then
             local width, height = frame:GetSize()
             local public
             if HasSecret then public = not HasSecret(width, height)
-            else public = Suite.Public(width) and Suite.Public(height) end
+            else public = not IsSecret(width) and not IsSecret(height) end
             if public then
                 local record = sizes[frame]
                 if not record then
@@ -214,9 +222,9 @@ local function RegionChanged(region)
     local scale = region:GetEffectiveScale()
     if HasSecret then
         if HasSecret(point, relative, edge, x, y, width, height, scale) then return false end
-    elseif not (Suite.Public(point) and Suite.Public(relative) and Suite.Public(edge)
-        and Suite.Public(x) and Suite.Public(y) and Suite.Public(width)
-        and Suite.Public(height) and Suite.Public(scale)) then return false end
+    elseif IsSecret(point) or IsSecret(relative) or IsSecret(edge)
+        or IsSecret(x) or IsSecret(y) or IsSecret(width)
+        or IsSecret(height) or IsSecret(scale) then return false end
     local record = geometry[region]
     if record and record.count == count and record.point == point and record.relative == relative and record.edge == edge
         and record.x == x and record.y == y and record.width == width and record.height == height and record.scale == scale then
@@ -240,10 +248,10 @@ local function CheckGeometry(silent)
     if type(frames) ~= "table" then return end
     for index = 1, math.min(#frames, MAX_FRAMES) do
         local frame = _G[frames[index]]
-        if frame and not Suite.Safety.IsForbidden(frame) then
+        if frame and not IsForbidden(frame) then
             local changed = RegionChanged(frame)
             local box = frame.editBox
-            if box and not Suite.Safety.IsForbidden(box) and ChatState.IsPermanentBox(box) then
+            if box and not IsForbidden(box) and ChatState.IsPermanentBox(box) then
                 changed = RegionChanged(box) or changed
             end
             if changed and not silent then Notify("geometry", frame) end
@@ -285,20 +293,30 @@ local function Follow(self, elapsed)
         if lastMoving and not moving then Notify("moved", lastMoving) end
         lastMoving = moving
     end
-    sinceCheck = sinceCheck + (elapsed or 0)
-    local stopping = not (layoutDue or moving or editMode) and GetTime() > armedUntil
+    local dt = elapsed or 0
+    sinceCheck = sinceCheck + dt
+    sinceSize = sinceSize + dt
+    local now = GetTime()
+    local stopping = not (layoutDue or moving or editMode) and now > armedUntil
     if checkDue or sinceCheck >= WINDOW_CHECK then
         CheckWindows()
         CheckSizes(true)
-    elseif stopping or IsMouseButtonDown("LeftButton") then
+        sinceSize = 0
+    elseif stopping or (IsMouseButtonDown("LeftButton") and (moving or editMode or sinceSize >= SIZE_CHECK)) then
+        sinceSize = 0
         CheckSizes()
     end
-    sinceGeometry = sinceGeometry + (elapsed or 0)
-    if geometryDue or stopping or sinceGeometry >= GEOMETRY_CHECK then
+    sinceGeometry = sinceGeometry + dt
+    if geometryWanted and (geometryDue or editMode
+        or (geometryArmed and (stopping or sinceGeometry >= GEOMETRY_CHECK))) then
         geometryDue, sinceGeometry = false, 0
+        if stopping or now > geometryArmedUntil then geometryArmed = false end
         CheckGeometry()
     end
-    if stopping then self:Hide() end
+    if stopping then
+        geometryArmed = false
+        self:Hide()
+    end
 end
 
 -- Ten reads a second of Blizzard's own hover flags, only while asked for.
@@ -327,15 +345,78 @@ local function SyncProbe()
     end
 end
 
+local tabNames = {}
+local function Over(region)
+    if not region or IsForbidden(region) or not region.IsMouseOver then return false end
+    local shown = region:IsShown()
+    if IsSecret(shown) or not shown then return false end
+    local over = region:IsMouseOver()
+    return not IsSecret(over) and over == true
+end
+
+-- Ignore world/combat clicks (targeting, camera drag, raid frames) when the
+-- cursor is nowhere near chat, no chat drag/menu/Edit Mode is active, and the
+-- follower is idle. Minimal test mocks without IsMouseOver keep arming.
+local function MouseNearChat()
+    if editMode or layoutDue or lastMoving or G.MOVING_CHATFRAME then return true end
+    if follower and follower:IsShown() then return true end
+    local menu = G.Menu
+    local manager = menu and menu.GetManager and menu.GetManager()
+    if manager and manager.IsAnyMenuOpen then
+        local open = manager:IsAnyMenuOpen()
+        if not IsSecret(open) and open then return true end
+    end
+    local drop = G.DropDownList1
+    if drop and not IsForbidden(drop) and drop.IsShown then
+        local shown = drop:IsShown()
+        if not IsSecret(shown) and shown then return true end
+    end
+    if Over(G.GENERAL_CHAT_DOCK) then return true end
+    local frames = G.CHAT_FRAMES
+    if type(frames) ~= "table" then return false end
+    local checked = false
+    for index = 1, math.min(#frames, MAX_FRAMES) do
+        local name = frames[index]
+        if not IsSecret(name) and type(name) == "string" then
+            local frame = G[name]
+            if frame and not IsForbidden(frame) then
+                local shown = frame:IsShown()
+                if not IsSecret(shown) and shown then
+                    if not frame.IsMouseOver then return true end
+                    checked = true
+                    local over = frame:IsMouseOver()
+                    if not IsSecret(over) and over == true then return true end
+                    local tabName = tabNames[name]
+                    if not tabName then
+                        tabName = name .. "Tab"
+                        tabNames[name] = tabName
+                    end
+                    if Over(G[tabName]) or Over(frame.editBox) then return true end
+                end
+            end
+        end
+    end
+    return not checked
+end
+
 local function OnEvent(_, event, unit)
-    if event == "PLAYER_SPECIALIZATION_CHANGED" and (not Suite.Public(unit) or unit ~= "player") then return end
+    if event == "PLAYER_SPECIALIZATION_CHANGED" and (IsSecret(unit) or unit ~= "player") then return end
+    if event == "GLOBAL_MOUSE_DOWN" or event == "GLOBAL_MOUSE_UP" then
+        if not MouseNearChat() then return end
+        Arm(ARM_SECONDS, event == "GLOBAL_MOUSE_DOWN")
+        return
+    end
     if WINDOW_EVENTS[event] then
         checkDue = true
         QueueWindows()
-    elseif event ~= "GLOBAL_MOUSE_DOWN" and event ~= "GLOBAL_MOUSE_UP" then
+        Arm(ARM_SECONDS)
+    elseif GEOMETRY_EVENTS[event] then
         checkDue = true
+        Arm(GEOMETRY_SECONDS)
+    else
+        checkDue = true
+        Arm(ARM_SECONDS, true)
     end
-    Arm(GEOMETRY_EVENTS[event] and GEOMETRY_SECONDS or ARM_SECONDS)
 end
 
 local function BoxEvent(event, box)

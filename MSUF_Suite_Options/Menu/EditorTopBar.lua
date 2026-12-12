@@ -155,49 +155,69 @@ function TopBar.Actions(ctx, head, shell, spec)
     for index = #buttons, 1, -1 do x = PlaceButton(ctx, head, shell, spec.page, buttons[index], x) end
 end
 
--- Keep the active scope on the row even when it follows the last tab that fits.
+-- How many tabs stand before the More button, and its width: its label's or the widest tab it may hold, so naming
+-- the selected tab never moves the row.
+local suffix = {}
+local function OverflowAt(widths, count, room, labelWidth)
+    local widest = labelWidth
+    for i = count, 1, -1 do
+        widest = math.max(widest, widths[i])
+        suffix[i] = widest
+    end
+    local fit, used = 0, 0
+    for k = 1, count - 1 do
+        used = used + widths[k] + ACTION_GAP
+        if used + suffix[k + 1] <= room then fit = k end
+    end
+    return fit, math.min(room, suffix[fit + 1])
+end
+
+-- The tabs stay in their order; those after the last that fits go into More tabs. Which ones depends on the order
+-- and the width only, never on the selected tab. A selected tab in the overflow names the More button, selected.
 local function LayoutTabs(bar)
-    local widths, total, selected = bar.tabWidths, 0, bar:GetValue()
-    local current = 1
-    for i, item in ipairs(bar.values) do
+    local widths, count, total, selected = bar.tabWidths, #bar.values, 0, bar:GetValue()
+    for i = 1, count do
         widths[i] = P.MenuWorkspace.TabWidth(bar.buttons[i], BUTTON_MIN)
         total = total + widths[i] + (i > 1 and ACTION_GAP or 0)
-        if item.value == selected then current = i end
     end
     local room = math.max(1, bar:GetWidth())
-    local overflow = total > room
-    local available = room - (overflow and bar.more:GetWidth() + ACTION_GAP or 0)
-    local remaining = math.max(0, available - widths[current])
-    local x = 0
+    local fit, moreWidth = count, 0
+    if total > room then fit, moreWidth = OverflowAt(widths, count, room, bar.moreWidth) end
+    local x, current = 0, nil
     for i, button in ipairs(bar.buttons) do
-        local show = i == current or not overflow or remaining >= widths[i] + ACTION_GAP
-        button:SetShown(show)
-        if show then
+        button:SetShown(i <= fit)
+        if i <= fit then
             button:ClearAllPoints()
             button:SetPoint("LEFT", bar, "LEFT", x, 0)
-            button:SetWidth(math.max(1, math.min(available, widths[i])))
-            if i ~= current then remaining = remaining - widths[i] - ACTION_GAP end
+            button:SetWidth(math.max(1, math.min(room, widths[i])))
             x = x + button:GetWidth() + ACTION_GAP
+        elseif bar.values[i].value == selected then
+            current = bar.values[i]
         end
     end
-    bar.more:SetShown(overflow)
-    if overflow then
-        bar.more:ClearAllPoints()
-        bar.more:SetPoint("LEFT", bar, "LEFT", x, 0)
+    local more = bar.more
+    more:SetShown(fit < count)
+    P.SetButtonText(more, Tr(current and current.text or bar.moreLabel))
+    if more.SetActive then more:SetActive(current ~= nil) end
+    if fit < count then
+        more:SetWidth(moreWidth)
+        more:ClearAllPoints()
+        more:SetPoint("LEFT", bar, "LEFT", x, 0)
     end
     bar:SetValue(selected)
 end
 
 local function OneRow(ctx, head, opts, width)
     local bar = W.Segment(head, "", opts.values, width, { compact = true })
-    bar.tabWidths = {}
+    bar.tabWidths, bar.moreLabel = {}, opts.moreLabel or "More tabs"
     bar.more = MoreButton(bar, function(menu)
         for i, item in ipairs(bar.values) do
             if not bar.buttons[i]:IsShown() then
                 menu:CreateButton(item.text, function() opts.set(item.value) end)
             end
         end
-    end, opts.moreLabel or "More tabs")
+    end, bar.moreLabel)
+    bar.moreWidth = bar.more:GetWidth()
     function bar:Refresh()
         self:SetValue(opts.get())
         LayoutTabs(self)

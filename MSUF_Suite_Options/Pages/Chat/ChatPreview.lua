@@ -13,7 +13,7 @@ local GEOMETRY
 local Current, Write, Anchor, Scale, Refresh
 local function InitializeActions()
     Refresh = function(ui)
-        if not ui.header:IsVisible() or not ui.ctx.wrapper:IsVisible() then return end
+        if not ui.header:IsVisible() or not ui.ctx.wrapper:IsVisible() then P.ChatPreviewPaint.Diag(ui, "gate closed") return end
         local drag = ui.kit.drag
         if drag and not Current(ui, drag.entry.region) then ui.kit:Cancel() end
         P.ChatPreviewPaint.Refresh(ui)
@@ -25,6 +25,7 @@ local function InitializeActions()
         end
         E.Select(ui, selected and selected:IsVisible() and selected or nil, true)
         if ui.onRefresh then ui.onRefresh() end
+        P.ChatPreviewPaint.Diag(ui, "refresh")
     end
 
     Scale = function(ui, handle)

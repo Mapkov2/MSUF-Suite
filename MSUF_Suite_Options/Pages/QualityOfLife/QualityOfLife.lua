@@ -26,6 +26,41 @@ local function GroupRules(group, source)
     return rules
 end
 
+-- A helper's Style list starts with "Same as Suite style (<style>)": chosen while the helper wears what the
+-- Suite-wide style gives it, and picking it writes those values again. The stored choices stay as they are.
+local SAME_STYLE = 0
+local function SuiteStyleValues(id)
+    local suite, values = P.Suite.DB and P.Suite.DB.suite, {}
+    if suite and P.Suite.SuiteLooks.ApplyToConfig(id, values, suite.globalLook) then return values end
+end
+local RuleRow = P.RuleRow
+function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
+    local row = RuleRow(pageKey, id, rule, keyFn, sectionId)
+    local spec = P.catalog[id]
+    local look = spec and spec.addon == "MSUF_Suite_QualityOfLife" and spec.look
+    if not (row and look and rule.key == look.key and row.kind == "dropdown") then return row end
+    local base, get, set, list = row.values, row.get, row.set, {}
+    row.values = function()
+        local suite = SuiteStyleValues(id)
+        local choice = suite and rule.choices[suite[rule.key]]
+        local first = choice and 1 or 0
+        if choice then list[1] = { value = SAME_STYLE, text = Tr("Same as Suite style") .. " (" .. Tr(choice) .. ")" } end
+        for index = 1, #base do list[first + index] = base[index] end
+        for index = first + #base + 1, #list do list[index] = nil end
+        return list
+    end
+    row.get = function()
+        local suite, value = SuiteStyleValues(id), get()
+        return suite and value == suite[rule.key] and SAME_STYLE or value
+    end
+    row.set = function(value)
+        if tonumber(value) ~= SAME_STYLE then return set(value) end
+        local suite = SuiteStyleValues(id)
+        if suite then P.SetMany(id, suite) end
+    end
+    return row
+end
+
 local function SelectInnervateTarget()
     local name, realm = UnitFullName("target")
     if not P.Suite.PublicText(name) or not P.Suite.Public(realm) then return end
@@ -81,22 +116,35 @@ end
 -- Edit Mode elements that exist only in one setup: the cursor's global
 -- cooldown circle is placed only while it stands on its own.
 local EDIT_READY = { cursorEffects = function() return P.Get("cursorEffects", "gcdDetached") == true end }
--- Search offers the same Move / resize buttons (Menu/SearchActions.lua).
+-- Search lands on each helper's Edit Mode entry (Menu/SearchActions.lua).
 P.QualityOfLifeEditElements = EDIT_ELEMENTS
 
+local EDIT_MODE_LINE, EDIT_MODE_BUTTON = "Position is set in Edit Mode (top right).", "Move / resize in Edit Mode"
+-- A helper's Edit Mode entry as this host shows it, text and kind (its search row reads it: Menu/SearchActions.lua).
+function P.QualityOfLifeEditEntry()
+    if P.MoveToolbar() then return EDIT_MODE_LINE, "label" end
+    return EDIT_MODE_BUTTON, "button"
+end
+-- Stands where a helper's Move button stood and keeps that button's search identity (meta).
+function V.EditModeLine(body, y, width, meta)
+    local line = CreateFrame("Frame", nil, body)
+    line:SetPoint("TOPLEFT", body, "TOPLEFT", 16, y)
+    local text = P.Text(line, EDIT_MODE_LINE, 0, 0, width, P.T.colors.muted)
+    local height = math.max(14, math.ceil(text:GetStringHeight() or 14))
+    line:SetSize(width, height)
+    P.M.RegisterControlMetadata(line, meta, EDIT_MODE_LINE, "label")
+    return y - height - P.T.spacing.md
+end
 
+-- The menu's own Edit Mode button (top right) is the way in; a host without it keeps the helper's button.
 local function AddEditModeAction(ctx, body, id, sectionId, y, width, element)
-    local label = "Move / resize in Edit Mode"
+    local meta = P.Meta(PageFor(id), id, "action.edit", "action", sectionId)
+    if P.MoveToolbar() then return V.EditModeLine(body, y, width, meta) end
     local function Move() P.OpenEditMode(id, element) end
     local function Ready()
         return P.EditModeReady() and S.Status(id) == "Active" and (not EDIT_READY[id] or EDIT_READY[id]())
     end
-    local meta = P.Meta(PageFor(id), id, "action.edit", "action", sectionId)
-    if P.MoveToolbar(label) then
-        P.BindMoveToolbar(PageFor(id), body, label, Move, Ready, meta)
-        return y
-    end
-    P.Button(ctx, body, label, 16, y, width, Move, Ready, meta)
+    P.Button(ctx, body, EDIT_MODE_BUTTON, 16, y, width, Move, Ready, meta)
     return y - ((id == "xpBar" or id == "innervateCue") and BUTTON_STEP - P.T.spacing.xs or BUTTON_STEP)
 end
 
@@ -233,13 +281,13 @@ local function FeatureColors(details, group, sectionId, rules)
 end
 
 -- The settings rows of a feature: its tool actions, the rule grids of its sections, the
--- Edit Mode button and the feature's own extra buttons. Returns the next y. preview: the feature's preview,
+-- Edit Mode entry and the feature's own extra buttons. Returns the next y. preview: the feature's preview,
 -- whose fields replace the rows of preview.inFields (QoLPreviewFields.lua).
 local function BuildSettingRows(ctx, details, group, sectionId, y, width, sections, keywords, preview)
     y = P.BuildNewToolActions(ctx, details, group.id, sectionId, y, width - 32)
     for _, section in ipairs(sections) do
         if P.QoLLayerSection(group.id, section.key) then break end
-        if #sections > 1 and section.source[1] then
+        if #sections > 1 and section.source[1] and section.source[1].sectionTitle ~= group.title then
             local subtitle = P.Text(details, section.source[1].sectionTitle, 16, y, width - 32, P.T.colors.text)
             y = y - math.max(14, math.ceil(subtitle:GetStringHeight() or 14)) - 6
         end

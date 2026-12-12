@@ -59,7 +59,7 @@ Data[#Data + 1] = function(BITS) local BAR, rows = BITS.bar, {}
         rows[#rows + 1] = { "size",
             { K("bar*Slot#Weight"), BAR, details, geometry = "width", requires = "bar*Layout=1" },
             { K("bar*Slot#Scale"), BAR, details, geometry = "size" },
-            { K("bar*Slot#MaxWidth"), BAR, details, number = true, sources = "broker" },
+            { K("bar*Slot#MaxWidth"), BAR, details, number = true, sources = "broker", hint = "H11" },
             { K("bar*Slot#Placement"), BAR, details, basics = true },
         }
         rows[#rows + 1] = { "look",
@@ -68,17 +68,18 @@ Data[#Data + 1] = function(BITS) local BAR, rows = BITS.bar, {}
         rows[#rows + 1] = { "colors",
             { K("bar*Slot#Alpha"), BAR, details, basics = true },
             { K("bar*Slot#Background"), BAR, details },
-            { K("bar*Slot#IconColor"), BAR, details, sources = "broker currency professions specialization hearth crests supplies" },
+            { K("bar*Slot#IconColor"), BAR, details, hint = "H13",
+                sources = "broker currency professions specialization hearth crests supplies" },
         }
         rows[#rows + 1] = { "data",
             { K("bar*Slot#"), BAR, data, basics = true, presence = true, off = 1, editor = "sourcePicker" },
-            { K("bar*Slot#Broker"), BAR, details, basics = true, editor = "brokerPicker", sources = "broker" },
-            { K("bar*Slot#Currency"), BAR, details, basics = true, editor = "currencyPicker", sources = "currency" },
-            { K("bar*Slot#Stat"), BAR, details, basics = true },
+            { K("bar*Slot#Broker"), BAR, details, basics = true, editor = "brokerPicker", sources = "broker", hint = "H11" },
+            { K("bar*Slot#Currency"), BAR, details, basics = true, editor = "currencyPicker", sources = "currency", hint = "H12" },
+            { K("bar*Slot#Stat"), BAR, details, basics = true, sources = "secondaryStat", hint = "H15" },
         }
         rows[#rows + 1] = { "menu",
-            { K("bar*Slot#MenuLabel"), BAR, data, basics = true },
-            { K("bar*Slot#MenuSound"), BAR, data },
+            { K("bar*Slot#MenuLabel"), BAR, data, basics = true, sources = "microMenu", hint = "H14" },
+            { K("bar*Slot#MenuSound"), BAR, data, sources = "microMenu", hint = "H14" },
         }
     end
     return rows
@@ -135,7 +136,7 @@ Data[#Data + 1] = function(BITS) local SHARED, STYLE = BITS.allBars, BITS.style 
     { "shown",
         { "bagBadge", SHARED, "appearance", presence = true, style = true, hint = "H10" },
     },
-    { "text", "Text", "look", STYLE, locked = true, handles = "label" },
+    { "text", "Text", "text", STYLE, locked = true, handles = "label" },
     { "colors",
         { "labelColor", SHARED, "textStyle", requires = "customColors=true", style = true },
         { "valueColor", SHARED, "textStyle", basics = true, requires = "customColors=true", style = true },
@@ -254,6 +255,7 @@ function Data.Layout() return {
         { id = "global" },
         { id = "places", title = "Places" },
         { id = "look", title = "Frame" },
+        { id = "text", title = "Text" },
         { id = "other", title = "Other settings" },
     },
     groupTitles = {
@@ -315,4 +317,9 @@ function Data.Hints() return {
     H7 = { kind = "requires", text = "Shows in the Gold and Session gold tooltips." },
     H8 = { kind = "warning", text = "Bank items are not counted." },
     H10 = { kind = "requires", text = "The bag medallion shows only on horizontal bars." },
+    H11 = { kind = "requires", text = "Works only while \"Data\" is \"Broker plugin\"." },
+    H12 = { kind = "requires", text = "Works only while \"Data\" is \"Currency\"." },
+    H13 = { kind = "requires", text = "Works only for data that shows an icon." },
+    H14 = { kind = "requires", text = "Works only while \"Data\" is \"Micro menu\"." },
+    H15 = { kind = "requires", text = "Works only while \"Data\" is \"Secondary stat\"." },
 } end

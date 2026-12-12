@@ -31,7 +31,7 @@ function Page.ConfirmIconBorder(key, enable, apply)
         or Tr("Turn off the icon border? Icon skins and Masque will stop applying to this bar.")
     P.Confirm("suite.cdm.iconBorder." .. key, prompt, function()
         if not P.Combat() and S.Config(ID) == config then apply() end
-    end)
+    end, Tr(enable and "Turn on" or "Turn off"), Tr("Cancel"))
     P.Refresh()
     return false
 end
@@ -130,10 +130,6 @@ end
 -- The module runs (live bars exist, the simulation can play).
 function Page.Running()
     return S.states[ID].active == true
-end
-function Page.MoveTarget()
-    local slot = Page.selected
-    if Page.IsOn(slot) and Page.Movable(slot) then return slot end
 end
 function Page.BarName(slot)
     local info = Page.SlotInfo(slot)
@@ -331,9 +327,9 @@ function Page.EditorBlocked()
     local ok, reason = S.Availability(ID)
     if not ok then return Suite.StatusText(reason or "Unavailable on this client", Tr) end
     if not S.CooldownManagerBarEntries then
-        if Page.loadFailed then return format(Tr("Cannot load %s: %s"), RUNTIME, Page.loadFailed) end
-        if Suite.Client.IsAddOnLoaded(RUNTIME) then return Tr("The cooldown manager needs an update. Reload the interface.") end
-        return Tr("Open this page out of combat to load the cooldown manager.")
+        if Page.loadFailed then return format(Tr("Cannot load %s: %s"), Tr("Cooldown Manager"), Page.loadFailed) end
+        if Suite.Client.IsAddOnLoaded(RUNTIME) then return Tr("Cooldown Manager needs an update. Reload the interface.") end
+        return Tr("Open this page out of combat to load Cooldown Manager.")
     end
     if not Page.Spec() then return Tr("Your specialization is not known yet.") end
 end

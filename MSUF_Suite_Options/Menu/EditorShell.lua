@@ -74,7 +74,7 @@ local _, P = ...
 --       HostLabels / LinkLabels / HostAvailable(key) for host settings
 --       SuiteFont() (font = "suite" rows), Proxy(proxy, rule), KeyFn(key)
 --       Blocker(ui, part) -> reason, ReasonText(reason): what keeps a part that is on from showing; the
---         inspector says it as "Off because: <setting> >" (a link when the reason is a setting key)
+--         inspector says it as "Set in <setting> >" (a link) when the reason is a setting key, else ReasonText
 --       Hover(ui, partKey, entering) (outline the part in the preview)
 --  3. Its preview (optional): P.EditorShell.Attach(ctx, spec) on page build:
 --       spec.module = "<catalogId>", spec.preview = function(ui, parent) ->

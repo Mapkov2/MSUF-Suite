@@ -134,7 +134,7 @@ local generalRules = {
         "NPC world names also affect enemies and use Blizzard's font."),
     B.Choice("playerGuildNames", "Player guild names", 1, { "Keep Blizzard setting", "Show", "Hide" }),
     B.Choice("playerTitles", "Player titles", 1, { "Keep Blizzard setting", "Show", "Hide" }),
-    B.Bool("protectImport", "Keep current nameplates on full profile import", false),
+    B.Bool("protectImport", "Keep nameplates on full profile import", false),
 }
 if NS.Client.isForever then
     native.levelAppearance = 2
@@ -143,7 +143,7 @@ if NS.Client.isForever then
 end
 B.Section(id, "general", "Basics", generalRules)
 -- The previous setting remains the default for rows with no explicit choice.
-B.Add(id, B.Bool("auraClickthrough", "Let clicks pass through nameplate auras", false), "general", "Basics", { hidden = true })
+B.Add(id, B.Bool("auraClickthrough", "Let clicks pass through all auras", false), "general", "Basics")
 
 B.Section(id, "nativeTextures", "Nameplate textures", {
     B.Texture("nativeHealthFillTexture", "Nameplate health fill texture"),
@@ -154,15 +154,16 @@ B.Section(id, "nativeTextures", "Nameplate textures", {
     B.Color("nativeCastFillColor", "Cast color", "", NS.NameplateStyle.SharedCastColor),
     B.Color("nativeCastLockedColor", "Uninterruptible cast color", "", NS.NameplateStyle.SharedLockedCastColor),
 })
-B.Section(id, "barAbsorbs", "Absorb Display", {
+B.Section(id, "barAbsorbs", "Absorb display", {
     B.Choice("nameplateAbsorbMode", "Absorb (positive)", 1, { "Blizzard", "Shared", "Off" }),
     B.Choice("nameplateHealAbsorbMode", "Absorb (negative)", 1, { "Blizzard", "Shared", "Off" }),
 })
 local function AddEnemyNativeRules(appearance)
-    appearance[#appearance + 1] = B.Choice("enemyTextMode", "Enemy names and health text", 4,
+    appearance[#appearance + 1] = B.Choice("enemyTextMode", "Names and health text", 4,
         { "Keep Blizzard settings", "Always show name + percent", "Always show name + value",
           "Always show name + value and percent", "Name only" })
-    appearance[#appearance + 1] = B.Bool("enemyMirrorHeader", "Show percent left and name right above the health bar", false)
+    appearance[#appearance + 1] = B.Tooltip(B.Bool("enemyMirrorHeader", "Show percent and name above the bar", false),
+        "Percent on the left, name on the right.")
     appearance[#appearance + 1] = B.Choice("enemyRarityIcon", "Blizzard elite / rare icon (all nameplates)", 1,
         { "Keep Blizzard setting", "Show", "Hide" })
 end
@@ -176,7 +177,7 @@ local function AddTargetArrowRules(appearance)
     appearance[#appearance + 1] = B.Choice("enemyTargetDirection", "Single arrow direction", 1,
         { "Right", "Left", "Up", "Down" })
     appearance[#appearance + 1] = B.Number("enemyTargetMarkerSize", "Arrow size", 16, 8, 96)
-    appearance[#appearance + 1] = B.Number("enemyTargetOffsetX", "Arrow X (0 = outside left edge)", 0, -POSITION_LIMIT, POSITION_LIMIT)
+    appearance[#appearance + 1] = B.Tooltip(B.Number("enemyTargetOffsetX", "Arrow X", 0, -POSITION_LIMIT, POSITION_LIMIT), "0 = outside the left edge.")
     appearance[#appearance + 1] = B.Number("enemyTargetOffsetY", "Arrow Y", 0, -POSITION_LIMIT, POSITION_LIMIT)
     appearance[#appearance + 1] = B.Number("enemyTargetPrimaryOffsetX", "Primary target arrow X", 0, -POSITION_LIMIT, POSITION_LIMIT)
     appearance[#appearance + 1] = B.Number("enemyTargetPrimaryOffsetY", "Primary target arrow Y", 0, -POSITION_LIMIT, POSITION_LIMIT)
@@ -212,15 +213,15 @@ local function AddFriendlyRules(appearance)
     end
     local friendlyCastFont = B.Font("friendlyCastFont", "Friendly cast font")
     for _, rule in ipairs({
-        B.Number("friendlyCastWidthDelta", "Width offset (px)", 0, -30, 160),
-        B.Number("friendlyCastHeight", "Friendly castbar height (0 = automatic)", 0, 0, 48),
-        B.Number("friendlyCastIconSize", "Friendly spell icon size (0 = automatic)", 0, 0, 72),
+        B.Number("friendlyCastWidthDelta", "Width adjustment (px)", 0, -30, 160),
+        B.Tooltip(B.Number("friendlyCastHeight", "Friendly castbar height (px)", 0, 0, 48), "0 = automatic."),
+        B.Tooltip(B.Number("friendlyCastIconSize", "Friendly spell icon size (px)", 0, 0, 72), "0 = automatic."),
         B.Bool("friendlyCastTextEnabled", "Customize friendly cast text", false),
         B.Bool("friendlyCastTimeEnabled", "Show friendly cast time", true),
         B.Choice("friendlyCastTimeFormat", "Friendly cast time format", 1, { "Remaining time", "Elapsed / total" }),
         B.Bool("friendlyCastCustomFont", "Override friendly cast font", true),
         B.Bool("friendlyCastTextShadow", "Friendly cast text shadow", false),
-        B.Number("friendlyCastSize", "Friendly cast text size (0 = Blizzard)", 11, 0, 32),
+        B.Tooltip(B.Number("friendlyCastSize", "Friendly cast text size", 11, 0, 32), "0 = Blizzard's size."),
         B.Choice("friendlyCastOutline", "Friendly cast text outline", 4, NS.NameplateStyle.OutlineLabels),
         friendlyCastFont,
     }) do appearance[#appearance + 1] = rule end
@@ -258,11 +259,11 @@ local function Side(prefix, title, size)
         B.Bool(prefix .. "TextEnabled", "Customize nameplate text", true),
         B.Bool(prefix .. "LevelEnabled", "Show unit level",
             prefix == "enemy" and NS.Client.isForever),
-        B.Number(prefix .. "LevelSize", "Level number size (0 = Blizzard)", 0, 0, 32),
+        B.Tooltip(B.Number(prefix .. "LevelSize", "Level number size", 0, 0, 32), "0 = Blizzard's size."),
         B.Choice(prefix .. "LevelAnchor", "Level number anchor", 1, NS.NameplateStyle.AnchorLabels),
-        B.Bool(prefix .. "CustomFont", "Override Blizzard font (empty font = MSUF)", true),
+        B.Tooltip(B.Bool(prefix .. "CustomFont", "Override Blizzard font", true), "An empty font uses the MSUF font."),
         B.Bool(prefix .. "TextShadow", "Text shadow", prefix == "friendly"),
-        B.Number(prefix .. "NameSize", "Name font size (0 = Blizzard)", size, 0, 32),
+        B.Tooltip(B.Number(prefix .. "NameSize", "Name font size", size, 0, 32), "0 = Blizzard's size."),
         B.Choice(prefix .. "TextOutline", "Name and health text outline", 4,
             NS.NameplateStyle.OutlineLabels),
         font,
@@ -299,7 +300,7 @@ local function Side(prefix, title, size)
         appearance[#appearance + 1] = B.Number("enemyQuestMarkerSize", "Quest marker size", 15, 8, 48)
         appearance[#appearance + 1] = B.Number("enemyQuestOffsetX", "Quest marker X", -14, -POSITION_LIMIT, POSITION_LIMIT)
         appearance[#appearance + 1] = B.Number("enemyQuestOffsetY", "Quest marker Y", 0, -POSITION_LIMIT, POSITION_LIMIT)
-        appearance[#appearance + 1] = B.Number("enemyHealthTextSize", "Health text size (0 = Blizzard)", 11, 0, 32)
+        appearance[#appearance + 1] = B.Tooltip(B.Number("enemyHealthTextSize", "Health text size", 11, 0, 32), "0 = Blizzard's size.")
         appearance[#appearance + 1] = B.Choice("enemyPreviewRole", "Enemy preview type", 1,
             NS.NameplateStyle.RoleLabels)
     end
@@ -351,15 +352,15 @@ auraRules[#auraRules + 1] = B.Choice("friendlyNpcDebuffs", "Friendly NPC debuffs
 auraRules[#auraRules + 1] = B.Choice("auraScaleMode", "Aura icon size", 1,
     { "Keep Blizzard setting", "Customize" })
 auraRules[#auraRules + 1] = B.Number("auraScalePercent", "Aura icon size (%)", 100, 70, 140, 10)
-auraRules[#auraRules + 1] = B.Tooltip(B.Number("auraDebuffPadding", "Debuff padding", -1, -1, 50),
-    "Distance above the name or health bar; -1 uses the game setting.")
+auraRules[#auraRules + 1] = B.Tooltip(B.Number("auraDebuffPadding", "Space above debuffs", -1, -1, 50),
+    "Distance above the name or health bar; -1 = game setting.")
 B.Section(id, "auras", "Auras", auraRules)
 for _, group in ipairs(NS.NameplateStyle.AuraGroups) do
     NS.SuiteCatalog[id].rules[group.key .. "AuraMode"].hidden = true
 end
 
 B.Section(id, "auraColors", "DoT health colors", {
-    B.Bool("auraColorsEnabled", "Color enemy health by your DoTs", false),
+    B.Bool("auraColorsEnabled", "Color health by your DoTs", false),
     B.Color("auraColorsAll", "All selected DoTs", "48af97"),
     B.Bool("auraColorsNoneEnabled", "Warn when no selected DoT is active", false),
     B.Color("auraColorsNone", "No selected DoT", "d9ab4b"),
@@ -386,19 +387,19 @@ B.Section(id, "signals", "Blizzard indicators", {
     B.Choice("softTargetIconGate", "Soft target icon on nameplates", 1,
         { "Keep Blizzard setting", "Show", "Hide" }),
     B.Choice("selectionBorder", "Target and focus border", 1, { "Keep Blizzard setting", "Custom colors", "Hide", "On" }),
-    B.Color("selectionTargetColor", "Target border", "ffffff"),
-    B.Color("selectionFocusColor", "Focus border", "ff66ff"),
+    B.Color("selectionTargetColor", "Target border color", "ffffff"),
+    B.Color("selectionFocusColor", "Focus border color", "ff66ff"),
     B.Choice("selectionDim", "Dim other nameplates", 1, { "Keep Blizzard setting", "Custom strength", "Off", "On" }),
     B.Number("selectionDimPercent", "Dim strength (%)", 50, 0, 100, 5),
-    B.Bool("mouseoverHighlight", "Highlight the nameplate under the mouse", false),
-    B.Color("mouseoverHighlightColor", "Mouseover highlight", "ffffff"),
+    B.Bool("mouseoverHighlight", "Brighten the health bar under the mouse", false),
+    B.Color("mouseoverHighlightColor", "Mouseover brightening color", "ffffff"),
 })
 
-B.Section(id, "frameOutline", "Frame Outline", {
-    B.Choice("enemyOutlineMode", "Frame Outline", 1, { "Current appearance", "Blizzard", "Custom", "Off" }),
-    B.Choice("friendlyOutlineMode", "Frame Outline", 1, { "Current appearance", "Blizzard", "Custom", "Off" }),
+B.Section(id, "frameOutline", "Frame outline", {
+    B.Choice("enemyOutlineMode", "Frame outline", 1, { "Current appearance", "Blizzard", "Custom", "Off" }),
+    B.Choice("friendlyOutlineMode", "Frame outline", 1, { "Current appearance", "Blizzard", "Custom", "Off" }),
 })
-B.Section(id, "highlightBorders", "Highlight Borders", {
+B.Section(id, "highlightBorders", "Highlight borders", {
     B.Choice("castTargetHighlightStyle", "Cast target highlight style", 1, { "Suite", "Blizzard" }),
     B.Bool("highlightTarget", "Target", false),
     B.Bool("highlightFocus", "Focus", false),
@@ -407,9 +408,9 @@ B.Section(id, "highlightBorders", "Highlight Borders", {
     B.Bool("highlightMouseover", "Mouseover", false),
     B.Number("highlightBorderSize", "Highlight border thickness", 2, 1, 30),
     B.Bool("highlightPriority", "Custom highlight priority", false),
-    B.String("highlightOrder", "Priority Order", "1234", 4),
-    B.Color("highlightAggroColor", "Aggro border", "ff5252"),
-    B.Color("highlightMouseoverColor", "Mouseover border", "ffffff"),
+    B.String("highlightOrder", "Priority order", "1234", 4),
+    B.Color("highlightAggroColor", "Aggro border color", "ff5252"),
+    B.Color("highlightMouseoverColor", "Mouseover border color", "ffffff"),
 })
 NS.SuiteCatalog[id].rules.highlightOrder.hidden = true
 NS.SuiteCatalog[id].rules.highlightAggroOverride.hidden = true
@@ -498,7 +499,7 @@ B.Section(id, "enemyPower", "Enemy power bar", {
     B.Choice("enemyPowerSource", "Displayed resource", 1, { "Current resource", "Mana", "Rage", "Focus", "Energy", "Runic Power" }),
     B.Bool("enemyPowerEmbed", "Embed into health", false),
     B.Bool("enemyPowerDetached", "Detach from frame", false),
-    B.Number("enemyPowerDetachedWidth", "Detached width (0 = match health)", 0, 0, 800),
+    B.Tooltip(B.Number("enemyPowerDetachedWidth", "Detached width (px)", 0, 0, 800), "0 = same as the health bar."),
     B.Number("enemyPowerDetachedHeight", "Detached height", 6, 2, 80),
     B.Number("enemyPowerDetachedLayer", "Detached layer", 6, 0, 30),
     B.Bool("enemyPowerBorder", "Power bar border", false),
@@ -512,7 +513,7 @@ B.Section(id, "enemyPower", "Enemy power bar", {
     B.Bool("enemyPowerByType", "Color enemy power by resource type", true),
     B.Color("enemyPowerColor", "Enemy power fallback color", "337be6"),
     B.Color("enemyPowerBackgroundColor", "Enemy power background color", "10151d"),
-    B.Number("enemyPowerBackgroundAlpha", "Enemy power background opacity (%)", 80, 0, 100, 5),
+    B.Number("enemyPowerBackgroundAlpha", "Enemy power background color opacity (%)", 80, 0, 100, 5),
 })
 
 local toggles = {}
@@ -537,12 +538,12 @@ local castRules = {
     B.Bool("enemyCastTextEnabled", "Customize cast text", true),
     B.Bool("enemyCastTimeEnabled", "Show cast time", true),
     B.Choice("enemyCastTimeFormat", "Cast time format", 1, { "Remaining time", "Elapsed / total" }),
-    B.Number("enemyCastWidthDelta", "Width offset (px)", 0, -30, 160),
-    B.Number("enemyCastHeight", "Castbar height (0 = automatic)", 0, 0, 48),
-    B.Number("enemyCastIconSize", "Spell icon size (0 = automatic)", 0, 0, 72),
-    B.Bool("enemyCastCustomFont", "Override Blizzard cast font (empty font = MSUF)", true),
+    B.Number("enemyCastWidthDelta", "Width adjustment (px)", 0, -30, 160),
+    B.Tooltip(B.Number("enemyCastHeight", "Castbar height (px)", 0, 0, 48), "0 = automatic."),
+    B.Tooltip(B.Number("enemyCastIconSize", "Spell icon size (px)", 0, 0, 72), "0 = automatic."),
+    B.Tooltip(B.Bool("enemyCastCustomFont", "Override Blizzard cast font", true), "An empty font uses the MSUF font."),
     B.Bool("enemyCastTextShadow", "Cast text shadow", false),
-    B.Number("enemyCastSize", "Cast text size (0 = Blizzard)", 11, 0, 32),
+    B.Tooltip(B.Number("enemyCastSize", "Cast text size", 11, 0, 32), "0 = Blizzard's size."),
     B.Choice("enemyCastOutline", "Cast text outline", 4,
         NS.NameplateStyle.OutlineLabels),
     castFont,
@@ -591,7 +592,7 @@ local function AddTextDisplayRules()
         local anchors = { "Default position" }
         for _, label in ipairs(NS.AnchorLabels) do anchors[#anchors + 1] = label end
         textDisplay[#textDisplay + 1] = B.Choice(side .. "NameRelativeAnchor", "Anchor", 1, anchors)
-        TextVisibility(side .. "HealthText", "Show HP text")
+        TextVisibility(side .. "HealthText", "Show health text")
     end
     TextVisibility("enemyPowerText", "Show power text")
     textDisplay[#textDisplay + 1] = B.Number("friendlyHealthTextSize", "Font size", 0, 0, 32)
@@ -620,7 +621,7 @@ local function AddCastPresentationRules()
             rule.requiresChoice = { key = "enemyCastEnabled", values = { [1] = true, [2] = true } }
             cast[#cast + 1] = rule
         end
-        Add(B.Choice(prefix .. "WidthMode", "Width mode", 1, { "Nameplate width with offset", "Same as health bar", "Manual width" }))
+        Add(B.Choice(prefix .. "WidthMode", "Width mode", 1, { "Nameplate width plus adjustment", "Same as health bar", "Manual width" }))
         local manual = B.Number(prefix .. "ManualWidth", "Manual width", 160, 30, 600)
         Add(manual)
         spec.rules[prefix .. "WidthDelta"].castWidthMode = 1
@@ -629,7 +630,7 @@ local function AddCastPresentationRules()
         Add(B.Bool(prefix .. "IconBorder", "Show icon border", false))
         Add(B.Number(prefix .. "IconBorderSize", "Border thickness", 1, 1, 6), prefix .. "IconBorder")
         Add(B.Color(prefix .. "IconBorderColor", "Icon border color", "000000"), prefix .. "IconBorder")
-        Add(B.Number(prefix .. "TimeSize", "Time text size (0 = spell text)", 0, 0, 48), prefix .. "TimeEnabled")
+        Add(B.Tooltip(B.Number(prefix .. "TimeSize", "Time text size", 0, 0, 48), "0 = same as the spell text."), prefix .. "TimeEnabled")
     end
     B.Section(id, "castPresentation", "Castbar", cast)
 end

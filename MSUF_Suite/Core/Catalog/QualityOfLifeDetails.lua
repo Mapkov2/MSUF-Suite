@@ -5,8 +5,8 @@ local Number, Bool, Choice = B.Number, B.Bool, B.Choice
 
 B.Add("waypoints", Bool("chatLinks", "Make /way coordinates clickable in chat"),
     "waypoint_command", "Waypoint command")
-B.Add("dailyComfort", Bool("rememberMapView", "Restore the last world map view in the same zone"),
-    "daily_cvars", "Map, screen and sound")
+B.Add("dailyComfort", B.Tooltip(Bool("rememberMapView", "Restore the last world map view"),
+    "In the same zone, the world map opens where you left it."), "daily_cvars", "Map, screen and sound")
 B.Section("dailyComfort", "daily_moments", "Screenshots and logout", {
     Bool("screenshotLevel", "Take a screenshot on level-up"),
     Bool("screenshotAchievement", "Take a screenshot on earning an achievement"),
@@ -38,14 +38,17 @@ B.Section("threatMeter", "threat_meter", "Threat meter", {
     Bool("includePets", "List group pets"),
     Choice("numberMode", "Shown value", 1, { "Threat points", "Share of the tank's threat", "Share of your pull threshold" }),
     Bool("showThreshold", "Mark where you would pull aggro", true),
-    Number("pullAlert", "Alert sound at this share of your pull threshold (%, 0 = off)", 0, 0, 100, 5),
-    Number("rows", "Rows shown", 6, 1, 20), Number("width", "Width", 260, 140, 600),
-    Number("rowHeight", "Row height", 20, 10, 40), Number("fontSize", "Font size", 11, 8, 24),
+    B.Tooltip(Number("pullAlert", "Pull warning sound at (%)", 0, 0, 100, 5),
+        "Plays a sound when your threat reaches this share of your pull threshold; 0 = off."),
+    Number("rows", "Rows shown", 6, 1, 20), Number("width", "Width (px)", 260, 140, 600),
+    Number("rowHeight", "Row height (px)", 20, 10, 40), Number("fontSize", "Font size", 11, 8, 24),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Number("mainX", "Main window X", 350, -4000, 4000), Number("mainY", "Main window Y", -150, -3000, 3000),
     Number("focusX", "Focus window X", 350, -4000, 4000), Number("focusY", "Focus window Y", 100, -3000, 3000),
 })
 NS.AddQoLTextStyle("threatMeter", "threat_meter", "Threat meter", 80)
+-- MSUF Edit Mode's popup sets each window's X and Y; the rules stay for the movers, profile import and undo.
+for _, key in ipairs({ "mainX", "mainY", "focusX", "focusY" }) do NS.SuiteCatalog.threatMeter.rules[key].hidden = true end
 B.Module("flightTimer", {
     title = "Flight Route Timer (Forever)", description = "Learn flight-master route times, show the route and request landing at the next stop.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
@@ -89,7 +92,7 @@ NS.SuiteCatalog.flightTimer.look = {
     end,
 }
 B.Section("flightTimer", "flight_bar", "Timer bar", {
-    Choice("barLook", "MSUF style", 2, { "Modern", "MSUF Forever" }),
+    Choice("barLook", "Style", 2, { "Modern", "MSUF Forever" }),
     Number("barHeight", "Bar height", 4, 2, 16),
     B.Color("barColor", "Bar color", NS.FlightBarLooks[2].barColor),
     B.Texture("barTexture", "Bar texture"),
@@ -138,9 +141,9 @@ B.Section("glimmer", "glimmer_objects", "Glimmer objects", {
 B.Section("glimmer", "glimmer_appearance", "Glimmer appearance", {
     Choice("style", "Effect", 3, { "Glow", "Ring", "Sparkles", "Beam", "Brackets" }),
     B.Color("color", "Effect color", "ffd166"),
-    Number("size", "Effect size", 80, 24, 200, 4),
-    Number("opacity", "Effect opacity", 85, 10, 100, 5),
-    Number("offsetY", "Vertical offset", -20, -120, 120, 2),
+    Number("size", "Effect size (px)", 80, 24, 200, 4),
+    Number("opacity", "Effect opacity (%)", 85, 10, 100, 5),
+    Number("offsetY", "Effect Y (px)", -20, -120, 120, 2),
     Bool("pulse", "Pulse effect", true),
 })
 
@@ -164,9 +167,9 @@ B.Section("characterExtras", "character_extras", "Summary beside the character s
 })
 B.Section("characterExtras", "character_model", "On the character sheet", {
     Bool("modelDurability", "Total durability on the character model"),
-    Number("modelDurabilityX", "Durability text X offset", 0, -200, 200),
-    Number("modelDurabilityY", "Durability text Y offset", -150, -250, 250),
-    Number("slotIconCrop", "Crop gear slot icons on the character and Inspect sheets (%)", 0, 0, 20),
+    Number("modelDurabilityX", "Durability text X", 0, -200, 200),
+    Number("modelDurabilityY", "Durability text Y", -150, -250, 250),
+    B.Tooltip(Number("slotIconCrop", "Crop gear slot icons (%)", 0, 0, 20), "On the character and Inspect sheets."),
 })
 B.Section("characterExtras", "character_flyouts", "Equipment choices", {
     Bool("choiceItemLevels", "Item levels on equipment choices", true),
@@ -185,7 +188,7 @@ B.Module("merchantList", {
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", available = RetailExtras,
 })
 B.Section("merchantList", "merchant_list", "Merchant list", {
-    Number("rowHeight", "Offer row height", 44, 36, 72),
+    Number("rowHeight", "Offer row height (px)", 44, 36, 72),
     Bool("hideKnownOffers", "Hide already known recipes and collectibles", false),
 })
 B.Module("merchantQuestNeeds", {
@@ -238,8 +241,8 @@ B.Section("tooltipDetails", "tooltip_details", "Tooltip details", {
     Bool("hideHealth", "Hide unit tooltip health bar"),
     Bool("maxStack", "Item maximum stack", true),
     Bool("iconID", "Item and spell icon file IDs"),
-    B.Tooltip(Choice("borderColor", "Tooltip border color", 1, { "Keep", "Item quality", "Class or reaction", "Both" }),
-        "Quality color for items, class or reaction color for units; Keep leaves the border as it is."),
+    B.Tooltip(Choice("borderColor", "Tooltip border color", 1, { "Same as Tooltip frame", "Item quality", "Class or reaction", "Both" }),
+        "Quality color for items, class or reaction color for units, or the Tooltip frame's border color."),
     B.Tooltip(Bool("hideFaction", "Hide the faction line"), HIDDEN_LINE),
     B.Tooltip(Bool("hidePvP", "Hide the PvP line"), HIDDEN_LINE),
     B.Tooltip(Bool("hideRealm", "Hide realm names"), HIDDEN_LINE),
@@ -285,17 +288,17 @@ B.Module("popupAttention", {
     editElement = "popup",
 })
 B.Section("popupAttention", "popup_attention", "Dialogs", {
-    Bool("skin", "Suite look for Blizzard dialogs"),
+    Bool("skin", "Suite style for Blizzard dialogs"),
     Bool("dialogFont", "Suite font for dialog text"),
     Number("fontSize", "Dialog text size", 14, 8, 24),
-    Number("minHeight", "Minimum dialog height (0 keeps Blizzard's height)", 0, 0, 360),
+    B.Tooltip(Number("minHeight", "Minimum dialog height (px)", 0, 0, 360), "0 = Blizzard's height."),
     Bool("move", "Custom dialog position"),
     Number("x", "Dialog X", 0, -4000, 4000),
     Number("y", "Dialog Y", 160, -3000, 3000),
 })
 B.Section("popupAttention", "popup_revive", "Resurrection offers", {
     Choice("reviveCue", "Mark resurrection offers", 2, { "No mark", "Colored frame", "Colored frame and sound" }),
-    Bool("reviveButton", "Frame the accept button of resurrection offers", true),
+    Bool("reviveButton", "Frame the offer's accept button", true),
 })
 B.Section("popupAttention", "popup_toasts", "Loot toasts", {
     Bool("lootQualityName", "Write the item quality on loot toasts", true),
@@ -322,7 +325,7 @@ B.Module("bnetToast", {
     editElement = "toast",
 })
 B.Section("bnetToast", "bnet_toast", "Battle.net toast", {
-    Choice("look", "Toast style", 1,
+    Choice("look", "Style", 1,
         { "Blizzard", "Midnight Blue", "Midnight Dark", "MSUF Forever", "Clean Modern", "Class Style" }),
     Number("opacity", "Background opacity (%)", 92, 20, 100, 5),
     Bool("accent", "Accent stripe on the left", true),
@@ -332,7 +335,7 @@ B.Section("bnetToast", "bnet_toast", "Battle.net toast", {
     B.Font("font", "Font"),
     Number("fontSize", "Toast text size", 12, 9, 16),
     Bool("moved", "Custom toast position"),
-    Choice("point", "Screen anchor", 7, NS.AnchorLabels),
+    Choice("point", "Anchor on screen", 7, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 0, -3000, 3000),
 })

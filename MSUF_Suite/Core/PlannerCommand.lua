@@ -3,7 +3,7 @@ local S = NS.Suite
 
 function S.OpenPlanner()
     if NS.InCombat() then
-        NS.Print(NS.Text("Unavailable on this client or in combat."))
+        NS.Print(NS.Text("Not available in combat."))
         return false
     end
     local planner = S.PlanningTools
@@ -17,4 +17,5 @@ function S.OpenPlanner()
 end
 
 SLASH_MSUFPLANNER1 = "/plan"
+SLASH_MSUFPLANNER2 = "/msufplan"
 SlashCmdList.MSUFPLANNER = function() S.OpenPlanner() end

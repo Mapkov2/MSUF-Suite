@@ -18,8 +18,9 @@ function Editors.auraSize(env, row, spec)
     local modeKey, valueKey = spec.keys[1], spec.keys[2]
     local rule, mode = Rows.Rule(valueKey), Rows.Rule(modeKey)
     if not (rule and mode) then return Rows.CatalogRow(env, row, spec) end
-    local y = Rows.NumberField(env, row, { label = Tr("Aura icon size (%, 0 = Blizzard)"), min = 0, max = rule.max,
-        step = rule.step, enabled = function() return P.RuleEnabled(ID, mode) end,
+    local y = Rows.NumberField(env, row, { label = Tr("Aura icon size (%)"), min = 0, max = rule.max, step = rule.step,
+        off = 0, offLabel = Tr("Blizzard"), isOff = function() return P.Get(ID, modeKey) ~= 2 end,
+        enabled = function() return P.RuleEnabled(ID, mode) end,
         get = function() return P.Get(ID, modeKey) == 2 and P.Get(ID, valueKey) or 0 end,
         set = function(value)
             if value == 0 then return P.Set(ID, modeKey, 1) end
@@ -130,43 +131,32 @@ function Editors.barLook(env, row, spec)
     return y
 end
 
--- A shape setting of a plate type, and under it the same setting for every plate type. MSUF's Bars page had one
--- Nameplates switch and one cut direction that wrote every type at once; the keys and values are the same
--- (NameplateBarTextures.EveryType). The switch reads on while every type has the shape on.
-local function EveryPlateType(legacy, isSwitch)
+-- A shape setting of a plate type, and under it an action that gives every plate type this type's value. MSUF's Bars
+-- page had one Nameplates switch and one cut direction that wrote every type at once; the keys and values are the
+-- same (NameplateBarTextures.EveryType). It overwrites the other types' own choice, so it asks first.
+local function EveryPlateType(legacy)
     return function(env, row, spec)
         local textures = P.NameplateBarTextures
         local keys, y = textures.Expand({ legacy }), Rows.CatalogRow(env, row, spec)
-        local rule = Rows.Rule(keys[1])
+        local key = spec.keys[1]
+        local rule = Rows.Rule(key)
         if not rule or #keys < 2 then return y end
-        local data = { id = "every." .. legacy, kind = isSwitch and "toggle" or "dropdown",
-            label = Tr(isSwitch and "On for every plate type" or "Cut direction for every plate type") }
-        if isSwitch then
-            data.get = function() return textures.AllOn(keys) end
-            data.set = function(value) textures.EveryType(keys, value == true) end
-        else
-            data.values = function()
-                local values = {}
-                for index, choice in ipairs(rule.choices) do values[index] = { value = index, text = Tr(choice) } end
-                return values
-            end
-            data.get = function() return P.Get(ID, keys[1]) end
-            data.set = function(value) textures.EveryType(keys, tonumber(value) or rule.default) end
+        local function Ask()
+            if P.Combat() then return end
+            P.Confirm("nameplates-every-" .. legacy, Tr("Use this \"%s\" on all plate types? Their own choice is replaced."):format(Tr(rule.label)),
+                function() textures.EveryType(keys, P.Get(ID, key)) end, Tr("Apply"), Tr("Cancel"))
         end
-        local frame = CreateFrame("Frame", nil, row.frame)
-        frame:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 0, y)
-        frame:SetSize(env.width, 30)
-        local grid = P.W.SettingsRows(env.ctx, frame, { x = 16, y = 0, width = env.controlWidth, columns = 1, rows = { data } })
-        for _, widget in ipairs(grid.list) do row.widgets[#row.widgets + 1] = widget end
-        local control = grid.controls[data.id]
-        M.TrackRefresh(env.ctx, function() control:SetEnabled(not P.Combat() and P.RuleEnabled(ID, rule) == true) end)
-        return y + grid.bottomY
+        local button = P.Button(env.ctx, row.frame, "Apply to all plate types", 16, y, math.min(env.controlWidth, 240), Ask, nil,
+            P.Meta(PAGE, ID, "action.every." .. legacy, "action", env.sectionId))
+        row.widgets[#row.widgets + 1] = button
+        M.TrackRefresh(env.ctx, function() button:SetEnabled(not P.Combat() and P.RuleEnabled(ID, rule) == true) end)
+        return y - 34
     end
 end
-Editors.slantedAll = EveryPlateType("enemySlantedHealth", true)
-Editors.roundedAll = EveryPlateType("roundedHealth", true)
+Editors.slantedAll = EveryPlateType("enemySlantedHealth")
+Editors.roundedAll = EveryPlateType("roundedHealth")
 -- The slanted bar's cut direction: its own (hidden) choice rule.
-Editors.slantedCut = EveryPlateType("slantedDirection", false)
+Editors.slantedCut = EveryPlateType("slantedDirection")
 
 -- MSUF's interrupt-ready glow: a host setting, shown with the way there,
 -- and the way to MSUF's shared castbar settings (interrupt shake and look).

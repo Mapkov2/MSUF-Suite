@@ -14,11 +14,21 @@ function V.FeatureTitle(group)
     return title
 end
 
+-- A helper of the other client (its title's client suffix) gives the one N12 reason; any other reason
+-- (class, addon, conflict) stays its own.
+local function UnavailableReason(group, why)
+    local client, forever = group.title:match(" %((%a+)[^)]*%)$"), P.Suite.Client.isForever
+    if client == "Retail" and forever or client == "Forever" and not forever then return Tr("Not available on this client.") end
+    return P.Suite.StatusText(why, Tr)
+end
+
+-- An unavailable helper's title is muted, with the reason after it.
 local function RefreshTitle(ctx, group, label)
     P.M.TrackRefresh(ctx, function()
         local ok, why = P.Available(group.id)
         local title = V.FeatureTitle(group)
-        if not ok and why then title = Tr("%s: %s"):format(title, P.Suite.StatusText(why, Tr)) end
+        if not ok and why then title = Tr("%s: %s"):format(title, UnavailableReason(group, why)) end
+        label:SetAlpha(ok and 1 or 0.55)
         P.SetTranslatedText(label, title)
     end)
 end

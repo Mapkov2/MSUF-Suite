@@ -47,11 +47,11 @@ local function BuildPreview(page, anchor)
     status:SetPoint("BOTTOMLEFT", 16, 16)
     O.TrackRefresh(function()
         local current = NS.Typography.GetStatus()
-        local state = L["OFF"]
+        local state = L["Off"]
         if current.enabled then
-            state = current.error and L["ERROR: %s"]:format(current.error) or L["ACTIVE"]
+            state = current.error and L["Error: %s"]:format(current.error) or L["Active"]
         end
-        status:SetText(L["%s  |  %d Blizzard FontObjects  |  %d direct text frames"]:format(
+        status:SetText(L["%s  |  %d Blizzard font styles  |  %d single text lines"]:format(
             state, current.fontObjects or 0, current.directFrames or 0))
         O.SetTextColor(status, current.error and "danger" or current.enabled and "success" or "muted")
     end)

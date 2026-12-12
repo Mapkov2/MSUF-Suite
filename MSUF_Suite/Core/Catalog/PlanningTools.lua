@@ -6,8 +6,8 @@ B.Module("planningTools", {
     optIn = true, defaultEnabled = false, page = "suite_hud",
 })
 B.Section("planningTools", "planning_tools", "Adventure Planner", {
-    B.Bool("weekly", "Remember weekly progress on visited characters", true),
-    B.Bool("preparation", "Offer a personal preparation check on ready checks", true),
+    B.Bool("weekly", "Remember each character's weekly progress", true),
+    B.Bool("preparation", "Offer a preparation check on ready checks", true),
     B.Bool("loadouts", "Check saved loadouts for this instance", true),
     B.Bool("raidHistory", "Show the saved raid archive", true),
     B.Bool("entryNotes", "Remind me about notes for this instance", true),

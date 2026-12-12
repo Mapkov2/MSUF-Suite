@@ -24,18 +24,6 @@ local function QuestPreview()
     end
 end
 
-local function EditMode(id, element)
-    return { "Move in Edit Mode", function() P.MoveOnScreen(id, element) end,
-        function() return P.EditModeReady() and S.Status(id) == "Active" end, key = "edit" }
-end
-
--- A catalog module's own Edit Mode mover (the Additional displays: experience, flight, notices).
-local function OwnEditMode(id)
-    local entry = S.catalog[id]
-    if not (entry and entry.editElement) then return nil end
-    return EditMode(id, entry.editElement)
-end
-
 -- Every planner area this client supports, after the window itself (base: one button per planner section).
 local function PlannerActions()
     local list = { { "Open Adventure planner", function() P.OpenPlanner("characters") end, nil, key = "openPlanner" } }
@@ -48,21 +36,18 @@ local function PlannerActions()
     return list
 end
 
+-- The displays move in MSUF Edit Mode (the menu's own Edit Mode button, top right): no tab lists a mover.
 local ACTIONS = {
-    objectives = function() return { EditMode("objectives", "tracker"), P.PlannerAction("raid") } end,
-    announcements = function() return { EditMode("announcements", "banner") } end,
+    objectives = function() return { P.PlannerAction("raid") } end,
     questProgress = function()
         return { { "Preview quest progress", QuestPreview,
-            function() return Active("questProgress") ~= nil and not P.Combat() end, key = "preview" }, EditMode("questProgress", "notices") }
+            function() return Active("questProgress") ~= nil and not P.Combat() end, key = "preview" } }
     end,
     planningTools = PlannerActions,
     xpBar = function()
-        return { OwnEditMode("xpBar"), { "Reset session", function() S.ResetXPSession() end,
+        return { { "Reset session", function() S.ResetXPSession() end,
             function() return S.Status("xpBar") == "Active" and not P.Combat() end, key = "resetSession" } }
     end,
-    skyriding = function() return { OwnEditMode("skyriding") } end,
-    flightTimer = function() return { OwnEditMode("flightTimer") } end,
-    lootToastFilter = function() return { OwnEditMode("lootToastFilter") } end,
     characterPanel = function()
         return { { "Reset field order", function() P.CharacterPanelEditor.ResetOrder() end, nil, key = "resetOrder" } }
     end,

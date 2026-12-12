@@ -276,6 +276,10 @@ local function EnsureRow(mod, ui, panel, group, spec)
         row = mod.rows.Build(env, spec)
         row.indent = indent
         group.rows[cacheKey] = row
+        -- A shared setting shown here too keeps its one search identity at home (registry Borrow).
+        if mod.registry.HomeOf(spec.keys[1]) ~= panel.part then
+            for _, widget in ipairs(row.widgets) do HM.ExcludeFromSearch(widget, panel.frame) end
+        end
     end
     row.spec, row.keys = spec, spec.keys
     for _, key in ipairs(spec.keys) do panel.rowByKey[key] = row end

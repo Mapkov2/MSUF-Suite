@@ -8,7 +8,7 @@ local _, P = ...
 -- Handles(registry)[handle id] = {
 --     part = the registry part it selects;
 --     move = { x = key, y = key }: drag and arrow keys write them; screen = true: screen offsets (exact numbers
---         in the selection bar and "Move in Edit Mode"; the sample has no screen to drag on); docked = the gap
+--         in the selection bar; on screen MSUF Edit Mode moves it; the sample has no screen to drag on); docked = the gap
 --         below the dock (the "Gap" field, open while the setting dockedWhen is on);
 --     resize = { width = key, height = key, size = key }: grips; font = true: size is a font size (the grip
 --         scales the text); layer = key: z-order; grow = the point that stays while a grip resizes (the

@@ -2,13 +2,11 @@ local _, P = ...
 -- The Tooltips preview's tools: the shared preview toolbar (Menu/PreviewToolbar.lua) over the
 -- sample. The tab decides the sample (TooltipsPreviewHooks.lua OnScope); the Sample menu holds what
 -- the tab leaves open: the kind's variant (a consumable, a mount spell, a player on a mount),
--- combat restrictions, and where the tooltip is placed. Then the layer shortcut and, on All
--- tooltips, Move in Edit Mode for the fixed corner. Built once; the toolbar repaints after a paint,
--- a selection change and a tab change.
+-- combat restrictions, and where the tooltip is placed. Then the layer shortcut (the fixed corner tooltip
+-- moves in MSUF Edit Mode). Built once; the toolbar repaints after a paint, a selection change and a tab change.
 local Tr = P.Tr
 local Tools = {}
 P.TooltipPreviewTools = Tools
-local ALL_SCOPE, DETAILS, FIXED_CORNER = "all", "tooltipDetails", 3
 
 local function VariantChoices(preview, menu)
     local Preview = P.TooltipPreview
@@ -42,36 +40,9 @@ local function FillMenu(preview, menu)
     SourceChoices(preview, menu)
 end
 
--- MSUF Edit Mode moves the fixed screen corner tooltip, while that is the general anchor.
-local function FixedCorner()
-    return not P.Combat() and P.Available(DETAILS) == true and P.Get(DETAILS, "enabled") == true
-        and P.Get(DETAILS, "anchor") == FIXED_CORNER
-end
-
 local function LayerState(preview)
     if not preview.kit:Selected() then return false, "Select an element in the preview first." end
     return true
-end
-
-local function MoveState()
-    if FixedCorner() then return true end
-    return false, "Needs \"Fixed screen corner\" as the general tooltip anchor."
-end
-
-local function MoveTooltip()
-    if FixedCorner() then P.MoveOnScreen(DETAILS, "tooltip") end
-end
-
-local function MoveMeta()
-    local section = P.EditorRegistry.Get("tooltipAppearance").SectionId("position", "default")
-    return P.Meta("suite_tooltips", DETAILS, "editor.move", "action", section)
-end
-
--- The native tooltip mover is also available when the optional sample engine is unloaded.
-function Tools.MoveSpec()
-    return { page = "suite_tooltips", module = DETAILS, buttons = {
-        { id = "move", label = "Move in Edit Mode", click = MoveTooltip, enabled = FixedCorner,
-            shown = function() return P.TooltipKinds.Current() == ALL_SCOPE end, meta = MoveMeta() } } }
 end
 
 function Tools.Build(preview)
@@ -87,9 +58,6 @@ function Tools.Build(preview)
             shown = function() return P.HM.LayerShortcut == nil end,
             layer = function() return not P.Combat() and P.TooltipsPage.LayerOptions(preview) or nil end,
             state = function() return LayerState(preview) end },
-        { id = "move", label = "Move in Edit Mode", shown = function() return P.TooltipKinds.Current() == ALL_SCOPE end,
-            run = MoveTooltip, moveMeta = MoveMeta,
-            state = MoveState },
     }
     for _, action in ipairs(preview.viewZoom.actions) do actions[#actions + 1] = action end
     local bar = P.PreviewToolbar.New(preview.root, {

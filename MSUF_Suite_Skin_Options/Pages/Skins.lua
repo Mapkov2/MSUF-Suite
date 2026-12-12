@@ -88,7 +88,7 @@ local function BuildStatusCard(page, order, definitions)
     local statusCard = O.CreatePanel(page, "card")
     statusCard:SetPoint("TOPLEFT", 524, -70)
     statusCard:SetPoint("BOTTOMRIGHT", -4, 4)
-    local title = O.CreateText(statusCard, L["ADAPTER STATUS"], 11, "accent")
+    local title = O.CreateText(statusCard, L["Skin status"], 11, "accent")
     title:SetPoint("TOPLEFT", 16, -16)
     BuildStatusLines(page, statusCard, order, definitions)
 
@@ -97,7 +97,7 @@ local function BuildStatusCard(page, order, definitions)
     coverage:SetPoint("RIGHT", -16, 0)
     O.TrackRefresh(function()
         local counts = NS.GenericWindows.GetCounts()
-        coverage:SetText(L["GENERIC  %d groups  |  %d roots applied  |  %d LoD pending"]:format(
+        coverage:SetText(L["Other windows  %d groups  |  %d windows skinned  |  %d waiting for their addon"]:format(
             counts.total or 0, counts.frames or 0, counts.pendingAddons or 0))
     end)
 

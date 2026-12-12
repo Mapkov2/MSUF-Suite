@@ -10,11 +10,13 @@ local RAID_CHOICES = {
 -- Data only: each function runs once, on the first registry lookup, and returns rows in list order:
 -- a part row, then that part's group rows (a group row whose id repeats the part's last group continues it).
 local Data = {}
+-- Only Smooth and Sharp rendering draw a text shadow (SuiteCatalog LinkFontShadow): the shadow rows grey with this line.
+local SHADOW_RENDERING = "fontRendering=" .. P.Suite.FontRendering.SMOOTH .. "|" .. P.Suite.FontRendering.SHARP
 P.HUDRegistryData = Data
 local rowsObjectives = Data.objectives or {}
 Data.objectives = rowsObjectives
 rowsObjectives[#rowsObjectives + 1] = function(_, ALL) ALL = ALL or 1 return {
-    { "tracker", "Whole tracker", "global", ALL, checklistTitle = "Tracked groups and displays", presence = "enabled", newHandles = "tracker" },
+    { "tracker", "Whole tracker", "global", ALL, presence = "enabled", newHandles = "tracker" },
     { "size",
         { "width", ALL, "suite_hud_objectives_layout", geometry = "width" },
         { "height", ALL, "suite_hud_objectives_layout", number = true },
@@ -36,9 +38,9 @@ rowsObjectives[#rowsObjectives + 1] = function(_, ALL) ALL = ALL or 1 return {
         { "font", ALL, "suite_hud_objectives_type", basics = true },
         { "fontOutline", ALL, "suite_hud_objectives_type" },
         { "fontRendering", ALL, "suite_hud_objectives_type" },
-        { "fontShadow", ALL, "suite_hud_objectives_type", editor = "choice", control = "textShadow", label = "Text shadow", choices = P.MergedRows.SHADOW,
-            showWhen = "fontRendering!=" .. P.Suite.FontRendering.SLUG },
-        { "fontShadowOpacity", ALL, "suite_hud_objectives_type", showWhen = "fontShadow=true;fontRendering!=" .. P.Suite.FontRendering.SLUG },
+        { "fontShadow", ALL, "suite_hud_objectives_type", editor = "choice", control = "textShadow",
+            label = "Text shadow", choices = P.MergedRows.SHADOW, requires = SHADOW_RENDERING },
+        { "fontShadowOpacity", ALL, "suite_hud_objectives_type", requires = SHADOW_RENDERING },
         { "fontShadowDistance", ALL, "suite_hud_objectives_type", editor = "choice", control = "textShadow" },
     },
     { "shown",
@@ -96,11 +98,11 @@ rowsObjectives[#rowsObjectives + 1] = function(_, ALL) ALL = ALL or 1 return {
     { "text",
         { "objectiveSize", ALL, "suite_hud_objectives_type", geometry = "size" },
     },
-    { "countdowns", "Countdowns", "tracker", ALL, checklist = "tracker", presence = "showTimers", newHandles = "countdown" },
+    { "countdowns", "Countdowns", "tracker", ALL, presence = "showTimers", newHandles = "countdown" },
     { "shown",
         { "showTimers", ALL, "suite_hud_objectives_content", presence = true },
     },
-    { "questItems", "Quest item buttons", "tracker", ALL, checklist = "tracker", presence = "showQuestItems", newHandles = "questItem" },
+    { "questItems", "Quest item buttons", "tracker", ALL, presence = "showQuestItems", newHandles = "questItem" },
     { "shown",
         { "showQuestItems", ALL, "suite_hud_objectives_content", presence = true },
     },
@@ -160,7 +162,7 @@ rowsObjectives[#rowsObjectives + 1] = function(_, ALL) ALL = ALL or 1 return {
     { "shown",
         { "showScenario", ALL, "suite_hud_objectives_content", presence = true },
     },
-    { "zoneEvents", "Zone events", "groups", ALL, checklist = "tracker", presence = "showZoneEvents", newHandles = "zone" },
+    { "zoneEvents", "Zone events", "groups", ALL, presence = "showZoneEvents", newHandles = "zone" },
     { "shown",
         { "showZoneEvents", ALL, "suite_hud_objectives_content", presence = true },
     },
@@ -171,15 +173,15 @@ rowsObjectives[#rowsObjectives + 1] = function(_, ALL) ALL = ALL or 1 return {
     { "shown",
         { "showAchievements", ALL, "suite_hud_objectives_content", presence = true },
     },
-    { "collectibles", "Collectibles", "groups", ALL, checklist = "tracker", presence = "showCollectibles", newHandles = "collectibles" },
+    { "collectibles", "Collectibles", "groups", ALL, presence = "showCollectibles", newHandles = "collectibles" },
     { "shown",
         { "showCollectibles", ALL, "suite_hud_objectives_content", presence = true },
     },
-    { "travelersLog", "Traveler's Log", "groups", ALL, checklist = "tracker", presence = "showTravelersLog", client = "retail", newHandles = "travelersLog" },
+    { "travelersLog", "Traveler's Log", "groups", ALL, presence = "showTravelersLog", client = "retail", newHandles = "travelersLog" },
     { "shown",
         { "showTravelersLog", ALL, "suite_hud_objectives_content", presence = true, client = "retail" },
     },
-    { "endeavors", "Housing endeavors", "groups", ALL, checklist = "tracker", presence = "showEndeavors", client = "retail", newHandles = "endeavors" },
+    { "endeavors", "Housing endeavors", "groups", ALL, presence = "showEndeavors", client = "retail", newHandles = "endeavors" },
     { "shown",
         { "showEndeavors", ALL, "suite_hud_objectives_content", presence = true, client = "retail" },
     },
@@ -236,7 +238,7 @@ rowsObjectives[#rowsObjectives + 1] = function(_, ALL) ALL = ALL or 1 return {
         { "bossPace", ALL, "suite_hud_objectives_mythic", client = "retail", basics = true },
         { "bossTargets", ALL, "suite_hud_objectives_mythic", requires = "bossPace=2|3|4|5", client = "retail", basics = true },
     },
-    { "raid", "Raid encounters", "instances", ALL, checklist = "tracker", presence = "showRaid", newHandles = "raid" },
+    { "raid", "Raid encounters", "instances", ALL, presence = "showRaid", newHandles = "raid" },
     { "shown",
         { "showRaid", ALL, "suite_hud_objectives_raid", presence = true, basics = true },
     },

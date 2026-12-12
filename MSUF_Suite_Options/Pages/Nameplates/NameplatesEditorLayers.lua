@@ -57,12 +57,12 @@ local function PrepareLayers()
     for key in pairs(DECOR_LAYERS) do LAYER_COLORS[key] = LAYER_COLORS.border end
     LAYERS = {
         { "health", "Blizzard health", "enemy" },
-        { "name", "Name", "elements" }, { "healthText", "HP text", "elements" },
+        { "name", "Name", "elements" }, { "healthText", "Health text", "elements" },
         { "enemyPower", "Enemy power bar", "enemyPower" }, { "cast", "Castbar", "castbar" },
         { "auras", "Debuffs", "auras" }, { "buffs", "Buffs", "auras" }, { "controlAura", "Control effects", "auras" },
         { "status", "Status icons", "markers" },
         { "backdrop", "Skin backdrop", "enemy" }, { "border", "Skin border", "enemy" },
-        { "highlightBorders", "Highlight Borders", "signals" },
+        { "highlightBorders", "Highlight borders", "signals" },
         { "aggroBorder", "Aggro border", "signals" }, { "targetBorder", "Target border", "signals" },
         { "focusBorder", "Focus border", "signals" }, { "mouseoverBorder", "Mouseover border", "signals" },
         { "roleFill", "Role fill", "roleColors" },
@@ -429,7 +429,7 @@ end
 function Layers.SetShown(ui, key, show)
     ui.layers[key] = show
     if show and STATUS_LAYERS[key] then ui.layers.status = true end
-    if show and CHILD[key] then ui.layers[CHILD[key].parent] = true end
+    if show and CHILD[key] then Layers.SetShown(ui, CHILD[key].parent, true) end
 end
 
 local function ToggleLayer(ui, key)

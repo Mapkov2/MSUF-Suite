@@ -14,11 +14,11 @@ for _, spec in ipairs(NS.ExperienceBarLayout.Texts) do
         B.Add(ID, rule, SECTION, TITLE)
     end
     Add(B.Font(prefix .. "Font", Label("%s: Font")))
-    Add(B.Number(prefix .. "Size", Label("%s: Size (0 = automatic)"), 0, 0, 40))
+    Add(B.Tooltip(B.Number(prefix .. "Size", Label("%s: Size"), 0, 0, 40), "0 = automatic."))
     Add(B.Choice(prefix .. "Outline", Label("%s: Outline"), 1, { "Automatic", "None", "Outline", "Thick outline" }))
     Add(B.Choice(prefix .. "Anchor", Label("%s: Anchor"), 1, anchors))
-    Add(B.Number(prefix .. "X", Label("%s: Horizontal offset"), 0, -1000, 1000))
-    Add(B.Number(prefix .. "Y", Label("%s: Vertical offset"), 0, -1000, 1000))
+    Add(B.Number(prefix .. "X", Label("%s: Horizontal position"), 0, -1000, 1000))
+    Add(B.Number(prefix .. "Y", Label("%s: Vertical position"), 0, -1000, 1000))
     if not spec.toggle then
         Add(B.Choice(prefix .. "Visibility", Label("%s: Visibility"), 1, { "Automatic", "Shown", "Hidden" }))
     end

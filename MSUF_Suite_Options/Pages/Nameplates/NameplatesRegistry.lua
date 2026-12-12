@@ -25,7 +25,7 @@ local function GroupTitles() return {
     "npcColors", "NPC and type colors", "threatColors", "Threat colors", "castColors", "Colors while casting",
     "dotColors", "DoT colors", "gradient", "Gradient and gloss", "shape", "Shape", "absorbs", "Absorbs and heals",
     "format", "Name format", "casting", "While casting",
-    "interrupt", "Interrupt", "classResource", "Class resource", "content", "Content and filters",
+    "interrupt", "Interrupt", "targetFrame", "MSUF target frame", "content", "Content and filters",
     "durationBar", "Duration bar", "mouse", "Mouse", "allRows", "All custom rows", "executePulse", "Execute pulse",
     "reminder", "Focus reminder", "pvp", "PvP and group markers", "priority", "Priority",
 } end
@@ -36,7 +36,7 @@ local function LegacyTable() return {
     auraSpellEmphasis = "CustomOne allRows",
     auraWorkspace = "auras size",
     castbar = "cast size",
-    classResources = "target classResource",
+    classResources = "classResource targetFrame",
     enemyBasics = "plate shown",
     enemyMarkers = "StatusRace shown",
     enemyOpacity = "opacity shown",
@@ -213,12 +213,27 @@ local function LegacyName(name)
     return legacyOf[name]
 end
 
+local storedCache = { enemy = {}, neutral = {}, friendly = {}, friendlyNpc = {} }
+local MISS = {}
+
 function Registry.Stored(scope, name)
+    local bucket = storedCache[scope]
+    if bucket and name ~= nil then
+        local cached = bucket[name]
+        if cached ~= nil then return cached ~= MISS and cached or nil end
+    end
     local legacy = LegacyName(name)
-    if not legacy then return name end
-    local bit = Kinds.Bit[scope]
-    if Kinds.BitsOf[legacy] % (bit * 2) < bit then return nil end
-    return Kinds.Key(scope, legacy)
+    local result = name
+    if legacy then
+        local bit = Kinds.Bit[scope]
+        if Kinds.BitsOf[legacy] % (bit * 2) < bit then
+            result = nil
+        else
+            result = Kinds.Key(scope, legacy)
+        end
+    end
+    if bucket and name ~= nil then bucket[name] = result == nil and MISS or result end
+    return result
 end
 
 -- The login preload (Menu/EditorContent.lua) builds the page's one-time indexes on the loading screen, so the

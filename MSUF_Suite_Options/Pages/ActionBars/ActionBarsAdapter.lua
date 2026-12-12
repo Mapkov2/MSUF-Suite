@@ -174,7 +174,7 @@ local function TriggerPageData(key, section)
     data.kind = "dropdown"
     data.values = function()
         local previous = P.Get(ID, key) == 0 and P.Get(ID, saved) or nil
-        local values = { { value = 0, text = Tr("0 = no change"), translate = false } }
+        local values = { { value = 0, text = Tr("No change"), translate = false } }
         for page = 1, rule.max do
             local label = page == previous and Tr("%d (saved page)"):format(page) or tostring(page)
             values[#values + 1] = { value = page, text = label, translate = false }
@@ -207,25 +207,65 @@ local function Preset(index, kind)
     local rows = kind == "double" and 2 or kind == "grid" and 3 or kind == "column" and maxButtons or 1
     P.SetMany(ID, { [p .. "Buttons"] = maxButtons, [p .. "Rows"] = rows, [p .. "Vertical"] = kind == "column", [p .. "Start"] = 1 })
 end
+-- A preset rewrites the bar's button count, rows, direction and first button: it asks first (N10).
+local function AskPreset(index, kind, label)
+    if P.Combat() then return end
+    P.Confirm("actionbars-preset", Tr("Apply \"%s\" to %s?\n\nThis bar's button count, rows, direction and first button "
+        .. "change."):format(Tr(label), P.ActionBarsScopeLabel("bar" .. index)), function()
+        if not P.Combat() then Preset(index, kind) end
+    end, Tr("Apply"))
+end
 
--- Centers the selected bar on the screen and opens the mover (one write).
+-- Find my bar shows where the bar stands: an accent flash over its place on the screen, out of combat; it moves
+-- nothing. The flash copies the bar's rect instead of anchoring to the secure bar, so it never turns protected.
+local flash
+local function Flash()
+    if flash then return flash end
+    flash = CreateFrame("Frame", nil, UIParent)
+    flash:SetFrameStrata("TOOLTIP")
+    local fill, color = flash:CreateTexture(nil, "OVERLAY"), T.colors.accent
+    fill:SetAllPoints()
+    fill:SetColorTexture(color[1], color[2], color[3], 0.55)
+    flash:SetAlpha(0)
+    local group = flash:CreateAnimationGroup()
+    local fade = group:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(0)
+    fade:SetDuration(1.6)
+    group:SetScript("OnFinished", function() flash:Hide() end)
+    flash.fade = group
+    return flash
+end
+-- The bar's secure header (MSUF_Suite_ActionBars/Bars.lua NewHeader), read when asked: the bars build late.
+local function Header(index)
+    return ({ MSUFSuiteBar1, MSUFSuiteBar2, MSUFSuiteBar3, MSUFSuiteBar4, MSUFSuiteBar5, MSUFSuiteBar6, MSUFSuiteBar7,
+        MSUFSuiteBar8, MSUFSuiteBar9, MSUFSuiteBar10, MSUFSuiteBar11, MSUFSuiteBar12 })[index]
+end
 function Adapter.FindBar()
     local index = Adapter.Bar()
     if P.Combat() or not P.Get(ID, "enabled") or not Available(index) then return false end
-    local prefix = "bar" .. index
-    if S.KeepActionBarPosition then S.KeepActionBarPosition(index) end
-    P.SetMany(ID, { [prefix .. "Point"] = Suite.ActionBarEnum.POINT.CENTER, [prefix .. "X"] = 0, [prefix .. "Y"] = 0 })
-    if not BarOff(index) then P.MoveOnScreen(ID, prefix) end
+    local bar = Header(index)
+    if not bar then return false end
+    local left, bottom, width, height = bar:GetRect()
+    if not left then return false end
+    local scale = bar:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local frame = Flash()
+    frame:ClearAllPoints()
+    frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
+    frame:SetSize(math.max(8, width * scale), math.max(8, height * scale))
+    frame:Show()
+    frame.fade:Stop()
+    frame.fade:Play()
     return true
 end
 
--- Whole action bar > Size: growth direction, the layout presets and Find my bar (Move in Edit Mode is the top bar's).
+-- Whole action bar > Size: growth direction, the layout presets and Find my bar (the bar moves in MSUF Edit Mode).
 local function BarTools(env, row, spec)
     local y = Own(env, row, spec, 0) - 4
     local presets = {}
     for index, preset in ipairs(PRESETS) do
-        local kind = preset[1]
-        presets[index] = { preset[2], function() Preset(Adapter.Bar(), kind) end,
+        local kind, label = preset[1], preset[2]
+        presets[index] = { label, function() AskPreset(Adapter.Bar(), kind, label) end,
             function() return S.Availability(ID) and true or false end, "editor.preset." .. kind }
     end
     y = Buttons(env, row, y, presets)
@@ -235,10 +275,10 @@ local function BarTools(env, row, spec)
 end
 
 -- Blizzard owns the extra action and zone ability buttons and moves them in
--- its Edit Mode only; the secure overlay runs /editmode (P.SecureMacroButton).
+-- its Edit Mode only; the secure overlay runs /editmode (P.SecureMacroButton). The label says which Edit Mode opens.
 local function ExtraMove(env, row, spec)
     local y = Own(env, row, spec, 0) - 4
-    local button = P.SecureMacroButton(env.ctx, row.frame, "Move extra action button", 16, y, env.controlWidth, "/editmode",
+    local button = P.SecureMacroButton(env.ctx, row.frame, "Move in Blizzard's Edit Mode", 16, y, env.controlWidth, "/editmode",
         function() return EditModeManagerFrame:CanEnterEditMode() == true end,
         P.Meta(PAGE, ID, "editor.extraAbility", "action", env.sectionId))
     row.widgets[#row.widgets + 1] = button

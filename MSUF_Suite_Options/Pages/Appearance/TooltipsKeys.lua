@@ -43,7 +43,7 @@ local CARD_LABELS = {
     itemStyle = "Item tooltip style", spellStyle = "Spell tooltip style", unitStyle = "Unit tooltip style",
     questStyle = "Quest and object tooltip style", lootStyle = "Loot tooltip style",
     height = "Header height", headerTexture = "Header texture", cardSurface = "Tooltip card background",
-    headerColor = "Tooltip header tint", x = "Horizontal offset", y = "Vertical offset",
+    headerColor = "Tooltip header tint", x = "X", y = "Y",
     tint = "Color the title by quality or class", titleColor = "Title text", iconSize = "Icon size", icon = "Icon",
     level = "Item level", kind = "Type", accentColor = "Accent color", rule = "Show accent line",
     unitHealthX = "X", unitHealthY = "Y", unitHealthWidth = "Bar width", unitHealthHeight = "Bar height",

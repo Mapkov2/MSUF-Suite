@@ -182,9 +182,9 @@ B.Section(id, "appearance", "Button appearance", {
     Choice("borderArt", "Button frame style", ENUM.BORDER_ART.PIXEL, { "Pixel border", "Blizzard frame" }),
     Number("borderScale", "Button frame scale (%)", 100, 70, 160, 5),
     Number("borderExpansion", "Button frame expansion", 0, -8, 20),
-    B.String("mediaBorder", "SharedMedia border", "", 260),
-    Number("mediaBorderSize", "SharedMedia edge size", 16, 1, 32),
-    Number("mediaBorderPadding", "SharedMedia border padding", 0, -12, 20),
+    B.String("mediaBorder", "Border texture", "", 260),
+    Number("mediaBorderSize", "Border texture edge size", 16, 1, 32),
+    Number("mediaBorderPadding", "Border texture space around", 0, -12, 20),
     Bool("styleSpecialButtons", "Style Extra Action and Zone Ability buttons", false),
     Bool("hideSpecialArtwork", "Hide Extra Action and Zone Ability artwork", false),
     Bool("specialKeybind", "Show Extra Action keybind", true),
@@ -196,8 +196,8 @@ B.Section(id, "appearance", "Button appearance", {
     Color("assistColor", "Recommendation color", "f5d35c"),
     Number("assistAlpha", "Recommendation opacity (%)", 100, 0, 100, 5),
     Number("assistExpansion", "Recommendation expansion", 2, -8, 20),
-    Number("assistX", "Recommendation horizontal offset", 0, -30, 30),
-    Number("assistY", "Recommendation vertical offset", 0, -30, 30),
+    Number("assistX", "Recommendation X", 0, -30, 30),
+    Number("assistY", "Recommendation Y", 0, -30, 30),
     Number("iconZoom", "Icon zoom (%)", initial.iconZoom, 0, 15, 0.5),
     Number("borderSize", "Button border", initial.borderSize, 0, 4),
     Color("borderColor", "Border color", initial.borderColor),
@@ -267,25 +267,26 @@ B.Section(id, "behavior", "Behavior", {
     Choice("autoAddSpells", "Add newly learned spells to action bars", 1, { "Use Blizzard setting", "Enable", "Disable" }),
     Choice("pickupModifier", "Move actions while holding (all action bars)", 1,
         { "Use Blizzard setting", "Shift", "Ctrl", "Alt", "No modifier" }),
-    Bool("mouseoverShowAll", "Hovering one mouseover bar reveals all of them", false),
+    B.Tooltip(Bool("mouseoverShowAll", "Mouseover bars reveal together", false),
+        "Hovering one mouseover bar reveals all of them."),
     Bool("showOnPanels", "Show bars while spellbook or macros are open", false),
     Bool("showOnDrag", "Show hidden bars while dragging a spell", true),
-    Bool("disableFormPaging", "Keep bar 1 on its page in stance or shapeshift forms", false),
+    Bool("disableFormPaging", "Keep bar 1 on its page in forms and stances", false),
     Bool("disableMoonkinPaging", "Keep bar 1 on its page in Moonkin Form", false),
     Bool("disableSkyridingPaging", "Keep bar 1 on its page while skyriding", false),
     Bool("pageArrows", "Show page arrows beside bar 1", false),
     Choice("pageArrowSide", "Page arrow side", ENUM.PAGE_ARROW_SIDE.RIGHT, { "Left", "Right" }),
-    Number("pageFriendly", "Page for friendly target (0 = no change)", 0, 0, 6),
+    Number("pageFriendly", "Page for friendly target", 0, 0, 6),
     Number("savedPageFriendly", "Page for friendly target", 0, 0, 6),
-    Number("pageHostile", "Page for hostile target (0 = no change)", 0, 0, 6),
+    Number("pageHostile", "Page for hostile target", 0, 0, 6),
     Number("savedPageHostile", "Page for hostile target", 0, 0, 6),
-    Number("pageShift", "Page while holding Shift (0 = no change)", 0, 0, 6),
+    Number("pageShift", "Page while holding Shift", 0, 0, 6),
     Number("savedPageShift", "Page while holding Shift", 0, 0, 6),
-    Number("pageCtrl", "Page while holding Ctrl (0 = no change)", 0, 0, 6),
+    Number("pageCtrl", "Page while holding Ctrl", 0, 0, 6),
     Number("savedPageCtrl", "Page while holding Ctrl", 0, 0, 6),
-    Number("pageAlt", "Page while holding Alt (0 = no change)", 0, 0, 6),
+    Number("pageAlt", "Page while holding Alt", 0, 0, 6),
     Number("savedPageAlt", "Page while holding Alt", 0, 0, 6),
-    B.Tooltip(Bool("profileKeybinds", "Include key bindings in profile exports and imports", true),
+    B.Tooltip(Bool("profileKeybinds", "Include key bindings in profiles", true),
         "An import replaces this character's action bar keys; Restore previous setup undoes it."),
     Bool("imported", "Blizzard layout imported", false),
     -- The other WoW version's action bars from a profile string, parked
@@ -315,82 +316,115 @@ local VISIBILITY_LABELS = { "Always", "In combat", "Out of combat", "Mouseover",
     "Custom conditions" }
 local CONDITION, TARGET_CONDITION = ENUM.CONDITION, ENUM.TARGET_CONDITION
 local PAGING_TIP = "Macro conditions with page numbers, for example [mod:shift] 2; [@target,harm] 3."
+local AUTO_SPACE_TIP = "Auto (-1) uses Background space around buttons."
 
-for i = 1, BAR_COUNT do
-    local p = "bar" .. i
-    local title = NS.ActionBarTitles[i]
-    local d = defaults[i]
-    local maxButtons = d[2]
-    local special = i > ENUM.BAR.LAST_ACTION
-    B.Section(id, p, title, {
-        Choice(p .. "Visibility", "Show this bar", d[1], VISIBILITY_LABELS),
-        Choice(p .. "CondCombine", "Show when", ENUM.COMBINE.ANY, { "Any condition is met", "All conditions are met" }),
-        Choice(p .. "CondCombat", "Combat condition", CONDITION.YES, { "Ignore", "In combat", "Out of combat" }),
-        Choice(p .. "CondMounted", "Mount condition", CONDITION.IGNORE, { "Ignore", "Mounted", "Not mounted" }),
-        Choice(p .. "CondTarget", "Target condition", TARGET_CONDITION.IGNORE,
+do
+    local Derive = B.Derive
+    local BAR_PROTOS = {
+        Visibility = Choice("", "Show this bar", MOUSEOVER, VISIBILITY_LABELS),
+        CondCombine = Choice("", "Show when", ENUM.COMBINE.ANY, { "Any condition is met", "All conditions are met" }),
+        CondCombat = Choice("", "Combat condition", CONDITION.YES, { "Ignore", "In combat", "Out of combat" }),
+        CondMounted = Choice("", "Mount condition", CONDITION.IGNORE, { "Ignore", "Mounted", "Not mounted" }),
+        CondTarget = Choice("", "Target condition", TARGET_CONDITION.IGNORE,
             { "Ignore", "Has a target", "No target", "Hostile target", "Friendly target" }),
-        Bool(p .. "CondMouseover", "Reveal on mouseover", true),
-        Bool(p .. "HideGamepad", "Hide with an active connected gamepad (Forever)"),
-        Bool(p .. "GroupOnly", "Show only while grouped"),
-        Choice(p .. "ResumeVisibility", "Visibility when turned on", d[1] == VISIBILITY.NEVER and VISIBILITY.ALWAYS or d[1],
-            VISIBILITY_LABELS),
-        B.Tooltip(B.String(p .. "Paging", "Custom paging (macro conditions)", "", 255), PAGING_TIP),
-        Number(p .. "Alpha", "Bar opacity (%)", 100, 0, 100, 5),
-        Number(p .. "FadeAlpha", "Opacity without mouseover (%)", 0, 0, 100, 5),
-        Number(p .. "FadeDuration", "Fade duration (seconds; 0 is instant)", 0, 0, 2, 0.05),
-        Number(p .. "Layer", "MSUF layer (-1 = Auto)", -1, -1, 30),
-        Number(p .. "Buttons", "Buttons", maxButtons, 1, maxButtons),
-        Number(p .. "Rows", "Rows", d[3] > 1 and d[3] or 1, 1, maxButtons),
-        Number(p .. "Size", "Button size", special and 30 or 40, 16, 80),
-        Number(p .. "HeightPercent", "Button height (%)", 100, 40, 100),
-        Number(p .. "Spacing", "Button spacing", 2, -10, 20),
-        Bool(p .. "Vertical", "Fill columns first", d[3] > 1),
-        Choice(p .. "Start", "First button corner", ENUM.START.TOP_LEFT, { "Top left", "Top right", "Bottom left", "Bottom right" }),
-        Bool(p .. "ShowEmpty", "Show empty buttons", not special),
-        Choice(p .. "FlyoutDirection", "Spell flyout direction", ENUM.FLYOUT.AUTOMATIC,
+        CondMouseover = Bool("", "Reveal on mouseover", true),
+        HideGamepad = Bool("", "Hide while a gamepad is active (Forever)"),
+        GroupOnly = Bool("", "Show only while grouped"),
+        ResumeVisibility = Choice("", "Visibility when turned on", MOUSEOVER, VISIBILITY_LABELS),
+        Paging = B.Tooltip(B.String("", "Custom paging (macro conditions)", "", 255), PAGING_TIP),
+        Alpha = Number("", "Bar opacity (%)", 100, 0, 100, 5),
+        FadeAlpha = Number("", "Opacity without mouseover (%)", 0, 0, 100, 5),
+        FadeDuration = B.Tooltip(Number("", "Fade duration (seconds)", 0, 0, 2, 0.05), "0 = instant."),
+        Layer = B.Tooltip(Number("", "MSUF layer", -1, -1, 30), "-1 = Auto."),
+        Buttons = Number("", "Buttons", 12, 1, 12),
+        Rows = Number("", "Rows", 1, 1, 12),
+        Size = Number("", "Button size", 40, 16, 80),
+        HeightPercent = Number("", "Button height (%)", 100, 40, 100),
+        Spacing = Number("", "Button spacing", 2, -10, 20),
+        Vertical = Bool("", "Fill columns first", false),
+        Start = Choice("", "First button corner", ENUM.START.TOP_LEFT, { "Top left", "Top right", "Bottom left", "Bottom right" }),
+        ShowEmpty = Bool("", "Show empty buttons", true),
+        FlyoutDirection = Choice("", "Spell flyout direction", ENUM.FLYOUT.AUTOMATIC,
             { "Automatic", "Up", "Down", "Left", "Right" }),
-        Bool(p .. "ClickThrough", "Click through", false),
-        Choice(p .. "Tooltip", "Show tooltips", ENUM.TOOLTIP.ALWAYS, { "Always", "Out of combat", "Never" }),
-        Choice(p .. "Point", "Screen anchor", anchorIndex[d[4]], NS.AnchorLabels),
-        Number(p .. "X", "Horizontal position", d[5], -4000, 4000),
-        Number(p .. "Y", "Vertical position", d[6], -3000, 3000),
-        Bool(p .. "Keybind", "Show keybinds", true),
-        Number(p .. "KeybindSize", "Keybind size", special and 10 or 12, 6, 30),
-        Bool(p .. "Macro", "Show macro names", not special),
-        Number(p .. "MacroSize", "Macro name size", 10, 6, 30),
-        Number(p .. "CountSize", "Count size", 14, 6, 30),
-        Number(p .. "CooldownSize", "Cooldown number size", special and 12 or 16, 6, 30),
-        Bool(p .. "CooldownAutoSize", "Fit cooldown text to button", true),
-        Choice(p .. "KeybindPoint", "Keybind anchor", 1, TEXT_ANCHORS),
-        Number(p .. "KeybindX", "Keybind horizontal offset", 0, -80, 80),
-        Number(p .. "KeybindY", "Keybind vertical offset", 0, -80, 80),
-        Choice(p .. "MacroPoint", "Macro name anchor", 1, TEXT_ANCHORS),
-        Number(p .. "MacroX", "Macro name horizontal offset", 0, -80, 80),
-        Number(p .. "MacroY", "Macro name vertical offset", 0, -80, 80),
-        Choice(p .. "CountPoint", "Count anchor", 1, TEXT_ANCHORS),
-        Number(p .. "CountX", "Count horizontal offset", 0, -80, 80),
-        Number(p .. "CountY", "Count vertical offset", 0, -80, 80),
-        Choice(p .. "CooldownPoint", "Cooldown number anchor", 1, TEXT_ANCHORS),
-        Number(p .. "CooldownX", "Cooldown number horizontal offset", 0, -80, 80),
-        Number(p .. "CooldownY", "Cooldown number vertical offset", 0, -80, 80),
-        Choice(p .. "LeftEndcap", "Left endcap", ENUM.ENDCAP.NONE, { "None", "Diamond", "Chevrons", "Blizzard", "Wayfarer" }),
-        Number(p .. "LeftEndcapSize", "Left endcap size", 32, 8, 120),
-        Number(p .. "LeftEndcapX", "Left endcap horizontal offset", 0, -200, 200),
-        Number(p .. "LeftEndcapY", "Left endcap vertical offset", 0, -200, 200),
-        Choice(p .. "RightEndcap", "Right endcap", ENUM.ENDCAP.NONE, { "None", "Diamond", "Chevrons", "Blizzard", "Wayfarer" }),
-        Number(p .. "RightEndcapSize", "Right endcap size", 32, 8, 120),
-        Number(p .. "RightEndcapX", "Right endcap horizontal offset", 0, -200, 200),
-        Number(p .. "RightEndcapY", "Right endcap vertical offset", 0, -200, 200),
-        Bool(p .. "Background", "Bar background", false),
-        Color(p .. "BackgroundColor", "Background color", "000000"),
-        Number(p .. "BackgroundAlpha", "Background opacity (%)", 50, 0, 100, 5),
-        Number(p .. "BackgroundPadding", "Background padding", 4, 0, 24),
-        Number(p .. "BackgroundPaddingX", "Horizontal padding (-1 = shared)", -1, -1, 80),
-        Number(p .. "BackgroundPaddingY", "Vertical padding (-1 = shared)", -1, -1, 80),
-        Number(p .. "BackgroundX", "Background horizontal offset", 0, -80, 80),
-        Number(p .. "BackgroundY", "Background vertical offset", 0, -80, 80),
-        Number(p .. "BackgroundBorder", "Background border thickness", 0, 0, 4),
-    }, { bar = i })
+        ClickThrough = Bool("", "Click through", false),
+        Tooltip = Choice("", "Show tooltips", ENUM.TOOLTIP.ALWAYS, { "Always", "Out of combat", "Never" }),
+        Point = Choice("", "Anchor on screen", anchorIndex.BOTTOM, NS.AnchorLabels),
+        X = Number("", "Horizontal position", 0, -4000, 4000),
+        Y = Number("", "Vertical position", 0, -3000, 3000),
+        Keybind = Bool("", "Show keybinds", true),
+        KeybindSize = Number("", "Keybind size", 12, 6, 30),
+        Macro = Bool("", "Show macro names", true),
+        MacroSize = Number("", "Macro name size", 10, 6, 30),
+        CountSize = Number("", "Count size", 14, 6, 30),
+        CooldownSize = Number("", "Cooldown number size", 16, 6, 30),
+        CooldownAutoSize = Bool("", "Fit cooldown text to button", true),
+        KeybindPoint = Choice("", "Keybind anchor", 1, TEXT_ANCHORS),
+        KeybindX = Number("", "Keybind X", 0, -80, 80),
+        KeybindY = Number("", "Keybind Y", 0, -80, 80),
+        MacroPoint = Choice("", "Macro name anchor", 1, TEXT_ANCHORS),
+        MacroX = Number("", "Macro name X", 0, -80, 80),
+        MacroY = Number("", "Macro name Y", 0, -80, 80),
+        CountPoint = Choice("", "Count anchor", 1, TEXT_ANCHORS),
+        CountX = Number("", "Count X", 0, -80, 80),
+        CountY = Number("", "Count Y", 0, -80, 80),
+        CooldownPoint = Choice("", "Cooldown number anchor", 1, TEXT_ANCHORS),
+        CooldownX = Number("", "Cooldown number X", 0, -80, 80),
+        CooldownY = Number("", "Cooldown number Y", 0, -80, 80),
+        LeftEndcap = Choice("", "Left endcap style", ENUM.ENDCAP.NONE, { "None", "Diamond", "Chevrons", "Blizzard", "Wayfarer" }),
+        LeftEndcapSize = Number("", "Left endcap size", 32, 8, 120),
+        LeftEndcapX = Number("", "Left endcap X", 0, -200, 200),
+        LeftEndcapY = Number("", "Left endcap Y", 0, -200, 200),
+        RightEndcap = Choice("", "Right endcap style", ENUM.ENDCAP.NONE, { "None", "Diamond", "Chevrons", "Blizzard", "Wayfarer" }),
+        RightEndcapSize = Number("", "Right endcap size", 32, 8, 120),
+        RightEndcapX = Number("", "Right endcap X", 0, -200, 200),
+        RightEndcapY = Number("", "Right endcap Y", 0, -200, 200),
+        Background = Bool("", "Bar background", false),
+        BackgroundColor = Color("", "Background color", "000000"),
+        BackgroundAlpha = Number("", "Background opacity (%)", 50, 0, 100, 5),
+        BackgroundPadding = Number("", "Background space around buttons", 4, 0, 24),
+        BackgroundPaddingX = B.Tooltip(Number("", "Background space left and right", -1, -1, 80), AUTO_SPACE_TIP),
+        BackgroundPaddingY = B.Tooltip(Number("", "Background space above and below", -1, -1, 80), AUTO_SPACE_TIP),
+        BackgroundX = Number("", "Background X", 0, -80, 80),
+        BackgroundY = Number("", "Background Y", 0, -80, 80),
+        BackgroundBorder = Number("", "Background border thickness", 0, 0, 4),
+    }
+    local BAR_ORDER = {
+        "Visibility", "CondCombine", "CondCombat", "CondMounted", "CondTarget", "CondMouseover", "HideGamepad",
+        "GroupOnly", "ResumeVisibility", "Paging", "Alpha", "FadeAlpha", "FadeDuration", "Layer", "Buttons", "Rows",
+        "Size", "HeightPercent", "Spacing", "Vertical", "Start", "ShowEmpty", "FlyoutDirection", "ClickThrough",
+        "Tooltip", "Point", "X", "Y", "Keybind", "KeybindSize", "Macro", "MacroSize", "CountSize", "CooldownSize",
+        "CooldownAutoSize", "KeybindPoint", "KeybindX", "KeybindY", "MacroPoint", "MacroX", "MacroY", "CountPoint",
+        "CountX", "CountY", "CooldownPoint", "CooldownX", "CooldownY", "LeftEndcap", "LeftEndcapSize", "LeftEndcapX",
+        "LeftEndcapY", "RightEndcap", "RightEndcapSize", "RightEndcapX", "RightEndcapY", "Background",
+        "BackgroundColor", "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX", "BackgroundPaddingY",
+        "BackgroundX", "BackgroundY", "BackgroundBorder",
+    }
+    local function BarRule(p, suffix, d, maxButtons, special)
+        local proto = BAR_PROTOS[suffix]
+        local default
+        if suffix == "Visibility" then default = d[1]
+        elseif suffix == "ResumeVisibility" then default = d[1] == VISIBILITY.NEVER and VISIBILITY.ALWAYS or d[1]
+        elseif suffix == "Buttons" then default = maxButtons
+        elseif suffix == "Rows" then default = d[3] > 1 and d[3] or 1
+        elseif suffix == "Size" then default = special and 30 or 40
+        elseif suffix == "Vertical" then default = d[3] > 1
+        elseif suffix == "ShowEmpty" or suffix == "Macro" then default = not special
+        elseif suffix == "Point" then default = anchorIndex[d[4]]
+        elseif suffix == "X" then default = d[5]
+        elseif suffix == "Y" then default = d[6]
+        elseif suffix == "KeybindSize" then default = special and 10 or 12
+        elseif suffix == "CooldownSize" then default = special and 12 or 16
+        end
+        local rule = Derive(proto, p .. suffix, default)
+        if (suffix == "Buttons" or suffix == "Rows") and maxButtons ~= proto.max then rule.max = maxButtons end
+        return rule
+    end
+    for i = 1, BAR_COUNT do
+        local p, title, d = "bar" .. i, NS.ActionBarTitles[i], defaults[i]
+        local maxButtons, special, list = d[2], i > ENUM.BAR.LAST_ACTION, {}
+        for j = 1, #BAR_ORDER do list[j] = BarRule(p, BAR_ORDER[j], d, maxButtons, special) end
+        B.Section(id, p, title, list, { bar = i })
+    end
 end
 
 local rules = NS.SuiteCatalog.actionbars.rules
@@ -429,56 +463,62 @@ rules.rechargeNumbers.enableKey = "cooldownNumbers"
 -- the recommendation options. The look options need a Suite style.
 local ASSIST_LOOK = { assistColor = true, assistAlpha = true, assistExpansion = true, assistX = true, assistY = true }
 rules.assistStyle.hidden = NS.Client.isForever or nil
-for key in pairs(ASSIST_LOOK) do
-    rules[key].hidden = NS.Client.isForever or nil
-    rules[key].requiresChoice = { key = "assistStyle", values = { [ENUM.ASSIST_STYLE.RING] = true, [ENUM.ASSIST_STYLE.FILL] = true,
+do
+    local ASSIST_REQ = { key = "assistStyle", values = { [ENUM.ASSIST_STYLE.RING] = true, [ENUM.ASSIST_STYLE.FILL] = true,
         [ENUM.ASSIST_STYLE.RING_AND_FILL] = true } }
-end
--- Legacy page choices that were parked behind a disabled switch still travel with the profile.
-for _, suffix in ipairs({ "Friendly", "Hostile", "Shift", "Ctrl", "Alt" }) do rules["savedPage" .. suffix].hidden = true end
-rules.pageArrowSide.enableKey = "pageArrows"
-for i = 1, BAR_COUNT do
-    local p = "bar" .. i
-    rules[p .. "ResumeVisibility"].hidden = true
-    rules[p .. "HeightPercent"].hidden = i > ENUM.BAR.LAST_ACTION or nil
-    rules[p .. "HeightPercent"].requiresChoice = { key = "buttonShape", values = { [ENUM.BUTTON_SHAPE.SQUARE] = true } }
-    -- Only Forever has a gamepad interface to hide bars for
-    -- (InputUtil.IsGamepadUIEnabled); Retail never applies the option.
-    rules[p .. "HideGamepad"].hidden = not NS.Client.isForever or nil
-    -- The fade options apply to the mouseover modes (Custom conditions fade
-    -- while "Reveal on mouseover" is on).
-    local mouseover = { key = p .. "Visibility",
-        values = { [VISIBILITY.MOUSEOVER] = true, [VISIBILITY.MOUSEOVER_OR_COMBAT] = true, [VISIBILITY.CUSTOM] = true } }
-    rules[p .. "FadeAlpha"].requiresChoice = mouseover
-    rules[p .. "FadeDuration"].requiresChoice = mouseover
-    local custom = { key = p .. "Visibility", values = { [VISIBILITY.CUSTOM] = true } }
-    for _, suffix in ipairs({ "CondCombine", "CondCombat", "CondMounted", "CondTarget", "CondMouseover" }) do
-        rules[p .. suffix].requiresChoice = custom
+    for key in pairs(ASSIST_LOOK) do
+        rules[key].hidden = NS.Client.isForever or nil
+        rules[key].requiresChoice = ASSIST_REQ
     end
-    -- Paging needs a native page of its own: bars 1 to 9 (bar 10 stores
-    -- independent actions; stance and pet buttons have no pages).
-    rules[p .. "Paging"].placeholder = "[mod:shift] 2; [combat] 3"
-    rules[p .. "Paging"].hidden = not NS.ActionBarFirstSlots[i] or nil
-    -- Blizzard's stance and pet buttons open no spell flyouts.
-    rules[p .. "FlyoutDirection"].hidden = i > ENUM.BAR.LAST_ACTION or nil
-    rules[p .. "KeybindSize"].enableKey = p .. "Keybind"
-    rules[p .. "MacroSize"].enableKey = p .. "Macro"
-    for _, suffix in ipairs({ "BackgroundColor", "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX",
-        "BackgroundPaddingY", "BackgroundX", "BackgroundY", "BackgroundBorder" }) do
-        rules[p .. suffix].enableKey = p .. "Background"
-    end
-    -- An endcap's size and offsets apply once it has a shape.
-    for _, side in ipairs({ "Left", "Right" }) do
-        for _, suffix in ipairs({ "EndcapSize", "EndcapX", "EndcapY" }) do
-            rules[p .. side .. suffix].requiresChoice = { key = p .. side .. "Endcap",
-                values = { [ENUM.ENDCAP.DIAMOND] = true, [ENUM.ENDCAP.CHEVRONS] = true,
-                    [ENUM.ENDCAP.BLIZZARD] = true, [ENUM.ENDCAP.WAYFARER] = true } }
+    -- Legacy page choices that were parked behind a disabled switch still travel with the profile.
+    for _, suffix in ipairs({ "Friendly", "Hostile", "Shift", "Ctrl", "Alt" }) do rules["savedPage" .. suffix].hidden = true end
+    rules.pageArrowSide.enableKey = "pageArrows"
+    local SQUARE_REQ = { key = "buttonShape", values = { [ENUM.BUTTON_SHAPE.SQUARE] = true } }
+    local MOUSEOVER_VALUES = { [VISIBILITY.MOUSEOVER] = true, [VISIBILITY.MOUSEOVER_OR_COMBAT] = true, [VISIBILITY.CUSTOM] = true }
+    local CUSTOM_VALUES = { [VISIBILITY.CUSTOM] = true }
+    local ENDCAP_VALUES = { [ENUM.ENDCAP.DIAMOND] = true, [ENUM.ENDCAP.CHEVRONS] = true,
+        [ENUM.ENDCAP.BLIZZARD] = true, [ENUM.ENDCAP.WAYFARER] = true }
+    for i = 1, BAR_COUNT do
+        local p = "bar" .. i
+        rules[p .. "ResumeVisibility"].hidden = true
+        rules[p .. "HeightPercent"].hidden = i > ENUM.BAR.LAST_ACTION or nil
+        rules[p .. "HeightPercent"].requiresChoice = SQUARE_REQ
+        -- Only Forever has a gamepad interface to hide bars for
+        -- (InputUtil.IsGamepadUIEnabled); Retail never applies the option.
+        rules[p .. "HideGamepad"].hidden = not NS.Client.isForever or nil
+        -- The fade options apply to the mouseover modes (Custom conditions fade
+        -- while "Reveal on mouseover" is on).
+        local mouseover = { key = p .. "Visibility", values = MOUSEOVER_VALUES }
+        rules[p .. "FadeAlpha"].requiresChoice = mouseover
+        rules[p .. "FadeDuration"].requiresChoice = mouseover
+        local custom = { key = p .. "Visibility", values = CUSTOM_VALUES }
+        for _, suffix in ipairs({ "CondCombine", "CondCombat", "CondMounted", "CondTarget", "CondMouseover" }) do
+            rules[p .. suffix].requiresChoice = custom
         end
-    end
-    for _, suffix in ipairs({ "Point", "X", "Y" }) do rules[p .. suffix].category = "advanced" end
-    if i > ENUM.BAR.LAST_ACTION then
-        -- Blizzard's stance and pet buttons have no macro names.
-        for _, suffix in ipairs({ "Macro", "MacroSize", "MacroPoint", "MacroX", "MacroY" }) do rules[p .. suffix].hidden = true end
+        -- Paging needs a native page of its own: bars 1 to 9 (bar 10 stores
+        -- independent actions; stance and pet buttons have no pages).
+        rules[p .. "Paging"].placeholder = "[mod:shift] 2; [combat] 3"
+        rules[p .. "Paging"].hidden = not NS.ActionBarFirstSlots[i] or nil
+        -- Blizzard's stance and pet buttons open no spell flyouts.
+        rules[p .. "FlyoutDirection"].hidden = i > ENUM.BAR.LAST_ACTION or nil
+        rules[p .. "KeybindSize"].enableKey = p .. "Keybind"
+        rules[p .. "MacroSize"].enableKey = p .. "Macro"
+        for _, suffix in ipairs({ "BackgroundColor", "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX",
+            "BackgroundPaddingY", "BackgroundX", "BackgroundY", "BackgroundBorder" }) do
+            rules[p .. suffix].enableKey = p .. "Background"
+        end
+        -- An endcap's size and offsets apply once it has a shape.
+        for _, side in ipairs({ "Left", "Right" }) do
+            local endcapReq = { key = p .. side .. "Endcap", values = ENDCAP_VALUES }
+            for _, suffix in ipairs({ "EndcapSize", "EndcapX", "EndcapY" }) do
+                rules[p .. side .. suffix].requiresChoice = endcapReq
+            end
+        end
+        for _, suffix in ipairs({ "Point", "X", "Y" }) do rules[p .. suffix].category = "advanced" end
+        if i > ENUM.BAR.LAST_ACTION then
+            -- Blizzard's stance and pet buttons have no macro names.
+            for _, suffix in ipairs({ "Macro", "MacroSize", "MacroPoint", "MacroX", "MacroY" }) do rules[p .. suffix].hidden = true end
+        end
     end
 end
 

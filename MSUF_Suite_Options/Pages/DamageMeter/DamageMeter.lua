@@ -101,6 +101,7 @@ local function Actions(ctx, head, shell)
     local add = P.Button(ctx, head, "+ " .. Tr("Add window"), 0, 0, 60, function() AddWindow(shell) end,
         function() return P.Get(ID, "windowCount") < Suite.DamageMeterMaxWindows end,
         P.Meta(PAGE, ID, "action.add_window", "action", ACTIONS_SECTION), { role = "success", height = 24 })
+    shell.addWindow = add
     local more = shell.topActions and shell.topActions.more
     if more then
         copy:ClearAllPoints()

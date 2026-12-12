@@ -424,7 +424,8 @@ local function TellOnce(root, name)
     end
     if told[name] then return end
     told[name] = true
-    Suite.Print(Suite.Text("%s also restyles Blizzard's windows and may clash with the MSUF skin. Pick one; MSUF changes nothing by itself."):format(name))
+    Suite.Print(Suite.Text("%s also restyles Blizzard's windows and may clash with the MSUF skin. To pick one, turn off"
+        .. " \"Skin Blizzard windows\" on MSUF's Skinning page or %s in the AddOn list; MSUF changes nothing by itself."):format(name, name))
 end
 
 function Skin.ListWindowSkinConflicts()

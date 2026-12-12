@@ -27,7 +27,7 @@ function Menu.Attach(quiet)
         if not ok then
             Menu.error = Suite.Client.LoadReasonText(reason, Suite.Text("not loaded"))
             if not quiet then
-                Suite.Print(Suite.Text("Enable MSUF Suite Options in the AddOns list (%s)."):format(Menu.error))
+                Suite.Print(Suite.Text("Cannot load %s: %s"):format("MSUF Suite - Options", Menu.error))
             end
             return false
         end
@@ -66,6 +66,7 @@ function Menu.Open(page, moduleID)
     if type(open) ~= "function" then return false end
     if Suite.Client.IsAddOnLoaded(HOST_OPTIONS) and not Menu.Attach() then return false end
     if open(page or "home") == false then return false end
+    if page and page:match("^suite_") and not Menu.Attach() then return false end
     -- The facade has now loaded and built the destination. QoL feature details
     -- live behind category accordions and tabs, including on cached pages.
     if page == "suite_qualityOfLife" and moduleID then
@@ -76,23 +77,46 @@ function Menu.Open(page, moduleID)
     return true
 end
 
-function Menu.OpenFirstEditor()
-    local S = Suite.Suite
-    if S.Config("nameplates").enabled and S.Availability("nameplates") then return Menu.Open("suite_nameplates") end
-    for _, id in ipairs(S.order) do
-        local page = S.catalog[id].page
-        if page and page ~= "suite_qualityOfLife" and page ~= "suite_macros" and S.Config(id).enabled and S.Availability(id) then
-            return Menu.Open(page)
-        end
-    end
-    if Suite.Skin.WindowsEnabled() and Suite.Client.AddOnEnabled("MSUF_Suite_Skin") then return Menu.Open("suite_skin") end
-    return Menu.Open(Suite.Client.AddOnEnabled("MSUF_Suite_Nameplates") and "suite_nameplates" or "suite_qualityOfLife")
-end
-
 -- The options page resolves the requested slot after its cold or cached layout is visible.
 function Menu.OpenCooldownBar(slot)
     if Suite.InCombat() or not Menu.Open("suite_cooldownManager") then return false end
     return Menu.FocusCooldownBar and Menu.FocusCooldownBar(slot) == true or false
+end
+
+-- /msuite help: one line per Suite command, long form first, from one list. A module's command shows while it is
+-- registered (its module runs). The short aliases /keys and /way are left out: another addon can own them.
+function Menu.PrintHelp()
+    local list = {
+        { "MSUFSUITE", "/msuite", "Open MSUF" },
+        { "MSUFSUITEINSTALL", "/msuite setup (/msufsuite)", "Suite Setup" },
+        { "MSUFSUITEQUICKACTIONS", "/msufactions", "Quick actions" },
+        { "MSUFSUITEMACROBUILDER", "/msufmacro", "Macros" },
+        { "MSUFLOOT", "/msufloot settings | test | last", "Loot roll window" },
+        { "MSUFPLANNER", "/msufplan (/plan)", "Adventure Planner" },
+        { "MSUFSUITERAID", "/msufraid", "Raid shortcuts" },
+        { "MSUFSUITEPULL", "/msufpull 1-60", "Pull timer" },
+        { "MSUFSUITEMARK", "/msufmark tank | healer", "Raid shortcuts" },
+        { "MSUFSUITEGUILDPRIVACY", "/msufguildprivacy", "Guild chat privacy cover" },
+        { "MSUFSUITEMANUALROLLS", "/msufrolls", "Manual rolls" },
+        { "MSUFSUITEKEYS", "/msufkeys party | raid | instance | guild", "Keystone" },
+        { "MSUFSUITENAV", "/msufnav x y | list | save | next | stop", "Navigation" },
+        { "MSUFSUITEWAY", "/msufway x y", "Map waypoint" },
+        { "MSUFSUITECOPYSPELL", "/msufcopyspell", "Copy spell ID" },
+        { "MSUFSUITEDEVMODE", "/msufdev", "Dev Mode" },
+    }
+    Suite.Print(Suite.Text("Commands:"))
+    for i = 1, #list do
+        local entry = list[i]
+        if SlashCmdList[entry[1]] then Suite.Print(entry[2] .. " – " .. Suite.Text(entry[3])) end
+    end
+end
+
+-- /msuite opens MSUF, /msuite setup is /msufsuite, any other word lists the Suite commands.
+function Menu.Command(message)
+    local command = (Suite.PublicText(message) or ""):match("^%s*(.-)%s*$"):lower()
+    if command == "" then return Suite.Suite.Open() end
+    if command == "setup" then return SlashCmdList.MSUFSUITEINSTALL("") end
+    Menu.PrintHelp()
 end
 
 SLASH_MSUFSUITEMACROBUILDER1 = "/msufmacro"

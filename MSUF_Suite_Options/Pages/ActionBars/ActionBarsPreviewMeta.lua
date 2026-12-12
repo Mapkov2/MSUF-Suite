@@ -26,7 +26,7 @@ Meta.handles = {
         grow = "point:*Point", range = "catalog",
         note = "The preview shows one bar, not the screen: dragging any button of the bar (or arrows with the bar "
             .. "selected) moves the bar's screen X/Y by the drag; the preview centers it again. Exact values in the "
-            .. "selection bar; 'Move in Edit Mode' opens the MSUF mover. Layer -1 = Auto; the Layer shortcut opens "
+            .. "selection bar; on screen the bar moves in MSUF Edit Mode. Layer -1 = Auto; the Layer shortcut opens "
             .. "the layer popup (Adapter.OpenLayer). A click on empty canvas selects this handle." },
     button = { part = "buttons", region = "tiles[i]", size = "*Size", height = "*HeightPercent",
         grow = "point:*Point", range = "catalog",

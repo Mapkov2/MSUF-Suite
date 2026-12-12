@@ -287,21 +287,14 @@ end
 -- still false (Suite.InCombat); the page resets of older menus ask this too.
 function P.Combat() return Suite.InCombat() end
 
--- A yes/no question in Blizzard's generic confirmation dialog: the pages add
--- no entry to Blizzard's StaticPopupDialogs. text is translated text, shown
--- as is; onAccept runs on Yes. One question per key: the generic dialog
--- allows several at a time, so asking again under the same key closes the
--- earlier question first, else its destructive Yes would stay live. S.Confirm
--- (MSUF_Suite_Modules/Dialogs.lua) keeps its questions by key; the pages work
--- while that load-on-demand runtime is not loaded, so they open Blizzard's
--- dialog themselves then and keep that question here, and close it when the
--- runtime asks the next one.
--- Under WoW Forever's Gamepad UI the runtime's questions and menus are the
--- Suite's own list (S.Confirm, S.AskText, S.ContextMenu): Blizzard's popup
--- and menu code would run its frame controls manager in the page's call
--- there. So on WoW Forever a page loads that runtime when no module has, out
--- of combat; Retail has no Gamepad UI and never loads it for a question, so
--- there the pages use the runtime only once a module loaded it, as before.
+-- A question in Blizzard's generic confirmation dialog (no StaticPopupDialogs entry of the pages). text and the
+-- button labels arrive translated (acceptLabel: the verb; cancelLabel: "Cancel" when a verb comes alone; no verb
+-- keeps the dialog's own); onAccept runs on the verb. One question per key: asking again under a key closes the earlier question first,
+-- else its destructive answer would stay live. S.Confirm (MSUF_Suite_Modules/Dialogs.lua) keeps its questions by
+-- key; while that load-on-demand runtime is not loaded the pages open Blizzard's dialog themselves and keep that
+-- question here. Under WoW Forever's Gamepad UI Blizzard's popup and menu code would run its frame controls
+-- manager in the page's call, so there a page loads that runtime (S.Confirm, S.AskText, S.ContextMenu: the
+-- Suite's own list) out of combat; Retail uses it only once a module loaded it.
 local GENERIC_CONFIRMATION, GENERIC_INPUT_BOX = "GENERIC_CONFIRMATION", "GENERIC_INPUT_BOX"
 local questions = {}
 -- An answer or a guard ends with its profile: a profile notification counts up Suite.Registry.profiles.
@@ -331,23 +324,20 @@ local function CloseQuestion(key)
     questions[key] = nil
     StaticPopup_Hide(earlier.which, earlier.data)
 end
-function P.Confirm(key, text, onAccept)
+function P.Confirm(key, text, onAccept, acceptLabel, cancelLabel)
     CloseQuestion(key)
-    local data = { text = "%s", text_arg1 = text, callback = BoundAnswer(key, onAccept) }
+    local data = { text = "%s", text_arg1 = text, callback = BoundAnswer(key, onAccept), acceptText = acceptLabel,
+        cancelText = cancelLabel or acceptLabel and Tr("Cancel") or nil }
     if SuiteDialogs() then return S.Confirm("options:" .. key, data) end
     questions[key] = { which = GENERIC_CONFIRMATION, data = data }
     StaticPopup_ShowCustomGenericConfirmation(data)
 end
 
--- A name or other short text in Blizzard's generic input box, one per key
--- like P.Confirm (S.AskText once the Modules runtime is loaded). onAccept
--- gets the text; maxLetters bounds the edit box (Blizzard's default is 24).
--- maxBytes also bounds it in bytes, as the name rules count them, so a CJK
--- or Cyrillic name the box takes is one they take. The box belongs to
--- Blizzard's shared dialog frame, whose own code never sets a byte limit:
--- the limit is set after it shows and the previous one comes back when it
--- hides, however it closes (as MSUF_Suite_QualityOfLife/Merchant/MerchantList.lua
--- does with SetNumeric).
+-- A name or other short text in Blizzard's generic input box, one per key like P.Confirm (S.AskText once the
+-- Modules runtime is loaded). onAccept gets the text; maxLetters bounds the edit box (Blizzard's default is 24),
+-- maxBytes in bytes as the name rules count them, so a CJK or Cyrillic name the box takes is one they take. The
+-- box belongs to Blizzard's shared dialog frame, whose own code never sets a byte limit: the limit is set after
+-- it shows and the previous one comes back when it hides, however it closes (as MerchantList.lua's SetNumeric).
 function P.AskText(key, text, onAccept, maxLetters, maxBytes)
     CloseQuestion(key)
     local data = { text = "%s", text_arg1 = text, callback = BoundAnswer(key, onAccept), maxLetters = maxLetters }
@@ -419,8 +409,17 @@ function P.ClearCharacterGold()
             if P.Combat() then return end
             Suite.ClearCharacterGold()
             P.Refresh()
-        end)
+        end, Tr("Clear"), Tr("Cancel"))
     return true
+end
+
+-- Why a row or part is greyed, in one of the fixed forms: "set" and "turnOn" name where the player changes it and
+-- end in the link mark (the caller makes the line a link); "client" and "combat" are plain sentences.
+local STATUS_FORMS = { set = "Set in %s", turnOn = "Turn on %s", client = "Not available on this client.",
+    combat = "Not available in combat." }
+function P.StatusLine(form, name)
+    if name then return Tr(STATUS_FORMS[form]):format(name) .. " \226\128\186" end
+    return Tr(STATUS_FORMS[form])
 end
 
 -- Named capability checks used by catalog rules (rule.requires). Pages add
@@ -443,22 +442,24 @@ local function RuleLabel(id, key)
     local rule = P.catalog[id].rules[key]
     return rule and rule.label and Tr(rule.label) or key
 end
-local function Blocked(explain, template, label)
+-- With explain: the reason, and for a switch that is off the key to turn on (an inspector line links it).
+local function Blocked(explain, template, label, key)
     if not explain then return false end
-    return false, label and Tr(template):format(label) or Tr(template)
+    return false, label and Tr(template):format(label) or Tr(template), key
 end
 function P.RuleEnabled(id, rule, resolve, explain, editWhileOff)
-    if P.Combat() then return Blocked(explain, "Finish combat before editing the suite") end
+    if P.Combat() then return false, explain and P.StatusLine("combat") or nil end
     if rule.key == "enabled" then return true end
     local available, why = P.Available(id)
-    if not available then return Blocked(explain, why or "Unavailable on this client.") end
+    if not available then return false, explain and (why and Tr(why) or P.StatusLine("client")) or nil end
     if not editWhileOff and not P.Get(id, "enabled") then
-        return Blocked(explain, "Turn on \"%s\" to change this.", explain and Tr(P.catalog[id].title))
+        return Blocked(explain, "Turn on \"%s\" to change this.", explain and Tr(P.catalog[id].title), "enabled")
     end
     local seen, current = 0, rule
     while current and current.enableKey and seen < 4 do
-        if not P.Get(id, RuleKey(resolve, current.enableKey)) then
-            return Blocked(explain, "Turn on \"%s\" to change this.", explain and RuleLabel(id, current.enableKey))
+        local key = RuleKey(resolve, current.enableKey)
+        if not P.Get(id, key) then
+            return Blocked(explain, "Turn on \"%s\" to change this.", explain and RuleLabel(id, current.enableKey), key)
         end
         current = P.catalog[id].rules[current.enableKey]
         seen = seen + 1
@@ -481,7 +482,7 @@ function P.RuleEnabled(id, rule, resolve, explain, editWhileOff)
         return Blocked(explain, "Unavailable with the current settings.")
     end
     if rule.requires and P.Requires[rule.requires] and not P.Requires[rule.requires]() then
-        return Blocked(explain, "Unavailable on this client.")
+        return false, explain and P.StatusLine("client") or nil
     end
     local gate = P.Gates[id]
     if gate then

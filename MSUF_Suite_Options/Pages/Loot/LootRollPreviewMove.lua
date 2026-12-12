@@ -264,7 +264,7 @@ local function Bar(editor, parent, y, width)
         UpdateHint = function() end,
     })
     bar:SetParent(parent)
-    editor.bar = Interaction.DropOpenSettings(bar)
+    editor.bar = Interaction.DropOpenSettings(bar, nil, "Reset position")
     Interaction.LayoutSelectionBar(bar, width)
     bar:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y)
     return y - bar:GetHeight() - 8

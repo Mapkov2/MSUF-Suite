@@ -15,7 +15,7 @@ B.Section("groupDeathAlert", "group_death_alert", "Group death alert", {
         "Large red death notices with a skull appear near the center of the screen, including during combat."),
     Bool("sound", "Play a sound for group deaths"),
     Number("scale", "On-screen notice scale (%)", 100, 50, 200, 5),
-    Choice("point", "Screen anchor", 5, NS.AnchorLabels),
+    Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 55, -3000, 3000),
 })
@@ -41,30 +41,32 @@ B.Section("releaseProtection", "release_protection", "Release spirit protection"
 })
 
 B.Module("groupFinderLocations", {
-    title = "LFG locations",
+    title = "Group Finder locations",
     description = "Show the group leader's area in Group Finder rows, outside instances and combat.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
-        if not NS.Client.isForever then return false, "LFG locations are available only in WoW Forever" end
+        if not NS.Client.isForever then return false, "Group Finder locations are available only in WoW Forever" end
         return true
     end,
 })
 
 B.Module("groupFinderDoubleClick", {
-    title = "Group finder double-click",
+    title = "Group Finder double-click",
     description = "Double-click a search result to open Blizzard's normal application dialog.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function()
-        if NS.Client.isForever then return false, "Group finder double-click is available only in Retail" end
+        if NS.Client.isForever then return false, "Group Finder double-click is available only in Retail" end
         return true
     end,
 })
 
-B.Section("groupFinderDoubleClick", "group_finder_double_click", "Group finder double-click", {
-    B.Automation(Bool("quickApply", "Submit on double-click (Shift opens the dialog)")),
-    Bool("showNote", "Show a saved note beside the application dialog"),
+B.Section("groupFinderDoubleClick", "group_finder_double_click", "Group Finder double-click", {
+    B.Tooltip(B.Automation(Bool("quickApply", "Sign up on double-click")),
+        "Hold Shift while double-clicking to open the application dialog instead."),
+    B.Tooltip(Bool("showNote", "Show a saved note beside the dialog"),
+        "Shows your saved note beside Blizzard's application dialog."),
     B.String("note", "Saved application note", "", 63),
-    B.Bool("exportNote", "Put the saved note into profile exports (the string then contains your note)", false),
+    B.Tooltip(B.Bool("exportNote", "Include the saved note in exports", false), "The export string then contains your note."),
 })
 -- A typed note is the player's own text; ProfileIO exports it only when the
 -- player chose to. The choice itself stays with this profile.
@@ -160,7 +162,7 @@ B.Section("groupRaidShortcuts", "raid_shortcuts", "Raid shortcuts", {
     Number("panelPullSeconds", "Pull countdown (seconds)", 10, 1, 60, 1),
     Number("panelColumns", "Panel columns", 3, 1, 3, 1),
     Number("panelScale", "Raid tools scale (%)", 100, 60, 160, 5),
-    Choice("panelPoint", "Screen anchor", 5, NS.AnchorLabels),
+    Choice("panelPoint", "Anchor on screen", 5, NS.AnchorLabels),
     Number("panelX", "Raid tools horizontal position", 0, -4000, 4000),
     Number("panelY", "Raid tools vertical position", 160, -3000, 3000),
     RaidMarker("tankMarker", "Tank raid marker", 4),
@@ -173,6 +175,8 @@ do
     for _, key in ipairs({ "panelCompact", "panelPullSeconds", "panelColumns", "panelScale", "panelPoint", "panelX", "panelY" }) do
         rules[key].enableKey = "showPanel"
     end
+    -- MSUF Edit Mode's popup sets X and Y; the screen anchor keeps its row (the popup does not offer it).
+    rules.panelX.hidden, rules.panelY.hidden = true, true
 end
 
 B.Module("keystoneReadyCheck", {
@@ -200,7 +204,8 @@ B.Module("mythicKeyShare", {
 })
 
 B.Section("mythicKeyShare", "keystone_command", "Keystone overview", {
-    B.Automation(Bool("insertKey", "Insert your keystone when the pedestal opens (Shift skips)")),
+    B.Tooltip(B.Automation(Bool("insertKey", "Insert your keystone at the pedestal")),
+        "Hold Shift while opening the pedestal to skip it."),
     B.Tooltip(Bool("otherAddons", "Also read keys from other keystone addons", true),
         "Also asks LibKeystone or LibOpenRaid, so players without the Suite are listed."),
     Number("fontSize", "Keystone text size", 14, 10, 20, 1),
@@ -228,7 +233,8 @@ B.Module("mythicResetReminder", {
 })
 
 B.Section("mythicResetReminder", "mythic_reset", "Instance reset notices", {
-    B.Automation(Bool("announceReset", "Announce confirmed instance resets to the group")),
+    B.Tooltip(B.Automation(Bool("announceReset", "Announce instance resets to the group")),
+        "Only a reset Blizzard confirms after your own request."),
 })
 
 B.Module("groupBloodlust", {
@@ -243,10 +249,10 @@ B.Module("groupBloodlust", {
 })
 B.Section("groupBloodlust", "bloodlust_lockout", "Bloodlust lockout", {
     Bool("onlyWhenLocked", "Show only while exhausted"),
-    Number("width", "Display width", 172, 160, 350),
-    Number("height", "Display height", 42, 42, 80),
+    Number("width", "Display width (px)", 172, 160, 350),
+    Number("height", "Display height (px)", 42, 42, 80),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
-    Choice("point", "Screen anchor", 5, NS.AnchorLabels),
+    Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 120, -3000, 3000),
 })
@@ -273,7 +279,7 @@ B.Section("dungeonPortals", "dungeon_portals", "Dungeon portals", {
         "Current season follows the game; an empty custom set lists every learned portal."),
     Bool("showMinimap", "Show dungeon portals beside the minimap", true),
     Number("flyoutScale", "Dungeon portal flyout scale (%)", 100, 60, 160, 5),
-    Bool("joinPopup", "Suggest a learned portal when joining a dungeon group"),
+    Bool("joinPopup", "Suggest a portal when joining a dungeon group"),
     Number("popupScale", "Dungeon portal suggestion scale (%)", 100, 60, 160, 5),
     -- Spell IDs, set through the portal picker (Options Pages/ComfortPickers.lua).
     B.String("customPortals", "Custom portal set", "", 1200),

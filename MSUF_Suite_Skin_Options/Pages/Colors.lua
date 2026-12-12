@@ -84,10 +84,10 @@ local DESCRIPTIONS = {
 
 local function PaletteLabel(value)
     if value == "classColor" then
-        return string.upper(NS.Theme.GetClassLookLabel())
+        return NS.Theme.GetClassLookLabel()
     end
     local label = NS.PaletteLabels[value]
-    return string.upper(label and L[label] or tostring(value))
+    return label and L[label] or tostring(value)
 end
 
 -- Lower-case text a search query is matched against, one per color row.
@@ -110,7 +110,7 @@ local function BuildHeader(page, view)
     end)
     reset:SetPoint("TOPRIGHT", -4, -77)
 
-    local search = O.CreateSearchBox(page, L["Find a color or UI element..."], function(value)
+    local search = O.CreateSearchBox(page, L["Find a color or UI element…"], function(value)
         view.query = tostring(value or ""):lower():match("^%s*(.-)%s*$") or ""
         -- The color list below sets Refresh; the box can report text first.
         if view.Refresh then view.Refresh() end
@@ -138,7 +138,7 @@ local function BuildGroupBar(page, view)
     guided:SetPoint("TOPRIGHT", -4, -154)
     guided:SetHeight(30)
     local guidedText = O.CreateText(guided,
-        L["ESSENTIAL COLORS  |  Search finds all %d colors. Switch to Expert for grouped browsing."]:format(#NS.ColorOrder),
+        L["Essential colors  |  Search finds all %d colors. Switch to Expert for grouped browsing."]:format(#NS.ColorOrder),
         10, "accent")
     guidedText:SetPoint("LEFT", 12, 0)
     view.guided = guided
@@ -224,7 +224,7 @@ end
 
 O.RegisterPage("colors", NS.L.COLORS, function(page)
     O.CreateSectionTitle(page, L["Colors"],
-        L["Clean Modern, Midnight Blue, Midnight Dark and MSUF Forever are complete looks in Style. Color palettes here change colors only; use Expert mode for every UI state."])
+        L["Clean Modern, Midnight Blue, Midnight Dark and MSUF Forever are complete styles in Style. Color palettes here change colors only; use Expert mode for every UI state."])
     if not GROUP_BY_KEY[O.ui.colorGroup] then O.ui.colorGroup = "surfaces" end
 
     local view = { query = "", page = page }

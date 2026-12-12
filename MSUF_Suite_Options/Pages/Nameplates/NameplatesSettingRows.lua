@@ -40,8 +40,10 @@ function A.SuiteFont() return not P.NameplateFonts.UsesSharedFont() end
 
 -- Inline colors on this page; Bars and font settings turn their override on
 -- themselves (rule.autoOverride), font switches that need no override too.
+-- An aura row's label without the plate type and part the inspector already names (rule.short).
 function A.Proxy(proxy, rule)
     if P.NameplateFonts.TurnsOnItself(rule.key) then proxy.enableKey = false end
+    if rule.short then proxy.label = rule.short end
 end
 
 ------------------------------------------------------------------ presence

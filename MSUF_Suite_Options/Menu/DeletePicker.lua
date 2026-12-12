@@ -28,7 +28,7 @@ local function Confirm(self)
     self:Hide()
     P.Confirm(spec.key, spec.question .. "\n" .. table.concat(names, "\n"), function()
         if not P.Combat() then accept(picks) end
-    end)
+    end, P.Tr("Delete"), P.Tr("Cancel"))
 end
 
 local function MakeRow(self, index)

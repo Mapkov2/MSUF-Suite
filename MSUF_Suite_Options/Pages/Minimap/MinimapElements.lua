@@ -18,13 +18,13 @@ P.MinimapElements = Elements
 local function Bool(key) return { key = key, off = false } end
 local function Choice(key, off) return { key = key, off = off } end
 
--- The map is always there; the player arrow, border and shadow have no switch of
--- their own, and the native event button has no setting at all.
+-- The map is always there; the player arrow and border have no switch of their
+-- own, and the native event button has no setting at all.
 Elements.LIST = {
     { key = "map", group = "map", locked = true },
     { key = "player", group = "map" },
     { key = "border", group = "map" },
-    { key = "shadow", group = "map" },
+    { key = "shadow", group = "map", presence = Bool("shadowShown") },
     { key = "ornament", group = "map", presence = Choice("styleTexture", Suite.MinimapStyleTexture.NONE) },
     { key = "glow", group = "map", presence = Bool("styleGlow") },
     { key = "backdrop", group = "map", presence = Bool("styleBackdrop") },
@@ -76,13 +76,22 @@ function Elements.Applies(_, def)
     return Native.Frame(native) ~= nil or not Native.Ready()
 end
 
+-- The shadow's size when its switch turns it on: the stored one, or a visible one where it is 0.
+local SHADOW_SIZE = 8
+function Elements.ShadowOnSize(config)
+    local size = config.shadowSize or 0
+    return size > 0 and size or SHADOW_SIZE
+end
+
 -- The setting that puts the element on the minimap and whether it is on. Nil
--- key: the element has no switch of its own.
+-- key: the element has no switch of its own. A shadow of size 0 reads as off.
 function Elements.Presence(_, def)
     local spec = def.presence
     local rule = spec and P.catalog[ID].rules[spec.key]
     if not rule then return nil end
-    return spec.key, P.Get(ID, spec.key) ~= spec.off, rule
+    local on = P.Get(ID, spec.key) ~= spec.off
+    if def.key == "shadow" then on = on and (P.Get(ID, "shadowSize") or 0) > 0 end
+    return spec.key, on, rule
 end
 
 -- Choice settings remember their last "on" value for the session, so taking an
@@ -128,7 +137,9 @@ end
 local function WithSwitchOn(def, config)
     local key, on, rule = Elements.Presence(nil, def)
     if not key or on then return config end
-    return setmetatable({ [key] = OnValue(config, key, def.presence.off, rule) }, { __index = config })
+    local values = { [key] = OnValue(config, key, def.presence.off, rule) }
+    if def.key == "shadow" then values.shadowSize = Elements.ShadowOnSize(config) end
+    return setmetatable(values, { __index = config })
 end
 
 -- What keeps the element off besides its own switch (the switch alone, when

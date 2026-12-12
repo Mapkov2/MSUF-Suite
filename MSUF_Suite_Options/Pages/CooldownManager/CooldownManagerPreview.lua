@@ -21,7 +21,7 @@ local PaintHits, PaintMarks, FollowPopover = Page.PaintPreviewIcons, Page.PaintP
 -- hint line, the tip goes through Tr), so every language orders its parts.
 local LIVE_HINT = "Click HUD or preview icons to edit; + adds spells."
 local SIM_HINT = "Plays sample cooldowns, glows and buffs on your bars while this page is open."
-local TIP = "Click: settings \194\183 Drag: reorder \194\183 Middle-click: remove"
+local TIP = "Left-click: settings \194\183 Drag: reorder \194\183 Middle-click: remove"
 
 ------------------------------------------------------------------ activation
 -- The runtime keeps every bar visible while the page is open (rules
@@ -106,12 +106,12 @@ local function ChipEnter(self)
         return
     end
     local slot = self.slot
-    local state = Page.KindName(Page.Kind(slot)) .. (Page.IsOn(slot) and "" or ("  -  " .. Tr("off")))
+    local state = Page.KindName(Page.Kind(slot)) .. (Page.IsOn(slot) and "" or (" \194\183 " .. Tr("off")))
     local hint
     if Page.SlotInfo(slot).custom then
-        hint = Tr("Click to select this bar and open its actions; drop a spell to move it here.")
+        hint = Tr("Left-click: select and open actions \194\183 Drop a spell to move it here")
     else
-        hint = Tr("Click to edit, right-click for actions; drop a spell to move it here.")
+        hint = Tr("Left-click: edit \194\183 Right-click: actions \194\183 Drop a spell to move it here")
     end
     Page.ShowTip(self, Page.BarName(slot), state, hint)
 end
@@ -225,7 +225,7 @@ local function HandleTip(self, entering)
     if P.Combat() then return end
     self.hover:Show()
     local slot = Page.selected
-    Page.ShowTip(self, Page.BarName(slot), Tr("Click to open its Basics: size and attachment."))
+    Page.ShowTip(self, Page.BarName(slot), Tr("Left-click: open Basics (size and attachment)"))
 end
 
 local function StatusText()
@@ -238,7 +238,7 @@ local function StatusText()
     if not Page.IsOn(slot) then
         text = text .. "  " .. Tr("This bar is off.")
     elseif Page.Movable(slot) then
-        local label = P.Get(ID, Page.Key("anchor")) == P.Suite.CDM.ANCHOR.FREE and "Position %d, %d." or "Offset %d, %d from its anchor."
+        local label = P.Get(ID, Page.Key("anchor")) == P.Suite.CDM.ANCHOR.FREE and "Position X %d, Y %d." or "X %d, Y %d from where it attaches."
         text = text .. "  " .. format(Tr(label), P.Get(ID, Page.Key("x")), P.Get(ID, Page.Key("y")))
     end
     local status = not Page.ForeignSpec() and S.CooldownManagerStatus and S.CooldownManagerStatus()
@@ -251,7 +251,7 @@ end
 -- Toolbar: a short hint and Simulate, whose tooltip says why it is greyed.
 local function SimulateEnter(self)
     Page.ShowTip(self, Tr("Simulate"), Tr(SIM_HINT),
-        not Page.Running() and Tr("Turn the cooldown manager on in Basics to play it.") or nil)
+        not Page.Running() and Tr("Turn on the Cooldown Manager switch at the top to play it.") or nil)
 end
 local function BuildToolbar(ui, toolbar)
     local simulate = Page.Button(toolbar, "Simulate", 84, 22, function() Page.SetSimulate(not Page.simulating) end)
@@ -367,7 +367,7 @@ end
 local function Render(ui)
     local render, canvas, handle, message = S.CooldownManagerRenderPreview, ui.canvas, ui.handle, ui.message
     if not render then
-        Page.SetRaw(message, Page.EditorBlocked() or Tr("The preview needs the cooldown manager."))
+        Page.SetRaw(message, Page.EditorBlocked() or Tr("The preview needs Cooldown Manager."))
         message:Show()
         handle:Hide()
         return nil

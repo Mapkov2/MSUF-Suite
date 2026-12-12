@@ -89,6 +89,8 @@ Elements.LIST = {
     { key = "eliteMarker", group = "icons", status = "elite", presence = Side("EliteMarker") },
     { key = "questMarker", group = "icons", status = "quest", presence = Side("QuestMarker") },
     { key = "target", group = "icons", status = "target", presence = TARGET_ARROWS },
+    -- Your class resource pips show on the target's plate, in the target arrows' sample.
+    { key = "classResource", group = "icons", handle = "classResource", status = "target", presence = Bool("targetClassResource") },
     { key = "focusMarker", group = "icons", status = "focusMarker", side = "enemy", presence = Bool("enemyFocusMarker") },
     { key = "threshold", group = "icons", status = "Threshold", side = "enemy", presence = Bool("enemyThresholdEnabled") },
     { key = "softTarget", group = "icons", status = "SoftTarget" },
@@ -125,6 +127,7 @@ local function AddStatus(element, label, nameOnly, group)
 end
 for _, item in ipairs(Style.Status or {}) do AddStatus(item.key, item.label) end
 AddStatus("identity", "Player identity icons")
+Layers.AddChild("classResource", "target", "Class resource")
 local texts = X.TextIndicators or {}
 Elements.NPC_TITLE = X.NPCTitleSource and texts[X.NPCTitleSource].element
 -- The extra text lines are listed under Text (still children of the status layer).
@@ -163,10 +166,9 @@ Elements.BY_KEY = {}
 for _, def in ipairs(Elements.LIST) do Elements.BY_KEY[def.key] = def end
 
 -- Preview handles (the part after "enemy." or "friendly.") and their element.
--- The class resource pips belong to the target arrows' part, the PvP marker
--- to the identity icons' part (their registry groups).
+-- The PvP marker belongs to the identity icons' part (its registry group).
 local HANDLE_ELEMENT = { Power = "enemyPower", PowerText = "enemyPower", elite = "eliteMarker", quest = "questMarker",
-    target = "target", targetRight = "target", targetPair = "target", classResource = "target", pvpMarker = "identity" }
+    target = "target", targetRight = "target", targetPair = "target", pvpMarker = "identity" }
 for _, def in ipairs(Elements.LIST) do
     if def.handle then HANDLE_ELEMENT[def.handle] = def.key end
     -- A custom aura group's duration bar handle belongs to its group.
@@ -322,6 +324,7 @@ Elements.WORDS = {
     enemyPower = "mana energy rage resource power", auras = "debuffs dots", controlAura = "cc crowd control stun",
     raidIcon = "skull marker raid target icon", classification = "elite rare dragon", eliteMarker = "boss rare elite",
     questMarker = "quest objective", target = "arrows target indicator", threshold = "execute line",
+    classResource = "combo points holy power chi runes pips",
     softTarget = "interact", backdrop = "background", border = "outline", roleFill = "type colors role colors npc colors",
     highlightBorders = "highlight glow thickness size order priority", threatFlash = "aggro threat",
     threatHighlight = "aggro threat glow", targetScale = "target size scale enlarge focus casting",

@@ -6,10 +6,10 @@ local WIDTH = 484
 
 local function LookLabel(value)
     if value == "classColor" then
-        return string.upper(NS.Theme.GetClassLookLabel())
+        return NS.Theme.GetClassLookLabel()
     end
     local look = NS.LookPresets[value]
-    return look and string.upper(L[look.label]) or string.upper(tostring(value))
+    return look and L[look.label] or tostring(value)
 end
 
 local DirectionLabel = O.Labeler({ HORIZONTAL = L["Horizontal"], VERTICAL = L["Vertical"] })
@@ -71,7 +71,7 @@ local function BuildControls(page)
     page._mskinLooksContent = list
 
     local rows = {}
-    local look, lookButton = O.CreateDropdown(list, L["Style preset"], NS.LookOrder,
+    local look, lookButton = O.CreateDropdown(list, L["Style"], NS.LookOrder,
         ThemeGetter("look"), function(value) NS.Theme.ApplyLook(value) end,
         WIDTH, LookLabel, nil, { countLabel = L["styles"], countSingular = L["style"] })
     page._mskinLookSelector = lookButton
@@ -98,7 +98,7 @@ local function BuildPreview(page)
     preview:SetPoint("TOPLEFT", 534, -70)
     preview:SetPoint("BOTTOMRIGHT", -4, 4)
 
-    local heading = O.CreateText(preview, L["LIVE LOOK PREVIEW"], 11, "muted")
+    local heading = O.CreateText(preview, L["Live style preview"], 11, "muted")
     heading:SetPoint("TOPLEFT", 16, -16)
 
     local shellPreview = O.CreatePanel(preview, "shell")
@@ -136,7 +136,7 @@ local function BuildLookNote(page, preview, shellPreview)
     note:SetPoint("TOPLEFT", shellPreview, "BOTTOMLEFT", 0, -12)
     note:SetPoint("TOPRIGHT", shellPreview, "BOTTOMRIGHT", 0, -12)
     note:SetHeight(94)
-    local noteTitle = O.CreateText(note, L["CURRENT LOOK"], 11, "accent")
+    local noteTitle = O.CreateText(note, L["Current style"], 11, "accent")
     noteTitle:SetPoint("TOPLEFT", 14, -14)
     local noteText = O.CreateText(note, "", 11, "text")
     noteText:SetPoint("TOPLEFT", noteTitle, "BOTTOMLEFT", 0, -8)
@@ -147,7 +147,7 @@ local function BuildLookNote(page, preview, shellPreview)
 
     local function RefreshLookNote()
         local selected = NS.LookPresets[NS.DB.theme.look] or NS.LookPresets.custom
-        noteTitle:SetText(L["CURRENT LOOK / %s"]:format(string.upper(L[selected.label or "Custom"])))
+        noteTitle:SetText(L["Current style: %s"]:format(L[selected.label or "Custom"]))
         noteText:SetText(L[selected.description
             or "Your current hand-tuned combination of palette, material and geometry."])
     end

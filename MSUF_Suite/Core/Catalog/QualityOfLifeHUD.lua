@@ -123,7 +123,7 @@ B.Section("combatStatsHUD", "secondary_stats", "Secondary stats", {
     B.Color("backgroundColor", "Background color", "10151b"),
     B.Color("accentColor", "Accent color", "d9ad60"),
     Number("opacity", "Background opacity (%)", 90, 0, 100, 5),
-    Choice("point", "Screen anchor", 5, NS.AnchorLabels),
+    Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 0, -3000, 3000),
 })
@@ -163,8 +163,7 @@ statsLook.visualKeys, statsLook.custom = { backgroundColor = true, accentColor =
 local statsRule = NS.SuiteCatalog.combatStatsHUD.rules.look
 statsRule.default = 5
 statsRule.max = 6
-statsRule.choices[5] = "Custom"
-statsRule.choices[6] = "Class Style"
+statsRule.choices = { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Clean Modern", "Custom", "Class Style" }
 
 B.Module("enemyCastStack", {
     title = "Dungeon cast stack", page = "suite_qualityOfLife", optIn = true, defaultEnabled = false,

@@ -638,9 +638,9 @@ Distributed through the CurseForge Beta channel for WoW Retail 12.1.5 and 12.1.7
 
 ### Gathering and Quality of Life
 
-- Add Resource Routes for known herbs, ore, fishing pools, skinning spots, and Retail timber. Open the route panel with `/msufgather` or from Quality of Life.
+- Add Resource Routes for known herbs, ore, fishing pools, skinning spots, and Retail timber. Open the route panel from Quality of Life.
 - Guide to the nearest known location with a direction arrow and distance in meters, then select another spot on arrival. Switch targets manually, place a Blizzard map waypoint, or stop guidance. The open-world arrow continues in combat and pauses in instances.
-- Add an optional gathering radar with a configurable 50-300 meter range, profession filters and tracking status. Use `/msufgather hud` to toggle the radar and `/msufgather stop` to stop guidance.
+- Add an optional gathering radar with a configurable 50-300 meter range, profession filters and tracking status.
 - Use available GatherMate2 locations, save spots from the current position or map, and remove custom locations. Optionally remember successful herb and ore harvests.
 - Add optional Current Zone and Other Zones groups for watched quests, including parent-zone matching for submaps. Keep focused quests separate and preserve ordinary grouping for quests with unreadable locations.
 - Reduce repeated quest completion and log reads and reuse Objective Tracker rows. Quest reward actions still check the current quest state when clicked.

@@ -17,7 +17,7 @@ function R.Initialize()
     if R.elements then return end
     R.elements = {
         -- The window's X/Y take the anchor like MSUF Edit Mode does: a move turns
-        -- "Anchor the main chat window to the bottom left" on in the same write.
+        -- "Pin the main chat window to the bottom left" on in the same write.
         { prefix = "window", label = "Chat window", section = "window", control = "lockWindowPosition", lock = "lockWindowPosition" },
         { prefix = "messageText", label = "Message text", section = "text", control = "fontSize", followRegion = "lines" },
         { prefix = "tab", label = "Tabs and accent", section = "tabs", control = "tabHeight", region = "tabGroup" },

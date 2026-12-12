@@ -215,7 +215,7 @@ local function Ready()
     if P.Combat() then return nil, COMBAT end
     local spec = Page.Spec()
     if not spec then return nil, "Your specialization is not known yet." end
-    if not S.CooldownManagerBarEntries then return nil, "The cooldown manager is not loaded." end
+    if not S.CooldownManagerBarEntries then return nil, "Cooldown Manager is not loaded." end
     return spec
 end
 local function WrongFamily(family, slot)
@@ -453,7 +453,7 @@ function Page.OpenShamanSetup()
         end)
         if not ok then Page.Fail(why) end
         return ok
-    end)
+    end, Tr("Add"), Tr("Cancel"))
 end
 
 -- Built-in bars refill from Blizzard's list, so a Blizzard entry removed there
@@ -700,7 +700,7 @@ function Page.ResetSpell(key)
     local map = SpellEditMap(spells)
     if not map or not map[key] then return true end
     map[key] = nil
-    return Page.Commit("Reset spell options", nil, spells)
+    return Page.Commit("Reset this spell", nil, spells)
 end
 -- A popover row that edits two fields resets both in one history entry.
 function Page.ClearSpellFields(key, names)

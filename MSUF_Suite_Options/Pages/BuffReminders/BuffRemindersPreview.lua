@@ -88,7 +88,7 @@ function P.MenuSamples.Reminders(ui)
             P.SetTranslatedText(footer, ui.previewClass and Tr("Class sample. Your saved reminders stay unchanged.")
                 or Tr("Sample values; click an element to open its settings."))
         else
-            P.SetTranslatedText(status, loadFailure and Tr("Cannot load %s: %s"):format(Tr("Buff reminders"), loadFailure)
+            P.SetTranslatedText(status, loadFailure and Tr("Cannot load %s: %s"):format(Tr("Buff Reminders"), loadFailure)
                 or Tr("Preview is available outside combat."))
         end
         if viewport.previewHeight ~= height then

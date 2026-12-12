@@ -254,7 +254,7 @@ local function SizeField(ui, bar, key, label)
 end
 
 function Size.Build(ui, selection, body)
-    P.PreviewInteraction.DropOpenSettings(selection)
+    P.PreviewInteraction.DropOpenSettings(selection, nil, "Reset position")
     selection.resetButton:Hide()
     local bar = P.PreviewFields.New(ui.ctx, body, { columns = P.PreviewFields.Columns, indent = 8 })
     ui.sizeBar = bar

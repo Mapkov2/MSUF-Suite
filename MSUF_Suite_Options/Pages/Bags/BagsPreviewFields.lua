@@ -5,8 +5,8 @@ local _, P = ...
 -- Menu/PreviewFields.lua's columns) and shows the exact values of the selected
 -- part's preview-edited settings (window size, items per row, visible rows, X,
 -- Y, text sizes) as number fields with their units, a reset each, plus Reset
--- position and Move in Edit Mode for the windows placed on the screen (their
--- screen position stays an Edit Mode move: the preview shows the window, not the screen). The grips
+-- position for the windows placed on the screen (their screen position stays
+-- an Edit Mode move: the preview shows the window, not the screen). The grips
 -- (Menu/PreviewResize.lua) resize the selected element: items per row and
 -- visible rows in 40 px cells on the Suite views, Window size on Blizzard's
 -- grid, Bank window size on the bank sample, and a text size on the frame
@@ -17,7 +17,6 @@ local _, P = ...
 local Tr = P.Tr
 local ID = "bags"
 local BUTTON_W, FIELD_PAD = 132, 12
-local EDIT_MODE = { window = "combined", bank = "bank", reagentWindow = "reagent" }
 local Fields = {}
 P.BagsPreviewFields = Fields
 
@@ -40,15 +39,25 @@ local function Plan(partKey)
     return keys, moved
 end
 
+-- The window sizes are stored as a factor (0.65-1.5); their fields show percent like the grip's tag.
+local PERCENT_SCALES = { windowScale = true, bankWindowScale = true }
+
 -- A field's write: a typed X/Y places the window like a drag in Edit Mode does (its *Moved flag).
 local function Data(entry, moved)
     local key = entry.key
     local position = Module().registry.Setting(key).editMode
-    return P.PreviewFields.Rule(ID, key, { unit = P.PreviewFields.UnitOf(entry.kind, key), set = function(value)
+    local data = P.PreviewFields.Rule(ID, key, { unit = P.PreviewFields.UnitOf(entry.kind, key), set = function(value)
         local values = { [key] = value }
         if position and moved then values[moved] = true end
         return P.SetMany(ID, values)
     end })
+    if PERCENT_SCALES[key] then
+        local set = data.set
+        data.min, data.max, data.step, data.unit = data.min * 100, data.max * 100, data.step * 100, P.PreviewFields.PERCENT
+        data.get = function() return math.floor(P.Get(ID, key) * 100 + 0.5) end
+        data.set = function(value) return set(value / 100) end
+    end
+    return data
 end
 
 -- A button of the bar, as wide as its text needs (the bar stretches it to its cell).
@@ -73,11 +82,6 @@ local function Build(view, partKey)
     end
     if moved then
         Add("Reset position", function() P.Set(ID, moved, false) end, function() return P.Get(ID, moved) == true end)
-    end
-    local element = EDIT_MODE[partKey]
-    if element and #keys > 0 and not P.MoveToolbar() then
-        Add("Move in Edit Mode", function() P.BagsOpenEditMode(element) end,
-            function() return P.EditModeReady() and P.Get(ID, "enabled") == true end)
     end
     return set
 end

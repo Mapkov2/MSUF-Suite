@@ -1,4 +1,5 @@
 local _, owner = ...
+local type, abs = type, math.abs
 local NS = owner.AppearancePrimitives or owner
 
 -- Guards for touching Blizzard and other foreign objects without protected
@@ -34,17 +35,29 @@ end
 -- PublicNumber: 18,000 of its 25,000 calls in the 2026-10-11 raid trace) test
 -- the value inline: not Public(value) is IsSecretValue ~= nil and
 -- IsSecretValue(value).
-local function IsForbidden(target)
-    if type(target) ~= "table" or type(target.IsForbidden) ~= "function" then return false end
-    local forbidden = target:IsForbidden()
+local function IsForbiddenTable(target)
+    local check = target.IsForbidden
+    if type(check) ~= "function" then return false end
+    local forbidden = check(target)
     return IsSecretValue ~= nil and IsSecretValue(forbidden) or forbidden == true
 end
+
+local function IsForbidden(target)
+    return type(target) == "table" and IsForbiddenTable(target)
+end
 Safety.IsForbidden = IsForbidden
+
+-- Returns a callable member of a target the caller has already proved readable.
+local function ReadableMethod(target, name)
+    local method = target[name]
+    if type(method) == "function" then return method end
+end
+Safety.ReadableMethod = ReadableMethod
 
 -- True when target is a readable (not forbidden) table with a method of that
 -- name. Works for widgets and plain mixin tables alike.
 local function HasMethod(target, name)
-    return type(target) == "table" and not IsForbidden(target) and type(target[name]) == "function"
+    return type(target) == "table" and not IsForbiddenTable(target) and ReadableMethod(target, name) ~= nil
 end
 Safety.HasMethod = HasMethod
 
@@ -57,23 +70,16 @@ end
 -- and returns its results. nil otherwise. Results may be secret: check them
 -- with Safety.Public before comparing.
 local function Call(target, name, ...)
-    if type(target) ~= "table" or IsForbidden(target) then return nil end
-    local method = target[name]
-    if type(method) ~= "function" then return nil end
+    if type(target) ~= "table" or IsForbiddenTable(target) then return nil end
+    local method = ReadableMethod(target, name)
+    if not method then return nil end
     return AtLeastOne(method(target, ...))
 end
 Safety.Call = Call
 
--- Returns a callable member of a target the caller has already proved readable.
-local function ReadableMethod(target, name)
-    local method = target[name]
-    if type(method) == "function" then return method end
-end
-Safety.ReadableMethod = ReadableMethod
-
 -- Calls target:name(...) for its side effect. True when the call happened.
 function Safety.Invoke(target, name, ...)
-    if type(target) ~= "table" or IsForbidden(target) then return false end
+    if type(target) ~= "table" or IsForbiddenTable(target) then return false end
     local method = ReadableMethod(target, name)
     if not method then return false end
     method(target, ...)
@@ -83,29 +89,32 @@ end
 -- The first result of target:name(...), or nil when it is unavailable or
 -- secret. Use for getters whose result is compared or used as a number.
 function Safety.Read(target, name, ...)
-    if type(target) ~= "table" or IsForbidden(target) then return nil end
+    if type(target) ~= "table" or IsForbiddenTable(target) then return nil end
     local method = target[name]
     if type(method) ~= "function" then return nil end
     -- A scalar getter discards extra results at the call site.
     local value = method(target, ...)
-    if Public(value) then return value end
+    if IsSecretValue == nil or not IsSecretValue(value) then return value end
     return nil
 end
 
 -- Two scalar getters on a single readable region. Both values must be public.
 function Safety.ReadPair(target, first, second)
-    if type(target) ~= "table" or IsForbidden(target) then return nil, nil end
+    if type(target) ~= "table" or IsForbiddenTable(target) then return nil, nil end
     local readFirst, readSecond = ReadableMethod(target, first), ReadableMethod(target, second)
     if not readFirst or not readSecond then return nil, nil end
     local a, b = readFirst(target), readSecond(target)
-    if Public(a) and Public(b) then return a, b end
+    if IsSecretValue == nil or (not IsSecretValue(a) and not IsSecretValue(b)) then return a, b end
     return nil, nil
 end
 
 -- r, g, b, a from a color getter such as GetVertexColor or GetTextColor, or
 -- nil unless every channel is a readable number. A missing alpha reads as 1.
 function Safety.ReadColor(target, name)
-    local r, g, b, a = Call(target, name)
+    if type(target) ~= "table" or IsForbiddenTable(target) then return nil end
+    local method = target[name]
+    if type(method) ~= "function" then return nil end
+    local r, g, b, a = method(target)
     local isSecret = IsSecretValue
     if isSecret ~= nil and (isSecret(r) or isSecret(g) or isSecret(b) or isSecret(a)) then return nil end
     if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return nil end
@@ -121,23 +130,24 @@ local COLOR_OWN = 1 / 255
 Safety.COLOR_OWN = COLOR_OWN
 Safety.COLOR_NATIVE = 0.015
 
-local function PublicNumber(value)
-    return type(value) == "number" and (IsSecretValue == nil or not IsSecretValue(value))
-end
-
 -- True when both colours are readable numbers within tolerance on every
 -- channel. A missing alpha counts as 1. A secret channel never matches: it
 -- is rejected before any arithmetic.
 local function SameColor(r1, g1, b1, a1, r2, g2, b2, a2, tolerance)
-    if not PublicNumber(r1) or not PublicNumber(g1) or not PublicNumber(b1)
-        or not PublicNumber(r2) or not PublicNumber(g2) or not PublicNumber(b2) then
+    if type(r1) ~= "number" or type(g1) ~= "number" or type(b1) ~= "number"
+        or type(r2) ~= "number" or type(g2) ~= "number" or type(b2) ~= "number" then
         return false
     end
-    if type(a1) ~= "number" then a1 = 1 elseif not Public(a1) then return false end
-    if type(a2) ~= "number" then a2 = 1 elseif not Public(a2) then return false end
+    local isSecret = IsSecretValue
+    if isSecret ~= nil and (isSecret(r1) or isSecret(g1) or isSecret(b1)
+        or isSecret(r2) or isSecret(g2) or isSecret(b2)) then
+        return false
+    end
+    if type(a1) ~= "number" then a1 = 1 elseif isSecret ~= nil and isSecret(a1) then return false end
+    if type(a2) ~= "number" then a2 = 1 elseif isSecret ~= nil and isSecret(a2) then return false end
     local limit = tolerance or COLOR_OWN
-    return math.abs(r1 - r2) <= limit and math.abs(g1 - g2) <= limit
-        and math.abs(b1 - b2) <= limit and math.abs(a1 - a2) <= limit
+    return abs(r1 - r2) <= limit and abs(g1 - g2) <= limit
+        and abs(b1 - b2) <= limit and abs(a1 - a2) <= limit
 end
 Safety.SameColor = SameColor
 
@@ -149,19 +159,23 @@ end
 
 -- The compositor's permitted Attach* redirects identify its frames without
 -- touching a disallowed member.
-local function IsCompositorManaged(target)
-    return type(target) == "table"
-        and type(target.AttachTexture) == "function"
+local function IsCompositorTable(target)
+    return type(target.AttachTexture) == "function"
         and type(target.AttachFontString) == "function"
         and type(target.AttachFrame) == "function"
         and type(target.AttachTemplate) == "function"
+end
+
+local function IsCompositorManaged(target)
+    return type(target) == "table" and IsCompositorTable(target)
 end
 Safety.IsCompositorManaged = IsCompositorManaged
 
 -- protected, explicit. Unreadable answers count as protected.
 local function ReadProtection(target)
-    if type(target.IsProtected) ~= "function" then return false, false end
-    local protected, explicit = target:IsProtected()
+    local check = target.IsProtected
+    if type(check) ~= "function" then return false, false end
+    local protected, explicit = check(target)
     if IsSecretValue ~= nil and (IsSecretValue(protected) or IsSecretValue(explicit)) then return true, true end
     return protected == true, explicit == true
 end
@@ -170,13 +184,13 @@ end
 -- Ordinary GetProtection callers retain their two conservative boolean answers.
 function Safety.GetAccessibleProtection(target)
     if type(target) ~= "table" then return false, false end
-    if IsForbidden(target) then return nil end
+    if IsForbiddenTable(target) then return nil end
     return ReadProtection(target)
 end
 
 function Safety.GetProtection(target)
     if type(target) ~= "table" then return false, false end
-    if IsForbidden(target) then return true, true end
+    if IsForbiddenTable(target) then return true, true end
     return ReadProtection(target)
 end
 
@@ -185,12 +199,13 @@ end
 -- Nothing survives this call: reparenting, combat and secret answers are
 -- checked afresh on the next pass. Never cache across native writes/hooks.
 function Safety.ReadUnprotected(target, name)
-    if not HasMethod(target, name) then return nil end
+    if type(target) ~= "table" or IsForbiddenTable(target) then return nil end
     local method = target[name]
+    if type(method) ~= "function" then return nil end
     local protected, explicit = ReadProtection(target)
     if protected or explicit then return nil end
     local value = method(target)
-    if Public(value) then return value end
+    if IsSecretValue == nil or not IsSecretValue(value) then return value end
     return nil
 end
 
@@ -206,7 +221,7 @@ local implicitRefusals = 0
 local CanAccessFrame = owner.Client.restrictsCooldownViewerItems and owner.Safety.CanAccessFrame or nil
 
 local function CanDecorate(target, allowImplicitProtected)
-    if type(target) ~= "table" or IsForbidden(target) then return false end
+    if type(target) ~= "table" or IsForbiddenTable(target) then return false end
     if CanAccessFrame and not CanAccessFrame(target) then return false end
     local protected, explicit = ReadProtection(target)
     if explicit then return false end
@@ -227,8 +242,35 @@ end
 Safety.CanControl = CanDecorate
 
 function Safety.CanCreateRegions(target, allowImplicitProtected)
-    return CanDecorate(target, allowImplicitProtected)
-        and not IsCompositorManaged(target)
+    return CanDecorate(target, allowImplicitProtected) and not IsCompositorTable(target)
+end
+
+-- O(N) zero-allocation vararg fold (8 slots per frame) for GetChildren/GetRegions.
+local function ReduceArgChunk(fn, a, b, c, d, acc, n, v1, v2, v3, v4, v5, v6, v7, v8, ...)
+    local stop
+    acc, stop = fn(v1, a, b, c, d, acc)
+    if stop or n == 1 then return acc end
+    acc, stop = fn(v2, a, b, c, d, acc)
+    if stop or n == 2 then return acc end
+    acc, stop = fn(v3, a, b, c, d, acc)
+    if stop or n == 3 then return acc end
+    acc, stop = fn(v4, a, b, c, d, acc)
+    if stop or n == 4 then return acc end
+    acc, stop = fn(v5, a, b, c, d, acc)
+    if stop or n == 5 then return acc end
+    acc, stop = fn(v6, a, b, c, d, acc)
+    if stop or n == 6 then return acc end
+    acc, stop = fn(v7, a, b, c, d, acc)
+    if stop or n == 7 then return acc end
+    acc, stop = fn(v8, a, b, c, d, acc)
+    if stop or n == 8 then return acc end
+    return ReduceArgChunk(fn, a, b, c, d, acc, n - 8, ...)
+end
+
+function Safety.ReduceArgs(fn, a, b, c, d, acc, ...)
+    local n = select("#", ...)
+    if n == 0 then return acc end
+    return ReduceArgChunk(fn, a, b, c, d, acc, n, ...)
 end
 
 -- A frame inside a Blizzard window. Forever's SmartNavigation post-hooks

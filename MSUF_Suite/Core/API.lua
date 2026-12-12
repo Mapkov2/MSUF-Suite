@@ -12,7 +12,10 @@ local _, Suite = ...
 --   StageFactoryReset() -> ok, reason         Menu2 dashboard: factory reset
 --   GetOverview() -> table | nil              the dashboard card summary
 --   GetChangelog() -> table | nil             the Suite's release history (loads with MSUF_Suite_Options)
---   OpenInstaller() -> opened                 the Suite setup window
+--   OpenInstaller(presetKey) -> opened        Suite Setup; keeps the MSUF frames unless MSUF's first run is pending
+--   OpenAfterUnitFrameSetup(onBack, presetKey) -> opened   Suite Setup after MSUF's own unit frame setup
+--   GetSetupFramePresets() -> { { key, name, compact, recommended }, ... }   presetKey is an entry's key
+--                                             (presetKey added 2026-12-12, version 1; nil or unknown: the default)
 --   MaybeShowInstaller(reason)                after MSUF's own first run
 --   IsInstallerPending() -> bool              setup not finished yet
 --   IsInstallerOpen() -> bool
@@ -44,8 +47,8 @@ function Suite.ReadChangelog() return Suite.Changelog end
 function API.GetChangelog() return Suite.ReadChangelog() end
 
 ------------------------------------------------------------------ setup
-function API.OpenInstaller() return Suite.Installer.Open() end
-function API.OpenAfterUnitFrameSetup(onBack) return Suite.Installer.Open(onBack) end
+function API.OpenInstaller(presetKey) return Suite.Installer.OpenKeepingFramesInUse(presetKey) end
+function API.OpenAfterUnitFrameSetup(onBack, presetKey) return Suite.Installer.Open(onBack, nil, presetKey) end
 function API.GetSetupFramePresets()
     local host, presets = Suite.HostBridge, Suite.Presets
     local profiles = {}
@@ -53,7 +56,7 @@ function API.GetSetupFramePresets()
         local id = entry[1]
         local compact = id == "modernDark" and presets.Get("ModernDarkUnitFramesCompact") or host.LayoutFrameCompact(id)
         profiles[#profiles + 1] = {
-            name = entry[2], compact = compact, recommended = Suite.Client.isForever and id == "blizzard",
+            key = id, name = entry[2], compact = compact, recommended = Suite.Client.isForever and id == "blizzard",
         }
     end
     return profiles

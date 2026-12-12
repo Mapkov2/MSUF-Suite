@@ -99,6 +99,7 @@ end
 local function ClearSelection(ui)
     ui.kit:Cancel()
     ui.suspendedSelection, ui.state.selected = nil, nil
+    P.NamePreviewPart(ui.body, P.EditorRegistry.Module(ID), nil)
     ui.kit:Select(nil)
     ShowPart(ui, nil)
     ui.Paint()
@@ -573,6 +574,7 @@ local function KeepSelection(ui)
     if selected and not selected:IsShown() then
         ui.suspendedSelection = selected
         ui.kit:Select(nil)
+        P.NamePreviewPart(ui.body, P.EditorRegistry.Module(ID), ui.shell.inspectedKey)
         return
     end
     local handle = ui.suspendedSelection

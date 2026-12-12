@@ -41,7 +41,7 @@ local function BuildRail(host)
     rail:SetPoint("BOTTOMLEFT", 0, 0)
     rail:SetWidth(RAIL_WIDTH)
     host.rail = rail
-    local title = O.CreateText(rail, L["SKINNING"], 12, "accent")
+    local title = O.CreateText(rail, L["Skinning"], 12, "accent")
     title:SetPoint("TOPLEFT", 12, -12)
 
     local guided = O.CreateButton(rail, L["Guided"], 70, 24, function() O.SetMode("guided") end)
@@ -111,7 +111,7 @@ local function SearchChanged(host, query)
 end
 
 local function BuildSearch(host)
-    local search = O.CreateSearchBox(host, L["Search skinning settings..."], function(query)
+    local search = O.CreateSearchBox(host, L["Search skinning settings…"], function(query)
         SearchChanged(host, query)
     end, 310)
     search:SetPoint("TOPLEFT", host.rail, "TOPRIGHT", 10, -8)

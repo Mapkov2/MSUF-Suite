@@ -269,7 +269,7 @@ rowsCharacter[#rowsCharacter + 1] = function(B) local OWN, INSPECT = Bits(B) loc
         { "reputationBar:manualPosition", BOTH, false },
     },
     { "shown",
-        { "reputationBar:enabled", BOTH, "suite_hud_reputationBar_module", presence = true, basics = true },
+        { "reputationBar:enabled", BOTH, "suite_hud_reputationBar_module", presence = true, noControl = true },
     },
 } end
 rowsCharacter[#rowsCharacter + 1] = function(B) local OWN, INSPECT = Bits(B) local BOTH = OWN + INSPECT return {
@@ -284,12 +284,12 @@ rowsCharacter[#rowsCharacter + 1] = function(B) local OWN, INSPECT = Bits(B) loc
         { "skin:characterDetails.wideLayout", BOTH, "suite_hud_characterPanel_equipment", client = "retail", basics = true },
     },
     { "shown",
-        { "skin:characterDetails.enabled", BOTH, "suite_hud_characterPanel_equipment", presence = true, basics = true },
+        { "skin:characterDetails.enabled", BOTH, "suite_hud_characterPanel_equipment", presence = true, noControl = true },
     },
     { "characterStats", "Character stats", "blizzard", BOTH, presence = "skin:characterStats.enabled", requiresAddon = "MSUF_Suite_Skin",
         client = "retail" },
     { "shown",
-        { "skin:characterStats.enabled", BOTH, "suite_hud_characterPanel_equipment", presence = true, client = "retail", basics = true },
+        { "skin:characterStats.enabled", BOTH, "suite_hud_characterPanel_equipment", presence = true, client = "retail", noControl = true },
     },
     { "content",
         { "skin:characterStats.diminishingReturns", BOTH, "suite_hud_characterPanel_equipment", client = "retail", basics = true },

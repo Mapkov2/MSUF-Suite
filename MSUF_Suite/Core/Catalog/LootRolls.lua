@@ -29,7 +29,7 @@ B.Section("lootRolls", "loot_rolls", "Loot roll window", {
     Bool("highlightExtremeRolls", "Highlight rolls of 1 and 100"),
     Bool("urgentTimer", "Highlight expiring loot rolls"),
     Number("urgentSeconds", "Loot roll warning threshold (seconds)", 10, 3, 30),
-    Choice("point", "Screen anchor", 5, NS.AnchorLabels),
+    Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 160, -3000, 3000),
 })
@@ -48,9 +48,9 @@ NS.LootRollElements = {
 for _, element in ipairs(NS.LootRollElements) do
     local name = NS.Text(element.label)
     element.xKey, element.yKey, element.sizeKey = element.id .. "OffsetX", element.id .. "OffsetY", element.id .. "Size"
-    B.Add("lootRolls", Number(element.xKey, NS.Text("%s: Horizontal offset"):format(name), 0, -200, 200), "loot_rolls", "Loot roll window")
-    B.Add("lootRolls", Number(element.yKey, NS.Text("%s: Vertical offset"):format(name), 0, -200, 200), "loot_rolls", "Loot roll window")
-    local size = Number(element.sizeKey, NS.Text("%s: Size (0 = automatic)"):format(name), 0, 0, element.maxSize)
+    B.Add("lootRolls", Number(element.xKey, NS.Text("%s: Horizontal position"):format(name), 0, -200, 200), "loot_rolls", "Loot roll window")
+    B.Add("lootRolls", Number(element.yKey, NS.Text("%s: Vertical position"):format(name), 0, -200, 200), "loot_rolls", "Loot roll window")
+    local size = B.Tooltip(Number(element.sizeKey, NS.Text("%s: Size (px)"):format(name), 0, 0, element.maxSize), "0 = automatic.")
     size.lootElement = element.id
     B.Add("lootRolls", size, "loot_rolls", "Loot roll window")
 end

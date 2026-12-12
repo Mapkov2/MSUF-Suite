@@ -24,17 +24,17 @@ local function AddBarFinishRules(key, enabled, strength, color, gloss, glossStre
     B.Section(id, "barGradients", "Bar gradient", rules)
 end
 AddBarFinishRules("healthGradient", B.Bool("healthGradientEnabled", "Health gradient", false),
-    B.Number("healthGradientStrength", "Health strength", 45, 0, 100, 5),
+    B.Number("healthGradientStrength", "Health gradient strength (%)", 45, 0, 100, 5),
     B.Color("healthGradientColor", "Health gradient color", "000000"),
     B.Bool("healthGlossEnabled", "Health gloss", false),
     B.Number("healthGlossStrength", "Health gloss strength", 50, 0, 100, 5))
 AddBarFinishRules("powerGradient", B.Bool("powerGradientEnabled", "Power gradient", false),
-    B.Number("powerGradientStrength", "Power strength", 45, 0, 100, 5),
+    B.Number("powerGradientStrength", "Power gradient strength (%)", 45, 0, 100, 5),
     B.Color("powerGradientColor", "Power gradient color", "000000"),
     B.Bool("powerGlossEnabled", "Power gloss", false),
     B.Number("powerGlossStrength", "Power gloss strength", 50, 0, 100, 5))
 
-B.Section(id, "barGradients", "Textures & Gradient", {
+B.Section(id, "barGradients", "Textures and gradient", {
     B.Bool("barsOverride", "Use custom settings for this scope", false),
     B.Bool("barsOverrideSaved", "Custom", false),
     B.Texture("powerFillTexture", "Power bar texture"),
@@ -103,7 +103,7 @@ B.Section(id, "platePvpMarkers", "PvP and group markers", {
     B.Tooltip(B.Bool("nameplateObjectives", "Show missing battleground objective icons", false),
         "Adds an icon for flag and orb carriers when Blizzard's own icon is hidden."),
     B.Number("nameplateMarkerSize", "Nameplate marker size", 18, 10, 44),
-    B.Number("nameplateMarkerY", "Nameplate marker vertical offset", 4, -50, 80),
+    B.Number("nameplateMarkerY", "Nameplate marker Y", 4, -50, 80),
 })
 
 B.Section(id, "platePersonalDisplay", "Personal resource display", {
@@ -168,7 +168,7 @@ local legacyNeutral = B.Bool("neutralNpcContextOverride", "Customize neutral vis
 legacyContext.hidden, legacyNeutral.hidden = true, true
 local context = { legacyContext, legacyNeutral, B.Bool("neutralNpcVisible", "Show neutral nameplates", true) }
 for _, scope in ipairs(X.OpacityScopes) do
-    context[#context + 1] = B.Bool(X.ContextKeys[scope], "Customize Nameplates", false)
+    context[#context + 1] = B.Bool(X.ContextKeys[scope], "Customize nameplates", false)
 end
 local nameOnly = { Enabled(B.Bool("enemyPlateNameClassColor", "Class color for player names", false), "enemyPlateNameOnly") }
 for _, scope in ipairs({ "enemy", "neutral", "friendlyNpc" }) do
@@ -228,7 +228,7 @@ for _, scope in ipairs(X.OpacityScopes) do
         B.Bool(key .. "KeepText", "Keep text visible", false),
         B.Bool(key .. "KeepPrediction", "Keep absorbs and prediction visible", false),
         B.Bool(key .. "OutOfCombat", "Fade nameplates out of combat", false),
-        Enabled(B.Number(key .. "OutOfCombatAlpha", "Out of Combat Opacity", 50, 0, 100, 5), key .. "OutOfCombat"),
+        Enabled(B.Number(key .. "OutOfCombatAlpha", "Out of combat opacity (%)", 50, 0, 100, 5), key .. "OutOfCombat"),
     }
     if scope == "enemy" or scope == "neutral" then
         rules[#rules + 1] = Enabled(B.Number(key .. "Power", "Resource foreground opacity (%)", 100, 0, 100, 5), "enemyPowerEnabled")

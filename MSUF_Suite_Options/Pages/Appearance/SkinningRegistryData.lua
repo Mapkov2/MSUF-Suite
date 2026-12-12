@@ -7,7 +7,8 @@ local _, P = ...
 -- is a part (World Map and Quest Log, Spells to Learn, Blizzard damage meter, Battle.net toast,
 -- Micro Bar). Style parts have no switch and no lock: they are always on. Each function runs
 -- once, on the first registry lookup, and returns rows in list order: a part row, then that
--- part's group rows (a repeated group id continues that group only right after itself).
+-- part's group rows (a repeated group id continues that group only right after itself). Whether a window, an
+-- addon or the Micro Bar is skinned sits in the group "skin" (titled "Skin"), never under "When shown".
 local Data = {}
 P.SkinningRegistryData = Data
 
@@ -25,7 +26,7 @@ P.SkinningRegistryData.CATEGORIES, P.SkinningRegistryData.WINDOWS, P.SkinningReg
 
 -- One group row of toggles: { group, { key, scope, section, flags }, ... } for ids "<prefix><id>".
 local function Toggles(prefix, ids, scope, section, requires)
-    local rows = { "shown" }
+    local rows = { "skin" }
     for _, id in ipairs(ids) do rows[#rows + 1] = { prefix .. id, scope, section, requires = requires } end
     return rows
 end
@@ -49,7 +50,7 @@ Data[#Data + 1] = function(B, ALL)
             { "skin:color.warning", S, "basic", color = true },
             { "skin:color.danger", S, "basic", color = true },
         },
-        { "shown",
+        { "skin",
             { "skin:enabled", ALL, "frame_basic", presence = true, noControl = true },
             { "skin:suiteEnabled", S, "frame_basic", basics = true },
             { "skin:enabled.windows", W, "frame_basic", basics = true, shared = "categories windows microBar damageMeter" },
@@ -65,16 +66,18 @@ Data[#Data + 1] = function(B, ALL)
             { "skin:windowControls.scales", W, false, noControl = true, keep = true },
             { "skin:windowControls.positions", W, false, noControl = true, keep = true },
         },
+        -- Corners, then outlines: the general row first, each exception under it (its hint says what it overrides).
         { "window", "Window frame", "frame", S, handles = "shell" },
         { "look",
             { "skin:geometry.family", S, "shape", basics = true },
             { "skin:geometry.radius", S, "shape", basics = true, shared = "buttons titleButtons" },
-            { "skin:geometry.border", S, "shape", basics = true },
-            { "skin:geometry.roundWindows", S, "shape", basics = true },
+            { "skin:geometry.roundWindows", S, "shape", basics = true, hint = "roundWindows" },
             { "skin:geometry.windowRadius", S, "shape", requires = "skin:geometry.roundWindows=true" },
-            { "skin:theme.windowOutline", S, "shape", basics = true, number = true },
-            { "skin:theme.windowOutlineMatchTooltip", S, "shape" },
+            { "skin:geometry.border", S, "shape", basics = true },
+            { "skin:theme.windowOutline", S, "shape", basics = true, number = true, hint = "windowOutline" },
+            { "skin:theme.windowOutlineMatchTooltip", S, "shape", hint = "matchTooltip" },
             { "skin:theme.windowAnimations", S, "shape", basics = true, requires = "skin:theme.reduceMotion=false" },
+            { "skin:theme.windowFocusDimming", S, "shape", basics = true },
         },
         { "colors",
             { "skin:color.windowOutline", S, "shape", when = "outlineColor", hint = "outlineColor", color = true },
@@ -86,9 +89,6 @@ Data[#Data + 1] = function(B, ALL)
             { "skin:color.border", S, "basic", color = true },
             { "skin:color.borderSoft", S, "basic", color = true },
             { "skin:color.card", S, "basic", color = true },
-        },
-        { "shown",
-            { "skin:theme.windowFocusDimming", S, "shape", basics = true },
         },
         { "material", "Glass and surfaces", "frame", S, parent = "window", handles = "panel" },
         { "look",
@@ -130,8 +130,9 @@ Data[#Data + 1] = function(B)
         { "size",
             { "skin:icons.windowActions.glyphSize", S, "icons", geometry = "size", when = "actionGlyph", hint = "actionGlyph" },
             { "skin:icons.windowActions.closeGlyphSize", S, "icons", geometry = "size", when = "closeGlyph", hint = "closeGlyph" },
-            { "skin:icons.windowActions.glyphOffsetX", S, "icons", geometry = "x", when = "anyGlyph", hint = "anyGlyph" },
-            { "skin:icons.windowActions.glyphOffsetY", S, "icons", geometry = "y", when = "anyGlyph", hint = "anyGlyph" },
+            -- Their condition text stays once, under Line weight and Idle glyph opacity (Look).
+            { "skin:icons.windowActions.glyphOffsetX", S, "icons", geometry = "x", when = "anyGlyph" },
+            { "skin:icons.windowActions.glyphOffsetY", S, "icons", geometry = "y", when = "anyGlyph" },
         },
         { "look",
             { "skin:icons.windowActions.style", S, "icons", basics = true },
@@ -156,12 +157,10 @@ Data[#Data + 1] = function(B)
         { "menus", "Menus and dropdowns", "controls", S, handles = "search menu" },
         { "look",
             { "skin:theme.menuAnimations", S, "shape", basics = true, requires = "skin:theme.reduceMotion=false" },
+            { "skin:theme.dropdownDimming", S, "shape", basics = true },
         },
         { "colors",
             { "skin:color.popup", S, "basic", color = true },
-        },
-        { "shown",
-            { "skin:theme.dropdownDimming", S, "shape", basics = true },
         },
     }
 end
@@ -223,15 +222,17 @@ Data[#Data + 1] = function(B)
         { "look",
             { "skin:questLog.layout", W, "quests", basics = true },
         },
-        { "shown",
+        { "skin",
             { "skin:skins.worldMap", W, "windows", presence = true, noControl = true, requires = "skin:enabled.windows=true" },
         },
         { "spellLearning", "Spells to Learn", "windows", spells, presence = "skin:foreverSpellLearning", client = "forever",
             subject = "Spells to Learn", stage = "spells", handles = "spells" },
         { "shown",
+            { "skin:foreverTrainerReminder", W, false, basics = true, client = "forever" },
+        },
+        { "skin",
             { "skin:foreverSpellLearning", W, "windows", presence = true, noControl = true, client = "forever",
                 requires = "skin:skins.playerSpells=true" },
-            { "skin:foreverTrainerReminder", W, false, basics = true, client = "forever" },
         },
         { "damageMeter", "Blizzard damage meter", "interface", W, presence = "skin:skins.damageMeter", available = "blizzardMeter",
             handles = "meterWindow meterRows meterDetails", stage = "meter" },
@@ -240,12 +241,14 @@ Data[#Data + 1] = function(B)
             { "skin:hud.damageMeterRows", W, "hud", basics = true, requires = "skin:skins.damageMeter=true" },
             { "skin:hud.damageMeterDetails", W, "hud", basics = true, requires = "skin:skins.damageMeter=true" },
         },
-        { "shown",
+        { "skin",
             { "skin:skins.damageMeter", W, "hud", presence = true, noControl = true, requires = "skin:enabled.windows=true" },
         },
     }
 end
 local TOAST_SECTION = "suite_qualityOfLife:suite_qualityOfLife_bnetToast_bnet_toast"
+-- D2: no Move button; "move" searches land on the position rows, which say where it is set.
+local MOVE_WORDS = "move edit mode drag"
 Data[#Data + 1] = function(B)
     local W = B.windows
     return {
@@ -255,8 +258,8 @@ Data[#Data + 1] = function(B)
             { "bnetToast:scale", W, TOAST_SECTION, geometry = "size" },
             { "bnetToast:raise", W, TOAST_SECTION },
             { "bnetToast:point", W, TOAST_SECTION, editor = "toastAnchor", control = "toastAnchor" },
-            { "bnetToast:x", W, TOAST_SECTION, geometry = "x", editMode = true },
-            { "bnetToast:y", W, TOAST_SECTION, geometry = "y", editMode = true },
+            { "bnetToast:x", W, TOAST_SECTION, geometry = "x", editMode = true, searchWords = MOVE_WORDS },
+            { "bnetToast:y", W, TOAST_SECTION, geometry = "y", editMode = true, searchWords = MOVE_WORDS },
             { "bnetToast:moved", W, TOAST_SECTION, editor = "toastAnchor", control = "toastAnchor" },
         },
         { "look",
@@ -283,8 +286,8 @@ Data[#Data + 1] = function(B)
             { "skin:icons.microMenu.layoutWidth", W, "micro", geometry = "width" },
             { "skin:icons.microMenu.layoutPoint", W, "micro" },
             { "skin:icons.microMenu.layoutRelativePoint", W, "micro" },
-            { "skin:icons.microMenu.layoutX", W, false, geometry = "x", editMode = true },
-            { "skin:icons.microMenu.layoutY", W, false, geometry = "y", editMode = true },
+            { "skin:icons.microMenu.layoutX", W, false, geometry = "x", editMode = true, searchWords = MOVE_WORDS },
+            { "skin:icons.microMenu.layoutY", W, false, geometry = "y", editMode = true, searchWords = MOVE_WORDS },
             { "skin:icons.microMenu.locked", W, false, noControl = true, keep = true },
             { "skin:icons.microMenu.positionPreset", W, false, noControl = true, keep = true },
             { "skin:icons.microMenu.orientation", W, "micro", basics = true },
@@ -314,7 +317,6 @@ Data[#Data + 1] = function(B)
     local W = B.windows
     local gate = "skin:icons.microMenu.layoutMode=owned"
     local shown = { "shown",
-        { "skin:skins.microMenu", W, "micro", presence = true, noControl = true, requires = "skin:enabled.windows=true" },
         { "skin:icons.microMenu.visibility", W, "micro", basics = true, requires = gate },
     }
     for _, key in ipairs({ "loadHideInHousing", "loadHideInCombat", "loadHideInGroup", "loadHideInInstance",
@@ -324,6 +326,9 @@ Data[#Data + 1] = function(B)
     end
     return {
         shown,
+        { "skin",
+            { "skin:skins.microMenu", W, "micro", presence = true, noControl = true, requires = "skin:enabled.windows=true" },
+        },
         { "microButtons", "Micro Bar buttons", "interface", W, parent = "microBar", handles = "microButton", stage = "micro" },
         { "size",
             { "skin:icons.microMenu.buttonSize", W, "micro", geometry = "size" },
@@ -375,7 +380,8 @@ Data[#Data + 1] = function(B)
             local enabled, look = "skin:addonSkins." .. entry.id, "skin:addonSkins.looks." .. entry.id .. "."
             rows[#rows + 1] = { part, entry.label, "addons", A, presence = enabled, subject = entry.label,
                 stage = "addonLook", addon = entry.id, handles = "addonLook" }
-            rows[#rows + 1] = { "shown", { enabled, A, "addon_skins", presence = true, requires = "skin:addonSkins.enabled=true" } }
+            rows[#rows + 1] = { "skin", { enabled, A, "addon_skins", presence = true, noControl = true,
+                requires = "skin:addonSkins.enabled=true" } }
             rows[#rows + 1] = { "look", { look .. "nativeFont", A, "addon_skins", basics = true },
                 { look .. "softerWindow", A, "addon_skins", basics = true } }
         end

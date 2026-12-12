@@ -9,7 +9,7 @@ local EXPORTS = {
 }
 -- Previews with a layer editor (Pages/QoLLayerEditor.lua), by their P field.
 local EDITORS = { battleRes = "BattleResEditor", lootWindow = "LootWindowEditor" }
-local LOOT_TEST_START = "Test loot rolls (40 players)"
+local LOOT_TEST_START = "Test loot rolls"
 local LOOT_TEST_STOP = "End loot roll test"
 local RETAIL = { skyriding = true, battleRes = true, enemyCastStack = true }
 local function GlossGate(rule)

@@ -163,7 +163,7 @@ local function FontRows(state)
         Slider(state, "nameplates", "fontShadowOpacity", "Text shadow opacity", 1, .2, 1, .01),
         Slider(state, "nameplates", "fontShadowDistance", "Text shadow distance", 1, 1, 2),
         Slider(state, "nameplates", "fontTextAlpha", "Text opacity", 1, .7, 1, .01),
-        Slider(state, "nameplates", "fontBaselineOffset", "Text baseline offset", 0, -4, 4),
+        Slider(state, "nameplates", "fontBaselineOffset", "Text baseline Y", 0, -4, 4),
         shortening,
         Slider(state, "nameplates", "shortenNameMaxChars", "Approx. name length", 12, 4, 40),
         Toggle(state, "nameplates", "nameClassColor", "Class-colored player names"),

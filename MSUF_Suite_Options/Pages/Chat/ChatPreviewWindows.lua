@@ -14,7 +14,7 @@ local function OpenDetached(index)
     P.M.frame:Hide()
 end
 
-local DELETE_TABS = { title = Tr("Delete Chat Tabs"), action = Tr("Delete selected tabs"),
+local DELETE_TABS = { title = Tr("Delete chat tabs"), action = Tr("Delete selected tabs"),
     key = "chat-delete-tabs", question = Tr("Delete these chat tabs?") }
 
 function E.OpenDeleteMenu(ui, button)
@@ -30,7 +30,7 @@ end
 
 local function Rename(ui, row)
     if Busy(ui) then return false end
-    local dialog = P.AskText("chat-rename-tab", Tr("Rename Chat Tab"), function(name)
+    local dialog = P.AskText("chat-rename-tab", Tr("Rename chat tab"), function(name)
         if S.ChatRenameTab(row, name) then
             Repaint(ui)
         elseif P.M.ShowStatusFeedback then
@@ -63,7 +63,7 @@ function E.OpenRenameMenu(ui, button)
     local rows = {}
     if S.ChatDeletableTabs(rows) == 0 then return end
     P.AnchoredContextMenu(button, function(_, root)
-        root:CreateTitle(Tr("Rename Chat Tab"))
+        root:CreateTitle(Tr("Rename chat tab"))
         for _, row in ipairs(rows) do
             root:CreateButton(row.title .. "  #" .. row.index, function()
                 if Busy(ui) then return end

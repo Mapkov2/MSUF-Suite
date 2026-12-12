@@ -13,7 +13,7 @@ B.Section("targetDistance", "target_distance", "Target spell-range estimate", {
     B.String("format", "Distance format: {range} and {unit}", "{range} {unit}", 80),
     B.Choice("align", "Text alignment", 2, { "Left", "Center", "Right" }),
     B.Bool("attachTarget", "Attach below the target frame"),
-    B.Number("width", "Display width", 180, 60, 500, 5),
+    B.Number("width", "Display width (px)", 180, 60, 500, 5),
     B.Number("fontSize", "Font size", 16, 10, 32, 1),
     B.Number("scale", "Scale (%)", 100, 50, 200, 5),
     B.Color("color", "Text color", "ffffff"),

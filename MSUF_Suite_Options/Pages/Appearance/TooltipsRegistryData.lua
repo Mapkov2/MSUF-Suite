@@ -78,7 +78,7 @@ Data[#Data + 1] = function(B, ALL)
         { "shown",
             { CARD .. "icon", I + S, BUILDER, basics = true, presence = true, gate = CARD .. "@Style=custom" },
             { "tooltipVisibility:itemHeaderIcon", I, VISIBILITY, basics = true, presence = true, gate = CARD .. "@Style=suite",
-                requires = "tooltipVisibility:enabled=true" },
+                requires = "tooltipVisibility:enabled=true", hint = "T3" },
         },
         { "meta", "Item level and type", "header", I + S + L, handles = "data" },
         { "text",
@@ -210,8 +210,9 @@ Data[#Data + 1] = function(B)
         { "text",
             { CARD .. "unitValueText", UB, UNITS, basics = true, shared = "healthText" },
         },
+        -- The part's switch is its only control (no second "Resource bar" row with the same key).
         { "shown",
-            { CARD .. "unitPower", UB, UNITS, basics = true, presence = true },
+            { CARD .. "unitPower", UB, UNITS, presence = true, noControl = true },
         },
     }
 end
@@ -224,7 +225,7 @@ Data[#Data + 1] = function(B, ALL)
     local function Source(id, bits, ...)
         local prefix = "tooltipDetails:" .. id
         local group = { id,
-            { prefix .. "Anchor", bits, SOURCES, basics = true, requires = "tooltipDetails:enabled=true" },
+            { prefix .. "Anchor", bits, SOURCES, basics = true, requires = "tooltipDetails:enabled=true", hint = "T2" },
             { prefix .. "X", bits, PREVIEW, geometry = "x" },
             { prefix .. "Y", bits, PREVIEW, geometry = "y" },
             { prefix .. "Direction", bits, PREVIEW, basics = true, anchor = "corner", requires = prefix .. "Anchor=4" } }
@@ -240,7 +241,7 @@ Data[#Data + 1] = function(B, ALL)
         },
         { "colors",
             { CARD .. "borderColor", SH, BUILDER, basics = true },
-            { "tooltipDetails:borderColor", SH, DETAILS, basics = true, client = "retail", requires = "tooltipDetails:enabled=true" },
+            { "tooltipDetails:borderColor", SH, DETAILS, basics = true, client = "retail", requires = "tooltipDetails:enabled=true", hint = "T2" },
         },
         { "background", "Background", "frame", SH, locked = true, handles = "background" },
         { "look",
@@ -254,7 +255,7 @@ Data[#Data + 1] = function(B, ALL)
         },
         { "position", "Anchor", "frame", ALL, handles = "anchorSurface" },
         { "default",
-            { "tooltipDetails:anchor", SH, LAYOUT, basics = true, requires = "tooltipDetails:enabled=true" },
+            { "tooltipDetails:anchor", SH, LAYOUT, basics = true, requires = "tooltipDetails:enabled=true", hint = "T2" },
             { "tooltipDetails:cursorX", SH, PREVIEW, geometry = "x" },
             { "tooltipDetails:cursorY", SH, PREVIEW, geometry = "y" },
             { "tooltipDetails:growth", SH, LAYOUT, basics = true, anchor = "corner", requires = "tooltipDetails:anchor=3" },
@@ -265,7 +266,7 @@ Data[#Data + 1] = function(B, ALL)
         Source("worldObject", Q),
         Source("unitFrame", BOTH,
             { "tooltipDetails:unitFrameSide", BOTH, PREVIEW, basics = true, requires = "tooltipDetails:unitFrameAnchor=5" },
-            { "general.unitTooltipAnchor", BOTH, UNITS, requires = "tooltipDetails:enabled=false" },
+            { "general.unitTooltipAnchor", BOTH, UNITS, requires = "tooltipDetails:enabled=false", hint = "T4" },
             { "general.unitTooltipProvider", BOTH, UNITS, basics = true },
             { "general.unitTooltipMode", BOTH, UNITS, basics = true },
             { "general.unitTooltipModifier", BOTH, UNITS, requires = "general.unitTooltipMode=MODIFIER" }),
@@ -275,8 +276,8 @@ Data[#Data + 1] = function(B, ALL)
         { "shown",
             { "tooltipVisibility:enabled", SH, VISIBILITY, basics = true, shared = "icon" },
             { "tooltipVisibility:hide*", { "Items", I, "Spells", S, "Units", U + C }, VISIBILITY, basics = true,
-                control = "hideKind", requires = "tooltipVisibility:enabled=true" },
-            { "tooltipVisibility:revealModifier", SH, VISIBILITY, requires = "tooltipVisibility:enabled=true" },
+                control = "hideKind", requires = "tooltipVisibility:enabled=true", hint = "T3" },
+            { "tooltipVisibility:revealModifier", SH, VISIBILITY, requires = "tooltipVisibility:enabled=true", hint = "T3" },
         },
     }
 end

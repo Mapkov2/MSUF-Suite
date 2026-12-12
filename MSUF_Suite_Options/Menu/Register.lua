@@ -35,7 +35,7 @@ end
 -- Keep unavailable destinations visible and clickable so they can explain how
 -- to turn the AddOn on. A saved module switch and Blizzard's AddOn switch are
 -- separate: dormant load-on-demand modules still need their settings page.
-local ADDON_NOTICE = "You need to turn on the module in Blizzard's AddOn list"
+local ADDON_NOTICE = "Turned off in the game's AddOns list."
 -- Every catalog module per page; the page reset and the AddOn checks use it.
 P.QoLOwners.Register()
 local PAGE_MODULES = {}
@@ -187,6 +187,24 @@ local function AddNavigation()
     return true
 end
 
+-- Off in the game's AddOn list: the page names the module and where to turn it on; once the player did, "Reload"
+-- (it asks first) starts it. No button opens the list: from this insecure page that would taint Blizzard's panels.
+local function AddOnNotice(ctx, page)
+    local name = P.Tr(page.label)
+    local notice = P.Text(ctx.wrapper, "", 16, -20, math.max(240, (ctx.width or 720) - 32))
+    P.SetTranslatedText(notice, P.Tr("%s is turned off in the game's AddOns list."):format(name) .. "\n"
+        .. P.Tr("Turn it on there: game menu \226\128\186 AddOns."))
+    local top = -20 - math.ceil(notice:GetStringHeight() or 24) - P.T.spacing.md
+    local reload = P.Button(ctx, ctx.wrapper, "Reload", 16, top, 120, function()
+        P.Confirm("addon-reload", P.Tr("%s starts after a reload. Reload now?"):format(name),
+            function() if not P.Combat() then ReloadUI() end end, P.Tr("Reload"), P.Tr("Not now"))
+    end, function() return PageAddOnEnabled(page.key) and not P.Combat() end)
+    local function Shown() reload:SetShown(PageAddOnEnabled(page.key)) end
+    Shown()
+    M.TrackRefresh(ctx, Shown)
+    return -top + P.T.controlHeights.button + 28
+end
+
 -- Each refresh pass of a Suite page starts with fresh module availability
 -- (Bridge.lua): the first refresher a page registers clears it.
 local function PageBuilder(page)
@@ -194,8 +212,7 @@ local function PageBuilder(page)
         if not P.LoadEditors() then return end
         M.TrackRefresh(ctx, P.ForgetAvailability)
         if not PageAddOnEnabled(page.key) then
-            local notice = P.Text(ctx.wrapper, ADDON_NOTICE, 16, -20, math.max(240, (ctx.width or 720) - 32))
-            local height = notice:GetStringHeight() + 48
+            local height = AddOnNotice(ctx, page)
             -- A page may keep actions below it that need no module of its
             -- own (Skinning: Pages/Appearance.lua).
             if page.notice then height = 12 - page.notice(ctx, 20 - height) end
@@ -582,8 +599,8 @@ local function Applied()
     local changed = trackerEnabled ~= nil and trackerEnabled ~= enabled
     trackerEnabled = enabled
     if changed then
-        P.Confirm("quest-tracker-reload", P.Tr("Reload the UI now to finish switching quest trackers?"),
-            function() if not P.Combat() then ReloadUI() end end)
+        P.Confirm("quest-tracker-reload", P.Tr("The new quest tracker takes over after a reload. Reload now?"),
+            function() if not P.Combat() then ReloadUI() end end, P.Tr("Reload"), P.Tr("Not now"))
     end
 end
 -- RefreshAll, the pages' profile listeners (P.listeners) and the shape hook live while the window is open

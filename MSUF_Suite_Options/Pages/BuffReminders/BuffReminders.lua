@@ -8,18 +8,18 @@ P.Requires.foreverEquipment = function() return P.Suite.Client.isForever == true
 
 -- { catalog section, accordion title } in page order.
 local SECTIONS = {
-    { "tracking", "What to remind" },
+    { "tracking", "General reminders" },
     { "classReminders", "Class reminders" },
     { "demons", "Warlock demon choice" },
-    { "recommended", "Recommended consumables (Mainline)", "modernEquipment" },
-    { "foreverConsumables", "Consumables (Forever)", "foreverEquipment" },
-    { "visibility", "When to show" },
+    { "recommended", "Recommended consumables", "modernEquipment" },
+    { "foreverConsumables", "Consumables", "foreverEquipment" },
+    { "visibility", "All reminders" },
     { "readycheck", "Ready check" },
     { "classVisibility", "Class and group reminders" },
     { "personalVisibility", "Personal spell reminders" },
     { "consumableVisibility", "Consumable and weapon reminders" },
     { "appearance", "Icons" },
-    { "position", "Anchors" },
+    { "position", "Position" },
 }
 
 -- Forever-only class reminders show to their own class.
@@ -43,6 +43,16 @@ local function AddPotionMap()
         if tonumber(token) == map then return end
     end
     P.Set(ID, "mapPotionMaps", value == "" and tostring(map) or value .. "," .. map)
+end
+
+-- The card's last button: shown only while the map potion reminder is on.
+local function PotionMapButton(ctx)
+    return function(_, button, key)
+        if key ~= "action.potionMap" then return end
+        P.M.AddTooltip(button, Tr("Add this map to the potion maps"),
+            Tr("Adds the map you are on to Maps for the potion."), { hook = true })
+        P.M.TrackRefresh(ctx, function() button:SetShown(P.Get(ID, "mapPotion") == true) end)
+    end
 end
 
 local function SkinStatus(ctx)
@@ -75,9 +85,44 @@ local function BindSoundPicker(_, entries)
     end
 end
 
-local function AnchorGrid(ctx, rules)
+-- Typed item and spell fields: "Choose" opens the Cooldown Manager's picker;
+-- a pick writes the ID as typing it would (a spell joins the list).
+local function PickInto(rule)
+    return function(id)
+        local ok, reason = false, nil
+        if P.RuleEnabled(ID, rule) then
+            if rule.spells then ok, reason = P.ReminderEditor.Add("spell", tostring(id))
+            else ok, reason = P.Set(ID, rule.key, tostring(id)) end
+        end
+        P.Refresh()
+        if not ok then return reason or "That did not work." end
+    end
+end
+
+local function BindChoosers(ctx)
+    return function(_, entries)
+        for _, entry in ipairs(entries or {}) do
+            local rule = entry.rule
+            if entry.widget and (rule.items or rule.spells) then
+                P.ReminderEditor.ChooseButton(ctx, entry.widget, rule.items and "item" or "spell",
+                    function() return P.RuleEnabled(ID, rule) end, PickInto(rule))
+            end
+        end
+    end
+end
+
+-- X and Y are set in Edit Mode (the "buffs" mover's drag or popup, attached, free or
+-- beside the cursor): one line replaces their rows; the section reset still covers them.
+local POSITION = { text = "X and Y are set in Edit Mode: drag the reminders or type them in their popup.",
+    page = PAGE, id = ID, section = PAGE .. "_position", keys = { "x", "y" } }
+
+local function AnchorGrid(ctx, all)
     return function(body, y, width)
-        local section = PAGE .. "_position"
+        local rules = {}
+        for _, rule in ipairs(all) do
+            if rule.key ~= "x" and rule.key ~= "y" then rules[#rules + 1] = rule end
+        end
+        local section = POSITION.section
         local built = P.RuleRows(PAGE, ID, rules, nil, section)
         for i = #built.strings, 1, -1 do
             local rule = built.strings[i]
@@ -98,7 +143,8 @@ local function AnchorGrid(ctx, rules)
                 table.insert(built.pending, 1, rule)
             end
         end
-        return P.RuleGrid(ctx, body, PAGE, ID, rules, y, width, nil, section, nil, built)
+        local bottom, entries = P.RuleGrid(ctx, body, PAGE, ID, rules, y, width, nil, section, nil, built)
+        return P.CDMPage.PositionNote(body, bottom, width, POSITION), entries
     end
 end
 
@@ -112,12 +158,11 @@ local function Build(ctx)
         } })
     P.MenuSamples.Reminders(ui)
     P.ModuleCard(ctx, b, PAGE, ID, {
-        { "Edit Mode", function() P.OpenEditMode(ID, "buffs") end,
-            function() return P.EditModeReady() and S.Status(ID) == "Active" end, key = "edit" },
-        { "Add this map to the potion maps", AddPotionMap, nil, key = "potionMap" },
         P.PlannerAction("preparation"),
-    })
+        { "Add this map to the potion maps", AddPotionMap, nil, key = "potionMap" },
+    }, { prepareControl = PotionMapButton(ctx) })
     P.ReminderEditor.Build(ctx, b)
+    local choosers = BindChoosers(ctx)
     for _, section in ipairs(SECTIONS) do
         if not section[3] or P.Requires[section[3]]() then
             if section[1]:match("Visibility$") then
@@ -126,7 +171,7 @@ local function Build(ctx)
                 P.MenuWorkspace.Rules(ctx, b, PAGE, ID, PAGE .. "_" .. section[1], Tr(section[2]),
                     P.SectionRules(ID, section[1]), { open = false,
                         extra = section[1] == "appearance" and SkinStatus(ctx) or nil,
-                        onBuilt = section[1] == "appearance" and BindSoundPicker or nil,
+                        onBuilt = section[1] == "appearance" and BindSoundPicker or choosers,
                         grid = section[1] == "position" and AnchorGrid(ctx, P.SectionRules(ID, "position")) or nil })
             end
         end

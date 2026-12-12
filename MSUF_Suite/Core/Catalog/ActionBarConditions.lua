@@ -30,7 +30,7 @@ local rules = NS.SuiteCatalog.actionbars.rules
 for i = 0, NS.ActionBarCount do
     local p = i == 0 and "global" or prefixes[i]
     local rows = {}
-    if i > 0 then rows[1] = B.Bool(p .. "UseGlobalVisibility", "Use shared visibility rules", false) end
+    if i > 0 then rows[1] = B.Bool(p .. "UseGlobalVisibility", "Same as All bars", false) end
     for _, spec in ipairs(extra) do rows[#rows + 1] = B.Choice(p .. spec[1], spec[2], COND.IGNORE, spec[3]) end
     B.Section("actionbars", i == 0 and "global_visibility" or p,
         i == 0 and "Shared visibility rules" or NS.ActionBarTitles[i], rows, i > 0 and { bar = i } or nil)

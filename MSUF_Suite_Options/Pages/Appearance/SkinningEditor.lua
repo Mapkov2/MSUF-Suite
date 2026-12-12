@@ -243,20 +243,18 @@ local function InstallActionRoutes(mod)
         routes = {}
         for _, action in ipairs(mod.spec.actions()) do
             local part, key = action[1], action[2]
-            local owner = part == "bnetToast" and TOAST or "skin"
-            local id = P.Meta(mod.page, owner, key, "action").controlId
+            local id = P.Meta(mod.page, "skin", key, "action").controlId
             if id and key ~= "colors" then
                 local setting
                 if key == "addonSkins.status" or key == "addonSkins.scan" then setting = ADDON_OVERLAY
-                elseif part == "microBar" and key ~= "micro.move" then setting = "skin:icons.microMenu.preset"
-                elseif part == "bnetToast" and key ~= "action.edit" then setting = "bnetToast:point" end
+                elseif part == "microBar" then setting = "skin:icons.microMenu.preset" end
                 routes[id] = { part = part, scope = action[4], setting = setting, control = id }
             end
         end
         local launcher = P.Meta(mod.page, ID, "overlay.addonWindows.skin", "action").controlId
         local former = P.Meta(mod.page, ID, "overlay.addonWindows.supportedAddons", "action").controlId
         if launcher then
-            routes[launcher] = { part = "skin", scope = "addons", tab = "all", group = "shown", control = launcher }
+            routes[launcher] = { part = "skin", scope = "addons", tab = "all", group = "skin", control = launcher }
             if former then routes[former] = routes[launcher] end
         end
         return routes
@@ -387,7 +385,13 @@ end
 -- P.SkinSearchRows): from the registry, before the engine loads.
 -- The rows keep the page's identities: module "skin" (MSUF's search gates
 -- them like every Skinning row) and msufsuite.skin.<path> / msufsuite.bnetToast.
--- <rule>, the identity of the built control, so a hit and an old favourite land on it.
+-- <rule>, the identity of the built control, so a hit and an old favourite land on it. A position the
+-- preview edits (no row in the list) says in the hit where it is set.
+local function PositionHelp(mod, key)
+    local record = key and mod.registry.Setting(key)
+    if record and record.editMode then return Tr("Set in the preview or in Edit Mode.") end
+end
+
 function Editor.AppendSearchRows(rows, checkpoint)
     local mod = P.EditorRegistry.Module(ID)
     if not mod.searchHost then return end
@@ -402,6 +406,7 @@ function Editor.AppendSearchRows(rows, checkpoint)
         row.suiteModuleId = "skin"
         if store == "skin" or store == TOAST then row.settingKey = "msufsuite." .. store .. "." .. path end
         if store == TOAST then row.suiteModuleId = TOAST end
+        row.help = PositionHelp(mod, key) or row.help
     end
     AppendActionRows(mod, rows, checkpoint)
 end

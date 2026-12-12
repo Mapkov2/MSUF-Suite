@@ -46,7 +46,7 @@ end
 -- The tool's own action under its switch (the old tool card's "Open ..." with
 -- the same action id, P.BuildOwnedTool): usable while the tool runs.
 local function ToolAction(env, row, module, rule, y)
-    local label = rule.key == "enabled" and (P.OwnedTools[module] or module == "inventoryProtection" and "Open inventory tool")
+    local label = rule.key == "enabled" and (P.OwnedTools[module] or module == "inventoryProtection" and "Manage never sell items")
     if not label then return y end
     local function Ready() return not P.Combat() and P.S.instances[module] and P.S.instances[module].active == true end
     local button = P.Button(env.ctx, row.frame, label, 16, y - 4, math.min(260, env.controlWidth - 16), function()
@@ -56,16 +56,30 @@ local function ToolAction(env, row, module, rule, y)
     return y - 34
 end
 
+-- The sale rule's item quality picked by the game's own names over the rule's range (ITEM_QUALITY<n>_DESC, as the
+-- HUD loot lists do); the stored number stays.
+local QUALITY_KEY = "lootVendorRules:maxQuality"
+local function QualityChoices(rule)
+    local values = {}
+    local names = { [0] = ITEM_QUALITY0_DESC, ITEM_QUALITY1_DESC, ITEM_QUALITY2_DESC, ITEM_QUALITY3_DESC }
+    for quality = rule.min, rule.max do
+        values[#values + 1] = { value = quality, text = names[quality] or tostring(quality), translate = false }
+    end
+    return values
+end
+
 -- One row of another module's rule: its own control on that module. A tool's switch is named
 -- by the tool, not "Enable module".
 local function ToolRow(env, row, spec)
     local module, name, rule = Foreign(spec.keys[1])
     if not rule or Off(module) then return 0 end
     local built
-    if rule.hidden or name == "enabled" then
+    local quality = spec.keys[1] == QUALITY_KEY
+    if rule.hidden or name == "enabled" or quality then
         local data = P.RuleRow(PAGE, module, rule, nil, env.sectionId)
         if not data then return 0 end
         if name == "enabled" then data.label = Tr(P.catalog[module].title) end
+        if quality then data.kind, data.values = "dropdown", QualityChoices(rule) end
         built = { rows = { data }, pending = { rule }, strings = {} }
     end
     local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, module, { rule }, 0, env.controlWidth, nil, env.sectionId, 1, built)

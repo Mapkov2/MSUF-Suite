@@ -36,7 +36,8 @@ Data[#Data + 1] = function(W1, W2, W3, W4, W5, SH, ANY)
             { "enabled", SH, "damageMeter_module", presence = true, noControl = true },
         },
         { "data",
-            { "windowCount", SH, "general", basics = true },
+            -- The top bar's + Add window and Remove window set it: a hit flashes + Add window (EditorNav, topBar).
+            { "windowCount", SH, "general", noControl = true, keep = true, topBar = "addWindow" },
             { "refreshRate", SH, "general", basics = true, number = true },
             { "autoCurrent", SH, "general" },
             { "mythicReset", SH, "general", client = "retail" },

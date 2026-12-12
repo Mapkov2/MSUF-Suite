@@ -1,6 +1,6 @@
 local _, P = ...
 local Page, Tr = P.CDMPage, P.Tr
-local COOLDOWN = P.Suite.CDM.FAMILY.COOLDOWN
+local COOLDOWN, AURA = P.Suite.CDM.FAMILY.COOLDOWN, P.Suite.CDM.FAMILY.AURA
 local Stock = {}
 Page.PickerStock = Stock
 
@@ -23,6 +23,24 @@ function Stock.EachBagItem(visit)
                     seen[id] = true
                     visit(id)
                 end
+            end
+        end
+    end
+end
+
+-- Known spells of the player's spellbook: the external defensives, Buff Reminders' spell choice.
+function Stock.EachBookSpell(visit)
+    local lines = Plain(C_SpellBook.GetNumSpellBookSkillLines())
+    if type(lines) ~= "number" then return end
+    for line = 1, lines do
+        local info = Plain(C_SpellBook.GetSpellBookSkillLineInfo(line))
+        local offset = info and Plain(info.itemIndexOffset)
+        local count = info and Plain(info.numSpellBookItems)
+        if type(offset) == "number" and type(count) == "number" then
+            for index = offset + 1, offset + count do
+                local item = Plain(C_SpellBook.GetSpellBookItemInfo(index, Enum.SpellBookSpellBank.Player))
+                local id = item and ItemID(item.spellID)
+                if id and Plain(C_SpellBook.IsSpellKnown(id)) == true then visit(id) end
             end
         end
     end
@@ -104,6 +122,9 @@ function Stock.CreateControls(picker)
 end
 
 function Stock.PlaceControls(picker, shown)
+    -- Choose mode picks one ID: no second add button, no "stay open" hint.
+    picker.addB:SetShown(not picker.choose)
+    picker.hint:SetShown(not picker.choose)
     if picker.stockControlsShown == shown then
         if not shown then return end
     else
@@ -119,4 +140,17 @@ function Stock.PlaceControls(picker, shown)
     end
     picker.inBags:SetEnabled(picker.allStock == true)
     picker.allItems:SetEnabled(picker.allStock ~= true)
+end
+
+-- Choose mode: Buff Reminders' ID field (picker.choose) brings its rows and its pick.
+-- choose = { title, items = true for item IDs, Rows(row, request) -> last row, Pick(id) -> nil or a note }.
+function Stock.Choose(picker, row, request)
+    local choose = picker.choose
+    Page.SetRaw(picker.title, Tr(choose.title))
+    picker.count, picker.family = choose.Rows(row, request), choose.items and COOLDOWN or AURA
+    Stock.PlaceControls(picker, false)
+    Page.SetRaw(picker.idTitle, Tr(choose.items and "Item ID" or "Spell ID or name"))
+    Page.ButtonText(picker.addA, Tr("Choose"))
+    Page.EchoCustom()
+    Page.FilterPicker()
 end

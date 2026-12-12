@@ -280,14 +280,15 @@ function Art:Paint(config, scale, shown, hover)
 
     local skinned = self.style:PaintIconSkin(config, width, height, self.map, true)
     local border = PaintBorder(self, config, scale, width, height, round, not skinned)
-    PaintShadow(self, config, scale, width, height, round, border, not skinned)
+    local shadowed = not skinned and config.shadowShown ~= false
+    PaintShadow(self, config, scale, width, height, round, border, shadowed)
     -- The artwork turns as in the game while the preview's motion driver lets it (MinimapPreviewTools).
     self.style:Paint(config, scale, nil, self.animate == true, self.hovered and width or nil, self.hovered and height or nil)
     if shown then
         shown.player = true
         shown.border = skinned and true or ((config.borderSize or 0) > 0 and (config.borderAlpha or 0) > 0
             or (config.outerBorderSize or 0) > 0)
-        shown.shadow = not skinned and (config.shadowSize or 0) > 0 and (config.shadowAlpha or 0) > 0
+        shown.shadow = shadowed and (config.shadowSize or 0) > 0 and (config.shadowAlpha or 0) > 0
         shown.backdrop = self.style.backdrop:IsShown()
         shown.glow = self.style.glow:IsShown()
         shown.ornament = self.style.artOver:IsShown() or self.style.artUnder:IsShown()

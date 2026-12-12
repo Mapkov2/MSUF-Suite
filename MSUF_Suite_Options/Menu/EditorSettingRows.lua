@@ -257,7 +257,7 @@ end
 function Impl.Plan(mod, part, group, scope, variant)
     local registry, rows, byId, notes = mod.registry, {}, {}, {}
     if group.checklist then return ChecklistPlan(registry, part, group, scope) end
-    for _, key in ipairs(registry.SettingsFor(part, group, scope)) do
+    for _, key in ipairs(registry.RowKeys(part, group, scope)) do
         local record = registry.Setting(key)
         local dropped = not record or registry.Dropped(key)
         local id = not dropped and registry.RowId(record, key, variant)
@@ -286,7 +286,7 @@ end
 function Impl.OverlayKeys(mod, part, overlay, scope)
     local keys, editor, registry = {}, "overlay:" .. overlay, mod.registry
     for _, group in ipairs(registry.GroupsFor(part, scope)) do
-        for _, key in ipairs(registry.SettingsFor(part, group, scope)) do
+        for _, key in ipairs(registry.RowKeys(part, group, scope)) do
             local record = registry.Setting(key)
             if record and record.editor == editor and not registry.Dropped(key) then keys[#keys + 1] = key end
         end
@@ -379,8 +379,15 @@ end
 -- A host setting without a catalog rule: the link to the page that owns it.
 function Impl.HostRow(mod, env, row, spec) return mod.rows.LinkRow(env, row, spec.keys[1]) end
 
+-- An overlay's name: the page's (OVERLAY_TITLES), else the title of the group its settings stand in; never its id
+-- (a contract keeps every overlay named).
+function Impl.OverlayTitle(mod, overlay, record)
+    local title = mod.rows.OVERLAY_TITLES[overlay] or record and record.group and record.group.title
+    return title and Tr(title) or ""
+end
+
 local function OverlayRow(mod, env, row, spec)
-    local title = Tr(mod.rows.OVERLAY_TITLES[spec.overlay] or spec.overlay)
+    local title = mod.rows.OverlayTitle(spec.overlay, spec.record)
     local button = P.Button(env.ctx, row.frame, title .. "  \226\128\186", 16, 0, env.controlWidth, function()
         mod.overlay.Open(env.ui, spec.overlay, env.part, nil)
     end, nil, P.Meta(mod.page, mod.id, "overlay." .. spec.overlay .. "." .. env.part.key, "action", env.sectionId))
@@ -598,58 +605,50 @@ function Impl.Mark(_, row, on)
     if row.mark then row.mark:SetShown(on == true) end
 end
 
--- One condition of a registry `requires` ("key=value", "|" between allowed values): the setting's
--- label, its values as the menu shows them ("Experience / Automatic") and whether they are the
--- choices it must not have (three or more allowed values of a longer list read shorter that way).
-local function Condition(mod, condition)
-    local key, values = condition:match("^([^=]+)=(.+)$")
-    local rule = key and Rule(mod, key)
-    if not rule then return nil end
-    local allowed = {}
-    for value in values:gmatch("[^|]+") do
-        local typed = tonumber(value)
-        if typed == nil then typed = value == "true" or (value ~= "false" and value) end
-        allowed[#allowed + 1] = typed
-    end
-    local choices, negate = rule.choices, false
-    local shown = allowed
-    if choices and #allowed >= 3 and #allowed * 2 > #choices then
-        local wanted = {}
-        for _, value in ipairs(allowed) do wanted[value] = true end
-        negate, shown = true, {}
-        for index = 1, #choices do
-            if not wanted[index] then shown[#shown + 1] = index end
-        end
-    end
-    for index, value in ipairs(shown) do shown[index] = mod.rows.Format(key, value) end
-    return Tr(rule.label), table.concat(shown, " / "), negate
+-- A requirement whose setting stands in another part: "Set in <that part> ›" under its line, a link there.
+local function HintLink(mod, env, row, key, text, y)
+    local link = PixelLayoutRegion(CreateFrame("Button", nil, row.frame))
+    link.text = P.Text(link, "", 0, 0, env.controlWidth, T.colors.accent or T.colors.text)
+    P.SetTranslatedText(link.text, text)
+    local height = math.ceil(link.text:GetStringHeight() or 12)
+    link:SetPoint("TOPLEFT", row.frame, "TOPLEFT", T.indent, y)
+    link:SetSize(env.controlWidth, height)
+    HM.SkipHistoryCheckpoint(link)
+    link:SetScript("OnClick", function() if not P.Combat() then mod.nav.Reveal(key) end end)
+    row.hintLink = link
+    return y - height
 end
 
--- The requirement line of a setting without a hint: one or two conditions (";" between them).
-local function RequiresText(mod, requires)
-    local first, second = requires:match("^([^;]+);?(.*)$")
-    local label, values, negate = Condition(mod, first or "")
-    if not label then return nil end
-    if negate then return Tr("Works only while \"%s\" is not \"%s\"."):format(label, values) end
-    local label2, values2, negate2 = Condition(mod, second or "")
-    if label2 and not negate2 then
-        return Tr("Works only while \"%s\" is \"%s\" and \"%s\" is \"%s\"."):format(label, values, label2, values2)
-    end
-    return Tr("Works only while \"%s\" is \"%s\"."):format(label, values)
+local function Line(env, row, text, y)
+    local line = P.Text(row.frame, "", T.indent, y, env.controlWidth, T.colors.muted)
+    P.SetTranslatedText(line, text)
+    line:SetWordWrap(true)
+    return line, y - math.ceil(line:GetStringHeight() or 12)
 end
 
+-- The lines under a row: its hint, else its requirement ("Works only while …", with HintLink when its setting stands
+-- elsewhere); then for a shared setting "Applies to: <parts>" (registry.AppliesTo, row.applies). A tag line alone
+-- (a scope hint, or that "Applies to") is the row's tag: a group whose rows all say it names it once (PlaceGroup).
 local function Hint(mod, env, row, y)
-    local record = row.spec.record
-    if row.spec.sameNote then return y end
-    local hint, kind
-    if record.hint then hint, kind = mod.registry.Hint(record.hint) end
-    local text = hint and Tr(hint) or record.requires and RequiresText(mod, record.requires)
-    row.tag = kind == "tag" and text or nil
-    if not text then return y end
-    row.hint = P.Text(row.frame, "", T.indent, y, env.controlWidth, T.colors.muted)
-    P.SetTranslatedText(row.hint, text)
-    row.hint:SetWordWrap(true)
-    return y - math.ceil(row.hint:GetStringHeight() or 12) - HINT_BELOW
+    local record, text, kind, link, where = row.spec.record
+    if not row.spec.sameNote then
+        if record.hint then text, kind = mod.registry.Hint(record.hint) end
+        text = text and Tr(text)
+        if not text and record.requires then text, link, where = mod.registry.RequiresText(record.requires, env.part, env.scope) end
+    end
+    local applies = mod.registry.AppliesTo(row.keys[1], env.scope)
+    if text then
+        row.hint, y = Line(env, row, text, y)
+        if link then y = HintLink(mod, env, row, link, where, y) end
+    end
+    if applies then row.applies, y = Line(env, row, applies, y) end
+    if kind == "tag" and not applies then
+        row.tag, row.tagLine = text, row.hint
+    elseif applies and not text then
+        row.tag, row.tagLine = applies, row.applies
+    end
+    if not (text or applies) then return y end
+    return y - HINT_BELOW
 end
 
 -- The Suite applies its settings font after the host grid measures the original caption.
@@ -751,7 +750,7 @@ function EditorRows.PlaceGroup(owner, body, rows, width, y)
     for _, row in ipairs(rows) do
         if row.tag then
             local individual = row.tag ~= common
-            row.hint:SetShown(individual)
+            row.tagLine:SetShown(individual)
             row.height = individual and row.fullHeight or row.bareHeight
             row.frame:SetHeight(row.height)
         end

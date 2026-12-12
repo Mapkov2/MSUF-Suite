@@ -253,7 +253,7 @@ local function Line(state, index)
     return line
 end
 
--- Icon, name in the item's quality color ("Loading item..." until the client has it) and the ID.
+-- Icon, name in the item's quality color ("Loading item…" until the client has it) and the ID.
 local function PaintLine(state, line, entry, usable)
     line.entry = entry
     local name, icon = P.ReminderEditor.Identity({ kind = "item", id = entry.id })
@@ -265,7 +265,7 @@ local function PaintLine(state, line, entry, usable)
         local r, g, b = C_Item.GetItemQualityColor(Public(quality) and tonumber(quality) or 1)
         color = Public(r) and { r, g, b } or T.colors.text
     end
-    P.SetTranslatedText(line.name, loaded and name or Tr("Loading item..."))
+    P.SetTranslatedText(line.name, loaded and name or Tr("Loading item…"))
     line.name:SetTextColor(color[1], color[2], color[3])
     P.SetTranslatedText(line.idText, tostring(entry.id))
     line.remove:SetEnabled(usable)
@@ -399,8 +399,40 @@ local function Build(goals, env, row, spec)
     return state.bottom
 end
 
+------------------------------------------------------------------ quality
+-- Minimum item quality (registry flag editor = "quality"): the game's own quality names (ITEM_QUALITY<n>_DESC:
+-- Poor .. Artifact) in a dropdown, the stored number unchanged; the row keeps its rule's gates and search identity.
+function Lists.QualityChoices(rule)
+    local values = {}
+    local names = { [0] = ITEM_QUALITY0_DESC, ITEM_QUALITY1_DESC, ITEM_QUALITY2_DESC, ITEM_QUALITY3_DESC,
+        ITEM_QUALITY4_DESC, ITEM_QUALITY5_DESC, ITEM_QUALITY6_DESC, ITEM_QUALITY7_DESC }
+    for quality = rule.min, rule.max do
+        values[#values + 1] = { value = quality, text = names[quality] or tostring(quality), translate = false }
+    end
+    return values
+end
+
+-- The dropdown's row data (also the Basics view's row: HUDPageAdapter BasicsRows.quality) and its rule.
+function Lists.QualityRow(key, section)
+    local rule = P.catalog[ID].rules[key]
+    local data = P.RuleRow(PAGE, ID, rule, nil, section)
+    data.kind, data.values = "dropdown", function() return Lists.QualityChoices(rule) end
+    return data, rule
+end
+
+local function Quality(env, row, spec)
+    local data, rule = Lists.QualityRow(spec.keys[1], env.sectionId)
+    local built = { rows = { data }, pending = { rule }, strings = {} }
+    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, { rule }, 0, env.controlWidth, nil, env.sectionId, 1, built)
+    for _, entry in ipairs(entries or {}) do
+        if entry.widget then row.widgets[#row.widgets + 1] = entry.widget end
+    end
+    return y
+end
+
 ------------------------------------------------------------------ registration
--- The tab's editor rows take the two builders (registry flag editor = "lootItems" / "lootGoals").
+-- The tab's editor rows take the three builders (registry flag editor = "lootItems" / "lootGoals" / "quality").
 local rows = P.EditorShell.Module(ID).rows
 rows.EDITORS[KIND_ITEMS] = function(env, row, spec) return Build(false, env, row, spec) end
 rows.EDITORS[KIND_GOALS] = function(env, row, spec) return Build(true, env, row, spec) end
+rows.EDITORS.quality = Quality

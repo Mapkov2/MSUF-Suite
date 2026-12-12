@@ -590,10 +590,10 @@ function Editor:BuildElementMenu(menu)
     Add(menu, "Health bar", "anchor", "Health")
     local text = menu:CreateButton(Tr("Text"))
     Add(text, "Name", "text", "Name")
-    Add(text, "HP Text", "text", "HealthText")
+    Add(text, "Health text", "text", "HealthText")
     if self.sampleKind == "enemy" then
         Add(menu, "Resource bar", "power", "Power")
-        Add(text, "Power Text", "text", "PowerText")
+        Add(text, "Power text", "text", "PowerText")
     end
     local cast = menu:CreateButton(Tr("Castbar"))
     for _, entry in ipairs(CAST_PICKER) do Add(cast, entry[2], "cast", entry[1]) end

@@ -7,17 +7,17 @@ local Tr = P.Tr
 local MODULE_ACTIONS, EDITOR_ACTIONS, BAR_ACTIONS, PLACE_ACTION_WORDS, QOL_ACTIONS
 local function PrepareModuleActions()
     return {
-        bags = { { "open", "Open bags" }, { "move", "Move bag windows" }, { "currencies", "Choose currencies" },
+        bags = { { "open", "Open bags" }, { "currencies", "Choose currencies" },
             { "categories", "Edit categories" } },
-        buffReminders = { { "edit", "Edit Mode" }, { "potionMap", "Add this map to the potion maps" } },
+        buffReminders = { { "potionMap", "Add this map to the potion maps" } },
         damageMeter = { { "reset_data", "Clear combat data", { "Reset combat data" } },
             { "add_window", "Add window", { "New window" } }, { "remove_window", "Remove window", { "Close window" } } },
-        minimap = { { "move", "Move on screen" }, { "rescan", "Collect addon buttons again" },
+        minimap = { { "rescan", "Collect addon buttons again" },
             { "button_positions", "Arrange individual addon buttons" }, { "reload", "Reload UI" } },
-        cooldownManager = { { "move", "Move in Edit Mode" }, { "blizzard", "Open Blizzard's Cooldown Settings" } },
-        objectives = { { "edit", "Move in Edit Mode" }, { "colors", "Tracker colors" } },
-        announcements = { { "edit", "Move in Edit Mode" }, { "colors", "Announcement colors" } },
-        questProgress = { { "preview", "Preview quest progress" }, { "edit", "Move in Edit Mode" } },
+        cooldownManager = { { "blizzard", "Open Blizzard's Cooldown Settings" } },
+        objectives = { { "colors", "Tracker colors" } },
+        announcements = { { "colors", "Announcement colors" } },
+        questProgress = { { "preview", "Preview quest progress" } },
     }
 end
 
@@ -35,9 +35,8 @@ local function PrepareEditorActions()
         { "actionbars", "editor", "editor.preset.double", "Two rows" },
         { "actionbars", "editor", "editor.preset.grid", "Three rows" },
         { "actionbars", "editor", "editor.preset.column", "One column" },
-        { "actionbars", "editor", "editor.move", "Move selected bar" },
-        { "actionbars", "editor", "editor.find", "Center Screen - Find my Bar" },
-        { "actionbars", "editor", "editor.extraAbility", "Move extra action button" },
+        { "actionbars", "editor", "editor.find", "Find my bar", nil, nil, { "Center Screen - Find my Bar" } },
+        { "actionbars", "editor", "editor.extraAbility", "Move in Blizzard's Edit Mode", nil, nil, { "Move extra action button" } },
         { "dataTexts", "gold", "action.clearGold", "Clear saved character gold" },
         { "dataTexts", "presets", "action.addBar", "Add bar" },
         { "dataTexts", "dataTexts_module", "action.deleteBars", "Delete bars" },
@@ -45,12 +44,11 @@ local function PrepareEditorActions()
         { "dataTexts", "sources", "chooseCrestCurrencies", "Choose crest currencies" },
         { "bags", "finance", "action.clearGold", "Clear saved character gold" },
         -- Chat's CVar and Skin rows come with its editor registry (ChatEditor HostLabels).
-        { "chat", "window_size", "edit", "Move in Edit Mode" },
         { "chat", "history_save", "clearHistory", "Clear saved chat history" },
         { "cooldownManager", "cooldownManager_module", "editor.selected", "Bar to edit", "ephemeral", "dropdown" },
         { "cooldownManager", "cooldownManager_module", "editor.add", "+ Add bar" },
         { "cooldownManager", "cooldownManager_module", "editor.actions", "Bar actions" },
-        { "cooldownManager", "layout", "editor.reset", "Reset this bar's settings" },
+        { "cooldownManager", "layout", "editor.reset", "Reset this bar" },
         { "cooldownManager", "layout", "editor.copyLayout", "Copy layout to other specializations" },
         { "cooldownManager", "basics", "editor.pickFrame", "Pick a frame" },
         { "cooldownManager", "spells", "spells.add", "Add spells" },
@@ -162,26 +160,25 @@ local function AddDataTextBarRows(Add)
         -- Every bar has the same actions, so each shows its bar's name as the section.
         local name = dataTexts["bar" .. bar .. "Name"]
         local section = name ~= "" and name or nil
-        -- A separate search identity preserves the chosen bar. The page redirects it to its one toolbar button.
-        local moveKey = "bar" .. bar .. ".move"
-        local numbered = Tr("Bar %d"):format(bar)
-        Add("dataTexts", moveKey, "Move in Edit Mode", "suite_dataTexts_bar" .. bar, nil, nil, nil,
-            { section = section or numbered, words = { moveKey, ("Bar %d"):format(bar), numbered } })
         for _, action in ipairs(BAR_ACTIONS) do
             Add("dataTexts", "bar" .. bar .. "." .. action[1], action[2], "suite_dataTexts_bar" .. bar, nil, nil, nil,
                 { section = section, words = action[1] == "addPlace" and placeWords or nil })
         end
     end
-    Add("dataTexts", "action.moveBar", "Move in Edit Mode", nil, nil, nil, nil,
-        { section = Tr("Whole data bar") })
 end
 
+-- Pages that list no mover: their displays move in MSUF Edit Mode, the menu's own button.
+local NO_EDIT_ENTRY = { suite_hud = true, suite_tooltips = true }
 local function AddQualityOfLifeRows(Add, checkpoint)
     for _, feature in ipairs(P.QualityOfLifeSearchFeatures) do
         local sectionId = "suite_qualityOfLife_" .. feature.id .. "_" .. feature.sections[1]
-        -- The Quality of Life page owns which features have an Edit Mode button.
-        if P.QualityOfLifeEditElements[feature.id] then
-            Add(feature.id, "action.edit", "Move / resize in Edit Mode", sectionId, nil, nil, feature)
+        -- The Quality of Life page owns which features have an Edit Mode entry and its text (the line on a host with
+        -- the toolbar's Edit Mode button, else the helper's button). The Battle.net toast's entry was a Skinning
+        -- preview button that is gone: its X/Y rows carry the Edit Mode words.
+        if P.QualityOfLifeEditElements[feature.id] and feature.id ~= "bnetToast"
+                and not NO_EDIT_ENTRY[P.QoLView.GetFeaturePage(feature)] then
+            local label, kind = P.QualityOfLifeEditEntry()
+            Add(feature.id, "action.edit", label, sectionId, nil, kind, feature)
         end
         for _, action in ipairs(QOL_ACTIONS[feature.id] or {}) do
             Add(feature.id, "action." .. action[1], action[2], sectionId, nil, nil, feature)
@@ -267,17 +264,13 @@ local function ActionTargets(page)
         Same("chat", "features_history", "clearHistory searchHistory")
         Add("keywordAlerts", "action.open", "features_keywords", "open")
     elseif page == "suite_minimap" then
-        Add("minimap", "action.move", "minimap_shown", "move")
         Add("minimap", "action.reload", "minimap_shown", "reload")
         Add("minimap", "action.rescan", "drawer_kept", "rescan", nil, "drawerHide")
         Add("minimap", "action.button_positions", "drawer_kept", "button_positions", nil, "drawerHide")
     elseif page == "suite_damageMeter" then
         Add("damageMeter", "action.reset_data", nil, "view.more", nil, nil, "ephemeral")
         for _, action in ipairs({ "add_window", "remove_window" }) do Add("damageMeter", "action." .. action, "meter_shown") end
-    elseif page == "suite_tooltips" then
-        Add("tooltipDetails", "action.edit", "position_default", "editor.move")
     elseif page == "suite_hud" then
-        for _, module in ipairs({ "xpBar", "lootToastFilter", "skyriding" }) do Add(module, "action.edit", module .. "_module") end
         Add("xpBar", "action.resetSession", "xpBar_module")
         for _, tab in ipairs(P.PlannerSections) do
             local action = tab.key == "characters" and "openPlanner" or "planner." .. tab.key
@@ -354,7 +347,7 @@ function P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
         if key == "action.edit" then
             -- These layout fields are edited only by the feature's real
             -- Edit Mode mover. Search their labels on that entry point.
-            for _, positionKey in ipairs({ "point", "x", "y" }) do
+            for _, positionKey in ipairs({ "point", "x", "y", "panelX", "panelY", "mainX", "mainY", "focusX", "focusY" }) do
                 local rule = spec.rules[positionKey]
                 if rule and rule.hidden then
                     keywords[#keywords + 1] = rule.label

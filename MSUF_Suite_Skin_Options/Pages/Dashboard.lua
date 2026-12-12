@@ -3,7 +3,7 @@ local NS, O = Private.NS, Private.Options
 local L = NS.L
 
 local QUICK_ACTIONS = {
-    { L["Choose a look"], "looks", "buttonPrimary" },
+    { L["Choose a style"], "looks", "buttonPrimary" },
     { L["Customize icons"], "icons", "button" },
     { L["Choose a font"], "typography", "button" },
     { L["Choose coverage"], "skins", "button" },
@@ -15,10 +15,10 @@ local function BuildQuickSetup(page)
     hero:SetPoint("TOPRIGHT", -4, -122)
     hero:SetHeight(178)
 
-    local heroTitle = O.CreateText(hero, L["QUICK SETUP"], 12, "accent")
+    local heroTitle = O.CreateText(hero, L["Quick setup"], 12, "accent")
     heroTitle:SetPoint("TOPLEFT", 16, -16)
     local heroText = O.CreateText(hero,
-        L["1. Pick a complete look.  2. Tune icons.  3. Choose a font.  4. Decide which Blizzard interfaces are skinned."],
+        L["1. Pick a complete style.  2. Tune icons.  3. Choose a font.  4. Decide which Blizzard interfaces are skinned."],
         13, "text")
     heroText:SetPoint("TOPLEFT", heroTitle, "BOTTOMLEFT", 0, -10)
     heroText:SetPoint("RIGHT", -18, 0)
@@ -56,11 +56,11 @@ local function BuildStylePreview(page, hero)
     preview:SetPoint("TOPLEFT", hero, "BOTTOMLEFT", 0, -12)
     preview:SetPoint("BOTTOMRIGHT", -4, 4)
 
-    local previewTitle = O.CreateText(preview, L["CURRENT STYLE PREVIEW"], 11, "muted")
+    local previewTitle = O.CreateText(preview, L["Current style preview"], 11, "muted")
     previewTitle:SetPoint("TOPLEFT", 16, -14)
 
     local card = PreviewCard(preview, L["Every color has a purpose"],
-        L["Guided mode shows the essentials. Expert mode exposes all %d RGBA tokens and exact hex entry."]
+        L["Guided mode shows the essentials. Expert mode shows all %d colors with exact hex values."]
             :format(#NS.ColorOrder))
     card:SetPoint("TOPLEFT", 16, -42)
     card:SetSize(320, 150)
@@ -70,7 +70,7 @@ local function BuildStylePreview(page, hero)
     secondary:SetPoint("LEFT", primary, "RIGHT", 8, 0)
 
     local shapeCard = PreviewCard(preview, L["Safe to experiment"],
-        L["Undo and redo are always available in the sidebar. Profile import/export keeps every setting portable."])
+        L["Undo and redo are always available in the sidebar. Profile import and export keeps every setting portable."])
     shapeCard:SetPoint("TOPLEFT", card, "TOPRIGHT", 12, 0)
     shapeCard:SetPoint("BOTTOMRIGHT", -16, 16)
 end

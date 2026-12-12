@@ -38,7 +38,7 @@ Page.initializers[#Page.initializers + 1] = function()
                 if not ok then Page.Error(errorKey) return end
                 if Page.id == entry.id then Page.id, Page.bound = nil, false end
                 Page.LibraryRefresh()
-            end)
+            end, "Delete")
         end)
         return y - (narrow and 69 or 41)
     end
@@ -67,7 +67,7 @@ Page.initializers[#Page.initializers + 1] = function()
                     Page.bound, Page.pickupReady, Page.publishedStamp = false, false, nil
                 end
                 Page.LibraryRefresh()
-            end)
+            end, "Delete")
         end)
         return y - (narrow and 67 or 40)
     end

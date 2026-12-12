@@ -13,7 +13,6 @@ local PAGE, ID = "suite_bags", "bags"
 -- backpack button from the page's secure overlay instead (S.PanelButton,
 -- MicroMenu.lua; P.SecureClick, Menu/Bridge.lua), which needs a pointer
 -- click: the pad's A on the page button is an addon call and opens nothing.
--- Move in Edit Mode only opens Edit Mode there.
 local function OpensBags()
     return not (S.GamepadUI and S.GamepadUI())
 end
@@ -44,25 +43,27 @@ end
 -- The parts list greys the reagent window part with this reason (BagsAdapter.Blocker).
 P.BagsReagentBlocker = ReagentPositionBlocker
 
+local function Choose(choice, setting) return string.format(Tr("Choose %s for \"%s\"."), Tr(choice), Tr(setting)) end
+
 P.Gates[ID] = function(rule)
-    local panel = P.Get(ID, "windowPresentation") == P.Suite.BagsPresentation.PANEL
-        and P.Get(ID, "inventoryView") ~= P.Suite.BagsView.BLIZZARD_GRID
-    if rule.key == "panelFullHeight" and not panel then return false, Tr("Unavailable with the current settings.") end
+    local sidePanel = P.Get(ID, "windowPresentation") == P.Suite.BagsPresentation.PANEL
+    local panel = sidePanel and P.Get(ID, "inventoryView") ~= P.Suite.BagsView.BLIZZARD_GRID
+    if rule.key == "panelFullHeight" and not panel then
+        if not sidePanel then return false, Choose("Side panel", "Bag presentation") end
+        return false, Choose("All items", "Default inventory view")
+    end
     if rule.key == "combineReagentBag" and not OpensBags() then
-        return false, Tr("Unavailable with the current settings.")
+        return false, Tr("Not available while the Gamepad UI is on.")
     end
     if rule.section == "reagentWindow" then
         local blocker = ReagentPositionBlocker()
         if blocker == "combineReagentBag" then return false, Tr("Turn off reagent bag integration to position its separate window.") end
-        if blocker then return false, Tr("Unavailable with the current settings.") end
+        if blocker then return false, Tr("The chosen inventory view already shows the reagent bag.") end
     end
     if (rule.key == "inventoryRows" or rule.key == "autoSizeWindow") and panel and P.Get(ID, "panelFullHeight") then
         return false, string.format(Tr("Turn off \"%s\" to change this."), Tr("Use full screen height"))
     end
-    if rule.key == "compactGroups" and P.Get(ID, "windowPresentation") == P.Suite.BagsPresentation.PANEL
-        and P.Get(ID, "inventoryView") ~= P.Suite.BagsView.BLIZZARD_GRID then
-        return false, string.format(Tr("Choose %s for \"%s\"."), Tr("Compact window"), Tr("Bag presentation"))
-    end
+    if rule.key == "compactGroups" and panel then return false, Choose("Compact window", "Bag presentation") end
     if rule.section ~= "categories" and not SHARED_WITH_BANK[rule.key] or CategoriesInUse() then return true end
     if not OpensBags() then return false, Tr("Choose Categories for \"Default inventory view\".") end
     return false, Tr("Choose Categories for \"Default inventory view\" or Bank categories for \"Default bank view\".")
@@ -71,27 +72,14 @@ end
 ------------------------------------------------------------------ actions
 local function Ready() return P.Get(ID, "enabled") and S.Availability(ID) end
 
--- MSUF Edit Mode with a bag window selected (the combined bags open first).
-function P.BagsOpenEditMode(element)
-    if element == "combined" and OpensBags() then OpenAllBags() end
-    return P.OpenEditMode(ID, element)
-end
-
 -- The old module card's shortcuts, now in the top bar (same action ids, so
--- favourites and search hits of "Open bags" and "Move in Edit Mode" land).
--- The window toolbar uses the selected bag window when it has a mover.
+-- favourites and search hits of "Open bags" land). The bag windows move in
+-- MSUF Edit Mode (the menu's own Edit Mode button, top right).
 local ACTIONS = {
     { "Open bags", "open", function() if OpensBags() then OpenAllBags() end end,
         function() return Ready() and (OpensBags() or BagButton() ~= nil) end },
     { "Edit categories", "categories", function() if S.OpenBagCategoryEditor then S.OpenBagCategoryEditor() end end,
         function() return P.Get(ID, "enabled") and S.OpenBagCategoryEditor ~= nil end },
-    { "Move in Edit Mode", "move", function()
-        local preview = P.MoveToolbar() and P.BagsAdapter.preview
-        local part = preview and preview.selectedPart
-        local element = (part == "bank" and "bank") or (part == "reagentWindow" and "reagent") or "combined"
-        P.BagsOpenEditMode(element)
-    end,
-        function() return P.EditModeReady() and Ready() end },
 }
 
 local function TopActions()
@@ -152,6 +140,7 @@ local function BorderThickness(env, row, spec)
     if M.RegisterControlMetadata then
         M.RegisterControlMetadata(row.box, P.Meta(PAGE, ID, width, "setting", env.sectionId), label, "textinput")
     end
+    if rule.tooltip then M.AddTooltip(row.box, label, Tr(rule.tooltip), { hook = true }) end
     if W.SetControlDisabledReason then
         W.SetControlDisabledReason(row.box, function() return select(2, Enabled(true)) end)
     end

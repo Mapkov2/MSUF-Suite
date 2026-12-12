@@ -2,8 +2,8 @@ local _, P = ...
 -- The DataTexts page on the shared editor shell (Suite pattern v2, Menu/EditorShell.lua):
 -- Parts | Preview | Inspector. The scope tabs are "All bars" (always first: the shared settings
 -- only) and then each configured bar (that bar's own settings only; DataTextsRegistry). The top bar
--- holds "+ Add bar", "Delete bars" (the one place a bar is deleted), "Move in Edit Mode" (the shown bar)
--- and the module switch. The preview is P.DataTextsPreview (true
+-- holds "+ Add bar", "Delete bars" (the one place a bar is deleted) and the module switch; bars move in MSUF
+-- Edit Mode (the menu's own Edit Mode button, top right). The preview is P.DataTextsPreview (true
 -- preview: only what is on); a click on an element selects its part, on the tab where that part
 -- lives. The preset gallery ("+ Add bar", a bar's "Apply preset to this bar" chip) opens as the
 -- editor's wide overlay over the list and the inspector; Back, Done and Esc close it.
@@ -63,14 +63,6 @@ local function PreviewBar()
 end
 Shell.PreviewBar = PreviewBar
 
--- The toolbar moves the selected bar, or the previewed bar on All bars.
-local function MovedBar() return Registry.Bar() or PreviewBar() end
-
-local function CanMove()
-    local bar = MovedBar()
-    return bar ~= nil and P.EditModeReady() and P.S.Status(ID) == "Active" and P.Get(ID, "bar" .. bar .. "Enabled") == true
-end
-
 -- What the preview says where it draws no bar (on All bars only): every bar has its own style, with the
 -- bars named, or the bar it would draw is off.
 local function PreviewNote()
@@ -100,8 +92,6 @@ function Adapter.OnScope(scope)
     local ui = Shell.ui
     if not ui then return end
     if ui.preview then ui.preview:Refresh() end
-    local move = ui.topActions and ui.topActions.move
-    if move then move:SetEnabled(not P.Combat() and CanMove()) end
     P.DataTextsShellFields.Refresh(ui)
 end
 
@@ -127,37 +117,43 @@ end
 function Adapter.WritePresence(part, scope, on) return PlaceSwitch(part, scope, on) end
 
 ------------------------------------------------------------------ data-specific rows
--- A place's menu button label shows only while the place holds the Micro Menu (as the old place
--- editor and the menu search did); its other rows always show, so every setting stays searchable.
--- A row with showWhen shows only while it holds (MergedRows); the condition names its bar with "*".
-local function SourcesOf(spec)
-    if spec.keys[1]:find("^bar%d+Slot%d+MenuLabel$") then return "microMenu" end
-end
-
+-- A place's rows that work only for some data (registry `sources`) always show, so every setting stays
+-- searchable (D4: no row hidden); while the place holds other data they are greyed and their line names that
+-- data (registry hint). A row with showWhen shows only while it holds (MergedRows); "*" names its bar.
 local ConditionShown = P.MergedRows.RowShown(ID)
 
-local function WhenShown(spec, scope)
+function Adapter.RowShown(spec, scope)
+    if not (spec.record and spec.record.showWhen) then return nil end
     local _, bar = Registry.TemplateOf(spec.keys[1])
     local showWhen = spec.record.showWhen:gsub("%*", tostring(bar or Registry.BarOf(scope) or ""))
     return ConditionShown({ record = { showWhen = showWhen } }, scope) ~= false
 end
 
-function Adapter.RowShown(spec, scope)
-    if spec.record and spec.record.showWhen then return WhenShown(spec, scope) end
-    local sources = SourcesOf(spec)
-    if not sources then return nil end
-    local _, bar, slot = Registry.TemplateOf(spec.keys[1])
-    bar = bar or Registry.BarOf(scope)
-    if not (bar and slot) then return true end
-    local source = Registry.PlaceSource(bar, slot)
+local function HoldsSource(key, sources)
+    local _, bar, slot = Registry.TemplateOf(key)
+    local source = bar and slot and Registry.PlaceSource(bar, slot)
     return type(source) == "string" and (" " .. sources .. " "):find(" " .. source .. " ", 1, true) ~= nil
 end
 
--- Search finds only the rows a place shows for its data.
-function Adapter.Searchable(_, key)
-    if not key:find("^bar%d+Slot%d+MenuLabel$") then return true end
-    local record = Mod().registry.Setting(key)
-    return not record or Adapter.RowShown({ record = record, keys = { key } }) ~= false
+-- The "Hide when" boxes a bar's Visibility already decides: Out of combat hides the bar in combat, In combat
+-- out of combat; a box that repeats or contradicts that is greyed.
+local VISIBILITY = P.Suite.DataTextVisibility
+local DECIDED = {
+    [VISIBILITY.OUT_OF_COMBAT] = { HideInCombat = true, HideOutOfCombat = true },
+    [VISIBILITY.IN_COMBAT] = { HideInCombat = true, HideOutOfCombat = true, HideOutOfCombatNoTarget = true },
+}
+function Shell.Decided(key)
+    local prefix, suffix = key:match("^(bar%d+)LoadCond(%w+)$")
+    local decided = prefix and DECIDED[P.Get(ID, prefix .. "Visibility")]
+    return decided ~= nil and decided[suffix] == true
+end
+
+P.Gates[ID] = function(_, key)
+    if Shell.Decided(key) then return false, Tr("Set in \"%s\""):format(Tr("Visibility")) end
+    local record = key:find("^bar%d+Slot%d+%u") and Mod().registry.Setting(key)
+    local sources = record and record.sources
+    if type(sources) ~= "string" or HoldsSource(key, sources) then return true end
+    return false, (Mod().registry.Hint(record.hint))
 end
 
 -- A place's data changed: its All settings rows and the page search follow (its name follows on
@@ -183,14 +179,14 @@ end
 -- chips; a hit opens that bar).
 function Adapter.PrepareSearch() Registry.Sync() end
 
--- A bar is deleted from the top bar's "Delete bars" only (its search row: Menu/SearchActions.lua);
--- Its Move button also has one exact control. Each configured bar keeps its own search identity and scope.
+-- A bar is deleted from the top bar's "Delete bars" only (its search row: Menu/SearchActions.lua). The page has no
+-- Move button: saved links to it open the page or the bar. Each configured bar keeps its own search identity and scope.
 function Adapter.Redirect(target)
     local control = target.controlId
     if type(control) ~= "string" then return end
     -- Earlier generic favourites carried a settings section. Keep the currently selected bar when opening them.
     if target.sectionId == PAGE .. "_bar_shown" and control == P.Meta(PAGE, ID, "action.moveBar", "action").controlId then
-        return PAGE, { pageKey = PAGE, controlId = control, label = target.label }
+        return PAGE, { pageKey = PAGE, label = target.label }
     end
     local scope = control:match("%.(bar%d+)%.")
     if not scope then return end
@@ -205,8 +201,9 @@ function Adapter.Redirect(target)
         return PAGE, { pageKey = PAGE, sectionId = PAGE .. "_appearance", label = target.label }
     end
     local section = PAGE .. "_" .. scope
+    if action == "move" then return PAGE, { pageKey = PAGE, sectionId = section, label = target.label } end
     if action == "addPlace" then section = section .. "_places"
-    else control = P.Meta(PAGE, ID, action == "remove" and "action.deleteBars" or "action.moveBar", "action", section).controlId end
+    else control = P.Meta(PAGE, ID, "action.deleteBars", "action", section).controlId end
     return PAGE, { pageKey = PAGE, controlId = control, sectionId = section, label = target.label }
 end
 local BAR_ACTIONS = { { "manage", "Apply preset to this bar" }, { "duplicate", "Duplicate bar" } }
@@ -229,7 +226,7 @@ function Adapter.SearchRows(rows, page)
 end
 
 ------------------------------------------------------------------ chips
--- The bar's and the places' action chips (DataTextsShellChips.lua; Move in Edit Mode is a top bar button).
+-- The bar's and the places' action chips (DataTextsShellChips.lua).
 Adapter.Actions = P.DataTextsShellChips.Actions
 
 -- MSUF's outline gear on the Border part: the shared or this bar's own border size.
@@ -381,12 +378,7 @@ Adapter.Overlays = {
 function Adapter.OverlayVariant(id, scope) return id == "addBar" and "add" or scope end
 
 ------------------------------------------------------------------ top bar
-local function Move()
-    local bar = MovedBar()
-    if bar and CanMove() then P.MoveOnScreen(ID, "bar" .. bar, true) end
-end
-
--- Left to right as on every page: the page's own buttons, then Move in Edit Mode, then the module switch.
+-- Left to right as on every page: the page's own buttons, then the module switch.
 local function TopSpec()
     local section = PAGE .. "_bar_shown"
     local function CountBelow(limit) return #P.Suite.DataTextBarIDs(P.S.Config(ID)) < limit end
@@ -399,9 +391,6 @@ local function TopSpec()
               press = function(button) Page.OpenBarRemoval(button, Registry.Bar()) end,
               enabled = function() return not CountBelow(1) end,
               meta = P.Meta(PAGE, ID, "action.deleteBars", "action", section) },
-            { id = "move", label = "Move in Edit Mode",
-              click = Move, enabled = CanMove,
-              meta = P.Meta(PAGE, ID, "action.moveBar", "action") },
         },
         switch = { label = "Enable Data Bars", get = function() return P.Get(ID, "enabled") end,
             set = function(value) P.Set(ID, "enabled", value) end, meta = P.Meta(PAGE, ID, "enabled", "setting", section) } }

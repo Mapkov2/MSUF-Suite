@@ -3,7 +3,7 @@ local B = NS.CatalogBuild.ForAddon("MSUF_Suite_BuffReminders")
 local Bool, Number, Choice, String, Color = B.Bool, B.Number, B.Choice, B.String, B.Color
 
 B.Module("buffReminders", {
-    title = "Buff reminders",
+    title = "Buff Reminders",
     description = "Clickable reminders for missing buffs, consumables and weapon enchants, outside combat.",
     optIn = true, page = "suite_buffReminders",
     conflicts = { "EllesmereUIAuraBuffReminders" },
@@ -160,8 +160,10 @@ NS.SuiteCatalog[id].look = {
         values.borderColor = NS.DataTextLooks[lookIndex].border
     end,
 }
-local shortBuffWarning = Number("personalBuffWarningSeconds", "Class buff warning in seconds (0 = use general warning)", 0, 0, 300)
-B.Section(id, "tracking", "What to remind", {
+local DEFAULT_SIZE_TIP = "0 = default size"
+local shortBuffWarning = B.Tooltip(Number("personalBuffWarningSeconds", "Class buff warning (seconds)", 0, 0, 300),
+    "0 = use the general warning time")
+B.Section(id, "tracking", "General reminders", {
     shortBuffWarning,
     B.Tooltip(Bool("selfBuffKey", "Enable next missing self-buff key", false),
         "Bind the key under Keybindings > MSUF Suite > Cast next missing self-buff."),
@@ -177,7 +179,7 @@ B.Section(id, "tracking", "What to remind", {
     Bool("healthstoneFromWarlock", "Healthstone check: none in my bags while a Warlock is grouped with me", false),
     Bool("soulstoneOnAlly", "Tell me while my Soulstone is on nobody in the group", false),
     Bool("beaconOnAlly", "Tell me while one of my Beacons is on nobody in the group", false),
-    Bool("campfireBuff", "Tell me while my campfire buff is missing (Forever)", false),
+    Bool("campfireBuff", "Tell me while my campfire buff is missing", false),
     B.Tooltip(Bool("foreverSleepingBag", "Well-Rested (Cozy Sleeping Bag)", false),
         "Below max level: when Well-Rested is missing, under three stacks or expiring."),
     Bool("foreverWellFed", "Food buff (Well Fed)", false),
@@ -186,7 +188,7 @@ B.Section(id, "tracking", "What to remind", {
     -- A potion for maps the player picks; Inky Black Potion (item 124640) by default.
     Bool("mapPotion", "Remind me of a potion on maps I pick", false),
     String("mapPotionItem", "Potion for those maps (item ID)", "124640", 10),
-    String("mapPotionMaps", "Maps for the potion (map IDs, comma separated)", "", 500),
+    String("mapPotionMaps", "Maps for the potion (map IDs)", "", 500),
     String("spellIDs", "Additional self-buff spell IDs", "", 240),
     String("items", "Consumables (item ID:aura ID)", "", 320),
     String("mainHandItem", "Main-hand enchant item ID", "", 10),
@@ -211,7 +213,7 @@ B.Section(id, "demons", "Warlock demon choice", {
 for _, demon in ipairs(NS.BuffReminderDemons) do
     B.Add(id, Bool(demon.key, demon.label, true), "demons")
 end
-B.Section(id, "recommended", "Recommended consumables (Mainline)", {
+B.Section(id, "recommended", "Recommended consumables", {
     Bool("autoRoguePoisons", "Rogue poisons for my specialization", true),
     Bool("autoFlask", "Flask from my bags", true),
     Bool("autoFood", "Food buff (Well Fed)", true),
@@ -223,7 +225,7 @@ B.Section(id, "recommended", "Recommended consumables (Mainline)", {
     String("runeChoice", "Augment rune to use first (item ID)", "", 10),
     String("oilChoice", "Weapon oil to use first (item ID)", "", 10),
 }, { requires = "modernEquipment" })
-B.Section(id, "foreverConsumables", "Consumables (Forever)", {
+B.Section(id, "foreverConsumables", "Consumables", {
     Bool("foreverMagicalAwareness", "Magical Awareness in dungeons", false),
     Bool("foreverWeaponItems", "Weapon stones and oils", false),
     Bool("foreverWeaponImbues", "Rogue poisons and Warlock stones", false),
@@ -235,12 +237,12 @@ B.Section(id, "foreverConsumables", "Consumables (Forever)", {
     Bool("foreverHealth", "Maximum health", false),
     Bool("foreverArmor", "Armor", false),
 }, { requires = "foreverEquipment" })
-B.Section(id, "visibility", "When to show", {
+B.Section(id, "visibility", "All reminders", {
     Bool("instancesOnly", "Show only in dungeons and raids", false),
     Bool("hideMounted", "Hide while mounted", true),
     B.Tooltip(Bool("hideResting", "Hide while resting", false),
         "Cities and inns count as resting."),
-    B.Tooltip(Number("remindBeforeMinutes", "Remind before expiration (minutes)", 5, 0, 60), "0 reminds only of missing buffs."),
+    B.Tooltip(Number("remindBeforeMinutes", "Remind before expiration (minutes)", 5, 0, 60), "0 = only missing buffs"),
 
     B.Tooltip(Bool("onlyInRange", "Only remind for allies in range", false),
         "Uses the unit frames' range check; personal reminders still show."),
@@ -265,10 +267,10 @@ B.Section(id, "readycheck", "Ready check", {
     Bool("readyCheckIssues", "Ready checks: show missing preparation", false),
     Bool("readyCheckRaidBuffNames", "Ready checks: show who is missing raid buffs", false),
     Bool("readyCheckMana", "Ready checks: show my healer mana when it is low", false),
-    Number("readyCheckManaPercent", "Low means below (percent of mana)", 70, 1, 100),
+    Number("readyCheckManaPercent", "Low mana below (%)", 70, 1, 100),
     Number("readyCheckDuration", "Show the mana note for (seconds)", 8, 3, 30),
     -- Size 0 keeps Blizzard's own font object, which is today's look.
-    Number("readyCheckSize", "Mana note text size (0 keeps the default)", 0, 0, 40),
+    B.Tooltip(Number("readyCheckSize", "Mana note text size", 0, 0, 40), DEFAULT_SIZE_TIP),
 })
 local AREAS = {
     { "showWorld", "Open world" }, { "showDungeonNormal", "Normal dungeons" },
@@ -297,15 +299,15 @@ B.Section(id, "appearance", "Icons", {
     String("iconSkin", "Icon skin", "CUSTOM", 64),
     Choice("iconShape", "Icon shape", 1, NS.IconShapeLabels),
     Number("size", "Icon size", 38, 22, 72),
-    Number("spacing", "Icon spacing", 5, 0, 20),
+    Number("spacing", "Icon spacing (px)", 5, 0, 20),
     Number("columns", "Icons per row", 6, 1, 12),
     Color("borderColor", "Border color", NS.Client.isForever and "d8b66a" or "e8b855"),
     B.Font("countFont", "Item count font"),
     Number("countSize", "Item count size", 12, 8, 32),
     Choice("countPosition", "Item count position", 9, NS.AnchorLabels),
-    Number("countX", "Item count horizontal offset", -2, -40, 40),
-    Number("countY", "Item count vertical offset", 2, -40, 40),
-    Number("noticeSize", "Notice text size (0 keeps the default)", 0, 0, 40),
+    Number("countX", "Item count X", -2, -40, 40),
+    Number("countY", "Item count Y", 2, -40, 40),
+    B.Tooltip(Number("noticeSize", "Notice text size", 0, 0, 40), DEFAULT_SIZE_TIP),
 })
 -- Every anchor the Suite offers. Saved profiles stored 1 = Center and 2 = Top
 -- when those were the only two, so they stay first and the other seven follow
@@ -319,10 +321,10 @@ B.Section(id, "position", "Position", {
     Number("cursorOffsetX", "Distance from the cursor, horizontal", 24, -300, 300),
     Number("cursorOffsetY", "Distance from the cursor, vertical", 24, -300, 300),
     B.String("anchorTarget", "Attach to", "", 160),
-    Choice("point", "Reminder point", 2, screenAnchors),
-    Choice("relativePoint", "Anchor point", 5, NS.AnchorLabels),
-    Number("x", "Horizontal offset", 0, -4000, 4000),
-    Number("y", "Vertical offset", -145, -3000, 3000),
+    Choice("point", "Anchor on screen", 2, screenAnchors),
+    Choice("relativePoint", "Anchor on the attached frame", 5, NS.AnchorLabels),
+    Number("x", "Horizontal position", 0, -4000, 4000),
+    Number("y", "Vertical position", -145, -3000, 3000),
 })
 
 local rules = NS.SuiteCatalog[id].rules
@@ -331,6 +333,12 @@ rules.spellIDs.spells = true
 rules.mainHandItem.items = true
 rules.offHandItem.items = true
 rules.mapPotionItem.items = true
+-- The reminders' place is set in Edit Mode (drag or popup); the page shows a line instead of these rows.
+rules.x.help = "Set in Edit Mode: drag the reminders or type X and Y in their popup."
+rules.y.help = rules.x.help
+-- Typed lists the item and spell picker does not fill show their form.
+rules.mapPotionMaps.placeholder = "2339, 2248"
+rules.items.placeholder = "12345:67890, 23456:78901"
 rules.keystoneCover.hidden = NS.Client.isForever or nil
 rules.keystoneMinutes.hidden = NS.Client.isForever or nil
 rules.foreverSleepingBag.hidden = not NS.Client.isForever or nil

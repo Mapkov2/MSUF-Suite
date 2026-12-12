@@ -8,7 +8,7 @@ local function BuildRuntimeContract(page)
     contract:SetPoint("TOPRIGHT", -4, -70)
     contract:SetHeight(254)
 
-    local title = O.CreateText(contract, L["COMBAT-QUIESCENT BY DESIGN"], 12, "success")
+    local title = O.CreateText(contract, L["Quiet in combat by design"], 12, "success")
     title:SetPoint("TOPLEFT", 16, -16)
     -- The engine's actual runtime footprint: the window corner drag is its only
     -- OnUpdate (removed on release), timers are one-shot, and unit events
@@ -26,7 +26,7 @@ local function BuildPublicAPI(page, contract)
     api:SetPoint("TOPLEFT", contract, "BOTTOMLEFT", 0, -12)
     api:SetPoint("TOPRIGHT", contract, "BOTTOMRIGHT", 0, -12)
     api:SetHeight(146)
-    local apiTitle = O.CreateText(api, L["PUBLIC API"], 11, "accent")
+    local apiTitle = O.CreateText(api, L["Public API"], 11, "accent")
     apiTitle:SetPoint("TOPLEFT", 16, -16)
     local apiText = O.CreateText(api,
         L["API version %s"]:format(tostring(NS.apiVersion))

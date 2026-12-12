@@ -3,7 +3,7 @@ local _, P = ...
 --   P.HUDPageAdapter.For(tab) -> adapter: search words, SelectInPreview (the tab's preview shows the
 --     part's element: the HUD sample of that feature, the character window, the experience bar or the
 --     Skyriding HUD); on the tabs whose colors paint only with the Custom style (Tracker, Result card,
---     Banner: colorStyle; Experience bar: its Custom style) the "Use Custom style" chip and the :::
+--     Banner: colorStyle; Experience bar: its Custom style) the "Use <that choice>" chip and the :::
 --     note while they wait for it (CONSISTENCY 8: one click, one undo step, nothing flips silently);
 --     on Quest Progress the card colors (border, bar background) are unused in the Text only style: the
 --     "Use Card style" chip and the ::: note; on the Experience bar what holds its Visibility part (Blocker).
@@ -110,10 +110,15 @@ end
 -- The style a tab's colors need: its catalog Look with a Custom choice and the colors that choice
 -- paints (Tracker, Result card, Banner), else the Experience bar's Custom style (its registry gates
 -- those colors with requires "look=4").
-local OWN_STYLES = { xpBar = { key = "look", custom = 4 } }
+-- The chip names the choice it picks (Tracker and Banner: "Custom colors"; the Experience bar: its Custom style).
+local OWN_STYLES = { xpBar = { key = "look", custom = 4, name = "Custom style" } }
 local function CustomStyle(id)
     local look = P.catalog[id] and P.catalog[id].look
-    if look and look.custom and look.visualKeys then return { key = look.key, custom = look.custom, keys = look.visualKeys } end
+    if look and look.custom and look.visualKeys then
+        local rule = P.catalog[id].rules[look.key]
+        local name = rule and rule.choices and rule.choices[look.custom] or "Custom style"
+        return { key = look.key, custom = look.custom, keys = look.visualKeys, name = name }
+    end
     return OWN_STYLES[id]
 end
 
@@ -134,11 +139,11 @@ local function Waiting(id, style, part, scope)
     return false
 end
 
-local NOT_USED = "Only the Custom style paints these colors."
 local function CustomNeed(id)
     local style = CustomStyle(id)
     if not style then return nil end
-    return { id = "customStyle", label = "Use Custom style", note = NOT_USED, key = style.key, value = style.custom,
+    local label, note = Tr("Use %s"):format(Tr(style.name)), Tr("Only %s paints these colors."):format(Tr(style.name))
+    return { id = "customStyle", label = label, note = note, key = style.key, value = style.custom,
         waiting = function(part, scope) return Waiting(id, style, part, scope) end }
 end
 
@@ -267,6 +272,26 @@ local function PageSearch(tab)
     return api
 end
 
+-- Rows that work only in one state say so instead of hiding (UX12 E8, E39).
+local function StateHooks(adapter, id)
+    if id == "skyriding" then
+        -- Vigor gem scale sizes Blizzard's gems only: greyed while Vigor appearance is Bars (registry requires).
+        adapter.Proxy = function(proxy, rule)
+            if rule.key == "gemScale" then proxy.requiresChoice = { key = "vigorDisplay", values = { [2] = true } } end
+        end
+    elseif id == "flightTimer" then
+        -- The Timer bar draws only in the Bar display style: the inspector says "Off because: <style> ›" once.
+        adapter.Blocker = function(_, part)
+            if part.key == "flightBar" and P.Get("flightTimer", "displayStyle") ~= 2 then return "displayStyle" end
+        end
+    elseif id == "lootToastFilter" then
+        -- Minimum item quality names the qualities in Basics too (HUDLootLists.QualityRow).
+        adapter.BasicsRows = { quality = function(key, record)
+            return { (P.HUDLootLists.QualityRow(key, record[3])) }
+        end }
+    end
+end
+
 -- Every hook reads the HUD page copy on screen (P.HUDMenu.ui): Maximize builds a second copy of the page.
 function Adapter.For(tab)
     local search = PageSearch(tab)
@@ -290,6 +315,7 @@ function Adapter.For(tab)
         adapter.RowShown = P.MergedRows.RowShown(tab.registry)
     end
     StyleHooks(adapter, tab.registry)
+    StateHooks(adapter, tab.registry)
     if tab.registry == "xpBar" then
         -- The inspector's Layer chip selects the bar, then opens MSUF's layer overview for it (owner rule 6).
         adapter.LayerOptions = function()

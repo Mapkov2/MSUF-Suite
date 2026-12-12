@@ -12,8 +12,21 @@ local TRIGGERS = {
     { value = "[mounted]", label = "Mounted" },
 }
 
+-- Bar 1's older one-number rows (Page while holding Shift, ...) come first in the bar's page driver
+-- (MSUF_Suite_ActionBars/Paging.lua AB.PageDriver): while one is set, this trigger's page is greyed here and a
+-- link opens that row, so a change here never goes without effect. Both keys stay (no profile is rewritten).
+local OLDER = { ["[mod:shift]"] = "pageShift", ["[mod:ctrl]"] = "pageCtrl", ["[mod:alt]"] = "pageAlt",
+    ["[@target,harm]"] = "pageHostile", ["[@target,help]"] = "pageFriendly" }
+local LINK = "  \226\128\186"
+
 local Page = {}
 P.ActionBarPagingPage = Page
+
+-- The older row that holds `trigger` on bar `index`, or nil.
+function Page.OlderKey(index, trigger)
+    local key = index == 1 and OLDER[trigger]
+    return key and (tonumber(P.Get(ID, key)) or 0) > 0 and key or nil
+end
 
 local function TriggerChoices()
     local choices, labels = {}, {}
@@ -100,6 +113,35 @@ local function Status(rules, labels, index)
     return table.concat(lines, "\n")
 end
 
+-- The visible reason under a greyed "Switch to page": "Set in <older row> ›" opens that row. link:Paint(key, top)
+-- shows it for `key` (nil hides it) at `top` and returns the y the status text starts at.
+function Page.OlderLink(body, top, width)
+    local T = P.T
+    local link = CreateFrame("Button", nil, body)
+    link:SetPoint("TOPLEFT", body, "TOPLEFT", 16, top)
+    link:SetSize(width, 16)
+    link.text = T.Font(link, "GameFontHighlightSmall", "", T.colors.accent or T.colors.text)
+    link.text:SetPoint("LEFT", link, "LEFT", 0, 0)
+    link.text:SetJustifyH("LEFT")
+    P.HM.SkipHistoryCheckpoint(link)
+    link:SetScript("OnClick", function(self)
+        if self.key and not P.Combat() then P.EditorRegistry.Module(ID).nav.Reveal(self.key) end
+    end)
+    function link.Paint(self, key, y)
+        self.key = key
+        self:SetShown(key ~= nil)
+        if not key then
+            self.reason = nil
+            return y
+        end
+        self.reason = Tr("Set in \"%s\""):format(Tr(P.catalog[ID].rules[key].label))
+        P.SetTranslatedText(self.text, self.reason .. LINK)
+        return y - 20
+    end
+    link:Hide()
+    return link
+end
+
 -- The guided paging editor in `body` (the Page switching part's inline row,
 -- below the bar's manual paging text). Returns the bottom y; resize(bottom)
 -- follows a status text that grows or shrinks.
@@ -131,19 +173,20 @@ function Page.Editor(ctx, body, selected, width, resize)
         return page or NO_RULE
     end
     local function SetPage(page)
-        if not Enabled() or type(page) ~= "number" or page == TargetPage() then return end
+        if not Enabled() or Page.OlderKey(selected(), trigger) or type(page) ~= "number" or page == TargetPage() then return end
         if page ~= NO_RULE then
             local config = S.Config(ID)
             if not Suite.ActionBarPagingPageAllowed(config, selected(), page, Suite.ActionBarPageClaims(config)) then return end
         end
         P.Set(ID, Key(), UpdatedText(Read(), trigger, page))
     end
-    local target
+    local target, Refresh
     local condition = M.BindDropdownAt(ctx, body, Tr("When to switch"), 16, y, triggerChoices, cell,
         function() return trigger end, function(value)
             if not labels[value] then return end
             trigger = value
             target:SetValue(TargetPage())
+            Refresh()
         end, P.Meta(PAGE, ID, "paging.trigger", "ephemeral", SECTION))
     target = M.BindDropdownAt(ctx, body, Tr("Switch to page"), targetX, targetY,
         function() return ChoicesFor(selected()) end, cell, TargetPage, SetPage,
@@ -151,14 +194,19 @@ function Page.Editor(ctx, body, selected, width, resize)
     P.StyleMenuControl(condition)
     P.StyleMenuControl(target)
     local statusY = targetY - 54
+    local older = Page.OlderLink(body, statusY, width)
+    if W.SetControlDisabledReason then W.SetControlDisabledReason(target, function() return older.reason end) end
     local status = P.Text(body, "", 16, statusY, width)
     local lastBottom
-    local function Refresh()
+    function Refresh()
         local enabled = Enabled() and true or false
+        local top = older:Paint(Page.OlderKey(selected(), trigger), statusY)
         W.SetControlEnabled(condition, enabled)
-        W.SetControlEnabled(target, enabled)
+        W.SetControlEnabled(target, enabled and not older.key)
+        status:ClearAllPoints()
+        status:SetPoint("TOPLEFT", body, "TOPLEFT", 16, top)
         P.SetTranslatedText(status, Status(Read(), labels, selected()))
-        local bottom = statusY - math.max(14, math.ceil(status:GetStringHeight() or 14))
+        local bottom = top - math.max(14, math.ceil(status:GetStringHeight() or 14))
         if lastBottom ~= bottom then
             lastBottom = bottom
             if resize then resize(bottom) end

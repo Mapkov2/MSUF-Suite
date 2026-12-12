@@ -33,7 +33,8 @@ local _, P = ...
 --            is hidden on); noControl; client; editor ("<id>" or "overlay:<id>"); control (settings sharing
 --            one row); readOnly; requires "key=value"; font ("shared" | "suite": the variant the adapter's
 --            SuiteFont picks); hint (code, HINT_KINDS); searchWords (extra search words, translated, for
---            the help a setting no longer shows); shared (other parts it affects); color (a host setting
+--            the help a setting no longer shows); shared (other parts it affects: its row shows there too,
+--            RowKeys, with "Applies to"); color (a host setting
 --            without a catalog rule that is a color: no row, its hit lands on the :::,
 --            adapter.HostColor(key, record) gives the picker its target); topBar = "<ui field>" (a
 --            setting without a row whose control is a top-bar widget of the shell, e.g. the module
@@ -118,8 +119,17 @@ local function ScopeList(spec)
 end
 
 ------------------------------------------------------------------ build
+local expandCache = {}
 local function Expand(template, token)
-    local key = template:gsub("%*", token, 1)
+    local byToken = expandCache[template]
+    if not byToken then
+        byToken = {}
+        expandCache[template] = byToken
+    end
+    local key = byToken[token]
+    if key then return key end
+    key = template:gsub("%*", token, 1)
+    byToken[token] = key
     return key
 end
 
@@ -134,7 +144,7 @@ end
 local function AddGroup(index, part, row)
     local group = part.groupById[row[1]]
     if not group then
-        group = { id = row[1], title = index.titles[row[1]], part = part, records = {}, keys = {} }
+        group = { id = row[1], title = index.titles[row[1]], part = part, records = {}, keys = {}, entries = {} }
         part.groups[#part.groups + 1], part.groupById[group.id] = group, group
     end
     for i = 2, #row do
@@ -153,7 +163,8 @@ end
 local function AddPart(index, row)
     local part = { key = row[1], label = row[2], listGroup = row[3], applies = row[4] or index.all, parent = row.parent,
         locked = row.locked == true, sharedHandle = row.sharedHandle, presenceKey = row.presence, row = row,
-        handles = {}, groups = {}, groupById = {}, counts = {}, groupsFor = {}, itemsFor = {}, checklist = row.checklist }
+        handles = {}, groups = {}, groupById = {}, counts = {}, groupsFor = {}, itemsFor = {}, presenceFor = {},
+        checklist = row.checklist }
     for handle in (row.handles or ""):gmatch("%S+") do part.handles[#part.handles + 1] = handle end
     -- A part of one client only (row.client): its settings keep their owner, the part is not listed elsewhere.
     if row.client and not OnClient(row.client, index.client) then return part end
@@ -188,7 +199,8 @@ local function AddItem(index, parent, item)
     parent.items = parent.items or {}
     parent.items[#parent.items + 1] = item
     if parent.checklistGroup then return end
-    local group = { id = CHECKLIST, title = parent.row.checklistTitle or index.titles[CHECKLIST], part = parent, records = {}, keys = {}, checklist = true }
+    local group = { id = CHECKLIST, title = parent.row.checklistTitle or index.titles[CHECKLIST], part = parent,
+        records = {}, keys = {}, entries = {}, checklist = true }
     parent.checklistGroup = group
     parent.groups[#parent.groups + 1], parent.groupById[CHECKLIST] = group, group
 end
@@ -200,6 +212,36 @@ local function Checklists(index)
             AddItem(index, parent, part)
         else
             part.checklist = nil
+        end
+    end
+end
+
+-- A setting with shared = "<part> ..." shows in those parts too: its record goes into their group of the same id
+-- as a borrowed one (group.borrowed, which only RowKeys and Count read: the rows a part shows). The key keeps its
+-- one owner and group, so its search identity, its home, the part's switch, chips and reset stay as they were.
+local function Into(target, group)
+    local into = target.groupById[group.id]
+    if not into then
+        into = { id = group.id, title = group.title, part = target, records = {}, keys = {}, entries = {} }
+        target.groups[#target.groups + 1], target.groupById[group.id] = into, into
+    end
+    -- Group-shaped (records), so GroupEntries flattens and caches the borrowed settings like a group's own.
+    into.borrowed, into.rowKeys = into.borrowed or { records = {} }, into.rowKeys or {}
+    return into
+end
+
+local function Borrow(index)
+    for _, part in ipairs(index.parts) do
+        for _, group in ipairs(part.groups) do
+            for _, record in ipairs(group.records) do
+                for name in (type(record.shared) == "string" and record.shared or ""):gmatch("%S+") do
+                    local target = index.byKey[name]
+                    if target and target ~= part then
+                        local borrowed = Into(target, group).borrowed.records
+                        borrowed[#borrowed + 1] = record
+                    end
+                end
+            end
         end
     end
 end
@@ -227,6 +269,7 @@ local function Build(mod)
         end
     end
     Checklists(index)
+    Borrow(index)
     DropIndex(index, spec.dropped and spec.dropped() or {})
     mod.index = index
     if mod.registry then mod.registry.KINDS = scopes end
@@ -262,26 +305,41 @@ local function ScopeOf(index, scope)
     return scope
 end
 
--- Calls visit(key, record) for every setting of the group on that scope and this client.
-local function EachSetting(index, group, scope, visit)
+-- Flat cached { key, record, ... } list for one group on one scope and this client.
+local function GroupEntries(index, group, scope)
+    local map = group.entries
+    if not map then
+        map = {}
+        group.entries = map
+    end
+    local list = map[scope]
+    if list then return list end
     local bit, client = index.bits[scope], index.client
-    if not bit then return end
+    if not bit then return NO_ITEMS end
+    list = {}
     for _, record in ipairs(group.records) do
         if OnThisClient(record, client) then
             local members = record[2]
-            if type(members) == "table" and members.byBit then
-                local token = members.byBit[bit]
-                if token then visit(Expand(record[1], token), record) end
-            elseif type(members) == "table" then
-                for member = 1, #members, 2 do
-                    if Has(members[member + 1], bit) then visit(Expand(record[1], members[member]), record) end
+            if type(members) == "table" then
+                if members.byBit then
+                    local token = members.byBit[bit]
+                    if token then list[#list + 1], list[#list + 2] = Expand(record[1], token), record end
+                else
+                    for member = 1, #members, 2 do
+                        if Has(members[member + 1], bit) then
+                            list[#list + 1], list[#list + 2] = Expand(record[1], members[member]), record
+                        end
+                    end
                 end
             elseif Has(members, bit) then
-                visit(record[1], record)
+                list[#list + 1], list[#list + 2] = record[1], record
             end
         end
     end
+    map[scope] = list
+    return list
 end
+
 
 ------------------------------------------------------------------ lookups
 -- Part by key (a retired part key gives the part that took it over).
@@ -339,12 +397,17 @@ function Impl.PresenceFor(mod, part, scope)
     local index = Build(mod)
     scope = ScopeOf(index, scope)
     part = Impl.Part(mod, part)
+    if not part then return NO_ITEMS end
+    local cached = part.presenceFor[scope]
+    if cached then return cached end
     local keys = {}
-    for _, group in ipairs(part and part.groups or {}) do
-        EachSetting(index, group, scope, function(key, record)
-            if record.presence then keys[#keys + 1] = key end
-        end)
+    for _, group in ipairs(part.groups) do
+        local entries = GroupEntries(index, group, scope)
+        for i = 1, #entries, 2 do
+            if entries[i + 1].presence then keys[#keys + 1] = entries[i] end
+        end
     end
+    part.presenceFor[scope] = keys
     return keys
 end
 
@@ -381,13 +444,32 @@ function Impl.SettingsFor(mod, part, group, scope)
             for _, key in ipairs(Impl.PresenceFor(mod, item, scope)) do keys[#keys + 1] = key end
         end
     else
-        EachSetting(index, group, scope, function(key) keys[#keys + 1] = key end)
+        local entries = GroupEntries(index, group, scope)
+        for i = 1, #entries, 2 do keys[#keys + 1] = entries[i] end
     end
     group.keys[scope] = keys
     return keys
 end
 
--- The groups of a part that hold settings on that scope, in order.
+-- The keys the group's rows show on that scope: its own settings (SettingsFor), then those of other parts it
+-- shows too (a setting's shared, Borrow), built when that part is shown.
+function Impl.RowKeys(mod, part, group, scope)
+    local index = Build(mod)
+    scope = ScopeOf(index, scope)
+    group = Group(mod, part, group)
+    local own, bit = Impl.SettingsFor(mod, part, group, scope), index.bits[scope]
+    if not (group and group.borrowed and bit) then return own end
+    local keys = group.rowKeys[scope]
+    if keys then return keys end
+    keys = {}
+    for i = 1, #own do keys[i] = own[i] end
+    local entries = GroupEntries(index, group.borrowed, scope)
+    for i = 1, #entries, 2 do keys[#keys + 1] = entries[i] end
+    group.rowKeys[scope] = keys
+    return keys
+end
+
+-- The groups of a part that show settings on that scope (RowKeys), in order.
 function Impl.GroupsFor(mod, part, scope)
     local index = Build(mod)
     scope = ScopeOf(index, scope)
@@ -397,7 +479,7 @@ function Impl.GroupsFor(mod, part, scope)
     if list then return list end
     list = {}
     for _, group in ipairs(part.groups) do
-        if #Impl.SettingsFor(mod, part, group, scope) > 0 then list[#list + 1] = group end
+        if #Impl.RowKeys(mod, part, group, scope) > 0 then list[#list + 1] = group end
     end
     part.groupsFor[scope] = list
     return list
@@ -531,13 +613,24 @@ function Impl.Count(mod, part, scope, variant)
             count = count + #Impl.Checklist(mod, part, scope)
         else
             local rows = {}
-            EachSetting(index, group, scope, function(key, record)
-                if mod.registry.Dropped(key) then return end
-                local row = Impl.RowId(mod, record, key, variant)
-                if not row or rows[row] then return end
-                rows[row] = true
-                if not rowShown or rowShown({ record = record, keys = { key } }, scope) ~= false then count = count + 1 end
-            end)
+            -- Its own settings, then those it shows of other parts (Borrow).
+            for pass = 1, group.borrowed and 2 or 1 do
+                local entries = GroupEntries(index, pass == 1 and group or group.borrowed, scope)
+                for i = 1, #entries, 2 do
+                    local key, record = entries[i], entries[i + 1]
+                    if not mod.registry.Dropped(key) then
+                        -- A borrowed setting counts as its row is planned: by its owner's record (rows.Plan).
+                        record = index.owner[key] or record
+                        local row = Impl.RowId(mod, record, key, variant)
+                        if row and not rows[row] then
+                            rows[row] = true
+                            if not rowShown or rowShown({ record = record, keys = { key } }, scope) ~= false then
+                                count = count + 1
+                            end
+                        end
+                    end
+                end
+            end
         end
     end
     part.counts[cacheKey] = count
@@ -576,6 +669,88 @@ function Impl.Hint(mod, code)
     local hint = code and Build(mod).hints[code]
     if type(hint) ~= "table" or not INLINE_KINDS[hint.kind] then return nil end
     return hint.text, hint.kind
+end
+
+-- Whether a setting's row stands in that part: its home, or a part its shared names (Borrow).
+function Impl.InPart(mod, key, part)
+    local home = key and Impl.HomeOf(mod, key)
+    if not home or not part then return false end
+    if home == part then return true end
+    local shared = Build(mod).owner[key].shared
+    return type(shared) == "string" and (" " .. shared .. " "):find(" " .. part.key .. " ", 1, true) ~= nil
+end
+
+-- "Applies to: <parts>" of a shared setting (its home, then the parts its shared names; past 80 characters the rest
+-- as "and N more"), nil for another.
+function Impl.AppliesTo(mod, key, scope)
+    local index = Build(mod)
+    local record = index.owner[key]
+    if not (record and type(record.shared) == "string") then return nil end
+    local home = record.group.part
+    local names = { P.Tr(Impl.Label(mod, home, scope) or home.label) }
+    for name in record.shared:gmatch("%S+") do
+        local part = index.byKey[name]
+        if part and part ~= home then names[#names + 1] = P.Tr(Impl.Label(mod, part, scope) or part.label) end
+    end
+    if #names < 2 then return nil end
+    local text
+    for count = #names, 1, -1 do
+        local list = table.concat(names, ", ", 1, count)
+        if count < #names then list = list .. " " .. P.Tr("and %d more"):format(#names - count) end
+        text = P.Tr("Applies to: %s"):format(list)
+        if #text <= 80 then break end
+    end
+    return text
+end
+
+-- One condition of a registry `requires` ("key=value", "|" between allowed values): the setting's name as its row
+-- shows it (another catalog module's setting through the page's rows.Rule), its values as the menu shows them
+-- joined with "or", and whether they are the choices it must not have (three or more allowed values of a longer
+-- list read shorter that way).
+local function Condition(mod, condition)
+    local key, values = condition:match("^([^=]+)=(.+)$")
+    local rule = key and RuleOf(mod, key)
+    local record = rule and Member(mod, key)
+    local label = record and record.label or rule and rule.label
+    if not label then return nil end
+    local allowed = {}
+    for value in values:gmatch("[^|]+") do
+        local typed = tonumber(value)
+        if typed == nil then typed = value == "true" or (value ~= "false" and value) end
+        allowed[#allowed + 1] = typed
+    end
+    local choices, negate, shown = rule.choices, false, allowed
+    if choices and #allowed >= 3 and #allowed * 2 > #choices then
+        local wanted = {}
+        for _, value in ipairs(allowed) do wanted[value] = true end
+        negate, shown = true, {}
+        for index = 1, #choices do
+            if not wanted[index] then shown[#shown + 1] = index end
+        end
+    end
+    for index, value in ipairs(shown) do shown[index] = mod.rows.Format(key, value) end
+    return P.Tr(label), table.concat(shown, " " .. P.Tr("or") .. " "), negate, key
+end
+
+-- The requirement line of a row in a part: one or two conditions (";" between them), one sentence. A condition whose
+-- setting stands in another part also gives its key and "Set in <that part> ›" (a link line that opens it there).
+function Impl.RequiresText(mod, requires, part, scope)
+    local first, second = requires:match("^([^;]+);?(.*)$")
+    local label, values, negate, key = Condition(mod, first or "")
+    if not label then return nil end
+    local label2, values2, negate2, key2 = Condition(mod, second or "")
+    local text
+    if negate then
+        text, key2 = P.Tr("Works only while \"%s\" is not \"%s\"."):format(label, values), nil
+    elseif label2 and not negate2 then
+        text = P.Tr("Works only while \"%s\" is \"%s\" and \"%s\" is \"%s\"."):format(label, values, label2, values2)
+    else
+        text, key2 = P.Tr("Works only while \"%s\" is \"%s\"."):format(label, values), nil
+    end
+    local away = not Impl.InPart(mod, key, part) and key or key2 and not Impl.InPart(mod, key2, part) and key2 or nil
+    local home = away and Impl.HomeOf(mod, away)
+    if not home then return text end
+    return text, away, P.StatusLine("set", P.Tr(Impl.Label(mod, home, scope) or home.label))
 end
 
 -- Keys the data lists twice (the contracts expect none).

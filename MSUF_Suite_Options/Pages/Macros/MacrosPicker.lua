@@ -236,7 +236,7 @@ Page.initializers[#Page.initializers + 1] = function()
         for i = 1, PAGE_SIZE do
             local y = -77 - (i - 1) * 28
             local button = Helpers.Action(frame, "", 14, y, 390, function() Choose(frame, i, frame.pick) end)
-            frame.createButtons[i] = Helpers.Action(frame, "Create WoW macro", 246, y, 158, function()
+            frame.createButtons[i] = Helpers.Action(frame, "Add to WoW macros", 246, y, 158, function()
                 Choose(frame, i, frame.create)
             end)
             button.icon = button:CreateTexture(nil, "ARTWORK")

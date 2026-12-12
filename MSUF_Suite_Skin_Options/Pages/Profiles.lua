@@ -142,10 +142,10 @@ local function BuildTransfer(page, anchor, view)
     transfer:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -42)
     transfer:SetPoint("BOTTOMRIGHT", -4, 4)
 
-    local transferTitle = O.CreateText(transfer, L["IMPORT / EXPORT"], 11, "accent")
+    local transferTitle = O.CreateText(transfer, L["Import and export"], 11, "accent")
     transferTitle:SetPoint("TOPLEFT", 14, -12)
     local transferHint = O.CreateText(transfer,
-        L["MSKIN1 is a versioned, compressed Blizzard-CBOR format. Imports are bounded and only known settings are accepted."],
+        L["Profile strings are versioned and compressed. Imports are size-limited and accept known settings only."],
         11, "muted")
     transferHint:SetPoint("TOPLEFT", transferTitle, "BOTTOMLEFT", 0, -6)
     transferHint:SetPoint("RIGHT", -14, 0)

@@ -30,7 +30,7 @@ B.Section("mailRecipients", "mail_recipients", "Mail recipients", {
     B.Bool("showHidden", "Show hidden recipients"),
 })
 B.Module("groupFinderTools", {
-    title = "Group finder panel",
+    title = "Group Finder panel",
     description = "Filters beside Premade Groups, leader scores and group marks on listings, and Mythic+ statistics.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", available = Retail,
     conflicts = { "PremadeGroupsFilter" },
@@ -57,14 +57,14 @@ B.Module("bonusRollConfirm", {
 })
 B.Section("bonusRollConfirm", "bonus_roll", "Bonus roll protection", {})
 B.Module("dialogKeys", {
-    title = "Quest dialogue keys",
-    description = "Use the keyboard to advance NPC dialogues and choose rewards outside combat.",
+    title = "Quest dialog keys",
+    description = "Use the keyboard to advance NPC dialogs and choose rewards outside combat.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
 })
-B.Section("dialogKeys", "dialog_keys", "Quest dialogue keys", {
-    B.Tooltip(B.Bool("useSpace", "Use Space to advance dialogue", true),
+B.Section("dialogKeys", "dialog_keys", "Quest dialog keys", {
+    B.Tooltip(B.Bool("useSpace", "Use Space to advance dialog", true),
         "Set Advance NPC dialogue in Keybindings > MSUF Suite to use a different key."),
-    B.Bool("numberChoices", "Use number keys to select dialogue and reward choices", true),
+    B.Bool("numberChoices", "Use number keys for dialog and reward choices", true),
 })
 B.Module("fishingComfort", {
     title = "Fishing comfort",
@@ -78,7 +78,8 @@ B.Section("fishingComfort", "fishing_comfort", "Fishing comfort", {
     B.Bool("sameKeyInteract", "Use the Fishing key to interact during a cast"),
     B.Bool("bobberHint", "Show when the Fishing key can reel in"),
     B.Bool("audio", "Use fishing sound profile during your cast"),
-    B.Bool("warnInInstance", "Warn if a fishing rod is equipped when entering an instance", true),
+    B.Tooltip(B.Bool("warnInInstance", "Warn about an equipped rod in instances", true),
+        "Warns when you enter an instance with a fishing rod equipped."),
     B.Number("music", "Fishing music volume (%)", 10, 0, 100, 5),
     B.Number("ambience", "Fishing ambience volume (%)", 20, 0, 100, 5),
     B.Number("effects", "Fishing effects volume (%)", 100, 0, 100, 5),

@@ -44,15 +44,15 @@ local function RuleChoices(key, offLabel)
     for index, label in ipairs(P.Suite.SuiteCatalog.actionbars.rules[key].choices) do list[#list + 1] = { label, true, index } end
     return list
 end
--- "Show this bar": the shared rules, then the bar's own modes (the first key is the "use shared rules" switch).
+-- "Show this bar": All bars' rules ("Same as All bars", N7), then the bar's own modes (the first key is that switch).
 local function VisibilityChoices()
-    local list = { { "Shared rules", true } }
+    local list = { { "Same as All bars", true } }
     for index, label in ipairs(P.Suite.SuiteCatalog.actionbars.rules.bar1Visibility.choices) do list[#list + 1] = { label, false, index } end
     return list
 end
 
 -- A bar set to Never stays off even when it inherits shared rules. Use the same resume
--- value as the list switch so selecting Shared rules can bring a hidden bar back.
+-- value as the list switch so selecting Same as All bars can bring a hidden bar back.
 local function ReadVisibility(id, keys)
     local mode = P.Get(id, keys[2])
     if mode ~= P.Suite.ActionBarEnum.VISIBILITY.NEVER and P.Get(id, keys[1]) then return 1 end

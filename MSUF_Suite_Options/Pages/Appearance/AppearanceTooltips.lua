@@ -28,7 +28,7 @@ function P.UsesSharedTooltipAnchor()
 end
 
 local previewSection = PAGE .. "_preview"
-local titlePositions = { x = "Horizontal offset", y = "Vertical offset" }
+local titlePositions = { x = "X", y = "Y" }
 local anchorModes = { cursorX = 2, cursorY = 2, fixedX = 3, fixedY = 3 }
 
 -- The section a registry key lives on now (<prefix><part>_<group>), or nil.
@@ -125,13 +125,11 @@ local function BuildPage(ctx)
     if not hasPreview and P.Combat() and Appearance.WatchCombatEnd then
         Appearance.WatchCombatEnd(PAGE)
     end
-    local move = not hasPreview and P.TooltipPreviewTools.MoveSpec()
+    -- The fixed corner tooltip moves in MSUF Edit Mode (the menu's own Edit Mode button), with or without the sample.
     Page.ui = P.EditorShell.Attach(ctx, { module = ID, title = "Tooltips", height = 660,
         preview = hasPreview and function(shell, parent) return Page.Preview(shell, parent, skin) end or nil,
-        room = move and function(width) return P.EditorTopBar.Room(width, move) end or nil,
-        actions = function(head, shell)
-            if hasPreview then P.TooltipKinds.Actions(ctx, head, CopySource)
-            else P.EditorTopBar.Actions(ctx, head, shell, move) end
+        actions = function(head)
+            if hasPreview then P.TooltipKinds.Actions(ctx, head, CopySource) end
         end })
 end
 

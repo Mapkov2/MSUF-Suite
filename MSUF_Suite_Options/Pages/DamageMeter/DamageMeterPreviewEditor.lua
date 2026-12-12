@@ -234,7 +234,7 @@ local function SelectionBar(preview)
         end,
         UpdateHint = function() end,
     })
-    P.PreviewInteraction.DropOpenSettings(preview.selection)
+    P.PreviewInteraction.DropOpenSettings(preview.selection, nil, "Reset position")
     preview.selection:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -8)
 end
 
@@ -279,8 +279,10 @@ function E.Build(preview)
         owner:RegisterEvent("PLAYER_REGEN_ENABLED")
         E.Select(preview, owner._selectedHandle)
     end)
-    owner:RegisterEvent("PLAYER_REGEN_DISABLED")
-    owner:RegisterEvent("PLAYER_REGEN_ENABLED")
+    if owner:IsVisible() then
+        owner:RegisterEvent("PLAYER_REGEN_DISABLED")
+        owner:RegisterEvent("PLAYER_REGEN_ENABLED")
+    end
     owner:SetScript("OnEvent", function(_, event)
         preview.inCombat = event == "PLAYER_REGEN_DISABLED"
         if preview.inCombat then E.Suspend(preview) else E.Refresh(preview) end
