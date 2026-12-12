@@ -1,4 +1,4 @@
-local _, NS = ...
+local addonName, NS = ...
 
 -- Cooperative AceGUI/AceConfig boundaries, including widgets already open
 -- when the skin loads. No CreateFrame/global-frame enumeration or callback
@@ -244,9 +244,37 @@ local function Install()
     end
 end
 
+local events
+
+local function OnEvent(_, _, loadedAddon)
+    if not NS.DB then
+        if not Safety.Public(loadedAddon) or loadedAddon ~= addonName then return end
+        NS.EnsureDatabaseReady()
+    end
+    if not NS.AddonSkins.IsEnabled() then
+        if events then events:UnregisterEvent("ADDON_LOADED") end
+        return
+    end
+    Install()
+end
+
+local function SyncListener()
+    if not NS.DB or NS.AddonSkins.IsEnabled() then
+        if not events then
+            events = CreateFrame("Frame")
+            events:SetScript("OnEvent", OnEvent)
+        end
+        events:RegisterEvent("ADDON_LOADED")
+        if NS.DB then Install() end
+    elseif events then
+        events:UnregisterEvent("ADDON_LOADED")
+    end
+end
+
 local function Refresh(_, domain, key)
     if domain ~= "addonSkins" and domain ~= "profile" and domain ~= "adapter" and domain ~= "theme"
         and domain ~= "color" and domain ~= "appearance" and domain ~= "geometry" and domain ~= "typography" then return end
+    SyncListener()
     if not Enabled() then
         for state in pairs(paintedRoots) do Schedule(state) end
         return
@@ -264,8 +292,5 @@ function Menus.IsApplied(id)
     return false
 end
 
-local events = CreateFrame("Frame")
-events:RegisterEvent("ADDON_LOADED")
-events:SetScript("OnEvent", Install)
 NS.Registry.AddListener(Menus, Refresh)
-Install()
+SyncListener()
