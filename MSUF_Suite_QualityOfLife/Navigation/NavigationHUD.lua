@@ -171,7 +171,7 @@ local function Layout(self)
             self.compass = compass
         end
         compass.frame:SetPoint("TOP", UIParent, "TOP", config.compassX, config.compassY)
-        Compass.Layout(compass, config.compassWidth, 1 / pixelScale, S.GlobalFontPath(), config.accentColor)
+        Compass.Layout(compass, config.compassWidth, 1 / pixelScale, S.GlobalFontPath(), config.accentColor, config.compassStyle)
     end
 end
 

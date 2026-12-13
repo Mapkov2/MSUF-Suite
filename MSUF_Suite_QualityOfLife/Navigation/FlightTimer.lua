@@ -1,6 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
-local Flight = P.FlightTimerData
+local Flight, Journey = P.FlightTimerData, P.FlightJourney
 local IN_COMBAT = { inCombat = true }
 local ID, M = "flightTimer", { routes = {}, nodes = {} }
 -- A chosen destination belongs to the next takeoff only this long; a choice
@@ -8,7 +8,7 @@ local ID, M = "flightTimer", { routes = {}, nodes = {} }
 local REQUEST_WINDOW = 5
 local LANDING_ESTIMATE_GRACE = 10
 -- displayStyle (MSUF_Suite/Core/Catalog/QualityOfLifeDetails.lua): the card,
--- or one slim Timer bar.
+-- one slim Timer bar or a travel card with a timed route.
 local BAR = 2
 -- The Timer bar's spacing: text and bar insets, the padding above and below,
 -- the gap between the text and the bar, and the fill the Edit Mode preview
@@ -85,6 +85,7 @@ local function Create(self, parent)
     host.status:SetWordWrap(true)
     host.land = S.CreateFrame("Button", nil, host)
     local fill = S.CreateTexture(host.land, nil, "BACKGROUND")
+    host.landFill = fill
     fill:SetAllPoints()
     fill:SetColorTexture(.16, .19, .23, .9)
     local highlight = S.CreateTexture(host.land, nil, "HIGHLIGHT")
@@ -174,7 +175,7 @@ end
 -- look's text colors give way to the class color (classColor).
 local function StyleBar(self)
     local c, host, bar = self.config, self.host, self.host.bar
-    local look = BAR_LOOKS[c.barLook] or BAR_LOOKS[2]
+    local look = self.journey or BAR_LOOKS[c.barLook] or BAR_LOOKS[2]
     self.barLookStyle = look
     local r, g, b = S.RGB(look.panel)
     host.background:SetColorTexture(r, g, b, look.panelAlpha)
@@ -189,7 +190,7 @@ local function StyleBar(self)
     end
     local inherited = S.ResolveTexture("MSUF Lucent", NS.MSUFMedia.barTexture)
     bar:SetStatusBarTexture(S.ResolveTexture(c.barTexture, inherited))
-    r, g, b = S.RGB(c.barColor)
+    r, g, b = S.RGB(look.fill or c.barColor)
     bar:SetStatusBarColor(r, g, b, 1)
     bar:SetHeight(c.barHeight)
     bar.spark:ClearAllPoints()
@@ -245,7 +246,7 @@ end
 -- only while flying (replaceXPBar) and never in Edit Mode, where the display
 -- is placed on its own. Nil without a shown MSUF experience bar.
 local function Slot(self, visible, taxi)
-    if not (visible and taxi and self.barStyle and self.config.replaceXPBar) or S.editMode then return nil end
+    if not (visible and taxi and self.config.displayStyle == BAR and self.config.replaceXPBar) or S.editMode then return nil end
     return S.ExperienceBarSlot()
 end
 
@@ -253,15 +254,28 @@ end
 -- arrange the text only when the displayed route or flight state changes.
 local function StyleDisplay(self)
     local c, host = self.config, self.host
-    local bar = c.displayStyle == BAR
+    local journey = Journey.looks[c.displayStyle]
+    if self.journey and not journey then
+        Journey.Clear(self)
+        host.bar.spark:SetTexture(SPARK)
+        host.bar.spark:SetTexCoord(0, 1, 0, 1)
+        host.bar.spark:SetBlendMode("ADD")
+        host.landText:SetJustifyH("CENTER")
+        host.route:SetWordWrap(true)
+    end
+    self.journey = journey
+    local bar = c.displayStyle == BAR or journey ~= nil
     if bar then CreateBar(self) end
     self.barStyle = bar
     local _, class = UnitClass("player")
     local color = c.classColor and S.Public(class) and RAID_CLASS_COLORS[class]
+    local font = S.GlobalFontPath()
     for i = 1, #LABELS do
         local label = host[LABELS[i]]
         local size = LABELS[i] == "time" and not bar and math.floor(c.fontSize * 1.5) or c.fontSize
-        S.QoLStyleText(label, c, S.GlobalFontPath(), size)
+        if journey and label == host.title then size = math.floor(c.fontSize * 1.48) end
+        if journey and label == host.time then size = math.floor(c.fontSize * 1.65) end
+        S.QoLStyleText(label, c, font, size)
         label:SetTextColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
     end
     -- The bar's one line: the destination, cut where the time begins.
@@ -272,6 +286,7 @@ local function StyleDisplay(self)
     if bar then
         host.bar:Show()
         StyleBar(self)
+        if journey then Journey.Style(self, font) end
     elseif host.bar then
         -- The card's own panel again, without the Timer bar's frame.
         host.bar:Hide()
@@ -332,7 +347,11 @@ end
 
 -- Only real intermediate stops get a second route line. Reserve measured text
 -- heights before the timer/footer so large fonts and narrow widths cannot overlap.
-local function Arrange(self)
+local function Arrange(self, sample)
+    if self.journey then
+        FrameBar(self)
+        return Journey.Arrange(self, sample)
+    end
     if self.barStyle then return ArrangeBar(self) end
     local c, host, route = self.config, self.host, self.current
     host.status:Show()
@@ -365,7 +384,7 @@ local function Arrange(self)
     host:SetSize(c.width, y + height + 8)
 end
 
--- The options canvas owns this display. It uses the game's two layouts without taking an
+-- The options canvas owns this display. It uses the game's layouts without taking an
 -- experience-bar slot, starting a countdown or requesting a landing.
 function S.DrawFlightTimerPreview(parent, config, route, learning)
     local sample = parent.suiteFlightTimerSample
@@ -386,7 +405,7 @@ function S.DrawFlightTimerPreview(parent, config, route, learning)
     host.land:SetEnabled(false)
     host.landText:SetAlpha(.45)
     PaintBar(sample, nil, nil, not learning and PREVIEW_FILL or nil)
-    Arrange(sample)
+    Arrange(sample, not learning and PREVIEW_FILL or nil)
     host:SetShown(not config.hideDisplay)
     return host
 end
@@ -477,6 +496,7 @@ local function Update(self, taxi, force)
     self.host.landText:SetAlpha(taxi and not self.earlyLanding and not S.editMode and 1 or .45)
     StopElapsed(self)
     if not visible then
+        Journey.Cancel(self)
         StopCountdown(self)
         SetCountdownFormatter(self)
         PaintBar(self)
@@ -509,7 +529,7 @@ local function Update(self, taxi, force)
             self.host.status:SetText(S.Text("Estimated time"))
         end
     end
-    Arrange(self)
+    Arrange(self, S.editMode and not taxi and PREVIEW_FILL or nil)
 end
 
 -- The experience bar showed or hid (ExperienceBarSlot.lua): a shown Timer
@@ -517,7 +537,7 @@ end
 -- hid (the level cap, switched off).
 function S.ExperienceSlotChanged()
     local self = M
-    if self.active and self.host and self.paintedVisible and self.barStyle and self.config.replaceXPBar then
+    if self.active and self.host and self.paintedVisible and self.config.displayStyle == BAR and self.config.replaceXPBar then
         Update(self, self.paintedTaxi, true)
     end
 end
@@ -723,6 +743,7 @@ function M:Refresh()
     self:TaxiState()
 end
 function M:Disable()
+    Journey.Cancel(self)
     StopElapsed(self)
     Forget(self)
     self.mapOpen = nil

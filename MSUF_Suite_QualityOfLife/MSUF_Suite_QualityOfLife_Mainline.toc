@@ -159,6 +159,7 @@ ThreatMeter.lua
 Forever\ForeverFlightTimes.lua
 Forever\ForeverFlightDistances.lua
 Navigation\FlightTimerData.lua
+Navigation\FlightJourney.lua
 Navigation\FlightTimer.lua
 GlimmerVisuals.lua
 Glimmer.lua

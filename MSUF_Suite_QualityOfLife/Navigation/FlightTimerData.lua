@@ -135,6 +135,22 @@ local function Estimate(self, route)
     return route.estimate, route.approximate
 end
 
+-- Compute only for the visible journey. Keep saved flight snapshots unchanged.
+local function LegTimes(self, route)
+    local legs = route.legs
+    if not legs or #legs ~= #route.names - 1 or #legs ~= route.segments then return end
+    LoadFlightTimes(self)
+    local previous, total, times = route.startID, 0, {}
+    for i, leg in ipairs(legs) do
+        local seconds = LearnedTime(self, route.names[i] .. " > " .. route.names[i + 1])
+            or LegEstimate(self, previous, leg.id)
+        if not S.Finite(seconds) or seconds <= 0 then return end
+        previous, total = leg.id, total + seconds
+        if i < #legs then times[i] = total end
+    end
+    return times, total
+end
+
 -- The native request exposes no updated destination or ETA. Use the first
 -- stop whose estimated arrival is still ahead, with times measured from takeoff.
 local function EarlyLandingRoute(self)
@@ -234,6 +250,7 @@ local function Restore(self, now)
 end
 
 P.FlightTimerData = {
+    LegTimes = LegTimes,
     ReadRoutes = ReadRoutes, EarlyLandingRoute = EarlyLandingRoute, Estimate = Estimate,
     Save = Save, TakeSnapshot = TakeSnapshot, Restore = Restore,
 }

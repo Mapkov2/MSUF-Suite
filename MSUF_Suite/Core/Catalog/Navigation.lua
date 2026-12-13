@@ -124,6 +124,7 @@ Build.Section("navigationHUD", "navigation_hud", "Map overlay and compass", {
     Number("mapOpacity", "Map opacity (%)", 55, 15, 95, 5),
     Choice("mapZoom", "Map overlay zoom", 2, { "Close-up", "Standard view", "Wide view" }),
     Number("compassWidth", "Compass width", 280, 180, 520, 10),
+    Choice("compassStyle", "Artwork style", 1, { "Default", "Wayfarer" }),
     Color("accentColor", "Accent color", "57c7df"),
     Number("mapX", "Horizontal offset", 0, -4000, 4000),
     Number("mapY", "Vertical offset", 24, -4000, 4000),
@@ -132,6 +133,7 @@ Build.Section("navigationHUD", "navigation_hud", "Map overlay and compass", {
 })
 for _, key in ipairs({ "mapX", "mapY", "compassX", "compassY" }) do hud.rules[key].hidden = true end
 hud.rules.compassWidth.enableKey = "showCompass"
+hud.rules.compassStyle.enableKey = "showCompass"
 for _, key in ipairs({ "showWaypoint", "showMapMarkers", "showQuestOffers", "showMapServices",
     "showHandyNotes", "showQuestie", "showNavigationMinimap", "showKnownGathering", "showGatheringMinimap" }) do
     hud.rules[key].enableKey = "showMarkers"

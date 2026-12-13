@@ -37,6 +37,7 @@ local function Widget(parent)
     function w:SetHeight(v) self.height=v end
     function w:SetJustifyH(v) self.justify=v end
     function w:SetTexture(v) self.texture=v end
+    function w:SetTexCoord(...) self.texCoord={...} end
     function w:SetBlendMode(v) self.blend=v end
     -- The Timer bar's StatusBar: a still value replaces a running timer, as the client's.
     function w:SetMinMaxValues(a,b) self.min,self.max=a,b end
@@ -52,6 +53,7 @@ local function Widget(parent)
     function w:SetGradient(orientation,from,to) self.gradient={orientation,from,to} end
     function w:GetEffectiveScale() return (self.scale or 1)*(self.parent and self.parent:GetEffectiveScale() or 1) end
     function w:SetEnabled(v) self.enabled=v end
+    function w:EnableMouse(v) self.mouse=v end
     function w:SetTimeFromEnd(finish,duration) self.finish,self.duration,self.start=finish,duration,nil end
     function w:SetTimeFromStart(start,span) self.start,self.span,self.finish=start,span,nil end
     -- A text format and a formatter replace each other on a binding.
@@ -159,6 +161,7 @@ local private={NS={Client={},Safety={IsForbidden=function(frame) return frame.fo
 canaccesstable=function(value) return not value.restricted end
 local function LoadTimer()
     assert(loadfile(qol.."Navigation/FlightTimerData.lua"))("test",private)
+    assert(loadfile(qol.."Navigation/FlightJourney.lua"))("test",private)
     assert(loadfile(qol.."Navigation/FlightTimer.lua"))("test",private)
     return S.module
 end
@@ -604,6 +607,55 @@ do
     TakeOff(1900)
     assert(not Covered() and m.host.status.shown and m.host.land.shown and m.host.title.text=="A > C",
         "the card took the experience bar's place or lost its rows")
+    -- Switching mid-flight reuses the native bar. Only the next real leg
+    -- gets a one-shot deadline, never a polling loop or a borrowed XP slot.
+    state.timings["A > B"],state.timings["B > C"]=20,40
+    c.displayStyle,c.classColor=3,false
+    m:Refresh()
+    local h=m.host
+    assert(h.route.text=="A" and h.title.text=="C" and h.nextStop.text=="Next stop (B)")
+    assert(not Covered() and h.land.shown and h.status.shown and h.stops[1].shown)
+    assert(h.stops[1].point[4]==101 and h.bar.timer.finish==1960 and Running()==0)
+    local writes=h.bar.timers
+    now=1921;FlushDeadlines()
+    assert(h.nextStop.text=="Next stop (C)" and not m.stopPending)
+    c.displayStyle,c.width,c.fontSize=4,180,24
+    m:Refresh()
+    assert(h.bar.spark.texture:match("UI%-Taxi%-Icon") and h.title.width==148)
+    assert(h.route.width==148 and h.nextStop.width==148 and h.nextStop.point[3]<h.route.point[3],
+        "narrow travel card did not give each label its own row")
+    assert(h.bar.timers==writes and not Covered() and h.land.shown)
+    c.showStops=false;m:Refresh()
+    assert(not h.stops[1].shown and not h.nextStop.shown)
+    c.displayStyle,c.width,c.fontSize,c.showStops=2,340,12,true
+    m:Refresh()
+    assert(Covered() and h.bar.spark.blend=="ADD" and not h.nextStop.shown)
+    c.displayStyle=3;m:Refresh()
+    assert(not Covered())
+    state.timings["A > B"],state.timings["B > C"]=nil,nil
+    local preview=Widget(UIParent)
+    local example={names={"Origin","Stop","Destination"},destination="Destination"}
+    local sample=S.DrawFlightTimerPreview(preview,c,example,false)
+    assert(sample.stops[1].shown and not sample.bar.timer and sample.land.enabled==false)
+    local marker=sample.stops[1]
+    local long="Waldläuferposten am südlichen Nebelgebirge"
+    for _,width in ipairs({180,264,400,432,700}) do
+        for _,size in ipairs({8,12,16,24}) do
+            c.width,c.fontSize=width,size
+            S.DrawFlightTimerPreview(preview,c,{names={long,"Stop",long},destination=long},false)
+            local space=width-32
+            assert(sample.title.width>0 and sample.nextStop.width<=space and sample.stops[1]==marker)
+            if sample.route.point[3]==sample.nextStop.point[3] then
+                assert(sample.route.width+sample.nextStop.width<=space)
+            end
+        end
+    end
+    c.width,c.fontSize=340,12
+    S.DrawFlightTimerPreview(preview,c,example,true)
+    assert(not sample.stops[1].shown and sample.nextStop.text=="Stop" and not sample.bar.spark.shown)
+    c.displayStyle=1
+    S.DrawFlightTimerPreview(preview,c,example,false)
+    assert(not sample.bar.shown and not sample.nextStop.shown)
     Landed(1960)
     m.active=false;m:Disable()
     S.ExperienceBarSlot,S.CoverExperienceBar=nil,nil
@@ -615,7 +667,7 @@ local manifest=assert(io.open(qol.."MSUF_Suite_QualityOfLife_Mainline.toc","rb")
 local contents=manifest:read("*a"):gsub("\r\n","\n")
 manifest:close()
 assert(contents:find("Forever\\ForeverFlightTimes.lua\nForever\\ForeverFlightDistances.lua\n"
-        .. "Navigation\\FlightTimerData.lua\nNavigation\\FlightTimer.lua",1,true),
+        .. "Navigation\\FlightTimerData.lua\nNavigation\\FlightJourney.lua\nNavigation\\FlightTimer.lua",1,true),
     "flight timer dependencies are missing from the load graph")
 local loadTimes=assert(loadfile(qol.."Forever/ForeverFlightTimes.lua"))
 local loadDistances=assert(loadfile(qol.."Forever/ForeverFlightDistances.lua"))

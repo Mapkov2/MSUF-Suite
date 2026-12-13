@@ -346,6 +346,22 @@ Present(true, true)
 assert(math.abs(hud.map.arrow.angle + math.pi / 2) < 1e-6 and movers.compass.visible())
 assert(hud.compass.cardinals[1].text == "O", "east is missing or was not localized")
 local compass = hud.compass
+do
+    local function Style(style)
+        NS.Compass.Layout(compass, compass.width, compass.unitsPerPixel, compass.font, compass.color, style)
+    end
+    assert(not compass.trim)
+    Style(2)
+    local trim, writes = compass.trim, calls.writes
+    assert(trim.shown and trim.file:match("WayfarerCompass%.tga$") and not compass.base.shown)
+    Style(2)
+    assert(writes == calls.writes, "repeated layout repainted the ornament")
+    Style(1)
+    assert(not trim.shown and compass.base.shown and compass.cursor.shown)
+    Style(2)
+    assert(trim == compass.trim and trim.shown)
+    Style(1)
+end
 assert(animation.groups == 1 and not compass.motion.playing)
 local anchor = compass.rail.point[4]
 local previousWrites = calls.writes
