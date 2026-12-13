@@ -118,6 +118,16 @@ function Drag.Focus(ui, handle, region)
     kit:Select(target)
 end
 
+local function HandleId(ui, region)
+    return ui.flyoutTile == region and "flyout" or region.abTarget
+end
+
+local function HandleLabel(ui, region)
+    local info = Meta.handles[HandleId(ui, region) or ""]
+    local part = info and P.EditorRegistry.Module(ID).registry.Part(info.part)
+    return part and part.label or nil
+end
+
 function Drag.Attach(ui)
     ui.dragRegions = {}
     local kit
@@ -126,10 +136,18 @@ function Drag.Attach(ui)
         onClick = function(_, dx, dy) return kit:Arrow(dx, dy) end }
     kit = P.PreviewInteraction.Handles(ui.kit, { owner = ui.host, threshold = 3, pixels = true, keep = true, rekey = true,
         steps = STEPS, bindings = ui.arrowBindings,
+        overlap = {
+            label = function(region) return HandleLabel(ui, region) end,
+            groupKey = function(region) return HandleId(ui, region) or region end,
+            select = function(region) P.ActionBarPreview.Select(ui, HandleId(ui, region), region, true) end,
+            hover = function(region, entering)
+                local selected = (ui.selection and ui.selection._suitePreviewTarget) or kit:Selected()
+                P.PreviewInteraction.Outline(region, (entering or region == selected) and region:IsVisible())
+            end,
+        },
         click = function(region, button, moved)
             if moved or button ~= "LeftButton" then return end
-            local handle = ui.flyoutTile == region and "flyout" or region.abTarget
-            P.ActionBarPreview.Select(ui, handle, region, true)
+            P.ActionBarPreview.Select(ui, HandleId(ui, region), region, true)
         end,
         drag = function(region, phase, moved) Dragged(ui, region, phase, moved) end })
     ui.handleKit = kit
@@ -195,7 +213,7 @@ local function Padding(ui, region)
             local px, py = Pads(a, b)
             return ui.canvas:GetWidth() + 2 * px, ui.canvas:GetHeight() + 2 * py, px == rule.max or py == rule.max, false
         end,
-        text = function(a, b) return P.Tr("Space %d · %d"):format(Pads(a, b)) end,
+        text = function(a, b) return P.Tr("Space %d · %d", true):format(Pads(a, b)) end,
         write = function(a, b)
             if P.Combat() then return false end
             local px, py = Pads(a, b)

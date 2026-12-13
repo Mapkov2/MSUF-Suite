@@ -14,8 +14,10 @@ function S.ActionKeyAuditRows(onlyIssues)
         if Drawn(rec) and S.Finite(slot) and S.PublicText(rec.command) then
             local kind, id = GetActionInfo(slot)
             if S.PublicText(kind) and S.Finite(id) then
-                local key = GetBindingKey(rec.command)
-                local bound = S.PublicText(key) and key ~= ""
+                local first, second = GetBindingKey(rec.command)
+                local hasFirst = S.PublicText(first) and first ~= ""
+                local hasSecond = S.PublicText(second) and second ~= ""
+                local bound = hasFirst or hasSecond
                 if not onlyIssues or not bound then
                     local name
                     if kind == "spell" then
@@ -27,9 +29,10 @@ function S.ActionKeyAuditRows(onlyIssues)
                         name = S.PublicText(GetMacroInfo(id))
                     end
                     name = name or S.Text("Action %d"):format(slot)
-                    rows[#rows + 1] = { key = "slot:" .. rec.command,
+                    local keys = hasFirst and hasSecond and (first .. ", " .. second) or (hasFirst and first or second)
+                    rows[#rows + 1] = { key = "slot:" .. rec.command, unbound = not bound,
                         label = S.Text("%s · %s · Button %d", true):format(name, S.Text(NS.ActionBarTitles[rec.bar.index]), rec.index),
-                        detail = bound and S.Text("Bound to %s"):format(key) or S.Text("No key assigned. This action can still be clicked.") }
+                        detail = bound and S.Text("Bound to %s"):format(keys) or S.Text("No key assigned. This action can still be clicked.") }
                 end
             end
         end

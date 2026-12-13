@@ -982,7 +982,7 @@ MSUF_NS={Client={Family="Mainline",Flavor="Mainline",SupportsEvent=function() re
 SlashCmdList={}
 MSUF_PixelLayoutRegion=function(frame) return frame end
 -- HostBridge: the bars ask it for MSUF's icon skin (none here: no MSUF_HostAPI).
-for _,file in ipairs({"Platform","Database","SuiteCatalog","Catalog/ActionBars","Bindings","Catalog/ActionBarConditions","Catalog/ActionBarFlyouts",
+for _,file in ipairs({"Platform","HUDVisibility","Database","SuiteCatalog","Catalog/ActionBars","Bindings","Catalog/ActionBarConditions","Catalog/ActionBarFlyouts",
     "Catalog/DataTexts","Catalog/Bags","NameplateStyle","SuiteMigrations","Suite","MinimizedWindows","HostBridge","HostBridgeRuntime","HostBridgeMenu"}) do
     assert(loadfile(root.."/MSUF_Suite/Core/"..file..".lua"))("MSUF_Suite",Suite)
 end
@@ -2146,6 +2146,67 @@ do
     assert(M.config==c,"feedback config fixture did not restore the original table")
     assert(S.SetMany("actionbars",{desaturateCooldown=beforeDesaturate,cooldownAlpha=beforeAlpha,
         bar2Visibility=beforeVisibility}));RunTimers()
+end
+
+-- Drive the real HUD publisher, including the native button path on both clients.
+do
+    local saved = { bar1Visibility = c.bar1Visibility, bar1Alpha = c.bar1Alpha, bar9Visibility = c.bar9Visibility }
+    assert(S.SetMany("actionbars", { bar1Visibility = 1, bar1Alpha = 80, bar9Visibility = 1 }))
+    RunTimers()
+    local first, extra = Bar(1), Bar(9)
+    local button, scope = Button(1,1).button, { actionBars = true }
+    local function expect(factor)
+        assert(math.abs(first.header.alpha - .8 * factor) < .001, "HUD alpha missing from main bar: " .. first.header.alpha)
+    end
+    Suite.HUDVisibility.Changed(scope, .60, true)
+    expect(.60)
+    assert(math.abs(extra.header.alpha - c.bar9Alpha * .006) < .001)
+    Suite.HUDVisibility.Changed(scope, .25, true)
+    expect(.25)
+    Fire(button, "OnEnter", true)
+    expect(1)
+    first.header.mouseOver = true
+    Fire(button, "OnLeave", true)
+    first.header.mouseOver = false
+    expect(.25)
+    -- Idle while hovering, button-to-button travel and a direct exit.
+    Suite.HUDVisibility.Changed(scope, 1, true)
+    Fire(button, "OnEnter", true)
+    Suite.HUDVisibility.Changed(scope, .60, true)
+    expect(1)
+    Fire(button, "OnLeave", true)
+    Fire(Button(1,2).button, "OnEnter", true)
+    expect(1)
+    Fire(Button(1,2).button, "OnLeave", true)
+    expect(.60)
+    assert(not first.hover, "leaving the last button retained the HUD reveal")
+    -- A spell flyout may stay open after the mouse leaves the action bar.
+    local previous = SpellFlyout.parent
+    SpellFlyout.parent, SpellFlyout.shown, SpellFlyout.mouseOver = button, true, true
+    Fire(button, "OnEnter", true)
+    Fire(button, "OnLeave", true)
+    SpellFlyout.mouseOver = false
+    assert(not first.hover, "open spell flyout left the always-visible action bar bright")
+    expect(.60)
+    SpellFlyout.parent, SpellFlyout.shown = previous, false
+    -- A secure hide may arrive before the child gets its OnLeave.
+    Fire(button, "OnEnter", true)
+    first.header:SetAttribute("state-vis", "hide")
+    first.header:SetAttribute("state-vis", "show")
+    assert(not first.hover, "hidden bar kept hover after reappearing")
+    expect(.60)
+    combat = true
+    Suite.HUDVisibility.Changed(scope, 1, true)
+    expect(1)
+    combat = false
+    Suite.HUDVisibility.Changed(scope, .60, false)
+    Fire(button, "OnEnter", true)
+    expect(.60)
+    Fire(button, "OnLeave", true)
+    Suite.HUDVisibility.Changed({}, 1, false)
+    expect(1)
+    assert(S.SetMany("actionbars", saved))
+    RunTimers()
 end
 
 if nativeReuse then

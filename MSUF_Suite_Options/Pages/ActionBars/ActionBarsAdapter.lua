@@ -138,8 +138,8 @@ local function Buttons(env, row, y, list)
         if column == 0 and index > 1 then y = y - BUTTON_PITCH end
         -- The last button of a line takes the rounding rest: the line ends on the controls' edge.
         local last = column == per - 1 and env.controlWidth - column * (width + gap) or width
-        local button = P.Button(env.ctx, row.frame, entry[1], T.indent + column * (width + gap), y, last, entry[2], entry[3],
-            P.Meta(PAGE, ID, entry[4], "action", env.sectionId))
+        local meta = entry[4] and P.Meta(PAGE, ID, entry[4], "action", env.sectionId) or nil
+        local button = P.Button(env.ctx, row.frame, entry[1], T.indent + column * (width + gap), y, last, entry[2], entry[3], meta)
         row.widgets[#row.widgets + 1] = button
     end
     return y - BUTTON_PITCH
@@ -325,11 +325,22 @@ local function AllBarsSwitch(env, row, spec)
     return P.MergedRows.Editors.aggregate(env, row, { keys = keys, record = spec.record })
 end
 
+local function SharedVisibilityLink(env, row)
+    local y = Buttons(env, row, 0, { { "Shared visibility rules", function()
+        local mod = Module()
+        if mod.adapter.SetScope then mod.adapter.SetScope("all") end
+        if mod.nav and mod.nav.SelectPart then mod.nav.SelectPart("visibility") end
+    end } })
+    for _, widget in ipairs(row.widgets) do HM.ExcludeFromSearch(widget, row.frame) end
+    return y
+end
+
 -- The icon skin comes from MSUF's Icon Skins page: the status row names it and opens that page.
 local function IconSkin(env, row) return P.EditorSettingRows.IconSkinStatus(env, row, ID) end
 
 Adapter.Editors = { triggerPage = TriggerPage, hosted = Hosted, spellIdList = Hosted, barTools = BarTools, extraMove = ExtraMove,
-    flyoutTools = FlyoutTools, pagingRules = PagingRules, iconSkinStatus = IconSkin, allBarsSwitch = AllBarsSwitch }
+    flyoutTools = FlyoutTools, pagingRules = PagingRules, iconSkinStatus = IconSkin, allBarsSwitch = AllBarsSwitch,
+    sharedVisibilityLink = SharedVisibilityLink }
 -- The merged controls (choice, numberOff, pickOrOff, mirror, aggregate) and the rows that come and go with a value.
 for id, build in pairs(P.MergedRows.Editors) do Adapter.Editors[id] = build end
 Adapter.RowShown = P.MergedRows.RowShown(ID)

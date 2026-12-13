@@ -20,8 +20,8 @@ local function Bindings(rows)
                     keys[#keys + 1] = changed and S.Text("%s → %s"):format(key, BindingName(effective)) or key
                 end
             end
-            if not M.config.onlyIssues or overridden then
-                rows[#rows + 1] = { key = "binding:" .. command, label = BindingName(command),
+            if not M.onlyIssues or overridden then
+                rows[#rows + 1] = { key = "binding:" .. command, label = BindingName(command), overridden = overridden,
                     detail = table.concat(keys, "\n") .. "\n" .. S.Text(overridden
                         and "Another route currently overrides this binding. Suite paging can do this intentionally."
                         or "This binding currently follows its saved command.") }
@@ -31,18 +31,41 @@ local function Bindings(rows)
 end
 local function Scan()
     if NS.InCombat() then return end
-    local rows = S.ActionKeyAuditRows and S.ActionKeyAuditRows(M.config.onlyIssues) or {}
+    local rows = S.ActionKeyAuditRows and S.ActionKeyAuditRows(M.onlyIssues) or {}
     Bindings(rows)
     M.rows = rows
     S.ToolListWindow.Refresh(M)
 end
+local function Summary()
+    local unbound, overridden = 0, 0
+    for _, row in ipairs(M.rows) do
+        if row.unbound then unbound = unbound + 1 end
+        if row.overridden then overridden = overridden + 1 end
+    end
+    local scope = M.onlyIssues and S.Text("Issues only") or S.Text("All entries")
+    return S.Text("%s · %d shown · %d unbound · %d overridden", true):format(scope, #M.rows, unbound, overridden)
+end
 function M:Open()
+    M.onlyIssues = M.config.onlyIssues == true
     Scan()
     return S.ToolListWindow.Open(self, { title = "Action and key review", rows = function() return self.rows end,
         help = "A snapshot of your keys and Suite action bars; refresh after changes.",
         empty = "No matching entries. Enable Suite action bars to include action slots.",
-        actions = { { label = "Refresh review", run = Scan },
-            { label = "Action bar settings", run = function() S.Open("actionbars") end } } })
+        status = Summary,
+        actions = {
+            { label = "Refresh review", run = Scan, role = "primary" },
+            { label = "Only issues / all", run = function()
+                M.onlyIssues = not M.onlyIssues
+                Scan()
+            end },
+            { label = "Quick keybind", run = function()
+                if not NS.InCombat() and S.OpenQuickKeybind then
+                    S.ToolListWindow.Close(M)
+                    S.OpenQuickKeybind()
+                end
+            end, enabled = function() return not NS.InCombat() and S.OpenQuickKeybind ~= nil end },
+            { label = "Action bar settings", run = function() S.Open("actionbars") end },
+        } })
 end
 function M:Enable() end
 function M:Refresh() if #self.rows > 0 then Scan() end end

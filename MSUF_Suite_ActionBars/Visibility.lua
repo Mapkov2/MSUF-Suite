@@ -132,7 +132,7 @@ if hud then
         if not M.active then return end
         for index = 1, AB.BAR_COUNT do
             local bar = AB.bars[index]
-            if bar and bar.header and not bar.native then AB.UpdateAlpha(bar) end
+            if bar and bar.header then AB.UpdateAlpha(bar) end
         end
     end)
 end
@@ -194,11 +194,14 @@ end
 -- Alpha for one bar: bar opacity when shown; the fade opacity while a
 -- mouseover bar is neither hovered nor revealed. With a fade time, the move
 -- between those two takes that long; every other change is instant.
-function AB.UpdateAlpha(bar)
+function AB.UpdateAlpha(bar, instant)
     local config, keys = M.config, bar.key
     local alpha = config[keys.Alpha] / 100
     local textAlpha = 1
     local state = bar.header:GetAttribute("state-vis")
+    -- A driver hide can remove a button before its leave event. Interactive
+    -- mouseover headers keep their own hover state across page changes.
+    if state == "hide" and not bar.tracksHeaderHover then bar.hover = nil end
     local inContext = state == "context"
     local inFade = state == "fade" or inContext
     -- The panel reveal lives in the driver: out of combat it shows instead of
@@ -215,9 +218,10 @@ function AB.UpdateAlpha(bar)
         -- overlay so count updates cannot leave ghost stack/key text.
         alpha = math.max(0.01, fadeAlpha)
     end
-    local hud = NS.HUDVisibility
-    if hud and not bar.native and not S.editMode then alpha = alpha * hud.Factor("actionBars", bar.hover) end
-    local fading = bar.alpha ~= alpha and inFade and bar.inFade and bar.faded ~= faded
+    -- Adopted and custom buttons share Suite headers. Scale the header only,
+    -- preserving button feedback and the hit target of fully faded bars.
+    if hud and not S.editMode and textAlpha ~= 0 then alpha = alpha * hud.Factor("actionBars", bar.hover) end
+    local fading = not instant and bar.alpha ~= alpha and inFade and bar.inFade and bar.faded ~= faded
         and bar.fade ~= nil and bar.fade.seconds > 0
     -- A zero fade is still a shown secure hit target. Park visual walks and
     -- catch up before revealing it; Blizzard continues owning its buttons.
@@ -319,7 +323,9 @@ local function Leave(frame)
     local bar = rec and rec.bar or AB.headers[frame]
     if not bar then return end
     if rec and rec.owned and not rec.native and GameTooltip:GetOwner() == frame then GameTooltip:Hide() end
-    SetHover(bar, bar.header:IsMouseOver() or FlyoutOpen(bar))
+    -- Only a mouseover bar needs to stay open for its flyout. Always-visible
+    -- bars get no further leave event when the pointer exits a gap or popup.
+    SetHover(bar, bar.tracksHeaderHover and (bar.header:IsMouseOver() or FlyoutOpen(bar)) or false)
 end
 function AB.HookHover(frame)
     AB.hovered = AB.hovered or {}
@@ -402,7 +408,7 @@ end
 
 -- Driver, preview forcing and header mouse motion of one bar. A driver is
 -- re-registered only when its string changes (re-registering blinks the bar).
-local function ApplyBarVisibility(bar, config, forms, gamepad)
+local function ApplyBarVisibility(bar, config, forms, gamepad, instant)
     local keys = bar.key
     local mode = NS.ActionBarVisibilityMode(config, bar.index)
     local forced = SetForced(bar, "forceshow", S.editMode and mode ~= VIS.NEVER)
@@ -414,22 +420,23 @@ local function ApplyBarVisibility(bar, config, forms, gamepad)
     -- Forever. Buttons continue to receive their own clicks.
     bar.header:EnableMouse(hover and not config[keys.ClickThrough])
     bar.header:EnableMouseMotion(hover)
+    bar.tracksHeaderHover = hover
     AB.HookHover(bar.header)
     for i = 1, #bar.buttons do AB.HookHover(bar.buttons[i].button) end
     if not fade then bar.hover = nil end
     PrepareFade(bar, config[keys.FadeDuration])
-    AB.UpdateAlpha(bar)
+    AB.UpdateAlpha(bar, instant)
 end
 
 -- Applies visibility to the bars in the set `only` (nil: every bar, plus
 -- the placement preview reveal).
-function AB.ApplyVisibility(only)
+function AB.ApplyVisibility(only, instant)
     if NS.IsCombatLocked() then return end
     AB.SyncVisibilityContexts()
     local config, forms, gamepad = M.config, HasForms(), AB.GamepadHideActive()
     for index = 1, AB.BAR_COUNT do
         local bar = AB.bars[index]
-        if bar and (not only or only[bar]) then ApplyBarVisibility(bar, config, forms, gamepad) end
+        if bar and (not only or only[bar]) then ApplyBarVisibility(bar, config, forms, gamepad, instant) end
     end
     if not only then AB.Reveal(8, S.editMode == true) end
 end

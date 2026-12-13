@@ -234,6 +234,11 @@ local function MoreMenu(menu)
                 .. "Whether the bar is shown stays as it is."):format(BarTitle(bar)), function() Adapter.ResetBar(bar) end)
         end)
     end
+    if M.SelectPage then
+        menu:CreateButton(Tr("Account setups"), function()
+            if not P.Combat() then M.SelectPage("suite_actionbar_setups") end
+        end)
+    end
     menu:CreateButton(Tr("Reset bar switches"), function()
         AskReset("actionbars-reset-switches", Tr("Reset bar switches?\n\nEvery bar's switch and the Action Bars switch "
             .. "return to their defaults."), Adapter.ResetQuick)
@@ -307,8 +312,6 @@ do
     local mod = P.EditorShell.Ensure(P.EditorRegistry.Module(ID))
     for name, value in pairs(Adapter) do mod.adapter[name] = value end
     for id, build in pairs(Adapter.Editors) do mod.rows.EDITORS[id] = build end
-    local titles = mod.rows.OVERLAY_TITLES
-    titles.conditions, titles.sharedVisibility = "Custom conditions", "Shared visibility"
 end
 
 local function Build(ctx)

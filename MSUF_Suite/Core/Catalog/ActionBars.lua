@@ -319,7 +319,6 @@ local PAGING_TIP = "Macro conditions with page numbers, for example [mod:shift] 
 local AUTO_SPACE_TIP = "Auto (-1) uses Background space around buttons."
 
 do
-    local Derive = B.Derive
     local BAR_PROTOS = {
         Visibility = Choice("", "Show this bar", MOUSEOVER, VISIBILITY_LABELS),
         CondCombine = Choice("", "Show when", ENUM.COMBINE.ANY, { "Any condition is met", "All conditions are met" }),
@@ -388,6 +387,33 @@ do
         BackgroundY = Number("", "Background Y", 0, -80, 80),
         BackgroundBorder = Number("", "Background border thickness", 0, 0, 4),
     }
+    BAR_PROTOS.ResumeVisibility.hidden = true
+    BAR_PROTOS.HideGamepad.hidden = not NS.Client.isForever or nil
+    BAR_PROTOS.Paging.placeholder = "[mod:shift] 2; [combat] 3"
+    BAR_PROTOS.Point.category, BAR_PROTOS.X.category, BAR_PROTOS.Y.category = "advanced", "advanced", "advanced"
+    local SQUARE_REQ = { key = "buttonShape", values = { [ENUM.BUTTON_SHAPE.SQUARE] = true } }
+    BAR_PROTOS.HeightPercent.requiresChoice = SQUARE_REQ
+    local MOUSEOVER_VALUES = { [VISIBILITY.MOUSEOVER] = true, [VISIBILITY.MOUSEOVER_OR_COMBAT] = true, [VISIBILITY.CUSTOM] = true }
+    local CUSTOM_VALUES = { [VISIBILITY.CUSTOM] = true }
+    local ENDCAP_VALUES = { [ENUM.ENDCAP.DIAMOND] = true, [ENUM.ENDCAP.CHEVRONS] = true,
+        [ENUM.ENDCAP.BLIZZARD] = true, [ENUM.ENDCAP.WAYFARER] = true }
+    local SPECIAL_HIDDEN = {
+        HeightPercent = true, FlyoutDirection = true, Macro = true, MacroSize = true,
+        MacroPoint = true, MacroX = true, MacroY = true,
+    }
+    local ENABLE_ROLE = {
+        KeybindSize = "keybind", MacroSize = "macro",
+        BackgroundColor = "bg", BackgroundAlpha = "bg", BackgroundPadding = "bg",
+        BackgroundPaddingX = "bg", BackgroundPaddingY = "bg", BackgroundX = "bg",
+        BackgroundY = "bg", BackgroundBorder = "bg",
+    }
+    local REQ_ROLE = {
+        FadeAlpha = "mouseover", FadeDuration = "mouseover",
+        CondCombine = "custom", CondCombat = "custom", CondMounted = "custom",
+        CondTarget = "custom", CondMouseover = "custom",
+        LeftEndcapSize = "leftEndcap", LeftEndcapX = "leftEndcap", LeftEndcapY = "leftEndcap",
+        RightEndcapSize = "rightEndcap", RightEndcapX = "rightEndcap", RightEndcapY = "rightEndcap",
+    }
     local BAR_ORDER = {
         "Visibility", "CondCombine", "CondCombat", "CondMounted", "CondTarget", "CondMouseover", "HideGamepad",
         "GroupOnly", "ResumeVisibility", "Paging", "Alpha", "FadeAlpha", "FadeDuration", "Layer", "Buttons", "Rows",
@@ -399,7 +425,17 @@ do
         "BackgroundColor", "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX", "BackgroundPaddingY",
         "BackgroundX", "BackgroundY", "BackgroundBorder",
     }
-    local function BarRule(p, suffix, d, maxButtons, special)
+    local SPECIAL_HIDDEN_FN = function(ctx) return ctx.special or nil end
+    local PAGING_HIDDEN_FN = function(ctx) return ctx.noPaging or nil end
+    local BAR_METAS = {}
+    for suffix, proto in pairs(BAR_PROTOS) do
+        BAR_METAS[suffix] = B.ContextMeta(proto, "_b", {
+            section = "section", sectionTitle = "title", extraField = "bar",
+            hidden = SPECIAL_HIDDEN[suffix] and SPECIAL_HIDDEN_FN or (suffix == "Paging" and PAGING_HIDDEN_FN or nil),
+            enableKey = ENABLE_ROLE[suffix], requiresChoice = REQ_ROLE[suffix],
+        })
+    end
+    local function BarRule(p, suffix, d, maxButtons, special, ctx)
         local proto = BAR_PROTOS[suffix]
         local default
         if suffix == "Visibility" then default = d[1]
@@ -415,14 +451,24 @@ do
         elseif suffix == "KeybindSize" then default = special and 10 or 12
         elseif suffix == "CooldownSize" then default = special and 12 or 16
         end
-        local rule = Derive(proto, p .. suffix, default)
+        local rule = { key = p .. suffix, _b = ctx }
+        if default ~= nil and default ~= proto.default then rule.default = default end
         if (suffix == "Buttons" or suffix == "Rows") and maxButtons ~= proto.max then rule.max = maxButtons end
-        return rule
+        return setmetatable(rule, BAR_METAS[suffix])
     end
     for i = 1, BAR_COUNT do
         local p, title, d = "bar" .. i, NS.ActionBarTitles[i], defaults[i]
         local maxButtons, special, list = d[2], i > ENUM.BAR.LAST_ACTION, {}
-        for j = 1, #BAR_ORDER do list[j] = BarRule(p, BAR_ORDER[j], d, maxButtons, special) end
+        local ctx = {
+            bar = i, section = p, title = title, special = special,
+            noPaging = not NS.ActionBarFirstSlots[i],
+            keybind = p .. "Keybind", macro = p .. "Macro", bg = p .. "Background",
+            mouseover = { key = p .. "Visibility", values = MOUSEOVER_VALUES },
+            custom = { key = p .. "Visibility", values = CUSTOM_VALUES },
+            leftEndcap = { key = p .. "LeftEndcap", values = ENDCAP_VALUES },
+            rightEndcap = { key = p .. "RightEndcap", values = ENDCAP_VALUES },
+        }
+        for j = 1, #BAR_ORDER do list[j] = BarRule(p, BAR_ORDER[j], d, maxButtons, special, ctx) end
         B.Section(id, p, title, list, { bar = i })
     end
 end
@@ -473,53 +519,6 @@ do
     -- Legacy page choices that were parked behind a disabled switch still travel with the profile.
     for _, suffix in ipairs({ "Friendly", "Hostile", "Shift", "Ctrl", "Alt" }) do rules["savedPage" .. suffix].hidden = true end
     rules.pageArrowSide.enableKey = "pageArrows"
-    local SQUARE_REQ = { key = "buttonShape", values = { [ENUM.BUTTON_SHAPE.SQUARE] = true } }
-    local MOUSEOVER_VALUES = { [VISIBILITY.MOUSEOVER] = true, [VISIBILITY.MOUSEOVER_OR_COMBAT] = true, [VISIBILITY.CUSTOM] = true }
-    local CUSTOM_VALUES = { [VISIBILITY.CUSTOM] = true }
-    local ENDCAP_VALUES = { [ENUM.ENDCAP.DIAMOND] = true, [ENUM.ENDCAP.CHEVRONS] = true,
-        [ENUM.ENDCAP.BLIZZARD] = true, [ENUM.ENDCAP.WAYFARER] = true }
-    for i = 1, BAR_COUNT do
-        local p = "bar" .. i
-        rules[p .. "ResumeVisibility"].hidden = true
-        rules[p .. "HeightPercent"].hidden = i > ENUM.BAR.LAST_ACTION or nil
-        rules[p .. "HeightPercent"].requiresChoice = SQUARE_REQ
-        -- Only Forever has a gamepad interface to hide bars for
-        -- (InputUtil.IsGamepadUIEnabled); Retail never applies the option.
-        rules[p .. "HideGamepad"].hidden = not NS.Client.isForever or nil
-        -- The fade options apply to the mouseover modes (Custom conditions fade
-        -- while "Reveal on mouseover" is on).
-        local mouseover = { key = p .. "Visibility", values = MOUSEOVER_VALUES }
-        rules[p .. "FadeAlpha"].requiresChoice = mouseover
-        rules[p .. "FadeDuration"].requiresChoice = mouseover
-        local custom = { key = p .. "Visibility", values = CUSTOM_VALUES }
-        for _, suffix in ipairs({ "CondCombine", "CondCombat", "CondMounted", "CondTarget", "CondMouseover" }) do
-            rules[p .. suffix].requiresChoice = custom
-        end
-        -- Paging needs a native page of its own: bars 1 to 9 (bar 10 stores
-        -- independent actions; stance and pet buttons have no pages).
-        rules[p .. "Paging"].placeholder = "[mod:shift] 2; [combat] 3"
-        rules[p .. "Paging"].hidden = not NS.ActionBarFirstSlots[i] or nil
-        -- Blizzard's stance and pet buttons open no spell flyouts.
-        rules[p .. "FlyoutDirection"].hidden = i > ENUM.BAR.LAST_ACTION or nil
-        rules[p .. "KeybindSize"].enableKey = p .. "Keybind"
-        rules[p .. "MacroSize"].enableKey = p .. "Macro"
-        for _, suffix in ipairs({ "BackgroundColor", "BackgroundAlpha", "BackgroundPadding", "BackgroundPaddingX",
-            "BackgroundPaddingY", "BackgroundX", "BackgroundY", "BackgroundBorder" }) do
-            rules[p .. suffix].enableKey = p .. "Background"
-        end
-        -- An endcap's size and offsets apply once it has a shape.
-        for _, side in ipairs({ "Left", "Right" }) do
-            local endcapReq = { key = p .. side .. "Endcap", values = ENDCAP_VALUES }
-            for _, suffix in ipairs({ "EndcapSize", "EndcapX", "EndcapY" }) do
-                rules[p .. side .. suffix].requiresChoice = endcapReq
-            end
-        end
-        for _, suffix in ipairs({ "Point", "X", "Y" }) do rules[p .. suffix].category = "advanced" end
-        if i > ENUM.BAR.LAST_ACTION then
-            -- Blizzard's stance and pet buttons have no macro names.
-            for _, suffix in ipairs({ "Macro", "MacroSize", "MacroPoint", "MacroX", "MacroY" }) do rules[p .. suffix].hidden = true end
-        end
-    end
 end
 
 ------------------------------------------------------------------ custom paging

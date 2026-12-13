@@ -519,6 +519,19 @@ function M:Refresh()
     rebuild = false
 end
 
+-- Edit Mode only forces enabled bars visible at full alpha and shows the empty grid.
+-- Skip CVar, Masque, click-attribute and full paint walks on enter/exit.
+function M:OnEditModeChanged()
+    if NS.IsCombatLocked() then
+        S.Queue("actionbars")
+        return false
+    end
+    local editMode = S.editMode == true
+    if editMode == appliedEditMode then return end
+    appliedEditMode = editMode
+    AB.ApplyVisibility(nil, true)
+end
+
 -- Blizzard's bars cannot be rebuilt at runtime: the suite bars hide, their
 -- drivers and override bindings go, and a reload restores Blizzard's bars.
 -- A later enable in the same session reuses every frame. Each release step

@@ -166,8 +166,13 @@ local function BuildTop(ui, y)
     ui.current = P.Text(body, "", 16, y, width)
     ui.current:SetWordWrap(false)
     y = y - 27
+    AddButton(ui, "Back to Action Bars", 16, y, half, function()
+        if not P.Combat() and M.SelectPage then M.SelectPage("suite_actionbars") end
+    end, function() return M.SelectPage ~= nil end, "back")
+    y = y - 34
     AddButton(ui, "Save current setup", 16, y, half, function()
-        if not Api().Capture() then Feedback("The current setup could not be saved.", "danger") end
+        if Api().Capture() then Feedback("Current action bar setup saved.", "ok")
+        else Feedback("The current setup could not be saved.", "danger") end
         Refresh(ui)
     end, function() return Api() ~= nil end, "capture")
     ui.automatic = AddButton(ui, "Enable automatic capture", 28 + half, y, half, function()

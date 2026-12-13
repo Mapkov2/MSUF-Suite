@@ -30,9 +30,7 @@ local FLYOUT_POINTS = {
     RIGHT = { "TOPLEFT", "TOPRIGHT", 1, 0 },
 }
 local FLYOUT_DIRECTIONS = { [2] = "UP", [3] = "DOWN", [4] = "LEFT", [5] = "RIGHT" }
-local FLYOUT_ICONS = { "Interface\\Icons\\INV_Misc_Food_15", "Interface\\Icons\\INV_Potion_54" }
-local FLYOUT_COUNTS = { 7, 18 }
-local FLYOUT_GAP = 4
+local FLYOUT_ICONS, FLYOUT_COUNTS, FLYOUT_GAP = { "Interface\\Icons\\INV_Misc_Food_15", "Interface\\Icons\\INV_Potion_54" }, { 7, 18 }, 4
 local GROUP_KEYS = { "Keybind", "Count", "Macro", "Cooldown" }
 local GROUP_LOWER = { Keybind = "keybind", Count = "count", Macro = "macro", Cooldown = "cooldown" }
 local function Edges(parent, layer)
@@ -40,22 +38,29 @@ local function Edges(parent, layer)
     for i = 1, 4 do edges[i] = parent:CreateTexture(nil, layer or "OVERLAY") end
     return edges
 end
+local BORDER_SPECS = { { "TOPLEFT", "TOPRIGHT", "SetHeight" }, { "BOTTOMLEFT", "BOTTOMRIGHT", "SetHeight" },
+    { "TOPLEFT", "BOTTOMLEFT", "SetWidth" }, { "TOPRIGHT", "BOTTOMRIGHT", "SetWidth" } }
 local function Border(edges, target, size, color, shown)
+    if not (shown and size > 0) then
+        if edges._shown == false then return end
+        edges._shown = false
+        for i = 1, 4 do edges[i]:SetShown(false) end
+        return
+    end
     local r, g, b = P.RGB(color)
-    for i, edge in ipairs(edges) do
-        edge:SetShown(shown and size > 0)
-        edge:SetColorTexture(r, g, b, 1)
-        edge:ClearAllPoints()
-        if i <= 2 then
-            local point = i == 1 and "TOP" or "BOTTOM"
-            edge:SetPoint(point .. "LEFT", target, point .. "LEFT")
-            edge:SetPoint(point .. "RIGHT", target, point .. "RIGHT")
-            edge:SetHeight(size)
-        else
-            local point = i == 3 and "LEFT" or "RIGHT"
-            edge:SetPoint("TOP" .. point, target, "TOP" .. point)
-            edge:SetPoint("BOTTOM" .. point, target, "BOTTOM" .. point)
-            edge:SetWidth(size)
+    local sameGeom = edges._target == target and edges._size == size
+    if edges._shown and sameGeom and edges._r == r and edges._g == g and edges._b == b then return end
+    local recolor = edges._r ~= r or edges._g ~= g or edges._b ~= b
+    edges._shown, edges._target, edges._size, edges._r, edges._g, edges._b = true, target, size, r, g, b
+    for i = 1, 4 do
+        local e, spec = edges[i], BORDER_SPECS[i]
+        e:SetShown(true)
+        if recolor then e:SetColorTexture(r, g, b, 1) end
+        if not sameGeom then
+            e:ClearAllPoints()
+            e:SetPoint(spec[1], target, spec[1])
+            e:SetPoint(spec[2], target, spec[2])
+            e[spec[3]](e, size)
         end
     end
 end
