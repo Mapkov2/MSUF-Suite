@@ -64,7 +64,9 @@ S.NativeFontPath = NativeFont
 -- Prefer the host's font setter; older hosts set the font natively. A font
 -- the client refused falls back to the native font, so a missing external
 -- font never leaves a string without any font.
-function S.SetFont(fontString, path, size, flags)
+local styledFontState = setmetatable({}, { __mode = "k" })
+
+local function ApplyFont(fontString, path, size, flags)
     path = path or S.GlobalFontPath()
     flags = flags or ""
     -- MSUF's setter answers the client's own result on Retail and Forever
@@ -82,10 +84,17 @@ function S.SetFont(fontString, path, size, flags)
             -- Some clients or font files do not support optional rendering
             -- flags. Keep the text visible with the native font.
             fontString:SetFont(NativeFont(), size, "")
-            return ""
+            return "", false
         end
+        return flags, false
     end
-    return flags
+    return flags, true
+end
+
+function S.SetFont(fontString, path, size, flags)
+    styledFontState[fontString] = nil
+    local appliedFlags = ApplyFont(fontString, path, size, flags)
+    return appliedFlags
 end
 
 -- Text effects are shared by Suite-owned FontStrings. Slug renders its own
@@ -104,16 +113,59 @@ function S.FontFlags(outline, rendering)
 end
 
 function S.SetStyledFont(fontString, path, size, outline, rendering, shadow, opacity, distance)
-    local flags = S.SetFont(fontString, path, size, S.FontFlags(outline, rendering))
+    local resolvedPath = path or S.GlobalFontPath()
+    local showShadow = shadow == true and rendering ~= RENDERING.SLUG
+    local shadowAlpha = showShadow and (opacity or 100) / 100 or 0
+    local shadowOffset = showShadow and (distance or 1) or 0
+    local rev = S.FontRevision
+    local canVerify = fontString.GetFont and fontString.GetShadowOffset and fontString.GetShadowColor
+    local cached = canVerify and styledFontState[fontString]
+    if cached and cached[1] == rev and cached[2] == resolvedPath and cached[3] == size
+        and cached[4] == outline and cached[5] == rendering
+        and cached[6] == shadowAlpha and cached[7] == shadowOffset then
+        local curPath, curSize, curFlags = fontString:GetFont()
+        if curPath == cached[9] and curSize == cached[10] and curFlags == cached[11] then
+            local ox, oy = fontString:GetShadowOffset()
+            if ox == cached[12] and oy == cached[13] then
+                local sr, sg, sb, sa = fontString:GetShadowColor()
+                if sr == cached[14] and sg == cached[15] and sb == cached[16] and sa == cached[17] then
+                    return cached[8]
+                end
+            end
+        end
+    end
+    local flags, applied = ApplyFont(fontString, resolvedPath, size, S.FontFlags(outline, rendering))
     local applyScaleMode = _G.MSUF_ApplyFontScaleAnimationMode
     if type(applyScaleMode) == "function" then applyScaleMode(fontString, flags) end
-    local showShadow = shadow == true and rendering ~= RENDERING.SLUG
-    fontString:SetShadowColor(0, 0, 0, showShadow and (opacity or 100) / 100 or 0)
+    fontString:SetShadowColor(0, 0, 0, shadowAlpha)
     if showShadow then
-        local offset = distance or 1
-        fontString:SetShadowOffset(offset, -offset)
+        fontString:SetShadowOffset(shadowOffset, -shadowOffset)
     else
         fontString:SetShadowOffset(0, 0)
+    end
+    if applied and canVerify then
+        local curPath, curSize, curFlags = fontString:GetFont()
+        local ox, oy = fontString:GetShadowOffset()
+        local sr, sg, sb, sa = fontString:GetShadowColor()
+        if curPath ~= nil and curSize ~= nil and ox ~= nil and oy ~= nil
+            and sr ~= nil and sg ~= nil and sb ~= nil and sa ~= nil then
+            if not cached then
+                styledFontState[fontString] = {
+                    rev, resolvedPath, size, outline, rendering, shadowAlpha, shadowOffset, flags,
+                    curPath, curSize, curFlags, ox, oy, sr, sg, sb, sa,
+                }
+            else
+                cached[1], cached[2], cached[3], cached[4] = rev, resolvedPath, size, outline
+                cached[5], cached[6], cached[7], cached[8] = rendering, shadowAlpha, shadowOffset, flags
+                cached[9], cached[10], cached[11] = curPath, curSize, curFlags
+                cached[12], cached[13] = ox, oy
+                cached[14], cached[15], cached[16], cached[17] = sr, sg, sb, sa
+            end
+        else
+            styledFontState[fontString] = nil
+        end
+    else
+        styledFontState[fontString] = nil
     end
     return flags
 end

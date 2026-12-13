@@ -12,7 +12,8 @@ local S = { started = true, order = { "actionbars", "bags", "minimap", "chat", "
     minimap = { active = false }, chat = { active = true }, threatMeter = { active = true },
 } }
 function S.Apply(id) applied[#applied + 1] = id end
-local NS = { Suite = S, Skin = { enabled = true }, GlobalFontPath = function() return path end }
+local NS = { Suite = S, Skin = { enabled = true }, GlobalFontPath = function() return path end,
+    FontRendering = { NORMAL = 1, SLUG = 2 } }
 assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", NS)
 assert(MSUFSuite_ApplyFontsFromMSUF == S.ApplyGlobalFont)
 MSUFSuite_ApplyFontsFromMSUF()
@@ -47,4 +48,45 @@ NS.Skin.enabled = false
 path = "Fifth.ttf"
 MSUFSuite_ApplyFontsFromMSUF()
 assert(blizzardApplies == 4, "disabled Suite skin repainted Blizzard fonts")
+
+-- SetStyledFont caching: repeat calls skip redundant SetFont, external direct
+-- mutations invalidate via readback, and fallback fonts are never cached.
+GameFontHighlightSmall = { GetFont = function() return "Native.ttf", 12, "" end }
+local setFontCalls, allowCustom = 0, true
+local fs = {
+    SetFont = function(self, p, sz, fl)
+        setFontCalls = setFontCalls + 1
+        if p == "Missing.ttf" and not allowCustom then return false end
+        self.p, self.sz, self.fl = p, sz, fl
+        return true
+    end,
+    GetFont = function(self) return self.p, self.sz, self.fl end,
+    SetShadowColor = function(self, r, g, b, a) self.sr, self.sg, self.sb, self.sa = r, g, b, a end,
+    GetShadowColor = function(self) return self.sr, self.sg, self.sb, self.sa end,
+    SetShadowOffset = function(self, x, y) self.ox, self.oy = x, y end,
+    GetShadowOffset = function(self) return self.ox, self.oy end,
+}
+S.SetStyledFont(fs, "Custom.ttf", 12, "OUTLINE", 1, true, 80, 2)
+assert(setFontCalls == 1 and fs.p == "Custom.ttf" and fs.sz == 12, "first SetStyledFont did not apply")
+S.SetStyledFont(fs, "Custom.ttf", 12, "OUTLINE", 1, true, 80, 2)
+assert(setFontCalls == 1, "unchanged SetStyledFont redundantly called SetFont")
+-- Direct :SetFont mutation (e.g. Nameplates CastTimeSize / ExtraButtons / SetFontObject) must miss cache.
+fs:SetFont("Custom.ttf", 18, "OUTLINE")
+assert(setFontCalls == 2)
+S.SetStyledFont(fs, "Custom.ttf", 12, "OUTLINE", 1, true, 80, 2)
+assert(setFontCalls == 3 and fs.sz == 12, "direct SetFont mutation stayed stale in SetStyledFont cache")
+-- Direct :SetShadowColor / :SetShadowOffset mutation (e.g. Chat preview) must miss cache.
+fs:SetShadowColor(1, 0, 0, 0.5)
+S.SetStyledFont(fs, "Custom.ttf", 12, "OUTLINE", 1, true, 80, 2)
+assert(setFontCalls == 4 and fs.sr == 0 and fs.sa == 0.8, "direct shadow mutation stayed stale in SetStyledFont cache")
+-- Refused external font falling back to NativeFont must never cache the requested path.
+allowCustom = false
+S.SetStyledFont(fs, "Missing.ttf", 14, "OUTLINE", 1, false)
+assert(fs.p == "Native.ttf", "refused font should fall back to NativeFont")
+allowCustom = true
+local beforeRetry = setFontCalls
+S.SetStyledFont(fs, "Missing.ttf", 14, "OUTLINE", 1, false)
+assert(setFontCalls == beforeRetry + 1 and fs.p == "Missing.ttf",
+    "fallback result was cached and blocked retry once font loaded")
+
 print("suite font bridge contract ok")
