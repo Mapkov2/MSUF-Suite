@@ -23,6 +23,9 @@ ObjectivesActions.lua
 ObjectivesContentActions.lua
 ObjectivesRows.lua
 ObjectivesVoice.lua
+ObjectivesViews.lua
+ObjectivesTravel.lua
+ObjectivesItems.lua
 ObjectivesTracker.lua
 Objectives.lua
 Announcements.lua

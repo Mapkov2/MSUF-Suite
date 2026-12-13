@@ -238,7 +238,7 @@ end
 
 local function AddQuest(list, c, id, title, group, tracked, task, complete)
     local entry = NextEntry(list, id, title, group)
-    entry.tracked = tracked
+    entry.tracked, entry.zoneID = tracked, nil
     if not P.NS.Client.isForever then
         local activityID = Detail(C_LFGList.GetActivityIDForQuestID, id)
         entry.questGroupSearch = Finite(activityID) and activityID > 0 or nil
@@ -247,25 +247,20 @@ local function AddQuest(list, c, id, title, group, tracked, task, complete)
     AddObjectiveLines(entry, id, c)
     local showItem = c.showQuestItems ~= false
     local showCompletion = not task and complete
-    local index = (showItem or showCompletion) and QuestIndex(id)
+    local showIcon = c.questIconStyle == 3
+    local frequency = showIcon and list.iconFrequencies and list.iconFrequencies[id]
+    local index = (showItem or showCompletion or showIcon and frequency == nil) and QuestIndex(id)
+    entry.autoComplete = nil
     if showCompletion then
-        if index and IsAutoComplete(index, id) then AddLine(entry, QUEST_WATCH_CLICK_TO_COMPLETE, true)
+        entry.autoComplete = index and IsAutoComplete(index, id) or false
+        if entry.autoComplete then AddLine(entry, QUEST_WATCH_CLICK_TO_COMPLETE, true)
         elseif c.groupQuestsByHeader then
             AddLine(entry, S.Text("Ready to turn in"), true)
         end
     end
-    if index and showItem then
-        if task then complete = Detail(C_QuestLog.IsComplete, id) == true end
-        entry.itemIcon, entry.itemLink = QuestItem(index, complete)
-    end
-    if c.questIconStyle == 3 then
-        local asset, atlas = QuestUtil.GetQuestIconActiveForQuestID(id)
-        if Public(asset) and type(asset) == "string" and Public(atlas) and type(atlas) == "boolean" then
-            entry.questIcon, entry.questIconAtlas = asset, atlas
-        elseif not Public(asset) or not Public(atlas) then
-            partial = true
-        end
-    end
+    if task and (showIcon or index and showItem) then complete = Detail(C_QuestLog.IsComplete, id) == true end
+    if index and showItem then entry.itemIcon, entry.itemLink = QuestItem(index, complete) end
+    if showIcon and not O.SetQuestIcon(entry, index, complete, frequency) then partial = true end
     if c.showTimers ~= false then entry.timeLeft = QuestTimeLeft(id, task) end
 end
 
@@ -319,29 +314,29 @@ local function PlayerZone(c)
 end
 
 local seen = {}
-local function AddWatchedQuest(list, c, id, tracked)
+local function AddLogQuest(list, c, id, tracked, zoneOnly)
     local title = QuestTitle(id)
     if not title then partial = true return end
     local complete = Detail(C_QuestLog.IsComplete, id) == true
     local group = c.groupReadyQuests and complete and "complete" or QuestGroup(id, list.focus, list.zone, complete)
     AddQuest(list, c, id, title, group, tracked, false, complete)
+    list[list.count].complete, list[list.count].zoneOnly = complete, zoneOnly
     if c.groupQuestsByHeader or c.showQuestLevel or c.questDifficultyColor or c.showDungeonBadge then
         O.ApplyQuestLog(list, list[list.count], c)
     end
 end
 
+function O.LoadZoneQuests(self)
+    O.AppendZoneQuests(self, seen, AddLogQuest, ZoneGroup)
+    if partial then self.sources.quests.known = false end
+end
+
 local function CollectQuests(list, c, self)
     for id in pairs(seen) do seen[id] = nil end
-    local focused = Read(C_SuperTrack.GetSuperTrackedQuestID)
-    local zone = PlayerZone(c)
-    -- The zone, the focus and each quest's own zone are read again by
-    -- QuestGroupsChanged; everything else must have been readable here.
-    list.zone, list.focus, list.known = zone, focused, false
+    list.zone, list.focus, list.known = PlayerZone(c), Read(C_SuperTrack.GetSuperTrackedQuestID), false
     partial = false
-    if c.groupQuestsByHeader or c.showQuestLogCount then O.ReadQuestLog(list, c)
-    else
-        list.logUsage, list.namedSections, list.sectionByName, list.questHeaders = nil, nil, nil, nil
-    end
+    O.ReadQuestLog(list, c)
+    list.readyCount, list.completedCount = 0, 0
     local count = C_QuestLog.GetNumQuestWatches()
     if not Finite(count) then return end
     for i = 1, math.min(count, 40) do
@@ -349,17 +344,33 @@ local function CollectQuests(list, c, self)
         if Finite(id) and id > 0 then
             if not seen[id] then
                 seen[id] = true
-                AddWatchedQuest(list, c, id, true)
+                AddLogQuest(list, c, id, true)
             end
         else
             partial = true
         end
     end
-    if self and self.questFocus and #self.questFocus > 0 then O.CollectQuestPins(list, c, self, seen, AddWatchedQuest) end
-    O.SortQuestGroups(list, c)
+    if self and self.questFocus and #self.questFocus > 0 then O.CollectQuestPins(list, c, self, seen, AddLogQuest) end
+    if self and O.PrepareQuests then O.PrepareQuests(self, list, c) end
+    if self and c.quickViews and self.questView == "zone" then O.LoadZoneQuests(self) end
+    if not list.hasZoneExtras then O.SortQuestGroups(list, c) end
     list.known = not partial
 end
 
+-- Update a single watched quest in place. Preserve section membership and row keys.
+function O.RefreshProgress(entry, c)
+    partial = false
+    local ready = Detail(C_QuestLog.IsComplete, entry.id) == true
+    if partial or ready ~= entry.complete or ready then return false end
+    entry.lines.count = 0
+    AddObjectiveLines(entry, entry.id, c)
+    if c.showQuestItems ~= false then
+        local index = QuestIndex(entry.id)
+        if not index then return false end
+        entry.itemIcon, entry.itemLink = QuestItem(index, false)
+    end
+    return not partial
+end
 local function CollectWorld(list, c)
     for id in pairs(seen) do seen[id] = nil end
     local count = Read(C_QuestLog.GetNumWorldQuestWatches)

@@ -31,6 +31,7 @@ function Preview.SetMode(ui, value)
 end
 
 function Preview.Stop(ui)
+    if ui.bannerArt then Art.StopGleam(ui.bannerArt) end
     if ui.questProgress then Preview.QuestProgress.Stop(ui.questProgress) end
     if ui.dismissTimer then
         ui.dismissTimer:Cancel()
@@ -86,6 +87,7 @@ function Preview.Play(ui)
     if animate then
         if not ui.animation then Animation(ui) end
         ui.animation:Play()
+        if config.bannerGleam ~= false then Art.PlayGleam(ui.bannerArt, ui.bannerKind) end
     end
     -- Match the actual banner: fade-in and the display clock start together;
     -- only the one-shot deadline starts the independent fade-out group.

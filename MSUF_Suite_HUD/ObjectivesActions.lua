@@ -269,8 +269,8 @@ end
 -- restricted). LFGListUtil_FindQuestGroup or PVEFrame_ShowFrame called from
 -- here would write that state inside this addon's call and taint it. The
 -- row's group button is therefore an InsecureActionButtonTemplate (the
--- tracker stays unprotected and clicks act only out of combat, like the
--- quest item button) that clicks Blizzard's own buttons from Blizzard's
+-- tracker stays unprotected and group searches act only out of combat)
+-- that clicks Blizzard's own buttons from Blizzard's
 -- click handler:
 --   * the green-eye button the hidden native tracker keeps for the quest
 --     (QuestObjectiveFindGroupButtonMixin:OnClick runs the quest search);
@@ -342,6 +342,7 @@ end
 -- (QuestMapQuestOptions_AbandonQuest shows Blizzard's ABANDON_QUEST popup).
 local function BuildAchievementMenu(root, button)
     local achievementID = button.achievementID
+    if O.FavoriteAction then O.FavoriteAction(O.M, root, achievementID) end
     if type(_G.ShowAchievementFrameForAchievement) == "function" then
         root:CreateButton(OBJECTIVES_VIEW_ACHIEVEMENT, function()
             OpenAchievement(achievementID)
@@ -375,6 +376,7 @@ end
 local function BuildQuestMenu(root, button)
     local questID, group = button.questID, button.group
     local task = group == "world" or group == "bonus"
+    if O.GuideActions then O.GuideActions(root, questID) end
     if not task then O.AddQuestPinAction(O.M, root, questID) end
     local windows = S.CanOpenNativeWindow()
     if button.findGroup then root:CreateButton(Tr("Open group finder"), OpenGroupFinder):SetEnabled(windows) end
@@ -427,6 +429,78 @@ local function ShowContextMenu(button, extra)
         end
         if extra then extra(root) end
     end)
+end
+
+-- Retail ff5f9e75a and Forever 733304ddc, Blizzard_ObjectiveTracker/
+-- Blizzard_ObjectiveTrackerShared.xml + .lua. Keep the template's OnClick:
+-- the native quest action takes a log index, not a bag slot or a hotkey.
+local function ItemIndex(button)
+    local id = button.ownerRow.questID
+    local index = Finite(id) and Read(C_QuestLog.GetLogIndexForQuestID, id)
+    if Finite(index) and index > 0 and Read(GetQuestLogSpecialItemInfo, index) == button.itemLink then return index end
+end
+
+local function ItemDown(button, mouse)
+    button.untrackID = nil
+    if mouse ~= "LeftButton" then return end
+    local index = ItemIndex(button)
+    if index and not WatchTogglePressed() then
+        button:SetAttribute("questLogIndex", index)
+        button:RegisterForClicks("LeftButtonUp")
+    else
+        button:RegisterForClicks()
+        if index then button.untrackID = button.ownerRow.questID end
+    end
+end
+
+local function ItemUp(button, mouse)
+    if not Read(button.IsMouseOver, button) then return end
+    if mouse == "LeftButton" and not button.untrackID then
+        local index = ItemIndex(button)
+        if not index then
+            button:RegisterForClicks()
+        elseif index ~= button:GetAttribute("questLogIndex") then
+            button:SetAttribute("questLogIndex", index)
+        end
+    elseif mouse == "RightButton" then
+        ShowContextMenu(button.ownerRow)
+    elseif mouse == "LeftButton" and button.untrackID and button.untrackID == button.ownerRow.questID then
+        button.untrackID = nil
+        Untrack(button.ownerRow)
+    end
+end
+
+local function OnItemEnter(button)
+    local index = ItemIndex(button)
+    if not index then return end
+    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+    GameTooltip:SetQuestLogSpecialItem(index)
+    GameTooltip:Show()
+end
+
+function O.EnsureItemButton(row, onLeave)
+    if row.itemButton then return row.itemButton end
+    local button = S.CreateFrame("Button", nil, row, "QuestObjectiveItemButtonTemplate")
+    -- Only the action belongs to the native template. Our own instance uses
+    -- the tracker's event-driven count and cooldown, without a range poll.
+    button:SetScript("OnUpdate", nil)
+    button:SetScript("OnShow", nil)
+    button:SetScript("OnHide", nil)
+    button:SetScript("OnEvent", nil)
+    button:UnregisterAllEvents()
+    button:SetSize(22, 22)
+    button:EnableMouse(true)
+    button.Cooldown:EnableMouse(false)
+    button.HotKey:Hide()
+    button.NormalTexture:Hide()
+    button:SetScript("OnMouseDown", ItemDown)
+    button:SetScript("OnMouseUp", ItemUp)
+    button:SetScript("OnEnter", OnItemEnter)
+    button:SetScript("OnLeave", onLeave)
+    button.icon:SetAllPoints(button)
+    button.icon:SetTexCoord(.08, .92, .08, .92)
+    button.ownerRow, row.itemButton = row, button
+    return button
 end
 
 O.OpenQuestWindow, O.OpenAchievement, O.OpenJournal = OpenQuestWindow, OpenAchievement, OpenJournal

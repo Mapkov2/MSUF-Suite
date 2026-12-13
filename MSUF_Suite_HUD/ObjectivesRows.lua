@@ -16,7 +16,7 @@ local function FlatSlot(flat, index, kind)
     item.progressText = nil
     item.findGroup, item.questGroupSearch, item.dungeonBadge = nil, nil, nil
     item.questIcon, item.questIconAtlas = nil, nil
-    item.focusPinned = nil
+    item.focusPinned, item.canPin = nil, nil
     item.scenarioHeaderSetID = nil
     item.timerEnd, item.hasLines, item.collapseKey = nil, nil, nil
     item.questID, item.achievementID, item.scenarioID = nil, nil, nil
@@ -57,7 +57,10 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
     section.text = zone and zone.title or groups[group][1]
     local compact = c.compactQuestRows
     section.height = math.max(compact and 18 or 23, (c.sectionSize or 14) + (compact and 6 or 12))
-    if section.collapsed and not focusPinned then return index end
+    if section.collapsed and not focusPinned then
+        if c.collapsedProgress and O.GroupProgress then O.GroupProgress(section, items) end
+        return index
+    end
     local entryHeight = math.max(compact and 23 or 32, (c.entrySize or 15) + (compact and 8 or 19))
     local objectiveSize = c.objectiveSize or 13
     local objectiveHeight = compact and math.max(16, objectiveSize + 5) or math.max(24, objectiveSize + 13)
@@ -74,7 +77,7 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
         local item = flat[index]
         if not item or item.kind ~= "entry" then item = FlatSlot(flat, index) end
         item.key, item.kind, item.group = entry.entryKey, "entry", group
-        item.focusPinned = focusPinned
+        item.focusPinned, item.canPin = focusPinned, entry.standardQuest
         item.text, item.height = entry.questLabel or entry.title, entryHeight
         item.dungeonBadge = entry.dungeonBadge
         item.menuTitle, item.tracked = entry.title, entry.tracked
@@ -123,7 +126,7 @@ local function SameItem(a, b, ignoreDeadline)
         or a.scenarioID ~= b.scenarioID then return false end
     if a.kind == "line" then return a.done == b.done and a.percent == b.percent and a.progressText == b.progressText end
     return a.itemIcon == b.itemIcon and a.itemLink == b.itemLink
-        and a.focusPinned == b.focusPinned
+        and a.focusPinned == b.focusPinned and a.canPin == b.canPin
         and (a.timerEnd == b.timerEnd or (ignoreDeadline and a.timerEnd and b.timerEnd))
         and a.questIcon == b.questIcon and a.questIconAtlas == b.questIconAtlas
         and a.scenarioHeaderSetID == b.scenarioHeaderSetID
@@ -160,13 +163,13 @@ local function ProjectPins(self)
     return compact, descriptor
 end
 
-local function WithoutPins(self, entries)
+local function SectionEntries(self, entries, mode)
     local remaining = self.unpinnedSection or {}
     self.unpinnedSection = remaining
     local count = 0
     for i = 1, #entries do
         local entry = entries[i]
-        if not self.questPinOrder[entry.id] then
+        if not (self.questPinOrder and self.questPinOrder[entry.id]) and (not entry.zoneOnly or mode == "zone") then
             count = count + 1
             remaining[count] = entry
         end
@@ -182,7 +185,8 @@ function O.BuildFlat(self, c, grouped, closingKey, order, groups, sectionKeys)
     local flat, flatCount, totalEntries = self.flatWork or {}, 0, 0
     local questSource = self.sources.quests
     local named = questSource and questSource.namedSections
-    local focus = O.CombatFocus(self, questSource, c)
+    local mode = O.ViewMode and O.ViewMode(self)
+    local focus = mode ~= "dungeon" and O.CombatFocus(self, questSource, c)
     if focus then
         flatCount = AddFlat(flat, flatCount, "focused", focus, c, self.collapsedGroups,
             self.collapsedEntries, groups, sectionKeys, closingKey)
@@ -190,12 +194,18 @@ function O.BuildFlat(self, c, grouped, closingKey, order, groups, sectionKeys)
         return flat, flatCount, 1
     end
     local compact, pinnedRows = ProjectPins(self)
-    local pinnedCount = pinnedRows and #pinnedRows.entries or 0
+    if mode == "city" then
+        for i = #flat, 1, -1 do flat[i] = nil end
+        return flat, 0, 0
+    end
+    local pins = pinnedRows and pinnedRows.entries
+    if mode and pins then pins = O.FilterRows(self, pins, mode) end
+    local pinnedCount = pins and #pins or 0
     if pinnedCount > 0 then
-        flatCount = AddFlat(flat, 0, "focused", pinnedRows.entries, c, self.collapsedGroups,
+        flatCount = AddFlat(flat, 0, "focused", pins, c, self.collapsedGroups,
             self.collapsedEntries, groups, sectionKeys, closingKey, pinnedRows)
         totalEntries = pinnedCount
-        if compact then
+        if compact and mode ~= "dungeon" then
             for i = #flat, flatCount + 1, -1 do flat[i] = nil end
             return flat, flatCount, totalEntries
         end
@@ -204,15 +214,20 @@ function O.BuildFlat(self, c, grouped, closingKey, order, groups, sectionKeys)
         local group = order[i]
         if named and group == "quests" then
             for _, section in ipairs(named) do
-                local entries = pinnedCount > 0 and WithoutPins(self, section.entries) or section.entries
+                local entries = section.entries
+                if pinnedRows or questSource.hasZoneExtras and mode ~= "zone" then
+                    entries = SectionEntries(self, entries, mode)
+                end
+                if mode then entries = O.FilterRows(self, entries, mode, group) end
                 flatCount = AddFlat(flat, flatCount, group, entries, c, self.collapsedGroups,
                     self.collapsedEntries, groups, sectionKeys, closingKey, section)
                 totalEntries = totalEntries + #entries
             end
         end
-        flatCount = AddFlat(flat, flatCount, group, grouped[group], c, self.collapsedGroups,
+        local entries = mode and O.FilterRows(self, grouped[group], mode, group) or grouped[group]
+        flatCount = AddFlat(flat, flatCount, group, entries, c, self.collapsedGroups,
             self.collapsedEntries, groups, sectionKeys, closingKey)
-        totalEntries = totalEntries + #grouped[group]
+        totalEntries = totalEntries + #entries
     end
     if flatCount == 0 and S.editMode then
         flatCount = 1

@@ -189,6 +189,8 @@ function O.ApplyHeading(self, c)
     self.divider:SetShown(shown)
     self.headerClick:SetShown(shown)
     local height = shown and math.max(40, (c.titleSize or 18) + 23) or 8
+    self.barHeight = O.UpdateViewBar and O.UpdateViewBar(self, self.mplusActive or self.raidActive) or 0
+    height = height + self.barHeight
     if self.headerHeight ~= height then
         self.headerHeight = height
         self.divider:ClearAllPoints()
@@ -200,29 +202,40 @@ function O.ApplyHeading(self, c)
     end
 end
 
--- A separate secure action keeps the ordinary tracker unprotected. Its item
--- changes only out of combat, from the same current entries the tracker uses.
-function O.UpdateQuestItem(self, disabled)
-    if NS.IsCombatLocked() then return end
-    local link, focused
-    if not disabled and self.active and self.config.showQuestItems ~= false then
-        for i = 1, #ITEM_SOURCES do
-            local list = self.sources[ITEM_SOURCES[i]]
-            if list then
-                for j = 1, list.count do
-                    local entry = list[j]
-                    if entry.itemLink then
-                        focused = entry.id == list.focus
-                        if not link or focused then link = entry.itemLink end
-                        if focused then break end
-                    end
+-- Preserve source order on ties. A pin outranks a local item and the
+-- native focus wins even if its quest has moved to the ready group.
+local function SelectedItem(self)
+    local list = self.sources.quests
+    local focus = list and list.focus
+    local best, score
+    for i = 1, #ITEM_SOURCES do
+        local source = self.sources[ITEM_SOURCES[i]]
+        for j = 1, source and source.count or 0 do
+            local entry = source[j]
+            if entry.itemLink and (not entry.zoneOnly or self.questView == "zone"
+                or self.questPinOrder and self.questPinOrder[entry.id]) then
+                if entry.id == focus then return entry end
+                local rank = 0
+                if self.config.smartQuestItem and list then
+                    local pin = source == list and self.questPinOrder and self.questPinOrder[entry.id]
+                    if pin then rank = 10 - pin
+                    elseif (not score or score == 0) and O.LocalQuest(list, entry) then rank = 1 end
                 end
+                if not best or rank > score then best, score = entry, rank end
             end
-            if focused then break end
         end
     end
+    return best
+end
+
+-- The secure click target is independent of tracker row lifetime.
+function O.UpdateQuestItem(self, disabled)
+    if NS.IsCombatLocked() then return end
+    local enabled = not disabled and self.active and self.config.showQuestItems ~= false
+    local selected = enabled and SelectedItem(self) or nil
+    local link = selected and selected.itemLink
     local button = self.questItemShortcut
-    if not button and link then
+    if not button and (link or enabled and self.config.floatingQuestItem and S.editMode) then
         button = S.CreateFrame("Button", "MSUFSuiteQuestItem", UIParent, "SecureActionButtonTemplate")
         button:RegisterForClicks("AnyDown", "AnyUp")
         button:SetAttribute("type1", "item")
@@ -233,6 +246,7 @@ function O.UpdateQuestItem(self, disabled)
         button:SetAttribute("item1", link)
         button.itemLink = link
     end
+    if O.BindItem then O.BindItem(self, selected, disabled) end
 end
 
 function O.PaintQuestIcon(self, row, item, c, color)

@@ -11,6 +11,20 @@ B.Module("objectives", {
     summary = "width height entrySize objectiveSize colorStyle backgroundOpacity",
 })
 local objectiveContent = {
+    B.Bool("quickViews", "Quick quest filters", true),
+    B.Bool("autoNextQuest", "Focus the nearest quest after turn-in", false),
+    B.Bool("dungeonQuestsOnly", "Only dungeon quests and scenario in dungeons", false),
+    B.Bool("collapseInCity", "Collapse tracker in major cities", false),
+    B.Bool("hideInPvP", "Hide tracker in battlegrounds and arenas", false),
+    B.Bool("questDetails", "Show rewards and party progress on hover", true),
+    B.Bool("extendedTags", "Show quest type and group size", false),
+    B.Bool("collapsedProgress", "Show progress on collapsed groups", true),
+    B.Bool("questProviders", "Offer installed quest guides", true),
+    B.Bool("smartQuestItem", "Prioritize pinned and local quest items", true),
+    B.Bool("floatingQuestItem", "Separate quest item button", false),
+    B.Number("questItemSize", "Button size", 40, 24, 80, 1),
+    B.Number("questItemX", "Quest item horizontal position", 150, -4000, 4000),
+    B.Number("questItemY", "Quest item vertical position", -120, -4000, 4000),
     B.Bool("pauseInRaidCombat", "Pause tracker during raid combat", false),
     B.Bool("hideInRaid", "Hide tracker throughout raid instances", false),
     B.Bool("hideDuringBoss", "Hide tracker during raid boss encounters", false),
@@ -71,6 +85,10 @@ B.Section("objectives", "content", "What to track", objectiveContent)
 local objectiveRules = NS.SuiteCatalog.objectives.rules
 objectiveRules.hideDuringBoss.disabledBy = "hideInRaid"
 objectiveRules.pauseInRaidCombat.disabledBy = "hideInRaid"
+objectiveRules.questItemX.hidden, objectiveRules.questItemY.hidden = true, true
+objectiveRules.questItemSize.enableKey = "floatingQuestItem"
+objectiveRules.smartQuestItem.enableKey = "showQuestItems"
+objectiveRules.floatingQuestItem.enableKey = "showQuestItems"
 objectiveRules.questZoneOrder.hidden = true
 objectiveRules.trackerGroupOrder.hidden = true
 objectiveRules.questZoneSort.enableKey = "groupQuestsByHeader"
@@ -211,7 +229,9 @@ B.Section("announcements", "layout", "Timing and position", {
 B.Section("announcements", "artwork", "Banner artwork", {
     B.Tooltip(B.Bool("showBoxArt", "Show box art", true),
         "The frame around the banner has its own switch."),
-    B.Choice("artStyle", "Artwork style", 1, { "Classic lines", "Twin arrows", "Gilded edges", "Soft glow" }),
+    B.Choice("artStyle", "Artwork style", 1, { "Classic lines", "Twin arrows", "Gilded edges", "Soft glow", "Wayfarer" }),
+    B.Tooltip(B.Bool("bannerGleam", "Animate the light beam", true),
+        "Adds a light sweep to quest completions and level-ups. The minimal level-up banner skips this effect."),
     B.Number("artOpacity", "Artwork opacity (%)", 100, 10, 100, 5),
 })
 -- The frame around the banner (MSUF_Suite/Core/AnnouncementArt.lua). Its
@@ -227,6 +247,8 @@ B.Section("announcements", "frame", "Banner frame", {
 local announcementRules = NS.SuiteCatalog.announcements.rules
 announcementRules.hideNewAreaSubtitle.enableKey = "zone"
 announcementRules.artStyle.enableKey = "showBoxArt"
+announcementRules.bannerGleam.enableKey = "showBoxArt"
+announcementRules.bannerGleam.requiresChoice = { key = "artStyle", values = { [5] = true } }
 announcementRules.artOpacity.enableKey = "showBoxArt"
 for _, key in ipairs({ "frameStyle", "frameThickness", "frameOpacity", "frameColorSource", "frameColor" }) do
     announcementRules[key].enableKey = "showFrame"

@@ -107,11 +107,16 @@ local function Group(ui, group, y, id)
     local text = { Color(c, "textColor", TEXT, "text") }
     local symbol = c.questIconStyle == 1 and "" or c.questIconStyle == 2 and "! "
         or "|TInterface\\GossipFrame\\AvailableQuestIcon:16:16|t "
+    if c.extendedTags and id == "quests" then symbol = symbol .. "[" .. Tr("Dungeon") .. " 5] " end
     local titleColor = group == TRACKER_GROUPS.focused and c.focusedTitleColor and color or text
     local hasInlineTimer = compact and c.showTimers
     local item = QuestItem(ui, id, y)
     local inset = (compact and 52 or 36) + (hasInlineTimer and 52 or 0) + item
     Tag(ui, "questTitle")
+    if c.quickViews and (id == "complete" or ITEM_GROUPS[id] and id ~= "world" and id ~= "bonus") then
+        V.Icon(ui, "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", width - inset - 1, y - 2, 14)
+        inset = inset + 20
+    end
     DrawText(ui, symbol .. Tr("Example Quest"), 18, y, width - inset, c.entrySize, titleColor)
     if compact then DrawText(ui, "-", width - (hasInlineTimer and 78 or 26) - item, y, 10, c.entrySize, color) end
     if hasInlineTimer then
@@ -149,6 +154,22 @@ end
 -- view falls back to the regular tracker, as the game shows it then.
 local VIEW_SWITCH = { mythic = "showMythicPlus", mythicLate = "showMythicPlus", raid = "showRaid" }
 
+local function FilterBar(ui, y, ready)
+    local c = ui.config
+    local width = c.width - 16
+    local unit = (width - (ready and 28 or 0)) / 4.45
+    local top = y + (c.showHeader and 9 or 7)
+    local text = { Color(c, "textColor", TEXT, "text") }
+    local labels = { Tr("All"), Tr("Zone"), Tr("Pins"), Tr("Ready") .. (ready and " 1" or " 0") }
+    Tag(ui, "tracker")
+    Fill(ui, 8, top, unit, 22, { .28, .44, .64 }, .3)
+    for i, label in ipairs(labels) do
+        DrawText(ui, label, 8 + (i - 1) * unit, top - 4, i == 4 and unit * 1.45 or unit,
+            math.min(13, c.sectionSize), i == 1 and { 1, .84, .44 } or text):SetJustifyH("CENTER")
+    end
+    if ready then V.Icon(ui, "Interface\\Minimap\\MinimapArrow", c.width - 31, top - 2, 18) end
+end
+
 local function Tracker(ui, mode)
     local c, width = ui.config, ui.config.width
     local view = V.Views[mode]
@@ -156,16 +177,26 @@ local function Tracker(ui, mode)
     local y = Header(ui, view and view.title or "OBJECTIVES", view and view.count or "1")
     local id = TRACKER_GROUPS[mode] and mode or "quests"
     local group = TRACKER_GROUPS[id]
+    local showGroup = not view and (not group[4] or c[group[4]])
+    local filterTop = showGroup and c.quickViews and y
+    if filterTop then y = y - 25 end
     if view then
         y = view.draw(ui, y)
-    elseif not group[4] or c[group[4]] then
+    elseif showGroup then
         y = Group(ui, group, y, id)
     end
+    if filterTop then FilterBar(ui, filterTop, id == "complete") end
     local height = math.min(c.height, math.max(70, -y + 10))
     Tag(ui, "tracker")
     local background = Fill(ui, 0, 0, width, height,
         { Color(c, "backgroundColor", { .035, .039, .047 }, "surface") }, c.backgroundOpacity / 100)
     background:SetDrawLayer("BACKGROUND", -1)
+    if showGroup and c.floatingQuestItem and c.showQuestItems and ITEM_GROUPS[id] then
+        local size = c.questItemSize
+        Tag(ui, "floatingItem")
+        V.Icon(ui, ITEM_ICON, (width - size) / 2, -height - 8, size)
+        height = height + 8 + size
+    end
     return width, height
 end
 

@@ -190,7 +190,7 @@ local function WH(geo, button, resize)
             local parts = {}
             if wKey and w then parts[#parts + 1] = Tr("W %d"):format(math.floor(w / Unit(button, "x") + .5)) end
             if hKey and h then parts[#parts + 1] = Tr("H %d"):format(math.floor(h / Unit(button, "y") + .5)) end
-            return table.concat(parts, " \194\183 ")
+            return table.concat(parts, " - ")
         end,
         write = function(w, h)
             local values = {}

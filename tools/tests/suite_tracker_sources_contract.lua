@@ -36,7 +36,7 @@ local function Widget(parent, fontString)
     function w:SetFrameLevel(level) self.frameLevel = level end
     function w:EnableMouse(value) self.mouse = value end
     function w:EnableMouseWheel() end
-    function w:RegisterForClicks() end
+    function w:RegisterForClicks(...) self.registeredClicks = { ... } end
     function w:RegisterForDrag() end
     function w:SetScript(key, fn) self[key] = fn end
     function w:GetScript(key) return self[key] end
@@ -53,8 +53,14 @@ local function Widget(parent, fontString)
     end
     function w:GetAttribute(key) return self.attributes and self.attributes[key] end
     function w:SetColorTexture() end
-    function w:SetTexture() end
-    function w:SetAtlas() end
+    function w:SetTexture(asset) self.texture = asset end
+    function w:SetHighlightTexture() end
+    function w:SetHideCountdownNumbers() end
+    function w:SetDrawEdge() end
+    function w:SetCooldown(start, duration) self.duration = duration end
+    function w:Clear() self.duration = nil end
+    function w:IsVisible() return self.shown end
+    function w:SetAtlas(asset) self.atlas = asset end
     function w:SetTexCoord() end
     function w:SetVertexColor() end
     function w:SetText(text)
@@ -84,7 +90,13 @@ end
 UIParent = Widget()
 CreateFrame = function(_, _, parent, template)
     local frame = Widget(parent)
-    if template == "InsecureActionButtonTemplate" then
+    if template == "QuestObjectiveItemButtonTemplate" then
+        frame.icon, frame.HotKey, frame.Cooldown = Widget(frame), Widget(frame), Widget(frame)
+        frame.NormalTexture = Widget(frame)
+        frame.IsMouseOver = function() return true end
+        frame.UnregisterAllEvents = function() end
+        frame.OnClick = function(button) button.usedIndex = button:GetAttribute("questLogIndex") end
+    elseif template == "InsecureActionButtonTemplate" then
         -- The client template handles the action before addon post-hooks.
         frame.OnClick = function(button, mouseButton)
             local action = button:GetAttribute("type")
@@ -206,7 +218,7 @@ ProfessionsUtil = { OpenProfessionFrameToRecipe = function(id)
 end }
 TransmogUtil = { OpenCollectionToItem = function(id) opened.collection = id end }
 UIErrorsFrame = { AddExternalErrorMessage = function(_, text) opened.error = text end }
-GameTooltip = { SetOwner = function() end, SetText = function(_, text) GameTooltip.text = text end, Show = function() end }
+GameTooltip = { IsOwned = function() return false end, SetOwner = function() end, SetText = function(_, text) GameTooltip.text = text end, Show = function() end }
 -- Blizzard's global strings.
 PROFESSIONS_TRACKER_HEADER_PROFESSION = "Professions"
 OBJECTIVES_VIEW_IN_TRAVELERS_LOG, OBJECTIVES_VIEW_IN_ENDEAVORS_TAB = "View in Traveler's Log", "View in Endeavors"
@@ -253,7 +265,22 @@ S.Dispatch = function(callback, ...)
 end
 S.CreateFrame = CreateFrame
 S.CreateTexture = function(parent) return parent:CreateTexture() end
-S.CreateFontString = function(parent) return parent:CreateFontString() end
+S.CreateFontString = function(parent, _, _, template)
+    local label = parent:CreateFontString()
+    label.font = template
+    return label
+end
+S.PublicField = function(t, key)
+    if S.Public(t) and type(t) == "table" and S.Public(t[key]) then return t[key] end
+end
+S.KeyText = function(k) return k or "" end
+GetBindingKey = function() return "F" end
+GetQuestLogSpecialItemCooldown = function() return 1, 15, 1 end
+canaccesstable = function(t) return t ~= secret end
+Enum.UIMapType = { Zone = 3 }
+C_Map = { GetBestMapForUnit = function() return 10 end, GetMapInfo = function() return { mapType = 3 } end,
+    GetUserWaypoint = function() end }
+GetQuestUiMapID = function(id) return id == 41 and 10 or 20 end
 S.SetStyledFont = function(widget, path, size) widget:SetFont(path, size) end
 S.ResolveFont = function(key) return key ~= "" and key or nil end
 S.GlobalFontPath = function() return "Interface\\AddOns\\Test\\SuiteFont.ttf" end
@@ -299,7 +326,8 @@ MSUFSuite = suite
 local TimerContext = Support.ModuleTimers(root, S, suite)
 local private = { NS = suite, Suite = S }
 for _, file in ipairs({ "QuestObjectiveLabel", "ObjectivesData", "ObjectivesQuestLog", "ObjectivesArrangement", "ObjectivesContent", "ObjectivesDetails",
-    "ObjectivesActions", "ObjectivesContentActions", "ObjectivesRows", "ObjectivesVoice", "ObjectivesTracker", "Objectives" }) do
+    "ObjectivesActions", "ObjectivesContentActions", "ObjectivesRows", "ObjectivesVoice", "ObjectivesViews", "ObjectivesTravel", "ObjectivesItems",
+    "ObjectivesTracker", "Objectives" }) do
     assert(loadfile(dofile(sourceRoot .. "/tools/tests/runtime_files.lua")(sourceRoot, file) .. ".lua"))("MSUF_Suite_Modules", private)
 end
 local O = private.Objectives
@@ -638,12 +666,12 @@ do
     local accepted = 12
     local log = {
         { isHeader = true, title = "Duskwood" },
-        { questID = 41, title = "The Night Watch" },
+        { questID = 41, title = "The Night Watch", frequency = 1 },
         { isHeader = true, title = "The Stockade" },
         { questID = 42, title = "The Fury Runs Deep" },
     }
     Enum.QuestTag = { Dungeon = 81 }
-    Enum.QuestClassification = { Normal = 1 }
+    Enum.QuestClassification = { Normal = 1, Campaign = 2, Calling = 3, Recurring = 4, Legendary = 5, Important = 6, Meta = 7 }
     C_QuestInfoSystem = { GetQuestClassification = function() return 1 end }
     C_LFGList = C_LFGList or {}
     C_LFGList.GetActivityIDForQuestID = function() end
@@ -666,9 +694,19 @@ do
     C_QuestLog.GetQuestDifficultyLevel = function(id) return id == 41 and 24 or 28 end
     C_QuestLog.GetQuestTagInfo = function(id) return id == 42 and { tagID = 81 } or nil end
     GetQuestDifficultyColor = function() return { r = 1, g = .5, b = 0 } end
+    -- The ID helper calls QuestCache:Get even with explicit overrides. A cold
+    -- entry would be created by the HUD and reused by Blizzard's map pins.
+    QuestCache = { objects = {}, Get = function() error("HUD touched Blizzard's quest object cache") end }
     QuestUtil = {
         QuestShowsItemByIndex = function(index) return index == 2 end,
-        GetQuestIconActiveForQuestID = function() return "quest-ongoing", true end,
+        GetQuestIconActiveForQuestID = function(id) return QuestCache:Get(id) end,
+        GetQuestIconActive = function(complete, legendary, frequency, recurring, campaign, calling, important, meta)
+            assert(type(complete) == "boolean" and frequency ~= secret)
+            if complete then return "quest-turn-in", false end
+            if campaign then return "quest-campaign", true end
+            if frequency == 1 and not meta then return "quest-daily", true end
+            return "quest-ongoing", true
+        end,
     }
     GetQuestLogSpecialItemInfo = function() return "item:8763", 1234 end
 
@@ -695,6 +733,7 @@ do
     assert(Row("section:questLog:Duskwood") and Row("section:questLog:The Stockade"))
     assert(Entry("quests", 41).text.text == "|cffff8000[24] The Night Watch|r")
     local row = Entry("quests", 41)
+    assert(row.questIcon.atlas == "quest-daily", "native recurring quest symbol lost its frequency")
     local voice, collapse, itemButton = row.voiceButton, row.collapse, row.itemButton
     assert(voice.mouse and voice.shown and collapse.shown and itemButton.shown)
     assert(voice.point[5] == 0 and voice.height < row.height, "Play overflowed the compact row vertically")
@@ -735,6 +774,17 @@ do
     tracker:Refresh()
     assert(Row("section:quests") and not Row("section:questLog:The Stockade"))
     assert(not Entry("quests", 42).questBadge or not Entry("quests", 42).questBadge.shown)
+    assert(Entry("quests", 41).questIcon.atlas == "quest-daily", "ungrouped icon lost its frequency")
+    log[2].frequency = secret
+    Fire("QUEST_LOG_UPDATE")
+    assert(not tracker.sources.quests.known and not Entry("quests", 41).questIcon.shown, "restricted icon input reused a symbol")
+    log[2].frequency = 1
+    log[2].questID = secret
+    Fire("QUEST_LOG_UPDATE")
+    assert(not tracker.sources.quests.known and not Entry("quests", 41).questIcon.shown, "restricted log row passed as ordinary")
+    log[2].questID = 41
+    Fire("QUEST_LOG_UPDATE")
+    assert(Entry("quests", 41).questIcon.shown and tracker.sources.quests.known)
 end
 
 ------------------------------------------------------------------ quest focus (Retail and Forever)
@@ -1021,6 +1071,373 @@ do
     config.questZoneSort, config.questZoneOrder = 1, ""
     C_QuestLog.GetNumQuestWatches = function() return 0 end
     Fire("QUEST_LOG_UPDATE")
+end
+
+-- Exercise the full projection and event wiring with real pooled rows.
+do
+    local config, bar = tracker.config, assert(tracker.viewBar)
+    local completed, focus, zone, count = {}, 0, 10, 0
+    local instance, cooling, bind, charges = "none", 12, "F", 3
+    IsInInstance = function() return instance ~= "none", instance end
+    C_Map.GetBestMapForUnit = function() return zone end
+    C_QuestLog.GetNumQuestWatches = function() return 20 end
+    C_QuestLog.GetQuestIDForQuestWatchIndex = function(i) return 40 + i end
+    C_QuestLog.GetQuestObjectives = function(id)
+        count = count + 1
+        return { { text = "Quest " .. id, finished = completed[id] == true, type = "event" } }
+    end
+    C_QuestLog.GetTitleForQuestID = function(id) return "Test " .. id end
+    C_QuestLog.IsComplete = function(id) return completed[id] == true end
+    C_QuestLog.GetLogIndexForQuestID = function(id) return id end
+    C_QuestLog.GetInfo = function(index) return { questID = index, isAutoComplete = index == 44 } end
+    C_QuestLog.GetQuestTagInfo = function(id) return id == 42 and { tagID = 81, tagName = "Dungeon" } or nil end
+    C_QuestLog.GetSuggestedGroupSize = function(id) return id == 42 and 5 or 0 end
+    C_QuestLog.GetDistanceSqToQuest = function(id) return id == 42 and 1 or id, true end
+    C_SuperTrack.GetSuperTrackedQuestID = function() return focus end
+    C_SuperTrack.SetSuperTrackedQuestID = function(id) assert(not combat) focus = id end
+    GetQuestLogSpecialItemInfo = function(id) return "item:" .. id, 100 + id, charges end
+    QuestUtil.QuestShowsItemByIndex = function(id) return id == 41 or id == 42 end
+    GetQuestLogSpecialItemCooldown = function() return 1, cooling, 1 end
+    GetBindingKey = function() return bind end
+    config.showQuestItems, config.floatingQuestItem, config.extendedTags = true, true, true
+    config.showQuestLevel, config.questDifficultyColor = false, false
+    tracker:Refresh()
+    Fire("QUEST_LOG_UPDATE")
+    assert(tracker.boundQuest == 41 and tracker.questItemShortcut.shown)
+    config.questItemSize = 48
+    tracker:Refresh()
+    assert(tracker.questItemShortcut.itemSize == 48)
+    local button = Entry("quests", 41).itemButton
+    assert(button.hotkey.text == "F" and button.countText.text == 3 and button.cooldown.duration == 12)
+    local other = Entry("quests", 42).itemButton
+    assert(other.Cooldown == other.cooldown and other.cooldown.mouse == false)
+    other:OnMouseDown("LeftButton")
+    other:OnMouseUp("LeftButton")
+    assert(other.registeredClicks[1] == "LeftButtonUp")
+    other:OnClick("LeftButton")
+    assert(other.usedIndex == 42 and tracker.boundQuest == 41, "row click used the shortcut's quest instead")
+    bind, cooling = "G", 0
+    Fire("UPDATE_BINDINGS")
+    Fire("BAG_UPDATE_COOLDOWN")
+    assert(button.hotkey.text == "G" and not button.cooldown.duration)
+    assert(Entry("quests", 42).text.text:find("Dungeon 5", 1, true))
+    count, charges = 0, 2
+    Fire("QUEST_WATCH_UPDATE", 41)
+    assert(button.countText.text == 2 and tracker.questItemShortcut.countText.text == 2)
+    assert(count == 1, "an isolated quest update read " .. count .. " objectives")
+    tracker.context.events.QUEST_WATCH_UPDATE(tracker, "QUEST_WATCH_UPDATE", 42)
+    Fire("QUEST_LOG_UPDATE")
+    assert(count == 21, "a broader event must win over the narrow update")
+    Click(bar.zone)
+    assert(Row("entry:quests:41") and not Row("entry:quests:42"))
+    Click(bar.ready)
+    assert(tracker.host.shown and bar.shown and not Row("entry:quests:41"))
+    Click(bar.all)
+    assert(count == 21, "filter buttons reread objectives")
+    count = 0
+    tracker.context.events.QUEST_WATCH_UPDATE(tracker, "QUEST_WATCH_UPDATE", 41)
+    Fire("QUEST_WATCH_UPDATE", 41)
+    assert(count == 1, "same quest should coalesce")
+    tracker.context.events.QUEST_WATCH_UPDATE(tracker, "QUEST_WATCH_UPDATE", 41)
+    Fire("QUEST_WATCH_UPDATE", 42)
+    assert(count == 21, "two different quests must not drop either update")
+    Fire("QUEST_WATCH_UPDATE", secret)
+    assert(count == 41, "an unreadable ID must use the full refresh")
+    Click(Entry("quests", 42), "RightButton")
+    lastMenu.buttons["Pin quest"]()
+    assert(tracker.boundQuest == 42, "a pin did not update the shortcut")
+    Click(Entry("quests", 42).pinButton)
+    assert(tracker.boundQuest == 41 and not tracker.questPinOrder[42])
+    Click(Entry("quests", 42).pinButton)
+    assert(tracker.boundQuest == 42 and tracker.questPinOrder[42])
+    Click(bar.zone)
+    assert(Row("entry:quests:42"), "pin lost in zone view")
+    Click(bar.pins)
+    assert(not Row("entry:quests:41") and Row("entry:quests:42"))
+    Click(bar.all)
+    combat, focus = true, 41
+    Fire("SUPER_TRACKING_CHANGED")
+    assert(tracker.boundQuest == 42 and tracker.questItemShortcut.itemLink == "item:42")
+    combat = false
+    Fire("PLAYER_REGEN_ENABLED")
+    assert(tracker.boundQuest == 41)
+    focus, completed[42], completed[43], completed[44] = 0, true, true, true
+    Fire("QUEST_LOG_UPDATE")
+    Click(bar.ready)
+    assert(tracker.sources.quests.readyCount == 2 and Row("entry:complete:43") and not Row("entry:quests:41"))
+    Click(bar.route)
+    assert(focus == 42 and not tracker.routeIDs[44], "route must skip click-to-complete quests")
+    completed[42] = nil
+    Fire("QUEST_TURNED_IN", 42)
+    assert(focus == 43)
+    Click(bar.route)
+    assert(focus == 0 and not tracker.routeIDs)
+    Click(bar.route)
+    C_Map.GetUserWaypoint = function() return { uiMapID = 10 } end
+    Fire("SUPER_TRACKING_CHANGED")
+    assert(not tracker.routeIDs and focus == 43, "manual waypoint must end the route without clearing the user's target")
+    C_Map.GetUserWaypoint = function() end
+    Click(bar.all)
+    config.autoNextQuest, focus = true, 43
+    Fire("SUPER_TRACKING_CHANGED")
+    completed[43] = nil
+    Fire("QUEST_TURNED_IN", 43)
+    assert(focus == 42)
+    focus = 0
+    Fire("SUPER_TRACKING_CHANGED")
+    config.collapseInCity, zone = true, 84
+    tracker:Refresh()
+    assert(#tracker.previousFlat == 0 and tracker.host.shown)
+    Click(bar.all)
+    assert(#tracker.previousFlat > 0)
+    config.dungeonQuestsOnly, instance = true, "party"
+    tracker:Refresh()
+    assert(Row("entry:quests:42") and not Row("entry:quests:41"))
+    config.hideInPvP, instance = true, "arena"
+    tracker:Refresh()
+    assert(not tracker.host.shown)
+    instance, zone = "none", 10
+    Fire("ZONE_CHANGED_NEW_AREA")
+    assert(tracker.host.shown and Row("entry:quests:41"))
+    local fav = { { id = 80, title = "A" }, { id = 81, title = "B" } }
+    S.ContextMenu(nil, function(_, menu) O.FavoriteAction(tracker, menu, 81) end)
+    lastMenu.buttons["Add favorite"]()
+    O.SortFavorites(tracker, fav)
+    assert(fav[1].id == 81 and fav[1].questLabel)
+-- Reusing a row or leaving before QUEST_DATA_LOAD_RESULT must not append stale details.
+    local owner, lines, pending, loaded, chain, routeCount
+    GameTooltip = {
+        SetOwner = function(_, row) owner, lines = row, {} end,
+        GetOwner = function() return owner end,
+        IsOwned = function(_, row) return row == owner end,
+        SetHyperlink = function() end, Show = function() end, Hide = function() owner = nil end,
+        AddDoubleLine = function(_, left, right) lines[left] = right end,
+        AddLine = function(_, text) lines[text] = true end,
+    }
+    HaveQuestRewardData = function() return loaded == true end
+    C_QuestLog.RequestLoadQuestByID = function(id) pending = id end
+    GetQuestLogRewardXP = function(id) return id == 41 and 150 or 0 end
+    BreakUpLargeNumbers = tostring
+    GetQuestLogRewardMoney = function() return 300 end
+    GetMoneyString = function(coins) return tostring(coins) .. " copper" end
+    GetNumQuestLogRewards = function() return 1 end
+    GetNumQuestLogChoices = function() return 1 end
+    GetQuestLogRewardInfo = function() return "Stone", nil, 2 end
+    GetQuestLogChoiceInfo = function() return "Hat" end
+    IsInGroup = function() return true end
+    C_TooltipInfo = { GetQuestPartyProgress = function() return { lines = { { leftText = "Ally", rightText = "3/5" } } } end }
+    local hover = Entry("quests", 41)
+    hover.OnEnter(hover)
+    assert(pending == 41 and lines.Ally == "3/5" and lines[" "] == "ID 41")
+    owner, loaded = nil, true
+    Fire("QUEST_DATA_LOAD_RESULT", 41, true)
+    assert(not lines.Hat)
+    loaded = false
+    hover.OnEnter(hover)
+    loaded = true
+    Fire("QUEST_DATA_LOAD_RESULT", 41, true)
+    assert(lines.Hat and lines["Stone × 2"] and lines["150 XP"] and lines["300 copper"])
+    hover.OnLeave(hover)
+    BtWQuestsCharacters = { GetPlayer = function() return "player" end }
+    BtWQuestsDatabase = { GetQuestItem = function(_, id, player)
+        assert(id == 41 and player == "player")
+        return { item = 37 }
+    end }
+    UnitName = function() return "Player" end
+    GetRealmName = function() return "Realm" end
+    BtWQuestsFrame = { Show = function() end, SelectCharacter = function() end,
+        SelectItem = function(_, item) chain = item end }
+    Click(hover, "RightButton")
+    lastMenu.buttons["Open quest chain - BtWQuests"]()
+    assert(chain == 37)
+    S.Navigation = { owner = true, RouteQuests = function(ids, n)
+        assert(ids[1] == 45 and n == 1, "include zero-XP turn-ins, skip auto-complete")
+        S.Navigation.quests, routeCount = ids, n
+        return true
+    end, StopQuests = function() S.Navigation.quests = nil end }
+    completed[45], count = true, 0
+    Fire("QUEST_WATCH_UPDATE", 45)
+    assert(count == 20 and tracker.sources.quests.readyCount == 1, "completion must refresh groups")
+    Click(bar.route)
+    assert(routeCount == 1 and S.Navigation.quests and not tracker.routeIDs)
+    Click(bar.route)
+    assert(not S.Navigation.quests)
+    S.Navigation = nil
+    local heading = { text = "Tasks" }
+    O.GroupProgress(heading, { { standardQuest = true, complete = true }, { standardQuest = true } })
+    assert(heading.text == "Tasks  1/2")
+
+    if forever then
+        local listener, goal
+        ShortestPathForever = { API = {
+            Subscribe = function(fn) listener = fn return function() listener = nil end end,
+            Journey = function() return { legs = { { text = "Take the tram" } } } end,
+            Navigate = function(_, map, x, y) goal = { map, x, y } return true end,
+        } }
+        C_QuestLog.GetQuestsOnMap = function() return { { questID = 41, x = .5, y = .2 } } end
+        Fire("ADDON_LOADED", "ShortestPathForever")
+        assert(listener and tracker.viewBar.stepLabel.text == "Take the tram")
+        Click(Entry("quests", 41), "RightButton")
+        lastMenu.buttons["Plan journey - Shortest Path Forever"]()
+        assert(goal[1] == 10 and goal[2] == .5)
+        config.quickViews = false
+        tracker:Refresh()
+        assert(not bar.zone.shown and bar.stepLabel.shown and tracker.barHeight == 25)
+        config.questProviders = false
+        tracker:Refresh()
+        assert(not bar.shown)
+        assert(not listener and not tracker.journeyStep)
+    end
+end
+
+-- Burning Steppes: a watched delivery belongs to this log section even if
+-- its destination is in Winterspring. No marker is not evidence of locality.
+do
+    local config, bar = tracker.config, tracker.viewBar
+    local map, watches, objectives, lookups, focus = 10, { 61, 62, 63, 64 }, 0, 0, 0
+    local log = {
+        { isHeader = true, title = "Blackmaw Hold" },
+        { questID = 63, title = "Claws That Rend, Tusks That Gore" },
+        { isHeader = true, title = "Burning Steppes" },
+        { questID = 61, title = "A Taste of Flame" },
+        { questID = 62, title = "Felnok Steelspring" },
+        { questID = 65, title = "Dragonkin Menace", frequency = 1 },
+        { isHeader = true, title = "Winterspring" },
+        { questID = 64, title = "Travel back to the Steppes" },
+        { questID = 66, title = "Elsewhere" },
+        { questID = 67, title = "Hidden", isHidden = true },
+        { questID = 68, title = "Bonus", isTask = true },
+        { questID = 69, title = "Restricted", isHidden = secret },
+        { questID = 70, title = "Local objective" },
+    }
+    local indices = { [61] = 4, [62] = 5, [63] = 2, [64] = 8, [65] = 6, [66] = 9, [70] = 13 }
+    local headers = { [61] = 3, [62] = 3, [63] = 1, [64] = 7, [65] = 3, [66] = 7, [70] = 7 }
+    local maps = { [10] = { mapType = 3, name = "Burning Steppes" }, [20] = { mapType = 3, name = "Winterspring" },
+        [11] = { mapType = 5, parentMapID = 10, name = "Ruins of Thaurissan" } }
+    C_Map.GetBestMapForUnit = function() return map end
+    C_Map.GetMapInfo = function(id) return maps[id] end
+    GetQuestUiMapID = function(id)
+        if id == 62 or id == 66 then return 20 end
+        if id ~= 63 and id ~= 65 then return 10 end
+    end
+    C_SuperTrack.GetSuperTrackedQuestID = function() return focus end
+    C_QuestLog.GetNumQuestWatches = function() return #watches end
+    C_QuestLog.GetQuestIDForQuestWatchIndex = function(i) return watches[i] end
+    C_QuestLog.GetNumQuestLogEntries = function() return #log, 38 end
+    local infoReads = 0
+    C_QuestLog.GetInfo = function(i) infoReads = infoReads + 1 return log[i] end
+    C_QuestLog.GetTitleForQuestID = function(id) return log[indices[id]].title end
+    C_QuestLog.GetLogIndexForQuestID = function(id) return indices[id] end
+    C_QuestLog.GetHeaderIndexForQuest = function(id) lookups = lookups + 1 return headers[id] end
+    local kills = 8
+    C_QuestLog.GetQuestObjectives = function(id)
+        objectives = objectives + 1
+        if id == 65 then return { { text = kills .. "/10 Black Dragonspawn slain", type = "monster", finished = false } } end
+        return {}
+    end
+    C_QuestLog.IsComplete = function() return false end
+    config.quickViews, config.groupQuestsByHeader, config.questCurrentZoneFirst = true, true, true
+    config.collapseInCity, config.extendedTags, config.showQuestItems = false, false, false
+    config.questIconStyle = 3
+    config.questZoneSort, config.groupQuestsByZone = 1, false
+    tracker:Refresh()
+    assert(not Row("entry:quests:65") and objectives == 4, "All should only collect watched quests and pins")
+    Click(bar.zone)
+    assert(Row("entry:quests:61") and Row("entry:quests:62"), "Burning Steppes dropped watched Felnok Steelspring")
+    local dragon = Row("entry:quests:65")
+    assert(dragon and not dragon.tracked, "Zone dropped Dragonkin Menace without a Blizzard watch")
+    assert(dragon.questIcon.shown and dragon.questIcon.atlas == "quest-daily", "Zone lost the unwatched quest's native icon")
+    assert(infoReads == #log, "icons re-read indexed log entries")
+    assert(Row("entry:quests:70") and not Row("entry:quests:66") and not Row("entry:quests:63"), "wrong zone membership")
+    assert(objectives == 6 and #watches == 4, "Zone must only load two additional local quests")
+    assert(tracker.sources.quests.sectionByName["Burning Steppes"].entries[3].id == 65)
+    assert(not Row("entry:quests:67") and not Row("entry:quests:68") and not Row("entry:quests:69"))
+    assert(Row("entry:quests:64"), "a local objective from another section disappeared")
+    assert(not Row("section:questLog:Blackmaw Hold") and lookups == 0, "existing log headers should be reused")
+    local before = objectives
+    Click(bar.all)
+    assert(Row("entry:quests:63") and not Row("entry:quests:65"), "All must retain its watched quests")
+    Click(bar.zone)
+    assert(objectives == before, "switching to Zone re-read quest objectives")
+    kills, log[6].frequency = 9, nil
+    Fire("QUEST_LOG_UPDATE")
+    assert(Entry("quests", 65).questIcon.atlas == "quest-ongoing", "Zone reused stale icon frequency")
+    assert(tracker.sources.quests.sectionByName["Burning Steppes"].entries[3].lines[1].text:find("9", 1, true))
+    map = 11
+    Fire("ZONE_CHANGED")
+    assert(Row("entry:quests:65") and Row("entry:quests:62"), "subzone no longer uses the parent zone header")
+    map = 20
+    Fire("ZONE_CHANGED_NEW_AREA")
+    assert(not Row("entry:quests:65") and Row("entry:quests:66"), "zone-only entries did not rotate")
+    assert(not Row("entry:quests:61") and Row("entry:quests:62") and Row("entry:quests:64"), "zone change kept a stale header")
+    map = 10
+    local getInfo = C_QuestLog.GetInfo
+    log[3].isCollapsed = true
+    C_QuestLog.GetInfo = function(index)
+        if index == 4 or index == 5 then return nil end
+        return getInfo(index)
+    end
+    Fire("ZONE_CHANGED_NEW_AREA")
+    assert(Row("entry:quests:62") and Row("section:questLog:Burning Steppes"), "folded log lost the quest header")
+    -- Entries 61 and 62 are absent, and the gap also obscures the parent of 65.
+    assert(Row("entry:quests:65") and log[3].isCollapsed and lookups == 3, "folded log lost a quest or repeated lookups")
+    C_QuestLog.GetInfo, log[3].isCollapsed = getInfo, false
+    config.groupReadyQuests = true
+    C_QuestLog.IsComplete = function(id) return id == 62 end
+    Fire("QUEST_LOG_UPDATE")
+    assert(Row("entry:complete:62"), "ready group lost a delivery's real zone")
+    assert(Entry("complete", 62).questIcon.texture == "quest-turn-in", "ready icon should use a texture")
+    C_QuestLog.IsComplete = function() return false end
+    config.groupQuestsByHeader, config.questCurrentZoneFirst = false, false
+    tracker:Refresh()
+    assert(Row("entry:quests:65") and Row("entry:quests:62") and not Row("entry:quests:63"), "Zone depends on header display")
+    local oldLookups = lookups
+    Click(bar.all)
+    Click(bar.zone)
+    assert(lookups == oldLookups, "filter change repeated native header lookups")
+    focus = 63
+    Fire("SUPER_TRACKING_CHANGED")
+    assert(Row("entry:focused:63"), "Zone dropped the player's focus")
+    focus, headers[62], log[3].title = 0, secret, secret
+    Fire("QUEST_LOG_UPDATE")
+    assert(not Row("entry:quests:62"), "old or secret quest header reused")
+    headers[62], log[3].title, maps[10].name = 3, "Brennende Steppe", "Brennende Steppe"
+    Fire("QUEST_LOG_UPDATE")
+    assert(Row("entry:quests:62") and Row("entry:quests:65"), "localized quest header was not used")
+    watches[#watches + 1] = 65
+    Fire("QUEST_LOG_UPDATE")
+    assert(Entry("quests", 65).tracked and tracker.sources.quests.count == 6, "duplicate after watching the zone quest")
+    watches[#watches] = nil
+    Fire("QUEST_LOG_UPDATE")
+    assert(not Entry("quests", 65).tracked, "removing a watch should leave the zone entry")
+    Click(Entry("quests", 65).pinButton)
+    Click(bar.pins)
+    assert(Row("entry:quests:65") and not Row("entry:quests:70"))
+    Click(bar.zone)
+    Fire("QUEST_LOG_UPDATE")
+    Click(Entry("quests", 65).pinButton)
+    clock.Frame()
+    assert(Row("entry:quests:65"), "unpinning removed a local quest from Zone")
+    watches = {}
+    Fire("QUEST_LOG_UPDATE")
+    assert(Row("entry:quests:65") and Row("entry:quests:61"), "zone requires a Blizzard watch")
+    Click(bar.all)
+    assert(not Row("entry:quests:65") and tracker.host.shown, "zone tab inaccessible without watches")
+    local savedLog = log
+    config.showCollectibles, config.showZoneEvents, config.showTravelersLog, config.showEndeavors = false, false, false, false
+    tracker:Refresh()
+    log = {}
+    Fire("QUEST_LOG_UPDATE")
+    assert(not tracker.host.shown, "empty quest log kept an unused zone button")
+    log = savedLog
+    Fire("QUEST_LOG_UPDATE")
+    assert(tracker.host.shown, "accepting an unwatched quest did not restore the zone tab")
+    Click(bar.zone)
+    map = 20
+    Fire("ZONE_CHANGED")
+    assert(Row("entry:quests:66") and not Row("entry:quests:65"), "zone list stale with all grouping disabled")
+    config.showCollectibles, config.showZoneEvents, config.showTravelersLog, config.showEndeavors = true, true, true, true
+    tracker:Refresh()
 end
 
 ------------------------------------------------------------------ disable

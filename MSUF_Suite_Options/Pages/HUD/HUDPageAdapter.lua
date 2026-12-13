@@ -280,9 +280,9 @@ local function StateHooks(adapter, id)
             if rule.key == "gemScale" then proxy.requiresChoice = { key = "vigorDisplay", values = { [2] = true } } end
         end
     elseif id == "flightTimer" then
-        -- The Timer bar draws only in the Bar display style: the inspector says "Off because: <style> ›" once.
+        -- The plain card is the only layout without a progress bar.
         adapter.Blocker = function(_, part)
-            if part.key == "flightBar" and P.Get("flightTimer", "displayStyle") ~= 2 then return "displayStyle" end
+            if part.key == "flightBar" and P.Get("flightTimer", "displayStyle") == 1 then return "displayStyle" end
         end
     elseif id == "lootToastFilter" then
         -- Minimum item quality names the qualities in Basics too (HUDLootLists.QualityRow).

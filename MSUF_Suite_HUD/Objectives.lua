@@ -19,8 +19,12 @@ local SyncWorkEvents
 local function Flush(self)
     self.flushJob:Clear()
     if not self.active or self.pausedForRaidCombat or self.mplusActive or self.raidActive then return end
+    local itemChanged = self.watchID and O.FlushWatch(self)
+    local quests = self.dirty.quests
+    local items = quests or self.dirty.world or self.dirty.bonus or self.dirty.questZones or itemChanged
     CollectDirty(self)
-    O.UpdateQuestItem(self)
+    if quests and O.UpdateTravel then O.UpdateTravel(self) end
+    if items then O.UpdateQuestItem(self) end
     Render(self)
 end
 
@@ -47,6 +51,7 @@ end
 -- The flush and the countdown tick already due are dropped.
 local function CancelPending(self)
     O.StopQuestMotion(self)
+    self.watchID, self.watchEntry = nil, nil
     self.flushJob:Cancel()
     self.countdownJob:Cancel()
     self.recipeItemsPending, self.recipeItemsNeeded = nil, nil
@@ -202,6 +207,14 @@ local function WidgetEvent(self, widget)
 end
 
 local function RequestEventSources(self, event, ...)
+    if event == "QUEST_WATCH_UPDATE" and O.QueueWatch and O.QueueWatch(self, ...) then return end
+    if event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" then
+        if O.ZoneContext then O.ZoneContext(self) end
+        local list = self.sources.quests
+        if self.config.groupQuestsByZone or self.config.questCurrentZoneFirst or self.questView == "zone" or list and list.scannedZone then
+            Request(self, "questZones")
+        end
+    end
     if event == "UPDATE_UI_WIDGET" then
         WidgetEvent(self, ...)
         return
@@ -218,6 +231,7 @@ end
 
 local function Event(self, event, ...)
     O.QuestFocusEvent(self, event, ...)
+    if O.NoteTravel then O.NoteTravel(self, event, ...) end
     if event == "ENCOUNTER_START" or event == "ENCOUNTER_END" then
         EncounterEvent(self, event, ...)
         return
@@ -279,12 +293,6 @@ local function Event(self, event, ...)
     if newArea then
         for i = 1, #SOURCES do Request(self, SOURCES[i]) end
         return
-    end
-    -- A subzone change collects the watched quests again unless their list is
-    -- known to be whole and its zone groups still hold (O.CollectDirty).
-    if (self.config.groupQuestsByZone or self.config.questCurrentZoneFirst)
-        and (event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS") then
-        Request(self, "questZones")
     end
     RequestEventSources(self, event, ...)
 end
@@ -407,7 +415,9 @@ local function ContentSignature(c)
         .. ":" .. tostring(c.questZoneSort) .. ":" .. tostring(c.questCurrentZoneFirst) .. ":" .. (c.questZoneOrder or "")
         .. ":" .. tostring(c.questDifficultyColor) .. ":" .. tostring(c.showDungeonBadge)
         .. ":" .. tostring(c.showQuestLogCount) .. ":" .. tostring(c.questProgressColumn)
-        .. ":" .. tostring(c.groupReadyQuests) .. ":" .. tostring(c.showQuestObjectiveIcons)
+        .. ":" .. tostring(c.extendedTags) .. ":" .. tostring(c.dungeonQuestsOnly)
+        .. ":" .. tostring(c.collapseInCity) .. ":" .. tostring(c.hideInPvP)
+        .. ":" .. tostring(c.quickViews) .. ":" .. tostring(c.groupReadyQuests) .. ":" .. tostring(c.showQuestObjectiveIcons)
 end
 
 local PIN_EVENTS = { "QUEST_LOG_UPDATE", "QUEST_REMOVED", "QUEST_TURNED_IN" }
@@ -475,6 +485,10 @@ end
 
 -- The events of collected items (ObjectivesContent.lua) are heard only while
 -- collectibles are shown and the tracker works.
+function O.ItemEvents(self, enabled)
+    SetSingleEvent(self, "itemCooldowns", "BAG_UPDATE_COOLDOWN", enabled, O.RefreshItems)
+end
+
 local function SyncCollectedEvents(self, enabled)
     local want = enabled and self.config.showCollectibles == true
     local state = self.eventState
@@ -505,6 +519,14 @@ SyncWorkEvents = function(self)
     if RECIPE_EVENTS then SetEventGroup(self, "recipes", RECIPE_EVENTS, listMode and c.showRecipes == true) end
     SetEventGroup(self, "widgets", WIDGET_EVENTS, listMode and c.showScenario == true)
     if MythicPlus then SetEventGroup(self, "mplus", MYTHIC_PLUS_EVENTS, working) end
+    if O.RefreshItems then
+        local show = listMode and c.showQuestItems ~= false
+        SetSingleEvent(self, "itemKeys", "UPDATE_BINDINGS", show, O.RefreshItems)
+        SetSingleEvent(self, "itemCooldowns", "BAG_UPDATE_COOLDOWN", show and self.boundQuest ~= nil, O.RefreshItems)
+        SetSingleEvent(self, "rewards", "QUEST_DATA_LOAD_RESULT", listMode and c.questDetails == true, O.RewardLoaded)
+        O.SyncJourney(self, not listMode)
+        if not listMode then O.UpdateQuestItem(self, true) end
+    end
     SetSingleEvent(self, "roster", "GROUP_ROSTER_UPDATE", working, M.SuppressNative)
 end
 
@@ -542,7 +564,12 @@ local function RaidCombatEvent(self, event)
         if not paused and (moving or self.config.focusQuestInCombat) then Render(self) end
     elseif event == "PLAYER_REGEN_ENABLED" then
         self:SuppressNative()
-        O.UpdateQuestItem(self)
+        if not paused and not self.mplusActive and not self.raidActive then
+            O.UpdateQuestItem(self)
+            if O.UpdateTravel and (self.routeAdvance or self.lastTurnIn) then Request(self, "quests") end
+        else
+            O.UpdateQuestItem(self, true)
+        end
         if not paused and self.config.focusQuestInCombat then Render(self) end
     end
 end
@@ -550,6 +577,7 @@ end
 local function NativeAddonLoaded(module, _, name)
     if not Public(name) or type(name) ~= "string" then return end
     if name == "Blizzard_ObjectiveTracker" then module:SuppressNative() end
+    if name == "ShortestPathForever" and O.SyncJourney then O.SyncJourney(module, not module.eventState.list) end
     if name:match("^Spoken") then
         module.retheme = true
         module.flushJob:Request()
@@ -648,9 +676,12 @@ function M:Refresh()
         Render(self)
     end
     self:SuppressNative()
+    if O.BindItem then O.UpdateQuestItem(self) end
 end
 
 function M:Disable()
+    if O.StopTravel then O.StopTravel(self) end
+    self.questView, self.itemKey, self.itemButtons = nil, nil, nil
     self.wantsMapDock, self.eventState = nil, nil
     self.scenarioWidgetSetID, self.scenarioTopWidgetSetID = nil, nil
     O.UpdateQuestItem(self, true)
@@ -697,6 +728,14 @@ local function KeepDockAtDragOrigin(self, request)
 end
 
 function M:RegisterMovers()
+    S.RegisterOwnedMover("objectives", "questItem", {
+        label = "Quest item button", order = 626, point = "CENTER",
+        xKey = "questItemX", yKey = "questItemY", sizeKeys = { "questItemSize" },
+        getFrame = function() return self.questItemShortcut end,
+        isEnabled = function()
+            return self.config.floatingQuestItem and self.config.showQuestItems ~= false
+        end,
+    })
     S.RegisterOwnedMover(ID, "tracker", {
         label = "Objective Tracker", order = 625, getFrame = function() return self.host end,
         xKey = "x", yKey = "y", point = "TOPRIGHT",

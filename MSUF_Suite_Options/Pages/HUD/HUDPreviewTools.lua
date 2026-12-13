@@ -19,7 +19,7 @@ local GLOBAL = { objectives = "tracker", announcements = "banner", questProgress
 -- Hit levels above the canvas: the whole object under its blocks, blocks under their texts.
 local LEVEL = { tracker = 1, card = 1, afk = 1, mythic = 3, raid = 3, quests = 3, world = 3, scenario = 3,
     achievements = 3, collectibles = 3, zone = 3, travelersLog = 3, endeavors = 3, focused = 3, campaign = 3,
-    important = 3, complete = 3, bonus = 3, recipes = 3, countdown = 8, timerBar = 7, forcesBar = 7, questItem = 8 }
+    important = 3, complete = 3, bonus = 3, recipes = 3, countdown = 8, timerBar = 7, forcesBar = 7, questItem = 8, floatingItem = 8 }
 -- The sample that shows a part (parts that every sample shows are missing); a list: any of these samples
 -- shows it (the first is the one a part switches to).
 local SAMPLE = {

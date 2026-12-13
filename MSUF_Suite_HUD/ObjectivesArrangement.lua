@@ -4,6 +4,7 @@ local O, S, NS = P.Objectives, P.Suite, P.NS
 local ALPHABET, LEVEL, CUSTOM = 2, 3, 4
 local DEFAULT_GROUPS, CUSTOM_GROUPS = 1, 2
 local PIN_LIMIT = 5
+O.PIN_LIMIT = PIN_LIMIT
 
 -- Character data keeps the pins when a layout profile or specialization changes.
 function O.LoadQuestFocus(self)
@@ -65,10 +66,24 @@ function O.CollectQuestPins(list, c, self, seen, add)
     end
 end
 
-local function ToggleQuestPin(self, id)
+function O.ToggleQuestPin(self, id)
     if not self.active or NS.InCombat() then return end
-    if not O.RemoveQuestPin(self, id) then
-        local pins, source = self.questFocus, self.sources.quests
+    local source = self.sources.quests
+    if O.RemoveQuestPin(self, id) then
+        -- A pinned quest outside Blizzard's watches may have been collected
+        -- before the Zone pass. Re-evaluate its location when the pin goes.
+        if source and source.scannedZone then
+            for i = 1, source.count do
+                local entry = source[i]
+                if entry.id == id and not entry.tracked and not entry.zoneOnly then
+                    self.dirty.quests = true
+                    self.flushJob:Request()
+                    return
+                end
+            end
+        end
+    else
+        local pins = self.questFocus
         if not pins or #pins >= PIN_LIMIT or not source then return end
         for i = 1, source.count do
             if source[i].id == id then
@@ -77,6 +92,7 @@ local function ToggleQuestPin(self, id)
             end
         end
     end
+    if self.config.smartQuestItem and O.UpdateQuestItem then O.UpdateQuestItem(self) end
     O.Render(self)
 end
 
@@ -85,7 +101,7 @@ function O.AddQuestPinAction(self, root, id)
     if not pins then return end
     local pinned = self.questPinOrder[id] ~= nil
     local action = root:CreateButton(pinned and S.Text("Unpin quest") or S.Text("Pin quest"),
-        function() ToggleQuestPin(self, id) end)
+        function() O.ToggleQuestPin(self, id) end)
     action:SetEnabled(pinned or #pins < PIN_LIMIT)
 end
 

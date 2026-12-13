@@ -5,12 +5,35 @@ local Read = O.Read
 local MIN = math.min
 local DUNGEON = S.BlizzardText("DUNGEON", "Dungeon")
 
--- Blizzard's tracker uses the static flag on a fully populated QuestMixin.
--- Read an existing record without creating one from addon code.
 local function ReadableTable(value)
     return Public(value) and type(value) == "table" and canaccesstable(value)
 end
 
+-- Gethe forever 733304dd and live ff5f9e75, QuestUtils.lua. The ID helper
+-- creates or refreshes QuestCache entries that POIButton.lua reads while
+-- building map pins. Pass the same public inputs to the icon selector.
+function O.SetQuestIcon(entry, index, complete, frequency)
+    local kind = C_QuestInfoSystem.GetQuestClassification(entry.id)
+    if not Finite(kind) then return end
+    if frequency == nil and index then
+        local info = C_QuestLog.GetInfo(index)
+        if not Public(info) then return end
+        if info ~= nil then
+            if not ReadableTable(info) or not Public(info.questID) or info.questID ~= entry.id then return end
+            frequency = info.frequency
+            if not Public(frequency) then return end
+        end
+    end
+    local kinds = Enum.QuestClassification
+    local asset, atlas = QuestUtil.GetQuestIconActive(complete, kind == kinds.Legendary, frequency or nil, kind == kinds.Recurring,
+        kind == kinds.Campaign, kind == kinds.Calling, kind == kinds.Important, kind == kinds.Meta)
+    if not Public(asset) or type(asset) ~= "string" or not Public(atlas) or type(atlas) ~= "boolean" then return end
+    entry.questIcon, entry.questIconAtlas = asset, atlas
+    return true
+end
+
+-- Blizzard's tracker uses the static flag on a fully populated QuestMixin.
+-- Read an existing record without creating one from addon code.
 function O.CachedAutoComplete(questID)
     local cache = QuestCache
     if not ReadableTable(cache) or not issecurevariable or not issecurevariable("QuestCache")
@@ -26,12 +49,109 @@ function O.CachedAutoComplete(questID)
     if Public(auto) and type(auto) == "boolean" then return auto end
 end
 
+-- Compare Blizzard's localized zone name with its localized quest-log heading.
+-- Gethe live ff5f9e75a and forever 733304ddc, MapDocumentation.lua and
+-- QuestLogDocumentation.lua (GetHeaderIndexForQuest takes a quest ID).
+function O.QuestZoneTitle(mapID)
+    if not Finite(mapID) or mapID <= 0 then return end
+    local info = Read(C_Map.GetMapInfo, mapID)
+    if ReadableTable(info) and Public(info.name) and type(info.name) == "string" and info.name ~= "" then return info.name end
+end
+
+function O.QuestLogHeader(list, id)
+    local headers = list.questHeaders
+    if headers and headers[id] ~= nil then return headers[id] or nil end
+    local index = Read(C_QuestLog.GetHeaderIndexForQuest, id)
+    local info = Finite(index) and index > 0 and Read(C_QuestLog.GetInfo, index)
+    local title
+    if ReadableTable(info) and Public(info.isHeader) and info.isHeader == true
+        and Public(info.title) and type(info.title) == "string" and info.title ~= "" then
+        title = info.title
+    end
+    if headers then headers[id] = title or false end
+    return title
+end
+
+-- Keep the log order and native headings together. Zone can then look up
+-- ordinary quests without opening categories or changing the watch list.
+local function IndexLog(list, count)
+    if not Finite(count) then return end
+    local headers, ids = list.questHeaders or {}, list.logIDs or {}
+    local frequencies = list.iconFrequencies
+    for i = #ids, 1, -1 do ids[i] = nil end
+    list.logIDs, list.logIndexed, list.questHeaders = ids, true, headers
+    local header
+    for index = 1, MIN(count, 512) do
+        local info = Read(C_QuestLog.GetInfo, index)
+        if not ReadableTable(info) or not Public(info.isHeader) then
+            header = nil
+        elseif info.isHeader then
+            header = Public(info.title) and type(info.title) == "string" and info.title ~= "" and info.title or nil
+        elseif Finite(info.questID) and info.questID > 0 then
+            headers[info.questID] = header
+            -- A missing frequency is valid. Reserve nil for quests outside this snapshot.
+            if frequencies and Public(info.frequency) then frequencies[info.questID] = info.frequency or false end
+            if Public(info.isHidden) and not info.isHidden and Public(info.isTask) and not info.isTask then
+                ids[#ids + 1] = info.questID
+            end
+        end
+    end
+end
+
+local function ZoneLogIDs(list)
+    if not list.logIndexed then IndexLog(list, C_QuestLog.GetNumQuestLogEntries()) end
+    if list.logIndexed then return list.logIDs end
+end
+
+function O.HasZoneCandidates(list)
+    local ids = ZoneLogIDs(list)
+    return ids and #ids > 0
+end
+
+-- A first click on Zone extends the existing snapshot. Do not query
+-- objectives again for watches, pins, or quests outside the current zone.
+function O.AppendZoneQuests(self, seen, add, zoneGroup)
+    local list, c = self.sources.quests, self.config
+    if not list or list.scannedZone then return end
+    local zone = O.QuestZoneMap(Read(C_Map.GetBestMapForUnit, "player"))
+    if not zone then return end
+    list.scannedZone = zone
+    local ids = ZoneLogIDs(list)
+    if not ids or #ids == 0 then return end
+    local name = O.QuestZoneTitle(zone)
+    for id in pairs(seen) do seen[id] = nil end
+    local first = list.count + 1
+    for i = 1, list.count do seen[list[i].id] = true end
+    local now = GetTime()
+    for i = 1, #ids do
+        local id = ids[i]
+        if not seen[id] then
+            seen[id] = true
+            if (name and O.QuestLogHeader(list, id) == name) or zoneGroup(id, zone) == "localQuests" then
+                add(list, c, id, false, true)
+            end
+        end
+    end
+    if list.count < first then return end
+    list.hasZoneExtras = true
+    for i = first, list.count do
+        local entry = list[i]
+        entry.timerEnd = Finite(entry.timeLeft) and entry.timeLeft > 0 and now + entry.timeLeft or nil
+    end
+    O.PrepareQuests(self, list, c, first)
+    O.SortQuestGroups(list, c)
+end
+
 -- Snapshots keep the quest log's actual headers. A collapsed section can omit
 -- its quests, so those entries can fall back to the quest's own map.
 function O.ReadQuestLog(list, c)
-    list.logUsage, list.namedSections, list.sectionByName = nil, nil, nil
+    list.scannedZone, list.hasZoneExtras = nil, nil
+    list.logUsage, list.namedSections, list.sectionByName, list.logIndexed = nil, nil, nil, nil
     local headers = list.questHeaders
     if headers then for id in pairs(headers) do headers[id] = nil end end
+    local frequencies = c.questIconStyle == 3 and (list.iconFrequencies or {}) or nil
+    if frequencies then for id in pairs(frequencies) do frequencies[id] = nil end end
+    list.iconFrequencies = frequencies
     if not (c.groupQuestsByHeader or c.showQuestLogCount) then return end
     local count, accepted = C_QuestLog.GetNumQuestLogEntries()
     if c.showQuestLogCount then
@@ -43,30 +163,13 @@ function O.ReadQuestLog(list, c)
     end
     if not c.groupQuestsByHeader then return end
     list.localZone = c.questCurrentZoneFirst and O.QuestZoneMap(Read(C_Map.GetBestMapForUnit, "player")) or nil
+    list.localZoneName = O.QuestZoneTitle(list.localZone)
     list.namedSections, list.sectionByName = {}, {}
-    if not Finite(count) then return end
-    headers = headers or {}
-    list.questHeaders = headers
-    local header
-    for index = 1, MIN(count, 512) do
-        local info = Read(C_QuestLog.GetInfo, index)
-        if type(info) == "table" then
-            if Public(info.isHeader) and info.isHeader then
-                header = Public(info.title) and type(info.title) == "string" and info.title or nil
-            elseif Finite(info.questID) and info.questID > 0 then
-                headers[info.questID] = header
-            end
-        end
-    end
+    IndexLog(list, count)
 end
 
 local function Header(list, id)
-    local header = list.questHeaders and list.questHeaders[id]
-    if header then return header end
-    local mapID = Read(GetQuestUiMapID, id, true)
-    if not Finite(mapID) or mapID <= 0 then return end
-    local info = Read(C_Map.GetMapInfo, mapID)
-    if type(info) == "table" and Public(info.name) and type(info.name) == "string" then return info.name end
+    return O.QuestLogHeader(list, id) or O.QuestZoneTitle(Read(GetQuestUiMapID, id, true))
 end
 
 local function DifficultyColor(level)
@@ -89,7 +192,8 @@ local function AddToSection(list, entry, level)
     end
     if Finite(level) and level > 0 and level < section.level then section.level = level end
     if list.localZone and not section.localZone then
-        section.localZone = O.QuestZoneMap(Read(GetQuestUiMapID, entry.id, true)) == list.localZone
+        section.localZone = header == list.localZoneName
+            or O.QuestZoneMap(Read(GetQuestUiMapID, entry.id, true)) == list.localZone
     end
     entry.questHeader = header
     section.entries[#section.entries + 1] = entry
@@ -101,6 +205,8 @@ end
 function O.QuestGroupsChanged(self, PlayerZone, ZoneGroup)
     local list = self.sources.quests
     if not list or not list.known then return true end
+    if (list.scannedZone or self.questView == "zone" and self.config.quickViews)
+        and O.QuestZoneMap(Read(C_Map.GetBestMapForUnit, "player")) ~= list.scannedZone then return true end
     local zone = PlayerZone(self.config)
     if self.config.groupQuestsByHeader and self.config.questCurrentZoneFirst
         and O.QuestZoneMap(Read(C_Map.GetBestMapForUnit, "player")) ~= list.localZone then return true end
@@ -121,7 +227,7 @@ function O.ApplyQuestLog(list, entry, c)
     local id = entry.id
     local readLevel = c.showQuestLevel or c.questDifficultyColor or c.groupQuestsByHeader and c.questZoneSort == 3
     local level = readLevel and Read(C_QuestLog.GetQuestDifficultyLevel, id)
-    if c.groupQuestsByHeader and entry.tracked and not (c.groupReadyQuests and entry.group == "complete") then
+    if c.groupQuestsByHeader and (entry.tracked or entry.zoneOnly) and not (c.groupReadyQuests and entry.group == "complete") then
         AddToSection(list, entry, level)
     end
     if c.showQuestLevel or c.questDifficultyColor then

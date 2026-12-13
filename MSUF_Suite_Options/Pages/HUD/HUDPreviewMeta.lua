@@ -41,6 +41,8 @@ local function Objectives() return {
     countdown = { part = "countdowns" },
     questItem = { part = "questItems",
         note = "22 px button of a quest entry, no size setting (MSUF_Suite_HUD/ObjectivesTracker.lua PaintRowWidgets)" },
+    floatingItem = { part = "questItems", screen = true, move = { x = "questItemX", y = "questItemY" },
+        resize = { size = "questItemSize" }, grow = "CENTER", limits = "catalog" },
     quests = { part = "regular" }, world = { part = "world" }, scenario = { part = "scenario" },
     achievements = { part = "achievements" }, collectibles = { part = "collectibles" }, zone = { part = "zoneEvents" },
     travelersLog = { part = "travelersLog" }, endeavors = { part = "endeavors" }, focused = { part = "focused" },

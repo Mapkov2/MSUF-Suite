@@ -1,7 +1,7 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
 local O = P.Objectives
-local M, SOURCES, Read = O.M, O.SOURCES, O.Read
+local M, SOURCES = O.M, O.SOURCES
 local MythicPlus = S.MythicPlus
 local Raid = S.Raid
 local Finite = S.Finite
@@ -104,6 +104,7 @@ local Render
 local function ToggleGroup(self, group)
     if group == "questFocus" then
         if NS.InCombat() or S.editMode then return end
+        self.questView = nil
         self.questFocus.compact = not self.questFocus.compact or nil
         self.scroll:SetVerticalScroll(0)
     else
@@ -147,15 +148,15 @@ local function OnRowClick(button, mouseButton)
         Untrack(button)
         return
     end
-    if mouseButton == "LeftButton" and button.focusPinned then
-        O.NavigatePinnedQuest(button.questID)
-        return
-    end
     if Finite(button.questID) and O.CanCompleteQuest(button.questID) then
         -- The client functions only: QuestObjectiveTracker:RemoveAutoQuestPopUp
         -- would also mark Blizzard's tracker dirty inside this addon's call.
         RemoveAutoQuestPopUp(button.questID)
         ShowQuestComplete(button.questID)
+        return
+    end
+    if mouseButton == "LeftButton" and button.focusPinned then
+        O.NavigatePinnedQuest(button.questID)
         return
     end
     local opens = Finite(button.questID) or Finite(button.achievementID) or button.group == "scenario"
@@ -178,6 +179,7 @@ local function OnRowEnter(button)
     GameTooltip:SetOwner(button, "ANCHOR_LEFT")
     if Finite(button.questID) then
         GameTooltip:SetHyperlink("quest:" .. button.questID)
+        if M.config.questDetails and O.QuestTooltip then O.QuestTooltip(button) end
     elseif Finite(button.achievementID) then
         GameTooltip:SetAchievementByID(button.achievementID)
     else
@@ -190,6 +192,7 @@ local function OnRowEnter(button)
 end
 
 local function OnOwnedLeave(button)
+    if M.rewardRow == button then M.rewardRow = nil end
     if GameTooltip:GetOwner() == button then GameTooltip:Hide() end
 end
 local function OnFindGroupEnter(button)
@@ -281,46 +284,6 @@ local function NewRow(self, key, kind)
     return row
 end
 
--- Inherit item use outside combat; an addon call to UseQuestLogSpecialItem taints it.
-local function OnItemClick(target, mouseButton, down)
-    if down then return end
-    if mouseButton == "RightButton" then
-        ShowContextMenu(target.ownerRow)
-        return
-    end
-    if WatchTogglePressed() then Untrack(target.ownerRow) end
-end
-
-local function OnItemEnter(target)
-    local id = target.ownerRow.questID
-    local index = Finite(id) and Read(C_QuestLog.GetLogIndexForQuestID, id)
-    if Finite(index) then
-        GameTooltip:SetOwner(target, "ANCHOR_RIGHT")
-        GameTooltip:SetQuestLogSpecialItem(index)
-        GameTooltip:Show()
-    end
-end
-
-local function EnsureItemButton(row)
-    if row.itemButton then return row.itemButton end
-    local button = S.CreateFrame("Button", nil, row, "InsecureActionButtonTemplate")
-    button:SetSize(22, 22)
-    button:RegisterForClicks("AnyDown", "AnyUp")
-    button:SetAttribute("type1", "item")
-    -- The default or user-rebound QUESTWATCHTOGGLE modifier must not use the
-    -- item before the post-click handler untracks the quest.
-    button:SetAttribute("modifiers", "QUESTWATCHTOGGLE:shift")
-    button:SetAttribute("shift-type1", "")
-    button:HookScript("OnClick", OnItemClick)
-    button:SetScript("OnEnter", OnItemEnter)
-    button:SetScript("OnLeave", OnOwnedLeave)
-    local icon = S.CreateTexture(button, nil, "ARTWORK")
-    icon:SetAllPoints(button)
-    icon:SetTexCoord(.08, .92, .08, .92)
-    button.icon, button.ownerRow = icon, row
-    row.itemButton = button
-    return button
-end
 -- Blizzard's click handler runs the group search (ObjectivesActions.lua).
 local function EnsureFindGroupButton(row)
     if row.findGroupButton then return row.findGroupButton end
@@ -457,7 +420,7 @@ local function PlaceHost(self, c, force)
     if not changed then return false end
     self.lastWidth, self.lastHeight, self.lastScale = c.width, c.height, c.scale
     self.lastX, self.lastY, self.lastEditMode = c.x, c.y, S.editMode
-    self.headerClick:SetHeight(self.headerHeight - 5)
+    self.headerClick:SetHeight(math.max(1, self.headerHeight - (self.barHeight or 0) - 5))
     self.host:SetScale(c.scale / 100)
     self.host:SetWidth(c.width)
     O.AnchorTracker(self, c.dockBelowMinimap and S.MinimapDock.Anchor(true))
@@ -473,6 +436,7 @@ local function RenderMythicPlus(self, c)
         self.retheme = false
     end
     PlaceHost(self, c, themeChanged)
+    if not themeChanged and O.UpdateViewBar then O.ApplyHeading(self, c) end
     self.title:SetText(TITLE.mythic)
     self.count:SetText(self.mplus.level and ("+" .. self.mplus.level) or "")
     self.content:SetHeight(self.mplus.height)
@@ -488,6 +452,7 @@ local function RenderRaid(self, c)
         self.retheme = false
     end
     PlaceHost(self, c, themeChanged)
+    if not themeChanged and O.UpdateViewBar then O.ApplyHeading(self, c) end
     self.title:SetText(TITLE.raid)
     self.count:SetText(self.raid.difficultyName or "")
     self.content:SetHeight(self.raid.height)
@@ -526,7 +491,8 @@ local function GroupEntries(self)
             local list = grouped[entry.group]
             if list then
                 local pinned = pinOrder and pinOrder[entry.id]
-                if not entry.questHeader and not pinned and (key ~= "quests" or entry.tracked) then
+                local zoneEntry = entry.zoneOnly and self.questView == "zone" and self.config.quickViews
+                if not entry.questHeader and not pinned and (key ~= "quests" or entry.tracked or zoneEntry) then
                     list[#list + 1] = entry
                 end
                 liveEntries[EntryBase(entry, entry.group)] = true
@@ -536,6 +502,7 @@ local function GroupEntries(self)
     for key in pairs(self.collapsedEntries) do
         if not liveEntries[key] then self.collapsedEntries[key] = nil end
     end
+    if O.SortFavorites then O.SortFavorites(self, grouped.achievements) end
     return grouped
 end
 
@@ -552,12 +519,13 @@ local function PaintRowWidgets(self, row, item, color, size)
         row.findGroupButton:Hide()
     end
     if item.itemIcon and item.kind == "entry" then
-        local button = EnsureItemButton(row)
-        if button.itemLink ~= item.itemLink then
-            button:SetAttribute("item1", item.itemLink)
-            button.itemLink = item.itemLink
+        local button = O.EnsureItemButton(row, OnOwnedLeave)
+        if button.itemLink ~= item.itemLink or button.itemQuest ~= item.questID then
+            button:RegisterForClicks()
+            button.itemLink, button.itemQuest, button.untrackID = item.itemLink, item.questID, nil
         end
         button.icon:SetTexture(item.itemIcon)
+        if O.RowItem then O.RowItem(self, button, item.questID) end
         O.AnchorRowWidget(button, row, rightInset)
         button:Show()
         rightInset = rightInset + 27
@@ -586,7 +554,7 @@ local function PaintRowWidgets(self, row, item, color, size)
     else
         row.collapse:Hide()
     end
-    return rightInset
+    return O.PaintPin and O.PaintPin(self, row, item, rightInset) or rightInset
 end
 
 -- Text color by row kind, click targets and the progress bar.
@@ -736,6 +704,12 @@ local function PaintRows(self, c, flat, flatCount, previous, themeChanged)
     return y
 end
 
+local function UpdateVisibility(self, c, totalEntries)
+    local keepBar = (self.barHeight or 0) > 0 and (self.questView ~= nil or self.inCity or self.journeyStep or O.RouteActive(self)
+        or totalEntries == 0 and c.quickViews and self.sources.quests and O.HasZoneCandidates(self.sources.quests))
+    self.host:SetShown(totalEntries > 0 or S.editMode or keepBar and true or false)
+end
+
 Render = function(self, finishMotion)
     if not self.active then return end
     local c = self.config
@@ -749,6 +723,11 @@ Render = function(self, finishMotion)
         return
     end
     if self.mplus then self.mplus.frame:Hide() end
+    if self.pvpHidden and not S.editMode then
+        self.host:Hide()
+        self.previousFlat, self.timedRows = nil, nil
+        return
+    end
     local body = self.questMotion
     -- Keep the closing entry projected open while checking for real data changes.
     local motion = not finishMotion and body and body.owner and body
@@ -756,6 +735,10 @@ Render = function(self, finishMotion)
     local grouped = GroupEntries(self)
     local order = O.GroupOrder(self, c, ORDER)
     local flat, flatCount, totalEntries = BuildFlat(self, c, grouped, closingKey, order, GROUP, SECTION_KEYS)
+    if O.UpdateViewBar and self.font and not self.retheme then
+        local height = O.UpdateViewBar(self)
+        if height ~= self.barHeight then self.layoutDirty, self.barChanged = true, true end
+    end
     local previous = self.previousFlat
     local themeChanged = self.retheme or not self.font
     local questSource = c.showQuestLogCount and self.sources.quests
@@ -763,6 +746,8 @@ Render = function(self, finishMotion)
     if not LayoutChanged(self, c, flat, flatCount, previous, themeChanged, motion) then
         self.flatWork = flat
         if c.showQuestLogCount then self.count:SetText(logUsage or tostring(totalEntries)) end
+        -- An unwatched quest can make Zone available without changing any All rows.
+        if totalEntries == 0 and c.quickViews then UpdateVisibility(self, c, totalEntries) end
         return
     end
     if body and body.owner then
@@ -774,7 +759,8 @@ Render = function(self, finishMotion)
     self.previousFlat, self.flatWork = flat, previous or {}
     self.layoutDirty = nil
     self.retheme = false
-    if themeChanged then Theme(self) end
+    if themeChanged then Theme(self) elseif self.barChanged then O.ApplyHeading(self, c) end
+    self.barChanged = nil
     self.title:SetText(c.groupQuestsByHeader and S.BlizzardText("QUESTS_LABEL", "Quests") or TITLE.objectives)
     PlaceHost(self, c, themeChanged)
     local y = PaintRows(self, c, flat, flatCount, previous, themeChanged)
@@ -782,7 +768,7 @@ Render = function(self, finishMotion)
     self.host:SetHeight(math.min(c.height, math.max(S.editMode and 160 or self.headerHeight + 5,
         y + self.headerHeight + 5)))
     self.count:SetText(logUsage or tostring(totalEntries))
-    self.host:SetShown(totalEntries > 0 or S.editMode)
+    UpdateVisibility(self, c, totalEntries)
     UpdateTimers(self)
 end
 
