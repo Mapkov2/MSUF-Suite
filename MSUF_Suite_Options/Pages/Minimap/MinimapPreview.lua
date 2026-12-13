@@ -247,6 +247,14 @@ local function EscapeFirst(ui)
     P.PreviewToolbar.EscapeFits(opts, ui.state)
 end
 
+local function OverlapGroup(handle)
+    local key = handle._key
+    if not key then return handle end
+    if key:match("^ornament") then return "ornament" end
+    if key == "infoWeatherIcon" then return "infoWeather" end
+    return key
+end
+
 -- The kit host and its handle controller, then the body's hide and show: the
 -- selection survives them, only the keyboard follows.
 local function BuildKeyboard(ui)
@@ -261,6 +269,15 @@ local function BuildKeyboard(ui)
     ui.kit = P.PreviewInteraction.Handles(ui.host, {
         owner = body, threshold = 2, keep = true, rekey = true, bindings = ui.arrowBindings,
         escape = function() ClearSelection(ui) end,
+        overlap = {
+            label = function(handle) return handle._label end,
+            groupKey = OverlapGroup,
+            select = function(handle) SelectElement(ui, handle) end,
+            hover = function(handle, entering)
+                if entering then HandleEnter(handle) else HandleLeave(handle) end
+                P.PreviewInteraction.Outline(handle, (entering or body._selectedHandle == handle) and handle:IsShown())
+            end,
+        },
         tip = function(handle, entering)
             if entering then HandleEnter(handle) else HandleLeave(handle) end
         end,

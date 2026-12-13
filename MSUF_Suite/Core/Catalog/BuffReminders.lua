@@ -372,6 +372,7 @@ rules.reminderSoundChannel.requiresChoice = { key = "reminderSound", values = so
 -- Shared class reminders follow their master; client-specific choices stay hidden elsewhere.
 for _, def in ipairs(NS.BuffReminderClassReminders) do
     rules[def.key].enableKey = not def.standalone and "classReminders" or nil
+    rules[def.key].onlyClass = def.class
     if def.forever and not def.retail then rules[def.key].foreverClass = def.class end
     rules[def.key].hidden = (NS.Client.isForever and not def.forever or not NS.Client.isForever and not def.retail) or nil
 end

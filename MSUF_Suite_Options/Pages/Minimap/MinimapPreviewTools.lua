@@ -116,7 +116,7 @@ local function WHSpec(meta, wEntry, hEntry, scale)
             return a, b, limit, false
         end,
         text = function(a, b)
-            if wKey and hKey then return Tr("W %d \194\183 H %d"):format(Units(a, wRule), Units(b, hRule)) end
+            if wKey and hKey then return Tr("W %d \194\183 H %d", true):format(Units(a, wRule), Units(b, hRule)) end
             if wKey then return Tr("W %d"):format(Units(a, wRule)) end
             return Tr("H %d"):format(Units(b, hRule))
         end,

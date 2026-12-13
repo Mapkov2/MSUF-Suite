@@ -22,12 +22,19 @@ local SECTIONS = {
     { "position", "Position" },
 }
 
--- Forever-only class reminders show to their own class.
+-- Class reminders and Warlock demon checks apply to their own class.
 P.Gates[ID] = function(rule)
     local expected = rule.foreverClass
     if expected then
         local _, class = UnitClass("player")
         return P.Suite.Client.isForever == true and P.Suite.Public(class) and class == expected
+    end
+    local only = rule.onlyClass or (rule.section == "demons" and "WARLOCK" or nil)
+    if only then
+        local _, class = UnitClass("player")
+        if P.Suite.Public(class) and type(class) == "string" and class ~= "" and class ~= only then
+            return false, "Applies to another class."
+        end
     end
     if rule.key == "readyCheckRaidBuffNames" then return P.Suite.Client.modernEquipment == true end
     if rule.key == "campfireBuff" or rule.key == "personalBuffWarningSeconds" then return P.Suite.Client.isForever == true end

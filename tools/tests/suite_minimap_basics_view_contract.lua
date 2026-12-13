@@ -353,11 +353,11 @@ do
 end
 
 -- 5. The expansion shortcuts (Retail) are the QoL module's rows on the expansion button's part;
--- the part the Suite adds itself is named "· Suite".
+-- the part the Suite adds itself is named "- Suite".
 if retail and P.catalog.mapLandingShortcuts then
     assert(Nav.Reveal("mapLandingShortcuts:showVault", { quiet = true }) and Part() == "folio",
         "the expansion shortcuts did not reveal on the expansion button")
-    assert(Row("specialization").text:GetText() == Tr("%s · Suite"):format(Tr("Specialization")),
+    assert(Row("specialization").text:GetText() == Tr("%s · Suite", true):format(Tr("Specialization")),
         "the specialization part does not say it is the Suite's")
 end
 -- 6. Geometry in the preview only: no geometry key has a row or control in the inspector

@@ -84,7 +84,8 @@ end
 
 local function Allowed(self)
     local dead = UnitIsDeadOrGhost("player")
-    if not Public(dead) or dead == true then return false end
+    if not Public(dead) then return false end
+    if dead == true then return false, true end
     local vehicle = UnitInVehicle("player")
     if not Public(vehicle) or vehicle == true then return false end
     if self.config.hideMounted then
@@ -211,7 +212,7 @@ end
 local function SyncUnitEvents(self)
     local context, listen, list, members = self.context, self.listen, self.list, self.group
     local active = not listen.suspended
-    local group = active and R.WantsMemberAuras(self) and members.unitList ~= nil
+    local group = active and not listen.dead and R.WantsMemberAuras(self) and members.unitList ~= nil
     local mode = group and "group" or active and (list.hasAura or list.hasFood) and "player" or false
     local wantWeapon = active and list.hasWeapon or false
     if mode ~= listen.aura or group and members.listChanged then
@@ -551,15 +552,17 @@ function M:Update(mode, updateCounts, updateInfo, foodDirty)
         Preview(self)
         return
     end
-    local list, view = self.list, self.view
+    local list, view, listen = self.list, self.view, self.listen
     local wasPreview = view.previewing
     if wasPreview then view.mask = nil end
-    local now = GetTime()
     -- The catalog keeps the advance warning between 0 and 60 minutes.
-    local threshold = R.Threshold(self)
-    local mask, nextDue = 0, nil
-    local allowed = Allowed(self)
+    local now, threshold = GetTime(), R.Threshold(self)
+    local mask, nextDue, allowed, dead = 0, nil, Allowed(self)
     view.allowed = allowed
+    if listen.dead ~= dead then
+        listen.dead = dead
+        SyncUnitEvents(self)
+    end
     if allowed then
         mask, nextDue = Evaluate(self, mode, updateInfo, foodDirty, now, threshold)
     else
@@ -634,7 +637,7 @@ end
 -- Leaving combat: bag events only took note, so the item counts are read
 -- once more (consumables used in combat).
 local function Resume(self)
-    self.listen.suspended = false
+    self.listen.suspended, self.listen.dead = false, nil
     self.list.countsDirty = true
     RegisterEvents(self)
     SyncUnitEvents(self)
@@ -740,7 +743,7 @@ function M:Enable()
     R.WatchBorderScale(self, true)
     view.host:Show()
     self.food.known = nil
-    self.listen.suspended = false
+    self.listen.suspended, self.listen.dead = false, nil
     RegisterStateDriver(view.host, "visibility", "[combat] hide; show")
     ReadInstance(self)
     RegisterEvents(self)
@@ -784,7 +787,7 @@ function M:Disable()
     self.context:RemoveEvent("ITEM_DATA_LOAD_RESULT")
     self.context:RemoveEvent("PLAYER_UPDATE_RESTING")
     SyncSubzoneEvents(self)
-    listen.suspended = false
+    listen.suspended, listen.dead = false, nil
     UnregisterStateDriver(view.host, "visibility")
     view.host:Hide()
     self.list.entries, view.mask = nil, nil

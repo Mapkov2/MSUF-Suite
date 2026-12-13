@@ -33,7 +33,7 @@ local LIST_GROUPS = {
 }
 local GROUP_TITLES = {
     "outerFrame", "Outer frame",
-    "rightClick", "Right-click menu · Suite",
+    "rightClick", "Right-click menu - Suite",
     "hover", "Hover details",
     "mouseZoom", "Mouse and zoom",
     "time", "Time and date",

@@ -194,7 +194,7 @@ function Adapter.ReasonText(reason) return P.MinimapElements.ReasonText(reason) 
 
 -- The part the Suite adds itself (owner 2026-12-11): its name ends in "· Suite".
 function Adapter.PartLabel(part)
-    if part.key == "specialization" then return Tr("%s · Suite"):format(Tr(part.label)) end
+    if part.key == "specialization" then return Tr("%s · Suite", true):format(Tr(part.label)) end
 end
 
 ------------------------------------------------------------------ list switch of a merged part

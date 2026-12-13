@@ -183,8 +183,8 @@ function Editor.Build(ctx, builder)
                     P.Refresh()
                 end
             end
-            local spellChoose = Editor.ChooseButton(ctx, Input(ctx, body, "Spell name or ID", -72, width, state, "spell"),
-                "spell", nil, Fill("spell"))
+            local spellInput = Input(ctx, body, "Spell name or ID", -72, width, state, "spell")
+            Editor.ChooseButton(ctx, spellInput, "spell", nil, Fill("spell"))
             local item = CreateFrame("Frame", nil, body)
             item:SetPoint("TOPLEFT", 0, -130)
             item:SetSize(width + 32, 58)
@@ -199,7 +199,6 @@ function Editor.Build(ctx, builder)
             WatchItemData(body)
             P.M.TrackRefresh(ctx, function()
                 item:SetShown(state.kind == "item")
-                spellChoose:SetShown(state.kind == "spell")
                 local entries = Editor.Entries(P.S.Config(ID))
                 for i, row in ipairs(rows) do
                     row.entry = entries[i] or false
@@ -208,7 +207,7 @@ function Editor.Build(ctx, builder)
                         local name, texture = Editor.Identity(row.entry)
                         if row.entry.aura then
                             local auraName = Editor.Identity({ kind = "spell", id = row.entry.aura })
-                            name = Tr("%s \194\183 %s"):format(name, auraName)
+                            name = Tr("%s \194\183 %s", true):format(name, auraName)
                         end
                         row.icon:SetTexture(texture)
                         P.SetTranslatedText(row.label, name)

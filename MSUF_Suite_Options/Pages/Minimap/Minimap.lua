@@ -1,5 +1,5 @@
 local _, P = ...
-local Suite, S = P.Suite, P.S
+local Suite, S, Tr = P.Suite, P.S, P.Tr
 local PAGE, ID = "suite_minimap", "minimap"
 -- The Minimap page (Suite pattern v2): Parts | Preview | Inspector on the
 -- shared editor shell (Menu/EditorShell.lua). The registry
@@ -17,20 +17,40 @@ local WEATHER_TEXT_CONTROLS = { Font = true, Size = true, Outline = true, Render
 -- every control stays editable and the runtime ignores what it cannot do.
 P.Gates[ID] = function(rule, key)
     if key == "infoWeatherIconStyle" or key == "infoWeatherIconSize" then
-        return P.Get(ID, "infoWeatherDisplay") ~= WEATHER.TEXT
+        if P.Get(ID, "infoWeatherDisplay") == WEATHER.TEXT then
+            return false, Tr("Choose %s for \"%s\"."):format(
+                Tr("Icon only") .. " / " .. Tr("Icon and text"), Tr("Weather display")), "infoWeatherDisplay", "choice"
+        end
+        return true
     end
-    if WEATHER_TEXT_CONTROLS[key:match("^infoWeather(.+)$")] and P.Get(ID, "infoWeatherDisplay") == WEATHER.ICON then return false end
+    if WEATHER_TEXT_CONTROLS[key:match("^infoWeather(.+)$")] and P.Get(ID, "infoWeatherDisplay") == WEATHER.ICON then
+        return false, Tr("Choose %s for \"%s\"."):format(
+            Tr("Text only") .. " / " .. Tr("Icon and text"), Tr("Weather display")), "infoWeatherDisplay", "choice"
+    end
     if rule.section == "specialization" and not Suite.CanShowMinimapSpecialization() then return false end
     local prefix = key:match("^(info%a+)Shadow")
     if prefix then
         prefix = prefix:gsub("Shadow.*$", "")
-        if P.Get(ID, prefix .. "Rendering") == Suite.FontRendering.SLUG then return false end
-        if key ~= prefix .. "Shadow" and not P.Get(ID, prefix .. "Shadow") then return false end
+        if P.Get(ID, prefix .. "Rendering") == Suite.FontRendering.SLUG then
+            return false, Tr("Choose %s for \"%s\"."):format(
+                Tr("Smooth") .. " / " .. Tr("Sharp / pixel"), Tr("Font rendering")), prefix .. "Rendering", "choice"
+        end
+        if key ~= prefix .. "Shadow" and not P.Get(ID, prefix .. "Shadow") then
+            return false, Tr("Turn on \"%s\" to change this."):format(Tr("Text shadow")), prefix .. "Shadow", false
+        end
     end
     if rule.key == "shape" and S.CanShapeMinimap and not S.CanShapeMinimap() then return false end
-    if (key == "queueStatusEnabled" or key == "queueStatusSize") and P.Get(ID, "queueStatusHidden") then return false end
-    if rule.key == "hoverHeight" and P.Get(ID, "shape") == SHAPE.CIRCLE then return false end
-    if rule.infoField and S.CanShowMinimapInfo and not P.Get(ID, key) and not S.CanShowMinimapInfo(rule.infoField) then return false end
+    if (key == "queueStatusEnabled" or key == "queueStatusSize") and P.Get(ID, "queueStatusHidden") then
+        return false, Tr("Turn off \"%s\" to change this."):format(Tr("Hide queue status eye")),
+            "queueStatusHidden", true
+    end
+    if rule.key == "hoverHeight" and P.Get(ID, "shape") == SHAPE.CIRCLE then
+        return false, Tr("Choose %s for \"%s\"."):format(
+            Tr("Square") .. " / " .. Tr("Wide rectangle (3:2)"), Tr("Map shape")), "shape", "choice"
+    end
+    if rule.infoField and S.CanShowMinimapInfo and not P.Get(ID, key) and not S.CanShowMinimapInfo(rule.infoField) then
+        return false
+    end
     local element = ELEMENTS[rule.key]
     -- Retail creates the expansion button lazily; its setting must be editable
     -- before the Blizzard_ExpansionLandingPage addon has loaded.

@@ -194,6 +194,17 @@ local function Controller(editor)
     editor.kit = P.PreviewInteraction.Handles(editor.host, {
         owner = ui.stage, threshold = 2, rekey = true, bindings = bindings,
         combat = function() return P.Combat() or not ui.stage:IsVisible() end,
+        overlap = {
+            label = function(handle) return handle._label end,
+            groupKey = function(handle) return handle.spec and handle.spec.id or handle end,
+            select = function(handle)
+                editor.kit:Select(handle)
+                Open(editor, handle)
+            end,
+            hover = function(handle, entering)
+                P.PreviewInteraction.Outline(handle, (entering or editor.selected == handle) and handle:IsVisible())
+            end,
+        },
         tip = function(handle, entering) P.PreviewInteraction.Outline(handle, entering or editor.selected == handle) end,
         select = function(handle) Selected(editor, handle) end,
         click = function(handle, _, moved) if not moved then Open(editor, handle) end end,
