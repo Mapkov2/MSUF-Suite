@@ -5,7 +5,10 @@ local _, NS = ...
 local WindowControls = { states = setmetatable({}, { __mode = "k" }) }
 NS.WindowControls = WindowControls
 local TrackFocus, ReleaseFocus = function() end, function() end
-function WindowControls.SetFocusProvider(track, release) TrackFocus, ReleaseFocus = track, release end
+local NativeLayoutSettled = function() end
+function WindowControls.SetFocusProvider(track, release, settled)
+    TrackFocus, ReleaseFocus, NativeLayoutSettled = track, release, settled or NativeLayoutSettled
+end
 function WindowControls.TrackFocus(frame, owner) return TrackFocus(frame, owner) end
 local GeometryChanged, GeometryInteraction = function() end, function() end
 function WindowControls.SetGeometryMotionProvider(geometry, interaction)
@@ -161,6 +164,7 @@ local suspendPositionHook = false
 
 -- Blizzard positions the mailbox while it is still hidden.
 local function OnPanelPositionsUpdated(currentFrame)
+    NativeLayoutSettled()
     Policy.CapturePanels(WindowControls.states)
     if suspendPositionHook or not Enabled() then return end
     if NS.Client.isForever and Safety.Public(currentFrame) and currentFrame
@@ -605,6 +609,7 @@ end
 -- Native bag layout resets the scale and anchors of every shown bag. Only
 -- owned, visible native inventory roots participate; closed history stays cold.
 local function OnContainerPositionsUpdated()
+    NativeLayoutSettled()
     for frame, state in pairs(activeInventory) do
         if state.park then
             Policy.HoldPark(state)

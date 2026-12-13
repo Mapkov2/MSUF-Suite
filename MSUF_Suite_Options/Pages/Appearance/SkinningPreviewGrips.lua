@@ -175,9 +175,11 @@ local function GlyphKit(ui, preview)
     local host = Kit.NewHost(nil, { frame = preview.section, paint = function() preview.Paint() end })
     local kit = Interaction.Handles(host, { owner = preview.section, keep = true, steps = { shift = 10, ctrl = 10 },
         ownsCommitPaint = true,
-        click = function(region, _, moved)
+        click = function(region, button, moved)
             local record = RecordOf(preview, region)
-            if record and not moved then preview.links[record.cell]() end
+            if not record or moved then return end
+            if button == "RightButton" and preview.OnContext and preview.OnContext(record.id, record.cell) then return end
+            preview.links[record.cell](button)
         end,
         tip = function(region, entering)
             local record = RecordOf(preview, region)
@@ -301,6 +303,141 @@ local function Toolbar(ui, holder, preview)
     bar:Refresh()
 end
 
+------------------------------------------------------------------ style picker & hover UX
+local STYLE_PARTS = {
+    skin = { label = "Whole style", handle = "stage" },
+    window = { label = "Window frame", handle = "shell" },
+    material = { label = "Glass and surfaces", handle = "panel" },
+    titleButtons = { label = "Window buttons", handle = "actionClose" },
+    grip = { label = "Resize grip", handle = "grip" },
+    buttons = { label = "Buttons", handle = "hoverSample" },
+    controls = { label = "Checkboxes, arrows and fields", handle = "controlsSample" },
+    menus = { label = "Menus and dropdowns", handle = "search" },
+    lists = { label = "Lists and scrolling", handle = "nav" },
+    text = { label = "Text and values", handle = "card" },
+    fonts = { label = "Fonts", handle = "fontSample" },
+    itemIcons = { label = "Item icon border", handle = "item" },
+}
+local FRAME_CHOICES = { "window", "material", "skin", "titleButtons", "grip" }
+local RELATED_PARTS = {
+    shell = FRAME_CHOICES,
+    panel = { "material", "window", "skin", "titleButtons", "grip" },
+    stage = { "skin", "window", "material", "titleButtons", "grip", "buttons", "controls", "menus", "lists", "text", "fonts", "itemIcons" },
+    hoverSample = { "buttons", "controls", "fonts", "material" },
+    controlsSample = { "controls", "buttons", "material" },
+    actionMinimize = { "titleButtons", "window", "grip", "skin" },
+    actionMaximize = { "titleButtons", "window", "grip", "skin" },
+    actionClose = { "titleButtons", "window", "grip", "skin" },
+    grip = { "grip", "window", "titleButtons" },
+    nav = { "lists", "material", "text", "fonts" },
+    card = { "text", "fonts", "itemIcons", "material" },
+    fontSample = { "fonts", "text", "buttons" },
+    item = { "itemIcons", "text" },
+}
+local QUICK_TOGGLES = {
+    { "skin:theme.solidSurfaces", "Solid backgrounds" },
+    { "skin:theme.gradient", "Shaded surfaces" },
+    { "skin:geometry.roundWindows", "Round all windows and menus" },
+}
+local STYLE_HOVER_HANDLES = {
+    "shell", "panel", "nav", "search", "menu", "card", "item", "fontSample",
+    "hoverSample", "controlsSample", "grip", "actionMinimize", "actionMaximize", "actionClose",
+}
+
+local function HandleTipBody(id)
+    if id == "shell" or id == "panel" then
+        return Tr("Click to choose Window frame, Glass and surfaces, Whole style or quick surface toggles.")
+    elseif id == "search" or id == "menu" then
+        return Tr("Click to edit Menus and dropdowns. Right-click to toggle the open dropdown.")
+    elseif id == "grip" then
+        return Tr("Click to edit Resize grip. Drag to test window resizing. Right-click for related parts.")
+    elseif id == "stage" then
+        return Tr("Click to edit Whole style (style preset and color palette).")
+    end
+    return Tr("Click to edit this part. Right-click for related parts.")
+end
+
+local function ToggleQuickRow(key)
+    local row = Store.Row(key)
+    if not (row and row.get and row.set) or P.Combat() then return end
+    row.set(not row.get())
+end
+
+local function PickerTitle(id)
+    if id == "shell" or id == "panel" then return Tr("Frame and surfaces") end
+    local spec = Meta(id)
+    local info = spec and STYLE_PARTS[spec.part]
+    return Tr(info and info.label or "Whole style")
+end
+
+local function OpenStylePicker(ui, preview, id, owner)
+    if P.Combat() or preview.scope ~= "style" or preview.stage ~= "window" then return false end
+    local list = RELATED_PARTS[id]
+    if not (list and owner and owner:IsVisible()) then return false end
+    local mod = P.EditorRegistry.Module(ID)
+    local current = ui.inspectedKey or mod.spec.global
+    local isFrame = id == "shell" or id == "panel" or id == "stage"
+    P.AnchoredContextMenu(owner, function(_, menu)
+        menu:CreateTitle(PickerTitle(id))
+        for _, partKey in ipairs(list) do
+            local info = STYLE_PARTS[partKey]
+            local part = info and mod.registry.Part(partKey)
+            if part and (partKey ~= "grip" or preview.handles.grip) then
+                menu:CreateRadio(Tr(info.label), function() return current == partKey end, function()
+                    if P.Combat() then return end
+                    ui.previewPick, ui.previewPickFrame = info.handle, preview.handles[info.handle]
+                    mod.nav.SelectPart(partKey)
+                    Grips.Refresh(ui)
+                end)
+            end
+        end
+        if isFrame then
+            menu:CreateDivider()
+            menu:CreateTitle(Tr("Quick toggles"))
+            for _, item in ipairs(QUICK_TOGGLES) do
+                local key, label = item[1], item[2]
+                local row = Store.Row(key)
+                if row and row.get then
+                    menu:CreateCheckbox(Tr(label), function() return row.get() == true end, function() ToggleQuickRow(key) end)
+                end
+            end
+            menu:CreateDivider()
+            menu:CreateButton(Tr("Replay opening"), function()
+                if not P.Combat() and preview.ReplayWindow then preview.ReplayWindow() end
+            end)
+        end
+    end)
+    return true
+end
+
+local function AttachStyleHover(preview)
+    for _, id in ipairs(STYLE_HOVER_HANDLES) do
+        local frame = preview.handles[id]
+        local spec = Meta(id)
+        local info = spec and STYLE_PARTS[spec.part]
+        if frame and info then
+            frame:HookScript("OnEnter", function()
+                if preview.scope == "style" and frame ~= preview.selectedFrame then
+                    P.PreviewInteraction.Outline(frame, true, 1)
+                end
+            end)
+            frame:HookScript("OnLeave", function()
+                if frame ~= preview.selectedFrame then P.PreviewInteraction.Outline(frame, false) end
+            end)
+            if P.M and P.M.AddTooltip then
+                P.M.AddTooltip(frame, Tr(info.label), HandleTipBody(id), {
+                    hook = true,
+                    enabled = function() return preview.scope == "style" and preview.stage == "window" and not P.Combat() end,
+                })
+            end
+        end
+    end
+end
+
+function Grips.OpenStylePicker(ui, preview, id, owner)
+    return OpenStylePicker(ui, preview, id, owner)
+end
+
 ------------------------------------------------------------------ public
 -- Builds the tools for the editor's preview (SkinningEditor.lua Preview).
 function Grips.Attach(ui, preview, holder)
@@ -309,6 +446,7 @@ function Grips.Attach(ui, preview, holder)
             finish = function() preview.Paint() end })
     end
     GlyphKit(ui, preview)
+    AttachStyleHover(preview)
     FieldBar(ui, holder, preview)
     Toolbar(ui, holder, preview)
 end

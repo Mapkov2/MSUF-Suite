@@ -78,7 +78,7 @@ local function Painted(state, material)
         if not Enabled(state) then return end
         -- Keep only the last painted colors until a palette change actually
         -- animates. Cold menu construction needs no spring or channel tables.
-        record = { state = state, to = {}, palette = true }
+        record = { state = state, to = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, palette = true }
         record.current = record.to
         record.policy = state.spec.paletteMotion == true and palettePolicy or nil
         state.paletteMotion = record
@@ -93,7 +93,7 @@ local function Painted(state, material)
             ReadTarget(record, material)
             return
         end
-        record.to = {}
+        record.to = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
     end
     local targetChanged = ReadTarget(record, material)
     local changed = false

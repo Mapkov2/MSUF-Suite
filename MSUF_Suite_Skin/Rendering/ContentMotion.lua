@@ -4,6 +4,11 @@ local _, NS = ...
 local Content = { records = setmetatable({}, { __mode = "k" }), active = {}, watchers = {} }
 NS.ContentMotion = Content
 local Safety, Motion = NS.Safety, NS.Motion
+local function IsOptionsSurface(frame)
+    local suite = Safety.Field(_G, "MSUFSuite")
+    local bridge = type(suite) == "table" and suite.HostBridge
+    return type(bridge) == "table" and bridge.IsOptionsSurface and bridge.IsOptionsSurface(frame) == true
+end
 local revision = 0
 -- frame -> cover(frame): true when the owner hid the frame for its own opening.
 local covers = setmetatable({}, { __mode = "k" })
@@ -187,7 +192,9 @@ function Content.Play(frame, owner, token, window)
         group.record = record
         group:SetScript("OnFinished", Finished)
         Content.records[frame] = record
-        if not Content.watchers[frame] then Safety.HookScript(frame, "OnHide", Hidden) end
+        if not Content.watchers[frame] then
+            Safety.HookScript(frame, "OnHide", Hidden, IsOptionsSurface(frame))
+        end
     end
     local from = 0
     if Content.active[record] and record.group:IsPlaying() then
@@ -280,8 +287,9 @@ function Content.Watch(frame, owner, window, bodyRoot)
         if NS.Client.isForever and frame == CommunitiesFrame and watch.shown then watch.openedAt = GetTime() end
         -- A previously skinned mailbox opens its bags and reads mail after OnShow.
         local onShow = NS.Client.isForever and frame == Safety.Field(_G, "MailFrame") and QueueMailboxOpening or Shown
-        Safety.HookScript(frame, "OnShow", onShow)
-        if not Content.records[frame] then Safety.HookScript(frame, "OnHide", Hidden) end
+        local owned = IsOptionsSurface(frame)
+        Safety.HookScript(frame, "OnShow", onShow, owned)
+        if not Content.records[frame] then Safety.HookScript(frame, "OnHide", Hidden, owned) end
     end
     if window then
         watch.owners[owner] = "window"

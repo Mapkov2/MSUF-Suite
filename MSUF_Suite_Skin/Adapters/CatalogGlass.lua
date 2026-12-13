@@ -105,6 +105,25 @@ local kindCounters = {
     ["semantic-hud"] = "semanticHUD",
 }
 
+local contractMetas = {}
+
+local function ContractMeta(kind, owner, support)
+    local key = kind .. "\0" .. owner .. "\0" .. support
+    local mt = contractMetas[key]
+    if not mt then
+        mt = {
+            __index = {
+                kind = kind,
+                owner = owner,
+                support = support,
+                reason = kindReasons[kind],
+            },
+        }
+        contractMetas[key] = mt
+    end
+    return mt
+end
+
 local function ResolveGlassContract(entry, frameName)
     local kind = ResolveReviewedKind(entry, frameName)
     if not kind then return nil, "root-classification-missing" end
@@ -121,12 +140,7 @@ local function ResolveGlassContract(entry, frameName)
         or (kind == "dedicated" and partialDedicatedGlass[entry.id]) then
         support = "partial"
     end
-    return {
-        kind = kind,
-        owner = owner,
-        support = support,
-        reason = kindReasons[kind],
-    }
+    return ContractMeta(kind, owner, support), kind, support
 end
 
 local function ClassifyFrame(entry, frameName)
@@ -138,18 +152,16 @@ local function ClassifyFrame(entry, frameName)
         AddGlassError(entry, frameName, "frame-duplicate")
         return false
     end
-    local contract, reason = ResolveGlassContract(entry, frameName)
-    if not contract then
-        AddGlassError(entry, frameName, reason or "contract-missing")
+    local mt, kind, support = ResolveGlassContract(entry, frameName)
+    if not mt then
+        AddGlassError(entry, frameName, kind or "contract-missing")
         return false
     end
-    contract.id = entry.id
-    contract.frame = frameName
-    glassByFrame[frameName] = contract
+    glassByFrame[frameName] = setmetatable({ id = entry.id, frame = frameName }, mt)
     glassCounts.total = glassCounts.total + 1
-    local counter = kindCounters[contract.kind]
+    local counter = kindCounters[kind]
     glassCounts[counter] = glassCounts[counter] + 1
-    glassCounts[contract.support] = glassCounts[contract.support] + 1
+    glassCounts[support] = glassCounts[support] + 1
     return true
 end
 

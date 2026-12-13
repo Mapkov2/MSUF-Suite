@@ -27,7 +27,34 @@ local REASONS = {
     gripRenderer = "Needs MSUF's resize grip.",
     blizzardMeter = "The Suite damage meter replaces Blizzard's meter.",
     toastOnSkinPage = "Set on the Quality of Life page.",
+    addonNotInstalled = "Not installed.",
 }
+
+local addonDefs, addonInstalled = nil, {}
+local function AddonInstalled(id)
+    if not id then return true end
+    local cached = addonInstalled[id]
+    if cached ~= nil then return cached end
+    if C_AddOns.GetNumAddOns() == 0 then return true end
+    if not addonDefs then
+        addonDefs = {}
+        for _, entry in ipairs(P.Suite.AddonSkinDefinitions or {}) do addonDefs[entry.id] = entry end
+    end
+    local entry = addonDefs[id]
+    if not entry or not entry.addons then
+        addonInstalled[id] = true
+        return true
+    end
+    local found = false
+    for _, name in ipairs(entry.addons) do
+        if C_AddOns.DoesAddOnExist(name) then
+            found = true
+            break
+        end
+    end
+    addonInstalled[id] = found
+    return found
+end
 
 local function OnClient(value)
     if not value then return true end
@@ -297,7 +324,9 @@ local function Adapter(mod)
         end,
         Blocker = function(_, part)
             if not OnClient(part.row.client) then return "client" end
-            return Missing(part)
+            local missing = Missing(part)
+            if missing then return missing end
+            if part.row.addon and not AddonInstalled(part.row.addon) then return "addonNotInstalled" end
         end,
         ReasonText = function(reason) return REASONS[reason] and Tr(REASONS[reason]) or nil end,
         HostColor = HostColor,
@@ -313,9 +342,10 @@ local function Adapter(mod)
             microPresets = function(env, row, spec) return Editors.MicroPresets(mod, env, row, spec) end,
         },
         Overlays = { addonWindows = Editors.AddonWindows },
-        Words = { skin = "glass corners theme palette look all windows all addons", window = "corners outline glass", grip = "resize grip",
-            microBar = "micro menu", buttons = "hover", menus = "dropdown", categories = "coverage generic windows",
-            windows = "blizzard windows checklist", addons = "addon skins checklist" },
+        Words = { skin = "glass corners theme palette look all windows all addons", window = "corners outline glass",
+            material = "glass opaque solid transparent alpha shaded gradient opacity lui elvui",
+            grip = "resize grip", microBar = "micro menu", buttons = "hover", menus = "dropdown",
+            categories = "coverage generic windows", windows = "blizzard windows checklist", addons = "addon skins checklist" },
     }
 end
 
@@ -428,8 +458,9 @@ local function Preview(ctx, skin)
             preview.onHeight = function(height) P.EditorShell.PreviewHeight(ui, height) end
             P.SkinningPreviewGrips.Attach(ui, preview, holder)
             -- A click in the preview selects the part in the shell (the
-            -- clicked element keeps the outline and the grips).
-            preview.OnSelect = function(id, _, frame)
+            -- clicked element keeps the outline and the grips). Clicking the
+            -- window frame or surface on Style also offers the choice picker.
+            preview.OnSelect = function(id, _, frame, mouseButton)
                 local spec = P.SkinningPreviewMeta.handles[id]
                 if not spec then return false end
                 local mod = P.EditorRegistry.Module(ID)
@@ -439,7 +470,13 @@ local function Preview(ctx, skin)
                 mod.nav.SelectPart(target)
                 if own and preview.selected ~= id then preview.Select(id, frame) end
                 RefreshGrips(ui)
+                if (id == "shell" or id == "panel") and mouseButton ~= nil then
+                    P.SkinningPreviewGrips.OpenStylePicker(ui, preview, id, frame)
+                end
                 return true
+            end
+            preview.OnContext = function(id, frame)
+                return P.SkinningPreviewGrips.OpenStylePicker(ui, preview, id, frame)
             end
         end
         return { frame = holder }

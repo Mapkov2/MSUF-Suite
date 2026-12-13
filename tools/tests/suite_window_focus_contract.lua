@@ -85,6 +85,11 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     Load("Rendering/WindowFocusLayers.lua")
     Load("Rendering/WindowFocusChrome.lua")
     Load("Rendering/WindowFocusPopups.lua")
+    local settled, install = nil, NS.WindowControls.SetFocusProvider
+    NS.WindowControls.SetFocusProvider = function(track, release, callback)
+        settled = callback
+        return install(track, release, callback)
+    end
     Load("Rendering/WindowFocus.lua")
     local F, W = NS.WindowFocus, NS.WindowControls
     local driver = H.frames[#H.frames]
@@ -255,6 +260,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     -- the client resizes them through a size setter.
     local function Resize(frame)
         frame:SetSize(frame.width, frame.height)
+        if frame == c then settled() end
         Tick()
     end
     local secret = setmetatable({ secret = true }, { __add = function() error("secret arithmetic") end,
@@ -302,8 +308,22 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local description = { root = popup, acquired = {}, released = {} }
     function description:AddMenuAcquiredCallback(callback) self.acquired[#self.acquired + 1] = callback end
     function description:AddMenuReleasedCallback(callback) self.released[#self.released + 1] = callback end
+    function description:AddMenuChangedCallback(callback) self.changed = callback end
+    function description:AddMenuResponseCallback(callback) self.response = callback end
     NS.DB.theme.dropdownDimming = false
     manager:OpenContextMenu(a, description)
+    -- Forever Menu.lua:1325 calls the proxy's SetSize during a secure LFG
+    -- category pick. Even a setter relay on a frame with no size script is unsafe.
+    local function CheckProxy(frame)
+        Check(not frame.hooks.OnSizeChanged, "native menu acquired an addon size script")
+        for _, hook in ipairs(nativeHooks) do
+            if hook[1] == frame then
+                Check(hook[2] ~= "SetSize" and hook[2] ~= "SetHeight" and hook[2] ~= "SetWidth",
+                    "native menu size setter hooked before protected Search: " .. hook[2])
+            end
+        end
+    end
+    CheckProxy(popup)
     Tick()
     for _, record in ipairs(F.records[c].veils) do
         Check(not record.dim or not Intersects(record.rect, { left = 1120, bottom = 250, width = 130, height = 100 }),
@@ -311,26 +331,30 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     end
     for _, acquired in ipairs(description.acquired) do acquired(submenu) end
     Tick()
-    submenu.width = 200
-    Resize(submenu)
+    CheckProxy(submenu)
+    submenu:SetSize(1, 1)
+    submenu:SetSize(200, 100)
+    Check(not driver.scripts.OnUpdate, "raw menu size writes scheduled addon work")
+    description.response()
+    Check(driver.scripts.OnUpdate, "menu response missed layout refresh")
+    Tick()
+    description.changed()
+    Check(driver.scripts.OnUpdate, "description update missed layout refresh")
+    Tick()
     for _, record in ipairs(F.records[c].veils) do
         Check(not record.dim or not Intersects(record.rect, { left = 1280, bottom = 300, width = 200, height = 100 }),
             "in-place menu layout escaped the popup clipping rectangle")
     end
     for _, released in ipairs(description.released) do released(submenu) end
-    -- The pool's SetToDefaults clears native scripts and hooks on release (Menu.lua
-    -- ResetMenu); size and visibility then follow the frame's own setters.
+    -- A reset proxy can lack even the native visibility handlers. Its
+    -- acquire/release notifications still cover the new lifetime.
     submenu.hooks, submenu.scripts = {}, {}
     for _, acquired in ipairs(description.acquired) do acquired(submenu) end
-    local function Hooked(method)
-        local count = 0
-        for _, hook in ipairs(nativeHooks) do
-            if hook[1] == submenu and hook[2] == method then count = count + 1 end
-        end
-        return count
+    CheckProxy(submenu)
+    Check(not next(submenu.hooks), "reset submenu acquired scripts on empty slots")
+    for _, hook in ipairs(nativeHooks) do
+        Check(hook[1] ~= submenu, "reset submenu acquired native method hooks")
     end
-    Check(Hooked("SetSize") == 1 and Hooked("Hide") == 1 and not next(submenu.hooks),
-        "pooled submenu lost or duplicated its layout observer")
     NS.DB.theme.windowFocusDimming = false
     listeners[F](F, "motion")
     for _, released in ipairs(description.released) do released(popup); released(submenu) end
@@ -347,7 +371,20 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     manager.root = nil
     Tick()
     local bag = Native("ContainerFrameCombinedBags", 1500, 10, 350, 400)
+    local slot = Frame(nil, bag, "Button")
+    slot.GetSlotAndBagID = function() error("focus queried a bag slot") end
+    function bag:GetChildren() return self.NineSlice, slot end
     W.Attach(bag, "bags")
+    Check(not next(slot.hooks), "focus installed scripts on an inventory action")
+    Tick()
+    local beforeX = bag.left
+    bag.left = bag.left - 32
+    settled()
+    Tick()
+    Check(F.records[bag].rect.left == beforeX - 32, "native bag placement missed deferred focus refresh")
+    for _, hook in ipairs(nativeHooks) do
+        Check(hook[1] ~= slot and hook[1] ~= bag and hook[1] ~= c, "focus replaced a native action or window method " .. hook[2])
+    end
     Check(F.active.frame == bag, "Suite bag geometry ownership suppressed focus tracking")
     Check(not a.geometryWrites and not b.geometryWrites and not c.geometryWrites and not bag.geometryWrites,
         "focus changed native geometry")

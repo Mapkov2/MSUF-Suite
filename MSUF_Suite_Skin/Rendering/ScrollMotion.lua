@@ -16,8 +16,14 @@ local function InForeverQuestPane(target)
     return pane ~= nil and NS.AdapterKit.IsDescendantOf(target, pane)
 end
 
-do
 local Safety = NS.Safety
+local function IsOptionsSurface(frame)
+    local suite = Safety.Field(_G, "MSUFSuite")
+    local bridge = type(suite) == "table" and suite.HostBridge
+    return type(bridge) == "table" and bridge.IsOptionsSurface and bridge.IsOptionsSurface(frame) == true
+end
+
+do
 local nativeRoots = {
     LFGListFrame = true, LFGParentFrame = true, SocialUIFrame = true, CommunitiesFrame = true, DamageMeter = true,
     -- Scrolling can run Blizzard's row initializers. Their display indices
@@ -139,7 +145,7 @@ function NativeList.Track(target, owner)
     if not state then
         state = { box = box, leases = {} }
         NativeList.states[box] = state
-        Safety.HookScript(box, "OnHide", Hidden)
+        Safety.HookScript(box, "OnHide", Hidden, IsOptionsSurface(box))
     end
     state.bar = bar
     local targets = NativeList.targets[target]
@@ -202,7 +208,6 @@ end
 local ScrollMotion = { states = setmetatable({}, { __mode = "k" }),
     targets = setmetatable({}, { __mode = "k" }), owners = {} }
 NS.ScrollMotion = ScrollMotion
-local Safety = NS.Safety
 local Partner
 -- These ScrollFrameTemplate pages reset their native bar synchronously after
 -- replacing quest content. The map detail reset also precedes SetMapID, so
@@ -579,8 +584,9 @@ local function AddController(lease, target)
         state = { target = target, leases = {} }
         ScrollMotion.states[target] = state
         Adaptive.Bind(state, lease.ownedPreview and target == lease.target)
-        Safety.HookScript(target, "OnHide", Safety.Isolated(Hidden))
-        Safety.HookScript(target, "OnShow", Safety.Isolated(Shown))
+        local owned = IsOptionsSurface(target)
+        Safety.HookScript(target, "OnHide", Safety.Isolated(Hidden), owned)
+        Safety.HookScript(target, "OnShow", Safety.Isolated(Shown), owned)
         hooksecurefunc(target, "SetInterpolateScroll", Safety.Isolated(FlagChanged))
         hooksecurefunc(target, "Interpolate", Safety.Isolated(Interpolating))
         if Safety.HasMethod(target, "ScrollToOffset") then

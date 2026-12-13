@@ -90,8 +90,22 @@ Data[#Data + 1] = function(B, ALL)
             { "skin:color.borderSoft", S, "basic", color = true },
             { "skin:color.card", S, "basic", color = true },
         },
+    }
+end
+Data[#Data + 1] = function(B)
+    local S = B.style
+    return {
         { "material", "Glass and surfaces", "frame", S, parent = "window", handles = "panel" },
         { "look",
+            { "skin:theme.solidSurfaces", S, "material", basics = true,
+                searchWords = "opaque solid transparent glass lui elvui non-transparent" },
+            { "skin:theme.shellOpacity", S, "material", basics = true, requires = "skin:theme.solidSurfaces=false",
+                searchWords = "transparent alpha glass opacity" },
+            { "skin:theme.panelOpacity", S, "material", basics = true, requires = "skin:theme.solidSurfaces=false",
+                searchWords = "transparent alpha glass opacity" },
+            { "skin:theme.controlOpacity", S, "material", requires = "skin:theme.solidSurfaces=false",
+                searchWords = "button opacity transparent" },
+            { "skin:theme.borderOpacity", S, "material", searchWords = "edge opacity transparent" },
             { "skin:theme.materialDepth", S, "material", basics = true },
             { "skin:theme.gradient", S, "material", basics = true },
             { "skin:theme.gradientDirection", S, "material", basics = true, requires = "skin:theme.gradient=true" },

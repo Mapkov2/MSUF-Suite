@@ -63,7 +63,7 @@ local function PaintUnitPreviewDetails(preview, sample, nativePlayer, Add, Appen
     end
     local scope = P.Get("tooltipDetails", "unitTargeters")
     if not preview.restricted and scope and scope > 1 then
-        Append("unitTargeters", "Targeted by", "1 · " .. Tr("Player Name"), true)
+        Append("unitTargeters", "Targeted by", "1 - " .. Tr("Player Name"), true)
     end
 end
 

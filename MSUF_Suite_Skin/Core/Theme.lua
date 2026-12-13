@@ -320,6 +320,7 @@ end
 function Theme.GetMaterialOpacity(material)
     local db = NS.DB
     local theme = db and db.theme or defaultTheme
+    if theme.solidSurfaces == true then return 1 end
     local kind = material and material.opacity or "panel"
     if kind == "shell" then return theme.shellOpacity end
     if kind == "control" then return theme.controlOpacity end
@@ -546,6 +547,14 @@ function Theme.SetAppearance(key, value)
         if NS.DB.theme[key] == value then return true end
         NS.DB.theme[key] = value
         return NS.Registry.NotifyListeners("tooltipStyle", key)
+    end
+    if key == "solidSurfaces" then
+        if not NS.Safety.Public(value) or type(value) ~= "boolean" then return false end
+        if NS.DB.theme[key] == value then return true end
+        NS.DB.theme[key] = value
+        NS.Registry.QueueRefresh()
+        NS.Registry.NotifyListeners("appearance", key)
+        return true
     end
     if key == "windowOutlineMatchTooltip" then
         if not NS.Safety.Public(value) or type(value) ~= "boolean" then return false end

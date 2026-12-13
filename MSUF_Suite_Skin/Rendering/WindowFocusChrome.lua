@@ -48,15 +48,21 @@ local function Observe(frame, state, visible)
     locallyShown[frame] = visible or Safety.Read(frame, "IsShown")
     if observed[frame] == state then return end
     if not hooked[frame] then
+        -- The slot can be reused by a different bag or bank tab. Keep it
+        -- in the footprint calculation without attaching persistent hooks.
+        if Safety.IsNativeAction(frame) then return end
         hooked[frame] = true
         for index = 1, #layoutScripts do
             local script = layoutScripts[index]
-            if Safety.Read(frame, "HasScript", script) == true then
+            if Safety.Read(frame, "HasScript", script) == true
+                and (not state.nativeLayout or Safety.Read(frame, "GetScript", script)) then
                 Safety.HookScript(frame, script, script == "OnSizeChanged" and LayoutChanged or VisibilityChanged)
             end
         end
-        for _, method in ipairs(layoutMethods) do
-            if Safety.HasMethod(frame, method) then hooksecurefunc(frame, method, LayoutChanged) end
+        if not state.nativeLayout then
+            for _, method in ipairs(layoutMethods) do
+                if Safety.HasMethod(frame, method) then hooksecurefunc(frame, method, LayoutChanged) end
+            end
         end
     end
     observed[frame] = state

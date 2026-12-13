@@ -181,7 +181,9 @@ function Geometry.ConfigureShape(texture, asset, geometry, alwaysApply)
         token = asset
     end
     if token and appliedShapes[texture] == token then return end
-    texture:ClearTextureSlice()
+    if alwaysApply or appliedShapes[texture] ~= nil then
+        texture:ClearTextureSlice()
+    end
     texture:SetTexture(asset)
     if margins then
         texture:SetTextureSliceMargins(left, top, right, bottom)

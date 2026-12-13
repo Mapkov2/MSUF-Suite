@@ -470,10 +470,11 @@ end
 local geometryMethods = { "SetPoint", "ClearAllPoints", "SetScale", "SetFrameLevel", "SetFrameStrata", "Raise" }
 local geometryHooks = { SetPoint = GeometryChanged, ClearAllPoints = GeometryChanged, SetScale = ScaleChanged,
     SetFrameLevel = LayerChanged, SetFrameStrata = LayerChanged, Raise = LayerChanged }
-local function Observe(frame)
+local function Observe(frame, nativeLayout)
     Safety.HookScript(frame, "OnShow", Shown)
     Safety.HookScript(frame, "OnHide", Hidden)
     Safety.HookScript(frame, "OnSizeChanged", LayoutChanged)
+    if nativeLayout then return end
     for index = 1, #geometryMethods do
         local method = geometryMethods[index]
         if Safety.HasMethod(frame, method) then hooksecurefunc(frame, method, geometryHooks[method]) end
@@ -505,8 +506,9 @@ function Focus.Track(frame, owner)
     local state = Focus.records[frame]
     if not state then
         state = { frame = frame, name = name, owners = {}, rect = {}, veils = {}, order = 0, static = false }
+        state.nativeLayout = Safety.NativeLayoutRoot(frame)
         Focus.records[frame] = state
-        Observe(frame)
+        Observe(frame, state.nativeLayout)
     end
     -- A Bags-owned shell still takes part in focus, veils and cutouts, but
     -- nothing below its root is walked. The
@@ -575,4 +577,15 @@ function Focus.RefreshChrome(frame, faded)
 end
 NS.WindowFocusChrome.SetHidden(NS.WindowControlChrome.IsFaded)
 NS.WindowControlChrome.SetFocusRefresh(Focus.RefreshChrome)
-NS.WindowControls.SetFocusProvider(Focus.Track, Focus.ReleaseOwner)
+-- Reuse the panel and bag post-layout signals. The geometry pass runs
+-- after native placement, including controls that lack a size handler.
+local function NativeLayoutSettled()
+    if not mouseListening then return end
+    for _, state in pairs(visible) do
+        if state.nativeLayout then
+            state.chromeDirty = true
+            QueueGeometry()
+        end
+    end
+end
+NS.WindowControls.SetFocusProvider(Focus.Track, Focus.ReleaseOwner, NativeLayoutSettled)

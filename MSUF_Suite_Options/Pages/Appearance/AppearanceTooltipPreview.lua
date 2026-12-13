@@ -562,7 +562,7 @@ Paint = function(preview)
     -- Tooltip visibility hides this kind in the game: the sample dims, the bar says why.
     local hidden, key = P.TooltipPreviewHidden(preview, sample)
     preview.frame:SetAlpha(hidden and .35 or 1)
-    preview.bar.hint = hidden and (key and Tr("Hidden in the game · hold %s"):format(Tr(key)) or "Hidden in the game") or nil
+    preview.bar.hint = hidden and (key and Tr("Hidden in the game · hold %s", true):format(Tr(key)) or "Hidden in the game") or nil
     if ShowBar(preview, preview.barNamed) then Layout.Place(preview) end
     Interaction.Refresh(preview.bar)
     if preview.selection and preview.selection:IsShown() then M.PreviewSelectionBar.Refresh(preview.stage) end
@@ -636,7 +636,7 @@ local function Build(ui, skin)
     root:HookScript("OnHide", function()
         root:UnregisterEvent("PLAYER_REGEN_DISABLED")
         preview.host:Deactivate()
-        skin.Registry.RemoveListener(preview)
+        if skin.Registry.RemoveListener then skin.Registry.RemoveListener(preview) end
         preview.stale = true
     end)
     root:SetScript("OnEvent", function() preview.kit:Release() end)

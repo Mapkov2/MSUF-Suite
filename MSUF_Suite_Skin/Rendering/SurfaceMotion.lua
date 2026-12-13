@@ -6,6 +6,11 @@ local _, NS = ...
 local SurfaceMotion = {}
 NS.SurfaceMotion = SurfaceMotion
 local Motion, Safety = NS.Motion, NS.Safety
+local function IsOptionsSurface(frame)
+    local suite = Safety.Field(_G, "MSUFSuite")
+    local bridge = type(suite) == "table" and suite.HostBridge
+    return type(bridge) == "table" and bridge.IsOptionsSurface and bridge.IsOptionsSurface(frame) == true
+end
 local groups = setmetatable({}, { __mode = "k" })
 local clamp = NS.Clamp
 local opacityMaterial = { opacity = "control" }
@@ -207,9 +212,9 @@ local hooks = {
 -- (Game Menu, child panels) is a skin-tainted value in that secure scan.
 local pressHooks = { OnMouseDown = Press, OnMouseUp = Release }
 
-local function HookAll(target, list)
+local function HookAll(target, list, owned)
     for event, callback in pairs(list) do
-        if target:HasScript(event) then target:HookScript(event, callback) end
+        if target:HasScript(event) then Safety.HookScript(target, event, callback, owned) end
     end
 end
 
@@ -219,7 +224,7 @@ local function Bind(state)
     local window = spec.role == "shell" or spec.role == "popup"
     local control = kind == "Button" or kind == "CheckButton" or kind == "EditBox"
     if spec.role == "status" or not (window or control)
-        or not Safety.HasMethod(target, "HasScript") then return end
+        or not Safety.HasMethod(target, "HasScript") or Safety.IsNativeAction(target) then return end
     local record = { state = state, paint = Paint, reset = Motion.Restore }
     record.window = window
     record.x, record.y, record.width, record.height, record.press = 0, 0, 0, 0, 0
@@ -230,11 +235,12 @@ local function Bind(state)
         state.hoverOverlay = state.hoverOverlay or target:CreateTexture(nil, "HIGHLIGHT", nil, 0)
         Anchor(state.hoverOverlay, state, 0, 0, 0, 0, 0)
     end
-    HookAll(target, hooks)
+    local owned = IsOptionsSurface(target)
+    HookAll(target, hooks, owned)
     if target:HasScript("OnShow") then
         local onShow = window and NS.Client.isForever and target == Safety.Field(_G, "MailFrame")
             and QueueMailboxOpening or Show
-        Safety.HookScript(target, "OnShow", onShow)
+        Safety.HookScript(target, "OnShow", onShow, owned)
     end
     -- Mouse hooks can opt passive tooltips into hit testing. Preserve their
     -- native input policy while retaining the owned opening animation.

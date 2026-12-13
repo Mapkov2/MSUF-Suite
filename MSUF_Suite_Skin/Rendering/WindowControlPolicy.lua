@@ -258,7 +258,9 @@ end
 -- Some native layout paths change the root without going through the public
 -- panel-manager hook. Only observe a root after the player has placed it.
 function Policy.WatchPosition(state, queue)
-    if state.positionWatched then return end
+    -- The panel-manager pass already restores these windows. Leave their
+    -- native setters untouched during bag and bank layout.
+    if state.positionWatched or Safety.NativeLayoutRoot(state.frame) then return end
     state.positionWatched = true
     local function Changed()
         if state.customPosition and not state.placing then queue(state) end
@@ -299,7 +301,7 @@ end
 -- Only the top-level panels identified below reach this policy. Transient
 -- dialogs have a native decision or interaction that must stay on screen.
 local closeOnly = {
-    ColorPickerFrame = true, OpacityFrame = true, DeathRecapFrame = true,
+    ChatConfigFrame = true, ColorPickerFrame = true, OpacityFrame = true, DeathRecapFrame = true,
     SubscriptionInterstitialFrame = true, TradeFrame = true,
 }
 function Policy.IsMinimizable(name) return not closeOnly[name] end
@@ -417,7 +419,7 @@ local function WatchCharacterPage(state)
 end
 
 local function WatchPark(state)
-    if state.parkWatched then return end
+    if state.parkWatched or Safety.NativeLayoutRoot(state.frame) then return end
     state.parkWatched = true
     local function Relayout()
         if state.park and state.minimized and not state.park.placing then

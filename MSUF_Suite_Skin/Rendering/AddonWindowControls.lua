@@ -271,10 +271,11 @@ function Windows.Apply(entry, options, addon)
     end
     local state = states[frame]
     if not state then
+        local owned = NS.SuiteOwnership ~= nil and NS.SuiteOwnership.IsOptionsSurface(frame) == true
         state = { frame = frame, name = S.Read(frame, "GetName") or addon }
         states[frame] = state
-        S.HookScript(frame, "OnShow", OnShown)
-        S.HookScript(frame, "OnHide", Closed)
+        S.HookScript(frame, "OnShow", OnShown, owned)
+        S.HookScript(frame, "OnHide", Closed, owned)
     end
     state.options, state.addon, state.enabled, entry.addonWindow = options, addon, true, state
     if not next(activeWindows) then NS.Registry.AddListener(Windows, Setting) end

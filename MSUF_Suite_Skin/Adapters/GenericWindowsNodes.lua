@@ -588,6 +588,16 @@ local function SkinNode(frame, owner, metrics, isRoot, buttonTracked)
     end
 
     FadeFields(owner, frame, separatorFields)
+    if objectType == "Button" then
+        -- ChatConfig.lua owns ChatWindowTab and CombatConfigTab chrome and
+        -- selection states; keep ControlSkin off their pooled/static tabs.
+        if (Field(frame, "ActiveMiddle") ~= nil
+            and Kit.ParentIs(frame, Field(Field(_G, "ChatConfigFrame"), "ChatTabManager")))
+            or (name:find("CombatConfigTab", 1, true) == 1
+                and Kit.ParentIs(frame, Field(_G, "ChatConfigBackgroundFrame"))) then
+            return
+        end
+    end
     if objectType == "Button" or IsDropdown(frame) then
         if not SkinButton(frame, owner, metrics, name) then
             SkinUnknownButton(frame, owner, metrics, name, objectType)

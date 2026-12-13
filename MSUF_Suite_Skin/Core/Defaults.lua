@@ -184,6 +184,7 @@ NS.Defaults = {
         gradientStrength = 1,
         materialDepth = 0.14,
         gradientDirection = "VERTICAL",
+        solidSurfaces = false,
         shellOpacity = 1,
         panelOpacity = 1,
         controlOpacity = 1,

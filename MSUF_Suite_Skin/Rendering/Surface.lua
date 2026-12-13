@@ -56,8 +56,8 @@ local function CanRefreshState(state)
     return state ~= nil and Safety.CanCreateRegions(state.target, state.spec and state.spec.allowImplicitProtected)
 end
 
-local function AnchorTexture(texture, target, inset)
-    texture:ClearAllPoints()
+local function AnchorTexture(texture, target, inset, fresh)
+    if not fresh then texture:ClearAllPoints() end
     inset = type(inset) == "number" and inset or tonumber(inset) or 0
     texture:SetPoint("TOPLEFT", target, "TOPLEFT", inset, -inset)
     texture:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", -inset, inset)
@@ -80,16 +80,18 @@ local function ResolveFill(material, spec, alphaScale)
     if alphaScale ~= nil then opacity = opacity * alphaScale end
     local theme = NS.DB.theme
     local opaque = spec.opaqueFill == true
-    local r, g, b, a = from[1], from[2], from[3], from[4]
+    local solid = theme.solidSurfaces == true
+    local r, g, b, a = from[1], from[2], from[3], solid and 1 or from[4]
     local fromA = opaque and 1 or a * opacity
     if theme.gradient ~= true then
         return r, g, b, fromA, r, g, b, fromA, false, theme.gradientDirection or "VERTICAL"
     end
     local to = Theme.GetColorTable(material.to)
+    local toA = solid and 1 or to[4]
     local strength = theme.gradientStrength or 1
     return r, g, b, fromA,
         r + (to[1] - r) * strength, g + (to[2] - g) * strength, b + (to[3] - b) * strength,
-        opaque and 1 or (a + (to[4] - a) * strength) * opacity,
+        opaque and 1 or (a + (toA - a) * strength) * opacity,
         true, theme.gradientDirection or "VERTICAL"
 end
 
@@ -173,6 +175,7 @@ function Surface.UsesGlassCompositing()
     -- palette must both retain the same single-base-fill behavior.
     local db = NS.DB
     local theme = db and db.theme
+    if theme and theme.solidSurfaces == true then return false end
     if theme and glassFromTable then
         local colors = theme.colors
         local opacity = theme.shellOpacity
@@ -312,12 +315,19 @@ Surface.HoverStyle = HoverStyle
 
 local function RefreshButtonState(state, geometry)
     if state.kind ~= "button" then return end
-    local visibleScale = state.visible == false and 0 or Theme.GetMaterialOpacity(controlOpacityMaterial)
+    local forceShape = state.spec.ownedArt ~= true
+    local visible = state.visible ~= false
+    if not forceShape and state.btnPaintGen == paintGeneration
+        and state.btnPaintVis == visible and state.btnPaintGeo == geometry then
+        return
+    end
+    local visibleScale = not visible and 0 or Theme.GetMaterialOpacity(controlOpacityMaterial)
     local hoverAsset, hoverScale = HoverStyle(geometry, visibleScale)
     -- Blizzard can rewrite textures installed in native button slots.
-    ConfigureShape(state.highlight, hoverAsset, geometry, true)
-    ConfigureShape(state.pushed, geometry.fill, geometry, true)
-    ConfigureShape(state.disabled, geometry.fill, geometry, true)
+    -- Callers declaring ownedArt build and retain their own button slots.
+    ConfigureShape(state.highlight, hoverAsset, geometry, forceShape)
+    ConfigureShape(state.pushed, geometry.fill, geometry, forceShape)
+    ConfigureShape(state.disabled, geometry.fill, geometry, forceShape)
     local getColor = Theme.GetColorTable
     local hover = getColor("hover")
     state.highlight:SetVertexColor(hover[1], hover[2], hover[3], hover[4] * hoverScale)
@@ -325,6 +335,7 @@ local function RefreshButtonState(state, geometry)
     state.pushed:SetVertexColor(pressed[1], pressed[2], pressed[3], pressed[4] * visibleScale)
     local disabled = getColor("disabled")
     state.disabled:SetVertexColor(disabled[1], disabled[2], disabled[3], disabled[4] * (0.45 * visibleScale))
+    state.btnPaintGen, state.btnPaintVis, state.btnPaintGeo = paintGeneration, visible, geometry
 end
 
 local function RefreshInteractiveHover(state, geometry)
@@ -367,11 +378,11 @@ local function EnsureInteractiveHover(target, state)
     if not interactive or state.hoverOverlay or state.kind == "button"
         or type(target.HookScript) ~= "function"
         or NS.Safety.Read(target, "GetObjectType") ~= "Button"
-        or not CanPaint(target) then
+        or not CanPaint(target) or NS.Safety.IsNativeAction(target) then
         return
     end
     local overlay = target:CreateTexture(nil, BUTTON_HIGHLIGHT_LAYER, nil, BUTTON_HIGHLIGHT_SUBLEVEL)
-    AnchorTexture(overlay, target, state.spec.inset)
+    AnchorTexture(overlay, target, state.spec.inset, true)
     overlay:Hide()
     state.hoverOverlay = overlay
     if not hoverHooked[target] then
@@ -496,24 +507,24 @@ local function AttachNow(target, spec, deferRefresh, prepareShell)
             state.pendingVisible = nil
         end
         state.visible = true
-        EnsureInteractiveHover(target, state)
+        if not deferRefresh and state.kind ~= "button" then EnsureInteractiveHover(target, state) end
         if state.inset ~= state.spec.inset then
             state.inset = state.spec.inset
             AnchorTexture(state.fill, target, state.inset)
             AnchorTexture(state.edge, target, state.inset)
+            if state.hoverOverlay then AnchorTexture(state.hoverOverlay, target, state.inset) end
         end
-        if state.hoverOverlay then AnchorTexture(state.hoverOverlay, target, state.spec.inset) end
         if not deferRefresh then
             Registry.RegisterSurface(target, state, SurfaceTokens(state), true)
-            state.refresh(state)
+            state.refresh(state, true)
         end
         return state
     end
 
     local fill = target:CreateTexture(nil, "BACKGROUND", nil, -7)
     local edge = target:CreateTexture(nil, "BORDER", nil, 7)
-    AnchorTexture(fill, target, spec and spec.inset)
-    AnchorTexture(edge, target, spec and spec.inset)
+    AnchorTexture(fill, target, spec and spec.inset, true)
+    AnchorTexture(edge, target, spec and spec.inset, true)
 
     state = {
         target = target,
@@ -525,10 +536,10 @@ local function AttachNow(target, spec, deferRefresh, prepareShell)
         visible = true,
         refresh = RefreshState,
     }
-    EnsureInteractiveHover(target, state)
     if not deferRefresh then
+        EnsureInteractiveHover(target, state)
         Registry.RegisterSurface(target, state, SurfaceTokens(state), true)
-        state.refresh(state)
+        state.refresh(state, true)
     end
     return state
 end
@@ -538,11 +549,11 @@ end
 -- share one spec between surfaces and rewrite it in place only when they
 -- attach every surface that uses it again right afterwards (WindowActionSkin
 -- and ControlSkin do); Surface never writes to a spec.
-function Surface.Attach(target, spec)
+function Surface.Attach(target, spec, checked)
     if not target then
         return nil, "invalid target"
     end
-    if not CanPaint(target, spec) then
+    if not checked and not CanPaint(target, spec) then
         return nil, "protected target"
     end
     if not NS.Safety.ReadableMethod(target, "CreateTexture") then return nil, "invalid target" end
@@ -595,9 +606,9 @@ local function AddButtonStateTextures(button, state)
     state.highlight = button:CreateTexture(nil, BUTTON_HIGHLIGHT_LAYER, nil, BUTTON_HIGHLIGHT_SUBLEVEL)
     state.pushed = button:CreateTexture(nil, BUTTON_PUSHED_LAYER, nil, BUTTON_PUSHED_SUBLEVEL)
     state.disabled = button:CreateTexture(nil, BUTTON_DISABLED_LAYER, nil, BUTTON_DISABLED_SUBLEVEL)
-    AnchorTexture(state.highlight, button, state.spec.inset)
-    AnchorTexture(state.pushed, button, state.spec.inset)
-    AnchorTexture(state.disabled, button, state.spec.inset)
+    AnchorTexture(state.highlight, button, state.spec.inset, true)
+    AnchorTexture(state.pushed, button, state.spec.inset, true)
+    AnchorTexture(state.disabled, button, state.spec.inset, true)
     button:SetHighlightTexture(state.highlight, "BLEND")
     state.highlight:SetDrawLayer(BUTTON_HIGHLIGHT_LAYER, BUTTON_HIGHLIGHT_SUBLEVEL)
     state.pushed:SetDrawLayer(BUTTON_PUSHED_LAYER, BUTTON_PUSHED_SUBLEVEL)
@@ -657,9 +668,9 @@ local function SetButtonPresentation(state, active, syncNativeSelected)
     if syncNativeSelected ~= nil then state.syncNativeSelected = syncNativeSelected == true end
 end
 
-function Surface.SkinOwnedButton(button, spec, active, syncNativeSelected, nativeSelection)
+function Surface.SkinOwnedButton(button, spec, active, syncNativeSelected, nativeSelection, checked)
     if not button then return nil, "invalid button" end
-    if not CanPaint(button, spec) then return nil, "protected button" end
+    if not checked and not CanPaint(button, spec) then return nil, "protected button" end
     if not SupportsButtonStateTextures(button) then return nil, "invalid button" end
     spec = spec or {}
     local state = NS.Registry.GetSurface(button)
@@ -685,7 +696,7 @@ function Surface.SkinOwnedButton(button, spec, active, syncNativeSelected, nativ
     end
     SetButtonPresentation(state, active, syncNativeSelected)
     Registry.RegisterSurface(button, state, SurfaceTokens(state), true)
-    state.refresh(state)
+    state.refresh(state, true)
     return state
 end
 

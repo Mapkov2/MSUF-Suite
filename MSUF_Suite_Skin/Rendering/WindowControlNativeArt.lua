@@ -21,6 +21,39 @@ function Art.FadeChanged(state)
     return true
 end
 
+local SIZE_BUTTONS = { "MaximizeButton", "MinimizeButton" }
+local ENABLED_METHODS = { "SetEnabled", "Enable", "Disable" }
+local toggleEnabledCallbacks = setmetatable({}, { __mode = "k" })
+local function OnToggleEnabledChanged(button)
+    local callback = toggleEnabledCallbacks[button]
+    if callback then callback() end
+end
+
+function Art.ToggleDisabled(toggle)
+    if not toggle then return false end
+    local maximize = Safety.Field(toggle, "MaximizeButton")
+    local active = Safety.Read(maximize, "IsShown") and maximize or Safety.Field(toggle, "MinimizeButton")
+    return Safety.Read(active, "IsEnabled") == false
+end
+
+-- Native SetEnabled can receive secret Booleans, so observe its methods via
+-- hooksecurefunc instead of adding OnEnable/OnDisable scripts.
+function Art.WatchToggleEnabled(toggle, callback)
+    for _, key in ipairs(SIZE_BUTTONS) do
+        local button = Safety.Field(toggle, key)
+        if Safety.Public(button) and button and not Safety.IsForbidden(button) then
+            if toggleEnabledCallbacks[button] == nil then
+                for _, method in ipairs(ENABLED_METHODS) do
+                    if Safety.ReadableMethod(button, method) then
+                        hooksecurefunc(button, method, OnToggleEnabledChanged)
+                    end
+                end
+            end
+            toggleEnabledCallbacks[button] = callback
+        end
+    end
+end
+
 -- Native panel layout can move just its X or change the caption controls' layer.
 function Art.CaptionPartsMatch(state, key)
     local close, toggle = state.close, state.sizeToggle
@@ -33,12 +66,14 @@ function Art.CaptionPartsMatch(state, key)
     local parent = Safety.Read(close, "GetParent")
     local toggleLevel = Safety.Read(toggle, "GetFrameLevel")
     local maximize = Safety.Read(Safety.Field(toggle, "MaximizeButton"), "IsShown")
+    local toggleDisabled = Art.ToggleDisabled(toggle)
     local same = key.closeLeft == left and key.closeTop == top and key.closeWidth == width and key.closeHeight == height
         and key.closeScale == scale and key.closeLevel == level and key.closeParent == parent
-        and key.toggleLevel == toggleLevel and key.maximize == maximize and key.rootCorner == corner
+        and key.toggleLevel == toggleLevel and key.maximize == maximize and key.toggleDisabled == toggleDisabled
+        and key.rootCorner == corner
     key.closeLeft, key.closeTop, key.closeWidth, key.closeHeight = left, top, width, height
     key.closeScale, key.closeLevel, key.closeParent, key.toggleLevel, key.maximize = scale, level, parent, toggleLevel, maximize
-    key.rootCorner = corner
+    key.toggleDisabled, key.rootCorner = toggleDisabled, corner
     return same and left ~= nil and top ~= nil and width ~= nil and height ~= nil and scale ~= nil and level ~= nil
 end
 
@@ -54,7 +89,6 @@ local function KeepFaded(region, alpha)
     elseif alpha ~= 0 or nativeAlphas[region] == nil then FadePublicAlpha(region) end
 end
 
-local SIZE_BUTTONS = { "MaximizeButton", "MinimizeButton" }
 local released = setmetatable({}, { __mode = "k" })
 local yieldOwners = setmetatable({}, { __mode = "k" })
 

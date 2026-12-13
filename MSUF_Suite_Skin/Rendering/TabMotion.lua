@@ -52,7 +52,7 @@ local function Selected(tab) Update(tab, true) end
 local function Deselected(tab) Update(tab, false) end
 
 function Tabs.Track(tab)
-    if Tabs.hooked[tab] then return end
+    if Tabs.hooked[tab] or Safety.HasMethod(tab, "IsPurchaseTab") then return end
     Tabs.hooked[tab] = true
     for index = 1, #methods do
         local method = methods[index]

@@ -49,9 +49,9 @@ end
 -- optional action (a sample state) runs on the other button.
 local function Handle(preview, frame, id, section, key, action, actionOnLeft)
     preview.handles[id] = preview.handles[id] or frame
-    local function Open()
+    local function Open(mouseButton)
         Select(preview, id, frame)
-        if preview.OnSelect(id, key, frame) then return end
+        if preview.OnSelect(id, key, frame, mouseButton) then return end
         return Jump(preview.ctx, section, key)
     end
     preview.links[frame] = Open
@@ -59,7 +59,8 @@ local function Handle(preview, frame, id, section, key, action, actionOnLeft)
     frame:SetScript("OnClick", function(_, mouseButton)
         local rightClick = mouseButton == "RightButton"
         if action and rightClick ~= (actionOnLeft == true) then return action() end
-        return Open()
+        if rightClick and preview.OnContext and preview.OnContext(id, frame) then return end
+        return Open(mouseButton)
     end)
 end
 
@@ -142,11 +143,14 @@ local function SampleAction(preview, skin, parent, x, kind)
     native:SetFrameLevel(cell:GetFrameLevel() + 1)
     native:EnableMouse(false)
     native:Hide()
-    if not template then native:SetNormalTexture("Interface\\Buttons\\UI-Panel-BiggerButton-Up") end
+    if not template then
+        native:SetNormalTexture(kind == "minimize" and "Interface\\Buttons\\UI-Panel-SmallerButton-Up"
+            or "Interface\\Buttons\\UI-Panel-BiggerButton-Up")
+    end
     local glyph = CreateFrame("Button", nil, cell)
     glyph:SetFrameLevel(cell:GetFrameLevel() + 3)
     local record = { cell = cell, kind = kind, glyph = glyph, id = ACTION_IDS[kind] }
-    local nativeLook = not preview.forever
+    local nativeLook = preview.forever and false or "caption"
     local function Paint()
         local state = record.down and "pushed" or record.hover and "highlight" or "normal"
         local custom = skin.WindowActionSkin.PaintCaption(cell, record.kind, state, nativeLook)
@@ -227,6 +231,11 @@ local function BuildScroll(preview, skin, parent)
         if not row.skinPreviewLabel then
             row.skinPreviewLabel = Label(preview, row, item.label, 2, -3, 4)
             PaintLabel(preview.labels[#preview.labels], skin, PreviewFont(skin))
+            row:EnableMouse(true)
+            row:SetScript("OnMouseUp", function(_, button)
+                if button == "RightButton" and preview.OnContext and preview.OnContext("nav", parent) then return end
+                if button == "LeftButton" then preview.links[parent](button) end
+            end)
         end
         P.SetTranslatedText(row.skinPreviewLabel, Tr(item.label))
     end)
@@ -278,10 +287,12 @@ local function ApplyPresence(preview, skin)
     if window then shown = SkinShown(skin) else shown = preview.samples.Shown(preview, skin) end
     preview.shell:SetShown(window and shown and not preview.closed)
     preview.offNote:SetShown(not shown)
+    local styleBar = preview.actionBar ~= nil and preview.scope == "style"
     local controls = window and preview.scope ~= "style" and WindowControlsShown(skin)
     preview.handles.minimize:SetShown(controls)
     preview.handles.maximize:SetShown(controls)
-    if preview.actionBar then preview.actionBar:SetShown(window and shown and preview.scope == "style") end
+    preview.handles.close:SetShown(window and shown and not styleBar)
+    if preview.actionBar then preview.actionBar:SetShown(window and shown and styleBar) end
 end
 
 local function RefreshInteraction(preview, skin)
@@ -472,10 +483,13 @@ local function AddTitleButtons(preview, skin)
     end)
 end
 
--- The skin paints Blizzard's own window buttons (WindowActionSkin): three
--- cells under the window show them as the game paints them, on both clients.
+-- The skin paints Blizzard's own window buttons (WindowActionSkin): on Style,
+-- three cells sit right in the sample window's title bar on both clients.
 local function AddActionSamples(preview, skin)
-    local bar = CreateFrame("Frame", nil, preview.section)
+    local bar = CreateFrame("Frame", nil, preview.shell)
+    bar:SetSize(82, 24)
+    bar:SetPoint("TOPRIGHT", preview.shell, "TOPRIGHT", -8, -6)
+    bar:SetFrameLevel(preview.shell:GetFrameLevel() + 3)
     preview.actionBar = bar
     SampleAction(preview, skin, bar, 0, "minimize")
     SampleAction(preview, skin, bar, 29, "maximize")
@@ -525,12 +539,16 @@ local function BindGripGesture(preview, grip)
         grip:SetScript("OnUpdate", WhilePressed)
     end)
     grip:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" then
+            if not P.Combat() and grip:IsMouseOver() and preview.OnContext then preview.OnContext("grip", grip) end
+            return
+        end
         local drag = preview.gripDrag
         if button ~= "LeftButton" or not drag then return end
         TestGripDrag(preview)
         StopGripDrag(preview, grip)
         if drag.moved or P.Combat() or not grip:IsMouseOver() then return end
-        preview.links[grip]()
+        preview.links[grip](button)
     end)
     grip:SetScript("OnHide", function() StopGripDrag(preview, grip) end)
 end
@@ -612,10 +630,6 @@ local function Layout(preview, fallbackWidth)
     local bottom = top + scale * preview.samples.Layout(preview, 0, stageWidth)
     if preview.stage == "window" then
         bottom = top + preview.shellHeight * scale
-        if preview.actionBar and preview.scope == "style" then
-            Place(preview.actionBar, section, 16 + preview.shellWidth * scale - 82, -bottom - 8, 82, 24)
-            bottom = bottom + 32
-        end
     end
     preview.offNote:ClearAllPoints()
     preview.offNote:SetPoint("TOPLEFT", section, "TOPLEFT", 16, -top)
@@ -634,7 +648,7 @@ end
 -- What a change shows: the window comes back, and the state its part needs.
 local function OnThemeChanged(owner, skin, domain, key)
     if domain == "windowAction" then
-        if key == "glyphMode" then RevealSample(owner) end
+        RevealSample(owner)
     elseif key == "hoverStyle" or key == "hoverIntensity" or key == "hover" then
         RevealSample(owner, "controls")
         owner.hoverSample:LockHighlight()
@@ -751,7 +765,10 @@ function P.BuildSkinPreview(ctx, header, skin, width)
         Select(preview, "stage")
         return preview.OnSelect("stage")
     end
-    section:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then preview.links[section]() end end)
+    section:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" and preview.OnContext then preview.OnContext("stage", section)
+        elseif button == "LeftButton" then preview.links[section](button) end
+    end)
     preview.shell = Element(preview, skin, preview.canvas, "shell", "shell", "shape", "geometry.family")
     preview.title = Label(preview, preview.shell, DEFAULT_TITLE, 8, -10, 92, "title")
     preview.offNote = section:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")

@@ -70,13 +70,14 @@ local function Create(button, kind)
     local state = { button = button, cell = cell, art = art }
     cache[button] = state
     state.refresh = function() Paint(state, true) end
+    local owned = NS.SuiteOwnership ~= nil and NS.SuiteOwnership.IsOptionsSurface(button) == true
     button:HookScript("OnEnter", function(b) Event(b, true) end)
     button:HookScript("OnLeave", function(b) Event(b, false, false) end)
     button:HookScript("OnMouseDown", function(b) Event(b, nil, true) end)
     button:HookScript("OnMouseUp", function(b) Event(b, nil, false) end)
-    S.HookScript(button, "OnHide", function(b) Event(b, false, false) end)
-    S.HookScript(button, "OnSizeChanged", function(b) Event(b, nil, nil, true) end)
-    S.HookScript(button, "OnShow", Shown)
+    S.HookScript(button, "OnHide", function(b) Event(b, false, false) end, owned)
+    S.HookScript(button, "OnSizeChanged", function(b) Event(b, nil, nil, true) end, owned)
+    S.HookScript(button, "OnShow", Shown, owned)
     W.WatchEnabled(button, EnabledChanged)
     return state
 end

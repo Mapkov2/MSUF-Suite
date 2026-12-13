@@ -30,8 +30,10 @@ local SHELL_SPEC = { role = "shell", radius = 8, inset = 0 }
 local PAGE_SHELL_SPEC = { role = "panel", radius = 8, inset = 0 }
 local SPELL_BOOK_SPEC = { role = "panel", radius = 8, inset = 3 }
 local PREVIEW_SPEC = { role = "popup", radius = 6, inset = 0 }
-local LIST_CARD_SPEC = { role = "card", radius = 6, inset = 1, listItem = true }
-local SPELL_BUTTON_SPEC = { role = "panel", radius = 6, inset = 1 }
+-- Native spell rows are pooled. Leave their click, drag and visibility
+-- scripts with SpellBookItemButtonMixin on every rank and page.
+local LIST_CARD_SPEC = { role = "card", radius = 6, inset = 1, listItem = true, interactive = false, motion = false }
+local SPELL_BUTTON_SPEC = { role = "panel", radius = 6, inset = 1, interactive = false, motion = false }
 local DROPDOWN_SPEC = { role = "button", shape = "round", radius = 6, inset = 2 }
 local WINDOW_BUTTON_SPEC = { role = "button", shape = "round", radius = 6, inset = 2 }
 local PREVIOUS_PAGE_SPEC = { role = "button", shape = "round", radius = 6, inset = 3 }

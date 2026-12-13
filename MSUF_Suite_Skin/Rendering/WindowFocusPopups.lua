@@ -36,7 +36,7 @@ end
 
 local function Hidden(frame)
     openMenus[frame] = nil
-    if records[frame] then records[frame].observing = nil end
+    if records[frame] then records[frame].observing, records[frame].pending = nil, nil end
     if shown[frame] then
         shown[frame], visible[frame] = nil, nil
         Changed()
@@ -54,17 +54,26 @@ local function Acquired(menu)
         record = {}
         records[menu] = record
     end
-    record.modern, record.lease = true, nil
     if not record.observing then
-        -- Acquired precedes native positioning and Show. Pool reset removes
-        -- scripts, so every lease renews these shared callbacks.
-        Safety.HookScript(menu, "OnShow", Shown)
-        Safety.HookScript(menu, "OnSizeChanged", Moved)
-        Safety.HookScript(menu, "OnHide", Hidden)
+        -- Forever 71346 Menu.lua:1325 calls SetSize inside the protected
+        -- category pick. A missing OnSizeChanged would install setter hooks
+        -- on this pooled proxy. Only follow existing XML visibility handlers.
+        if Safety.Read(menu, "GetScript", "OnShow") then
+            Safety.HookScript(menu, "OnShow", Shown)
+        else
+            record.pending = true
+            if active then Changed() end
+        end
+        if Safety.Read(menu, "GetScript", "OnHide") then Safety.HookScript(menu, "OnHide", Hidden) end
         record.observing = true
     end
     openMenus[menu] = record
     Shown(menu)
+end
+
+-- QueueGeometry runs after the menu has completed its own layout.
+local function MenuChanged()
+    if active and next(openMenus) then Changed() end
 end
 
 local function Opened(manager, _, description)
@@ -73,6 +82,8 @@ local function Opened(manager, _, description)
         descriptions[description] = true
         description:AddMenuAcquiredCallback(Acquired)
         description:AddMenuReleasedCallback(Hidden)
+        description:AddMenuResponseCallback(MenuChanged)
+        description:AddMenuChangedCallback(MenuChanged)
     end
     Acquired(manager:GetOpenMenu())
 end
@@ -88,18 +99,27 @@ EnsureMenuHooks = function()
     hooksecurefunc(manager, "OpenContextMenu", Opened)
 end
 
-function Popups.Track(frame)
+local function TrackStatic(frame)
     if not active or not frame or Safety.IsForbidden(frame) or not Safety.HasMethod(frame, "HookScript") then return end
-    if records[frame] and records[frame].modern then Acquired(frame) return end
     if not records[frame] then
         records[frame] = {}
         Safety.HookScript(frame, "OnShow", Shown)
         Safety.HookScript(frame, "OnHide", Hidden)
-        Safety.HookScript(frame, "OnSizeChanged", Moved)
-        if Safety.HasMethod(frame, "SetPoint") then hooksecurefunc(frame, "SetPoint", Moved) end
-        if Safety.HasMethod(frame, "SetScale") then hooksecurefunc(frame, "SetScale", Moved) end
+        -- GameDialog can confirm purchases. Never use native layout setters
+        -- as a fallback here. Show schedules a read after placement and
+        -- StaticPopup_Show also rediscovers dialogs that are already open.
+        if Safety.Read(frame, "GetScript", "OnSizeChanged") then
+            Safety.HookScript(frame, "OnSizeChanged", Moved)
+        end
     end
     Shown(frame)
+end
+
+-- Only the primary legacy UIDropDownMenu list reaches FocusVeil. Modern
+-- menus may arrive there before OpenMenu returns, even without a compositor.
+local function TrackMenu(menu)
+    if not Safety.Public(menu) or not menu then return end
+    if menu == Safety.Field(_G, "DropDownList1") then TrackStatic(menu) else Acquired(menu) end
 end
 
 function Popups.Discover()
@@ -107,8 +127,8 @@ function Popups.Discover()
     EnsureMenuHooks()
     if menuManager then Acquired(menuManager:GetOpenMenu()) end
     for frame in pairs(openMenus) do Shown(frame) end
-    for index = 1, #names do Popups.Track(Safety.Field(_G, names[index])) end
-    Popups.Track(NS.FocusVeil.menu)
+    for index = 1, #names do TrackStatic(Safety.Field(_G, names[index])) end
+    TrackMenu(NS.FocusVeil.menu)
 end
 
 local function CouldCover(state, frame)
@@ -119,6 +139,13 @@ local function CouldCover(state, frame)
 end
 
 function Popups.Subtract(state)
+    -- Reset proxies without an OnShow slot become visible after acquisition.
+    for frame, record in pairs(openMenus) do
+        if record.pending and Safety.Read(frame, "IsVisible") == true then
+            record.pending = nil
+            shown[frame] = record
+        end
+    end
     for frame, rect in pairs(shown) do
         local visibility = Safety.Read(frame, "IsVisible")
         if visibility == false then
@@ -140,7 +167,7 @@ function Popups.Subtract(state)
 end
 
 local function MenuOpened(lease, _, menu)
-    if Safety.IsCompositorManaged(menu) then Acquired(menu) else Popups.Track(menu) end
+    TrackMenu(menu)
     if records[menu] then records[menu].lease = lease end
 end
 

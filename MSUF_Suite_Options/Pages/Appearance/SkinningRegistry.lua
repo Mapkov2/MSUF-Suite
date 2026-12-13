@@ -92,11 +92,7 @@ local function RetiredParts()
 end
 
 -- Settings left out: { code, user-facing reason, keys }.
-local function DroppedTable() return {
-    { "L1", "Older window opacity setting; the look and Glass and surfaces set window opacity now. Older profiles keep their value.",
-        "skin:theme.shellOpacity skin:theme.panelOpacity skin:theme.controlOpacity skin:theme.borderOpacity",
-    },
-} end
+local function DroppedTable() return {} end
 -- Condition texts (setting field hint; when-codes reuse them).
 local function HintTable() return {
     lookAll = { kind = "warning", text = "Choosing a style also restyles every enabled Suite module." },
@@ -167,6 +163,11 @@ local function Labels1() return {
     ["skin:color.borderSoft"] = "Soft border",
     ["skin:color.card"] = "Card",
     ["skin:theme.windowFocusDimming"] = "Dim inactive windows",
+    ["skin:theme.solidSurfaces"] = "Solid backgrounds",
+    ["skin:theme.shellOpacity"] = "Window opacity",
+    ["skin:theme.panelOpacity"] = "Content opacity",
+    ["skin:theme.controlOpacity"] = "Controls opacity",
+    ["skin:theme.borderOpacity"] = "Border opacity",
     ["skin:theme.materialDepth"] = "Surface depth",
     ["skin:theme.gradient"] = "Shaded surfaces",
     ["skin:theme.gradientDirection"] = "Light direction",

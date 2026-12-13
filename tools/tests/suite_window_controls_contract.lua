@@ -34,6 +34,12 @@ local function Frame(name, parent, kind)
         scale = 1, width = 600, height = 500, left = 100, top = 800,
         movable = true, scripts = {}, hooks = {},
     }
+    -- ContainerFrame.xml, BankFrame.xml and Blizzard_PlayerSpellsFrame.xml
+    -- install native visibility handlers before addon discovery.
+    if name == "PlayerSpellsFrame" or name == "BankFrame" or name == "ContainerFrameCombinedBags"
+        or name and name:match("^ContainerFrame%d+$") then
+        frame.scripts.OnShow, frame.scripts.OnHide = function() end, function() end
+    end
     function frame:GetName() return self.name end
     function frame:GetParent() return self.parent end
     function frame:SetParent(parent) self.parent = parent end

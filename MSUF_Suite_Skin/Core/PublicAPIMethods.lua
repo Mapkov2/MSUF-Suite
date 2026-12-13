@@ -143,7 +143,16 @@ end
 local function RequestSpec(facade, target, aspect, make, options)
     local scope = GetScope(facade)
     if scope and scope.client.name == "MidnightSimpleUnitFrames" then
-        return RequestVisual(facade, target, aspect, { aspect = aspect, make = make, options = options }, true, true)
+        if NS.Safety.Public(target) and target ~= nil then
+            local entry = scope.targets[target]
+            local req = entry and entry[aspect]
+            if req and req.make then
+                req.make, req.options = make, options
+                return RequestVisual(facade, target, aspect, req, true, true)
+            end
+            return RequestVisual(facade, target, aspect, { aspect = aspect, make = make, options = options }, true, true)
+        end
+        return RequestVisual(facade, target, aspect, make(facade, options), true)
     end
     return RequestVisual(facade, target, aspect, make(facade, options), true)
 end

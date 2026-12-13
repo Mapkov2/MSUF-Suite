@@ -134,6 +134,7 @@ local ns = {
         Public = function(value) return value ~= "secret" end,
         IsForbidden = function(frame) return frame == UIErrorsFrame and forbiddenErrors end,
         Isolated = function(callback) return callback end,
+        HookScript = Widget.HookScript,
         CreateChildFrame = function(kind, parent)
             assert(kind == "Button" and parent ~= UIParent, "the launcher became a separate root")
             return New(parent)

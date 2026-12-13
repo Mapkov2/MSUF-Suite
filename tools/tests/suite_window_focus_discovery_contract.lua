@@ -30,6 +30,8 @@ local body = [======[
     local loader
     if helper then helper:close(); Load("Rendering/WindowFocusDiscovery.lua"); loader = H.frames[#H.frames] end
     local character = Native("CharacterFrame", 100, 100, 400, 500)
+    -- Exercise the native handler path, including duplicate registration.
+    character:SetScript("OnShow", function() end)
     character.explicitProtected, character.protected = true, true
     local friend = Native("FriendsFrame", 550, 100, 400, 500)
     local social = Native("SocialUIFrame", 950, 100, 400, 500)

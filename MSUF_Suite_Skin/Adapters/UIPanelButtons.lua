@@ -46,7 +46,7 @@ local artKitMixins = {
 }
 local STATIC_POPUP_SPEC = {
     role = "button", activeRole = "buttonPrimary", useControlShape = true,
-    pillHeight = 20, inset = 1, allowImplicitProtected = true,
+    pillHeight = 20, inset = 1, allowImplicitProtected = true, interactive = false, motion = false,
 }
 -- ControlSkin owns the native slice lists for each button kind. Only the
 -- immutable visual spec is shared; each show still repairs the live regions.

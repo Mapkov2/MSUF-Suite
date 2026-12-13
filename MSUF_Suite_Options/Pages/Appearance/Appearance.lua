@@ -312,10 +312,15 @@ local function BuildHUD(ctx, b, skin)
 end
 
 local MATERIAL_SPECS = {
+    { "Solid backgrounds", "solidSurfaces", "toggle" },
+    { "Window opacity", "shellOpacity", "slider", nil, 0.35, 1, 0.05 },
+    { "Content opacity", "panelOpacity", "slider", nil, 0.35, 1, 0.05 },
+    { "Controls opacity", "controlOpacity", "slider", nil, 0.35, 1, 0.05 },
+    { "Border opacity", "borderOpacity", "slider", nil, 0, 1, 0.05 },
+    { "Surface depth", "materialDepth", "slider", nil, 0, 1, 0.05 },
     { "Shaded surfaces", "gradient", "toggle" },
     { "Light direction", "gradientDirection", "dropdown", { "VERTICAL", "HORIZONTAL" } },
     { "Shading strength", "gradientStrength", "slider", nil, 0, 1, 0.05 },
-    { "Surface depth", "materialDepth", "slider", nil, 0, 1, 0.05 },
 }
 
 local function BuildMaterial(ctx, b, skin)
@@ -323,10 +328,17 @@ local function BuildMaterial(ctx, b, skin)
     for _, spec in ipairs(MATERIAL_SPECS) do
         ConfigRow(skin, material, "material", spec[1], "theme", spec[2], spec[3], spec[4], spec[5], spec[6], spec[7],
             skin.Theme.SetAppearance)
-    end
-    for index = 2, 3 do
-        material[index].unavailable = function()
-            if not skin.DB.theme.gradient then return Tr("Requires shaded surfaces.") end
+        local row = material[#material]
+        if spec[2] == "solidSurfaces" then
+            row.tooltip = Tr("Removes window and panel translucency for a solid, opaque look.")
+        elseif spec[2] == "shellOpacity" or spec[2] == "panelOpacity" or spec[2] == "controlOpacity" then
+            row.unavailable = function()
+                if skin.DB.theme.solidSurfaces == true then return Tr("Disabled while Solid backgrounds is on.") end
+            end
+        elseif spec[2] == "gradientDirection" or spec[2] == "gradientStrength" then
+            row.unavailable = function()
+                if not skin.DB.theme.gradient then return Tr("Requires shaded surfaces.") end
+            end
         end
     end
     Section(ctx, b, "material", "Glass and surfaces",

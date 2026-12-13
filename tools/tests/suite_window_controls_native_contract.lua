@@ -370,6 +370,9 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
                 "compact opacity title strip overlaps the native slider")
             Check(not controls.minimize, "opacity popup gained a minimize button")
         end
+        if name == "ChatConfigFrame" then
+            Check(not controls.minimize, "ChatConfigFrame gained a floating minimize button")
+        end
         if name == "HelpFrame" then
             local point = controls.grip.point
             Check(point[1] == "TOPRIGHT" and point[3] == "BOTTOMRIGHT" and point[4] == 0 and point[5] == 0,
@@ -494,6 +497,80 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         local unreviewed = Frame("ProfessionsFrame", UIParent)
         _G.ProfessionsFrame, unreviewed.protected = unreviewed, true
         Check(not W.Attach(unreviewed, "secureProfessionBook"), "unreviewed retail profession protection was bypassed")
+
+        -- CommunitiesFrame disables MinimizeButton on Find a Community, Guild Finder
+        -- and Invitation modes without hiding MaximizeMinimizeFrame. The drawn
+        -- toggleCell must mirror IsEnabled() live without adding OnEnable/OnDisable scripts.
+        local prevComm, prevCommPanel = CommunitiesFrame, UIPanelWindows.CommunitiesFrame
+        local comm = Frame("CommunitiesFrame", UIParent)
+        comm.width, comm.height = 814, 426
+        comm.NineSlice = Frame(nil, comm)
+        comm.NineSlice:SetFrameLevel(500)
+        comm.CloseButton = Frame(nil, comm, "Button")
+        comm.CloseButton:SetSize(24, 24)
+        comm.CloseButton.left, comm.CloseButton.top = comm.left + comm.width - 24, comm.top
+        function comm.CloseButton:GetEffectiveScale() return comm:GetEffectiveScale() end
+        local toggle = Frame(nil, comm)
+        local maxBtn, minBtn = Frame(nil, toggle, "Button"), Frame(nil, toggle, "Button")
+        maxBtn.shown, maxBtn.enabled, minBtn.enabled = false, true, true
+        for _, btn in ipairs({ maxBtn, minBtn }) do
+            function btn:IsEnabled() return self.enabled end
+            function btn:SetEnabled(value) self.enabled = value == true end
+            function btn:Enable() self.enabled = true end
+            function btn:Disable() self.enabled = false end
+        end
+        toggle.MaximizeButton, toggle.MinimizeButton = maxBtn, minBtn
+        comm.MaximizeMinimizeFrame = toggle
+        CommunitiesFrame, UIPanelWindows.CommunitiesFrame = comm, { area = "left", pushable = 1 }
+        local prevTheme = NS.Theme.GetColor
+        local themeColors = {
+            text = { 0.93, 0.96, 1.0, 1.0 },
+            disabled = { 0.46, 0.51, 0.59, 0.82 },
+            danger = { 0.8, 0.2, 0.2, 1.0 },
+        }
+        NS.Theme.GetColor = function(role)
+            local c = themeColors[role] or themeColors.text
+            return c[1], c[2], c[3], c[4]
+        end
+        Check(W.Attach(comm, "comm-toggle"), "CommunitiesFrame did not attach")
+        local cState = W.states[comm]
+        local cell = cState.toggleCell
+        Check(cell and cell.shown and cState.minimize and cState.minimize.shown,
+            "CommunitiesFrame lacks toggleCell or minimize cell")
+        Check(not minBtn.hooks.OnEnable and not minBtn.hooks.OnDisable
+            and not maxBtn.hooks.OnEnable and not maxBtn.hooks.OnDisable,
+            "size toggle added OnEnable/OnDisable scripts instead of method hooks")
+        local bar, fill = cell.textures[2], cell.textures[1]
+        Check(bar and math.abs(bar.color[1] - 0.93) < 0.001,
+            "enabled CommunitiesFrame toggleCell did not paint with active text color")
+        for _, fn in ipairs(minBtn.hooks.OnEnter or {}) do fn(minBtn) end
+        Check(fill.color[4] > 0, "hovered enabled toggleCell did not show hover fill")
+        minBtn:SetEnabled(false)
+        Check(math.abs(bar.color[1] - 0.46) < 0.001 and fill.color[4] == 0,
+            "disabled CommunitiesFrame MinimizeButton stayed active or kept hover fill")
+        local paints = 0
+        local origSetColor = bar.SetColorTexture
+        function bar:SetColorTexture(...) paints = paints + 1; return origSetColor(self, ...) end
+        minBtn:SetEnabled(false)
+        Check(paints == 0, "redundant SetEnabled(false) repainted already-disabled toggleCell")
+        bar.SetColorTexture = origSetColor
+        -- FollowPanels must stay in sync and grip/minimize must still work while disabled.
+        UpdateUIPanelPositions(comm)
+        Check(math.abs(bar.color[1] - 0.46) < 0.001, "panel reflow lost disabled toggleCell state")
+        cursorX, cursorY = 500, 500
+        cState.grip.scripts.OnMouseDown(cState.grip, "LeftButton")
+        cursorX, cursorY = 400, 600
+        cState.grip.scripts.OnUpdate(cState.grip)
+        cState.grip.scripts.OnMouseUp(cState.grip)
+        Check(comm.scale < 1, "disabled compact toggle prevented scaling CommunitiesFrame smaller via grip")
+        minBtn:SetEnabled(true)
+        Check(math.abs(bar.color[1] - 0.93) < 0.001,
+            "re-enabling CommunitiesFrame MinimizeButton did not restore active color")
+        comm:Hide()
+        W.DisableOwner("comm-toggle")
+        NS.DB.windowControls.scales.CommunitiesFrame = nil
+        NS.Theme.GetColor = prevTheme
+        CommunitiesFrame, UIPanelWindows.CommunitiesFrame = prevComm, prevCommPanel
     end
 end
 print("Native window controls: " .. checks .. " checks passed")

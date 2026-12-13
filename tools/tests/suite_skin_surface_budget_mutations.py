@@ -18,7 +18,7 @@ CASES = [
      'if false and state.visible == (visible == true) and IsPaintCurrent(state)',
      "unchanged visibility budget exceeded"),
     ("eager-palette", "Rendering/PaletteMotion.lua",
-     'record = { state = state, to = {}, palette = true }',
+     'record = { state = state, to = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, palette = true }',
      'record = Motion.New(state, Paint, Safe, Reset)\n'
      '        record.to, record.palette = {}, true',
      "cold menu lazy motion budget exceeded"),

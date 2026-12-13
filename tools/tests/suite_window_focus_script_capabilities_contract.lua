@@ -24,6 +24,10 @@ local body=[======[
             return hook(self,event,cb)
         end
     end
+    -- These assertions check real script hooks. A supported but empty slot
+    -- uses the visibility/size fallback covered by suite_safety_hookscript.
+    for _,event in ipairs({"OnShow","OnSizeChanged"}) do mixed:SetScript(event,function() end) end
+    for _,event in ipairs({"OnShow","OnHide","OnSizeChanged"}) do sibling:SetScript(event,function() end) end
     Restrict(animation,{OnPlay=true})
     Restrict(mixed,{OnShow=true,OnSizeChanged=true})
     local continued=false

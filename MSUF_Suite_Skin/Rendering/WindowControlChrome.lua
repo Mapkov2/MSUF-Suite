@@ -479,6 +479,16 @@ local function PlaceCell(cell, anchor, width, height, level, kind)
     return cell
 end
 
+local function SyncToggleDisabled(state, cell, repaint)
+    local art = captionArt[cell]
+    local disabled = art and NativeArt.ToggleDisabled(state.sizeToggle)
+    if not art or art.disabled == disabled then return end
+    art.disabled = disabled
+    if disabled then art.hover, art.down = nil, nil end
+    if state.captionKey then state.captionKey.toggleDisabled = disabled end
+    if repaint then PaintCaption(cell) end
+end
+
 local function ToggleCell(state, anchor, width, height, level)
     local toggle = state.sizeToggle
     local maximize = Safety.Field(toggle, "MaximizeButton")
@@ -489,6 +499,7 @@ local function ToggleCell(state, anchor, width, height, level)
     local cell = DrawnCell(state, "toggleCell")
     Drive(maximize, cell)
     Drive(Safety.Field(toggle, "MinimizeButton"), cell)
+    SyncToggleDisabled(state, cell)
     return PlaceCell(cell, anchor, width, height, level, Safety.Read(maximize, "IsShown") and "maximize" or "restore")
 end
 
@@ -528,7 +539,10 @@ function Chrome.ShowCaption(state, level)
     if not cells and NS.IsCombatLocked() and state.closeCell and state.closeCell:IsShown() then
         local toggle, shown = state.sizeToggle, Safety.Read(state.sizeToggle, "IsShown") == true
         if shown then FadeNative(state, toggle) end
-        if state.toggleCell then state.toggleCell:SetShown(shown) end
+        if state.toggleCell then
+            state.toggleCell:SetShown(shown)
+            if shown then SyncToggleDisabled(state, state.toggleCell, true) end
+        end
         for target in pairs(state.nativeRoots or {}) do FadeNative(state, target) end
         return NS.CombatGate.RunOrDefer(state.replayKey, state.replayShow)
     end
@@ -782,7 +796,11 @@ function Chrome.FollowSizeToggle(state, toggle)
         end
     end
     NS.WindowControlPolicy.ObserveCaptionToggle(state, toggle, Relayout)
+    NativeArt.WatchToggleEnabled(toggle, function()
+        local cell = state.toggleCell
+        if cell and cell:IsShown() and Safety.Read(state.frame, "IsVisible") == true
+            and Safety.CanDecorate(cell, not NS.IsCombatLocked()) then
+            SyncToggleDisabled(state, cell, true)
+        end
+    end)
 end
-
--- Caption buttons share the parent of the grip: the map's border, whose
--- strata is above the map root.

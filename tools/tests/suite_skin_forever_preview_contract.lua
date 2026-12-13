@@ -313,17 +313,15 @@ local function CheckLayout(width)
     preview.section:Fire("OnSizeChanged", width)
     local stage, bar, canvas = preview.shell, preview.actionBar, preview.canvas
     local origin = canvas.points.TOPLEFT
-    local stagePoint, barPoint = stage.points.TOPLEFT, bar.points.TOPLEFT
-    assert(origin.relative == preview.section and stagePoint.relative == canvas and barPoint.relative == preview.section,
-        "sample coordinates no longer share the preview section")
+    local stagePoint, barPoint = stage.points.TOPLEFT, bar.points.TOPRIGHT
+    assert(origin.relative == preview.section and stagePoint.relative == canvas and barPoint.relative == stage,
+        "sample coordinates no longer anchor the window buttons inside the title bar")
     local left, top = origin.x + stagePoint.x, -origin.y - stagePoint.y
-    local barTop = -barPoint.y
     assert(top >= preview.stageTop and top > 0, "sample overlaps the reserved top of the stage")
     assert(left >= 0 and left + stage:GetWidth() <= width, "the sample window exceeds its section")
-    assert(barTop > top + stage:GetHeight() and barTop + bar:GetHeight() < preview.section:GetHeight(),
-        "the window buttons sample left its place")
-    assert(barPoint.x + bar:GetWidth() <= left + stage:GetWidth(),
-        "the window buttons sample is outside the window's width")
+    assert(bar:GetWidth() <= stage:GetWidth() and -barPoint.y >= 0 and -barPoint.y + bar:GetHeight() <= 35,
+        "the window buttons sample left the title bar")
+    assert(barPoint.x <= 0, "the window buttons sample is outside the window's right edge")
 end
 CheckLayout(280)
 assert(preview.nav.points.TOPLEFT.x == preview.card.points.TOPLEFT.x)

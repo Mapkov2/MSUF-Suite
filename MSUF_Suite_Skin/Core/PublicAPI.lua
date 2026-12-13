@@ -93,30 +93,35 @@ local specFlags = { "active", "forceEdge", "listItem", "slice", "useControlShape
 -- Whitelist only declarative rendering values.  Public callers cannot pass
 -- region arrays, callbacks, functions, internal owner tokens, or the reviewed
 -- allowImplicitProtected exception used by a few built-in Blizzard adapters.
+local rawget, type = rawget, type
 local function SanitizeSpec(source)
     local spec = { allowImplicitProtected = false }
     if not Public(source) or type(source) ~= "table" then return spec end
-    local role = OptionValue(source, "role")
-    local activeRole = OptionValue(source, "activeRole")
-    local shape = OptionValue(source, "shape")
-    if materialRoles[role] then spec.role = role end
-    if materialRoles[activeRole] then spec.activeRole = activeRole end
-    if shapes[shape] then spec.shape = shape end
-    spec.inset = ClampOption(OptionValue(source, "inset"), -16, 32)
-    spec.radius = ClampOption(OptionValue(source, "radius"), 4, 12)
-    spec.border = ClampOption(OptionValue(source, "border"), 0, 2)
-    spec.pillHeight = ClampOption(OptionValue(source, "pillHeight"), 20, 32)
+    local role = rawget(source, "role")
+    if Public(role) and role ~= nil and materialRoles[role] then spec.role = role end
+    local activeRole = rawget(source, "activeRole")
+    if Public(activeRole) and activeRole ~= nil and materialRoles[activeRole] then spec.activeRole = activeRole end
+    local shape = rawget(source, "shape")
+    if Public(shape) and shape ~= nil and shapes[shape] then spec.shape = shape end
+    local inset = rawget(source, "inset")
+    if Public(inset) and inset ~= nil then spec.inset = ClampOption(inset, -16, 32) end
+    local radius = rawget(source, "radius")
+    if Public(radius) and radius ~= nil then spec.radius = ClampOption(radius, 4, 12) end
+    local border = rawget(source, "border")
+    if Public(border) and border ~= nil then spec.border = ClampOption(border, 0, 2) end
+    local pillHeight = rawget(source, "pillHeight")
+    if Public(pillHeight) and pillHeight ~= nil then spec.pillHeight = ClampOption(pillHeight, 20, 32) end
     for index = 1, #specFlags do
         local key = specFlags[index]
-        local value = OptionValue(source, key)
-        if type(value) == "boolean" then spec[key] = value end
+        local value = rawget(source, key)
+        if type(value) == "boolean" and Public(value) then spec[key] = value end
     end
     local keepGlassFill = rawget(source, "keepGlassFill")
     if type(keepGlassFill) == "boolean" and Public(keepGlassFill) then spec.keepGlassFill = keepGlassFill end
-    local motion = OptionValue(source, "motion")
-    if type(motion) == "boolean" then spec.motion = motion end
-    local group = OptionValue(source, "motionGroup")
-    if type(group) == "string" and #group <= 80 then spec.motionGroup = group end
+    local motion = rawget(source, "motion")
+    if type(motion) == "boolean" and Public(motion) then spec.motion = motion end
+    local group = rawget(source, "motionGroup")
+    if type(group) == "string" and Public(group) and #group <= 80 then spec.motionGroup = group end
     return spec
 end
 
@@ -217,8 +222,6 @@ local function TargetEntry(scope, target, needsRegions, checked)
     entry = {
         owner = {},
         scope = scope, target = target,
-        pendingKey = "public-target:" .. scope.key .. ":" .. tostring(target),
-        dependencies = WeakSet(),
     }
     scope.targets[target] = entry
     if scope.outcomes then scope.outcomes[target] = nil end
@@ -234,7 +237,12 @@ local function ClaimDependency(entry, target)
     local owner = ExistingOwner(target)
     if owner and owner ~= entry.owner then return false, "already-owned" end
     claims[target] = entry
-    entry.dependencies[target] = true
+    local deps = entry.dependencies
+    if not deps then
+        deps = WeakSet()
+        entry.dependencies = deps
+    end
+    deps[target] = true
     return true
 end
 
@@ -252,8 +260,9 @@ local function ClaimParts(entry, parts)
         if surface and surface.visible ~= false and not (previous and previous[part]) then return false, "already-owned" end
     end
     if previous then
+        local deps = entry.dependencies
         for part in pairs(previous) do
-            if not parts[part] and claims[part] == entry and not entry.dependencies[part] then claims[part] = nil end
+            if not parts[part] and claims[part] == entry and not (deps and deps[part]) then claims[part] = nil end
         end
     end
     for part in pairs(parts) do claims[part] = entry end
@@ -354,10 +363,12 @@ local function CleanupEntry(entry)
 end
 
 local function DropEntry(scope, target, entry)
-    NS.CombatGate.Cancel(entry.pendingKey)
+    if entry.pendingKey then NS.CombatGate.Cancel(entry.pendingKey) end
     if claims[target] == entry then claims[target] = nil end
-    for dependency in pairs(entry.dependencies or {}) do
-        if claims[dependency] == entry then claims[dependency] = nil end
+    if entry.dependencies then
+        for dependency in pairs(entry.dependencies) do
+            if claims[dependency] == entry then claims[dependency] = nil end
+        end
     end
     if entry.parts then
         for part in pairs(entry.parts) do if claims[part] == entry then claims[part] = nil end end
@@ -383,7 +394,7 @@ ReleaseEntry = function(scope, target, entry)
     return true, "released"
 end
 
-local function ApplyControl(target, entry)
+local function ApplyControl(target, entry, trustedChecked)
     local control = entry.control
     if not control then return true end
     local method
@@ -418,7 +429,7 @@ local function ApplyControl(target, entry)
         method = ControlSkin.ApplySearchBox
     end
     if not method then return false, "unsupported-control" end
-    local state, reason = method(target, entry.owner, control.spec)
+    local state, reason = method(target, entry.owner, control.spec, trustedChecked)
     if not state then return false, reason or "unsupported-control" end
     return true
 end
@@ -457,8 +468,10 @@ local function Shown(target)
 end
 
 -- Callers check showHooks first: one hook per target, all with one handler.
+-- Every caller proved target belongs to MSUF's own MSUF2_Window options surface.
+local IsSecretValue = issecretvalue
 local function HookShow(target)
-    NS.Safety.HookScript(target, "OnShow", Shown)
+    NS.Safety.HookScript(target, "OnShow", Shown, true)
     showHooks[target] = true
 end
 
@@ -469,9 +482,12 @@ end
 -- their first OnShow.
 local function DeferHidden(scope, target, entry)
     if entry.release or not (entry.surface or entry.control or entry.icon)
-        or scope.client.name ~= "MidnightSimpleUnitFrames"
-        or not NS.Safety.HasMethod(target, "HookScript")
-        or NS.Safety.Read(target, "IsVisible") ~= false then return false end
+        or scope.client.name ~= "MidnightSimpleUnitFrames" then return false end
+    local isVisible = NS.Safety.ReadableMethod(target, "IsVisible")
+    if not isVisible or not NS.Safety.ReadableMethod(target, "HookScript") then return false end
+    local visible = isVisible(target)
+    if not Public(visible) then return false end
+    if visible ~= false then return false end
     if not NS.SuiteOwnership.IsOptionsSurface(target) then return false end
     if not showHooks[target] then HookShow(target) end
     entry.scope, entry.pendingVisible = scope, true
@@ -482,7 +498,6 @@ end
 -- leave a hidden surface of the internal client under the options window
 -- stale for its show. A registered surface is a frame that passed CanPaint;
 -- known keeps the window answers by parent for one pass (RefreshPass).
-local IsSecretValue = issecretvalue
 local function WaitsForShow(target, known)
     local entry = claims[target]
     if not entry or entry.release or entry.scope.client.name ~= "MidnightSimpleUnitFrames" then return false end
@@ -557,17 +572,21 @@ local function ReconcileNow(scope, target, entry, checked)
         entry.control.spec.active = entry.active
     end
     entry.pendingVisible = nil
-
+    local needsRegions = EntryNeedsRegions(entry)
+    if checked then
+        local safePaint, paintReason = SafeTarget(target, needsRegions)
+        if not safePaint then return FailEntry(scope, target, entry, paintReason) end
+    end
     -- Attach/control painters can change native state before they finish.
-    -- Retain this owner after a partial failure until cleanup really succeeds.
     entry.applied = true
+    local paintChecked = needsRegions and NS.Safety.HasMethod(target, "CreateTexture") == true
     if entry.surface then
         local surface
-        surface, reason = NS.Surface.Attach(target, entry.surface)
+        surface, reason = NS.Surface.Attach(target, entry.surface, paintChecked)
         if not surface then return FailEntry(scope, target, entry, reason or "unsupported-frame") end
     end
     local applied
-    applied, reason = ApplyControl(target, entry)
+    applied, reason = ApplyControl(target, entry, paintChecked)
     if not applied then return FailEntry(scope, target, entry, reason) end
     if entry.icon then
         local state
@@ -629,7 +648,12 @@ QueueEntry = function(scope, target, entry, checked)
                 if scope.targets[target] == entry then ReconcileEntry(scope, target, entry) end
             end
         end
-        NS.CombatGate.RunOrDefer(entry.pendingKey, entry.afterCombat)
+        local key = entry.pendingKey
+        if not key then
+            key = "public-target:" .. scope.key .. ":" .. tostring(target)
+            entry.pendingKey = key
+        end
+        NS.CombatGate.RunOrDefer(key, entry.afterCombat)
         return true, "deferred"
     end
     local applied, reason = ReconcileEntry(scope, target, entry, checked)
@@ -689,8 +713,8 @@ end
 -- sanitized once. Every caller gets its own copy: entries change their spec.
 local checkedSpecs = setmetatable({}, { __mode = "k" })
 
-local function VisualSpec(facade, options)
-    local scope = GetScope(facade)
+local function VisualSpec(facade, options, scope)
+    scope = scope or GetScope(facade)
     if not scope or scope.client.name ~= "MidnightSimpleUnitFrames" then return SanitizeSpec(options) end
     local key = type(options) == "table" and Public(options) and options
     local spec = key and checkedSpecs[key]
@@ -703,8 +727,8 @@ local function VisualSpec(facade, options)
 end
 
 local function ButtonControl(facade, options)
-    local spec = VisualSpec(facade, options)
     local scope = GetScope(facade)
+    local spec = VisualSpec(facade, options, scope)
     -- MSUF's sidebar uses the ordinary dark menu selection. Normalize older
     -- MSUF callers too, so a separately installed frame addon cannot bring
     -- back the bright blue navigation material.

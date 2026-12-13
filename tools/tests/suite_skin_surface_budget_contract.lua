@@ -89,7 +89,7 @@ local function MenuOpen()
     end
 end
 vm, kb, calls = Measure("menu-open-20-skins", MenuOpen, PrepareMenu)
-B.Limit(kb, 355, "cold menu lazy motion")
+B.Limit(kb, 305, "cold menu lazy motion")
 for _, current in ipairs(menuStates) do
     if not os.getenv("SUITE_A4_MEASURE_ONLY") then
         assert(not current.paletteMotion.channels, "idle palette allocated spring channels")
@@ -102,7 +102,7 @@ end
 vm, kb, calls = Measure("page-switch-20-selections", function()
     for index = 1, #menuTargets do assert(menuClient:SetActive(menuTargets[index], index == 1)) end
 end, PrepareSelection)
-B.Limit(calls, 720, "selection protection pass")
+B.Limit(calls, 360, "selection protection pass")
 local painted = Upvalue(probeState.refresh, "OnPalettePainted")
 local material = NS.Theme.GetMaterial("button")
 local snapshots

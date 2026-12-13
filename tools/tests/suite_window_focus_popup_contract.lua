@@ -22,6 +22,11 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         function frame:GetEffectiveScale() reads = reads + 1; return 1 end
         function frame:GetFrameStrata() reads = reads + 1; return self.strata end
         function frame:GetFrameLevel() reads = reads + 1; return self.level end
+        function frame:GetScript(event)
+            if self.freeScripts then return end
+            if event == "OnShow" or event == "OnHide" then return function() end end
+        end
+        function frame:SetSize(width, height) self.width, self.height = width, height end
         function frame:HookScript(event, callback)
             local hooks = self.hooks[event] or {}
             self.hooks[event] = hooks
@@ -56,6 +61,8 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     manager.OpenContextMenu = manager.OpenMenu
     Menu = { GetManager = function() return manager end }
     hooksecurefunc = function(target, method, callback)
+        Check(not target.modern, "native menu method was hooked before protected Search: " .. method)
+        Check(target ~= StaticPopup1, "native confirmation method was hooked before PurchaseBankTab: " .. method)
         local original = assert(target[method])
         target[method] = function(...) original(...); callback(...) end
     end
@@ -92,7 +99,10 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         Check(P.Subtract(state) and Area(state) == 240000, label)
     end
     local menu, submenu = Frame(), Frame()
+    menu.modern, submenu.modern = true, true
     local description = { root = menu, acquired = {}, released = {} }
+    function description:AddMenuChangedCallback(callback) self.changed = callback end
+    function description:AddMenuResponseCallback(callback) self.response = callback end
     function description:AddMenuAcquiredCallback(callback) self.acquired[#self.acquired + 1] = callback end
     function description:AddMenuReleasedCallback(callback) self.released[#self.released + 1] = callback end
     local function Release(frame)
@@ -101,6 +111,15 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         frame:Hide()
         frame:Reset()
     end
+    -- A single LFG window has no veil, but still opens a pooled Blizzard menu.
+    P.SetActive(false)
+    local nativeSize, inactiveChanges = menu.SetSize, changes
+    manager:OpenMenu({}, description)
+    menu:SetSize(1, 1)
+    Check(menu.SetSize == nativeSize and not menu.hooks.OnSizeChanged and changes == inactiveChanges,
+        "an inactive focus observer interfered with the native category pick")
+    Release(menu)
+    P.SetActive(true)
     manager:OpenContextMenu({}, description)
     Cut("first context-menu layout was not excluded")
     Release(menu)
@@ -123,7 +142,8 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     menu:Layout(250, 250, 0, 100)
     Clear("zero-width popup suppressed unrelated windows", 8, 10000)
     menu:Layout(250, 250, 100, 100)
-    Cut("zero-size popup did not recover after native size event")
+    description.changed()
+    Cut("zero-size popup did not recover after native menu change")
     menu.left = secret
     menu:Fire("OnSizeChanged")
     Clear("unreadable high popup suppressed a lower native window")
@@ -160,6 +180,27 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     two = State()
     Check(P.Subtract(two) and Area(two) == 230000, "reenabling lost the open root or submenu")
     Release(submenu); Release(menu)
+    -- Menu.lua:2188 and 2524. SetToDefaults frees scripts before acquisition.
+    -- A submenu can be shown later without another manager:OpenMenu call.
+    submenu.freeScripts = true
+    beforeChanges = changes
+    for _, acquired in ipairs(description.acquired) do acquired(submenu) end
+    Check(changes > beforeChanges and not next(submenu.hooks), "reset submenu needs a deferred read without script hooks")
+    submenu:Layout(350, 250, 100, 100)
+    submenu.freeScripts = nil
+    submenu:Show()
+    Cut("missing native scripts at acquire lost the shown submenu")
+    Release(submenu)
+    Clear("released submenu with late scripts left a stale exclusion")
+    -- FocusVeil may see a menu without a compositor before the manager returns.
+    local early, lease = Frame(), {}
+    early.modern = true
+    early:Layout(250, 250, 100, 100)
+    early:Show()
+    NS.menuOpened(lease, {}, early)
+    Cut("early focus menu was missed")
+    NS.menuClosed(lease, early)
+    Clear("early focus menu survived its lease")
     -- A preexisting root needs public-manager discovery, not a description callback.
     local existing = Frame()
     existing:Layout(250, 250, 100, 100); existing:Show(); manager.root = existing
@@ -170,6 +211,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local static = Frame()
     StaticPopup1 = static
     P.Discover()
+    Check(not static.hooks.OnSizeChanged, "native confirmation acquired an empty size handler")
     static:Show()
     Clear("unpositioned static popup suppressed lower native windows")
     static:Layout(250, 250, 100, 100)

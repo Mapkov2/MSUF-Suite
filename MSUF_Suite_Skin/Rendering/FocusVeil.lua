@@ -8,6 +8,11 @@ NS.FocusVeil = FocusVeil
 local WindowMenuOpened, WindowMenuClosed = function() end, function() end
 function FocusVeil.SetWindowFocusProvider(opened, closed) WindowMenuOpened, WindowMenuClosed = opened, closed end
 local Safety, Motion = NS.Safety, NS.Motion
+local function IsOptionsSurface(frame)
+    local suite = Safety.Field(_G, "MSUFSuite")
+    local bridge = type(suite) == "table" and suite.HostBridge
+    return type(bridge) == "table" and bridge.IsOptionsSurface and bridge.IsOptionsSurface(frame) == true
+end
 local combat = NS.IsCombatLocked()
 local strata = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5,
     FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
@@ -130,7 +135,7 @@ function FocusVeil.Open(lease, dropdown, menu)
     overlay:SetFrameLevel(level - 1)
     if not FocusVeil.roots[root] then
         FocusVeil.roots[root] = true
-        Safety.HookScript(root, "OnHide", RootHidden)
+        Safety.HookScript(root, "OnHide", RootHidden, IsOptionsSurface(root))
     end
     overlay:Show()
     Fade(1)

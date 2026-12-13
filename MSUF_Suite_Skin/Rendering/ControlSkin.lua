@@ -5,8 +5,9 @@ local _, NS = ...
 -- controls by owner, and can Refresh, Enable, Disable, or disable that owner.
 -- All ownership is external; this module never adds fields or scripts to the
 -- foreign frame.
+local weakKeys = { __mode = "k" }
 local ControlSkin = {
-    states = setmetatable({}, { __mode = "k" }),
+    states = setmetatable({}, weakKeys),
     owners = {},
 }
 NS.ControlSkin = ControlSkin
@@ -105,7 +106,7 @@ local function OwnerSet(owner)
     end
     local set = ControlSkin.owners[owner]
     if not set then
-        set = setmetatable({}, { __mode = "k" })
+        set = setmetatable({}, weakKeys)
         ControlSkin.owners[owner] = set
     end
     return set
@@ -131,8 +132,6 @@ local function GetState(target, kind, owner)
         state = {
             kind = kind,
             enabled = false,
-            faded = setmetatable({}, { __mode = "k" }),
-            native = kind ~= "searchBox" and {} or nil,
         }
         states[target] = state
     elseif state.kind ~= kind then
@@ -146,12 +145,17 @@ local function FadeRegion(state, region)
     if type(region) ~= "table" or type(region.SetAlpha) ~= "function" then
         return false
     end
-    if state.faded[region] == nil then
+    local faded = state.faded
+    if not faded then
+        faded = setmetatable({}, weakKeys)
+        state.faded = faded
+    end
+    if faded[region] == nil then
         local alpha = AccessibleNumber(region, "GetAlpha")
         if alpha == nil then
             return false
         end
-        state.faded[region] = alpha
+        faded[region] = alpha
     elseif state.spec.nativeTabSystem and AccessibleNumber(region, "GetAlpha") == 0 then
         return true
     end
@@ -197,13 +201,15 @@ local function ApplyCosmetics(target, state, kind, spec)
 end
 
 local function RestoreCosmetics(state)
-    for region, alpha in pairs(state.faded) do
+    local faded = state.faded
+    if not faded then return end
+    for region, alpha in pairs(faded) do
         -- Leave a cosmetic value installed after ours alone. Zero is the
         -- exact alpha this module owns and is therefore safe to restore.
         if AccessibleNumber(region, "GetAlpha") == 0 then
             region:SetAlpha(alpha)
         end
-        state.faded[region] = nil
+        faded[region] = nil
     end
 end
 
@@ -217,6 +223,10 @@ local function SnapshotButtonState(button, state)
     end
     state.nativeCaptured = true
     local native = state.native
+    if not native then
+        native = {}
+        state.native = native
+    end
     native.highlight = ReadSpecialTexture(button, "GetHighlightTexture")
     native.pushed = ReadSpecialTexture(button, "GetPushedTexture")
     native.disabled = ReadSpecialTexture(button, "GetDisabledTexture")
@@ -280,10 +290,14 @@ local function ForgetNativeStates(state)
 end
 
 local function RestoreButtonStates(button, state)
+    local surface = NS.Registry.GetSurface(button)
     if not state.nativeCaptured then
+        if state.spec and state.spec.ownedArt and surface and surface.kind == "button" then
+            SetOwnedStateAlpha(surface, 0)
+            state.ownedStateHidden = true
+        end
         return
     end
-    local surface = NS.Registry.GetSurface(button)
     local native = state.native
     if surface then
         if ReadSpecialTexture(button, "GetHighlightTexture") == surface.highlight then
@@ -354,7 +368,7 @@ local function SkinButtonSurface(button, state, active, reuseBagPaint, nativeSel
     if active == nil then active = state.requestedActive end
     if active == nil and isTab then active = DetectSelected(button) end
     return NS.Surface.SkinOwnedButton(button, state.spec, active == true,
-        isTab and state.requestedActive == nil, nativeSelection and state.spec.nativeTabSystem)
+        isTab and state.requestedActive == nil, nativeSelection and state.spec.nativeTabSystem, true)
 end
 
 local function TrackNativeAssets(button, owner)
@@ -428,13 +442,28 @@ local function ApplyButtonNow(button, owner, kind, spec)
 
     state.windowAction = false
     state.actionKind = nil
-    SnapshotButtonState(button, state)
+    local ownedArt = spec.ownedArt == true
+    if ownedArt and state.ownedStateHidden then
+        local existing = NS.Registry.GetSurface(button)
+        if existing then
+            SetOwnedStateAlpha(existing, 1)
+            existing.btnPaintGen = nil
+        end
+        state.ownedStateHidden = nil
+    end
+    if not ownedArt then SnapshotButtonState(button, state) end
     local surface, surfaceReason = SkinButtonSurface(button, state, nil, reuseBagPaint, reuseTabPaint)
-    if not surface or not AssignOwnedButtonStates(button, reuseTabPaint) then
+    if not surface then
         ForgetNativeStates(state)
         return nil, surfaceReason or "surface unavailable"
     end
-    ApplyCosmetics(button, state, kind, spec)
+    if not ownedArt and not AssignOwnedButtonStates(button, reuseTabPaint) then
+        ForgetNativeStates(state)
+        return nil, surfaceReason or "surface unavailable"
+    end
+    if not ownedArt or spec.regions or spec.nineSlices then
+        ApplyCosmetics(button, state, kind, spec)
+    end
 
     MarkApplied(state)
     return state
@@ -458,9 +487,9 @@ end
 
 -- Only genuinely unprotected controls pass during combat. Their cosmetic
 -- refresh stays on the opening/update path and needs no deferred job.
-local function RunForControl(target, allowImplicitProtected, apply, a, b, c)
+local function RunForControl(target, allowImplicitProtected, apply, a, b, c, checked)
     if not target then return nil, "invalid control" end
-    if IsProtected(target, allowImplicitProtected) then
+    if not checked and IsProtected(target, allowImplicitProtected) then
         return nil, "protected control"
     end
     if type(target.CreateTexture) ~= "function" then return nil, "invalid control" end
@@ -469,17 +498,17 @@ end
 
 local emptySpec = {}
 
-local function ApplyButtonKind(button, owner, spec, kind)
+local function ApplyButtonKind(button, owner, spec, kind, checked)
     spec = spec or emptySpec
-    return RunForControl(button, spec.allowImplicitProtected, ApplyButtonNow, owner, kind, spec)
+    return RunForControl(button, spec.allowImplicitProtected, ApplyButtonNow, owner, kind, spec, checked)
 end
 
-function ControlSkin.ApplyThreeSliceButton(button, owner, spec)
-    return ApplyButtonKind(button, owner, spec, "threeSlice")
+function ControlSkin.ApplyThreeSliceButton(button, owner, spec, checked)
+    return ApplyButtonKind(button, owner, spec, "threeSlice", checked)
 end
 
-function ControlSkin.ApplyButton(button, owner, spec)
-    return ApplyButtonKind(button, owner, spec, "button")
+function ControlSkin.ApplyButton(button, owner, spec, checked)
+    return ApplyButtonKind(button, owner, spec, "button", checked)
 end
 
 ControlSkin.ApplyUIPanelButton = ControlSkin.ApplyButton
@@ -518,12 +547,24 @@ local function RepaintButton(target, state, active, dropStaleAction, nativeSelec
     end
     state.windowAction = false
     state.actionKind = nil
+    local ownedArt = state.spec and state.spec.ownedArt == true
+    if ownedArt and state.ownedStateHidden then
+        local existing = NS.Registry.GetSurface(target)
+        if existing then
+            SetOwnedStateAlpha(existing, 1)
+            existing.btnPaintGen = nil
+        end
+        state.ownedStateHidden = nil
+    end
     -- A disabled control may have been restyled by Blizzard or another addon.
     -- Capture that current cooperative state before our textures are assigned
     -- again so the next Disable restores the latest owner, not our old skin.
-    SnapshotButtonState(target, state)
+    if not ownedArt then SnapshotButtonState(target, state) end
     local surface, reason = SkinButtonSurface(target, state, active, nil, nativeSelection)
-    if not surface or not AssignOwnedButtonStates(target) then
+    if not surface then
+        return false, reason or "surface unavailable"
+    end
+    if not ownedArt and not AssignOwnedButtonStates(target) then
         return false, reason or "surface unavailable"
     end
     return true
@@ -550,7 +591,9 @@ local function RefreshNow(target, state, active, nativeSelection)
             return false, detail
         end
     end
-    ApplyCosmetics(target, state, state.kind, state.cosmeticSpec)
+    if not (state.spec and state.spec.ownedArt == true) or state.cosmeticSpec then
+        ApplyCosmetics(target, state, state.kind, state.cosmeticSpec)
+    end
     return true
 end
 
@@ -600,7 +643,9 @@ local function EnableNow(target, state, active)
             return nil, detail
         end
     end
-    ApplyCosmetics(target, state, state.kind, state.cosmeticSpec)
+    if not (state.spec and state.spec.ownedArt == true) or state.cosmeticSpec then
+        ApplyCosmetics(target, state, state.kind, state.cosmeticSpec)
+    end
     MarkApplied(state)
     return true
 end

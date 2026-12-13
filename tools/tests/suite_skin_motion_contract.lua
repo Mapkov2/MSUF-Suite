@@ -168,6 +168,34 @@ local function Tick(count)
     end
 end
 local parent = Target("Frame", UIParent)
+-- Native item, purchase, dialog and spell actions can be reached by generic
+-- window paint before the dedicated adapter gets a chance to opt out.
+do
+    local function Passive(target, label)
+        local click = function() end
+        target:SetScript("OnClick", click)
+        local show, hide = target.Show, target.Hide
+        Check(Surface.Ensure(target, { role = "button", interactive = true }), label .. " lost its plate")
+        local plate = NS.Registry.GetSurface(target)
+        Check(plate and not plate.motion and not next(target.hooks), label .. " acquired input or visibility hooks")
+        Check(target.Show == show and target.Hide == hide and target:GetScript("OnClick") == click,
+            label .. " changed a native method or script")
+    end
+    for _, method in ipairs({ "GetSlotAndBagID", "GetBankTabID", "GetBankTypeForTabPurchase", "IsPurchaseTab",
+        "GetOwningDialog", "OnIconClick" }) do
+        local native = Target("Button", parent)
+        native[method] = function() error("painting called " .. method) end
+        Passive(native, method)
+    end
+    local row = Target("Frame", parent)
+    row.OnIconClick = Noop
+    row.Button = Target("Button", row)
+    Passive(row.Button, "spellbook icon")
+    local bank = Target("Frame", parent)
+    bank.GetActiveBankType = Noop
+    bank.PurchaseButton = Target("Button", bank)
+    Passive(bank.PurchaseButton, "Forever bank purchase")
+end
 local button = Target("Button", parent)
 local originalClick = function() end
 button:SetScript("OnClick", originalClick)
@@ -1101,6 +1129,11 @@ do
     hooksecurefunc = function(name, callback) installedHooks[name] = callback end
     Load("Rendering/TabMotion.lua")
     hooksecurefunc = previousHook
+    local purchase = Target("Button", mailbox)
+    purchase.IsPurchaseTab, purchase.SetSelected, purchase.SetTabSelected = Noop, Noop, Noop
+    NS.TabMotion.Track(purchase)
+    Check(purchase.SetSelected == Noop and purchase.SetTabSelected == Noop,
+        "bank tab acquired a selection setter hook before a purchase")
     NS.ControlSkin.Refresh = function(tab, selected)
         local log = refreshed[tab] or {}
         refreshed[tab] = log

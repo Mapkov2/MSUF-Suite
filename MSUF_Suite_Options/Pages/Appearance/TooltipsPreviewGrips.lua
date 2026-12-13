@@ -64,7 +64,7 @@ local function BarSpec(preview, handle, prefix)
         end,
         text = function(a, b)
             if fit then return Tr("H %d"):format(b or 0) end
-            return Tr("W %d · H %d"):format(Percent(a or 0), b or 0)
+            return Tr("W %d · H %d", true):format(Percent(a or 0), b or 0)
         end,
         write = function(a, b)
             local width = fit and card.Setting(prefix .. "Width") or Percent(a)

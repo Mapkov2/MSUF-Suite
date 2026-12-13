@@ -101,7 +101,7 @@ function WindowActionSkin.PaintCaption(button, kind, visualState, nativeLook)
         visual = { glyph = button:CreateTexture(nil, "OVERLAY", nil, 6) }
         captionVisuals[button] = visual
     end
-    local atlas, cell = Shared.GlyphAsset(kind, settings, not nativeLook)
+    local atlas, cell = Shared.GlyphAsset(kind, settings, not nativeLook or nativeLook == "caption")
     local size, x, y = Shared.GlyphLayout(button, kind, settings)
     local glyph = visual.glyph
     glyph:ClearAllPoints()

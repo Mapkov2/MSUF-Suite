@@ -19,57 +19,286 @@ local SHARED_SUCCESS = Hex("58C78B")
 local SHARED_WARNING = Hex("E2B85C")
 local SHARED_DANGER = Hex("E45D68")
 
-local function CuratedPalette(spec)
-    local neutral, text, action, state, line =
-        spec.neutral, spec.text, spec.action, spec.state, spec.line
-    local surface = WithAlpha(neutral[3], 0.970)
-    local raised = WithAlpha(neutral[4], 0.980)
-    local rim = WithAlpha(line[1], 0.900)
-    local disabled = WithAlpha(text[4], 0.820)
+local function CuratedPalette(packed)
+    local c = {}
+    for hex in packed:gmatch("%x+") do c[#c + 1] = Hex(hex) end
+    local surface = WithAlpha(c[3], 0.970)
+    local raised = WithAlpha(c[4], 0.980)
+    local rim = WithAlpha(c[15], 0.900)
+    local disabled = WithAlpha(c[8], 0.820)
     return {
-        background = WithAlpha(neutral[1], 0.985),
-        ink = WithAlpha(neutral[2], 0.980),
+        background = WithAlpha(c[1], 0.985),
+        ink = WithAlpha(c[2], 0.980),
         surface = surface,
         raised = raised,
         rim = rim,
-        blue = action[1],
-        accent = action[2],
-        accentBright = action[3],
-        text = text[1],
-        title = text[2],
-        muted = WithAlpha(text[3], 0.960),
-        dim = WithAlpha(text[4], 0.920),
+        blue = c[9],
+        accent = c[10],
+        accentBright = c[11],
+        text = c[5],
+        title = c[6],
+        muted = WithAlpha(c[7], 0.960),
+        dim = WithAlpha(c[8], 0.920),
         disabled = disabled,
         border = rim,
-        borderSoft = WithAlpha(line[2], 0.760),
-        card = WithAlpha(neutral[4], 0.970),
-        popup = WithAlpha(neutral[1], 0.995),
-        input = WithAlpha(neutral[1], 0.990),
+        borderSoft = WithAlpha(c[16], 0.760),
+        card = WithAlpha(c[4], 0.970),
+        popup = WithAlpha(c[1], 0.995),
+        input = WithAlpha(c[1], 0.990),
         buttonFill = raised,
         buttonFillAlt = surface,
         buttonBorder = rim,
-        iconBorder = WithAlpha(line[1], 0.920),
-        hover = WithAlpha(state[1], 0.950),
-        pressed = state[2],
-        active = WithAlpha(state[3], 0.960),
+        iconBorder = WithAlpha(c[15], 0.920),
+        hover = WithAlpha(c[12], 0.950),
+        pressed = c[13],
+        active = WithAlpha(c[14], 0.960),
         success = SHARED_SUCCESS,
         warning = SHARED_WARNING,
         blizzardYellow = SHARED_WARNING,
-        blizzardArrow = action[3],
-        blizzardExpand = action[3],
-        blizzardExpandPressed = action[2],
-        blizzardExpandHover = action[3],
-        checkmark = action[3],
-        blizzardClose = action[3],
-        blizzardClosePressed = action[2],
-        blizzardCloseHover = text[2],
+        blizzardArrow = c[11],
+        blizzardExpand = c[11],
+        blizzardExpandPressed = c[10],
+        blizzardExpandHover = c[11],
+        checkmark = c[11],
+        blizzardClose = c[11],
+        blizzardClosePressed = c[10],
+        blizzardCloseHover = c[6],
         blizzardCloseDisabled = disabled,
         danger = SHARED_DANGER,
-        accentAlt = spec.alt,
+        accentAlt = c[17],
     }
 end
 
-NS.PresetOverrides = {
+-- Four neutral layers, four text levels, three action colors, three
+-- interaction states, two structural lines and one secondary accent.
+local CURATED_SPECS = {
+    carbon = "0B0D10 111419 171B21 202630 E8ECF2 F8FAFC 9AA4B2 697383 233F69 72A7FF A7C8FF 1E3049 284C80 2A4D80 303947 242B35 AAB4C2",
+    blueprint = "0B1624 101E30 172940 203650 EEF5FC F8FBFF 9EAFBF 66798D 21486F 6AA6E8 9CC9F2 1D3B59 28577F 2A5A8C 365474 29415C 7BD0C5",
+    patina = "071312 0B1D1C 102826 183632 E9F2EF F5FAF8 96AAA4 637C75 1C4B46 4FC7B2 85E0D0 123A36 1D5D54 23655C 2D514B 213D39 D49A62",
+    moss = "0F1412 151B18 1C2520 273129 EDF1EC F8FAF7 A5ADA6 6F7971 344A38 A8C7A5 D0E1CC 29382B 3B523F 445C48 3E4B42 303B34 C9AF7A",
+    dune = "15110D 1C1712 251E17 30271E F2ECE2 FBF7F0 B4A792 7C6F5F 563626 C9875B E7B58C 38271F 5F3D2B 714A35 4B3D2E 3B3025 8CB5A1",
+    workshop = "101418 151A1F 1E242A 282F36 F0F3F5 FFFFFF A8B0B8 717B85 284B5B 6DB6D9 A9DCF0 203B47 315E72 396E85 46515B 353E47 F0C45C",
+    signal = "090A0C 0D0F12 15181D 1D2229 F2F4F7 FFFFFF A4ADB8 6A7582 64220B FF6A2A FF9A6A 3C1B0F 7A2D0E 8F3515 343B44 272D35 73B6FF",
+    merlot = "130B0E 1B0E13 26131A 321B24 F5E9ED FFF7FA BEA1AB 826773 592237 E67B9B F5ABC0 461C2A 6B2941 7E324C 55303D 40242E DDBB78",
+    lilac = "111016 17151F 201D2A 2A2636 EFECF5 FAF8FD A8A1B5 736C81 423362 A98CEB CBB9F5 30264A 4D3A75 5B4787 443E55 342F41 8EB8A6",
+    gallery = "130F16 1A141E 241C29 302638 F1EDF2 FCF9FC B0A5B3 786D7C 2C5140 85D7B1 B7EBD0 253C32 365A49 3F6E59 51405C 3D3046 D9A86C",
+    deepSea = "07101A 0A1826 102337 172F46 E8F2FA F5FAFF 94AABD 60788F 173F66 369BD6 7CC7F2 122E4C 1B4E7A 225C8F 294966 1D374E E58B6F",
+    titanium = "17191D 202329 292D34 343941 F0F2F5 FFFFFF B1B7C0 7A828D 414853 D6D9DE FFFFFF 3C414A 4A515C 535B67 59616D 444B55 9FB3CE",
+    citron = "0D100C 121610 191F17 222A1E EFF3EC F9FBF7 A6B09F 707A69 3D4D1B B8D85A D7ED8E 283116 46591F 566C28 374431 2A3426 8AB8C7",
+    inkSand = "0A0D16 0F1420 171D2A 212839 EEF0F6 FAFBFF A2A9B8 687286 4E392B E2A77D F4C7A8 33271F 5F4432 72543E 36415A 283247 86A8E7",
+}
+
+local function BuildForeverGlass(presets)
+    -- Keep Glass's translucency while matching the Forever menu's authored
+    -- graphite, ivory and muted-gold color roles. The ordinary Glass look stays
+    -- class-colored for profiles that already use it.
+    local foreverGlass = {}
+    for key, value in pairs(presets.glass) do
+        foreverGlass[key] = { value[1], value[2], value[3], value[4] }
+    end
+    local tints = {
+        background = "14181B", ink = "111517", surface = "20272A", raised = "292F31",
+        card = "292F31", popup = "191D20", input = "111517",
+        buttonFill = "292F31", buttonFillAlt = "20272A",
+        rim = "9F8960", border = "9F8960", borderSoft = "68716F",
+        buttonBorder = "727774", iconBorder = "9F8960",
+        blue = "363C3C", active = "363C3C", hover = "454A47", pressed = "363C3C",
+        accent = "D8B66A", accentBright = "F1E3C4", accentAlt = "C3B48E",
+        text = "F4F3EB", title = "F1E3C4", muted = "D4DCE2",
+        dim = "D4DCE2", disabled = "8F9999",
+        blizzardYellow = "F4F3EB", blizzardArrow = "D4DCE2",
+        blizzardExpand = "D4DCE2", blizzardExpandPressed = "D8B66A",
+        blizzardExpandHover = "F1E3C4", checkmark = "D8B66A",
+        blizzardClose = "F1E3C4", blizzardClosePressed = "D8B66A",
+        blizzardCloseHover = "F4F3EB", blizzardCloseDisabled = "8F9999",
+        microBarFill = "0E1C28", microBarFillAlt = "122431", microBarBorder = "9F8960",
+        microButtonFill = "292F31", microButtonFillAlt = "20272A", microButtonBorder = "727774",
+        microIcon = "D8B66A", microIconHover = "F1E3C4",
+        microIconPressed = "D8B66A", microIconDisabled = "8F9999",
+    }
+    for key, hex in pairs(tints) do
+        local color = foreverGlass[key] or foreverGlass[NS.MicroColorSources[key]]
+        foreverGlass[key] = Hex(hex, color[4])
+    end
+    return foreverGlass
+end
+
+local function BuildMidnightDark(presets)
+    -- A neutral glass variant: the material depth of Forever without its gold
+    -- trim or the blue cast of the original Midnight palette.
+    local midnightDark = {}
+    for key, value in pairs(presets.foreverGlass) do
+        midnightDark[key] = { value[1], value[2], value[3], value[4] }
+    end
+    local tints = {
+        background = "151719", ink = "111315", surface = "202326", raised = "292D31",
+        card = "292D31", popup = "1A1C1F", input = "111315",
+        buttonFill = "292D31", buttonFillAlt = "202326",
+        rim = "62635E", border = "575B58", borderSoft = "414541",
+        buttonBorder = "555A56", iconBorder = "77766E",
+        blue = "303537", active = "353A37", hover = "A8AD9F", pressed = "303532",
+        accent = "B9AB86", accentBright = "D8CEB5", accentAlt = "A9A089",
+        text = "E9E9E4", title = "F3F0E7", muted = "B9BDB9",
+        dim = "A3A8A3", disabled = "878D88",
+        blizzardYellow = "E9E9E4", blizzardArrow = "B9BDB9",
+        blizzardExpand = "B9BDB9", blizzardExpandPressed = "B9AB86",
+        blizzardExpandHover = "D8CEB5", checkmark = "B9AB86",
+        blizzardClose = "E9E9E4", blizzardClosePressed = "B9AB86",
+        blizzardCloseHover = "F3F0E7", blizzardCloseDisabled = "878D88",
+        microBarFill = "151719", microBarFillAlt = "111315", microBarBorder = "62635E",
+        microButtonFill = "292D31", microButtonFillAlt = "202326", microButtonBorder = "555A56",
+        microIcon = "E9E9E4", microIconHover = "D8CEB5",
+        microIconPressed = "B9AB86", microIconDisabled = "878D88",
+    }
+    for key, hex in pairs(tints) do
+        midnightDark[key] = Hex(hex, midnightDark[key][4])
+    end
+    return midnightDark
+end
+
+local PALETTE_BUILDERS = {
+    violet = function()
+        return {
+            blue = Color(0.376, 0.235, 0.741, 1), accent = Color(0.545, 0.361, 0.965, 1),
+            accentBright = Color(0.671, 0.510, 1.000, 1), active = Color(0.376, 0.235, 0.741, 0.96),
+            hover = Color(0.157, 0.094, 0.310, 0.96), pressed = Color(0.286, 0.173, 0.561, 1),
+        }
+    end,
+    emerald = function()
+        return {
+            blue = Color(0.078, 0.518, 0.361, 1), accent = Color(0.157, 0.827, 0.573, 1),
+            accentBright = Color(0.353, 0.925, 0.710, 1), active = Color(0.078, 0.518, 0.361, 0.96),
+            hover = Color(0.039, 0.216, 0.157, 0.96), pressed = Color(0.063, 0.388, 0.271, 1),
+        }
+    end,
+    ember = function()
+        return {
+            blue = Color(0.706, 0.255, 0.118, 1), accent = Color(0.965, 0.420, 0.173, 1),
+            accentBright = Color(1.000, 0.604, 0.322, 1), active = Color(0.706, 0.255, 0.118, 0.96),
+            hover = Color(0.286, 0.098, 0.047, 0.96), pressed = Color(0.510, 0.180, 0.078, 1),
+        }
+    end,
+    monochrome = function()
+        return {
+            blue = Color(0.420, 0.470, 0.550, 1), accent = Color(0.690, 0.735, 0.810, 1),
+            accentBright = Color(0.855, 0.882, 0.930, 1), active = Color(0.300, 0.340, 0.410, 0.96),
+            hover = Color(0.130, 0.155, 0.200, 0.96), pressed = Color(0.230, 0.270, 0.330, 1),
+        }
+    end,
+    studio = function()
+        return {
+            background = Color(0.018, 0.020, 0.026, 0.985), ink = Color(0.027, 0.031, 0.039, 0.980),
+            surface = Color(0.043, 0.047, 0.057, 0.970), raised = Color(0.067, 0.073, 0.086, 0.980),
+            rim = Color(0.180, 0.196, 0.224, 0.820), card = Color(0.052, 0.057, 0.068, 0.970),
+            popup = Color(0.016, 0.018, 0.023, 0.995), input = Color(0.010, 0.012, 0.016, 0.990),
+            buttonFill = Color(0.067, 0.073, 0.086, 0.980), buttonFillAlt = Color(0.043, 0.047, 0.057, 0.970),
+            buttonBorder = Color(0.200, 0.216, 0.247, 0.860), border = Color(0.200, 0.216, 0.247, 0.860),
+            borderSoft = Color(0.135, 0.149, 0.176, 0.760), hover = Color(0.135, 0.216, 0.337, 0.950),
+            pressed = Color(0.125, 0.302, 0.604, 1.000),
+        }
+    end,
+    frost = function()
+        return {
+            background = Color(0.025, 0.047, 0.067, 0.840), ink = Color(0.035, 0.071, 0.094, 0.800),
+            surface = Color(0.067, 0.122, 0.153, 0.740), raised = Color(0.102, 0.169, 0.204, 0.800),
+            buttonFill = Color(0.102, 0.169, 0.204, 0.800), buttonFillAlt = Color(0.067, 0.122, 0.153, 0.740),
+            buttonBorder = Color(0.337, 0.612, 0.737, 0.720), rim = Color(0.337, 0.612, 0.737, 0.720),
+            blue = Color(0.098, 0.553, 0.737, 1.000), accent = Color(0.243, 0.769, 0.910, 1.000),
+            accentBright = Color(0.565, 0.886, 1.000, 1.000), active = Color(0.098, 0.553, 0.737, 0.940),
+            hover = Color(0.063, 0.251, 0.337, 0.900), pressed = Color(0.078, 0.400, 0.553, 1.000),
+        }
+    end,
+    grid = function()
+        return {
+            background = Color(0.060, 0.060, 0.060, 0.980), ink = Color(0.080, 0.080, 0.080, 0.980),
+            surface = Color(0.100, 0.100, 0.100, 1.000), raised = Color(0.130, 0.130, 0.130, 1.000),
+            rim = Color(0.000, 0.000, 0.000, 1.000), blue = Color(0.050, 0.320, 0.540, 1.000),
+            accent = Color(0.090, 0.520, 0.820, 1.000), accentBright = Color(0.250, 0.680, 0.960, 1.000),
+            text = Color(0.900, 0.900, 0.900, 1.000), title = Color(1.000, 1.000, 1.000, 1.000),
+            muted = Color(0.700, 0.700, 0.700, 0.960), dim = Color(0.500, 0.500, 0.500, 0.920),
+            disabled = Color(0.350, 0.350, 0.350, 0.820), border = Color(0.000, 0.000, 0.000, 1.000),
+            borderSoft = Color(0.000, 0.000, 0.000, 0.880), card = Color(0.100, 0.100, 0.100, 1.000),
+            popup = Color(0.060, 0.060, 0.060, 1.000), input = Color(0.050, 0.050, 0.050, 1.000),
+            buttonFill = Color(0.130, 0.130, 0.130, 1.000), buttonFillAlt = Color(0.100, 0.100, 0.100, 1.000),
+            buttonBorder = Color(0.000, 0.000, 0.000, 1.000), hover = Color(0.180, 0.180, 0.180, 0.950),
+            pressed = Color(0.070, 0.300, 0.490, 1.000), active = Color(0.090, 0.520, 0.820, 0.920),
+            success = Color(0.220, 0.760, 0.360, 1.000), warning = Color(0.950, 0.680, 0.200, 1.000),
+            blizzardYellow = Color(0.950, 0.780, 0.120, 1.000), blizzardArrow = Color(0.900, 0.900, 0.900, 1.000),
+            blizzardExpand = Color(0.900, 0.900, 0.900, 1.000), blizzardExpandPressed = Color(0.090, 0.520, 0.820, 1.000),
+            blizzardExpandHover = Color(0.250, 0.680, 0.960, 1.000), checkmark = Color(0.090, 0.520, 0.820, 1.000),
+            danger = Color(0.850, 0.180, 0.180, 1.000), accentAlt = Color(0.700, 0.700, 0.700, 1.000),
+        }
+    end,
+    cleanStudio = function()
+        return {
+            background = Color(0.080, 0.080, 0.080, 0.920), ink = Color(0.040, 0.040, 0.040, 0.850),
+            surface = Color(0.060, 0.060, 0.060, 0.940), raised = Color(0.100, 0.100, 0.100, 0.960),
+            rim = Color(0.200, 0.200, 0.200, 1.000), blue = Color(0.280, 0.300, 0.325, 1.000),
+            accent = Color(0.900, 0.925, 0.950, 1.000), accentBright = Color(1.000, 1.000, 1.000, 1.000),
+            text = Color(0.920, 0.920, 0.920, 1.000), title = Color(1.000, 1.000, 1.000, 1.000),
+            muted = Color(0.650, 0.650, 0.650, 0.960), dim = Color(0.450, 0.450, 0.450, 0.920),
+            disabled = Color(0.330, 0.330, 0.330, 0.820), border = Color(0.200, 0.200, 0.200, 1.000),
+            borderSoft = Color(0.150, 0.150, 0.150, 0.820), card = Color(0.040, 0.040, 0.040, 0.900),
+            popup = Color(0.030, 0.030, 0.030, 0.980), input = Color(0.025, 0.025, 0.025, 0.960),
+            buttonFill = Color(0.100, 0.100, 0.100, 0.960), buttonFillAlt = Color(0.060, 0.060, 0.060, 0.940),
+            buttonBorder = Color(0.200, 0.200, 0.200, 1.000), hover = Color(0.220, 0.235, 0.255, 0.950),
+            pressed = Color(0.325, 0.345, 0.370, 1.000), active = Color(0.270, 0.290, 0.315, 0.980),
+            success = Color(0.047, 0.824, 0.616, 1.000), warning = Color(0.900, 0.700, 0.200, 1.000),
+            blizzardYellow = Color(0.920, 0.920, 0.920, 1.000), blizzardArrow = Color(0.900, 0.925, 0.950, 1.000),
+            blizzardExpand = Color(0.800, 0.800, 0.800, 1.000), blizzardExpandPressed = Color(0.900, 0.925, 0.950, 1.000),
+            blizzardExpandHover = Color(1.000, 1.000, 1.000, 1.000), checkmark = Color(0.900, 0.925, 0.950, 1.000),
+            danger = Color(0.900, 0.250, 0.250, 1.000), accentAlt = Color(0.700, 0.700, 0.700, 1.000),
+        }
+    end,
+    -- The setup and factory name this white-accented Studio palette Clean Modern.
+    -- Stored profiles retain their own explicit colors until a look is selected.
+    cleanModern = function(presets) return NS.CopyValue(presets.cleanStudio) end,
+    glass = function()
+        return {
+            background = Color(0.018, 0.020, 0.026, 0.820), ink = Color(0.027, 0.031, 0.039, 0.760),
+            surface = Color(0.043, 0.047, 0.057, 0.780), raised = Color(0.067, 0.073, 0.086, 0.760),
+            rim = Color(0.667, 0.706, 0.761, 0.320), blue = Color(0.180, 0.337, 0.541, 0.620),
+            accent = Color(0.439, 0.647, 0.957, 1.000), accentBright = Color(0.678, 0.816, 1.000, 0.800),
+            text = Color(0.933, 0.957, 1.000, 1.000), title = Color(0.957, 0.973, 1.000, 1.000),
+            muted = Color(0.773, 0.804, 0.847, 0.960), dim = Color(0.580, 0.630, 0.700, 0.920),
+            disabled = Color(0.460, 0.510, 0.590, 0.820), border = Color(0.557, 0.604, 0.667, 0.380),
+            borderSoft = Color(0.412, 0.463, 0.529, 0.260), card = Color(0.052, 0.057, 0.068, 0.660),
+            popup = Color(0.016, 0.018, 0.023, 0.940), input = Color(0.010, 0.012, 0.016, 0.860),
+            buttonFill = Color(0.067, 0.073, 0.086, 0.760), buttonFillAlt = Color(0.043, 0.047, 0.057, 0.700),
+            buttonBorder = Color(0.627, 0.671, 0.729, 0.360), iconBorder = Color(0.682, 0.722, 0.773, 0.540),
+            hover = Color(0.439, 0.647, 0.957, 0.340), pressed = Color(0.180, 0.337, 0.541, 0.560),
+            active = Color(0.250, 0.420, 0.640, 0.420), success = Color(0.345, 0.780, 0.545, 1.000),
+            warning = Color(0.886, 0.722, 0.361, 1.000), blizzardYellow = Color(0.933, 0.957, 1.000, 1.000),
+            blizzardArrow = Color(0.773, 0.804, 0.847, 1.000), blizzardExpand = Color(0.773, 0.804, 0.847, 1.000),
+            blizzardExpandPressed = Color(0.439, 0.647, 0.957, 1.000), blizzardExpandHover = Color(0.678, 0.816, 1.000, 1.000),
+            checkmark = Color(0.439, 0.647, 0.957, 1.000), blizzardClose = Color(0.678, 0.816, 1.000, 1.000),
+            blizzardClosePressed = Color(0.439, 0.647, 0.957, 1.000), blizzardCloseHover = Color(0.957, 0.973, 1.000, 1.000),
+            blizzardCloseDisabled = Color(0.460, 0.510, 0.590, 0.820), danger = Color(0.894, 0.365, 0.408, 1.000),
+            accentAlt = Color(0.659, 0.706, 0.780, 1.000),
+        }
+    end,
+    foreverGlass = BuildForeverGlass,
+    midnightDark = BuildMidnightDark,
+    rose = function()
+        return {
+            blue = Color(0.635, 0.180, 0.388, 1.000), accent = Color(0.925, 0.306, 0.557, 1.000),
+            accentBright = Color(1.000, 0.565, 0.741, 1.000), active = Color(0.635, 0.180, 0.388, 0.960),
+            hover = Color(0.286, 0.071, 0.169, 0.960), pressed = Color(0.502, 0.125, 0.298, 1.000),
+        }
+    end,
+    bronze = function()
+        return {
+            blue = Color(0.596, 0.357, 0.137, 1.000), accent = Color(0.871, 0.596, 0.251, 1.000),
+            accentBright = Color(1.000, 0.776, 0.420, 1.000), active = Color(0.596, 0.357, 0.137, 0.960),
+            hover = Color(0.255, 0.149, 0.063, 0.960), pressed = Color(0.459, 0.267, 0.102, 1.000),
+        }
+    end,
+}
+
+-- Palettes materialize lazily on first lookup so unused themes do not hold
+-- hundreds of color tables in memory during normal play. Callers that need
+-- the full key list must iterate NS.PaletteOrder (plus "custom"), not pairs().
+NS.PresetOverrides = setmetatable({
     custom = {},
     -- Dynamic values are compiled from Blizzard's current player-class color
     -- by Theme.BuildClassPalette.  Keeping the key here makes the persisted
@@ -77,382 +306,14 @@ NS.PresetOverrides = {
     classColor = {},
     dark = darkColors,
     midnight = {},
-    violet = {
-        blue = Color(0.376, 0.235, 0.741, 1),
-        accent = Color(0.545, 0.361, 0.965, 1),
-        accentBright = Color(0.671, 0.510, 1.000, 1),
-        active = Color(0.376, 0.235, 0.741, 0.96),
-        hover = Color(0.157, 0.094, 0.310, 0.96),
-        pressed = Color(0.286, 0.173, 0.561, 1),
-    },
-    emerald = {
-        blue = Color(0.078, 0.518, 0.361, 1),
-        accent = Color(0.157, 0.827, 0.573, 1),
-        accentBright = Color(0.353, 0.925, 0.710, 1),
-        active = Color(0.078, 0.518, 0.361, 0.96),
-        hover = Color(0.039, 0.216, 0.157, 0.96),
-        pressed = Color(0.063, 0.388, 0.271, 1),
-    },
-    ember = {
-        blue = Color(0.706, 0.255, 0.118, 1),
-        accent = Color(0.965, 0.420, 0.173, 1),
-        accentBright = Color(1.000, 0.604, 0.322, 1),
-        active = Color(0.706, 0.255, 0.118, 0.96),
-        hover = Color(0.286, 0.098, 0.047, 0.96),
-        pressed = Color(0.510, 0.180, 0.078, 1),
-    },
-    monochrome = {
-        blue = Color(0.420, 0.470, 0.550, 1),
-        accent = Color(0.690, 0.735, 0.810, 1),
-        accentBright = Color(0.855, 0.882, 0.930, 1),
-        active = Color(0.300, 0.340, 0.410, 0.96),
-        hover = Color(0.130, 0.155, 0.200, 0.96),
-        pressed = Color(0.230, 0.270, 0.330, 1),
-    },
-    studio = {
-        background = Color(0.018, 0.020, 0.026, 0.985),
-        ink = Color(0.027, 0.031, 0.039, 0.980),
-        surface = Color(0.043, 0.047, 0.057, 0.970),
-        raised = Color(0.067, 0.073, 0.086, 0.980),
-        rim = Color(0.180, 0.196, 0.224, 0.820),
-        card = Color(0.052, 0.057, 0.068, 0.970),
-        popup = Color(0.016, 0.018, 0.023, 0.995),
-        input = Color(0.010, 0.012, 0.016, 0.990),
-        buttonFill = Color(0.067, 0.073, 0.086, 0.980),
-        buttonFillAlt = Color(0.043, 0.047, 0.057, 0.970),
-        buttonBorder = Color(0.200, 0.216, 0.247, 0.860),
-        border = Color(0.200, 0.216, 0.247, 0.860),
-        borderSoft = Color(0.135, 0.149, 0.176, 0.760),
-        hover = Color(0.135, 0.216, 0.337, 0.950),
-        pressed = Color(0.125, 0.302, 0.604, 1.000),
-    },
-    frost = {
-        background = Color(0.025, 0.047, 0.067, 0.840),
-        ink = Color(0.035, 0.071, 0.094, 0.800),
-        surface = Color(0.067, 0.122, 0.153, 0.740),
-        raised = Color(0.102, 0.169, 0.204, 0.800),
-        buttonFill = Color(0.102, 0.169, 0.204, 0.800),
-        buttonFillAlt = Color(0.067, 0.122, 0.153, 0.740),
-        buttonBorder = Color(0.337, 0.612, 0.737, 0.720),
-        rim = Color(0.337, 0.612, 0.737, 0.720),
-        blue = Color(0.098, 0.553, 0.737, 1.000),
-        accent = Color(0.243, 0.769, 0.910, 1.000),
-        accentBright = Color(0.565, 0.886, 1.000, 1.000),
-        active = Color(0.098, 0.553, 0.737, 0.940),
-        hover = Color(0.063, 0.251, 0.337, 0.900),
-        pressed = Color(0.078, 0.400, 0.553, 1.000),
-    },
-    grid = {
-        background = Color(0.060, 0.060, 0.060, 0.980),
-        ink = Color(0.080, 0.080, 0.080, 0.980),
-        surface = Color(0.100, 0.100, 0.100, 1.000),
-        raised = Color(0.130, 0.130, 0.130, 1.000),
-        rim = Color(0.000, 0.000, 0.000, 1.000),
-        blue = Color(0.050, 0.320, 0.540, 1.000),
-        accent = Color(0.090, 0.520, 0.820, 1.000),
-        accentBright = Color(0.250, 0.680, 0.960, 1.000),
-        text = Color(0.900, 0.900, 0.900, 1.000),
-        title = Color(1.000, 1.000, 1.000, 1.000),
-        muted = Color(0.700, 0.700, 0.700, 0.960),
-        dim = Color(0.500, 0.500, 0.500, 0.920),
-        disabled = Color(0.350, 0.350, 0.350, 0.820),
-        border = Color(0.000, 0.000, 0.000, 1.000),
-        borderSoft = Color(0.000, 0.000, 0.000, 0.880),
-        card = Color(0.100, 0.100, 0.100, 1.000),
-        popup = Color(0.060, 0.060, 0.060, 1.000),
-        input = Color(0.050, 0.050, 0.050, 1.000),
-        buttonFill = Color(0.130, 0.130, 0.130, 1.000),
-        buttonFillAlt = Color(0.100, 0.100, 0.100, 1.000),
-        buttonBorder = Color(0.000, 0.000, 0.000, 1.000),
-        hover = Color(0.180, 0.180, 0.180, 0.950),
-        pressed = Color(0.070, 0.300, 0.490, 1.000),
-        active = Color(0.090, 0.520, 0.820, 0.920),
-        success = Color(0.220, 0.760, 0.360, 1.000),
-        warning = Color(0.950, 0.680, 0.200, 1.000),
-        blizzardYellow = Color(0.950, 0.780, 0.120, 1.000),
-        blizzardArrow = Color(0.900, 0.900, 0.900, 1.000),
-        blizzardExpand = Color(0.900, 0.900, 0.900, 1.000),
-        blizzardExpandPressed = Color(0.090, 0.520, 0.820, 1.000),
-        blizzardExpandHover = Color(0.250, 0.680, 0.960, 1.000),
-        checkmark = Color(0.090, 0.520, 0.820, 1.000),
-        danger = Color(0.850, 0.180, 0.180, 1.000),
-        accentAlt = Color(0.700, 0.700, 0.700, 1.000),
-    },
-    cleanStudio = {
-        background = Color(0.080, 0.080, 0.080, 0.920),
-        ink = Color(0.040, 0.040, 0.040, 0.850),
-        surface = Color(0.060, 0.060, 0.060, 0.940),
-        raised = Color(0.100, 0.100, 0.100, 0.960),
-        rim = Color(0.200, 0.200, 0.200, 1.000),
-        blue = Color(0.280, 0.300, 0.325, 1.000),
-        accent = Color(0.900, 0.925, 0.950, 1.000),
-        accentBright = Color(1.000, 1.000, 1.000, 1.000),
-        text = Color(0.920, 0.920, 0.920, 1.000),
-        title = Color(1.000, 1.000, 1.000, 1.000),
-        muted = Color(0.650, 0.650, 0.650, 0.960),
-        dim = Color(0.450, 0.450, 0.450, 0.920),
-        disabled = Color(0.330, 0.330, 0.330, 0.820),
-        border = Color(0.200, 0.200, 0.200, 1.000),
-        borderSoft = Color(0.150, 0.150, 0.150, 0.820),
-        card = Color(0.040, 0.040, 0.040, 0.900),
-        popup = Color(0.030, 0.030, 0.030, 0.980),
-        input = Color(0.025, 0.025, 0.025, 0.960),
-        buttonFill = Color(0.100, 0.100, 0.100, 0.960),
-        buttonFillAlt = Color(0.060, 0.060, 0.060, 0.940),
-        buttonBorder = Color(0.200, 0.200, 0.200, 1.000),
-        hover = Color(0.220, 0.235, 0.255, 0.950),
-        pressed = Color(0.325, 0.345, 0.370, 1.000),
-        active = Color(0.270, 0.290, 0.315, 0.980),
-        success = Color(0.047, 0.824, 0.616, 1.000),
-        warning = Color(0.900, 0.700, 0.200, 1.000),
-        blizzardYellow = Color(0.920, 0.920, 0.920, 1.000),
-        blizzardArrow = Color(0.900, 0.925, 0.950, 1.000),
-        blizzardExpand = Color(0.800, 0.800, 0.800, 1.000),
-        blizzardExpandPressed = Color(0.900, 0.925, 0.950, 1.000),
-        blizzardExpandHover = Color(1.000, 1.000, 1.000, 1.000),
-        checkmark = Color(0.900, 0.925, 0.950, 1.000),
-        danger = Color(0.900, 0.250, 0.250, 1.000),
-        accentAlt = Color(0.700, 0.700, 0.700, 1.000),
-    },
-    glass = {
-        background = Color(0.018, 0.020, 0.026, 0.820),
-        ink = Color(0.027, 0.031, 0.039, 0.760),
-        surface = Color(0.043, 0.047, 0.057, 0.780),
-        raised = Color(0.067, 0.073, 0.086, 0.760),
-        rim = Color(0.667, 0.706, 0.761, 0.320),
-        blue = Color(0.180, 0.337, 0.541, 0.620),
-        accent = Color(0.439, 0.647, 0.957, 1.000),
-        accentBright = Color(0.678, 0.816, 1.000, 0.800),
-        text = Color(0.933, 0.957, 1.000, 1.000),
-        title = Color(0.957, 0.973, 1.000, 1.000),
-        muted = Color(0.773, 0.804, 0.847, 0.960),
-        dim = Color(0.580, 0.630, 0.700, 0.920),
-        disabled = Color(0.460, 0.510, 0.590, 0.820),
-        border = Color(0.557, 0.604, 0.667, 0.380),
-        borderSoft = Color(0.412, 0.463, 0.529, 0.260),
-        card = Color(0.052, 0.057, 0.068, 0.660),
-        popup = Color(0.016, 0.018, 0.023, 0.940),
-        input = Color(0.010, 0.012, 0.016, 0.860),
-        buttonFill = Color(0.067, 0.073, 0.086, 0.760),
-        buttonFillAlt = Color(0.043, 0.047, 0.057, 0.700),
-        buttonBorder = Color(0.627, 0.671, 0.729, 0.360),
-        iconBorder = Color(0.682, 0.722, 0.773, 0.540),
-        hover = Color(0.439, 0.647, 0.957, 0.340),
-        pressed = Color(0.180, 0.337, 0.541, 0.560),
-        active = Color(0.250, 0.420, 0.640, 0.420),
-        success = Color(0.345, 0.780, 0.545, 1.000),
-        warning = Color(0.886, 0.722, 0.361, 1.000),
-        blizzardYellow = Color(0.933, 0.957, 1.000, 1.000),
-        blizzardArrow = Color(0.773, 0.804, 0.847, 1.000),
-        blizzardExpand = Color(0.773, 0.804, 0.847, 1.000),
-        blizzardExpandPressed = Color(0.439, 0.647, 0.957, 1.000),
-        blizzardExpandHover = Color(0.678, 0.816, 1.000, 1.000),
-        checkmark = Color(0.439, 0.647, 0.957, 1.000),
-        blizzardClose = Color(0.678, 0.816, 1.000, 1.000),
-        blizzardClosePressed = Color(0.439, 0.647, 0.957, 1.000),
-        blizzardCloseHover = Color(0.957, 0.973, 1.000, 1.000),
-        blizzardCloseDisabled = Color(0.460, 0.510, 0.590, 0.820),
-        danger = Color(0.894, 0.365, 0.408, 1.000),
-        accentAlt = Color(0.659, 0.706, 0.780, 1.000),
-    },
-    rose = {
-        blue = Color(0.635, 0.180, 0.388, 1.000),
-        accent = Color(0.925, 0.306, 0.557, 1.000),
-        accentBright = Color(1.000, 0.565, 0.741, 1.000),
-        active = Color(0.635, 0.180, 0.388, 0.960),
-        hover = Color(0.286, 0.071, 0.169, 0.960),
-        pressed = Color(0.502, 0.125, 0.298, 1.000),
-    },
-    bronze = {
-        blue = Color(0.596, 0.357, 0.137, 1.000),
-        accent = Color(0.871, 0.596, 0.251, 1.000),
-        accentBright = Color(1.000, 0.776, 0.420, 1.000),
-        active = Color(0.596, 0.357, 0.137, 0.960),
-        hover = Color(0.255, 0.149, 0.063, 0.960),
-        pressed = Color(0.459, 0.267, 0.102, 1.000),
-    },
-    carbon = CuratedPalette({
-        neutral = { Hex("0B0D10"), Hex("111419"), Hex("171B21"), Hex("202630") },
-        text = { Hex("E8ECF2"), Hex("F8FAFC"), Hex("9AA4B2"), Hex("697383") },
-        action = { Hex("233F69"), Hex("72A7FF"), Hex("A7C8FF") },
-        state = { Hex("1E3049"), Hex("284C80"), Hex("2A4D80") },
-        line = { Hex("303947"), Hex("242B35") },
-        alt = Hex("AAB4C2"),
-    }),
-    blueprint = CuratedPalette({
-        neutral = { Hex("0B1624"), Hex("101E30"), Hex("172940"), Hex("203650") },
-        text = { Hex("EEF5FC"), Hex("F8FBFF"), Hex("9EAFBF"), Hex("66798D") },
-        action = { Hex("21486F"), Hex("6AA6E8"), Hex("9CC9F2") },
-        state = { Hex("1D3B59"), Hex("28577F"), Hex("2A5A8C") },
-        line = { Hex("365474"), Hex("29415C") },
-        alt = Hex("7BD0C5"),
-    }),
-    patina = CuratedPalette({
-        neutral = { Hex("071312"), Hex("0B1D1C"), Hex("102826"), Hex("183632") },
-        text = { Hex("E9F2EF"), Hex("F5FAF8"), Hex("96AAA4"), Hex("637C75") },
-        action = { Hex("1C4B46"), Hex("4FC7B2"), Hex("85E0D0") },
-        state = { Hex("123A36"), Hex("1D5D54"), Hex("23655C") },
-        line = { Hex("2D514B"), Hex("213D39") },
-        alt = Hex("D49A62"),
-    }),
-    moss = CuratedPalette({
-        neutral = { Hex("0F1412"), Hex("151B18"), Hex("1C2520"), Hex("273129") },
-        text = { Hex("EDF1EC"), Hex("F8FAF7"), Hex("A5ADA6"), Hex("6F7971") },
-        action = { Hex("344A38"), Hex("A8C7A5"), Hex("D0E1CC") },
-        state = { Hex("29382B"), Hex("3B523F"), Hex("445C48") },
-        line = { Hex("3E4B42"), Hex("303B34") },
-        alt = Hex("C9AF7A"),
-    }),
-    dune = CuratedPalette({
-        neutral = { Hex("15110D"), Hex("1C1712"), Hex("251E17"), Hex("30271E") },
-        text = { Hex("F2ECE2"), Hex("FBF7F0"), Hex("B4A792"), Hex("7C6F5F") },
-        action = { Hex("563626"), Hex("C9875B"), Hex("E7B58C") },
-        state = { Hex("38271F"), Hex("5F3D2B"), Hex("714A35") },
-        line = { Hex("4B3D2E"), Hex("3B3025") },
-        alt = Hex("8CB5A1"),
-    }),
-    workshop = CuratedPalette({
-        neutral = { Hex("101418"), Hex("151A1F"), Hex("1E242A"), Hex("282F36") },
-        text = { Hex("F0F3F5"), Hex("FFFFFF"), Hex("A8B0B8"), Hex("717B85") },
-        action = { Hex("284B5B"), Hex("6DB6D9"), Hex("A9DCF0") },
-        state = { Hex("203B47"), Hex("315E72"), Hex("396E85") },
-        line = { Hex("46515B"), Hex("353E47") },
-        alt = Hex("F0C45C"),
-    }),
-    signal = CuratedPalette({
-        neutral = { Hex("090A0C"), Hex("0D0F12"), Hex("15181D"), Hex("1D2229") },
-        text = { Hex("F2F4F7"), Hex("FFFFFF"), Hex("A4ADB8"), Hex("6A7582") },
-        action = { Hex("64220B"), Hex("FF6A2A"), Hex("FF9A6A") },
-        state = { Hex("3C1B0F"), Hex("7A2D0E"), Hex("8F3515") },
-        line = { Hex("343B44"), Hex("272D35") },
-        alt = Hex("73B6FF"),
-    }),
-    merlot = CuratedPalette({
-        neutral = { Hex("130B0E"), Hex("1B0E13"), Hex("26131A"), Hex("321B24") },
-        text = { Hex("F5E9ED"), Hex("FFF7FA"), Hex("BEA1AB"), Hex("826773") },
-        action = { Hex("592237"), Hex("E67B9B"), Hex("F5ABC0") },
-        state = { Hex("461C2A"), Hex("6B2941"), Hex("7E324C") },
-        line = { Hex("55303D"), Hex("40242E") },
-        alt = Hex("DDBB78"),
-    }),
-    lilac = CuratedPalette({
-        neutral = { Hex("111016"), Hex("17151F"), Hex("201D2A"), Hex("2A2636") },
-        text = { Hex("EFECF5"), Hex("FAF8FD"), Hex("A8A1B5"), Hex("736C81") },
-        action = { Hex("423362"), Hex("A98CEB"), Hex("CBB9F5") },
-        state = { Hex("30264A"), Hex("4D3A75"), Hex("5B4787") },
-        line = { Hex("443E55"), Hex("342F41") },
-        alt = Hex("8EB8A6"),
-    }),
-    gallery = CuratedPalette({
-        neutral = { Hex("130F16"), Hex("1A141E"), Hex("241C29"), Hex("302638") },
-        text = { Hex("F1EDF2"), Hex("FCF9FC"), Hex("B0A5B3"), Hex("786D7C") },
-        action = { Hex("2C5140"), Hex("85D7B1"), Hex("B7EBD0") },
-        state = { Hex("253C32"), Hex("365A49"), Hex("3F6E59") },
-        line = { Hex("51405C"), Hex("3D3046") },
-        alt = Hex("D9A86C"),
-    }),
-    deepSea = CuratedPalette({
-        neutral = { Hex("07101A"), Hex("0A1826"), Hex("102337"), Hex("172F46") },
-        text = { Hex("E8F2FA"), Hex("F5FAFF"), Hex("94AABD"), Hex("60788F") },
-        action = { Hex("173F66"), Hex("369BD6"), Hex("7CC7F2") },
-        state = { Hex("122E4C"), Hex("1B4E7A"), Hex("225C8F") },
-        line = { Hex("294966"), Hex("1D374E") },
-        alt = Hex("E58B6F"),
-    }),
-    titanium = CuratedPalette({
-        neutral = { Hex("17191D"), Hex("202329"), Hex("292D34"), Hex("343941") },
-        text = { Hex("F0F2F5"), Hex("FFFFFF"), Hex("B1B7C0"), Hex("7A828D") },
-        action = { Hex("414853"), Hex("D6D9DE"), Hex("FFFFFF") },
-        state = { Hex("3C414A"), Hex("4A515C"), Hex("535B67") },
-        line = { Hex("59616D"), Hex("444B55") },
-        alt = Hex("9FB3CE"),
-    }),
-    citron = CuratedPalette({
-        neutral = { Hex("0D100C"), Hex("121610"), Hex("191F17"), Hex("222A1E") },
-        text = { Hex("EFF3EC"), Hex("F9FBF7"), Hex("A6B09F"), Hex("707A69") },
-        action = { Hex("3D4D1B"), Hex("B8D85A"), Hex("D7ED8E") },
-        state = { Hex("283116"), Hex("46591F"), Hex("566C28") },
-        line = { Hex("374431"), Hex("2A3426") },
-        alt = Hex("8AB8C7"),
-    }),
-    inkSand = CuratedPalette({
-        neutral = { Hex("0A0D16"), Hex("0F1420"), Hex("171D2A"), Hex("212839") },
-        text = { Hex("EEF0F6"), Hex("FAFBFF"), Hex("A2A9B8"), Hex("687286") },
-        action = { Hex("4E392B"), Hex("E2A77D"), Hex("F4C7A8") },
-        state = { Hex("33271F"), Hex("5F4432"), Hex("72543E") },
-        line = { Hex("36415A"), Hex("283247") },
-        alt = Hex("86A8E7"),
-    }),
-}
-
--- Keep Glass's translucency while matching the Forever menu's authored
--- graphite, ivory and muted-gold color roles. The ordinary Glass look stays
--- class-colored for profiles that already use it.
-local foreverGlass = {}
-for key, value in pairs(NS.PresetOverrides.glass) do
-    foreverGlass[key] = { value[1], value[2], value[3], value[4] }
-end
-local foreverGlassTints = {
-    background = "14181B", ink = "111517", surface = "20272A", raised = "292F31",
-    card = "292F31", popup = "191D20", input = "111517",
-    buttonFill = "292F31", buttonFillAlt = "20272A",
-    rim = "9F8960", border = "9F8960", borderSoft = "68716F",
-    buttonBorder = "727774", iconBorder = "9F8960",
-    blue = "363C3C", active = "363C3C", hover = "454A47", pressed = "363C3C",
-    accent = "D8B66A", accentBright = "F1E3C4", accentAlt = "C3B48E",
-    text = "F4F3EB", title = "F1E3C4", muted = "D4DCE2",
-    dim = "D4DCE2", disabled = "8F9999",
-    blizzardYellow = "F4F3EB", blizzardArrow = "D4DCE2",
-    blizzardExpand = "D4DCE2", blizzardExpandPressed = "D8B66A",
-    blizzardExpandHover = "F1E3C4", checkmark = "D8B66A",
-    blizzardClose = "F1E3C4", blizzardClosePressed = "D8B66A",
-    blizzardCloseHover = "F4F3EB", blizzardCloseDisabled = "8F9999",
-    microBarFill = "0E1C28", microBarFillAlt = "122431", microBarBorder = "9F8960",
-    microButtonFill = "292F31", microButtonFillAlt = "20272A", microButtonBorder = "727774",
-    microIcon = "D8B66A", microIconHover = "F1E3C4",
-    microIconPressed = "D8B66A", microIconDisabled = "8F9999",
-}
-for key, hex in pairs(foreverGlassTints) do
-    local color = foreverGlass[key] or foreverGlass[NS.MicroColorSources[key]]
-    foreverGlass[key] = Hex(hex, color[4])
-end
-NS.PresetOverrides.foreverGlass = foreverGlass
-
--- A neutral glass variant: the material depth of Forever without its gold
--- trim or the blue cast of the original Midnight palette.
-local midnightDark = {}
-for key, value in pairs(foreverGlass) do
-    midnightDark[key] = { value[1], value[2], value[3], value[4] }
-end
-local midnightDarkTints = {
-    background = "151719", ink = "111315", surface = "202326", raised = "292D31",
-    card = "292D31", popup = "1A1C1F", input = "111315",
-    buttonFill = "292D31", buttonFillAlt = "202326",
-    rim = "62635E", border = "575B58", borderSoft = "414541",
-    buttonBorder = "555A56", iconBorder = "77766E",
-    blue = "303537", active = "353A37", hover = "A8AD9F", pressed = "303532",
-    accent = "B9AB86", accentBright = "D8CEB5", accentAlt = "A9A089",
-    text = "E9E9E4", title = "F3F0E7", muted = "B9BDB9",
-    dim = "A3A8A3", disabled = "878D88",
-    blizzardYellow = "E9E9E4", blizzardArrow = "B9BDB9",
-    blizzardExpand = "B9BDB9", blizzardExpandPressed = "B9AB86",
-    blizzardExpandHover = "D8CEB5", checkmark = "B9AB86",
-    blizzardClose = "E9E9E4", blizzardClosePressed = "B9AB86",
-    blizzardCloseHover = "F3F0E7", blizzardCloseDisabled = "878D88",
-    microBarFill = "151719", microBarFillAlt = "111315", microBarBorder = "62635E",
-    microButtonFill = "292D31", microButtonFillAlt = "202326", microButtonBorder = "555A56",
-    microIcon = "E9E9E4", microIconHover = "D8CEB5",
-    microIconPressed = "B9AB86", microIconDisabled = "878D88",
-}
-for key, hex in pairs(midnightDarkTints) do
-    midnightDark[key] = Hex(hex, midnightDark[key][4])
-end
-NS.PresetOverrides.midnightDark = midnightDark
-
--- The setup and factory name this white-accented Studio palette Clean Modern.
--- Stored profiles retain their own explicit colors until a look is selected.
-local cleanModern = NS.CopyValue(NS.PresetOverrides.cleanStudio)
-NS.PresetOverrides.cleanModern = cleanModern
+}, {
+    __index = function(self, name)
+        local builder = PALETTE_BUILDERS[name]
+        local palette = builder and builder(self) or (CURATED_SPECS[name] and CuratedPalette(CURATED_SPECS[name])) or nil
+        if palette then rawset(self, name, palette) end
+        return palette
+    end,
+})
 
 NS.PaletteOrder = {
     "dark", "midnight", "midnightDark", "classColor", "grid", "cleanStudio", "cleanModern", "glass", "foreverGlass", "studio",
