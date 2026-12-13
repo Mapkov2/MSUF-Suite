@@ -13,6 +13,7 @@ local lootWindow = B.Module("lootWindow", {
     conflicts = { "XLoot_Frame", "Butsu" },
 })
 B.Section("lootWindow", "loot_window", "Loot window", {
+    Bool("epicGlow", "Highlight epic or better loot", false),
     Bool("window", "Replace Blizzard's loot window", true),
     Choice("position", "Loot window position", 1, { "Cursor", "Fixed position" }),
     Number("width", "Window width", 240, 160, 420, 5),

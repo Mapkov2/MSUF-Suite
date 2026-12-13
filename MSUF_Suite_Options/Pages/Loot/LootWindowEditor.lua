@@ -42,7 +42,7 @@ local function WindowSpec(view)
         return w, h * Rows() + (spec.extra or 0), limitA or limitB, false
     end
     function spec.text(a)
-        return ("%s %d · %s %d"):format(Tr(width.label), a or 0, Tr(height.label), spec.rowHeight or 0)
+        return ("%s %d - %s %d"):format(Tr(width.label), a or 0, Tr(height.label), spec.rowHeight or 0)
     end
     function spec.write(a) return P.SetMany(ID, { width = a, rowHeight = spec.rowHeight }) end
     return spec

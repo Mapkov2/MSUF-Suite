@@ -463,6 +463,9 @@ local function PaintRow(self, row, entry, index)
     end
     row.entry = entry
     local red, green, blue = QualityColor(entry)
+    if self.config.epicGlow or row.glowRed then
+        P.NS.QoLCardPalette.LootAccent(row, row.frame, self.config.epicGlow, entry.quality, red, green, blue)
+    end
     if red ~= row.qualityRed or green ~= row.qualityGreen or blue ~= row.qualityBlue then
         row.qualityRed, row.qualityGreen, row.qualityBlue = red, green, blue
         S.PlaceEdges(row.iconBorder, row.item, 1, red, green, blue, 1)

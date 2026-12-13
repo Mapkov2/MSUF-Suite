@@ -126,10 +126,27 @@ local NewContext = Support.ModuleTimers(root, S, NS)
 
 ------------------------------------------------------------------ client
 local secret = { secret = true }
+do
+    local core = NS
+    core.Suite = S
+    assert(loadfile(root .. "/MSUF_Suite/Core/QoLCardPalette.lua"))("Core", core)
+    local accent, row, host = core.QoLCardPalette.LootAccent, {}, New("Frame")
+    accent(row, host, true, secret)
+    assert(not row.lootAccent)
+    accent(row, host, true, 4, .6, .2, .8)
+    local light = row.lootAccent
+    assert(light.shown and light.vertex[1] == .6)
+    accent(row, host, true, 3)
+    assert(not light.shown)
+    accent(row, host, true, 5, 1, .6, 0)
+    assert(light == row.lootAccent and light.shown and light.vertex[1] == 1)
+    accent(row, host, false, 5)
+    assert(not light.shown)
+end
 local slots, money, counts, currencies, calls = {}, 1000, {}, {}, { loot = {}, close = 0, links = {}, tips = {} }
 local modified = false
 Enum = { LootSlotType = { None = 0, Item = 1, Money = 2, Currency = 3 } }
-ITEM_QUALITY_COLORS = { [1] = { r = 1, g = 1, b = 1 }, [3] = { r = 0, g = .4, b = 1 } }
+ITEM_QUALITY_COLORS = { [4] = { r = .6, g = .2, b = .8 }, [1] = { r = 1, g = 1, b = 1 }, [3] = { r = 0, g = .4, b = 1 } }
 for quality = 0, 7 do _G["ITEM_QUALITY" .. quality .. "_DESC"] = "Quality " .. quality end
 ITEM_BIND_QUEST, MONEY = "Quest Item", "Money"
 -- Retail and Forever expose the formatter through C_CurrencyInfo.
@@ -390,6 +407,16 @@ Check(calls.close == 1 and not M.window.host.shown, "disable left an owned loot 
 local stage = New("Frame", UIParent)
 local host = S.DrawLootWindowPreview(stage, config, nil, { width = 300, height = 200, scale = 1 })
 local view = stage.suiteLootWindowPreview
+do
+    assert(not Rows(view)[2].lootAccent)
+    config.epicGlow = true
+    S.DrawLootWindowPreview(stage, config, nil, { width = 300, height = 200, scale = 1 })
+    local accent = Rows(view)[2].lootAccent
+    assert(accent.shown and accent.vertex[1] == .6 and not Rows(view)[1].lootAccent)
+    config.epicGlow = false
+    S.DrawLootWindowPreview(stage, config, nil, { width = 300, height = 200, scale = 1 })
+    assert(not accent.shown)
+end
 Check(host == view.host and host.parent == stage and #Rows(view) == 4 and view.bounds.icon.shown,
     "the preview did not draw its rows")
 Check(Rows(view)[4].count.text == "12361c" and #formattedCoins == 3, "the options preview lost its formatted sample coins")
@@ -459,7 +486,7 @@ Check(not window:IsPlaying() and not M.window.host.shown, "disabling the module 
 -- view, fading in from empty and out to empty with the feed's own times.
 config.feedQuality, config.feedMoney = 2, false
 local listed = S.LootFeedPreviewSamples(config)
-Check(#listed == 1 and listed[1].quality == 3, "the preview feed must follow minimum quality and money")
+Check(#listed == 1 and listed[1].quality == 4, "the preview feed must follow minimum quality and money")
 config.feedQuality, config.feedMoney = 0, true
 listed = S.LootFeedPreviewSamples(config)
 Check(#listed == 4, "the preview feed must list every sample by default")

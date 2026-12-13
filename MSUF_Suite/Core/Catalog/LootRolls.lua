@@ -17,6 +17,7 @@ B.Section("lootRolls", "loot_rolls", "Loot roll window", {
     Number("scale", "Scale (%)", 100, 50, 150, 5),
     B.Font("font", "Font"),
     Number("fontSize", "Font size", 12, 9, 18),
+    Bool("epicGlow", "Highlight epic or better loot", false),
     Bool("showItemLevel", "Show item level", true),
     Bool("showBind", "Show bind-on-pickup status", true),
     Bool("showAuctionPrice", "Show auction price in loot tooltips"),

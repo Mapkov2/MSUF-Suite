@@ -239,6 +239,9 @@ end
 local function PaintRow(owner, row, entry)
     row.entry = entry
     local red, green, blue = QualityColor(entry)
+    if owner.config.epicGlow or row.glowRed then
+        P.NS.QoLCardPalette.LootAccent(row, row, owner.config.epicGlow, entry.quality, red, green, blue)
+    end
     PaintIcon(owner, row, entry, red, green, blue)
     PaintText(owner, row, entry, red, green, blue)
     for _, key in ipairs(LAYERS) do PLACE[key](owner, row, Offsets(owner.config, key)) end
@@ -379,8 +382,8 @@ function View.Samples()
     return {
         { name = S.Text("Example quest item"), icon = "Interface\\Icons\\INV_Misc_Fish_09", quality = 1,
             subtitle = ITEM_BIND_QUEST, quest = true, questBang = true },
-        { name = S.Text("Example equipment"), icon = "Interface\\Icons\\INV_Sword_04", quality = 3,
-            subtitle = QUALITY_NAMES[3] },
+        { name = S.Text("Example equipment"), icon = "Interface\\Icons\\INV_Sword_04", quality = 4,
+            subtitle = QUALITY_NAMES[4] },
         { name = S.Text("Example cloth"), icon = "Interface\\Icons\\INV_Fabric_Linen_01", quality = 1,
             subtitle = QUALITY_NAMES[1], amount = "5" },
         { name = MONEY, icon = "Interface\\Icons\\INV_Misc_Coin_02", amount = C_CurrencyInfo.GetCoinTextureString(12361) },

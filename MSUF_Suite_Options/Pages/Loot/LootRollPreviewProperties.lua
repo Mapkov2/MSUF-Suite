@@ -52,7 +52,7 @@ local function WindowSpec()
         local h, limitB = Fields.Clamp(b, height)
         return w, h, limitA or limitB, false
     end
-    function spec.text(a, b) return ("%s %d · %s %d"):format(Tr(width.label), a or 0, Tr(height.label), b or 0) end
+    function spec.text(a, b) return ("%s %d - %s %d"):format(Tr(width.label), a or 0, Tr(height.label), b or 0) end
     function spec.write(a, b) return P.SetMany(ID, { width = a, rowHeight = b }) end
     return spec
 end
