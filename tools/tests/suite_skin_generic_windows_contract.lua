@@ -5471,21 +5471,54 @@ Section("native chat configuration", function()
     NS.WindowActionSkin.IsApplied = function() return false end
     NS.Theme.GetColor = function(role)
         if role == "checkmark" then return 0.25, 0.75, 1, 1 end
+        if role == "title" then return 0.95, 0.97, 1, 1 end
+        if role == "muted" then return 0.65, 0.70, 0.78, 1 end
+        if role == "disabled" then return 0.45, 0.50, 0.58, 1 end
         return 1, 1, 1, 1
+    end
+    local controlButtons, controlInputs, scrollApplied = {}, {}, {}
+    NS.ControlSkin.ApplyButton = function(button, _, spec)
+        controlButtons[button] = spec
+        return true
+    end
+    NS.ControlSkin.ApplySearchBox = function(box, _, spec)
+        controlInputs[box] = spec
+        return true
+    end
+    NS.ControlSkin.states = {}
+    NS.ScrollBarSkin.Apply = function(bar)
+        scrollApplied[bar] = true
+        return true
     end
     assert(loadfile(os.getenv("SUITE_CHAT_CONFIG_SKIN_SOURCE") or skin .. "Adapters/ChatConfig.lua"))("MSUF_Suite_Skin", NS)
 
-    local function Region(alpha)
-        return {
+    local function Region(alpha, isTexture)
+        local region = {
             alpha = alpha, shown = true,
             GetAlpha = function(self) return self.alpha end,
             SetAlpha = function(self, value) self.alpha = value end,
             IsShown = function(self) return self.shown end,
+            Show = function(self) self.shown = true end,
+            Hide = function(self) self.shown = false end,
+            SetShown = function(self, value) self.shown = value == true end,
+            SetVertexColor = function(self, _, _, _, a) if a ~= nil then self.alpha = a end end,
+        }
+        if isTexture then region.GetObjectType = function() return "Texture" end end
+        return region
+    end
+    local function Label(r, g, b)
+        return {
+            r = r or 1, g = g or 0.82, b = b or 0, a = 1,
+            vr = 1, vg = 1, vb = 1, va = 1,
+            GetTextColor = function(self) return self.r, self.g, self.b, self.a end,
+            SetTextColor = function(self, cr, cg, cb, ca) self.r, self.g, self.b, self.a = cr, cg, cb, ca or 1 end,
+            GetVertexColor = function(self) return self.vr, self.vg, self.vb, self.va end,
+            SetVertexColor = function(self, cr, cg, cb, ca) self.vr, self.vg, self.vb, self.va = cr, cg, cb, ca or 1 end,
         }
     end
-    local function Panel(name)
+    local function Panel(name, realTextures)
         local panel = Frame(name)
-        panel.NineSlice = { TopEdge = Region(0.5) }
+        panel.NineSlice = { TopEdge = Region(0.5, realTextures), Center = Region(1, realTextures) }
         return panel
     end
     local function CheckTexture(alpha)
@@ -5505,7 +5538,11 @@ Section("native chat configuration", function()
     local function Checkbox()
         local check = Frame(nil)
         check.alpha, check.checkedArt, check.disabledArt = 1, CheckTexture(1), CheckTexture(0.6)
+        check.normalArt, check.pushedArt, check.highlightArt = Region(1), Region(1), Region(1)
         check.GetObjectType = function() return "CheckButton" end
+        check.GetNormalTexture = function(self) return self.normalArt end
+        check.GetPushedTexture = function(self) return self.pushedArt end
+        check.GetHighlightTexture = function(self) return self.highlightArt end
         check.GetCheckedTexture = function(self) return self.checkedArt end
         check.GetDisabledCheckedTexture = function(self) return self.disabledArt end
         check.SetChecked = function(self, value) self.checked = value end
@@ -5527,17 +5564,59 @@ Section("native chat configuration", function()
     end
     local function Tab()
         local tab = Frame(nil)
+        tab.alpha = 0.6
+        tab.GetObjectType = function() return "Button" end
         tab.IsShown = function() return true end
-        tab.Left, tab.ActiveMiddle, tab.HighlightMiddle = Region(1), Region(1), Region(1)
+        tab.GetAlpha = function(self) return self.alpha end
+        tab.SetAlpha = function(self, value) self.alpha = value end
+        tab.Left, tab.ActiveMiddle, tab.HighlightMiddle, tab.glow = Region(1), Region(1), Region(1), Region(1)
+        tab.Text = Label(1, 0.82, 0)
+        return tab
+    end
+    local function CombatTab(name)
+        local tab = Frame(name)
+        tab.alpha = 0.75
+        tab.GetObjectType = function() return "Button" end
+        tab.GetAlpha = function(self) return self.alpha end
+        tab.SetAlpha = function(self, value) self.alpha = value end
+        tab.Left, tab.Middle, tab.Right = Region(1), Region(1), Region(1)
+        tab.highlight = Region(1)
+        tab.GetHighlightTexture = function(self) return self.highlight end
+        tab.Text = Label(1, 1, 1)
+        tab.Text.vr, tab.Text.vg, tab.Text.vb = 1, 0.82, 0
         return tab
     end
     local function Category()
         local button = Frame(nil)
         button.Highlight = Region(1)
+        button.NormalText = Label(1, 0.82, 0)
         button.IsHighlightLocked = function(self) return self.locked == true end
         return button
     end
-    local frame, group, panel = Frame("ChatConfigFrame"), Panel("ChatConfigChatSettingsLeft"), Panel(nil)
+    local frame, group, panel = Frame("ChatConfigFrame"), Panel("ChatConfigChatSettingsLeft"), Panel(nil, true)
+    local categoryPane = Panel("ChatConfigCategoryFrame", true)
+    frame.Border = {
+        TopLeftCorner = Region(1, true), TopEdge = Region(1, true), Bg = Region(1, true),
+    }
+    frame.Header = Frame(nil)
+    frame.Header.LeftBG, frame.Header.CenterBG, frame.Header.RightBG = Region(1, true), Region(1, true), Region(1, true)
+    frame.Header.Text = Label(1, 0.82, 0)
+    frame.Header.Setup = function(self) self.Text:SetTextColor(1, 0.82, 0, 1) end
+    local okayButton = Frame("ChatConfigFrameOkayButton")
+    local availableGroup = Panel("ChatConfigChannelSettingsAvailable")
+    local availableRow = Panel(nil)
+    availableRow.Button = Frame(nil)
+    availableGroup.children[1] = availableRow
+    local swatchGroup = Panel("ChatConfigOtherSettingsAdditionalColors")
+    local swatchRow = Panel(nil)
+    swatchGroup.children[1] = swatchRow
+    local staticBox = Panel("CombatConfigColorsHighlighting")
+    local staticCheck = Checkbox()
+    staticBox.children[1] = staticCheck
+    local combatTab1, combatTab2 = CombatTab("CombatConfigTab1"), CombatTab("CombatConfigTab2")
+    local nameEditBox = Frame("CombatConfigSettingsNameEditBox")
+    local filtersPane = Panel("ChatConfigCombatSettingsFilters", true)
+    filtersPane.ScrollBar = Frame(nil)
     local firstTab, secondTab = Tab(), Tab()
     local firstCategory, secondCategory = Category(), Category()
     local firstRow, thirdTab = FilterRow(), Tab()
@@ -5554,9 +5633,18 @@ Section("native chat configuration", function()
     frame.ChatTabManager.UpdateSelection = function(self, selected)
         for index, tab in ipairs(self.Tabs) do
             tab.ActiveMiddle.shown, tab.ActiveMiddle.alpha = index == selected, 1
+            tab.Text:SetTextColor(1, 0.82, 0, 1)
         end
     end
+    frame.ChatTabManager.UpdateTabDisplay = function(self) self:UpdateSelection(1) end
     _G.ChatConfigFrame, _G.ChatConfigBackgroundFrame, _G.ChatConfigChatSettingsLeft = frame, panel, group
+    _G.ChatConfigCategoryFrame, _G.ChatConfigCombatSettingsFilters = categoryPane, filtersPane
+    _G.ChatConfigFrameOkayButton = okayButton
+    _G.ChatConfigChannelSettingsAvailable = availableGroup
+    _G.ChatConfigOtherSettingsAdditionalColors = swatchGroup
+    _G.CombatConfigColorsHighlighting = staticBox
+    _G.CombatConfigTab1, _G.CombatConfigTab2 = combatTab1, combatTab2
+    _G.CombatConfigSettingsNameEditBox = nameEditBox
     _G.ChatConfigCategoryFrameButton1, _G.ChatConfigCategoryFrameButton2 = firstCategory, secondCategory
     _G.ChatConfigCategory_OnClick = function(button)
         firstCategory.locked, secondCategory.locked = button == firstCategory, button == secondCategory
@@ -5564,6 +5652,14 @@ Section("native chat configuration", function()
     _G.ChatConfig_CreateCheckboxes = function(parent, row) parent.children[#parent.children + 1] = row end
     _G.ChatConfig_UpdateCheckboxes = function(parent)
         for _, row in ipairs(parent.children) do row.CheckButton:SetChecked(true) end
+    end
+    _G.ChatConfig_CreateColorSwatches = function(parent, row) parent.children[#parent.children + 1] = row end
+    _G.ChatConfig_CreateBoxes = function(parent, row) parent.children[#parent.children + 1] = row end
+    _G.ChatConfig_UpdateCombatTabs = function(selectedID)
+        combatTab1.alpha = selectedID == 1 and 1 or 0.75
+        combatTab2.alpha = selectedID == 2 and 1 or 0.75
+        combatTab1.Text:SetVertexColor(selectedID == 1 and 1 or 1, selectedID == 1 and 1 or 0.82, selectedID == 1 and 1 or 0, 1)
+        combatTab2.Text:SetVertexColor(selectedID == 2 and 1 or 1, selectedID == 2 and 1 or 0.82, selectedID == 2 and 1 or 0, 1)
     end
     _G.ChatConfig_CreateTieredCheckboxes = function(parent, row)
         local index = #parent.children + 1
@@ -5587,10 +5683,31 @@ Section("native chat configuration", function()
         if candidate.id == "chat-configuration" then entry = candidate end
     end
     Expect(GenericWindows.ApplyEntry(entry, owner), "ChatConfig must skin through the utility catalog")
-    Expect(surfaces[panel] and panel.NineSlice.TopEdge.alpha == 0 and firstRow.NineSlice.TopEdge.alpha == 0,
+    Expect(frame.Border.TopLeftCorner.alpha == 0 and not frame.Border.TopLeftCorner.shown
+        and frame.Border.Bg.alpha == 0 and not frame.Border.Bg.shown,
+        "ChatConfig DialogBorder chrome was not concealed")
+    Expect(surfaces[frame.Header] and frame.Header.LeftBG.alpha == 0 and not frame.Header.LeftBG.shown
+        and frame.Header.Text.r == 0.95 and frame.Header.Text.g == 0.97,
+        "ChatConfig DialogHeader did not receive MSUF header chrome and title color")
+    frame.Header:Setup("Combat Log Config")
+    Expect(frame.Header.Text.r == 0.95 and frame.Header.Text.g == 0.97,
+        "ChatConfig Header:Setup reset header title color")
+    Expect(surfaces[categoryPane] and categoryPane.NineSlice.TopEdge.alpha == 0 and not categoryPane.NineSlice.Center.shown
+        and surfaces[panel] and panel.NineSlice.TopEdge.alpha == 0 and not panel.NineSlice.Center.shown
+        and firstRow.NineSlice.TopEdge.alpha == 0,
         "native ChatConfig panel/row NineSlices still stack borders")
-    Expect(firstRow.CheckButton.alpha == 1 and firstRow.ColorSwatch.alpha == 1,
-        "ChatConfig filter controls lost semantic art")
+    Expect(firstRow.CheckButton.alpha == 1 and firstRow.ColorSwatch.alpha == 1
+        and surfaces[firstRow.CheckButton] and firstRow.CheckButton.normalArt.alpha == 0
+        and firstRow.CheckButton.pushedArt.alpha == 0 and firstRow.CheckButton.highlightArt.alpha == 0,
+        "ChatConfig filter controls lost semantic art or kept native checkbox chrome")
+    Expect(controlButtons[okayButton] and controlButtons[okayButton].role == "buttonPrimary",
+        "ChatConfigFrameOkayButton was not styled as a primary button")
+    Expect(availableGroup.NineSlice.TopEdge.alpha == 0 and availableRow.NineSlice.TopEdge.alpha == 0
+        and controlButtons[availableRow.Button] ~= nil
+        and swatchGroup.NineSlice.TopEdge.alpha == 0 and swatchRow.NineSlice.TopEdge.alpha == 0
+        and staticBox.NineSlice.TopEdge.alpha == 0 and TintedCheck(staticCheck)
+        and controlInputs[nameEditBox] ~= nil and scrollApplied[filtersPane.ScrollBar] == true,
+        "ChatConfig available channels, swatches, static boxes or combat controls missed skinning")
     Expect(TintedCheck(firstRow.CheckButton), "Chat filters did not tint both file-based checkbox states")
     Expect(TintedCheck(tieredParent) and TintedCheck(tieredChild),
         "Combat Log Message Types did not tint parent and child checkbox states")
@@ -5601,8 +5718,15 @@ Section("native chat configuration", function()
     _G.ChatConfig_UpdateCheckboxes(group)
     Expect(firstRow.CheckButton.checkedArt.writes == beforeUpdate, "stable checkmark was repainted on a native update")
     Expect(Selected(firstTab, true) and Selected(secondTab, false)
-        and firstTab.Left.alpha == 0 and firstTab.ActiveMiddle.alpha == 0,
+        and firstTab.Left.alpha == 0 and firstTab.ActiveMiddle.alpha == 0 and firstTab.glow.alpha == 0
+        and firstTab.alpha == 1 and secondTab.alpha == 1
+        and firstTab.Text.r == 0.95 and secondTab.Text.r == 0.65,
         "ChatConfig tabs did not distinguish the initial native selection")
+    _G.ChatConfig_UpdateCombatTabs(2)
+    Expect(Selected(combatTab2, true) and Selected(combatTab1, false)
+        and combatTab1.Left.alpha == 0 and combatTab1.highlight.alpha == 0
+        and combatTab1.alpha == 1 and combatTab1.Text.vg == 1 and combatTab2.Text.r == 0.95,
+        "CombatConfig sub-tabs did not skin cleanly or neutralize yellow vertex color")
     Expect(Selected(firstCategory, true) and Selected(secondCategory, false)
         and firstCategory.Highlight.alpha == 0,
         "ChatConfig category highlight did not follow the initial native selection")
@@ -5613,6 +5737,11 @@ Section("native chat configuration", function()
     local lateRow, unrelated = FilterRow(), FilterRow()
     _G.ChatConfig_CreateCheckboxes(group, lateRow)
     _G.ChatConfig_CreateCheckboxes(Panel(nil), unrelated)
+    local lateBox = Panel(nil)
+    lateBox.Button = Frame(nil)
+    _G.ChatConfig_CreateBoxes(availableGroup, lateBox)
+    Expect(lateBox.NineSlice.TopEdge.alpha == 0 and controlButtons[lateBox.Button] ~= nil,
+        "lazy Retail available channel box was not skinned")
     Expect(Selected(thirdTab, true) and Selected(firstTab, false)
         and firstTab.ActiveMiddle.alpha == 0, "recycled ChatConfig tabs lost their owned selected style")
     Expect(secondCategory.locked and Selected(secondCategory, true) and Selected(firstCategory, false),
@@ -5651,7 +5780,12 @@ Section("native chat configuration", function()
         "ChatConfig combat replay did not read the latest native selection")
     Expect(TintedCheck(tieredChild), "deferred Combat Log checkmark did not repaint")
     GenericWindows.Disable(owner)
-    Expect(firstRow.NineSlice.TopEdge.alpha == 0.5 and lateRow.NineSlice.TopEdge.alpha == 0.5
+    Expect(frame.Border.TopLeftCorner.alpha == 1 and frame.Border.TopLeftCorner.shown
+        and frame.Header.LeftBG.alpha == 1 and frame.Header.LeftBG.shown and Hidden(frame.Header)
+        and frame.Header.Text.r == 1 and frame.Header.Text.g == 0.82
+        and categoryPane.NineSlice.Center.shown and panel.NineSlice.Center.shown
+        and firstTab.alpha == 0.6 and combatTab1.alpha == 0.75 and combatTab1.Text.vg == 0.82
+        and firstRow.NineSlice.TopEdge.alpha == 0.5 and lateRow.NineSlice.TopEdge.alpha == 0.5
         and firstCategory.Highlight.alpha == 1 and thirdTab.Left.alpha == 1 and Hidden(panel),
         "ChatConfig disable did not restore native art and hide owned surfaces")
     Expect(not TintedCheck(firstRow.CheckButton) and not TintedCheck(tieredChild)
@@ -5662,6 +5796,11 @@ Section("native chat configuration", function()
     frame.ChatTabManager:UpdateSelection(3)
     Expect(disabledRow.NineSlice.TopEdge.alpha == 0.5 and Hidden(thirdTab) and not TintedCheck(disabledRow.CheckButton),
         "disabled ChatConfig hooks still styled the native window")
+    _G.ChatConfigCategoryFrame, _G.ChatConfigCombatSettingsFilters = nil, nil
+    _G.ChatConfigFrameOkayButton, _G.ChatConfigChannelSettingsAvailable = nil, nil
+    _G.ChatConfigOtherSettingsAdditionalColors, _G.CombatConfigColorsHighlighting = nil, nil
+    _G.CombatConfigTab1, _G.CombatConfigTab2, _G.CombatConfigSettingsNameEditBox = nil, nil, nil
+    _G.ChatConfig_CreateColorSwatches, _G.ChatConfig_CreateBoxes, _G.ChatConfig_UpdateCombatTabs = nil, nil, nil
 end)
 
 if #failures > 0 then
