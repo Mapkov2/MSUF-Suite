@@ -12,6 +12,7 @@ local listeners = {}
 local Registry = {}
 private.Registry = Registry
 function Registry.AddListener(owner, callback) listeners[owner] = callback end
+function Registry.RemoveListener(owner) if owner ~= nil then listeners[owner] = nil end end
 function Registry.NotifyListeners(domain, field)
     if private.IsCombatLocked() then return false end
     if domain == "tooltipStyle" then private.MarkConfigured() end

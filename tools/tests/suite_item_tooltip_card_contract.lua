@@ -213,6 +213,7 @@ end
 Build(1, GameTooltip.current)
 assert(card:IsShown() and outline:IsShown() and reads == 1 and not timer,
     "the first item build waited for the next frame")
+assert(card.fontStrings[2].text == "Item level 45  Cloth", "item level and type should be separated by spaces only")
 assert(pairedReads == 3, "header geometry did not share the readability check per region")
 GameTooltip:Show()
 GameTooltip.scripts.OnShow()

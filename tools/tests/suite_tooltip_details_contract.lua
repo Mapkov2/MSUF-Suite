@@ -862,7 +862,7 @@ do
         "overlays retained opaque data after the hover ended")
     comparisonsRestricted, combat = false, false
     Build("enemy")
-    Check(scans == 1 and LineValue("Targeted by") == "1 · Elemental" and frameCount == 1,
+    Check(scans == 1 and LineValue("Targeted by") == "1 - Elemental" and frameCount == 1,
         "public nameplate targeting failed or allocated a second overlay frame")
     m.config.unitThreatPercent, m.config.unitTargeters = false, 1
     Build("enemy")

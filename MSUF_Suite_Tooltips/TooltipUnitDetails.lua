@@ -248,7 +248,7 @@ local function TargetedBy(tooltip, unit, nearby)
     local count, names = scan(unit, 0)
     if not count or count == 0 then return end
     local value = tostring(count)
-    if names then value = value .. " · " .. table.concat(names, ", ") end
+    if names then value = value .. " - " .. table.concat(names, ", ") end
     if names and #names < count then value = value .. " …" end
     Lines.Line(tooltip, "Targeted by", value)
 end

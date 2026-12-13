@@ -93,7 +93,7 @@ function Card.Draw(target, name, icon, kind, level, quality, maxHeight, previewS
     target.rule:SetColorTexture(Palette.Accent(r, g, b))
     target.rule:SetShown(Setting("rule"))
     local meta = level and Setting("level") and level or nil
-    if kind and Setting("kind") then meta = meta and meta .. "  ·  " .. kind or kind end
+    if kind and Setting("kind") then meta = meta and meta .. "  " .. kind or kind end
     target.meta:SetText(meta or "")
     NS.LabelStyle.Apply(target.title, target, false)
     NS.LabelStyle.Apply(target.meta, target, false)
