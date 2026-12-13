@@ -230,7 +230,12 @@ function Page.LaterRowsReason(slot)
 end
 -- The sound channel means nothing while the module's sounds are muted.
 P.Gates[ID] = function(rule)
-    if rule.key == "soundChannel" then return P.Get(ID, "muteSounds") ~= true end
+    if rule.key == "soundChannel" then
+        if P.Get(ID, "muteSounds") == true then
+            return false, Tr("Turn off \"%s\" to change this."):format(Tr(RULES.muteSounds.label)), "muteSounds", true
+        end
+        return true
+    end
     -- The pulse's own settings mean nothing while no bar pulses.
     if rule.key:find("^pulse") then
         for _, info in ipairs(SLOTS) do
@@ -243,7 +248,7 @@ P.Gates[ID] = function(rule)
     if rule.suffix == "masque" and not Suite.Client.IsAddOnLoaded("Masque") then return false, "Masque is not loaded." end
     if rule.suffix == "laterPerRow" or rule.suffix == "laterSize" then
         local reason = Page.LaterRowsReason(Page.selected)
-        if reason then return false, reason end
+        if reason then return false, reason, KEYS[Page.selected].maxIcons, "choice" end
     end
     local how = CONCEALS[rule.suffix]
     if how then return Page.Conceals(Page.selected, how) end

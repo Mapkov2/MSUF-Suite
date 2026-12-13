@@ -106,12 +106,12 @@ local function ChipEnter(self)
         return
     end
     local slot = self.slot
-    local state = Page.KindName(Page.Kind(slot)) .. (Page.IsOn(slot) and "" or (" \194\183 " .. Tr("off")))
+    local state = Page.KindName(Page.Kind(slot)) .. (Page.IsOn(slot) and "" or (" - " .. Tr("off")))
     local hint
     if Page.SlotInfo(slot).custom then
-        hint = Tr("Left-click: select and open actions \194\183 Drop a spell to move it here")
+        hint = Tr("Left-click: select and open actions \194\183 Drop a spell to move it here", true)
     else
-        hint = Tr("Left-click: edit \194\183 Right-click: actions \194\183 Drop a spell to move it here")
+        hint = Tr("Left-click: edit \194\183 Right-click: actions \194\183 Drop a spell to move it here", true)
     end
     Page.ShowTip(self, Page.BarName(slot), state, hint)
 end

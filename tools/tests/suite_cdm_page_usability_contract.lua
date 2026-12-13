@@ -63,7 +63,7 @@ Case("U02", function()
         "U02: shared clear must explain its actual scope")
     local copy = Action("copy")
     assert(copy.disabled and copy.tooltip == "This shared group's list already applies to all specializations.")
-    local SHARED = "Custom bar 1 \194\183 Shared by all specializations"
+    local SHARED = "Custom bar 1 - Shared by all specializations"
     assert(Sentence(w, SHARED), "U02: the list still named a specialization for a shared group")
     assert(Page.ClearWithUndo("c1") and Page.note == "Removed every spell from Custom bar 1 for all specializations.")
     local data = CDM.Codec.DecodeLists(config.listsData)
@@ -111,7 +111,7 @@ Case("U05", function()
     Page.OpenBarMenu(w.ui.previewUndo, "uti")
     local reset
     for _, item in ipairs(w.Dropdown().values) do if item.value == "reset" then reset = item end end
-    assert(reset and reset.tooltip:find("resets attachment, side, gap and growth; an attached bar sits flush again", 1, true),
+    assert(reset and reset.tooltip:find("resets attachment, side, gap and growth so attached bars sit flush.", 1, true),
         "U05: reset text promises to keep position")
     assert(Page.ResetBar("uti") and conversion == 1 and config.uti_x == 0 and config.uti_y == 0)
     assert(config.uti_side == CDM.SIDE.BELOW and config.uti_gap == 2)

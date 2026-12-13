@@ -698,8 +698,9 @@ local function BuildSpells(ctx, b, ui)
         local _, specName = Page.Spec()
         -- A shared group's list applies to every specialization.
         if Page.SharedList(Page.selected) then specName = Tr("Shared by all specializations") end
-        Page.SetRaw(spec, Page.BarName(Page.selected) .. " \194\183 " .. (specName or Tr("No specialization")))
+        Page.SetRaw(spec, Page.BarName(Page.selected) .. " - " .. (specName or Tr("No specialization")))
         Layout(grid:Refresh())
+        if Page.RevealPendingSpellEntry then Page.RevealPendingSpellEntry() end
         ui.PaintNote()
         actions:SetEnabled(not Page.EditorBlocked())
         Header(body, "All spells", false, "")

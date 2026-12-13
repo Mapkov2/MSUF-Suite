@@ -250,7 +250,7 @@ CDM.AURA_SWIPE = "ffd100"
 local INSTANCE_TIP = "Dungeons, raids, delves and scenarios, battlegrounds and arenas count as instances."
 local HIDDEN_ALPHA_TIP = "0 = hidden; above 0 the bar fades to this opacity."
 local HOVER_TIP = "Pointing at a hidden or faded bar shows it; clicks still pass through."
-local FADE_TIP = "Fade duration when the bar hides or shows. 0 = switch at once."
+local FADE_TIP = "Fade duration when hiding or showing; 0 = switch at once."
 local FRAME_NAME_TIP = "A frame's global name, for example ChatFrame1; the bar follows its place and size."
 local BAR_WIDTH_TIP = "0 = width of the bar or frame this bar is attached to."
 -- The bar's and the assisted icon's positions are set in Edit Mode; the page
@@ -258,7 +258,6 @@ local BAR_WIDTH_TIP = "0 = width of the bar or frame this bar is attached to."
 local POSITION_HELP = "Set in Edit Mode: drag the bar or type X and Y in its popup."
 local ICON_POSITION_HELP = "Set in Edit Mode: drag the icon or type X and Y in its popup."
 local MASQUE_TIP = "Skins this bar's cooldown icons with Masque; buff icons and timer bars keep their look."
-local Derive = B.Derive
 local KIND_LABELS = { "Cooldowns", "Buff icons", "Buff bars" }
 local SIDE_LABELS = { "Below", "Above", "Left", "Right" }
 local VIS_LABELS = { "Always", "In combat", "In combat or with a target", "Hidden" }
@@ -313,7 +312,7 @@ local function InitIconProtos()
     Reg("height", Number("", "Icon height (%)", 100, 40, 100, 5))
     Reg("spacing", Number("", "Icon spacing (px)", 2, -2, 30))
     Reg("perRow", Number("", "Icons per row", 10, 1, 40))
-    Reg("maxIcons", B.Tooltip(Number("", "Maximum icons", 0, 0, 40), "0 = all. Limits the whole bar, not each row."))
+    Reg("maxIcons", B.Tooltip(Number("", "Maximum icons", 0, 0, 40), "0 = all; limits the whole bar, not each row."))
     Reg("vertical", Bool("", "Vertical", false))
     Reg("align", Choice("", "Alignment", CDM.ALIGN.CENTER, ALIGN_LABELS))
     Reg("centerFirst", B.Tooltip(Bool("", "Keep first icon centered", false),
@@ -458,38 +457,87 @@ local function SlotDefault(suffix, d, slot)
     end
 end
 
-local function AppendGroup(list, p, orderList, d, slot)
+local CENTER_VALUES = { [CDM.ALIGN.CENTER] = true }
+local BORDER_STYLES = { [3] = true, [4] = true }
+local OTHER_ANCHOR_VALUES = { [OTHER_ANCHOR] = true }
+local ATTACHED_ANCHOR_VALUES = {}
+for i = 2, #ANCHOR_LABELS do ATTACHED_ANCHOR_VALUES[i] = true end
+
+local BUILTIN_HIDDEN = { name = true, kind = true }
+local ENABLE_SUFFIX = {
+    cdSize = "cdText", rangeColor = "range", keybindSize = "keybind", keybindPos = "keybind",
+    glowColor = "glowTint", border = "showIconBorder", borderColor = "showIconBorder",
+    borderClass = "showIconBorder", masque = "showIconBorder",
+}
+local DISABLED_SUFFIX = {
+    borderColor = "borderClass", barColor = "barClass", swipeColor = "swipeClass", barStackMarks = "barStackEach",
+}
+local REQ_ROLE = {
+    centerFirst = "reqCenter", pandemicSize = "reqPandemic",
+    glowLines = "reqLines", glowThickness = "reqLines", glowSpeed = "reqLines",
+    side = "reqAttached", gap = "reqAttached", anchorFrame = "reqOther",
+}
+PROTOS.iconSkin.hidden = true
+PROTOS.x.category, PROTOS.y.category = "advanced", "advanced"
+
+local BUILTIN_HIDDEN_FN = function(ctx) return ctx.builtin or nil end
+local SLOT_METAS = {}
+for suffix, proto in pairs(PROTOS) do
+    local enableSuf = ENABLE_SUFFIX[suffix]
+    local disabledSuf = DISABLED_SUFFIX[suffix]
+    SLOT_METAS[suffix] = B.ContextMeta(proto, "_s", {
+        section = "key", sectionTitle = "title", extraField = "slot", extraCtxKey = "key",
+        hidden = BUILTIN_HIDDEN[suffix] and BUILTIN_HIDDEN_FN or nil,
+        enableFn = enableSuf and function(ctx) return ctx.keys[enableSuf] end or nil,
+        disabledFn = disabledSuf and function(ctx) return ctx.keys[disabledSuf] end or nil,
+        requiresChoice = REQ_ROLE[suffix],
+    })
+end
+
+local function AppendGroup(list, p, orderList, d, slot, ctx, keys)
     for i = 1, #orderList do
         local suffix = orderList[i]
-        list[#list + 1] = Derive(PROTOS[suffix], p .. suffix, SlotDefault(suffix, d, slot))
+        local key = p .. suffix
+        keys[suffix] = key
+        CDM.SUFFIXES[suffix] = true
+        local proto = PROTOS[suffix]
+        local default = SlotDefault(suffix, d, slot)
+        local rule = { key = key, _s = ctx }
+        if default ~= nil and default ~= proto.default then rule.default = default end
+        list[#list + 1] = setmetatable(rule, SLOT_METAS[suffix])
     end
 end
 
-local function Rules(slot)
-    local d, p, list = D[slot.key] or CUSTOM, slot.key .. "_", {}
-    AppendGroup(list, p, COMMON_ORDER, d, slot)
-    if slot.custom then list[#list + 1] = Derive(PROTOS.shareContents, p .. "shareContents") end
-    if Has(slot, "icon") then AppendGroup(list, p, ICON_ORDER, d, slot) end
-    if Has(slot, "cooldown") then AppendGroup(list, p, COOLDOWN_ORDER, d, slot) end
-    if Has(slot, "aura") then AppendGroup(list, p, AURA_ONLY_ORDER, d, slot) end
-    AppendGroup(list, p, AURA_SHARED_ORDER, d, slot)
+local function BuildSlot(slot)
+    local d, p, list, keys = D[slot.key] or CUSTOM, slot.key .. "_", {}, {}
+    local ctx = { key = slot.key, title = slot.title, builtin = slot.builtin == true, keys = keys }
+    AppendGroup(list, p, COMMON_ORDER, d, slot, ctx, keys)
+    if slot.custom then
+        local key = p .. "shareContents"
+        keys.shareContents = key
+        CDM.SUFFIXES.shareContents = true
+        list[#list + 1] = setmetatable({ key = key, _s = ctx }, SLOT_METAS.shareContents)
+    end
+    if Has(slot, "icon") then AppendGroup(list, p, ICON_ORDER, d, slot, ctx, keys) end
+    if Has(slot, "cooldown") then AppendGroup(list, p, COOLDOWN_ORDER, d, slot, ctx, keys) end
+    if Has(slot, "aura") then AppendGroup(list, p, AURA_ONLY_ORDER, d, slot, ctx, keys) end
+    AppendGroup(list, p, AURA_SHARED_ORDER, d, slot, ctx, keys)
     if Has(slot, "bar") or Has(slot, "cooldown") then
-        if not Has(slot, "icon") then AppendGroup(list, p, BAR_TEXT_ORDER, d, slot) end
-        AppendGroup(list, p, BAR_ORDER, d, slot)
+        if not Has(slot, "icon") then AppendGroup(list, p, BAR_TEXT_ORDER, d, slot, ctx, keys) end
+        AppendGroup(list, p, BAR_ORDER, d, slot, ctx, keys)
     end
-    return list
-end
-
-for _, slot in ipairs(CDM.SLOTS) do
-    local list = Rules(slot)
-    local keys = {}
-    for _, rule in ipairs(list) do
-        keys[rule.suffix] = rule.key
-        CDM.SUFFIXES[rule.suffix] = true
+    if keys.centerFirst then ctx.reqCenter = { key = keys.align, values = CENTER_VALUES } end
+    ctx.reqPandemic = { key = keys.pandemicStyle, values = BORDER_STYLES }
+    ctx.reqLines = { key = keys.glowStyle or keys.pandemicStyle, orKey = keys.glowStyle and keys.pandemicStyle, values = CDM.LINE_STYLES }
+    if keys.side then
+        ctx.reqAttached = { key = keys.anchor, values = ATTACHED_ANCHOR_VALUES }
+        ctx.reqOther = { key = keys.anchor, values = OTHER_ANCHOR_VALUES }
     end
     CDM.KEYS[slot.key] = keys
     B.Section(id, slot.key, slot.title, list, { slot = slot.key })
 end
+
+for _, slot in ipairs(CDM.SLOTS) do BuildSlot(slot) end
 
 ------------------------------------------------------------------ presentation metadata
 local rules = NS.SuiteCatalog[id].rules
@@ -508,48 +556,6 @@ for _, key in ipairs({ "listsData", "spellsData", "positionsData", "captured", "
 end
 -- The other WoW version's settings stay through a reset of this module.
 rules.clientParked.otherClient = true
-local CENTER_VALUES = { [CDM.ALIGN.CENTER] = true }
-local BORDER_STYLES = { [3] = true, [4] = true }
-local OTHER_ANCHOR_VALUES = { [OTHER_ANCHOR] = true }
-local ATTACHED_ANCHOR_VALUES = {}
-for i = 2, #ANCHOR_LABELS do ATTACHED_ANCHOR_VALUES[i] = true end
-for _, slot in ipairs(CDM.SLOTS) do
-    local k = CDM.KEYS[slot.key]
-    local function Set(suffix, field, value) if k[suffix] then rules[k[suffix]][field] = value end end
-    if slot.builtin then
-        Set("name", "hidden", true)
-        Set("kind", "hidden", true)
-    end
-    Set("iconSkin", "hidden", true)
-    Set("x", "category", "advanced")
-    Set("y", "category", "advanced")
-    Set("cdSize", "enableKey", k.cdText)
-    Set("rangeColor", "enableKey", k.range)
-    Set("keybindSize", "enableKey", k.keybind)
-    Set("keybindPos", "enableKey", k.keybind)
-    Set("glowColor", "enableKey", k.glowTint)
-    for _, suffix in ipairs({ "border", "borderColor", "borderClass", "masque" }) do
-        Set(suffix, "enableKey", k.showIconBorder)
-    end
-    Set("borderColor", "disabledBy", k.borderClass)
-    Set("barColor", "disabledBy", k.barClass)
-    Set("swipeColor", "disabledBy", k.swipeClass)
-    -- "Mark every stack" overrides the custom markers; centering needs Center.
-    Set("barStackMarks", "disabledBy", k.barStackEach)
-    if k.centerFirst then rules[k.centerFirst].requiresChoice = { key = k.align, values = CENTER_VALUES } end
-    -- The thickness belongs to the border styles (Pulse, Border).
-    rules[k.pandemicSize].requiresChoice = { key = k.pandemicStyle, values = BORDER_STYLES }
-    -- The lines' look belongs to Pixel and Autocast, as the glow style or
-    -- (orKey) the pandemic window's.
-    local lines = { key = k.glowStyle or k.pandemicStyle, orKey = k.glowStyle and k.pandemicStyle, values = CDM.LINE_STYLES }
-    for _, suffix in ipairs({ "glowLines", "glowThickness", "glowSpeed" }) do rules[k[suffix]].requiresChoice = lines end
-    if k.side then
-        rules[k.side].requiresChoice = { key = k.anchor, values = ATTACHED_ANCHOR_VALUES }
-        rules[k.gap].requiresChoice = rules[k.side].requiresChoice
-        -- The frame name belongs to "Other frame" alone.
-        rules[k.anchorFrame].requiresChoice = { key = k.anchor, values = OTHER_ANCHOR_VALUES }
-    end
-end
 
 -- Assisted-icon dependents keep the switch visible when the feature is off.
 for _, key in ipairs({ "assistIconVis", "assistIconAlpha", "assistIconBorder", "assistIconBorderColor", "assistIconZoom",

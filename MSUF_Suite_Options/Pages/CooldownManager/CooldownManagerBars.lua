@@ -49,7 +49,7 @@ end
 -- Ends a pending spell-option search (CooldownManagerInspection.lua): a new
 -- note, the page hiding and the reveal itself all call it.
 function Page.ClearSpellSearch()
-    Page.searchSpellOption, Page.searchSpellHint, Page.searchSpellSlot = nil, nil, nil
+    Page.searchSpellOption, Page.searchSpellHint, Page.searchSpellSlot, Page.pendingSpellEntry = nil, nil, nil, nil
 end
 function Page.Note(text, undo, isError)
     Page.ClearSpellSearch()
@@ -505,7 +505,7 @@ local function BarPicked(value)
             Page.BarName(slot)), function() Page.DeleteBar(slot) end, Tr("Delete"), Tr("Cancel"))
     end
 end
-local RESET_TIP = "Keeps name, type and spells; resets attachment, side, gap and growth; an attached bar sits flush again."
+local RESET_TIP = "Keeps name, type and spells; resets attachment, side, gap and growth so attached bars sit flush."
 function Page.OpenBarMenu(owner, slot)
     slot = slot or Page.selected
     if P.Combat() or not (W.OpenDropdown and owner and KEYS[slot]) then return false end

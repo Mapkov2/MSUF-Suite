@@ -107,7 +107,7 @@ local function RemainingFields()
           help = "All bars uses the Text section's setting." },
         { key = "tenthsSeconds", label = "Show tenths below (seconds)", kind = "number", cd = true, aura = true,
           step = CDM.COUNTDOWN_STEP, max = CDM.COUNTDOWN_MAX, global = "tenthsSeconds", fallback = "All bars",
-          help = "0 = off. All bars uses the Text section's setting." },
+          help = "0 = off; All bars uses the Text section's setting." },
         { key = "timerDuration", label = "Custom duration (seconds)", kind = "number", aura = true, timer = true, off = true,
           step = 1, max = 600,
           help = "0 = the game's duration; a custom one starts on the trigger spell's cast." },
