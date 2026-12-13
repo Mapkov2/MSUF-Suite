@@ -92,7 +92,7 @@ end
 
 ------------------------------------------------------------------ list view
 -- Rows enough for every line (the list fits the window to its lines and its band, like the grid).
-config.inventoryView, config.listView, config.inventoryRows = 1, true, 16
+config.inventoryView, config.listView, config.inventoryRows, config.showPinned = 1, true, 16, false
 Refresh()
 local view = assert(preview.listView, "the list view is not drawn")
 assert(view.band:IsShown() and Handle("listBand") == view.band, "the column titles are not drawn")
@@ -145,6 +145,68 @@ Refresh()
 assert(not view.band:IsShown() and not view.rows[1]:IsShown() and not title:IsShown(), "the list stays in the grid")
 assert(preview.slots[1]:IsShown(), "the grid lost its slots")
 
+------------------------------------------------------------------ pinned items
+config.inventoryView = forever and W.NS.BagsView.CATEGORIES or W.NS.BagsView.ALL
+config.showPinned = true
+Refresh()
+local pinned = assert(preview.pinned and preview.pinned.plate, "the pinned items dummy section is not drawn")
+assert(pinned:IsShown() and Handle("pinned") == pinned, "the pinned items handle does not resolve")
+assert(preview.pinned.label:GetText():find("^Pinned items"), "the pinned header lacks its title")
+assert(Click(pinned) == "pinned", "clicking the pinned section does not select Pinned items")
+local pinnedSlot = assert(preview.slots[preview.snapshot.pinnedItems[1].itemID], "the pinned dummy slot is not drawn")
+assert(pinnedSlot:IsShown() and Click(pinnedSlot) == "items", "clicking a pinned dummy slot does not select Item slots")
+config.listView = true
+Refresh()
+assert(view.pinnedTitle and view.pinnedTitle:IsShown() and Handle("pinnedList") == view.pinnedTitle,
+    "the pinned items title is missing from list view")
+assert(Click(view.pinnedTitle) == "pinned", "clicking the pinned list title does not select Pinned items")
+config.showPinned = false
+Refresh()
+assert(not view.pinnedTitle:IsShown(), "turning off Pinned items kept the pinned list title")
+config.listView = false
+Refresh()
+assert(not pinned:IsShown() and not pinnedSlot:IsShown() and not preview.snapshot.model.groupsByKey.pinned,
+    "turning off Pinned items kept the pinned dummy section")
+config.showPinned = true
+Refresh()
+assert(pinned:IsShown() and pinnedSlot:IsShown(), "turning on Pinned items did not restore the pinned dummy section")
+
+------------------------------------------------------------------ currencies and gold history
+local nativeCurrencyInfo = C_CurrencyInfo.GetCurrencyInfo
+local marlCount = 420
+local CURRENCIES = {
+    [3316] = { name = "Voidlight Marl", iconFileID = 5929755 },
+    [3008] = { name = "Valorstones", quantity = 1250, iconFileID = 5899326 },
+}
+C_CurrencyInfo.GetCurrencyInfo = function(id)
+    if id == 3316 then return { name = CURRENCIES[3316].name, quantity = marlCount, iconFileID = CURRENCIES[3316].iconFileID } end
+    return CURRENCIES[id]
+end
+config.inventoryView, config.currencyIDs, config.showGoldHistory = 1, "3316, 3008", true
+Refresh()
+local finance = assert(preview.finance, "the finance footer strip is missing")
+assert(finance:IsShown() and Handle("finance") == finance, "the finance handle does not resolve")
+local text = finance.label:GetText()
+assert(text:find("|T5929755:12|t Voidlight Marl: 420", 1, true) and text:find("|T5899326:12|t Valorstones: 1250", 1, true)
+    and text:find("Gold history", 1, true), "runtime currency strip failed: " .. tostring(text))
+assert(Click(finance) == "finance", "clicking the currency strip does not select Currencies and gold history")
+marlCount = 500
+W.Fire("CURRENCY_DISPLAY_UPDATE")
+assert(finance.label:GetText():find("Voidlight Marl: 500", 1, true), "CURRENCY_DISPLAY_UPDATE did not refresh currency count")
+config.showGoldHistory = false
+Refresh()
+assert(finance:IsShown() and not finance.label:GetText():find("Gold history", 1, true), "Gold history persisted while off")
+config.currencyIDs = ""
+Refresh()
+assert(not finance:IsShown(), "empty currencies and Gold history off kept finance strip shown")
+C_CurrencyInfo.GetCurrencyInfo = nil
+config.currencyIDs = "3316"
+Refresh()
+assert(finance:IsShown() and finance.label:GetText():find("3316: 0", 1, true), "headless fallback without C_CurrencyInfo failed")
+C_CurrencyInfo.GetCurrencyInfo = nativeCurrencyInfo
+config.currencyIDs, config.showGoldHistory = "", true
+Refresh()
+
 ------------------------------------------------------------------ reagent bag window
 config.inventoryView, config.combineReagentBag = 1, false
 Refresh()
@@ -171,6 +233,6 @@ Refresh()
 assert(reagent.frame:IsShown(), "Blizzard's grid lost its reagent bag window")
 ui.selected = "bank"
 Refresh()
-assert(not reagent.frame:IsShown(), "the bank sample shows the reagent window")
+assert(not reagent.frame:IsShown() and not pinned:IsShown(), "the bank sample shows bag-only elements")
 assert(W.calls.info == 0 and W.calls.quest == 0, "the samples scanned the inventory")
-print("Bags preview samples (keystone, list view, reagent window) drawn and selectable: " .. flavor)
+print("Bags preview samples (keystone, list view, pinned items, reagent window) drawn and selectable: " .. flavor)

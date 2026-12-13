@@ -9,11 +9,18 @@ P.InventoryToolGroups = {
     { id = "mailTemplates", title = "Mail templates", switch = "enabled", sections = { "mailTemplates" } },
     { id = "mailReceipts", title = "Recently sent mail", switch = "enabled", sections = { "mailReceipts" } },
 }
+local INVENTORY_LABELS = {
+    inventoryArchive = "Open inventory archive",
+    restockPlanner = "Open stock targets",
+    craftShopping = "Open shopping list",
+    inventoryProtection = "Open protected items",
+    bankTransfer = "Open bank transfer",
+    mailTemplates = "Open mail templates",
+    mailReceipts = "Recently sent mail",
+}
 function P.BuildInventoryToolActions(ctx, body, id, section, y, width)
-    local found
-    for i = 1, #P.InventoryToolGroups do if P.InventoryToolGroups[i].id == id then found = true break end end
-    if not found then return y end
-    local label = id == "mailReceipts" and "Recently sent mail" or "Open inventory tool"
+    local label = INVENTORY_LABELS[id]
+    if not label then return y end
     P.Button(ctx, body, label, 16, y, width, function()
         local runtime = NS.Suite.instances[id]
         if not P.Combat() and runtime and runtime.active then runtime:Open() end

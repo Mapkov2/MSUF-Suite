@@ -134,16 +134,16 @@ local function PaintRow(ui, preview, index, list, data, x, y, width, c, bank, fo
 end
 
 -- GridView.lua PaintHeader on a list line: the group's title, no plate.
-local function PaintTitle(ui, preview, index, group, x, y, width, c, font)
-    local view = preview.listView
-    local title = view.titles[index]
+local function PaintTitle(ui, preview, title, part, group, x, y, width, c, font)
     if not title then
-        title = preview.kit.Guide(K.Button(preview.content, 0, 0, 1, BAND_HEIGHT, function() ui:Focus(Part(ui, "groups")) end))
+        title = preview.kit.Guide(K.Button(preview.content, 0, 0, 1, BAND_HEIGHT, function()
+            ui:Focus(Part(ui, part or "groups"))
+        end))
         title:SetFrameLevel(preview.content:GetFrameLevel() + 1)
+        if part == "pinned" and preview.kit.PinnedTooltip then preview.kit.PinnedTooltip(title) end
         title.label = Font(title)
         title.label:SetAllPoints(title)
         title.label:SetJustifyH("LEFT")
-        view.titles[index] = title
     end
     title:ClearAllPoints()
     title:SetPoint("TOPLEFT", preview.content, "TOPLEFT", x, y)
@@ -151,6 +151,7 @@ local function PaintTitle(ui, preview, index, group, x, y, width, c, font)
     P.S.SetFont(title.label, font, 12, "OUTLINE")
     title.label:SetText(preview.kit.GroupText(group, c))
     title:Show()
+    return title
 end
 
 local function HideFrom(frames, first)
@@ -163,6 +164,7 @@ function List.Paint(ui, preview, c, bank)
     if not list then
         if view then
             view.band:Hide()
+            if view.pinnedTitle then view.pinnedTitle:Hide() end
             HideFrom(view.rows, 1)
             HideFrom(view.titles, 1)
         end
@@ -170,6 +172,7 @@ function List.Paint(ui, preview, c, bank)
     end
     view = view or New(ui, preview)
     preview.listView = view
+    if view.pinnedTitle then view.pinnedTitle:Hide() end
     local g = preview.geometry
     local x, top, width = g.sidebar, -g.top, preview.snapshot.config.inventoryColumns * CELL - 4
     local font = P.S.ResolveFont(c.font) or P.S.GlobalFontPath()
@@ -180,9 +183,12 @@ function List.Paint(ui, preview, c, bank)
         if entry.row then
             rows = rows + 1
             PaintRow(ui, preview, rows, list, entry.row, x, y, width, c, bank, font)
+        elseif entry.group.key == "pinned" and not bank then
+            view.pinnedTitle = PaintTitle(ui, preview, view.pinnedTitle, "pinned", entry.group, x, y - 10, width, c, font)
         else
             titles = titles + 1
-            PaintTitle(ui, preview, titles, entry.group, x, y - (bank and 9 or 10), width, c, font)
+            view.titles[titles] = PaintTitle(ui, preview, view.titles[titles], "groups", entry.group, x,
+                y - (bank and 9 or 10), width, c, font)
         end
     end
     HideFrom(view.rows, rows + 1)

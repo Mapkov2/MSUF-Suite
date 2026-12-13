@@ -49,24 +49,37 @@ P.Gates[ID] = function(rule)
     local sidePanel = P.Get(ID, "windowPresentation") == P.Suite.BagsPresentation.PANEL
     local panel = sidePanel and P.Get(ID, "inventoryView") ~= P.Suite.BagsView.BLIZZARD_GRID
     if rule.key == "panelFullHeight" and not panel then
-        if not sidePanel then return false, Choose("Side panel", "Bag presentation") end
-        return false, Choose("All items", "Default inventory view")
+        if not sidePanel then
+            return false, Choose("Side panel", "Bag presentation"), "windowPresentation", "choice"
+        end
+        return false, Choose("All items", "Default inventory view"), "inventoryView", "choice"
     end
     if rule.key == "combineReagentBag" and not OpensBags() then
         return false, Tr("Not available while the Gamepad UI is on.")
     end
     if rule.section == "reagentWindow" then
         local blocker = ReagentPositionBlocker()
-        if blocker == "combineReagentBag" then return false, Tr("Turn off reagent bag integration to position its separate window.") end
-        if blocker then return false, Tr("The chosen inventory view already shows the reagent bag.") end
+        if blocker == "combineReagentBag" then
+            return false, Tr("Turn off reagent bag integration to position its separate window."),
+                "combineReagentBag", true
+        end
+        if blocker then
+            return false, Tr("The chosen inventory view already shows the reagent bag."), "inventoryView", "choice"
+        end
     end
     if (rule.key == "inventoryRows" or rule.key == "autoSizeWindow") and panel and P.Get(ID, "panelFullHeight") then
-        return false, string.format(Tr("Turn off \"%s\" to change this."), Tr("Use full screen height"))
+        return false, string.format(Tr("Turn off \"%s\" to change this."), Tr("Use full screen height")),
+            "panelFullHeight", true
     end
-    if rule.key == "compactGroups" and panel then return false, Choose("Compact window", "Bag presentation") end
+    if rule.key == "compactGroups" and panel then
+        return false, Choose("Compact window", "Bag presentation"), "windowPresentation", "choice"
+    end
     if rule.section ~= "categories" and not SHARED_WITH_BANK[rule.key] or CategoriesInUse() then return true end
-    if not OpensBags() then return false, Tr("Choose Categories for \"Default inventory view\".") end
-    return false, Tr("Choose Categories for \"Default inventory view\" or Bank categories for \"Default bank view\".")
+    if not OpensBags() then
+        return false, Tr("Choose Categories for \"Default inventory view\"."), "inventoryView", "choice"
+    end
+    return false, Tr("Choose Categories for \"Default inventory view\" or Bank categories for \"Default bank view\"."),
+        "inventoryView", "choice"
 end
 
 ------------------------------------------------------------------ actions

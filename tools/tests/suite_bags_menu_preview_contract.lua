@@ -113,6 +113,8 @@ do
  for _,header in ipairs(preview.groups) do if header.plate:IsShown() then plate=header.plate break end end
  assert(plate,"fixture: the categories sample draws no group header")
  plate:GetScript("OnClick")();assert(focused=="groups","a group header does not select Groups and headers")
+ assert(preview.pinned and preview.pinned.plate:IsShown(),"fixture: no pinned dummy header")
+ preview.pinned.plate:GetScript("OnClick")();assert(focused=="pinned","the pinned header does not select Pinned items")
  assert(plate:GetFrameLevel()<slot:GetFrameLevel(),"a group plate covers its slots' clicks")
  preview.borderBands[3]:GetScript("OnClick")();assert(focused=="border","the window border does not select the Border part")
  slot:GetScript("OnClick")()
@@ -222,7 +224,12 @@ for _,columns in ipairs({8,12,20}) do
    for _,button in ipairs(preview.viewButtons) do assert(not button:IsShown(),"native-grid sample retains Suite view tabs") end
   else assert(preview.equipped:IsShown(),"Suite sample loses equipped drawer") end
   InsideContent(preview.search);InsideContent(preview.equipped);InsideContent(preview.cleanup);InsideContent(preview.goldJump)
+  InsideContent(preview.finance)
   Disjoint(preview.cleanup,preview.goldJump)
+  Disjoint(preview.finance,preview.goldJump)
+  Disjoint(preview.finance,preview.freeJump)
+  Disjoint(preview.finance,preview.sessionJump)
+  Disjoint(preview.finance,preview.cleanup)
   assert(preview.sessionJump:IsShown()==preview.session:IsShown(),"gold period target visibility differs from its text")
   InsideContent(preview.sessionJump)
   Disjoint(preview.freeJump,preview.sessionJump)
@@ -339,8 +346,11 @@ W.config.windowPresentation=W.NS.BagsPresentation.WINDOW
 W.config.inventoryView=W.NS.BagsView.CATEGORIES;W.config.inventoryRows=12;ui.refreshPreview()
 assert(preview.snapshot.model.groupsByKey.consumables,"fixture: the sample has no consumables")
 local sidebar=preview.categoryLabel:GetText()
-assert(sidebar:find("^All items\n\nPinned items\n\n") and sidebar:find("Consumables (4)",1,true),
+assert(sidebar:find("^All items\n\nPinned items %(2%)\n\n") and sidebar:find("Consumables (4)",1,true),
  "the sidebar misses the runtime's rows or an enabled category")
+W.config.showPinned=false;ui.refreshPreview()
+assert(not preview.categoryLabel:GetText():find("Pinned items",1,true),"the sidebar lists Pinned items while off")
+W.config.showPinned=true;ui.refreshPreview()
 W.config.category_consumables=false;ui.refreshPreview()
 assert(not preview.categoryLabel:GetText():find("Consumables",1,true),"the sidebar lists a category that is off")
 W.config.category_consumables=true

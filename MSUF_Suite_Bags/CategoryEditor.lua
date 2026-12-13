@@ -153,9 +153,23 @@ local function SaveCategory()
 end
 
 local function RemoveCategory()
-    if NS.InCombat() or not Editor.categories[Editor.selected] then return end
-    table.remove(Editor.categories, Editor.selected)
-    if Store() then Refresh() end
+    local index = Editor.selected
+    local target = Editor.categories[index]
+    if NS.InCombat() or not target then return end
+    local function Commit()
+        if NS.InCombat() or not Editor.open or Editor.profile ~= NS.DB or Editor.categories[index] ~= target then return end
+        table.remove(Editor.categories, index)
+        if Store() then Refresh() end
+    end
+    if not S.Confirm then return Commit() end
+    local label = tostring(target.name or "")
+    S.Confirm("bags-delete-category", {
+        text = "%s",
+        text_arg1 = S.Text("Delete category \"%s\"? Items inside are never deleted."):format(label),
+        callback = Commit,
+        acceptText = S.Text("Delete"),
+        cancelText = S.Text("Cancel"),
+    })
 end
 
 local function MoveCategory(button)
@@ -205,6 +219,7 @@ function Editor.Show(pinned, index, rename)
     NS.Registry.AddListener(Editor, ProfileChanged)
     Refresh()
     Editor.frame:Show()
+    if P.BagWidgets.RaiseWindow then P.BagWidgets.RaiseWindow(Editor.frame) end
     if rename and Editor.categories[Editor.selected] then
         Editor.name:SetFocus()
         Editor.name:HighlightText()

@@ -72,30 +72,57 @@ end
 
 local function CurrencyInfo(id)
     if not S.Finite(id) or id <= 0 or id >= 2147483647 then return nil end
-    local data = C_CurrencyInfo.GetCurrencyInfo(id)
+    local api = C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo
+    if not api then return nil end
+    local data = api(id)
     if S.Public(data) and type(data) == "table" and S.Public(data.name) and type(data.name) == "string"
         and S.Finite(data.quantity) then return data end
 end
 
-local function ReadCurrencies()
-    for i = #Finance.currencies, 1, -1 do Finance.currencies[i] = nil end
-    for value in (M.config.currencyIDs or ""):gmatch("%d+") do
-        if #Finance.currencies == 8 then break end
+local function CollectCurrencies(currencyIDs, rows, pool)
+    for i = #rows, 1, -1 do rows[i] = nil end
+    local hasApi = C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo
+    for value in (currencyIDs or ""):gmatch("%d+") do
+        if #rows == 8 then break end
         local id, seen = tonumber(value), false
-        for i = 1, #Finance.currencies do
-            if Finance.currencies[i].id == id then
+        for i = 1, #rows do
+            if rows[i].id == id then
                 seen = true
                 break
             end
         end
-        local data = not seen and CurrencyInfo(id)
-        if data then
-            local index = #Finance.currencies + 1
-            local row = Finance.currencyPool[index] or {}
-            row.id, row.name, row.quantity, row.icon = id, data.name, data.quantity, data.iconFileID
-            Finance.currencies[index], Finance.currencyPool[index] = row, row
+        if not seen and S.Finite(id) and id > 0 and id < 2147483647 then
+            local data = hasApi and CurrencyInfo(id)
+                or not hasApi and { name = tostring(id), quantity = 0 } or nil
+            if data then
+                local index = #rows + 1
+                local row = pool[index] or {}
+                row.id, row.name, row.quantity, row.icon = id, data.name, data.quantity, data.iconFileID
+                rows[index], pool[index] = row, row
+            end
         end
     end
+end
+
+local function FormatFinanceLine(currencies, showGoldHistory, out)
+    for i = #out, 1, -1 do out[i] = nil end
+    for i = 1, #currencies do
+        local row = currencies[i]
+        local icon = S.Finite(row.icon) and ("|T" .. row.icon .. ":12|t ") or ""
+        out[#out + 1] = icon .. row.name .. ": " .. tostring(row.quantity)
+    end
+    if showGoldHistory then out[#out + 1] = S.Text("Gold history") end
+    return table.concat(out, "   ")
+end
+
+local function ReadCurrencies()
+    CollectCurrencies(M.config.currencyIDs, Finance.currencies, Finance.currencyPool)
+end
+
+local previewCurrencies, previewPool, previewText = {}, {}, {}
+function S.BagsPreviewFinanceText(config)
+    CollectCurrencies(config and config.currencyIDs, previewCurrencies, previewPool)
+    return FormatFinanceLine(previewCurrencies, config and config.showGoldHistory == true, previewText)
 end
 
 local function Line(left, right)
@@ -248,6 +275,7 @@ function Finance.Show()
         Finance.window:HookScript("OnHide", SyncEvents)
     end
     if Finance.window:IsVisible() then HistoryShown() else Finance.window:Show() end
+    if P.BagWidgets.RaiseWindow then P.BagWidgets.RaiseWindow(Finance.window) end
 end
 
 -- The footer line stands above the Suite grid's footer. In the combat
@@ -295,19 +323,13 @@ function Finance.Refresh()
         Finance.label:SetJustifyH("LEFT")
         Finance.label:SetWordWrap(false)
     end
-    for i = #Finance.text, 1, -1 do Finance.text[i] = nil end
-    for i = 1, #Finance.currencies do
-        local row = Finance.currencies[i]
-        local icon = S.Finite(row.icon) and ("|T" .. row.icon .. ":12|t ") or ""
-        Finance.text[#Finance.text + 1] = icon .. row.name .. ": " .. tostring(row.quantity)
-    end
-    if M.config.showGoldHistory then Finance.text[#Finance.text + 1] = S.Text("Gold history") end
+    local line = FormatFinanceLine(Finance.currencies, M.config.showGoldHistory, Finance.text)
     local font = S.ResolveFont(M.config.font) or S.GlobalFontPath()
     if Finance.font ~= font then
         S.SetFont(Finance.label, font, 10, "OUTLINE")
         Finance.font = font
     end
-    Finance.label:SetText(table.concat(Finance.text, "   "))
+    Finance.label:SetText(line)
     -- The Suite grid and the combat layout leave room for the line;
     -- Blizzard's own grid puts item rows there.
     local view = P.InventoryView

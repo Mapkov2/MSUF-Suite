@@ -54,6 +54,8 @@ Meta.handles.slots = { part = "items", frame = "slots[*]", samples = "bags bank"
 Meta.handles.nativeBackpackSlots = { part = "items", frame = "nativeBackpack.slots[*]", samples = "bags" }
 Meta.handles.nativeBankSlots = { part = "items", frame = "nativeBank.slots[*]", samples = "bank" }
 Meta.handles.groups = { part = "groups", frame = "groups[*].plate", samples = "bags bank" }
+Meta.handles.pinned = { part = "pinned", frame = "pinned.plate", samples = "bags" }
+Meta.handles.pinnedList = { part = "pinned", frame = "listView.pinnedTitle", samples = "bags" }
 -- The list view's lines (BagsPreviewList.lua): the column titles, the rows, the group titles.
 Meta.handles.listBand = { part = "list", frame = "listView.band", samples = "bags" }
 Meta.handles.listRows = { part = "list", frame = "listView.rows[*]", samples = "bags" }
@@ -63,6 +65,7 @@ Meta.handles.free = { part = "freeSlots", frame = "free", samples = "bags bank" 
 Meta.handles.freeJump = { part = "freeSlots", frame = "freeJump", samples = "bags bank" }
 Meta.handles.session = { part = "sessionGold", frame = "session", samples = "bags" }
 Meta.handles.sessionJump = { part = "sessionGold", frame = "sessionJump", samples = "bags" }
+Meta.handles.finance = { part = "finance", frame = "finance", samples = "bags" }
 Meta.handles.goldLabel = { part = "finance", frame = "chrome.goldLabel", samples = "bags" }
 Meta.handles.goldJump = { part = "finance", frame = "goldJump", samples = "bags" }
 Meta.handles.nativeBank = { part = "bank", frame = "nativeBank.frame", samples = "bank",

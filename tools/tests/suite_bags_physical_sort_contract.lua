@@ -344,8 +344,8 @@ do
     end
     W.P.InventoryActions.SortMenu(W.P.InventoryView.cleanup)
     menu["Reserve bag slots for items"].action()
-    local first = assert(menu.Backpack["Slot 1 · Bark"])
-    local second = assert(menu.Backpack["Slot 2 · Antler"])
+    local first = assert(menu.Backpack["Slot 1 - Bark"])
+    local second = assert(menu.Backpack["Slot 2 - Antler"])
     first.toggle(first.key)
     second.toggle(second.key)
     assert(first.selected(first.key) and second.selected(second.key))

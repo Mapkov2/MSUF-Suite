@@ -3,6 +3,39 @@ local NS, S, M = P.NS, P.Suite, P.BagsModule
 local UI = { panels = setmetatable({}, { __mode = "k" }) }
 P.BagWidgets = UI
 local min, max = math.min, math.max
+local POPUP_FLOOR = 400
+local STRATA_RANK = {
+    BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4,
+    DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8,
+}
+
+local function OptionsFrame()
+    local loaded = NS.HostBridge and NS.HostBridge.LoadedMenu
+    local menu = loaded and loaded()
+    if type(menu) ~= "table" then return nil, nil end
+    return menu, menu.frame
+end
+
+function UI.RaiseWindow(frame)
+    if not frame or NS.InCombat() then return end
+    local menu, options = OptionsFrame()
+    local strata = "DIALOG"
+    local floorLevel = menu and type(menu.MENU_POPUP_FRAME_LEVEL) == "number" and menu.MENU_POPUP_FRAME_LEVEL or POPUP_FLOOR
+    if options and options.IsShown and options:IsShown() then
+        local optStrata = options.GetFrameStrata and options:GetFrameStrata()
+        if S.Public(optStrata) and STRATA_RANK[optStrata] then
+            if STRATA_RANK[optStrata] > STRATA_RANK[strata] then strata = optStrata end
+            local optLevel = options.GetFrameLevel and options:GetFrameLevel()
+            if S.Public(optLevel) and type(optLevel) == "number" and optStrata == strata then
+                floorLevel = max(floorLevel, optLevel + 300)
+            end
+        end
+    end
+    if frame.GetFrameStrata and frame:GetFrameStrata() ~= strata then frame:SetFrameStrata(strata) end
+    if frame.GetFrameLevel and frame:GetFrameLevel() < floorLevel then frame:SetFrameLevel(floorLevel) end
+    if frame.SetToplevel then frame:SetToplevel(true) end
+    if frame.IsShown and frame:IsShown() and frame.Raise then frame:Raise() end
+end
 
 local function Surface(frame, material)
     local fill = S.CreateTexture(frame, nil, "BACKGROUND")
@@ -54,12 +87,13 @@ function UI.Window(name, width, height, title)
     local frame = S.CreateFrame("Frame", name, UIParent)
     frame:SetSize(width, height)
     frame:SetPoint("CENTER")
-    frame:SetFrameStrata("DIALOG")
+    UI.RaiseWindow(frame)
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
     frame:EnableMouse(true)
     Surface(frame, "shell")
     frame:HookScript("OnShow", UI.Refresh)
+    frame:HookScript("OnShow", UI.RaiseWindow)
     NS.HostBridge.MenuAtmosphere(frame)
     local label = P.GridView.Font(frame, 16)
     label:SetPoint("TOPLEFT", 16, -11)
@@ -171,6 +205,8 @@ end
 function UI.Popup(name)
     local frame = S.CreateFrame("Frame", name, UIParent)
     frame:SetFrameStrata("FULLSCREEN_DIALOG")
+    frame:SetFrameLevel(POPUP_FLOOR + 100)
+    if frame.SetToplevel then frame:SetToplevel(true) end
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
     Surface(frame, "card")

@@ -69,14 +69,26 @@ function S.BagsNewPreview()
     else
         preview.keystoneItem = Keystone(key + 1)
     end
+    preview.pinnedItems = {}
+    for i, sourceIndex in ipairs({ 1, 4 }) do
+        local item = {}
+        for k, value in pairs(preview.items[sourceIndex]) do item[k] = value end
+        item.itemID, item.key, item.slot = key + i + 1, key + i + 1, 7 + i
+        item.bag, item.bagName = 0, S.Text("Backpack")
+        preview.pinnedItems[i] = item
+    end
     return preview
 end
 
 -- The sample's items after the twelve: the reagent bag's while it is part of
--- the window, the key (sectioned Forever view), the keystone (bag views).
-local function Extras(preview, c, bank, reagent, keyring)
+-- the window, the key (sectioned Forever view), the keystone (bag views), and
+-- the pinned items when shown.
+local function Extras(preview, c, bank, reagent, keyring, pinned)
     local items, n = preview.items, #SAMPLES
-    for i = n + 1, n + #preview.reagentItems + 2 do items[i] = nil end
+    for i = n + 1, #items do items[i] = nil end
+    local statePinned = preview.state.pinned or {}
+    for id in pairs(statePinned) do statePinned[id] = nil end
+    preview.state.pinned = statePinned
     for i = 1, reagent and #preview.reagentItems or 0 do
         n = n + 1
         items[n] = preview.reagentItems[i]
@@ -85,7 +97,16 @@ local function Extras(preview, c, bank, reagent, keyring)
         n = n + 1
         items[n] = keyring
     end
-    if not bank and c.showKeystoneDetails and preview.keystoneItem then items[n + 1] = preview.keystoneItem end
+    if not bank and c.showKeystoneDetails and preview.keystoneItem then
+        n = n + 1
+        items[n] = preview.keystoneItem
+    end
+    for i = 1, pinned and #preview.pinnedItems or 0 do
+        local item = preview.pinnedItems[i]
+        n = n + 1
+        items[n] = item
+        statePinned[item.itemID] = true
+    end
 end
 
 function S.BagsPreviewLayout(preview, config, bank, geometry)
@@ -95,7 +116,9 @@ function S.BagsPreviewLayout(preview, config, bank, geometry)
     local reagent = not bank and (c.combineReagentBag or oneBag)
     local sectioned = not bank and c.inventoryView == NS.BagsView.REAGENT_SECTION
     local keyring = sectioned and preview.keyringItem or nil
-    Extras(preview, c, bank, reagent, keyring)
+    local pinned = not bank and c.showPinned == true and not oneBag and not NS.BagsPhysicalOrder(c)
+        and c.inventoryView ~= NS.BagsView.BLIZZARD_GRID
+    Extras(preview, c, bank, reagent, keyring, pinned)
     if bank then
         Model.BankConfig(c, config)
         local view = P.BankInventory

@@ -600,7 +600,7 @@ local function BagReservations(branch, bag, count, slots)
         if reserved ~= true and (id or Finite(reserved)) then
             local saved = Finite(reserved) and reserved or id
             local item = S.PublicText(C_Item.GetItemNameByID(saved)) or tostring(saved)
-            branch:CreateCheckbox(S.Text("Slot %d · %s"):format(slot, item), Reserved, ReserveSlot,
+            branch:CreateCheckbox(S.Text("Slot %d · %s", true):format(slot, item), Reserved, ReserveSlot,
                 { key = key, bag = bag, slot = slot, id = id })
         end
     end

@@ -205,7 +205,7 @@ Data[#Data + 1] = function(_, ALL) return {
     },
 } end
 Data[#Data + 1] = function(_, ALL) return {
-    { "pinned", "Pinned items", "layout", ALL, presence = "showPinned" },
+    { "pinned", "Pinned items", "layout", ALL, presence = "showPinned", handles = "pinned pinnedList" },
     { "shown",
         { "showPinned", ALL, "collections", basics = true, presence = true, searchWords = "pin recent items" },
         { "showPinnedHint", ALL, "collections", basics = true },
@@ -242,7 +242,7 @@ Data[#Data + 1] = function(_, ALL) return {
     { "shown",
         { "showSessionGold", ALL, "window", basics = true, presence = true },
     },
-    { "finance", "Currencies and gold history", "footer", ALL, locked = true, handles = "goldLabel goldJump" },
+    { "finance", "Currencies and gold history", "footer", ALL, locked = true, handles = "finance goldLabel goldJump" },
     { "shown",
         { "showGoldHistory", ALL, "finance", basics = true, hint = "FINANCE", searchWords = "gold history income spending characters" },
     },

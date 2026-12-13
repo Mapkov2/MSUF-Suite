@@ -128,7 +128,7 @@ local function CellSpec(view)
         return c * cell, r * cell, limitA or limitB, false
     end
     function spec.text()
-        return ("%s %d · %s %d"):format(Tr(columns.label), spec.columns or 0, Tr(rows.label), spec.rows or 0)
+        return ("%s %d - %s %d"):format(Tr(columns.label), spec.columns or 0, Tr(rows.label), spec.rows or 0)
     end
     function spec.write()
         return P.SetMany(ID, { inventoryColumns = spec.columns, inventoryRows = spec.rows,

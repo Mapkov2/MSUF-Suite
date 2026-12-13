@@ -67,6 +67,14 @@ end
 local function Changed(_, domain) if domain == "profile" then Menu.Close() end end
 local function OwnerHidden(owner) if Menu.owner == owner then Menu.Close() end end
 
+local function RaiseMenu(owner)
+    local level = owner and owner.GetFrameLevel and owner:GetFrameLevel()
+    local floorLevel = S.Public(level) and type(level) == "number" and math.max(500, level + 20) or 500
+    if Menu.frame:GetFrameLevel() < floorLevel then Menu.frame:SetFrameLevel(floorLevel) end
+    if Menu.frame.SetToplevel then Menu.frame:SetToplevel(true) end
+    if Menu.frame.Raise then Menu.frame:Raise() end
+end
+
 local function Create()
     Menu.frame = UI.Popup("MSUFSuiteBagsFilterMenu")
     Menu.frame:Hide()
@@ -118,6 +126,7 @@ function Menu.Show(owner, generator)
     if not Menu.watched[owner] then owner:HookScript("OnHide", OwnerHidden) Menu.watched[owner] = true end
     NS.Registry.AddListener(Menu, Changed)
     Menu.frame:Show()
+    RaiseMenu(owner)
     if S.GamepadUI() and NS.Client.HasControllerNavigation() then
         NS.Client.AttachControllerWindow(Menu.frame)
         NS.Client.ResumeControllerWindow(Menu.frame)
