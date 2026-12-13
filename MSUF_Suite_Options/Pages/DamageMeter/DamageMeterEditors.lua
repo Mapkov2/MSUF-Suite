@@ -72,6 +72,9 @@ function Editors.gradientDirection(env, row)
         button:SetPoint("TOPLEFT", pad, "TOPLEFT", entry[3], entry[4])
         if T.CenterButtonLabel then T.CenterButtonLabel(button) end
         button:SetScript("OnClick", function() ToggleEdge(PAD_KEYS, key) end)
+        if W.SetControlDisabledReason then
+            W.SetControlDisabledReason(button, function() return select(2, P.RuleEnabled(ID, Rule(key), nil, true)) end)
+        end
         Meta(button, key, env.sectionId)
         buttons[key] = button
         row.widgets[#row.widgets + 1] = button
@@ -105,6 +108,9 @@ function Editors.edgeSwitches(env, row, spec)
         if T.CenterButtonLabel then T.CenterButtonLabel(button) end
         button:SetPoint("TOPLEFT", body, "TOPLEFT", 96 + (index - 1) * cell, 0)
         button:SetScript("OnClick", function() ToggleEdge(keys, key) end)
+        if W.SetControlDisabledReason then
+            W.SetControlDisabledReason(button, function() return select(2, P.RuleEnabled(ID, Rule(key), nil, true)) end)
+        end
         Meta(button, key, env.sectionId)
         buttons[key] = button
         row.widgets[#row.widgets + 1] = button

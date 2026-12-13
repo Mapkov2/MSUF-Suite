@@ -566,8 +566,11 @@ function D.Render(win)
         row.index = index
         D.PaintSource(row, sources[index], index, session, win)
         if slot == pinSlot then
-            Separator(row, slot == 1 and "BOTTOM" or "TOP")
-            row.sepShown = true
+            local edge = slot == 1 and "BOTTOM" or "TOP"
+            if not row.sepShown or row.separatorEdge ~= edge then
+                Separator(row, edge)
+                row.sepShown = true
+            end
         elseif row.sepShown then
             row.sepShown = nil
             row.separator:Hide()
@@ -625,9 +628,9 @@ end
 function D.ApplyHover(win, deferred)
     local fade = M.uiHidden
         or (D.WindowVisibility(win.index) == D.VISIBILITY.MOUSEOVER and not M.forced and not win.hover and not win.previewed)
+    D.ApplyOpacity(win, fade)
     if fade ~= win.faded then
         win.faded, win.dirty = fade, true
-        win.frame:SetAlpha(fade and 0 or 1)
         win.body:SetShown(not fade)
         win.border:SetShown(not fade)
         win.bg:SetShown(not fade)

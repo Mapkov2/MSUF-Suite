@@ -247,6 +247,14 @@ function E.Build(preview)
     preview.kit = P.PreviewInteraction.Handles(preview.host, {
         owner = owner, threshold = DRAG_THRESHOLD, pixels = true, rekey = true, bindings = preview.arrowBindings,
         combat = function() return preview.inCombat or P.Combat() end,
+        overlap = {
+            label = function(handle) return handle._label end,
+            groupKey = function(handle) return handle.metaId or handle end,
+            select = function(handle) E.Select(preview, handle) end,
+            hover = function(handle, entering)
+                P.PreviewInteraction.Outline(handle, (entering or owner._selectedHandle == handle) and handle:IsVisible())
+            end,
+        },
         tip = function(handle, entering)
             P.PreviewInteraction.Outline(handle, entering or owner._selectedHandle == handle)
             -- Mouseover-only header buttons show while the pointer is anywhere over the sample.

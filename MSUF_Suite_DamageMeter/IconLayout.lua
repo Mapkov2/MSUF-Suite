@@ -63,6 +63,9 @@ function D.StyleIconSkin(row, hasIcon, size)
 end
 
 function D.SetIconShown(row, shown)
-    row.icon:SetShown(shown)
+    if row.iconShown ~= shown then
+        row.iconShown = shown
+        row.icon:SetShown(shown)
+    end
     if row.iconSkinHost then SkinShown(row, shown and row.iconSkinApplied == true) end
 end

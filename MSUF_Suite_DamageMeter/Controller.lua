@@ -197,7 +197,7 @@ function D.PaintDirty()
         end
     end
     D.UpdateTimers()
-    if M.inCombat then M.nextPaint = GetTime() + max(.2, c.refreshRate) end
+    if M.inCombat or M.inEncounter then M.nextPaint = GetTime() + max(.2, c.refreshRate) end
 end
 
 -- Mouseover-only windows retain dirty data while faded. There is no data
@@ -256,7 +256,7 @@ end
 function D.RequestPaint()
     if paintJob.pending or not M.active or not D.HasDirtyVisible() then return end
     local delay = .1
-    if M.inCombat then
+    if M.inCombat or M.inEncounter then
         local now = GetTime()
         delay = max(.01, (M.nextPaint or now) - now)
     end
@@ -300,7 +300,7 @@ end
 -- Every heard update visits each shown window once.
 SessionUpdated = function(self, _, meterType, sessionID)
     if IsSecret(meterType) or IsSecret(sessionID) then return end
-    if not M.inCombat then D.InvalidateTargets() end
+    if not M.inCombat and not M.inEncounter then D.InvalidateTargets() end
     local heard = watchTypes[meterType]
     if not heard or not heard[sessionID] then return end
     local windows, dirty, clean = D.windows, false, false
@@ -414,7 +414,14 @@ local function CombatEnd()
 end
 local function Encounter(self, event)
     D.InvalidateTargets()
-    if event == "ENCOUNTER_START" then D.ClearPins() end
+    if event == "ENCOUNTER_START" then
+        M.inEncounter = true
+        D.ClearPins()
+    elseif event == "ENCOUNTER_END" then
+        M.inEncounter, M.nextPaint = false, nil
+        if not M.anyShown then D.UpdateEvents() end
+        if not M.inCombat and D.lateJob then D.lateJob:Request() end
+    end
     D.MarkAll()
     D.RequestPaint()
 end
@@ -431,6 +438,7 @@ local function World(self, _, isInitialLogin)
     D.ClearIdentities()
     D.InvalidateTargets()
     local combat = NS.IsCombatLocked()
+    M.inEncounter = D.EncounterActive()
     if combat and not M.inCombat then CombatStart(self) elseif not combat and M.inCombat then CombatEnd() end
     M.available, M.reason = S.DamageMeterAvailability()
     if Public(isInitialLogin) and isInitialLogin == true then ApplyLoginRole() end
@@ -566,7 +574,7 @@ function D.UpdateEvents()
     Want("DAMAGE_METER_CURRENT_SESSION_UPDATED", shown, CurrentUpdated)
     Want("DAMAGE_METER_RESET", shown or M.compareOpen, Reset)
     Want("ENCOUNTER_START", shown, Encounter)
-    Want("ENCOUNTER_END", shown, Encounter)
+    Want("ENCOUNTER_END", shown or M.inEncounter, Encounter)
     Want("ADDON_RESTRICTION_STATE_CHANGED", shown, Restriction)
 end
 
@@ -603,6 +611,7 @@ function D.EvaluateVisibility()
     end
     local wasShown = M.anyShown
     M.anyShown = any
+    if any and not wasShown and not M.inEncounter then M.inEncounter = D.EncounterActive() end
     if any and not wasShown then D.SnapshotIdentities() elseif not any then D.ClearIdentities() end
     D.UpdateEvents()
     if not D.HasDirtyVisible() then D.CancelPaint() end
@@ -616,7 +625,7 @@ function M:Enable()
     D.paintJob, D.clockJob = paintJob, clockJob
     D.timerJob, D.lateJob = ctx:Coalesce(.1, D.TimerTick), ctx:Coalesce(.5, LateRepaint)
     if D.THREAT then D.ThreatEnable(ctx) end
-    M.inCombat = NS.IsCombatLocked()
+    M.inCombat, M.inEncounter = NS.IsCombatLocked(), D.EncounterActive()
     M.preview, M.pendingWrites, M.lastDuration, M.nextPaint = false, nil, nil, nil
     D.SessionTypes()
     D.TrackUIVisibility()
@@ -697,7 +706,7 @@ function M:Disable()
     D.CancelPaint()
     D.CancelReport()
     D.HideTypeMenu()
-    M.preview, M.pendingWrites, M.forced, M.anyShown, M.inCombat, M.nextPaint = false, nil, false, false, false, nil
+    M.preview, M.pendingWrites, M.forced, M.anyShown, M.inCombat, M.inEncounter, M.nextPaint = false, nil, false, false, false, false, nil
     for i = 1, D.MAX do
         local win = D.windows[i]
         if win then

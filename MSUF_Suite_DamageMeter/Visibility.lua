@@ -6,6 +6,32 @@ local VISIBILITY, GROUP = D.VISIBILITY, NS.DamageMeterGroupCondition
 local load = {}
 M.load = load
 
+-- HUD opacity is independent of the meter's own mouseover-only mode.
+-- A dimmed meter keeps its session and rows; a hidden one stays at zero.
+local hud = NS.HUDVisibility
+function D.ApplyOpacity(win, hidden)
+    local alpha = 1
+    if hidden then
+        alpha = 0
+    elseif hud and not M.forced and not win.previewed then
+        alpha = hud.Factor("damageMeter", win.hover)
+    end
+    if win.hudAlpha ~= alpha then
+        win.hudAlpha = alpha
+        win.frame:SetAlpha(alpha)
+    end
+end
+
+if hud then
+    hud.Register("damageMeter", function()
+        if not M.active then return end
+        for i = 1, M.config.windowCount do
+            local win = D.windows[i]
+            if win and win.shown then D.ApplyOpacity(win, win.faded) end
+        end
+    end)
+end
+
 local function HasTarget()
     local exists = UnitExists("target")
     return S.Public(exists) and exists == true
@@ -104,4 +130,17 @@ function D.UntrackUIVisibility()
     if not frame then return end
     frame:SetScript("OnShow", nil)
     frame:SetScript("OnHide", nil)
+end
+
+-- Edit Mode only flips M.forced (visibility, mouseover reveal, click-through, sample rows);
+-- keep window style, layers and CVar state untouched across enter/exit transitions.
+function M:OnEditModeChanged()
+    D.HideTip()
+    D.EvaluateVisibility()
+    for i = 1, D.MAX do
+        local win = D.windows[i]
+        if win and win.shown then D.ApplyHover(win) end
+    end
+    D.MarkAll()
+    D.PaintDirty()
 end

@@ -323,6 +323,7 @@ C_DamageMeter={
 local Suite=MSUFSuite
 local Support=dofile(root.."/tools/tests/suite_test_support.lua")
 Support.Load(root,"MSUF_Suite",Suite,"Core/Suite.lua")
+Support.Load(root,"MSUF_Suite",Suite,"Core/HUDVisibility.lua")
 Support.Load(root,"MSUF_Suite",Suite,"Core/MinimapDock.lua")
 Support.Load(root,"MSUF_Suite",Suite,"Core/HostBridge.lua")
 assert(loadfile(root.."/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite",Suite)
@@ -892,8 +893,22 @@ assert(timerState.values.timerSize==c.timerSize and elements.timer.extraControls
 assert(not M.timerFrame.shown,"standalone timer shown out of combat without timerKeep")
 
 assert(S.Set("damageMeter","timer",false))
+do
+    local before = api.fetch
+    Suite.HUDVisibility.Changed({damageMeter=true}, .6, true)
+    assert(frame.alpha==.6 and not win.faded)
+    win.hover=true;D.ApplyHover(win)
+    assert(frame.alpha==1)
+    win.hover=false;D.ApplyHover(win)
+    assert(frame.alpha==.6 and api.fetch==before, "dimming fetched a session")
+    Suite.HUDVisibility.Changed({}, 1, false)
+    assert(frame.alpha==1)
+end
 c.visibility=4;S.Apply("damageMeter")
 assert(frame.alpha==0 and win.faded,"mouseover window should fade out")
+Suite.HUDVisibility.Changed({damageMeter=true}, .6, true)
+assert(frame.alpha==0 and win.faded)
+Suite.HUDVisibility.Changed({}, 1, false)
 fetches=api.fetch
 assert(not Registered("DAMAGE_METER_COMBAT_SESSION_UPDATED"), "faded windows kept session events")
 RunPaint()

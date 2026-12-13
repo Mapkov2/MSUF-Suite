@@ -60,13 +60,19 @@ function D.Count(list)
     return not IsSecret(count) and count or 0
 end
 
+function D.EncounterActive()
+    local active = C_InstanceEncounter.IsEncounterInProgress()
+    return Public(active) and active == true
+end
+
 -- Ambiguate accepts secret names; its result goes directly to text sinks.
 -- Character-count shortening remains limited to public strings.
 function D.Short(name)
-    if not IsSecret(name) and type(name) ~= "string" then return "" end
+    local secret = IsSecret(name)
+    if not secret and type(name) ~= "string" then return "" end
     local config = M.config
     if not (config and config.showRealm) then name = Ambiguate(name, "short") end
-    if IsSecret(name) then return name end
+    if secret or IsSecret(name) then return name end
     local maxChars = config and config.nameMaxChars or 0
     if maxChars <= 0 then return name end
     local index, chars = 1, 0
@@ -124,6 +130,12 @@ function D.ConfigureAbbreviation()
 end
 function D.Abbreviate(value)
     return AbbreviateNumbers(value, M.config.englishNumbers and englishAbbreviation or localizedAbbreviation)
+end
+-- Integer totals and counts never carry sub-1000 fractional digits, so the
+-- localized path can use Blizzard's cached native default config (nil options)
+-- instead of parsing raw breakpointData on every secret combat value.
+function D.AbbreviateInteger(value)
+    return AbbreviateNumbers(value, M.config.englishNumbers and englishAbbreviation or nil)
 end
 
 function D.Clock(seconds)

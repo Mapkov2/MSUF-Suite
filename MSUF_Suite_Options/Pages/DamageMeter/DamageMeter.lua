@@ -78,21 +78,23 @@ local function HeaderRoom(width)
             { label = "+ " .. Tr("Add window") },
             { label = "Remove window" },
             { label = P.EditorTopBar.CopyWidest(P.MeterWindows.Labels()) },
+            { label = "Clear combat data" },
         },
-        more = true,
     })
 end
 
--- Top bar controls right of the tabs: + Add window, Remove window, Copy Window 1 to…, and More
--- (Clear combat data). Remove and copy work on a window tab.
+-- Top bar controls right of the tabs: + Add window, Remove window, optional Copy Window X to…,
+-- and Clear combat data, always flush against the right edge with no gap when Copy is hidden.
 local function Actions(ctx, head, shell)
     P.EditorTopBar.Actions(ctx, head, shell, {
         page = PAGE, module = ID,
-        more = function(menu)
-            local entry = menu:CreateButton(Tr("Clear combat data"), ClearCombatData)
-            entry:SetEnabled(S.DamageMeterReset ~= nil and P.Get(ID, "enabled") == true and not P.Combat())
-        end,
+        buttons = {
+            { id = "clearData", label = "Clear combat data", click = ClearCombatData,
+                enabled = function() return S.DamageMeterReset ~= nil and P.Get(ID, "enabled") == true and not P.Combat() end,
+                meta = P.Meta(PAGE, ID, "action.reset_data", "action", ACTIONS_SECTION) },
+        },
     })
+    local clear = shell.topActions and shell.topActions.clearData
     local copy = P.MeterWindows.CopyAction(ctx, head, { selected = Window.Selected, select = Window.Select,
         own = Window.OwnTab })
     local remove = P.Button(ctx, head, "Remove window", 0, 0, 60, function() RemoveWindow(shell) end,
@@ -102,21 +104,28 @@ local function Actions(ctx, head, shell)
         function() return P.Get(ID, "windowCount") < Suite.DamageMeterMaxWindows end,
         P.Meta(PAGE, ID, "action.add_window", "action", ACTIONS_SECTION), { role = "success", height = 24 })
     shell.addWindow = add
-    local more = shell.topActions and shell.topActions.more
-    if more then
-        copy:ClearAllPoints()
-        copy:SetPoint("RIGHT", more, "LEFT", -6, 0)
+    P.PreviewCanvas.FitToolbarButton(remove)
+    P.PreviewCanvas.FitToolbarButton(add)
+    local function LayoutRightActions()
+        if clear then
+            copy:ClearAllPoints()
+            copy:SetPoint("RIGHT", clear, "LEFT", -6, 0)
+        end
+        local anchor = (copy:IsShown() and copy) or clear
+        if anchor then
+            remove:ClearAllPoints()
+            remove:SetPoint("RIGHT", anchor, "LEFT", -6, 0)
+        end
+        add:ClearAllPoints()
+        add:SetPoint("RIGHT", remove, "LEFT", -6, 0)
     end
-    local left = copy
-    for _, button in ipairs({ remove, add }) do
-        P.PreviewCanvas.FitToolbarButton(button)
-        button:ClearAllPoints()
-        button:SetPoint("RIGHT", left, "LEFT", -6, 0)
-        left = button
-    end
+    copy:SetShown(P.Get(ID, "windowCount") > 1 and Window.OwnTab() == true)
+    LayoutRightActions()
     M.TrackRefresh(ctx, function()
         PaintTabs(shell)
         copy:SetEnabled(Window.OwnTab() and not P.Combat())
+        copy:SetShown(P.Get(ID, "windowCount") > 1 and Window.OwnTab() == true)
+    LayoutRightActions()
     end)
 end
 
@@ -125,26 +134,51 @@ local function Gate(rule, key)
     if rule.key == "glossEnabled" or rule.key == "glossStrength" then
         return Suite.GlossMaterial.Available(), "This look requires MSUF 7.0."
     end
-    if rule.key == "nameEllipsis" then return P.Get(ID, "nameMaxChars") > 0 end
-    if rule.key == "shadowOpacity" or rule.key == "shadowDistance" then
-        return P.Get(ID, "rendering") ~= P.Suite.FontRendering.SLUG
+    if rule.key == "nameEllipsis" then
+        if P.Get(ID, "nameMaxChars") <= 0 then
+            return false, Tr('Choose a value above 0 for "%s".'):format(Tr("Shorten names after (characters)")),
+                "nameMaxChars", "choice"
+        end
+        return true
     end
-    if key == "timerWindow" then return P.Get(ID, "timerAnchor") ~= 1 end
+    if rule.key == "shadowOpacity" or rule.key == "shadowDistance" then
+        if P.Get(ID, "rendering") == P.Suite.FontRendering.SLUG then
+            return false, Tr("Choose %s for \"%s\"."):format(
+                Tr("Smooth") .. " / " .. Tr("Sharp / pixel"), Tr("Font rendering")), "rendering", "choice"
+        end
+        return true
+    end
+    if key == "timerWindow" then
+        if P.Get(ID, "timerAnchor") == 1 then
+            return false, Tr("Choose %s for \"%s\"."):format(Tr("Top left") .. " / " .. Tr("Top right")
+                .. " / " .. Tr("Bottom left") .. " / " .. Tr("Bottom right"), Tr("Timer anchor")),
+                "timerAnchor", "choice"
+        end
+        return true
+    end
     -- A text style of its own needs a font of its own: "Same as meter" uses the meter's.
     local role = key:match("^(%l+)Outline$") or key:match("^(%l+)Rendering$")
-    if FONT_ROLES[role] and not P.Get(ID, role .. "FontCustom") then return false, "Choose a font other than \"Same as meter\"." end
-    if key:match("^iconBorder") and key ~= "iconBorder" then return P.Get(ID, "iconBorder") end
+    if FONT_ROLES[role] and not P.Get(ID, role .. "FontCustom") then
+        return false, "Choose a font other than \"Same as meter\".", role .. "FontCustom", false
+    end
+    if key:match("^iconBorder") and key ~= "iconBorder" and not P.Get(ID, "iconBorder") then
+        return false, Tr("Turn on \"%s\" to change this."):format(Tr("Separate icon border")), "iconBorder", false
+    end
     local index = tonumber(key:match("^w(%d+)"))
     if not index then return true end
     if index > P.Get(ID, "windowCount") then return false end
     if key:match("^w%d+ClickThrough$") then
         local mode = Suite.DamageMeterWindowVisibility(S.Config(ID), "w" .. index .. "LoadVisibility")
-        return mode ~= Suite.DamageMeterVisibility.MOUSEOVER
+        if mode == Suite.DamageMeterVisibility.MOUSEOVER then
+            return false, Tr("Mouseover windows cannot be click-through."),
+                "w" .. index .. "LoadVisibility", "choice"
+        end
+        return true
     end
     -- Only WoW Forever has a threat meter.
     local threat = Suite.DamageMeterThreatType
     if threat and FIGHT_KEYS[key:match("^w%d+(.+)$")] and P.Get(ID, "w" .. index .. "Type") == threat + 1 then
-        return false, "Threat windows do not use fights."
+        return false, "Threat windows do not use fights.", "w" .. index .. "Type", "choice"
     end
     return true
 end

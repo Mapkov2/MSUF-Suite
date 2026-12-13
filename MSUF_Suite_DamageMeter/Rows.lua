@@ -11,7 +11,8 @@ local Public, Finite, Num = S.Public, S.Finite, D.Num
 local IsSecret = P.NS.IsSecret
 local Client = P.NS.Client
 -- The one native formatter of every amount, plain or secret (Data.lua).
-local Abbreviate = D.Abbreviate
+local Abbreviate, AbbreviateInteger = D.Abbreviate, D.AbbreviateInteger
+local HUGE = math.huge
 local TYPE, ICON, ROW_BORDER, VALUE_FORMAT = D.TYPE, D.ICON, D.ROW_BORDER, D.VALUE_FORMAT
 local floor, format = math.floor, string.format
 local CLASS_SHEET = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
@@ -185,7 +186,7 @@ function D.AnchorRow(row, parent, slot)
 end
 
 function D.ClearMemo(row)
-    row.rank, row.rawName, row.class, row.iconKey, row.iconZoom, row.spellID = nil, nil, nil, nil, nil, nil
+    row.rank, row.rawName, row.class, row.iconKey, row.iconZoom, row.iconShown, row.spellID = nil, nil, nil, nil, nil, nil, nil
     row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
     row.percentPainted = nil
     row.mMax, row.mVal, row.full, row.mDeath = nil, nil, nil, nil
@@ -418,8 +419,14 @@ end
 local function SetPlainBar(row, maxValue, value, tagged, rank)
     local bar = row.bar
     row.full = nil
-    maxValue, value = Num(maxValue), Num(value)
-    local secretMax, secretValue = IsSecret(maxValue), IsSecret(value)
+    local secretMax = IsSecret(maxValue)
+    if not secretMax and not (type(maxValue) == "number" and maxValue == maxValue and maxValue > -HUGE and maxValue < HUGE) then
+        maxValue = 0
+    end
+    local secretValue = IsSecret(value)
+    if not secretValue and not (type(value) == "number" and value == value and value > -HUGE and value < HUGE) then
+        value = 0
+    end
     -- 12.2 StatusBars require Enum.SecretTag.Quantity on secret numbers; fall back to
     -- a sorted rank curve until C_DamageMeter tags its combat amounts.
     if (secretMax or secretValue) and Client.requiresQuantityTag and not tagged then
@@ -494,7 +501,7 @@ local function PaintValueColumns(row, meterType, total, rate, denominator)
     local percent = Percent(total, denominator, M.style.percent)
     local plainTotal, plainRate = not IsSecret(total), not IsSecret(rate)
     if not plainTotal or row.mA ~= total then
-        row.valueText:SetText(Abbreviate(total))
+        row.valueText:SetText(AbbreviateInteger(total))
         row.mA = plainTotal and total or nil
     end
     if showRate and (not plainRate or row.mB ~= rate) then
@@ -542,7 +549,7 @@ local function SetCustomValueText(row, meterType, total, perSecond, denominator,
     else
         row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
     end
-    local totalText = Abbreviate(total)
+    local totalText = AbbreviateInteger(total)
     local rateText
     if not countOnly then rateText = Abbreviate(rate) end
     local percentText = percent and percents[percent]
@@ -555,7 +562,14 @@ end
 function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPercent)
     local style = M.style
     local fmt = style.numberFormat
-    total, perSecond = Num(total), Num(perSecond)
+    local secretTotal = IsSecret(total)
+    if not secretTotal and not (type(total) == "number" and total == total and total > -HUGE and total < HUGE) then
+        total = 0
+    end
+    local secretRate = IsSecret(perSecond)
+    if not secretRate and not (type(perSecond) == "number" and perSecond == perSecond and perSecond > -HUGE and perSecond < HUGE) then
+        perSecond = 0
+    end
     if fmt == VALUE_FORMAT.COLUMNS then
         if row.columns then return PaintValueColumns(row, meterType, total, perSecond, denominator) end
         fmt = VALUE_FORMAT.PARENTHESES
@@ -563,26 +577,30 @@ function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPer
     if fmt == VALUE_FORMAT.CUSTOM then
         return SetCustomValueText(row, meterType, total, perSecond, denominator, alwaysPercent)
     end
-    local a, b, two
+    local a, b, two, secretA, secretB, fmtA, fmtB
     if D.countOnly[meterType] then
-        a = total
+        a, secretA, fmtA = total, secretTotal, AbbreviateInteger
     else
         local main, second = total, perSecond
-        if D.perSecond[meterType] then main, second = perSecond, total end
-        if fmt == VALUE_FORMAT.RATE then a = perSecond
-        elseif fmt == VALUE_FORMAT.PRIMARY then a = main
-        else a, b, two = main, second, true end
+        local sMain, sSecond, fMain, fSecond = secretTotal, secretRate, AbbreviateInteger, Abbreviate
+        if D.perSecond[meterType] then
+            main, second = perSecond, total
+            sMain, sSecond, fMain, fSecond = secretRate, secretTotal, Abbreviate, AbbreviateInteger
+        end
+        if fmt == VALUE_FORMAT.RATE then a, secretA, fmtA = perSecond, secretRate, Abbreviate
+        elseif fmt == VALUE_FORMAT.PRIMARY then a, secretA, fmtA = main, sMain, fMain
+        else a, b, two, secretA, secretB, fmtA, fmtB = main, second, true, sMain, sSecond, fMain, fSecond end
     end
     local text = row.valueText
-    if not IsSecret(a) and (not two or not IsSecret(b)) then
+    if not secretA and (not two or not secretB) then
         local percent = Percent(total, denominator, alwaysPercent or style.percent)
         if a == row.mA and b == row.mB and percent == row.mP and fmt == row.mF then return end
         row.mA, row.mB, row.mP, row.mF = a, b, percent, fmt
-        local value = Abbreviate(a)
+        local value = fmtA(a)
         if two and percent then
-            text:SetFormattedText(separatorsPct[fmt], value, Abbreviate(b), percent)
+            text:SetFormattedText(separatorsPct[fmt], value, fmtB(b), percent)
         elseif two then
-            text:SetFormattedText(separators[fmt], value, Abbreviate(b))
+            text:SetFormattedText(separators[fmt], value, fmtB(b))
         elseif percent then
             text:SetFormattedText("%s %d%%", value, percent)
         else
@@ -591,9 +609,9 @@ function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPer
         return
     end
     row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
-    local first = Abbreviate(a)
+    local first = fmtA(a)
     if two then
-        text:SetFormattedText(separators[fmt], first, Abbreviate(b))
+        text:SetFormattedText(separators[fmt], first, fmtB(b))
     else
         text:SetText(first)
     end

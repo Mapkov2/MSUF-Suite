@@ -87,7 +87,7 @@ local function WHSpec(preview, handle, resize)
             return w, h, wl or hl, false
         end,
         text = function(w, h)
-            if wKey and hKey then return Tr("W %d · H %d"):format(w, h) end
+            if wKey and hKey then return Tr("W %d · H %d", true):format(w, h) end
             return Tr(TEXT_TAGS[wKey and "width" or "height"]):format(wKey and w or h)
         end,
         write = function(w, h)
