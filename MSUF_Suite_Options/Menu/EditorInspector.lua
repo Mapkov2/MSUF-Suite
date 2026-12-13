@@ -36,11 +36,12 @@ local LEFT = BORDER + T.indent
 -- and some basics; every other part is one settings page (owner, 2026-12-01).
 local SPLIT_ROWS = 12
 local ResetQuestion
--- The header's lines stand on the 4 grid: crumbs at 12, chips at 36 (EditorChips TOP), the status line (its height:
--- one line of the reason, the reset button), the tabs with the gap under them, then the holders. A part without
--- tabs starts where they would.
-local STATUS_TOP, STATUS_H, TABS_TOP, TABS_HEIGHT = -60, T.controlHeights.buttonMini, 88, T.controlHeights.tab + T.spacing.xs
-local CLIP_TOP = TABS_TOP + TABS_HEIGHT
+-- Header layout: row 1 at HEADER_TOP holds the breadcrumb (left) and Reset + shortcut chips (right);
+-- optional sub-row at SUB_TOP holds "Applies to" / reason / status (collapses to 0 when empty),
+-- followed by the optional Basics | Full list tabs and the settings holders.
+local HEADER_TOP, SUB_TOP = -8, -34
+local STATUS_H, TABS_HEIGHT = T.controlHeights.buttonMini, T.controlHeights.tab + T.spacing.xs
+local BASE_TOP = (-HEADER_TOP) + STATUS_H + 6
 local Split
 local EMPTY_HELP = "No basic settings for this part."
 local Impl = {}
@@ -110,8 +111,7 @@ end
 local function BuildReason(mod, inspector)
     local button = PixelLayoutRegion(CreateFrame("Button", nil, inspector))
     button:SetHeight(STATUS_H)
-    -- Centred on the status line: a reason longer than its room wraps to a second line between the chips and the tabs.
-    button:SetPoint("LEFT", inspector, "TOPLEFT", LEFT, STATUS_TOP - STATUS_H / 2)
+    button:SetPoint("LEFT", inspector, "TOPLEFT", LEFT, SUB_TOP - STATUS_H / 2)
     button.text = T.Font(button, "GameFontHighlightSmall", "", T.colors.text)
     button.text:SetPoint("LEFT", button, "LEFT", 0, 0)
     button.text:SetJustifyH("LEFT")
@@ -134,13 +134,29 @@ local function BuildReason(mod, inspector)
     inspector.reason = button
 end
 
+local SettingLabel
+local function ResetTooltipBody(mod, inspector)
+    local keys = mod.inspector.ChangedKeys(inspector.part, inspector.kind)
+    if #keys == 0 then return Tr("Resets every changed setting of this part.") end
+    local lines, limit = {}, math.min(#keys, 10)
+    for index = 1, limit do lines[#lines + 1] = "- " .. (SettingLabel(mod, keys[index]) or keys[index]) end
+    if #keys > limit then lines[#lines + 1] = Tr("and %d more"):format(#keys - limit) end
+    return table.concat(lines, "\n")
+end
+
+local function HighlightReset(mod, ui, inspector, on)
+    if not (mod.allSettings and mod.allSettings.HighlightReset) then return end
+    local keys = on and mod.inspector.ChangedKeys(inspector.part, inspector.kind) or nil
+    mod.allSettings.HighlightReset(ui, keys, inspector.current)
+end
+
 local function BuildHeader(mod, ui, inspector)
     inspector.crumbs, inspector.separators = {}, {}
     for index = 1, 3 do inspector.crumbs[index] = Crumb(mod, inspector, index) end
     for index = 1, 2 do inspector.separators[index] = T.Font(inspector, "GameFontDisableSmall", "\226\128\186", T.colors.muted) end
     inspector.title = inspector.crumbs[3].text
     local chip = PixelLayoutRegion(CreateFrame("Frame", nil, inspector))
-    chip:SetPoint("TOPLEFT", inspector, "TOPLEFT", LEFT, P.EditorChips.TOP)
+    chip:SetPoint("TOPLEFT", inspector, "TOPLEFT", LEFT, SUB_TOP)
     chip:SetHeight(P.EditorChips.SIZE)
     chip.fill = chip:CreateTexture(nil, "BACKGROUND")
     chip.fill:SetAllPoints(chip)
@@ -152,15 +168,18 @@ local function BuildHeader(mod, ui, inspector)
     chip.text:SetWordWrap(false)
     inspector.chip = chip
     inspector.status = T.Font(inspector, "GameFontDisableSmall", "", T.colors.muted)
-    inspector.status:SetPoint("LEFT", inspector, "TOPLEFT", LEFT, STATUS_TOP - STATUS_H / 2)
+    inspector.status:SetPoint("LEFT", inspector, "TOPLEFT", LEFT, SUB_TOP - STATUS_H / 2)
     inspector.status:SetJustifyH("LEFT")
     inspector.status:SetWordWrap(false)
     BuildReason(mod, inspector)
     local reset = T.Button(inspector, "Reset", 60, STATUS_H)
-    reset:SetPoint("TOPRIGHT", inspector, "TOPRIGHT", -PAD, STATUS_TOP)
+    reset:SetPoint("TOPRIGHT", inspector, "TOPRIGHT", -PAD, HEADER_TOP)
+    local resetLabel = HM.GetControlLabel and HM.GetControlLabel(reset)
+    if resetLabel and resetLabel.SetWordWrap then resetLabel:SetWordWrap(false) end
     HM.SkipHistoryCheckpoint(reset)
-    local hasLook = mod.id == "nameplates"
+    local hasLook = P.catalog[mod.id] and P.catalog[mod.id].look ~= nil
     reset:SetScript("OnClick", function()
+        HighlightReset(mod, ui, inspector, false)
         if P.Combat() then return end
         local part, kind = inspector.part, inspector.kind
         local keys = mod.inspector.ChangedKeys(part, kind)
@@ -168,35 +187,57 @@ local function BuildHeader(mod, ui, inspector)
         P.Confirm("editor-reset-part", ResetQuestion(mod, part, kind, keys), function() mod.rows.Reset(keys) end,
             Tr("Reset"), Tr("Cancel"))
     end)
-    M.AddTooltip(reset, hasLook and "Reset to Look" or "Reset to default",
-        "Resets every changed setting of this part.")
+    reset:HookScript("OnEnter", function() HighlightReset(mod, ui, inspector, true) end)
+    reset:HookScript("OnLeave", function() HighlightReset(mod, ui, inspector, false) end)
+    reset:HookScript("OnHide", function() HighlightReset(mod, ui, inspector, false) end)
+    M.AddTooltip(reset, function() return Tr(hasLook and "Reset to Look" or "Reset to default") end,
+        function() return ResetTooltipBody(mod, inspector) end, { hook = true })
     inspector.statusReset = reset
     P.EditorChips.Attach(mod, ui, inspector, reset)
+    P.EditorChips.AttachOffCover(inspector)
 end
 
 local function PlaceCrumbs(inspector, width)
-    local x = LEFT
+    local room = math.max(60, width)
+    local active = {}
     for index, button in ipairs(inspector.crumbs) do
-        local shown = button.label ~= nil
-        button:SetShown(shown)
-        if shown then
+        if button.label ~= nil then
             P.SetTranslatedText(button.text, Tr(button.label))
-            local textWidth = math.min(math.ceil(button.text:GetStringWidth() or 40), math.max(40, width - x))
-            button.text:SetWidth(textWidth)
-            button:SetWidth(textWidth + 2)
-            button:ClearAllPoints()
-            button:SetPoint("TOPLEFT", inspector, "TOPLEFT", x, -12)
-            x = x + textWidth + 4
-            local separator = inspector.separators[index]
-            local next = inspector.crumbs[index + 1]
-            if separator then
-                separator:SetShown(next ~= nil and next.label ~= nil)
-                separator:ClearAllPoints()
-                separator:SetPoint("LEFT", button, "RIGHT", 2, 0)
-                if separator:IsShown() then x = x + 12 end
-            end
-        elseif inspector.separators[index] then
-            inspector.separators[index]:Hide()
+            local w = math.ceil(button.text:GetStringWidth() or 40)
+            active[#active + 1] = { index = index, button = button, width = w }
+        end
+    end
+    -- Drop leading ancestor crumbs when space is tight so the selected part's title stays visible.
+    local start = 1
+    while start < #active do
+        local total = 0
+        for i = start, #active do
+            total = total + active[i].width + (i < #active and 16 or 4)
+        end
+        if total <= room then break end
+        start = start + 1
+    end
+    for index, button in ipairs(inspector.crumbs) do
+        button:Hide()
+        if inspector.separators[index] then inspector.separators[index]:Hide() end
+    end
+    local x, limit = LEFT, LEFT + room
+    for i = start, #active do
+        local entry = active[i]
+        local button, isLast = entry.button, i == #active
+        local textWidth = math.min(entry.width, math.max(24, limit - x))
+        button:Show()
+        button.text:SetWidth(textWidth)
+        button:SetWidth(textWidth + 2)
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", inspector, "TOPLEFT", x, HEADER_TOP - 1)
+        x = x + textWidth + 4
+        local separator = inspector.separators[entry.index]
+        if separator and not isLast and x + 12 < limit then
+            separator:Show()
+            separator:ClearAllPoints()
+            separator:SetPoint("LEFT", button, "RIGHT", 2, 0)
+            x = x + 12
         end
     end
 end
@@ -270,7 +311,7 @@ end
 ------------------------------------------------------------------ reason
 -- The name of a setting the page knows: the label its row shows (registry), its catalog label, or the page's label
 -- of a host setting.
-local function SettingLabel(mod, key)
+function SettingLabel(mod, key)
     local record = mod.registry.Setting(key)
     if record and record.label then return Tr(record.label) end
     local rule = mod.rows.Rule(key)
@@ -293,24 +334,6 @@ function ResetQuestion(mod, part, kind, keys)
     return question .. "\n\n" .. table.concat(names, "\n")
 end
 
--- What keeps a part off although its own switch is on, as the parts list reads it (model.On: for the
--- Shell's pages the adapter's Blocker): a setting key, a hint code or any value model.ReasonText names.
-local function PartDef(model, part)
-    if model.GLOBAL and model.GLOBAL.key == part.key then return model.GLOBAL end
-    for _, def in ipairs(model.LIST) do
-        if def.key == part.key then return def end
-    end
-end
-
-local function Blocker(model, ui, part)
-    local def = PartDef(model, part)
-    if not def then return nil end
-    local key, on = model.Presence(ui, def)
-    if key ~= nil and not on then return nil, def end
-    local active, hiddenBy = model.On(ui, def)
-    return not active and hiddenBy or nil, nil
-end
-
 -- A part whose switch is off and cannot be turned on: the switch it waits for ("Turn on <setting> ›", a link to it)
 -- or the reason its switch is locked.
 local function LockedReason(mod, model, ui, def, locked, label)
@@ -322,91 +345,104 @@ local function LockedReason(mod, model, ui, def, locked, label)
     return why or Tr("%s is off."):format(label)
 end
 
--- Why a part does not show, as a status line (P.StatusLine): its own switch is off ("Turn on <part> ›" turns it on;
--- LockedReason when it cannot), or a setting holds it ("Set in <setting> ›", a link to it). nil: nothing holds it.
-local function Reason(mod, inspector, part)
+-- Why a part does not show, as a status line (P.StatusLine): its own/parent/whole switch is off ("Turn on <part> ›"),
+-- or a setting holds it ("Set in <setting> ›", a link to it). nil: nothing holds it.
+local function Reason(mod, inspector, part, offDef, offPart)
     local ui = inspector.ui
     local model = ui and ui.elementPanel and ui.elementPanel.model
     if not model then return nil end
-    local blocker, offDef = Blocker(model, ui, part)
     if offDef then
         if P.Combat() then return P.StatusLine("combat") end
-        local label = Tr(mod.registry.Label(part, inspector.kind) or part.label)
+        local targetPart = offPart or part
+        local label = Tr(mod.registry.Label(targetPart, inspector.kind) or targetPart.label)
         local locked = model.Locked and model.Locked(ui, offDef)
         if model.SetPresence and not locked then return P.StatusLine("turnOn", label), nil, offDef end
         return LockedReason(mod, model, ui, offDef, locked, label)
     end
-    if not blocker then return nil end
+    local def = P.EditorChips.PartDef(model, part)
+    if not def then return nil end
+    local active, blocker = model.On(ui, def)
+    if active or not blocker then return nil end
     local name = type(blocker) == "string" and mod.registry.Setting(blocker) and SettingLabel(mod, blocker)
     if name then return P.StatusLine("set", name), blocker end
     return model.ReasonText(blocker)
 end
 
-local function PaintReason(mod, inspector, part, room)
-    local text, target, turnOnDef = Reason(mod, inspector, part)
+local function PaintReason(mod, inspector, part, offDef, offPart, rx, ry, room)
+    local text, target, turnOnDef = Reason(mod, inspector, part, offDef, offPart)
     local button = inspector.reason
     button.target, button.turnOnDef = target, turnOnDef
     local clickable = target ~= nil or turnOnDef ~= nil
     button:SetShown(text ~= nil)
     button:EnableMouse(clickable)
-    if not text then return false end
+    if not text then return false, 0 end
     P.SetTranslatedText(button.text, text)
     local color = clickable and (T.colors.accent or T.colors.text) or T.colors.muted
     button.text:SetTextColor(color[1], color[2], color[3], 1)
     local measure = button.text.GetUnboundedStringWidth or button.text.GetStringWidth
     local fit = math.min(math.ceil(measure(button.text) or room), room)
     button.text:SetWidth(fit)
-    button:SetSize(fit + 2, math.max(STATUS_H, math.ceil(button.text:GetStringHeight() or 0)))
-    return true
+    local height = math.max(STATUS_H, math.ceil(button.text:GetStringHeight() or 0))
+    button:SetSize(fit + 2, height)
+    button:ClearAllPoints()
+    button:SetPoint("LEFT", inspector, "TOPLEFT", rx, ry - height / 2)
+    return true, height
 end
 
--- The status line says only what no control shows (owner, 2026-12-01): why a part that is on does not
--- show (the reason line) and a scope difference. The parts list shows On/Off and the lock, the anchor
--- its own control, and Reset that something changed.
 local function RuntimeReason(mod, part)
     if part ~= GlobalPart(mod) or not (P.S.states and P.S.states[mod.id]) then return end
     local status = P.StatusText(mod.id)
     if status ~= Tr("Active") and status ~= Tr("Off") then return status end
 end
 
-local function PaintStatus(mod, inspector, part, kind, width)
-    local _, _, differ = mod.rows.Presence(part, kind)
-    local count = CountChanged(mod, part, kind)
-    local reset = inspector.statusReset
-    reset:SetShown(count > 0)
-    if count > 0 then
-        local label = Tr("Reset %d"):format(count)
-        P.SetButtonText(reset, label)
-        reset:SetWidth(math.max(60, P.EditorTopBar.TextWidth(label) + 16))
-    end
-    -- The reason and the status take the room the reset leaves: the whole line while nothing is changed.
-    local room = math.max(60, width - (count > 0 and reset:GetWidth() + T.spacing.sm or 0))
-    inspector.status:SetWidth(room)
-    local reason = PaintReason(mod, inspector, part, room)
-    local text = not reason and (RuntimeReason(mod, part) or differ and mod.spec.differText and Tr(mod.spec.differText))
-    P.SetTranslatedText(inspector.status, text or "")
-end
-
--- The chips (shared and the module's actions), then "Applies to" left of
--- them: it takes the room they leave and cuts its text short there.
-local function PaintChips(mod, inspector, part, kind)
-    P.EditorChips.Paint(mod, inspector, part, kind)
-    local chip = inspector.chip
-    if not chip:IsShown() then return end
-    local room = (inspector.paintWidth or 0) - (inspector.chipsWidth or 0) - 8
-    chip.text:SetWidth(0)
-    local text = math.min(math.ceil(chip.text:GetStringWidth() or 100), math.max(28, room - 12))
-    chip.text:SetWidth(text)
-    chip:SetWidth(text + 12)
-end
-
+-- Paints the top row (breadcrumb + Reset + chips), optional sub-row ("Applies to" + reason/status),
+-- dynamically shifts tabs/content top, and updates the off-part lock overlay.
 local function PaintHeader(mod, inspector, part, kind, width)
-    Breadcrumb(mod, inspector, part, kind, width)
-    local applies = AppliesText(mod, part, kind)
-    inspector.chip:SetShown(applies ~= nil)
-    inspector.chip.text:SetText(applies or "")
-    PaintStatus(mod, inspector, part, kind, width)
-    PaintChips(mod, inspector, part, kind)
+    local count, reset = CountChanged(mod, part, kind), inspector.statusReset
+    reset:SetShown(count > 0)
+    local resetW = 0
+    if count > 0 then
+        local label = Tr("Reset")
+        P.SetButtonText(reset, label)
+        resetW = math.max(58, P.EditorTopBar.TextWidth(label) + 18)
+        reset:SetWidth(resetW)
+    end
+    local chipsStart = -(PAD + (resetW > 0 and resetW + T.spacing.xs or 0))
+    P.EditorChips.Paint(mod, inspector, part, kind, chipsStart)
+    local chipsW = inspector.chipsWidth or 0
+    local toolsW = resetW + (chipsW > 0 and ((resetW > 0 and T.spacing.xs or 0) + chipsW) or 0)
+    local crumbRoom = math.max(60, width - toolsW - (toolsW > 0 and T.spacing.sm or 0))
+    Breadcrumb(mod, inspector, part, kind, crumbRoom)
+    local applies, chip = AppliesText(mod, part, kind), inspector.chip
+    chip:SetShown(applies ~= nil)
+    local chipW = 0
+    if applies then
+        chip.text:SetWidth(0)
+        chip.text:SetText(applies)
+        local textW = math.min(math.ceil(chip.text:GetStringWidth() or 100), math.max(28, width - 12))
+        chip.text:SetWidth(textW)
+        chipW = textW + 12
+        chip:SetWidth(chipW)
+    end
+    local rx, ry, room = LEFT, SUB_TOP, width
+    if chipW > 0 then
+        local side = width - chipW - T.spacing.sm
+        if side >= 130 then rx, room = LEFT + chipW + T.spacing.sm, side else ry = SUB_TOP - STATUS_H - T.spacing.xs end
+    end
+    local offDef, offPart = P.EditorChips.OffSource(mod, inspector.ui, part, GlobalPart(mod))
+    local hasReason, reasonH = PaintReason(mod, inspector, part, offDef, offPart, rx, ry, room)
+    local _, _, differ = mod.rows.Presence(part, kind)
+    local text = not hasReason and (RuntimeReason(mod, part) or differ and mod.spec.differText and Tr(mod.spec.differText)) or ""
+    inspector.status:ClearAllPoints()
+    inspector.status:SetPoint("LEFT", inspector, "TOPLEFT", rx, ry - STATUS_H / 2)
+    inspector.status:SetWidth(room)
+    P.SetTranslatedText(inspector.status, text)
+    local hasStatus, subH = hasReason or text ~= "", 0
+    if chipW > 0 or hasStatus then
+        local rowH = hasReason and reasonH or STATUS_H
+        subH = (hasStatus and ry < SUB_TOP) and (STATUS_H + T.spacing.xs + rowH + T.spacing.xs) or (rowH + T.spacing.xs)
+    end
+    P.EditorChips.UpdateOffCover(mod, inspector, offDef, offPart, BASE_TOP, subH, TABS_HEIGHT, LEFT, BORDER)
 end
 
 ------------------------------------------------------------------ tabs
@@ -415,7 +451,7 @@ local function TabButton(mod, ui, inspector, tab, previous)
     if previous then
         button:SetPoint("LEFT", previous, "RIGHT", T.spacing.sm, 0)
     else
-        button:SetPoint("TOPLEFT", inspector, "TOPLEFT", LEFT, -TABS_TOP)
+        button:SetPoint("TOPLEFT", inspector, "TOPLEFT", LEFT, -BASE_TOP)
     end
     HM.SkipHistoryCheckpoint(button)
     button:SetScript("OnClick", function() mod.inspector.ShowTab(ui, tab) end)
@@ -424,10 +460,10 @@ end
 
 local function PaintTabs(mod, inspector, part, kind, tab)
     P.SetButtonText(inspector.basicsTab, Tr("Basics"))
-    P.SetButtonText(inspector.allTab, Tr("Full list (%d)"):format(mod.registry.Count(part, kind, mod.rows.SuiteFont())))
+    P.SetButtonText(inspector.allTab, Tr("Full list"))
     if T.FitButtonWidth then
         T.FitButtonWidth(inspector.basicsTab, 80, 180)
-        T.FitButtonWidth(inspector.allTab, 110, 220)
+        T.FitButtonWidth(inspector.allTab, 80, 180)
     end
     if inspector.basicsTab.SetActive then
         inspector.basicsTab:SetActive(tab == "basics")
@@ -538,24 +574,27 @@ function Split(mod, inspector, part, kind)
 end
 function Impl.Split(mod, ui, part, kind) return Split(mod, ui.inspector, part, kind or Kind(mod, ui)) end
 
-local function NumberRows(mod, ui, panel, numbers, y, width, room)
+local function NumberRows(mod, ui, panel, numbers, y, width, room, marks)
     for _, rule in ipairs(numbers) do
         local data = P.RuleRow(mod.page, mod.id, rule)
         if data and data.set then
             local frame = PixelLayoutRegion(CreateFrame("Frame", nil, panel))
             frame:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, y)
             frame:SetSize(width, 26)
-            local row = { frame = frame, widgets = {} }
+            local row = { frame = frame, widgets = {}, inspector = ui.inspector, part = ui.inspector and ui.inspector.part }
             mod.rows.NumberField({ ctx = ui.ctx, controlWidth = room }, row, { label = data.label, get = data.get,
                 set = data.set, min = rule.min, max = rule.max, step = rule.step or 1,
                 enabled = function() return P.RuleEnabled(mod.id, rule) == true end })
+            P.EditorChips.BindNumberReason(row, mod, rule)
+            M.TrackRefresh(ui.ctx, function() P.EditorChips.RefreshNeedsLink(mod, row) end)
+            marks[#marks + 1] = { frame = frame, keys = { rule.key } }
             y = y - 28
         end
     end
     return y
 end
 
-local function MergedRows(mod, ui, inspector, panel, part, kind, specs, y, width)
+local function MergedRows(mod, ui, inspector, panel, part, kind, specs, y, width, marks)
     for _, spec in ipairs(specs) do
         local section = mod.rows.SectionId(part, part.groupById[spec.group])
         local row = mod.rows.Build({ ctx = ui.ctx, ui = ui, part = part, scope = kind, parent = panel,
@@ -563,6 +602,7 @@ local function MergedRows(mod, ui, inspector, panel, part, kind, specs, y, width
         row.frame:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, y)
         for _, widget in ipairs(row.widgets) do HM.ExcludeFromSearch(widget, inspector) end
         M.TrackRefresh(ui.ctx, function() mod.rows.Refresh(row) end)
+        marks[#marks + 1] = { frame = row.frame, keys = spec.keys }
         y = y - row.height
     end
     return y
@@ -571,19 +611,44 @@ end
 -- `width` is the panel's room right of the content inset (BasicsPanel). A row is as wide as the full list's
 -- (EditorAllSettings NewPanel) and its controls take the same room (EditorSettingRows Build: the row less its reset
 -- slot and the content inset): both tabs share their left and right edge.
+local function HasPreviewEdited(mod, part, kind)
+    local registry = mod.registry
+    for _, group in ipairs(registry.GroupsFor(part, kind)) do
+        for _, key in ipairs(registry.SettingsFor(part, group, kind)) do
+            local record = registry.Setting(key)
+            if record and not record.noControl and registry.PreviewEdited(record) then return true end
+        end
+    end
+    return false
+end
+
 local function BuildBasics(mod, ui, inspector, kind, panel, width, basics)
     width = math.floor(width + T.indent)
-    local part, y, room = inspector.part, -T.spacing.xs, width - P.EditorSettingRows.RESET_SLOT - T.indent
+    local part, y, room, marks = inspector.part, -T.spacing.xs, width - P.EditorSettingRows.RESET_SLOT - T.indent, {}
     if #basics.rules > 0 then
-        y = P.BasicsView.Grid(ui.ctx, panel, mod.page, mod.id, basics.rules, y, room, inspector, { columns = 1 })
+        local widgets
+        y, widgets = P.BasicsView.Grid(ui.ctx, panel, mod.page, mod.id, basics.rules, y, room, inspector, { columns = 1 })
+        for index, widget in ipairs(widgets or {}) do
+            local key = widget._msufSuiteKey or (basics.rules[index] and basics.rules[index].key)
+            if key then marks[#marks + 1] = { frame = widget, keys = { key } } end
+        end
+        if widgets and #widgets > 0 then
+            M.TrackRefresh(ui.ctx, function() P.EditorChips.RefreshBasicsLinks(mod, inspector, part, widgets) end)
+        end
     end
-    y = NumberRows(mod, ui, panel, basics.numbers, y, width, room)
-    y = MergedRows(mod, ui, inspector, panel, part, kind, basics.merged, y, width)
+    y = NumberRows(mod, ui, panel, basics.numbers, y, width, room, marks)
+    y = MergedRows(mod, ui, inspector, panel, part, kind, basics.merged, y, width, marks)
     if #basics.hostRows > 0 then
         local grid = P.W.SettingsRows(ui.ctx, panel, { x = T.indent, y = y, width = room, columns = 1, rows = basics.hostRows })
-        for _, widget in ipairs(grid.list) do HM.ExcludeFromSearch(widget, inspector) end
+        for index, widget in ipairs(grid.list) do
+            HM.ExcludeFromSearch(widget, inspector)
+            local data = basics.hostRows[index]
+            local key = data and (data.registryKey or data.id and ("skin:" .. data.id))
+            if key then marks[#marks + 1] = { frame = widget, keys = { key } } end
+        end
         y = grid.bottomY
     end
+    panel.resetMarks = marks
     panel.rowCount = #basics.keys
     if panel.rowCount == 0 then
         local empty = P.Text(panel, EMPTY_HELP, T.indent, y - 4, room, T.colors.muted)
@@ -592,6 +657,10 @@ local function BuildBasics(mod, ui, inspector, kind, panel, width, basics)
     -- The module's link rows of this part (the old page's buttons), adapter.BasicsLinks.
     local links = mod.adapter.BasicsLinks
     if links then y = links(ui, panel, part, kind, y, room) or y end
+    if HasPreviewEdited(mod, part, kind) then
+        local note = P.Text(panel, "Position and size are edited in the preview above.", T.indent, y - 4, room, T.colors.muted)
+        y = y - 8 - math.ceil(note:GetStringHeight() or 14)
+    end
     return y - 12
 end
 
@@ -617,7 +686,7 @@ function Impl.Build(mod, ui)
     mod.allSettings.Attach(ui, inspector)
     for _, area in ipairs({ inspector.clip, inspector.allHolder }) do
         area:ClearAllPoints()
-        area:SetPoint("TOPLEFT", inspector, "TOPLEFT", BORDER, -CLIP_TOP)
+        area:SetPoint("TOPLEFT", inspector, "TOPLEFT", BORDER, -BASE_TOP)
         area:SetPoint("BOTTOMRIGHT", inspector, "BOTTOMRIGHT", -BORDER, T.spacing.sm)
     end
     -- After a write, repaint the active Basics panel only when a conditional field came or went.
@@ -632,11 +701,9 @@ function Impl.Build(mod, ui)
                 end
             end
         end
-        if mod.registry.Label(part, kind) ~= inspector.crumbLabel then
-            Breadcrumb(mod, inspector, part, kind, inspector.paintWidth or 0)
-        end
-        PaintStatus(mod, inspector, part, kind, inspector.paintWidth or 0)
-        PaintChips(mod, inspector, part, kind)
+        local wasOff = inspector.partOff
+        PaintHeader(mod, inspector, part, kind, inspector.paintWidth or 0)
+        if inspector.partOff ~= wasOff then mod.inspector.RefreshCurrent(ui) end
     end)
     -- Shown again (expander, menu width): repaint, values may have changed.
     inspector:HookScript("OnShow", function() inspector.part = nil end)
@@ -659,6 +726,10 @@ end
 function Impl.Focus(mod, ui)
     local inspector = ui.inspector
     if not (inspector and inspector:IsVisible()) or P.Combat() then return false end
+    if inspector.partOff then
+        if inspector.NotifyPartOff then inspector.NotifyPartOff() end
+        return false
+    end
     local all = inspector.tab == "all" and mod.allSettings.Current(ui)
     local frame = all and all.frame or inspector.current
     local box = frame and FirstBox(frame, 1)
@@ -714,17 +785,11 @@ function Impl.Refresh(mod, ui, force)
     if not (force or marked) and inspector.part == part and inspector.kind == kind and inspector.tab == tab
         and inspector.paintWidth == width and inspector.suiteFont == suiteFont then return end
     inspector.part, inspector.kind, inspector.tab, inspector.paintWidth, inspector.suiteFont = part, kind, tab, width, suiteFont
-    PaintHeader(mod, inspector, part, kind, width)
     local split = Split(mod, inspector, part, kind)
+    inspector.split = split
     inspector.basicsTab:SetShown(split)
     inspector.allTab:SetShown(split)
-    if inspector.split ~= split then
-        inspector.split = split
-        local top = split and CLIP_TOP or CLIP_TOP - TABS_HEIGHT
-        for _, area in ipairs({ inspector.clip, inspector.allHolder }) do
-            area:SetPoint("TOPLEFT", inspector, "TOPLEFT", BORDER, -top)
-        end
-    end
+    PaintHeader(mod, inspector, part, kind, width)
     if split then PaintTabs(mod, inspector, part, kind, tab) end
     inspector.clip:SetShown(tab == "basics")
     inspector.allHolder:SetShown(tab == "all")

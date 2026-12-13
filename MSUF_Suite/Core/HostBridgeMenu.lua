@@ -748,19 +748,21 @@ end
 -- edge. Its hidden art can wait for OnShow; Edit Mode and other public skin
 -- clients retain eager preparation, including controls first shown in combat.
 -- Walked afresh on every call: Menu2 reparents its rows between calls.
+local IsSecretValue = issecretvalue
 function HostBridge.IsOptionsSurface(frame)
     local root = _G.MSUF2_Window
     if not root then return false end
-    local IsSecret = Suite.IsSecret
+    local uiParent = UIParent
     for _ = 1, 32 do
-        if IsSecret(frame) or type(frame) ~= "table" then return false end
+        if (IsSecretValue ~= nil and IsSecretValue(frame)) or type(frame) ~= "table" then return false end
         if frame == root then return true end
-        local isForbidden = AppearanceAction(frame, "IsForbidden")
+        if frame == uiParent then return false end
+        local isForbidden = frame.IsForbidden
         if isForbidden then
             local forbidden = isForbidden(frame)
-            if IsSecret(forbidden) or forbidden then return false end
+            if (IsSecretValue ~= nil and IsSecretValue(forbidden)) or forbidden then return false end
         end
-        local getParent = AppearanceAction(frame, "GetParent")
+        local getParent = frame.GetParent
         if not getParent then return false end
         frame = getParent(frame)
     end

@@ -132,7 +132,7 @@ end
 function View.Rows(pageKey, id, rules, keyFn)
     local built = P.RuleRows(pageKey, id, rules, keyFn)
     View.Anonymous(built.rows)
-    built.strings = {}
+    built.anonymousStrings = true
     return built
 end
 
@@ -147,6 +147,7 @@ function View.Grid(ctx, parent, pageKey, id, rules, y, width, owner, opts)
     local widgets = {}
     for _, entry in ipairs(entries) do
         if entry.widget then
+            entry.widget._msufSuiteKey = entry.rule and entry.rule.key or nil
             widgets[#widgets + 1] = entry.widget
             HM.ExcludeFromSearch(entry.widget, owner)
         end

@@ -34,8 +34,8 @@ local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local Chips = {}
 P.EditorChips = Chips
-local SIZE, GAP, TOP = T.controlHeights.buttonMini, T.spacing.xs, -36 -- every chip is one mini button high
-Chips.SIZE, Chips.TOP = SIZE, TOP -- the inspector's "Applies to" pill stands on the chips' line
+local SIZE, GAP, TOP = T.controlHeights.buttonMini, T.spacing.xs, -8 -- every chip shares the header's top row
+Chips.SIZE, Chips.TOP = SIZE, TOP
 local GEAR = "Interface\\Buttons\\UI-OptionsButton"
 -- MSUF's color shortcut dots (Menu2 ContextColors COLOR_SHORTCUT_DOTS).
 local PALETTE = { { 1.000, 0.384, 0.373 }, { 0.380, 0.839, 0.514 }, { 0.353, 0.655, 1.000 } }
@@ -86,9 +86,9 @@ local function ColorsChip(mod, inspector)
         HM.SkipHistoryCheckpoint(button)
         HM.ExcludeFromSearch(button, inspector)
         add(button, PALETTE)
-        button:SetAlpha(0.58)
-        button:HookScript("OnEnter", function(self) self:SetAlpha(0.96) end)
-        button:HookScript("OnLeave", function(self) self:SetAlpha(0.58) end)
+        button:SetAlpha(0.88)
+        button:HookScript("OnEnter", function(self) self:SetAlpha(1) end)
+        button:HookScript("OnLeave", function(self) self:SetAlpha(0.88) end)
         M.AddTooltip(button, TIPS.colors[1], tip, { hook = true })
         button:Hide()
     else
@@ -366,17 +366,18 @@ function Chips.Attach(mod, ui, inspector)
     return chips
 end
 
--- Shows the chips the part has, packed from the right edge; the module's
--- action chips follow on the left. inspector.chipsWidth: the room they take.
-function Chips.Paint(mod, inspector, part, scope)
+-- Shows the chips the part has, packed leftwards from startX on the top row;
+-- the module's action chips follow on the left. inspector.chipsWidth: room taken.
+function Chips.Paint(mod, inspector, part, scope, startX)
     local chips = inspector.chips
     if not chips or not part then return end
+    startX = startX or -16
     local offer = Offer(mod, inspector, part, scope)
-    -- The shared chips are placed again only when the part (its offer) changes.
-    if inspector.chipsOffer ~= offer then
-        inspector.chipsOffer, inspector.chipOutline = offer, offer.outline
+    -- The shared chips are placed again only when the part (its offer) or right edge changes.
+    if inspector.chipsOffer ~= offer or inspector.chipsStartX ~= startX then
+        inspector.chipsOffer, inspector.chipsStartX, inspector.chipOutline = offer, startX, offer.outline
         -- From the right: :::, the gear left of it (as on MSUF's cards), then Layer.
-        local x = -16
+        local x = startX
         for _, id in ipairs({ "colors", "outline", "layer" }) do
             local chip = chips[id]
             if chip then
@@ -392,7 +393,161 @@ function Chips.Paint(mod, inspector, part, scope)
         inspector.sharedChipsX = x
     end
     local x = PaintActions(mod, inspector, part, scope, inspector.sharedChipsX)
-    inspector.chipsWidth = -x - 16
+    local span = startX - x
+    inspector.chipsWidth = span > 0 and (span - GAP) or 0
+end
+
+------------------------------------------------------------------ off-part lock
+local function FlashLeftSwitch(ui, offKey, global)
+    local list = ui and ui.elementPanel
+    if not list then return end
+    if global and global.key == offKey and P.ElementList and P.ElementList.Scroll then
+        P.ElementList.Scroll(list, 0)
+    end
+    local switch = P.ElementList and P.ElementList.RevealSwitch and P.ElementList.RevealSwitch(list, offKey, global)
+    local row = (global and global.key == offKey and list.globalRow) or (list.rowByKey and list.rowByKey[offKey])
+    if T.PlayNeonFlash then
+        if row and row:IsVisible() then T.PlayNeonFlash(row, "warning", { beacon = true }) end
+        if switch and switch:IsVisible() then T.PlayNeonFlash(switch, "warning", { beacon = true }) end
+    end
+end
+
+local function NotifyPartOff(inspector)
+    if HM.PlayMenuClickSound then HM.PlayMenuClickSound() end
+    local reason = inspector.reason
+    if reason and reason:IsShown() and T.PlayNeonFlash then
+        T.PlayNeonFlash(reason, "warning", { beacon = true })
+    end
+    local model = inspector.ui and inspector.ui.elementPanel and inspector.ui.elementPanel.model
+    if inspector.offKey then FlashLeftSwitch(inspector.ui, inspector.offKey, model and model.GLOBAL) end
+end
+
+local function ApplyChipsLock(inspector, off)
+    local chips = inspector.chips
+    if chips then
+        for id, chip in pairs(chips) do
+            if chip and chip.SetAlpha then chip:SetAlpha(off and 0.35 or (id == "colors" and 0.88 or 1)) end
+        end
+    end
+    for _, chip in pairs(inspector.actionChips or {}) do
+        if chip and chip:IsShown() and off then chip:SetAlpha(0.35) end
+    end
+    local cover = inspector.chipsCover
+    if not cover then return end
+    local show = off and (inspector.chipsWidth or 0) > 0
+    cover:SetShown(show)
+    if not show then return end
+    cover:ClearAllPoints()
+    cover:SetPoint("TOPRIGHT", inspector, "TOPRIGHT", inspector.chipsStartX or -16, TOP)
+    cover:SetSize(inspector.chipsWidth, SIZE)
+    cover:SetFrameLevel((inspector:GetFrameLevel() or 1) + 45)
+end
+
+local function OffTooltipTitle(inspector)
+    return Tr("%s is off."):format(inspector.offLabel or "")
+end
+
+local function OffTooltipBody(inspector)
+    return Tr('Turn on "%s" to change this.'):format(inspector.offLabel or "")
+end
+
+-- Builds the click-absorbing dim covers used while the selected part (or its
+-- parent / whole module) is switched off in the left Parts list.
+function Chips.AttachOffCover(inspector)
+    local function MakeCover(wheel)
+        local cover = PixelLayoutRegion(CreateFrame("Button", nil, inspector))
+        cover:EnableMouse(true)
+        if wheel then
+            local scrim = cover:CreateTexture(nil, "BACKGROUND")
+            scrim:SetAllPoints(cover)
+            scrim:SetColorTexture(0, 0, 0, 0.14)
+            local hover = cover:CreateTexture(nil, "HIGHLIGHT")
+            hover:SetAllPoints(cover)
+            hover:SetColorTexture(1, 1, 1, 0.03)
+            cover:EnableMouseWheel(true)
+            cover:SetScript("OnMouseWheel", function(_, delta)
+                local target = inspector.tab == "all" and inspector.allHolder or inspector
+                if target and target.clip then P.BasicsPanel.Scroll(target, (target.offset or 0) - delta * 36) end
+            end)
+        end
+        HM.SkipHistoryCheckpoint(cover)
+        HM.ExcludeFromSearch(cover, inspector)
+        M.AddTooltip(cover, function() return OffTooltipTitle(inspector) end,
+            function() return OffTooltipBody(inspector) end, { hook = true })
+        cover:SetScript("OnClick", function() NotifyPartOff(inspector) end)
+        cover:Hide()
+        return cover
+    end
+    inspector.offCover = MakeCover(true)
+    inspector.chipsCover = MakeCover(false)
+    inspector.NotifyPartOff = function() NotifyPartOff(inspector) end
+end
+
+-- Locks and dims the right-hand inspector body and header chips while offDef is off.
+local function PartDef(model, part)
+    if model.GLOBAL and model.GLOBAL.key == part.key then return model.GLOBAL end
+    for _, def in ipairs(model.LIST) do
+        if def.key == part.key then return def end
+    end
+end
+
+function Chips.PartDef(model, part) return PartDef(model, part) end
+
+-- Finds the off left-list switch blocking `part`: whole module first, then `part` or an ancestor.
+function Chips.OffSource(mod, ui, part, globalPart)
+    local model = ui and ui.elementPanel and ui.elementPanel.model
+    if not model then return nil, nil end
+    if model.GLOBAL then
+        local gkey, gon = model.Presence(ui, model.GLOBAL)
+        if gkey ~= nil and not gon then return model.GLOBAL, globalPart end
+    end
+    local cur = part
+    while cur do
+        local def = PartDef(model, cur)
+        if def then
+            local key, on = model.Presence(ui, def)
+            if key ~= nil and not on then return def, cur end
+        end
+        cur = cur.parent and mod.registry.Part(cur.parent) or nil
+    end
+    return nil, nil
+end
+
+function Chips.UpdateOffCover(mod, inspector, offDef, offPart, baseTop, subH, tabsH, left, border)
+    local tabsTop = baseTop + subH
+    local top = tabsTop + (inspector.split and tabsH or 0)
+    if inspector.tabsTop ~= tabsTop then
+        inspector.tabsTop = tabsTop
+        inspector.basicsTab:ClearAllPoints()
+        inspector.basicsTab:SetPoint("TOPLEFT", inspector, "TOPLEFT", left, -tabsTop)
+    end
+    if inspector.contentTop ~= top then
+        inspector.contentTop = top
+        for _, area in ipairs({ inspector.clip, inspector.allHolder }) do
+            area:ClearAllPoints()
+            area:SetPoint("TOPLEFT", inspector, "TOPLEFT", border, -top)
+            area:SetPoint("BOTTOMRIGHT", inspector, "BOTTOMRIGHT", -border, T.spacing.sm)
+        end
+    end
+    local off = offDef ~= nil
+    inspector.partOff = off
+    inspector.offKey = off and offDef.key or nil
+    inspector.offLabel = off and Tr(offPart and mod.registry.Label(offPart, inspector.kind) or offDef.label or "") or nil
+    local alpha = off and 0.38 or 1
+    if inspector.clip then inspector.clip:SetAlpha(alpha) end
+    if inspector.allHolder then inspector.allHolder:SetAlpha(alpha) end
+    ApplyChipsLock(inspector, off)
+    local cover = inspector.offCover
+    if not cover then return end
+    cover:SetShown(off)
+    if not off then return end
+    cover:SetFrameLevel((inspector:GetFrameLevel() or 1) + 45)
+    if inspector.offCoverTop ~= top then
+        inspector.offCoverTop = top
+        cover:ClearAllPoints()
+        cover:SetPoint("TOPLEFT", inspector, "TOPLEFT", border, -top)
+        cover:SetPoint("BOTTOMRIGHT", inspector, "BOTTOMRIGHT", -(border + 10), T.spacing.sm)
+    end
 end
 
 -- A search hit on a layer setting (EditorNav.Reveal, after the hit selected the part's element in the
@@ -403,19 +558,232 @@ function Chips.RevealLayer(mod, ui)
     return true
 end
 
--- A short pulse on a widget the navigation landed on (a chip, a top-bar control).
-function Chips.FlashWidget(widget)
+-- A pulse on a widget the navigation landed on (a chip, a top-bar control, a parts switch).
+function Chips.FlashWidget(widget, kind)
     if not (widget and widget:IsVisible()) then return false end
-    if T.PlayNeonFlash then T.PlayNeonFlash(widget, "success") end
+    if T.PlayNeonFlash then T.PlayNeonFlash(widget, kind or "warning", { beacon = true }) end
     return true
 end
 
 -- Flashes a chip: where a search hit on a color setting lands (EditorNav).
-function Chips.Flash(inspector, id)
+function Chips.Flash(inspector, id, kind)
     local chip = inspector and inspector.chips and inspector.chips[id]
     if not (chip and chip:IsShown()) then return false end
-    return Chips.FlashWidget(chip)
+    return Chips.FlashWidget(chip, kind)
 end
 
 -- What the chips of a part offer (contracts): { colors, outline, layer }.
 function Chips.Offer(mod, inspector, part, scope) return Offer(mod, inspector, part, scope) end
+
+------------------------------------------------------------------ inline needs links
+function Chips.SetNumberEnabled(row, box, enabled)
+    local setEnabled = P.W and P.W.SetControlEnabled
+    if setEnabled then
+        setEnabled(box, enabled)
+        if row.minus then setEnabled(row.minus, enabled) end
+        if row.plus then setEnabled(row.plus, enabled) end
+        return
+    end
+    box:EnableMouse(enabled)
+    if row.minus and row.minus.SetEnabled then row.minus:SetEnabled(enabled) end
+    if row.plus and row.plus.SetEnabled then row.plus:SetEnabled(enabled) end
+end
+
+function Chips.BindNumberReason(row, mod, rule, keyFn, editWhileOff)
+    if not (row and row.box and mod and rule) then return end
+    local setReason = P.W and P.W.SetControlDisabledReason
+    if not setReason then return end
+    local function Why()
+        return select(2, P.RuleEnabled(mod.id, rule, keyFn, true, editWhileOff))
+    end
+    for _, control in ipairs({ row.box, row.minus, row.plus }) do
+        if control then setReason(control, Why) end
+    end
+end
+
+function Chips.NeedsText(mod, needKey, isOff, _, currentPart)
+    if not (mod and needKey) or needKey == "enabled" then return nil end
+    local registry = mod.registry
+    if not registry.PartOf(needKey) or registry.Dropped(needKey) then return nil end
+    local record = registry.Setting(needKey)
+    if record and record.hidden == true then return nil end
+    local catalogRule = P.catalog[mod.id] and P.catalog[mod.id].rules[needKey]
+    local raw = record and record.label or catalogRule and catalogRule.label
+    if not raw or raw == "" then return nil end
+    local name = Tr(raw)
+    local home = registry.HomeOf(needKey)
+    if home and currentPart and home ~= currentPart then
+        local scope = P.EditorRegistry.Scope(mod)
+        local partLabel = Tr(registry.Label(home, scope) or home.label)
+        if partLabel and partLabel ~= "" then name = name .. " (" .. partLabel .. ")" end
+    end
+    if isOff == true then return Tr("Turn off %s"):format(name) .. " \226\128\186" end
+    return Tr("Needs %s"):format(name) .. " \226\128\186"
+end
+
+local function MeasureWidth(fs)
+    if not fs then return 0 end
+    local measure = fs.GetUnboundedStringWidth or fs.GetStringWidth
+    return measure and measure(fs) or 0
+end
+
+local function EnsureNeedsLink(mod, parent, owner, level)
+    local link = PixelLayoutRegion(CreateFrame("Button", nil, parent))
+    link:SetFrameLevel(level + 12)
+    link:SetHeight(16)
+    local accent = T.colors.accent or T.colors.text
+    link.text = T.Font(link, "GameFontHighlightSmall", "", accent, "control")
+    link.text:SetPoint("LEFT", link, "LEFT", 0, 0)
+    link.text:SetPoint("RIGHT", link, "RIGHT", 0, 0)
+    link.text:SetJustifyH("RIGHT")
+    link.text:SetWordWrap(false)
+    HM.SkipHistoryCheckpoint(link)
+    HM.ExcludeFromSearch(link, owner or parent)
+    link:SetScript("OnEnter", function(self) if self.needKey then self.text:SetTextColor(1, 1, 1, 1) end end)
+    link:SetScript("OnLeave", function(self)
+        local c = T.colors.accent or T.colors.text
+        self.text:SetTextColor(c[1], c[2], c[3], 1)
+    end)
+    link:SetScript("OnClick", function(self)
+        if self.needKey and not P.Combat() then mod.nav.Reveal(self.needKey, { beacon = true }) end
+    end)
+    link:Hide()
+    return link
+end
+
+local function PlaceNeedsLink(link, textW, widget, row)
+    local rightPad = P.EditorSettingRows.RESET_SLOT + 2
+    local title = widget and (widget._msuf2Title or HM.GetControlTitle(widget))
+    local label = not title and widget and (widget._msuf2Label or HM.GetControlLabel(widget))
+    link:ClearAllPoints()
+    local maxW
+    if row and row.minus then
+        local total = (row.frame and row.frame:GetWidth()) or 360
+        local boxW = (row.box and row.box:GetWidth()) or 52
+        local cluster = boxW + P.EditorSettingRows.RESET_SLOT + P.EditorSettingRows.STEPPER_ROOM + 14
+        link:SetPoint("RIGHT", row.minus, "LEFT", -6, 0)
+        maxW = total - 16 - math.min(math.ceil(MeasureWidth(row.label)), total * 0.52) - cluster
+    elseif title then
+        if row and row.frame then
+            local total = row.frame:GetWidth() or 360
+            link:SetPoint("TOPRIGHT", row.frame, "TOPRIGHT", -rightPad, -2)
+            maxW = total - 16 - rightPad - math.min(math.ceil(MeasureWidth(title)), total * 0.55) - 8
+        else
+            local host = widget:GetParent()
+            local total = (host and host:GetWidth()) or 340
+            link:SetPoint("RIGHT", host, "RIGHT", -rightPad, 0)
+            link:SetPoint("TOP", title, "TOP", 0, 1)
+            maxW = total - 16 - rightPad - math.min(math.ceil(MeasureWidth(title)), total * 0.55) - 8
+        end
+    elseif label then
+        local gear = widget._msuf2OutlineGear
+        local gearW = gear and ((gear:GetWidth() or 18) + 6) or 0
+        if row and row.frame then
+            local total = row.frame:GetWidth() or 360
+            if gear then link:SetPoint("RIGHT", gear, "LEFT", -6, 0)
+            else link:SetPoint("TOPRIGHT", row.frame, "TOPRIGHT", -rightPad, -4) end
+            maxW = total - 52 - rightPad - gearW - math.min(math.ceil(MeasureWidth(label)), total * 0.5) - 8
+        else
+            local host = widget:GetParent()
+            local total = (host and host:GetWidth()) or 340
+            if gear then
+                link:SetPoint("RIGHT", gear, "LEFT", -6, 0)
+            else
+                link:SetPoint("RIGHT", host, "RIGHT", -rightPad, 0)
+                link:SetPoint("TOP", label, "TOP", 0, 1)
+            end
+            maxW = total - 52 - rightPad - gearW - math.min(math.ceil(MeasureWidth(label)), total * 0.5) - 8
+        end
+    elseif row and row.frame and row.label then
+        local total = row.frame:GetWidth() or 360
+        link:SetPoint("TOPRIGHT", row.frame, "TOPRIGHT", -rightPad, -2)
+        maxW = total - 16 - rightPad - math.min(math.ceil(MeasureWidth(row.label)), total * 0.55) - 8
+    end
+    if not maxW then return false end
+    link:SetSize(math.min(textW, math.max(48, maxW)), 16)
+    return true
+end
+
+local function HideLink(link)
+    if link then
+        link.needKey = nil
+        link:Hide()
+    end
+end
+
+local function HasKey(keys, target)
+    for _, key in ipairs(keys or {}) do
+        if key == target then return true end
+    end
+end
+
+local function ApplyNeedsLink(mod, link, text, needKey, widget, row)
+    link.needKey = needKey
+    if link.cached ~= text then
+        link.cached = text
+        P.SetTranslatedText(link.text, text)
+    end
+    local textW = math.ceil(MeasureWidth(link.text)) + 4
+    if PlaceNeedsLink(link, textW, widget, row) then
+        link:Show()
+    else
+        HideLink(link)
+    end
+end
+
+function Chips.RefreshNeedsLink(mod, row, inspector, keyFn, editWhileOff)
+    if not (mod and row and row.frame) then return end
+    inspector = inspector or row.inspector
+    if inspector and inspector.partOff then return HideLink(row.needsLink) end
+    local spec = row.spec
+    if spec and (spec.note or spec.overlay or spec.checklist or spec.editor == "edgeSwitches") then
+        return HideLink(row.needsLink)
+    end
+    local widget = row.box or (row.widgets and row.widgets[1])
+    if widget and widget._msuf2AppliedEnabled == true then return HideLink(row.needsLink) end
+    local needKey, isOff, needVal
+    local readReason = P.W and P.W.DisabledReasonText
+    if widget and readReason and widget._msuf2AppliedEnabled == false then
+        local reason, key, off, choice = readReason(widget)
+        if not reason then return HideLink(row.needsLink) end
+        needKey, isOff, needVal = key, off, choice
+    else
+        local key = row.keys and row.keys[1]
+        local rule = key and mod.rows.Rule(key)
+        if not rule then return HideLink(row.needsLink) end
+        local part = row.part or (inspector and inspector.part)
+        local ewo = editWhileOff
+        if ewo == nil and part and part.row then ewo = part.row.editWhileOff end
+        local ok, _, nKey, nOff, nVal = P.RuleEnabled(mod.id, rule, keyFn or mod.adapter.KeyFn, true, ewo)
+        if ok ~= false then return HideLink(row.needsLink) end
+        needKey, isOff, needVal = nKey, nOff, nVal
+    end
+    if not needKey or HasKey(row.keys, needKey) then return HideLink(row.needsLink) end
+    local text = Chips.NeedsText(mod, needKey, isOff, needVal, row.part or (inspector and inspector.part))
+    if not text then return HideLink(row.needsLink) end
+    row.needsLink = row.needsLink or EnsureNeedsLink(mod, row.frame, row.frame, row.frame:GetFrameLevel() or 1)
+    ApplyNeedsLink(mod, row.needsLink, text, needKey, widget, row)
+end
+
+function Chips.RefreshBasicsLinks(mod, inspector, part, widgets)
+    if not (mod and widgets) then return end
+    local off = inspector and inspector.partOff
+    local readReason = P.W and P.W.DisabledReasonText
+    for _, widget in ipairs(widgets) do
+        if off or not readReason or widget._msuf2AppliedEnabled ~= false then
+            HideLink(widget._msufSuiteNeedsLink)
+        else
+            local reason, needKey, isOff, needVal = readReason(widget)
+            local text = reason and needKey and needKey ~= widget._msufSuiteKey
+                and Chips.NeedsText(mod, needKey, isOff, needVal, part) or nil
+            if not text then
+                HideLink(widget._msufSuiteNeedsLink)
+            else
+                local link = widget._msufSuiteNeedsLink
+                    or EnsureNeedsLink(mod, widget:GetParent(), inspector, widget:GetFrameLevel() or 1)
+                widget._msufSuiteNeedsLink = link
+                ApplyNeedsLink(mod, link, text, needKey, widget, nil)
+            end
+        end
+    end
+end

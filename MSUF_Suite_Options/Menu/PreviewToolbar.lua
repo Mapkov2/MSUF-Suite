@@ -579,12 +579,18 @@ function Toolbar.NewZoom(refresh)
         self.current = self.selected or self.partScale or self.fit
         return self.current
     end
-    -- A zoom set by hand (a step, 1:1) keeps the pan and stays until Fit; Fit ends a part's zoom (Toolbar.FocusPart)
-    -- and always refits, also on Fit (the page repaints at its fit for the current size).
+    -- A zoom set by hand (a step, 1:1) stays until Fit; Fit, 1:1 or leaving a part zoom
+    -- (Toolbar.FocusPart) clears pan, while manual steps scale any active pan proportionally.
     local function Select(value)
         if value ~= nil and zoom.selected == value then return end
+        local previous, hadPart = zoom.current, zoom.part ~= nil
         zoom.selected, zoom.hand, zoom.part, zoom.partScale = value, value ~= nil, nil, nil
-        if value == nil then zoom.x, zoom.y = 0, 0 end
+        if value == nil or value == 1 or hadPart or not previous or previous <= 0 then
+            zoom.x, zoom.y = 0, 0
+        else
+            local ratio = value / previous
+            zoom.x, zoom.y = (zoom.x or 0) * ratio, (zoom.y or 0) * ratio
+        end
         refresh()
     end
     local function Step(direction)
@@ -667,7 +673,8 @@ function Toolbar.FocusPart(view, key, handles)
     -- The elements grow with the zoom: the part's side at Fit.
     local fit = view.Fit()
     side = side * fit / view.Current()
-    view.Set(fit * math.min(math.max(PART_STEP, PART_SHARE / side), PART_FILL / side))
+    local target = math.min(ZOOM_STEPS[#ZOOM_STEPS], fit * math.min(math.max(PART_STEP, PART_SHARE / side), PART_FILL / side))
+    view.Set(target)
     local x, y = PartBounds(view.canvas, handles)
     if x then view.Pan(-x, -y) end
     view.part = key

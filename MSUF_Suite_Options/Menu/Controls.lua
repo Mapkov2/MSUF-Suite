@@ -279,8 +279,7 @@ function P.GateControls(ctx, id, entries, keyFn, editWhileOff)
             if entry.widget then
                 local rule = entry.rule
                 W.SetControlDisabledReason(entry.widget, function()
-                    local _, reason = P.RuleEnabled(id, rule, keyFn, true, editWhileOff)
-                    return reason
+                    return select(2, P.RuleEnabled(id, rule, keyFn, true, editWhileOff))
                 end)
             end
         end
@@ -360,7 +359,7 @@ function P.RuleGrid(ctx, parent, pageKey, id, rules, y, width, keyFn, sectionId,
         local function Key() return keyFn and keyFn(rule.key) or rule.key end
         local input = M.BindTextInputAt(ctx, parent, Tr(rule.label), 16, y, width,
             function() return P.Get(id, Key()) end, function(value) P.Set(id, Key(), value or "") end, true,
-            P.Meta(pageKey, id, rule.key, "setting", sectionId))
+            not built.anonymousStrings and P.Meta(pageKey, id, rule.key, "setting", sectionId) or nil)
         P.StyleMenuControl(input)
         input:SetHeight(T.controlHeights.input)
         P.SetTextPlaceholder(input, rule.placeholder)
@@ -425,10 +424,10 @@ end
 
 local function RuleColorTarget(id, rule, keyFn, isRelevant, getValue, activate)
     local key = keyFn and keyFn(rule.key) or rule.key
-    local config, profile, epoch = S.Config(id), P.Suite.DB, colorEpoch
+    local config, profile, epoch = S.Config(id), P.Suite.DB, P.ColorHistoryEpoch()
     local barIds = config.barIds
     local function Current()
-        return epoch == colorEpoch and profile == P.Suite.DB and config == S.Config(id)
+        return epoch == P.ColorHistoryEpoch() and profile == P.Suite.DB and config == S.Config(id)
             and barIds == config.barIds and (not keyFn or keyFn(rule.key) == key)
     end
     local enableKey = activate and rule.enableKey

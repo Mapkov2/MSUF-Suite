@@ -23,6 +23,7 @@ if not EventUtil then EventUtil = { ContinueOnAddOnLoaded = function() end } end
 -- care about character color; tests that do supply their own fixture.
 if not UnitClass then UnitClass = function() return nil end end
 if not C_ClassColor then C_ClassColor = { GetClassColor = function() return nil end } end
+if not C_InstanceEncounter then C_InstanceEncounter = { IsEncounterInProgress = function() return false end } end
 -- The player's combat flag exists on both clients too. Without a fixture of
 -- its own, a test's flag follows its lockdown; a test of the combat start
 -- (PLAYER_REGEN_DISABLED, the flag already true, the lockdown still false)

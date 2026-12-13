@@ -263,11 +263,13 @@ local function Row(panel, def)
     end)
     BindRowHover(panel, row, def)
     List.ReleaseKeys(panel, row)
+    List.BindDrag(panel, row, def)
     if M.AddTooltip then
-        -- The right click, where it differs from a left click, and the setting that keeps the element off (RowState).
         M.AddTooltip(row, function() return Tr(row.label) end, function(self)
             if self.lock and self.lock:IsShown() then return self.reason or Tr("This part cannot be switched off.") end
             local help = RightClickDiffers(panel, def) and Tr(texts.rowHelp) or nil
+            local drag = List.DragHelp and List.DragHelp(panel, def) or nil
+            if drag then help = help and (help .. "\n" .. drag) or drag end
             if not self.reason then return help or "" end
             return help and help .. "\n\n" .. self.reason or self.reason
         end, { hook = true })
@@ -315,13 +317,22 @@ local function Header(content, title, toggle, fold)
 end
 
 function List.PaintSelection(panel, row, selected, active)
-    active = active and panel.wholeOn ~= false
-    -- 8.0's selected row: the accent fill; the name keeps its tone.
+    selected, active = selected == true, (active and panel.wholeOn ~= false) and true or false
     local accent = Accent()
-    row.selected:SetColorTexture(accent[1], accent[2], accent[3], selected and 0.28 or 0)
-    local color = active and T.colors.text or T.colors.muted
-    row.text:SetTextColor(color[1], color[2], color[3], 1)
-    row.text:SetAlpha(active and 1 or 0.88)
+    local ar, ag, ab, aa = accent[1], accent[2], accent[3], selected and 0.28 or 0
+    if row._selR ~= ar or row._selG ~= ag or row._selB ~= ab or row._selA ~= aa then
+        row._selR, row._selG, row._selB, row._selA = ar, ag, ab, aa
+        row.selected:SetColorTexture(ar, ag, ab, aa)
+    end
+    local color, hostNS = active and T.colors.text or T.colors.muted, P.Suite.HostBridge.Namespace()
+    local cr, cg, cb, alpha = color[1], color[2], color[3], active and 1 or 0.88
+    local menuSkin = hostNS and hostNS.MenuSkin
+    local skinGen = menuSkin and menuSkin.GetAppearanceGen and menuSkin.GetAppearanceGen()
+    if (menuSkin and skinGen == nil) or row._txtR ~= cr or row._txtG ~= cg or row._txtB ~= cb or row._txtSkinGen ~= skinGen then
+        row._txtR, row._txtG, row._txtB, row._txtSkinGen = cr, cg, cb, skinGen
+        row.text:SetTextColor(cr, cg, cb, 1)
+    end
+    if row._txtA ~= alpha then row._txtA = alpha row.text:SetAlpha(alpha) end
     List.FocusRing(panel, row, selected)
 end
 
@@ -329,7 +340,8 @@ end
 local function PaintControls(panel, row, presenceKey, on, rule, active, other)
     local ui, model, def = panel.ui, panel.model, row.def
     if row.switch then
-        row.switch:SetShown(presenceKey ~= nil)
+        local showSwitch = presenceKey ~= nil
+        if row.switch:IsShown() ~= showSwitch then row.switch:SetShown(showSwitch) end
         if presenceKey then
             local locked = model.Locked(ui, def, presenceKey, on, rule)
             List.PaintSwitch(row.switch, on == true, locked == nil)
@@ -338,7 +350,8 @@ local function PaintControls(panel, row, presenceKey, on, rule, active, other)
     elseif row.action then
         -- "+" only where this switch alone keeps it off: a write behind another
         -- setting would change nothing visible and lose its way back.
-        row.action:SetShown(presenceKey ~= nil and not def.locked and (active or not on and not other))
+        local showAction = presenceKey ~= nil and not def.locked and (active or not on and not other)
+        if row.action:IsShown() ~= showAction then row.action:SetShown(showAction) end
         if presenceKey then
             P.SetButtonText(row.action, on and "-" or "+")
             row.action:SetEnabled(model.Locked(ui, def, presenceKey, on, rule) == nil)
@@ -372,7 +385,8 @@ local function RowState(panel, row)
     PaintControls(panel, row, presenceKey, on, rule, active, other)
     local blocker = not active and (other or hiddenBy ~= presenceKey and (hiddenBy or true))
     row.reason = blocker and model.ReasonText(blocker) or nil
-    P.SetTranslatedText(row.status, StatusText(panel, row, presenceKey, active))
+    local nextStatus = StatusText(panel, row, presenceKey, active)
+    if row._lastStatusText ~= nextStatus then row._lastStatusText = nextStatus P.SetTranslatedText(row.status, nextStatus) end
     List.PaintSelection(panel, row, model.Current(ui) == def, active)
     if row.eye then row.eye:Refresh() end
     return active
@@ -420,6 +434,7 @@ end
 -- The queue's frame (a child of the list: it pauses while the page is away); the frame that ends it lays the
 -- whole list out.
 local function NextRows(queue)
+    if P.Combat() then return end
     -- A frame shown in the click may update within that frame: the queue starts with the next one.
     if GetTime() == queue.since then return end
     local panel = queue:GetParent()
@@ -438,13 +453,21 @@ local function WrappedHeight(font, width)
 end
 
 local function PlaceValue(row, width)
-    local label, status = row.text, row.status
-    local control = row.rightControl
+    local label, status, control = row.text, row.status, row.rightControl
     if control and not control:IsShown() then control = nil end
     local controlWidth = control and PAD + control:GetWidth() + (row.lock and 5 or 0) or 0
-    local space = math.max(1, width - row.labelInset - controlWidth)
-    local measure = label.GetUnboundedStringWidth or label.GetStringWidth
-    local nameWidth, valueWidth = measure(label), measure(status)
+    local statusText = row._lastStatusText
+    if statusText == nil then statusText = status:GetText() or "" end
+    local fontKey = label._msuf2AppliedFontKey
+    if row._placeW == width and row._placeCtrlW == controlWidth and row._placeLabel == row.label
+        and row._placeStatus == statusText and row._placeBaseH == row.baseHeight
+        and row._placeInset == row.labelInset and row._placeLeft == row.labelLeft and row._placeFontKey == fontKey then
+        return
+    end
+    row._placeW, row._placeCtrlW, row._placeLabel, row._placeStatus = width, controlWidth, row.label, statusText
+    row._placeBaseH, row._placeInset, row._placeLeft, row._placeFontKey = row.baseHeight, row.labelInset, row.labelLeft, fontKey
+    local space, measure = math.max(1, width - row.labelInset - controlWidth), label.GetUnboundedStringWidth or label.GetStringWidth
+    local nameWidth, valueWidth = measure(label), statusText ~= "" and measure(status) or 0
     local stacked = valueWidth > 0 and nameWidth + valueWidth + 4 > space
     local valueSpace = stacked and space or math.min(space, valueWidth + 3)
     local nameSpace = stacked and space or math.max(1, space - (valueWidth > 0 and valueSpace + 4 or 0))
@@ -456,36 +479,45 @@ local function PlaceValue(row, width)
     label:SetJustifyV("TOP")
     status:SetJustifyV("TOP")
     label:SetPoint("TOPLEFT", row, "TOPLEFT", row.labelLeft, stacked and -3 or (nameHeight - height) / 2)
-    status:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4 - controlWidth,
-        stacked and -3 - nameHeight or (valueHeight - height) / 2)
+    status:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4 - controlWidth, stacked and -3 - nameHeight or (valueHeight - height) / 2)
     label:SetHeight(nameHeight)
     status:SetHeight(math.max(1, valueHeight))
     row:SetHeight(height)
+    row._placeH = height
 end
 
 function List.Place(region, content, y, width)
-    region:ClearAllPoints()
-    region:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-    region:SetWidth(width)
-    region:Show()
+    if region._placeContent ~= content or region.listY ~= y then
+        region:ClearAllPoints()
+        region:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+        region._placeContent = content
+    end
+    if region._placeRegionW ~= width then region:SetWidth(width) region._placeRegionW = width end
+    if not region:IsShown() then region:Show() end
     if region.labelLeft then
         PlaceValue(region, width)
     elseif region.baseHeight then
         local label = region.title or region.text
-        local measure = label.GetUnboundedStringWidth or label.GetStringWidth
-        local trailing = region.count
-        local free = math.max(1, width - region.labelInset - (trailing and trailing:GetStringWidth() or 0))
-        label:SetWidth(free)
-        local height = region.baseHeight
-        if measure(label) > free + 1 then
-            local size = label.GetFont and select(2, label:GetFont())
-            height = math.max(height, math.ceil((tonumber(size) or height - 6) * 2.5) + 6)
+        local fontKey = label._msuf2AppliedFontKey
+        if region._hdrW ~= width or region._hdrFont ~= fontKey or region._hdrCount ~= region._lastCountText
+            or region._hdrLabel ~= region.label or region._hdrBaseH ~= region.baseHeight or region._hdrInset ~= region.labelInset then
+            region._hdrW, region._hdrFont, region._hdrCount, region._hdrLabel = width, fontKey, region._lastCountText, region.label
+            region._hdrBaseH, region._hdrInset = region.baseHeight, region.labelInset
+            local measure, trailing = label.GetUnboundedStringWidth or label.GetStringWidth, region.count
+            local free = math.max(1, width - region.labelInset - (trailing and trailing:GetStringWidth() or 0))
+            label:SetWidth(free)
+            local height = region.baseHeight
+            if measure(label) > free + 1 then
+                local size = label.GetFont and select(2, label:GetFont())
+                height = math.max(height, math.ceil((tonumber(size) or height - 6) * 2.5) + 6)
+            end
+            region:SetHeight(height)
+            label:SetHeight(math.max(1, height - 6))
+            region._placeH = height
         end
-        region:SetHeight(height)
-        label:SetHeight(math.max(1, height - 6))
     end
     region.listY = y
-    return y + region:GetHeight()
+    return y + (region._placeH or region:GetHeight())
 end
 
 -- Lower case for the search, the accented Latin and Cyrillic capitals too
@@ -600,7 +632,8 @@ local function LayoutGroup(panel, group, y, width, off)
         header:Hide()
         return y, on
     end
-    header.count:SetText(total > 1 and (on .. "/" .. total) or "")
+    local countText = total > 1 and (on .. "/" .. total) or ""
+    if header._lastCountText ~= countText then header._lastCountText = countText header.count:SetText(countText) end
     y = List.Place(header, panel.content, y, width)
     if header.fold then List.PaintFold(header, folded, panel, group.id) end
     for i = firstRow, #panel.order do
@@ -619,8 +652,8 @@ local function LayoutOff(panel, off, y, width)
     if not header then return y end
     header:SetShown(#off > 0)
     if #off == 0 then return y end
-    local open = panel.offOpen
-    header.count:SetText(#off)
+    local open, countText = panel.offOpen, tostring(#off)
+    if header._lastCountText ~= countText then header._lastCountText = countText header.count:SetText(countText) end
     y = List.Place(header, panel.content, y + 6, width)
     local arrow = header.arrow
     if arrow then arrow:SetShown(P.Suite.HostBridge.MenuArrow(arrow, open, "nav") == true) end
@@ -651,10 +684,7 @@ local function Window(panel, y)
     panel.room = panel.followDef and math.huge or (panel.offset or 0) + seen - y
 end
 
--- Lays the rows out for the sample shown: the rows that are on in their
--- groups, the rest under the off group (or in place, options.dimOff). While
--- the search field holds text (panel.query), the matching parts and settings
--- take the list's place (List.LayoutResults).
+-- Lays the rows out for the sample shown (or search results while panel.query holds text).
 function List.Layout(panel)
     local width = panel.clip:GetWidth()
     if not width or width < 1 then return end
@@ -684,7 +714,7 @@ function List.Layout(panel)
     if panel.followDef then List.ShowFollowed(panel) end
 end
 
--- The clipped, scrolling area of a panel, `top` px under its top edge (the parts list; the page search's results).
+-- The clipped, scrolling area of a panel, `top` px under its top edge.
 function List.BuildClip(panel, top)
     P.BasicsPanel.AttachScroll(panel)
     panel.clip:SetPoint("TOPLEFT", panel, "TOPLEFT", 1, -top)
@@ -750,8 +780,7 @@ local function BuildExtras(panel)
     end
 end
 
--- Builds the list in `parent` for the preview `ui`; see the top of this file
--- for the model, its options and the texts.
+-- Builds the list in `parent` for the preview `ui`.
 function List.Build(parent, ui, model, texts)
     local panel = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     ui.elementPanel = panel

@@ -240,6 +240,64 @@ local function OneRow(ctx, head, opts, width)
     return bar
 end
 
+local function RefreshScopeLabels(selector, values, getLabel, opts)
+    if not (selector and values and getLabel) then return end
+    if selector.RefreshLabels then selector:RefreshLabels(getLabel) return end
+    local changed = false
+    for i, item in ipairs(values) do
+        local text = Tr(getLabel(item.value))
+        if item.text ~= text then
+            item.text = text
+            local button = selector.buttons and selector.buttons[i]
+            if button then P.SetButtonText(button, text) end
+            changed = true
+        end
+    end
+    if not changed then return end
+    if opts.oneRow then LayoutTabs(selector)
+    elseif selector.Refresh then selector:Refresh() end
+end
+
+local function AttachScopeRename(selector, values, opts)
+    local rename, allow, buttons = opts.renameScope, opts.canRenameScope, selector and selector.buttons
+    if not (rename and buttons) then return end
+    local lastScope, lastAt = nil, 0
+    for i, button in ipairs(buttons) do
+        local scope = values[i] and values[i].value
+        if scope and (not allow or allow(scope)) then
+            if button.RegisterForClicks then button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+            local function OnClick(_, mouseButton)
+                if P.Combat() then return end
+                if mouseButton == "RightButton" then
+                    lastScope, lastAt = nil, 0
+                    rename(scope, button)
+                    return
+                end
+                local now = GetTime and GetTime() or 0
+                if lastScope == scope and now > 0 and (now - lastAt) <= 0.38 then
+                    lastScope, lastAt = nil, 0
+                    rename(scope, button)
+                else
+                    lastScope, lastAt = scope, now
+                end
+            end
+            if button.HookScript then
+                button:HookScript("OnClick", OnClick)
+            else
+                local prev = button.GetScript and button:GetScript("OnClick")
+                button:SetScript("OnClick", function(self, mouseButton)
+                    if prev then prev(self, mouseButton) end
+                    OnClick(self, mouseButton)
+                end)
+            end
+            if M.AddTooltip then
+                M.AddTooltip(button, function() return opts.getLabel and Tr(opts.getLabel(scope)) or values[i].text end,
+                    "Right-click or double-click to rename", { hook = true })
+            end
+        end
+    end
+end
+
 -- The sticky page header with the scope tabs and the module's buttons.
 function TopBar.Header(ctx, builder, mod, opts)
     if not (W.ScopeOverrideBar and W.MeasureScopeOverrideBar and builder.RequestRelayoutCollapsibles
@@ -249,7 +307,7 @@ function TopBar.Header(ctx, builder, mod, opts)
     local width = builder.width or ctx.width or 720
     local values = opts.values or {}
     local selectorOpts = { values = values, width = width, maxRight = width - (opts.room and opts.room(width) or 24),
-        label = "", labelWidth = 0, startX = 16, getValue = opts.get, setValue = opts.set }
+        label = "", labelWidth = 0, startX = 16, getValue = opts.get, setValue = opts.set, getText = opts.getLabel }
     local metrics = opts.compact and { bottomY = -84 } or not opts.oneRow and #values > 0 and W.MeasureScopeOverrideBar(values, selectorOpts)
         or { bottomY = -42 }
     local head = builder:Section(Tr(opts.title or "Settings"), math.max(56, math.abs(metrics.bottomY) + 14))
@@ -268,6 +326,10 @@ function TopBar.Header(ctx, builder, mod, opts)
         ui.selector = W.ScopeOverrideBar(ctx, head, selectorOpts)
         if M.BindSegment and opts.meta then M.BindSegment(ctx, ui.selector, opts.get, opts.set, opts.meta) end
     end
+    if opts.getLabel and ui.selector then
+        M.TrackRefresh(ctx, function() RefreshScopeLabels(ui.selector, values, opts.getLabel, opts) end)
+    end
+    if opts.renameScope and ui.selector then AttachScopeRename(ui.selector, values, opts) end
     if opts.actions then opts.actions(head, ui, width) end
     if W.AttachStickyPageHeader then W.AttachStickyPageHeader(head, { ctx = ctx, builder = builder, gap = 8 }) end
     return ui

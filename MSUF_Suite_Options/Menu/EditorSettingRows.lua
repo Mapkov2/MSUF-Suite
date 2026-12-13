@@ -446,7 +446,7 @@ function Impl.NumberField(_, env, row, data)
             local value = Step(tonumber(data.get()) or 0, data)
             box:SetText(value == data.off and off and data.offLabel or tostring(value))
         end
-        box:EnableMouse(enabled)
+        P.EditorChips.SetNumberEnabled(row, box, enabled)
         frame:SetAlpha(enabled and not off and 1 or 0.55)
     end
     local function Commit(value)
@@ -481,6 +481,7 @@ local function NumberRow(mod, env, row, spec)
     local y = mod.rows.NumberField(env, row, { label = data.label, get = data.get, set = data.set, min = rule.min,
         max = rule.max, step = rule.step or 1, enabled = function() return P.RuleEnabled(mod.id, proxy) == true end })
     if M.RegisterControlMetadata then M.RegisterControlMetadata(row.box, data, data.label, "textinput") end
+    P.EditorChips.BindNumberReason(row, mod, proxy, mod.adapter.KeyFn)
     return y
 end
 
@@ -534,7 +535,8 @@ local function LookTooltip(mod, row)
         local rule = #row.keys > 1 and mod.rows.Rule(key)
         lines[#lines + 1] = rule and (Tr(rule.label) .. ": " .. value) or value
     end
-    local template = mod.id == "nameplates" and "Look value: %s" or "Default value: %s"
+    local hasLook = P.catalog[mod.id] and P.catalog[mod.id].look ~= nil
+    local template = hasLook and "Look value: %s" or "Default value: %s"
     return Tr(template):format(table.concat(lines, ", "))
 end
 
@@ -565,7 +567,8 @@ local function Decorate(mod, row)
     row.dot:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -7)
     row.dot:SetColorTexture(Accent())
     local reset = EditorRows.ResetButton(frame, function() mod.rows.Reset(ResetKeys(mod, row)) end)
-    M.AddTooltip(reset, function() return Tr(mod.id == "nameplates" and "Reset to Look" or "Reset to default") end,
+    local hasLook = P.catalog[mod.id] and P.catalog[mod.id].look ~= nil
+    M.AddTooltip(reset, function() return Tr(hasLook and "Reset to Look" or "Reset to default") end,
         function() return LookTooltip(mod, row) end)
     row.reset = reset
     row.flash = frame:CreateTexture(nil, "BACKGROUND")
@@ -591,6 +594,7 @@ end
 function Impl.Refresh(mod, row)
     for _, refresh in ipairs(row.refreshers) do refresh() end
     mod.rows.Paint(row)
+    P.EditorChips.RefreshNeedsLink(mod, row)
 end
 
 -- The checklist item the preview selected: a quiet accent fill on its row (on = false clears it).
@@ -682,7 +686,8 @@ end
 function Impl.Build(mod, env, spec)
     local frame = PixelLayoutRegion(CreateFrame("Frame", nil, env.parent))
     frame:SetSize(env.width, 30)
-    local row = { spec = spec, id = spec.id, keys = spec.keys, frame = frame, widgets = {} }
+    local row = { spec = spec, id = spec.id, keys = spec.keys, frame = frame, widgets = {},
+        inspector = env.ui and env.ui.inspector, part = env.part }
     env.controlWidth = env.width - EditorRows.RESET_SLOT - T.indent
     local y
     row.refreshers, y = mod.rows.Capture(env.ctx, Content, mod, env, row, spec)
@@ -765,9 +770,11 @@ end
 
 -- A short pulse on the row a search or link landed on.
 function Impl.Flash(_, row)
-    local flash = row and row.flash
-    if not flash then return end
-    T.PlayAlpha(flash, 0.45, 0, 1.2)
+    if not row then return end
+    if T.PlayNeonFlash and row.frame and row.frame:IsVisible() then
+        return T.PlayNeonFlash(row.frame, "warning", { beacon = true })
+    end
+    if row.flash then T.PlayAlpha(row.flash, 0.45, 0, 1.2) end
 end
 
 -- Keyboard focus on the row's control, where it takes text (a value box).

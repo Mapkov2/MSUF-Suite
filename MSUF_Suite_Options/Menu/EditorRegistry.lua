@@ -58,10 +58,7 @@ for _, kind in pairs(Registry.HINT_KINDS) do INLINE_KINDS[kind] = true end
 local CHECKLIST = "checklist"
 local BASE_TITLES = { "size", "Size and position", "look", "Look", "colors", "Colors", "text", "Text",
     "shown", "When shown", CHECKLIST, "Show" }
-local NO_SCOPES = { "all" }
-local NO_ITEMS = {}
-local modules = {}
-local Impl = {}
+local NO_SCOPES, NO_ITEMS, modules, Impl = { "all" }, {}, {}, {}
 
 -- Binds impl's functions to one module: obj.Name(...) calls impl.Name(mod, ...).
 function Registry.Bind(impl, mod, obj)
@@ -89,29 +86,25 @@ end
 
 -- The registered modules, by id.
 function Registry.Modules() return modules end
-
 -- The module's catalog entry (P.catalog[id]). A page whose settings live in a
 -- store of its own (Skinning: MapkoSkin.DB) has none: spec.catalog or an empty
 -- one, so its settings have no rule and go through the adapter's hooks.
 local NO_CATALOG = { rules = {} }
 function Registry.Catalog(mod) return P.catalog[mod.id] or mod.spec.catalog or NO_CATALOG end
-
 -- The module's current scope (adapter.Scope(), else the shell's), nil without scopes.
 function Registry.Scope(mod)
     local hook = mod.adapter.Scope
-    if hook then return hook() end
-    return mod.scope
+    return hook and hook() or mod.scope
 end
 
 local function Client() return P.Suite.Client.isForever and "forever" or "retail" end
-local function OnClient(value, client) return type(value) == "string" and value:lower() == client end
+local function OnClient(value, client) return type(value) == "string" and (value == client or value:lower() == client) end
 local function Has(bits, bit)
     if type(bits) == "function" then return bits(bit) end
     return type(bits) == "number" and bits % (bit + bit) >= bit
 end
 
 local function EveryScope() return true end
-
 local function ScopeList(spec)
     local scopes = spec.scopes
     if type(scopes) == "function" then scopes = scopes() end
@@ -119,43 +112,59 @@ local function ScopeList(spec)
 end
 
 ------------------------------------------------------------------ build
-local expandCache = {}
+local expandCache, expandSplit = {}, {}
+local function SplitTemplate(template)
+    local split = expandSplit[template]
+    if split == nil then
+        local pos = template:find("*", 1, true)
+        split = pos and { template:sub(1, pos - 1), template:sub(pos + 1) } or false
+        expandSplit[template] = split
+    end
+    return split
+end
 local function Expand(template, token)
     local byToken = expandCache[template]
-    if not byToken then
-        byToken = {}
-        expandCache[template] = byToken
-    end
+    if not byToken then byToken = {} expandCache[template] = byToken end
     local key = byToken[token]
     if key then return key end
-    key = template:gsub("%*", token, 1)
+    local split = SplitTemplate(template)
+    key = split and (split[1] .. token .. split[2]) or template
     byToken[token] = key
     return key
 end
-
-local function Own(index, key, record, member)
-    if index.owner[key] then
-        index.duplicates[#index.duplicates + 1] = key
-        return
-    end
-    index.owner[key], index.member[key] = record, member
+local function AnyScope(index, mb)
+    for i = 1, #index.scopes do if Has(mb, index.bits[index.scopes[i]]) then return true end end
+    return false
 end
-
 local function AddGroup(index, part, row)
     local group = part.groupById[row[1]]
     if not group then
         group = { id = row[1], title = index.titles[row[1]], part = part, records = {}, keys = {}, entries = {} }
         part.groups[#part.groups + 1], part.groupById[group.id] = group, group
     end
+    local records, owner, memberMap, duplicates, client = group.records, index.owner, index.member, index.duplicates, index.client
     for i = 2, #row do
         local record = row[i]
-        record.group = group
-        group.records[#group.records + 1] = record
+        record.group, records[#records + 1] = group, record
         local scope = record[2]
+        local checkPres = record.presence and not part.hasAnyPresence and (not record.client or OnClient(record.client, client))
         if type(scope) == "table" then
-            for member = 1, #scope, 2 do Own(index, Expand(record[1], scope[member]), record, member) end
+            local template = record[1]
+            local byToken = expandCache[template]
+            if not byToken then byToken = {} expandCache[template] = byToken end
+            local split = SplitTemplate(template)
+            local pre, post = split and split[1], split and split[2]
+            for member = 1, #scope, 2 do
+                local token = scope[member]
+                local key = byToken[token]
+                if not key then key = pre and (pre .. token .. post) or template byToken[token] = key end
+                if owner[key] then duplicates[#duplicates + 1] = key else owner[key], memberMap[key] = record, member end
+                if checkPres and AnyScope(index, scope[member + 1]) then part.hasAnyPresence, checkPres = true, false end
+            end
         else
-            Own(index, record[1], record, nil)
+            local key = record[1]
+            if owner[key] then duplicates[#duplicates + 1] = key else owner[key], memberMap[key] = record, nil end
+            if checkPres and AnyScope(index, scope) then part.hasAnyPresence = true end
         end
     end
 end
@@ -306,72 +315,60 @@ local function Member(mod, key)
     return record, scope[member + 1], section or nil
 end
 
-local function OnThisClient(record, client) return not record.client or OnClient(record.client, client) end
-
 -- The scope a lookup means: the given one, or the module's only scope.
-local function ScopeOf(index, scope)
-    if scope == nil and index.scopes == NO_SCOPES then return "all" end
-    return scope
-end
+local function ScopeOf(index, scope) return scope == nil and index.scopes == NO_SCOPES and "all" or scope end
 
 -- Flat cached { key, record, ... } list for one group on one scope and this client.
 local function GroupEntries(index, group, scope)
     local map = group.entries
-    if not map then
-        map = {}
-        group.entries = map
-    end
+    if not map then map = {} group.entries = map end
     local list = map[scope]
     if list then return list end
     local bit, client = index.bits[scope], index.client
     if not bit then return NO_ITEMS end
+    local twoBit, records, count = bit + bit, group.records, 0
     list = {}
-    for _, record in ipairs(group.records) do
-        if OnThisClient(record, client) then
+    for idx = 1, #records do
+        local record = records[idx]
+        if not record.client or OnClient(record.client, client) then
             local members = record[2]
-            if type(members) == "table" then
+            local kind = type(members)
+            if kind == "number" then
+                if members % twoBit >= bit then list[count + 1], list[count + 2], count = record[1], record, count + 2 end
+            elseif kind == "table" then
                 if members.byBit then
                     local token = members.byBit[bit]
-                    if token then list[#list + 1], list[#list + 2] = Expand(record[1], token), record end
+                    if token then list[count + 1], list[count + 2], count = Expand(record[1], token), record, count + 2 end
                 else
-                    for member = 1, #members, 2 do
-                        if Has(members[member + 1], bit) then
-                            list[#list + 1], list[#list + 2] = Expand(record[1], members[member]), record
+                    local template = record[1]
+                    for m = 1, #members, 2 do
+                        local mb = members[m + 1]
+                        if (type(mb) == "number" and mb % twoBit >= bit) or (type(mb) ~= "number" and Has(mb, bit)) then
+                            list[count + 1], list[count + 2], count = Expand(template, members[m]), record, count + 2
                         end
                     end
                 end
-            elseif Has(members, bit) then
-                list[#list + 1], list[#list + 2] = record[1], record
-            end
+            elseif Has(members, bit) then list[count + 1], list[count + 2], count = record[1], record, count + 2 end
         end
     end
     map[scope] = list
     return list
 end
 
-
 ------------------------------------------------------------------ lookups
 -- Part by key (a retired part key gives the part that took it over).
 function Impl.Part(mod, key)
     if type(key) == "table" then return key end
-    local index = Build(mod)
-    local retired = mod.spec.retired
+    local index, retired = Build(mod), mod.spec.retired
     return index.byKey[key] or retired and index.byKey[retired[key]]
 end
-
--- Every part in list order, the global part first.
 function Impl.Parts(mod) return Build(mod).parts end
-
--- The part's name on a scope: the module's own (adapter.PartLabel(part, scope), e.g. "Place 2 · Clock"
--- on a data bar), else its registry label. Read on every paint, so it follows the data.
 function Impl.Label(mod, part, scope)
     part = Impl.Part(mod, part)
     if not part then return nil end
     local hook = mod.adapter.PartLabel
     return hook and hook(part, scope) or part.label
 end
-
--- The scopes in order (the module's top-bar tabs; { "all" } without scopes).
 function Impl.Scopes(mod) return Build(mod).scopes end
 function Impl.Bit(mod, scope) return Build(mod).bits[scope] end
 function Impl.AllBits(mod) return Build(mod).all end
@@ -379,8 +376,6 @@ function Impl.HasScope(mod, bits, scope)
     local bit = Build(mod).bits[scope]
     return bit ~= nil and Has(bits, bit)
 end
-
--- The parts of one scope in list order.
 function Impl.PartsFor(mod, scope)
     local index = Build(mod)
     scope = ScopeOf(index, scope)
@@ -388,17 +383,18 @@ function Impl.PartsFor(mod, scope)
     if list then return list end
     list = {}
     local bit = index.bits[scope]
-    for _, part in ipairs(index.parts) do
-        if bit and Has(part.applies, bit) then list[#list + 1] = part end
-    end
+    for _, part in ipairs(index.parts) do if bit and Has(part.applies, bit) then list[#list + 1] = part end end
     index.kinds[scope] = list
     return list
 end
-
 local function Group(mod, part, group)
     if type(group) == "table" then return group end
     part = Impl.Part(mod, part)
     return part and part.groupById[group]
+end
+function Impl.HasAnyPresence(mod, part)
+    part = Impl.Part(mod, part)
+    return part ~= nil and part.hasAnyPresence == true
 end
 
 -- The part's switch settings on one scope (two keys: the switch writes both).
@@ -471,9 +467,10 @@ function Impl.RowKeys(mod, part, group, scope)
     local keys = group.rowKeys[scope]
     if keys then return keys end
     keys = {}
-    for i = 1, #own do keys[i] = own[i] end
     local entries = GroupEntries(index, group.borrowed, scope)
-    for i = 1, #entries, 2 do keys[#keys + 1] = entries[i] end
+    for i = 1, #entries, 2 do if entries[i + 1].sharedFirst then keys[#keys + 1] = entries[i] end end
+    for i = 1, #own do keys[#keys + 1] = own[i] end
+    for i = 1, #entries, 2 do if not entries[i + 1].sharedFirst then keys[#keys + 1] = entries[i] end end
     group.rowKeys[scope] = keys
     return keys
 end
@@ -645,7 +642,7 @@ function Impl.Count(mod, part, scope, variant)
                 local entries = GroupEntries(index, pass == 1 and group or group.borrowed, scope)
                 for i = 1, #entries, 2 do
                     local key, record = entries[i], entries[i + 1]
-                    if not mod.registry.Dropped(key) then
+                    if not Impl.Dropped(mod, key) then
                         -- A borrowed setting counts as its row is planned: by its owner's record (rows.Plan).
                         record = index.owner[key] or record
                         local row = Impl.RowId(mod, record, key, variant)

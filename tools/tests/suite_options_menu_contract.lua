@@ -5809,7 +5809,11 @@ more.scripts.OnClick()
 local resetButton = SectionButton(optionsNS.Tr("Reset section"))
 assert(resetButton and resetButton.scripts.OnClick, "Reset section menu is missing")
 assert(SectionButton("x"), "the section menu has no close button like the Unit and Group menus")
+local confirmBefore, resetAsked = optionsNS.Confirm, nil
+optionsNS.Confirm = function(_, _, onAccept, accept) resetAsked = accept; onAccept() end
 resetButton.scripts.OnClick()
+optionsNS.Confirm = confirmBefore
+assert(resetAsked == optionsNS.Tr("Reset"), "Reset section ran without asking first")
 assert(resetCalls == 1, "Reset section action did not run")
 -- With a copy spec the popup preselects the first target that is switched on,
 -- lists a switched-off one as locked, copies to the chosen one, and refuses

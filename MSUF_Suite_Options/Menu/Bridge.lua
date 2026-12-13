@@ -91,10 +91,10 @@ function P.RestoreHistoryState(state)
     if ok then P.Refresh() end
     return ok
 end
-function P.WithHistory(label, source, fn)
+function P.WithHistory(label, source, fn, scope)
     if type(fn) ~= "function" then return false end
     if P.historyRegistered and type(M.RunWithHistory) == "function" then
-        return M.RunWithHistory(label or "Suite change", source or "suite:options", fn)
+        return M.RunWithHistory(label or "Suite change", source or "suite:options", fn, scope)
     end
     return fn()
 end
@@ -147,7 +147,7 @@ end
 
 -- Every write goes through the controller; the page repaints afterwards. The
 -- last refusal per module is shown in that module's status line.
-P.feedback = {}
+P.feedback, P.dataRevision = {}, 0
 
 -- The look setting a setting follows: the module's one (look.key), or, where the catalog entry names one per setting
 -- (look.keyFor: a plate type's own look), that one. nil: no look governs the setting. A look setting follows itself.
@@ -210,7 +210,7 @@ function P.Set(id, key, value)
     P.WithHistory(P.catalog[id].rules[key].label, "suite:" .. id .. "." .. key, function()
         ok, reason = S.Set(id, key, value)
         return ok
-    end)
+    end, "provider:MSUF_Suite")
     if ok then MarkEdited(id, { [key] = true }) end
     if ok == nil then ok, reason = false, "Finish combat before editing the suite" end
     P.feedback[id] = not ok and reason or nil
@@ -239,7 +239,7 @@ function P.SetMany(id, values)
     P.WithHistory(Tr("%s settings"):format(Tr(P.catalog[id].title)), "suite:" .. id .. ".multiple", function()
         ok, reason = S.SetMany(id, values)
         return ok
-    end)
+    end, "provider:MSUF_Suite")
     if ok then MarkEdited(id, values) end
     if ok == nil then ok, reason = false, "Finish combat before editing the suite" end
     P.feedback[id] = not ok and reason or nil
@@ -274,8 +274,8 @@ function P.InvalidateSearch() end
 -- Repaints the visible suite page; controller changes queued in combat reach
 -- the menu through Suite.Options.RefreshAll (set in Register.lua).
 function P.Refresh()
-    local repaint = rawget(P, "RefreshMinimapPreview")
-    if repaint then repaint() end
+    P.dataRevision = (P.dataRevision or 0) + 1
+    if rawget(P, "RefreshMinimapPreview") then P.RefreshMinimapPreview() end
     P.ForgetAvailability()
     P.InvalidateSearch()
     if rawget(P, "RefreshSkinPageShape") then P.RefreshSkinPageShape() end
@@ -443,9 +443,9 @@ local function RuleLabel(id, key)
     return rule and rule.label and Tr(rule.label) or key
 end
 -- With explain: the reason, and for a switch that is off the key to turn on (an inspector line links it).
-local function Blocked(explain, template, label, key)
+local function Blocked(explain, template, label, key, isOff, choice)
     if not explain then return false end
-    return false, label and Tr(template):format(label) or Tr(template), key
+    return false, label and Tr(template):format(label) or Tr(template), key, isOff, choice
 end
 function P.RuleEnabled(id, rule, resolve, explain, editWhileOff)
     if P.Combat() then return false, explain and P.StatusLine("combat") or nil end
@@ -453,19 +453,19 @@ function P.RuleEnabled(id, rule, resolve, explain, editWhileOff)
     local available, why = P.Available(id)
     if not available then return false, explain and (why and Tr(why) or P.StatusLine("client")) or nil end
     if not editWhileOff and not P.Get(id, "enabled") then
-        return Blocked(explain, "Turn on \"%s\" to change this.", explain and Tr(P.catalog[id].title), "enabled")
+        return Blocked(explain, "Turn on \"%s\" to change this.", explain and Tr(P.catalog[id].title), "enabled", false)
     end
     local seen, current = 0, rule
     while current and current.enableKey and seen < 4 do
         local key = RuleKey(resolve, current.enableKey)
         if not P.Get(id, key) then
-            return Blocked(explain, "Turn on \"%s\" to change this.", explain and RuleLabel(id, current.enableKey), key)
+            return Blocked(explain, "Turn on \"%s\" to change this.", explain and RuleLabel(id, current.enableKey), key, false)
         end
         current = P.catalog[id].rules[current.enableKey]
         seen = seen + 1
     end
     if rule.disabledBy and P.Get(id, RuleKey(resolve, rule.disabledBy)) then
-        return Blocked(explain, "Turn off \"%s\" to change this.", explain and RuleLabel(id, rule.disabledBy))
+        return Blocked(explain, "Turn off \"%s\" to change this.", explain and RuleLabel(id, rule.disabledBy), RuleKey(resolve, rule.disabledBy), true)
     end
     local choice = rule.requiresChoice
     -- orKey: a second choice that may hold one of the values instead.
@@ -477,7 +477,8 @@ function P.RuleEnabled(id, rule, resolve, explain, editWhileOff)
             if choice.values[value] then labels[#labels + 1] = Tr(label) end
         end
         if #labels > 0 then
-            return false, Tr("Choose %s for \"%s\"."):format(table.concat(labels, " / "), RuleLabel(id, choice.key))
+            local want = table.concat(labels, " / ")
+            return false, Tr("Choose %s for \"%s\"."):format(want, RuleLabel(id, choice.key)), RuleKey(resolve, choice.key), "choice", want
         end
         return Blocked(explain, "Unavailable with the current settings.")
     end
@@ -486,8 +487,8 @@ function P.RuleEnabled(id, rule, resolve, explain, editWhileOff)
     end
     local gate = P.Gates[id]
     if gate then
-        local ok, reason = gate(rule, RuleKey(resolve, rule.key))
-        if ok == false then return Blocked(explain, reason or "Unavailable with the current settings.") end
+        local ok, reason, needKey, isOff, needVal = gate(rule, RuleKey(resolve, rule.key))
+        if ok == false then return Blocked(explain, reason or "Unavailable with the current settings.", nil, needKey, isOff, needVal) end
     end
     return true
 end
@@ -785,9 +786,7 @@ end
 -- S.OpenEditMode is an export of the load-on-demand runtime (EditMode.lua),
 -- which loads with the first active module. Edit Mode buttons stay disabled
 -- until it exists.
-function P.EditModeReady()
-    return S.OpenEditMode ~= nil
-end
+function P.EditModeReady() return S.OpenEditMode ~= nil end
 
 -- Opens MSUF Edit Mode with a module's element selected.
 function P.OpenEditMode(id, element, showPopup)
@@ -803,8 +802,6 @@ end
 
 function P.SkinningEnabled()
     local skin = Suite.Skin.LoadedEngine()
-    if skin and type(skin.DB) == "table" then
-        return skin.DB.enabled == true
-    end
+    if skin and type(skin.DB) == "table" then return skin.DB.enabled == true end
     return Suite.Skin.enabled == true
 end

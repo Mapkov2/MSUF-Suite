@@ -174,6 +174,7 @@ end
 -- A part has a switch in the list when it has one on any scope (a first
 -- "All" scope may hold none of the per-scope switches).
 local function HasPresence(mod, part)
+    if mod.registry.HasAnyPresence then return mod.registry.HasAnyPresence(part) end
     for _, scope in ipairs(mod.registry.Scopes()) do
         if #mod.registry.PresenceFor(part, scope) > 0 then return true end
     end
@@ -211,6 +212,17 @@ end
 local function Blocker(mod, ui, def)
     local hook = mod.adapter.Blocker
     return hook and hook(ui, def.part) or nil
+end
+
+local function BindMove(mod, model)
+    if not mod.adapter.MovePart then return end
+    function model.CanDrag(_, def)
+        local check = mod.adapter.CanDragPart
+        return not check or check(def.part, Scope(mod) or "all") == true
+    end
+    function model.MovePart(_, fromDef, toDef)
+        return mod.adapter.MovePart(fromDef.part, toDef.part, Scope(mod) or "all")
+    end
 end
 
 local function Model(mod)
@@ -272,6 +284,7 @@ local function Model(mod)
         local hover = mod.adapter.Hover
         if hover then hover(ui, def.key, entering) end
     end
+    BindMove(mod, model)
     function model.Enter(ui) mod.inspector.Focus(ui) end
     -- The part's name on the shown scope (adapter.PartLabel), read on every list layout.
     function model.Label(def)
@@ -468,12 +481,12 @@ local function SetScope(mod, ui, scope)
 end
 
 local function Header(ctx, builder, mod, spec, ui)
-    local values = {}
+    local values, labels = {}, mod.spec.scopeLabels
+    local dynamicLabels = labels and type(labels) ~= "table"
     -- spec.scopeTabs = false: the module draws its own scope picker (Cooldown manager's bar strip).
     if mod.spec.scopes and mod.spec.scopeTabs ~= false then
         for _, scope in ipairs(mod.registry.Scopes()) do
-            local labels = mod.spec.scopeLabels
-            local label = type(labels) == "function" and labels(scope) or labels and labels[scope] or scope
+            local label = dynamicLabels and labels(scope) or labels and labels[scope] or scope
             values[#values + 1] = { value = scope, text = Tr(label) }
         end
         mod.scope = mod.scope or values[1] and values[1].value
@@ -481,6 +494,8 @@ local function Header(ctx, builder, mod, spec, ui)
     return P.EditorTopBar.Header(ctx, builder, mod, { ui = ui, values = values, title = spec.title,
         compact = spec.compactScopesAbove and #values > spec.compactScopesAbove,
         get = function() return Scope(mod) end, set = function(scope) SetScope(mod, ui, scope) end,
+        getLabel = dynamicLabels and labels or nil,
+        renameScope = mod.adapter.RenameScope, canRenameScope = mod.adapter.CanRenameScope,
         meta = P.Meta(mod.page, mod.id, "view.scope", "ephemeral"),
         room = spec.room or function(width) return math.min(360, math.floor(width * 0.4)) end,
         actions = spec.actions })
@@ -512,6 +527,7 @@ local function WatchScroll()
     if scrollHooked or not scroll then return end
     scrollHooked = true
     scroll:HookScript("OnSizeChanged", function()
+        if M.frame and M.frame._msuf2WindowLayoutAnim then return end
         for _, fit in pairs(fitters) do fit() end
     end)
 end
@@ -538,6 +554,27 @@ end
 
 Shell.FillPage = FillPage
 
+local function BuildPreviewColumn(ctx, ui, body, spec)
+    local column = PixelLayoutRegion(CreateFrame("Frame", nil, body))
+    ui.previewColumn = column
+    local width = math.floor(body:GetWidth() or 0)
+    if width >= 200 then
+        AnchorPreviewColumn(ui, Shell.Columns(width, true, nil, body))
+    else
+        column:SetAllPoints(body)
+    end
+    column:SetScript("OnMouseWheel", function(_, delta) ScrollPreview(ui, delta) end)
+    column:EnableMouse(true)
+    ui.preview = spec.preview(ui, column)
+    column:SetShown(ui.preview ~= nil)
+    if ui.preview and P.PreviewInteraction and P.PreviewInteraction.AttachHighlightAutoHide then
+        P.PreviewInteraction.AttachHighlightAutoHide(ctx, column, ui.inspector, {
+            surfaces = { ui.preview.frame, ui.preview.viewport, ui.preview.canvas, ui.preview.stage,
+                ui.preview.body, ui.preview.backdrop },
+        })
+    end
+end
+
 -- Builds the editor of a module page (see the top of this file).
 function Shell.Attach(ctx, spec)
     local mod = Shell.Ensure(P.EditorRegistry.Module(spec.module))
@@ -562,19 +599,7 @@ function Shell.Attach(ctx, spec)
     ui.body = body
     P.ElementList.Build(body, ui, Model(mod), ListTexts(mod))
     mod.inspector.Build(ui)
-    if type(spec.preview) == "function" then
-        local column = PixelLayoutRegion(CreateFrame("Frame", nil, body))
-        ui.previewColumn = column
-        local width = math.floor(body:GetWidth() or 0)
-        if width >= 200 then
-            AnchorPreviewColumn(ui, Shell.Columns(width, true, nil, body))
-        else
-            column:SetAllPoints(body)
-        end
-        column:SetScript("OnMouseWheel", function(_, delta) ScrollPreview(ui, delta) end)
-        ui.preview = spec.preview(ui, column)
-        column:SetShown(ui.preview ~= nil)
-    end
+    if type(spec.preview) == "function" then BuildPreviewColumn(ctx, ui, body, spec) end
     AttachShown(mod, ctx, ui, body)
     -- Menu2 runs a page's refreshers once right after building it (SelectPage); the build's Layout below has
     -- laid the list out by then, so that run skips. A refresher run at once (no build in progress) never skips.
@@ -586,6 +611,7 @@ function Shell.Attach(ctx, spec)
     end)
     body:SetScript("OnSizeChanged", function()
         if not Shell.PageAttached(ui) then return end
+        if M.frame and M.frame._msuf2WindowLayoutAnim then return end
         -- The size the last Layout used (the build's own): the list stands, the inspector (cleared on show) repaints as Paint would.
         if body:GetWidth() == ui.laidWidth and body:GetHeight() == ui.laidHeight then
             if ui.laidWidth >= 200 then mod.inspector.Refresh(ui) end
@@ -593,6 +619,12 @@ function Shell.Attach(ctx, spec)
         end
         Layout(ui)
     end)
+    if ctx.AddResizeCallback then
+        ctx:AddResizeCallback(function()
+            if not Shell.PageAttached(ui) or (M.frame and M.frame._msuf2WindowLayoutAnim) then return end
+            if body:GetWidth() ~= ui.laidWidth or body:GetHeight() ~= ui.laidHeight then Layout(ui) end
+        end)
+    end
     Layout(ui)
     if skipFirst == nil and ui.elementPanel.contentHeight then skipFirst = true end
     ui.building = nil

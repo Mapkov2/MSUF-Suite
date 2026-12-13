@@ -6,6 +6,7 @@ local _, P = ...
 -- (EditorShell, Nameplates) uses them all. The group heading every list draws: List.HeadingLook.
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
+local PixelLayoutLeaf = P.Suite.PixelLayoutLeaf or PixelLayoutRegion
 local List = P.ElementList
 local PAD = 6
 local SWITCH_W, SWITCH_H, KNOB_SIZE, KNOB_PAD = 30, T.controlHeights.switchList, 12, 2
@@ -92,15 +93,15 @@ end
 function List.Switch(panel, row, def)
     local texts = panel.texts
     local trackTex, knobTex = SwitchMedia()
-    local switch = PixelLayoutRegion(CreateFrame("Button", nil, row))
+    local switch = PixelLayoutLeaf(CreateFrame("Button", nil, row))
     switch:SetSize(SWITCH_W, SWITCH_H)
     switch:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
-    switch.edge = PixelLayoutRegion(switch:CreateTexture(nil, "BACKGROUND", nil, 0))
+    switch.edge = PixelLayoutLeaf(switch:CreateTexture(nil, "BACKGROUND", nil, 0))
     switch.edge:SetAllPoints(switch)
-    switch.track = PixelLayoutRegion(switch:CreateTexture(nil, "BACKGROUND", nil, 1))
+    switch.track = PixelLayoutLeaf(switch:CreateTexture(nil, "BACKGROUND", nil, 1))
     switch.track:SetPoint("TOPLEFT", switch, "TOPLEFT", 1, -1)
     switch.track:SetPoint("BOTTOMRIGHT", switch, "BOTTOMRIGHT", -1, 1)
-    switch.knob = PixelLayoutRegion(switch:CreateTexture(nil, "ARTWORK", nil, 1))
+    switch.knob = PixelLayoutLeaf(switch:CreateTexture(nil, "ARTWORK", nil, 1))
     switch.knob:SetSize(KNOB_SIZE, KNOB_SIZE)
     switch.hasPill = PreparePillTexture(switch.edge, trackTex) and PreparePillTexture(switch.track, trackTex)
     switch.hasKnob = PreparePillTexture(switch.knob, knobTex)
@@ -580,8 +581,193 @@ function List.Blur(panel)
 end
 
 -- The keyboard focus: a thin ring on the selected row while the list has the keys.
+local PaintDragHandle
 function List.FocusRing(panel, row, selected)
+    if PaintDragHandle then PaintDragHandle(panel, row) end
     if not panel.keys or not (row.focusRing or selected and panel.focused) then return end
     row.focusRing = true
     P.PreviewInteraction.Outline(row, selected and panel.focused == true, 1)
+end
+
+------------------------------------------------------------------ mouse drag reorder
+local GRIP_OFFSETS = { { -11, 4 }, { -7, 4 }, { -11, 0 }, { -7, 0 }, { -11, -4 }, { -7, -4 } }
+
+local function CanDragRow(panel, def)
+    local model = panel.model
+    if not (model and model.MovePart) or panel.query or P.Combat() then return false end
+    return not model.CanDrag or model.CanDrag(panel.ui, def) == true
+end
+
+function List.DragHelp(panel, def)
+    return CanDragRow(panel, def) and Tr("Drag up or down to reorder.") or nil
+end
+
+local function CreateDragHandle(row)
+    local handle = PixelLayoutRegion(CreateFrame("Frame", nil, row))
+    handle:SetAllPoints(row)
+    handle:EnableMouse(false)
+    handle.dots = {}
+    local baseX = math.max(13, row.labelLeft or 25)
+    for i, off in ipairs(GRIP_OFFSETS) do
+        local dot = PixelLayoutLeaf(handle:CreateTexture(nil, "ARTWORK"))
+        dot:SetSize(2, 2)
+        dot:SetPoint("LEFT", handle, "LEFT", baseX + off[1], off[2])
+        handle.dots[i] = dot
+    end
+    row.dragHandle = handle
+    return handle
+end
+
+PaintDragHandle = function(panel, row)
+    if not (panel.model and panel.model.MovePart and row and row.def) then return end
+    local show = CanDragRow(panel, row.def)
+    local handle = row.dragHandle or (show and CreateDragHandle(row) or nil)
+    if not handle then return end
+    handle:SetShown(show)
+    if not show then return end
+    local color = row._dragHover and Accent() or T.colors.muted or T.colors.text
+    local alpha = row._dragHover and 0.95 or 0.45
+    for _, dot in ipairs(handle.dots) do dot:SetColorTexture(color[1], color[2], color[3], alpha) end
+end
+
+local function EnsureDragUI(panel)
+    if panel.dragUI then return panel.dragUI end
+    local marker = CreateFrame("Frame", nil, panel.clip)
+    marker:SetHeight(2)
+    marker:SetFrameLevel(panel.content:GetFrameLevel() + 20)
+    marker:EnableMouse(false)
+    marker.line = marker:CreateTexture(nil, "OVERLAY")
+    marker.line:SetAllPoints(marker)
+    marker.cap = marker:CreateTexture(nil, "OVERLAY")
+    marker.cap:SetSize(4, 4)
+    marker.cap:SetPoint("LEFT", marker, "LEFT", 0, 0)
+    marker:Hide()
+    local ghost = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    ghost:SetFrameStrata("TOOLTIP")
+    ghost:EnableMouse(false)
+    ghost.bg = ghost:CreateTexture(nil, "BACKGROUND")
+    ghost.bg:SetAllPoints(ghost)
+    ghost.edge = {}
+    for i = 1, 4 do ghost.edge[i] = ghost:CreateTexture(nil, "BORDER") end
+    ghost.edge[1]:SetPoint("TOPLEFT") ghost.edge[1]:SetPoint("TOPRIGHT") ghost.edge[1]:SetHeight(1)
+    ghost.edge[2]:SetPoint("BOTTOMLEFT") ghost.edge[2]:SetPoint("BOTTOMRIGHT") ghost.edge[2]:SetHeight(1)
+    ghost.edge[3]:SetPoint("TOPLEFT") ghost.edge[3]:SetPoint("BOTTOMLEFT") ghost.edge[3]:SetWidth(1)
+    ghost.edge[4]:SetPoint("TOPRIGHT") ghost.edge[4]:SetPoint("BOTTOMRIGHT") ghost.edge[4]:SetWidth(1)
+    ghost.text = T.Font(ghost, "GameFontNormal", "", T.colors.text, "body")
+    ghost.text:SetPoint("LEFT", ghost, "LEFT", 10, 0)
+    ghost.text:SetPoint("RIGHT", ghost, "RIGHT", -10, 0)
+    ghost.text:SetJustifyH("LEFT")
+    ghost.text:SetWordWrap(false)
+    ghost:Hide()
+    panel.dragUI = { marker = marker, ghost = ghost }
+    return panel.dragUI
+end
+
+local function PaintDragChrome(ui)
+    local a, bg = Accent(), T.colors.surface or T.colors.background or { 0.08, 0.1, 0.14, 0.94 }
+    ui.marker.line:SetColorTexture(a[1], a[2], a[3], 0.95)
+    ui.marker.cap:SetColorTexture(a[1], a[2], a[3], 1)
+    ui.ghost.bg:SetColorTexture(bg[1], bg[2], bg[3], 0.94)
+    for _, edge in ipairs(ui.ghost.edge) do edge:SetColorTexture(a[1], a[2], a[3], 0.85) end
+end
+
+local function EndDrag(panel, commit)
+    local drag = panel and panel.drag
+    if not drag then return end
+    panel.drag = nil
+    local ui = panel.dragUI
+    if ui then
+        ui.ghost:SetScript("OnUpdate", nil)
+        ui.marker:Hide()
+        ui.ghost:Hide()
+    end
+    drag.row:SetAlpha(1)
+    if commit and drag.guard() and not panel.query and drag.to and drag.to ~= drag.from then
+        local target = drag.siblings[drag.to]
+        if target and target.def then panel.model.MovePart(panel.ui, drag.def, target.def) end
+    end
+end
+
+local function PlaceDropMarker(ui, drag, y)
+    local before = 0
+    for _, sibling in ipairs(drag.siblings) do
+        local top, bottom = sibling:GetTop(), sibling:GetBottom()
+        if top and bottom and (top + bottom) * 0.5 > y then before = before + 1 end
+    end
+    local from = drag.from
+    if before == from - 1 or before == from then
+        drag.to = from
+        ui.marker:Hide()
+        return
+    end
+    local edge
+    if before < from then drag.to, edge = before + 1, "TOP"
+    else drag.to, edge = before, "BOTTOM" end
+    local target = drag.siblings[drag.to]
+    ui.marker:ClearAllPoints()
+    ui.marker:SetPoint(edge .. "LEFT", target, edge .. "LEFT", 6, 0)
+    ui.marker:SetPoint(edge .. "RIGHT", target, edge .. "RIGHT", -6, 0)
+    ui.marker:Show()
+end
+
+local function UpdateDrag(panel)
+    local drag = panel.drag
+    if not drag then return end
+    if panel.query or not drag.guard() then return EndDrag(panel, false) end
+    if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then
+        return EndDrag(panel, true)
+    end
+    local scale = panel.clip:GetEffectiveScale() or 1
+    if scale <= 0 then scale = 1 end
+    local _, cy = GetCursorPosition()
+    if type(cy) ~= "number" then return end
+    local y = cy / scale
+    local ui = panel.dragUI
+    local clipTop, clipBottom = panel.clip:GetTop(), panel.clip:GetBottom()
+    if clipTop and clipBottom then
+        local clamped = math.max(clipBottom, math.min(clipTop, y))
+        ui.ghost:SetWidth(math.max(40, (panel.clip:GetWidth() or 180) - 8))
+        ui.ghost:ClearAllPoints()
+        ui.ghost:SetPoint("CENTER", panel.clip, "BOTTOM", 0, clamped - clipBottom)
+    end
+    PlaceDropMarker(ui, drag, y)
+end
+
+local function StartDrag(panel, row, def)
+    if panel.drag or not CanDragRow(panel, def) then return end
+    local siblings, from = {}, nil
+    for _, candidate in ipairs(panel.order) do
+        if candidate.def and candidate.def.group == def.group and candidate:IsShown()
+            and CanDragRow(panel, candidate.def) then
+            siblings[#siblings + 1] = candidate
+            if candidate == row then from = #siblings end
+        end
+    end
+    if not from or #siblings < 2 then return end
+    local ui = EnsureDragUI(panel)
+    PaintDragChrome(ui)
+    panel.drag = { row = row, def = def, siblings = siblings, from = from, to = from, guard = P.ProfileGuard() }
+    row:SetAlpha(0.45)
+    ui.ghost:SetHeight(math.max(22, row:GetHeight() or 24))
+    ui.ghost.text:SetText(row.text and row.text:GetText() or Tr(row.label or ""))
+    ui.ghost:Show()
+    ui.ghost:SetScript("OnUpdate", function() UpdateDrag(panel) end)
+    UpdateDrag(panel)
+end
+
+function List.BindDrag(panel, row, def)
+    if not (panel.model and panel.model.MovePart and row.RegisterForDrag) then return end
+    if not panel._dragHideHooked then
+        panel._dragHideHooked = true
+        panel:HookScript("OnHide", function() EndDrag(panel, false) end)
+    end
+    row:RegisterForDrag("LeftButton")
+    row:SetScript("OnDragStart", function() StartDrag(panel, row, def) end)
+    row:SetScript("OnDragStop", function() EndDrag(panel, true) end)
+    row:HookScript("OnEnter", function() row._dragHover = true PaintDragHandle(panel, row) end)
+    row:HookScript("OnLeave", function() row._dragHover = nil PaintDragHandle(panel, row) end)
+    row:HookScript("OnHide", function()
+        if panel.drag and panel.drag.row == row then EndDrag(panel, false) end
+    end)
+    PaintDragHandle(panel, row)
 end

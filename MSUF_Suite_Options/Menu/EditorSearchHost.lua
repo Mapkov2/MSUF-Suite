@@ -112,7 +112,7 @@ local function SettingRow(mod, page, spec, entry)
     local label = entry.label
     if key == "enabled" and rule then
         local title = Tr(owner.title)
-        if label ~= title then label = title .. " · " .. label end
+        if label ~= title then label = title .. " - " .. label end
     elseif page.key == "suite_tooltips" then
         if entry.visible == "X" then label = Tr("Horizontal offset")
         elseif entry.visible == "Y" then label = Tr("Vertical offset") end

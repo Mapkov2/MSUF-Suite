@@ -1,8 +1,8 @@
 -- The inspector's full list as MSUF 8.0's sections (Menu/EditorAllSettings.lua) on one editor page, run by
 -- suite_editor_shell_contract.lua with the page open:
 --   * a group's heading is the parts list's (caret, title, count, rule, hover) with the fold tooltip;
---   * a group of more than one row folds on every part, one of one row has its title at the caret column and no
---     caret, hover or click, one of notes only no heading;
+--   * every group of one or more setting rows folds on every part (caret, hover, click, Shift-click), and one of
+--     notes only has no heading;
 --   * never set, a one-page part's groups start open and a big part's first one only; showing saves nothing and a
 --     folded group builds no rows;
 --   * a click folds or opens from the shown state; a Shift-click folds or opens every group at once and keeps the
@@ -20,7 +20,7 @@ local reduced = general.reduceMotion
 -- EditorAllSettings INDENT and SCROLL_ROOM; Basics' rows: x 16, clip width - 26 (EditorInspector, BasicsPanel Build).
 local INDENT, ROOM = 12, 10
 local TIP = { "Click: fold or open this section", "Shift-click: fold or open all sections" }
-local seen = { parts = 0, big = 0, one = 0, label = 0, indented = 0, requires = 0 }
+local seen = { parts = 0, big = 0, one = 0, single = 0, indented = 0, requires = 0 }
 
 -- Records the calls of a host helper; the helper still runs.
 local function Spy(owner, name)
@@ -86,7 +86,8 @@ local function StartState(scope, part, panel, fresh)
     Check(next(Saved(part)) == nil, label .. ": showing the full list saved a fold")
     for index, group in ipairs(panel.order) do
         local count = SettingRows(scope, group)
-        local style = count > 1 and "fold" or count == 1 and "label" or "none"
+        local style = count >= 1 and "fold" or "none"
+        if count == 1 then seen.single = seen.single + 1 end
         Check(group.style == style, ("%s %s: %s heading for %d rows"):format(label, group.registry.id, group.style, count))
         if group.style == "fold" then
             Check(group.open == (not split or index == 1), ("%s %s: starts %s"):format(label, group.registry.id,
@@ -156,21 +157,19 @@ local function CheckAnatomy(group, tips)
     Check(tip and tip[2] == TIP[1] and tip[3] == TIP[2], ID .. ": a folding heading has no fold tooltip")
 end
 
-local function CheckLabel(part, group)
-    local header, list = group.header, ListHeader()
-    local caret = list and Anchor(list.fold, "LEFT")
-    local folds = header.fold and (header.fold:IsShown() or header.hover:IsShown())
-    Check(header:IsShown() and not folds and not header:IsMouseEnabled()
-        and not group.count:IsShown() and caret ~= nil and Anchor(header.title, "LEFT") == caret, ID .. ": a one-row group's heading is not title and rule")
-    local saved, click = Saved(part)[group.registry.id], header:GetScript("OnClick")
-    if click then click(header, "LeftButton") end
-    Check(group.open and Saved(part)[group.registry.id] == saved, ID .. ": a one-row group took a click")
+local function CheckSingleRow(part, group, tipsByHeader)
+    CheckAnatomy(group, tipsByHeader)
+    local id, was = group.registry.id, group.open
+    Click(group.header)
+    Check(group.open == not was and Saved(part)[id] == not was, ID .. " " .. part.key .. ": a one-row group did not fold on click")
+    Click(group.header)
+    Check(group.open == was and Saved(part)[id] == was, ID .. " " .. part.key .. ": a one-row group did not reopen on click")
 end
 
 ------------------------------------------------------------------ pass 1: every part
 local tipCalls, restoreTip = Spy(M, "AddTooltip")
 AllSettings.Discard(ui)
-local big, one
+local big, one, lone
 for _, scope in ipairs(scopes) do
     for _, part in ipairs(Registry.PartsFor(scope)) do
         Forget(part)
@@ -182,6 +181,11 @@ for _, scope in ipairs(scopes) do
             if split and #folds > 1 and not big then big = { part = part, scope = scope } end
             if not split and #folds > 0 and (not one or #folds > 1 and one.folds < 2) then
                 one = { part = part, scope = scope, folds = #folds }
+            end
+            if not lone then
+                for _, group in ipairs(panel.order) do
+                    if SettingRows(scope, group) == 1 then lone = { part = part, scope = scope, id = group.registry.id } break end
+                end
             end
             seen.big, seen.one = seen.big + (split and 1 or 0), seen.one + (split and 0 or 1)
             OpenAll(part)
@@ -260,9 +264,8 @@ local function CheckClicks(target, tipsByHeader)
     Click(group.header)
     Check(group.open == was and Saved(part)[id] == was, ID .. " " .. part.key .. ": a second click did not undo the first")
     for _, other in ipairs(panel.order) do
-        if other.style == "label" then
-            seen.label = seen.label + 1
-            CheckLabel(part, other)
+        if SettingRows(scope, other) == 1 then
+            CheckSingleRow(part, other, tipsByHeader)
         end
     end
 end
@@ -319,7 +322,7 @@ local function CheckMotion(target)
     local moving = driver and driver:GetScript("OnUpdate") ~= nil
     Check(Folded(plays) == 1 and moving, ID .. ": a fold did not play the host's fold")
     if moving then
-        Check(Near(group.frame:GetHeight(), from) and group.body:IsShown() and not group.summary:IsShown(),
+        Check(Near(group.frame:GetHeight(), from) and group.body:IsShown(),
             ID .. ": a closing fold did not start open")
         driver.channels[1].value = 0.5
         driver.paint(driver)
@@ -329,7 +332,7 @@ local function CheckMotion(target)
         driver:Stop()
     end
     Check(driver and driver:GetScript("OnUpdate") == nil and Near(group.frame:GetHeight(), group.height) and not group.body:IsShown()
-        and group.summary:IsShown() and (not after or Near(Top(after.frame), after.top)) and Near(holder.contentHeight, panel.height),
+        and (not after or Near(Top(after.frame), after.top)) and Near(holder.contentHeight, panel.height),
         ID .. ": a closed fold does not stand as laid out")
     Click(group.header)
     if driver and driver:GetScript("OnUpdate") then
@@ -349,7 +352,8 @@ local function CheckMotion(target)
     local make, play, visual, turn = W.CreateLayoutMotion, W.PlayLayoutMotion, T.ApplyCollapseVisual, T.ApplyCollapseRotation
     W.CreateLayoutMotion, W.PlayLayoutMotion, T.ApplyCollapseVisual, T.ApplyCollapseRotation = nil, nil, nil, nil
     Click(group.header)
-    Check(not group.open and Near(group.frame:GetHeight(), group.height) and group.summary:IsShown(), ID .. ": an older host did not fold at once")
+    Check(not group.open and Near(group.frame:GetHeight(), group.height) and not group.body:IsShown(),
+        ID .. ": an older host did not fold at once")
     Click(group.header)
     W.CreateLayoutMotion, W.PlayLayoutMotion, T.ApplyCollapseVisual, T.ApplyCollapseRotation = make, play, visual, turn
     restore()
@@ -378,10 +382,19 @@ if big then
     CheckShift(big)
     Forget(big.part)
 end
+if lone then
+    Forget(lone.part)
+    local panel = Show(lone.part, lone.scope)
+    local group = panel and panel.groups[lone.id]
+    if Check(group ~= nil, ID .. " " .. lone.part.key .. ": missing one-row group " .. lone.id) then
+        CheckSingleRow(lone.part, group, tips)
+    end
+    Forget(lone.part)
+end
 general.reduceMotion = reduced
 Shift(false)
 print(("all settings sections %s: %d parts (%d big, %d one-page); one-page %s, big %s; reveal paths %s/%s; Shift-click in place %s; "
-    .. "%d one-row headings; %d dependent rows of %d with a requirement"):format(ID, seen.parts, seen.big, seen.one,
+    .. "%d one-row folding headings; %d dependent rows of %d with a requirement"):format(ID, seen.parts, seen.big, seen.one,
     one and one.part.key or "-", big and big.part.key or "-", tostring(one and one.paths), tostring(big and big.paths),
-    tostring(big and big.kept or one and one.kept), seen.label, seen.indented, seen.requires))
+    tostring(big and big.kept or one and one.kept), seen.single, seen.indented, seen.requires))
 return seen

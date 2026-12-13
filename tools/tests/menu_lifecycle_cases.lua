@@ -80,7 +80,7 @@ for _, frame in ipairs(targets) do
 end
 vm, kb, calls = Measure("build-show-window-40", function() Requests(); ShowPage() end, function() Prepare(40, true) end)
 -- The kb include each deferred request (PublicAPIMethods RequestSpec) until its show.
-Require(vm < 272000 and kb < 737 and calls < 7150, "first show repeated the pending selection paint")
+Require(vm < 195000 and kb < 600 and calls < 4560, "first show repeated the pending selection paint")
 for _, frame in ipairs(targets) do
     local visual = assert(NS.Registry.GetSurface(frame))
     Check(visual.kind == "button" and visual.active and visual.visible and visual.spec.role == "navigation",

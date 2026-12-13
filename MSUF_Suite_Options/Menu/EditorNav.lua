@@ -101,6 +101,13 @@ function Impl.SelectPart(mod, partKey, opts)
     Expand(mod, ui)
     local open = mod.overlay.Current()
     if open and open.part ~= part then mod.overlay.Close() end
+    local previewHost = ui.previewColumn or ui.canvas
+    local interaction = P.PreviewInteraction
+    local overInspector = ui.inspector and ui.inspector.IsVisible and ui.inspector:IsVisible()
+        and ui.inspector.IsMouseOver and ui.inspector:IsMouseOver()
+    if interaction and interaction.SetHighlightSuppressed and previewHost and not overInspector then
+        interaction.SetHighlightSuppressed(previewHost, false)
+    end
     local select = mod.adapter.Select
     if not (select and select(ui, part, opts.show ~= false)) then
         -- The global part, or a part without an element of its own: the
@@ -141,14 +148,25 @@ function Impl.Reveal(mod, key, opts, visited)
     if record and record.color or rule and rule.color then
         local inspector = ui.inspector
         if inspector and inspector.part then P.EditorChips.Paint(mod, inspector, inspector.part, inspector.kind) end
-        if not opts.quiet then P.EditorChips.Flash(inspector, "colors") end
+        if not opts.quiet or opts.beacon then P.EditorChips.Flash(inspector, "colors", "warning") end
         return true
     end
-    -- A setting whose one control is a top-bar widget (registry topBar: the module switch) flashes it.
-    if record and record.topBar then return P.EditorChips.FlashWidget(ui[record.topBar]) end
+    -- A setting whose one control is a top-bar widget (registry topBar / topBarSwitch) flashes it.
+    local topWidget = record and (record.topBar and ui[record.topBar]
+        or record.control == "topBarSwitch" and ui.enableSwitch)
+    if topWidget then
+        if not opts.quiet or opts.beacon then P.EditorChips.FlashWidget(topWidget, "warning") end
+        return true
+    end
     -- A part's own switch has no row: its switch in the parts list flashes (an item's checkbox was marked by the selection).
     if record and registry.SwitchOnly(record, key) then
-        if not registry.ItemOf(key) then mod.nav.FlashListSwitch(ui, part) end
+        if registry.ItemOf(key) then
+            if opts.beacon or not opts.quiet then
+                mod.allSettings.Reveal(ui, key, { focus = false, beacon = opts.beacon })
+            end
+        elseif not opts.quiet or opts.beacon then
+            mod.nav.FlashListSwitch(ui, part)
+        end
         return true
     end
     -- Position and size live in the preview: the element, on the setting's exact field when the
@@ -171,7 +189,7 @@ function Impl.FlashListSwitch(mod, ui, part)
     local panel = ui.elementPanel
     local switch = panel and P.ElementList.RevealSwitch(panel, part.key, GlobalPart(mod))
     if not switch then return false end
-    return P.EditorChips.FlashWidget(switch)
+    return P.EditorChips.FlashWidget(switch, "warning")
 end
 
 -- The part's element in the preview, focused on `key`'s exact field when given

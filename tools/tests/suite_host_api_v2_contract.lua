@@ -344,11 +344,9 @@ local apiAnswers, apiCalls = Drive(Link(suite))
 local hidden = SuiteNamespace()
 hidden.API = nil
 local pathAnswers, pathCalls = Drive(Link(hidden))
--- An old host opens Setup by path through Installer.Open (the first-run start value); the API opens it keeping
--- the MSUF frames in use. Every other call is the same.
-Check(apiCalls:find("OpenKeepingFramesInUse(nil,nil)", 1, true) and pathCalls:find(" Open(nil,nil)", 1, true),
-    "the API must open Setup keeping the MSUF frames in use: " .. apiCalls)
-apiCalls = apiCalls:gsub("OpenKeepingFramesInUse%(", "Open(")
+-- Both dashboard paths must offer the full preset, including the frame profile.
+Check(apiCalls:find(" Open(nil,nil)", 1, true) and pathCalls:find(" Open(nil,nil)", 1, true),
+    "a dashboard launcher did not start a full installation: " .. apiCalls)
 Check(apiAnswers == pathAnswers and apiCalls == pathCalls,
     "an old host's by-path reads and the Suite API answer differently:\n" .. apiAnswers .. "\n--\n" .. pathAnswers
     .. "\n" .. apiCalls .. "\n--\n" .. pathCalls)

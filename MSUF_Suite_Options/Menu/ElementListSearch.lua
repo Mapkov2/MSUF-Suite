@@ -477,7 +477,7 @@ function List.LayoutResults(panel, width)
             y = y + 30
         end
     else
-        y = Line(panel, Tr(api.count or COUNT):format(hereParts + otherParts, hereSettings + otherSettings), y, width)
+        y = Line(panel, Tr(api.count or COUNT, true):format(hereParts + otherParts, hereSettings + otherSettings), y, width)
         y = Section(panel, view.here, y, width)
         if otherParts > 0 then
             y = Line(panel, Tr(api.other), y, width)
@@ -643,7 +643,7 @@ local function BuildBox(panel, owner, top, height, inset)
     hint:SetPoint("RIGHT", box, "RIGHT", -INSET_RIGHT, 0)
     hint:SetJustifyH("LEFT")
     hint:SetWordWrap(false)
-    local clear = T.Button(box, "x", 18, 16, { noSearch = true })
+    local clear = T.Button(box, "×", 18, 16, { noSearch = true })
     clear:SetPoint("RIGHT", box, "RIGHT", -2, 0)
     HM.SkipHistoryCheckpoint(clear)
     clear:SetScript("OnClick", function() Clear(panel) end)
@@ -663,7 +663,7 @@ function List.BuildSearch(panel, top, height, host)
     footer:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -PAD - 2, PAD)
     footer:SetJustifyH("LEFT")
     footer:SetWordWrap(false)
-    P.SetTranslatedText(footer, Tr(KEYS))
+    P.SetTranslatedText(footer, Tr(KEYS, true))
     footer:Hide()
     local accent = List.Accent()
     panel.find = { box = box, hint = hint, clear = clear, footer = footer, open = {}, words = {}, order = {}, real = {},

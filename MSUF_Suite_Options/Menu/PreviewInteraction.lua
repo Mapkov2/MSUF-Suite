@@ -8,40 +8,172 @@ local Interaction = {}
 P.PreviewInteraction = Interaction
 local T, Tr, HM = P.T, P.Tr, P.HM
 local WHITE = "Interface\\Buttons\\WHITE8X8"
+local previewHosts = setmetatable({}, { __mode = "k" })
+
+local function ResolveHost(handle)
+    if not handle then return nil end
+    local cached = handle._suitePreviewHost
+    if cached ~= nil then return cached or nil end
+    local node = handle
+    for _ = 0, 12 do
+        local state = previewHosts[node]
+        if state then
+            handle._suitePreviewHost = state
+            return state
+        end
+        node = node.GetParent and node:GetParent() or nil
+        if not node then break end
+    end
+    handle._suitePreviewHost = false
+    return nil
+end
+
+local function OverFrame(frame)
+    if not (frame and frame.IsVisible and frame:IsVisible() and frame.IsMouseOver) then return false end
+    return frame:IsMouseOver() and true or false
+end
+
+local function OverPreview(state) return OverFrame(state and state.preview) end
+local function OverInspector(state) return OverFrame(state and state.inspector) end
+
+local function FocusInInspector(state)
+    local inspector = state and state.inspector
+    if not (inspector and inspector.IsVisible and inspector:IsVisible() and GetCurrentKeyBoardFocus) then return false end
+    local focus = GetCurrentKeyBoardFocus()
+    for _ = 1, 12 do
+        if not focus then return false end
+        if focus == inspector then return true end
+        focus = focus.GetParent and focus:GetParent() or nil
+    end
+    return false
+end
+
+local function IsOpenWidget(widget)
+    if not widget then return false end
+    if widget.IsShown then return widget:IsShown() and true or false end
+    return widget == true
+end
+
+local function PopupOpen()
+    local m = P.M
+    return m and (IsOpenWidget(m._msuf2OpenColorPicker) or IsOpenWidget(m.activeDropdown)) or false
+end
+
+local function ApplySuppressed(state, hidden)
+    hidden = hidden == true
+    if not state or state.suppressed == hidden then return end
+    state.suppressed = hidden
+    for handle in pairs(state.handles) do
+        local edges = handle._suitePreviewSelectionEdges
+        if edges then
+            local show = edges.selected == true and not hidden
+            if edges.shown ~= show then
+                edges.shown = show
+                for _, edge in ipairs(edges) do edge:SetShown(show) end
+            end
+        end
+    end
+    for grips in pairs(state.grips) do
+        if grips.SetSuppressed then grips:SetSuppressed(hidden) end
+    end
+end
+
+local function EnsureEdges(handle)
+    local edges = {}
+    for index = 1, 4 do
+        local edge = PixelLayoutRegion(handle:CreateTexture(nil, "OVERLAY"))
+        edge:SetTexture(WHITE)
+        if index <= 2 then
+            local point = index == 1 and "TOP" or "BOTTOM"
+            edge:SetPoint(point .. "LEFT", handle, point .. "LEFT")
+            edge:SetPoint(point .. "RIGHT", handle, point .. "RIGHT")
+            edge:SetHeight(2)
+        else
+            local point = index == 3 and "LEFT" or "RIGHT"
+            edge:SetPoint("TOP" .. point, handle, "TOP" .. point)
+            edge:SetPoint("BOTTOM" .. point, handle, "BOTTOM" .. point)
+            edge:SetWidth(2)
+        end
+        edges[index] = edge
+    end
+    handle._suitePreviewSelectionEdges = edges
+    return edges
+end
 
 function Interaction.Outline(handle, selected, thickness)
     if not handle then return end
     thickness = thickness or 2
     local edges = handle._suitePreviewSelectionEdges
     if not edges and not selected then return end
-    if not edges then
-        edges = {}
-        for index = 1, 4 do
-            local edge = PixelLayoutRegion(handle:CreateTexture(nil, "OVERLAY"))
-            edge:SetTexture(WHITE)
-            if index <= 2 then
-                local point = index == 1 and "TOP" or "BOTTOM"
-                edge:SetPoint(point .. "LEFT", handle, point .. "LEFT")
-                edge:SetPoint(point .. "RIGHT", handle, point .. "RIGHT")
-                edge:SetHeight(2)
-            else
-                local point = index == 3 and "LEFT" or "RIGHT"
-                edge:SetPoint("TOP" .. point, handle, "TOP" .. point)
-                edge:SetPoint("BOTTOM" .. point, handle, "BOTTOM" .. point)
-                edge:SetWidth(2)
-            end
-            edges[index] = edge
-        end
-        handle._suitePreviewSelectionEdges = edges
+    edges = edges or EnsureEdges(handle)
+    local state = ResolveHost(handle)
+    if state and selected then
+        state.handles[handle] = true
+        if state.suppressed and OverPreview(state) then ApplySuppressed(state, false) end
     end
+    local show = selected == true and not (state and state.suppressed)
     local color = T.colors.accent or T.colors.coreGlow or T.colors.text
-    if edges.selected == selected and edges.r == color[1] and edges.g == color[2] and edges.b == color[3] and edges.thickness == thickness then return end
-    edges.selected, edges.r, edges.g, edges.b = selected, color[1], color[2], color[3]
+    if edges.selected == selected and edges.shown == show and edges.r == color[1] and edges.g == color[2]
+        and edges.b == color[3] and edges.thickness == thickness then
+        return
+    end
+    edges.selected, edges.shown, edges.r, edges.g, edges.b = selected, show, color[1], color[2], color[3]
     edges.thickness = thickness
     for index, edge in ipairs(edges) do
         if index <= 2 then edge:SetHeight(thickness) else edge:SetWidth(thickness) end
         edge:SetColorTexture(color[1], color[2], color[3], 1)
-        edge:SetShown(selected == true)
+        edge:SetShown(show)
+    end
+end
+
+function Interaction.RegisterResizeGrips(layer, grips)
+    local state = layer and ResolveHost(layer)
+    if not (state and grips) then return false end
+    state.grips[grips] = true
+    if state.suppressed and grips.SetSuppressed then grips:SetSuppressed(true) end
+    return true
+end
+
+function Interaction.SetHighlightSuppressed(previewRoot, hidden)
+    local state = previewRoot and previewHosts[previewRoot]
+    if state then ApplySuppressed(state, hidden) end
+end
+
+local function HookPreviewSurface(state, frame, seen)
+    if not (frame and frame.HookScript) or seen[frame] then return end
+    seen[frame] = true
+    state.surfaces[#state.surfaces + 1] = frame
+    frame:HookScript("OnEnter", function() ApplySuppressed(state, false) end)
+    frame:HookScript("OnLeave", function()
+        if not OverPreview(state) and (OverInspector(state) or FocusInInspector(state)) then
+            ApplySuppressed(state, true)
+        end
+    end)
+end
+
+function Interaction.AttachHighlightAutoHide(ctx, previewRoot, inspector, opts)
+    if not (previewRoot and inspector) or previewHosts[previewRoot] then return end
+    local state = { preview = previewRoot, inspector = inspector, surfaces = {}, suppressed = false,
+        handles = setmetatable({}, { __mode = "k" }), grips = setmetatable({}, { __mode = "k" }) }
+    previewHosts[previewRoot] = state
+    if inspector.EnableMouse then inspector:EnableMouse(true) end
+    for _, target in ipairs({ inspector, inspector.clip, inspector.allHolder }) do
+        if target and target.HookScript then
+            target:HookScript("OnEnter", function() ApplySuppressed(state, true) end)
+            target:HookScript("OnLeave", function() if OverPreview(state) then ApplySuppressed(state, false) end end)
+        end
+    end
+    local seen = {}
+    HookPreviewSurface(state, previewRoot, seen)
+    for _, surface in ipairs(opts and opts.surfaces or {}) do HookPreviewSurface(state, surface, seen) end
+    if previewRoot.HookScript then previewRoot:HookScript("OnHide", function() ApplySuppressed(state, false) end) end
+    if ctx and P.M and P.M.TrackRefresh then
+        P.M.TrackRefresh(ctx, function()
+            if state.preview and state.preview:IsVisible() and not OverPreview(state)
+                and (OverInspector(state) or FocusInInspector(state) or PopupOpen()) then
+                ApplySuppressed(state, true)
+            end
+        end)
     end
 end
 
@@ -69,7 +201,41 @@ function Interaction.Handles(host, opts)
         if active and helpers.FocusKeyboardTarget then helpers.FocusKeyboardTarget(owner, region, false, SELECTED)
         elseif not active and helpers.ReleaseKeyboardCapture then helpers.ReleaseKeyboardCapture(owner) end
     end
-    local controller = P.Suite.PreviewKit.Handles(host, opts)
+    local overlap = opts.overlap
+    local controller
+    if overlap then
+        local click = opts.click
+        local cfg = type(overlap) == "table" and overlap or {}
+        opts.click = function(region, button, moved)
+            if not moved and button == "LeftButton" and controller and Interaction.TryOverlapPicker({
+                clicked = region,
+                handles = cfg.handles and cfg.handles() or controller.list,
+                selected = controller:Selected(),
+                label = cfg.label,
+                groupKey = cfg.groupKey,
+                interactive = cfg.interactive,
+                hover = cfg.hover,
+                select = function(picked)
+                    if cfg.select then cfg.select(picked)
+                    elseif click then click(picked, button, false)
+                    else controller:Select(picked) end
+                end,
+            }) then return end
+            if click then return click(region, button, moved) end
+        end
+    end
+    if opts.tip then
+        local origTip = opts.tip
+        opts.tip = function(handle, entering)
+            local state = ResolveHost(handle)
+            if state then
+                if entering then ApplySuppressed(state, false)
+                elseif not OverPreview(state) and OverInspector(state) then ApplySuppressed(state, true) end
+            end
+            return origTip(handle, entering)
+        end
+    end
+    controller = P.Suite.PreviewKit.Handles(host, opts)
     -- rekey: the host's own arrow handler, which gives the keyboard back after a nudge.
     if opts.rekey and helpers.ArrowKeyDown then
         local spec = { owner = function() return controller.owner end, selectedField = "_selectedHandle",
@@ -338,4 +504,99 @@ function Interaction.RefreshLayerRail(owner)
     for _, button in ipairs(owner.layerButtons) do
         Interaction.RefreshLayerButton(button, owner.layers[button.key] ~= false)
     end
+end
+
+------------------------------------------------------------------ overlap picker
+local cursorAnchor
+local function CursorAnchor(cx, cy)
+    local uiScale = UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
+    if not (uiScale and uiScale > 0) then return nil end
+    if not cursorAnchor then
+        cursorAnchor = CreateFrame("Frame", nil, UIParent)
+        cursorAnchor:SetSize(1, 1)
+    end
+    cursorAnchor:ClearAllPoints()
+    cursorAnchor:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", cx / uiScale, cy / uiScale)
+    cursorAnchor:Show()
+    return cursorAnchor
+end
+
+local function HitAtCursor(region, cx, cy, interactive)
+    if not (region and region.IsVisible and region:IsVisible()) then return false end
+    if region.hitVisible == false then return false end
+    if region.IsMouseEnabled and not region:IsMouseEnabled() then return false end
+    if interactive and not interactive(region) then return false end
+    if not (region.GetEffectiveScale and region.GetRect) then return false end
+    local scale = region:GetEffectiveScale()
+    local l, b, w, h = region:GetRect()
+    if not (scale and scale > 0 and l and b and w and h and w > 0 and h > 0) then return false end
+    local sl, sb = l * scale, b * scale
+    return cx >= sl and cx <= sl + w * scale and cy >= sb and cy <= sb + h * scale
+end
+
+local function CollectOverlapRows(opts, cx, cy)
+    local byGroup, rows = {}, {}
+    for _, handle in ipairs(opts.handles or {}) do
+        if HitAtCursor(handle, cx, cy, opts.interactive) then
+            local key = opts.groupKey and opts.groupKey(handle) or handle
+            local raw = opts.label and opts.label(handle) or handle._label or handle.label
+            local text = type(raw) == "string" and raw ~= "" and Tr(raw) or nil
+            if text then
+                local level = handle.GetFrameLevel and handle:GetFrameLevel() or 0
+                local clicked = handle == opts.clicked
+                local prev = byGroup[key]
+                if not prev or clicked or (not prev.clicked and level > prev.level) then
+                    local row = { handle = handle, label = text, level = level, clicked = clicked }
+                    if prev then rows[prev.index] = row else rows[#rows + 1] = row end
+                    row.index = prev and prev.index or #rows
+                    byGroup[key] = row
+                end
+            end
+        end
+    end
+    table.sort(rows, function(a, b)
+        if a.clicked ~= b.clicked then return a.clicked end
+        if a.level ~= b.level then return a.level > b.level end
+        return a.label < b.label
+    end)
+    return rows
+end
+
+-- Edit-Mode-style overlap picker for preview handles: when two or more distinct
+-- elements sit under the cursor on a clean left-click, opens a styled picker at
+-- the cursor with live hover-outlines so stacked elements stay easy to select.
+function Interaction.TryOverlapPicker(opts)
+    if not opts or P.Combat() or (IsModifierKeyDown and IsModifierKeyDown()) then return false end
+    if not GetCursorPosition then return false end
+    local cx, cy = GetCursorPosition()
+    if not (cx and cy) then return false end
+    local rows = CollectOverlapRows(opts, cx, cy)
+    if #rows < 2 then return false end
+    local anchor = CursorAnchor(cx, cy) or opts.anchor or opts.clicked
+    if not anchor then return false end
+    if P.S and P.S.CloseStyledContextMenu then P.S.CloseStyledContextMenu(anchor) end
+    local hovered
+    local function SetHover(handle)
+        if hovered == handle then return end
+        if hovered then
+            if opts.hover then opts.hover(hovered, false)
+            else Interaction.Outline(hovered, hovered == opts.selected) end
+        end
+        hovered = handle
+        if hovered then
+            if opts.hover then opts.hover(hovered, true) else Interaction.Outline(hovered, true) end
+        end
+    end
+    P.AnchoredContextMenu(anchor, function(_, menu)
+        menu:CreateTitle(Tr("Select"))
+        for _, row in ipairs(rows) do
+            local entry = menu:CreateRadio(row.label, function() return opts.selected == row.handle end, function()
+                SetHover(nil)
+                if not P.Combat() and opts.select then opts.select(row.handle) end
+            end)
+            if entry and entry.SetOnEnter then entry:SetOnEnter(function() SetHover(row.handle) end) end
+            if entry and entry.SetOnLeave then entry:SetOnLeave(function() SetHover(nil) end) end
+        end
+    end)
+    return true
 end

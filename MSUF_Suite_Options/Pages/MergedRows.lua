@@ -138,9 +138,7 @@ function Editors.numberOff(env, row, spec)
             P.SetMany(mod.id, { [switch] = true, [valueKey] = clamped })
         end })
     Meta(row.box, mod, valueKey, env.sectionId, label, "textinput")
-    if W.SetControlDisabledReason then
-        W.SetControlDisabledReason(row.box, function() return select(2, Enabled(true)) end)
-    end
+    P.EditorChips.BindNumberReason(row, mod, proxy, mod.adapter.KeyFn)
     return y
 end
 
@@ -298,8 +296,9 @@ end
 -- A hidden dependent setting's search result lands on the control that makes it available.
 function MR.HiddenBy(id, record, key, scope)
     if not (record and record.showWhen) then return end
+    local prefix = scope or key:match("^(bar%d+)") or ""
     local suffix = key:match("^bar(%d+)") or (scope or ""):match("^bar(%d+)$") or ""
-    local _, blocker = ShownWhen(id, record.showWhen:gsub("%*", suffix), scope)
+    local _, blocker = ShownWhen(id, record.showWhen:gsub("%*", suffix), prefix)
     return blocker
 end
 
@@ -320,7 +319,7 @@ local function Signature(mod, panel)
             if spec.record and spec.record.showWhen then parts[#parts + 1] = hook(spec, scope) == false and "0" or "1" end
         end
     end
-    return table.concat(parts)
+    return tostring(scope) .. ":" .. table.concat(parts)
 end
 
 -- Page build: after each write the shown panel lays out again when a showWhen row came or went.
@@ -332,7 +331,7 @@ function MR.Watch(ctx, id)
         if not (panel and panel.frame:IsShown()) then return end
         local signature = Signature(mod, panel)
         if panel.shownSignature == signature then return end
-        panel.shownSignature = signature
         mod.allSettings.Layout(ui, panel)
+        panel.shownSignature = signature
     end)
 end

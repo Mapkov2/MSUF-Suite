@@ -245,6 +245,9 @@ local function Element(id, elementID, spec)
         sizeSummary = false,
         order = spec.order or 1000,
         getFrame = Frame,
+        peekFrame = function()
+            if S.states[id].active then return SpecFrame(spec) end
+        end,
         isEnabled = function()
             return S.states[id].active and (not spec.isEnabled or spec.isEnabled())
                 and (supportsPositionLock or not positionLock or not positionLock())
@@ -266,6 +269,7 @@ local function Element(id, elementID, spec)
         element.captureState = spec.nativePosition.capture
         element.restoreState = spec.nativePosition.restore
         element.movePosition = spec.nativePosition.move
+        element.resetPosition = spec.nativePosition.reset
         element.onSessionChanged = spec.nativePosition.onSessionChanged
         local api = API()
         local capabilities = api and api.GetCapabilities and api.GetCapabilities()
@@ -374,15 +378,27 @@ function S.SetEditMode(active)
     -- Movers a refresh created outside Edit Mode register now; the loop below re-applies their module.
     if active then
         for id, state in pairs(S.states) do
-            if state.active and not owners[id] then S.RefreshEditMover(id) end
+            if state.active then S.RefreshEditMover(id) end
         end
     end
     for id in pairs(owners) do
-        if S.states[id].active and S.states[id].editMode ~= active then
-            local instance=S.instances and S.instances[id]
+        local state = S.states[id]
+        if state.active and state.editMode ~= active then
+            local instance = S.instances and S.instances[id]
             -- Own sample frames can hide immediately even when Apply must wait for combat.
-            if not active and instance and instance.HideEditPreview then S.Dispatch(instance.HideEditPreview,instance) end
-            S.Apply(id)
+            if not active and instance and instance.HideEditPreview then S.Dispatch(instance.HideEditPreview, instance) end
+            if instance and instance.OnEditModeChanged then
+                if NS.IsCombatLocked() then
+                    S.Queue(id)
+                else
+                    local completed, applied = NS.Dispatch(NS.Finish, instance.OnEditModeChanged, instance, active)
+                    if completed and applied ~= false then
+                        state.editMode = active
+                    end
+                end
+            else
+                S.Apply(id)
+            end
         end
     end
 end

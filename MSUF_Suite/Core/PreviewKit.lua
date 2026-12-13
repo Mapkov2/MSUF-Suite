@@ -31,7 +31,11 @@ function Kit.NewHost(parent, opts)
     opts = opts or EMPTY
     local host = setmetatable({ opts = opts, frame = opts.frame, pools = {} }, Host)
     host.flush = function()
-        if host.queued then host:Paint(host.reason) end
+        if host.queued and host.active then
+            host:Paint(host.reason)
+        else
+            host.queued, host.reason = false, nil
+        end
     end
     if not host.frame and parent then
         host.frame, host.owned = PixelLayoutRegion(CreateFrame("Frame", nil, parent)), true

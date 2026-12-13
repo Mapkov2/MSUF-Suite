@@ -16,15 +16,12 @@ local enteringMove
 function HostBridge.EnteringToolbarMove() return enteringMove end
 
 local function ReadyMove(menu)
-    local found
     for widget, target in pairs(moveTargets) do
         if target.page == menu.activeKey and widget:IsVisible() and target.owner:IsVisible()
             and (not target.shown or target.shown()) and (not target.enabled or target.enabled()) then
-            if found then return end
-            found = target
+            return target
         end
     end
-    return found
 end
 
 -- Enter the selected mover directly so another host Edit Mode provider cannot take it.

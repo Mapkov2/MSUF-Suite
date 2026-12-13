@@ -88,7 +88,8 @@ local function Decorate(field)
     local reset = P.EditorSettingRows.ResetButton(frame, function()
         if not P.Combat() and data.reset then data.reset(field) end
     end)
-    M.AddTooltip(reset, function() return Tr(data.module == "nameplates" and "Reset to Look" or "Reset to default") end)
+    local hasLook = data.module and P.catalog[data.module] and P.catalog[data.module].look ~= nil
+    M.AddTooltip(reset, function() return Tr(hasLook and "Reset to Look" or "Reset to default") end)
     field.resetButton = reset
     field.flash = frame:CreateTexture(nil, "BACKGROUND")
     field.flash:SetAllPoints(frame)
@@ -251,7 +252,11 @@ local function Light(field)
     local box = field.box
     box:SetFocus()
     box:HighlightText()
-    T.PlayAlpha(field.flash, 0.45, 0, 1.2)
+    if T.PlayNeonFlash then
+        T.PlayNeonFlash(field.frame, "warning", { beacon = true })
+    else
+        T.PlayAlpha(field.flash, 0.45, 0, 1.2)
+    end
     return box, field
 end
 

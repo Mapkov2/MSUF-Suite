@@ -61,9 +61,13 @@ local function MovesWith(frame, region, root, cache)
 end
 
 local function Inside(frame, root)
-    while frame do
-        if frame == root then return true end
-        frame = frame:GetParent()
+    local cursor = frame
+    for _ = 1, 32 do
+        if not cursor then return false end
+        if cursor == root then return true end
+        local parent = cursor:GetParent()
+        if not parent or parent == cursor then return false end
+        cursor = parent
     end
     return false
 end

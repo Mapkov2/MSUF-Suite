@@ -147,7 +147,26 @@ local function Shows(spec, grip, fx, fy, small)
     return useX and useY and freeX and freeY
 end
 
+function Controller:SetSuppressed(hidden)
+    self.suppressed = hidden == true
+    if self.active or not self.grips then return end
+    if self.suppressed then
+        for _, grip in ipairs(self.grips) do
+            if grip:IsShown() then grip:Hide() end
+        end
+    elseif self.handle and self.spec then
+        self:Attach(self.handle)
+    end
+end
+
 function Controller:Attach(handle)
+    if not self._highlightRegistered and self.opts.layer then
+        self._highlightRegistered = true
+        local interaction = P.PreviewInteraction
+        if interaction and interaction.RegisterResizeGrips then
+            interaction.RegisterResizeGrips(self.opts.layer, self)
+        end
+    end
     if self.active and self.active.handle ~= handle then self:Cancel() end
     local spec = handle and handle:IsShown() and self.opts.spec(handle) or nil
     self.handle, self.spec = handle, spec
@@ -161,7 +180,7 @@ function Controller:Attach(handle)
     local small = width and (width < SMALL or height < SMALL)
     local level = handle:GetFrameLevel() + 2
     for _, grip in ipairs(self.grips) do
-        local shown = Shows(spec, grip, fx, fy, small)
+        local shown = not (self.suppressed and not self.active) and Shows(spec, grip, fx, fy, small)
         if shown and grip.anchored ~= handle then
             grip:ClearAllPoints()
             grip:SetPoint("CENTER", handle, grip.point)
@@ -259,7 +278,7 @@ end
 
 local function PaintTag(self, g, limit, look)
     local text = g.spec.text(g.a, g.b)
-    if look then text = Tr("%s · Look"):format(text) end
+    if look then text = Tr("%s · Look", true):format(text) end
     local state = text .. (limit and "!" or "")
     local tag = self.tag
     if tag.value == state then return end
