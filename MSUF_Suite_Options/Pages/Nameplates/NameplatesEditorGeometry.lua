@@ -135,7 +135,7 @@ local function WHSpec(ui, handle, first, second, labelX)
             return w, h, wLimit or hLimit, wLook or hLook
         end,
         text = function(w, h)
-            if wKey and hKey then return Tr("W %d · H %d"):format(math.floor(w + .5), math.floor(h + .5)) end
+            if wKey and hKey then return Tr("W %d · H %d", true):format(math.floor(w + .5), math.floor(h + .5)) end
             return Tr(TAGS[wKey and "W" or "H"]):format(math.floor((wKey and w or h) + .5))
         end,
         write = function(w, h)

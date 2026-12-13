@@ -32,18 +32,21 @@ local function Gates()
             or rule.section == "plateOpacity"
             or rule.section == "threatDetail" or rule.section == "plateIdentity"
             or rule.section == "plateExtraText" or DISPLAY_SECTIONS[rule.section] then
-            if P.NameplatesPreviewState.Setting(P.NameplatesRegistry.ScopeOf(key) or P.NameplatesWorkspace.Kind(), "look") == 2 then
-                return false, P.Tr("Choose a nameplate look other than Blizzard under Look.")
+            local scope = P.NameplatesRegistry.ScopeOf(key) or P.NameplatesWorkspace.Kind()
+            if P.NameplatesPreviewState.Setting(scope, "look") == 2 then
+                return false, P.Tr("Choose a nameplate look other than Blizzard under Look."),
+                    Kinds.Key(scope, "look"), "choice"
             end
         end
         if rule.section == "plateOpacity" then
             local side = key:match("^friendly") and "friendly" or "enemy"
             if not P.Get("nameplates", side) then
-                return false, P.Tr(side == "enemy" and "Skin enemy nameplates" or "Skin friendly nameplates")
+                return false, P.Tr(side == "enemy" and "Skin enemy nameplates" or "Skin friendly nameplates"),
+                    side, false
             end
         end
         if rule.section == "enemyLoadConditions" and not P.Get("nameplates", "enemy") then
-            return false, P.Tr("Skin enemy nameplates")
+            return false, P.Tr("Skin enemy nameplates"), "enemy", false
         end
         if previous then return previous(rule, key) end
         return true

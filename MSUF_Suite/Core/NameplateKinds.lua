@@ -37,18 +37,29 @@ Kinds.LOOK_BLIZZARD = 2
 local keys = {}
 for _, kind in ipairs(Kinds.List) do keys[kind] = {} end
 
+local sub, upper = string.sub, string.upper
 -- The stored key of a split setting for a plate type: the setting's legacy name without its side prefix, behind
 -- the type's name.
 function Kinds.Key(kind, legacy)
     local memo = keys[kind]
     local key = memo[legacy]
     if key then return key end
-    local rest = legacy:match("^auraEnemy(.*)$") or legacy:match("^auraFriendly(.*)$")
-    if rest then
-        key = "aura" .. AURA_TOKEN[kind] .. rest
+    if sub(legacy, 1, 9) == "auraEnemy" then
+        key = "aura" .. AURA_TOKEN[kind] .. sub(legacy, 10)
+    elseif sub(legacy, 1, 12) == "auraFriendly" then
+        key = "aura" .. AURA_TOKEN[kind] .. sub(legacy, 13)
     else
-        rest = legacy:gsub("^enemy", ""):gsub("^friendly", "")
-        key = kind .. rest:gsub("^%l", string.upper)
+        local rest = legacy
+        if sub(rest, 1, 5) == "enemy" then
+            rest = sub(rest, 6)
+        elseif sub(rest, 1, 8) == "friendly" then
+            rest = sub(rest, 9)
+        end
+        if rest ~= "" then
+            key = kind .. upper(sub(rest, 1, 1)) .. sub(rest, 2)
+        else
+            key = kind
+        end
     end
     memo[legacy] = key
     return key
@@ -91,27 +102,48 @@ for _, group in ipairs(NS.NameplateKindData) do
     for legacy in group[2]:gmatch("%S+") do bitsOf[legacy] = group[1] end
 end
 
+local KIND_LIST = Kinds.List
+local KIND_COUNT = #KIND_LIST
+local KIND_BITS, KIND_TWO_BITS = {}, {}
+for i = 1, KIND_COUNT do
+    local bit = Kinds.Bit[KIND_LIST[i]]
+    KIND_BITS[i], KIND_TWO_BITS[i] = bit, bit + bit
+end
+
 -- Calls fn(legacy, kind, key) for every split setting and every plate type it applies to.
 function Kinds.Each(fn)
+    local Key = Kinds.Key
     for legacy, bits in pairs(bitsOf) do
-        for _, kind in ipairs(Kinds.List) do
-            if bits % (Kinds.Bit[kind] * 2) >= Kinds.Bit[kind] then fn(legacy, kind, Kinds.Key(kind, legacy)) end
+        for i = 1, KIND_COUNT do
+            if bits % KIND_TWO_BITS[i] >= KIND_BITS[i] then
+                local kind = KIND_LIST[i]
+                fn(legacy, kind, Key(kind, legacy))
+            end
         end
     end
 end
 
 Kinds.Views = {}
-for _, kind in ipairs(Kinds.List) do Kinds.Views[kind] = {} end
+local viewList = {}
+for i = 1, KIND_COUNT do
+    local view = {}
+    Kinds.Views[KIND_LIST[i]] = view
+    viewList[i] = view
+end
 -- Per plate type: whether it draws with the skin (its look is not Blizzard's); any: some type does.
 Kinds.Skinned = { any = false }
 
 -- Per type, the (legacy name, stored key) pairs whose view value is not the stored value under the same name. Built
 -- once: by the first Resolve, or before it by the Suite Options login preload (NameplatesRegistry.BuildIndexes).
-local plans
+local plans, planList
 function Kinds.BuildPlans()
     if plans then return end
-    plans = {}
-    for _, kind in ipairs(Kinds.List) do plans[kind] = {} end
+    plans, planList = {}, {}
+    for i = 1, KIND_COUNT do
+        local plan = {}
+        plans[KIND_LIST[i]] = plan
+        planList[i] = plan
+    end
     Kinds.Each(function(legacy, kind, key)
         if key ~= legacy then
             local plan = plans[kind]
@@ -122,19 +154,56 @@ end
 
 -- Fills the views from the stored settings. Event-driven: the module's Refresh and the preview call it after the
 -- settings loaded or changed; the view tables keep their identity, so a plate may keep a reference.
+local resolvedKeys, resolvedCount = {}, 0
 function Kinds.Resolve(config)
     if not plans then Kinds.BuildPlans() end
-    local skinned, any = Kinds.Skinned, false
-    for kind, view in pairs(Kinds.Views) do
-        -- A sparse replacement profile can omit a value the old profile supplied.
-        for key in pairs(view) do
-            if config[key] == nil then view[key] = nil end
+    local skinned, any, lookBlizzard = Kinds.Skinned, false, Kinds.LOOK_BLIZZARD
+    local v1, v2, v3, v4 = viewList[1], viewList[2], viewList[3], viewList[4]
+    local count, added = 0, false
+    if KIND_COUNT == 4 then
+        for key, value in pairs(config) do
+            count = count + 1
+            if not resolvedKeys[key] then
+                resolvedKeys[key] = true
+                added = true
+            end
+            v1[key], v2[key], v3[key], v4[key] = value, value, value, value
         end
-        for key, value in pairs(config) do view[key] = value end
-        local plan = plans[kind]
-        for i = 1, #plan, 2 do view[plan[i]] = config[plan[i + 1]] end
-        local styled = view.look ~= Kinds.LOOK_BLIZZARD
-        skinned[kind], any = styled, any or styled
+        -- A sparse replacement profile can omit a value the old profile supplied.
+        -- By pigeonhole, if no key was added and the count matches, the key set is identical.
+        if resolvedCount > 0 and (added or count ~= resolvedCount) then
+            for key in pairs(resolvedKeys) do
+                if config[key] == nil then
+                    resolvedKeys[key] = nil
+                    v1[key], v2[key], v3[key], v4[key] = nil, nil, nil, nil
+                end
+            end
+        end
+    else
+        for key, value in pairs(config) do
+            count = count + 1
+            if not resolvedKeys[key] then
+                resolvedKeys[key] = true
+                added = true
+            end
+            for i = 1, KIND_COUNT do viewList[i][key] = value end
+        end
+        if resolvedCount > 0 and (added or count ~= resolvedCount) then
+            for key in pairs(resolvedKeys) do
+                if config[key] == nil then
+                    resolvedKeys[key] = nil
+                    for i = 1, KIND_COUNT do viewList[i][key] = nil end
+                end
+            end
+        end
+    end
+    resolvedCount = count
+    for i = 1, KIND_COUNT do
+        local view, plan = viewList[i], planList[i]
+        local n = #plan
+        for j = 1, n, 2 do view[plan[j]] = config[plan[j + 1]] end
+        local styled = view.look ~= lookBlizzard
+        skinned[KIND_LIST[i]], any = styled, any or styled
     end
     skinned.any = any
     skinned.hostile = skinned.enemy or skinned.neutral

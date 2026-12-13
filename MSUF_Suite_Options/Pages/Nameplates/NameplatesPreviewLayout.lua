@@ -334,10 +334,22 @@ function Layout.Apply(self, geometryOnly)
     local body, canvas = self.body, self.canvas
     local editing = not self.compact and not self.groupPreviewEnabled
     local width = body:GetWidth() or 0
+    local overlayOpen = P.NameplatesOverlay.IsOpen() == true
+    local compact = self.compact == true
+    local combat = P.Combat() == true
+    local units = P.EditorPreviewUnits(body)
+    if geometryOnly and self._lastGeomWidth == width and self._lastGeomEditing == editing
+        and self._lastGeomOverlay == overlayOpen and self._lastGeomCompact == compact
+        and self._lastGeomCombat == combat and self._lastGeomUnits == units then
+        return
+    end
+    self._lastGeomWidth, self._lastGeomEditing = width, editing
+    self._lastGeomOverlay, self._lastGeomCompact = overlayOpen, compact
+    self._lastGeomCombat, self._lastGeomUnits = combat, units
     local columns = Layout.Columns(width + 2 * PAGE_PAD, body)
     self.columns = columns
     self.centerWidth = editing and columns.preview or width
-    self.inspector:SetShown(editing and not P.NameplatesOverlay.IsOpen())
+    self.inspector:SetShown(editing and not overlayOpen)
     canvas:ClearAllPoints()
     local left = editing and columns.previewX or 0
     canvas:SetPoint("TOPLEFT", body, "TOPLEFT", left, -PlaceToolbar(self, left, editing and columns.preview or width))
@@ -591,14 +603,16 @@ end
 -- whatever the menu's Expand/Compact preference says for other previews.
 local function OpenEditor(ui, retry)
     local expander = ui.expander
-    if not expander or expander.disposed then return end
-    Layout.FitHeight(ui)
-    if expander.expanded or expander:Open("NAMEPLATES_EDITOR") then return end
+    if not expander or expander.disposed then return false end
+    local resized = Layout.FitHeight(ui)
+    if expander.expanded then return resized end
+    if expander:Open("NAMEPLATES_EDITOR") then return true end
     -- A page that does not own its section yet refuses; once it settles, again.
     if not retry then
         local section = ui.body:GetParent()
         C_Timer.After(0, function() if section:IsVisible() then OpenEditor(ui, true) end end)
     end
+    return false
 end
 
 -- A window resize changes the room; the shown editor follows it.
@@ -629,9 +643,10 @@ local function Activate(ui, section, record)
         -- Ownership settling can hide the body before the wrapper shows.
         body:SetFrameLevel(section:GetFrameLevel() + 2)
         body:Show()
+        if not ui.host.active then ui.host:Activate() end
         WatchWindow(ui)
-        OpenEditor(ui)
-        if ui.expander and ui.expander.expanded then ui.expander:Relayout("NAMEPLATES_PREVIEW") end
+        local layoutDone = OpenEditor(ui)
+        if ui.expander and ui.expander.expanded and not layoutDone then ui.expander:Relayout("NAMEPLATES_PREVIEW") end
         body.Refresh()
     end
 end
@@ -639,6 +654,8 @@ end
 function Layout.Attach(ui, section, toolbar, record)
     local body, ctx = ui.body, ui.ctx
     local function Refresh()
+        if not body:IsVisible() or (ctx and ctx.key and M.activeKey and M.activeKey ~= ctx.key) then return end
+        if not ui.host.active then ui.host:Activate() end
         -- Dock callbacks share one preview paint after the host settles its geometry.
         ui:Layout(true)
         ui.pendingDockLayout = true
@@ -649,13 +666,21 @@ function Layout.Attach(ui, section, toolbar, record)
         compact = compact == true
         -- Settings links and header resizing reapply the current presentation.
         -- Keep the selected element and its X/Y input during a reflow.
-        if ui.compact ~= compact then
+        local changed = ui.compact ~= compact
+        if changed then
             ui:CancelDrag(true)
             ui:Select(nil)
             ui.compact = compact
         end
-        -- Refresh's paint waits a frame: leaving the page compacts the editor just before hiding it, which drops that paint.
-        Refresh()
+        -- Leaving the page compacts the editor just before hiding it; drop the paint
+        -- when the section is no longer visible (or when leaving this page).
+        if not section:IsVisible() or not body:IsVisible() or (ctx and ctx.key and M.activeKey and M.activeKey ~= ctx.key) then
+            ui.host:Deactivate()
+            return
+        end
+        if changed or not ui.pendingDockLayout or ui._lastGeomWidth ~= (body:GetWidth() or 0) then
+            Refresh()
+        end
         -- Only leaving the page closes the editor; anything else reopens it.
         if compact and section:IsVisible() then
             C_Timer.After(0, function() if section:IsVisible() then OpenEditor(ui) end end)
@@ -684,6 +709,9 @@ function Layout.Attach(ui, section, toolbar, record)
     body:ApplyCompactPreviewPresentation(expander ~= nil)
     body:SetScript("OnSizeChanged", Refresh)
     body:SetScript("OnShow", Refresh)
+    local function DeactivateHost() ui.host:Deactivate() end
+    if section.HookScript then section:HookScript("OnHide", DeactivateHost) end
+    if ctx.wrapper and ctx.wrapper.HookScript then ctx.wrapper:HookScript("OnHide", DeactivateHost) end
     P.PreviewToolbar.EscapeFits(ui.kit.opts, Layout.View(ui))
     if ctx.AddResizeCallback then
         ctx:AddResizeCallback(function() if section:IsVisible() then Layout.FitHeight(ui) end end)

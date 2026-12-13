@@ -366,6 +366,7 @@ end
 do
     local prefix = "enemy"
     Load("Modes")
+    Load("Geometry")
     p.PlatePrefix, p.PlateScope = function() return prefix end, function() return prefix end
     ns.IsCombatLocked = ns.InCombat
     ns.HostBridge.SharedSlantedBars = function() return true, nil, true, true end
@@ -382,7 +383,11 @@ do
     frame.HealthBarsContainer = { healthBar = hp }
     frame.selectionHighlight, frame.aggroFlash = Frame(hp), Frame(hp)
     hp.deselectedOverlay, hp.selectedBorder = Frame(hp), Frame(hp)
-    function hp:GetWidth() return self.width end
+    local widthReads = 0
+    function hp:GetWidth()
+        widthReads = widthReads + 1
+        return self.width
+    end
     hp.CreateMaskTexture = function(self) return Frame(self) end
     local visual = { fill = Frame(hp), back = Frame(hp) }
     local visuals = {}
@@ -401,6 +406,51 @@ do
     hp.width = 220
     shape.OnLayout(frame)
     assert(fillMask.width == 220 and fillMask.point[2] == firstFill, "layout resize changed the taper relative to the outline")
+    -- A new plate can grow after the initial texture bind, including in combat.
+    -- The mob is full. A 220 mask on a 275 bar would still clip 20% of it.
+    combat, frame.protected = true, false
+    hp.width, firstFill.width = 275, 275
+    shape.OnLayout(frame)
+    assert(fillMask.width == firstFill.width, "combat layout clipped full HP to 80%")
+    local observer
+    for _, child in ipairs(frames) do
+        if child.parent == hp and child.scripts.OnSizeChanged then observer = child end
+    end
+    assert(observer and not hp.scripts.OnSizeChanged, "late native resize needs a Suite-owned width observer")
+    local resize = observer.scripts.OnSizeChanged
+    hp.width, firstFill.width = 300, 300
+    resize(observer, hp.width, hp.height)
+    assert(fillMask.width == 300 and fillMask.point[2] == firstFill, "late native resize left a stale mask")
+    local beforeReads, beforeGeometry, beforeCreated = widthReads, geometry, created
+    for i = 1, 100 do
+        firstFill.width = i * 3
+        resize(observer, hp.width, i)
+    end
+    assert(geometry == beforeGeometry and created == beforeCreated and widthReads == beforeReads,
+        "unchanged width sampled the bar, allocated a frame or repainted the mask")
+    local deferred = 0
+    p.Textures = { RetryShape = function(uf) assert(uf == frame) deferred = deferred + 1 end }
+    frame.protected = true
+    local stableReads = widthReads
+    shape.OnLayout(frame)
+    resize(observer, secret, secret)
+    assert(deferred == 0 and geometry == beforeGeometry and widthReads <= stableReads + 2,
+        "unchanged protected plate requested an unnecessary texture replay")
+    hp.width = 330
+    resize(observer, hp.width, hp.height)
+    shape.OnLayout(frame)
+    assert(deferred == 1 and fillMask.width == 300, "protected resize must wait for the texture replay")
+    frame.protected, fillMask.protected = false, true
+    assert(not Apply() and fillMask.width == 300, "repaint bypassed the mask's own combat protection")
+    frame.protected, fillMask.protected = true, false
+    combat = false
+    assert(Apply() and fillMask.width == 330, "unchanged texture skipped a deferred width")
+    hp.width = secret
+    resize(observer, secret, secret)
+    assert(fillMask.anchor == firstFill, "a withheld width must not clip the fill with a stale measurement")
+    hp.width = 220
+    resize(observer, hp.width, hp.height)
+    assert(fillMask.width == 220 and fillMask.point[2] == firstFill, "public width did not restore the moving taper")
     assert(frame.selectionHighlight.mask == fillMask and frame.aggroFlash.mask == backdropMask
         and hp.deselectedOverlay.mask == backdropMask and hp.selectedBorder.mask == backdropMask,
         "Blizzard selection, flash and dim layers escaped the slanted background")
@@ -439,7 +489,7 @@ do
     assert(Apply(), "the cold texture retry did not bind the newly created plate visual")
     assert(visual.slanted and visual.fill.mask == fillMask and visual.back.mask == backdropMask and visual.slantRim)
     p.Suite = ns
-    p.Geometry = { LevelBadgeShown = function() end }
+    p.Geometry.LevelBadgeShown = function() end
     p.Textures, p.Selection = { HealthBackground = function() end }, { highlights = {} }
     Load("HealthAppearance")
     local function AssertWarmHealthPaint()
@@ -519,6 +569,9 @@ do
     prefix = "friendly"
     assert(Apply() and not back.mask and not secondFill.mask
         and not visual.slanted and not visual.fill.mask and not visual.slantRim.shown)
+    local released = geometry
+    resize(observer, 500, 8)
+    assert(not observer.scripts.OnSizeChanged and geometry == released, "released plate still resizes the old mask")
     assert(not (frame.selectionHighlight.mask or frame.aggroFlash.mask or hp.deselectedOverlay.mask
         or hp.selectedBorder.mask or hover.mask or pattern.mask),
         "a recycled friendly plate kept the slanted overlay masks")
@@ -527,6 +580,7 @@ do
     for _, texture in ipairs(layers) do assert(texture.shown and not texture.mask) end
     prefix = "enemy"
     assert(Apply() and secondFill.mask == fillMask and fillMask.point[2] == secondFill)
+    assert(observer.scripts.OnSizeChanged == resize, "recycled plate did not reuse its resize observer")
     assert(hover.mask == backdropMask and pattern.mask == fillMask,
         "previously created highlights must regain their masks on reuse")
     for _, texture in ipairs(layers) do assert(texture.shown and texture.mask == secondFill.mask) end
@@ -548,6 +602,12 @@ do
     assert(fillMask.point[1] == "BOTTOMLEFT" and fillMask.texture:find("mask_left_up", 1, true)
         and visual.slantRim.texture:find("edge_left_up", 1, true), "left cut was not applied to the fill and rim")
     assert(not hover.mask and pattern.mask == fillMask, "the shared mouseover switch affected the wrong layers")
+    hp.width = 280
+    resize(observer, hp.width, hp.height)
+    assert(fillMask.width == 280 and fillMask.point[1] == "BOTTOMLEFT", "left slant lost its edge on resize")
+    config.slantedDirection = 6
+    assert(shape.Configure(plateSupport.NameplateViews(ns, config)) and Apply())
+    assert(not observer.scripts.OnSizeChanged and fillMask.anchor == secondFill, "double slants do not need a width observer")
     config.slantedDirection = 1
     assert(shape.Configure(plateSupport.NameplateViews(ns, config)) and Apply() and fillMask.point[1] == "BOTTOMRIGHT"
         and backdropMask.texture:find("mask_right_up", 1, true), "the cached mask did not inherit the shared cut")
@@ -565,6 +625,7 @@ do
     assert(shape.Configure(plateSupport.NameplateViews(ns, config)) and Apply())
     assert(back.mask == backdropMask and secondFill.mask == fillMask and fillMask.anchor == hp,
         "rounded progress must be clipped to the same fixed corners as the backdrop")
+    assert(not observer.scripts.OnSizeChanged, "rounded masks must follow the outer bar without a width observer")
     assert(fillMask.slice == "rounded_mask_2" and visual.slantRim.slice == "rounded_edge_2"
         and hover.mask == backdropMask and pattern.mask == fillMask, "rounded media missed a cached surface")
     strength = 5

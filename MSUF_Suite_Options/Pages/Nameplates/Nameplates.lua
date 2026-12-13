@@ -488,7 +488,7 @@ local function Build(ctx)
     local builder = P.W.PageBuilder(ctx)
     local Workspace = P.NameplatesWorkspace
     local ui = Workspace.Header(ctx, builder)
-    local preview = P.BuildNameplatesPreview(ctx, builder, {})
+    local preview = P.BuildNameplatesPreview(ctx, builder, {}, ui ~= nil)
     -- One editor: parts, inspector and preview (the shared editor shell,
     -- Menu/EditorShell.lua; the preview editor lays out its own columns). The
     -- accordion sections are no longer built; search hits and links go

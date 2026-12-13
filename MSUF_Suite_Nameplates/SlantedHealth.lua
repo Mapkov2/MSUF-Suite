@@ -165,15 +165,78 @@ function Slant.AcquireOverlay(uf, health, key, create)
     P.Textures.RetryShape(uf)
 end
 
+local function CanShape(uf, health, state)
+    if not NS.InCombat() then return true end
+    local writable = P.Geometry.CombatWritable
+    return writable(uf) and writable(health) and (not state or writable(state.fillMask))
+end
+
+-- The native bar can widen after the texture bind, including on a pooled
+-- plate in combat. Only a one-sided cut has an explicit, full-bar width.
+local function FitWidth(state, uf, health)
+    if not state.active or not state.fill or state.pending then return end
+    if not state.writable(health) then
+        state.pending = true
+        P.Textures.RetryShape(uf)
+        return
+    end
+    -- A resize notification can be stale. Compare the bar itself before
+    -- checking protection or requesting a combat-end replay.
+    local width = health:GetWidth()
+    if not NS.Finite(width) or width <= 0 then width = nil end
+    if width == state.fillWidth then return end
+    if not CanShape(uf, health, state) then
+        state.pending = true
+        P.Textures.RetryShape(uf)
+        return
+    end
+    if width and state.fillWidth then
+        state.fillMask:SetWidth(width)
+        state.fillWidth = width
+    else
+        -- Only transitions to/from an unreadable width need new anchors.
+        Style.FitShapeFillMask(state, health, state.fill)
+    end
+end
+
+local function OnWidthChanged(child, width)
+    local state = child.shape
+    if not state or NS.Finite(width) and width == state.fillWidth then return end
+    FitWidth(state, child.unitFrame, child.bar)
+end
+
+-- Follow the outer bar, never the moving HP texture. Keep one child per
+-- bar across leases, with no script while released or using anchored masks.
+local function ObserveWidth(state, uf, health, active)
+    local child, direction = state.observer, state.direction
+    if not active or type(direction) == "table" or direction == "BOTH_DOWN" or direction == "BOTH_UP" then
+        if child and child.shape then
+            child.shape, child.unitFrame = nil, nil
+            child:SetScript("OnSizeChanged", nil)
+        end
+        return
+    end
+    if not child then
+        child = CreateFrame("Frame", nil, health)
+        state.observer, child.bar = child, health
+        child:SetHeight(1)
+        child:SetPoint("TOPLEFT", health, "TOPLEFT")
+        child:SetPoint("TOPRIGHT", health, "TOPRIGHT")
+    end
+    child.unitFrame = uf
+    if not child.shape then
+        child.shape = state
+        child:SetScript("OnSizeChanged", OnWidthChanged)
+    end
+end
+
 function Slant.OnLayout(uf)
     if not Slant.enabled then return end
     local bars = uf.HealthBarsContainer
     local health = bars and bars.healthBar
     if not NS.Public(health) or not health then return end
     local state = states[health]
-    if state and state.active and state.fill and not NS.InCombat() and state.writable(health) then
-        Style.FitShapeFillMask(state, health, state.fill)
-    end
+    if state and state.observer and state.observer.shape then FitWidth(state, uf, health) end
 end
 
 function Slant.FillMask(health)
@@ -203,10 +266,7 @@ function Slant.Apply(uf, health, styled, writable, reset, visuals)
     if state and not state.pending and not state.visualPending and not reset and state.active == (enabled == true)
         and state.direction == plan.direction and state.hover == plan.hover
         and state.fill == fill and state.back == back then return true end
-    if NS.InCombat() then
-        local protected = uf:IsProtected()
-        if not NS.Public(protected) or protected ~= false then return false end
-    end
+    if not CanShape(uf, health, state) then return false end
     if not state then
         state = NewMask(health, writable, plan.direction)
         state.fillMask = Style.CreateShapeMask(health, plan.direction)
@@ -222,6 +282,7 @@ function Slant.Apply(uf, health, styled, writable, reset, visuals)
     state.pending = not (healthDone and chromeDone)
     if state.pending then return false end
     local active = enabled == true
+    ObserveWidth(state, uf, health, active)
     if state.active ~= active then
         state.active = active
         local colors = P.AuraColors

@@ -261,20 +261,22 @@ local SIDE_REASONS = { enemy = "Skin enemy nameplates", friendly = "Skin friendl
 local OUTLINE_FIELDS = { Size = true, Style = true, Color = true }
 
 -- The reason a key of a plate type cannot be edited now (its own settings: outline, highlights, cast width), or nil.
-local function OwnReason(key, rule, scope)
+local function OwnReason(key, rule, scope, side)
     local Style, Stored = P.Suite.NameplateStyle, P.NameplatesRegistry.Stored
     local field = key:match("^" .. scope .. "Border(%u%a*)$")
     if field and OUTLINE_FIELDS[field] and not Style.CustomOutlineEnabled(P.S.Config(ID), scope) then
-        return Tr("Choose %s for \"%s\"."):format(Tr("Custom"), Tr("Frame outline"))
+        local outlineKey = side and P.Suite.NameplateKinds.Key(scope, side .. "OutlineMode")
+        return Tr("Choose %s for \"%s\"."):format(Tr("Custom"), Tr("Frame outline")), outlineKey, "choice"
     end
     local base = key:sub(#scope + 1)
     local border = base == "SelectionTargetColor" and not P.Get(ID, Stored(scope, "enemyHighlightTarget")) and "Target border"
         or base == "SelectionFocusColor" and not P.Get(ID, Stored(scope, "enemyHighlightFocus")) and "Focus border"
     if border and P.Get(ID, Stored(scope, "enemySelectionBorder")) ~= 2 then
-        return Tr("Turn on %s, or choose %s for \"%s\"."):format(Tr(border), Tr("Custom colors"), Tr("Target and focus border"))
+        return Tr("Turn on %s, or choose %s for \"%s\"."):format(Tr(border), Tr("Custom colors"), Tr("Target and focus border")),
+            Stored(scope, "enemySelectionBorder"), "choice"
     end
     if rule.castWidthMode and P.Get(ID, scope .. "CastWidthMode") ~= rule.castWidthMode then
-        return Tr("Select the matching Width mode.")
+        return Tr("Select the matching Width mode."), scope .. "CastWidthMode", "choice"
     end
 end
 
@@ -285,11 +287,13 @@ P.Gates[ID] = function(rule, key)
     if rule.section == "plateNameOnly" then skin = SIDES[key:match("^(%l%a*)CenterName$")] end
     if rule.section == "highlightBorders" then skin = true end
     if rule.section == "frameOutline" then skin = side end
-    local reason = scope and OwnReason(key, rule, scope)
-    if reason then return false, reason end
+    if scope then
+        local reason, needKey, isOff = OwnReason(key, rule, scope, side)
+        if reason then return false, reason, needKey, isOff end
+    end
     if scope and key == scope .. "HighlightAggroColor"
         and not P.Suite.NameplateStyle.AggroHighlightEnabled(P.NameplatesPreviewState.View(scope)) then
-        return false, Tr("Turn on \"%s\" to change this."):format(Tr("Aggro"))
+        return false, Tr("Turn on \"%s\" to change this."):format(Tr("Aggro")), scope .. "HighlightAggro", false
     end
     if rule.section and rule.section:match("^auraEnemy") then skin = "enemy" end
     if rule.section and rule.section:match("^auraFriendly") then skin = "friendly" end
@@ -304,11 +308,14 @@ P.Gates[ID] = function(rule, key)
         return false, Tr("Requires MSUF Icon Skins.")
     end
     if not skin or ANY_LOOK[key] then return true end
-    if P.NameplatesPreviewState.Setting(scope or Workspace.Kind(), "look") == LOOK_BLIZZARD then return false, Tr(LOOK_REASON) end
+    local activeScope = scope or Workspace.Kind()
+    if P.NameplatesPreviewState.Setting(activeScope, "look") == LOOK_BLIZZARD then
+        return false, Tr(LOOK_REASON), P.Suite.NameplateKinds.Key(activeScope, "look"), "choice"
+    end
     -- Target arrows can also show on friendly plates (their settings follow the enemy switch).
     local arrows = scope and key:sub(#scope + 1):find("^Target")
     if skin ~= true and not P.Get(ID, skin) and not arrows then
-        return false, Tr("Turn on \"%s\" to change this."):format(Tr(SIDE_REASONS[skin]))
+        return false, Tr("Turn on \"%s\" to change this."):format(Tr(SIDE_REASONS[skin])), skin, false
     end
     return true
 end
@@ -369,8 +376,12 @@ end
 
 -- After the editor exists: show the plate type chosen last.
 function Workspace.Finish(ui, preview)
-    if not ui then return end
+    if not ui then
+        if preview and not preview._painted then preview:Paint() end
+        return
+    end
     if preview then preview.workspace, ui.preview = ui, preview end
     Workspace.Select(ui, current)
+    if preview and not preview._painted then preview:Paint() end
     ui.building = nil
 end

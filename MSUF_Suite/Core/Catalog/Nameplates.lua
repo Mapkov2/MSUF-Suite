@@ -603,9 +603,10 @@ local function AddTextDisplayRules()
     textDisplay[#textDisplay + 1] = B.Number("enemyPowerTextOffsetY", "Power text Y", 0, -POSITION_LIMIT, POSITION_LIMIT)
     textDisplay[#textDisplay + 1] = B.Color("enemyPowerTextColor", "Power text color", "ffffff")
     B.Section(id, "plateTextDisplay", "Text", textDisplay)
+    local textLookReq = { key = "look", values = { [1] = true, [3] = true, [4] = true } }
     for _, rule in ipairs(textDisplay) do
         local key = rule.key
-        rule.requiresChoice = { key = "look", values = { [1] = true, [3] = true, [4] = true } }
+        rule.requiresChoice = textLookReq
         if key == "enemyPowerTextVisible" then rule.enableKey = "enemyPowerEnabled"
         elseif key:match("^enemyPowerText") and not rule.enableKey then rule.enableKey = "enemyPowerTextVisible" end
     end
@@ -614,11 +615,12 @@ AddTextDisplayRules()
 
 local function AddCastPresentationRules()
     local cast = {}
+    local castEnabledReq = { key = "enemyCastEnabled", values = { [1] = true, [2] = true } }
     for _, side in ipairs({ "enemy", "friendly" }) do
         local prefix = side .. "Cast"
         local function Add(rule, enable)
             rule.enableKey = enable or side
-            rule.requiresChoice = { key = "enemyCastEnabled", values = { [1] = true, [2] = true } }
+            rule.requiresChoice = castEnabledReq
             cast[#cast + 1] = rule
         end
         Add(B.Choice(prefix .. "WidthMode", "Width mode", 1, { "Nameplate width plus adjustment", "Same as health bar", "Manual width" }))

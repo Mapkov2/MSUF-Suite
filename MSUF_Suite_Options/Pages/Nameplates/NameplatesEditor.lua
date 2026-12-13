@@ -146,10 +146,24 @@ function Editor:RefreshSelection(inPaint)
     if not inPaint and State().Refresh(self) and not self.dragging then return self:Paint() end
     local selected = self.body._selectedHandle
     local def = Elements.Current(self)
-    for _, handle in ipairs(self.handles) do
-        handle.outline(0, "4ebaff")
-        P.PreviewInteraction.Outline(handle, handle == selected)
+    local prevOutlined = self._outlinedHandle
+    if inPaint or not self._outlinesReady then
+        self._outlinesReady = true
+        for _, handle in ipairs(self.handles) do
+            handle.outline(0, "4ebaff")
+            P.PreviewInteraction.Outline(handle, handle == selected)
+        end
+    elseif prevOutlined ~= selected then
+        if prevOutlined and prevOutlined.outline then
+            prevOutlined.outline(0, "4ebaff")
+            P.PreviewInteraction.Outline(prevOutlined, false)
+        end
+        if selected and selected.outline then
+            selected.outline(0, "4ebaff")
+            P.PreviewInteraction.Outline(selected, true)
+        end
     end
+    self._outlinedHandle = selected
     if SB then SB.Refresh(self.body) end
     if self.selectionDef ~= def then
         self.selectionDef = def
@@ -298,18 +312,7 @@ local function InDungeon()
         and inInstance == true and (instanceType == "party" or instanceType == "raid" or instanceType == "scenario")
 end
 
-function Editor:Paint()
-    local pendingLayout = self.pendingDockLayout
-    self.pendingDockLayout = nil
-    if self.dragging or self.panning then
-        if pendingLayout then self:Layout() end
-        return
-    end
-    if self.compact or self.groupPreviewEnabled then self.forceCastDemo = nil end
-    self.painting = true
-    State().Refresh(self)
-    self.inDungeon = InDungeon()
-    State().BeginPaint(self)
+local function PaintBody(self)
     if not P.NameplatesMultiPreview.Paint(self) then
         for _, render in ipairs(self.renderers) do render() end
     end
@@ -332,6 +335,30 @@ function Editor:Paint()
         Layout.Samples(self)
     end
     Layout.UpdateViewport(self)
+end
+
+function Editor:Paint()
+    if self.EnsureSample then self:EnsureSample(self.sampleKind) end
+    self._painted = true
+    local pendingLayout = self.pendingDockLayout
+    self.pendingDockLayout = nil
+    if self.dragging or self.panning then
+        if pendingLayout then self:Layout() end
+        return
+    end
+    if self.host then self.host.queued, self.host.reason = false, nil end
+    if self.compact or self.groupPreviewEnabled then self.forceCastDemo = nil end
+    self.painting = true
+    State().Refresh(self)
+    self.inDungeon = InDungeon()
+    State().BeginPaint(self)
+    local dispatch = P.Suite.Dispatch
+    if dispatch then
+        dispatch(PaintBody, self)
+    else
+        PaintBody(self)
+    end
+    State().EndPaint()
     self.painting = nil
     P.NameplatesPreviewMotion.Refresh(self)
 end
@@ -414,6 +441,7 @@ function Editor:ShowSample(kind, scope)
     scope = scope or kind
     if self.sampleKind == kind and self.scope == scope then return end
     self.sampleKind, self.scope = kind, scope
+    if self.EnsureSample then self:EnsureSample(kind) end
     self.friendlyElite = scope == "friendlyNpc"
     for _, handle in ipairs(self.handles) do self:Rekey(handle) end
     self.statusSample, self.allStatusSamples, self.opacitySample = nil, nil, nil
@@ -610,12 +638,28 @@ end
 -- The kit host and its handles: lifecycle and drag, select, nudge and commit.
 local function BuildKit(ui)
     local body = ui.body
-    ui.host = Kit.NewHost(nil, { frame = body, paint = function() ui:Paint() end })
+    ui.host = Kit.NewHost(nil, { frame = body, paint = function()
+        if ui.ctx and ui.ctx.key and M.activeKey and M.activeKey ~= ui.ctx.key then
+            ui.host:Deactivate()
+            return
+        end
+        ui:Paint()
+    end })
     ui.bindings = { ownerName = "MSUF_SuiteNameplatesPreview_NudgeOwner", activeName = "MSUF_SuiteNameplatesPreview_ActiveNudgeBox",
         buttonPrefix = "MSUF_SuiteNameplatesPreview_Nudge" }
     ui.kit = P.PreviewInteraction.Handles(ui.host, {
         owner = body, bindings = ui.bindings, pixels = true, manualDrag = true, ownsCommitPaint = true,
         pointerHeld = function() return IsMouseButtonDown("LeftButton") end,
+        overlap = {
+            label = function(handle) return handle._label end,
+            groupKey = function(handle) return handle._key or handle end,
+            interactive = CanEdit,
+            select = function(handle) ui:Select(handle) end,
+            hover = function(handle, entering)
+                Ghosts.Hover(ui, handle, entering)
+                P.ElementList.Link(ui.elementPanel, entering and Elements.ForHandle(handle) or nil)
+            end,
+        },
         escape = function()
             ui.inspectedKey = nil
             ui:CancelDrag()
@@ -742,13 +786,18 @@ function Editor.Create(ctx, builder, sections)
     Geometry().Attach(ui)
     P.NameplatesElementPanel.Build(ui)
     P.NameplatesInspector.Build(ui)
+    if P.PreviewInteraction and P.PreviewInteraction.AttachHighlightAutoHide then
+        P.PreviewInteraction.AttachHighlightAutoHide(ctx, canvas, ui.inspector, { surfaces = { stage, body } })
+    end
     ui.toolbar = toolbar
     BuildInput(ui)
     P.NameplatesPreviewLayout.Attach(ui, section, toolbar, record)
     TrackCombat(ui)
     ui:Layout()
     M.TrackRefresh(ctx, function()
-        if body:IsVisible() and not ui.host.active then ui.host:Activate() end
+        State().Invalidate()
+        if not body:IsVisible() or (ctx and ctx.key and M.activeKey and M.activeKey ~= ctx.key) then return end
+        if not ui.host.active then ui.host:Activate() end
         ui.host:Request("settings")
     end)
     return ui

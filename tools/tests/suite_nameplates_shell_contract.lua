@@ -798,34 +798,11 @@ do
     assert(type(MenuClick) == "function", "the host bridge has no menu click")
     P.HM.PlayMenuClickSound = function() clicks = clicks + 1 end
     size.header:GetScript("OnClick")(size.header)
-    assert(not size.open and (size.count:GetText() or ""):find("1 changed", 1, true) and size.summary:GetText() ~= "",
-        "a closed group does not say what changed")
+    assert(not size.open and (size.count:GetText() or ""):find("1 changed", 1, true) and size.summary == nil,
+        "a closed group should show its changed count without a folded summary line")
     size.header:GetScript("OnClick")(size.header)
     P.HM.PlayMenuClickSound = MenuClick
     assert(clicks == 2, ("folding played %d clicks for 2 folds"):format(clicks))
-    -- A closed group's summary (its first three listed settings) follows a change.
-    local probe, probeGroup
-    for _, group in ipairs(AllSettings.Current(preview).order) do
-        local listed = 0
-        for _, spec in ipairs(group.plan) do
-            local key = spec.keys[1]
-            local rule = not spec.note and not spec.overlay and Rows.Rule(key)
-            if rule and not rule.color and listed < 3 then
-                listed = listed + 1
-                if not probe and type(P.Get(ID, key)) == "boolean" then probe, probeGroup = key, group end
-            end
-        end
-    end
-    assert(probe and probeGroup.style == "fold", "the castbar has no closed-group summary to follow")
-    if probeGroup.open then probeGroup.header:GetScript("OnClick")(probeGroup.header) end
-    local summary, value = probeGroup.summary:GetText(), P.Get(ID, probe)
-    P.Set(ID, probe, not value)
-    mw:RunTimers(200)
-    AllSettings.Refresh(preview)
-    assert(probeGroup.summary:GetText() ~= summary, "a closed group's summary stayed stale after a setting changed")
-    P.Set(ID, probe, value)
-    mw:RunTimers(200)
-    probeGroup.header:GetScript("OnClick")(probeGroup.header)
     local row = AllSettings.Current(preview).rowByKey[KEY]
     assert(row.dot:GetObjectType() == "Texture" and row.dot:IsShown(), "the changed dot is not a texture")
     P.Set(ID, KEY, look)

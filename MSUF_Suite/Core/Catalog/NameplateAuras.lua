@@ -125,122 +125,191 @@ local P = {
     list = Proto(B.String("", "", "", Model.LIST_BYTES), nil, { hidden = true, ids = true }),
 }
 
-local function Make(proto, key, label, default, enableKey, requiresChoice)
-    local rule = Derive(proto, key, default)
-    rule.label = label
-    if enableKey then rule.enableKey = enableKey end
-    if requiresChoice then rule.requiresChoice = requiresChoice end
-    return rule
-end
+local CLICKTHROUGH_FMT = NS.Text("%s: %s")
+local CLICKTHROUGH_LABEL = NS.Text("Let clicks pass through nameplate auras")
+local LIST_FMT = NS.Text("%s aura IDs (%s)")
+local PROTO_METAS = {}
 
-local function ClickthroughRule(prefix, name)
-    return Make(P.clickthrough, prefix .. "Clickthrough",
-        NS.Text("%s: %s"):format(name, NS.Text("Let clicks pass through nameplate auras")))
-end
-
-local function SetupRules(scope, container, prefix, L)
-    local dots = container.kind == "dots"
-    local fixed = { key = prefix .. "Display", values = FIXED_VALUES }
-    local setup = { Make(P.visible, prefix .. "Visible", L("%s enabled")) }
-    if not dots then setup[#setup + 1] = Make(P.name, prefix .. "Name", L("%s container name")) end
-    setup[#setup + 1] = Make(P.auraType, prefix .. "Type", L("%s aura type"), scope.helpful and 1 or 2)
-    setup[#setup + 1] = Make(P.display, prefix .. "Display", L("%s display"), dots and 1 or 2)
-    if dots and not scope.helpful then
-        setup[#setup + 1] = Make(P.source, prefix .. "Source", L("%s tracked DoT selection"))
+local function BindProto(proto, labelFmt, enableRole, reqRole, clientLabel)
+    local translated = labelFmt and NS.Text(labelFmt) or nil
+    local function LabelOf(ctx)
+        if translated then return translated:format(ctx.name) end
+        if clientLabel then return LIST_FMT:format(ctx.name, clientLabel) end
+        return CLICKTHROUGH_FMT:format(ctx.name, CLICKTHROUGH_LABEL)
     end
-    setup[#setup + 1] = Make(P.hideDup, prefix .. "HideDuplicates", L("%s hide duplicate auras"), nil, prefix .. "Visible")
-    setup[#setup + 1] = Make(P.missing, prefix .. "Missing", L("%s missing auras faded"), dots, nil, fixed)
-    setup[#setup + 1] = Make(P.missingAlpha, prefix .. "MissingAlpha", L("%s placeholder opacity (%%)"), nil,
-        prefix .. "Missing", fixed)
+    local mt = B.ContextMeta(proto, "_c", {
+        section = "prefix", sectionTitle = "name",
+        label = LabelOf, enableKey = enableRole, requiresChoice = reqRole,
+    })
+    PROTO_METAS[proto] = mt
+    return mt
+end
+
+local function Make(proto, key, ctx, default)
+    local rule = { key = key, _c = ctx }
+    if default ~= nil and default ~= proto.default then rule.default = default end
+    return setmetatable(rule, PROTO_METAS[proto])
+end
+
+BindProto(P.clickthrough, nil, "visible")
+BindProto(P.nativeScale, "%s icon size (%%)")
+BindProto(P.nativeLayer, "%s layer")
+BindProto(P.nativeAlpha, "%s opacity (%%)")
+BindProto(P.visible, "%s enabled")
+BindProto(P.name, "%s container name", "visible")
+BindProto(P.auraType, "%s aura type", "visible")
+BindProto(P.display, "%s display", "visible")
+BindProto(P.source, "%s tracked DoT selection", "visible")
+BindProto(P.hideDup, "%s hide duplicate auras", "visible")
+BindProto(P.missing, "%s missing auras faded", "visible", "fixed")
+BindProto(P.missingAlpha, "%s placeholder opacity (%%)", "missing", "fixed")
+BindProto(P.anchor, "%s anchor", "visible")
+BindProto(P.growth, "%s growth direction", "visible")
+BindProto(P.maxIcons, "%s maximum icons", "visible")
+BindProto(P.size, "%s icon size", "visible")
+BindProto(P.heightPct, "%s icon height (%%)", "visible")
+BindProto(P.perRow, "%s icons per row", "visible")
+BindProto(P.gap, "%s icon spacing", "visible")
+BindProto(P.layer, "%s layer", "visible")
+BindProto(P.offsetX, "%s X", "visible")
+BindProto(P.offsetY, "%s Y", "visible")
+BindProto(P.sort, "%s sorting", "visible", "flow")
+BindProto(P.order, "%s sort order", "visible", "flow")
+BindProto(P.onlyMine, "%s only my auras", "visible")
+BindProto(P.hidePerm, "%s hide permanent auras", "visible")
+BindProto(P.maxDur, "%s maximum duration (seconds)", "visible")
+BindProto(P.iconSkin, "%s use MSUF icon skin", "visible")
+BindProto(P.pandemic, "%s pandemic state", "visible")
+BindProto(P.zoom, "%s icon zoom (%%)", "visible")
+BindProto(P.alpha, "%s opacity (%%)", "visible")
+BindProto(P.tooltip, "%s tooltip", "visible")
+BindProto(P.padding, "%s lane spacing", "visible")
+BindProto(P.dispel, "%s dispel-type border", "visible")
+BindProto(P.stackText, "%s stack count", "visible")
+BindProto(P.stackPoint, "%s stack anchor", "st")
+BindProto(P.stackSize, "%s stack size", "st")
+BindProto(P.timeText, "%s cooldown text", "visible")
+BindProto(P.timeDec, "%s cooldown decimals below seconds", "tt")
+BindProto(P.timePoint, "%s cooldown anchor", "tt")
+BindProto(P.timeSize, "%s cooldown text size", "tt")
+BindProto(P.stackX, "%s stack text X", "st")
+BindProto(P.stackY, "%s stack text Y", "st")
+BindProto(P.timeX, "%s cooldown text X", "tt")
+BindProto(P.timeY, "%s cooldown text Y", "tt")
+BindProto(P.swipe, "%s cooldown swipe", "visible")
+BindProto(P.swipeDir, "%s swipe direction", "sw")
+BindProto(P.durBar, "%s duration bar", "visible")
+BindProto(P.durBarDisp, "%s duration bar display", "db")
+BindProto(P.durBarH, "%s duration bar height", "db")
+BindProto(P.durBarPos, "%s duration bar position", "db")
+BindProto(P.durBarDir, "%s duration bar direction", "db")
+BindProto(P.durBarCol, "%s duration bar color", "db")
+
+local LIST_PROTOS = {}
+for _, client in ipairs(Model.Clients) do
+    local listProto = Derive(P.list, "")
+    listProto.client = client.client
+    BindProto(listProto, nil, "visible", nil, NS.Text(client.label))
+    LIST_PROTOS[client.id] = listProto
+end
+
+local function SetupRules(scope, container, prefix, ctx)
+    local dots = container.kind == "dots"
+    local setup = { Make(P.visible, prefix .. "Visible", ctx) }
+    if not dots then setup[#setup + 1] = Make(P.name, prefix .. "Name", ctx) end
+    setup[#setup + 1] = Make(P.auraType, prefix .. "Type", ctx, scope.helpful and 1 or 2)
+    setup[#setup + 1] = Make(P.display, prefix .. "Display", ctx, dots and 1 or 2)
+    if dots and not scope.helpful then
+        setup[#setup + 1] = Make(P.source, prefix .. "Source", ctx)
+    end
+    setup[#setup + 1] = Make(P.hideDup, prefix .. "HideDuplicates", ctx)
+    setup[#setup + 1] = Make(P.missing, prefix .. "Missing", ctx, dots)
+    setup[#setup + 1] = Make(P.missingAlpha, prefix .. "MissingAlpha", ctx)
     return setup
 end
 
-local function LayoutRules(container, prefix, L)
+local function LayoutRules(container, prefix, ctx)
     return {
-        Make(P.anchor, prefix .. "Anchor", L("%s anchor"), container.anchor or 2),
-        Make(P.growth, prefix .. "Growth", L("%s growth direction"), container.growth or 1),
-        Make(P.maxIcons, prefix .. "Max", L("%s maximum icons")),
-        Make(P.size, prefix .. "Size", L("%s icon size")),
-        Make(P.heightPct, prefix .. "HeightPercent", L("%s icon height (%%)")),
-        Make(P.perRow, prefix .. "PerRow", L("%s icons per row")),
-        Make(P.gap, prefix .. "Gap", L("%s icon spacing")),
-        Make(P.layer, prefix .. "Layer", L("%s layer")),
-        Make(P.offsetX, prefix .. "OffsetX", L("%s X")),
-        Make(P.offsetY, prefix .. "OffsetY", L("%s Y"), container.y),
+        Make(P.anchor, prefix .. "Anchor", ctx, container.anchor or 2),
+        Make(P.growth, prefix .. "Growth", ctx, container.growth or 1),
+        Make(P.maxIcons, prefix .. "Max", ctx),
+        Make(P.size, prefix .. "Size", ctx),
+        Make(P.heightPct, prefix .. "HeightPercent", ctx),
+        Make(P.perRow, prefix .. "PerRow", ctx),
+        Make(P.gap, prefix .. "Gap", ctx),
+        Make(P.layer, prefix .. "Layer", ctx),
+        Make(P.offsetX, prefix .. "OffsetX", ctx),
+        Make(P.offsetY, prefix .. "OffsetY", ctx, container.y),
     }
 end
 
-local function BehaviorRules(container, prefix, L)
-    local flow = { key = prefix .. "Display", values = FLOW_VALUES }
+local function BehaviorRules(container, prefix, ctx)
     return {
-        Make(P.sort, prefix .. "Sort", L("%s sorting"), nil, nil, flow),
-        Make(P.order, prefix .. "Order", L("%s sort order"), nil, nil, flow),
-        Make(P.onlyMine, prefix .. "OnlyMine", L("%s only my auras"), container.kind == "dots"),
-        Make(P.hidePerm, prefix .. "HidePermanent", L("%s hide permanent auras")),
-        Make(P.maxDur, prefix .. "MaxDuration", L("%s maximum duration (seconds)")),
+        Make(P.sort, prefix .. "Sort", ctx),
+        Make(P.order, prefix .. "Order", ctx),
+        Make(P.onlyMine, prefix .. "OnlyMine", ctx, container.kind == "dots"),
+        Make(P.hidePerm, prefix .. "HidePermanent", ctx),
+        Make(P.maxDur, prefix .. "MaxDuration", ctx),
     }
 end
 
-local function StyleRules(prefix, L, name)
-    local st, tt, sw, db = prefix .. "StackText", prefix .. "TimeText", prefix .. "Swipe", prefix .. "DurationBar"
+local function StyleRules(prefix, ctx)
     return {
-        Make(P.iconSkin, prefix .. "IconSkin", L("%s use MSUF icon skin")),
-        Make(P.pandemic, prefix .. "Pandemic", L("%s pandemic state")),
-        Make(P.zoom, prefix .. "Zoom", L("%s icon zoom (%%)")),
-        Make(P.alpha, prefix .. "Alpha", L("%s opacity (%%)")),
-        Make(P.tooltip, prefix .. "Tooltip", L("%s tooltip")),
-        ClickthroughRule(prefix, name),
-        Make(P.padding, prefix .. "Padding", L("%s lane spacing")),
-        Make(P.dispel, prefix .. "Dispel", L("%s dispel-type border")),
-        Make(P.stackText, st, L("%s stack count")),
-        Make(P.stackPoint, prefix .. "StackPoint", L("%s stack anchor"), nil, st),
-        Make(P.stackSize, prefix .. "StackSize", L("%s stack size"), nil, st),
-        Make(P.timeText, tt, L("%s cooldown text")),
-        Make(P.timeDec, prefix .. "TimeDecimals", L("%s cooldown decimals below seconds"), nil, tt),
-        Make(P.timePoint, prefix .. "TimePoint", L("%s cooldown anchor"), nil, tt),
-        Make(P.timeSize, prefix .. "TimeSize", L("%s cooldown text size"), nil, tt),
-        Make(P.stackX, prefix .. "StackX", L("%s stack text X"), nil, st),
-        Make(P.stackY, prefix .. "StackY", L("%s stack text Y"), nil, st),
-        Make(P.timeX, prefix .. "TimeX", L("%s cooldown text X"), nil, tt),
-        Make(P.timeY, prefix .. "TimeY", L("%s cooldown text Y"), nil, tt),
-        Make(P.swipe, sw, L("%s cooldown swipe")),
-        Make(P.swipeDir, prefix .. "SwipeDirection", L("%s swipe direction"), nil, sw),
-        Make(P.durBar, db, L("%s duration bar")),
-        Make(P.durBarDisp, prefix .. "DurationBarDisplay", L("%s duration bar display"), nil, db),
-        Make(P.durBarH, prefix .. "DurationBarHeight", L("%s duration bar height"), nil, db),
-        Make(P.durBarPos, prefix .. "DurationBarPosition", L("%s duration bar position"), nil, db),
-        Make(P.durBarDir, prefix .. "DurationBarDirection", L("%s duration bar direction"), nil, db),
-        Make(P.durBarCol, prefix .. "DurationBarColor", L("%s duration bar color"), nil, db),
+        Make(P.iconSkin, prefix .. "IconSkin", ctx),
+        Make(P.pandemic, prefix .. "Pandemic", ctx),
+        Make(P.zoom, prefix .. "Zoom", ctx),
+        Make(P.alpha, prefix .. "Alpha", ctx),
+        Make(P.tooltip, prefix .. "Tooltip", ctx),
+        Make(P.clickthrough, prefix .. "Clickthrough", ctx),
+        Make(P.padding, prefix .. "Padding", ctx),
+        Make(P.dispel, prefix .. "Dispel", ctx),
+        Make(P.stackText, ctx.st, ctx),
+        Make(P.stackPoint, prefix .. "StackPoint", ctx),
+        Make(P.stackSize, prefix .. "StackSize", ctx),
+        Make(P.timeText, ctx.tt, ctx),
+        Make(P.timeDec, prefix .. "TimeDecimals", ctx),
+        Make(P.timePoint, prefix .. "TimePoint", ctx),
+        Make(P.timeSize, prefix .. "TimeSize", ctx),
+        Make(P.stackX, prefix .. "StackX", ctx),
+        Make(P.stackY, prefix .. "StackY", ctx),
+        Make(P.timeX, prefix .. "TimeX", ctx),
+        Make(P.timeY, prefix .. "TimeY", ctx),
+        Make(P.swipe, ctx.sw, ctx),
+        Make(P.swipeDir, prefix .. "SwipeDirection", ctx),
+        Make(P.durBar, ctx.db, ctx),
+        Make(P.durBarDisp, prefix .. "DurationBarDisplay", ctx),
+        Make(P.durBarH, prefix .. "DurationBarHeight", ctx),
+        Make(P.durBarPos, prefix .. "DurationBarPosition", ctx),
+        Make(P.durBarDir, prefix .. "DurationBarDirection", ctx),
+        Make(P.durBarCol, prefix .. "DurationBarColor", ctx),
     }
 end
 
 -- One list per client (NameplateAuraDisplay.lua): only this client's list
 -- has a control, both travel with the profile.
-local function ListRules(scope, container, name)
+local function ListRules(scope, container, ctx)
     local lists = {}
     for _, client in ipairs(Model.Clients) do
-        local label = NS.Text("%s aura IDs (%s)"):format(name, NS.Text(client.label))
-        local rule = Make(P.list, Model.ListKey(scope, container, client.id), label)
-        rule.client = client.client
-        lists[#lists + 1] = rule
+        lists[#lists + 1] = Make(LIST_PROTOS[client.id], Model.ListKey(scope, container, client.id), ctx)
     end
     return lists
 end
 
 -- The rows of every plate type are declared here under their stored keys (NameplateKinds.lua), so the catalog
 -- clone step skips them. A plate type only gets the Blizzard rows it has a visibility switch for.
--- containers: each container's section, with its own switch (the rest of its settings follow it).
-local containers = {}
+local SCOPE_NAME_FMT = NS.Text("%s: %s")
 for _, scope in ipairs(Model.Scopes) do
+    local scopeName = NS.Text(scope.label)
     for _, row in ipairs(Model.NativeRows) do
         if #Model.VisibilityKeys(scope, row) > 0 then
             local prefix = Model.Prefix(scope, row)
-            local name = NS.Text("%s: %s"):format(NS.Text(scope.label), NS.Text(row.label))
-            local clickthrough = ClickthroughRule(prefix, name)
+            local name = SCOPE_NAME_FMT:format(scopeName, NS.Text(row.label))
+            local ctx = { prefix = prefix, name = name }
+            local clickthrough = Make(P.clickthrough, prefix .. "Clickthrough", ctx)
             B.Section(id, prefix, name, {
-                Make(P.nativeScale, prefix .. "Scale", NS.Text("%s icon size (%%)"):format(name)),
-                Make(P.nativeLayer, prefix .. "Layer", NS.Text("%s layer"):format(name)),
-                Make(P.nativeAlpha, prefix .. "Alpha", NS.Text("%s opacity (%%)"):format(name)),
+                Make(P.nativeScale, prefix .. "Scale", ctx),
+                Make(P.nativeLayer, prefix .. "Layer", ctx),
+                Make(P.nativeAlpha, prefix .. "Alpha", ctx),
                 clickthrough,
             })
             spec.look.visualKeys[clickthrough.key] = true
@@ -249,17 +318,25 @@ for _, scope in ipairs(Model.Scopes) do
     end
     for _, container in ipairs(Model.Containers) do
         local prefix = Model.Prefix(scope, container)
-        local name = NS.Text("%s: %s"):format(NS.Text(scope.label), NS.Text(container.label))
-        local function L(format) return NS.Text(format):format(name) end
-        containers[prefix] = prefix .. "Visible"
-        for _, list in ipairs({ SetupRules(scope, container, prefix, L), LayoutRules(container, prefix, L),
-            BehaviorRules(container, prefix, L), StyleRules(prefix, L, name), ListRules(scope, container, name) }) do
+        local name = SCOPE_NAME_FMT:format(scopeName, NS.Text(container.label))
+        local dispKey = prefix .. "Display"
+        local ctx = {
+            prefix = prefix, name = name,
+            visible = prefix .. "Visible", missing = prefix .. "Missing",
+            st = prefix .. "StackText", tt = prefix .. "TimeText",
+            sw = prefix .. "Swipe", db = prefix .. "DurationBar",
+            fixed = { key = dispKey, values = FIXED_VALUES },
+            flow = { key = dispKey, values = FLOW_VALUES },
+        }
+        for _, list in ipairs({ SetupRules(scope, container, prefix, ctx), LayoutRules(container, prefix, ctx),
+            BehaviorRules(container, prefix, ctx), StyleRules(prefix, ctx), ListRules(scope, container, ctx) }) do
             B.Section(id, prefix, name, list)
         end
         if container.kind == "dots" and not scope.helpful then
             local sunder = B.Tooltip(B.Bool(Model.Own(scope, "auraSunder"), "Show Sunder Armor stacks on WoW Forever", false),
                 "Counts Sunder Armor from any player in a fixed slot.")
             sunder.client = "forever"
+            sunder.enableKey = ctx.visible
             B.Add(id, sunder, prefix, name)
         end
     end
@@ -271,8 +348,6 @@ for _, rule in ipairs(spec.controls) do
     if rule.section == "auraDisplay" then
         spec.look.visualKeys[rule.key] = true
         for _, preset in pairs(spec.look.presets) do preset[rule.key] = rule.default end
-    elseif containers[rule.section] and not rule.enableKey and rule.key ~= containers[rule.section] then
-        rule.enableKey = containers[rule.section]
     end
 end
 spec.rules.auraPandemicColor.enableKey = "auraPandemicHighlight"

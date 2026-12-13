@@ -19,8 +19,8 @@ local minimal = { label = "Minimal", description = "A slimmer plate with name an
     npcDescription = "A slimmer health bar.",
     height = -4, name = true, healthText = false, level = false, castTime = false, glow = false,
     power = false, debuffs = true, buffs = false, control = false }
-local tank = { label = "Tank", description = "A taller health bar with a frame glow.",
-    height = 4, glow = true }
+local tank = { label = "Tank", description = "A taller health bar with a frame glow and tank threat colors.",
+    height = 4, glow = true, roleColors = true, tankMode = true, threatFrame = true }
 local interrupter = { label = "Interrupter", description = "Larger castbar and spell icon when shown, with cast time enabled.",
     castTime = true, castHeight = 14, castIcon = 14, debuffs = false, buffs = false, control = true }
 local pvp = { label = "PvP", description = "Buffs and level.",
@@ -59,7 +59,12 @@ local function SideElements(values, ui, scopeKey, scope, template)
     Setting(values, scopeKey, side .. "CastHeight", template.castHeight)
     Setting(values, scopeKey, side .. "CastIconSize", template.castIcon)
     Setting(values, scopeKey, Layers.DecorSetting(ui, "glow"), template.glow)
-    if side == "enemy" then Setting(values, scopeKey, "enemyPowerEnabled", template.power) end
+    if side == "enemy" then
+        Setting(values, scopeKey, "enemyPowerEnabled", template.power)
+        if template.roleColors ~= nil then Setting(values, scopeKey, "enemyRoleColors", template.roleColors) end
+        if template.tankMode ~= nil then Setting(values, scopeKey, "enemyTankMode", template.tankMode) end
+        if template.threatFrame ~= nil then Setting(values, scopeKey, "threatFrameColor", template.threatFrame) end
+    end
     Auras(values, scopeKey, scope, template)
 end
 

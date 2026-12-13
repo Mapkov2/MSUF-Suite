@@ -357,7 +357,7 @@ local function ColorRules(ctx, body, y, width, sectionId)
     local grid = P.RuleRows(PAGE, ID, rules, nil, sectionId)
     for _, row in ipairs(grid.rows) do
         local scope = scopes[row.id]
-        if scope then row.label = P.Tr(SCOPE_LABELS[scope]) .. " · " .. row.label end
+        if scope then row.label = P.Tr(SCOPE_LABELS[scope]) .. " - " .. row.label end
     end
     return P.RuleGrid(ctx, body, PAGE, ID, rules, y, width, nil, sectionId, width >= 720 and 2 or 1, grid)
 end
@@ -499,7 +499,7 @@ end
 
 -- Hosts without the Nameplates scope: all reaction and text colors in one section.
 function Fonts.BuildColors(ctx, builder)
-    local title = P.Tr("Nameplates") .. " · " .. P.Tr("Text Colors")
+    local title = P.Tr("Nameplates") .. " - " .. P.Tr("Text Colors")
     P.RuleSection(ctx, builder, PAGE, ID, LEGACY_COLORS, title, {}, {
         open = true, grid = function(section, y, width) return BuildColors(ctx, section, y, width, LEGACY_COLORS) end,
         resetRules = ColorSettings(),

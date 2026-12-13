@@ -237,7 +237,8 @@ local function InstallGate()
         end
         if entry and shared and shared[entry.legacy] ~= nil and not rule.autoOverride
             and not outlineScope[key] and Follows(entry, scope) then
-            return false, P.Tr("Turn on \"%s\" to change this."):format(P.Tr("Use custom settings for this scope"))
+            return false, P.Tr("Turn on \"%s\" to change this."):format(P.Tr("Use custom settings for this scope")),
+                Kinds.Key(scope, "barsOverride"), false
         end
         if outlineScope[key] and P.Get(ID, Kinds.Key(outlineScope[key], "look")) == 2 then return true end
         if previousGate then return previousGate(rule, key) end
@@ -406,6 +407,9 @@ local function GradientDirections(ctx, body, prefix, x, y, page, section)
         button:SetScript("OnClick", function()
             if P.RuleEnabled(ID, rule) then ToggleGradientDirection(prefix, key) end
         end)
+        if P.W and P.W.SetControlDisabledReason then
+            P.W.SetControlDisabledReason(button, function() return select(2, P.RuleEnabled(ID, rule, nil, true)) end)
+        end
         if P.M.RegisterControlMetadata then
             P.M.RegisterControlMetadata(button, P.Meta(page or health.page, ID, key, "setting", section or health.section),
                 rule.label, "button")

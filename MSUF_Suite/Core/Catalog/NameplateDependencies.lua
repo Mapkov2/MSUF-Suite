@@ -3,7 +3,8 @@ local spec, roles = NS.SuiteCatalog.nameplates, NS.NameplateStyle.Roles
 
 local rules, CUSTOM = spec.rules, { [2] = true }
 local function Requires(keys, choiceKey, values)
-    for _, key in ipairs(keys) do rules[key].requiresChoice = { key = choiceKey, values = values or CUSTOM } end
+    local req = { key = choiceKey, values = values or CUSTOM }
+    for _, key in ipairs(keys) do rules[key].requiresChoice = req end
 end
 local function EnabledBy(keys, enableKey)
     for _, key in ipairs(keys) do rules[key].enableKey = enableKey end

@@ -21,22 +21,16 @@ local Get = State.Value
 local function Global(key) return P.Get(ID, key) end
 
 local function NativeCastDetail(m, key, index, fallback)
-    if Get(m, "look") ~= 2 and Global("enemyCastDisplay") == 2 then
-        return Global(key)
-    end
+    if Get(m, "look") ~= 2 and Global("enemyCastDisplay") == 2 then return Global(key) end
     return NativeBit("nameplateCastBarDisplay", index, fallback)
 end
-
 local function NativeToggle(m, key, cvar)
     local mode = Get(m, "look") ~= 2 and Global(key) or 1
     if mode ~= 1 then return mode == 2 end
     return Style.NativeToggle(cvar, false)
 end
-
 local function AuraScale(m)
-    if Get(m, "look") ~= 2 and Global("auraScaleMode") == 2 then
-        return Global("auraScalePercent") / 100
-    end
+    if Get(m, "look") ~= 2 and Global("auraScaleMode") == 2 then return Global("auraScalePercent") / 100 end
     local value = C_CVar.GetCVar("nameplateAuraScale")
     return P.Suite.Public(value) and tonumber(value) or 1
 end
@@ -725,7 +719,9 @@ local function SampleState(editor, s, m)
 end
 
 local function Render(editor, s)
-    s.cell:SetShown(editor.sampleKind == s.prefix)
+    local shown = editor.sampleKind == s.prefix
+    s.cell:SetShown(shown)
+    if not shown and not s.static then return end
     local m = Metrics(editor, s, s.metrics)
     m.view, m.barSettings = State.View(m.scope), State.Bars(editor, m.scope)
     if not editor.showAll and editor.statusSample and editor.statusSample ~= "Level" then m.levelMode = nil end
@@ -765,13 +761,17 @@ local function Render(editor, s)
     P.NameplatesPreviewLayout.PrioritizeHandles(s)
 end
 
-local function Sample(editor, prefix, x)
+local function SampleCell(parent, x)
+    local cell = CreateFrame("Frame", nil, parent)
+    cell:SetSize(260, 124)
+    cell:SetPoint("CENTER", parent, "CENTER", x, 0)
+    return cell
+end
+local function Sample(editor, prefix, x, existingCell)
     local health = prefix == "enemy" and 53 or 100
     local s = { prefix = prefix, metrics = {}, static = editor.isGroupSample, baseHealth = health,
         state = { health = health, target = false, cast = true } }
-    local cell = CreateFrame("Frame", nil, editor.stage)
-    cell:SetSize(260, 124)
-    cell:SetPoint("CENTER", editor.stage, "CENTER", x, 0)
+    local cell = existingCell or SampleCell(editor.stage, x)
     editor.sampleCells[prefix], s.cell = cell, cell
     if not s.static then
         editor.samplesByPrefix = editor.samplesByPrefix or {}
@@ -789,16 +789,22 @@ local function Sample(editor, prefix, x)
     editor.renderers[#editor.renderers + 1] = function() Render(editor, s) end
     return s
 end
-
 P.NameplatesPreview = { Sample = Sample, Render = Render, Metrics = Metrics }
-
-function P.BuildNameplatesPreview(ctx, builder, sections)
+function P.BuildNameplatesPreview(ctx, builder, sections, deferPaint)
     local editor = P.NameplatesEditor.Create(ctx, builder, sections)
     if not editor then return end
     editor.sampleCells = {}
-    Sample(editor, "enemy", 0)
-    Sample(editor, "friendly", 0)
+    local initial = editor.sampleKind == "friendly" and "friendly" or "enemy"
+    local deferred = initial == "enemy" and "friendly" or "enemy"
+    Sample(editor, initial, 0)
+    local placeholder = SampleCell(editor.stage, 0)
+    placeholder:Hide()
+    editor.sampleCells[deferred] = placeholder
+    function editor:EnsureSample(prefix)
+        if not prefix or (self.samplesByPrefix and self.samplesByPrefix[prefix]) then return end
+        Sample(self, prefix, 0, self.sampleCells and self.sampleCells[prefix])
+    end
     P.BuildNameplatesAuraSamples(editor)
-    editor:Paint()
+    if deferPaint ~= true then editor:Paint() end
     return editor
 end

@@ -411,25 +411,35 @@ local function OnObservedSize(child, width, height)
     if artFit == false then return end
     local hinted = Finite(width) and Finite(height)
     if hinted and artFit == width then return end
-    if not Mutable(cast) then
+    if not Writable(cast) then
         -- A public width that differs keeps its stale fit for the next callback.
         if not hinted then state.artFit = nil end
         return
     end
-    -- An open fit, and a panel that was collapsed, take a complete paint.
-    if artFit == nil or hinted and artFit ~= UNREADABLE and artFit <= 0 then
-        return PaintArtwork(cast, state, state.settings)
+    -- Reading the current width needs no combat/protection check; when a
+    -- raid-combat callback still observes an unreadable or unchanged width,
+    -- return before paying InCombat + IsProtected (4,859/4,861 raid calls).
+    local needPaint = artFit == nil or hinted and artFit ~= UNREADABLE and artFit <= 0
+    if not needPaint then
+        width = cast:GetWidth()
+        local current = Finite(width)
+        if current ~= (artFit ~= UNREADABLE) then
+            needPaint = true
+        elseif not current or width == artFit and not hinted then
+            return
+        elseif artFit <= 0 or width <= 0 then
+            if width == artFit then return end
+            needPaint = true
+        end
     end
-    width = cast:GetWidth()
-    local current = Finite(width)
-    if current ~= (artFit ~= UNREADABLE) then
-        return PaintArtwork(cast, state, state.settings)
+    if NS.InCombat() then
+        local protected = cast:IsProtected()
+        if IsSecret(protected) or protected ~= false then
+            if not hinted then state.artFit = nil end
+            return
+        end
     end
-    if not current or width == artFit and not hinted then return end
-    if artFit <= 0 or width <= 0 then
-        if width ~= artFit then return PaintArtwork(cast, state, state.settings) end
-        return
-    end
+    if needPaint then return PaintArtwork(cast, state, state.settings) end
     -- Resolving the width can deliver another size callback first.
     local art = state.art
     if art.width ~= width then

@@ -135,11 +135,26 @@ end
 
 -- What the runtime reads through the plate type's view (NameplateKinds.lua), with the catalog default for a
 -- setting the profile does not hold yet.
+local paintConfig, catalogRules
 function State.Setting(scope, name)
-    local key = State.SettingKey(scope, name) or name
-    local value = P.S.Config(ID)[key]
+    local key
+    if scope and name then
+        local memo = storedKeys[scope]
+        key = memo and memo[name]
+        if key == nil then key = State.SettingKey(scope, name) end
+    else
+        key = State.SettingKey(scope, name)
+    end
+    key = key or name
+    local cfg = paintConfig or P.S.Config(ID)
+    local value = cfg[key]
     if value == nil then
-        local rule = P.catalog[ID].rules[key]
+        local rules = catalogRules
+        if not rules then
+            rules = P.catalog[ID].rules
+            catalogRules = rules
+        end
+        local rule = rules[key]
         return rule and rule.default
     end
     return value
@@ -150,8 +165,9 @@ function State.Value(m, name) return State.Setting(m.scope, name) end
 
 -- The views are filled once per repaint (NameplatesEditor Paint); outside a repaint they hold the last one.
 local resolved
+function State.Invalidate() resolved = nil end
 function State.Resolve()
-    Kinds.Resolve(P.S.Config(ID))
+    Kinds.Resolve(paintConfig or P.S.Config(ID))
     resolved = true
 end
 
@@ -173,6 +189,11 @@ function State.Bars(ui, scope)
 end
 
 function State.BeginPaint(ui)
+    paintConfig = P.S.Config(ID)
     State.Resolve()
     for scope in pairs(ui.sceneBars) do ui.sceneBars[scope] = nil end
+end
+
+function State.EndPaint()
+    paintConfig = nil
 end

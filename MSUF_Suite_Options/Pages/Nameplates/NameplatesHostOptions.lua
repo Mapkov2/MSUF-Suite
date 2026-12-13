@@ -234,7 +234,7 @@ local function Build(ctx, builder)
         layoutRows = function(rows)
             for _, row in ipairs(rows) do
                 local scope = P.NameplateFonts.TypographyScopeLabel(row.id)
-                if scope then row.label = Tr(scope) .. " · " .. row.label end
+                if scope then row.label = Tr(scope) .. " - " .. row.label end
             end
         end,
     })
