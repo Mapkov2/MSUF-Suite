@@ -29,6 +29,21 @@ function Suite.PixelLayoutRegion(region, policy, ...)
     return region
 end
 
+-- Fast path for freshly created, childless owned regions (textures, FontStrings, empty frames).
+function Suite.PixelLayoutLeaf(region, policy)
+    local util = MSUF.Util
+    local leaf = util and util.PreparePixelLayoutLeaf
+    if leaf then return leaf(region, policy) end
+    return Suite.PixelLayoutRegion(region, policy)
+end
+
+-- Optional when an older Core hosts the Suite. The texture owner alone
+-- touches motion regions, including layers created after an idle transition.
+function Suite.SetHealthMotionFactor(factor)
+    local layers = MSUF.TextureLayer
+    if layers and layers.SetHealthMotionFactor then layers.SetHealthMotionFactor(factor) end
+end
+
 -- Only Suite-owned surfaces use the shared 0..30 MSUF layer slots. Auto (-1)
 -- preserves their existing levels, including older profiles and clients.
 function Suite.ApplyOwnedLayer(frame, layer, detail)
@@ -104,6 +119,7 @@ end
 
 local interface = GetBuildInfo and select(4, GetBuildInfo())
 local is1202OrLater = type(interface) == "number" and interface >= 120200
+local hasSecrets = type(issecretvalue) == "function"
 Suite.Client = {
     -- "Mainline" (Retail), "Forever", or "Unknown" for an unidentified client.
     flavor = isForever and "Forever" or isMainline and "Mainline" or "Unknown",
@@ -111,7 +127,7 @@ Suite.Client = {
     isForever = isForever,
     -- Retail's own items and equipment rules; Forever has its own.
     modernEquipment = isMainline and not isForever,
-    hasSecrets = type(_G.issecretvalue) == "function",
+    hasSecrets = hasSecrets,
     requiresQuantityTag = is1202OrLater,
     restrictsCooldownViewerItems = is1202OrLater,
     SupportsEvent = host and type(host.SupportsEvent) == "function" and host.SupportsEvent or SupportsEvent,
@@ -295,7 +311,7 @@ end
 -- so each tests the secret flag inline instead of calling Public. The hottest
 -- module paths call Suite.IsSecret themselves: on a client with secrets it is
 -- the client's issecretvalue, so a test costs one C call and no Lua call.
-local IsSecret = type(issecretvalue) == "function" and issecretvalue or function() return false end
+local IsSecret = hasSecrets and issecretvalue or function() return false end
 
 local function Public(value)
     return not IsSecret(value)
@@ -544,8 +560,8 @@ end
 -- Mainline/BankFrameTemplates.lua BankFrameBaseMixin:OnShow), then buys the free
 -- first tab with the protected C_Bank.PurchaseBankTab (Camelot/BankFrame.lua
 -- PurchaseFirstSlot): a bag child with a skin handler made it forbidden.
--- Without a handler, OnShow and OnHide follow the frame's visibility changes and
--- OnSizeChanged follows its size setters, all through secure post-hooks. The
+-- On ordinary frames without a handler, visibility and size follow the
+-- corresponding setters. Native action trees keep those methods intact. The
 -- callback gets the frame. A repeated call with the same callback (pooled frames
 -- renew their hooks on every lease) follows once.
 -- shortcut: a later SetParent, a script reset of the followed ancestor and
@@ -557,6 +573,42 @@ local FOLLOWED_SCRIPTS = { OnShow = true, OnHide = true, OnSizeChanged = true }
 local followers = setmetatable({}, { __mode = "k" })
 -- Followed frame -> script -> callbacks, and the frame's last visibility.
 local watchers = setmetatable({}, { __mode = "k" })
+
+-- Newer clients also define a seventh container for the keyring.
+-- Resolve the names at binding time so absent bags and late loads are safe.
+local CONTAINER_NAMES = {}
+for index = 1, 7 do CONTAINER_NAMES[index] = "ContainerFrame" .. index end
+
+-- On Forever, BankFrame opens the bags before PurchaseFirstSlot. The
+-- spellbook and confirmation dialogs also build controls whose data will
+-- later be used by a protected click. Even a secure method hook on an
+-- instance can affect that path. Check identity at binding time, including
+-- children reached before the skin's dedicated adapters have run.
+function Suite.Safety.NativeLayoutRoot(frame)
+    if not Suite.Public(frame) or not frame then return false end
+    if frame == BankFrame or frame == PlayerSpellsFrame or frame == ContainerFrameCombinedBags
+        or frame == StaticPopup1 or frame == StaticPopup2 or frame == StaticPopup3 or frame == StaticPopup4 then
+        return true
+    end
+    for index = 1, #CONTAINER_NAMES do
+        if frame == _G[CONTAINER_NAMES[index]] then return true end
+    end
+    return false
+end
+
+local function PreserveMethods(frame)
+    for _ = 1, 24 do
+        if not Suite.Public(frame) then return true end
+        if not frame or frame == UIParent or frame == WorldFrame then return false end
+        if Suite.Safety.IsForbidden(frame) or Suite.Safety.NativeLayoutRoot(frame) then return true end
+        local layout = frame.layoutType
+        if not Suite.Public(layout) or layout == "MenuProxyTemplate" then return true end
+        local parent = frame.GetParent
+        if not PublicFunction(parent) then return false end
+        frame = parent(frame)
+    end
+    return true
+end
 
 local function FanOut(relays)
     return function()
@@ -586,20 +638,42 @@ local function Notify(frame, callbacks)
     for index = 1, #callbacks do securecallfunction(callbacks[index], frame) end
 end
 
--- OnShow (OnHide) of the nearest frame on the parent chain with a native handler
--- for it hears every show (hide) above it, in the client's parent-first order;
--- below it, Show, Hide and SetShown of the frame and its ancestors are followed.
+-- Gamepad toggles the bag X and the spellbook size control independently
+-- of the window. Only their own visibility edges are needed by the caption.
+-- Never extend that exception to the action buttons or their ancestors.
+local function CaptionControl(frame)
+    local getter = frame.GetParent
+    if not PublicFunction(getter) then return false end
+    local parent = getter(frame)
+    if not Suite.Public(parent) or not parent or Suite.Safety.IsForbidden(parent) then return false end
+    if Suite.Safety.NativeLayoutRoot(parent) then
+        if parent == StaticPopup1 or parent == StaticPopup2 or parent == StaticPopup3 or parent == StaticPopup4 then return false end
+        local close, toggle = parent.CloseButton, parent.MaximizeMinimizeButton
+        return Suite.Public(close) and close == frame or Suite.Public(toggle) and toggle == frame
+    end
+    if not Suite.Safety.CanAccessFrame(PlayerSpellsFrame) then return false end
+    local toggle = PlayerSpellsFrame.MaximizeMinimizeButton
+    if not Suite.Public(toggle) or toggle ~= parent then return false end
+    local small, large = toggle.MinimizeButton, toggle.MaximizeButton
+    return Suite.Public(small) and small == frame or Suite.Public(large) and large == frame
+end
+
+-- A native handler hears all parent visibility edges. Follow methods only
+-- below that handler on ordinary widgets and the caption controls above.
 local function FollowVisibility(frame, watcher)
-    watcher.visible = frame:IsVisible()
+    local visible = frame:IsVisible()
+    if Suite.Public(visible) then watcher.visible = visible end
     local function relay()
         local now = frame:IsVisible()
-        if now == watcher.visible then return end
+        if not Suite.Public(now) or now == watcher.visible then return end
         watcher.visible = now
         Notify(frame, now and watcher.OnShow or watcher.OnHide)
     end
     local needShow, needHide = true, true
+    local passive = PreserveMethods(frame)
     local object = frame
-    while object and not Suite.Safety.IsForbidden(object) do
+    for _ = 1, 24 do
+        if not Suite.Public(object) or not object or Suite.Safety.IsForbidden(object) then return end
         if needShow and HasHandler(object, "OnShow") then
             Follow(object, "OnShow", relay, true)
             needShow = false
@@ -609,11 +683,16 @@ local function FollowVisibility(frame, watcher)
             needHide = false
         end
         if not (needShow or needHide) then return end
-        for index = 1, #VISIBILITY_METHODS do
-            local method = VISIBILITY_METHODS[index]
-            if object[method] then Follow(object, method, relay) end
+        if not passive or object == frame and CaptionControl(frame) then
+            for index = 1, #VISIBILITY_METHODS do
+                local method = VISIBILITY_METHODS[index]
+                if object[method] then Follow(object, method, relay) end
+            end
         end
-        object = object.GetParent and object:GetParent()
+        if object == UIParent or object == WorldFrame then return end
+        local parent = object.GetParent
+        if not PublicFunction(parent) then return end
+        object = parent(object)
     end
 end
 
@@ -626,9 +705,12 @@ local function FollowSize(frame, watcher)
 end
 
 -- Use this, not frame:HookScript, for OnShow, OnHide and OnSizeChanged of any
--- frame the Suite does not own.
-function Suite.Safety.HookScript(frame, script, callback)
-    if not FOLLOWED_SCRIPTS[script] or HasHandler(frame, script) then return frame:HookScript(script, callback) end
+-- frame the Suite does not own. owned = true is reserved for callers that
+-- proved the target belongs to an addon-owned options surface (MSUF2_Window).
+function Suite.Safety.HookScript(frame, script, callback, owned)
+    if owned == true or not FOLLOWED_SCRIPTS[script] or HasHandler(frame, script) then
+        return frame:HookScript(script, callback)
+    end
     local watcher = watchers[frame]
     if not watcher then
         watcher = { OnShow = {}, OnHide = {}, OnSizeChanged = {} }
@@ -639,7 +721,7 @@ function Suite.Safety.HookScript(frame, script, callback)
         if callbacks[index] == callback then return end
     end
     if script == "OnSizeChanged" then
-        if #callbacks == 0 then FollowSize(frame, watcher) end
+        if #callbacks == 0 and not PreserveMethods(frame) then FollowSize(frame, watcher) end
     elseif #watcher.OnShow + #watcher.OnHide == 0 then
         FollowVisibility(frame, watcher)
     end

@@ -303,8 +303,17 @@ Flush()
 
 -- Configure outside combat, then create a fresh native button during combat.
 -- Every shipped palette and appearance look follows the same cold path.
-local variants = {}
-for name in pairs(NS.PresetOverrides) do variants[#variants + 1] = { kind = "palette", name = name } end
+-- NS.PresetOverrides is lazy; iterate NS.PaletteOrder plus "custom" so every
+-- shipped palette stays covered.
+local variants, paletteCount = {}, 0
+local paletteNames = { "custom" }
+for _, name in ipairs(NS.PaletteOrder) do paletteNames[#paletteNames + 1] = name end
+for _, name in ipairs(paletteNames) do
+    Check(NS.PresetOverrides[name] ~= nil, "missing PresetOverrides entry for palette " .. name)
+    variants[#variants + 1] = { kind = "palette", name = name }
+    paletteCount = paletteCount + 1
+end
+Check(paletteCount == #NS.PaletteOrder + 1, "expected full palette coverage")
 for name in pairs(NS.LookPresets) do
     if NS.Theme.ValidateLook(name) then variants[#variants + 1] = { kind = "look", name = name } end
 end

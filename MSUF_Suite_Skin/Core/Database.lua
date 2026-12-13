@@ -281,6 +281,7 @@ end
 local function NormalizeTheme(theme, revision)
     local defaults = NS.Defaults.theme
     theme.gradient = theme.gradient ~= false
+    theme.solidSurfaces = theme.solidSurfaces == true
     ClampRanges(theme, NS.AppearanceRanges)
     theme.windowOutlineMatchTooltip = theme.windowOutlineMatchTooltip == true
     if theme.itemTooltipStyle ~= "card" then theme.itemTooltipStyle = "compact" end

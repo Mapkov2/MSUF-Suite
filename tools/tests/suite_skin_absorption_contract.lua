@@ -1231,12 +1231,16 @@ assert(math.abs(gold[1] - 216 / 255) < 0.001 and math.abs(gold[2] - 182 / 255) <
 local selected = namespace.DB.theme.colors.active
 assert(math.abs(selected[1] - 54 / 255) < 0.001 and math.abs(selected[2] - 60 / 255) < 0.001
     and math.abs(selected[3] - 60 / 255) < 0.001, "Forever Glass selected fill is not MSUF graphite")
-for name in pairs(namespace.PresetOverrides) do
+local paletteNames = { "custom" }
+for _, name in ipairs(namespace.PaletteOrder) do paletteNames[#paletteNames + 1] = name end
+for _, name in ipairs(paletteNames) do
+    assert(namespace.PresetOverrides[name] ~= nil, "Missing PresetOverrides entry for palette " .. name)
     assert(namespace.Theme.ApplyPreset(name), "Cannot apply palette " .. name)
     assert(namespace.DB.theme.preset == name)
     ColorsValid()
     palettes = palettes + 1
 end
+assert(palettes == #namespace.PaletteOrder + 1, "Expected all shipped palettes to be verified")
 for _, name in ipairs(namespace.MicroMenuPresets) do
     local preset = namespace.MicroMenuPresetValues[name]
     assert(preset, "Missing micro menu preset " .. name)

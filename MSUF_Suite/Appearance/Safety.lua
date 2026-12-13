@@ -21,6 +21,7 @@ local IsSecretValue = owner.Client.hasSecrets and owner.IsSecret or nil
 Safety.Public = Public
 Safety.CanAccessFrame = owner.Safety.CanAccessFrame
 Safety.HookScript = owner.Safety.HookScript
+Safety.NativeLayoutRoot = owner.Safety.NativeLayoutRoot
 
 -- Every helper below returns at least one value, so a result can go straight
 -- into type(), tonumber() or a comparison.
@@ -170,6 +171,26 @@ local function IsCompositorManaged(target)
     return type(target) == "table" and IsCompositorTable(target)
 end
 Safety.IsCompositorManaged = IsCompositorManaged
+
+-- SharedXML action controls can pass through generic paint before their own
+-- adapter. Identify the native mixins without asking for an item, spell or
+-- dialog payload. A pooled spell button delegates its click to the row.
+function Safety.IsNativeAction(target)
+    if not Public(target) or type(target) ~= "table" or IsForbiddenTable(target) then return true end
+    if IsCompositorTable(target) or ReadableMethod(target, "GetSlotAndBagID")
+        or ReadableMethod(target, "GetBankTabID") or ReadableMethod(target, "GetBankTypeForTabPurchase")
+        or ReadableMethod(target, "IsPurchaseTab") or ReadableMethod(target, "GetOwningDialog")
+        or ReadableMethod(target, "OnIconClick") then return true end
+    local parent = Safety.Read(target, "GetParent")
+    local button
+    if HasMethod(parent, "OnIconClick") then
+        button = Safety.Field(parent, "Button")
+    elseif HasMethod(parent, "GetActiveBankType") then
+        -- Forever's BankFramePurchaseButton opens the buy-tab confirmation.
+        button = Safety.Field(parent, "PurchaseButton")
+    end
+    return not Public(button) or button == target
+end
 
 -- protected, explicit. Unreadable answers count as protected.
 local function ReadProtection(target)

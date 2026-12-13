@@ -40,7 +40,7 @@ local function SuitePanel(strata, name, copyChrome)
     panel:EnableMouse(true)
     panel:SetClampedToScreen(true)
     if copyChrome then
-        S.QoLCopySurface(panel, "shell")
+        if copyChrome ~= "owned" then S.QoLCopySurface(panel, "shell") end
         return panel
     end
     local background = S.CreateTexture(panel, nil, "BACKGROUND")
@@ -68,11 +68,11 @@ function S.QoLWindow(width, height, title, titleSize, copyChrome, name)
     drag:RegisterForDrag("LeftButton")
     drag:SetScript("OnDragStart", function() panel:StartMoving() end)
     drag:SetScript("OnDragStop", function() panel:StopMovingOrSizing() end)
-    local close = copyChrome and bridge and bridge.MenuCloseButton(panel)
+    local close = copyChrome and copyChrome ~= "owned" and bridge and bridge.MenuCloseButton(panel)
     if not close then
         close = S.CreateFrame("Button", nil, panel, copyChrome and "BackdropTemplate" or nil)
         close:SetSize(copyChrome and 24 or 22, copyChrome and 24 or 22)
-        if copyChrome then S.QoLCopySurface(close, "card") end
+        if copyChrome and copyChrome ~= "owned" then S.QoLCopySurface(close, "card") end
         close.caption = S.QoLLabel(close, "X", 13)
         close.caption:SetPoint("CENTER")
     end
@@ -81,6 +81,7 @@ function S.QoLWindow(width, height, title, titleSize, copyChrome, name)
     local titleLabel = S.QoLLabel(panel, title, titleSize or 14)
     titleLabel:SetPoint("TOPLEFT", copyChrome and 16 or 14, copyChrome and -14 or -12)
     if copyChrome then
+        panel.copyTitle = titleLabel
         titleLabel:SetWidth(width - 62)
         titleLabel:SetJustifyH("LEFT")
         titleLabel:SetMaxLines(1)
@@ -121,7 +122,6 @@ end
 
 -- Chooser lines under the hint: row i shows row.message (set by the caller).
 local CHOOSER_TOP, ROW_HEIGHT, ROW_STEP, ROW_INSET = -79, 24, 26, 16
-local ROW_SHADES = { "162131", "111b29" }
 
 local function AddRows(panel, width, count)
     for i = 1, count do
@@ -131,10 +131,9 @@ local function AddRows(panel, width, count)
         row:SetPoint("TOPLEFT", panel, "TOPLEFT", ROW_INSET, CHOOSER_TOP - (i - 1) * ROW_STEP)
         local shade = S.CreateTexture(row, nil, "BACKGROUND")
         shade:SetAllPoints(row)
-        shade:SetColorTexture(S.RGB(ROW_SHADES[i % 2 + 1]))
         local hover = S.CreateTexture(row, nil, "HIGHLIGHT")
         hover:SetAllPoints(row)
-        hover:SetColorTexture(.30, .58, .82, .25)
+        row.shade, row.copyHover = shade, hover
         local label = S.CreateFontString(row, nil, "ARTWORK")
         S.SetFont(label, nil, 12, "")
         label:SetPoint("LEFT", row, "LEFT", 10, 0)
@@ -155,7 +154,8 @@ end
 -- clears the dialog (S.QoLClearCopy).
 function S.QoLCopyDialog(title, hint, width, options)
     local rows = options and options.rows or 0
-    local chooser = rows > 0
+    -- A caller painting its own controls must not also register them with the host menu.
+    local chooser = options and options.owned and "owned" or rows > 0
     local panel = S.QoLWindow(width, options and options.height or 104, title, chooser and 15 or nil, chooser)
     panel.rows = {}
     local editTemplate = chooser and "InputBoxScriptTemplate,BackdropTemplate" or "InputBoxTemplate"
@@ -172,14 +172,12 @@ function S.QoLCopyDialog(title, hint, width, options)
         hintLabel:SetHeight(27)
         hintLabel:SetJustifyH("LEFT")
         hintLabel:SetMaxLines(2)
-        hintLabel:SetTextColor(.74, .81, .90)
         edit:SetHeight(28)
         edit:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", ROW_INSET, 14)
         edit:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -ROW_INSET, 14)
         edit:SetTextInsets(10, 10, 0, 0)
         S.SetFont(edit, nil, 12, "")
-        edit:SetTextColor(.92, .95, 1)
-        if not (bridge and bridge.MenuInput(edit)) then S.QoLCopySurface(edit, "card") end
+        if chooser ~= "owned" and not (bridge and bridge.MenuInput(edit)) then S.QoLCopySurface(edit, "card") end
         AddRows(panel, width, rows)
     else
         hintLabel:SetPoint("BOTTOM", 0, 9)
@@ -264,6 +262,8 @@ function Element:CreateSpacer() return AddElement(self, "divider") end
 function Element:SetEnabled(enabled) self.enabled = enabled end
 function Element:SetResponse(response) self.response = response end
 function Element:SetTooltip(initializer) self.tooltip = initializer end
+function Element:SetOnEnter(callback) self.onEnter = callback end
+function Element:SetOnLeave(callback) self.onLeave = callback end
 
 local function ElementEnabled(element)
     return element.enabled ~= false
@@ -323,15 +323,25 @@ local function PadPanel(name)
 end
 
 local function HideRowTooltip(row)
-    local tooltip = row.panel.rowTooltip
-    if not tooltip or row.panel.tooltipRow ~= row then return end
-    row.panel.rowTooltip, row.panel.tooltipRow = nil, nil
+    local panel = row.panel
+    if panel.hoveredRow == row then
+        panel.hoveredRow = nil
+        local element = row.entry and row.entry.element
+        if element and element.onLeave then S.Dispatch(element.onLeave, row, element) end
+    end
+    local tooltip = panel.rowTooltip
+    if not tooltip or panel.tooltipRow ~= row then return end
+    panel.rowTooltip, panel.tooltipRow = nil, nil
     if not Private.NS.Safety.IsForbidden(tooltip) and tooltip:IsOwned(row) then tooltip:Hide() end
 end
 
 local function ShowRowTooltip(row)
     local entry = row.entry
     local element = entry and entry.element
+    if element and element.onEnter then
+        row.panel.hoveredRow = row
+        S.Dispatch(element.onEnter, row, element)
+    end
     local initializer = element and element.tooltip
     if not initializer then return end
     local tooltip = GameTooltip
@@ -497,6 +507,7 @@ end
 
 local function ClearMenu(panel)
     panel:UnregisterAllEvents()
+    if panel.hoveredRow then HideRowTooltip(panel.hoveredRow) end
     if panel.tooltipRow then HideRowTooltip(panel.tooltipRow) end
     panel.generator, panel.owner, panel.args, panel.branch = nil, nil, nil, nil
     for _, row in ipairs(panel.rows) do row.entry = nil end

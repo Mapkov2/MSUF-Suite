@@ -94,11 +94,7 @@ local function ReadFile(path)
     return text
 end
 
-local source = ReadFile("MSUF_Suite/Core/Platform.lua")
-local block = assert(source:match("\n(local VISIBILITY_METHODS = .-\nfunction Suite%.Safety%.HookScript%(.-\nend)\n"),
-    "Suite.Safety.HookScript is missing from Platform.lua")
-local Suite = { Safety = { IsForbidden = function(frame) return frame:IsForbidden() end } }
-assert(loadstring("local Suite = ...\n" .. block))(Suite)
+local Suite = assert(loadfile(root .. "/tools/fixtures/core_public_values.lua"))()
 local HookScript = Suite.Safety.HookScript
 Check(ReadFile("MSUF_Suite/Appearance/Safety.lua"):find("Safety.HookScript = owner.Safety.HookScript", 1, true),
     "the skin's Safety module hands out the core helper")
@@ -156,6 +152,32 @@ window:Hide()
 window:Show()
 Check(after == nativeShows and window.addonHandlers == nil, "a native handler keeps the plain post-hook after Blizzard's code")
 
+-- BankFrame:OnShow opens inventories before the first purchase on Forever.
+-- No setter in that call may acquire a Suite hook, even through a child.
+for _, name in ipairs({ "BankFrame", "ContainerFrameCombinedBags", "ContainerFrame1",
+    "ContainerFrame6", "ContainerFrame7", "StaticPopup1", "StaticPopup4", "PlayerSpellsFrame", "MenuProxyTemplate" }) do
+    local sheet = NewFrame(nil, { OnShow = function() end, OnHide = function() end })
+    if name == "MenuProxyTemplate" then sheet.layoutType = name else _G[name] = sheet end
+    local holder = NewFrame(sheet)
+    local click = NewFrame(holder)
+    local transitions, sizes = 0, 0
+    local function Changed() transitions = transitions + 1 end
+    HookScript(click, "OnShow", Changed)
+    HookScript(click, "OnHide", Changed)
+    for _, node in ipairs({ sheet, holder, click }) do
+        HookScript(node, "OnSizeChanged", function() sizes = sizes + 1 end)
+        for _, key in ipairs({ "Show", "Hide", "SetShown", "SetSize", "SetWidth", "SetHeight" }) do
+            Check(node[key] == Frame[key], name .. " registered a layout method hook on " .. key)
+        end
+        node:SetSize(1, 1)
+        Check(not node.addonHandlers and sizes == 0, name .. " added a missing script")
+    end
+    sheet:Hide()
+    sheet:Show()
+    Check(transitions == 2, name .. " lost its existing visibility handlers")
+    _G[name] = nil
+end
+
 -- CommunitiesFrame (native OnShow and OnHide) holds MaximizeMinimizeButtonFrameTemplate
 -- (native OnShow only), whose buttons have neither (SharedUIPanelTemplates.xml).
 -- The client shows the parent before its child: the toggle, then its button.
@@ -180,11 +202,22 @@ toggle:Show()
 Check(table.concat(order, ", ") == "toggle hidden, button hidden, toggle, toggle hook, button shown",
     "the toggle's own hide or show lost its order: " .. table.concat(order, ", "))
 
+-- Addon-owned options frames (owned = true) attach directly without ancestor
+-- FollowVisibility hooks, while foreign frames without owned keep the safe path.
+local ownedRoot = NewFrame(nil)
+local ownedChild = NewFrame(ownedRoot)
+local ownedShows = 0
+HookScript(ownedChild, "OnShow", function() ownedShows = ownedShows + 1 end, true)
+Check(ownedChild:GetScript("OnShow") ~= nil and ownedRoot.addonHandlers == nil,
+    "owned=true did not attach directly to the owned options frame")
+ownedRoot:Hide()
+ownedRoot:Show()
+Check(ownedShows == 1, "owned=true direct OnShow hook did not fire")
+
 -- Every OnShow, OnHide and OnSizeChanged hook in the skin goes through the
 -- helper; the only exceptions hook frames the skin creates or press scripts.
 local exceptions = {
     ["Rendering/WindowControlDelegate.lua"] = 'owner:HookScript("OnHide", OwnerHidden)', -- the skin's own cell or tab
-    ["Rendering/SurfaceMotion.lua"] = "target:HookScript(event, callback)", -- pressHooks: OnMouseDown and OnMouseUp
 }
 -- A script named by a variable may be one of them.
 local FOLLOWED = { ['"OnShow"'] = true, ['"OnHide"'] = true, ['"OnSizeChanged"'] = true }
