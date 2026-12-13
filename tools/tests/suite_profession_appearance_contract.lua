@@ -140,4 +140,32 @@ for _, id in ipairs(attempts) do canceled[id] = true end
 assert(canceled[801] and canceled[802] and canceled[803], "selected toy, holiday and consumable presets must cancel")
 assert(not module.extraSpells[16593] and not module.extraSpells[16595], "other elixir effects must remain")
 module.config = {}; module:Refresh()
-assert(not next(module.extraSpells) and not context.events.UNIT_AURA, "presets must be explicitly selected")
+assert(not next(module.extraSpells) and not context.events.UNIT_AURA and not context.events.PLAYER_REGEN_DISABLED,
+    "presets must be explicitly selected")
+
+-- Combat lifecycle: unregister UNIT_AURA on PLAYER_REGEN_DISABLED, defer during
+-- pre-lockdown combat startup, and recover on PLAYER_REGEN_ENABLED or PLAYER_ENTERING_WORLD.
+blocked, combat = false, false
+module.config = { herbalism = true }
+auras[394005] = Aura(394005, 901)
+module:Refresh()
+assert(context.events.UNIT_AURA and context.events.PLAYER_REGEN_DISABLED and context.events.PLAYER_REGEN_ENABLED)
+-- PLAYER_REGEN_DISABLED arrives before InCombatLockdown() becomes true.
+context.events.PLAYER_REGEN_DISABLED(module, "PLAYER_REGEN_DISABLED")
+assert(not context.events.UNIT_AURA, "combat start must unregister UNIT_AURA immediately")
+-- Zoning out of combat without a separate PLAYER_REGEN_ENABLED must restore UNIT_AURA.
+auras[394005] = Aura(394005, 902)
+context.events.PLAYER_ENTERING_WORLD(module, "PLAYER_ENTERING_WORLD")
+assert(context.events.UNIT_AURA and attempts[#attempts] == 902, "world entry OOC must restore UNIT_AURA and rescan")
+-- Pre-lockdown combat reload must neither register UNIT_AURA nor scan in combat.
+NS.startingBeforeLockdown = true
+local beforeStartup = #attempts
+auras[394005] = Aura(394005, 903)
+module:Refresh()
+assert(not context.events.UNIT_AURA and #attempts == beforeStartup, "startingBeforeLockdown must defer UNIT_AURA and scan")
+NS.startingBeforeLockdown = nil
+context.events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
+assert(context.events.UNIT_AURA and attempts[#attempts] == 903, "combat end must restore UNIT_AURA and cancel queued appearance")
+module:Disable()
+assert(not context.events.UNIT_AURA and not context.events.PLAYER_REGEN_DISABLED and not context.events.PLAYER_REGEN_ENABLED,
+    "disable must stop all lifecycle events")

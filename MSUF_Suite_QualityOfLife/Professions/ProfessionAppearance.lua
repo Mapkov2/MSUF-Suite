@@ -24,11 +24,13 @@ local COSMETICS = { [16739] = "orbDeception", [16591] = "noggenfoggerSkeleton",
     [24708] = "holidayCostumes", [24709] = "holidayCostumes", [24710] = "holidayCostumes",
     [24711] = "holidayCostumes", [24712] = "holidayCostumes", [24713] = "holidayCostumes" }
 local MAX_ATTEMPTS = 512
+local IN_COMBAT = { inCombat = true }
 local M = { attempted = {}, attemptCount = 0 }
 
 local function StopEvents(self)
     self.context:RemoveEvent("UNIT_AURA")
     self.context:RemoveEvent("PLAYER_ENTERING_WORLD")
+    self.context:RemoveEvent("PLAYER_REGEN_DISABLED")
     self.context:RemoveEvent("PLAYER_REGEN_ENABLED")
 end
 
@@ -61,8 +63,12 @@ local function CancelKnownAura(self, aura)
     end
 end
 
+local function CombatLocked()
+    return NS.IsCombatLocked() or NS.startingBeforeLockdown == true
+end
+
 local function ScanKnown(self)
-    if not self.active or self.blocked or NS.IsCombatLocked() then return end
+    if not self.active or self.blocked or CombatLocked() then return end
     for _, spellID in ipairs(self.scanIDs or SPELL_IDS) do
         if Selected(self, spellID) then
             -- A restricted aura comes back as nothing (RequiresNonSecretAura).
@@ -78,7 +84,7 @@ local function RescanKnown(self)
 end
 
 local function UnitAura(self, _, unit, update)
-    if not self.active or self.blocked or NS.IsCombatLocked()
+    if not self.active or self.blocked or CombatLocked()
         or not S.Public(unit) or unit ~= "player"
         or not S.Public(update) or type(update) ~= "table"
         or not S.Public(update.isFullUpdate) then return end
@@ -100,6 +106,23 @@ local function UnitAura(self, _, unit, update)
         -- The event delta avoids a full aura scan on every player aura change.
         for i = 1, math.min(#added, 100) do CancelKnownAura(self, added[i]) end
     end
+end
+
+local function SyncAuraWatch(self)
+    if self.active and not self.blocked and not CombatLocked() then
+        self.context:Event("UNIT_AURA", UnitAura, nil, "player")
+    else
+        self.context:RemoveEvent("UNIT_AURA")
+    end
+end
+
+local function OnCombatStart(self)
+    self.context:RemoveEvent("UNIT_AURA")
+end
+
+local function RescanAndSync(self)
+    RescanKnown(self)
+    SyncAuraWatch(self)
 end
 
 function M:Refresh()
@@ -135,10 +158,11 @@ function M:Refresh()
         StopEvents(self)
         return
     end
-    self.context:Event("UNIT_AURA", UnitAura, nil, "player")
-    self.context:Event("PLAYER_ENTERING_WORLD", RescanKnown)
-    self.context:Event("PLAYER_REGEN_ENABLED", RescanKnown)
+    self.context:Event("PLAYER_ENTERING_WORLD", RescanAndSync)
+    self.context:Event("PLAYER_REGEN_DISABLED", OnCombatStart, IN_COMBAT)
+    self.context:Event("PLAYER_REGEN_ENABLED", RescanAndSync)
     ScanKnown(self)
+    SyncAuraWatch(self)
 end
 
 function M:Enable() self:Refresh() end
