@@ -31,7 +31,7 @@ local settled = 0
 local function Settle() settled = settled + 1 end
 local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDemand, reloading, failing, combatBeforeDeferred, hostPending, staleRegenFlag)
     local frame, loginFrame, starts, messages = nil, nil, 0, 0
-    local cdmRepairs, dataTextRepairs = 0, 0
+    local cdmRepairs, dataTextRepairs, reminderRepairs = 0, 0, 0
     local afterWorldEntry, opened, fighting, tooltipRepairs, minimapRepairs = {}, 0, false, 0, 0
     C_Timer = { After = function(delay, callback)
         assert(delay == 0, "first login must defer once to the next frame")
@@ -86,6 +86,10 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
             EnsurePreMidnightCooldownVisibility = function()
                 assert(starts == 1 and not fighting, "Pre-Midnight repair ran before startup or while in combat")
                 cdmRepairs = cdmRepairs + 1
+            end,
+            EnsureWayfarerBuffReminders = function()
+                assert(starts == 1 and not fighting, "Wayfarer repair ran before startup or while in combat")
+                reminderRepairs = reminderRepairs + 1
             end,
             EnsurePreMidnightDataTextVisibility = function()
                 assert(starts == 1 and not fighting, "data-text repair ran before startup or while in combat")
@@ -198,6 +202,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
     assert(minimapRepairs == starts, "minimap repair did not run exactly once after module startup")
     assert(cdmRepairs == starts, "Pre-Midnight repair did not run exactly once after module startup")
     assert(dataTextRepairs == starts, "data-text repair did not run exactly once after module startup")
+    assert(reminderRepairs == starts, "Wayfarer repair did not run once after module startup")
     owner.autoOpened = opened
     assert(not next(frame.events), "startup left idle events registered")
     return owner, starts, messages

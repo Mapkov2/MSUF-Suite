@@ -93,6 +93,17 @@ local function Details(region, item, color)
             end
         end
     end
+    if item.compassArt then
+        local trim = region.details[1]
+        trim:ClearAllPoints()
+        trim:SetPoint("BOTTOMLEFT", region, "BOTTOMLEFT", 0, -height * 2 / 34)
+        trim:SetSize(width, height * 16 / 34)
+        trim:SetTexture(item.compassArt)
+        trim:SetTexCoord(0, 1, 0, 1)
+        trim:SetVertexColor(1, 1, 1, 1)
+        trim:SetAlpha(1)
+        trim:Show()
+    end
     if item.artwork then
         local art = region.details[1]
         art:ClearAllPoints()
@@ -106,7 +117,7 @@ local function Details(region, item, color)
 end
 
 local function Body(region, item, color, background, border)
-    local visible, shaped = item.kind ~= "grid", item.barEdge ~= nil
+    local visible, shaped = item.kind ~= "grid" and not item.compassArt, item.barEdge ~= nil
     region.edge:SetShown(visible)
     region.fill:SetShown(visible)
     if not visible then return end

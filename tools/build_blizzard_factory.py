@@ -3,7 +3,10 @@ import argparse
 import re
 from pathlib import Path
 
+from travel_presets import apply_travel_presets
+
 from build_forever_factory_preview import decode, encode
+from preset_fonts import inherit_frame_fonts, inherit_module_fonts, inherit_skin_fonts
 from build_modern_dark_factory import CORE, PRESETS, assignment, literal, put, write
 
 CHASSIS = "Interface\\AddOns\\MSUF_Suite\\Media\\BlizzardFrames\\UnitFrame.tga"
@@ -194,7 +197,7 @@ def frames():
     # The native top-right aura frames remain visible. Duplicating Player's
     # buffs above this compact frame covers its dark name header.
     put(db[b"auras3"], showPlayer=False)
-    return encode(envelope, "MSUF3:")
+    return encode(inherit_frame_fonts(envelope), "MSUF3:")
 
 
 def modules():
@@ -229,19 +232,11 @@ def modules():
         infoLocationY=28, infoLocationX=0, infoLocationWidth=190,
         infoLocationFont="Fonts\\FRIZQT__.TTF", infoLocationSize=12,
         infoLocationColor="ffffff", infoLocationZoneColor=False, infoLocationClassColor=False)
-    put(entries[b"chat"], enabled=True, look=4, windowX=32, windowY=54,
-        windowWidth=496, windowHeight=148, lockWindowPosition=True, lockWindowSize=True,
-        fontSize=16, font="Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\Fonts\\Expressway SemiBold.ttf",
-        tabFont="Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\Fonts\\Expressway Bold.ttf", tabFontSize=16,
-        padding=4, tabPanel=True, sidebarPanel=False,
-        hideNativeButtons=True, completeMessages=True,
-        tabClassColor=False, tabActiveColor="ffd54a", tabInactiveColor="b5b5ad", accentColor="b69a36",
-        borderColor="807865", panelColor="151310", panelAlpha=35,
+    put(entries[b"chat"], enabled=True, windowX=32, windowY=54, windowWidth=496, windowHeight=148,
+        lockWindowPosition=True, lockWindowSize=True, hideNativeButtons=True, completeMessages=True,
         headerClock=True, headerClock24Hour=False, headerClockLocalTime=False,
-        allTimestamps=False, hideNativeTimestamps=True, copyMessages=False, fontRendering=1, fontOutline=4, fontShadow=2,
-        fontShadowOpacity=100, fontShadowDistance=1, tabHeight=24, tabPadding=12, tabGap=4,
-        borderSize=1, borderAlpha=85, accentAlpha=65, tabAccent=True, hideTabArt=True,
-        tabIndividualPanels=False, panelGradient=False, idleSeconds=0, messageFading=False)
+        allTimestamps=False, hideNativeTimestamps=True, copyMessages=False)
+    apply_travel_presets(suite, classic=True)
     put(entries[b"damageMeter"], enabled=True, windowCount=2, classColors=True, look=4,
         w1X=-32, w1Y=54, w1Width=340, w1Height=172,
         w2X=-32, w2Y=244, w2Width=340, w2Height=112,
@@ -305,7 +300,7 @@ def modules():
         friendlyNamesOnly=2, auraScaleMode=2, auraScalePercent=70,
         enemyNpcAuraMode=2, enemyNpcBuffs=False, enemyNpcDebuffs=False, enemyNpcControl=False,
         enemyPlayerAuraMode=2, enemyPlayerBuffs=False, enemyPlayerDebuffs=False, enemyPlayerControl=False)
-    return encode(envelope, "MSUFM1:MSUF3:")
+    return encode(inherit_module_fonts(envelope), "MSUFM1:MSUF3:")
 
 
 def skin():
@@ -333,7 +328,7 @@ def skin():
     # and the Suite chat module keep their authored layout and typography.
     for key in db[b"skins"]:
         db[b"skins"][key] = key not in (b"objectiveTracker", b"objectiveTrackerAccents", b"chatFrames")
-    return encode(envelope, "MSKIN1:")
+    return encode(inherit_skin_fonts(envelope), "MSKIN1:")
 
 
 def main():

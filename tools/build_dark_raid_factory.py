@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 
 from build_forever_factory_preview import decode, encode
+from preset_fonts import inherit_frame_fonts, inherit_module_fonts, inherit_skin_fonts
 from build_modern_dark_factory import CORE, PRESETS, assignment, literal, put, write
 
 
@@ -229,7 +230,7 @@ def frames():
                 put(c[b"layout"], buffAnchor="TOPLEFT", buffGroupOffsetX=0, buffGroupOffsetY=36)
                 # Two buffs plus four debuffs fit above the 248px target without overlap.
                 put(c[b"layoutShared"], maxBuffs=2, buffPerRow=2)
-    return encode(envelope, "MSUF3:")
+    return encode(inherit_frame_fonts(envelope), "MSUF3:")
 
 
 def modules():
@@ -341,7 +342,7 @@ def modules():
         enemyCastEnabled=2, enemyCastDisplay=2, enemyCastSpellName=True,
         enemyCastSpellIcon=True, enemyCastSpellTarget=False,
         auraScaleMode=2, auraScalePercent=80, friendlyNameSize=11)
-    return encode(envelope, "MSUFM1:MSUF3:")
+    return encode(inherit_module_fonts(envelope), "MSUFM1:MSUF3:")
 
 
 def skin():
@@ -349,7 +350,7 @@ def skin():
     # The reference has no visible micro strip. Keep access through the minimap menu.
     # A later edit-mode reveal sits clear of the two action-bar rows.
     put(envelope[b"payload"][b"icons"][b"microMenu"], visibility="never", layoutY=64)
-    return encode(envelope, "MSKIN1:")
+    return encode(inherit_skin_fonts(envelope), "MSKIN1:")
 
 
 def main():

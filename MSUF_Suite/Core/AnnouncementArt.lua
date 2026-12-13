@@ -8,7 +8,8 @@ Art.LEVEL_HEIGHT = 212
 -- top-left offset and size. Blizzard's tutorial and event toast atlases are
 -- available on Retail and Forever.
 local ARROWS = 2
-local LEVEL_LINES = 5
+local WAYFARER, LEVEL_LINES = 5, 6
+local BRASS = "Interface\\AddOns\\MSUF_Suite\\Media\\WayfarerCompass.tga"
 local PANEL_INSET, PANEL_TOP, PANEL_BOTTOM = 65, 8, 11
 local PANEL_WIDTH, PANEL_HEIGHT = Art.WIDTH - 2 * PANEL_INSET, Art.HEIGHT - PANEL_TOP - PANEL_BOTTOM
 -- The panel the background fills and the frame outlines; the menu preview
@@ -26,6 +27,10 @@ local STYLES = {
         { 97, -108, 466, 10, alpha = .90, atlas = "levelup-bar-gold" },
     },
     { { 120, -9, 420, 79, alpha = .45, atlas = "levelup-glow-gold" }, DIVIDER },
+    {
+        { 145, 3, 370, 23, alpha = 1, file = BRASS },
+        { 167, -109, 326, 20, alpha = .88, file = BRASS },
+    },
     { { 216, -68, 228, 1, alpha = .72 } },
 }
 
@@ -167,6 +172,42 @@ local function Available(index)
     return index
 end
 
+-- One native pass over the upper ornament. The live banner and the
+-- settings sample each allocate it only on their first celebration.
+function Art.StopGleam(art)
+    if art and art.gleam then
+        art.gleam:Stop()
+        art.light:Hide()
+    end
+end
+
+function Art.PlayGleam(art, kind)
+    if not art or art.style ~= WAYFARER or art.artOpacity <= 0 then return end
+    if kind ~= "level" and kind ~= "quest" then return end
+    if not art.gleam then
+        local light = art.createTexture(art.parent, nil, "OVERLAY")
+        light:SetTexture("Interface\\AddOns\\MSUF_Suite\\Media\\WayfarerGleam.tga")
+        light:SetPoint("TOPLEFT", art.parent, "TOPLEFT", 85, 2)
+        light:SetSize(112, 22)
+        light:SetVertexColor(1, .83, .44)
+        light:SetBlendMode("ADD")
+        local pass = light:CreateAnimationGroup()
+        local shift = pass:CreateAnimation("Translation")
+        shift:SetOffset(378, 0)
+        shift:SetDuration(1.05)
+        local fade = pass:CreateAnimation("Alpha")
+        fade:SetStartDelay(.79)
+        fade:SetDuration(.26)
+        fade:SetToAlpha(0)
+        pass:SetScript("OnFinished", function() light:Hide() end)
+        art.gleam, art.light, art.fade = pass, light, fade
+    end
+    art.fade:SetFromAlpha(art.artOpacity)
+    art.light:SetAlpha(art.artOpacity)
+    art.light:Show()
+    art.gleam:Play()
+end
+
 -- art.revision changes with every visible change of the artwork or frame.
 function Art.Layout(art, config)
     config = config or HIDDEN
@@ -174,6 +215,7 @@ function Art.Layout(art, config)
     local requested = config.showBoxArt ~= false and (config.artStyle or 1) or 0
     local opacity = (config.artOpacity or 100) / 100
     if art.requested == requested and art.artOpacity == opacity then return end
+    Art.StopGleam(art)
     art.requested, art.artOpacity = requested, opacity
     art.revision = art.revision + 1
     local show = requested ~= 0
@@ -193,8 +235,13 @@ function Art.Layout(art, config)
         texture:ClearAllPoints()
         texture:SetPoint("TOPLEFT", x, y)
         texture:SetSize(width, height)
-        if part.atlas then texture:SetAtlas(part.atlas) end
-        texture:SetAlpha(part.atlas and part.alpha * opacity or 1)
+        if part.atlas then
+            texture:SetAtlas(part.atlas)
+        elseif part.file then
+            texture:SetTexture(part.file)
+            texture:SetTexCoord(0, 1, 0, 1)
+        end
+        texture:SetAlpha((part.file or part.atlas) and part.alpha * opacity or 1)
         texture:Show()
     end
     for index = #STYLES[style] + 1, #art.accents do art.accents[index]:Hide() end
@@ -208,7 +255,7 @@ function Art.Tint(art, r, g, b)
     local style = STYLES[art.style]
     if not style then return end
     for index, part in ipairs(style) do
-        if not part.atlas then art.accents[index]:SetColorTexture(r, g, b, part.alpha * art.artOpacity) end
+        if not part.atlas and not part.file then art.accents[index]:SetColorTexture(r, g, b, part.alpha * art.artOpacity) end
     end
 end
 

@@ -4,7 +4,10 @@ import struct
 from copy import deepcopy
 from pathlib import Path
 
+from travel_presets import apply_travel_presets
+
 from build_forever_factory_preview import decode, encode
+from preset_fonts import inherit_frame_fonts, inherit_module_fonts, inherit_skin_fonts
 from build_modern_dark_factory import CORE, PRESETS, assignment, literal, write
 
 FACTORY = PRESETS / "WayfarerFactory.lua"
@@ -60,6 +63,158 @@ def keep_retail_auras(frames, previous):
     clients[b"Mainline"] = section
 
 
+def apply_bar_details(frames):
+    """Match travel speed across the 218 and 318 unit bars, from each portrait inward."""
+    for data in (frames, frames.get(b"msuf6")):
+        if data is None:
+            continue
+        for unit, speed, strength in ((b"player", .65, .20), (b"target", .45, .15)):
+            row = data[b"payload"][unit]
+            row[b"healthTenths"] = row[b"powerTenths"] = True
+            if unit == b"player":
+                row[b"resourceTenths"] = True
+            # Layer one carries the player plaque. On older hosts (and with
+            # motion switched off), layer two must never cover the health fill.
+            row.update({
+                b"texLayer2Enabled": True, b"texLayer2SourceMode": b"CUSTOM",
+                b"texLayer2CustomTexturePath": rb"Interface\AddOns\MSUF_Suite\Media\WayfarerClear.tga",
+                b"texLayer2Motion": b"SWEEP", b"texLayer2MotionClip": True,
+                b"texLayer2MotionReverse": unit == b"target", b"texLayer2MotionSpeed": speed,
+                b"texLayer2MotionStrength": strength, b"texLayer2RoundedClip": True,
+                b"texLayer2AnchorTarget": b"HEALTH", b"texLayer2ColorMode": b"CUSTOM",
+                b"texLayer2ColorR": 1, b"texLayer2ColorG": .89, b"texLayer2ColorB": .68,
+                b"texLayer2Visibility": b"ALWAYS", b"texLayer2BlendMode": b"BLEND",
+            })
+
+
+def apply_wayfarer_frames(frames):
+    for data in (frames, frames.get(b"msuf6")):
+        if data is None:
+            continue
+        payload = data[b"payload"]
+        # Let the portrait renderer choose the dragon by classification.
+        payload[b"target"].update({
+            b"portraitShape": b"BLIZZARD", b"portraitBlizzardElite": True,
+            b"portraitDragonInInstances": True, b"portraitDragonArtwork": False,
+            b"showEliteIcon": False,
+            # Keep current HP above the highlight. Leave 71 units for the
+            # number and its outline before the target name begins.
+            b"directHealthLeftOffsetY": 4,
+            b"directNameWidth": 192, b"directNameOffsetX": 12, b"directNameOffsetY": 12,
+            # Center the combat icon and threat plate in the 20-unit health
+            # strip. The left slant and the current HP label stay clear.
+            b"combatStateIndicatorAnchor": b"LEFT", b"combatStateIndicatorSize": 14,
+            b"combatStateIndicatorOffsetX": 20, b"combatStateIndicatorOffsetY": 2,
+            b"threatIndicatorAnchor": b"LEFT", b"threatIndicatorSize": 11,
+            b"threatIndicatorOffsetX": 40, b"threatIndicatorOffsetY": 2,
+            # The gap to the player frame is 59 units at 1024 UI width.
+            b"raidMarkerAnchor": b"LEFT", b"raidMarkerOffsetX": -20, b"raidMarkerOffsetY": 2,
+            b"leaderIconAnchor": b"LEFT", b"leaderIconOffsetX": -40, b"leaderIconOffsetY": 2,
+        })
+        for key in (b"gf_party", b"gf_raid", b"gf_mythicraid"):
+            party = key == b"gf_party"
+            payload[key].update({
+                b"frameBarShape": b"SLANTED", b"slantedBarDirection": b"BOTH_UP",
+                b"nameNoEllipsis": True, b"nameShortenEnabled": not party,
+                b"nameMaxChars": 0 if party else 8, b"nameOffsetX": 23 if party else 6,
+                b"borderEnabled": True, b"borderSize": 1, b"borderA": 1,
+                b"borderR": .57, b"borderG": .446, b"borderB": .25,
+            })
+        # Swing timers are centered at -135 and -149, each 12 units tall.
+        general = payload[b"general"]
+        general.pop(b"castbarPlayerMatchWidth", None)
+        general.update({
+            b"castbarPlayerDetached": True, b"castbarPlayerAnchorToUtility": False,
+            b"castbarPlayerMatchUnitWidth": False, b"castbarPlayerBarWidth": 196,
+            b"castbarPlayerOffsetX": 0, b"castbarPlayerOffsetY": -171,
+            b"castbarPlayerSpellNameMaxWidth": 100,
+        })
+
+
+def apply_wayfarer_modules(profile):
+    suite = profile[b"profile"][b"suite"]
+    modules = suite[b"modules"]
+    apply_travel_presets(suite, classic=False)
+    for key in (b"macroBuilder", b"combatPetStatus", b"questRewardValue", b"dialogKeys",
+                b"merchantQuestNeeds", b"itemCounts", b"lootVendorRules", b"merchantLevel"):
+        modules.setdefault(key, {})[b"enabled"] = True
+    # R.ScreenPoint(3) is TOPLEFT. Even all twelve reminder buttons fit
+    # above the player and left of the compass on a 1024-unit screen.
+    modules[b"buffReminders"].update({
+        b"point": 3, b"x": 64, b"y": -24, b"size": 24, b"spacing": 2, b"columns": 12,
+        b"anchorTarget": b"", b"followCursor": False,
+    })
+    modules[b"navigationHUD"][b"compassStyle"] = 2
+    modules[b"announcements"].update({
+        b"animateBanner": True, b"bannerGleam": True, b"artStyle": 5, b"artOpacity": 95, b"duration": 3,
+        b"levelClean": False, b"frameStyle": 3, b"frameOpacity": 65, b"y": -232,
+        b"levelColor": b"ffda85", b"questColor": b"efc67d", b"zoneColor": b"f4e7ca",
+    })
+    # Keep combat information readable while the player is exploring.
+    modules.setdefault(b"hudVisibility", {}).update({
+        b"enabled": True, b"mode": 3, b"worldOnly": True, b"onTaxi": False,
+        b"hover": True, b"opacity": 60, b"delay": 4, b"actionBars": True, b"damageMeter": True,
+        b"dimMounted": True, b"mountedOpacity": 25, b"idleMotion": 45,
+        b"healthAlert": True, b"healthThreshold": 30, b"priorityDebuffs": True,
+        b"alertSize": 26, b"compactRaid": True, b"alertX": 0, b"alertY": -103,
+        b"cooldownManager": False, b"dataTexts": False, b"procAlerts": False,
+    })
+    # The 200 x 34 warning fits between player resources and auras at 80%.
+    modules[b"combatPetStatus"].update({
+        b"point": 1, b"x": 80, b"y": -145, b"scale": 80, b"look": 6,
+    })
+    looks = suite[b"moduleLooks"]
+    for key in (b"combatPetStatus", b"lootWindow", b"lootRolls"):
+        looks.pop(key, None)
+    looks.pop(b"damageMeter", None)
+    # Center the native quest icon outside the upper-right corner, clear
+    # of the name above the bar and the paired target chevrons at mid-height.
+    plates = modules[b"nameplates"]
+    # Reserve less space for packs, while preserving the selected plate's
+    # footprint (0.92 x 1.20). Keep enemy players at their native scale.
+    plates.update({b"enemyContextEnabled": True, b"enemyNpcScale": 92,
+                   b"targetScaleEnabled": True, b"targetScalePercent": 120})
+    for prefix in (b"enemy", b"neutral", b"friendlyNpc"):
+        plates[prefix + b"QuestMarker"] = True
+        plates[prefix + b"QuestMarkerAnchor"] = 4  # TOPRIGHT
+        plates[prefix + b"QuestMarkerSize"] = 16
+        plates[prefix + b"QuestOffsetX"] = 12
+        plates[prefix + b"QuestOffsetY"] = 12
+    modules[b"cooldownManager"][b"ess_gap"] = 8
+    # Keep stance and pet controls beside the six essential cooldowns.
+    bars = modules[b"actionbars"]
+    for prefix, x in ((b"bar11", -160), (b"bar12", 160)):
+        bars[prefix + b"X"], bars[prefix + b"Y"] = x, 146
+        bars[prefix + b"Rows"], bars[prefix + b"Size"], bars[prefix + b"Spacing"] = 2, 20, 2
+    modules.setdefault(b"lootWindow", {}).update({
+        b"enabled": True, b"window": True, b"epicGlow": True, b"look": 6, b"position": 1,
+        b"width": 290, b"rowHeight": 36, b"rowGap": 3, b"maxRows": 6,
+        b"iconSize": 26, b"iconBorder": True, b"nameQuality": True,
+        b"nameSize": 12, b"subtitleSize": 10, b"countSize": 12, b"backgroundOpacity": 90,
+        b"scale": 100, b"feed": True, b"feedRows": 3, b"feedGrowth": 2,
+        b"feedPoint": 7, b"feedX": 18, b"feedY": 252,
+    })
+    modules[b"lootRolls"].update({
+        b"enabled": True, b"look": 6, b"epicGlow": True, b"point": 7, b"x": 18, b"y": 390,
+        b"scale": 100, b"growth": 2,
+        b"width": 380, b"rowHeight": 58, b"rowGap": 4, b"maxRows": 3,
+        b"urgentTimer": True, b"showCounts": True, b"showItemLevel": True, b"showResults": True,
+    })
+    # The installer fits complete rows to the available right column.
+    modules[b"damageMeter"].update({
+        b"enabled": True, b"look": 4, b"windowCount": 2, b"w1Type": 3, b"w2Type": 1,
+        b"w1Width": 290, b"w2Width": 290, b"w1Height": 132, b"w2Height": 132,
+        b"w1X": -28, b"w2X": -28, b"w1Y": 8, b"w2Y": 144,
+        b"w2AnchorWindow": 2, b"w2AnchorSide": 2, b"w2AnchorGap": 4,
+        b"barHeight": 14, b"barSpacing": 2, b"leftSize": 11, b"rightSize": 11,
+        b"headerHeight": 20, b"headerFontSize": 11, b"headerIconSize": 14,
+        b"headerTimer": False, b"headerMouseover": True, b"showTitle": True,
+        b"nameMaxChars": 12, b"numberFormat": 2, b"bgColor": b"151310", b"bgAlpha": 88,
+        b"headerColor": b"262119", b"titleColor": b"f1dfb8", b"borderColor": b"927343",
+        b"leftColor": b"efe4ca", b"rightColor": b"f1dfb8", b"barColor": b"a28655",
+    })
+
+
 def profile_parts(profile):
     if profile is None:
         return tuple(literal(FACTORY, "Suite.Wayfarer" + name + "Compact") for name, _ in PARTS)
@@ -84,9 +239,20 @@ def factory_source(profile):
     if profile is not None:
         previous = literal(FACTORY, "Suite.WayfarerFramesCompact")
         keep_retail_auras(unscaled, decode(previous, PARTS[0][1]))
+    if profile is None and frames != unscaled:
+        raise ValueError("The bundled Wayfarer frames carry UI scaling")
+    apply_bar_details(unscaled)
+    apply_wayfarer_frames(unscaled)
+    styled = deepcopy(modules)
+    apply_wayfarer_modules(styled)
+    inherit_frame_fonts(unscaled)
+    inherit_module_fonts(styled)
+    styled_skin = inherit_skin_fonts(deepcopy(skin))
+    if styled_skin != skin:
+        skin_text = encode(styled_skin, PARTS[2][1])
+    if styled != modules:
+        modules_text = encode(styled, PARTS[1][1])
     if frames != unscaled:
-        if profile is None:
-            raise ValueError("The bundled Wayfarer frames carry UI scaling")
         frames_text = encode(unscaled, PARTS[0][1])
     source = "local _, Suite = ...\n-- Updated by tools/build_wayfarer_factory.py from an MSUFS3 Wayfarer export.\n"
     for (name, _), value in zip(PARTS, (frames_text, modules_text, skin_text)):
@@ -148,6 +314,57 @@ def endcap():
     return tga_header(size, size) + pixels
 
 
+def ornament():
+    """Quarter-pixel brass inlay. The center follows the compass bearing pin."""
+    width, height = 1024, 64
+    pixels = bytearray()
+    for row in range(height):
+        y = (row + .5) / 4 - 8
+        for col in range(width):
+            x = abs((col + .5) / 4 - 128)
+            dy = abs(y)
+            edge = (38, 25, 16, 245)
+            brass = (244, 211, 140, 255) if y < 0 else (161, 119, 60, 255)
+            ink = (28, 27, 24, 245)
+            color = (0, 0, 0, 0)
+            if x < 124 and dy <= 1.25:
+                color = (206, 166, 96, 235) if -.75 < y < .25 else (35, 24, 14, 215)
+            # Tapered wing tips and engraved end stops.
+            wing = min(126 - x - dy * 1.6, x - 112 - dy * 1.4, 3.75 - dy)
+            if wing >= 0:
+                color = edge if wing < .65 else brass if wing < 1.6 else ink
+            if abs(x - 119) + dy < 1.5:
+                color = (255, 224, 159, 255)
+            if 9 < x < 33 and abs(dy - (33 - x) * .115) < .45:
+                color = brass
+            if abs(x - 11.5) + dy < 2:
+                color = brass
+            # Hollow lozenge with a faceted amber core.
+            radius = .72 * x + dy
+            if radius < 5.85:
+                color = edge if radius > 5.1 else brass if radius > 3.9 else ink
+                if x + dy < 2.85:
+                    color = (255, 243, 181, 255) if y < 0 else (230, 160, 53, 255)
+            red, green, blue, alpha = color
+            pixels.extend((blue, green, red, alpha))
+    return tga_header(width, height) + pixels
+
+
+def gleam():
+    """One neutral highlight, tinted by the banner or loot quality."""
+    width, height = 256, 64
+    pixels = bytearray()
+    for row in range(height):
+        y = abs((row + .5) / height * 2 - 1)
+        for col in range(width):
+            x = abs((col + .5) / width * 2 - 1)
+            halo = (1 - x) ** 2 * (1 - y) ** 2
+            rays = (1 - x) * (1 - y) ** 15 + (1 - x) ** 22 * (1 - y) ** 3
+            alpha = round(255 * min(1, .77 * halo + .66 * rays))
+            pixels.extend((255, 255, 255, alpha))
+    return tga_header(width, height) + pixels
+
+
 def minimap_frame():
     size = 256
     pixels = bytearray()
@@ -179,7 +396,9 @@ def main():
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     write(FACTORY, factory_source(args.profile), args.check)
-    for name, art in (("WayfarerPlaque.tga", plaque()), ("WayfarerEndcap.tga", endcap()),
+    for name, art in (("WayfarerClear.tga", tga_header(2, 2) + bytes(16)),
+                      ("WayfarerCompass.tga", ornament()), ("WayfarerGleam.tga", gleam()),
+                      ("WayfarerPlaque.tga", plaque()), ("WayfarerEndcap.tga", endcap()),
                       ("WayfarerMinimapFrame.tga", minimap_frame())):
         asset = CORE.parent / "Media" / name
         if args.check:

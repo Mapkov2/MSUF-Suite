@@ -53,10 +53,6 @@ local function ReasonText(reason)
     return Suite.StatusText(tostring(reason), Text)
 end
 
-local function RetailCooldowns()
-    return not Suite.Client.isForever
-end
-
 local function FrameProfileName()
     return type(Suite.HostBridge.ActiveFrameProfileName()) == "string" and Suite.HostBridge.ActiveFrameProfileName() ~= ""
         and Suite.HostBridge.ActiveFrameProfileName() or DB.GetActiveProfileName()
@@ -106,7 +102,7 @@ local function PreparedProfile()
     local profile = Suite.CopyValue(factory)
     local modules = profile.suite.modules
     local cooldowns = modules.cooldownManager
-    if cooldowns and RetailCooldowns() then
+    if cooldowns and not Suite.Client.isForever then
         cooldowns.raidEssentials = useRaidEssentials
         if keepFrames or selected == "wayfarer" or selected == "modernDark" then
             local active = DB.GetProfile(DB.GetActiveProfileName())
@@ -118,6 +114,10 @@ local function PreparedProfile()
     for id, enabled in pairs(moduleOverrides[selected]) do
         local config = modules[id]
         if config then config.enabled = enabled == true end
+    end
+    if selected == "wayfarer" then
+        Suite.InstallerLayout.PrepareWayfarer(modules,
+            Suite.InstallerPreviewModel.Viewport({ useScale = useScale, scale = scale }))
     end
     return profile
 end
@@ -231,7 +231,7 @@ function Installer.Apply()
         resourceStackRevision = 1,
         frameProfileName = FrameProfileName(),
         moduleOverrides = moduleOverrides[selected],
-        raidEssentials = RetailCooldowns() and useRaidEssentials,
+        raidEssentials = not Suite.Client.isForever and useRaidEssentials,
         uiScaleEnabled = useScale, uiScale = useScale and scale or nil,
         uiScalePreset = useScale and scalePreset or nil,
     }
@@ -320,7 +320,7 @@ local function CreateWindow()
         if not Installer.IsFirstRunPending() then NotifyInstallerFinished() end
     end)
     Suite.Client.AttachControllerWindow(window)
-    if Suite.Client.isForever then UISpecialFrames[#UISpecialFrames + 1] = "MSUFSuiteInstallFrame" end
+    UISpecialFrames[#UISpecialFrames + 1] = "MSUFSuiteInstallFrame"
     return window
 end
 
@@ -350,7 +350,7 @@ end
 
 -- The steps after Welcome, pages 2 to REVIEW_STEP; the welcome cards name them with the counter's numbers.
 local STEPS = {
-    { "Preset", "Choose a Suite preset and its style." },
+    { "Preset", "Choose a Suite preset and its style where available." },
     { "Health bar colors", "Choose colors for unit frames and group frames." },
     { "Modules", "Keep the preset's modules or switch single modules on or off." },
     { "UI scale", "Scaling stays off unless you turn it on." },
@@ -571,7 +571,7 @@ local function ShowPage(f)
     f.next:SetShown(not (page == 1 and f.existingProfilesOpen))
     Suite.InstallerProfiles.Show(f, page == 2, selected, chosenLook or "authored")
     Suite.InstallerPreview.Show(f, page >= 2 and page <= REVIEW_STEP, selected)
-    f.cooldowns:SetShown(page == 2 and RetailCooldowns())
+    f.cooldowns:SetShown(page == 2 and not Suite.Client.isForever)
     Suite.InstallerModules.Show(f, page == MODULES_STEP)
     f.keepFrames:SetShown(page == 2 and not backToUnitFrames)
     f.scaleToggle:SetShown(scaling)
@@ -685,7 +685,7 @@ local function ModuleSummary(profile)
         if profile and ModuleEnabled(profile, row.id) then enabled = enabled + 1 end
     end
     local summary = Text("%d / %d enabled"):format(enabled, #frame.moduleRows)
-    if RetailCooldowns() and profile and ModuleEnabled(profile, "cooldownManager") then
+    if not Suite.Client.isForever and profile and ModuleEnabled(profile, "cooldownManager") then
         summary = summary .. " - " .. (useRaidEssentials and Text("MSUF spec cooldowns") or Text("Blizzard cooldowns"))
     end
     return summary
@@ -760,7 +760,8 @@ function Installer.Open(onBack, preserveFrames, presetKey)
     return true
 end
 
--- Every way in but MSUF's own hand-off (D3): keep the MSUF frames unless MSUF's own first run is still pending.
+-- Automatic setup and Core's preset preview retain configured frames.
+-- A manual launch uses Open() so the selected preset creates a new profile.
 function Installer.OpenKeepingFramesInUse(presetKey)
     return Installer.Open(nil, not Suite.HostBridge.HasFreshFrameSetup(), presetKey)
 end
@@ -802,6 +803,6 @@ _G.SLASH_MSUFSUITEINSTALL1 = "/msufsuite"
 _G.SlashCmdList.MSUFSUITEINSTALL = function(message)
     message = type(message) == "string" and message:match("^%s*(.-)%s*$"):lower() or ""
     if message ~= "" and message ~= "install" then return Suite.Menu.PrintHelp() end
-    local _, reason = Installer.OpenKeepingFramesInUse()
+    local _, reason = Installer.Open()
     if reason == "combat" then Suite.Print(Text("Not available in combat.")) end
 end

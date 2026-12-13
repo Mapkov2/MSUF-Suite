@@ -5,6 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from build_forever_factory_preview import decode, encode
+from preset_fonts import inherit_frame_fonts, inherit_module_fonts, inherit_skin_fonts
 from build_modern_dark_factory import CORE, PRESETS, assignment, literal, put, read_host_defaults, write
 
 
@@ -82,7 +83,7 @@ def factory_nameplates(factory, update=None, check=False):
     profile = envelope[b"profile"]
     if update is not None:
         apply_nameplates(profile, update)
-        compact = encode(envelope, SUITE_PREFIX)
+        compact = encode(inherit_module_fonts(envelope), SUITE_PREFIX)
         if compact != original:
             if check:
                 raise SystemExit("Factory Nameplates differ: " + str(file))
@@ -210,7 +211,7 @@ def frames(nameplates):
         put(layout, buffGroupIconSize=buff_size, debuffGroupIconSize=24,
             buffGroupOffsetY=buff_y, debuffGroupOffsetY=26)
         put(flow, buffPerRow=buff_count, maxBuffs=buff_count)
-    return encode(envelope, FRAME_PREFIX)
+    return encode(inherit_frame_fonts(envelope), FRAME_PREFIX)
 
 
 def player_status_icons(player):
@@ -456,21 +457,17 @@ def modules(nameplates):
     panels(entries)
     quest_hud(entries)
     menu_data_text(entries)
-    for config in entries.values():
-        for key, value in config.items():
-            if isinstance(value, bytes) and (key == b"font" or key.endswith(b"Font") or key.startswith(b"bubbleFont")):
-                config[key] = b""
     for role in ("keybind", "macro", "count", "cooldown"):
         put(entries[b"actionbars"], **{f"{role}FontOverride": False})
     for role in ("names", "values", "header", "details", "timer"):
         put(entries[b"damageMeter"], **{f"{role}FontCustom": False})
     apply_nameplates(profile, nameplates)
-    return encode(envelope, SUITE_PREFIX)
+    return encode(inherit_module_fonts(envelope), SUITE_PREFIX)
 
 
 def use_native_system_chat_color(profile):
     profile[b"payload"][b"theme"][b"nativeSystemChatColor"] = True
-    return encode(profile, SKIN_PREFIX)
+    return encode(inherit_skin_fonts(profile), SKIN_PREFIX)
 
 
 def menu_data_text(entries):
@@ -529,7 +526,7 @@ def forever_profiles(source, nameplates):
         preset="custom", barMaterial="theme", iconStyle="line", tint="monochrome",
         buttonSize=24, iconSize=18, scale=.85, padding=3, radius=4)
     skin_profile[b"payload"][b"icons"][b"microMenu"] = menu
-    return (encode(frame_profile, FRAME_PREFIX), encode(profile, SUITE_PREFIX),
+    return (encode(inherit_frame_fonts(frame_profile), FRAME_PREFIX), encode(inherit_module_fonts(profile), SUITE_PREFIX),
             use_native_system_chat_color(skin_profile))
 
 

@@ -81,7 +81,8 @@ function Compass.New(parent, compact, createFrame, createTexture)
         marks[#marks + 1] = { degree = degree, tick = tick }
     end
     local view = { frame = frame, rail = rail, motion = motion, slide = slide, cursor = cursor,
-        marks = marks, cardinals = cardinals, baseline = baseline, compact = compact }
+        marks = marks, cardinals = cardinals, baseline = baseline, compact = compact,
+        base = base, createTexture = createTexture }
     motion:SetScript("OnFinished", function() FinishSlide(view) end)
     return view
 end
@@ -95,7 +96,36 @@ function Compass.Reset(view)
     view.offsetPixels, view.anchorPixels = nil, nil
 end
 
-function Compass.Layout(view, width, unitsPerPixel, font, color)
+Compass.ornament = "Interface\\AddOns\\MSUF_Suite\\Media\\WayfarerCompass.tga"
+
+-- Fixed to the frame, behind the moving ticks and all interactive markers.
+-- A style change never restarts the motion or rebuilds the heading tape.
+local function Dress(view, ornate)
+    if view.ornate == ornate then return end
+    view.ornate = ornate
+    if ornate and not view.trim then
+        local trim = view.createTexture(view.frame, nil, "BORDER")
+        trim:SetTexture(Compass.ornament)
+        trim:SetPoint("BOTTOMLEFT", view.frame, "BOTTOMLEFT", 0, view.baseline - 8)
+        trim:SetPoint("BOTTOMRIGHT", view.frame, "BOTTOMRIGHT", 0, view.baseline - 8)
+        trim:SetHeight(16)
+        view.trim = trim
+    end
+    if view.trim then view.trim:SetShown(ornate) end
+    view.base:SetShown(not ornate)
+    view.cursor:SetShown(not ornate)
+    for _, mark in ipairs(view.marks) do
+        local major = mark.degree % 90 == 0
+        if ornate then mark.tick:SetColorTexture(.96, .81, .54, major and .92 or .58)
+        else mark.tick:SetColorTexture(.85, .91, .96, major and .8 or .4) end
+    end
+    for _, label in pairs(view.cardinals) do
+        if ornate then label:SetTextColor(1, .92, .74) else label:SetTextColor(.95, .97, 1) end
+    end
+end
+
+function Compass.Layout(view, width, unitsPerPixel, font, color, style)
+    if not view.compact and (style == 2 or view.ornate) then Dress(view, style == 2) end
     if view.width ~= width or view.unitsPerPixel ~= unitsPerPixel then
         Compass.Reset(view)
         view.width, view.unitsPerPixel = width, unitsPerPixel

@@ -32,6 +32,31 @@ function Palette.ByIndex(index)
     return looks[index] or looks[1]
 end
 
+-- Reused by the live window, feed, manual rolls and their preview rows.
+-- Only epic, legendary and artifact items receive a quality-tinted accent.
+function Palette.LootAccent(row, host, enabled, quality, r, g, b)
+    local S = NS.Suite
+    if not enabled or not S.Finite(quality) or quality < 4 or quality > 6 then
+        if row.glowRed then
+            row.lootAccent:Hide()
+            row.glowRed = nil
+        end
+        return
+    end
+    if row.glowRed == r and row.glowGreen == g and row.glowBlue == b then return end
+    row.glowRed, row.glowGreen, row.glowBlue = r, g, b
+    if not row.lootAccent then
+        local light = S.CreateTexture(host, nil, "BORDER")
+        light:SetPoint("TOPLEFT", host, "TOPLEFT", 1, -1)
+        light:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -1, 1)
+        light:SetTexture("Interface\\AddOns\\MSUF_Suite\\Media\\WayfarerGleam.tga")
+        light:SetTexCoord(.5, 1, 0, 1)
+        row.lootAccent = light
+    end
+    row.lootAccent:SetVertexColor(r, g, b, .48)
+    row.lootAccent:Show()
+end
+
 function Palette.Color(region, hex, alpha)
     local r, g, b = NS.RGB(hex)
     region:SetColorTexture(r, g, b, alpha or 1)

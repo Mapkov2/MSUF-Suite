@@ -56,6 +56,7 @@ local function Frame(parent)
     function frame:SetJustifyH(value) self.justify = value end
     function frame:SetScript(key, callback) self.scripts[key] = callback end
     function frame:SetShown(value) self.shown = value end
+    function frame:Hide() self:SetShown(false) end
     function frame:IsVisible() return self.shown and (not parent or parent:IsVisible()) end
     function frame:CreateTexture() return Frame(self) end
     function frame:CreateFontString() return Frame(self) end

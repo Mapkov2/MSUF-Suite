@@ -15,7 +15,7 @@ local COLORS = {
 
 Picker.DefaultLayout = "preMidnight"
 Picker.Layouts = {
-    { "preMidnight", "Pre-Midnight", "Dark Rogue HUD, compact side panels and narrow action bars." },
+    { "preMidnight", "Pre-Midnight", "Dark minimal HUD, compact side panels and narrow action bars." },
     { "blizzard", "MSUF Blizzard", "Gold portraits, centered cooldowns and a familiar Blizzard layout." },
     { "modernDark", "Modern Dark", "Dark unit frames, class colors and square cooldown icons." },
     { "wayfarer", "Wayfarer", "Brass frames, three action rows and a quest tracker below the map." },

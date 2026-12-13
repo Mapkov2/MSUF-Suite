@@ -10,7 +10,7 @@ local WIDTH, HEIGHT = 2560, 1440
 local POINT_INDEX = { TOPLEFT = 1, TOP = 2, TOPRIGHT = 3, LEFT = 4, CENTER = 5,
     RIGHT = 6, BOTTOMLEFT = 7, BOTTOM = 8, BOTTOMRIGHT = 9 }
 local SLANT_ROOT = "Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\Masks\\slanted_bar_"
-local SLANT_SUFFIX = { RIGHT_UP = "_right_up", LEFT_DOWN = "_left_down" }
+local SLANT_SUFFIX = { RIGHT_UP = "_right_up", LEFT_DOWN = "_left_down", BOTH_UP = "_both_up" }
 
 local function Number(value, fallback)
     return Suite.Finite(value) and value or fallback
@@ -38,7 +38,7 @@ local function Add(scene, key, label, x, y, width, height, kind, config)
         or (key == "cooldowns" or key == "utilityCooldowns" or key == "defensiveCooldowns"
             or key == "externalCooldowns") and "cooldownManager"
         or key == "minimap" and "minimap"
-        or key == "compass" and "navigationHUD"
+        or key == "compass" and "navigationHUD" or key == "buffReminders" and "buffReminders"
         or key == "actions" and "actionTracker" or key == "battleRes" and "battleRes"
         or key == "raidControl" and "groupRaidShortcuts"
         or key == "chat" and "chat" or key == "experience" and "xpBar" or "frames"
@@ -157,10 +157,13 @@ local function Frames(scene, frames)
 end
 
 local ACTION_BARS = { 1, 2, 3, 4, 5 }
+local WAYFARER_ACTION_BARS = { 1, 2, 3, 4, 5, 11, 12 }
 local MODERN_ACTION_BARS = { 1, 2, 3, 4, 5, 12 }
 local function ActionBars(scene, config)
     if not config or config.enabled == false then return end
-    for _, index in ipairs(scene.layout == "modernDark" and MODERN_ACTION_BARS or ACTION_BARS) do
+    local rowsToShow = scene.layout == "wayfarer" and WAYFARER_ACTION_BARS
+        or scene.layout == "modernDark" and MODERN_ACTION_BARS or ACTION_BARS
+    for _, index in ipairs(rowsToShow) do
         local prefix = "bar" .. index
         if config[prefix .. "Visibility"] ~= Suite.ActionBarEnum.VISIBILITY.NEVER then
             local count = max(1, Number(config[prefix .. "Buttons"], 12))
@@ -170,7 +173,8 @@ local function ActionBars(scene, config)
             local buttonHeight = config.buttonShape == Suite.ActionBarEnum.BUTTON_SHAPE.SQUARE
                 and math.floor(size * Number(config[prefix .. "HeightPercent"], 100) / 100 + .5) or size
             local width, height = columns * size + (columns - 1) * gap, rows * buttonHeight + (rows - 1) * gap
-            local item = Place(scene, prefix, index == 12 and "Pet bar" or "Action bars", config[prefix .. "Point"] or 8,
+            local label = index == 12 and "Pet bar" or index == 11 and "Stance bar" or "Action bars"
+            local item = Place(scene, prefix, label, config[prefix .. "Point"] or 8,
                 Number(config[prefix .. "X"], 0), Number(config[prefix .. "Y"], 0), width, height, "icons", config)
             item.columns, item.rows, item.count = columns, rows, count
             item.iconWidth, item.iconHeight, item.gap = size, buttonHeight, gap
@@ -204,6 +208,18 @@ local function PresetBossStack(scene, general, color)
     end
 end
 
+local function WayfarerSwings(scene, swings)
+    if not Suite.Client.isForever or not swings or not swings.enabled then return end
+    for _, hand in ipairs({ "main", "off" }) do
+        local bar = swings[hand]
+        if bar and bar.enabled and bar.display == "bar" then
+            local rect = Place(scene, hand .. "Swing", "Swing timer", 5, bar.x, bar.y,
+                bar.width, bar.height, "bar", bar)
+            rect.fillColor = ColorHex(unpack(bar.color))
+        end
+    end
+end
+
 local function PresetCastbars(scene, frames)
     local general = frames and frames.general
     if (scene.layout ~= "wayfarer" and scene.layout ~= "modernDark") or scene.keepFrames or not general then return end
@@ -213,7 +229,13 @@ local function PresetCastbars(scene, frames)
         local owner = scene[unit]
         local name = unit == "player" and "Player" or "Target"
         local prefix = "castbar" .. name
-        if owner and general["enable" .. name .. "Castbar"] and not general[prefix .. "Detached"] then
+        if scene.layout == "wayfarer" and unit == "player" and owner and general.enablePlayerCastbar
+            and general.castbarPlayerDetached and not general.castbarPlayerAnchorToUtility then
+            WayfarerSwings(scene, frames.swingTimers)
+            local rect = Place(scene, "playerCast", owner.label, 5, general.castbarPlayerOffsetX,
+                general.castbarPlayerOffsetY, general.castbarPlayerBarWidth, general.castbarPlayerBarHeight, "bar", general)
+            rect.fillColor, rect.castOwner = color, owner.config
+        elseif owner and general["enable" .. name .. "Castbar"] and not general[prefix .. "Detached"] then
             local height = Number(general[prefix .. "BarHeight"], 18)
             local width = general[prefix .. "MatchWidth"] == "unitframe" and owner.width
                 or Number(general[prefix .. "BarWidth"], owner.width)
@@ -299,10 +321,23 @@ local function DockBelow(scene, key, label, anchor, gap, width, height, kind, co
 end
 
 local function ChatTop(config)
+    if config.separateHeader and config.headerToolbar then
+        return (config.windowHeight < 100 and 30 or 52) + 4 + config.tabHeight
+    end
     if config.tabPanel then
         return Number(config.tabHeight, 24) + Number(config.tabPanelGap, 0)
     end
     return config.hideTabArt and 0 or Number(config.padding, 0)
+end
+
+local function WayfarerReminders(scene, reminders)
+    if scene.layout == "wayfarer" and reminders and reminders.enabled and reminders.point == 3 then
+        local count, size, gap = min(4, reminders.columns), reminders.size, reminders.spacing
+        local row = Place(scene, "buffReminders", "Buff reminders", POINT_INDEX.TOPLEFT,
+            reminders.x, reminders.y, count * size + (count - 1) * gap, size, "icons", reminders)
+        row.count, row.columns, row.rows = count, count, 1
+        row.iconWidth, row.iconHeight, row.gap = size, size, gap
+    end
 end
 
 local function Panels(scene, modules)
@@ -314,7 +349,9 @@ local function Panels(scene, modules)
             Number(navigation.compassX, 0), Number(navigation.compassY, -62),
             Number(navigation.compassWidth, 280), 34, "bar", navigation)
         rect.fillColor = navigation.accentColor
+        if navigation.compassStyle == 2 then rect.compassArt = Suite.Compass.ornament end
     end
+    WayfarerReminders(scene, modules.buffReminders)
     local experience = modules.xpBar
     if experience and experience.enabled == true then
         local scale = Number(experience.scale, 100) / 100
@@ -518,15 +555,18 @@ local function Cooldowns(scene, modules)
     item.iconWidth, item.iconHeight, item.gap = size, size, gap
 end
 
-local function PreviewModules(profile, layout, overrides)
+local function PreviewModules(profile, layout, overrides, scene)
     local source = profile and profile.suite and profile.suite.modules
     if not source then return nil end
     local modules = {}
     for _, id in ipairs({ "minimap", "damageMeter", "dataTexts", "objectives", "actionbars", "cooldownManager",
-        "chat", "xpBar", "navigationHUD", "actionTracker", "battleRes", "groupRaidShortcuts" }) do
+        "chat", "xpBar", "navigationHUD", "buffReminders", "actionTracker", "battleRes", "groupRaidShortcuts",
+        "lootRolls", "lootWindow" }) do
         local config = source[id]
         if config then
-            if id == "actionbars" or id == "dataTexts" or overrides and overrides[id] ~= nil then
+            local fitColumn = layout == "wayfarer" and (id == "damageMeter" or id == "objectives"
+                or id == "minimap" or id == "chat" or id == "lootWindow" or id == "lootRolls")
+            if fitColumn or id == "actionbars" or id == "dataTexts" or overrides and overrides[id] ~= nil then
                 local view = {}
                 for key, value in pairs(config) do view[key] = value end
                 if overrides and overrides[id] ~= nil then view.enabled = overrides[id] == true end
@@ -539,6 +579,7 @@ local function PreviewModules(profile, layout, overrides)
     -- Reuse the installer's exact Modern edge anchoring, on private views of
     -- the two relevant modules; the cached factory always stays untouched.
     if layout == "classic" then Suite.InstallerLayout.Prepare(modules) end
+    if layout == "wayfarer" then Suite.InstallerLayout.PrepareWayfarer(modules, scene) end
     return modules
 end
 
@@ -546,7 +587,7 @@ function Model.Build(profile, frames, layout, overrides, viewport)
     local scene = { width = viewport and viewport.width or WIDTH, height = viewport and viewport.height or HEIGHT, layout = layout,
         keepFrames = viewport and viewport.keepFrames }
     scene.frameSettingsAvailable = frames ~= nil and (frames.player ~= nil or frames.target ~= nil or frames.focus ~= nil)
-    local modules = PreviewModules(profile, layout, overrides)
+    local modules = PreviewModules(profile, layout, overrides, scene)
     if not modules then return scene end
     local cooldownFirst = layout == "modernDark" or layout == "blizzard" or layout == "darkRaid" or layout == "preMidnight"
     if cooldownFirst then Cooldowns(scene, modules) end

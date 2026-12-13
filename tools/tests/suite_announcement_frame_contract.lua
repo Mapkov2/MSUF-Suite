@@ -74,6 +74,27 @@ local function Texture(layer)
     function texture:SetSize(width, height) self.width, self.height = width, height end
     function texture:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
     function texture:SetAtlas(atlas) self.atlas = atlas end
+    function texture:SetTexture(file) self.file = file end
+    function texture:SetTexCoord() end
+    function texture:SetVertexColor() end
+    function texture:SetBlendMode() end
+    function texture:CreateAnimationGroup()
+        local pass = { plays = 0 }
+        function pass:CreateAnimation(kind)
+            local effect = {}
+            self[kind] = effect
+            function effect:SetDuration(value) self.duration = value end
+            function effect:SetOffset(x) self.x = x end
+            function effect:SetStartDelay(value) self.delay = value end
+            function effect:SetFromAlpha(value) self.alpha = value end
+            function effect:SetToAlpha(value) self.target = value end
+            return effect
+        end
+        function pass:SetScript(name, fn) self[name] = fn end
+        function pass:Play() self.plays = self.plays + 1 end
+        function pass:Stop() self.stopped = true end
+        return pass
+    end
     function texture:SetAlpha(alpha) self.alpha = alpha end
     function texture:Show() self.shown = true end
     function texture:Hide() self.shown = false end
@@ -81,6 +102,26 @@ local function Texture(layer)
     return texture
 end
 local art = Art.Create({}, function(_, _, layer) return Texture(layer) end, function(_, _, layer) return Texture(layer) end)
+do
+    local sample = Art.Create({}, function(_, _, layer) return Texture(layer) end, Texture)
+    Art.Layout(sample, { artStyle = 5, artOpacity = 80 })
+    Art.Tint(sample, 1, 0, 0)
+    assert(sample.accents[1].file:match("WayfarerCompass%.tga$") and not sample.accents[1].color)
+    Art.PlayGleam(sample, "zone")
+    assert(not sample.gleam)
+    Art.PlayGleam(sample, "level")
+    local pass = sample.gleam
+    assert(pass.plays == 1 and sample.light.shown and pass.Alpha.alpha == .8)
+    assert(pass.Translation.x == 378 and pass.Alpha.delay + pass.Alpha.duration == pass.Translation.duration)
+    pass:OnFinished()
+    assert(not sample.light.shown)
+    Art.PlayGleam(sample, "quest")
+    assert(pass.plays == 2 and sample.light.shown)
+    Art.Layout(sample, { artStyle = 1 })
+    assert(pass.stopped and not sample.light.shown)
+    Art.PlayGleam(sample, "level")
+    assert(pass.plays == 2)
+end
 local function Edges()
     local list = {}
     for _, edge in ipairs(art.border) do

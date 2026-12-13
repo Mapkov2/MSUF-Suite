@@ -97,7 +97,8 @@ def main():
         "layoutY": 20, "positionPreset": "custom",
     })
 
-    new_modules = encode(modules, "MSUFM1:MSUF3:")
+    from preset_fonts import inherit_module_fonts
+    new_modules = encode(inherit_module_fonts(modules), "MSUFM1:MSUF3:")
     new_skin = encode(skin, "MSKIN1:")
     for name, old, new in (
         ("ForeverFactoryModuleCompact", module_match.group(2), new_modules),

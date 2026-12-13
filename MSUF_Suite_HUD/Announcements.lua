@@ -15,6 +15,7 @@ local Tr = S.Text
 local function FinishBanner(self)
     if not self.active or not self.showing or S.editMode then return end
     self.host:Hide()
+    Art.StopGleam(self.art)
     self.current, self.showing, self.expiresAt = nil, false, nil
     self:Next()
 end
@@ -110,12 +111,19 @@ end
 
 local function Display(self, item)
     self.current = item
+    Art.StopGleam(self.art)
     self.leave:Stop()
     self.enter:Stop()
     Paint(self, item)
     self.host:SetAlpha(1)
     self.host:Show()
-    if self.config.animateBanner ~= false then self.enter:Play() end
+    if self.config.animateBanner ~= false then
+        self.enter:Play()
+        if self.config.bannerGleam ~= false
+            and (item.kind ~= "quest" or not item.key or not item.key:match("^QUEST_ACCEPTED:")) then
+            Art.PlayGleam(self.art, item.kind)
+        end
+    end
     self.showing = true
     self.expiresAt = GetTime() + self.config.duration
     ScheduleDismiss(self, self.config.duration)
@@ -127,6 +135,7 @@ function M:Next()
 end
 
 local function ClearKind(self, kind)
+    if self.current and self.current.kind == kind then Art.StopGleam(self.art) end
     for i = #self.queue, 1, -1 do
         if self.queue[i].kind == kind then table.remove(self.queue, i) end
     end
@@ -492,6 +501,7 @@ function M:Enable()
 end
 
 function M:Refresh()
+    Art.StopGleam(self.art)
     Theme(self)
     if self.config.animateBanner == false then
         local dismissing = self.leave:IsPlaying()
@@ -537,6 +547,7 @@ end
 
 -- The context's Release drops the dismissal and the zone read still due.
 function M:Disable()
+    Art.StopGleam(self.art)
     for frame in pairs(self.achievementReceipts) do self.achievementReceipts[frame] = nil end
     self.enter:Stop()
     self.leave:Stop()

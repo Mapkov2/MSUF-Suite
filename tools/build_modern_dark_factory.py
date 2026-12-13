@@ -13,6 +13,7 @@ import textwrap
 from pathlib import Path
 
 from build_forever_factory_preview import decode, encode
+from preset_fonts import inherit_frame_fonts, inherit_module_fonts, inherit_skin_fonts
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "MSUF_Suite/Core"
@@ -218,7 +219,7 @@ def frames(classic):
         put(owner[b"layoutShared"], buffPerRow=6, debuffPerRow=6, maxBuffs=6, maxDebuffs=6,
             buffGrowthX="RIGHT", debuffGrowthX="RIGHT", buffGrowthY="DOWN", debuffGrowthY="DOWN")
     aura_rows(db)
-    return encode(envelope, "MSUF3:")
+    return encode(inherit_frame_fonts(envelope), "MSUF3:")
 
 
 def aura_rows(db):
@@ -259,7 +260,7 @@ def unit_frames(compact):
     # Leave room for the health bar, detached power and a gap between each.
     put(db[b"bars"], classPowerAnchorToCooldown=False, classPowerWidthMode="player",
         classPowerOffsetY=2 - player[b"height"] - player[b"detachedPowerBarHeight"] - 2 * gap)
-    return encode(envelope, "MSUF3:")
+    return encode(inherit_frame_fonts(envelope), "MSUF3:")
 
 
 def modules():
@@ -389,7 +390,7 @@ def modules():
             prefix + "ValueColor": color, prefix + "CustomColors": True,
             prefix + "FontSize": 18, prefix + "Font": FONT, prefix + "TextOutline": 1})
     put(dt, enabled=True)
-    return encode(envelope, "MSUFM1:MSUF3:")
+    return encode(inherit_module_fonts(envelope), "MSUFM1:MSUF3:")
 
 
 def skin():
@@ -417,7 +418,7 @@ def skin():
         normalOpacity=1, hoverOpacity=1, pressedOpacity=1, disabledOpacity=1)
     db[b"windowControls"][b"positions"] = {}
     db[b"windowControls"][b"scales"] = {}
-    return encode(envelope, "MSKIN1:")
+    return encode(inherit_skin_fonts(envelope), "MSKIN1:")
 
 
 def assignment(name, value):

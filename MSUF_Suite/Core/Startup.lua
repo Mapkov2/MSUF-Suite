@@ -160,9 +160,10 @@ local function PrepareProfiles(transition)
     return true
 end
 
-local function RepairPreMidnightHUDVisibility()
+local function RepairHUDLayouts()
     Step(Suite.SuiteProfiles, "EnsurePreMidnightCooldownVisibility")
     Step(Suite.SuiteProfiles, "EnsurePreMidnightDataTextVisibility")
+    Step(Suite.SuiteProfiles, "EnsureWayfarerBuffReminders")
 end
 
 function Start(transition)
@@ -202,9 +203,9 @@ function Start(transition)
     Step(profiles, "EnsureModernDarkPetBar")
     if transition == "PLAYER_REGEN_ENABLED" and Suite.InCombat() then
         -- The unit combat flag can outlast the first deferred startup pass.
-        C_Timer.After(0, RepairPreMidnightHUDVisibility)
+        C_Timer.After(0, RepairHUDLayouts)
     else
-        RepairPreMidnightHUDVisibility()
+        RepairHUDLayouts()
     end
     Step(profiles, "EnsureRetailResourceStack", false)
     ShowInstaller()

@@ -78,6 +78,13 @@ for key in pairs(data) do
 end
 local function Check(profile, how)
     local m = profile.suite.modules
+    for id, config in pairs(m) do
+        for key, rule in pairs(Suite.SuiteCatalog[id].rules) do
+            if rule.font then assert(not config[key] or config[key] == "", how .. ": fixed face " .. id .. "." .. key) end
+        end
+    end
+    local shared = profile.nameplateShared
+    assert(not (shared and shared.nameplates and shared.nameplates.fontKey), how .. ": fixed nameplate face")
     assert(m.cooldownManager.specPositions == true, how .. ": cooldown layouts do not save automatically")
     assert(profile.suite.revision == S.MigrationRevision, how .. ": the profile revision is not current")
     assert(m.bags.inventoryView == defaults.bags.inventoryView, how .. ": Bags start with view "
@@ -166,8 +173,38 @@ def envelope(path, name):
     return cbor2.loads(zlib.decompress(base64.b64decode(match.group(1)[len(PREFIX):]), -15))
 
 
+def check_setup_fonts(root):
+    for file in (root / "MSUF_Suite_Presets").glob("*Factory.lua"):
+        source = file.read_text(encoding="utf-8")
+        for part in re.split(r"(?m)^Suite\.", source)[1:]:
+            name = part.split(" =", 1)[0]
+            text = "".join(re.findall(r"\[\[(.*?)\]\]", part, re.S))
+            data = cbor2.loads(zlib.decompress(base64.b64decode(text.split(":")[-1]), -15))
+            if name.endswith("FramesCompact"):
+                for frames in (data, data.get(b"msuf6", {})):
+                    if not frames:
+                        continue
+                    payload = frames[b"payload"]
+                    assert payload[b"general"][b"fontKey"] and payload[b"general"][b"menuFontKey"] == b"GLOBAL", name
+                    for unit, config in payload.items():
+                        if unit != b"general" and isinstance(config, dict):
+                            assert not config.get(b"fontKey"), (name, unit)
+            elif name.endswith("ModuleCompact"):
+                profile = data[b"profile"]
+                for module, config in profile[b"suite"][b"modules"].items():
+                    for key, value in config.items():
+                        if isinstance(value, bytes) and (key.lower().endswith(b"font") or key.startswith(b"bubbleFont")):
+                            assert not value, (name, module, key)
+                shared = profile.get(b"nameplateShared", {})
+                if b"nameplates" in shared:
+                    assert b"fontKey" not in shared[b"nameplates"] and b"nameplates.fontKey" in shared[b"clear"], name
+            elif name.endswith("SkinCompact"):
+                assert data[b"payload"][b"typography"][b"followMSUF"], name
+
+
 def main():
     root = Path(sys.argv[1])
+    check_setup_fonts(root)
     core = root / "MSUF_Suite" / "Core"
     # The Forever factory also installs on Retail (the installer's Forever choice).
     for file, name, client in (("RetailFactory.lua", "RetailFactoryModuleCompact", "retail"),

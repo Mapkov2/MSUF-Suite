@@ -170,8 +170,50 @@ for _, forever in ipairs({ false, true }) do
     assert(plates.enemyTargetColor == signal and config.minimap.stylePreset ~= 10, "explicit palette changed signals or ignored Minimap")
 end
 
--- Every way in (Dashboard through the API, /msufsuite, the automatic open) starts with the MSUF frames kept, on
--- the preset step, unless MSUF's own first run is still pending on Default (the true first run keeps Off).
+-- Exercise the public launchers and the actual Install button, including
+-- repeated installs on a configured character. Check the payload crossing
+-- into MSUF, not just the highlighted card or the completion message.
+for _, forever in ipairs({false, true}) do
+    MapkoSkin = nil
+    local Suite = H.Setup({ root = root, forever = forever })
+    assert(loadfile(root .. "/MSUF_Suite/Core/API.lua"))("MSUF_Suite", Suite)
+    local import = MSUF_Profiles_ImportIntoNewProfile
+    local imports, compact = 0
+    MSUF_Profiles_ImportIntoNewProfile = function(name, frames)
+        imports, compact = imports + 1, frames
+        return import(name, frames)
+    end
+    for pass = 1, 2 do
+        for _, entry in ipairs(Suite.InstallerProfiles.Layouts) do
+            local layout, name = entry[1], entry[2] .. (pass == 2 and " 2" or "")
+            local previous = MSUF_ActiveProfile
+            local frames, modules = MSUF_DB, Suite.Database.GetProfile(previous)
+            local before = imports
+            if pass == 1 then
+                assert(Suite.API.OpenInstaller())
+            else
+                SlashCmdList.MSUFSUITEINSTALL("")
+            end
+            local f = MSUFSuiteInstallFrame
+            f.next.scripts.OnClick()
+            f[layout].scripts.OnClick()
+            for step = 1, 4 do f.next.scripts.OnClick() end
+            assert(MSUF_ActiveProfile == previous and imports == before, "preview changed profile")
+            f.next.scripts.OnClick()
+            assert(MSUF_ActiveProfile == name and Suite.Database.GetActiveProfileName() == name,
+                layout .. " expected " .. name .. ", got " .. tostring(MSUF_ActiveProfile) .. " " .. tostring(f.status.text))
+            local expected = forever and layout == "preMidnight" and "blizzard" or layout
+            assert(imports == before + 1 and compact == Suite.HostBridge.LayoutFrameCompact(expected), layout .. " wrong frame import")
+            assert(Suite.RootDB.installation.profile == layout and Suite.RootDB.installation.keepFrames == false)
+            assert(MSUF_GlobalDB.profiles[previous] == frames and Suite.Database.GetProfile(previous) == modules,
+                "previous profile replaced")
+            f:Hide()
+        end
+    end
+    assert(#H.reported == 0, "a call raised: " .. tostring(H.reported[1]))
+end
+
+-- Automatic setup respects an existing MSUF layout. Manual setup starts with the preset's frames.
 do
     local Suite = H.Setup({ root = root, forever = false })
     assert(loadfile(root .. "/MSUF_Suite/Core/API.lua"))("MSUF_Suite", Suite)
@@ -185,9 +227,11 @@ do
     end
     local on = Suite.Text("Keep current MSUF frames: %s"):format(Suite.Text("On"))
     local off = Suite.Text("Keep current MSUF frames: %s"):format(Suite.Text("Off"))
-    assert(Keep(Suite.API.OpenInstaller()) == on, "the Dashboard way in did not start with the MSUF frames kept")
+    assert(Keep(Suite.API.OpenInstaller()) == off, "Dashboard skipped preset frames")
+    assert(Keep(Suite.API.OpenInstaller("current")) == on, "Core's explicit profile choice was lost")
+    assert(Keep(Suite.API.OpenInstaller("wayfarer")) == on, "the Core preview must retain the frames it just imported")
     SlashCmdList.MSUFSUITEINSTALL("")
-    assert(Keep(true) == on, "/msufsuite did not start with the MSUF frames kept")
+    assert(Keep(true) == off, "/msufsuite skipped preset frames")
     MSUF_NS.FirstLoad6 = { GetState = function() return { installKind = "fresh", status = "pending" } end }
     assert(Keep(Suite.API.OpenInstaller()) == off, "MSUF's pending first run started with the frames kept")
     assert(Keep(Suite.Installer.MaybeShow("manual")) == off, "the automatic true first run started with the frames kept")

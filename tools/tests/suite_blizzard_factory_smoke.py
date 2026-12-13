@@ -241,7 +241,9 @@ local function CheckFramePaint(world, UF, env, flavor, Host)
             assert(aura.buff.anchor == "TOPLEFT" and aura.buff.x == 43 and aura.buff.y == -16)
             assert(aura.buff.enabled and aura.buff.size == 18 and aura.buff.max == 3
                 and aura.buff.perRow == 3 and aura.buff.xSign == 1 and aura.buff.ySign == -1)
-            assert(aura.buff.nativeFilter == "HELPFUL|PLAYER|!EXTERNAL_DEFENSIVE",
+            local helpful = world.core.DecodeShippedCompactString and "HELPFUL|!EXTERNAL_DEFENSIVE|PLAYER"
+                or "HELPFUL|PLAYER|!EXTERNAL_DEFENSIVE"
+            assert(aura.buff.nativeFilter == helpful,
                 kind .. " helpful filter changed: " .. tostring(aura.buff.nativeFilter))
             assert(aura.debuff.anchor == "BOTTOMLEFT" and aura.debuff.x == 2 and aura.debuff.y == 2)
             assert(aura.external.anchor == "BOTTOMRIGHT" and aura.external.x == -2 and aura.external.y == 2)
@@ -299,10 +301,13 @@ for _, forever in ipairs({ false, true }) do
         assert(Equal(frames, frameData.payload), "preview differs from installed frame payload")
         local modules = staged.suite.modules
         assert(modules.actionbars.bar1LeftEndcap == 4 and modules.actionbars.bar1Visibility == 1)
-        assert(modules.chat.panelColor == "151310" and modules.chat.panelAlpha == 35)
+        assert(modules.chat.look == 10 and modules.chat.insetBorder and modules.chat.panelColor == "100f0d")
+        assert(modules.chat.panelAlpha == 75 and modules.chat.tabAccent and not modules.chat.headerToolbar)
+        assert(modules.flightTimer.displayStyle == 4 and modules.flightTimer.showStops)
+        if Suite.Client.isForever then assert(modules.flightTimer.enabled) end
         assert(modules.chat.headerClock and not modules.chat.headerClock24Hour and not modules.chat.allTimestamps)
         assert(modules.chat.hideNativeTimestamps and modules.chat.fontSize == 16 and modules.chat.tabFontSize == 16)
-        assert(modules.chat.font:match("Expressway SemiBold.ttf$") and modules.chat.tabFont:match("Expressway Bold.ttf$"))
+        assert(modules.chat.font == "" and modules.chat.tabFont == "")
         assert(modules.chat.windowHeight == 148 and not modules.chat.copyMessages)
         assert(modules.chat.hideNativeButtons and modules.chat.completeMessages, "chat keeps unused buttons or clipped lines")
         assert(modules.playerAuras.enabled and modules.playerAuras.x == -10 and modules.playerAuras.y == 0)
@@ -410,18 +415,23 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         return "Member" .. index, 0, math.floor((index - 1) / 5) + 1, 90, "Mage", "MAGE", "Zone",
             true, false, "DAMAGER", false, "DAMAGER"
     end
+    world.env.GetNumSubgroupMembers = function() return 0 end
     world:Boot()
     local failure = world:FirstFailure()
     assert(not failure, failure and failure.message)
     local env, UF = world.env, world.core.UF
     local public = world.core.PublicGlobals or env
-    local function Host(name) return env[name] or public[name] end
+    local function Host(name) return world.core[name] or public[name] or env[name] end
     local decode = Host("MSUF_TryDecodeCompactString")
     world.core.ExportPublic("MSUF_TryDecodeCompactString", function(text)
         if text == "MSUF3:blizzard-factory-import-test" then return Copy(frameData) end
         if fixtures[text] then return Copy(fixtures[text]) end
         return decode(text)
     end)
+    -- Core 8 decodes its bundled defaults separately when creating a profile.
+    if world.core.DecodeShippedCompactString then
+        world.core.DecodeShippedCompactString = Host("MSUF_TryDecodeCompactString")
+    end
     Host("MSUF_InitProfiles")()
     local oldName = Host("MSUF_ActiveProfile")
     -- The host compacts defaults when a profile becomes inactive. Compare its values.
@@ -578,7 +588,7 @@ def main():
                     assert panel.get(key) is not False, name + ' turns groupFinderTools.' + key.decode() + ' off'
     frame = decode(literal(factory_file(root, 'BlizzardFactory.lua'), 'Suite.BlizzardFramesCompact'), 'MSUF3:')
     skin = decode(literal(factory_file(root, 'BlizzardFactory.lua'), 'Suite.BlizzardSkinCompact'), 'MSKIN1:')
-    for name in ('MidnightSimpleUnitFrames-7.0',):
+    for name in ('MidnightSimpleUnitFrames-7.0', 'MidnightSimpleUnitFrames-8.0'):
         path = default_factory_source(root.parent / name)
         if path.exists() and 'MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT =' in path.read_text(encoding='utf-8-sig'):
             text = literal(path, 'MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT')
@@ -586,7 +596,7 @@ def main():
     script = CHECK.replace('FIXTURES', lua_literal(fixtures), 1).replace('FRAMES', lua_literal(frame), 1)
     script = script.replace('SKIN', lua_literal(skin), 1)
     script = script.replace('SuiteModuleKey', lua_literal(literal(factory_file(root, 'BlizzardFactory.lua'), 'Suite.BlizzardModuleCompact')[7:]))
-    for name in ('MidnightSimpleUnitFrames-7.0',):
+    for name in ('MidnightSimpleUnitFrames-7.0', 'MidnightSimpleUnitFrames-8.0'):
         host = root.parent / name
         if not host.exists():
             continue

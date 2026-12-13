@@ -61,6 +61,37 @@ function P.EnsureModernDarkPetBar()
     return ok
 end
 
+-- The old center +581 offset put the icons above the screen on shorter
+-- viewports. Match only the untouched Wayfarer geometry, including attachments.
+local function OriginalWayfarerReminders(profile)
+    local modules = profile and profile.suite and profile.suite.modules
+    local c = modules and modules.buffReminders
+    return c and c.point == 1 and c.x == 0 and c.y == 581 and c.size == 72
+        and c.spacing == 12 and c.columns == 8 and c.anchorTarget == "" and not c.followCursor
+end
+
+function P.EnsureWayfarerBuffReminders()
+    local receipt = Suite.RootDB and Suite.RootDB.installation
+    if not receipt or receipt.profile ~= "wayfarer" or receipt.status ~= "complete"
+        or receipt.wayfarerRemindersRevision == 1 or Suite.InCombat() then return false end
+    local name, variants = DB.GetActiveProfileName(), Suite.ProfileVariants
+    if receipt.frameProfileName ~= name then return false end
+    local base = variants.BaseProfile(name)
+    if not base then return false end
+    if not OriginalWayfarerReminders(base) then
+        receipt.wayfarerRemindersRevision = 1
+        return false
+    end
+    if not variants.BeforeMutation(name) then return false end
+    local original = OriginalWayfarerReminders(DB.GetProfile(name))
+    local ok = original and Suite.Suite.SetMany("buffReminders", {
+        point = 3, x = 64, y = -24, size = 24, spacing = 2, columns = 12,
+    }) == true or false
+    variants.AfterMutation(name)
+    if ok or not original then receipt.wayfarerRemindersRevision = 1 end
+    return ok
+end
+
 local function OriginalPreMidnightHUDVisibility(profile, scope)
     local modules = profile and profile.suite and profile.suite.modules
     local hud = modules and modules.hudVisibility

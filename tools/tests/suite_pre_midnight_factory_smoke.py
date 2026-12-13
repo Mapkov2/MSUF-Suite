@@ -173,7 +173,7 @@ local function CheckNameplates(profile)
     local settings = profile.suite.modules.nameplates
     local text = profile.nameplateShared.nameplates
     assert(text.fontOverride and text.fontSize == 10 and text.nameFontSize == 10
-        and (text.fontKey or ""):match("Expressway Bold%.ttf$") and text.fontSlug and text.nameFormat == "ABBREV")
+        and not text.fontKey and text.fontSlug and text.nameFormat == "ABBREV")
     assert(text.nameColorMode == "CLASS" and text.nameClassColor and text.npcNameRed and not text.nameNpcClassColor,
         "friendly names must use class and reaction colors")
     assert(settings.enemyNameColorEnabled and settings.enemyNameColor == "ffffff"
@@ -301,7 +301,7 @@ for _, forever in ipairs({ false }) do
     assert(frames.player.showLeaderIcon and frames.player.showRaidMarker
         and frames.player.showIncomingResIndicator and frames.player.showPvpIndicator)
     assert(frames.general.fontKey and frames.general.menuFontKey == "GLOBAL")
-    assert((frames.nameplates.fontKey or ""):match("Expressway Bold%.ttf$")
+    assert(not frames.nameplates.fontKey
         and frames.nameplates.nameColorMode == "CLASS" and not frames.gf_priority.fontKey)
     assert(frames.bars.showBarBorder and frames.bars.barOutlineThickness == 1
         and not frames.bars.barOutlineClassColor and frames.bars.barOutlineTexture == "")
