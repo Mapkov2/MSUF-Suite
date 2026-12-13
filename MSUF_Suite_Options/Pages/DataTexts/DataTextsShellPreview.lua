@@ -53,7 +53,7 @@ local function SampleSpec()
             return w, h, wLimit or hLimit, wLook or hLook
         end,
         text = function(a, b)
-            if a and b then return Tr("W %d \194\183 H %d"):format(a, b) end
+            if a and b then return Tr("W %d \194\183 H %d", true):format(a, b) end
             return a and Tr("W %d"):format(a) or Tr("H %d"):format(b or 0)
         end,
         write = function(a, b)

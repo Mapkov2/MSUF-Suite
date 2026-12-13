@@ -209,9 +209,9 @@ end
 function Registry.PlaceLabel(slot, bar)
     local label = P.Tr("Place %d"):format(slot)
     local source = bar and PlaceSource(P.S.Config(ID), bar, slot)
-    if not source then return bar and label .. " \194\183 " .. P.Tr("Add data") or label end
+    if not source then return bar and label .. " - " .. P.Tr("Add data") or label end
     local name = P.Suite.DataTextSources[P.Suite.DataTextSourceIndex[source]]
-    return name and label .. " \194\183 " .. P.Tr(name) or label
+    return name and label .. " - " .. P.Tr(name) or label
 end
 
 -- Settings whose All settings row carries more than the catalog control (DataTextsShellEditors).

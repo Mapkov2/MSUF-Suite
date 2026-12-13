@@ -34,11 +34,14 @@ local function CrestCurrencyMenu(anchor)
         menu:SetScrollMode(420)
         menu:CreateTitle(Tr('Select your current-season crests from the native currency list.'))
         menu:CreateTitle(Tr('Selection order is display order. Remove and select again to move a currency last.'))
-        menu:CreateButton(Tr('Clear selection'),function()
-            if current() and P.Get(ID, "crestCurrencyIDs") == baseline then
-                P.SetMany(ID,{crestMode=CREST_MODE.SELECTED,crestCurrencyIDs=''})
-            end
-        end)
+        if #order > 0 then
+            menu:CreateTitle(Tr('Selected crests: %d'):format(#order))
+            menu:CreateButton(Tr('Clear selection'),function()
+                if current() and P.Get(ID, "crestCurrencyIDs") == baseline then
+                    P.SetMany(ID,{crestMode=CREST_MODE.SELECTED,crestCurrencyIDs=''})
+                end
+            end)
+        end
         for _,id in ipairs(order) do Add(menu,id,C_CurrencyInfo.GetCurrencyInfo(id)) end
         menu:CreateDivider()
         for index=1,C_CurrencyInfo.GetCurrencyListSize() do

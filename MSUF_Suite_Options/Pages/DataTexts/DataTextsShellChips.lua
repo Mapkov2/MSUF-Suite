@@ -15,12 +15,14 @@ local Registry = P.DataTextsRegistry
 local Chips = {}
 P.DataTextsShellChips = Chips
 local ICONS = {
+    rename = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up",
     preset = "Interface\\Icons\\INV_Misc_Book_09",
     duplicate = "Interface\\Icons\\INV_Misc_Note_01",
     add = "Interface\\Buttons\\UI-PlusButton-Up", earlier = "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up",
     later = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up", microSkin = "Interface\\Buttons\\UI-Panel-BiggerButton-Up",
 }
 local TIPS = {
+    rename = { "Rename bar", "Gives this bar a custom name for the menu and Edit Mode." },
     preset = { "Apply preset to this bar", "Opens the preset gallery for this bar." },
     duplicate = { "Duplicate bar", "Adds a new bar with this bar's places and settings." },
     add = { "Add data", "Chooses the data of the next free place." },
@@ -40,6 +42,7 @@ end
 local function BarActions(bar)
     local prefix = "bar" .. bar
     return {
+        Action("rename", function() P.DataTextPage.OpenBarRename(bar) end, Ready, prefix .. ".rename"),
         Action("preset", function() P.DataTextPage.OpenGallery(bar) end, Ready, prefix .. ".manage"),
         Action("duplicate", function()
             local target = P.Suite.DataTextNextBarID(Config())

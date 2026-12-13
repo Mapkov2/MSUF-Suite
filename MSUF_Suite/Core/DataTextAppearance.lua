@@ -60,10 +60,135 @@ function NS.DataTextMenuCaption(value)
     return NS.Text("Menu")
 end
 
+-- Sanitized bar name (trimmed, stripped of control/pipe characters, UTF-8 byte-capped).
+function NS.DataTextCleanBarName(value, maxBytes)
+    if type(value) ~= "string" then return "" end
+    local text = value:gsub("[%c|]", " "):match("^%s*(.-)%s*$") or ""
+    local limit = tonumber(maxBytes) or 64
+    if #text > limit then
+        local edge = limit + 1
+        while edge > 1 and text:byte(edge) >= 128 and text:byte(edge) < 192 do edge = edge - 1 end
+        text = text:sub(1, edge - 1):match("^(.-)%s*$") or ""
+    end
+    return text
+end
+
+-- Display label for a DataTexts bar across Options, Search, Duplicate and Edit Mode.
+function NS.DataTextBarName(config, bar)
+    local name = config and NS.DataTextCleanBarName(config["bar" .. bar .. "Name"])
+    if name and name ~= "" then return name end
+    return NS.Text("Bar %d"):format(bar)
+end
+
 local FPS_LABEL, MS_LABEL = NS.Text("FPS"), NS.Text("MS")
+
+local function ColorMixinHex(color)
+    if not (NS.Public(color) and type(color) == "table" and color.GetRGB) then return nil end
+    local r, g, b = color:GetRGB()
+    if not (NS.Finite(r) and NS.Finite(g) and NS.Finite(b)) then return nil end
+    return string.format("%02x%02x%02x",
+        math.floor(math.max(0, math.min(1, r)) * 255 + 0.5),
+        math.floor(math.max(0, math.min(1, g)) * 255 + 0.5),
+        math.floor(math.max(0, math.min(1, b)) * 255 + 0.5))
+end
+
+local function RatingHex(score)
+    local api = not NS.Client.isForever and C_ChallengeMode and C_ChallengeMode.GetDungeonScoreRarityColor
+    local hex = api and ColorMixinHex(api(score))
+    if hex then return hex end
+    if score >= 3000 then return "ff8000" end
+    if score >= 2200 then return "a335ee" end
+    if score >= 1500 then return "0070dd" end
+    if score >= 750 then return "1eff00" end
+    return "ffffff"
+end
+
+local function KeystoneHex(level)
+    local api = not NS.Client.isForever and C_ChallengeMode and C_ChallengeMode.GetKeystoneLevelRarityColor
+    local hex = api and ColorMixinHex(api(level))
+    if hex then return hex end
+    if level >= 12 then return "ff8000" end
+    if level >= 8 then return "a335ee" end
+    if level >= 5 then return "0070dd" end
+    return "1eff00"
+end
+
+local function LatencyHex(ms)
+    if ms <= 50 then return "4cd964" end
+    if ms <= 120 then return "ffd447" end
+    return "ff5252"
+end
+
+local function FpsHex(fps)
+    if fps >= 60 then return "4cd964" end
+    if fps >= 30 then return "ffd447" end
+    return "ff5252"
+end
+
+function NS.DataTextDynamicHex(key, value, severity)
+    if type(value) ~= "string" then return nil end
+    if key == "mythicRating" then
+        local score = tonumber(value:match("^(%d+)"))
+        return score and RatingHex(score) or nil
+    elseif key == "keystone" then
+        local level = tonumber(value:match("%+(%d+)"))
+        return level and KeystoneHex(level) or nil
+    elseif key == "durability" then
+        local pct = tonumber(value:match("^(%d+)%%"))
+        if not pct then return nil end
+        return pct >= 80 and "4cd964" or pct >= 50 and "ffd447" or pct >= 25 and "ff9248" or "ff5252"
+    elseif key == "fps" then
+        local fps = tonumber(value:match("^(%d+)"))
+        return fps and FpsHex(fps) or nil
+    elseif key == "latency" or key == "homeLatency" then
+        local ms = tonumber(value:match("^(%d+)"))
+        return ms and LatencyHex(ms) or nil
+    elseif key == "fpsLatency" then
+        local fps, ms = value:match("^(%d+)%s*/%s*(%d+)")
+        fps, ms = tonumber(fps), tonumber(ms)
+        if not (fps and ms) then return nil end
+        if fps < 30 or ms > 120 then return "ff5252" end
+        if fps < 60 or ms > 50 then return "ffd447" end
+        return "4cd964"
+    elseif key == "sessionGold" or key == "todayGold" then
+        if value:sub(1, 1) == "+" then return "4cd964" end
+        if value:sub(1, 1) == "-" then return "ff5252" end
+    elseif key == "bags" then
+        local free, total = value:match("^(%d+)/(%d+)")
+        free, total = tonumber(free), tonumber(total)
+        if free and total and total > 0 then
+            local pct = free / total
+            return pct > 0.30 and "4cd964" or pct > 0.15 and "ffd447" or "ff5252"
+        end
+        return severity == "bad" and "ff5252" or nil
+    elseif key == "vault" then
+        local done = tonumber(value:match("^(%d+)"))
+        if not done then return nil end
+        return done >= 9 and "ff8000" or done >= 6 and "a335ee" or done >= 3 and "0070dd" or done >= 1 and "1eff00" or "9aa3ad"
+    end
+    return nil
+end
+
+function NS.DataTextSlotStyle(baseStyle, config, block, classHex, target)
+    local mode = config and block and config[block .. "TextColorMode"] or NS.DataTextPlaceColorMode.BAR_DEFAULT
+    if mode == NS.DataTextPlaceColorMode.BAR_DEFAULT then return baseStyle end
+    local style = target or {}
+    for k, v in pairs(baseStyle) do style[k] = v end
+    style.textColorMode = mode
+    style.dynamicColor = mode == NS.DataTextPlaceColorMode.DYNAMIC or nil
+    if mode == NS.DataTextPlaceColorMode.CUSTOM then
+        style.labelColor = config[block .. "LabelColor"] or baseStyle.labelColor
+        style.valueColor = config[block .. "ValueColor"] or baseStyle.valueColor
+    elseif mode == NS.DataTextPlaceColorMode.CLASS then
+        style.valueColor = classHex or baseStyle.valueColor
+    end
+    return style
+end
+
 function NS.FormatDataText(label, value, severity, style, key, alternate)
     if key == "bags" and style.bagsPercent then value = alternate or "\226\128\148" end
-    local valueColor = severity == "bad" and style.warningColor or style.valueColor
+    local dynamic = style.dynamicColor and NS.DataTextDynamicHex(key, value, severity)
+    local valueColor = dynamic or (severity == "bad" and style.warningColor or style.valueColor)
     if key == "fpsLatency" and style.performanceLabels then
         local fps, latency = value:match("^(%d+) / (%d+)")
         if fps then
@@ -85,7 +210,7 @@ end
 function NS.DecoratedDataText(label, value, severity, style, key, alternate)
     if key == "fps" and style.fpsAccent then value = value .. " fps" end
     local plain, text = NS.FormatDataText(label, value, severity, style, key, alternate)
-    if key == "fps" and style.fpsAccent and severity ~= "bad" then
+    if key == "fps" and style.fpsAccent and severity ~= "bad" and not style.textColorMode then
         local suffix = "|cff" .. style.valueColor .. value .. "|r"
         text = text:sub(1, #text - #suffix) .. "|cff" .. style.accentColor .. value .. "|r"
     end

@@ -149,28 +149,59 @@ function Shell.Decided(key)
 end
 
 P.Gates[ID] = function(_, key)
-    if Shell.Decided(key) then return false, Tr("Set in \"%s\""):format(Tr("Visibility")) end
+    if Shell.Decided(key) then
+        local prefix = key:match("^(bar%d+)")
+        return false, Tr("Set in \"%s\""):format(Tr("Visibility")), prefix .. "Visibility", "choice"
+    end
     local record = key:find("^bar%d+Slot%d+%u") and Mod().registry.Setting(key)
     local sources = record and record.sources
     if type(sources) ~= "string" or HoldsSource(key, sources) then return true end
     return false, (Mod().registry.Hint(record.hint))
 end
 
--- A place's data changed: its All settings rows and the page search follow (its name follows on
--- the next paint, Adapter.PartLabel).
+local function SelectedSlot(ui)
+    local key = ui and ui.inspectedKey
+    return type(key) == "string" and tonumber(key:match("^place(%d+)$")) or nil
+end
+
+local function NamesSignature()
+    local names = {}
+    for _, bar in ipairs(Registry.Bars()) do names[#names + 1] = bar .. "=" .. Page.BarName(bar) end
+    return table.concat(names, "\31")
+end
+
+-- A place's data or a bar's name changed: All settings rows and search follow live.
+-- Switching a place into Custom color also highlights :::.
 local function WatchSources(ctx, ui)
-    local last
+    local last, lastNames, lastPlace, lastMode
+    local CUSTOM = P.Suite.DataTextPlaceColorMode.CUSTOM
     M.TrackRefresh(ctx, function()
         local bar = Registry.Bar()
         local parts = {}
         for slot = 1, P.Suite.DataTextSlotLimit do parts[slot] = tostring(bar and Registry.PlaceSource(bar, slot)) end
         local signature = table.concat(parts, ",")
-        if signature == last then return end
-        last = signature
-        local searchState = Mod().searchState
-        if searchState then searchState.index = nil end
-        local panel = Mod().allSettings.Current(ui)
-        if panel and panel.frame:IsVisible() then Mod().allSettings.Layout(ui, panel) end
+        if signature ~= last then
+            last = signature
+            local searchState = Mod().searchState
+            if searchState then searchState.index = nil end
+            local panel = Mod().allSettings.Current(ui)
+            if panel and panel.frame:IsVisible() then Mod().allSettings.Layout(ui, panel) end
+        end
+        local names = NamesSignature()
+        if lastNames ~= nil and names ~= lastNames then
+            local searchState = Mod().searchState
+            if searchState then searchState.index = nil end
+            P.InvalidateSearch()
+        end
+        lastNames = names
+        local slot = bar and SelectedSlot(ui)
+        local placeId = slot and (bar .. ":" .. slot) or nil
+        local mode = slot and P.Get(ID, "bar" .. bar .. "Slot" .. slot .. "TextColorMode") or nil
+        if placeId and placeId == lastPlace and mode == CUSTOM and lastMode ~= CUSTOM
+            and ui.inspector and ui.inspector:IsVisible() then
+            P.EditorChips.Flash(ui.inspector, "colors", "warning")
+        end
+        lastPlace, lastMode = placeId, mode
     end)
 end
 
@@ -206,7 +237,7 @@ function Adapter.Redirect(target)
     else control = P.Meta(PAGE, ID, "action.deleteBars", "action", section).controlId end
     return PAGE, { pageKey = PAGE, controlId = control, sectionId = section, label = target.label }
 end
-local BAR_ACTIONS = { { "manage", "Apply preset to this bar" }, { "duplicate", "Duplicate bar" } }
+local BAR_ACTIONS = { { "rename", "Rename bar" }, { "manage", "Apply preset to this bar" }, { "duplicate", "Duplicate bar" } }
 function Adapter.SearchRows(rows, page)
     for _, bar in ipairs(Registry.Bars()) do
         local section = PAGE .. "_bar" .. bar
@@ -242,11 +273,6 @@ function Adapter.LayerOptions(ui) return P.DataTextsShellFields.LayerOptions(ui 
 function Adapter.OpenLayer(ui, anchor) return P.DataTextsShellFields.OpenLayer(ui or Shell.ui, anchor) end
 
 ------------------------------------------------------------------ preview
-local function SelectedSlot(ui)
-    local key = ui and ui.inspectedKey
-    return type(key) == "string" and tonumber(key:match("^place(%d+)$")) or nil
-end
-
 -- A click on a preview element selects its part, on the tab where the part lives: a bar element
 -- on All bars opens the shown bar's tab; a shared style element on a bar tab opens All bars.
 function Shell.SelectElement(partKey)
@@ -404,10 +430,79 @@ local function Restore(mod, state)
     if part and mod.registry.HasScope(part.applies, mod.scope) then mod.nav.SelectPart(part.key) end
 end
 
+function Adapter.CanRenameScope(scope) return Registry.BarOf(scope) ~= nil end
+function Adapter.RenameScope(scope)
+    local bar = Registry.BarOf(scope)
+    if bar then return Page.OpenBarRename(bar) end
+end
+
 -- The parts list shows filled places. Both searches can still open any place.
 function Adapter.Listed(part, scope)
     local slot = part and part.row and part.row.index
     return not slot or Registry.PlaceListed(Registry.BarOf(scope), slot)
+end
+
+-- Filled places can be reordered directly in the left Parts list by mouse drag.
+function Adapter.CanDragPart(part, scope)
+    local bar, slot = Registry.BarOf(scope), part and part.row and part.row.index
+    return bar ~= nil and slot ~= nil and Registry.PlaceSource(bar, slot) ~= nil
+end
+
+function Adapter.MovePart(fromPart, toPart, scope)
+    local bar = Registry.BarOf(scope)
+    local from = fromPart and fromPart.row and fromPart.row.index
+    local to = toPart and toPart.row and toPart.row.index
+    if not (bar and from and to) or from == to then return false end
+    Editors.MoveSlot(bar, from, to)
+    return true
+end
+
+local function Byte(value) return math.floor(math.max(0, math.min(1, tonumber(value) or 0)) * 255 + 0.5) end
+local function PlaceColorTarget(rule, modeKey)
+    local CUSTOM = P.Suite.DataTextPlaceColorMode.CUSTOM
+    local config, profile, epoch = P.S.Config(ID), P.Suite.DB, P.ColorHistoryEpoch()
+    local barIds = config.barIds
+    local function Current()
+        return epoch == P.ColorHistoryEpoch() and profile == P.Suite.DB and config == P.S.Config(ID)
+            and barIds == config.barIds
+    end
+    return {
+        label = Tr(rule.label),
+        sourceSettingKey = "msufsuite." .. ID .. "." .. rule.key,
+        settingKey = "msufsuite." .. ID .. "." .. rule.key,
+        get = function() return P.RGB(Current() and P.Get(ID, rule.key) or config[rule.key]) end,
+        set = function(r, g, b)
+            if not Current() then return false end
+            local hex = string.format("%02x%02x%02x", Byte(r), Byte(g), Byte(b))
+            if P.Get(ID, modeKey) ~= CUSTOM then return P.SetMany(ID, { [rule.key] = hex, [modeKey] = CUSTOM }) end
+            return P.Set(ID, rule.key, hex)
+        end,
+        captureState = function()
+            return { [rule.key] = P.Get(ID, rule.key), [modeKey] = P.Get(ID, modeKey) }
+        end,
+        restoreState = function(saved)
+            if Current() and P.S.ResetKeys(ID, saved) then P.Refresh() end
+        end,
+    }
+end
+
+function Adapter.Colors(part, scope)
+    local rules, relevant, extra, activate = P.EditorChips.DefaultColors(Mod(), part, scope)
+    local bar, slot = Registry.BarOf(scope), part and part.row and part.row.index
+    if not (rules and bar and slot) then return rules, relevant, extra, activate end
+    local block = "bar" .. bar .. "Slot" .. slot
+    local labelKey, valueKey, modeKey = block .. "LabelColor", block .. "ValueColor", block .. "TextColorMode"
+    local textRules, otherRules = {}, {}
+    for _, rule in ipairs(rules) do
+        if rule.key == labelKey or rule.key == valueKey then textRules[#textRules + 1] = rule
+        else otherRules[#otherRules + 1] = rule end
+    end
+    if #textRules == 0 then return rules, relevant, extra, activate end
+    return otherRules, relevant, function()
+        local list = extra and extra() or {}
+        for _, rule in ipairs(textRules) do list[#list + 1] = PlaceColorTarget(rule, modeKey) end
+        return list
+    end, activate
 end
 
 local function Hooks(ui)

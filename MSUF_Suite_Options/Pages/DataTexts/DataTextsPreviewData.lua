@@ -20,7 +20,7 @@ local SAMPLES = {
     portals = { "Dungeon portals", "Open" },
     specLoot = { "Specialization / loot", "Specialization" }, travel = { "Travel cooldowns", "Ready" },
     friends = { "Friends", "6" }, guild = { "Guild", "14" }, secondaryStat = { "Crit", "28.5%" },
-    mythicRating = { "Mythic+ rating", "2850" },
+    mythicRating = { "Mythic+ rating", "2850" }, keystone = { "Keystone", "+12" },
 }
 -- The stat names and values of the Secondary stat place, by its stat choice.
 local STAT_SAMPLES = { { "Crit", "28.5%" }, { "Haste", "21.3%" }, { "Mastery", "34.2%" }, { "Vers", "6.8%" },
@@ -69,10 +69,27 @@ function Data.Sample(source, style, config, block)
     return showName and name or "", value
 end
 
+local function PlayerClassHex()
+    if not UnitClass then return nil end
+    local _, class = UnitClass("player")
+    if not (Suite.Public(class) and type(class) == "string") then return nil end
+    if Suite.ClassHex then return Suite.ClassHex(class) end
+    local color = C_ClassColor and C_ClassColor.GetClassColor and C_ClassColor.GetClassColor(class)
+    if color and color.GetRGB then
+        local r, g, b = color:GetRGB()
+        if Suite.Finite(r) and Suite.Finite(g) and Suite.Finite(b) then
+            return string.format("%02x%02x%02x", math.floor(r * 255 + .5), math.floor(g * 255 + .5), math.floor(b * 255 + .5))
+        end
+    end
+end
+
 function Data.Text(source, style, config, block)
     local name, value = Data.Sample(source, style, config, block)
-    local format = (style.sourceIcons or style.fpsAccent) and Suite.DecoratedDataText or Suite.FormatDataText
-    local _, display = format(name, value, nil, style, source, value)
+    local mode = config and block and config[block .. "TextColorMode"]
+    local classHex = mode == Suite.DataTextPlaceColorMode.CLASS and PlayerClassHex() or nil
+    local slotStyle = Suite.DataTextSlotStyle(style, config, block, classHex)
+    local format = (slotStyle.sourceIcons or slotStyle.fpsAccent) and Suite.DecoratedDataText or Suite.FormatDataText
+    local _, display = format(name, value, nil, slotStyle, source, value)
     return display
 end
 

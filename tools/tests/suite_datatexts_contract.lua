@@ -408,6 +408,16 @@ TickFPS()
 local dataMover = assert(W.movers["MSUFSuite.dataTexts/bar1"], "DataTexts bar is missing in Edit Mode")
 assert(not dataMover.centerPopup, "DataTexts popup must leave the centered bar accessible for dragging")
 assert(dataMover.label == "Bar 1", "Edit Mode names the bar as the Data Bars page does (its Bar name): " .. tostring(dataMover.label))
+assert(S.Set("dataTexts", "bar1Name", "Raid Info"))
+S.SetEditMode(true)
+assert(W.movers["MSUFSuite.dataTexts/bar1"] and W.movers["MSUFSuite.dataTexts/bar1"].label == "Raid Info",
+    "Edit Mode did not pick up the renamed bar label")
+assert(S.Set("dataTexts", "bar1Name", "   "))
+assert(W.movers["MSUFSuite.dataTexts/bar1"] and W.movers["MSUFSuite.dataTexts/bar1"].label == "Bar 1",
+    "clearing bar name broke or emptied the Edit Mode mover label")
+assert(S.Set("dataTexts", "bar1Name", "Bar 1"))
+S.SetEditMode(false)
+dataMover = assert(W.movers["MSUFSuite.dataTexts/bar1"], "DataTexts bar mover missing after rename check")
 assert(#dataMover.extraControls == 4
     and dataMover.extraControls[1].id == "bar1X"
     and dataMover.extraControls[2].id == "bar1Y"

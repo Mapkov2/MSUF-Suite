@@ -33,7 +33,7 @@ Data[#Data + 1] = function(BITS, ALL) local BAR, SHARED = BITS.bar, BITS.allBars
         { "bar*Name", BAR, "bar*", basics = true },
     },
     { "colors",
-        { "customColors", SHARED, "appearance", style = true },
+        { "customColors", SHARED, "appearance", basics = true, style = true },
     },
     { "shown",
         { "enabled", SHARED, "dataTexts_module", noControl = true, keep = true, control = "topBarSwitch" },
@@ -66,6 +66,9 @@ Data[#Data + 1] = function(BITS) local BAR, rows = BITS.bar, {}
             { K("bar*Slot#Padding"), BAR, details, basics = true },
         }
         rows[#rows + 1] = { "colors",
+            { K("bar*Slot#TextColorMode"), BAR, details, basics = true },
+            { K("bar*Slot#LabelColor"), BAR, details },
+            { K("bar*Slot#ValueColor"), BAR, details },
             { K("bar*Slot#Alpha"), BAR, details, basics = true },
             { K("bar*Slot#Background"), BAR, details },
             { K("bar*Slot#IconColor"), BAR, details, hint = "H13",
@@ -78,7 +81,7 @@ Data[#Data + 1] = function(BITS) local BAR, rows = BITS.bar, {}
             { K("bar*Slot#Stat"), BAR, details, basics = true, sources = "secondaryStat", hint = "H15" },
         }
         rows[#rows + 1] = { "menu",
-            { K("bar*Slot#MenuLabel"), BAR, data, basics = true, sources = "microMenu", hint = "H14" },
+            { K("bar*Slot#MenuLabel"), BAR, data, sources = "microMenu", hint = "H14" },
             { K("bar*Slot#MenuSound"), BAR, data, sources = "microMenu", hint = "H14" },
         }
     end

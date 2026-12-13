@@ -74,7 +74,7 @@ local function Layout(bar, valueChanged)
 end
 
 local function PaintSlot(bar, button, key, label, value, severity, alternate, rested)
-    local text, display = bar.display(label, value, severity, bar.style, key, alternate)
+    local text, display = bar.display(label, value, severity, button.slotStyle or bar.style, key, alternate)
     local changed = button.display ~= display
     local previousWidth = button.layoutTextWidth
     if changed then
@@ -460,10 +460,9 @@ end
 
 local function BarStyle(c, index, vertical)
     local style = NS.DataTextEffectiveStyle(c, index)
-    if style.valueClassColor then
-        local _, class = UnitClass("player")
-        style.valueColor = S.Public(class) and S.ClassHex(class) or style.valueColor
-    end
+    local _, class = UnitClass("player")
+    style.classHex = S.Public(class) and S.ClassHex(class) or nil
+    if style.valueClassColor and style.classHex then style.valueColor = style.classHex end
     style.display = (style.sourceIcons or style.fpsAccent) and NS.DecoratedDataText or NS.FormatDataText
     if vertical then style.bagBadge = false end
     return style
@@ -500,6 +499,8 @@ local function RefreshSlot(button, c, index, slot, style, font)
     elseif button.dataProgress then
         PaintProgress(button)
     end
+    local slotStyle = NS.DataTextSlotStyle(style, c, block, style.classHex, button.slotStyle)
+    button.slotStyle = slotStyle ~= style and slotStyle or nil
     button.text, button.display, button.layoutTextWidth = nil, nil, nil
     button:SetShown(button.source ~= nil)
     if button.source then StyleSlot(button, style, font) end

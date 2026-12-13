@@ -44,12 +44,24 @@ function Page.OpenMicroMenuSkin()
     OpenMenuTarget("suite_skin", "skin", "skins.microMenu", "setting", "suite_skin_micro")
 end
 
--- A bar the player cleared the name of reads "Bar N", as in the layer
--- overview and search (Menu/Register.lua).
+-- A bar the player cleared the name of reads "Bar N", as in Edit Mode, layer
+-- overview and search (NS.DataTextBarName).
 function Page.BarName(bar)
-    local name = P.Get(ID, "bar" .. bar .. "Name")
-    if type(name) ~= "string" or name == "" then return Tr("Bar %d"):format(bar) end
-    return name
+    return P.Suite.DataTextBarName(P.S.Config(ID), bar)
+end
+
+function Page.OpenBarRename(bar)
+    if P.Combat() or not bar then return nil end
+    local current = Page.BarName(bar)
+    local dialog = P.AskText("datatext-rename-bar", Tr("Rename bar"), function(text)
+        P.Set(ID, "bar" .. bar .. "Name", P.Suite.DataTextCleanBarName(text, 64))
+    end, 64, 64)
+    local edit = dialog and (dialog.GetEditBox and dialog:GetEditBox() or dialog.editBox or dialog.EditBox)
+    if edit then
+        edit:SetText(current)
+        edit:HighlightText()
+    end
+    return dialog
 end
 local barRevision = 0
 

@@ -6,7 +6,6 @@ local NS, S = P.NS, P.Suite
 local Movers = {}
 P.DataTextMovers = Movers
 local ID = "dataTexts"
-local BAR_LABEL = S.Text("Data bar %d")
 local specs = {}
 
 local function Spec(module, index)
@@ -48,7 +47,7 @@ local function Changed(module)
     for _, index in ipairs(module.barIDs) do
         if module.bars[index] then
             local spec = specs[index]
-            if not spec or spec.label ~= (module.config[spec.nameKey] or BAR_LABEL:format(index))
+            if not spec or spec.label ~= NS.DataTextBarName(module.config, index)
                 or not S.HasOwnedMover(ID, "bar" .. index) then return true end
         end
     end
@@ -71,7 +70,7 @@ function Movers.Register(module)
     for _, i in ipairs(module.barIDs) do
         if module.bars[i] then
             local spec = Spec(module, i)
-            spec.label = module.config[spec.nameKey] or BAR_LABEL:format(i)
+            spec.label = NS.DataTextBarName(module.config, i)
             S.RegisterOwnedMover(ID, "bar" .. i, spec)
         end
     end

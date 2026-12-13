@@ -53,6 +53,8 @@ NS.DataTextClockSource = { REALM = 1, LOCAL = 2 }
 -- The stat choices of the Secondary stat place, in the order of their labels.
 NS.DataTextStat = { CRIT = 1, HASTE = 2, MASTERY = 3, VERSATILITY = 4, LEECH = 5 }
 NS.DataTextStatLabels = { "Critical strike", "Haste", "Mastery", "Versatility", "Leech" }
+NS.DataTextPlaceColorMode = { BAR_DEFAULT = 1, CUSTOM = 2, CLASS = 3, DYNAMIC = 4 }
+NS.DataTextPlaceColorLabels = { "Bar default", "Custom color", "Class color", "By rating / difficulty" }
 
 function NS.CenterDefaultDataTexts(modules)
     local data = modules.dataTexts
@@ -103,19 +105,15 @@ B.Module("dataTexts", {
     description = "Movable information bars with individually chosen data sources.",
     core = NS.Client.isForever, optIn = not NS.Client.isForever,
     page = "suite_dataTexts",
-    -- Information bar addons: Titan Panel (folder Titan), ChocolateBar and
-    -- Bazooka are the CurseForge folder names (none is installed here to
-    -- check); EllesmereUIDataBars is the installed folder.
+    -- Information bar addons: Titan Panel, ChocolateBar, Bazooka, EllesmereUIDataBars.
     conflicts = { "Titan", "ChocolateBar", "Bazooka", "EllesmereUIDataBars" },
     summary = "look barLook barWidth barHeight barVisibility barFontSize fontSize textAlign backgroundEnabled"
         .. " backgroundOpacity trackAltGold hideBlizzardBagBar",
 })
--- New Forever setups use the small information strip shown by the selected
--- look. Existing profiles keep their explicit module switch and placement.
+-- New Forever setups use the small strip shown by the selected look.
 NS.SuiteCatalog.dataTexts.rules.enabled.default = true
 NS.SuiteCatalog.dataTexts.rules.enabled.label = "Enable Data Bars"
--- A global look selects its palette for the shared style and for every bar
--- with its own style, and drops custom colors that would hide it.
+-- A global look selects its palette for the shared and own-style bars.
 NS.SuiteCatalog.dataTexts.look = {
     key = "look", global = true,
     extra = function(values, lookIndex, config)
@@ -257,125 +255,148 @@ local BAR_TITLE, LOAD_TITLE, STYLE_TITLE = NS.Text("Bar %d"), NS.Text("Bar %d Vi
 local PHYSICAL_BARS, LEGACY_BARS = 3, 12
 local function LegacyY(bar) return 85 + (bar - 1) * 36 end
 
-local Derive, ProtoMeta = B.Derive, B.ProtoMeta
+-- One canonical template per bar suffix; bars 1..3 and dynamic bars 4..N all
+-- share these templates via compact 2-key rules backed by per-suffix metatables.
+local templates, templateMeta, templateOrder, legacy = {}, {}, {}, {}
+local dynamic, dynamicCtx, dynamicOrder, dynamicCursor = {}, {}, {}, 1
+NS.DataTextSlotSuffixes = { "", "Broker", "Currency", "MaxWidth", "Placement", "Weight", "Padding",
+    "Background", "Alpha", "IconColor", "TextColorMode", "LabelColor", "ValueColor",
+    "Scale", "Stat", "MenuLabel", "MenuSound" }
+
+local function MakeBarCtx(id)
+    local p, barTitle = "bar" .. id, BAR_TITLE:format(id)
+    return { id = id, prefix = p, reqs = {}, sec = p, secBlocks = p .. "Blocks", secLoad = p .. "Load",
+        secStyle = p .. "Style", title = barTitle, titleBlocks = barTitle,
+        titleLoad = LOAD_TITLE:format(id), titleStyle = STYLE_TITLE:format(id) }
+end
 local MICRO_VALUES = { [NS.DataTextSourceIndex.microMenu] = true }
 local STAT_VALUES = { [NS.DataTextSourceIndex.secondaryStat] = true }
-local function AddBarStyle(bar, add)
-    local prefix, section = "bar" .. bar, "bar" .. bar .. "Style"
-    local title = STYLE_TITLE:format(bar)
-    local switch = Bool(prefix .. "StyleOverride", "Own style", false)
-    switch.hidden = true
-    switch.enableKey = prefix .. "Enabled"
-    add(switch, section, title)
-    for _, group in ipairs({ barStyle, textStyle }) do
-        for _, rule in ipairs(group) do
-            local own = Derive(rule, NS.DataTextBarStyleKey(bar, rule.key))
-            own.enableKey = rule.enableKey and NS.DataTextBarStyleKey(bar, rule.enableKey) or switch.key
-            if rule.requiresChoice then
-                own.requiresChoice = { key = NS.DataTextBarStyleKey(bar, rule.requiresChoice.key),
-                    values = rule.requiresChoice.values }
+local SECTION_TITLES = { [""] = BAR_TITLE, Blocks = BAR_TITLE, Load = LOAD_TITLE, Style = STYLE_TITLE }
+local function BindTemplate(suffix, rule, secKind, enableSuf, reqSuf, reqValues, isLegacy)
+    rule.section, rule.sectionTitle = "bar12" .. secKind, SECTION_TITLES[secKind]:format(LEGACY_BARS)
+    if enableSuf then rule.enableKey = "bar12" .. enableSuf end
+    if reqSuf then rule.requiresChoice = { key = "bar12" .. reqSuf, values = reqValues } end
+    templates[suffix], templateOrder[#templateOrder + 1] = rule, suffix
+    if isLegacy then legacy[suffix] = true end
+    local reqKey = reqSuf and (reqSuf .. (reqValues == MICRO_VALUES and ":m" or reqValues == STAT_VALUES and ":s" or ":o")) or nil
+    templateMeta[suffix] = B.ContextMeta(rule, "_b", {
+        section = "sec" .. secKind, sectionTitle = "title" .. secKind,
+        enableFn = enableSuf and function(ctx) return ctx.prefix .. enableSuf end or nil,
+        reqFn = reqSuf and function(ctx)
+            local req = ctx.reqs[reqKey]
+            if not req then
+                req = { key = ctx.prefix .. reqSuf, values = reqValues }
+                ctx.reqs[reqKey] = req
             end
-            add(own, section, title)
+            return req
+        end or nil,
+    })
+end
+local function RegisterSlotTemplates(prefix, slotProtos, first, last, fieldOrder, isLegacy)
+    local Derive = B.Derive
+    for slot = first, last do
+        local slotBase = "Slot" .. slot
+        for _, field in ipairs(fieldOrder) do
+            local entry, suffix = slotProtos[field], slotBase .. field
+            local rule = Derive(entry[1], prefix .. suffix)
+            if entry[3] then rule.label = entry[3]:format(slot) end
+            BindTemplate(suffix, rule, entry[2], isLegacy and entry[2] == "" and "Enabled" or nil,
+                entry[4] and slotBase or nil, entry[4], isLegacy)
         end
     end
 end
-
--- One bar's rules in menu order. add(rule, section, sectionTitle) registers
--- them, or keeps them as the templates of the bars built on demand.
-local defaults = { { 3, 4, 5 }, { 5, 8, 9 }, { 3, 7, 10 } }
-local function AddBar(bar, add)
-    local prefix, section, title = "bar" .. bar, "bar" .. bar, BAR_TITLE:format(bar)
-    local enabled = Bool(prefix .. "Enabled", "Show bar", bar == 1)
+local function InitBarTemplates()
+    local prefix = "bar" .. LEGACY_BARS
+    local function AddBar(suffix, rule) BindTemplate(suffix, rule, "", suffix ~= "Enabled" and "Enabled" or nil, nil, nil, true) end
+    local enabled = Bool(prefix .. "Enabled", "Show bar", false)
     enabled.hidden = true
-    for _, rule in ipairs({
-        B.String(prefix .. 'Name', 'Bar name', BAR_TITLE:format(bar), 64),
-        Bool(prefix .. 'Vertical', 'Vertical bar', false),
-        Bool(prefix .. 'FullScreen', 'Span the entire screen width or height', false),
-        Choice(prefix .. 'Dock', 'Snap to screen edge', 1, { 'Free', 'Top', 'Bottom', 'Left', 'Right' }),
-        Bool(prefix .. "MinimapDock", "Attach below the minimap", false),
-        Number(prefix .. "MinimapDockGap", "Gap below the minimap (px)", 0, 0, 80),
-        enabled,
-        Number(prefix .. "Width", "Width", NS.Client.isForever and bar == 1 and 340 or 390, 180, 900, 5),
-        Number(prefix .. "Height", "Height", NS.Client.isForever and bar == 1 and 28 or 26, 18, 100),
-        Choice(prefix .. "Layout", "Slot sizing", NS.Client.isForever and bar == 1 and 2 or 1, { "Fixed width", "Fit text" }),
-        Choice(prefix .. "Visibility", "Visibility", 1, { "Always", "Out of combat", "In combat", "Mouseover" }),
-        B.Tooltip(Number(prefix .. "Layer", "MSUF layer", -1, -1, 30), "-1 = Auto."),
-        Choice(prefix .. "Point", "Anchor on screen", NS.Client.isForever and bar == 1 and 9 or 8, NS.AnchorLabels),
-        Number(prefix .. "X", "Horizontal position", NS.Client.isForever and bar == 1 and -20 or 0, -4000, 4000),
-        Number(prefix .. "Y", "Vertical position", NS.Client.isForever and bar == 1 and 20 or LegacyY(bar), -3000, 3000),
-    }) do add(rule, section, title) end
-    for slot = 1, 6 do
-        add(Choice(prefix .. "Slot" .. slot, NS.Text("Place %d"):format(slot),
-            defaults[bar] and defaults[bar][slot] or 1, NS.DataTextSources), section, title)
-        -- Format-string labels: each translates once, then takes the place number.
-        local block, target = prefix .. "Slot" .. slot, prefix .. "Blocks"
-        local function Label(format) return NS.Text(format):format(slot) end
-        add(B.String(block .. "Broker", Label("Place %d broker name"), "", 100), target, title)
-        add(Number(block .. "Currency", Label("Place %d currency ID"), 0, 0, 100000), target, title)
-        add(Number(block .. "MaxWidth", Label("Place %d maximum broker width (px)"), 180, 40, 600), target, title)
-        add(Choice(block .. "Placement", Label("Place %d position"), 1,
-            { "Flow", "Exact center", "Fill remaining space" }), target, title)
-        local weight = Number(block .. "Weight", Label("Place %d relative width"), 100, 25, 400, 5)
-        add(B.Tooltip(weight, "Changes this place's share of the bar in the Fixed width layout."), target, title)
-        add(Number(block .. "Padding", Label("Place %d space around text (px)"), 5, 0, 30), target, title)
-        add(Color(block .. "Background", Label("Place %d background"), "101010"), target, title)
-        add(Number(block .. "Alpha", Label("Place %d background opacity (%%)"), 0, 0, 100), target, title)
-        add(Color(block .. "IconColor", Label("Place %d icon color"), "ffffff"), target, title)
-        add(Number(block .. "Scale", Label("Place %d scale"), 100, 50, 200, 5), target, title)
-        local menu = B.String(block .. "MenuLabel", "Button label", "", 64)
-        menu.requiresChoice = { key = block, values = MICRO_VALUES }
-        add(menu, target, title)
-        local sound = Bool(block .. "MenuSound", "Sound effects", true)
-        sound.requiresChoice = menu.requiresChoice
-        add(sound, target, title)
-        local stat = Choice(block .. "Stat", Label("Place %d stat"), NS.DataTextStat.CRIT, NS.DataTextStatLabels)
-        stat.requiresChoice = { key = block, values = STAT_VALUES }
-        add(stat, target, title)
+    local nameRule = B.String(prefix .. "Name", "Bar name", BAR_TITLE:format(LEGACY_BARS), 64)
+    nameRule.placeholder = "Leave empty for default name"
+    AddBar("Name", nameRule)
+    AddBar("Vertical", Bool(prefix .. "Vertical", "Vertical bar", false))
+    AddBar("FullScreen", Bool(prefix .. "FullScreen", "Span the entire screen width or height", false))
+    AddBar("Dock", Choice(prefix .. "Dock", "Snap to screen edge", 1, { "Free", "Top", "Bottom", "Left", "Right" }))
+    AddBar("MinimapDock", Bool(prefix .. "MinimapDock", "Attach below the minimap", false))
+    AddBar("MinimapDockGap", Number(prefix .. "MinimapDockGap", "Gap below the minimap (px)", 0, 0, 80))
+    AddBar("Enabled", enabled)
+    AddBar("Width", Number(prefix .. "Width", "Width", 390, 180, 900, 5))
+    AddBar("Height", Number(prefix .. "Height", "Height", 26, 18, 100))
+    AddBar("Layout", Choice(prefix .. "Layout", "Slot sizing", 1, { "Fixed width", "Fit text" }))
+    AddBar("Visibility", Choice(prefix .. "Visibility", "Visibility", 1, { "Always", "Out of combat", "In combat", "Mouseover" }))
+    AddBar("Layer", B.Tooltip(Number(prefix .. "Layer", "MSUF layer", -1, -1, 30), "-1 = Auto."))
+    AddBar("Point", Choice(prefix .. "Point", "Anchor on screen", 8, NS.AnchorLabels))
+    AddBar("X", Number(prefix .. "X", "Horizontal position", 0, -4000, 4000))
+    AddBar("Y", Number(prefix .. "Y", "Vertical position", LegacyY(LEGACY_BARS), -3000, 3000))
+    local slotProtos = {
+        [""] = { Choice("", "", 1, NS.DataTextSources), "", NS.Text("Place %d") },
+        Broker = { B.String("", "", "", 100), "Blocks", NS.Text("Place %d broker name") },
+        Currency = { Number("", "", 0, 0, 100000), "Blocks", NS.Text("Place %d currency ID") },
+        MaxWidth = { Number("", "", 180, 40, 600), "Blocks", NS.Text("Place %d maximum broker width (px)") },
+        Placement = { Choice("", "", 1, { "Flow", "Exact center", "Fill remaining space" }), "Blocks", NS.Text("Place %d position") },
+        Weight = { B.Tooltip(Number("", "", 100, 25, 400, 5), "Changes this place's share of the bar in the Fixed width layout."),
+            "Blocks", NS.Text("Place %d relative width") },
+        Padding = { Number("", "", 5, 0, 30), "Blocks", NS.Text("Place %d space around text (px)") },
+        Background = { Color("", "", "101010"), "Blocks", NS.Text("Place %d background") },
+        Alpha = { Number("", "", 0, 0, 100), "Blocks", NS.Text("Place %d background opacity (%%)") },
+        IconColor = { Color("", "", "ffffff"), "Blocks", NS.Text("Place %d icon color") },
+        TextColorMode = { Choice("", "", 1, NS.DataTextPlaceColorLabels), "Blocks", NS.Text("Place %d text color") },
+        LabelColor = { Color("", "", initial.label), "Blocks", NS.Text("Place %d label color") },
+        ValueColor = { Color("", "", initial.value), "Blocks", NS.Text("Place %d value color") },
+        Scale = { Number("", "", 100, 50, 200, 5), "Blocks", NS.Text("Place %d scale") },
+        MenuLabel = { B.String("", "Button label", "", 64), "Blocks", nil, MICRO_VALUES },
+        MenuSound = { Bool("", "Sound effects", true), "Blocks", nil, MICRO_VALUES },
+        Stat = { Choice("", "", NS.DataTextStat.CRIT, NS.DataTextStatLabels), "Blocks", NS.Text("Place %d stat"), STAT_VALUES },
+    }
+    RegisterSlotTemplates(prefix, slotProtos, 1, 6, NS.DataTextSlotSuffixes, true)
+    for _, cond in ipairs(NS.DataTextLoadConditions) do
+        BindTemplate("LoadCond" .. cond[1], Bool(prefix .. "LoadCond" .. cond[1], cond[2], false), "Load", "Enabled", nil, nil, true)
     end
-    for _, condition in ipairs(NS.DataTextLoadConditions) do
-        local rule = Bool(prefix .. "LoadCond" .. condition[1], condition[2], false)
-        rule.enableKey = prefix .. "Enabled"
-        add(rule, prefix .. "Load", LOAD_TITLE:format(bar))
+    local switch = Bool(prefix .. "StyleOverride", "Own style", false)
+    switch.hidden = true
+    BindTemplate("StyleOverride", switch, "Style", "Enabled", nil, nil, true)
+    for _, group in ipairs({ barStyle, textStyle }) do
+        for _, rule in ipairs(group) do
+            local ownKey = NS.DataTextBarStyleKey(LEGACY_BARS, rule.key)
+            local enableKey = rule.enableKey and NS.DataTextBarStyleKey(LEGACY_BARS, rule.enableKey) or switch.key
+            local reqSuf = rule.requiresChoice and NS.DataTextBarStyleKey(LEGACY_BARS, rule.requiresChoice.key):match("^bar12(.+)$") or nil
+            BindTemplate(ownKey:match("^bar12(.+)$"), B.Derive(rule, ownKey), "Style", enableKey:match("^bar12(.+)$"),
+                reqSuf, rule.requiresChoice and rule.requiresChoice.values or nil, true)
+        end
     end
-    AddBarStyle(bar, add)
+    RegisterSlotTemplates(prefix, slotProtos, 7, NS.DataTextSlotLimit, NS.DataTextSlotSuffixes, false)
 end
+InitBarTemplates()
 
-local function Register(rule, section, title) B.Add("dataTexts", rule, section, title) end
-for bar = 1, PHYSICAL_BARS do AddBar(bar, Register) end
+local function MakeBarRule(ctx, suffix, default)
+    local rule = { key = ctx.prefix .. suffix, _b = ctx }
+    if default ~= nil and default ~= templates[suffix].default then rule.default = default end
+    return setmetatable(rule, templateMeta[suffix])
+end
+local function RegisterPhysicalBars()
+    local defaults = { { 3, 4, 5 }, { 5, 8, 9 }, { 3, 7, 10 } }
+    local foreverBar1 = NS.Client.isForever and { Width = 340, Height = 28, Layout = 2, Point = 9, X = -20, Y = 20 } or nil
+    local function PhysicalDefault(bar, suffix)
+        if suffix == "Enabled" then return bar == 1 end
+        if suffix == "Name" then return BAR_TITLE:format(bar) end
+        if bar == 1 and foreverBar1 and foreverBar1[suffix] ~= nil then return foreverBar1[suffix] end
+        if suffix == "Y" then return LegacyY(bar) end
+        local slot = suffix:match("^Slot([1-6])$")
+        if slot then return defaults[bar] and defaults[bar][tonumber(slot)] or 1 end
+    end
+    for bar = 1, PHYSICAL_BARS do
+        local ctx = MakeBarCtx(bar)
+        for _, suffix in ipairs(templateOrder) do
+            if legacy[suffix] then
+                local rule = MakeBarRule(ctx, suffix, PhysicalDefault(bar, suffix))
+                B.Add("dataTexts", rule, rule.section, rule.sectionTitle)
+            end
+        end
+    end
+end
+RegisterPhysicalBars()
 
 local spec = NS.SuiteCatalog.dataTexts
 B.Add("dataTexts", B.String("barIds", "Configured bar IDs", "", 2048)).hidden = true
--- The template bar is never registered. templates[suffix] is its rule;
--- legacy[suffix] marks the suffixes the bars up to 12 had as registered rules.
-local templates, templateMeta, templateOrder, legacy, dynamic, dynamicOrder = {}, {}, {}, {}, {}, {}
-local dynamicCursor = 1
-AddBar(LEGACY_BARS, function(rule, section, title)
-    local suffix = rule.key:match("^bar12(.+)$")
-    rule.section, rule.sectionTitle = section, title
-    templates[suffix], templateMeta[suffix], legacy[suffix] = rule, ProtoMeta(rule), true
-    templateOrder[#templateOrder + 1] = suffix
-end)
--- Keep the six legacy slots physically registered. Further slots share
--- templates and are materialized only for bars whose controls are requested.
-NS.DataTextSlotSuffixes = { "", "Broker", "Currency", "MaxWidth", "Placement", "Weight", "Padding",
-    "Background", "Alpha", "IconColor", "Scale", "Stat", "MenuLabel", "MenuSound" }
-local slotProtos = {}
-for _, field in ipairs(NS.DataTextSlotSuffixes) do
-    slotProtos[field] = NS.CopyRule(templates["Slot6" .. field])
-end
-for slot = 7, NS.DataTextSlotLimit do
-    for _, field in ipairs(NS.DataTextSlotSuffixes) do
-        local suffix = "Slot" .. slot .. field
-        local original = slotProtos[field]
-        local copy = Derive(original, "bar12" .. suffix)
-        copy.label = original.label and original.label:gsub("6", tostring(slot)) or nil
-        if original.requiresChoice then
-            copy.requiresChoice = { key = "bar12Slot" .. slot, values = original.requiresChoice.values }
-        end
-        templates[suffix], templateMeta[suffix] = copy, ProtoMeta(copy)
-        templateOrder[#templateOrder + 1] = suffix
-    end
-end
 local function ValidID(value)
     local id = tonumber(value)
     return id and id >= 1 and id <= 1000000 and id == math.floor(id) and id or nil
@@ -386,33 +407,25 @@ local function LazyDefault(id, suffix)
     if suffix == "Y" and id <= LEGACY_BARS then return LegacyY(id) end
     return templates[suffix].default
 end
-local SECTION_TITLES = { [""] = BAR_TITLE, Blocks = BAR_TITLE, Load = LOAD_TITLE, Style = STYLE_TITLE }
 local function DynamicRule(id, suffix)
     local rules = dynamic[id]
+    local ctx = dynamicCtx[id]
     if not rules then
         local retired = dynamicOrder[dynamicCursor]
-        if retired then dynamic[retired] = nil end
-        dynamicOrder[dynamicCursor] = id
-        dynamicCursor = dynamicCursor % NS.DataTextBarLimit + 1
-        rules = {}
-        dynamic[id] = rules
-    end
-    local prefix = "bar" .. id
-    local key = prefix .. suffix
-    if not rules[key] then
-        local template = templates[suffix]
-        local rule = setmetatable({ key = key }, templateMeta[suffix])
-        rule.section = template.section:gsub("^bar12", prefix)
-        rule.sectionTitle = SECTION_TITLES[template.section:match("^bar12(%a*)$")]:format(id)
-        if template.enableKey then rule.enableKey = template.enableKey:gsub("^bar12", prefix) end
-        if template.requiresChoice then
-            rule.requiresChoice = { key = template.requiresChoice.key:gsub("^bar12", prefix), values = template.requiresChoice.values }
+        if retired then
+            dynamic[retired], dynamicCtx[retired] = nil, nil
         end
-        local default = LazyDefault(id, suffix)
-        if default ~= template.default then rule.default = default end
+        dynamicOrder[dynamicCursor], dynamicCursor = id, dynamicCursor % NS.DataTextBarLimit + 1
+        rules, ctx = {}, MakeBarCtx(id)
+        dynamic[id], dynamicCtx[id] = rules, ctx
+    end
+    local key = ctx.prefix .. suffix
+    local rule = rules[key]
+    if not rule then
+        rule = MakeBarRule(ctx, suffix, LazyDefault(id, suffix))
         rules[key] = rule
     end
-    return rules[key]
+    return rule
 end
 setmetatable(spec.rules, { __index = function(_, key)
     if type(key) ~= "string" then return end
@@ -696,7 +709,7 @@ function NS.DataTextDuplicateBarValues(config, source, target)
         if value ~= nil then values["bar" .. target .. suffix] = value end
     end
     local nameKey = "bar" .. target .. "Name"
-    local name = NS.Text("Copy of %s"):format(config["bar" .. source .. "Name"] or NS.Text("Bar %d"):format(source))
+    local name = NS.Text("Copy of %s"):format(NS.DataTextBarName(config, source))
     local limit = spec.rules[nameKey].maxLength
     if #name > limit then
         local edge = limit + 1
@@ -755,16 +768,6 @@ function NS.DataTextPresetValues(id, bar, config)
     end
     return values
 end
-
-local function BarEnableKey(rule)
-    if rule.section and rule.section:match("^bar%d+$") and not rule.key:match("Enabled$") then
-        rule.enableKey = rule.section .. "Enabled"
-    end
-end
-for _, rule in ipairs(NS.SuiteCatalog.dataTexts.controls) do BarEnableKey(rule) end
--- The template bar's rules as when they were registered; the places from 7 on
--- were copied before this pass and keep their template.
-for suffix in pairs(legacy) do BarEnableKey(templates[suffix]) end
 
 -- Resolve only on settings/profile transitions. Timed data updates use the
 -- prepared style attached to each bar. bar nil: the shared bar style.
