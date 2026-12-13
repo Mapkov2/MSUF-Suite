@@ -1993,7 +1993,7 @@ PROPER_WORDS = {
     "mapkotwo", "msuf", "suite", "forever", "midnight", "blue", "dark", "modern", "elvui", "bartender4", "dominos",
     "ellesmereuiactionbars", "arkinventory", "bagnon", "baganator", "adibags", "inventorian", "details",
     "skada", "recount", "prat", "chattynator", "sexymap", "basicminimap", "minimapbuttonbag", "mapzeroth",
-    "midnightcooldownmanager", "cooldownmanagercentered", "mapkoskin", "mapko", "midnightskin", "jundies", "slug",
+    "midnightcooldownmanager", "cooldownmanagercentered", "mapkoskin", "mapko", "midnightskin", "jundies", "candies", "slug",
     "px", "ctrl", "shift", "alt", "wow", "blizzard", "edit", "mode", "datatexts", "antique", "footer",
 }
 # Other addons the Skinning page lists by their own names (SkinningRegistryData.lua).

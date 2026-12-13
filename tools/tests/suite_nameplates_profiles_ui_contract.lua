@@ -84,6 +84,63 @@ local function Open(host, flavor)
     return mw, P, Suite, MenuWorld
 end
 
+-- The layout shortcut and the per-type Look dropdown select one and the same preset.
+local function CheckCandies(P, Suite, preview)
+    local id, config = "nameplates", Suite.Suite.Config("nameplates")
+    local menu, confirm, combat = P.AnchoredContextMenu, P.Confirm, P.Combat
+    local items, accept
+    P.AnchoredContextMenu = function(anchor, populate)
+        items = {}
+        populate(anchor, { CreateTitle = function() end,
+            CreateButton = function(_, label, action) items[label] = action end })
+    end
+    P.Confirm = function(_, prompt, apply)
+        assert(prompt:find("Candies", 1, true))
+        accept = apply
+    end
+    local rules = P.catalog[id].rules
+    for _, kind in ipairs({ "enemy", "neutral" }) do
+        local key = kind .. "Look"
+        assert(P.OpenNameplateSetting(key))
+        assert(rules[key].choices[1] == "Candies" and rules[key].choices[4] == "Mapko")
+        assert(P.SetMany(id, { [key] = 3, [kind .. "UnitFrameColors"] = true, [kind .. "RoleColors"] = false,
+            [kind .. "CasterColor"] = "123456", [kind .. "ColorsInDungeons"] = false }))
+        local before = Suite.CopyValue(config)
+        P.NameplatesLayoutTemplates.Open(preview, preview.body)
+        assert(items.Candies and items.Classic and items.Minimal)
+        items.Candies()
+        assert(accept and Equal(before, config))
+        P.Combat = function() return true end
+        accept()
+        P.Combat = combat
+        assert(Equal(before, config), "combat did not block a pending preset")
+        items.Candies()
+        accept()
+        assert(config[key] == 1 and config[kind .. "UnitFrameColors"] == false)
+        assert(config[kind .. "RoleColors"] and config[kind .. "ColorsInDungeons"] and config[kind .. "ColorsOutside"])
+        for setting, old in pairs(before) do
+            if P.catalog[id].look.keyFor(setting) ~= key then
+                assert(Equal(old, config[setting]), "Candies changed an unrelated setting: " .. setting)
+            end
+        end
+        preview:Paint()
+        local view = P.NameplatesPreviewState.View(kind)
+        for role, hex in pairs({ Melee = "be301d", Caster = "00d1ff", Miniboss = "9370db", Boss = "ff00ff",
+            Focus = "0dd19e", Tapped = "777777", Neutral = "ffcb35", Quest = "ff7e00",
+            ThreatWarning = "ffe93a", ThreatLost = "dd6f00" }) do
+            assert(view["enemy" .. role .. "Enabled"] and Suite.HostBridge.NameplateRoleHex(view, role) == hex, role)
+        end
+        local applied = Suite.CopyValue(config)
+        local look = assert(P.RuleRow("suite_nameplates", id, rules[key]))
+        look.set(4)
+        assert(config[key] == 4 and config[kind .. "UnitFrameColors"], "Mapko lost its shared NPC palette")
+        look.set(1)
+        assert(Equal(applied, config), "Candies menu and dropdown diverged")
+    end
+    P.AnchoredContextMenu, P.Confirm = menu, confirm
+end
+
+
 local function Verify(host, flavor)
     local mw, P, Suite, MenuWorld = Open(host, flavor)
     local env, M = mw.env, mw.M
@@ -147,6 +204,7 @@ local function Verify(host, flavor)
         if expectedFailure then assert(feedback and feedback[2] == "danger", "expected failure for " .. label)
         else assert(not feedback or feedback[2] ~= "danger", feedback and feedback[1]) end
     end
+    CheckCandies(P, Suite, preview)
     for _, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
         local key = kind .. "Look"
         assert(P.OpenNameplateSetting(key), "the editor cannot open " .. key)

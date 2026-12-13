@@ -67,8 +67,7 @@ NS.SuiteCatalog[id].nativeProfileCVars = {
     UnitNameHostleNPC = true,
     UnitNameInteractiveNPC = true,
 }
--- The user's Retail Platynator profile is stored under the technical key
--- DEFAULT. Preserve its Jundies preset independently of the Mapko factory.
+-- The original Jundies look keeps its saved index (1) under the name Candies.
 local native = {
     nativeStyle = 1, nativeSize = 1, barGeometry = 1, enemyTextMode = 1,
     enemyRoleColors = false,
@@ -113,7 +112,7 @@ end
 local generalRules = {
     B.Bool("targetScaleEnabled", "Enlarge current target", false),
     B.Number("targetScalePercent", "Current target size (%)", 120, 100, 160, 5),
-    B.Choice("look", "Look", 4, { "Jundies", "Blizzard", "Custom", "Mapko" }),
+    B.Choice("look", "Look", 4, { "Candies", "Blizzard", "Custom", "Mapko" }),
     B.Choice("barGeometry", "Bar dimensions", 1, { "Client default", "Same on Retail and Forever" }),
     B.Bool("hideHealthBarBorders", "Hide health bar borders", false),
     B.Bool("enemy", "Skin enemy nameplates", true),
@@ -661,7 +660,7 @@ local function BuildLooks()
     local appearance = { enemy = true, friendly = true, roleColors = true, castbar = true,
         enemyColors = true, auras = true, signals = true, nativeTextures = true, frameOutline = true,
         highlightBorders = true, plateStatus = true, plateTextDisplay = true, castPresentation = true, nameText = true }
-    local jundies, mapko = {}, {}
+    local candies, mapko = {}, {}
     local visual = { nativeStyle = true, nativeSize = true, barGeometry = true, auraClickthrough = true,
         hideHealthBarBorders = true, targetScaleEnabled = true, targetScalePercent = true }
     if NS.Client.isForever then visual.levelAppearance = true end
@@ -669,7 +668,7 @@ local function BuildLooks()
         local sizeOverride = rule.previewOnly and key:match("SizeOverride$")
         if sizeOverride or visual[key] or appearance[rule.section] and not rule.cvar
             and key ~= "enemyPreviewRole" and not key:match("^enemyPowerText") then
-            jundies[key], mapko[key], visual[key] = rule.default, rule.default, true
+            candies[key], mapko[key], visual[key] = rule.default, rule.default, true
         end
         if sizeOverride then native[key] = rule.default end
     end
@@ -688,17 +687,21 @@ local function BuildLooks()
     for key, value in pairs(mapko) do spec.rules[key].default = value end
     spec.rules.enemyPreviewRole.default = 4
     -- Shared is the factory default. Explicitly selecting a skin applies its own highlights.
-    jundies.highlightAggroOverride, mapko.highlightAggroOverride = true, true
+    candies.highlightAggroOverride, mapko.highlightAggroOverride = true, true
     -- Platynator DEFAULT: the 125 x 15.625 health bar at 150% is about 188 x 23 UI units.
-    jundies.enemyNameFont, jundies.enemyCastFont, jundies.friendlyNameFont = mapko.enemyNameFont, mapko.enemyCastFont, mapko.friendlyNameFont
-    jundies.enemyNameSize, jundies.enemyHealthTextSize, jundies.enemyCastSize, jundies.friendlyNameSize = 14, 14, 14, 13
-    jundies.barGeometry, jundies.enemyHealthWidthDelta, jundies.enemyHealthHeightDelta = 2, -18, 3
-    jundies.enemyOutlineMode, jundies.friendlyOutlineMode = 3, 4
-    jundies.nativeHealthFillTexture, jundies.nativeCastFillTexture, jundies.nativeCastBackgroundTexture = "Solid", "Solid", "Solid"
-    jundies.highlightTarget, jundies.highlightFocus, jundies.highlightBorderSize, jundies.selectionFocusColor = true, true, 4, "00fff5"
-    jundies.mouseoverHighlight, jundies.selectionDim, jundies.selectionDimPercent = true, 2, 25
-    jundies.enemyCastWidthMode, jundies.enemyCastHeight, jundies.enemyCastSpellTarget = 2, 12, true
-    jundies.friendlyQuestMarker = true
-    spec.look = { key = "look", presets = { [1] = jundies, [2] = native, [4] = mapko }, visualKeys = visual, custom = 3 }
+    candies.enemyNameFont, candies.enemyCastFont, candies.friendlyNameFont = mapko.enemyNameFont, mapko.enemyCastFont, mapko.friendlyNameFont
+    candies.enemyNameSize, candies.enemyHealthTextSize, candies.enemyCastSize, candies.friendlyNameSize = 14, 14, 14, 13
+    candies.barGeometry, candies.enemyHealthWidthDelta, candies.enemyHealthHeightDelta = 2, -18, 3
+    candies.enemyOutlineMode, candies.friendlyOutlineMode = 3, 4
+    candies.nativeHealthFillTexture, candies.nativeCastFillTexture, candies.nativeCastBackgroundTexture = "Solid", "Solid", "Solid"
+    candies.highlightTarget, candies.highlightFocus, candies.highlightBorderSize, candies.selectionFocusColor = true, true, 4, "00fff5"
+    candies.mouseoverHighlight, candies.selectionDim, candies.selectionDimPercent = true, 2, 25
+    candies.enemyCastWidthMode, candies.enemyCastHeight, candies.enemyCastSpellTarget = 2, 12, true
+    candies.friendlyQuestMarker = true
+    -- Jundies Plater 12.0.9-127 uses unit types, not an NPC ID list. Keep the
+    -- teal focus from Twilight's layout distinct from the magenta boss fill.
+    candies.enemyCasterColor, candies.enemyNeutralColor, candies.enemyTappedColor = "00d1ff", "ffcb35", "777777"
+    candies.enemyFocusColor, candies.enemyTankModeColor, candies.enemyOtherTankColor = "0dd19e", "be301d", "8080ff"
+    spec.look = { key = "look", presets = { [1] = candies, [2] = native, [4] = mapko }, visualKeys = visual, custom = 3 }
 end
 BuildLooks()

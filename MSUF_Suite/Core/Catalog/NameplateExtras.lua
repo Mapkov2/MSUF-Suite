@@ -64,6 +64,8 @@ local function AddToLooks(rule)
     for _, preset in pairs(spec.look.presets) do preset[rule.key] = rule.default end
 end
 for _, rule in ipairs(rules) do AddToLooks(rule) end
+-- Candies has its own NPC palette. Set this before the enemy and neutral copies split.
+spec.look.presets[1].enemyUnitFrameColors = false
 
 -- The old keys remain readable while importing pre-category profiles.
 local function PatternRules(prefix, label)

@@ -174,7 +174,7 @@ for _, forever in ipairs({ false, true }) do
         end
         if key == "auraColorsEnabled" then assert(rule.default == false) end
     end
-    assert(spec.rules.look.choices[1] == "Jundies" and spec.rules.look.choices[4] == "Mapko")
+    assert(spec.rules.look.choices[1] == "Candies" and spec.rules.look.choices[4] == "Mapko")
     local old = spec.look.presets[1]
     assert(old.barGeometry == 2 and old.enemyHealthWidthDelta == -18 and old.enemyHealthHeightDelta == 3)
     assert(old.enemyNameFont:find("Expressway ExtraBold.ttf", 1, true)

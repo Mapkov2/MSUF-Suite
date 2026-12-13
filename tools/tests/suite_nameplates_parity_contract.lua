@@ -73,15 +73,21 @@ for feature, keys in pairs(fixture) do
 end
 assert(count == 49, "EQoL coverage must retain the requested controls except retired health textures")
 
+-- Only the explicitly selected look gets the Plater palette.
+local candiesColors = { enemyCasterColor = "00d1ff", enemyNeutralColor = "ffcb35", enemyTappedColor = "777777",
+    enemyFocusColor = "0dd19e", enemyTankModeColor = "be301d", enemyOtherTankColor = "8080ff" }
 local function Default(key, expected)
     assert(spec.rules[key].default == expected, key .. " diverged from the confirmed Platynator DEFAULT")
-    assert(spec.look.presets[1][key] == expected, key .. " Jundies reset diverged from fresh defaults")
+    for _, catalog in ipairs({ spec, forever.SuiteCatalog.nameplates }) do
+        assert(catalog.look.presets[1][key] == (candiesColors[key] or expected), key .. " Candies reset diverged")
+    end
 end
 for key, value in pairs({
     enemyMeleeColor = "be301d", enemyCasterColor = "00bfff", enemyMinibossColor = "9370db",
     enemyBossColor = "ff00ff", enemyTappedColor = "6e6e6e", enemyQuestColor = "ff7e00",
     enemyNeutralColor = "e5db00", enemyTrivialColor = "be301d",
     enemyThreatLostColor = "dd6f00", enemyThreatWarningColor = "ffe93a",
+    enemyFocusColor = "ff00ff", enemyTankModeColor = "26d9ff", enemyOtherTankColor = "3fc77a",
     enemyNeutralEnabled = true, enemyTrivialEnabled = true, enemyBorderSize = 1,
     enemyBorderEnabled = true, enemyBackdropEnabled = true,
     friendlyBorderEnabled = true, friendlyBackdropEnabled = true,

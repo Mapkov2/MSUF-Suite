@@ -26,6 +26,8 @@ local interrupter = { label = "Interrupter", description = "Larger castbar and s
 local pvp = { label = "PvP", description = "Buffs and level.",
     enemyDescription = "Buffs, level, and the enemy resource bar.", level = true, power = true, buffs = true }
 
+local candies = { label = "Candies", look = 1, description = "Applies the full Candies look with NPC and threat colors." }
+
 local ALL_TEMPLATES = { classic, minimal, tank, interrupter, pvp }
 local NPC_TEMPLATES = { classic, minimal }
 local CUSTOM_AURAS, SHOW_AURAS = 2, 2
@@ -103,6 +105,11 @@ local function Confirm(ui, scopeKey, scope, template)
     if scope.auras then prompt = prompt .. "\n\n" .. Tr("Some settings also affect plate types that inherit from this one.") end
     P.Confirm("nameplates.layoutTemplate", prompt, function()
         if not CanApply(ui, scopeKey) then return end
+        -- A complete look uses the same scoped write and undo as the Look dropdown.
+        if template.look then
+            if P.Set(ID, State().SettingKey(scopeKey, "look"), template.look) then Feedback("Applied the %s layout.", "ok", label) end
+            return
+        end
         local values = Values(ui, scopeKey, scope, template)
         if not next(values) then return Feedback("This layout is already applied.", "ok") end
         if P.SetMany(ID, values) then Feedback("Applied the %s layout.", "ok", label) end
@@ -115,13 +122,14 @@ function Templates.Open(ui, anchor)
     if not scope or not CanApply(ui, scopeKey) then return end
     return P.AnchoredContextMenu(anchor, function(_, menu)
         menu:CreateTitle(Tr("Layout templates"))
-        for _, template in ipairs(scope.auras and ALL_TEMPLATES or NPC_TEMPLATES) do
-            local item = template
+        local function Add(item)
             local row = menu:CreateButton(Tr(item.label), function() Confirm(ui, scopeKey, scope, item) end)
             local description = scopeKey == "enemy" and item.enemyDescription
                 or not scope.auras and item.npcDescription or item.description
             if row and row.SetTooltip then row:SetTooltip(function(tip) tip:SetText(Tr(description)) end) end
         end
+        if scope.side == "enemy" then Add(candies) end
+        for _, template in ipairs(scope.auras and ALL_TEMPLATES or NPC_TEMPLATES) do Add(template) end
     end)
 end
 
