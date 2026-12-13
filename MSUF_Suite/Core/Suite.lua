@@ -27,37 +27,38 @@ local Finite = NS.Finite
 -- functions as upvalues instead of two table reads per call.
 local max, min, floor = math.max, math.min, math.floor
 
-local function CheckedValue(rule, value)
+local RuleSchema, rawget = NS.RuleSchema, rawget
+local function CheckedValue(rule, value, schema)
+    if not rule then return nil, "Invalid setting" end
+    schema = schema or RuleSchema(rule)
     local kind = type(value)
-    if not rule or kind ~= type(rule.default) then return nil, "Invalid setting" end
+    if kind ~= type(schema.default) then return nil, "Invalid setting" end
     if kind == "number" then
         if not Finite(value) then return nil, "Invalid number" end
-        -- ClampNumber inlined: history snapshots check every stored number.
-        value = max(rule.min, min(rule.max, value))
-        if rule.choices or rule.step == 1 then value = floor(value) end
-        return value
+        value = max(schema.min, min(rawget(rule, "max") or schema.max, value))
+        return (schema.choices or schema.step == 1) and floor(value) or value
     end
-    if kind == "string" and not ValidText(rule, value) then return nil, "Invalid setting text" end
-    if rule.copy then return rule.copy(value) end
+    if kind == "string" and not ValidText(schema, value) then return nil, "Invalid setting text" end
+    if schema.copy then return schema.copy(value) end
     return value
 end
 S.CheckProfileValue = CheckedValue
 local function RepairedValue(rule, value)
-    local kind = type(value)
-    if kind ~= type(rule.default) then value, kind = rule.default, type(rule.default) end
-    if rule.copy then return rule.copy(value) end
+    local schema, kind = RuleSchema(rule), type(value)
+    if kind ~= type(schema.default) then value, kind = rule.default, type(schema.default) end
+    if schema.copy then return schema.copy(value) end
     if kind == "number" then
         if not Finite(value) then value = rule.default end
-        value = max(rule.min, min(rule.max, value))
-        return (rule.choices or rule.step == 1) and floor(value) or value
+        value = max(schema.min, min(rawget(rule, "max") or schema.max, value))
+        return (schema.choices or schema.step == 1) and floor(value) or value
     end
     if kind == "string" then
-        if #value > rule.maxLength then
-            local edge = rule.maxLength + 1
+        if #value > schema.maxLength then
+            local edge = schema.maxLength + 1
             while edge > 1 and value:byte(edge) >= 128 and value:byte(edge) < 192 do edge = edge - 1 end
             value = value:sub(1, edge - 1)
         end
-        if not ValidText(rule, value) then value = rule.default end
+        if not ValidText(schema, value) then value = rule.default end
     end
     return value
 end
@@ -699,9 +700,7 @@ function S.CommitEditPosition(id, values)
     return SetMany(id, values)
 end
 
--- Section resets restore only their owned keys. Enabling a module through the
--- normal setter applies the active look to unrelated appearance settings;
--- that behavior is intentionally skipped for a scoped reset.
+-- Section resets restore only their owned keys without adopting the active look.
 function S.ResetKeys(id, values)
     if NS.InCombat() then return false, "Not available in combat." end
     local db = ActiveSuite()
@@ -709,22 +708,23 @@ function S.ResetKeys(id, values)
     if not db or not spec or type(values) ~= "table" then return false, "Invalid settings" end
     local config, reason = StoreValues(spec, id, values)
     if not config then return false, reason end
+    local state = S.ModuleState(id)
+    if state and type(state.edited) == "table" then for key in pairs(values) do state.edited[key] = nil end end
     S.states[id].error = nil
     S.Apply(id)
     Changed()
     return true
 end
 
--- A page reset: every setting of the module back to its catalog default
--- except whether it runs (as in a section reset) and the other WoW version's
--- parked settings (rule.otherClient). The factory reset replaces the whole
--- profile (Database.StageFactoryReset) and does not come through here.
+-- Page reset: defaults for this client, keeping enabled and parked other-client keys.
 function S.Reset(id)
     local db = ActiveSuite()
     if NS.InCombat() or not S.catalog[id] or not db then return false end
     local old = S.Config(id)
     db.modules[id] = NS.CopyValue(NS.Defaults.suite.modules[id])
     if type(db.moduleLooks) == "table" then db.moduleLooks[id] = nil end
+    local state = S.ModuleState(id)
+    if state then state.edited = nil end
     local config = S.Config(id)
     for key, rule in pairs(S.catalog[id].rules) do if rule.otherClient or key == "enabled" and type(old[key]) == "boolean" then config[key] = old[key] end end
     if id == "cooldownManager" then config.defaultsVersion = NS.CDM.DEFAULTS_VERSION end

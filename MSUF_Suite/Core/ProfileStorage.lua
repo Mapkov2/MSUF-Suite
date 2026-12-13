@@ -23,17 +23,29 @@ function Storage.Decode(value)
 end
 
 -- Leave any value the host codec cannot preserve in its original table.
-local function Equal(left, right)
-    if Suite.IsSecret(left) or Suite.IsSecret(right) then return false end
-    if left == right then return true end
-    if type(left) ~= "table" or type(right) ~= "table" then return false end
+local function EqualTables(left, right, isSecret)
     for key, value in pairs(left) do
-        if Suite.IsSecret(key) or not Equal(value, right[key]) then return false end
+        if isSecret(key) then return false end
+        local other = right[key]
+        if isSecret(value) or isSecret(other) then return false end
+        if value ~= other then
+            if type(value) ~= "table" or type(other) ~= "table" or not EqualTables(value, other, isSecret) then
+                return false
+            end
+        end
     end
     for key in pairs(right) do
-        if Suite.IsSecret(key) or left[key] == nil then return false end
+        if isSecret(key) or left[key] == nil then return false end
     end
     return true
+end
+
+local function Equal(left, right)
+    local isSecret = Suite.IsSecret
+    if isSecret(left) or isSecret(right) then return false end
+    if left == right then return true end
+    if type(left) ~= "table" or type(right) ~= "table" then return false end
+    return EqualTables(left, right, isSecret)
 end
 
 local function Pack(profile)
@@ -111,12 +123,29 @@ local function Schedule(root, queue)
     C_Timer.After(PACK_DELAY, function() PackNext(root, queue) end)
 end
 
-local function WaitForCombat(queue)
+local function EncounterActive()
+    local active = C_InstanceEncounter.IsEncounterInProgress()
+    return not Suite.IsSecret(active) and active == true
+end
+
+local function WaitForCombat(queue, inCombat, inEncounter)
     queue.paused = true
     if not regenFrame then
         regenFrame = CreateFrame("Frame")
-        regenFrame:SetScript("OnEvent", function(self)
+        regenFrame:SetScript("OnEvent", function(self, event)
             self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+            self:UnregisterEvent("ENCOUNTER_END")
+            self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+            local stillCombat = Suite.InCombat(event)
+            local stillEncounter = event ~= "ENCOUNTER_END" and EncounterActive()
+            if stillCombat or stillEncounter then
+                if stillCombat then self:RegisterEvent("PLAYER_REGEN_ENABLED") end
+                if stillEncounter then
+                    self:RegisterEvent("ENCOUNTER_END")
+                    self:RegisterEvent("PLAYER_ENTERING_WORLD")
+                end
+                return
+            end
             local root = Suite.RootDB
             local waiting = queues[root]
             if waiting and waiting.paused then
@@ -125,7 +154,11 @@ local function WaitForCombat(queue)
             end
         end)
     end
-    regenFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+    if inCombat then regenFrame:RegisterEvent("PLAYER_REGEN_ENABLED") end
+    if inEncounter then
+        regenFrame:RegisterEvent("ENCOUNTER_END")
+        regenFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+    end
 end
 
 PackNext = function(root, queue)
@@ -133,8 +166,9 @@ PackNext = function(root, queue)
         queues[root] = nil
         return
     end
-    if Suite.InCombat() then
-        WaitForCombat(queue)
+    local inCombat, inEncounter = Suite.InCombat(), EncounterActive()
+    if inCombat or inEncounter then
+        WaitForCombat(queue, inCombat, inEncounter)
         return
     end
     local name = next(queue.names)

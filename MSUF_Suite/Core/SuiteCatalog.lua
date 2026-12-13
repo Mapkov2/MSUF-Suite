@@ -88,7 +88,7 @@ local function InternChoices(labels)
     internedChoices[key] = labels
     return labels
 end
-local function ProtoMeta(proto)
+function Build.ProtoMeta(proto)
     if not protoMeta then return { __index = proto } end
     local mt = protoMeta[proto]
     if not mt then
@@ -97,7 +97,45 @@ local function ProtoMeta(proto)
     end
     return mt
 end
-Build.ProtoMeta = ProtoMeta
+
+function Build.ContextMeta(proto, ctxField, opts)
+    local secKey, titleKey = opts.section, opts.sectionTitle
+    local extraField = opts.extraField
+    local extraCtxKey = opts.extraCtxKey or extraField
+    local labelFn, hiddenFn = opts.label, opts.hidden
+    local enableKey, enableFn = opts.enableKey, opts.enableFn
+    local disabledKey, disabledFn = opts.disabledBy, opts.disabledFn
+    local reqKey, reqFn = opts.requiresChoice, opts.reqFn
+    return {
+        __proto = proto,
+        __index = function(rule, field)
+            local ctx = rawget(rule, ctxField)
+            if field == "section" then return ctx[secKey] end
+            if field == "sectionTitle" then return ctx[titleKey] end
+            if extraField and field == extraField then return ctx[extraCtxKey] end
+            if field == "label" and labelFn then return labelFn(ctx) end
+            if field == "hidden" and hiddenFn then return hiddenFn(ctx, proto) end
+            if field == "enableKey" and (enableFn or enableKey) then return enableFn and enableFn(ctx) or ctx[enableKey] end
+            if field == "disabledBy" and (disabledFn or disabledKey) then return disabledFn and disabledFn(ctx) or ctx[disabledKey] end
+            if field == "requiresChoice" and (reqFn or reqKey) then return reqFn and reqFn(ctx) or ctx[reqKey] end
+            return proto[field]
+        end,
+        __copy = function(rule, copy)
+            local base = NS.CopyRule(proto)
+            for k, v in pairs(base) do copy[k] = v end
+            local ctx = rawget(rule, ctxField)
+            copy.section, copy.sectionTitle = ctx[secKey], ctx[titleKey]
+            if extraField then copy[extraField] = ctx[extraCtxKey] end
+            if labelFn then copy.label = labelFn(ctx) end
+            if hiddenFn then copy.hidden = hiddenFn(ctx, proto) end
+            if enableFn or enableKey then copy.enableKey = enableFn and enableFn(ctx) or ctx[enableKey] end
+            if disabledFn or disabledKey then copy.disabledBy = disabledFn and disabledFn(ctx) or ctx[disabledKey] end
+            if reqFn or reqKey then copy.requiresChoice = reqFn and reqFn(ctx) or ctx[reqKey] end
+        end,
+    }
+end
+
+local ProtoMeta = Build.ProtoMeta
 
 function Build.Derive(proto, key, default, overrides)
     local rule = { key = key }
@@ -110,6 +148,38 @@ function Build.Derive(proto, key, default, overrides)
     return setmetatable(rule, ProtoMeta(proto))
 end
 
+local BOOL_FALSE_MT = { __index = { default = false } }
+local BOOL_TRUE_MT = { __index = { default = true } }
+local NUMBER_STEP1_MT = { __index = { step = 1 } }
+local CHOICE_MTS = {}
+local function ChoiceMT(count)
+    local mt = CHOICE_MTS[count]
+    if not mt then
+        mt = { __index = { min = 1, max = count, step = 1 } }
+        CHOICE_MTS[count] = mt
+    end
+    return mt
+end
+local COLOR_MT = { __index = { maxLength = 6, color = true } }
+local FONT_MT = { __index = { default = "", maxLength = 260, font = true } }
+local TEXTURE_MT = { __index = { default = "", maxLength = 260, texture = true } }
+
+local getmetatable, rawget = getmetatable, rawget
+
+-- Unwraps compact metatable-backed rules (ContextMeta / NameplateKinds clones)
+-- to the prototype table carrying validation fields (default, min, max, step,
+-- choices, maxLength, copy) without invoking __index metamethods.
+function NS.RuleSchema(rule)
+    local mt = getmetatable(rule)
+    if not mt then return rule end
+    if mt.__clone then
+        local base = rawget(rule, "_b")
+        mt = getmetatable(base)
+        return mt and mt.__proto or base
+    end
+    return mt.__proto or rule
+end
+
 function NS.CopyRule(rule)
     local copy = {}
     local mt = getmetatable(rule)
@@ -117,21 +187,27 @@ function NS.CopyRule(rule)
     if type(base) == "table" then
         local inherited = NS.CopyRule(base)
         for key, value in pairs(inherited) do copy[key] = value end
+    elseif mt and mt.__copy then
+        mt.__copy(rule, copy)
     end
-    for key, value in pairs(rule) do copy[key] = value end
+    for key, value in pairs(rule) do
+        if type(key) ~= "string" or key:byte(1) ~= 95 then copy[key] = value end
+    end
     return copy
 end
 
 function Build.Number(key, label, value, min, max, step)
-    return { key=key, label=label, default=value, min=min, max=max, step=step or 1 }
+    if step == nil or step == 1 then
+        return setmetatable({ key=key, label=label, default=value, min=min, max=max }, NUMBER_STEP1_MT)
+    end
+    return { key=key, label=label, default=value, min=min, max=max, step=step }
 end
 function Build.Bool(key, label, value)
-    return { key=key, label=label, default=value == true }
+    return setmetatable({ key=key, label=label }, value == true and BOOL_TRUE_MT or BOOL_FALSE_MT)
 end
 function Build.Choice(key, label, value, labels)
-    local rule = Build.Number(key, label, value, 1, #labels)
-    rule.choices = InternChoices(labels)
-    return rule
+    local choices = InternChoices(labels)
+    return setmetatable({ key=key, label=label, default=value, choices=choices }, ChoiceMT(#choices))
 end
 -- A short note a rule's control shows as its tooltip (English source text,
 -- translated where it shows: MSUF_Suite_Options/Menu/Controls.lua).
@@ -143,22 +219,17 @@ function Build.String(key, label, value, maxLength)
     return { key=key, label=label, default=value, maxLength=maxLength }
 end
 function Build.Color(key, label, value, resolve)
-    local rule = Build.String(key, label, value, 6)
-    rule.color = true
+    local rule = setmetatable({ key=key, label=label, default=value }, COLOR_MT)
     if resolve then rule.inheritColor, rule.resolveColor = true, resolve end
     return rule
 end
 -- Empty font keys inherit the MSUF font. Chat offers an explicit Blizzard
 -- choice; empty texture keys keep the module default.
 function Build.Font(key, label)
-    local rule = Build.String(key, label, "", 260)
-    rule.font = true
-    return rule
+    return setmetatable({ key=key, label=label }, FONT_MT)
 end
 function Build.Texture(key, label)
-    local rule = Build.String(key, label, "", 260)
-    rule.texture = true
-    return rule
+    return setmetatable({ key=key, label=label }, TEXTURE_MT)
 end
 
 -- spec fields: title, description, conflicts, core (enabled by the core preset),

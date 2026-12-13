@@ -655,6 +655,15 @@ end
 -- Installer-owned factory data is already bundled and validated by the same
 -- catalog as normal profiles. Keep its module values, including explicit
 -- enabled choices, while MSUF's frame import remains transactional.
+local function FitChatMenu(skinText, skin, profile)
+    if not skinText or skinText ~= Suite.WayfarerSkinCompact then return end
+    local chat = profile.suite.modules.chat
+    local menu = skin.icons and skin.icons.microMenu
+    if menu and chat and chat.enabled and chat.separateHeader and chat.lockWindowSize then
+        menu.layoutWidth = chat.windowWidth + 2 * chat.padding
+    end
+end
+
 function P.InstallFactory(name, frames, modules, skinText, lookName, finish, options)
     local clean, reason = NewName(name)
     if not clean then return false, reason end
@@ -681,6 +690,7 @@ function P.InstallFactory(name, frames, modules, skinText, lookName, finish, opt
         if type(skinText) == "string" and not (options and options.preserveSkinLayout) then
             AdaptFactorySkin(skinProfile, lookName and profile.suite.modules or nil)
         end
+        FitChatMenu(skinText, skinProfile, profile)
     end
     local screenHeight = not lookName and Suite.ForeverFactoryScreenHeight or nil
     if options and options.screenHeight ~= nil then screenHeight = options.screenHeight end
@@ -713,6 +723,7 @@ function P.InstallSuiteFactory(name, modules, skinText, lookName, finish, option
             return false, "Skin look unavailable"
         end
         if not (options and options.preserveSkinLayout) then AdaptFactorySkin(skinProfile, profile.suite.modules) end
+        FitChatMenu(skinText, skinProfile, profile)
     end
     local previousModules = Suite.RootDB.profiles[name]
     local previousActive = DB.GetActiveProfileName()

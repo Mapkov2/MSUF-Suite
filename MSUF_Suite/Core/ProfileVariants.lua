@@ -179,7 +179,7 @@ end
 Snapshot = function(source)
     local out = {}
     -- Resolve once per snapshot; every value still uses the current validator.
-    local CheckValue = Suite.Suite.CheckProfileValue
+    local CheckValue, getmt, rget = Suite.Suite.CheckProfileValue, getmetatable, rawget
     for id, config in pairs(source) do
         if Allowed(id) then
             if type(config) ~= "table" then return nil, false end
@@ -188,10 +188,23 @@ Snapshot = function(source)
             local values = {}
             for key, value in pairs(config) do
                 local rule = rules[key]
-                if rule and not rule.automation then
-                    local checked = CheckValue(rule, value)
-                    if checked == nil then return nil, false end
-                    values[key] = checked
+                if rule then
+                    local mt = getmt(rule)
+                    local schema = rule
+                    if mt then
+                        if mt.__clone then
+                            local base = rget(rule, "_b")
+                            mt = getmt(base)
+                            schema = mt and mt.__proto or base
+                        elseif mt.__proto then
+                            schema = mt.__proto
+                        end
+                    end
+                    if not (rget(rule, "automation") or schema.automation) then
+                        local checked = CheckValue(rule, value, schema)
+                        if checked == nil then return nil, false end
+                        values[key] = checked
+                    end
                 end
             end
             if spec.prepareConfig then spec.prepareConfig(values) end

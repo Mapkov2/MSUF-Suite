@@ -33,6 +33,7 @@ C_EncodingUtil = {
     SerializeCBOR = Encode, DeserializeCBOR = Decode, CompressString = Encode, DecompressString = Decode,
     EncodeBase64 = Encode, DecodeBase64 = Decode,
 }
+C_InstanceEncounter = { IsEncounterInProgress = function() return false end }
 Suite.ProfileIO = {
     StorageCodec = function() if encoding then return Encode, Decode end end,
     RememberNameplateCVars = function() end,
