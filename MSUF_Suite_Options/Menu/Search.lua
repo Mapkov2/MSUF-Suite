@@ -265,7 +265,7 @@ local function RuleRow(page, spec, rule, template, feature, category, config)
     AddWords(keywords, rule.label)
     AddWords(keywords, rule.help)
     local bar = spec.id == "dataTexts" and rule.key:match("^bar(%d+)")
-    if bar and config then AddWords(keywords, config["bar" .. bar .. "Name"]) end
+    if bar and config then AddWords(keywords, Suite.DataTextBarName(config, tonumber(bar))) end
     if bar and rule.key == "bar" .. bar .. "Enabled" then
         keywords[#keywords + 1], keywords[#keywords + 2] = "Hide bar", Tr("Hide bar")
     end
@@ -370,7 +370,7 @@ local function ModuleRows(rows, page, spec, instanceTitles, checkpoint)
             if sectionKey and not template and not seenSections["row:" .. sectionKey] then
                 seenSections["row:" .. sectionKey] = true
                 local bar = spec.id == "dataTexts" and rule.key:match("^bar(%d+)")
-                local title = bar and rule.section == "bar" .. bar and config["bar" .. bar .. "Name"] or rule.sectionTitle
+                local title = bar and rule.section == "bar" .. bar and Suite.DataTextBarName(config, tonumber(bar)) or rule.sectionTitle
                 if type(title) ~= "string" or title == "" then title = rule.sectionTitle end
                 rows[#rows + 1] = SectionRow(page, spec, title, RuleTarget(page, spec, rule), rule.key)
             end
@@ -452,7 +452,7 @@ local function QualityOfLifeRows(rows, page, modules, pageRow, checkpoint)
             end
             rows[#rows + 1] = {
                 pageKey = featurePage.key, kind = "toggle",
-                label = feature.id == "glimmer" and (Tr("Sparkles") .. " · " .. Tr(feature.title)) or P.QoLView.FeatureTitle(feature),
+                label = feature.id == "glimmer" and (Tr("Sparkles") .. " - " .. Tr(feature.title)) or P.QoLView.FeatureTitle(feature),
                 suiteModuleId = spec.id, suiteFeatureSwitch = feature.switch, suiteModuleSwitch = true,
                 qolFeatureId = feature.id, queryPhrases = queries, queryConcepts = concepts,
                 queryAliases = feature.id == "glimmer" and { "gathering", "quest glow", Tr("Sparkles") } or nil,
@@ -534,6 +534,7 @@ function P.SearchRows(checkpoint, appendEditorRows)
     for _, row in ipairs(P.SkinSearchRows(checkpoint)) do rows[#rows + 1] = row end
     P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
     P.PlayerAurasPage.AppendSearchRows(rows, RuleRow, checkpoint)
+    if P.AppendSpellSearchRows then P.AppendSpellSearchRows(rows, pagesByKey, checkpoint) end
     local write = 0
     for read, row in ipairs(rows) do
         if checkpoint then checkpoint() end
@@ -583,6 +584,7 @@ local function SearchContextChanged()
     end
     local skin = not SkinAvailable() and -1 or P.SkinningEnabled() == true and 1 or 0
     if lastSkin ~= skin then changed = true end
+    if P.SpellSearchContextChanged and P.SpellSearchContextChanged() then changed = true end
     if previous then wipe(previous) end
     lastContext, spareContext, lastCount, lastSkin = current, previous, count, skin
     return changed, appendEditorRows

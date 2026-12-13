@@ -30,4 +30,5 @@ Menu\Register.lua
 Menu\OutlineOverview.lua
 Menu\SearchActions.lua
 Menu\SearchProvider.lua
+Menu\SearchSpells.lua
 Menu\Search.lua

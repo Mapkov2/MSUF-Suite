@@ -10,10 +10,53 @@ local function SearchOption()
     if Page.searchSpellOption and Page.searchSpellSlot ~= Page.selected then Page.ClearSpellSearch() end
     return Page.searchSpellOption
 end
+function Page.RevealPendingSpellEntry()
+    local pending = Page.pendingSpellEntry
+    if not pending or P.Combat() then return false end
+    if pending.slot and Page.selected ~= pending.slot then return false end
+    local ui = Page.ui
+    local grid = ui and ui.grid
+    if not grid then return false end
+    if pending.pick then
+        Page.pendingSpellEntry = nil
+        if grid.plus and grid.plus:IsShown() and P.M and P.M.Theme and P.M.Theme.PlayNeonFlash then
+            P.M.Theme.PlayNeonFlash(grid.plus, "info")
+        end
+        return true
+    end
+    local tile = grid.byKey and grid.byKey[pending.key]
+    if not (tile and tile:IsShown()) then return false end
+    Page.pendingSpellEntry = nil
+    Page.TogglePopover(tile)
+    if P.M and P.M.Theme and P.M.Theme.PlayNeonFlash then
+        P.M.Theme.PlayNeonFlash(tile, "info")
+    end
+    return true
+end
 function P.ResolveCDMSpellSearchTarget(pageKey, target)
-    if pageKey ~= Page.PAGE or not target or target.prepareKind ~= "suiteCDMSpell" then return end
+    if pageKey ~= Page.PAGE or not target then return end
+    local kind = target.prepareKind
+    if kind ~= "suiteCDMSpell" and kind ~= "suiteCDMSpellEntry" and kind ~= "suiteCDMSpellPick" then return end
     if P.Combat() then return false end
     Page.ClosePopups()
+    if kind == "suiteCDMSpellEntry" then
+        local slot, entryKey = tostring(target.prepareValue or ""):match("^([^:]+):(.+)$")
+        if not (slot and entryKey and CDM.KEYS[slot]) then return false end
+        if not Page.Select(slot) then return false end
+        Page.pendingSpellEntry = { slot = slot, key = entryKey }
+        Page.FocusSection("spells")
+        if Page.ui and Page.ui.grid then
+            Page.ui.grid:Refresh()
+            Page.RevealPendingSpellEntry()
+        end
+        return pageKey, { sectionId = "suite_cooldownManager_spells", label = target.label }
+    end
+    if kind == "suiteCDMSpellPick" then
+        Page.pendingSpellEntry = { pick = true }
+        Page.FocusSection("spells")
+        local meta = P.Meta(Page.PAGE, Page.ID, "spells.add", "action", "suite_cooldownManager_spells")
+        return pageKey, { sectionId = "suite_cooldownManager_spells", controlId = meta.controlId, label = target.label }
+    end
     -- A number picks a header action, a name a spell option.
     local key = tonumber(target.prepareValue) or target.prepareValue
     Page.searchSpellOption, Page.searchSpellSlot = key, Page.selected

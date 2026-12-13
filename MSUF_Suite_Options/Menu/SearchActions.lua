@@ -44,6 +44,9 @@ local function PrepareEditorActions()
         { "dataTexts", "sources", "chooseCrestCurrencies", "Choose crest currencies" },
         { "bags", "finance", "action.clearGold", "Clear saved character gold" },
         -- Chat's CVar and Skin rows come with its editor registry (ChatEditor HostLabels).
+        { "chat", "tabs_look", "createTab", "Create new chat tab" },
+        { "chat", "tabs_look", "renameTab", "Rename chat tab" },
+        { "chat", "tabs_look", "deleteTabs", "Delete chat tabs" },
         { "chat", "history_save", "clearHistory", "Clear saved chat history" },
         { "cooldownManager", "cooldownManager_module", "editor.selected", "Bar to edit", "ephemeral", "dropdown" },
         { "cooldownManager", "cooldownManager_module", "editor.add", "+ Add bar" },
@@ -52,6 +55,7 @@ local function PrepareEditorActions()
         { "cooldownManager", "layout", "editor.copyLayout", "Copy layout to other specializations" },
         { "cooldownManager", "basics", "editor.pickFrame", "Pick a frame" },
         { "cooldownManager", "spells", "spells.add", "Add spells" },
+        { "cooldownManager", "spells", "spells.actions", "List actions" },
         { "nameplates", "auraWorkspace", "action.auraSpec", "DoTs by specialization", nil, "dropdown" },
         { "nameplates", "auraWorkspace", "action.auraSuggestion", "Add a DoT from MSUF", nil, "dropdown" },
         { "nameplates", "auraWorkspace", "action.auraCustom", "Custom aura ID", nil, "textinput" },
@@ -61,6 +65,7 @@ end
 local function PrepareBarActions()
     return {
         { "addPlace", "Add data" },
+        { "rename", "Rename bar" },
         { "manage", "Apply preset to this bar" }, { "duplicate", "Duplicate bar" },
         { "shared", "All bars" },
     }
@@ -102,7 +107,7 @@ end
 local function DataTextTerms(id, key, keywords)
     if id ~= "dataTexts" then return end
     local bar = key:match("^bar(%d+)%.")
-    local name = bar and P.S.Config(id)["bar" .. bar .. "Name"]
+    local name = bar and P.Suite.DataTextBarName(P.S.Config(id), tonumber(bar))
     if type(name) == "string" and name ~= "" then keywords[#keywords + 1] = name end
     if key:match("%.manage$") then
         keywords[#keywords + 1], keywords[#keywords + 2] = "Antique Footer preset", Tr("Antique Footer preset")
@@ -158,7 +163,7 @@ local function AddDataTextBarRows(Add)
     for _, word in ipairs(PLACE_ACTION_WORDS) do placeWords[#placeWords + 1], placeWords[#placeWords + 2] = word, Tr(word) end
     for _, bar in ipairs(P.Suite.DataTextBarIDs(dataTexts)) do
         -- Every bar has the same actions, so each shows its bar's name as the section.
-        local name = dataTexts["bar" .. bar .. "Name"]
+        local name = P.Suite.DataTextBarName(dataTexts, bar)
         local section = name ~= "" and name or nil
         for _, action in ipairs(BAR_ACTIONS) do
             Add("dataTexts", "bar" .. bar .. "." .. action[1], action[2], "suite_dataTexts_bar" .. bar, nil, nil, nil,
@@ -261,15 +266,14 @@ local function ActionTargets(page)
         end
         Add("bankTransfer", "action.open", "bank", "bankTransfer.open", "bags")
     elseif page == "suite_chat" then
-        Same("chat", "features_history", "clearHistory searchHistory")
-        Add("keywordAlerts", "action.open", "features_keywords", "open")
+        Same("chat", "history_history", "clearHistory searchHistory")
+        Add("keywordAlerts", "action.open", "keywordAlerts_keywords", "open")
     elseif page == "suite_minimap" then
         Add("minimap", "action.reload", "minimap_shown", "reload")
         Add("minimap", "action.rescan", "drawer_kept", "rescan", nil, "drawerHide")
         Add("minimap", "action.button_positions", "drawer_kept", "button_positions", nil, "drawerHide")
     elseif page == "suite_damageMeter" then
-        Add("damageMeter", "action.reset_data", nil, "view.more", nil, nil, "ephemeral")
-        for _, action in ipairs({ "add_window", "remove_window" }) do Add("damageMeter", "action." .. action, "meter_shown") end
+        for _, action in ipairs({ "reset_data", "add_window", "remove_window" }) do Add("damageMeter", "action." .. action, "meter_shown") end
     elseif page == "suite_hud" then
         Add("xpBar", "action.resetSession", "xpBar_module")
         for _, tab in ipairs(P.PlannerSections) do

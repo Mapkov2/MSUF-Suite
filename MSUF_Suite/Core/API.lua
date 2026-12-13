@@ -12,7 +12,7 @@ local _, Suite = ...
 --   StageFactoryReset() -> ok, reason         Menu2 dashboard: factory reset
 --   GetOverview() -> table | nil              the dashboard card summary
 --   GetChangelog() -> table | nil             the Suite's release history (loads with MSUF_Suite_Options)
---   OpenInstaller(presetKey) -> opened        Suite Setup; keeps the MSUF frames unless MSUF's first run is pending
+--   OpenInstaller(presetKey) -> opened        Suite Setup. A preset key resumes Core's frame selection.
 --   OpenAfterUnitFrameSetup(onBack, presetKey) -> opened   Suite Setup after MSUF's own unit frame setup
 --   GetSetupFramePresets() -> { { key, name, compact, recommended }, ... }   presetKey is an entry's key
 --                                             (presetKey added 2026-12-12, version 1; nil or unknown: the default)
@@ -47,7 +47,12 @@ function Suite.ReadChangelog() return Suite.Changelog end
 function API.GetChangelog() return Suite.ReadChangelog() end
 
 ------------------------------------------------------------------ setup
-function API.OpenInstaller(presetKey) return Suite.Installer.OpenKeepingFramesInUse(presetKey) end
+function API.OpenInstaller(presetKey)
+    -- Core's preview has already imported the chosen frames and applied its colors.
+    -- The Dashboard passes no key and starts a full preset installation.
+    if presetKey then return Suite.Installer.OpenKeepingFramesInUse(presetKey) end
+    return Suite.Installer.Open()
+end
 function API.OpenAfterUnitFrameSetup(onBack, presetKey) return Suite.Installer.Open(onBack, nil, presetKey) end
 function API.GetSetupFramePresets()
     local host, presets = Suite.HostBridge, Suite.Presets
