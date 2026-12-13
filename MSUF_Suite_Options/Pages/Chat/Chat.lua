@@ -10,11 +10,19 @@ local PAGE, ID = "suite_chat", "chat"
 P.Gates[ID] = function(rule)
     -- The fade acts only while a delay is set; 0 is off, which an enableKey cannot say.
     if rule.key == "idleAlpha" or rule.key == "idleFadeDuration" or rule.key == "idleIgnoreProgress" then
-        return P.Get(ID, "idleSeconds") > 0
+        if P.Get(ID, "idleSeconds") <= 0 then
+            return false, Tr('Choose a value above 0 for "%s".'):format(Tr("Fade after inactivity (seconds)")),
+                "idleSeconds", "choice"
+        end
+        return true
     end
     if rule.key == "fontShadow" or rule.key == "fontShadowOpacity"
         or rule.key == "fontShadowDistance" then
-        return P.Get(ID, "fontRendering") ~= P.Suite.FontRendering.SLUG
+        if P.Get(ID, "fontRendering") == P.Suite.FontRendering.SLUG then
+            return false, Tr("Choose %s for \"%s\"."):format(
+                Tr("Smooth") .. " / " .. Tr("Sharp / pixel"), Tr("Font rendering")), "fontRendering", "choice"
+        end
+        return true
     end
     return true
 end
@@ -127,8 +135,27 @@ end
 function Rows.MessengerReady() return not P.Combat() and P.S.Status(MESSENGER) == "Active" end
 
 -- The chat window moves in MSUF Edit Mode (the menu's own Edit Mode button, top right).
+local TAB_ACTIONS_SECTION = PAGE .. "_tabs_look"
 local function Build(ctx)
-    local actions = { page = PAGE, module = ID, buttons = {} }
+    local function CurrentPreview() return P.ChatEditorPreview and P.ChatEditorPreview.Current() end
+    local function Windows() return P.ChatPreviewWindows end
+    local actions = {
+        page = PAGE, module = ID,
+        buttons = {
+            { id = "createTab", label = "+ " .. Tr("Create new chat tab"), role = "success",
+                click = function() Windows().CreateTab(CurrentPreview()) end,
+                enabled = function() return Windows().CanCreate() end,
+                meta = P.Meta(PAGE, ID, "createTab", "action", TAB_ACTIONS_SECTION) },
+            { id = "renameTab", label = "Rename chat tab",
+                press = function(button) Windows().OpenRenameMenu(CurrentPreview(), button) end,
+                enabled = function() return Windows().CanEdit() end,
+                meta = P.Meta(PAGE, ID, "renameTab", "action", TAB_ACTIONS_SECTION) },
+            { id = "deleteTabs", label = "Delete chat tabs", role = "destructive",
+                press = function(button) Windows().OpenDeleteMenu(CurrentPreview(), button) end,
+                enabled = function() return Windows().CanEdit() end,
+                meta = P.Meta(PAGE, ID, "deleteTabs", "action", TAB_ACTIONS_SECTION) },
+        },
+    }
     P.EditorShell.Attach(ctx, { module = ID, title = "Chat", height = 640,
         room = function(width) return P.EditorTopBar.Room(width, actions) end,
         actions = function(head, shell) P.EditorTopBar.Actions(ctx, head, shell, actions) end,

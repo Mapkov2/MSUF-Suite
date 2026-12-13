@@ -353,10 +353,14 @@ end
 
 local function ApplyPanel(self, visual, frame, top)
     local c = self.config
+    local header = c.separateHeader and (self.preview or frame == ChatFrame1 or frame.isDocked)
+        and C.SeparateHeight(c) or 0
+    C.SeparatePanel(visual, frame, c, header)
+    if header > 0 then top = header end
     visual.panel:ClearAllPoints()
     -- The chat body's backdrop ends at the frame edge. Any texture extending
     -- into the dock row can cover native dynamic tabs in Retail.
-    visual.panel:SetPoint("TOPLEFT", frame, "TOPLEFT", -c.padding, c.tabPanel and 0 or top)
+    visual.panel:SetPoint("TOPLEFT", frame, "TOPLEFT", -c.padding, header == 0 and c.tabPanel and 0 or top)
     visual.panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", c.padding, -c.padding)
     Tint(visual.panel, c.panelColor, c.panelAlpha)
     if c.panelTexture and c.panelTexture ~= "" then
@@ -379,15 +383,28 @@ local function ApplyPanel(self, visual, frame, top)
         strip:SetPoint("TOPLEFT", frame, "TOPLEFT", -c.padding + (c.tabX or 0), top + (c.tabY or 0))
         strip:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", c.padding + (c.tabX or 0), c.tabY or 0)
         C.PaintDockGradient(strip, c)
-        strip:SetShown(c.tabPanel and c.panelAlpha > 0)
+        strip:SetShown(header == 0 and c.tabPanel and c.panelAlpha > 0)
     end
     visual.headerRule:ClearAllPoints()
-    visual.headerRule:SetPoint("TOPLEFT", frame, "TOPLEFT", -c.padding, 0)
-    visual.headerRule:SetPoint("TOPRIGHT", frame, "TOPRIGHT", c.padding, 0)
-    visual.headerRule:SetHeight(2)
-    Tint(visual.headerRule, c.accentColor, c.accentAlpha)
-    visual.headerRule:SetShown(c.tabPanel and c.panelAlpha > 0
+    local inset, y = header > 0 and 4 or 0, header > 0 and 5 or 0
+    visual.headerRule:SetPoint("TOPLEFT", frame, "TOPLEFT", -c.padding + inset, y)
+    visual.headerRule:SetPoint("TOPRIGHT", frame, "TOPRIGHT", c.padding - inset, y)
+    visual.headerRule:SetHeight(header > 0 and 1 or 2)
+    Tint(visual.headerRule, header > 0 and c.borderColor or c.accentColor, header > 0 and 65 or c.accentAlpha)
+    visual.headerRule:SetShown(header > 0 or c.tabPanel and c.panelAlpha > 0
         and c.tabAccent and c.accentAlpha > 0 and not c.minimalChrome)
+    local inset = c.insetBorder and c.borderSize > 0 and c.borderAlpha > 0
+    if inset and not visual.innerEdges then
+        visual.innerEdges = {}
+        for side = 1, 4 do visual.innerEdges[side] = Fill(frame, "BORDER") end
+    end
+    if visual.innerEdges then
+        local offset = c.borderSize + 1
+        for side, line in ipairs(visual.innerEdges) do
+            ApplyEdge(line, frame, side, inset and 1 or 0, c.padding - offset, top - offset,
+                c.accentColor, c.borderAlpha * .28)
+        end
+    end
     for side = 1, 4 do
         local edge = visual.edges[side]
         ApplyEdge(edge, frame, side, c.borderSize, c.padding, top, c.borderColor, c.borderAlpha)
@@ -608,7 +625,9 @@ local function HideVisual(visual)
     visual.panel:Hide()
     if visual.frame == _G.ChatFrame1 and M.dockStrip then M.dockStrip:Hide() end
     visual.headerRule:Hide()
+    C.SeparatePanel(visual)
     for i = 1, 4 do visual.edges[i]:Hide() end
+    if visual.innerEdges then for _, edge in ipairs(visual.innerEdges) do edge:Hide() end end
     if visual.tabLine then visual.tabLine:Hide() end
     if visual.tabFill then
         visual.tabFill:Hide()
@@ -742,6 +761,9 @@ function C.DockGeometry()
     end
     C.PositionTabs(M)
     C.UpdateWhisperArrows(GENERAL_CHAT_DOCK)
+    if M.config.separateHeader and M.config.headerToolbar then
+        C.PlaceHeaderPlus(M.toolbar, ChatFrame1, lastDynamic or lastStatic, M.config)
+    end
 end
 
 -- The menu paints owned sample regions with the runtime surface painters.

@@ -274,9 +274,9 @@ do
     local keys = { "chatWheel", "chatClassColors", "noChatFade", "whisperWindows" }
     local captions = { chatComfort = P.Tr("Chat behavior"), keywordAlerts = P.Tr("Chat keyword notices"),
         guildChatPrivacy = P.Tr("Guild chat privacy cover"),
-        chatMessenger = P.Tr("Whisper messenger") .. " · " .. P.Tr("Enable module") }
-    local sections = { chatComfort = "features_comfort", keywordAlerts = "features_keywords",
-        guildChatPrivacy = "features_guildPrivacy", chatMessenger = "messenger_shown" }
+        chatMessenger = P.Tr("Whisper messenger") .. " - " .. P.Tr("Enable module") }
+    local sections = { chatComfort = "behavior_comfort", keywordAlerts = "keywordAlerts_keywords",
+        guildChatPrivacy = "guildPrivacy_guildPrivacy", chatMessenger = "messenger_shown" }
     local seen, found = {}, {}
     for _, row in ipairs(P.SearchRows()) do
         local owner = row.settingKey and row.settingKey:match("^msufsuite%.([^.]+)%.enabled$")
@@ -291,7 +291,7 @@ do
         for _, key in ipairs(keys) do
             Check(legacy ~= key, "moved Chat behavior remained searchable from Daily UI comforts")
             local identity = "msufsuite.chatComfort." .. key
-            local inRegistry = row.pageKey == "suite_chat" and row.sectionId == "suite_chat_features_comfort"
+            local inRegistry = row.pageKey == "suite_chat" and row.sectionId == "suite_chat_behavior_comfort"
             local label = P.Tr(P.catalog.chatComfort.rules[key].label)
             if row.settingKey == identity or inRegistry and row.label == label then
                 Check(inRegistry and row.settingKey == identity and row.label == label,
@@ -311,17 +311,22 @@ do
         if key == "whisperWindows" then old.settingKey = nil end
         local called, opened = bridge.OpenSearchTarget("suite_qualityOfLife", "", nil, nil, {}, old)
         mw:RunTimers()
-        Check(called and opened and PartNow() == "features", "legacy bookmark missed Chat behavior " .. key)
+        Check(called and opened and PartNow() == "behavior", "legacy bookmark missed Chat behavior " .. key)
     end
     local daily = P.S.Config("dailyComfort")
     local comfort = P.S.Config("chatComfort")
     local originalMusic = daily.muteMusic
     daily.muteMusic = true
     comfort.enabled, comfort.noChatFade, comfort.whisperWindows = true, true, 3
-    local part = mod.registry.Part("features")
+    local part = mod.registry.Part("behavior")
     Check(mod.rows.Reset(mod.inspector.ChangedKeys(part, "all")) and comfort.enabled and not comfort.noChatFade
         and comfort.whisperWindows == 1 and daily.muteMusic, "Chat behavior reset escaped its part or its switch")
     daily.muteMusic, comfort.enabled = originalMusic, false
+    -- Foreign basics rows use their own module and registry label, never "Enable module".
+    local basicWheel = P.ChatEditor.adapter.BasicsRows.chatComfort("chatComfort:chatWheel", mod.registry.Setting("chatComfort:chatWheel"))
+    Check(basicWheel and basicWheel[1] and basicWheel[1].settingKey == "msufsuite.chatComfort.chatWheel"
+        and basicWheel[1].label == P.Tr("Scroll chat with the mouse wheel"),
+        "foreign basics row lost its owning module or caption")
 end
 -- E24: a channel sound is picked by name over its stored kit number; a number no name holds stays and
 -- shows as Custom (<number>). E23: the features part opens on Basics (its switches and the whisper sound).
@@ -370,21 +375,22 @@ do
         Check(mod.registry.Setting(key).editor == "soundKit", "a channel sound row has no named list: " .. key)
     end
     local basics = {}
-    local part = mod.registry.Part("features")
+    local part = mod.registry.Part("sounds")
     for _, group in ipairs(mod.registry.GroupsFor(part)) do
         for _, key in ipairs(mod.registry.SettingsFor(part, group)) do
             if mod.registry.Setting(key).basics then basics[key] = true end
         end
     end
-    Check(basics.saveHistory and basics.spamFilter and basics.whisperSoundKit and basics["chatComfort:enabled"],
-        "Chat features opens on its long Full list (no Basics)")
+    Check(basics.whisperSoundKit and basics.bnWhisperSoundKit and basics.partySoundKit
+        and basics.raidSoundKit and basics.guildSoundKit and basics.officerSoundKit,
+        "Channel sounds opens on its long Full list (missing core channel Basics)")
     -- E18: a part with no element in the preview names itself in the host's selection bar (SB.NamePart); the
     -- whole chat drops the name. A host without NamePart keeps its idle text.
     local SB, bar = M.PreviewSelectionBar, ui.viewport._msuf2SelectionBar
-    mod.nav.SelectPart("features")
-    Check(not SB.NamePart or bar.partName == mod.registry.Label("features"), "the selection bar does not name the Chat features part")
+    mod.nav.SelectPart("behavior")
+    Check(not SB.NamePart or bar.partName == mod.registry.Label("behavior"), "the selection bar does not name the Chat behavior part")
     mod.nav.SelectPart("chat")
-    Check(bar.partName == nil, "the whole chat kept the name of the features part")
+    Check(bar.partName == nil, "the whole chat kept the name of the behavior part")
 end
 for key, spec in pairs(R.keys) do
     Exact(key)
@@ -789,7 +795,7 @@ Check(not P.Get("chat", "hideNativeButtons"), "compact look left native controls
 
 -- Old routes land on the v2 parts (the parts list replaced the topic tabs); the idle fade is the Frame group's Opacity.
 for _, old in ipairs({ { "chat", "idleSeconds", "window", "opacity" }, { "chat", "messageFading", "text", "messages" },
-    { "chatComfort", "noChatFade", "chatComfort_module", "features" } }) do
+    { "chatComfort", "noChatFade", "chatComfort_module", "behavior" } }) do
     mod.nav.SelectPart("window")
     local meta = P.Meta("suite_chat", old[1], old[2], "setting", "suite_chat_" .. old[3])
     local called, opened = bridge.OpenSearchTarget("suite_chat", "", nil, nil, {}, meta)
@@ -802,7 +808,7 @@ for _, key in ipairs({ "enabled", "party" }) do
     local meta = P.Meta("suite_chat", "keywordAlerts", key, "setting", "suite_chat_keywordAlerts_module")
     local called, opened = bridge.OpenSearchTarget("suite_chat", "", nil, nil, {}, meta)
     mw:RunTimers()
-    Check(called and opened and PartNow() == "features", "keyword notice search missed its part: " .. key)
+    Check(called and opened and PartNow() == "keywordAlerts", "keyword notice search missed its part: " .. key)
     Check(P.Get("keywordAlerts", "enabled") == before, "search enabled keyword notices")
 end
 Check(ui.chips == nil, "a Chat preview built a layer rail")
@@ -1015,7 +1021,7 @@ do
         end
     end
     local function Refresh() ui.runtimeRefresh() P.Refresh() mw:RunTimers() end
-    local rail = { create = assert(LinkButton("tabPanel", "Create new chat tab"), "no Create new chat tab link row"),
+    local rail = { create = assert(LinkButton("tabPanel", "+ " .. P.Tr("Create new chat tab")), "no Create new chat tab link row"),
         rename = assert(LinkButton("tabPanel", "Rename chat tab"), "no Rename chat tab link row"),
         delete = assert(LinkButton("tabPanel", "Delete chat tabs"), "no Delete chat tabs link row") }
     local function Detached()

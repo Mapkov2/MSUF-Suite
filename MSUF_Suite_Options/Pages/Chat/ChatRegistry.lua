@@ -8,40 +8,41 @@ local _, P = ...
 -- Register builds nothing; the indexes build on the first lookup. The page has
 -- no scopes (no plate kinds or bars): every row uses ALL. The adapter
 -- (ChatEditor.lua, loaded before this file) handles the other modules' keys.
--- The features without an element in the preview are one part, "Chat features", with one group each.
+-- The general chat features (behavior, history, sounds, keyword notices, spam,
+-- crafting, guild privacy) sit first under General as switchable parts.
 local Data = P.ChatRegistryData
 
 -- Old section ids (suite_chat_<id>, favourites, links, former QoL cards) -> "part group".
 local function LegacyTable()
     local legacy = {
         bubbles = "bubbles shown",
-        chatComfort_module = "features comfort",
+        chatComfort_module = "behavior comfort",
         chatMessenger_module = "messenger shown",
         chat_module = "chat shown",
-        comfortVisibility = "features comfort",
+        comfortVisibility = "behavior comfort",
         highlight = "highlight words",
-        historyRules = "features history",
+        historyRules = "history history",
         idleVisibility = "opacity shown",
         input = "input size",
-        keywordAlerts_module = "features keywords",
+        keywordAlerts_module = "keywordAlerts keywords",
         look = "chat look",
         messageVisibility = "messages shown",
         preview = "window size",
         sidebar = "sidebar size",
-        sounds = "features sounds",
-        spamFilterRules = "features spam",
-        suite_qualityOfLife_dailyComfort_daily_comfort = "features comfort",
-        suite_qualityOfLife_guildChatPrivacy_guild_privacy = "features guildPrivacy",
+        sounds = "sounds sounds",
+        spamFilterRules = "spam spam",
+        suite_qualityOfLife_dailyComfort_daily_comfort = "behavior comfort",
+        suite_qualityOfLife_guildChatPrivacy_guild_privacy = "guildPrivacy guildPrivacy",
         tabs = "tabs size",
         text = "messages text",
         tools = "messages shown",
         window = "window size",
         -- Parts and groups of the page before the nesting pass (links, favourites, search actions).
-        history_save = "features history", history_scrollback = "features history", spam_content = "features spam",
-        crafting_content = "features crafting", sounds_whispers = "features sounds", sounds_group = "features sounds",
-        sounds_guild = "features sounds", keywordAlerts_channels = "features keywords",
-        keywordAlerts_notice = "features keywords", behavior_behavior = "features comfort",
-        guildPrivacy_behavior = "features guildPrivacy", bubbles_look = "bubbles shown",
+        history_save = "history history", history_scrollback = "history history", spam_content = "spam spam",
+        crafting_content = "crafting crafting", sounds_whispers = "sounds sounds", sounds_group = "sounds sounds",
+        sounds_guild = "sounds sounds", keywordAlerts_channels = "keywordAlerts keywords",
+        keywordAlerts_notice = "keywordAlerts keywords", behavior_behavior = "behavior comfort",
+        guildPrivacy_behavior = "guildPrivacy guildPrivacy", bubbles_look = "bubbles shown",
     }
     for _, source in ipairs(Data.SOURCES) do
         for _, group in ipairs({ "look", "colors", "text" }) do
@@ -66,12 +67,12 @@ local function HintTable() return {
 } end
 
 local function ListGroups() return {
+    { id = "general", title = "General" },
     { id = "window", title = "Frame" },
     { id = "header", title = "Header" },
     { id = "text", title = "Text" },
     { id = "buttons", title = "Buttons" },
     { id = "windows", title = "Other windows" },
-    { id = "features", title = "Other settings" },
 } end
 
 local function GroupTitles() return {
@@ -88,7 +89,7 @@ local function GroupTitles() return {
 -- old page's actions get that action row's editor (link rows, ChatEditor).
 local HOSTS = { cvar = true, skin = true }
 local ACTIONS = { lockWindowPosition = "windowMoveRow", animateInput = "inputAnimationRow",
-    tabPanel = "tabActionsRow", saveHistory = "historyRow" }
+    saveHistory = "historyRow" }
 -- A part for one client only lists nowhere on the other (it has no settings there).
 local function Prepare(row, client)
     if type(row[2]) == "string" then
@@ -98,7 +99,7 @@ local function Prepare(row, client)
     for i = 2, #row do
         local record = row[i]
         local module = record[1]:match("^(%a+):")
-        if module and not HOSTS[module] and not record.editor then record.editor = module end
+        if module and not HOSTS[module] and not record.editor and not record.noControl then record.editor = module end
         if ACTIONS[record[1]] and not record.editor then record.editor = ACTIONS[record[1]] end
     end
     return row
@@ -123,8 +124,6 @@ local _, mod = registerer.Register("chat", {
     -- Parts of the former page (menu state, favourites) -> the part that holds their settings now.
     retired = { sidebarIcon1 = "sidebar", sidebarIcon2 = "sidebar", sidebarIcon3 = "sidebar", sidebarIcon4 = "sidebar",
         sidebarIcon5 = "sidebar", bubbleNearby = "bubbles", bubbleYell = "bubbles", bubbleParty = "bubbles",
-        bubbleRaid = "bubbles", bubbleCreature = "bubbles", bubbleEmote = "bubbles", history = "features",
-        spam = "features", crafting = "features", sounds = "features", keywordAlerts = "features",
-        behavior = "features", guildPrivacy = "features" },
+        bubbleRaid = "bubbles", bubbleCreature = "bubbles", bubbleEmote = "bubbles", features = "behavior" },
 }, P.ChatEditor.adapter)
 if mod then P.ChatEditor.Install(mod) end

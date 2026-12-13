@@ -71,7 +71,7 @@ end
 GetNormalizedRealmName = function() return "Home" end
 IsShiftKeyDown = function() return true end
 date = os.date
-local sent = {}
+local sent, tipText = {}, nil
 C_ChatInfo = {
     IsChatLineCensored = function() return false end,
     SendChatMessage = function(text, _, _, recipient) sent[#sent + 1] = { text, recipient } end,
@@ -84,7 +84,7 @@ end }
 local locked = false
 local NS = { InCombat = function(event) return event == "PLAYER_REGEN_DISABLED" end,
     ChatLocked = function() return locked end, HostBridge = { MenuEditBox = Noop } }
-local M
+local M, registeredMover, moverRefreshes = nil, nil, 0
 local first = { window = { x = 15, y = 125 }, launcher = { x = 35, y = 225 } }
 local second = { window = { x = 350, y = 375 }, launcher = { x = 250, y = 275 } }
 local activeState = first
@@ -95,9 +95,14 @@ local S = {
     PublicText = function(value) return type(value) == "string" and value ~= "" and value or nil end,
     Finite = function(value) return type(value) == "number" end,
     Config = Noop, Print = Noop, HideQuestion = Noop,
+    RegisterOwnedMover = function(id, elementID, spec) registeredMover = { id = id, elementID = elementID, spec = spec } end,
+    RefreshOwnedMovers = function(id) if id == "chatMessenger" then moverRefreshes = moverRefreshes + 1 end end,
     Install = function(_, module) M = module end,
 }
-local P = { NS = NS, Suite = S, Chat = { Fill = Widget, Tint = Noop, HideTooltip = Noop } }
+local P = { NS = NS, Suite = S, Chat = {
+    Fill = Widget, Tint = Noop,
+    ShowTooltip = function(_, text) tipText = text end, HideTooltip = Noop,
+} }
 for _, name in ipairs({ "MessengerData", "MessengerWindow", "Messenger" }) do
     assert(loadfile(folder .. name .. ".lua"))("MSUF_Suite_Chat", P)
 end
@@ -120,10 +125,13 @@ local function Select(index)
     button.scripts.OnClick(button)
 end
 
+Check(launcher.label:GetText():find("(0)", 1, true) ~= nil, "launcher did not show 0 open whispers initially")
 Incoming("Alice", 1)
+Check(launcher.label:GetText():find("(1)", 1, true) ~= nil, "launcher did not show 1 open whisper")
 input:SetText("For Alice only")
 W.Hide()
 Incoming("Bob", 2)
+Check(launcher.label:GetText():find("(2)", 1, true) ~= nil, "launcher did not show 2 open whispers")
 Check(D.selected.name == "Bob-Home", "incoming whisper did not select Bob")
 Check(input:GetText() == "", "Alice's text appeared in Bob's conversation")
 input.scripts.OnEnterPressed(input)
@@ -188,6 +196,76 @@ Check(second.window.x == 350 and second.launcher.x == 250, "an earlier profile's
 activeState = first
 M:Refresh()
 Check(panel.left == 15 and launcher.left == 35, "switching back did not restore the first profile's placement")
+
+-- Open whisper count, unread badge, tooltip, and Edit Mode mover behavior.
+W.Hide()
+M.config.openOnWhisper = false
+D.CloseAll()
+D.nativeOnly = 0
+W.Refresh()
+Check(launcher.label:GetText():find("(0)", 1, true) and not launcher.label:GetText():find("+", 1, true),
+    "launcher did not return to 0 open whispers after closing all")
+Incoming("Alice", 10)
+Incoming("Bob", 11)
+Check(launcher.label:GetText():find("(2)", 1, true) and launcher.label:GetText():find("+2", 1, true),
+    "launcher did not show both open whisper count and unread count")
+launcher.scripts.OnEnter(launcher)
+Check(tipText and tipText:find("Open whispers: 2 (2 unread)", 1, true) and tipText:find("MSUF Edit Mode", 1, true),
+    "launcher tooltip missed open count or Edit Mode hint")
+D.MarkRead(D.tabs[1])
+D.MarkRead(D.tabs[2])
+W.Refresh()
+Check(launcher.label:GetText():find("(2)", 1, true) and not launcher.label:GetText():find("+", 1, true),
+    "launcher did not keep open whisper count once all messages were read")
+launcher.scripts.OnEnter(launcher)
+Check(tipText and tipText:find("Open whispers: 2", 1, true) and not tipText:find("unread", 1, true),
+    "launcher tooltip kept unread text after all messages were read")
+D.Close(D.tabs[1])
+W.Refresh()
+Check(launcher.label:GetText():find("(1)", 1, true), "launcher did not decrement open whisper count on close")
+D.CloseAll()
+W.Refresh()
+Check(launcher.label:GetText():find("(0)", 1, true), "launcher did not reset open whisper count to 0")
+
+M:RegisterMovers()
+Check(registeredMover and registeredMover.id == "chatMessenger" and registeredMover.elementID == "launcher"
+    and registeredMover.spec.label == "Whisper button", "whisper launcher mover was not registered")
+local spec = registeredMover.spec
+local np = spec.nativePosition
+Check(spec.getFrame() == launcher, "launcher mover did not return the visible launcher frame")
+S.editMode = true
+launcher.scripts.OnClick(launcher)
+Check(not W.IsShown(), "clicking launcher during Edit Mode opened the whisper window")
+launcher.scripts.OnDragStart(launcher)
+Check(not launcher.moving, "Shift-drag started on launcher during Edit Mode")
+
+local snap = np.capture()
+Check(snap and snap.x == 35 and snap.y == 225 and snap.saved == true, "mover capture missed saved launcher position")
+Check(np.move({ state = snap, deltaX = 40, deltaY = -20, phase = "preview" }) == true, "mover preview failed")
+Check(launcher.left == 75 and launcher.bottom == 205 and first.launcher.x == 35,
+    "mover preview did not move frame without overwriting saved state")
+Check(np.move({ state = snap, deltaX = 40, deltaY = -20, phase = "commit" }) == true, "mover commit failed")
+Check(first.launcher.x == 75 and first.launcher.y == 205 and launcher.left == 75 and launcher.bottom == 205,
+    "mover commit did not persist launcher position")
+Check(np.reset() == true and first.launcher == nil and launcher.left == 14 and launcher.bottom == 236,
+    "mover reset did not restore default launcher position")
+Check(np.restore(snap) == true and first.launcher.x == 35 and first.launcher.y == 225
+    and launcher.left == 35 and launcher.bottom == 225, "mover undo did not restore saved launcher position")
+activeState = second
+M:Refresh()
+Check(np.move({ state = snap, deltaX = 10, deltaY = 10, phase = "commit" }) == false
+    and second.launcher.x == 250, "stale profile mover snapshot overwrote another profile")
+
+local refreshesBefore = moverRefreshes
+M.config.launcher = false
+M:Refresh()
+Check(spec.getFrame() == nil and moverRefreshes > refreshesBefore,
+    "hiding the launcher did not disable its Edit Mode mover")
+M.config.launcher = true
+M:Refresh()
+Check(spec.getFrame() == launcher, "re-showing the launcher did not restore its Edit Mode mover")
+S.editMode = false
+
 M:Disable()
 assert(#failures == 0, table.concat(failures, "\n"))
-print("PASS messenger draft recipient, active profile placement, and drag ownership")
+print("PASS messenger draft recipient, active profile placement, drag ownership, open count, and Edit Mode mover")

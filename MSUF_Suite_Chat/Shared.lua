@@ -133,6 +133,58 @@ function C.ClassHex(token)
         math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
 end
 
+-- Both clients compare ERR_FRIEND_ONLINE_SS verbatim for whisper routing.
+-- Wait for SYSTEM delivery. Index the local guild roster lazily, never on a
+-- chat tick or a presence change. A short name must identify just one member.
+local guildClasses, guildCount, guildRequested
+function C.ClearGuildClasses()
+    guildClasses, guildCount, guildRequested = nil, nil, nil
+end
+
+-- Like Blizzard_Calendar, warm a missing roster once when the feature starts.
+function C.WarmGuildRoster()
+    if guildRequested or not C_GuildInfo or not C_GuildInfo.GuildRoster then return end
+    local joined = IsInGuild()
+    if not S.Public(joined) or not joined then return end
+    local total = GetNumGuildMembers()
+    if Finite(total) and total == 0 then
+        guildRequested = true
+        C_GuildInfo.GuildRoster()
+    end
+end
+
+local function GuildClass(target)
+    local total = GetNumGuildMembers()
+    if not Finite(total) or total < 1 then return end
+    if not guildClasses or total ~= guildCount then
+        local classes = {}
+        for i = 1, total do
+            local full, _, _, _, _, _, _, _, _, _, token = GetGuildRosterInfo(i)
+            full = S.PublicText(full)
+            if full then
+                local short = full:match("^[^-]+")
+                local class = S.PublicText(token) or false
+                if full ~= short then classes[full] = class end
+                if short then
+                    if classes[short] == nil then classes[short] = class else classes[short] = false end
+                end
+            end
+        end
+        guildClasses, guildCount = classes, total
+    end
+    return guildClasses[target]
+end
+
+function C.ColorOnlineName(text)
+    local target, start, label, finish = text:match("|Hplayer:([^|:]+)|h%[()([^|%]]+)()%]|h")
+    if not target or not S.PublicText(ERR_FRIEND_ONLINE_SS)
+        or ERR_FRIEND_ONLINE_SS:format(target, label) ~= text then return text end
+    local class = GuildClass(target)
+    local hex = class and C.ClassHex(class)
+    if not hex then return text end
+    return text:sub(1, start - 1) .. "|cff" .. hex .. label .. "|r" .. text:sub(finish)
+end
+
 function C.ShowTooltip(owner, text)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetText(text)
@@ -152,11 +204,28 @@ end
 C.CombatLogBar = CombatLogBar
 
 -- Height of the tab strip above a window: the combat log filter row joins it.
+-- Keep the dock's native tabs above the framed tool area. The message
+-- viewport itself stays free, including when a docked tab replaces ChatFrame1.
+function C.SeparateHeight(config)
+    if not config.headerToolbar or not config.separateHeader then return 0 end
+    return config.lockWindowSize and config.windowHeight and config.windowHeight < 100 and 30 or 52
+end
+
+function C.DockLift(config)
+    local height = C.SeparateHeight(config)
+    return height > 0 and height + 4 or 0
+end
+S.ChatHeaderLift = C.DockLift
+
 function C.HeaderTop(config, frame, preview)
     local tools = config.headerToolbar and (preview or frame == ChatFrame1 or frame.isDocked)
     if not config.tabPanel and not tools then return config.hideTabArt and 0 or config.padding end
     local top = (config.tabHeight or 24) + (config.tabPanelGap or 0)
-    if tools and C.ToolbarWrap(config, frame) then top = top + 24 end
+    if tools and config.separateHeader then
+        top = top + C.DockLift(config)
+    elseif tools and C.ToolbarWrap(config, frame) then
+        top = top + 24
+    end
     local quickBar = CombatLogBar(frame)
     if quickBar then
         local height = quickBar:GetHeight()

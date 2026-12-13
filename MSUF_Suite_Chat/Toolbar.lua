@@ -78,6 +78,10 @@ local function Click(button)
         S.Print(NS.RestrictedNotice())
         return
     end
+    if action == "search" then
+        M:OpenHistory(false)
+        return
+    end
     if action == "new" then
         S.ChatCreateTab()
     elseif action == "lock" then
@@ -97,6 +101,71 @@ local function Leave(button)
     C.ToolbarHover(button, false)
     C.Tint(button.fill, button.config.panelColor, 0)
     C.HideTooltip(button)
+end
+
+local function HeaderGlyph(button, search, config)
+    if not button.symbol then
+        local symbol = S.CreateTexture(button, nil, "ARTWORK")
+        if search then
+            symbol:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
+        else
+            symbol:SetAtlas("GM-icon-settings")
+        end
+        symbol:SetPoint("CENTER")
+        symbol:SetSize(15, 15)
+        button.symbol = symbol
+    end
+    button.symbol:SetVertexColor(S.RGB(config.tabActiveColor))
+    button.symbol:Show()
+    for _, stroke in ipairs(button.strokes) do stroke:Hide() end
+end
+
+local function HeaderTools(owner, c, live)
+    C.PaintHeaderIcons(owner, c, live)
+    owner:SetSize(128, 24)
+    local plus, search, lock, settings = unpack(owner.buttons)
+    for _, button in ipairs(owner.buttons) do
+        button.config = c
+        button:ClearAllPoints()
+        C.Tint(button.fill, c.panelColor, 0)
+    end
+    plus:SetPoint("BOTTOMRIGHT", owner, "TOPRIGHT", 0, 7)
+    for _, stroke in ipairs(plus.strokes) do C.Tint(stroke, c.tabActiveColor, 100) end
+    search.action, search.title = "search", S.Text("Search saved chat")
+    search:SetPoint("RIGHT", owner, "RIGHT", -26, 0)
+    settings:SetPoint("RIGHT", owner, "RIGHT")
+    lock:Hide()
+    HeaderGlyph(search, true, c)
+    HeaderGlyph(settings, false, c)
+    owner.separate = true
+end
+
+-- Reserve one slot at the dock edge for overflow. With room, follow the
+-- last native tab. Keep the plus independent of the scrolling tab child.
+function C.PlaceHeaderPlus(owner, frame, last, c)
+    if not owner or not owner.separate then return end
+    local plus = owner.buttons[1]
+    local x = frame:GetWidth()
+    if not S.Finite(x) then return end
+    x = x - 10
+    if last and not NS.Safety.IsForbidden(last) and last:IsShown() then
+        local right, left = last:GetRight(), frame:GetLeft()
+        if S.Finite(right) and S.Finite(left) and right > left then x = math.min(x, right - left + 14) end
+    end
+    plus:ClearAllPoints()
+    plus:SetPoint("CENTER", frame, "TOPLEFT", x + (c.tabX or 0),
+        C.DockLift(c) + (c.tabY or 0) + (c.tabHeight or 24) / 2)
+end
+
+function C.PlaceToolbar(owner, frame, c, top)
+    owner:ClearAllPoints()
+    if c.separateHeader then
+        owner:SetPoint("TOPRIGHT", frame, "TOPRIGHT", c.padding - 9, C.SeparateHeight(c) - 3)
+        C.PlaceHeaderPlus(owner, frame, nil, c)
+    else
+        owner:SetPoint("TOPRIGHT", frame, "TOPRIGHT", c.padding + (c.tabX or 0),
+            math.max(22, top) + (c.tabY or 0))
+    end
 end
 
 -- Shared by the live header and its menu preview; samples have no actions.
@@ -121,10 +190,23 @@ function C.PaintToolbar(owner, config, live)
             owner.buttons[index] = button
         end
     end
+    if config.separateHeader then return HeaderTools(owner, config, live) end
+    if owner.separate then
+        owner.separate = nil
+        for _, entry in ipairs(owner.social) do entry.button:Hide() end
+        for index, button in ipairs(owner.buttons) do
+            button:ClearAllPoints()
+            button:SetPoint("LEFT", owner, "LEFT", (index - 1) * SIZE, 0)
+            button.action, button.title = TOOLS[index].action, TOOLS[index].title
+            if button.symbol then button.symbol:Hide() end
+            for _, stroke in ipairs(button.strokes) do stroke:Show() end
+            button:Show()
+        end
+    end
     owner:SetSize(WIDTH, SIZE)
     for index, button in ipairs(owner.buttons) do
         button.config = config
-        local iconColor = index == 1 and "4fc27c" or config.tabActiveColor
+        local iconColor = index == 1 and not config.toolbarHoverOnly and "4fc27c" or config.tabActiveColor
         for _, stroke in ipairs(button.strokes) do C.Tint(stroke, iconColor, 100) end
         if button.action == "lock" then button.strokes[4]:SetShown(config.toolbarLocked == true) end
         C.Tint(button.fill, config.panelColor, 0)
@@ -144,9 +226,7 @@ function C.ApplyToolbar()
         M.toolbar = toolbar
     end
     C.PaintToolbar(toolbar, c, true)
-    toolbar:ClearAllPoints()
-    toolbar:SetPoint("TOPRIGHT", ChatFrame1, "TOPRIGHT", c.padding + (c.tabX or 0),
-        math.max(22, C.HeaderTop(c, ChatFrame1)) + (c.tabY or 0))
+    C.PlaceToolbar(toolbar, ChatFrame1, c, C.HeaderTop(c, ChatFrame1))
     toolbar:SetFrameLevel(GENERAL_CHAT_DOCK:GetFrameLevel() + 8)
     toolbar:Show()
     C.ApplyToolbarGeometry()
@@ -159,8 +239,10 @@ end
 
 -- Reserve room before Blizzard computes tab overflow; no native title is read.
 function C.ToolbarWrap(config, frame)
+    if config.separateHeader then return false end
     local width = frame:GetWidth()
-    return S.Finite(width) and width < 180 + WIDTH + 8 + (config.headerClock and 80 or 0)
+    local tabs = config.toolbarHoverOnly and 172 or 180
+    return S.Finite(width) and width < tabs + WIDTH + 8 + (config.headerClock and 80 or 0)
 end
 
 local function IsWhisper(frame)
@@ -211,7 +293,7 @@ local function WhisperDockWidth(dock, inset, previousX, previousY)
     local minimum = NativeDockMinimum(dock, left)
     if not minimum then return end
     local c, scale = M.config, chatScale / dockScale
-    local x, y = c.tabX or 0, c.tabY or 0
+    local x, y = c.tabX or 0, (c.tabY or 0) + C.DockLift(c)
     left = left + x - previousX
     bottom, top = bottom + y - previousY, top + y - previousY
     local limit = (right + math.min(0, (c.padding or 0) + x) - inset) * scale
@@ -276,7 +358,7 @@ end
 function C.LayoutToolbarDock()
     if M.toolbarLayingOut or not M.active or C.LayoutLocked() then return end
     local dock, c = GENERAL_CHAT_DOCK, M.config
-    local xOffset, yOffset = c.tabX or 0, c.tabY or 0
+    local xOffset, yOffset = c.tabX or 0, (c.tabY or 0) + C.DockLift(c)
     local toolbar = c.headerToolbar and not C.ToolbarWrap(c, ChatFrame1)
     local whisper = HasDockedWhisper(dock)
     if not toolbar and not whisper then
@@ -288,7 +370,7 @@ function C.LayoutToolbarDock()
     local sameAnchor = before and dock:GetNumPoints() == 1 and S.Public(point) and S.Public(relative) and S.Public(edge)
         and S.Finite(x) and S.Finite(y) and point == before[1] and relative == before[2]
         and edge == before[3] and x == before[4] and y == before[5]
-    local inset = toolbar and WIDTH + 8 + (c.headerClock and 80 or 0) or 0
+    local inset = toolbar and (c.separateHeader and 24 or WIDTH + 8 + (c.headerClock and 80 or 0)) or 0
     local width, arrowY
     if whisper then
         width, arrowY = WhisperDockWidth(dock, inset, sameAnchor and M.toolbarDockX or 0, sameAnchor and M.toolbarDockY or 0)

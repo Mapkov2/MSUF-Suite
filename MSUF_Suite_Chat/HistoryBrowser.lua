@@ -3,7 +3,6 @@ local S = P.Suite
 local C = P.Chat
 C.WhisperArchiveCleared = function() end
 local owner = { active = true }
-local copy
 local TABS = { { key = "messages", label = "Saved chat" }, { key = "whispers", label = "Conversations" } }
 
 local function ResetRows()
@@ -53,8 +52,10 @@ local function Refresh(_, _, window)
 end
 
 local function Copy(_, row)
-    if not copy then copy = S.QoLCopyDialog("Copy saved message", "Press Ctrl+C to copy the selected message.", 620) end
-    S.QoLShowCopy(copy, row.text)
+    local module = C.M
+    module.savedCopyDialog = module.savedCopyDialog or C.NewChatCopyDialog(
+        "Copy saved message", "Press Ctrl+C to copy the selected message.", 620, { height = 120 })
+    S.QoLShowCopy(module.savedCopyDialog, row.text)
 end
 
 local function SetContact(contact, window)
@@ -93,7 +94,7 @@ end
 function C.HistoryCleared()
     ResetRows()
     S.ToolListWindow.Refresh(owner)
-    if copy then S.QoLClearCopy(copy) end
+    C.HideCopyDialog(C.M.savedCopyDialog)
     C.HideCopyDialog(C.M.copyDialog)
     -- The whisper messenger drops the archived lines it showed.
     C.WhisperArchiveCleared()
@@ -101,7 +102,7 @@ end
 
 local function Closed()
     ResetRows()
-    if copy then S.QoLClearCopy(copy) end
+    C.HideCopyDialog(C.M.savedCopyDialog)
 end
 
 function C.M:OpenHistory(whispers)

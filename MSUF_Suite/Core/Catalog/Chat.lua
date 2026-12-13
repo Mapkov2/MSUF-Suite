@@ -133,11 +133,40 @@ compact.animateInput = true
 NS.ChatLookPresets[8] = compact
 for index, preset in pairs(NS.ChatLookPresets) do
     preset.headerToolbar, preset.animateInput = index == 8, index == 8
+    preset.toolbarHoverOnly, preset.insetBorder, preset.separateHeader = false, false, false
 end
+-- Local styles append to the existing list. No channel, position, message
+-- filter or chat history setting belongs to a visual preset.
+local function Adventure(classic)
+    local style = {}
+    for key, value in pairs(forever) do style[key] = value end
+    style.panelColor, style.panelAlpha = classic and "100f0d" or "21170f", classic and 75 or 78
+    style.borderColor, style.borderAlpha = classic and "ad8448" or "997541", 90
+    style.accentColor = classic and "ffd15d" or "efbd65"
+    style.tabActiveColor, style.tabInactiveColor = style.accentColor, classic and "d8ccad" or "d6c6ab"
+    style.tabPanel, style.hideTabArt, style.tabClassColor = false, true, false
+    style.tabPadding, style.tabGap = classic and 10 or 6, 3
+    style.sidebarPanel, style.headerToolbar, style.separateHeader = false, not classic, not classic
+    style.inputColor, style.inputAlpha, style.insetBorder = style.panelColor, 92, true
+    style.fontSize, style.fontRendering, style.fontShadow = 12, 1, 2
+    if classic then
+        style.fontSize, style.tabFontSize = 16, 16
+    else
+        style.panelColor, style.panelAlpha, style.inputColor = "21160e", 85, "21160e"
+        style.accentColor, style.tabActiveColor, style.tabInactiveColor = "efb452", "ffca70", "c6ad89"
+        style.borderColor, style.borderAlpha = "83633a", 95
+        style.padding, style.tabPadding, style.tabGap = 12, 8, 5
+        style.fontSize, style.tabFontSize = 15, 12
+        style.allTimestamps, style.timestampFormat = true, "%H:%M"
+    end
+    return style
+end
+NS.ChatLookPresets[9], NS.ChatLookPresets[10] = Adventure(false), Adventure(true)
 NS.ChatLookVisualKeys = {}
 for key in pairs(midnight) do NS.ChatLookVisualKeys[key] = true end
 NS.ChatLookVisualKeys.panelGradient = true
 for key in pairs(immersive) do NS.ChatLookVisualKeys[key] = true end
+for key in pairs(NS.ChatLookPresets[9]) do NS.ChatLookVisualKeys[key] = true end
 NS.SuiteCatalog[id].look = {
     key = "look", presets = NS.ChatLookPresets, visualKeys = NS.ChatLookVisualKeys,
     custom = 4, global = true,
@@ -146,7 +175,8 @@ local initial = NS.Client.isForever and forever or midnightDark
 
 B.Section(id, "look", "Choose a look", {
     B.Choice("look", "Style preset", NS.Client.isForever and 3 or 2,
-        { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style", "Immersive", "Compact" }),
+        { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style", "Immersive", "Compact",
+            "Modern RPG", "Blizzard Classic" }),
 })
 B.Section(id, "window", "Chat window", {
     B.Texture("panelTexture", "Background texture"),
@@ -170,10 +200,13 @@ B.Section(id, "window", "Chat window", {
     B.Color("borderColor", "Border color", initial.borderColor),
     B.Number("borderAlpha", "Border opacity (%)", initial.borderAlpha, 0, 100, 5),
     B.Number("borderSize", "Border thickness (px)", initial.borderSize, 0, 4),
+    B.Bool("insetBorder", "Inner border", false),
     B.Number("padding", "Space around messages (px)", initial.padding, 0, 16),
 })
 B.Section(id, "tabs", "Tabs and accent", {
     B.Bool("headerToolbar", "Show chat header tools", false),
+    B.Bool("separateHeader", "Separate header", false),
+    B.Bool("toolbarHoverOnly", "Show tools on hover or while typing", false),
     B.Bool("toolbarLocked", "Lock chat movement and resizing", true),
     B.Number("tabX", "Horizontal position", 0, -400, 400),
     B.Number("tabY", "Vertical position", 0, -300, 300),
@@ -433,6 +466,8 @@ for _, key in ipairs({ "sidebarSide", "sidebarColor", "sidebarAlpha", "sidebarGa
     textRules[key].enableKey = "sidebarPanel"
 end
 textRules.toolbarLocked.enableKey = "headerToolbar"
+textRules.toolbarHoverOnly.enableKey = "headerToolbar"
+textRules.separateHeader.enableKey = "headerToolbar"
 textRules.inputColor.enableKey = "inputPanel"
 textRules.inputAlpha.enableKey = "inputPanel"
 -- The tab strip gap, and the individual tab backgrounds with their parts, need the dark tab strip.

@@ -114,17 +114,20 @@ end
 -- The sample lines (oldest first), joined by "\n" for the runtime painter.
 function Text.Lines(c)
     local stamp = Text.Stamp(c)
+    local muted = c.allTimestamps and c.separateHeader and c.headerToolbar and not c.copyOnTimestamp
+        and c.timestampFormat == "%H:%M" and Paint(c.tabInactiveColor, stamp)
     local system, guild, party = TypeHex("SYSTEM"), TypeHex("GUILD"), TypeHex("PARTY")
     local online = Plain(ERR_FRIEND_ONLINE_SS)
     local name = SENDERS.mention[1]
-    online = online and online:format(name, name) or Tr("%s has come online."):format("[" .. name .. "]")
+    local label = c.colorMentionNames and Inner(system, Paint(ClassHex(SENDERS.mention[2]), name)) or name
+    online = online and online:format(name, label) or Tr("%s has come online."):format("[" .. label .. "]")
     local url = c.linkURLs and "|Hmsufurl:" .. URL .. "|h[" .. URL .. "]|h" or URL
     local guildBody = Paint(guild, Tr("Guide is up at %s, bring %s."):format(url, Inner(guild, ItemLink(c))))
     local partyBody = Paint(party, Tr("Ready when you are, %s."):format(Mention(c, party)))
     local lines = {
-        Paint(system, stamp .. online),
-        Paint(guild, stamp .. Prefix(c, "GUILD") .. " ") .. Sender(c, "guild") .. Paint(guild, ": ") .. guildBody,
-        Paint(party, stamp .. Prefix(c, "PARTY") .. " ") .. Sender(c, "party") .. Paint(party, ": ") .. partyBody,
+        Paint(system, (muted and Inner(system, muted) or stamp) .. online),
+        Paint(guild, (muted and Inner(guild, muted) or stamp) .. Prefix(c, "GUILD") .. " ") .. Sender(c, "guild") .. Paint(guild, ": ") .. guildBody,
+        Paint(party, (muted and Inner(party, muted) or stamp) .. Prefix(c, "PARTY") .. " ") .. Sender(c, "party") .. Paint(party, ": ") .. partyBody,
     }
     return table.concat(lines, "\n")
 end

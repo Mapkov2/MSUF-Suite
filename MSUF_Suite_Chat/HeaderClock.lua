@@ -37,8 +37,12 @@ function C.PaintClock(visual, frame, config, top, text)
     label:SetShadowOffset(1, -1)
     label:ClearAllPoints()
     local tools = config.headerToolbar and (visual.previewToolbar or frame == ChatFrame1 or frame.isDocked)
-    label:SetPoint("RIGHT", frame, "TOPRIGHT", tools and -(C.TOOLBAR_WIDTH + 8) or config.copyMessages and -56 or -8,
-        math.max(21, top) - (config.tabHeight or 24) / 2 + (config.tabY or 0))
+    if tools and config.separateHeader then
+        label:SetPoint("LEFT", frame, "TOPLEFT", 0, C.SeparateHeight(config) - 15)
+    else
+        label:SetPoint("RIGHT", frame, "TOPRIGHT", tools and -(C.TOOLBAR_WIDTH + 8) or config.copyMessages and -56 or -8,
+            math.max(21, top) - (config.tabHeight or 24) / 2 + (config.tabY or 0))
+    end
     label:SetWidth(tools and 80 or 94)
     label:SetJustifyH("RIGHT")
     label:SetTextColor(S.RGB(config.tabActiveColor))

@@ -276,6 +276,56 @@ local function Rendered(text)
     formatWindow:AddMessage(text)
     return formatWindow.lines[#formatWindow.lines]
 end
+do
+    local prior, priorText = ChatTypeInfo, ERR_FRIEND_ONLINE_SS
+    ChatTypeInfo, ERR_FRIEND_ONLINE_SS = { SYSTEM = { id = 21 } }, "|Hplayer:%s|h[%s]|h ist jetzt online."
+    local requests = 0
+    C_GuildInfo = { GuildRoster = function() requests = requests + 1 end }
+    IsInGuild = function() return true end
+    GetNumGuildMembers = function() return 0 end
+    C.MessagesRefresh(M)
+    C.MessagesRefresh(M)
+    eq(requests, 1, "cold guild roster requested more than once")
+    local reads, names = 0, { "Lýria-Realm", "Bob-One", "Bob-Two", "Hidden-Realm" }
+    GetNumGuildMembers = function() return #names end
+    GetGuildRosterInfo = function(index)
+        reads = reads + 1
+        return names[index], nil, nil, nil, nil, nil, nil, nil, true, nil, index == 4 and "secret" or "HUNTER"
+    end
+    local window = Frame(9)
+    window.isTemporary, window.inUse = true, true
+    C.ApplyMessages(M, window)
+    local function Line(text, id)
+        window:AddMessage(text, 1, 1, 1, id)
+        return window.lines[#window.lines]
+    end
+    local online = ERR_FRIEND_ONLINE_SS:format("Lýria-Realm", "Lýria")
+    local colored = ERR_FRIEND_ONLINE_SS:format("Lýria-Realm", "|cffff8000Lýria|r")
+    eq(Line(online, 22), online)
+    eq(Line(online, "secret"), online)
+    eq(Line(online .. " extra", 21), online .. " extra")
+    eq(reads, 0)
+    eq(Line(online, 21), colored)
+    eq(Line(colored, 21), colored)
+    for _, name in ipairs({ "Bob", "Hidden", "Unknown" }) do
+        local raw = ERR_FRIEND_ONLINE_SS:format(name, name)
+        eq(Line(raw, 21), raw)
+    end
+    eq(reads, #names, "repeated guild roster walk")
+    config.allTimestamps = true
+    C.MessagesRefresh(M)
+    eq(Line(online, 21), "[12:34] " .. colored)
+    config.allTimestamps, config.colorMentionNames = false, false
+    C.MessagesRefresh(M)
+    eq(Line(online, 21), online)
+    config.colorMentionNames = true
+    C.MessagesRefresh(M)
+    names[1] = "Other-Realm"
+    events.PLAYER_GUILD_UPDATE()
+    eq(Line(online, 21), online)
+    C_GuildInfo, IsInGuild, GetNumGuildMembers, GetGuildRosterInfo = nil, nil, nil, nil
+    ChatTypeInfo, ERR_FRIEND_ONLINE_SS = prior, priorText
+end
 local formatted = Rendered("Mapko https://example.org/Mapko. |Hspell:123|h[Mapko]|h")
 assert(formatted:find("|cffff8000Mapko|r", 1, true), "public mention colored")
 assert(formatted:find("|Hmsufurl:https://example.org/Mapko|h", 1, true), "URL preserved as copy link")

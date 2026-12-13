@@ -466,6 +466,9 @@ function C.CompileMessages(config)
     C.CompileUnread(config)
     CompileChannels(config)
     stampFormat = ValidFormat(config.timestampFormat) and config.timestampFormat or DEFAULT_STAMP
+    if config.separateHeader and config.headerToolbar and not config.copyOnTimestamp and stampFormat == "%H:%M" then
+        stampFormat = "|cff" .. config.tabInactiveColor .. stampFormat .. "|r"
+    end
     stampPattern = StampPattern(stampFormat)
     tools.copyStamp = tools.stamps and config.copyOnTimestamp and not stampFormat:find("|", 1, true)
     C.RefreshNativeTimestamp()
@@ -543,7 +546,12 @@ local function MessageAdded(frame, text, r, g, b, chatTypeID)
     local stale = public == record.prepared and record.preparedGeneration ~= formatGeneration
     if stale or tools.format and public ~= record.prepared
         and (public ~= record.unchanged or record.unchangedGeneration ~= formatGeneration) then
-        rendered = Format(stale and record.preparedSource or public)
+        local source = stale and record.preparedSource or public
+        if tools.names and Public(chatTypeID) and chatTypeID and ChatTypeInfo and ChatTypeInfo.SYSTEM
+            and Public(ChatTypeInfo.SYSTEM.id) and chatTypeID == ChatTypeInfo.SYSTEM.id then
+            source = C.ColorOnlineName(source)
+        end
+        rendered = Format(source)
         if rendered ~= public then
             record.source, record.rendered = public, rendered
             if Dispatch(Transform, frame, record) ~= true then rendered = public end
@@ -668,6 +676,7 @@ function C.MessagesDisable()
         wipe(itemIcons)
         itemIconCount = 0
     end
+    C.ClearGuildClasses()
     tools.copyStamp = false
     for _, record in pairs(hooks) do record.live, record.ring = nil, nil end
     for name in pairs(members) do members[name] = nil end
@@ -779,7 +788,11 @@ function C.MessagesRefresh(self)
     end
     if tools.names then
         C.ListenInCombat(context, "GROUP_ROSTER_UPDATE", C.MessageRoster)
+        C.ListenInCombat(context, "PLAYER_GUILD_UPDATE", C.ClearGuildClasses)
+        C.WarmGuildRoster()
     else
+        C.ClearGuildClasses()
+        context:RemoveEvent("PLAYER_GUILD_UPDATE")
         context:RemoveEvent("GROUP_ROSTER_UPDATE")
     end
     C.MessageRoster()

@@ -26,10 +26,10 @@ local function Tabs(parts, c, top)
     parts.tabGroup:ClearAllPoints()
     parts.tabGroup:SetScale(parts.dockScale or 1)
     parts.tabGroup:SetPoint("BOTTOMLEFT", parts.sample, "TOPLEFT", parts.dockX or 0, parts.dockY or 3)
-    C.OffsetNative(parts.previewOwner, parts.tabGroup, c.tabX or 0, c.tabY or 0)
+    C.OffsetNative(parts.previewOwner, parts.tabGroup, c.tabX or 0, (c.tabY or 0) + C.DockLift(c))
     parts.tabGroup:SetSize(parts.dockWidth or parts.sample:GetWidth(), parts.dockHeight or c.tabHeight)
     if c.headerToolbar and not C.ToolbarWrap(c, parts.sample) then
-        parts.tabGroup:SetWidth(parts.sample:GetWidth() - C.TOOLBAR_WIDTH - 8 - (c.headerClock and 80 or 0))
+        parts.tabGroup:SetWidth(parts.sample:GetWidth() - (c.separateHeader and 24 or C.TOOLBAR_WIDTH + 8 + (c.headerClock and 80 or 0)))
     end
     for index, tab in ipairs(parts.tabs) do
         local visual = tab.visual
@@ -151,7 +151,7 @@ function S.ChatPaintMenuPreview(parts, c)
     parts.strip:SetPoint("TOPLEFT", parts.sample, "TOPLEFT", -c.padding + (c.tabX or 0), top + (c.tabY or 0))
     parts.strip:SetPoint("BOTTOMRIGHT", parts.sample, "TOPRIGHT", c.padding + (c.tabX or 0), c.tabY or 0)
     C.PaintDockGradient(parts.strip, c)
-    parts.strip:SetShown(c.tabPanel and c.panelAlpha > 0)
+    parts.strip:SetShown(C.DockLift(c) == 0 and c.tabPanel and c.panelAlpha > 0)
     Tabs(parts, c, top)
     Sidebar(parts, c)
     Input(parts)
@@ -170,9 +170,10 @@ function S.ChatPaintMenuPreview(parts, c)
     if c.headerToolbar then
         parts.toolbar = parts.toolbar or S.CreateFrame("Frame", nil, parts.sample)
         C.PaintToolbar(parts.toolbar, c, false)
-        parts.toolbar:ClearAllPoints()
-        parts.toolbar:SetPoint("TOPRIGHT", parts.sample, "TOPRIGHT", c.padding + (c.tabX or 0),
-            math.max(22, top) + (c.tabY or 0))
+        C.PlaceToolbar(parts.toolbar, parts.sample, c, top)
+        if c.separateHeader then
+            C.PlaceHeaderPlus(parts.toolbar, parts.sample, parts.tabs[parts.nativeTabCount or #parts.tabs], c)
+        end
         parts.toolbar:Show()
         parts.resizeGrip = parts.resizeGrip or S.CreateFrame("Frame", nil, parts.sample)
         parts.resizeGrip:SetPoint("BOTTOMRIGHT", parts.sample, "BOTTOMRIGHT", c.padding, -c.padding)

@@ -15,7 +15,7 @@ local _, P = ...
 -- a drag; the live samples only while one is on).
 local Tr = P.Tr
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
-local ID, DOT = "chat", " \194\183 "
+local ID = "chat"
 local Preview = {}
 P.ChatEditorPreview = Preview
 local A = P.ChatEditor.adapter
@@ -134,6 +134,10 @@ function A.Focus(_, part)
         for _, handle in ipairs(chat.handles) do
             local meta = Meta().handles[HandleId(handle) or ""]
             if meta and meta.part == key and Shown(handle) then handles[#handles + 1] = handle end
+        end
+        if #handles == 0 then
+            P.PreviewToolbar.FitPart(chat.zoom)
+            return
         end
     end
     P.PreviewToolbar.FocusPart(chat.zoom, key, handles)
@@ -288,7 +292,7 @@ local function SizeSpec(handle, resize)
             return w, h, wl or hl
         end,
         text = function(a, b)
-            if width and height then return Tr("W %d" .. DOT .. "H %d"):format(a or 0, b or 0) end
+            if width and height then return Tr("W %d \194\183 H %d", true):format(a or 0, b or 0) end
             return width and Tr("W %d"):format(a or 0) or Tr("H %d"):format(b or 0)
         end,
         write = function(a, b)
@@ -362,6 +366,45 @@ function Preview.PlayInput()
     if chat and not P.Combat() then P.S.ChatPreviewInputAnimation(chat.parts.input, P.S.Config(ID), chat.parts) end
 end
 
+local function BindCanvasPan(ui, chat)
+    chat.canvas:EnableMouse(true)
+    local panDrag
+    local function StopPan()
+        chat.canvas:SetScript("OnUpdate", nil)
+        panDrag = nil
+    end
+    local function UpdatePan()
+        if not panDrag or P.Combat() or not IsMouseButtonDown("LeftButton") then return StopPan() end
+        local cx, cy = GetCursorPosition()
+        local scale = chat.canvas:GetEffectiveScale()
+        if not (cx and cy and scale and scale > 0) then return end
+        local dx, dy = (cx - panDrag.cx) / scale, (cy - panDrag.cy) / scale
+        if not panDrag.moved and math.max(math.abs(dx), math.abs(dy)) < 4 then return end
+        panDrag.moved = true
+        chat.zoom.Pan(panDrag.ox + dx, panDrag.oy + dy)
+    end
+    chat.canvas:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or P.Combat() then return end
+        local cx, cy = GetCursorPosition()
+        if not (cx and cy) then return end
+        panDrag = { cx = cx, cy = cy, ox = chat.zoom.x or 0, oy = chat.zoom.y or 0, moved = false }
+        chat.canvas:SetScript("OnUpdate", UpdatePan)
+    end)
+    chat.canvas:SetScript("OnMouseUp", function(_, button)
+        local wasDrag = panDrag and panDrag.moved
+        StopPan()
+        if wasDrag or button ~= "LeftButton" or P.Combat() then return end
+        local part = P.ChatPreviewExtras.ViewPart(chat)
+        P.ChatPreview.Select(chat, nil, true)
+        ui.inspectedKey = part ~= (Mod().spec.global or "chat") and part or nil
+        P.NamePreviewPart(chat.viewport, Mod(), part)
+        AttachGrips(chat)
+        P.ChatPreviewProperties.Refresh(chat)
+        RefreshShell()
+    end)
+    chat.canvas:HookScript("OnHide", StopPan)
+end
+
 -- The shell's preview column (EditorShell.Attach spec.preview).
 function Preview.Build(ui, parent)
     local frame = PixelLayoutRegion(CreateFrame("Frame", nil, parent))
@@ -399,19 +442,7 @@ function Preview.Build(ui, parent)
     end
     -- The toolbar's view buttons select the view's own part.
     chat.onView = function(partKey) if not P.Combat() then Mod().nav.SelectPart(partKey) end end
-    -- Empty canvas: the shown view's own part (Whole chat in the chat window view).
-    chat.canvas:EnableMouse(true)
-    chat.canvas:SetScript("OnMouseUp", function()
-        P.ChatPreviewPaint.Diag(chat, "click")
-        if P.Combat() then return end
-        local part = P.ChatPreviewExtras.ViewPart(chat)
-        P.ChatPreview.Select(chat, nil, true)
-        ui.inspectedKey = part ~= (Mod().spec.global or "chat") and part or nil
-        P.NamePreviewPart(chat.viewport, Mod(), part)
-        AttachGrips(chat)
-        P.ChatPreviewProperties.Refresh(chat)
-        RefreshShell()
-    end)
+    BindCanvasPan(ui, chat)
     AfterPaint(chat)
     return { frame = frame, chat = chat }
 end

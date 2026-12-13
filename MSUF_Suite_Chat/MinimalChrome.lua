@@ -3,6 +3,65 @@ local S = P.Suite
 local C = P.Chat
 local M = C.M
 
+-- The menu paints the same panel. A native scrollbar thumb drives the
+-- accent by anchoring alone, without reading chat lines or scroll offsets.
+function C.SeparatePanel(visual, frame, c, height)
+    if not height or height == 0 then
+        if visual.caption then
+            visual.caption:Hide()
+            visual.rail:Hide()
+            visual.thumb:Hide()
+        end
+        return
+    end
+    if not visual.caption then
+        local caption = S.CreateFontString(frame, nil, "OVERLAY", "GameFontHighlightSmall")
+        caption:SetJustifyH("LEFT")
+        caption:SetWordWrap(false)
+        visual.caption = caption
+        visual.rail = C.Fill(frame, "BORDER")
+        visual.thumb = C.Fill(frame, "OVERLAY")
+    end
+    local caption = visual.caption
+    local font = S.ResolveFont(c.tabFont) or S.GlobalFontPath()
+    if visual.captionFont ~= font then
+        caption:SetFont(font, 10, "")
+        caption:SetText(S.Text("Chat"))
+        visual.captionFont = font
+    end
+    caption:SetShadowColor(0, 0, 0, 1)
+    caption:SetShadowOffset(1, -1)
+    caption:SetTextColor(S.RGB(c.tabInactiveColor))
+    caption:ClearAllPoints()
+    caption:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, 12)
+    caption:SetWidth(58)
+    caption:SetShown(height > 30 or not c.headerClock)
+    local rail, thumb = visual.rail, visual.thumb
+    local x = c.padding - 9
+    rail:ClearAllPoints()
+    rail:SetPoint("TOPLEFT", frame, "TOPRIGHT", x, -3)
+    rail:SetPoint("BOTTOMLEFT", frame, "BOTTOMRIGHT", x, 2)
+    rail:SetWidth(3)
+    C.Tint(rail, c.borderColor, 42)
+    thumb:ClearAllPoints()
+    thumb:SetWidth(4)
+    C.Tint(thumb, c.tabActiveColor, 93)
+    local bar = frame.ScrollBar
+    local track = not visual.previewToolbar and type(bar) == "table" and not P.NS.Safety.IsForbidden(bar) and bar.Track
+    local slider = type(track) == "table" and not P.NS.Safety.IsForbidden(track) and track.Thumb
+    local sample = visual.previewToolbar
+    local show = c.padding >= 10 and (sample or type(slider) == "table" and not P.NS.Safety.IsForbidden(slider))
+    if show and sample then
+        thumb:SetPoint("BOTTOM", rail, "BOTTOM", 0, 8)
+        thumb:SetHeight(22)
+    elseif show then
+        thumb:SetPoint("TOPLEFT", slider, "TOPLEFT", x, 0)
+        thumb:SetPoint("BOTTOMLEFT", slider, "BOTTOMLEFT", x, 0)
+    end
+    rail:SetShown(show == true)
+    thumb:SetShown(show == true)
+end
+
 function C.HasTabStyle(config)
     return config.hideTabArt or config.tabPanel and (config.panelAlpha > 0 or config.minimalChrome)
 end
@@ -10,8 +69,17 @@ end
 -- Compact native tabs retain their titles and click/drag targets. Only our
 -- marker moves above the selected tab; no line spans the whole chat window.
 function C.PlaceTabMarker(line, tab, config)
-    local edge = config.minimalChrome and "TOP" or "BOTTOM"
     line:ClearAllPoints()
+    if config.separateHeader and config.headerToolbar and not config.minimalChrome then
+        -- Blizzard places the 8px title region 5px below the tab center.
+        -- Follow the title itself, leaving room for glyphs taller than its box.
+        local gap = math.max(3, math.ceil((config.tabFontSize or 0) * .5) - 2)
+        line:SetPoint("TOPLEFT", tab.Text, "BOTTOMLEFT", 0, -gap)
+        line:SetPoint("TOPRIGHT", tab.Text, "BOTTOMRIGHT", 0, -gap)
+        line:SetHeight(1)
+        return
+    end
+    local edge = config.minimalChrome and "TOP" or "BOTTOM"
     line:SetPoint(edge .. "LEFT", tab, edge .. "LEFT", 5, 1)
     line:SetPoint(edge .. "RIGHT", tab, edge .. "RIGHT", -5, 1)
     line:SetHeight(config.minimalChrome and 1 or 2)
@@ -44,8 +112,8 @@ function C.PaintDockGradient(strip, config)
     strip:SetGradient("HORIZONTAL", first, last)
 end
 
-local function ChromeAlpha(visual, focused)
-    if not M.config.minimalChrome then return 1 end
+local function ChromeAlpha(visual, focused, tools)
+    if not M.config.minimalChrome and not (tools and M.config.toolbarHoverOnly) then return 1 end
     if not visual then return 0 end
     if visual.hovered or visual.toolbarHovered then return 1 end
     if focused == nil then focused = C.InputHasFocus(visual.frame) end
@@ -72,7 +140,7 @@ function C.UpdateMinimalChrome(visual, focused)
         local selected = M.visuals[C.DockSelection() or ChatFrame1]
         local focus
         if selected == visual then focus = focused end
-        local toolsAlpha = ChromeAlpha(selected, focus)
+        local toolsAlpha = ChromeAlpha(selected, focus, true)
         M.toolbar:SetAlpha(toolsAlpha)
         if M.toolbarDrag then M.toolbarDrag:SetAlpha(toolsAlpha) end
         if M.toolbarResize then M.toolbarResize:SetAlpha(toolsAlpha) end

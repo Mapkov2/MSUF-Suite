@@ -136,7 +136,7 @@ function C.ApplyToolbarGeometry()
     local drag, resize = M.toolbarDrag or Control(false), M.toolbarResize or Control(true)
     M.toolbarDrag, M.toolbarResize = drag, resize
     drag:ClearAllPoints()
-    drag:SetPoint("BOTTOMLEFT", ChatFrame1, "TOPLEFT", 0, M.config.tabY or 0)
+    drag:SetPoint("BOTTOMLEFT", ChatFrame1, "TOPLEFT", 0, M.config.separateHeader and 5 or M.config.tabY or 0)
     drag:SetPoint("TOPRIGHT", M.toolbar, "TOPLEFT", 0, 0)
     -- Native tabs sit above the empty drag surface and retain their clicks.
     drag:SetFrameLevel(GENERAL_CHAT_DOCK:GetFrameLevel())

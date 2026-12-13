@@ -17,9 +17,11 @@ D.Window = W
 local MODULE = "chatMessenger"
 -- Twelve tabs (D.TABS_MAX) fit the list at the smallest window height (340).
 local TAB_HEIGHT, TAB_GAP, LIST_WIDTH, HEADER, INPUT_HEIGHT, PAD = 20, 2, 140, 46, 24, 12
+local LAUNCHER_X, LAUNCHER_Y = 14, 236
 local RESTORE_TABS = 4
 local Finite, PublicText = S.Finite, S.PublicText
 local panel, launcher, config
+local stateRef, stateEpoch = nil, 0
 local handlers = {}
 local hiddenForCombat, openAfterCombat = false, false
 
@@ -217,20 +219,32 @@ local function RenderInput()
     panel.input.Instructions:SetText(hint)
 end
 
+local function LauncherCounts()
+    return #D.tabs, D.TotalUnread() + D.nativeOnly
+end
+
 local function LauncherText()
-    local count = D.TotalUnread() + D.nativeOnly
-    local text = S.Text("Whispers")
-    if count > 0 then text = text .. " |cffffd100" .. count .. "|r" end
-    return text, count
+    local open, unread = LauncherCounts()
+    local countColor = open > 0 and "|cff57c7df" or "|cff8fa0b3"
+    local text = S.Text("Whispers") .. " " .. countColor .. "(" .. open .. ")|r"
+    if unread > 0 then text = text .. " |cffffd100+" .. unread .. "|r" end
+    return text, open, unread
 end
 
 function W.UpdateLauncher()
     if not launcher or not launcher:IsShown() then return end
-    local text, count = LauncherText()
+    local text, _, unread = LauncherText()
     launcher.label:SetText(text)
+    local oldWidth = launcher:GetWidth()
     local width = launcher.label:GetStringWidth()
-    if Finite(width) then launcher:SetWidth(math.max(60, math.ceil(width) + 18)) end
-    C.Tint(launcher.fill, count > 0 and "3a2f12" or "1a222b", 92)
+    if Finite(width) then
+        local nextWidth = math.max(60, math.ceil(width) + 18)
+        launcher:SetWidth(nextWidth)
+        if S.editMode and oldWidth ~= nextWidth and S.RefreshOwnedMovers and not NS.InCombat() then
+            S.RefreshOwnedMovers(MODULE)
+        end
+    end
+    C.Tint(launcher.fill, unread > 0 and "3a2f12" or "1a222b", 92)
 end
 
 function W.IsShown()
@@ -343,16 +357,136 @@ end
 
 ------------------------------------------------------------------ launcher
 local function LauncherTip()
-    local lines = { S.Text("Whisper messenger"), S.Text("Click to open or close. Shift-drag to move.") }
+    local open, unread = LauncherCounts()
+    local summary = unread > 0
+        and S.Text("Open whispers: %d (%d unread)"):format(open, unread)
+        or S.Text("Open whispers: %d"):format(open)
+    local lines = {
+        S.Text("Whisper messenger"),
+        summary,
+        S.Text("Click to open or close. Move in MSUF Edit Mode or Shift-drag."),
+    }
     if D.nativeOnly > 0 then
-        lines[3] = S.Text("Restricted whispers shown only in Blizzard chat: %d"):format(D.nativeOnly)
+        lines[4] = S.Text("Restricted whispers shown only in Blizzard chat: %d"):format(D.nativeOnly)
     end
     return table.concat(lines, "\n")
 end
 
 local function LauncherDrag(button)
+    if S.editMode then return end
     local shift = IsShiftKeyDown()
     if S.Public(shift) and shift == true then BeginDrag(button) end
+end
+
+local function LauncherClick()
+    if S.editMode then return end
+    W.Toggle()
+end
+
+local function StateEpoch()
+    local state = S.ModuleState(MODULE)
+    if state ~= stateRef then
+        stateRef = state
+        stateEpoch = stateEpoch + 1
+    end
+    return state, stateEpoch
+end
+
+local function LauncherScale()
+    local scale = launcher and launcher.GetScale and launcher:GetScale()
+    return Finite(scale) and scale > 0 and scale or 1
+end
+
+local function RoundPos(value)
+    return math.floor(value * 10 + 0.5) / 10
+end
+
+local function PlaceLauncherAt(state, x, y)
+    if not (launcher and Finite(x) and Finite(y)) then return false end
+    EndDrag(launcher)
+    launcher.placed, launcher.placementState = true, state
+    launcher:ClearAllPoints()
+    launcher:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+    return true
+end
+
+function W.GetLauncherFrame()
+    if config and config.launcher and launcher and launcher:IsShown() then return launcher end
+end
+
+local function CaptureLauncher()
+    if not W.GetLauncherFrame() then return nil end
+    local state, epoch = StateEpoch()
+    if not state then return nil end
+    local saved = SavedPoint(state, "launcher")
+    local x = saved and saved.x or LAUNCHER_X
+    local y = saved and saved.y or LAUNCHER_Y
+    return { epoch = epoch, x = x, y = y, saved = saved ~= nil }
+end
+
+local function RestoreLauncher(snapshot)
+    if NS.InCombat() or not W.GetLauncherFrame() or type(snapshot) ~= "table" then return false end
+    local state, epoch = StateEpoch()
+    if not state or snapshot.epoch ~= epoch then return false end
+    if not (Finite(snapshot.x) and Finite(snapshot.y)) then return false end
+    if snapshot.saved then
+        state.launcher = { x = snapshot.x, y = snapshot.y }
+        return PlaceLauncherAt(state, snapshot.x, snapshot.y)
+    end
+    state.launcher = nil
+    return PlaceLauncherAt(state, LAUNCHER_X, LAUNCHER_Y)
+end
+
+local function MoveLauncher(request)
+    if NS.InCombat() or not W.GetLauncherFrame() or type(request) ~= "table" then return false end
+    local snapshot = request.state
+    local state, epoch = StateEpoch()
+    if type(snapshot) ~= "table" or not state or snapshot.epoch ~= epoch then return false end
+    if not (Finite(snapshot.x) and Finite(snapshot.y)
+        and Finite(request.deltaX) and Finite(request.deltaY)) then return false end
+    local scale = LauncherScale()
+    local x = snapshot.x + request.deltaX / scale
+    local y = snapshot.y + request.deltaY / scale
+    if not (Finite(x) and Finite(y)) then return false end
+    if request.phase ~= "commit" then return PlaceLauncherAt(state, x, y) end
+    x, y = RoundPos(x), RoundPos(y)
+    state.launcher = { x = x, y = y }
+    return PlaceLauncherAt(state, x, y)
+end
+
+local function ResetLauncher()
+    if NS.InCombat() or not W.GetLauncherFrame() then return false end
+    local state = StateEpoch()
+    if not state then return false end
+    state.launcher = nil
+    return PlaceLauncherAt(state, LAUNCHER_X, LAUNCHER_Y)
+end
+
+local function LauncherAxisControl(axis)
+    return {
+        id = axis, label = axis:upper(), kind = "number", min = -5000, max = 5000, step = 1,
+        get = function()
+            local snapshot = CaptureLauncher()
+            return snapshot and snapshot[axis] or 0
+        end,
+        set = function(value)
+            if NS.InCombat() or not Finite(value) then return false end
+            local snapshot, state = CaptureLauncher(), StateEpoch()
+            if not (snapshot and state) then return false end
+            local x, y = snapshot.x, snapshot.y
+            if axis == "x" then x = RoundPos(value) else y = RoundPos(value) end
+            state.launcher = { x = x, y = y }
+            return PlaceLauncherAt(state, x, y)
+        end,
+    }
+end
+
+function W.LauncherMoverControls()
+    return { LauncherAxisControl("x"), LauncherAxisControl("y") }
+end
+
+function W.LauncherNativePosition()
+    return { capture = CaptureLauncher, restore = RestoreLauncher, move = MoveLauncher, reset = ResetLauncher }
 end
 
 local function CreateLauncher()
@@ -363,7 +497,7 @@ local function CreateLauncher()
     launcher:RegisterForDrag("LeftButton")
     launcher:SetScript("OnDragStart", LauncherDrag)
     launcher:SetScript("OnDragStop", function(button) EndDrag(button, "launcher") end)
-    launcher:SetScript("OnClick", function() W.Toggle() end)
+    launcher:SetScript("OnClick", LauncherClick)
     launcher:SetScript("OnEnter", function(button) C.ShowTooltip(button, LauncherTip()) end)
     launcher:SetScript("OnLeave", function(button) C.HideTooltip(button) end)
 end
@@ -371,16 +505,22 @@ end
 ------------------------------------------------------------------ visibility
 function W.Apply(settings)
     config = settings
-    local state = S.ModuleState(MODULE)
+    local state = StateEpoch()
+    local wasShown = launcher ~= nil and launcher:IsShown() == true
     if settings.launcher and not launcher then CreateLauncher() end
     if launcher then
-        Place(launcher, state, "launcher", "BOTTOMLEFT", 14, 236)
+        if S.editMode then EndDrag(launcher, "launcher") end
+        Place(launcher, state, "launcher", "BOTTOMLEFT", LAUNCHER_X, LAUNCHER_Y)
         if settings.launcher then
             launcher:Show()
         else
             EndDrag(launcher, "launcher")
             launcher:Hide()
         end
+    end
+    local isShown = launcher ~= nil and launcher:IsShown() == true
+    if wasShown ~= isShown and S.RefreshOwnedMovers and not NS.InCombat() then
+        S.RefreshOwnedMovers(MODULE)
     end
     if panel then
         Place(panel, state, "window", "CENTER", 0, 0)

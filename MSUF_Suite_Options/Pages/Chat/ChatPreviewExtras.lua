@@ -225,14 +225,19 @@ end
 
 -- Fits a view's stage into the canvas (as the chat window's stage).
 local function Fit(ui, view, width, height)
-    local fit = math.min(2, (ui.width - 24) / math.max(1, width), (ui.fitHeight or FIT) / math.max(1, height))
+    local available = ui.fitHeight or FIT
+    local fit = math.min(2, (ui.width - 24) / math.max(1, width), available / math.max(1, height))
     local scale = ui.zoom:Scale(fit)
+    local viewHeight = math.max(40, math.min(available, height * scale))
+    ui.viewport:SetHeight(viewHeight)
+    local maxX = math.max(0, (width * scale - ui.width) / 2 + 24)
+    local maxY = math.max(0, height * scale - viewHeight + 24)
+    ui.zoom.x = math.max(-maxX, math.min(maxX, ui.zoom.x or 0))
+    ui.zoom.y = math.max(0, math.min(maxY, ui.zoom.y or 0))
     view.stage:SetScale(scale)
     view.stage:SetSize(width, height)
-    -- The view onto a picked part moves the stage by the zoom's pan (canvas units, the canvas clips it).
     view.stage:ClearAllPoints()
     view.stage:SetPoint("TOP", ui.viewport, "TOP", ui.zoom.x / scale, ui.zoom.y / scale)
-    ui.viewport:SetHeight(math.max(40, height * scale))
 end
 
 -- The canvas sits under the toolbar while it shows.

@@ -9,7 +9,7 @@ local runtime = { NS = P.Suite, Suite = S }
 assert(loadfile(root .. "/MSUF_Suite_Modules/Runtime.lua"))("MSUF_Suite_Modules", {})
 assert(loadfile(root .. "/MSUF_Suite_Modules/Surfaces.lua"))("MSUF_Suite_Modules", {})
 for _, file in ipairs({ "Shared", "HeaderClock", "InputAnimation", "Appearance", "MinimalChrome", "Unread", "Sidebar",
-    "Positions", "Floating", "CompleteMessages", "Window", "PreviewSnapshot", "Preview" }) do
+    "ToolbarGeometry", "Toolbar", "Positions", "Floating", "CompleteMessages", "Window", "PreviewSnapshot", "Preview" }) do
     assert(loadfile(root .. "/MSUF_Suite_Chat/" .. file .. ".lua"))("MSUF_Suite_Chat", runtime)
 end
 Constants = { ChatFrameConstants = { MaxChatWindows = 10 } }
@@ -28,6 +28,7 @@ C_FriendList = { GetNumOnlineFriends = function() return 0 end }
 ChatTypeInfo = ChatTypeInfo or { SYSTEM = { r = 1, g = 1, b = 0 }, GUILD = { r = .25, g = 1, b = .25 },
     PARTY = { r = .667, g = .667, b = 1 }, WHISPER = { r = 1, g = .5, b = 1 } }
 RAID_CLASS_COLORS = RAID_CLASS_COLORS or {}
+date = date or os.date
 TimeUtil = TimeUtil or { BetterDate = function(format, stamp) return date(format, stamp) end }
 C_Item = C_Item or {}
 C_Item.GetItemNameByID = C_Item.GetItemNameByID or function() return nil end
@@ -207,11 +208,24 @@ assert(math.abs(gradients[1].gradient[3][4] - config.panelAlpha / 100) < 1e-9,
 local count = #textures
 Refresh()
 assert(#textures == count, "refresh allocated another preview texture")
+assert(P.Set("chat", "look", 9))
+Refresh()
+assert(config.look == 9 and config.headerToolbar and config.separateHeader and not config.toolbarHoverOnly and not config.minimalChrome)
+assert(config.tabAccent and config.hideTabArt and not config.tabPanel and config.font == "" and config.tabFont == "")
+assert(config.panelColor == "21160e" and visual.innerEdges[1]:IsShown() and visual.innerEdges[4]:IsShown())
+assert(visual.caption:IsShown() and visual.headerRule:IsShown() and visual.thumb:IsShown())
+local inner = visual.innerEdges[1]
+assert(P.Set("chat", "look", 10))
+Refresh()
+assert(not visual.caption:IsShown() and not visual.thumb:IsShown())
+assert(config.look == 10 and config.panelColor == "100f0d" and config.tabActiveColor == "ffd15d")
+assert(visual.innerEdges[1] == inner and inner:IsShown() and not config.headerToolbar and not config.toolbarHoverOnly)
 assert(P.Set("chat", "look", 2))
 Refresh()
 assert(not config.panelGradient and not config.minimalChrome and not config.messageFading and config.idleSeconds == 0,
     "returning to a normal look kept Immersive behavior")
 assert(not gradients[1]:IsShown() and not gradients[2]:IsShown(), "flat look retained its preview gradient")
+assert(not inner:IsShown() and not config.insetBorder and not config.toolbarHoverOnly)
 assert(not P.Gates.chat(P.catalog.chat.rules.idleIgnoreProgress), "idle quiet progress enabled without an idle fade")
 local combat = InCombatLockdown
 InCombatLockdown = function() return true end

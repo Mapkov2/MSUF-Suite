@@ -28,7 +28,13 @@ local function Widget(parent)
     function widget:SetText(value) self.text = value end
     function widget:GetText() return self.text end
     function widget:GetParent() return self.parent end
-    function widget:Show() self.shown = true end
+    function widget:Show()
+        local was = self.shown
+        self.shown = true
+        if not was and self.scripts.OnShow then self.scripts.OnShow(self) end
+    end
+    function widget:SetColorTexture(...) self.tint = { ... } end
+    function widget:SetTextColor(...) self.tint = { ... } end
     function widget:Hide()
         local was = self.shown
         self.shown = false
@@ -176,7 +182,7 @@ local Suite = {
     Number = function(value) return type(value) == "number" and value == value end,
     Text = function(text) return text end,
     RGB = function() return 1, 1, 1 end,
-    SetFont = function() end,
+    SetFont = function(label, font) label.path = font end,
     Dispatch = function(callback, ...) return callback(...) end,
     CreateFrame = CreateFrame,
     CreateTexture = function(parent, ...) return parent:CreateTexture(...) end,
@@ -192,8 +198,10 @@ local NS = { Safety = { IsForbidden = function() return false end }, IsCombatLoc
     ChatLocked = function() return chatLocked end, ChatState = Support.ChatStateMock() }
 -- A temporary whisper box (its window's isTemporary) is never a permanent box.
 NS.ChatState.IsPermanentBox = function(box) return box.temporary ~= true end
-local themed
+local themed, repaint, skin, tone
+local function WatchAppearance(_, callback) repaint = callback end
 NS.HostBridge = {
+    WatchMenuAppearance = WatchAppearance,
     MenuEditBox = function() end,
     MenuMaterial = function(frame, material)
         if not themed then return false end
@@ -374,6 +382,100 @@ do
     eq(panel.allView.material, "card", "host multiline surface")
     panel.close.scripts.OnClick(panel.close)
     themed = false
+end
+
+-- Chat follows the Suite window look even if the host menu uses another palette.
+do
+    M.copyDialog = nil
+    local frame = ChatFrame(1)
+    frame.lines = { "One", "Two" }
+    local deferred, applied = true, {}
+    local function Paint(_, target, spec)
+        assert(not applied[target], "appearance change registered an applied target again")
+        if deferred then return true, "deferred" end
+        target.role, applied[target] = spec.role, true
+        return true, "applied"
+    end
+    NS.Skin = { Acquire = function(id) assert(id == "chat") return skin end }
+    tone = .22
+    skin = { SkinFrame = Paint, SkinButton = Paint,
+        GetTargetStatus = function(_, target) return applied[target] and "applied" or "unknown-target" end,
+        SetTargetNotifications = function(_, on) return on end, OnTargetsSettled = function() end,
+        GetColor = function(_, key) return tone, key == "muted" and .4 or .8, .5, 1 end,
+        GetFont = function() return "Skin.ttf" end }
+    C.OpenCopyDialog(M, frame)
+    local p = M.copyDialog
+    assert(p.backdrop and p.copyAll.backdrop, "deferred copy has no temporary art")
+    deferred = false
+    skin:OnTargetsSettled()
+    assert(not p.backdrop and not p.copyAll.backdrop, "fallback covers settled skin")
+    eq(p.role, "shell", "Suite shell")
+    eq(p.search.role, "input", "search surface")
+    eq(p.edit.role, "input", "copy field")
+    eq(p.copyAll.role, "button", "action")
+    assert(not p.search.template:find("InputBoxInstructionsTemplate", 1, true), "native gold search art")
+    eq(p.rows[1].label.path, "Skin.ttf", "skin font")
+    eq(p.rows[1].label.tint[1], tone, "initial chat palette")
+    p.search:SetText("two")
+    p.search.scripts.OnTextChanged(p.search)
+    assert(not p.search.Instructions:IsShown(), "search placeholder covers typed query")
+    p.rows[1].scripts.OnClick(p.rows[1])
+    local reads = frame.infoCalls
+    tone = .44
+    repaint()
+    eq(p.rows[1].shade.tint[1], tone, "live stripe")
+    eq(p.rows[1].highlight.tint[1], tone, "live hover")
+    eq(p.hint.tint[2], .4, "muted hint")
+    eq(p.edit.text, "Two", "selection on appearance change")
+    eq(p.search:GetText(), "two", "search on appearance change")
+    eq(frame.infoCalls, reads, "paint must not reread messages")
+    config.headerToolbar, frame.isDocked = true, 1
+    C.ApplyCopyButton(M, {}, frame, 24)
+    assert(p:IsShown() and p.edit.text == "Two", "toolbar refresh closed the chooser")
+    config.headerToolbar, frame.isDocked = false, nil
+    p.copyAll.scripts.OnClick(p.copyAll)
+    eq(p.allView.role, "card", "lazy transcript")
+    tone = .66
+    repaint()
+    eq(p.allView.EditBox.tint[1], tone, "live transcript")
+    eq(p.allView.EditBox.text, "One\nTwo", "transcript on appearance change")
+    p.close.scripts.OnClick(p.close)
+    tone = .77
+    repaint()
+    eq(p.rows[1].label.tint[1], .66, "hidden chooser repainted")
+    C.ShowURL("https://example.org")
+    eq(p.edit.tint[1], tone, "URL reused stale palette")
+    config.copyMessages = false
+    C.ApplyCopyButton(M, {}, frame, 24)
+    assert(p:IsShown() and p.edit.text == "https://example.org", "look refresh closed independent URL copy")
+    config.copyMessages = true
+    local controls
+    Suite.ToolListWindow = { Open = function(_, spec) controls = spec end }
+    assert(loadfile(root .. "/MSUF_Suite_Chat/HistoryBrowser.lua"))("MSUF_Suite_Chat", { Suite = Suite, Chat = C })
+    M:OpenHistory(false)
+    controls.actions[1].run(nil, { text = "Saved" })
+    local saved = M.savedCopyDialog
+    eq(saved.role, "shell", "saved chat shell")
+    eq(saved.edit.role, "input", "saved chat field")
+    tone = .88
+    repaint()
+    eq(saved.edit.tint[1], tone, "saved message palette")
+    eq(saved.edit.text, "Saved", "saved message retained")
+    controls.onHide()
+    eq(saved.edit.text, "", "closed history retained message")
+    eq(hooked[skin], 1, "duplicate skin notification hook")
+    local provider = skin
+    skin, applied = nil, {}
+    NS.HostBridge.MenuColor = function(key) if key == "text" then return { .33, .77, 1 } end end
+    C.RefreshCopyStyle()
+    eq(p.edit.tint[1], .33, "disabled skin did not follow Core colors")
+    assert(p.backdrop and p.edit.backdrop and p.search.backdrop, "missing unskinned fallback")
+    skin = provider
+    C.RefreshCopyStyle()
+    assert(not p.backdrop and p.edit.tint[1] == tone, "re-enabled skin did not reclaim the dialog")
+    eq(hooked[skin], 1, "duplicate skin hook after re-enable")
+    C.HideCopyDialog(p)
+    NS.Skin, NS.HostBridge.MenuColor = nil, nil
 end
 
 ------------------------------------------------------------------ scrollback limit

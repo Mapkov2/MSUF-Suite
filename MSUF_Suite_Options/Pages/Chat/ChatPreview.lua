@@ -13,7 +13,7 @@ local GEOMETRY
 local Current, Write, Anchor, Scale, Refresh
 local function InitializeActions()
     Refresh = function(ui)
-        if not ui.header:IsVisible() or not ui.ctx.wrapper:IsVisible() then P.ChatPreviewPaint.Diag(ui, "gate closed") return end
+        if not ui.header:IsVisible() or not ui.ctx.wrapper:IsVisible() then return end
         local drag = ui.kit.drag
         if drag and not Current(ui, drag.entry.region) then ui.kit:Cancel() end
         P.ChatPreviewPaint.Refresh(ui)
@@ -25,7 +25,6 @@ local function InitializeActions()
         end
         E.Select(ui, selected and selected:IsVisible() and selected or nil, true)
         if ui.onRefresh then ui.onRefresh() end
-        P.ChatPreviewPaint.Diag(ui, "refresh")
     end
 
     Scale = function(ui, handle)
@@ -232,6 +231,20 @@ local function BindInteractions(ui)
     ui.kit = P.PreviewInteraction.Handles(ui.host, {
         owner = ui.viewport, pixels = true, threshold = 4, manualDrag = true, rekey = true, bindings = bindings,
         combat = function() return ui.inCombat or P.Combat() end,
+        overlap = {
+            label = function(handle) return handle._label or handle.spec and handle.spec.label end,
+            groupKey = function(handle)
+                local spec = handle.spec
+                if not spec then return handle end
+                if spec.prefix == "tab" and handle.region ~= ui.parts.tabGroup then return handle end
+                return spec.id or spec.prefix or spec.control or handle
+            end,
+            select = function(handle) E.Select(ui, handle) end,
+            hover = function(handle, entering)
+                local selected = ui.viewport._selectedHandle
+                P.PreviewInteraction.Outline(handle, (entering or selected == handle) and handle:IsVisible() and handle.hitVisible ~= false)
+            end,
+        },
         tip = function(handle, entering)
             local selected = ui.viewport._selectedHandle
             if handle.spec.prefix == "messageText" then

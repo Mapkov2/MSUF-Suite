@@ -39,6 +39,8 @@ local HOST_LABELS = { ["cvar:showTimestamps"] = "Timestamps (Blizzard setting)",
 -- Names of the settings without a chat rule (the search's host entries).
 A.HostLabels = setmetatable({}, { __index = function(_, key)
     if HOST_LABELS[key] then return HOST_LABELS[key] end
+    local record = Editor.mod and Editor.mod.registry.Setting(key)
+    if record and record.label then return record.label end
     local rule = ForeignRule(key)
     return rule and rule.label or nil
 end })
@@ -74,7 +76,13 @@ end
 
 A.Words = { sidebar = "buttons icons friends channels voice text to speech chat menu newest messages",
     messenger = "whisper window", bubbles = "speech bubble nearby yell party raid creature emote",
-    features = "history scrollback spam filter crafting tradeskill sounds keyword notices behavior wheel guild privacy",
+    behavior = "wheel mouse arrows scroll class colors whispers fade comfort",
+    history = "scrollback save archive search whispers lines",
+    sounds = "whisper bnet party raid guild officer instance alert audio",
+    keywordAlerts = "keyword notices alerts words match",
+    spam = "spam filter block phrases repeat public channels",
+    crafting = "crafting tradeskill professions filter",
+    guildPrivacy = "guild privacy cover hide blur communities",
     -- The parts list's former group title.
     messages = "chat window", highlight = "chat window", timestamps = "chat window", links = "chat window", input = "chat window" }
 A.RowShown = P.MergedRows.RowShown(ID)
@@ -268,7 +276,6 @@ local function RuleControl(env, row, key)
     return y
 end
 
-local function ChatPreviewUi() return P.ChatEditorPreview.Current() end
 local function Windows() return P.ChatPreviewWindows end
 
 local ACTION_ROWS = {
@@ -280,14 +287,6 @@ local ACTION_ROWS = {
         { "Preview input animation", function() P.ChatEditorPreview.PlayInput() end, function()
             return not P.Combat() and (P.Get(ID, "animateInput") or P.Get(ID, "inputPushMessages") and not P.Get(ID, "inputTop"))
         end, key = "previewInputAnimation" },
-    },
-    tabActionsRow = {
-        { "Create new chat tab", function() Windows().CreateTab(ChatPreviewUi()) end,
-            function() return Windows().CanCreate() end, key = "createTab", role = "success" },
-        { "Rename chat tab", function() Windows().OpenRenameMenu(ChatPreviewUi(), Editor.lastButton) end,
-            function() return Windows().CanEdit() end, key = "renameTab" },
-        { "Delete chat tabs", function() Windows().OpenDeleteMenu(ChatPreviewUi(), Editor.lastButton) end,
-            function() return Windows().CanEdit() end, key = "deleteTabs", role = "destructive" },
     },
     historyRow = {
         { "Search saved chat", function() P.ChatRows.History(false) end, nil, key = "searchHistory" },
@@ -302,6 +301,11 @@ local function ActionRow(id)
         local y = RuleControl(env, row, spec.keys[1])
         return Buttons(env, row, y, ACTION_ROWS[id])
     end
+end
+
+-- History's presence row: the parts list's switch toggles saving, the row holds the history actions.
+local function HistoryActions(env, row)
+    return Buttons(env, row, 0, ACTION_ROWS.historyRow)
 end
 
 local function KeywordTool(env, row)
@@ -319,34 +323,31 @@ A.Editors = {
     systemMessageColorRow = HostRow("SystemMessageColor", SYSTEM_TIP), craftingWindowRow = HostRow("CraftingWindow"),
     ["tool:keywordAlerts"] = KeywordTool, messengerOpen = MessengerOpen, fadeOrTexture = FadeOrTexture,
     windowMoveRow = ActionRow("windowMoveRow"), inputAnimationRow = ActionRow("inputAnimationRow"),
-    tabActionsRow = ActionRow("tabActionsRow"), historyRow = ActionRow("historyRow"), soundKit = SoundKitRow,
+    historyRow = HistoryActions, soundKit = SoundKitRow,
 }
 -- The merged rows: choice, numberOff, pickOrOff, mirror, aggregate (the registry flag `editor`).
 for id, build in pairs(P.MergedRows.Editors) do A.Editors[id] = build end
 
 ------------------------------------------------------------------ basics
--- Basics of another module's part: its module's rows (no search identity).
-local function ForeignBasics(module)
-    return function()
-        local list, registry = {}, Editor.mod.registry
-        for _, part in ipairs(registry.Parts()) do
-            for _, group in ipairs(registry.GroupsFor(part)) do
-                for _, key in ipairs(registry.SettingsFor(part, group)) do
-                    local rule, owner = ForeignRule(key)
-                    if owner == module and registry.Setting(key).basics and rule and not rule.hidden and #list < 8 then
-                        list[#list + 1] = P.RuleRow(PAGE, module, rule, nil, registry.SectionId(part, group))
-                    end
-                end
-            end
-        end
-        return list
-    end
+-- One basics row of another module's setting: uses its own module and registry label.
+local function ForeignBasicRow(key, record)
+    local rule, module = ForeignRule(key)
+    if not rule or rule.hidden then return end
+    local part, group = Editor.mod.registry.PartOf(key)
+    local section = part and group and Editor.mod.registry.SectionId(part, group) or PAGE
+    local data = P.RuleRow(PAGE, module, rule, nil, section)
+    if not data then return end
+    if record and record.label then data.label = Tr(record.label) end
+    return { data }
 end
 
 A.BasicsRows = {
-    chatMessenger = ForeignBasics("chatMessenger"),
+    chatMessenger = ForeignBasicRow,
+    chatComfort = ForeignBasicRow,
+    keywordAlerts = ForeignBasicRow,
+    guildChatPrivacy = ForeignBasicRow,
     timestampRow = function() return { P.ChatRows.Timestamp(PAGE .. "_timestamps_text") } end,
-    soundKit = function(key) return { (SoundKitData(key, PAGE .. "_features_sounds")) } end,
+    soundKit = function(key) return { (SoundKitData(key, PAGE .. "_sounds_sounds")) } end,
 }
 
 ------------------------------------------------------------------ install

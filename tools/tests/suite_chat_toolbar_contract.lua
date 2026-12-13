@@ -261,6 +261,22 @@ local function Run(flavor)
     config.sidebarPanel, S.editMode = false, false
     ChatFrame1:ClearAllPoints(); ChatFrame1:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 12, 12)
     C.ApplyToolbar(); C.LayoutToolbarDock()
+    do
+        local visual = M.visuals[ChatFrame1]
+        config.toolbarHoverOnly = true
+        C.UpdateMinimalChrome(visual, false)
+        eq(M.toolbar.alpha, 0)
+        C.HoverStarted(ChatFrame1)
+        eq(M.toolbar.alpha, 1)
+        C.HoverEnded(ChatFrame1)
+        C.UpdateMinimalChrome(visual, true)
+        eq(M.toolbar.alpha, 1)
+        C.UpdateMinimalChrome(visual, false)
+        eq(M.toolbar.alpha, 0)
+        config.toolbarHoverOnly = false
+        C.UpdateMinimalChrome(visual, false)
+        eq(M.toolbar.alpha, 1)
+    end
     eq(#M.toolbar.buttons, 4); eq(GENERAL_CHAT_DOCK:GetWidth(), 392)
     eq(select(2, GENERAL_CHAT_DOCK:GetPoint(1)), nativeRelative, "client-native anchor lost")
     eq(layouts, 0)

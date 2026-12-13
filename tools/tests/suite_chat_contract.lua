@@ -50,6 +50,7 @@ local function Texture()
     local texture = { shown = true, alpha = 1 }
     function texture:SetTexture(path) self.path = path end
     function texture:SetVertexColor(...) self.color = { ... } end
+    function texture:SetAtlas(value) self.atlas = value end
     function texture:SetColorTexture(...) self.path = nil; self.color = { ... }; self.colorUpdates = (self.colorUpdates or 0) + 1 end
     function texture:SetGradient(direction, first, last) self.gradient = { direction, first, last } end
     function texture:ClearAllPoints() self.points = {} end
@@ -90,7 +91,10 @@ local function Frame(name)
             ClearAllPoints = function(label) label.points = {} end,
             GetPoint = function(label, index) return unpack((label.points or {})[index or 1] or {}) end,
             GetNumPoints = function(label) return #(label.points or {}) end,
-            SetText = function(label, value) label.value = value end,
+            SetText = function(label, value)
+                if label.value == nil then label.firstTextFont = label.font end
+                label.value = value
+            end,
             SetShadowColor = function(label, ...) label.shadowColor = { ... } end,
             SetShadowOffset = function(label, ...) label.shadowOffset = { ... } end,
             Show = function(label) label.shown = true end, Hide = function(label) label.shown = false end,
@@ -101,6 +105,7 @@ local function Frame(name)
             SetTextColor = function(label, ...) label.color = { ... } end,
             GetTextColor = function(label) return unpack(label.color or { 1, 1, 1, 1 }) end,
             SetJustifyH = function() end, SetWidth = function(label, width) label.width = width end,
+            SetWordWrap = function(label, wrap) label.wrap = wrap end,
             SetHeight = function(label, height) label.height = height end,
             GetHeight = function(label) return label.height or 12 end,
             SetFont = function(label, ...) label.font = { ... } end,
@@ -122,6 +127,8 @@ local function Frame(name)
     function frame:SetShadowOffset(...) self.shadowOffset = { ... } end
     function frame:SetSize(width, height) self.width, self.height = width, height end
     function frame:GetWidth() return self.width or 64 end
+    function frame:GetLeft() return 0 end
+    function frame:GetRight() return self:GetWidth() end
     function frame:GetHeight() return self.height or 32 end
     function frame:GetRect() return unpack(self.fixtureRect or {}) end
     function frame:GetSize() return self:GetWidth(), self:GetHeight() end
@@ -175,6 +182,8 @@ local function Frame(name)
     function frame:SetAutoFocus(value) self.autoFocus = value end
     function frame:SetMaxBytes(value) self.maxBytes = value end
     function frame:SetEnabled(value) self.enabled = value end
+    function frame:IsResizable() return self.resize ~= false end
+    function frame:SetResizable(value) self.resize = value end
     function frame:SetFocus() self.focused = true end
     function frame:ClearFocus() self.focused = false end
     function frame:HasFocus() return self.focused == true end
@@ -1894,9 +1903,61 @@ assert(minimal.tabLine.points[1][1] == "BOTTOMLEFT" and minimal.tabLine.height =
 assert(module.dockStrip.gradient[2].a == module.dockStrip.gradient[3].a
     and module.dockStrip.gradient[3].a == math.min(100, module.config.panelAlpha + 12) / 100,
     "normal look retained the transparent dock gradient")
+do
+    local saved = {}
+    for key, value in pairs(module.config) do saved[key] = value end
+    for key, value in pairs(catalogNS.ChatLookPresets[9]) do module.config[key] = value end
+    module.config.windowHeight, module.config.lockWindowSize, module.config.toolbarLocked = 142, true, true
+    local thumb = {}
+    ChatFrame1.ScrollBar = { Track = { Thumb = thumb } }
+    local previousCVar, previousUtil = C_CVar, ChatFrameUtil
+    NS.Client = { isForever = true }
+    ChatFrameUtil = { AddMessageEventFilter = function() end, RemoveMessageEventFilter = function() end }
+    C_CVar = { GetCVar = function() return "none" end }
+    module:Refresh()
+    local tools = module.toolbar
+    assert(tools:IsShown() and tools.alpha == 1 and #tools.social == 3)
+    assert(minimal.caption.firstTextFont and minimal.caption.firstTextFont[2] == 10,
+        "Modern RPG set the Chat caption before applying its font")
+    assert(minimal.caption.value == "Chat" and minimal.caption.shown and minimal.headerRule.shown)
+    assert(minimal.thumb.shown and minimal.thumb.points[1][2] == thumb)
+    assert(minimal.panel.points[1][5] == 52 and minimal.headerRule.points[1][5] == 5)
+    assert(tools.buttons[2].action == "search" and tools.buttons[4].symbol.atlas == "GM-icon-settings")
+    assert(tools.buttons[1]:IsShown() and not tools.buttons[3]:IsShown())
+    local search = tools.buttons[2]
+    local opened, previous = false, module.OpenHistory
+    module.OpenHistory = function(_, whispers) opened = whispers == false end
+    search.scripts.OnClick(search)
+    module.OpenHistory = previous
+    assert(opened)
+    ChromeFade(ChatFrame1, false, "forever")
+    assert(tools.alpha == 1 and minimal.panel.alpha == 1, "idle hid the RPG toolbar")
+    module.config.windowHeight, module.config.tabHeight, module.config.tabFontSize = 96, 20, 11
+    module:Refresh()
+    for _, frame in ipairs({ ChatFrame1, ChatFrame2 }) do
+        local v = module.visuals[frame]
+        local left, right = v.tabLine.points[1], v.tabLine.points[2]
+        assert(left[1] == "TOPLEFT" and left[2] == v.tabLabel and left[3] == "BOTTOMLEFT" and left[5] <= -3
+            and right[1] == "TOPRIGHT" and right[2] == v.tabLabel and right[3] == "BOTTOMRIGHT"
+            and right[5] == left[5] and v.tabLine.height == 1, "Wayfarer underline crosses the native tab title")
+    end
+    assert(minimal.panel.points[1][5] == 30 and tools.buttons[2] == search)
+    module.config.windowHeight = 80
+    module:Refresh()
+    assert(minimal.panel.points[1][5] == 30 and tools.buttons[2] == search)
+    module.config.separateHeader = false
+    module:Refresh()
+    assert(not minimal.caption.shown and not minimal.thumb.shown and not tools.social[1].button:IsShown())
+    assert(search.action == "copy" and tools.buttons[3]:IsShown())
+    module.config = saved
+    ChatFrame1.ScrollBar = nil
+    module:Refresh()
+    C_CVar, ChatFrameUtil = previousCVar, previousUtil
+    NS.Client = nil
+end
 module.active = false
 module:Disable()
-assert(#reports == reportedBefore, "minimal window lifecycle reported an error")
+assert(#reports == reportedBefore, "minimal window lifecycle reported an error: " .. tostring(reports[reportedBefore + 1]))
 -- Header clock: native localized time, one minute deadline and no hidden work.
 do
     local task, reads = nil, 0

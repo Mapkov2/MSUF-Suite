@@ -75,17 +75,20 @@ end
 local function Refresh() for _, fn in ipairs(ctx.refreshers) do fn() end end
 Refresh()
 
--- Pattern v2: the comfort settings are parts of the Chat editor registry, in the
--- parts list's order (Message tools, then Other windows); the highlight is a
--- child part of Messages.
+-- Pattern v2: the comfort and general features are first-class parts under
+-- General right below Whole chat; the highlight is a child part of Messages.
 local registry = P.EditorRegistry.Get("chat")
 local order = {}
 for index, part in ipairs(registry.Parts()) do order[part.key] = index end
-assert(order.features and order.highlight and order.bubbles, "a comfort part is missing")
-local groups = {}
-for i, group in ipairs(registry.GroupsFor(registry.Part("features"))) do groups[group.id] = i end
-assert(groups.history and groups.keywords and groups.sounds and groups.history < groups.keywords
-    and groups.keywords < groups.sounds, "message history, keyword notices and channel sounds lost their order")
+assert(order.behavior and order.history and order.sounds and order.keywordAlerts
+    and order.spam and order.crafting and order.highlight and order.bubbles,
+    "a general chat feature or comfort part is missing")
+assert(not order.features, "the combined Other settings features bucket returned")
+assert(order.behavior < order.history and order.history < order.sounds and order.sounds < order.keywordAlerts,
+    "general chat features lost their order")
+eq(registry.Part("behavior").listGroup, "general", "Chat behavior group")
+eq(registry.Part("history").listGroup, "general", "History and scrollback group")
+eq(registry.Part("sounds").listGroup, "general", "Channel sounds group")
 eq(select(2, registry.PartOf("saveHistory")).id, "history", "history group")
 eq(select(2, registry.PartOf("keywordAlerts:enabled")).id, "keywords", "keyword notices group")
 eq(registry.Part("highlight").label, "Keyword highlight", "highlight title")

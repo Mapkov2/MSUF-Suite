@@ -51,12 +51,18 @@ end
 local function UpdateFriendsCount(self)
     local visual = self.visuals[_G.ChatFrame1]
     local label = visual and visual.friendCount
-    if not label then return end
+    local tools = self.toolbar and self.toolbar.social
+    local count = tools and self.config.separateHeader and self.config.headerToolbar and tools[1].count
+    if not label and not count then return end
     local value = C.SidebarFriendsText()
     if not value then return end
-    if label.lastValue ~= value then
+    if label and label.lastValue ~= value then
         label:SetText(value)
         label.lastValue = value
+    end
+    if count and count.lastValue ~= value then
+        count:SetText(value)
+        count.lastValue = value
     end
 end
 C.UpdateFriendsCount = UpdateFriendsCount
@@ -252,7 +258,7 @@ local function DelegateLeave(self)
 end
 
 local function DelegateDragStart(self)
-    if self.owner then SidebarDragStart(self.owner) end
+    if self.owner and self.owner.sidebarIndex then SidebarDragStart(self.owner) end
 end
 
 local function DelegateDragStop(self)
@@ -325,6 +331,48 @@ function C.CreateSidebarArt(button, index)
         entry.count:SetText("0")
     end
     return entry
+end
+
+-- Header buttons share the same secure panel delegates as the sidebar.
+-- Their positions belong to the header, so they have no drag handlers.
+function C.PaintHeaderIcons(owner, c, live)
+    if not owner.social then
+        owner.social = {}
+        for i = 1, 3 do
+            local button = S.CreateFrame("Button", nil, owner)
+            local entry = C.CreateSidebarArt(button, i)
+            button:SetPoint("LEFT", owner, "LEFT", (i - 1) * 26, 0)
+            entry.glyph:SetSize(16, 16)
+            if live then
+                button:RegisterForClicks("AnyUp")
+                button:SetScript("OnEnter", SidebarEnter)
+                button:SetScript("OnLeave", SidebarLeave)
+                button:SetScript("OnClick", SidebarClick)
+            else
+                button:EnableMouse(false)
+            end
+            owner.social[i] = entry
+        end
+    end
+    local r, g, b = RGB(c.tabActiveColor)
+    for i, entry in ipairs(owner.social) do
+        entry.button:Show()
+        local available = not live or C.SidebarButtonAvailable(i)
+        entry.button:SetAlpha(available and 1 or .45)
+        if live then entry.button:SetEnabled(available) end
+        entry.glyph:SetVertexColor(r, g, b, 1)
+        Tint(entry.highlight, c.accentColor, 0)
+    end
+    local count = owner.social[1].count
+    count:ClearAllPoints()
+    count:SetPoint("BOTTOMRIGHT", owner.social[1].button, "BOTTOMRIGHT", 1, 1)
+    local font = S.GlobalFontPath()
+    if owner.countFont ~= font then
+        count:SetFont(font, 9, "OUTLINE")
+        owner.countFont = font
+    end
+    count:SetTextColor(r, g, b)
+    if live then UpdateFriendsCount(M) else count:SetText("3") end
 end
 
 local function CreateSidebarButton(sidebar, definition, index)

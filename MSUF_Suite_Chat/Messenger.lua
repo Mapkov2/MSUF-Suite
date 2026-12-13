@@ -201,6 +201,16 @@ function M:Disable()
     D.Reset()
 end
 
+function M:RegisterMovers()
+    if not S.RegisterOwnedMover then return end
+    S.RegisterOwnedMover("chatMessenger", "launcher", {
+        label = "Whisper button", order = 871,
+        getFrame = W.GetLauncherFrame,
+        extraControls = W.LauncherMoverControls(),
+        nativePosition = W.LauncherNativePosition(),
+    })
+end
+
 -- The options page's "Open whisper messenger" button.
 function M:Toggle()
     if self.active then W.Toggle() end

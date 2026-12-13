@@ -291,8 +291,43 @@ function M:Refresh()
     C.MessagesRefresh(self)
     C.SpamFilterRefresh(self)
     C.BubblesRefresh(self)
+    if self.copyDialog or self.savedCopyDialog then C.RefreshCopyStyle() end
     ApplyAll(self)
     Watch(self)
+end
+
+local function ApplyInputClamp(self, frame)
+    if NS.Safety.IsForbidden(frame) then return end
+    local input = frame.editBox
+    if not S.Public(input) or not input or NS.Safety.IsForbidden(input) then return end
+    if self.config.lockWindowPosition or S.editMode then
+        self.context:Property(input, "IsClampedToScreen", "SetClampedToScreen", true)
+    else
+        self.context:RestoreProperty(input, "SetClampedToScreen")
+    end
+end
+
+-- Edit Mode only toggles screen clamping, active toolbar gestures, mover bounds and
+-- locked-window recovery; skipping full message, spam-filter, bubble and chrome rebuilds
+-- avoids a large frame spike on enter/exit.
+function M:OnEditModeChanged()
+    if C.LayoutLocked() then
+        S.Queue("chat")
+        return false
+    end
+    if self.toolbarGesture then C.StopToolbarGesture(false, true) end
+    local c, context, frame = self.config, self.context, self.positionFrame
+    if frame and not NS.Safety.IsForbidden(frame) then
+        if c.lockWindowPosition or S.editMode then
+            context:Property(frame, "IsClampedToScreen", "SetClampedToScreen", false)
+        else
+            context:RestoreProperty(frame, "SetClampedToScreen")
+        end
+    end
+    ForEachChatFrame(ApplyInputClamp, self)
+    C.UpdateWindowMoverBounds(self)
+    if C.UpdateFloatingMoverBounds(self) then S.RefreshOwnedMovers("chat") end
+    if not S.editMode then C.CheckWindowPosition() end
 end
 
 function M:Disable()

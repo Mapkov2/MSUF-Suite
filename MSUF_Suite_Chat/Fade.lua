@@ -164,7 +164,7 @@ end
 
 function C.ReleaseFade(visual)
     visual.fadeArmed = nil
-    if not M.active or not (visual.nativeFadeBefore or M.config.minimalChrome) then visual.hovered = nil end
+    if not M.active or not (visual.nativeFadeBefore or M.config.minimalChrome or M.config.toolbarHoverOnly) then visual.hovered = nil end
     if visual.fadeCallback then M.context:Cancel(visual.fadeCallback) end
     Wake(visual)
 end
