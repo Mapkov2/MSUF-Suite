@@ -1,5 +1,35 @@
 # MSUF Suite Changelog
 
+## 0.86 Beta - 2026-12-13
+
+Changes since 0.85 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
+
+### Quest tracker and travel
+
+- Filter quests by zone or readiness for turn-in. Pin favorites, see progress on collapsed groups and hover over a quest for rewards and party progress.
+- Start a turn-in route or automatically focus the nearest quest after handing one in. Move the quest item button separately and give pinned or nearby quests priority.
+- Collapse the tracker in cities, limit it to dungeon objectives and scenarios, or hide it in battlegrounds and arenas.
+- Open quest chains with BtWQuests or plan a journey with Shortest Path Forever when installed. Flight routes show stops and mark timed legs when data is available.
+
+### Wayfarer and HUD
+
+- Wayfarer adjusts chat, loot rolls, the minimap and both meter windows to the available space. The setup preview shows its compass. Existing layouts with the original off-screen reminder position get a correction.
+- Dim the HUD while mounted without a target. Optional alerts show low health, crowd control, important debuffs and effects your group can dispel. Use smaller alerts in raids.
+- The Damage Meter keeps its current session when dimmed. Faded action bars retain their mouse targets, including around flyouts.
+
+### Chat and appearance
+
+- Move the whisper button in Edit Mode or Shift-drag it. The button tracks open conversations and unread whispers. Chat tools can stay hidden until you hover or type.
+- Try the Modern RPG or Blizzard Classic chat look. Chat settings and copy windows follow the Suite skin. Solid backgrounds remove panel transparency.
+- Choose Candies in enemy nameplate templates for distinct NPC and threat colors. It keeps the former Jundies preset slot. Slanted health bars now follow width changes.
+
+### Editors and everyday tools
+
+- Search by spell name or ID to open matching reminders, auras and cooldowns. Click overlapping preview elements to choose which one to edit. Disabled controls point to the setting they need.
+- Rename Data Text bars and set colors per slot. Rating, keystone difficulty, frame rate and latency can drive the color automatically.
+- The Forever dungeon browser shows matching groups. The Adventure Planner lets you create notes and save guide entries as loot goals. Bag previews include currencies and gold history.
+- Updated preset fonts, reduced repeated font work and deferred profile storage during encounters. Added safeguards for native bag controls, the spellbook and dialogs, plus translations across ten languages.
+
 ## 0.85 Beta - 2026-12-12
 
 Changes since 0.84 Beta. Requires Midnight Simple Unit Frames (MSUF) 7.0+ on Retail or WoW Forever.
