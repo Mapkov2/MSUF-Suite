@@ -806,4 +806,5 @@ function M:RegisterMovers()
         quickPosition = false, extraControls = debuffControls, historyKeys = DEBUFF_LAYOUT,
     })
 end
+function M:OnEditModeChanged(active) if not active and next(shifted) then self:Refresh() end end
 S.Install("playerAuras", M)

@@ -3,19 +3,20 @@ local Tooltips = NS.CatalogBuild.ForAddon("MSUF_Suite_Tooltips")
 local B = NS.CatalogBuild.ForAddon("MSUF_Suite_QualityOfLife")
 local Number, Bool, Choice, String = B.Number, B.Bool, B.Choice, B.String
 
--- Small Suite-owned notices and buttons share the same shared looks.
 -- Status colors (low durability, missing pet, Bloodlust lockout) stay semantic.
 NS.QoLVisualStyles = {
     [1] = { background = "0a1220", border = "41627a", accent = "57c7df", text = "f4f7fb", muted = "aab5c2" },
     [2] = { background = "151719", border = "575b58", accent = "b9ab86", text = "e9e9e4", muted = "b9bdb9" },
     [3] = { background = "14181b", border = "9f8960", accent = "d8b66a", text = "f4f3eb", muted = "d4dce2" },
     [4] = { background = "101010", border = "333333", accent = "e6ecf2", text = "f5f5f5", muted = "bfc4c9" },
+    [6] = { background = "181816", border = "a28655", accent = "efc67d", text = "f5e8cb", muted = "c9b99b" },
 }
 NS.QoLVisualStyles[5] = B.ClassPreset(NS.QoLVisualStyles[4], { border = "border", accent = "accent" })
 function NS.AddQoLVisualStyle(id, section, title)
     NS.SuiteCatalog[id].look = { key = "look", global = { 1, 2, 3, [5] = 4, [6] = 5 } }
-    B.Add(id, Choice("look", "Style", 1,
-        { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Clean Modern", "Class Style" }), section, title)
+    local styles = { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Clean Modern", "Class Style" }
+    if id == "lootWindow" or id == "lootRolls" or id == "combatPetStatus" then styles[6] = "Wayfarer" end
+    B.Add(id, Choice("look", "Style", 1, styles), section, title)
 end
 
 -- The text style of an on-screen list or window, as the Skyriding HUD offers

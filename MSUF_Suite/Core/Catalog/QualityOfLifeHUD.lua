@@ -12,14 +12,32 @@ B.Section("hudVisibility", "hud_visibility", "HUD Visibility", {
     Choice("mode", "Show HUD at full opacity", 3, { "With a target", "In combat", "In combat or with a target", "Always" }),
     Bool("worldOnly", "Dim only in the open world", true),
     Bool("onTaxi", "Dim while on a flight path", false),
+    Bool("dimMounted", "Dim while mounted without a target", false),
+    Number("mountedOpacity", "Mounted opacity (%)", 25, 5, 100, 5),
+    Number("idleMotion", "HP animation strength while dimmed (%)", 100, 5, 100, 5),
+    Bool("healthAlert", "Warn at low player health", false),
+    Number("healthThreshold", "Warn below (%)", 30, 5, 90, 5),
+    B.Tooltip(Bool("priorityDebuffs", "Priority debuffs", false),
+        "Show one icon each for crowd control, important debuffs and debuffs your group can dispel."),
+    Bool("compactRaid", "Smaller alerts in raids", false),
+    Number("alertSize", "Icon size", 26, 16, 44),
+    Number("alertX", "Horizontal offset", 0, -600, 600),
+    Number("alertY", "Vertical offset", -103, -400, 400),
     Bool("hover", "Reveal dimmed bars on hover where supported", true),
     Number("opacity", "Dimmed opacity (%)", 25, 5, 100, 5),
     Number("delay", "Delay before dimming (seconds)", 2, 0, 20),
     Bool("actionBars", "Include Suite Action Bars", true),
+    Bool("damageMeter", "Damage meters", false),
     Bool("cooldownManager", "Include the Cooldown Manager", false),
     Bool("dataTexts", "Include Data Bars", false),
     Bool("procAlerts", "Include proc alerts", false),
 })
+
+do
+    local rules = NS.SuiteCatalog.hudVisibility.rules
+    rules.mountedOpacity.enableKey = "dimMounted"
+    rules.healthThreshold.enableKey = "healthAlert"
+end
 
 B.Module("procAlerts", {
     title = "Proc alerts", description = "Show a separate cue when the game highlights a spell.",

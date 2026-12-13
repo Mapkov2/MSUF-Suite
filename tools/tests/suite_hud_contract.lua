@@ -15,6 +15,10 @@ local function Widget(parent, fontString)
         return group
     end
     function w:SetFromAlpha() end
+    function w:SetVertexColor() end
+    function w:SetBlendMode() end
+    function w:SetStartDelay() end
+    function w:SetOffset() end
     function w:SetToAlpha() end
     function w:SetDuration() end
     function w:SetAlpha(value) self.alpha = value end
@@ -101,10 +105,21 @@ UIParent = Widget()
 CreateFrame = function(_, name, parent, template)
     local frame = Widget(parent)
     frame.template = template
-    if template == "InsecureActionButtonTemplate" then
+    if template == "QuestObjectiveItemButtonTemplate" then
+        frame.icon, frame.HotKey, frame.Cooldown = Widget(frame), Widget(frame), Widget(frame)
+        frame.NormalTexture = Widget(frame)
+        frame.IsMouseOver = function() return true end
+        frame.UnregisterAllEvents = function() end
+        frame.OnClick = function(button)
+            local index = assert(button:GetAttribute("questLogIndex"), "no quest index for native item click")
+            button.usedIndex, button.uses = index, (button.uses or 0) + 1
+        end
+        frame.inheritedClick = frame.OnClick
+    elseif template == "InsecureActionButtonTemplate" then
         -- The client template handles the action before addon post-hooks:
         -- a click on another button, a macro or the item.
         frame.OnClick = function(button, mouseButton)
+            if InCombatLockdown and InCombatLockdown() then return end
             local action = button:GetAttribute("type")
             if action == "click" then
                 button:GetAttribute("clickbutton"):Click(mouseButton or "LeftButton")
@@ -1333,6 +1348,24 @@ banner.context.events.QUEST_TURNED_IN(banner, "QUEST_TURNED_IN", 42, 1500, 300)
 assert(#banner.queue == 1 and banner.queue[1].title == "A New Hope"
     and banner.queue[1].subtitle == "QUEST COMPLETE",
     "a turned-in quest must announce its own title, not the quest named by its XP reward")
+do
+    banner.config.artStyle, banner.config.bannerGleam = 5, true
+    banner:Refresh()
+    banner.leave.OnFinished()
+    local pass = banner.art.gleam
+    assert(pass and pass.playing and banner.art.light.shown, "quest completion missed the Wayfarer sweep")
+    banner.leave.OnFinished()
+    assert(not pass.playing and not banner.art.light.shown)
+    banner.context.events.QUEST_ACCEPTED(banner, "QUEST_ACCEPTED", 42)
+    assert(banner.showing and not pass.playing, "quest acceptance played a completion sweep")
+    banner.leave.OnFinished()
+    banner.config.bannerGleam = false
+    banner.context.events.QUEST_TURNED_IN(banner, "QUEST_TURNED_IN", 42, 1500, 300)
+    assert(banner.showing and banner.enter.playing and not pass.playing, "beam switch changed the fade")
+    banner.leave.OnFinished()
+    banner.config.artStyle, banner.config.bannerGleam = nil, nil
+    banner:Refresh()
+end
 banner.config.quests, banner.queue = false, {}
 for _, frame in ipairs(frames) do assert(frame.OnUpdate == nil, "HUD registered an OnUpdate") end
 tracker.config.colorStyle = 1
@@ -1371,38 +1404,58 @@ assert(tracker.rows["line:quests:42:6"].height > 50,
 local activeQuest = tracker.rows["entry:quests:42"]
 assert(activeQuest.itemButton and activeQuest.itemButton.shown and activeQuest.timer.text == "1:30",
     "quest item and time remaining must be visible on the active quest")
-assert(activeQuest.itemButton.template == "InsecureActionButtonTemplate"
-    and activeQuest.itemButton.registeredClicks[1] == "AnyDown"
-    and activeQuest.itemButton.registeredClicks[2] == "AnyUp"
-    and activeQuest.itemButton:GetAttribute("type1") == "item"
-    and activeQuest.itemButton:GetAttribute("item1") == "item:777"
-    and activeQuest.itemButton:GetAttribute("shift-type1") == ""
-    and activeQuest.itemButton:GetAttribute("modifiers") == "QUESTWATCHTOGGLE:shift",
-    "quest item lacks the client action template or its current item link")
-activeQuest.itemButton.OnClick(activeQuest.itemButton)
-assert(activeQuest.itemButton.secureUsedItem == "item:777",
-    "quest item button did not retain the inherited item action")
-activeQuest.itemButton.OnEnter(activeQuest.itemButton)
-assert(GameTooltip.shown and GameTooltip.owner == activeQuest.itemButton and GameTooltip.item == 42,
-    "the quest item button did not show its item tooltip")
-activeQuest.itemButton.OnLeave(activeQuest.itemButton)
-assert(not GameTooltip.shown, "leaving the quest item button kept its tooltip")
-activeQuest.itemButton.OnClick(activeQuest.itemButton, "RightButton")
-assert(lastMenu.title == "A New Hope" and activeQuest.itemButton.secureUsedItem == "item:777",
-    "quest item right-click must open the parent quest menu")
-stoppedQuest = nil
-shiftDown = true
-activeQuest.itemButton.secureUsedItem = nil
-activeQuest.itemButton.OnClick(activeQuest.itemButton, "LeftButton")
-assert(stoppedQuest == 42 and not activeQuest.itemButton.secureUsedItem,
-    "Shift-left-click on the quest item must untrack instead of using it")
-shiftDown = false
-questItemLink = "item:778"
-tracker.context.events.QUEST_LOG_UPDATE(tracker, "QUEST_LOG_UPDATE")
-Drain()
-activeQuest = tracker.rows["entry:quests:42"]
-assert(activeQuest.itemButton:GetAttribute("item1") == "item:778",
-    "a quest item link change with the same icon kept the stale action")
+do
+    local button = activeQuest.itemButton
+    local previousLock, originalIndex = InCombatLockdown, C_QuestLog.GetLogIndexForQuestID
+    InCombatLockdown = function() return combatLocked end
+    local function Press(mouse)
+        if button.OnMouseDown then button:OnMouseDown(mouse) end
+        if button.OnMouseUp then button:OnMouseUp(mouse) end
+        for _, when in ipairs(button.registeredClicks) do
+            if when == "AnyUp" or when == mouse .. "Up" then button:OnClick(mouse) end
+        end
+    end
+    combatLocked = true
+    Press("LeftButton")
+    assert(button.usedIndex == 42 and button.uses == 1, "combat click did not use this row's quest item")
+    combatLocked = false
+    assert(button.template == "QuestObjectiveItemButtonTemplate" and button.OnClick == button.inheritedClick)
+    assert(not button.OnUpdate and not button.Cooldown.mouse and button.mouse)
+    button:OnEnter()
+    assert(GameTooltip.shown and GameTooltip.owner == button and GameTooltip.item == 42)
+    button:OnLeave()
+    assert(not GameTooltip.shown, "leaving the quest item button kept its tooltip")
+    Press("RightButton")
+    assert(lastMenu.title == "A New Hope" and button.uses == 1, "item right-click must only open the quest menu")
+    stoppedQuest, shiftDown = nil, true
+    Press("LeftButton")
+    assert(stoppedQuest == 42 and button.uses == 1, "Shift-left-click must only untrack")
+    shiftDown, modifiedWatchClick, stoppedQuest = false, true, nil
+    Press("LeftButton")
+    assert(stoppedQuest == 42 and button.uses == 1, "custom quest watch key used the item")
+    modifiedWatchClick = false
+    button:OnMouseDown("LeftButton")
+    C_QuestLog.GetLogIndexForQuestID = function() end
+    button:OnMouseUp("LeftButton")
+    assert(not button.registeredClicks[1], "the quest was removed between press and release")
+    C_QuestLog.GetLogIndexForQuestID = function(id) assert(id == 42) return 43 end
+    Press("LeftButton")
+    assert(button.usedIndex == 43 and button.uses == 2, "stale log index after quest log reorder")
+    questItemLink = "item:778"
+    Press("LeftButton")
+    assert(button.uses == 2, "the native action used an item different from the one on screen")
+    C_QuestLog.GetLogIndexForQuestID = function() end
+    Press("LeftButton")
+    assert(button.uses == 2, "abandoned quest still had a click action")
+    InCombatLockdown, C_QuestLog.GetLogIndexForQuestID = previousLock, originalIndex
+    tracker.context.events.QUEST_LOG_UPDATE(tracker, "QUEST_LOG_UPDATE")
+    Drain()
+    activeQuest = tracker.rows["entry:quests:42"]
+    button = activeQuest.itemButton
+    Press("LeftButton")
+    assert(button.itemLink == "item:778" and button.usedIndex == 42 and button.uses == 3,
+        "an updated quest item with the same icon kept the stale action")
+end
 clock = 101
 Drain()
 assert(activeQuest.timer.text == "1:29", "visible quest timer must update without rebuilding rows")

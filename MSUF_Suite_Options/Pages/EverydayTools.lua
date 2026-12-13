@@ -23,6 +23,10 @@ function P.BuildEverydayToolActions(ctx, body, id, section, y, width)
         if not P.Combat() and owner and owner.active then owner:Open() end
     end, function() return not P.Combat() and S.instances[id] and S.instances[id].active == true end,
         P.Meta(P.catalog[id].page, id, "action.open", "action", section))
-    P.Text(body, "Enable this helper above to open its tools.", 16, y - 28, width, P.T.colors.muted)
+    local hint = P.Text(body, "Enable this helper above to open its tools.", 16, y - 28, width, P.T.colors.muted)
+    P.M.TrackRefresh(ctx, function()
+        local active = S.instances[id] and S.instances[id].active == true
+        hint:SetShown(not active)
+    end)
     return y - 55
 end

@@ -59,11 +59,11 @@ B.Module("flightTimer", {
     editElement = "flight",
 })
 -- displayStyle: the card it always was (route, stops, time, status and the
--- landing button) or one slim Timer bar (destination, time and a fill the
--- client runs); FlightTimer.lua draws both.
+-- landing button) a slim Timer bar or a complete travel preset.
+-- The two travel layouts share the native timed bar without taking the XP slot.
 B.Section("flightTimer", "flight_route", "Flight Route Timer", {
     Bool("hideDisplay", "Hide the flight timer"),
-    Choice("displayStyle", "Layout", 1, { "Card", "Timer bar" }),
+    Choice("displayStyle", "Layout", 1, { "Card", "Timer bar", "Modern RPG", "Blizzard Classic" }),
     Bool("showStops", "Show intermediate flight stops", true),
     Bool("routePreview", "Flight route preview in the taxi tooltip", true), Bool("classColor", "Use class color"),
     Number("width", "Width", 340, 180, 700), Number("fontSize", "Font size", 12, 8, 24),
@@ -102,8 +102,11 @@ B.Section("flightTimer", "flight_bar", "Timer bar", {
 do
     local rules = NS.SuiteCatalog.flightTimer.rules
     local card, bar = { key = "displayStyle", values = { [1] = true } }, { key = "displayStyle", values = { [2] = true } }
+    card.values[3], card.values[4] = true, true
     rules.showStops.requiresChoice = card
-    for _, key in ipairs({ "barLook", "barHeight", "barColor", "barTexture", "barSpark", "replaceXPBar" }) do
+    local progress = { key = "displayStyle", values = { [2] = true, [3] = true, [4] = true } }
+    for _, key in ipairs({ "barHeight", "barTexture", "barSpark" }) do rules[key].requiresChoice = progress end
+    for _, key in ipairs({ "barLook", "barColor", "replaceXPBar" }) do
         rules[key].requiresChoice = bar
     end
 end
