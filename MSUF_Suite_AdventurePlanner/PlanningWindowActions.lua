@@ -62,14 +62,24 @@ function W.Menu(_, row, button)
     end)
 end
 
+local function NewCustomNote()
+    W.Edit("New note", "Note title", "", 80, function(value)
+        local name = Plan.Name(value)
+        if not name then return false end
+        EditNote("custom:" .. name:lower(), name, 0)
+        return true
+    end)
+end
+
 local function NoteActions()
-    local actions = { W.Action("Instance note", function() NewNote(false) end, false, "primary"),
+    local actions = { W.Action("New note", NewCustomNote, false, "primary"),
+        W.Action("Instance note", function() NewNote(false) end),
         W.Action("Boss note", function() NewNote(true) end), W.Action("Edit note", function(_, row)
             EditNote(row.key, row.label, row.note.instanceID, row.note.encounterID)
         end, true), W.Action("Delete note", function(_, row) W.Remove("notes", row) end, true, "danger"),
         W.Action("Current / all", function() W.contextOnly = not W.contextOnly W.Refresh() end) }
-    actions[1].enabled = function() return Plan.CanEdit() and Plan.Instance() ~= nil end
-    actions[2].enabled = actions[1].enabled
+    actions[2].enabled = function() return Plan.CanEdit() and Plan.Instance() ~= nil end
+    actions[3].enabled = actions[2].enabled
     return actions
 end
 
@@ -116,11 +126,29 @@ local function BrowseLoot(_, _, window)
         window:SetStatus(S.Text("No loot is available from the current Adventure Guide page."))
         return
     end
+    local function GuideRows()
+        local saved = Plan.Bucket("loot") or {}
+        local out = {}
+        for index, row in ipairs(rows) do
+            local key = row.loot and tostring(row.loot.id)
+            local marked = key and saved[key] ~= nil
+            out[index] = {
+                key = row.key,
+                loot = row.loot,
+                label = marked and (S.Text("[Saved] ") .. row.label) or row.label,
+                detail = row.detail,
+                search = row.search,
+            }
+        end
+        return out
+    end
     S.ToolListWindow.Open(Plan.owner, { title = "Adventure Guide", help = "Select an item to save as a loot goal.",
-        rows = function() return rows end, valid = Plan.CanEdit,
+        rows = GuideRows, valid = Plan.CanEdit,
         actions = { W.Action("Save", function(_, row, picker)
             if Plan.Loot.Save(row.loot) then
-                S.ToolListWindow.Close(Plan.owner)
+                W.Refresh()
+                S.ToolListWindow.Refresh(Plan.owner)
+                picker:SetStatus(S.Text("Saved to loot goals."))
             else
                 picker:SetStatus(S.Text("The loot list is full."))
             end
