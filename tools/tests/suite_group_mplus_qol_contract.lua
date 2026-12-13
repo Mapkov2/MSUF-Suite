@@ -369,6 +369,10 @@ local before = auraReads
 lust.context.events.UNIT_AURA(lust, "UNIT_AURA", "player", { isFullUpdate = false,
     addedAuras = { { spellId = 123 } } })
 assert(auraReads == before, "unrelated aura delta queried lockout auras")
+-- While Ready (no active lockout), secret or non-empty update/removal deltas cannot create a lockout.
+lust.context.events.UNIT_AURA(lust, "UNIT_AURA", "player", { isFullUpdate = false,
+    updatedAuraInstanceIDs = "secret", removedAuraInstanceIDs = "secret" })
+assert(#auraTimers == 0 and auraReads == before, "secret update/removal deltas while Ready queried lockout auras")
 do
     local delta={isFullUpdate=false}
     local callback=lust.context.events.UNIT_AURA

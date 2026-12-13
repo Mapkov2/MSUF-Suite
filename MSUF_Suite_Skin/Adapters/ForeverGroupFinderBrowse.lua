@@ -4,8 +4,13 @@ local _, NS = ...
 -- Its divider template supplies a separate row for each Suite conversation.
 -- Verified against Gethe/wow-ui-source forever 733304dd, Mainline
 -- Blizzard_GroupFinder_VanillaStyle and Blizzard_SharedXML/TreeListDataProvider.lua.
-local Browse = { surfaces = setmetatable({}, { __mode = "k" }) }
+local Browse = {}
 NS.ForeverGroupFinderBrowse = Browse
+if not NS.Client.isForever then
+    function Browse.Disable() end
+    return
+end
+Browse.surfaces = setmetatable({}, { __mode = "k" })
 
 local Safety, Kit = NS.Safety, NS.AdapterKit
 local FOOTER_INSET, HEADER_HEIGHT, OPEN_HEIGHT = 55, 24, 144
@@ -134,7 +139,6 @@ end
 
 local function RefreshRail(state)
     local rail = state.rail
-    local activity = Kit.Path(state.pane, "ActivityDropdown")
     local count = #rail.activities
     rail.previous:SetEnabled(rail.first > 1)
     rail.next:SetEnabled(rail.first + PAGE_SIZE <= count)
@@ -144,7 +148,7 @@ local function RefreshRail(state)
         button:SetShown(item ~= nil)
         if item then
             button:SetText(item.shortName)
-            NS.Surface.SetActive(button, Safety.Read(activity, "ValueIsSelected", item.id) == true)
+            NS.Surface.SetActive(button, rail.filters[item.id] == true)
         end
     end
     rail.frame:SetShown(count > 0)
@@ -158,18 +162,143 @@ local function PageRail(state, direction)
     RefreshRail(state)
 end
 
-local function ToggleActivity(state, button)
+-- The native category responder resets its activity selection and searches
+-- in one call. Shortcuts only inspect the resulting tree. Selecting a match
+-- scrolls to the original row, where Blizzard still owns all group actions.
+local function ClearMatches(rail)
+    if not rail then return end
+    wipe(rail.filters)
+    wipe(rail.matches)
+    rail.provider = nil
+    if rail.results then rail.results.panel:Hide() end
+end
+
+local function Matches(rail, id)
+    local info = C_LFGList.GetSearchResultInfo(id)
+    if not Safety.Public(info) or not info then return end
+    local delisted = Safety.Field(info, "isDelisted")
+    if not Safety.Public(delisted) or delisted then return end
+    local ids = Safety.Field(info, "activityIDs")
+    if not Safety.Public(ids) or type(ids) ~= "table" or not canaccesstable(ids) then return end
+    for _, activityID in ipairs(ids) do
+        if Safety.Public(activityID) and rail.filters[activityID] then return true end
+    end
+end
+
+local function CurrentResults(state)
+    return Safety.Read(Safety.Read(state.box, "GetView"), "GetDataProvider")
+end
+
+local function BrowsingDungeons(state)
     local searching = Safety.Field(state.pane, "searching")
-    if not state.active or not button.activity or NS.IsCombatLocked() or state.suite.ChatLocked()
-        or not Safety.Public(searching) or searching ~= false then return end
-    local category, activity = Kit.Path(state.pane, "CategoryDropdown"), Kit.Path(state.pane, "ActivityDropdown")
-    if Safety.Read(category, "GetValue") ~= DUNGEONS or not Safety.HasMethod(activity, "ValueToggleSelected") then return end
-    activity:ValueToggleSelected(button.activity.id)
-    state.search()
+    return Safety.Public(searching) and searching == false
+        and Safety.Read(Kit.Path(state.pane, "CategoryDropdown"), "GetValue") == DUNGEONS
+end
+
+local function PaintMatches(state, first)
+    if not state.active or NS.IsCombatLocked() or state.suite.ChatLocked() then return end
+    local rail = state.rail
+    local results, count = rail.results, #rail.matches
+    if not BrowsingDungeons(state) or rail.provider ~= CurrentResults(state) then
+        ClearMatches(rail)
+        return RefreshRail(state)
+    end
+    if first < 1 or (first > 1 and first > count) then return end
+    results.first = first
+    results.previous:SetEnabled(first > 1)
+    results.next:SetEnabled(first + PAGE_SIZE <= count)
+    local last = math.min(count, first + PAGE_SIZE - 1)
+    results.title:SetText(count == 0 and LFG_LIST_NO_RESULTS_FOUND or first .. " - " .. last .. " / " .. count)
+    for i, row in ipairs(results.rows) do
+        local id = ResultID(rail.matches[first + i - 1])
+        row:SetShown(id ~= nil)
+        if id then
+            local info = C_LFGList.GetSearchResultInfo(id)
+            local name = Safety.Public(info) and state.suite.PublicText(Safety.Field(info, "leaderName"))
+            row:SetText(name or UNKNOWN)
+        end
+    end
+    results.panel:SetHeight(36 + math.min(count, PAGE_SIZE) * 25)
+    results.panel:Show()
+end
+
+local function PickMatch(state, slot)
+    local rail = state.rail
+    if not state.active or NS.IsCombatLocked() or state.suite.ChatLocked() then return end
+    local node = rail.matches[rail.results.first + slot - 1]
+    local id = ResultID(node)
+    local valid = id and CurrentResults(state) == rail.provider and BrowsingDungeons(state) and Matches(rail, id)
+    ClearMatches(rail)
     RefreshRail(state)
+    if valid then
+        state.box:ScrollToElementData(node, ScrollBoxConstants.AlignCenter, 0, ScrollBoxConstants.NoScrollInterpolation)
+    end
+end
+
+local function CreateMatches(state)
+    local rail = state.rail
+    local panel = Safety.CreateChildFrame("Frame", rail.frame)
+    panel:SetPoint("TOPLEFT", rail.frame, "BOTTOMLEFT", 0, -3)
+    panel:SetPoint("TOPRIGHT", rail.frame, "BOTTOMRIGHT", 0, -3)
+    panel:SetFrameLevel((Safety.Read(state.box, "GetFrameLevel") or 0) + 30)
+    panel:EnableMouse(true)
+    Kit.Ensure(Browse, panel, PANEL)
+    local results = { panel = panel, rows = {} }
+    local function Control(text, x, callback)
+        local button = CreateButton(panel, text, callback)
+        button:SetPoint("TOPRIGHT", x, -5)
+        button:SetSize(22, 22)
+        NS.ControlSkin.ApplyButton(button, Browse.owner, BUTTON)
+        return button
+    end
+    results.close = Control("X", -5, function()
+        ClearMatches(rail)
+        if not NS.IsCombatLocked() then RefreshRail(state) end
+    end)
+    results.next = Control(">", -31, function() PaintMatches(state, results.first + PAGE_SIZE) end)
+    results.previous = Control("<", -57, function() PaintMatches(state, results.first - PAGE_SIZE) end)
+    results.title = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    results.title:SetPoint("RIGHT", results.previous, "LEFT", -5, 0)
+    results.title:SetPoint("LEFT", panel, "TOPLEFT", 8, -16)
+    for slot = 1, PAGE_SIZE do
+        local row = CreateButton(panel, "", function() PickMatch(state, slot) end)
+        row:SetPoint("TOPLEFT", panel, "TOPLEFT", 5, -31 - (slot - 1) * 25)
+        row:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -5, -31 - (slot - 1) * 25)
+        row:SetHeight(23)
+        NS.ControlSkin.ApplyButton(row, Browse.owner, BUTTON)
+        results.rows[slot] = row
+    end
+    return results
+end
+
+local function ToggleActivity(state, button)
+    if not state.active or not button.activity or NS.IsCombatLocked() or state.suite.ChatLocked()
+        or not BrowsingDungeons(state) then return end
+    local rail, id = state.rail, button.activity.id
+    local provider = CurrentResults(state)
+    if provider ~= rail.provider then ClearMatches(rail) end
+    rail.filters[id] = not rail.filters[id] or nil
+    RefreshRail(state)
+    if not next(rail.filters) then return ClearMatches(rail) end
+    rail.provider = provider
+    wipe(rail.matches)
+    if Safety.HasMethod(provider, "EnumerateEntireRange") then
+        for _, node in provider:EnumerateEntireRange() do
+            local result = ResultID(node)
+            if result and Matches(rail, result) then table.insert(rail.matches, node) end
+        end
+    end
+    rail.results = rail.results or CreateMatches(state)
+    PaintMatches(state, 1)
 end
 
 local function PaintRail(rail)
+    if rail.results then
+        local results = rail.results
+        Kit.Ensure(Browse, results.panel, PANEL)
+        for _, button in ipairs({ results.previous, results.next, results.close }) do NS.ControlSkin.ApplyButton(button, Browse.owner, BUTTON) end
+        for _, row in ipairs(results.rows) do NS.ControlSkin.ApplyButton(row, Browse.owner, BUTTON) end
+    end
     NS.ControlSkin.ApplyButton(rail.previous, Browse.owner, BUTTON)
     NS.ControlSkin.ApplyButton(rail.next, Browse.owner, BUTTON)
     for _, button in ipairs(rail.buttons) do NS.ControlSkin.ApplyButton(button, Browse.owner, SHORTCUT) end
@@ -180,7 +309,7 @@ local function CreateRail(state)
     frame:SetPoint("TOPLEFT", 12, -79)
     frame:SetPoint("TOPRIGHT", -12, -79)
     frame:SetHeight(24)
-    local rail = { frame = frame, first = 1, activities = {}, buttons = {} }
+    local rail = { frame = frame, first = 1, activities = {}, buttons = {}, filters = {}, matches = {} }
     local previous = CreateButton(frame, "<", function() PageRail(state, -1) end)
     local nextPage = CreateButton(frame, ">", function() PageRail(state, 1) end)
     previous:SetSize(22, 24)
@@ -220,14 +349,19 @@ end
 
 local function UpdateActivities(state)
     local category = Safety.Read(Kit.Path(state.pane, "CategoryDropdown"), "GetValue")
-    if category ~= DUNGEONS or not state.activities or not state.search then
+    if category ~= DUNGEONS or not state.activities then
+        ClearMatches(state.rail)
         if state.rail then state.rail.frame:Hide() end
         state.activityCategory = nil
         return
     end
     if not state.rail then state.rail = CreateRail(state) end
     local rail = state.rail
+    if rail.results and rail.results.panel:IsShown() then
+        if rail.provider ~= CurrentResults(state) or not BrowsingDungeons(state) then ClearMatches(rail) end
+    end
     if state.activityCategory ~= category or state.refreshActivities then
+        ClearMatches(rail)
         state.activityCategory, state.refreshActivities = category, false
         local activityIDs = state.activities(category)
         wipe(rail.activities)
@@ -251,7 +385,7 @@ local function RefreshWidgets(state, thread)
     local widgets = thread.widgets
     local expanded = state.expanded == thread
     local marker = expanded and "-   " or "+   "
-    widgets.header:SetText(marker .. state.suite.Text("Whisper") .. " · " .. thread.name)
+    widgets.header:SetText(marker .. state.suite.Text("Whisper") .. " - " .. thread.name)
     widgets.body:SetShown(expanded)
     if not expanded then widgets.input:ClearFocus() end
 end
@@ -483,6 +617,7 @@ local function RefreshSelection(state)
 end
 
 local function ClearConversations(state)
+    ClearMatches(state.rail)
     ListenForWhispers(state, false)
     for _, thread in pairs(state.contacts) do ParkThread(state, thread) end
     if NS.IsCombatLocked() then
@@ -516,7 +651,6 @@ local function CreateState(pane, box, dividerType)
     local state = { pane = pane, box = box, suite = NS.SuiteCore(), contacts = {}, markers = {}, recycled = {}, footer = {} }
     state.dividerType = dividerType
     state.activities = NativeFunction("LFGUtil_GetFilteredActivities")
-    state.search = NativeFunction("LFGBrowse_DoSearch")
     for _, key in ipairs({ "SendMessageButton", "GroupInviteButton" }) do
         local button = Kit.Path(pane, key)
         if button then state.footer[button] = {} end
@@ -542,7 +676,10 @@ local function CreateState(pane, box, dividerType)
     state.listener = Safety.CreateChildFrame("Frame", pane)
     state.listener:SetScript("OnEvent", Safety.Isolated(function(_, ...) OnWhisper(state, ...) end))
     Safety.HookScript(box, "OnSizeChanged", state.queue)
-    Safety.HookScript(pane, "OnShow", state.queue)
+    Safety.HookScript(pane, "OnShow", Safety.Isolated(function()
+        state.refreshActivities = true
+        state.queue()
+    end))
     Safety.HookScript(pane, "OnHide", Safety.Isolated(function()
         if state.active then state.clear() end
     end))
@@ -551,7 +688,6 @@ local function CreateState(pane, box, dividerType)
         state.refreshActivities = true
         state.queue()
     end))
-    Kit.HookFunction(Kit.Path(pane, "ActivityDropdown"), "UpdateHeader", state.queue)
     return state
 end
 

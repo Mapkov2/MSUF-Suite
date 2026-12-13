@@ -169,8 +169,11 @@ local function Event(_, event, id, status, old)
         elseif event == "LFG_LIST_SEARCH_RESULT_UPDATED" then
             Data.Drop(id)
             return M.listings:Request()
-        elseif event == "LFG_LIST_SEARCH_FAILED" then Filters.Failed()
-        elseif PARTY_EVENTS[event] then Data.me = nil end
+        elseif event == "LFG_LIST_SEARCH_FAILED" then
+            Filters.Failed()
+        elseif PARTY_EVENTS[event] then
+            Data.me = nil
+        end
         M.job:Request()
     end
 end

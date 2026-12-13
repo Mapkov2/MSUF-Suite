@@ -365,7 +365,13 @@ assert(buttons[who.EditBox] and buttons[who.EditBox].role == "input", "Who searc
 -- These exact controls have parentKeys, but the depth-zero panel pass does
 -- not visit them. Refresh is recognized by the generic pass; the rest need
 -- the Forever adapter. Their semantic Icon regions must remain visible.
-for _, control in ipairs({ browse.CategoryDropdown, browse.ActivityDropdown, browse.OptionsButton, browse.RefreshButton,
+for _, control in ipairs({ browse.CategoryDropdown, browse.ActivityDropdown, browse.OptionsButton }) do
+    local passive = surfaces[control] and surfaces[control].spec
+    assert(not buttons[control] and passive and passive.interactive == false and passive.motion == false,
+        "protected browse dropdown entered the general button/menu callback path")
+    assert(not faded[control.Icon] and faded[control.Background], "passive skin lost the icon or left native background")
+end
+for _, control in ipairs({ browse.RefreshButton,
     browse.SendMessageButton, browse.GroupInviteButton, who.WhoSearch,
     _G.LFGListingFrame.BackButton, _G.LFGListingFrame.PostButton,
     _G.LFGListingFrame.GroupRoleButtons.RolePollButton,
@@ -533,6 +539,9 @@ namespace.SuiteCore = function()
     }
 end
 namespace.Print = function() end
+local inaccessible = { 31 }
+canaccesstable = function(ids) return ids ~= inaccessible end
+groups[1].activityIDs, groups[2].activityIDs = { 31, 37 }, { 38 }
 local category, chosenActivity, searches = 2, nil, 0
 C_LFGList = {
     GetSearchResultInfo = function(id) return groups[id] end,
@@ -648,6 +657,7 @@ local function NativeLayout(provider)
 end
 local function Provider(ids)
     local provider = { nodes = {}, byID = {} }
+    function provider:EnumerateEntireRange() return ipairs(self.nodes) end
     function provider:FindElementDataByPredicate(predicate)
         for _, node in ipairs(self.nodes) do if predicate(node) then return node end end
     end
@@ -689,8 +699,64 @@ state.rail.next.scripts.OnClick()
 assert(state.rail.buttons[1].text == "D37" and not state.rail.next.enabled, "paging missed later dungeons")
 state.rail.buttons[1].scripts.OnClick(state.rail.buttons[1])
 Drain()
-assert(chosenActivity == 37 and searches == 1 and surfaces[state.rail.buttons[1]].active, "the shortcut missed the native filter")
+assert(not chosenActivity and searches == 0, "shortcut changed Blizzard selection or called protected search")
+local rail = state.rail
+assert(not hooks[browse.ActivityDropdown] and not hooks[browse.CategoryDropdown], "native search menus were hooked")
+assert(surfaces[rail.buttons[1]].active and #rail.matches == 1 and rail.matches[1] == provider.byID[1],
+    "shortcut missed a listing with multiple dungeon IDs")
+rail.buttons[2].scripts.OnClick(rail.buttons[2])
+assert(#rail.matches == 2, "multiple local dungeon filters should include either activity")
+box.ScrollToElementData = function(self, node)
+    assert(not rail.results.panel:IsShown(), "navigation began while local matches were still active")
+    self.scrolledTo = node
+end
+rail.results.rows[2].scripts.OnClick(rail.results.rows[2])
+assert(box.scrolledTo == provider.byID[2] and not rail.results.panel:IsShown(), "result did not return to native list")
+browse.searching = true
+rail.buttons[1].scripts.OnClick(rail.buttons[1])
+assert(not rail.results.panel:IsShown(), "shortcut ran during a native search")
+browse.searching = false
+rail.buttons[1].scripts.OnClick(rail.buttons[1])
+category = 1
+browse:UpdateButtonState()
+Drain()
+assert(not rail.frame:IsShown() and not next(rail.filters) and not rail.results.panel:IsShown(),
+    "native category change kept stale local results")
+category = 2
+browse:UpdateButtonState()
+Drain()
+assert(rail.frame:IsShown() and searches == 0 and not chosenActivity, "native category search was reentered")
 
+LFG_LIST_NO_RESULTS_FOUND = "No results"
+rail.previous.scripts.OnClick()
+rail.buttons[2].scripts.OnClick(rail.buttons[2])
+assert(rail.results.title.text == LFG_LIST_NO_RESULTS_FOUND and not rail.results.rows[1]:IsShown(),
+    "no matching dungeons showed stale listings")
+rail.results.close.scripts.OnClick()
+local original = provider
+for id = 3, 9 do groups[id] = { activityIDs = { 31 }, leaderName = "Member" .. id } end
+groups[9].isDelisted = true
+groups[10] = { activityIDs = inaccessible }
+view.provider = Provider({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 })
+rail.buttons[1].scripts.OnClick(rail.buttons[1])
+assert(#rail.matches == 7 and rail.results.next.enabled, "pagination included a delisted or inaccessible group")
+locked = true
+rail.results.next.scripts.OnClick()
+assert(rail.results.first == 1, "restricted chat exposed a second page")
+locked = false
+rail.results.next.scripts.OnClick()
+assert(rail.results.rows[1].text == "Member8" and not rail.results.rows[2]:IsShown(), "page rollover kept old rows")
+view.provider = original
+box.scrolledTo = nil
+rail.results.rows[1].scripts.OnClick()
+assert(not box.scrolledTo and not rail.results.panel:IsShown(), "stale search provider scrolled a recycled result")
+rail.buttons[1].scripts.OnClick(rail.buttons[1])
+browse.searching = true
+browse:UpdateButtonState()
+Drain()
+assert(not rail.results.panel:IsShown() and not next(rail.filters), "search restart kept a stale results popup")
+browse.searching = false
+assert(not chosenActivity and searches == 0, "local filtering reached native search")
 SelectResult(1)
 local first = assert(state.contacts["example-realm"])
 assert(first.node.parent == provider.byID[1] and first.widgets.panel:GetParent() == visible[first.node],

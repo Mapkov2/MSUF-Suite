@@ -5,25 +5,40 @@ local _, NS = ...
 -- category IDs, result rows, scripts, and secure listing controls intact.
 -- Mainline templates and native selection lifecycle checked against
 -- Gethe/wow-ui-source forever 733304dd (1.60.1.71346).
-local ForeverGroupFinder = {
-    active = false,
-    hooks = {},
-    scrollBoxes = setmetatable({}, { __mode = "k" }),
-    surfaces = setmetatable({}, { __mode = "k" }),
-    bands = setmetatable({}, { __mode = "k" }),
-    categoryEdges = setmetatable({}, { __mode = "k" }),
-    selectionHooks = setmetatable({}, { __mode = "k" }),
-    rows = setmetatable({}, { __mode = "k" }),
-}
+local OWNER = "blizzardWindows:forever-group-finder"
+local ForeverGroupFinder = { active = false, owner = OWNER }
 NS.ForeverGroupFinder = ForeverGroupFinder
-
 local Safety = NS.Safety
+
+-- The listing tree and its scrollbar are owned by Blizzard, including all
+-- disclosure layout, recycling, scrolling, and selection.
+function ForeverGroupFinder.IsActivityList(target)
+    if not NS.Client.isForever or not Safety.Public(target) or target == nil then return false end
+    local listing = Safety.Field(_G, "LFGListingFrame")
+    if not Safety.Public(listing) then return false end
+    local activity = Safety.Field(listing, "ActivityView")
+    if not Safety.Public(activity) then return false end
+    local box, bar = Safety.Field(activity, "ScrollBox"), Safety.Field(activity, "ScrollBar")
+    return Safety.Public(box) and target == box or Safety.Public(bar) and target == bar
+end
+
+if not NS.Client.isForever then
+    function ForeverGroupFinder.Apply() return true, "disabled" end
+    ForeverGroupFinder.Disable = ForeverGroupFinder.Apply
+    return ForeverGroupFinder
+end
+ForeverGroupFinder.hooks = {}
+ForeverGroupFinder.scrollBoxes = setmetatable({}, { __mode = "k" })
+ForeverGroupFinder.surfaces = setmetatable({}, { __mode = "k" })
+ForeverGroupFinder.bands = setmetatable({}, { __mode = "k" })
+ForeverGroupFinder.categoryEdges = setmetatable({}, { __mode = "k" })
+ForeverGroupFinder.selectionHooks = setmetatable({}, { __mode = "k" })
+ForeverGroupFinder.rows = setmetatable({}, { __mode = "k" })
+
 local Kit = NS.AdapterKit
 local Browse = NS.ForeverGroupFinderBrowse
 
 local ADDON = "Blizzard_GroupFinder_VanillaStyle"
-local OWNER = "blizzardWindows:forever-group-finder"
-ForeverGroupFinder.owner = OWNER
 local ROOT_MODE = {
     role = "shell", maxDepth = 0, maxNodes = 1,
     childSurfaces = false, registerDynamicRows = false,
@@ -90,8 +105,11 @@ local INPUT_MODE = {
     childSurfaces = false, registerDynamicRows = false,
     allowImplicitProtected = true,
 }
-local BROWSE_CONTROLS = {
-    "CategoryDropdown", "ActivityDropdown", "RefreshButton", "OptionsButton",
+-- A category pick rebuilds both menus before the protected search. Keep
+-- their native state, menu descriptions, callbacks and input scripts intact.
+local BROWSE_FILTERS = { "CategoryDropdown", "ActivityDropdown", "OptionsButton" }
+local BROWSE_FILTER_SPEC = {
+    role = "button", radius = 4, inset = 1, interactive = false, motion = false,
 }
 -- The role strip's background has no parentKey, so it is found by its atlas.
 local ROLE_BACKGROUND_ATLAS = "groupfinder-roles-background"
@@ -118,18 +136,6 @@ local function CanPaintTarget(target)
         if protected and not explicit then RequestRefresh() end
     end
     return false
-end
-
--- The listing tree and its scrollbar are owned by Blizzard, including all
--- disclosure layout, recycling, scrolling, and selection.
-function ForeverGroupFinder.IsActivityList(target)
-    if not NS.Client.isForever or not Safety.Public(target) or target == nil then return false end
-    local listing = Safety.Field(_G, "LFGListingFrame")
-    if not Safety.Public(listing) then return false end
-    local activity = Safety.Field(listing, "ActivityView")
-    if not Safety.Public(activity) then return false end
-    local box, bar = Safety.Field(activity, "ScrollBox"), Safety.Field(activity, "ScrollBar")
-    return Safety.Public(box) and target == box or Safety.Public(bar) and target == bar
 end
 
 local function Fade(region)
@@ -425,10 +431,14 @@ end
 
 local function SkinControls(listing, browse, who)
     SkinRoleButtons(listing)
-    for index = 1, #BROWSE_CONTROLS do
-        local key = BROWSE_CONTROLS[index]
-        SkinButton(browse[key], key:find("Dropdown", 1, true) and FILTER_SPEC or BUTTON_SPEC)
+    for _, key in ipairs(BROWSE_FILTERS) do
+        local control = browse[key]
+        if control and CanPaintTarget(control) and Kit.Ensure(ForeverGroupFinder, control, BROWSE_FILTER_SPEC) then
+            Fade(control.Background)
+            Fade(Safety.Call(control, "GetNormalTexture"))
+        end
     end
+    SkinButton(browse.RefreshButton)
     SkinFooter(browse, browse.SendMessageButton, browse.GroupInviteButton)
     SkinFooter(listing, listing.BackButton, listing.PostButton)
     SkinButton(Kit.Path(listing, "GroupRoleButtons", "RolePollButton"))
