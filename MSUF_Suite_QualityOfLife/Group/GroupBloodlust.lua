@@ -202,7 +202,7 @@ end
 -- such secret buffs, and each one used to read every lockout spell. A field
 -- the delta leaves out is nil, which is never secret.
 local function TouchesLockout(ids, tracked, unknown)
-    if ids == nil then return false end
+    if not (tracked or unknown) or ids == nil then return false end
     if IsSecret(ids) or type(ids) ~= "table" then return true end
     -- An unreadable lockout instance cannot be matched to updates/removals,
     -- but an added-only delta can still be excluded by its public spells.
