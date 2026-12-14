@@ -87,7 +87,7 @@ def main():
         "bar1ValueClassColor": False,
     })
     # The tracker starts below the map and compact information strip.
-    set_values(entries[b"objectives"], {"x": -20, "y": -380, "width": 340})
+    set_values(entries[b"objectives"], {"x": -20, "y": -380, "width": 340, "showRaid": True})
 
     micro = skin[b"payload"][b"icons"][b"microMenu"]
     set_values(micro, {

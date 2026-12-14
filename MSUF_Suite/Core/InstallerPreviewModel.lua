@@ -10,7 +10,7 @@ local WIDTH, HEIGHT = 2560, 1440
 local POINT_INDEX = { TOPLEFT = 1, TOP = 2, TOPRIGHT = 3, LEFT = 4, CENTER = 5,
     RIGHT = 6, BOTTOMLEFT = 7, BOTTOM = 8, BOTTOMRIGHT = 9 }
 local SLANT_ROOT = "Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\Masks\\slanted_bar_"
-local SLANT_SUFFIX = { RIGHT_UP = "_right_up", LEFT_DOWN = "_left_down", BOTH_UP = "_both_up" }
+local SLANT_SUFFIX = { RIGHT_UP = "_right_up", LEFT_UP = "_left_up", LEFT_DOWN = "_left_down", BOTH_UP = "_both_up" }
 
 local function Number(value, fallback)
     return Suite.Finite(value) and value or fallback
@@ -37,6 +37,7 @@ local function Add(scene, key, label, x, y, width, height, kind, config)
         or key:match("^w%d") and "damageMeter" or key == "quests" and "objectives"
         or (key == "cooldowns" or key == "utilityCooldowns" or key == "defensiveCooldowns"
             or key == "externalCooldowns") and "cooldownManager"
+        or (key == "playerAuras" or key == "playerDebuffs") and "playerAuras"
         or key == "minimap" and "minimap"
         or key == "compass" and "navigationHUD" or key == "buffReminders" and "buffReminders"
         or key == "actions" and "actionTracker" or key == "battleRes" and "battleRes"
@@ -73,7 +74,11 @@ local function TargetOfTarget(scene, frames)
         local width = Number(companion.width, 138)
         local fraction = companion.point == "TOP" and .5 or 1
         local x = target.x + (target.width - width) * fraction + Number(companion.offsetX, 0)
-        local rect = Add(scene, "targettarget", "Target of Target", x, target.y + target.height - Number(companion.offsetY, -68),
+        local y = target.y + target.height - Number(companion.offsetY, -68)
+        if companion.point == "BOTTOMLEFT" and companion.relativePoint == "BOTTOMRIGHT" then
+            x, y = target.x + target.width + companion.offsetX, y - companion.height
+        end
+        local rect = Add(scene, "targettarget", "Target of Target", x, y,
             width, Number(companion.height, 16), "bar", companion)
         rect.fillColor = Suite.InstallerFrameColors.HealthFill(frames, "unit", companion)
     end
@@ -144,7 +149,8 @@ local function Frames(scene, frames)
                 + (Number(config.offsetX or config.x, 0) + dx) * factor,
                 originY + origin[2] * originHeight - anchor[2] * height - (Number(config.offsetY or config.y, 0) + dy) * factor,
                 width, height, "bar", config)
-            local reaction = scene.layout == "wayfarer" and not scene.keepFrames
+            local reaction = (scene.layout == "yulu" or scene.layout == "wayfarer"
+                or scene.layout == "glow" or scene.layout == "cinematic") and not scene.keepFrames
                 and (entry[1] == "target" or entry[1] == "boss") and "enemy"
             rect.fillColor = Suite.InstallerFrameColors.HealthFill(frames, "unit", config, reaction)
             if entry[1] == "player" then playerRect = rect end
@@ -158,19 +164,22 @@ end
 
 local ACTION_BARS = { 1, 2, 3, 4, 5 }
 local WAYFARER_ACTION_BARS = { 1, 2, 3, 4, 5, 11, 12 }
+local NEXUS_ACTION_BARS = { 1, 2, 11, 12 }
 local MODERN_ACTION_BARS = { 1, 2, 3, 4, 5, 12 }
 local function ActionBars(scene, config)
     if not config or config.enabled == false then return end
-    local rowsToShow = scene.layout == "wayfarer" and WAYFARER_ACTION_BARS
+    local rowsToShow = (scene.layout == "yulu" or scene.layout == "wayfarer" or scene.layout == "glow" or scene.layout == "cinematic") and WAYFARER_ACTION_BARS
+        or scene.layout == "nexus" and NEXUS_ACTION_BARS
         or scene.layout == "modernDark" and MODERN_ACTION_BARS or ACTION_BARS
     for _, index in ipairs(rowsToShow) do
         local prefix = "bar" .. index
-        if config[prefix .. "Visibility"] ~= Suite.ActionBarEnum.VISIBILITY.NEVER then
+        if config[prefix .. "Visibility"] ~= Suite.ActionBarEnum.VISIBILITY.NEVER
+            and not (Suite.InstallerLayout.IsCompact(scene.layout) and index > 2) then
             local count = max(1, Number(config[prefix .. "Buttons"], 12))
             local columns, rows = Suite.ActionBarGrid(count, Number(config[prefix .. "Rows"], 1),
                 config[prefix .. "Vertical"])
             local size, gap = Number(config[prefix .. "Size"], 40), Number(config[prefix .. "Spacing"], 2)
-            local buttonHeight = config.buttonShape == Suite.ActionBarEnum.BUTTON_SHAPE.SQUARE
+            local buttonHeight = not config[prefix .. "RoundButtons"] and config.buttonShape == Suite.ActionBarEnum.BUTTON_SHAPE.SQUARE
                 and math.floor(size * Number(config[prefix .. "HeightPercent"], 100) / 100 + .5) or size
             local width, height = columns * size + (columns - 1) * gap, rows * buttonHeight + (rows - 1) * gap
             local label = index == 12 and "Pet bar" or index == 11 and "Stance bar" or "Action bars"
@@ -194,14 +203,19 @@ local function PresetBossStack(scene, general, color)
     local castHeight = Number(general.bossCastbarHeight, 12)
     for index = 1, 5 do
         local key, y = "boss" .. index, first.y - (index - 1) * spacing
+        local x = first.x
+        if first.config.bossLayoutMode == "HORIZONTAL_RIGHT" then
+            x = x + (index - 1) * (first.width + math.max(0, math.abs(spacing) - first.height))
+            y = first.y
+        end
         if index > 1 then
-            local boss = Add(scene, key, first.label, first.x, y, first.width, first.height, "bar", first.config)
+            local boss = Add(scene, key, first.label, x, y, first.width, first.height, "bar", first.config)
             boss.fillColor = first.fillColor
         end
         if general.enableBossCastbar and not general.bossCastbarDetached then
             local width = general.bossCastbarMatchWidth == "unitframe" and first.width
                 or Number(general.bossCastbarWidth, first.width)
-            local cast = Add(scene, key .. "Cast", first.label, first.x + Number(general.bossCastbarOffsetX, 0),
+            local cast = Add(scene, key .. "Cast", first.label, x + Number(general.bossCastbarOffsetX, 0),
                 y + first.height + 3 - Number(general.bossCastbarOffsetY, 0), width, castHeight, "bar", general)
             cast.fillColor, cast.castOwner = color, first.config
         end
@@ -222,20 +236,28 @@ end
 
 local function PresetCastbars(scene, frames)
     local general = frames and frames.general
-    if (scene.layout ~= "wayfarer" and scene.layout ~= "modernDark") or scene.keepFrames or not general then return end
+    if scene.keepFrames or not general then return end
+    local compact = Suite.InstallerLayout.IsCompact(scene.layout)
+    local raid = scene.layout == "preMidnight"
+    local blizzard = scene.layout == "blizzard"
+    if not compact and not raid and not blizzard and scene.layout ~= "wayfarer"
+        and scene.layout ~= "yulu" and scene.layout ~= "modernDark" and scene.layout ~= "nexus"
+        and scene.layout ~= "glow" and scene.layout ~= "cinematic" then return end
     local color = ColorHex(Number(general.castbarInterruptibleR, .78),
         Number(general.castbarInterruptibleG, .53), Number(general.castbarInterruptibleB, .24))
-    for _, unit in ipairs({ "player", "target" }) do
+    for _, unit in ipairs({ "player", "target", "focus" }) do
         local owner = scene[unit]
-        local name = unit == "player" and "Player" or "Target"
+        local name = unit == "player" and "Player" or unit == "focus" and "Focus" or "Target"
         local prefix = "castbar" .. name
-        if scene.layout == "wayfarer" and unit == "player" and owner and general.enablePlayerCastbar
+        if (compact or scene.layout == "wayfarer" or scene.layout == "nexus" or scene.layout == "glow" or scene.layout == "cinematic")
+            and unit == "player" and owner and general.enablePlayerCastbar
             and general.castbarPlayerDetached and not general.castbarPlayerAnchorToUtility then
-            WayfarerSwings(scene, frames.swingTimers)
+            if scene.layout == "wayfarer" then WayfarerSwings(scene, frames.swingTimers) end
             local rect = Place(scene, "playerCast", owner.label, 5, general.castbarPlayerOffsetX,
                 general.castbarPlayerOffsetY, general.castbarPlayerBarWidth, general.castbarPlayerBarHeight, "bar", general)
-            rect.fillColor, rect.castOwner = color, owner.config
-        elseif owner and general["enable" .. name .. "Castbar"] and not general[prefix .. "Detached"] then
+            rect.fillColor, rect.castOwner = scene.layout == "nexus" and "e5ba44" or color, owner.config
+        elseif owner and general["enable" .. name .. "Castbar"] and not general[prefix .. "Detached"]
+            and not (unit == "player" and general.castbarPlayerAnchorToUtility) then
             local height = Number(general[prefix .. "BarHeight"], 18)
             local width = general[prefix .. "MatchWidth"] == "unitframe" and owner.width
                 or Number(general[prefix .. "BarWidth"], owner.width)
@@ -267,11 +289,14 @@ local function ModernAuraRow(scene, unit, kind, rect, aura, shared)
 end
 
 local MODERN_AURA_UNITS = { "player", "target", "boss", "boss2", "boss3", "boss4", "boss5" }
-local function ModernAuraRows(scene, frames)
-    if scene.layout ~= "modernDark" or scene.keepFrames or not frames or not frames.auras3 then return end
+local DECK_AURA_UNITS = { "pet", "focus" }
+local function PresetAuraRows(scene, frames)
+    local keys = scene.layout == "deck" and DECK_AURA_UNITS
+        or (scene.layout == "modernDark" or scene.layout == "glow" or scene.layout == "cinematic") and MODERN_AURA_UNITS
+    if not keys or scene.keepFrames or not frames or not frames.auras3 then return end
     local units = frames.auras3.perUnit
     if not units then return end
-    for _, unit in ipairs(MODERN_AURA_UNITS) do
+    for _, unit in ipairs(keys) do
         local rect, owner = scene[unit], units[unit == "boss" and "boss1" or unit]
         if rect and owner and owner.layout and owner.layoutShared then
             ModernAuraRow(scene, unit, "buff", rect, owner.layout, owner.layoutShared)
@@ -300,12 +325,12 @@ end
 
 local function WayfarerShapes(scene, frames)
     local bars = frames and frames.bars
-    if scene.layout ~= "wayfarer" or scene.keepFrames or not bars or bars.slantedBarsEnabled ~= true then return end
+    if (scene.layout ~= "wayfarer" and scene.layout ~= "cinematic") or scene.keepFrames or not bars or bars.slantedBarsEnabled ~= true then return end
     for _, rect in ipairs(scene) do
         local config, cast = rect.castOwner or rect.config, rect.castOwner ~= nil
         local allowed = cast and bars.slantedCastbars or rect.kind == "grid" and bars.slantedGroupFrames
             or rect.kind == "bar" and not cast and bars.slantedUnitFrames
-        if allowed and config and (cast or config.frameBarShape == "SLANTED") then
+        if allowed and config and not rect.key:find("Portrait", 1, true) and (cast or config.frameBarShape == "SLANTED") then
             local suffix = SLANT_SUFFIX[config.slantedBarDirection or bars.slantedBarDirection]
             if suffix then
                 rect.barMask = SLANT_ROOT .. "mask" .. suffix .. ".png"
@@ -330,14 +355,29 @@ local function ChatTop(config)
     return config.hideTabArt and 0 or Number(config.padding, 0)
 end
 
-local function WayfarerReminders(scene, reminders)
-    if scene.layout == "wayfarer" and reminders and reminders.enabled and reminders.point == 3 then
+local function ReminderRow(scene, reminders)
+    if reminders and reminders.enabled and (reminders.point == 3 or reminders.point == 2) then
         local count, size, gap = min(4, reminders.columns), reminders.size, reminders.spacing
-        local row = Place(scene, "buffReminders", "Buff reminders", POINT_INDEX.TOPLEFT,
+        local anchor = reminders.point == 2 and POINT_INDEX.TOP or POINT_INDEX.TOPLEFT
+        local row = Place(scene, "buffReminders", "Buff reminders", anchor,
             reminders.x, reminders.y, count * size + (count - 1) * gap, size, "icons", reminders)
         row.count, row.columns, row.rows = count, count, 1
         row.iconWidth, row.iconHeight, row.gap = size, size, gap
     end
+end
+
+local function PlayerAuraRow(scene, a, debuff)
+    local map, gap = scene.minimap, a.spacing
+    local count = min(a.perRow, debuff and 2 or 5)
+    local w, h = debuff and a.debuffIconWidth or a.iconWidth, debuff and a.debuffIconHeight or a.iconHeight
+    local width = count * w + (count - 1) * gap
+    local right = map.x + a.x + (debuff and a.debuffX or -15)
+    if a.growRight then right = right - (a.perRow - count) * (w + gap) end
+    local top = map.y - a.y + (debuff and a.debuffOffset or 0)
+    local row = Add(scene, debuff and "playerDebuffs" or "playerAuras", debuff and "Player debuffs" or "Player buffs",
+        right - width, top, width, h, "icons", a)
+    row.count, row.columns, row.rows = count, count, 1
+    row.iconWidth, row.iconHeight, row.gap = w, h, gap
 end
 
 local function Panels(scene, modules)
@@ -351,7 +391,7 @@ local function Panels(scene, modules)
         rect.fillColor = navigation.accentColor
         if navigation.compassStyle == 2 then rect.compassArt = Suite.Compass.ornament end
     end
-    WayfarerReminders(scene, modules.buffReminders)
+    ReminderRow(scene, modules.buffReminders)
     local experience = modules.xpBar
     if experience and experience.enabled == true then
         local scale = Number(experience.scale, 100) / 100
@@ -472,11 +512,106 @@ local function PreMidnightUtility(scene, frames, config)
         Number(general.castbarInterruptibleG, .53), Number(general.castbarInterruptibleB, .24))
 end
 
+local function NexusDetails(scene, frames, modules)
+    PreMidnightUtility(scene, frames, modules.cooldownManager)
+    if not frames or scene.keepFrames then return end
+    for _, key in ipairs({ "player", "target", "focus", "boss" }) do
+        local frame = scene[key]
+        if frame and frame.config.portraitMode ~= "OFF" then
+            local size = frame.config.portraitSizeOverride or frame.height
+            local x = key == "player" and frame.x - size or frame.x + frame.width
+            local y = frame.y
+            if scene.layout == "glow" or scene.layout == "cinematic" then
+                x = frame.x + (frame.width - size) / 2 + frame.config.portraitOffsetX
+                y = frame.y + (frame.height - size) / 2 - frame.config.portraitOffsetY
+            end
+            local portrait = Add(scene, key .. "Portrait", frame.label, x, y, size, size, "bar", frame.config)
+            if scene.layout == "glow" or scene.layout == "cinematic" then
+                portrait.barMask = "Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\Masks\\circle_mask.tga"
+                portrait.barEdge = "Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\Borders\\msuf_portrait_ring_circle.tga"
+            end
+            portrait.fillColor = "464b55"
+        end
+    end
+    local player = scene.player
+    if player and player.config.powerBarDetached and player.config.showPowerBar ~= false then
+        local p = player.config
+        local power = Add(scene, "playerPower", "Resources",
+            player.x + (player.width - p.detachedPowerBarWidth) / 2 + p.detachedPowerBarOffsetX,
+            player.y + player.height - p.detachedPowerBarOffsetY, p.detachedPowerBarWidth,
+            p.detachedPowerBarHeight, "bar", p)
+        power.fillColor = "1668bf"
+    end
+    local party = frames.gf_party
+    if party and party.enabled and not scene.raid then
+        local count = party.showPlayer == false and 4 or 5
+        local height = count * party.height + (count - 1) * party.spacing
+        local group = Place(scene, "party", "Party", POINT_INDEX[party.point] or 4, party.offsetX, party.offsetY, party.width, height, "grid", party)
+        group.columns, group.rows, group.count = 1, count, count
+        group.cellWidth, group.cellHeight, group.gap = party.width, party.height, party.spacing
+        group.fillColor = Suite.InstallerFrameColors.HealthFill(frames, "group", party)
+    end
+end
+
+local function RaidGrid(scene, frames, count)
+    if scene.keepFrames or not frames then return end
+    local g = count == 20 and frames.gf_mythicraid
+    if not g or not g.enabled then g = frames.gf_raid end
+    if not g or not g.enabled then return end
+    local cols, rows = g.unitsPerColumn, math.ceil(count / g.unitsPerColumn)
+    if g.growth == "DOWN" then rows, cols = cols, rows end
+    local w, h = cols * (g.width + g.spacing) - g.spacing, rows * (g.height + g.spacing) - g.spacing
+    local row = Place(scene, "raid", "Raid", POINT_INDEX[g.anchorPoint or g.point], g.offsetX, g.offsetY, w, h, "grid", g)
+    row.columns, row.rows, row.count, row.gap = cols, rows, count, g.spacing
+    row.cellWidth, row.cellHeight = g.width, g.height
+    row.fillColor = Suite.InstallerFrameColors.HealthFill(frames, "group", g)
+end
+
+local function PanelParty(scene, frames)
+    if scene.keepFrames or not frames then return end
+    local p = frames.gf_party
+    if scene.raid or not p or not p.enabled then return end
+    local count = p.showPlayer and 5 or 4
+    local columns, rows = count, 1
+    if p.growth == "DOWN" or p.growth == "UP" then columns, rows = 1, count end
+    local row = Place(scene, "party", "Party", POINT_INDEX[p.point] or 5, p.offsetX, p.offsetY,
+        columns * (p.width + p.spacing) - p.spacing, rows * (p.height + p.spacing) - p.spacing, "grid", p)
+    row.columns, row.rows, row.count = columns, rows, count
+    row.cellWidth, row.cellHeight, row.gap = p.width, p.height, p.spacing
+    row.fillColor = Suite.InstallerFrameColors.HealthFill(frames, "group", p)
+end
+
+local function GroupPreview(scene, frames, count)
+    local layout = scene.layout
+    if count == 20 or count == 40 then
+        RaidGrid(scene, frames, count)
+    elseif layout == "wayfarer" and count == nil then
+        WayfarerRaid(scene, frames)
+    elseif layout == "modernDark" or layout == "blizzard" or layout == "wayfarer" or layout == "yulu" or layout == "preMidnight" and Suite.Client.isForever then
+        PanelParty(scene, frames)
+    end
+end
+
+local function BattleRes(scene, modules)
+    local chat, combatRes = scene.chat, modules.battleRes
+    if combatRes and combatRes.enabled and not Suite.Client.isForever then
+        if chat and combatRes.anchorTarget == 2 then
+            local tabX = Number(chat.config.padding, 0) + Number(chat.config.tabX, 0)
+            local tabY = chat.y - Number(chat.config.tabY, 0)
+            Add(scene, "battleRes", "Battle resurrection", chat.x + tabX, tabY - 2 - combatRes.height,
+                combatRes.width, combatRes.height, "bar", combatRes)
+        else
+            Place(scene, "battleRes", "Battle resurrection", combatRes.point, combatRes.x, combatRes.y,
+                combatRes.width, combatRes.height, "bar", combatRes)
+        end
+    end
+end
+
 local function PreMidnightExtras(scene, frames, modules)
     PreMidnightUtility(scene, frames, modules.cooldownManager)
     DefensiveRows(scene, frames, modules.cooldownManager)
     local party = frames and frames.gf_party
-    if party and party.enabled ~= false and not scene.keepFrames then
+    if party and party.enabled ~= false and not scene.party and not scene.raid and not scene.keepFrames then
         local anchor = party.anchorToFrame == "MSUF_player" and scene.player
         local x = Number(party.offsetX, 0) + (anchor and anchor.x or 0)
         local y = (anchor and anchor.y or 0) - Number(party.offsetY, 0)
@@ -502,18 +637,7 @@ local function PreMidnightExtras(scene, frames, modules)
         rect.columns, rect.rows, rect.count = count, 1, count
         rect.iconWidth, rect.iconHeight, rect.gap = size - 2, size - 2, gap + 2
     end
-    local chat, combatRes = scene.chat, modules.battleRes
-    if combatRes and combatRes.enabled and not Suite.Client.isForever then
-        if chat and combatRes.anchorTarget == 2 then
-            local tabX = Number(chat.config.padding, 0) + Number(chat.config.tabX, 0)
-            local tabY = chat.y - Number(chat.config.tabY, 0)
-            Add(scene, "battleRes", "Battle resurrection", chat.x + tabX, tabY - 2 - combatRes.height,
-                combatRes.width, combatRes.height, "bar", combatRes)
-        else
-            Place(scene, "battleRes", "Battle resurrection", combatRes.point, combatRes.x, combatRes.y,
-                combatRes.width, combatRes.height, "bar", combatRes)
-        end
-    end
+    local chat = scene.chat
     local timer = frames and frames.gameplay
     if chat and timer and timer.enableCombatTimer and timer.combatTimerAnchor == "chat" then
         local padding = Number(chat.config.padding, 0)
@@ -539,6 +663,7 @@ local function Cooldowns(scene, modules)
     local size, gap = Number(config.ess_size, 40), Number(config.ess_spacing, 0)
     local compact = scene.layout == "modernDark" or scene.layout == "blizzard" or scene.layout == "darkRaid"
     local limit = scene.layout == "preMidnight" and 9 or compact and 8 or 6
+    if scene.layout == "centered" then limit = 10 end
     local count = min(limit, max(1, Number(config.ess_perRow, 6)))
     local width, height = count * size + (count - 1) * gap, size
     local x, y = scene.width / 2 - width / 2, scene.height / 2
@@ -547,8 +672,10 @@ local function Cooldowns(scene, modules)
     if attach then
         local row = scene.bar3
         x, y = row.x + (row.width - width) / 2, row.y - height - Number(config.ess_gap, 0)
+    elseif config.ess_grow and config.ess_grow == Suite.CDM.GROW.UP then
+        -- Free rows growing upwards anchor their bottom edge at the saved offset.
+        y = y - height
     end
-    -- Free Essential rows start at a TOP point relative to screen center.
     local item = Add(scene, "cooldowns", "Cooldowns", x + Number(config.ess_x, 0),
         y - Number(config.ess_y, -218), width, height, "icons", config)
     item.columns, item.rows, item.count = count, 1, count
@@ -561,25 +688,24 @@ local function PreviewModules(profile, layout, overrides, scene)
     local modules = {}
     for _, id in ipairs({ "minimap", "damageMeter", "dataTexts", "objectives", "actionbars", "cooldownManager",
         "chat", "xpBar", "navigationHUD", "buffReminders", "actionTracker", "battleRes", "groupRaidShortcuts",
-        "lootRolls", "lootWindow" }) do
+        "lootRolls", "lootToastFilter", "lootWindow", "playerAuras" }) do
         local config = source[id]
         if config then
-            local fitColumn = layout == "wayfarer" and (id == "damageMeter" or id == "objectives"
-                or id == "minimap" or id == "chat" or id == "lootWindow" or id == "lootRolls")
-            if fitColumn or id == "actionbars" or id == "dataTexts" or overrides and overrides[id] ~= nil then
-                local view = {}
-                for key, value in pairs(config) do view[key] = value end
-                if overrides and overrides[id] ~= nil then view.enabled = overrides[id] == true end
-                modules[id] = view
-            else
-                modules[id] = config
-            end
+            -- Layout fitting mutates scalar fields, including chat and HUD size.
+            -- Never let one viewport change the cached factory or a prior scene.
+            local view = {}
+            for key, value in pairs(config) do view[key] = value end
+            if overrides and overrides[id] ~= nil then view.enabled = overrides[id] == true end
+            modules[id] = view
         end
     end
     -- Reuse the installer's exact Modern edge anchoring, on private views of
     -- the two relevant modules; the cached factory always stays untouched.
     if layout == "classic" then Suite.InstallerLayout.Prepare(modules) end
     if layout == "wayfarer" then Suite.InstallerLayout.PrepareWayfarer(modules, scene) end
+    if Suite.InstallerLayout.IsCompact(layout) then Suite.InstallerLayout.PrepareCompact(modules, scene, layout) end
+    if layout == "nexus" then Suite.InstallerLayout.PrepareNexus(modules, scene) end
+    Suite.InstallerLayout.PrepareNotices(modules, scene, layout)
     return modules
 end
 
@@ -587,19 +713,34 @@ function Model.Build(profile, frames, layout, overrides, viewport)
     local scene = { width = viewport and viewport.width or WIDTH, height = viewport and viewport.height or HEIGHT, layout = layout,
         keepFrames = viewport and viewport.keepFrames }
     scene.frameSettingsAvailable = frames ~= nil and (frames.player ~= nil or frames.target ~= nil or frames.focus ~= nil)
+    local compact = Suite.InstallerLayout.IsCompact(layout)
+    if not scene.keepFrames then
+        local transform, options = Suite.InstallerLayout.FrameFit(Suite.InstallerProfiles.FrameLayout(layout), scene)
+        if transform then frames = transform(frames, options) end
+    end
+    if layout == "nexus" and not scene.keepFrames then
+        frames = Suite.InstallerLayout.NexusFrames(frames, Suite.InstallerLayout.NexusScale(scene))
+    end
     local modules = PreviewModules(profile, layout, overrides, scene)
     if not modules then return scene end
     local cooldownFirst = layout == "modernDark" or layout == "blizzard" or layout == "darkRaid" or layout == "preMidnight"
     if cooldownFirst then Cooldowns(scene, modules) end
     Frames(scene, frames)
     PresetCastbars(scene, frames)
-    ModernAuraRows(scene, frames)
-    WayfarerRaid(scene, frames)
+    PresetAuraRows(scene, frames)
+    GroupPreview(scene, frames, viewport and viewport.raid)
     WayfarerShapes(scene, frames)
     ActionBars(scene, modules.actionbars)
     Panels(scene, modules)
+    if scene.minimap and modules.playerAuras and modules.playerAuras.enabled then
+        PlayerAuraRow(scene, modules.playerAuras, false)
+        PlayerAuraRow(scene, modules.playerAuras, true)
+    end
+    BattleRes(scene, modules)
     if layout == "preMidnight" then PreMidnightExtras(scene, frames, modules) end
     if not cooldownFirst then Cooldowns(scene, modules) end
+    if layout == "yulu" then Suite.InstallerYulu.Preview(scene, frames, modules, Add) end
+    if compact or layout == "nexus" or layout == "glow" or layout == "cinematic" then NexusDetails(scene, frames, modules) end
     local resource, cooldown = scene.resource, scene.cooldowns
     if resource and cooldown and layout == "blizzard" and not scene.keepFrames then
         local player = frames.player

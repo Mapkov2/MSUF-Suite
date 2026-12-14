@@ -171,7 +171,7 @@ def frames(nameplates):
     for unit in (b"target", b"focus", b"boss"):
         db[unit].pop(b"threatIndicatorSize", None)
     put(db[b"focus"], width=156, height=28, anchorFrameName="", anchorToUnitframe="player",
-        point="TOPLEFT", relativePoint="TOPLEFT", offsetX=-193.5, offsetY=138.5,
+        point="TOPLEFT", relativePoint="TOPLEFT", offsetX=-193.5, offsetY=241.5,
         directNameWidth=146, nameFontSize=12, directNameOffsetY=0,
         showHP=True, textRight="PERCENT", nameColorMode="CLASS", nameClassColor=True, npcNameRed=True)
     boss_placement(db[b"boss"])

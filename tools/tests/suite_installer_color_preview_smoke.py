@@ -20,17 +20,37 @@ CHECK = r"""
 local profiles = {}
 MSUF_TryDecodeCompactString = function(text)
     decodes = decodes + 1
-    return Copy(text == Suite.RetailProfileModuleCompact:sub(8) and MODERN
-        or text == Suite.ModernDarkModuleCompact:sub(8) and DARK or text == Suite.BlizzardModuleCompact:sub(8) and BLIZZARD
-        or text == Suite.WayfarerModuleCompact:sub(8) and WAYFARER
-        or text == Suite.PreMidnightModuleCompact:sub(8) and PRE_MIDNIGHT)
+    -- Keep each Lua 5.1 branch short even with all factories expanded.
+    if text == Suite.RetailProfileModuleCompact:sub(8) then return Copy(MODERN) end
+    if text == Suite.ModernDarkModuleCompact:sub(8) then return Copy(DARK) end
+    if text == Suite.BlizzardModuleCompact:sub(8) then return Copy(BLIZZARD) end
+    if text == Suite.CenteredModuleCompact:sub(8) then return Copy(CENTERED_DATA) end
+    if text == Suite.GlowModuleCompact:sub(8) then return Copy(GLOW_DATA) end
+    if text == Suite.CinematicModuleCompact:sub(8) then return Copy(CINEMATIC_DATA) end
+    if text == Suite.YuluModuleCompact:sub(8) then return Copy(YULU_DATA) end
+    if text == Suite.DeckModuleCompact:sub(8) then return Copy(DECK_DATA) end
+    if text == Suite.NexusModuleCompact:sub(8) then return Copy(NEXUS) end
+    if text == Suite.WayfarerModuleCompact:sub(8) then return Copy(WAYFARER) end
+    if text == Suite.PreMidnightModuleCompact:sub(8) then return Copy(PRE_MIDNIGHT) end
 end
 Suite.ModernDarkModuleCompact = "MSUFM1:MSUF3:dark"
 Suite.BlizzardModuleCompact = "MSUFM1:MSUF3:blizzard"
+Suite.CenteredModuleCompact = "MSUFM1:MSUF3:centered"
+Suite.GlowModuleCompact = "MSUFM1:MSUF3:glow"
+Suite.CinematicModuleCompact = "MSUFM1:MSUF3:cinematic"
+Suite.YuluModuleCompact = "MSUFM1:MSUF3:yulu"
+Suite.DeckModuleCompact = "MSUFM1:MSUF3:deck"
+Suite.NexusModuleCompact = "MSUFM1:MSUF3:nexus"
 Suite.WayfarerModuleCompact = "MSUFM1:MSUF3:wayfarer"
 Suite.PreMidnightModuleCompact = "MSUFM1:MSUF3:pre-midnight"
 profiles.modernDark = assert(Suite.ProfileIO.PrepareProfile(Suite.ModernDarkModuleCompact, false))
 profiles.blizzard = assert(Suite.ProfileIO.PrepareProfile(Suite.BlizzardModuleCompact, false))
+profiles.centered = assert(Suite.ProfileIO.PrepareProfile(Suite.CenteredModuleCompact, false))
+profiles.glow = assert(Suite.ProfileIO.PrepareProfile(Suite.GlowModuleCompact, false))
+profiles.cinematic = assert(Suite.ProfileIO.PrepareProfile(Suite.CinematicModuleCompact, false))
+profiles.yulu = assert(Suite.ProfileIO.PrepareProfile(Suite.YuluModuleCompact, false))
+profiles.deck = assert(Suite.ProfileIO.PrepareProfile(Suite.DeckModuleCompact, false))
+profiles.nexus = assert(Suite.ProfileIO.PrepareProfile(Suite.NexusModuleCompact, false))
 profiles.wayfarer = assert(Suite.ProfileIO.PrepareProfile(Suite.WayfarerModuleCompact, false))
 profiles.preMidnight = assert(Suite.ProfileIO.PrepareProfile(Suite.PreMidnightModuleCompact, false))
 local originals = Copy(profiles)
@@ -89,7 +109,7 @@ assert(loadfile(root .. "/MSUF_Suite/Core/InstallerProfiles.lua"))("MSUF_Suite",
 Suite.InstallerProfiles.Build(window, Label, Card, Button, Style,
     function(layout) choices.layout = layout end, function(look) choices.look = look end, Preview)
 local function Expected(layout, look)
-    if layout == "blizzard" or layout == "wayfarer" or layout == "preMidnight" then look = "authored" end
+    if layout ~= "modernDark" then look = "authored" end
     local copy = Copy(profiles[layout])
     if look ~= "authored" then assert(Suite.Suite.StyleProfile(copy, look)) end
     return copy.suite.modules.damageMeter
@@ -107,14 +127,15 @@ local function CheckCard(layout, look)
     Color(frame.background.color, expected.bgColor, expected.bgAlpha / 100, layout .. " background")
     Color(frame.fill.color, expected.barColor, 1, layout .. " accent")
     Color(frame.caption.textColor, expected.leftColor, nil, layout .. " text")
-    assert(frame.parent == window[layout] and frame.point[4] >= 388
+    assert(frame.parent == window[layout] and frame.point[4] >= window[layout].title.width + 16
+        and frame.point[4] + frame.width <= window[layout].mark.point[4]
         and frame.point[4] + frame.width <= 508 and -frame.point[5] + frame.height <= window[layout].height,
         layout .. ": preview overlaps the detail or leaves its card")
 end
 local looks = { "authored", "midnight", "midnightDark", "foreverGlass", "cleanModern", "classColor" }
 local slots = { "bgColor", "borderColor", "barColor", "leftColor" }
 local paints = 0
-local layouts = { "preMidnight", "blizzard", "modernDark", "wayfarer" }
+local layouts = { "preMidnight", "blizzard", "modernDark", "wayfarer", "nexus", "centered", "deck", "glow", "cinematic", "yulu" }
 for _, layout in ipairs(layouts) do
     for _, look in ipairs(looks) do
         Suite.InstallerProfiles.Show(window, true, layout, look)
@@ -151,7 +172,7 @@ assert(#reported == 0, tostring(reported[1]))
 local class = Expected("modernDark", "classColor").barColor
 assert(class ~= "e6ecf2", "Class Style is not a character color")
 print("Installer preview on " .. client .. ": " .. paints .. " layout/palette states, class " .. class
-    .. ", four profile cards, six swatch strips; no authored or saved-setting writes")
+    .. ", ten profile cards, six swatch strips; no authored or saved-setting writes")
 """
 
 
@@ -165,6 +186,12 @@ def main():
     dark = decode(literal(factory_file(root, "ModernDarkFactory.lua"), "Suite.ModernDarkModuleCompact"), "MSUFM1:MSUF3:")
     blizzard = decode(literal(factory_file(root, "BlizzardFactory.lua"), "Suite.BlizzardModuleCompact"), "MSUFM1:MSUF3:")
     setup = SETUP.split("local S, defaults")[0].replace("ENVELOPE", lua_literal(modern), 1)
+    centered = decode(literal(factory_file(root, "CenteredFactory.lua"), "Suite.CenteredModuleCompact"), "MSUFM1:MSUF3:")
+    glow = decode(literal(factory_file(root, "GlowFactory.lua"), "Suite.GlowModuleCompact"), "MSUFM1:MSUF3:")
+    cinematic = decode(literal(factory_file(root, "CinematicFactory.lua"), "Suite.CinematicModuleCompact"), "MSUFM1:MSUF3:")
+    yulu = decode(literal(factory_file(root, "YuluFactory.lua"), "Suite.YuluModuleCompact"), "MSUFM1:MSUF3:")
+    deck = decode(literal(factory_file(root, "DeckFactory.lua"), "Suite.DeckModuleCompact"), "MSUFM1:MSUF3:")
+    nexus = decode(literal(factory_file(root, "NexusFactory.lua"), "Suite.NexusModuleCompact"), "MSUFM1:MSUF3:")
     wayfarer = decode(literal(factory_file(root, "WayfarerFactory.lua"), "Suite.WayfarerModuleCompact"), "MSUFM1:MSUF3:")
     video = decode(literal(factory_file(root, "PreMidnightFactory.lua"), "Suite.PreMidnightModuleCompact"), "MSUFM1:MSUF3:")
     for client in ("retail", "forever"):
@@ -176,7 +203,13 @@ def main():
             script = fixture + setup + CHECK.replace("MODERN", lua_literal(modern), 1)
             script = script.replace("DARK", lua_literal(dark), 1)
             script = script.replace("BLIZZARD", lua_literal(blizzard), 1)
-            script = script.replace("and WAYFARER", "and " + lua_literal(wayfarer), 1)
+            script = script.replace("CENTERED_DATA", lua_literal(centered), 1)
+            script = script.replace("GLOW_DATA", lua_literal(glow), 1)
+            script = script.replace("CINEMATIC_DATA", lua_literal(cinematic), 1)
+            script = script.replace("YULU_DATA", lua_literal(yulu), 1)
+            script = script.replace("DECK_DATA", lua_literal(deck), 1)
+            script = script.replace("NEXUS", lua_literal(nexus), 1)
+            script = script.replace("WAYFARER", lua_literal(wayfarer), 1)
             script = script.replace("PRE_MIDNIGHT", lua_literal(video), 1)
             run = subprocess.run([LUA, "-", str(root), client, "RetailProfile.lua"], input=script,
                 text=True, capture_output=True, errors="replace", cwd=root)

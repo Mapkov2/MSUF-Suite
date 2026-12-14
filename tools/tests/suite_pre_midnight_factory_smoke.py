@@ -37,7 +37,7 @@ local function CheckTargetPower(profile, forever)
         local target = frames.target
         assert(target.showPowerBar and target.embedPowerBarIntoHealth and not target.powerBarDetached
             and target.showPowerText and target.powerTextRight == "PERCENT" and not target.powerTextMouseover,
-            "Pre-Midnight must show the embedded target power bar and text")
+            "Modern Raid UI must show the embedded target power bar and text")
         assert(target.directHealthRightPoint == "BOTTOMLEFT" and target.directPowerRightPoint == "BOTTOMRIGHT"
             and target.directPowerRightOffsetY == target.directHealthRightOffsetY
             and target.directPowerRightOffsetY > target.powerBarHeight,
@@ -67,9 +67,9 @@ local function CheckCooldownTint(modules)
 end
 local function CheckMenuDataText(Suite, modules, skin)
     local data = modules.dataTexts
-    assert(modules.hudVisibility.dataTexts == false, "Pre-Midnight must opt data texts out of HUD dimming")
+    assert(modules.hudVisibility.dataTexts == false, "Modern Raid UI must opt data texts out of HUD dimming")
     assert(data.enabled and data.bar1Enabled and data.bar1Slot1 == Suite.DataTextSourceIndex.microMenu
-        and data.bar1Slot1MenuLabel == "", "Pre-Midnight must show the localized Micro Menu DataText")
+        and data.bar1Slot1MenuLabel == "", "Modern Raid UI must show the localized Micro Menu DataText")
     assert(skin.icons.microMenu.visibility == "never", "The standalone Micro Bar duplicates the DataText")
     for slot = 2, Suite.DataTextSlotLimit do
         local source = data["bar1Slot" .. slot] or Suite.DataTextSourceIndex.none
@@ -96,12 +96,12 @@ local function CheckFlightTimer(modules)
 end
 local function CheckMeterTypography(Suite, modules)
     local meter, tracker = modules.damageMeter, modules.objectives
-    assert(not modules.navigation.enabled and tracker.enabled, "Pre-Midnight must turn off world navigation")
+    assert(not modules.navigation.enabled and tracker.enabled, "Modern Raid UI must turn off world navigation")
     assert(meter.font == "" and meter.rendering == Suite.FontRendering.SMOOTH
         and meter.outline == Suite.DamageMeterTextStyle.SHADOW
         and meter.shadowOpacity == 50 and meter.shadowDistance == 1,
         "the meter should use the shared smooth font with the lighter shadow")
-    assert(meter.classColors and meter.barAlpha == 50, "the meter should use the tested class-colored fill")
+    assert(meter.classColors and meter.barAlpha == 40 and meter.trackAlpha == 100, "the meter should use the tested class-colored fill")
     assert(meter.leftSize == 12 and meter.titleSize == 12 and meter.headerFontSize == 12 and meter.rightSize == 11,
         "the meter should keep names and titles readable without enlarging the value column")
     for _, role in ipairs({ "names", "values", "header", "details", "timer" }) do
@@ -134,7 +134,7 @@ local function CheckTooltip(modules)
     assert(layout.cardSurface == "unified" and layout.lootSurface == "match" and not layout.paletteGradient
         and layout.borderMode == "custom" and layout.borderWidth == 1)
     assert(layout.unitHealth == "show" and layout.unitHealthTexture == "Solid" and layout.unitHealthBackground == "Solid",
-        "Pre-Midnight must use a solid custom health bar on unit tooltips")
+        "Modern Raid UI must use a solid custom health bar on unit tooltips")
 end
 local function CheckUpperRightLayout(Suite, profile, frames)
     assert(frames.boss.anchorFrameName == "UIParent" and frames.boss.point == "TOPRIGHT"
@@ -147,7 +147,8 @@ local function CheckUpperRightLayout(Suite, profile, frames)
             and menu.y + menu.height + 6 == math.min(left.y, right.y), "the menu must clear the centered top action row")
         local auras = profile.suite.modules.playerAuras
         local debuffBottom = scene.minimap.y - auras.y + auras.debuffOffset + auras.debuffIconHeight
-        assert(boss.y >= debuffBottom + 6 and boss.y < scene.quests.y and boss.x + boss.width + 139 + 10 == scene.quests.x,
+        local clearance = Suite.Client.isForever and 52 or 149
+        assert(boss.y >= debuffBottom + 6 and boss.y < scene.quests.y and boss.x + boss.width + clearance == scene.quests.x,
             "the boss stack must clear player debuffs and reserve room for its buff row beside the quest tracker")
         assert(boss.y + boss.height + math.abs(frames.boss.spacing) * 4 < menu.y)
     end
@@ -155,19 +156,19 @@ end
 local function CheckObjectiveTracker(modules)
     local tracker, map = modules.objectives, modules.minimap
     assert(tracker.enabled and not tracker.showHeader and tracker.compactQuestRows and tracker.focusedTitleColor,
-        "Pre-Midnight must start with the quest sections instead of a separate tracker heading")
-    assert(not tracker.pauseInRaidCombat, "Pre-Midnight should keep collecting objectives during raid combat")
+        "Modern Raid UI must start with the quest sections instead of a separate tracker heading")
+    assert(not tracker.pauseInRaidCombat, "Modern Raid UI should keep collecting objectives during raid combat")
     assert(tracker.dockBelowMinimap and tracker.minimapDockGap == 18 and tracker.width == 260 and tracker.height == 330
         and tracker.x == map.x and tracker.y == map.y - map.size - tracker.minimapDockGap)
-    assert(tracker.font == "" and tracker.titleSize == 14 and tracker.entrySize == 12 and tracker.objectiveSize == 11)
-    assert(tracker.colorStyle == 2 and tracker.backgroundColor == "101010" and tracker.backgroundOpacity == 68
-        and tracker.textColor == "e4c87a" and tracker.focusedColor == "ffda70" and tracker.groupUnderlines)
+    assert(tracker.font == "" and tracker.titleSize == 14 and tracker.entrySize == 13 and tracker.objectiveSize == 12)
+    assert(tracker.colorStyle == 2 and tracker.backgroundColor == "0e0e10" and tracker.backgroundOpacity == 72
+        and tracker.textColor == "f1f1ed" and tracker.focusedColor == "b6b0cc" and tracker.groupUnderlines)
     assert(tracker.groupReadyQuests and tracker.groupQuestsByHeader and tracker.questCurrentZoneFirst
-        and tracker.questZoneSort == 2 and not tracker.groupQuestsByZone, "Pre-Midnight needs turn-ins and named zones")
+        and tracker.questZoneSort == 2 and not tracker.groupQuestsByZone, "Modern Raid UI needs turn-ins and named zones")
     assert(tracker.questIconStyle == 3 and tracker.showQuestItems and tracker.showTimers and not tracker.questProgressColumn)
     local progress = modules.questProgress
     assert(progress.enabled and progress.cardStyle == 3 and progress.animate and progress.showCount and progress.showQuestTitle,
-        "Pre-Midnight must show animated Quest Progress Notices in Text only mode")
+        "Modern Raid UI must show animated Quest Progress Notices in Text only mode")
 end
 local function CheckNameplates(profile)
     local settings = profile.suite.modules.nameplates
@@ -250,11 +251,22 @@ local function CheckRetailLayouts(Suite, preset, frames)
     end
     assert(count == 40)
 end
+local function CaptureFrameFit(Suite, text)
+    local encode = MSUF_EncodeCompactTable
+    MSUF_EncodeCompactTable = function(data, prefix)
+        if data.kind ~= "all" then return encode(data, prefix) end
+        assert(prefix == "MSUF3")
+        local key = Suite.Client.isForever and data.payload.target.width == 209 and "MSUF3:raid-quick" or text
+        fixtures[key] = Suite.CopyValue(data)
+        return key
+    end
+end
 for _, forever in ipairs({ false }) do
     _G.MapkoSkin = nil
     local installedCompact
     local Suite = H.Setup({ root = root, forever = forever, uiWidth = 1920, uiHeight = 1080,
         addons = { MSUF_Suite_Skin = false }, frameFactory = function() return {} end })
+    CaptureFrameFit(Suite, "MSUF3:raid-fit")
     local import = MSUF_Profiles_ImportIntoNewProfile
     MSUF_Profiles_ImportIntoNewProfile = function(name, compact, ...)
         installedCompact = compact
@@ -288,7 +300,7 @@ for _, forever in ipairs({ false }) do
     local frames = assert(Suite.HostBridge.FactoryFramePreview("preMidnight"))
     assert(frames.general.enablePlayerCastbar and frames.general.castbarPlayerMatchWidth == "utility"
         and frames.general.castbarPlayerAnchorToUtility,
-        "Pre-Midnight Player Cast Bar must follow MSUF Utility")
+        "Modern Raid UI Player Cast Bar must follow MSUF Utility")
     assert(frames.general.castbarPlayerBarWidth == 144, "Player Cast Bar fallback differs from the preset Utility footprint")
     assert(frames.general.castbarPlayerIconSize == frames.general.castbarPlayerBarHeight,
         "Cast Bar icon protrudes beyond the flush top or bottom edge")
@@ -347,7 +359,7 @@ for _, forever in ipairs({ false }) do
         "Battle.net must be inset from the bottom-left corner")
     local banner = modules.announcements
     assert(banner.enabled and banner.zone and banner.eventToasts and banner.quests and banner.achievements
-        and banner.level and banner.scenario, "Pre-Midnight should keep the existing announcement types")
+        and banner.level and banner.scenario, "Modern Raid UI should keep the existing announcement types")
     assert(banner.anchor == 1 and banner.x == 0 and banner.y == -132 and banner.scale == 75,
         "announcement placement must be inset from the top edge at every viewport height")
     assert(not banner.showBoxArt and not banner.showFrame and not banner.levelClean
@@ -372,7 +384,7 @@ for _, forever in ipairs({ false }) do
     local scene = Suite.InstallerPreviewModel.Build(preset, frames, "preMidnight", nil, {width = 1920, height = 1080})
     assert(scene.player.width == 209 and scene.player.x + scene.player.width + 20 == scene.cooldowns.x)
     assert(scene.target.x == scene.cooldowns.x + scene.cooldowns.width + 19)
-    assert(scene.player.y == 692.5 and scene.focus.x == scene.player.x - 193.5 and scene.focus.y == 554)
+    assert(scene.player.y == 692.5 and scene.focus.x == scene.player.x - 193.5 and scene.focus.y == 451 and scene.focus.y + scene.focus.height < scene.party1.y)
     CheckUpperRightLayout(Suite, preset, frames)
     assert(scene.cooldowns.count == 9 and scene.cooldowns.y == 692)
     assert(scene.utilityCooldowns.width == 144 and scene.playerCast.x == scene.utilityCooldowns.x
@@ -407,6 +419,9 @@ for _, forever in ipairs({ false }) do
         and scene.defensiveCooldowns.y + scene.defensiveCooldowns.height == scene.player.y)
     assert(scene.externalCooldowns.x == scene.player.x and scene.externalCooldowns.y == scene.player.y + scene.player.height)
     if not forever then CheckRetailLayouts(Suite, preset, frames) end
+    assert(scene.chat.config.windowWidth == 294 and scene.chat.config.windowHeight == 123 and scene.chat.config.windowY == 39,
+        "checking a narrow viewport changed the existing wide preview")
+    assert(scene.chat.config.inputY == 0 and not scene.chat.config.inputPushMessages and scene.chat.config.inputHeight == 28)
     assert((forever and not scene.battleRes) or (not forever and scene.battleRes.x == scene.chat.x + scene.chat.config.padding
         and scene.battleRes.y + scene.battleRes.height + 2 == scene.chat.y))
     assert(scene.combatTime.x + scene.combatTime.width == scene.chat.x + scene.chat.width)
@@ -455,19 +470,21 @@ for _, forever in ipairs({ false }) do
     end
     local ok, why = Suite.Installer.Apply()
     assert(ok, tostring(why))
-    assert(installedCompact == Suite.PreMidnightFramesCompact and MSUF_ActiveProfile == "Pre-Midnight")
-    assert(skin.Database.GetProfile("Pre-Midnight").theme.nativeSystemChatColor)
+    assert(installedCompact == "MSUF3:raid-fit" and MSUF_ActiveProfile == "Modern Raid UI")
+    local fitted = fixtures[installedCompact].payload
+    assert(fitted.general.castbarFocusOffsetY == 8 and fitted.gf_party.anchorToFrame == "MSUF_player")
+    assert(skin.Database.GetProfile("Modern Raid UI").theme.nativeSystemChatColor)
     assert(Suite.RootDB.installation.profile == "preMidnight")
     assert(Suite.RootDB.profiles.Default.suite.modules.cooldownManager.listsData == "personal-lists")
     local m = Suite.DB.suite.modules
     CheckCooldownTint(m)
     CheckAuraBorders(fixtures[installedCompact], m)
     CheckTargetPower(fixtures[installedCompact], false)
-    CheckMenuDataText(Suite, m, skin.Database.GetProfile("Pre-Midnight"))
+    CheckMenuDataText(Suite, m, skin.Database.GetProfile("Modern Raid UI"))
     CheckObjectiveTracker(m)
     CheckMeterTypography(Suite, m)
     assert(not m.actionbars.castAnimations and m.actionbars.procGlow == Suite.ActionBarEnum.PROC_GLOW.BLIZZARD,
-        "Pre-Midnight must turn off cast and channel animations while keeping spell alerts")
+        "Modern Raid UI must turn off cast and channel animations while keeping spell alerts")
     for id, config in pairs(m) do
         for key, value in pairs(config) do
             if key == "font" or key:match("Font$") then
@@ -480,8 +497,8 @@ for _, forever in ipairs({ false }) do
     assert(not m.targetDistance.enabled)
     assert(m.chat.tabPanel and m.chat.tabHeight == 18 and m.chat.tabPanelGap == 0 and m.chat.hideTabArt
         and not m.chat.headerToolbar and not m.chat.tabAccent and not m.chat.tabIndividualPanels
-        and m.chat.tabActiveColor == "f1f1ed" and m.chat.tabInactiveColor == "a9aba8")
-    assert(m.chat.borderColor == "000000" and m.chat.borderSize == 1 and m.chat.borderAlpha == 100
+        and m.chat.tabActiveColor == "f1f1ed" and m.chat.tabInactiveColor == "c0bfc9")
+    assert(m.chat.borderColor == "39393e" and m.chat.borderSize == 1 and m.chat.borderAlpha == 100
         and m.chat.borderTexture == "")
     local cd = m.cooldownManager
     assert(cd.ess_anchor == 1 and not cd.essOnViewer and cd.uti_anchor == 2 and cd.buf_anchor == 2
@@ -519,7 +536,9 @@ for _, forever in ipairs({ false }) do
         and plates.selectionTargetColor == "ffffff")
     assert(plates.barGeometry == 2 and plates.enemyCastHeight == 16
         and plates.enemyCastIconSize == 16 and plates.enemyHealthWidthDelta == 0)
-    assert(m.playerAuras.x == 15 and m.playerAuras.debuffX == -15 and m.playerAuras.perRow == 12
+    assert(m.buffReminders.point == 2 and m.buffReminders.x == 0)
+    assert(m.playerAuras.x == -m.minimap.elementSize - m.minimap.elementDistance - 8
+        and m.playerAuras.debuffX == -15 and m.playerAuras.perRow == 12
         and m.playerAuras.timerAnchor == 2 and m.playerAuras.buffSkin == "CUSTOM")
     assert(m.actionbars.bar4Visibility == 1 and m.actionbars.bar4Size == 22
         and m.actionbars.look == 4 and m.actionbars.buttonShape == 1 and m.actionbars.borderArt == 1
@@ -571,6 +590,7 @@ do
         return Suite.CopyValue(fixture)
     end
     CheckStandardNameplates(Suite)
+    CaptureFrameFit(Suite, "MSUF3:blizzard-fit")
     local Import, installed
     Import = MSUF_Profiles_ImportIntoNewProfile
     MSUF_Profiles_ImportIntoNewProfile = function(name, compact, ...)
@@ -579,9 +599,12 @@ do
     end
     local setup
     for _, entry in ipairs(Suite.API.GetSetupFramePresets()) do
-        if entry.name == "Pre-Midnight" then setup = entry.compact end
+        if entry.name == "Modern Raid UI" then setup = entry.compact end
     end
-    assert(setup == Suite.PreMidnightForeverFramesCompact and type(setup) == "string")
+    local quick = assert(fixtures[setup]).payload
+    assert(quick.target.width == 209 and quick.target.threatIndicatorAnchor == "TOPRIGHT")
+    assert(quick.focus.threatIndicatorAnchor == "RIGHT" and quick.boss.threatIndicatorAnchor == "RIGHT")
+    assert(quick.focus.directNameWidth < 100 and not fixtures[Suite.PreMidnightForeverFramesCompact].payload.focus.threatIndicatorAnchor)
     assert(Suite.Installer.Open())
     local window = MSUFSuiteInstallFrame
     window.next.scripts.OnClick()
@@ -589,7 +612,9 @@ do
     assert(MSUF_ActiveProfile == "Default", "preview changed the active profile")
     local ok, why = Suite.Installer.Apply()
     assert(ok, tostring(why))
-    assert(installed == Suite.BlizzardFramesCompact and MSUF_ActiveProfile == "Pre-Midnight",
+    assert(installed == "MSUF3:blizzard-fit" and MSUF_ActiveProfile == "Modern Raid UI"
+        and fixtures[installed].payload.player.portraitShape == "BLIZZARD"
+        and fixtures[installed].payload.gf_party.point == "TOPLEFT",
         "Forever must install the Blizzard Standard unit and group frames with the Pre-Midnight Suite layout")
     local modules = Suite.DB.suite.modules
     CheckNameplates(Suite.DB)
@@ -601,13 +626,12 @@ do
     local config = modules.hudVisibility
     assert(config.enabled and config.actionBars and not config.dataTexts and not config.cooldownManager,
         "Forever should dim action bars and leave data texts and the Cooldown Manager at full opacity")
-    local appliedSkin = skin.Database.GetProfile("Pre-Midnight")
+    local appliedSkin = skin.Database.GetProfile("Modern Raid UI")
     assert(appliedSkin.theme.nativeSystemChatColor)
     CheckMenuDataText(Suite, modules, appliedSkin)
     CheckFlightTimer(modules)
     CheckTooltip(modules)
-    CheckUpperRightLayout(Suite, Suite.DB, fixtures[setup].msuf6.payload)
-    CheckUpperRightLayout(Suite, Suite.DB, fixtures[setup].payload)
+    CheckUpperRightLayout(Suite, Suite.DB, fixtures[installed].payload)
     CheckObjectiveTracker(modules)
     CheckMeterTypography(Suite, modules)
     CheckMinimapInfoRow(Suite, modules.minimap)

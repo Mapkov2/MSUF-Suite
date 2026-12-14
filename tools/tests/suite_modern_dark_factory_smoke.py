@@ -91,10 +91,13 @@ for _, forever in ipairs({ false, true }) do
                 and scene.target.x - scene.resource.x - scene.resource.width == 18.5,
                 "resource bars no longer span the space between the unit frames")
             assert(scene.pet.x == scene.player.x and scene.targettarget.x + scene.targettarget.width == scene.target.x + scene.target.width)
-            assert(scene.bar1.width == 620 and scene.bar4.width == 454 and scene.w1.width == 620)
-            assert(scene.chat and scene.chat.module == "chat" and scene.chat.width == 620
-                and scene.chat.height == 250 and scene.chat.x == 12
-                and scene.chat.y == scene.height - 282, "chat preview lost the authored screen margins")
+            local side = math.min(620, math.floor(scene.width / 2 - 332))
+            assert(scene.bar1.width == 620 and scene.bar4.width == 454 and scene.w1.width == side)
+            assert(scene.w1.x > scene.bar1.x + scene.bar1.width and scene.quests.y + scene.quests.height < scene.w1.y)
+            assert(scene.chat and scene.chat.module == "chat" and scene.chat.width == side
+                and scene.chat.height + 28 == math.max(160, math.min(250, height - 652)) and scene.chat.x == 12
+                and scene.chat.y == scene.height - 60 - scene.chat.height and scene.chat.config.inputHeight == 30,
+                "chat must preserve its top edge with space for the input above the footer")
             assert(scene.bar1.height == 32 and scene.bar2.height == 32 and scene.bar4.height == 32,
                 "action bars lost the reference's flat silhouette")
         end
@@ -177,8 +180,13 @@ for _, forever in ipairs({ false, true }) do
                 and not data["bar" .. index .. "LoadCondHideInCombat"], "footer lost combat visibility or source colors")
         end
         local actions = Suite.DB.suite.modules.actionbars
-        assert(not actions.bar1ShowEmpty and not actions.bar4ShowEmpty and not actions.bar1Keybind
-            and not Suite.DB.suite.modules.buffReminders.enabled, "empty hotkey slots or oversized reminders returned")
+        assert(not actions.bar1ShowEmpty and not actions.bar4ShowEmpty and not actions.bar1Keybind,
+            "empty hotkey slots or keybinds returned")
+        local reminders = Suite.DB.suite.modules.buffReminders
+        assert(reminders.enabled and reminders.classReminders and reminders.classBuff and reminders.readyCheckIssues,
+            "Modern Dark is missing class and ready check reminders")
+        assert(reminders.size == 24 and reminders.columns == 6 and reminders.spacing == 3
+            and reminders.point == 3 and reminders.y < 0 and reminders.x > 0, "oversized or misplaced reminders returned")
         if withSkin then assert(H.skin.Database.GetActiveProfileName() == "Modern Dark") end
         assert(#H.reported == 0, tostring(H.reported[1]))
     end
@@ -323,6 +331,12 @@ def main():
                            ("PreMidnightFactory.lua", "PreMidnightFramesCompact"),
                            ("DarkRaidFactory.lua", "DarkRaidModuleCompact"),
                            ("WayfarerFactory.lua", "WayfarerModuleCompact"),
+                           ("NexusFactory.lua", "NexusModuleCompact"),
+                           ("CenteredFactory.lua", "CenteredModuleCompact"),
+                           ("DeckFactory.lua", "DeckModuleCompact"),
+                           ("GlowFactory.lua", "GlowModuleCompact"),
+                           ("CinematicFactory.lua", "CinematicModuleCompact"),
+                           ("YuluFactory.lua", "YuluModuleCompact"),
                            ("PreMidnightFactory.lua", "PreMidnightModuleCompact"),
                            ("PreMidnightForeverFactory.lua", "PreMidnightForeverModuleCompact")):
         value = literal(factory_file(root, filename), "Suite." + name)

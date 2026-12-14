@@ -12,6 +12,11 @@ local Suite = {
     BlizzardModuleCompact = "MSUFM1:MSUF3:blizzard",
     PreMidnightModuleCompact = "MSUFM1:MSUF3:pre-midnight",
     PreMidnightForeverModuleCompact = "MSUFM1:MSUF3:pre-midnight-forever",
+    CenteredModuleCompact = "MSUFM1:MSUF3:centered", DeckModuleCompact = "MSUFM1:MSUF3:deck",
+    YuluModuleCompact = "MSUFM1:MSUF3:yulu",
+    CinematicModuleCompact = "MSUFM1:MSUF3:cinematic",
+    GlowModuleCompact = "MSUFM1:MSUF3:glow",
+    NexusModuleCompact = "MSUFM1:MSUF3:nexus",
     WayfarerModuleCompact = "MSUFM1:MSUF3:wayfarer",
     PreMidnightFramesCompact = "MSUF3:pre-midnight-frames",
     PreMidnightForeverFramesCompact = "MSUF3:pre-midnight-forever-frames",
@@ -37,6 +42,10 @@ local Suite = {
         "afkScreen", "actionbars" },
     SuiteCatalog = {},
 }
+-- The lightweight installer host omits the minimap catalog. The full
+-- compact installer test checks the actual symbol pairs on both clients.
+Suite.MinimapStylePresets = {}
+for i=2,12 do Suite.MinimapStylePresets[i] = { trackingIcon = 2, calendarIcon = 2 } end
 -- Use the real core action-bar enums and grid, without registering its catalog.
 do
     local handle = assert(io.open(root .. "/MSUF_Suite/Core/Catalog/ActionBars.lua", "rb"))
@@ -138,7 +147,9 @@ Suite.ProfileIO = {
         decodes = decodes + 1
         assert(shared == false, "installer factory was sanitized as an external import")
         assert(text == Suite.PreMidnightModuleCompact or text == Suite.PreMidnightForeverModuleCompact
-            or text == Suite.ModernDarkModuleCompact or text == Suite.BlizzardModuleCompact or text == Suite.WayfarerModuleCompact)
+            or text == Suite.ModernDarkModuleCompact or text == Suite.BlizzardModuleCompact or text == Suite.WayfarerModuleCompact
+            or text == Suite.NexusModuleCompact or text == Suite.CenteredModuleCompact or text == Suite.DeckModuleCompact
+            or text == Suite.GlowModuleCompact or text == Suite.CinematicModuleCompact or text == Suite.YuluModuleCompact)
         local modules = {}
         for _, id in ipairs(Suite.SuiteOrder) do modules[id] = { enabled = true } end
         local forever = text == Suite.PreMidnightForeverModuleCompact
@@ -175,6 +186,7 @@ Suite.SuiteProfiles = {
     InstallSuiteFactory = function(name, profile, skin, look, finish, options)
         assert(name == "Default")
         assert(options and options.preserveSkinLayout)
+        assert(profile.suite.resetPreset and profile.suite.resetPreset.layout == "preMidnight", "Suite-only preset lost")
         assert(profile.suite.modules.actionbars.bar1X == 10, "keeping the frames must preserve the Suite layout")
         assert(skin == (Suite.Client.isForever and Suite.PreMidnightForeverSkinCompact or Suite.PreMidnightSkinCompact))
         assert(look == nil)
@@ -189,12 +201,13 @@ Suite.SuiteProfiles = {
     InstallFactory = function(name, frames, profile, skin, look, finish, options)
         factoryCalls = factoryCalls + 1
         assert(options and options.preserveSkinLayout and options.screenHeight == false)
-        if name == "Pre-Midnight" then
+        if name == "Modern Raid UI" then
             assert(look == nil and skin == (Suite.Client.isForever and Suite.PreMidnightForeverSkinCompact or Suite.PreMidnightSkinCompact))
             assert(frames == (Suite.Client.isForever and Suite.BlizzardFramesCompact or Suite.PreMidnightFramesCompact),
                 "default layout used the wrong unit frames for this client")
         elseif name == "Modern Dark" then
             assert(frames == Suite.ModernDarkFramesCompact and skin == Suite.ModernDarkSkinCompact)
+            assert(profile.suite.resetPreset.layout == "modernDark" and profile.suite.resetPreset.look == look)
         end
         local previous = MSUF_ActiveProfile
         MSUF_GlobalDB.profiles[name] = {}
@@ -290,6 +303,7 @@ GetLocale = function() return "enUS" end
 UISpecialFrames = {}
 
 -- The fake Suite carries its preset strings itself: the setup presets count as loaded.
+assert(loadfile(root .. "/MSUF_Suite/Core/ExperienceBarLayout.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/Presets.lua"))("MSUF_Suite", Suite)
 Suite.Presets.Publish({})
 -- The scale goes through the Suite's host bridge; this MSUF has no host API v1.
@@ -410,7 +424,7 @@ Suite.Installer.Open()
 local window = assert(MSUFSuiteInstallFrame)
 copies = 0
 local function CheckLayout()
-    local panels = { window.preMidnight, window.blizzard, window.modernDark, window.wayfarer,
+    local panels = { window.preMidnight, window.blizzard, window.modernDark, window.wayfarer, window.nexus,
         window.cooldowns, window.scaleToggle, window.keepFrames,
         window.back, window.close, window.next, window.scaleSlider, window.scaleLabel }
     for _, color in ipairs(window.colors) do panels[#panels + 1] = color end
@@ -471,7 +485,7 @@ assert(not window.colors[1].shown and window.preMidnight.shown and window.blizza
     and window.cooldowns.mark.text == "On")
 assert(window.preMidnight.mark.text == "Selected" and window.colorChoice == "authored",
     "Retail must default to Pre-Midnight with its authored colors")
-assert(window.preMidnight.y > window.blizzard.y, "Pre-Midnight must be the first profile card")
+assert(window.preMidnight.y > window.blizzard.y, "Modern Raid UI must be the first profile card")
 assert(not rawget(window, "darkRaid") and not rawget(window, "classic") and not rawget(window, "forever"),
     "retired layouts still appear in setup")
 assert(window.cooldowns.detail.height >= 30 and window.cooldowns.title.height >= 15,
@@ -538,8 +552,8 @@ assert(window.review[1].shown and window.next.caption.text == "Install")
 CheckLayout()
 window.next.scripts.OnClick() -- install
 assert(factoryCalls == 1 and Suite.RootDB.installation.profile == "preMidnight")
--- Module clicks and repeated page paints reuse the four decoded factories.
-assert(decodes == 4, "the installer decoded a factory profile " .. decodes .. " times")
+-- Module clicks and repeated page paints reuse the decoded factories.
+assert(decodes == #Suite.InstallerProfiles.Layouts, "the installer decoded a factory profile " .. decodes .. " times")
 -- The install copies the cached factory; nameplates are already bundled.
 assert(copies == 1, "the installer copied the factory profile " .. copies .. " times")
 assert(Suite.RootDB.installation.raidEssentials == true, "Retail setup did not save its CDM choice")

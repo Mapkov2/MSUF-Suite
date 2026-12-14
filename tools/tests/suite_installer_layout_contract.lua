@@ -76,6 +76,7 @@ MapkoSkin = { addonName = "MSUF_Suite_Skin", ProfileIO = {}, Database = {
 } }
 MSUF_ActiveProfile = "Legacy"
 assert(loadfile(root .. "/MSUF_Suite/Core/Profiles.lua"))("MSUF_Suite", Suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/ProfileRepairs.lua"))("MSUF_Suite", Suite)
 local P = Suite.SuiteProfiles
 local function Reset()
     profile, skinProfile = Copy(baseline), Copy(baselineSkin)

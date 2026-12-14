@@ -92,6 +92,8 @@ def apply_wayfarer_frames(frames):
         if data is None:
             continue
         payload = data[b"payload"]
+        payload[b"focus"].update({b"point": b"TOPLEFT", b"relativePoint": b"TOPLEFT",
+                                  b"offsetX": 234, b"offsetY": -144})
         # Let the portrait renderer choose the dragon by classification.
         payload[b"target"].update({
             b"portraitShape": b"BLIZZARD", b"portraitBlizzardElite": True,

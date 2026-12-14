@@ -314,6 +314,7 @@
     "hoverStyle": "outline"
   },
   "typography": {
+    "followMSUF": true,
     "enabled": true,
     "customPath": "",
     "includeSpecial": true,

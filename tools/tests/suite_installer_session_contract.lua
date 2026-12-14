@@ -9,14 +9,14 @@ local H = dofile(root .. "/tools/tests/suite_installer_harness.lua")
 -- the next free name instead of failing on every attempt.
 do
     local stale = { enabled = true, stale = true }
-    local skin = H.FakeSkin({ Default = { enabled = true }, ["Pre-Midnight"] = stale }, "Default")
+    local skin = H.FakeSkin({ Default = { enabled = true }, ["Modern Raid UI"] = stale }, "Default")
     local Suite = H.Setup({ root = root, forever = true, addons = { MSUF_Suite_Skin = true } })
-    assert(not MSUF_GlobalDB.profiles["Pre-Midnight"] and not Suite.Database.GetProfile("Pre-Midnight"))
+    assert(not MSUF_GlobalDB.profiles["Modern Raid UI"] and not Suite.Database.GetProfile("Modern Raid UI"))
     local frame = H.Install(Suite)
-    assert(MSUF_ActiveProfile == "Pre-Midnight 2", "the install failed: " .. tostring(frame.status.text))
+    assert(MSUF_ActiveProfile == "Modern Raid UI 2", "the install failed: " .. tostring(frame.status.text))
     assert(Suite.RootDB.installation.status == "complete", "the installation is still pending")
-    assert(skin.Database.GetActiveProfileName() == "Pre-Midnight 2", "the new skin profile is not active")
-    assert(skin.Database.GetProfile("Pre-Midnight") == stale, "the older skin profile was replaced")
+    assert(skin.Database.GetActiveProfileName() == "Modern Raid UI 2", "the new skin profile is not active")
+    assert(skin.Database.GetProfile("Modern Raid UI") == stale, "the older skin profile was replaced")
     assert(#H.reported == 0, "a call raised: " .. tostring(H.reported[1]))
 end
 
@@ -25,7 +25,7 @@ end
 do
     MapkoSkin = nil
     local suite = H.Setup({ root = root, forever = true })
-    local name, occupied = "Pre-Midnight", "MSUF3:invalid packed profile"
+    local name, occupied = "Modern Raid UI", "MSUF3:invalid packed profile"
     local database = suite.Database
     suite.RootDB.profiles[name] = occupied
     local read = database.GetProfile
@@ -213,6 +213,44 @@ for _, forever in ipairs({false, true}) do
     assert(#H.reported == 0, "a call raised: " .. tostring(H.reported[1]))
 end
 
+-- The Forever note used to start inside the nine-unit gap above the first
+-- preset. Check the actual selection step, including toggles and a return.
+do
+    local Suite = H.Setup({ root = root, forever = true })
+    assert(Suite.Installer.Open())
+    local f = MSUFSuiteInstallFrame
+    local function Top(widget)
+        local p = widget.point
+        assert(p[2] == f and p[1] == p[3])
+        if p[1] == "TOPLEFT" then return -p[5] end
+        assert(p[1] == "BOTTOMLEFT")
+        return f:GetHeight() - p[5] - widget:GetHeight()
+    end
+    local function CheckNote()
+        assert(f.status:GetText() == Suite.Text("Modern Raid UI uses MSUF Blizzard frames on Forever."))
+        assert(not f.cooldowns:IsShown() and f.colorFixedNote:IsShown())
+        for _, card in ipairs(f.layoutCards) do
+            assert(Top(card) + card:GetHeight() + 4 <= Top(f.status), "preset covers Forever hint")
+        end
+        assert(Top(f.colorFixedNote) + f.colorFixedNote:GetHeight() + 4 <= Top(f.status))
+        assert(f.status:GetHeight() >= 34 and Top(f.status) + f.status:GetHeight() + 4 <= Top(f.next))
+    end
+    f.next.scripts.OnClick()
+    CheckNote()
+    f.keepFrames.scripts.OnClick()
+    assert(f.status:GetText() == "")
+    f.keepFrames.scripts.OnClick()
+    f.modernDark.scripts.OnClick()
+    assert(f.status:GetText() == "")
+    f.preMidnight.scripts.OnClick()
+    CheckNote()
+    f.back.scripts.OnClick()
+    assert(f.status:GetHeight() == 17 and f.status:GetText() == "")
+    f.next.scripts.OnClick()
+    CheckNote()
+    f:Hide()
+end
+
 -- Automatic setup respects an existing MSUF layout. Manual setup starts with the preset's frames.
 do
     local Suite = H.Setup({ root = root, forever = false })
@@ -245,17 +283,22 @@ do
     local Suite = H.Setup({ root = root, forever = false })
     assert(loadfile(root .. "/MSUF_Suite/Core/API.lua"))("MSUF_Suite", Suite)
     local presets = Suite.API.GetSetupFramePresets()
+    assert(presets[5] and presets[5].key == "nexus" and presets[5].name == "Nexus", "missing Nexus preset")
     assert(presets[3].key == "modernDark" and presets[4].key == "wayfarer", "setup presets carry no key")
     local selected = Suite.Text("Selected")
     for _, case in ipairs({ { presets[3].key, "modernDark" }, { "Wayfarer", "wayfarer" }, { nil, "preMidnight" },
-        { "retired", "preMidnight" } }) do
+        { "Pre-Midnight", "preMidnight" }, { "Modern Raid UI", "preMidnight" },
+        { presets[10].key, "yulu" }, { "Yulu Style", "yulu" },
+        { presets[9].key, "cinematic" }, { "Cinematic", "cinematic" },
+        { presets[8].key, "glow" }, { "Portrait Focused Glow", "glow" },
+        { presets[6].key, "centered" }, { presets[7].key, "deck" }, { "retired", "preMidnight" }, { presets[5].key, "nexus" }, { "Nexus", "nexus" } }) do
         assert(Suite.API.OpenInstaller(case[1]))
         local f = MSUFSuiteInstallFrame
         assert(f.step:GetText() == "" and f.intro[5]:IsShown(), "the welcome page counts itself as a step")
         f.next.scripts.OnClick()
         assert(f[case[2]].mark:GetText() == selected and f.step:GetText() == "1 / 5",
             tostring(case[1]) .. " did not select " .. case[2])
-        assert(f.preMidnight.title:GetText() == Suite.Text("%s (recommended)"):format(Suite.Text("Pre-Midnight")),
+        assert(f.preMidnight.title:GetText() == Suite.Text("%s (recommended)"):format(Suite.Text("Modern Raid UI")),
             "the recommendation is lost once a preset is selected")
         f:Hide()
     end
@@ -282,7 +325,7 @@ do
     local f = MSUFSuiteInstallFrame
     for _ = 1, 5 do f.next.scripts.OnClick() end
     assert(f.body:GetText() == Suite.Text('Install creates the profile "%s" and switches to it. "%s" stays as it is.')
-        :format("Pre-Midnight", "Default"), "Review does not say which profile Install creates: " .. f.body:GetText())
+        :format("Modern Raid UI", "Default"), "Review does not say which profile Install creates: " .. f.body:GetText())
     for _ = 1, 4 do f.back.scripts.OnClick() end
     f.keepFrames.scripts.OnClick()
     for _ = 1, 4 do f.next.scripts.OnClick() end
@@ -297,7 +340,7 @@ do
     MSUF_HostAPI.GetProfileWorkbench = nil
     assert(Suite.Installer.Open())
     for _ = 1, 6 do f.next.scripts.OnClick() end
-    assert(f.done[1].title:GetText() == Suite.Text("Active profile: %s"):format("Pre-Midnight")
+    assert(f.done[1].title:GetText() == Suite.Text("Active profile: %s"):format("Modern Raid UI")
         and f.done[1].detail:GetText()
             == Suite.Text('Your previous profile "%s" is kept. Switch back on the Profiles page.'):format("Default"),
         "the last page does not name the new profile and the way back")

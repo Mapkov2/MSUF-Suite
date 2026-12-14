@@ -38,13 +38,26 @@ for _, forever in ipairs({ false, true }) do
     -- The setup presets load on first use (Core/Presets.lua).
     local frameCompact = Suite.Presets.Get("WayfarerFramesCompact")
     local frames = assert(Suite.HostBridge.FactoryFramePreview("wayfarer"))
+    local encode = MSUF_EncodeCompactTable
+    MSUF_EncodeCompactTable = function(data, prefix)
+        if data.kind ~= "all" then return encode(data, prefix) end
+        assert(prefix == "MSUF3" and data.payload.target.width == 318 and data.auraClient == "Forever")
+        fixtures["MSUF3:wayfarer-fit"] = Copy(data)
+        return "MSUF3:wayfarer-fit"
+    end
     local offered
     for _, preset in ipairs(Suite.API.GetSetupFramePresets()) do
         if preset.name == "Wayfarer" then offered = preset.compact end
     end
-    assert(offered == frameCompact, "Quick Setup and Suite Setup use different frames")
+    if forever then
+        assert(offered == "MSUF3:wayfarer-fit" and not fixtures[frameCompact].payload.focus.threatIndicatorAnchor)
+        local fitted = fixtures[offered].payload
+        assert(fitted.focus.threatIndicatorOffsetX < -fitted.focus.width and fitted.boss.directNameWidth >= 36)
+    else
+        assert(offered == frameCompact)
+    end
     MSUF_Profiles_ImportIntoNewProfile = function(name, text)
-        assert(text == frameCompact, "Suite installer imported another layout")
+        assert(text == offered, "Quick Setup and Suite Setup use different frames")
         local copy = Suite.CopyValue(assert(fixtures[text].payload))
         MSUF_GlobalDB.profiles[name], MSUF_ActiveProfile, MSUF_DB = copy, name, copy
         return true
@@ -399,7 +412,7 @@ for _, forever in ipairs({ false, true }) do
     assert(tracker.dockBelowMinimap and tracker.groupQuestsByHeader and tracker.showQuestLogCount)
     assert(tracker.showQuestLevel and tracker.questDifficultyColor and tracker.showDungeonBadge and tracker.compactQuestRows)
     assert(tracker.questProgressColumn and tracker.groupUnderlines and tracker.objectiveSize == 13 and tracker.entrySize == 15)
-    assert(tracker.animateQuestCollapse == false and modules.characterPanel.showReputationBars == true)
+    assert(tracker.animateQuestCollapse == true and modules.characterPanel.showReputationBars == true)
     local skinProfile = skin.Database.GetProfile("Wayfarer")
     assert(skin.Database.GetActiveProfileName() == "Wayfarer")
     local menu = skinProfile.icons.microMenu
@@ -534,7 +547,7 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     -- Core 8 loads shipped defaults through a separate decoder.
     if core.DecodeShippedCompactString then core.DecodeShippedCompactString = Public("MSUF_TryDecodeCompactString") end
     Public("MSUF_InitProfiles")()
-    local ok, reason = Public("MSUF_Profiles_ImportIntoNewProfile")("Wayfarer import", FRAME_COMPACT)
+    local ok, reason = Public("MSUF_Profiles_ImportIntoNewProfile")("Wayfarer import", client == "Forever" and "MSUF3:wayfarer-fit" or FRAME_COMPACT)
     assert(ok, reason)
     Public("MSUF_EnsureDB")()
     assert(env.MSUF_DB.general.UIScale.Enabled == false and env.MSUF_DB.general.globalUiScaleValue == nil)
@@ -629,6 +642,13 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     local effects = targetAuraConfig.laneEffectsHostile or targetAuraConfig.laneEffects or targetAuraConfig.laneEffectsAssist
     assert(effects and effects.slots[1].frameEffect.type == "healthtint", "target debuff health tint did not compile")
     local firstBoss = config.GetSpec("boss1")
+    if client == "Forever" then
+        local focus = config.GetSpec("focus")
+        assert(firstBoss.status.threat.enabled and firstBoss.status.threat.anchor == "RIGHT")
+        assert(firstBoss.status.threat.x == -82 and firstBoss.text.directNameWidth == 40)
+        assert(firstBoss.text.healthRight == "PERCENT")
+        assert(focus.status.threat.anchor == "RIGHT" and focus.status.threat.x < -focus.width)
+    end
     for index = 1, 5 do
         local unit = "boss" .. index
         local boss = config.GetSpec(unit)
@@ -727,6 +747,12 @@ def main():
         ("BlizzardFactory.lua", "BlizzardModule"),
         ("DarkRaidFactory.lua", "DarkRaidModule"),
         ("WayfarerFactory.lua", "WayfarerModule"),
+        ("NexusFactory.lua", "NexusModule"),
+        ("CenteredFactory.lua", "CenteredModule"),
+        ("DeckFactory.lua", "DeckModule"),
+        ("GlowFactory.lua", "GlowModule"),
+        ("CinematicFactory.lua", "CinematicModule"),
+        ("YuluFactory.lua", "YuluModule"),
     )
     fixtures = {}
     for file, name in factories:

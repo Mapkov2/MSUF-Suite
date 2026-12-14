@@ -15,4 +15,10 @@ DarkRaidFactory.lua
 PreMidnightFactory.lua
 PreMidnightForeverFactory.lua
 WayfarerFactory.lua
+NexusFactory.lua
+CenteredFactory.lua
+DeckFactory.lua
+GlowFactory.lua
+CinematicFactory.lua
+YuluFactory.lua
 Register.lua

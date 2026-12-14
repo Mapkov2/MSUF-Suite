@@ -1,6 +1,5 @@
 """Build the Blizzard-inspired installer preset from the shipped factories."""
 import argparse
-import re
 from pathlib import Path
 
 from travel_presets import apply_travel_presets
@@ -132,12 +131,28 @@ def frames():
     party = db[b"gf_party"]
     party.pop(b"screenPositionMode", None)
     party.pop(b"screenPositionHeight", None)
-    put(party, width=104, height=58, point="CENTER", offsetX=0, offsetY=-240,
+    # Leave room for status labels above both action-bar endcaps at 720 UI height.
+    put(party, width=104, height=58, point="CENTER", offsetX=0, offsetY=-224,
         growth="RIGHT", spacing=4, unitsPerColumn=5, maxColumns=1, showPlayer=True,
         gfBarMode="class", healthColorMode="CLASS", nameColorMode="CUSTOM",
         nameFontSize=10, hpFontSize=10, nameAnchor="TOP", nameOffsetX=0, nameOffsetY=-1,
         powerHeight=0, powerBarEnabled=False, portraitMode="OFF", auraIconSize=20, auraMaxIcons=4,
-        roleIcon=True, roleIconSize=10, roleIconAnchor="TOPLEFT", roleIconX=3, roleIconY=-1, roleIconLayer=6)
+        roleIcon=True, roleIconSize=10, roleIconAnchor="TOPLEFT", roleIconX=3, roleIconY=-1, roleIconLayer=6,
+        fontOverride=True, nameShortenEnabled=True, nameNoEllipsis=True, nameClipSide="RIGHT", nameMaxChars=9,
+        fontStyle={k.encode(): True for k in ("nameFontSize", "nameShortenEnabled", "nameMaxChars", "nameNoEllipsis", "nameClipSide")},
+        leaderIconSize=10, leaderIconAnchor="TOPRIGHT", leaderIconX=-3, leaderIconY=-1,
+        assistIconSize=10, assistIconAnchor="TOPRIGHT", assistIconX=-3, assistIconY=-1,
+        # Leave the top-right buff lane and both lower corners free for auras.
+        threatTextAnchor="TOPLEFT", threatTextX=5, threatTextY=-20,
+        raidMarkerAnchor="BOTTOM", raidMarkerX=0, raidMarkerY=4,
+        phaseAnchor="BOTTOM", phaseX=-40, phaseY=-18,
+        pvpIconAnchor="BOTTOM", pvpIconX=-20, pvpIconY=-18,
+        readyCheckAnchor="BOTTOM", readyCheckX=0, readyCheckY=-18,
+        summonAnchor="BOTTOM", summonX=20, summonY=-18,
+        resurrectAnchor="BOTTOM", resurrectX=40, resurrectY=-18)
+    # Only the single-row party layout has room for a footer.
+    for prefix in ("status", "statusGhost", "statusAFK", "statusDND"):
+        put(party, **{prefix + "TextAnchor": "BOTTOM", prefix + "OffsetY": -31, prefix + "TextSize": 11})
     for group in (b"gf_party", b"gf_raid", b"gf_mythicraid"):
         config = db[group]
         put(config, positionMode="GRID_BOUNDS_V2")
@@ -163,8 +178,8 @@ def frames():
             powerBarHeight=8, showPowerText=False, hpBarAlpha=1, hpBgAlpha=.8)
         frame_chassis(db[key], True, key == b"boss")
         put(db[key], directHealthCenterOffsetY=20)
-    put(db[b"focus"], anchorToUnitframe="GLOBAL", offsetX=358, offsetY=-327,
-        screenPositionMode="relativeHeight", screenPositionHeight=960)
+    # Keep the same coordinate system as the fixed party row at every UI scale.
+    put(db[b"focus"], anchorToUnitframe="GLOBAL", offsetX=358, offsetY=-327)
     put(db[b"boss"], height=28, point="CENTER", relativePoint="RIGHT", offsetX=-712, offsetY=220,
         bossLayoutMode="VERTICAL_DOWN", spacing=-112, portraitOffsetX=-12, portraitOffsetY=6, texLayerOffsetY=6,
         directNamePoint="LEFT", directNameRelativePoint="TOPLEFT", directNameOffsetX=4,
@@ -188,9 +203,15 @@ def frames():
             buffIconHeightPercent=100, debuffIconHeightPercent=100, buffSpacing=2, debuffSpacing=2,
             buffGroupOffsetY=48, debuffGroupOffsetY=76, buffCooldownTextSize=11, debuffCooldownTextSize=11)
     for unit, owner in db[b"auras3"][b"perUnit"].items():
-        if unit.startswith(b"boss"):
+        # Preserve the Blizzard aura lanes independently of Modern Dark.
+        if unit == b"target":
+            put(owner[b"layout"], buffAnchor="TOPLEFT", debuffAnchor="TOPLEFT")
+            put(owner[b"layoutShared"], buffGrowthX="RIGHT", debuffGrowthX="RIGHT")
+        elif unit.startswith(b"boss"):
             put(owner[b"layout"], buffGroupOffsetX=78, buffGroupOffsetY=-1,
-                debuffGroupOffsetX=0, debuffGroupOffsetY=43)
+                debuffGroupOffsetX=0, debuffGroupOffsetY=43, buffAnchor="BOTTOMRIGHT",
+                debuffAnchor="TOPLEFT", buffStackTextSize=11, debuffStackTextSize=11)
+            put(owner[b"layoutShared"], buffPerRow=12, debuffPerRow=12, debuffGrowthX="RIGHT")
         elif unit.startswith(b"arena"):
             put(owner[b"layout"], buffGroupOffsetX=25, buffGroupOffsetY=15,
                 debuffGroupOffsetX=2, debuffGroupOffsetY=10)
@@ -203,8 +224,9 @@ def frames():
 def modules():
     envelope = decode(literal(CORE / "RetailProfile.lua", "Suite.RetailProfileModuleCompact"), "MSUFM1:MSUF3:")
     suite = envelope[b"profile"][b"suite"]
-    migrations = (CORE / "Suite.lua").read_text(encoding="utf-8").split("local MIGRATIONS = {", 1)[1].split("\n}", 1)[0]
-    put(suite, revision=len(re.findall(r"\{ run =", migrations)))
+    # Match the shipped template. Its nameplates still need the per-type
+    # migrations on import, including when Nexus inherits this payload.
+    put(suite, revision=32)
     entries = suite[b"modules"]
     put(entries[b"actionbars"], look=4, borderArt=2, iconSkin="CUSTOM", buttonShape=1,
         bar1Visibility=1, bar1Point=8, bar1X=0, bar1Y=6, bar1Size=38,
@@ -215,7 +237,8 @@ def modules():
         put(entries[b"actionbars"], **{f"bar{i}Visibility": 6})
     put(entries[b"cooldownManager"], enabled=True, captured=True, defaultsVersion=3,
         listsData="", spellsData="", positionsData="", specPositions=False, essOnViewer=False,
-        ess_x=0, ess_y=-130, ess_size=40, ess_spacing=2, ess_perRow=8,
+        # Pin the bottom of Essential above detached power. Extra rows grow away from party.
+        ess_x=0, ess_y=-170, ess_grow=2, ess_size=40, ess_spacing=2, ess_perRow=8,
         ess_anchor=1, ess_align=1, ess_laterSize=0, ess_laterPerRow=0, ess_height=100,
         uti_on=False, def_on=False, ext_on=False, bar_on=False,
         buf_on=True, buf_anchor=2, buf_side=2, buf_align=1, buf_x=0, buf_y=0,
@@ -267,9 +290,9 @@ def modules():
         perRow=12, spacing=4, rowSpacing=8, x=-10, y=0, debuffOffset=88,
         showDuration=True, borderSize=1, borderColor="000000", font="Fonts\\FRIZQT__.TTF",
         fontSize=10, buffSkin="CUSTOM", debuffSkin="CUSTOM")
-    # The references use Blizzard's gold tracker headers. Keep the native
-    # tracker, including its Edit Mode position and quest interactions.
-    put(entries[b"objectives"], enabled=False, x=-26, y=-285, width=270, height=510,
+    # Only the raid encounter view takes over from the native gold tracker.
+    put(entries[b"objectives"], enabled=True, showRaid=True, nativeOutsideRaids=True,
+        x=-26, y=-285, width=270, height=510,
         colorStyle=2, font="Fonts\\FRIZQT__.TTF", groupUnderlines=True, questIconStyle=3,
         titleColor="ffd54a", titleSize=14, dividerColor="b69a36", textColor="e5c13c",
         campaignColor="ffd54a", questsColor="ffd54a", mutedColor="c3c1b5",

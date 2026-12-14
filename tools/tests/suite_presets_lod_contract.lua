@@ -1,5 +1,5 @@
 -- The optional setup presets (MSUF_Suite_Presets: Modern Dark, MSUF Blizzard,
--- Dark Raid, Pre-Midnight, Wayfarer) load on first use instead of with the
+-- Dark Raid, Pre-Midnight, Wayfarer, Nexus) load on first use instead of with the
 -- core at every login (MSUF_Suite/Core/Presets.lua). Checks the manifests, a
 -- core boot without them, one load for setup and the host's preset list on
 -- Retail and Forever, the host's own Modern Dark frames, and a missing addon
@@ -28,7 +28,11 @@ assert(toc:find("\n## Dependencies: MSUF_Suite\n", 1, true), "the presets depend
 ------------------------------------------------------------------ runtime
 local PRESET_NAMES = { "ModernDarkFramesCompact", "ModernDarkUnitFramesCompact", "ModernDarkModuleCompact",
     "BlizzardFramesCompact", "BlizzardSkinCompact", "DarkRaidModuleCompact", "PreMidnightFramesCompact",
-    "PreMidnightModuleCompact", "WayfarerFramesCompact", "WayfarerSkinCompact" }
+    "PreMidnightModuleCompact", "WayfarerFramesCompact", "WayfarerSkinCompact",
+    "NexusFramesCompact", "NexusModuleCompact", "NexusSkinCompact",
+    "CenteredFramesCompact", "CenteredModuleCompact", "CenteredSkinCompact",
+    "YuluFramesCompact", "YuluModuleCompact", "YuluSkinCompact",
+    "DeckFramesCompact", "DeckModuleCompact", "DeckSkinCompact" }
 
 local function Boot(options)
     local Suite = H.Setup(options)
@@ -68,10 +72,13 @@ for _, forever in ipairs({ false, true }) do
         label .. ": retired layouts still appear in the Core picker")
     assert(recommended == (forever and "MSUF Blizzard" or nil), label .. ": wrong suggested UF/GF profile")
     assert(offered["Wayfarer"] == Suite.WayfarerFramesCompact, label .. ": Wayfarer frames")
+    assert(offered["Centered UI"] and offered["Steam Deck"] and offered["Portrait Focused Glow"]
+        and offered["Cinematic"] and offered["Yulu Style"] and #Suite.InstallerProfiles.Layouts == 10)
+    assert(offered.Nexus and offered.Nexus == Suite.NexusFramesCompact, label .. ": Nexus frames")
     -- Pre-Midnight's WoW Forever edition only runs on Forever (Bootstrap.lua reads Suite.Client).
     assert((Suite.PreMidnightForeverFramesCompact ~= nil) == forever, label .. ": Forever Pre-Midnight edition")
     local preMidnight = forever and Suite.PreMidnightForeverFramesCompact or Suite.PreMidnightFramesCompact
-    assert(offered["Pre-Midnight"] == preMidnight, label .. ": Pre-Midnight frames")
+    assert(offered["Modern Raid UI"] == preMidnight, label .. ": Pre-Midnight frames")
     assert(Suite.HostBridge.LayoutFrameCompact("darkRaid") == Suite.DarkRaidFramesCompact, label .. ": Dark Raid layout")
     assert(Suite.HostBridge.LayoutFrameCompact("forever") == Suite.HostBridge.FactoryFrameCompact(true),
         label .. ": the standard Forever layout")

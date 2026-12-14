@@ -132,6 +132,10 @@ Core\HostBridgeLayer.lua
 Core\NameplateProfiles.lua
 Core\ProfileClients.lua
 Core\ProfileIO.lua
+Core\GlowBorder.lua
+Core\InstallerGlow.lua
+Core\InstallerCinematic.lua
+Core\InstallerYulu.lua
 Core\InstallerLayout.lua
 Core\Profiles.lua
 Core\ProfileRepairs.lua

@@ -46,6 +46,38 @@ local function SkinFactory(forever)
     assert(profile.typography.sharedMediaFont == "MapkoSkin - Expressway")
     return profile
 end
+local function CheckParty(GF, spec)
+    local conf = GF.GetConf("party")
+    local _, _, width, height = GF.GetGridMetrics("party", 5)
+    assert(GF.GetAnchorPoint(conf) == "CENTER" and conf.offsetY == -224 and width == 536 and height == 58)
+    local status = spec.status
+    for _, key in ipairs({ "leader", "assist" }) do
+        local icon = status[key]
+        assert(icon.anchor == "TOPRIGHT" and icon.x == -3 and icon.y == -1 and icon.size <= 10,
+            key .. " spills into adjacent party cells")
+    end
+    assert(spec.text.nameShorten and spec.text.nameShortenMax == 9 and not spec.text.nameShortenDots)
+    local threat = status.threat
+    if threat and threat.enabled then
+        assert(threat.anchor == "TOPLEFT" and threat.x == 5 and threat.y == -20,
+            "threat overlaps party name or buff row")
+    end
+    local marker = status.raidMarker
+    assert(marker.anchor == "BOTTOM" and marker.x == 0 and marker.y == 4 and marker.size <= 16,
+        "party target marker overlaps an aura")
+    local right = -spec.width / 2
+    for _, key in ipairs({ "phase", "pvp", "readyCheck", "summon", "incomingRes" }) do
+        local icon = status[key]
+        assert(icon.anchor == "BOTTOM" and icon.y == -18 and icon.size <= 16
+            and icon.x - icon.size / 2 > right and icon.x + icon.size / 2 < spec.width / 2,
+            key .. " overlaps party auras or another indicator")
+        right = icon.x + icon.size / 2
+    end
+    for _, key in ipairs({ "dead", "ghost", "afk", "dnd" }) do
+        local text = status.statusText[key]
+        assert(text.anchor == "BOTTOM" and text.y + text.size <= -20, key .. " covers party indicators")
+    end
+end
 local function CheckRaidHeader(world, GF, kind)
     local env = world.env
     local count, columns = kind == "raid" and 40 or 20, kind == "raid" and 8 or 4
@@ -251,7 +283,7 @@ local function CheckFramePaint(world, UF, env, flavor, Host)
             assert(aura.debuff.max == 2 and aura.external.max == 2 and aura.debuff.perRow == 2 and aura.external.perRow == 2)
             assert(aura.debuff.xSign == 1 and aura.debuff.ySign == 1
                 and aura.external.xSign == -1 and aura.external.ySign == 1, kind .. " lower aura lanes overlap")
-            if kind ~= "party" then CheckRaidHeader(world, GF, kind) end
+            if kind == "party" then CheckParty(GF, spec) else CheckRaidHeader(world, GF, kind) end
             assert(spec.text.healthLeft == "NONE" and spec.text.healthCenter == "NONE" and spec.text.healthRight == "NONE")
         end
     end
@@ -297,6 +329,24 @@ for _, forever in ipairs({ false, true }) do
         p.screenshotToggle.scripts.OnClick()
         assert(p.canvas:IsShown() and not p.screenshot:IsShown() and not p.screenshotZoom:IsShown())
         local staged = assert(Suite.ProfileIO.PrepareProfile(Suite.BlizzardModuleCompact, false))
+        if skinState == "missing" then
+            for _, id in ipairs({ "preMidnight", "modernDark", "blizzard", "wayfarer", "nexus", "centered", "deck", "darkRaid" }) do
+                local stored = assert(Suite.ProfileIO.PrepareProfile(Suite.Presets.Layout(id, "Module"), false))
+                local tracker = stored.suite.modules.objectives
+                if id ~= "darkRaid" then
+                    local defaults = assert(w.previewProfile(id)).suite.modules
+                    for _, key in ipairs({ "lootRolls", "objectives", "announcements", "questProgress",
+                        "characterPanel", "xpBar", "lootToastFilter" }) do
+                        assert(defaults[key].enabled, id .. " did not stage " .. key)
+                    end
+                    assert(defaults.flightTimer.enabled == Suite.Client.isForever, id)
+                    assert(defaults.questProgress.animate and defaults.announcements.animateBanner)
+                    assert(not defaults.objectives.nativeOutsideRaids)
+                end
+                assert(tracker.enabled and tracker.showRaid and not tracker.hideInRaid and not tracker.hideDuringBoss, id)
+                assert(tracker.nativeOutsideRaids == (id == "blizzard"), id)
+            end
+        end
         local frames = assert(Suite.HostBridge.FactoryFramePreview("blizzard"))
         assert(Equal(frames, frameData.payload), "preview differs from installed frame payload")
         local modules = staged.suite.modules
@@ -330,12 +380,54 @@ for _, forever in ipairs({ false, true }) do
         assert(plates.enemyNpcAuraMode == 2 and not plates.enemyNpcControl and not plates.enemyNpcDebuffs)
         assert(modules.damageMeter.w1Session == 2 and modules.damageMeter.w2Type == 1)
         assert(modules.objectives.colorStyle == 2 and modules.objectives.groupUnderlines)
-        assert(not modules.objectives.enabled, "reference must keep Blizzard's native gold tracker")
+        local tracker = modules.objectives
+        assert(tracker.enabled and tracker.showRaid and tracker.nativeOutsideRaids)
+        assert(not tracker.hideInRaid and not tracker.hideDuringBoss)
+        local old = Suite.CopyValue(staged)
+        old.suite.resetPreset = { layout = "blizzard" }
+        local t = old.suite.modules.objectives
+        t.nativeOutsideRaids, t.enabled = nil, false
+        local keep = Suite.CopyValue(old)
+        keep.suite.resetPreset.overrides = { objectives = false }
+        Suite.Suite.Normalize(keep)
+        assert(not keep.suite.modules.objectives.enabled, "setup opt-out lost on upgrade")
+        Suite.Suite.Normalize(old)
+        assert(t.enabled and t.showRaid and t.nativeOutsideRaids, "old Blizzard tracker did not gain the raid view")
+        t.enabled = false
+        Suite.Suite.Normalize(old)
+        assert(not t.enabled, "turning off the updated tracker did not persist")
         local separation
-        for _, height in ipairs({ 768, 1072, 1440 }) do
+        local cdm = staged.suite.modules.cooldownManager
+        local C = { Const = Suite.CDM }
+        assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Grid.lua"))("MSUF_Suite_CooldownManager", { CDM = C })
+        local view = {}
+        for key, value in pairs(cdm) do
+            if key:sub(1, 4) == "ess_" then view[key:sub(5)] = value end
+        end
+        assert(C.Grid.Point(view) == "BOTTOM" and view.y == -170, "additional cooldown rows grow into party")
+        for _, count in ipairs({ 8, 9, 17 }) do
+            local offsets = {}
+            local _, depth = C.Grid.Offsets(view, count, offsets, 1)
+            local top = -view.y - depth
+            assert(top - offsets[2] == 130 and offsets[2 * count] == 0, "first row moved with extra cooldowns")
+            assert(top - 4 - frames.bars.classPowerHeight > top - cdm.buf_gap, "class resources overlap buffs")
+        end
+        for _, height in ipairs({ 720, 768, 1072, 1440 }) do
             local scene = Suite.InstallerPreviewModel.Build(staged, frames, "blizzard", nil,
                 { width = height * 16 / 9, height = height })
             assert(scene.player and scene.target and scene.cooldowns and scene.playerPower)
+            local party, bars = frames.gf_party, staged.suite.modules.actionbars
+            local partyTop = scene.height / 2 - party.offsetY - party.height / 2
+            assert(partyTop > scene.playerPower.y + scene.playerPower.height, "power overlaps party")
+            for _, side in ipairs({ "Left", "Right" }) do
+                local cap = "bar1" .. side .. "Endcap"
+                local capTop = scene.bar1.y + scene.bar1.height / 2 - bars[cap .. "Y"] - bars[cap .. "Size"] / 2
+                assert(partyTop + party.height - party.statusOffsetY < math.min(scene.bar1.y, capTop),
+                    "party footer overlaps " .. side .. " action bar decoration at " .. height)
+            end
+            assert(scene.cooldowns.y == scene.height / 2 + 130)
+            assert(frames.bars.classPowerAnchorToCooldown and frames.bars.classPowerCooldownTopAnchor,
+                "class resources must track the top of the complete cooldown grid")
             assert(scene.playerPower.y == scene.cooldowns.y + scene.cooldowns.height + 2)
             assert(scene.resource.width == scene.cooldowns.width)
             assert(scene.resource.y + scene.resource.height == scene.cooldowns.y - 4)
@@ -376,8 +468,14 @@ for _, forever in ipairs({ false, true }) do
         assert(Suite.Database.GetActiveProfileName() == "MSUF Blizzard")
         assert(Suite.RootDB.installation.profile == "blizzard" and Suite.RootDB.installation.status == "complete")
         assert(Suite.RootDB.installation.look == "authored", "installer recorded a palette that was not applied")
-        assert(Suite.DB.suite.modules.minimap.shape == 2 and Suite.DB.suite.modules.damageMeter.w2Y == 244)
+        local meters = Suite.DB.suite.modules.damageMeter
+        assert(Suite.DB.suite.modules.minimap.shape == 2 and meters.w2Y <= 244)
+        assert(meters.w2Y >= meters.w1Y + meters.w1Height + 8)
+        local quests = Suite.DB.suite.modules.objectives
+        assert(-quests.y + quests.height + 8 <= UIParent:GetHeight() - meters.w2Y - meters.w2Height)
         assert(Suite.DB.suite.modules.minimap.styleTexture == 8)
+        local installed = Suite.DB.suite.modules.objectives
+        assert(installed.enabled and installed.showRaid and not installed.nativeOutsideRaids)
         assert(Suite.DB.suite.modules.cooldownManager.listsData == "", "old CDM layout escaped into reference preset")
         assert(Suite.DB.suite.modules.cooldownManager.spellsData == "", "old spell styles escaped into reference preset")
         assert(Equal(Suite.Database.GetProfile("Default"), expectedOriginal), "install changed the original Suite profile")
@@ -385,7 +483,9 @@ for _, forever in ipairs({ false, true }) do
         assert(H.skin.Database.GetProfile("Default").enabled == false, "old Skin profile changed")
         if skin then
             assert(H.loaded.MSUF_Suite_Skin and H.skin.Database.GetActiveProfileName() == "MSUF Blizzard")
-            assert(Equal(H.skin.Database.GetProfile("MSUF Blizzard"), authoredSkin))
+            local fitted = Copy(authoredSkin)
+            fitted.icons.microMenu.layoutWidth, fitted.icons.microMenu.spacing = meters.w1Width, 0
+            assert(Equal(H.skin.Database.GetProfile("MSUF Blizzard"), fitted))
         end
         assert(#H.reported == 0, table.concat(H.reported, "\n"))
     end
@@ -455,11 +555,6 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local nativeAuras = Host("MSUF_DB").auras3.shared
     assert(not nativeAuras.hideBlizzardBuffFrame and not nativeAuras.hideBlizzardDebuffFrame,
         "native top-right auras were hidden")
-    local focus = assert(UF.Config.GetSpec("focus"))
-    local referenceHeight = frameData.payload.focus.screenPositionHeight
-    local scale = env.UIParent:GetHeight() / referenceHeight
-    assert(focus.x == 358 * scale and focus.y == -327 * scale and focus.anchorFrameName == "UIParent",
-        "focus position differs from the height-adjusted global anchor")
     for _, kind in ipairs({ "boss", "arena" }) do
         if kind == "boss" or flavor ~= "Forever" then
             for index = 1, kind == "boss" and 5 or 3 do
@@ -498,9 +593,12 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     world.core.ExportPublic("MSUF_GetEffectiveCooldownFrame", function(name)
         return name == "EssentialCooldownViewer" and viewer or nil
     end)
-    for _, height in ipairs({ 768, 1072, 1080, 1440, 2160, 768 }) do
+    for _, height in ipairs({ 720, 768, 960, 1072, 1080, 1440, 2160, 768 }) do
         env.UIParent:SetSize(height * 16 / 9, height)
         UF.Config.Refresh()
+        local focus = assert(UF.Config.GetSpec("focus"))
+        assert(focus.anchorFrameName == "UIParent" and focus.x - focus.width / 2 > (5 * party.width + 4 * party.spacing) / 2,
+            "focus overlaps the rightmost party frame at height " .. height)
         for _, unit in ipairs({ "player", "target" }) do
             local spec = UF.Config.GetSpec(unit)
             assert(spec.x == (unit == "player" and -350 or 350) and spec.y == -190,
@@ -574,6 +672,12 @@ def main():
         ('ModernDarkFactory.lua', ['ModernDarkFramesCompact', 'ModernDarkModuleCompact']),
         ('BlizzardFactory.lua', ['BlizzardFramesCompact', 'BlizzardModuleCompact']),
         ('WayfarerFactory.lua', ['WayfarerFramesCompact', 'WayfarerModuleCompact']),
+        ('CenteredFactory.lua', ['CenteredFramesCompact', 'CenteredModuleCompact']),
+        ('DeckFactory.lua', ['DeckFramesCompact', 'DeckModuleCompact']),
+        ('GlowFactory.lua', ['GlowFramesCompact', 'GlowModuleCompact']),
+        ('CinematicFactory.lua', ['CinematicFramesCompact', 'CinematicModuleCompact']),
+        ('YuluFactory.lua', ['YuluFramesCompact', 'YuluModuleCompact']),
+        ('NexusFactory.lua', ['NexusFramesCompact', 'NexusModuleCompact']),
         ('DarkRaidFactory.lua', ['DarkRaidModuleCompact']),
         ('PreMidnightFactory.lua', ['PreMidnightFramesCompact', 'PreMidnightModuleCompact']),
         ('PreMidnightForeverFactory.lua', ['PreMidnightForeverFramesCompact', 'PreMidnightForeverModuleCompact'])):

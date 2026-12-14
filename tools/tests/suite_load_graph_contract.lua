@@ -241,7 +241,17 @@ assert(owner.Suite.Set("qol", "enabled", true))
 assert(loads == 1 and featureLoads == 1 and owner.Suite.states.qol.active)
 assert(owner.Suite.Set("quests", "enabled", true))
 assert(owner.Suite.Set("loot", "enabled", true))
+-- No recording API: keep the user's setting, isolate this one module and
+-- allow it to start again when the API is present without the chat getter.
+local logAPI, chatAPI = LoggingCombat, C_ChatInfo
+assert(owner.Suite.Set("combatLog", "enabled", false))
+LoggingCombat, C_ChatInfo = nil, {}
 assert(owner.Suite.Set("combatLog", "enabled", true))
+assert(not owner.Suite.Availability("combatLog") and not owner.Suite.states.combatLog.active)
+assert(owner.Suite.Config("combatLog").enabled and owner.Suite.states.quests.active)
+LoggingCombat = logAPI
+assert(owner.Suite.Set("combatLog", "enabled", true))
+C_ChatInfo = chatAPI
 assert(featureLoads == 1 and owner.Suite.states.quests.active and owner.Suite.states.loot.active
     and owner.Suite.states.combatLog.active,
     "Quality of Life package was loaded more than once")

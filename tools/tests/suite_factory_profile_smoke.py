@@ -113,6 +113,8 @@ local function Check(profile, how)
     end
     -- What the steps for older profiles supplied is part of the data.
     local o = m.objectives
+    assert(o.enabled and o.showRaid and not o.hideInRaid and not o.hideDuringBoss and not o.nativeOutsideRaids,
+        how .. ": the default tracker does not show raid encounters")
     assert(o.titleSize == 18 and o.sectionSize == 14 and o.entrySize == 15 and o.objectiveSize == 13,
         how .. ": the tracker text sizes changed")
     assert(m.xpBar.point == 2 and m.xpBar.x == 0 and m.xpBar.y == -24, how .. ": the XP bar moved")
@@ -124,12 +126,22 @@ end
 assert(Suite.Database.Initialize(nil), "no database")
 local created = Suite.Database.CreateFactoryProfile()
 Check(created, "CreateFactoryProfile")
+local xp = created.suite.modules.xpBar
+assert(xp.look == 4 and xp.displayStyle == 4 and xp.separateTextColor and xp.showRested)
+assert(xp.xpTextFormat == 2 and xp.percentTextFormat == 3 and not xp.showSegments)
+assert(not xp.showSession and not xp.showETA and not xp.showRate and not xp.showLevelTime)
 assert(created.suite.globalLook == "cleanModern" and created.suite.modules.chat.look == 5,
     "the factory profile was not styled Clean Modern")
 Check(Suite.DB, "the first profile")
 local compact = factory == "ForeverFactory.lua" and Suite.ForeverFactoryModuleCompact or Suite.RetailFactoryModuleCompact
 Check(assert(Suite.ProfileIO.PrepareProfile(compact, false)), "the installer's factory")
 assert(decodes >= 3, "the factory string was not decoded")
+local codec = MSUF_TryDecodeCompactString
+MSUF_TryDecodeCompactString = nil
+local fallback = Suite.Database.CreateFactoryProfile().suite.modules.objectives
+MSUF_TryDecodeCompactString = codec
+assert(fallback.enabled and fallback.showRaid and not fallback.hideInRaid and not fallback.hideDuringBoss,
+    "the factory without a host codec lost raid encounters")
 -- Existing released profiles lack the new keys. Normalization supplies them,
 -- preserves the module state and never turns other class reminders on.
 local old = { suite = { schema = 1, revision = S.MigrationRevision,
@@ -191,6 +203,10 @@ def check_setup_fonts(root):
                             assert not config.get(b"fontKey"), (name, unit)
             elif name.endswith("ModuleCompact"):
                 profile = data[b"profile"]
+                tracker = profile[b"suite"][b"modules"][b"objectives"]
+                assert tracker[b"enabled"] and tracker[b"showRaid"], (name, "missing raid view")
+                assert not tracker.get(b"hideInRaid") and not tracker.get(b"hideDuringBoss"), name
+                assert bool(tracker.get(b"nativeOutsideRaids")) == (name == "BlizzardModuleCompact"), name
                 for module, config in profile[b"suite"][b"modules"].items():
                     for key, value in config.items():
                         if isinstance(value, bytes) and (key.lower().endswith(b"font") or key.startswith(b"bubbleFont")):

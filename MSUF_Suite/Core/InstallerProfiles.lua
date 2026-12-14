@@ -15,10 +15,16 @@ local COLORS = {
 
 Picker.DefaultLayout = "preMidnight"
 Picker.Layouts = {
-    { "preMidnight", "Pre-Midnight", "Dark minimal HUD, compact side panels and narrow action bars." },
+    { "preMidnight", "Modern Raid UI", "Dark minimal HUD, compact side panels and narrow action bars." },
     { "blizzard", "MSUF Blizzard", "Gold portraits, centered cooldowns and a familiar Blizzard layout." },
     { "modernDark", "Modern Dark", "Dark unit frames, class colors and square cooldown icons." },
     { "wayfarer", "Wayfarer", "Brass frames, three action rows and a quest tracker below the map." },
+    { "nexus", "Nexus", "Central power bar, square portraits and two action rows." },
+    { "centered", "Centered UI", "Health, power and actions in one compact stack." },
+    { "deck", "Steam Deck", "Large frames, fading chat and a lower-right map." },
+    { "glow", "Portrait Focused Glow", "Centered portraits, mirrored health bars and split action bars." },
+    { "cinematic", "Cinematic", "Explore with a quiet HUD. Combat or a target brings your bars back." },
+    { "yulu", "Yulu Style", "Round class portraits, split action bars and chat at the top left." },
 }
 
 function Picker.LayoutName(layout)
@@ -31,6 +37,7 @@ end
 -- The layout of a preset key from MSUF's first-run card: the key GetSetupFramePresets supplies, or the name an
 -- older host passes. nil for anything else.
 function Picker.Find(key)
+    if key == "Pre-Midnight" then return Picker.DefaultLayout end
     for _, entry in ipairs(Picker.Layouts) do
         if key == entry[1] or key == entry[2] then return entry[1] end
     end
@@ -42,6 +49,102 @@ end
 
 function Picker.HasPaletteChoice(layout)
     return layout == "modernDark"
+end
+
+-- Only edit private setup copies, before the installer's module choices.
+local function SetupGroupTools(m, layout)
+    local dark, raid = layout == "modernDark", layout == "preMidnight"
+    local nexus, wayfarer = layout == "nexus", layout == "wayfarer"
+    local reminders = m.buffReminders
+    if reminders then
+        reminders.enabled = true
+        if dark or layout == "blizzard" then
+            reminders.point, reminders.x, reminders.y = 3, 16, -8
+            reminders.size, reminders.spacing, reminders.columns, reminders.countSize = 24, 3, 6, 11
+            reminders.classBuff, reminders.classReminders, reminders.personalBuffWarningSeconds = true, true, 30
+            reminders.groupBuff, reminders.onlyInRange, reminders.consumable_showWorld = true, true, false
+            if Suite.Client.isForever then reminders.foreverWellFed, reminders.foreverWeaponImbues = true, true end
+        end
+        if raid or dark or nexus or wayfarer or layout == "glow" then
+            reminders.readyCheckIssues, reminders.readyCheckSize = true, 14
+        end
+    end
+    local battle = m.battleRes
+    if Suite.Client.isForever then
+        if battle then battle.enabled = false end
+        return
+    end
+    if m.groupFinderExitReminder and (raid or nexus) then m.groupFinderExitReminder.enabled = true end
+    if battle and (dark or nexus or wayfarer or layout == "blizzard" or layout == "centered") then
+        battle.enabled, battle.visibility, battle.textOnly, battle.textFormat = true, 1, true, 2
+        battle.width, battle.height, battle.scale, battle.fontSize = 86, 16, 100, 11
+        battle.anchorTarget, battle.point, battle.x, battle.y = 2, 7, 12, 180
+    end
+end
+
+function Picker.SetupUtilities(m, layout)
+    if not Picker.Find(layout) then return end
+    SetupGroupTools(m, layout)
+    if m.bags then m.bags.showRecent, m.bags.showRecentGains, m.bags.desaturateJunk = true, true, true end
+    if m.characterPanel then m.characterPanel.currencyCaps = true end
+    if m.merchantQuestNeeds then m.merchantQuestNeeds.enabled = true end
+    if m.keyAudit then m.keyAudit.enabled, m.keyAudit.onlyIssues = true, true end
+    if m.dailyComfort then m.dailyComfort.rememberMapView = true end
+
+    local dark, cinematic = layout == "modernDark", layout == "cinematic"
+    if dark and m.damageMeter then m.damageMeter.inlineRecap = true end
+    if (dark or layout == "preMidnight") and m.chat then m.chat.copyOnTimestamp = true end
+    if layout == "wayfarer" and m.waypointLists then m.waypointLists.enabled = true end
+    if layout == "glow" and m.lootRolls then m.lootRolls.highlightExtremeRolls = true end
+    if cinematic and m.lootWindow then
+        -- Filtered loot notices already provide the personal gain feed.
+        local loot = m.lootWindow
+        loot.enabled, loot.window, loot.feed = true, true, false
+        loot.fadeIn, loot.fadeOut = .2, .35
+    end
+    local q = m.objectives
+    if q and (dark or layout == "blizzard") then
+        q.groupQuestsByHeader, q.questCurrentZoneFirst, q.groupReadyQuests = true, true, true
+    elseif q and (layout == "deck" or cinematic or layout == "centered") then
+        q.focusQuestInCombat = true
+        q.collapseInCity = layout ~= "centered"
+    end
+    local t = m.tooltipDetails
+    if t and (layout == "blizzard" or layout == "glow" or layout == "centered") then
+        t.enabled, t.target, t.selfTarget, t.unitClassification = true, true, true, true
+        t.inspectHovered, t.spec, t.itemLevel, t.guildRank, t.titles = false, false, false, false, false
+        t.unitMount, t.unitMountOwned, t.ownedMount, t.mythicForces = false, false, false, false
+    end
+end
+
+-- Keep the second row clear of the first boss even on short widescreen windows.
+function Picker.DarkBossLeft(view)
+    return math.min(506, view.width - 628)
+end
+
+function Picker.FitUtilities(m, view, layout)
+    local battle, data = m.battleRes, m.dataTexts
+    if layout == "nexus" and battle and data and data.bar1Y and data.bar1Height and not Suite.Client.isForever then
+        -- The loot rolls use the chat header. Follow the scaled footer instead.
+        battle.anchorTarget, battle.point = 1, 9
+        battle.x, battle.y = data.bar1X, data.bar1Y + data.bar1Height + 4
+    end
+    local row, xp = m.buffReminders, m.xpBar
+    -- Older previews may have no XP geometry. Reserve the strip even if
+    -- reminders are unchecked so re-enabling them doesn't cover the loot.
+    if layout ~= "modernDark" and layout ~= "blizzard" then return end
+    if not row or row.point ~= 3 or not xp or not xp.width then return end
+    local width = row.columns * (row.size + row.spacing) - row.spacing
+    local edge = math.floor((view.width - xp.width) / 2)
+    if layout == "modernDark" then
+        local toast = m.lootToastFilter
+        -- Reserve the whole personal loot stack plus six units on either side.
+        local left = toast and toast.x and toast.scale and math.ceil((toast.x + 258) * toast.scale / 100) or 0
+        edge = math.max(edge, left + width + 12)
+        xp.width = math.min(xp.width, math.max(300, math.floor(view.width - 2 * edge)))
+        if Suite.Presets.CompactDark(view) then edge = math.min(edge, Picker.DarkBossLeft(view)) end
+    end
+    row.x = edge - width - 6
 end
 
 local function ExistingRows(window, button, choose)
@@ -116,8 +219,8 @@ end
 
 local function Sample(parent)
     local frame = CreateFrame("Frame", nil, parent)
-    frame:SetSize(104, 10)
-    frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 388, -23)
+    frame:SetSize(104, 17)
+    frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 279, -1)
     frame.edge = frame:CreateTexture(nil, "BACKGROUND")
     frame.edge:SetTexture("Interface\\Buttons\\WHITE8X8")
     frame.edge:SetAllPoints(frame)
@@ -128,9 +231,11 @@ local function Sample(parent)
     frame.fill = frame:CreateTexture(nil, "ARTWORK", nil, 1)
     frame.fill:SetTexture("Interface\\Buttons\\WHITE8X8")
     frame.fill:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
-    frame.fill:SetSize(64, 8)
+    -- Keep the sample text on the background, clear of light class colors.
+    frame.fill:SetSize(22, 15)
     frame.caption = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    frame.caption:SetAllPoints(frame)
+    frame.caption:SetPoint("TOPLEFT", frame, "TOPLEFT", 24, -1)
+    frame.caption:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
     frame.caption:SetText(Text("Preview"))
     return frame
 end
@@ -186,24 +291,33 @@ function Picker.Build(window, label, card, button, style, chooseLayout, chooseLo
         control.layout = layout
         control.title:SetText(layout == Picker.DefaultLayout and Text("%s (recommended)"):format(Text(name)) or Text(name))
         control.detail:SetText(Text(description))
-        control:SetHeight(38)
-        control.mark:SetPoint("TOPLEFT", control, "TOPLEFT", 388, -4)
-        control.title:SetPoint("TOPLEFT", control, "TOPLEFT", 16, -3)
+        control:SetHeight(19)
+        control.title:SetSize(256, 17)
+        control.mark:SetPoint("TOPLEFT", control, "TOPLEFT", 388, -1)
+        control.title:SetPoint("TOPLEFT", control, "TOPLEFT", 16, -1)
         control.detail:SetPoint("TOPLEFT", control, "TOPLEFT", 16, -20)
-        control.detail:SetHeight(17)
+        control.detail:Hide()
+        control:SetScript("OnEnter", function(self)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(Text(name))
+            GameTooltip:AddLine(Text(description), .82, .87, .92, true)
+            GameTooltip:Show()
+        end)
+        control:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         control.preview = Sample(control)
         cards[index], window[layout] = control, control
     end
     window.layoutCards, window.previewProfile = cards, previewProfile
-    window.colorLabel = label(window, "GameFontNormalSmall", 36, -337, 508, 16)
+    window.colorLabel = label(window, "GameFontNormalSmall", 36, -346, 508, 12)
     window.colorLabel:SetText(Text("Style"))
-    window.colorFixedNote = label(window, "GameFontHighlightSmall", 36, -341, 508, 28, "muted")
+    window.colorFixedNote = label(window, "GameFontHighlightSmall", 36, -349, 508, 28, "muted")
     window.colorFixedNote:SetText(Text("This preset uses its own style."))
     window.colorFixedNote:Hide()
     window.colors, window.colorStyle = {}, style
     for index, choice in ipairs(COLORS) do
         local key = choice[1]
-        local control = button(window, 36 + (index - 1) * 85, 108, 80, Text(choice[2]),
+        local control = button(window, 36 + (index - 1) * 85, 104, 80, Text(choice[2]),
             function() chooseLook(key ~= "authored" and key or nil) end)
         control.look = key
         control.caption:SetSize(74, 28)
@@ -220,7 +334,7 @@ function Picker.Show(window, shown, layout, look)
     for index, card in ipairs(window.layoutCards) do
         local selected = card.layout == layout
         card:ClearAllPoints()
-        card:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 36, 309 - (index - 1) * 42)
+        card:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 36, 335 - (index - 1) * 20)
         card:SetShown(shown)
         window.colorStyle(card, selected)
         card.mark:SetText(selected and Text("Selected") or "")

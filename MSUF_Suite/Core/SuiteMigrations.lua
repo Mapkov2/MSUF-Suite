@@ -258,6 +258,13 @@ function Steps.ForeverPalette(modules)
     end
 end
 
+function Steps.BlizzardRaidTracker(modules, db)
+    local c = Module(modules, "objectives")
+    if c and c.nativeOutsideRaids == nil and c.enabled == false and NS.InstallerLayout then
+        NS.InstallerLayout.UpgradeBlizzardTracker(c, db)
+    end
+end
+
 function Steps.ObjectivesCollapseState(modules, db)
     -- Collapsed tracker groups used to live inside the settings. They are
     -- runtime state the tracker owns (see S.ModuleState).
@@ -752,4 +759,52 @@ function Steps.NameplatePaletteRecord(modules, db)
     if not plates or not NS.SuiteLooks.indexes[db.globalLook] then return end
     local records = NS.SuiteLooks.Records(db)
     if not records.nameplates then records.nameplates = db.globalLook end
+end
+
+-- The first Nexus profile had no preset tag. Match its palette and layout
+-- together, then change only controls still at their original values.
+function Steps.NexusHeader(modules)
+    local xp, map, a = Module(modules, "xpBar"), Module(modules, "minimap"), Module(modules, "playerAuras")
+    if not xp or not map or not a or xp.look ~= 4 or xp.customFill ~= "605589" or xp.customPanel ~= "151519"
+        or xp.customBorder ~= "171719" or map.borderColor ~= "202024" or a.borderColor ~= "19191a"
+        or type(map.size) ~= "number" or map.size < 120 or map.size > 200 then return end
+    if NS.InstallerLayout then NS.InstallerLayout.UpgradeNexusHud(modules) end
+    if xp.displayStyle == 1 and xp.track == 1 then
+        xp.displayStyle, xp.customFill, xp.customPanel, xp.customBorder = 4, "0769bc", "17131e", "121117"
+        xp.separateTextColor, xp.showSegments, xp.showSession, xp.showRate, xp.showETA = true, false, false, false, false
+        if xp.customRested == "6c8fd6" then xp.customRested = "398d15" end
+        if xp.borderSize == 1 then xp.borderSize = 2 end
+        if xp.barTexture == "" then xp.barTexture = "Solid" end
+        if xp.backgroundTexture == "" then xp.backgroundTexture = "Solid" end
+        if xp.xpTextNumbers == 1 then xp.xpTextNumbers = 3 end
+        for _, key in ipairs({ "levelTextSize", "xpTextSize", "percentTextSize" }) do
+            if xp[key] == 0 then xp[key] = 11 end
+        end
+    end
+    if map.infoLocationAnchor == 2 and map.infoLocationY == -4 then
+        map.infoLocationY = -1
+        if map.infoLocationColor == "ffffff" then map.infoLocationColor = "f4d45a" end
+        if type(map.infoLocationWidth) == "number" then map.infoLocationWidth = math.min(map.infoLocationWidth, map.size - 10) end
+    end
+    if map.infoCoordinatesAnchor == 1 and map.infoCoordinatesX == 4 and map.infoCoordinatesY == -4 then
+        map.infoCoordinatesMode, map.infoCoordinatesAnchor, map.infoCoordinatesX, map.infoCoordinatesY = 1, 2, 0, -25
+    end
+    if map.infoClockAnchor == 8 and map.infoClockY == 9 and map.infoClockSize == 12 and map.infoClockWidth == 120 then
+        map.infoClockWidth, map.infoClockY, map.infoClockSize, map.infoClock24Hour = 90, 1, 13, false
+    end
+    if not map.infoFPS and not map.infoLatency and not map.infoWeather and map.infoFPSAnchor == 7 and map.infoLatencyAnchor == 9 then
+        map.infoFPS, map.infoLatency, map.infoStatusColors = true, true, false
+        map.infoFPSAnchor, map.infoFPSWidth, map.infoFPSX, map.infoFPSY, map.infoFPSSize = 11, 56, -30, 0, 10
+        map.infoLatencyAnchor, map.infoLatencyWidth, map.infoLatencyX, map.infoLatencyY, map.infoLatencySize = 11, 56, 30, 0, 10
+    end
+    if map.elementSize == 21 then map.elementSize, map.drawerMouseover = 16, true end
+    if a.y == -10 and type(a.x) == "number" and math.abs(a.x + map.size * 1.12) <= 1 then
+        a.x, a.y = -38, 0
+        if a.debuffIconWidth == 32 and a.debuffIconHeight == 32 then a.debuffIconWidth, a.debuffIconHeight = a.iconWidth, a.iconHeight end
+    end
+    local q, bars = Module(modules, "objectives"), Module(modules, "actionbars")
+    if q and q.titleColor == "f6d66b" and q.quickViews then q.quickViews, q.showQuestLevel = false, true end
+    if bars and bars.borderColor == "272729" then
+        for _, index in ipairs({ 1, 2, 4, 5, 11, 12 }) do bars["bar" .. index .. "Macro"] = false end
+    end
 end
