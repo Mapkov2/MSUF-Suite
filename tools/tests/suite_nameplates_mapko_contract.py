@@ -169,6 +169,8 @@ for _, forever in ipairs({ false, true }) do
     for key, rule in pairs(spec.rules) do
         if rule.section == "nativeTextures" then
             assert(rule.default == "", "a native texture override must be opt-in")
+        elseif key == "friendlyNPCs" then
+            assert(expected[key] == 1 and rule.default == 5, "new profiles use names, imports retain Blizzard choice")
         elseif not key:match("^auraColors") and newer[key] == nil then
             assert(rule.default == expected[key], "Mapko catalog default differs from export: " .. key)
         end
@@ -176,17 +178,17 @@ for _, forever in ipairs({ false, true }) do
     end
     assert(spec.rules.look.choices[1] == "Candies" and spec.rules.look.choices[4] == "Mapko")
     local old = spec.look.presets[1]
-    assert(old.barGeometry == 2 and old.enemyHealthWidthDelta == -18 and old.enemyHealthHeightDelta == 3)
-    assert(old.enemyNameFont:find("Expressway ExtraBold.ttf", 1, true)
+    assert(old.barGeometry == 2 and old.enemyHealthWidthDelta == -17 and old.enemyHealthHeightDelta == 1)
+    assert(old.enemyNameFont:find("Expressway Regular.ttf", 1, true) and old.enemyNameFont == old.enemyCastFont
         and old.friendlyNameFont:find("Expressway Regular.ttf", 1, true))
     assert(old.enemyLevelEnabled == forever and spec.look.presets[4].enemyLevelEnabled == false)
     assert(old.enemyNameVisible and old.enemyHealthTextVisible and not old.enemyHealthTextMouseover,
-        "Jundies leaves the previous name and HP text visibility in place")
-    assert(old.enemyCastWidthMode == 2 and old.enemyCastTimeSize == 0 and old.enemyCastHeight == 12 and not old.enemyCastIconBorder,
-        "Jundies leaves the previous castbar presentation in place")
+        "Candies leaves the previous name and HP text visibility in place")
+    assert(old.enemyCastWidthMode == 2 and old.enemyCastTimeSize == 0 and old.enemyCastHeight == 10 and not old.enemyCastIconBorder,
+        "Candies leaves the previous castbar presentation in place")
     assert(old.nativeHealthFillTexture == "Solid" and old.nativeFocusHealthFillTexture == ""
         and old.nativeCastBackgroundTexture == "Solid" and old.enemyOutlineMode == 3 and not old.hideHealthBarBorders,
-        "Jundies leaves the previous textures and outline in place")
+        "Candies leaves the previous textures and outline in place")
     assert(old.highlightTarget and old.highlightFocus and old.selectionTargetColor == "ffffff"
         and old.selectionFocusColor == "00fff5" and old.enemyBorderSize == 1 and old.enemyBackdropAlpha == 50)
     -- Send the original revision through the full import preparation before checking the per-type repair.

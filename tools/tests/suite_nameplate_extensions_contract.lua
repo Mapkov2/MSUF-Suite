@@ -467,12 +467,34 @@ Apply(uf, health, cast)
 assert(not classIcon.shown and not factionIcon.shown and CountReads() == beforeIdentity,
     "an NPC recycled onto a player plate clears identity art without identity reads")
 uf.PlayerLevelDiffFrame = NewFrame(uf)
-uf.PlayerLevelDiffFrame:SetPoint("CENTER", uf, "LEFT", -2, 0)
+-- Forever's Camelot template places the badge on the right, even on a neutral NPC.
+local badge = uf.PlayerLevelDiffFrame
+badge:SetPoint("TOPLEFT", health, "TOPRIGHT", 5, 3)
+function badge:GetPoint() error("restricted badge measurement") end
+function badge:GetWidth() error("restricted badge measurement") end
 M.config = { enemy = true, friendly = true, look = 3, enemyRaidRelativeAnchor = 2 }
 Refresh()
 M.config.enemyRaidRelativeAnchor = 1
 X.Configure(M)
-assert(uf.RaidTargetFrame.points[1][4] == -16, "Forever restoration keeps the native left-side level-badge reservation")
+local restored = uf.RaidTargetFrame.points[1]
+assert(restored[1] == "RIGHT" and restored[2] == uf.HealthBarsContainer and restored[3] == "LEFT" and restored[4] == 0,
+    "Forever must restore the marker against the health container without measuring the level badge")
+M.config.enemyRaidRelativeAnchor = 2
+Refresh()
+uf.showOnlyName = true
+X.Restore(uf)
+restored = uf.RaidTargetFrame.points[1]
+assert(restored[1] == "BOTTOM" and restored[2] == uf.name and restored[3] == "TOP" and restored[5] == 10)
+uf.showOnlyName = false
+NS.Client.isForever = false
+for _, shown in ipairs({ true, false }) do
+    if shown then badge:Show() else badge:Hide() end
+    Refresh()
+    X.Restore(uf)
+    restored = uf.RaidTargetFrame.points[1]
+    assert(restored[2] == (shown and badge or uf.HealthBarsContainer) and restored[3] == "LEFT", "wrong Retail marker edge")
+end
+NS.Client.isForever = true
 
 local protectedFrame = NewFrame()
 function protectedFrame:IsProtected() return secret end

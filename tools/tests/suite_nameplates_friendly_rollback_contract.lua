@@ -54,7 +54,7 @@ C_CVar = {
 local startFails = false
 local loaded = {}
 local function Instance()
-    local private = { NS = Suite, Suite = S }
+    local private = { NS = Suite, Suite = S, Roles = { inInstance = false } }
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("MSUF_Suite_Nameplates", private)
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/CVars.lua"))("MSUF_Suite_Nameplates", private)
     local module = { starts = 0 }

@@ -654,7 +654,10 @@ local function BuildKit(ui)
             label = function(handle) return handle._label end,
             groupKey = function(handle) return handle._key or handle end,
             interactive = CanEdit,
-            select = function(handle) ui:Select(handle) end,
+            select = function(handle)
+                ui:Select(handle)
+                Focus(ui, handle)
+            end,
             hover = function(handle, entering)
                 Ghosts.Hover(ui, handle, entering)
                 P.ElementList.Link(ui.elementPanel, entering and Elements.ForHandle(handle) or nil)

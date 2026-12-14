@@ -330,6 +330,19 @@ local function PlaceToolbar(self, x, width)
     return height > 0 and height + P.PreviewToolbar.BELOW or 0
 end
 
+-- The canvas follows the toolbar at the top and the tool stack at the bottom.
+-- Move only their anchors while hovering. Keep the samples, zoom and selection intact.
+local function ShiftPreview(self, left)
+    local base = self.selection and self.sizeBar or self.tools
+    base:ClearAllPoints()
+    base:SetPoint("BOTTOMLEFT", self.body, "BOTTOMLEFT", left, 4)
+    self.previewToolbar:ClearAllPoints()
+    self.previewToolbar:SetPoint("TOPLEFT", self.body, "TOPLEFT", left, 0)
+    self.canvas:ClearAllPoints()
+    self.canvas:SetPoint("TOPLEFT", self.body, "TOPLEFT", left, -self.canvasTop)
+    self.canvas:SetPoint("BOTTOMLEFT", self.tools, "TOPLEFT", 0, 4)
+end
+
 function Layout.Apply(self, geometryOnly)
     local body, canvas = self.body, self.canvas
     local editing = not self.compact and not self.groupPreviewEnabled
@@ -343,6 +356,8 @@ function Layout.Apply(self, geometryOnly)
         and self._lastGeomCombat == combat and self._lastGeomUnits == units then
         return
     end
+    P.EditorShell.ResetLayoutMotion(self)
+    self.shiftPreview, self.layoutBottom = editing and ShiftPreview or nil, 4
     self._lastGeomWidth, self._lastGeomEditing = width, editing
     self._lastGeomOverlay, self._lastGeomCompact = overlayOpen, compact
     self._lastGeomCombat, self._lastGeomUnits = combat, units
@@ -352,7 +367,8 @@ function Layout.Apply(self, geometryOnly)
     self.inspector:SetShown(editing and not overlayOpen)
     canvas:ClearAllPoints()
     local left = editing and columns.previewX or 0
-    canvas:SetPoint("TOPLEFT", body, "TOPLEFT", left, -PlaceToolbar(self, left, editing and columns.preview or width))
+    self.canvasTop = PlaceToolbar(self, left, editing and columns.preview or width)
+    canvas:SetPoint("TOPLEFT", body, "TOPLEFT", left, -self.canvasTop)
     self.tools:SetShown(editing)
     if SB then SB.SetShown(body, editing) end
     if not editing then

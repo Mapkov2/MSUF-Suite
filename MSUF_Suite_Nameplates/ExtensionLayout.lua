@@ -263,22 +263,20 @@ end
 local function NativeRaid(state)
     local uf, region = state.uf, state.uf.RaidTargetFrame
     if not Safe(region) or NS.IsSecret(uf.showOnlyName) then return false end
-    local offset, level = 0, uf.PlayerLevelDiffFrame
-    if NS.Client.isForever and not uf.showOnlyName and Safe(level) then
-        local shown = level:IsShown()
+    -- Forever's Camelot/Blizzard_NamePlateLevelFrame.xml anchors the badge on
+    -- the right. Retail's template is on the left. Use its edge directly:
+    -- even reading the badge's anchor or width can fail on restricted plates.
+    local left = uf.HealthBarsContainer
+    if not NS.Client.isForever and not uf.showOnlyName and Safe(uf.PlayerLevelDiffFrame) then
+        local shown = uf.PlayerLevelDiffFrame:IsShown()
         if NS.IsSecret(shown) then return false end
-        if shown then
-            local _, _, anchor, x = level:GetPoint()
-            local width = level:GetWidth()
-            if NS.IsSecret(anchor) or not S.Finite(x) or not S.Finite(width) then return false end
-            if anchor == "LEFT" then offset = -width - math.abs(x) end
-        end
+        if shown then left = uf.PlayerLevelDiffFrame end
     end
     region:ClearAllPoints()
     if uf.showOnlyName then
         Point(region, "BOTTOM", uf.name, "TOP", 0, 10)
     else
-        Point(region, "RIGHT", uf.HealthBarsContainer, "LEFT", offset, 0)
+        Point(region, "RIGHT", left, "LEFT", 0, 0)
     end
     return true
 end

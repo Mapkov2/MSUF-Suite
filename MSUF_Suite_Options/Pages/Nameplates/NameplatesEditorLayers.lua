@@ -355,7 +355,7 @@ function Layers.Focus(ui, _, key)
     local route, target = FocusDestination(ui, key)
     if route == "setting" then return OpenSetting(target) end
     if route == "sample" then return ui:Edit("cast", "CastShield") end
-    if route == "cast" then return P.OpenNameplateCastDetail(ui.sampleKind, target) end
+    if route == "cast" then return P.OpenNameplateCastDetail(ui.sampleKind, target, ui.scope) end
     if route == "status" then return P.OpenNameplateStatusSection(ui.sampleKind, nil, ui.scope) end
 end
 

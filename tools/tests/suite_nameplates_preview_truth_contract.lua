@@ -143,6 +143,21 @@ assert(not State.Get(preview, "target") and not s.state.target, "the default sam
 assert(s.border.borderSize == 1 and s.border.borderColor == "262626", "the plain border does not show by default")
 Tools.ToggleSample(preview, "targetSample")
 assert(s.border.borderSize == 2 and s.border.borderColor == "ffffff", "the target ring does not show on the target")
+do
+    local marker = assert(s.targetVisual.targetHost._msufBossTargetIndicator)
+    local left, right = marker._suiteAtlas, marker.mirror._suiteAtlas
+    local function record(texture, r, g, b) texture.testArrowTint = { r, g, b } end
+    local oldLeft, oldRight = left.SetVertexColor, right.SetVertexColor
+    left.SetVertexColor, right.SetVertexColor = record, record
+    assert(P.SetMany(ID, { enemyTargetColor = "2080ff" }))
+    preview:Paint()
+    for _, texture in ipairs({ left, right }) do
+        local tint = assert(texture.testArrowTint, "the preview missed a target arrow color change")
+        assert(tint[1] == 32 / 255 and tint[2] == 128 / 255 and tint[3] == 1)
+    end
+    assert(s.border.borderColor == "ffffff", "the arrow tint changed the target border")
+    left.SetVertexColor, right.SetVertexColor = oldLeft, oldRight
+end
 Tools.ToggleSample(preview, "targetSample")
 assert(s.border.borderColor == "262626" and preview.targetSample == false, "Target off did not bring the plain border back")
 preview.targetSample = nil

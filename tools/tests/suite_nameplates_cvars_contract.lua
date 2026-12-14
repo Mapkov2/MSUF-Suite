@@ -49,7 +49,7 @@ for bar = 1, 12 do NS.ActionBarTitles[bar] = "Action bar " .. bar end
 assert(loadfile(root .. "/MSUF_Suite/Core/Bindings.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_Modules/Runtime.lua"))("MSUF_Suite_Modules", {})
 dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, NS)
-local private = { NS = NS, Suite = S }
+local private = { NS = NS, Suite = S, Roles = { inInstance = false } }
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("MSUF_Suite_Nameplates", private)
 assert(loadfile(arg[2] or root .. "/MSUF_Suite_Nameplates/CVars.lua"))("MSUF_Suite_Nameplates", private)
 local CVars = private.CVars
@@ -164,7 +164,7 @@ assert(live.nameplateShowFriendlyPlayers == "0" and live.nameplateShowFriendlyNp
 Reset()
 
 ------------------------------------------------------------------ friendly NPC world names
-assert(rules.friendlyNPCs.default == 1 and #rules.friendlyNPCs.choices == 5 and rules.friendlyNPCs.choices[5] == "Name only"
+assert(rules.friendlyNamesOnly.default == 2 and rules.friendlyNPCs.default == 5 and #rules.friendlyNPCs.choices == 5 and rules.friendlyNPCs.choices[5] == "Name only"
     and rules.friendlyNPCs.choices[2] == "Show" and rules.friendlyNPCs.choices[3] == "Hide"
     and spec.cvars.UnitNameNPC, "NPC names-only must preserve the old choices and declare its CVar")
 Apply({ friendlyNPCs = 4 })
@@ -291,7 +291,7 @@ do
     visibility(editor, sample, metrics(editor, sample, {}))
     assert(sample.buffs.shown and not sample.auras.shown and not sample.control.shown,
         "Debuffs or Control effects changed the Buffs row")
-    values.friendlyNpcDebuffs = 2
+    values.friendlyNPCs, values.friendlyNpcDebuffs = 2, 2
     sample.prefix, editor.friendlyElite, editor.scope = "friendly", true, "friendlyNpc"
     visibility(editor, sample, metrics(editor, sample, {}))
     assert(not sample.buffs.shown and sample.auras.shown and not sample.control.shown,

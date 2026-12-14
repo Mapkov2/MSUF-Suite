@@ -43,7 +43,7 @@ local S = { catalog = NS.SuiteCatalog, instances = {} }
 NS.Suite, MSUFSuite = S, NS
 Load(arg[5] or root .. "/MSUF_Suite_Modules/Runtime.lua", "MSUF_Suite_Modules", {})
 dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, NS)
-local private = { NS = NS, Suite = S }
+local private = { NS = NS, Suite = S, Roles = { inInstance = false } }
 Load(root .. "/MSUF_Suite_Nameplates/Modes.lua", "MSUF_Suite_Nameplates", private)
 Load(arg[3] or root .. "/MSUF_Suite_Nameplates/CVars.lua", "MSUF_Suite_Nameplates", private)
 Load(arg[4] or root .. "/MSUF_Suite/Core/Bindings.lua", "MSUF_Suite", NS)
@@ -225,7 +225,7 @@ do
     local function Shows(plates, names)
         return live.nameplateShowFriendlyNpcs == plates and live.UnitNameNPC == names
     end
-    Reset()
+    Reset({ friendlyNPCs = 1 })
     Apply()
     local quiet = writes
     Zone(true)

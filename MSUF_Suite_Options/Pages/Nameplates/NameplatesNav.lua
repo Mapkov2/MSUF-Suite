@@ -64,7 +64,10 @@ function A.Nav() return P.NameplatesNav end
 -- field (the preview's own focus when it has one), else the element.
 function A.SelectInPreview(partKey, key, ui)
     local focus = P.NameplatesPreviewFocusKey
-    if key and type(focus) == "function" and focus(key) then return true end
+    if key and type(focus) == "function" then
+        local override = P.Suite.NameplateText.SizeOverrides[key]
+        if focus(override and P.NameplateFonts.UsesSharedFont(Kind()) and override or key) then return true end
+    end
     ui = ui or Nav.ui
     local def = P.NameplatesElements.BY_KEY[partKey]
     if def and ui then P.NameplatesElements.Inspect(ui, def, true) end
@@ -109,13 +112,17 @@ function P.NameplateStatusTarget(_, key)
     return part, group
 end
 
-function P.OpenNameplateStatusItem(_, key, scope)
+-- A cross-page jump supplies the side. The editor also knows the more
+-- specific plate type (neutral or friendly NPC), which takes precedence.
+function P.OpenNameplateStatusItem(side, key, scope)
+    scope = scope or side
     key = Known(key, scope)
     if not StatusPart(key) then return nil end
     return Nav.Reveal(key, { kind = scope })
 end
 
-function P.OpenNameplateStatusSection(_, item, scope)
+function P.OpenNameplateStatusSection(side, item, scope)
+    scope = scope or side
     local part = item and Registry.Part(item)
     if not part then
         for _, candidate in ipairs(Registry.PartsFor(scope or Kind())) do
@@ -125,9 +132,9 @@ function P.OpenNameplateStatusSection(_, item, scope)
     return part and Nav.SelectPart(part.key, { tab = "all", kind = scope }) or nil
 end
 
-function P.OpenNameplateCastDetail(_, tab)
-    if tab == "spell" then return Nav.SelectPart("castText", { tab = "all" }) end
-    return Nav.SelectPart("cast", { tab = "all", group = "interrupt" })
+function P.OpenNameplateCastDetail(side, tab, scope)
+    if tab == "spell" then return Nav.SelectPart("castText", { tab = "all", kind = scope or side }) end
+    return Nav.SelectPart("cast", { tab = "all", group = "interrupt", kind = scope or side })
 end
 
 -- Returns no frame: callers that focused an accordion find none to focus.

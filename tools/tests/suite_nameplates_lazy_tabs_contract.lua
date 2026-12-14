@@ -352,6 +352,11 @@ if M.RegisterBarsScope and not M.RegisterSlantedPresetTarget then
         "the Nameplates Bars reset left one gradient edited")
     assert(not P.Get("nameplates", "enemyHealthGlossEnabled") and P.Get("nameplates", "enemyPowerGlossStrength") == 50,
         "the Nameplates Bars reset left one gloss edited")
+    local originalDefaults = Suite.Presets.PageDefaults
+    Suite.Presets.PageDefaults = function() return { nameplates = { enemySlantedHealth = true } } end
+    assert(M.ResetPageToDefaults("opt_bars") and P.Get("nameplates", "enemySlantedHealth"), "Bars ignored preset defaults")
+    Suite.Presets.PageDefaults = originalDefaults
+    assert(M.ResetPageToDefaults("opt_bars"))
     P.Set("nameplates", "enemyNativeHealthFillTexture", prior)
     assert(reset and scopeBar:SetValue("shared"))
     assert(Suite.HostBridge.OpenExactMenuSetting(M, "opt_bars", target.sectionId, target.settingKey),
@@ -1177,7 +1182,14 @@ do
         assert(P.NameplatesNav.SelectPart(part, { kind = kind }))
         mw:RunTimers(1000)
         assert(Inspector().statusReset:IsVisible(), "the " .. part .. " part offers no reset")
+        local confirm, accept = P.Confirm
+        P.Confirm = function(key, _, callback)
+            assert(key == "editor-reset-part")
+            accept = callback
+        end
         Inspector().statusReset:Click()
+        P.Confirm = confirm
+        assert(accept, "missing reset confirmation")()
         mw:RunTimers(1000)
     end
     local oldColor, newColor = config.enemyBorderColor, "17b7cd"
@@ -2065,28 +2077,28 @@ do
             friendlySkinEnabled = false, enemyPowerEnabled = true, auraEnemyDotsVisible = true,
             targetScaleEnabled = true, hideHealthBarBorders = true, enemyFadeOutOfCombat = true }))
         look.set(1)
-        assert(look.get() == 1, "selecting Jundies did not apply the preset")
+        assert(look.get() == 1, "selecting Candies did not apply the preset")
         local typography = Suite.NameplateText
         preview:Paint()
         local enemyView = P.NameplatesPreviewState.View("enemy")
-        assert(not typography.UsesSharedFont(enemyView) and typography.FontStyle(enemyView, "enemy").size == 14,
-            ("Jundies font used scope look %s and size %s (profile %s)"):format(tostring(enemyView.look), tostring(typography.FontStyle(enemyView, "enemy").size), tostring(config.enemyNameSize)))
+        assert(not typography.UsesSharedFont(enemyView) and typography.FontStyle(enemyView, "enemy").size == 13,
+            ("Candies font used scope look %s and size %s (profile %s)"):format(tostring(enemyView.look), tostring(typography.FontStyle(enemyView, "enemy").size), tostring(config.enemyNameSize)))
         assert(config.enemyNameVisible and not config.enemyHealthTextMouseover and config.enemyNameSizeOverride == 0
             and config.enemyCastWidthMode == 2 and config.enemyCastManualWidth == 160 and config.enemyCastTimeSize == 0,
-            "Jundies retained the Custom text or castbar presentation")
+            "Candies retained the Custom text or castbar presentation")
         preview:Paint()
         assert(config.enemyBarsOverride and config.enemyBarsOverrideSaved and P.NameplatesPreviewState.Bars(preview, "enemy").nativeHealthFillTexture == "Solid"
             and P.NameplatesPreviewState.Bars(preview, "enemy").nativeFocusHealthFillTexture == "" and not P.NameplatesPreviewState.Bars(preview, "enemy").healthGlossEnabled
             and P.NameplatesPreviewState.Bars(preview, "enemy").enemyOutlineMode == 3 and config.targetScaleEnabled and config.hideHealthBarBorders,
-            "Jundies retained Shared or Custom bar styling")
+            "Candies retained Shared or Custom bar styling")
         assert(config.friendlySkinEnabled == false and config.enemyPowerEnabled and config.auraEnemyDotsVisible
-            and config.enemyFadeOutOfCombat, "Jundies changed the selected units, resource bar, tracked auras or combat fading")
+            and config.enemyFadeOutOfCombat, "Candies changed the selected units, resource bar, tracked auras or combat fading")
     end
     local shared = assert(P.RuleRow("opt_bars", "nameplates", rules.enemyBarsOverride))
     shared.set(false)
     preview:Paint()
     assert(P.NameplatesPreviewState.Bars(preview, "enemy").nativeHealthFillTexture == hostFill and Suite.HostBridge.SharedNameplateBars().nativeHealthFillTexture == hostFill,
-        "Jundies changed Shared or prevented switching back to it")
+        "Candies changed Shared or prevented switching back to it")
     look.set(4)
     preview:Paint()
     assert(config.enemyLook == 4 and config.enemyBarGeometry == 2 and P.NameplatesPreviewState.Bars(preview, "enemy").nativeHealthFillTexture == "",

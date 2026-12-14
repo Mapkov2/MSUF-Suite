@@ -122,8 +122,10 @@ for _, catalog in ipairs({ spec, forever.SuiteCatalog.nameplates }) do
         assert(catalog.rules[key].default == 0 and catalog.look.presets[2][key] == 0,
             key .. " must preserve the default and Blizzard dimensions")
     end
-    assert(catalog.look.presets[1].enemyHealthWidthDelta == -18 and catalog.look.presets[1].enemyHealthHeightDelta == 3,
-        "Jundies must apply the reference health bar dimensions")
+    local candies = catalog.look.presets[1]
+    assert(206 + candies.enemyHealthWidthDelta == 189 and 20 + candies.enemyHealthHeightDelta == 21
+        and candies.enemyCastHeight == 10 and candies.enemyCastWidthMode == 2,
+        "Candies must use the scaled Plater health and castbar dimensions")
     assert(catalog.rules.enemyLevelSize.default == 0 and catalog.rules.friendlyLevelSize.default == 0,
         "Jundies level sizing changed the native default")
 end

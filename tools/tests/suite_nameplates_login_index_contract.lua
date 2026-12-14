@@ -1,8 +1,7 @@
 -- The Nameplates page's one-time indexes at login (Menu/EditorContent.lua PreloadEditors ->
 -- NameplatesRegistry.BuildIndexes): the registry index, the stored-key index and the plate types' view plans.
--- 1. Menu.lua starts the preload only on MSUF's login preload, out of combat; a later attach, combat or disabled
---    Suite Options leave the work to the first Suite page.
--- 2. A refused editor load builds nothing.
+-- 1. Join the host's login preload even if it is already loaded. A late attach stays cold until menu open.
+-- 2. Combat skips preloading. A refused editor load builds nothing and a later menu open retries it.
 -- 3. The first Nameplates click reuses the tables built at login, a second step keeps them, and they are
 --    byte-identical to what that click builds without the preload (two worlds, the same page build).
 -- lua suite_nameplates_login_index_contract.lua <repo root> [flavor]
@@ -15,7 +14,7 @@ function Support.TocFiles(path, addon) return tocFiles(path, addon) end
 
 ------------------------------------------------------------------ 1. the login window (Menu.lua, stubs)
 local function BootMenu(world)
-    local loaded, frames, preloads = { MidnightSimpleUnitFrames_Options = false }, {}, 0
+    local loaded, frames, preloads = { MidnightSimpleUnitFrames_Options = world.ready }, {}, 0
     local Suite = {
         Client = { IsAddOnLoaded = function(name) return loaded[name] == true end, LoadReasonText = tostring },
         InCombat = function() return world.combat == true end,
@@ -41,12 +40,14 @@ local function BootMenu(world)
     end }
     setfenv(assert(loadfile(root .. "/MSUF_Suite/Core/Menu.lua")), env)("MSUF_Suite", Suite)
     Suite.Menu.Watch()
+    if world.ready then return preloads end
     if world.late then Suite.Menu.EndLogin() end
     loaded.MidnightSimpleUnitFrames_Options = true
     frames[1].fn(frames[1], "ADDON_LOADED", "MidnightSimpleUnitFrames_Options")
     assert(not next(frames[1].events), "the watcher kept an event after the host options loaded")
     return preloads
 end
+assert(BootMenu({ ready = true }) == 1, "already loaded host missed login preload")
 assert(BootMenu({}) == 1, "MSUF's login preload did not preload the editors")
 assert(BootMenu({ combat = true }) == 0, "the editors preloaded in combat")
 assert(BootMenu({ late = true }) == 0, "an attach after the login window preloaded the editors")
@@ -113,7 +114,44 @@ local function World()
     return P, menu
 end
 
--- Today: nothing is built before the click; the first click builds all three.
+-- With login preload off, loading the host alone should still leave the companion cold.
+-- Opening the menu warms it before the user navigates to a Suite page.
+local function CheckMenuOpen()
+    local P, menu = World()
+    local runtime = menu.M.MenuRuntime
+    local addons, combat = menu.env.C_AddOns, P.Combat
+    local load, attempts = addons.LoadAddOn, 0
+    addons.LoadAddOn = function(name, ...)
+        if name == "MSUF_Suite_EditorContent" then
+            attempts = attempts + 1
+            if attempts == 1 then return false, "DISABLED" end
+        end
+        return load(name, ...)
+    end
+    assert(not rawget(P, "NameplatesRegistry"), "bare attach built editor code")
+    P.Combat = function() return true end
+    runtime:Resume("menu-show")
+    assert(attempts == 0, "preloaded while in combat")
+    P.Combat = combat
+    runtime:Resume("menu-show")
+    assert(attempts == 1 and not rawget(P, "NameplatesRegistry"), "did not try a quiet preload on menu open")
+    runtime:Resume("menu-show")
+    assert(attempts == 2 and rawget(P, "NameplatesRegistry"), "menu open did not retry the failed preload")
+    local built = Indexes(P)
+    assert(built.registry and built.legacyOf and built.plans, "menu open missed the indexes")
+    assert(not P.NameplatesWorkspace.ui, "preload built a hidden editor")
+    local build = P.NameplatesRegistry.BuildIndexes
+    P.NameplatesRegistry.BuildIndexes = function() error("repeated preload") end
+    runtime:Resume("menu-show")
+    P.NameplatesRegistry.BuildIndexes = build
+    FirstClick(P, menu)
+    assert(attempts == 2, "first editor click loaded the companion again")
+    local clicked = Indexes(P)
+    for key, value in pairs(built) do assert(clicked[key] == value, key) end
+end
+CheckMenuOpen()
+
+-- Without either preload the first click still builds all three.
 local P, menu = World()
 local cold = Indexes(P)
 assert(not (cold.registry or cold.legacyOf or cold.plans), "an index was built before the first Nameplates click")
@@ -149,5 +187,5 @@ for line = 1, math.max(#today, #after) do
     assert(today[line] == after[line], ("index differs at line %d: today %s, preload %s"):format(line,
         tostring(today[line]), tostring(after[line])))
 end
-print(("ok Nameplates login indexes (%s): 4 login-window cases, refused load, %d dump lines identical"):format(flavor,
+print(("ok Nameplates login indexes (%s): 5 login-window cases, menu open, refused load, %d dump lines identical"):format(flavor,
     #after))

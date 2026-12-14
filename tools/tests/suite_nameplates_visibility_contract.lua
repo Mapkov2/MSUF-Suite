@@ -91,7 +91,7 @@ local function Apply(overrides)
 end
 -- Blizzard drops the data byte of an empty mask (CvarUtil SetCVarBitfieldMask).
 local function Flags(value) return (value:byte(2) or 64) - 64 end
-local KEEP_TEXT = { enemyTextMode = 1, enemyRarityIcon = 1, friendlyNamesOnly = 1 }
+local KEEP_TEXT = { enemyTextMode = 1, enemyRarityIcon = 1, friendlyNamesOnly = 1, friendlyNPCs = 1 }
 local function Reset()
     for key in pairs(live) do live[key] = nil end
     live.nameplateStackingTypes = string.char(1, 64 + 2)    -- friendly plates stack
@@ -124,9 +124,9 @@ assert(restored.nameplateStackingTypes and module.flagsBefore.nameplateStackingT
 -- theirs. A simplified plate hides every name but the target's, so Name only
 -- beats an explicit simplification of its own category (others keep theirs).
 Reset()
-Apply({ enemyTextMode = 4, friendlyNamesOnly = 1 })
+Apply({ enemyTextMode = 4, friendlyNamesOnly = 1, friendlyNPCs = 1 })
 assert(Flags(writes.nameplateSimplifiedTypes) == 12, "forced names kept simplified enemy minion or minor plates")
-Apply({ enemyTextMode = 4, friendlyNamesOnly = 1, plateSimpleMinion = 2, plateSimpleFriendlyNpc = 3 })
+Apply({ enemyTextMode = 4, friendlyNamesOnly = 1, friendlyNPCs = 1, plateSimpleMinion = 2, plateSimpleFriendlyNpc = 3 })
 assert(Flags(writes.nameplateSimplifiedTypes) == 4,
     "an explicit simplification hid the forced names, or another category lost its own choice")
 
@@ -176,7 +176,7 @@ S.CVarBaseline = function(_, key, current)
     if key == "nameplateSimplifiedTypes" then return string.char(2, 79) end
     return current
 end
-Apply({ enemyTextMode = 1, friendlyNamesOnly = 2 })
+Apply({ enemyTextMode = 1, friendlyNamesOnly = 2, friendlyNPCs = 1 })
 assert(Flags(writes.nameplateSimplifiedTypes) == 11, "reload discarded native simplification for unrelated types")
 S.CVarBaseline = function(_, _, current) return current end
 

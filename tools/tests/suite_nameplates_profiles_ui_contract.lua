@@ -125,6 +125,19 @@ local function CheckCandies(P, Suite, preview)
         end
         preview:Paint()
         local view = P.NameplatesPreviewState.View(kind)
+        local bars = P.NameplatesPreviewState.Bars(preview, kind)
+        assert(bars.nativeCastFillColor == "ffff00" and bars.nativeCastLockedColor == "cc4d4d",
+            "Candies cast colors did not reach the " .. kind .. " preview")
+        assert(view.enemyNameSize == 13 and view.enemyHealthTextSize == 10 and view.enemyCastSize == 12,
+            "Candies label sizes are wrong for " .. kind)
+        assert(view.enemyTargetMarker and view.enemyTargetLayout == 2 and view.enemyTargetMarkerSize == 16)
+        if kind == "enemy" then
+            local sample = preview.samplesByPrefix.enemy
+            assert(sample.bar:GetWidth() == 189 and sample.bar:GetHeight() == 21,
+                "Candies health bar differs from the scaled Plater profile on Modern / Medium")
+            assert(sample.cast:GetWidth() == 189 and sample.cast:GetHeight() == 10,
+                "Candies castbar must follow the health bar width")
+        end
         for role, hex in pairs({ Melee = "be301d", Caster = "00d1ff", Miniboss = "9370db", Boss = "ff00ff",
             Focus = "0dd19e", Tapped = "777777", Neutral = "ffcb35", Quest = "ff7e00",
             ThreatWarning = "ffe93a", ThreatLost = "dd6f00" }) do
@@ -204,7 +217,11 @@ local function Verify(host, flavor)
         if expectedFailure then assert(feedback and feedback[2] == "danger", "expected failure for " .. label)
         else assert(not feedback or feedback[2] ~= "danger", feedback and feedback[1]) end
     end
+    -- The fixture returns 1 (Thin) for unset CVars. Use the Suite default Modern for the size check.
+    local previousStyle = env.C_CVar.GetCVar("nameplateStyle")
+    env.C_CVar.SetCVar("nameplateStyle", "0")
     CheckCandies(P, Suite, preview)
+    env.C_CVar.SetCVar("nameplateStyle", previousStyle)
     for _, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
         local key = kind .. "Look"
         assert(P.OpenNameplateSetting(key), "the editor cannot open " .. key)

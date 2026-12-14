@@ -86,7 +86,15 @@ local function BarsProvider()
         end,
         canReset = function() return P.Available(ID) end,
         prepare = function() return not P.Combat() end,
-        reset = function() return P.S.ResetKeys(ID, Textures.BarDefaults()) end,
+        reset = function()
+            if P.Combat() then return false end
+            local values = Textures.BarDefaults()
+            local defaults = P.Suite.Presets.PageDefaults()[ID]
+            for key in pairs(values) do
+                if defaults[key] ~= nil then values[key] = defaults[key] end
+            end
+            return P.S.ResetKeys(ID, values)
+        end,
         finish = P.Refresh,
         warning = function() return P.Tr("Reset %s to defaults?"):format(P.Tr("Nameplates")) end,
     }

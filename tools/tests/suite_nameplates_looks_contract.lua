@@ -348,6 +348,9 @@ local plateC, _, healthC = Plate("nameplate3", false)
 local plateF, ufF, healthF, castF = Plate("nameplate4", true)
 plates[1], plates[2], plates[3], plates[4] = plateA, plateB, plateC, plateF
 local c = Defaults()
+assert(c.friendlyNPCs == 5, "friendly NPCs must default to name only")
+-- Exercise the friendly health and castbar controls on a visible NPC bar.
+c.friendlyNPCs = 2
 module.config, module.active = c, true
 module:Enable()
 

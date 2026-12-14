@@ -1924,6 +1924,50 @@ module.active = true
 
 -- Shape/layout/anchor/direction use the actual MSUF boss renderer.
 targetUnit = "nameplate1"
+do
+    local style, visual = NS.NameplateStyle, {}
+    local function draw(choice, layout, direction, tint)
+        local cfg = style.TargetConfig({ enemyTargetStyle = choice, enemyTargetLayout = layout,
+            enemyTargetDirection = direction, enemyTargetColor = tint or "ff8000" })
+        return assert(style.PaintTarget(visual, bar, true, cfg, uf))
+    end
+    local path = "Interface\\AddOns\\MSUF_Suite\\Media\\Nameplates\\"
+    for _, file in ipairs({ "Chevron.tga", "ChevronDouble.tga", "ChevronTriple.tga" }) do
+        local handle = assert(io.open(root .. "/MSUF_Suite/Media/Nameplates/" .. file, "rb"))
+        local bytes = handle:read("*a")
+        handle:close()
+        assert(#bytes == 18 + 64 * 64 * 4 and bytes:byte(3) == 2 and bytes:byte(17) == 32
+            and bytes:sub(13, 16) == string.char(64, 0, 64, 0), "invalid square RGBA target texture: " .. file)
+    end
+    local arrow = draw(10, 2)
+    local left, right = arrow._suiteAtlas, arrow.mirror._suiteAtlas
+    assert(left and right and left.texture == path .. "Chevron.tga" and right.texture == left.texture,
+        "single target arrow did not use the Suite chevron")
+    assert(left.rotation == 0 and right.rotation == math.pi and left.vertexColor[2] == 128 / 255)
+    assert(not arrow.lines[1]:IsShown() and not arrow.mirror.lines[1]:IsShown())
+    for _, choice in ipairs({ 1, 10, 11, 14 }) do
+        draw(choice, 2, 1, "ff8000")
+        draw(choice, 2, 1, "2080ff")
+        for _, texture in ipairs({ left, right }) do
+            local r, g, b = texture:GetVertexColor()
+            assert(texture:IsShown() and r == 32 / 255 and g == 128 / 255 and b == 1,
+                "changing only the arrow color did not retint both sides")
+        end
+    end
+    draw(1, 3)
+    assert(left.texture == path .. "ChevronDouble.tga" and left.rotation == math.pi and right.rotation == 0)
+    draw(11, 1, 3)
+    assert(left.texture == path .. "ChevronTriple.tga" and left.rotation == math.pi / 2 and not arrow.mirror:IsShown())
+    draw(14, 1, 4)
+    assert(left.texture == path .. "Chevron.tga" and left.rotation == -math.pi / 2 and visual.targetBorder.borderShown)
+    draw(2, 2)
+    assert(left.atlas == "common-icon-forwardarrow" and not visual.targetBorder.borderShown)
+    left:SetTexCoord(.2, .5, .2, .5)
+    draw(10, 2)
+    assert(arrow._suiteAtlas == left and left.coords[1] == 0 and left.coords[7] == 1 and not left.atlas)
+    draw(12, 2)
+    assert(not left:IsShown() and not right:IsShown() and arrow.lines[1]:IsShown() and arrow.mirror.lines[1]:IsShown())
+end
 module.config.enemyTargetStyle, module.config.enemyTargetLayout = 11, 3
 module:Refresh()
 marker = module.visuals[bar].targetHost._msufBossTargetIndicator

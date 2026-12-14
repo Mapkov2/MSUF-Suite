@@ -352,3 +352,8 @@ for _, rule in ipairs(spec.controls) do
 end
 spec.rules.auraPandemicColor.enableKey = "auraPandemicHighlight"
 spec.rules.auraSwipeAlpha.enableKey = "auraSwipe"
+for _, prefix in ipairs({ "auraTime", "auraStack" }) do
+    for _, suffix in ipairs({ "Size", "Color", "Point", "X", "Y" }) do
+        spec.rules[prefix .. suffix].enableKey = prefix .. "Text"
+    end
+end

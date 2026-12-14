@@ -128,7 +128,7 @@ local generalRules = {
         { "Keep Blizzard setting", "Small", "Medium", "Large", "Extra large", "Huge" }),
     B.Choice("classColors", "Player class colors", 2, { "Keep Blizzard setting", "On", "Off" }),
     B.Choice("personalAuras", "Personal auras", 1, { "Keep Blizzard setting", "Show all", "Filtered" }),
-    B.Tooltip(B.Choice("friendlyNPCs", "Friendly NPC nameplates", 1,
+    B.Tooltip(B.Choice("friendlyNPCs", "Friendly NPC nameplates", 5,
         { "Keep Blizzard setting", "Show", "Hide", "Names only (world names)", "Name only" }),
         "NPC world names also affect enemies and use Blizzard's font."),
     B.Choice("playerGuildNames", "Player guild names", 1, { "Keep Blizzard setting", "Show", "Hide" }),
@@ -688,15 +688,18 @@ local function BuildLooks()
     spec.rules.enemyPreviewRole.default = 4
     -- Shared is the factory default. Explicitly selecting a skin applies its own highlights.
     candies.highlightAggroOverride, mapko.highlightAggroOverride = true, true
-    -- Platynator DEFAULT: the 125 x 15.625 health bar at 150% is about 188 x 23 UI units.
-    candies.enemyNameFont, candies.enemyCastFont, candies.friendlyNameFont = mapko.enemyNameFont, mapko.enemyCastFont, mapko.friendlyNameFont
-    candies.enemyNameSize, candies.enemyHealthTextSize, candies.enemyCastSize, candies.friendlyNameSize = 14, 14, 14, 13
-    candies.barGeometry, candies.enemyHealthWidthDelta, candies.enemyHealthHeightDelta = 2, -18, 3
+    -- Jundies Plater 12.0.9-127 scales 135 x 15 health and 135 x 7 casts by 1.4.
+    -- Modern / Medium starts at 206 x 20. Leave room for both the health value and percentage.
+    local expressway = fontRoot .. "Expressway Regular.ttf"
+    candies.enemyNameFont, candies.enemyCastFont, candies.friendlyNameFont = expressway, expressway, expressway
+    candies.enemyNameSize, candies.enemyHealthTextSize, candies.enemyCastSize, candies.friendlyNameSize = 13, 10, 12, 13
+    candies.barGeometry, candies.enemyHealthWidthDelta, candies.enemyHealthHeightDelta = 2, -17, 1
     candies.enemyOutlineMode, candies.friendlyOutlineMode = 3, 4
     candies.nativeHealthFillTexture, candies.nativeCastFillTexture, candies.nativeCastBackgroundTexture = "Solid", "Solid", "Solid"
     candies.highlightTarget, candies.highlightFocus, candies.highlightBorderSize, candies.selectionFocusColor = true, true, 4, "00fff5"
     candies.mouseoverHighlight, candies.selectionDim, candies.selectionDimPercent = true, 2, 25
-    candies.enemyCastWidthMode, candies.enemyCastHeight, candies.enemyCastSpellTarget = 2, 12, true
+    candies.enemyCastWidthMode, candies.enemyCastHeight, candies.enemyCastSpellTarget = 2, 10, true
+    candies.nativeCastFillColor, candies.nativeCastLockedColor = "ffff00", "cc4d4d"
     candies.friendlyQuestMarker = true
     -- Jundies Plater 12.0.9-127 uses unit types, not an NPC ID list. Keep the
     -- teal focus from Twilight's layout distinct from the magenta boss fill.

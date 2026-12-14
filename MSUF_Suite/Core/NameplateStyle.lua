@@ -312,18 +312,30 @@ function Style.TargetConfig(config, barSettings, side)
 end
 
 local TARGET_ANGLES = { RIGHT = 0, LEFT = math.pi, UP = math.pi / 2, DOWN = -math.pi / 2 }
--- The EQoL atlas choices use the same MSUF size, anchor, direction and
--- mirrored layout. Their textures replace only the renderer's lines.
+-- Square, right-facing artwork rotates inside the existing marker. Keep
+-- the shared Core indicator's line styles untouched outside nameplates.
+local MARKER_PATH = "Interface\\AddOns\\MSUF_Suite\\Media\\Nameplates\\"
+local CHEVRONS = {
+    ARROW = MARKER_PATH .. "Chevron.tga", BORDER_ARROW = MARKER_PATH .. "Chevron.tga",
+    DOUBLE_ARROW = MARKER_PATH .. "ChevronDouble.tga", TRIPLE_ARROW = MARKER_PATH .. "ChevronTriple.tga",
+}
 local function TargetAtlas(frame, direction, cfg)
     if not frame then return end
-    if cfg.atlas then
+    local chevron = CHEVRONS[cfg.bossTargetStyle]
+    if cfg.atlas or chevron then
         if not frame._suiteAtlas then
             frame._suiteAtlas = frame:CreateTexture(nil, "OVERLAY")
             frame._suiteAtlas:SetAllPoints(frame)
         end
-        frame._suiteAtlas:SetAtlas(cfg.atlas[1])
         local angle = TARGET_ANGLES[direction] or 0
-        frame._suiteAtlas:SetRotation(angle + (cfg.atlas[2] and 0 or math.pi))
+        if cfg.atlas then
+            frame._suiteAtlas:SetAtlas(cfg.atlas[1])
+            if not cfg.atlas[2] then angle = angle + math.pi end
+        else
+            frame._suiteAtlas:SetTexture(chevron)
+            frame._suiteAtlas:SetTexCoord(0, 1, 0, 1)
+        end
+        frame._suiteAtlas:SetRotation(angle)
         frame._suiteAtlas:SetVertexColor(cfg.bossTargetR, cfg.bossTargetG, cfg.bossTargetB)
         frame._suiteAtlas:Show()
         for _, line in ipairs(frame.lines) do line:Hide() end
