@@ -159,9 +159,12 @@ local function AssignFocusRoles(active)
     local character = visible[Safety.Field(_G, "CharacterFrame")]
     local upgrade = visible[Safety.Field(_G, "ItemUpgradeFrame")]
     local upgrading = character and upgrade
+    local book = NS.Client.isForever and visible[Safety.Field(_G, "PlayerSpellsFrame")]
+    local learning = book and visible[Safety.Field(_G, "MSUFSuiteSpellLearningFrame")]
     local needsVeil, hasSlices = false, false
     for _, state in pairs(visible) do
         state.keepClear = state == active or upgrading and (state == character or state == upgrade)
+            or learning and (state == book or state == learning)
             or shopping and (state == merchant or state == auction or tradingBags[state.name])
             or banking and (state == bank or tradingBags[state.name])
             or mailing and (state == mail or state == openMail or tradingBags[state.name])

@@ -67,7 +67,7 @@ local function Paint(record)
     if record.paintedEdgeAlpha ~= edgeAlpha then state.edge:SetAlpha(edgeAlpha) end
     if state.depth and record.paintedDepthAlpha ~= depthAlpha then state.depth:SetAlpha(depthAlpha) end
     record.paintedFillAlpha, record.paintedEdgeAlpha, record.paintedDepthAlpha = fillAlpha, edgeAlpha, depthAlpha
-    if state.kind == "button" then
+    if state.kind == "button" and record.nativeHighlightAlpha ~= nil then
         local highlightAlpha = (channels[5].value > 0 or channels[5].target > 0) and 0 or record.nativeHighlightAlpha
         if record.paintedHighlightAlpha ~= highlightAlpha then state.highlight:SetAlpha(highlightAlpha) end
         record.paintedHighlightAlpha = highlightAlpha
@@ -230,7 +230,11 @@ local function Bind(state)
     record.x, record.y, record.width, record.height, record.press = 0, 0, 0, 0, 0
     record.inset = state.spec.inset
     record.checked = Safety.Read(target, "GetChecked")
-    state.motion = record
+    -- Hide restores these independent region alphas. Capture them before
+    -- hooks can see the record, including when a page build is interrupted.
+    record.fillAlpha = tonumber(Safety.Read(state.fill, "GetAlpha")) or 1
+    record.edgeAlpha = tonumber(Safety.Read(state.edge, "GetAlpha")) or 1
+    record.depthAlpha = tonumber(Safety.Read(state.depth, "GetAlpha")) or 1
     if not window then
         state.hoverOverlay = state.hoverOverlay or target:CreateTexture(nil, "HIGHLIGHT", nil, 0)
         Anchor(state.hoverOverlay, state, 0, 0, 0, 0, 0)
@@ -246,6 +250,7 @@ local function Bind(state)
     -- native input policy while retaining the owned opening animation.
     if control or Safety.Read(target, "IsMouseMotionEnabled") == true then HookAll(target, hoverHooks) end
     if control then HookAll(target, pressHooks) end
+    state.motion = record
     return record
 end
 
@@ -359,11 +364,6 @@ function SurfaceMotion.Refresh(state)
     record = record or Bind(state)
     if not record then return end
     record.enabled = true
-    -- Material opacity lives in vertex/gradient colors. Preserve the separate
-    -- region-alpha bases rather than sampling our current reveal transform.
-    record.fillAlpha = record.fillAlpha or tonumber(Safety.Read(state.fill, "GetAlpha")) or 1
-    record.edgeAlpha = record.edgeAlpha or tonumber(Safety.Read(state.edge, "GetAlpha")) or 1
-    record.depthAlpha = record.depthAlpha or tonumber(Safety.Read(state.depth, "GetAlpha")) or 1
     if state.visible == false then
         Hide(state.target)
         return

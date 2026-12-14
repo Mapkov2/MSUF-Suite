@@ -461,6 +461,30 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
 
     -- Historical hidden roots cannot enlarge settings, owner release or combat work.
     a:Hide(); b:Hide(); c:Hide(); bag:Hide()
+    if NS.Client.isForever then
+        local learning = Native("MSUFSuiteSpellLearningFrame", 1170, 260, 390, 420)
+        c:Show()
+        W.TrackFocus(learning, "spellLearning")
+        Tick()
+        Check(not Dimmed(c) and not Dimmed(learning), "opening Spells to Learn darkened the spellbook")
+        Click(c)
+        c.left, learning.left = 320, 828
+        Tick()
+        Check(not Dimmed(learning), "dragging the spellbook left a veil over its companion")
+        Click(learning)
+        Tick()
+        Check(not Dimmed(c), "dragging the learning panel darkened its book")
+        b:Show()
+        Click(c)
+        Tick()
+        Check(Dimmed(b) and not Dimmed(learning), "the spellbook pair changed focus for another window")
+        learning:Hide()
+        Click(b)
+        Tick()
+        Check(Dimmed(c), "a closed companion suppressed ordinary spellbook dimming")
+        b:Hide()
+        c:Hide()
+    end
     local reads = 0
     for index = 1, 128 do
         local hidden = Native("ProfessionsFrame", 100, 100, 500, 500)

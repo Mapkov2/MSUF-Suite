@@ -4,7 +4,7 @@
 --     rows show as the fold passes them, what follows slides, at rest the list stands as laid out;
 --   * the Suite's own segment rows (Workspace.WrappingTabs, the preview toolbar's view switch) slide their pill
 --     (W.AttachSelectionMotion), as 8.0's segments do;
---   * the Suite's styled menu list fades in as 8.0's dropdown list (T.PlayMotion "dropdownIn").
+--   * the styled list opens at full opacity, including when motion is enabled.
 -- Under "Reduce menu motion" every frame is in its final state at once; a host without a helper moves nothing and
 -- raises nothing.
 -- usage: lua suite_menu_motion_contract.lua <root> [flavor] [host]
@@ -253,14 +253,13 @@ do
     end
     local owner = env.CreateFrame("Button", nil, parent)
     local fades, restore = Spy(T, "PlayMotion")
-    Check(P.AnchoredContextMenu(owner, function() end) == list and #fades == 1 and fades[1][1] == list
-        and fades[1][2] == "dropdownIn" and fades[1][3].fromAlpha == 0, "menu: the Suite's list does not fade in as 8.0's dropdown")
-    Check(list:GetAlpha() == 0, "menu: the fade did not start clear")
+    Check(P.AnchoredContextMenu(owner, function() end) == list and #fades == 0 and list:GetAlpha() == 1,
+        "menu: the list must open at full opacity without flashing")
     answer = pad
-    Check(P.AnchoredContextMenu(owner, function() end) == pad and #fades == 1, "menu: a stand-in menu got the Suite's fade")
+    Check(P.AnchoredContextMenu(owner, function() end) == pad and #fades == 0, "menu: a stand-in menu got the Suite's fade")
     answer = list
     Reduced(true)
-    Check(P.AnchoredContextMenu(owner, function() end) == list and #fades == 1 and list:GetAlpha() == 1,
+    Check(P.AnchoredContextMenu(owner, function() end) == list and #fades == 0 and list:GetAlpha() == 1,
         "menu: Reduce menu motion did not show the list at once")
     Reduced(false)
     restore()
@@ -268,6 +267,48 @@ do
         Check(P.AnchoredContextMenu(owner, function() end) == list and list:GetAlpha() == 1, "menu: an older host lost the list")
     end)
     S.Confirm, S.StyledContextMenu = confirm, styled
+end
+
+-- Paired QoL editors switch both horizontally and vertically without saving a hover.
+if P.HM.EditorShell and P.HM.EditorShell.PreviewFirst then
+    for _, width in ipairs({ 980, 600 }) do
+        local state = mw.M.GetPersistentMenuStateTable("editorView")
+        local saved, previous = state.order, state.beforePreview
+        state.order = "right"
+        local details = env.CreateFrame("Frame", nil, parent)
+        details:SetSize(width, 500)
+        local preview, settings, ui = nil, nil, {}
+        P.QoLColumns.Build({}, details, width, nil, {
+            preview = function(frame) preview = frame return -180, ui end,
+            settings = function(frame) settings = frame return -220 end,
+        })
+        local button, open, current = assert(ui.layoutButton), W.OpenDropdown, W.IsDropdownOpen
+        local pick, rows
+        W.OpenDropdown = function(_, items, _, choose) rows, pick = items, choose end
+        W.IsDropdownOpen = function(owner) return owner == button end
+        MenuWorld.FireScript(button, "OnClick", "LeftButton")
+        Check(#rows == 2, "paired editor offered an absent parts column")
+        local focus = assert(button._msuf2DropdownFocus, "paired layout has no hover")
+        local drivers, restore = Spy(W, "CreateLayoutMotion")
+        focus(rows[2])
+        mw:RunTimers()
+        local driver = assert(drivers[1]).result
+        driver.foldClock.GetSmoothProgress = function() return 0.5 end
+        MenuWorld.FireScript(driver, "OnUpdate", 0)
+        local _, _, _, x, y = preview:GetPoint(1)
+        Check(width == 980 and x == 180 and y == 0 or width == 600 and x == 0 and y == -110, "pair midpoint")
+        Check(state.order == "right" and state.beforePreview == previous, "a hover saved a pair layout")
+        focus(nil)
+        driver:Stop()
+        Check(select(2, preview:GetPoint(1)) == settings, "pair close did not restore settings first")
+        Reduced(true)
+        pick("center")
+        Check(select(2, settings:GetPoint(1)) == preview and not driver:GetScript("OnUpdate"), "pair reduced motion")
+        Reduced(false)
+        W.OpenDropdown, W.IsDropdownOpen = open, current
+        state.order, state.beforePreview = saved, previous
+        restore()
+    end
 end
 
 print(("menu motion contract passed (%s, %d checks)"):format(flavor, checks))

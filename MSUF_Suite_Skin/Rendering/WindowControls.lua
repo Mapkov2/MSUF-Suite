@@ -107,7 +107,7 @@ end
 -- Repair only the root anchor after native layout returns. In particular, the
 -- Forever map and mailbox can finish opening before this callback runs.
 local function QueuePosition(state)
-    if state.positionQueued or activeStates[state.frame] ~= state or state.moving or state.drag
+    if state.dock or state.positionQueued or activeStates[state.frame] ~= state or state.moving or state.drag
         or state.fit or state.park or not StoredPoint(state)
         or not Controlled(state) or Safety.Read(state.frame, "IsShown") ~= true then return end
     if not state.replayPosition then
@@ -134,6 +134,10 @@ local function ApplyStoredPosition(state)
         return Chrome.Fit(state)
     end
     local point = StoredPoint(state)
+    if state.dock then
+        state.customPosition = state.dock.Place(state.frame, point)
+        return
+    end
     local defaultPosition = not point and state.name == "CharacterFrame"
         and NS.Client.isForever and NS.DB.theme.look == "foreverGlass"
     if defaultPosition then point = FOREVER_CHARACTER_DOCK end
@@ -193,10 +197,14 @@ end
 
 local function SavePosition(state, point)
     local frame = state.frame
+    if state.dock then
+        point = state.dock.Capture(frame, point)
+        if not point then return ApplyStoredPosition(state) end
+    end
     if not point then return false end
     local positions = NS.DB.windowControls.positions
     local previous = positions[state.name]
-    if type(previous) ~= "table" or previous.x ~= point.x or previous.y ~= point.y then
+    if type(previous) ~= "table" or previous.x ~= point.x or previous.y ~= point.y or previous.relativePoint ~= point.relativePoint then
         CommitWithHistory(NS.L["Move %s"]:format(Chrome.Title(state)), "positions." .. state.name, function()
             positions[state.name] = point
             return true
@@ -300,7 +308,7 @@ local function EndDrag(state)
         end
         state.customScale = true
         InstallPanelPositionHook()
-        if state.customPosition then ApplyStoredPosition(state) end
+        if state.customPosition or state.dock then ApplyStoredPosition(state) end
         if SafeControls(state) and not state.suitePresentation then
             if HasCaption(state) then Chrome.ShowCaption(state, Chrome.Level(state) + CONTROL_LEVEL_OFFSET) end
             Chrome.PlaceGrip(state.grip, state)
@@ -410,7 +418,7 @@ local function EndMove(state)
     if IsCombat() and Safety.GetProtection(frame) then
         if not state.stopPending then
             state.stopPending = true
-            state.stopPoint = Policy.ScreenPosition(frame) or StoredPoint(state)
+            state.stopPoint = Policy.ScreenPosition(frame) or (not state.dock and StoredPoint(state))
             NS.CombatGate.RunOrDefer("windowControls:move:" .. state.name, function() EndMove(state) end)
         end
         return
@@ -663,7 +671,7 @@ local function PrepareHiddenPosition(state)
     end
 end
 
-function WindowControls.Attach(frame, owner)
+function WindowControls.Attach(frame, owner, dock)
     TrackFocus(frame, owner)
     if not Enabled() then return false end
     local name, _, panel = Policy.Eligible(frame)
@@ -683,6 +691,7 @@ function WindowControls.Attach(frame, owner)
         frame = frame,
         name = name,
         panel = panel,
+        dock = dock,
         inventory = Policy.IsInventory(frame),
         originalScale = Safety.Read(frame, "GetScale"),
         nativePoints = Policy.CaptureNativePoints(frame),

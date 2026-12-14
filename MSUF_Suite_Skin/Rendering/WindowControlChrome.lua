@@ -505,7 +505,9 @@ end
 
 local function ShowStandaloneMinimize(state, level, besideClose)
     local button, frame = state.minimize, state.frame
-    if besideClose then
+    if state.name == "MSUFSuiteSpellLearningFrame" and frame.close then
+        Policy.Anchor(button, "RIGHT", frame.close, "LEFT", -3, 0)
+    elseif besideClose then
         PlaceMinimize(button, state, state.close)
     else
         Policy.PlaceExtraCaption(button, frame)

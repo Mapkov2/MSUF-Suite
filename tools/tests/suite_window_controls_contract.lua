@@ -1891,9 +1891,23 @@ do
     learning:SetSize(390, 420)
     NS.DB.windowControls.enabled = true
     NS.DB.windowControls.scales[name] = 1.25
-    Check(NS.WindowControls.Attach(learning, "spellLearning"), "the owned spell-learning window was refused")
+    local oldForever = NS.Client.isForever
+    NS.Client.isForever = true
+    Enum.SpellBookSpellBank, Enum.SpellBookItemType = { Player = 0 }, { Spell = 1 }
+    assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/ForeverSpellLearning.lua"))("MSUF_Suite_Skin", NS)
+    local book = Frame("PlayerSpellsFrame", UIParent)
+    book.scale, book.left, book.width, book.top = 0.8, 750, 900, 1100
+    function book:GetRight() return self.left + self.width end
+    learning.book = book
+    learning.close = Frame(nil, learning, "Button")
+    learning.close:SetPoint("TOPRIGHT", learning, "TOPRIGHT", -10, -8)
+    NS.DB.windowControls.positions[name] = { x = 68, y = -74 }
+    Check(NS.WindowControls.Attach(learning, "spellLearning", NS.SpellLearning.Dock), "the owned spell-learning window was refused")
+    Check(learning.point[2] == book and learning.point[3] == "TOPRIGHT", "legacy screen position detached the learning panel")
     local controls = NS.WindowControls.states[learning]
     Check(learning:GetScale() == 1.25 and controls.grip:IsShown(), "the learning window lost its saved scale or grip")
+    Check(controls.minimize:IsShown() and controls.minimize.point[2] == learning.close and controls.minimize.point[3] == "LEFT",
+        "the learning minimize button floated above the panel instead of beside its close button")
     cursorX, cursorY = 500, 500
     controls.grip.scripts.OnMouseDown(controls.grip, "LeftButton")
     cursorX, cursorY = 550, 450
@@ -1906,6 +1920,42 @@ do
     learning:SetScale(1)
     learning:Show()
     Check(learning:GetScale() == NS.DB.windowControls.scales[name], "reopening lost the learning window's saved scale")
+    local strip = controls.titleDrag
+    local function MoveTo(left, top)
+        strip.scripts.OnDragStart(strip)
+        Check(learning.moving, "the docked learning panel cannot be dragged")
+        learning:SetPoint("TOPLEFT", UIParent, "TOPLEFT", left, top)
+        learning.left, learning.top = left / learning.scale, top / learning.scale
+        strip.scripts.OnDragStop(strip)
+    end
+    MoveTo(1340, 850)
+    local saved = NS.DB.windowControls.positions[name]
+    Check(saved.relativePoint == "TOPRIGHT" and saved.x == 20 and saved.y == -30,
+        "moving a scaled learning panel saved screen coordinates instead of a book offset")
+    Check(not controls.dock.Capture(learning, saved) and saved.x == 20 and saved.y == -30,
+        "an interrupted move converted the same book offset twice")
+    local getScale = book.GetEffectiveScale
+    book.IsForbidden = function() return true end
+    book.GetEffectiveScale = function() error("read forbidden book scale") end
+    Check(not controls.dock.Capture(learning, { x = 70, y = -30 }), "captured a forbidden book")
+    book.IsForbidden = function() return false end
+    book.GetEffectiveScale = getScale
+    book.left, book.width = 820, 450
+    UpdateUIPanelPositions(book)
+    Check(learning.point[2] == book and learning.point[3] == "TOPRIGHT"
+        and learning.point[4] == 20 / learning.scale and learning.point[5] == -30 / learning.scale,
+        "minimizing or moving the book broke the right edge anchor")
+    learning:Hide()
+    NS.DB.windowControls.scales[name] = 1.2
+    learning:Show()
+    Check(learning.point[2] == book and learning.point[4] == 20 / 1.2, "reopen ignored the new panel scale")
+    MoveTo(168, 860)
+    Check(learning.point[1] == "TOPRIGHT" and learning.point[2] == book and learning.point[3] == "TOPLEFT"
+        and math.abs(learning.point[4] * learning.scale + 20) < .001, "a left-side drop lost its edge or gap")
+    NS.DB.windowControls.positions[name] = nil
+    NS.WindowControls.Refresh()
+    Check(learning.point[2] == book and learning.point[3] == "TOPRIGHT", "clearing the saved point lost automatic docking")
+    NS.Client.isForever = oldForever
     NS.WindowControls.DisableOwner("spellLearning")
     learning:Hide()
 end
