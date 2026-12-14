@@ -104,6 +104,17 @@ local engine
 P.WorkbenchSkinEngine = function() return engine end
 P.WorkbenchSkinSnapshot = function() return Suite.CopyValue(skinProfile) end
 
+Case("Page reset source survives undo", function()
+    Suite.DB.suite.resetPreset = { layout = "modernDark", look = "midnight", overrides = { bags = false } }
+    local point = assert(provider.Capture())
+    Suite.DB.suite.resetPreset = nil
+    assert(provider.Restore(point, "MSUF2_SUITE_HISTORY"))
+    local preset = Suite.DB.suite.resetPreset
+    assert(preset and preset.layout == "modernDark" and preset.look == "midnight" and preset.overrides.bags == false)
+    Suite.DB.suite.resetPreset = nil
+    live = Suite.DB.suite.modules
+end)
+
 Case("E2 old restore point without store", function()
     local point = assert(provider.Capture())
     local rootDB, db = Suite.RootDB, Suite.DB

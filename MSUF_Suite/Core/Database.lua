@@ -13,7 +13,7 @@ local historyKeys = { "suiteChat", "suiteRuns", "suiteRecovery" }
 -- CVars, the per-profile moduleState), which undo history never copies or
 -- restores (MSUF_Suite_Options/Menu/Bridge.lua).
 Database.ROOT_SETTINGS = { "activeProfile", "skinEnabled" }
-Database.PROFILE_SETTINGS = { "schema", "revision", "globalLook", "moduleLooks", "modules" }
+Database.PROFILE_SETTINGS = { "schema", "revision", "globalLook", "moduleLooks", "modules", "resetPreset" }
 -- Module state that is layout the player arranges in MSUF Edit Mode (the
 -- detached minimap addon buttons): undo and Edit Mode Cancel restore it
 -- with the settings. Other module state is runtime data and never rides.
@@ -66,6 +66,8 @@ end
 local function NewProfile()
     local function StyleFactory(profile)
         Suite.Suite.StyleProfile(profile, "cleanModern")
+        local xp = profile.suite.modules.xpBar
+        if xp then Suite.ExperienceBarLayout.Style(xp) end
         local shared = profile.nameplateShared
         if shared then
             profile.nameplateSharedPending = {
@@ -86,7 +88,8 @@ local function NewProfile()
             if profile then return StyleFactory(Database.PrepareFactory(profile)) end
         end
     end
-    local profile = { suite = { schema = 1, revision = Suite.Suite.MigrationRevision, modules = {} } }
+    local modules = { objectives = { enabled = true, showRaid = true } }
+    local profile = { suite = { schema = 1, revision = Suite.Suite.MigrationRevision, modules = modules } }
     Suite.Suite.Normalize(profile)
     return StyleFactory(profile)
 end
@@ -156,6 +159,23 @@ local function InstallationReceipts(root)
     return profiles
 end
 
+-- Older setup versions saved just the last installation, sometimes without
+-- a layout. Bind it once, before a rename, new installation or name reuse.
+local function BindResetPreset(root)
+    local receipt = root.installation
+    if type(receipt) ~= "table" or receipt.status ~= "complete" or receipt.resetPresetRecorded
+        or not Suite.Presets.IsLayout(receipt.profile) or not Database.IsProfileName(receipt.frameProfileName) then return end
+    local target = EntryProfile(root.profiles[receipt.frameProfileName])
+    if target and target.suite.schema == 1 and not target.suite.resetPreset then
+        target.suite.resetPreset = Suite.Presets.ResetSelection({
+            layout = receipt.profile, look = receipt.look, overrides = receipt.moduleOverrides,
+        })
+        root.profiles[receipt.frameProfileName] = target
+    end
+    root.installation = Copy(receipt)
+    root.installation.resetPresetRecorded = true
+end
+
 -- Return a prepared copy, the reason and the number of profiles set aside.
 -- The caller publishes it only after all checks pass; neither an existing
 -- saved root nor the legacy skin database is mutated.
@@ -214,6 +234,7 @@ function Database.Prepare(stored, legacy)
         end
     end
 
+    BindResetPreset(root)
     if not next(root.profiles) then
         if root.recoveryPackedProfiles and next(root.recoveryPackedProfiles) then return nil, "invalid-suite-profiles" end
         root.profiles.Default = NewProfile()

@@ -524,41 +524,68 @@ local function FrameEnvelope(compact)
     local envelope = Suite.Dispatch(decode, compact)
     local host = HostNamespace()
     local policy = host and host.ProfilePolicy
+    local full = type(envelope) == "table" and envelope.msuf6
     if policy and type(policy.SelectSupportedDecodedProfile) == "function" then
-        return Suite.Dispatch(policy.SelectSupportedDecodedProfile, envelope)
+        local selected = Suite.Dispatch(policy.SelectSupportedDecodedProfile, envelope)
+        return selected, full
     end
     -- Older hosts also prefer the full snapshot carried by Wago exports.
-    local full = type(envelope) == "table" and envelope.msuf6
     if type(full) == "table" and type(full.payload) == "table" then
-        return { addon = envelope.addon, fmt = envelope.fmt, schema = full.schema,
+        return { addon = envelope.addon, fmt = envelope.fmt, schema = full.schema, auraClient = full.auraClient,
             kind = full.kind or envelope.kind, profile = full.profile or envelope.profile, payload = full.payload }
     end
     return envelope
 end
 
-function HostBridge.StyleFrameFactory(compact, modes)
-    if not modes then return compact end
-    local envelope = FrameEnvelope(compact)
+function HostBridge.TransformFrameFactory(compact, transform, options)
+    local envelope, full = FrameEnvelope(compact)
     local encode = _G.MSUF_EncodeCompactTable
     if type(envelope) ~= "table" or envelope.kind ~= "all" or type(encode) ~= "function" then return nil end
-    local frames = Suite.InstallerFrameColors.Apply(envelope.payload, modes)
+    local frames = transform(envelope.payload, options)
     if not frames then return nil end
-    local copy = Suite.CopyValue(envelope)
+    local copy = {}
+    for key, value in pairs(envelope) do copy[key] = value end
+    -- Core selects the nested snapshot but validates aura storage against its original client.
+    if type(full) == "table" and full.payload == envelope.payload then copy.auraClient = full.auraClient end
     copy.payload = frames
     local encoded = Suite.Dispatch(encode, copy, "MSUF3")
     return type(encoded) == "string" and encoded:match("^MSUF3:") and encoded or nil
 end
 
+function HostBridge.StyleFrameFactory(compact, modes)
+    if not modes then return compact end
+    return HostBridge.TransformFrameFactory(compact, Suite.InstallerFrameColors.Apply, modes)
+end
+
+-- A single cached encoding covers repeated requests from the Core setup
+-- card. The Suite wizard may additionally be previewing a new global scale.
+local lastNexusSource, lastNexusScale, lastNexusCompact
+local function NexusCompact(compact, viewport)
+    if not compact then return nil end
+    local scale = Suite.InstallerLayout.NexusScale(viewport or Suite.InstallerPreviewModel.Viewport())
+    if scale == 1 and not Suite.Client.isForever then return compact end
+    if compact == lastNexusSource and scale == lastNexusScale then return lastNexusCompact end
+    local result = HostBridge.TransformFrameFactory(compact, Suite.InstallerLayout.NexusFrames, scale)
+    if not result then return scale == 1 and compact or nil end
+    lastNexusSource, lastNexusScale, lastNexusCompact = compact, scale, result
+    return result
+end
+
 -- The optional layouts come from the setup presets (Core/Presets.lua); the
 -- standard Suite and Forever frames stay in the core.
-function HostBridge.LayoutFrameCompact(layout)
-    if layout == "modernDark" then return HostBridge.ModernDarkFrameCompact() end
-    if Suite.Presets.IsLayout(layout) then return Suite.Presets.Layout(layout, "Frames") end
-    return HostBridge.FactoryFrameCompact(layout == "forever")
+function HostBridge.LayoutFrameCompact(layout, viewport)
+    if not Suite.Presets.IsLayout(layout) then return HostBridge.FactoryFrameCompact(layout == "forever") end
+    local compact = layout == "modernDark" and HostBridge.ModernDarkFrameCompact() or Suite.Presets.Layout(layout, "Frames")
+    if not compact then return nil end
+    if layout == "nexus" then return NexusCompact(compact, viewport) end
+    local transform, options = Suite.InstallerLayout.FrameFit(layout, viewport)
+    if not transform then return compact end
+    return HostBridge.TransformFrameFactory(compact, transform, options) or compact
 end
 
 function HostBridge.FactoryFramePreview(layout)
-    local compact = HostBridge.LayoutFrameCompact(layout)
+    local compact = (layout == "yulu" or layout == "nexus" or layout == "glow" or layout == "cinematic" or Suite.InstallerLayout.IsCompact(layout))
+        and Suite.Presets.Layout(layout, "Frames") or HostBridge.LayoutFrameCompact(layout)
     if type(compact) ~= "string" then return nil end
     if framePreviews[compact] then return framePreviews[compact] end
     local envelope = FrameEnvelope(compact)

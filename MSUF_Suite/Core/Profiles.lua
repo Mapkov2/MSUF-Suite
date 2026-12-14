@@ -121,7 +121,8 @@ function P.SyncActive(name)
             local ok = skin.Database.CreateProfile(name, true)
             if not ok then return false end
         end
-        local repaired = false
+        local compact = installation and (installation.profile == "centered" or installation.profile == "deck")
+        local repaired = compact and P.RepairCompactMenu(installation, name, skin)
         if installation and installation.status == "complete" and installation.profile == "suite"
             and installation.frameProfileName == name and installation.modernMeterMenuRevision ~= 2 then
             local current = skin.Database.GetProfile(name)
@@ -165,11 +166,11 @@ function P.EnsureModernPanelLayout()
     local skin = SkinEngine()
     if not skin or skin.Database.GetActiveProfileName() ~= name then return false end
     local profile, skinProfile = DB.GetProfile(name), skin.Database.GetProfile(name)
-    if not profile or not Suite.InstallerLayout.IsLegacyPanel(profile.suite.modules, skinProfile) then return false end
+    if not profile or not P.IsLegacyPanel(profile.suite.modules, skinProfile) then return false end
     if not Suite.ProfileVariants.BeforeMutation(name) then return false end
     profile, skinProfile = DB.GetProfile(name), skin.Database.GetProfile(name)
     local ok = false
-    if profile and Suite.InstallerLayout.IsLegacyPanel(profile.suite.modules, skinProfile) then
+    if profile and P.IsLegacyPanel(profile.suite.modules, skinProfile) then
         ok = Suite.Suite.SetMany("dataTexts", { bar1Point = 9, bar1X = 0 }) == true
     end
     Suite.ProfileVariants.AfterMutation(name)
@@ -624,6 +625,7 @@ local function PrepareActive()
     if not source then return nil, why end
     local profile, reason = IO.PrepareTable(source, false)
     if not profile then return nil, reason end
+    profile.suite.resetPreset = Suite.CopyValue(source.suite.resetPreset)
     profile.nameplateCVars = IO.NameplateSnapshot(source.nameplateCVars)
     profile.nameplateShared = IO.CaptureNameplateShared()
     local state = source.suite.moduleState
@@ -655,13 +657,38 @@ end
 -- Installer-owned factory data is already bundled and validated by the same
 -- catalog as normal profiles. Keep its module values, including explicit
 -- enabled choices, while MSUF's frame import remains transactional.
-local function FitChatMenu(skinText, skin, profile)
-    if not skinText or skinText ~= Suite.WayfarerSkinCompact then return end
-    local chat = profile.suite.modules.chat
+local function FitFactoryMenu(skinText, skin, profile)
+    if not skinText then return end
     local menu = skin.icons and skin.icons.microMenu
+    if menu and (skinText == Suite.DeckSkinCompact or skinText == Suite.CenteredSkinCompact) then
+        local map = profile.suite.modules.minimap
+        if skinText == Suite.DeckSkinCompact and profile.suite.modules.damageMeter then
+            Suite.Presets.FitDeckMenu(menu, profile.suite.modules.damageMeter)
+        elseif map then
+            menu.layoutX, menu.buttonsPerLine = map.x - map.size - 5, 14
+            menu.layoutPoint, menu.layoutRelativePoint, menu.layoutY = "TOPRIGHT", "TOPRIGHT", Suite.InstallerLayout.CenteredMenuY(map)
+        end
+        return
+    end
+    if menu then Suite.Presets.FitPanelMenu(menu, skinText, profile.suite.modules) end
+    if skinText ~= Suite.WayfarerSkinCompact then return end
+    local chat = profile.suite.modules.chat
     if menu and chat and chat.enabled and chat.separateHeader and chat.lockWindowSize then
         menu.layoutWidth = chat.windowWidth + 2 * chat.padding
     end
+end
+
+-- The Skinning page restores its own part of the installed layout. Keep the
+-- same palette and menu fitting as setup, without installing a new profile.
+function P.PageSkinDefaults(skin)
+    local modules, layout, look = Suite.Presets.PageDefaults()
+    local text = layout and Suite.Presets.Layout(layout, "Skin")
+    if not text then return end
+    local profile = skin.ProfileIO.PrepareProfile(text)
+    if not profile then return end
+    if look and not StyleFactorySkin(skin, profile, look, { preserveSkinLayout = true }) then return end
+    FitFactoryMenu(text, profile, { suite = { modules = modules } })
+    return profile
 end
 
 function P.InstallFactory(name, frames, modules, skinText, lookName, finish, options)
@@ -674,6 +701,7 @@ function P.InstallFactory(name, frames, modules, skinText, lookName, finish, opt
     if not frames then return false, "Factory frame profile unavailable" end
     local profile, why = IO.PrepareTable(modules, false)
     if not profile then return false, why end
+    profile.suite.resetPreset = Suite.CopyValue(modules.suite.resetPreset)
     Suite.ProfileClients.Carry(DB.PrepareFactory(profile))
     local skin = SkinEngine()
     local skinProfile
@@ -690,7 +718,7 @@ function P.InstallFactory(name, frames, modules, skinText, lookName, finish, opt
         if type(skinText) == "string" and not (options and options.preserveSkinLayout) then
             AdaptFactorySkin(skinProfile, lookName and profile.suite.modules or nil)
         end
-        FitChatMenu(skinText, skinProfile, profile)
+        FitFactoryMenu(skinText, skinProfile, profile)
     end
     local screenHeight = not lookName and Suite.ForeverFactoryScreenHeight or nil
     if options and options.screenHeight ~= nil then screenHeight = options.screenHeight end
@@ -711,6 +739,7 @@ function P.InstallSuiteFactory(name, modules, skinText, lookName, finish, option
     end
     local profile, reason = IO.PrepareTable(modules, false)
     if not profile then return false, reason end
+    profile.suite.resetPreset = Suite.CopyValue(modules.suite.resetPreset)
     Suite.ProfileClients.Carry(DB.PrepareFactory(profile), name)
     local skinEnabled = Suite.Client.AddOnEnabled("MSUF_Suite_Skin")
     local skin, skinProfile
@@ -723,7 +752,7 @@ function P.InstallSuiteFactory(name, modules, skinText, lookName, finish, option
             return false, "Skin look unavailable"
         end
         if not (options and options.preserveSkinLayout) then AdaptFactorySkin(skinProfile, profile.suite.modules) end
-        FitChatMenu(skinText, skinProfile, profile)
+        FitFactoryMenu(skinText, skinProfile, profile)
     end
     local previousModules = Suite.RootDB.profiles[name]
     local previousActive = DB.GetActiveProfileName()

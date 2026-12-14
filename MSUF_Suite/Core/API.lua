@@ -60,6 +60,10 @@ function API.GetSetupFramePresets()
     for _, entry in ipairs(Suite.InstallerProfiles.Layouts) do
         local id = entry[1]
         local compact = id == "modernDark" and presets.Get("ModernDarkUnitFramesCompact") or host.LayoutFrameCompact(id)
+        if compact and Suite.Client.isForever and (id == "blizzard" or id == "modernDark"
+            or id == "preMidnight" or id == "wayfarer") then
+            compact = host.TransformFrameFactory(compact, presets.CopyCombatText, id) or compact
+        end
         profiles[#profiles + 1] = {
             key = id, name = entry[2], compact = compact, recommended = Suite.Client.isForever and id == "blizzard",
         }

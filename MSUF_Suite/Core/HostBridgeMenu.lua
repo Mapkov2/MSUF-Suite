@@ -255,7 +255,7 @@ local function Build(M)
         adapter.ExcludeFromSearch = SearchExclusion(M)
         return adapter
     end
-    local adapter = { mode = "host", SetFixedPreviewCompactHeight = L.SetFixedPreviewCompactHeight,
+    local adapter = { mode = "host", EditorShell = M.EditorShell, SetFixedPreviewCompactHeight = L.SetFixedPreviewCompactHeight,
         IsWindowLayoutAnimating = L.IsWindowLayoutAnimating,
         TrackControlInteraction = L.TrackControlInteraction, EditorSelectionBar = L.EditorSelectionBar,
         MarkSegmentChoice = markSegmentChoice, HookToggleHover = HookToggleHover,

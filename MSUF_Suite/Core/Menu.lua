@@ -36,18 +36,23 @@ function Menu.Attach(quiet)
     return Menu.attached == true
 end
 
+-- MSUF may have loaded its options before Suite startup, or load them while we are watching.
+local function AttachHost()
+    if not Menu.Attach(true) then return false end
+    if loginWindow and not Suite.InCombat() then Menu.EditorNamespace.PreloadEditors() end
+    return true
+end
+
 local function OnEvent(frame, _, name)
     if name ~= HOST_OPTIONS then return end
     frame:UnregisterEvent("ADDON_LOADED")
-    -- The editors join MSUF's login preload on the same loading screen, never in combat. A later attach (after a
-    -- login in combat) or a refused load leaves them to the first Suite page.
-    if Menu.Attach(true) and loginWindow and not Suite.InCombat() then Menu.EditorNamespace.PreloadEditors() end
+    AttachHost()
 end
 
 -- Called from startup. Allocates the watcher only while MSUF's options are
 -- still unloaded; it unregisters itself on the first matching ADDON_LOADED.
 function Menu.Watch()
-    if Menu.Attach(true) or watcher then return end
+    if AttachHost() or watcher then return end
     watcher = CreateFrame("Frame")
     watcher:SetScript("OnEvent", OnEvent)
     watcher:RegisterEvent("ADDON_LOADED")
