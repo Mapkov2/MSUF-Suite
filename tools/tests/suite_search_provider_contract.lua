@@ -722,7 +722,7 @@ local function EditorPlace(key)
     return part, group
 end
 local sizePart, sizeGroup = EditorPlace("size")
-Check(size.hint:find("> Minimap > " .. M.Tr(sizePart.label) .. " > " .. M.Tr(sizeGroup.title), 1, true)
+Check(size.hint:find("> Minimap > " .. M.Tr(minimapRegistry.Label(sizePart)) .. " > " .. M.Tr(sizeGroup.title), 1, true)
     and size.exactTarget.sectionId == minimapRegistry.SectionId(sizePart, sizeGroup),
     "the setting breadcrumb lost its page, part or group: " .. size.hint)
 local border = Show("minimap border color")[1]
@@ -731,7 +731,7 @@ local border = Show("minimap border color")[1]
 local borderPart, borderGroup = EditorPlace("borderColor")
 Check(border and border.key == "suite_minimap" and border.kind == "color" and (border.exactTarget
     and border.exactTarget.sectionId == minimapRegistry.SectionId(borderPart, borderGroup)
-    or border.exactTarget == nil and border.anchorFallback == M.Tr(borderPart.label) .. " > " .. M.Tr(borderGroup.title)),
+    or border.exactTarget == nil and border.anchorFallback == M.Tr(minimapRegistry.Label(borderPart)) .. " > " .. M.Tr(borderGroup.title)),
     "a Suite color must lead to its part's color shortcut")
 
 -- Hidden rules stay out.
@@ -1147,13 +1147,14 @@ do
             local selected, anchored, exact = api.OpenSearchTarget(row.key, query, row.label, row.anchor, row.route, target)
             world.widgets:RunTimers(80)
             local item = minimap.registry.PartOf("showMail")
-            local panel = minimap.allSettings.Current(minimap.nav.ui)
-            local mailRow = panel and panel.rowByKey.showMail
-            local widget = mailRow and mailRow.widgets[1]
-            Check(selected and anchored and exact and item.key == "mail" and minimap.nav.ui.checklistItem == item
-                and select(2, minimap.nav.Current()) == item.checklistParent.key and widget and widget:IsVisible()
-                and widget:GetChecked() == previous,
-                "the Mail result did not open Blizzard buttons and reveal the Mail toggle")
+            local widget
+            for _, partRow in ipairs(minimap.nav.ui.elementPanel.rows) do
+                if partRow.def.key == "mail" then widget = partRow.switch break end
+            end
+            Check(selected and anchored and exact and item.key == "mail" and not item.checklistParent
+                and select(2, minimap.nav.Current()) == item.key and widget and widget:IsVisible()
+                and widget.on == previous,
+                "the Mail result did not open the Mail indicator and reveal its toggle")
             Check(Suite.Suite.Config("minimap").showMail == previous, "search changed the Mail toggle")
         end
         Check(M.cache[page] == nil, "the Mail route must also work from an unvisited page")

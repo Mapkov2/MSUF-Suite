@@ -208,7 +208,7 @@ local function TemplateKey(rule)
 end
 
 local function VisibilityTarget(pageKey, module, key)
-    if module == "damageMeter" and key == "visibility" then
+    if module == "damageMeter" and (key == "visibility" or key == "windowEntrance") then
         return pageKey .. "_globalVisibility", "Shared visibility rules"
     end
 end

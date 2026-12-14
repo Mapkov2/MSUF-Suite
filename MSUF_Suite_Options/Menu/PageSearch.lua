@@ -1,7 +1,7 @@
 local _, P = ...
 -- Accordion pages supply their sections, rules and exact control identities. The editor list owns the
 -- field, result rows, cursor, scroll and shortcuts. The index is built on the first query.
-local M, T, W, Tr = P.M, P.T, P.W, P.Tr
+local M, W, Tr = P.M, P.W, P.Tr
 local List, Find = P.ElementList, P.EditorSearch
 local PageSearch = {}
 P.PageSearch = PageSearch
@@ -10,7 +10,7 @@ local SCOPE, NONE = "page", {}
 local HINT, COUNT, EMPTY = "Search this page", "%d sections \194\183 %d settings", "No setting matches."
 -- The strip: its height and the field's place in it; the popup: how far it stands over the page.
 local STRIP_HEIGHT, STRIP_GAP, FIELD_TOP, FIELD_HEIGHT, FIELD_INSET = 44, 4, 10, 24, 16
-local POPUP_LEVEL, POPUP_GAP, POPUP_TOP, POPUP_FOOT, POPUP_ALPHA = 300, 2, 4, 8, 0.98
+local POPUP_LEVEL, POPUP_GAP, POPUP_TOP, POPUP_FOOT = 300, 2, 4, 8
 local POPUP_MIN, POPUP_MAX, POPUP_DEFAULT = 160, 640, 380
 local TIERS = 5
 
@@ -165,30 +165,26 @@ local function Relayout(panel, strip, source)
         return
     end
     Fit(panel, strip)
+    -- Docking rebases the strip's children. Within the page's strata the scroll child can
+    -- still draw over the popup background, even at a lower frame level.
+    if not panel:IsShown() then
+        panel:SetFrameStrata("FULLSCREEN_DIALOG")
+        panel:SetFrameLevel(strip:GetFrameLevel() + POPUP_LEVEL)
+    end
     panel:Show()
     local width = panel.clip:GetWidth()
     if not width or width < 1 then width = strip:GetWidth() - 2 end
     List.LayoutResults(panel, width)
 end
 
--- Solid, so the page does not show through the results.
-local function Paint(panel)
-    local chrome = M.PreviewHelpers
-    local palette = chrome and chrome.PreviewChromePalette and chrome.PreviewChromePalette(T)
-    if not (palette and T.ApplyBackdrop) then return end
-    local fill = palette.sidebarBg
-    T.ApplyBackdrop(panel, { fill[1], fill[2], fill[3], POPUP_ALPHA }, palette.sidebarBorder)
-end
-
 local function BuildPopup(strip, source)
     local panel = CreateFrame("Frame", nil, strip, "BackdropTemplate")
-    panel:SetFrameLevel(strip:GetFrameLevel() + POPUP_LEVEL)
     panel:SetPoint("TOPLEFT", strip, "BOTTOMLEFT", 0, -POPUP_GAP)
     panel:SetPoint("TOPRIGHT", strip, "BOTTOMRIGHT", 0, -POPUP_GAP)
     panel:SetHeight(POPUP_DEFAULT)
     panel:EnableMouse(true)
     panel:Hide()
-    Paint(panel)
+    P.BasicsPanel.Surface(panel)
     panel.texts, panel.options = { title = source.title }, NONE
     panel.rows, panel.headers, panel.positions, panel.rowByKey = {}, {}, {}, {}
     local function RefreshIndex()

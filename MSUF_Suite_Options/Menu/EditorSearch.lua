@@ -308,7 +308,11 @@ local function Index(mod, checkpoint)
             AddKind(info, kind)
             -- The part's name on this scope (adapter.PartLabel) finds it too.
             local label = mod.registry.Label(part, kind)
-            if label and label ~= part.label then info.hay = info.hay .. Fold(label) .. " " end
+            if label and label ~= part.label then
+                -- A per-bar title can repeat on all twelve tabs. Index both languages once.
+                local words = Fold(Both(label)) .. " "
+                if not info.hay:find(" " .. words, 1, true) then info.hay = info.hay .. words end
+            end
             for _, group in ipairs(source.GroupsFor(part, kind)) do Visit(mod, state, spec, part, group, kind, checkpoint) end
         end
     end
