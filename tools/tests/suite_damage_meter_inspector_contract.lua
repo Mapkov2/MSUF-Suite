@@ -81,6 +81,9 @@ end
 local function Click(button) button:GetScript("OnClick")(button, "LeftButton") end
 local mod = assert(P.EditorRegistry.Modules()[ID], "damageMeter is not registered on the editor shell")
 local Registry, Rows, Nav = mod.registry, mod.rows, mod.nav
+assert(mod.adapter.AppliesText(Registry.Part("headerTimer"), "all") == P.Tr("Applies to all windows"),
+    "combat timer does not explain its scope")
+assert(not mod.adapter.AppliesText(Registry.Part("meter"), "w1"), "local settings labelled as shared")
 assert(M.SelectPage(mod.page), "the damage meter page did not open")
 mw:RunTimers(1000)
 local ui = assert(Nav.ui, "the page did not attach the editor")
@@ -139,6 +142,12 @@ Check(Registry.Label("meter", "w2") == "Meter and fight" and Registry.Label("met
 assert(P.SetMany(ID, { combatTime = false, headerTimer = false, timer = false }))
 Rows.SetPresence(Registry.Part("headerTimer"), "all", true)
 Check(P.Get(ID, "headerTimer") == true and P.Get(ID, "combatTime") == true, "the header timer did not turn combat time on")
+assert(P.SetMany(ID, { w2HideHeaderTimer = true }))
+assert(P.DamageMeterWindow.Select(2))
+Check(mod.adapter.AppliesText(Registry.Part("headerTimer"), "all") == P.Tr("All windows · Hidden in window %d"):format(2),
+    "the shared clock inspector did not explain the missing preview in window 2")
+assert(P.DamageMeterWindow.Select(1))
+assert(P.SetMany(ID, { w2HideHeaderTimer = false }))
 Rows.SetPresence(Registry.Part("floatingTimer"), "all", true)
 Check(P.Get(ID, "timer") == true, "the floating timer did not turn on")
 assert(P.SetMany(ID, { headerVisible = false }))
@@ -187,6 +196,19 @@ if Check(edges and edges.widgets[1], "no edge switches") then
     end
 end
 
+-- Reducing the visible count is reversible, unlike Remove window.
+do
+    local count = Registry.Setting("windowCount")
+    assert(not count.noControl and count.keep and count.hint, "window count needs a non-destructive control and an explanation")
+    local width = P.Get(ID, "w2Width")
+    assert(P.Set(ID, "w2Width", 347))
+    assert(P.Set(ID, "windowCount", 1))
+    mw:RunTimers(500)
+    local active, why, key = P.Gates[ID](P.catalog[ID].rules.w2Width, "w2Width")
+    assert(not active and why and key == "windowCount", "missing route back to a hidden window")
+    assert(P.Set(ID, "windowCount", 2) and P.Get(ID, "w2Width") == 347)
+    assert(P.Set(ID, "w2Width", width))
+end
 -- 5. The top bar lists All windows and the configured windows only.
 assert(P.SetMany(ID, { windowCount = 2 }))
 mw:RunTimers(500)

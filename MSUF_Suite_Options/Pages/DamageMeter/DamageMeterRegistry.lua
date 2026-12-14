@@ -117,6 +117,7 @@ local function DroppedTable() return {
 local function HintTable() return {
     H1 = { kind = "override", text = "While off, the icon border uses the row border's thickness and color." },
     H2 = { kind = "requires", text = "Works for damage meters in 5-player dungeons only." },
+    H3 = { kind = "override", text = "Hidden windows keep their settings." },
     H4 = { kind = "override", text = "Moves and sizes with the names." },
 } end
 -- END REGISTRY TABLES

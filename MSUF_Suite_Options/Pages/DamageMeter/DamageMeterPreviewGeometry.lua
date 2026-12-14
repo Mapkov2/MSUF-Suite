@@ -236,7 +236,7 @@ local function Moving(preview)
     if not win or preview.screenMode then return false end
     if not win.detailsSample then return true end
     local c = P.S.Config(ID)
-    local header = c.headerVisible ~= false and c.combatTime and c.headerTimer and not win.overall
+    local header = c.headerVisible ~= false and c.combatTime and c.headerTimer and not win.hideHeaderTimer and not win.overall
     return header or win.previewTimerShown == true
 end
 Geometry.Moving = Moving

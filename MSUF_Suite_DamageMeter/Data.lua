@@ -36,7 +36,7 @@ D.ROW_BORDER, D.TEXT_STYLE, D.VALUE_FORMAT = NS.DamageMeterRowBorder, NS.DamageM
 -- concatenate keys.
 local suffixes = { "Type", "Session", "Width", "Height", "X", "Y", "Locked", "LoadVisibility", "GroupCondition", "RequireTarget",
     "HideDungeon", "HideDelve", "HideRaid",
-    "HidePvP", "HideWorld", "AutoCurrent", "SyncSession", "MythicSwap", "MythicType", "Scale", "ClickThrough",
+    "HidePvP", "HideWorld", "HideHeaderTimer", "AutoCurrent", "SyncSession", "MythicSwap", "MythicType", "Scale", "ClickThrough",
     "RoleTank", "RoleHealer", "RoleDamager", "RaidRows", "AnchorWindow", "AnchorSide", "AnchorGap" }
 for i = 1, D.MAX do
     local keys = {}

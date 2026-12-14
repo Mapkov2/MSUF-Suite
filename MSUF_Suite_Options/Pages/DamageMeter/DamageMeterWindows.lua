@@ -19,7 +19,7 @@ end
 -- The categories of the Copy popup: the per-window settings each one hands over,
 -- by their name after "w1". The rest of a window's keys are excluded on purpose.
 Windows.CATEGORIES = {
-    { key = "meter", label = "Meter and fight", suffixes = { "Type", "Session", "AutoCurrent", "SyncSession",
+    { key = "meter", label = "Meter and fight", suffixes = { "Type", "Session", "HideHeaderTimer", "AutoCurrent", "SyncSession",
         "MythicSwap", "MythicType", "RoleTank", "RoleHealer", "RoleDamager" } },
     { key = "size", label = "Size", suffixes = { "Width", "Height", "RaidRows", "Scale" } },
     { key = "behavior", label = "Window behavior", suffixes = { "Layer", "Locked", "ClickThrough" } },

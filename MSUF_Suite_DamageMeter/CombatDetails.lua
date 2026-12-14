@@ -3,10 +3,12 @@ local D, S, NS = P.DamageMeter, P.Suite, P.NS
 local M, Public, Finite = D.M, S.Public, S.Finite
 local partyUnits = { "player", "party1", "party2", "party3", "party4" }
 local identities, rosterClasses, rosterGUIDs = {}, {}, {}
-local changedSpecs, inspectQueue = {}, {}
-local inspectGUID, inspectAfter, issuingInspect, inspectHooked = nil, 0, false, false
+local changedSpecs, inspectQueue, members = {}, {}, {}
+local inspectGUID, inspectPriority, inspectAfter, issuingInspect, inspectHooked = nil, nil, 0, false, false
 local INSPECT_QUIET, INSPECT_TIMEOUT = 5, 10
-local InspectNext
+-- Higher priority wins. A failed request gets one retry at the next lower priority.
+local SWITCH, JOIN = 4, 2
+local InspectNext, retriedUnavailable
 
 local function GroupUnit(guid)
     local unit = S.PublicText(UnitTokenFromGUID(guid))
@@ -15,62 +17,85 @@ local function GroupUnit(guid)
     if Public(member) and member == true then return unit end
 end
 
-local function InspectAllowed()
-    return M.remoteSpecs and not M.inCombat and not NS.IsCombatLocked()
+local function OutsideCombat()
+    return not M.inCombat and not M.inEncounter and not NS.InCombat()
 end
 
 local function ResumeSpecInspects()
-    if InspectAllowed() and not inspectGUID and next(inspectQueue) then
+    if M.autoInspectSpecs and not inspectGUID and next(inspectQueue) and OutsideCombat() then
         M.context:Coalesce(math.max(.1, inspectAfter - GetTime()), InspectNext):Request()
     end
 end
 
 local function NativeInspectBusy()
     local frame, spells = InspectFrame, PlayerSpellsFrame
-    return frame and (frame:IsShown() or S.PublicText(frame.unit)) or spells and spells:IsInspecting()
+    return frame and (frame:IsShown() or S.PublicText(frame.unit)) or spells and spells.IsInspecting and spells:IsInspecting()
+end
+
+local function Requeue(guid, priority)
+    if not inspectQueue[guid] then inspectQueue[guid] = priority end
+end
+
+local function Retry(guid, priority)
+    if priority == SWITCH or priority == JOIN then Requeue(guid, priority - 1) end
 end
 
 -- The native Inspect buffer is shared. Give manual and other addon requests
 -- priority, and discard our in-flight result if someone takes over the buffer.
 local function InspectTraffic()
-    if not M.watchRemoteSpecs then return end
+    if not M.autoInspectSpecs then return end
     inspectAfter = GetTime() + INSPECT_QUIET
     if issuingInspect then return end
     if inspectGUID then
-        inspectQueue[inspectGUID], inspectGUID = true, nil
+        Requeue(inspectGUID, inspectPriority)
+        inspectGUID = nil
         M.context:Cancel(InspectNext)
     end
     ResumeSpecInspects()
 end
 
-InspectNext = function()
-    local expired = inspectGUID
-    inspectGUID = nil
-    if not InspectAllowed() then
-        if expired then inspectQueue[expired] = true end
-        return
-    end
-    if GetTime() < inspectAfter then
-        ResumeSpecInspects()
-        return
-    end
-    if NativeInspectBusy() then return end
-    for guid in pairs(inspectQueue) do
-        local unit = GroupUnit(guid)
-        if unit then
-            local allowed = CanInspect(unit, true)
+local function PickInspect()
+    local best, token, priority = nil, nil, 0
+    for guid, queued in pairs(inspectQueue) do
+        if queued > priority then
+            local unit = GroupUnit(guid)
+            local allowed = unit and CanInspect(unit, true)
             if Public(allowed) and allowed == true then
-                inspectQueue[guid] = nil
-                inspectGUID, issuingInspect = guid, true
-                local sent = S.Dispatch(NS.Finish, NotifyInspect, unit)
-                issuingInspect = false
-                if sent then
-                    M.context:Coalesce(INSPECT_TIMEOUT, InspectNext):Request()
-                    return
-                end
-                inspectGUID = nil
+                best, token, priority = guid, unit, queued
+                if priority == SWITCH then break end
             end
         end
+    end
+    return best, token, priority
+end
+
+InspectNext = function()
+    if inspectGUID then
+        if OutsideCombat() then Retry(inspectGUID, inspectPriority) else Requeue(inspectGUID, inspectPriority) end
+        inspectGUID = nil
+    end
+    if not M.autoInspectSpecs or not OutsideCombat() then return end
+    if GetTime() < inspectAfter then ResumeSpecInspects() return end
+    if NativeInspectBusy() then return end
+    local guid, unit, priority = PickInspect()
+    if not guid then
+        if not retriedUnavailable and next(inspectQueue) then
+            retriedUnavailable = true
+            M.context:Coalesce(INSPECT_QUIET, InspectNext):Request()
+        end
+        return
+    end
+    retriedUnavailable = nil
+    inspectQueue[guid] = nil
+    inspectGUID, inspectPriority, issuingInspect = guid, priority, true
+    local sent = S.Dispatch(NS.Finish, NotifyInspect, unit)
+    issuingInspect = false
+    if sent then
+        M.context:Coalesce(INSPECT_TIMEOUT, InspectNext):Request()
+    else
+        inspectGUID = nil
+        Retry(guid, priority)
+        ResumeSpecInspects()
     end
 end
 
@@ -82,73 +107,173 @@ local function RepaintLiveSpecs()
     D.RequestPaint()
 end
 
+-- Current and overall can disagree. Each session remembers its own stale
+-- native icon. False means it has caught up and can paint normally.
+local function SpecSnapshot(guid, icon)
+    local entry = { icon = icon }
+    local repaint = false
+    for i = 1, M.config.windowCount do
+        local win = D.windows[i]
+        if win and win.shown and not win.sessionID and win.meterType ~= D.THREAT then
+            local sources = win.session and win.session.combatSources
+            for j = 1, D.Count(sources) do
+                local source = sources[j]
+                if S.PublicText(source.sourceGUID) == guid then
+                    local spec = source.specIconID
+                    if Finite(spec) and spec > 0 then
+                        entry[win.sessionType] = icon ~= spec and spec
+                        if icon ~= spec then repaint = true end
+                    elseif icon > 0 then
+                        repaint = true
+                    elseif M.autoInspectSpecs and NS.IsSecret(spec) then
+                        entry[win.sessionType], repaint = 0, true
+                    end
+                    break
+                end
+            end
+        end
+    end
+    if icon == 0 and not entry[D.CURRENT] and not entry[D.OVERALL] then return end
+    if entry[D.CURRENT] == false and entry[D.OVERALL] == false then return end
+    return entry, repaint
+end
+
+-- The painter handles an unchanged stale icon directly. Newly visible
+-- sessions only inherit confirmed inspect results, never a pending switch.
+function D.ResolveNewSpec(entry, session, spec, valid)
+    if not entry[session] and entry.icon == 0 then return spec, valid end
+    if valid and spec > 0 then
+        if entry[session] or entry.icon == spec then
+            entry[session] = false
+            return spec, true
+        end
+        entry[session] = spec
+    end
+    return entry.icon, true
+end
+
+local function SetLiveSpec(guid, icon)
+    local entry, repaint = SpecSnapshot(guid, icon)
+    if changedSpecs[guid] then repaint = true elseif not entry then return end
+    local previous = M.remoteSpecs
+    changedSpecs[guid] = entry
+    members[guid] = M.autoInspectSpecs or entry and true
+    M.remoteSpecs = next(changedSpecs) and changedSpecs
+    if previous ~= M.remoteSpecs and not M.autoInspectSpecs then D.UpdateEvents() end
+    if repaint then RepaintLiveSpecs() end
+end
+
 function D.RemoteSpecChanged(unit)
-    if not M.watchRemoteSpecs then return end
+    if not M.trackRemoteSpecs then return end
     local guid = S.PublicText(UnitGUID(unit))
     local own = S.PublicText(UnitGUID("player"))
     if not guid or not own or guid == own then return end
     local member = UnitInAnyGroup(unit)
     if not Public(member) or member ~= true then return end
-    if not inspectHooked then
-        hooksecurefunc("NotifyInspect", InspectTraffic)
-        hooksecurefunc("ClearInspectPlayer", InspectTraffic)
-        inspectHooked = true
+    if M.autoInspectSpecs then
+        members[guid], inspectQueue[guid], retriedUnavailable = true, SWITCH, nil
+        if not inspectGUID then M.context:Cancel(InspectNext) end
+        ResumeSpecInspects()
     end
-    -- Zero means the old specialization is invalid. Use the class until a
-    -- matching inspect response supplies the new one.
-    changedSpecs[guid], inspectQueue[guid], M.remoteSpecs = 0, true, changedSpecs
-    D.UpdateEvents()
-    RepaintLiveSpecs()
-    ResumeSpecInspects()
+    SetLiveSpec(guid, 0)
+end
+
+local function InspectIcon(guid)
+    local unit = GroupUnit(guid)
+    local id = unit and C_SpecializationInfo.GetInspectSpecialization(unit)
+    if Finite(id) and id > 0 then
+        local icon = select(4, GetSpecializationInfoByID(id))
+        if Finite(icon) and icon > 0 then return icon end
+    end
 end
 
 function D.RemoteSpecReady(_, _, guid)
-    if not Public(guid) or guid ~= inspectGUID then return end
-    inspectGUID = nil
-    M.context:Cancel(InspectNext)
-    if not InspectAllowed() then
-        if changedSpecs[guid] then inspectQueue[guid] = true end
+    if not S.PublicText(guid) then return end
+    if guid ~= inspectGUID then
+        -- A manual inspection can correct the meter without sending a request.
+        local unit = InspectFrame and S.PublicText(InspectFrame.unit)
+        if not unit or not InspectFrame:IsShown() or not OutsideCombat() or S.PublicText(UnitGUID(unit)) ~= guid then return end
+        local own = S.PublicText(UnitGUID("player"))
+        if not own or own == guid then return end
+        local icon = InspectIcon(guid)
+        if icon then
+            inspectQueue[guid] = nil
+            SetLiveSpec(guid, icon)
+        end
         return
     end
-    if changedSpecs[guid] and not inspectQueue[guid] then
-        local unit = GroupUnit(guid)
-        local id = unit and C_SpecializationInfo.GetInspectSpecialization(unit)
-        if Finite(id) and id > 0 then
-            local icon = select(4, GetSpecializationInfoByID(id))
-            if Finite(icon) and icon > 0 then
-                changedSpecs[guid] = icon
-                RepaintLiveSpecs()
-            end
-        end
+    inspectGUID = nil
+    M.context:Cancel(InspectNext)
+    if not OutsideCombat() then Requeue(guid, inspectPriority) return end
+    -- A new change while the request was in flight supersedes its reply.
+    if not inspectQueue[guid] then
+        local icon = InspectIcon(guid)
+        if icon then SetLiveSpec(guid, icon) else Retry(guid, inspectPriority) end
     end
     ResumeSpecInspects()
 end
 
 function D.ClearRemoteSpecs()
-    if not M.remoteSpecs then return end
-    M.remoteSpecs, inspectGUID = nil, nil
-    for guid in pairs(changedSpecs) do changedSpecs[guid], inspectQueue[guid] = nil, nil end
+    retriedUnavailable = nil
+    M.trackRemoteSpecs, M.autoInspectSpecs, M.remoteSpecs, inspectGUID = nil, nil, nil, nil
+    for guid in pairs(members) do
+        members[guid], changedSpecs[guid], inspectQueue[guid] = nil, nil, nil
+    end
     M.context:Cancel(InspectNext)
 end
 
+local function QueueNewMembers()
+    local own = S.PublicText(UnitGUID("player"))
+    if not own then return end
+    local raid = IsInRaid()
+    if not Public(raid) then return end
+    local count = 4
+    if raid then count = GetNumGroupMembers() end
+    if not Finite(count) then return end
+    for i = 1, count do
+        local guid = S.PublicText(UnitGUID(raid and "raid" .. i or partyUnits[i + 1]))
+        if guid and guid ~= own and not members[guid] then
+            members[guid], inspectQueue[guid], retriedUnavailable = true, JOIN, nil
+        end
+    end
+end
+
 function D.PruneRemoteSpecs()
-    if not InspectAllowed() then return end
+    if not (M.autoInspectSpecs or M.remoteSpecs) or not OutsideCombat() then return end
+    if M.autoInspectSpecs and not inspectHooked then
+        hooksecurefunc("NotifyInspect", InspectTraffic)
+        hooksecurefunc("ClearInspectPlayer", InspectTraffic)
+        inspectHooked = true
+    end
     local changed = false
-    for guid in pairs(changedSpecs) do
+    for guid in pairs(members) do
         if not GroupUnit(guid) then
-            changedSpecs[guid], inspectQueue[guid], changed = nil, nil, true
+            if changedSpecs[guid] then changed = true end
+            members[guid], changedSpecs[guid], inspectQueue[guid] = nil, nil, nil
             if inspectGUID == guid then
                 inspectGUID = nil
                 M.context:Cancel(InspectNext)
             end
         end
     end
-    if not next(changedSpecs) then D.ClearRemoteSpecs() end
-    if changed then
-        RepaintLiveSpecs()
-        D.UpdateEvents()
+    if M.autoInspectSpecs and not NS.Client.isForever then QueueNewMembers() end
+    if M.remoteSpecs and not next(changedSpecs) then
+        M.remoteSpecs = nil
+        if not M.autoInspectSpecs then D.UpdateEvents() end
     end
+    if changed then RepaintLiveSpecs() end
     ResumeSpecInspects()
+end
+
+function D.TrackRemoteSpecs(enabled)
+    local automatic = enabled and M.config.inspectRemoteSpecs or false
+    enabled = automatic or enabled and not NS.Client.isForever or false
+    if enabled ~= M.trackRemoteSpecs or automatic ~= M.autoInspectSpecs then
+        if M.trackRemoteSpecs then D.ClearRemoteSpecs() end
+        M.trackRemoteSpecs, M.autoInspectSpecs = enabled, automatic
+        if automatic then D.PruneRemoteSpecs() end
+    end
+    return enabled
 end
 
 function D.WantsGroupDetails()

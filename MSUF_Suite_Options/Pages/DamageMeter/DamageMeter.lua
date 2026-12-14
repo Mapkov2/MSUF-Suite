@@ -66,6 +66,10 @@ end
 -- settings but has no tab, and a profile with fewer windows moves its tab to All windows.
 local function PaintTabs(shell)
     local count = P.Get(ID, "windowCount")
+    if Window.indexedCount and count ~= Window.indexedCount then
+        Window.indexedCount = nil
+        P.InvalidateSearch()
+    end
     local selector = shell.selector
     for index, choice in ipairs(selector and selector.buttons or {}) do choice:SetShown(index == 1 or index - 1 <= count) end
     local index = WindowTabIndex(shell)
@@ -166,7 +170,9 @@ local function Gate(rule, key)
     end
     local index = tonumber(key:match("^w(%d+)"))
     if not index then return true end
-    if index > P.Get(ID, "windowCount") then return false end
+    if index > P.Get(ID, "windowCount") then
+        return false, Tr("Set the number of windows to at least %d."):format(index), "windowCount", "choice"
+    end
     if key:match("^w%d+ClickThrough$") then
         local mode = Suite.DamageMeterWindowVisibility(S.Config(ID), "w" .. index .. "LoadVisibility")
         if mode == Suite.DamageMeterVisibility.MOUSEOVER then

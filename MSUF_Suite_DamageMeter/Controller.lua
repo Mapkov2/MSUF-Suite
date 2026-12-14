@@ -98,7 +98,7 @@ function D.UpdateTimers()
         local win = D.windows[i]
         if win and win.shown and not win.faded then
             local seconds
-            if M.style.headerClock then
+            if M.style.headerClock and not win.hideHeaderTimer then
                 if win.previewed and not win.overall then
                     seconds = D.previewSample.durationSeconds
                 elseif win.sessionID then
@@ -220,7 +220,7 @@ function D.NeedClock()
     if not M.style.headerClock or not M.anyShown then return false end
     for i = 1, c.windowCount do
         local win = D.windows[i]
-        if win and win.shown and not win.faded and not win.sessionID and not win.overall then return true end
+        if win and win.shown and not win.faded and not win.sessionID and not win.overall and not win.hideHeaderTimer then return true end
     end
     return false
 end
@@ -551,22 +551,20 @@ function D.UpdateEvents()
         end
     end
     M.dataVisible = data == true
-    local remoteSpecs = M.available and c.inspectRemoteSpecs and c.iconStyle == D.ICON.SPEC and M.preview ~= true
-        and (shown or (M.load.combat and not M.sessionHidden))
-    M.watchRemoteSpecs = remoteSpecs
-    if not remoteSpecs then D.ClearRemoteSpecs() end
+    local remoteSpecs = D.TrackRemoteSpecs(M.available and c.iconStyle == D.ICON.SPEC and M.preview ~= true
+        and (shown or (M.load.combat and not M.sessionHidden)))
     WantThreat(threat)
     Want("PLAYER_REGEN_DISABLED", clock or M.compareOpen, CombatStart)
     Want("PLAYER_REGEN_ENABLED", clock or M.inCombat, CombatEnd)
     local roles = D.WantsRoleMeters()
     Want("PLAYER_ENTERING_WORLD", clock or roles or M.compareOpen, World)
     Want("PLAYER_SPECIALIZATION_CHANGED", roles or remoteSpecs, SpecChanged, not remoteSpecs and "player" or nil)
-    Want("INSPECT_READY", M.remoteSpecs, D.RemoteSpecReady)
+    Want("INSPECT_READY", remoteSpecs, D.RemoteSpecReady)
     Want("ZONE_CHANGED_NEW_AREA", possible, World)
     Want("UI_SCALE_CHANGED", possible, D.PlaceWindows)
     Want("DISPLAY_SIZE_CHANGED", possible, D.PlaceWindows)
     Want("GROUP_ROSTER_UPDATE", (possible and M.load.group) or (shown and D.WantsGroupDetails())
-        or threat or M.remoteSpecs or possible and WantsRaidRows(c), Roster)
+        or threat or M.autoInspectSpecs or M.remoteSpecs or possible and WantsRaidRows(c), Roster)
     local mythic = D.WantsMythicEvents()
     Want("CHALLENGE_MODE_START", mythic, KeyStart)
     Want("CHALLENGE_MODE_COMPLETED", mythic, D.MythicEnd)
@@ -680,6 +678,7 @@ function M:Refresh()
         S.ApplyOwnedChildLayer(win.border, win.frame, layer, 10, restored)
         S.ApplyOwnedChildLayer(win.grip, win.frame, layer, 12, restored)
         if win.panel then S.ApplyOwnedChildLayer(win.panel, win.frame, layer, 5, restored) end
+        D.PrepareEntrance(win)
         D.SyncWindow(win)
     end
     SyncHistoryAnchor(D.windows[1] and D.windows[1].header)
@@ -699,7 +698,6 @@ function M:Disable()
     NS.HostBridge.WatchIconSkins("damageMeter", false)
     M.sessionHidden = nil
     D.ClearIdentities()
-    M.watchRemoteSpecs = nil
     D.ClearRemoteSpecs()
     SyncHistoryVisibility()
     D.StopClock()
@@ -714,6 +712,7 @@ function M:Disable()
             win.targetCache = nil
             D.ClearTarget(win)
             win.shown, win.hover, win.previewed = false, false, false
+            D.StopEntrance(win)
             win.frame:Hide()
         end
     end

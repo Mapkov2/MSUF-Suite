@@ -548,6 +548,9 @@ assert(c.combatTime and c.headerTimer and not c.timer and c.rendering==3
     and c.outline==2 and c.nameMaxChars==0,"text and time defaults")
 assert(S.Set("damageMeter","headerTimer",false) and win.timer.text=="" and heal.timer.text=="","header timer switch did not clear both windows")
 assert(S.Set("damageMeter","headerTimer",true) and win.timer.text=="(0:42)","header timer did not restore")
+assert(S.Set("damageMeter","w2HideHeaderTimer",true) and win.timer.text=="(0:42)" and heal.timer.text=="",
+    "hiding window 2's clock changed window 1 or left the second clock visible")
+assert(S.Set("damageMeter","w2HideHeaderTimer",false) and heal.timer.text=="(0:42)","window 2 clock did not return")
 assert(S.Set("damageMeter","combatTime",false) and win.timer.text=="" and heal.timer.text=="","master combat time switch did not clear headers")
 assert(S.Set("damageMeter","combatTime",true) and win.timer.text=="(0:42)","master combat time switch did not restore headers")
 assert(S.SetMany("damageMeter",{rendering=3,outline=3,textOpacity=70,baseline=2,nameMaxChars=2,shadowOpacity=55,shadowDistance=2}))

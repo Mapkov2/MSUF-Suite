@@ -6,6 +6,56 @@ local VISIBILITY, GROUP = D.VISIBILITY, NS.DamageMeterGroupCondition
 local load = {}
 M.load = load
 
+-- Animate the whole Suite window once on reveal. No row, timer or paint
+-- callback participates. The two translations cancel at the real anchor.
+local function NewEntrance(frame)
+    local group = frame:CreateAnimationGroup()
+    local start = group:CreateAnimation("Translation")
+    start:SetOrder(1)
+    start:SetDuration(0)
+    local motion = group:CreateAnimation("Translation")
+    motion:SetOrder(2)
+    motion:SetDuration(.18)
+    motion:SetSmoothing("OUT")
+    local fade = group:CreateAnimation("Alpha")
+    fade:SetOrder(2)
+    fade:SetFromAlpha(0)
+    fade:SetToAlpha(1)
+    fade:SetDuration(.18)
+    fade:SetSmoothing("OUT")
+    return { group = group, start = start, motion = motion }
+end
+
+function D.StopEntrance(win)
+    local entry = win.entrance
+    if entry and entry.group:IsPlaying() then entry.group:Stop() end
+end
+
+-- Prepare on configuration changes, even for a combat-only window.
+function D.PrepareEntrance(win)
+    local mode = M.config.windowEntrance
+    D.StopEntrance(win)
+    if not mode or mode == 1 then return end
+    local entry = win.entrance
+    if not entry then
+        entry = NewEntrance(win.frame)
+        win.entrance = entry
+    end
+    if entry.mode ~= mode then
+        local dy = mode == 3 and 9 or mode == 4 and -9 or 0
+        entry.start:SetOffset(0, -dy)
+        entry.motion:SetOffset(0, dy)
+        entry.mode = mode
+    end
+end
+
+function D.PlayEntrance(win)
+    if win.entrance and win.shown and M.config.windowEntrance ~= 1 and not M.forced
+        and not win.previewed and win.hudAlpha == 1 then
+        win.entrance.group:Play()
+    end
+end
+
 -- HUD opacity is independent of the meter's own mouseover-only mode.
 -- A dimmed meter keeps its session and rows; a hidden one stays at zero.
 local hud = NS.HUDVisibility
@@ -17,6 +67,7 @@ function D.ApplyOpacity(win, hidden)
         alpha = hud.Factor("damageMeter", win.hover)
     end
     if win.hudAlpha ~= alpha then
+        if win.entrance and alpha ~= 1 then D.StopEntrance(win) end
         win.hudAlpha = alpha
         win.frame:SetAlpha(alpha)
     end

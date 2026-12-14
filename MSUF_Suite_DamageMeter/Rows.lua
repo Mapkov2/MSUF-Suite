@@ -14,6 +14,7 @@ local Client = P.NS.Client
 local Abbreviate, AbbreviateInteger = D.Abbreviate, D.AbbreviateInteger
 local HUGE = math.huge
 local TYPE, ICON, ROW_BORDER, VALUE_FORMAT = D.TYPE, D.ICON, D.ROW_BORDER, D.VALUE_FORMAT
+local THREAT, DEATHS, Short = D.THREAT, TYPE.Deaths, D.Short
 local floor, format = math.floor, string.format
 local CLASS_SHEET = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -89,7 +90,7 @@ local function StyleValueColumns(row, vx, vy, size)
     local style, c, win = M.style, M.config, row.win
     local meterType = win and win.meterType
     local enabled = row.kind == "list" and win and VALUE_FORMAT.COLUMNS and style.numberFormat == VALUE_FORMAT.COLUMNS
-        and meterType ~= D.THREAT and meterType ~= TYPE.Deaths
+        and meterType ~= THREAT and meterType ~= DEATHS
     local total = row.valueText
     row.columns = enabled
     if not enabled then
@@ -277,8 +278,8 @@ local function StyleRowText(row, list, left, right)
     local nx, ny = list and c.nameOffsetX or 0, list and c.nameOffsetY or 0
     local vx, vy = list and c.valueOffsetX or 0, list and c.valueOffsetY or 0
     local rank, name, value, bar = row.rankText, row.nameText, row.valueText, row.bar
-    local showValues = not list or c.showValues ~= false
-    name:SetShown(not list or c.showNames ~= false)
+    local showValues = not list or style.showValues
+    name:SetShown(not list or style.showNames)
     if list then row.valueHost:SetShown(showValues) end
     D.FontStyle(rank, left, list and "names" or "details")
     D.FontStyle(name, left, list and "names" or "details")
@@ -514,8 +515,10 @@ local function PaintValueColumns(row, meterType, total, rate, denominator)
     end
 end
 
--- Compile the four rate/percent availability combinations for this style.
+-- Compile the main list's text visibility and the four custom layouts.
+-- Missing switches in legacy profiles mean visible. Details use their own text.
 function D.BuildValuePlan(style)
+    style.showNames, style.showValues = M.config.showNames ~= false, M.config.showValues ~= false
     style.customValues = nil
     if style.numberFormat ~= VALUE_FORMAT.CUSTOM then return end
     local order = customOrders[style.valueOrder] or customOrders[1]
@@ -617,33 +620,41 @@ function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPer
     end
 end
 
-local function PaintDeathRow(row, source, win)
-    if not row.full then
-        row.full, row.mMax, row.mVal = true, nil, nil
-        row.bar:SetMinMaxValues(0, 1)
-        row.bar:SetValue(1)
-    end
-    row.mA = nil
-    local seconds = source.deathTimeSeconds
-    seconds = (Finite(seconds) and seconds >= 0 and not win.overall) and floor(seconds) or -1
-    if seconds ~= row.mDeath then
-        row.mDeath = seconds
-        row.valueText:SetText(seconds >= 0 and D.Clock(seconds) or "")
-    end
+-- Both regular fill paths clear full. Invalidate the previous meter's text
+-- once when a pooled row switches to a death, even with its time hidden.
+local function FillDeathRow(row)
+    row.full, row.mMax, row.mVal, row.mA = true, nil, nil, nil
+    row.bar:SetMinMaxValues(0, 1)
+    row.bar:SetValue(1)
 end
 
+local SetIconShown = D.SetIconShown
+local function SecretSpecIcon(row, spec, zoom)
+    row.iconKey = nil
+    local icon = row.icon
+    icon:SetTexture(spec)
+    if row.iconZoom ~= zoom then
+        row.iconZoom = zoom
+        icon:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
+    end
+    SetIconShown(row, true)
+end
+
+-- Keep the hot list painter's fixed lookups local. Threat.lua owns its ranks.
+local SetValueText = D.SetValueText
 function D.PaintSource(row, source, index, session, win)
-    if row.styleGen ~= M.styleGen then D.StyleRow(row) end
-    local style, meterType = M.style, win.meterType
-    local name = source.name
-    if not IsSecret(name) then
-        if name ~= row.rawName then
+    local meter = M
+    if row.styleGen ~= meter.styleGen then D.StyleRow(row) end
+    local style, meterType = meter.style, win.meterType
+    if style.showNames then
+        local name = source.name
+        if IsSecret(name) then
+            row.rawName = nil
+            row.nameText:SetText(Short(name))
+        elseif name ~= row.rawName then
             row.rawName = name
-            row.nameText:SetText(D.Short(name))
+            row.nameText:SetText(Short(name))
         end
-    else
-        row.rawName = nil
-        row.nameText:SetText(D.Short(name))
     end
     local class = source.classFilename
     if IsSecret(class) or type(class) ~= "string" then class = "" end
@@ -656,29 +667,27 @@ function D.PaintSource(row, source, index, session, win)
         if iconStyle ~= ICON.SPEC then
             D.UnitIcon(row, 0, class, iconStyle)
         else
-            local spec, liveSpecs = source.specIconID, M.remoteSpecs
-            if liveSpecs and not win.sessionID and meterType ~= D.THREAT then
+            local spec, liveSpecs = source.specIconID, meter.remoteSpecs
+            local secret = IsSecret(spec)
+            local valid = not secret and type(spec) == "number" and spec - spec == 0
+            if liveSpecs and not win.sessionID and meterType ~= THREAT then
                 local guid = source.sourceGUID
-                if not IsSecret(guid) then spec = liveSpecs[guid] or spec end
-            end
-            if Finite(spec) then
-                D.UnitIcon(row, spec, class, ICON.SPEC)
-            elseif class ~= "" and IsSecret(spec) then
-                row.iconKey = nil
-                local icon, zoom = row.icon, style.zoom
-                icon:SetTexture(spec)
-                if row.iconZoom ~= zoom then
-                    row.iconZoom = zoom
-                    icon:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
+                local entry = not IsSecret(guid) and liveSpecs[guid]
+                local old = entry and entry[win.sessionType]
+                if old and (not valid or spec == old) then
+                    spec, valid = entry.icon, true
+                elseif entry and old ~= false then
+                    spec, valid = D.ResolveNewSpec(entry, win.sessionType, spec, valid)
                 end
-                D.SetIconShown(row, true)
-            else
-                D.UnitIcon(row, 0, class, ICON.SPEC)
+            end
+            if valid then
+                if (spec ~= 0 and spec or class) ~= row.iconKey then D.UnitIcon(row, spec, class, ICON.SPEC) end
+            elseif secret and class ~= "" and not Client.isForever then SecretSpecIcon(row, spec, style.zoom)
+            else D.UnitIcon(row, 0, class, ICON.SPEC)
             end
         end
     end
-    -- Threat rows number the members themselves (Threat.lua).
-    if meterType == D.THREAT then
+    if meterType == THREAT then
         row.mDeath = nil
         D.PaintThreatValue(row, source, session.maxAmount)
         return
@@ -687,13 +696,22 @@ function D.PaintSource(row, source, index, session, win)
         row.rank = index
         row.rankText:SetText(ranks[index])
     end
-    if meterType == TYPE.Deaths then
-        PaintDeathRow(row, source, win)
+    if meterType == DEATHS then
+        if not row.full then FillDeathRow(row) end
+        if not style.showValues then return end
+        local seconds = source.deathTimeSeconds
+        seconds = (Finite(seconds) and seconds >= 0 and not win.overall) and floor(seconds) or -1
+        if seconds ~= row.mDeath then
+            row.mDeath = seconds
+            row.valueText:SetText(seconds >= 0 and D.Clock(seconds) or "")
+        end
         return
     end
     row.mDeath = nil
     D.SetBar(row, session.maxAmount, source.totalAmount, false, index)
-    D.SetValueText(row, meterType, source.totalAmount, source.amountPerSecond, session.totalAmount, false)
+    if style.showValues then
+        SetValueText(row, meterType, source.totalAmount, source.amountPerSecond, session.totalAmount, false)
+    end
 end
 
 -- Breakdown spell row; percent of the source total whenever values are plain.

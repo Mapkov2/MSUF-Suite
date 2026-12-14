@@ -256,6 +256,18 @@ assert(Text(rows[1])=="120% (60K)" and Text(rows[2])=="100% (50K)" and Text(rows
 assert(rows[3].bar.color[1]==RAID_CLASS_COLORS.MAGE.r,"class colors are not kept")
 assert(rows[1].rankText.text=="" and rows[2].rankText.text=="1." and rows[3].rankText.text=="2." and rows[4].rankText.text=="3.",
     "rank numbers do not count the members only")
+-- The text switches do not hide the pull threshold, bar fill or independent rank.
+do
+    local row = rows[2]
+    local function Unexpected() error("hidden threat text was painted") end
+    local write, formatted, name = row.valueText.SetText, row.valueText.SetFormattedText, row.nameText.SetText
+    row.valueText.SetText, row.valueText.SetFormattedText, row.nameText.SetText = Unexpected, Unexpected, Unexpected
+    assert(S.SetMany("damageMeter", {showNames=false,showValues=false}))
+    assert(row.bar.value == 50000 and row.rank == -1 and rows[1].bar.color[1] > .8, "hiding text changed threat bars or ranks")
+    row.valueText.SetText, row.valueText.SetFormattedText, row.nameText.SetText = write, formatted, name
+    assert(S.SetMany("damageMeter", {showNames=true,showValues=true}))
+    assert(row.nameText.text=="Tank" and row.mP==100, "threat text did not refresh immediately")
+end
 -- A threat-only meter has no damage meter data to hear.
 assert(not Registered("DAMAGE_METER_COMBAT_SESSION_UPDATED") and not Registered("ENCOUNTER_START"),
     "a threat-only window keeps the damage meter's data events")

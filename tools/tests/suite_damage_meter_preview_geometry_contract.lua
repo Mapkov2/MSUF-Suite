@@ -331,11 +331,21 @@ do
     mod.adapter.SetScope("all")
     mw:RunTimers()
     assert(not remove:IsEnabled(), "Remove window is on without a window tab")
-    -- Number of windows has no inspector row (E21): the top bar sets it, and its search hit flashes + Add window.
-    local flashed, flash = nil, P.EditorChips.FlashWidget
-    P.EditorChips.FlashWidget = function(widget) flashed = widget return true end
-    assert(mod.nav.Reveal("windowCount") and flashed == add, "a Number of windows hit did not land on + Add window")
-    P.EditorChips.FlashWidget = flash
+    -- Search can reduce and restore the count without pressing the destructive Remove button.
+    assert(mod.nav.Reveal("windowCount") and Part() == "meter")
+    assert(mod.allSettings.Reveal(shell, "windowCount", { quiet = true }), "window count control missing")
+    mod.adapter.SetScope("w1")
+    local reveal, reached = mod.allSettings.Reveal
+    mod.allSettings.Reveal = function(ui, key, ...)
+        reached = key
+        return reveal(ui, key, ...)
+    end
+    assert(mod.nav.Reveal("w2Width"), "a saved link to a hidden window needs a way back")
+    mod.allSettings.Reveal = reveal
+    assert(reached == "windowCount", "a hidden window must reveal the count control")
+    mw:RunTimers()
+    assert(P.EditorRegistry.Scope(mod) == "all" and Part() == "meter" and c.windowCount == 1,
+        "a hidden window must lead to the count without opening it or selecting a different window")
     assert(P.SetMany("damageMeter", { windowCount = 3 }))
     mod.adapter.SetScope("w3")
     mw:RunTimers()

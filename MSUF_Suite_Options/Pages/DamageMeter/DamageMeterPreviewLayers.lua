@@ -113,7 +113,7 @@ function Layers.Paint(preview, win)
     Show(targets.title, title)
     Show(win.sampleTimer, win.previewTimerShown)
     Show(targets.floatingTimer, win.previewTimerShown)
-    local timer = header and c.combatTime and c.headerTimer and not win.overall
+    local timer = header and c.combatTime and c.headerTimer and not win.hideHeaderTimer and not win.overall
     Show(win.timer, timer)
     Show(targets.timer, timer)
     PaintButtons(preview, win, c)

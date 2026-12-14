@@ -49,7 +49,7 @@ Meta.HANDLES = {
         resize = { mode = "wh", axes = "y", height = "headerHeight", live = "size", grow = { .5, 1 }, growBy = "headerOutside" } },
     title = { part = "title", when = "headerVisible=true showTitle=true", move = { x = "titleOffsetX", y = "titleOffsetY" },
         resize = { mode = "uniform", size = "titleSize", inherit = "headerFontSize", live = TEXT, grow = { 0, .5 } } },
-    timer = { part = "headerTimer", when = "headerVisible=true combatTime=true headerTimer=true",
+    timer = { part = "headerTimer", when = "headerVisible=true combatTime=true headerTimer=true w*HideHeaderTimer=false",
         move = { x = "headerTimerOffsetX", y = "headerTimerOffsetY" },
         resize = { mode = "uniform", size = "headerTimerSize", inherit = "headerFontSize", live = TEXT, grow = { 1, .5 } } },
     buttonGroup = { part = "buttons", when = "headerVisible=true", move = { x = "buttonsOffsetX", y = "buttonsOffsetY" },
@@ -111,7 +111,7 @@ Meta.GROW = {
 -- runs only while the preview is visible, out of combat, and while its part is drawn.
 -- what: the regions that change; source: the runtime timing it copies; step: seconds per tick.
 Meta.MOTION = {
-    { id = "headerTimer", handle = "timer", when = "combatTime=true headerTimer=true; Current fight only (not Overall)",
+    { id = "headerTimer", handle = "timer", when = "combatTime=true headerTimer=true w*HideHeaderTimer=false; Current fight only (not Overall)",
         what = "win.timer text +1 s (D.SetTimerText, MSUF_Suite_DamageMeter/Window.lua:433-439)",
         source = "D.ClockTick / D.SyncClock, MSUF_Suite_DamageMeter/Controller.lua:231-245 (whole seconds)", step = 1,
         today = "static 95 s, MSUF_Suite_DamageMeter/Preview.lua:100" },

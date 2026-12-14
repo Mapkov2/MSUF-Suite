@@ -214,18 +214,20 @@ end
 -- memoize under keys of their own (rank -n or 0, format -fmt), so a row that
 -- showed a meter (Rows.lua, positive keys) never skips its first threat text.
 function D.PaintThreatValue(row, source, maxAmount)
+    local style = M.style
     -- UnitDetailedThreatSituation's percentages are Quantity-tagged.
     D.SetBar(row, maxAmount, source.totalAmount, true)
     if source.pull then
-        row.bar:SetStatusBarColor(PULL_R, PULL_G, PULL_B, M.style.barAlpha)
+        row.bar:SetStatusBarColor(PULL_R, PULL_G, PULL_B, style.barAlpha)
         row.nameText:SetTextColor(PULL_TEXT_R, PULL_TEXT_G, PULL_TEXT_B)
     end
     local rank = source.rank
-    if M.style.rank and (rank and -rank or 0) ~= row.rank then
+    if style.rank and (rank and -rank or 0) ~= row.rank then
         row.rank = rank and -rank or 0
         row.rankText:SetText(rank and D.ranks[rank] or "")
     end
-    local fmt = M.style.numberFormat
+    if not style.showValues then return end
+    local fmt = style.numberFormat
     local second, percent, points = SECOND_VALUE[fmt], source.percent, source.points
     if IsSecret(percent) or IsSecret(points) then
         row.mA, row.mP, row.mF = nil, nil, nil

@@ -141,7 +141,7 @@ end
 
 -- A drag that starts selects its element and remembers which window and
 -- profile it began under; when it ends the handle goes back on its region.
-local function Dragged(preview, handle, phase)
+local function Dragged(preview, handle, phase, moved, pending)
     if phase == "press" then
         -- Before the drag exists, as the old code did; the claim first, so the
         -- repaint a selection asks for finds it.
@@ -149,9 +149,10 @@ local function Dragged(preview, handle, phase)
         handle.dragToken = { window = preview.selected(), config = P.S.Config(ID), current = P.ProfileGuard(), x = x, y = y,
             key = Keys(preview, handle), scale = Scale(preview, handle),
             clampedX = handle.clampedX or 0, clampedY = handle.clampedY or 0 }
-        E.Select(preview, handle)
+        if not pending then E.Select(preview, handle) end
         return
     end
+    if phase == "done" and moved and pending then E.Select(preview, handle) end
     if phase == "done" or phase == "cancel" then handle.dragToken = nil end
     if phase == "stop" or phase == "cancel" then Anchor(handle, true) end
 end
@@ -250,7 +251,7 @@ function E.Build(preview)
         overlap = {
             label = function(handle) return handle._label end,
             groupKey = function(handle) return handle.metaId or handle end,
-            select = function(handle) E.Select(preview, handle) end,
+            select = function(handle) E.Select(preview, handle, true) end,
             hover = function(handle, entering)
                 P.PreviewInteraction.Outline(handle, (entering or owner._selectedHandle == handle) and handle:IsVisible())
             end,
@@ -273,7 +274,7 @@ function E.Build(preview)
                 E.Select(preview, handle)
             end
         end,
-        drag = function(handle, phase) Dragged(preview, handle, phase) end,
+        drag = function(handle, phase, moved, pending) Dragged(preview, handle, phase, moved, pending) end,
         select = function(handle) Selected(preview, handle) end,
     })
     preview.handles = preview.kit.list

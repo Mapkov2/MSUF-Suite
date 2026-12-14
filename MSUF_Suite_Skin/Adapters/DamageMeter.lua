@@ -151,6 +151,10 @@ end
 
 local function SkinAllWindows(frame, state)
     if HasMethod(frame, "ForEachSessionWindow") then
+        -- Both clients iterate windowDataList without a nil check. The meter
+        -- can exist before it has initialized the list. SetupSessionWindow
+        -- will pick up windows created after this pass.
+        if HasMethod(frame, "GetWindowDataList") and type(NS.Safety.Read(frame, "GetWindowDataList")) ~= "table" then return end
         frame:ForEachSessionWindow(function(window) SkinSessionWindow(state, window) end)
         return
     end

@@ -80,8 +80,8 @@ do
     for _, key in ipairs({ "w1Session", "w1SyncSession", "w2Session", "w2SyncSession", "w1Width" }) do
         assert(gate({ key = key }, key) == true, key .. " must stay editable on a meter window")
     end
-    local ok, reason = gate({ key = "w3Session" }, "w3Session")
-    assert(ok == false and reason == nil, "a window above the count keeps its plain disabled state")
+    local ok, reason, target = gate({ key = "w3Session" }, "w3Session")
+    assert(ok == false and reason:find("3", 1, true) and target == "windowCount", "a hidden window must name the required count")
     if forever then
         values.w2Type = D.THREAT + 1
         for _, key in ipairs({ "w2Session", "w2SyncSession" }) do

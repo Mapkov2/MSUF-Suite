@@ -60,6 +60,17 @@ function A.PartLabel(part, scope)
     if part.key == "meter" and scope and scope ~= Window.ALL then return "Meter and fight" end
 end
 
+function A.AppliesText(part, scope)
+    if scope ~= Window.ALL then return end
+    if part.key == "headerTimer" then
+        local index = Window.Selected()
+        if P.Get(ID, "w" .. index .. "HideHeaderTimer") then
+            return Tr("All windows · Hidden in window %d"):format(index)
+        end
+    end
+    return Tr("Applies to all windows")
+end
+
 -- The tab a part opens on when the current one lacks it: the window's own settings on the selected
 -- window's tab, the shared ones on All windows.
 function A.ScopeFor(part)
@@ -107,8 +118,8 @@ local OUTLINE = { windowBorder = "borderSize", rowBorder = "rowBorderSize", icon
 function A.Outline(part) return OUTLINE[part.key] end
 
 ------------------------------------------------------------------ search
--- The sidebar has one entry per template and opens Window 1. The page search indexes each
--- window's keys so it can open the matching control on the current tab.
+-- Keep one sidebar entry per template, except the per-window timer overrides.
+-- Their individual scope is part of the search result and the exact destination.
 -- A favourite saved from the former preset buttons lands on the single Look dropdown.
 local presetControls
 function A.TargetKey(target)
@@ -123,7 +134,21 @@ function A.TargetKey(target)
     if presetControls[target.controlId] then return "look" end
 end
 
-function A.SidebarSearchable(key) return key:match("^w[2-5]%u") == nil end
+function A.RevealTarget(key, opts)
+    local index = tonumber(key:match("^w(%d+)%u"))
+    if not index or index <= Count() then return end
+    local _, reason, setting = P.Gates[ID](P.catalog[ID].rules[key], key)
+    if reason and not opts.quiet and P.M.ShowStatusFeedback then P.M.ShowStatusFeedback(reason, "warning", 3) end
+    return setting
+end
+
+function A.SidebarSearchable(key)
+    if not key:match("^w[2-5]%u") then return true end
+    local timer = key:match("^w([2-5])HideHeaderTimer$")
+    if not timer then return false end
+    Window.indexedCount = Count()
+    return tonumber(timer) <= Window.indexedCount
+end
 
 -- Catalog-hidden rules with a home here are found too: the header buttons' offsets and sizes
 -- (preview handles) and the gradient directions (the direction pad).

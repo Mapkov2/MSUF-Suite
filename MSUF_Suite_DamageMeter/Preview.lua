@@ -187,7 +187,7 @@ local function PreviewFight(win)
     else
         D.UpdateTitle(win)
     end
-    D.SetTimerText(win, M.style.headerClock and not win.overall and (win.previewDuration or SAMPLE_SECONDS) or nil)
+    D.SetTimerText(win, M.style.headerClock and not win.hideHeaderTimer and not win.overall and (win.previewDuration or SAMPLE_SECONDS) or nil)
 end
 
 function D.SelectPreviewSession(win, value, sessionID, duration)
@@ -405,7 +405,7 @@ function S.DamageMeterTickMenuPreview(win, seconds, elapsed)
     end
     local painted = due and not win.detailsSample
     if painted then PaintRows(win, elapsed) end
-    if M.style.headerClock and not win.overall then D.SetTimerText(win, seconds) end
+    if M.style.headerClock and not win.hideHeaderTimer and not win.overall then D.SetTimerText(win, seconds) end
     local frame, c = win.sampleTimer, M.config
     if frame and win.previewTimerShown and frame.text then
         local tenths = c.timerDecimals and math.floor((seconds % 1) * 10) or nil

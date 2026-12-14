@@ -243,7 +243,8 @@ local function PositionHeaderText(win, buttonsShown)
     local occupied = buttonsShown and (HeaderSlots(c, win.meterType) * (size + 2) + SessionToggleWidth(win)) or 0
     local timerRight = -5 - occupied
     local timerSize = c.headerTimerSize > 0 and c.headerTimerSize or c.headerFontSize
-    local titleSpace = M.style.headerClock and (timerSize * 3 + 4) or 0
+    win.hideHeaderTimer = c[D.KEYS[win.index].HideHeaderTimer]
+    local titleSpace = M.style.headerClock and not win.hideHeaderTimer and (timerSize * 3 + 4) or 0
     win.title:ClearAllPoints()
     win.timer:ClearAllPoints()
     win.timer:SetPoint("RIGHT", win.header, "RIGHT", timerRight + c.headerTimerOffsetX, M.style.baseline + c.headerTimerOffsetY)
@@ -351,6 +352,7 @@ function D.StyleBorder(win)
     box:SetPoint("TOPLEFT", top, "TOPLEFT", -spec.size - spec.gap, spec.size + spec.gap)
     box:SetPoint("BOTTOMRIGHT", win.border, "BOTTOMRIGHT", spec.size + spec.gap, -spec.size - spec.gap)
     D.PaintBorder(win.border, win.edges, box, spec)
+    if NS.PaintGlowBorder then NS.PaintGlowBorder(win, win.border, box, spec.size > 0) end
 end
 
 -- Layout pass: runs when the style generation changed (after Refresh).
@@ -446,14 +448,17 @@ end
 function D.SetShown(win, show)
     if show then
         if win.styleGen ~= M.styleGen then D.StyleWindow(win) end
-        if not win.shown then
+        if win.entrance and (M.forced or win.previewed) then D.StopEntrance(win) end
+        local opening = not win.shown
+        if opening then
             win.filteredCache, win.targetCache = nil, nil
             win.shown, win.dirty = true, true
             D.SyncWatch()
             win.frame:Show()
         end
-        D.ApplyHover(win)
+        D.ApplyHover(win, nil, opening)
     elseif win.shown then
+        D.StopEntrance(win)
         win.shown, win.hover = false, false
         D.SyncWatch()
         if D.typePanel and D.typePanel.win == win then D.HideTypeMenu() end
@@ -625,10 +630,11 @@ function D.HoverLeave(region)
     D.ApplyHover(win)
 end
 
-function D.ApplyHover(win, deferred)
+function D.ApplyHover(win, deferred, opening)
     local fade = M.uiHidden
         or (D.WindowVisibility(win.index) == D.VISIBILITY.MOUSEOVER and not M.forced and not win.hover and not win.previewed)
     D.ApplyOpacity(win, fade)
+    if not fade and (opening or win.faded) then D.PlayEntrance(win) end
     if fade ~= win.faded then
         win.faded, win.dirty = fade, true
         win.body:SetShown(not fade)

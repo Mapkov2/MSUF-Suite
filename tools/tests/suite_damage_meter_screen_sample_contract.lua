@@ -59,6 +59,10 @@ assert(api.fetch == fetches + 1 and not one.previewed and not D.IsSample(one.ses
 assert(two.shown and two.previewed and D.IsSample(two.session), "Window 2 is not on the sample")
 assert(Tick(130, 35) == 1 and two.timer.text == "(2:10)" and one.timer.text == "(0:42)",
     "a tick repainted the live window or did not move Window 2")
+Settings({ w2HideHeaderTimer = true })
+assert(two.timer.text == "" and one.timer.text == "(0:42)", "window 2 opt-out leaked into the live clock")
+assert(Tick(132, 37) == 1 and two.timer.text == "", "the sample tick restored a hidden clock")
+Settings({ w2HideHeaderTimer = false })
 Settings({ windowCount = 1 })
 assert(not M.preview and not two.shown and not two.previewed, "the preview outlived its window")
 Settings({ windowCount = 2 })
