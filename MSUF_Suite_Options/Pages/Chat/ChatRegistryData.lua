@@ -60,8 +60,8 @@ Data[#Data + 1] = function(_, ALL) return {
         { "historyWhispers", ALL, "historyRules", basics = true },
         { "historyConversations", ALL, "historyRules", showWhen = "historyWhispers=true", basics = true },
         { "historyPublic", ALL, "historyRules" },
-        { "historyGroup", ALL, "historyRules" },
-        { "historyGuild", ALL, "historyRules" },
+        { "historyGroup", ALL, "historyRules", basics = true },
+        { "historyGuild", ALL, "historyRules", basics = true },
         { "historySystem", ALL, "historyRules" },
         { "maxLines", ALL, "tools", basics = true },
     },
@@ -141,15 +141,15 @@ Data[#Data + 1] = function(_, ALL) return {
         { "panelTexture", ALL, "window", editor = "fadeOrTexture", control = "background" },
         { "borderTexture", ALL, "window" },
         { "borderSize", ALL, "window", basics = true, number = true },
-        { "insetBorder", ALL, "window", basics = true },
+        { "insetBorder", ALL, "window" },
     },
     { "colors",
         { "panelColor", ALL, "window", basics = true },
         { "panelAlpha", ALL, "window", basics = true },
         { "borderColor", ALL, "window", basics = true },
-        { "borderAlpha", ALL, "window" },
+        { "borderAlpha", ALL, "window", basics = true },
     },
-    { "messages", "Messages", "text", ALL, locked = true, handles = "messageText" },
+    { "messages", "Messages", "text", ALL, locked = true, previewLink = "fontSize", handles = "messageText" },
     { "size",
         { "messageTextX", ALL, "preview", geometry = "x" },
         { "messageTextY", ALL, "preview", geometry = "y" },
@@ -163,7 +163,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "fontSize", ALL, "text", geometry = "size" },
         { "fontOutline", ALL, "text", basics = true },
         { "fontRendering", ALL, "text" },
-        { "fontShadow", ALL, "text", basics = true, editor = "choice", control = "textShadow", label = "Text shadow", choices = SHADOW },
+        { "fontShadow", ALL, "text", editor = "choice", control = "textShadow", label = "Text shadow", choices = SHADOW },
         { "fontShadowDistance", ALL, "text", editor = "choice", control = "textShadow" },
         { "fontShadowOpacity", ALL, "text", showWhen = "fontShadow=2" },
     },
@@ -240,15 +240,16 @@ Data[#Data + 1] = function(_, ALL) return {
         { "idleSeconds", ALL, "idleVisibility", basics = true },
         { "idleAlpha", ALL, "idleVisibility", basics = true },
         { "idleFadeDuration", ALL, "idleVisibility" },
+        { "idleFadeIn", ALL, "idleVisibility", basics = true },
         { "idleIgnoreProgress", ALL, "idleVisibility" },
     },
+} end
+Data[#Data + 1] = function(_, ALL) return {
     { "tabs", "Tabs", "header", ALL, locked = true, handles = "tab" },
     { "size",
         { "tabX", ALL, "preview", geometry = "x" },
         { "tabY", ALL, "preview", geometry = "y" },
     },
-} end
-Data[#Data + 1] = function(_, ALL) return {
     { "size",
         { "tabHeight", ALL, "tabs", geometry = "height" },
         { "tabPadding", ALL, "tabs", basics = true },
@@ -378,13 +379,13 @@ Data[#Data + 1] = function(_, ALL)
         { "colors",
             { "bubbleTextColor", ALL, "bubbles" },
             { "bubbleBackground", ALL, "bubbles" },
-            { "bubbleAlpha", ALL, "bubbles" },
+            { "bubbleAlpha", ALL, "bubbles", basics = true },
             { "bubbleBorder", ALL, "bubbles" },
         },
         { "text",
             { "bubbleFont", ALL, "bubbles", basics = true },
             { "bubbleFontSize", ALL, "bubbles", geometry = "size" },
-            { "bubblePadding", ALL, "bubbles" },
+            { "bubblePadding", ALL, "bubbles", basics = true },
             { "bubbleMaxWidth", ALL, "bubbles", geometry = "width" },
         },
         { "shown",
@@ -393,7 +394,7 @@ Data[#Data + 1] = function(_, ALL)
         },
     }
     local sources = { "sources" }
-    for _, key in ipairs(SOURCES) do sources[#sources + 1] = { "bubbleStyle" .. key, ALL, "bubbles", basics = true } end
+    for _, key in ipairs(SOURCES) do sources[#sources + 1] = { "bubbleStyle" .. key, ALL, "bubbles" } end
     rows[#rows + 1] = sources
     for _, key in ipairs(SOURCES) do rows[#rows + 1] = OwnLook(ALL, key) end
     return rows

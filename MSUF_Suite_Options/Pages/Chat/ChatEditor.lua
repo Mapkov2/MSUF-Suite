@@ -369,7 +369,9 @@ function Editor.Install(mod)
         lists[part.key], list[1] = list, nil
         if not P.Available(module) then return list, nil, false end
         list[1] = part.presenceKey
-        return list, P.Get(module, name) == true, false
+        local on = mod.adapter.Presence and mod.adapter.Presence(part, scope)
+        if on == nil then on = P.Get(module, name) end
+        return list, on == true, false
     end
     local baseChanged, baseReset = rows.Changed, rows.Reset
     -- The other modules' settings: changed against their default, reset in their module.

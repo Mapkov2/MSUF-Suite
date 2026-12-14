@@ -93,7 +93,7 @@ Meta.motion = {
         timing = "messageTimeVisible messageFadeDuration", driver = "tick",
         source = "MSUF_Suite_Chat/Appearance.lua:101-112" },
     { id = "idleFade", handles = "window tab sidebar input", keys = "idleSeconds",
-        timing = "idleSeconds idleFadeDuration idleAlpha", driver = "tick",
+        timing = "idleSeconds idleFadeDuration idleFadeIn idleAlpha", driver = "tick",
         source = "MSUF_Suite_Chat/Fade.lua:54-76; MSUF_Suite_Chat/FadeAnimation.lua:37-54" },
     { id = "clock", handles = "headerClock", keys = "headerClock", timing = "minute boundary", driver = "tick",
         source = "MSUF_Suite_Chat/HeaderClock.lua:49-78" },

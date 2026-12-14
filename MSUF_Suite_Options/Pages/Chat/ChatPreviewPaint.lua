@@ -109,6 +109,8 @@ function Paint.Fit(ui, width, height)
     if zoom then
         local maxX = math.max(0, (width * scale - ui.width) / 2 + 24)
         local maxY = math.max(0, (height * scale - ui.canvasHeight) / 2 + 24)
+        -- A part at the edge (e.g. the input line) must be able to reach the canvas centre.
+        if zoom.partScale then maxX, maxY = width * scale / 2, height * scale / 2 end
         zoom.x = math.max(-maxX, math.min(maxX, zoom.x or 0))
         zoom.y = math.max(-maxY, math.min(maxY, zoom.y or 0))
     end

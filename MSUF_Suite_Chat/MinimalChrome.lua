@@ -134,7 +134,10 @@ function C.UpdateMinimalChrome(visual, focused)
         local selected = M.visuals[C.DockSelection() or ChatFrame1]
         local dockFocus
         if selected == visual then dockFocus = focused end
-        M.dockStrip:SetAlpha(ChromeAlpha(selected, dockFocus))
+        -- The selected window owns the strip until the idle fade is released.
+        if not (selected and selected.faded and selected.fadeParts[7] == M.dockStrip) then
+            M.dockStrip:SetAlpha(ChromeAlpha(selected, dockFocus))
+        end
     end
     if M.toolbar then
         local selected = M.visuals[C.DockSelection() or ChatFrame1]

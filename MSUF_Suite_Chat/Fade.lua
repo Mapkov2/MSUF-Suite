@@ -23,7 +23,7 @@ local M = C.M
 local Finite = S.Finite
 -- fadeParts: 1 the window, TAB its tab, 3 the sidebar (the window it sits
 -- on: the selected dock window, else the primary window; PlaceSidebar).
-local TAB, PARTS = 2, 6
+local TAB, PARTS = 2, 7
 local delay = 0
 -- Native AddMessage type IDs, compiled only when settings change. The
 -- notification stays in its window and history; only idle activity is skipped.
@@ -77,20 +77,33 @@ end
 
 -- skip: the part whose alpha stays as it is (TAB on a mouse-over: Blizzard's
 -- fade-in already animates the tab from its alpha).
-local function Wake(visual, skip)
+local function Wake(visual, skip, immediate)
+    if immediate and visual.fadeAnimations then
+        local tab = visual.fadeAnimations[TAB]
+        local held = tab and tab.waking
+        for i in pairs(visual.fadeAnimations) do C.StopFadeAnimation(visual, i) end
+        if held then C.KeepTabVisible(M, visual.frame) end
+    end
     if not visual.faded then return end
+    local tabAnimating
     visual.faded = nil
     local parts, before, applied = visual.fadeParts, visual.fadeBefore, visual.fadeApplied
     for i = 1, PARTS do
         local part, value = parts[i], before[i]
-        C.StopFadeAnimation(visual, i)
+        local interrupted = C.StopFadeAnimation(visual, i)
         if part and value ~= nil and i ~= skip then
             local current = part:GetAlpha()
-            if Finite(current) and current == applied[i] then part:SetAlpha(value) end
+            if Finite(current) and current == applied[i] then
+                if immediate or (visual.fadeInDuration or 0) <= 0 then
+                    part:SetAlpha(value)
+                elseif C.WakePart(visual, i, interrupted or current, value, i == TAB) and i == TAB then
+                    tabAnimating = true
+                end
+            end
         end
         before[i], applied[i] = nil, nil
     end
-    C.KeepTabVisible(M, visual.frame)
+    if not tabAnimating then C.KeepTabVisible(M, visual.frame) end
 end
 
 local function Expired(visual)
@@ -166,7 +179,7 @@ function C.ReleaseFade(visual)
     visual.fadeArmed = nil
     if not M.active or not (visual.nativeFadeBefore or M.config.minimalChrome or M.config.toolbarHoverOnly) then visual.hovered = nil end
     if visual.fadeCallback then M.context:Cancel(visual.fadeCallback) end
-    Wake(visual)
+    Wake(visual, nil, true)
 end
 
 -- Cold path (Window.lua, out of combat): arms or releases one window. A
@@ -190,14 +203,17 @@ function C.ApplyInactivity(self, visual)
         C.ReleaseFade(visual)
         return
     end
-    Wake(visual)
+    Wake(visual, nil, true)
     local parts, primary = visual.fadeParts, M.visuals[ChatFrame1]
-    local sidebar = (C.DockSelection() or ChatFrame1) == frame and primary and primary.sidebarFrame or nil
+    local docked = (C.DockSelection() or ChatFrame1) == frame
+    local sidebar = docked and primary and primary.sidebarFrame or nil
     parts[1], parts[TAB], parts[3] = frame, _G[frame:GetName() .. "Tab"], sidebar
-    local selected = (C.DockSelection() or ChatFrame1) == frame and self.config.headerToolbar
+    local selected = docked and self.config.headerToolbar
     parts[4], parts[5], parts[6] = selected and M.toolbar or nil, selected and M.toolbarDrag or nil,
         selected and M.toolbarResize or nil
-    C.PrepareFadeAnimations(visual, self.config.idleFadeDuration)
+    parts[7] = docked and self.config.tabPanel
+        and not self.config.minimalChrome and M.dockStrip or nil
+    C.PrepareFadeAnimations(visual, self.config.idleFadeDuration, self.config.idleFadeIn)
     M.context:Cancel(visual.fadeCallback)
     visual.fadeArmed = true
     C.ChatActivity(frame)

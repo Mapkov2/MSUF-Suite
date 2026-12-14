@@ -30,6 +30,7 @@ local function AnimationGroup(owner)
     function group:CreateAnimation(kind)
         eq(kind, "Alpha")
         local alpha = {}
+        function alpha:GetSmoothProgress() return .75 end
         function alpha:SetFromAlpha(value) self.from = value end
         function alpha:SetToAlpha(value) self.to = value end
         function alpha:SetDuration(value) self.duration = value end
@@ -276,6 +277,49 @@ visual.fadeCallback()
 assert(not groups[1].playing and not groups[2].playing, "restricted focus let idle fade hide the active input")
 Chat.FadeInput("release", input)
 input.focus = false
+-- The whole window returns together, without replaying on every line.
+config.idleFadeIn, config.messageFading = .3, false
+Chat.ApplyMessageFade(visual, config)
+eq(ChatFrame3.fading, false, "individual lines faded out of the returning window")
+Chat.ApplyInactivity(module, visual)
+local function Idle()
+    visual.fadeCallback()
+    for _, group in ipairs(groups) do if group.playing then group:Finish() end end
+end
+Idle()
+Chat.ChatActivity(ChatFrame3)
+for _, group in ipairs(groups) do
+    assert(group.playing and group.alpha.from == 0 and group.alpha.to == 1 and group.alpha.duration == .3,
+        "message did not animate the window and its tab")
+    group:Finish()
+end
+Chat.ChatActivity(ChatFrame3)
+assert(not groups[1].playing and not groups[2].playing, "a second line replayed the entrance")
+visual.fadeCallback()
+Chat.ChatActivity(ChatFrame3)
+assert(groups[1].playing and groups[1].alpha.from == .25, "mid-fade wake jumped to full opacity")
+for _, group in ipairs(groups) do if group.playing then group:Finish() end end
+Idle()
+Chat.HoverStarted(ChatFrame3)
+assert(groups[1].playing and not groups[2].playing, "hover must leave Blizzard's tab fade alone")
+Chat.HoverEnded(ChatFrame3)
+Chat.ReleaseFade(visual)
+assert(not groups[1].playing and ChatFrame3:GetAlpha() == 1, "disable left an entrance active")
+ChatFrame3Tab:SetAlpha(1)
+config.idleFadeDuration, config.idleAlpha = 0, 20
+Chat.ApplyInactivity(module, visual)
+Idle()
+Chat.FadeInput("focus", input)
+assert(groups[1].playing and groups[1].alpha.from == .2, "focus ignored partial idle opacity")
+ChatFrame3:SetAlpha(.7)
+groups[1]:Finish()
+eq(ChatFrame3:GetAlpha(), .7, "entrance overwrote foreign alpha")
+Chat.FadeInput("release", input)
+ChatFrame3:SetAlpha(1)
+config.idleFadeDuration, config.idleAlpha, config.idleFadeIn = .35, 0, 0
+Chat.ApplyMessageFade(visual, config)
+Chat.ApplyInactivity(module, visual)
+eq(#groups, 2, "wake allocated duplicate groups")
 -- A later alpha owner wins even when a fade reaches its end.
 visual.fadeCallback()
 ChatFrame3:SetAlpha(0.6)
@@ -327,6 +371,22 @@ GENERAL_CHAT_DOCK.selected = ChatFrame1
 config.coloredUnreadTabs = false
 Chat.ApplyUnread(visual, ChatFrame3Tab)
 assert(not visual.unreadLine.shown and not visual.unreadType, "disabled unread colors stayed visible")
+-- The primary dock owns the whole header and sidebar even when another tab receives a hover.
+config.idleFadeIn, config.tabPanel, config.minimalChrome = .3, true, false
+primary.sidebarFrame, module.dockStrip = Frame("Sidebar"), Frame("Strip")
+Chat.ApplyInactivity(module, primary)
+primary.fadeCallback()
+for _, group in ipairs(groups) do if group.playing then group:Finish() end end
+Chat.UpdateMinimalChrome(visual)
+eq(module.dockStrip:GetAlpha(), 0, "inactive strip leaked through the idle window")
+Chat.ChatActivity(ChatFrame1)
+for _, index in ipairs({1, 2, 3, 7}) do
+    local animation = primary.fadeAnimations[index]
+    assert(animation.group.playing and animation.alpha.duration == .3, "missing dock entrance")
+end
+Chat.ReleaseFade(primary)
+eq(primary.sidebarFrame:GetAlpha(), 1)
+eq(module.dockStrip:GetAlpha(), 1)
 -- Disable stops animations and restores exactly the alpha we changed.
 Chat.ChatActivity(ChatFrame3)
 visual.fadeCallback()

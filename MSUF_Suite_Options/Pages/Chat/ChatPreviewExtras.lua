@@ -232,8 +232,13 @@ local function Fit(ui, view, width, height)
     ui.viewport:SetHeight(viewHeight)
     local maxX = math.max(0, (width * scale - ui.width) / 2 + 24)
     local maxY = math.max(0, height * scale - viewHeight + 24)
+    -- These stages are top-anchored. A focused part can reach the centre from either edge.
+    local minY = 0
+    if ui.zoom.partScale then
+        maxX, minY, maxY = width * scale / 2, -viewHeight / 2, height * scale - viewHeight / 2
+    end
     ui.zoom.x = math.max(-maxX, math.min(maxX, ui.zoom.x or 0))
-    ui.zoom.y = math.max(0, math.min(maxY, ui.zoom.y or 0))
+    ui.zoom.y = math.max(minY, math.min(maxY, ui.zoom.y or 0))
     view.stage:SetScale(scale)
     view.stage:SetSize(width, height)
     view.stage:ClearAllPoints()

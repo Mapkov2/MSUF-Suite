@@ -79,6 +79,10 @@ local function OwnFade(visual, index, value)
 end
 
 function C.ReleaseMessageFade(visual)
+    if visual.wholeWindowFade then
+        visual.wholeWindowFade = nil
+        HoldFading(visual.frame, "fade", nil)
+    end
     if not visual.nativeFadeBefore then return end
     HoldFading(visual.frame, "fade", nil)
     for index, pair in ipairs(NATIVE_FADE) do
@@ -101,6 +105,16 @@ end
 
 function C.ApplyMessageFade(visual, config)
     -- Blizzard_CombatLog owns its own continuously rebuilt message display.
+    local whole = not config.messageFading and visual.frame ~= ChatFrame2
+        and (config.idleSeconds or 0) > 0 and (config.idleFadeIn or 0) > 0
+    if visual.wholeWindowFade and not whole then C.ReleaseMessageFade(visual) end
+    if whole then
+        -- Keep scrollback intact under the window animation. Explicit per-line fading wins.
+        if visual.nativeFadeBefore then C.ReleaseMessageFade(visual) end
+        visual.wholeWindowFade = true
+        HoldFading(visual.frame, "fade", false)
+        return
+    end
     if not config.messageFading or visual.frame == ChatFrame2 then
         C.ReleaseMessageFade(visual)
         return

@@ -191,8 +191,9 @@ function A.SelectInPreview(partKey, key)
     local target
     if entry then target = KeyTarget(chat, { id = id, axis = entry.axis, shared = entry.shared }, key)
     else target = id and chat.targets[id] end
-    if not Shown(target) then return false end
-    P.ChatPreview.Select(chat, target, true)
+    -- The first sample line may have faded. Select resolves messageText to a visible line.
+    if id ~= "messageText" and not Shown(target) then return false end
+    P.ChatPreview.Select(chat, id == "messageText" and id or target, true)
     Preview.Selected(chat)
     if shell then shell.inspectedKey = nil end
     RefreshShell()

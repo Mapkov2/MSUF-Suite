@@ -938,6 +938,34 @@ do
     Check(ui.viewport._selectedHandle == second and PartNow() == "messages",
         "physical hit did not select the message and its part")
 
+    do
+        local x, y, menu, open = cursorX, cursorY, P.AnchoredContextMenu, ui.onOpen
+        local choices, selected, saved = {}, nil, {}
+        for _, region in ipairs({ window, second }) do
+            saved[region] = { region.GetRect, region.GetEffectiveScale }
+            region.GetRect = function() return 5000, 60, 40, 20 end
+            region.GetEffectiveScale = function() return 1 end
+        end
+        local modifier = env.IsModifierKeyDown
+        env.IsModifierKeyDown = function() return false end
+        cursorX, cursorY = 5010, 70
+        P.AnchoredContextMenu = function(owner, build)
+            build(owner, { CreateTitle = function() end, CreateRadio = function(_, _, _, choose)
+                choices[#choices + 1] = choose
+            end })
+        end
+        ui.onOpen = function(handle) selected = handle return open(handle) end
+        window:GetScript("OnClick")(window, "LeftButton")
+        Check(#choices == 2 and not selected, "the chat window did not offer the covered message")
+        for region, savedMethods in pairs(saved) do region.GetRect, region.GetEffectiveScale = unpack(savedMethods) end
+        cursorX, cursorY, env.IsModifierKeyDown = x, y, modifier
+        choices[2]()
+        mw:RunTimers()
+        Check(selected == second and ui.viewport._selectedHandle == second and PartNow() == "messages",
+            "the chat picker lost the chosen message while opening its settings")
+        P.AnchoredContextMenu, ui.onOpen = menu, open
+    end
+
     positions[1] = {90, 92}
     ui.runtimeRefresh()
     Check(first:GetWidth() == 70 and first:GetHeight() == 8 and Pick(100, 103) == first and Pick(102, 99) == nil,

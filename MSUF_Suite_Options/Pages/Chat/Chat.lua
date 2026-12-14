@@ -9,7 +9,8 @@ local Tr = P.Tr
 local PAGE, ID = "suite_chat", "chat"
 P.Gates[ID] = function(rule)
     -- The fade acts only while a delay is set; 0 is off, which an enableKey cannot say.
-    if rule.key == "idleAlpha" or rule.key == "idleFadeDuration" or rule.key == "idleIgnoreProgress" then
+    if rule.key == "idleAlpha" or rule.key == "idleFadeDuration" or rule.key == "idleIgnoreProgress"
+        or rule.key == "idleFadeIn" then
         if P.Get(ID, "idleSeconds") <= 0 then
             return false, Tr('Choose a value above 0 for "%s".'):format(Tr("Fade after inactivity (seconds)")),
                 "idleSeconds", "choice"

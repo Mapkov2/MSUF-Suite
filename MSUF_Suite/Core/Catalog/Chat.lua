@@ -113,6 +113,7 @@ immersive.messageFading, immersive.messageTimeVisible, immersive.messageFadeDura
 immersive.coloredUnreadTabs = true
 NS.ChatLookPresets[7] = immersive
 for index, preset in pairs(NS.ChatLookPresets) do
+    preset.idleFadeIn = 0
     if index ~= 7 then
         preset.panelGradient, preset.idleFadeDuration, preset.messageFading, preset.coloredUnreadTabs = false, 0, false, false
         preset.idleSeconds, preset.idleAlpha = 0, 20
@@ -191,6 +192,7 @@ B.Section(id, "window", "Chat window", {
     B.Tooltip(B.Number("idleSeconds", "Fade after inactivity (seconds)", 0, 0, 300), "0 = off."),
     B.Number("idleAlpha", "Idle panel opacity (%)", 20, 0, 100),
     B.Tooltip(B.Number("idleFadeDuration", "Idle fade duration (seconds)", 0, 0, 2, 0.05), "0 = instant."),
+    B.Tooltip(B.Number("idleFadeIn", "Whole chat fade-in (seconds)", 0, 0, 2, 0.05), "0 = instant."),
     B.Tooltip(B.Bool("idleIgnoreProgress", "Loot and progress do not wake idle chat", false),
         "Those messages still appear in chat and saved history."),
     B.Bool("panelGradient", "Fade background edges to transparent", false),

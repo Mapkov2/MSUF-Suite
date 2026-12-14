@@ -61,11 +61,11 @@ Links("copyMessages", { "copyButtonX", "copyButtonY" })
 do
     assert(P.Set("chat", "idleSeconds", 0))
     assert(Usable("idleSeconds"), "the fade delay greys itself")
-    for _, key in ipairs({ "idleAlpha", "idleFadeDuration" }) do
+    for _, key in ipairs({ "idleAlpha", "idleFadeDuration", "idleFadeIn" }) do
         assert(not Usable(key), key .. " stays editable without a fade delay")
     end
     assert(P.Set("chat", "idleSeconds", 12))
-    for _, key in ipairs({ "idleAlpha", "idleFadeDuration" }) do
+    for _, key in ipairs({ "idleAlpha", "idleFadeDuration", "idleFadeIn" }) do
         assert(Usable(key), key .. " stays greyed with a fade delay")
     end
 end

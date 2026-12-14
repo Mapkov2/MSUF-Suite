@@ -239,7 +239,11 @@ local function BindInteractions(ui)
                 if spec.prefix == "tab" and handle.region ~= ui.parts.tabGroup then return handle end
                 return spec.id or spec.prefix or spec.control or handle
             end,
-            select = function(handle) E.Select(ui, handle) end,
+            select = function(handle)
+                -- Opening a part may focus its first handle. Keep the specific tab or row picked.
+                if ui.onOpen then ui.onOpen(handle) end
+                E.Select(ui, handle)
+            end,
             hover = function(handle, entering)
                 local selected = ui.viewport._selectedHandle
                 P.PreviewInteraction.Outline(handle, (entering or selected == handle) and handle:IsVisible() and handle.hitVisible ~= false)

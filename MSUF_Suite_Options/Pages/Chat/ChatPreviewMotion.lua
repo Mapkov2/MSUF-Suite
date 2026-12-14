@@ -49,6 +49,11 @@ function Motion.Alphas(c, t)
     local since = t - DEMO
     local lines = f.fade and Ramp(since, math.min(c.messageTimeVisible, WAIT), c.messageFadeDuration, 1, 0) or 1
     local idle = f.idle and Ramp(since, math.min(c.idleSeconds, WAIT), c.idleFadeDuration or 0, 1, c.idleAlpha / 100) or 1
+    if f.idle and (c.idleFadeIn or 0) > 0 and since < c.idleFadeIn then
+        local progress = Ramp(since, 0, c.idleFadeIn, 0, 1)
+        local alpha = c.idleAlpha / 100
+        idle = alpha + (1 - alpha) * progress * progress * (3 - 2 * progress)
+    end
     local arrived = not (f.fade or f.idle or f.unread) or t >= DEMO
     return lines, idle, arrived
 end
@@ -66,6 +71,7 @@ end
 local function Apply(ui, c, t, hovered)
     local parts = ui.parts
     local lines, idle, arrived = Motion.Alphas(c, hovered and DEMO or t)
+    if hovered then idle = 1 end
     SetAlpha(parts.sample, idle)
     SetAlpha(parts.sidebar, idle)
     SetAlpha(parts.textClip, lines)
@@ -93,7 +99,7 @@ function Motion.Wake(ui)
     local c = Config()
     ui.liveTime = DEMO
     Apply(ui, c, DEMO, true)
-    if c.minimalChrome then Apply(ui, c, DEMO, false) end
+    if c.minimalChrome then Apply(ui, c, DEMO + (c.idleFadeIn or 0), false) end
 end
 
 local function Tick(ui)

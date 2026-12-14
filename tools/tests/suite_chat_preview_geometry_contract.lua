@@ -366,6 +366,12 @@ local Motion = P.ChatPreviewMotion
 assert(P.SetMany("chat", { messageFading = true, messageTimeVisible = 120, messageFadeDuration = 2,
     idleSeconds = 300, idleAlpha = 20, idleFadeDuration = 1, minimalChrome = false }))
 local function Near(a, b) return math.abs(a - b) < 1e-6 end
+c.idleFadeIn = .4
+local _, start = Motion.Alphas(c, .8)
+local _, middle = Motion.Alphas(c, 1)
+local _, finish = Motion.Alphas(c, 1.21)
+Check(Near(start, .2) and Near(middle, .6) and Near(finish, 1), "window fade-in preview")
+c.idleFadeIn = 0
 local linesAlpha, idleAlpha = Motion.Alphas(c, .8 + 2.9)
 Check(linesAlpha == 1 and idleAlpha == 1, "the samples fade before the compressed wait")
 linesAlpha, idleAlpha = Motion.Alphas(c, .8 + 3 + 1)
