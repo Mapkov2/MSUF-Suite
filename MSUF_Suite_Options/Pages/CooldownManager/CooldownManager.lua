@@ -19,9 +19,9 @@ local MODULE_SECTION = PAGE .. "_" .. ID .. "_module"
 -- rest start closed. The bar's name and type sit in Basics.
 local function SectionDefinitions()
     return {
-        { id = "basics", title = "Basics", open = true, suffixes = { "on", "size", "laterSize", "perRow", "laterPerRow", "maxIcons",
-            "anchor", "anchorFrame", "side", "gap", "align", "alpha", "cooldownDuration", "shareContents" } },
-        { id = "layout", title = "Layout", suffixes = { "height", "spacing", "cooldownFixed", "centerFirst", "overflow",
+        { id = "basics", title = "Basics", open = true, suffixes = { "on", "size", "laterSize", "perRow", "laterPerRow", "maxIcons", "spacing",
+            "anchor", "anchorFrame", "side", "gap", "align", "alpha", "shareContents" } },
+        { id = "layout", title = "Layout", suffixes = { "height", "cooldownDuration", "cooldownFixed", "centerFirst", "overflow",
             "vertical", "grow", "x", "y" } },
         { id = "look", title = "Look", suffixes = { "iconShape", "zoom", "showIconBorder", "border", "borderColor", "borderClass",
             "masque", "swipeAlpha", "swipeColor", "swipeClass", "edge", "strata", "layer" } },
@@ -295,18 +295,21 @@ local function Header(body, title, unused, kind)
     Page.SetRaw(entry.label, unused and Tr(title) or (Tr(title) .. ": " .. name))
     if W.SetCollapsibleBadges then
         W.SetCollapsibleBadges(body, unused and { { text = format(Tr("Not used by %s"), kind), kind = "muted",
-            showWhenClosed = true } } or NO_BADGES)
+            showWhenClosed = true } } or title == "Text" and {
+                { text = Tr("Cooldown text") .. " / " .. Tr("Stacks"), kind = "muted", showWhenClosed = true },
+            } or NO_BADGES)
     end
 end
 
 -- Why controls of a section are greyed: the module is unavailable or off,
 -- the bar type uses all of them, none of them (MODULE_PART: none of the
 -- bar's own, while the module part below works) or some.
-local STATE = { UNAVAILABLE = 1, MODULE_OFF = 2, ALL_USED = 3, NONE_USED = 4, MODULE_PART = 5, SOME_UNUSED = 6 }
+local STATE = { UNAVAILABLE = 1, MODULE_OFF = 2, ALL_USED = 3, NONE_USED = 4, MODULE_PART = 5, SOME_UNUSED = 6, BAR_OFF = 7 }
 local function SectionState(spec)
     local ok, why = S.Availability(ID)
     if not ok then return STATE.UNAVAILABLE, why end
     if not P.Get(ID, "enabled") then return STATE.MODULE_OFF end
+    if not Page.IsOn(Page.selected) then return STATE.BAR_OFF end
     local unused = 0
     for i = 1, #spec.suffixes do
         if not Page.Relevant(Page.selected, spec.suffixes[i]) then unused = unused + 1 end
@@ -318,6 +321,7 @@ end
 local function StateText(state, why, kind)
     if state == STATE.UNAVAILABLE then return Suite.StatusText(why or "Unavailable on this client", Tr) end
     if state == STATE.MODULE_OFF then return Tr("Turn on the Cooldown Manager switch at the top to edit these.") end
+    if state == STATE.BAR_OFF then return Tr("This bar is off.") end
     if state == STATE.NONE_USED then return format(Tr("Not used by the %s type. Pick another bar to edit these."), kind) end
     if state == STATE.MODULE_PART then
         return format(Tr("Not used by the %s type; the settings below apply to every bar."), kind)
@@ -327,6 +331,7 @@ local function StateText(state, why, kind)
 end
 -- A color edits nothing while its bar does not use it or its own switch
 -- (Tint glows, Class-colored border, ...) says otherwise.
+local function ColorValue(key) return P.Get(ID, key) end
 local function ColorEnabled(rule) return P.RuleEnabled(ID, rule, Page.KeyFn) end
 
 -- Layout's bar actions below its controls.
@@ -398,7 +403,7 @@ local function BuildSection(ctx, b, ui, spec)
             P.Text(body, "These apply to every bar:", 16, y - 6, width, T.colors.text)
             y = RuleGrid(ctx, body, shared, y - 28, width, sectionId)
         end
-        P.AttachRuleColors(body, spec.title, ID, rules, Page.KeyFn, ColorEnabled)
+        P.AttachRuleColors(body, spec.title, ID, rules, Page.KeyFn, ColorEnabled, nil, nil, ColorValue)
         if spec.id == "layout" then y = LayoutButtons(ctx, body, Page.PositionNote(body, y, width, BAR_POSITION), width, sectionId) end
         M.TrackRefresh(ctx, function()
             if P.Combat() then return end
@@ -486,7 +491,7 @@ local function BuildGeneral(ctx, card, y, width)
     local row = P.RuleRow(PAGE, native, rule, nil, MODULE_SECTION)
     local grid = W.SettingsRows(ctx, card, { x = 16, y = y, width = width, columns = 1, rows = { row } })
     P.GateControls(ctx, native, { { rule = rule, widget = grid.controls[rule.key] } })
-    P.AttachRuleColors(card, "Basics", ID, rules)
+    P.AttachRuleColors(card, "Basics", ID, rules, nil, ColorEnabled, nil, nil, ColorValue)
     return grid.bottomY
 end
 

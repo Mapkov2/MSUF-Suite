@@ -755,6 +755,61 @@ M.RequestRefresh()
 assert(runtime.rendered and runtime.rendered.slot == "ess", "preview did not render the selected bar")
 assert(runtime.frame.points[1][1] == "CENTER", "preview frame is not centered on the stage")
 local ui = Page.ui
+-- A click on a painted number edits the bar that owns it. A click on the
+-- remaining icon, right-click and dragging retain the spell editor routes.
+do
+    local oldBridge, oldX, oldY, oldMenu = M.SearchBridge, cursorX, cursorY, P.AnchoredContextMenu
+    local button = Page.NewPreviewHit(ui, 1)
+    local icon = Widget("Frame", ui.canvas)
+    button.key, button.region = "test", icon
+    local function Label()
+        local label = Widget("FontString", icon)
+        label.left, label.bottom, label.right, label.top = 100, 100, 140, 140
+        label.GetStringWidth = function() return 12 end
+        label:SetText("3")
+        return label
+    end
+    local landed
+    M.SearchBridge = { OpenSearchTarget = function(page, _, _, _, _, exact)
+        assert(page == "suite_cooldownManager" and exact.sectionId == "suite_cooldownManager_text")
+        landed = exact.settingKey
+        return true, true, true
+    end }
+    local function Check(field)
+        landed = nil
+        button.scripts.OnClick(button, "LeftButton")
+        assert(landed == "msufsuite.cooldownManager.c1_" .. field, "missed " .. field .. ": " .. tostring(landed))
+    end
+    cursorX, cursorY = 120, 120
+    icon.count = Label()
+    Check("stackSize")
+    cursorY = 105
+    assert(not P.PreviewInteraction.UnderGlyph(icon.count), "unused height stole an icon click")
+    cursorY = 120
+    icon.count:Hide()
+    icon.keyText = Label()
+    Check("keybindSize")
+    local countdown = Label()
+    icon.cd = Widget("Cooldown", icon)
+    icon.cd.GetCountdownFontString = function() return countdown end
+    local choices = {}
+    P.AnchoredContextMenu = function(_, build)
+        build(nil, { CreateTitle = function() end, CreateRadio = function(_, _, _, choose)
+            choices[#choices + 1] = choose
+        end })
+    end
+    landed = nil
+    button.scripts.OnClick(button, "LeftButton")
+    assert(#choices == 2 and not landed, "overlapping glyphs must offer both settings")
+    button.key = "reused"
+    choices[1]()
+    assert(not landed, "a recycled preview icon accepted a stale choice")
+    icon.keyText:Hide()
+    Check("cdSize")
+    button:Hide()
+    icon:Hide()
+    M.SearchBridge, cursorX, cursorY, P.AnchoredContextMenu = oldBridge, oldX, oldY, oldMenu
+end
 do
     function runtime.Surface(slot)
         local anchor = runtime.hud[slot].anchor
@@ -765,6 +820,30 @@ do
         end
     end
     local essential, buff = assert(runtime.Surface("ess")), assert(runtime.Surface("buf"))
+    do
+        local first, other = essential.hits[1], buff.hits[1]
+        local x, y, menu, selectBar = cursorX, cursorY, P.AnchoredContextMenu, Page.Select
+        local choices, selected, saved = {}, nil, {}
+        for _, hit in ipairs({ first, other }) do
+            saved[hit] = { hit.GetRect, hit.GetEffectiveScale, hit.IsMouseEnabled }
+            hit.GetRect = function() return 1500, 70, 30, 30 end
+            hit.GetEffectiveScale = function() return 1 end
+            hit.IsMouseEnabled = function() return true end
+        end
+        cursorX, cursorY = 1510, 80
+        P.AnchoredContextMenu = function(_, build)
+            build(nil, { CreateTitle = function() end, CreateRadio = function(_, label, _, choose)
+                choices[#choices + 1] = { label, choose }
+            end })
+        end
+        Page.Select = function(slot) selected = slot return false end
+        first.scripts.OnClick(first, "LeftButton")
+        assert(#choices == 2 and choices[1][1] ~= choices[2][1] and not selected, "overlap across cooldown bars")
+        choices[2][2]()
+        assert(selected == "buf", "the covered cooldown icon must select its own bar")
+        for hit, methods in pairs(saved) do hit.GetRect, hit.GetEffectiveScale, hit.IsMouseEnabled = unpack(methods, 1, 3) end
+        cursorX, cursorY, P.AnchoredContextMenu, Page.Select = x, y, menu, selectBar
+    end
     assert(essential.hits[1]:IsVisible() and essential.hits[1].points[1][2] == runtime.hud.ess.icon
         and buff.hits[1].points[1][2] == runtime.hud.buf.icon and essential.plus:IsVisible(),
         "opening CDM must mount buttons on its actual, visible icons")
@@ -1002,6 +1081,9 @@ assert(not Control("glowStyle").enabled and not Control("glowTint").enabled,
     "the built-in Buff bars row has no bar-level glow look")
 picker.set("c2")
 M.RequestRefresh()
+assert(not size.enabled and Control("on").enabled, "a disabled custom bar must still be switchable")
+Config().c2_on = true
+M.RequestRefresh()
 assert(Control("name").enabled and Control("kind").enabled and size.enabled and Control("desat").enabled
     and not Control("barWidth").enabled, "custom cooldown bar gates are wrong")
 Config().c2_kind, Config().c2_showIconBorder = 3, true
@@ -1047,6 +1129,7 @@ Fire(nameInput, "OnEditFocusLost")
 nameInput.set("Now")
 assert(Config().c4_name == "Now", "an unfocused write must follow the selected bar")
 Config().c2_name, Config().c3_name, Config().c4_name = "", "", ""
+Config().c2_on = false
 picker.set("c2")
 picker.set("ess")
 M.RequestRefresh()
@@ -1715,6 +1798,7 @@ Fire(pop.rows.readyGlow.on, "OnClick")
 assert(Page.SpellField("b2", "readyGlow") == true and historyWrites == writes + 1, "per-spell toggle failed")
 assert(pop.rows.readyGlow.reset.shown and pop.rows.readyGlow.label.textColor[1] == 0.2, "customised row has no accent and reset")
 assert(tile.mark.shown, "tile does not mark per-spell options")
+assert(pop.rows.readyResources.on.enabled, "a spell with a ready glow can require resources")
 Fire(pop.rows.readyGlow.off, "OnClick")
 assert(Page.SpellField("b2", "readyGlow") == false, "explicit off failed")
 Fire(pop.rows.readyGlow.reset, "OnClick")
@@ -1838,14 +1922,17 @@ do
         assert(menu[1] == "0=Bar setting" and #menu == 3, "text rows start with Bar setting: " .. table.concat(menu, ","))
     end
     writes = historyWrites
+    Fire(top.choice, "OnClick")
+    lastDropdown.onSelect(3)
+    assert(Page.SpellField("b2", "textTop") == 3 and top.choice.text == "Countdown", "Text on top: Countdown failed")
     Fire(countdown.choice, "OnClick")
     assert(lastDropdown.owner == countdown.choice and lastDropdown.current == 0, "the Countdown list did not open on Bar setting")
     lastDropdown.onSelect(3)
     assert(Page.SpellField("b2", "timeText") == 3 and countdown.choice.text == "Hide" and countdown.reset.shown
-        and countdown.label.textColor[1] == 0.2 and historyWrites == writes + 1, "Countdown: Hide failed")
-    Fire(top.choice, "OnClick")
-    lastDropdown.onSelect(3)
-    assert(Page.SpellField("b2", "textTop") == 3 and top.choice.text == "Countdown", "Text on top: Countdown failed")
+        and countdown.label.textColor[1] == 0.2 and historyWrites == writes + 2, "Countdown: Hide failed")
+    assert(not top.choice.enabled and top.alpha < 1 and top.reset.shown and not pop.rows.threshold.value.enabled
+        and not pop.rows.threshold.swatch.enabled and not pop.rows.tenthsSeconds.plus.enabled and charges.choice.shown ~= false,
+        "hiding countdown greys only its dependents and keeps reset")
     Fire(charges.choice, "OnClick")
     lastDropdown.onSelect(2)
     assert(Page.SpellField("b2", "stackText") == 2 and charges.choice.text == "Show" and historyWrites == writes + 3,
@@ -1862,6 +1949,7 @@ do
     Config().ess_cdText, Config().ess_textTop = true, 1
     M.RequestRefresh()
     assert(countdown.choice.text == "Bar: Show" and Page.SpellOverrides().e.b2 == nil, "text rows did not follow the bar back")
+    assert(top.choice.enabled and top.alpha == 1 and pop.rows.threshold.swatch.enabled and pop.rows.tenthsSeconds.plus.enabled)
     -- Values outside the contract are refused.
     assert(not Page.SetSpellField("b2", "timeText", 0) and not Page.SetSpellField("b2", "textTop", 4)
         and not Page.SetSpellField("b2", "stackText", 1.5), "a text row stored an invalid value")
@@ -2236,6 +2324,13 @@ Fire(pop.close, "OnClick")
 Click(grid.tiles[3], "LeftButton")
 assert(pop.key == "i5512" and pop.copy.shown and not pop.rows.procGlow.shown and pop.rows.readyGlow.shown,
     "item entries show item options and the copy action")
+do
+    local ready, full = Config().ess_readyGlow, Config().ess_fullChargeGlow
+    Config().ess_readyGlow, Config().ess_fullChargeGlow = false, true
+    Page.PaintPopover()
+    assert(not pop.rows.readyResources.on.enabled, "items cannot use the full-charge glow")
+    Config().ess_readyGlow, Config().ess_fullChargeGlow = ready, full
+end
 -- Four header actions wrap onto a second line, and the rows move down.
 assert(pop.copy.points[1][4] == 12 and pop.copy.points[1][5] == -80 and pop.scroll.points[1][5] == -(54 + 52 + 48),
     "the header actions must wrap")

@@ -465,11 +465,19 @@ for i = 2, #ANCHOR_LABELS do ATTACHED_ANCHOR_VALUES[i] = true end
 
 local BUILTIN_HIDDEN = { name = true, kind = true }
 local ENABLE_SUFFIX = {
-    cdSize = "cdText", rangeColor = "range", keybindSize = "keybind", keybindPos = "keybind",
+    cdSize = "cdText", barTime = "cdText", stackSize = "stackText", stackPos = "stackText", textTop = "stackText",
+    keybindSize = "keybind", keybindPos = "keybind", keybindBadge = "keybind",
+    keybindBackground = "keybindBadge", keybindBorder = "keybindBadge", keybindPadding = "keybindBadge",
+    rangeColor = "range", auraSwipeColor = "showAura",
+    pandemicStyle = "pandemic", pandemicColor = "pandemic", pandemicSize = "pandemic",
+    barIconSide = "barIcon", barChargeDim = "barChargeSegments",
+    barStackMax = "barStacks", barStackEach = "barStacks", barStackMarks = "barStacks",
+    barStackColorAt = "barStacks", barStackColor = "barStacks",
     glowColor = "glowTint", border = "showIconBorder", borderColor = "showIconBorder",
     borderClass = "showIconBorder", masque = "showIconBorder",
 }
 local DISABLED_SUFFIX = {
+    readyAlpha = "hideReady",
     borderColor = "borderClass", barColor = "barClass", swipeColor = "swipeClass", barStackMarks = "barStackEach",
 }
 local REQ_ROLE = {
@@ -561,5 +569,5 @@ rules.clientParked.otherClient = true
 for _, key in ipairs({ "assistIconVis", "assistIconAlpha", "assistIconBorder", "assistIconBorderColor", "assistIconZoom",
     "assistIconKeySize", "assistIconKeyPos", "assistIconAnchor", "assistIconSize", "assistIconX", "assistIconY",
     "assistIconKeybind", "assistIconGCD" }) do rules[key].enableKey = "assistIcon" end
-rules.assistIconKeySize.requiresChoice = { key = "assistIconKeybind", values = { [true] = true } }
-rules.assistIconKeyPos.requiresChoice = rules.assistIconKeySize.requiresChoice
+rules.assistIconKeySize.enableKey = "assistIconKeybind"
+rules.assistIconKeyPos.enableKey = "assistIconKeybind"

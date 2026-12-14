@@ -182,6 +182,46 @@ function Page.CompleteFields()
         if CDM.SPELL_FIELDS[field.key] then ALL_FIELDS[#ALL_FIELDS + 1], FIELDS[#FIELDS + 1] = field, field end
     end
 end
+-- Spell overrides take priority over the bar, including an explicit "Off".
+-- Keep Reset and the switches themselves usable when a dependent row is dim.
+local timeField, stacksField = { key = "timeText" }, { key = "stackText" }
+local function Shown(fields, field, barValue)
+    local value = fields and fields[field.key]
+    if value == 2 or value == 3 then return value == 2 end
+    return barValue(field)
+end
+local function Effective(fields, key, barSetting)
+    if fields and fields[key] ~= nil then return fields[key] end
+    return barSetting(key)
+end
+function Page.GateSpellRow(row, fields, barValue, barSetting, item)
+    local key, enabled = row.field.key
+    if key == "textTop" then
+        enabled = Shown(fields, timeField, barValue) and Shown(fields, stacksField, barValue)
+    elseif key == "threshold" or key == "tenthsSeconds" then
+        enabled = Shown(fields, timeField, barValue)
+    elseif key == "readyAlpha" then
+        enabled = not Effective(fields, "hideReady", barSetting)
+    elseif key == "readyResources" then
+        enabled = Effective(fields, "readyGlow", barSetting)
+            or not item and Effective(fields, "fullChargeGlow", barSetting)
+    else
+        return true
+    end
+    if row.choice then
+        row.choice:SetEnabled(enabled)
+    elseif row.on then
+        row.on:SetEnabled(enabled)
+        row.off:SetEnabled(enabled)
+    else
+        row.minus:SetEnabled(enabled)
+        row.value:SetEnabled(enabled)
+        row.plus:SetEnabled(enabled)
+        if row.swatch then row.swatch:SetEnabled(enabled) end
+        if row.edit then row.edit:SetEnabled(enabled) end
+    end
+    return enabled
+end
 local function SwatchItem(value, text, hex)
     local r, g, b = P.RGB(hex)
     return { value = value, text = text, swatchColor = { r, g, b, 1 } }

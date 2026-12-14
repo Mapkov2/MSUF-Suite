@@ -245,9 +245,9 @@ local function HitUp(self, button)
         DragCancel(drag)
     end
 end
-local function HitClick(self, button)
-    if self.suppressClick then
-        self.suppressClick = nil
+local function OpenHit(self, button)
+    if self.plus then
+        if self.pvShown and not P.Combat() and SelectBar(self.ui) then Page.TogglePicker(self) end
         return
     end
     local key = self.key
@@ -264,6 +264,83 @@ local function HitClick(self, button)
     end
     if tile then Page.TogglePopover(tile, self) end
 end
+local function AddTargets(targets, ui)
+    for i = 1, ui.hitCount do targets[#targets + 1] = ui.hits[i] end
+    if ui.plus and ui.plus.pvShown then targets[#targets + 1] = ui.plus end
+end
+
+local function PickLabel(hit)
+    local name = hit.plus and hit.ui.tips.plusTitle or hit.key and HitName(hit, HitTile(hit)) or hit.ui.tips.sampleTitle
+    if hit.ui.slot then return Page.BarName(hit.ui.slot) .. " - " .. tostring(name) end
+    return tostring(name)
+end
+
+local function PickKey(hit)
+    return tostring(BarSlot(hit.ui)) .. "/" .. tostring(hit.plus or hit.key or hit.index)
+end
+
+-- The preview draws counts, keybinds and timer-bar captions on one button.
+-- The inspector binds the c1 rule to the selected bar through Page.KeyFn.
+local function DetailSection(suffix)
+    return suffix:sub(1, 3) == "bar" and "barstyle" or "text"
+end
+local function DetailLabel(suffix)
+    local rule = P.catalog[ID].rules[P.Suite.CDM.KEYS.c1[suffix]]
+    return rule.label
+end
+local function PickDetail(hit)
+    local icon = hit.region
+    if not icon or hit.ui.slot or hit.plus or hit.key == nil or not hit:IsVisible() then return false end
+    local slot, key = Page.selected, hit.key
+    local function Collect(add)
+        local function Painted(region, suffix)
+            if region and Page.Relevant(slot, suffix) then add(region, suffix) end
+        end
+        local part = icon.part or icon
+        local bar = part.bar or icon.timerBar
+        Painted(part.count, "stackSize")
+        Painted(icon.keyText, "keybindSize")
+        Painted(part.dur, Page.Relevant(slot, "cdSize") and "cdSize" or "barTime")
+        if icon.part then Painted(part.name, "barName") end
+        if bar then
+            if not icon.part then Painted(bar.name, "barName") end
+            Painted(bar.spark, "barSpark")
+        end
+        local cd = icon.chargeTime and icon.chargeCd or icon.cd
+        if cd and cd.GetCountdownFontString and cd:IsVisible() and icon.lastTime ~= false then
+            Painted(cd:GetCountdownFontString(), "cdSize")
+        end
+    end
+    local function Open(suffix)
+        if P.Combat() or slot ~= Page.selected or hit.key ~= key or hit.region ~= icon or not hit:IsVisible() then return end
+        if not Page.Relevant(slot, suffix) then return end
+        Page.ClosePopups()
+        local section = DetailSection(suffix)
+        local field = P.Suite.CDM.KEYS.c1[suffix]
+        if not P.PreviewInteraction.RevealDetail(PAGE, ID, field, "suite_cooldownManager_" .. section) then
+            Page.FocusSection(section)
+        end
+    end
+    return P.PreviewInteraction.PickDetails(Collect, DetailLabel, Open)
+end
+
+local function HitClick(self, button)
+    if self.suppressClick then
+        self.suppressClick = nil
+        return
+    end
+    if P.Combat() then return end
+    if button ~= "LeftButton" then return OpenHit(self, button) end
+    local targets = {}
+    if self.ui.slot then Page.ScreenPickTargets(targets, AddTargets) else AddTargets(targets, self.ui) end
+    -- Resolve the card before opening a child. A deferred selection happens
+    -- under the picker, so never re-test the cursor over its rows.
+    local function Open(hit) OpenHit(hit, button) end
+    if P.PreviewInteraction.TryOverlapPicker({ clicked = self, handles = targets, select = Open,
+        label = PickLabel, groupKey = PickKey }) then return end
+    if not PickDetail(self) then Open(self) end
+end
+
 local function HitHide(self)
     local drag = self.ui.drag
     if drag.hit == self then DragCancel(drag) end
@@ -328,10 +405,6 @@ local function PlusLeave(self)
     self.hover:Hide()
     Page.HideTip(self)
 end
-local function PlusClick(self)
-    if not self.pvShown or P.Combat() or not SelectBar(self.ui) then return end
-    Page.TogglePicker(self)
-end
 local function NewPlus(ui)
     local plus = PixelLayoutRegion(CreateFrame("Button", nil, ui.canvas))
     plus:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -352,7 +425,7 @@ local function NewPlus(ui)
     plus.hover:Hide()
     plus:SetScript("OnEnter", PlusEnter)
     plus:SetScript("OnLeave", PlusLeave)
-    plus:SetScript("OnClick", PlusClick)
+    plus:SetScript("OnClick", HitClick)
     plus:Hide()
     plus.pvShown = false
     if not ui.slot and M.RegisterControlMetadata then

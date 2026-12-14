@@ -159,7 +159,7 @@ end)
 Case("U09", function()
     local w, P, Page, config, CDM = World()
     config.c2_on, config.c2_kind = true, CDM.KIND.AURA_BAR
-    config.c2_barStackEach, config.c2_barStackMarks = true, "2,4"
+    config.c2_barStacks, config.c2_barStackEach, config.c2_barStackMarks = true, true, "2,4"
     Page.Select("c2")
     local marks
     for _, widget in ipairs(w.ctx.widgets) do

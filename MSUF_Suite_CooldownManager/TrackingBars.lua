@@ -49,7 +49,7 @@ function TrackingBars.StyleChargeText(icon, view)
             state.fontShadow, state.fontShadowOpacity, state.fontShadowDistance)
         text:SetTextColor(state.cdR or 1, state.cdG or 1, state.cdB or 1)
     end
-    cd:SetCountdownFormatter(icon.lastFmt)
+    if cd.SetCountdownFormatter then cd:SetCountdownFormatter(icon.lastFmt) end
 end
 
 function TrackingBars.PlaceCountdown(icon, cooldown)

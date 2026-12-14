@@ -469,8 +469,8 @@ function Icons.Apply(entry)
     local formatter = K.Countdown(ov)
     if icon.lastFmt ~= formatter then
         icon.lastFmt = formatter
-        cooldown:SetCountdownFormatter(formatter)
-        if icon.chargeCd then icon.chargeCd:SetCountdownFormatter(formatter) end
+        if cooldown.SetCountdownFormatter then cooldown:SetCountdownFormatter(formatter) end
+        if icon.chargeCd and icon.chargeCd.SetCountdownFormatter then icon.chargeCd:SetCountdownFormatter(formatter) end
     end
 end
 

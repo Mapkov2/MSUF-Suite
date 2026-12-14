@@ -211,6 +211,11 @@ function tests.F03()
             assert(pop.rows.timeText.choice.text == (shown and "Bar: Show" or "Bar: Hide"), "F03: combined countdown hint")
         end
     end
+    config.c1_kind, config.c1_barTime, config.c1_cdText = CDM.KIND.AURA_ICON, false, true
+    Open("c1", CDM.FAMILY.AURA)
+    assert(K.BarTime({ kind = Page.Kind("c1"), cooldownDuration = true, cdText = true, barTime = false })
+        and pop.rows.timeText.choice.text == "Bar: Show" and pop.rows.threshold.plus.enabled,
+        "an old timer choice must not turn off countdowns on a buff icon")
 end
 function tests.U04()
     local pop = Fresh()

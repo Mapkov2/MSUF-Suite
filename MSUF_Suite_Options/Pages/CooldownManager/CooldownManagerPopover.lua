@@ -79,8 +79,7 @@ local function BarValue(field)
     -- K.BarStacks in MSUF_Suite_CooldownManager/Const.lua): timer bars also
     -- follow "Show time", cooldown icons also "Show charges".
     if field.key == "timeText" then
-        return BarSetting("cdText") ~= false and (Page.Kind(pop.slot) ~= CDM.KIND.AURA_BAR
-            and not BarSetting("cooldownDuration") or BarSetting("barTime") ~= false)
+        return BarSetting("cdText") ~= false and (not pop.bars or BarSetting("barTime") ~= false)
     end
     if field.key == "stackText" then
         return BarSetting("stackText") ~= false and not (pop.family ~= FAMILY.AURA and BarSetting("charges") == false)
@@ -476,7 +475,8 @@ local function PaintRow(row, fields)
     row.reset:SetShown(custom)
     -- Stack rows of a cooldown whose buff is not shown stay editable, dimmed.
     row.dimmed = field.stack == true and not StacksShown(fields)
-    row:SetAlpha(row.dimmed and 0.45 or 1)
+    local enabled = Page.GateSpellRow(row, fields, BarValue, BarSetting, pop.item)
+    row:SetAlpha(enabled and not row.dimmed and 1 or 0.45)
     local kind = field.kind
     if kind == "bool" then
         if field.switch then
@@ -729,6 +729,7 @@ function Page.PaintPopover()
     local top = PlaceActions(kind ~= "b", CoverageReportSlot(pop.key) ~= nil)
     local barKind = Page.Kind(pop.slot)
     local bars = barKind == CDM.KIND.AURA_BAR or barKind == CDM.KIND.COOLDOWN and BarSetting("cooldownDuration") == true
+    pop.bars, pop.item = bars, kind == "i" or kind == "e"
     local hasAura = pop.hasAura or fields and (fields.replaceAura or 0) > 0
     local y, section = 0, nil
     for _, header in pairs(pop.headers) do header:Hide() end

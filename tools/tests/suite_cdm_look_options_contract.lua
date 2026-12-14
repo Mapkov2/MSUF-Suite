@@ -33,6 +33,85 @@ assert(lines.key == KEYS.c1.glowStyle and lines.orKey == KEYS.c1.pandemicStyle a
     and not lines.values[4], "the line rules' choices")
 local function Lit(suffix) return Control(suffix).enabled end
 picker.set("ess")
+local cfg = Config()
+local function State(expected, ...)
+    M.RequestRefresh()
+    for i = 1, select("#", ...) do
+        local key = select(i, ...)
+        local widget = Control(key)
+        local enabled = widget.enabled
+        if widget.isEnabled then enabled = widget.isEnabled() end
+        assert(enabled == expected, Page.selected .. " " .. key .. " should be " .. tostring(expected))
+    end
+end
+cfg.ess_keybind, cfg.ess_keybindBadge, cfg.ess_keybindPadding = false, true, 6
+State(false, "keybindSize", "keybindPos", "keybindBadge", "keybindPadding", "keybindBackground", "keybindBorder")
+local background = cfg.ess_keybindBackground
+assert(Control("keybindBackground").set(1, 0, 0) == false and cfg.ess_keybindBackground == background)
+Control("keybind").set(true)
+State(true, "keybindBadge", "keybindPadding", "keybindBackground", "keybindBorder")
+Control("keybindBadge").set(false)
+State(false, "keybindPadding", "keybindBackground", "keybindBorder")
+State(true, "keybindSize", "keybindPos", "keybindBadge")
+assert(cfg.ess_keybindPadding == 6)
+cfg.ess_keybindBadge = true
+picker.set("uti")
+State(false, "keybindBadge", "keybindPadding")
+picker.set("ess")
+State(true, "keybindPadding")
+cfg.ess_cdText = false
+State(false, "cdSize", "textTop")
+State(true, "stackSize", "stackPos")
+cfg.ess_cdText, cfg.ess_stackText = true, false
+State(false, "stackSize", "stackPos", "textTop")
+cfg.ess_stackText, cfg.ess_charges = true, false
+State(false, "stackSize", "stackPos", "textTop")
+State(true, "chargeSwipe", "chargeEdge")
+cfg.ess_charges, cfg.ess_cooldownDuration, cfg.ess_barTime = true, true, false
+State(false, "cdSize", "textTop", "barChargeDim")
+cfg.ess_barIcon, cfg.ess_barTime, cfg.ess_barChargeSegments = false, true, true
+State(false, "barIconSide")
+State(true, "cdSize", "textTop", "barChargeDim")
+cfg.ess_cooldownDuration, cfg.ess_showAura, cfg.ess_pandemic = false, false, false
+State(false, "auraSwipeColor", "pandemicSize", "pandemicColor", "pandemicStyle", "readyResources")
+cfg.ess_fullChargeGlow = true
+State(true, "readyResources")
+cfg.ess_fullChargeGlow, cfg.ess_readyGlow = false, true
+State(true, "readyResources")
+cfg.ess_readyGlow, cfg.ess_pandemicStyle = false, 5
+State(false, "glowLines", "glowSpeed", "glowThickness")
+cfg.ess_showAura, cfg.ess_pandemic, cfg.ess_pandemicStyle = true, true, 4
+cfg.ess_hideReady = true
+State(false, "readyAlpha")
+cfg.ess_hideReady = false
+State(true, "readyAlpha")
+cfg.assistIcon, cfg.assistIconKeybind, cfg.assistIconBorder = true, false, 0
+cfg.thresholdSeconds, cfg.urgentSeconds = 0, 0
+State(false, "assistIconKeySize", "assistIconKeyPos", "assistIconBorderColor", "thresholdColor", "urgentColor")
+cfg.assistIconKeybind, cfg.assistIconBorder, cfg.thresholdSeconds, cfg.urgentSeconds = true, 1, 4, 2
+State(true, "assistIconKeySize", "assistIconKeyPos", "assistIconBorderColor", "thresholdColor", "urgentColor")
+cfg.assistIcon = false
+State(false, "assistIconKeySize", "assistIconKeyPos", "assistIconBorderColor")
+cfg.ess_on = false
+State(false, "cdText", "keybind", "barIcon", "size", "keybindPadding")
+State(true, "on", "thresholdSeconds")
+cfg.uti_keybind, cfg.def_keybind, cfg.ext_keybind = false, false, false
+State(false, "keybindStable", "keybindColor")
+cfg.assistIcon = true
+State(true, "keybindStable")
+State(false, "keybindColor")
+cfg.assistIcon, cfg.uti_keybind = false, true
+State(true, "keybindStable", "keybindColor")
+cfg.ess_on = true
+picker.set("bar")
+cfg.bar_barStacks = false
+State(false, "barStackMax", "barStackEach", "barStackColorAt", "barStackColor")
+cfg.bar_barStacks, cfg.bar_barStackColorAt = true, 0
+State(false, "barStackColor")
+State(true, "barStackMax", "barStackEach", "barStackColorAt")
+cfg.bar_barStackColorAt = 3
+State(true, "barStackColor")
+picker.set("ess")
 M.RequestRefresh()
 assert(not Lit("glowLines") and not Lit("glowThickness") and not Lit("glowSpeed"), "today's styles grey the line rules")
 local ok, why = P.RuleEnabled(ID, Suite.SuiteCatalog[ID].rules[KEYS.c1.glowLines], Page.KeyFn, true)

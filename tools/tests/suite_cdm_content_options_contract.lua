@@ -198,7 +198,12 @@ for _, key in ipairs({ "pulseCombat", "pulseSize", "pulseY", "pulseHold" }) do
     Check(enabled == false and reason:find("Pulse ready cooldowns in the screen center", 1, true),
         key .. " is greyed while no bar pulses, with its reason: " .. tostring(reason))
 end
-Config().c3_readyPulse = true
+local oldOn, oldKind = Config().c3_on, Config().c3_kind
+Config().c3_readyPulse, Config().c3_on = true, false
+Check(not Why("pulseSize"), "a saved pulse on a disabled bar stays inactive")
+Config().c3_on, Config().c3_kind = true, 2
+Check(not Why("pulseSize"), "a buff bar cannot pulse a ready cooldown")
+Config().c3_kind = 1
 for _, key in ipairs({ "pulseCombat", "pulseSize", "pulseY", "pulseHold" }) do
     Check(Why(key) == true, key .. " is editable once a bar pulses")
 end
@@ -208,7 +213,7 @@ Check(Control("pulseSize").enabled == false and Control("pulseHold").enabled == 
 Config().c3_readyPulse = true
 M.RequestRefresh()
 Check(Control("pulseSize").enabled == true and Control("pulseCombat").enabled == true, "and wake when a bar pulses")
-Config().c3_readyPulse = false
+Config().c3_readyPulse, Config().c3_on, Config().c3_kind = false, oldOn, oldKind
 M.RequestRefresh()
 Check(Control("readyPulse").meta.sectionId == PAGE .. "_effects"
     and Control("pulseSize").meta.sectionId == PAGE .. "_cooldownManager_module", "the switch sits in Cooldown effects, the rest in Basics")

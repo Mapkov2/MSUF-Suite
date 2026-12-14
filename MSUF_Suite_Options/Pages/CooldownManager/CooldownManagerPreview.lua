@@ -510,6 +510,7 @@ function Page.BuildPreview(ctx, b, ui)
         ui.simulate:SetPoint("RIGHT", expander.button, "LEFT", -6, 0)
     end
     if record then
+        if HM.EditorShell and HM.EditorShell.DockLayout then HM.EditorShell.DockLayout(toolbar, record, ui.simulate) end
         record.onActivate = function()
             -- Menu2 may show a cached layout without building it again: the
             -- layout being shown takes over the page state.

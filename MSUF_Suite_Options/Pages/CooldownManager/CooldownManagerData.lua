@@ -228,8 +228,53 @@ function Page.LaterRowsReason(slot)
         return "Maximum icons prevents a second row. Raise the limit or set it to 0."
     end
 end
--- The sound channel means nothing while the module's sounds are muted.
+local function NeedsSwitch(key)
+    return false, Tr("Turn on \"%s\" to change this."):format(Tr(RULES[key].label)), key, false
+end
+
+-- Some choices have two parents or depend on the kind of the selected bar.
+-- Never use the custom-bar template's saved values for these decisions.
+local COUNTDOWN = { cdSize = true, textTop = true }
+local STACKS = { stackSize = true, stackPos = true, textTop = true }
+local LINES = { glowLines = true, glowThickness = true, glowSpeed = true }
+local function BarDependency(slot, suffix)
+    local keys = KEYS[slot]
+    if suffix ~= "on" and not Page.IsOn(slot) then return NeedsSwitch(keys.on) end
+    if COUNTDOWN[suffix] then
+        if not P.Get(ID, keys.cdText) then return NeedsSwitch(keys.cdText) end
+        if Page.Relevant(slot, "barTime") and not P.Get(ID, keys.barTime) then return NeedsSwitch(keys.barTime) end
+    end
+    if STACKS[suffix] and Page.Kind(slot) == KIND.COOLDOWN and not P.Get(ID, keys.charges) then
+        return NeedsSwitch(keys.charges)
+    end
+    if suffix == "readyResources" and not P.Get(ID, keys.readyGlow) and not P.Get(ID, keys.fullChargeGlow) then
+        return NeedsSwitch(keys.readyGlow)
+    end
+    if suffix == "barStackColor" and P.Get(ID, keys.barStackColorAt) == 0 then return false end
+    if LINES[suffix] then
+        if Page.Relevant(slot, "glowStyle") and CDM.LINE_STYLES[P.Get(ID, keys.glowStyle)] then return true end
+        if not P.Get(ID, keys.pandemic) then return NeedsSwitch(keys.pandemic) end
+        return CDM.LINE_STYLES[P.Get(ID, keys.pandemicStyle)] == true
+    end
+    return true
+end
+local thresholds = { thresholdColor = "thresholdSeconds", urgentColor = "urgentSeconds", assistIconBorderColor = "assistIconBorder" }
+local function ActiveCooldownUses(suffix)
+    for _, info in ipairs(SLOTS) do
+        local key = KEYS[info.key][suffix]
+        if key and P.Get(ID, key) and Page.IsOn(info.key) and Page.Kind(info.key) == KIND.COOLDOWN then return true end
+    end
+    return false
+end
 P.Gates[ID] = function(rule)
+    local threshold = thresholds[rule.key]
+    if threshold then return P.Get(ID, threshold) > 0 end
+    if rule.key == "keybindColor" or rule.key == "keybindStable" then
+        -- The assisted icon uses the same lookup, but has its own text color.
+        if rule.key == "keybindStable" and P.Get(ID, "assistIcon") and P.Get(ID, "assistIconKeybind") then return true end
+        if ActiveCooldownUses("keybind") then return true end
+        return NeedsSwitch(KEYS.ess.keybind)
+    end
     if rule.key == "soundChannel" then
         if P.Get(ID, "muteSounds") == true then
             return false, Tr("Turn off \"%s\" to change this."):format(Tr(RULES.muteSounds.label)), "muteSounds", true
@@ -238,13 +283,13 @@ P.Gates[ID] = function(rule)
     end
     -- The pulse's own settings mean nothing while no bar pulses.
     if rule.key:find("^pulse") then
-        for _, info in ipairs(SLOTS) do
-            local key = KEYS[info.key].readyPulse
-            if key and P.Get(ID, key) then return true end
-        end
+        if ActiveCooldownUses("readyPulse") then return true end
         return false, "Turn on \"Pulse ready cooldowns in the screen center\" for a bar first."
     end
     if not TEMPLATE_SUFFIX[rule.key] then return true end
+    if not Page.Relevant(Page.selected, rule.suffix) then return false end
+    local ok, reason, key, off = BarDependency(Page.selected, rule.suffix)
+    if not ok then return false, reason, key, off end
     if rule.suffix == "masque" and not Suite.Client.IsAddOnLoaded("Masque") then return false, "Masque is not loaded." end
     if rule.suffix == "laterPerRow" or rule.suffix == "laterSize" then
         local reason = Page.LaterRowsReason(Page.selected)
@@ -252,7 +297,7 @@ P.Gates[ID] = function(rule)
     end
     local how = CONCEALS[rule.suffix]
     if how then return Page.Conceals(Page.selected, how) end
-    return Page.Relevant(Page.selected, rule.suffix)
+    return true
 end
 
 P.SearchPreparers[ID] = function(rule)

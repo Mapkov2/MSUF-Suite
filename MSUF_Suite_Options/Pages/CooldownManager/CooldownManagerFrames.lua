@@ -187,7 +187,7 @@ function Page.ButtonTools(tools)
     end
     function tools.PickButton(ctx, body, y, width, sectionId)
         HM.SkipHistoryCheckpoint(P.Button(ctx, body, "Pick a frame", 16, y - 2, math.floor((width - 12) / 2), tools.Pick,
-            function() return S.Availability(ID) and P.Get(ID, "enabled") end,
+            function() return S.Availability(ID) and P.Get(ID, "enabled") and Page.IsOn(Page.selected) end,
             P.Meta(PAGE, ID, "editor.pickFrame", "action", sectionId)))
         return y - 36
     end

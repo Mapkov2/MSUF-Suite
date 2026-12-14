@@ -12,7 +12,7 @@ assert(order[Control("laterSize")] == order[Control("size")] + 1, "row sizes bel
 assert(order[Control("laterPerRow")] == order[Control("perRow")] + 1, "row counts belong side by side")
 -- The row labels say what they count ("(0 = first row)"); only the total cap needs a word.
 for suffix, expected in pairs({
-    maxIcons = "Limits the whole bar, not each row.",
+    maxIcons = "limits the whole bar, not each row.",
 }) do
     Fire(Control(suffix), "OnEnter")
     assert(tooltip.shown and table.concat(tooltip.lines, " "):find(expected, 1, true), "row tooltip must explain " .. suffix)
@@ -21,7 +21,7 @@ end
 local reason = "Maximum icons prevents a second row. Raise the limit or set it to 0."
 for _, slot in ipairs({ "ess", "c1" }) do
     picker.set(slot)
-    if slot == "c1" then Control("kind").set(1) end
+    if slot == "c1" then Control("on").set(true); Control("kind").set(1) end
     Control("cooldownDuration").set(false)
     Control("perRow").set(5)
     Control("laterPerRow").set(8)

@@ -99,10 +99,10 @@ function K.Choice(value, bar)
 end
 -- The bar's countdown switch; timer bars also follow "Show time".
 function K.BarTime(view)
-    return view.cdText ~= false and (view.kind ~= AURA_BAR and not view.cooldownDuration or view.barTime ~= false)
+    local timer = view.kind == AURA_BAR or view.kind == COOLDOWN and view.cooldownDuration
+    return view.cdText ~= false and (not timer or view.barTime ~= false)
 end
--- The bar's charge and stack switch; counts on cooldown icons also follow
--- the cooldown bar's "Show charges".
+-- Counts on cooldown icons also follow "Show charges".
 function K.BarStacks(view, counts)
     return view.stackText ~= false and not (counts and view.charges == false)
 end

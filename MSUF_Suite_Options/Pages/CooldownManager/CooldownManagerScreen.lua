@@ -127,6 +127,15 @@ local function DropOn(surface)
     end
     return plus.pvShown and plus or false
 end
+-- A click can pick any overlapping bar, even when a cross-family drag is not allowed.
+function Page.ScreenPickTargets(targets, add)
+    if not owner then return end
+    for _, info in ipairs(slots) do
+        local surface = surfaces[info.key]
+        if surface and surface.shown then add(targets, surface) end
+    end
+end
+
 function Page.ScreenDropTarget(except, family)
     if not owner then return nil end
     for _, info in ipairs(slots) do
