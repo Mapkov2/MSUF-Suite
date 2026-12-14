@@ -10,7 +10,6 @@ local MAX_TOASTS = 3
 -- Edit Mode moves and scales.
 local TOAST_WIDTH, TOAST_HEIGHT, TOAST_STEP = 258, 48, 53
 local SAMPLE_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
-local POPUP_SECONDS = 5
 local BATTLE_PET_CLASS = 17 -- upstream/live Enum.ItemClass.Battlepet
 -- kindFilter (MSUF_Suite/Core/Catalog/QualityOfLife.lua).
 local ALL_ITEMS, MOUNTS_ONLY, PETS_ONLY, MOUNTS_AND_PETS = 1, 2, 3, 4
@@ -93,22 +92,58 @@ local function StopWaiting(self)
     self.context:RemoveEvent("GET_ITEM_INFO_RECEIVED")
 end
 
-local function PaintToast(frame, style)
+-- Reserve separate lines for the label and the amount on a stacked drop.
+-- At small layout scales, increase the type without enlarging the hitbox.
+local function PositionLabel(frame, stacked)
+    local y = stacked and frame.presetSize and 9 or 0
+    if frame.labelOffset == y then return end
+    frame.labelOffset = y
+    frame.name:ClearAllPoints()
+    frame.name:SetPoint("LEFT", frame.icon, "RIGHT", 8, y)
+end
+
+local function PaintToast(frame, style, config)
+    local size = (config.look or 1) >= 6 and math.min(18, math.max(13, math.ceil(1050 / config.scale))) or nil
+    if frame.presetSize ~= size then
+        frame.presetSize = size
+        if size then
+            local font = S.GlobalFontPath()
+            S.SetFont(frame.name, font, size, "")
+            S.SetFont(frame.count, font, size - 2, "")
+        else
+            frame.name:SetFontObject(GameFontHighlightSmall)
+            frame.count:SetFontObject(GameFontNormalSmall)
+        end
+    end
+    PositionLabel(frame, false)
     S.QoLColor(frame.bg, style.background, .94)
     S.QoLColor(frame.accent, style.accent)
     frame.name:SetTextColor(S.RGB(style.text))
     frame.count:SetTextColor(S.RGB(style.muted))
 end
 
--- The toast of a slot, made on first use. Each slot hides on its own
--- deadline, restarted when it is reused; one callback per slot, made with it.
+local function Dismiss(frame)
+    frame:Hide()
+    frame.link, frame.quantity = nil, nil
+end
+
+local function Present(self, frame)
+    local c = self.config
+    if not frame:IsShown() then
+        frame:SetAlpha(0)
+        frame:Show()
+    end
+    NS.HUDVisibility.Fade(frame, 1, c.fadeIn)
+    self.context:After(c.displaySeconds or 5, frame.expire)
+end
+
+-- Each slot owns a single restartable deadline and one reusable animation.
 local function Slot(self, index)
     local frame = self.toasts[index]
     if not frame then
         frame = MakeToast(self.host, index)
         frame.expire = function()
-            frame:Hide()
-            frame.link, frame.quantity = nil, nil
+            NS.HUDVisibility.Fade(frame, 0, self.config.fadeOut, Dismiss)
         end
         self.toasts[index] = frame
     end
@@ -117,6 +152,7 @@ end
 
 local function SetQuantity(frame, quantity)
     frame.quantity = quantity
+    PositionLabel(frame, quantity > 1)
     frame.count:SetText(quantity > 1 and "x" .. quantity or "")
 end
 
@@ -140,6 +176,7 @@ local function PaintGoal(self, frame, itemID, gained)
     if not goal then return end
     local total = C_Item.GetItemCount(itemID)
     if not S.Finite(total) or total < 0 then return end
+    PositionLabel(frame, true)
     frame.count:SetText(S.Text("%d / %d", true):format(total, goal))
     if not self.config.goalSound or total < goal or total - gained >= goal then return end
     local now, last = GetTime(), self.goalSoundAt[itemID]
@@ -153,7 +190,7 @@ local function MergeToast(self, itemLink, quantity, itemID)
         if frame.link == itemLink and frame.quantity then
             SetQuantity(frame, frame.quantity + quantity)
             PaintGoal(self, frame, itemID, quantity)
-            self.context:After(POPUP_SECONDS, frame.expire)
+            Present(self, frame)
             return true
         end
     end
@@ -190,14 +227,13 @@ local function ShowToast(self, itemLink, quantity, arrived)
     end
     self.nextIndex = (self.nextIndex or 0) % MAX_TOASTS + 1
     local frame = Slot(self, self.nextIndex)
-    PaintToast(frame, S.QoLStyle(self.config))
+    PaintToast(frame, S.QoLStyle(self.config), self.config)
     frame.link = itemLink
     frame.icon:SetTexture(icon)
     frame.name:SetText(name)
     SetQuantity(frame, quantity)
     PaintGoal(self, frame, itemID, quantity)
-    frame:Show()
-    self.context:After(POPUP_SECONDS, frame.expire)
+    Present(self, frame)
 end
 
 -- Retail can report the same drop through both the native toast and chat.
@@ -245,8 +281,8 @@ end
 local function HideAll(self)
     for _, frame in ipairs(self.toasts) do
         self.context:Cancel(frame.expire)
-        frame.link, frame.quantity = nil, nil
-        frame:Hide()
+        NS.HUDVisibility.Fade(frame, 1)
+        Dismiss(frame)
     end
 end
 
@@ -255,7 +291,7 @@ local function ShowSamples(self)
     local style = S.QoLStyle(self.config)
     for index = 1, MAX_TOASTS do
         local frame = Slot(self, index)
-        PaintToast(frame, style)
+        PaintToast(frame, style, self.config)
         frame.icon:SetTexture(SAMPLE_ICON)
         frame.name:SetText(S.Text("Filtered loot notice"))
         frame.count:SetText("")
@@ -282,11 +318,14 @@ function S.DrawLootToastFilterPreview(parent, config, item)
     host:SetShown(shown)
     if shown then
         local toast = host.toast
-        PaintToast(toast, S.QoLStyle(config))
+        PaintToast(toast, S.QoLStyle(config), config)
         toast.icon:SetTexture(item.icon or SAMPLE_ICON)
         toast.name:SetText(item.name)
         SetQuantity(toast, item.quantity)
-        if goal then toast.count:SetText(S.Text("%d / %d", true):format(math.min(item.quantity, goal), goal)) end
+        if goal then
+            PositionLabel(toast, true)
+            toast.count:SetText(S.Text("%d / %d", true):format(math.min(item.quantity, goal), goal))
+        end
         toast:Show()
     end
     return host
@@ -366,7 +405,7 @@ function M:Refresh()
     SyncGoals(self)
     S.PlaceHost(self.host, self.config)
     local style = S.QoLStyle(self.config)
-    for _, frame in ipairs(self.toasts) do PaintToast(frame, style) end
+    for _, frame in ipairs(self.toasts) do PaintToast(frame, style, self.config) end
     HideAll(self)
     StopWaiting(self)
     if S.editMode then ShowSamples(self) end

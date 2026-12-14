@@ -10,13 +10,18 @@ local function Widget(parent)
     widget.SetColorTexture, widget.SetWidth, widget.SetJustifyH = noOp, noOp, noOp
     widget.SetWordWrap, widget.EnableMouse, widget.SetTexture = noOp, noOp, noOp
     widget.SetTextColor, widget.SetScale, widget.ClearAllPoints = noOp, noOp, noOp
+    widget.CreateAnimationGroup = Support.AlphaGroup
+    function widget:GetAlpha() return self.alpha or 1 end
+    function widget:SetAlpha(value) self.alpha = value end
     function widget:Show() self.shown = true; shows = shows + 1 end
     function widget:Hide() self.shown = false end
+    function widget:SetShown(value) self.shown = value end
     function widget:IsShown() return self.shown end
     function widget:SetScript(name, fn) self[name] = fn end
     function widget:CreateTexture() return Widget(self) end
     function widget:CreateFontString()
         local fs = Widget(self)
+        function fs:SetPoint(_, _, _, _, y) self.y = y end
         function fs:SetFontObject(font) assert(font); self.font = font end
         function fs:SetText(text)
             assert(self.font, "SetText without a font")
@@ -66,6 +71,9 @@ C_Item = {
     end,
 }
 local S = {
+    CreateFrame = CreateFrame,
+    GlobalFontPath = function() return "font" end,
+    SetFont = function(label, _, size) label.size = size end,
     Public = function(value) return value ~= "secret" end,
     PublicText = function(value)
         return value ~= "secret" and type(value) == "string" and value ~= "" and value or nil
@@ -79,6 +87,9 @@ local NS = {
     IsCombatLocked = function() return combat end,
     Dispatch = function(callback, ...) return callback(...) end,
 }
+local reduced = false
+NS.HostBridge = { MenuReducedMotion = function() return reduced end }
+assert(loadfile(root .. "/MSUF_Suite/Core/HUDVisibility.lua"))("MSUF_Suite", NS)
 local context = Support.ModuleTimers(root, S, NS)("lootToastFilter", nil, { events = {} })
 function context:Event(name, callback) self.events[name] = callback end
 function context:RemoveEvent(name) self.events[name] = nil end
@@ -239,4 +250,45 @@ for _, frame in ipairs(frames) do if frame.link == link then item = frame end en
 assert(item and item.count.text == "20 / 20" and item.quantity == 2 and sounds == 1)
 assert(not context.events.BAG_UPDATE_DELAYED)
 module:Disable()
+module.config.itemGoals = ""
+module.config.fadeIn, module.config.fadeOut, module.config.displaySeconds = .25, .6, 4
+module:Enable()
+Toast("item", "item:100", 1, true)
+item = frames[module.nextIndex]
+local fade = assert(item.suiteActivityFade)
+assert(fade.opacity.from == 0 and fade.opacity.to == 1 and fade.opacity.duration == .25)
+Toast("item", "item:100", 1, true)
+assert(fade.plays == 1 and item.quantity == 2)
+fade:Finish()
+clock.Advance(4.1)
+assert(fade.opacity.to == 0 and fade.opacity.duration == .6 and item:IsShown())
+Toast("item", "item:100", 1, true)
+assert(fade.opacity.from == .5 and fade.opacity.to == 1 and item.quantity == 3)
+fade:Finish()
+clock.Advance(4.1)
+fade:Finish()
+assert(not item:IsShown() and not item.link)
+reduced = true
+Toast("item", "item:100", 1, true)
+item = frames[module.nextIndex]
+assert(item.alpha == 1 and item:IsShown() and not item.suiteActivityFade)
+clock.Advance(4.1)
+assert(not item:IsShown())
+reduced = false
+Toast("item", "item:100", 1, true)
+item = frames[module.nextIndex]
+module:Disable()
+assert(not item.suiteActivityFade:IsPlaying() and not item:IsShown() and not item.link)
+-- Stay inside the original hitbox while raising small preset labels.
+local sample = Widget()
+local item = { id = 100, kind = "loot", quality = 4, name = "Item", icon = 1, quantity = 2 }
+local config = { scale = 50, minQuality = 1, itemIDs = "", look = 7, kindFilter = 1 }
+local toast = S.DrawLootToastFilterPreview(sample, config, item).toast
+assert(toast.name.size == 18 and toast.count.size == 16 and toast.name.y == 9)
+config.scale, item.quantity = 100, 1
+S.DrawLootToastFilterPreview(sample, config, item)
+assert(toast.name.size == 13 and toast.name.y == 0 and toast.count.text == "")
+config.itemGoals = "100:5"
+S.DrawLootToastFilterPreview(sample, config, item)
+assert(toast.name.y > 0 and toast.count.text == "1 / 5")
 print("suite_loot_toast_filter_contract: ok")

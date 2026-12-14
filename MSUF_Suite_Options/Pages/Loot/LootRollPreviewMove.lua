@@ -111,9 +111,22 @@ end
 
 -- Typed X/Y text belongs to the element it was typed for: commit it before
 -- the selection moves (the bar commits to whatever is selected on blur).
+local function SettleInput(input)
+    if not input then return end
+    local focused = input:HasFocus()
+    if not P.Suite.IsSecret(focused) and focused then input:ClearFocus() end
+end
+
 local function Settle(editor)
-    local bar, focus = editor.bar, GetCurrentKeyBoardFocus()
-    if bar and focus and (focus == bar.editX or focus == bar.editY) then focus:ClearFocus() end
+    local bar = editor.bar
+    if not bar then return end
+    local focus, known = P.Suite.PreviewKit.KeyboardFocus()
+    if not known then
+        SettleInput(bar.editX)
+        SettleInput(bar.editY)
+    elseif focus and (focus == bar.editX or focus == bar.editY) then
+        focus:ClearFocus()
+    end
 end
 
 local Keyboard
@@ -175,6 +188,7 @@ local function Controller(editor)
         owner = ui.stage, threshold = 2, rekey = true, manualDrag = true, bindings = bindings,
         pointerHeld = function() return IsMouseButtonDown("LeftButton") end,
         combat = function() return P.Combat() or not ui.stage:IsVisible() end,
+        overlap = { groupKey = function(target) return target.element and target.element.id or "rows" end },
         tip = function(target, entering) Tip(editor, target, entering) end,
         select = function() Selected(editor) end,
         drag = function(target, phase) Drag(editor, target, phase) end,
