@@ -118,6 +118,12 @@ local function Settle()
     mw:RunTimers()
     M.Theme.StopAllMenuAnimations()
 end
+-- The XP editor shares the menu fixture. The separate QoL contract covers its own page and search state.
+if arg[4] == "xp-editor" then
+    assert(loadfile(suiteRoot .. "/tools/tests/xp_editor_acceptance.lua"))()(mw, P,
+        function() return P.HUDMenu.ui.indicatorPreviews.xpBar end, Settle)
+    return
+end
 local function Select(page)
     Check(mw:Select(page) ~= false, "failed to open " .. page)
     Settle()
@@ -205,6 +211,38 @@ S.Config("quietPopups").enabled=true
 Select("suite_qualityOfLife")
 local view=M.cache.suite_qualityOfLife.qualityOfLifeView
 Check(view and view.selector,"existing category navigation missing")
+-- A themed backdrop can be translucent. The page must not show through the search results.
+do
+    local header = M.cache.suite_qualityOfLife.pageHeader
+    local popup
+    for _, frame in ipairs(mw.world.widgets.frames) do
+        if frame:GetParent() == header.section and frame.model and frame.model.SEARCH then popup = frame break end
+    end
+    local box = assert(popup, "QoL page search is missing").find.box
+    local setText = box.SetText
+    function box:SetText(text)
+        setText(self, text)
+        self:GetScript("OnTextChanged")(self, false)
+    end
+    for attempt = 1, 2 do
+        -- Docking the sticky header can reset its children to the page level.
+        popup:SetFrameStrata("DIALOG")
+        popup:SetFrameLevel(view.body:GetFrameLevel())
+        box:SetText("fl")
+        Check(popup:IsVisible() and #popup.find.order > 0, "fl did not open QoL search results")
+        Check(popup:GetFrameStrata() == "FULLSCREEN_DIALOG", "QoL results share the scrolling page layer")
+        Check(popup:GetFrameLevel() > view.body:GetFrameLevel(), "QoL popup stayed behind the page after docking")
+        local surface
+        for _, region in ipairs({ popup:GetRegions() }) do
+            if region.allPoints == popup and region.colorTexture and region.colorTexture[4] == 1
+                and region.drawLayer == "BACKGROUND" and region:IsVisible() then surface = region end
+        end
+        Check(surface, "QoL results need an opaque background covering the tabs and settings")
+        box:GetScript("OnEscapePressed")(box)
+        Check(not popup:IsShown() and not surface:IsVisible() and view.body:IsVisible(), "Escape did not restore the QoL page")
+    end
+    box.SetText = setText
+end
 view:SelectCategory(Feature("dailyComfort").category)
 Settle()
 local first,second=Native("dailyComfort"),Native("quietPopups")
@@ -331,7 +369,15 @@ do
         if child:GetObjectType() == "Button" and child:GetText() == P.Tr("Reset section") then reset = child end
     end
     Check(reset and popup:IsShown(), "QoL popup has no Reset section action")
+    local confirm, accept = P.Confirm
+    P.Confirm = function(key, _, callback)
+        Check(key == "suite-section-reset", "wrong confirmation for a section reset")
+        accept = callback
+    end
     reset:GetScript("OnClick")(reset)
+    P.Confirm = confirm
+    Check(accept and S.Config("dailyComfort")[detailRule.key] == not oldDetailValue, "section reset ran before confirmation")
+    accept()
     Settle()
     Check(not popup:IsShown() and not more:IsShown(), "reset did not close and hide the section menu")
     Check(S.Config("dailyComfort")[detailRule.key] == detailRule.default and not S.Config("dailyComfort").enabled,
@@ -941,6 +987,17 @@ for _, case in ipairs(previewCases) do
             mod = assert(P.EditorRegistry.Modules()[id], "HUD tab without editor module " .. id)
         else
             ui = assert(contexts[page].qolIndicatorPreviews[id], "indicator preview missing " .. id)
+            if M.EditorShell and M.EditorShell.PreviewFirst then
+                local open, choose = M.Widgets.OpenDropdown
+                M.Widgets.OpenDropdown = function(_, items, _, callback) assert(#items == 2) choose = callback end
+                for _, order in ipairs({ "right", "center" }) do
+                    MenuWorld.FireScript(assert(ui.layoutButton), "OnClick", "LeftButton")
+                    choose(order)
+                    local _, _, edge = ui.stage:GetParent():GetPoint(1)
+                    Check((edge == "TOPLEFT") == (order == "center"), "stale preview position " .. id)
+                end
+                M.Widgets.OpenDropdown = open
+            end
         end
         if id == "glimmer" then
             local message = P.Tr("Needs Interact Key on in Blizzard's Controls settings for mouse and keyboard.")
@@ -1090,9 +1147,5 @@ do
     local foreign = search.Query("backpack border", P.EditorRegistry.Scope(source))
     Check(#foreign.settings == 0 and #foreign.otherKinds == 0 and #foreign.parts == 0,
         "the bags search result was visible in the HUD page")
-end
-if arg[4] == "xp-editor" then
-    assert(loadfile(suiteRoot .. "/tools/tests/xp_editor_acceptance.lua"))()(mw, P,
-        function() return P.HUDMenu.ui.indicatorPreviews.xpBar end, Settle)
 end
 print("independent_native_accordion_acceptance: "..flavor.." "..checks.." checks")

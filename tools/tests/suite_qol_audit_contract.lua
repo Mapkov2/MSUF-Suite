@@ -254,6 +254,7 @@ local function World()
     S.Dispatch = Support.Dispatcher(reported)
     NS.Dispatch = S.Dispatch
     Support.QoLStyleFixture(root, S)
+    assert(loadfile(root .. "/MSUF_Suite/Core/HUDVisibility.lua"))("MSUF_Suite", NS)
     local contextOf = Support.ModuleTimers(root, S, NS)
     w.S, w.NS = S, NS
     function w:Load(file)

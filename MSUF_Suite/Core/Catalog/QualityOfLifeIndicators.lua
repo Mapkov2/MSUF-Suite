@@ -15,12 +15,12 @@ B.Module("xpBar", {
     optIn = true, page = "suite_qualityOfLife",
     editElement = "experience",
 })
--- The XP bar paints its look itself; it has no Custom choice.
+-- The XP bar paints its own palette, including custom text and border colors.
 NS.SuiteCatalog.xpBar.look = { key = "look", global = true }
 B.Section("xpBar", "xp_bar", "Experience Bar", {
     Choice("look", "Style", NS.Client.isForever and 3 or 2,
         { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style" }),
-    Choice("displayStyle", "Bar layout", 1, { "Framed", "Minimal", "Segmented" }),
+    Choice("displayStyle", "Bar layout", 4, { "Framed", "Minimal", "Segmented", "Single row" }),
     -- Experience is the bar as it always was. The others replace its hide at
     -- the level cap (hideAtMax) and, with "Hide all Blizzard progress bars",
     -- Blizzard's own reputation and honor bars.
@@ -34,13 +34,17 @@ B.Section("xpBar", "xp_bar", "Experience Bar", {
     Number("borderSize", "Outline thickness", 1, 0, 4),
     Bool("separateTextColor", "Use a separate XP text color", false),
     B.Color("customText", "XP text color", "ffffff"),
-    Bool("showSegments", "Show XP bar divisions", true),
+    Bool("showSegments", "Show XP bar divisions", false),
     Bool("showRested", "Show rested XP", true),
-    Bool("showSession", "Show session XP", true),
-    Bool("showRate", "Show XP per hour", true),
-    Bool("showETA", "Show time to level", true),
+    Bool("showSession", "Show session XP", false),
+    Bool("showRate", "Show XP per hour", false),
+    Bool("showETA", "Show time to level", false),
     Bool("showLevelTime", "Show time played this level", false),
     Bool("hideAtMax", "Hide at maximum level", true),
+    Bool("showOnGain", "Show only on XP gain", false),
+    Number("displaySeconds", "Display time (seconds)", 4, 2, 20),
+    Number("fadeIn", "Fade in (seconds)", .25, 0, 2, .05),
+    Number("fadeOut", "Fade out (seconds)", .6, 0, 2, .05),
     Choice("point", "Anchor on screen", 2, NS.AnchorLabels),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", -24, -3000, 3000),
@@ -72,6 +76,7 @@ B.Section("playerAuras", "player_auras", "Player aura layout", {
     -- The icon artwork cut from each side (7: the crop this layout always had).
     Number("iconZoom", "Icon zoom (%)", 7, 0, 30),
     Number("perRow", "Icons per row", 12, 1, 32),
+    Bool("growRight", "Fill aura rows from left to right", false),
     Number("spacing", "Icon spacing", 4, 0, 30),
     Number("rowSpacing", "Row spacing", 8, 0, 40),
     -- Offsets from the minimap's top left; wide enough for any screen, as

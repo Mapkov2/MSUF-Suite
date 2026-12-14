@@ -191,7 +191,7 @@ local function Paint(self)
     if not self.list then CreateList(self) end
     local shownMap = map:GetMapID()
     shownMap = S.Finite(shownMap) and shownMap > 0 and shownMap or nil
-    local hideIcons = shownMap and C_Map.GetMapDisplayInfo(shownMap)
+    local hideIcons = shownMap and C_Map.GetMapDisplayInfo and C_Map.GetMapDisplayInfo(shownMap)
     local nativeHidden = S.Public(hideIcons) and hideIcons == true
     self.hasPins = nil
     for index = 1, count do PaintMember(self, index, shownMap, nativeHidden) end

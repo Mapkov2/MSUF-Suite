@@ -12,42 +12,80 @@ local function Column(parent, width)
     return frame
 end
 
+local function AttachLayout(ctx, origin, ui, shared, position, paint)
+    local details, pairsOnPage = origin:GetParent(), ctx.previewLayouts or {}
+    ctx.previewLayouts, pairsOnPage[origin] = pairsOnPage, position
+    local button, reset
+    local function Refresh()
+        for frame, apply in pairs(pairsOnPage) do
+            if (frame ~= origin or not reset) and frame:IsVisible() then apply() end
+        end
+    end
+    if shared.PairLayoutButton then
+        button, reset = shared.PairLayoutButton(details, Refresh, paint)
+    else
+        button = shared.LayoutButton(details, Refresh, true)
+    end
+    button:SetPoint("TOPRIGHT", details, "TOPRIGHT", -54, -6)
+    if ui then ui.layoutButton = button end
+    origin:HookScript("OnShow", position)
+    return reset
+end
+
 function Columns.Build(ctx, details, width, resize, spec)
-    -- The page host stretches full-width descendants on resize. This origin leaves the two columns
-    -- under their own layout, including the sample's normal unscaled dimensions and hit targets.
-    local origin = Column(details, 1)
-    origin:SetPoint("TOPLEFT")
-    local settingsWidth = math.min(SETTINGS_WIDTH, width)
-    local side = width >= STACK_BELOW
+    -- The host resizes full-width descendants. Only the side-by-side editors
+    -- manage their own geometry, including the sample and its hit targets.
+    local origin = Column(details, spec.stacked and width or 1)
+    local shared = P.HM and P.HM.EditorShell
+    local header = shared and shared.PreviewFirst and 28 or 0
+    origin:SetPoint("TOPLEFT", details, "TOPLEFT", 0, -header)
+    local settingsWidth = spec.stacked and width or math.min(SETTINGS_WIDTH, width)
+    local side = not spec.stacked and width >= STACK_BELOW
     local previewWidth = side and width - settingsWidth or width
     local preview, settings = Column(origin, previewWidth), Column(origin, settingsWidth)
     preview:SetPoint("TOPLEFT")
     local previewBottom, ui = spec.preview(preview, TOP, previewWidth, side and SIDE_STAGE_HEIGHT)
     local settingsBottom
+    local reset
+    local function Paint(fraction)
+        preview:ClearAllPoints()
+        settings:ClearAllPoints()
+        if fraction > 0 and fraction < 1 then
+            local rest = 1 - fraction
+            preview:SetPoint("TOPLEFT", origin, "TOPLEFT", side and settingsWidth * rest or 0, side and 0 or settingsBottom * rest)
+            settings:SetPoint("TOPLEFT", origin, "TOPLEFT", side and previewWidth * fraction or 0, side and 0 or previewBottom * fraction)
+            return
+        end
+        local first = fraction == 1
+        local a, b = first and preview or settings, first and settings or preview
+        a:SetPoint("TOPLEFT", origin, "TOPLEFT", 0, 0)
+        if side then b:SetPoint("TOPLEFT", a, "TOPRIGHT", 0, 0)
+        else b:SetPoint("TOPLEFT", a, "BOTTOMLEFT", 0, 0) end
+    end
     local function Position()
         preview:SetHeight(math.max(1, -previewBottom))
-        settings:ClearAllPoints()
-        settings:SetPoint("TOPLEFT", origin, "TOPLEFT", side and previewWidth or 0, side and 0 or previewBottom)
+        if reset then reset() else Paint((header == 0 or shared.PreviewFirst()) and 1 or 0) end
     end
     local function Bottom()
-        if side then return math.min(previewBottom, settingsBottom) end
-        return previewBottom + settingsBottom
+        return (side and math.min(previewBottom, settingsBottom) or previewBottom + settingsBottom) - header
     end
     local function Resized(bottom)
         settingsBottom = bottom
         settings:SetHeight(math.max(1, -bottom))
         if resize then resize(Bottom()) end
     end
+    if header > 0 then reset = AttachLayout(ctx, origin, ui, shared, Position, Paint) end
     Position()
     settingsBottom = spec.settings(settings, TOP, settingsWidth, Resized, ui)
     settings:SetHeight(math.max(1, -settingsBottom))
     local function Reflow()
         local available = details:GetWidth()
         if available < 1 or math.abs(available - width) < 1 then return end
-        width, side = available, available >= STACK_BELOW
+        width, side = available, not spec.stacked and available >= STACK_BELOW
+        if spec.stacked then settings:SetWidth(width) end
         previewWidth = side and width - settingsWidth or width
         preview:SetWidth(previewWidth)
-        if ui then previewBottom = ui.ReflowPreview(previewWidth, side and SIDE_STAGE_HEIGHT) end
+        if ui and ui.ReflowPreview then previewBottom = ui.ReflowPreview(previewWidth, side and SIDE_STAGE_HEIGHT) end
         Position()
         if resize then resize(Bottom()) end
     end

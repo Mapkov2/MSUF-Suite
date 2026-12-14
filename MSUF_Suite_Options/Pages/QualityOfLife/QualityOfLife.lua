@@ -115,7 +115,9 @@ for id, spec in pairs(P.catalog) do
 end
 -- Edit Mode elements that exist only in one setup: the cursor's global
 -- cooldown circle is placed only while it stands on its own.
-local EDIT_READY = { cursorEffects = function() return P.Get("cursorEffects", "gcdDetached") == true end }
+local EDIT_READY = {
+    cursorEffects = function() return P.Get("cursorEffects", "showGCD") and P.Get("cursorEffects", "gcdDetached") end,
+}
 -- Search lands on each helper's Edit Mode entry (Menu/SearchActions.lua).
 P.QualityOfLifeEditElements = EDIT_ELEMENTS
 
@@ -248,10 +250,9 @@ local function RegisterFeatureRuleSearch(group, sectionId, entries, keywords, pr
     end
 end
 
-local function BuildIndicatorPreview(ctx, details, group, sectionId, width, y, keywords, resize, sections)
-    local bottom, ui = P.BuildQoLIndicatorPreview(ctx, details, group.id, width, y)
+local function BuildIndicatorSettings(ctx, details, group, sectionId, width, bottom, keywords, resize, sections, ui)
     local id = group.id
-    if id ~= "floatingCombatText" and id ~= "actionTracker" and not (ui and ui.editor) then return bottom, nil, ui end
+    if id ~= "floatingCombatText" and id ~= "actionTracker" and not (ui and ui.editor) then return bottom end
     local function Register(entries, prepare)
         RegisterFeatureRuleSearch(group, sectionId, entries, keywords, prepare)
     end
@@ -267,7 +268,7 @@ local function BuildIndicatorPreview(ctx, details, group, sectionId, width, y, k
         if ui then ui.prepareOpenTarget = function() select("layout") end end
         return settingsBottom, true
     end
-    return ui.editor.BuildProperties(ui, details, bottom, width - 32, page, sectionId, Register), nil, ui
+    return ui.editor.BuildProperties(ui, details, bottom, width - 32, page, sectionId, Register)
 end
 
 local function FeatureColors(details, group, sectionId, rules)
@@ -329,8 +330,7 @@ local function BuildSettingRows(ctx, details, group, sectionId, y, width, sectio
     return y
 end
 
--- The loot roll window and the minimal loot window: the preview on the left, the settings on the right
--- (QoLPreviewColumns.lua).
+-- Loot previews can run side by side. The other indicator editors need the full page width.
 local COLUMN_FEATURES = { lootRolls = true, lootWindow = true }
 
 local function BuildRollSettings(ctx, column, group, sectionId, width, y, keywords, section, resize)
@@ -355,15 +355,23 @@ end
 local function BuildPreviewColumns(ctx, details, group, sectionId, width, keywords, resize, sections)
     local id, page = group.id, V.GetFeaturePage(group)
     return P.QoLColumns.Build(ctx, details, width, resize, {
+        stacked = not COLUMN_FEATURES[id],
         preview = function(column, y, columnWidth, stageHeight)
+            if id == "glimmer" then
+                local warning = P.Text(column, "Needs Interact Key on in Blizzard's Controls settings for mouse and keyboard.",
+                    16, y, columnWidth - 32, P.T.colors.warning or P.T.colors.accent2)
+                y = y - math.max(16, math.ceil(warning:GetStringHeight() or 16)) - 10
+            end
             return P.BuildQoLIndicatorPreview(ctx, column, id, columnWidth, y, stageHeight)
         end,
         settings = function(column, y, columnWidth, onResize, ui)
             if id == "lootRolls" and #sections == 1 then
                 return BuildRollSettings(ctx, column, group, sectionId, columnWidth, y, keywords, sections[1], onResize)
             end
-            if not (ui and ui.editor and ui.editor.BuildSettings) then
-                return BuildSettingRows(ctx, column, group, sectionId, y, columnWidth, sections, keywords)
+            if not (ui and ui.editor and ui.editor.BuildSettings and COLUMN_FEATURES[id]) then
+                local bottom, complete = BuildIndicatorSettings(ctx, column, group, sectionId, columnWidth, y, keywords, onResize, sections, ui)
+                if complete then return bottom end
+                return BuildSettingRows(ctx, column, group, sectionId, bottom, columnWidth, sections, keywords, ui)
             end
             local function Register(entries, prepare)
                 RegisterFeatureRuleSearch(group, sectionId, entries, keywords, prepare)
@@ -383,20 +391,12 @@ local function BuildFeatureDetails(ctx, details, group, sectionId, width, sectio
     if not V.HasDetails(group, allRules) then return nil, 0 end
     details._msufSuiteSkipSummary = true
     AddFeatureHelp(details, group, sections)
-    if COLUMN_FEATURES[group.id] then
-        local bottom = BuildPreviewColumns(ctx, details, group, sectionId, width, keywords, resize, sections)
-        return bottom, math.max(72, -bottom + 12), FeatureColors(details, group, sectionId, allRules)
+    local y
+    if P.HasQoLIndicatorPreview(group.id) then
+        y = BuildPreviewColumns(ctx, details, group, sectionId, width, keywords, resize, sections)
+    else
+        y = BuildSettingRows(ctx, details, group, sectionId, -18, width, sections, keywords)
     end
-    local y = -18
-    if group.id == "glimmer" then
-        local warning = P.Text(details, "Needs Interact Key on in Blizzard's Controls settings for mouse and keyboard.",
-            16, y, width - 32, P.T.colors.warning or P.T.colors.accent2)
-        y = y - math.max(16, math.ceil(warning:GetStringHeight() or 16)) - 10
-    end
-    local settingsBuilt, preview
-    y, settingsBuilt, preview = BuildIndicatorPreview(ctx, details, group, sectionId, width, y, keywords, resize, sections)
-    if settingsBuilt then return y, math.max(72, -y + 12), FeatureColors(details, group, sectionId, allRules) end
-    y = BuildSettingRows(ctx, details, group, sectionId, y, width, sections, keywords, preview)
     return y, math.max(72, -y + 12), FeatureColors(details, group, sectionId, allRules)
 end
 

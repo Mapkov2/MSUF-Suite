@@ -20,6 +20,9 @@ B.Section("lootToastFilter", "filtered_loot", "Filtered Loot Notice", {
     B.Tooltip(B.String("itemGoals", "Loot goals by item ID and amount", "", 800),
         "Item ID:amount pairs separated by commas, for example 4304:20."),
     Bool("goalSound", "Play a sound when a loot goal is reached", true),
+    Number("displaySeconds", "Display time (seconds)", 5, 2, 20),
+    Number("fadeIn", "Fade in (seconds)", 0, 0, 2, .05),
+    Number("fadeOut", "Fade out (seconds)", 0, 0, 2, .05),
 })
 
 B.Module("threatMeter", {

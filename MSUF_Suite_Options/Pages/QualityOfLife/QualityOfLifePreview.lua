@@ -50,12 +50,16 @@ local function Target(ui, host, region, key, priority)
         handle = CreateFrame("Button", nil, host)
         handle:SetFrameLevel(host:GetFrameLevel() + 20 + priority)
         handle:EnableMouse(true)
-        handle:SetScript("OnClick", function() OpenTarget(ui, key) end)
+        handle.setting = key
+        handle:SetScript("OnClick", function()
+            P.PreviewInteraction.Pick(handle, ui.targets, function(target) OpenTarget(ui, target.setting) end)
+        end)
         handle:SetScript("OnEnter", function() P.PreviewInteraction.Outline(handle, true) end)
         handle:SetScript("OnLeave", function() P.PreviewInteraction.Outline(handle, false) end)
         handle:SetScript("OnHide", function() P.PreviewInteraction.Outline(handle, false) end)
         P.HM.SkipHistoryCheckpoint(handle)
         local rule = P.catalog[ui.id].rules[key]
+        handle._label = rule.label
         P.M.AddTooltip(handle, Tr(rule.label), nil, { hook = true })
         ui.targets[key] = handle
     end
@@ -216,6 +220,10 @@ end
 
 -- These sliders change the sample. Appearance controls edit the active profile and repaint the preview.
 -- stageHeight: a taller stage for a preview that has a column of its own (QoLPreviewColumns.lua).
+function P.HasQoLIndicatorPreview(id)
+    return id == "floatingCombatText" or EXPORTS[id] and not (RETAIL[id] and P.Suite.Client.isForever)
+end
+
 function P.BuildQoLIndicatorPreview(ctx, parent, id, width, y, stageHeight)
     if id == "floatingCombatText" then
         if K.Runtime("MSUF_Suite_QualityOfLife", "BuildFloatingCombatTextPreview") then
@@ -223,7 +231,7 @@ function P.BuildQoLIndicatorPreview(ctx, parent, id, width, y, stageHeight)
         end
         return y
     end
-    if not EXPORTS[id] or RETAIL[id] and P.Suite.Client.isForever then return y end
+    if not P.HasQoLIndicatorPreview(id) then return y end
     local editor = EDITORS[id] and P[EDITORS[id]] or nil
     local room = width - 32
 

@@ -9,21 +9,20 @@ NS.QoLVisualStyles = {
     [2] = { background = "151719", border = "575b58", accent = "b9ab86", text = "e9e9e4", muted = "b9bdb9" },
     [3] = { background = "14181b", border = "9f8960", accent = "d8b66a", text = "f4f3eb", muted = "d4dce2" },
     [4] = { background = "101010", border = "333333", accent = "e6ecf2", text = "f5f5f5", muted = "bfc4c9" },
-    [6] = { background = "181816", border = "a28655", accent = "efc67d", text = "f5e8cb", muted = "c9b99b" },
 }
+for _, style in ipairs(NS.PresetLootStyles or {}) do NS.QoLVisualStyles[style.look] = style end
 NS.QoLVisualStyles[5] = B.ClassPreset(NS.QoLVisualStyles[4], { border = "border", accent = "accent" })
 function NS.AddQoLVisualStyle(id, section, title)
     NS.SuiteCatalog[id].look = { key = "look", global = { 1, 2, 3, [5] = 4, [6] = 5 } }
     local styles = { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Clean Modern", "Class Style" }
-    if id == "lootWindow" or id == "lootRolls" or id == "combatPetStatus" then styles[6] = "Wayfarer" end
+    if id == "combatPetStatus" then styles[6] = "Wayfarer" end
+    if id == "lootWindow" or id == "lootRolls" or id == "lootToastFilter" then
+        for _, style in ipairs(NS.PresetLootStyles or {}) do styles[style.look] = style.label end
+    end
     B.Add(id, Choice("look", "Style", 1, styles), section, title)
 end
 
--- The text style of an on-screen list or window, as the Skyriding HUD offers
--- it (S.QoLStyleText applies it): the shared Build.TextStyle.
-function NS.AddQoLTextStyle(id, section, title, shadowOpacity)
-    B.TextStyle(id, section, title, shadowOpacity)
-end
+NS.AddQoLTextStyle = B.TextStyle
 
 -- This independent recent-cast display starts with a restrained game-like
 -- palette, regardless of the profile's global Suite look.
@@ -464,10 +463,10 @@ B.Section("cursorEffects", "cursor_when", "When to show", {
     Choice("castWhen", "Cast fill", 1, { "Always", "In combat", "Out of combat" }),
 })
 do
-    -- MSUF Edit Mode places the detached circle.
     local rules = NS.SuiteCatalog.cursorEffects.rules
-    rules.gcdPoint.hidden, rules.gcdX.hidden, rules.gcdY.hidden = true, true, true
-    rules.dotSize.enableKey, rules.castSpark.enableKey = "showDot", "showCast"
+    rules.gcdPoint.hidden, rules.gcdX.hidden, rules.gcdY.hidden = true, true, true -- Placed in Edit Mode.
+    rules.dotSize.enableKey, rules.castSpark.enableKey, rules.castWhen.enableKey = "showDot", "showCast", "showCast"
+    rules.gcdDetached.enableKey, rules.gcdWhen.enableKey = "showGCD", "showGCD"
     rules.gcdSize.enableKey, rules.gcdOpacity.enableKey = "gcdDetached", "gcdDetached"
 end
 NS.SuiteCatalog.cursorEffects.look = {
@@ -475,7 +474,7 @@ NS.SuiteCatalog.cursorEffects.look = {
     visualKeys = { color = true }, presets = {},
 }
 for index, palette in pairs(NS.QoLVisualStyles) do
-    if index ~= 5 then NS.SuiteCatalog.cursorEffects.look.presets[index] = { color = palette.accent } end
+    if index < 5 then NS.SuiteCatalog.cursorEffects.look.presets[index] = { color = palette.accent } end
 end
 NS.SuiteCatalog.cursorEffects.look.presets[6] = B.ClassPreset({ color = "e6ecf2" }, { color = "accent" })
 B.Add("cursorEffects", Choice("look", "Style", 5,
@@ -780,7 +779,7 @@ B.Section("lootVendorRules", "marked_sales", "Sell marked items", {
 })
 
 B.Module("combatLog", {
-    title = "Automatic combat logging",
+    title = "Automatic combat logging", available = function() return LoggingCombat ~= nil end,
     description = "Start the combat log in the instance types you choose.",
     optIn = true, automation = true, page = "suite_qualityOfLife",
 })
