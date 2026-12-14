@@ -34,12 +34,22 @@ local ZOOM_LAYOUT = NS.MinimapZoomLayout
 local ZOOM_RULES = NS.SuiteCatalog.minimap.rules
 local ZOOM_IN_Y, ZOOM_OUT_Y, ZOOM_X = 27, 2, -2
 local ZOOM_GAP = 16
-local function ZoomSize(frame, defaultHeight)
-    if not frame then return 17, defaultHeight end
-    local width, height = frame:GetWidth(), frame:GetHeight()
-    if not (NS.Finite(width) and NS.Finite(height) and width > 0 and height > 0) then return 17, defaultHeight end
-    local scale = frame.GetScale and frame:GetScale()
-    if not NS.Finite(scale) or scale <= 0 then scale = 1 end
+-- Scale each button against its original size, never the result of a previous layout.
+function Native.ButtonFactor(c, prefix)
+    return (c[prefix .. "Scale"] or 100) / 100
+end
+local zoomBase = setmetatable({}, { __mode = "k" })
+function Native.ZoomScale(c, frame, prefix)
+    local base = frame and zoomBase[frame]
+    if not base and frame then
+        local scale = frame.GetScale and frame:GetScale()
+        if NS.Finite(scale) and scale > 0 then base, zoomBase[frame] = scale, scale end
+    end
+    return (base or 1) * Native.ButtonFactor(c, prefix)
+end
+local function ZoomSize(frame, defaultHeight, scale)
+    local width, height = frame and frame:GetWidth(), frame and frame:GetHeight()
+    if not (NS.Finite(width) and NS.Finite(height) and width > 0 and height > 0) then width, height = 17, defaultHeight end
     return width * scale, height * scale
 end
 
@@ -50,8 +60,8 @@ end
 -- The native anchors use each button's bottom-right. Align their visual centers
 -- while keeping the center of the user's previous pair, including old offsets.
 function Native.ZoomOffsets(c, zoomIn, zoomOut)
-    local iw, ih = ZoomSize(zoomIn, 17)
-    local ow, oh = ZoomSize(zoomOut, 9)
+    local iw, ih = ZoomSize(zoomIn, 17, Native.ZoomScale(c, zoomIn, "zoomIn"))
+    local ow, oh = ZoomSize(zoomOut, 9, Native.ZoomScale(c, zoomOut, "zoomOut"))
     local ix, iy, ox, oy = c.zoomInX or 0, c.zoomInY or 0, c.zoomOutX or 0, c.zoomOutY or 0
     local layout = c.zoomLayout or ZOOM_LAYOUT.FREE
     if layout == ZOOM_LAYOUT.FREE then return ix, iy, ox, oy, iw, ih, ow, oh end

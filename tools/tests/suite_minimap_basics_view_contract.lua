@@ -116,8 +116,8 @@ local function Row(key)
     for _, row in ipairs(panel.rows) do if row.def.key == key then return row end end
 end
 
--- 1. Basics: at most eight controls per part; a part with more than 12 rows and some basics opens on
--- its Basics, every other part shows its settings as one page (owner rule 4, 2026-12-01).
+-- 1. At most eight basic controls. The host sets the row threshold for tabs.
+local splitRows = M.EditorShell and M.EditorShell.BasicLimit or 12
 local splitParts = 0
 for _, part in ipairs(Registry.PartsFor()) do
     local count = 0
@@ -137,7 +137,7 @@ for _, part in ipairs(Registry.PartsFor()) do
     if split then splitParts = splitParts + 1 end
     assert(current == shown.key and tab == (split and "basics" or "all"), "the list did not open " .. part.key
         .. (split and " on its Basics" or " as one settings page") .. " (" .. tostring(tab) .. ")")
-    assert(part.checklistParent or split == (Registry.Count(part) > 12 and count > 0) or Registry.Count(part) > 12,
+    assert(part.checklistParent or split == (Registry.Count(part) > splitRows and count > 0) or Registry.Count(part) > splitRows,
         part.key .. ": tabs although it has " .. Registry.Count(part) .. " rows")
 end
 assert(splitParts < #Registry.PartsFor(), "every part shows Basics | All settings")
@@ -171,6 +171,113 @@ do
     Refresh()
     assert(tracking.switch and tracking.switch.on == false, "the row did not follow the switch")
     assert(model.SetPresence(ui, tracking.def, true) and config.showTracking == true, "+ did not put the tracking button back")
+end
+-- Each native button has its own row. Multiple selection highlights each row
+-- and leaves the inspector on the most recent selection.
+do
+    assert(not Row("buttonRow"))
+    for _, key in ipairs({ "mail", "crafting", "tracking", "calendar" }) do
+        assert(Row(key).switch and not Row(key).def.parent, key .. " needs an independent row")
+    end
+    local old, day, shift = config.showCalendar, config.infoCalendarDay, env.IsShiftKeyDown
+    config.showCalendar, config.infoCalendarDay = true, false
+    Refresh()
+    local calendar = Row("calendar")
+    tracking:GetScript("OnClick")(tracking, "LeftButton")
+    env.IsShiftKeyDown = function() return true end
+    calendar:GetScript("OnClick")(calendar, "LeftButton")
+    env.IsShiftKeyDown = shift
+    Refresh()
+    assert(preview.group and tracking._selA > 0 and calendar._selA > 0 and Part() == "calendar", "group highlight")
+    -- Only Core 8 hosts offer the shared preview contrast controls.
+    if M.PreviewHelpers and M.PreviewHelpers.SmartPreview then
+        local cursor, held = env.GetCursorPosition, env.IsMouseButtonDown
+        local x, y = 120, 80
+        env.GetCursorPosition = function() return x, y end
+        env.IsMouseButtonDown = function() return true end
+        local lead = P.MinimapAdapter.HandleFor(preview, "tracking")
+        local second = P.MinimapAdapter.HandleFor(preview, "calendar")
+        local other = P.MinimapAdapter.HandleFor(preview, "mail")
+        local a, b = second:GetAlpha(), other:GetAlpha()
+        local methods = {}
+        for i, handle in ipairs({ lead, second, other }) do
+            methods[handle] = { rect = handle.GetRect, point = handle.GetPoint }
+            local left = 120 + 100 * (i - 1)
+            handle.GetRect = function(self)
+                local scale = self:GetEffectiveScale()
+                return left / scale, 80 / scale, 18 / scale, 18 / scale
+            end
+            handle.GetPoint = function(self, index) return unpack(self.points[index or 1]) end
+        end
+        lead:GetScript("OnMouseDown")(lead, "LeftButton")
+        x = x + 24
+        lead:GetScript("OnUpdate")(lead, .016)
+        local state = assert(preview.kit._smartPreview, "no contrast on group drag")
+        assert(state.active == lead and second:GetAlpha() == a, "moving selection faded")
+        assert(other:GetAlpha() < b, "unrelated button was not dimmed")
+        preview.kit:Cancel()
+        assert(not state.active and other:GetAlpha() == b, "cancel left an element faded")
+        local grips = { opts = {} }
+        P.PreviewInteraction.BeginResize(grips, lead)
+        assert(grips.smartOwner == preview.kit)
+        grips.smart.Update(grips.smartOwner, 0, 0, true)
+        assert(other:GetAlpha() < b, "resize did not use the same contrast")
+        grips.smart.End(grips.smartOwner)
+        assert(other:GetAlpha() == b, "resize lost the original alpha")
+        -- The upper button still receives mouse events when the user has
+        -- explicitly picked the lower button from the overlap menu.
+        calendar:GetScript("OnClick")(calendar, "LeftButton")
+        Refresh()
+        second.GetRect = lead.GetRect
+        local modifier = env.IsModifierKeyDown
+        env.IsModifierKeyDown = function() return false end
+        local menu, choices = P.AnchoredContextMenu, {}
+        P.AnchoredContextMenu = function(owner, build)
+            build(owner, { CreateTitle = function() end,
+                CreateRadio = function(_, label, _, action) choices[label] = action end })
+        end
+        local function Fire(button, script) button:GetScript(script)(button, "LeftButton") end
+        local function Exercise(source, picked, part)
+            x, y, choices = 124, 84, {}
+            Fire(source, "OnMouseDown")
+            Fire(source, "OnMouseUp")
+            Fire(source, "OnClick")
+            assert(choices[Tr(picked._label)], "missing stacked " .. part)()
+            Refresh()
+            assert(Part() == part and preview.kit:Selected() == picked, "wrong inspector " .. part)
+            local first, second = preview.kit.entries[source], preview.kit.entries[picked]
+            local ax, ay = first.read()
+            local bx = second.read()
+            local write = second.write
+            second.write = nil
+            Fire(source, "OnMouseDown")
+            assert(not preview.kit.drag, "read-only selection moved its neighbour")
+            Fire(source, "OnMouseUp")
+            second.write = write
+            Fire(source, "OnMouseDown")
+            assert(preview.kit.drag.entry.region == picked, "upper button intercepted " .. part)
+            x = x + 24
+            picked:GetScript("OnUpdate")(picked, .016)
+            Fire(source, "OnMouseUp")
+            Fire(source, "OnClick")
+            Refresh()
+            local sx, sy = first.read()
+            assert(sx == ax and sy == ay and second.read() ~= bx, "wrong button moved")
+            assert(not preview.kit.drag and not preview.kit.pickedDrag, "drag survived mouse up")
+            assert(Part() == part and preview.kit:Selected() == picked, "trailing click stole selection")
+        end
+        Exercise(lead, second, "calendar")
+        Exercise(second, lead, "tracking")
+        P.AnchoredContextMenu, env.IsModifierKeyDown = menu, modifier
+
+        for handle, saved in pairs(methods) do handle.GetRect, handle.GetPoint = saved.rect, saved.point end
+        env.GetCursorPosition, env.IsMouseButtonDown = cursor, held
+    end
+    calendar:GetScript("OnClick")(calendar, "LeftButton")
+    Refresh()
+    assert(not preview.group and tracking._selA == 0 and calendar._selA > 0, "return to one button")
+    config.showCalendar, config.infoCalendarDay = old, day
+    preview.ClearSelection()
 end
 -- A choice remembers its mode: Artwork back on returns to the style it had; the zoom buttons to their mode.
 config.styleTexture = Suite.MinimapStyleTexture.ARCANE_RING

@@ -37,7 +37,7 @@ function Data.Icons()
         { "dungeon", "Group finder", "dungeon", "dungeonButton", "blizzard", "groupfinder-eye-single" },
         { "queueStatus", "Queue status", "elements", "queueStatusEnabled", "blizzard", "groupfinder-eye-single", nil, "QueueStatus" },
         { "tracking", "Tracking", "elements", "showTracking", "blizzard", "ui-hud-minimap-tracking-up", "Interface\\Minimap\\Tracking\\None" },
-        { "calendar", "Calendar", "elements", "showCalendar", "blizzard", "ui-hud-minimap-calendar-up", "Interface\\Calendar\\UI-Calendar-Button" },
+        { "calendar", "Calendar", "elements", "showCalendar", "blizzard", MinimapStyle.calendarAtlas, "Interface\\Calendar\\UI-Calendar-Button" },
         { "mail", "Mail", "elements", "showMail", "blizzard", "ui-hud-minimap-mail-up", "Interface\\Minimap\\Tracking\\Mailbox" },
         { "crafting", "Crafting", "elements", "showCrafting", "blizzard", "UI-HUD-Minimap-CraftingOrder-Up", "Interface\\Icons\\INV_Hammer_20" },
         { "compartment", "Compartment", "elements", "showCompartment", "blizzard", "ui-hud-minimap-button", "Interface\\Buttons\\UI-OptionsButton" },
@@ -222,7 +222,8 @@ end
 ------------------------------------------------------------------ offsets
 -- Setting prefix of a preview element's X/Y offsets (nil: not movable).
 local function OffsetPrefix(key)
-    if not key or key == "externalEvent" then return nil end
+    if not key then return nil end
+    if key == "dayNight" then return "buttonDayNight" end
     if key == "infoWeatherIcon" then return "infoWeather" end
     if key:find("^info") then return key end
     if key == "folio" then return "landing" end
@@ -309,6 +310,7 @@ local function LayoutTextLabels(item, config, prefix, text, justify, width, size
     label:SetSize(width, (height + 8) * scale)
     label:SetJustifyH(justify)
     label:SetText(text)
+    if prefix == "infoLocation" then MinimapStyle.FitLocation(item, config, width, size, scale, StylePreviewText) end
 end
 
 local function PaintText(ui, config, item)
@@ -375,6 +377,7 @@ end
 -- hidden samples must not move the live row's buttons.
 local function IconWanted(config, spec, drawer, drawerShown)
     local key, nativeKey = spec[1], spec[8] or spec[2]
+    if key == "externalEvent" and config.showExternalEvent == false then return false end
     if key == "drawer" then
         return config.collectButtons and drawer ~= false and drawerShown ~= false and not Suite.MinimapButtonCollector()
     end
@@ -426,7 +429,7 @@ local function PaintDifficulty(ui, config, item, size)
     local button, parts, scale = item.button, item.button.previewNative, ui.art.scale
     local native, mode
     if S.MinimapDifficultyPreviewSource then native, mode = S.MinimapDifficultyPreviewSource() end
-    local nativeScale = (config.elementSize or RULES.elementSize.default) / 21
+    local nativeScale = size / (21 * scale)
     local mirrored = false
     if native and mode and mode.Background and mode.Border then
         local width, height = native:GetSize()
@@ -589,6 +592,9 @@ end
 local function PaintIcon(ui, config, item, size, index, single)
     local spec, button = item.spec, item.button
     local key, scale = spec[1], ui.art.scale
+    if key ~= "specialization" and key ~= "dungeon" and key ~= "queueStatus" then
+        size = size * Native.ButtonFactor(config, OffsetPrefix(key))
+    end
     button:SetSize(size, size)
     if key == "specialization" then
         PaintSpec(ui, config, item)
@@ -622,7 +628,23 @@ local function PaintIcon(ui, config, item, size, index, single)
         else
             RowPosition(button, ui.map, config.elementRow, index, config, scale, OffsetPrefix(key))
         end
-        PaintNativeIcon(item, frame, source, add, border, text, width, height, width and size / math.max(width, height), size, size)
+        local choice = key == "tracking" and config.trackingIcon or key == "calendar" and config.calendarIcon
+        if choice and choice > 1 then
+            local parts, symbol = button.previewNative, button.previewIcon
+            parts.add:Hide()
+            parts.border:Hide()
+            if parts.text then parts.text:Hide() end
+            item.backdrop:Hide()
+            symbol:ClearAllPoints()
+            symbol:SetAllPoints(button)
+            symbol:SetVertexColor(1, 1, 1, 1)
+            symbol:SetAlpha(1)
+            symbol:SetDesaturation(0)
+            Suite.MinimapStyle.PaintButtonSymbol(symbol, spec[2], choice)
+            symbol:Show()
+        else
+            PaintNativeIcon(item, frame, source, add, border, text, width, height, width and size / math.max(width, height), size, size)
+        end
     end
 end
 

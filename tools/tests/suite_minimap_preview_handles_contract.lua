@@ -56,6 +56,45 @@ assert(ui.state.layers == nil and ui.layerButtons == nil and ui.chips == nil, "t
 config.infoLocation, config.infoClock = true, true
 ui.body:Show()
 ui.Paint()
+do
+    local oldTracking, oldCalendar, day = config.showTracking, config.showCalendar, config.infoCalendarDay
+    config.showTracking, config.showCalendar, config.infoCalendarDay = true, true, false
+    local oldT, oldC = config.trackingIcon, config.calendarIcon
+    for _, key in ipairs({"trackingIcon", "calendarIcon"}) do
+        local rule = P.catalog.minimap.rules[key]
+        local choices = P.RuleRow("suite_minimap","minimap",rule).values
+        assert(#choices==5 and not choices[1].text:find("|T",1,true))
+        if key == "calendarIcon" then
+            assert(choices[1].text:find("|A:ui-hud-", 1, true), "missing native calendar preview")
+        end
+        for index=2,5 do
+            assert(choices[index].value==index and choices[index].text:find("MinimapSymbols.tga",1,true))
+        end
+    end
+    local oldStyle = config.stylePreset
+    for index=2,12 do
+        assert(P.Set("minimap","stylePreset",index))
+        local style=P.Suite.MinimapStylePresets[index]
+        assert(config.trackingIcon==style.trackingIcon and config.calendarIcon==style.calendarIcon)
+    end
+    assert(P.Set("minimap","trackingIcon",1))
+    assert(config.stylePreset==1 and config.calendarIcon==2, "independent icon selection")
+    assert(P.Set("minimap","stylePreset",oldStyle))
+    config.trackingIcon, config.calendarIcon = 3, 4
+    ui.Paint()
+    local count = 0
+    for _, item in ipairs(ui.iconItems) do
+        if item.spec[1]=="tracking" or item.spec[1]=="calendar" then
+            local icon = item.button.previewIcon
+            assert(icon.texture and icon.texture:find("MinimapSymbols.tga",1,true), item.spec[1])
+            count = count+1
+        end
+    end
+    assert(count==2)
+    config.trackingIcon, config.calendarIcon = oldT, oldC
+    config.showTracking, config.showCalendar, config.infoCalendarDay = oldTracking, oldCalendar, day
+    ui.Paint()
+end
 local function Item(name)
     for _, item in ipairs(ui.textItems) do if item.spec[1] == name then return item.button end end
     error("no text element " .. name)
@@ -81,6 +120,104 @@ end
 local function Pixels(widget, pixels) return pixels / (widget:GetEffectiveScale() * (ui.art.scale or 1)) end
 local function Round(value) return math.floor(value + 0.5) end
 
+-- Shift-click collects visible handles. A drag and arrow each write one batch.
+do
+    local previous, writes = P.SetMany, 0
+    P.SetMany = function(id, values) writes = writes + 1; return previous(id, values) end
+    local lx, ly, tx, ty = config.infoLocationX, config.infoLocationY, config.infoClockX, config.infoClockY
+    Script(location, "OnClick", "LeftButton")
+    shift = true
+    Press(clock, 0, 0)
+    Script(clock, "OnClick", "LeftButton")
+    shift = false
+    Press(location, 8, 4)
+    local dx, dy = Round(Pixels(location, 8)), Round(Pixels(location, 4))
+    assert(writes == 1 and config.infoClockX == tx + dx and config.infoLocationX == lx + dx
+        and config.infoClockY == ty + dy and config.infoLocationY == ly + dy, "Shift drag must move both with one write")
+    ui.kit:Nudge(1, 0)
+    assert(writes == 2 and config.infoClockX == tx + dx + 1 and config.infoLocationX == lx + dx + 1)
+    shift = true
+    Script(clock, "OnClick", "LeftButton")
+    shift = false
+    ui.kit:Nudge(1, 0)
+    assert(config.infoClockX == tx + dx + 1 and config.infoLocationX == lx + dx + 2, "Shift deselect")
+    local panel = ui.shell.elementPanel
+    local function Row(key)
+        for _, row in ipairs(panel.rows) do if row.def.key == key then return row end end
+        error(key)
+    end
+    local cr, lr = Row("clock"), Row("location")
+    local keys = panel.keys
+    panel.focused = true
+    panel.keys = { ClearFocus = function() panel.focused = false end }
+    shift = true
+    Script(cr, "OnClick", "LeftButton")
+    shift = false
+    assert(not panel.focused, "the preview needs the arrow keys after a list Shift-click")
+    panel.keys = keys
+    assert(panel.model.IsMarked(ui.shell, cr.def) and panel.model.IsMarked(ui.shell, lr.def), "list multi-selection")
+    local delta = config.infoLocationX - config.infoClockX
+    local before = config.infoClockX
+    Script(clock, "OnKeyDown", "RIGHT")
+    assert(config.infoClockX == before + 1 and config.infoLocationX == before + 1 + delta)
+    ui.kit:Nudge(10000, 0)
+    assert(config.infoLocationX - config.infoClockX == delta and config.infoLocationX > lx + dx + 2, "group clamping")
+    Script(cr, "OnClick", "LeftButton")
+    assert(not ui.group, "plain list click clears the group")
+    P.SetMany = previous
+    previous("minimap", { infoClockX = tx, infoClockY = ty, infoLocationX = lx, infoLocationY = ly })
+    ui.ClearSelection()
+end
+-- Exercise the icon handles and their live positions before mouse-up.
+do
+    local oldT, oldC, oldD = config.showTracking, config.showCalendar, config.infoCalendarDay
+    local tx, ax = config.buttonTrackingX, config.buttonCalendarX
+    config.showTracking, config.showCalendar, config.infoCalendarDay = true, true, false
+    ui.Paint()
+    local tracking, calendar = P.MinimapAdapter.HandleFor(ui, "tracking"), P.MinimapAdapter.HandleFor(ui, "calendar")
+    local function GetPoint(self, index) return unpack(self.points[index]) end
+    tracking.GetPoint, calendar.GetPoint = GetPoint, GetPoint
+    Script(tracking, "OnClick", "LeftButton")
+    shift = true
+    Script(calendar, "OnClick", "LeftButton")
+    shift = false
+    local sx, sy = tracking.points[1][4], calendar.points[1][4]
+    cx, cy = 100, 100
+    Script(tracking, "OnMouseDown", "LeftButton")
+    cx = 114
+    Script(tracking, "OnUpdate", .03)
+    local delta = tracking.points[1][4] - sx
+    assert(delta > 0 and math.abs(calendar.points[1][4] - sy - delta) < .001, "live button drag must move both")
+    assert(tx == config.buttonTrackingX and ax == config.buttonCalendarX, "movement must wait for release")
+    Script(tracking, "OnMouseUp", "LeftButton")
+    assert(config.buttonTrackingX ~= tx and config.buttonTrackingX - tx == config.buttonCalendarX - ax)
+    Script(tracking, "OnKeyDown", "ESCAPE")
+    assert(not ui.group)
+    tracking.GetPoint, calendar.GetPoint = nil, nil
+    config.showTracking, config.showCalendar, config.infoCalendarDay = oldT, oldC, oldD
+    config.buttonTrackingX, config.buttonCalendarX = tx, ax
+    ui.Paint()
+end
+-- The weather icon is a child of the text. Dragging either moves the same group.
+do
+    local old, display = config.infoWeather, config.infoWeatherDisplay
+    local wx, cx0 = config.infoWeatherX, config.infoClockX
+    config.infoWeather, config.infoWeatherDisplay = true, 3
+    ui.Paint()
+    local icon = ui.weatherIcon.handle
+    assert(icon:IsShown(), "test requires both weather elements")
+    Script(clock, "OnClick", "LeftButton")
+    shift = true
+    Script(icon, "OnClick", "LeftButton")
+    shift = false
+    Press(icon, 8, 0)
+    assert(ui.group and config.infoWeatherX ~= wx and config.infoWeatherX - wx == config.infoClockX - cx0,
+        "weather icon broke the group")
+    ui.ClearSelection()
+    config.infoWeather, config.infoWeatherDisplay = old, display
+    config.infoWeatherX, config.infoClockX = wx, cx0
+    ui.Paint()
+end
 ------------------------------------------------------------------ drag
 assert(location:GetScript("OnKeyDown") and location:GetScript("OnMouseDown") and location:GetScript("OnMouseUp")
     and location:GetScript("OnDragStart") and location:GetScript("OnDragStop") and location:GetScript("OnClick")
@@ -179,6 +316,12 @@ ui.body:Show()
 -- The map itself recenters after its drag and writes the map position.
 local map = ui.map
 local mx, my = config.x, config.y
+-- The map's screen anchor and offsets are edited together, even after selecting a text.
+Script(clock, "OnClick", "LeftButton")
+P.EditorRegistry.Module("minimap").nav.SelectPart("anchor", { view = true })
+assert(ui.shell.inspectedKey == "anchor" and ui.body._selectedHandle == map, "Anchor must select the map for X and Y")
+assert(ui.body.selectionX == mx and ui.body.selectionY == my, "Anchor did not populate map offsets")
+assert(config.x == mx and config.y == my, "selecting Anchor moved the map")
 Press(map, 10, 0)
 assert(config.x ~= mx or config.y ~= my, "dragging the map writes its position")
 assert(ui.body._selectedHandle == map, "dragging the map selects it")
@@ -243,4 +386,39 @@ for _, entry in ipairs(clicked) do
 end
 P.SetMany, P.M.SetPreviewArrowBindings, P.M.PreviewHelpers = setMany, setBindings, helpers
 clock.StartMoving, clock.StopMovingOrSizing, clock.EnableKeyboard = nil, nil, nil
+-- An initially disabled part has never had a selected handle to restore.
+local nav = P.EditorRegistry.Module("minimap").nav
+nav.SelectPart("map")
+config.infoClock = false
+ui.Paint()
+nav.SelectPart("clock")
+assert(not ui.body._selectedHandle and not clock:IsShown(), "a hidden clock took the selection")
+config.infoClock = true
+ui.Paint()
+assert(ui.body._selectedHandle == clock and ui.shell.inspectedKey == "clock", "enabling the clock must restore its fields")
+-- A merged part can come back as a different element in the same paint.
+config.infoCalendarDay, config.showCalendar = false, false
+ui.Paint()
+nav.SelectPart("calendar")
+config.showCalendar = true
+ui.Paint()
+assert(ui.body._selectedHandle and ui.body._selectedHandle.previewKey == "calendar", "calendar icon needs its own fields")
+config.infoCalendarDay, config.showCalendar = true, false
+ui.Paint()
+assert(ui.body._selectedHandle == Item("CalendarDay"), "switching the calendar to text must update the selection")
+config.styleGlow, config.styleGlowAlpha, config.styleGlowScale = true, 60, 130
+ui.Paint()
+nav.SelectPart("glow")
+local ring = assert(ui.body._selectedHandle, "missing glow")
+config.styleGlow = false
+ui.Paint()
+config.styleGlow = true
+ui.Paint()
+assert(ui.body._selectedHandle == ring, "the glow lost its size handle when enabled again")
+nav.SelectPart("map")
+local link = assert(ui.shell.inspector.actionChips.screenAnchor, "map size needs a shortcut to its screen anchor")
+assert(link:IsShown())
+Script(link, "OnClick", "LeftButton")
+assert(ui.shell.inspectedKey == "anchor" and not link:IsShown() and ui.body._selectedHandle == map,
+    "the shortcut should open the existing anchor grid and keep map fields active")
 print("minimap preview handles: drag, threshold, combat, keyboard steps, hover, selection, hide, click buttons and order checks passed")

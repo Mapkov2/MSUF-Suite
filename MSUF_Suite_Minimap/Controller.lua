@@ -28,7 +28,7 @@ local CATEGORIES = {
         "elementDistance", "borderSize", "borderColor", "borderClassColor", "stylePreset", "showCompartment" } },
     { name = "specialization", sections = { "specialization" }, extra = { "borderColor", "borderClassColor" } },
     -- Every information text and its tooltip settings.
-    { name = "texts", prefix = "info_", extra = { "borderSize", "borderColor", "borderClassColor", "showCalendar" } },
+    { name = "texts", prefix = "info_", extra = { "borderSize", "borderColor", "borderClassColor", "showCalendar", "calendarIcon" } },
 }
 MM.applyCategories = CATEGORIES
 -- A text on mouseover needs the hover catcher (Input.lua NeedsHover).

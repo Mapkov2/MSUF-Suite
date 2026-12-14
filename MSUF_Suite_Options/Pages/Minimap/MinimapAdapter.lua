@@ -25,6 +25,7 @@ local Adapter = {}
 P.MinimapAdapter = Adapter
 
 function Adapter.Proxy(proxy, rule)
+    if rule.key == "elementRow" then proxy.label = "Placement" end
     if rule.key == "trackingMouseover" then proxy.label = "On mouseover" end
 end
 
@@ -57,12 +58,13 @@ local function SizeEntry(handleKey, key)
 end
 
 -- The shown preview handle of a part: the one that moves or sizes the setting key, else its first shown handle.
-local function HandleFor(preview, part, key)
+function Adapter.HandleFor(preview, partKey, key)
     local first
     for _, handle in ipairs(preview.handles or {}) do
-        if PartOfHandle(handle.previewKey) == part.key and handle:IsShown() then
+        if PartOfHandle(handle.previewKey) == partKey and handle:IsShown() then
+            if not key then return handle end
             local xKey, yKey = P.MinimapPreviewData.OffsetKeys(handle.previewKey)
-            if key and (key == xKey or key == yKey or SizeEntry(handle.previewKey, key)) then return handle end
+            if key == xKey or key == yKey or SizeEntry(handle.previewKey, key) then return handle end
             first = first or handle
         end
     end
@@ -100,7 +102,7 @@ function Adapter.SelectInPreview(partKey, key, ui)
     local preview, part = Preview(ui), Registry().Part(partKey)
     if not (preview and part) or P.Combat() then return false end
     if key then ShowSample(preview, part, key) end
-    local handle = HandleFor(preview, part, key)
+    local handle = Adapter.HandleFor(preview, part.key, key)
     if not handle then return false end
     preview.SelectElement(handle, nil, true)
     local xKey, yKey = P.MinimapPreviewData.OffsetKeys(handle.previewKey)
@@ -111,8 +113,37 @@ function Adapter.SelectInPreview(partKey, key, ui)
     return true
 end
 
--- A part the preview draws as part of another one's element: the shadow is drawn by the border's rim.
-local DRAWN_BY = { shadow = "border" }
+local screenAnchor = { { id = "screenAnchor", label = "Screen anchor",
+    click = function() Module().nav.SelectPart("anchor", { view = true }) end } }
+function Adapter.Actions(part)
+    if part.key == "map" then return screenAnchor end
+end
+
+-- Keep the map's position fields active while choosing its screen anchor.
+function Adapter.ToggleSelection(ui, def)
+    local preview = Preview(ui)
+    local handle = preview and Adapter.HandleFor(preview, def.key)
+    return handle and P.MinimapPreviewTools.Toggle(preview, handle)
+end
+
+function Adapter.IsMarked(ui, def)
+    local preview = Preview(ui)
+    if not preview or not preview.group then return false end
+    for handle in pairs(preview.group) do
+        if PartOfHandle(handle.previewKey) == def.key then return true end
+    end
+    return false
+end
+
+function Adapter.SelectionHelp(ui, def)
+    local preview = Preview(ui)
+    local handle = preview and Adapter.HandleFor(preview, def.key)
+    if handle and P.MinimapPreviewTools.CanGroup(preview, handle) then
+        return Tr("Shift-click to select multiple elements, then drag them together.")
+    end
+end
+
+local DRAWN_BY = { shadow = "border", anchor = "map" }
 
 -- A list click or a search hit: the part's element is selected in the preview
 -- when it is drawn (the shell then shows the part in the inspector). A part with
@@ -120,23 +151,29 @@ local DRAWN_BY = { shadow = "border" }
 function Adapter.Select(ui, part)
     local preview = Preview(ui)
     if not preview or preview.syncing then return nil end
+    if preview.group then P.MinimapPreviewTools.ClearGroup(preview) end
     local own = part.key ~= Module().spec.global
-    local handle = own and HandleFor(preview, part, nil)
+    local handle = own and Adapter.HandleFor(preview, part.key)
     local host = own and not handle and DRAWN_BY[part.key]
-    handle = handle or host and HandleFor(preview, Registry().Part(host), nil)
+    handle = handle or host and Adapter.HandleFor(preview, host)
     local selected = preview.body._selectedHandle
     if handle ~= selected and (handle or selected) then
         preview.syncing = true
         preview.SelectElement(handle, nil, true)
         preview.syncing = nil
     end
-    if not handle then P.NamePreviewPart(preview.body, Module(), part.key) end
+    if not handle then
+        -- KeepSelection can then attach the fields on the first enable, too.
+        preview.suspendedSelection = own and part.handles[1] and part.key or nil
+        P.NamePreviewPart(preview.body, Module(), part.key)
+    end
     return nil
 end
 
 -- The view onto a list pick or a search hit (EditorNav opts.view), part nil: the whole minimap (MinimapPreview Focus).
 function Adapter.Focus(ui, part)
     local preview = Preview(ui)
+    if part and part.key == "anchor" then part = Registry().Part("map") end
     if preview then preview.Focus(part and part.key, part and ShownHandles(preview, part)) end
 end
 
@@ -150,7 +187,7 @@ end
 -- Hovering a list row outlines its element in the preview.
 function Adapter.Hover(ui, partKey, entering)
     local preview, part = Preview(ui), Registry().Part(partKey)
-    local handle = preview and part and HandleFor(preview, part, nil)
+    local handle = preview and part and Adapter.HandleFor(preview, part.key)
     if handle and handle._hoverFill then handle._hoverFill:SetShown(entering == true) end
 end
 
@@ -168,7 +205,7 @@ end
 
 ------------------------------------------------------------------ list state
 -- The old element keys the preview data and the blockers use.
-local ELEMENT_OF = { artwork = "ornament", plate = "backdrop", buttonRow = "externalEvent" }
+local ELEMENT_OF = { artwork = "ornament", plate = "backdrop" }
 -- A part that holds two elements ("Show as"): the switch that puts the second on, the second element, the first.
 local MERGED = { calendar = { "infoCalendarDay", "calendarDay", "calendar" },
     difficulty = { "infoDifficulty", "difficultyText", "difficulty" },
@@ -194,6 +231,7 @@ function Adapter.ReasonText(reason) return P.MinimapElements.ReasonText(reason) 
 
 -- The part the Suite adds itself (owner 2026-12-11): its name ends in "· Suite".
 function Adapter.PartLabel(part)
+    if part.key == "map" then return "Map size & shape" end
     if part.key == "specialization" then return Tr("%s · Suite", true):format(Tr(part.label)) end
 end
 
@@ -250,7 +288,7 @@ local WORDS = {
     durability = "armor repair gear", location = "zone subzone place area", weather = "climate forecast",
     tracking = "tracking menu", calendar = "date events day number text button", mail = "post inbox",
     crafting = "orders work order", difficulty = "instance flag heroic mythic dungeon raid text icon",
-    buttonRow = "event banner", queueStatus = "queue eye lfg group finder button dungeon",
+    externalEvent = "event banner", queueStatus = "queue eye lfg group finder button dungeon",
     zoom = "plus minus buttons scroll", folio = "expansion landing omnium shortcuts great vault journal map page",
     drawer = "drawer libdbicon collect addons compartment launchers",
     specialization = "spec loot menu",

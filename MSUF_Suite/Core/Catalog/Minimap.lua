@@ -13,7 +13,7 @@ B.Module("minimap", {
     cvars = { rotateMinimap = true },
     summary = "stylePreset size point hoverResize hoverWidth shape borderSize styleTexture styleScale styleGlow"
         .. " styleGlowAlpha styleBackdrop styleBackdropAlpha visibility rotate elementRow elementSize"
-        .. " showLanding landingIcon collectButtons drawerColumns",
+        .. " trackingIcon calendarIcon showLanding landingIcon collectButtons drawerColumns",
 })
 
 local id = "minimap"
@@ -217,6 +217,7 @@ NS.MinimapStyleTextureNames = { "None", "Arcane ring", "Ember ring", "Astral rin
 NS.MinimapStylePresetNames = { "Custom", "Clean", "Arcane", "Ember", "Astral", "Steel",
     "MSUF Forever", "Midnight Blue", "Midnight Dark", "Antique Map", "Clean Modern", "Class Style" }
 local clean = {
+    trackingIcon = 2, calendarIcon = 2,
     shape = NS.MinimapShape.SQUARE, borderSize = 1, borderColor = "000000", borderClassColor = false, borderAlpha = 100,
     outerBorderSize = 0, outerBorderGap = 4, outerBorderColor = "000000",
     shadowShown = true, shadowSize = 0, shadowColor = "000000", shadowAlpha = 45,
@@ -235,37 +236,37 @@ local function Preset(index, changes)
 end
 NS.MinimapStylePresets = {
     [2] = Preset(2),
-    [3] = Preset(3, { shape = 2, borderSize = 2, borderColor = "352458", shadowSize = 8,
+    [3] = Preset(3, { trackingIcon = 3, calendarIcon = 4, shape = 2, borderSize = 2, borderColor = "352458", shadowSize = 8,
         shadowColor = "6146b7", shadowAlpha = 60, styleTexture = 2, styleColor = "b7a4ff",
         styleScale = 124, styleGlow = true, styleGlowColor = "7151d5", styleGlowAlpha = 70,
         styleBackdrop = true, styleBackdropColor = "0b071b" }),
-    [4] = Preset(4, { shape = 2, borderSize = 2, borderColor = "6d2b16", shadowSize = 9,
+    [4] = Preset(4, { trackingIcon = 4, calendarIcon = 5, shape = 2, borderSize = 2, borderColor = "6d2b16", shadowSize = 9,
         shadowColor = "e45d23", shadowAlpha = 55, styleTexture = 3, styleColor = "ffc078",
         styleScale = 125, styleGlow = true, styleGlowColor = "ff691c", styleGlowAlpha = 64,
         styleBackdrop = true, styleBackdropColor = "1c0b08" }),
-    [5] = Preset(5, { shape = 2, borderSize = 1, borderColor = "1d506e", shadowSize = 10,
+    [5] = Preset(5, { trackingIcon = 3, calendarIcon = 5, shape = 2, borderSize = 1, borderColor = "1d506e", shadowSize = 10,
         shadowColor = "2686aa", shadowAlpha = 52, styleTexture = 4, styleColor = "a7e8ff",
         styleScale = 125, styleRotation = 6, styleGlow = true, styleGlowColor = "4ac1e9",
         styleGlowAlpha = 70, styleBackdrop = true, styleBackdropColor = "06131e" }),
-    [6] = Preset(6, { shape = 1, borderSize = 2, borderColor = "30424d", shadowSize = 7,
+    [6] = Preset(6, { trackingIcon = 5, calendarIcon = 3, shape = 1, borderSize = 2, borderColor = "30424d", shadowSize = 7,
         shadowColor = "172a39", shadowAlpha = 55, styleTexture = 5, styleColor = "c1d6df",
         styleScale = 118, styleGlow = true, styleGlowColor = "5a9eb8", styleGlowAlpha = 36,
         styleBackdrop = true, styleBackdropColor = "0c151b" }),
-    [7] = Preset(7, { shape = 1, borderSize = 1, borderColor = "9f8960", borderAlpha = 58,
+    [7] = Preset(7, { trackingIcon = 3, shape = 1, borderSize = 1, borderColor = "9f8960", borderAlpha = 58,
         shadowSize = 8, shadowColor = "14181b", shadowAlpha = 55,
         styleTexture = 1, styleGlow = true, styleGlowColor = "d8b66a", styleGlowAlpha = 20,
         styleGlowScale = 115, styleBackdrop = false }),
-    [8] = Preset(8, { shape = 1, borderSize = 1, borderColor = "41627a", borderAlpha = 78,
+    [8] = Preset(8, { trackingIcon = 4, calendarIcon = 3, shape = 1, borderSize = 1, borderColor = "41627a", borderAlpha = 78,
         shadowSize = 8, shadowColor = "0a1522", shadowAlpha = 54,
         styleGlow = true, styleGlowColor = "57c7df", styleGlowAlpha = 18,
         styleGlowScale = 115, styleBackdrop = true,
         styleBackdropColor = "0a1522", styleBackdropAlpha = 78 }),
-    [9] = Preset(9, { shape = 1, borderSize = 1, borderColor = "575b58", borderAlpha = 78,
+    [9] = Preset(9, { calendarIcon = 4, shape = 1, borderSize = 1, borderColor = "575b58", borderAlpha = 78,
         shadowSize = 8, shadowColor = "111315", shadowAlpha = 52,
         styleGlow = true, styleGlowColor = "b9ab86", styleGlowAlpha = 13,
         styleGlowScale = 115, styleBackdrop = true,
         styleBackdropColor = "151719", styleBackdropAlpha = 80 }),
-    [10] = Preset(10, { shape = 1, borderSize = 0, shadowSize = 0,
+    [10] = Preset(10, { trackingIcon = 3, calendarIcon = 3, shape = 1, borderSize = 0, shadowSize = 0,
         styleTexture = 7, styleScale = 130, styleX = 0, styleY = 0,
         stylePlacement = 1, styleBackdrop = false, styleGlow = false }),
     [11] = Preset(11, { shape = 1, borderSize = 1, borderColor = "333333", borderAlpha = 95,
@@ -275,7 +276,7 @@ NS.MinimapStylePresets = {
 NS.MinimapStylePresets[12] = B.ClassPreset(NS.MinimapStylePresets[11], {
     borderColor = "border", styleGlowColor = "accent",
 })
-NS.MinimapStylePresets[12].stylePreset = 12
+NS.MinimapStylePresets[12].stylePreset, NS.MinimapStylePresets[12].trackingIcon = 12, 5
 NS.MinimapStyleVisualKeys = {}
 for key in pairs(clean) do NS.MinimapStyleVisualKeys[key] = true end
 -- The global looks Midnight Blue, Midnight Dark and MSUF Forever are the
@@ -344,8 +345,11 @@ B.Add(id, Number("zoomGroupX", HORIZONTAL:format(zoomLabel), 0, -600, 600), "beh
 B.Add(id, Number("zoomGroupY", VERTICAL:format(zoomLabel), 0, -600, 600), "behavior")
 B.Section(id, "elements", "Blizzard buttons", {
     Bool("showTracking", "Tracking button", true),
+    Choice("trackingIcon", "Tracking icon", clean.trackingIcon, { "Blizzard", "Search", "Compass", "Location", "Target" }),
     Bool("trackingMouseover", "Show the tracking button only on mouseover", false),
     Bool("showCalendar", "Calendar button", true),
+    Choice("calendarIcon", "Calendar icon", clean.calendarIcon, { "Blizzard", "Calendar", "Clock", "Moon", "Star" }),
+    Bool("showExternalEvent", "External event", true),
     Bool("showDayNight", "Day/night indicator", false),
     Bool("showMail", "Mail indicator", true),
     Bool("showCrafting", "Crafting order indicator", true),
@@ -365,8 +369,9 @@ B.Section(id, "elements", "Blizzard buttons", {
 })
 -- Row placement remains the default. Each native button can then be moved
 -- independently in the preview without replacing Blizzard's click handler.
-for _, name in ipairs({ "Tracking", "Calendar", "Mail", "Crafting", "Compartment" }) do
-    local prefix, label = "button" .. name, NS.Text(name)
+for _, name in ipairs({ "Tracking", "Calendar", "Mail", "Crafting", "Compartment", "ExternalEvent", "DayNight" }) do
+    local prefix = "button" .. name
+    local label = NS.Text(name == "ExternalEvent" and "External event" or name == "DayNight" and "Day/night indicator" or name)
     B.Add(id, Number(prefix .. "X", HORIZONTAL:format(label), 0, -600, 600), "elements").category = "advanced"
     B.Add(id, Number(prefix .. "Y", VERTICAL:format(label), 0, -600, 600), "elements").category = "advanced"
 end
@@ -385,6 +390,17 @@ B.Section(id, "specialization", "Minimap specialization menu", {
     Number("specX", "Horizontal position", 0, -600, 600),
     Number("specY", "Vertical position", 0, -600, 600),
 })
+local function AddButtonScales()
+    -- Individual scales leave the layout pitch and saved default button size intact.
+    for _, prefix in ipairs({ "buttonTracking", "buttonCalendar", "buttonMail", "buttonCrafting", "buttonCompartment",
+        "buttonExternalEvent", "buttonDayNight", "difficultyButton", "drawer", "landing", "zoomIn", "zoomOut" }) do
+        local section = prefix == "drawer" and "addons" or prefix == "landing" and "landing"
+            or (prefix == "zoomIn" or prefix == "zoomOut") and "behavior" or "elements"
+        local rule = B.Add(id, Number(prefix .. "Scale", "Scale", 100, 50, 250), section)
+        if prefix:match("^button") then rule.enableKey = prefix:gsub("^button", "show") end
+    end
+end
+AddButtonScales()
 local drawerVisibility = Bool("drawerMouseover", "Drawer button visibility", false)
 drawerVisibility.choices = { "Always", "Mouseover" }
 B.Section(id, "addons", "Addon buttons", {
@@ -562,7 +578,9 @@ function NS.MinimapTextStyleValues(config, source)
     end
     return values
 end
-rules.showDayNight.hidden = not NS.Client.isForever or nil
+for _, key in ipairs({ "showDayNight", "buttonDayNightX", "buttonDayNightY", "buttonDayNightScale" }) do
+    rules[key].hidden = not NS.Client.isForever or nil
+end
 for _, key in ipairs({ "specButton", "specShowSpec", "specShowLoot", "specCorner", "specSize", "specX", "specY" }) do
     rules[key].hidden = NS.Client.isForever or nil
     if key ~= "specButton" then rules[key].enableKey = "specButton" end
@@ -570,7 +588,7 @@ end
 rules.specX.previewOnly, rules.specY.previewOnly = true, true
 -- WoW Forever has no expansion button on the minimap: its settings do nothing
 -- there (the editor registry drops them on Forever, code D1).
-for _, key in ipairs({ "showLanding", "landingIcon", "landingX", "landingY" }) do
+for _, key in ipairs({ "showLanding", "landingIcon", "landingX", "landingY", "landingScale" }) do
     rules[key].hidden = NS.Client.isForever or nil
 end
 if NS.Client.isForever then
@@ -608,7 +626,13 @@ rules.queueStatusSize.enableKey = "queueStatusEnabled"
 rules.queueStatusEnabled.disabledBy, rules.queueStatusSize.disabledBy = "dungeonButton", "dungeonButton"
 rules.landingIcon.requiresChoice = { key = "showLanding", values = { [1] = true, [2] = true } }
 rules.zoomLayout.requiresChoice = { key = "zoomButtons", values = { [1] = true, [2] = true } }
+rules.zoomInScale.requiresChoice, rules.zoomOutScale.requiresChoice = rules.zoomLayout.requiresChoice, rules.zoomLayout.requiresChoice
+rules.landingScale.requiresChoice = rules.landingIcon.requiresChoice
+rules.difficultyButtonScale.enableKey = "showDifficulty"
+rules.drawerScale.enableKey = "collectButtons"
 rules.trackingMouseover.enableKey = "showTracking"
+rules.trackingIcon.enableKey = "showTracking"
+rules.calendarIcon.enableKey = "showCalendar"
 rules.drawerKeep.hidden, rules.drawerHide.hidden = true, true
 for _, key in ipairs({ "drawerStyle", "drawerRow", "drawerButtonSize", "drawerColumns", "drawerList",
     "drawerMouseover", "drawerKeep", "drawerOpenOnHover", "drawerAutoClose", "drawerHide" }) do

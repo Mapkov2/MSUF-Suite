@@ -343,8 +343,8 @@ local function EnsureDrawer()
     MM.panel = panel
 end
 
-local function StyleDrawer(c)
-    toggle:SetSize(c.elementSize, c.elementSize)
+local function StyleDrawer(c, size)
+    toggle:SetSize(size, size)
     NS.MinimapStyle.PaintDrawerToggle(toggle.icon, c, toggle.highlight)
     local r, g, b = MM.BorderRGB()
     -- An opaque one-pixel outline inside the panel, in the border color.
@@ -466,17 +466,18 @@ function MM.LayoutDrawer()
     local level = panel:GetFrameLevel() + 2
     local count = CollectVisible(c, level)
     local start = c.drawerRow == c.elementRow and (MM.rowCount or 0) or 0
-    StyleDrawer(c)
+    local size = c.elementSize * NS.MinimapElements.ButtonFactor(c, "drawer")
+    StyleDrawer(c, size)
     if count == 1 and not c.drawerList then
         -- A single button goes straight onto the row; no toggle.
         toggle:Hide()
         ClosePanel()
-        single:SetSize(c.elementSize, c.elementSize)
+        single:SetSize(size, size)
         single:Show()
-        MM.Place(visible[1], single, "CENTER", single, "CENTER", 0, 0, MM.Fit(visible[1], c.elementSize), nil,
+        MM.Place(visible[1], single, "CENTER", single, "CENTER", 0, 0, MM.Fit(visible[1], size), nil,
             single:GetFrameLevel() + 1)
         rowItem[1] = single
-        MM.LayoutRow(c.drawerRow, rowItem, 1, c.elementSize, c.elementSpacing, c.elementDistance, start, "drawer")
+        MM.LayoutRow(c.drawerRow, rowItem, 1, size, c.elementSpacing, c.elementDistance, start, "drawer")
         return
     end
     single:Hide()
@@ -488,7 +489,7 @@ function MM.LayoutDrawer()
     end
     toggle:SetShown(ToggleShown(c))
     rowItem[1] = toggle
-    MM.LayoutRow(c.drawerRow, rowItem, 1, c.elementSize, c.elementSpacing, c.elementDistance, start, "drawer")
+    MM.LayoutRow(c.drawerRow, rowItem, 1, size, c.elementSpacing, c.elementDistance, start, "drawer")
     local anchor = PANEL_ANCHORS[c.drawerRow] or PANEL_ANCHORS[1]
     panel:ClearAllPoints()
     panel:SetPoint(anchor[1], toggle, anchor[2], anchor[3], anchor[4])

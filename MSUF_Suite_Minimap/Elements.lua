@@ -38,7 +38,7 @@ local SPECS = {
         frame = Native.Crafting,
     },
     { key = "Compartment", toggle = "showCompartment", frame = Native.Compartment },
-    { key = "ExternalEvent", frame = Native.ExternalEvent },
+    { key = "ExternalEvent", toggle = "showExternalEvent", frame = Native.ExternalEvent },
     DIFFICULTY,
     -- WoW Forever's landing refresh path fails with foreign placement; left alone there.
     {
@@ -212,7 +212,7 @@ local function Slot(key)
     slot:EnableMouse(false)
     slot:SetSize(1, 1)
     -- Settings prefix of the row offsets (MM.LayoutRow).
-    if key ~= "ExternalEvent" then slot.minimapOffsetKey = "button" .. key end
+    slot.minimapOffsetKey = "button" .. key
     -- Blizzard's mail and crafting indicators call their parent's Layout().
     slot.Layout = RowsChanged
     slots[key] = slot
@@ -230,6 +230,7 @@ local function Own(frame, parent, point, relative, relativePoint, x, y, scale)
     if frame and MM.Place(frame, parent, point, relative, relativePoint, x, y, scale, nil, MM.mapLevel + 15) then
         mine[frame] = true
         Watch(frame)
+        return true
     end
 end
 local function Park(frame)
@@ -296,7 +297,8 @@ local function LayoutDiel(c)
     -- Cancel only the Suite host's scale, like Blizzard cancels its container.
     local scale, uiScale = MM.host:GetEffectiveScale(), UIParent:GetEffectiveScale()
     if not Finite(scale) or scale <= 0 or not Finite(uiScale) or uiScale <= 0 then return end
-    Own(ring, MM.host, "CENTER", MM.host, "CENTER", MM.Snap(ux * reach), MM.Snap(uy * reach), uiScale / scale)
+    local x, y = ux * reach + (c.buttonDayNightX or 0), uy * reach + (c.buttonDayNightY or 0)
+    Own(ring, MM.host, "CENTER", MM.host, "CENTER", MM.Snap(x), MM.Snap(y), uiScale / scale * Native.ButtonFactor(c, "buttonDayNight"))
     -- The living sky inside the ring (DielSky.lua); on for now, no setting yet.
     MM.ShowDielSky(ring)
 end
@@ -317,7 +319,7 @@ end
 function MM.LayoutRow(mode, frames, count, size, spacing, distance, start, extentKey)
     local row, host, pixel = ROWS[mode] or ROWS[1], MM.host, MM.Pixel()
     local out = MM.Snap(distance + M.config.borderSize * pixel, pixel)
-    local step = MM.Snap(size + spacing, pixel)
+    local step = MM.Snap(MM.Snap(M.config.elementSize, pixel) + spacing, pixel)
     local combat = NS.IsCombatLocked()
     local reach = (start + count) > 0 and math.max(0, out + size) or 0
     local left, right = row[3] < 0 and reach or 0, row[3] > 0 and reach or 0
@@ -339,7 +341,9 @@ function MM.LayoutRow(mode, frames, count, size, spacing, distance, start, exten
             frame:ClearAllPoints()
             frame:SetPoint(row[1], host, row[2], x, y)
         end
-        if (dx ~= 0 or dy ~= 0) and MM.width and MM.height then
+        local buttonSize = frame.minimapButtonSize or size
+        if (dx ~= 0 or dy ~= 0 or buttonSize ~= size) and MM.width and MM.height then
+            local size = buttonSize
             local cx = PointX(row[2], MM.width) + x - PointX(row[1], size)
             local cy = PointY(row[2], MM.height) + y - PointY(row[1], size)
             left = math.max(left, -MM.width / 2 - (cx - size / 2))
@@ -405,6 +409,34 @@ local function RefreshMailArtwork(slot)
     mailFallback:Show()
 end
 
+-- Only the decoration is ours. The native button remains the input target.
+local function ButtonArt(slot, key, choice, shown)
+    local badge = slot.symbolBadge
+    if not shown or choice <= 1 then
+        if badge then badge:Hide() end
+        return
+    end
+    if not badge then
+        badge = S.CreateFrame("Frame", nil, slot)
+        badge:EnableMouse(false)
+        badge:SetAllPoints(slot)
+        badge.icon = S.CreateTexture(badge, nil, "OVERLAY")
+        badge.icon:SetAllPoints(badge)
+        slot.symbolBadge = badge
+    end
+    badge:SetFrameLevel(MM.mapLevel + 18)
+    NS.MinimapStyle.PaintButtonSymbol(badge.icon, key, choice)
+    badge.icon:SetShown(key ~= "Calendar" or not MM.pendingInvite)
+    badge:Show()
+end
+
+-- Let the native invitation artwork and its glow take precedence.
+function MM.CalendarInvite(pending)
+    MM.pendingInvite = pending
+    local badge = slots.Calendar and slots.Calendar.symbolBadge
+    if badge then badge.icon:SetShown(not pending) end
+end
+
 local function RevealTracking()
     local slot = slots.Tracking
     if not M.active or not slot or Locked(slot) then return end
@@ -467,7 +499,7 @@ end
 local function PlaceCorner(spec, c, frame)
     local slot, corner = Slot(spec.key), spec.corner
     if Locked(slot) then return end
-    local scale = c.elementSize / BASE_SIZE
+    local scale = c.elementSize / BASE_SIZE * Native.ButtonFactor(c, spec.key == "Landing" and "landing" or "difficultyButton")
     local inset = corner == "TOPRIGHT" and -2 or 2
     local x = inset + (spec.key == "Landing" and c.landingX or c.difficultyButtonX or 0)
     local y = inset + (spec.key == "Landing" and c.landingY or c.difficultyButtonY or 0)
@@ -506,9 +538,21 @@ function MM.LayoutElements()
             local shown = frame:IsShown()
             shown = not S.Public(shown) or shown
             if not Locked(slot) then
+                local size = MM.Snap(c.elementSize * Native.ButtonFactor(c, slot.minimapOffsetKey), MM.Pixel())
+                slot.minimapButtonSize = size
                 slot:SetSize(size, size)
                 if spec.key ~= "Tracking" then slot:Show() end
-                Own(frame, slot, "CENTER", slot, "CENTER", 0, 0, Fit(frame, size))
+                local tracking = spec.key == "Tracking"
+                local choice = tracking and c.trackingIcon or spec.key == "Calendar" and c.calendarIcon
+                local scale = Fit(frame, size)
+                -- The actual tracking button can be larger than its container.
+                if tracking and choice and choice > 1 and MM.Usable(frame.Button) then
+                    scale = math.min(scale, Fit(frame.Button, size))
+                end
+                local placed = Own(frame, slot, "CENTER", slot, "CENTER", 0, 0, scale)
+                if tracking or spec.key == "Calendar" then
+                    ButtonArt(slot, spec.key, choice or 1, shown and placed)
+                end
                 if not shown then
                     -- Kept shown so Blizzard's later Show still fires OnShow.
                     slot:ClearAllPoints()
@@ -564,6 +608,7 @@ end
 
 function MM.ReleaseElements()
     ObserveTracking()
+    MM.pendingInvite = nil
     if landingBadge then landingBadge:Hide() end
     if mailFallback then mailFallback:Hide() end
     MM.HideDielSky()

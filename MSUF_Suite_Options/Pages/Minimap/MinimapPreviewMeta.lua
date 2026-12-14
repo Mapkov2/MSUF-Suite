@@ -16,7 +16,6 @@ local _, P = ...
 --            only in that preview sample (default otherwise); display: only while
 --            infoWeatherDisplay is one of these values. A size with a width beside it
 --            takes the corner grips, the width the side grips (texts).
---   shared   the resize writes a setting other handles share (the button row)
 --   grow     where a resize grows from: CENTER (both sides, no X/Y write),
 --            "anchor:<key>" (away from the anchor point the setting names),
 --            "row" (along the button row, MinimapRowGeometry)
@@ -26,14 +25,14 @@ local Meta = {}
 P.MinimapPreviewMeta = Meta
 Meta.LIMITS = "catalog" -- P.catalog.minimap.rules[key].min / .max / .step
 
-local ROW = "elementSize"
 local function Text(name, part)
     local prefix = "info" .. name
     return { part = part, move = { prefix .. "X", prefix .. "Y" }, grow = "anchor:" .. prefix .. "Anchor",
         resize = { { "width", prefix .. "Width" }, { "size", prefix .. "Size", font = true } } }
 end
-local function RowButton(part, prefix)
-    return { part = part, move = { prefix .. "X", prefix .. "Y" }, resize = { { "size", ROW } }, shared = true, grow = "row" }
+local function Button(part, prefix, grow, client)
+    return { part = part, move = { prefix .. "X", prefix .. "Y" }, client = client,
+        resize = { { "size", prefix .. "Scale", percent = true } }, grow = grow or "row" }
 end
 local function Edge()
     return { part = "artwork", move = { "styleX", "styleY" }, resize = { { "size", "styleScale", percent = true } }, grow = "CENTER",
@@ -68,27 +67,26 @@ Meta.HANDLES = {
             { "size", "infoWeatherIconSize", display = "2" } } },
     infoWeatherIcon = { part = "weather", move = { "infoWeatherX", "infoWeatherY" }, grow = "LEFT",
         resize = { { "size", "infoWeatherIconSize", display = "3" } } },
-    externalEvent = { part = "buttonRow", resize = { { "size", ROW } }, shared = true, grow = "row" },
-    tracking = RowButton("tracking", "buttonTracking"),
-    calendar = RowButton("calendar", "buttonCalendar"),
-    mail = RowButton("mail", "buttonMail"),
-    crafting = RowButton("crafting", "buttonCrafting"),
-    compartment = RowButton("drawer", "buttonCompartment"),
-    drawer = RowButton("drawer", "drawer"),
-    difficulty = { part = "difficulty", move = { "difficultyButtonX", "difficultyButtonY" }, resize = { { "size", ROW } },
-        shared = true, grow = "TOPRIGHT" },
+    externalEvent = Button("externalEvent", "buttonExternalEvent"),
+    tracking = Button("tracking", "buttonTracking"),
+    calendar = Button("calendar", "buttonCalendar"),
+    mail = Button("mail", "buttonMail"),
+    crafting = Button("crafting", "buttonCrafting"),
+    compartment = Button("drawer", "buttonCompartment"),
+    drawer = Button("drawer", "drawer"),
+    difficulty = Button("difficulty", "difficultyButton", "TOPRIGHT"),
     queueStatus = { part = "queueStatus", move = { "queueStatusX", "queueStatusY" }, resize = { { "size", "queueStatusSize" } },
         grow = "CENTER" },
-    zoomIn = { part = "zoom", move = { "zoomInX", "zoomInY" } },
-    zoomOut = { part = "zoom", move = { "zoomOutX", "zoomOutY" } },
+    zoomIn = Button("zoom", "zoomIn", "BOTTOMRIGHT"),
+    zoomOut = Button("zoom", "zoomOut", "BOTTOMRIGHT"),
     zoomGroup = { part = "zoom", move = { "zoomGroupX", "zoomGroupY" } },
     dungeon = { part = "queueStatus", move = { "dungeonX", "dungeonY" }, grow = "anchor:dungeonAnchor",
         resize = { { "width", "dungeonWidth" }, { "height", "dungeonHeight" } } },
-    folio = { part = "folio", move = { "landingX", "landingY" }, client = "retail" },
+    folio = Button("folio", "landing", "BOTTOMLEFT", "retail"),
     specialization = { part = "specialization", move = { "specX", "specY" }, resize = { { "size", "specSize" } },
         grow = "anchor:specCorner", client = "retail" },
     -- Forever's day/night ring on the rim (MSUF_Suite_Minimap/Elements.lua LayoutDiel; Blizzard places it).
-    dayNight = { part = "dayNight", client = "forever" },
+    dayNight = Button("dayNight", "buttonDayNight", "CENTER", "forever"),
 }
 
 -- The samples of the preview (the toolbar's sample buttons): the default one

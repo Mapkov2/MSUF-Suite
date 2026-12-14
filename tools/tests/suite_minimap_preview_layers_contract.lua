@@ -209,6 +209,7 @@ do
     -- The row compartment and calendar: the addon drawer would hold the one,
     -- the calendar day text (all texts are on above) would replace the other.
     config.collectButtons, config.infoCalendarDay = false, false
+    config.trackingIcon, config.calendarIcon = 1, 1 -- Exercise the native texture and hover layers.
     config.showCrafting, config.showDifficulty, config.infoDifficulty = true,true,false
     config.zoomButtons = P.Suite.MinimapZoomButtons.ALWAYS
     ui.Paint()
@@ -276,7 +277,7 @@ do
     assert(eventButton.previewIconMask:GetWidth() == eventButton:GetWidth() - 2 * inset,
         "compact fallback event mask has the wrong size")
     external.GetWidth = function() return 32 end
-    assert(P.MinimapPreviewData.OffsetKeys("externalEvent") == nil, "event preview introduced unregistered offsets")
+    assert(P.MinimapPreviewData.OffsetKeys("externalEvent") == "buttonExternalEventX", "event button needs independent offsets")
     local drawerSource = P.S.MinimapDrawerPreviewSource
     config.collectButtons = true
     local single = Frame(20, 20)

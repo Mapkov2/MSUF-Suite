@@ -46,6 +46,12 @@ for _,flavor in ipairs({"Mainline","Forever"}) do
     assert(W.M.infoEntries.Location.button.height==W.config.infoLocationSize*2+8,"combined title did not reserve two lines")
     assert(W.S.SetMany("minimap",{infoLocationSource=3,infoLocationBelow=true}))
     assert(W.M.infoEntries.Location.button.height==W.config.infoLocationSize+8,"subzone-only retained two-line height")
+    assert(W.S.SetMany("minimap",{infoLocationSource=2,infoLocationSize=12,infoLocationWidth=110}))
+    local title = W.M.infoEntries.Location.label
+    zone="The Hinterlands of the Eastern Kingdoms"; W.Event("ZONE_CHANGED")
+    assert(title.font[2] == 8 and title.wrapWords, "long map title was clipped at full size")
+    zone="Wetlands"; W.Event("ZONE_CHANGED")
+    assert(title.font[2] == 12 and not title.wrapWords, "short map title retained the overflow style")
     assert(W.S.Set("minimap","dungeonButton",false) and not b:IsShown(),"disabled tile stayed visible")
     assert(W.S.Set("minimap","dungeonButton",true) and b:IsShown(),"tile did not reappear")
 end

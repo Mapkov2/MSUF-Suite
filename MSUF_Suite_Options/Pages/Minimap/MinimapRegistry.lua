@@ -32,6 +32,7 @@ local LIST_GROUPS = {
     { id = "buttons", title = "Buttons" },
 }
 local GROUP_TITLES = {
+    "buttons", "Buttons",
     "outerFrame", "Outer frame",
     "rightClick", "Right-click menu - Suite",
     "hover", "Hover details",
@@ -49,7 +50,9 @@ local function LegacySections() return {
     addons = "drawer shown",
     behavior = "map mouseZoom",
     dungeon = "queueStatus shown",
-    elements = "buttonRow size",
+    elements = "minimap buttons",
+    buttonRow_size = "minimap buttons",
+    buttonRow_shown = "minimap buttons",
     hover_size = "map size",
     info_calendarday = "calendar shown",
     info_clock = "clock shown",
@@ -79,6 +82,10 @@ local function LegacySections() return {
 } end
 -- The preview's exact X/Y targets (suite_minimap_preview_offset_<key>) land on the part's size and position.
 local function LegacyOffsets() return {
+    preview_offset_buttonExternalEventX = "externalEvent shown",
+    preview_offset_buttonExternalEventY = "externalEvent shown",
+    preview_offset_buttonDayNightX = "dayNight shown",
+    preview_offset_buttonDayNightY = "dayNight shown",
     preview_offset_buttonCalendarX = "calendar shown",
     preview_offset_buttonCalendarY = "calendar shown",
     preview_offset_buttonCompartmentX = "drawer shown",
@@ -133,7 +140,7 @@ local function LegacyOffsets() return {
 -- Settings left out: { code, user-facing reason, keys..., client = the client it is dropped on }.
 local function DroppedTable() return {
     { "D1", "WoW Forever has no expansion button on the minimap, so these settings do nothing there.", client = "forever",
-        "showLanding landingIcon landingX landingY",
+        "showLanding landingIcon landingX landingY landingScale",
     },
 } end
 -- Conditions a setting works under (its hint field holds the code).
@@ -165,6 +172,6 @@ P.EditorShell.Register("minimap", {
     feeds = { "mapLandingShortcuts" },
     -- Element keys of the old element list (favourites, menu state) -> today's parts.
     retired = { addons = "drawer", backdrop = "plate", calendarDay = "calendar", compartment = "drawer", compass = "map",
-        difficultyText = "difficulty", dungeon = "queueStatus", externalEvent = "buttonRow", north = "map", ornament = "artwork",
+        difficultyText = "difficulty", dungeon = "queueStatus", buttonRow = "minimap", north = "map", ornament = "artwork",
         player = "map", outerBorder = "border", landingShortcuts = "folio" },
 }, P.MinimapAdapter)

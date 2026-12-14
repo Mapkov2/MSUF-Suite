@@ -350,6 +350,11 @@ do
     -- Blizzard's zoom buttons live in the suite holder; their clicks re-arm the reset.
     local zoomIn, zoomOut = map.ZoomIn, map.ZoomOut
     check(zoomIn:GetParent() == holder and zoomOut:GetParent() == holder and zoomIn.shown and zoomOut.shown, "zoom buttons adopted")
+    local scaleIn, scaleOut = zoomIn:GetScale(), zoomOut:GetScale()
+    assert(S.Set("minimap", "zoomInScale", 150))
+    check(zoomIn:GetScale() == scaleIn * 1.5 and zoomOut:GetScale() == scaleOut, "independent zoom scale")
+    assert(S.Set("minimap", "zoomInScale", 100))
+    check(zoomIn:GetScale() == scaleIn, "zoom scale must not compound")
     local minus
     for _, child in ipairs({ holder:GetChildren() }) do
         if child.kind == "Frame" and select(2, child:GetPoint(1)) == zoomOut then minus = child end

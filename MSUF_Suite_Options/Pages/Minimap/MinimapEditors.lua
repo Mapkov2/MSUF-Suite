@@ -25,7 +25,7 @@ local STYLE_PRESETS = {
 local PRESET_GAP, TILE_HEIGHT, TILE_STEP = 7, 55, 62
 
 -- A tall preset tile: the style's border art as a swatch above its name.
-local function PresetButton(body, spec, index, width)
+local function PresetButton(body, spec, width)
     local button = T.Button(body, spec[2], width, TILE_HEIGHT)
     local label = HM.GetControlLabel(button)
     if label then
@@ -36,8 +36,16 @@ local function PresetButton(body, spec, index, width)
     local preset = Suite.MinimapStylePresets[spec[1]]
     local path = preset and Suite.MinimapStyle.paths[preset.styleTexture]
     local swatch = button:CreateTexture(nil, "ARTWORK")
-    swatch:SetPoint("CENTER", button, "CENTER", 0, 10)
-    swatch:SetSize(index == 1 and 17 or 24, index == 1 and 17 or 24)
+    swatch:SetPoint("CENTER", button, "CENTER", -21, 10)
+    swatch:SetSize(path and 24 or 16, path and 24 or 16)
+    local function Symbol(key, choice, x)
+        local icon = button:CreateTexture(nil, "ARTWORK")
+        icon:SetPoint("CENTER", button, "CENTER", x, 10)
+        icon:SetSize(18, 18)
+        Suite.MinimapStyle.PaintButtonSymbol(icon, key, choice)
+    end
+    Symbol("Tracking", preset.trackingIcon, 3)
+    Symbol("Calendar", preset.calendarIcon, 24)
     swatch:SetTexture(path or "Interface\\Buttons\\WHITE8X8")
     local r, g, blue = P.RGB(spec[3])
     swatch:SetVertexColor(r, g, blue, 1)
@@ -60,7 +68,7 @@ function Editors.presetTiles(env, row, spec)
     local tileWidth = math.floor((width - PRESET_GAP * (columns - 1)) / columns)
     local buttons = {}
     for index, preset in ipairs(STYLE_PRESETS) do
-        local button = PresetButton(row.frame, preset, index, tileWidth)
+        local button = PresetButton(row.frame, preset, tileWidth)
         button:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16 + ((index - 1) % columns) * (tileWidth + PRESET_GAP),
             y - math.floor((index - 1) / columns) * TILE_STEP)
         buttons[index], row.widgets[#row.widgets + 1] = button, button

@@ -166,7 +166,8 @@ local function BuildDayNight(ui)
     holder:SetPoint("CENTER", ring, "CENTER")
     ring.holder = holder
     HoverFill(ring)
-    SelectOnly(ui, ring, "dayNight", "Day/night indicator")
+    ui.BindHandle(ring, "dayNight", "Day/night indicator")
+    ui.AddHandle(ring, "dayNight")
     ring:Hide()
     holder:Hide()
     ui.dayNight = ring
@@ -202,15 +203,16 @@ local function PaintDayNight(ui, config)
     if not shown then return end
     local art, scale = ui.art, ui.art.scale or 1
     local width = AtlasWidth(Sky.RING_ATLAS, 52)
-    ring:SetSize(width * scale, width * scale)
+    local factor = Suite.MinimapElements.ButtonFactor(config, "buttonDayNight")
+    ring:SetSize(width * scale * factor, width * scale * factor)
     ring.holder:SetSize(width, width)
-    ring.holder:SetScale(scale)
+    ring.holder:SetScale(scale * factor)
     local length = math.sqrt(DIEL_X * DIEL_X + DIEL_Y * DIEL_Y)
     local ux, uy = DIEL_X / length, DIEL_Y / length
     local round = config.shape == Suite.MinimapShape.CIRCLE
     local reach = round and art.width / 2 or math.min(art.width / 2 / ux, art.height / 2 / uy)
     ring:ClearAllPoints()
-    ring:SetPoint("CENTER", ui.map, "CENTER", ux * reach, uy * reach)
+    ring:SetPoint("CENTER", ui.map, "CENTER", ux * reach + config.buttonDayNightX * scale, uy * reach + config.buttonDayNightY * scale)
     -- As the runtime: a new size or weather lays the weather again and repaints; else the minute decides.
     local sky = ring.sky or BuildSky(ring)
     local resized = Sky.Size(sky, ring.holder)

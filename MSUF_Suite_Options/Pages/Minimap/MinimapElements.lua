@@ -43,7 +43,7 @@ Elements.LIST = {
     { key = "crafting", group = "blizzard", presence = Bool("showCrafting") },
     { key = "compartment", group = "blizzard", presence = Bool("showCompartment") },
     { key = "difficulty", group = "blizzard", presence = Bool("showDifficulty") },
-    { key = "externalEvent", group = "blizzard" },
+    { key = "externalEvent", group = "blizzard", presence = Bool("showExternalEvent") },
     { key = "queueStatus", group = "blizzard", presence = Bool("queueStatusEnabled") },
     { key = "dungeon", group = "blizzard", presence = Bool("dungeonButton") },
     { key = "zoom", group = "blizzard", presence = Choice("zoomButtons", Suite.MinimapZoomButtons.HIDE) },

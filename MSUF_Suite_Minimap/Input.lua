@@ -344,9 +344,9 @@ local function PlaceZoom(mode)
     local ix, iy, ox, oy, iw, ih, ow, oh = Native.ZoomOffsets(c, zoomIn, zoomOut)
     ix, iy = Native.ZoomPosition(c, true, ix, iy)
     ox, oy = Native.ZoomPosition(c, false, ox, oy)
-    local placed = MM.Place(zoomOut, holder, "BOTTOMRIGHT", host, "BOTTOMRIGHT", ox, oy, nil, nil, level)
+    local placed = MM.Place(zoomOut, holder, "BOTTOMRIGHT", host, "BOTTOMRIGHT", ox, oy, Native.ZoomScale(c, zoomOut, "zoomOut"), nil, level)
     PlaceZoomOutGlyph(placed and zoomOut or nil)
-    MM.Place(zoomIn, holder, "BOTTOMRIGHT", host, "BOTTOMRIGHT", ix, iy, nil, nil, level)
+    MM.Place(zoomIn, holder, "BOTTOMRIGHT", host, "BOTTOMRIGHT", ix, iy, Native.ZoomScale(c, zoomIn, "zoomIn"), nil, level)
     local width, height = MM.width or 0, MM.height or 0
     MM.SetExtent("zoom", math.max(0, iw - width - ix, ow - width - ox), math.max(0, ix, ox),
         math.max(0, iy + ih - height, oy + oh - height), math.max(0, -iy, -oy))

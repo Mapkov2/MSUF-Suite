@@ -5,6 +5,20 @@ local Style = {}
 NS.MinimapStyle = Style
 local MEDIA = "Interface\\AddOns\\MSUF_Suite_Modules\\Media\\Minimap\\"
 local SUITE_MEDIA = "Interface\\AddOns\\MSUF_Suite\\Media\\"
+-- Native art stays in place. The editor and the live slot use the same
+-- padded atlas region, so filtering never samples the neighboring glyph.
+local SYMBOLS = SUITE_MEDIA .. "MinimapSymbols.tga"
+local function SymbolBounds(key, choice)
+    local x, y = (choice - 2) * 64, key == "Calendar" and 64 or 0
+    return x + 1, x + 63, y + 1, y + 63
+end
+
+function Style.PaintButtonSymbol(icon, key, choice)
+    local l, r, t, b = SymbolBounds(key, choice)
+    icon:SetTexture(SYMBOLS)
+    icon:SetTexCoord(l / 256, r / 256, t / 128, b / 128)
+end
+
 local HALO, CIRCLE = MEDIA .. "Halo.tga", MEDIA .. "Circle.tga"
 local RGB = NS.RGB
 -- The choice values (Core/Catalog/Minimap.lua) and the catalog defaults that
@@ -23,6 +37,20 @@ Style.paths = {
     [ART.WAYFARER] = SUITE_MEDIA .. "WayfarerMinimapFrame.tga",
     [ART.ANTIQUE_MAP_FRAME] = MEDIA .. "AntiqueMapFrame.tga",
 }
+-- Keep the choice names plain for localization and search. Only the
+-- dropdown adds the corresponding crop, including in the quick settings.
+local function SymbolPrefixes(rule, key)
+    rule.choicePrefix = {}
+    for value = 2, #rule.choices do
+        rule.choicePrefix[value] = ("|T%s:16:16:0:0:256:128:%d:%d:%d:%d|t "):format(SYMBOLS, SymbolBounds(key, value))
+    end
+end
+SymbolPrefixes(RULES.trackingIcon, "Tracking")
+SymbolPrefixes(RULES.calendarIcon, "Calendar")
+-- Blizzard_Minimap/GameTimeFrameTemplate.xml, Camelot and Mainline normal textures.
+Style.calendarAtlas = NS.Client.isForever and "ui-hud-minimap-calendar-button" or "ui-hud-calendar-1-up"
+RULES.calendarIcon.choicePrefix[1] = "|A:" .. Style.calendarAtlas .. ":16:16|a "
+
 -- The menu thumbnails use the same files as the live minimap and preview.
 RULES.styleTexture.choiceIcons = Style.paths
 local DRAWER_TEXTURES = {
@@ -92,6 +120,26 @@ function Style.SetClockText(entry, text)
     entry.label:SetText(split and text:sub(1, split - 1) or text)
     if split then entry.clockSecond:SetText(text:sub(split + 1)) end
     entry.clockSecond:SetShown(split ~= nil)
+end
+
+-- Refit only when the title changes. Keep the configured field and its
+-- hit area fixed so a long name cannot push into the next map label.
+function Style.FitLocation(entry, c, width, size, scale, font)
+    local label = entry.label
+    if entry.titleFitted then
+        label:SetWordWrap(false)
+        font(label, c, "infoLocation", size, scale)
+        entry.titleFitted = nil
+    end
+    if Style.LocationLines(c) ~= 1 then return end
+    local measured = label:GetUnboundedStringWidth()
+    if not NS.Finite(measured) or measured <= width then return end
+    local fitted = math.max(8, math.floor(size * (width - scale) / measured))
+    if fitted < size then font(label, c, "infoLocation", fitted, scale) end
+    if fitted * 2 + 4 <= size + 8 and measured * fitted > width * size then
+        label:SetWordWrap(true)
+    end
+    entry.titleFitted = true
 end
 
 function Style.InfoTextWidth(entry)

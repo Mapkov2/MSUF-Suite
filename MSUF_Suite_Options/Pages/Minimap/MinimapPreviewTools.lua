@@ -40,6 +40,131 @@ function Tools.SizeValue(key)
     return Value(key)
 end
 
+-- A selection belongs to this preview and this profile only. The map is the
+-- parent of the canvas, and the zoom grip already moves both zoom buttons.
+local Native = P.Suite.MinimapElements
+local function Movable(ui, handle)
+    if not handle or not handle:IsShown() then return end
+    local key = handle.previewKey
+    if key == "map" or key == "zoomGroup" or key:find("^ornament") then return end
+    if key == "infoWeatherIcon" then handle = ui.weatherIcon.item.button end
+    if P.MinimapPreviewData.OffsetKeys(handle.previewKey) then return handle end
+end
+
+Tools.CanGroup = Movable
+
+function Tools.ClearGroup(ui)
+    Tools.EndGroup(ui)
+    if not ui.group then return end
+    for handle in pairs(ui.group) do P.PreviewInteraction.Outline(handle, false) end
+    ui.group, ui.groupConfig = nil, nil
+end
+
+function Tools.CheckGroup(ui)
+    if not ui.group then return end
+    if P.Combat() or ui.groupConfig ~= P.S.Config(ID) then return Tools.ClearGroup(ui) end
+    for member in pairs(ui.group) do
+        if not member:IsShown() then return Tools.ClearGroup(ui) end
+    end
+end
+
+function Tools.Toggle(ui, handle)
+    if P.Combat() then return end
+    local current = Movable(ui, ui.kit:Selected())
+    handle = Movable(ui, handle)
+    if not handle or not current then return end
+    local group = ui.group or { [current] = true }
+    if group[handle] then
+        group[handle] = nil
+        local first = next(group)
+        if not first then
+            ui.ClearSelection()
+            return true
+        end
+        handle = group[current] and current or first
+        if not next(group, first) then Tools.ClearGroup(ui) end
+    else
+        group[handle] = true
+        ui.group, ui.groupConfig = group, P.S.Config(ID)
+    end
+    ui.SelectElement(handle, nil, false, true)
+    return true
+end
+
+-- Snapshot both offsets and screen anchors once. The intersection of the
+-- allowed deltas keeps the distance between members even at a slider limit.
+local function Capture(ui, lead)
+    local group = ui.group
+    local member = group and Movable(ui, lead)
+    if not member or not group[member] then return end
+    local move = { lead = lead, group = group, config = ui.groupConfig, left = -math.huge,
+        right = math.huge, bottom = -math.huge, top = math.huge }
+    for handle in pairs(group) do
+        local key = handle.previewKey
+        local a, b = P.MinimapPreviewData.OffsetKeys(key)
+        local x, y = ui.kit.entries[handle].read()
+        local xr, yr = Rule(a), Rule(b)
+        move.left, move.right = math.max(move.left, xr.min - x), math.min(move.right, xr.max - x)
+        move.bottom, move.top = math.max(move.bottom, yr.min - y), math.min(move.top, yr.max - y)
+        if handle == member then move.x, move.y = x, y end
+        if key == "zoomIn" or key == "zoomOut" then move.zoom = true end
+        local anchor, parent, relative, ox, oy = handle:GetPoint(1)
+        move[#move + 1] = { handle = handle, x = x, y = y, a = a, b = b,
+            anchor = anchor, parent = parent, relative = relative, ox = ox or 0, oy = oy or 0 }
+    end
+    return move
+end
+
+local function Delta(move, dx, dy)
+    return math.max(move.left, math.min(move.right, math.floor(dx + .5))),
+        math.max(move.bottom, math.min(move.top, math.floor(dy + .5)))
+end
+
+function Tools.BeginGroup(ui, handle)
+    Tools.EndGroup(ui)
+    local move = Capture(ui, handle)
+    if not move then return end
+    ui.groupMove = move
+    local entry = ui.kit.entries[handle]
+    move.follow = entry.follow
+    entry.follow = function(_, dx, dy)
+        dx, dy = Delta(move, dx, dy)
+        local scale = ui.art.scale or 1
+        for _, item in ipairs(move) do
+            if item.anchor then
+                item.handle:ClearAllPoints()
+                item.handle:SetPoint(item.anchor, item.parent, item.relative, item.ox + dx * scale, item.oy + dy * scale)
+            end
+        end
+    end
+end
+
+function Tools.EndGroup(ui)
+    local move = ui.groupMove
+    if move then ui.kit.entries[move.lead].follow = move.follow end
+    ui.groupMove = nil
+end
+
+function Tools.WriteGroup(ui, handle, x, y)
+    local move = ui.groupMove or Capture(ui, handle)
+    if not move then return nil end
+    local c = P.S.Config(ID)
+    if move.group ~= ui.group or c ~= move.config or P.Combat() then return false end
+    local dx, dy = Delta(move, x - move.x, y - move.y)
+    if dx == 0 and dy == 0 then return false end
+    local values = {}
+    if move.zoom and c.zoomLayout ~= P.Suite.MinimapZoomLayout.FREE then
+        values.zoomInX, values.zoomInY, values.zoomOutX, values.zoomOutY = Native.ZoomOffsets(c, Native.ZoomButtons())
+        values.zoomLayout = P.Suite.MinimapZoomLayout.FREE
+    end
+    for _, item in ipairs(move) do
+        local ox, oy = ui.kit.entries[item.handle].read()
+        if not item.handle:IsShown() or ox ~= item.x or oy ~= item.y then return false end
+        values[item.a], values[item.b] = math.floor(ox + dx + .5), math.floor(oy + dy + .5)
+    end
+    return P.SetMany(ID, values) ~= false
+end
+
 -- One P.SetMany (one history step).
 local function Write(values)
     if values.hoverWidth or values.hoverHeight then values.hoverResize = true end

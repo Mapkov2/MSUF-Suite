@@ -10,6 +10,7 @@ local PAGE, ID = "suite_minimap", "minimap"
 local WEATHER, SHAPE, TOOLTIP = Suite.MinimapWeatherDisplay, Suite.MinimapShape, Suite.MinimapInfoTooltip
 
 local ELEMENTS = { showTracking = "Tracking", showCalendar = "Calendar", showMail = "Mail", showCrafting = "Crafting",
+    showExternalEvent = "ExternalEvent",
     showDifficulty = "Difficulty", showLanding = "Landing", landingIcon = "Landing", showCompartment = "Compartment" }
 local WEATHER_TEXT_CONTROLS = { Font = true, Size = true, Outline = true, Rendering = true,
     Shadow = true, ShadowOpacity = true, ShadowDistance = true, Color = true, ClassColor = true, Width = true }

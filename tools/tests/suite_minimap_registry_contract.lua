@@ -86,7 +86,7 @@ local buttons = {}
 for _, p in ipairs(parts) do
     if p.listGroup == "buttons" and not p.row.checklist then buttons[#buttons + 1] = p.key end
 end
-Check(table.concat(buttons, " ") == "buttonRow tracking calendar difficulty queueStatus zoom folio drawer specialization",
+Check(table.concat(buttons, " ") == "tracking calendar mail crafting difficulty queueStatus zoom dayNight externalEvent folio drawer specialization",
     "buttons order: " .. table.concat(buttons, " "))
 for key, count in pairs(listedCount) do Check(count == 1, key .. " listed " .. count .. " times") end
 
@@ -261,7 +261,7 @@ local existing = { ornament = true }
 for key in (extras:match("local RINGS = {(.-)}%s") or ""):gmatch('{ "(%w+)", "') do existing[key] = true end
 for key in extras:gmatch('ui%.Target%("(%w+)"') do existing[key] = true end
 for key in extras:gmatch('SelectOnly%(ui, %w+, "(%w+)"') do existing[key] = true end
-for key in extras:gmatch('ui%.BindHandle%(handle, "(%w+)"') do existing[key] = true end
+for key in extras:gmatch('ui%.BindHandle%(%w+, "(%w+)"') do existing[key] = true end
 for key in preview:gmatch('Target%(ui, "(%w+)"') do existing[key] = true end
 for key in preview:gmatch('BindHandle%(ui, map, "(%w+)"') do existing[key] = true end
 for key in preview:gmatch('{ "(zoom%w+)", "Zoom') do existing[key] = true end

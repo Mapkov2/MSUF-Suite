@@ -244,6 +244,12 @@ local function Decorate(entry)
     MM.SetInfoHitInsets(entry, math.max(0, left - padding), math.max(0, right - padding))
 end
 
+local function StyleInfoFont(label, c, prefix, size)
+    S.SetStyledFont(label, S.ResolveFont(c[prefix .. "Font"]), size,
+        outlines[c[prefix .. "Outline"]], c[prefix .. "Rendering"],
+        c[prefix .. "Shadow"], c[prefix .. "ShadowOpacity"], c[prefix .. "ShadowDistance"])
+end
+
 local function Sample(entry, key)
     local previousTexture = entry.weatherTexture
     local text, delay, severity, overrideColor = readers[key](entry)
@@ -252,6 +258,7 @@ local function Sample(entry, key)
         if text ~= entry.text then
             if entry.clockSecond then MinimapStyle.SetClockText(entry, text) else entry.label:SetText(text) end
             entry.text = text
+            if key == "Location" then MinimapStyle.FitLocation(entry, M.config, entry.width, entry.size, 1, StyleInfoFont) end
         end
         if key == "Weather" then
             if previousTexture ~= entry.weatherTexture then entry.icon:SetTexture(entry.weatherTexture) end
@@ -319,6 +326,7 @@ local function InviteEntry()
 end
 
 local function UpdateInvite()
+    if M.customCalendar then MM.CalendarInvite(Invites()) end
     local host = InviteEntry()
     for i = 1, #INVITE_HOSTS do
         local entry = M.infoEntries and M.infoEntries[INVITE_HOSTS[i]]
@@ -534,12 +542,6 @@ local function PlaceBox(box, owner, justify)
     end
 end
 
-local function StyleInfoFont(label, c, prefix, size)
-    S.SetStyledFont(label, S.ResolveFont(c[prefix .. "Font"]), size,
-        outlines[c[prefix .. "Outline"]], c[prefix .. "Rendering"],
-        c[prefix .. "Shadow"], c[prefix .. "ShadowOpacity"], c[prefix .. "ShadowDistance"])
-end
-
 local function Style(entry, key, c, classColor, boxR, boxG, boxB)
     local prefix = "info" .. key
     entry.active, entry.due, entry.lastColor, entry.dirty = true, nil, nil, true
@@ -629,6 +631,7 @@ local function SyncTextEvents(c)
     -- The mark stands in for Blizzard's calendar button while that is not shown.
     -- The calendar day text replaces Blizzard's calendar button (Elements.lua).
     local calendarShown = c.showCalendar and not c.infoCalendarDay and S.MinimapElementAvailable("Calendar")
+    M.customCalendar = calendarShown and (c.calendarIcon or 1) > 1
     M.inviteWanted = (c.infoClock or c.infoCalendarDay) and not calendarShown
     Listen(DURABILITY_EVENTS, DurabilityChanged, durability)
     Listen(ZONE_EVENTS, ZoneChanged, location or coordinates or difficulty or weather)
@@ -636,7 +639,7 @@ local function SyncTextEvents(c)
     Listen(DIFFICULTY_EVENTS, DifficultyChanged, difficulty)
     M.infoLatency = c.infoLatency and S.CanShowMinimapInfo("Latency")
     Listen(TELEMETRY_EVENTS, TelemetryChanged, M.infoLatency, "infoTelemetry")
-    ListenOne(INVITE_EVENT, UpdateInvite, M.inviteWanted)
+    ListenOne(INVITE_EVENT, UpdateInvite, M.inviteWanted or M.customCalendar)
     ListenOne("PLAYER_ENTERING_WORLD", WorldChanged,
         durability or location or coordinates or weather or difficulty or M.inviteWanted)
     return difficulty
